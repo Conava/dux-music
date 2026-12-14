@@ -1,0 +1,96 @@
+package ytmusic
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/Conava/dux-player/core/internal/source"
+)
+
+const (
+	defaultCoverSize = 544
+	minCoverSize     = 32
+	maxCoverSize     = 1200
+	maxCoverRedirect = 5
+)
+
+// coverHost says whether a cover may be fetched from u: the hosts YouTube
+// Music serves thumbnails from, and the base host of a test server.
+func (s *Source) coverHost(u *url.URL) bool {
+	if u.User != nil || u.Host == "" {
+		return false
+	}
+	if s.base != nil && u.Host == s.base.Host && u.Scheme == s.base.Scheme {
+		return true
+	}
+	h := strings.ToLower(u.Hostname())
+	return u.Scheme == "https" && (strings.HasSuffix(h, ".googleusercontent.com") || strings.HasSuffix(h, ".ggpht.com") || h == "i.ytimg.com")
+}
+
+func (s *Source) coverRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= maxCoverRedirect {
+		return errors.New("stopped after too many redirects")
+	}
+	if !s.coverHost(req.URL) {
+		return source.ErrRedirected
+	}
+	return nil
+}
+
+// coverURL is the image address for a cover id (the thumbnail URL without its
+// size suffix) at a size. i.ytimg.com thumbnails have fixed sizes.
+func (s *Source) coverURL(coverID string, size int) (string, error) {
+	u, err := url.Parse(coverID)
+	if err != nil || !s.coverHost(u) {
+		return "", fmt.Errorf("cover: %w", source.ErrNotFound)
+	}
+	if strings.EqualFold(u.Hostname(), "i.ytimg.com") {
+		return u.String(), nil
+	}
+	if size <= 0 {
+		size = defaultCoverSize
+	}
+	size = min(max(size, minCoverSize), maxCoverSize)
+	return fmt.Sprintf("%s=w%d-h%d-l90-rj", u.String(), size, size), nil
+}
+
+// Cover downloads a cover once and keeps it in the cache directory.
+func (s *Source) Cover(ctx context.Context, coverID string, size int) (string, error) {
+	raw, err := s.coverURL(coverID, size)
+	if err != nil {
+		return "", err
+	}
+	return source.CachedCover(s.coverDir, coverID, size, func() ([]byte, string, error) {
+		ctx, cancel := context.WithTimeout(ctx, source.CallTimeout)
+		defer cancel()
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
+		if err != nil {
+			return nil, "", errors.New("cover: couldn't build the request")
+		}
+		resp, err := s.covers.Do(req)
+		if err != nil {
+			var ue *url.Error
+			if errors.As(err, &ue) {
+				err = ue.Err
+			}
+			return nil, "", fmt.Errorf("cover: %w", err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return nil, "", fmt.Errorf("cover: status %d", resp.StatusCode)
+		}
+		data, err := source.ReadCapped(resp.Body, source.MaxCover)
+		if err != nil {
+			return nil, "", fmt.Errorf("cover: %w", err)
+		}
+		ct := http.DetectContentType(data)
+		if !strings.HasPrefix(ct, "image/") {
+			return nil, "", fmt.Errorf("cover: unexpected %s", ct)
+		}
+		return data, ct, nil
+	})
+}

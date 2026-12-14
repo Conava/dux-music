@@ -1,0 +1,602 @@
+package ytmusic
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"math"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-player/core/internal/source/ytmusic/innertube"
+)
+
+const (
+	// homePages bounds the continuation pages read after the first home page.
+	homePages          = 3
+	homeBrowse         = "FEmusic_home"
+	exploreBrowse      = "FEmusic_explore"
+	exploreNewReleases = "FEmusic_new_releases_albums"
+	exploreMoods       = "FEmusic_moods_and_genres"
+	exploreCategory    = "FEmusic_moods_and_genres_category"
+	mixedForYou        = "FEmusic_mixed_for_you"
+
+	// mixDiscover is the mix kind of the Discover Mix in its cover URL.
+	mixDiscover = 6
+	// discoverTracks is what the first page of a mix holds.
+	discoverTracks = 100
+
+	// A New from followed artists build reads one page per artist, so it
+	// is kept longer and bounded by its own timeout.
+	followedArtists = 30
+	newFromArtists  = 50
+	newFromTTL      = 12 * time.Hour
+	homeShelfBudget = 90 * time.Second
+)
+
+var _ source.HomeShelves = (*Source)(nil)
+
+// Recommendations reads the home feed: every shelf with items, ids stable
+// between calls (the shelf's own browse id, else its title).
+func (d *discovery) Recommendations(ctx context.Context) ([]source.Shelf, error) {
+	return cachedLoad(d, "home", func() ([]source.Shelf, error) {
+		n, err := d.c.Browse(ctx, homeBrowse, "")
+		if err != nil {
+			return nil, err
+		}
+		b := d.newShelfBuilder()
+		b.add(n.First("sectionListRenderer").Get("contents"))
+		for range homePages {
+			token := n.First("nextContinuationData").Get("continuation").Str()
+			if token == "" {
+				break
+			}
+			if n, err = d.c.Continue(ctx, token); err != nil {
+				break
+			}
+			b.add(n.First("sectionListContinuation").Get("contents"))
+		}
+		d.keep(b.tracks)
+		return b.shelves, nil
+	})
+}
+
+type shelfBuilder struct {
+	d       *discovery
+	shelves []source.Shelf
+	used    map[string]bool
+	tracks  []source.Track
+}
+
+func (d *discovery) newShelfBuilder() *shelfBuilder {
+	return &shelfBuilder{d: d, shelves: []source.Shelf{}, used: map[string]bool{}}
+}
+
+// add reads the shelves of a section list's contents.
+func (b *shelfBuilder) add(contents innertube.Node) {
+	for _, sec := range contents.Arr() {
+		var title, browseID string
+		var items []innertube.Node
+		switch {
+		case sec.Get("musicCarouselShelfRenderer").Has():
+			s := sec.Get("musicCarouselShelfRenderer")
+			t := s.Get("header", "musicCarouselShelfBasicHeaderRenderer", "title")
+			title, browseID, items = t.Runs(), t.Get("runs", 0, "navigationEndpoint", "browseEndpoint", "browseId").Str(), s.Get("contents").Arr()
+		case sec.Get("musicShelfRenderer").Has():
+			s := sec.Get("musicShelfRenderer")
+			t := s.Get("title")
+			title, browseID, items = t.Runs(), t.Get("runs", 0, "navigationEndpoint", "browseEndpoint", "browseId").Str(), s.Get("contents").Arr()
+		case sec.Get("gridRenderer").Has():
+			s := sec.Get("gridRenderer")
+			title, items = s.Get("header", "gridHeaderRenderer", "title").Runs(), s.Get("items").Arr()
+		default:
+			continue
+		}
+		shelf := source.Shelf{Title: source.Clean(title), Items: []source.ShelfItem{}}
+		for _, item := range items {
+			it, ok := parseShelfItem(item)
+			if !ok {
+				continue
+			}
+			if si, ok := b.d.shelfItem(it); ok {
+				shelf.Items = append(shelf.Items, si)
+				if si.Track != nil {
+					b.tracks = append(b.tracks, *si.Track)
+				}
+			}
+		}
+		if len(shelf.Items) == 0 {
+			continue
+		}
+		shelf.ID = b.id(browseID, shelf.Title)
+		b.shelves = append(b.shelves, shelf)
+	}
+}
+
+// id prefers the title's browse id (the same in every language), then the
+// title; a repeat gets a number.
+func (b *shelfBuilder) id(browseID, title string) string {
+	for _, c := range []string{browseID, shelfSlug(title)} {
+		if c != "" && len(c) <= 128 && !b.used[c] {
+			b.used[c] = true
+			return c
+		}
+	}
+	base := shelfSlug(title)
+	for i := 2; ; i++ {
+		if c := fmt.Sprintf("%s-%d", base, i); !b.used[c] {
+			b.used[c] = true
+			return c
+		}
+	}
+}
+
+func parseShelfItem(n innertube.Node) (innertube.Item, bool) {
+	if r := n.Get("musicTwoRowItemRenderer"); r.Has() {
+		if isPodcastRow(r) {
+			return innertube.Item{}, false
+		}
+		return innertube.ItemFromTwoRow(r)
+	}
+	if r := n.Get("musicResponsiveListItemRenderer"); r.Has() {
+		if isPodcastRow(r) {
+			return innertube.Item{}, false
+		}
+		return innertube.ItemFromListRow(r)
+	}
+	return innertube.Item{}, false
+}
+
+// shelfItem converts a parsed item; an item without a valid id is dropped.
+func (d *discovery) shelfItem(it innertube.Item) (source.ShelfItem, bool) {
+	switch it.Kind {
+	case innertube.ItemTrack:
+		t := d.track(it.Track)
+		if !d.validTrack(t, it.Track.Greyed) {
+			return source.ShelfItem{}, false
+		}
+		return source.ShelfItem{Type: "track", Track: &t}, true
+	case innertube.ItemAlbum, innertube.ItemSingle:
+		a := d.album(it.Album)
+		if !catalogID(a.ID) || a.Name == "" {
+			return source.ShelfItem{}, false
+		}
+		return source.ShelfItem{Type: "album", Album: &a}, true
+	case innertube.ItemPlaylist:
+		p := d.playlist(it.Playlist)
+		if !catalogID(p.ID) || p.Name == "" {
+			return source.ShelfItem{}, false
+		}
+		return source.ShelfItem{Type: "playlist", Playlist: &p}, true
+	case innertube.ItemArtist:
+		a := d.artist(it.Artist)
+		if !catalogID(a.ID) || a.Name == "" {
+			return source.ShelfItem{}, false
+		}
+		return source.ShelfItem{Type: "artist", Artist: &a}, true
+	}
+	return source.ShelfItem{}, false
+}
+
+// Explore reads the account's explore page and the mood and genre grids
+// together. A part that fails comes back empty; the call fails only when
+// both do.
+func (d *discovery) Explore(ctx context.Context) (source.ExplorePage, error) {
+	if e, ok := d.fresh("explore"); ok {
+		if v, isPage := e.(source.ExplorePage); isPage {
+			return v, nil
+		}
+	}
+	var explore, moods innertube.Node
+	var errs [2]error
+	var wg sync.WaitGroup
+	for i, job := range []struct {
+		id  string
+		dst *innertube.Node
+	}{{exploreBrowse, &explore}, {exploreMoods, &moods}} {
+		wg.Go(func() {
+			*job.dst, errs[i] = d.c.Browse(ctx, job.id, "")
+		})
+	}
+	wg.Wait()
+	if errs[0] != nil && errs[1] != nil {
+		return source.ExplorePage{}, errs[0]
+	}
+	page := source.ExplorePage{Charts: []source.Shelf{}, NewReleases: []source.Album{}, Moods: []source.Category{}, Genres: []source.Category{}}
+	if errs[0] == nil {
+		b := d.newShelfBuilder()
+		b.add(explore.First("sectionListRenderer").Get("contents"))
+		page.NewReleases, page.Charts = exploreShelves(b.shelves)
+		d.keep(b.tracks)
+	}
+	if errs[1] == nil {
+		page.Moods, page.Genres = exploreCategories(moods)
+	}
+	if errs[0] == nil && errs[1] == nil {
+		d.store("explore", page)
+	}
+	return page, nil
+}
+
+// exploreShelves splits the explore page's shelves into its new albums and
+// the chart shelves. A shelf of only artists is left out: the charts' top
+// artists come without counts.
+func exploreShelves(shelves []source.Shelf) (releases []source.Album, charts []source.Shelf) {
+	releases, charts = []source.Album{}, []source.Shelf{}
+	seen := map[string]bool{}
+	for _, sh := range shelves {
+		if sh.ID != exploreNewReleases {
+			if !slices.ContainsFunc(sh.Items, func(it source.ShelfItem) bool { return it.Type != "artist" }) {
+				continue
+			}
+			charts = append(charts, sh)
+			continue
+		}
+		for _, it := range sh.Items {
+			if it.Album != nil && !seen[it.Album.ID] {
+				seen[it.Album.ID] = true
+				releases = append(releases, *it.Album)
+			}
+		}
+	}
+	return releases, charts
+}
+
+// exploreCategories reads the moods grid (first) and the genres grid (second);
+// the grid titles are translated, their order is not.
+func exploreCategories(n innertube.Node) (moods, genres []source.Category) {
+	moods, genres = []source.Category{}, []source.Category{}
+	grid := 0
+	for _, sec := range n.First("sectionListRenderer").Get("contents").Arr() {
+		g := sec.Get("gridRenderer")
+		if !g.Has() {
+			continue
+		}
+		var list []source.Category
+		for _, it := range g.Get("items").Arr() {
+			b := it.Get("musicNavigationButtonRenderer")
+			params := b.Get("clickCommand", "browseEndpoint", "params").Str()
+			name := source.Clean(b.Get("buttonText").Runs())
+			if name == "" || !browseParamsPattern.MatchString(params) {
+				continue
+			}
+			list = append(list, source.Category{ID: params, Name: name, Color: stripeColor(b.Get("solid", "leftStripeColor"))})
+		}
+		switch grid {
+		case 0:
+			moods = append(moods, list...)
+		case 1:
+			genres = append(genres, list...)
+		}
+		grid++
+	}
+	return moods, genres
+}
+
+// stripeColor turns an ARGB number into #rrggbb; empty when absent.
+func stripeColor(n innertube.Node) string {
+	if !n.Has() {
+		return ""
+	}
+	v := n.Int()
+	if v <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("#%06x", v&0xffffff)
+}
+
+// ExploreCategory reads one mood or genre page; id is a Category id.
+func (d *discovery) ExploreCategory(ctx context.Context, id string) ([]source.Shelf, error) {
+	if !browseParamsPattern.MatchString(id) {
+		return nil, errors.New("invalid category id")
+	}
+	return cachedLoad(d, "category|"+id, func() ([]source.Shelf, error) {
+		n, err := d.c.Browse(ctx, exploreCategory, id)
+		if err != nil {
+			return nil, err
+		}
+		b := d.newShelfBuilder()
+		b.add(n.First("sectionListRenderer").Get("contents"))
+		d.keep(b.tracks)
+		return b.shelves, nil
+	})
+}
+
+// HomeShelf builds one of the account's Home shelves. Concurrent calls for
+// a shelf share one build, which a cancelled caller doesn't stop.
+func (s *Source) HomeShelf(ctx context.Context, id string) (source.Shelf, error) {
+	ttl := discoveryTTL
+	var build func(context.Context) (source.Shelf, error)
+	switch id {
+	case source.ShelfMixes:
+		build = s.mixesShelf
+	case source.ShelfDiscover:
+		build = s.discoverShelf
+	case source.ShelfNewFromArtists:
+		build, ttl = s.newFromArtistsShelf, newFromTTL
+	default:
+		return source.Shelf{}, errors.New("unknown home shelf")
+	}
+	shelf, err := s.home.get(ctx, id, ttl, s.discovery.now, build)
+	return shelf, s.fail(err)
+}
+
+// Explore reads the account's explore page; a dead session asks for sign-in.
+func (s *Source) Explore(ctx context.Context) (source.ExplorePage, error) {
+	page, err := s.discovery.Explore(ctx)
+	return page, s.fail(err)
+}
+
+// homeShelves holds the Home shelves built last and the builds running.
+type homeShelves struct {
+	mu      sync.Mutex
+	built   map[string]builtShelf
+	flights map[string]*shelfFlight
+}
+
+type builtShelf struct {
+	shelf source.Shelf
+	at    time.Time
+}
+
+type shelfFlight struct {
+	done  chan struct{}
+	shelf source.Shelf
+	err   error
+}
+
+// get returns the shelf built within ttl, else joins or starts its build.
+// The build keeps the first caller's context values but not its
+// cancellation, bounded by homeShelfBudget.
+func (h *homeShelves) get(ctx context.Context, id string, ttl time.Duration, now func() time.Time, build func(context.Context) (source.Shelf, error)) (source.Shelf, error) {
+	if err := ctx.Err(); err != nil {
+		return source.Shelf{}, err
+	}
+	h.mu.Lock()
+	if b, ok := h.built[id]; ok && now().Sub(b.at) < ttl {
+		h.mu.Unlock()
+		return b.shelf, nil
+	}
+	f := h.flights[id]
+	if f == nil {
+		f = &shelfFlight{done: make(chan struct{})}
+		if h.flights == nil {
+			h.flights, h.built = map[string]*shelfFlight{}, map[string]builtShelf{}
+		}
+		h.flights[id] = f
+		go h.run(ctx, id, f, now, build)
+	}
+	h.mu.Unlock()
+	select {
+	case <-f.done:
+		return f.shelf, f.err
+	case <-ctx.Done():
+		return source.Shelf{}, ctx.Err()
+	}
+}
+
+func (h *homeShelves) run(ctx context.Context, id string, f *shelfFlight, now func() time.Time, build func(context.Context) (source.Shelf, error)) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), homeShelfBudget)
+	defer cancel()
+	shelf, err := build(ctx)
+	h.mu.Lock()
+	if err == nil {
+		h.built[id] = builtShelf{shelf: shelf, at: now()}
+	}
+	delete(h.flights, id)
+	f.shelf, f.err = shelf, err
+	h.mu.Unlock()
+	close(f.done)
+}
+
+// mixCard is a playlist card of the Mixed for you page and its mix kind.
+type mixCard struct {
+	item source.ShelfItem
+	kind int
+}
+
+// mixes reads the Mixed for you page: its title and every mix but Liked
+// Music, in page order.
+func (s *Source) mixes(ctx context.Context) (string, []mixCard, error) {
+	page, err := cachedLoad(s.discovery, "mixes-page", func() (mixesPage, error) { return s.readMixes(ctx) })
+	return page.title, page.cards, err
+}
+
+// mixesPage is the Mixed for you page as read.
+type mixesPage struct {
+	title string
+	cards []mixCard
+}
+
+func (s *Source) readMixes(ctx context.Context) (mixesPage, error) {
+	n, err := s.client.Browse(ctx, mixedForYou, "")
+	if err != nil {
+		return mixesPage{}, err
+	}
+	var cards []mixCard
+	for _, r := range n.First("gridRenderer").Get("items").Arr() {
+		r = r.Get("musicTwoRowItemRenderer")
+		it, ok := innertube.ItemFromTwoRow(r)
+		if !ok || it.Kind != innertube.ItemPlaylist || it.Playlist.ID == idLikedMusic {
+			continue
+		}
+		si, ok := s.shelfItem(it)
+		if !ok {
+			continue
+		}
+		card := mixCard{item: si}
+		for _, th := range r.Get("thumbnailRenderer").First("thumbnails").Arr() {
+			if card.kind = mixKind(th.Get("url").Str()); card.kind != 0 {
+				break
+			}
+		}
+		cards = append(cards, card)
+	}
+	return mixesPage{title: source.Clean(n.Get("header", "musicHeaderRenderer", "title").Runs()), cards: cards}, nil
+}
+
+func (s *Source) mixesShelf(ctx context.Context) (source.Shelf, error) {
+	title, cards, err := s.mixes(ctx)
+	if err != nil {
+		return source.Shelf{}, err
+	}
+	shelf := source.Shelf{ID: source.ShelfMixes, Title: title, Items: []source.ShelfItem{}}
+	for _, c := range cards {
+		shelf.Items = append(shelf.Items, c.item)
+	}
+	return shelf, nil
+}
+
+// discoverShelf is the first page of the Discover Mix, found by its cover's
+// mix kind: its id and title say nothing that holds in every language.
+func (s *Source) discoverShelf(ctx context.Context) (source.Shelf, error) {
+	_, cards, err := s.mixes(ctx)
+	if err != nil {
+		return source.Shelf{}, err
+	}
+	shelf := source.Shelf{ID: source.ShelfDiscover, Items: []source.ShelfItem{}}
+	i := slices.IndexFunc(cards, func(c mixCard) bool { return c.kind == mixDiscover })
+	if i < 0 {
+		return shelf, nil
+	}
+	mix := cards[i].item.Playlist
+	shelf.Title = mix.Name
+	n, err := s.client.Browse(ctx, "VL"+mix.ID, "")
+	if err != nil {
+		return source.Shelf{}, err
+	}
+	rows, _ := shelfRows(n)
+	var tracks []source.Track
+	for _, row := range rows {
+		lt, ok := innertube.TrackFromListItem(row.Get("musicResponsiveListItemRenderer"))
+		if !ok || isPodcastRow(row) {
+			continue
+		}
+		if t := s.track(lt); s.validTrack(t, lt.Greyed) && len(tracks) < discoverTracks {
+			tracks = append(tracks, t)
+		}
+	}
+	for i := range tracks {
+		shelf.Items = append(shelf.Items, source.ShelfItem{Type: "track", Track: &tracks[i]})
+	}
+	s.keep(tracks)
+	return shelf, nil
+}
+
+// newFromArtistsShelf lists the releases of this year and last on the pages
+// of the first followed artists, newest first, then in subscription order.
+func (s *Source) newFromArtistsShelf(ctx context.Context) (source.Shelf, error) {
+	artists, err := s.readArtists(ctx, browseSubscriptions, true)
+	if err != nil {
+		return source.Shelf{}, s.fail(err)
+	}
+	artists = artists[:min(len(artists), followedArtists)]
+	year := s.discovery.now().Year()
+	var releases []source.Album
+	seen := map[string]bool{}
+	failed := 0
+	var lastErr error
+	for _, a := range artists {
+		page, err := s.CatalogArtist(ctx, a.ID)
+		if err != nil {
+			failed, lastErr = failed+1, err
+			continue
+		}
+		for _, sec := range page.Sections {
+			for _, al := range sec.Albums {
+				if (al.Year == year || al.Year == year-1) && !seen[al.ID] && isBy(al, a.ID) {
+					seen[al.ID] = true
+					releases = append(releases, al)
+				}
+			}
+		}
+	}
+	// A build cut short by its budget must not be kept as the whole list.
+	if err := ctx.Err(); err != nil {
+		return source.Shelf{}, err
+	}
+	if len(artists) > 0 && failed == len(artists) {
+		return source.Shelf{}, fmt.Errorf("couldn't read the followed artists' pages: %w", lastErr)
+	}
+	slices.SortStableFunc(releases, func(a, b source.Album) int { return b.Year - a.Year })
+	shelf := source.Shelf{ID: source.ShelfNewFromArtists, Items: []source.ShelfItem{}}
+	for i := range releases[:min(len(releases), newFromArtists)] {
+		shelf.Items = append(shelf.Items, source.ShelfItem{Type: "album", Album: &releases[i]})
+	}
+	return shelf, nil
+}
+
+// mixKind reads the mix kind from a mixart cover URL: field 6, sub-field 1
+// of the protobuf in its r parameter. 0 when the URL carries none.
+func mixKind(cover string) int {
+	u, err := url.Parse(cover)
+	if err != nil || !strings.HasSuffix(u.Path, "/mixart") {
+		return 0
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(u.Query().Get("r"), "="))
+	if err != nil {
+		return 0
+	}
+	_, inner, ok := protoField(raw, 6)
+	if !ok {
+		return 0
+	}
+	kind, _, ok := protoField(inner, 1)
+	if !ok || kind > math.MaxInt32 {
+		return 0
+	}
+	return int(kind)
+}
+
+// protoField finds the first field num of a protobuf message: its value
+// when it is a varint, its bytes when it is length-delimited. Malformed
+// input reports false.
+func protoField(b []byte, num uint64) (uint64, []byte, bool) {
+	for len(b) > 0 {
+		key, n := binary.Uvarint(b)
+		if n <= 0 {
+			return 0, nil, false
+		}
+		b = b[n:]
+		var skip uint64
+		switch key & 7 {
+		case 0:
+			v, n := binary.Uvarint(b)
+			if n <= 0 {
+				return 0, nil, false
+			}
+			if key>>3 == num {
+				return v, nil, true
+			}
+			b = b[n:]
+			continue
+		case 1:
+			skip = 8
+		case 2:
+			l, n := binary.Uvarint(b)
+			if n <= 0 || l > uint64(len(b)-n) {
+				return 0, nil, false
+			}
+			if key>>3 == num {
+				return 0, b[n : n+int(l)], true
+			}
+			b = b[n:]
+			skip = l
+		case 5:
+			skip = 4
+		default:
+			return 0, nil, false
+		}
+		if skip > uint64(len(b)) {
+			return 0, nil, false
+		}
+		b = b[skip:]
+	}
+	return 0, nil, false
+}

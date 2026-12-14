@@ -33,6 +33,7 @@ import (
 	"github.com/Conava/dux-player/core/internal/source/jellyfin"
 	"github.com/Conava/dux-player/core/internal/source/local"
 	"github.com/Conava/dux-player/core/internal/source/subsonic"
+	"github.com/Conava/dux-player/core/internal/source/ytmusic"
 	"github.com/Conava/dux-player/core/internal/sysvol"
 	"github.com/Conava/dux-player/core/internal/window"
 )
@@ -114,6 +115,7 @@ func runDaemon() error {
 		local.Kind:    local.Factory(store),
 		subsonic.Kind: subsonic.Factory,
 		jellyfin.Kind: jellyfin.Factory,
+		ytmusic.Kind:  ytmusic.Factory,
 	}
 	meter := loudness.Find()
 	cur := prefs.Get()

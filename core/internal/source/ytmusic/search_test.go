@@ -1,0 +1,216 @@
+package ytmusic
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-player/core/internal/source/ytmusic/innertube"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestDiscoverySearchShowsTheWholeCatalog(t *testing.T) {
+	d, f, rem := newTestDiscovery(t, map[string]string{"search daft punk": "search-all.json"})
+
+	res, err := d.CatalogSearch(t.Context(), "daft punk", 0)
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{"UCRr1xG_2WIDs18a6cIiCxeA", "UClYV6hHlupm_S_ObS1W-DYw"}, discIDs(res.Artists, func(a source.Artist) string { return a.ID }))
+	assert.Equal(t, []string{"MPREb_K8qWMWVqXGi", "MPREb_CtOaObihCXA"}, discIDs(res.Albums, func(a source.Album) string { return a.ID }))
+	assert.Equal(t, []string{"mZdfvOuRvFc", "khnokW3Mw24", "52fNscjkST4", "iNjGNNoUjkk", "4j064xpolDw", "RRMbhEdmhYw"}, discIDs(res.Tracks, discTrackID))
+	for _, a := range res.Artists {
+		assert.Equal(t, "yt", a.Library)
+		assert.NotEmpty(t, a.CoverID)
+	}
+	for _, a := range res.Albums {
+		assert.Equal(t, "yt", a.Library)
+		assert.NotEmpty(t, a.CoverID)
+		assert.NotEmpty(t, a.Artist)
+	}
+	assert.Equal(t, "Daft Punk", res.Tracks[0].Artist, "the card's songs belong to the card's artist")
+	assert.Equal(t, "UCRr1xG_2WIDs18a6cIiCxeA", res.Tracks[0].ArtistID)
+	assert.Equal(t, discIDs(res.Tracks, discTrackID), discIDs(rem.tracks, discTrackID), "every parsed track is discRemembered")
+	assert.Equal(t, 1, f.count("search daft punk"))
+
+	cut, err := d.CatalogSearch(t.Context(), "daft punk", 1)
+	require.NoError(t, err)
+	assert.Len(t, cut.Artists, 1)
+	assert.Len(t, cut.Albums, 1)
+	assert.Len(t, cut.Tracks, 1)
+	assert.Equal(t, 2, f.count("search daft punk"), "search is never cached")
+}
+
+func TestDiscoverySearchLeavesVideosAndPodcastsOut(t *testing.T) {
+	base := discFixture(t, "search-all.json")
+	for _, kind := range []string{"MUSIC_VIDEO_TYPE_OMV", "MUSIC_VIDEO_TYPE_UGC", "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"} {
+		d, _, _ := newTestDiscovery(t, map[string]string{"search q": strings.ReplaceAll(base, "MUSIC_VIDEO_TYPE_ATV", kind)})
+		res, err := d.CatalogSearch(t.Context(), "q", 10)
+		require.NoError(t, err)
+		assert.Empty(t, res.Tracks, kind)
+		assert.NotEmpty(t, res.Albums, kind)
+	}
+}
+
+func TestDiscoverySearchReadsPlaylists(t *testing.T) {
+	row := `{"musicResponsiveListItemRenderer":{"thumbnail":{"musicThumbnailRenderer":{"thumbnail":{"thumbnails":[{"url":"https://lh3.googleusercontent.com/abc=w60-h60","width":60,"height":60}]}}},
+	"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Chill mix"}]}}},
+	{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Playlist"},{"text":" \u2022 "},{"text":"Someone"},{"text":" \u2022 "},{"text":"40 songs"}]}}}],
+	"navigationEndpoint":{"browseEndpoint":{"browseId":"VLPLabc123","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_PLAYLIST"}}}}}}`
+	body := `{"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[{"itemSectionRenderer":{"contents":[` + row + `]}}]}}}}]}}}`
+	d, _, _ := newTestDiscovery(t, map[string]string{"search mix": body})
+
+	res, err := d.CatalogSearch(t.Context(), "mix", 10)
+	require.NoError(t, err)
+
+	require.Len(t, res.Playlists, 1)
+	p := res.Playlists[0]
+	assert.Equal(t, "PLabc123", p.ID)
+	assert.Equal(t, "Chill mix", p.Name)
+	assert.Equal(t, "Someone", p.Owner)
+	assert.Equal(t, "yt", p.Library)
+	assert.True(t, p.ReadOnly)
+}
+
+func TestDiscoverySearchRefusesAnEmptyQuery(t *testing.T) {
+	d, f, _ := newTestDiscovery(t, nil)
+	_, err := d.CatalogSearch(t.Context(), " \x00 ", 10)
+	require.Error(t, err)
+	assert.Empty(t, f.hits)
+}
+
+const (
+	songsFilter     = "EgWKAQIIAWoSEAUQCRADEAQQChAQEBUQDhAR"
+	albumsFilter    = "EgWKAQIYAWoSEAUQCRADEAQQChAQEBUQDhAR"
+	artistsFilter   = "EgWKAQIgAWoSEAUQCRADEAQQChAQEBUQDhAR"
+	playlistsFilter = "EgeKAQQoAEABahIQBRAJEAMQBBAKEBAQFRAOEBE%3D"
+)
+
+// A continuation request has no query or params, so the fake keys it as plain "search".
+func TestCatalogSearchPageContinuesSongs(t *testing.T) {
+	d, f, rem := newTestDiscovery(t, map[string]string{
+		"search daft punk " + songsFilter: "search-songs-page.json",
+		"search":                          "search-songs-cont.json",
+	})
+
+	p1, err := d.CatalogSearchPage(t.Context(), "daft punk", source.CatalogTracks, "")
+	require.NoError(t, err)
+	require.NotEmpty(t, p1.Tracks)
+	require.Equal(t, "CONT-search-songs-page-1", p1.Cursor)
+	assert.Empty(t, p1.Albums)
+
+	p2, err := d.CatalogSearchPage(t.Context(), "daft punk", source.CatalogTracks, p1.Cursor)
+	require.NoError(t, err)
+	require.NotEmpty(t, p2.Tracks)
+	assert.Equal(t, "CONT-search-songs-cont-1", p2.Cursor)
+
+	ids := map[string]bool{}
+	for _, tr := range append(append([]source.Track{}, p1.Tracks...), p2.Tracks...) {
+		assert.False(t, ids[tr.ID], "page two repeats %s", tr.ID)
+		ids[tr.ID] = true
+		assert.Equal(t, "yt", tr.Library)
+	}
+	assert.Len(t, rem.tracks, len(ids), "every listed track is remembered")
+	assert.Equal(t, []string{"search daft punk " + songsFilter, "search"}, f.hits)
+}
+
+func TestCatalogSearchPageAlbumsContinue(t *testing.T) {
+	d, _, _ := newTestDiscovery(t, map[string]string{
+		"search daft punk " + albumsFilter: "search-albums.json",
+		"search":                           "search-albums-cont.json",
+	})
+	p1, err := d.CatalogSearchPage(t.Context(), "daft punk", source.CatalogAlbums, "")
+	require.NoError(t, err)
+	require.NotEmpty(t, p1.Albums)
+	require.NotEmpty(t, p1.Cursor)
+	p2, err := d.CatalogSearchPage(t.Context(), "daft punk", source.CatalogAlbums, p1.Cursor)
+	require.NoError(t, err)
+	require.NotEmpty(t, p2.Albums)
+	assert.NotEqual(t, p1.Albums[0].ID, p2.Albums[0].ID)
+	assert.Equal(t, "yt", p2.Albums[0].Library)
+}
+
+func TestCatalogSearchPageArtistsEndWithoutContinuation(t *testing.T) {
+	d, _, _ := newTestDiscovery(t, map[string]string{"search daft punk " + artistsFilter: "search-artists.json"})
+	p, err := d.CatalogSearchPage(t.Context(), "daft punk", source.CatalogArtists, "")
+	require.NoError(t, err)
+	assert.Len(t, p.Artists, 4)
+	assert.Empty(t, p.Cursor)
+}
+
+func TestCatalogSearchPageReadsPlaylists(t *testing.T) {
+	d, _, _ := newTestDiscovery(t, map[string]string{"search mix " + playlistsFilter: "search-playlists.json"})
+	p, err := d.CatalogSearchPage(t.Context(), "mix", source.CatalogPlaylists, "")
+	require.NoError(t, err)
+	require.NotEmpty(t, p.Playlists)
+	assert.True(t, p.Playlists[0].ReadOnly)
+	assert.Equal(t, "yt", p.Playlists[0].Library)
+	assert.NotEmpty(t, p.Cursor)
+}
+
+func TestCatalogSearchPageRefusesBadInputBeforeAnyRequest(t *testing.T) {
+	d, f, _ := newTestDiscovery(t, nil)
+	cases := []struct{ name, query, kind, cursor string }{
+		{"too long", "q", source.CatalogTracks, strings.Repeat("a", 4097)},
+		{"control character", "q", source.CatalogTracks, "abc\ndef"},
+		{"quote", "q", source.CatalogTracks, `abc"def`},
+		{"space", "q", source.CatalogTracks, "ab cd"},
+		{"non-ascii", "q", source.CatalogTracks, "é"},
+		{"empty query", " \x00 ", source.CatalogTracks, ""},
+		{"unknown kind", "q", "videos", ""},
+	}
+	for _, c := range cases {
+		_, err := d.CatalogSearchPage(t.Context(), c.query, c.kind, c.cursor)
+		assert.Error(t, err, c.name)
+	}
+	assert.Empty(t, f.hits)
+}
+
+func TestCatalogSearchPageAcceptsACursorAtTheLimit(t *testing.T) {
+	d, f, _ := newTestDiscovery(t, map[string]string{"search": "search-songs-cont.json"})
+	_, err := d.CatalogSearchPage(t.Context(), "q", source.CatalogTracks, strings.Repeat("a", 4096))
+	require.NoError(t, err)
+	assert.NotEmpty(t, f.hits)
+}
+
+func TestCatalogSearchPageEndsOnTheSameCursor(t *testing.T) {
+	d, _, _ := newTestDiscovery(t, map[string]string{"search": "search-songs-cont.json"})
+	p, err := d.CatalogSearchPage(t.Context(), "q", source.CatalogTracks, "CONT-search-songs-cont-1")
+	require.NoError(t, err)
+	assert.NotEmpty(t, p.Tracks)
+	assert.Empty(t, p.Cursor)
+}
+
+func TestCatalogSearchPageSendsNoCookiesAndTheCursor(t *testing.T) {
+	var cookie, body string
+	var signed bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cookie = r.Header.Get("Cookie") + r.Header.Get("Authorization")
+		signed = strings.Contains(cookie, "SAPISID") || strings.Contains(cookie, "SAPISIDHASH")
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+		_, _ = w.Write([]byte(discFixture(t, "search-songs-cont.json")))
+	}))
+	t.Cleanup(srv.Close)
+	c, err := innertube.New(innertube.Options{Base: srv.URL, Cookies: "SAPISID=x; __Secure-3PAPISID=x"})
+	require.NoError(t, err)
+	require.True(t, c.SignedIn())
+	d := newDiscovery(c, func([]source.Track) {})
+	d.library = "yt"
+
+	_, err = d.CatalogSearchPage(t.Context(), "q", source.CatalogTracks, "tok-en_1%3D")
+	require.NoError(t, err)
+	assert.False(t, signed, "the session never goes with a search: %q", cookie)
+	assert.Contains(t, body, `"continuation":"tok-en_1%3D"`)
+}
+
+func TestCatalogSearchPageDropsRowsOfOtherKindsAndVideos(t *testing.T) {
+	base := discFixture(t, "search-songs-cont.json")
+	d, _, _ := newTestDiscovery(t, map[string]string{"search": strings.ReplaceAll(base, "MUSIC_VIDEO_TYPE_ATV", "MUSIC_VIDEO_TYPE_UGC")})
+	p, err := d.CatalogSearchPage(t.Context(), "q", source.CatalogTracks, "abc")
+	require.NoError(t, err)
+	assert.Empty(t, p.Tracks)
+}

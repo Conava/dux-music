@@ -1,0 +1,217 @@
+package ytmusic
+
+import (
+	"context"
+	"errors"
+	"regexp"
+
+	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-player/core/internal/source/ytmusic/innertube"
+)
+
+const (
+	defaultSearchLimit = 10
+	maxSearchLimit     = 50
+
+	videoOfficial = "MUSIC_VIDEO_TYPE_OMV"
+	videoUser     = "MUSIC_VIDEO_TYPE_UGC"
+)
+
+// CatalogSearch searches the whole catalog with one request; videos and
+// podcasts are left out, each kind is cut to limit (1-50, default 10).
+func (d *discovery) CatalogSearch(ctx context.Context, query string, limit int) (source.CatalogResult, error) {
+	query = source.Clean(query)
+	if query == "" {
+		return source.CatalogResult{}, errors.New("empty search")
+	}
+	if limit <= 0 {
+		limit = defaultSearchLimit
+	}
+	limit = min(limit, maxSearchLimit)
+	n, err := d.c.Search(ctx, query, "")
+	if err != nil {
+		return source.CatalogResult{}, err
+	}
+	res := source.CatalogResult{Artists: []source.Artist{}, Albums: []source.Album{}, Tracks: []source.Track{}, Playlists: []source.Playlist{}}
+	seen := map[string]bool{}
+	var tracks []source.Track
+	add := func(it innertube.Item) {
+		switch it.Kind {
+		case innertube.ItemTrack:
+			t := d.track(it.Track)
+			if !d.validTrack(t, it.Track.Greyed) || seen["t"+t.ID] || len(res.Tracks) >= limit {
+				return
+			}
+			seen["t"+t.ID] = true
+			res.Tracks = append(res.Tracks, t)
+			tracks = append(tracks, t)
+		case innertube.ItemAlbum, innertube.ItemSingle:
+			a := d.album(it.Album)
+			if catalogID(a.ID) && a.Name != "" && !seen["a"+a.ID] && len(res.Albums) < limit {
+				seen["a"+a.ID] = true
+				res.Albums = append(res.Albums, a)
+			}
+		case innertube.ItemArtist:
+			a := d.artist(it.Artist)
+			if catalogID(a.ID) && a.Name != "" && !seen["r"+a.ID] && len(res.Artists) < limit {
+				seen["r"+a.ID] = true
+				res.Artists = append(res.Artists, a)
+			}
+		case innertube.ItemPlaylist:
+			p := d.playlist(it.Playlist)
+			if catalogID(p.ID) && p.Name != "" && !seen["p"+p.ID] && len(res.Playlists) < limit {
+				seen["p"+p.ID] = true
+				res.Playlists = append(res.Playlists, p)
+			}
+		}
+	}
+	sections := n.First("sectionListRenderer").Get("contents")
+	for _, card := range sections.Find("musicCardShelfRenderer") {
+		top, ok := cardItem(card)
+		if ok {
+			add(top)
+		}
+		// A card's song rows leave the artist out: they are the card's.
+		for _, r := range card.Get("contents").Arr() {
+			if it, ok := searchRow(r.Get("musicResponsiveListItemRenderer")); ok {
+				if top.Kind == innertube.ItemArtist && len(it.Track.Track.Artists) == 0 {
+					ref := source.ArtistRef{ID: top.Artist.ID, Name: top.Artist.Name}
+					it.Track.Track.Artists, it.Track.Track.Artist, it.Track.Track.ArtistID = []source.ArtistRef{ref}, ref.Name, ref.ID
+				}
+				add(it)
+			}
+		}
+	}
+	for _, r := range sections.Find("musicResponsiveListItemRenderer") {
+		if it, ok := searchRow(r); ok {
+			add(it)
+		}
+	}
+	d.keep(tracks)
+	return res, nil
+}
+
+// cardItem reads the top result card of a search: an artist or an album.
+func cardItem(card innertube.Node) (innertube.Item, bool) {
+	be := card.Get("onTap", "browseEndpoint")
+	id := be.Get("browseId").Str()
+	name := source.Clean(card.Get("title").Runs())
+	cover := innertube.Thumbnail(card.Get("thumbnail"))
+	if id == "" || name == "" {
+		return innertube.Item{}, false
+	}
+	switch be.Get("browseEndpointContextSupportedConfigs", "browseEndpointContextMusicConfig", "pageType").Str() {
+	case "MUSIC_PAGE_TYPE_ARTIST":
+		return innertube.Item{Kind: innertube.ItemArtist, Artist: source.Artist{ID: id, Name: name, CoverID: cover}}, true
+	case "MUSIC_PAGE_TYPE_ALBUM":
+		refs := innertube.ArtistRuns(card.Get("subtitle"))
+		a := source.Album{ID: id, Name: name, CoverID: cover, Artists: refs}
+		if len(refs) > 0 {
+			a.Artist, a.ArtistID = refs[0].Name, refs[0].ID
+		}
+		return innertube.Item{Kind: innertube.ItemAlbum, Album: a}, true
+	}
+	return innertube.Item{}, false
+}
+
+// searchRow reads a result row. Videos are dropped from search results
+// (elsewhere a video is a track), as are podcasts, profiles and episodes.
+func searchRow(r innertube.Node) (innertube.Item, bool) {
+	if v := musicVideoTypeOf(r); v == videoPodcast || v == videoOfficial || v == videoUser {
+		return innertube.Item{}, false
+	}
+	it, ok := innertube.ItemFromListRow(r)
+	return it, ok && it.Type != "Profile" && it.Type != "Podcast" && it.Type != "Episode"
+}
+
+var _ source.CatalogPager = (*discovery)(nil)
+
+// Search filters (the chips of a search page) by kind.
+var searchFilters = map[string]string{
+	source.CatalogTracks:    "EgWKAQIIAWoSEAUQCRADEAQQChAQEBUQDhAR",
+	source.CatalogAlbums:    "EgWKAQIYAWoSEAUQCRADEAQQChAQEBUQDhAR",
+	source.CatalogArtists:   "EgWKAQIgAWoSEAUQCRADEAQQChAQEBUQDhAR",
+	source.CatalogPlaylists: "EgeKAQQoAEABahIQBRAJEAMQBBAKEBAQFRAOEBE%3D",
+}
+
+var searchCursorChars = regexp.MustCompile(`^[A-Za-z0-9_%=-]+$`)
+
+// validCursor accepts 1 to 4096 bytes of token characters (RE2 caps a repeat at 1000).
+func validCursor(s string) bool {
+	return len(s) > 0 && len(s) <= 4096 && searchCursorChars.MatchString(s)
+}
+
+// CatalogSearchPage lists one page of a single kind. The cursor is YouTube's
+// continuation token; it is checked on the way in and out, and a page that
+// repeats the one asked for ends the list.
+func (d *discovery) CatalogSearchPage(ctx context.Context, query, kind, cursor string) (source.CatalogPage, error) {
+	query = source.Clean(query)
+	if query == "" {
+		return source.CatalogPage{}, errors.New("empty search")
+	}
+	filter, ok := searchFilters[kind]
+	if !ok {
+		return source.CatalogPage{}, errors.New("unknown search kind")
+	}
+	if cursor != "" && !validCursor(cursor) {
+		return source.CatalogPage{}, errors.New("invalid cursor")
+	}
+	var n innertube.Node
+	var err error
+	shelf := func() innertube.Node { return n.First("musicShelfRenderer") }
+	if cursor == "" {
+		n, err = d.c.Search(ctx, query, filter)
+	} else {
+		n, err = d.c.Post(ctx, "search", map[string]any{"continuation": cursor}, innertube.AuthNever)
+		shelf = func() innertube.Node { return n.Get("continuationContents", "musicShelfContinuation") }
+	}
+	if err != nil {
+		return source.CatalogPage{}, err
+	}
+	sh := shelf()
+	page := source.CatalogPage{}
+	seen := map[string]bool{}
+	var tracks []source.Track
+	for _, r := range sh.Get("contents").Arr() {
+		it, ok := searchRow(r.Get("musicResponsiveListItemRenderer"))
+		if !ok {
+			continue
+		}
+		switch {
+		case kind == source.CatalogTracks && it.Kind == innertube.ItemTrack:
+			t := d.track(it.Track)
+			if d.validTrack(t, it.Track.Greyed) && !seen[t.ID] {
+				seen[t.ID] = true
+				page.Tracks = append(page.Tracks, t)
+				tracks = append(tracks, t)
+			}
+		case kind == source.CatalogAlbums && (it.Kind == innertube.ItemAlbum || it.Kind == innertube.ItemSingle):
+			a := d.album(it.Album)
+			if catalogID(a.ID) && a.Name != "" && !seen[a.ID] {
+				seen[a.ID] = true
+				page.Albums = append(page.Albums, a)
+			}
+		case kind == source.CatalogArtists && it.Kind == innertube.ItemArtist:
+			a := d.artist(it.Artist)
+			if catalogID(a.ID) && a.Name != "" && !seen[a.ID] {
+				seen[a.ID] = true
+				page.Artists = append(page.Artists, a)
+			}
+		case kind == source.CatalogPlaylists && it.Kind == innertube.ItemPlaylist:
+			p := d.playlist(it.Playlist)
+			if catalogID(p.ID) && p.Name != "" && !seen[p.ID] {
+				seen[p.ID] = true
+				page.Playlists = append(page.Playlists, p)
+			}
+		}
+	}
+	d.keep(tracks)
+	next := sh.Get("continuations").Arr()
+	if len(next) > 0 {
+		token := next[0].Get("nextContinuationData", "continuation").Str()
+		if token != cursor && validCursor(token) {
+			page.Cursor = token
+		}
+	}
+	return page, nil
+}

@@ -1,0 +1,362 @@
+// Package ytmusic is the YouTube Music library kind. The account's saved
+// songs, likes, albums, artists and playlists sync into the catalog like a
+// Subsonic server's, and any track plays through a loopback proxy over the
+// stream resolver. It talks to the same private interface as the web app, so
+// Google's terms don't allow it and an account may be restricted.
+//
+// Playlist edits and favorites (writer) and the live catalog (discovery) are
+// separate parts of the package that Source embeds; this file is the source
+// itself and the shared glue.
+package ytmusic
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+
+	"github.com/duxlabs-dev/dux-go/log"
+
+	"github.com/Conava/dux-player/core/internal/loudness"
+	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-player/core/internal/source/ytmusic/innertube"
+	"github.com/Conava/dux-player/core/internal/source/ytmusic/stream"
+)
+
+const (
+	// Kind is the registry key of this library kind.
+	Kind = "ytmusic"
+
+	// accountURL is where the browser signs in and what a library's url is.
+	accountURL = "https://music.youtube.com"
+
+	serverType = "YouTube Music"
+)
+
+var (
+	videoIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
+	// browseIDPattern covers album, artist and playlist ids.
+	browseIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{2,128}$`)
+)
+
+func checkVideoID(id string) bool  { return videoIDPattern.MatchString(id) }
+func checkBrowseID(id string) bool { return browseIDPattern.MatchString(id) }
+
+// streamer hands out loopback URLs for a video; the stream proxy is one.
+type streamer interface {
+	URL(ctx context.Context, videoID string, prefer stream.Prefer) (string, error)
+	Close() error
+}
+
+// formatResolver says which audio file a video resolves to.
+type formatResolver interface {
+	Resolve(ctx context.Context, videoID string, prefer stream.Prefer) (stream.Format, error)
+	Loudness(videoID string) (float64, bool)
+}
+
+// Source is one signed-in YouTube Music account.
+type Source struct {
+	*writer
+	*discovery
+
+	lib      source.Library
+	client   *innertube.Client
+	coverDir string
+	// base is the host of a test or harness server standing in for YouTube.
+	base    *url.URL
+	covers  *http.Client
+	streams streamer
+	formats formatResolver
+	tracks  *trackCache
+	refused atomic.Bool
+
+	mu      sync.Mutex
+	account string
+	snap    *snapshot
+	snapGen int
+	flight  *snapshotFlight
+	albums  map[string]albumEntry
+}
+
+var (
+	_ source.Source         = (*Source)(nil)
+	_ source.Pinger         = (*Source)(nil)
+	_ source.SignInReporter = (*Source)(nil)
+	_ source.SessionSignIn  = (*Source)(nil)
+	_ source.Browser        = (*Source)(nil)
+	_ source.TrackPager     = (*Source)(nil)
+	_ source.CatalogSync    = (*Source)(nil)
+	_ source.Playlists      = (*Source)(nil)
+	_ source.CoverArt       = (*Source)(nil)
+	_ source.Detailer       = (*Source)(nil)
+	_ source.ServerLyrics   = (*Source)(nil)
+	_ source.PlayableStream = (*Source)(nil)
+	_ source.Loudness       = (*Source)(nil)
+	_ source.FormatStream   = (*Source)(nil)
+
+	_ source.OnlineCatalog     = (*Source)(nil)
+	_ source.Recommendations   = (*Source)(nil)
+	_ source.Explorer          = (*Source)(nil)
+	_ source.Radio             = (*Source)(nil)
+	_ source.SimilarTracks     = (*Source)(nil)
+	_ source.PlaylistEditor    = (*Source)(nil)
+	_ source.PlaylistDeleter   = (*Source)(nil)
+	_ source.PlaylistReorderer = (*Source)(nil)
+	_ source.Favorites         = (*Source)(nil)
+)
+
+// Factory builds a library. It needs neither config nor secrets, so the
+// manager can build one to read the sign-in spec; without a session every
+// call that needs the account fails with source.ErrSignInNeeded.
+func Factory(lib source.Library, env source.Env) (source.Source, error) {
+	return build(lib, env, innertube.BaseFromEnv())
+}
+
+func build(lib source.Library, env source.Env, base string) (*Source, error) {
+	var cookies string
+	if env.Secrets != nil {
+		v, err := env.Secrets.Get(lib.ID, source.SecretCookies)
+		if err != nil && !errors.Is(err, source.ErrNoSecret) {
+			return nil, fmt.Errorf("sign-in for %s: %w", lib.Name, err)
+		}
+		cookies = v
+	}
+	opts := innertube.Options{Cookies: cookies, Lang: systemLanguage(), Base: base}
+	if env.Secrets != nil {
+		opts.OnCookies = func(header string) {
+			if err := env.Secrets.Set(lib.ID, source.SecretCookies, header); err != nil {
+				log.Warnf("library %s: keep the refreshed session: %v", lib.Name, err)
+			}
+		}
+	}
+	client, err := innertube.New(opts)
+	var unreadable bool
+	if err != nil {
+		// A damaged stored session behaves like none: the user signs in again.
+		log.Warnf("library %s: the stored session is unusable: %v", lib.Name, err)
+		opts.Cookies = ""
+		unreadable = true
+		client, err = innertube.New(opts)
+		if err != nil {
+			return nil, err
+		}
+	}
+	s := &Source{
+		lib:      lib,
+		client:   client,
+		coverDir: filepath.Join(env.CacheDir, "covers", lib.ID),
+		tracks:   newTrackCache(trackCacheSize),
+		albums:   map[string]albumEntry{},
+	}
+	if base != "" {
+		if s.base, err = url.Parse(base); err != nil || s.base.Host == "" {
+			return nil, errors.New("the YouTube Music base address isn't a URL")
+		}
+	}
+	s.covers = &http.Client{Timeout: source.CallTimeout, CheckRedirect: s.coverRedirect}
+	// A harness base replaces YouTube, so a real yt-dlp must stay out of it.
+	var ytdlp string
+	if base == "" {
+		ytdlp, _ = exec.LookPath("yt-dlp")
+	}
+	resolver := stream.New(stream.Options{Base: base, YtDlp: ytdlp})
+	s.streams, s.formats = stream.NewProxy(resolver), resolver
+	s.writer = newWriter(client, s.remember)
+	s.writer.library = lib.ID
+	s.onLike = s.dropSnapshot
+	s.discovery = newDiscovery(client, s.remember)
+	s.discovery.library = lib.ID
+	if unreadable {
+		s.refused.Store(true)
+	}
+	return s, nil
+}
+
+// systemLanguage is the two-letter language of the locale ("de_DE.UTF-8").
+func systemLanguage() string {
+	for _, v := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
+		if l := os.Getenv(v); l != "" && l != "C" && l != "POSIX" {
+			l, _, _ = strings.Cut(l, "_")
+			l, _, _ = strings.Cut(l, ".")
+			return strings.ToLower(l)
+		}
+	}
+	return ""
+}
+
+func (s *Source) Library() source.Library { return s.lib }
+
+// Close stops the stream proxy.
+func (s *Source) Close() error { return s.streams.Close() }
+
+// Session is how the user signs in: the browser's YouTube cookies.
+func (s *Source) Session() source.SessionSpec {
+	return source.SessionSpec{
+		SignInURL:     accountURL,
+		Domains:       []string{"youtube.com"},
+		Required:      []string{"SAPISID"},
+		DefaultName:   serverType,
+		SingleLibrary: true,
+	}
+}
+
+// SignInRefused implements source.SignInReporter.
+func (s *Source) SignInRefused() bool { return s.refused.Load() }
+
+// fail turns a dead session into the manager's sign-in error and remembers
+// that the account was refused.
+func (s *Source) fail(err error) error {
+	if errors.Is(err, innertube.ErrSignedOut) {
+		s.refused.Store(true)
+		return source.ErrSignInNeeded
+	}
+	return err
+}
+
+// notFoundErr words an id the service doesn't know.
+func notFoundErr(err error, what string) error {
+	var he innertube.HTTPError
+	if errors.As(err, &he) && (he.Status == http.StatusNotFound || he.Status == http.StatusBadRequest) {
+		return fmt.Errorf("%s: %w", what, source.ErrNotFound)
+	}
+	return err
+}
+
+// Ping checks the session by asking for the account.
+func (s *Source) Ping(ctx context.Context) (source.ServerInfo, error) {
+	a, err := s.client.Account(ctx)
+	if err != nil {
+		return source.ServerInfo{}, s.fail(err)
+	}
+	s.refused.Store(false)
+	s.mu.Lock()
+	s.account = a.Name
+	s.mu.Unlock()
+	return source.ServerInfo{Type: serverType, Account: a.Name, AccountID: a.Handle}, nil
+}
+
+// accountName is the signed-in account's name, asked once.
+func (s *Source) accountName(ctx context.Context) (string, error) {
+	s.mu.Lock()
+	name := s.account
+	s.mu.Unlock()
+	if name != "" {
+		return name, nil
+	}
+	info, err := s.Ping(ctx)
+	return info.Account, err
+}
+
+func (s *Source) StreamURL(ctx context.Context, id string) (string, error) {
+	return s.streamURL(ctx, id, stream.PreferOpus)
+}
+
+func (s *Source) streamURL(ctx context.Context, id string, prefer stream.Prefer) (string, error) {
+	if !checkVideoID(id) {
+		return "", fmt.Errorf("track %q: %w", id, source.ErrNotFound)
+	}
+	return s.streams.URL(ctx, id, prefer)
+}
+
+// containerOf is the container a loopback URL serves (webm or m4a).
+func containerOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimPrefix(path.Ext(u.Path), ".")
+}
+
+// StreamURLFor picks Opus in WebM when the player takes webm, else AAC in M4A.
+func (s *Source) StreamURLFor(ctx context.Context, id string, containers []string) (string, error) {
+	playable := func(c string) bool {
+		return slices.ContainsFunc(containers, func(x string) bool { return strings.EqualFold(strings.TrimPrefix(x, "."), c) })
+	}
+	var prefer stream.Prefer
+	switch {
+	case playable("webm"):
+		prefer = stream.PreferOpus
+	case playable("m4a"):
+		prefer = stream.PreferAAC
+	default:
+		return "", fmt.Errorf("the player can't play YouTube Music's formats (webm, m4a); it plays %s", strings.Join(containers, ", "))
+	}
+	u, err := s.streamURL(ctx, id, prefer)
+	if err != nil {
+		return "", err
+	}
+	// The proxy falls back to the other codec when the video has no
+	// preferred one; that may be a file the player can't open.
+	if c := containerOf(u); !playable(c) {
+		return "", fmt.Errorf("the player can't play this track's format (%s)", c)
+	}
+	return u, nil
+}
+
+// youtubeTargetLUFS is the level YouTube's loudness values are relative to.
+const youtubeTargetLUFS = -14.0
+
+// LoudnessGain is the gain from YouTube's own loudness of a resolved video,
+// so the player has it when it opens the stream. A gain measured from the
+// stream would arrive only after the track had started at its own level.
+func (s *Source) LoudnessGain(_ context.Context, id string) (float64, bool) {
+	db, ok := s.formats.Loudness(id)
+	if !ok {
+		return 0, false
+	}
+	return loudness.Gain(youtubeTargetLUFS + db), true
+}
+
+// Silence is unknown: nothing measures a stream before it plays.
+func (s *Source) Silence(context.Context, string) loudness.Silence { return loudness.Silence{} }
+
+// FormatStreamURL is the stream of a video in the codec a save rule asked
+// for; container tells what the URL serves, which differs from the format
+// when the video has no such codec.
+func (s *Source) FormatStreamURL(ctx context.Context, id, format string) (string, string, error) {
+	var prefer stream.Prefer
+	switch format {
+	case source.FormatOpus:
+		prefer = stream.PreferOpus
+	case source.FormatAAC:
+		prefer = stream.PreferAAC
+	default:
+		return "", "", fmt.Errorf("YouTube Music has no %q format", format)
+	}
+	u, err := s.streamURL(ctx, id, prefer)
+	if err != nil {
+		return "", "", err
+	}
+	return u, containerOf(u), nil
+}
+
+// Details describes a track's stream. It names no path: nothing is stored.
+func (s *Source) Details(ctx context.Context, kind, id string) (source.Details, error) {
+	d := source.Details{Server: accountURL}
+	if kind != source.ItemTrack {
+		return d, nil
+	}
+	if !checkVideoID(id) {
+		return d, fmt.Errorf("track %q: %w", id, source.ErrNotFound)
+	}
+	f, err := s.formats.Resolve(ctx, id, stream.PreferOpus)
+	if err != nil {
+		return d, err
+	}
+	d.Format = strings.ToUpper(f.Container)
+	d.Codec = f.Codec
+	d.Bitrate = f.Bitrate / 1000
+	d.SampleRate = f.SampleRate
+	d.Size = f.Length
+	return d, nil
+}

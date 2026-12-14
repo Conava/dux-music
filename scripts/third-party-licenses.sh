@@ -17,6 +17,7 @@ section() { # name, files...
 
 # Distributions move this file out of GOROOT, so the repo keeps a copy.
 section "Go standard library and runtime" assets/LICENSE.go
+section "Prune (YouTube Music client approach)" assets/LICENSE.prune
 section "dux-qml-common" dux-qml-common/LICENSE
 for font in dux-qml-common/DCommon/assets/fonts/*/; do
     section "Font: $(basename "$font")" "$(find "$font" -maxdepth 1 -type f ! -iname '*.ttf')"
