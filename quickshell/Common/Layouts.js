@@ -37,7 +37,9 @@ function dict(o) {
     return Object.assign(Object.create(null), o);
 }
 
-const shelfTypes = ["search", "continue", "favoriteTracks", "playlists", "recentTracks", "mostPlayed", "recentlyPlayed", "recentlyAdded", "randomAlbums", "favoriteAlbums", "speedDial", "genreChips", "playlist", "genre", "library", "view", "artist"];
+const shelfTypes = ["search", "continue", "favoriteTracks", "playlists", "recentTracks", "mostPlayed", "recentlyPlayed", "recentlyAdded", "randomAlbums", "favoriteAlbums", "speedDial", "genreChips", "playlist", "genre", "library", "view", "artist", "recommendation", "serviceShelf"];
+// the Home shelves an online library offers; a serviceShelf names one, with its library as source ("" for the first that offers them)
+const serviceShelves = ["new-from-artists", "mixes", "discover"];
 
 function zone(id, kind, overflows) {
     return {
@@ -187,6 +189,14 @@ const kinds = dict({
         "type": "albums",
         "multi": true
     },
+    // a library's own page; its Albums list keeps the options of kind library. With every section hidden it shows
+    // its empty state.
+    "libraryPage": {
+        "type": "",
+        "multi": true,
+        "emptyAllowed": true,
+        "sections": ["discover", "albums", "artists", "tracks", "playlists", "favorites"]
+    },
     "playlist": {
         "type": "tracks",
         "multi": true,
@@ -214,7 +224,7 @@ const kinds = dict({
     },
     "search": {
         "type": "",
-        "sections": ["artists", "albums", "tracks", "playlists"],
+        "sections": ["tracks", "albums", "artists", "playlists", "catalog"],
         "defaults": {
             "lines": ["artist", "album"]
         }
@@ -287,6 +297,18 @@ function shelf(id, type, layout, size) {
         "options": {
             "layout": layout,
             "size": size
+        }
+    });
+}
+
+function serviceShelf(id, which) {
+    return inst("serviceShelf", {
+        "id": id,
+        "options": {
+            "source": "",
+            "shelf": which,
+            "layout": "carousel",
+            "size": "m"
         }
     });
 }
@@ -366,11 +388,10 @@ const titleFavorite = {
 };
 
 function optionSchema(id, type, zoneId) {
-    if (id === "home")
-        return type === "search" ? {} : {
-            "source": {
-                "values": null
-            },
+    if (id === "home") {
+        if (type === "search")
+            return {};
+        const look = {
             "layout": {
                 "values": ["carousel", "grid", "list"],
                 "default": "carousel"
@@ -378,11 +399,32 @@ function optionSchema(id, type, zoneId) {
             "size": {
                 "values": sizes,
                 "default": "m"
+            }
+        };
+        if (type === "serviceShelf")
+            return Object.assign({
+                "source": {
+                    "values": null,
+                    "default": ""
+                },
+                "shelf": {
+                    "values": serviceShelves,
+                    "default": "mixes"
+                }
+            }, look);
+        return Object.assign({
+            "source": {
+                "values": null
             },
+            "feed": {
+                "values": null
+            }
+        }, look, {
             "columns": {
                 "values": ["one", "auto"]
             }
-        };
+        });
+    }
     if (type === "cover" && zoneId !== "cover")
         return {};
     if (type === "cover" && (id === "fullBento" || id === "fullM3e"))
@@ -574,7 +616,7 @@ function defaultSurface(id) {
     case "home":
         return {
             "zones": {
-                "shelves": [inst("search"), shelf("continue", "continue", "carousel", "m"), shelf("played", "recentlyPlayed", "carousel", "m"), shelf("favorites", "favoriteTracks", "list", "m"), shelf("added", "recentlyAdded", "carousel", "s"), shelf("mostplayed", "mostPlayed", "list", "s"), shelf("playlists", "playlists", "carousel", "s"), shelf("random", "randomAlbums", "grid", "m")]
+                "shelves": [serviceShelf("service-new", "new-from-artists"), serviceShelf("service-mixes", "mixes"), serviceShelf("service-discover", "discover"), inst("search"), shelf("continue", "continue", "carousel", "m"), shelf("played", "recentlyPlayed", "carousel", "m"), shelf("favorites", "favoriteTracks", "list", "m"), shelf("added", "recentlyAdded", "carousel", "s"), shelf("mostplayed", "mostPlayed", "list", "s"), shelf("playlists", "playlists", "carousel", "s"), shelf("random", "randomAlbums", "grid", "m")]
             }
         };
     }
@@ -953,7 +995,7 @@ function cleanSections(kind, stored) {
         if (!out.some(s => s.type === type))
             out.push(inst(type));
     }
-    if (out.every(s => s.hidden))
+    if (!kinds[kind].emptyAllowed && out.every(s => s.hidden))
         out[0].hidden = false;
     return out;
 }
@@ -1032,10 +1074,17 @@ function cleanListOptions(kind, stored) {
     return out;
 }
 
+// pages this version no longer has; their navigation entries are dropped
+const retiredPages = ["libraries"];
+
+function retiredEntry(e) {
+    return isObject(e) && e.kind === "page" && retiredPages.indexOf(e.target) >= 0;
+}
+
 function cleanNavigation(stored) {
     if (!Array.isArray(stored))
         return [];
-    return stored.slice(0, maxList).filter(e => isObject(e) && safeString(e.key, 300) && safeString(e.kind, 32) && safeString(e.target, 256)).map(e => {
+    return stored.slice(0, maxList).filter(e => isObject(e) && safeString(e.key, 300) && safeString(e.kind, 32) && safeString(e.target, 256) && !retiredEntry(e)).map(e => {
         const out = {
             "key": e.key,
             "kind": e.kind,
@@ -1281,6 +1330,8 @@ function changedPages(eff, kind) {
 function base(stored) {
     const out = isObject(stored) ? copy(stored) : {};
     out.version = version;
+    if (Array.isArray(out.navigation))
+        out.navigation = out.navigation.filter(e => !retiredEntry(e));
     return out;
 }
 

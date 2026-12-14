@@ -4,8 +4,8 @@ import qs.Common
 import qs.DCommon.Widgets
 import qs.Widgets
 
-// A shelf's title row: the title (a link to the full page when seeAll is set), the carousel's page arrows
-// and Shuffle. Bleeds into the page padding like the tiles below it.
+// A shelf's title row: the title (a link to the full page when seeAll is set), the trailing items, the carousel's
+// page arrows and Shuffle. Bleeds into the page padding like the tiles below it.
 Item {
     id: root
 
@@ -13,6 +13,11 @@ Item {
     // [page, id]; null makes the title plain text
     property var seeAll: null
     property bool shuffleShown: false
+    // a pill after the title that names where the shelf comes from; "" shows none
+    property string tagText: ""
+    property string tagIcon: ""
+    // items placed before the page arrows
+    property alias trailing: trailingSlot.data
     signal shuffleRequested
 
     // the row the arrows page; null shows no arrows
@@ -43,7 +48,7 @@ Item {
 
     x: -Theme.spacingS
     width: (parent?.width ?? 0) + Theme.spacingS * 2
-    height: Math.max(titleHeight, shuffle.visible ? shuffle.height : 0)
+    height: Math.max(titleHeight, buttons.height)
 
     NumberAnimation {
         id: slide
@@ -108,6 +113,7 @@ Item {
     }
 
     StyledText {
+        id: plainTitle
         visible: root.seeAll === null
         anchors.left: parent.left
         anchors.leftMargin: Theme.spacingS
@@ -118,11 +124,64 @@ Item {
         color: Theme.surfaceText
     }
 
+    Rectangle {
+        id: tag
+        readonly property real titleEnd: titleLink.visible ? titleLink.width : Theme.spacingS + plainTitle.implicitWidth
+        readonly property real room: root.width - titleEnd - Theme.spacingS * 3 - (buttons.width > 0 ? buttons.width + Theme.spacingS : 0)
+        // a tag that can't show its icon and a few letters is left out
+        visible: root.tagText !== "" && room >= height * 2
+        anchors.left: titleLink.visible ? titleLink.right : plainTitle.right
+        anchors.leftMargin: Theme.spacingS
+        anchors.verticalCenter: parent.verticalCenter
+        readonly property real iconPart: root.tagIcon !== "" ? Theme.iconSizeMedium + Theme.spacingXS : 0
+        width: Math.min(iconPart + tagLabel.implicitWidth + Theme.spacingM * 2, room)
+        height: Theme.buttonHeightXS
+        radius: Theme.fullRadius(width, height)
+        color: Theme.chipSurfaceNested
+        Accessible.role: Accessible.StaticText
+        Accessible.name: root.tagText
+
+        Row {
+            x: Theme.spacingM
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.spacingXS
+
+            DIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.tagIcon !== ""
+                name: root.tagIcon
+                filled: true
+                size: Theme.iconSizeMedium
+                color: Theme.primary
+            }
+
+            StyledText {
+                id: tagLabel
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.max(0, tag.width - tag.iconPart - Theme.spacingM * 2)
+                text: root.tagText
+                font.pixelSize: Theme.fontSizeSmall
+                font.weight: Theme.fontWeightMedium
+                color: Theme.surfaceVariantText
+                elide: Text.ElideRight
+            }
+        }
+    }
+
     Row {
+        id: buttons
         anchors.right: parent.right
         anchors.rightMargin: Theme.spacingS
         anchors.verticalCenter: parent.verticalCenter
         spacing: Theme.spacingXS
+
+        Row {
+            id: trailingSlot
+            // no visible binding: a hidden slot hides its children, so visibleChildren would never fill; a Row skips
+            // it while it has no width
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.spacingXS
+        }
 
         DIconButton {
             objectName: "shelfPrev"

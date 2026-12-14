@@ -505,9 +505,7 @@ Item {
         model: rows
         displaced: DListMotion.Displaced {}
         move: DListMotion.Move {}
-        add: DListMotion.Add {
-            rise: PlayerMetrics.listRise
-        }
+        add: DListMotion.Add {}
         remove: DListMotion.Remove {}
 
         delegate: Item {

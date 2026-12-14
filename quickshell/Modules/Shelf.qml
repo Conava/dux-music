@@ -7,14 +7,17 @@ import qs.DCommon.Widgets
 import qs.Widgets
 import "../Services/Catalog.js" as Catalog
 
-// One home shelf: a source of items shown as a carousel row, a grid or a list. The title is the link to the
-// full page; "Continue listening" is a single card. Items show the info lines of their page kind.
+// One shelf of Home or a library page: a source of items shown as a carousel row, a grid or a list. The title is
+// the link to the full page; "Continue listening" is a single card. Items show the info lines of their page kind.
 Column {
     id: root
 
     // a home shelf instance {id, type, hidden, options: {source?, layout, size}}
     required property var shelf
     required property string title
+    // a library page's section: narrows the album, artist, track, playlist and favorite sources to this library,
+    // and the title opens that library's full list
+    property string library: ""
     readonly property var source: ({
             "type": shelf.type,
             "id": shelf.options.source ?? ""
@@ -22,6 +25,15 @@ Column {
     readonly property var savedView: source.type === "view" ? UiConfig.effective.savedViews.find(v => v.id === source.id) ?? null : null
     // fixed per shelf so the row doesn't reshuffle on every change
     property var randomOrder: []
+    // a recommendation or service shelf: [{type, item}] of its feed, mixed kinds, filled once the library answers
+    property var feedItems: []
+    property bool feedLoaded: false
+    readonly property bool recommended: source.type === "recommendation"
+    readonly property bool service: source.type === "serviceShelf"
+    readonly property bool mixed: recommended || service
+    readonly property string serviceLibrary: service ? OnlineCatalogService.homeShelfLibrary(source.id) : ""
+    readonly property string feed: shelf.options.feed ?? ""
+    readonly property bool feedCapable: recommended && OnlineCatalogService.recommendationLibraries.some(l => l.id === source.id)
     // the order of a custom page set to Random, fixed per shelf
     readonly property int seed: Date.now() % 1000000007
     readonly property string kind: {
@@ -30,18 +42,39 @@ Column {
         case "recentTracks":
         case "mostPlayed":
         case "playlist":
+        case "tracks":
             return "track";
+        case "artists":
+            return "artist";
         case "playlists":
             return "playlist";
         case "view":
             return UiConfig.kindOf(savedView?.type ?? "albums");
+        case "recommendation":
+        case "serviceShelf":
+            return feedItems.length > 0 && feedItems.every(e => e.type === "track") ? "track" : "album";
         }
         return "album";
     }
     readonly property var items: {
         switch (source.type) {
         case "favoriteTracks":
-            return PlayerService.favoriteTracks();
+            return library === "" ? PlayerService.favoriteTracks() : PlayerService.favoriteTracks().filter(t => t.library === library);
+        case "tracks":
+            // in the index's order: sorting a large library on every publish would stall the page
+            return PlayerService.query("tracks", {
+                "sort": "",
+                "filters": {
+                    "library": library
+                }
+            });
+        case "artists":
+            return PlayerService.query("artists", {
+                "sort": "name",
+                "filters": {
+                    "library": library
+                }
+            });
         case "recentTracks":
             return PlayerService.recentTracks.map(t => PlayerService.track(t)).filter(t => PlayerService.enabledLibrary(t.library));
         case "mostPlayed":
@@ -55,9 +88,12 @@ Column {
         case "favoriteAlbums":
             return PlayerService.visibleAlbums().filter(a => a.favorite);
         case "playlists":
-            return PlayerService.query("playlists", {
-                "sort": "name"
-            });
+            {
+                const all = PlayerService.query("playlists", {
+                    "sort": "name"
+                });
+                return library === "" ? all : all.filter(p => p.kind === "server" && p.library === library);
+            }
         case "playlist":
             return PlayerService.playlistTracks(source.id);
         case "genre":
@@ -74,6 +110,9 @@ Column {
                     "library": source.id
                 }
             });
+        case "recommendation":
+        case "serviceShelf":
+            return feedItems.map(e => e.item);
         case "view":
             {
                 if (!savedView)
@@ -88,6 +127,57 @@ Column {
     }
     readonly property var lines: (savedView ? UiConfig.savedViewOptions(savedView) : UiConfig.pageOptions(kind + "s", "")).lines
     readonly property var lineOptions: (savedView ? UiConfig.savedViewOptions(savedView) : UiConfig.pageOptions(kind + "s", "")).lineOptions ?? ({})
+    // recommendation and service shelves mix kinds, each item with its own kind's lines
+    function kindAt(index) {
+        return mixed ? feedItems[index]?.type ?? "album" : kind;
+    }
+
+    function linesAt(index) {
+        return mixed ? UiConfig.pageOptions(kindAt(index) + "s", "").lines : lines;
+    }
+
+    function lineOptionsAt(index) {
+        return mixed ? UiConfig.pageOptions(kindAt(index) + "s", "").lineOptions ?? ({}) : lineOptions;
+    }
+
+    function loadFeed() {
+        const library = source.id;
+        const wanted = feed;
+        OnlineCatalogService.recommendations(library, shelves => {
+            if (shelves.error !== undefined || root?.source.id !== library || root.feed !== wanted)
+                return;
+            const found = shelves.find(s => s.id === wanted);
+            root.feedItems = (found?.items ?? []).map(i => ({
+                        "type": i.type,
+                        "item": i[i.type]
+                    }));
+            root.feedLoaded = true;
+        });
+    }
+
+    onFeedCapableChanged: {
+        if (feedCapable && !feedLoaded)
+            loadFeed();
+    }
+
+    function loadService() {
+        const library = serviceLibrary;
+        const wanted = shelf.options.shelf ?? "";
+        feedItems = [];
+        if (library === "")
+            return;
+        OnlineCatalogService.homeShelf(library, wanted, answer => {
+            if (!answer || answer.error !== undefined || root?.serviceLibrary !== library)
+                return;
+            root.feedItems = (answer.items ?? []).map(i => ({
+                        "type": i.type,
+                        "item": i[i.type]
+                    }));
+        });
+    }
+
+    onServiceLibraryChanged: loadService()
+
     readonly property string layout: shelf.options.layout ?? "carousel"
     readonly property string size: shelf.options.size ?? "m"
     readonly property real tileWidth: size === "s" ? PlayerMetrics.tileSizeS : size === "l" ? PlayerMetrics.tileSizeL : PlayerMetrics.shelfArtSize
@@ -101,7 +191,25 @@ Column {
     readonly property int shownLimit: layout === "carousel" ? Math.max(PlayerMetrics.shelfLimit, Math.ceil(carouselList.width / (tileWidth + PlayerMetrics.tileInset * 2 + Theme.spacingXS))) : PlayerMetrics.shelfLimit
     readonly property int carouselCount: Math.min(items.length, shownLimit)
     readonly property int gridRows: size === "s" ? 1 : size === "l" ? 3 : 2
+    // the type of the library's full list (route libraryList/<library>/<type>) this shelf's title opens
+    readonly property string libraryList: {
+        if (library === "")
+            return "";
+        switch (source.type) {
+        case "library":
+            return "albums";
+        case "artists":
+        case "tracks":
+        case "playlists":
+            return source.type;
+        case "favoriteTracks":
+            return "favorites";
+        }
+        return "";
+    }
     readonly property var seeAll: {
+        if (libraryList !== "")
+            return ["libraryList", library + "/" + libraryList];
         switch (source.type) {
         case "favoriteTracks":
         case "favoriteAlbums":
@@ -112,6 +220,9 @@ Column {
             return ["mostPlayed", ""];
         case "playlists":
             return ["playlists", ""];
+        case "recommendation":
+        case "serviceShelf":
+            return null;
         case "recentlyAdded":
             return ["albums", "recent"];
         case "playlist":
@@ -141,14 +252,24 @@ Column {
             return {
                 "type": "history"
             };
+        case "tracks":
+            return {
+                "type": "library",
+                "id": library
+            };
         }
         return {
             "type": "tracks"
         };
     }
-    readonly property bool shuffleable: source.type !== "continue" && (kind === "track" || kind === "album")
+    readonly property bool shuffleable: mixed ? kind === "track" : source.type !== "continue" && (kind === "track" || kind === "album")
 
     function play(index) {
+        if (mixed) {
+            const tracks = items.filter((_, i) => kindAt(i) === "track");
+            PlayerService.playTracks(PlayerService.refsOf(tracks), tracks.indexOf(items[index]), playContext);
+            return;
+        }
         if (kind === "track" && savedView && UiConfig.savedViewOptions(savedView).click === "one")
             PlayerService.playTracks(PlayerService.refsOf([items[index]]), 0, playContext);
         else
@@ -158,9 +279,11 @@ Column {
     // An album shelf shuffles the tracks of the albums it shows (up to shownLimit), one
     // browse.album per album not loaded yet
     function shuffleAll() {
-        // favorites and playlists shuffle in the daemon over all they hold; rankings shuffle what they show
+        // favorites, playlists and a library page's tracks shuffle in the daemon over all they hold; rankings and a
+        // library's favorites shuffle what they show
         if (kind === "track") {
-            PlayerService.shuffleTracks(items, playContext, source.type !== "favoriteTracks" && source.type !== "playlist");
+            const whole = library !== "" ? source.type === "tracks" : source.type === "favoriteTracks" || source.type === "playlist";
+            PlayerService.shuffleTracks(items, playContext, !whole);
             return;
         }
         if (source.type === "library" && CatalogService.hasCapability(source.id, "randomTracks")) {
@@ -170,11 +293,13 @@ Column {
         const albums = items.slice(0, shownLimit);
         let left = albums.length;
         let all = [];
+        // a shelf destroyed before the last answer would read undefined
+        const context = playContext;
         for (const a of albums)
             CatalogService.withAlbumTracks(a.id, list => {
                 all = all.concat(list);
                 if (--left === 0)
-                    PlayerService.shuffleTracks(all, root.playContext, true);
+                    PlayerService.shuffleTracks(all, context, true);
             });
     }
 
@@ -200,6 +325,9 @@ Column {
         shuffleShown: root.shuffleable && root.items.length > (root.kind === "album" ? 0 : 1)
         carousel: carouselList.used ? carouselList : null
         tileStep: root.tileWidth + PlayerMetrics.tileInset * 2 + carouselList.spacing
+        // on the library's own page the pill would only repeat the page title
+        tagText: root.service && root.library === "" ? CatalogService.libraryName(root.serviceLibrary) : ""
+        tagIcon: OnlineCatalogService.serviceIcon
         onShuffleRequested: root.shuffleAll()
     }
 
@@ -219,60 +347,22 @@ Column {
         model: used ? root.carouselCount : 0
 
         // ends the row where the user is looking
-        footer: StyledButton {
-            id: seeAllTile
-            width: root.tileWidth + PlayerMetrics.tileInset * 2
+        footer: SeeAllTile {
+            visible: root.seeAll !== null
+            width: visible ? root.tileWidth + PlayerMetrics.tileInset * 2 : 0
             height: carouselList.height
-            radius: Theme.cornerRadiusL
-            color: "transparent"
-            Accessible.role: Accessible.Link
-            Accessible.name: I18n.tr("See all", "home shelf action")
-            onClicked: Router.go(root.seeAll[0], root.seeAll[1])
-
-            StateLayer {
-                control: seeAllTile
-                stateColor: Theme.onSurface
-            }
-
-            Column {
-                anchors.centerIn: parent
-                anchors.verticalCenterOffset: -root.captionHeight / 2
-                spacing: Theme.spacingS
-
-                Rectangle {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: Theme.buttonHeightM
-                    height: width
-                    radius: Theme.fullRadius(width, height)
-                    color: Theme.secondaryContainer
-
-                    DIcon {
-                        anchors.centerIn: parent
-                        name: "arrow_forward"
-                        rotation: I18n.isRtl ? 180 : 0
-                        size: Theme.iconSize
-                        color: Theme.onSecondaryContainer
-                    }
-                }
-
-                StyledText {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: I18n.tr("See all", "home shelf action")
-                    font.pixelSize: Theme.fontSizeMedium
-                    font.weight: Theme.fontWeightMedium
-                    color: Theme.surfaceText
-                }
-            }
+            target: root.seeAll
+            captionHeight: root.captionHeight
         }
 
         delegate: MediaTile {
             required property int index
             width: root.tileWidth + PlayerMetrics.tileInset * 2
             tileSize: root.size
-            kind: root.kind
+            kind: root.kindAt(index)
             item: root.items[index] ?? ({})
-            lines: root.lines
-            lineOptions: root.lineOptions
+            lines: root.linesAt(index)
+            lineOptions: root.lineOptionsAt(index)
             onActivated: root.play(index)
         }
     }
@@ -298,10 +388,10 @@ Column {
                 visible: index < flow.wanted
                 width: flow.width / flow.columns
                 tileSize: root.size
-                kind: root.kind
+                kind: root.kindAt(index)
                 item: root.items[index] ?? ({})
-                lines: root.lines
-                lineOptions: root.lineOptions
+                lines: root.linesAt(index)
+                lineOptions: root.lineOptionsAt(index)
                 onActivated: root.play(index)
             }
         }
@@ -336,16 +426,17 @@ Column {
                         required property int index
                         readonly property int itemIndex: listColumn.offset + index
                         readonly property var modelData: root.items[itemIndex] ?? ({})
+                        readonly property string rowKind: root.kindAt(itemIndex)
                         width: parent?.width ?? 0
-                        sourceComponent: root.kind === "track" ? trackRow : mediaRow
+                        sourceComponent: rowKind === "track" ? trackRow : mediaRow
 
                         Component {
                             id: trackRow
                             TrackRow {
                                 track: rowLoader.modelData
                                 showArt: true
-                                lines: root.lines
-                                lineOptions: root.lineOptions
+                                lines: root.linesAt(rowLoader.itemIndex)
+                                lineOptions: root.lineOptionsAt(rowLoader.itemIndex)
                                 firstInGroup: rowLoader.index === 0
                                 lastInGroup: rowLoader.index === rows.count - 1
                                 onActivated: root.play(rowLoader.itemIndex)
@@ -355,10 +446,10 @@ Column {
                         Component {
                             id: mediaRow
                             MediaRow {
-                                kind: root.kind
+                                kind: rowLoader.rowKind
                                 item: rowLoader.modelData
-                                lines: root.lines
-                                lineOptions: root.lineOptions
+                                lines: root.linesAt(rowLoader.itemIndex)
+                                lineOptions: root.lineOptionsAt(rowLoader.itemIndex)
                                 firstInGroup: rowLoader.index === 0
                                 lastInGroup: rowLoader.index === rows.count - 1
                             }

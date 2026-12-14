@@ -1555,3 +1555,63 @@ for (const [raw, want] of [
     assert.deepStrictEqual(written.items.queue.zones.menu.map(i => i.type), ["playAfter", "addToQueue"], "the next write leaves it out of the file");
     assert.deepStrictEqual(types(L.effective(stored).items.track.zones.hover), ["playNext", "addToQueue"], "tracks keep theirs");
 }
+
+// a recommendation shelf keeps the library and the feed's key
+{
+    const shelf = (type, options) => ({ "type": type, "options": options });
+    const stored = L.setSurface({}, "home", { "zones": { "shelves": [shelf("recommendation", { "source": "yt", "feed": "mixed" })] } });
+    const shelves = L.effective(stored).surfaces.home.zones.shelves;
+    assert.deepStrictEqual(shelves.map(s => s.type), ["recommendation"]);
+    assert.deepStrictEqual([shelves[0].options.source, shelves[0].options.feed], ["yt", "mixed"]);
+    assert.ok(L.typesFor("home", "shelves").indexOf("recommendation") >= 0);
+}
+
+// a new install's Home starts with the three online service shelves, before everything else; a stored Home keeps its own shelves
+{
+    const shelves = L.effective({}).surfaces.home.zones.shelves;
+    assert.deepStrictEqual(shelves.slice(0, 3).map(s => [s.type, s.options.shelf, s.options.source]), [["serviceShelf", "new-from-artists", ""], ["serviceShelf", "mixes", ""], ["serviceShelf", "discover", ""]]);
+    assert.deepStrictEqual(shelves.slice(0, 3).map(s => s.id), ["service-new", "service-mixes", "service-discover"]);
+    assert.strictEqual(new Set(shelves.map(s => s.id)).size, shelves.length, "ids stay unique");
+    const stored = { "version": 2, "surfaces": { "home": { "zones": { "shelves": [{ "id": "continue", "type": "continue" }] } } } };
+    assert.deepStrictEqual(types(L.effective(stored).surfaces.home.zones.shelves), ["continue"]);
+}
+
+// a saved Libraries entry is dropped when read and gone after the next write, whatever that write changes
+{
+    const entry = (kind, target) => ({ "key": kind + ":" + target, "kind": kind, "target": target, "label": "", "hidden": false });
+    const stored = { "version": 2, "navigation": [entry("page", "home"), entry("page", "libraries"), entry("playlist", "local:7")] };
+    const keys = list => list.map(e => e.key);
+    assert.deepStrictEqual(keys(L.effective(stored).navigation), ["page:home", "playlist:local:7"]);
+    assert.deepStrictEqual(keys(L.setSurface(stored, "home", { "zones": { "shelves": [] } }).navigation), ["page:home", "playlist:local:7"]);
+    assert.deepStrictEqual(keys(L.parseImport(JSON.stringify(stored)).layout.navigation), ["page:home", "playlist:local:7"]);
+    assert.deepStrictEqual(keys(L.effective({ "version": 2, "navigation": [entry("library", "libraries")] }).navigation), ["library:libraries"], "a library whose id is libraries stays");
+}
+
+// a stored search section list gets the online catalog section at its end, shown
+{
+    const stored = { "version": 2, "lists": { "defaults": { "search": { "sections": [{ "type": "albums" }, { "type": "tracks", "hidden": true }] } } } };
+    const sections = L.pageOptions(L.effective(stored), "search", "").sections;
+    assert.deepStrictEqual(sections.map(s => [s.type, s.hidden]), [["albums", false], ["tracks", true], ["artists", false], ["playlists", false], ["catalog", false]]);
+    assert.deepStrictEqual(types(L.pageOptions(L.effective({}), "search", "").sections), ["tracks", "albums", "artists", "playlists", "catalog"]);
+}
+
+// a service shelf's options are checked: an unknown shelf falls back to mixes, a control character drops the source
+{
+    const shelf = options => ({ "id": "s", "type": "serviceShelf", "options": options });
+    const read = options => L.effective({ "version": 2, "surfaces": { "home": { "zones": { "shelves": [shelf(options)] } } } }).surfaces.home.zones.shelves[0].options;
+    assert.deepStrictEqual(read({ "shelf": "bogus", "source": "yt\u0007" }), { "source": "", "shelf": "mixes", "layout": "carousel", "size": "m" });
+    assert.deepStrictEqual(read({ "shelf": "discover", "source": "yt", "layout": "grid", "size": "l" }), { "source": "yt", "shelf": "discover", "layout": "grid", "size": "l" });
+    assert.ok(L.typesFor("home", "shelves").indexOf("serviceShelf") >= 0);
+}
+
+// a library page's sections: all six by default, a page's own order and hidden ones kept
+{
+    const eff = L.effective({});
+    assert.deepStrictEqual(types(L.pageOptions(eff, "libraryPage", "lib1").sections), ["discover", "albums", "artists", "tracks", "playlists", "favorites"]);
+    const written = L.setPageOptions({}, "libraryPage", "lib1", { "sections": [{ "type": "artists" }, { "type": "albums", "hidden": true }] });
+    const mine = L.pageOptions(L.effective(written), "libraryPage", "lib1").sections;
+    assert.deepStrictEqual(mine.map(s => [s.type, s.hidden]), [["artists", false], ["albums", true], ["discover", false], ["tracks", false], ["playlists", false], ["favorites", false]]);
+    assert.deepStrictEqual(types(L.pageOptions(L.effective(written), "libraryPage", "lib2").sections), types(L.pageOptions(eff, "libraryPage", "lib1").sections), "each library has its own");
+    const none = L.setPageOptions({}, "libraryPage", "lib1", { "sections": L.pageOptions(eff, "libraryPage", "lib1").sections.map(x => ({ "type": x.type, "hidden": true })) });
+    assert.ok(L.pageOptions(L.effective(none), "libraryPage", "lib1").sections.every(x => x.hidden), "a library page with every section removed stays empty");
+}

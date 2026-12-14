@@ -19,6 +19,27 @@ Item {
     readonly property var layouts: ["carousel", "grid", "list"]
     readonly property var sizes: ["s", "m", "l"]
     readonly property var columnOptions: ["one", "auto"]
+    // the kind of library that brings the service shelves; null when the daemon offers none
+    readonly property var sessionKind: OnlineCatalogService.sessionKinds[0] ?? null
+    // a library of the kind exists, enabled or not; the card is for setting the service up, not for enabling it
+    readonly property bool serviceAdded: sessionKind !== null && PlayerService.libraries.some(l => l.kind === sessionKind.kind)
+    // the shown service shelves without a library share one setup card, drawn in place of the first of them; before the
+    // daemon's library list arrives every shelf is unserved, so the card waits for it
+    readonly property string cardShelf: sessionKind && CatalogService.librariesLoaded && !serviceAdded ? shown.find(s => unserved(s))?.id ?? "" : ""
+
+    function unserved(shelf) {
+        return shelf.type === "serviceShelf" && OnlineCatalogService.homeShelfLibrary(shelf.options.source ?? "") === "";
+    }
+
+    // a service shelf without a library draws nothing unless it holds the card
+    function drawsNothing(shelf) {
+        return unserved(shelf) && shelf.id !== cardShelf;
+    }
+
+    function serviceName(shelf) {
+        const library = OnlineCatalogService.homeShelfLibrary(shelf.options.source ?? "");
+        return library !== "" ? CatalogService.libraryName(library) : UiConfig.shelfSourceLabel(shelf.type);
+    }
 
     function hasOptions(shelf) {
         return UiConfig.isKnown(shelf.type) && ["search", "continue", "genreChips"].indexOf(shelf.type) < 0;
@@ -47,6 +68,13 @@ Item {
         patchShelf(index, {
             "options": options
         });
+    }
+
+    function removeUnserved() {
+        const before = UiConfig.surface("home");
+        const name = root.sessionKind?.defaultName ?? "";
+        setShelves(shelves.filter(s => !unserved(s)));
+        Router.offerUndo(I18n.tr("Removed \"%1\" from home", "toast after removing a home shelf").arg(name), () => UiConfig.setSurface("home", before));
     }
 
     function removeShelf(index) {
@@ -98,10 +126,19 @@ Item {
                     required property var modelData
                     // untyped: the three shelf components share hasContent, not a type
                     readonly property var shelfItem: item
+                    readonly property bool unserved: root.unserved(modelData)
                     width: parent?.width ?? 0
-                    // an empty shelf takes no spacing
-                    visible: modelData.type === "search" ? !Router.headerSearchField : root.hasLibraries && (shelfItem?.hasContent ?? false)
+                    // an empty shelf takes no spacing; the setup card shows before any library exists
+                    visible: {
+                        if (modelData.type === "search")
+                            return !Router.headerSearchField;
+                        if (unserved)
+                            return modelData.id === root.cardShelf;
+                        return root.hasLibraries && (shelfItem?.hasContent ?? false);
+                    }
                     sourceComponent: {
+                        if (unserved)
+                            return modelData.id === root.cardShelf ? setupCard : null;
                         switch (modelData.type) {
                         case "search":
                             return searchBox;
@@ -116,6 +153,14 @@ Item {
                     Component {
                         id: searchBox
                         SearchBox {}
+                    }
+
+                    Component {
+                        id: setupCard
+                        ServiceSetupCard {
+                            sessionKind: root.sessionKind
+                            onRemoveRequested: root.removeUnserved()
+                        }
                     }
 
                     Component {
@@ -157,7 +202,7 @@ Item {
 
             StyledText {
                 width: parent.width
-                visible: !root.editing && root.hasLibraries && !root.shown.some(s => s.type !== "search")
+                visible: !root.editing && root.hasLibraries && !root.shown.some(s => s.type !== "search" && !root.drawsNothing(s))
                 text: I18n.tr("Home is empty. Use Edit page to add shelves.", "home empty state")
                 font.pixelSize: Theme.fontSizeMedium
                 color: Theme.surfaceVariantText
@@ -175,7 +220,7 @@ Item {
                     required property var modelData
                     readonly property bool known: UiConfig.isKnown(modelData.type)
                     readonly property string name: UiConfig.shelfTitle(modelData)
-                    readonly property string sourceLabel: UiConfig.shelfSourceLabel(modelData.type)
+                    readonly property string sourceLabel: modelData.type === "serviceShelf" ? root.serviceName(modelData) : UiConfig.shelfSourceLabel(modelData.type)
 
                     view: reorder
                     iconName: UiConfig.shelfIcon(modelData)

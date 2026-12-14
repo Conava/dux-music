@@ -99,13 +99,17 @@ Singleton {
     property bool settingsFocused: false
     // the undo the snackbar offers, null when it offers none
     property var noticeUndo: null
+    // bottom sheets on screen, so the snackbar of their window shows above them
+    property var sheets: []
     property var _pendingCommit: null
     // {kind: "track"|"album", item} for the details dialog, null when closed
     property var details: null
-    // the Libraries settings page opens its add dialog
-    property bool wantAddLibrary: false
+    // the Libraries settings page opens its add dialog: "" none, "any" or the library kind to add
+    property string wantAddLibrary: ""
 
     signal settingsRequested(string page)
+    // the settings window opens at a settings search entry, its row highlighted
+    signal settingsAtRequested(var entry)
     // the main window should come to the front (from the settings window)
     signal raiseRequested
     // the window shows one text prompt; callback(text) runs on confirm
@@ -127,15 +131,22 @@ Singleton {
         });
         if (exact >= 0)
             return exact;
+        if (page === "libraryList") {
+            const library = itemId.split("/")[0];
+            return navEntries.findIndex(e => e.kind === "library" && e.target === library);
+        }
         const parent = {
             "album": "albums",
             "artist": "artists",
+            "artistSongs": "artists",
+            "artistReleases": "artists",
             "playlist": "playlists",
             "genre": "genres",
-            "library": "libraries"
+            "search": "search",
+            "catalogSearch": "search"
         }[page] ?? "";
         const parentIndex = navEntries.findIndex(e => e.kind === "page" && e.target === parent);
-        if (parentIndex >= 0 || ["album", "artist", "genre", "albums", "artists", "tracks", "genres"].indexOf(page) < 0)
+        if (parentIndex >= 0 || ["album", "artist", "artistSongs", "artistReleases", "genre", "albums", "artists", "tracks", "genres"].indexOf(page) < 0)
             return parentIndex;
         return navEntries.findIndex(e => e.kind === "page" && e.target === "collection");
     }
@@ -451,6 +462,11 @@ Singleton {
         settingsRequested(page);
     }
 
+    // entry: a settings search entry (page, subView, title, isPage)
+    function openSettingsAt(entry) {
+        settingsAtRequested(entry);
+    }
+
     function confirm(title, text, confirmText, callback) {
         confirmRequested(title, text, confirmText, callback);
     }
@@ -517,8 +533,9 @@ Singleton {
         });
     }
 
-    function addLibrary() {
-        wantAddLibrary = true;
+    // kind: the library kind to add; none lets the dialog ask
+    function addLibrary(kind) {
+        wantAddLibrary = kind || "any";
         openSettings("libraries");
     }
 
@@ -539,6 +556,11 @@ Singleton {
         _pendingCommit = commit ?? null;
         noticeTimer.interval = PlayerMetrics.undoDuration;
         noticeTimer.restart();
+    }
+
+    function showSheet(sheet, shown) {
+        const rest = sheets.filter(s => s !== sheet);
+        sheets = shown ? rest.concat([sheet]) : rest;
     }
 
     function undo() {

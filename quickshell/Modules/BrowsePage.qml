@@ -10,8 +10,8 @@ import "../Services/Catalog.js" as Catalog
 import "../Services/Rules.js" as Rules
 import "../Common/Letters.js" as Letters
 
-// Every browse view: albums, artists, tracks, playlists, genres, favorites, most played, a genre, a library,
-// recently added albums and saved views. Display options come from UiConfig (or the saved view) and change in
+// Every browse view: albums, artists, tracks, playlists, genres, favorites, most played, a genre, a library's
+// lists, recently added albums and saved views. Display options come from UiConfig (or the saved view) and change in
 // the page's edit mode.
 Item {
     id: root
@@ -22,7 +22,7 @@ Item {
     readonly property bool current: page === Router.page && itemId === Router.itemId
 
     readonly property var savedView: root.page === "view" ? UiConfig.effective.savedViews.find(v => v.id === root.itemId) ?? null : null
-    readonly property string libraryShown: root.page === "library" ? root.itemId : ""
+    readonly property string libraryShown: context.library ?? ""
     // the Favorites tabs in their set order, hidden ones left out
     readonly property var favoriteTabs: (UiConfig.pageOptions("favorites", "")?.sections ?? []).filter(s => !s.hidden).map(s => s.type)
     property string pickedFavorites: ""
@@ -61,21 +61,8 @@ Item {
                     "id": id
                 }
             };
-        case "library":
-            return {
-                "type": "albums",
-                "kind": "library",
-                "itemId": id,
-                "scope": [I18n.tr("This library", "page edit scope"), I18n.tr("All libraries", "page edit scope")],
-                "title": PlayerService.libraryName(id),
-                "locked": {
-                    "library": id
-                },
-                "shelf": {
-                    "type": "library",
-                    "id": id
-                }
-            };
+        case "libraryList":
+            return libraryListContext(id);
         case "collection":
             return {
                 "type": UiConfig.libraryTab,
@@ -110,9 +97,63 @@ Item {
             "title": UiConfig.typeLabel(page)
         };
     }
+    // libraryList/<library>/<list>: a library page's section in full, the library locked in. Artists and tracks
+    // keep their main pages' options; the albums keep the library's own.
+    function libraryListContext(id) {
+        const slash = id.lastIndexOf("/");
+        const library = id.slice(0, Math.max(slash, 0));
+        const list = id.slice(slash + 1);
+        const whole = {
+            "type": "library",
+            "id": library
+        };
+        const base = {
+            "library": library,
+            "title": Phrases.join(PlayerService.libraryName(library), UiConfig.sectionLabel(list)),
+            "locked": {
+                "library": library
+            },
+            "play": whole
+        };
+        switch (list) {
+        case "artists":
+        case "tracks":
+            return Object.assign(base, {
+                "type": list,
+                "kind": list
+            });
+        case "favorites":
+            // a part of Favorites: Shuffle takes these tracks, not every favorite
+            return Object.assign(base, {
+                "type": "tracks",
+                "kind": "favorites-tracks",
+                "locked": {
+                    "library": library,
+                    "favorites": true
+                },
+                "play": {
+                    "type": "favorites"
+                },
+                "partial": true
+            });
+        case "playlists":
+            return Object.assign(base, {
+                "type": "playlists",
+                "kind": "playlists",
+                "serverOnly": true
+            });
+        }
+        return Object.assign(base, {
+            "type": "albums",
+            "kind": "library",
+            "itemId": library,
+            "scope": [I18n.tr("This library", "page edit scope"), I18n.tr("All libraries", "page edit scope")],
+            "shelf": whole
+        });
+    }
     readonly property string type: context.type
     readonly property string pageItem: context.itemId ?? ""
-    readonly property var playContext: ({
+    readonly property var playContext: context.play ?? ({
             "type": root.page === "mostPlayed" || root.page === "tracks" ? "tracks" : root.page === "collection" ? type : root.page,
             "id": root.itemId
         })
@@ -140,7 +181,9 @@ Item {
             }
             return I18n.tr("Search favorite tracks", "Favorites page search field, Tracks tab");
         }
-        if (root.page === type || root.page === "collection" || context.sort)
+        if (context.kind === "favorites-tracks")
+            return I18n.tr("Search favorite tracks", "Favorites page search field, Tracks tab");
+        if (root.page === type || root.page === "collection" || context.sort || context.library)
             switch (type) {
             case "albums":
                 return I18n.tr("Search albums", "Albums page search field");
@@ -179,7 +222,9 @@ Item {
     }
     readonly property var locationOrder: (options.sections ?? []).filter(s => !s.hidden).map(s => s.type)
     readonly property var allItems: {
-        const list = savedView ? Catalog.shape(PlayerService.query(type, queryOptions), options, shuffleSeed, groupKey) : PlayerService.query(type, queryOptions);
+        const queried = savedView ? Catalog.shape(PlayerService.query(type, queryOptions), options, shuffleSeed, groupKey) : PlayerService.query(type, queryOptions);
+        // a library's playlists list holds its server playlists, not the local ones with its tracks
+        const list = context.serverOnly ? queried.filter(p => p.kind === "server") : queried;
         if (type !== "playlists" || !grouped)
             return list;
         const where = p => p.kind === "server" ? "server" : "local";
@@ -195,7 +240,7 @@ Item {
     })).length : 0
     readonly property bool narrowed: filterText.trim() !== "" || ruled || Object.keys(options.filters ?? {}).some(k => (options.filters[k] ?? "") !== "" && options.filters[k] !== false)
     // the user narrowed the list (or it is a ranking): shuffling it can't hand the whole thing to the daemon
-    readonly property bool filtered: context.kind === "mostPlayed" || narrowed
+    readonly property bool filtered: context.kind === "mostPlayed" || context.partial === true || narrowed
     readonly property bool noMusic: CatalogService.librariesLoaded && PlayerService.libraries.length === 0 && type !== "playlists"
     // no empty state while the list may still arrive
     readonly property bool showEmpty: items.length === 0 && CatalogService.librariesLoaded && !(type === "tracks" && CatalogService.tracksLoading)
@@ -314,9 +359,6 @@ Item {
         filterText = "";
     }
 
-    // a tab whose layout differs rebuilds the header; its new tab bar takes the focus back
-    property bool refocusTabs: false
-
     // the tab in use; the content slides in from the side of a newly picked one
     readonly property string shownTab: UiConfig.libraryTab
     property string slidFrom: ""
@@ -331,13 +373,11 @@ Item {
     }
 
     // a Library tab is the same route: no history step, an empty field and the list from the top
-    function pickLibraryTab(tab, focused) {
+    function pickLibraryTab(tab) {
         if (tab === UiConfig.libraryTab)
             return;
         clearSearch();
-        refocusTabs = focused;
         SettingsData.libraryTab = tab;
-        Qt.callLater(() => refocusTabs = false);
         const scroll = Router.pageScroll;
         if (scroll) {
             scroll.pending = -1;
@@ -455,7 +495,7 @@ Item {
     component Header: Column {
         id: pageHeader
         // the list under this header, for its sort button; none on pages without one
-        property TrackList sortList: null
+        readonly property TrackList sortList: root.shown as TrackList
         readonly property bool shuffleShown: root.type === "tracks" && root.items.length > 0 && !root.editing && root.options.shuffleButton !== false
         width: parent?.width ?? 0
         spacing: Theme.spacingS
@@ -523,12 +563,7 @@ Item {
                         "text": UiConfig.typeLabel(t)
                     }))
             currentIndex: UiConfig.libraryTabs.indexOf(UiConfig.libraryTab)
-            onTabClicked: index => root.pickLibraryTab(UiConfig.libraryTabs[index], activeFocus)
-            Component.onCompleted: {
-                // a keyboard reason, so the focus ring shows on the new bar too
-                if (root.refocusTabs)
-                    forceActiveFocus(Qt.TabFocusReason);
-            }
+            onTabClicked: index => root.pickLibraryTab(UiConfig.libraryTabs[index])
         }
 
         // built only while editing: a hidden editor still re-evaluated on every tab switch
@@ -677,6 +712,22 @@ Item {
         }
     }
 
+    // One header for every tab and layout: the views reserve its room and it follows their scroll, so a tab switch
+    // swaps only the content. Wheel input over it reaches the view below, which is the same size.
+    Item {
+        id: headerLayer
+        z: 1
+        x: PlayerMetrics.pagePadding
+        width: parent.width - PlayerMetrics.pagePadding * 2
+        height: parent.height
+        clip: true
+
+        Header {
+            id: pageTop
+            y: root.view ? root.view.originY - root.view.contentY : 0
+        }
+    }
+
     Loader {
         id: content
         asynchronous: root.page === "collection"
@@ -734,8 +785,8 @@ Item {
             showArt: !ranked
             playsOne: root.savedView !== null && root.options.click === "one"
             header: Component {
-                Header {
-                    sortList: browseList
+                Item {
+                    height: pageTop.height
                 }
             }
             onSortRequested: key => root.sortBy(key)
@@ -765,7 +816,6 @@ Item {
             }
             add: DListMotion.Add {
                 active: root.rowEdit
-                rise: PlayerMetrics.listRise
             }
             remove: DListMotion.Remove {
                 active: root.rowEdit
@@ -775,8 +825,9 @@ Item {
                 rows: root.shownItems.length
                 groups: root.groupNames
             }
-            header: Header {
+            header: Item {
                 width: list.width
+                height: pageTop.height
             }
             // a footer, not bottomMargin: the view's wheel stops at the content's end and never reaches a margin
             footer: Item {
@@ -853,7 +904,6 @@ Item {
             }
             add: DListMotion.Add {
                 active: root.rowEdit
-                rise: PlayerMetrics.listRise
             }
             remove: DListMotion.Remove {
                 active: root.rowEdit
@@ -862,8 +912,9 @@ Item {
                 id: rowModel
                 rows: root.shownItems.length
             }
-            header: Header {
+            header: Item {
                 width: grid.width
+                height: pageTop.height
             }
             footer: Item {
                 width: grid.width

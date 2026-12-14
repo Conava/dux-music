@@ -36,11 +36,11 @@ DFloatingWindow {
     readonly property bool titleBarsOff: !StyleSource.windowTitleBars
     // the header search as a full field beside the title; a narrow window has the button instead
     readonly property bool headerField: !titleBarsOff && !compact
-    // a rail then shows Search as its FAB and Settings at its bottom; the bar keeps both as entries
+    // the pages whose search field the header field stands in for
+    readonly property bool searchRoute: Router.page === "search" || Router.page === "catalogSearch"
+    // a rail then shows Settings at its bottom, apart from the destinations; the bar keeps it as an entry
     readonly property bool railChrome: titleBarsOff && railNav
-    // a Search entry the user turned on stays beside the FAB
-    readonly property bool searchPinned: UiConfig.navigation.some(e => e.kind === "page" && e.target === "search" && !e.hidden)
-    readonly property var railEntries: railChrome ? Router.navEntries.filter(e => e.kind !== "settings" && (searchPinned || e.kind !== "page" || e.target !== "search")) : Router.navEntries
+    readonly property var railEntries: railChrome ? Router.navEntries.filter(e => e.kind !== "settings") : Router.navEntries
     readonly property int railIndex: railEntries.indexOf(Router.navEntries[Router.navIndex])
     readonly property var railModel: railChrome ? entriesModel(railEntries) : navModel
     readonly property var settingsModel: entriesModel(Router.navEntries.filter(e => e.kind === "settings"))
@@ -229,9 +229,9 @@ DFloatingWindow {
             objectName: "headerSearchField"
             readonly property real start: header.width - header.buttonsReserve + header.titleGap
             visible: window.headerField
-            // the search page shows no field of its own beside this one, so there this is the page's field and
+            // the search pages show no field of their own beside this one, so there this is the page's field and
             // takes the focus as the page's own would
-            pageField: Router.page === "search"
+            pageField: window.searchRoute
             onPageFieldChanged: {
                 claim();
                 if (pageField && visible)
@@ -256,7 +256,7 @@ DFloatingWindow {
                     return;
                 hadFocus = false;
                 Qt.callLater(() => {
-                    if (Router.page === "search")
+                    if (window.searchRoute)
                         Router.pageSearch?.forceActiveFocus();
                 });
             }
@@ -264,7 +264,7 @@ DFloatingWindow {
                 if (!inputFocused)
                     return;
                 PlayerService.search(text);
-                if (text === "" || Router.page === "search")
+                if (text === "" || window.searchRoute)
                     return;
                 Router.go("search");
                 // the search page focuses its own field when it loads
@@ -429,7 +429,7 @@ DFloatingWindow {
                     // back the moment the flag drops: Router.searchEverything focuses a page field in the same turn
                     visible: body.fullReveal < 1 || !body.fullWanted
 
-                    // the menu button and, with title bars off, the Search FAB; centred in the rail, at the labels' start beside them
+                    // the menu button: centred in the rail, at the labels' start beside them
                     Column {
                         id: railTop
                         readonly property real labelStart: Theme.spacingM + Theme.spacingL
@@ -437,7 +437,6 @@ DFloatingWindow {
                         x: I18n.isRtl ? parent.width - width : 0
                         width: labelRail.implicitWidth
                         height: window.railNav ? implicitHeight + Theme.spacingM : 0
-                        spacing: Theme.spacingS
 
                         DIconButton {
                             id: railMenu
@@ -452,42 +451,6 @@ DFloatingWindow {
                             Accessible.checkable: true
                             Accessible.checked: window.railLabels
                             onClicked: window.toggleRailLabels()
-                        }
-
-                        // Both states stay laid out and cross-fade with the label switch: a FAB takes its width from its
-                        // text, so one FAB changing text would jump
-                        Item {
-                            id: searchSlot
-                            width: railTop.width
-                            height: searchIcon.height
-                            visible: window.railChrome
-
-                            DFab {
-                                id: searchIcon
-                                objectName: "railSearch"
-                                readonly property real start: (railTop.width - width) / 2
-                                visible: opacity > 0
-                                enabled: window.railMix < 0.5
-                                opacity: 1 - window.railMix
-                                x: I18n.isRtl ? railTop.width - start - width : start
-                                iconName: "search"
-                                tooltipText: I18n.tr("Search", "header button")
-                                tooltipSide: I18n.isRtl ? "left" : "right"
-                                onClicked: Router.searchEverything()
-                            }
-
-                            DFab {
-                                id: searchLabelled
-                                objectName: "railSearchLabelled"
-                                readonly property real start: Theme.spacingM
-                                visible: opacity > 0
-                                enabled: window.railMix >= 0.5
-                                opacity: window.railMix
-                                x: I18n.isRtl ? railTop.width - start - width : start
-                                iconName: "search"
-                                text: I18n.tr("Search", "header button")
-                                onClicked: Router.searchEverything()
-                            }
                         }
                     }
 
@@ -579,15 +542,18 @@ DFloatingWindow {
                             clip: true
                             objectName: "pagePane"
 
-                            // Home and the browse pages (albums, artists, tracks, playlists, favorites, custom pages, …) stay built
-                            // while hidden, the last keptMax of them, so going back to one only shows it; other pages are rebuilt on
-                            // each visit. A kept page is built asynchronously, so the window keeps drawing while it builds.
+                            // Home, library pages and the browse pages (albums, artists, tracks, playlists, favorites, custom pages, …)
+                            // stay built while hidden, the last keptMax of them, so going back to one only shows it; other pages are
+                            // rebuilt on each visit. A kept page is built asynchronously, so the window keeps drawing while it builds.
                             readonly property int keptMax: 8
                             // route -> its kept Loader, and the kept routes from the least recently shown on
                             property var kept: ({})
                             property var keptOrder: []
-                            // the other pages' Loader source
+                            // the other pages' Loader source and the id it was built for, "" for a page without one
                             property string transientSource: ""
+                            property string transientId: ""
+                            // the transient pages that take the route's id
+                            readonly property var idPages: ["AlbumPage.qml", "ArtistPage.qml", "PlaylistPage.qml", "ArtistSongsPage.qml", "ArtistReleasesPage.qml"]
                             // the loader for the route, the one showing, the one fading out under it and the one entering
                             property Loader wanted: null
                             property Loader shown: null
@@ -615,20 +581,28 @@ DFloatingWindow {
                                 switch (page) {
                                 case "home":
                                     return "HomePage.qml";
+                                case "library":
+                                    return "LibraryHomePage.qml";
                                 case "album":
                                     return "AlbumPage.qml";
                                 case "artist":
                                     return "ArtistPage.qml";
                                 case "playlist":
                                     return "PlaylistPage.qml";
-                                case "libraries":
-                                    return "LibrariesPage.qml";
                                 case "search":
                                     return "SearchPage.qml";
                                 case "history":
                                     return "HistoryPage.qml";
                                 case "stats":
                                     return "StatisticsPage.qml";
+                                case "explore":
+                                    return "ExplorePage.qml";
+                                case "catalogSearch":
+                                    return "CatalogSearchPage.qml";
+                                case "artistSongs":
+                                    return "ArtistSongsPage.qml";
+                                case "artistReleases":
+                                    return "ArtistReleasesPage.qml";
                                 }
                                 return "BrowsePage.qml";
                             }
@@ -646,14 +620,29 @@ DFloatingWindow {
                                     wanted = loader;
                                     evict();
                                 } else {
-                                    transientSource = source;
+                                    showTransient(source);
                                     wanted = pageLoader;
                                 }
                                 settle();
                             }
 
+                            // A page with an id gets it at creation: bound to Router.itemId, the page being replaced would load
+                            // the next route's id as its own kind while the route changes, before this runs.
+                            function showTransient(source: string): void {
+                                const id = idPages.indexOf(source) >= 0 ? Router.itemId : "";
+                                if (source === transientSource && id === transientId && pageLoader.item)
+                                    return;
+                                transientSource = source;
+                                transientId = id;
+                                // setSource keeps the item when the source is the same
+                                pageLoader.source = "";
+                                pageLoader.setSource(source, id === "" ? {} : {
+                                    "itemId": id
+                                });
+                            }
+
                             function keeps(source: string): bool {
-                                return source === "HomePage.qml" || source === "BrowsePage.qml";
+                                return source === "HomePage.qml" || source === "LibraryHomePage.qml" || source === "BrowsePage.qml";
                             }
 
                             function build(route: string, page: string, itemId: string, source: string, async: bool): Loader {
@@ -727,9 +716,11 @@ DFloatingWindow {
                                 const animate = !first && Theme.animationsEnabled;
                                 if (previous && previous !== loader) {
                                     pageExit.stop();
-                                    if (previous === pageLoader)
+                                    if (previous === pageLoader) {
                                         transientSource = "";
-                                    else if (animate) {
+                                        transientId = "";
+                                        pageLoader.source = "";
+                                    } else if (animate) {
                                         if (entering === previous) {
                                             pageEnter.stop();
                                             previous.scale = 1;
@@ -783,13 +774,11 @@ DFloatingWindow {
 
                             Loader {
                                 id: pageLoader
-                                active: contentPane.transientSource !== ""
                                 anchors.left: parent.left
                                 anchors.top: parent.top
                                 width: contentPane.pageWidth
                                 height: contentPane.pageHeight
                                 onStatusChanged: contentPane.settle()
-                                source: contentPane.transientSource
                             }
 
                             ParallelAnimation {

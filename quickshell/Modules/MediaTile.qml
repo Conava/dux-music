@@ -170,7 +170,9 @@ StyledButton {
                 iconFilled: true
                 Accessible.name: I18n.tr("Play %1", "play button, %1 is the album or playlist").arg(root.item?.title ?? root.item?.name ?? "")
                 onClicked: {
-                    if (root.kind === "album")
+                    if (root.item.live && (root.kind === "album" || root.kind === "playlist"))
+                        PlayerService.playLive(root.kind, root.item, false);
+                    else if (root.kind === "album")
                         PlayerService.playAlbum(root.item.id, false);
                     else if (root.kind === "playlist")
                         PlayerService.playPlaylist(root.item.id, false);

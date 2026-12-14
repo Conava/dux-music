@@ -23,8 +23,19 @@ Singleton {
             return I18n.tr("On this device", "playlists section for local playlists");
         case "server":
             return I18n.tr("On servers", "playlists section for the playlists of every server");
+        case "catalog":
+            return onlineName(OnlineCatalogService.catalogLibraries);
+        case "discover":
+            return shelfSourceLabel(type);
+        case "favorites":
+            return pageLabel(type);
         }
         return typeLabel(type);
+    }
+
+    // the first of these online libraries by name, else the name an online library gets by default
+    function onlineName(libraries) {
+        return libraries[0]?.name || OnlineCatalogService.sessionKinds[0]?.defaultName || I18n.tr("Online", "search section and Home shelf source: results from an online library");
     }
 
     function sectionIcon(type) {
@@ -33,6 +44,10 @@ Singleton {
             return "folder";
         case "server":
             return "cloud";
+        case "catalog":
+            return "travel_explore";
+        case "discover":
+            return "explore";
         }
         return pageIcon(type);
     }
@@ -221,6 +236,9 @@ Singleton {
 
     // The secondary text of a browse item, from the info lines a view shows; lineOptions holds the custom lines' templates.
     function infoText(item, lines, lineOptions) {
+        // a view's delegate can outlive its model's row by a moment
+        if (!item)
+            return "";
         const parts = [];
         for (const line of lines) {
             if (Layouts.isCustomLine(line)) {
@@ -251,13 +269,18 @@ Singleton {
                     parts.push(String(item.year));
                 break;
             case "trackCount":
-                parts.push(Phrases.tracks(item.trackCount ?? 0));
+                // an artist from an online catalog has no counts of its own
+                if (item.live !== true || item.trackCount > 0)
+                    parts.push(Phrases.tracks(item.trackCount ?? 0));
                 break;
             case "albumCount":
-                parts.push(Phrases.albums(item.albumCount ?? 0));
+                if (item.live !== true || item.albumCount > 0)
+                    parts.push(Phrases.albums(item.albumCount ?? 0));
                 break;
+            // a mix or stream without a known length shows none, not 0:00
             case "duration":
-                parts.push(Format.duration(item.duration ?? 0));
+                if (item.duration > 0)
+                    parts.push(Format.duration(item.duration));
                 break;
             case "library":
                 parts.push(PlayerService.libraryName(item.library));
@@ -272,6 +295,11 @@ Singleton {
                 break;
             case "playCount":
                 parts.push(Phrases.plays(item.playCount ?? 0));
+                break;
+            // the service's own count, unlike playCount; unknown is 0 and shows nothing
+            case "plays":
+                if (item.plays > 0)
+                    parts.push(Phrases.compactPlays(item.plays));
                 break;
             }
         }
@@ -659,6 +687,8 @@ Singleton {
     // Home
 
     readonly property var shelfSourceTypes: ["search", "continue", "favoriteTracks", "playlists", "recentTracks", "mostPlayed", "recentlyPlayed", "recentlyAdded", "randomAlbums", "favoriteAlbums", "speedDial", "genreChips"]
+    // the shelves an online library offers for Home, the `shelf` option of a serviceShelf
+    readonly property var serviceShelfIds: Layouts.serviceShelves
 
     function shelfSourceLabel(type) {
         switch (type) {
@@ -696,6 +726,16 @@ Singleton {
             return I18n.tr("Custom page", "a custom page: page label, playback context");
         case "artist":
             return I18n.tr("Artist", "track list column");
+        case "recommendation":
+            return I18n.tr("Recommended", "home shelf of suggestions from an online library");
+        case "serviceShelf":
+            return onlineName(OnlineCatalogService.homeShelfLibraries);
+        case "new-from-artists":
+            return I18n.tr("New from followed artists", "home shelf of an online library: new releases of followed artists");
+        case "mixes":
+            return I18n.tr("Mixes for you", "home shelf of an online library: personal mixes");
+        case "discover":
+            return I18n.tr("Discover", "home shelf and library page section: an online library's suggestions of new music");
         }
         return type;
     }
@@ -712,6 +752,10 @@ Singleton {
             return PlayerService.libraryName(id) || shelfSourceLabel("library");
         case "view":
             return savedView(id)?.name ?? shelfSourceLabel("view");
+        case "recommendation":
+            return OnlineCatalogService.recommendationTitle(id, shelf.options?.feed ?? "") || shelfSourceLabel("recommendation");
+        case "serviceShelf":
+            return shelfSourceLabel(shelf.options?.shelf ?? "mixes");
         }
         return shelfSourceLabel(shelf.type);
     }
@@ -736,10 +780,20 @@ Singleton {
             return "shuffle";
         case "playlists":
             return "queue_music";
+        case "recommendation":
+            return "recommend";
         case "speedDial":
             return "grid_view";
         case "genreChips":
             return "category";
+        case "serviceShelf":
+            switch (shelf.options?.shelf) {
+            case "new-from-artists":
+                return "new_releases";
+            case "discover":
+                return "explore";
+            }
+            return "queue_music";
         }
         return entryIcon({
             "kind": shelf.type,
@@ -770,6 +824,8 @@ Singleton {
             return pageLabel("history");
         case "search":
             return I18n.tr("Search results", "playback context label");
+        case "radio":
+            return Phrases.join(I18n.tr("Radio", "playback context: tracks similar to a song"), context.name ?? "");
         case "adhoc":
             return context.name ?? "";
         }
@@ -778,7 +834,8 @@ Singleton {
 
     // Navigation
 
-    readonly property var pageTargets: Catalog.pageTargets
+    // Explore needs a library that offers it
+    readonly property var pageTargets: Catalog.pageTargets.filter(p => pageAvailable(p))
     // every entry, turned off ones included, in the order set in Settings
     readonly property var navigation: Catalog.navEntries(effective.navigation, pageTargets, ["home", "playlists", "favorites", "tracks", "albums", "artists"])
     // while title bars are off the header's Search and Settings are entries here, and Search can't be hidden
@@ -789,8 +846,6 @@ Singleton {
         switch (page) {
         case "home":
             return I18n.tr("Home", "navigation destination");
-        case "libraries":
-            return I18n.tr("Libraries", "the music libraries: page, settings tab, section");
         case "history":
             return I18n.tr("History", "navigation destination");
         case "stats":
@@ -801,6 +856,8 @@ Singleton {
             return I18n.tr("Most played", "home shelf and page of the most played tracks");
         case "search":
             return I18n.tr("Search", "navigation destination");
+        case "explore":
+            return I18n.tr("Explore", "navigation destination: charts, new releases, moods and genres of an online library");
         case "collection":
             return I18n.tr("Library", "navigation destination: albums, artists, tracks and genres in tabs");
         }
@@ -821,8 +878,6 @@ Singleton {
             return "queue_music";
         case "genres":
             return "category";
-        case "libraries":
-            return "library_music";
         case "history":
             return "history";
         case "stats":
@@ -833,6 +888,8 @@ Singleton {
             return "trending_up";
         case "search":
             return "search";
+        case "explore":
+            return "explore";
         case "collection":
             return "shelves";
         }
@@ -889,8 +946,12 @@ Singleton {
     }
 
     // the item an entry points at may have been deleted
+    function pageAvailable(page) {
+        return page !== "explore" || OnlineCatalogService.exploreLibraries.length > 0;
+    }
+
     function entryValid(entry) {
-        return entry.kind === "page" || defaultEntryLabel(entry) !== "";
+        return entry.kind === "page" ? pageAvailable(entry.target) : defaultEntryLabel(entry) !== "";
     }
 
     function entryRoute(entry) {

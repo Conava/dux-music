@@ -17,6 +17,16 @@ Rectangle {
     // offset below its resting place while hidden; separate from bottomInset, which follows the bar's own motion
     property real rise: showing ? 0 : PlayerMetrics.listRise
     readonly property bool undoable: Router.noticeUndo !== null
+    // room for an open bottom sheet in this window; follows the sheet's own slide and drag
+    readonly property real sheetInset: {
+        let inset = 0;
+        for (const sheet of Router.sheets) {
+            if (!parent || sheet.hostWindow !== Window.window)
+                continue;
+            inset = Math.max(inset, parent.height - sheet.mapToItem(parent, 0, sheet.surfaceTop).y);
+        }
+        return inset;
+    }
 
     // keeps the text while it fades out
     onNoticeChanged: {
@@ -38,7 +48,7 @@ Rectangle {
 
     anchors.horizontalCenter: parent.horizontalCenter
     anchors.bottom: parent.bottom
-    anchors.bottomMargin: bottomInset + Theme.spacingL + rise
+    anchors.bottomMargin: Math.min(Math.max(bottomInset, sheetInset) + Theme.spacingL + rise, parent.height - height - Theme.spacingL)
     width: Math.min(parent.width - Theme.spacingL * 2, label.implicitWidth + Theme.spacingL * 2 + (undoButton.visible ? undoButton.width + Theme.spacingS : 0))
     height: Theme.fieldHeightLarge
     radius: Theme.cornerRadiusXS

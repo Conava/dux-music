@@ -18,9 +18,10 @@ Singleton {
     readonly property real pageBackScale: 1.04
     // ms after the first page shows before the navigation entries' pages are built ahead
     readonly property int prebuildDelay: 1500
-    // list rows enter staggered by this step, up to the cap, and rise by listRise
+    // list rows enter staggered by this step, up to the cap
     readonly property real listStaggerStep: Theme.currentAnimationBaseDuration * 0.1
     readonly property real listStaggerMax: Theme.currentAnimationBaseDuration * 1.28
+    // how far a snackbar and a settings page rise into place
     readonly property real listRise: Theme.spacingM
     // the cover's push in when a new one arrives
     readonly property real handoffScalePush: 0.05
@@ -221,6 +222,10 @@ Singleton {
     readonly property int searchLimit: 50
     readonly property int searchDelay: 250
     readonly property int searchMinLength: 2
+    // the pause after typing before an online search starts
+    readonly property int catalogSearchDelay: 400
+    // how long Add library waits for a new library to reach the list before it closes
+    readonly property int addedLibraryWait: 5000
     // a typed filter rule value applies after this pause; each apply rewrites settings and re-runs the query
     readonly property int ruleEditDelay: 300
     // the most track refs the daemon takes in one play request (its list bound)

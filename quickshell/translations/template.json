@@ -245,6 +245,13 @@
     "comment": ""
   },
   {
+    "term": "%1 is empty",
+    "translation": "",
+    "context": "library page without sections, %1 is the library",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "%1 is still unavailable",
     "translation": "",
     "context": "snackbar after a retry, %1 is the library",
@@ -826,6 +833,13 @@
     "comment": ""
   },
   {
+    "term": "Add section",
+    "translation": "",
+    "context": "library page edit action",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Add server",
     "translation": "",
     "context": "add library dialog title for a server library",
@@ -920,6 +934,13 @@
     "term": "Adds a window rule through Dux Shell.",
     "translation": "",
     "context": "general setting description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Adds mixes and new releases to Home.",
+    "translation": "",
+    "context": "home card that offers to add an online library",
     "reference": "",
     "comment": ""
   },
@@ -2870,6 +2891,13 @@
     "comment": ""
   },
   {
+    "term": "Discover",
+    "translation": "",
+    "context": "home shelf and library page section: an online library's suggestions of new music",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Display",
     "translation": "",
     "context": "lyrics settings section label | title style option: the display caps face",
@@ -3241,6 +3269,13 @@
     "comment": ""
   },
   {
+    "term": "Explore",
+    "translation": "",
+    "context": "navigation destination: charts, new releases, moods and genres of an online library",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Export",
     "translation": "",
     "context": "custom theme action",
@@ -3502,7 +3537,7 @@
   {
     "term": "Folders and servers",
     "translation": "",
-    "context": "libraries page subtitle | settings sidebar tab hint",
+    "context": "settings sidebar tab hint",
     "reference": "",
     "comment": ""
   },
@@ -4102,6 +4137,13 @@
     "comment": ""
   },
   {
+    "term": "Its sections are reset.",
+    "translation": "",
+    "context": "reset a library page confirmation",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Its text",
     "translation": "",
     "context": "page edit mode: a custom column sorts by what it shows",
@@ -4461,7 +4503,7 @@
   {
     "term": "Log in",
     "translation": "",
-    "context": "title of the sign-in step for an account library",
+    "context": "button that starts adding an online library by signing in | title of the sign-in step for an account library",
     "reference": "",
     "comment": ""
   },
@@ -4550,13 +4592,6 @@
     "comment": ""
   },
   {
-    "term": "Manage",
-    "translation": "",
-    "context": "libraries page button opening library settings",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Manual adjustment",
     "translation": "",
     "context": "lyrics menu slider moving a track's lyrics earlier or later by hand",
@@ -4609,6 +4644,13 @@
     "term": "Microphone",
     "translation": "",
     "context": "custom page icon choice",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Mixes for you",
+    "translation": "",
+    "context": "home shelf of an online library: personal mixes",
     "reference": "",
     "comment": ""
   },
@@ -4837,6 +4879,13 @@
     "comment": ""
   },
   {
+    "term": "New from followed artists",
+    "translation": "",
+    "context": "home shelf of an online library: new releases of followed artists",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "New playlist",
     "translation": "",
     "context": "action and dialog that create a playlist",
@@ -4965,7 +5014,7 @@
   {
     "term": "No libraries",
     "translation": "",
-    "context": "libraries page empty state | libraries settings empty state",
+    "context": "libraries settings empty state",
     "reference": "",
     "comment": ""
   },
@@ -5379,6 +5428,13 @@
     "term": "One section stays shown",
     "translation": "",
     "context": "page edit mode: why the last shown section can't be hidden",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Online",
+    "translation": "",
+    "context": "search section and Home shelf source: results from an online library",
     "reference": "",
     "comment": ""
   },
@@ -6048,6 +6104,13 @@
     "comment": ""
   },
   {
+    "term": "Radio",
+    "translation": "",
+    "context": "playback context: tracks similar to a song",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Rail",
     "translation": "",
     "context": "navigation style option",
@@ -6135,6 +6198,13 @@
     "term": "Recently played limit",
     "translation": "",
     "context": "offline rule limit dialog title",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Recommended",
+    "translation": "",
+    "context": "home shelf of suggestions from an online library",
     "reference": "",
     "comment": ""
   },
@@ -6260,7 +6330,7 @@
   {
     "term": "Removed %1",
     "translation": "",
-    "context": "toast after removing an element from a now-playing surface, %1 is the element | toast after removing an offline rule, %1 is the rule",
+    "context": "toast after removing a section from a library page | toast after removing an element from a now-playing surface, %1 is the element | toast after removing an offline rule, %1 is the rule",
     "reference": "",
     "comment": ""
   },
@@ -6505,7 +6575,7 @@
   {
     "term": "Reset %1?",
     "translation": "",
-    "context": "reset one now-playing surface confirmation title, %1 is the surface | settings pages: reset confirmation title, %1 is the page",
+    "context": "reset a library page confirmation title, %1 is the library | reset one now-playing surface confirmation title, %1 is the surface | settings pages: reset confirmation title, %1 is the page",
     "reference": "",
     "comment": ""
   },
@@ -7056,6 +7126,13 @@
     "comment": ""
   },
   {
+    "term": "Set up %1",
+    "translation": "",
+    "context": "home card that offers to add an online library, %1 is the service",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Settings",
     "translation": "",
     "context": "fixed keyboard shortcut | the settings window",
@@ -7241,13 +7318,6 @@
     "term": "Shuffle by",
     "translation": "",
     "context": "playback setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Shuffle library",
-    "translation": "",
-    "context": "button that plays a whole library in random order",
     "reference": "",
     "comment": ""
   },
@@ -8340,13 +8410,6 @@
     "term": "UI components and theming",
     "translation": "",
     "context": "about page credit",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Unavailable",
-    "translation": "",
-    "context": "library card status",
     "reference": "",
     "comment": ""
   },
