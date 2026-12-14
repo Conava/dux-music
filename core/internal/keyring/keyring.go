@@ -114,6 +114,20 @@ func (s *Store) Set(libraryID, key, value string) error {
 	return nil
 }
 
+// Lookup reads a secret another application stored, by its attributes (a
+// browser's "Safe Storage" key). The lock and unavailable errors pass through.
+func (s *Store) Lookup(attrs map[string]string) (string, bool, error) {
+	b, err := s.backend()
+	if err != nil {
+		return "", false, err
+	}
+	v, ok, err := b.get(attrs)
+	if err != nil {
+		return "", false, fmt.Errorf("keyring: %w", err)
+	}
+	return v, ok, nil
+}
+
 // Available connects to the Secret Service if it isn't yet and says why
 // it can't be used.
 func (s *Store) Available() error {

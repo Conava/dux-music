@@ -86,3 +86,38 @@ func TestSilentBusTimesOut(t *testing.T) {
 	require.Error(t, err)
 	assert.Less(t, time.Since(start), 5*time.Second)
 }
+
+type attrFake struct {
+	fakeService
+	err error
+}
+
+func (f *attrFake) get(a map[string]string) (string, bool, error) {
+	if f.err != nil {
+		return "", false, f.err
+	}
+	v, ok := f.items["app:"+a["application"]]
+	return v, ok, nil
+}
+
+func TestLookupReadsForeignSecrets(t *testing.T) {
+	f := &attrFake{fakeService: fakeService{items: map[string]string{"app:chrome": "k"}}}
+	s := &Store{open: func() (backend, error) { return f, nil }}
+
+	v, ok, err := s.Lookup(map[string]string{"application": "chrome"})
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, "k", v)
+
+	_, ok, err = s.Lookup(map[string]string{"application": "brave"})
+	require.NoError(t, err)
+	assert.False(t, ok)
+
+	f.err = ErrLocked
+	_, _, err = s.Lookup(map[string]string{"application": "chrome"})
+	require.ErrorIs(t, err, ErrLocked)
+
+	missing := &Store{open: func() (backend, error) { return nil, errors.New("no bus") }}
+	_, _, err = missing.Lookup(nil)
+	require.ErrorIs(t, err, ErrUnavailable)
+}
