@@ -5,9 +5,13 @@ import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 import qs.Widgets
+import qs.Modules.Settings
 import "../Services/Catalog.js" as Catalog
+import "Settings/SettingsSearch.js" as SettingsSearch
+import "Settings/SettingsSearchIndex.js" as SettingsSearchIndex
 
-// Search over every enabled library: the result groups in the order the page's sections set.
+// Search over every enabled library and the settings. search/ sums up: the top result, a few entries per group in
+// the order of the page's sections, Settings last. search/<group> lists one group in full.
 Item {
     id: root
 
@@ -15,12 +19,67 @@ Item {
     readonly property bool editing: Router.editing
     readonly property var shownSections: (options.sections ?? []).filter(s => !s.hidden).map(s => s.type)
     readonly property string query: PlayerService.searchQuery.trim()
+    readonly property bool queryLong: query.length >= PlayerMetrics.searchMinLength
     readonly property var results: Object.assign({}, PlayerService.searchResults, {
-        "playlists": query.length >= PlayerMetrics.searchMinLength ? Catalog.filterText(PlayerService.playlists, query) : []
+        "playlists": queryLong ? Catalog.filterText(PlayerService.playlists, query) : []
     })
-    readonly property var tracks: results.tracks
-    readonly property bool empty: shownSections.every(s => (results[s] ?? []).length === 0)
+    readonly property var tracks: results.tracks ?? []
 
+    readonly property var groupIds: ["tracks", "albums", "artists", "playlists", "settings"]
+    // "" for the summary
+    readonly property string group: Router.page === "search" && groupIds.indexOf(Router.itemId) >= 0 ? Router.itemId : ""
+    readonly property bool full: group !== ""
+    readonly property int summaryCount: 5
+    readonly property var groupOrder: full ? [group] : ["top"].concat(shownSections, ["settings"])
+
+    readonly property real topArtSize: 120
+    readonly property real topArtCompactSize: 90
+    readonly property bool compact: width < PlayerMetrics.compactBreakpoint
+
+    // the best music match, whichever kind it is; ties go to the artist, then the album, the playlist, the track
+    readonly property var topResult: {
+        let best = null;
+        for (const kind of ["artists", "albums", "playlists", "tracks"]) {
+            if (shownSections.indexOf(kind) < 0)
+                continue;
+            for (const item of results[kind] ?? []) {
+                const score = Catalog.searchScore(item, kind, query);
+                if (best === null || score > best.score)
+                    best = {
+                        "kind": kind,
+                        "item": item,
+                        "score": score
+                    };
+            }
+        }
+        return best;
+    }
+
+    // the settings window's index, as its own search reads it
+    readonly property var settingsEntries: SettingsSearchIndex.entries.map(e => ({
+                "page": e.page,
+                "pageLabel": tabOf(e.page).label,
+                "title": translated(e.title),
+                "section": e.section ? translated(e.section) : "",
+                "text": (e.text ?? []).map(translated).join(" "),
+                "keywords": e.keywords ?? ""
+            }))
+    readonly property var settingsResults: queryLong ? SettingsSearch.search(settingsEntries, query) : []
+
+    // online libraries are searched apart from the local ones, once typing has paused
+    readonly property var catalogLibraries: OnlineCatalogService.catalogLibraries
+    readonly property bool catalogActive: catalogLibraries.length > 0 && queryLong && shownSections.indexOf("catalog") >= 0
+    property var catalogResults: []
+    property bool catalogLoading: false
+    // a reply for text typed since is dropped
+    property int _catalogTicket: 0
+    readonly property bool catalogShown: catalogActive && (catalogLoading || catalogResults.some(r => r.error !== undefined || ["tracks", "albums", "artists", "playlists"].some(k => (r[k] ?? []).length > 0)))
+
+    // what the hint says "Nothing matches" about
+    readonly property bool empty: full ? listOf(group).length === 0 : topResult === null && settingsResults.length === 0 && !catalogShown
+
+    // the track rows shown: a few on the summary, all on the Tracks page
+    readonly property var listedTracks: full ? (group === "tracks" ? tracks : []) : tracks.slice(0, summaryCount)
     property var selectedIndexes: []
     property int anchorIndex: -1
     readonly property bool selecting: selectedIndexes.length > 0
@@ -30,32 +89,161 @@ Item {
             set[i] = true;
         return set;
     }
-    readonly property var selectedTracks: selectedIndexes.slice().sort((a, b) => a - b).map(i => tracks[i]).filter(t => t !== undefined)
+    readonly property var selectedTracks: selectedIndexes.slice().sort((a, b) => a - b).map(i => listedTracks[i]).filter(t => t !== undefined)
 
     // what Down and Enter in a search field reach, while this page is the one showing
     readonly property bool shown: visible && enabled
     onShownChanged: {
         claim();
-        cancelOpen();
+        cancelMove();
     }
 
     // the results are for the text as typed, not the text before the search delay
     readonly property bool resultsCurrent: PlayerService.searchResultsCurrent
     readonly property bool searchDone: PlayerService.searchDone
-    // Enter before the results for the typed text came; more typing drops it
-    property bool _openWhenDone: false
+    // Down or Enter before the results for the typed text came; more typing drops it
+    property bool _focusWhenDone: false
     readonly property string typed: PlayerService.searchQuery
-    onTypedChanged: cancelOpen()
-    onSearchDoneChanged: {
-        if (!searchDone || !_openWhenDone)
-            return;
-        _openWhenDone = false;
-        openFirstResult();
+    onTypedChanged: cancelMove()
+    onSearchDoneChanged: Qt.callLater(_pendingMove)
+    onCatalogLoadingChanged: Qt.callLater(_pendingMove)
+
+    readonly property Item focusItem: Window.activeFocusItem
+    readonly property bool resultFocused: shown && lineOf(focusItem) !== null
+    onQueryChanged: scheduleCatalog()
+    onCatalogActiveChanged: scheduleCatalog()
+    Component.onCompleted: {
+        claim();
+        scheduleCatalog();
     }
-    Component.onCompleted: claim()
     Component.onDestruction: {
         if (Router.searchResults === root)
             Router.searchResults = null;
+    }
+
+    // an index pair: [source, context] for I18n.tr, or [text, ""] for a brand name
+    function translated(pair) {
+        return pair[1] === "" ? pair[0] : I18n.tr(pair[0], pair[1]);
+    }
+
+    function tabOf(id) {
+        return SettingsTabs.tabs.find(t => t.id === id) ?? SettingsTabs.tabs[0];
+    }
+
+    function groupLabel(id) {
+        return id === "settings" ? I18n.tr("Settings", "the settings window") : UiConfig.typeLabel(id);
+    }
+
+    // a group's entries, all of them; the summary shows the first few
+    function listOf(id) {
+        switch (id) {
+        case "top":
+            return topResult ? [topResult] : [];
+        case "settings":
+            return settingsResults;
+        case "catalog":
+            return [];
+        }
+        return results[id] ?? [];
+    }
+
+    function kindLabel(kind) {
+        switch (kind) {
+        case "artists":
+            return I18n.tr("Artist", "kind of the top search result");
+        case "albums":
+            return I18n.tr("Album", "kind of the top search result");
+        case "playlists":
+            return I18n.tr("Playlist", "kind of the top search result");
+        }
+        return I18n.tr("Track", "kind of the top search result");
+    }
+
+    function topSubtitle(kind, item) {
+        switch (kind) {
+        case "artists":
+            return Phrases.joinAll([item.albumCount > 0 ? Phrases.albums(item.albumCount) : "", item.trackCount > 0 ? Phrases.tracks(item.trackCount) : ""]);
+        case "albums":
+            return Phrases.joinAll([item.artist, item.year > 0 ? String(item.year) : ""]);
+        case "playlists":
+            return item.trackCount > 0 ? Phrases.tracks(item.trackCount) : "";
+        }
+        return Phrases.joinAll([item.artist, item.album]);
+    }
+
+    // a click on the top result: the page of an album, artist or playlist; a track plays
+    function openTop() {
+        const top = topResult;
+        switch (top?.kind) {
+        case undefined:
+            return;
+        case "artists":
+            Router.go("artist", top.item.id);
+            return;
+        case "albums":
+            Router.openItem("album", top.item);
+            return;
+        case "playlists":
+            Router.openItem("playlist", top.item);
+            return;
+        }
+        playTrack(top.item);
+    }
+
+    function playTop() {
+        const top = topResult;
+        switch (top?.kind) {
+        case undefined:
+            return;
+        case "artists":
+            PlayerService.playArtist(top.item, false);
+            return;
+        case "albums":
+            if (top.item.live)
+                PlayerService.playLive("album", top.item, false);
+            else
+                PlayerService.playAlbum(top.item.id, false);
+            return;
+        case "playlists":
+            PlayerService.playPlaylist(top.item.id, false);
+            return;
+        }
+        playTrack(top.item);
+    }
+
+    // a row's modelData is a copy of the track, so it is found by library and id
+    function playTrack(track) {
+        const at = tracks.findIndex(t => t.library === track.library && t.id === track.id);
+        PlayerService.playTracks(PlayerService.refsOf(tracks), Math.max(0, at), {
+            "type": "search"
+        });
+    }
+
+    function scheduleCatalog() {
+        _catalogTicket++;
+        catalogTimer.stop();
+        catalogLoading = catalogActive;
+        if (!catalogActive)
+            catalogResults = [];
+        else
+            catalogTimer.restart();
+    }
+
+    function askCatalog() {
+        const ticket = _catalogTicket;
+        OnlineCatalogService.search(query, reply => {
+            if (ticket !== root._catalogTicket)
+                return;
+            root.catalogLoading = false;
+            root.catalogResults = reply.error !== undefined ? root.catalogLibraries.map(l => ({
+                        "library": l.id,
+                        "error": reply.error
+                    })) : reply;
+        });
+    }
+
+    function catalogEntry(libraryId) {
+        return catalogResults.find(r => r.library === libraryId) ?? null;
     }
 
     function claim() {
@@ -65,65 +253,137 @@ Item {
             Router.searchResults = null;
     }
 
-    // the first item of the first section that has one, in the page's section order
-    function _firstSection(): string {
-        return shownSections.find(s => (results[s] ?? []).length > 0) ?? "";
+    // The keyboard's lines through the results, top to bottom: the top result card, each track or settings row, each
+    // line of tiles. Left and Right move within a line, Up and Down between them.
+    function lines(): var {
+        let all = [];
+        for (let i = 0; i < groupRepeater.count; i++) {
+            const shownGroup = groupRepeater.itemAt(i) as ResultGroup;
+            if (shownGroup?.visible)
+                all = all.concat(shownGroup.lines());
+        }
+        return all;
     }
 
-    // false when there is nothing current to move to, so Down goes on to the field
-    function focusFirstResult(): bool {
-        if (!resultsCurrent || empty)
-            return false;
-        const index = shownSections.indexOf(_firstSection());
-        const first = (sectionRepeater.itemAt(index) as Loader)?.item as Section;
-        const item = first?.firstItem();
+    // the line holding item or one of its ancestors, with that entry; null outside the results
+    function lineOf(item: Item): var {
         if (!item)
-            return false;
+            return null;
+        const all = lines();
+        for (let up = item; up; up = up.parent) {
+            for (const line of all) {
+                if (line.indexOf(up) >= 0)
+                    return {
+                        "line": all.indexOf(line),
+                        "entry": up,
+                        "lines": all
+                    };
+            }
+        }
+        return null;
+    }
+
+    function _centre(item: Item): real {
+        return item.mapToItem(column, item.width / 2, 0).x;
+    }
+
+    // the entry of line whose centre is nearest x; side -1 or 1 takes only entries on that side
+    function _nearest(line, x: real, side: int): Item {
+        let best = null;
+        let bestGap = Infinity;
+        for (const entry of line) {
+            const offset = _centre(entry) - x;
+            if (side !== 0 && Math.sign(offset) !== side)
+                continue;
+            if (Math.abs(offset) < bestGap) {
+                best = entry;
+                bestGap = Math.abs(offset);
+            }
+        }
+        return best;
+    }
+
+    function _focus(item: Item) {
         item.forceActiveFocus(Qt.TabFocusReason);
         const top = item.mapToItem(flick.contentItem, 0, 0).y;
         if (top < flick.contentY)
             flick.contentY = Math.max(flick.originY, top - Theme.spacingL);
         else if (top + item.height > flick.contentY + flick.height)
             flick.contentY = top + item.height - flick.height + Theme.spacingL;
+    }
+
+    function _focusFirst(): bool {
+        const first = lines()[0]?.[0] ?? null;
+        if (first)
+            _focus(first);
+        return first !== null;
+    }
+
+    // Down or Enter in a search field: the first result now, or once the results for the typed text are in.
+    // false when there is nothing to wait for, so Down goes on to the field.
+    function enterResults(): bool {
+        if (resultsCurrent && _focusFirst())
+            return true;
+        if (searchDone && !catalogLoading)
+            return false;
+        _focusWhenDone = true;
         return true;
     }
 
-    // Enter in a search field: the first result now, or once the search for the typed text is done
-    function acceptFirstResult() {
-        if (resultsCurrent && !empty)
-            openFirstResult();
-        else if (!searchDone)
-            _openWhenDone = true;
+    function _pendingMove() {
+        if (!_focusWhenDone || !searchDone)
+            return;
+        if (_focusFirst() || !catalogLoading)
+            _focusWhenDone = false;
     }
 
-    function cancelOpen() {
-        _openWhenDone = false;
+    function cancelMove() {
+        _focusWhenDone = false;
     }
 
-    // opens it as a click on it would
-    function openFirstResult() {
-        const type = _firstSection();
-        const first = (results[type] ?? [])[0];
-        switch (type) {
-        case "":
-            return;
-        case "artists":
-            Router.go("artist", first.id);
-            return;
-        case "albums":
-            Router.openItem("album", first);
-            return;
-        case "playlists":
-            Router.openItem("playlist", first);
-            return;
+    // an arrow on a result; false when the focus isn't on one
+    function moveFocus(key: int): bool {
+        const at = lineOf(focusItem);
+        if (!at)
+            return false;
+        const x = _centre(at.entry);
+        let target = null;
+        switch (key) {
+        case Qt.Key_Left:
+            target = _nearest(at.lines[at.line], x, -1);
+            break;
+        case Qt.Key_Right:
+            target = _nearest(at.lines[at.line], x, 1);
+            break;
+        case Qt.Key_Up:
+            if (at.line === 0) {
+                Router.pageSearch?.forceActiveFocus();
+                return true;
+            }
+            target = _nearest(at.lines[at.line - 1], x, 0);
+            break;
+        case Qt.Key_Down:
+            target = _nearest(at.lines[at.line + 1] ?? [], x, 0);
+            break;
         }
-        PlayerService.playTracks(PlayerService.refsOf(tracks), 0, {
-            "type": "search"
-        });
+        if (target)
+            _focus(target);
+        return true;
+    }
+
+    Keys.onPressed: event => {
+        if ([Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].indexOf(event.key) >= 0 && event.modifiers === Qt.NoModifier)
+            event.accepted = moveFocus(event.key);
+    }
+
+    readonly property EscapeLayer _resultLayer: EscapeLayer {
+        owner: root
+        active: root.resultFocused
+        onEscaped: Router.pageSearch?.forceActiveFocus()
     }
 
     // new results are a new list
-    onTracksChanged: clearSelection()
+    onListedTracksChanged: clearSelection()
 
     function clearSelection() {
         selectedIndexes = [];
@@ -148,7 +408,7 @@ Item {
 
     function selectAll() {
         Router.selectionOwner = root;
-        selectedIndexes = tracks.map((_, i) => i);
+        selectedIndexes = listedTracks.map((_, i) => i);
         selectionLayer.raise();
     }
 
@@ -165,23 +425,6 @@ Item {
         onEscaped: root.clearSelection()
     }
 
-    // a results section: its title and a group of items
-    component Section: Column {
-        property Repeater items: null
-
-        function firstItem(): Item {
-            return items?.itemAt(0) ?? null;
-        }
-    }
-
-    component SectionTitle: StyledText {
-        width: parent?.width ?? 0
-        font.pixelSize: Theme.fontSizeLarge
-        font.weight: Theme.fontWeightMedium
-        color: Theme.surfaceText
-        horizontalAlignment: Text.AlignLeft
-    }
-
     PageHeader {
         id: header
         anchors.top: parent.top
@@ -189,10 +432,11 @@ Item {
         anchors.right: parent.right
         anchors.leftMargin: PlayerMetrics.pagePadding
         anchors.rightMargin: PlayerMetrics.pagePadding
-        title: root.editing ? UiConfig.pageKindLabel("search") : ""
-        // a top-level destination, like the navigation pages
-        showBack: false
-        editable: true
+        title: root.full ? root.groupLabel(root.group) : root.editing ? UiConfig.pageKindLabel("search") : UiConfig.pageLabel("search")
+        subtitle: root.full && root.query !== "" ? I18n.tr("Results for \"%1\"", "search group page subtitle, %1 is the query").arg(root.query) : ""
+        // the summary is a top-level destination, like the navigation pages
+        showBack: root.full
+        editable: !root.full
         editing: root.editing
         onEditRequested: Router.editing = true
         onDone: Router.editing = false
@@ -286,194 +530,344 @@ Item {
             }
 
             Repeater {
-                id: sectionRepeater
-                model: root.shownSections
+                id: groupRepeater
+                model: root.groupOrder
 
-                Loader {
-                    required property string modelData
-                    width: column.width
-                    visible: (root.results[modelData] ?? []).length > 0
-                    sourceComponent: {
-                        switch (modelData) {
-                        case "artists":
-                            return artistsSection;
-                        case "albums":
-                            return albumsSection;
-                        case "playlists":
-                            return playlistsSection;
-                        }
-                        return tracksSection;
-                    }
+                ResultGroup {}
+            }
+        }
+    }
+
+    Timer {
+        id: catalogTimer
+        interval: PlayerMetrics.catalogSearchDelay
+        onTriggered: root.askCatalog()
+    }
+
+    // One group: its title (a link to the whole group on the summary) and its entries. "top" is the top result card,
+    // "catalog" one CatalogResults per online library.
+    component ResultGroup: Column {
+        id: resultGroup
+
+        required property string modelData
+        readonly property string searchGroup: modelData
+        readonly property var list: root.listOf(searchGroup)
+        readonly property bool tiles: ["albums", "artists", "playlists"].indexOf(searchGroup) >= 0
+        readonly property var shownList: root.full ? list : list.slice(0, root.summaryCount)
+        readonly property real tileWidth: PlayerMetrics.shelfArtSize + PlayerMetrics.tileInset * 2
+        // the tiles of one line on the summary
+        readonly property int tilesFit: Math.max(1, Math.floor((width + PlayerMetrics.tileInset * 2 + Theme.spacingXS) / (tileWidth + Theme.spacingXS)))
+
+        function itemsOf(repeater: Repeater): var {
+            const items = [];
+            for (let i = 0; i < repeater.count; i++) {
+                const item = repeater.itemAt(i);
+                if (item?.visible)
+                    items.push(item);
+            }
+            return items;
+        }
+
+        // see root.lines()
+        function lines(): var {
+            switch (searchGroup) {
+            case "top":
+                return topLoader.item ? [[topLoader.item]] : [];
+            case "catalog":
+                return itemsOf(catalogRepeater).reduce((all, results) => all.concat((results as CatalogResults).lines()), []);
+            case "settings":
+                return itemsOf(settingsRows).map(row => [row]);
+            case "tracks":
+                return itemsOf(trackRows).map(row => [row]);
+            }
+            // one line on the summary, the grid's rows on the group's page
+            const rows = [];
+            for (const tile of itemsOf(tileRepeater)) {
+                const last = rows[rows.length - 1];
+                if (last && last[0].y === tile.y)
+                    last.push(tile);
+                else
+                    rows.push([tile]);
+            }
+            return rows;
+        }
+
+        width: column.width
+        spacing: Theme.spacingS
+        visible: searchGroup === "catalog" ? root.catalogShown : list.length > 0
+
+        ShelfHeader {
+            visible: !root.full && resultGroup.searchGroup !== "top" && resultGroup.searchGroup !== "catalog"
+            title: root.groupLabel(resultGroup.searchGroup)
+            seeAll: ["search", resultGroup.searchGroup]
+        }
+
+        Loader {
+            id: topLoader
+            width: parent.width
+            active: resultGroup.searchGroup === "top" && root.topResult !== null
+            visible: active
+            sourceComponent: TopResult {}
+        }
+
+        Column {
+            width: parent.width
+            visible: resultGroup.searchGroup === "tracks"
+            spacing: Theme.groupedListGap
+
+            Repeater {
+                id: trackRows
+                model: resultGroup.searchGroup === "tracks" ? root.listedTracks : []
+
+                TrackRow {
+                    required property var modelData
+                    required property int index
+                    readonly property bool inSelection: root.selectedSet[index] === true
+                    objectName: "searchTrackRow"
+                    width: resultGroup.width
+                    track: modelData
+                    showArt: true
+                    lines: root.options.lines
+                    lineOptions: root.options.lineOptions ?? ({})
+                    selecting: root.selecting
+                    selected: inSelection
+                    actionTracks: inSelection && root.selectedIndexes.length > 1 ? root.selectedTracks : [modelData]
+                    firstInGroup: index === 0
+                    lastInGroup: index === root.listedTracks.length - 1
+                    onActivated: root.playTrack(modelData)
+                    onSelectRequested: modifiers => root.select(index, modifiers)
+                }
+            }
+        }
+
+        // one line that fits the width on the summary, a grid on the group's page
+        Flow {
+            x: -PlayerMetrics.tileInset
+            width: parent.width + PlayerMetrics.tileInset * 2
+            visible: resultGroup.tiles
+            spacing: Theme.spacingXS
+
+            Repeater {
+                id: tileRepeater
+                model: resultGroup.tiles ? resultGroup.shownList : []
+
+                MediaTile {
+                    required property var modelData
+                    required property int index
+                    readonly property var tileOptions: UiConfig.pageOptions(resultGroup.searchGroup, "")
+                    width: resultGroup.tileWidth
+                    visible: root.full || index < resultGroup.tilesFit
+                    kind: resultGroup.searchGroup.slice(0, -1)
+                    item: modelData
+                    lines: tileOptions.lines
+                    lineOptions: tileOptions.lineOptions ?? ({})
+                }
+            }
+        }
+
+        Repeater {
+            id: catalogRepeater
+            model: resultGroup.searchGroup === "catalog" && root.catalogActive ? root.catalogLibraries : []
+
+            CatalogResults {
+                required property var modelData
+                width: resultGroup.width
+                libraryId: modelData.id
+                libraryName: CatalogService.libraryName(modelData.id)
+                result: root.catalogEntry(modelData.id)
+                loading: root.catalogLoading
+                trackLines: root.options.lines
+                trackLineOptions: root.options.lineOptions ?? ({})
+            }
+        }
+
+        Column {
+            width: parent.width
+            visible: resultGroup.searchGroup === "settings"
+            spacing: Theme.groupedListGap
+
+            Repeater {
+                id: settingsRows
+                model: resultGroup.searchGroup === "settings" ? resultGroup.shownList : []
+
+                SettingsResult {
+                    required property var modelData
+                    required property int index
+                    width: resultGroup.width
+                    entry: modelData
+                    firstInGroup: index === 0
+                    lastInGroup: index === resultGroup.shownList.length - 1
                 }
             }
         }
     }
 
-    Component {
-        id: artistsSection
+    // the best music match: large art, its kind, title and facts, and Play
+    component TopResult: StyledButton {
+        id: topCard
 
-        Section {
-            items: artistsItems
-            spacing: PlayerMetrics.sectionSpacing
+        readonly property var best: root.topResult
+        readonly property string kind: best?.kind ?? ""
+        readonly property var item: best?.item ?? null
+        readonly property string title: item?.title ?? item?.name ?? ""
+        readonly property real artSize: root.compact ? root.topArtCompactSize : root.topArtSize
 
-            SectionTitle {
-                text: UiConfig.typeLabel("artists")
-            }
+        objectName: "searchTop"
+        height: artSize + Theme.spacingL * 2
+        radius: Theme.cornerRadiusXL
+        color: PlayerMetrics.listRowColor
+        Accessible.name: Phrases.named(title, root.kindLabel(kind))
+        LayoutMirroring.enabled: I18n.isRtl
+        LayoutMirroring.childrenInherit: true
+        onClicked: root.openTop()
 
-            Flow {
+        StateLayer {
+            control: topCard
+            stateColor: Theme.onSurface
+        }
+
+        DPressFeedback {
+            control: topCard
+        }
+
+        MediaArt {
+            id: topArt
+            anchors.left: parent.left
+            anchors.leftMargin: Theme.spacingL
+            anchors.verticalCenter: parent.verticalCenter
+            width: topCard.artSize
+            height: width
+            kind: topCard.kind.slice(0, -1)
+            item: topCard.item
+            radius: Theme.cornerRadiusL
+        }
+
+        Column {
+            anchors.left: topArt.right
+            anchors.leftMargin: root.compact ? Theme.spacingL : Theme.spacingXL
+            anchors.right: playButton.left
+            anchors.rightMargin: Theme.spacingL
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.spacingXS
+
+            StyledText {
                 width: parent.width
-                spacing: Theme.spacingS
-
-                Repeater {
-                    id: artistsItems
-                    model: root.results.artists
-
-                    // a chip with the artist's round picture in place of the icon
-                    StyledButton {
-                        id: artistChip
-                        required property var modelData
-                        width: chipRow.width + Theme.spacingL + Theme.spacingXS
-                        height: Theme.buttonHeightM
-                        radius: Theme.fullRadius(width, height)
-                        color: Theme.secondaryContainer
-                        Accessible.role: Accessible.Button
-                        Accessible.name: modelData.name
-                        onClicked: Router.go("artist", modelData.id)
-
-                        StateLayer {
-                            control: artistChip
-                            stateColor: Theme.onSecondaryContainer
-                        }
-
-                        DPressFeedback {
-                            control: artistChip
-                        }
-
-                        Row {
-                            id: chipRow
-                            x: Theme.spacingXS
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: Theme.spacingS
-
-                            MediaArt {
-                                width: artistChip.height - Theme.spacingXS * 2
-                                height: width
-                                kind: "artist"
-                                item: artistChip.modelData
-                            }
-
-                            StyledText {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: artistChip.modelData.name
-                                font.pixelSize: Theme.fontSizeMedium
-                                font.weight: Theme.fontWeightMedium
-                                color: Theme.onSecondaryContainer
-                            }
-                        }
-                    }
-                }
+                text: root.kindLabel(topCard.kind)
+                font.pixelSize: Theme.fontSizeMedium
+                font.weight: Theme.fontWeightMedium
+                color: Theme.primary
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignLeft
             }
+
+            StyledText {
+                objectName: "searchTopTitle"
+                width: parent.width
+                text: topCard.title
+                font.pixelSize: root.compact ? Theme.fontSizeXLarge : Theme.fontSizeXXLarge
+                font.weight: Theme.fontWeightMedium
+                color: Theme.surfaceText
+                elide: Text.ElideRight
+                wrapMode: Text.NoWrap
+                horizontalAlignment: Text.AlignLeft
+            }
+
+            StyledText {
+                width: parent.width
+                visible: text !== ""
+                text: topCard.item ? root.topSubtitle(topCard.kind, topCard.item) : ""
+                font.pixelSize: Theme.fontSizeMedium
+                color: Theme.surfaceVariantText
+                elide: Text.ElideRight
+                wrapMode: Text.NoWrap
+                horizontalAlignment: Text.AlignLeft
+            }
+        }
+
+        DButton {
+            id: playButton
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.spacingL
+            anchors.verticalCenter: parent.verticalCenter
+            text: I18n.tr("Play", "button that starts playback")
+            iconName: "play_arrow"
+            onClicked: root.playTop()
         }
     }
 
-    Component {
-        id: albumsSection
+    // a setting: its page's icon, its title and where it is; opens the settings window at that row
+    component SettingsResult: DListItem {
+        id: settingsRow
 
-        Section {
-            items: albumsItems
-            spacing: PlayerMetrics.sectionSpacing
+        required property var entry
+        readonly property var tab: root.tabOf(entry.page)
+        readonly property string place: Phrases.joinAll([tab.label, entry.section ?? ""])
 
-            SectionTitle {
-                text: UiConfig.typeLabel("albums")
-            }
+        objectName: "searchSettingsRow"
+        implicitHeight: PlayerMetrics.listRowTwoLineHeight
+        surfaceColor: PlayerMetrics.listRowColor
+        Accessible.name: Phrases.named(entry.title, place)
+        LayoutMirroring.enabled: I18n.isRtl
+        LayoutMirroring.childrenInherit: true
+        onClicked: Router.openSettingsAt(entry)
 
-            Flow {
-                width: parent.width
+        Rectangle {
+            id: badge
+            anchors.left: parent.left
+            anchors.leftMargin: Theme.spacingL
+            anchors.verticalCenter: parent.verticalCenter
+            width: PlayerMetrics.rowArtSize
+            height: width
+            radius: Theme.fullRadius(width, height)
+            color: Theme.secondaryContainer
 
-                Repeater {
-                    id: albumsItems
-                    model: root.results.albums
-
-                    MediaTile {
-                        required property var modelData
-                        kind: "album"
-                        item: modelData
-                        lines: UiConfig.pageOptions("albums", "").lines
-                    }
-                }
-            }
-        }
-    }
-
-    Component {
-        id: playlistsSection
-
-        Section {
-            items: playlistsItems
-            spacing: PlayerMetrics.sectionSpacing
-
-            SectionTitle {
-                text: UiConfig.typeLabel("playlists")
-            }
-
-            Flow {
-                width: parent.width
-
-                Repeater {
-                    id: playlistsItems
-                    model: root.results.playlists
-
-                    MediaTile {
-                        required property var modelData
-                        kind: "playlist"
-                        item: modelData
-                        lines: UiConfig.pageOptions("playlists", "").lines
-                    }
-                }
+            DIcon {
+                anchors.centerIn: parent
+                name: settingsRow.tab.icon
+                size: Theme.iconSize
+                color: Theme.onSecondaryContainer
             }
         }
-    }
 
-    Component {
-        id: tracksSection
+        Column {
+            anchors.left: badge.right
+            anchors.leftMargin: Theme.spacingL
+            anchors.right: chevron.left
+            anchors.rightMargin: Theme.spacingM
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.spacingXXS
 
-        Section {
-            items: tracksItems
-            spacing: PlayerMetrics.sectionSpacing
-
-            SectionTitle {
-                text: UiConfig.typeLabel("tracks")
-            }
-
-            Column {
+            StyledText {
                 width: parent.width
-                spacing: Theme.groupedListGap
-
-                Repeater {
-                    id: tracksItems
-                    model: root.tracks
-
-                    TrackRow {
-                        required property var modelData
-                        required property int index
-                        readonly property bool inSelection: root.selectedSet[index] === true
-                        width: parent.width
-                        track: modelData
-                        showArt: true
-                        lines: root.options.lines
-                        lineOptions: root.options.lineOptions ?? ({})
-                        selecting: root.selecting
-                        selected: inSelection
-                        actionTracks: inSelection && root.selectedIndexes.length > 1 ? root.selectedTracks : [modelData]
-                        firstInGroup: index === 0
-                        lastInGroup: index === root.tracks.length - 1
-                        onActivated: PlayerService.playTracks(PlayerService.refsOf(root.tracks), index, {
-                            "type": "search"
-                        })
-                        onSelectRequested: modifiers => root.select(index, modifiers)
-                    }
-                }
+                text: settingsRow.entry.title
+                font.pixelSize: Theme.fontSizeMedium
+                font.weight: Theme.fontWeightMedium
+                color: settingsRow.contentColor
+                elide: Text.ElideRight
+                wrapMode: Text.NoWrap
+                horizontalAlignment: Text.AlignLeft
             }
+
+            StyledText {
+                width: parent.width
+                text: settingsRow.place
+                font.pixelSize: Theme.fontSizeSmall
+                color: settingsRow.supportingContentColor
+                elide: Text.ElideRight
+                wrapMode: Text.NoWrap
+                horizontalAlignment: Text.AlignLeft
+            }
+        }
+
+        DIcon {
+            id: chevron
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.spacingL
+            anchors.verticalCenter: parent.verticalCenter
+            name: "chevron_right"
+            rotation: I18n.isRtl ? 180 : 0
+            size: Theme.iconSize
+            color: settingsRow.supportingContentColor
         }
     }
 
@@ -485,7 +879,7 @@ Item {
         width: Math.min(implicitWidth, parent.width - Theme.spacingL * 2)
         visible: root.selecting
         tracks: root.selectedTracks
-        total: root.tracks.length
+        total: root.listedTracks.length
         context: ({
                 "type": "search"
             })

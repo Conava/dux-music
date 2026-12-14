@@ -22,7 +22,7 @@ Item {
             const day = new Date(at);
             day.setHours(0, 0, 0, 0);
             const ago = Math.round((today - day) / dayMs);
-            const label = ago === 0 ? I18n.tr("Today", "history day header") : ago === 1 ? I18n.tr("Yesterday", "history day header") : at.toLocaleDateString(Qt.locale(), Locale.LongFormat);
+            const label = ago === 0 ? I18n.tr("Today", "history day header") : ago === 1 ? I18n.tr("Yesterday", "history day header") : at.toLocaleDateString(I18n.locale, Locale.LongFormat);
             return Object.assign({}, t, {
                 "day": label
             });

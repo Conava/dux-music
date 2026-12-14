@@ -18,15 +18,33 @@ Item {
     property string filterText: ""
     readonly property bool filtering: filterText.trim() !== ""
 
-    readonly property string playlistId: Router.itemId
-    readonly property var playlist: PlayerService.playlist(playlistId)
+    // the window sets it at creation
+    property string itemId
+    readonly property string playlistId: itemId
+    readonly property var catalogPlaylist: PlayerService.playlist(playlistId)
+    // the answer of catalog.playlist for a playlist outside the library; null until it arrives or when it fails
+    property var livePlaylist: null
+    property bool liveFailed: false
+    readonly property string libraryId: playlistId.slice(0, Math.max(0, playlistId.indexOf(":")))
+    readonly property bool liveCapable: CatalogService.enabledLibrary(libraryId) && PlayerService.hasCapability(libraryId, "onlineCatalog")
+    readonly property bool missing: PlayerService.playlistMissing(playlistId)
+    // the id to ask the library for: only once the playlists are known not to hold it
+    readonly property string liveKey: !catalogPlaylist && liveCapable && missing ? playlistId : ""
+    readonly property var playlist: catalogPlaylist ?? (livePlaylist?.id === playlistId ? livePlaylist : null)
+    // read-only and not stored: nothing here edits the playlist
+    readonly property bool live: !catalogPlaylist && playlist !== null
+    readonly property var context: ({
+            "type": "playlist",
+            "id": root.playlist?.id ?? "",
+            "name": root.playlist?.name ?? ""
+        })
     readonly property bool server: playlist?.kind === "server"
     // in playlist order, each with its `position`, so a sorted view still edits the right entries
     readonly property var tracks: {
         const items = playlist?.items ?? [];
         const out = [];
         for (let i = 0; i < items.length; i++) {
-            const t = CatalogService.track(items[i]);
+            const t = live ? items[i] : CatalogService.track(items[i]);
             if (t)
                 out.push(Object.assign({}, t, {
                     "position": i
@@ -52,7 +70,7 @@ Item {
     readonly property string sortKey: playlistOrder ? "position" : options.sort
     readonly property bool sortDescending: !playlistOrder && options.descending
     readonly property bool editing: Router.editing
-    readonly property bool notFound: PlayerService.playlistMissing(playlistId)
+    readonly property bool notFound: missing && (!liveCapable || liveFailed)
     readonly property string reorderBlocker: PlayerService.whyNot("playlistReorder", playlist)
 
     // the cover the collage starts with, as PlaylistCover picks it
@@ -75,6 +93,26 @@ Item {
             PlayerService.loadPlaylist(playlistId);
     }
 
+    // also runs once at creation: the key differs from the default then
+    onLiveKeyChanged: loadLive()
+
+    function loadLive() {
+        const key = liveKey;
+        livePlaylist = null;
+        liveFailed = false;
+        if (key === "")
+            return;
+        const cut = key.indexOf(":");
+        OnlineCatalogService.playlist(key.slice(0, cut), key.slice(cut + 1), reply => {
+            if (root?.liveKey !== key)
+                return;
+            if (reply.error)
+                root.liveFailed = true;
+            else if (reply.live)
+                root.livePlaylist = reply;
+        });
+    }
+
     function sortBy(key) {
         const descending = key === sortKey && !sortDescending;
         playlistOrder = false;
@@ -87,7 +125,7 @@ Item {
     // drop tracks dragged from any list to add them here
     TrackDropArea {
         radius: PlayerMetrics.paneRadius
-        enabled: root.playlist !== null && Router.dragSource !== root.playlist?.id
+        enabled: root.playlist !== null && !root.live && Router.dragSource !== root.playlist?.id
         onDropped: PlayerService.reportSkipped(PlayerService.addToPlaylist(root.playlist.id, Router.dragTracks))
     }
 
@@ -182,15 +220,12 @@ Item {
                     note: download.blocker
                     enabled: root.tracks.length > 0
                     onPlay: shuffle => {
-                        // a search plays what it found
-                        const ctx = {
-                            "type": "playlist",
-                            "id": root.playlist.id
-                        };
-                        if (root.filtering && shuffle)
-                            PlayerService.shuffleTracks(root.shownTracks, ctx, true);
-                        else if (root.filtering)
-                            PlayerService.playTracks(root.shownTracks, 0, ctx);
+                        // a search plays what it found; a live playlist plays its tracks as refs
+                        const list = root.filtering ? root.shownTracks : root.tracks;
+                        if ((root.filtering || root.live) && shuffle)
+                            PlayerService.shuffleTracks(list, root.context, true);
+                        else if (root.filtering || root.live)
+                            PlayerService.playTracks(list, 0, root.context);
                         else
                             PlayerService.playPlaylist(root.playlist.id, shuffle);
                     }
@@ -198,7 +233,8 @@ Item {
                     DownloadButton {
                         id: download
                         kind: "playlist"
-                        item: root.playlist
+                        // nothing is stored before the playlist is saved
+                        item: root.live ? null : root.playlist
                     }
                 }
             }
@@ -248,7 +284,8 @@ Item {
         lines: root.options.lines
         lineOptions: root.options.lineOptions ?? ({})
         layout: root.options.layout
-        playlistId: root.playlist?.id ?? ""
+        playlistId: root.live ? "" : root.playlist?.id ?? ""
+        context: root.context
         showArt: false
         numbered: true
         sortable: true
@@ -324,7 +361,7 @@ Item {
         id: menu
         kind: "playlist"
         item: root.playlist
-        extra: [menu.entry("cover", I18n.tr("Change cover", "playlist menu action"), "image"), menu.entry("reorder", I18n.tr("Reorder tracks", "playlist menu action"), "swap_vert", root.reorderBlocker)]
+        extra: root.live ? [] : [menu.entry("cover", I18n.tr("Change cover", "playlist menu action"), "image"), menu.entry("reorder", I18n.tr("Reorder tracks", "playlist menu action"), "swap_vert", root.reorderBlocker)]
         onExtraTriggered: id => {
             if (id === "cover") {
                 coverDialog.active = true;

@@ -11,23 +11,60 @@ import "../Common/Format.js" as Format
 Item {
     id: root
 
-    readonly property var album: PlayerService.album(Router.itemId)
-    readonly property var tracks: album ? PlayerService.albumTracks(album.id) : []
+    // the window sets it at creation
+    property string itemId
+    readonly property string albumId: itemId
+    readonly property var catalogAlbum: PlayerService.album(albumId)
+    // the answer of catalog.album for an album outside the library; null until it arrives or when it fails
+    property var liveAlbum: null
+    property bool liveFailed: false
+    readonly property string libraryId: albumId.slice(0, Math.max(0, albumId.indexOf(":")))
+    readonly property bool liveCapable: CatalogService.enabledLibrary(libraryId) && PlayerService.hasCapability(libraryId, "onlineCatalog")
+    readonly property bool missing: PlayerService.albumMissing(albumId)
+    // the id to ask the library for: only once the catalog is known not to hold it
+    readonly property string liveKey: !catalogAlbum && liveCapable && missing ? albumId : ""
+    readonly property var album: catalogAlbum ?? (liveAlbum?.id === albumId ? liveAlbum : null)
+    readonly property bool live: !catalogAlbum && album !== null
+    readonly property var tracks: catalogAlbum ? PlayerService.albumTracks(catalogAlbum.id) : album?.tracks ?? []
     readonly property var options: UiConfig.pageOptions("album", album?.id ?? "")
     readonly property bool editing: Router.editing
-    readonly property bool notFound: PlayerService.albumMissing(Router.itemId)
+    readonly property bool notFound: missing && (!liveCapable || liveFailed)
+    readonly property var context: ({
+            "type": "album",
+            "id": root.album?.id ?? "",
+            "name": root.album?.title ?? ""
+        })
     // a disc header per disc, when the album has more than one
     readonly property bool byDisc: options.group === "disc" && tracks.some(t => t.disc !== tracks[0].disc)
     readonly property var shownTracks: byDisc ? tracks.map(t => Object.assign({}, t, {
             "discLabel": I18n.tr("Disc %1", "album page section header, %1 is the disc number").arg(t.disc)
         })) : tracks
     // the album may load after the page opens (catalog still coming in)
-    readonly property string loadKey: album?.id ?? ""
+    readonly property string loadKey: catalogAlbum?.id ?? ""
     // the cover card beside the tracks; narrow windows and edit mode stack
     readonly property bool sideBySide: UiConfig.albumSideBySide && width >= PlayerMetrics.albumSideBySideMinWidth && !editing && !notFound
     readonly property real cardWidth: Math.min(PlayerMetrics.albumPaneMaxWidth, Math.round((width - PlayerMetrics.pagePadding * 2) * PlayerMetrics.albumPaneRatio))
 
     onLoadKeyChanged: PlayerService.loadAlbum(loadKey)
+    // also runs once at creation: the key differs from the default then
+    onLiveKeyChanged: loadLive()
+
+    function loadLive() {
+        const key = liveKey;
+        liveAlbum = null;
+        liveFailed = false;
+        if (key === "")
+            return;
+        const cut = key.indexOf(":");
+        OnlineCatalogService.album(key.slice(0, cut), key.slice(cut + 1), reply => {
+            if (root?.liveKey !== key)
+                return;
+            if (reply.error)
+                root.liveFailed = true;
+            else if (reply.live)
+                root.liveAlbum = reply;
+        });
+    }
 
     PageTint {
         seed: root.editing || root.notFound ? "" : PlayerService.coverColor(root.album)
@@ -44,10 +81,7 @@ Item {
         tracks: root.shownTracks
         sectionProperty: root.byDisc ? "discLabel" : ""
         layout: root.options.layout
-        context: ({
-                "type": "album",
-                "id": root.album?.id ?? ""
-            })
+        context: root.context
         showArt: false
         numbered: true
         lines: root.options.lines
@@ -239,7 +273,14 @@ Item {
             PlayButtons {
                 topPadding: Theme.spacingS
                 note: download.blocker
-                onPlay: shuffle => PlayerService.playAlbum(root.album.id, shuffle)
+                onPlay: shuffle => {
+                    if (!root.live)
+                        PlayerService.playAlbum(root.album.id, shuffle);
+                    else if (shuffle)
+                        PlayerService.shuffleTracks(root.tracks, root.context, true);
+                    else
+                        PlayerService.playTracks(root.tracks, 0, root.context);
+                }
 
                 DIconButton {
                     size: "m"
@@ -253,7 +294,8 @@ Item {
                 DownloadButton {
                     id: download
                     kind: "album"
-                    item: root.album
+                    // nothing is stored before the album is saved
+                    item: root.live ? null : root.album
                 }
             }
         }

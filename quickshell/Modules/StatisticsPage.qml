@@ -368,7 +368,7 @@ DFlickable {
                                         id: dayText
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         visible: (bars.perDay.length - 1 - dayLabel.index) % dayLabels.step === 0
-                                        text: root.dateOf(dayLabel.modelData.date).toLocaleDateString(Qt.locale(), dayLabels.format)
+                                        text: root.dateOf(dayLabel.modelData.date).toLocaleDateString(I18n.locale, dayLabels.format)
                                         font.pixelSize: Theme.fontSizeSmall
                                         color: Theme.surfaceVariantText
                                         wrapMode: Text.NoWrap

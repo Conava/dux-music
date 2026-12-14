@@ -1,9 +1,11 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import qs.Common
 import qs.Services
 import qs.Widgets
+import qs.DCommon.FileBrowser
 
 // A track's actions as set up for its type (Edit page → Rows and menus): the ⋮ menu, the right-click menu and
 // the hover buttons. "queue" is a queue entry: the track's actions plus the queue's own.
@@ -181,6 +183,43 @@ Item {
         return out;
     }
 
+    // Entries for what a library offers (radio, saving files): not in the page editor, always last in the menus.
+    function sourceEntries() {
+        const out = [];
+        if (tracks.length === 1 && OnlineCatalogService.radioCapable(first.library))
+            out.push({
+                "id": "startRadio",
+                "text": I18n.tr("Start radio", "track menu action that plays songs similar to the track"),
+                "icon": "radio"
+            });
+        if (tracks.length > 0 && tracks.every(t => OnlineCatalogService.saveCapable(t.library)))
+            out.push({
+                "id": "saveToFolder",
+                "text": I18n.tr("Save to folder…", "track menu action that writes the track as a file"),
+                "icon": "folder_open"
+            });
+        return out;
+    }
+
+    // the menu's rows: the configured entries, then the sources'
+    function menuModel() {
+        const list = entries(zone, false);
+        const more = sourceEntries();
+        if (more.length > 0)
+            return list.concat(list.length > 0 ? [
+                {
+                    "divider": true
+                }
+            ] : []).concat(more);
+        return list.length > 0 ? list : [
+            {
+                "id": "",
+                "text": I18n.tr("No actions. Use Edit page to add some.", "an item menu with every action removed"),
+                "enabled": false
+            }
+        ];
+    }
+
     // anchor: the hover button the action ran from, for a menu that follows (several artists)
     function run(id, anchor) {
         switch (id) {
@@ -242,7 +281,27 @@ Item {
         case "removeFromQueue":
             queueRemoveRequested();
             break;
+        case "startRadio":
+            OnlineCatalogService.startRadio(first);
+            break;
+        case "saveToFolder":
+            // after this menu's popup is gone, so the picker can take the grab
+            Qt.callLater(() => {
+                saveTracks = tracks;
+                saveBuilt = true;
+                _savePicker.open();
+            });
+            break;
         }
+    }
+
+    // the tracks the folder picker was opened for
+    property var saveTracks: []
+    property bool saveBuilt: false
+    readonly property FileBrowserModal _savePicker: saveLoader.item as FileBrowserModal
+
+    function savingText(n) {
+        return n === 1 ? I18n.tr("Saving 1 track", "toast when saving one track to a folder starts") : I18n.tr("Saving %1 tracks", "toast when saving tracks to a folder starts").arg(n);
     }
 
     // the menus are built on first use: a list holds one TrackMenu per row
@@ -255,17 +314,26 @@ Item {
         id: menuLoader
         active: root.menuBuilt
         sourceComponent: DMenu {
-            model: {
-                const list = root.entries(root.zone, false);
-                return list.length > 0 ? list : [
-                    {
-                        "id": "",
-                        "text": I18n.tr("No actions. Use Edit page to add some.", "an item menu with every action removed"),
-                        "enabled": false
-                    }
-                ];
-            }
+            model: root.menuModel()
             onTriggered: id => root.run(id)
+        }
+    }
+
+    Loader {
+        id: saveLoader
+        active: root.saveBuilt
+        sourceComponent: FileBrowserModal {
+            parentModal: root.QsWindow.window
+            browserTitle: I18n.tr("Choose folder", "library dialog folder action")
+            bucket: "save"
+            folderMode: true
+            onFileSelected: path => {
+                const refs = PlayerService.refsOf(root.saveTracks);
+                SaveService.saveTracks(refs, path, r => {
+                    if (!r.error)
+                        Router.notify(root.savingText(refs.length));
+                });
+            }
         }
     }
 

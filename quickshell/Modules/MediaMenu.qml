@@ -1,9 +1,11 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import qs.Common
 import qs.Services
 import qs.Widgets
+import qs.DCommon.FileBrowser
 
 // The actions of an album, artist, playlist or genre wherever one shows (tiles, rows, its own page), as set up for
 // its type: the ⋮ menu, the right-click menu and the hover buttons. A page adds its own entries with `extra` and
@@ -21,7 +23,7 @@ Item {
     readonly property string type: kind
     readonly property bool opened: (_menu?.opened ?? false) || (_artistMenu?.opened ?? false)
     readonly property var hoverEntries: item ? entries("hover").filter(e => !e.divider) : []
-    readonly property bool favorite: (kind === "artist" ? CatalogService.withArtistMarks(item) : item)?.favorite === true
+    readonly property bool favorite: (kind === "artist" ? CatalogService.withArtistMarks(item) : CatalogService.withAlbumMarks(item))?.favorite === true
     readonly property var linkedArtists: (item?.artists ?? []).filter(a => a.id !== "")
     readonly property bool server: kind === "playlist" && item?.kind === "server"
     readonly property bool onHome: (UiConfig.surface("home")?.zones.shelves ?? []).some(s => s.type === kind && s.options.source === (item?.id ?? ""))
@@ -134,9 +136,54 @@ Item {
         return out;
     }
 
+    // Entries for what a library offers (saving files): not in the page editor, always after the configured ones
+    function sourceEntries() {
+        const saves = (kind === "album" || server) && OnlineCatalogService.saveCapable(item?.library ?? "");
+        return saves ? [
+            {
+                "id": "saveToFolder",
+                "text": I18n.tr("Save to folder…", "track menu action that writes the track as a file"),
+                "icon": "folder_open"
+            }
+        ] : [];
+    }
+
+    // then(tracks) with the item's tracks; a live item (outside the synced library) holds them or asks its library
+    function withTracks(then) {
+        const it = item;
+        if (it.live) {
+            OnlineCatalogService.itemTracks(kind, it, then);
+            return;
+        }
+        if (kind === "album")
+            CatalogService.withAlbumTracks(it.id, then);
+        else
+            PlaylistService.loadPlaylist(it.id, () => then(PlaylistService.playlistTracks(it.id)));
+    }
+
+    function savingText(n) {
+        return n === 1 ? I18n.tr("Saving 1 track", "toast when saving one track to a folder starts") : I18n.tr("Saving %1 tracks", "toast when saving tracks to a folder starts").arg(n);
+    }
+
     // anchor: the hover button the action ran from, for a menu that follows (several artists)
     function run(id, anchor) {
         const it = item;
+        // a live album or playlist isn't in the catalog: its own tracks play, queue and join playlists
+        if (it.live && (kind === "album" || kind === "playlist")) {
+            switch (id) {
+            case "play":
+            case "shuffle":
+                PlayerService.playLive(kind, it, id === "shuffle");
+                return;
+            case "playNext":
+            case "addToQueue":
+                withTracks(tracks => PlayerService.enqueue(tracks, id === "playNext"));
+                return;
+            case "addToPlaylist":
+                withTracks(tracks => Router.pickPlaylist(tracks));
+                return;
+            }
+        }
         switch (id) {
         case "play":
         case "shuffle":
@@ -226,9 +273,19 @@ Item {
         case "delete":
             Router.deletePlaylist(it.id);
             return;
+        case "saveToFolder":
+            // after this menu's popup is gone, so the picker can take the grab
+            Qt.callLater(() => {
+                saveBuilt = true;
+                _savePicker.open();
+            });
+            return;
         }
         extraTriggered(id);
     }
+
+    property bool saveBuilt: false
+    readonly property FileBrowserModal _savePicker: saveLoader.item as FileBrowserModal
 
     // the menus are built on first use: tiles and rows hold one MediaMenu each
     property bool menuBuilt: false
@@ -243,7 +300,7 @@ Item {
             model: {
                 if (!root.item)
                     return [];
-                const list = root.entries(root.zone);
+                const list = root.entries(root.zone).concat(root.sourceEntries());
                 if (root.extra.length > 0)
                     return list.concat(list.length > 0 ? [
                         {
@@ -259,6 +316,26 @@ Item {
                 ];
             }
             onTriggered: id => root.run(id)
+        }
+    }
+
+    Loader {
+        id: saveLoader
+        active: root.saveBuilt
+        sourceComponent: FileBrowserModal {
+            parentModal: root.QsWindow.window
+            browserTitle: I18n.tr("Choose folder", "library dialog folder action")
+            bucket: "save"
+            folderMode: true
+            onFileSelected: path => root.withTracks(tracks => {
+                    const refs = PlayerService.refsOf(tracks);
+                    if (refs.length === 0)
+                        return;
+                    SaveService.saveTracks(refs, path, r => {
+                        if (!r.error)
+                            Router.notify(root.savingText(refs.length));
+                    });
+                })
         }
     }
 

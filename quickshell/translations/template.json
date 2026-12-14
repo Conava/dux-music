@@ -947,7 +947,7 @@
   {
     "term": "Album",
     "translation": "",
-    "context": "an album: page label, list column, ReplayGain mode",
+    "context": "an album: page label, list column, ReplayGain mode | kind of the top search result",
     "reference": "",
     "comment": ""
   },
@@ -1060,6 +1060,13 @@
     "term": "All servers",
     "translation": "",
     "context": "offline rule scope: every server library",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "All songs",
+    "translation": "",
+    "context": "page and section of every song of an artist",
     "reference": "",
     "comment": ""
   },
@@ -1199,7 +1206,7 @@
   {
     "term": "Artist",
     "translation": "",
-    "context": "track list column",
+    "context": "kind of the top search result | track list column",
     "reference": "",
     "comment": ""
   },
@@ -2205,6 +2212,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't load the albums",
+    "translation": "",
+    "context": "toast when an artist's album list can't be loaded",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't load the history",
     "translation": "",
     "context": "toast when the play history can't be loaded",
@@ -2229,6 +2243,13 @@
     "term": "Couldn't load the playlist",
     "translation": "",
     "context": "toast when a playlist's tracks can't be loaded",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't load the releases",
+    "translation": "",
+    "context": "an artist's albums or singles page when the list can't be loaded",
     "reference": "",
     "comment": ""
   },
@@ -4599,6 +4620,13 @@
     "comment": ""
   },
   {
+    "term": "Moods",
+    "translation": "",
+    "context": "explore section of moods to browse",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Moon",
     "translation": "",
     "context": "custom page icon choice",
@@ -4622,7 +4650,7 @@
   {
     "term": "Most played",
     "translation": "",
-    "context": "home shelf and page of the most played tracks",
+    "context": "home shelf and page of the most played tracks | sort of an artist's songs",
     "reference": "",
     "comment": ""
   },
@@ -4816,6 +4844,20 @@
     "comment": ""
   },
   {
+    "term": "New releases",
+    "translation": "",
+    "context": "explore section of recently released albums",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Newest first",
+    "translation": "",
+    "context": "sort of an artist's songs or releases",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Next",
     "translation": "",
     "context": "home shelf arrow | transport button",
@@ -4987,6 +5029,13 @@
     "term": "No signed-in session found",
     "translation": "",
     "context": "why a browser sign-in can't be used",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "No singles",
+    "translation": "",
+    "context": "artist releases page empty state",
     "reference": "",
     "comment": ""
   },
@@ -5770,7 +5819,7 @@
   {
     "term": "Playlist",
     "translation": "",
-    "context": "home shelf source kind",
+    "context": "home shelf source kind | kind of the top search result",
     "reference": "",
     "comment": ""
   },
@@ -5869,6 +5918,13 @@
     "term": "Pop",
     "translation": "",
     "context": "equalizer preset",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Popular",
+    "translation": "",
+    "context": "sort of an artist's releases",
     "reference": "",
     "comment": ""
   },
@@ -6552,6 +6608,13 @@
     "comment": ""
   },
   {
+    "term": "Results for \"%1\"",
+    "translation": "",
+    "context": "search group page subtitle, %1 is the query",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Right",
     "translation": "",
     "context": "now playing zone",
@@ -6632,6 +6695,27 @@
     "term": "Save to folders",
     "translation": "",
     "context": "downloads settings section: tracks written as files",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Save to folder…",
+    "translation": "",
+    "context": "track menu action that writes the track as a file",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Saving %1 tracks",
+    "translation": "",
+    "context": "toast when saving tracks to a folder starts",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Saving 1 track",
+    "translation": "",
+    "context": "toast when saving one track to a folder starts",
     "reference": "",
     "comment": ""
   },
@@ -7028,6 +7112,13 @@
     "comment": ""
   },
   {
+    "term": "Show all",
+    "translation": "",
+    "context": "expands an artist's list of albums",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Show label",
     "translation": "",
     "context": "element option: Play or Pause written beside the play button's icon",
@@ -7280,6 +7371,13 @@
     "comment": ""
   },
   {
+    "term": "Singles",
+    "translation": "",
+    "context": "an artist's singles and EPs",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Size",
     "translation": "",
     "context": "details field: file size | element option: how big the element is",
@@ -7381,6 +7479,13 @@
     "term": "Smooth highlight",
     "translation": "",
     "context": "element option: the sung lyric fills gradually instead of word by word",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Songs",
+    "translation": "",
+    "context": "online catalog search: the songs section and its filter",
     "reference": "",
     "comment": ""
   },
@@ -7497,6 +7602,13 @@
     "comment": ""
   },
   {
+    "term": "Start radio",
+    "translation": "",
+    "context": "track menu action that plays songs similar to the track",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Starts with",
     "translation": "",
     "context": "filter rule condition",
@@ -7570,6 +7682,20 @@
     "term": "Style",
     "translation": "",
     "context": "navigation settings section",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Subscribe",
+    "translation": "",
+    "context": "button that follows an artist on the service",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Subscribed",
+    "translation": "",
+    "context": "button state: the artist is followed on the service",
     "reference": "",
     "comment": ""
   },
@@ -8043,6 +8169,13 @@
     "comment": ""
   },
   {
+    "term": "Top songs",
+    "translation": "",
+    "context": "artist page section: the artist's most played songs",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Total plays",
     "translation": "",
     "context": "statistics: label under the number of plays in the range",
@@ -8052,7 +8185,7 @@
   {
     "term": "Track",
     "translation": "",
-    "context": "details field: track and disc number | replaygain mode",
+    "context": "details field: track and disc number | kind of the top search result | replaygain mode",
     "reference": "",
     "comment": ""
   },

@@ -13,7 +13,7 @@ DActionButton {
     property string kind: "track"
     property var item: null
     // a track's heart follows marks events even when the row holds an older copy
-    readonly property bool favorite: (kind === "track" ? CatalogService.withMarks(item) : kind === "artist" ? CatalogService.withArtistMarks(item) : item)?.favorite === true
+    readonly property bool favorite: (kind === "track" ? CatalogService.withMarks(item) : kind === "artist" ? CatalogService.withArtistMarks(item) : CatalogService.withAlbumMarks(item))?.favorite === true
     readonly property bool synced: item?.library !== undefined && PlayerService.isRemote(item.library)
     // unsupported: dimmed but clickable, so the reason shows as tooltip and snackbar
     readonly property string blocker: PlayerService.whyNot("favorite", item)
@@ -54,7 +54,12 @@ DActionButton {
     // a favorite that arrives with another track doesn't pop
     onItemKeyChanged: {
         itemChanging = true;
-        Qt.callLater(() => itemChanging = false);
+        // a row destroyed before this runs reads undefined
+        const self = root;
+        Qt.callLater(() => {
+            if (self?.ready)
+                self.itemChanging = false;
+        });
     }
 
     onFavoriteChanged: {

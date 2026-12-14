@@ -28,12 +28,18 @@ DSearchField {
     }
 
     Keys.onDownPressed: event => {
-        event.accepted = onSearchPage && Router.searchResults.focusFirstResult();
+        event.accepted = onSearchPage && Router.searchResults.enterResults();
     }
 
     onAccepted: {
         if (onSearchPage)
-            Router.searchResults.acceptFirstResult();
+            Router.searchResults.enterResults();
+    }
+
+    // a click elsewhere drops a move into the results still waiting for them
+    onInputFocusedChanged: {
+        if (!inputFocused && onSearchPage)
+            Router.searchResults.cancelMove();
     }
 
     readonly property EscapeLayer _escapeLayer: EscapeLayer {
@@ -41,7 +47,7 @@ DSearchField {
         active: root.inputFocused
         onEscaped: {
             if (root.onSearchPage)
-                Router.searchResults.cancelOpen();
+                Router.searchResults.cancelMove();
             if (root.text !== "")
                 root.text = "";
             else

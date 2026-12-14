@@ -31,8 +31,9 @@ DListItem {
     property real timeWidth: PlayerMetrics.columnTimeWidth
     property bool selecting: false
     property bool selected: false
-    // tracks a drag or the menu acts on; the selection when this row is part of it
-    property var actionTracks: [track]
+    // tracks a drag or the menu acts on; the selection when this row is part of it. A row bound by index sees its
+    // item go null before the view removes it.
+    property var actionTracks: track ? [track] : []
     property string playlistId: ""
     property var playlistIndexes: []
 

@@ -18,8 +18,12 @@ DBottomSheet {
 
     signal picked(var value)
 
+    readonly property var hostWindow: Window.window
+
     z: Theme.zSheet
     onDismissRequested: opened = false
+    onActiveChanged: Router.showSheet(root, active)
+    Component.onDestruction: Router.showSheet(root, false)
 
     readonly property EscapeLayer _escapeLayer: EscapeLayer {
         owner: root

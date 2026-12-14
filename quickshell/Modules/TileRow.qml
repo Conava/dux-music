@@ -1,0 +1,68 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import qs.Common
+import qs.Services
+import qs.DCommon.Widgets
+import qs.Widgets
+
+// A titled carousel of tiles; entries are [{type, item}] of mixed kinds. Search shows it under the local results, Explore for its charts.
+Column {
+    id: tiles
+
+    required property string title
+    required property var entries
+    // titles like the local sections of Search; Explore keeps the shelf header with its arrows
+    property bool plainTitle: false
+    readonly property real tileWidth: PlayerMetrics.shelfArtSize
+
+    // a track tile plays the tracks of its row
+    function play(entry) {
+        const tracks = entries.filter(e => e.type === "track").map(e => e.item);
+        PlayerService.playTracks(PlayerService.refsOf(tracks), tracks.indexOf(entry.item), {
+            "type": "tracks"
+        });
+    }
+
+    width: parent?.width ?? 0
+    visible: entries.length > 0
+    spacing: Theme.spacingS
+
+    StyledText {
+        width: parent.width
+        visible: tiles.plainTitle
+        text: tiles.title
+        font.pixelSize: Theme.fontSizeLarge
+        font.weight: Theme.fontWeightMedium
+        color: Theme.surfaceText
+        horizontalAlignment: Text.AlignLeft
+    }
+
+    ShelfHeader {
+        visible: !tiles.plainTitle
+        title: tiles.title
+        carousel: tileList
+        tileStep: tiles.tileWidth + PlayerMetrics.tileInset * 2 + tileList.spacing
+    }
+
+    DHorizontalList {
+        id: tileList
+        x: -PlayerMetrics.tileInset
+        width: parent.width + PlayerMetrics.tileInset * 2
+        height: tiles.tileWidth + PlayerMetrics.tileInset * 2 + PlayerMetrics.gridCaptionHeight
+        spacing: Theme.spacingXS
+        model: tiles.entries
+
+        delegate: MediaTile {
+            id: tile
+            required property var modelData
+            readonly property var options: UiConfig.pageOptions(modelData.type + "s", "")
+            width: tiles.tileWidth + PlayerMetrics.tileInset * 2
+            kind: modelData.type
+            item: modelData.item
+            lines: options.lines
+            lineOptions: options.lineOptions ?? ({})
+            onActivated: tiles.play(modelData)
+        }
+    }
+}

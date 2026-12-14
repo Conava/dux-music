@@ -317,7 +317,6 @@ Item {
         }
         add: DListMotion.Add {
             active: root.rowEdit
-            rise: PlayerMetrics.listRise
         }
         remove: DListMotion.Remove {
             active: root.rowEdit

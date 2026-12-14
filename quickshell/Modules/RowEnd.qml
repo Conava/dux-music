@@ -50,7 +50,7 @@ Row {
     readonly property string autoIcon: "auto_awesome"
     readonly property color originColor: Theme.success
     // the heart shows at rest only when set; it is built with the hover buttons otherwise
-    readonly property bool favoriteSet: (favoriteKind === "track" ? CatalogService.withMarks(item) : favoriteKind === "artist" ? CatalogService.withArtistMarks(item) : item)?.favorite === true
+    readonly property bool favoriteSet: (favoriteKind === "track" ? CatalogService.withMarks(item) : favoriteKind === "artist" ? CatalogService.withArtistMarks(item) : CatalogService.withAlbumMarks(item))?.favorite === true
     property Item moreButton: null
     // the hover buttons are built the first time the row is hovered or Tab reaches their place; until then a stand-in
     // per button keeps its width and Tab stop
