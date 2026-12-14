@@ -276,6 +276,8 @@ type DB struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	bg     sync.WaitGroup
+	// Holds a token while a whole Compact runs: a second checkpoint at once returns busy.
+	compacting chan struct{}
 }
 
 // compactLater runs Compact in the background unless the database is closed.
@@ -286,7 +288,7 @@ func (d *DB) compactLater() {
 		return
 	}
 	d.bg.Go(func() {
-		if err := Compact(d.ctx, d.DB); err != nil && d.ctx.Err() == nil {
+		if err := d.Compact(d.ctx); err != nil && d.ctx.Err() == nil {
 			log.Warnf("shrink %s: %v", d.name, err)
 		}
 	})
@@ -322,44 +324,63 @@ func OpenDB(ctx context.Context, path string, migrations []string) (*DB, error) 
 		sqlDB.Close()
 		return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
 	}
-	db := &DB{DB: sqlDB, name: filepath.Base(path)}
+	db := &DB{DB: sqlDB, name: filepath.Base(path), compacting: make(chan struct{}, 1)}
 	db.ctx, db.cancel = context.WithCancel(context.WithoutCancel(ctx))
 	// An old database still has auto_vacuum off and needs a one-time VACUUM,
 	// which can take seconds on a big one: do it after startup.
 	var mode, free int
-	if db.QueryRowContext(ctx, "PRAGMA auto_vacuum").Scan(&mode) == nil &&
+	if db.QueryRowContext(ctx, autoVacuumQuery).Scan(&mode) == nil &&
 		db.QueryRowContext(ctx, "PRAGMA freelist_count").Scan(&free) == nil && (mode == 0 || free > 0) {
 		db.compactLater()
 	}
 	return db, nil
 }
 
+// autoVacuumQuery reads the auto_vacuum mode. A bare PRAGMA auto_vacuum
+// answers from the connection's cache, which misses a VACUUM run on another
+// connection; reading sqlite_schema in the same statement refreshes it.
+const autoVacuumQuery = "SELECT auto_vacuum FROM pragma_auto_vacuum WHERE (SELECT count(*) FROM sqlite_schema) >= 0"
+
 // Compact gives pages freed by deletes back to the disk and empties the WAL.
 // A database from before auto_vacuum was on is rebuilt once with VACUUM, which
 // holds the write lock for the time that takes.
-func Compact(ctx context.Context, db *sql.DB) error {
+func (d *DB) Compact(ctx context.Context) error {
+	select {
+	case d.compacting <- struct{}{}:
+		defer func() { <-d.compacting }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	// One connection throughout: auto_vacuum only applies at the next VACUUM
+	// on the same connection, and holding one while waiting for a second can
+	// exhaust the pool.
+	conn, err := d.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
 	var mode int
-	if err := db.QueryRowContext(ctx, "PRAGMA auto_vacuum").Scan(&mode); err != nil {
+	if err := conn.QueryRowContext(ctx, autoVacuumQuery).Scan(&mode); err != nil {
 		return err
 	}
 	if mode == 0 {
-		// The mode only applies at the next VACUUM, on the same connection.
-		conn, err := db.Conn(ctx)
-		if err != nil {
-			return err
-		}
-		defer conn.Close()
 		for _, q := range []string{"PRAGMA auto_vacuum = INCREMENTAL", "VACUUM"} {
 			if _, err := conn.ExecContext(ctx, q); err != nil {
 				return fmt.Errorf("%s: %w", q, err)
 			}
 		}
 	}
-	if _, err := db.ExecContext(ctx, "PRAGMA incremental_vacuum"); err != nil {
+	if _, err := conn.ExecContext(ctx, "PRAGMA incremental_vacuum"); err != nil {
 		return fmt.Errorf("incremental vacuum: %w", err)
 	}
-	_, err := db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)")
-	return err
+	var busy, frames, done int
+	if err := conn.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &frames, &done); err != nil {
+		return fmt.Errorf("checkpoint: %w", err)
+	}
+	if busy != 0 {
+		return errors.New("checkpoint: database busy, the WAL was not emptied")
+	}
+	return nil
 }
 
 func migrate(ctx context.Context, db *sql.DB, migrations []string) error {

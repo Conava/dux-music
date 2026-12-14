@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -34,8 +35,11 @@ func TestCompactReturnsDeletedSpaceToDisk(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close()
 	require.Equal(t, 1, pragma(t, db.DB, "synchronous"))
-	require.NoError(t, Compact(ctx, db.DB))
-	require.Equal(t, 2, pragma(t, db.DB, "auto_vacuum"))
+	// OpenDB's own compaction would otherwise shrink the file before it is measured.
+	db.bg.Wait()
+	var mode int
+	require.NoError(t, db.QueryRow(autoVacuumQuery).Scan(&mode))
+	require.Equal(t, 2, mode)
 
 	fill(t, db.DB, 500)
 	_, err = db.Exec("DELETE FROM junk")
@@ -43,13 +47,38 @@ func TestCompactReturnsDeletedSpaceToDisk(t *testing.T) {
 	require.Greater(t, pragma(t, db.DB, "freelist_count"), 100)
 	before, _ := os.Stat(path)
 
-	require.NoError(t, Compact(ctx, db.DB))
+	require.NoError(t, db.Compact(ctx))
 	after, _ := os.Stat(path)
 	require.Equal(t, 0, pragma(t, db.DB, "freelist_count"))
 	require.Less(t, after.Size(), before.Size()/10)
 	wal, err := os.Stat(path + "-wal")
 	require.NoError(t, err)
 	require.Zero(t, wal.Size())
+}
+
+func TestCompactCallsAtOnceAllEmptyTheWAL(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "x.db")
+	db, err := OpenDB(ctx, path, []string{"CREATE TABLE t (a)"})
+	require.NoError(t, err)
+	defer db.Close()
+	for range 5 {
+		fill(t, db.DB, 50)
+		_, err = db.Exec("DELETE FROM junk")
+		require.NoError(t, err)
+		var wg sync.WaitGroup
+		errs := make([]error, 4)
+		for i := range errs {
+			wg.Go(func() { errs[i] = db.Compact(ctx) })
+		}
+		wg.Wait()
+		for _, err := range errs {
+			require.NoError(t, err)
+		}
+		wal, err := os.Stat(path + "-wal")
+		require.NoError(t, err)
+		require.Zero(t, wal.Size())
+	}
 }
 
 func TestOpenSwitchesAnOldDatabaseToIncrementalVacuum(t *testing.T) {
@@ -70,9 +99,11 @@ func TestOpenSwitchesAnOldDatabaseToIncrementalVacuum(t *testing.T) {
 	db, err := OpenDB(ctx, path, []string{"CREATE TABLE keep (a)"})
 	require.NoError(t, err)
 	defer db.Close()
-	require.NoError(t, Compact(ctx, db.DB))
+	require.NoError(t, db.Compact(ctx))
 
-	require.Equal(t, 2, pragma(t, db.DB, "auto_vacuum"))
+	var mode int
+	require.NoError(t, db.QueryRow(autoVacuumQuery).Scan(&mode))
+	require.Equal(t, 2, mode)
 	after, _ := os.Stat(path)
 	require.Less(t, after.Size(), before.Size()/10)
 	var a string

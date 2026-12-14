@@ -257,7 +257,7 @@ func (s *Store) Prune(ctx context.Context, months int) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return nil
 	}
-	if err := library.Compact(ctx, s.db.DB); err != nil {
+	if err := s.db.Compact(ctx); err != nil {
 		log.Warnf("shrink history: %v", err)
 	}
 	return s.reload(ctx)
@@ -267,7 +267,7 @@ func (s *Store) Clear(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, "DELETE FROM plays"); err != nil {
 		return err
 	}
-	if err := library.Compact(ctx, s.db.DB); err != nil {
+	if err := s.db.Compact(ctx); err != nil {
 		log.Warnf("shrink history: %v", err)
 	}
 	return s.reload(ctx)
