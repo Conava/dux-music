@@ -452,22 +452,29 @@ Item {
         Accessible.name: text
 
         StateLayer {
+            anchors.margins: feedback.inset
             control: tile
             stateColor: Theme.onSurface
         }
 
         DPressFeedback {
+            id: feedback
             control: tile
         }
 
-        Rectangle {
-            id: plate
+        // the icon sits on the plate's resting box, so it stays put while a press draws the plate in
+        Item {
             x: PlayerMetrics.tileInset
-            y: PlayerMetrics.tileInset
-            width: parent.width - PlayerMetrics.tileInset * 2
+            y: x
+            width: tile.width - PlayerMetrics.tileInset * 2
             height: width
-            radius: Theme.cornerRadiusL
-            color: tile.pair?.container ?? Theme.secondaryContainer
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: feedback.inset
+                radius: Theme.cornerRadiusL
+                color: tile.pair?.container ?? Theme.secondaryContainer
+            }
 
             DIcon {
                 anchors.centerIn: parent
@@ -479,10 +486,9 @@ Item {
         }
 
         StyledText {
-            anchors.left: plate.left
-            anchors.right: plate.right
-            anchors.top: plate.bottom
-            anchors.topMargin: PlayerMetrics.tileInset
+            x: PlayerMetrics.tileInset
+            y: tile.width
+            width: tile.width - PlayerMetrics.tileInset * 2
             text: tile.text
             font.pixelSize: Theme.fontSizeMedium
             font.weight: Theme.fontWeightMedium

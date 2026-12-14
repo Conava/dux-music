@@ -52,20 +52,7 @@ Rectangle {
     topRightRadius: topRadius
     bottomLeftRadius: bottomRadius
     bottomRightRadius: bottomRadius
-    color: {
-        if (highlighted)
-            return Theme.blend(SettingsMetrics.sidebarRowColor, Theme.primary, SettingsMetrics.highlightBlend);
-        return SettingsMetrics.sidebarRowColor;
-    }
-
-    Behavior on color {
-        enabled: Theme.animationsEnabled
-        ColorAnimation {
-            duration: SettingsMetrics.fadeDuration
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: Theme.expressiveCurves.expressiveEffects
-        }
-    }
+    color: "transparent"
 
     Rectangle {
         anchors.fill: parent
@@ -73,21 +60,40 @@ Rectangle {
         topRightRadius: root.topRadius
         bottomLeftRadius: root.bottomRadius
         bottomRightRadius: root.bottomRadius
-        color: Theme.surfaceText
-        opacity: mouseArea.pressed ? Theme.stateLayerPressed : (mouseArea.containsMouse ? Theme.stateLayerHover : 0)
+        color: root.highlighted ? Theme.blend(SettingsMetrics.sidebarRowColor, Theme.primary, SettingsMetrics.highlightBlend) : SettingsMetrics.sidebarRowColor
 
-        Behavior on opacity {
+        Behavior on color {
             enabled: Theme.animationsEnabled
-            NumberAnimation {
+            ColorAnimation {
                 duration: SettingsMetrics.fadeDuration
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: Theme.expressiveCurves.expressiveEffects
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            topLeftRadius: root.topRadius
+            topRightRadius: root.topRadius
+            bottomLeftRadius: root.bottomRadius
+            bottomRightRadius: root.bottomRadius
+            color: Theme.surfaceText
+            opacity: mouseArea.pressed ? Theme.stateLayerPressed : (mouseArea.containsMouse ? Theme.stateLayerHover : 0)
+
+            Behavior on opacity {
+                enabled: Theme.animationsEnabled
+                NumberAnimation {
+                    duration: SettingsMetrics.fadeDuration
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Theme.expressiveCurves.expressiveEffects
+                }
             }
         }
     }
 
     DPressFeedback {
         control: root
+        depth: 0
         rippleColor: Theme.surfaceText
     }
 

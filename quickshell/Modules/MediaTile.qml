@@ -34,6 +34,7 @@ StyledButton {
     // overlays grow in from this scale
     readonly property real overlayScale: 0.8
     readonly property bool showsBadge: playing && !active
+    readonly property real artSize: width - PlayerMetrics.tileInset * 2
 
     // an overlay fades and grows in on the quick effects row and leaves on the exit row
     component OverlayFade: NumberAnimation {
@@ -80,6 +81,7 @@ StyledButton {
     }
 
     StateLayer {
+        anchors.margins: feedback.inset
         control: root
         stateColor: root.playing ? Theme.onPrimaryContainer : Theme.onSurface
         // stays highlighted while its menu is open
@@ -87,6 +89,7 @@ StyledButton {
     }
 
     DPressFeedback {
+        id: feedback
         control: root
     }
 
@@ -114,15 +117,20 @@ StyledButton {
         tracks: root.kind === "track" && root.item ? [root.item] : []
     }
 
-    MediaArt {
-        id: art
+    // the overlays sit on the art's resting box, so they stay put while a press draws the art in
+    Item {
         x: PlayerMetrics.tileInset
-        y: PlayerMetrics.tileInset
-        width: parent.width - PlayerMetrics.tileInset * 2
+        y: x
+        width: root.artSize
         height: width
-        kind: root.kind
-        item: root.item
-        radius: Theme.cornerRadiusL
+
+        MediaArt {
+            anchors.fill: parent
+            anchors.margins: feedback.inset
+            kind: root.kind
+            item: root.item
+            radius: Theme.cornerRadiusL
+        }
 
         // the buttons are built on first need; until then a stand-in per button keeps its Tab stop
         Repeater {
@@ -267,10 +275,9 @@ StyledButton {
     }
 
     Column {
-        anchors.left: art.left
-        anchors.right: art.right
-        anchors.top: art.bottom
-        anchors.topMargin: PlayerMetrics.tileInset
+        x: PlayerMetrics.tileInset
+        y: PlayerMetrics.tileInset * 2 + root.artSize
+        width: root.artSize
         spacing: Theme.spacingXXS
 
         StyledText {

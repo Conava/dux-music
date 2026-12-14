@@ -151,6 +151,7 @@ Column {
         Loader {
             id: artLoader
             anchors.fill: parent
+            anchors.margins: feedback.inset
             sourceComponent: dial.art
             active: dial.art !== null
             visible: !dial.artBare
@@ -169,6 +170,7 @@ Column {
         Rectangle {
             visible: dial.showsArt
             anchors.fill: parent
+            anchors.margins: feedback.inset
             radius: dial.radius
             gradient: Gradient {
                 GradientStop {
@@ -197,11 +199,13 @@ Column {
         }
 
         StateLayer {
+            anchors.margins: feedback.inset
             control: dial
             stateColor: dial.showsArt ? dial.imageText : dial.plateText
         }
 
         DPressFeedback {
+            id: feedback
             control: dial
         }
     }

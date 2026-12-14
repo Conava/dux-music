@@ -857,6 +857,27 @@ cat >>"$W/tree/shell.qml" <<'Q'
             }
             return JSON.stringify(out);
         }
+        // "INSET RADIUS" at window point X Y of the main (or settings) window: the largest DPressFeedback inset there, and
+        // the corner radius of the innermost pressable control under the point that carries one
+        function pressAt(x: real, y: real, window: string): string {
+            let inset = 0;
+            let radius = -1;
+            const walk = item => {
+                if (!item || !item.visible)
+                    return;
+                if (item.pressedInset !== undefined && item.control) {
+                    const p = item.mapFromItem(null, x, y);
+                    if (p.x >= 0 && p.y >= 0 && p.x <= item.width && p.y <= item.height) {
+                        inset = Math.max(inset, item.inset);
+                        radius = item.control.radius ?? -1;
+                    }
+                }
+                for (const child of item.children)
+                    walk(child);
+            };
+            walk(frameProbe.windowOf(window).contentItem);
+            return (Math.round(inset * 100) / 100) + " " + (Math.round(radius * 100) / 100);
+        }
         // the smallest scale an item at window point X Y of the main (or settings) window is drawn with, its parents' included
         function scaleAt(x: real, y: real, window: string): real {
             let least = 1;

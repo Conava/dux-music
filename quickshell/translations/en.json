@@ -62,7 +62,7 @@
   {
     "term": "%1 (copy)",
     "context": "%1 (copy)",
-    "reference": "Modules/BrowsePage.qml:598, Services/PlaylistService.qml:188",
+    "reference": "Modules/BrowsePage.qml:604, Services/PlaylistService.qml:188",
     "comment": "name of a duplicated custom page | name of a duplicated playlist"
   },
   {
@@ -266,7 +266,7 @@
   {
     "term": "%1 of %2",
     "context": "%1 of %2",
-    "reference": "Modules/BrowsePage.qml:515, Modules/Settings/DownloadsSettings.qml:111, Modules/Settings/DownloadsSettings.qml:196",
+    "reference": "Modules/BrowsePage.qml:521, Modules/Settings/DownloadsSettings.qml:111, Modules/Settings/DownloadsSettings.qml:196",
     "comment": "browse page count on a filtered page, %2 is the whole count with its noun: 312 of 1105 tracks | offline rule progress: cached of all, %2 is a track count | storage usage: used of limit"
   },
   {
@@ -392,7 +392,7 @@
   {
     "term": "%1, loading more…",
     "context": "%1, loading more…",
-    "reference": "Modules/BrowsePage.qml:516",
+    "reference": "Modules/BrowsePage.qml:522",
     "comment": "browse page item count while tracks still load"
   },
   {
@@ -620,7 +620,7 @@
   {
     "term": "Add a music folder or server.",
     "context": "Add a music folder or server.",
-    "reference": "Modules/BrowsePage.qml:698, Modules/HomePage.qml:197",
+    "reference": "Modules/BrowsePage.qml:704, Modules/HomePage.qml:197",
     "comment": "home empty state when no library is set up"
   },
   {
@@ -674,7 +674,7 @@
   {
     "term": "Add library",
     "context": "Add library",
-    "reference": "Modules/BrowsePage.qml:708, Modules/HomePage.qml:198, Modules/Settings/LibrariesSettings.qml:155, Modules/Settings/LibraryDialog.qml:274",
+    "reference": "Modules/BrowsePage.qml:714, Modules/HomePage.qml:198, Modules/Settings/LibrariesSettings.qml:155, Modules/Settings/LibraryDialog.qml:274",
     "comment": "libraries settings primary action"
   },
   {
@@ -752,7 +752,7 @@
   {
     "term": "Add to home",
     "context": "Add to home",
-    "reference": "Common/UiConfig.qml:1404, Modules/BrowsePage.qml:546",
+    "reference": "Common/UiConfig.qml:1404, Modules/BrowsePage.qml:552",
     "comment": "page header action adding a home shelf"
   },
   {
@@ -968,7 +968,7 @@
   {
     "term": "Already on home",
     "context": "Already on home",
-    "reference": "Modules/BrowsePage.qml:546, Modules/MediaMenu.qml:104",
+    "reference": "Modules/BrowsePage.qml:552, Modules/MediaMenu.qml:104",
     "comment": "an item that is already a home shelf"
   },
   {
@@ -1178,7 +1178,7 @@
   {
     "term": "Back",
     "context": "Back",
-    "reference": "Modules/ExplorePage.qml:206, Modules/PageHeader.qml:43, Modules/PlayOnSheet.qml:142, Modules/Settings/LibraryDialog.qml:593, Modules/Settings/LibraryServerDialog.qml:105, Modules/Settings/SettingsWindow.qml:827",
+    "reference": "Modules/ExplorePage.qml:208, Modules/PageHeader.qml:43, Modules/PlayOnSheet.qml:142, Modules/Settings/LibraryDialog.qml:593, Modules/Settings/LibraryServerDialog.qml:105, Modules/Settings/SettingsWindow.qml:827",
     "comment": "dialog button that returns to the previous step | page header back button"
   },
   {
@@ -1502,7 +1502,7 @@
   {
     "term": "Clear filters",
     "context": "Clear filters",
-    "reference": "Modules/BrowsePage.qml:707",
+    "reference": "Modules/BrowsePage.qml:713",
     "comment": "browse empty state action"
   },
   {
@@ -1550,7 +1550,7 @@
   {
     "term": "Collection tiles",
     "context": "Collection tiles",
-    "reference": "Modules/BrowsePage.qml:624",
+    "reference": "Modules/BrowsePage.qml:630",
     "comment": "page edit mode: Favorites, Most played, History and Downloads as tiles above the playlists"
   },
   {
@@ -1904,7 +1904,7 @@
   {
     "term": "Couldn't load %1",
     "context": "Couldn't load %1",
-    "reference": "Modules/ExplorePage.qml:150, Services/CatalogService.qml:166",
+    "reference": "Modules/ExplorePage.qml:152, Services/CatalogService.qml:166",
     "comment": "toast when a library's albums or tracks can't be loaded, %1 is the library"
   },
   {
@@ -2546,7 +2546,7 @@
   {
     "term": "Downloads",
     "context": "Downloads",
-    "reference": "Modules/BrowsePage.qml:660, Modules/Settings/LibraryPage.qml:327, Modules/Settings/SettingsTabs.qml:22",
+    "reference": "Modules/BrowsePage.qml:666, Modules/Settings/LibraryPage.qml:327, Modules/Settings/SettingsTabs.qml:22",
     "comment": "the offline downloads: page, settings tab"
   },
   {
@@ -2906,7 +2906,7 @@
   {
     "term": "File (.m3u, .m3u8 or .pls)",
     "context": "File (.m3u, .m3u8 or .pls)",
-    "reference": "Modules/BrowsePage.qml:526",
+    "reference": "Modules/BrowsePage.qml:532",
     "comment": "playlist import path field"
   },
   {
@@ -3248,7 +3248,7 @@
   {
     "term": "Group by location",
     "context": "Group by location",
-    "reference": "Modules/BrowsePage.qml:615",
+    "reference": "Modules/BrowsePage.qml:621",
     "comment": "page edit mode: playlists under On this device and On <server>"
   },
   {
@@ -3380,7 +3380,7 @@
   {
     "term": "Import",
     "context": "Import",
-    "reference": "Modules/BrowsePage.qml:522, Modules/BrowsePage.qml:526, Modules/Settings/LibraryDialog.qml:622, Modules/Settings/LibraryServerDialog.qml:119",
+    "reference": "Modules/BrowsePage.qml:528, Modules/BrowsePage.qml:532, Modules/Settings/LibraryDialog.qml:622, Modules/Settings/LibraryServerDialog.qml:119",
     "comment": "button that imports a file | button that imports a file or text"
   },
   {
@@ -3392,7 +3392,7 @@
   {
     "term": "Import playlist",
     "context": "Import playlist",
-    "reference": "Modules/BrowsePage.qml:526",
+    "reference": "Modules/BrowsePage.qml:532",
     "comment": "playlists page action"
   },
   {
@@ -3830,7 +3830,7 @@
   {
     "term": "Loading",
     "context": "Loading",
-    "reference": "Modules/AddToPlaylistDialog.qml:180, Modules/ArtistReleasesPage.qml:134, Modules/ArtistSongsPage.qml:207, Modules/CatalogResults.qml:119, Modules/ExplorePage.qml:142, Modules/NowPlayingElement.qml:729, Modules/Settings/DownloadedTracks.qml:207",
+    "reference": "Modules/AddToPlaylistDialog.qml:180, Modules/ArtistReleasesPage.qml:134, Modules/ArtistSongsPage.qml:207, Modules/CatalogResults.qml:119, Modules/ExplorePage.qml:144, Modules/NowPlayingElement.qml:729, Modules/Settings/DownloadedTracks.qml:207",
     "comment": "something still waiting for data: the play button, a list"
   },
   {
@@ -3998,7 +3998,7 @@
   {
     "term": "Moods",
     "context": "Moods",
-    "reference": "Modules/ExplorePage.qml:265",
+    "reference": "Modules/ExplorePage.qml:267",
     "comment": "explore section of moods to browse"
   },
   {
@@ -4010,7 +4010,7 @@
   {
     "term": "More",
     "context": "More",
-    "reference": "Common/UiConfig.qml:1418, Modules/AlbumPage.qml:206, Modules/ArtistPage.qml:573, Modules/MainWindow.qml:328, Modules/MediaTile.qml:211, Modules/NowPlayingZone.qml:484, Modules/PlaylistPage.qml:158, Modules/QueueList.qml:400, Modules/RowEnd.qml:346",
+    "reference": "Common/UiConfig.qml:1418, Modules/AlbumPage.qml:206, Modules/ArtistPage.qml:573, Modules/MainWindow.qml:328, Modules/MediaTile.qml:219, Modules/NowPlayingZone.qml:484, Modules/PlaylistPage.qml:158, Modules/QueueList.qml:400, Modules/RowEnd.qml:346",
     "comment": "track row menu button"
   },
   {
@@ -4190,13 +4190,13 @@
   {
     "term": "New playlist",
     "context": "New playlist",
-    "reference": "Modules/AddToPlaylistDialog.qml:89, Modules/BrowsePage.qml:980, Modules/NewPlaylistDialog.qml:49",
+    "reference": "Modules/AddToPlaylistDialog.qml:89, Modules/BrowsePage.qml:986, Modules/NewPlaylistDialog.qml:49",
     "comment": "action and dialog that create a playlist"
   },
   {
     "term": "New releases",
     "context": "New releases",
-    "reference": "Modules/ExplorePage.qml:257",
+    "reference": "Modules/ExplorePage.qml:259",
     "comment": "explore section of recently released albums"
   },
   {
@@ -4268,7 +4268,7 @@
   {
     "term": "No favorites. Use the heart to add some.",
     "context": "No favorites. Use the heart to add some.",
-    "reference": "Modules/BrowsePage.qml:700",
+    "reference": "Modules/BrowsePage.qml:706",
     "comment": "favorites empty state"
   },
   {
@@ -4316,7 +4316,7 @@
   {
     "term": "No music",
     "context": "No music",
-    "reference": "Modules/BrowsePage.qml:691, Modules/HomePage.qml:196",
+    "reference": "Modules/BrowsePage.qml:697, Modules/HomePage.qml:196",
     "comment": "home empty state title when no library is set up"
   },
   {
@@ -4544,7 +4544,7 @@
   {
     "term": "Nothing matches these filters.",
     "context": "Nothing matches these filters.",
-    "reference": "Modules/BrowsePage.qml:696",
+    "reference": "Modules/BrowsePage.qml:702",
     "comment": "browse empty state"
   },
   {
@@ -4556,7 +4556,7 @@
   {
     "term": "Nothing played yet.",
     "context": "Nothing played yet.",
-    "reference": "Modules/BrowsePage.qml:702, Modules/HistoryPage.qml:94",
+    "reference": "Modules/BrowsePage.qml:708, Modules/HistoryPage.qml:94",
     "comment": "history and most played empty state"
   },
   {
@@ -4898,13 +4898,13 @@
   {
     "term": "Play",
     "context": "Play",
-    "reference": "Common/UiConfig.qml:1366, Modules/ArtistSongsPage.qml:167, Modules/ContinueCard.qml:96, Modules/ContinueCard.qml:98, Modules/NowPlayingElement.qml:729, Modules/NowPlayingElement.qml:736, Modules/NowPlayingElement.qml:791, Modules/PlayButtons.qml:40, Modules/SearchPage.qml:792, Modules/SelectionBar.qml:76, Modules/Settings/DevicesSettings.qml:229, Modules/Settings/DevicesSettings.qml:231",
+    "reference": "Common/UiConfig.qml:1366, Modules/ArtistSongsPage.qml:167, Modules/ContinueCard.qml:96, Modules/ContinueCard.qml:98, Modules/NowPlayingElement.qml:729, Modules/NowPlayingElement.qml:736, Modules/NowPlayingElement.qml:791, Modules/PlayButtons.qml:40, Modules/SearchPage.qml:794, Modules/SelectionBar.qml:76, Modules/Settings/DevicesSettings.qml:229, Modules/Settings/DevicesSettings.qml:231",
     "comment": "button that starts playback"
   },
   {
     "term": "Play %1",
     "context": "Play %1",
-    "reference": "Modules/MediaTile.qml:171, Modules/RowEnd.qml:290",
+    "reference": "Modules/MediaTile.qml:179, Modules/RowEnd.qml:290",
     "comment": "play button, %1 is the album or playlist"
   },
   {
@@ -4994,7 +4994,7 @@
   {
     "term": "Playing",
     "context": "Playing",
-    "reference": "Modules/MediaTile.qml:59, Modules/NowPlayingSide.qml:24",
+    "reference": "Modules/MediaTile.qml:60, Modules/NowPlayingSide.qml:24",
     "comment": "side panel view: cover art | tile state: the queue plays from this album or playlist"
   },
   {
@@ -5480,7 +5480,7 @@
   {
     "term": "Rename page",
     "context": "Rename page",
-    "reference": "Modules/BrowsePage.qml:593, Modules/PageEditor.qml:771",
+    "reference": "Modules/BrowsePage.qml:599, Modules/PageEditor.qml:771",
     "comment": "custom page action"
   },
   {
@@ -5786,7 +5786,7 @@
   {
     "term": "Save",
     "context": "Save",
-    "reference": "Modules/BrowsePage.qml:593, Modules/MediaMenu.qml:242, Modules/Settings/LibraryPage.qml:124, Modules/Settings/LibraryServerDialog.qml:127, Modules/Settings/OfflineRuleDialog.qml:169, Modules/Settings/PagesSettings.qml:279, Modules/Settings/SaveRuleDialog.qml:109, Modules/TextPromptDialog.qml:11",
+    "reference": "Modules/BrowsePage.qml:599, Modules/MediaMenu.qml:242, Modules/Settings/LibraryPage.qml:124, Modules/Settings/LibraryServerDialog.qml:127, Modules/Settings/OfflineRuleDialog.qml:169, Modules/Settings/PagesSettings.qml:279, Modules/Settings/SaveRuleDialog.qml:109, Modules/TextPromptDialog.qml:11",
     "comment": "dialog confirm button | save rule dialog: which tracks the rule writes"
   },
   {
@@ -6260,7 +6260,7 @@
   {
     "term": "Shuffle all",
     "context": "Shuffle all",
-    "reference": "Modules/BrowsePage.qml:671, Modules/SpeedDialShelf.qml:67",
+    "reference": "Modules/BrowsePage.qml:677, Modules/SpeedDialShelf.qml:67",
     "comment": "speed dial tile that shuffles the whole library | tracks page action"
   },
   {
@@ -7154,7 +7154,7 @@
   {
     "term": "Try again",
     "context": "Try again",
-    "reference": "Modules/ArtistReleasesPage.qml:145, Modules/ArtistSongsPage.qml:219, Modules/CatalogSearchPage.qml:144, Modules/ExplorePage.qml:151, Modules/Settings/LibraryDialog.qml:634, Modules/Settings/LibraryDialog.qml:637, Modules/Settings/LibraryPage.qml:346, Modules/Settings/ServerSignIn.qml:340",
+    "reference": "Modules/ArtistReleasesPage.qml:145, Modules/ArtistSongsPage.qml:219, Modules/CatalogSearchPage.qml:144, Modules/ExplorePage.qml:153, Modules/Settings/LibraryDialog.qml:634, Modules/Settings/LibraryDialog.qml:637, Modules/Settings/LibraryPage.qml:346, Modules/Settings/ServerSignIn.qml:340",
     "comment": "library action that checks an unavailable library again"
   },
   {

@@ -79,8 +79,10 @@ Column {
                     stateColor: Theme.onSurface
                 }
 
+                // chips show a press with the state layer only
                 DPressFeedback {
                     control: chip
+                    depth: 0
                 }
             }
         }

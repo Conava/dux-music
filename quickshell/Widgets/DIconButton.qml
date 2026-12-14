@@ -1,13 +1,13 @@
 import QtQuick
 import qs.DCommon.Widgets as Up
 
-// The shared DIconButton plus press feedback, until the shared one has it.
-// Replaces the shared widget only where `import qs.Widgets` comes after the DCommon import.
+// The shared DIconButton with press feedback, until the upstream DActionButton has it.
 Up.DIconButton {
     id: root
 
     DPressFeedback {
         control: root
+        depth: 0
         rippleColor: root.stateColor
     }
 }

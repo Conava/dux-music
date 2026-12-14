@@ -124,8 +124,10 @@ DFlickable {
             stateColor: chip.tinted ? Theme.surfaceText : Theme.onSecondaryContainer
         }
 
+        // chips show a press with the state layer only
         DPressFeedback {
             control: chip
+            depth: 0
         }
     }
 

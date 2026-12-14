@@ -113,26 +113,32 @@ FocusScope {
 
                     DPressFeedback {
                         control: destination
+                        depth: 0
                     }
 
-                    // the indicator collapsed, the whole destination expanded
-                    Rectangle {
+                    // the indicator collapsed, the whole destination expanded; a press shows the state layer only
+                    Item {
                         id: pill
                         x: root.mix((destination.width - Style.navigationIndicatorWidth) / 2, 0)
                         y: root.mix(Style.navigationVerticalPadding, 0)
                         width: root.mix(Style.navigationIndicatorWidth, destination.width)
                         height: root.mix(Style.navigationIndicatorHeight, destination.height)
-                        radius: Style.fullRadius(width, height)
-                        color: destination.selected ? Style.selectedContainer : "transparent"
 
-                        StateLayer {
-                            control: destination
-                            stateColor: destination.selected ? Style.onSelectedContainer : Style.onSurface
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: Style.fullRadius(width, height)
+                            color: destination.selected ? Style.selectedContainer : "transparent"
+
+                            StateLayer {
+                                control: destination
+                                stateColor: destination.selected ? Style.onSelectedContainer : Style.onSurface
+                            }
                         }
 
                         // the destinations take no focus; the rail shows where the keyboard is
                         FocusRing {
                             visible: root.activeFocus && (destination.selected || (root.currentIndex < 0 && root.model.length === 1))
+                            radius: Style.fullRadius(width, height)
                         }
 
                         DIcon {
