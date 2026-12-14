@@ -5,6 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/Conava/dux-player/core/internal/source"
 )
@@ -20,12 +23,31 @@ func validID(id string) bool { return id != "" && id == source.Clean(id) }
 // BeginCatalog starts a sync. Marks changed on this device at or after since
 // stay as they are: the server's answer may be older than they are.
 func (s *Store) BeginCatalog(libID string, gen, since int64) *Batch {
-	return &Batch{db: s.db, libID: libID, gen: gen, since: since}
+	return &Batch{db: s.db, libID: libID, gen: gen, since: since, catalog: true}
+}
+
+// LeaveFavorites makes the batch write the server's ratings and keep the
+// favorites the app has.
+func (b *Batch) LeaveFavorites() { b.leaveFavorites = true }
+
+// UnlistAlbums takes every album of the library off its album list, for the
+// album puts that follow to list again. It holds the transaction open until
+// the next Commit, so no reader sees the list empty. Call it only with the full
+// album list already in hand.
+func (b *Batch) UnlistAlbums(ctx context.Context) error {
+	if _, err := b.exec(ctx, "UPDATE albums SET listed = 0 WHERE library_id = ? AND listed <> 0", b.libID); err != nil {
+		return err
+	}
+	b.listing = true
+	return nil
 }
 
 // putMark stores the server's favorite and rating of an item. No row is kept
 // for an item without either; changed_at 0 says it came from the server.
 func (b *Batch) putMark(ctx context.Context, kind, id string, favorite bool, rating int) error {
+	if b.leaveFavorites {
+		return b.putRating(ctx, kind, id, rating)
+	}
 	var err error
 	if favorite || rating != 0 {
 		_, err = b.exec(ctx, `INSERT INTO marks (library_id, kind, id, favorite, rating, changed_at) VALUES (?1, ?2, ?3, ?4, ?5, 0)
@@ -35,6 +57,20 @@ func (b *Batch) putMark(ctx context.Context, kind, id string, favorite bool, rat
 	}
 	_, err = b.exec(ctx, `UPDATE marks SET favorite = 0, rating = 0 WHERE library_id = ? AND kind = ? AND id = ?
 		AND changed_at < ? AND (favorite <> 0 OR rating <> 0)`, b.libID, kind, id, b.since)
+	return err
+}
+
+// putRating is putMark for the rating alone; a new row is no favorite.
+func (b *Batch) putRating(ctx context.Context, kind, id string, rating int) error {
+	var err error
+	if rating != 0 {
+		_, err = b.exec(ctx, `INSERT INTO marks (library_id, kind, id, favorite, rating, changed_at) VALUES (?1, ?2, ?3, 0, ?4, 0)
+			ON CONFLICT (library_id, kind, id) DO UPDATE SET rating = ?4 WHERE marks.changed_at < ?5`,
+			b.libID, kind, id, rating, b.since)
+		return err
+	}
+	_, err = b.exec(ctx, `UPDATE marks SET rating = 0 WHERE library_id = ? AND kind = ? AND id = ?
+		AND changed_at < ? AND rating <> 0`, b.libID, kind, id, b.since)
 	return err
 }
 
@@ -77,17 +113,24 @@ func (b *Batch) PutServerArtist(ctx context.Context, a source.Artist, keepMark b
 	return b.putMark(ctx, source.ItemArtist, a.ID, a.Favorite, a.Rating)
 }
 
-// PutServerAlbum stores an album; keepMark leaves its marks alone.
+// PutServerAlbum stores an album on the library's album list; keepMark
+// leaves its marks alone.
 func (b *Batch) PutServerAlbum(ctx context.Context, a source.Album, keepMark bool) error {
+	return b.putServerAlbum(ctx, a, keepMark, true)
+}
+
+// putServerAlbum is PutServerAlbum; unlisted, a new row stays off the album
+// list and an existing row keeps its place.
+func (b *Batch) putServerAlbum(ctx context.Context, a source.Album, keepMark, listed bool) error {
 	if !validID(a.ID) {
 		return nil
 	}
-	if _, err := b.exec(ctx, `INSERT INTO albums (library_id, id, name, artist, artist_id, year, cover_id, added, play_count, last_played)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	if _, err := b.exec(ctx, `INSERT INTO albums (library_id, id, name, artist, artist_id, year, cover_id, added, play_count, last_played, listed)
+		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
 		ON CONFLICT (library_id, id) DO UPDATE SET name = excluded.name, artist = excluded.artist, artist_id = excluded.artist_id,
 			year = excluded.year, cover_id = excluded.cover_id, added = excluded.added,
-			play_count = excluded.play_count, last_played = excluded.last_played`,
-		b.libID, a.ID, a.Name, a.Artist, a.ArtistID, a.Year, a.CoverID, a.Added, a.PlayCount, a.LastPlayed); err != nil {
+			play_count = excluded.play_count, last_played = excluded.last_played, listed = ?11 OR albums.listed`,
+		b.libID, a.ID, a.Name, a.Artist, a.ArtistID, a.Year, a.CoverID, a.Added, a.PlayCount, a.LastPlayed, listed); err != nil {
 		return err
 	}
 	if err := b.putServerArtists(ctx, source.ItemAlbum, a.ID, a.Artists); err != nil {
@@ -100,7 +143,7 @@ func (b *Batch) PutServerAlbum(ctx context.Context, a source.Album, keepMark boo
 }
 
 // PutServerTrack stores a track; keepMark leaves its marks alone. An album
-// that came into the server after the album list gets a row from the track.
+// the index doesn't have gets a row from the track, off the album list.
 func (b *Batch) PutServerTrack(ctx context.Context, t source.Track, keepMark bool) error {
 	if !validID(t.ID) {
 		return nil
@@ -128,8 +171,8 @@ func (b *Batch) PutServerTrack(ctx context.Context, t source.Track, keepMark boo
 		return err
 	}
 	if validID(t.AlbumID) {
-		if _, err := b.exec(ctx, `INSERT INTO albums (library_id, id, name, artist, artist_id, year, cover_id, added)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+		if _, err := b.exec(ctx, `INSERT INTO albums (library_id, id, name, artist, artist_id, year, cover_id, added, listed)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0) ON CONFLICT DO NOTHING`,
 			b.libID, t.AlbumID, t.Album, t.AlbumArtist, t.ArtistID, t.Year, t.CoverID, t.Added); err != nil {
 			return err
 		}
@@ -138,6 +181,52 @@ func (b *Batch) PutServerTrack(ctx context.Context, t source.Track, keepMark boo
 		return nil
 	}
 	return b.putMark(ctx, source.ItemTrack, t.ID, t.Favorite, t.Rating)
+}
+
+// AddServerTrack stores one track outside a walk and leaves its marks alone.
+// A walk that started before it doesn't count it as seen and sweeps it; the
+// next walk brings it back.
+func (s *Store) AddServerTrack(ctx context.Context, libID string, t source.Track) error {
+	return s.addServer(ctx, libID, func(b *Batch) error { return b.PutServerTrack(ctx, t, true) })
+}
+
+// AddServerAlbum is AddServerTrack for an album and its tracks. listed puts
+// it on the album list; false leaves an existing row's place alone.
+func (s *Store) AddServerAlbum(ctx context.Context, libID string, a source.Album, listed bool) error {
+	if !validID(a.ID) {
+		return fmt.Errorf("album id %q can't be stored", a.ID)
+	}
+	return s.addServer(ctx, libID, func(b *Batch) error {
+		if err := b.putServerAlbum(ctx, a, true, listed); err != nil {
+			return err
+		}
+		for _, t := range a.Tracks {
+			if t.AlbumID == "" {
+				t.AlbumID, t.Album = a.ID, a.Name
+			}
+			if err := b.PutServerTrack(ctx, t, true); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// AddServerArtist is AddServerTrack for an artist.
+func (s *Store) AddServerArtist(ctx context.Context, libID string, a source.Artist) error {
+	if !validID(a.ID) {
+		return fmt.Errorf("artist id %q can't be stored", a.ID)
+	}
+	return s.addServer(ctx, libID, func(b *Batch) error { return b.PutServerArtist(ctx, a, true) })
+}
+
+func (s *Store) addServer(ctx context.Context, libID string, put func(*Batch) error) error {
+	b := s.BeginCatalog(libID, time.Now().UnixNano(), 0)
+	defer b.Abort()
+	if err := b.atomically(ctx, func() error { return put(b) }); err != nil {
+		return err
+	}
+	return b.Commit()
 }
 
 // Synced says whether a turned-on library is a server with a complete sync,
@@ -283,6 +372,107 @@ func (s *Store) ApplyFavorites(ctx context.Context, libID string, listed source.
 		}
 	}
 	return changes, tx.Commit()
+}
+
+// MarkRef names a marked item of a library.
+type MarkRef struct {
+	Kind, ID string
+}
+
+// ClearFavorites takes every favorite of a library off and keeps the
+// ratings. It returns the items it took off.
+func (s *Store) ClearFavorites(ctx context.Context, libID string) ([]MarkChange, error) {
+	rows, err := s.db.QueryContext(ctx, "UPDATE marks SET favorite = 0 WHERE library_id = ? AND favorite <> 0 RETURNING kind, id", libID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []MarkChange
+	for rows.Next() {
+		var c MarkChange
+		if err := rows.Scan(&c.Kind, &c.ID); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// LocalFavorites lists the favorites set on this device, which the server
+// may not have.
+func (s *Store) LocalFavorites(ctx context.Context, libID string) ([]MarkRef, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT kind, id FROM marks WHERE library_id = ? AND favorite = 1 AND changed_at > 0 ORDER BY kind, id", libID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []MarkRef
+	for rows.Next() {
+		var m MarkRef
+		if err := rows.Scan(&m.Kind, &m.ID); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// Marked lists every item of a library that has a mark row, favorite or not.
+func (s *Store) Marked(ctx context.Context, libID string) ([]MarkRef, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT kind, id FROM marks WHERE library_id = ?", libID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []MarkRef
+	for rows.Next() {
+		var m MarkRef
+		if err := rows.Scan(&m.Kind, &m.ID); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// favoriteMarksBatch keeps each query well below SQLite's limit on
+// parameters.
+const favoriteMarksBatch = 500
+
+// FavoriteMarks says which of the ids of one kind are favorites; an id
+// that isn't is left out.
+func (s *Store) FavoriteMarks(ctx context.Context, libID, kind string, ids []string) (map[string]bool, error) {
+	if !source.ValidItemKind(kind) {
+		return nil, fmt.Errorf("%q is not track, album or artist", kind)
+	}
+	out := map[string]bool{}
+	for chunk := range slices.Chunk(ids, favoriteMarksBatch) {
+		if err := s.favoriteMarks(ctx, libID, kind, chunk, out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) favoriteMarks(ctx context.Context, libID, kind string, ids []string, out map[string]bool) error {
+	args := []any{libID, kind}
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM marks WHERE library_id = ? AND kind = ? AND favorite = 1
+		AND id IN (?`+strings.Repeat(", ?", len(ids)-1)+`)`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		out[id] = true
+	}
+	return rows.Err()
 }
 
 // ApplyPlays stores the server's play counts of tracks.

@@ -164,6 +164,11 @@ var migrations = []string{
 		PRIMARY KEY (library_id, old_id)
 	);
 	UPDATE tracks SET mtime = 0 WHERE path <> '';`,
+
+	// Whether an album shows in its library's album list. A server walk
+	// lists the albums the server lists; an album known only through one of
+	// its tracks (a liked song) stays out.
+	`ALTER TABLE albums ADD COLUMN listed INTEGER NOT NULL DEFAULT 1;`,
 }
 
 // natural_order is a collation for file names: digit runs compare as numbers, so
@@ -614,8 +619,14 @@ type Batch struct {
 	// since guards marks during a sync; see BeginCatalog.
 	since int64
 	// hold keeps the open transaction from committing in the middle of
-	// writes that belong together.
-	hold bool
+	// writes that belong together; listing does the same from UnlistAlbums
+	// to the next Commit.
+	hold    bool
+	listing bool
+	// catalog is a server sync (BeginCatalog), leaveFavorites one that
+	// writes ratings only.
+	catalog        bool
+	leaveFavorites bool
 	// swept is set once Sweep has dropped the unseen tracks, removed counts them.
 	swept   bool
 	removed int
@@ -632,7 +643,7 @@ func (s *Store) Begin(_ context.Context, libID string, gen int64) (*Batch, error
 // open commits the transaction once it has been open for batchFor, unless
 // held, and begins the next one.
 func (b *Batch) open(ctx context.Context) error {
-	if b.tx != nil && !b.hold && time.Since(b.opened) > batchFor {
+	if b.tx != nil && !b.hold && !b.listing && time.Since(b.opened) > batchFor {
 		err := b.tx.Commit()
 		b.tx = nil
 		if err != nil {
@@ -678,6 +689,7 @@ func (b *Batch) atomically(ctx context.Context, f func() error) error {
 // Commit ends the open transaction, so nothing holds the write lock while
 // the next page comes over the network.
 func (b *Batch) Commit() error {
+	b.listing = false
 	if b.tx == nil {
 		return nil
 	}
@@ -786,7 +798,8 @@ func (s *Store) Stale(ctx context.Context) ([]string, error) {
 }
 
 // Finish drops rows the scan didn't see (unless Sweep already did), then
-// albums and artists left without tracks, and commits. It returns how many
+// albums and artists left without tracks, and commits. A sync keeps
+// favorite artists without tracks (followed ones). It returns how many
 // tracks were removed. With scope, only rows at or below those paths count
 // as seen or unseen (a partial scan); without, the whole library does.
 func (b *Batch) Finish(ctx context.Context, scope ...string) (int, error) {
@@ -797,12 +810,20 @@ func (b *Batch) Finish(ctx context.Context, scope ...string) (int, error) {
 		}
 	}
 	removed := b.removed
+	artists := `DELETE FROM artists WHERE library_id = ?1 AND id NOT IN (SELECT artist_id FROM tracks WHERE library_id = ?1)
+		AND id NOT IN (SELECT artist_id FROM item_artists WHERE library_id = ?1)`
+	if b.catalog {
+		artists += " AND id NOT IN (SELECT id FROM marks WHERE library_id = ?1 AND kind = 'artist' AND favorite = 1)"
+	}
+	albums := "DELETE FROM albums WHERE library_id = ?1 AND id NOT IN (SELECT album_id FROM tracks WHERE library_id = ?1)"
+	if b.leaveFavorites {
+		albums += " AND id NOT IN (SELECT id FROM marks WHERE library_id = ?1 AND kind = 'album' AND favorite = 1)"
+	}
 	for _, q := range []string{
-		"DELETE FROM albums WHERE library_id = ?1 AND id NOT IN (SELECT album_id FROM tracks WHERE library_id = ?1)",
+		albums,
 		"DELETE FROM item_artists WHERE library_id = ?1 AND kind = 'track' AND item_id NOT IN (SELECT id FROM tracks WHERE library_id = ?1)",
 		"DELETE FROM item_artists WHERE library_id = ?1 AND kind = 'album' AND item_id NOT IN (SELECT id FROM albums WHERE library_id = ?1)",
-		`DELETE FROM artists WHERE library_id = ?1 AND id NOT IN (SELECT artist_id FROM tracks WHERE library_id = ?1)
-			AND id NOT IN (SELECT artist_id FROM item_artists WHERE library_id = ?1)`,
+		artists,
 	} {
 		if _, err := b.exec(ctx, q, b.libID); err != nil {
 			b.Abort()
@@ -838,14 +859,23 @@ func (b *Batch) Sweep(ctx context.Context, scope ...string) error {
 		}
 		return rows.Err()
 	}
+	// With favorites left to the app, a heart is the only record of an item
+	// the service doesn't hold, such as a search result.
+	spare := ""
+	if b.leaveFavorites {
+		spare = ` AND NOT EXISTS (SELECT 1 FROM marks m WHERE m.library_id = tracks.library_id AND m.kind = 'track'
+				AND m.id = tracks.id AND m.favorite = 1)
+			AND NOT EXISTS (SELECT 1 FROM marks m WHERE m.library_id = tracks.library_id AND m.kind = 'album'
+				AND m.id = tracks.album_id AND m.favorite = 1)`
+	}
 	return b.atomically(ctx, func() error {
 		if len(scope) == 0 {
-			if err := del("library_id = ? AND scan_gen <> ?", b.libID, b.gen); err != nil {
+			if err := del("library_id = ? AND scan_gen <> ?"+spare, b.libID, b.gen); err != nil {
 				return err
 			}
 		}
 		for _, p := range scope {
-			if err := del(under+" AND library_id = ?2 AND scan_gen <> ?3", p, b.libID, b.gen); err != nil {
+			if err := del(under+" AND library_id = ?2 AND scan_gen <> ?3"+spare, p, b.libID, b.gen); err != nil {
 				return err
 			}
 		}
@@ -1147,6 +1177,7 @@ func (s *Store) Changed(libID string, d *Delta) { s.changed(libID, d) }
 
 // Abort drops the writes since the last commit.
 func (b *Batch) Abort() {
+	b.listing = false
 	if b.tx != nil {
 		_ = b.tx.Rollback()
 	}
@@ -1297,9 +1328,11 @@ func (s *Store) queryAlbums(ctx context.Context, libID, where string, limit int,
 	return out, rows.Err()
 }
 
+// Albums is a library's album list, or with artistID every album of that
+// artist, listed or not.
 func (s *Store) Albums(ctx context.Context, libID, artistID string) ([]source.Album, error) {
 	if artistID == "" {
-		return s.queryAlbums(ctx, libID, "", 0)
+		return s.queryAlbums(ctx, libID, "AND al.listed = 1", 0)
 	}
 	// Albums the artist only appears on (a featured track) count too.
 	return s.queryAlbums(ctx, libID, `AND (al.artist_id = ?2 OR al.id IN (SELECT item_id FROM item_artists

@@ -7,7 +7,6 @@ import (
 
 	"github.com/Conava/dux-player/core/internal/ipc"
 	"github.com/Conava/dux-player/core/internal/library"
-	"github.com/Conava/dux-player/core/internal/source"
 )
 
 // Library availability: retried on network changes and on use, status
@@ -29,8 +28,8 @@ func init() {
 				Flush:       func(ctx context.Context) { ipc.FlushMarks(ctx, d.Deps) },
 				Pending:     d.Marks.Has,
 				DropPending: d.Marks.DropLibrary,
-				TrackMarked: func(ctx context.Context, ref source.Ref, favorite bool) {
-					if err := d.Player.Mark(ctx, ref, &favorite, nil); err != nil {
+				TracksMarked: func(ctx context.Context, lib string, ids []string, favorite bool) {
+					if err := d.Player.MarkMany(ctx, lib, ids, favorite); err != nil {
 						log.Warnf("queue marks: %v", err)
 					}
 				},

@@ -346,7 +346,7 @@ func TestAlbumMovesFollowChainsAndEndWhereAnAlbumIsBack(t *testing.T) {
 func TestTheGroupingMigrationRereadsLocalFilesOnly(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "library.db")
-	old, err := OpenDB(ctx, path, migrations[:len(migrations)-1])
+	old, err := OpenDB(ctx, path, migrations[:8])
 	require.NoError(t, err)
 	_, err = old.ExecContext(ctx, `INSERT INTO libraries (id, kind, name) VALUES ('loc', 'local', 'Music'), ('srv', 'jellyfin', 'Server');
 		INSERT INTO tracks (library_id, id, path, title, artist, artist_id, album, album_id, album_artist, size, mtime, scan_gen)

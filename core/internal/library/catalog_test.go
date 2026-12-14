@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -61,6 +62,11 @@ type catalogServer struct {
 	albumTracks int
 	// reported is a refusal the source ran into by itself.
 	reported atomic.Bool
+	// albumByID answers Album for ids other than "al"; albumMissing refuses them.
+	albumByID    map[string]source.Album
+	albumMissing bool
+	// moreAlbums are listed besides "al".
+	moreAlbums []source.Album
 }
 
 func newCatalogServer(n int) *catalogServer {
@@ -105,11 +111,19 @@ func (s *catalogServer) Albums(context.Context, string) ([]source.Album, error) 
 	s.live.Add(1)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return []source.Album{{Library: s.lib.ID, ID: "al", Name: "Album", Artist: "Artist", ArtistID: "ar", TrackCount: s.albumTracks,
-		Artists: []source.ArtistRef{{ID: "ar", Name: "Artist"}}}}, nil
+	return append([]source.Album{{Library: s.lib.ID, ID: "al", Name: "Album", Artist: "Artist", ArtistID: "ar", TrackCount: s.albumTracks,
+		Artists: []source.ArtistRef{{ID: "ar", Name: "Artist"}}}}, s.moreAlbums...), nil
 }
-func (s *catalogServer) Album(context.Context, string) (source.Album, error) {
+func (s *catalogServer) Album(_ context.Context, id string) (source.Album, error) {
 	s.live.Add(1)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if a, ok := s.albumByID[id]; ok {
+		return a, nil
+	}
+	if s.albumMissing && id != "al" {
+		return source.Album{}, source.ErrNotFound
+	}
 	return source.Album{Library: s.lib.ID, ID: "al", Name: "live"}, nil
 }
 func (s *catalogServer) Search(context.Context, string, int) (source.SearchResult, error) {
@@ -191,6 +205,12 @@ func (s *catalogServer) set(f func()) {
 // catalogManager runs one library on server, built at once.
 func catalogManager(t *testing.T, server *catalogServer) (*Manager, *Store) {
 	t.Helper()
+	return catalogManagerOf(t, server, server)
+}
+
+// catalogManagerOf serves the library from src, which wraps server.
+func catalogManagerOf(t *testing.T, server *catalogServer, src source.Source) (*Manager, *Store) {
+	t.Helper()
 	ctx := context.Background()
 	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
@@ -200,7 +220,7 @@ func catalogManager(t *testing.T, server *catalogServer) (*Manager, *Store) {
 	server.lib = lib
 	m := NewManager(store, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {
 		server.lib = l
-		return server, nil
+		return src, nil
 	}}, source.Env{Secrets: noSecrets{}})
 	t.Cleanup(m.Close)
 	require.NoError(t, m.Load(ctx))
@@ -411,6 +431,37 @@ func TestWalkKeepsNewerMarks(t *testing.T) {
 	t2, err := store.Track(ctx, "srv", "t2")
 	require.NoError(t, err)
 	assert.True(t, t2.Favorite, "a queued change outranks the server")
+}
+
+// A heart queued when the walk starts and sent while it reads the pages can
+// be missing from them; it is no longer queued when its page is stored.
+func TestWalkKeepsAHeartSentWhileItReads(t *testing.T) {
+	ctx := context.Background()
+	server := newCatalogServer(4)
+	m, store := catalogManager(t, server)
+	_, err := m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+	on := true
+	require.NoError(t, store.SetMark(ctx, "srv", source.ItemTrack, "t3", &on, nil))
+	_, err = store.db.ExecContext(ctx, "UPDATE marks SET changed_at = changed_at - 60")
+	require.NoError(t, err)
+
+	var sending atomic.Bool
+	sending.Store(true)
+	queued := func(_, _, id string) bool { return id == "t3" && sending.Load() }
+	m.pending.Store(&queued)
+	server.set(func() {
+		server.stamp = "s2"
+		server.onPage = func() {
+			sending.Store(false)
+			server.onPage = nil
+		}
+	})
+	_, err = m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+	t3, err := store.Track(ctx, "srv", "t3")
+	require.NoError(t, err)
+	assert.True(t, t3.Favorite)
 }
 
 // An edit to another account stops the walk of the old one and forgets its
@@ -854,8 +905,12 @@ func TestCheckTakesOtherDevicesChanges(t *testing.T) {
 
 	queue := map[string]bool{}
 	w := watchChecks(t, m, server, CatalogHooks{
-		Pending:     func(_, _, id string) bool { return id == "t1" || id == "t3" },
-		TrackMarked: func(_ context.Context, ref source.Ref, favorite bool) { queue[ref.ID] = favorite },
+		Pending: func(_, _, id string) bool { return id == "t1" || id == "t3" },
+		TracksMarked: func(_ context.Context, _ string, ids []string, favorite bool) {
+			for _, id := range ids {
+				queue[id] = favorite
+			}
+		},
 	})
 	server.set(func() {
 		server.favorite = source.SearchResult{Tracks: []source.Track{{ID: "t2"}, {ID: "t3"}}, Albums: []source.Album{{ID: "al"}}}
@@ -884,9 +939,9 @@ func TestCheckTakesOtherDevicesChanges(t *testing.T) {
 	defer w.mu.Unlock()
 	assert.Equal(t, []string{"flush"}, w.calls)
 	assert.ElementsMatch(t, []map[string]any{
-		{"library": "srv", "kind": "track", "id": "t0", "favorite": false},
-		{"library": "srv", "kind": "track", "id": "t2", "favorite": true},
-		{"library": "srv", "kind": "album", "id": "al", "favorite": true},
+		{"library": "srv", "kind": "track", "ids": []string{"t0"}, "favorite": false},
+		{"library": "srv", "kind": "track", "ids": []string{"t2"}, "favorite": true},
+		{"library": "srv", "kind": "album", "ids": []string{"al"}, "favorite": true},
 	}, w.marks)
 	assert.Equal(t, map[string]bool{"t0": false, "t2": true}, queue, "tracks only")
 }
@@ -896,10 +951,10 @@ func TestCheckTakesOtherDevicesChanges(t *testing.T) {
 // counts as an answer.
 func TestShortFavoritesListChangesNothing(t *testing.T) {
 	for _, tt := range []struct {
-		name   string
-		listed []source.Track
-		hearts int
-		events int
+		name     string
+		listed   []source.Track
+		hearts   int
+		unmarked int
 	}{
 		{"empty", nil, 4, 0},
 		{"under half", []source.Track{{ID: "t0"}}, 4, 0},
@@ -927,7 +982,12 @@ func TestShortFavoritesListChangesNothing(t *testing.T) {
 				}
 			}
 			assert.Equal(t, tt.hearts, hearts)
-			assert.Len(t, w.marks, tt.events)
+			unmarked := 0
+			for _, e := range w.marks {
+				ids, _ := e["ids"].([]string)
+				unmarked += len(ids)
+			}
+			assert.Equal(t, tt.unmarked, unmarked)
 		})
 	}
 }
@@ -972,6 +1032,36 @@ func TestWriteThrough(t *testing.T) {
 	album, err := store.Album(ctx, "srv", "al")
 	require.NoError(t, err)
 	assert.Equal(t, 1, album.PlayCount)
+}
+
+// A favorite set on a track the index doesn't hold yet, such as a search
+// result, is in Favorites at once and after the next sync.
+func TestFavoriteOutsideTheIndexShows(t *testing.T) {
+	ctx := context.Background()
+	server := newCatalogServer(2)
+	m, _ := catalogManager(t, server)
+	_, err := m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+
+	on := true
+	m.MarkChanged(ctx, "srv", source.ItemTrack, "new", &on, nil)
+	favorites := func() []string {
+		res, err := m.Favorites(ctx)
+		require.NoError(t, err)
+		var ids []string
+		for _, tr := range res.Tracks {
+			ids = append(ids, tr.ID)
+		}
+		return ids
+	}
+	require.Eventually(t, func() bool { return slices.Equal(favorites(), []string{"new"}) }, time.Second, time.Millisecond)
+
+	server.set(func() {
+		server.tracks = append(server.tracks, source.Track{ID: "new", Title: "New", Favorite: true})
+	})
+	_, err = m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"new"}, favorites())
 }
 
 // A library added while the daemon runs syncs without anyone asking.
@@ -1283,4 +1373,161 @@ func TestCheckFlushesFirst(t *testing.T) {
 	got, err := store.Track(ctx, "srv", "t0")
 	require.NoError(t, err)
 	assert.True(t, got.Favorite)
+}
+
+// onlineServer is a catalog server that also answers online lookups.
+type onlineServer struct {
+	*catalogServer
+	albums  map[string]source.Album
+	artists map[string]source.Artist
+	calls   atomic.Int32
+}
+
+func (o *onlineServer) CatalogSearch(context.Context, string, int) (source.CatalogResult, error) {
+	return source.CatalogResult{}, nil
+}
+func (o *onlineServer) CatalogAlbum(_ context.Context, id string) (source.Album, error) {
+	o.calls.Add(1)
+	if a, ok := o.albums[id]; ok {
+		return a, nil
+	}
+	return source.Album{}, source.ErrNotFound
+}
+func (o *onlineServer) CatalogArtist(_ context.Context, id string) (source.ArtistPage, error) {
+	o.calls.Add(1)
+	if a, ok := o.artists[id]; ok {
+		return source.ArtistPage{Artist: a}, nil
+	}
+	return source.ArtistPage{}, source.ErrNotFound
+}
+func (o *onlineServer) CatalogArtistAlbums(context.Context, string, string) ([]source.Album, error) {
+	return nil, nil
+}
+func (o *onlineServer) CatalogPlaylist(context.Context, string) (source.Playlist, error) {
+	return source.Playlist{}, source.ErrNotFound
+}
+
+func favoriteItemIDs(t *testing.T, m *Manager) (albums, artists []string) {
+	t.Helper()
+	res, err := m.Favorites(context.Background())
+	require.NoError(t, err)
+	for _, a := range res.Albums {
+		albums = append(albums, a.ID)
+	}
+	for _, a := range res.Artists {
+		artists = append(artists, a.ID)
+	}
+	return albums, artists
+}
+
+// An album liked from the catalog is in Favorites with its tracks at once.
+func TestLikedAlbumShowsWithoutASync(t *testing.T) {
+	ctx := context.Background()
+	server := newCatalogServer(2)
+	server.albumByID = map[string]source.Album{"x": {ID: "x", Name: "Fresh", Tracks: []source.Track{{ID: "x1", Title: "One"}, {ID: "x2", Title: "Two"}}}}
+	m, store := catalogManager(t, server)
+	_, err := m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+
+	on := true
+	m.MarkChanged(ctx, "srv", source.ItemAlbum, "x", &on, nil)
+	require.Eventually(t, func() bool { albums, _ := favoriteItemIDs(t, m); return slices.Contains(albums, "x") }, time.Second, time.Millisecond)
+	got, err := store.Album(ctx, "srv", "x")
+	require.NoError(t, err)
+	assert.True(t, got.Favorite)
+	assert.Len(t, got.Tracks, 2)
+	listed, err := store.Albums(ctx, "srv", "")
+	require.NoError(t, err)
+	assert.Contains(t, ids(listed), "x")
+}
+
+// An album the server's own browser doesn't know comes from the catalog.
+func TestLikedAlbumFallsBackToTheCatalog(t *testing.T) {
+	ctx := context.Background()
+	server := newCatalogServer(2)
+	server.albumMissing = true
+	online := &onlineServer{catalogServer: server, albums: map[string]source.Album{"x": {ID: "x", Name: "Fresh", Tracks: []source.Track{{ID: "x1"}}}}}
+	m, _ := catalogManagerOf(t, server, online)
+	_, err := m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+
+	on := true
+	m.MarkChanged(ctx, "srv", source.ItemAlbum, "x", &on, nil)
+	require.Eventually(t, func() bool { albums, _ := favoriteItemIDs(t, m); return slices.Contains(albums, "x") }, time.Second, time.Millisecond)
+}
+
+// A followed artist is in Favorites at once and stays through the next walk.
+func TestFollowedArtistShowsAndSurvivesAWalk(t *testing.T) {
+	ctx := context.Background()
+	server := newCatalogServer(2)
+	online := &onlineServer{catalogServer: server, artists: map[string]source.Artist{"new": {ID: "new", Name: "Newcomer"}}}
+	m, _ := catalogManagerOf(t, server, online)
+	_, err := m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+
+	on := true
+	m.MarkChanged(ctx, "srv", source.ItemArtist, "new", &on, nil)
+	require.Eventually(t, func() bool { _, artists := favoriteItemIDs(t, m); return slices.Contains(artists, "new") }, time.Second, time.Millisecond)
+	server.set(func() { server.stamp = "s2" })
+	_, err = m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+	_, artists := favoriteItemIDs(t, m)
+	assert.Equal(t, []string{"new"}, artists)
+}
+
+// Nothing is fetched for an item the index holds or a library without a sync.
+func TestIndexFavoriteAsksOnlyWhenNeeded(t *testing.T) {
+	ctx := context.Background()
+	server := newCatalogServer(2)
+	online := &onlineServer{catalogServer: server, albums: map[string]source.Album{"x": {ID: "x"}}, artists: map[string]source.Artist{"x": {ID: "x"}}}
+	m, _ := catalogManagerOf(t, server, online)
+	requests := func() int32 { return online.calls.Load() + server.live.Load() }
+
+	m.indexFavorite(ctx, "srv", source.ItemAlbum, "x")
+	m.indexFavorite(ctx, "srv", source.ItemArtist, "x")
+	require.Zero(t, requests(), "unsynced")
+
+	_, err := m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+	before := requests()
+	m.indexFavorite(ctx, "srv", source.ItemAlbum, "al")
+	m.indexFavorite(ctx, "srv", source.ItemArtist, "ar")
+	m.indexFavorite(ctx, "srv", source.ItemTrack, "t0")
+	assert.Equal(t, before, requests(), "indexed")
+}
+
+// The album list holds what the source lists now; an album that only a track
+// names, or that the source stopped listing, stays off it and still opens.
+func TestWalkListsOnlyListedAlbums(t *testing.T) {
+	ctx := context.Background()
+	server := newCatalogServer(3)
+	server.tracks[1].AlbumID, server.tracks[1].Album = "b", "Other"
+	server.tracks[2].AlbumID, server.tracks[2].Album = "old", "Old"
+	server.moreAlbums = []source.Album{{ID: "old", Name: "Old"}}
+	m, store := catalogManager(t, server)
+	_, err := m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+	listed, err := store.Albums(ctx, "srv", "")
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"al", "old"}, ids(listed))
+
+	server.set(func() { server.moreAlbums = nil })
+	_, err = m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+	listed, err = store.Albums(ctx, "srv", "")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"al"}, ids(listed))
+	for _, id := range []string{"b", "old"} {
+		got, err := store.Album(ctx, "srv", id)
+		require.NoError(t, err)
+		assert.Len(t, got.Tracks, 1, id)
+	}
+}
+
+func ids(albums []source.Album) []string {
+	var out []string
+	for _, a := range albums {
+		out = append(out, a.ID)
+	}
+	return out
 }

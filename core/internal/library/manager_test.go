@@ -367,3 +367,103 @@ func TestOtherServer(t *testing.T) {
 		assert.Equal(t, c.want, otherServer(c.a, c.b), "%s to %s", c.a, c.b)
 	}
 }
+
+type sessionKindSource struct{ fakeServer }
+
+func (sessionKindSource) Session() source.SessionSpec {
+	return source.SessionSpec{SignInURL: "https://music.example.com", Required: []string{"SID"}, DefaultName: "Music"}
+}
+
+// Only kinds whose source asks for a browser session are listed, in kind order.
+func TestSessionKindsListOnlySessionSources(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { store.Close() })
+	built := 0
+	m := NewManager(store, source.Registry{
+		"zeta": func(l source.Library, _ source.Env) (source.Source, error) {
+			built++
+			return &sessionKindSource{fakeServer{lib: l}}, nil
+		},
+		"plain": func(l source.Library, _ source.Env) (source.Source, error) { return &fakeServer{lib: l}, nil },
+		"alpha": func(l source.Library, _ source.Env) (source.Source, error) {
+			built++
+			return &sessionKindSource{fakeServer{lib: l}}, nil
+		},
+	}, source.Env{})
+	t.Cleanup(m.Close)
+
+	assert.Equal(t, []string{"alpha", "zeta"}, m.SessionKinds())
+	assert.Equal(t, []string{"alpha", "zeta"}, m.SessionKinds())
+	assert.Equal(t, 2, built, "the answer is cached")
+	_, ok := m.SessionSpec("alpha")
+	assert.True(t, ok)
+	_, ok = m.SessionSpec("plain")
+	assert.False(t, ok)
+	_, ok = m.SessionSpec("plain")
+	assert.False(t, ok)
+	assert.Equal(t, 2, built, "specs are built once per kind")
+
+	spec, ok := m.SessionSpec("zeta")
+	assert.True(t, ok)
+	assert.Equal(t, "Music", spec.DefaultName)
+	_, ok = m.SessionSpec("nope")
+	assert.False(t, ok)
+}
+
+type singleKindSource struct{ fakeServer }
+
+func (singleKindSource) Session() source.SessionSpec {
+	return source.SessionSpec{SignInURL: "https://music.example.com", DefaultName: "Music", SingleLibrary: true}
+}
+
+func TestAKindWithOneLibraryRefusesASecond(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { store.Close() })
+	m := NewManager(store, source.Registry{
+		"solo": func(l source.Library, _ source.Env) (source.Source, error) {
+			return &singleKindSource{fakeServer{lib: l}}, nil
+		},
+		"many": func(l source.Library, _ source.Env) (source.Source, error) {
+			return &sessionKindSource{fakeServer{lib: l}}, nil
+		},
+	}, source.Env{Secrets: &memSecrets{}})
+	t.Cleanup(m.Close)
+
+	_, err = m.Add(ctx, "solo", "Music", map[string]any{}, nil)
+	require.NoError(t, err)
+	_, err = m.Add(ctx, "solo", "Again", map[string]any{}, nil)
+	assert.Equal(t, CodeKindAdded, refusal(err).Code)
+	assert.Equal(t, "Music", refusal(err).Detail)
+	assert.Equal(t, 1, libraryCount(t, store))
+
+	_, err = m.Add(ctx, "many", "One", map[string]any{}, nil)
+	require.NoError(t, err)
+	_, err = m.Add(ctx, "many", "Two", map[string]any{}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 3, libraryCount(t, store))
+}
+
+// Adds that race past the first check still leave one library of a single kind.
+func TestConcurrentAddsOfASingleKindLeaveOne(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { store.Close() })
+	m := NewManager(store, source.Registry{
+		"solo": func(l source.Library, _ source.Env) (source.Source, error) {
+			return &singleKindSource{fakeServer{lib: l}}, nil
+		},
+	}, source.Env{Secrets: &memSecrets{}})
+	t.Cleanup(m.Close)
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() { _, _ = m.Add(ctx, "solo", "Music", map[string]any{}, nil) })
+	}
+	wg.Wait()
+	assert.Equal(t, 1, libraryCount(t, store))
+}

@@ -45,6 +45,9 @@ type Info struct {
 	Synced bool `json:"synced,omitempty"`
 	// Server is what the last successful ping learned about the server.
 	Server *source.ServerInfo `json:"server,omitempty"`
+	// SyncFavorites is the Sync favorites option, set only for a server
+	// that keeps favorites.
+	SyncFavorites *bool `json:"syncFavorites,omitempty"`
 }
 
 // Reason says why a library or track can't play: a stable Code the UI
@@ -94,6 +97,7 @@ const (
 	CodeFolderNotFound  = "folderNotFound"
 	CodeFolderInLibrary = "folderInLibrary"
 	CodeServerAdded     = "serverAdded"
+	CodeKindAdded       = "kindAdded"
 )
 
 // Codes of a failed libraries.test (and serverUnreachable).
@@ -235,6 +239,12 @@ type Manager struct {
 	noticed   map[string]bool
 	servers   map[string]source.ServerInfo
 	capsTimer *time.Timer
+	// sessionKinds is SessionKinds' answer, built once.
+	sessionKindsOnce sync.Once
+	sessionKinds     []string
+	// sessionSpecs caches SessionSpec per kind; a kind's spec is fixed.
+	sessionSpecMu sync.Mutex
+	sessionSpecs  map[string]sessionSpecEntry
 	// starting holds the libraries whose first build still runs; it closes
 	// when the build is done.
 	starting map[string]chan struct{}
@@ -246,6 +256,9 @@ type Manager struct {
 	// each last ran.
 	checks  map[string]bool
 	checked map[string]time.Time
+	// syncOff holds the libraries with Sync favorites off.
+	syncOff map[string]bool
+	optMu   sync.Mutex // serializes SetOptions
 
 	qcMu sync.Mutex
 	qc   *quickConnectSession
@@ -257,6 +270,7 @@ type Manager struct {
 	ctx    context.Context
 	stop   context.CancelFunc
 	workMu sync.Mutex // keeps spawn from racing Close's wait
+	addMu  sync.Mutex // makes a single-library kind's check and add one step
 	work   sync.WaitGroup
 }
 
@@ -282,6 +296,7 @@ func NewManager(store *Store, registry source.Registry, env source.Env, builtin 
 		nextWalk: make(map[string]time.Time),
 		checks:   make(map[string]bool),
 		checked:  make(map[string]time.Time),
+		syncOff:  make(map[string]bool),
 
 		qcEvery:    quickConnectEvery,
 		qcLifetime: quickConnectLifetime,
@@ -339,6 +354,67 @@ func (m *Manager) Close() {
 
 func (m *Manager) Kinds() []string { return m.registry.Kinds() }
 
+// SessionSpec is the browser sign-in of a kind whose source is a
+// SessionSignIn.
+func (m *Manager) SessionSpec(kind string) (source.SessionSpec, bool) {
+	if _, ok := m.registry[kind]; !ok {
+		return source.SessionSpec{}, false
+	}
+	m.sessionSpecMu.Lock()
+	e, ok := m.sessionSpecs[kind]
+	m.sessionSpecMu.Unlock()
+	if ok {
+		return e.spec, e.ok
+	}
+	spec, ok := m.buildSessionSpec(kind)
+	m.sessionSpecMu.Lock()
+	if m.sessionSpecs == nil {
+		m.sessionSpecs = map[string]sessionSpecEntry{}
+	}
+	m.sessionSpecs[kind] = sessionSpecEntry{spec, ok}
+	m.sessionSpecMu.Unlock()
+	return spec, ok
+}
+
+type sessionSpecEntry struct {
+	spec source.SessionSpec
+	ok   bool
+}
+
+// buildSessionSpec builds a throwaway source of the kind to ask it.
+func (m *Manager) buildSessionSpec(kind string) (source.SessionSpec, bool) {
+	dir, err := os.MkdirTemp("", "dplayer-session-")
+	if err != nil {
+		return source.SessionSpec{}, false
+	}
+	defer os.RemoveAll(dir)
+	lib := source.Library{ID: "probe-" + source.NewID(), Kind: kind, Name: "probe", Enabled: true, Config: map[string]any{}}
+	src, err := m.registry.Build(lib, source.Env{Secrets: overlay{nil, map[string]string{}}, CacheDir: dir, Version: m.env.Version})
+	if err != nil {
+		return source.SessionSpec{}, false
+	}
+	defer src.Close()
+	s, ok := src.(source.SessionSignIn)
+	if !ok {
+		return source.SessionSpec{}, false
+	}
+	return s.Session(), true
+}
+
+// SessionKinds lists the kinds that sign in with a browser session, in Kinds
+// order. Kinds don't change while running, so the answer is kept.
+func (m *Manager) SessionKinds() []string {
+	m.sessionKindsOnce.Do(func() {
+		m.sessionKinds = []string{}
+		for _, k := range m.Kinds() {
+			if _, ok := m.SessionSpec(k); ok {
+				m.sessionKinds = append(m.sessionKinds, k)
+			}
+		}
+	})
+	return slices.Clone(m.sessionKinds)
+}
+
 // Load builds every enabled library in the background, since a server
 // library waits for the keyring. Until its build is done a library counts
 // as available, and lookups in it wait for the build. One broken library
@@ -351,6 +427,7 @@ func (m *Manager) Load(ctx context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, lib := range libs {
+		m.noteOptionsLocked(lib)
 		if !lib.Enabled {
 			continue
 		}
@@ -481,6 +558,10 @@ func (m *Manager) List(ctx context.Context) ([]Info, error) {
 		if srv, ok := m.servers[lib.ID]; ok {
 			info.Server = &srv
 		}
+		if built && hasServerFavorites(src) {
+			on := configSyncFavorites(lib.Config)
+			info.SyncFavorites = &on
+		}
 		out = append(out, info)
 	}
 	return out, nil
@@ -535,6 +616,9 @@ func (m *Manager) AddWithID(ctx context.Context, id, kind, name string, config m
 	if _, ok := m.registry[kind]; !ok {
 		return source.Library{}, fmt.Errorf("unknown library kind %q (known: %s)", kind, strings.Join(m.Kinds(), ", "))
 	}
+	if err := m.checkSingleLibrary(ctx, kind); err != nil {
+		return source.Library{}, err
+	}
 	name = source.Clean(name)
 	if address, ok := config["url"].(string); ok {
 		config = maps.Clone(config)
@@ -566,13 +650,43 @@ func (m *Manager) AddWithID(ctx context.Context, id, kind, name string, config m
 		return source.Library{}, err
 	}
 	_ = probe.Close()
-	if err := m.store.AddLibrary(ctx, lib); err != nil {
+	if err := m.addChecked(ctx, lib); err != nil {
 		m.dropSecrets(lib.ID)
 		return source.Library{}, err
 	}
+	m.noteOptions(lib)
 	m.build(lib)
 	m.startCatalogCheck(lib)
 	return lib, nil
+}
+
+// addChecked stores lib, re-checking a single-library kind under a lock so
+// two adds that passed the early check can't both land. It touches only the
+// store, never the network.
+func (m *Manager) addChecked(ctx context.Context, lib source.Library) error {
+	m.addMu.Lock()
+	defer m.addMu.Unlock()
+	if err := m.checkSingleLibrary(ctx, lib.Kind); err != nil {
+		return err
+	}
+	return m.store.AddLibrary(ctx, lib)
+}
+
+// checkSingleLibrary refuses a second library of a kind that allows one.
+func (m *Manager) checkSingleLibrary(ctx context.Context, kind string) error {
+	if spec, ok := m.SessionSpec(kind); !ok || !spec.SingleLibrary {
+		return nil
+	}
+	libs, err := m.store.Libraries(ctx)
+	if err != nil {
+		return err
+	}
+	for _, lib := range libs {
+		if lib.Kind == kind {
+			return Detailed{Reason{CodeKindAdded, "Already added as " + lib.Name}, lib.Name}
+		}
+	}
+	return nil
 }
 
 // checkConflicts refuses a library config whose new folders don't exist or
@@ -642,6 +756,7 @@ func (m *Manager) Remove(ctx context.Context, id string) error {
 	delete(m.errs, id)
 	delete(m.down, id)
 	delete(m.refused, id)
+	delete(m.syncOff, id)
 	m.mu.Unlock()
 	if src != nil {
 		_ = src.Close()
@@ -742,6 +857,12 @@ func (m *Manager) Tracks(ctx context.Context, refs []source.Ref) ([]source.Track
 			return nil, err
 		}
 	}
+	for i := range out {
+		if out[i].Library == "" {
+			out[i].Library = refs[i].Library
+		}
+	}
+	m.OverlayFavorites(ctx, out)
 	return out, nil
 }
 
@@ -835,14 +956,19 @@ func (m *Manager) Probe(ctx context.Context, ref source.Ref, done func(gain floa
 	if off == nil {
 		return
 	}
-	// A source that measures its own files does it better, from the whole
-	// file.
+	// A local library measures its own files, from the whole file, and a
+	// server source may already know the gain.
+	if !m.Server(ref.Library) {
+		return
+	}
 	src, err := m.Get(ref.Library)
 	if err != nil {
 		return
 	}
-	if _, ok := src.(source.Loudness); ok {
-		return
+	if l, ok := src.(source.Loudness); ok {
+		if _, known := l.LoudnessGain(ctx, ref.ID); known {
+			return
+		}
 	}
 	m.spawn(func() {
 		gain, err := (*off).Probe(ctx, ref)
@@ -1041,7 +1167,11 @@ func (m *Manager) PublishChanges(ctx context.Context) {
 	}
 	now := make(map[string]string, len(infos))
 	for _, info := range infos {
-		now[info.ID] = fmt.Sprint(info.Enabled, info.Available, info.Error, info.Capabilities, info.Notices, info.Synced)
+		fav := ""
+		if info.SyncFavorites != nil {
+			fav = fmt.Sprint(*info.SyncFavorites)
+		}
+		now[info.ID] = fmt.Sprint(info.Enabled, info.Available, info.Error, info.Capabilities, info.Notices, info.Synced, fav)
 	}
 	m.mu.Lock()
 	changed := len(now) != len(m.reported)
@@ -1213,6 +1343,10 @@ func (m *Manager) SetEnabled(ctx context.Context, id string, enabled bool) error
 // Update renames a library and changes its config keys and secrets, then
 // rebuilds it. A nil config value removes the key.
 func (m *Manager) Update(ctx context.Context, id, name string, config map[string]any, secrets map[string]string) (source.Library, error) {
+	// Switching it needs the clear and reset that only SetOptions does.
+	if _, ok := config[source.ConfigSyncFavorites]; ok {
+		return source.Library{}, errors.New("sync favorites is changed with the library's options")
+	}
 	m.await(ctx, id)
 	lib, err := m.library(ctx, id)
 	if err != nil {
@@ -1554,8 +1688,9 @@ func (m *Manager) Favorites(ctx context.Context) (source.SearchResult, error) {
 		} else {
 			m.await(ctx, lib.ID)
 			m.mu.RLock()
-			f, ok := m.sources[lib.ID].(source.Favorites)
+			src := m.sources[lib.ID]
 			m.mu.RUnlock()
+			f, ok := m.favoritesOf(lib.ID, src)
 			if !ok {
 				continue
 			}

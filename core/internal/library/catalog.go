@@ -104,9 +104,12 @@ func (m *Manager) walk(ctx context.Context, id string, src source.Source, cs sou
 	if err != nil {
 		return stats, err
 	}
-	pending := m.pendingMarks(id)
+	pending := m.keptMarks(id, m.waitingMarks(ctx, id))
 	batch := m.store.BeginCatalog(id, time.Now().UnixNano(), since)
 	defer batch.Abort()
+	if !m.SyncFavorites(id) {
+		batch.LeaveFavorites()
+	}
 
 	artists, err := browser.Artists(ctx)
 	if err != nil {
@@ -125,6 +128,9 @@ func (m *Manager) walk(ctx context.Context, id string, src source.Source, cs sou
 		return stats, err
 	}
 	albumTracks := 0
+	if err := batch.UnlistAlbums(ctx); err != nil {
+		return stats, err
+	}
 	for _, a := range albums {
 		albumTracks += max(a.TrackCount, 0)
 		if err := batch.PutServerAlbum(ctx, a, pending(source.ItemAlbum, a.ID)); err != nil {
@@ -262,8 +268,9 @@ const (
 	checkEvery = 15 * time.Minute
 	// walkEvery brings what no check sees: Subsonic ratings, older play
 	// counts, a change the gate missed.
-	walkEvery    = 24 * time.Hour
-	checkTimeout = 2 * time.Minute
+	walkEvery = 24 * time.Hour
+	// CheckTimeout bounds one check of a library's likes and plays.
+	CheckTimeout = 2 * time.Minute
 )
 
 // TopicMarks carries favorites and ratings that changed.
@@ -279,8 +286,8 @@ type CatalogHooks struct {
 	Pending func(lib, kind, id string) bool
 	// DropPending forgets the marks waiting for a library's old account.
 	DropPending func(lib string)
-	// TrackMarked shows a favorite set on another device in the queue.
-	TrackMarked func(ctx context.Context, ref source.Ref, favorite bool)
+	// TracksMarked shows favorites set on another device in the queue.
+	TracksMarked func(ctx context.Context, lib string, ids []string, favorite bool)
 	// WatchMetered says whether the connection is metered and reports
 	// changes; nil is never metered.
 	WatchMetered func(ctx context.Context, onChange func(bool)) bool
@@ -376,7 +383,7 @@ func (m *Manager) catalogCheck(id string, src source.Source, force bool) {
 	case <-run.ctx.Done():
 		return
 	}
-	ctx, cancel := context.WithTimeout(run.ctx, checkTimeout)
+	ctx, cancel := context.WithTimeout(run.ctx, CheckTimeout)
 	defer cancel()
 	if m.store.Synced(ctx, id) {
 		// First, so a queued change is on the server before its marks are read.
@@ -403,7 +410,8 @@ func (m *Manager) catalogCheck(id string, src source.Source, force bool) {
 // one more failed sign-in.
 func (m *Manager) refreshMarks(ctx context.Context, id string, src source.Source, hooks CatalogHooks) error {
 	since := time.Now().Unix()
-	if f, ok := src.(source.Favorites); ok {
+	if f, ok := src.(source.Favorites); ok && m.SyncFavorites(id) {
+		waiting := m.waitingMarks(ctx, id)
 		listed, err := f.Favorites(ctx)
 		if errors.Is(err, source.ErrSignInRefused) {
 			return err
@@ -411,16 +419,7 @@ func (m *Manager) refreshMarks(ctx context.Context, id string, src source.Source
 		if err != nil {
 			log.Infof("library %s: favorites: %s", id, logtext.Clean(err.Error()))
 		} else {
-			changes, err := m.store.ApplyFavorites(ctx, id, listed, since, m.pendingMarks(id))
-			if err != nil {
-				log.Warnf("library %s: store favorites: %v", id, err)
-			}
-			for _, c := range changes {
-				m.emit(TopicMarks, map[string]any{"library": id, "kind": c.Kind, "id": c.ID, "favorite": c.Favorite})
-				if c.Kind == source.ItemTrack && hooks.TrackMarked != nil {
-					hooks.TrackMarked(ctx, source.Ref{Library: id, ID: c.ID}, c.Favorite)
-				}
-			}
+			m.marked(ctx, id, m.applyFavorites(ctx, id, listed, since, waiting), hooks)
 		}
 	}
 	if r, ok := src.(source.RecentPlays); ok {
@@ -437,6 +436,76 @@ func (m *Manager) refreshMarks(ctx context.Context, id string, src source.Source
 		}
 	}
 	return nil
+}
+
+// waitingMarks lists the items with a change queued for the server now. One
+// sent while the service's likes are read can be missing from them, and is no
+// longer queued once they are applied.
+func (m *Manager) waitingMarks(ctx context.Context, id string) map[MarkRef]bool {
+	f := m.pending.Load()
+	if f == nil {
+		return nil
+	}
+	marked, err := m.store.Marked(ctx, id)
+	if err != nil {
+		log.Warnf("library %s: read marks: %v", id, err)
+		return nil
+	}
+	waiting := map[MarkRef]bool{}
+	for _, r := range marked {
+		if (*f)(id, r.Kind, r.ID) {
+			waiting[r] = true
+		}
+	}
+	return waiting
+}
+
+// keptMarks says which items keep their marks over what the server says: those
+// queued now and those that were when the server's answer was read.
+func (m *Manager) keptMarks(id string, waiting map[MarkRef]bool) func(kind, itemID string) bool {
+	pending := m.pendingMarks(id)
+	return func(kind, itemID string) bool { return waiting[MarkRef{kind, itemID}] || pending(kind, itemID) }
+}
+
+// applyFavorites stores the service's likes unless Sync favorites went off
+// while they were read; SetOptions can't switch it in between. An item that
+// was waiting when the read began keeps its mark.
+func (m *Manager) applyFavorites(ctx context.Context, id string, listed source.SearchResult, since int64, waiting map[MarkRef]bool) []MarkChange {
+	m.optMu.Lock()
+	defer m.optMu.Unlock()
+	if !m.SyncFavorites(id) {
+		return nil
+	}
+	changes, err := m.store.ApplyFavorites(ctx, id, listed, since, m.keptMarks(id, waiting))
+	if err != nil {
+		log.Warnf("library %s: store favorites: %v", id, err)
+	}
+	return changes
+}
+
+// marked tells the hearts outside the lists (the queue, live results) of
+// favorites that changed other than by a heart here. A sync can change
+// thousands, so each kind and value goes out as one event with "ids".
+func (m *Manager) marked(ctx context.Context, lib string, changes []MarkChange, hooks CatalogHooks) {
+	type group struct {
+		kind     string
+		favorite bool
+	}
+	var order []group
+	ids := map[group][]string{}
+	for _, c := range changes {
+		g := group{c.Kind, c.Favorite}
+		if _, ok := ids[g]; !ok {
+			order = append(order, g)
+		}
+		ids[g] = append(ids[g], c.ID)
+	}
+	for _, g := range order {
+		m.emit(TopicMarks, map[string]any{"library": lib, "kind": g.kind, "ids": ids[g], "favorite": g.favorite})
+		if g.kind == source.ItemTrack && hooks.TracksMarked != nil {
+			hooks.TracksMarked(ctx, lib, ids[g], g.favorite)
+		}
+	}
 }
 
 // walkDue asks the gate and says whether a walk should start by itself. The
@@ -481,6 +550,92 @@ func (m *Manager) MarkChanged(ctx context.Context, lib, kind, id string, favorit
 	if err := m.store.SetMark(ctx, lib, kind, id, favorite, rating); err != nil {
 		log.Warnf("library %s: store a mark: %s", lib, logtext.Clean(err.Error()))
 	}
+	if favorite != nil && *favorite {
+		m.spawn(func() { m.indexFavorite(m.ctx, lib, kind, id) })
+	}
+}
+
+// indexFavorite gives a favorite the index doesn't hold, such as a search
+// result, its row, since Favorites lists only indexed items. A server that
+// keeps its favorites in its library would bring the row with its next sync,
+// which may be a quarter of an hour away.
+func (m *Manager) indexFavorite(ctx context.Context, lib, kind, id string) {
+	if !m.store.Synced(ctx, lib) || m.indexed(ctx, lib, kind, id) {
+		return
+	}
+	src, err := m.get(lib)
+	if err != nil {
+		return
+	}
+	switch kind {
+	case source.ItemTrack:
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, source.CallTimeout)
+		defer cancel()
+		var t source.Track
+		if t, err = src.Track(ctx, id); err == nil {
+			t.Favorite = true
+			err = m.store.AddServerTrack(ctx, lib, t)
+		}
+	case source.ItemAlbum:
+		var a source.Album
+		if a, err = liveAlbum(ctx, src, id); err == nil {
+			a.Favorite = true
+			// With sync off the service hasn't saved it, so it isn't one of its albums.
+			err = m.store.AddServerAlbum(ctx, lib, a, m.SyncFavorites(lib))
+		}
+	case source.ItemArtist:
+		c, ok := src.(source.OnlineCatalog)
+		if !ok {
+			return
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, source.CallTimeout)
+		defer cancel()
+		var page source.ArtistPage
+		if page, err = c.CatalogArtist(ctx, id); err == nil {
+			page.Artist.Favorite = true
+			err = m.store.AddServerArtist(ctx, lib, page.Artist)
+		}
+	}
+	if err != nil {
+		log.Warnf("library %s: index a favorite %s: %s", lib, kind, logtext.Clean(err.Error()))
+	}
+}
+
+// indexed says whether the index holds the item.
+func (m *Manager) indexed(ctx context.Context, lib, kind, id string) bool {
+	var err error
+	switch kind {
+	case source.ItemTrack:
+		_, err = m.store.Track(ctx, lib, id)
+	case source.ItemAlbum:
+		_, err = m.store.Album(ctx, lib, id)
+	case source.ItemArtist:
+		_, err = m.store.ArtistInfo(ctx, lib, id)
+	default:
+		return true
+	}
+	return !errors.Is(err, source.ErrNotFound)
+}
+
+// liveAlbum asks the server's browser for an album, then its online catalog.
+func liveAlbum(ctx context.Context, src source.Source, id string) (source.Album, error) {
+	var a source.Album
+	err := fmt.Errorf("library can't open album %s: %w", id, source.ErrNotFound)
+	if b, ok := src.(source.Browser); ok {
+		bctx, cancel := context.WithTimeout(ctx, source.CallTimeout)
+		defer cancel()
+		if a, err = b.Album(bctx, id); err == nil {
+			return a, nil
+		}
+	}
+	if c, ok := src.(source.OnlineCatalog); ok {
+		cctx, cancel := context.WithTimeout(ctx, source.CallTimeout)
+		defer cancel()
+		return c.CatalogAlbum(cctx, id)
+	}
+	return a, err
 }
 
 // PlayCounted shows a play a server took in the index at once.
