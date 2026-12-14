@@ -59,6 +59,11 @@ const (
 	positionSaveEvery = 15.0
 )
 
+// seekLost is how long a seek may go without its seek event before it counts
+// as lost: mpv sends none for a seek in a stream it can't seek. A variable so
+// tests can shorten it.
+var seekLost = 5 * time.Second
+
 type State string
 
 const (
@@ -321,20 +326,27 @@ type Player struct {
 	startAt, endAt, nextStart float64
 
 	// loaded is false until mpv has opened the current file; seeks before
-	// that fail in mpv, so they wait in pendingSeek.
+	// that fail in mpv, so they wait in pendingSeek. Once loaded,
+	// pendingSeek is the position asked for, shown until it lands: until
+	// the seek event, mpv still reports the old position.
 	loaded      bool
 	pendingSeek float64
-	paused      bool
-	pos         float64
-	dur         float64
-	volume      float64
-	lastPos     float64
-	restarts    []time.Time
-	published   Status
-	opts        Options
-	dirty       bool
-	saveTimer   <-chan time.Time
-	savedPos    float64
+	// sentSeek is the one seek sent and waiting for its seek event (-1:
+	// none). Both backends merge seeks queued before one runs into a single
+	// event, so a second seek waits in pendingSeek until the first lands.
+	sentSeek  float64
+	sentAt    time.Time
+	paused    bool
+	pos       float64
+	dur       float64
+	volume    float64
+	lastPos   float64
+	restarts  []time.Time
+	published Status
+	opts      Options
+	dirty     bool
+	saveTimer <-chan time.Time
+	savedPos  float64
 	// feed tops up a shuffle over whole libraries; feeding is set while a
 	// refill runs.
 	feed    Feed
@@ -440,6 +452,7 @@ func New(cfg Config) *Player {
 		queue:       newQueue(cfg.Resolver),
 		volume:      -1,
 		pendingSeek: -1,
+		sentSeek:    -1,
 		opts:        cfg.Options,
 		sleep:       Sleep{Mode: SleepOff},
 		streams:     map[uint64]Stream{},
@@ -794,13 +807,16 @@ func (p *Player) handle(m message) {
 		p.loaded = true
 		p.applyEnd(context.Background())
 		if p.pendingSeek >= 0 {
-			if _, err := p.cmd(context.Background(), "seek", p.pendingSeek, "absolute"); err != nil {
-				log.Warnf("mpv seek: %v", err)
+			if err := p.sendSeek(context.Background()); err != nil {
+				log.Warnf("%s seek: %v", p.backendName(), err)
 			}
-			p.pendingSeek = -1
 		}
 		p.publishStatus()
 	case "seek":
+		// mpv also sends one for seeks of its own, such as looping a file.
+		if p.loaded && p.sentSeek >= 0 {
+			p.seekLanded()
+		}
 		p.publishStatus()
 	case "log-message":
 		log.Warnf("mpv %s: %s", m.Prefix, logtext.Clean(m.Text))
@@ -818,11 +834,20 @@ func (p *Player) onProperty(name string, data json.RawMessage) {
 		}
 	case "time-pos":
 		var pos float64
-		// Until a pending seek lands, mpv reports the file's start, which
+		// Until a pending seek lands, mpv reports where it was before, which
 		// would overwrite the position the user asked for. Before the new
 		// file is loaded, a time-pos is still the old track's.
-		if json.Unmarshal(data, &pos) != nil || p.pendingSeek >= 0 || !p.loaded {
+		if json.Unmarshal(data, &pos) != nil || !p.loaded {
 			return
+		}
+		if p.pendingSeek >= 0 {
+			if p.sentSeek >= 0 && time.Since(p.sentAt) < seekLost {
+				return
+			}
+			// A seek that got lost is likely followed by more, so the
+			// position counts again without sending the waiting one.
+			log.Warnf("%s didn't report the seek to %.1f s", p.backendName(), p.sentSeek)
+			p.dropSeek()
 		}
 		p.pos = pos
 		p.countPlay(pos)
@@ -852,6 +877,10 @@ func (p *Player) onProperty(name string, data json.RawMessage) {
 		var v bool
 		if json.Unmarshal(data, &v) == nil && p.loaded {
 			p.noSeek = !v
+			// mpv drops a seek in a stream it can't seek, with no seek event.
+			if p.noSeek {
+				p.dropSeek()
+			}
 			p.publishStatus()
 		}
 	}
@@ -883,7 +912,8 @@ func (p *Player) onStartFile(entry int64) {
 		// mpv sends no duration change when both tracks are equally long.
 		p.dur = it.Track.Duration
 	}
-	p.loaded, p.pendingSeek, p.noSeek = false, -1, false
+	p.loaded, p.noSeek = false, false
+	p.dropSeek()
 	ctx := context.Background()
 	if _, err := p.cmd(ctx, "playlist-clear"); err != nil {
 		log.Warnf("mpv playlist-clear: %v", err)
@@ -1295,7 +1325,8 @@ func (p *Player) open(ctx context.Context, it Item, st Stream, start float64, pl
 	p.curEntry, p.endedInto = id, 0
 	p.nextEntry, p.nextUID = 0, 0
 	p.active = true
-	p.loaded, p.pendingSeek, p.noSeek = false, -1, false
+	p.loaded, p.noSeek = false, false
+	p.dropSeek()
 	p.pos, p.lastPos = from, -1
 	p.startAt, p.endAt = head, 0
 	p.dur = it.Track.Duration
@@ -1475,7 +1506,8 @@ func (p *Player) stop(ctx context.Context) {
 	p.active = false
 	p.curEntry, p.nextEntry, p.nextUID, p.endedInto = 0, 0, 0, 0
 	p.lastPos = 0
-	p.loaded, p.pendingSeek = false, -1
+	p.loaded = false
+	p.dropSeek()
 }
 
 // newQueue forgets what belonged to the queue being replaced.
@@ -1801,6 +1833,7 @@ func (p *Player) seek(ctx context.Context, pos float64, relative bool) error {
 		if relative {
 			pos += max(p.pos, 0)
 		}
+		p.dropSeek()
 		p.pendingSeek = max(pos, 0)
 		p.pos = p.pendingSeek
 		return nil
@@ -1813,18 +1846,54 @@ func (p *Player) seek(ctx context.Context, pos float64, relative bool) error {
 		p.remote.Seek(p.pos)
 		return nil
 	}
-	mode := "absolute"
-	if relative {
-		mode = "relative"
-	}
-	if _, err := p.cmd(ctx, "seek", pos, mode); err != nil {
-		return err
-	}
+	// Relative seeks go out as absolute ones from the position shown, so a
+	// seek still waiting to go out counts.
 	if relative {
 		pos += p.pos
 	}
-	p.pos, p.lastPos = max(pos, 0), -1
+	pos = max(pos, 0)
+	switch {
+	case p.noSeek:
+		if _, err := p.cmd(ctx, "seek", pos, "absolute"); err != nil {
+			return err
+		}
+	case p.sentSeek >= 0 && time.Since(p.sentAt) < seekLost:
+		p.pendingSeek = pos
+	default:
+		p.pendingSeek = pos
+		if err := p.sendSeek(ctx); err != nil {
+			return err
+		}
+	}
+	p.pos, p.lastPos = pos, -1
 	return nil
+}
+
+// sendSeek sends pendingSeek as the seek in flight.
+func (p *Player) sendSeek(ctx context.Context) error {
+	if _, err := p.cmd(ctx, "seek", p.pendingSeek, "absolute"); err != nil {
+		p.dropSeek()
+		return err
+	}
+	p.sentSeek, p.sentAt = p.pendingSeek, time.Now()
+	return nil
+}
+
+// seekLanded follows the seek in flight landing: a target asked for since
+// goes out now; otherwise the backend's position counts again.
+func (p *Player) seekLanded() {
+	if p.pendingSeek < 0 || p.pendingSeek == p.sentSeek {
+		p.dropSeek()
+		return
+	}
+	if err := p.sendSeek(context.Background()); err != nil {
+		log.Warnf("%s seek: %v", p.backendName(), err)
+	}
+}
+
+// dropSeek forgets the seek target and the seek in flight.
+func (p *Player) dropSeek() {
+	p.pendingSeek, p.sentSeek = -1, -1
 }
 
 func (p *Player) SetVolume(ctx context.Context, v float64, relative bool) error {
@@ -2225,13 +2294,21 @@ func (p *Player) publishPosition() {
 // publishFailure is publishError that keeps the code of a failure the UI
 // words itself.
 func (p *Player) publishFailure(err error) {
-	if !errors.Is(err, errNoSound) {
+	code := CodeNoOutput
+	var coded errorCoder
+	switch {
+	case errors.As(err, &coded):
+		code = coded.ErrorCode()
+	case !errors.Is(err, errNoSound):
 		p.publishError(err.Error())
 		return
 	}
 	log.Warnf("playback: %v", err)
-	p.cfg.Publish(TopicError, map[string]string{"message": err.Error(), "code": CodeNoOutput})
+	p.cfg.Publish(TopicError, map[string]string{"message": err.Error(), "code": code})
 }
+
+// errorCoder is an error that names itself for the UI (source.CodeError).
+type errorCoder interface{ ErrorCode() string }
 
 func (p *Player) publishError(msg string) {
 	log.Warnf("playback: %s", msg)

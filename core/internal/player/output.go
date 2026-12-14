@@ -224,7 +224,8 @@ func (p *Player) remoteQueue() (items []Item, index int, final bool) {
 
 func (p *Player) loadRemote(start float64) {
 	p.active = true
-	p.loaded, p.pendingSeek = true, -1
+	p.loaded = true
+	p.dropSeek()
 	p.pos, p.lastPos = start, -1
 	p.beginPlay(p.queue.currentUID(), start)
 	if it, ok := p.queue.Current(); ok {
@@ -416,7 +417,8 @@ func (p *Player) startFade() {
 	if it, ok := p.queue.Current(); ok {
 		p.dur = it.Track.Duration
 	}
-	p.loaded, p.pendingSeek = false, -1
+	p.loaded = false
+	p.dropSeek()
 	// What the new main mpv said while it waited (file loaded, duration);
 	// its pause was only for waiting.
 	paused := p.paused

@@ -233,6 +233,90 @@ func TestFallbackGainPrefersServerValuesForTheMode(t *testing.T) {
 	}
 }
 
+// mpv runs a seek after its command has been answered and reports the old
+// position until then; a crash in between must restart at the seek target.
+func TestPositionWaitsForTheSeekToLand(t *testing.T) {
+	type event struct {
+		name string
+		data string
+		seek float64
+		rel  float64
+		// lost makes the seek in flight older than seekLost.
+		lost bool
+	}
+	tests := []struct {
+		name   string
+		loaded bool
+		events []event
+		want   float64
+	}{
+		{name: "seek before load, file start reported", events: []event{{name: "file-loaded"}, {name: "time-pos", data: "0.049"}}, want: 12},
+		{name: "seek before load, landed", events: []event{{name: "file-loaded"}, {name: "time-pos", data: "0.049"}, {name: "seek"}, {name: "time-pos", data: "12.05"}}, want: 12.05},
+		{name: "seek while playing, old position reported", loaded: true, events: []event{{seek: 20}, {name: "time-pos", data: "12.1"}}, want: 20},
+		{name: "seek while playing, landed", loaded: true, events: []event{{seek: 20}, {name: "seek"}, {name: "time-pos", data: "20.05"}}, want: 20.05},
+		{name: "late event of an earlier seek keeps the later target", loaded: true, events: []event{{seek: 20}, {seek: 30}, {name: "seek"}, {name: "time-pos", data: "20.1"}}, want: 30},
+		{name: "last seek event releases the target", loaded: true, events: []event{{seek: 20}, {seek: 30}, {name: "seek"}, {name: "seek"}, {name: "time-pos", data: "30.05"}}, want: 30.05},
+		{name: "a seek asked for while one runs goes out after it", loaded: true, events: []event{{seek: 20}, {seek: 25}, {name: "seek"}, {name: "time-pos", data: "20.1"}}, want: 25},
+		{name: "that seek lands with its own event", loaded: true, events: []event{{seek: 20}, {seek: 25}, {name: "seek"}, {name: "seek"}, {name: "time-pos", data: "25.05"}}, want: 25.05},
+		{name: "relative seeks add up", loaded: true, events: []event{{rel: 5}, {rel: 5}, {name: "seek"}, {name: "time-pos", data: "17.1"}}, want: 22},
+		{name: "relative seeks land at the sum", loaded: true, events: []event{{rel: 5}, {rel: 5}, {name: "seek"}, {name: "seek"}, {name: "time-pos", data: "22.05"}}, want: 22.05},
+		{name: "a near seek doesn't land on the old position", loaded: true, events: []event{{seek: 12.5}, {name: "time-pos", data: "12.1"}, {seek: 30}, {name: "seek"}, {name: "time-pos", data: "12.6"}}, want: 30},
+		{name: "a failed seek gives the position back", loaded: true, events: []event{{seek: 20}, {name: "seek"}, {name: "time-pos", data: "12.3"}}, want: 12.3},
+		{name: "a lost seek event gives the position back", loaded: true, events: []event{{seek: 20}, {lost: true}, {name: "time-pos", data: "12.6"}}, want: 12.6},
+		{name: "a lost seek event drops the waiting one too", loaded: true, events: []event{{seek: 20}, {seek: 30}, {lost: true}, {name: "time-pos", data: "12.6"}}, want: 12.6},
+		{name: "after a lost seek event the next one still lands", loaded: true, events: []event{{seek: 20}, {lost: true}, {seek: 30}, {name: "seek"}, {name: "time-pos", data: "30.05"}}, want: 30.05},
+		{name: "unseekable stream drops the seek", events: []event{{name: "file-loaded"}, {name: "seekable", data: "false"}, {name: "time-pos", data: "3"}}, want: 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("FAKE_MPV_STALL_MS", "1")
+			dir := t.TempDir()
+			p := New(Config{Binary: os.Args[0], Socket: filepath.Join(dir, "mpv.sock"), Resolver: pathResolver{"a": filepath.Join(dir, "a.wav")}})
+			ctx, cancel := context.WithCancel(context.Background())
+			t.Cleanup(cancel)
+			run(t, ctx, p)
+			require.NoError(t, p.Play(ctx, []source.Track{{Library: "l", ID: "a", Title: "a", Duration: 30}}, 0, Origin{Kind: "track"}))
+			if tt.loaded {
+				require.NoError(t, p.do(ctx, func(context.Context) error {
+					p.handle(message{Event: "file-loaded"})
+					p.onProperty("time-pos", []byte("12"))
+					return nil
+				}))
+			} else {
+				require.NoError(t, p.Seek(ctx, 12, false))
+			}
+			for _, ev := range tt.events {
+				if ev.seek > 0 {
+					require.NoError(t, p.Seek(ctx, ev.seek, false))
+					continue
+				}
+				if ev.rel != 0 {
+					require.NoError(t, p.Seek(ctx, ev.rel, true))
+					continue
+				}
+				if ev.lost {
+					require.NoError(t, p.do(ctx, func(context.Context) error {
+						p.sentAt = p.sentAt.Add(-seekLost)
+						return nil
+					}))
+					continue
+				}
+				require.NoError(t, p.do(ctx, func(context.Context) error {
+					if ev.data == "" {
+						p.handle(message{Event: ev.name})
+					} else {
+						p.onProperty(ev.name, []byte(ev.data))
+					}
+					return nil
+				}))
+			}
+			st, err := p.Status(ctx)
+			require.NoError(t, err)
+			assert.InDelta(t, tt.want, st.Position, 0.001)
+		})
+	}
+}
+
 func TestSeekBeforeLoadSurvivesStop(t *testing.T) {
 	p := New(Config{Binary: filepath.Join(t.TempDir(), "no-mpv")})
 	p.active, p.loaded = true, false
@@ -625,4 +709,54 @@ func TestContinueSeedsFollowPlayOrder(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	assert.Equal(t, played, seeds)
+}
+
+// refusedResolver fails once release is closed.
+type refusedResolver struct {
+	err     error
+	release chan struct{}
+}
+
+func (r refusedResolver) Stream(context.Context, source.Ref) (Stream, error) {
+	<-r.release
+	return Stream{}, r.err
+}
+
+// A stream the service refuses reaches the UI with the error's code, so it
+// can word the hint itself.
+func TestStreamFailureCarriesItsCode(t *testing.T) {
+	useNull(t)
+	dir := t.TempDir()
+	errs := make(chan map[string]string, 8)
+	release := make(chan struct{})
+	p := New(Config{
+		Binary:   filepath.Join(dir, "no-mpv"),
+		Socket:   filepath.Join(dir, "mpv.sock"),
+		Resolver: refusedResolver{fmt.Errorf("stream: %w", source.ErrNeedsYtDlp), release},
+		Options:  DefaultOptions(),
+		Publish: func(topic string, data any) {
+			if topic == TopicError {
+				errs <- data.(map[string]string)
+			}
+		},
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	run(t, ctx, p)
+
+	// The caller leaves before the resolver answers, so nobody hears the
+	// failure but the UI's error topic.
+	playCtx, leave := context.WithCancel(ctx)
+	require.Error(t, func() error {
+		go func() { time.Sleep(50 * time.Millisecond); leave() }()
+		return p.Play(playCtx, []source.Track{{Library: "l", ID: "a", Title: "a"}}, 0, Origin{Kind: "adhoc"})
+	}())
+	close(release)
+	select {
+	case e := <-errs:
+		assert.Equal(t, "needsYtDlp", e["code"])
+		assert.Contains(t, e["message"], "yt-dlp")
+	case <-time.After(10 * time.Second):
+		t.Fatal("no error reached the UI")
+	}
 }

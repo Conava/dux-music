@@ -296,7 +296,13 @@ func parse(stderr string) (float64, error) {
 	if err != nil {
 		return 0, err
 	}
-	return min(max(referenceLUFS-lufs, minGain), maxGain), nil
+	return Gain(lufs), nil
+}
+
+// Gain is the ReplayGain correction in dB for a track of the given
+// integrated loudness.
+func Gain(lufs float64) float64 {
+	return min(max(referenceLUFS-lufs, minGain), maxGain)
 }
 
 // parseSilence finds leading and trailing silence in silencedetect's log.
