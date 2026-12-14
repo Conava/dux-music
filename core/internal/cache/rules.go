@@ -291,9 +291,9 @@ func cut(l Limit, sizes []int64) int {
 
 // scope lists the tracks a static rule covers. Any failure fails the whole
 // list, so a flaky server never shrinks a rule and deletes its copies.
-func scope(ctx context.Context, src source.Source, r Rule) ([]source.Track, string, error) {
+func scope(ctx context.Context, src source.Source, favs source.Favorites, r Rule) ([]source.Track, string, error) {
 	if r.Kind != KindPlaylist {
-		tracks, err := scopeTracks(ctx, src, r)
+		tracks, err := scopeTracks(ctx, src, favs, r)
 		return tracks, "", err
 	}
 	pls, ok := src.(source.Playlists)
@@ -304,7 +304,9 @@ func scope(ctx context.Context, src source.Source, r Rule) ([]source.Track, stri
 	return p.Tracks, source.Clean(p.Name), err
 }
 
-func scopeTracks(ctx context.Context, src source.Source, r Rule) ([]source.Track, error) {
+// scopeTracks lists a rule's tracks; favs is where the library's favorites
+// come from (nil when it has none).
+func scopeTracks(ctx context.Context, src source.Source, favs source.Favorites, r Rule) ([]source.Track, error) {
 	b, isBrowser := src.(source.Browser)
 	switch r.Kind {
 	case KindEverything:
@@ -324,11 +326,10 @@ func scopeTracks(ctx context.Context, src source.Source, r Rule) ([]source.Track
 		a, err := b.Album(ctx, r.ID)
 		return a.Tracks, err
 	case KindFavorites:
-		f, ok := src.(source.Favorites)
-		if !ok {
+		if favs == nil {
 			return nil, errors.New("the server has no favorites")
 		}
-		res, err := f.Favorites(ctx)
+		res, err := favs.Favorites(ctx)
 		if err != nil {
 			return nil, err
 		}

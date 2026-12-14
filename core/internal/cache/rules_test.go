@@ -330,3 +330,24 @@ func TestRuleNamesOfATurnedOffLibrary(t *testing.T) {
 	}
 	assert.Equal(t, map[string]string{KindAlbum: "First Light", KindArtist: "Artist R", KindPlaylist: "List P"}, names)
 }
+
+// With Sync favorites off the service's likes are no favorites: a favorites
+// rule keeps the app's hearts only.
+func TestFavoritesRuleWithSyncOffKeepsTheAppsHearts(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, "", nil, nil)
+	b := e.m.Store().BeginCatalog(e.lib, 1, 0)
+	require.NoError(t, b.PutServerTrack(ctx, source.Track{ID: "c", Title: "c"}, true))
+	require.NoError(t, b.Commit())
+	off := false
+	_, err := e.m.SetOptions(ctx, e.lib, library.Options{SyncFavorites: &off})
+	require.NoError(t, err)
+	f, err := e.m.FavoritesFor(e.lib)
+	require.NoError(t, err)
+	require.NoError(t, f.SetFavorite(ctx, source.ItemTrack, "c", true))
+
+	e.setRules(t, Rule{Kind: KindFavorites})
+	e.sync(t)
+
+	assert.Equal(t, []string{"c"}, cached(t, e.c), "the service's like e stays out")
+}

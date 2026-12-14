@@ -91,9 +91,8 @@ func init() {
 						c.SetPrefetch(d.Ctx, s.PrefetchTracks, s.PrefetchOnMetered)
 					}
 				case ipc.TopicMarks:
-					m := data.(map[string]any)
-					if _, fav := m["favorite"]; fav {
-						favorites.Trigger(d.Ctx, m["library"].(string))
+					if lib, _ := favoritesChange(data); lib != "" {
+						favorites.Trigger(d.Ctx, lib)
 					}
 				case ipc.TopicPlaylists:
 					m := data.(map[string]string)
@@ -129,4 +128,17 @@ func init() {
 			}
 		},
 	})
+}
+
+// favoritesChange is the library whose favorites a marks event changed, empty
+// for any other event. reset is set when Sync favorites switched, which
+// swaps the app's hearts for the service's or the other way round.
+func favoritesChange(data any) (lib string, reset bool) {
+	m, _ := data.(map[string]any)
+	lib, _ = m["library"].(string)
+	reset, _ = m["reset"].(bool)
+	if _, fav := m["favorite"]; !fav && !reset {
+		return "", false
+	}
+	return lib, reset && lib != ""
 }

@@ -713,6 +713,10 @@ func (c *Cache) Sync(ctx context.Context, libID string, match func(key string) b
 		c.drop(libID, false)
 		return
 	}
+	favs, err := c.cfg.Libraries.FavoritesFor(libID)
+	if err != nil {
+		log.Debugf("cache: favorites of %s: %v", libID, err)
+	}
 	var lost []string
 	var fetch []source.Track
 	cover := func(key string, tracks []source.Track, err error) {
@@ -735,7 +739,7 @@ func (c *Cache) Sync(ctx context.Context, libID string, match func(key string) b
 	}
 	for _, r := range rules {
 		if !r.dynamic() && match(r.key()) {
-			tracks, name, err := scope(ctx, src, r)
+			tracks, name, err := scope(ctx, src, favs, r)
 			cover(r.key(), tracks, err)
 			if err == nil && name != "" {
 				c.setName(ctx, libID, r.key(), name)
