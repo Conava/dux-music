@@ -1,6 +1,7 @@
 package ipc
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/Conava/dux-player/core/internal/library"
 	"github.com/Conava/dux-player/core/internal/logtext"
+	"github.com/Conava/dux-player/core/internal/pendingmarks"
 	"github.com/Conava/dux-player/core/internal/source"
 )
 
@@ -25,14 +27,15 @@ func RegisterLibraries(r *Registry, d *Deps) {
 	r.Topics(library.TopicLibraries, TopicPlaylists)
 	r.Group("libraries", func(ctx context.Context, w *ConnWriter, req Request) { handleLibraries(ctx, w, req, *d) },
 		MethodSpec{Name: "libraries.list", Desc: "Configured libraries with capabilities and errors", Read: true},
-		MethodSpec{Name: "libraries.kinds", Desc: "Library kinds that can be added: local (folders), subsonic ((Open)Subsonic), jellyfin", Read: true},
+		MethodSpec{Name: "libraries.kinds", Desc: "Library kinds that can be added: local (folders), subsonic ((Open)Subsonic), jellyfin, ytmusic (YouTube Music)", Read: true},
 		MethodSpec{Name: "libraries.quickConnectKinds", Desc: "The kinds that sign in with Quick Connect", Read: true},
-		MethodSpec{Name: "libraries.add", Desc: "Add a library; a local one is scanned right away", Params: []ParamSpec{Req("kind", "one of libraries.kinds"), Req("name", ""), Opt("folders", "local: absolute folders"), Opt("url", "server address"), Opt("username", "server account"), Opt("password", "server password; stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey")}},
+		MethodSpec{Name: "libraries.add", Desc: "Add a library; a local one is scanned right away", Params: []ParamSpec{Req("kind", "one of libraries.kinds"), Req("name", ""), Opt("folders", "local: absolute folders"), Opt("url", "server address"), Opt("username", "server account"), Opt("password", "server password; stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in: a ticket from libraries.importSession, instead of url, username and password; name defaults to the kind's")}},
 		MethodSpec{Name: "libraries.remove", Desc: "Remove a library and its index; it also leaves the skip rules", Params: []ParamSpec{Req("library", "")}},
 		MethodSpec{Name: "libraries.scan", Desc: "Rescan a library; progress on the libraries topic", Params: []ParamSpec{Req("library", "")}},
 		MethodSpec{Name: "libraries.ping", Desc: "Check a remote library's server", Params: []ParamSpec{Req("library", "")}, Read: true},
-		MethodSpec{Name: "libraries.update", Desc: "Rename a library or change its folders, server or password", Params: []ParamSpec{Req("library", ""), Opt("name", ""), Opt("folders", "local: absolute folders, replacing the old ones"), Opt("url", ""), Opt("username", ""), Opt("password", "stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey")}},
+		MethodSpec{Name: "libraries.update", Desc: "Rename a library or change its folders, server, password or browser session", Params: []ParamSpec{Req("library", ""), Opt("name", ""), Opt("folders", "local: absolute folders, replacing the old ones"), Opt("url", ""), Opt("username", ""), Opt("password", "stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in again: a ticket from libraries.importSession")}},
 		MethodSpec{Name: "libraries.setEnabled", Desc: "Turn a library on or off", Params: []ParamSpec{Req("library", ""), Req("enabled", "true|false")}},
+		MethodSpec{Name: "libraries.setOptions", Desc: "Change a library's options; answers the library", Params: []ParamSpec{Req("library", ""), Req("syncFavorites", "true|false: take the service's likes and send hearts to it; off keeps hearts in the app")}},
 		MethodSpec{Name: "libraries.retry", Desc: "Check an unavailable library again now", Params: []ParamSpec{Req("library", "")}},
 		MethodSpec{Name: "libraries.quickConnect", Desc: "Request a Quick Connect code for a new library (kind, url, name) or to sign in again to one (library); the library is added or updated once the code is approved, reported by a quickConnect event", Params: []ParamSpec{Opt("library", "sign in again to this library"), Opt("kind", "a server kind from libraries.kinds"), Opt("url", ""), Opt("name", "")}},
 		MethodSpec{Name: "libraries.quickConnectCancel", Desc: "Stop waiting for a Quick Connect approval", Params: []ParamSpec{Req("session", "from libraries.quickConnect")}},
@@ -71,8 +74,18 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 		w.Respond(req.ID, deps.Libraries.QuickConnectKinds())
 	case "libraries.add":
 		config, secrets := libraryParams(p, false)
-		added, err := deps.Libraries.Add(ctx, Str(p, "kind"), Str(p, "name"), config, secrets)
+		kind, name, ticket := Str(p, "kind"), Str(p, "name"), Str(p, "session")
+		if ticket != "" {
+			spec, err := applySession(deps, ticket, kind, config, secrets, true)
+			if err != nil {
+				respondErr(w, req.ID, err)
+				return
+			}
+			name = cmp.Or(name, spec.DefaultName)
+		}
+		added, err := deps.Libraries.Add(ctx, kind, name, config, secrets)
 		if err == nil {
+			sessions.drop(ticket)
 			deps.Bus.Publish(library.TopicLibraries, map[string]any{"type": "changed"})
 			if _, serr := Capability[source.Scanner](deps.Libraries, added.ID, "scanning"); serr == nil {
 				go scan(deps, added.ID, false)
@@ -83,6 +96,7 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 		err := deps.Libraries.Remove(ctx, lib)
 		if err == nil {
 			deps.Bus.Publish(library.TopicLibraries, map[string]any{"type": "changed"})
+			deps.Bus.Publish(library.TopicLibraries, map[string]any{"type": "removed", "library": lib})
 			// The rule would otherwise name a library that no longer exists.
 			if dropped, derr := deps.Settings.DropLibrary(lib); derr != nil {
 				log.Warnf("skip rules of removed library %s: %v", lib, derr)
@@ -113,7 +127,22 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 		Reply(w, req.ID)(pinger.Ping(ctx))
 	case "libraries.update":
 		config, secrets := libraryParams(p, true)
-		Reply(w, req.ID)(deps.Libraries.Update(ctx, lib, Str(p, "name"), config, secrets))
+		ticket := Str(p, "session")
+		if ticket != "" {
+			existing, err := deps.Libraries.Library(ctx, lib)
+			if err == nil {
+				_, err = applySession(deps, ticket, existing.Kind, config, secrets, false)
+			}
+			if err != nil {
+				respondErr(w, req.ID, err)
+				return
+			}
+		}
+		updated, err := deps.Libraries.Update(ctx, lib, Str(p, "name"), config, secrets)
+		if err == nil && ticket != "" {
+			sessions.drop(ticket)
+		}
+		Reply(w, req.ID)(updated, err)
 	case "libraries.setEnabled":
 		enabled, ok := Bool(p, "enabled")
 		if !ok {
@@ -121,6 +150,8 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 			return
 		}
 		ReplyOK(w, req.ID, deps.Libraries.SetEnabled(ctx, lib, enabled))
+	case "libraries.setOptions":
+		setOptions(ctx, w, req, deps)
 	case "libraries.retry":
 		Reply(w, req.ID)(deps.Libraries.Retry(ctx, lib))
 	case "libraries.quickConnect":
@@ -136,6 +167,76 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 		config, secrets := libraryParams(p, true)
 		Reply(w, req.ID)(deps.Libraries.Test(ctx, Str(p, "kind"), config, secrets))
 	}
+}
+
+// setOptions changes Sync favorites. Switching it on queues the hearts set
+// while it was off, sends them, and then reads the service's likes.
+func setOptions(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
+	lib := Str(req.Params, "library")
+	on, ok := Bool(req.Params, "syncFavorites")
+	if !ok {
+		w.RespondError(req.ID, "syncFavorites must be true or false")
+		return
+	}
+	send, err := deps.Libraries.SetOptions(ctx, lib, library.Options{SyncFavorites: &on})
+	if err != nil {
+		respondErr(w, req.ID, err)
+		return
+	}
+	fav := true
+	queued := false
+	for _, m := range send {
+		if deps.Marks == nil {
+			break
+		}
+		if err := deps.Marks.Add(pendingmarks.Change{Library: lib, Kind: m.Kind, ID: m.ID, Favorite: &fav}); err != nil {
+			log.Warnf("queue a heart of %s: %v", lib, err)
+			break
+		}
+		queued = true
+	}
+	if on {
+		go func() {
+			ctx, cancel := context.WithTimeout(deps.Ctx, library.CheckTimeout)
+			defer cancel()
+			if queued {
+				FlushMarks(ctx, deps)
+			}
+			if err := deps.Libraries.RefreshFavorites(ctx, lib); err != nil {
+				log.Warnf("read the likes of %s: %v", lib, err)
+			}
+		}()
+	}
+	infos, err := deps.Libraries.List(ctx)
+	if err != nil {
+		respondErr(w, req.ID, err)
+		return
+	}
+	for _, info := range infos {
+		if info.ID == lib {
+			w.Respond(req.ID, info)
+			return
+		}
+	}
+	w.RespondError(req.ID, "library "+lib+" not found")
+}
+
+// applySession lays a sign-in ticket over the config and secrets of an add
+// (withURL) or an update. The ticket stays valid until the call succeeds.
+func applySession(deps Deps, ticket, kind string, config map[string]any, secrets map[string]string, withURL bool) (source.SessionSpec, error) {
+	spec, ok := deps.Libraries.SessionSpec(kind)
+	if !ok {
+		return spec, fmt.Errorf("kind %q has no browser sign-in", kind)
+	}
+	s, err := ticketFor(ticket, kind)
+	if err != nil {
+		return spec, err
+	}
+	for k, v := range sessionConfig(spec, s, withURL) {
+		config[k] = v
+	}
+	secrets[source.SecretCookies] = s.cookies
+	return spec, nil
 }
 
 // libraryParams splits a request into config keys and secrets. Each kind's
@@ -432,8 +533,15 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 	}
 }
 
-// annotate adds play counts to the tracks and albums in a reply.
+// annotate adds play counts to the tracks and albums in a reply and the
+// app's hearts to those of libraries with Sync favorites off. It changes the
+// items in place: pass a copy of anything a source may cache.
 func annotate(deps Deps, v any) {
+	annotateStats(deps, v)
+	deps.Libraries.OverlayFavorites(deps.Ctx, v)
+}
+
+func annotateStats(deps Deps, v any) {
 	if deps.Stats != nil {
 		deps.Stats.Annotate(v)
 	}

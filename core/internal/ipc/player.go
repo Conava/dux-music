@@ -71,7 +71,7 @@ func RegisterPlayer(r *Registry, d *Deps) {
 }
 
 var originKinds = map[string]bool{"track": true, "album": true, "playlist": true, "library": true, "favorites": true,
-	"tracks": true, "adhoc": true, "artist": true, "genre": true, "view": true, "search": true, "history": true}
+	"tracks": true, "adhoc": true, "artist": true, "genre": true, "view": true, "search": true, "history": true, "radio": true}
 
 // tracksFrom gathers tracks from the tracks, paths, album and playlist
 // params, in that order, or a whole list (library or favorites), and works
@@ -354,7 +354,7 @@ func handlePlayer(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		}
 	}
 	if err != nil {
-		w.RespondError(req.ID, err.Error())
+		respondErr(w, req.ID, err)
 		return
 	}
 	st, err := pl.Status(ctx)

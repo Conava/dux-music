@@ -2,16 +2,22 @@ package ipc
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"path/filepath"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	duxipc "github.com/duxlabs-dev/dux-go/ipc"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-player/core/internal/library"
+	"github.com/Conava/dux-player/core/internal/pendingmarks"
 	"github.com/Conava/dux-player/core/internal/source"
 	"github.com/Conava/dux-player/core/internal/source/local"
 )
@@ -89,4 +95,163 @@ func TestPlayedPathsMatchLibraryTracks(t *testing.T) {
 			require.Equal(t, tt.want, pathRef(ctx, store, tt.path))
 		})
 	}
+}
+
+// likeServer records the hearts that reach it.
+type likeServer struct {
+	*syncServer
+	mu    sync.Mutex
+	liked []string
+}
+
+func (s *likeServer) SetFavorite(_ context.Context, kind, id string, fav bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.liked = append(s.liked, fmt.Sprintf("%s:%s:%t", kind, id, fav))
+	return nil
+}
+
+func (s *likeServer) likes() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.liked)
+}
+
+func likeDeps(t *testing.T) (Deps, *likeServer) {
+	t.Helper()
+	ctx := context.Background()
+	store, err := library.Open(ctx, dbPath(t))
+	require.NoError(t, err)
+	t.Cleanup(func() { store.Close() })
+	require.NoError(t, store.AddLibrary(ctx, source.Library{ID: "srv", Kind: "fake", Name: "Server", Enabled: true}))
+	server := &likeServer{syncServer: &syncServer{lib: source.Library{ID: "srv", Name: "Server"}}}
+	libs := library.NewManager(store, source.Registry{"fake": func(source.Library, source.Env) (source.Source, error) { return server, nil }}, source.Env{})
+	t.Cleanup(libs.Close)
+	require.NoError(t, libs.Load(ctx))
+	return Deps{Bus: NewBus(), Libraries: libs, Ctx: ctx, Marks: pendingmarks.Open(filepath.Join(t.TempDir(), "marks.json"))}, server
+}
+
+// With Sync favorites off a heart stays in the app, and switching it on sends
+// the app's hearts to the server.
+func TestSyncFavoritesSwitchSendsTheAppsHearts(t *testing.T) {
+	deps, server := likeDeps(t)
+	ctx := deps.Ctx
+	libraries := func(w *ConnWriter, req Request) { handleLibraries(ctx, w, req, deps) }
+	marks := func(w *ConnWriter, req Request) { handleMarks(ctx, w, req, deps) }
+
+	data := ask(t, libraries, "libraries.setOptions", map[string]any{"library": "srv", "syncFavorites": false})
+	var info library.Info
+	require.NoError(t, json.Unmarshal(data, &info))
+	require.NotNil(t, info.SyncFavorites)
+	assert.False(t, *info.SyncFavorites)
+
+	for _, id := range []string{"a1", "a2"} {
+		ask(t, marks, "marks.setFavorite", map[string]any{"library": "srv", "kind": "album", "id": id, "favorite": true})
+	}
+	assert.Empty(t, server.likes(), "a heart with sync off stays in the app")
+	hearts, err := deps.Libraries.Store().LocalFavorites(ctx, "srv")
+	require.NoError(t, err)
+	assert.Len(t, hearts, 2, "kept in the app's marks")
+
+	data = ask(t, libraries, "libraries.setOptions", map[string]any{"library": "srv", "syncFavorites": "true"})
+	require.NoError(t, json.Unmarshal(data, &info))
+	assert.True(t, *info.SyncFavorites)
+	require.Eventually(t, func() bool { return len(server.likes()) == 2 }, 5*time.Second, 10*time.Millisecond)
+	assert.ElementsMatch(t, []string{"album:a1:true", "album:a2:true"}, server.likes())
+}
+
+func TestSetOptionsRefusesABadValue(t *testing.T) {
+	deps, _ := likeDeps(t)
+	for name, params := range map[string]map[string]any{
+		"not a bool": {"library": "srv", "syncFavorites": "maybe"},
+		"missing":    {"library": "srv"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, b := net.Pipe()
+			defer a.Close()
+			defer b.Close()
+			go handleLibraries(deps.Ctx, duxipc.NewConnWriter(a), Request{ID: 1, Method: "libraries.setOptions", Params: params}, deps)
+			var reply struct{ Error string }
+			require.NoError(t, json.NewDecoder(b).Decode(&reply))
+			assert.Contains(t, reply.Error, "syncFavorites")
+		})
+	}
+}
+
+// With Sync favorites off, catalog replies show the app's hearts.
+func TestAnnotateOverlaysTheAppsHearts(t *testing.T) {
+	deps, _ := likeDeps(t)
+	ctx := deps.Ctx
+	_, err := deps.Libraries.SetOptions(ctx, "srv", library.Options{SyncFavorites: new(false)})
+	require.NoError(t, err)
+	f, err := deps.Libraries.FavoritesFor("srv")
+	require.NoError(t, err)
+	require.NoError(t, f.SetFavorite(ctx, "track", "t1", true))
+
+	tracks := []source.Track{{Library: "srv", ID: "t1", Favorite: false}, {Library: "srv", ID: "t2", Favorite: true}}
+	annotate(deps, &tracks)
+	assert.True(t, tracks[0].Favorite)
+	assert.False(t, tracks[1].Favorite, "the service's like doesn't show")
+}
+
+// A source hands out values it caches; the app's hearts laid over a reply
+// with Sync favorites off must not reach the cache, or they would still show
+// once the switch is back on.
+func TestOverlayLeavesCachedValuesAlone(t *testing.T) {
+	deps, _ := likeDeps(t)
+	ctx := deps.Ctx
+	_, err := deps.Libraries.SetOptions(ctx, "srv", library.Options{SyncFavorites: new(false)})
+	require.NoError(t, err)
+	f, err := deps.Libraries.FavoritesFor("srv")
+	require.NoError(t, err)
+	for _, kind := range []string{source.ItemTrack, source.ItemAlbum, source.ItemArtist} {
+		require.NoError(t, f.SetFavorite(ctx, kind, "x", true))
+	}
+
+	track := source.Track{Library: "srv", ID: "x"}
+	album := source.Album{Library: "srv", ID: "x", Tracks: []source.Track{track}}
+	artist := source.Artist{Library: "srv", ID: "x"}
+	playlist := source.Playlist{Library: "srv", ID: "p", Tracks: []source.Track{track}}
+	page := source.ArtistPage{
+		Artist: source.Artist{Library: "srv", ID: "y"}, TopTracks: []source.Track{track},
+		Sections: []source.ArtistSection{{ID: "s", Albums: []source.Album{album}}}, Related: []source.Artist{artist},
+	}
+	shelves := []source.Shelf{{ID: "f", Items: []source.ShelfItem{{Type: source.ItemAlbum, Album: &album}}}}
+	albums := []source.Album{album}
+	tracks := []source.Track{track}
+	artists := []source.Artist{artist}
+	playlists := []source.Playlist{playlist}
+	result := source.CatalogResult{Albums: albums, Tracks: tracks, Artists: artists, Playlists: playlists}
+	explore := source.ExplorePage{Charts: shelves, NewReleases: albums}
+
+	snapshot := func() string {
+		b, err := json.Marshal([]any{album, playlist, page, shelves, albums, tracks, artists, playlists, result, explore})
+		require.NoError(t, err)
+		return string(b)
+	}
+	before := snapshot()
+	replies := map[string]func() any{
+		"album":     func() any { return albumReply(deps, album) },
+		"playlist":  func() any { return playlistReply(deps, playlist) },
+		"artist":    func() any { return artistReply(deps, page) },
+		"albums":    func() any { return albumsReply(deps, albums) },
+		"tracks":    func() any { return trackList(deps, tracks) },
+		"artists":   func() any { return artistsReply(deps, artists) },
+		"playlists": func() any { return playlistsReply(deps, playlists) },
+		"result":    func() any { return resultReply(deps, result) },
+		"shelves":   func() any { return shelvesReply(deps, shelves) },
+		"explore":   func() any { return exploreReply(deps, explore) },
+	}
+	for name, reply := range replies {
+		got, err := json.Marshal(reply())
+		require.NoError(t, err)
+		assert.Contains(t, string(got), `"favorite":true`, "%s shows the app's heart", name)
+		require.Equal(t, before, snapshot(), "%s left the cached value alone", name)
+	}
+
+	_, err = deps.Libraries.SetOptions(ctx, "srv", library.Options{SyncFavorites: new(true)})
+	require.NoError(t, err)
+	got := artistReply(deps, page)
+	assert.False(t, got.TopTracks[0].Favorite, "the service's state shows again")
+	assert.False(t, got.Sections[0].Albums[0].Tracks[0].Favorite)
 }

@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -197,4 +198,397 @@ func TestSyncedServerOverIPC(t *testing.T) {
 	assert.True(t, <-failed)
 	scan(deps, "srv", false)
 	assert.False(t, <-failed)
+}
+
+// reply is one raw answer: the result, or the error with its code.
+type reply struct {
+	Result json.RawMessage `json:"result"`
+	Error  string          `json:"error"`
+	Code   string          `json:"code"`
+	raw    string
+}
+
+// call sends one request through the registry and returns the answer
+// whether it is a result or an error.
+func call(t *testing.T, r *Registry, method string, params map[string]any) reply {
+	t.Helper()
+	a, b := net.Pipe()
+	defer a.Close()
+	defer b.Close()
+	go r.route(context.Background(), duxipc.NewConnWriter(a), Request{ID: 1, Method: method, Params: params})
+	line := make(chan []byte, 1)
+	go func() {
+		sc := bufio.NewScanner(b)
+		sc.Buffer(nil, 1<<20)
+		sc.Scan()
+		line <- append([]byte(nil), sc.Bytes()...)
+	}()
+	select {
+	case data := <-line:
+		var out reply
+		require.NoError(t, json.Unmarshal(data, &out), string(data))
+		out.raw = string(data)
+		return out
+	case <-time.After(5 * time.Second):
+		require.FailNow(t, "no reply to "+method)
+		return reply{}
+	}
+}
+
+// memSecrets is a Secrets in memory.
+type memSecrets struct {
+	mu sync.Mutex
+	m  map[string]map[string]string
+}
+
+func (s *memSecrets) Get(lib, key string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.m[lib][key]
+	if !ok {
+		return "", source.ErrNoSecret
+	}
+	return v, nil
+}
+
+func (s *memSecrets) Set(lib, key, value string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.m == nil {
+		s.m = map[string]map[string]string{}
+	}
+	if s.m[lib] == nil {
+		s.m[lib] = map[string]string{}
+	}
+	s.m[lib][key] = value
+	return nil
+}
+
+func (s *memSecrets) Delete(lib string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.m, lib)
+	return nil
+}
+
+// plainSource is a library with nothing optional.
+type plainSource struct{ lib source.Library }
+
+func (s *plainSource) Library() source.Library { return s.lib }
+func (s *plainSource) Track(context.Context, string) (source.Track, error) {
+	return source.Track{}, errors.New("unused")
+}
+func (s *plainSource) StreamURL(context.Context, string) (string, error) { return "", nil }
+func (s *plainSource) Close() error                                      { return nil }
+
+// onlineSource answers every discovery interface; fail makes them all fail.
+type onlineSource struct {
+	plainSource
+	fail error
+	// asked records the last id and count a call received.
+	askedID string
+	askedN  int
+	shelf   source.Shelf
+}
+
+func (s *onlineSource) CatalogSearch(_ context.Context, q string, limit int) (source.CatalogResult, error) {
+	s.askedN = limit
+	if s.fail != nil {
+		return source.CatalogResult{}, s.fail
+	}
+	return source.CatalogResult{Albums: []source.Album{{ID: "al", Name: "Found " + q}}}, nil
+}
+func (s *onlineSource) CatalogAlbum(_ context.Context, id string) (source.Album, error) {
+	s.askedID = id
+	return source.Album{ID: id, Name: "Live", Tracks: []source.Track{{ID: "t1", Title: "One"}}}, s.fail
+}
+func (s *onlineSource) CatalogArtist(_ context.Context, id string) (source.ArtistPage, error) {
+	return source.ArtistPage{Artist: source.Artist{ID: id}}, s.fail
+}
+func (s *onlineSource) CatalogArtistAlbums(_ context.Context, id, section string) ([]source.Album, error) {
+	s.askedID = id + "/" + section
+	return nil, s.fail
+}
+func (s *onlineSource) CatalogPlaylist(_ context.Context, id string) (source.Playlist, error) {
+	return source.Playlist{ID: id}, s.fail
+}
+func (s *onlineSource) Recommendations(context.Context) ([]source.Shelf, error) {
+	return []source.Shelf{{ID: "f", Title: "Feed", Items: []source.ShelfItem{{Type: "album", Album: &source.Album{ID: "a"}}}}}, s.fail
+}
+func (s *onlineSource) Explore(context.Context) (source.ExplorePage, error) {
+	return source.ExplorePage{Moods: []source.Category{{ID: "m", Name: "Calm"}}}, s.fail
+}
+func (s *onlineSource) ExploreCategory(context.Context, string) ([]source.Shelf, error) {
+	return nil, s.fail
+}
+func (s *onlineSource) Radio(_ context.Context, id string, n int) ([]source.Track, error) {
+	s.askedID, s.askedN = id, n
+	return []source.Track{{ID: id}}, s.fail
+}
+
+// CatalogSearchPage pages "q" in two pages of one track, then ends; the
+// cursor it was given is recorded.
+func (s *onlineSource) CatalogSearchPage(_ context.Context, q, kind, cursor string) (source.CatalogPage, error) {
+	s.askedID = kind + "/" + q + "/" + cursor
+	if s.fail != nil {
+		return source.CatalogPage{}, s.fail
+	}
+	if cursor == "" {
+		return source.CatalogPage{Tracks: []source.Track{{ID: "t1"}}, Cursor: "next"}, nil
+	}
+	return source.CatalogPage{}, nil
+}
+func (s *onlineSource) CatalogArtistReleases(_ context.Context, id string) ([]source.Album, error) {
+	s.askedID = id
+	return []source.Album{{ID: "new", Year: 2024}, {ID: "old", Year: 2020}}, s.fail
+}
+
+// HomeShelf answers a mix shelf with an artist and nothing for the others.
+// The shared shelf is what the real source caches.
+func (s *onlineSource) HomeShelf(_ context.Context, id string) (source.Shelf, error) {
+	if id != source.ShelfMixes {
+		return source.Shelf{ID: id}, s.fail
+	}
+	return s.shelf, s.fail
+}
+
+// catalogRig is a manager over fake kinds: "online" libraries named A and B
+// (B's calls fail) and a "plain" one named C.
+type catalogRig struct {
+	r       *Registry
+	a, b    *onlineSource
+	secrets *memSecrets
+	libs    *library.Manager
+	deps    *Deps
+}
+
+func newCatalogRig(t *testing.T) *catalogRig {
+	t.Helper()
+	ctx := context.Background()
+	store, err := library.Open(ctx, dbPath(t))
+	require.NoError(t, err)
+	t.Cleanup(func() { store.Close() })
+	rig := &catalogRig{
+		a:       &onlineSource{},
+		b:       &onlineSource{fail: source.CodeError{Code: "boom", Message: "it broke"}},
+		secrets: &memSecrets{},
+	}
+	byID := map[string]source.Source{
+		"a": rig.a, "b": rig.b, "c": &plainSource{},
+	}
+	rig.a.lib = source.Library{ID: "a", Name: "A"}
+	rig.b.lib = source.Library{ID: "b", Name: "B"}
+	for id, name := range map[string]string{"a": "A", "b": "B", "c": "C"} {
+		kind := "online"
+		if id == "c" {
+			kind = "plain"
+		}
+		require.NoError(t, store.AddLibrary(ctx, source.Library{ID: id, Kind: kind, Name: name, Enabled: true}))
+	}
+	factory := func(lib source.Library, _ source.Env) (source.Source, error) { return byID[lib.ID], nil }
+	rig.libs = library.NewManager(store, source.Registry{"online": factory, "plain": factory}, source.Env{Secrets: rig.secrets})
+	t.Cleanup(rig.libs.Close)
+	require.NoError(t, rig.libs.Load(ctx))
+	rig.deps = &Deps{Bus: NewBus(), Libraries: rig.libs, Ctx: ctx}
+	rig.r = NewRegistry()
+	RegisterCatalog(rig.r, rig.deps)
+	return rig
+}
+
+// Search asks every library that can search, in library order, and a
+// failing one only costs its own entry.
+func TestCatalogSearchAnswersForCapableLibrariesOnly(t *testing.T) {
+	rig := newCatalogRig(t)
+	got := call(t, rig.r, "catalog.search", map[string]any{"query": "x"})
+	require.Empty(t, got.Error)
+	var entries []map[string]any
+	require.NoError(t, json.Unmarshal(got.Result, &entries))
+	require.Len(t, entries, 2, "the plain library has no entry")
+	assert.Equal(t, "a", entries[0]["library"])
+	assert.Len(t, entries[0]["albums"], 1)
+	assert.Empty(t, entries[0]["error"])
+	assert.Equal(t, "b", entries[1]["library"])
+	assert.Equal(t, "it broke", entries[1]["error"])
+	assert.Equal(t, "boom", entries[1]["code"])
+	assert.Equal(t, 10, rig.a.askedN, "default per kind")
+}
+
+func TestCatalogRefusesBadParams(t *testing.T) {
+	rig := newCatalogRig(t)
+	for name, tc := range map[string]struct {
+		method string
+		params map[string]any
+	}{
+		"search without a query":     {"catalog.search", map[string]any{"query": "  "}},
+		"search limit zero":          {"catalog.search", map[string]any{"query": "x", "limit": 0.0}},
+		"search limit over 50":       {"catalog.search", map[string]any{"query": "x", "limit": 51.0}},
+		"album without id":           {"catalog.album", map[string]any{"library": "a", "id": "\x00"}},
+		"artist albums no section":   {"catalog.artistAlbums", map[string]any{"library": "a", "id": "x"}},
+		"radio limit over 100":       {"catalog.radio", map[string]any{"library": "a", "id": "x", "limit": 101.0}},
+		"recommendations no library": {"catalog.recommendations", map[string]any{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := call(t, rig.r, tc.method, tc.params)
+			assert.NotEmpty(t, got.Error, got.raw)
+		})
+	}
+}
+
+// A library without the capability answers with a readable error; a
+// capable one is asked with the cleaned id.
+func TestCatalogCallsNeedTheCapability(t *testing.T) {
+	rig := newCatalogRig(t)
+	for _, tc := range []struct {
+		method string
+		params map[string]any
+	}{
+		{"catalog.album", map[string]any{"library": "c", "id": "x"}},
+		{"catalog.artist", map[string]any{"library": "c", "id": "x"}},
+		{"catalog.radio", map[string]any{"library": "c", "id": "x"}},
+		{"catalog.recommendations", map[string]any{"library": "c"}},
+		{"catalog.explore", map[string]any{"library": "c"}},
+	} {
+		got := call(t, rig.r, tc.method, tc.params)
+		assert.Contains(t, got.Error, "does not support", tc.method)
+	}
+
+	got := call(t, rig.r, "catalog.album", map[string]any{"library": "a", "id": "x\x00y"})
+	require.Empty(t, got.Error)
+	assert.Equal(t, "xy", rig.a.askedID)
+	assert.Contains(t, string(got.Result), `"tracks"`)
+
+	got = call(t, rig.r, "catalog.radio", map[string]any{"library": "a", "id": "seed"})
+	require.Empty(t, got.Error)
+	assert.Equal(t, 50, rig.a.askedN, "default radio length")
+
+	got = call(t, rig.r, "catalog.album", map[string]any{"library": "b", "id": "x"})
+	assert.Equal(t, "boom", got.Code, "a source's code reaches the reply")
+}
+
+// Lists the UI iterates are arrays even when the source had nothing.
+func TestCatalogAnswersWithEmptyListsNotNull(t *testing.T) {
+	rig := newCatalogRig(t)
+	got := call(t, rig.r, "catalog.artistAlbums", map[string]any{"library": "a", "id": "x", "section": "albums"})
+	require.Empty(t, got.Error)
+	assert.JSONEq(t, `[]`, string(got.Result))
+	assert.Equal(t, "x/albums", rig.a.askedID)
+
+	got = call(t, rig.r, "catalog.explore", map[string]any{"library": "a"})
+	require.Empty(t, got.Error)
+	var page map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(got.Result, &page))
+	for _, k := range []string{"charts", "newReleases", "moods", "genres"} {
+		assert.NotEqual(t, "null", string(page[k]), k)
+	}
+
+	got = call(t, rig.r, "catalog.artist", map[string]any{"library": "a", "id": "x"})
+	require.Empty(t, got.Error)
+	assert.NotContains(t, string(got.Result), "null")
+}
+
+func TestCatalogSearchPagePagesToTheEnd(t *testing.T) {
+	rig := newCatalogRig(t)
+	got := call(t, rig.r, "catalog.searchPage", map[string]any{"library": "a", "query": " q\x00 ", "type": "tracks"})
+	require.Empty(t, got.Error, got.raw)
+	var page struct {
+		Library, Type, Cursor string
+		Items                 []source.Track
+	}
+	require.NoError(t, json.Unmarshal(got.Result, &page))
+	assert.Equal(t, "a", page.Library)
+	assert.Equal(t, "tracks", page.Type)
+	assert.Equal(t, "next", page.Cursor)
+	require.Len(t, page.Items, 1)
+	assert.Equal(t, "tracks/q/", rig.a.askedID, "cleaned query, empty first cursor")
+
+	got = call(t, rig.r, "catalog.searchPage", map[string]any{"library": "a", "query": "q", "type": "tracks", "cursor": "next"})
+	require.Empty(t, got.Error, got.raw)
+	assert.Equal(t, "tracks/q/next", rig.a.askedID, "the cursor goes through as given")
+	assert.JSONEq(t, `{"library":"a","type":"tracks","cursor":"","items":[]}`, string(got.Result))
+
+	got = call(t, rig.r, "catalog.searchPage", map[string]any{"library": "b", "query": "q", "type": "albums"})
+	assert.Equal(t, "boom", got.Code, "a source's code reaches the reply")
+}
+
+func TestCatalogSearchPageRefusesBadParams(t *testing.T) {
+	rig := newCatalogRig(t)
+	for name, params := range map[string]map[string]any{
+		"unknown type":    {"library": "a", "query": "q", "type": "genres"},
+		"missing type":    {"library": "a", "query": "q"},
+		"empty query":     {"library": "a", "query": " \x00", "type": "tracks"},
+		"missing library": {"query": "q", "type": "tracks"},
+		"no capability":   {"library": "c", "query": "q", "type": "tracks"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := call(t, rig.r, "catalog.searchPage", params)
+			assert.NotEmpty(t, got.Error, got.raw)
+		})
+	}
+	got := call(t, rig.r, "catalog.searchPage", map[string]any{"library": "c", "query": "q", "type": "tracks"})
+	assert.Contains(t, got.Error, "does not support")
+}
+
+func TestCatalogArtistReleasesKeepsTheSourceOrder(t *testing.T) {
+	rig := newCatalogRig(t)
+	got := call(t, rig.r, "catalog.artistReleases", map[string]any{"library": "a", "id": "ar"})
+	require.Empty(t, got.Error, got.raw)
+	var albums []source.Album
+	require.NoError(t, json.Unmarshal(got.Result, &albums))
+	require.Len(t, albums, 2)
+	assert.Equal(t, "new", albums[0].ID)
+	assert.Equal(t, "ar", rig.a.askedID)
+
+	got = call(t, rig.r, "catalog.artistReleases", map[string]any{"library": "c", "id": "ar"})
+	assert.Contains(t, got.Error, "does not support")
+}
+
+func TestCatalogHomeShelf(t *testing.T) {
+	rig := newCatalogRig(t)
+	got := call(t, rig.r, "catalog.homeShelf", map[string]any{"library": "a", "id": source.ShelfDiscover})
+	require.Empty(t, got.Error, got.raw)
+	assert.JSONEq(t, `{"id":"discover","title":"","items":[]}`, string(got.Result), "a shelf the account lacks is empty, not an error")
+
+	for name, params := range map[string]map[string]any{
+		"unknown id":    {"library": "a", "id": "listen-again"},
+		"no capability": {"library": "c", "id": source.ShelfMixes},
+	} {
+		got = call(t, rig.r, "catalog.homeShelf", params)
+		assert.NotEmpty(t, got.Error, name)
+	}
+}
+
+// The source hands out a cached shelf: annotating a reply must not write
+// into it, and artist items are annotated like the rest.
+func TestCatalogHomeShelfLeavesTheSourceShelfAlone(t *testing.T) {
+	rig := newCatalogRig(t)
+	shared := source.Shelf{ID: source.ShelfMixes, Items: []source.ShelfItem{
+		{Type: source.ItemAlbum, Album: &source.Album{ID: "al"}},
+		{Type: source.ItemArtist, Artist: &source.Artist{ID: "ar"}},
+	}}
+	rig.a.shelf = shared
+	stats := &countStats{}
+	rig.deps.Stats = stats
+	got := call(t, rig.r, "catalog.homeShelf", map[string]any{"library": "a", "id": source.ShelfMixes})
+	require.Empty(t, got.Error, got.raw)
+	assert.Equal(t, 1, stats.albums, "the album item is annotated")
+	assert.Equal(t, 1, stats.artists, "the artist item is annotated")
+	assert.NotSame(t, shared.Items[0].Album, stats.lastAlbum, "a copy was annotated")
+	assert.Zero(t, shared.Items[0].Album.PlayCount)
+}
+
+// countStats records what annotate was asked to annotate and stamps albums.
+type countStats struct {
+	albums, artists int
+	lastAlbum       *source.Album
+}
+
+func (c *countStats) Annotate(v any) {
+	switch x := v.(type) {
+	case *source.Album:
+		c.albums++
+		c.lastAlbum = x
+		x.PlayCount = 9
+	case *source.Artist:
+		c.artists++
+	}
 }

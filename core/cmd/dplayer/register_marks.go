@@ -54,9 +54,8 @@ func init() {
 					// In order, so the deferred write never misses a track change.
 					w.SetCurrent(playingPath(d, ref))
 				case ipc.TopicMarks:
-					m := data.(map[string]any)
-					ref := source.Ref{Library: m["library"].(string), ID: m["id"].(string)}
-					if m["kind"] != source.ItemTrack {
+					ref, fav, rating, ok := trackMark(data)
+					if !ok {
 						return
 					}
 					go func() {
@@ -64,8 +63,7 @@ func init() {
 							return
 						}
 						if it, ok := file(ref); ok {
-							_, it.Fields.Favorite = m["favorite"]
-							_, it.Fields.Rating = m["rating"]
+							it.Fields.Favorite, it.Fields.Rating = fav, rating
 							w.Enqueue(it)
 						} else {
 							log.Warnf("write marks: no file for track %s", ref.ID)
@@ -139,6 +137,21 @@ func registerMarkFiles(r *ipc.Registry, w func() *tagwrite.Writer, libs func() *
 			Params: []ipc.ParamSpec{ipc.Req("library", "")}},
 		ipc.MethodSpec{Name: "marks.fileStatus", Desc: "Pending tag writes, the running pass and the files skipped or failed", Read: true},
 	)
+}
+
+// trackMark is the track a marks event changed and which of its marks did;
+// ok is false for an album, an artist, the reset that names no item and a
+// sync's batch of "ids", which only server libraries send.
+func trackMark(data any) (ref source.Ref, favorite, rating, ok bool) {
+	m, _ := data.(map[string]any)
+	lib, _ := m["library"].(string)
+	id, _ := m["id"].(string)
+	if m["kind"] != source.ItemTrack || lib == "" || id == "" {
+		return source.Ref{}, false, false, false
+	}
+	_, favorite = m["favorite"]
+	_, rating = m["rating"]
+	return source.Ref{Library: lib, ID: id}, favorite, rating, true
 }
 
 // playingPath is the local file a track plays from, also for files opened

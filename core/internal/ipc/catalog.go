@@ -1,0 +1,438 @@
+package ipc
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/duxlabs-dev/dux-go/log"
+
+	"github.com/Conava/dux-player/core/internal/library"
+	"github.com/Conava/dux-player/core/internal/logtext"
+	"github.com/Conava/dux-player/core/internal/source"
+)
+
+// catalogTimeout bounds one source's answer; a search gives each library its own.
+const catalogTimeout = 30 * time.Second
+
+// homeShelfTimeout covers a Home shelf that reads many artist pages through
+// the service's rate limit.
+const homeShelfTimeout = 90 * time.Second
+
+const (
+	defaultCatalogSearch = 10
+	maxCatalogSearch     = 50
+	defaultRadioTracks   = 50
+)
+
+// RegisterCatalog adds the methods that open a source's online catalog,
+// recommendations, explore pages and radio.
+func RegisterCatalog(r *Registry, d *Deps) {
+	r.Group("catalog", func(ctx context.Context, w *ConnWriter, req Request) { handleCatalog(ctx, w, req, *d) },
+		MethodSpec{Name: "catalog.search", Desc: "Search the whole catalog of every library that has one", Params: []ParamSpec{Req("query", ""), Opt("limit", "per kind, 1-50, default 10")}, Read: true},
+		MethodSpec{Name: "catalog.searchPage", Desc: "One page of a library's catalog search for one kind", Params: []ParamSpec{Req("library", ""), Req("query", ""), Req("type", "tracks, albums, artists or playlists"), Opt("cursor", "cursor of the previous page, empty for the first")}, Read: true},
+		MethodSpec{Name: "catalog.artistReleases", Desc: "Every album, single and EP of an online artist, newest first", Params: []ParamSpec{Req("library", ""), Req("id", "artist id")}, Read: true},
+		MethodSpec{Name: "catalog.homeShelf", Desc: "One of Home's shelves for a library's account; empty when the account has none", Params: []ParamSpec{Req("library", ""), Req("id", "new-from-artists, mixes or discover")}, Read: true},
+		MethodSpec{Name: "catalog.album", Desc: "An album of a library's online catalog with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", "album id")}, Read: true},
+		MethodSpec{Name: "catalog.artist", Desc: "An artist of a library's online catalog: top tracks, album sections, related artists", Params: []ParamSpec{Req("library", ""), Req("id", "artist id")}, Read: true},
+		MethodSpec{Name: "catalog.artistAlbums", Desc: "The whole album section of an online artist", Params: []ParamSpec{Req("library", ""), Req("id", "artist id"), Req("section", "section id from catalog.artist")}, Read: true},
+		MethodSpec{Name: "catalog.playlist", Desc: "A playlist of a library's online catalog with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", "playlist id")}, Read: true},
+		MethodSpec{Name: "catalog.recommendations", Desc: "Suggested shelves for a library's account", Params: []ParamSpec{Req("library", "")}, Read: true},
+		MethodSpec{Name: "catalog.explore", Desc: "A library's explore page: charts, new releases, moods, genres", Params: []ParamSpec{Req("library", "")}, Read: true},
+		MethodSpec{Name: "catalog.category", Desc: "The shelves of one mood or genre of the explore page", Params: []ParamSpec{Req("library", ""), Req("id", "mood or genre id from catalog.explore")}, Read: true},
+		MethodSpec{Name: "catalog.radio", Desc: "A mix of tracks like a seed track, the seed first", Params: []ParamSpec{Req("library", ""), Req("id", "seed track id"), Opt("limit", "1-100, default 50")}, Read: true},
+	)
+}
+
+func handleCatalog(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
+	p := req.Params
+	if req.Method == "catalog.search" {
+		catalogSearch(ctx, w, req, deps)
+		return
+	}
+	lib := Str(p, "library")
+	if lib == "" {
+		w.RespondError(req.ID, "library is required")
+		return
+	}
+	if req.Method == "catalog.searchPage" {
+		catalogSearchPage(ctx, w, req, deps, lib)
+		return
+	}
+	id := source.Clean(Str(p, "id"))
+	if id == "" && req.Method != "catalog.recommendations" && req.Method != "catalog.explore" {
+		w.RespondError(req.ID, "id is required")
+		return
+	}
+	if req.Method == "catalog.homeShelf" {
+		catalogHomeShelf(ctx, w, req, deps, lib, id)
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, catalogTimeout)
+	defer cancel()
+	switch req.Method {
+	case "catalog.artistReleases":
+		c, err := Capability[source.ArtistReleases](deps.Libraries, lib, "artist releases")
+		if err != nil {
+			respondErr(w, req.ID, err)
+			return
+		}
+		albums, err := c.CatalogArtistReleases(ctx, id)
+		respond(w, req.ID, albumsReply(deps, albums), err)
+	case "catalog.album":
+		c, err := Capability[source.OnlineCatalog](deps.Libraries, lib, "an online catalog")
+		if err != nil {
+			respondErr(w, req.ID, err)
+			return
+		}
+		a, err := c.CatalogAlbum(ctx, id)
+		respond(w, req.ID, albumReply(deps, a), err)
+	case "catalog.artist":
+		c, err := Capability[source.OnlineCatalog](deps.Libraries, lib, "an online catalog")
+		if err != nil {
+			respondErr(w, req.ID, err)
+			return
+		}
+		page, err := c.CatalogArtist(ctx, id)
+		respond(w, req.ID, artistReply(deps, page), err)
+	case "catalog.artistAlbums":
+		section := source.Clean(Str(p, "section"))
+		if section == "" {
+			w.RespondError(req.ID, "section is required")
+			return
+		}
+		c, err := Capability[source.OnlineCatalog](deps.Libraries, lib, "an online catalog")
+		if err != nil {
+			respondErr(w, req.ID, err)
+			return
+		}
+		albums, err := c.CatalogArtistAlbums(ctx, id, section)
+		respond(w, req.ID, albumsReply(deps, albums), err)
+	case "catalog.playlist":
+		c, err := Capability[source.OnlineCatalog](deps.Libraries, lib, "an online catalog")
+		if err != nil {
+			respondErr(w, req.ID, err)
+			return
+		}
+		pl, err := c.CatalogPlaylist(ctx, id)
+		respond(w, req.ID, playlistReply(deps, pl), err)
+	case "catalog.recommendations":
+		rec, err := Capability[source.Recommendations](deps.Libraries, lib, "recommendations")
+		if err != nil {
+			respondErr(w, req.ID, err)
+			return
+		}
+		shelves, err := rec.Recommendations(ctx)
+		respond(w, req.ID, shelvesReply(deps, shelves), err)
+	case "catalog.explore":
+		ex, err := Capability[source.Explorer](deps.Libraries, lib, "an explore page")
+		if err != nil {
+			respondErr(w, req.ID, err)
+			return
+		}
+		page, err := ex.Explore(ctx)
+		respond(w, req.ID, exploreReply(deps, page), err)
+	case "catalog.category":
+		ex, err := Capability[source.Explorer](deps.Libraries, lib, "an explore page")
+		if err != nil {
+			respondErr(w, req.ID, err)
+			return
+		}
+		shelves, err := ex.ExploreCategory(ctx, id)
+		respond(w, req.ID, shelvesReply(deps, shelves), err)
+	case "catalog.radio":
+		limit, err := Int(p, "limit", defaultRadioTracks)
+		if err == nil && (limit < 1 || limit > source.MaxRadioTracks) {
+			err = fmt.Errorf("limit must be 1-%d", source.MaxRadioTracks)
+		}
+		if err != nil {
+			w.RespondError(req.ID, err.Error())
+			return
+		}
+		rd, err := Capability[source.Radio](deps.Libraries, lib, "radio")
+		if err != nil {
+			respondErr(w, req.ID, err)
+			return
+		}
+		tracks, err := rd.Radio(ctx, id, limit)
+		respond(w, req.ID, trackList(deps, tracks), err)
+	}
+}
+
+func catalogSearchPage(ctx context.Context, w *ConnWriter, req Request, deps Deps, lib string) {
+	p := req.Params
+	kind := Str(p, "type")
+	if !source.ValidCatalogKind(kind) {
+		w.RespondError(req.ID, "type must be tracks, albums, artists or playlists")
+		return
+	}
+	query := source.Clean(Str(p, "query"))
+	if query == "" {
+		w.RespondError(req.ID, "query is required")
+		return
+	}
+	c, err := Capability[source.CatalogPager](deps.Libraries, lib, "paged search")
+	if err != nil {
+		respondErr(w, req.ID, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, catalogTimeout)
+	defer cancel()
+	page, err := c.CatalogSearchPage(ctx, query, kind, Str(p, "cursor"))
+	if err != nil {
+		respondErr(w, req.ID, err)
+		return
+	}
+	var items any
+	switch kind {
+	case source.CatalogTracks:
+		items = trackList(deps, page.Tracks)
+	case source.CatalogAlbums:
+		items = albumsReply(deps, page.Albums)
+	case source.CatalogArtists:
+		items = artistsReply(deps, page.Artists)
+	default:
+		items = playlistsReply(deps, page.Playlists)
+	}
+	w.Respond(req.ID, map[string]any{"library": lib, "type": kind, "cursor": page.Cursor, "items": items})
+}
+
+func catalogHomeShelf(ctx context.Context, w *ConnWriter, req Request, deps Deps, lib, id string) {
+	if !source.ValidHomeShelf(id) {
+		w.RespondError(req.ID, "id must be new-from-artists, mixes or discover")
+		return
+	}
+	c, err := Capability[source.HomeShelves](deps.Libraries, lib, "home shelves")
+	if err != nil {
+		respondErr(w, req.ID, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, homeShelfTimeout)
+	defer cancel()
+	shelf, err := c.HomeShelf(ctx, id)
+	if err != nil {
+		respondErr(w, req.ID, err)
+		return
+	}
+	w.Respond(req.ID, shelvesReply(deps, []source.Shelf{shelf})[0])
+}
+
+// searchEntry is one library's part of a catalog search. A failure carries
+// Error and Code instead of the results.
+type searchEntry struct {
+	Library string `json:"library"`
+	*source.CatalogResult
+	Error string `json:"error,omitempty"`
+	Code  string `json:"code,omitempty"`
+}
+
+func catalogSearch(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
+	p := req.Params
+	query := source.Clean(Str(p, "query"))
+	if query == "" {
+		w.RespondError(req.ID, "query is required")
+		return
+	}
+	limit, err := Int(p, "limit", defaultCatalogSearch)
+	if err == nil && (limit < 1 || limit > maxCatalogSearch) {
+		err = fmt.Errorf("limit must be 1-%d", maxCatalogSearch)
+	}
+	if err != nil {
+		w.RespondError(req.ID, err.Error())
+		return
+	}
+	srcs, err := deps.Libraries.Working(ctx)
+	if err != nil {
+		respondErr(w, req.ID, err)
+		return
+	}
+	var capable []source.Source
+	for _, src := range srcs {
+		if _, ok := src.(source.OnlineCatalog); ok {
+			capable = append(capable, src)
+		}
+	}
+	entries := make([]searchEntry, len(capable))
+	var wg sync.WaitGroup
+	for i, src := range capable {
+		wg.Go(func() {
+			sctx, cancel := context.WithTimeout(ctx, catalogTimeout)
+			defer cancel()
+			id := src.Library().ID
+			res, err := src.(source.OnlineCatalog).CatalogSearch(sctx, query, limit)
+			if err != nil {
+				log.Infof("catalog search in %s: %s", id, logtext.Clean(err.Error()))
+				msg, code := errorReason(err)
+				entries[i] = searchEntry{Library: id, Error: msg, Code: code}
+				return
+			}
+			res = resultReply(deps, res)
+			entries[i] = searchEntry{Library: id, CatalogResult: &res}
+		})
+	}
+	wg.Wait()
+	w.Respond(req.ID, entries)
+}
+
+// The reply helpers annotate copies: a source may hand out values it caches.
+
+func resultReply(deps Deps, r source.CatalogResult) source.CatalogResult {
+	r.Artists = artistsReply(deps, r.Artists)
+	r.Albums = albumsReply(deps, r.Albums)
+	r.Tracks = trackList(deps, r.Tracks)
+	r.Playlists = playlistsReply(deps, r.Playlists)
+	return r
+}
+
+func artistReply(deps Deps, a source.ArtistPage) source.ArtistPage {
+	a.TopTracks = trackList(deps, a.TopTracks)
+	annotate(deps, &a.Artist)
+	a.Related = artistsReply(deps, a.Related)
+	a.Sections = slices.Clone(orEmpty(a.Sections))
+	for i := range a.Sections {
+		a.Sections[i].Albums = albumsReply(deps, a.Sections[i].Albums)
+	}
+	return a
+}
+
+func albumReply(deps Deps, a source.Album) source.Album {
+	a.Tracks = slices.Clone(a.Tracks)
+	annotate(deps, &a)
+	return a
+}
+
+func playlistReply(deps Deps, pl source.Playlist) source.Playlist {
+	pl.Tracks = slices.Clone(pl.Tracks)
+	annotate(deps, &pl)
+	return pl
+}
+
+func albumsReply(deps Deps, albums []source.Album) []source.Album {
+	albums = slices.Clone(orEmpty(albums))
+	for i := range albums {
+		albums[i].Tracks = slices.Clone(albums[i].Tracks)
+	}
+	annotate(deps, &albums)
+	return albums
+}
+
+func trackList(deps Deps, tracks []source.Track) []source.Track {
+	tracks = slices.Clone(orEmpty(tracks))
+	annotate(deps, &tracks)
+	return tracks
+}
+
+func artistsReply(deps Deps, artists []source.Artist) []source.Artist {
+	artists = slices.Clone(orEmpty(artists))
+	annotate(deps, &artists)
+	return artists
+}
+
+func playlistsReply(deps Deps, playlists []source.Playlist) []source.Playlist {
+	playlists = slices.Clone(orEmpty(playlists))
+	for i := range playlists {
+		playlists[i] = playlistReply(deps, playlists[i])
+	}
+	return playlists
+}
+
+// shelvesReply copies the shelves, since the source hands out cached ones,
+// and asks for the favorite overlay once for all of them.
+func shelvesReply(deps Deps, shelves []source.Shelf) []source.Shelf {
+	shelves = slices.Clone(orEmpty(shelves))
+	for i := range shelves {
+		items := slices.Clone(orEmpty(shelves[i].Items))
+		for j := range items {
+			it := &items[j]
+			switch {
+			case it.Track != nil:
+				t := *it.Track
+				it.Track = &t
+				annotateStats(deps, it.Track)
+			case it.Album != nil:
+				a := *it.Album
+				a.Tracks = slices.Clone(a.Tracks)
+				it.Album = &a
+				annotateStats(deps, it.Album)
+			case it.Playlist != nil:
+				pl := *it.Playlist
+				pl.Tracks = slices.Clone(pl.Tracks)
+				it.Playlist = &pl
+				annotateStats(deps, it.Playlist)
+			case it.Artist != nil:
+				ar := *it.Artist
+				it.Artist = &ar
+				annotateStats(deps, it.Artist)
+			}
+		}
+		shelves[i].Items = items
+	}
+	deps.Libraries.OverlayFavorites(deps.Ctx, &shelves)
+	return shelves
+}
+
+func exploreReply(deps Deps, e source.ExplorePage) source.ExplorePage {
+	e.Charts = shelvesReply(deps, e.Charts)
+	e.NewReleases = albumsReply(deps, e.NewReleases)
+	e.Moods = orEmpty(e.Moods)
+	e.Genres = orEmpty(e.Genres)
+	return e
+}
+
+// orEmpty keeps a list an array in the reply.
+func orEmpty[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+// errorCoder is an error that names itself for the UI, like source.CodeError.
+type errorCoder interface{ ErrorCode() string }
+
+// errorReason is the plain-English message and the code of err, the code
+// empty when the UI has none to word. It names the same codes as Reply and
+// adds the code a source gives its own errors.
+func errorReason(err error) (message, code string) {
+	var c errorCoder
+	var d library.Detailed
+	var r library.Reason
+	switch {
+	case errors.As(err, &c):
+		return source.Clean(err.Error()), c.ErrorCode()
+	case errors.As(err, &d):
+		return d.Message, d.Code
+	case errors.As(err, &r):
+		return r.Message, r.Code
+	case errors.Is(err, source.ErrNotFound):
+		return err.Error(), library.CodeNotFound
+	}
+	return source.Clean(err.Error()), ""
+}
+
+// respond answers v, or err.
+func respond(w *ConnWriter, id int, v any, err error) {
+	if err != nil {
+		respondErr(w, id, err)
+		return
+	}
+	w.Respond(id, v)
+}
+
+// respondErr answers err with its code; a plain error has none.
+func respondErr(w *ConnWriter, id int, err error) {
+	var d library.Detailed
+	if errors.As(err, &d) {
+		Reply(w, id)(nil, err)
+		return
+	}
+	message, code := errorReason(err)
+	if code == "" {
+		w.RespondError(id, err.Error())
+		return
+	}
+	_ = w.WriteResponse(codedError{ID: id, Error: message, Code: code})
+}

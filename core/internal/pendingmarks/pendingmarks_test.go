@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -85,7 +87,7 @@ func TestQueuedMarksMergeAndFlush(t *testing.T) {
 			}
 			q = Open(path)
 			var sent []Change
-			q.Flush(context.Background(), tt.online, func(_ context.Context, c Change) error {
+			q.Flush(context.Background(), func() map[string]bool { return tt.online }, func(_ context.Context, c Change) error {
 				if tt.during != nil && len(sent) == 0 {
 					require.NoError(t, q.Add(*tt.during))
 				}
@@ -117,7 +119,7 @@ func TestDropLibrary(t *testing.T) {
 		require.NoError(t, q.Add(c))
 	}
 	var sent []string
-	q.Flush(context.Background(), map[string]bool{"old": true}, func(_ context.Context, c Change) error {
+	q.Flush(context.Background(), func() map[string]bool { return map[string]bool{"old": true} }, func(_ context.Context, c Change) error {
 		sent = append(sent, c.ID)
 		q.DropLibrary("old")
 		return nil
@@ -128,4 +130,72 @@ func TestDropLibrary(t *testing.T) {
 	q.DropLibrary("old")
 	reopened := Open(path)
 	require.False(t, reopened.Has("old", "track", "4"))
+}
+
+// A flush started while another one sends returns only after the changes
+// queued before it went out, the one added during the first flush too.
+func TestASecondFlushWaitsForTheRunningOne(t *testing.T) {
+	q := Open(filepath.Join(t.TempDir(), FileName))
+	require.NoError(t, q.Add(Change{Library: "s", Kind: "track", ID: "1", Favorite: fav(true)}))
+	online := map[string]bool{"s": true}
+	entered, release := make(chan struct{}), make(chan struct{})
+	first := make(chan struct{})
+	go func() {
+		defer close(first)
+		q.Flush(context.Background(), func() map[string]bool { return online }, func(context.Context, Change) error {
+			close(entered)
+			<-release
+			return nil
+		})
+	}()
+	<-entered
+	require.NoError(t, q.Add(Change{Library: "s", Kind: "track", ID: "2", Favorite: fav(true)}))
+
+	// Library t appears while the second flush waits and gets a change.
+	var tAdded atomic.Bool
+	var sent []string
+	second := make(chan struct{})
+	go func() {
+		defer close(second)
+		q.Flush(context.Background(), func() map[string]bool {
+			return map[string]bool{"s": true, "t": tAdded.Load()}
+		}, func(_ context.Context, c Change) error {
+			sent = append(sent, c.ID)
+			return nil
+		})
+	}()
+	select {
+	case <-second:
+		t.Fatal("the second flush returned while the first was sending")
+	case <-time.After(50 * time.Millisecond):
+	}
+	require.NoError(t, q.Add(Change{Library: "t", Kind: "track", ID: "3", Favorite: fav(true)}))
+	tAdded.Store(true)
+	close(release)
+	<-first
+	<-second
+	require.ElementsMatch(t, []string{"2", "3"}, sent)
+	require.Zero(t, q.Len())
+}
+
+// Waiting for a running flush ends with the caller's context.
+func TestAWaitingFlushStopsWithItsContext(t *testing.T) {
+	q := Open(filepath.Join(t.TempDir(), FileName))
+	require.NoError(t, q.Add(Change{Library: "s", Kind: "track", ID: "1", Favorite: fav(true)}))
+	entered, release := make(chan struct{}), make(chan struct{})
+	defer close(release)
+	go q.Flush(context.Background(), func() map[string]bool { return map[string]bool{"s": true} }, func(context.Context, Change) error {
+		close(entered)
+		<-release
+		return nil
+	})
+	<-entered
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	called := false
+	q.Flush(ctx, func() map[string]bool { return map[string]bool{"s": true} }, func(context.Context, Change) error {
+		called = true
+		return nil
+	})
+	require.False(t, called)
 }

@@ -122,7 +122,7 @@ func handleMarks(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	switch req.Method {
 	case "marks.setFavorite":
 		var f source.Favorites
-		if f, err = Capability[source.Favorites](deps.Libraries, lib, "favorites"); err == nil {
+		if f, err = deps.Libraries.FavoritesFor(lib); err == nil {
 			fav := params.BoolLoose(p, "favorite")
 			err = f.SetFavorite(ctx, kind, id, fav)
 			event["favorite"] = fav
@@ -202,14 +202,17 @@ func FlushMarks(ctx context.Context, deps Deps) {
 	if deps.Marks == nil || deps.Marks.Len() == 0 {
 		return
 	}
-	infos, err := deps.Libraries.List(ctx)
-	if err != nil {
-		log.Warnf("send queued marks: %v", err)
-		return
-	}
-	online := make(map[string]bool, len(infos))
-	for _, info := range infos {
-		online[info.ID] = info.Available
+	online := func() map[string]bool {
+		infos, err := deps.Libraries.List(ctx)
+		if err != nil {
+			log.Warnf("send queued marks: %v", err)
+			return nil
+		}
+		libs := make(map[string]bool, len(infos))
+		for _, info := range infos {
+			libs[info.ID] = info.Available
+		}
+		return libs
 	}
 	deps.Marks.Flush(ctx, online, func(ctx context.Context, c pendingmarks.Change) error {
 		err := sendMark(ctx, deps, c)
@@ -227,7 +230,7 @@ func sendMark(ctx context.Context, deps Deps, c pendingmarks.Change) error {
 	defer cancel()
 	event := map[string]any{"library": c.Library, "kind": c.Kind, "id": c.ID}
 	if c.Favorite != nil {
-		f, err := Capability[source.Favorites](deps.Libraries, c.Library, "favorites")
+		f, err := deps.Libraries.FavoritesFor(c.Library)
 		if err == nil {
 			err = f.SetFavorite(ctx, c.Kind, c.ID, *c.Favorite)
 		}

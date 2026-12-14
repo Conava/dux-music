@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"sync/atomic"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
@@ -48,16 +47,17 @@ type key struct{ library, kind, id string }
 func (c Change) key() key { return key{c.Library, c.Kind, c.ID} }
 
 type Queue struct {
-	path     string
-	mu       sync.Mutex
-	items    map[key]Change
-	seq      uint64
-	flushing atomic.Bool
+	path  string
+	mu    sync.Mutex
+	items map[key]Change
+	seq   uint64
+	// busy holds one token while a flush runs.
+	busy chan struct{}
 }
 
 // Open loads the queue; a file it can't read is set aside, not overwritten.
 func Open(path string) *Queue {
-	q := &Queue{path: path, items: map[key]Change{}}
+	q := &Queue{path: path, items: map[key]Change{}, busy: make(chan struct{}, 1)}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return q
@@ -136,17 +136,27 @@ func (q *Queue) DropLibrary(library string) {
 }
 
 // Flush sends the changes of the libraries online says are available and
-// drops those of libraries that no longer exist. A failure leaves the rest
-// of that library for the next flush. send runs without the lock.
-func (q *Queue) Flush(ctx context.Context, online map[string]bool, send func(context.Context, Change) error) {
-	if !q.flushing.CompareAndSwap(false, true) {
+// drops those of libraries that no longer exist. online runs once the flush
+// holds its turn, so a wait for a running flush can't leave it stale; nil
+// means the libraries are unknown and nothing happens. A failure leaves the
+// rest of that library for the next flush. send runs without the lock. A
+// flush already running is waited for, until ctx ends, so the changes queued
+// before the call are sent when it returns.
+func (q *Queue) Flush(ctx context.Context, online func() map[string]bool, send func(context.Context, Change) error) {
+	select {
+	case q.busy <- struct{}{}:
+	case <-ctx.Done():
 		return
 	}
-	defer q.flushing.Store(false)
+	defer func() { <-q.busy }()
+	libs := online()
+	if libs == nil {
+		return
+	}
 	q.mu.Lock()
 	var todo []Change
 	for k, c := range q.items {
-		available, known := online[c.Library]
+		available, known := libs[c.Library]
 		switch {
 		case !known:
 			delete(q.items, k)

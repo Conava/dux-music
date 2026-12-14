@@ -107,3 +107,11 @@ func TestPlayFolderSkipsUnreadableFiles(t *testing.T) {
 	r = play(empty)
 	assert.Contains(t, r.Error, "no audio files in these folders")
 }
+
+// The UI plays a radio from its seed track and names the origin.
+func TestOriginParamAcceptsRadio(t *testing.T) {
+	o, ok, err := originParam(map[string]any{"origin": map[string]any{"kind": "radio", "library": "yt", "id": "seed", "name": "Song"}})
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, player.Origin{Kind: "radio", Library: "yt", ID: "seed", Name: "Song"}, o)
+}
