@@ -187,12 +187,23 @@ func (c *Client) Continue(ctx context.Context, token string) (Node, error) {
 
 // BrowseAnon loads a public page without the session, so the account's history stays untouched.
 func (c *Client) BrowseAnon(ctx context.Context, browseID, params string) (Node, error) {
-	return c.Post(ctx, "browse", BrowseBody(browseID, params), AuthNever)
+	return c.post(ctx, "browse", BrowseBody(browseID, params), AuthNever, c.opts.Lang)
 }
 
 // ContinueAnon is Continue without the session.
 func (c *Client) ContinueAnon(ctx context.Context, token string) (Node, error) {
-	return c.Post(ctx, "browse", map[string]any{"continuation": token}, AuthNever)
+	return c.post(ctx, "browse", map[string]any{"continuation": token}, AuthNever, c.opts.Lang)
+}
+
+// BrowseAnonEnglish is BrowseAnon with hl=en, for pages read only for numbers
+// ("1.2B plays") that other languages spell as words the parser doesn't know.
+func (c *Client) BrowseAnonEnglish(ctx context.Context, browseID, params string) (Node, error) {
+	return c.post(ctx, "browse", BrowseBody(browseID, params), AuthNever, "en")
+}
+
+// ContinueAnonEnglish is ContinueAnon with hl=en.
+func (c *Client) ContinueAnonEnglish(ctx context.Context, token string) (Node, error) {
+	return c.post(ctx, "browse", map[string]any{"continuation": token}, AuthNever, "en")
 }
 
 // Search runs a catalog search without the session, as a signed-in search
@@ -242,6 +253,10 @@ func (c *Client) Account(ctx context.Context) (Account, error) {
 // Post sends one InnerTube request and decodes the reply. A 429 is retried once after
 // Retry-After (at most a minute).
 func (c *Client) Post(ctx context.Context, endpoint string, body map[string]any, auth Auth) (Node, error) {
+	return c.post(ctx, endpoint, body, auth, c.opts.Lang)
+}
+
+func (c *Client) post(ctx context.Context, endpoint string, body map[string]any, auth Auth, lang string) (Node, error) {
 	signed := false
 	if auth != AuthNever {
 		signed = c.SignedIn()
@@ -249,7 +264,7 @@ func (c *Client) Post(ctx context.Context, endpoint string, body map[string]any,
 	if auth == AuthRequired && !signed {
 		return Node{}, ErrSignedOut
 	}
-	payload, err := json.Marshal(c.withContext(body, signed))
+	payload, err := json.Marshal(c.withContext(body, signed, lang))
 	if err != nil {
 		return Node{}, errors.New("couldn't build the request")
 	}
@@ -267,7 +282,7 @@ func (c *Client) Post(ctx context.Context, endpoint string, body map[string]any,
 	}
 }
 
-func (c *Client) withContext(body map[string]any, signed bool) map[string]any {
+func (c *Client) withContext(body map[string]any, signed bool, lang string) map[string]any {
 	out := make(map[string]any, len(body)+1)
 	for k, v := range body {
 		out[k] = v
@@ -276,7 +291,7 @@ func (c *Client) withContext(body map[string]any, signed bool) map[string]any {
 		"client": map[string]any{
 			"clientName":    "WEB_REMIX",
 			"clientVersion": clientVersion,
-			"hl":            c.opts.Lang,
+			"hl":            lang,
 			"platform":      "DESKTOP",
 			"userAgent":     c.opts.UserAgent,
 			"originalUrl":   origin + "/",

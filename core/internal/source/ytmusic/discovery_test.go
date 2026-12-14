@@ -26,6 +26,10 @@ type discTube struct {
 	routes map[string]string
 	mu     sync.Mutex
 	hits   []string
+	// gate, when set, runs after a request is recorded and before it answers.
+	gate func(key string)
+	// localize rewrites the body of requests that ask for a language other than English.
+	localize *strings.Replacer
 }
 
 func (f *discTube) key(endpoint string, body map[string]any) string {
@@ -51,22 +55,33 @@ func (f *discTube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	k := f.key(strings.TrimPrefix(r.URL.Path, "/youtubei/v1/"), body)
+	hl := "en"
+	if cl, ok := body["context"].(map[string]any); ok {
+		if c, ok := cl["client"].(map[string]any); ok {
+			hl, _ = c["hl"].(string)
+		}
+	}
 	f.mu.Lock()
 	f.hits = append(f.hits, k)
 	f.mu.Unlock()
+	if f.gate != nil {
+		f.gate(k)
+	}
 	route, ok := f.routes[k]
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	if strings.HasPrefix(route, "{") {
-		_, _ = w.Write([]byte(route))
-		return
+	data := []byte(route)
+	if !strings.HasPrefix(route, "{") {
+		var err error
+		if data, err = os.ReadFile(filepath.Join("testdata", route)); err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
 	}
-	data, err := os.ReadFile(filepath.Join("testdata", route))
-	if err != nil {
-		http.Error(w, err.Error(), 500)
-		return
+	if hl != "en" && f.localize != nil {
+		data = []byte(f.localize.Replace(string(data)))
 	}
 	_, _ = w.Write(data)
 }
@@ -96,10 +111,17 @@ func (r *discRemembered) add(t []source.Track) {
 
 func newTestDiscovery(t *testing.T, routes map[string]string) (*discovery, *discTube, *discRemembered) {
 	t.Helper()
-	f := &discTube{routes: routes}
+	return newTestDiscoveryIn(t, routes, "", nil)
+}
+
+// newTestDiscoveryIn is newTestDiscovery with a client in lang whose
+// non-English replies are rewritten by localize.
+func newTestDiscoveryIn(t *testing.T, routes map[string]string, lang string, localize *strings.Replacer) (*discovery, *discTube, *discRemembered) {
+	t.Helper()
+	f := &discTube{routes: routes, localize: localize}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
-	c, err := innertube.New(innertube.Options{Base: srv.URL})
+	c, err := innertube.New(innertube.Options{Base: srv.URL, Lang: lang})
 	require.NoError(t, err)
 	rem := &discRemembered{}
 	d := newDiscovery(c, rem.add)

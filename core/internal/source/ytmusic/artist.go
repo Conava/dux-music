@@ -1,10 +1,12 @@
 package ytmusic
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Conava/dux-player/core/internal/source"
 	"github.com/Conava/dux-player/core/internal/source/ytmusic/innertube"
@@ -17,9 +19,20 @@ const (
 	sectionAlbums     = 500
 	discographyPrefix = "MPAD"
 	playlistPrefix    = "VL"
+
+	// songsParams opens an artist's songs playlist as its Top songs link
+	// does. maxArtistSongs and songPages bound one read of that list,
+	// songsBudget its time, as it outlives the request that started it.
+	songsParams    = "ggMCCAI%3D"
+	maxArtistSongs = 1000
+	songPages      = 10
+	songsBudget    = 30 * time.Second
 )
 
-var _ source.ArtistReleases = (*discovery)(nil)
+var (
+	_ source.ArtistReleases = (*discovery)(nil)
+	_ source.ArtistSongs    = (*discovery)(nil)
+)
 
 // releaseType is the Album.ReleaseType of an item kind; singles include EPs.
 func releaseType(k innertube.ItemKind) string {
@@ -53,13 +66,15 @@ func (d *discovery) parseArtist(id string, n innertube.Node) (source.ArtistPage,
 	if name == "" {
 		return source.ArtistPage{}, errors.New("artist not found")
 	}
+	sub := h.First("subscribeButtonRenderer")
 	page := source.ArtistPage{
 		Artist: source.Artist{
-			Library:  d.library,
-			ID:       id,
-			Name:     name,
-			CoverID:  innertube.Thumbnail(h.Get("thumbnail")),
-			Favorite: h.First("subscribeButtonRenderer").Get("subscribed").Bool(),
+			Library:     d.library,
+			ID:          id,
+			Name:        name,
+			CoverID:     innertube.Thumbnail(h.Get("thumbnail")),
+			Favorite:    sub.Get("subscribed").Bool(),
+			Subscribers: innertube.ParseCount(sub.Get("shortSubscriberCountText").Runs()),
 		},
 		TopTracks: []source.Track{},
 		Sections:  []source.ArtistSection{},
@@ -75,8 +90,10 @@ func (d *discovery) parseArtist(id string, n innertube.Node) (source.ArtistPage,
 				continue
 			}
 			for _, row := range shelf.Get("contents").Arr() {
-				if lt, ok := innertube.TrackFromListItem(row.Get("musicResponsiveListItemRenderer")); ok && !isPodcastRow(row) {
+				r := row.Get("musicResponsiveListItemRenderer")
+				if lt, ok := innertube.TrackFromListItem(r); ok && !isPodcastRow(row) {
 					if t := d.track(lt); d.validTrack(t, lt.Greyed) {
+						t.Plays = playCount(r)
 						page.TopTracks = append(page.TopTracks, t)
 					}
 				}
@@ -214,12 +231,23 @@ func isBy(a source.Album, artistID string) bool {
 }
 
 // CatalogArtistReleases lists every album, single and EP of an artist,
-// newest first. A section that fails fails the call, so a partial
-// discography never passes for the whole one.
-func (d *discovery) CatalogArtistReleases(ctx context.Context, artistID string) ([]source.Album, error) {
+// newest first or popular.
+func (d *discovery) CatalogArtistReleases(ctx context.Context, artistID, sort string) ([]source.Album, error) {
 	if !catalogID(artistID) {
 		return nil, errors.New("invalid artist id")
 	}
+	switch sort {
+	case source.SortNewest:
+		return d.releases(ctx, artistID)
+	case source.SortPopular:
+		return d.popularReleases(ctx, artistID)
+	}
+	return nil, errors.New("unknown sort")
+}
+
+// releases are the artist's releases newest first. A section that fails
+// fails the call, so a partial discography never passes for the whole one.
+func (d *discovery) releases(ctx context.Context, artistID string) ([]source.Album, error) {
 	return cachedLoad(d, "releases|"+artistID, func() ([]source.Album, error) {
 		page, err := d.CatalogArtist(ctx, artistID)
 		if err != nil {
@@ -241,17 +269,196 @@ func (d *discovery) CatalogArtistReleases(ctx context.Context, artistID string) 
 				}
 			}
 		}
-		slices.SortStableFunc(out, func(a, b source.Album) int {
-			switch {
-			case a.Year == b.Year:
-				return 0
-			case a.Year == 0:
-				return 1
-			case b.Year == 0:
-				return -1
-			}
-			return b.Year - a.Year
-		})
+		slices.SortStableFunc(out, func(a, b source.Album) int { return newestFirst(a.Year, b.Year) })
 		return out, nil
 	})
+}
+
+// popularReleases orders the releases by the summed plays of the artist's
+// songs on each; YouTube Music has no popularity of its own for a release.
+// Releases without such plays follow, newest first.
+func (d *discovery) popularReleases(ctx context.Context, artistID string) ([]source.Album, error) {
+	rel, err := d.releases(ctx, artistID)
+	if err != nil {
+		return nil, err
+	}
+	songs, err := d.artistSongs(ctx, artistID)
+	if err != nil {
+		return nil, err
+	}
+	plays := map[string]int64{}
+	for _, t := range songs {
+		plays[t.AlbumID] += t.Plays
+	}
+	out := slices.Clone(rel)
+	slices.SortStableFunc(out, func(a, b source.Album) int { return cmp.Compare(plays[b.ID], plays[a.ID]) })
+	return out, nil
+}
+
+// newestFirst orders years newest first, unknown (0) ones last.
+func newestFirst(a, b int) int {
+	switch {
+	case a == b:
+		return 0
+	case a == 0:
+		return 1
+	case b == 0:
+		return -1
+	}
+	return b - a
+}
+
+// CatalogArtistSongs serves a page of the artist's songs list in the
+// sort's order. The list is read once and kept like the other catalog
+// pages, so the order holds while the pages load.
+func (d *discovery) CatalogArtistSongs(ctx context.Context, artistID, sort string, offset, limit int) ([]source.Track, int, error) {
+	switch {
+	case !catalogID(artistID):
+		return nil, 0, errors.New("invalid artist id")
+	case sort != source.SortNewest && sort != source.SortPlays:
+		return nil, 0, errors.New("unknown sort")
+	case offset < 0:
+		return nil, 0, errors.New("invalid cursor")
+	case limit < 1:
+		return nil, 0, errors.New("invalid page size")
+	}
+	songs, err := d.sortedSongs(ctx, artistID, sort)
+	if err != nil {
+		return nil, 0, err
+	}
+	if offset > len(songs) {
+		return nil, 0, errors.New("invalid cursor")
+	}
+	end := offset + min(limit, len(songs)-offset)
+	page := slices.Clone(songs[offset:end])
+	d.keep(page)
+	if end == len(songs) {
+		return page, -1, nil
+	}
+	return page, end, nil
+}
+
+// sortedSongs is the artist's songs list in the sort's order. The songs
+// carry no year: newest takes each one's from the artist's releases.
+func (d *discovery) sortedSongs(ctx context.Context, artistID, sort string) ([]source.Track, error) {
+	songs, err := d.artistSongs(ctx, artistID)
+	if err != nil {
+		return nil, err
+	}
+	out := slices.Clone(songs)
+	if sort == source.SortPlays {
+		slices.SortStableFunc(out, func(a, b source.Track) int { return cmp.Compare(b.Plays, a.Plays) })
+		return out, nil
+	}
+	rel, err := d.releases(ctx, artistID)
+	if err != nil {
+		return nil, err
+	}
+	years := make(map[string]int, len(rel))
+	for _, a := range rel {
+		years[a.ID] = a.Year
+	}
+	for i := range out {
+		if out[i].Year == 0 {
+			out[i].Year = years[out[i].AlbumID]
+		}
+	}
+	slices.SortStableFunc(out, func(a, b source.Track) int { return newestFirst(a.Year, b.Year) })
+	return out, nil
+}
+
+// songsRead is a read of an artist's songs list that concurrent callers share.
+type songsRead struct {
+	done   chan struct{}
+	tracks []source.Track
+	err    error
+}
+
+// artistSongs is the artist's songs list in playlist order, read at most
+// once per discoveryTTL: callers that miss together wait for one read.
+func (d *discovery) artistSongs(ctx context.Context, artistID string) ([]source.Track, error) {
+	key := "songs|" + artistID
+	d.mu.Lock()
+	if e, ok := d.cache[key]; ok && d.now().Sub(e.at) < discoveryTTL {
+		if songs, isList := e.val.([]source.Track); isList {
+			d.mu.Unlock()
+			return songs, nil
+		}
+	}
+	r := d.songReads[artistID]
+	if r == nil {
+		r = &songsRead{done: make(chan struct{})}
+		if d.songReads == nil {
+			d.songReads = map[string]*songsRead{}
+		}
+		d.songReads[artistID] = r
+		go d.runSongsRead(ctx, artistID, r)
+	}
+	d.mu.Unlock()
+	select {
+	case <-r.done:
+		return r.tracks, r.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// runSongsRead keeps the first caller's context values but not its
+// cancellation, so one caller giving up doesn't fail the others.
+func (d *discovery) runSongsRead(ctx context.Context, artistID string, r *songsRead) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), songsBudget)
+	defer cancel()
+	tracks, err := d.readArtistSongs(ctx, artistID)
+	if err == nil {
+		d.store("songs|"+artistID, tracks)
+	}
+	d.mu.Lock()
+	delete(d.songReads, artistID)
+	d.mu.Unlock()
+	r.tracks, r.err = tracks, err
+	close(r.done)
+}
+
+// readArtistSongs reads the playlist behind the artist's Top songs, up to
+// maxArtistSongs songs in songPages requests. A failed continuation fails
+// the read, so a cut-short list never passes for the whole one.
+func (d *discovery) readArtistSongs(ctx context.Context, artistID string) ([]source.Track, error) {
+	artist, err := d.CatalogArtist(ctx, artistID)
+	if err != nil {
+		return nil, err
+	}
+	out := []source.Track{}
+	if artist.SongsID == "" {
+		return out, nil
+	}
+	n, err := d.c.BrowseAnonEnglish(ctx, playlistPrefix+artist.SongsID, songsParams)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for page := 1; ; page++ {
+		rows, next := shelfRows(n)
+		for _, row := range rows {
+			r := row.Get("musicResponsiveListItemRenderer")
+			lt, ok := innertube.TrackFromListItem(r)
+			if !ok || isPodcastRow(row) {
+				continue
+			}
+			t := d.track(lt)
+			if !d.validTrack(t, lt.Greyed) || seen[t.ID] {
+				continue
+			}
+			seen[t.ID] = true
+			t.Plays = playCount(r)
+			if out = append(out, t); len(out) == maxArtistSongs {
+				return out, nil
+			}
+		}
+		if next == "" || page >= songPages {
+			return out, nil
+		}
+		if n, err = d.c.ContinueAnonEnglish(ctx, next); err != nil {
+			return nil, err
+		}
+	}
 }

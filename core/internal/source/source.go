@@ -91,6 +91,9 @@ type Track struct {
 	// word (library.Code*).
 	Unavailable     string `json:"unavailable,omitempty"`
 	UnavailableCode string `json:"unavailableCode,omitempty"`
+	// Plays is the service's own play count of the track, apart from
+	// PlayCount; 0 when the service doesn't say.
+	Plays int64 `json:"plays,omitempty"`
 }
 
 // ReplayGain values in dB; nil when unknown.
@@ -109,6 +112,8 @@ type Artist struct {
 	CoverID    string `json:"coverId,omitempty"`
 	Favorite   bool   `json:"favorite"`
 	Rating     int    `json:"rating"`
+	// Subscribers is the service's subscriber count; 0 when it doesn't say.
+	Subscribers int64 `json:"subscribers,omitempty"`
 }
 
 // Release types of Album.ReleaseType; singles include EPs.
@@ -582,9 +587,25 @@ type CatalogPager interface {
 	CatalogSearchPage(ctx context.Context, query, kind, cursor string) (CatalogPage, error)
 }
 
-// ArtistReleases lists every album, single and EP of an artist, newest first.
+// Orders of an artist's songs (SortNewest, SortPlays) and releases
+// (SortNewest, SortPopular).
+const (
+	SortNewest  = "newest"
+	SortPlays   = "plays"
+	SortPopular = "popular"
+)
+
+// ArtistReleases lists every album, single and EP of an artist: newest
+// first, or popular, by the plays of the artist's songs on each release.
 type ArtistReleases interface {
-	CatalogArtistReleases(ctx context.Context, artistID string) ([]Album, error)
+	CatalogArtistReleases(ctx context.Context, artistID, sort string) ([]Album, error)
+}
+
+// ArtistSongs pages through all songs of an artist, newest first or by
+// plays. next is the offset of the following page, -1 after the last one;
+// an offset past the end is an error.
+type ArtistSongs interface {
+	CatalogArtistSongs(ctx context.Context, artistID, sort string, offset, limit int) (songs []Track, next int, err error)
 }
 
 // Ids of the Home shelves of HomeShelves.
@@ -732,6 +753,7 @@ const (
 	CapCatalogPages    = "catalogPages"    // CatalogPager: paged catalog search per kind
 	CapArtistReleases  = "artistReleases"  // ArtistReleases: all albums, singles and EPs of an artist
 	CapHomeShelves     = "homeShelves"     // HomeShelves: Home shelves built one by one
+	CapArtistSongs     = "artistSongs"     // ArtistSongs: all songs of an artist, paged
 )
 
 // Capabilities names what src can do: the optional interfaces it
@@ -764,6 +786,7 @@ func Capabilities(src Source) []string {
 		{CapCatalogPages, is[CatalogPager](src)},
 		{CapArtistReleases, is[ArtistReleases](src)},
 		{CapHomeShelves, is[HomeShelves](src)},
+		{CapArtistSongs, is[ArtistSongs](src)},
 	}
 	caps := []string{}
 	for _, c := range checks {

@@ -57,8 +57,14 @@ func (pagedSource) CatalogSearchPage(context.Context, string, string, string) (C
 
 type releasesSource struct{ plainSource }
 
-func (releasesSource) CatalogArtistReleases(context.Context, string) ([]Album, error) {
+func (releasesSource) CatalogArtistReleases(context.Context, string, string) ([]Album, error) {
 	return nil, nil
+}
+
+type songsSource struct{ plainSource }
+
+func (songsSource) CatalogArtistSongs(context.Context, string, string, int, int) ([]Track, int, error) {
+	return nil, -1, nil
 }
 
 type shelvesSource struct{ plainSource }
@@ -74,6 +80,7 @@ func TestCapabilitiesListCatalogPagesReleasesAndShelves(t *testing.T) {
 		"pages":    {pagedSource{}, []string{CapCatalogPages}},
 		"releases": {releasesSource{}, []string{CapArtistReleases}},
 		"shelves":  {shelvesSource{}, []string{CapHomeShelves}},
+		"songs":    {songsSource{}, []string{CapArtistSongs}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.ElementsMatch(t, tc.want, Capabilities(tc.src))
@@ -82,6 +89,7 @@ func TestCapabilitiesListCatalogPagesReleasesAndShelves(t *testing.T) {
 	assert.Equal(t, "catalogPages", CapCatalogPages)
 	assert.Equal(t, "artistReleases", CapArtistReleases)
 	assert.Equal(t, "homeShelves", CapHomeShelves)
+	assert.Equal(t, "artistSongs", CapArtistSongs)
 }
 
 func TestValidCatalogKindAndHomeShelf(t *testing.T) {

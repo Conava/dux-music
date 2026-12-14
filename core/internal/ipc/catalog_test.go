@@ -338,9 +338,33 @@ func (s *onlineSource) CatalogSearchPage(_ context.Context, q, kind, cursor stri
 	}
 	return source.CatalogPage{}, nil
 }
-func (s *onlineSource) CatalogArtistReleases(_ context.Context, id string) ([]source.Album, error) {
-	s.askedID = id
+func (s *onlineSource) CatalogArtistReleases(_ context.Context, id, sort string) ([]source.Album, error) {
+	s.askedID = id + "/" + sort
 	return []source.Album{{ID: "new", Year: 2024}, {ID: "old", Year: 2020}}, s.fail
+}
+
+// artistSongCount is how many songs every artist of onlineSource has.
+const artistSongCount = 150
+
+// CatalogArtistSongs pages through artistSongCount songs named by their
+// position; the arguments it was given are recorded.
+func (s *onlineSource) CatalogArtistSongs(_ context.Context, id, sort string, offset, limit int) ([]source.Track, int, error) {
+	s.askedID = fmt.Sprintf("%s/%s/%d/%d", id, sort, offset, limit)
+	if s.fail != nil {
+		return nil, 0, s.fail
+	}
+	if offset > artistSongCount {
+		return nil, 0, errors.New("invalid cursor")
+	}
+	end := min(offset+limit, artistSongCount)
+	var page []source.Track
+	for i := offset; i < end; i++ {
+		page = append(page, source.Track{ID: fmt.Sprint("s", i)})
+	}
+	if end == artistSongCount {
+		return page, -1, nil
+	}
+	return page, end, nil
 }
 
 // HomeShelf answers a mix shelf with an artist and nothing for the others.
@@ -536,7 +560,14 @@ func TestCatalogArtistReleasesKeepsTheSourceOrder(t *testing.T) {
 	require.NoError(t, json.Unmarshal(got.Result, &albums))
 	require.Len(t, albums, 2)
 	assert.Equal(t, "new", albums[0].ID)
-	assert.Equal(t, "ar", rig.a.askedID)
+	assert.Equal(t, "ar/newest", rig.a.askedID, "newest is the default")
+
+	got = call(t, rig.r, "catalog.artistReleases", map[string]any{"library": "a", "id": "ar", "sort": "popular"})
+	require.Empty(t, got.Error, got.raw)
+	assert.Equal(t, "ar/popular", rig.a.askedID)
+
+	got = call(t, rig.r, "catalog.artistReleases", map[string]any{"library": "a", "id": "ar", "sort": "plays"})
+	assert.Equal(t, "sort must be newest or popular", got.Error)
 
 	got = call(t, rig.r, "catalog.artistReleases", map[string]any{"library": "c", "id": "ar"})
 	assert.Contains(t, got.Error, "does not support")
@@ -591,4 +622,76 @@ func (c *countStats) Annotate(v any) {
 	case *source.Artist:
 		c.artists++
 	}
+}
+
+// The cursor is the offset of the next song; every song comes once, and the
+// last page ends with an empty cursor.
+func TestCatalogArtistSongsPagesByCursor(t *testing.T) {
+	rig := newCatalogRig(t)
+	type page struct {
+		Library string         `json:"library"`
+		Cursor  string         `json:"cursor"`
+		Items   []source.Track `json:"items"`
+	}
+	var ids []string
+	cursors := []string{}
+	for cursor, n := "", 0; n < 5; n++ {
+		got := call(t, rig.r, "catalog.artistSongs", map[string]any{"library": "a", "id": "ar", "sort": "plays", "cursor": cursor})
+		require.Empty(t, got.Error, got.raw)
+		var p page
+		require.NoError(t, json.Unmarshal(got.Result, &p))
+		assert.Equal(t, "a", p.Library)
+		for _, tr := range p.Items {
+			ids = append(ids, tr.ID)
+		}
+		cursors = append(cursors, p.Cursor)
+		if cursor = p.Cursor; cursor == "" {
+			break
+		}
+	}
+	assert.Equal(t, []string{"100", ""}, cursors)
+	assert.Len(t, ids, artistSongCount)
+	assert.Equal(t, "s0", ids[0])
+	assert.Equal(t, "s149", ids[artistSongCount-1])
+	assert.Equal(t, "ar/plays/100/100", rig.a.askedID)
+
+	got := call(t, rig.r, "catalog.artistSongs", map[string]any{"library": "a", "id": "ar"})
+	require.Empty(t, got.Error, got.raw)
+	assert.Equal(t, "ar/newest/0/100", rig.a.askedID, "newest from the start is the default")
+
+	got = call(t, rig.r, "catalog.artistSongs", map[string]any{"library": "a", "id": "ar", "cursor": "150"})
+	require.Empty(t, got.Error, got.raw)
+	assert.JSONEq(t, `{"library":"a","cursor":"","items":[]}`, string(got.Result), "a cursor at the end is an empty last page")
+}
+
+func TestCatalogArtistSongsRefusesBadRequests(t *testing.T) {
+	rig := newCatalogRig(t)
+	for name, c := range map[string]struct {
+		params map[string]any
+		want   string
+	}{
+		"letters":        {map[string]any{"library": "a", "id": "ar", "cursor": "abc"}, "invalid cursor"},
+		"negative":       {map[string]any{"library": "a", "id": "ar", "cursor": "-1"}, "invalid cursor"},
+		"too long":       {map[string]any{"library": "a", "id": "ar", "cursor": "99999999"}, "invalid cursor"},
+		"padded":         {map[string]any{"library": "a", "id": "ar", "cursor": " 1"}, "invalid cursor"},
+		"past the end":   {map[string]any{"library": "a", "id": "ar", "cursor": "151"}, "invalid cursor"},
+		"unknown sort":   {map[string]any{"library": "a", "id": "ar", "sort": "popular"}, "sort must be newest or plays"},
+		"no id":          {map[string]any{"library": "a"}, "id is required"},
+		"no capability":  {map[string]any{"library": "c", "id": "ar"}, ""},
+		"source failure": {map[string]any{"library": "b", "id": "ar"}, "it broke"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rig.a.askedID = ""
+			got := call(t, rig.r, "catalog.artistSongs", c.params)
+			require.NotEmpty(t, got.Error, got.raw)
+			if c.want != "" {
+				assert.Equal(t, c.want, got.Error)
+			}
+			if name != "past the end" {
+				assert.Empty(t, rig.a.askedID, "a refused request doesn't reach the source")
+			}
+		})
+	}
+	got := call(t, rig.r, "catalog.artistSongs", map[string]any{"library": "c", "id": "ar"})
+	assert.Contains(t, got.Error, "does not support")
 }

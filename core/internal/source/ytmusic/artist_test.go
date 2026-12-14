@@ -1,9 +1,13 @@
 package ytmusic
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -121,7 +125,7 @@ func TestArtistSongsPlaylistOpensWithEveryRow(t *testing.T) {
 func TestDiscoveryArtistReleasesJoinAlbumsAndSinglesNewestFirst(t *testing.T) {
 	d, f, _ := newTestDiscovery(t, artistRoutes())
 
-	got, err := d.CatalogArtistReleases(t.Context(), artistID)
+	got, err := d.CatalogArtistReleases(t.Context(), artistID, source.SortNewest)
 	require.NoError(t, err)
 
 	types := map[string]int{}
@@ -141,7 +145,7 @@ func TestDiscoveryArtistReleasesJoinAlbumsAndSinglesNewestFirst(t *testing.T) {
 	assert.Positive(t, types[source.ReleaseSingle])
 	assert.Equal(t, len(got), types[source.ReleaseAlbum]+types[source.ReleaseSingle], "every release has a type")
 
-	_, err = d.CatalogArtistReleases(t.Context(), artistID)
+	_, err = d.CatalogArtistReleases(t.Context(), artistID, source.SortNewest)
 	require.NoError(t, err)
 	assert.Equal(t, 1, f.count("browse MPAD"+artistID+" ggMIegYIAhoCAQI%3D"), "the result is cached")
 }
@@ -151,10 +155,10 @@ func TestDiscoveryArtistReleasesFailWhenASectionFails(t *testing.T) {
 	delete(routes, "browse MPAD"+artistID+" ggMIegYIAhoCAQI%3D")
 	d, _, _ := newTestDiscovery(t, routes)
 
-	_, err := d.CatalogArtistReleases(t.Context(), artistID)
+	_, err := d.CatalogArtistReleases(t.Context(), artistID, source.SortNewest)
 	assert.Error(t, err)
 
-	_, err = d.CatalogArtistReleases(t.Context(), "a/b")
+	_, err = d.CatalogArtistReleases(t.Context(), "a/b", source.SortNewest)
 	assert.Error(t, err)
 }
 
@@ -165,7 +169,7 @@ func TestDiscoveryArtistReleasesFailWhenAContinuationFails(t *testing.T) {
 	routes["browse MPAD"+artistID+" ggMIegYIARoCAQI%3D"] = discMarshal(t, more)
 	d, _, _ := newTestDiscovery(t, routes)
 
-	_, err := d.CatalogArtistReleases(t.Context(), artistID)
+	_, err := d.CatalogArtistReleases(t.Context(), artistID, source.SortNewest)
 
 	assert.Error(t, err, "a cut-short discography must not be cached as whole")
 }
@@ -197,7 +201,7 @@ func TestDiscoveryArtistReleasesSkipAlbumsOfOtherArtists(t *testing.T) {
 	routes["browse MPAD"+artistID+" ggMIegYIARoCAQI%3D"] = discMarshal(t, more)
 	d, _, _ := newTestDiscovery(t, routes)
 
-	got, err := d.CatalogArtistReleases(t.Context(), artistID)
+	got, err := d.CatalogArtistReleases(t.Context(), artistID, source.SortNewest)
 	require.NoError(t, err)
 
 	names := discIDs(got, func(a source.Album) string { return a.Name })
@@ -226,4 +230,285 @@ func mustJSON(t *testing.T, data []byte) any {
 	var v any
 	require.NoError(t, json.Unmarshal(data, &v))
 	return v
+}
+
+func TestDiscoveryArtistCarriesSubscribersAndPlays(t *testing.T) {
+	const id = "UCRr1xG_2WIDs18a6cIiCxeA"
+	base := discFixture(t, "artist.json")
+	for _, c := range []struct {
+		name        string
+		body        string
+		subscribers int64
+		plays       []int64
+	}{
+		{"recorded counts", base, 7_240_000, []int64{1_200_000_000, 1_900_000_000, 865_000_000, 306_000_000, 115_000_000}},
+		{"unreadable counts are left out", strings.NewReplacer(`"7.24M"`, `"7,24 Mio."`, `"1.2B plays"`, `"plays"`, `"865M plays"`, `"Random Access Memories"`).Replace(base),
+			0, []int64{0, 1_900_000_000, 0, 306_000_000, 115_000_000}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d, _, _ := newTestDiscovery(t, map[string]string{"browse " + id: c.body})
+			page, err := d.CatalogArtist(t.Context(), id)
+			require.NoError(t, err)
+			assert.Equal(t, c.subscribers, page.Artist.Subscribers)
+			plays := make([]int64, len(page.TopTracks))
+			for i, tr := range page.TopTracks {
+				plays[i] = tr.Plays
+			}
+			assert.Equal(t, c.plays, plays)
+			data, err := json.Marshal(page.Artist)
+			require.NoError(t, err)
+			assert.Equal(t, c.subscribers != 0, strings.Contains(string(data), `"subscribers"`))
+		})
+	}
+}
+
+const (
+	songsBrowse  = "browse VL" + artistSongsID + " ggMCCAI%3D"
+	songsEndCont = `{"continuationContents":{"musicPlaylistShelfContinuation":{"contents":[]}}}`
+)
+
+// songsRoutes serves the artist page, its discography and its recorded
+// songs playlist, whose continuation is empty.
+func songsRoutes(songs string) map[string]string {
+	routes := artistRoutes()
+	routes[songsBrowse] = songs
+	routes["browse continuation CONT-artist-songs-1"] = songsEndCont
+	return routes
+}
+
+// allSongs pages through an artist's songs two at a time.
+func allSongs(t *testing.T, d *discovery, sort string) []source.Track {
+	t.Helper()
+	var out []source.Track
+	for offset := 0; offset >= 0; {
+		page, next, err := d.CatalogArtistSongs(t.Context(), artistID, sort, offset, 2)
+		require.NoError(t, err)
+		require.LessOrEqual(t, len(page), 2)
+		out = append(out, page...)
+		require.True(t, next == -1 || next == offset+len(page), "next %d after %d", next, offset)
+		offset = next
+	}
+	return out
+}
+
+func TestArtistSongsPageThroughEverySongOnceInSortOrder(t *testing.T) {
+	d, f, rem := newTestDiscovery(t, songsRoutes("artist-songs.json"))
+
+	byPlays := allSongs(t, d, source.SortPlays)
+	newest := allSongs(t, d, source.SortNewest)
+
+	assert.Equal(t, []string{"Rgrt_8mXrK8", "khnokW3Mw24", "wU26xVT_vBU", "Jb6gcoR266U", "qe8Q7mjxjig"}, discIDs(byPlays, discTrackID))
+	assert.Equal(t, []int64{1_900_000_000, 1_200_000_000, 865_000_000, 306_000_000, 115_000_000},
+		pluck(byPlays, func(t source.Track) int64 { return t.Plays }))
+	assert.Equal(t, []string{"khnokW3Mw24", "Rgrt_8mXrK8", "wU26xVT_vBU", "Jb6gcoR266U", "qe8Q7mjxjig"}, discIDs(newest, discTrackID),
+		"Random Access Memories (2013) first, songs of albums outside the releases after it in playlist order")
+	assert.Equal(t, []int{2013, 0, 0, 0, 0}, pluck(newest, func(t source.Track) int { return t.Year }))
+	assert.Equal(t, 1, f.count(songsBrowse), "one read serves both sorts and every page")
+	assert.NotEmpty(t, rem.tracks, "served songs can be played")
+}
+
+func TestArtistSongsOrderByPlaysOnAGermanSystem(t *testing.T) {
+	german := strings.NewReplacer(
+		"1.9B plays", "1,9 Mrd. Aufrufe", "1.2B plays", "1,2 Mrd. Aufrufe",
+		"865M plays", "865 Mio. Aufrufe", "306M plays", "306 Mio. Aufrufe", "115M plays", "115 Mio. Aufrufe")
+	d, f, _ := newTestDiscoveryIn(t, songsRoutes("artist-songs.json"), "de", german)
+
+	byPlays := allSongs(t, d, source.SortPlays)
+
+	assert.Equal(t, []string{"Rgrt_8mXrK8", "khnokW3Mw24", "wU26xVT_vBU", "Jb6gcoR266U", "qe8Q7mjxjig"}, discIDs(byPlays, discTrackID),
+		"the songs playlist is requested in English, so the counts stay readable")
+	assert.Equal(t, 1, f.count(songsBrowse))
+}
+
+func TestArtistSongsRefuseBadArguments(t *testing.T) {
+	d, f, _ := newTestDiscovery(t, songsRoutes("artist-songs.json"))
+	for name, c := range map[string]struct {
+		artist, sort  string
+		offset, limit int
+	}{
+		"bad artist":      {"a/b", source.SortPlays, 0, 2},
+		"unknown sort":    {artistID, "popular", 0, 2},
+		"empty sort":      {artistID, "", 0, 2},
+		"negative offset": {artistID, source.SortPlays, -1, 2},
+		"offset past end": {artistID, source.SortPlays, 6, 2},
+		"no limit":        {artistID, source.SortPlays, 0, 0},
+		"negative limit":  {artistID, source.SortPlays, 0, -5},
+	} {
+		_, _, err := d.CatalogArtistSongs(t.Context(), c.artist, c.sort, c.offset, c.limit)
+		assert.Error(t, err, name)
+	}
+	page, next, err := d.CatalogArtistSongs(t.Context(), artistID, source.SortPlays, 5, 2)
+	require.NoError(t, err)
+	assert.Empty(t, page, "an offset at the end is an empty last page")
+	assert.Equal(t, -1, next)
+	assert.Equal(t, 1, f.count(songsBrowse))
+}
+
+func TestArtistSongsAreReadOncePerArtistWhileFresh(t *testing.T) {
+	t.Parallel()
+	d, f, _ := newTestDiscovery(t, songsRoutes("artist-songs.json"))
+	now := time.Unix(1_700_000_000, 0)
+	var clock sync.Mutex
+	d.now = func() time.Time { clock.Lock(); defer clock.Unlock(); return now }
+	_, err := d.CatalogArtist(t.Context(), artistID)
+	require.NoError(t, err)
+
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			if i%2 == 0 {
+				_, _, err := d.CatalogArtistSongs(t.Context(), artistID, source.SortPlays, 0, 100)
+				assert.NoError(t, err)
+				return
+			}
+			_, err := d.CatalogArtistReleases(t.Context(), artistID, source.SortPopular)
+			assert.NoError(t, err)
+		})
+	}
+	wg.Wait()
+	assert.Equal(t, 1, f.count(songsBrowse), "concurrent misses share one read")
+
+	clock.Lock()
+	now = now.Add(11 * time.Minute)
+	clock.Unlock()
+	_, _, err = d.CatalogArtistSongs(t.Context(), artistID, source.SortNewest, 0, 100)
+	require.NoError(t, err)
+	assert.Equal(t, 2, f.count(songsBrowse), "a stale list is read again")
+}
+
+func TestArtistSongsReadSurvivesTheFirstCallerCancelling(t *testing.T) {
+	d, f, _ := newTestDiscovery(t, songsRoutes("artist-songs.json"))
+	reached, release := make(chan struct{}), make(chan struct{})
+	var once, releaseOnce sync.Once
+	t.Cleanup(func() { releaseOnce.Do(func() { close(release) }) })
+	f.gate = func(k string) {
+		if k == songsBrowse {
+			once.Do(func() { close(reached) })
+			<-release
+		}
+	}
+	first, cancel := context.WithCancel(t.Context())
+	firstErr := make(chan error, 1)
+	go func() {
+		_, _, err := d.CatalogArtistSongs(first, artistID, source.SortPlays, 0, 100)
+		firstErr <- err
+	}()
+	select {
+	case <-reached:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the read never started")
+	}
+	type result struct {
+		songs []source.Track
+		err   error
+	}
+	second := make(chan result, 1)
+	go func() {
+		songs, _, err := d.CatalogArtistSongs(t.Context(), artistID, source.SortPlays, 0, 100)
+		second <- result{songs, err}
+	}()
+	cancel()
+	select {
+	case err := <-firstErr:
+		require.ErrorIs(t, err, context.Canceled)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the first caller kept waiting after cancelling")
+	}
+	releaseOnce.Do(func() { close(release) })
+
+	got := <-second
+	require.NoError(t, got.err)
+	assert.Len(t, got.songs, 5)
+	assert.Equal(t, 1, f.count(songsBrowse), "the second waiter shares the one read")
+}
+
+// songRow is the first row of the recorded songs playlist with its video id
+// and album id replaced.
+func songRow(t *testing.T, videoID, albumID string) string {
+	t.Helper()
+	rows := discJSONAt(t, "artist-songs.json", "contents", "singleColumnBrowseResultsRenderer", "tabs")
+	row := corePath(t, rows, 0, "tabRenderer", "content", "sectionListRenderer", "contents", 0, "musicPlaylistShelfRenderer", "contents", 0)
+	return strings.NewReplacer("khnokW3Mw24", videoID, "MPREb_K8qWMWVqXGi", albumID).Replace(discMarshal(t, row))
+}
+
+func TestArtistSongsReadStopsAtItsBounds(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		perPage, wantSongs, wantPages int
+	}{
+		"a thousand songs":      {150, 1000, 7},
+		"ten pages of one song": {1, 10, 10},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			page := func(n int) string {
+				rows := make([]string, c.perPage)
+				for i := range rows {
+					rows[i] = songRow(t, fmt.Sprintf("v%05d%05d", n, i), "MPREb_K8qWMWVqXGi")
+				}
+				return `{"continuationContents":{"musicPlaylistShelfContinuation":{"contents":[` + strings.Join(rows, ",") +
+					`],"continuations":[{"nextContinuationData":{"continuation":"CONT-` + fmt.Sprint(n+1) + `"}}]}}}`
+			}
+			routes := artistRoutes()
+			routes[songsBrowse] = page(0)
+			for n := 1; n < 20; n++ {
+				routes["browse continuation CONT-"+fmt.Sprint(n)] = page(n)
+			}
+			d, f, _ := newTestDiscovery(t, routes)
+
+			songs, next, err := d.CatalogArtistSongs(t.Context(), artistID, source.SortPlays, 0, 2000)
+
+			require.NoError(t, err)
+			assert.Equal(t, c.wantSongs, len(songs))
+			assert.Equal(t, -1, next)
+			reads := f.count(songsBrowse)
+			for n := 1; n < 20; n++ {
+				reads += f.count("browse continuation CONT-" + fmt.Sprint(n))
+			}
+			assert.Equal(t, c.wantPages, reads)
+		})
+	}
+}
+
+func TestArtistSongsFailWhenAContinuationFails(t *testing.T) {
+	routes := songsRoutes("artist-songs.json")
+	delete(routes, "browse continuation CONT-artist-songs-1")
+	d, _, _ := newTestDiscovery(t, routes)
+
+	_, _, err := d.CatalogArtistSongs(t.Context(), artistID, source.SortPlays, 0, 100)
+
+	assert.Error(t, err, "a cut-short list must not be cached as whole")
+}
+
+func TestArtistReleasesPopularSumsTheSongsPlaysPerRelease(t *testing.T) {
+	songs := strings.NewReplacer(
+		"MPREb_yw4jv9byKCr", "MPREb_MD3Idh7KEhP", // Get Lucky, 1.9B, alone onto Human After All
+		"MPREb_uWQeJO6Z53u", "MPREb_K8qWMWVqXGi", // One More Time, 865M, onto Random Access Memories
+		"MPREb_dMHztPsrDgN", "MPREb_K8qWMWVqXGi", // Around the World, 306M, too: with the 1.2B song already there it sums to 2.37B, above Human After All's single 1.9B
+	).Replace(discFixture(t, "artist-songs.json"))
+	d, _, _ := newTestDiscovery(t, songsRoutes(songs))
+
+	got, err := d.CatalogArtistReleases(t.Context(), artistID, source.SortPopular)
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{
+		"MPREb_K8qWMWVqXGi", "MPREb_MD3Idh7KEhP",
+		"MPREb_OgeEnoHTsCm", "MPREb_X1DQ1j0PPrX", "MPREb_7VGCTgAVWt7", "MPREb_0TDFwaZe4b2",
+		"MPREb_BQHrCwSBM37", "MPREb_juoC2uOEXE1", "MPREb_AkAwWpvJOOS", "MPREb_3vX2038FZkI",
+	}, discIDs(got, func(a source.Album) string { return a.ID }), "summed plays first, the rest newest first")
+
+	newest, err := d.CatalogArtistReleases(t.Context(), artistID, source.SortNewest)
+	require.NoError(t, err)
+	assert.Equal(t, "MPREb_OgeEnoHTsCm", newest[0].ID)
+
+	_, err = d.CatalogArtistReleases(t.Context(), artistID, "plays")
+	assert.Error(t, err)
+}
+
+func pluck[T, V any](list []T, f func(T) V) []V {
+	out := make([]V, len(list))
+	for i, x := range list {
+		out[i] = f(x)
+	}
+	return out
 }

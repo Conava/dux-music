@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"strings"
 
 	"github.com/Conava/dux-player/core/internal/source"
 	"github.com/Conava/dux-player/core/internal/source/ytmusic/innertube"
@@ -122,6 +123,29 @@ func searchRow(r innertube.Node) (innertube.Item, bool) {
 	}
 	it, ok := innertube.ItemFromListRow(r)
 	return it, ok && it.Type != "Profile" && it.Type != "Podcast" && it.Type != "Episode"
+}
+
+// playCount reads the "1.2B plays" part of a list row's byline columns;
+// 0 when there is none.
+func playCount(r innertube.Node) int64 {
+	cols := r.Get("flexColumns").Arr()
+	for i := 1; i < len(cols); i++ {
+		if c := bylinePlayCount(cols[i].Get("musicResponsiveListItemFlexColumnRenderer", "text").Runs()); c > 0 {
+			return c
+		}
+	}
+	return 0
+}
+
+// bylinePlayCount reads the "<count> play(s)" part of a byline split at " • ".
+func bylinePlayCount(text string) int64 {
+	for _, part := range strings.Split(text, "•") {
+		part = strings.TrimSpace(part)
+		if strings.HasSuffix(part, " play") || strings.HasSuffix(part, " plays") {
+			return innertube.ParseCount(part)
+		}
+	}
+	return 0
 }
 
 var _ source.CatalogPager = (*discovery)(nil)

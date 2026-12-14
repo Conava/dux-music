@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -22,6 +24,12 @@ const catalogTimeout = 30 * time.Second
 // the service's rate limit.
 const homeShelfTimeout = 90 * time.Second
 
+// artistSongsPage is the page size of catalog.artistSongs, whose cursor is
+// the decimal offset of the next song.
+const artistSongsPage = 100
+
+var songsCursor = regexp.MustCompile(`^[0-9]{1,7}$`)
+
 const (
 	defaultCatalogSearch = 10
 	maxCatalogSearch     = 50
@@ -34,7 +42,8 @@ func RegisterCatalog(r *Registry, d *Deps) {
 	r.Group("catalog", func(ctx context.Context, w *ConnWriter, req Request) { handleCatalog(ctx, w, req, *d) },
 		MethodSpec{Name: "catalog.search", Desc: "Search the whole catalog of every library that has one", Params: []ParamSpec{Req("query", ""), Opt("limit", "per kind, 1-50, default 10")}, Read: true},
 		MethodSpec{Name: "catalog.searchPage", Desc: "One page of a library's catalog search for one kind", Params: []ParamSpec{Req("library", ""), Req("query", ""), Req("type", "tracks, albums, artists or playlists"), Opt("cursor", "cursor of the previous page, empty for the first")}, Read: true},
-		MethodSpec{Name: "catalog.artistReleases", Desc: "Every album, single and EP of an online artist, newest first", Params: []ParamSpec{Req("library", ""), Req("id", "artist id")}, Read: true},
+		MethodSpec{Name: "catalog.artistReleases", Desc: "Every album, single and EP of an online artist", Params: []ParamSpec{Req("library", ""), Req("id", "artist id"), Opt("sort", "newest (default) or popular")}, Read: true},
+		MethodSpec{Name: "catalog.artistSongs", Desc: "One page of all songs of an online artist", Params: []ParamSpec{Req("library", ""), Req("id", "artist id"), Opt("sort", "newest (default) or plays"), Opt("cursor", "cursor of the previous page, empty for the first")}, Read: true},
 		MethodSpec{Name: "catalog.homeShelf", Desc: "One of Home's shelves for a library's account; empty when the account has none", Params: []ParamSpec{Req("library", ""), Req("id", "new-from-artists, mixes or discover")}, Read: true},
 		MethodSpec{Name: "catalog.album", Desc: "An album of a library's online catalog with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", "album id")}, Read: true},
 		MethodSpec{Name: "catalog.artist", Desc: "An artist of a library's online catalog: top tracks, album sections, related artists", Params: []ParamSpec{Req("library", ""), Req("id", "artist id")}, Read: true},
@@ -75,13 +84,20 @@ func handleCatalog(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	defer cancel()
 	switch req.Method {
 	case "catalog.artistReleases":
+		sort := sortParam(p, source.SortPopular)
+		if sort == "" {
+			w.RespondError(req.ID, "sort must be newest or popular")
+			return
+		}
 		c, err := Capability[source.ArtistReleases](deps.Libraries, lib, "artist releases")
 		if err != nil {
 			respondErr(w, req.ID, err)
 			return
 		}
-		albums, err := c.CatalogArtistReleases(ctx, id)
+		albums, err := c.CatalogArtistReleases(ctx, id, sort)
 		respond(w, req.ID, albumsReply(deps, albums), err)
+	case "catalog.artistSongs":
+		catalogArtistSongs(ctx, w, req, deps, lib, id)
 	case "catalog.album":
 		c, err := Capability[source.OnlineCatalog](deps.Libraries, lib, "an online catalog")
 		if err != nil {
@@ -198,6 +214,51 @@ func catalogSearchPage(ctx context.Context, w *ConnWriter, req Request, deps Dep
 		items = playlistsReply(deps, page.Playlists)
 	}
 	w.Respond(req.ID, map[string]any{"library": lib, "type": kind, "cursor": page.Cursor, "items": items})
+}
+
+// sortParam is the request's sort: newest when it names none, else the one
+// other order the method knows; "" for anything else.
+func sortParam(p map[string]any, other string) string {
+	switch sort := Str(p, "sort"); sort {
+	case "", source.SortNewest:
+		return source.SortNewest
+	case other:
+		return sort
+	}
+	return ""
+}
+
+func catalogArtistSongs(ctx context.Context, w *ConnWriter, req Request, deps Deps, lib, id string) {
+	p := req.Params
+	sort := sortParam(p, source.SortPlays)
+	if sort == "" {
+		w.RespondError(req.ID, "sort must be newest or plays")
+		return
+	}
+	cursor := Str(p, "cursor")
+	offset := 0
+	if cursor != "" {
+		if !songsCursor.MatchString(cursor) {
+			w.RespondError(req.ID, "invalid cursor")
+			return
+		}
+		offset, _ = strconv.Atoi(cursor)
+	}
+	c, err := Capability[source.ArtistSongs](deps.Libraries, lib, "artist songs")
+	if err != nil {
+		respondErr(w, req.ID, err)
+		return
+	}
+	songs, next, err := c.CatalogArtistSongs(ctx, id, sort, offset, artistSongsPage)
+	if err != nil {
+		respondErr(w, req.ID, err)
+		return
+	}
+	cursor = ""
+	if next >= 0 {
+		cursor = strconv.Itoa(next)
+	}
+	w.Respond(req.ID, map[string]any{"library": lib, "cursor": cursor, "items": trackList(deps, songs)})
 }
 
 func catalogHomeShelf(ctx context.Context, w *ConnWriter, req Request, deps Deps, lib, id string) {

@@ -51,6 +51,8 @@ type discovery struct {
 	mu    sync.Mutex
 	cache map[string]discoveryCached
 	home  homeShelves
+	// songReads are the artist songs lists being read, by artist id.
+	songReads map[string]*songsRead
 }
 
 type discoveryCached struct {
