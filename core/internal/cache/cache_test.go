@@ -624,7 +624,7 @@ func TestRemoveStopsQueueAndLibrary(t *testing.T) {
 // of the stream's start gives each its gain for the rest of the track and
 // later plays.
 func TestProbeEvensOutUncachedServerTracks(t *testing.T) {
-	meter := loudness.Find()
+	meter := loudness.Find(false)
 	if !meter.Available() {
 		t.Skip("ffmpeg not installed")
 	}

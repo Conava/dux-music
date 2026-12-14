@@ -57,10 +57,9 @@ func TestProbe(t *testing.T) {
 }
 
 func TestProbeNotReached(t *testing.T) {
-	srv := httptest.NewServer(http.NotFoundHandler())
-	addr := srv.URL
-	srv.Close()
-	cl, err := NewClient(addr, "", "", "d", "t", nil)
+	// Port 1 is outside the ephemeral range: unlike a closed test server's
+	// port, no other server on the machine can be given it.
+	cl, err := NewClient("http://127.0.0.1:1", "", "", "d", "t", nil)
 	require.NoError(t, err)
 	_, err = (&Source{client: cl}).Probe(context.Background())
 	require.Error(t, err)

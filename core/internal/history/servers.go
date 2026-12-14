@@ -134,9 +134,6 @@ func (s *Store) due(ctx context.Context, lib, col string, every time.Duration) b
 // a caller that finds one running waits for it (or for its ctx). A failed
 // run is tried again after retry.
 func (s *Store) refresh(ctx context.Context, lib, col string, every, retry, timeout time.Duration, fn func(context.Context) error) {
-	if !s.due(ctx, lib, col, every) {
-		return
-	}
 	k := key(lib, col)
 	s.mu.Lock()
 	done, busy := s.fetching[k]
@@ -158,6 +155,11 @@ func (s *Store) refresh(ctx context.Context, lib, col string, every, retry, time
 		close(done)
 		s.mu.Unlock()
 	}()
+	// Checked only while holding the slot: a run that ended between the check
+	// and the claim has already stored its time.
+	if !s.due(ctx, lib, col, every) {
+		return
+	}
 	// Not only the request's context: a closed request still fills the store.
 	fctx, cancel := context.WithTimeout(s.bg, timeout)
 	defer cancel()

@@ -116,7 +116,7 @@ func runDaemon() error {
 		jellyfin.Kind: jellyfin.Factory,
 		ytmusic.Kind:  ytmusic.Factory,
 	}
-	meter := loudness.Find()
+	meter := loudness.Find(true)
 	cur := prefs.Get()
 	meter.SetWanted(cur.ReplayGainMode != "off", cur.SkipSilence)
 	if !meter.Available() {

@@ -101,7 +101,7 @@ func TestParseSilence(t *testing.T) {
 
 // Runs real ffmpeg: one decode yields the gain and the silence.
 func TestMeasureFindsSilence(t *testing.T) {
-	m := Find()
+	m := Find(false)
 	if !m.Available() {
 		t.Skip("ffmpeg not installed")
 	}
@@ -122,7 +122,7 @@ func TestMeasureFindsSilence(t *testing.T) {
 // Runs real ffmpeg: a file it can't read must not pass as a short one, and
 // a reader that has seen enough is not a failure.
 func TestDecodeReportsFailure(t *testing.T) {
-	m := Find()
+	m := Find(false)
 	if !m.Available() {
 		t.Skip("ffmpeg not installed")
 	}

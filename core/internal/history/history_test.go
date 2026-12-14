@@ -146,8 +146,11 @@ func TestTopMergesServerCounts(t *testing.T) {
 	s, err := Open(ctx, filepath.Join(t.TempDir(), "history.db"))
 	require.NoError(t, err)
 	defer s.Close()
-	now := time.Unix(1_800_000_000, 0)
-	s.now = func() time.Time { return now }
+	// atomic: a background full read reads the clock while the test moves it
+	var clock atomic.Int64
+	clock.Store(1_800_000_000)
+	s.now = func() time.Time { return time.Unix(clock.Load(), 0) }
+	now := s.now()
 	day := int64(24 * 3600)
 	ann := []source.ArtistRef{{ID: "ann", Name: "Ann"}}
 	duo := []source.ArtistRef{{ID: "ann", Name: "Ann"}, {ID: "bob", Name: "Bob"}}
@@ -205,11 +208,50 @@ func TestTopMergesServerCounts(t *testing.T) {
 	pages := nd.pages
 	nd.recent = []source.Track{{Library: "nd", ID: "s5", AlbumID: "Z", PlayCount: 1}}
 	nd.mu.Unlock()
-	now = now.Add(20 * time.Minute)
+	clock.Add(int64(20 * time.Minute / time.Second))
 	assert.Equal(t, 1, counts(source.ItemTrack)["s5"], "the recent refresh adds a newly played song")
 	nd.mu.Lock()
 	assert.Equal(t, pages, nd.pages, "no second full read the same day")
 	nd.mu.Unlock()
+}
+
+func TestRefreshRunsOnceWhenAnotherEndsBeforeTheClaim(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(ctx, filepath.Join(t.TempDir(), "history.db"))
+	require.NoError(t, err)
+	defer s.Close()
+	// The first clock read is the late caller's due check: it holds there
+	// until the other caller has run.
+	var reads atomic.Int32
+	checked, release := make(chan struct{}), make(chan struct{})
+	s.now = func() time.Time {
+		if reads.Add(1) == 1 {
+			close(checked)
+			<-release
+		}
+		return time.Unix(1_800_000_000, 0)
+	}
+	var runs atomic.Int32
+	refresh := func() {
+		s.refresh(ctx, "nd", refreshFull, fullEvery, fullRetry, time.Minute, func(context.Context) error {
+			runs.Add(1)
+			return nil
+		})
+	}
+	late := make(chan struct{})
+	go func() { defer close(late); refresh() }()
+	<-checked
+	first := make(chan struct{})
+	go func() { defer close(first); refresh() }()
+	// The first caller either runs or waits for the late one's slot.
+	select {
+	case <-first:
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(release)
+	<-late
+	<-first
+	assert.Equal(t, int32(1), runs.Load(), "a run that just ended is not repeated")
 }
 
 func TestStats(t *testing.T) {

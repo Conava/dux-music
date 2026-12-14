@@ -175,6 +175,14 @@ func TestPrefetchFollowsTheQueue(t *testing.T) {
 	assert.Equal(t, 1, e.hits("c"))
 }
 
+// A queue change that comes before the first status fetches nothing.
+func TestPrefetchWaitsForTheFirstStatus(t *testing.T) {
+	e, ctx := pf(t)
+	e.c.SetPrefetch(ctx, false)
+	e.c.QueueChanged(ctx, queueOf(e.lib, player.RepeatOff, "a", "b"))
+	assert.Empty(t, e.ahead())
+}
+
 // A download that leaves the window stops, and the next one starts.
 func TestPrefetchCancelsWhatLeavesTheWindow(t *testing.T) {
 	e, ctx := pf(t)
@@ -234,7 +242,7 @@ func TestPrefetchedCopyGoesToTheCache(t *testing.T) {
 // A probe of a track the prefetch downloads waits for it and takes its gain
 // instead of fetching the track a second time.
 func TestProbeWaitsForThePrefetch(t *testing.T) {
-	meter := loudness.Find()
+	meter := loudness.Find(false)
 	if !meter.Available() {
 		t.Skip("ffmpeg not installed")
 	}
@@ -303,7 +311,7 @@ func TestNoPrefetchWhileCasting(t *testing.T) {
 
 // A failed prefetch leaves the track to the probe.
 func TestProbeAfterAFailedPrefetch(t *testing.T) {
-	meter := loudness.Find()
+	meter := loudness.Find(false)
 	if !meter.Available() {
 		t.Skip("ffmpeg not installed")
 	}

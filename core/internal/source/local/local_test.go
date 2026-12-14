@@ -201,7 +201,7 @@ func TestLoudnessIsMeasuredOnlyWithoutReplayGain(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, pending, 1, "only the file without ReplayGain tags waits for measuring")
 
-	meter := loudness.Find()
+	meter := loudness.Find(false)
 	if !meter.Available() {
 		t.Skip("ffmpeg not installed")
 	}

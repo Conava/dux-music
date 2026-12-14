@@ -77,10 +77,14 @@ type Result struct {
 }
 
 // Find looks for ffmpeg on PATH. Without it the meter is unavailable and
-// Measure fails.
-func Find() *Meter {
+// Measure fails. A background meter runs ffmpeg at the lowest CPU and disk
+// priority, so on a busy machine a measurement can wait for seconds.
+func Find(background bool) *Meter {
 	path, _ := exec.LookPath("ffmpeg")
 	m := &Meter{ffmpeg: path, slot: make(chan struct{}, 1)}
+	if !background {
+		return m
+	}
 	if nice, err := exec.LookPath("nice"); err == nil {
 		m.prefix = append(m.prefix, nice, "-n", "19")
 	}

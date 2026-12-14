@@ -206,7 +206,9 @@ func Open(ctx context.Context, cfg Config) (*Cache, error) {
 	c := &Cache{cfg: cfg, db: db, client: &http.Client{Transport: tr, CheckRedirect: source.SameOrigin}, stall: stallTimeout, limit: loadLimit(cfg.ConfigDir),
 		queued: map[source.Ref]bool{}, wanted: map[source.Ref]bool{}, excluded: map[source.Ref]bool{}, online: map[string]bool{}, top: map[string][]source.Track{},
 		wake: make(chan struct{}, 1), probing: make(chan struct{}, 1),
-		pre: prefetch{buf: map[source.Ref]*buffered{}, wake: make(chan struct{}, 1)}}
+		// Nothing plays until a status says so: a queue change before the first
+		// status fetches nothing.
+		pre: prefetch{buf: map[source.Ref]*buffered{}, wake: make(chan struct{}, 1), status: player.Status{State: player.StateStopped}}}
 	c.ctx, c.stop = context.WithCancel(context.Background())
 	c.includes.Run = func(ctx context.Context, lib string) { c.Sync(ctx, lib, all) }
 	c.includes.Spawn = c.Spawn

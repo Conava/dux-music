@@ -77,7 +77,7 @@ func checkComponents(ctx context.Context, d *daemon) []component {
 			}
 			return c
 		},
-		func() component { return foundAtStart("ffmpeg", loudness.Find().Available(), d.FFmpeg) },
+		func() component { return foundAtStart("ffmpeg", loudness.Find(false).Available(), d.FFmpeg) },
 		func() component { return foundAtStart("pipewire", devices.PipeWireAvailable(), d.PipeWire) },
 		func() component { return foundAtStart("wpctl", sysvol.Find() != nil, d.Mixer != nil) },
 		func() component {

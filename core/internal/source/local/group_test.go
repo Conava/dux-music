@@ -127,6 +127,8 @@ func TestChangingOneFileInAFolderRegroupsItsUnchangedSiblings(t *testing.T) {
 	require.Len(t, before, 1)
 	require.Equal(t, "Ann", before[0].Artist)
 
+	// Without its watcher, which could index the change before the call below.
+	require.NoError(t, s.Close())
 	changed := filepath.Join(dir, "2.wav")
 	writeWAV(t, changed, tags("T", "Bob", "Ex", "2"))
 	d := &library.Delta{}

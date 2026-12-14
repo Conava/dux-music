@@ -243,9 +243,9 @@ func TestProbeOfABareAddress(t *testing.T) {
 	t.Cleanup(secure.Close)
 	other := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(other.Close)
-	closed := httptest.NewServer(ok)
-	closedHost := hostOf(t, closed.URL)
-	closed.Close()
+	// Port 1 is outside the ephemeral range: unlike a closed test server's
+	// port, no other server on the machine can be given it.
+	closedHost := "127.0.0.1:1"
 	roots := x509.NewCertPool()
 	roots.AddCert(secure.Certificate())
 
