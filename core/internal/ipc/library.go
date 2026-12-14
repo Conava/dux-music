@@ -331,7 +331,7 @@ func handleBrowse(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	}
 	b, err := browser(deps, lib)
 	if err != nil {
-		w.RespondError(req.ID, err.Error())
+		respondErr(w, req.ID, err)
 		return
 	}
 	switch req.Method {

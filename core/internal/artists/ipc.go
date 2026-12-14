@@ -27,7 +27,7 @@ func Register(r *ipc.Registry, svc func() *Service) {
 			size, _ := ipc.Int(p, "size", 0)
 			path, from, err := s.Image(ctx, ipc.Str(p, "library"), ipc.Str(p, "id"), ipc.Str(p, "name"), ipc.Str(p, "coverId"), size)
 			if err != nil {
-				w.RespondError(req.ID, err.Error())
+				ipc.Reply(w, req.ID)(nil, err)
 				return
 			}
 			w.Respond(req.ID, map[string]string{"path": path, "source": from,

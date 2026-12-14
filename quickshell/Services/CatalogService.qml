@@ -904,7 +904,11 @@ Singleton {
             "id": artist.rawId,
             "name": artist.name,
             "coverId": artist.coverId ?? ""
-        }, r => then(r.error || !r.path ? "" : "file://" + r.path.split("/").map(encodeURIComponent).join("/")));
+        }, r => {
+            if (r.error)
+                root._reportUnlessGone(artist.library, r.code, () => root.log.warn("browse.artistImage", r.error));
+            then(r.error || !r.path ? "" : "file://" + r.path.split("/").map(encodeURIComponent).join("/"));
+        }, 0, true);
     }
 
     // every album the artist appears on, also as a track artist only
@@ -979,6 +983,8 @@ Singleton {
     property var _albumLoads: ({})
     // libraries with an indexChanged waiting for the watcher to settle
     property var _indexChanged: ({})
+    // ids that left the daemon's library list; ids are never reused
+    property var _removedLibraries: ({})
     property bool _allTracksWanted: false
 
     function _enabledSet() {
@@ -997,7 +1003,7 @@ Singleton {
     function _requestArtistImages() {
         const queue = _artistImageQueue;
         _artistImageQueue = [];
-        for (const a of queue)
+        for (const a of queue.filter(a => !root._removedLibraries[a.library]))
             artistImage(a, url => {
                 root._artistImageInbox[a.id] = url;
                 Qt.callLater(root._publishArtistImages);
@@ -1156,6 +1162,15 @@ Singleton {
         case "changed":
             refreshLibraries(false);
             return;
+        case "removed":
+            // ahead of the libraries.list that "changed" started, so no more requests go out for it
+            _removedLibraries[e.library] = true;
+            delete _indexChanged[e.library];
+            delete _unsettled[e.library];
+            if (library(e.library)?.enabled)
+                _dropLibrary(e.library);
+            libraries = libraries.filter(l => l.id !== e.library);
+            return;
         case "indexChanged":
             // the folder watcher sends one every few seconds while files change; reload once it settles
             _indexChanged[e.library] = true;
@@ -1258,6 +1273,9 @@ Singleton {
             const before = settled.filter(Catalog.browsable).map(l => l.id);
             const online = settled.filter(l => l.available !== false).map(l => l.id);
             const wasEnabled = settled.filter(l => l.enabled).map(l => l.id);
+            for (const l of root.libraries)
+                if (!list.some(n => n.id === l.id))
+                    root._removedLibraries[l.id] = true;
             root.libraries = list.map(l => Catalog.library(l, reloadAll ? null : root.library(l.id)));
             root.librariesLoaded = true;
             const now = root.libraries.filter(Catalog.browsable).map(l => l.id);
@@ -1287,14 +1305,29 @@ Singleton {
         if (!hasCapability(id, "browse"))
             return;
         const failText = root.loadFailedText(id);
-        // the moves come first, so an old id never shows as missing between the albums and their moves
-        DaemonBridge.call("browse.albumMoves", {
-            "library": id
-        }, moves => DaemonBridge.request("browse.artists", {
+        // then(reply) runs while this is the library's latest load; a failed optional step passes its error on
+        const step = (method, optional, then) => DaemonBridge.call(method, {
                 "library": id
-            }, failText, artistList => DaemonBridge.request("browse.albums", {
-                    "library": id
-                }, failText, albumList => {
+            }, r => {
+                if (stale())
+                    return;
+                if (!r.error) {
+                    then(r);
+                    return;
+                }
+                root._reportUnlessGone(id, r.code, () => {
+                    if (stale())
+                        return;
+                    if (r.code !== "daemonOffline")
+                        root.log.warn(method, id, r.error);
+                    if (optional)
+                        then(r);
+                    else
+                        DaemonBridge.notice(failText);
+                });
+            }, 0, true);
+        // the moves come first, so an old id never shows as missing between the albums and their moves
+        step("browse.albumMoves", true, moves => step("browse.artists", false, artistList => step("browse.albums", false, albumList => {
                     if (stale())
                         return;
                     const libAlbums = albumList.map(a => Catalog.album(a));
@@ -1370,18 +1403,37 @@ Singleton {
                     nextPage();
                     return;
                 }
-                if (result.error) {
-                    root.log.warn("browse.tracks", id, result.error);
-                    root._loadFailed(id);
-                } else
+                if (result.error)
+                    root._reportUnlessGone(id, result.code, () => {
+                        if (root._paging[id] !== state)
+                            return;
+                        root.log.warn("browse.tracks", id, result.error);
+                        root._loadFailed(id);
+                    });
+                else
                     // a full pass drops tracks the library no longer has
                     root._forget(t => t.library === id && !state.seen[t.id]);
                 state.done = true;
                 root._publishTracks();
                 root._updateTracksLoading();
-            });
+            }, 0, true);
         };
         nextPage();
+    }
+
+    // A request in flight when its library was removed fails with notFound. The reply can arrive before the
+    // removed event, so a library not yet known to be gone is checked against libraries.list before reporting.
+    function _reportUnlessGone(id, code, report) {
+        if (code !== "notFound") {
+            report();
+            return;
+        }
+        if (_removedLibraries[id])
+            return;
+        DaemonBridge.call("libraries.list", null, list => {
+            if (list.error || list.some(l => l.id === id))
+                report();
+        });
     }
 
     function _updateTracksLoading() {

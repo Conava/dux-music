@@ -695,3 +695,33 @@ func TestCatalogArtistSongsRefusesBadRequests(t *testing.T) {
 	got := call(t, rig.r, "catalog.artistSongs", map[string]any{"library": "c", "id": "ar"})
 	assert.Contains(t, got.Error, "does not support")
 }
+
+// A browse call for a library that is gone or can't be built answers with a
+// code, so the UI can tell a removed library from a real failure.
+func TestBrowseErrorsCarryTheirCode(t *testing.T) {
+	ctx := context.Background()
+	store, err := library.Open(ctx, dbPath(t))
+	require.NoError(t, err)
+	t.Cleanup(func() { store.Close() })
+	require.NoError(t, store.AddLibrary(ctx, source.Library{ID: "locked", Kind: "online", Name: "Locked", Enabled: true}))
+	factory := func(source.Library, source.Env) (source.Source, error) {
+		return nil, library.Reason{Code: library.CodeKeyringLocked, Message: "The keyring is locked"}
+	}
+	libs := library.NewManager(store, source.Registry{"online": factory}, source.Env{Secrets: &memSecrets{}})
+	t.Cleanup(libs.Close)
+	require.NoError(t, libs.Load(ctx))
+	r := NewRegistry()
+	RegisterLibraries(r, &Deps{Bus: NewBus(), Libraries: libs, Ctx: ctx})
+	for name, tc := range map[string]struct {
+		library, code string
+	}{
+		"removed library":   {"gone", library.CodeNotFound},
+		"library not built": {"locked", library.CodeKeyringLocked},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := call(t, r, "browse.albums", map[string]any{"library": tc.library})
+			assert.NotEmpty(t, got.Error, got.raw)
+			assert.Equal(t, tc.code, got.Code, got.raw)
+		})
+	}
+}

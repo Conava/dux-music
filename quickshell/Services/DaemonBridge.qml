@@ -198,10 +198,11 @@ Singleton {
     }
 
     // callback(result) gets the result, or {error, code, detail} with a plain-English message; timeoutMs
-    // replaces requestTimeout for a call the daemon may legitimately take longer on
-    function call(method, params, callback, timeoutMs) {
+    // replaces requestTimeout for a call the daemon may legitimately take longer on. A quiet call leaves
+    // logging an error to the callback.
+    function call(method, params, callback, timeoutMs, quiet) {
         const done = response => {
-            if (response.error && response.code !== "daemonOffline")
+            if (response.error && response.code !== "daemonOffline" && !quiet)
                 root.log.warn(method, response.error);
             if (!callback)
                 return;
