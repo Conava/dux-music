@@ -158,11 +158,6 @@ Item {
     property int focusBackReason: Qt.OtherFocusReason
 
     readonly property bool animates: !Style.reduceMotion
-    // the card fades and unrolls within the first cardShare of t; each row fades and rises within rowSpan of it
-    readonly property real cardShare: 0.22
-    readonly property real rowSpan: 0.4
-    readonly property real rowRise: Style.spacingM
-    readonly property real exitSpeed: 1.6
     // the whole open, 0..1; the popup stays until a close reaches 0, so a reopen mid-close goes on from here
     property real t: 0
     // duration and curve are set before t changes: bindings on them would still hold the last direction's values
@@ -172,24 +167,15 @@ Item {
             id: tAnim
         }
     }
-    // only an open from nothing unrolls and waves the rows in; a close or a reopen mid-close fades the whole card
-    property bool wave: false
-    readonly property real unroll: wave ? Math.min(1, t / cardShare) : 1
-    readonly property real cardOpacity: wave ? unroll : t
-
-    // a row's progress through its slice of t; rows nearer the anchor go first
-    function rowProgress(index, upwards) {
-        if (!wave)
-            return 1;
-        const last = Math.max(1, rowSlots.count - 1);
-        const start = (1 - rowSpan) * (upwards ? last - index : index) / last;
-        const x = Math.max(0, Math.min(1, (t - start) / rowSpan));
-        return x * x * (3 - 2 * x);
-    }
+    // only an open from nothing grows the card from its anchor's edge; a close or a reopen mid-close fades it
+    property bool grows: false
+    // the share of the card's height shown; the rows keep their places while its edge passes over them
+    readonly property real reveal: grows ? t : 1
+    readonly property real cardOpacity: grows ? Math.min(1, t * 2) : t
 
     onOpenedChanged: {
-        wave = opened && t === 0;
-        tAnim.duration = Style.expressiveDurations.expressiveDefaultSpatial / (opened ? 1 : exitSpeed);
+        grows = opened && t === 0;
+        tAnim.duration = opened ? (Style.expressiveDurations.normal ?? Style.expressiveDurations.expressiveDefaultSpatial) : Style.expressiveDurations.expressiveEffects;
         tAnim.easing.bezierCurve = opened ? Style.expressiveCurves.emphasizedDecel : Style.expressiveCurves.emphasizedAccel;
         t = opened ? 1 : 0;
         if (!opened) {
@@ -321,29 +307,33 @@ Item {
                     acceptedButtons: Qt.AllButtons
                 }
 
-                // the content keeps its place while the clip grows from the anchor's edge, so rows never move
+                // the card grows from the anchor's edge, never shorter than its rounded corners
+                ElevationShadow {
+                    id: card
+                    width: parent.width
+                    height: Math.max(Math.min(parent.height, Style.windowRadius * 2), parent.height * root.reveal)
+                    y: popup.upwards ? parent.height - height : 0
+                    level: Style.elevationLevel2
+                    fallbackOffset: Style.spacingXS
+                    targetRadius: Style.windowRadius
+                    targetColor: root.surfaceColor
+                    borderColor: Style.outlineMedium
+                    borderWidth: Style.layerOutlineWidth
+                    shadowEnabled: Style.elevationEnabled && Style.popoutElevationEnabled
+                }
+
+                // the content keeps its place inside the growing card, so rows never move
                 Item {
                     id: reveal
+                    y: card.y
                     width: parent.width
-                    height: parent.height * root.unroll
-                    y: popup.upwards ? parent.height - height : 0
-                    clip: root.unroll < 1
+                    height: card.height
+                    clip: root.reveal < 1
 
                     Item {
                         y: -reveal.y
                         width: surface.width
                         height: surface.height
-
-                        ElevationShadow {
-                            anchors.fill: parent
-                            level: Style.elevationLevel2
-                            fallbackOffset: Style.spacingXS
-                            targetRadius: Style.windowRadius
-                            targetColor: root.surfaceColor
-                            borderColor: Style.outlineMedium
-                            borderWidth: Style.layerOutlineWidth
-                            shadowEnabled: Style.elevationEnabled && Style.popoutElevationEnabled
-                        }
 
                         DFlickable {
                             id: menuScroll
@@ -378,13 +368,7 @@ Item {
                                         id: row
                                         required property int index
                                         readonly property var entry: root.model[index] ?? ({})
-                                        // the highlighted row, also a slider being dragged since hovering highlights it, is drawn fully
-                                        readonly property real progress: index === root.highlightIndex ? 1 : root.rowProgress(index, popup.upwards)
 
-                                        opacity: progress
-                                        transform: Translate {
-                                            y: (1 - row.progress) * root.rowRise * (popup.upwards ? -1 : 1)
-                                        }
                                         width: items.width
                                         height: entry.divider ? Style.spacingS * 2 + Style.dividerWidth : entry.slider ? sliderLoader.implicitHeight : (entry.description ?? "") !== "" ? Style.listItemTwoLineHeight : Style.menuItemHeight
 
