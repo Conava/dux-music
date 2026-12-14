@@ -21,7 +21,8 @@ const OutputError = "output-error"
 
 // Containers are the file types the engine decodes, as file extensions and
 // server container names.
-var Containers = []string{"flac", "mp3", "ogg", "oga", "opus", "wav", "aif", "aiff"}
+var Containers = []string{"flac", "mp3", "ogg", "oga", "opus", "wav", "aif", "aiff",
+	"m4a", "m4b", "mp4", "aac", "webm", "weba", "mka"}
 
 // Caps on what a file's header may ask for.
 const (
@@ -117,6 +118,12 @@ func newDecoder(in input) (decoder, error) {
 		return newWAV(in)
 	case "aiff":
 		return newAIFF(in)
+	case "mp4":
+		return newMP4(in)
+	case "webm":
+		return newWebM(in)
+	case "adts":
+		return newADTS(in)
 	}
 	return nil, errNeedsMPV
 }
@@ -136,6 +143,13 @@ func sniff(h []byte) string {
 		return "wav"
 	case len(h) >= 12 && string(h[:4]) == "FORM" && (string(h[8:12]) == "AIFF" || string(h[8:12]) == "AIFC"):
 		return "aiff"
+	case bytes.HasPrefix(h, []byte{0x1A, 0x45, 0xDF, 0xA3}):
+		return "webm"
+	case len(h) >= 8 && string(h[4:8]) == "ftyp":
+		return "mp4"
+	case len(h) >= 2 && h[0] == 0xFF && (h[1] == 0xF1 || h[1] == 0xF9):
+		// ADTS sync, MPEG-4, layer bits 00; MPEG audio layer III has them non-zero.
+		return "adts"
 	case bytes.HasPrefix(h, []byte("ID3")):
 		return "mp3"
 	case len(h) >= 2 && h[0] == 0xFF && h[1]&0xE6 == 0xE2:

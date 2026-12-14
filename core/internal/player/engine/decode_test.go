@@ -113,7 +113,10 @@ func TestSniff(t *testing.T) {
 		{"OggS\x00\x02" + string(make([]byte, 22)) + "\x7fFLAC", ""},
 		{"RIFF\x00\x00\x00\x00WAVEfmt ", "wav"},
 		{"FORM\x00\x00\x00\x00AIFFCOMM", "aiff"},
-		{"\x00\x00\x00\x20ftypM4A ", ""},
+		{"\x00\x00\x00\x20ftypM4A ", "mp4"},
+		{"\x1a\x45\xdf\xa3\x9f\x42\x86\x81", "webm"},
+		{"\xff\xf1\x50\x80", "adts"},
+		{"\xff\xf9\x50\x80", "adts"},
 		{"wvpk", ""},
 		{"MAC \x96\x0f", ""},
 	} {

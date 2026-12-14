@@ -528,7 +528,12 @@ func (e *engine) seekCmd(args []json.RawMessage) error {
 		return errNotSeekable
 	}
 	if len(args) > 1 && str(args[1]) == "relative" {
-		pos += e.pos
+		// mpv adds a relative seek to one that hasn't run yet.
+		base := e.pos
+		if e.seek >= 0 {
+			base = e.seek
+		}
+		pos += base
 	}
 	e.seek = max(pos, 0)
 	e.bump()

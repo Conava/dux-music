@@ -17,6 +17,7 @@ import (
 var audioExts = map[string]bool{
 	".flac": true, ".mp3": true, ".ogg": true, ".oga": true, ".opus": true, ".m4a": true, ".mp4": true,
 	".aac": true, ".wav": true, ".aif": true, ".aiff": true, ".wv": true, ".ape": true, ".mpc": true,
+	".m4b": true, ".webm": true, ".weba": true, ".mka": true,
 }
 
 func IsAudio(path string) bool { return audioExts[strings.ToLower(filepath.Ext(path))] }
@@ -49,14 +50,11 @@ func leadingInt(s string) int {
 // readTrack reads tags, duration and ReplayGain values. Files without tags
 // still index, named after the file.
 func readTrack(path string) (library.IndexedTrack, error) {
-	tags, err := taglib.ReadTags(path)
+	meta, err := readMeta(path)
 	if err != nil {
 		return library.IndexedTrack{}, err
 	}
-	props, err := taglib.ReadProperties(path)
-	if err != nil {
-		return library.IndexedTrack{}, err
-	}
+	tags, props := meta.tags, meta.props
 	it := library.IndexedTrack{Path: path}
 	t := source.Track{
 		Title:       first(tags, taglib.Title),

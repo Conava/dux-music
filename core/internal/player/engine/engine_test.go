@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -199,6 +200,8 @@ func TestHostileInput(t *testing.T) {
 	require.NoError(t, err)
 	// data chunk says far more than the file holds
 	wavData[40], wavData[41], wavData[42], wavData[43] = 0xff, 0xff, 0xff, 0x7f
+	alacData, err := os.ReadFile("testdata/tone-alac.m4a")
+	require.NoError(t, err)
 	random := make([]byte, 4096)
 	for i := range random {
 		random[i] = byte(i*131 + i/7)
@@ -213,7 +216,8 @@ func TestHostileInput(t *testing.T) {
 		{"oversized wav chunk", wavData, ""},
 		{"random bytes", random, NeedsMPV},
 		{"empty", nil, errBadFile.Error()},
-		{"mp4", []byte("\x00\x00\x00\x20ftypM4A \x00\x00\x00\x00"), NeedsMPV},
+		{"truncated mp4", []byte("\x00\x00\x00\x20ftypM4A \x00\x00\x00\x00"), errBadFile.Error()},
+		{"alac", alacData, NeedsMPV},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			path := filepath.Join(dir, tt.name)
@@ -261,4 +265,39 @@ func TestSeekAndLoop(t *testing.T) {
 		return len(frames) > 4000
 	}, 5*time.Second, 10*time.Millisecond, "played past the end of the file")
 	assert.Equal(t, []string{"start 1"}, c.files(), "a looped file doesn't end")
+}
+
+// Seeks queued before the pump runs them add up the way mpv's do, so a
+// relative seek counts from the seek before it, not from the last position.
+func TestQueuedSeeksAddUp(t *testing.T) {
+	type seek struct {
+		pos  float64
+		mode string
+	}
+	tests := []struct {
+		name  string
+		seeks []seek
+		want  float64
+	}{
+		{name: "relative", seeks: []seek{{5, "relative"}}, want: 8},
+		{name: "two relative", seeks: []seek{{5, "relative"}, {5, "relative"}}, want: 13},
+		{name: "absolute then relative", seeks: []seek{{20, "absolute"}, {5, "relative"}}, want: 25},
+		{name: "relative then absolute", seeks: []seek{{5, "relative"}, {20, "absolute"}}, want: 20},
+		{name: "back past the start", seeks: []seek{{-2, "relative"}, {-2, "relative"}}, want: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ready := make(chan struct{})
+			close(ready)
+			ctx, cancel := context.WithCancel(context.Background())
+			t.Cleanup(cancel)
+			e := &engine{ctx: ctx, seek: -1, pos: 3, wake: make(chan struct{}, 1),
+				cur: &entry{ready: ready, in: input{seekable: true}}}
+			e.wctx, e.wcancel = context.WithCancel(ctx)
+			for _, s := range tt.seeks {
+				require.NoError(t, e.seekCmd([]json.RawMessage{json.RawMessage(fmt.Sprint(s.pos)), json.RawMessage(`"` + s.mode + `"`)}))
+			}
+			assert.InDelta(t, tt.want, e.seek, 1e-9)
+		})
+	}
 }

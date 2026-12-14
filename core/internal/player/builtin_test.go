@@ -148,7 +148,7 @@ func TestBuiltinWithoutMPV(t *testing.T) {
 	useNull(t)
 	dir := t.TempDir()
 	res := pathResolver{"m4a": filepath.Join(dir, "a.m4a"), "b": filepath.Join(dir, "b.wav"), "c": filepath.Join(dir, "c.wav")}
-	require.NoError(t, os.WriteFile(res["m4a"], []byte("\x00\x00\x00\x20ftypM4A \x00\x00\x00\x00"), 0o644))
+	copyFixture(t, "engine/testdata/tone-alac.m4a", res["m4a"])
 	writeWAV(t, res["b"], 5)
 	writeWAV(t, res["c"], 5)
 
@@ -216,7 +216,7 @@ func TestBuiltinStopsAfterAnEntryOnlyMPVPlays(t *testing.T) {
 	useNull(t)
 	dir := t.TempDir()
 	res := pathResolver{"a": filepath.Join(dir, "a.wav"), "m4a": filepath.Join(dir, "b.m4a"), "c": filepath.Join(dir, "c.wav")}
-	require.NoError(t, os.WriteFile(res["m4a"], []byte("\x00\x00\x00\x20ftypM4A \x00\x00\x00\x00"), 0o644))
+	copyFixture(t, "engine/testdata/tone-alac.m4a", res["m4a"])
 	writeWAV(t, res["a"], 0.3)
 	writeWAV(t, res["c"], 10)
 	p := New(Config{
@@ -274,4 +274,12 @@ func TestPlayFeedShufflesByAlbum(t *testing.T) {
 			assert.Equal(t, j+1, tr.TrackNo, "in track order")
 		}
 	}
+}
+
+// copyFixture copies a file from the repo into the test's temp dir.
+func copyFixture(t *testing.T, src, dst string) {
+	t.Helper()
+	data, err := os.ReadFile(src)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(dst, data, 0o644))
 }

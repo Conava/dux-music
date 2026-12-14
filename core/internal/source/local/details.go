@@ -89,14 +89,11 @@ func formatOf(path string) string {
 }
 
 func fileDetails(path string) (source.Details, error) {
-	props, err := taglib.ReadProperties(path)
+	meta, err := readMeta(path)
 	if err != nil {
 		return source.Details{}, err
 	}
-	tags, err := taglib.ReadTags(path)
-	if err != nil {
-		return source.Details{}, err
-	}
+	tags, props := meta.tags, meta.props
 	d := source.Details{Format: formatOf(path), Codec: props.InnerCodec, Bitrate: int(props.BitRate),
 		SampleRate: int(props.SampleRate), BitDepth: int(props.BitDepth), Channels: int(props.Channels),
 		Path: path, Comment: first(tags, taglib.Comment), MusicBrainz: musicBrainz(tags), Tags: map[string][]string{}}

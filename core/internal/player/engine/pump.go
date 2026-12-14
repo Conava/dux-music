@@ -51,8 +51,21 @@ func (e *engine) pump() {
 func (p *pump) step() {
 	e := p.e
 	e.mu.Lock()
-	cur, paused, seek, reopen, wctx := e.cur, e.paused, e.seek, e.reopen, e.wctx
-	e.seek, e.reopen = -1, false
+	cur, paused, reopen, wctx := e.cur, e.paused, e.reopen, e.wctx
+	seek := -1.0
+	switch {
+	case cur != p.cur:
+		// A new file drops the seek, as in mpv.
+		e.seek = -1
+	case p.frame >= 0:
+		seek, e.seek = e.seek, -1
+		if seek >= 0 {
+			// The last position reported is from before the seek; a
+			// relative seek coming in while this one runs counts from here.
+			e.pos = seek
+		}
+	}
+	e.reopen = false
 	e.mu.Unlock()
 
 	if cur != p.cur {
@@ -365,13 +378,17 @@ func (p *pump) seek(pos float64) {
 	if l := cur.dec.length(); l > 0 {
 		target = min(target, l)
 	}
+	// The event goes out before the seek: a slow one (a range request) may
+	// outlast the player's wait, and its late event would then land on the
+	// next target. It comes even when the seek fails; the player takes
+	// time-pos again only after it.
+	p.e.event("seek", nil)
 	if err := safely(func() error { return seekTo(cur.dec, target, p.frame) }); err != nil {
 		log.Warnf("built-in player: seek: %v", err)
-		return
+	} else {
+		p.frame, p.pending, p.eof = target, nil, false
+		p.flushed()
 	}
-	p.frame, p.pending, p.eof = target, nil, false
-	p.flushed()
-	p.e.event("seek", nil)
 	p.report(true)
 }
 
