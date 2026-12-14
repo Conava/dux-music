@@ -2,7 +2,7 @@
 
 A music player for Linux in the style of [Dux Shell](https://github.com/duxlabs-dev/dux-shell). 
 It is intended for use within the Dux Shell and picks up its settings and theming, but can be run and configured standalone.
-Dux Player plays local libraries and streams from Navidrome, Subsonic and Jellyfin servers.
+Dux Player plays local libraries and streams from Navidrome, Subsonic and Jellyfin servers and from YouTube Music.
 
 > **Status: 0.0.1-alpha.** Early Development Version
 
@@ -53,13 +53,17 @@ Pages, columns and the full view can be customized.
 - Files without an ALBUMARTIST tag are grouped by album title within their folder: one artist on every track is the album's artist, a lead artist with guests ("feat.", "&") keeps the album under the lead, and mixed artists or a COMPILATION tag make it a Various Artists album. Files without an ALBUM tag form an album named after their folder. Favorites, ratings and plays follow a regrouped album
 - Genres are merged across case and accents ("Rock" and "rock" are one genre) and split on ";" and on several GENRE tags; "/" is kept, as in R&B/Soul
 - Search ignores case and accents ("bjork" finds Björk), finds each word in any field ("daft lose" finds "Lose Yourself Tonight" by Daft Robots) and ranks exact, then starting, then contained matches first, titles above albums and artists
+- App search groups its results with a Top result first and Settings last; a group opens as its own page, and the arrow keys and Enter move through the results
 - Album track lists show each track's artist; server tracks show a cloud only while their server is down
+- YouTube Music: Add library offers a card per kind, and YouTube Music logs in by copying the session from a signed-in browser (a Firefox-family or Chromium-family profile), by opening the sign-in page in the browser, or by pasting cookies. An Add pages step then offers its pages for the navigation. The saved songs, likes, albums, artists and playlists sync like a server library, and Sync favorites on the library's settings page keeps the app's likes and the account's likes in step. Home gets three shelves (Mixes for you, Discover, New from followed artists), with one Set up card in their place until a YouTube Music library exists. Search also asks YouTube Music for songs, albums, artists and playlists outside the library, in the app search and on a full search page with type chips. Artist pages are live: subscriber count and plays on top songs (shown with an English system language only), Subscribe, All songs, and Albums and Singles sorted Newest first or Popular. Start radio and Explore (trending songs, new releases, music videos, moods and genres from the account; the Albums list holds saved albums) come from the same service. Likes and edits to own playlists go to the account, tracks stream through a local proxy, and offline rules keep copies. Only one YouTube Music library can be added.
+- Save to folders (Settings → Downloads) writes tracks as tagged Opus or AAC files with the cover into a folder, as `Artist/Album/NN Title`: a rule for liked songs, a playlist, an album, an artist or a whole library saves what is there now and what a later sync brings, and a track, album or playlist menu saves once. Available for libraries that can stream a file format, which for now is YouTube Music
 - Local playlists that mix tracks from any library, plus server native playlists; add a track to several at once and see which ones hold it
 - Downloads in Settings keep server tracks on the device: rules for favorites, recently or most played tracks and everything cover all servers or one, rules for an album, artist or playlist cover that one; a size limit, and the next song preloads. Favorites and ratings set while a server is unreachable are sent once it is back
 - Each server library's downloaded tracks are listed in Downloads, where a track can be deleted, or deleted and excluded so no rule downloads it again until Download again
 - Server catalogs are kept on the device once a first sync finishes: browsing and search are instant and work while the server is unreachable, where tracks without a cached copy show that they can't play. Checked every 15 minutes, read in full when the server reports a change (at most hourly), at least daily, and on Rescan; the sync waits on a metered connection unless started by hand
 - Gapless playback, crossfade, volume normalization, skipping leading and trailing silence, equalizer several outputs at once
 - Optional synced lyrics with word-by-word fill, in the full view and as one line in the bar, on by default, with a choice of source (each with what the timing match to the audio found and changed) and a timing offset per song of up to ±10 s that holds for the lyrics it was set against (also `dplayer lyrics offset 2` to set it, `+0.5` or `-0.5` to move it; a signed number always moves it), scrobbling (to ListenBrainz, Last.fm and the server), casting through [dux-cast](https://github.com/Conava/dux-cast)
+- A library has its own page with sections edited like Home (Edit page, Add section, drag to reorder); pin it as a navigation entry in Settings → Pages
 - Back and forward through the pages with Alt+Left and Alt+Right or the mouse side buttons; each page returns to where you had scrolled
 - Keeps playing with the window closed; MPRIS, a tray icon and a CLI (`dplayer play`, `dplayer next`, …) for keybinds
 - MPRIS shows the playback speed as Rate and sets it from 0.5 to 2 when the player can change speed (mpv); the speed set there is saved like the one in the app
@@ -90,14 +94,14 @@ Pages, columns and the full view can be customized.
 - The full view can show a Blurred cover background; its card has Lyrics and queue tabs and opens with the last used pane, and with title bars on it keeps the window's top bar
 - Without title bars (Settings → Appearance → Title bars) the settings window has a handle to move it and a close button, and on narrow windows Back returns to the section list
 - Style follows Dux Shell when it runs: animation speed, corner radius, ripple, elevation, blur and focus ring. Without it, animations last 250 ms and corners follow Hyprland's rounding, else the default
-- The header shows the search field on wide windows and a button below the compact width; the bar or side panel choice is remembered across restarts
+- The header shows the search field on wide windows and a button below the compact width; without title bars Search is an entry of the navigation rail. The bar or side panel choice is remembered across restarts
 
 ## Requirements
 
 - dux-qt-base (`libdux-qt-base.so.0`)
-- Recommended: mpv 0.38 or newer. Without it a built-in player plays FLAC, MP3, Ogg Vorbis, Opus, WAV and AIFF through PulseAudio or PipeWire (pipewire-pulse), but not AAC/M4A, ALAC, WavPack, APE or Musepack files; it has no crossfade, speed control, equalizer or several outputs at once, and can't seek in a track the server converts while it plays
+- Recommended: mpv 0.38 or newer. Without it a built-in player plays FLAC, MP3, Ogg Vorbis, Opus, WAV, AIFF, AAC (M4A, M4B, MP4, raw ADTS) and WebM or MKA with Opus through PulseAudio or PipeWire (pipewire-pulse), but not ALAC, WavPack, APE or Musepack files; it has no crossfade, speed control, equalizer or several outputs at once, and can't seek in a track the server converts while it plays
 - Go 1.27 to build
-- Optional: ffmpeg (loudness and silence measurement, matching lyrics timing to the audio), PipeWire with WirePlumber (multiple outputs, equalizer, system volume), a Secret Service keyring (server passwords and sign-in tokens), `cast-helper` 0.2.0 or newer (casting), the Discord desktop client (Rich Presence), a CJK font such as Noto Sans CJK (Chinese, Japanese and Korean text)
+- Optional: yt-dlp (only used when YouTube refuses the in-process stream of a YouTube Music track), ffmpeg (loudness and silence measurement, matching lyrics timing to the audio), PipeWire with WirePlumber (multiple outputs, equalizer, system volume), a Secret Service keyring (server passwords and sign-in tokens), `cast-helper` 0.2.0 or newer (casting), the Discord desktop client (Rich Presence), a CJK font such as Noto Sans CJK (Chinese, Japanese and Korean text)
 
 ## Build and run
 
@@ -177,7 +181,8 @@ Dux Player only contacts the servers you add, except for these features, each of
 
 - **Artist information:** artist names are sent to MusicBrainz, Wikidata and Wikipedia, and to fanart.tv once you add your own API key. Last.fm gets them too, through the app's built-in API key or your own. Biographies from Wikipedia are available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - **Lyrics:** on by default. Title, artist and length of the playing track, of the next track while lyrics are open, and of downloaded tracks are sent to the enabled lyrics providers. Turn lyrics off in Settings → Lyrics and no provider is contacted. Matching lyrics timing to the audio runs on this device and sends nothing.
-- **Scrobbling:** played tracks are sent to ListenBrainz or Last.fm when you connect an account, and server libraries also report them to their server. Each library turns either destination off in its settings on the Libraries page. Last.fm uses the app's built-in API account; if you prefer, enter your own [API account](https://www.last.fm/api/account/create).
+- **Scrobbling:** played tracks are sent to ListenBrainz or Last.fm when you connect an account, and server libraries also report them to their server. Each library turns either destination off in its settings. Last.fm uses the app's built-in API account; if you prefer, enter your own [API account](https://www.last.fm/api/account/create).
+- **YouTube Music:** a YouTube Music library sends the session's requests to music.youtube.com and youtube.com: the saved library and playlists, Home, likes and playlist edits, plus lyrics. Searches, artist pages and an artist's songs list are sent without the session; album and playlist pages, Start radio, Explore, its categories and the Home shelves use it. Audio streams are fetched anonymously from *.googlevideo.com, and covers come from googleusercontent.com, ggpht.com and ytimg.com. yt-dlp, when installed and used as a fallback, contacts YouTube itself. Signing in from a browser reads that browser's cookie database, and for Chromium-based browsers its key from the system keyring; only the account's cookies are kept, in the system keyring. Without such a library nothing is sent. YouTube Music support uses the same private interface as its web app. Google's terms don't allow other clients, so an account could be restricted; use it at your own risk.
 - **Discord Rich Presence:** off by default (Settings → Integrations). When on, the text its templates make from the playing track (by default the title, artist and album) is sent to the Discord desktop client over its local socket, which shows them on your Discord profile. Nothing is sent when Discord isn't running. With Show album cover on, the album and its artist are also sent to Last.fm (through the app's built-in API key or your own) and, when Last.fm has no cover, to MusicBrainz and the Cover Art Archive; the cover's public address then goes to Discord.
 
 ## Contributing
@@ -188,5 +193,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 MIT, see [LICENSE](LICENSE). 
 Tag reading and writing uses [TagLib](https://taglib.org) (LGPL-2.1) through [go-taglib](https://github.com/sentriz/go-taglib). 
-The built-in player uses [flac](https://github.com/mewkiz/flac) (public domain), [go-mp3](https://github.com/hajimehoshi/go-mp3) (Apache-2.0), [oggvorbis](https://github.com/jfreymuth/oggvorbis) (MIT), [gopus](https://github.com/thesyncim/gopus) (BSD-3-Clause) and [pulse](https://github.com/jfreymuth/pulse) (MIT). 
+The built-in player uses [flac](https://github.com/mewkiz/flac) (public domain), [go-mp3](https://github.com/hajimehoshi/go-mp3) (Apache-2.0), [oggvorbis](https://github.com/jfreymuth/oggvorbis) (MIT), [gopus](https://github.com/thesyncim/gopus) (BSD-3-Clause), [aac](https://github.com/gen2brain/aac) (MIT, copyright gen2brain and Karpelès Lab Inc.) and [pulse](https://github.com/jfreymuth/pulse) (MIT). 
+The YouTube Music client follows the approach of [Prune](https://github.com/bbedward/prune) (MIT) for the private web interface and for resolving streams without a browser. Its notice is in `assets/LICENSE.prune`. 
 `make install` puts the license text of every dependency in `share/licenses/dux-player/THIRD_PARTY_LICENSES`.
