@@ -1,6 +1,7 @@
 import QtQuick
 import qs.DCommon.Common
 
+// The shared DListMotion, until the upstream one is merged.
 // A list's or grid's edit transitions: `displaced: DListMotion.Displaced {}`, `move: DListMotion.Move {}`,
 // `add: DListMotion.Add {}`, `remove: DListMotion.Remove {}`. Each is off with reduce motion or speed None, and while
 // `active` is false (a view that replaces its whole model sets it for in-place edits only). Never a populate: a
@@ -12,7 +13,7 @@ QtObject {
         property bool active: true
         // a list's rows keep a bound x (mirrored insets) that an x animation would drop; a grid sets "x,y"
         property string axes: "y"
-        enabled: active && !Style.reduceMotion
+        enabled: active && !Style.reduceMotion && !Style.motionOff
 
         NumberAnimation {
             properties: displaced.axes
@@ -34,7 +35,7 @@ QtObject {
         property bool active: true
         // how far a new row rises into place
         property real rise: Style.spacingM
-        enabled: active && !Style.reduceMotion
+        enabled: active && !Style.reduceMotion && !Style.motionOff
 
         NumberAnimation {
             property: "opacity"
@@ -56,7 +57,7 @@ QtObject {
     // fades and slides toward the end edge, the left one in RTL
     component Remove: Transition {
         property bool active: true
-        enabled: active && !Style.reduceMotion
+        enabled: active && !Style.reduceMotion && !Style.motionOff
 
         NumberAnimation {
             property: "opacity"

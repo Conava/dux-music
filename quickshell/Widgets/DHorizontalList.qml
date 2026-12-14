@@ -1,17 +1,16 @@
 import QtQuick
 import QtQuick.Controls
-import qs.DCommon.Common
 import qs.DCommon.Widgets
-import "../Common/WheelInput.js" as WheelInput
+import "../DCommon/Common/WheelInput.js" as WheelInput
+import "../DCommon/Widgets/ScrollConstants.js" as Scroll
 
-// A horizontal list for rows inside a vertical scroller (carousels, shelves). DListView is vertical-only: its
-// wheel handler scrolls contentY and accepts every event, so a horizontal DListView swallows the page's
-// scrolling. Here sideways wheel and Shift+wheel scroll the row; vertical wheel goes on to the nearest
-// scrolling ancestor.
+// The shared DHorizontalList with the shared wheel speed, until the upstream one is merged.
+// A horizontal list for rows inside a vertical scroller (carousels, shelves). Sideways wheel and Shift+wheel scroll
+// the row; vertical wheel goes on to the nearest scrolling ancestor (a DFlickable, DListView or DGridView).
 ListView {
     id: root
 
-    property real mouseWheelSpeed: Style.spacingXL * 3
+    property real mouseWheelSpeed: Scroll.mouseWheelSpeed
     // the wheel moved the row
     signal userScrolled
 
@@ -19,7 +18,6 @@ ListView {
 
     function wheelTarget() {
         for (let item = parent; item; item = item.parent) {
-            // a DFlickable or DListView, found by duck typing
             if (typeof item[forwardName] === "function")
                 return item;
         }
@@ -47,8 +45,7 @@ ListView {
                 event.accepted = true;
                 return;
             }
-            const touchpad = WheelInput.isTouchpad(event);
-            const delta = touchpad ? WheelInput.dominantDelta(event.pixelDelta) : WheelInput.dominantDelta(event.angleDelta) / 120 * root.mouseWheelSpeed;
+            const delta = WheelInput.sidewaysDelta(event, root.mouseWheelSpeed);
             const maxX = Math.max(root.originX, root.contentWidth - root.width + root.originX);
             root.userScrolled();
             root.contentX = Math.max(root.originX, Math.min(maxX, root.contentX - delta));

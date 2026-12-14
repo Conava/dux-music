@@ -1,8 +1,9 @@
 import QtQuick
 import qs.DCommon.Common
 
+// The shared DShake, until the upstream one is merged.
 // A short decaying side-to-side shake for a refused input. Declare it as the item's transform
-// (`transform: DShake { id: shake }`) and call shake(). Does nothing with reduce motion or animation speed None.
+// (`transform: DShake { id: shake }`) and call shake(). Does nothing with reduce motion or an animation speed of None.
 Translate {
     id: root
 
@@ -12,7 +13,7 @@ Translate {
     property real progress: 0
 
     function shake() {
-        if (Style.reduceMotion)
+        if (Style.reduceMotion || run.duration <= 0)
             return;
         run.restart();
     }
