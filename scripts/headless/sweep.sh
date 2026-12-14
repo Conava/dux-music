@@ -16,35 +16,41 @@ repo=$(cd "$here/../.." && pwd)
 
 # scenario | environment | ERE over changed paths: the code it covers (AGENTS.md says what each one checks); slowest first
 TABLE='
-handle||^quickshell/(Modules/(MainWindow|Settings/SettingsWindow)|Widgets/DSheetHandle|Common/StyleSource)\.qml$
+handle||^quickshell/(Modules/(MainWindow|Settings/(SettingsWindow|SettingsTabs))|Widgets/DSheetHandle|Common/StyleSource)\.qml$
 motion||^quickshell/Modules/(MainWindow|NowPlaying[A-Za-z]*|SidePanel|M3EPlayer|BentoPlayer|PlayerArt|MediaSeekbar|SeekBlock|QueueList)\.qml$|^quickshell/Widgets/DArtShape\.qml$
-feel||^quickshell/Modules/(QueueList|TrackList|AlbumArt|TextSlide|PlayerArt|FullViewBackground|MediaTitle|MediaSubtitle|NowPlaying[A-Za-z]*|MediaSeekbar|FloatingPlayer|FavoriteButton|MainWindow|Router|PaneTabs|SidePanel|LyricsView|LyricsLine|PageTint|AlbumPage|DetailHero|ArtistPage|PlaylistPage|StatisticsPage|Shelf|ShelfHeader|MediaTile|SpeedDialShelf|GenreChipsShelf|Snackbar|BarLyricLine|BentoPlayer|M3EPlayer|ContinueCard|ReorderRow|RowEnd|MediaRow|TrackRow|SeekBlock|PlayOnSheet|PickerSheet|BrowsePage|LibrariesPage|SearchPage|HistoryPage|PaneSwap|TrackMenu|[A-Za-z]*Dialog|Device(Button|List)|DownloadButton|EmptyState|PageHeader|PlayButtons|SelectionBar|Settings/[A-Za-z]*)\.qml$|^quickshell/Widgets/D(Menu|ListMotion|ExpandedRail|HorizontalList|Shake|KeySequenceField|ButtonGroup|Button|IconButton|ActionButton|Fab|ListItem|PressFeedback|InstanceRow|SortHeaderCell|ScrollingText|LetterIndex|ActionGroup|RatingBar|ZoneEditor)\.qml$|^quickshell/Common/(Theme|PlayerMetrics|ArtColors)\.qml$
+feel||^quickshell/Modules/(QueueList|TrackList|AlbumArt|TextSlide|PlayerArt|FullViewBackground|MediaTitle|MediaSubtitle|NowPlaying[A-Za-z]*|MediaSeekbar|FloatingPlayer|FavoriteButton|MainWindow|Router|PaneTabs|SidePanel|LyricsView|LyricsLine|PageTint|AlbumPage|DetailHero|ArtistPage|PlaylistPage|StatisticsPage|Shelf|ShelfHeader|MediaTile|SpeedDialShelf|GenreChipsShelf|Snackbar|BarLyricLine|BentoPlayer|M3EPlayer|ContinueCard|ReorderRow|RowEnd|MediaRow|TrackRow|SeekBlock|PlayOnSheet|PickerSheet|BrowsePage|SearchPage|HistoryPage|PaneSwap|TrackMenu|[A-Za-z]*Dialog|Device(Button|List)|DownloadButton|EmptyState|PageHeader|PlayButtons|SelectionBar|Settings/[A-Za-z]*)\.qml$|^quickshell/Widgets/D(Menu|ExpandedRail|KeySequenceField|InstanceRow|SortHeaderCell|ScrollingText|LetterIndex|RatingBar|ZoneEditor)\.qml$|^dux-qml-common$|^quickshell/Common/(Theme|PlayerMetrics|ArtColors)\.qml$
 snappy|SERVER=1|^quickshell/Modules/(MainWindow|NowPlaying[A-Za-z]*|[A-Za-z]*Page|[A-Za-z]*Dialog|MediaMenu|MediaTile|MediaRow)\.qml$|^quickshell/Services/(Playlist|Settings|Catalog)Service\.qml$
 scroll||^quickshell/Modules/([A-Za-z]*Page|PageScroll|TrackList)\.qml$|^quickshell/Common/WheelInput\.js$
 navigation||^quickshell/Modules/(Router|MainWindow)\.qml$
-switch||^quickshell/Modules/(Router|MainWindow|BrowsePage|HomePage|PageScroll|MediaTile|MediaArt|AlbumArt|MediaRow|TrackRow|TrackList|ScopedSearch)\.qml$|^quickshell/Services/Catalog(Service\.qml|\.js)$|^quickshell/Widgets/D(IconButton|ActionButton|PressFeedback|ExpandedRail)\.qml$
+switch||^quickshell/Modules/(Router|MainWindow|BrowsePage|HomePage|PageScroll|MediaTile|MediaArt|AlbumArt|MediaRow|TrackRow|TrackList|ScopedSearch)\.qml$|^quickshell/Services/Catalog(Service\.qml|\.js)$|^quickshell/Widgets/DExpandedRail\.qml$|^dux-qml-common$
 player||^quickshell/Modules/(NowPlayingBar|FloatingPlayer|NowPlayingElement|QueueList|NowPlayingView|FullViewBackground|PaneTabs|LyricsLine|LyricsView|MainWindow)\.qml$|^quickshell/Common/Layouts\.js$|^quickshell/Services/PlayerService\.qml$|^core/internal/player/player\.go$
-pages|SERVER=1|^quickshell/Modules/(MediaTile|Shelf|ShelfHeader|SpeedDialShelf|GenreChipsShelf|PageTint|AlbumPage|ArtistPage|PlaylistPage|DetailHero|BrowsePage|MainWindow|HomePage|TrackList|TrackRow|RowEnd)\.qml$|^quickshell/Widgets/D(LetterIndex|ExpandedRail)\.qml$|^quickshell/Common/Letters\.js$
+pages|SERVER=1|^quickshell/Modules/(MediaTile|Shelf|ShelfHeader|SeeAllTile|SpeedDialShelf|GenreChipsShelf|PageTint|AlbumPage|ArtistPage|PlaylistPage|DetailHero|BrowsePage|MainWindow|HomePage|LibraryHomePage|TrackList|TrackRow|RowEnd)\.qml$|^quickshell/Widgets/D(LetterIndex|ExpandedRail)\.qml$|^quickshell/Common/Letters\.js$
+appsearch|SERVER=1|^quickshell/Modules/(SearchPage|CatalogResults|ScopedSearch|Settings/SettingsTabs)\.qml$|^quickshell/Modules/Settings/SettingsSearch(Index)?\.js$
 keys||^quickshell/Modules/(MainWindow|EscapeLayer|[A-Za-z]*Dialog|[A-Za-z]*Sheet|SearchBox|ScopedSearch|SearchPage)\.qml$|^quickshell/Common/EscapeStack\.js$|^quickshell/Widgets/
 downloads|SERVER=1|^quickshell/Modules/Settings/(DownloadsSettings|DownloadedTracks|OfflineRuleDialog|OfflineItemPicker)\.qml$|^core/internal/cache/
 download|SERVER=1|^quickshell/Modules/(DownloadButton|PlayButtons|AlbumPage|ArtistPage|PlaylistPage)\.qml$
 library|SERVER=1|^quickshell/Modules/Settings/(LibrariesSettings|LibraryPage|LibraryDialog|LibraryServerDialog|ServerSignIn)\.qml$|^core/internal/library/manager\.go$|^core/internal/source/conflicts\.go$
 addserver|SERVER=1|^quickshell/Modules/Settings/(LibraryDialog|ServerSignIn)\.qml$|^core/internal/source/(jellyfin|subsonic)/|^core/internal/library/manager\.go$|^core/internal/source/conflicts\.go$
+ytmusic|YTM=1|^core/internal/source/ytmusic/|^core/internal/(browsersession|saverules|remux)/|^quickshell/Modules/(SearchPage|CatalogResults|TileRow|ExplorePage|AlbumPage|ArtistPage|PlaylistPage|TrackMenu|MediaMenu|MediaTile|Shelf|AddShelfSheet)\.qml$|^quickshell/Modules/Settings/(SessionSignIn|LibraryDialog|PagesOffer|DownloadsSettings|SaveRuleDialog)\.qml$|^quickshell/Services/(OnlineCatalog|Save)Service\.qml$|^dux-qml-common$
+ytmsetup|YTM=1|^quickshell/Modules/(HomePage|ServiceSetupCard|Shelf|ShelfHeader)\.qml$|^quickshell/Modules/Settings/(LibraryDialog|SessionSignIn|PagesOffer)\.qml$|^quickshell/Services/OnlineCatalogService\.qml$|^dux-qml-common$|^core/internal/browsersession/
+ytmpages|YTM=1|^quickshell/Modules/(CatalogSearchPage|ArtistPage|ArtistSongsPage|ArtistReleasesPage|ArtistSortButton|SeeAllTile|LibraryHomePage|FavoriteButton|AlbumPage|PlaylistPage|MainWindow|Router)\.qml$|^quickshell/Modules/Settings/(LibraryPage|LibrariesSettings)\.qml$|^quickshell/Common/UiConfig\.qml$|^quickshell/Services/(OnlineCatalog|Catalog)Service\.qml$|^core/internal/source/ytmusic/|^core/internal/ipc/catalog\.go$
+ytmusicdata|YTM=1|^core/internal/source/(source\.go$|ytmusic/)|^core/internal/library/(options|favorites|catalog|catalog_store)\.go$|^core/internal/ipc/(catalog|library)\.go$|^core/internal/cache/rules\.go$|^core/internal/saverules/scope\.go$
 builtin|DPLAYER_BACKEND=builtin|^core/internal/player/|^quickshell/Services/OutputService\.qml$|^quickshell/Modules/(Snackbar|DeviceButton|DeviceList|DevicePickerDialog)\.qml$|^quickshell/Modules/Settings/DevicesSettings\.qml$
+codecs|DPLAYER_BACKEND=builtin|^core/internal/player/engine/|^core/internal/container/|^core/internal/source/local/(tags|container|details)\.go$
 typing||^quickshell/Modules/(PageHeader|SearchBox|ScopedSearch|TrackList|BrowsePage|SearchPage)\.qml$|^quickshell/Common/RowModel\.qml$
 corners||^quickshell/Modules/Settings/|^quickshell/scripts/settings_index\.py$
 cursors||^quickshell/Modules/(MainWindow|Snackbar|SelectionBar|EscapeLayer|FloatingPlayer|NowPlayingSide)\.qml$|^quickshell/Widgets/DArtShape\.qml$
 columns||^quickshell/Modules/TrackList\.qml$|^quickshell/Common/(ColumnDrag|Layouts)\.js$
 narrowsort||^quickshell/Modules/(TrackList|TrackRow|TrackSortButton|TrackListHeaderRow|RowEnd|BrowsePage|PlaylistPage)\.qml$|^quickshell/Common/(Layouts\.js|UiConfig\.qml)$
-home||^quickshell/Modules/(HomePage|Shelf)\.qml$
+home|YTM=1|^quickshell/Modules/(HomePage|Shelf|ServiceSetupCard)\.qml$
 menus||^quickshell/Modules/(MediaTile|MediaMenu|MediaRow)\.qml$|^quickshell/Widgets/DMenu\.qml$
 startup||^quickshell/Modules/Router\.qml$|^quickshell/Modules/Settings/PagesSettings\.qml$|^quickshell/Common/UiConfig\.qml$|^quickshell/Common/SettingsData\.qml$
 stats||^quickshell/Modules/StatisticsPage\.qml$|^quickshell/Services/StatsService\.qml$|^core/internal/history/
 appearance||^quickshell/(Common/(Scheme\.js|StyleSource\.qml)|Modules/Settings/(AppearanceSettings|GeneralSettings)\.qml)$
 lyrics||^quickshell/Modules/Lyrics[A-Za-z]*\.qml$|^quickshell/Services/LyricsController\.qml$
-pressplay||^quickshell/Modules/NowPlaying[A-Za-z]*\.qml$|^quickshell/Common/(Theme|PlayerMetrics)\.qml$|^quickshell/Widgets/D(Button|IconButton|ActionButton|Fab|ListItem|PressFeedback)\.qml$
-reorder||^quickshell/Modules/Settings/PagesSettings\.qml$|^quickshell/Widgets/D(InstanceRow|ListItem|PressFeedback)\.qml$
-slimdown||^quickshell/Common/(SettingsData|StyleSource)\.qml$|^quickshell/Modules/(Router|Snackbar)\.qml$|^core/internal/settings/
+pressplay||^quickshell/Modules/NowPlaying[A-Za-z]*\.qml$|^quickshell/Common/(Theme|PlayerMetrics)\.qml$|^dux-qml-common$
+reorder||^quickshell/Modules/Settings/PagesSettings\.qml$|^quickshell/Widgets/DInstanceRow\.qml$|^dux-qml-common$
+slimdown||^quickshell/Common/(SettingsData|StyleSource)\.qml$|^quickshell/Common/Layouts\.js$|^quickshell/Modules/(Router|Snackbar)\.qml$|^core/internal/settings/
 smoke||^core/internal/window/window\.go$|^core/cmd/dplayer/qs\.go$
 '
 # the scenarios with a "# headless-alone" line measure frame gaps and click timing, which a loaded machine fails: they
@@ -57,7 +63,7 @@ feel|idle pages shelf
 feel|trackchange press menu rail queue
 '
 # a change here runs every scenario
-HARNESS='^scripts/headless/(run\.sh|session\.sh|lib\.sh|slots\.sh|audio\.sh|sweep\.sh|fakesubsonic\.py|ptr\.c|vp\.xml)$'
+HARNESS='^scripts/headless/(run\.sh|session\.sh|lib\.sh|slots\.sh|audio\.sh|sweep\.sh|fakesubsonic\.py|fakeytmusic\.py|ptr\.c|vp\.xml)$'
 # UI code no row names runs one scenario that loads the whole window and fails on QML errors
 FALLBACK_RE='^quickshell/(Modules|Widgets|Common|Services|Shaders)/|^quickshell/shell\.qml$'
 FALLBACK=home

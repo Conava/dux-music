@@ -1,8 +1,9 @@
 # headless-timeout: 600
 # The pages, Home and navigation features end to end with real clicks: the playing tile, shelf titles and arrows, the
-# Library entry and its tabs, the letter index, the page header tint, the album page side by side, Speed dial and
-# Genre chips, the rail menu button and the title-bars-off rail, the header search field or button, the three Pages
-# style rows and the Playlists page's collection tiles. Needs SERVER=1: the Downloads tile shows only with a server.
+# Library entry and its tabs, the letter index, the page header tint, the album page side by side, Speed dial and Genre
+# chips, the rail menu button and the title-bars-off rail, the header search field or button (also on an online search
+# page), a library's page and its sections, the three Pages style rows and the Playlists page's collection tiles. Needs
+# SERVER=1: the Downloads tile shows only with a server.
 failed=0
 fact() {
     echo "$1" >>"$W/out/facts.txt"
@@ -426,9 +427,15 @@ settle 2
 shot rail-no-titlebar
 read -r _ sy _ sh _ <<<"$(ask rect railSettings)"
 check "with title bars off the rail has Settings at the bottom ($sy)" gt "${sy:-0}" 700
-clickrect railSearch
+# the custom pages pinned above push Search past the rail's end
+read -r wx wy < <(winat)
+read -r rx ry rw rh _ <<<"$(ask rect railDestinations)"
+pointer m "$((wx + rx + rw / 2))" "$((wy + ry + rh / 2))"
+pointer w 20
+settle 1 150
+clickunder railDestinations Search
 settle 1.5
-expect "the Search button opens search" "$(ask route | cut -d/ -f1)" search
+expect "the rail's Search entry opens search" "$(ask route | cut -d/ -f1)" search
 go home
 settle 1
 # Tab from the search field around to Settings, then open it
@@ -473,6 +480,17 @@ settle 1
 wtype x
 settle 1
 expect "widened: the header field took the focus" "$(ask objectText headerSearchField)" Zephyrx
+# on an online library's search page the header field is that page's field; any library opens the route
+server=$(rpc libraries.list '{}' | jsonq '[l["id"] for l in d if l["kind"] == "subsonic"][0]')
+ui open catalogSearch "$server/tracks"
+wait_until "the online search page" 10 ask_is "catalogSearch/$server/tracks" route
+settle 1
+read -r fx fy fw _ <<<"$(ask rect headerSearchField)"
+wclick "$((fx + fw / 2))" "$((fy + 10))"
+settle 0.5 150
+wtype Night
+settle 1
+expect "typing in the header field keeps the online search page" "$(ask route)" "catalogSearch/$server/tracks"
 resize 700 900
 settle 1
 go albums
@@ -481,6 +499,39 @@ clickrect headerSearchButton
 settle 1.5
 expect "narrow: the search button opens search" "$(ask route | cut -d/ -f1)" search
 resize 1600 1000
+go home
+
+# ---- A library's page: its sections, a title opening the full list, then a section removed and added back
+yof() { ask namedAll "$1" | head -1 | cut -d' ' -f2; }
+ui open library "$server"
+wait_until "the library page" 10 ask_is "library/$server" route
+settle 1.5
+shot library-page
+for s in Albums Artists Tracks Playlists; do
+    check "the library page shows $s" test -n "$(yof "$s, see all")"
+done
+clicknamed "Artists, see all"
+settle 1.5
+expect "a section title opens the library's list" "$(ask route)" "libraryList/$server/artists"
+shot library-list-artists
+ui back
+wait_until "back on the library page" 10 ask_is "library/$server" route
+settle 1
+clicknamed "Edit page"
+settle 1
+clicknamed "Remove Albums"
+settle 1.5
+expect "a removed section leaves the editor" "$(ask namedAll "Remove Albums")" ""
+clicknamed "Add section"
+settle 1.5
+shot library-add-section
+read -r ax ay aw ah < <(ask namedAll Albums | tail -1)
+wclick "$((ax + aw / 2))" "$((ay + ah / 2))"
+settle 1.5
+clicknamed Done
+settle 1.5
+check "the section comes back after the last one shown" gt "$(yof "Albums, see all")" "$(yof "Playlists, see all")"
+shot library-page-edited
 go home
 
 # ---- Light, right-to-left and compact variants: stills to read, plus the facts that can be checked

@@ -61,16 +61,26 @@ wait_for "Hyprland to answer hyprctl" 30 hypr_ready
 
 hyprctl dismissnotify >/dev/null
 [ "${DPLAYER_BACKEND:-}" = builtin ] && . "$(dirname "$LIB")/audio.sh"
-# SERVER=1: a fake Subsonic server, and a fresh keyring in the sandbox HOME on this private bus for its password.
-if [ -n "${SERVER:-}" ]; then
-    command -v gnome-keyring-daemon >/dev/null || { echo "SERVER=1 needs gnome-keyring-daemon (the gnome-keyring package)"; exit 1; }
+# SERVER=1 or YTM=1: a fresh keyring in the sandbox HOME on this private bus for the passwords or sessions they store.
+# SERVER=1 adds a fake Subsonic server; YTM=1 a fake YouTube Music, and points the daemon at it (a base address and the
+# certificate of its https, so the daemon reaches no real service).
+if [ -n "${SERVER:-}${YTM:-}" ]; then
+    command -v gnome-keyring-daemon >/dev/null || { echo "SERVER=1 and YTM=1 need gnome-keyring-daemon (the gnome-keyring package)"; exit 1; }
     # An empty password creates no login keyring, and without one storing a secret waits on a prompt.
     printf headless | gnome-keyring-daemon --foreground --unlock --components=secrets >"$W/out/keyring.log" 2>&1 &
     keyring=$!
     SERVER_PIDS=$keyring
     export GNOME_KEYRING_CONTROL="$XDG_RUNTIME_DIR/keyring"
-    python3 -I "$(dirname "$LIB")/fakesubsonic.py" "$W/server/manifest.json" "$W/server/port" 2>"$W/out/fakesubsonic.log" &
-    SERVER_PIDS="$SERVER_PIDS $!"
+    if [ -n "${SERVER:-}" ]; then
+        python3 -I "$(dirname "$LIB")/fakesubsonic.py" "$W/server/manifest.json" "$W/server/port" 2>"$W/out/fakesubsonic.log" &
+        SERVER_PIDS="$SERVER_PIDS $!"
+    fi
+    if [ -n "${YTM:-}" ]; then
+        python3 -I "$(dirname "$LIB")/fakeytmusic.py" serve "$W/ytm" "$W/ytm/port" "$W/ytm/cert.pem" "$W/ytm/key.pem" 2>"$W/out/fakeytmusic.log" &
+        SERVER_PIDS="$SERVER_PIDS $!"
+        wait_for "the fake YouTube Music server's port" 30 test -s "$W/ytm/port"
+        export DPLAYER_YTMUSIC_BASE="https://127.0.0.1:$(cat "$W/ytm/port")" SSL_CERT_FILE="$W/ytm/cert.pem"
+    fi
     owned=
     for _ in $(seq 1 20); do
         gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
@@ -117,5 +127,5 @@ rm -f "$W/out/profile.log"
 started=${EPOCHREALTIME/./}
 . "$SCENARIO"
 status=$?
-qs log -p "$W/tree" >"$W/out/ui.log" 2>&1
+save_ui_log
 exit $status

@@ -60,11 +60,11 @@ go home
 wheel 6
 h=$(offset)
 below "home scrolled" 0 "$h"
-go libraries
+go history
 alt Left
 near "home, back" "$(offset)" "$h"
 shot home
-go libraries
+go history
 go home
 near "home, new visit starts at the top" "$(offset)" 0
 
@@ -75,7 +75,7 @@ settle 2
 wheel 6
 l=$(offset)
 below "album tracks scrolled" 0 "$l"
-go libraries
+go history
 alt Left
 near "album tracks, back" "$(offset)" "$l"
 shot album
@@ -92,7 +92,7 @@ go albums
 wheel 10
 a=$(offset)
 below "albums scrolled" 0 "$a"
-go libraries
+go history
 alt Left
 near "back to another file" "$(offset)" "$a"
 shot back
@@ -136,7 +136,7 @@ header() {
 wheel 1
 n=$(offset)
 below "one notch" 0 "$n"
-go libraries
+go history
 alt Left
 near "one notch, back" "$(offset)" "$n"
 wheel -1
@@ -146,7 +146,7 @@ near "wheel to the top stays" "$(offset)" 0
 
 # the same with the scrollbar, in the gutter right of the rows
 wheel 1
-go libraries
+go history
 alt Left
 near "scrollbar, back" "$(offset)" "$n"
 pointer m 2511 120
@@ -168,7 +168,7 @@ go tracks
 go albums
 wheel 10
 f=$(offset)
-go libraries
+go history
 alt Left
 near "before the filter" "$(offset)" "$f"
 ui focusSearch
@@ -183,14 +183,16 @@ sleep 0.3
 wtype -k Escape
 settle 0.5 150
 
-# search scrolls a plain Flickable, as home does
+# search scrolls a plain Flickable, as home does; only its Tracks page is long enough
 go search
 wtype "Song"
 settle 2
+ui open search tracks
+settle 1
 wheel 3
 s=$(offset)
 below "search scrolled" 0 "$s"
-go libraries
+go history
 alt Left
 near "search, back" "$(offset)" "$s"
 wtype -k Escape
@@ -200,14 +202,14 @@ go albums
 wheel 200
 end=$(offset)
 below "albums at the end" "$a" "$end"
-go libraries
+go history
 ui pageOptions albums '{"rules":{"match":"all","list":[{"field":"title","op":"startsWith","value":"Album 1"}]}}'
 settle 1
 alt Left
 below "clamped to a shorter list" "$(offset)" "$end"
 shot clamped
 # rows that come after the user has left: the offset still waiting for them is what back restores
-go libraries
+go history
 ui pageOptions albums '{"rules":{"match":"all","list":[]}}'
 settle 1
 alt Left
@@ -218,7 +220,7 @@ settle 1
 wheel 5
 g=$(offset)
 below "grid scrolled" 0 "$g"
-go libraries
+go history
 alt Left
 near "grid, back" "$(offset)" "$g"
 shot grid

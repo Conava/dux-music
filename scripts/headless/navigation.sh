@@ -88,9 +88,9 @@ pointer m 1280 720
 sleep 0.3
 
 alt Left
-go libraries
+go history
 alt Right
-expect_route "forward after a new page" "libraries/"
+expect_route "forward after a new page" "history/"
 
 go tracks
 go albums
@@ -122,7 +122,7 @@ alt Right
 expect_view "forward after escape leaves the view closed" "false"
 expand true
 alt Left
-go libraries
+go history
 alt Right
 expect_view "forward after a new page leaves the view closed" "false"
 
@@ -144,14 +144,14 @@ playlist() { rpc localPlaylists.create "{\"name\":\"$1\"}" | python3 -I -c 'impo
 behind=$(playlist Behind)
 ahead=$(playlist Ahead)
 sleep 1
-go libraries
+go history
 ui open playlist "$behind"
 settle 1
 go albums
 ui deletePlaylist "$behind"
 settle 1
 alt Left
-expect_route "back skips a deleted playlist" "libraries/"
+expect_route "back skips a deleted playlist" "history/"
 
 ui open playlist "$ahead"
 settle 1
@@ -167,21 +167,21 @@ expect_route "forward skips a deleted playlist" "albums/"
 twice=$(playlist Twice)
 sleep 1
 go tracks
-go libraries
+go history
 ui open playlist "$twice"
 settle 1
-go libraries
+go history
 go albums
 ui deletePlaylist "$twice"
 settle 1
 alt Left
-expect_route "back to the route around a deleted playlist" "libraries/"
+expect_route "back to the route around a deleted playlist" "history/"
 alt Left
 expect_route "back past the route around a deleted playlist" "tracks/"
 
 top=$(playlist Top)
 sleep 1
-go libraries
+go history
 go tracks
 ui open playlist "$top"
 settle 1
@@ -189,7 +189,7 @@ go tracks
 ui deletePlaylist "$top"
 settle 1
 alt Left
-expect_route "back from the route around a deleted playlist" "libraries/"
+expect_route "back from the route around a deleted playlist" "history/"
 
 ahead2=$(playlist Ahead2)
 sleep 1

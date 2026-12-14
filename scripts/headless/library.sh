@@ -141,8 +141,9 @@ ui settings libraries
 settle 2
 fact "Add library found" "$([ "$(ask press "Add library" 0)" -ge 1 ] && echo 1)" 1
 settle 1
-fact "Enter a path found in the dialog" "$(ask press "Enter a path" 0)" 1
+fact "Music folder card found" "$([ "$(ask press "Music folder" -1)" -ge 1 ] && echo 1)" 1
 settle 0.5 150
+fact "the folder step has a name" "$(ask shown "Name (optional)")" 1
 testfolder="$W/music"
 wtype "$W/nope"
 wtype -k Return
@@ -167,23 +168,46 @@ ask press Add -1 >/dev/null
 until_one refusal "Already in Test"
 fact "a folder of another library is named" "$(refusal "Already in Test")" 1
 shot library-add-in-library
-ask press Cancel 0 >/dev/null
+wtype -k Escape
 settle 1
+fact "Escape closes the dialog" "$(ask shown "Add folder")" 0
 
 # an empty name takes the folder's name
 mkdir -p "$W/other/Fresh Folder"
 ask press "Add library" 0 >/dev/null
 settle 1
-ask press "Enter a path" 0 >/dev/null
+ask press "Music folder" -1 >/dev/null
 settle 0.5 150
 wtype "$W/other/Fresh Folder"
 wtype -k Return
 settle 0.7 150
-ask press Add -1 >/dev/null
+# with the folder field empty, Enter adds the library
+wtype -k Return
 named_after() { [ "$(rpc libraries.list '{}' | jsonq "int('Fresh Folder' in [l['name'] for l in d])")" = 1 ] && echo 1; }
 until_one named_after
 fact "an empty name uses the folder name" "$(named_after)" 1
 settle 1
 fact "the dialog closes on success" "$(ask shown "Add folder")" 0
+
+# a typed path counts without Enter, and Back returns to the cards
+mkdir -p "$W/other/Typed"
+ask press "Add library" 0 >/dev/null
+settle 1
+ask press "Music folder" -1 >/dev/null
+settle 0.5 150
+wtype "$W/other/Typed"
+settle 0.5 150
+fact "dialog Back found" "$([ "$(ask press Back -1)" -ge 1 ] && echo 1)" 1
+settle 1
+fact "Back returns to the cards" "$(ask shown "Music folder")" 1
+ask press "Music folder" -1 >/dev/null
+settle 0.5 150
+fact "the folder step starts empty" "$(ask shown "$W/other/Typed")" 0
+wtype "$W/other/Typed"
+settle 0.5 150
+ask press Add -1 >/dev/null
+typed_added() { [ "$(rpc libraries.list '{}' | jsonq "int('Typed' in [l['name'] for l in d])")" = 1 ] && echo 1; }
+until_one typed_added
+fact "Add takes the typed path" "$(typed_added)" 1
 
 [ "$failed" = 0 ]

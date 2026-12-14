@@ -1,5 +1,5 @@
 # Every main page, then the player with a track playing.
-for page in home libraries history search; do
+for page in home history stats search; do
     go "$page"
     shot "$page"
 done

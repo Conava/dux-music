@@ -678,9 +678,9 @@ leg_press() {
     held rail "$((x + w / 2))" "$((y + h / 2))" '[ "$(ask route)" = albums/ ]'
     ui titleBars false
     settle 1
-    # with labels the rail shows the extended FAB; the icon-only one is faded out
-    read -r x y < <(centre railSearchLabelled)
-    held fab "$x" "$y" '[ "$(ask route)" = search/ ]'
+    # with title bars off Search is one of the rail's entries
+    read -r x y < <(ask namedUnder railDestinations Search)
+    held search "$x" "$y" '[ "$(ask route)" = search/ ]'
     ui titleBars true
     ui navStyle auto
     settle 1

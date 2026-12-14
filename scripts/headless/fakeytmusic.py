@@ -1,0 +1,1070 @@
+#!/usr/bin/env python3
+"""A fake YouTube Music (InnerTube) server for headless runs, on 127.0.0.1 and a free port, over TLS.
+
+usage: fakeytmusic.py prepare DIR
+       fakeytmusic.py serve DIR PORTFILE CERT KEY
+
+prepare writes DIR/<video id>.webm (Opus) and DIR/<video id>.m4a (AAC, fragmented) for every song with ffmpeg.
+serve answers the endpoints the daemon calls, in the renderer shapes of the recorded responses the Go parsers
+are tested against, and writes its port to PORTFILE once it listens. The port is TLS because the client keeps
+only https thumbnails: point DPLAYER_YTMUSIC_BASE at https://127.0.0.1:<port> and SSL_CERT_FILE at CERT.
+
+A request counts as signed in when its Cookie header holds SAPISID=headless and its Authorization carries the
+matching SAPISIDHASH. While PORTFILE's sibling file "refuse" exists, every call answers logged out (an expired
+session). The writes (likes, saved albums, subscriptions, playlist edits) change in-memory state, which
+GET /state reports for scenarios (with a count per endpoint, per browse page that only a signed-in
+request may read, and per first page of an artist's songs playlist as "songs:<artist id>", and as "misreads" every
+browse that asked for a page with another kind's id). Filtered searches answer in pages of SEARCH_PAGE rows with continuation tokens. The player
+endpoint offers Opus in WebM and AAC in fragmented MP4 whose URLs point back here: /videoplayback answers a
+Range header with 403 and a "&range=a-b" query with that slice, as googlevideo does.
+"""
+import base64
+import hashlib
+import json
+import os
+import ssl
+import struct
+import subprocess
+import sys
+import threading
+import time
+import zlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+ORIGIN = "https://music.youtube.com"
+ACCOUNT = "Headless"
+SECRET = "headless"
+PAGE = 2  # rows per library page, so continuations are exercised
+SEARCH_PAGE = {"tracks": 5, "albums": 3, "artists": 3, "playlists": 3}  # rows per filtered search page
+SONGS_PAGE = 2  # rows per page of an artist's songs playlist, so the first artist's takes four continuations
+YEAR = time.localtime().tm_year
+# Compact counts as YouTube Music writes them: subscribers per artist, plays picked per song.
+SUBSCRIBERS = ["17.4K", "2.1M", "865"]
+PLAYS = ["1.2B", "865M", "42M", "7.3M", "512K", "98K", "12,345", "870"]
+
+# (id, name)
+ARTISTS = [
+    ("UCheadlessAurora0001", "Aurora Vale"),
+    ("UCheadlessCopper0002", "Copper Lane"),
+    ("UCheadlessViolet0003", "Violet Ember"),
+]
+# (key, id, title, artist index, year, [(title, seconds)]); audio playlist ids are derived from the key
+ALBUMS = [
+    ("al1", "MPREb_headlessFirstLight", "First Light", 0, 2019,
+     [("Dawn Chorus", 52), ("Open Window", 47), ("Slow Sunrise", 58)]),
+    ("al2", "MPREb_headlessSecondWind", "Second Wind", 0, 2021,
+     [("Tailwind", 49), ("Paper Kites", 55), ("Low Tide", 44)]),
+    ("al3", "MPREb_headlessNightSignals", "Night Signals", 1, 2020,
+     [("Neon Rain", 51), ("Late Train", 46), ("Blue Static", 57)]),
+    ("al4", "MPREb_headlessNightGarden", "Night Garden", 2, 2023,
+     [("Greenhouse", 53), ("Mirror Pond", 48), ("Soft Gravel", 50)]),
+    ("al5", "MPREb_headlessFreshAir", "Fresh Air", 0, YEAR, [("Fresh Air", 6)]),
+    ("al6", "MPREb_headlessMorningTide", "Morning Tide", 0, YEAR - 1, [("Morning Tide", 6), ("Low Sun", 6)]),
+]
+SINGLES = {"al5"}
+# the discography grids of an artist page, by their params
+ALBUMS_PARAMS = "ggMIegYIARoCAQI%3D"
+SINGLES_PARAMS = "ggMIegYIAhoCAQI%3D"
+# (id, title, mix kind in the cover URL, [video ids]): the Mixed for you page, after Liked Music
+MIXES = [
+    ("RDTMAK5uy_headlessReplay", "Replay Mix", 13, ["headless301", "headless302", "headless303"]),
+    ("RDTMAK5uy_headlessDiscover", "Discover Mix", 6, ["headless401", "headless402", "headless403", "headless103", "headless203"]),
+    ("RDTMAK5uy_headlessMyMix1", "My Mix 1", 8, ["headless101", "headless102"]),
+    ("RDTMAK5uy_headlessNewRelease", "New Release Mix", 7, ["headless501", "headless601"]),
+]
+TRENDING = "PLheadlessTrending0001"
+OWN_PLAYLIST = "PLheadlessRoadMix00001"
+OTHER_PLAYLIST = "PLheadlessSunday000001"
+MOODS = [("Chill", 0xFF4A90D9), ("Focus", 0xFF7B61C9)]
+GENRES = [("Electronic", 0xFFD9774A), ("Ambient", 0xFF3FA37A)]
+
+lock = threading.Lock()
+BASE = ""
+DIR = ""
+REFUSE = ""
+tracks = {}  # video id -> dict
+albums = {}  # album id -> dict
+artists = {}  # artist id -> dict
+state = {}
+calls = {}
+misreads = []  # "<kind read>:<browse id>" of every browse that read an id as a page of another kind
+counter = [0]
+
+
+def build_catalog():
+    for i, (aid, name) in enumerate(ARTISTS):
+        artists[aid] = {"id": aid, "name": name, "key": f"ar{i + 1}", "songs": f"OLAK5uy_songsar{i + 1}headless",
+                        "subscribers": SUBSCRIBERS[i]}
+    for n, (key, bid, title, ai, year, songs) in enumerate(ALBUMS, 1):
+        al = {"key": key, "id": bid, "title": title, "artist": ARTISTS[ai][0], "year": year, "tracks": [],
+              "audio": "OLAK5uy_" + key + "headless", "type": "Single" if key in SINGLES else "Album"}
+        albums[bid] = al
+        for k, (t, secs) in enumerate(songs, 1):
+            vid = f"headless{n}{k:02d}"
+            tracks[vid] = {"id": vid, "title": t, "album": bid, "artist": ARTISTS[ai][0], "seconds": secs,
+                           "no": k, "freq": 200 + 37 * (n * 3 + k), "plays": PLAYS[(n * 3 + k) % len(PLAYS)]}
+            al["tracks"].append(vid)
+    state.update({
+        "liked": ["headless201", "headless301"],
+        "librarySongs": ["headless202", "headless201", "headless301"],
+        "albums": [albums["MPREb_headlessFirstLight"]["id"], albums["MPREb_headlessNightSignals"]["id"]],
+        "subscriptions": [ARTISTS[0][0]],
+        "playlists": {
+            OWN_PLAYLIST: {"name": "Road Mix", "own": True, "tracks": [["SET000001", "headless102"],
+                                                                         ["SET000002", "headless203"],
+                                                                         ["SET000003", "headless302"]]},
+            OTHER_PLAYLIST: {"name": "Sunday Sessions", "own": False, "owner": "Radio Curator",
+                             "tracks": [["SETo00001", "headless303"], ["SETo00002", "headless401"]]},
+        },
+    })
+    counter[0] = 3
+
+
+# ---------------------------------------------------------------- shapes
+
+def context(logged_in):
+    return {"serviceTrackingParams": [{"service": "GFEEDBACK", "params": [{"key": "logged_in", "value": "1" if logged_in else "0"}]}]}
+
+
+def thumbs(key):
+    return {"thumbnails": [{"url": f"{BASE}/cover/{key}=w60-h60-l90-rj", "width": 60, "height": 60},
+                           {"url": f"{BASE}/cover/{key}=w226-h226-l90-rj", "width": 226, "height": 226}]}
+
+
+def thumb_renderer(key):
+    return {"musicThumbnailRenderer": {"thumbnail": thumbs(key), "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED"}}
+
+
+def endpoint(browse_id, page):
+    return {"browseEndpoint": {"browseId": browse_id, "browseEndpointContextSupportedConfigs":
+                               {"browseEndpointContextMusicConfig": {"pageType": page}}}}
+
+
+def artist_run(aid):
+    return {"text": artists[aid]["name"], "navigationEndpoint": endpoint(aid, "MUSIC_PAGE_TYPE_ARTIST")}
+
+
+def album_run(bid):
+    return {"text": albums[bid]["title"], "navigationEndpoint": endpoint(bid, "MUSIC_PAGE_TYPE_ALBUM")}
+
+
+BULLET = {"text": " • "}
+
+
+def clock(seconds):
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def like_status(vid):
+    return "LIKE" if vid in state["liked"] else "INDIFFERENT"
+
+
+def menu(vid):
+    return {"menuRenderer": {"items": [], "topLevelButtons": [{"likeButtonRenderer": {
+        "target": {"videoId": vid}, "likeStatus": like_status(vid)}}]}}
+
+
+def text_col(runs):
+    return {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": runs}}}
+
+
+def title_run(t):
+    return {"text": t["title"], "navigationEndpoint": {"watchEndpoint": {"videoId": t["id"]}}}
+
+
+def track_row(vid, layout="library", set_id=None):
+    """A musicResponsiveListItemRenderer holding a song. layout: library (title, artist, album columns),
+    artist (title, artist, plays, album, as an artist's songs), album (title only, with the track number),
+    search (title and a type, artist, album, duration byline)."""
+    t = tracks[vid]
+    al = albums[t["album"]]
+    cols = [text_col([title_run(t)])]
+    if layout == "library":
+        cols += [text_col([artist_run(t["artist"])]), text_col([album_run(t["album"])])]
+    elif layout == "artist":
+        cols += [text_col([artist_run(t["artist"])]), text_col([{"text": t["plays"] + " plays"}]), text_col([album_run(t["album"])])]
+    elif layout == "search":
+        cols.append(text_col([{"text": "Song"}, BULLET, artist_run(t["artist"]), BULLET, album_run(t["album"]), BULLET,
+                              {"text": clock(t["seconds"])}]))
+    row = {
+        "thumbnail": thumb_renderer(al["key"]),
+        "flexColumns": cols,
+        "menu": menu(vid),
+        "playlistItemData": {"videoId": vid},
+    }
+    if layout != "search":
+        row["fixedColumns"] = [{"musicResponsiveListItemFixedColumnRenderer": {"text": {"runs": [{"text": clock(t["seconds"])}]}}}]
+    if set_id:
+        row["playlistItemData"]["playlistSetVideoId"] = set_id
+    if layout == "album":
+        row["index"] = {"runs": [{"text": str(t["no"])}]}
+    return {"musicResponsiveListItemRenderer": row}
+
+
+def album_card(bid):
+    al = albums[bid]
+    return {"musicTwoRowItemRenderer": {
+        "title": {"runs": [{"text": al["title"]}]},
+        "subtitle": {"runs": [{"text": al["type"]}, BULLET, artist_run(al["artist"]), BULLET, {"text": str(al["year"])}]},
+        "navigationEndpoint": endpoint(bid, "MUSIC_PAGE_TYPE_ALBUM"),
+        "thumbnailRenderer": thumb_renderer(al["key"]),
+    }}
+
+
+def artist_card(aid):
+    a = artists[aid]
+    return {"musicTwoRowItemRenderer": {
+        "title": {"runs": [{"text": a["name"]}]},
+        "subtitle": {"runs": [{"text": "Artist"}]},
+        "navigationEndpoint": endpoint(aid, "MUSIC_PAGE_TYPE_ARTIST"),
+        "thumbnailRenderer": thumb_renderer(a["key"]),
+    }}
+
+
+def playlist_owner(pid):
+    p = state["playlists"][pid]
+    return ACCOUNT if p["own"] else p["owner"]
+
+
+def playlist_card(pid):
+    p = state["playlists"][pid]
+    return {"musicTwoRowItemRenderer": {
+        "title": {"runs": [{"text": p["name"]}]},
+        "subtitle": {"runs": [{"text": "Playlist"}, BULLET, {"text": playlist_owner(pid)}, BULLET,
+                              {"text": f"{len(p['tracks'])} songs"}]},
+        "navigationEndpoint": endpoint("VL" + pid, "MUSIC_PAGE_TYPE_PLAYLIST"),
+        "thumbnailRenderer": thumb_renderer("pl-" + pid),
+    }}
+
+
+def track_card(vid):
+    t = tracks[vid]
+    return {"musicTwoRowItemRenderer": {
+        "title": {"runs": [{"text": t["title"]}]},
+        "subtitle": {"runs": [artist_run(t["artist"]), BULLET, album_run(t["album"])]},
+        "navigationEndpoint": {"watchEndpoint": {"videoId": vid}},
+        "thumbnailRenderer": thumb_renderer(albums[t["album"]]["key"]),
+    }}
+
+
+def list_row(browse_id, page, title, subtitle, key):
+    return {"musicResponsiveListItemRenderer": {
+        "thumbnail": thumb_renderer(key),
+        "flexColumns": [text_col([{"text": title}]), text_col(subtitle)],
+        "navigationEndpoint": endpoint(browse_id, page),
+    }}
+
+
+def carousel(title, items, more=None, title_browse=None):
+    head = {"title": {"runs": [{"text": title}]}}
+    if title_browse:
+        head["title"]["runs"][0]["navigationEndpoint"] = {"browseEndpoint": {"browseId": title_browse}}
+    if more:
+        head["moreContentButton"] = {"buttonRenderer": {"navigationEndpoint": {"browseEndpoint": more}}}
+    return {"musicCarouselShelfRenderer": {"header": {"musicCarouselShelfBasicHeaderRenderer": head}, "contents": items}}
+
+
+def single_column(sections, extra=None):
+    out = {"contents": {"singleColumnBrowseResultsRenderer": {"tabs": [{"tabRenderer": {"content": {
+        "sectionListRenderer": {"contents": sections}}}}]}}}
+    out.update(extra or {})
+    return out
+
+
+def page_continuation(kind, offset, total):
+    return [{"nextContinuationData": {"continuation": f"CONT:{kind}:{offset}"}}] if offset < total else None
+
+
+def shelf_page(shelf_key, items, kind, offset, size=PAGE):
+    """The first page of a list as the shelf renderer holds it, or its continuation reply when kind says so."""
+    part = items[offset:offset + size]
+    cont = page_continuation(kind, offset + size, len(items))
+    body = {("items" if shelf_key.startswith("grid") else "contents"): part}
+    if cont:
+        body["continuations"] = cont
+    return body
+
+
+# ---------------------------------------------------------------- pages
+
+def library_list(kind, items, shelf, cont_key, offset, first_key):
+    if offset:
+        return {"continuationContents": {cont_key: shelf_page(shelf, items, kind, offset)}}
+    return single_column([{first_key: shelf_page(shelf, items, kind, 0)}])
+
+
+def songs_page(offset):
+    rows = [track_row(v) for v in state["librarySongs"]]
+    return library_list("songs", rows, "musicShelfRenderer", "musicShelfContinuation", offset, "musicShelfRenderer")
+
+
+def albums_page(offset):
+    cards = [album_card(b) for b in state["albums"]]
+    return library_list("albums", cards, "gridRenderer", "gridContinuation", offset, "gridRenderer")
+
+
+def library_artist_ids():
+    out = []
+    for v in state["librarySongs"]:
+        a = tracks[v]["artist"]
+        if a not in out:
+            out.append(a)
+    return out
+
+
+def artists_page(ids, page, prefix):
+    rows = [list_row(prefix + a, page, artists[a]["name"], [{"text": "Artist"}], artists[a]["key"]) for a in ids]
+    return single_column([{"musicShelfRenderer": {"contents": rows}}])
+
+
+def playlists_page():
+    cards = [{"musicTwoRowItemRenderer": {
+        "title": {"runs": [{"text": "Liked Music"}]},
+        "subtitle": {"runs": [{"text": "Auto playlist"}]},
+        "navigationEndpoint": endpoint("VLLM", "MUSIC_PAGE_TYPE_PLAYLIST"),
+        "thumbnailRenderer": thumb_renderer("pl-lm"),
+    }}] + [playlist_card(p) for p in state["playlists"]]
+    return single_column([{"gridRenderer": {"items": cards}}])
+
+
+def header(title, subtitle_runs, key, strapline=None, toggled=None, second=None):
+    h = {"title": {"runs": [{"text": title}]}, "subtitle": {"runs": subtitle_runs}, "thumbnail": thumb_renderer(key)}
+    if strapline:
+        h["straplineTextOne"] = {"runs": strapline}
+    if toggled is not None:
+        h["buttons"] = [{"toggleButtonRenderer": {"isToggled": toggled}}]
+    if second:
+        h["secondSubtitle"] = {"runs": [{"text": second}]}
+    return {"musicResponsiveHeaderRenderer": h}
+
+
+def two_column(head, shelf_key, shelf, extra=None):
+    out = {"contents": {"twoColumnBrowseResultsRenderer": {
+        "tabs": [{"tabRenderer": {"content": {"sectionListRenderer": {"contents": [head]}}}}],
+        "secondaryContents": {"sectionListRenderer": {"contents": [{shelf_key: shelf}]}}}}}
+    out.update(extra or {})
+    return out
+
+
+def album_page(bid):
+    al = albums[bid]
+    sub = [{"text": al["type"]}, BULLET, {"text": str(al["year"])}]
+    head = header(al["title"], sub, al["key"], strapline=[artist_run(al["artist"])],
+                  toggled=bid in state["albums"], second=f"{len(al['tracks'])} songs")
+    rows = [track_row(v, "album") for v in al["tracks"]]
+    url = f"{ORIGIN}/playlist?list={al['audio']}"
+    return two_column(head, "musicShelfRenderer", {"contents": rows},
+                      {"microformat": {"microformatDataRenderer": {"urlCanonical": url}}})
+
+
+def playlist_page(pid):
+    p = state["playlists"].get(pid)
+    if p is None and pid == "LM":
+        rows = [track_row(v, "library") for v in state["liked"]]
+        head = header("Liked Music", [{"text": "Auto playlist"}], "pl-lm", second=f"{len(rows)} songs")
+        return two_column(head, "musicPlaylistShelfRenderer", {"contents": rows})
+    if p is None:
+        return playlist_of_others(pid)
+    rows = [track_row(v, "library", set_id=s) for s, v in p["tracks"]]
+    second = f"{len(rows)} songs"
+    if p["own"]:
+        inner = header(p["name"], [{"text": "Playlist"}, BULLET, {"text": ACCOUNT}], "pl-" + pid, second=second)
+        head = {"musicEditablePlaylistDetailHeaderRenderer": {
+            "header": inner, "editHeader": {"musicPlaylistEditHeaderRenderer": {"playlistId": pid}}}}
+    else:
+        head = header(p["name"], [{"text": "Playlist"}], "pl-" + pid, strapline=[{"text": p["owner"]}], second=second)
+    return two_column(head, "musicPlaylistShelfRenderer", {"contents": rows, "playlistId": pid})
+
+
+def artist_songs(aid):
+    return [v for al in albums.values() if al["artist"] == aid for v in al["tracks"]]
+
+
+def songs_playlist_page(aid, offset):
+    """The artist's playlist of all songs, SONGS_PAGE rows a page."""
+    rows = [track_row(v, "artist") for v in artist_songs(aid)]
+    kind = "as_" + aid
+    if not offset:
+        calls["songs:" + aid] = calls.get("songs:" + aid, 0) + 1
+    if offset:
+        return {"continuationContents": {"musicPlaylistShelfContinuation": shelf_page("musicPlaylistShelfRenderer", rows, kind, offset, SONGS_PAGE)}}
+    head = header(artists[aid]["name"] + " songs", [{"text": "Playlist"}], artists[aid]["key"], second=f"{len(rows)} songs")
+    return two_column(head, "musicPlaylistShelfRenderer", dict(shelf_page("musicPlaylistShelfRenderer", rows, kind, 0, SONGS_PAGE), playlistId=artists[aid]["songs"]))
+
+
+def mix_cover(kind):
+    """The cover of a mix: YouTube encodes the mix kind as field 6, sub-field 1 of the r parameter."""
+    raw = b"\x10\xc8\x01\x18\xc8\x01\x32\x02\x08" + bytes([kind])
+    r = base64.urlsafe_b64encode(raw).decode().rstrip("=")
+    return {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+        {"url": f"{BASE}/image/mixart?r={r}", "width": 226, "height": 226}]}}}
+
+
+def mixed_for_you_page():
+    def card(pid, title, thumb):
+        return {"musicTwoRowItemRenderer": {
+            "title": {"runs": [{"text": title}]},
+            "subtitle": {"runs": [{"text": "Playlist"}, BULLET, {"text": "YouTube Music"}]},
+            "navigationEndpoint": endpoint("VL" + pid, "MUSIC_PAGE_TYPE_PLAYLIST"),
+            "thumbnailRenderer": thumb,
+        }}
+    cards = [card("LM", "Liked Music", thumb_renderer("pl-lm"))]
+    cards += [card(pid, title, mix_cover(kind)) for pid, title, kind, _ in MIXES]
+    return single_column([{"gridRenderer": {"items": cards}}],
+                         {"header": {"musicHeaderRenderer": {"title": {"runs": [{"text": "Mixed for you"}]}}}})
+
+
+def playlist_of_others(pid):
+    """A playlist that isn't in the library: an artist's songs, or a mix."""
+    aid = next((a for a in artists if artists[a]["songs"] == pid), None)
+    if aid is not None:
+        return songs_playlist_page(aid, 0)
+    mix = next((m for m in MIXES if m[0] == pid), None)
+    if mix is None:
+        return None
+    rows = [track_row(v) for v in mix[3]]
+    head = header(mix[1], [{"text": "Playlist"}], "pl-" + pid, second=f"{len(rows)} songs")
+    return two_column(head, "musicPlaylistShelfRenderer", {"contents": rows, "playlistId": pid})
+
+
+def discography_section(aid, kind):
+    """The artist page's carousel of albums or of singles, with More for the whole grid."""
+    own = [al for al in albums.values() if al["artist"] == aid and (al["type"] == "Single") == (kind == "single")]
+    if not own:
+        return []
+    more = {"browseId": "MPAD" + aid, "params": SINGLES_PARAMS if kind == "single" else ALBUMS_PARAMS}
+    return [carousel("Singles & EPs" if kind == "single" else "Albums", [album_card(al["id"]) for al in own], more=more)]
+
+
+def artist_page(aid):
+    a = artists[aid]
+    songs = artist_songs(aid)[:3]
+    others = [artist_card(o) for o in artists if o != aid]
+    songs_link = {"browseId": "VL" + a["songs"], "params": "ggMCCAI%3D"}
+    secs = [
+        {"musicShelfRenderer": {
+            "title": {"runs": [{"text": "Songs", "navigationEndpoint": {"browseEndpoint": songs_link}}]},
+            "bottomEndpoint": {"browseEndpoint": songs_link},
+            "contents": [track_row(v, "artist") for v in songs]}},
+        *discography_section(aid, "album"),
+        *discography_section(aid, "single"),
+        carousel("Fans might also like", others),
+    ]
+    head = {"musicImmersiveHeaderRenderer": {
+        "title": {"runs": [{"text": a["name"]}]}, "thumbnail": thumb_renderer(a["key"]),
+        "subscriptionButton": {"subscribeButtonRenderer": {
+            "subscribed": aid in state["subscriptions"], "channelId": aid,
+            "shortSubscriberCountText": {"runs": [{"text": a["subscribers"]}]}}}}}
+    out = single_column(secs)
+    out["header"] = head
+    return out
+
+
+def discography_page(aid, params):
+    """The whole grid of albums or of singles, oldest first so a client has to sort."""
+    single = params == SINGLES_PARAMS
+    own = [album_card(al["id"]) for al in albums.values() if al["artist"] == aid and (al["type"] == "Single") == single]
+    return single_column([{"gridRenderer": {"items": own}}])
+
+
+def home_page(offset):
+    if offset:
+        return {"continuationContents": {"sectionListContinuation": {"contents": [
+            carousel("Sunday Sessions", [playlist_card(OTHER_PLAYLIST)])]}}}
+    quick = [track_row(v, "search") for v in ["headless401", "headless302", "headless103", "headless203"]]
+    out = single_column([
+        carousel("Quick picks", quick),
+        carousel("Albums for you", [album_card(b) for b in ("MPREb_headlessNightGarden", "MPREb_headlessSecondWind")]),
+    ])
+    sections = out["contents"]["singleColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]
+    sections["continuations"] = [{"nextContinuationData": {"continuation": "CONT:home:1"}}]
+    return out
+
+
+def explore_page():
+    """The signed-in explore page: nav buttons, new albums, the moods carousel, trending songs, new videos and an
+    artist-only carousel that a client leaves out."""
+    def button(name, browse_id):
+        return {"musicNavigationButtonRenderer": {"buttonText": {"runs": [{"text": name}]},
+                                                  "clickCommand": {"browseEndpoint": {"browseId": browse_id}}}}
+    moods = [button(name, "FEmusic_moods_and_genres_category") for name, _ in MOODS + GENRES]
+    trending = [track_row(v, "search") for v in ("headless401", "headless301", "headless102", "headless501")]
+    videos = [track_card(v) for v in ("headless402", "headless601")]
+    new = [album_card(b) for b in ("MPREb_headlessFreshAir", "MPREb_headlessMorningTide", "MPREb_headlessNightGarden")]
+    return single_column([
+        {"gridRenderer": {"items": [button("New releases", "FEmusic_new_releases"), button("Charts", "FEmusic_charts"),
+                                    button("Moods & genres", "FEmusic_moods_and_genres")]}},
+        carousel("New albums & singles", new, title_browse="FEmusic_new_releases_albums"),
+        carousel("Moods & genres", moods),
+        carousel("Trending", trending, title_browse="VL" + TRENDING),
+        carousel("New music videos", videos, title_browse="FEmusic_new_releases_videos"),
+        carousel("Artists to follow", [artist_card(a) for a in artists]),
+    ])
+
+
+def moods_page():
+    def grid(title, entries):
+        items = [{"musicNavigationButtonRenderer": {
+            "buttonText": {"runs": [{"text": name}]}, "solid": {"leftStripeColor": color},
+            "clickCommand": {"browseEndpoint": {"browseId": "FEmusic_moods_and_genres_category", "params": "params_" + name.lower()}}}}
+            for name, color in entries]
+        return {"gridRenderer": {"items": items, "header": {"gridHeaderRenderer": {"title": {"runs": [{"text": title}]}}}}}
+    return single_column([grid("Moods & moments", MOODS), grid("Genres", GENRES)])
+
+
+def category_page(params):
+    name = params.removeprefix("params_").capitalize()
+    return single_column([
+        carousel(f"{name} albums", [album_card(b) for b in ("MPREb_headlessFirstLight", "MPREb_headlessNightSignals")]),
+        carousel(f"{name} playlists", [playlist_card(OTHER_PLAYLIST)]),
+    ])
+
+
+def lyrics_page(vid):
+    t = tracks[vid]
+    text = "\r\n".join(f"{t['title']} lyric line {i}" for i in range(1, 5))
+    return {"contents": {"sectionListRenderer": {"contents": [{"musicDescriptionShelfRenderer": {
+        "description": {"runs": [{"text": text}]}, "footer": {"runs": [{"text": "Source: headless"}]}}}]}}}
+
+
+def panel_item(vid):
+    t = tracks[vid]
+    return {"playlistPanelVideoRenderer": {
+        "title": {"runs": [{"text": t["title"]}]},
+        "longBylineText": {"runs": [artist_run(t["artist"]), BULLET, album_run(t["album"]), BULLET,
+                                    {"text": str(albums[t["album"]]["year"])}]},
+        "shortBylineText": {"runs": [{"text": artists[t["artist"]]["name"]}]},
+        "thumbnail": thumbs(albums[t["album"]]["key"]),
+        "lengthText": {"runs": [{"text": clock(t["seconds"])}]},
+        "videoId": vid,
+        "menu": menu(vid),
+    }}
+
+
+def radio_order(seed):
+    ids = sorted(tracks)
+    i = ids.index(seed)
+    return [seed] + ids[i + 1:] + ids[:i]
+
+
+def next_page(body):
+    tok = body.get("continuation")
+    if tok:
+        _, seed, off = tok.split(":")
+        order = radio_order(seed)[int(off):]
+        panel = {"contents": [panel_item(v) for v in order[:5]]}
+        if len(order) > 5:
+            panel["continuations"] = [{"nextRadioContinuationData": {"continuation": f"CONT:{seed}:{int(off) + 5}"}}]
+        return {"continuationContents": {"playlistPanelContinuation": panel}}
+    vid = body.get("videoId", "")
+    if vid not in tracks:
+        return None
+    radio = str(body.get("playlistId", "")).startswith("RDAMVM")
+    order = radio_order(vid) if radio else [vid]
+    panel = {"contents": [panel_item(v) for v in order[:5]], "playlistId": body.get("playlistId", "")}
+    if len(order) > 5:
+        panel["continuations"] = [{"nextRadioContinuationData": {"continuation": f"CONT:{vid}:5"}}]
+    lyrics = {"tabRenderer": {"title": "Lyrics", "endpoint": endpoint("MPLYt_" + vid, "MUSIC_PAGE_TYPE_TRACK_LYRICS")}}
+    up = {"tabRenderer": {"title": "Up next", "content": {"musicQueueRenderer": {"content": {"playlistPanelRenderer": panel}}}}}
+    return {"contents": {"singleColumnMusicWatchNextResultsRenderer": {"tabbedRenderer": {
+        "watchNextTabbedResultsRenderer": {"tabs": [up, lyrics]}}}}}
+
+
+SEARCH_FILTERS = {
+    "EgWKAQIIAWoSEAUQCRADEAQQChAQEBUQDhAR": "tracks",
+    "EgWKAQIYAWoSEAUQCRADEAQQChAQEBUQDhAR": "albums",
+    "EgWKAQIgAWoSEAUQCRADEAQQChAQEBUQDhAR": "artists",
+    "EgeKAQQoAEABahIQBRAJEAMQBBAKEBAQFRAOEBE%3D": "playlists",
+}
+
+
+def search_rows(query, kind):
+    q = query.lower().strip()
+    hit = lambda *parts: any(q in p.lower() for p in parts)
+    if kind == "tracks":
+        return [track_row(v, "search") for v, t in tracks.items()
+                if hit(t["title"], artists[t["artist"]]["name"], albums[t["album"]]["title"])]
+    if kind == "albums":
+        return [list_row(b, "MUSIC_PAGE_TYPE_ALBUM", al["title"],
+                         [{"text": al["type"]}, BULLET, artist_run(al["artist"]), BULLET, {"text": str(al["year"])}], al["key"])
+                for b, al in albums.items() if hit(al["title"], artists[al["artist"]]["name"])]
+    if kind == "artists":
+        return [list_row(a, "MUSIC_PAGE_TYPE_ARTIST", artists[a]["name"], [{"text": "Artist"}], artists[a]["key"])
+                for a in artists if hit(artists[a]["name"])]
+    return [list_row("VL" + p, "MUSIC_PAGE_TYPE_PLAYLIST", pl["name"],
+                     [{"text": "Playlist"}, BULLET, {"text": playlist_owner(p)}, BULLET, {"text": f"{len(pl['tracks'])} songs"}],
+                     "pl-" + p)
+            for p, pl in state["playlists"].items() if hit(pl["name"])]
+
+
+def search_token(kind, offset, query):
+    """A continuation token of only the characters a client accepts in a cursor."""
+    return f"SC-{kind}-{offset}-{query.encode().hex()}"
+
+
+def filtered_search(kind, query, offset):
+    """One page of a filtered search: the first as the shelf of a results page, the others as its continuation."""
+    rows = search_rows(query, kind)
+    size = SEARCH_PAGE[kind]
+    shelf = {"contents": rows[offset:offset + size]}
+    if offset + size < len(rows):
+        shelf["continuations"] = [{"nextContinuationData": {"continuation": search_token(kind, offset + size, query)}}]
+    if offset:
+        return {"continuationContents": {"musicShelfContinuation": shelf}}
+    return {"contents": {"tabbedSearchResultsRenderer": {"tabs": [{"tabRenderer": {"content": {
+        "sectionListRenderer": {"contents": [{"musicShelfRenderer": shelf}]}}}}]}}}
+
+
+def continued_search(token):
+    parts = token.split("-")
+    if len(parts) != 4 or parts[0] != "SC" or parts[1] not in SEARCH_PAGE or not parts[2].isdigit():
+        return None
+    try:
+        query = bytes.fromhex(parts[3]).decode()
+    except ValueError:
+        return None
+    return filtered_search(parts[1], query, int(parts[2]))
+
+
+def search_page(query):
+    q = query.lower().strip()
+    hit = lambda *parts: any(q in p.lower() for p in parts)
+    song_ids = [v for v, t in tracks.items() if hit(t["title"], artists[t["artist"]]["name"], albums[t["album"]]["title"])]
+    album_ids = [b for b, al in albums.items() if hit(al["title"], artists[al["artist"]]["name"])]
+    artist_ids = [a for a in artists if hit(artists[a]["name"])]
+    playlist_ids = [p for p, pl in state["playlists"].items() if hit(pl["name"])]
+    sections = []
+    if artist_ids:
+        a = artists[artist_ids[0]]
+        top = [v for v in tracks if tracks[v]["artist"] == artist_ids[0]][:3]
+        sections.append({"musicCardShelfRenderer": {
+            "thumbnail": thumb_renderer(a["key"]), "title": {"runs": [artist_run(artist_ids[0])]},
+            "subtitle": {"runs": [{"text": "Artist"}]}, "onTap": endpoint(artist_ids[0], "MUSIC_PAGE_TYPE_ARTIST"),
+            "contents": [track_row(v, "search") for v in top]}})
+    rows = [track_row(v, "search") for v in song_ids]
+    for b in album_ids:
+        al = albums[b]
+        rows.append(list_row(b, "MUSIC_PAGE_TYPE_ALBUM", al["title"],
+                             [{"text": al["type"]}, BULLET, artist_run(al["artist"]), BULLET, {"text": str(al["year"])}], al["key"]))
+    for a in artist_ids:
+        rows.append(list_row(a, "MUSIC_PAGE_TYPE_ARTIST", artists[a]["name"], [{"text": "Artist"}], artists[a]["key"]))
+    for p in playlist_ids:
+        rows.append(list_row("VL" + p, "MUSIC_PAGE_TYPE_PLAYLIST", state["playlists"][p]["name"],
+                             [{"text": "Playlist"}, BULLET, {"text": playlist_owner(p)}, BULLET,
+                              {"text": f"{len(state['playlists'][p]['tracks'])} songs"}], "pl-" + p))
+    sections += [{"itemSectionRenderer": {"contents": [r]}} for r in rows]
+    return {"contents": {"tabbedSearchResultsRenderer": {"tabs": [{"tabRenderer": {"content": {
+        "sectionListRenderer": {"contents": sections}}}}]}}}
+
+
+def account_page():
+    return {"actions": [{"openPopupAction": {"popup": {"multiPageMenuRenderer": {"header": {"activeAccountHeaderRenderer": {
+        "accountName": {"runs": [{"text": ACCOUNT}]}, "channelHandle": {"runs": [{"text": "@headless"}]}}}}}}}]}
+
+
+def player_page(vid):
+    t = tracks.get(vid)
+    if t is None:
+        return {"playabilityStatus": {"status": "ERROR", "reason": "This video is unavailable"}}
+    formats = []
+    for itag, mime, ext, rate in ((251, 'audio/webm; codecs="opus"', "webm", 70000), (140, 'audio/mp4; codecs="mp4a.40.2"', "m4a", 64000)):
+        size = os.path.getsize(os.path.join(DIR, f"{vid}.{ext}"))
+        url = f"{BASE}/videoplayback?id={vid}&itag={itag}&expire={int(time.time()) + 6 * 3600}&clen={size}&dur={t['seconds']}"
+        formats.append({"itag": itag, "url": url, "mimeType": mime, "bitrate": rate, "averageBitrate": rate,
+                        "contentLength": str(size), "approxDurationMs": str(t["seconds"] * 1000), "audioSampleRate": "48000"})
+    return {"playabilityStatus": {"status": "OK"},
+            "videoDetails": {"videoId": vid, "lengthSeconds": str(t["seconds"])},
+            "streamingData": {"expiresInSeconds": "21540", "adaptiveFormats": formats},
+            "playerConfig": {"audioConfig": {"loudnessDb": 2.5, "perceptualLoudnessDb": -11.5}}}
+
+
+def browse_page(body):
+    tok = body.get("continuation")
+    bid = body.get("browseId", "")
+    if tok:
+        _, kind, off = tok.split(":")
+        off = int(off)
+        if kind.startswith("as_"):
+            return songs_playlist_page(kind[3:], off)
+        return {"songs": songs_page, "albums": albums_page, "home": home_page}[kind](off)
+    params = body.get("params", "")
+    if bid == "FEmusic_liked_videos":
+        return songs_page(0)
+    if bid == "FEmusic_liked_albums":
+        return albums_page(0)
+    if bid == "FEmusic_library_corpus_track_artists":
+        return artists_page(library_artist_ids(), "MUSIC_PAGE_TYPE_ARTIST", "")
+    if bid == "FEmusic_library_corpus_artists":
+        return artists_page(state["subscriptions"], "MUSIC_PAGE_TYPE_LIBRARY_ARTIST", "MPLA")
+    if bid == "FEmusic_liked_playlists":
+        return playlists_page()
+    if bid == "FEmusic_home":
+        return home_page(0)
+    if bid == "FEmusic_explore":
+        return explore_page()
+    if bid == "FEmusic_mixed_for_you":
+        return mixed_for_you_page()
+    if bid == "FEmusic_moods_and_genres":
+        return moods_page()
+    if bid == "FEmusic_moods_and_genres_category":
+        return category_page(params)
+    if bid in albums:
+        return album_page(bid)
+    if bid in artists:
+        return artist_page(bid)
+    if bid.startswith("MPAD") and bid[4:] in artists:
+        return discography_page(bid[4:], params)
+    if bid.startswith("MPLYt_") and bid[6:] in tracks:
+        return lyrics_page(bid[6:])
+    if bid.startswith("VL"):
+        return playlist_page(bid[2:])
+    return None
+
+
+def misread(bid, session):
+    """The kind of page a browse of bid reads when bid isn't of that kind, else None. The daemon reads an artist's page
+    without the session and an album's with it (when it has one), and a playlist as VL<id>."""
+    if bid.startswith("VL") and (bid[2:] in albums or bid[2:] in artists):
+        return "playlist"
+    if bid in artists and session:
+        return "album"
+    if bid in albums and not session:
+        return "artist"
+    return None
+
+
+# ---------------------------------------------------------------- writes
+
+def new_set_id():
+    counter[0] += 1
+    return f"SET{counter[0]:06d}"
+
+
+def like(vid, on):
+    if on:
+        for key in ("liked", "librarySongs"):
+            if vid not in state[key]:
+                state[key].insert(0, vid)
+    else:
+        for key in ("liked", "librarySongs"):
+            if vid in state[key]:
+                state[key].remove(vid)
+
+
+def like_album(audio, on):
+    bid = next((b for b, al in albums.items() if al["audio"] == audio), None)
+    if bid is None:
+        return False
+    if on and bid not in state["albums"]:
+        state["albums"].append(bid)
+    if not on and bid in state["albums"]:
+        state["albums"].remove(bid)
+    return True
+
+
+def edit_playlist(body):
+    p = state["playlists"].get(body.get("playlistId", ""))
+    if p is None or not p["own"]:
+        return False
+    for act in body.get("actions", []):
+        kind = act.get("action")
+        if kind == "ACTION_SET_PLAYLIST_NAME":
+            p["name"] = act["playlistName"]
+        elif kind == "ACTION_ADD_VIDEO":
+            vid = act["addedVideoId"]
+            if vid not in tracks:
+                return False
+            if not any(v == vid for _, v in p["tracks"]):
+                p["tracks"].append([new_set_id(), vid])
+        elif kind == "ACTION_REMOVE_VIDEO":
+            before = len(p["tracks"])
+            p["tracks"] = [e for e in p["tracks"] if e[0] != act["setVideoId"]]
+            if len(p["tracks"]) == before:
+                return False
+        elif kind == "ACTION_MOVE_VIDEO_BEFORE":
+            moved = next((e for e in p["tracks"] if e[0] == act["setVideoId"]), None)
+            if moved is None:
+                return False
+            p["tracks"].remove(moved)
+            succ = act.get("movedSetVideoIdSuccessor")
+            at = next((i for i, e in enumerate(p["tracks"]) if e[0] == succ), len(p["tracks"]))
+            p["tracks"].insert(at, moved)
+        else:
+            return False
+    return True
+
+
+def write(endpoint_name, body):
+    """Applies a write; returns the reply body, or None when the request is refused."""
+    if endpoint_name in ("like/like", "like/removelike"):
+        on = endpoint_name == "like/like"
+        target = body.get("target", {})
+        if "videoId" in target and target["videoId"] in tracks:
+            like(target["videoId"], on)
+            return {}
+        if "playlistId" in target and like_album(target["playlistId"], on):
+            return {}
+        return None
+    if endpoint_name in ("subscription/subscribe", "subscription/unsubscribe"):
+        for cid in body.get("channelIds", []):
+            if cid not in artists:
+                return None
+            subs = state["subscriptions"]
+            if endpoint_name.endswith("/subscribe") and cid not in subs:
+                subs.append(cid)
+            if endpoint_name.endswith("/unsubscribe") and cid in subs:
+                subs.remove(cid)
+        return {}
+    if endpoint_name == "browse/edit_playlist":
+        return {"status": "STATUS_SUCCEEDED"} if edit_playlist(body) else None
+    if endpoint_name == "playlist/create":
+        name = str(body.get("title", "")).strip()
+        if not name:
+            return None
+        pid = f"PLheadlessNew{counter[0] + 1:08d}"
+        state["playlists"][pid] = {"name": name, "own": True,
+                                   "tracks": [[new_set_id(), v] for v in body.get("videoIds", []) if v in tracks]}
+        return {"playlistId": pid}
+    if endpoint_name == "playlist/delete":
+        p = state["playlists"].get(body.get("playlistId", ""))
+        if p is None or not p["own"]:
+            return None
+        del state["playlists"][body["playlistId"]]
+        return {"status": "STATUS_SUCCEEDED"}
+    return None
+
+
+# ---------------------------------------------------------------- images
+
+def cover_png(key, size=226):
+    digest = hashlib.sha256(key.encode()).digest()
+    base = [60 + digest[i] % 150 for i in range(3)]
+    band = [255 - c for c in base]
+    rows = []
+    for y in range(size):
+        row = bytearray([0])
+        for x in range(size):
+            inside = abs((x - y) - (digest[3] - 128)) < size // 8 or ((x - size // 2) ** 2 + (y - size // 2) ** 2) < (size // 5) ** 2
+            shade = (x + y) * 40 // (2 * size)
+            c = band if inside else base
+            row += bytes(min(255, v + shade) for v in c)
+        rows.append(bytes(row))
+    raw = b"".join(rows)
+
+    def chunk(tag, data):
+        body = tag + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+
+
+covers = {}
+
+
+# ---------------------------------------------------------------- server
+
+def signed_in(headers):
+    """The cookie header holds the headless session and the Authorization hash matches it, as the web app signs."""
+    if os.path.exists(REFUSE):
+        return False
+    cookies = {}
+    for part in headers.get("Cookie", "").split(";"):
+        k, _, v = part.strip().partition("=")
+        cookies[k] = v
+    if cookies.get("SAPISID") != SECRET:
+        return False
+    auth = headers.get("Authorization", "")
+    scheme, _, rest = auth.partition(" ")
+    stamp, _, digest = rest.split(" ")[0].partition("_")
+    if scheme != "SAPISIDHASH" or not stamp.isdigit() or abs(time.time() - int(stamp)) > 600:
+        return False
+    want = hashlib.sha1(f"{stamp} {SECRET} {ORIGIN}".encode()).hexdigest()
+    return digest == want
+
+
+# pages that only an account's own request may read; /state counts them per page and sign-in
+SIGNED_PAGES = {"FEmusic_explore", "FEmusic_moods_and_genres", "FEmusic_mixed_for_you"}
+WRITES = {"like/like", "like/removelike", "subscription/subscribe", "subscription/unsubscribe", "browse/edit_playlist",
+          "playlist/create", "playlist/delete"}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "fakeytmusic"
+
+    def setup(self):
+        # The handshake runs here, on the request's own thread, so a stalled client can't block accepting.
+        self.request.settimeout(30)
+        self.request.do_handshake()
+        super().setup()
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write("%s %s\n" % (self.command, urlsplit(self.path).path))
+
+    def send(self, status, body, ctype="application/json", extra=None):
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        url = urlsplit(self.path)
+        if url.path == "/sw.js_data":
+            visitor = "CgtuTERhbWhxeElkWSizjPHYBjIKCgJVUxIEGgAgbEgB%3D%3D"
+            text = ")]}'\n" + json.dumps([["yt.sw.adr", None, [[["en", "US", None, "1.2.3.4"] + [None] * 9 + [visitor, None]]]]])
+            return self.send(200, text.encode(), "text/plain")
+        if url.path == "/state":
+            with lock:
+                snap = json.dumps(dict(state, calls=dict(calls), misreads=list(misreads))).encode()
+            return self.send(200, snap)
+        if url.path.startswith("/cover/"):
+            key = url.path[len("/cover/"):].rsplit("=", 1)[0]
+            with lock:
+                png = covers.setdefault(key, cover_png(key))
+            return self.send(200, png, "image/png")
+        if url.path == "/image/mixart":
+            with lock:
+                png = covers.setdefault("mixart", cover_png("mixart"))
+            return self.send(200, png, "image/png")
+        if url.path == "/videoplayback":
+            return self.media(url)
+        self.send(404, b"not found", "text/plain")
+
+    def media(self, url):
+        q = parse_qs(url.query)
+        with lock:
+            calls["media"] = calls.get("media", 0) + 1
+        if self.headers.get("Range"):
+            with lock:
+                calls["mediaRangeHeader"] = calls.get("mediaRangeHeader", 0) + 1
+            return self.send(403, b"range header", "text/plain")
+        vid, itag = q.get("id", [""])[0], q.get("itag", [""])[0]
+        ext, ctype = ("webm", "audio/webm") if itag == "251" else ("m4a", "audio/mp4")
+        path = os.path.join(DIR, f"{vid}.{ext}")
+        if vid not in tracks or itag not in ("251", "140") or not os.path.exists(path):
+            return self.send(404, b"no such media", "text/plain")
+        with open(path, "rb") as f:
+            data = f.read()
+        spec = q.get("range", [""])[0]
+        if spec:
+            a, _, b = spec.partition("-")
+            if not a.isdigit() or not b.isdigit() or int(a) > int(b) or int(a) >= len(data):
+                return self.send(400, b"bad range", "text/plain")
+            data = data[int(a):int(b) + 1]
+        self.send(200, data, ctype)
+
+    def do_POST(self):
+        url = urlsplit(self.path)
+        prefix = "/youtubei/v1/"
+        if not url.path.startswith(prefix):
+            return self.send(404, b"not found", "text/plain")
+        name = url.path[len(prefix):]
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(min(size, 1 << 20)) or b"{}")
+        except ValueError:
+            return self.send(400, {"error": "bad request"})
+        if not isinstance(body, dict):
+            return self.send(400, {"error": "bad request"})
+        with lock:
+            calls[name] = calls.get(name, 0) + 1
+            reply, status = self.answer(name, body)
+        self.send(status, reply)
+
+    def answer(self, name, body):
+        if name == "player":
+            return player_page(str(body.get("videoId", ""))), 200
+        signed = signed_in(self.headers)
+        out = None
+        if name in WRITES:
+            if not signed:
+                return {"error": {"code": 401}}, 401
+            out = write(name, body)
+            if out is None:
+                return {"error": {"code": 400, "message": "refused"}}, 400
+        elif name == "account/account_menu":
+            out = account_page()
+        elif name == "browse":
+            out = browse_page(body)
+        elif name == "search" and "continuation" in body:
+            out = continued_search(str(body["continuation"]))
+        elif name == "search" and body.get("params") in SEARCH_FILTERS:
+            out = filtered_search(SEARCH_FILTERS[body["params"]], str(body.get("query", "")), 0)
+        elif name == "search":
+            out = search_page(str(body.get("query", "")))
+        elif name == "next":
+            out = next_page(body)
+        if out is None:
+            return {"error": {"code": 404, "message": "not found"}}, 404
+        # a search with a session would land in the account's history
+        if name == "search" and signed:
+            calls["searchSigned"] = calls.get("searchSigned", 0) + 1
+        if name == "browse" and "continuation" not in body:
+            kind = misread(str(body.get("browseId", "")), "SAPISID=" in self.headers.get("Cookie", ""))
+            if kind:
+                misreads.append(f"{kind}:{body['browseId']}")
+        if name == "browse" and body.get("browseId") in SIGNED_PAGES:
+            key = f"{body['browseId']}:{'signed' if signed else 'anon'}"
+            calls[key] = calls.get(key, 0) + 1
+        out["responseContext"] = context(signed)
+        return out, 200
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 32
+
+    def get_request(self):
+        conn, addr = self.socket.accept()
+        return self.tls.wrap_socket(conn, server_side=True, do_handshake_on_connect=False), addr
+
+    def handle_error(self, request, client_address):
+        # A client that drops mid-handshake or mid-reply isn't news.
+        sys.stderr.write("connection error: %s\n" % sys.exc_info()[1])
+
+
+def serve(directory, portfile, cert, key):
+    global DIR, BASE, REFUSE
+    DIR = directory
+    REFUSE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "refuse")
+    build_catalog()
+    for vid in tracks:
+        for ext in ("webm", "m4a"):
+            if not os.path.exists(os.path.join(DIR, f"{vid}.{ext}")):
+                sys.exit(f"missing {vid}.{ext}: run `fakeytmusic.py prepare {DIR}` first")
+    srv = Server(("127.0.0.1", 0), Handler)
+    srv.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    srv.tls.load_cert_chain(cert, key)
+    BASE = f"https://127.0.0.1:{srv.server_address[1]}"
+    tmp = portfile + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(str(srv.server_address[1]))
+    os.replace(tmp, portfile)
+    srv.serve_forever()
+
+
+def prepare(directory):
+    build_catalog()
+    os.makedirs(directory, exist_ok=True)
+    for vid, t in tracks.items():
+        src = f"sine=frequency={t['freq']}:duration={t['seconds']}"
+        base = ["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", src]
+        subprocess.run(base + ["-c:a", "libopus", "-b:a", "64k", "-ar", "48000", "-f", "webm", os.path.join(directory, f"{vid}.webm")],
+                       check=True, stdin=subprocess.DEVNULL, timeout=60)
+        subprocess.run(base + ["-c:a", "aac", "-b:a", "64k", "-ar", "48000", "-movflags", "+frag_keyframe+empty_moov+default_base_moof",
+                               "-f", "mp4", os.path.join(directory, f"{vid}.m4a")],
+                       check=True, stdin=subprocess.DEVNULL, timeout=60)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "prepare":
+        prepare(sys.argv[2])
+    elif len(sys.argv) == 6 and sys.argv[1] == "serve":
+        serve(*sys.argv[2:])
+    else:
+        sys.exit(__doc__)

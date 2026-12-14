@@ -1,6 +1,8 @@
-# Add library for a server: the address is checked before the sign-in fields show. A reachable (Open)Subsonic server
-# leads to the sign-in step, an address nothing listens on shows the error with Continue anyway and Try again, and
-# editing the address after a passed check goes back to the address step. Needs SERVER=1.
+# Add library for a server: the dialog opens at the kind cards and the Server card leads to the address, which is
+# checked before the sign-in fields show. A reachable (Open)Subsonic server leads to the sign-in step with an optional name, an address
+# nothing listens on shows the error with Continue anyway and Try again, and editing the address after a passed check
+# goes back to the address step. Back returns to the cards and Escape closes the dialog. A typed name names the library.
+# Needs SERVER=1.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -11,17 +13,34 @@ fact() { # fact NAME ACTUAL WANTED
     echo "FAIL $1: got '$2', wanted '$3'" | tee -a "$W/out/facts.txt"
 }
 
+# jsonq EXPR: evaluates a Python expression on the JSON reply `d` read from stdin
+jsonq() { python3 -I -c 'import json,sys
+d = json.load(sys.stdin).get("result")
+print(eval(sys.argv[1]))' "$1"; }
+
 port=$(cat "$W/server/port")
+# addressclick TEXT: clicks the address field, found by the address it holds
+addressclick() {
+    set -- $(ask settingsPoint "$1" 0)
+    wclick "$1" "$2" "Dux Player Settings"
+}
 ui settings libraries
 settle 2
 fact "Add library found" "$([ "$(ask press "Add library" 0)" -ge 1 ] && echo 1)" 1
 settle 1
-# the kind group's buttons aren't reachable by label: click the second one
-click 1222 644
+shot addserver-kinds
+fact "the dialog opens at the kind cards" "$(ask shown "Music folder")" 1
+fact "the kinds step has no address" "$(ask shown "Server address")" 0
+# the libraries list has a library named Server too: the dialog's card comes last
+fact "Server card found" "$([ "$(ask press Server -1)" -ge 2 ] && echo 1)" 1
+settle 1
+fact "the Server card leaves the cards" "$(ask shown "Music folder")" 0
+ask press "Subsonic" -1 >/dev/null
 settle 1
 shot addserver-step1
 fact "step 1 shows the address" "$(ask shown "Server address")" 1
 fact "step 1 has no user name" "$(ask shown "User name")" 0
+fact "step 1 has no name" "$(ask shown "Name (optional)")" 0
 fact "step 1 has Continue" "$(ask shown "Continue")" 1
 
 wtype "http://127.0.0.1:$port"
@@ -31,9 +50,10 @@ settle 2
 shot addserver-step2
 fact "step 2 shows the user name" "$(ask shown "User name")" 1
 fact "step 2 shows Test connection" "$(ask shown "Test connection")" 1
+fact "step 2 shows the optional name" "$(ask shown "Name (optional)")" 1
 
 # editing the address goes back to step 1
-click 1280 662
+addressclick "http://127.0.0.1:$port"
 settle 0.7 150
 wtype -k End
 wtype 1
@@ -57,7 +77,7 @@ shot addserver-anyway
 fact "Continue anyway shows the user name" "$(ask shown "User name")" 1
 
 # a bare address (no scheme) is checked on both schemes, and the field then shows the address that answered
-click 1280 662
+addressclick "http://127.0.0.1:1"
 settle 0.7 150
 wtype -M ctrl -k a -m ctrl
 wtype "127.0.0.1:$port"
@@ -83,7 +103,7 @@ fact "the same account is named" "$(refusal "Already added as Server")" 1
 fact "the dialog stays open after the refusal" "$(ask shown "User name")" 1
 
 # an address the daemon calls malformed offers no Continue anyway
-click 1280 662
+addressclick "http://127.0.0.1:$port"
 settle 0.7 150
 wtype -M ctrl -k a -m ctrl
 wtype "http://u:p@127.0.0.1:$port"
@@ -93,5 +113,39 @@ settle 3
 shot addserver-credentials
 fact "an address with credentials offers no Continue anyway" "$(ask shown "Continue anyway")" 0
 fact "its error is shown" "$(ask shown "Enter the user name and password in their own fields, not in the server address")" 1
+
+# the header's Back arrow is the first Back, the dialog's the last
+fact "dialog Back found" "$([ "$(ask press Back -1)" -ge 1 ] && echo 1)" 1
+settle 1
+shot addserver-back-kinds
+fact "Back returns to the cards" "$(ask shown "Music folder")" 1
+fact "the cards show no address" "$(ask shown "Server address")" 0
+wtype -k Escape
+settle 1
+fact "Escape closes the dialog" "$(ask shown "Music folder")" 0
+
+# a typed name names the new library
+ask press "Add library" 0 >/dev/null
+settle 1
+ask press Server -1 >/dev/null
+settle 1
+ask press "Subsonic" -1 >/dev/null
+settle 1
+wtype "http://127.0.0.1:$port"
+settle 0.5 150
+wtype -k Return
+settle 2
+addressclick "Name (optional)"
+settle 0.5 150
+wtype Named
+addressclick "User name"
+settle 0.5 150
+wtype other
+wtype -k Return
+named() { rpc libraries.list '{}' | jsonq "int('Named' in [l['name'] for l in d])"; }
+is_named() { [ "$(named)" = 1 ]; }
+wait_until "a typed name names the server library" 15 is_named
+shot addserver-named
+fact "a typed name names the server library" "$(named)" 1
 
 [ "$failed" = 0 ]

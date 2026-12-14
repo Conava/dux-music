@@ -1,6 +1,7 @@
 # Home shelves: Random albums takes in albums a scan adds, and crossing the compact width (where the header's search
 # field gives way to a button and Home shows its own search box) or changing an unrelated layout setting leaves the
-# shelves as they are (Random albums keeps its order). Fails when either breaks.
+# shelves as they are (Random albums keeps its order). With YTM=1 it also restarts the window with a YouTube Music
+# library present and fails when the setup card draws at any moment of the start. Fails when either breaks.
 failed=0
 fact() {
     echo "$1" >>"$W/out/facts.txt"
@@ -29,6 +30,25 @@ hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 resize 1600 1000
 go home
 expect "one album before the scan" "$(shelf randomAlbums | cut -d' ' -f3)" 1
+
+# with no library offering them, the three default service shelves show as one setup card; its X removes all three,
+# Undo brings them back
+services() { ask shelves | grep -c "^serviceShelf${1:+ $1}"; }
+undo_shown() { [ -n "$(ask namedAll Undo)" ]; }
+expect "one setup card for the service shelves" "$(services shown)" 1
+check "the setup card shows" test -n "$(ask rect serviceSetupCard)"
+shot setup-card
+resize 700 900
+shot setup-card-compact
+resize 1600 1000
+clickrect serviceSetupRemove
+settle 1
+expect "the X removes the three service shelves" "$(services)" 0
+wait_until "the Undo toast" 5 undo_shown
+clicknamed Undo
+settle 1
+expect "Undo brings the three back" "$(services)" 3
+expect "and one setup card" "$(services shown)" 1
 
 for i in $(seq -w 1 40); do
     mkdir -p "$W/music/Artist $i/Album $i"
@@ -81,6 +101,25 @@ new=$(ask albumId "Album 99" | tr -d '\n')
 expect "random albums count after swapping an album" "$(shelf randomAlbums | cut -d' ' -f3)" 41
 case "$(shelf randomAlbums)" in *"$new"*) fact "ok   random albums has the new album" ;; *) fail "random albums lacks the new album" ;; esac
 case "$(shelf randomAlbums)" in *"$gone"*) fail "random albums still has the removed album" ;; *) fact "ok   random albums dropped the removed album" ;; esac
+
+# a user signed in to YouTube Music never sees the setup card, not even before the daemon's library list arrives
+if [ -n "${YTM:-}" ]; then
+    jsonq() { python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d) if isinstance(d, dict) else d; print(eval(sys.argv[1]))' "$1"; }
+    ticket=$(rpc libraries.importSession '{"kind":"ytmusic","cookies":"SAPISID=headless; SID=x"}' | jsonq 'd["ticket"]')
+    rpc libraries.add "{\"kind\":\"ytmusic\",\"name\":\"\",\"session\":\"$ticket\"}" >/dev/null
+    has_ytm() { [ "$(rpc libraries.list '{}' | jsonq 'any(l["kind"] == "ytmusic" for l in d)')" = True ]; }
+    wait_until "the YouTube Music library to be added" 30 has_ytm
+    # the start before the list arrives: nothing is served yet, and the card waits for the list
+    go home
+    settle 1
+    ask forgetLibraries
+    settle 1
+    check "no setup card before the library list arrives" test -z "$(ask rect serviceSetupCard)"
+    ask reloadLibraries
+    settle 1
+    check "no setup card once the list shows YouTube Music" test -z "$(ask rect serviceSetupCard)"
+    shot signed-in-start
+fi
 
 # a shelf arrow lands at once with reduce motion on, and glides with it off
 ui surface home '{"zones":{"shelves":[{"id":"recentlyAdded","type":"recentlyAdded","hidden":false,"placement":"auto","options":{"layout":"carousel","size":"s"}}]}}'

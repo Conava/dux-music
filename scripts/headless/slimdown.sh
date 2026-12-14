@@ -3,8 +3,9 @@
 # playback keys and a ui-settings.json with the retired UI keys, a saved opacity of 80% and an old Now playing layout
 # that starts on the side panel. Fails when skipSilenceStart/End don't become skipSilence, a retired daemon key stays
 # after the next write, a retired UI key is lost or warns, the saved opacity doesn't turn Opacity on, the dock doesn't
-# come back after a restart (and an old "side" start doesn't seed it), the window opens in the full view or the Undo toast
-# doesn't show in the main window after Settings closed.
+# come back after a restart (and an old "side" start doesn't seed it), the window opens in the full view, the Undo toast
+# doesn't show in the main window after Settings closed, or the retired Libraries navigation entry between two others
+# shows or stays in the file after the next layout write.
 failed=0
 fact() { echo "$*" >>"$W/out/facts.txt"; }
 fail() {
@@ -97,7 +98,10 @@ J
   "focusRingEnabled": false,
   "trackTileOpensAlbum": true,
   "lyricsDisplay": {"textSize": "l", "alignment": "start", "backgroundVocals": false, "blurLines": true},
-  "layout": {"version": 2, "nowPlaying": {"start": "side", "openPane": "queue", "paneTabs": false, "queueHeader": false}}
+  "layout": {"version": 2, "nowPlaying": {"start": "side", "openPane": "queue", "paneTabs": false, "queueHeader": false},
+             "navigation": [{"key": "page:home", "kind": "page", "target": "home", "label": ""},
+                            {"key": "page:libraries", "kind": "page", "target": "libraries", "label": ""},
+                            {"key": "page:albums", "kind": "page", "target": "albums", "label": ""}]}
 }
 J
 }
@@ -135,6 +139,13 @@ expect "the old UI settings load without a warning" "$(wc -l <"$W/out/startup-wa
 expect "the nested start key seeds the side panel" "$(dock)" "side true"
 expect "the window doesn't start in the full view" "$(ask nowPlaying | tr -d '\n')" false
 shot start-side
+# --- the retired Libraries page between two navigation entries
+nav_in_file() { jq "$UI" '[e["target"] for e in d["layout"]["navigation"]]'; }
+expect "the old file holds the Libraries entry before any write" "$(nav_in_file)" "['home', 'libraries', 'albums']"
+expect "the navigation shows the two others in order" "$(ask navEntries)" "page:home page:albums"
+ui pageOptions tracks '{"lines":["format"]}'
+wait_until "ui-settings.json to hold the layout write" 10 file_has "$UI" '"lists" in d["layout"]' True
+expect "a layout write leaves the Libraries entry out" "$(nav_in_file)" "['home', 'albums']"
 expect "a saved opacity of 80% turns Opacity on" "$(ask prefValue opacityEnabled)" true
 expect "the window draws at the saved 80%" "$(alpha floatingWindowSurface)" cc
 # --- the full view and the queue

@@ -1,0 +1,272 @@
+# YouTube Music's pages against the fake server (fakeytmusic.py): the full search page loads page after page of songs
+# and albums and lists the artists, a live artist shows its subscribers and top-song plays, Popular reorders its albums
+# and Subscribe reaches the service, All songs lists every song once in both sorts and Play queues them all, a page
+# that is leaving never reads the next route's id as its own kind, a pinned library page starts with the default
+# sections and keeps a removed, moved and added section across a window restart, and Sync favorites off drops the
+# library's likes from Favorites at once and keeps a new heart off the service until it is on again. Needs YTM=1; run
+# it with both backends (DPLAYER_BACKEND=builtin).
+failed=0
+fact() { # fact NAME ACTUAL WANTED
+    if [ "$2" = "$3" ]; then
+        echo "ok   $1: $2" >>"$W/out/facts.txt"
+        return
+    fi
+    failed=1
+    echo "FAIL $1: got '$2', wanted '$3'" | tee -a "$W/out/facts.txt"
+}
+# jsonq EXPR: evaluates a Python expression on the JSON reply `d` read from stdin
+jsonq() { python3 -I -c 'import json,sys
+d = json.load(sys.stdin).get("result")
+print(eval(sys.argv[1]))' "$1"; }
+if [ -z "${YTM:-}" ]; then
+    echo "FAIL needs YTM=1" | tee -a "$W/out/facts.txt"
+    exit 1
+fi
+library() { rpc libraries.list '{}' | jsonq '([l["id"] for l in d if l["kind"] == "ytmusic"] or [""])[0]'; }
+has_library() { [ -n "$(library)" ]; }
+libfield() { rpc libraries.list '{}' | jsonq "[$1 for l in d if l['kind'] == 'ytmusic'][0]"; }
+in_settings() { [ "$(ask shown "$1")" -ge 1 ]; }
+state_is() { [ "$(ytstate "$1")" = True ]; }
+# propq TYPE PROP EXPR: a Python expression over the JSON list of `ask props TYPE PROP` as `d`
+propq() { ask props "$1" "$2" | python3 -I -c 'import json, sys; d = json.load(sys.stdin); print(eval(sys.argv[1]))' "$3"; }
+propq_is() { [ "$(propq "$2" "$3" "$4")" = "$1" ]; }
+row_ids() { propq TrackRow track '[t["id"] for t in d]'; }
+playing() { [ "$(rpc player.status '{}' | jsonq 'd["state"]')" = playing ]; }
+# restart_window: the window alone, the daemon keeps running
+window_gone() { ! ask route; }
+# the "Couldn't load" toasts this window showed: a failed load toasts once and is gone before a later step looks
+load_toasts() { ask notices | grep -c "Couldn't load"; }
+restart_window() {
+    qs kill -p "$W/tree" >/dev/null
+    wait_until "the window to quit" 20 window_gone
+    dp show -c "$W/tree" >>"$W/out/show.log" 2>&1 &
+    wait_until "the window" 30 ask route
+    hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
+    hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
+    settle 2
+}
+
+hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
+hyprctl dispatch "hl.dsp.window.resize({x=1600,y=1000})" >/dev/null
+settle 2
+ticket=$(rpc libraries.importSession '{"kind":"ytmusic","cookies":"SAPISID=headless; SID=x"}' | jsonq 'd["ticket"]')
+rpc libraries.add "{\"kind\":\"ytmusic\",\"name\":\"\",\"session\":\"$ticket\"}" >/dev/null
+wait_until "the library to be added" 30 has_library
+lib=$(library)
+synced() { [ "$(libfield 'l.get("synced", False)')" = True ]; }
+wait_until "the first sync" 120 synced
+aurora=UCheadlessAurora0001
+
+# 1. the full search page: "le" finds 12 songs and 5 albums, which the fake answers 5 and 3 at a time, so all of them
+# shown means the later pages loaded; and 2 artists, which fit one page of 3
+loaded() { propq CatalogSearchPage items 'len(d[0])'; }
+# loaded_all N: N results and no page left to load
+loaded_all() { [ "$(loaded)" = "$1" ] && [ "$(ask props CatalogSearchPage cursor)" = '[""]' ] && [ "$(ask props CatalogSearchPage loading)" = '[false]' ]; }
+ui go search
+settle 1
+ui focusSearch
+wtype le
+settle 1.5
+ui open catalogSearch "$lib/tracks"
+wait_until "the full search page" 10 ask_is "catalogSearch/$lib/tracks" route
+wait_until "the 12 songs of three pages" 30 loaded_all 12
+fact "a row per song, each once" "$(row_ids | python3 -I -c 'import sys; ids = eval(sys.stdin.read()); print(len(ids), len(set(ids)))')" "12 12"
+shot search-songs
+clickunder catalogSearchFilter Albums
+wait_until "the 5 albums of two pages" 30 loaded_all 5
+fact "a tile per album" "$(propq MediaTile kind 'd.count("album")')" 5
+shot search-albums
+clickunder catalogSearchFilter Artists
+wait_until "the 2 artists" 30 loaded_all 2
+fact "the artists" "$(propq CatalogSearchPage items 'sorted(a["name"] for a in d[0])')" "['Aurora Vale', 'Violet Ember']"
+shot search-artists
+
+# 2. a live artist: subscribers, top-song plays, Subscribe, Popular
+ui open artist "$lib:$aurora"
+wait_until "the artist page" 15 ask_is "artist/$lib:$aurora" route
+live_done() { [ "$(ask props ArtistPage liveDone)" = "[true]" ]; }
+wait_until "the live artist answer" 30 live_done
+releases_are() { [ "$(ask props ArtistPage releaseShown)" = "[\"$1\"]" ]; }
+wait_until "the releases newest first" 30 releases_are newest
+settle 1.5
+fact "the hero shows the subscribers" "$(propq StyledText text 'd.count("17K subscribers")')" 1
+fact "each top song shows its plays" "$(propq TrackRow sortText 'd')" "['512K plays', '98K plays', '12K plays']"
+wait_until "the All songs carousel" 30 propq_is 9 ArtistPage shownSongs 'len(d[0])'
+settle 1
+shot artist
+subscribed() { [ "$(ytstate "'$aurora' in d['subscriptions']")" = "$1" ]; }
+fact "the fake has the artist subscribed" "$(ytstate "'$aurora' in d['subscriptions']")" True
+clicknamed Subscribed
+wait_until "the unsubscribe at the service" 15 subscribed False
+named() { [ -n "$(ask namedAll "$1")" ]; }
+wait_until "the Subscribe button" 10 named Subscribe
+clicknamed Subscribe
+wait_until "the subscribe at the service" 15 subscribed True
+wait_until "the Subscribed button" 10 named Subscribed
+albums() { propq ArtistPage shownReleaseAlbums '[a.get("title") or a.get("name") for a in d[0]]'; }
+fact "the albums newest first" "$(albums)" "['Morning Tide', 'Second Wind', 'First Light']"
+# the sort menus sit below the top songs: wheel down until the first one is on screen
+read -r wx wy < <(winat)
+for _ in 1 2 3 4 5 6 7 8; do
+    read -r _ sy _ sh < <(ask namedAll "Sort by: Newest first" | head -1)
+    [ -n "$sy" ] && [ "$sy" -gt 120 ] && [ $((sy + sh)) -lt 880 ] && break
+    pointer m "$((wx + 800))" "$((wy + 500))"
+    pointer w 3
+    settle 1
+done
+clicknamed "Sort by: Newest first"
+settle 1
+shot artist-sort-menu
+wtype -k Down
+wtype -k Down
+wtype -k Return
+wait_until "the releases by popularity" 30 releases_are popular
+fact "Popular orders the albums by their songs' plays" "$(albums)" "['Second Wind', 'Morning Tide', 'First Light']"
+fact "the daemon's popular order" "$(albums)" "$(rpc catalog.artistReleases "{\"library\":\"$lib\",\"id\":\"$aurora\",\"sort\":\"popular\"}" | jsonq '[a["name"] for a in d if a.get("releaseType") != "single"]')"
+shot artist-popular
+
+# 3. All songs: every song once in both sorts, Play queues them all
+newest="['headless501', 'headless601', 'headless602', 'headless201', 'headless202', 'headless203', 'headless101', 'headless102', 'headless103']"
+by_plays="['headless202', 'headless501', 'headless203', 'headless601', 'headless101', 'headless602', 'headless102', 'headless103', 'headless201']"
+every_song="['headless101', 'headless102', 'headless103', 'headless201', 'headless202', 'headless203', 'headless501', 'headless601', 'headless602']"
+ui open artistSongs "$lib:$aurora"
+rows_are() { [ "$(row_ids)" = "$1" ]; }
+wait_until "All songs newest first" 20 rows_are "$newest"
+fact "newest first holds every song once" "$(row_ids | python3 -I -c 'import sys; print(sorted(eval(sys.stdin.read())))')" "$every_song"
+shot songs-newest
+clicknamed "Sort by: Newest first"
+settle 1
+wtype -k Down
+wtype -k Down
+wtype -k Return
+wait_until "All songs by plays" 20 rows_are "$by_plays"
+fact "most played holds every song once" "$(row_ids | python3 -I -c 'import sys; print(sorted(eval(sys.stdin.read())))')" "$every_song"
+fact "the sort reached the daemon" "$(rpc catalog.artistSongs "{\"library\":\"$lib\",\"id\":\"$aurora\",\"sort\":\"plays\"}" | jsonq '[t["id"] for t in d["items"]]')" "$by_plays"
+shot songs-plays
+clicknamed Play
+wait_until "playback" 20 playing
+queued_all() { [ "$(rpc player.status '{}' | jsonq 'd["length"]')" = 9 ]; }
+wait_until "the whole list in the queue" 10 queued_all
+fact "Play queues every song from the first row" "$(rpc player.status '{}' | jsonq '[d["length"], d["index"], d["track"]["id"]]')" "[9, 0, 'headless202']"
+fact "the queue is the list in order" "$(rpc queue.list '{}' | jsonq '[i["track"]["id"] for i in d["items"]]')" "$by_plays"
+dp pause >/dev/null 2>&1
+
+# 3b. a page that is leaving never reads the next route's id as its own kind: album -> artist, All songs -> album ->
+# Back, playlist -> album
+second=MPREb_headlessSecondWind
+ui open album "$lib:$second"
+wait_until "the album page" 15 ask_is "album/$lib:$second" route
+settle 1
+ui open artist "$lib:$aurora"
+wait_until "the artist page after the album" 15 ask_is "artist/$lib:$aurora" route
+wait_until "the live artist answer after the album" 30 live_done
+ui open artistSongs "$lib:$aurora"
+wait_until "All songs again" 20 rows_are "$newest"
+ui open album "$lib:$second"
+wait_until "the album page from All songs" 15 ask_is "album/$lib:$second" route
+settle 1
+ui back
+wait_until "All songs after Back" 20 rows_are "$newest"
+ui open playlist "$lib:PLheadlessSunday000001"
+wait_until "the playlist page" 15 ask_is "playlist/$lib:PLheadlessSunday000001" route
+settle 1
+ui open album "$lib:$second"
+wait_until "the album page from the playlist" 15 ask_is "album/$lib:$second" route
+settle 2
+fact "no page read another kind's id" "$(ytstate 'd["misreads"]')" "[]"
+# the daemon refuses some ids before they reach the fake, and the window logs the refusal
+save_ui_log
+fact "no catalog read failed" "$(grep -c '\] catalog\.' "$W/out/ui.log")" 0
+
+# 4. the library page pinned: default sections; a removed, moved and added section survive a window restart
+sections() { propq LibraryHomePage listed '[s["type"] for s in d[0]]'; }
+sections_are() { [ "$(sections)" = "$1" ]; }
+ui settings pages
+settle 2
+ask press "Add entry" 0 >/dev/null
+settle 1
+fact "the Add entry sheet lists the library" "$(ask pick "YouTube Music")" true
+pinned() { ask navEntries | tr ' ' '\n' | grep -qx "library:$lib"; }
+wait_until "the library's navigation entry" 10 pinned
+ui closeSettings
+settle 1
+clicknamed "YouTube Music"
+wait_until "the library page" 10 ask_is "library/$lib" route
+settle 2
+fact "the default sections" "$(sections)" "['discover', 'albums', 'artists', 'tracks', 'playlists', 'favorites']"
+shot library-page
+clicknamed "Edit page"
+wait_until "edit mode" 10 ask_is "[true]" props LibraryHomePage editing
+settle 1
+clicknamed "Remove Albums"
+wait_until "Albums to leave the page" 10 sections_are "['discover', 'artists', 'tracks', 'playlists', 'favorites']"
+settle 1
+# the drag handles: the narrow items named after a row, right of the navigation rail's entries
+handle() { ask namedAll "$1" | awk '$1 > 100 && $3 < 60' | head -1; }
+read -r wx wy < <(winat)
+read -r _ ay _ _ < <(handle Artists)
+read -r tx ty tw th < <(handle Tracks)
+cx=$((wx + tx + tw / 2))
+cy=$((wy + ty + th / 2))
+pitch=$((ty - ay))
+pointer m "$((cx - 3))" "$cy"
+sleep 0.2
+pointer m "$cx" "$cy"
+sleep 0.3
+pointer d
+sleep 0.2
+for f in 10 25 45 70 90 100; do
+    pointer m "$cx" "$((cy - pitch * f / 100))"
+    sleep 0.08
+done
+sleep 0.3
+pointer u
+wait_until "Tracks moved above Artists" 10 sections_are "['discover', 'tracks', 'artists', 'playlists', 'favorites']"
+settle 1
+clicknamed "Add section"
+settle 1
+fact "Add section offers Albums" "$(ask pickMain Albums)" true
+wait_until "Albums added after the last section" 10 sections_are "['discover', 'tracks', 'artists', 'playlists', 'favorites', 'albums']"
+settle 1
+shot library-edited
+clicknamed Done
+wait_until "edit mode to end" 10 ask_is "[false]" props LibraryHomePage editing
+settle 1
+fact "no Couldn't load toast before the restart" "$(load_toasts)" 0
+restart_window
+ui open library "$lib"
+wait_until "the library page after the restart" 10 ask_is "library/$lib" route
+settle 2
+fact "the sections after a window restart" "$(sections)" "['discover', 'tracks', 'artists', 'playlists', 'favorites', 'albums']"
+shot library-restarted
+
+# 5. Sync favorites off: Favorites drops the library's likes at once, a new heart stays in the app; on sends it
+fav_rows() { propq TrackRow track "sorted(t['id'] for t in d if t.get('library') == '$lib')"; }
+fav_rows_are() { [ "$(fav_rows)" = "$1" ]; }
+favorite_ids() { rpc marks.favorites '{}' | jsonq "sorted(t['id'] for t in d['tracks'] if t['library'] == '$lib')"; }
+go favorites
+wait_until "the service's likes in Favorites" 30 fav_rows_are "['headless201', 'headless301']"
+ui settings "libraries/$lib"
+wait_until "the Sync favorites switch" 15 ask_is 1 toggleOn "Sync favorites"
+ask press "Sync favorites" 0 >/dev/null
+wait_until "Sync favorites off" 15 ask_is 0 toggleOn "Sync favorites"
+fact "the library's option" "$(libfield 'l.get("syncFavorites")')" False
+wait_until "Favorites to drop the library's likes" 15 fav_rows_are "[]"
+shot favorites-sync-off
+likes_before=$(ytstate 'd["calls"].get("like/like", 0)')
+rpc marks.setFavorite "{\"library\":\"$lib\",\"kind\":\"track\",\"id\":\"headless202\",\"favorite\":true}" >/dev/null
+wait_until "the new heart in Favorites" 15 fav_rows_are "['headless202']"
+last_scan=$(libfield 'l.get("lastScan", 0)')
+scanned_after() { [ "$(libfield 'l.get("lastScan", 0)')" -gt "$1" ]; }
+rpc libraries.scan "{\"library\":\"$lib\"}" >/dev/null
+wait_until "a sync with Sync favorites off" 90 scanned_after "$last_scan"
+fact "the heart stays in the app through a sync" "$(favorite_ids)" "['headless202']"
+fact "the heart stayed off the service" "$(ytstate 'd["liked"]')" "['headless201', 'headless301']"
+fact "no like was sent" "$(ytstate 'd["calls"].get("like/like", 0)')" "$likes_before"
+ask press "Sync favorites" 0 >/dev/null
+wait_until "Sync favorites on" 15 ask_is 1 toggleOn "Sync favorites"
+wait_until "the heart at the service" 60 state_is '"headless202" in d["liked"]'
+wait_until "the service's likes back in Favorites" 60 fav_rows_are "['headless201', 'headless202', 'headless301']"
+shot favorites-sync-on
+fact "no Couldn't load toast in the restarted window" "$(load_toasts)" 0
+[ "$failed" = 0 ]

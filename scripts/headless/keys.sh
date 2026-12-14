@@ -1,4 +1,4 @@
-# Player keys: Space, Left, Right, Ctrl+Left, Ctrl+Right and F, with focus on a clicked button, a Tab-focused button, a text field, a dialog, Bento's Play on sheet, the volume panel, a menu, a dropdown and a search result while the window widens.
+# Player keys: Space, Left, Right, Ctrl+Left, Ctrl+Right and F, with focus on a clicked button, a Tab-focused button, a text field, a dialog, Bento's Play on sheet, the volume panel, a menu, a dropdown and a search result while the window widens, then the arrows through search tiles, a group page and a long group.
 # Real keys through wtype. Fails when a key goes to the wrong place.
 failed=0
 expect() {
@@ -95,7 +95,11 @@ expect "view kept in the field" "$(view)" "false"
 key -k Escape
 key -k Escape
 
-# Down in the search field moves the focus to the first result, Enter opens it
+# Down or Enter in the search field moves the focus into the results, the arrows move between them, Up from the
+# first one and Escape go back to the field, and Enter on a result opens it. The results: the top result, five
+# track rows, the album tile.
+focusName() { ask focusName | tr -d '\n'; }
+inField() { case "$(ask focused)" in *TextField*) echo yes ;; *) echo "no: $(ask focused)" ;; esac; }
 go search
 ui focusSearch
 settle 1
@@ -105,13 +109,41 @@ done
 settle 1.5
 shot keys-search
 key -k Down
-n=$(ask focusName | tr -d '\n')
-expect "down from the search field focuses the first result" "${n%%,*}" "Test Album"
-ui focusSearch
-settle 0.5
+top=$(focusName)
+expect "down from the search field focuses the first result" "${top%%,*}" "Test Album"
+key -k Down
+expect "down moves to the next line" "$(focusName)" "Track 1, Test Artist"
+key -k Down
+expect "down again" "$(focusName)" "Track 2, Test Artist"
+key -k Up
+expect "up moves to the line above" "$(focusName)" "Track 1, Test Artist"
+key -k Right
+expect "right on a line of one keeps the focus" "$(focusName)" "Track 1, Test Artist"
+for _ in 1 2 3 4 5; do key -k Down; done
+n=$(focusName)
+[ "${n%%,*}" = "Test Album" ] && [ "$n" != "$top" ] && n=tile
+expect "down from the last track row reaches the album tile" "$n" "tile"
+key -k Escape
+expect "escape on a result goes back to the field" "$(inField)" "yes"
+key -k Down
+key -k Up
+expect "up from the first result goes back to the field" "$(inField)" "yes"
+expect "the query stays" "$(ask searchText | tr -d '\n')" "Test Album"
 key -k Return
 settle 1
-expect "enter in the search field opens the first result" "$(ask route | tr -d '\n')" "album/$(ask albumId "Test Album" | tr -d '\n')"
+n=$(focusName)
+expect "enter in the search field moves into the results" "${n%%,*}" "Test Album"
+expect "enter in the search field keeps the route" "$(ask route | tr -d '\n')" "search/"
+# Enter typed right behind the text, before its results came: the move waits for them
+key -k Escape
+key -k BackSpace
+wtype m -k Return
+settle 1.5
+n=$(focusName)
+expect "enter before the results moves into them once they came" "${n%%,*}" "Test Album"
+key -k Return
+settle 1
+expect "Enter on the focused result opens it" "$(ask route | tr -d '\n')" "album/$(ask albumId "Test Album" | tr -d '\n')"
 go tracks
 
 # one key at a time, or a pair like Space and Ctrl+Space would cancel out
@@ -308,5 +340,66 @@ key -k space
 expect "widened: space stays out of the header field" "$(ask objectText headerSearchField | tr -d '\n')" "Test Album"
 expect "widened: space opens the focused result" "$(ask route | tr -d '\n')" "album/$(ask albumId "Test Album" | tr -d '\n')"
 shot keys-widened
+
+# Two more albums of Test Artist: Left and Right between the tiles of a line, on the summary and on the albums
+# group's page, and Down through a group's tracks keeps the focused row in view.
+for name in "Test Two" "Test Three"; do
+    mkdir -p "$W/music/Test Artist/$name"
+    for i in 1 2 3 4 5 6; do
+        ffmpeg -loglevel error -i "$W/music/Test Artist/Test Album/1.flac" -c copy -metadata title="$name $i" \
+            -metadata album="$name" -metadata track="$i" "$W/music/Test Artist/$name/$i.flac" </dev/null
+    done
+done
+library=$(dp ipc libraries.list | python3 -I -c 'import json, sys; d = json.load(sys.stdin); print(d.get("result", d)[0]["id"] if isinstance(d, dict) else d[0]["id"])')
+rpc libraries.scan "{\"library\":\"$library\"}" >/dev/null
+scanned() { [ -n "$(ask albumId "Test Three" | tr -d '\n')" ]; }
+wait_until "the scan of the new albums" 30 scanned
+albumName() { case "${1%%,*}" in "Test Album" | "Test Two" | "Test Three") echo "${1%%,*}" ;; esac; }
+go search
+ui focusSearch
+settle 0.5
+key -M ctrl -k a -m ctrl
+key -k BackSpace
+for c in T e s t; do
+    key "$c"
+done
+settle 1.5
+key -k Down
+top=$(focusName)
+first=""
+for _ in $(seq 1 12); do
+    key -k Down
+    n=$(focusName)
+    [ "$n" != "$top" ] && first=$(albumName "$n") && [ -n "$first" ] && break
+done
+shot keys-tiles
+expect "down reaches the album tiles" "$([ -n "$first" ] && echo yes)" yes
+# Down lands on the tile nearest the row it left, the last one here: the line's other tiles are to its left
+key -k Left
+second=$(albumName "$(focusName)")
+expect "left moves to the tile beside it" "$([ -n "$second" ] && [ "$second" != "$first" ] && echo yes)" yes
+key -k Right
+expect "right moves back" "$(albumName "$(focusName)")" "$first"
+
+ui open search albums
+wait_until "the albums group page" 10 ask_is "search/albums" route
+settle 1
+ui focusSearch
+key -k Down
+first=$(albumName "$(focusName)")
+expect "down on a group page focuses its first tile" "$([ -n "$first" ] && echo yes)" yes
+key -k Right
+second=$(albumName "$(focusName)")
+expect "right on a group page moves to the next tile" "$([ -n "$second" ] && [ "$second" != "$first" ] && echo yes)" yes
+shot keys-group
+
+ui open search tracks
+wait_until "the tracks group page" 10 ask_is "search/tracks" route
+settle 1
+ui focusSearch
+for _ in $(seq 1 20); do key -k Down; done
+expect "down far into a group scrolls the page" "$(awk -v o="$(ask offset | tr -d '\n')" 'BEGIN { print (o > 0) ? "yes" : "no" }')" yes
+expect "the focused row is in view" "$(ask focusInView | tr -d '\n')" true
+shot keys-scrolled
 
 [ "$failed" = 0 ]

@@ -1,7 +1,8 @@
 # With title bars on, the full view keeps the window's top bar and has no handle; a drag on the bar moves the window.
 # With title bars off the header is gone everywhere: the handle sits above every page and the full view, and Search and
-# Settings are navigation entries (a rail shows them as its FAB and at its bottom). Shots of every state go to out/;
-# fails when a drag sends no move request, the handle shows with title bars on or an entry is missing.
+# Settings are navigation entries (a rail shows Search among its destinations and Settings at its bottom). Shots of
+# every state go to out/; fails when a drag sends no move request, the handle shows with title bars on or an entry is
+# missing.
 failed=0
 fact() { echo "$*" >>"$W/out/facts.txt"; }
 fail() {
@@ -81,16 +82,17 @@ expand false
 go home
 shot titlebars-home
 
-# a rail shows Search as its FAB and Settings at its bottom, below the destinations
+# a rail shows Search among its destinations and Settings at its bottom, below them
 read -r wx wy _ <<<"$(origin)"
-read -r fx fy fw fh _ <<<"$(ask rect railSearch)"
-if [ -n "$fx" ]; then
-    click $((wx + fx + fw / 2)) $((wy + fy + fh / 2))
+read -r ex ey _ <<<"$(ask namedUnder railDestinations Search)"
+if [ -n "$ex" ]; then
+    click $((wx + ex)) $((wy + ey))
     settle 1.5
-    expect "title bars off: the rail's Search button opens Search" "$(ask route | tr -d '\n')" "search/"
+    expect "title bars off: the rail's Search entry opens Search" "$(ask route | tr -d '\n')" "search/"
+    expect "title bars off: the rail's Search entry is selected" "$(ask navLit | tr -d '\n')" "page:search"
     shot titlebars-rail-search
 else
-    fail "title bars off: no Search button in the rail"
+    fail "title bars off: no Search entry in the rail"
 fi
 read -r _ dy _ dh _ <<<"$(ask rect railDestinations)"
 read -r sx sy _ sh _ <<<"$(ask rect railSettings)"

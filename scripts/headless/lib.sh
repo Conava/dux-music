@@ -4,6 +4,12 @@
 #   artists, three albums, 21 tracks and the playlist "Server Mix"; its password sits in a fresh keyring on the private
 #   bus. The session waits for its catalog sync. Needs gnome-keyring-daemon. Writing MS to "$W/server/delay" makes it
 #   answer every call after MS milliseconds; deleting the file stops that.
+# YTM=1 make headless starts a fake YouTube Music (fakeytmusic.py) over https, with the audio of its 12 songs, and points
+#   the daemon at it; no library is added, the scenario signs in through the dialog. It knows 3 artists, 4 albums (2
+#   saved, one only in the catalog), one own playlist and writes (likes, playlist edits) into memory. Creating
+#   "$W/ytm/refuse" makes it answer logged out (an expired session); deleting the file ends that.
+#   ytstate [EXPR]   the fake's /state (liked, librarySongs, albums, subscriptions, playlists, calls), or a Python
+#                    expression on it as `d`: ytstate 'd["liked"]'
 #   settle [SECONDS] [MS]  the pause after an action: returns once the main window (and its menus) drew nothing for MS ms
 #                    (250), after SECONDS (1.5, or SETTLE) at the latest. A window that draws every frame, like one with a
 #                    playing track, waits the whole SECONDS: pause first when the scenario allows it
@@ -12,7 +18,7 @@
 #                    ask_is WANT NAME ARGS makes a condition of an ask: wait_until "the route" 10 ask_is albums/ route
 #   HEADLESS_PROFILE=1  times every sleep, calm, ask/ui, dp and screenshot into out/profile.log and prints the totals
 #   shot NAME        screenshot to out/NAME.png
-#   go PAGE          show a page: home, libraries, history, search, ...
+#   go PAGE          show a page: home, albums, history, search, ...
 #   expand true|false  open or close the full now playing view
 #   look MODE STYLE  theme and player style: look dark m3e
 #   element TYPE CONTEXT  run a player element: element queue view
@@ -134,6 +140,15 @@ keys_drop() {
 # The UI runtime through the dev build, like the window launcher starts it. Warn level keeps the runtime's "Loaded" line out of every call's stderr.
 qs() { ${HEADLESS_PROFILE:+prof ipc} env DPLAYER_LOG_LEVEL=warn dplayer-dev qs "$@"; }
 
+# save_ui_log: every window instance's log, oldest first, into out/ui.log. A scenario that restarts the window would
+# otherwise keep only the last one's, and the run's error check would miss the earlier ones.
+save_ui_log() {
+    local f
+    ls -tr "$XDG_RUNTIME_DIR"/quickshell/by-id/*/log.qslog 2>/dev/null | while read -r f; do
+        qs log "$f"
+    done >"$W/out/ui.log" 2>&1
+}
+
 wait_for_daemon() {
     for _ in $(seq 1 60); do
         ls "$XDG_RUNTIME_DIR"/dplayer*.sock >/dev/null 2>&1 && return 0
@@ -171,7 +186,7 @@ wait_until() {
         now_ms
         if [ "$NOW" -ge "$end" ]; then
             echo "FAIL timed out after ${secs}s waiting for $what" | tee -a "$W/out/facts.txt" >&2
-            qs log -p "$W/tree" >"$W/out/ui.log" 2>&1
+            save_ui_log
             exit 1
         fi
         command sleep 0.05
@@ -304,4 +319,10 @@ c = [c for c in json.load(sys.stdin) if c["title"] == "Dux Player Settings"][0]
 box = (x + 8, y + h * 3 // 10, x + min(150, w // 6), y + h * 9 // 10)
 mean = lambda f: sum(Image.open(f).convert("L").crop(box).getdata()) / ((box[2] - box[0]) * (box[3] - box[1]))
 print(1 if mean(sys.argv[2]) < 0.75 * mean(sys.argv[1]) else 0)' "$W/out/$1.png" "$W/out/$2.png"
+}
+
+ytstate() {
+    curl -s --noproxy "*" --max-time 10 --cacert "$W/ytm/cert.pem" "https://127.0.0.1:$(cat "$W/ytm/port")/state" | python3 -I -c 'import json, sys
+d = json.load(sys.stdin)
+print(json.dumps(d) if len(sys.argv) < 2 else eval(sys.argv[1]))' "$@"
 }

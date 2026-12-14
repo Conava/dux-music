@@ -1,0 +1,245 @@
+# YouTube Music end to end against the fake server (fakeytmusic.py): nothing of it shows before a library exists, the
+# sign-in dialog takes pasted cookies, the saved library syncs, a catalog album found by search plays through the
+# loopback proxy, a like shows in Favorites at once and reaches the service, a playlist edit reaches it, Start radio,
+# a recommendation shelf and Explore, an offline rule and a save rule give copies and tagged files, and an expired
+# session asks to sign in again. Needs YTM=1; run it with both backends (DPLAYER_BACKEND=builtin).
+# headless-timeout: 900
+failed=0
+fact() { # fact NAME ACTUAL WANTED
+    if [ "$2" = "$3" ]; then
+        echo "ok   $1: $2" >>"$W/out/facts.txt"
+        return
+    fi
+    failed=1
+    echo "FAIL $1: got '$2', wanted '$3'" | tee -a "$W/out/facts.txt"
+}
+# jsonq EXPR: evaluates a Python expression on the JSON reply `d` read from stdin
+jsonq() { python3 -I -c 'import json,sys
+d = json.load(sys.stdin).get("result")
+print(eval(sys.argv[1]))' "$1"; }
+if [ -z "${YTM:-}" ]; then
+    echo "FAIL needs YTM=1" | tee -a "$W/out/facts.txt"
+    exit 1
+fi
+# the library's id once it is added
+library() { rpc libraries.list '{}' | jsonq '([l["id"] for l in d if l["kind"] == "ytmusic"] or [""])[0]'; }
+has_library() { [ -n "$(library)" ]; }
+# libfield EXPR: an expression on the YouTube Music library's entry `l` of libraries.list
+libfield() { rpc libraries.list '{}' | jsonq "[$1 for l in d if l['kind'] == 'ytmusic'][0]"; }
+in_settings() { [ "$(ask shown "$1")" -ge 1 ]; }
+shelf_titled() { ask props ShelfHeader title | grep -q "\"$1\""; }
+chip_shown() { ask props TagChip tag | grep -q "\"$1\""; }
+has_track() { rpc browse.tracks "{\"library\":\"$lib\",\"limit\":500}" | grep -q "\"$1\""; }
+is_playing() { [ "$(rpc player.status '{}' | jsonq 'd["state"]')" = playing ]; }
+position() { rpc player.status '{}' | jsonq 'd["position"]'; }
+position_over() { python3 -I -c 'import sys; sys.exit(not float(sys.argv[1]) > float(sys.argv[2]))' "$(position)" "$1"; }
+rows() { ask props TrackRow track | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)))'; }
+rows_are() { [ "$(rows)" -ge "$1" ]; }
+catalog_shown() { ask props CatalogResults shown | grep -q true; }
+pick_main() { [ "$(ask pickMain "$1")" = true ]; }
+shelf_filled() { ask shelves | grep -q '^recommendation shown [1-9]'; }
+copies() { [ "$(rpc cache.list "{\"library\":\"$lib\"}" | jsonq 'len(d)')" -ge "$1" ]; }
+# the writer's temporary files start with a dot
+saved() { find "$W/saved" -name '*.opus' -not -name '.*' | wc -l; }
+saved_file() { find "$W/saved" -name "$1" -not -name '.*' | head -1; }
+saved_are() { [ "$(saved)" -ge "$1" ]; }
+state_is() { [ "$(ytstate "$1")" = True ]; }
+# the source reuses a library snapshot younger than 15 s, so a rescan right after a change may miss it: ask again every 16 s
+rescan_at=0
+rescanned() {
+    local now
+    now=$(date +%s)
+    if [ $((now - rescan_at)) -ge 16 ]; then
+        rescan_at=$now
+        rpc libraries.scan "{\"library\":\"$lib\"}" >/dev/null
+    fi
+    "$@"
+}
+
+# 1. before the library exists
+ui go search
+settle 1
+ui focusSearch
+wtype night
+settle 1.5
+fact "Search has no YouTube Music section" "$(ask props CatalogResults shown)" "[]"
+fact "no library offers the catalog, recommendations or Explore" "$(ask onlineLibraries)" '{"catalog":[],"recommendations":[],"explore":[]}'
+fact "the service saw no request" "$(ytstate 'd["calls"]')" "{}"
+
+# 2. sign in with pasted cookies and add the library
+ui settings libraries
+settle 2
+fact "Add library found" "$([ "$(ask press "Add library" 0)" -ge 1 ] && echo 1)" 1
+settle 1
+shot ytm-kinds
+fact "the kind cards offer YouTube Music" "$([ "$(ask press "YouTube Music" -1)" -ge 1 ] && echo 1)" 1
+wait_until "the Paste cookies button" 10 in_settings "Paste cookies"
+fact "the Log in step takes no name" "$(in_settings "Name (optional)" && echo yes || echo no)" no
+shot ytm-signin-step
+# the clipboard holds no cookie, so the paste field opens
+ask press "Paste cookies" 0 >/dev/null
+settle 1
+shot ytm-paste-step
+wtype "SAPISID=headless; SID=x"
+settle 0.5 150
+fact "Import found" "$([ "$(ask press Import -1)" -ge 1 ] && echo 1)" 1
+wait_until "Signed in as Headless" 30 in_settings "Signed in as Headless"
+shot ytm-signin-done
+ask press Add -1 >/dev/null
+wait_until "the library to be added" 30 has_library
+wait_until "the Add pages step" 10 in_settings "Home shelves"
+shot ytm-offer
+ask press Skip -1 >/dev/null
+settle 1
+fact "Skip closes the dialog" "$(in_settings "Home shelves" && echo yes || echo no)" no
+lib=$(library)
+fact "library name" "$(libfield 'l["name"]')" "YouTube Music"
+fact "library account" "$(libfield 'l["config"].get("account")')" "Headless"
+fact "library identity" "$(libfield 'l["config"].get("username")')" "@headless"
+synced() { [ "$(libfield 'l.get("synced", False)')" = True ]; }
+wait_until "the first sync" 120 synced
+fact "the session is not in the library list" "$(rpc libraries.list '{}' | grep -c SAPISID)" 0
+fact "capabilities" "$(libfield 'sorted(set(l["capabilities"]) & {"playlistEdit", "favorites", "onlineCatalog", "recommendations", "explore", "radio", "saveFiles"})')" "['explore', 'favorites', 'onlineCatalog', 'playlistEdit', 'radio', 'recommendations', 'saveFiles']"
+fact "the saved albums only" "$(rpc browse.albums "{\"library\":\"$lib\"}" | jsonq 'sorted(a["name"] for a in d)')" "['First Light', 'Night Signals']"
+fact "artists of the library" "$(rpc browse.artists "{\"library\":\"$lib\"}" | jsonq 'sorted(a["name"] for a in d)')" "['Aurora Vale', 'Copper Lane']"
+fact "playlists, the own one editable" "$(rpc playlists.list "{\"library\":\"$lib\"}" | jsonq 'sorted((p["name"], p["readOnly"]) for p in d)')" "[('Road Mix', False), ('Sunday Sessions', True)]"
+fact "the catalog-only album is not in the library" "$(has_track headless401 && echo yes || echo no)" no
+# the kind allows one library: its card is greyed out and can't be chosen
+ask press "Add library" 0 >/dev/null
+settle 1
+fact "the YouTube Music card says Already added" "$(in_settings "Already added" && echo yes || echo no)" yes
+shot ytm-already-added
+ask press "YouTube Music" -1 >/dev/null
+settle 1
+fact "a greyed card stays on the cards" "$(in_settings "Music folder" && echo yes || echo no)" yes
+fact "a greyed card opens no Log in" "$(in_settings "Paste cookies" && echo yes || echo no)" no
+wtype -k Escape
+settle 1
+fact "Escape closes the dialog" "$(in_settings "Music folder" && echo yes || echo no)" no
+ticket=$(rpc libraries.importSession '{"kind":"ytmusic","cookies":"SAPISID=headless; SID=x"}' | jsonq 'd["ticket"]')
+fact "the daemon refuses a second YouTube Music library" "$(rpc libraries.add "{\"kind\":\"ytmusic\",\"name\":\"\",\"session\":\"$ticket\"}" | grep -o kindAdded | head -1)" kindAdded
+ui closeSettings
+ui go albums
+settle 3
+shot ytm-albums
+
+# a library artist opens the live page, not the local one
+artist=UCheadlessCopper0002
+ui open artist "$lib:$artist"
+wait_until "the artist page" 15 ask_is "artist/$lib:$artist" route
+live_done() { [ "$(ask props ArtistPage liveDone)" = "[true]" ]; }
+wait_until "the live artist answer" 30 live_done
+settle 1
+fact "a library artist shows the live page" "$(ask props ArtistPage liveOnly)" "[true]"
+shot ytm-artist
+
+# 3. catalog search: library results first, then the YouTube Music section
+ui go search
+settle 1
+ui focusSearch
+wtype -M ctrl -k a -m ctrl
+wtype night
+wait_until "the YouTube Music search section" 30 catalog_shown
+settle 1
+shot ytm-search
+fact "the section carries the library's name" "$(ask props CatalogResults libraryName)" '["YouTube Music"]'
+fact "the search reached the service" "$(ytstate '"search" in d["calls"]')" True
+
+# the catalog-only album opens as a live page and plays through the proxy
+album=MPREb_headlessNightGarden
+ui open album "$lib:$album"
+wait_until "the live album page" 15 ask_is "album/$lib:$album" route
+wait_until "the live album's tracks" 30 rows_are 3
+settle 1
+shot ytm-album-live
+playing_from='{"kind":"album","library":"'"$lib"'","id":"'"$album"'","name":"Night Garden"}'
+rpc player.play "{\"tracks\":[{\"library\":\"$lib\",\"id\":\"headless401\"},{\"library\":\"$lib\",\"id\":\"headless402\"},{\"library\":\"$lib\",\"id\":\"headless403\"}],\"index\":0,\"origin\":$playing_from}" >/dev/null
+wait_until "playback of the catalog track" 30 is_playing
+wait_until "the position to advance" 30 position_over 1.5
+wait_until "the position to keep advancing" 20 position_over "$(awk -v p="$(position)" 'BEGIN { print p + 1.5 }')"
+fact "the playing track" "$(rpc player.status '{}' | jsonq 'd["track"]["title"]')" Greenhouse
+fact "the media came through the range parameter" "$(ytstate '"mediaRangeHeader" not in d["calls"] and d["calls"].get("media", 0) > 0')" True
+shot ytm-playing
+
+# 4. a liked catalog song is in Favorites and the library at once, and still there after the next sync
+favorite() { rpc marks.favorites '{}' | jsonq '"'"$1"'" in [t["id"] for t in d["tracks"]]'; }
+rpc marks.setFavorite "{\"library\":\"$lib\",\"kind\":\"track\",\"id\":\"headless401\",\"favorite\":true}" >/dev/null
+fact "the like in Favorites before a sync" "$(favorite headless401)" True
+fact "the liked song as a library row before a sync" "$(has_track headless401 && echo yes || echo no)" yes
+wait_until "the like at the service" 30 state_is '"headless401" in d["liked"]'
+last_scan() { libfield 'l.get("lastScan", 0)'; }
+scanned_after() { [ "$(last_scan)" -gt "$1" ]; }
+scan_before=$(last_scan)
+rpc libraries.scan "{\"library\":\"$lib\"}" >/dev/null
+wait_until "the sync after the like" 90 scanned_after "$scan_before"
+fact "the like in Favorites after a sync" "$(favorite headless401)" True
+
+# 5. a playlist rename and an added track reach the service
+own=$(rpc playlists.list "{\"library\":\"$lib\"}" | jsonq '[p["id"] for p in d if not p["readOnly"]][0]')
+rpc playlists.update "{\"library\":\"$lib\",\"id\":\"$own\",\"name\":\"Road Trip\",\"add\":[\"headless103\"]}" >/dev/null
+wait_until "the playlist edit at the service" 30 state_is "d['playlists']['$own']['name'] == 'Road Trip' and d['playlists']['$own']['tracks'][-1][1] == 'headless103'"
+
+# 6. Start radio plays the radio with the radio origin
+ui startRadio "$lib" headless401 Greenhouse
+radio_queued() { [ "$(rpc queue.list '{}' | jsonq 'len(d["items"])')" -ge 12 ]; }
+wait_until "the radio in the queue" 30 radio_queued
+fact "the radio's origin" "$(rpc queue.list '{}' | jsonq 'd["origin"]["kind"]')" radio
+fact "the radio starts with its seed" "$(rpc queue.list '{}' | jsonq 'd["items"][0]["track"]["id"]')" headless401
+
+# 7. a recommendation shelf from Add shelf, and Explore
+fact "libraries with recommendations and Explore" "$(ask onlineLibraries)" "{\"catalog\":[\"$lib\"],\"recommendations\":[\"$lib\"],\"explore\":[\"$lib\"]}"
+ui edit home
+settle 2
+clicknamed "Add shelf"
+settle 1
+wait_until "the Quick picks row of Add shelf" 30 pick_main "Quick picks"
+settle 1
+shot ytm-add-shelf
+clicknamed Done
+wait_until "the Quick picks shelf on Home" 30 shelf_filled
+settle 2
+shot ytm-home
+ui go explore
+wait_until "Explore's trending songs" 30 shelf_titled "Trending"
+wait_until "Explore's moods" 30 chip_shown Chill
+settle 2
+shot ytm-explore
+
+# 8. an offline rule on the own playlist copies its tracks through the proxy
+rpc cache.addRule "{\"library\":\"$lib\",\"kind\":\"playlist\",\"id\":\"$own\"}" >/dev/null
+wait_until "the copies of the playlist" 120 copies 4
+fact "copies by the playlist rule" "$(rpc cache.list "{\"library\":\"$lib\"}" | jsonq 'len(d)')" 4
+
+# 9. a save rule for the favorites writes tagged files with covers: the 2 liked songs, the liked radio seed and the
+# tracks of the 2 saved albums, 8 files
+mkdir -p "$W/saved"
+rpc save.addRule "{\"library\":\"$lib\",\"kind\":\"favorites\",\"folder\":\"$W/saved\"}" >/dev/null
+wait_until "the saved files" 120 saved_are 8
+fact "files for the likes and the saved albums" "$(saved)" 8
+fact "an album track is named Artist/Album/NN Title" "$([ -s "$W/saved/Copper Lane/Night Signals/02 Late Train.opus" ] && echo yes || echo no)" yes
+neon=$(saved_file '*Neon Rain.opus')
+fact "the liked song is in its artist and album folder" "$(echo "$neon" | sed "s|^$W/saved/||; s|/[^/]*\$||")" "Copper Lane/Night Signals"
+if command -v ffprobe >/dev/null; then
+    fact "the file's title tag" "$(ffprobe -v error -show_entries format_tags=title:stream_tags=title -of default=nw=1:nk=1 "$neon" | head -1)" "Neon Rain"
+    fact "the file has a cover" "$(ffprobe -v error -show_entries stream=codec_type -of csv=p=0 "$neon" | grep -c video | sed 's/^[1-9].*/yes/')" yes
+else
+    echo "skip the tag and cover of the saved file (no ffprobe)" >>"$W/out/facts.txt"
+fi
+# a like outside the saved albums is a new file
+rpc marks.setFavorite "{\"library\":\"$lib\",\"kind\":\"track\",\"id\":\"headless202\",\"favorite\":true}" >/dev/null
+wait_until "the second like at the service" 30 state_is '"headless202" in d["liked"]'
+wait_until "the file of the new like" 150 rescanned saved_are 9
+fact "the new like's file" "$([ -n "$(saved_file '*Paper Kites.opus')" ] && echo yes || echo no)" yes
+
+# 10. an expired session asks to sign in again
+touch "$W/ytm/refuse"
+rpc libraries.retry "{\"library\":\"$lib\"}" >/dev/null
+expired() { [ "$(libfield 'l.get("errorCode", "")')" = signInExpired ]; }
+wait_until "the library to report the expired sign-in" 60 expired
+ui settings "libraries/$lib"
+wait_until "Sign in again on the library's page" 30 in_settings "Sign in again"
+settle 1
+shot ytm-expired
+
+fact "no log holds the session cookie" "$(grep -rIl --exclude='*.png' SAPISID "$W/out" "$XDG_STATE_HOME" 2>/dev/null | wc -l)" 0
+[ "$failed" = 0 ]

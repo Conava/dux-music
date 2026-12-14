@@ -306,7 +306,19 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
     }
 
+    // every notice the window showed, oldest first: a toast is gone again before a scenario's next poll
+    Connections {
+        id: noticeLog
+        property var texts: []
+        target: Router
+        function onNoticeChanged() {
+            if (Router.notice !== "")
+                noticeLog.texts = noticeLog.texts.concat([Router.notice]);
+        }
+    }
+
     IpcHandler {
+        id: headlessTarget
         target: "headless"
         // only the frames from the first to the last one where a moving part moved: the wait for the move to start is
         // input latency, and a stray repaint before or after it would otherwise count that idle time as a gap
@@ -477,6 +489,15 @@ cat >>"$W/tree/shell.qml" <<'Q'
             }
             return "";
         }
+        // the item with the keyboard focus lies wholly inside the page's view
+        function focusInView(): bool {
+            const view = Router.pageScroll?.view ?? null;
+            const item = view?.Window.activeFocusItem ?? null;
+            if (!item)
+                return false;
+            const top = item.mapToItem(view, 0, 0).y;
+            return top >= 0 && top + item.height <= view.height;
+        }
         // the item with the keyboard focus: its accessible name, else its type
         function focusName(): string {
             const item = Router.pageScroll?.view.Window.activeFocusItem ?? null;
@@ -538,6 +559,40 @@ cat >>"$W/tree/shell.qml" <<'Q'
             };
             walk(Router.pageScroll?.view.contentItem);
             return out.join("\n");
+        }
+        // the libraries the online catalog features see: {catalog, recommendations, explore} as lists of library ids
+        function onlineLibraries(): string {
+            const ids = list => list.map(l => l.id);
+            return JSON.stringify({
+                "catalog": ids(OnlineCatalogService.catalogLibraries),
+                "recommendations": ids(OnlineCatalogService.recommendationLibraries),
+                "explore": ids(OnlineCatalogService.exploreLibraries)
+            });
+        }
+        // what the track menu's Start radio entry does
+        function startRadio(library: string, id: string, title: string): void {
+            OnlineCatalogService.startRadio({
+                "library": library,
+                "id": id,
+                "title": title
+            });
+        }
+        // clicks the row labelled `label` of an open picker sheet in the main window; true when one was pressed
+        function pickMain(label: string): bool {
+            let hit = null;
+            const walk = item => {
+                if (!item || !item.visible || hit)
+                    return;
+                if (item.modelData?.label === label && typeof item.clicked === "function") {
+                    hit = item;
+                    return;
+                }
+                for (const child of item.children)
+                    walk(child);
+            };
+            walk(frameProbe.window().contentItem);
+            hit?.clicked();
+            return hit !== null;
         }
         function navEntries(): string {
             return Router.navEntries.map(e => e.kind + ":" + e.target).join(" ");
@@ -966,6 +1021,10 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function dockState(): string {
             return Router.dockMode + " " + windowLoader.item.sidePanel;
         }
+        // the notices this window showed, one per line
+        function notices(): string {
+            return noticeLog.texts.join("\n");
+        }
         // true while the Settings window has the focus, which is where notices show
         function settingsFocused(): bool {
             return Router.settingsFocused;
@@ -978,6 +1037,14 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function pref(name: string, json: string): void {
             if (name in SettingsData)
                 SettingsData[name] = JSON.parse(json);
+        }
+        // the state before the daemon's library list arrives: no libraries, not loaded
+        function forgetLibraries(): void {
+            CatalogService.libraries = [];
+            CatalogService.librariesLoaded = false;
+        }
+        function reloadLibraries(): void {
+            CatalogService.refreshLibraries(true);
         }
         // "X Y W H enabled" of the first visible item with that objectName, in the main window then the settings
         // window, relative to that window's top-left corner; "" when none shows
@@ -1276,9 +1343,27 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function settingsFocusSearch(): void {
             settingsLoader.item?.focusSearch();
         }
+        function closeSettings(): void {
+            if (settingsLoader.item)
+                settingsLoader.item.visible = false;
+        }
         // one line "page title" per result of the settings search
         function settingsResults(): string {
             return (settingsLoader.item?.searchResults ?? []).map(e => e.page + " " + e.title).join("\n");
+        }
+        // the page the settings window shows, "" while it is closed
+        function settingsPage(): string {
+            return settingsLoader.item?.visible ? settingsLoader.item.currentPage : "";
+        }
+        // the title of the settings row highlighted by a search result, "" when none is
+        function settingsHighlight(): string {
+            const row = settingsLoader.item?.highlightedRow ?? null;
+            return row?.highlighted ? row.title : "";
+        }
+        // "page title" of the first settings result in app search, "" when none shows
+        function appSearchSetting(): string {
+            const row = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.objectName === "searchSettingsRow");
+            return row ? row.entry.page + " " + row.entry.title : "";
         }
     }
 }
@@ -1329,6 +1414,17 @@ if [ -n "${SERVER:-}" ]; then
     } >"$W/server/manifest.json" || exit 1
 fi
 
+# YTM=1: audio for every song of fakeytmusic.py, and the certificate its https needs (the client keeps only https
+# thumbnails). session.sh starts the server; the scenario adds the library through the sign-in dialog.
+if [ -n "${YTM:-}" ]; then
+    command -v openssl >/dev/null || { echo "YTM=1 needs openssl"; exit 1; }
+    command -v wl-copy >/dev/null || { echo "YTM=1 needs wl-copy"; exit 1; }
+    mkdir -p "$W/ytm"
+    python3 -I "$here/fakeytmusic.py" prepare "$W/ytm" || exit 1
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=127.0.0.1 \
+        -addext subjectAltName=IP:127.0.0.1 -keyout "$W/ytm/key.pem" -out "$W/ytm/cert.pem" 2>/dev/null || exit 1
+fi
+
 # Icon lookups only cost what they cost on a real desktop with a real theme.
 [ -f "$HOME/.config/qtengine/config.json" ] && cp "$HOME/.config/qtengine/config.json" "$W/config/qtengine/"
 
@@ -1348,12 +1444,12 @@ env -i LANG=C.UTF-8 USER="$USER" HOME="$W/home" PATH="$W/bin:$repo/core/bin:/usr
     HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 \
     XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/share}" QT_QPA_PLATFORMTHEME=qtengine DPLAYER_WINRULES=off DPLAYER_CAST=off DPLAYER_BACKEND="${DPLAYER_BACKEND:-}" \
     DPLAYER_DISABLE_HOT_RELOAD=1 HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_CRASHREPORTER=1 \
-    W="$W" LIB="$here/lib.sh" SCENARIO="$scenario" SERVER="${SERVER:-}" GAP_MAX="${GAP_MAX:-}" SEEN_MAX="${SEEN_MAX:-}" DELAY="${DELAY:-}" SETTLE="${SETTLE:-}" FEEL_LEGS="${FEEL_LEGS:-}" FEEL_SPEED="${FEEL_SPEED:-}" HEADLESS_PROFILE="${HEADLESS_PROFILE:-}" \
+    W="$W" LIB="$here/lib.sh" SCENARIO="$scenario" SERVER="${SERVER:-}" YTM="${YTM:-}" GAP_MAX="${GAP_MAX:-}" SEEN_MAX="${SEEN_MAX:-}" DELAY="${DELAY:-}" SETTLE="${SETTLE:-}" FEEL_LEGS="${FEEL_LEGS:-}" FEEL_SPEED="${FEEL_SPEED:-}" HEADLESS_PROFILE="${HEADLESS_PROFILE:-}" \
     timeout -k 30 "${HEADLESS_TIMEOUT:-$limit}" dbus-run-session -- bash "$here/session.sh"
 status=$?
 
 log="$W/out/ui.log"
-errors=$(grep -hE 'TypeError|ReferenceError|Cannot assign|is not a function|Cannot specify anchors for items inside|\.qml[:[][0-9]+.*(rror|nable)' "$log" 2>/dev/null | sort -u)
+errors=$(grep -hE 'TypeError|ReferenceError|Cannot assign|is not a function|Cannot instantiate|Cannot specify anchors for items inside|\.qml[:[][0-9]+.*(rror|nable)' "$log" 2>/dev/null | sort -u)
 [ -n "$errors" ] && { echo "QML errors:"; echo "$errors" | cut -c1-200 | head -20; status=1; }
 echo "output: $W/out"
 ls "$W/out"
