@@ -29,6 +29,8 @@ type client struct {
 	replies map[int64]chan map[string]any
 	events  []map[string]any
 	done    chan struct{}
+	// serveErr is what Serve returned; read after done closes.
+	serveErr error
 }
 
 func newClient(t *testing.T) *client {
@@ -37,7 +39,7 @@ func newClient(t *testing.T) *client {
 		done: make(chan struct{})}
 	go func() {
 		defer close(c.done)
-		_ = Serve(a, c.out, nil)
+		c.serveErr = Serve(a, c.out, nil)
 	}()
 	go func() {
 		sc := bufio.NewScanner(b)
@@ -300,4 +302,58 @@ func TestQueuedSeeksAddUp(t *testing.T) {
 			assert.InDelta(t, tt.want, e.seek, 1e-9)
 		})
 	}
+}
+
+// A lost output ends Serve without a pause or an output error first: either
+// could reach the player before the exit and carry into the restarted backend.
+// The two race, so the loss repeats.
+func TestLostOutputEndsServeWithoutPausing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "long.wav")
+	writeWAV(t, path, 8000, 1, 30, 0.5)
+	for range 100 {
+		c := newClient(t)
+		require.Equal(t, "success", c.cmd("observe_property", 1, "pause"))
+		require.Equal(t, "success", c.cmd("loadfile", path, "replace", "-1"))
+		require.Eventually(t, func() bool {
+			frames, _ := c.out.Frames()
+			return len(frames) > 0
+		}, 10*time.Second, time.Millisecond)
+
+		c.out.Lose()
+
+		select {
+		case <-c.done:
+		case <-time.After(10 * time.Second):
+			t.Fatal("Serve kept running on a lost output")
+		}
+		require.ErrorIs(t, c.serveErr, errLost)
+		c.mu.Lock()
+		for _, e := range c.events {
+			assert.NotEqual(t, OutputError, e["event"], "no output error before the exit")
+			assert.False(t, e["event"] == "property-change" && e["name"] == "pause" && e["data"] == true, "no pause before the exit: %v", e)
+		}
+		c.mu.Unlock()
+	}
+}
+
+// The pump hits the loss on its own write, before any exit: that path must
+// stay silent too, since a pause or an output error sent there is not undone.
+func TestFailedWriteWithALostOutputStaysSilent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "long.wav")
+	writeWAV(t, path, 8000, 1, 30, 0.5)
+	c := newClient(t)
+	require.Equal(t, "success", c.cmd("observe_property", 1, "pause"))
+	c.out.FailWrites(errLost)
+	require.Equal(t, "success", c.cmd("loadfile", path, "replace", "-1"))
+
+	assert.Never(t, func() bool {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		for _, e := range c.events {
+			if e["event"] == OutputError || (e["event"] == "property-change" && e["name"] == "pause" && e["data"] == true) {
+				return true
+			}
+		}
+		return false
+	}, 300*time.Millisecond, 5*time.Millisecond)
 }

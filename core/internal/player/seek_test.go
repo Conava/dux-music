@@ -128,6 +128,7 @@ func TestSeeksLandOnEveryBackend(t *testing.T) {
 
 				st, err := p.Status(ctx)
 				require.NoError(t, err)
+				assert.Equal(t, !tt.unseekable, st.Seekable, "the status's seekable")
 				want := st.Position
 				for _, s := range tt.steps {
 					var err error

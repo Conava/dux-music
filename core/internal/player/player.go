@@ -685,12 +685,9 @@ func (p *Player) speed() float64 {
 }
 
 func (p *Player) observe(ctx context.Context, proc *process) {
-	props := []string{"pause", "time-pos", "duration", "volume"}
+	props := []string{"pause", "time-pos", "duration", "volume", "seekable"}
 	if p.devices {
 		props = append(props, "audio-device-list")
-	}
-	if proc.builtin() {
-		props = append(props, "seekable")
 	}
 	for i, name := range props {
 		if _, err := proc.conn.command(ctx, "observe_property", i+1, name); err != nil {

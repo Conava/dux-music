@@ -203,7 +203,7 @@ func (s *Server) Update(st player.Status) {
 	s.set("CanGoPrevious", st.Length > 0)
 	s.set("CanPlay", st.Length > 0)
 	s.set("CanPause", st.Length > 0)
-	s.set("CanSeek", st.Track != nil && st.Duration > 0)
+	s.set("CanSeek", st.Track != nil && st.Duration > 0 && st.Seekable)
 	s.setPosition(st.Position, seeked)
 	if newTrack && st.Track != nil && st.Track.CoverID != "" && s.cfg.Cover != nil {
 		go s.fetchCover(id, *st.Track)

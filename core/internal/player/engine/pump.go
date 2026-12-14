@@ -114,6 +114,12 @@ func (p *pump) step() {
 	cancel()
 	p.pending = p.pending[n:]
 	if err != nil && wctx.Err() == nil {
+		if errors.Is(err, errLost) {
+			// Serve ends on a lost output. A pause sent from here could reach
+			// the player before the exit and carry over into the restarted backend.
+			<-e.ctx.Done()
+			return
+		}
 		if errors.Is(err, context.DeadlineExceeded) {
 			err = errStalled
 		}

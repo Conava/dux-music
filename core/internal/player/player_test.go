@@ -147,9 +147,14 @@ func followTheBackend(t *testing.T, cfg Config, crash func(*process)) {
 	require.NoError(t, p.Seek(ctx, 12, false))
 	var proc *process
 	require.NoError(t, p.do(ctx, func(context.Context) error { proc = p.proc; return nil }))
+	// The status shows a seek's target at once; wait for the backend to land it.
 	require.Eventually(t, func() bool {
-		st, _ := p.Status(ctx)
-		return st.Position >= 12
+		var landed bool
+		_ = p.do(ctx, func(context.Context) error {
+			landed = p.loaded && p.pendingSeek < 0 && p.sentSeek < 0 && p.pos >= 12
+			return nil
+		})
+		return landed
 	}, 5*time.Second, 20*time.Millisecond)
 	crash(proc)
 
