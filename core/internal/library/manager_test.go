@@ -16,7 +16,6 @@ import (
 
 	"github.com/Conava/dux-player/core/internal/keyring"
 	"github.com/Conava/dux-player/core/internal/player"
-	"github.com/Conava/dux-player/core/internal/shuffle"
 	"github.com/Conava/dux-player/core/internal/source"
 )
 
@@ -264,89 +263,6 @@ func TestHasCopyIsUnknownWithoutACache(t *testing.T) {
 	has, known := m.HasCopy(ctx, source.Ref{Library: "srv", ID: "a"})
 	assert.False(t, has)
 	assert.False(t, known)
-}
-
-type randomServer struct{ fakeServer }
-
-func (s randomServer) TrackCount(context.Context) (int, error) { return 20, nil }
-func (s randomServer) RandomTracks(_ context.Context, n int) ([]source.Track, error) {
-	out := make([]source.Track, n)
-	for i := range out {
-		out[i] = source.Track{Library: s.lib.ID, ID: fmt.Sprint(i)}
-	}
-	return out, nil
-}
-
-// Shuffling a library by name plays it even when the skip rule lists it;
-// a shuffle over all libraries leaves it out.
-func TestShuffleOfANamedLibraryIgnoresItsSkipRule(t *testing.T) {
-	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { store.Close() })
-	ping := make(chan struct{})
-	close(ping)
-	var down atomic.Bool
-	m := NewManager(store, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {
-		return randomServer{fakeServer{lib: l, down: &down, ping: ping}}, nil
-	}}, source.Env{Secrets: &memSecrets{}})
-	t.Cleanup(m.Close)
-	a, err := m.Add(ctx, "fake", "A", map[string]any{"url": "https://a.example"}, nil)
-	require.NoError(t, err)
-	b, err := m.Add(ctx, "fake", "B", map[string]any{"url": "https://b.example"}, nil)
-	require.NoError(t, err)
-	picks := shuffle.Picks{Skip: shuffle.SkipRules{Libraries: []string{a.ID}}}
-
-	libs := func(from, name string) map[string]bool {
-		sh, err := m.PickSource(ctx, from, name, picks)
-		require.NoError(t, err)
-		got, err := sh.Feed.Next(ctx, 10)
-		require.NoError(t, err)
-		seen := map[string]bool{}
-		for _, tr := range got {
-			seen[tr.Library] = true
-		}
-		return seen
-	}
-	assert.Equal(t, map[string]bool{a.ID: true}, libs("library", "A"))
-	assert.Equal(t, map[string]bool{b.ID: true}, libs("tracks", ""))
-	assert.Equal(t, []string{a.ID}, picks.Skip.Libraries, "the caller's rule is untouched")
-}
-
-type countedServer struct {
-	randomServer
-	asked *atomic.Int32
-}
-
-func (s countedServer) TrackCount(ctx context.Context) (int, error) {
-	s.asked.Add(1)
-	return s.randomServer.TrackCount(ctx)
-}
-
-// A skipped library is not asked for its size, and skipping every library
-// leaves nothing to play.
-func TestShuffleAllNeverContactsASkippedLibrary(t *testing.T) {
-	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { store.Close() })
-	ping := make(chan struct{})
-	close(ping)
-	var down atomic.Bool
-	var asked atomic.Int32
-	m := NewManager(store, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {
-		return countedServer{randomServer{fakeServer{lib: l, down: &down, ping: ping}}, &asked}, nil
-	}}, source.Env{Secrets: &memSecrets{}})
-	t.Cleanup(m.Close)
-	a, err := m.Add(ctx, "fake", "A", map[string]any{"url": "https://a.example"}, nil)
-	require.NoError(t, err)
-
-	sh, err := m.PickSource(ctx, "tracks", "", shuffle.Picks{Skip: shuffle.SkipRules{Libraries: []string{a.ID}}})
-	require.NoError(t, err)
-	got, err := sh.Feed.Next(ctx, 5)
-	require.NoError(t, err)
-	assert.Empty(t, got)
-	assert.Zero(t, asked.Load())
 }
 
 func TestOtherServer(t *testing.T) {

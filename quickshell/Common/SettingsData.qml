@@ -25,28 +25,20 @@ Singleton {
     // per style group: "shell" | "custom" (used while Follow Dux Shell is off)
     property alias styleGroups: settingsAdapter.styleGroups
     property alias windowTransparency: settingsAdapter.windowTransparency
-    property alias elevationEnabled: settingsAdapter.elevationEnabled
-    property alias blurEnabled: settingsAdapter.blurEnabled
-    property alias radiusStrength: settingsAdapter.radiusStrength
+    // true | false | null (never chosen)
+    property alias opacityOn: settingsAdapter.opacityOn
+    // an unset switch follows whether the window is already see-through
+    readonly property bool opacityEnabled: typeof opacityOn === "boolean" ? opacityOn : windowTransparency < 1
+    property alias foregroundOpacity: settingsAdapter.foregroundOpacity
     property alias density: settingsAdapter.density
-    property alias animationDuration: settingsAdapter.animationDuration
     property alias reduceMotion: settingsAdapter.reduceMotion
     property alias springBounce: settingsAdapter.springBounce
-    property alias enableRippleEffects: settingsAdapter.enableRippleEffects
-    property alias fontSource: settingsAdapter.fontSource
-    property alias fontFamily: settingsAdapter.fontFamily
     property alias monoFontFamily: settingsAdapter.monoFontFamily
     property alias displayFontFamily: settingsAdapter.displayFontFamily
-    property alias fontWeight: settingsAdapter.fontWeight
     property alias fontScale: settingsAdapter.fontScale
-    property alias focusRingEnabled: settingsAdapter.focusRingEnabled
     property alias focusRingWidth: settingsAdapter.focusRingWidth
     property alias focusRingColor: settingsAdapter.focusRingColor
     property alias windowTitleBars: settingsAdapter.windowTitleBars
-    // "button" | "field": the header search as a button or a full field
-    property alias headerSearch: settingsAdapter.headerSearch
-    // keeps the window's top bar in the full view; off swaps it for a drag handle
-    property alias fullViewTopBar: settingsAdapter.fullViewTopBar
     property alias language: settingsAdapter.language
     // take every style value from Dux Shell when it is detected
     property alias followShell: settingsAdapter.followShell
@@ -54,13 +46,10 @@ Singleton {
     // (Layouts.js) whose contents round-trip untouched. Read it through UiConfig, which applies the defaults.
     property alias layout: settingsAdapter.layout
     property alias lyricsDisplay: settingsAdapter.lyricsDisplay
-    property alias undoToast: settingsAdapter.undoToast
     // "auto" (rail when wide, bar when narrow) | "rail" | "railLabels" | "bar"
     property alias navStyle: settingsAdapter.navStyle
     // "tint" | "plain": the album, artist and playlist page header
     property alias pageHeader: settingsAdapter.pageHeader
-    // "tonalSpot" | "vibrant" | "expressive" | "neutral" | "monochrome": the palette made from a base color
-    property alias paletteStyle: settingsAdapter.paletteStyle
     // "stacked" | "sideBySide": the album page
     property alias albumLayout: settingsAdapter.albumLayout
     // a letter strip beside pages sorted by name
@@ -69,10 +58,18 @@ Singleton {
     property alias shortcuts: settingsAdapter.shortcuts
     // colors from the current album art override the palette: in now playing, or in the whole app
     property alias artColorMode: settingsAdapter.artColorMode
-    property alias trackTileOpensAlbum: settingsAdapter.trackTileOpensAlbum
     // ui-state.json: the full view's last pane ("lyrics" | "queue" | "") and the side panel's last tab
     property alias lastPane: stateAdapter.lastPane
     property alias sideTab: stateAdapter.sideTab
+    // "" (never chosen) | "bar" | "side": where the now playing view docks
+    property alias dock: stateAdapter.dock
+    // the chosen dock, else the one an older layout's start entry named
+    readonly property string savedDock: {
+        if (dock === "bar" || dock === "side")
+            return dock;
+        const np = layout?.nowPlaying;
+        return np && np.start === "side" ? "side" : "bar";
+    }
     // the Statistics page's range in days: 7 | 14 | 30
     property alias statsDays: stateAdapter.statsDays
     // the wide rail shows labels while Navigation is Automatic
@@ -207,38 +204,26 @@ Singleton {
             property var customTheme: null
             property var styleGroups: ({})
             property real windowTransparency: 1.0
-            property bool elevationEnabled: true
-            property bool blurEnabled: false
+            property var opacityOn: null
+            property real foregroundOpacity: 1.0
             property string presetTheme: "purple"
-            property int radiusStrength: 50
             property string density: "comfortable"
-            property int animationDuration: 250
             property bool reduceMotion: false
             property int springBounce: 1
-            property bool enableRippleEffects: true
-            property string fontSource: "auto"
-            property string fontFamily: ""
             property string monoFontFamily: ""
             property string displayFontFamily: ""
-            property int fontWeight: 400
             property real fontScale: 1.0
-            property bool focusRingEnabled: true
             property real focusRingWidth: 1.5
             property string focusRingColor: "primary"
             property bool windowTitleBars: true
-            property string headerSearch: "button"
-            property bool fullViewTopBar: false
             property string language: ""
             property var layout: ({})
             property var lyricsDisplay: ({})
-            property var undoToast: ({})
             property string navStyle: "auto"
             property string pageHeader: "tint"
-            property string paletteStyle: "tonalSpot"
             property string albumLayout: "stacked"
             property bool letterIndex: true
             property var shortcuts: ({})
-            property bool trackTileOpensAlbum: false
             property string artColorMode: "off"
             property bool followShell: true
         }
@@ -295,6 +280,7 @@ Singleton {
             id: stateAdapter
             property string lastPane: ""
             property string sideTab: "cover"
+            property string dock: ""
             property int statsDays: 7
             property bool autoRailLabels: false
             property string libraryTab: "albums"

@@ -18,7 +18,6 @@ Singleton {
     property var selectedOutputs: ["default"]
     // the user's "delay this output" per output id, in ms
     property var outputDelays: ({})
-    property bool resetOutputOnStart: true
     // pause when the output played on goes away; off, the default output takes over
     property bool pauseOnDisconnect: true
     property bool canMultiOutput: false
@@ -84,13 +83,6 @@ Singleton {
         DaemonBridge.request("devices.setOnDisconnect", {
             "id": id,
             "mode": mode
-        }, I18n.tr("Couldn't save the setting", "toast when the daemon refuses a settings change"), null, () => root._refresh());
-    }
-
-    function setResetOutputOnStart(enabled) {
-        resetOutputOnStart = enabled;
-        DaemonBridge.request("devices.setResetOnStart", {
-            "enabled": enabled
         }, I18n.tr("Couldn't save the setting", "toast when the daemon refuses a settings change"), null, () => root._refresh());
     }
 
@@ -171,7 +163,6 @@ Singleton {
         outputDevices = devices.length > 0 ? devices : [_defaultDevice()];
         selectedOutputs = (d.selected ?? []).length > 0 ? d.selected : ["default"];
         outputDelays = d.delays ?? {};
-        resetOutputOnStart = d.resetOnStart !== false;
         pauseOnDisconnect = d.pauseOnDisconnect !== false;
         canMultiOutput = d.canMulti === true;
         testTonePlaying = d.testTone === true;

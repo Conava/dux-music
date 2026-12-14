@@ -126,8 +126,6 @@ type Config struct {
 	Enabled func() bool
 	// AudioTiming says whether word timing is fitted to the audio; nil is off.
 	AudioTiming func() bool
-	// Keep is the setting to fetch lyrics for kept tracks; nil is on.
-	Keep func() bool
 	// HasCopy says whether a server track still has a copy on this device;
 	// known is false when that can't be told.
 	HasCopy func(ctx context.Context, ref source.Ref) (has, known bool)
@@ -150,7 +148,6 @@ type Service struct {
 	baseCtx context.Context
 
 	wasOn      bool
-	wasKeep    bool
 	wasFitting bool
 	next       *source.Track
 	warm       []warmed // newest last
@@ -211,7 +208,7 @@ func New(ctx context.Context, cfg Config) *Service {
 	ctx, stop := context.WithCancel(ctx)
 	s := &Service{cfg: cfg, baseCtx: ctx, stop: stop, providers: openProviders(filepath.Join(cfg.ConfigDir, providersFile))}
 	s.client = s.newClient(s.cacheDir())
-	s.wasOn, s.wasFitting, s.wasKeep = s.enabled(), s.fitting(), cfg.Keep == nil || cfg.Keep()
+	s.wasOn, s.wasFitting = s.enabled(), s.fitting()
 	s.spawn(func() { s.refreshKept(); s.client.Prune() })
 	s.spawn(func() { pruneFits(filepath.Join(cfg.CacheDir, "lyrics-fit")) })
 	if err := os.RemoveAll(s.aheadDir()); err != nil {
@@ -560,13 +557,13 @@ func (s *Service) forget() {
 
 // SettingsChanged follows the lyrics setting.
 func (s *Service) SettingsChanged() {
-	on, fitting, keep := s.enabled(), s.fitting(), s.cfg.Keep == nil || s.cfg.Keep()
+	on, fitting := s.enabled(), s.fitting()
 	s.mu.Lock()
-	keptChanged := s.wasOn != on || s.wasKeep != keep
-	changed := s.wasOn != on || s.wasFitting != fitting
-	s.wasOn, s.wasFitting, s.wasKeep = on, fitting, keep
+	switched := s.wasOn != on
+	changed := switched || s.wasFitting != fitting
+	s.wasOn, s.wasFitting = on, fitting
 	s.mu.Unlock()
-	if keptChanged {
+	if switched {
 		s.refreshKept()
 	}
 	if !changed {
@@ -1100,15 +1097,10 @@ func (s *Service) keep(ref source.Ref, start time.Time) {
 // keptRef names the file in a kept folder that says which track it belongs to.
 const keptRef = "track"
 
-// unkeep drops what keep linked for a track.
-func (s *Service) unkeep(ref source.Ref) {
-	_ = os.RemoveAll(filepath.Join(s.keptDir(), hashed(ref.Library+":"+ref.ID)))
-}
-
 // refreshKept touches the cache entry of every kept track (restoring it from
 // keptDir when missing) so the prune, which goes by modification time, spares it.
-// Folders of tracks no longer on this device, and all of them while lyrics or
-// keeping them is off, are removed.
+// Folders of tracks no longer on this device, and all of them while lyrics
+// are off, are removed.
 func (s *Service) refreshKept() {
 	now := time.Now()
 	folders, _ := os.ReadDir(s.keptDir())
@@ -1119,7 +1111,7 @@ func (s *Service) refreshKept() {
 		if err == nil {
 			err = json.Unmarshal(data, &ref)
 		}
-		if err != nil || !s.enabled() || s.cfg.Keep != nil && !s.cfg.Keep() {
+		if err != nil || !s.enabled() {
 			_ = os.RemoveAll(dir)
 			continue
 		}
@@ -1150,24 +1142,17 @@ func (s *Service) refreshKept() {
 // Stored follows a track kept on this device: its lyrics are fetched to keep,
 // and the track on screen can now be fitted. Others are fitted when they play,
 // so a large download doesn't decode every track.
-func (s *Service) Stored(ctx context.Context, t source.Track, keepLyrics bool) {
-	if keepLyrics {
-		defer s.keep(t.Ref(), time.Now())
-	} else {
-		s.unkeep(t.Ref())
-	}
+func (s *Service) Stored(ctx context.Context, t source.Track) {
+	defer s.keep(t.Ref(), time.Now())
 	s.mu.Lock()
 	current := key(s.track) == key(&t)
 	shown := s.last.Result
 	s.mu.Unlock()
-	if !s.enabled() || !keepLyrics && !current || s.chosen(key(&t)) != nil {
+	if !s.enabled() || s.chosen(key(&t)) != nil {
 		return
 	}
 	if !current {
 		s.gather(ctx, s.client, t)
-		return
-	}
-	if !keepLyrics && !s.cfg.HasSubscriber(Topic) {
 		return
 	}
 	best := s.Best(ctx, t)

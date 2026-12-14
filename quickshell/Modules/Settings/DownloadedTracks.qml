@@ -139,8 +139,8 @@ Column {
         hidden = next;
     }
 
-    // A copy no rule or keep holds goes at once. A hand-kept track isn't fetched again, so it follows the removing
-    // setting; only a rule makes deleting a question of excluding.
+    // A copy no rule or keep holds goes at once. A hand-kept track isn't fetched again, so it offers Undo;
+    // only a rule makes deleting a question of excluding.
     function deleteTrack(item) {
         if (item.rules.some(r => r.kind !== "track")) {
             pendingDelete = item;
@@ -152,26 +152,16 @@ Column {
             return;
         }
         const id = item.track.id;
-        const run = () => {
-            root._hide(id, true);
-            Router.offerUndo(I18n.tr("Deleted \"%1\"", "toast after deleting a playlist").arg(item.track.title), () => root._hide(id, false), done => SettingsService.deleteDownload(item.track, false, () => {
-                    root.items = root.items.filter(i => i.track.id !== id);
-                    root.total = Math.max(0, root.total - 1);
-                    root._hide(id, false);
-                    done?.();
-                }, () => {
-                    root._hide(id, false);
-                    done?.();
-                }));
-        };
-        // Router.askRemove would ask in the main window
-        if (UiConfig.removeMode !== "confirm") {
-            run();
-            return;
-        }
-        root.confirmDialog.run = run;
-        root.confirmDialog.title = I18n.tr("Delete \"%1\"?", "delete playlist confirmation title").arg(item.track.title);
-        root.confirmDialog.ask();
+        root._hide(id, true);
+        Router.offerUndo(I18n.tr("Deleted \"%1\"", "toast after deleting a playlist").arg(item.track.title), () => root._hide(id, false), done => SettingsService.deleteDownload(item.track, false, () => {
+                root.items = root.items.filter(i => i.track.id !== id);
+                root.total = Math.max(0, root.total - 1);
+                root._hide(id, false);
+                done?.();
+            }, () => {
+                root._hide(id, false);
+                done?.();
+            }));
     }
 
     onLibraryIdChanged: _reset()
@@ -311,13 +301,6 @@ Column {
                 }
             }
         }
-    }
-
-    readonly property ConfirmDialog confirmDialog: ConfirmDialog {
-        property var run: null
-        host: root
-        confirmText: I18n.tr("Delete", "confirm button that deletes an item")
-        onConfirmed: run?.()
     }
 
     // held in a property: as a Column child the Column would position it and drop its anchors

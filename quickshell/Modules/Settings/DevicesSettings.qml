@@ -127,12 +127,6 @@ SettingsPage {
             checked: OutputService.pauseOnDisconnect
             onToggled: value => OutputService.setPauseOnDisconnect(value)
         }
-
-        SettingsToggleRow {
-            text: I18n.tr("Use the system default output at startup", "playback device setting")
-            checked: PlayerService.resetOutputOnStart
-            onToggled: value => PlayerService.setResetOutputOnStart(value)
-        }
     }
 
     // with several outputs, each one's disconnect can pause playback or leave the others playing

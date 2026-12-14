@@ -2,12 +2,12 @@
 
 // A gap longer than breakGap seconds before a line, also before the first one, is an instrumental break.
 // LRC marks a gap with a blank timed line and no end time, so blank lines only end the line before them.
-function buildItems(lines, breakGap, backgroundVocals) {
+function buildItems(lines, breakGap) {
     const items = [];
     let previousEnd = 0;
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
-        const parts = backgroundVocals ? line.parts : line.parts.filter(part => !part.background);
+        const parts = line.parts;
         if (parts.every(part => part.x.trim() === ""))
             continue;
         if (line.t - previousEnd > breakGap)

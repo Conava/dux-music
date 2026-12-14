@@ -170,8 +170,11 @@ func TestPrefetchSkipsExcluded(t *testing.T) {
 	e.setRules(t, album("A1"))
 	e.sync(t)
 	require.NoError(t, e.c.Delete(ctx, e.ref("b"), true))
-	e.c.SetPrefetch(ctx, 2, false)
-	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "b", "c"))
+	e.c.SetPrefetch(ctx, false)
+	q := queueOf(e.lib, player.RepeatOff, "a", "b", "c")
+	e.at(ctx, player.StatePlaying, 0, q)
+	assert.Empty(t, e.ahead())
+	e.at(ctx, player.StatePlaying, 1, q)
 	assert.Equal(t, []string{"c"}, e.ahead())
 }
 

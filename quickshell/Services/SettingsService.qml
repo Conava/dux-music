@@ -25,27 +25,14 @@ Singleton {
             },
             // "off" | "random" | "similar"
             "autoContinue": "off",
-            // "added" | "newest"
-            "playNextOrder": "added",
             // "close" | "balanced" | "adventurous"
             "similarTracks": "balanced",
-            "continueTracks": 5,
             // "tracks" | "albums"
             "shuffleMode": "tracks",
-            // what the daemon leaves out of its own picks
-            "skipRules": {
-                "minRating": 0,
-                "genres": [],
-                "shorterThan": 0
-            },
-            // albumGapless: tracks of one album play gapless instead
             "crossfade": {
                 "enabled": false,
-                "seconds": 5,
-                "albumGapless": true
+                "seconds": 5
             },
-            // seconds into a track after which Previous restarts it
-            "previousThreshold": 5,
             // months of play history kept, 0 keeps it forever
             "historyMonths": 12,
             "discordPresence": false,
@@ -59,13 +46,9 @@ Singleton {
             "volumeTarget": "app",
             "artistInfoOnline": true,
             "showTrayIcon": true,
-            "skipSilenceStart": false,
-            "skipSilenceEnd": false,
-            // upcoming server tracks downloaded ahead, 0-3
-            "prefetchTracks": 1,
+            "skipSilence": false,
             "prefetchOnMetered": false,
             "lyrics": true,
-            "lyricsForDownloads": true,
             "lyricsAudioTiming": true
         })
     property var eqBands: [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
@@ -135,6 +118,8 @@ Singleton {
     property bool colorSchemeAvailable: false
     // org.freedesktop.appearance color-scheme: 0 = no preference, 1 = prefer dark, 2 = prefer light
     property int colorScheme: 0
+    // the compositor's window corner radius in px; -1 when unknown
+    property int compositorRadius: -1
 
     // the cover the Discord card shows for a track's album; "" for the logo, also when the lookup fails
     function discordCover(track, then) {
@@ -163,13 +148,9 @@ Singleton {
             return;
         case "speed":
         case "autoContinue":
-        case "playNextOrder":
         case "similarTracks":
-        case "continueTracks":
         case "shuffleMode":
-        case "skipRules":
         case "crossfade":
-        case "previousThreshold":
         case "historyMonths":
         case "discordPresence":
         case "discordDetails":
@@ -180,12 +161,9 @@ Singleton {
         case "volumeTarget":
         case "artistInfoOnline":
         case "showTrayIcon":
-        case "skipSilenceStart":
-        case "skipSilenceEnd":
-        case "prefetchTracks":
+        case "skipSilence":
         case "prefetchOnMetered":
         case "lyrics":
-        case "lyricsForDownloads":
         case "lyricsAudioTiming":
             params[name] = value;
             break;
@@ -492,23 +470,23 @@ Singleton {
 
     function setWriteMarks(libraryId, enabled) {
         const before = CatalogService.library(libraryId)?.writeMarks === true;
+        // a pass this starts reports anew, not with the last one's result
+        if (enabled && !before) {
+            markFilesDone = null;
+            markFilesFailed = null;
+        }
         CatalogService._patchLibrary(libraryId, {
             "writeMarks": enabled
         });
         DaemonBridge.request("marks.setWriteToFiles", {
             "library": libraryId,
             "enabled": enabled
-        }, I18n.tr("Couldn't save the setting", "toast when the daemon refuses a settings change"), () => CatalogService.refreshLibraries(false), () => CatalogService._patchLibrary(libraryId, {
+        }, I18n.tr("Couldn't save the setting", "toast when the daemon refuses a settings change"), () => {
+            CatalogService.refreshLibraries(false);
+            root._refreshMarkFiles();
+        }, () => CatalogService._patchLibrary(libraryId, {
                 "writeMarks": before
             }));
-    }
-
-    function writeMarksNow(libraryId) {
-        markFilesDone = null;
-        markFilesFailed = null;
-        DaemonBridge.request("marks.writeFiles", {
-            "library": libraryId
-        }, I18n.tr("Couldn't write ratings to files", "toast when writing ratings and favorites to files can't start"), () => root._refreshMarkFiles());
     }
 
     function _refreshMarkFiles() {
@@ -630,13 +608,9 @@ Singleton {
             "speed": s.speed ?? 1,
             "equalizer": s.equalizer ?? settings.equalizer,
             "autoContinue": s.autoContinue ?? "off",
-            "playNextOrder": s.playNextOrder ?? "added",
             "similarTracks": s.similarTracks ?? "balanced",
-            "continueTracks": s.continueTracks ?? 5,
             "shuffleMode": s.shuffleMode ?? "tracks",
-            "skipRules": s.skipRules ?? settings.skipRules,
             "crossfade": s.crossfade ?? settings.crossfade,
-            "previousThreshold": s.previousThreshold ?? 5,
             "historyMonths": s.historyMonths ?? 12,
             "discordPresence": s.discordPresence === true,
             "discordDetails": s.discordDetails ?? settings.discordDetails,
@@ -647,12 +621,9 @@ Singleton {
             "volumeTarget": s.volumeTarget === "system" ? "system" : "app",
             "artistInfoOnline": s.artistInfoOnline !== false,
             "showTrayIcon": s.showTrayIcon !== false,
-            "skipSilenceStart": s.skipSilenceStart === true,
-            "skipSilenceEnd": s.skipSilenceEnd === true,
-            "prefetchTracks": s.prefetchTracks ?? 1,
+            "skipSilence": s.skipSilence === true,
             "prefetchOnMetered": s.prefetchOnMetered === true,
             "lyrics": s.lyrics !== false,
-            "lyricsForDownloads": s.lyricsForDownloads !== false,
             "lyricsAudioTiming": s.lyricsAudioTiming !== false
         });
         artistInfoKnown = s.artistInfoOnline !== undefined;
@@ -709,6 +680,11 @@ Singleton {
                 return;
             root.colorScheme = r.scheme;
             root.colorSchemeAvailable = true;
+        });
+        DaemonBridge.call("appearance.windowRadius", null, r => {
+            if (r.error || typeof r.radius !== "number")
+                return;
+            root.compositorRadius = Math.round(r.radius);
         });
     }
 

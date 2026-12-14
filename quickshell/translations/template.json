@@ -924,13 +924,6 @@
     "comment": ""
   },
   {
-    "term": "Alignment",
-    "translation": "",
-    "context": "lyrics setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "All albums",
     "translation": "",
     "context": "page edit scope",
@@ -1099,13 +1092,6 @@
     "comment": ""
   },
   {
-    "term": "Applies to Shuffle all and to playback after the queue ends.",
-    "translation": "",
-    "context": "playback settings section description",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Applies to tracks, playlists, shelves and navigation entries.",
     "translation": "",
     "context": "general setting description",
@@ -1260,13 +1246,6 @@
     "comment": ""
   },
   {
-    "term": "Automatic picks",
-    "translation": "",
-    "context": "playback settings section label",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Available after signing in.",
     "translation": "",
     "context": "why a scrobbling setting is hidden",
@@ -1277,13 +1256,6 @@
     "term": "Available offline",
     "translation": "",
     "context": "track row cloud icon while the server is down",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Available when Download upcoming tracks is on.",
-    "translation": "",
-    "context": "why the metered connections setting is unavailable",
     "reference": "",
     "comment": ""
   },
@@ -1330,13 +1302,6 @@
     "comment": ""
   },
   {
-    "term": "Background vocals",
-    "translation": "",
-    "context": "lyrics setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Balanced",
     "translation": "",
     "context": "similar tracks option",
@@ -1368,13 +1333,6 @@
     "term": "Bass boost",
     "translation": "",
     "context": "equalizer preset",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Before this point, Previous goes to the previous track.",
-    "translation": "",
-    "context": "playback setting description",
     "reference": "",
     "comment": ""
   },
@@ -1431,13 +1389,6 @@
     "term": "Blur behind menus",
     "translation": "",
     "context": "appearance setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Blur other lines",
-    "translation": "",
-    "context": "lyrics setting",
     "reference": "",
     "comment": ""
   },
@@ -1568,13 +1519,6 @@
     "comment": ""
   },
   {
-    "term": "Center",
-    "translation": "",
-    "context": "lyrics alignment",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Center title and artist",
     "translation": "",
     "context": "now playing editor setting",
@@ -1613,13 +1557,6 @@
     "term": "Check again",
     "translation": "",
     "context": "about page action that checks the installed components again",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Choose Random or Similar first.",
-    "translation": "",
-    "context": "why the tracks added setting is off",
     "reference": "",
     "comment": ""
   },
@@ -2450,13 +2387,6 @@
     "comment": ""
   },
   {
-    "term": "Couldn't write ratings to files",
-    "translation": "",
-    "context": "toast when writing ratings and favorites to files can't start",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Couldn't write the file",
     "translation": "",
     "context": "why ratings weren't written to a file",
@@ -2828,13 +2758,6 @@
     "comment": ""
   },
   {
-    "term": "Download upcoming tracks",
-    "translation": "",
-    "context": "offline setting: how many of the next server tracks download ahead",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Downloaded",
     "translation": "",
     "context": "button state: the item's tracks are kept offline | details field: whether a server track is cached",
@@ -2901,13 +2824,6 @@
     "term": "Drop elements here",
     "translation": "",
     "context": "now playing zone empty state",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Duet singers keep their own side.",
-    "translation": "",
-    "context": "lyrics setting description",
     "reference": "",
     "comment": ""
   },
@@ -3222,7 +3138,7 @@
   {
     "term": "Expressive",
     "translation": "",
-    "context": "palette style option | title style option: the rounded condensed sans in the accent colour",
+    "context": "title style option: the rounded condensed sans in the accent colour",
     "reference": "",
     "comment": ""
   },
@@ -3885,13 +3801,6 @@
     "comment": ""
   },
   {
-    "term": "In the order added",
-    "translation": "",
-    "context": "play next order option",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Include Ctrl, Alt or Super",
     "translation": "",
     "context": "why a keyboard shortcut can't be used",
@@ -4077,13 +3986,6 @@
     "term": "Keep",
     "translation": "",
     "context": "dialog button that keeps a downloaded track",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Keep albums gapless",
-    "translation": "",
-    "context": "playback setting",
     "reference": "",
     "comment": ""
   },
@@ -4279,7 +4181,7 @@
   {
     "term": "Libraries",
     "translation": "",
-    "context": "navigation destination | the music libraries: page, settings tab, section",
+    "context": "the music libraries: page, settings tab, section",
     "reference": "",
     "comment": ""
   },
@@ -4417,13 +4319,6 @@
     "comment": ""
   },
   {
-    "term": "Looks up lyrics when a track is downloaded.",
-    "translation": "",
-    "context": "lyrics setting description",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Lost the connection to the cast device",
     "translation": "",
     "context": "cast error",
@@ -4483,13 +4378,6 @@
     "term": "Lyrics file · not changed",
     "translation": "",
     "context": "lyrics source status: the user's lyrics file, never moved",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Lyrics for downloaded tracks",
-    "translation": "",
-    "context": "lyrics setting",
     "reference": "",
     "comment": ""
   },
@@ -4767,13 +4655,6 @@
     "comment": ""
   },
   {
-    "term": "Neutral",
-    "translation": "",
-    "context": "palette style option",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Never",
     "translation": "",
     "context": "filter rule condition: a track that was never played",
@@ -4791,13 +4672,6 @@
     "term": "New playlist",
     "translation": "",
     "context": "action and dialog that create a playlist",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Newest first",
-    "translation": "",
-    "context": "play next order option",
     "reference": "",
     "comment": ""
   },
@@ -4840,13 +4714,6 @@
     "term": "No cover, title or open button. The full view can't be opened from the bar.",
     "translation": "",
     "context": "customization warning",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "No crossfade or silence skipping within an album.",
-    "translation": "",
-    "context": "playback setting description",
     "reference": "",
     "comment": ""
   },
@@ -5600,13 +5467,6 @@
     "comment": ""
   },
   {
-    "term": "Play next order",
-    "translation": "",
-    "context": "playback setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Play on",
     "translation": "",
     "context": "now playing sheet choosing the playback device",
@@ -5908,13 +5768,6 @@
     "comment": ""
   },
   {
-    "term": "Previous restarts the track after",
-    "translation": "",
-    "context": "playback setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Providers",
     "translation": "",
     "context": "lyrics settings section label",
@@ -6141,7 +5994,7 @@
   {
     "term": "Remove %1?",
     "translation": "",
-    "context": "remove an element from a now-playing surface confirmation title, %1 is the element | remove offline rule confirmation title, %1 is the rule",
+    "context": "remove an element from a now-playing surface confirmation title, %1 is the element",
     "reference": "",
     "comment": ""
   },
@@ -6442,7 +6295,7 @@
   {
     "term": "Requires ffmpeg to measure the silence.",
     "translation": "",
-    "context": "why the skip silence settings are unavailable",
+    "context": "why the skip silence setting is unavailable",
     "reference": "",
     "comment": ""
   },
@@ -7350,42 +7203,7 @@
     "comment": ""
   },
   {
-    "term": "Skip genres",
-    "translation": "",
-    "context": "playback setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Skip libraries",
-    "translation": "",
-    "context": "playback setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Skip silence at the end",
-    "translation": "",
-    "context": "playback setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Skip silence at the start",
-    "translation": "",
-    "context": "playback setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Skip tracks rated below",
-    "translation": "",
-    "context": "playback setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Skip tracks shorter than",
+    "term": "Skip silence",
     "translation": "",
     "context": "playback setting",
     "reference": "",
@@ -7570,13 +7388,6 @@
     "term": "Star ratings",
     "translation": "",
     "context": "library feature",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Start",
-    "translation": "",
-    "context": "lyrics alignment",
     "reference": "",
     "comment": ""
   },
@@ -8120,13 +7931,6 @@
     "comment": ""
   },
   {
-    "term": "Tonal spot",
-    "translation": "",
-    "context": "palette style option",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Too many folders to watch (fs.inotify.max_user_watches); some changes show only after a rescan",
     "translation": "",
     "context": "library notice",
@@ -8218,20 +8022,6 @@
     "comment": ""
   },
   {
-    "term": "Tracks added at a time",
-    "translation": "",
-    "context": "playback setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Tracks kept by other rules stay downloaded.",
-    "translation": "",
-    "context": "remove offline rule confirmation",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Transitions",
     "translation": "",
     "context": "playback settings section label",
@@ -8298,13 +8088,6 @@
     "term": "Turn on an account on the Scrobbling page first.",
     "translation": "",
     "context": "why a library's scrobbling setting is unavailable",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Turn on crossfade or silence skipping first.",
-    "translation": "",
-    "context": "why keep albums gapless is off",
     "reference": "",
     "comment": ""
   },
@@ -8428,13 +8211,6 @@
     "comment": ""
   },
   {
-    "term": "Use the system default output at startup",
-    "translation": "",
-    "context": "playback device setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "User name",
     "translation": "",
     "context": "add server dialog field",
@@ -8508,13 +8284,6 @@
     "term": "Version, license and credits",
     "translation": "",
     "context": "settings sidebar tab hint",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Vibrant",
-    "translation": "",
-    "context": "palette style option",
     "reference": "",
     "comment": ""
   },
@@ -8624,20 +8393,6 @@
     "comment": ""
   },
   {
-    "term": "Write",
-    "translation": "",
-    "context": "button that writes ratings to files",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Write existing ratings now",
-    "translation": "",
-    "context": "local library action",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Write ratings and favorites to files",
     "translation": "",
     "context": "local library setting",
@@ -8645,9 +8400,9 @@
     "comment": ""
   },
   {
-    "term": "Writes ratings and favorites set earlier.",
+    "term": "Writing…",
     "translation": "",
-    "context": "local library action description",
+    "context": "writing ratings to files, before the file count is known",
     "reference": "",
     "comment": ""
   },

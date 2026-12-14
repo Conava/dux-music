@@ -157,7 +157,7 @@ func TestBuiltinWithoutMPV(t *testing.T) {
 	var codes []string
 	var speeds []float64
 	opts := DefaultOptions()
-	opts.Crossfade, opts.Speed, opts.AlbumGapless = 3, 1.5, false
+	opts.Crossfade, opts.Speed = 3, 1.5
 	p := New(Config{
 		Binary:   filepath.Join(dir, "no-mpv"),
 		Socket:   filepath.Join(dir, "mpv.sock"),

@@ -52,8 +52,7 @@ type State struct {
 	// Selected is one id, or several local outputs played at once.
 	Selected []string `json:"selected"`
 	// Delays are the user's per-output delays in ms, keyed by output id.
-	Delays       map[string]int `json:"delays"`
-	ResetOnStart bool           `json:"resetOnStart"`
+	Delays map[string]int `json:"delays"`
 	// PauseOnDisconnect pauses when the one output played on goes away;
 	// off, the default output takes over.
 	PauseOnDisconnect bool `json:"pauseOnDisconnect"`
@@ -134,14 +133,16 @@ func (s *Service) extraFor(id string) Extra {
 
 // Delays and OnDisconnect are keyed by deviceKey, so they survive a
 // Bluetooth device coming back under another profile suffix. Files from
-// before PauseOnDisconnect lack it and load with the default, on.
+// before PauseOnDisconnect lack it and load with the default, on. A save
+// drops the retired keys and keeps the ones it doesn't know.
 type prefs struct {
-	Selected          []string          `json:"selected"`
-	ResetOnStart      bool              `json:"resetOnStart"`
 	PauseOnDisconnect bool              `json:"pauseOnDisconnect"`
 	Delays            map[string]int    `json:"delays"`
 	OnDisconnect      map[string]string `json:"onDisconnect"`
 }
+
+// retired lists keys older versions wrote that nothing reads any more.
+var retired = []string{"selected", "resetOnStart"}
 
 var bluezNode = regexp.MustCompile(`^bluez_output\.([0-9A-Fa-f]{2}(?:_[0-9A-Fa-f]{2}){5})(?:\.|$)`)
 
@@ -197,10 +198,15 @@ type Service struct {
 	extra     Extra
 
 	// Owned by the loop.
-	prefs    prefs
+	prefs prefs
+	// raw is the file as read, for the keys prefs doesn't hold.
+	raw      map[string]json.RawMessage
 	local    []Device
 	names    map[string]string
 	selected []string
+	// chosen is this session's local choice, what a cast ending or a new
+	// backend returns to. It starts on the default and is never saved.
+	chosen   []string
 	casting  Extra
 	multi    *multi
 	eq       EQ
@@ -234,15 +240,16 @@ func New(p Player, configDir, runDir string, eq EQ, extra Extra, publish func(St
 		eq:        eq,
 		names:     map[string]string{},
 		multi:     newMulti(runDir),
-		prefs:     prefs{Selected: []string{Default}, ResetOnStart: true, PauseOnDisconnect: true, Delays: map[string]int{}, OnDisconnect: map[string]string{}},
+		chosen:    []string{Default},
+		prefs:     prefs{PauseOnDisconnect: true, Delays: map[string]int{}, OnDisconnect: map[string]string{}},
 	}
 	if err := s.load(); err != nil {
-		log.Warnf("devices: %v; using the default output", err)
+		log.Warnf("devices: %v; using the defaults", err)
 	}
 	return s
 }
 
-// Run applies the saved choice (or the default when reset on start is on)
+// Run plays on the system default output, whatever an earlier session chose,
 // and serves until ctx ends, then stops the PipeWire children.
 func (s *Service) Run(ctx context.Context) {
 	defer s.multi.stop()
@@ -253,12 +260,8 @@ func (s *Service) Run(ctx context.Context) {
 	if raw, err := s.player.AudioDevices(ctx); err == nil {
 		s.onList(raw)
 	}
-	sel := s.current(s.prefs.Selected)
-	if s.prefs.ResetOnStart {
-		sel = []string{Default}
-	}
 	s.selected = []string{Default}
-	if err := s.apply(ctx, sel); err != nil {
+	if err := s.apply(ctx, s.chosen); err != nil {
 		log.Warnf("devices: %v", err)
 		s.err = outputFailed
 	}
@@ -280,7 +283,7 @@ func (s *Service) Run(ctx context.Context) {
 		case <-s.ended:
 			if s.casting != nil {
 				s.casting = nil
-				if err := s.apply(ctx, s.prefs.Selected); err != nil {
+				if err := s.apply(ctx, s.chosen); err != nil {
 					log.Warnf("devices: back from casting: %v", err)
 				}
 			}
@@ -290,7 +293,7 @@ func (s *Service) Run(ctx context.Context) {
 			s.update()
 		case <-s.backendCh:
 			if s.casting == nil {
-				if err := s.apply(ctx, s.prefs.Selected); err != nil {
+				if err := s.apply(ctx, s.chosen); err != nil {
 					log.Warnf("devices: after the player changed: %v", err)
 					s.err = outputFailed
 				}
@@ -325,7 +328,7 @@ func (s *Service) OnDeviceList(raw json.RawMessage) {
 }
 
 // ExtraEnded says a cast (or other extra device) stopped by itself; the
-// selection goes back to the saved local one. Like OnDeviceList it never
+// selection goes back to the session's local one. Like OnDeviceList it never
 // blocks, since the cast feature may publish while this loop waits on it.
 func (s *Service) ExtraEnded() {
 	select {
@@ -430,8 +433,7 @@ func (s *Service) Select(ctx context.Context, ids []string) error {
 		}
 		s.err = Reason{}
 		if s.casting == nil {
-			s.prefs.Selected = slices.Clone(s.selected)
-			return s.save()
+			s.chosen = slices.Clone(s.selected)
 		}
 		return nil
 	})
@@ -484,13 +486,6 @@ func (s *Service) SetPauseOnDisconnect(ctx context.Context, on bool) error {
 	})
 }
 
-func (s *Service) SetResetOnStart(ctx context.Context, on bool) error {
-	return s.do(ctx, func(context.Context) error {
-		s.prefs.ResetOnStart = on
-		return s.save()
-	})
-}
-
 // TestTone plays clicks on every output at once, so the delays can be
 // matched by ear.
 func (s *Service) TestTone(ctx context.Context) error {
@@ -524,7 +519,7 @@ func (s *Service) apply(ctx context.Context, sel []string) error {
 	if len(sel) == 0 {
 		return errors.New("pick at least one output")
 	}
-	// A saved selection of several stays saved for when mpv is back.
+	// A choice of several stays chosen for when mpv is back.
 	if len(sel) > 1 && s.player.Builtin() {
 		log.Infof("devices: the built-in player plays on one output: %s", sel[0])
 		sel = sel[:1]
@@ -688,12 +683,7 @@ func (s *Service) current(ids []string) []string {
 // follow moves playback to a chosen output that came back under a new
 // node name, and remembers the new name.
 func (s *Service) follow(ctx context.Context) {
-	if saved := s.current(s.prefs.Selected); !slices.Equal(saved, s.prefs.Selected) {
-		s.prefs.Selected = saved
-		if err := s.save(); err != nil {
-			log.Warnf("devices: %v", err)
-		}
-	}
+	s.chosen = s.current(s.chosen)
 	if s.casting != nil {
 		return
 	}
@@ -713,7 +703,7 @@ func (s *Service) update() {
 		d.OnDisconnect = s.prefs.onDisconnect(d.ID)
 		devs = append(devs, d)
 	}
-	for _, id := range append(slices.Clone(s.selected), s.prefs.Selected...) {
+	for _, id := range append(slices.Clone(s.selected), s.chosen...) {
 		if id == Default || slices.ContainsFunc(devs, func(d Device) bool { return d.ID == id }) || s.extraFor(id) != nil {
 			continue
 		}
@@ -749,7 +739,7 @@ func (s *Service) update() {
 	for i, e := range errs {
 		msgs[i] = e.Message
 	}
-	st := State{Devices: devs, Selected: slices.Clone(s.selected), Delays: s.prefs.delays(s.selected), ResetOnStart: s.prefs.ResetOnStart,
+	st := State{Devices: devs, Selected: slices.Clone(s.selected), Delays: s.prefs.delays(s.selected),
 		PauseOnDisconnect: s.prefs.PauseOnDisconnect, CanMulti: s.canMulti, TestTone: s.testTone, Equalizer: eq, Errors: errs, Error: strings.Join(msgs, "; ")}
 	s.mu.Lock()
 	same := reflect.DeepEqual(st, s.state)
@@ -769,11 +759,12 @@ func (s *Service) load() error {
 		return err
 	}
 	p := s.prefs
-	if err := json.Unmarshal(data, &p); err != nil {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
 		return fmt.Errorf("%s: %w", s.path, err)
 	}
-	if len(p.Selected) == 0 {
-		p.Selected = []string{Default}
+	if err := json.Unmarshal(data, &p); err != nil {
+		return fmt.Errorf("%s: %w", s.path, err)
 	}
 	// Older files keyed delays by node name; rekeying keeps them.
 	delays, modes := map[string]int{}, map[string]string{}
@@ -784,12 +775,25 @@ func (s *Service) load() error {
 		modes[deviceKey(k)] = v
 	}
 	p.Delays, p.OnDisconnect = delays, modes
-	s.prefs = p
+	s.prefs, s.raw = p, raw
 	return nil
 }
 
 func (s *Service) save() error {
-	data, err := json.MarshalIndent(s.prefs, "", "  ")
+	known, err := json.Marshal(s.prefs)
+	if err != nil {
+		return err
+	}
+	var out map[string]json.RawMessage
+	if err := json.Unmarshal(known, &out); err != nil {
+		return err
+	}
+	for k, v := range s.raw {
+		if _, ok := out[k]; !ok && !slices.Contains(retired, k) {
+			out[k] = v
+		}
+	}
+	data, err := json.MarshalIndent(out, "", "  ")
 	if err != nil {
 		return err
 	}

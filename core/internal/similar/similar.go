@@ -523,9 +523,9 @@ func sortedKeys[V any](m map[string]V) []string {
 // maxRounds bounds TopUp against a feed that keeps returning duplicates.
 const maxRounds = 8
 
-// TopUp calls next until it has n tracks that are not queued, skipped or
-// repeated, or next returns none. It returns what it has with next's error.
-func TopUp(ctx context.Context, n int, next func(ctx context.Context, k int) ([]source.Track, error), queued map[source.Ref]bool, skip func(source.Track) bool) ([]source.Track, error) {
+// TopUp calls next until it has n tracks that are not queued or repeated, or
+// next returns none. It returns what it has with next's error.
+func TopUp(ctx context.Context, n int, next func(ctx context.Context, k int) ([]source.Track, error), queued map[source.Ref]bool) ([]source.Track, error) {
 	var out []source.Track
 	seen := map[source.Ref]bool{}
 	for round := 0; round < maxRounds && len(out) < n; round++ {
@@ -541,7 +541,7 @@ func TopUp(ctx context.Context, n int, next func(ctx context.Context, k int) ([]
 		}
 		for _, t := range ts {
 			r := t.Ref()
-			if len(out) == n || queued[r] || seen[r] || (skip != nil && skip(t)) {
+			if len(out) == n || queued[r] || seen[r] {
 				continue
 			}
 			seen[r] = true

@@ -144,10 +144,7 @@ type SystemVolume interface {
 
 // Options are the playback settings the player applies to mpv.
 type Options struct {
-	// Previous restarts the track instead of going back once it has played
-	// this many seconds.
-	PreviousThreshold float64
-	VolumeMax         float64
+	VolumeMax float64
 	// Gapless is mpv's gapless-audio: weak, yes or no.
 	Gapless string
 	// ReplayGain is mpv's replaygain: track, album or no.
@@ -155,26 +152,25 @@ type Options struct {
 	// Speed is mpv's speed; mpv keeps the pitch (scaletempo2).
 	Speed float64
 	// Crossfade is how many seconds each track blends into the next; 0 is
-	// off. AlbumGapless keeps consecutive tracks of one album gapless.
-	Crossfade    float64
-	AlbumGapless bool
+	// off. Consecutive tracks of one album always play gapless.
+	Crossfade float64
 	// AutoContinue is what plays when the queue runs out.
 	AutoContinue string
 	// ShuffleAlbums shuffles the queue by album.
 	ShuffleAlbums bool
-	// PlayNextInOrder lines Play next picks up after earlier ones instead of
-	// putting each right after the current track.
-	PlayNextInOrder bool
 	// IdleExit ends mpv after this long with nothing playing; 0 keeps it.
 	IdleExit time.Duration
 	// VolumeTarget is what volume and mute act on: VolumeApp (mpv) or
 	// VolumeSystem (the default output; mpv stays at 100).
 	VolumeTarget string
-	// SkipSilenceStart and SkipSilenceEnd play a track from the end of its
-	// leading silence and up to the start of its trailing silence.
-	SkipSilenceStart bool
-	SkipSilenceEnd   bool
+	// SkipSilence plays a track from the end of its leading silence up to
+	// the start of its trailing silence.
+	SkipSilence bool
 }
+
+// previousThreshold is how many seconds a track plays before Previous
+// restarts it instead of going back. The UI predicts Previous with the same value.
+const previousThreshold = 3
 
 const (
 	BackendMPV     = "mpv"
@@ -193,8 +189,7 @@ const (
 )
 
 func DefaultOptions() Options {
-	return Options{PreviousThreshold: 5, VolumeMax: 100, Gapless: "weak", ReplayGain: "track", Speed: 1, AutoContinue: ContinueOff, AlbumGapless: true,
-		VolumeTarget: VolumeApp, PlayNextInOrder: true}
+	return Options{VolumeMax: 100, Gapless: "weak", ReplayGain: "track", Speed: 1, AutoContinue: ContinueOff, VolumeTarget: VolumeApp}
 }
 
 // Sleep is the sleep timer: Mode off, timer (stop at At, unix seconds),
@@ -1393,7 +1388,7 @@ func (p *Player) syncNext(ctx context.Context) {
 		return
 	}
 	cur, _ := p.queue.Current()
-	start, _ := trimmed(p.opts, st.Silence, p.joins(cur, want), false)
+	start, _ := trimmed(p.opts, st.Silence, joins(cur, want), false)
 	id, err := p.loadfile(ctx, nil, want, st, "append", start)
 	if err != nil {
 		log.Warnf("prefetch next: %v", err)
@@ -1402,20 +1397,20 @@ func (p *Player) syncNext(ctx context.Context) {
 	p.nextEntry, p.nextUID, p.nextStart = id, want.UID, start
 }
 
-// joins says the change from a to b is one the album rule keeps gapless;
-// skipping silence never cuts into it.
-func (p *Player) joins(a, b Item) bool {
-	return p.opts.AlbumGapless && sameAlbum(a.Track, b.Track)
+// joins says the change from a to b stays gapless: neither a crossfade nor
+// skipping silence cuts into one album.
+func joins(a, b Item) bool {
+	return sameAlbum(a.Track, b.Track)
 }
 
 // trimmed is the part of a file that plays when skipping silence: from
 // start until end, 0 being the end of the file. A start or end that is one
 // side of a gapless same-album change (joinsPrev, joinsNext) stays whole.
 func trimmed(o Options, s loudness.Silence, joinsPrev, joinsNext bool) (start, end float64) {
-	if o.SkipSilenceStart && !joinsPrev {
+	if o.SkipSilence && !joinsPrev {
 		start = s.Start
 	}
-	if o.SkipSilenceEnd && !joinsNext {
+	if o.SkipSilence && !joinsNext {
 		end = s.End
 	}
 	return start, end
@@ -1449,7 +1444,7 @@ func (p *Player) trimEnd() float64 {
 		return 0
 	}
 	next, more := p.queue.Peek()
-	_, end := trimmed(p.opts, p.streams[cur.UID].Silence, false, more && p.joins(cur, next))
+	_, end := trimmed(p.opts, p.streams[cur.UID].Silence, false, more && joins(cur, next))
 	return end
 }
 
@@ -1805,7 +1800,7 @@ func (p *Player) Continue(ctx context.Context, mode string) error {
 
 func (p *Player) Previous(ctx context.Context) error {
 	return p.doPlay(ctx, func(ctx context.Context) error {
-		if p.active && p.pos > p.opts.PreviousThreshold || !p.queue.Back() {
+		if p.active && p.pos > previousThreshold || !p.queue.Back() {
 			return p.seek(ctx, p.startAt, false)
 		}
 		return p.loadCurrentOrStop(ctx, false)
@@ -1951,7 +1946,7 @@ func (p *Player) SetVolume(ctx context.Context, v float64, relative bool) error 
 // Enqueue adds tracks to the end, or after the current track with next.
 func (p *Player) Enqueue(ctx context.Context, tracks []source.Track, next bool) error {
 	return p.do(ctx, func(ctx context.Context) error {
-		p.queue.Add(tracks, next, p.opts.PlayNextInOrder)
+		p.queue.Add(tracks, next)
 		p.syncNext(ctx)
 		p.publishQueue()
 		p.publishStatus()

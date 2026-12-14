@@ -10,20 +10,19 @@ const line = (t, e, x = "words", background = false) => ({ t, e, move: 0.5, part
 const kinds = items => items.map(item => item.kind).join(" ");
 
 // buildItems
-assert.strictEqual(kinds(L.buildItems([line(6, 8)], 5, true)), "break line", "a 6 s intro is a break");
-assert.strictEqual(kinds(L.buildItems([line(4, 8)], 5, true)), "line", "a 4 s intro is not");
-assert.strictEqual(kinds(L.buildItems([line(0, 2), line(8, 9)], 5, true)), "line break line", "a 6 s gap is a break");
-assert.strictEqual(kinds(L.buildItems([line(0, 2), line(6, 9)], 5, true)), "line line", "a 4 s gap is not");
-const blank = L.buildItems([line(0, 3), line(3, 20, " "), line(20, 22)], 5, true);
+assert.strictEqual(kinds(L.buildItems([line(6, 8)], 5)), "break line", "a 6 s intro is a break");
+assert.strictEqual(kinds(L.buildItems([line(4, 8)], 5)), "line", "a 4 s intro is not");
+assert.strictEqual(kinds(L.buildItems([line(0, 2), line(8, 9)], 5)), "line break line", "a 6 s gap is a break");
+assert.strictEqual(kinds(L.buildItems([line(0, 2), line(6, 9)], 5)), "line line", "a 4 s gap is not");
+const blank = L.buildItems([line(0, 3), line(3, 20, " "), line(20, 22)], 5);
 assert.strictEqual(kinds(blank), "line break line", "a blank LRC line opens a break, not a row");
 assert.deepStrictEqual([blank[1].t, blank[1].e], [3, 20], "the break spans the blank line");
-assert.strictEqual(kinds(L.buildItems([line(0, 3), line(3, 4, ""), line(4, 6)], 5, true)), "line line", "a short blank line leaves no row");
+assert.strictEqual(kinds(L.buildItems([line(0, 3), line(3, 4, ""), line(4, 6)], 5)), "line line", "a short blank line leaves no row");
 const vocals = [{ t: 0, e: 2, move: 0.5, parts: [{ x: "lead", background: false }, { x: "ooh", background: true }] }, line(2, 3, "ooh", true)];
-assert.strictEqual(L.buildItems(vocals, 5, true).length, 2, "background vocals on");
-assert.deepStrictEqual(L.buildItems(vocals, 5, false).map(item => item.text), ["lead"], "background vocals off drops the parts and lines with nothing left");
+assert.deepStrictEqual(L.buildItems(vocals, 5).map(item => item.text), ["lead\nooh", "ooh"], "background vocals stay in their line and as a line of their own");
 
 // centreItem: a break from 2 to 8 between lines 0 and 1
-const items = L.buildItems([line(0, 2), line(8, 10)], 5, true);
+const items = L.buildItems([line(0, 2), line(8, 10)], 5);
 assert.strictEqual(L.centreItem(items, 1, 0), 0, "the line being sung");
 assert.strictEqual(L.centreItem(items, 3, 0), 1, "the break wins once it starts");
 assert.strictEqual(L.centreItem(items, 7.75, 1), 2, "the next line wins before it starts, once the controller moved on");

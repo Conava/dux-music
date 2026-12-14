@@ -62,7 +62,7 @@ func init() {
 			d.Libraries.SetOffline(c)
 			c.Start()
 			prefs := d.Settings.Get()
-			c.SetPrefetch(d.Ctx, prefs.PrefetchTracks, prefs.PrefetchOnMetered)
+			c.SetPrefetch(d.Ctx, prefs.PrefetchOnMetered)
 			var last source.Ref
 			haveQueue := false
 			d.Bus.On(d.Ctx, func(topic string, data any) {
@@ -88,7 +88,7 @@ func init() {
 					c.QueueChanged(d.Ctx, data.(player.QueueSnapshot))
 				case ipc.TopicSettings:
 					if s, ok := data.(map[string]any)["settings"].(settings.Settings); ok {
-						c.SetPrefetch(d.Ctx, s.PrefetchTracks, s.PrefetchOnMetered)
+						c.SetPrefetch(d.Ctx, s.PrefetchOnMetered)
 					}
 				case ipc.TopicMarks:
 					if lib, _ := favoritesChange(data); lib != "" {

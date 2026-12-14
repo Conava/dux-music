@@ -27,7 +27,6 @@ import (
 	"github.com/Conava/dux-player/core/internal/player"
 	"github.com/Conava/dux-player/core/internal/player/engine"
 	"github.com/Conava/dux-player/core/internal/settings"
-	"github.com/Conava/dux-player/core/internal/shuffle"
 	"github.com/Conava/dux-player/core/internal/similar"
 	"github.com/Conava/dux-player/core/internal/source"
 	"github.com/Conava/dux-player/core/internal/source/jellyfin"
@@ -119,7 +118,7 @@ func runDaemon() error {
 	}
 	meter := loudness.Find()
 	cur := prefs.Get()
-	meter.SetWanted(cur.ReplayGainMode != "off", cur.SkipSilenceStart || cur.SkipSilenceEnd)
+	meter.SetWanted(cur.ReplayGainMode != "off", cur.SkipSilence)
 	if !meter.Available() {
 		log.Infof("ffmpeg not found; tracks without ReplayGain tags won't be measured")
 	}
@@ -251,6 +250,9 @@ func runDaemon() error {
 	return nil
 }
 
+// continueTracks is how many tracks one continue adds.
+const continueTracks = 5
+
 // continueQueue picks what continues the queue when it runs out:
 // continueTracks tracks like the session (seeds), else a shuffle over all
 // libraries, none already queued.
@@ -258,13 +260,12 @@ func continueQueue(libs *library.Manager, prefs *settings.Store) func(context.Co
 	lists := &playlistIndex{libs: libs}
 	return func(ctx context.Context, mode string, seeds []source.Track, queued map[source.Ref]bool) ([]source.Track, error) {
 		cur := prefs.Get()
-		n := cur.ContinueTracks
 		if mode == player.ContinueSimilar {
 			if ts := pickSimilar(ctx, libs, lists, cur, seeds, queued); len(ts) > 0 {
 				return ts, nil
 			}
 		}
-		sh, err := libs.PickSource(ctx, "tracks", "", shuffle.Picks{Skip: cur.SkipRules})
+		sh, err := libs.ShuffleSource(ctx, "tracks", "")
 		if err != nil {
 			return nil, err
 		}
@@ -276,7 +277,7 @@ func continueQueue(libs *library.Manager, prefs *settings.Store) func(context.Co
 			sh.Tracks = nil
 			return ts, nil
 		}
-		return similar.TopUp(ctx, n, next, queued, cur.SkipRules.Skips)
+		return similar.TopUp(ctx, continueTracks, next, queued)
 	}
 }
 
@@ -304,7 +305,7 @@ func pickSimilar(ctx context.Context, libs *library.Manager, lists *playlistInde
 		Seeds:  seeds,
 		Queued: queued,
 		Skip: func(t source.Track) bool {
-			return !enabled[t.Library] || cur.SkipRules.Skips(t)
+			return !enabled[t.Library]
 		},
 		Catalog:       catalog{libs},
 		Playlists:     lists,
@@ -313,7 +314,7 @@ func pickSimilar(ctx context.Context, libs *library.Manager, lists *playlistInde
 		Recent:        recentPlays(ctx),
 		Profile:       similar.Profile(cur.SimilarTracks),
 	}
-	return similar.Pick(ctx, in, cur.ContinueTracks)
+	return similar.Pick(ctx, in, continueTracks)
 }
 
 func serverSimilar(libs *library.Manager) similar.Server {

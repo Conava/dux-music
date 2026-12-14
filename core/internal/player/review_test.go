@@ -59,6 +59,28 @@ func TestPreviousPassesBackOverUnavailableTracks(t *testing.T) {
 	assert.Equal(t, "a", st.Track.ID)
 }
 
+// Previous goes back within the first 3 s of a track and restarts it after.
+func TestPreviousRestartsAfterThreeSeconds(t *testing.T) {
+	tests := []struct {
+		pos  float64
+		want string
+	}{
+		{2.5, "a"},
+		{3.5, "b"},
+	}
+	for _, tt := range tests {
+		p, ctx := castPlayer(t, Config{})
+		require.NoError(t, p.Play(ctx, tracks("a", "b"), 1, Origin{}))
+		q, err := p.Queue(ctx)
+		require.NoError(t, err)
+		require.NoError(t, p.RemoteUpdate(ctx, q.Items[1].UID, tt.pos, false, -1))
+		require.NoError(t, p.Previous(ctx))
+		st, err := p.Status(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, tt.want, st.Track.ID, "at %v s", tt.pos)
+	}
+}
+
 func TestRemovingTheStoppedCurrentTrackStartsTheNextFromZero(t *testing.T) {
 	p, ctx := castPlayer(t, Config{})
 	require.NoError(t, p.Play(ctx, tracks("a", "b"), 0, Origin{}))

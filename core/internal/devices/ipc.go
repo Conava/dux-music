@@ -43,8 +43,6 @@ func Register(r *ipc.Registry, svc func() *Service) {
 			err = s.SetOnDisconnect(ctx, ipc.Str(req.Params, "id"), ipc.Str(req.Params, "mode"))
 		case "devices.setPauseOnDisconnect":
 			err = s.SetPauseOnDisconnect(ctx, params.BoolLoose(req.Params, "enabled"))
-		case "devices.setResetOnStart":
-			err = s.SetResetOnStart(ctx, params.BoolLoose(req.Params, "enabled"))
 		case "devices.testTone":
 			err = s.TestTone(ctx)
 		}
@@ -59,7 +57,6 @@ func Register(r *ipc.Registry, svc func() *Service) {
 		ipc.MethodSpec{Name: "devices.setDelay", Desc: "Delay one output while playing on several", Params: []ipc.ParamSpec{ipc.Req("id", "output id"), ipc.Req("ms", fmt.Sprintf("0-%d", MaxDelayMs))}},
 		ipc.MethodSpec{Name: "devices.setOnDisconnect", Desc: "What one of several outputs going away does", Params: []ipc.ParamSpec{ipc.Req("id", "output id"), ipc.Req("mode", "pause (default) | continue: the other outputs keep playing")}},
 		ipc.MethodSpec{Name: "devices.setPauseOnDisconnect", Desc: "Pause when the one output played on goes away; off, the default output takes over", Params: []ipc.ParamSpec{ipc.Req("enabled", "true|false")}},
-		ipc.MethodSpec{Name: "devices.setResetOnStart", Desc: "Return to the default output when the player starts", Params: []ipc.ParamSpec{ipc.Req("enabled", "true|false")}},
 		ipc.MethodSpec{Name: "devices.testTone", Desc: "Play clicks on all outputs to match their delays"},
 	)
 }

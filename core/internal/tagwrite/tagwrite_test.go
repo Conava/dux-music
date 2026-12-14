@@ -159,6 +159,7 @@ func TestWriterQueue(t *testing.T) {
 	w.SetCurrent("/a")
 	w.Enqueue(Item{Path: "/a", Mark: Mark{Rating: 1}})
 	w.Enqueue(Item{Path: "/a", Mark: Mark{Rating: 3}})
+	require.True(t, w.Begin("lib"))
 	require.NoError(t, w.WriteAll("lib", []Item{{Path: "/b", Mark: Mark{Favorite: true}}, {Path: "/ro"}}))
 	go w.Run(ctx)
 
@@ -227,9 +228,11 @@ func TestWriterMergesQueuedMarks(t *testing.T) {
 		}, Item{Path: "/a", Mark: Mark{Rating: 3, Favorite: true}, Fields: both}},
 		{"a pass after a newer mark", func(w *Writer) {
 			w.Enqueue(Item{Path: "/a", Mark: Mark{Rating: 5}, Fields: Fields{Rating: true}})
+			require.True(t, w.Begin("lib"))
 			require.NoError(t, w.WriteAll("lib", []Item{{Path: "/a", Mark: Mark{Rating: 1, Favorite: true}, Fields: both}}))
 		}, Item{Path: "/a", Mark: Mark{Rating: 5}, Fields: both}},
 		{"a mark after a pass", func(w *Writer) {
+			require.True(t, w.Begin("lib"))
 			require.NoError(t, w.WriteAll("lib", []Item{{Path: "/a", Mark: Mark{Rating: 1}, Fields: Fields{Rating: true}}}))
 			w.Enqueue(Item{Path: "/a", Mark: Mark{Rating: 1, Favorite: true}, Fields: Fields{Favorite: true}})
 		}, Item{Path: "/a", Mark: Mark{Rating: 1, Favorite: true}, Fields: both}},
@@ -271,4 +274,17 @@ func TestWriteKeepsXattrs(t *testing.T) {
 	n, err := unix.Getxattr(path, "user.note", buf)
 	require.NoError(t, err)
 	assert.Equal(t, "keep", string(buf[:n]))
+}
+
+// A pass is reserved while its library lists its marks; one that couldn't
+// list them or had none frees the writer for the next.
+func TestBeginReservesOnePass(t *testing.T) {
+	w := New(nil)
+	require.True(t, w.Begin("a"))
+	assert.False(t, w.Begin("b"), "a pass is listing")
+	w.Fail("a", CodeListFailed, "x")
+	require.True(t, w.Begin("b"), "the failed pass ended")
+	require.NoError(t, w.WriteAll("b", nil))
+	assert.True(t, w.Begin("c"), "an empty pass ended")
+	assert.Error(t, w.WriteAll("d", nil), "d was never begun")
 }

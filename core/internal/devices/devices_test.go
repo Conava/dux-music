@@ -121,20 +121,32 @@ func run(t *testing.T, dir string) (*Service, *fakePlayer) {
 	return s, p
 }
 
-func TestChoiceSurvivesRestartUnlessResetOnStart(t *testing.T) {
-	for _, reset := range []bool{true, false} {
-		dir := t.TempDir()
-		s, _ := run(t, dir)
-		require.NoError(t, s.SetResetOnStart(context.Background(), reset))
-		require.NoError(t, s.Select(context.Background(), []string{"speaker"}))
+// An old file's saved choice and reset switch are ignored: every start plays
+// on the system default, and the next save drops both keys but keeps the ones
+// a newer version wrote.
+func TestStartsOnDefaultOutput(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, fileName),
+		[]byte(`{"selected":["bluez_output.AA_BB_CC_DD_EE_FF.1"],"resetOnStart":false,"delays":{"speaker":40},"futureKey":{"a":1}}`), 0o600))
+	s, p := run(t, dir)
+	assert.Equal(t, "auto", p.last())
+	assert.Equal(t, []string{Default}, s.State().Selected)
 
-		_, p := run(t, dir)
-		want := "pipewire/speaker"
-		if reset {
-			want = "auto"
-		}
-		assert.Equal(t, want, p.last(), "resetOnStart=%v", reset)
-	}
+	require.NoError(t, s.Select(context.Background(), []string{"speaker"}))
+	require.NoError(t, s.SetDelay(context.Background(), "speaker", 50))
+	data, err := os.ReadFile(filepath.Join(dir, fileName))
+	require.NoError(t, err)
+	var onDisk map[string]any
+	require.NoError(t, json.Unmarshal(data, &onDisk))
+	assert.Equal(t, map[string]any{
+		"pauseOnDisconnect": true,
+		"delays":            map[string]any{"speaker": 50.0},
+		"onDisconnect":      map[string]any{},
+		"futureKey":         map[string]any{"a": 1.0},
+	}, onDisk)
+
+	_, p = run(t, dir)
+	assert.Equal(t, "auto", p.last(), "a choice made in an earlier session isn't restored")
 }
 
 func TestSelectRejects(t *testing.T) {
@@ -206,9 +218,8 @@ func TestDefaultSinkLine(t *testing.T) {
 }
 
 func TestMissingChoiceStaysListed(t *testing.T) {
-	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, fileName), []byte(`{"selected":["bluez_output.gone"],"resetOnStart":false}`), 0o600))
-	s, _ := run(t, dir)
+	s, _ := run(t, t.TempDir())
+	require.NoError(t, s.Select(context.Background(), []string{"bluez_output.gone"}))
 	gone := Device{ID: "bluez_output.gone", Name: "bluez_output.gone", Kind: "bluetooth", OnDisconnect: DisconnectPause}
 	assert.Eventually(t, func() bool { return slices.Contains(s.State().Devices, gone) }, time.Second, 5*time.Millisecond)
 }
@@ -265,8 +276,9 @@ func TestDisconnect(t *testing.T) {
 // mode it kept.
 func TestOldDevicesFilePausesOnDisconnect(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, fileName), []byte(`{"selected":["speaker"],"resetOnStart":false,"onDisconnect":{"speaker":"continue"}}`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, fileName), []byte(`{"selected":["speaker"],"onDisconnect":{"speaker":"continue"}}`), 0o600))
 	s, p := run(t, dir)
+	require.NoError(t, s.Select(context.Background(), []string{"speaker"}))
 	assert.True(t, s.State().PauseOnDisconnect)
 	assert.NotNil(t, p.env, "mpv waits for the output")
 }
@@ -293,12 +305,10 @@ func TestCastEndReturnsToLocal(t *testing.T) {
 }
 
 // A chosen Bluetooth output that comes back under another suffix is played
-// on again and stays the choice, also for the next start.
+// on again and stays the choice for the rest of the session.
 func TestSelectionFollowsBluetoothDevice(t *testing.T) {
-	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, fileName),
-		[]byte(`{"selected":["bluez_output.AA_BB_CC_DD_EE_FF.1"],"resetOnStart":false}`), 0o600))
-	s, p := run(t, dir)
+	s, p := run(t, t.TempDir())
+	require.NoError(t, s.Select(context.Background(), []string{"bluez_output.AA_BB_CC_DD_EE_FF.1"}))
 	assert.Equal(t, "pipewire/bluez_output.AA_BB_CC_DD_EE_FF.1", p.last())
 
 	s.OnDeviceList(json.RawMessage(`[{"name":"pipewire/bluez_output.AA_BB_CC_DD_EE_FF.2","description":"Speaker"}]`))
@@ -310,9 +320,12 @@ func TestSelectionFollowsBluetoothDevice(t *testing.T) {
 	assert.False(t, slices.ContainsFunc(s.State().Devices, func(d Device) bool { return d.ID == "bluez_output.AA_BB_CC_DD_EE_FF.1" }),
 		"the old name isn't listed as a missing device")
 
-	data, err := os.ReadFile(filepath.Join(dir, fileName))
-	require.NoError(t, err)
-	assert.Contains(t, string(data), "EE_FF.2")
+	p.mu.Lock()
+	p.outputs = nil
+	p.mu.Unlock()
+	s.OnBackend()
+	require.Eventually(t, func() bool { return p.last() == "pipewire/bluez_output.AA_BB_CC_DD_EE_FF.2" }, time.Second, 5*time.Millisecond)
+	assert.Equal(t, []string{"bluez_output.AA_BB_CC_DD_EE_FF.2"}, s.State().Selected)
 }
 
 // The equalizer's stream follows the default output unless it has a target,

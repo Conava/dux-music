@@ -186,11 +186,12 @@ Singleton {
         _expect(want, "player.next", null, I18n.tr("Couldn't change playback", "snackbar when play, pause, skip or seek fails"));
     }
 
-    // past the threshold the track restarts instead
+    // matches the daemon: past 3 s the track restarts instead
+    readonly property real previousThreshold: 3
     function previous() {
         const to = queueIndex - 1;
         const want = {};
-        if (active && !shuffle && queueIndex >= 0 && to >= 0 && livePosition() <= (SettingsService.settings.previousThreshold ?? 5)) {
+        if (active && !shuffle && queueIndex >= 0 && to >= 0 && livePosition() <= previousThreshold) {
             _showEntry(to);
             want.index = to;
         }
@@ -1075,7 +1076,6 @@ Singleton {
     readonly property var outputDevices: OutputService.outputDevices
     readonly property var selectedOutputs: OutputService.selectedOutputs
     readonly property var outputDelays: OutputService.outputDelays
-    readonly property bool resetOutputOnStart: OutputService.resetOutputOnStart
     readonly property bool canMultiOutput: OutputService.canMultiOutput
     readonly property bool testTonePlaying: OutputService.testTonePlaying
     readonly property var currentOutput: OutputService.currentOutput
@@ -1317,9 +1317,6 @@ Singleton {
     }
     function setOutputDelay(id, ms) {
         OutputService.setOutputDelay(id, ms);
-    }
-    function setResetOutputOnStart(enabled) {
-        OutputService.setResetOutputOnStart(enabled);
     }
     function playTestTone() {
         OutputService.playTestTone();

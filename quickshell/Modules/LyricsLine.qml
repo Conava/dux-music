@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Effects
 import qs.Common
 import qs.DCommon.Widgets
 import qs.Widgets
@@ -32,8 +31,6 @@ Item {
     // a line left by a seek turns inactive at once and stays unsung until the dimming hides its real fill
     property bool holding: false
     property real ringProgress: 0
-    // 0 is sharp, 1 and 2 are the steps of blur for lines further from the current one
-    property int blurLevel: 0
 
     readonly property bool isBreak: item.kind === "break"
     readonly property bool isPlain: item.kind === "plain"
@@ -43,13 +40,8 @@ Item {
     readonly property real breakProgress: isBreak ? Math.max(0, Math.min(1, (clock - item.t) / (item.e - item.t))) : 0
     // lines that wait or are done rest in one translucent colour; while browsing every line stays fully visible
     readonly property color restingColor: Theme.withAlpha(dimColor, synced && following ? PlayerMetrics.lyricsLineInactiveAlpha : 1)
-    readonly property real blurTarget: Math.min(1, blurLevel * PlayerMetrics.lyricsBlurStep)
-    // eased, so the layer exists only while some blur is left; a pooled row is re-targeted without easing from the
-    // level of the line it showed before
-    property real blurShown: blurTarget
-    property bool pooled: false
     readonly property bool shrunk: synced && following && !isPlain && !promoted
-    readonly property int leadAlignment: UiConfig.lyricsAlignment === "start" ? (I18n.isRtl ? Text.AlignRight : Text.AlignLeft) : Text.AlignHCenter
+    readonly property int leadAlignment: Text.AlignHCenter
     // every part is wrapped here, so the height is known when the row is created: a height that settles a frame
     // later moves the rows around it while the view scrolls past. Measuring writes the probe's text, so this is
     // rebuilt from handlers rather than bound.
@@ -98,33 +90,11 @@ Item {
         }
     }
 
-    Behavior on blurShown {
-        enabled: root.animationsEnabled && !root.pooled
-        NumberAnimation {
-            id: blurEase
-            duration: Theme.expressiveDurations.expressiveEffects
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: Theme.expressiveCurves.expressiveEffects
-        }
-    }
-
-    layer.enabled: blurShown > 0
-    layer.effect: MultiEffect {
-        blurEnabled: true
-        blurMax: PlayerMetrics.lyricsBlurMax
-        blur: root.blurShown
-    }
-
     implicitHeight: isPlain ? plainLoader.height + Theme.spacingS * 2 : LyricsModel.rowHeight(item, layouts, breakSize, Theme.spacingS, Theme.spacingXS)
     height: implicitHeight
     Accessible.role: Accessible.StaticText
     Accessible.name: isBreak ? I18n.tr("Instrumental", "track has no lyrics because it is instrumental") : item.text
-    ListView.onPooled: {
-        blurEase.stop();
-        pooled = true;
-    }
     ListView.onReused: {
-        pooled = false;
         lingerTimer.stop();
         fadeTimer.stop();
         lingering = false;

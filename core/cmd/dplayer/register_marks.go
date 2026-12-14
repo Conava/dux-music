@@ -79,7 +79,17 @@ func init() {
 // registerMarkFiles adds the methods; w is nil outside the daemon.
 func registerMarkFiles(r *ipc.Registry, w func() *tagwrite.Writer, libs func() *library.Manager) {
 	r.Topics(tagwrite.Topic)
-	r.Group("marks", func(ctx context.Context, cw *ipc.ConnWriter, req ipc.Request) {
+	r.Group("marks", markFilesHandler(w, libs),
+		ipc.MethodSpec{Name: "marks.setWriteToFiles", Desc: "Also write a local library's ratings and favorites to its files' tags; switching it on writes the existing ones in the background, progress on the markFiles topic",
+			Params: []ipc.ParamSpec{ipc.Req("library", ""), ipc.Req("enabled", "true|false")}},
+		ipc.MethodSpec{Name: "marks.writeFiles", Desc: "Write the existing ratings and favorites of a library to its files, in the background; progress on the markFiles topic",
+			Params: []ipc.ParamSpec{ipc.Req("library", "")}},
+		ipc.MethodSpec{Name: "marks.fileStatus", Desc: "Pending tag writes, the running pass and the files skipped or failed", Read: true},
+	)
+}
+
+func markFilesHandler(w func() *tagwrite.Writer, libs func() *library.Manager) ipc.Handler {
+	return func(ctx context.Context, cw *ipc.ConnWriter, req ipc.Request) {
 		w, libs := w(), libs()
 		if w == nil {
 			cw.RespondError(req.ID, "writing marks to files is not available")
@@ -95,13 +105,19 @@ func registerMarkFiles(r *ipc.Registry, w func() *tagwrite.Writer, libs func() *
 				cw.RespondError(req.ID, "enabled must be true or false")
 				return
 			}
-			if _, err := ipc.Capability[tagwrite.Files](libs, lib, "writing marks to files"); err != nil {
+			f, err := ipc.Capability[tagwrite.Files](libs, lib, "writing marks to files")
+			if err != nil {
 				cw.RespondError(req.ID, err.Error())
 				return
 			}
-			err := libs.SetConfig(ctx, lib, tagwrite.ConfigKey, on)
+			wasOn := tagwrite.Enabled(ctx, libs, lib)
+			err = libs.SetConfig(ctx, lib, tagwrite.ConfigKey, on)
 			if err == nil {
 				libs.PublishChanges(ctx)
+			}
+			// A pass already running keeps going; the switch still succeeds.
+			if err == nil && on && !wasOn && w.Begin(lib) {
+				writeMarkedFiles(ctx, w, f, lib)
 			}
 			ipc.ReplyOK(cw, req.ID, err)
 		case "marks.writeFiles":
@@ -110,33 +126,32 @@ func registerMarkFiles(r *ipc.Registry, w func() *tagwrite.Writer, libs func() *
 			case err != nil:
 			case !tagwrite.Enabled(ctx, libs, lib):
 				err = errors.New("writing marks to files is off for this library")
-			case w.Status().Job != nil:
+			case !w.Begin(lib):
 				err = errors.New("marks are being written already")
 			}
 			if err != nil {
 				cw.RespondError(req.ID, err.Error())
 				return
 			}
-			go func() {
-				items, err := f.MarkedFiles(context.WithoutCancel(ctx))
-				if err != nil {
-					log.Warnf("write marks of %s: %v", lib, err)
-					w.Fail(lib, tagwrite.CodeListFailed, "Couldn't read the library's marked tracks")
-					return
-				}
-				if err := w.WriteAll(lib, items); err != nil {
-					w.Fail(lib, tagwrite.CodeBusy, "Marks are being written already")
-				}
-			}()
+			writeMarkedFiles(ctx, w, f, lib)
 			cw.Respond(req.ID, map[string]bool{"ok": true})
 		}
-	},
-		ipc.MethodSpec{Name: "marks.setWriteToFiles", Desc: "Also write a local library's ratings and favorites to its files' tags; rewrites nothing by itself",
-			Params: []ipc.ParamSpec{ipc.Req("library", ""), ipc.Req("enabled", "true|false")}},
-		ipc.MethodSpec{Name: "marks.writeFiles", Desc: "Write the existing ratings and favorites of a library to its files, in the background; progress on the markFiles topic",
-			Params: []ipc.ParamSpec{ipc.Req("library", "")}},
-		ipc.MethodSpec{Name: "marks.fileStatus", Desc: "Pending tag writes, the running pass and the files skipped or failed", Read: true},
-	)
+	}
+}
+
+// writeMarkedFiles queues every marked file of a library in the background,
+// for the pass that w.Begin reserved.
+func writeMarkedFiles(ctx context.Context, w *tagwrite.Writer, f tagwrite.Files, lib string) {
+	go func() {
+		items, err := f.MarkedFiles(context.WithoutCancel(ctx))
+		if err == nil {
+			err = w.WriteAll(lib, items)
+		}
+		if err != nil {
+			log.Warnf("write marks of %s: %v", lib, err)
+			w.Fail(lib, tagwrite.CodeListFailed, "Couldn't read the library's marked tracks")
+		}
+	}()
 }
 
 // trackMark is the track a marks event changed and which of its marks did;

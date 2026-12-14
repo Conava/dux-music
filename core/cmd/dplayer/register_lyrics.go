@@ -75,7 +75,6 @@ func init() {
 				Libraries: d.Libraries, Publish: d.Bus.Publish, HasSubscriber: d.Bus.HasSubscriber,
 				Enabled:     func() bool { return d.Settings.Get().Lyrics },
 				AudioTiming: func() bool { return d.Settings.Get().LyricsAudioTiming },
-				Keep:        func() bool { return d.Settings.Get().LyricsForDownloads },
 				HasCopy:     d.Libraries.HasCopy,
 				AudioFile:   d.Libraries.AudioFile,
 				Decode: func(ctx context.Context, path string, read func(io.Reader) error) error {
@@ -110,7 +109,7 @@ func init() {
 			}, player.TopicStatus, player.TopicQueue)
 			// On its own listener, so a download never waits for lyrics.
 			d.Bus.On(d.Ctx, func(_ string, data any) {
-				svc.Stored(d.Ctx, data.(source.Track), d.Settings.Get().LyricsForDownloads)
+				svc.Stored(d.Ctx, data.(source.Track))
 			}, cache.TopicStored)
 			d.Bus.On(d.Ctx, func(string, any) { svc.SettingsChanged() }, ipc.TopicSettings)
 			return nil

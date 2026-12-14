@@ -64,23 +64,20 @@ func TestUpcoming(t *testing.T) {
 // yes, 4 guess no.
 func TestPrefetchCountOnMeteredConnections(t *testing.T) {
 	tests := []struct {
-		tracks    int
 		onMetered bool
 		nm        uint32
 		want      int
 	}{
-		{1, false, 0, 1},
-		{2, false, 1, 0},
-		{2, false, 2, 2},
-		{3, false, 3, 0},
-		{3, false, 4, 3},
-		{2, true, 1, 2},
-		{2, true, 3, 2},
-		{0, true, 2, 0},
-		{9, false, 2, maxPrefetch},
+		{false, 0, 1},
+		{false, 1, 0},
+		{false, 2, 1},
+		{false, 3, 0},
+		{false, 4, 1},
+		{true, 1, 1},
+		{true, 3, 1},
 	}
 	for _, tt := range tests {
-		assert.Equal(t, tt.want, prefetchCount(tt.tracks, tt.onMetered, library.Metered(tt.nm)), "%+v", tt)
+		assert.Equal(t, tt.want, prefetchCount(tt.onMetered, library.Metered(tt.nm)), "%+v", tt)
 	}
 }
 
@@ -144,30 +141,30 @@ func (e *env) hits(id string) int {
 	return e.cat.hits[id]
 }
 
-// The buffer follows the queue: the next tracks are downloaded, the current
+// The buffer follows the queue: the next track is downloaded, the current
 // one keeps its copy, and whatever leaves the window is deleted.
 func TestPrefetchFollowsTheQueue(t *testing.T) {
 	e, ctx := pf(t)
-	e.c.SetPrefetch(ctx, 2, false)
+	e.c.SetPrefetch(ctx, false)
 	q := queueOf(e.lib, player.RepeatOff, "a", "b", "c", "d")
 
 	e.at(ctx, player.StateStopped, 0, q)
 	assert.Empty(t, e.ahead(), "nothing is fetched while nothing plays")
 
 	e.at(ctx, player.StatePlaying, 0, q)
-	assert.Equal(t, []string{"b", "c"}, e.ahead())
-	e.buffer(t, "b", "c")
+	assert.Equal(t, []string{"b"}, e.ahead())
+	e.buffer(t, "b")
 	st, err := e.m.Stream(ctx, source.Ref{Library: e.lib, ID: "b"})
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(st.URL, filepath.Join(e.c.cfg.Dir, prefetchDir)), "the next track plays from its copy")
 
 	e.at(ctx, player.StatePlaying, 1, q)
-	e.buffer(t, "b", "c", "d")
+	e.buffer(t, "b", "c")
 
 	assert.Zero(t, e.hits("a"), "the track playing first streams")
 
 	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "d", "c", "a"))
-	e.buffer(t, "d", "c", "a")
+	e.buffer(t, "c")
 
 	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "c", "b"))
 	e.buffer(t, "c", "b")
@@ -181,7 +178,7 @@ func TestPrefetchFollowsTheQueue(t *testing.T) {
 // A download that leaves the window stops, and the next one starts.
 func TestPrefetchCancelsWhatLeavesTheWindow(t *testing.T) {
 	e, ctx := pf(t)
-	e.c.SetPrefetch(ctx, 1, false)
+	e.c.SetPrefetch(ctx, false)
 	e.cat.mu.Lock()
 	e.cat.hold["slow"] = make(chan struct{})
 	e.cat.mu.Unlock()
@@ -194,25 +191,12 @@ func TestPrefetchCancelsWhatLeavesTheWindow(t *testing.T) {
 	assert.Nil(t, e.c.buffered(source.Ref{Library: e.lib, ID: "slow"}))
 }
 
-// Turning prefetch on while a track plays starts it; the playing track
-// itself streams.
-func TestPrefetchSettingAppliesLive(t *testing.T) {
-	e, ctx := pf(t)
-	e.c.SetPrefetch(ctx, 0, false)
-	q := queueOf(e.lib, player.RepeatOff, "a", "b")
-	e.at(ctx, player.StatePlaying, 0, q)
-	assert.Empty(t, e.ahead())
-	e.c.SetPrefetch(ctx, 1, false)
-	e.buffer(t, "b")
-	assert.Zero(t, e.hits("a"))
-}
-
 // A metered connection stops prefetching unless the user allowed it.
 func TestPrefetchOnMetered(t *testing.T) {
 	e, ctx := pf(t)
 	var onChange func(bool)
 	e.c.cfg.WatchMetered = func(_ context.Context, f func(bool)) bool { onChange = f; return true }
-	e.c.SetPrefetch(ctx, 1, false)
+	e.c.SetPrefetch(ctx, false)
 	q := queueOf(e.lib, player.RepeatOff, "a", "b")
 	e.at(ctx, player.StatePlaying, 0, q)
 	assert.Empty(t, e.ahead())
@@ -220,7 +204,7 @@ func TestPrefetchOnMetered(t *testing.T) {
 	e.buffer(t, "b")
 	onChange(true)
 	e.buffer(t)
-	e.c.SetPrefetch(ctx, 1, true)
+	e.c.SetPrefetch(ctx, true)
 	e.buffer(t, "b")
 }
 
@@ -230,7 +214,7 @@ func TestPrefetchedCopyGoesToTheCache(t *testing.T) {
 	e, ctx := pf(t)
 	e.setRules(t, album("A1"))
 	e.c.Sync(ctx, e.lib, all)
-	e.c.SetPrefetch(ctx, 1, false)
+	e.c.SetPrefetch(ctx, false)
 	q := queueOf(e.lib, player.RepeatOff, "x", "a", "y")
 	e.at(ctx, player.StatePlaying, 0, q)
 	e.buffer(t, "a")
@@ -263,7 +247,7 @@ func TestProbeWaitsForThePrefetch(t *testing.T) {
 	e.cat.audio = map[string]string{"b": file}
 	e.cat.hold["b"] = make(chan struct{})
 	e.cat.mu.Unlock()
-	e.c.SetPrefetch(ctx, 1, false)
+	e.c.SetPrefetch(ctx, false)
 	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "b"))
 	require.Eventually(t, func() bool { return e.hits("b") == 1 }, 10*time.Second, 5*time.Millisecond)
 
@@ -289,7 +273,7 @@ func TestProbeWaitsForThePrefetch(t *testing.T) {
 // download stops instead of fetching the track a second time.
 func TestPrefetchStopsWhenItsTrackStarts(t *testing.T) {
 	e, ctx := pf(t)
-	e.c.SetPrefetch(ctx, 1, false)
+	e.c.SetPrefetch(ctx, false)
 	e.cat.mu.Lock()
 	e.cat.hold["b"] = make(chan struct{})
 	e.cat.mu.Unlock()
@@ -305,7 +289,7 @@ func TestPrefetchStopsWhenItsTrackStarts(t *testing.T) {
 // While casting nothing is prefetched; taking playback back resumes it.
 func TestNoPrefetchWhileCasting(t *testing.T) {
 	e, ctx := pf(t)
-	e.c.SetPrefetch(ctx, 1, false)
+	e.c.SetPrefetch(ctx, false)
 	q := queueOf(e.lib, player.RepeatOff, "a", "b")
 	e.c.QueueChanged(ctx, q)
 	st := player.Status{State: player.StatePlaying, Track: &q.Items[0].Track, Casting: true}
@@ -332,7 +316,7 @@ func TestProbeAfterAFailedPrefetch(t *testing.T) {
 	e.cat.audio = map[string]string{"b": file}
 	e.cat.broken["b"] = 1
 	e.cat.mu.Unlock()
-	e.c.SetPrefetch(ctx, 1, false)
+	e.c.SetPrefetch(ctx, false)
 	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "b"))
 	require.Eventually(t, func() bool {
 		e.c.mu.Lock()

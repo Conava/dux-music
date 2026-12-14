@@ -1742,19 +1742,16 @@ func newShuffler(p []shuffle.Pool) *shuffle.Shuffler {
 // ShuffleSource resolves `dplayer shuffle`: every library's tracks, all
 // favorites, one library, or one server playlist by name.
 func (m *Manager) ShuffleSource(ctx context.Context, from, name string) (Shuffle, error) {
-	return m.shuffleSource(ctx, from, name, nil)
+	return m.shuffleSource(ctx, from, name)
 }
 
-// shuffleSource leaves the skipped libraries out of "tracks" before sizing
-// the pools, so a skipped server is never asked for its count.
-func (m *Manager) shuffleSource(ctx context.Context, from, name string, skip []string) (Shuffle, error) {
+func (m *Manager) shuffleSource(ctx context.Context, from, name string) (Shuffle, error) {
 	switch from {
 	case "tracks":
 		srcs, err := m.Working(ctx)
 		if err != nil {
 			return Shuffle{}, err
 		}
-		srcs = slices.DeleteFunc(slices.Clone(srcs), func(s source.Source) bool { return slices.Contains(skip, s.Library().ID) })
 		return Shuffle{Feed: newShuffler(pools(ctx, srcs)), Origin: player.Origin{Kind: "tracks", Name: "All tracks"}}, nil
 	case "favorites":
 		// Favorites are listed in full, so shuffling their union is already
@@ -1801,13 +1798,9 @@ func (m *Manager) shuffleSource(ctx context.Context, from, name string, skip []s
 // PickSource is ShuffleSource with picks applied to a shuffle over whole
 // libraries. A fixed list stays as the user chose it.
 func (m *Manager) PickSource(ctx context.Context, from, name string, picks shuffle.Picks) (Shuffle, error) {
-	sh, err := m.shuffleSource(ctx, from, name, picks.Skip.Libraries)
+	sh, err := m.shuffleSource(ctx, from, name)
 	if err != nil || sh.Feed == nil {
 		return sh, err
-	}
-	// Naming a library asks for its tracks, whatever the rule says.
-	if from == "library" {
-		picks.Skip.Libraries = slices.DeleteFunc(slices.Clone(picks.Skip.Libraries), func(id string) bool { return id == sh.Origin.Library })
 	}
 	sh.Feed = picks.Apply(sh.Feed, func(ctx context.Context, t source.Track) ([]source.Track, error) {
 		b, err := m.Browser(ctx, t.Library)

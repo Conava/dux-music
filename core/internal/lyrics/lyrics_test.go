@@ -789,22 +789,23 @@ func (c countingLib) Lyrics(ctx context.Context, id string) (*duxlyrics.Lyrics, 
 	return c.serverLib.Lyrics(ctx, id)
 }
 
-// The current track's lyrics are looked up after a download only when they
-// are kept or someone watches.
-func TestStoredLooksUpTheCurrentTrackOnlyWhenWanted(t *testing.T) {
+// A downloaded track's lyrics are looked up, also while nobody watches; with
+// lyrics off nothing is asked.
+func TestStoredLooksUpAndKeepsLyrics(t *testing.T) {
 	var asked atomic.Int32
-	watching := false
-	s := quietService(t, t.TempDir(), func(string, any) {}, nil)
+	on := false
+	s := quietService(t, t.TempDir(), func(string, any) {}, &on)
 	s.cfg.Libraries = libs{"srv": countingLib{asked: &asked}}
-	s.cfg.HasSubscriber = func(string) bool { return watching }
+	s.cfg.HasSubscriber = func(string) bool { return false }
 	track := source.Track{Library: "srv", ID: "song", Title: "t", Artist: "a"}
 	s.track = &track
 
-	s.Stored(context.Background(), track, false)
-	assert.Zero(t, asked.Load(), "kept off and nobody watching")
+	s.Stored(context.Background(), track)
+	assert.Zero(t, asked.Load(), "lyrics off")
 
-	s.Stored(context.Background(), track, true)
-	assert.NotZero(t, asked.Load(), "kept lyrics are looked up")
+	on = true
+	s.Stored(context.Background(), track)
+	assert.NotZero(t, asked.Load(), "a downloaded track's lyrics are looked up")
 }
 
 func TestOldMeasuredShiftsArePruned(t *testing.T) {
@@ -844,11 +845,10 @@ func TestKeptLyricsSurviveTheAgePrune(t *testing.T) {
 	assert.WithinDuration(t, time.Now(), info.ModTime(), time.Minute)
 }
 
-// A track that stops being kept, or lyrics going off, leaves no kept folder.
+// A track no longer on this device, or lyrics going off, leaves no kept folder.
 func TestKeptFoldersAreCleaned(t *testing.T) {
-	on, kept := true, true
+	on := true
 	s := quietService(t, t.TempDir(), func(string, any) {}, &on)
-	s.cfg.Keep = func() bool { return kept }
 	ref := source.Ref{Library: "srv", ID: "1"}
 	link := func() {
 		entry := filepath.Join(s.cacheDir(), "ab", "abc.json")
@@ -861,16 +861,7 @@ func TestKeptFoldersAreCleaned(t *testing.T) {
 	link()
 	s.refreshKept()
 	assert.Equal(t, 1, folders())
-	s.unkeep(ref)
-	assert.Equal(t, 0, folders())
 
-	link()
-	kept = false
-	s.refreshKept()
-	assert.Equal(t, 0, folders())
-
-	kept = true
-	link()
 	on = false
 	s.refreshKept()
 	assert.Equal(t, 0, folders())

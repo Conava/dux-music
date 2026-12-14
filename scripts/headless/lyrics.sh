@@ -323,10 +323,6 @@ fact "Escape closes the menu" "$(lyrics_menu 'd["open"]')" False
 dp lyrics offset 0 >/dev/null
 pointer m $((x + w - 20)) $((y + h / 2))
 
-ui lyricsDisplay alignment start
-at 9 material-start-aligned
-at 25 material-start-gap
-ui lyricsDisplay alignment center
 ui lyricsDisplay wordSync false
 at 9 material-no-word-sync
 ui lyricsDisplay wordSync true
@@ -353,6 +349,4 @@ sleep 2
 dp pause >/dev/null
 expand true
 at 3 bento-duet
-ui lyricsDisplay backgroundVocals false
-at 3.1 bento-duet-no-background
 ! grep -q FAIL "$W/out/facts.txt"

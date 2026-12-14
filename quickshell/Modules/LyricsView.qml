@@ -36,11 +36,10 @@ FocusScope {
     readonly property bool unsynced: ready && !controller.synced
     readonly property bool showFollow: ready && controller.synced && !following
     readonly property bool animationsEnabled: Theme.animationsEnabled
-    readonly property bool blurLines: UiConfig.lyricsBlurLines && controller.synced && following
     readonly property bool playing: controller.playing
     readonly property real sampleTime: controller.sampleTime
     readonly property string trackKey: controller.trackKey
-    readonly property var items: controller.synced ? LyricsModel.buildItems(controller.lines, PlayerMetrics.lyricsBreakGap, UiConfig.lyricsBackgroundVocals) : LyricsModel.plainItems(controller.plainLines)
+    readonly property var items: controller.synced ? LyricsModel.buildItems(controller.lines, PlayerMetrics.lyricsBreakGap) : LyricsModel.plainItems(controller.plainLines)
     readonly property int trackedCentre: controller.synced ? LyricsModel.centreItem(items, sampleTime, controller.followIndex) : -1
     // only a word sweep or a break moves between the controller's cue ticks
     readonly property bool needsClock: {
@@ -381,7 +380,6 @@ FocusScope {
                 return line.index < root.centreItem ? Infinity : -1;
             }
             promoted: root.controller.synced && index === root.centreItem
-            blurLevel: root.blurLines ? Math.min(2, Math.max(0, Math.abs(index - root.centreItem) - 1)) : 0
             synced: root.controller.synced
             following: root.following
             playing: root.playing

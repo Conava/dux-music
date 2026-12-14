@@ -127,25 +127,15 @@ Item {
         addSheet.opened = true;
     }
 
-    // Follows the removing setting. The removal waits for the Undo toast; meanwhile the rule is hidden.
+    // The removal waits for the Undo toast; meanwhile the rule is hidden.
     function removeRule(rule) {
         const label = ruleLabel(rule);
         const library = rule.library ?? "";
-        const run = () => {
-            SettingsService.hideRule(library, rule.key, true);
-            Router.offerUndo(I18n.tr("Removed %1", "toast after removing an offline rule, %1 is the rule").arg(label), () => SettingsService.hideRule(library, rule.key, false), done => SettingsService.removeCacheRule(library, rule.kind, rule.id, () => {
-                    SettingsService.hideRule(library, rule.key, false);
-                    done?.();
-                }));
-        };
-        // Router.askRemove would ask in the main window
-        if (UiConfig.removeMode !== "confirm") {
-            run();
-            return;
-        }
-        removeRuleDialog.run = run;
-        removeRuleDialog.title = I18n.tr("Remove %1?", "remove offline rule confirmation title, %1 is the rule").arg(label);
-        removeRuleDialog.ask();
+        SettingsService.hideRule(library, rule.key, true);
+        Router.offerUndo(I18n.tr("Removed %1", "toast after removing an offline rule, %1 is the rule").arg(label), () => SettingsService.hideRule(library, rule.key, false), done => SettingsService.removeCacheRule(library, rule.kind, rule.id, () => {
+                SettingsService.hideRule(library, rule.key, false);
+                done?.();
+            }));
     }
 
     function openSubView(id, quiet) {
@@ -240,22 +230,9 @@ Item {
                 onSliderDragFinished: finalValue => SettingsService.setCacheLimit(finalValue * root.gigabyte / 1e6)
             }
 
-            SettingsButtonGroupRow {
-                text: I18n.tr("Download upcoming tracks", "offline setting: how many of the next server tracks download ahead")
-                keywords: "cache prefetch"
-                model: [I18n.tr("Off", "option that turns something off"), "1", "2", "3"]
-                currentIndex: SettingsService.settings.prefetchTracks
-                onSelectionChanged: (index, selected) => {
-                    if (selected)
-                        SettingsService.setSetting("prefetchTracks", index);
-                }
-            }
-
             SettingsToggleRow {
                 text: I18n.tr("Download on metered connections", "offline setting: keep downloading upcoming tracks on a metered connection")
                 keywords: "cache mobile data"
-                description: enabled ? "" : I18n.tr("Available when Download upcoming tracks is on.", "why the metered connections setting is unavailable")
-                enabled: SettingsService.settings.prefetchTracks > 0
                 checked: SettingsService.settings.prefetchOnMetered
                 onToggled: value => SettingsService.setSetting("prefetchOnMetered", value)
             }
@@ -440,15 +417,6 @@ Item {
         interval: root.revealPollInterval
         repeat: true
         onTriggered: root.revealCard()
-    }
-
-    ConfirmDialog {
-        id: removeRuleDialog
-        property var run: null
-        host: root
-        supportingText: I18n.tr("Tracks kept by other rules stay downloaded.", "remove offline rule confirmation")
-        confirmText: I18n.tr("Remove", "button that removes an item")
-        onConfirmed: run?.()
     }
 
     PickerSheet {

@@ -210,30 +210,21 @@ Column {
         }
 
         SettingsRow {
-            visible: root.library?.writeMarks ?? false
-            title: I18n.tr("Write existing ratings now", "local library action")
-            subtitle: {
-                if (root.marksJob) {
-                    const progress = I18n.tr("Writing… %1 of %2", "progress of writing ratings to files").arg(root.marksJob.done).arg(root.marksJob.total);
-                    return SettingsService.markFiles.waiting ? Phrases.join(progress, I18n.tr("The current track is written when the next one starts", "why writing ratings to files waits")) : progress;
-                }
+            visible: (root.library?.writeMarks ?? false) && (root.marksJob || root.marksFailed || root.marksDone)
+            searchable: false
+            title: {
+                // a pass still listing the library has no total yet
+                if (root.marksJob?.total === 0)
+                    return I18n.tr("Writing…", "writing ratings to files, before the file count is known");
+                if (root.marksJob)
+                    return I18n.tr("Writing… %1 of %2", "progress of writing ratings to files").arg(root.marksJob.done).arg(root.marksJob.total);
                 if (root.marksFailed)
                     return Phrases.reason(root.marksFailed.code, root.marksFailed.reason);
                 if (root.marksDone)
                     return root.marksDone.failed > 0 ? I18n.tr("%1 files written, %2 failed", "ratings written to files").arg(root.marksDone.written).arg(root.marksDone.failed) : I18n.tr("%1 files written", "ratings written to files").arg(root.marksDone.written);
-                return I18n.tr("Writes ratings and favorites set earlier.", "local library action description");
+                return "";
             }
-            subtitleColor: root.marksFailed && !root.marksJob ? Theme.error : Theme.surfaceVariantText
-
-            DButton {
-                anchors.verticalCenter: parent.verticalCenter
-                text: I18n.tr("Write", "button that writes ratings to files")
-                backgroundColor: Theme.secondaryContainer
-                textColor: Theme.onSecondaryContainer
-                busy: root.marksJob !== null
-                enabled: !SettingsService.markFiles.job
-                onClicked: SettingsService.writeMarksNow(root.libraryId)
-            }
+            subtitle: root.marksJob && SettingsService.markFiles.waiting ? I18n.tr("The current track is written when the next one starts", "why writing ratings to files waits") : ""
         }
 
         Repeater {

@@ -447,7 +447,6 @@ func TestTopUp(t *testing.T) {
 		}, &calls
 	}
 	queued := map[source.Ref]bool{{Library: "L", ID: "f0"}: true}
-	skip := func(t source.Track) bool { return t.ID == "f1" }
 
 	tests := []struct {
 		name      string
@@ -458,18 +457,17 @@ func TestTopUp(t *testing.T) {
 		{"exactly 1", 1, 100, 1, 1},
 		{"exactly 5", 5, 100, 2, 5},
 		{"exactly 25", 25, 100, 3, 25},
-		{"fewer when the feed runs dry", 25, 10, 1, 8},
+		{"fewer when the feed runs dry", 25, 10, 1, 9},
 		{"a feed of only duplicates ends", 5, 2, 1_000_000, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			next, calls := feed(tt.size, tt.dup)
-			got, err := TopUp(context.Background(), tt.n, next, queued, skip)
+			got, err := TopUp(context.Background(), tt.n, next, queued)
 			require.NoError(t, err)
 			assert.Len(t, got, tt.want)
 			assert.Len(t, uniq(got), tt.want)
 			assert.False(t, uniq(got)[source.Ref{Library: "L", ID: "f0"}])
-			assert.False(t, uniq(got)[source.Ref{Library: "L", ID: "f1"}])
 			assert.LessOrEqual(t, *calls, maxRounds)
 		})
 	}

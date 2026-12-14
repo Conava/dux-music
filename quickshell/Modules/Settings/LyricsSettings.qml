@@ -41,15 +41,6 @@ SettingsPage {
         }
 
         SettingsToggleRow {
-            text: I18n.tr("Lyrics for downloaded tracks", "lyrics setting")
-            keywords: "offline cache"
-            description: I18n.tr("Looks up lyrics when a track is downloaded.", "lyrics setting description")
-            enabled: SettingsService.settings.lyrics
-            checked: SettingsService.settings.lyricsForDownloads
-            onToggled: value => SettingsService.setSetting("lyricsForDownloads", value)
-        }
-
-        SettingsToggleRow {
             text: I18n.tr("Match timing to the audio", "lyrics setting")
             keywords: "sync offset delay early late"
             description: SettingsService.ffmpeg ? I18n.tr("Adjusts word-by-word lyrics to the singing in tracks stored on this device.", "lyrics setting description") : I18n.tr("Requires ffmpeg to read the audio.", "why the lyrics audio timing setting is unavailable")
@@ -76,20 +67,6 @@ SettingsPage {
             }
         }
 
-        SettingsButtonGroupRow {
-            text: I18n.tr("Alignment", "lyrics setting")
-            keywords: "center left right"
-            description: I18n.tr("Duet singers keep their own side.", "lyrics setting description")
-            model: [I18n.tr("Center", "lyrics alignment"), I18n.tr("Start", "lyrics alignment")]
-            currentIndex: UiConfig.lyricsAlignment === "start" ? 1 : 0
-            onSelectionChanged: (index, selected) => {
-                if (selected)
-                    UiConfig.setLyricsDisplay({
-                        "alignment": index === 1 ? "start" : "center"
-                    });
-            }
-        }
-
         SettingsToggleRow {
             text: I18n.tr("Word by word", "lyrics setting")
             keywords: "karaoke synced"
@@ -97,23 +74,6 @@ SettingsPage {
             checked: UiConfig.lyricsWordSync
             onToggled: value => UiConfig.setLyricsDisplay({
                     "wordSync": value
-                })
-        }
-
-        SettingsToggleRow {
-            text: I18n.tr("Blur other lines", "lyrics setting")
-            keywords: "focus current line"
-            checked: UiConfig.lyricsBlurLines
-            onToggled: value => UiConfig.setLyricsDisplay({
-                    "blurLines": value
-                })
-        }
-
-        SettingsToggleRow {
-            text: I18n.tr("Background vocals", "lyrics setting")
-            checked: UiConfig.lyricsBackgroundVocals
-            onToggled: value => UiConfig.setLyricsDisplay({
-                    "backgroundVocals": value
                 })
         }
     }

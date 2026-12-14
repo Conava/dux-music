@@ -106,24 +106,23 @@ func (q *Queue) origIndex(uid uint64) int {
 }
 
 // Add appends tracks the user picked (marked Added), or inserts them after
-// the current item when next is set: with inOrder after the run of earlier
-// Play next items that directly follows it, otherwise right after it. An
-// empty queue selects the first added item.
-func (q *Queue) Add(tracks []source.Track, next, inOrder bool) {
-	q.add(tracks, next, inOrder, true)
+// the current item when next is set, behind the run of earlier Play next
+// items that directly follows it. An empty queue selects the first added item.
+func (q *Queue) Add(tracks []source.Track, next bool) {
+	q.add(tracks, next, true)
 }
 
-func (q *Queue) add(tracks []source.Track, next, inOrder, byHand bool) {
+func (q *Queue) add(tracks []source.Track, next, byHand bool) {
 	next = next && q.cur >= 0
 	at, oat := len(q.items), len(q.orig)
 	if next {
 		at = q.cur + 1
-		for inOrder && at < len(q.items) && q.items[at].Next {
+		for at < len(q.items) && q.items[at].Next {
 			at++
 		}
 		if q.orig != nil {
 			oat = q.origIndex(q.items[q.cur].UID) + 1
-			for inOrder && oat < len(q.orig) && q.isNext(q.orig[oat]) {
+			for oat < len(q.orig) && q.isNext(q.orig[oat]) {
 				oat++
 			}
 		}
@@ -209,7 +208,7 @@ func (q *Queue) Grow(before, after []source.Track) {
 	if q.cur >= 0 {
 		q.cur += len(items)
 	}
-	q.add(after, false, false, false)
+	q.add(after, false, false)
 	q.origin.Modified = modified
 }
 
@@ -217,7 +216,7 @@ func (q *Queue) Grow(before, after []source.Track) {
 // origin stays unmodified.
 func (q *Queue) Extend(tracks []source.Track) {
 	modified := q.origin.Modified
-	q.add(tracks, false, false, false)
+	q.add(tracks, false, false)
 	q.origin.Modified = modified
 }
 

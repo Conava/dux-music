@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -30,27 +31,19 @@ import (
 const FileName = "settings.json"
 
 type Settings struct {
-	PreviousThreshold  float64 `json:"previousThreshold"`
-	AllowVolumeBoost   bool    `json:"allowVolumeBoost"`
-	GaplessMode        string  `json:"gaplessMode"`
-	ReplayGainMode     string  `json:"replayGainMode"`
-	KeepPlayingOnClose bool    `json:"keepPlayingOnClose"`
+	AllowVolumeBoost   bool   `json:"allowVolumeBoost"`
+	GaplessMode        string `json:"gaplessMode"`
+	ReplayGainMode     string `json:"replayGainMode"`
+	KeepPlayingOnClose bool   `json:"keepPlayingOnClose"`
 	// Speed is the playback rate, pitch kept.
 	Speed        float64   `json:"speed"`
 	Equalizer    Equalizer `json:"equalizer"`
 	Crossfade    Crossfade `json:"crossfade"`
 	AutoContinue string    `json:"autoContinue"`
-	// PlayNextOrder is where Play next puts tracks: after earlier Play next
-	// picks ("added") or right after the current track ("newest").
-	PlayNextOrder string `json:"playNextOrder"`
 	// SimilarTracks is how far similar continue strays from the session.
 	SimilarTracks string `json:"similarTracks"`
-	// ContinueTracks is how many tracks one continue adds, 1-50.
-	ContinueTracks int `json:"continueTracks"`
 	// ShuffleMode is what shuffle reorders: "tracks" or whole "albums".
 	ShuffleMode string `json:"shuffleMode"`
-	// SkipRules apply to what the daemon picks by itself.
-	SkipRules shuffle.SkipRules `json:"skipRules"`
 	// HistoryMonths is how long plays are kept; 0 keeps them forever.
 	HistoryMonths int `json:"historyMonths"`
 	// MpvIdleExit is how many minutes mpv stays with nothing playing; 0
@@ -62,14 +55,11 @@ type Settings struct {
 	// VolumeTarget is what the volume controls drive: the player ("app") or
 	// the default output ("system").
 	VolumeTarget string `json:"volumeTarget"`
-	// SkipSilenceStart and SkipSilenceEnd skip a track's leading and
-	// trailing silence; measuring it needs ffmpeg.
-	SkipSilenceStart bool `json:"skipSilenceStart"`
-	SkipSilenceEnd   bool `json:"skipSilenceEnd"`
+	// SkipSilence skips a track's leading and trailing silence; measuring it
+	// needs ffmpeg.
+	SkipSilence bool `json:"skipSilence"`
 	// Lyrics turns lookups on; off, no lyrics provider is contacted.
 	Lyrics bool `json:"lyrics"`
-	// LyricsForDownloads also finds lyrics for tracks kept on this device.
-	LyricsForDownloads bool `json:"lyricsForDownloads"`
 	// LyricsAudioTiming fits word timing to the audio of tracks on this device.
 	LyricsAudioTiming bool `json:"lyricsAudioTiming"`
 	// DiscordPresence shows the playing track in Discord.
@@ -80,20 +70,26 @@ type Settings struct {
 	DiscordLargeText string `json:"discordLargeText"`
 	// DiscordCover looks the album cover up online for the card instead of the logo.
 	DiscordCover bool `json:"discordCover"`
-	// PrefetchTracks is how many upcoming server tracks are downloaded
-	// ahead, 0-3; PrefetchOnMetered keeps doing it on a metered connection.
-	PrefetchTracks    int  `json:"prefetchTracks"`
+	// PrefetchOnMetered keeps downloading upcoming server tracks ahead on a
+	// metered connection.
 	PrefetchOnMetered bool `json:"prefetchOnMetered"`
 }
+
+// retired lists keys older versions wrote that no setting reads any more.
+// They load without a warning, change nothing and leave the file at the next write.
+var retired = []string{"skipRules", "previousThreshold", "playNextOrder", "continueTracks", "skipSilenceStart",
+	"skipSilenceEnd", "prefetchTracks", "lyricsForDownloads"}
+
+// retiredNested lists retired keys inside an object setting.
+var retiredNested = map[string][]string{"crossfade": {"albumGapless"}}
+
+// objectKeys are the fields an object setting takes. Set refuses others; a
+// file may hold more from a newer version, which load as if absent.
+var objectKeys = map[string][]string{"crossfade": {"enabled", "seconds"}}
 
 const (
 	shuffleTracks = "tracks"
 	shuffleAlbums = "albums"
-)
-
-const (
-	playNextAdded  = "added"
-	playNextNewest = "newest"
 )
 
 // defaultMpvIdleExit frees mpv's memory between listening sessions.
@@ -112,12 +108,11 @@ type Equalizer struct {
 
 const maxBandGain = 12
 
-// Crossfade blends each track into the next over Seconds. With AlbumGapless,
-// consecutive tracks of one album play gapless instead.
+// Crossfade blends each track into the next over Seconds. Consecutive tracks
+// of one album play gapless instead.
 type Crossfade struct {
-	Enabled      bool    `json:"enabled"`
-	Seconds      float64 `json:"seconds"`
-	AlbumGapless bool    `json:"albumGapless"`
+	Enabled bool    `json:"enabled"`
+	Seconds float64 `json:"seconds"`
 }
 
 const minCrossfade, maxCrossfade = 1, 12
@@ -137,26 +132,21 @@ var Presets = map[string][10]float64{
 
 func Defaults() Settings {
 	return Settings{
-		PreviousThreshold:  5,
 		GaplessMode:        "weak",
 		ReplayGainMode:     "track",
 		KeepPlayingOnClose: true,
 		Speed:              1,
 		Equalizer:          Equalizer{Preset: "flat"},
-		Crossfade:          Crossfade{Seconds: 5, AlbumGapless: true},
+		Crossfade:          Crossfade{Seconds: 5},
 		AutoContinue:       player.ContinueOff,
-		PlayNextOrder:      playNextAdded,
 		SimilarTracks:      string(similar.Balanced),
-		ContinueTracks:     5,
 		ShuffleMode:        shuffleTracks,
 		HistoryMonths:      12,
 		MpvIdleExit:        defaultMpvIdleExit,
 		ArtistInfoOnline:   true,
 		ShowTrayIcon:       true,
 		VolumeTarget:       player.VolumeApp,
-		PrefetchTracks:     1,
 		Lyrics:             true,
-		LyricsForDownloads: true,
 		LyricsAudioTiming:  true,
 		DiscordDetails:     "%title%",
 		DiscordState:       "[by %artist%]",
@@ -166,12 +156,12 @@ func Defaults() Settings {
 
 // Picks is how a shuffle over whole libraries chooses.
 func (s Settings) Picks() shuffle.Picks {
-	return shuffle.Picks{Albums: s.ShuffleMode == shuffleAlbums, Skip: s.SkipRules}
+	return shuffle.Picks{Albums: s.ShuffleMode == shuffleAlbums}
 }
 
 // PlayerOptions maps the settings onto what the player hands to mpv.
 func (s Settings) PlayerOptions() player.Options {
-	o := player.Options{PreviousThreshold: s.PreviousThreshold, VolumeMax: 100, Gapless: s.GaplessMode, ReplayGain: s.ReplayGainMode}
+	o := player.Options{VolumeMax: 100, Gapless: s.GaplessMode, ReplayGain: s.ReplayGainMode}
 	if s.AllowVolumeBoost {
 		o.VolumeMax = 130
 	}
@@ -180,14 +170,12 @@ func (s Settings) PlayerOptions() player.Options {
 	}
 	o.Speed, o.AutoContinue = s.Speed, s.AutoContinue
 	o.ShuffleAlbums = s.ShuffleMode == shuffleAlbums
-	o.PlayNextInOrder = s.PlayNextOrder != playNextNewest
 	if s.Crossfade.Enabled {
 		o.Crossfade = s.Crossfade.Seconds
 	}
-	o.AlbumGapless = s.Crossfade.AlbumGapless
 	o.IdleExit = time.Duration(s.MpvIdleExit) * time.Minute
 	o.VolumeTarget = s.VolumeTarget
-	o.SkipSilenceStart, o.SkipSilenceEnd = s.SkipSilenceStart, s.SkipSilenceEnd
+	o.SkipSilence = s.SkipSilence
 	return o
 }
 
@@ -214,10 +202,16 @@ func Open(configDir string) (*Store, error) {
 		return nil, fmt.Errorf("%s: %w", s.path, err)
 	}
 	for k, v := range s.raw {
+		if slices.Contains(retired, k) {
+			continue
+		}
 		var val any
 		if err := json.Unmarshal(v, &val); err != nil {
 			log.Warnf("settings: ignoring %s: %v", k, err)
 			continue
+		}
+		if m, ok := val.(map[string]any); ok && objectKeys[k] != nil {
+			maps.DeleteFunc(m, func(f string, _ any) bool { return !slices.Contains(objectKeys[k], f) })
 		}
 		next, err := apply(s.cur, k, val)
 		if err != nil {
@@ -227,7 +221,23 @@ func Open(configDir string) (*Store, error) {
 		}
 		s.cur = next
 	}
+	s.cur.SkipSilence = s.skipSilence()
 	return s, nil
+}
+
+// skipSilence is the saved skipSilence, or on when either of the two switches
+// it replaced, skipSilenceStart and skipSilenceEnd, was on.
+func (s *Store) skipSilence() bool {
+	if _, ok := s.raw["skipSilence"]; ok {
+		return s.cur.SkipSilence
+	}
+	for _, k := range []string{"skipSilenceStart", "skipSilenceEnd"} {
+		var on bool
+		if json.Unmarshal(s.raw[k], &on) == nil && on {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Store) Get() Settings {
@@ -250,7 +260,9 @@ func (s *Store) Set(changes map[string]any) (Settings, error) {
 	}
 	raw := make(map[string]json.RawMessage, len(s.raw))
 	for k, v := range s.raw {
-		raw[k] = v
+		if !slices.Contains(retired, k) {
+			raw[k] = dropKeys(v, retiredNested[k])
+		}
 	}
 	known, err := json.Marshal(next)
 	if err != nil {
@@ -274,6 +286,22 @@ func (s *Store) Set(changes map[string]any) (Settings, error) {
 	return next, nil
 }
 
+// dropKeys removes keys from a JSON object; anything else stays as it is.
+func dropKeys(v json.RawMessage, keys []string) json.RawMessage {
+	var fields map[string]json.RawMessage
+	if len(keys) == 0 || json.Unmarshal(v, &fields) != nil || fields == nil {
+		return v
+	}
+	for _, k := range keys {
+		delete(fields, k)
+	}
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return v
+	}
+	return out
+}
+
 // mergeObject lays the known fields over the object already in the file, so
 // keys a newer version wrote inside it survive. Anything else is replaced.
 func mergeObject(old, next json.RawMessage) json.RawMessage {
@@ -289,23 +317,6 @@ func mergeObject(old, next json.RawMessage) json.RawMessage {
 		return next
 	}
 	return merged
-}
-
-// DropLibrary takes a deleted library out of the skip rules; false when it
-// wasn't in them.
-func (s *Store) DropLibrary(id string) (bool, error) {
-	libs := s.Get().SkipRules.Libraries
-	if !slices.Contains(libs, id) {
-		return false, nil
-	}
-	keep := []any{}
-	for _, l := range libs {
-		if l != id {
-			keep = append(keep, l)
-		}
-	}
-	_, err := s.Set(map[string]any{"skipRules": map[string]any{"libraries": keep}})
-	return err == nil, err
 }
 
 // The CLI sends strings, the UI JSON types; both are accepted.
@@ -349,12 +360,6 @@ func oneOf(key string, v any, allowed ...string) (string, error) {
 func apply(s Settings, key string, v any) (Settings, error) {
 	var err error
 	switch key {
-	case "previousThreshold":
-		var f float64
-		if f, err = toFloat(key, v); err == nil && (f < 0 || f > 60) {
-			err = fmt.Errorf("%s must be between 0 and 60 seconds", key)
-		}
-		s.PreviousThreshold = f
 	case "allowVolumeBoost":
 		s.AllowVolumeBoost, err = toBool(key, v)
 	case "gaplessMode":
@@ -371,20 +376,10 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.Speed = f
 	case "autoContinue":
 		s.AutoContinue, err = oneOf(key, v, player.ContinueOff, player.ContinueRandom, player.ContinueSimilar)
-	case "playNextOrder":
-		s.PlayNextOrder, err = oneOf(key, v, playNextAdded, playNextNewest)
 	case "similarTracks":
 		s.SimilarTracks, err = oneOf(key, v, string(similar.Close), string(similar.Balanced), string(similar.Adventurous))
-	case "continueTracks":
-		var f float64
-		if f, err = toFloat(key, v); err == nil && (f != float64(int(f)) || f < 1 || f > 50) {
-			err = fmt.Errorf("%s must be a whole number from 1 to 50", key)
-		}
-		s.ContinueTracks = int(f)
 	case "shuffleMode":
 		s.ShuffleMode, err = oneOf(key, v, shuffleTracks, shuffleAlbums)
-	case "skipRules":
-		s.SkipRules, err = toSkipRules(s.SkipRules, v)
 	case "historyMonths":
 		var f float64
 		if f, err = toFloat(key, v); err == nil && (f != float64(int(f)) || f < 0 || f > 120) {
@@ -401,22 +396,12 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.ArtistInfoOnline, err = toBool(key, v)
 	case "showTrayIcon":
 		s.ShowTrayIcon, err = toBool(key, v)
-	case "skipSilenceStart":
-		s.SkipSilenceStart, err = toBool(key, v)
-	case "skipSilenceEnd":
-		s.SkipSilenceEnd, err = toBool(key, v)
-	case "prefetchTracks":
-		var f float64
-		if f, err = toFloat(key, v); err == nil && (f != float64(int(f)) || f < 0 || f > 3) {
-			err = fmt.Errorf("%s must be a whole number from 0 to 3", key)
-		}
-		s.PrefetchTracks = int(f)
+	case "skipSilence":
+		s.SkipSilence, err = toBool(key, v)
 	case "prefetchOnMetered":
 		s.PrefetchOnMetered, err = toBool(key, v)
 	case "lyrics":
 		s.Lyrics, err = toBool(key, v)
-	case "lyricsForDownloads":
-		s.LyricsForDownloads, err = toBool(key, v)
 	case "lyricsAudioTiming":
 		s.LyricsAudioTiming, err = toBool(key, v)
 	case "discordPresence":
@@ -435,7 +420,7 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.Equalizer, err = toEqualizer(s.Equalizer, v)
 	case "crossfade":
 		s.Crossfade, err = toCrossfade(s.Crossfade, v)
-	default:
+	default: // retired keys land here too
 		err = fmt.Errorf("unknown setting %q", key)
 	}
 	return s, err
@@ -455,39 +440,6 @@ func object(key string, v any) (map[string]any, error) {
 	return nil, fmt.Errorf("%s must be an object", key)
 }
 
-const (
-	maxSkipGenres    = 32
-	maxSkipLibraries = 64
-	maxSkipSeconds   = 3600
-	maxSkipText      = 256
-)
-
-// toWhole reads a whole number from 0 to limit.
-func toWhole(key string, v any, limit int) (int, error) {
-	f, err := toFloat(key, v)
-	if err != nil || f != float64(int(f)) || f < 0 || f > float64(limit) {
-		return 0, fmt.Errorf("%s must be a whole number from 0 to %d", key, limit)
-	}
-	return int(f), nil
-}
-
-// toTexts reads a list of at most limit short strings, without control characters.
-func toTexts(key string, v any, limit int) ([]string, error) {
-	list, ok := v.([]any)
-	if !ok || len(list) > limit {
-		return nil, fmt.Errorf("%s must be a list of at most %d names", key, limit)
-	}
-	out := make([]string, 0, len(list))
-	for _, e := range list {
-		s, ok := e.(string)
-		if !ok || s == "" || len(s) > maxSkipText || strings.ContainsFunc(s, unicode.IsControl) {
-			return nil, fmt.Errorf("%s holds an invalid name", key)
-		}
-		out = append(out, s)
-	}
-	return out, nil
-}
-
 const maxTemplate = 256
 
 // toTemplate reads a text template; empty is allowed.
@@ -499,51 +451,21 @@ func toTemplate(key string, v any) (string, error) {
 	return s, nil
 }
 
-// toSkipRules merges a partial {minRating, genres, libraries, shorterThan}
-// object; null keeps a list as it is.
-func toSkipRules(cur shuffle.SkipRules, v any) (shuffle.SkipRules, error) {
-	m, err := object("skipRules", v)
-	if err != nil {
-		return cur, err
-	}
-	next := cur
-	if e, ok := m["minRating"]; ok {
-		if next.MinRating, err = toWhole("skipRules.minRating", e, 5); err != nil {
-			return cur, err
-		}
-	}
-	if e, ok := m["shorterThan"]; ok {
-		if next.ShorterThan, err = toWhole("skipRules.shorterThan", e, maxSkipSeconds); err != nil {
-			return cur, err
-		}
-	}
-	if e := m["genres"]; e != nil {
-		if next.Genres, err = toTexts("skipRules.genres", e, maxSkipGenres); err != nil {
-			return cur, err
-		}
-	}
-	if e := m["libraries"]; e != nil {
-		if next.Libraries, err = toTexts("skipRules.libraries", e, maxSkipLibraries); err != nil {
-			return cur, err
-		}
-	}
-	return next, nil
-}
-
-// toCrossfade merges a partial {enabled, seconds, albumGapless} object.
+// toCrossfade merges a partial {enabled, seconds} object; other keys, the
+// retired albumGapless among them, are refused.
 func toCrossfade(cur Crossfade, v any) (Crossfade, error) {
 	m, err := object("crossfade", v)
 	if err != nil {
 		return cur, err
 	}
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		if !slices.Contains(objectKeys["crossfade"], k) {
+			return cur, fmt.Errorf("unknown setting %q", "crossfade."+k)
+		}
+	}
 	next := cur
 	if e, ok := m["enabled"]; ok {
 		if next.Enabled, err = toBool("crossfade.enabled", e); err != nil {
-			return cur, err
-		}
-	}
-	if e, ok := m["albumGapless"]; ok {
-		if next.AlbumGapless, err = toBool("crossfade.albumGapless", e); err != nil {
 			return cur, err
 		}
 	}

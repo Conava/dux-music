@@ -69,7 +69,6 @@ const (
 	CodeReadOnlyFolder = "readOnlyFolder"
 	CodeWriteFailed    = "writeFailed"
 	CodeListFailed     = "listFailed"
-	CodeBusy           = "busy"
 )
 
 const writeFailed = "Couldn't write the file"
@@ -355,21 +354,36 @@ func (w *Writer) SetCurrent(path string) {
 	w.poke()
 }
 
-// WriteAll queues the marks of every marked file of a library.
-func (w *Writer) WriteAll(lib string, items []Item) error {
+// Begin reserves a pass of lib before its marks are listed, so no second pass
+// starts meanwhile; false while a pass is running already. WriteAll or Fail
+// ends the reservation.
+func (w *Writer) Begin(lib string) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.job != nil {
-		return fmt.Errorf("marks of %s are being written already", w.job.Library)
+		return false
+	}
+	w.job = &Job{Library: lib}
+	return true
+}
+
+// WriteAll queues the marks of every marked file of the library whose pass
+// Begin reserved.
+func (w *Writer) WriteAll(lib string, items []Item) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.job == nil || w.job.Library != lib || w.job.Total > 0 {
+		return fmt.Errorf("no pass of %s was begun", lib)
 	}
 	if len(items) == 0 {
+		w.job = nil
 		w.last = &Last{Job: Job{Library: lib}, State: "done", Ended: time.Now().Unix()}
 		if w.publish != nil {
 			go w.publish(Topic, map[string]any{"type": "done", "job": Job{Library: lib}})
 		}
 		return nil
 	}
-	w.job = &Job{Library: lib, Total: len(items)}
+	w.job.Total = len(items)
 	for _, it := range items {
 		w.add(entry{Item: it, job: true})
 	}
@@ -429,9 +443,13 @@ func (w *Writer) Run(ctx context.Context) {
 	}
 }
 
-// Fail records a pass of lib that couldn't start and publishes it.
+// Fail records a pass of lib that couldn't start, ends its reservation and
+// publishes it.
 func (w *Writer) Fail(lib, code, reason string) {
 	w.mu.Lock()
+	if w.job != nil && w.job.Library == lib && w.job.Total == 0 {
+		w.job = nil
+	}
 	w.last = &Last{Job: Job{Library: lib}, State: "failed", Ended: time.Now().Unix(), Code: code, Reason: reason}
 	w.mu.Unlock()
 	if w.publish != nil {

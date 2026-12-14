@@ -12,8 +12,7 @@ import "../Services/Catalog.js" as Catalog
 
 // Effective customization and the labels and choices the editors offer. Other shapes (plain JSON in
 // ui-settings.json):
-//   undo toast    {mode: "undo"|"confirm"|"none" (removals), seconds: int}
-//   lyrics        {textSize: "s"|"m"|"l", alignment: "center"|"start", wordSync: bool, backgroundVocals: bool}
+//   lyrics        {textSize: "s"|"m"|"l", wordSync: bool}
 Singleton {
     id: root
 
@@ -938,12 +937,12 @@ Singleton {
     // Now playing: surfaces (bar, side, fullBento, fullM3e, home) of zones of element instances, and the media
     // types' row and menu actions (track, album, artist, playlist, genre, queue)
 
-    // {start: "bar"|"side"|"full", style: "bento"|"m3e", openPane: "last"|"lyrics"|"queue"|"cover"}
+    // {style, barStyle, sideStyle, playerLook, paneLook, background}
     readonly property var nowPlaying: effective.nowPlaying
     readonly property var playerStyles: ["bento", "m3e"]
     // the pane the full view opens with: "lyrics" | "queue" | "" (the cover alone)
     readonly property string startPane: {
-        const pane = nowPlaying.openPane === "last" ? SettingsData.lastPane : nowPlaying.openPane;
+        const pane = SettingsData.lastPane;
         return pane === "lyrics" && lyricsOn || pane === "queue" ? pane : "";
     }
     readonly property bool lyricsOn: SettingsService.settings.lyrics !== false
@@ -955,8 +954,6 @@ Singleton {
     readonly property bool attachedLook: nowPlaying.playerLook === "attached"
     readonly property bool floatingLook: nowPlaying.playerLook === "floating"
     readonly property bool fullBackgroundBlur: nowPlaying.background === "blur"
-    readonly property bool paneTabsOn: nowPlaying.paneTabs !== false
-    readonly property bool queueHeaderOn: nowPlaying.queueHeader !== false
     // lyrics and queue, in the side panel and beside the full view
     readonly property bool attachedPanes: nowPlaying.paneLook === "player" ? attachedLook : nowPlaying.paneLook === "attached"
 
@@ -1466,9 +1463,7 @@ Singleton {
         return "";
     }
     readonly property var pageHeaders: ["plain", "tint"]
-    readonly property var paletteStyles: ["tonalSpot", "vibrant", "expressive", "neutral", "monochrome"]
     readonly property var statsRanges: [7, 14, 30]
-    readonly property string paletteStyle: paletteStyles.indexOf(SettingsData.paletteStyle) >= 0 ? SettingsData.paletteStyle : "tonalSpot"
     readonly property int statsDays: statsRanges.indexOf(SettingsData.statsDays) >= 0 ? SettingsData.statsDays : 7
     readonly property var albumLayouts: ["stacked", "sideBySide"]
     readonly property var libraryTabs: ["albums", "artists", "tracks", "genres"]
@@ -1480,20 +1475,6 @@ Singleton {
 
     function pageHeaderLabel(value) {
         return value === "plain" ? I18n.tr("Plain", "page header option") : I18n.tr("Cover tint", "page header option");
-    }
-
-    function paletteStyleLabel(value) {
-        switch (value) {
-        case "vibrant":
-            return I18n.tr("Vibrant", "palette style option");
-        case "expressive":
-            return I18n.tr("Expressive", "palette style option");
-        case "neutral":
-            return I18n.tr("Neutral", "palette style option");
-        case "monochrome":
-            return I18n.tr("Monochrome", "color palette name");
-        }
-        return I18n.tr("Tonal spot", "palette style option");
     }
 
     function albumLayoutLabel(value) {
@@ -1531,22 +1512,10 @@ Singleton {
         return "speaker";
     }
 
-    // How removals go: "undo" (a toast with Undo) | "confirm" (a dialog first) | "none"; the old
-    // {enabled: false} meant confirm
-    readonly property string removeMode: SettingsData.undoToast.mode ?? (SettingsData.undoToast.enabled === false ? "confirm" : "undo")
-    readonly property int undoSeconds: SettingsData.undoToast.seconds ?? 5
-
-    function setUndoToast(patch) {
-        SettingsData.undoToast = Object.assign({}, SettingsData.undoToast, patch);
-    }
-
     // Lyrics display
 
     readonly property string lyricsTextSize: SettingsData.lyricsDisplay.textSize ?? "m"
-    readonly property string lyricsAlignment: SettingsData.lyricsDisplay.alignment ?? "center"
     readonly property bool lyricsWordSync: SettingsData.lyricsDisplay.wordSync ?? true
-    readonly property bool lyricsBackgroundVocals: SettingsData.lyricsDisplay.backgroundVocals ?? true
-    readonly property bool lyricsBlurLines: SettingsData.lyricsDisplay.blurLines === true
 
     function setLyricsDisplay(patch) {
         SettingsData.lyricsDisplay = Object.assign({}, SettingsData.lyricsDisplay, patch);

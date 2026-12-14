@@ -2,11 +2,14 @@ package settings
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
+	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,14 +24,14 @@ func TestSetValidatesAndKeepsUnknownKeys(t *testing.T) {
 	assert.Equal(t, "yes", s.Get().GaplessMode)
 	assert.Equal(t, "track", s.Get().ReplayGainMode, "a bad value falls back to the default")
 
-	_, err = s.Set(map[string]any{"allowVolumeBoost": "true", "previousThreshold": 99.0})
+	_, err = s.Set(map[string]any{"allowVolumeBoost": "true", "speed": 9.0})
 	require.Error(t, err)
 	assert.False(t, s.Get().AllowVolumeBoost, "nothing applies when one value is bad")
 
-	got, err := s.Set(map[string]any{"allowVolumeBoost": "true", "previousThreshold": "8"})
+	got, err := s.Set(map[string]any{"allowVolumeBoost": "true", "speed": "1.5"})
 	require.NoError(t, err)
 	assert.True(t, got.AllowVolumeBoost)
-	assert.Equal(t, 8.0, got.PreviousThreshold)
+	assert.Equal(t, 1.5, got.Speed)
 
 	var onDisk map[string]any
 	data, err := os.ReadFile(path)
@@ -41,10 +44,10 @@ func TestSetValidatesAndKeepsUnknownKeys(t *testing.T) {
 	assert.Error(t, err, "unknown keys are rejected on set")
 
 	for _, v := range []any{"NaN", "Inf", math.NaN()} {
-		_, err = s.Set(map[string]any{"previousThreshold": v})
+		_, err = s.Set(map[string]any{"speed": v})
 		assert.Error(t, err, "%v passes every range check", v)
 	}
-	assert.Equal(t, 8.0, s.Get().PreviousThreshold)
+	assert.Equal(t, 1.5, s.Get().Speed)
 }
 
 func TestHistoryMonthsAllowsZero(t *testing.T) {
@@ -65,7 +68,6 @@ func TestPlayerOptions(t *testing.T) {
 	o := s.PlayerOptions()
 	assert.Equal(t, 100.0, o.VolumeMax)
 	assert.Equal(t, "track", o.ReplayGain)
-	assert.Equal(t, 5.0, o.PreviousThreshold)
 
 	s.AllowVolumeBoost, s.ReplayGainMode = true, "off"
 	o = s.PlayerOptions()
@@ -107,16 +109,14 @@ func TestCrossfadeSettings(t *testing.T) {
 	s, err := Open(t.TempDir())
 	require.NoError(t, err)
 	assert.Equal(t, 0.0, s.Get().PlayerOptions().Crossfade, "off by default")
-	assert.True(t, s.Get().PlayerOptions().AlbumGapless, "albums stay gapless by default")
 
 	got, err := s.Set(map[string]any{"crossfade": `{"enabled":true}`})
 	require.NoError(t, err)
 	assert.Equal(t, 5.0, got.PlayerOptions().Crossfade, "a partial object keeps the default length")
 
-	got, err = s.Set(map[string]any{"crossfade": map[string]any{"seconds": 8.0, "albumGapless": false}})
+	got, err = s.Set(map[string]any{"crossfade": map[string]any{"seconds": 8.0}})
 	require.NoError(t, err)
 	assert.Equal(t, 8.0, got.PlayerOptions().Crossfade)
-	assert.False(t, got.PlayerOptions().AlbumGapless)
 
 	_, err = s.Set(map[string]any{"crossfade": map[string]any{"seconds": 20.0}})
 	assert.Error(t, err, "1 to 12 seconds")
@@ -127,63 +127,84 @@ func TestCrossfadeSettings(t *testing.T) {
 	assert.Equal(t, 8.0, got.Crossfade.Seconds, "turning it off keeps the length")
 }
 
-func TestSkipRulesAreChecked(t *testing.T) {
-	tests := []struct {
-		name string
-		v    any
-		ok   bool
+// Every key older versions wrote and no setting reads, crossfade's
+// albumGapless included, loads without a warning and leaves at the next write.
+func TestRetiredKeysLoadQuietlyAndLeaveAtTheNextWrite(t *testing.T) {
+	dir := t.TempDir()
+	old := `{"gaplessMode":"yes","skipRules":{"minRating":2},"previousThreshold":8,"playNextOrder":"newest",` +
+		`"continueTracks":9,"skipSilenceStart":true,"skipSilenceEnd":false,"prefetchTracks":3,"lyricsForDownloads":false,` +
+		`"crossfade":{"enabled":true,"seconds":4,"albumGapless":false,"fromTheFuture":1},"futureKey":7}`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, FileName), []byte(old), 0o644))
+
+	logPath := filepath.Join(t.TempDir(), "log")
+	require.NoError(t, log.SetLogFile(logPath))
+	t.Cleanup(func() { _ = log.SetLogFile("") })
+	s, err := Open(dir)
+	require.NoError(t, err)
+	assert.Equal(t, "yes", s.Get().GaplessMode)
+	assert.Equal(t, 4.0, s.Get().Crossfade.Seconds)
+	logged, err := os.ReadFile(logPath)
+	require.NoError(t, err)
+	for _, key := range append(slices.Clone(retired), "albumGapless") {
+		assert.NotContains(t, string(logged), key, "a retired key logs no warning")
+	}
+
+	_, err = s.Set(map[string]any{"speed": 1.5})
+	require.NoError(t, err)
+	var onDisk map[string]any
+	data, err := os.ReadFile(filepath.Join(dir, FileName))
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(data, &onDisk))
+	for _, key := range retired {
+		assert.NotContains(t, onDisk, key)
+	}
+	assert.Equal(t, map[string]any{"enabled": true, "seconds": 4.0, "fromTheFuture": 1.0}, onDisk["crossfade"])
+	assert.Equal(t, 7.0, onDisk["futureKey"], "keys it doesn't know stay")
+	assert.Equal(t, true, onDisk["skipSilence"])
+}
+
+func TestRetiredKeysAreRefusedOverIPC(t *testing.T) {
+	for _, tt := range []struct {
+		key   string
+		value any
+		name  string
 	}{
-		{"object", map[string]any{"minRating": 2.0, "shorterThan": 30.0, "genres": []any{"Christmas"}}, true},
-		{"json text from the cli", `{"minRating":2}`, true},
-		{"rating out of range", map[string]any{"minRating": 6.0}, false},
-		{"fractional seconds", map[string]any{"shorterThan": 1.5}, false},
-		{"control character", map[string]any{"genres": []any{"a\nb"}}, false},
-		{"not a list", map[string]any{"genres": "Rock"}, false},
-		{"too many", map[string]any{"genres": make([]any, 33)}, false},
+		{"skipRules", 2.0, "skipRules"},
+		{"continueTracks", 2.0, "continueTracks"},
+		{"previousThreshold", 2.0, "previousThreshold"},
+		{"skipSilenceEnd", 2.0, "skipSilenceEnd"},
+		{"crossfade", map[string]any{"enabled": true, "albumGapless": false}, "crossfade.albumGapless"},
+	} {
+		s, err := Open(t.TempDir())
+		require.NoError(t, err)
+		before := s.Get()
+		_, err = s.Set(map[string]any{"speed": 1.5, tt.key: tt.value})
+		require.EqualError(t, err, fmt.Sprintf("unknown setting %q", tt.name))
+		assert.Equal(t, before, s.Get())
+	}
+}
+
+// skipSilence takes over from the two switches it replaced: on when either was.
+func TestSkipSilenceMigratesFromTheTwoOldSwitches(t *testing.T) {
+	tests := []struct {
+		file string
+		want bool
+	}{
+		{`{"skipSilenceStart":true}`, true},
+		{`{"skipSilenceEnd":true}`, true},
+		{`{"skipSilenceStart":false,"skipSilenceEnd":false}`, false},
+		{`{"skipSilence":false,"skipSilenceStart":true}`, false},
+		{`{"skipSilence":true}`, true},
+		{`{}`, false},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := apply(Defaults(), "skipRules", tt.v)
-			assert.Equal(t, tt.ok, err == nil, "%v", err)
-		})
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, FileName), []byte(tt.file), 0o644))
+		s, err := Open(dir)
+		require.NoError(t, err)
+		assert.Equal(t, tt.want, s.Get().SkipSilence, tt.file)
+		assert.Equal(t, tt.want, s.Get().PlayerOptions().SkipSilence, tt.file)
 	}
-}
-
-// A deleted library leaves the skip rules, and the file.
-func TestDropLibraryLeavesTheSkipRules(t *testing.T) {
-	dir := t.TempDir()
-	s, err := Open(dir)
-	require.NoError(t, err)
-	_, err = s.Set(map[string]any{"skipRules": map[string]any{"libraries": []any{"a", "b"}, "minRating": 2.0}})
-	require.NoError(t, err)
-
-	dropped, err := s.DropLibrary("c")
-	require.NoError(t, err)
-	assert.False(t, dropped)
-	dropped, err = s.DropLibrary("a")
-	require.NoError(t, err)
-	assert.True(t, dropped)
-
-	again, err := Open(dir)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"b"}, again.Get().SkipRules.Libraries)
-	assert.Equal(t, 2, again.Get().SkipRules.MinRating, "the other rules stay")
-}
-
-func TestPlayNextOrder(t *testing.T) {
-	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, FileName), []byte(`{"gaplessMode":"yes"}`), 0o644))
-	s, err := Open(dir)
-	require.NoError(t, err)
-	assert.Equal(t, "added", s.Get().PlayNextOrder, "a file without the key gets the default")
-	assert.True(t, s.Get().PlayerOptions().PlayNextInOrder)
-
-	_, err = s.Set(map[string]any{"playNextOrder": "oldest"})
-	require.Error(t, err)
-
-	got, err := s.Set(map[string]any{"playNextOrder": "newest"})
-	require.NoError(t, err)
-	assert.False(t, got.PlayerOptions().PlayNextInOrder)
 }
 
 func TestContinueSettings(t *testing.T) {
@@ -192,22 +213,13 @@ func TestContinueSettings(t *testing.T) {
 	s, err := Open(dir)
 	require.NoError(t, err)
 	assert.Equal(t, "balanced", s.Get().SimilarTracks, "a file without the key gets the default")
-	assert.Equal(t, 5, s.Get().ContinueTracks, "a file without the key gets the default")
 
-	for _, set := range []map[string]any{
-		{"similarTracks": "wild"},
-		{"continueTracks": 0.0},
-		{"continueTracks": 51.0},
-		{"continueTracks": 2.5},
-	} {
-		_, err = s.Set(set)
-		assert.Error(t, err, "%v", set)
-	}
+	_, err = s.Set(map[string]any{"similarTracks": "wild"})
+	assert.Error(t, err)
 
-	got, err := s.Set(map[string]any{"similarTracks": "adventurous", "continueTracks": 50.0})
+	got, err := s.Set(map[string]any{"similarTracks": "adventurous"})
 	require.NoError(t, err)
 	assert.Equal(t, "adventurous", got.SimilarTracks)
-	assert.Equal(t, 50, got.ContinueTracks)
 }
 
 func TestSetKeepsUnknownKeysInsideNestedSettings(t *testing.T) {

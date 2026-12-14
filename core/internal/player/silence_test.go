@@ -15,33 +15,28 @@ import (
 )
 
 // Where the current track ends and the next one starts when skipping
-// silence, with the album rule and crossfade.
+// silence, between albums and within one, with and without crossfade.
 func TestSkipSilenceTrims(t *testing.T) {
 	sil := loudness.Silence{Start: 1, End: 9}
 	tests := []struct {
-		name         string
-		start, end   bool
-		albumGapless bool
-		crossfade    float64
-		albums       []string
-		wantEnd      float64
-		wantNext     float64
+		name      string
+		skip      bool
+		crossfade float64
+		albums    []string
+		wantEnd   float64
+		wantNext  float64
 	}{
-		{name: "off plays whole files", albumGapless: true, albums: []string{"x", "y"}},
-		{name: "different albums are trimmed", start: true, end: true, albumGapless: true, albums: []string{"x", "y"}, wantEnd: 9, wantNext: 1},
-		{name: "only the start", start: true, albumGapless: true, albums: []string{"x", "y"}, wantNext: 1},
-		{name: "only the end", end: true, albumGapless: true, albums: []string{"x", "y"}, wantEnd: 9},
-		{name: "a gapless album change stays whole", start: true, end: true, albumGapless: true, albums: []string{"x", "x"}},
-		{name: "same album without the album rule is trimmed", start: true, end: true, albums: []string{"x", "x"}, wantEnd: 9, wantNext: 1},
-		{name: "crossfade between albums fades the music", start: true, end: true, albumGapless: true, crossfade: 3, albums: []string{"x", "y"}, wantEnd: 9, wantNext: 1},
-		{name: "crossfade keeps a gapless album whole", start: true, end: true, albumGapless: true, crossfade: 3, albums: []string{"x", "x"}},
-		{name: "the last track ends at its music", start: true, end: true, albumGapless: true, albums: []string{"x"}, wantEnd: 9},
+		{name: "off plays whole files", albums: []string{"x", "y"}},
+		{name: "different albums are trimmed", skip: true, albums: []string{"x", "y"}, wantEnd: 9, wantNext: 1},
+		{name: "an album change stays whole", skip: true, albums: []string{"x", "x"}},
+		{name: "crossfade between albums fades the music", skip: true, crossfade: 3, albums: []string{"x", "y"}, wantEnd: 9, wantNext: 1},
+		{name: "crossfade keeps an album whole", skip: true, crossfade: 3, albums: []string{"x", "x"}},
+		{name: "the last track ends at its music", skip: true, albums: []string{"x"}, wantEnd: 9},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			opts := DefaultOptions()
-			opts.SkipSilenceStart, opts.SkipSilenceEnd = tt.start, tt.end
-			opts.AlbumGapless, opts.Crossfade = tt.albumGapless, tt.crossfade
+			opts.SkipSilence, opts.Crossfade = tt.skip, tt.crossfade
 			p := New(Config{Options: opts})
 			var q []source.Track
 			for i, album := range tt.albums {
@@ -54,7 +49,7 @@ func TestSkipSilenceTrims(t *testing.T) {
 			assert.Equal(t, tt.wantEnd, p.trimEnd(), "end of the current track")
 			if next, ok := p.queue.Peek(); ok {
 				cur, _ := p.queue.Current()
-				start, _ := trimmed(p.opts, sil, p.joins(cur, next), false)
+				start, _ := trimmed(p.opts, sil, joins(cur, next), false)
 				assert.Equal(t, tt.wantNext, start, "start of the next track")
 			}
 		})
@@ -86,7 +81,7 @@ func TestSkipSilenceInMPV(t *testing.T) {
 	for _, crossfade := range []float64{0, 1} {
 		t.Run("crossfade "+string(rune('0'+int(crossfade))), func(t *testing.T) {
 			opts := DefaultOptions()
-			opts.SkipSilenceStart, opts.SkipSilenceEnd, opts.Crossfade = true, true, crossfade
+			opts.SkipSilence, opts.Crossfade = true, crossfade
 			rec := &recorder{}
 			p := New(Config{Binary: bin, Socket: filepath.Join(dir, "mpv.sock"), ExtraArgs: []string{"--ao=null"},
 				Resolver: res, Options: opts, Publish: rec.publish})

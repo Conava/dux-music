@@ -30,7 +30,7 @@ func RegisterLibraries(r *Registry, d *Deps) {
 		MethodSpec{Name: "libraries.kinds", Desc: "Library kinds that can be added: local (folders), subsonic ((Open)Subsonic), jellyfin, ytmusic (YouTube Music)", Read: true},
 		MethodSpec{Name: "libraries.quickConnectKinds", Desc: "The kinds that sign in with Quick Connect", Read: true},
 		MethodSpec{Name: "libraries.add", Desc: "Add a library; a local one is scanned right away", Params: []ParamSpec{Req("kind", "one of libraries.kinds"), Req("name", ""), Opt("folders", "local: absolute folders"), Opt("url", "server address"), Opt("username", "server account"), Opt("password", "server password; stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in: a ticket from libraries.importSession, instead of url, username and password; name defaults to the kind's")}},
-		MethodSpec{Name: "libraries.remove", Desc: "Remove a library and its index; it also leaves the skip rules", Params: []ParamSpec{Req("library", "")}},
+		MethodSpec{Name: "libraries.remove", Desc: "Remove a library and its index", Params: []ParamSpec{Req("library", "")}},
 		MethodSpec{Name: "libraries.scan", Desc: "Rescan a library; progress on the libraries topic", Params: []ParamSpec{Req("library", "")}},
 		MethodSpec{Name: "libraries.ping", Desc: "Check a remote library's server", Params: []ParamSpec{Req("library", "")}, Read: true},
 		MethodSpec{Name: "libraries.update", Desc: "Rename a library or change its folders, server, password or browser session", Params: []ParamSpec{Req("library", ""), Opt("name", ""), Opt("folders", "local: absolute folders, replacing the old ones"), Opt("url", ""), Opt("username", ""), Opt("password", "stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in again: a ticket from libraries.importSession")}},
@@ -97,12 +97,6 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 		if err == nil {
 			deps.Bus.Publish(library.TopicLibraries, map[string]any{"type": "changed"})
 			deps.Bus.Publish(library.TopicLibraries, map[string]any{"type": "removed", "library": lib})
-			// The rule would otherwise name a library that no longer exists.
-			if dropped, derr := deps.Settings.DropLibrary(lib); derr != nil {
-				log.Warnf("skip rules of removed library %s: %v", lib, derr)
-			} else if dropped {
-				deps.Bus.Publish(TopicSettings, settingsReply(deps))
-			}
 			// The reply doesn't wait for the next track to resolve.
 			go func() {
 				if derr := deps.Player.DropLibrary(context.WithoutCancel(ctx), lib); derr != nil {

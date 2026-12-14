@@ -18,7 +18,8 @@ import (
 
 const (
 	prefetchDir = "prefetch"
-	maxPrefetch = 3
+	// prefetchTracks is how many upcoming tracks are downloaded ahead.
+	prefetchTracks = 1
 	// prefetchCap bounds the buffer; a lower cache limit lowers it.
 	prefetchCap = 2 << 30
 )
@@ -30,7 +31,6 @@ type prefetch struct {
 	buf map[source.Ref]*buffered
 	// ahead are the next tracks in play order, the ones downloaded.
 	ahead     []source.Ref
-	tracks    int
 	onMetered bool
 	metered   bool
 	watching  bool
@@ -60,19 +60,19 @@ type buffered struct {
 	done   chan struct{}
 }
 
-// prefetchCount is how many tracks to prefetch: the setting, or none on a
-// metered connection unless the user allowed it there.
-func prefetchCount(tracks int, onMetered, metered bool) int {
+// prefetchCount is how many tracks to prefetch: none on a metered connection
+// unless the user allowed it there.
+func prefetchCount(onMetered, metered bool) int {
 	if metered && !onMetered {
 		return 0
 	}
-	return max(0, min(tracks, maxPrefetch))
+	return prefetchTracks
 }
 
-// SetPrefetch applies the prefetch settings.
-func (c *Cache) SetPrefetch(ctx context.Context, tracks int, onMetered bool) {
+// SetPrefetch applies the prefetch setting.
+func (c *Cache) SetPrefetch(ctx context.Context, onMetered bool) {
 	c.mu.Lock()
-	c.pre.tracks, c.pre.onMetered = tracks, onMetered
+	c.pre.onMetered = onMetered
 	c.mu.Unlock()
 	c.replan(ctx)
 }
@@ -105,7 +105,7 @@ func (c *Cache) replan(ctx context.Context) {
 	c.pre.planMu.Lock()
 	defer c.pre.planMu.Unlock()
 	c.mu.Lock()
-	st, q, n := c.pre.status, c.pre.queue, c.pre.tracks
+	st, q := c.pre.status, c.pre.queue
 	c.mu.Unlock()
 	var cur *source.Track
 	var next []source.Track
@@ -113,21 +113,21 @@ func (c *Cache) replan(ctx context.Context) {
 		if c.cfg.Libraries.Server(st.Track.Library) && !c.isExcluded(st.Track.Ref()) {
 			cur = st.Track
 		}
-		for _, t := range q.Upcoming(st.Index, min(n, maxPrefetch)) {
+		for _, t := range q.Upcoming(st.Index, prefetchTracks) {
 			if c.cfg.Libraries.Server(t.Library) && !c.isExcluded(t.Ref()) {
 				next = append(next, t)
 			}
 		}
 	}
 	if len(next) > 0 {
-		next = next[:min(len(next), c.allowedCount(ctx, n))]
+		next = next[:min(len(next), c.allowedCount(ctx))]
 	}
 	c.setWindow(ctx, cur, next)
 }
 
 // allowedCount applies the metered rule, watching the connection from the
 // first time it matters.
-func (c *Cache) allowedCount(ctx context.Context, n int) int {
+func (c *Cache) allowedCount(ctx context.Context) int {
 	c.mu.Lock()
 	start := !c.pre.watching && c.cfg.WatchMetered != nil
 	c.pre.watching = true
@@ -145,7 +145,7 @@ func (c *Cache) allowedCount(ctx context.Context, n int) int {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return prefetchCount(n, c.pre.onMetered, c.pre.metered)
+	return prefetchCount(c.pre.onMetered, c.pre.metered)
 }
 
 // setWindow keeps the buffer to cur and next and cancels the rest. The
