@@ -189,7 +189,7 @@ function navEntry(kind, target) {
 }
 
 // every page the navigation can hold; one added in an update joins a stored list hidden
-var pageTargets = ["home", "playlists", "favorites", "tracks", "albums", "artists", "collection", "genres", "libraries", "history", "stats", "mostPlayed", "search"];
+var pageTargets = ["home", "playlists", "favorites", "tracks", "albums", "artists", "collection", "genres", "history", "stats", "mostPlayed", "search", "explore"];
 
 function navEntries(stored, pages, shownByDefault) {
     const list = stored.length > 0 ? stored.slice() : shownByDefault.map(p => navEntry("page", p));
@@ -262,6 +262,8 @@ function track(t) {
         "favorite": t.favorite === true,
         "rating": t.rating ?? 0,
         "playCount": t.playCount ?? 0,
+        // plays on the service itself; playCount counts this device's
+        "plays": t.plays ?? 0,
         "lastPlayed": t.lastPlayed ?? 0,
         "albumArtist": t.albumArtist ?? "",
         "composer": t.composer ?? "",
@@ -293,7 +295,8 @@ function album(a) {
         "favorite": a.favorite === true,
         "rating": a.rating ?? 0,
         "playCount": a.playCount ?? 0,
-        "lastPlayed": a.lastPlayed ?? 0
+        "lastPlayed": a.lastPlayed ?? 0,
+        "releaseType": a.releaseType ?? ""
     };
 }
 
@@ -462,7 +465,8 @@ function artist(a, own) {
         "coverId": a.coverId || (albums.find(al => al.coverId)?.coverId ?? ""),
         "libraries": [a.library],
         "favorite": a.favorite === true,
-        "rating": a.rating ?? 0
+        "rating": a.rating ?? 0,
+        "subscribers": a.subscribers ?? 0
     };
 }
 
@@ -519,7 +523,7 @@ function library(l, old) {
         "available": l.available !== false,
         "folders": config.folders ?? [],
         "url": config.url ?? "",
-        "user": config.username ?? "",
+        "user": config.account || (config.username ?? ""),
         "auth": config.auth ?? "",
         "capabilities": l.capabilities ?? [],
         "noticeCodes": l.noticeCodes ?? [],
@@ -528,7 +532,9 @@ function library(l, old) {
         "scanning": old?.scanning ?? false,
         "lastScan": l.lastScan ?? 0,
         "synced": l.synced === true,
-        "writeMarks": config.writeMarks === true
+        "writeMarks": config.writeMarks === true,
+        // only a server that keeps favorites reports it
+        "syncFavorites": l.syncFavorites
     };
 }
 
@@ -559,6 +565,7 @@ function contextOf(origin) {
             "type": "adhoc",
             "name": origin.name ?? ""
         };
+    case "radio":
     case "genre":
     case "view":
         return {
@@ -644,4 +651,190 @@ function filterText(list, text) {
         const hay = fold(names.filter(v => typeof v === "string").join("\n"));
         return words.every(w => hay.indexOf(w) >= 0);
     });
+}
+
+// the items a marks event names: a heart sends "id", a sync's batch "ids"
+function markIds(m) {
+    if (Array.isArray(m.ids))
+        return m.ids;
+    return typeof m.id === "string" ? [m.id] : [];
+}
+
+// a copy of list with patch applied to the library's items among ids, or null when none is there
+function patchMarked(list, library, ids, patch) {
+    const wanted = new Set(ids);
+    let hit = false;
+    const next = list.map(a => {
+        if (a.library !== library || !wanted.has(a.rawId))
+            return a;
+        hit = true;
+        return Object.assign({}, a, patch);
+    });
+    return hit ? next : null;
+}
+
+// a copy of marks with no favorite left on the library's tracks, albums and artists; ratings stay
+function unmarkFavorites(marks, library) {
+    const next = {};
+    for (const k of Object.keys(marks)) {
+        const own = k.startsWith(library + ":") || k.startsWith("album|" + library + ":") || k.startsWith("artist|" + library + ":");
+        next[k] = own ? Object.assign({}, marks[k], {
+            "favorite": false
+        }) : marks[k];
+    }
+    return next;
+}
+
+// search results with the library's albums, artists and tracks unfavorited; a list the results lack stays absent
+function unfavoriteResults(results, library) {
+    const next = Object.assign({}, results);
+    for (const list of ["albums", "artists", "tracks"]) {
+        if (Array.isArray(results[list]))
+            next[list] = results[list].map(i => i.library === library && i.favorite ? Object.assign({}, i, {
+                    "favorite": false
+                }) : i);
+    }
+    return next;
+}
+
+// Live catalog items: what an online source answers for things outside the synced library. They are UI objects
+// like the synced ones, marked live, with the library stamped on (the replies of one call share it).
+
+function _stamp(item, library) {
+    return Object.assign({}, item, {
+        "library": library
+    });
+}
+
+function liveTrack(t, library) {
+    return Object.assign(track(_stamp(t, library)), {
+        "live": true
+    });
+}
+
+function liveAlbum(a, library) {
+    return Object.assign(album(_stamp(a, library)), {
+        "live": true,
+        "tracks": (a.tracks ?? []).map(t => liveTrack(t, library))
+    });
+}
+
+function liveArtist(reply, library) {
+    const a = reply.artist ?? reply;
+    return {
+        "artist": Object.assign(artist(_stamp(a, library)), {
+            "live": true
+        }),
+        "topTracks": (reply.topTracks ?? []).map(t => liveTrack(t, library)),
+        "sections": (reply.sections ?? []).map(s => ({
+                    "id": s.id ?? "",
+                    "title": s.title ?? "",
+                    "more": s.more === true,
+                    "albums": (s.albums ?? []).map(al => liveAlbum(al, library))
+                })),
+        "related": (reply.related ?? []).map(r => Object.assign(artist(_stamp(r, library)), {
+                "live": true
+            }))
+    };
+}
+
+function livePlaylist(p, library) {
+    const items = (p.tracks ?? []).map(t => liveTrack(t, library));
+    return Object.assign(playlist(_stamp(p, library)), {
+        "live": true,
+        "items": items,
+        "loaded": true,
+        "trackCount": items.length,
+        "duration": items.reduce((sum, t) => sum + t.duration, 0)
+    });
+}
+
+// [{id, title, items:[{type, track|album|playlist|artist}]}]: an item of a type this version doesn't know is skipped
+function liveShelves(shelves, library) {
+    const convert = {
+        "track": liveTrack,
+        "album": liveAlbum,
+        "playlist": livePlaylist,
+        "artist": (a, lib) => liveArtist(a, lib).artist
+    };
+    return (shelves ?? []).map(s => ({
+                "id": s.id ?? "",
+                "title": s.title ?? "",
+                "library": library,
+                "items": (s.items ?? []).filter(i => Object.prototype.hasOwnProperty.call(convert, i.type) && i[i.type]).map(i => ({
+                            "type": i.type,
+                            [i.type]: convert[i.type](i[i.type], library)
+                        }))
+            }));
+}
+
+// A small least-recently-used list: [{key, value}], oldest first, never above max entries.
+
+function lruGet(list, key) {
+    return list.find(e => e.key === key)?.value;
+}
+
+function lruTouch(list, key) {
+    const at = list.findIndex(e => e.key === key);
+    return at < 0 ? list : list.filter((e, i) => i !== at).concat([list[at]]);
+}
+
+function lruPut(list, key, value, max) {
+    return list.filter(e => e.key !== key).concat([
+        {
+            "key": key,
+            "value": value
+        }
+    ]).slice(-max);
+}
+
+function _cleanTags(list) {
+    return (list ?? []).map(m => ({
+                "id": String(m.id ?? ""),
+                "name": String(m.name ?? ""),
+                "color": /^#[0-9a-fA-F]{6}$/.test(m.color ?? "") ? m.color : ""
+            })).filter(m => m.id !== "");
+}
+
+// {charts, newReleases, moods, genres}; a colour that isn't #rrggbb becomes "" so it can't reach a binding
+function liveExplore(reply, library) {
+    return {
+        "library": library,
+        "charts": liveShelves(reply.charts, library),
+        "newReleases": (reply.newReleases ?? []).map(a => liveAlbum(a, library)),
+        "moods": _cleanTags(reply.moods),
+        "genres": _cleanTags(reply.genres)
+    };
+}
+
+// one entry per library, or {library, error, code} for one that failed
+function liveSearch(reply) {
+    return (reply ?? []).map(r => r.error ? {
+            "library": r.library,
+            "error": r.error,
+            "code": r.code ?? ""
+        } : {
+            "library": r.library,
+            "artists": (r.artists ?? []).map(a => liveArtist(a, r.library).artist),
+            "albums": (r.albums ?? []).map(a => liveAlbum(a, r.library)),
+            "tracks": (r.tracks ?? []).map(t => liveTrack(t, r.library)),
+            "playlists": (r.playlists ?? []).map(p => livePlaylist(p, r.library))
+        });
+}
+
+// {type, cursor, items} of catalog.searchPage; the cursor is "" after the last page
+function liveSearchPage(reply, library) {
+    const convert = {
+        "tracks": liveTrack,
+        "albums": liveAlbum,
+        "artists": (a, lib) => liveArtist(a, lib).artist,
+        "playlists": livePlaylist
+    };
+    const type = reply.type ?? "";
+    const toItem = Object.prototype.hasOwnProperty.call(convert, type) ? convert[type] : null;
+    return {
+        "type": type,
+        "cursor": reply.cursor ?? "",
+        "items": toItem ? (reply.items ?? []).map(i => toItem(i, library)) : []
+    };
 }

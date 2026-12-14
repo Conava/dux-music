@@ -15,16 +15,19 @@ Item {
     readonly property var subViews: PlayerService.libraries.map(l => l.id)
     readonly property bool showingLibrary: subPage !== "" && PlayerService.library(subPage) !== null
     readonly property string subTitle: showingLibrary ? PlayerService.library(subPage).name : ""
-    // Home's empty state asks for the add dialog
-    readonly property bool addWanted: Router.wantAddLibrary
+    // "any" opens the add dialog at the kind cards, a library kind at that kind's first step
+    readonly property bool addWanted: Router.wantAddLibrary !== ""
 
     onAddWantedChanged: {
         if (!addWanted)
             return;
         // later: clearing the flag from its own change handler is a binding loop
         Qt.callLater(() => {
-            Router.wantAddLibrary = false;
-            dialog.add();
+            const wanted = Router.wantAddLibrary;
+            if (wanted === "")
+                return;
+            Router.wantAddLibrary = "";
+            dialog.add(wanted === "any" ? "" : wanted);
         });
     }
 
@@ -38,6 +41,8 @@ Item {
     }
 
     function describe(library) {
+        if (OnlineCatalogService.sessionKinds.some(k => k.kind === library.kind))
+            return library.user ? Phrases.join(PlayerService.kindLabel(library.kind), I18n.tr("Signed in as %1", "scrobbling account state, %1 is the user name").arg(library.user)) : PlayerService.kindLabel(library.kind);
         if (PlayerService.isRemote(library.id))
             return Phrases.join(PlayerService.kindLabel(library.kind), I18n.tr("%1 at %2", "server account: user at address").arg(library.user).arg(library.url.replace(/^https?:\/\//, "")));
         // a turned-off library's music isn't loaded, so there is nothing to count
@@ -149,7 +154,7 @@ Item {
         visible: !root.showingLibrary
         text: I18n.tr("Add library", "libraries settings primary action")
         iconName: "add"
-        onClicked: dialog.add()
+        onClicked: dialog.add("")
     }
 
     LibraryDialog {

@@ -1,0 +1,410 @@
+pragma Singleton
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Quickshell
+import qs.Common
+import "Catalog.js" as Catalog
+
+// What online libraries add to the library catalog: search, live album, artist and playlist pages for items
+// outside the synced library, recommendations, Explore, radio, and the sign-in with a browser session. Nothing
+// here asks the daemon until a library offers the capability. Every call answers through `then(result)`;
+// a failure is {error, code}, a late answer for a request that was replaced is dropped.
+Singleton {
+    id: root
+
+    readonly property var log: Log.scoped("OnlineCatalogService")
+
+    // the icon every online service carries
+    readonly property string serviceIcon: "smart_display"
+    // [{kind, signInUrl, defaultName}]: kinds whose libraries sign in with a browser session
+    property var sessionKinds: []
+
+    // enabled libraries by capability
+    readonly property var catalogLibraries: _withCapability("onlineCatalog")
+    readonly property var recommendationLibraries: _withCapability("recommendations")
+    readonly property var exploreLibraries: _withCapability("explore")
+    readonly property var homeShelfLibraries: _withCapability("homeShelves")
+
+    // the shelf titles of the last recommendations per "library\nfeed", for Home shelves that name the feed
+    property var recommendationTitles: ({})
+
+    readonly property int cacheSize: 20
+
+    function _withCapability(capability) {
+        return CatalogService.libraries.filter(l => l.enabled && (l.capabilities ?? []).indexOf(capability) >= 0);
+    }
+
+    function radioCapable(libraryId) {
+        return _usable(libraryId, "radio");
+    }
+
+    function saveCapable(libraryId) {
+        return _usable(libraryId, "saveFiles");
+    }
+
+    function _usable(libraryId, capability) {
+        return CatalogService.enabledLibrary(libraryId) && CatalogService.hasCapability(libraryId, capability);
+    }
+
+    // a Home shelf's library: source "" is the first library with Home shelves; "" when none can answer
+    function homeShelfLibrary(source) {
+        if (source === "")
+            return homeShelfLibraries[0]?.id ?? "";
+        return homeShelfLibraries.some(l => l.id === source) ? source : "";
+    }
+
+    function recommendationTitle(libraryId, feed) {
+        return recommendationTitles[libraryId + "\n" + feed] ?? "";
+    }
+
+    // Requests
+
+    // the newest request of a channel; an older one's answer is dropped
+    property var _tickets: ({})
+    // [{key, value}] of live albums, artists and playlists, oldest first, for Back and Forward
+    property var _pages: []
+
+    function _issue(channel) {
+        const tickets = _tickets;
+        tickets[channel] = (tickets[channel] ?? 0) + 1;
+        return tickets[channel];
+    }
+
+    function _current(channel, ticket) {
+        return _tickets[channel] === ticket;
+    }
+
+    function _ask(channel, method, params, convert, then) {
+        const ticket = _issue(channel);
+        DaemonBridge.call(method, params, reply => {
+            if (!_current(channel, ticket))
+                return;
+            if (reply.error) {
+                then?.({
+                    "error": reply.error,
+                    "code": reply.code ?? ""
+                });
+                return;
+            }
+            then?.(convert(reply));
+        });
+    }
+
+    // the cached answer or a fresh one; kind is "album", "artist" or "playlist"
+    function _page(kind, libraryId, rawId, convert, then) {
+        const key = kind + "\n" + libraryId + "\n" + rawId;
+        const hit = Catalog.lruGet(_pages, key);
+        if (hit !== undefined) {
+            _pages = Catalog.lruTouch(_pages, key);
+            then?.(hit);
+            return;
+        }
+        _ask(key, "catalog." + kind, {
+            "library": libraryId,
+            "id": rawId
+        }, reply => {
+            const live = convert(reply, libraryId);
+            root._pages = Catalog.lruPut(root._pages, key, live, root.cacheSize);
+            return live;
+        }, then);
+    }
+
+    // The synced catalog answers for what it holds; then(result) gets its object (an artist as
+    // {artist, topTracks: [], sections: [], related: []}), not marked live.
+    function album(libraryId, rawId, then) {
+        const synced = CatalogService.album(libraryId + ":" + rawId);
+        if (synced) {
+            then?.(synced);
+            return;
+        }
+        _page("album", libraryId, rawId, Catalog.liveAlbum, then);
+    }
+
+    // then({artist, topTracks, sections: [{id, title, more, albums}], related})
+    function artist(libraryId, rawId, then) {
+        const synced = CatalogService.artist(libraryId + ":" + rawId);
+        if (synced) {
+            then?.({
+                "artist": synced,
+                "topTracks": [],
+                "sections": [],
+                "related": []
+            });
+            return;
+        }
+        liveArtist(libraryId, rawId, then);
+    }
+
+    // The library's own answer even for an artist the catalog holds, for its live sections.
+    function liveArtist(libraryId, rawId, then) {
+        _page("artist", libraryId, rawId, Catalog.liveArtist, then);
+    }
+
+    function playlist(libraryId, rawId, then) {
+        const synced = PlaylistService.playlist(libraryId + ":" + rawId);
+        if (synced) {
+            then?.(synced);
+            return;
+        }
+        _page("playlist", libraryId, rawId, Catalog.livePlaylist, then);
+    }
+
+    // then(tracks) with the tracks of a live album or playlist: its own when it holds them (a page's copy), else
+    // what its library answers. A failure toasts and skips then.
+    function itemTracks(kind, item, then) {
+        const own = kind === "album" ? item.tracks : item.items;
+        if ((own ?? []).length > 0) {
+            then(own);
+            return;
+        }
+        const answer = reply => {
+            if (reply.error) {
+                DaemonBridge.notice(I18n.tr("Couldn't load the tracks", "toast when the tracks of an album or playlist can't be loaded"));
+                return;
+            }
+            then((kind === "album" ? reply.tracks : reply.items) ?? []);
+        };
+        if (kind === "album")
+            album(item.library, item.rawId, answer);
+        else
+            playlist(item.library, item.rawId, answer);
+    }
+
+    // then([albums]): the whole section
+    function artistAlbums(libraryId, rawId, section, then) {
+        _ask("artistAlbums\n" + libraryId + "\n" + rawId + "\n" + section, "catalog.artistAlbums", {
+            "library": libraryId,
+            "id": rawId,
+            "section": section
+        }, reply => reply.map(a => Catalog.liveAlbum(a, libraryId)), then);
+    }
+
+    // then([{library, artists, albums, tracks, playlists} or {library, error, code}]), one per library
+    function search(query, then) {
+        _ask("search", "catalog.search", {
+            "query": query
+        }, Catalog.liveSearch, then);
+    }
+
+    // then({type, cursor, items}) with one page of a library's search for one type; a newer request of the
+    // library drops the answer, so a new query or type wins over pages still on their way
+    function searchPage(libraryId, query, type, cursor, then) {
+        const params = {
+            "library": libraryId,
+            "query": query,
+            "type": type
+        };
+        if (cursor)
+            params.cursor = cursor;
+        _ask("searchPage\n" + libraryId, "catalog.searchPage", params, reply => Catalog.liveSearchPage(reply, libraryId), then);
+    }
+
+    // then([album]) with every release of an artist; sort is "newest" or "popular"
+    function artistReleases(libraryId, rawId, sort, then) {
+        _ask("artistReleases\n" + libraryId + "\n" + rawId, "catalog.artistReleases", {
+            "library": libraryId,
+            "id": rawId,
+            "sort": sort
+        }, reply => (reply ?? []).map(a => Catalog.liveAlbum(a, libraryId)), then);
+    }
+
+    // then({cursor, items: [track]}) with one page of an artist's songs; sort is "newest" or "plays", and the
+    // cursor is "" after the last page
+    function artistSongs(libraryId, rawId, sort, cursor, then) {
+        const params = {
+            "library": libraryId,
+            "id": rawId,
+            "sort": sort
+        };
+        if (cursor)
+            params.cursor = cursor;
+        _ask("artistSongs\n" + libraryId + "\n" + rawId, "catalog.artistSongs", params, reply => ({
+                    "cursor": reply.cursor ?? "",
+                    "items": (reply.items ?? []).map(t => Catalog.liveTrack(t, libraryId))
+                }), then);
+    }
+
+    // How long a library's recommendations are reused: Home shelves and the Add shelf sheet ask for the same feeds.
+    readonly property int recommendationsMaxAge: 120000
+    // [{shelves, at}] by library
+    property var _recommended: ({})
+    // callbacks of the request in flight by library
+    property var _recommending: ({})
+
+    // then([{id, title, library, items: [{type, track|album|playlist|artist}]}]); asks once per library
+    // while several shelves wait for the same answer.
+    function recommendations(libraryId, then) {
+        const hit = _recommended[libraryId];
+        if (hit && Date.now() - hit.at < recommendationsMaxAge) {
+            then?.(hit.shelves);
+            return;
+        }
+        const waiting = _recommending[libraryId];
+        if (waiting) {
+            waiting.push(then);
+            return;
+        }
+        _recommending[libraryId] = [then];
+        DaemonBridge.call("catalog.recommendations", {
+            "library": libraryId
+        }, reply => {
+            const waiters = root._recommending[libraryId] ?? [];
+            delete root._recommending[libraryId];
+            if (reply.error) {
+                const failure = {
+                    "error": reply.error,
+                    "code": reply.code ?? ""
+                };
+                waiters.forEach(w => w?.(failure));
+                return;
+            }
+            const shelves = Catalog.liveShelves(reply, libraryId);
+            root._recommended[libraryId] = {
+                "shelves": shelves,
+                "at": Date.now()
+            };
+            const titles = Object.assign({}, root.recommendationTitles);
+            for (const sh of shelves)
+                titles[libraryId + "\n" + sh.id] = sh.title;
+            root.recommendationTitles = titles;
+            waiters.forEach(w => w?.(shelves));
+        });
+    }
+
+    // the daemon gives up on a Home shelf after 90 s, so the UI waits a little longer
+    readonly property int homeShelfTimeout: 95000
+    // {shelf, at} by "library\nshelf"
+    property var _homeShelves: ({})
+    // callbacks of the request in flight by "library\nshelf"
+    property var _homeShelving: ({})
+
+    // then({id, title, library, items: [{type, track|album|playlist|artist}]}) with one of Home's shelves for a
+    // library's account; asks once while several shelves wait for the same answer.
+    function homeShelf(libraryId, shelfId, then) {
+        const key = libraryId + "\n" + shelfId;
+        const hit = _homeShelves[key];
+        if (hit && Date.now() - hit.at < recommendationsMaxAge) {
+            then?.(hit.shelf);
+            return;
+        }
+        const waiting = _homeShelving[key];
+        if (waiting) {
+            waiting.push(then);
+            return;
+        }
+        _homeShelving[key] = [then];
+        DaemonBridge.call("catalog.homeShelf", {
+            "library": libraryId,
+            "id": shelfId
+        }, reply => {
+            const waiters = root._homeShelving[key] ?? [];
+            delete root._homeShelving[key];
+            if (reply.error) {
+                const failure = {
+                    "error": reply.error,
+                    "code": reply.code ?? ""
+                };
+                waiters.forEach(w => w?.(failure));
+                return;
+            }
+            const shelf = Catalog.liveShelves([reply], libraryId)[0];
+            root._homeShelves[key] = {
+                "shelf": shelf,
+                "at": Date.now()
+            };
+            waiters.forEach(w => w?.(shelf));
+        }, homeShelfTimeout);
+    }
+
+    // then({library, charts: [shelf], newReleases: [album], moods: [{id, name, color}], genres: [...]})
+    function explore(libraryId, then) {
+        _ask("explore\n" + libraryId, "catalog.explore", {
+            "library": libraryId
+        }, reply => Catalog.liveExplore(reply, libraryId), then);
+    }
+
+    // then([shelf]) for a mood or genre of Explore
+    function category(libraryId, id, then) {
+        _ask("category\n" + libraryId + "\n" + id, "catalog.category", {
+            "library": libraryId,
+            "id": id
+        }, reply => Catalog.liveShelves(reply, libraryId), then);
+    }
+
+    // Forgets the cached live pages, e.g. after an edit that changes what a page shows.
+    function forgetPages() {
+        _pages = [];
+    }
+
+    // Plays the radio of a track, the track first.
+    function startRadio(track) {
+        _ask("radio", "catalog.radio", {
+            "library": track.library,
+            "id": track.id
+        }, reply => reply.map(t => Catalog.liveTrack(t, track.library)), tracks => {
+            if (tracks.error || tracks.length === 0) {
+                DaemonBridge.notice(I18n.tr("Couldn't start the radio", "toast when a song's radio can't be played"));
+                return;
+            }
+            DaemonBridge.request("player.play", {
+                "tracks": Catalog.refsOf(tracks),
+                "index": 0,
+                "origin": {
+                    "kind": "radio",
+                    "library": track.library,
+                    "id": track.id,
+                    "name": track.title
+                }
+            }, I18n.tr("Couldn't start playback", "toast when the daemon refuses to play"));
+        });
+    }
+
+    // Sign-in with a browser session
+
+    // then([{id, browser, profile, default, signedIn}])
+    function browserSessions(kind, then) {
+        _ask("browserSessions\n" + kind, "libraries.browserSessions", {
+            "kind": kind
+        }, reply => reply, then);
+    }
+
+    // Reads the cookies of a browser profile (browserId) or a pasted text; then({ticket, account}) or {error, code}.
+    // The ticket goes to CatalogService.addSessionLibrary or updateLibrary({session}).
+    function importSession(kind, browserId, cookies, then) {
+        const params = {
+            "kind": kind
+        };
+        if (browserId)
+            params.browser = browserId;
+        else
+            params.cookies = cookies;
+        _ask("importSession", "libraries.importSession", params, reply => reply, then);
+    }
+
+    function openSignIn(kind) {
+        const url = sessionKinds.find(k => k.kind === kind)?.signInUrl ?? "";
+        if (url !== "")
+            Qt.openUrlExternally(url);
+    }
+
+    function _loadKinds() {
+        DaemonBridge.call("libraries.sessionKinds", null, r => {
+            if (!r.error)
+                root.sessionKinds = r;
+        });
+    }
+
+    Component.onCompleted: {
+        if (DaemonBridge.subscribed)
+            _loadKinds();
+    }
+
+    Connections {
+        target: DaemonBridge
+
+        function onResubscribed() {
+            root._loadKinds();
+        }
+    }
+}

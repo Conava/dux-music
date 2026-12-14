@@ -371,6 +371,21 @@ Singleton {
         }, I18n.tr("Couldn't start playback", "toast when the daemon refuses to play"));
     }
 
+    // plays a live album or playlist (one the catalog doesn't hold) with the tracks its library lists
+    function playLive(kind, item, shuffleFirst) {
+        OnlineCatalogService.itemTracks(kind, item, tracks => {
+            const ctx = {
+                "type": kind,
+                "id": item.id,
+                "name": item.title ?? item.name ?? ""
+            };
+            if (shuffleFirst)
+                root.shuffleTracks(tracks, ctx, true);
+            else
+                root.playTracks(tracks, 0, ctx);
+        });
+    }
+
     function playPlaylist(id, shuffleFirst) {
         const p = PlaylistService.playlist(id);
         if (!p)
@@ -939,22 +954,25 @@ Singleton {
         switch (context.type) {
         case "album":
             {
+                // a live album isn't in the catalog; its id still says where it lives
                 const a = CatalogService.album(context.id);
+                const at = context.id.indexOf(":");
                 return {
                     "kind": "album",
-                    "library": a?.library ?? "",
-                    "id": a?.rawId ?? "",
-                    "name": a?.title ?? ""
+                    "library": a?.library ?? context.id.slice(0, Math.max(at, 0)),
+                    "id": a?.rawId ?? context.id.slice(at + 1),
+                    "name": a?.title ?? context.name ?? ""
                 };
             }
         case "playlist":
             {
                 const p = PlaylistService.playlist(context.id);
+                const at = context.id.indexOf(":");
                 return {
                     "kind": "playlist",
-                    "library": p?.library ?? "",
-                    "id": p?.rawId ?? "",
-                    "name": p?.name ?? ""
+                    "library": p?.library ?? context.id.slice(0, Math.max(at, 0)),
+                    "id": p?.rawId ?? context.id.slice(at + 1),
+                    "name": p?.name ?? context.name ?? ""
                 };
             }
         case "artist":

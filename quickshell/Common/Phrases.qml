@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import qs.Common
 import qs.Services
+import "Format.js" as Format
 
 // Shared wording: joins, counts with their singular form, and the library and device lines several views show.
 // A count has a "1 …" term and a "%1 …" term, like the shell's I18n.duration.
@@ -20,11 +21,11 @@ Singleton {
 
     // Short date and date with time in the locale's format; the C locale prints digits without separators, so it gets ISO order.
     function shortDate(date) {
-        return Qt.locale().name === "C" ? Qt.formatDate(date, "yyyy-MM-dd") : date.toLocaleDateString(Qt.locale(), Locale.ShortFormat);
+        return I18n.locale.name === "C" ? Qt.formatDate(date, "yyyy-MM-dd") : date.toLocaleDateString(I18n.locale, Locale.ShortFormat);
     }
 
     function shortDateTime(date) {
-        return Qt.locale().name === "C" ? Qt.formatDateTime(date, "yyyy-MM-dd HH:mm") : date.toLocaleString(Qt.locale(), Locale.ShortFormat);
+        return I18n.locale.name === "C" ? Qt.formatDateTime(date, "yyyy-MM-dd HH:mm") : date.toLocaleString(I18n.locale, Locale.ShortFormat);
     }
 
     function join(first, second) {
@@ -83,6 +84,38 @@ Singleton {
 
     function plays(n) {
         return n === 1 ? I18n.tr("1 play", "play count, singular") : I18n.tr("%1 plays", "play count, plural").arg(n);
+    }
+
+    // an online service's rounded count: "999", "1.2K", "12K", "7.2M", "1.2B"; "" for 0 (the count is unknown)
+    function compactCount(n) {
+        const c = Format.compactCount(n);
+        if (!c)
+            return "";
+        const text = c.value.toLocaleString(I18n.locale, "f", c.value % 1 === 0 ? 0 : 1);
+        switch (c.unit) {
+        case 1:
+            return I18n.tr("%1K", "compact count: thousands, as in 1.2K").arg(text);
+        case 2:
+            return I18n.tr("%1M", "compact count: millions, as in 7.2M").arg(text);
+        case 3:
+            return I18n.tr("%1B", "compact count: billions, as in 1.2B").arg(text);
+        }
+        return text;
+    }
+
+    function subscribers(n) {
+        if (n === 1)
+            return I18n.tr("1 subscriber", "subscriber count of an artist, singular");
+        const count = compactCount(n);
+        return count !== "" ? I18n.tr("%1 subscribers", "subscriber count of an artist, plural, %1 is a rounded count").arg(count) : "";
+    }
+
+    // an online service's play count, rounded; plays() gives an exact one
+    function compactPlays(n) {
+        if (n === 1)
+            return plays(n);
+        const count = compactCount(n);
+        return count !== "" ? I18n.tr("%1 plays", "play count, plural").arg(count) : "";
     }
 
     function moreTracks(n) {
@@ -156,11 +189,23 @@ Singleton {
     }
 
     // A reason the daemon sends as a code plus English; the English is the fallback for a code this version
-    // doesn't know. detail: the folder of folderMissing and folderNotFound, the library of folderInLibrary and serverAdded.
+    // doesn't know. detail: the folder of folderMissing and folderNotFound, the library of folderInLibrary, serverAdded and kindAdded.
     function reason(code, english, detail) {
         switch (code) {
         case "serverUnreachable":
             return I18n.tr("Server unreachable", "why a server library or its tracks can't be used");
+        case "streamRefused":
+            return I18n.tr("Couldn't play this track", "why a track can't play");
+        case "needsYtDlp":
+            return I18n.tr("Couldn't play this track. Installing yt-dlp may help.", "why a track can't play");
+        case "sessionNotFound":
+            return I18n.tr("No signed-in session found", "why a browser sign-in can't be used");
+        case "browserKeyUnavailable":
+            return I18n.tr("Couldn't read the browser's key", "why a browser sign-in can't be used");
+        case "browserUnreadable":
+            return I18n.tr("Couldn't read the browser's cookies", "why a browser sign-in can't be used");
+        case "saveFailed":
+            return I18n.tr("Couldn't save the file", "why saving a track to a folder failed");
         case "signInExpired":
             return I18n.tr("Sign-in expired. Sign in again.", "why a server library can't be used");
         case "quickConnectOff":
@@ -184,6 +229,7 @@ Singleton {
                 return I18n.tr("Already in %1", "why a folder can't be added, %1 is the library that holds it").arg(detail);
             break;
         case "serverAdded":
+        case "kindAdded":
             if (detail)
                 return I18n.tr("Already added as %1", "why a server can't be added, %1 is the library for the same account").arg(detail);
             break;

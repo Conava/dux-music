@@ -123,6 +123,14 @@ Singleton {
         return m ? Object.assign({}, a, m) : a;
     }
 
+    // a live album (one the catalog doesn't hold) with the favorite set since it was loaded
+    function withAlbumMarks(a) {
+        if (!a || !a.live || revision < 0)
+            return a;
+        const m = _marks["album|" + a.library + ":" + a.rawId];
+        return m ? Object.assign({}, a, m) : a;
+    }
+
     // ids are folded genre names; a stored "Rock" finds "rock"
     function genre(id) {
         const k = Catalog.fold(id);
@@ -175,6 +183,8 @@ Singleton {
             return I18n.tr("Subsonic", "library kind option");
         case "jellyfin":
             return I18n.tr("Jellyfin", "library kind option");
+        case "ytmusic":
+            return I18n.tr("YouTube Music", "library kind option");
         }
         return kind;
     }
@@ -195,7 +205,7 @@ Singleton {
     }
 
     function isCached(t) {
-        return cachedKeys[key(t)] === true;
+        return !!t && cachedKeys[key(t)] === true;
     }
 
     // Why a track can't play right now ("" when it can): its file is gone, or its library is unreachable and
@@ -589,6 +599,15 @@ Singleton {
         }, done);
     }
 
+    // A library of a kind that signs in with a browser session; ticket is from OnlineCatalogService.importSession.
+    function addSessionLibrary(kind, name, ticket, done) {
+        DaemonBridge.call("libraries.add", {
+            "kind": kind,
+            "name": name,
+            "session": ticket
+        }, done);
+    }
+
     // counts requests and cancels; a reply of an older one is not the current request
     property int _quickConnectTicket: 0
 
@@ -671,14 +690,13 @@ Singleton {
             params.password = patch.password;
         if (patch.auth !== undefined)
             params.auth = patch.auth;
+        if (patch.session !== undefined)
+            params.session = patch.session;
         const old = library(id);
-        const shown = {
-            "name": patch.name
-        };
-        const undo = {
-            "name": old?.name
-        };
-        for (const k of ["folders", "url", "user"]) {
+        // a sign-in again sends no name, and an undefined one would blank the shown name until the reply
+        const shown = {};
+        const undo = {};
+        for (const k of ["name", "folders", "url", "user"]) {
             if (patch[k] === undefined)
                 continue;
             shown[k] = patch[k];
@@ -725,6 +743,18 @@ Singleton {
             root._patchLibrary(id, {
                 "enabled": old.enabled
             });
+        });
+    }
+
+    // done gets the library's Info, or {error, code} when the daemon refuses
+    function setLibraryOptions(libraryId, options, done) {
+        DaemonBridge.call("libraries.setOptions", Object.assign({
+            "library": libraryId
+        }, options), reply => {
+            if (!reply.error)
+                root.libraries = root.libraries.map(l => l.id === libraryId ? Catalog.library(reply, l) : l);
+            if (done)
+                done(reply);
         });
     }
 
@@ -934,6 +964,8 @@ Singleton {
     property var _trackList: []
     // "library:id" -> {favorite?, rating?} from marks events since that track was loaded
     property var _marks: ({})
+    // an older marks.favorites reply must not overwrite a newer one
+    property int _favoritesSeq: 0
     // library id -> when opening its page last retried it
     property var _openRetries: ({})
     property var _coverPending: ({})
@@ -1046,39 +1078,73 @@ Singleton {
         }
     }
 
+    // Sync favorites went off: the daemon cleared the library's service likes, so no heart of it stays shown.
+    function _resetMarks(library) {
+        _marks = Catalog.unmarkFavorites(_marks, library);
+        const clear = {
+            "favorite": false
+        };
+        const fresh = list => list.map(i => i.library === library && i.favorite ? Object.assign({}, i, clear) : i);
+        let loaded = false;
+        for (const t of _trackList) {
+            if (t.library !== library || !t.favorite)
+                continue;
+            loaded = true;
+            const gone = Object.assign({}, t, clear);
+            _trackList[_trackPos[key(t)]] = gone;
+            _trackIndex[key(t)] = gone;
+        }
+        if (loaded)
+            _publishTracks();
+        else
+            revision++;
+        albums = fresh(albums);
+        artists = fresh(artists);
+        searchResults = Catalog.unfavoriteResults(searchResults, library);
+        Qt.callLater(root._fetchFavorites);
+    }
+
     function _applyMark(m) {
+        if (m.reset === true && typeof m.library === "string") {
+            _resetMarks(m.library);
+            return;
+        }
         const patch = {};
         if (m.favorite !== undefined)
             patch.favorite = m.favorite;
         if (m.rating !== undefined)
             patch.rating = m.rating;
+        const ids = Catalog.markIds(m);
+        if (ids.length === 0)
+            return;
         switch (m.kind) {
         case "track":
-            {
-                const k = m.library + ":" + m.id;
+            for (const id of ids) {
+                const k = m.library + ":" + id;
                 _marks[k] = Object.assign({}, _marks[k], patch);
-                revision++;
-                if (m.favorite !== undefined)
-                    Qt.callLater(root._fetchFavorites);
-                return;
             }
+            revision++;
+            if (m.favorite !== undefined)
+                Qt.callLater(root._fetchFavorites);
+            return;
         case "album":
         case "artist":
             {
-                if (m.kind === "artist") {
-                    const k = "artist|" + m.library + ":" + m.id;
+                for (const id of ids) {
+                    const k = m.kind + "|" + m.library + ":" + id;
                     _marks[k] = Object.assign({}, _marks[k], patch);
-                    revision++;
                 }
-                const hit = a => a.library === m.library && a.rawId === m.id ? Object.assign({}, a, patch) : a;
-                if (m.kind === "album")
-                    albums = albums.map(hit);
-                else
-                    artists = artists.map(hit);
+                revision++;
+                const shown = Catalog.patchMarked(m.kind === "album" ? albums : artists, m.library, ids, patch);
+                if (shown && m.kind === "album")
+                    albums = shown;
+                else if (shown)
+                    artists = shown;
                 const list = m.kind + "s";
-                if (searchResults[list].some(a => a.library === m.library && a.rawId === m.id))
+                const found = Catalog.patchMarked(searchResults[list], m.library, ids, patch);
+                if (found)
                     searchResults = Object.assign({}, searchResults, {
-                        [list]: searchResults[list].map(hit)
+                        [list]: found
                     });
                 return;
             }
@@ -1124,6 +1190,8 @@ Singleton {
                 "errorCode": ""
             });
             _loadLibrary(e.library);
+            // a server's sync brings its likes; several libraries' scans ask once
+            Qt.callLater(root._fetchFavorites);
             return;
         case "scanFailed":
             _setScanning(e.library, false);
@@ -1148,7 +1216,11 @@ Singleton {
     }
 
     function _fetchFavorites() {
-        DaemonBridge.request("marks.favorites", null, null, r => root.favoriteTrackList = (r.tracks ?? []).map(t => Catalog.track(t)));
+        const seq = ++_favoritesSeq;
+        DaemonBridge.request("marks.favorites", null, null, r => {
+            if (seq === root._favoritesSeq)
+                root.favoriteTrackList = (r.tracks ?? []).map(t => Catalog.track(t));
+        });
     }
 
     // only libraries that are unreachable need to know which tracks still play from the cache

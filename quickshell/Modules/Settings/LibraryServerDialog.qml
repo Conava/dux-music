@@ -5,7 +5,7 @@ import qs.Modules
 import qs.DCommon.Widgets
 import qs.Widgets
 
-// Changes a server library's address or signs in to it again.
+// Changes a server library's address or signs in to it again; a session library imports a new session.
 WindowDialog {
     id: root
 
@@ -13,37 +13,62 @@ WindowDialog {
     // the reason Save is disabled shows only after the first edit or a submit attempt
     property bool touched: false
     readonly property string quickState: signIn.quickState
+    readonly property bool session: OnlineCatalogService.sessionKinds.some(k => k.kind === (PlayerService.library(libraryId)?.kind ?? ""))
 
     function open(id) {
         const library = PlayerService.library(id);
         libraryId = id;
         signIn.reset(library?.url ?? "", library?.user ?? "");
+        sessionIn.reset();
         touched = false;
         opened = true;
-        signIn.focusFirst();
+        if (session)
+            sessionIn.focusFirst();
+        else
+            signIn.focusFirst();
     }
 
     function save() {
         touched = true;
-        signIn.submit();
+        if (!session) {
+            signIn.submit();
+            return;
+        }
+        if (sessionIn.step === "paste")
+            sessionIn.importPasted();
+        else
+            saveSession();
+    }
+
+    function saveSession() {
+        if (sessionIn.ticket === "")
+            return;
+        PlayerService.updateLibrary(libraryId, {
+            "session": sessionIn.ticket
+        });
+        sessionIn.reset();
+        opened = false;
     }
 
     maximumHeight: parent ? parent.height - Theme.spacingXL * 2 : Infinity
-    title: I18n.tr("Server", "details field: the server address")
-    acceptEnabled: signIn.valid && signIn.testState !== "testing"
+    title: session ? sessionIn.title : I18n.tr("Server", "details field: the server address")
+    acceptEnabled: session ? sessionIn.canImport || sessionIn.ticket !== "" && !sessionIn.busy : signIn.valid && signIn.testState !== "testing"
     onAccepted: save()
     onRejected: opened = false
     onOpenedChanged: {
-        if (!opened)
-            signIn.clear();
+        if (opened)
+            return;
+        signIn.clear();
+        sessionIn.reset();
     }
     onQuickStateChanged: {
-        if (opened && signIn.quickMode && quickState === "done")
+        if (opened && !session && signIn.quickMode && quickState === "done")
             opened = false;
     }
 
     ServerSignIn {
         id: signIn
+        visible: !root.session
         spacing: root.contentSpacing
         libraryId: root.libraryId
         kind: PlayerService.library(root.libraryId)?.kind ?? ""
@@ -55,9 +80,20 @@ WindowDialog {
         }
     }
 
+    SessionSignIn {
+        id: sessionIn
+        visible: root.session
+        spacing: root.contentSpacing
+        libraryId: root.libraryId
+        kind: root.session ? PlayerService.library(root.libraryId)?.kind ?? "" : ""
+        active: root.opened && root.session
+        onEdited: root.touched = true
+        onSignedIn: saveButton.forceActiveFocus()
+    }
+
     StyledText {
         width: parent.width
-        visible: root.touched && signIn.blocker !== "" && !signIn.quickMode
+        visible: root.touched && !root.session && signIn.blocker !== "" && !signIn.quickMode
         text: signIn.blocker
         font.pixelSize: Theme.fontSizeSmall
         color: Theme.surfaceVariantText
@@ -66,16 +102,32 @@ WindowDialog {
 
     actions: [
         DButton {
+            text: I18n.tr("Back", "dialog button that returns to the previous step")
+            visible: root.session && (sessionIn.step === "profiles" || sessionIn.step === "paste")
+            enabled: !sessionIn.busy
+            backgroundColor: "transparent"
+            textColor: Theme.primary
+            onClicked: sessionIn.back()
+        },
+        DButton {
             text: I18n.tr("Cancel", "dialog dismiss button")
             backgroundColor: "transparent"
             textColor: Theme.primary
             onClicked: root.rejected()
         },
         DButton {
+            text: I18n.tr("Import", "button that imports a file or text")
+            visible: root.session && sessionIn.step === "paste"
+            busy: sessionIn.importing === "import"
+            enabled: sessionIn.canImport
+            onClicked: sessionIn.importPasted()
+        },
+        DButton {
+            id: saveButton
             text: I18n.tr("Save", "dialog confirm button")
-            visible: !signIn.quickMode
-            enabled: signIn.valid && signIn.testState !== "testing"
-            busy: signIn.savePending
+            visible: root.session ? sessionIn.step === "signed" : !signIn.quickMode
+            enabled: root.acceptEnabled
+            busy: !root.session && signIn.savePending
             onClicked: root.save()
         }
     ]

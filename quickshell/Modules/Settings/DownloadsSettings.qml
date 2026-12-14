@@ -38,6 +38,10 @@ Item {
     readonly property int revealMaxTries: 20
     readonly property real gigabyte: 1e9
 
+    readonly property int saveLibraryCount: CatalogService.libraries.filter(l => l.enabled && OnlineCatalogService.saveCapable(l.id)).length
+    // save rules removed with an Undo toast pending, by id
+    property var hiddenSaveRules: ({})
+
     function supports(libraryId, kind) {
         const cap = SettingsService.ruleCapability(kind);
         return cap === "" || CatalogService.hasCapability(libraryId, cap);
@@ -372,6 +376,43 @@ Item {
             }
         }
 
+        SettingsCard {
+            visible: root.subPage === "" && SaveService.available
+            unavailableReason: I18n.tr("Add a YouTube Music library first.", "why the save to folders settings are hidden")
+            title: I18n.tr("Save to folders", "downloads settings section: tracks written as files")
+
+            SettingsButtonGroupRow {
+                text: I18n.tr("File format", "save to folders setting: the codec of saved files")
+                keywords: "opus aac m4a codec"
+                model: [I18n.tr("Opus", "audio file format"), I18n.tr("AAC", "audio file format")]
+                currentIndex: SaveService.format === "aac" ? 1 : 0
+                onSelectionChanged: (index, selected) => {
+                    if (selected)
+                        SaveService.setFormat(index === 1 ? "aac" : "opus");
+                }
+            }
+
+            Repeater {
+                model: SaveService.rules.filter(r => !root.hiddenSaveRules[r.id])
+
+                SaveRuleRow {}
+            }
+
+            SettingsRow {
+                title: I18n.tr("Add save rule", "save to folders action")
+                searchable: false
+                iconName: "add"
+
+                DButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: I18n.tr("Add", "dialog confirm button")
+                    backgroundColor: Theme.secondaryContainer
+                    textColor: Theme.onSecondaryContainer
+                    onClicked: saveRuleDialog.add()
+                }
+            }
+        }
+
         DownloadedTracks {
             width: parent.width
             visible: root.subPage !== ""
@@ -379,6 +420,71 @@ Item {
             libraryId: excludedOnly ? root.subPage.substring(root.excludedPrefix.length) : root.subPage
             flickable: page
             quiet: root.quiet
+        }
+    }
+
+    function saveRuleLabel(rule) {
+        switch (rule.kind) {
+        case "favorites":
+            return I18n.tr("Liked songs", "save rule: the liked tracks of a library");
+        case "everything":
+            return I18n.tr("Whole library", "save rule: every saved track of a library");
+        case "playlist":
+            return Phrases.join(I18n.tr("Playlist", "home shelf source kind"), rule.name || rule.itemId);
+        case "album":
+            return Phrases.join(I18n.tr("Album", "an album: page label, list column, ReplayGain mode"), rule.name || rule.itemId);
+        }
+        return Phrases.join(I18n.tr("Artist", "track list column"), rule.name || rule.itemId);
+    }
+
+    function saveRuleIcon(kind) {
+        switch (kind) {
+        case "favorites":
+            return "favorite";
+        case "everything":
+            return "select_all";
+        case "playlist":
+            return "queue_music";
+        case "album":
+            return "album";
+        }
+        return "artist";
+    }
+
+    // Like removeRule: a toast with Undo holds the removal back
+    function removeSaveRule(rule) {
+        const label = saveRuleLabel(rule);
+        const hide = hidden => {
+            const next = Object.assign({}, hiddenSaveRules);
+            if (hidden)
+                next[rule.id] = true;
+            else
+                delete next[rule.id];
+            hiddenSaveRules = next;
+        };
+        hide(true);
+        Router.offerUndo(I18n.tr("Removed %1", "toast after removing an offline rule, %1 is the rule").arg(label), () => hide(false), done => {
+            SaveService.removeRule(rule.id);
+            hide(false);
+            done?.();
+        });
+    }
+
+    component SaveRuleRow: SettingsRow {
+        id: saveRow
+        required property var modelData
+
+        title: root.saveRuleLabel(modelData)
+        subtitle: root.saveLibraryCount > 1 ? Phrases.join(CatalogService.libraryName(modelData.library), modelData.folder) : modelData.folder
+        searchable: false
+        iconName: root.saveRuleIcon(modelData.kind)
+
+        DActionButton {
+            anchors.verticalCenter: parent.verticalCenter
+            iconName: "close"
+            tooltipText: I18n.tr("Remove", "button that removes an item")
+            Accessible.name: Phrases.named(tooltipText, saveRow.title)
+            onClicked: root.removeSaveRule(saveRow.modelData)
         }
     }
 
@@ -417,6 +523,11 @@ Item {
         interval: root.revealPollInterval
         repeat: true
         onTriggered: root.revealCard()
+    }
+
+    SaveRuleDialog {
+        id: saveRuleDialog
+        host: root
     }
 
     PickerSheet {

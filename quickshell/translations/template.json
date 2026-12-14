@@ -217,6 +217,13 @@
     "comment": ""
   },
   {
+    "term": "%1 features",
+    "translation": "",
+    "context": "add pages step: group of an online service's features, %1 is the service",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "%1 files written",
     "translation": "",
     "context": "ratings written to files",
@@ -371,6 +378,13 @@
     "comment": ""
   },
   {
+    "term": "%1 subscribers",
+    "translation": "",
+    "context": "subscriber count of an artist, plural, %1 is a rounded count",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "%1 tracks",
     "translation": "",
     "context": "track count, plural",
@@ -451,6 +465,27 @@
     "term": "%1, see all",
     "translation": "",
     "context": "home shelf title link",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "%1B",
+    "translation": "",
+    "context": "compact count: billions, as in 1.2B",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "%1K",
+    "translation": "",
+    "context": "compact count: thousands, as in 1.2K",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "%1M",
+    "translation": "",
+    "context": "compact count: millions, as in 7.2M",
     "reference": "",
     "comment": ""
   },
@@ -539,6 +574,13 @@
     "comment": ""
   },
   {
+    "term": "1 subscriber",
+    "translation": "",
+    "context": "subscriber count of an artist, singular",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "1 track",
     "translation": "",
     "context": "track count, singular",
@@ -595,6 +637,13 @@
     "comment": ""
   },
   {
+    "term": "AAC",
+    "translation": "",
+    "context": "audio file format",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "API key",
     "translation": "",
     "context": "API key field",
@@ -625,7 +674,7 @@
   {
     "term": "Account",
     "translation": "",
-    "context": "scrobbling settings row",
+    "context": "library page: the signed-in account of a session library | scrobbling settings row",
     "reference": "",
     "comment": ""
   },
@@ -654,6 +703,13 @@
     "term": "Add",
     "translation": "",
     "context": "dialog confirm button",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Add a YouTube Music library first.",
+    "translation": "",
+    "context": "why the save to folders settings are hidden",
     "reference": "",
     "comment": ""
   },
@@ -735,6 +791,20 @@
     "comment": ""
   },
   {
+    "term": "Add music folder",
+    "translation": "",
+    "context": "add library dialog title for a folder library",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Add pages",
+    "translation": "",
+    "context": "add library dialog title of the step that offers pages for the new library",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Add playlist",
     "translation": "",
     "context": "offline rule picker title",
@@ -745,6 +815,20 @@
     "term": "Add rule",
     "translation": "",
     "context": "button under the filter rules in a page's edit mode | offline action that keeps more of a library on this device",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Add save rule",
+    "translation": "",
+    "context": "save rule dialog title | save to folders action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Add server",
+    "translation": "",
+    "context": "add library dialog title for a server library",
     "reference": "",
     "comment": ""
   },
@@ -990,6 +1074,13 @@
     "term": "Allow volume above 100%",
     "translation": "",
     "context": "playback setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Already added",
+    "translation": "",
+    "context": "add library dialog, a kind that allows one library and has one",
     "reference": "",
     "comment": ""
   },
@@ -1255,7 +1346,7 @@
   {
     "term": "Back",
     "translation": "",
-    "context": "page header back button",
+    "context": "dialog button that returns to the previous step | page header back button",
     "reference": "",
     "comment": ""
   },
@@ -1484,6 +1575,13 @@
     "comment": ""
   },
   {
+    "term": "Change",
+    "translation": "",
+    "context": "sign-in step, goes back to the sign-in options",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Change cover",
     "translation": "",
     "context": "playlist menu action",
@@ -1522,6 +1620,41 @@
     "term": "Choose Similar first.",
     "translation": "",
     "context": "why the similar tracks setting is off",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Choose a folder.",
+    "translation": "",
+    "context": "save rule dialog, why add is disabled",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Choose a playlist.",
+    "translation": "",
+    "context": "save rule dialog, why add is disabled",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Choose an album.",
+    "translation": "",
+    "context": "save rule dialog, why add is disabled",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Choose an artist.",
+    "translation": "",
+    "context": "save rule dialog, why add is disabled",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Choose another",
+    "translation": "",
+    "context": "save rule dialog button that clears the picked item",
     "reference": "",
     "comment": ""
   },
@@ -1785,6 +1918,20 @@
     "comment": ""
   },
   {
+    "term": "Cookie header from a signed-in browser request.",
+    "translation": "",
+    "context": "supporting text of the pasted cookies field",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Cookies",
+    "translation": "",
+    "context": "add library dialog field for pasted cookies",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Copied",
     "translation": "",
     "context": "toast after text was copied to the clipboard",
@@ -1799,6 +1946,13 @@
     "comment": ""
   },
   {
+    "term": "Copy login from a browser",
+    "translation": "",
+    "context": "sign-in option that imports a browser profile's session",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Copyright © 2026 Marlon Kranz",
     "translation": "",
     "context": "about page license row",
@@ -1809,6 +1963,13 @@
     "term": "Coral",
     "translation": "",
     "context": "color palette name",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't add the rule",
+    "translation": "",
+    "context": "toast when a save rule can't be added",
     "reference": "",
     "comment": ""
   },
@@ -1844,6 +2005,13 @@
     "term": "Couldn't change shuffle",
     "translation": "",
     "context": "toast when the shuffle command fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't change the file format",
+    "translation": "",
+    "context": "toast when the format of saved files can't be changed",
     "reference": "",
     "comment": ""
   },
@@ -2072,6 +2240,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't load the tracks",
+    "translation": "",
+    "context": "toast when the tracks of an album or playlist can't be loaded",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't move the track",
     "translation": "",
     "context": "toast when moving a queue entry fails",
@@ -2093,6 +2268,20 @@
     "comment": ""
   },
   {
+    "term": "Couldn't play this track",
+    "translation": "",
+    "context": "why a track can't play",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't play this track. Installing yt-dlp may help.",
+    "translation": "",
+    "context": "why a track can't play",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't quit the player",
     "translation": "",
     "context": "toast when quitting the player fails",
@@ -2110,6 +2299,20 @@
     "term": "Couldn't reach the account",
     "translation": "",
     "context": "snackbar after a failed scrobbling account test",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't read the browser's cookies",
+    "translation": "",
+    "context": "why a browser sign-in can't be used",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't read the browser's key",
+    "translation": "",
+    "context": "why a browser sign-in can't be used",
     "reference": "",
     "comment": ""
   },
@@ -2156,6 +2359,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't remove the rule",
+    "translation": "",
+    "context": "toast when a save rule can't be removed",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't restore the queue order",
     "translation": "",
     "context": "toast when undoing a queue removal can't put a track back in place",
@@ -2184,6 +2394,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't save the file",
+    "translation": "",
+    "context": "why saving a track to a folder failed",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't save the library",
     "translation": "",
     "context": "toast when editing a library's name, folders or server fails",
@@ -2208,6 +2425,13 @@
     "term": "Couldn't save the setting",
     "translation": "",
     "context": "toast when the daemon refuses a settings change",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't save the tracks",
+    "translation": "",
+    "context": "toast when saving tracks to a folder fails",
     "reference": "",
     "comment": ""
   },
@@ -2285,6 +2509,13 @@
     "term": "Couldn't start playback",
     "translation": "",
     "context": "toast when the daemon refuses to play",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't start the radio",
+    "translation": "",
+    "context": "toast when a song's radio can't be played",
     "reference": "",
     "comment": ""
   },
@@ -2648,7 +2879,7 @@
   {
     "term": "Done",
     "translation": "",
-    "context": "edit mode finish button",
+    "context": "add pages step, adds the pages switched on | edit mode finish button",
     "reference": "",
     "comment": ""
   },
@@ -3111,6 +3342,13 @@
     "term": "File (.m3u8 or .pls)",
     "translation": "",
     "context": "playlist export path field",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "File format",
+    "translation": "",
+    "context": "save to folders setting: the codec of saved files",
     "reference": "",
     "comment": ""
   },
@@ -3612,6 +3850,13 @@
     "comment": ""
   },
   {
+    "term": "Home shelves",
+    "translation": "",
+    "context": "add pages step: group of shelves to add to Home",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Home shelves are reset.",
     "translation": "",
     "context": "reset home confirmation",
@@ -3642,7 +3887,7 @@
   {
     "term": "Import",
     "translation": "",
-    "context": "button that imports a file",
+    "context": "button that imports a file | button that imports a file or text",
     "reference": "",
     "comment": ""
   },
@@ -4062,7 +4307,7 @@
   {
     "term": "Library",
     "translation": "",
-    "context": "navigation destination: albums, artists, tracks and genres in tabs | track list column",
+    "context": "navigation destination: albums, artists, tracks and genres in tabs | save rule dialog: which library the rule covers | track list column",
     "reference": "",
     "comment": ""
   },
@@ -4105,6 +4350,13 @@
     "term": "Lightning",
     "translation": "",
     "context": "custom page icon choice",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Liked songs",
+    "translation": "",
+    "context": "save rule: the liked tracks of a library",
     "reference": "",
     "comment": ""
   },
@@ -4182,6 +4434,13 @@
     "term": "Local playlist",
     "translation": "",
     "context": "playlist kind label",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Log in",
+    "translation": "",
+    "context": "title of the sign-in step for an account library",
     "reference": "",
     "comment": ""
   },
@@ -4438,6 +4697,13 @@
     "comment": ""
   },
   {
+    "term": "Music folder",
+    "translation": "",
+    "context": "add library dialog, kind card for folders on this computer",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Music note",
     "translation": "",
     "context": "custom page icon choice",
@@ -4518,6 +4784,13 @@
     "term": "Navigation and page layout",
     "translation": "",
     "context": "settings sidebar tab hint",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Navigation pages",
+    "translation": "",
+    "context": "add pages step: group of pages to pin in the navigation",
     "reference": "",
     "comment": ""
   },
@@ -4704,6 +4977,20 @@
     "comment": ""
   },
   {
+    "term": "No signed-in browser profile found.",
+    "translation": "",
+    "context": "sign-in step, no browser profile holds a session",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "No signed-in session found",
+    "translation": "",
+    "context": "why a browser sign-in can't be used",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "No star ratings",
     "translation": "",
     "context": "library feature missing",
@@ -4882,6 +5169,13 @@
     "term": "Not running. Passwords and keys can't be saved.",
     "translation": "",
     "context": "about page: no Secret Service is running",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Not signed in to this account",
+    "translation": "",
+    "context": "why a browser sign-in can't be used",
     "reference": "",
     "comment": ""
   },
@@ -5096,6 +5390,20 @@
     "comment": ""
   },
   {
+    "term": "Open sign-in in the browser",
+    "translation": "",
+    "context": "sign-in option that opens the service's sign-in page",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Opus",
+    "translation": "",
+    "context": "audio file format",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Orange",
     "translation": "",
     "context": "color palette name",
@@ -5176,6 +5484,20 @@
     "term": "Password",
     "translation": "",
     "context": "add server dialog field",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Paste",
+    "translation": "",
+    "context": "button that fills a field from the clipboard",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Paste cookies",
+    "translation": "",
+    "context": "add library dialog action that shows a field for pasted cookies",
     "reference": "",
     "comment": ""
   },
@@ -6295,7 +6617,7 @@
   {
     "term": "Save",
     "translation": "",
-    "context": "dialog confirm button",
+    "context": "dialog confirm button | save rule dialog: which tracks the rule writes",
     "reference": "",
     "comment": ""
   },
@@ -6303,6 +6625,13 @@
     "term": "Save to",
     "translation": "",
     "context": "new playlist dialog location label",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Save to folders",
+    "translation": "",
+    "context": "downloads settings section: tracks written as files",
     "reference": "",
     "comment": ""
   },
@@ -6366,6 +6695,13 @@
     "term": "Search",
     "translation": "",
     "context": "header button | navigation destination | offline rule picker search field",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Search %1",
+    "translation": "",
+    "context": "add pages step: show the online service's results in search, %1 is the service",
     "reference": "",
     "comment": ""
   },
@@ -6582,7 +6918,7 @@
   {
     "term": "Server",
     "translation": "",
-    "context": "details field: the server address",
+    "context": "add library dialog, kind card for a music server | details field: the server address",
     "reference": "",
     "comment": ""
   },
@@ -6846,6 +7182,13 @@
     "comment": ""
   },
   {
+    "term": "Sign in again",
+    "translation": "",
+    "context": "library action that signs in to an expired library",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Sign in on the Scrobbling page first.",
     "translation": "",
     "context": "why a library's scrobbling setting is unavailable",
@@ -6884,6 +7227,13 @@
     "term": "Signed in as %1",
     "translation": "",
     "context": "scrobbling account state, %1 is the user name",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Signing in",
+    "translation": "",
+    "context": "a sign-in option while its import runs",
     "reference": "",
     "comment": ""
   },
@@ -6947,6 +7297,13 @@
     "term": "Size limit",
     "translation": "",
     "context": "offline storage limit slider",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Skip",
+    "translation": "",
+    "context": "add pages step, closes without adding pages",
     "reference": "",
     "comment": ""
   },
@@ -7241,6 +7598,13 @@
     "term": "Sync",
     "translation": "",
     "context": "playback device sync page",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Sync favorites",
+    "translation": "",
+    "context": "library setting",
     "reference": "",
     "comment": ""
   },
@@ -7604,7 +7968,7 @@
   {
     "term": "This rule already exists.",
     "translation": "",
-    "context": "offline rule dialog, why save is disabled",
+    "context": "offline rule dialog, why save is disabled | save rule dialog, why add is disabled",
     "reference": "",
     "comment": ""
   },
@@ -7835,7 +8199,7 @@
   {
     "term": "Type",
     "translation": "",
-    "context": "custom page dialog: what the page lists",
+    "context": "add server dialog: the kind of server | custom page dialog: what the page lists",
     "reference": "",
     "comment": ""
   },
@@ -8050,6 +8414,13 @@
     "comment": ""
   },
   {
+    "term": "Whole library",
+    "translation": "",
+    "context": "save rule: every saved track of a library",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Width",
     "translation": "",
     "context": "element option: how wide the track info is",
@@ -8116,6 +8487,13 @@
     "term": "Yesterday",
     "translation": "",
     "context": "history day header",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "YouTube Music",
+    "translation": "",
+    "context": "library kind option",
     "reference": "",
     "comment": ""
   },

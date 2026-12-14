@@ -84,6 +84,11 @@ ShellRoot {
             (settingsLoader.item as SettingsWindow).open(page);
         }
 
+        function onSettingsAtRequested(entry) {
+            settingsLoader.active = true;
+            (settingsLoader.item as SettingsWindow).openAt(entry);
+        }
+
         function onRaiseRequested() {
             root.raiseWindow();
         }

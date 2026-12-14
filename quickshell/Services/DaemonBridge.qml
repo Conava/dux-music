@@ -185,7 +185,7 @@ Singleton {
                 stop();
             for (const id in root.pendingRequests) {
                 const pending = root.pendingRequests[id];
-                if (now - pending.sent < root.requestTimeout)
+                if (now - pending.sent < pending.timeout)
                     continue;
                 delete root.pendingRequests[id];
                 root.log.warn(pending.method, "timed out");
@@ -197,8 +197,9 @@ Singleton {
         }
     }
 
-    // callback(result) gets the result, or {error, code, detail} with a plain-English message
-    function call(method, params, callback) {
+    // callback(result) gets the result, or {error, code, detail} with a plain-English message; timeoutMs
+    // replaces requestTimeout for a call the daemon may legitimately take longer on
+    function call(method, params, callback, timeoutMs) {
         const done = response => {
             if (response.error && response.code !== "daemonOffline")
                 root.log.warn(method, response.error);
@@ -227,7 +228,8 @@ Singleton {
         pendingRequests[id] = {
             "done": done,
             "method": method,
-            "sent": Date.now()
+            "sent": Date.now(),
+            "timeout": timeoutMs > 0 ? timeoutMs : root.requestTimeout
         };
         timeoutSweep.running = true;
         requestSocket.send(request);
@@ -235,7 +237,7 @@ Singleton {
 
     // call() for commands: a failure is logged and, with failText, shown; then(result) runs on success and
     // failed(error) on failure, e.g. to undo an optimistic change.
-    function request(method, params, failText, then, failed) {
+    function request(method, params, failText, then, failed, timeoutMs) {
         call(method, params, result => {
             if (result.error) {
                 if (failText)
@@ -244,6 +246,6 @@ Singleton {
                 return;
             }
             then?.(result);
-        });
+        }, timeoutMs);
     }
 }

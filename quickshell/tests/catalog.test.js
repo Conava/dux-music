@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, contextOf, fold, naturalCompare, searchScore, mergeRanked, genreKeys, genreList };")();
+const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, contextOf, fold, naturalCompare, searchScore, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults };")();
 
 function apply(list, edit) {
     const out = list.slice();
@@ -76,6 +76,8 @@ assert.deepStrictEqual(upgraded.filter(e => e.target === "search").map(e => e.hi
 // the Library entry joins a stored list hidden and isn't in the default navigation
 assert.deepStrictEqual(upgraded.filter(e => e.target === "collection").map(e => e.hidden), [true]);
 assert.ok(C.pageTargets.indexOf("collection") > C.pageTargets.indexOf("artists"));
+// the Libraries page is gone: a stored list gets no entry for it
+assert.deepStrictEqual(upgraded.filter(e => e.target === "libraries"), []);
 // title bars off: Search can't be hidden and Settings closes the list; on, and the stored list is untouched
 const stored = C.navEntries([{"kind": "page", "target": "home"}, {"kind": "page", "target": "search", "hidden": true}], ["home", "search"], ["home"]);
 const shownOf = list => list.filter(e => !e.hidden).map(e => e.kind + ":" + e.target);
@@ -235,3 +237,93 @@ console.log("catalog.test.js: ok");
 
 // a queue started from an ad hoc list keeps its name
 assert.deepStrictEqual(C.contextOf({ "kind": "adhoc", "name": "Picked" }), { "type": "adhoc", "name": "Picked" });
+
+// Back/Forward cache of live pages: the newest entries stay, a read renews an entry
+{
+    let cache = [];
+    for (let i = 0; i < 25; i++)
+        cache = C.lruPut(cache, "k" + i, i, 20);
+    assert.strictEqual(cache.length, 20);
+    assert.strictEqual(C.lruGet(cache, "k4"), undefined);
+    assert.strictEqual(C.lruGet(cache, "k5"), 5);
+    cache = C.lruTouch(cache, "k5");
+    cache = C.lruPut(cache, "new", 1, 20);
+    assert.strictEqual(C.lruGet(cache, "k5"), 5, "a read entry outlives older ones");
+    assert.strictEqual(C.lruGet(cache, "k6"), undefined);
+    assert.strictEqual(C.lruPut(cache, "new", 2, 20).filter(e => e.key === "new").length, 1, "one entry per key");
+}
+
+// live catalog replies become the UI's objects and say they are live
+{
+    const album = C.liveAlbum({ "id": "MPREb_1", "name": "A", "artist": "X", "tracks": [{ "id": "v1", "title": "T", "library": "yt" }] }, "yt");
+    assert.strictEqual(album.id, "yt:MPREb_1");
+    assert.strictEqual(album.live, true);
+    assert.deepStrictEqual(album.tracks.map(t => [t.library, t.id, t.live]), [["yt", "v1", true]]);
+    const artist = C.liveArtist({ "artist": { "id": "UC1", "name": "X" }, "topTracks": [{ "id": "v1" }], "sections": [{ "id": "albums", "title": "Albums", "albums": [{ "id": "MPREb_1", "name": "A" }], "more": true }], "related": [{ "id": "UC2", "name": "Y" }] }, "yt");
+    assert.strictEqual(artist.artist.id, "yt:UC1");
+    assert.deepStrictEqual(artist.sections.map(s => [s.id, s.more, s.albums[0].id]), [["albums", true, "yt:MPREb_1"]]);
+    assert.deepStrictEqual([artist.topTracks[0].library, artist.related[0].id], ["yt", "yt:UC2"]);
+    const list = C.livePlaylist({ "id": "PL1", "name": "P", "readOnly": true, "tracks": [{ "id": "v1" }, { "id": "v2" }] }, "yt");
+    assert.deepStrictEqual([list.id, list.loaded, list.trackCount, list.items.length, list.readOnly, list.live], ["yt:PL1", true, 2, 2, true, true]);
+    const shelves = C.liveShelves([{ "id": "s", "title": "Mixed", "items": [{ "type": "album", "album": { "id": "a" } }, { "type": "track", "track": { "id": "t" } }, { "type": "mystery" }] }], "yt");
+    assert.deepStrictEqual(shelves[0].items.map(i => i.type), ["album", "track"], "an unknown item type is skipped");
+    assert.strictEqual(shelves[0].items[0].album.id, "yt:a");
+    assert.strictEqual(shelves[0].library, "yt");
+}
+
+// a track's play count and an album's release type survive the live converters; absent ones read as 0 and ""
+{
+    assert.strictEqual(C.liveAlbum({ "id": "a", "releaseType": "Single" }, "yt").releaseType, "Single");
+    assert.strictEqual(C.liveAlbum({ "id": "b" }, "yt").releaseType, "");
+    assert.deepStrictEqual([C.liveTrack({ "id": "t", "plays": 1200000000 }, "yt").plays, C.liveTrack({ "id": "u" }, "yt").plays], [1200000000, 0]);
+    const artist = C.liveArtist({ "artist": { "id": "UC1", "subscribers": 7240000 }, "related": [{ "id": "UC2" }] }, "yt");
+    assert.deepStrictEqual([artist.artist.subscribers, artist.related[0].subscribers], [7240000, 0]);
+    assert.strictEqual(C.liveSearch([{ "library": "yt", "artists": [{ "id": "UC3", "subscribers": 17400 }] }])[0].artists[0].subscribers, 17400);
+}
+
+// one page of a catalog search: items converted by the page's type, an unknown type gives no items
+{
+    const page = C.liveSearchPage({ "type": "artists", "cursor": "c2", "items": [{ "id": "UC1", "name": "X" }] }, "yt");
+    assert.deepStrictEqual([page.type, page.cursor, page.items[0].id, page.items[0].live], ["artists", "c2", "yt:UC1", true]);
+    assert.strictEqual(C.liveSearchPage({ "type": "playlists", "items": [{ "id": "PL1" }] }, "yt").items[0].id, "yt:PL1");
+    assert.strictEqual(C.liveSearchPage({ "type": "tracks", "items": [{ "id": "v1" }] }, "yt").items[0].library, "yt");
+    assert.deepStrictEqual(C.liveSearchPage({ "type": "mystery", "items": [{ "id": "x" }] }, "yt"), { "type": "mystery", "cursor": "", "items": [] });
+}
+
+// the Explore page is a navigation target, and a radio queue keeps its seed's name
+assert.ok(C.pageTargets.indexOf("explore") >= 0);
+assert.deepStrictEqual(C.contextOf({ "kind": "radio", "id": "v1", "name": "Song" }), { "type": "radio", "id": "v1", "name": "Song" });
+
+// Explore colours and a failing library in a search
+{
+    const explore = C.liveExplore({ "moods": [{ "id": "m", "name": "Chill", "color": "#12ab34" }, { "id": "n", "name": "Bad", "color": "red; x" }, { "name": "no id" }], "genres": [], "charts": [], "newReleases": [] }, "yt");
+    assert.deepStrictEqual(explore.moods.map(m => m.color), ["#12ab34", ""]);
+    const found = C.liveSearch([{ "library": "a", "albums": [{ "id": "x" }] }, { "library": "b", "error": "down", "code": "serverUnreachable" }]);
+    assert.deepStrictEqual([found[0].albums[0].id, found[1].code, found[1].albums], ["a:x", "serverUnreachable", undefined]);
+}
+
+// a marks event names one item ("id") or a sync's batch ("ids"); a batch patches every hit in one new list
+{
+    assert.deepStrictEqual(C.markIds({ "id": "a" }), ["a"]);
+    assert.deepStrictEqual(C.markIds({ "ids": ["a", "b"] }), ["a", "b"]);
+    assert.deepStrictEqual(C.markIds({ "library": "l", "reset": true }), []);
+    const list = [{ "library": "l", "rawId": "a" }, { "library": "m", "rawId": "b" }, { "library": "l", "rawId": "b" }, { "library": "l", "rawId": "c" }];
+    const next = C.patchMarked(list, "l", ["a", "b"], { "favorite": false });
+    assert.deepStrictEqual(next.map(a => a.favorite), [false, undefined, false, undefined]);
+    assert.strictEqual(next[1], list[1], "an item of another library stays as it was");
+    assert.strictEqual(list[0].favorite, undefined, "the old list isn't changed");
+    assert.strictEqual(C.patchMarked(list, "l", ["x"], { "favorite": true }), null, "no hit, no new list");
+}
+
+// Sync favorites off clears a library's hearts: its marks keep their ratings, and search lists that weren't there stay away
+{
+    const marks = { "l:a": { "favorite": true, "rating": 4 }, "album|l:b": { "favorite": true }, "artist|l:c": { "rating": 2 }, "m:a": { "favorite": true }, "lx:a": { "favorite": true } };
+    const next = C.unmarkFavorites(marks, "l");
+    assert.deepStrictEqual(next, { "l:a": { "favorite": false, "rating": 4 }, "album|l:b": { "favorite": false }, "artist|l:c": { "favorite": false, "rating": 2 }, "m:a": { "favorite": true }, "lx:a": { "favorite": true } });
+    assert.strictEqual(marks["l:a"].favorite, true, "the old marks aren't changed");
+    const results = { "albums": [{ "library": "l", "favorite": true }, { "library": "m", "favorite": true }], "tracks": [{ "library": "l", "favorite": true }, { "library": "m", "favorite": true }] };
+    const fresh = C.unfavoriteResults(results, "l");
+    assert.deepStrictEqual(fresh.albums.map(a => a.favorite), [false, true]);
+    assert.deepStrictEqual(fresh.tracks.map(t => t.favorite), [false, true], "a liked track found by search loses its heart too");
+    assert.ok(!("artists" in fresh), "no artists list where none was");
+}

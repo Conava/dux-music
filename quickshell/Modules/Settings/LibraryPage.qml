@@ -31,6 +31,9 @@ Column {
 
     readonly property var library: PlayerService.library(libraryId)
     readonly property bool server: (library?.kind ?? "local") !== "local"
+    // signs in with a browser session, not an address and password
+    readonly property bool session: OnlineCatalogService.sessionKinds.some(k => k.kind === library?.kind)
+    readonly property bool signInExpired: library?.errorCode === "signInExpired"
     readonly property var folders: library?.folders ?? []
     readonly property var capabilities: library?.capabilities ?? []
     // a library signed in with a code can't change its address until the sign-in expires
@@ -72,6 +75,22 @@ Column {
         });
     }
 
+    // the switch shows the new value at once; the daemon's answer settles it
+    property var pendingSync: null
+
+    function setSyncFavorites(value) {
+        const id = libraryId;
+        pendingSync = value;
+        CatalogService.setLibraryOptions(id, {
+            "syncFavorites": value
+        }, reply => {
+            if (libraryId === id)
+                pendingSync = null;
+            if (reply.error)
+                DaemonBridge.notice(I18n.tr("Couldn't change the library", "toast when turning a library on or off fails"));
+        });
+    }
+
     function addFolder(typed) {
         const path = Paths.expandTilde(typed.trim()).replace(/(.)\/+$/, "$1");
         if (path === "" || folders.indexOf(path) >= 0)
@@ -80,7 +99,10 @@ Column {
         folderRow.field.text = "";
     }
 
-    onLibraryIdChanged: typingPath = false
+    onLibraryIdChanged: {
+        typingPath = false;
+        pendingSync = null;
+    }
     // the settings search's section for this page's rows: the page header shows the name
     readonly property string searchSection: library?.name ?? ""
     width: parent?.width ?? 0
@@ -105,10 +127,32 @@ Column {
         }
 
         SettingsRow {
-            visible: root.server
+            visible: root.session
+            title: I18n.tr("Account", "library page: the signed-in account of a session library")
+            subtitle: root.signInExpired ? Phrases.reason("signInExpired") : root.library?.user ? I18n.tr("Signed in as %1", "scrobbling account state, %1 is the user name").arg(root.library.user) : ""
+            subtitleColor: root.signInExpired ? Theme.error : Theme.surfaceVariantText
+            trailingBadge: root.signInExpired ? I18n.tr("Sign in again", "library action that signs in to an expired library") : ""
+            searchable: false
+            showChevron: true
+            clickable: true
+            onClicked: root.serverDialog.open(root.libraryId)
+
+            body: StyledText {
+                width: parent.width
+                visible: text !== ""
+                text: PlayerService.featureSummary(root.libraryId)
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.surfaceVariantText
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignLeft
+            }
+        }
+
+        SettingsRow {
+            visible: root.server && !root.session
             title: I18n.tr("Server", "details field: the server address")
-            subtitle: root.library?.errorCode === "signInExpired" ? Phrases.reason("signInExpired") : root.library?.user ? I18n.tr("Signed in as %1", "scrobbling account state, %1 is the user name").arg(root.library.user) : ""
-            subtitleColor: root.library?.errorCode === "signInExpired" ? Theme.error : Theme.surfaceVariantText
+            subtitle: root.signInExpired ? Phrases.reason("signInExpired") : root.library?.user ? I18n.tr("Signed in as %1", "scrobbling account state, %1 is the user name").arg(root.library.user) : ""
+            subtitleColor: root.signInExpired ? Theme.error : Theme.surfaceVariantText
             trailingBadge: root.address()
             showChevron: !root.signedInWithCode
             clickable: !root.signedInWithCode
@@ -123,6 +167,16 @@ Column {
                 wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignLeft
             }
+        }
+
+        SettingsToggleRow {
+            // the daemon reports the option only for a server that keeps favorites
+            visible: root.library?.syncFavorites !== undefined
+            text: I18n.tr("Sync favorites", "library setting")
+            keywords: "likes hearts"
+            toggling: root.pendingSync !== null
+            checked: root.pendingSync ?? root.library?.syncFavorites ?? true
+            onToggled: value => root.setSyncFavorites(value)
         }
 
         SettingsRow {

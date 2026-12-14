@@ -16,6 +16,8 @@ Singleton {
 
     readonly property string _rawLocale: SettingsData.language === "" ? Qt.locale().name : SettingsData.language
     readonly property string _lang: _rawLocale.split(/[_-]/)[0]
+    // numbers and dates follow the app language, like the text around them
+    readonly property var locale: Qt.locale(_rawLocale)
     readonly property var _candidates: {
         const fullUnderscore = _rawLocale;
         const fullHyphen = _rawLocale.replace("_", "-");
