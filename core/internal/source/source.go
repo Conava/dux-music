@@ -111,6 +111,12 @@ type Artist struct {
 	Rating     int    `json:"rating"`
 }
 
+// Release types of Album.ReleaseType; singles include EPs.
+const (
+	ReleaseAlbum  = "album"
+	ReleaseSingle = "single"
+)
+
 type Album struct {
 	Library  string `json:"library"`
 	ID       string `json:"id"`
@@ -131,6 +137,9 @@ type Album struct {
 	// Added is when the album came into the library, in unix seconds.
 	Added  int64   `json:"added,omitempty"`
 	Tracks []Track `json:"tracks,omitempty"`
+	// ReleaseType is ReleaseAlbum or ReleaseSingle where a catalog source
+	// knows it.
+	ReleaseType string `json:"releaseType,omitempty"`
 }
 
 type Playlist struct {
@@ -460,6 +469,11 @@ type ServerInfo struct {
 	ServerVersion string   `json:"serverVersion,omitempty"`
 	// Auth is how the client signs in (token, password, apiKey, …).
 	Auth string `json:"auth,omitempty"`
+	// Account names the signed-in account of a session-based kind, for display.
+	Account string `json:"account,omitempty"`
+	// AccountID is the account's stable identity (a channel handle or id).
+	// Empty when the service gives none; the name then stands in for it.
+	AccountID string `json:"accountId,omitempty"`
 }
 
 // QuickConnect signs in by approving a code on another device, so no
@@ -484,6 +498,211 @@ type ServerLyrics interface {
 	Lyrics(ctx context.Context, id string) (*duxlyrics.Lyrics, error)
 }
 
+// CodeError is an error the UI words itself, by code.
+type CodeError struct{ Code, Message string }
+
+func (e CodeError) Error() string     { return e.Message }
+func (e CodeError) ErrorCode() string { return e.Code }
+
+// Stream failures with a code. ErrNeedsYtDlp is for a refusal that the
+// external yt-dlp tool may get around.
+var (
+	ErrStreamRefused = CodeError{"streamRefused", "the service refused the stream"}
+	ErrNeedsYtDlp    = CodeError{"needsYtDlp", "the service refused the stream; installing yt-dlp may help"}
+)
+
+// CatalogResult is a search over an online catalog, not the saved library.
+type CatalogResult struct {
+	Artists   []Artist   `json:"artists"`
+	Albums    []Album    `json:"albums"`
+	Tracks    []Track    `json:"tracks"`
+	Playlists []Playlist `json:"playlists"`
+}
+
+// ArtistPage is an online artist with its top tracks, album sections and
+// related artists.
+type ArtistPage struct {
+	Artist    Artist          `json:"artist"`
+	TopTracks []Track         `json:"topTracks"`
+	Sections  []ArtistSection `json:"sections"`
+	Related   []Artist        `json:"related"`
+	// SongsID is a playlist of all the artist's songs, opened with
+	// CatalogPlaylist.
+	SongsID string `json:"songsId,omitempty"`
+}
+
+// ArtistSection is a titled group of an artist's albums (albums, singles);
+// More says the whole section is longer than Albums.
+type ArtistSection struct {
+	ID     string  `json:"id"`
+	Title  string  `json:"title"`
+	Albums []Album `json:"albums"`
+	More   bool    `json:"more"`
+}
+
+// OnlineCatalog is a source whose whole catalog can be searched and opened
+// without saving anything first. Nothing it returns is stored locally.
+type OnlineCatalog interface {
+	CatalogSearch(ctx context.Context, query string, limit int) (CatalogResult, error)
+	CatalogAlbum(ctx context.Context, id string) (Album, error)
+	CatalogArtist(ctx context.Context, id string) (ArtistPage, error)
+	CatalogArtistAlbums(ctx context.Context, artistID, section string) ([]Album, error)
+	CatalogPlaylist(ctx context.Context, id string) (Playlist, error)
+}
+
+// Kinds of catalog search pages.
+const (
+	CatalogTracks    = "tracks"
+	CatalogAlbums    = "albums"
+	CatalogArtists   = "artists"
+	CatalogPlaylists = "playlists"
+)
+
+func ValidCatalogKind(kind string) bool {
+	switch kind {
+	case CatalogTracks, CatalogAlbums, CatalogArtists, CatalogPlaylists:
+		return true
+	}
+	return false
+}
+
+// CatalogPage is one page of a catalog search: only the list named by the
+// kind is filled. Cursor is empty at the end.
+type CatalogPage struct {
+	Tracks    []Track    `json:"tracks,omitempty"`
+	Albums    []Album    `json:"albums,omitempty"`
+	Artists   []Artist   `json:"artists,omitempty"`
+	Playlists []Playlist `json:"playlists,omitempty"`
+	Cursor    string     `json:"cursor"`
+}
+
+// CatalogPager pages through the results of one kind; an empty cursor asks
+// for the first page.
+type CatalogPager interface {
+	CatalogSearchPage(ctx context.Context, query, kind, cursor string) (CatalogPage, error)
+}
+
+// ArtistReleases lists every album, single and EP of an artist, newest first.
+type ArtistReleases interface {
+	CatalogArtistReleases(ctx context.Context, artistID string) ([]Album, error)
+}
+
+// Ids of the Home shelves of HomeShelves.
+const (
+	ShelfNewFromArtists = "new-from-artists"
+	ShelfMixes          = "mixes"
+	ShelfDiscover       = "discover"
+)
+
+func ValidHomeShelf(id string) bool {
+	switch id {
+	case ShelfNewFromArtists, ShelfMixes, ShelfDiscover:
+		return true
+	}
+	return false
+}
+
+// HomeShelves builds one Home shelf by id; a shelf the account doesn't
+// have comes back with no items and no error.
+type HomeShelves interface {
+	HomeShelf(ctx context.Context, id string) (Shelf, error)
+}
+
+// ConfigSyncFavorites is the library config key (bool, true when absent)
+// that lets a sync write the server's favorites into the library.
+const ConfigSyncFavorites = "syncFavorites"
+
+// Shelf is a titled row of mixed items.
+type Shelf struct {
+	ID    string      `json:"id"`
+	Title string      `json:"title"`
+	Items []ShelfItem `json:"items"`
+}
+
+// ShelfItem holds one of its pointers, named by Type
+// (track, album, playlist, artist).
+type ShelfItem struct {
+	Type     string    `json:"type"`
+	Track    *Track    `json:"track,omitempty"`
+	Album    *Album    `json:"album,omitempty"`
+	Playlist *Playlist `json:"playlist,omitempty"`
+	Artist   *Artist   `json:"artist,omitempty"`
+}
+
+// Recommendations is a source that suggests shelves for the account.
+type Recommendations interface {
+	Recommendations(ctx context.Context) ([]Shelf, error)
+}
+
+// Category is a mood or genre entry of an explore page; Color is #rrggbb or
+// empty.
+type Category struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Color string `json:"color"`
+}
+
+// ExplorePage is a source's browse-without-a-query page.
+type ExplorePage struct {
+	Charts      []Shelf    `json:"charts"`
+	NewReleases []Album    `json:"newReleases"`
+	Moods       []Category `json:"moods"`
+	Genres      []Category `json:"genres"`
+}
+
+// Explorer is a source with an explore page and category pages behind it.
+type Explorer interface {
+	Explore(ctx context.Context) (ExplorePage, error)
+	ExploreCategory(ctx context.Context, id string) ([]Shelf, error)
+}
+
+// MaxRadioTracks caps the n of Radio.
+const MaxRadioTracks = 100
+
+// Radio is a source that builds an endless-style mix from a seed track.
+type Radio interface {
+	// Radio returns up to n tracks, the seed first.
+	Radio(ctx context.Context, seedID string, n int) ([]Track, error)
+}
+
+// File formats of FormatStream.
+const (
+	FormatOpus = "opus"
+	FormatAAC  = "aac"
+)
+
+// FormatStream is a source that can hand out a stream in a chosen audio
+// format, for saving files. container names what the URL serves (webm, ogg,
+// m4a, mp4). The URL carries credentials like StreamURL.
+type FormatStream interface {
+	FormatStreamURL(ctx context.Context, id, format string) (url, container string, err error)
+}
+
+// SecretCookies is the secret key of a session-based library: the cookie
+// header of the signed-in browser session.
+const SecretCookies = "cookies"
+
+// SessionSpec says how to sign in to a session-based kind through a browser.
+type SessionSpec struct {
+	// SignInURL is opened in the user's browser.
+	SignInURL string
+	// Domains are the cookie domains to read from a browser profile.
+	Domains []string
+	// Required are the cookie names a signed-in profile holds.
+	Required []string
+	// DefaultName is the library name when none is given.
+	DefaultName string
+	// SingleLibrary refuses a second library of the kind: the session is the
+	// whole account, so another library would show the same music.
+	SingleLibrary bool
+}
+
+// SessionSignIn is a source that signs in with a browser session instead of
+// a password. Session is callable on a source built without secrets.
+type SessionSignIn interface {
+	Session() SessionSpec
+}
+
 // Capability flags reported per library. The UI enables a feature only
 // when its flag is listed. Names are part of the IPC protocol: never rename
 // one, only add.
@@ -505,6 +724,14 @@ const (
 	CapQuickConnect    = "quickConnect"    // QuickConnect: sign in with a code approved on another device
 	CapWriteMarks      = "writeMarks"      // ratings and favorites can be written to the files (tagwrite.Files)
 	CapLyrics          = "lyrics"          // ServerLyrics: the server serves lyrics for its tracks
+	CapOnlineCatalog   = "onlineCatalog"   // OnlineCatalog: search and open items that aren't saved
+	CapRecommendations = "recommendations" // Recommendations: suggested shelves
+	CapExplore         = "explore"         // Explorer: charts, new releases, moods, genres
+	CapRadio           = "radio"           // Radio: a mix from a seed track
+	CapSaveFiles       = "saveFiles"       // FormatStream: streams in a chosen format to save as files
+	CapCatalogPages    = "catalogPages"    // CatalogPager: paged catalog search per kind
+	CapArtistReleases  = "artistReleases"  // ArtistReleases: all albums, singles and EPs of an artist
+	CapHomeShelves     = "homeShelves"     // HomeShelves: Home shelves built one by one
 )
 
 // Capabilities names what src can do: the optional interfaces it
@@ -529,6 +756,14 @@ func Capabilities(src Source) []string {
 		{CapDetails, is[Detailer](src)},
 		{CapQuickConnect, is[QuickConnect](src)},
 		{CapLyrics, is[ServerLyrics](src)},
+		{CapOnlineCatalog, is[OnlineCatalog](src)},
+		{CapRecommendations, is[Recommendations](src)},
+		{CapExplore, is[Explorer](src)},
+		{CapRadio, is[Radio](src)},
+		{CapSaveFiles, is[FormatStream](src)},
+		{CapCatalogPages, is[CatalogPager](src)},
+		{CapArtistReleases, is[ArtistReleases](src)},
+		{CapHomeShelves, is[HomeShelves](src)},
 	}
 	caps := []string{}
 	for _, c := range checks {
