@@ -1,0 +1,5 @@
+{"musicTwoRowItemRenderer": {
+ "title": {"runs": [{"text": "Quick Song"}]},
+ "subtitle": {"runs": [{"text": "Song"}, {"text": " • "}, {"text": "Plain A, Plain B & Plain C"}]},
+ "navigationEndpoint": {"watchEndpoint": {"videoId": "vid00000003"}}
+}}

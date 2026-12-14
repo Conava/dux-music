@@ -1,0 +1,5 @@
+{"musicTwoRowItemRenderer": {
+ "title": {"runs": [{"text": "Artist One"}]},
+ "subtitle": {"runs": [{"text": "1.2M subscribers"}]},
+ "navigationEndpoint": {"browseEndpoint": {"browseId": "UCone", "browseEndpointContextSupportedConfigs": {"browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}}}}
+}}

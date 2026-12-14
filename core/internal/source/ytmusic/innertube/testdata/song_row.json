@@ -1,0 +1,17 @@
+{"musicResponsiveListItemRenderer": {
+ "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+  {"url": "https://lh3.googleusercontent.com/cover=w60-h60-l90-rj", "width": 60, "height": 60},
+  {"url": "https://lh3.googleusercontent.com/cover=w120-h120-l90-rj", "width": 120, "height": 120}]}}},
+ "badges": [{"musicInlineBadgeRenderer": {"icon": {"iconType": "MUSIC_EXPLICIT_BADGE"}}}],
+ "playlistItemData": {"videoId": "vid00000001", "playlistSetVideoId": "SET1"},
+ "flexColumns": [
+  {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Test Song"}]}}},
+  {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [
+   {"text": "Artist One", "navigationEndpoint": {"browseEndpoint": {"browseId": "UCone", "browseEndpointContextSupportedConfigs": {"browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}}}}},
+   {"text": " & "},
+   {"text": "Artist Two", "navigationEndpoint": {"browseEndpoint": {"browseId": "UCtwo", "browseEndpointContextSupportedConfigs": {"browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}}}}}]}}},
+  {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [
+   {"text": "Test Album", "navigationEndpoint": {"browseEndpoint": {"browseId": "MPREb_album1", "browseEndpointContextSupportedConfigs": {"browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ALBUM"}}}}}]}}}],
+ "fixedColumns": [{"musicResponsiveListItemFixedColumnRenderer": {"text": {"runs": [{"text": "3:45"}]}}}],
+ "menu": {"menuRenderer": {"topLevelButtons": [{"likeButtonRenderer": {"likeStatus": "LIKE"}}]}}
+}}

@@ -1,0 +1,5 @@
+{"musicTwoRowItemRenderer": {
+ "title": {"runs": [{"text": "Test Single"}]},
+ "subtitle": {"runs": [{"text": "Single"}, {"text": " • "}, {"text": "Plain Artist"}, {"text": " • "}, {"text": "2020"}]},
+ "navigationEndpoint": {"browseEndpoint": {"browseId": "MPREb_single1", "browseEndpointContextSupportedConfigs": {"browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ALBUM"}}}}
+}}

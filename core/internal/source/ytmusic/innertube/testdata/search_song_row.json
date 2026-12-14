@@ -1,0 +1,7 @@
+{"musicResponsiveListItemRenderer": {
+ "musicItemRendererDisplayPolicy": "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT",
+ "flexColumns": [
+  {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Video Title", "navigationEndpoint": {"watchEndpoint": {"videoId": "vid00000002"}}}]}}},
+  {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [
+   {"text": "Video"}, {"text": " • "}, {"text": "Plain Artist"}, {"text": " • "}, {"text": "2.5M views"}, {"text": " • "}, {"text": "1:02:03"}]}}}]
+}}

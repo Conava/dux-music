@@ -1,0 +1,8 @@
+[
+ {"musicResponsiveListItemRenderer": {"flexColumns": [{"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "No id"}]}}}]}},
+ {"musicResponsiveListItemRenderer": "wrong type"},
+ {"musicTwoRowItemRenderer": {"title": {"runs": [{"text": "No endpoint"}]}}},
+ {"musicTwoRowItemRenderer": {"title": {"runs": 7}, "navigationEndpoint": {"browseEndpoint": {"browseId": "x", "browseEndpointContextSupportedConfigs": 3}}}},
+ {"playlistPanelVideoRenderer": {"title": {"runs": [{"text": "No video id"}]}}},
+ null, 5, "text"
+]

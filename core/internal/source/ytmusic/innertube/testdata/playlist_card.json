@@ -1,0 +1,5 @@
+{"musicTwoRowItemRenderer": {
+ "title": {"runs": [{"text": "Test Mix"}]},
+ "subtitle": {"runs": [{"text": "Playlist"}, {"text": " • "}, {"text": "Some Curator"}, {"text": " • "}, {"text": "50 songs"}]},
+ "navigationEndpoint": {"browseEndpoint": {"browseId": "VLPLtest1", "browseEndpointContextSupportedConfigs": {"browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_PLAYLIST"}}}}
+}}

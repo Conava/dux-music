@@ -1,0 +1,482 @@
+package innertube
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/duxlabs-dev/dux-go/log"
+
+	"github.com/Conava/dux-player/core/internal/source"
+)
+
+const (
+	// clientVersion is the WEB_REMIX version the API accepts; it needs no
+	// refresh while the endpoint keeps answering.
+	clientVersion = "1.20261208.11.00"
+	userAgent     = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"
+
+	// Rate limit per client: sustained rate, burst, requests in flight.
+	rateLimit   = 4
+	rateBurst   = 3
+	maxInFlight = 2
+
+	maxRetryAfter = 60 * time.Second
+	// cookieNotifyEvery spaces OnCookies calls apart.
+	cookieNotifyEvery = time.Minute
+)
+
+// Errors a call can return. None of them carries a cookie, header or URL.
+var (
+	ErrSignedOut   = errors.New("the YouTube Music session is signed out")
+	ErrRateLimited = errors.New("YouTube Music is limiting requests, try again later")
+)
+
+// HTTPError is a reply with an unexpected status.
+type HTTPError struct{ Status int }
+
+func (e HTTPError) Error() string {
+	return "YouTube Music answered with status " + strconv.Itoa(e.Status)
+}
+
+// Auth says how a call uses the session.
+type Auth int
+
+const (
+	// AuthNever sends no session, even on a signed-in client.
+	AuthNever Auth = iota
+	// AuthOptional signs the call when the client has cookies.
+	AuthOptional
+	// AuthRequired fails with ErrSignedOut without cookies or when the reply says logged out.
+	AuthRequired
+)
+
+// Account is the signed-in account's display names.
+type Account struct{ Name, Handle string }
+
+// Options configures a Client.
+type Options struct {
+	// Cookies is a Cookie header or cookies.txt text; empty is anonymous.
+	Cookies string
+	// Lang is the interface language (hl), e.g. "en".
+	Lang string
+	// Base replaces https://music.youtube.com for tests and the harness.
+	Base string
+	// OnCookies gets the full header after Set-Cookie changed the jar, at
+	// most once a minute and never unchanged. It runs on the caller's goroutine.
+	OnCookies func(header string)
+	HTTP      *http.Client
+	UserAgent string
+}
+
+// BaseFromEnv is the address DPLAYER_YTMUSIC_BASE points the client at, or "".
+// Only a loopback address is accepted, as the base receives the session's
+// cookies; anything else is ignored with a warning.
+func BaseFromEnv() string {
+	v := strings.TrimSpace(os.Getenv("DPLAYER_YTMUSIC_BASE"))
+	if v == "" {
+		return ""
+	}
+	if !loopbackBase(v) {
+		log.Warnf("ytmusic: ignoring DPLAYER_YTMUSIC_BASE, its host isn't a loopback address")
+		return ""
+	}
+	return v
+}
+
+func loopbackBase(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
+	}
+	host := u.Hostname()
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// Client talks to InnerTube as the web app does. It is safe for concurrent use.
+type Client struct {
+	opts    Options
+	base    string
+	http    *http.Client
+	lim     *limiter
+	now     func() time.Time
+	sleep   func(ctx context.Context, d time.Duration) error
+	maxBody int
+
+	mu         sync.Mutex
+	jar        Cookies
+	signed     bool
+	dirty      bool
+	lastNotify time.Time
+}
+
+// New builds a client. It fails when Cookies is set but not a usable session.
+func New(o Options) (*Client, error) {
+	c := &Client{
+		opts:    o,
+		base:    origin,
+		http:    o.HTTP,
+		lim:     newLimiter(),
+		now:     time.Now,
+		sleep:   sleepCtx,
+		maxBody: source.MaxBody,
+	}
+	if o.Base != "" {
+		c.base = strings.TrimRight(o.Base, "/")
+	}
+	if c.http == nil {
+		c.http = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	}
+	if c.opts.UserAgent == "" {
+		c.opts.UserAgent = userAgent
+	}
+	if c.opts.Lang == "" {
+		c.opts.Lang = "en"
+	}
+	if strings.TrimSpace(o.Cookies) != "" {
+		jar, err := ParseCookies(o.Cookies)
+		if err != nil {
+			return nil, err
+		}
+		c.jar, c.signed = jar, true
+	}
+	return c, nil
+}
+
+// SignedIn says whether the client carries a session.
+func (c *Client) SignedIn() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.signed
+}
+
+// BrowseBody is the request body of Browse, for callers that need Post with AuthRequired.
+func BrowseBody(browseID, params string) map[string]any {
+	b := map[string]any{"browseId": browseID}
+	if params != "" {
+		b["params"] = params
+	}
+	return b
+}
+
+// Browse loads a page by browse id.
+func (c *Client) Browse(ctx context.Context, browseID, params string) (Node, error) {
+	return c.Post(ctx, "browse", BrowseBody(browseID, params), AuthOptional)
+}
+
+// Continue loads the next part of a list from its continuation token.
+func (c *Client) Continue(ctx context.Context, token string) (Node, error) {
+	return c.Post(ctx, "browse", map[string]any{"continuation": token}, AuthOptional)
+}
+
+// BrowseAnon loads a public page without the session, so the account's history stays untouched.
+func (c *Client) BrowseAnon(ctx context.Context, browseID, params string) (Node, error) {
+	return c.Post(ctx, "browse", BrowseBody(browseID, params), AuthNever)
+}
+
+// ContinueAnon is Continue without the session.
+func (c *Client) ContinueAnon(ctx context.Context, token string) (Node, error) {
+	return c.Post(ctx, "browse", map[string]any{"continuation": token}, AuthNever)
+}
+
+// Search runs a catalog search without the session, as a signed-in search
+// would be written to the account's search history. params selects a result
+// kind (songs, albums, ...).
+func (c *Client) Search(ctx context.Context, query, params string) (Node, error) {
+	b := map[string]any{"query": query}
+	if params != "" {
+		b["params"] = params
+	}
+	return c.Post(ctx, "search", b, AuthNever)
+}
+
+// Next loads the watch queue of a video and/or playlist (up next, radio, track details).
+func (c *Client) Next(ctx context.Context, videoID, playlistID, params string) (Node, error) {
+	b := map[string]any{
+		"isAudioOnly":                   true,
+		"enablePersistentPlaylistPanel": true,
+		"tunerSettingValue":             "AUTOMIX_SETTING_NORMAL",
+	}
+	if videoID != "" {
+		b["videoId"] = videoID
+	}
+	if playlistID != "" {
+		b["playlistId"] = playlistID
+	}
+	if params != "" {
+		b["params"] = params
+	}
+	return c.Post(ctx, "next", b, AuthOptional)
+}
+
+// Account reads the signed-in account's name; ErrSignedOut when the session is dead.
+func (c *Client) Account(ctx context.Context) (Account, error) {
+	n, err := c.Post(ctx, "account/account_menu", map[string]any{}, AuthRequired)
+	if err != nil {
+		return Account{}, err
+	}
+	h := n.First("activeAccountHeaderRenderer")
+	name := source.Clean(h.Get("accountName").Runs())
+	if name == "" {
+		return Account{}, ErrSignedOut
+	}
+	return Account{Name: name, Handle: source.Clean(h.Get("channelHandle").Runs())}, nil
+}
+
+// Post sends one InnerTube request and decodes the reply. A 429 is retried once after
+// Retry-After (at most a minute).
+func (c *Client) Post(ctx context.Context, endpoint string, body map[string]any, auth Auth) (Node, error) {
+	signed := false
+	if auth != AuthNever {
+		signed = c.SignedIn()
+	}
+	if auth == AuthRequired && !signed {
+		return Node{}, ErrSignedOut
+	}
+	payload, err := json.Marshal(c.withContext(body, signed))
+	if err != nil {
+		return Node{}, errors.New("couldn't build the request")
+	}
+	for attempt := 0; ; attempt++ {
+		n, retryAfter, err := c.once(ctx, endpoint, payload, signed, auth)
+		if err == nil || !errors.Is(err, ErrRateLimited) {
+			return n, err
+		}
+		if attempt == 1 {
+			return Node{}, err
+		}
+		if serr := c.sleep(ctx, retryAfter); serr != nil {
+			return Node{}, serr
+		}
+	}
+}
+
+func (c *Client) withContext(body map[string]any, signed bool) map[string]any {
+	out := make(map[string]any, len(body)+1)
+	for k, v := range body {
+		out[k] = v
+	}
+	out["context"] = map[string]any{
+		"client": map[string]any{
+			"clientName":    "WEB_REMIX",
+			"clientVersion": clientVersion,
+			"hl":            c.opts.Lang,
+			"platform":      "DESKTOP",
+			"userAgent":     c.opts.UserAgent,
+			"originalUrl":   origin + "/",
+		},
+		"user":    map[string]any{"lockedSafetyMode": false},
+		"request": map[string]any{"useSsl": true},
+	}
+	return out
+}
+
+func (c *Client) once(ctx context.Context, endpoint string, payload []byte, signed bool, auth Auth) (Node, time.Duration, error) {
+	release, err := c.lim.acquire(ctx)
+	if err != nil {
+		return Node{}, 0, err
+	}
+	defer release()
+
+	ctx, cancel := context.WithTimeout(ctx, source.CallTimeout)
+	defer cancel()
+	u := c.base + "/youtubei/v1/" + endpoint + "?prettyPrint=false"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(payload))
+	if err != nil {
+		return Node{}, 0, errors.New("couldn't build the request")
+	}
+	h := req.Header
+	h.Set("Content-Type", "application/json")
+	h.Set("User-Agent", c.opts.UserAgent)
+	h.Set("Origin", origin)
+	h.Set("X-Origin", origin)
+	h.Set("Referer", origin+"/")
+	h.Set("X-Youtube-Client-Name", "67")
+	h.Set("X-Youtube-Client-Version", clientVersion)
+	cookie := consentCookie
+	if signed {
+		c.mu.Lock()
+		jar := c.jar.clone()
+		c.mu.Unlock()
+		cookie = jar.Header() + "; " + consentCookie
+		h.Set("Authorization", jar.authorization(c.now().Unix()))
+		h.Set("X-Goog-AuthUser", "0")
+	}
+	h.Set("Cookie", cookie)
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		// A url.Error quotes the URL; keep only the cause.
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		if ctx.Err() != nil {
+			return Node{}, 0, ctx.Err()
+		}
+		return Node{}, 0, fmt.Errorf("couldn't reach YouTube Music: %w", err)
+	}
+	defer resp.Body.Close()
+	if signed {
+		c.absorbCookies(resp)
+	}
+
+	switch {
+	case resp.StatusCode == http.StatusTooManyRequests:
+		return Node{}, retryAfter(resp.Header.Get("Retry-After")), ErrRateLimited
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		if auth == AuthRequired {
+			return Node{}, 0, ErrSignedOut
+		}
+		return Node{}, 0, HTTPError{Status: resp.StatusCode}
+	case resp.StatusCode < 200 || resp.StatusCode > 299:
+		return Node{}, 0, HTTPError{Status: resp.StatusCode}
+	}
+
+	var r io.Reader = resp.Body
+	if strings.EqualFold(resp.Header.Get("Content-Encoding"), "gzip") {
+		zr, err := gzip.NewReader(r)
+		if err != nil {
+			return Node{}, 0, errors.New("YouTube Music sent a damaged reply")
+		}
+		defer zr.Close()
+		r = zr
+	}
+	data, err := source.ReadCapped(r, c.maxBody)
+	if err != nil {
+		return Node{}, 0, fmt.Errorf("couldn't read the reply from YouTube Music: %w", err)
+	}
+	n, err := ParseNode(data)
+	if err != nil {
+		return Node{}, 0, errors.New("YouTube Music sent a reply that isn't JSON")
+	}
+	if auth == AuthRequired && !loggedInReply(n) {
+		return Node{}, 0, ErrSignedOut
+	}
+	return n, 0, nil
+}
+
+// loggedInReply reads the login flag in responseContext. A reply without
+// the tracking params counts as logged out: the web app always sends them
+// to a signed-in session.
+func loggedInReply(n Node) bool {
+	params := n.Get("responseContext", "serviceTrackingParams")
+	if !params.Has() {
+		return false
+	}
+	for _, svc := range params.Arr() {
+		for _, p := range svc.Get("params").Arr() {
+			if p.Get("key").Str() == "logged_in" {
+				return p.Get("value").Str() == "1"
+			}
+		}
+	}
+	return true
+}
+
+func retryAfter(h string) time.Duration {
+	secs, err := strconv.Atoi(strings.TrimSpace(h))
+	if err != nil || secs < 1 {
+		return time.Second
+	}
+	return min(time.Duration(secs)*time.Second, maxRetryAfter)
+}
+
+// absorbCookies applies Set-Cookie of a reply to the jar and reports a
+// changed jar to OnCookies when the last report is a minute old.
+func (c *Client) absorbCookies(resp *http.Response) {
+	cookies := resp.Cookies()
+	var notify string
+	c.mu.Lock()
+	for _, ck := range cookies {
+		d := strings.TrimPrefix(ck.Domain, ".")
+		if d != "" && d != "youtube.com" && !strings.HasSuffix(d, ".youtube.com") {
+			continue
+		}
+		if ck.MaxAge < 0 || (!ck.Expires.IsZero() && ck.Expires.Before(c.now())) {
+			// Never drop the session itself on a stray expiry.
+			if ck.Name != "SAPISID" && ck.Name != "__Secure-3PAPISID" && c.jar.remove(ck.Name) {
+				c.dirty = true
+			}
+			continue
+		}
+		if c.jar.get(ck.Name) == ck.Value {
+			continue
+		}
+		if c.jar.set(ck.Name, ck.Value) == nil {
+			c.dirty = true
+		}
+	}
+	if c.dirty && c.opts.OnCookies != nil && c.now().Sub(c.lastNotify) >= cookieNotifyEvery {
+		c.dirty, c.lastNotify = false, c.now()
+		notify = c.jar.Header()
+	}
+	c.mu.Unlock()
+	if notify != "" {
+		c.opts.OnCookies(notify)
+	}
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// limiter is a token bucket plus a cap on requests in flight.
+type limiter struct {
+	mu     sync.Mutex
+	tokens float64
+	last   time.Time
+	sem    chan struct{}
+}
+
+func newLimiter() *limiter {
+	return &limiter{tokens: rateBurst, last: time.Now(), sem: make(chan struct{}, maxInFlight)}
+}
+
+func (l *limiter) acquire(ctx context.Context) (release func(), err error) {
+	for {
+		l.mu.Lock()
+		now := time.Now()
+		l.tokens = min(rateBurst, l.tokens+now.Sub(l.last).Seconds()*rateLimit)
+		l.last = now
+		if l.tokens >= 1 {
+			l.tokens--
+			l.mu.Unlock()
+			break
+		}
+		wait := time.Duration((1 - l.tokens) / rateLimit * float64(time.Second))
+		l.mu.Unlock()
+		if err := sleepCtx(ctx, wait); err != nil {
+			return nil, err
+		}
+	}
+	select {
+	case l.sem <- struct{}{}:
+		return func() { <-l.sem }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}

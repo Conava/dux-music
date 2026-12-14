@@ -1,0 +1,11 @@
+{"playlistPanelVideoWrapperRenderer": {"primaryRenderer": {"playlistPanelVideoRenderer": {
+ "videoId": "vid00000004",
+ "title": {"runs": [{"text": "Radio Song"}]},
+ "lengthText": {"runs": [{"text": "4:01"}]},
+ "longBylineText": {"runs": [
+  {"text": "Artist One", "navigationEndpoint": {"browseEndpoint": {"browseId": "UCone", "browseEndpointContextSupportedConfigs": {"browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}}}}},
+  {"text": " • "},
+  {"text": "Test Album", "navigationEndpoint": {"browseEndpoint": {"browseId": "MPREb_album1", "browseEndpointContextSupportedConfigs": {"browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ALBUM"}}}}},
+  {"text": " • "}, {"text": "2019"}]},
+ "thumbnail": {"thumbnails": [{"url": "https://i.ytimg.com/vi/vid00000004/sddefault.jpg?sqp=x", "width": 400, "height": 400}]}
+}}}}
