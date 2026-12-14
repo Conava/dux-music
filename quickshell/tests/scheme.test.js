@@ -1,8 +1,5 @@
 // node quickshell/tests/scheme.test.js
-// scheme-fixture.json: "tonalSpot" is fromSeed's output before palette styles existed; "styles" was
-// generated once from @material/material-color-utilities 0.4.0 (npm): for each style, seed and mode,
-// DynamicScheme (2021 spec, contrast 0) palette.tone(t) at this file's tone for each role, and
-// MaterialDynamicColors for the roles the Monochrome spec gives their own tones.
+// scheme-fixture.json: "tonalSpot" is fromSeed's output before palette styles existed.
 const fs = require("fs");
 const path = require("path");
 const assert = require("assert");
@@ -25,31 +22,10 @@ for (const isLight of [true, false]) {
         assert.ok(H.toHct(hex(S.primaryContainer(grey, isLight, true))).chroma < 10, grey);
 }
 
-// tonal spot, a missing style and an unknown one keep the palette from before palette styles
+// the palette is the one from before palette styles, role by role
 for (const seed of fixture.seeds)
-    for (const mode in modes)
-        for (const style of [undefined, "tonalSpot", "rainbow"]) {
-            const out = S.fromSeed(seed, modes[mode], style);
-            assert.deepStrictEqual(Object.keys(out), fixture.roles);
-            assert.deepStrictEqual(fixture.roles.map(k => out[k]), fixture.tonalSpot[seed][mode], `${seed} ${mode} ${style}`);
-        }
-
-// every other style matches Material Color Utilities role by role
-for (const style in fixture.styles)
-    for (const seed of fixture.seeds)
-        for (const mode in modes) {
-            const out = S.fromSeed(seed, modes[mode], style);
-            assert.deepStrictEqual(Object.keys(out), fixture.roles);
-            assert.deepStrictEqual(fixture.roles.map(k => out[k]), fixture.styles[style][seed][mode], `${style} ${seed} ${mode}`);
-        }
-
-// Monochrome tones from upstream's dart/test/scheme_monochrome_test.dart (seed 0xff0000ff)
-const monochrome = {
-    dark: { primary: 100, primaryText: 10, primaryContainer: 85, onPrimaryContainer: 0, secondary: 80, secondaryContainer: 30, onSecondaryContainer: 90, tertiary: 90, tertiaryContainer: 60, onTertiaryContainer: 0 },
-    light: { primary: 0, primaryText: 90, primaryContainer: 25, onPrimaryContainer: 100, secondary: 40, secondaryContainer: 85, onSecondaryContainer: 10, tertiary: 25, tertiaryContainer: 49, onTertiaryContainer: 100 }
-};
-for (const mode in monochrome) {
-    const out = S.fromSeed("#0000ff", modes[mode], "monochrome");
-    for (const role in monochrome[mode])
-        assert.ok(Math.abs(H.toHct(hex(out[role])).tone - monochrome[mode][role]) <= 1, `${mode} ${role}`);
-}
+    for (const mode in modes) {
+        const out = S.fromSeed(seed, modes[mode]);
+        assert.deepStrictEqual(Object.keys(out), fixture.roles);
+        assert.deepStrictEqual(fixture.roles.map(k => out[k]), fixture.tonalSpot[seed][mode], `${seed} ${mode}`);
+    }

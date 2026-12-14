@@ -1,6 +1,6 @@
-# Palette style and base color end to end: with a palette from a color, Vibrant changes the theme, Tonal spot brings
-# back exactly the first colors and Monochrome has no chroma; a click on a Base color swatch sets the seed color; the
-# settings search for "pause" finds the fixed shortcut on General. Shots of the pages go to out/.
+# Base color and opacity end to end: a click on a Base color swatch sets the seed color; Opacity off keeps the window
+# opaque, a click on Opacity shows Background and Foreground, which set the window's and the cards' alpha; the settings
+# search for "pause" finds the fixed shortcut on General. Shots of the pages go to out/.
 failed=0
 fact() { echo "$*" >>"$W/out/facts.txt"; }
 fail() {
@@ -14,9 +14,6 @@ differs() { # NAME A B
     if [ "$2" != "$3" ]; then fact "ok   $1: $2 -> $3"; else fail "$1: still $2"; fi
 }
 S="Dux Player Settings"
-# primary alone can stay put for a seed whose hue has no room for more chroma at tone 80, so the style is read from four roles
-primary() { ask themeColor primary; }
-palette() { echo "$(ask themeColor primary) $(ask themeColor secondary) $(ask themeColor tertiary) $(ask themeColor surfaceContainer)"; }
 settings_shot() { # NAME
     local x y w h
     read -r x y w h < <(hyprctl -j clients | python3 -I -c '
@@ -32,25 +29,7 @@ settle 1
 look dark m3e
 ui pref colorScheme '"seed"'
 ui pref seedColor '"#6750a4"'
-ui pref paletteStyle '"tonalSpot"'
 settle 1
-first=$(palette)
-ui pref paletteStyle '"vibrant"'
-settle 1
-differs "vibrant changes the theme" "$first" "$(palette)"
-ui pref paletteStyle '"tonalSpot"'
-settle 1
-expect "tonal spot brings the first colors back" "$(palette)" "$first"
-ui pref paletteStyle '"monochrome"'
-settle 1
-mono=$(primary)
-case $mono in
-"#"[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) [ "${mono:1:2}" = "${mono:3:2}" ] && [ "${mono:3:2}" = "${mono:5:2}" ] && fact "ok   monochrome primary is grey: $mono" || fail "monochrome primary has color: $mono" ;;
-*) fail "monochrome primary unreadable: '$mono'" ;;
-esac
-ui pref paletteStyle '"tonalSpot"'
-settle 1
-expect "tonal spot again" "$(palette)" "$first"
 
 # Base color: a click on a swatch that isn't the picked one
 ui settings appearance
@@ -79,18 +58,6 @@ ui settings appearance
 settle 2
 settings_shot appearance-light
 
-# every palette style in both schemes: the swatches and style cards are read from the stills
-for scheme in dark light; do
-    look "$scheme" m3e
-    for style in tonalSpot vibrant expressive neutral monochrome; do
-        ui pref paletteStyle "\"$style\""
-        settle 1
-        ui settings appearance
-        settle 1.5
-        settings_shot "style-$scheme-$style"
-    done
-done
-ui pref paletteStyle '"tonalSpot"'
 look dark m3e
 ui settings appearance
 settle 2
@@ -102,6 +69,45 @@ sleep 0.3
 wtype -M shift -k Tab -m shift
 settle 0.4 150
 settings_shot swatch-tab
+
+# Opacity comes last on Appearance because its search scrolls the page. alpha: a Theme color's alpha byte
+alpha() { local c; c=$(ask themeColor "$1"); [ ${#c} -eq 9 ] && echo "${c:1:2}" || echo ff; }
+ui pref windowTransparency 0.8
+ui pref foregroundOpacity 0.6
+ui pref opacityOn false
+settle 1
+expect "opacity off keeps the window opaque" "$(alpha floatingWindowSurface)" ff
+expect "opacity off keeps the cards opaque" "$(alpha floatingWindowNestedSurface)" ff
+# a click on the Opacity row, found by the settings search, turns it on and shows the sliders
+ui settings appearance
+settle 2
+ui settingsFocusSearch
+settle 0.5 150
+wtype opacity
+settle 2
+results=$(ask settingsResults)
+idx=$(echo "$results" | grep -n "^appearance Opacity$" | head -1 | cut -d: -f1)
+[ -n "$idx" ] || fail "search for opacity misses the Opacity row: $(echo "$results" | tr '\n' ';')"
+for _ in $(seq 2 "${idx:-1}"); do wtype -k Down; done
+wtype -k Return
+settle 2.5
+# Escape in the field clears the search and leaves the page where it scrolled to
+ui settingsFocusSearch
+settle 0.5 150
+wtype -k Escape
+settle 1
+[ -z "$(ask settingsPoint Background 0)" ] || fail "Background shows while Opacity is off"
+read -r ox oy < <(ask settingsPoint Opacity 0)
+wclick "$ox" "$oy" "$S"
+settle 1
+expect "a click on Opacity turns it on" "$(ask prefValue opacityOn)" true
+[ -n "$(ask settingsPoint Background 0)" ] && [ -n "$(ask settingsPoint Foreground 0)" ] && fact "ok   Background and Foreground show with Opacity on" || fail "Background or Foreground missing with Opacity on"
+expect "background 80% draws the window at 80%" "$(alpha floatingWindowSurface)" cc
+expect "foreground 60% draws the cards at 60%" "$(alpha floatingWindowNestedSurface)" 99
+settings_shot appearance-opacity
+ui pref opacityOn false
+ui pref windowTransparency 1
+ui pref foregroundOpacity 1
 
 # General: the fixed keys, found by the settings search
 ui settings general
@@ -121,7 +127,6 @@ wtype -k Return
 settle 2.5
 settings_shot general-search
 
-ui pref paletteStyle '"tonalSpot"'
 ui pref colorScheme '""'
 look dark m3e
 exit $failed

@@ -14,7 +14,7 @@
   {
     "term": " ms",
     "context": " ms",
-    "reference": "Modules/Settings/AppearanceSettings.qml:515, Modules/Settings/DevicesSettings.qml:217",
+    "reference": "Modules/Settings/DevicesSettings.qml:217",
     "comment": "unit suffix for milliseconds with a space"
   },
   {
@@ -842,7 +842,7 @@
   {
     "term": "All style settings come from Dux Shell.",
     "context": "All style settings come from Dux Shell.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:80, Modules/Settings/AppearanceSettings.qml:125",
+    "reference": "Modules/Settings/AppearanceSettings.qml:70, Modules/Settings/AppearanceSettings.qml:115",
     "comment": "appearance note while following the shell"
   },
   {
@@ -904,12 +904,6 @@
     "context": "Amber",
     "reference": "Common/Theme.qml:92",
     "comment": "color palette name"
-  },
-  {
-    "term": "Animation duration",
-    "context": "Animation duration",
-    "reference": "Modules/Settings/AppearanceSettings.qml:508",
-    "comment": "appearance setting"
   },
   {
     "term": "Another app is already casting",
@@ -1082,7 +1076,7 @@
   {
     "term": "Available when Palette is %1.",
     "context": "Available when Palette is %1.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:34",
+    "reference": "Modules/Settings/AppearanceSettings.qml:30",
     "comment": "why an appearance setting is hidden, %1 is a palette option"
   },
   {
@@ -1106,8 +1100,8 @@
   {
     "term": "Background",
     "context": "Background",
-    "reference": "Modules/Settings/GeneralSettings.qml:35, Modules/Settings/NowPlayingSettings.qml:199",
-    "comment": "general settings section label | now playing setting"
+    "reference": "Modules/Settings/AppearanceSettings.qml:349, Modules/Settings/GeneralSettings.qml:35, Modules/Settings/NowPlayingSettings.qml:199",
+    "comment": "general settings section label | now playing setting | opacity slider"
   },
   {
     "term": "Background and windows",
@@ -1136,7 +1130,7 @@
   {
     "term": "Base color",
     "context": "Base color",
-    "reference": "Modules/Settings/AppearanceSettings.qml:173",
+    "reference": "Modules/Settings/AppearanceSettings.qml:163",
     "comment": "appearance setting"
   },
   {
@@ -1172,7 +1166,7 @@
   {
     "term": "Blue",
     "context": "Blue",
-    "reference": "Common/Theme.qml:80, Modules/Settings/AppearanceSettings.qml:24",
+    "reference": "Common/Theme.qml:80, Modules/Settings/AppearanceSettings.qml:22",
     "comment": "color palette name"
   },
   {
@@ -1180,18 +1174,6 @@
     "context": "Bluetooth outputs play later than wired ones. Delay the others until the test tone is in sync.",
     "reference": "Modules/Settings/DevicesSettings.qml:200",
     "comment": "playback device sync intro"
-  },
-  {
-    "term": "Blur and elevation",
-    "context": "Blur and elevation",
-    "reference": "Modules/Settings/AppearanceSettings.qml:54",
-    "comment": "appearance style group"
-  },
-  {
-    "term": "Blur behind menus",
-    "context": "Blur behind menus",
-    "reference": "Modules/Settings/AppearanceSettings.qml:558",
-    "comment": "appearance setting"
   },
   {
     "term": "Blurred cover",
@@ -1466,19 +1448,19 @@
   {
     "term": "Color from the cover",
     "context": "Color from the cover",
-    "reference": "Modules/Settings/AppearanceSettings.qml:593",
+    "reference": "Modules/Settings/AppearanceSettings.qml:415",
     "comment": "appearance setting: album art colors"
   },
   {
     "term": "Color mode",
     "context": "Color mode",
-    "reference": "Modules/Settings/AppearanceSettings.qml:404",
+    "reference": "Modules/Settings/AppearanceSettings.qml:310",
     "comment": "appearance setting for light or dark"
   },
   {
     "term": "Colors",
     "context": "Colors",
-    "reference": "Modules/Settings/AppearanceSettings.qml:40",
+    "reference": "Modules/Settings/AppearanceSettings.qml:36",
     "comment": "appearance setting for the color source"
   },
   {
@@ -1508,7 +1490,7 @@
   {
     "term": "Compact",
     "context": "Compact",
-    "reference": "Common/UiConfig.qml:70, Modules/Settings/AppearanceSettings.qml:575",
+    "reference": "Common/UiConfig.qml:70, Modules/Settings/AppearanceSettings.qml:397",
     "comment": "density option | view layout option"
   },
   {
@@ -1594,18 +1576,6 @@
     "context": "Coral",
     "reference": "Common/Theme.qml:94",
     "comment": "color palette name"
-  },
-  {
-    "term": "Corner roundness",
-    "context": "Corner roundness",
-    "reference": "Modules/Settings/AppearanceSettings.qml:494",
-    "comment": "appearance setting"
-  },
-  {
-    "term": "Corners",
-    "context": "Corners",
-    "reference": "Modules/Settings/AppearanceSettings.qml:48",
-    "comment": "appearance style group"
   },
   {
     "term": "Couldn't add to the queue",
@@ -1748,7 +1718,7 @@
   {
     "term": "Couldn't export to %1",
     "context": "Couldn't export to %1",
-    "reference": "Modules/Settings/AppearanceSettings.qml:649, Modules/Settings/GeneralSettings.qml:412",
+    "reference": "Modules/Settings/AppearanceSettings.qml:471, Modules/Settings/GeneralSettings.qml:412",
     "comment": "export failed status"
   },
   {
@@ -1772,7 +1742,7 @@
   {
     "term": "Couldn't import the theme: %1",
     "context": "Couldn't import the theme: %1",
-    "reference": "Modules/Settings/AppearanceSettings.qml:624",
+    "reference": "Modules/Settings/AppearanceSettings.qml:446",
     "comment": "custom theme import failed, %1 is the reason"
   },
   {
@@ -1880,7 +1850,7 @@
   {
     "term": "Couldn't read the theme file",
     "context": "Couldn't read the theme file",
-    "reference": "Modules/Settings/AppearanceSettings.qml:634",
+    "reference": "Modules/Settings/AppearanceSettings.qml:456",
     "comment": "custom theme import failed"
   },
   {
@@ -2060,7 +2030,7 @@
   {
     "term": "Cover colors",
     "context": "Cover colors",
-    "reference": "Modules/Settings/AppearanceSettings.qml:589",
+    "reference": "Modules/Settings/AppearanceSettings.qml:411",
     "comment": "appearance settings section label"
   },
   {
@@ -2108,7 +2078,7 @@
   {
     "term": "Custom",
     "context": "Custom",
-    "reference": "Modules/PageEditor.qml:172, Modules/Settings/AppearanceSettings.qml:84, Modules/Settings/PlaybackSettings.qml:179",
+    "reference": "Modules/PageEditor.qml:172, Modules/Settings/AppearanceSettings.qml:74, Modules/Settings/PlaybackSettings.qml:179",
     "comment": "Custom | option for your own values"
   },
   {
@@ -2138,7 +2108,7 @@
   {
     "term": "Custom theme",
     "context": "Custom theme",
-    "reference": "Modules/Settings/AppearanceSettings.qml:136, Modules/Settings/AppearanceSettings.qml:360",
+    "reference": "Modules/Settings/AppearanceSettings.qml:126, Modules/Settings/AppearanceSettings.qml:266",
     "comment": "color scheme option"
   },
   {
@@ -2180,7 +2150,7 @@
   {
     "term": "Dark",
     "context": "Dark",
-    "reference": "Modules/Settings/AppearanceSettings.qml:406",
+    "reference": "Modules/Settings/AppearanceSettings.qml:312",
     "comment": "theme mode"
   },
   {
@@ -2198,8 +2168,8 @@
   {
     "term": "Default",
     "context": "Default",
-    "reference": "Modules/Settings/AppearanceSettings.qml:427, Modules/Settings/AppearanceSettings.qml:432, Modules/Settings/AppearanceSettings.qml:575, Modules/Settings/NowPlayingSettings.qml:72, Modules/Settings/PagesSettings.qml:325, Modules/Settings/PagesSettings.qml:358",
-    "comment": "density option | font family dropdown option for the bundled font | now playing surface badge: the start surface, or the player style in use | settings pages: a page nobody has changed"
+    "reference": "Modules/Settings/AppearanceSettings.qml:397, Modules/Settings/NowPlayingSettings.qml:72, Modules/Settings/PagesSettings.qml:325, Modules/Settings/PagesSettings.qml:358",
+    "comment": "density option | now playing surface badge: the start surface, or the player style in use | settings pages: a page nobody has changed"
   },
   {
     "term": "Delay",
@@ -2270,7 +2240,7 @@
   {
     "term": "Density",
     "context": "Density",
-    "reference": "Modules/Settings/AppearanceSettings.qml:572",
+    "reference": "Modules/Settings/AppearanceSettings.qml:394",
     "comment": "appearance setting for the spacing of lists, tiles, sections and navigation"
   },
   {
@@ -2444,19 +2414,19 @@
   {
     "term": "Dux Player theme",
     "context": "Dux Player theme",
-    "reference": "Modules/Settings/AppearanceSettings.qml:65",
+    "reference": "Modules/Settings/AppearanceSettings.qml:55",
     "comment": "default name of an exported theme"
   },
   {
     "term": "Dux Shell",
     "context": "Dux Shell",
-    "reference": "Modules/Settings/AppearanceSettings.qml:84, Modules/Settings/AppearanceSettings.qml:112",
+    "reference": "Modules/Settings/AppearanceSettings.qml:74, Modules/Settings/AppearanceSettings.qml:102",
     "comment": "appearance settings section label"
   },
   {
     "term": "Dux Shell theme file with light and dark palettes.",
     "context": "Dux Shell theme file with light and dark palettes.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:362",
+    "reference": "Modules/Settings/AppearanceSettings.qml:268",
     "comment": "custom theme description"
   },
   {
@@ -2524,12 +2494,6 @@
     "context": "Electronic",
     "reference": "Modules/Settings/PlaybackSettings.qml:65",
     "comment": "equalizer preset"
-  },
-  {
-    "term": "Elevation shadows",
-    "context": "Elevation shadows",
-    "reference": "Modules/Settings/AppearanceSettings.qml:552",
-    "comment": "appearance setting"
   },
   {
     "term": "Enabled",
@@ -2660,7 +2624,7 @@
   {
     "term": "Export theme",
     "context": "Export theme",
-    "reference": "Modules/Settings/AppearanceSettings.qml:665",
+    "reference": "Modules/Settings/AppearanceSettings.qml:487",
     "comment": "file picker title"
   },
   {
@@ -2678,13 +2642,13 @@
   {
     "term": "Exported to %1",
     "context": "Exported to %1",
-    "reference": "Modules/Settings/AppearanceSettings.qml:644, Modules/Settings/GeneralSettings.qml:409",
+    "reference": "Modules/Settings/AppearanceSettings.qml:466, Modules/Settings/GeneralSettings.qml:409",
     "comment": "custom theme export status"
   },
   {
     "term": "Export…",
     "context": "Export…",
-    "reference": "Common/UiConfig.qml:1341, Modules/Settings/AppearanceSettings.qml:380, Modules/Settings/GeneralSettings.qml:208",
+    "reference": "Common/UiConfig.qml:1341, Modules/Settings/AppearanceSettings.qml:286, Modules/Settings/GeneralSettings.qml:208",
     "comment": "button that saves a file to export | playlist menu action"
   },
   {
@@ -2704,12 +2668,6 @@
     "context": "Familiar",
     "reference": "Modules/Settings/PlaybackSettings.qml:297",
     "comment": "similar tracks option"
-  },
-  {
-    "term": "Family",
-    "context": "Family",
-    "reference": "Modules/Settings/AppearanceSettings.qml:420",
-    "comment": "font setting"
   },
   {
     "term": "Far end",
@@ -2838,12 +2796,6 @@
     "comment": "general setting"
   },
   {
-    "term": "Focus ring",
-    "context": "Focus ring",
-    "reference": "Modules/Settings/AppearanceSettings.qml:540",
-    "comment": "appearance setting"
-  },
-  {
     "term": "Folder",
     "context": "Folder",
     "reference": "Modules/Settings/LibraryDialog.qml:232, Modules/Settings/LibraryPage.qml:179",
@@ -2888,7 +2840,7 @@
   {
     "term": "Follow Dux Shell",
     "context": "Follow Dux Shell",
-    "reference": "Modules/Settings/AppearanceSettings.qml:115",
+    "reference": "Modules/Settings/AppearanceSettings.qml:105",
     "comment": "appearance setting"
   },
   {
@@ -2930,8 +2882,14 @@
   {
     "term": "Font",
     "context": "Font",
-    "reference": "Modules/Settings/AppearanceSettings.qml:44",
+    "reference": "Modules/Settings/AppearanceSettings.qml:40",
     "comment": "appearance style group"
+  },
+  {
+    "term": "Foreground",
+    "context": "Foreground",
+    "reference": "Modules/Settings/AppearanceSettings.qml:361",
+    "comment": "opacity slider"
   },
   {
     "term": "Forever",
@@ -2954,13 +2912,13 @@
   {
     "term": "From Dux Shell",
     "context": "From Dux Shell",
-    "reference": "Modules/Settings/AppearanceSettings.qml:95",
+    "reference": "Modules/Settings/AppearanceSettings.qml:85",
     "comment": "appearance group following the shell"
   },
   {
     "term": "From a color",
     "context": "From a color",
-    "reference": "Modules/Settings/AppearanceSettings.qml:136, Modules/Settings/AppearanceSettings.qml:172, Modules/Settings/AppearanceSettings.qml:277",
+    "reference": "Modules/Settings/AppearanceSettings.qml:126, Modules/Settings/AppearanceSettings.qml:162",
     "comment": "color scheme option"
   },
   {
@@ -3062,7 +3020,7 @@
   {
     "term": "Green",
     "context": "Green",
-    "reference": "Common/Theme.qml:82, Modules/Settings/AppearanceSettings.qml:24",
+    "reference": "Common/Theme.qml:82, Modules/Settings/AppearanceSettings.qml:22",
     "comment": "color palette name"
   },
   {
@@ -3122,7 +3080,7 @@
   {
     "term": "Hex color",
     "context": "Hex color",
-    "reference": "Modules/Settings/AppearanceSettings.qml:256",
+    "reference": "Modules/Settings/AppearanceSettings.qml:246",
     "comment": "appearance seed color field"
   },
   {
@@ -3230,13 +3188,13 @@
   {
     "term": "Import theme",
     "context": "Import theme",
-    "reference": "Modules/Settings/AppearanceSettings.qml:656",
+    "reference": "Modules/Settings/AppearanceSettings.qml:478",
     "comment": "file picker title"
   },
   {
     "term": "Imported %1",
     "context": "Imported %1",
-    "reference": "Modules/Settings/AppearanceSettings.qml:630",
+    "reference": "Modules/Settings/AppearanceSettings.qml:452",
     "comment": "custom theme import status"
   },
   {
@@ -3248,7 +3206,7 @@
   {
     "term": "Import…",
     "context": "Import…",
-    "reference": "Modules/Settings/AppearanceSettings.qml:372, Modules/Settings/GeneralSettings.qml:216",
+    "reference": "Modules/Settings/AppearanceSettings.qml:278, Modules/Settings/GeneralSettings.qml:216",
     "comment": "button that opens a file to import"
   },
   {
@@ -3530,7 +3488,7 @@
   {
     "term": "Layout",
     "context": "Layout",
-    "reference": "Modules/HomePage.qml:246, Modules/PageEditor.qml:489, Modules/Settings/AppearanceSettings.qml:568, Modules/Settings/GeneralSettings.qml:196, Modules/Settings/SurfaceEditor.qml:231",
+    "reference": "Modules/HomePage.qml:246, Modules/PageEditor.qml:489, Modules/Settings/AppearanceSettings.qml:390, Modules/Settings/GeneralSettings.qml:196, Modules/Settings/SurfaceEditor.qml:231",
     "comment": "appearance settings section label | element picker group: spacer and divider | general setting: every customization as one file | view options section"
   },
   {
@@ -3608,19 +3566,19 @@
   {
     "term": "Light",
     "context": "Light",
-    "reference": "Modules/Settings/AppearanceSettings.qml:406",
+    "reference": "Modules/Settings/AppearanceSettings.qml:312",
     "comment": "theme mode"
   },
   {
     "term": "Light and dark",
     "context": "Light and dark",
-    "reference": "Modules/Settings/AppearanceSettings.qml:42",
+    "reference": "Modules/Settings/AppearanceSettings.qml:38",
     "comment": "appearance style group"
   },
   {
     "term": "Light and dark palettes are generated from this color.",
     "context": "Light and dark palettes are generated from this color.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:175",
+    "reference": "Modules/Settings/AppearanceSettings.qml:165",
     "comment": "appearance setting description"
   },
   {
@@ -3866,7 +3824,7 @@
   {
     "term": "Motion",
     "context": "Motion",
-    "reference": "Modules/Settings/AppearanceSettings.qml:50",
+    "reference": "Modules/Settings/AppearanceSettings.qml:44",
     "comment": "appearance settings section label"
   },
   {
@@ -4046,7 +4004,7 @@
   {
     "term": "No custom theme loaded",
     "context": "No custom theme loaded",
-    "reference": "Modules/Settings/AppearanceSettings.qml:361",
+    "reference": "Modules/Settings/AppearanceSettings.qml:267",
     "comment": "custom theme state"
   },
   {
@@ -4202,7 +4160,7 @@
   {
     "term": "Not a theme file",
     "context": "Not a theme file",
-    "reference": "Modules/Settings/AppearanceSettings.qml:613",
+    "reference": "Modules/Settings/AppearanceSettings.qml:435",
     "comment": "why a theme file can't be imported"
   },
   {
@@ -4346,7 +4304,7 @@
   {
     "term": "Now playing",
     "context": "Now playing",
-    "reference": "Modules/QueueList.qml:799, Modules/Settings/AppearanceSettings.qml:595, Modules/Settings/SettingsWindow.qml:76",
+    "reference": "Modules/QueueList.qml:799, Modules/Settings/AppearanceSettings.qml:417, Modules/Settings/SettingsWindow.qml:76",
     "comment": "Now playing | settings sidebar tab label"
   },
   {
@@ -4370,7 +4328,7 @@
   {
     "term": "Off",
     "context": "Off",
-    "reference": "Modules/Settings/AboutSettings.qml:193, Modules/Settings/AppearanceSettings.qml:511, Modules/Settings/AppearanceSettings.qml:595, Modules/Settings/GeneralSettings.qml:183, Modules/Settings/PlaybackSettings.qml:124",
+    "reference": "Modules/Settings/AboutSettings.qml:193, Modules/Settings/AppearanceSettings.qml:417, Modules/Settings/GeneralSettings.qml:183, Modules/Settings/PlaybackSettings.qml:124",
     "comment": "option that turns something off"
   },
   {
@@ -4470,6 +4428,12 @@
     "comment": "why a server playlist cannot take the picked tracks, %1 is the server library"
   },
   {
+    "term": "Opacity",
+    "context": "Opacity",
+    "reference": "Modules/Settings/AppearanceSettings.qml:340",
+    "comment": "appearance setting"
+  },
+  {
     "term": "Open album on track tile click",
     "context": "Open album on track tile click",
     "reference": "Modules/Settings/PagesSettings.qml:190",
@@ -4496,7 +4460,7 @@
   {
     "term": "Orange",
     "context": "Orange",
-    "reference": "Common/Theme.qml:84, Modules/Settings/AppearanceSettings.qml:24",
+    "reference": "Common/Theme.qml:84, Modules/Settings/AppearanceSettings.qml:22",
     "comment": "color palette name"
   },
   {
@@ -4550,14 +4514,8 @@
   {
     "term": "Palette",
     "context": "Palette",
-    "reference": "Modules/Settings/AppearanceSettings.qml:134",
+    "reference": "Modules/Settings/AppearanceSettings.qml:124",
     "comment": "color source option"
-  },
-  {
-    "term": "Palette style",
-    "context": "Palette style",
-    "reference": "Modules/Settings/AppearanceSettings.qml:278",
-    "comment": "appearance setting"
   },
   {
     "term": "Panes",
@@ -4616,7 +4574,7 @@
   {
     "term": "Pink",
     "context": "Pink",
-    "reference": "Common/Theme.qml:90, Modules/Settings/AppearanceSettings.qml:24",
+    "reference": "Common/Theme.qml:90, Modules/Settings/AppearanceSettings.qml:22",
     "comment": "color palette name"
   },
   {
@@ -4904,7 +4862,7 @@
   {
     "term": "Preset",
     "context": "Preset",
-    "reference": "Modules/Settings/AppearanceSettings.qml:136, Modules/Settings/AppearanceSettings.qml:148, Modules/Settings/AppearanceSettings.qml:149, Modules/Settings/PlaybackSettings.qml:171",
+    "reference": "Modules/Settings/AppearanceSettings.qml:126, Modules/Settings/AppearanceSettings.qml:138, Modules/Settings/AppearanceSettings.qml:139, Modules/Settings/PlaybackSettings.qml:171",
     "comment": "appearance setting | color scheme option | equalizer setting"
   },
   {
@@ -4958,7 +4916,7 @@
   {
     "term": "Purple",
     "context": "Purple",
-    "reference": "Common/Theme.qml:78, Modules/Settings/AppearanceSettings.qml:24",
+    "reference": "Common/Theme.qml:78, Modules/Settings/AppearanceSettings.qml:22",
     "comment": "color palette name"
   },
   {
@@ -5096,13 +5054,13 @@
   {
     "term": "Red",
     "context": "Red",
-    "reference": "Common/Theme.qml:86, Modules/Settings/AppearanceSettings.qml:24",
+    "reference": "Common/Theme.qml:86, Modules/Settings/AppearanceSettings.qml:22",
     "comment": "color palette name"
   },
   {
     "term": "Reduce motion",
     "context": "Reduce motion",
-    "reference": "Modules/Settings/AppearanceSettings.qml:521",
+    "reference": "Modules/Settings/AppearanceSettings.qml:382",
     "comment": "appearance setting"
   },
   {
@@ -5372,7 +5330,7 @@
   {
     "term": "Requires Dux Shell.",
     "context": "Requires Dux Shell.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:111",
+    "reference": "Modules/Settings/AppearanceSettings.qml:101",
     "comment": "why the Dux Shell settings are hidden"
   },
   {
@@ -5386,12 +5344,6 @@
     "context": "Requires PipeWire (pipewire, pw-cli and pw-play)",
     "reference": "Modules/DeviceList.qml:58, Modules/Settings/DevicesSettings.qml:167, Modules/Settings/PlaybackSettings.qml:41",
     "comment": "why several outputs and the equalizer are unavailable"
-  },
-  {
-    "term": "Requires compositor blur and a transparent window.",
-    "context": "Requires compositor blur and a transparent window.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:561",
-    "comment": "appearance setting description"
   },
   {
     "term": "Requires ffmpeg to measure the silence.",
@@ -5548,18 +5500,6 @@
     "context": "Right-click shows the ⋮ menu",
     "reference": "Modules/PageEditor.qml:826",
     "comment": "page edit mode: the right-click menu follows the ⋮ menu"
-  },
-  {
-    "term": "Ripple and focus ring",
-    "context": "Ripple and focus ring",
-    "reference": "Modules/Settings/AppearanceSettings.qml:52",
-    "comment": "appearance style group"
-  },
-  {
-    "term": "Ripple effects",
-    "context": "Ripple effects",
-    "reference": "Modules/Settings/AppearanceSettings.qml:532",
-    "comment": "appearance setting"
   },
   {
     "term": "Rock",
@@ -5894,7 +5834,7 @@
   {
     "term": "Set by Dux Shell. Choose Custom to override.",
     "context": "Set by Dux Shell. Choose Custom to override.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:97, Modules/Settings/AppearanceSettings.qml:103",
+    "reference": "Modules/Settings/AppearanceSettings.qml:87, Modules/Settings/AppearanceSettings.qml:93",
     "comment": "appearance group following the shell"
   },
   {
@@ -5986,12 +5926,6 @@
     "context": "Showing %1 of %2 matches",
     "reference": "Modules/Settings/OfflineItemPicker.qml:111",
     "comment": "offline rule picker overflow"
-  },
-  {
-    "term": "Shown on keyboard focus.",
-    "context": "Shown on keyboard focus.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:542",
-    "comment": "appearance setting description"
   },
   {
     "term": "Shown when sorted by name.",
@@ -6290,13 +6224,13 @@
   {
     "term": "Spacing of lists, tiles, sections and navigation.",
     "context": "Spacing of lists, tiles, sections and navigation.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:573",
+    "reference": "Modules/Settings/AppearanceSettings.qml:395",
     "comment": "appearance density description"
   },
   {
     "term": "Spacious",
     "context": "Spacious",
-    "reference": "Modules/Settings/AppearanceSettings.qml:575",
+    "reference": "Modules/Settings/AppearanceSettings.qml:397",
     "comment": "density option"
   },
   {
@@ -6458,7 +6392,7 @@
   {
     "term": "System",
     "context": "System",
-    "reference": "Modules/Settings/AppearanceSettings.qml:406",
+    "reference": "Modules/Settings/AppearanceSettings.qml:312",
     "comment": "theme mode"
   },
   {
@@ -6500,7 +6434,7 @@
   {
     "term": "Teal",
     "context": "Teal",
-    "reference": "Modules/Settings/AppearanceSettings.qml:24",
+    "reference": "Modules/Settings/AppearanceSettings.qml:22",
     "comment": "color palette name"
   },
   {
@@ -6536,7 +6470,7 @@
   {
     "term": "Text size",
     "context": "Text size",
-    "reference": "Modules/Settings/AppearanceSettings.qml:445, Modules/Settings/LyricsSettings.qml:58",
+    "reference": "Modules/Settings/AppearanceSettings.qml:325, Modules/Settings/LyricsSettings.qml:58",
     "comment": "appearance setting"
   },
   {
@@ -6614,19 +6548,19 @@
   {
     "term": "The file has no colors",
     "context": "The file has no colors",
-    "reference": "Modules/Settings/AppearanceSettings.qml:611",
+    "reference": "Modules/Settings/AppearanceSettings.qml:433",
     "comment": "why a theme file can't be imported"
   },
   {
     "term": "The file is empty",
     "context": "The file is empty",
-    "reference": "Modules/Settings/AppearanceSettings.qml:607",
+    "reference": "Modules/Settings/AppearanceSettings.qml:429",
     "comment": "why a theme file can't be imported"
   },
   {
     "term": "The file is too large",
     "context": "The file is too large",
-    "reference": "Common/UiConfig.qml:1067, Modules/Settings/AppearanceSettings.qml:609",
+    "reference": "Common/UiConfig.qml:1067, Modules/Settings/AppearanceSettings.qml:431",
     "comment": "why a layout file can't be imported | why a theme file can't be imported"
   },
   {
@@ -6698,7 +6632,7 @@
   {
     "term": "Theme: %1",
     "context": "Theme: %1",
-    "reference": "Modules/Settings/AppearanceSettings.qml:361",
+    "reference": "Modules/Settings/AppearanceSettings.qml:267",
     "comment": "loaded custom theme name"
   },
   {
@@ -6782,7 +6716,7 @@
   {
     "term": "Title bars",
     "context": "Title bars",
-    "reference": "Modules/Settings/AppearanceSettings.qml:483",
+    "reference": "Modules/Settings/AppearanceSettings.qml:371",
     "comment": "window title bars toggle label"
   },
   {
@@ -6884,7 +6818,7 @@
   {
     "term": "Transparency",
     "context": "Transparency",
-    "reference": "Modules/Settings/AppearanceSettings.qml:46",
+    "reference": "Modules/Settings/AppearanceSettings.qml:42",
     "comment": "appearance style group"
   },
   {
@@ -6924,10 +6858,10 @@
     "comment": "sleep timer action"
   },
   {
-    "term": "Turn off Reduce motion first.",
-    "context": "Turn off Reduce motion first.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:534",
-    "comment": "why the ripple effects setting is off"
+    "term": "Turn on Opacity first.",
+    "context": "Turn on Opacity first.",
+    "reference": "Modules/Settings/AppearanceSettings.qml:348, Modules/Settings/AppearanceSettings.qml:360",
+    "comment": "why the opacity sliders are hidden"
   },
   {
     "term": "Turn on an account on the Scrobbling page first.",
@@ -6998,7 +6932,7 @@
   {
     "term": "Unnamed",
     "context": "Unnamed",
-    "reference": "Modules/Settings/AppearanceSettings.qml:361",
+    "reference": "Modules/Settings/AppearanceSettings.qml:267",
     "comment": "custom theme without a name"
   },
   {
@@ -7052,7 +6986,7 @@
   {
     "term": "Uses Dux Shell colors by default.",
     "context": "Uses Dux Shell colors by default.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:137",
+    "reference": "Modules/Settings/AppearanceSettings.qml:127",
     "comment": "appearance palette fallback note"
   },
   {
@@ -7082,7 +7016,7 @@
   {
     "term": "Uses the style settings of Dux Shell.",
     "context": "Uses the style settings of Dux Shell.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:117",
+    "reference": "Modules/Settings/AppearanceSettings.qml:107",
     "comment": "appearance setting description"
   },
   {
@@ -7128,12 +7062,6 @@
     "comment": "Quick Connect state"
   },
   {
-    "term": "Weight",
-    "context": "Weight",
-    "reference": "Modules/Settings/AppearanceSettings.qml:457",
-    "comment": "font setting"
-  },
-  {
     "term": "When an output disconnects",
     "context": "When an output disconnects",
     "reference": "Modules/Settings/DevicesSettings.qml:136",
@@ -7166,7 +7094,7 @@
   {
     "term": "Whole app",
     "context": "Whole app",
-    "reference": "Modules/Settings/AppearanceSettings.qml:595",
+    "reference": "Modules/Settings/AppearanceSettings.qml:417",
     "comment": "cover color option: album art colors everywhere"
   },
   {
@@ -7174,12 +7102,6 @@
     "context": "Width",
     "reference": "Modules/PageEditor.qml:968, Modules/Settings/ElementOptionsDialog.qml:46",
     "comment": "element option: how wide the track info is"
-  },
-  {
-    "term": "Window opacity",
-    "context": "Window opacity",
-    "reference": "Modules/Settings/AppearanceSettings.qml:472",
-    "comment": "appearance setting"
   },
   {
     "term": "Windows",
@@ -7220,7 +7142,7 @@
   {
     "term": "Yellow",
     "context": "Yellow",
-    "reference": "Modules/Settings/AppearanceSettings.qml:24",
+    "reference": "Modules/Settings/AppearanceSettings.qml:22",
     "comment": "color palette name"
   },
   {

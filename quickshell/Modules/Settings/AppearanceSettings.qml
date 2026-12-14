@@ -8,9 +8,7 @@ import qs.Services
 import qs.DCommon.Widgets
 import qs.Widgets
 import qs.DCommon.FileBrowser
-import qs.DCommon.Common as DC
 import "../../Common/CustomTheme.js" as CustomTheme
-import "../../Common/Scheme.js" as Scheme
 import "../../Common/StockTheme.js" as StockTheme
 import "../../DCommon/Common/Accents.js" as Accents
 
@@ -22,8 +20,6 @@ SettingsPage {
     readonly property var colorSchemes: ["stock", "seed", "custom"]
     readonly property var seedChoices: ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"]
     readonly property var seedNames: [I18n.tr("Red", "color palette name"), I18n.tr("Orange", "color palette name"), I18n.tr("Yellow", "color palette name"), I18n.tr("Green", "color palette name"), I18n.tr("Teal", "color palette name"), I18n.tr("Blue", "color palette name"), I18n.tr("Purple", "color palette name"), I18n.tr("Pink", "color palette name")]
-    // 1.1 x the small tile size
-    readonly property real paletteCardWidth: Math.round(PlayerMetrics.tileSizeS * 1.1)
     // The accents follow the picked color, so a swatch's own color would drift away from the stored seed; these come
     // from a fixed key and stay put.
     readonly property var seedAccents: Accents.derive(Qt.color(StockTheme.getPreset("purple", true).primary), true, null)
@@ -44,14 +40,8 @@ SettingsPage {
             return I18n.tr("Font", "appearance style group");
         case "transparency":
             return I18n.tr("Transparency", "appearance style group");
-        case "radius":
-            return I18n.tr("Corners", "appearance style group");
         case "motion":
             return I18n.tr("Motion", "appearance settings section label");
-        case "ripple":
-            return I18n.tr("Ripple and focus ring", "appearance style group");
-        case "effects":
-            return I18n.tr("Blur and elevation", "appearance style group");
         }
         return group;
     }
@@ -272,90 +262,6 @@ SettingsPage {
         }
 
         SettingsRow {
-            id: styleRow
-            visible: SettingsData.colorScheme === "seed"
-            unavailableReason: root.paletteReason(I18n.tr("From a color", "color scheme option"))
-            title: I18n.tr("Palette style", "appearance setting")
-            keywords: "scheme variant tonal spot vibrant expressive neutral monochrome"
-
-            body: Flow {
-                width: parent.width
-                spacing: Theme.spacingS
-
-                Repeater {
-                    model: styleRow.visible ? UiConfig.paletteStyles : []
-
-                    StyledButton {
-                        id: styleCard
-                        required property string modelData
-                        readonly property bool chosen: UiConfig.paletteStyle === modelData
-                        readonly property var colors: Scheme.fromSeed(SettingsData.seedColor, Theme.isLightMode, modelData)
-                        width: root.paletteCardWidth
-                        implicitHeight: cardColumn.implicitHeight + 2 * Theme.spacingM
-                        radius: Theme.cornerRadiusL
-                        color: Theme.surfaceContainerHighest
-                        border.width: chosen ? Theme.outlineWidthFocused : 0
-                        border.color: Theme.primary
-                        Behavior on border.width {
-                            enabled: Theme.animationsEnabled
-                            NumberAnimation {
-                                duration: Theme.expressiveDurations.expressiveFastEffects
-                                easing.type: Easing.BezierSpline
-                                easing.bezierCurve: Theme.expressiveCurves.expressiveFastEffects
-                            }
-                        }
-                        Accessible.role: Accessible.RadioButton
-                        Accessible.name: UiConfig.paletteStyleLabel(modelData)
-                        Accessible.checked: chosen
-                        onClicked: SettingsData.paletteStyle = modelData
-
-                        Column {
-                            id: cardColumn
-                            x: Theme.spacingM
-                            y: Theme.spacingM
-                            width: parent.width - 2 * Theme.spacingM
-                            spacing: Theme.spacingS
-
-                            Row {
-                                spacing: Theme.spacingXS
-
-                                Repeater {
-                                    model: ["primary", "secondary", "tertiary"]
-
-                                    Rectangle {
-                                        required property string modelData
-                                        width: Theme.iconSizeSmall
-                                        height: width
-                                        radius: width / 2
-                                        color: styleCard.colors[modelData]
-                                    }
-                                }
-                            }
-
-                            StyledText {
-                                width: parent.width
-                                text: UiConfig.paletteStyleLabel(styleCard.modelData)
-                                font.pixelSize: Theme.fontSizeMedium
-                                font.weight: Theme.fontWeightMedium
-                                color: Theme.surfaceText
-                                elide: Text.ElideRight
-                            }
-                        }
-
-                        StateLayer {
-                            control: styleCard
-                            stateColor: Theme.onSurface
-                        }
-
-                        FocusRing {
-                            visible: styleCard.visualFocus
-                        }
-                    }
-                }
-            }
-        }
-
-        SettingsRow {
             visible: SettingsData.colorScheme === "custom"
             unavailableReason: root.paletteReason(I18n.tr("Custom theme", "color scheme option"))
             title: SettingsData.customTheme ? I18n.tr("Theme: %1", "loaded custom theme name").arg(SettingsData.customTheme.name || I18n.tr("Unnamed", "custom theme without a name")) : I18n.tr("No custom theme loaded", "custom theme state")
@@ -415,32 +321,6 @@ SettingsPage {
     Group {
         key: "font"
 
-        SettingsRow {
-            id: fontRow
-            title: I18n.tr("Family", "font setting")
-            keywords: "typeface"
-
-            DDropdown {
-                id: fontDropdown
-                dropdownWidth: SettingsMetrics.dropdownWidth
-                enableFuzzySearch: true
-                options: [I18n.tr("Default", "font family dropdown option for the bundled font")]
-                optionValues: ["default"]
-                onValueChanged: value => SettingsData.fontFamily = value === "default" ? "" : value
-                Component.onCompleted: Qt.callLater(() => {
-                    const families = DC.Fonts.selectableFamilies(Theme.defaultFontFamily);
-                    options = [I18n.tr("Default", "font family dropdown option for the bundled font")].concat(families);
-                    optionValues = ["default"].concat(families);
-                })
-            }
-
-            Binding {
-                target: fontDropdown
-                property: "currentValue"
-                value: SettingsData.fontFamily || "default"
-            }
-        }
-
         SettingsSliderRow {
             text: I18n.tr("Text size", "appearance setting")
             keywords: "font scale"
@@ -451,32 +331,40 @@ SettingsPage {
             value: Math.round(SettingsData.fontScale * 100)
             onSliderDragFinished: finalValue => SettingsData.fontScale = finalValue / 100
         }
-
-        // numbers like the shell's own weight slider: weight names would share terms with the theme and size options
-        SettingsSliderRow {
-            text: I18n.tr("Weight", "font setting")
-            keywords: "bold"
-            minimum: Font.Thin
-            maximum: Font.Black
-            step: 100
-            showStops: true
-            value: SettingsData.fontWeight
-            onSliderDragFinished: finalValue => SettingsData.fontWeight = finalValue
-        }
     }
 
     Group {
         key: "transparency"
 
+        SettingsToggleRow {
+            text: I18n.tr("Opacity", "appearance setting")
+            keywords: "transparent transparency"
+            checked: SettingsData.opacityEnabled
+            onToggled: value => SettingsData.opacityOn = value
+        }
+
         SettingsSliderRow {
-            text: I18n.tr("Window opacity", "appearance setting")
-            keywords: "transparent"
+            visible: SettingsData.opacityEnabled
+            unavailableReason: I18n.tr("Turn on Opacity first.", "why the opacity sliders are hidden")
+            text: I18n.tr("Background", "opacity slider")
             minimum: Math.round(StyleSource.minWindowOpacity * 100)
             maximum: 100
             step: 5
             unit: "%"
             value: Math.round(StyleSource.ownWindowOpacity * 100)
             onSliderDragFinished: finalValue => SettingsData.windowTransparency = finalValue / 100
+        }
+
+        SettingsSliderRow {
+            visible: SettingsData.opacityEnabled
+            unavailableReason: I18n.tr("Turn on Opacity first.", "why the opacity sliders are hidden")
+            text: I18n.tr("Foreground", "opacity slider")
+            minimum: 0
+            maximum: 100
+            step: 5
+            unit: "%"
+            value: Math.round(StyleSource.ownForegroundOpacity * 100)
+            onSliderDragFinished: finalValue => SettingsData.foregroundOpacity = finalValue / 100
         }
 
         SettingsToggleRow {
@@ -488,79 +376,13 @@ SettingsPage {
     }
 
     Group {
-        key: "radius"
-
-        SettingsSliderRow {
-            text: I18n.tr("Corner roundness", "appearance setting")
-            keywords: "radius rounded"
-            minimum: 0
-            maximum: 100
-            unit: "%"
-            value: SettingsData.radiusStrength
-            onSliderDragFinished: finalValue => SettingsData.radiusStrength = finalValue
-        }
-    }
-
-    Group {
         key: "motion"
-
-        SettingsSliderRow {
-            text: I18n.tr("Animation duration", "appearance setting")
-            keywords: "speed"
-            enabled: !SettingsData.reduceMotion
-            minimumLabel: I18n.tr("Off", "option that turns something off")
-            minimum: 0
-            maximum: 600
-            step: 50
-            unit: I18n.tr(" ms", "unit suffix for milliseconds with a space")
-            value: SettingsData.animationDuration
-            onSliderDragFinished: finalValue => SettingsData.animationDuration = finalValue
-        }
 
         SettingsToggleRow {
             text: I18n.tr("Reduce motion", "appearance setting")
             keywords: "animation accessibility"
             checked: SettingsData.reduceMotion
             onToggled: value => SettingsData.reduceMotion = value
-        }
-    }
-
-    Group {
-        key: "ripple"
-
-        SettingsToggleRow {
-            text: I18n.tr("Ripple effects", "appearance setting")
-            enabled: !StyleSource.reduceMotion
-            description: enabled ? "" : I18n.tr("Turn off Reduce motion first.", "why the ripple effects setting is off")
-            checked: SettingsData.enableRippleEffects
-            onToggled: value => SettingsData.enableRippleEffects = value
-        }
-
-        SettingsToggleRow {
-            text: I18n.tr("Focus ring", "appearance setting")
-            keywords: "keyboard outline"
-            description: I18n.tr("Shown on keyboard focus.", "appearance setting description")
-            checked: SettingsData.focusRingEnabled
-            onToggled: value => SettingsData.focusRingEnabled = value
-        }
-    }
-
-    Group {
-        key: "effects"
-
-        SettingsToggleRow {
-            text: I18n.tr("Elevation shadows", "appearance setting")
-            checked: SettingsData.elevationEnabled
-            onToggled: value => SettingsData.elevationEnabled = value
-        }
-
-        SettingsToggleRow {
-            text: I18n.tr("Blur behind menus", "appearance setting")
-            keywords: "transparency"
-            enabled: StyleSource.floatingWindowTransparency < 1
-            description: I18n.tr("Requires compositor blur and a transparent window.", "appearance setting description")
-            checked: SettingsData.blurEnabled
-            onToggled: value => SettingsData.blurEnabled = value
         }
     }
 

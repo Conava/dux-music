@@ -29,13 +29,20 @@ for page in libraries downloads general appearance pages nowplaying nowplaying/b
     [ "$page" = downloads ] && shot downloads
 done
 
-# Base color and Palette style only show with From a color
+# Base color only shows with From a color
 scheme=$(ask prefValue colorScheme)
 ui pref colorScheme '"seed"'
 ui settings appearance
 audit "appearance, from a color"
 shot appearance-seed
 ui pref colorScheme "$scheme"
+
+# Background and Foreground only show with Opacity on
+ui pref opacityOn true
+ui settings appearance
+audit "appearance, opacity on"
+shot appearance-opacity
+ui pref opacityOn false
 
 # without title bars the settings window draws its own top strip
 ui pref windowTitleBars false

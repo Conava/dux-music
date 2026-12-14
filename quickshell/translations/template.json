@@ -1057,13 +1057,6 @@
     "comment": ""
   },
   {
-    "term": "Animation duration",
-    "translation": "",
-    "context": "appearance setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Another app is already casting",
     "translation": "",
     "context": "cast error",
@@ -1290,7 +1283,7 @@
   {
     "term": "Background",
     "translation": "",
-    "context": "general settings section label | now playing setting",
+    "context": "general settings section label | now playing setting | opacity slider",
     "reference": "",
     "comment": ""
   },
@@ -1375,20 +1368,6 @@
     "term": "Bluetooth outputs play later than wired ones. Delay the others until the test tone is in sync.",
     "translation": "",
     "context": "playback device sync intro",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Blur and elevation",
-    "translation": "",
-    "context": "appearance style group",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Blur behind menus",
-    "translation": "",
-    "context": "appearance setting",
     "reference": "",
     "comment": ""
   },
@@ -1858,20 +1837,6 @@
     "term": "Coral",
     "translation": "",
     "context": "color palette name",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Corner roundness",
-    "translation": "",
-    "context": "appearance setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Corners",
-    "translation": "",
-    "context": "appearance style group",
     "reference": "",
     "comment": ""
   },
@@ -2564,7 +2529,7 @@
   {
     "term": "Default",
     "translation": "",
-    "context": "density option | font family dropdown option for the bundled font | now playing surface badge: the start surface, or the player style in use | settings pages: a page nobody has changed",
+    "context": "density option | now playing surface badge: the start surface, or the player style in use | settings pages: a page nobody has changed",
     "reference": "",
     "comment": ""
   },
@@ -2947,13 +2912,6 @@
     "comment": ""
   },
   {
-    "term": "Elevation shadows",
-    "translation": "",
-    "context": "appearance setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Enabled",
     "translation": "",
     "context": "library row switch",
@@ -3157,13 +3115,6 @@
     "comment": ""
   },
   {
-    "term": "Family",
-    "translation": "",
-    "context": "font setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Far end",
     "translation": "",
     "context": "now playing zone",
@@ -3311,13 +3262,6 @@
     "comment": ""
   },
   {
-    "term": "Focus ring",
-    "translation": "",
-    "context": "appearance setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Folder",
     "translation": "",
     "context": "library dialog folder field",
@@ -3419,6 +3363,13 @@
     "term": "Font",
     "translation": "",
     "context": "appearance style group",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Foreground",
+    "translation": "",
+    "context": "opacity slider",
     "reference": "",
     "comment": ""
   },
@@ -5215,6 +5166,13 @@
     "comment": ""
   },
   {
+    "term": "Opacity",
+    "translation": "",
+    "context": "appearance setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Open album on track tile click",
     "translation": "",
     "context": "pages setting",
@@ -5309,13 +5267,6 @@
     "term": "Palette",
     "translation": "",
     "context": "color source option",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Palette style",
-    "translation": "",
-    "context": "appearance setting",
     "reference": "",
     "comment": ""
   },
@@ -6286,13 +6237,6 @@
     "comment": ""
   },
   {
-    "term": "Requires compositor blur and a transparent window.",
-    "translation": "",
-    "context": "appearance setting description",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Requires ffmpeg to measure the silence.",
     "translation": "",
     "context": "why the skip silence setting is unavailable",
@@ -6471,20 +6415,6 @@
     "term": "Right-click shows the ⋮ menu",
     "translation": "",
     "context": "page edit mode: the right-click menu follows the ⋮ menu",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Ripple and focus ring",
-    "translation": "",
-    "context": "appearance style group",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Ripple effects",
-    "translation": "",
-    "context": "appearance setting",
     "reference": "",
     "comment": ""
   },
@@ -6982,13 +6912,6 @@
     "term": "Showing %1 of %2 matches",
     "translation": "",
     "context": "offline rule picker overflow",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Shown on keyboard focus.",
-    "translation": "",
-    "context": "appearance setting description",
     "reference": "",
     "comment": ""
   },
@@ -8078,9 +8001,9 @@
     "comment": ""
   },
   {
-    "term": "Turn off Reduce motion first.",
+    "term": "Turn on Opacity first.",
     "translation": "",
-    "context": "why the ripple effects setting is off",
+    "context": "why the opacity sliders are hidden",
     "reference": "",
     "comment": ""
   },
@@ -8316,13 +8239,6 @@
     "comment": ""
   },
   {
-    "term": "Weight",
-    "translation": "",
-    "context": "font setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "When an output disconnects",
     "translation": "",
     "context": "playback device settings section",
@@ -8368,13 +8284,6 @@
     "term": "Width",
     "translation": "",
     "context": "element option: how wide the track info is",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Window opacity",
-    "translation": "",
-    "context": "appearance setting",
     "reference": "",
     "comment": ""
   },
