@@ -1,6 +1,6 @@
-# Home shelves: Random albums takes in albums a scan adds, and crossing the compact width or changing an unrelated
-# layout setting (the header search field, which hides Home's own search box) leaves the shelves as they are
-# (Random albums keeps its order). Fails when either breaks.
+# Home shelves: Random albums takes in albums a scan adds, and crossing the compact width (where the header's search
+# field gives way to a button and Home shows its own search box) or changing an unrelated layout setting leaves the
+# shelves as they are (Random albums keeps its order). Fails when either breaks.
 failed=0
 fact() {
     echo "$1" >>"$W/out/facts.txt"
@@ -12,6 +12,12 @@ fail() {
 expect() {
     if [ "$2" = "$3" ]; then fact "ok   $1: $2"; else fail "$1: wanted $3, got $2"; fi
 }
+# check NAME COMMAND...: ok when the command succeeds
+check() {
+    local name=$1
+    shift
+    if "$@"; then fact "ok   $name"; else fail "$name"; fi
+}
 silence() { ffmpeg -loglevel error -f lavfi -i anullsrc=r=44100:cl=mono -t 1 -metadata title="$1" -metadata artist="$2" -metadata album="$3" -metadata track=1 "$4"; }
 shelf() { ask shelves | grep "^$1 " | head -1; }
 resize() {
@@ -19,7 +25,6 @@ resize() {
     settle 2
 }
 
-ui headerSearch field
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 resize 1600 1000
 go home
@@ -45,17 +50,17 @@ shot scanned
 random=$(shelf randomAlbums)
 state=$(shelf search | cut -d' ' -f2)
 expect "wide: home hides its search field" "${state:-hidden}" hidden
+check "wide: the header has the search field" test -n "$(ask rect headerSearchField)"
 resize 700 900
-expect "compact: home still hides its search field" "$(shelf search | cut -d' ' -f2)" hidden
+expect "compact: home shows its search field" "$(shelf search | cut -d' ' -f2)" shown
+check "compact: the header has the search button" test -n "$(ask rect headerSearchButton)"
+check "compact: the header has no search field" test -z "$(ask rect headerSearchField)"
 expect "compact: random albums kept its order" "$(shelf randomAlbums)" "$random"
 shot compact
-ui headerSearch button
-settle 1
-expect "header search as button: home shows its search field" "$(shelf search | cut -d' ' -f2)" shown
-expect "header search as button: random albums kept its order" "$(shelf randomAlbums)" "$random"
-ui headerSearch field
-settle 1
 resize 1600 1000
+state=$(shelf search | cut -d' ' -f2)
+expect "wide again: home hides its search field" "${state:-hidden}" hidden
+check "wide again: the header has no search button" test -z "$(ask rect headerSearchButton)"
 expect "wide again: random albums kept its order" "$(shelf randomAlbums)" "$random"
 ui pageOptions tracks '{"lines":["format"]}'
 settle 1

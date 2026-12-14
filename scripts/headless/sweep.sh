@@ -38,12 +38,13 @@ columns||^quickshell/Modules/TrackList\.qml$|^quickshell/Common/(ColumnDrag|Layo
 narrowsort||^quickshell/Modules/(TrackList|TrackRow|TrackSortButton|TrackListHeaderRow|RowEnd|BrowsePage|PlaylistPage)\.qml$|^quickshell/Common/(Layouts\.js|UiConfig\.qml)$
 home||^quickshell/Modules/(HomePage|Shelf)\.qml$
 menus||^quickshell/Modules/(MediaTile|MediaMenu|MediaRow)\.qml$|^quickshell/Widgets/DMenu\.qml$
-startup||^quickshell/Modules/Router\.qml$|^quickshell/Modules/Settings/PagesSettings\.qml$|^quickshell/Common/UiConfig\.qml$
+startup||^quickshell/Modules/Router\.qml$|^quickshell/Modules/Settings/PagesSettings\.qml$|^quickshell/Common/UiConfig\.qml$|^quickshell/Common/SettingsData\.qml$
 stats||^quickshell/Modules/StatisticsPage\.qml$|^quickshell/Services/StatsService\.qml$|^core/internal/history/
 appearance||^quickshell/(Common/(Scheme\.js|StyleSource\.qml)|Modules/Settings/(AppearanceSettings|GeneralSettings)\.qml)$
 lyrics||^quickshell/Modules/Lyrics[A-Za-z]*\.qml$|^quickshell/Services/LyricsController\.qml$
 pressplay||^quickshell/Modules/NowPlaying[A-Za-z]*\.qml$|^quickshell/Common/(Theme|PlayerMetrics)\.qml$|^quickshell/Widgets/D(Button|IconButton|ActionButton|Fab|ListItem|PressFeedback)\.qml$
 reorder||^quickshell/Modules/Settings/PagesSettings\.qml$|^quickshell/Widgets/D(InstanceRow|ListItem|PressFeedback)\.qml$
+slimdown||^quickshell/Common/(SettingsData|StyleSource)\.qml$|^quickshell/Modules/(Router|Snackbar)\.qml$|^core/internal/settings/
 smoke||^core/internal/window/window\.go$|^core/cmd/dplayer/qs\.go$
 '
 # the scenarios with a "# headless-alone" line measure frame gaps and click timing, which a loaded machine fails: they

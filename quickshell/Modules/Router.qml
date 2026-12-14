@@ -81,13 +81,8 @@ Singleton {
         editScope = 1;
         editScopePicked = false;
     }
-    // how now playing shows right now, "bar" | "side": the saved default until the bar's move button overrides
-    // it for this run; the expanded view is nowPlayingOpen on top of either
-    readonly property string savedDock: UiConfig.nowPlaying.start === "side" ? "side" : "bar"
-    property string dockOverride: ""
-    readonly property string dockMode: dockOverride !== "" ? dockOverride : savedDock
-    // a new saved default applies at once
-    onSavedDockChanged: dockOverride = ""
+    // how now playing shows, "bar" | "side", remembered across sessions; the expanded view is nowPlayingOpen on top
+    readonly property string dockMode: SettingsData.savedDock
     // the side panel's tab, remembered across sessions: one of UiConfig.sidePanes
     readonly property string sideTab: UiConfig.sidePanes.indexOf(SettingsData.sideTab) >= 0 ? SettingsData.sideTab : UiConfig.sidePanes[0]
 
@@ -331,13 +326,13 @@ Singleton {
             viewPane = "";
     }
 
-    // pane: "lyrics" | "queue" | "" for the one Settings → Now playing opens with
+    // pane: "lyrics" | "queue" | "", else the last used pane
     function openNowPlaying(pane) {
         viewPane = pane || UiConfig.startPane;
         nowPlayingOpen = true;
     }
 
-    // shows pane beside the full view's art, or hides it when it already shows; remembered for "Last used"
+    // shows pane beside the full view's art, or hides it when it already shows; remembered for the next opening
     function toggleViewPane(pane) {
         viewPane = viewPane === pane ? "" : pane;
         SettingsData.lastPane = viewPane;
@@ -353,7 +348,7 @@ Singleton {
     }
 
     function toggleDock() {
-        dockOverride = dockMode === "side" ? "bar" : "side";
+        SettingsData.dock = dockMode === "side" ? "bar" : "side";
     }
 
     // Settings → Now playing on a surface's editor: "bar", "side", "fullBento" or "fullM3e"
@@ -474,10 +469,8 @@ Singleton {
         if (!p || entries.length === 0)
             return;
         const lengthAfter = p.items.length - entries.length;
-        askRemove(I18n.tr("Remove from %1?", "remove tracks from a playlist confirmation title, %1 is the playlist").arg(p.name), "", () => {
-            PlaylistService.removeFromPlaylist(id, entries.map(e => e.position));
-            offerUndo(I18n.tr("Removed from %1", "toast after removing tracks from a playlist, %1 is the playlist").arg(p.name), () => PlaylistService.restoreEntries(id, entries, lengthAfter));
-        });
+        PlaylistService.removeFromPlaylist(id, entries.map(e => e.position));
+        offerUndo(I18n.tr("Removed from %1", "toast after removing tracks from a playlist, %1 is the playlist").arg(p.name), () => PlaylistService.restoreEntries(id, entries, lengthAfter));
     }
 
     // Removes a queue entry and offers Undo, which puts the track back at its place.
@@ -490,44 +483,38 @@ Singleton {
                     "library": PlayerService.queue[i].library,
                     "id": PlayerService.queue[i].id
                 }));
-        askRemove(I18n.tr("Remove from the queue?", "remove a track from the queue confirmation title"), "", () => {
-            for (let k = at.length - 1; k >= 0; k--)
-                PlayerService.queueRemove(at[k]);
-            if (done)
-                done();
-            offerUndo(I18n.tr("Removed from the queue", "toast after removing a track from the queue"), () => DaemonBridge.request("queue.add", {
-                    "tracks": refs
-                }, I18n.tr("Couldn't add to the queue", "toast when adding tracks to the play queue fails"), q => {
-                    // appended in queue order; moving each back in that order leaves the later ones in place
-                    const start = (q.items ?? []).length - refs.length;
-                    at.forEach((to, k) => {
-                        if (start + k > to)
-                            DaemonBridge.request("queue.move", {
-                                "from": start + k,
-                                "to": to
-                            }, I18n.tr("Couldn't restore the queue order", "toast when undoing a queue removal can't put a track back in place"));
-                    });
-                }));
-        });
+        for (let k = at.length - 1; k >= 0; k--)
+            PlayerService.queueRemove(at[k]);
+        if (done)
+            done();
+        offerUndo(I18n.tr("Removed from the queue", "toast after removing a track from the queue"), () => DaemonBridge.request("queue.add", {
+                "tracks": refs
+            }, I18n.tr("Couldn't add to the queue", "toast when adding tracks to the play queue fails"), q => {
+                // appended in queue order; moving each back in that order leaves the later ones in place
+                const start = (q.items ?? []).length - refs.length;
+                at.forEach((to, k) => {
+                    if (start + k > to)
+                        DaemonBridge.request("queue.move", {
+                            "from": start + k,
+                            "to": to
+                        }, I18n.tr("Couldn't restore the queue order", "toast when undoing a queue removal can't put a track back in place"));
+                });
+            }));
     }
 
-    // Deletes a playlist: held back behind the undo toast, or asked first in confirm mode.
+    // Deletes a playlist: held back behind the undo toast.
     function deletePlaylist(id) {
         const p = PlaylistService.playlist(id);
         if (!p)
             return;
-        const run = () => {
-            PlaylistService.setHidden(id, true);
-            forget("playlist", id);
-            if (page === "playlist" && itemId === id)
-                leave();
-            offerUndo(I18n.tr("Deleted \"%1\"", "toast after deleting a playlist").arg(p.name), () => PlaylistService.setHidden(id, false), done => {
-                UiConfig.removeEntry("playlist", id);
-                PlaylistService.deletePlaylist(id, done);
-            });
-        };
-        const server = p.kind === "server";
-        askRemove(I18n.tr("Delete \"%1\"?", "delete playlist confirmation title").arg(p.name), server ? I18n.tr("Deletes the playlist from %1 on all devices. Tracks stay in their libraries.", "delete server playlist confirmation").arg(CatalogService.libraryName(p.library)) : I18n.tr("The tracks stay in their libraries.", "delete local playlist confirmation"), run, I18n.tr("Delete", "confirm button that deletes an item"));
+        PlaylistService.setHidden(id, true);
+        forget("playlist", id);
+        if (page === "playlist" && itemId === id)
+            leave();
+        offerUndo(I18n.tr("Deleted \"%1\"", "toast after deleting a playlist").arg(p.name), () => PlaylistService.setHidden(id, false), done => {
+            UiConfig.removeEntry("playlist", id);
+            PlaylistService.deletePlaylist(id, done);
+        });
     }
 
     function addLibrary() {
@@ -543,26 +530,14 @@ Singleton {
         noticeTimer.restart();
     }
 
-    // Runs a removal at once, or after a confirm dialog when Settings → General asks for one.
-    function askRemove(title, text, run, confirmText) {
-        if (UiConfig.removeMode === "confirm")
-            confirm(title, text, confirmText ?? I18n.tr("Remove", "button that removes an item"), run);
-        else
-            run();
-    }
-
-    // After removing something: a toast with Undo in undo mode. commit(done), when given, is the removal
-    // itself, held back until the toast ends; in the other modes it runs at once.
+    // After removing something: a toast with Undo. commit(done), when given, is the removal itself,
+    // held back until the toast ends.
     function offerUndo(text, undo, commit) {
-        if (UiConfig.removeMode !== "undo") {
-            commit?.(null);
-            return;
-        }
         _settle(null);
         notice = text;
         noticeUndo = undo;
         _pendingCommit = commit ?? null;
-        noticeTimer.interval = UiConfig.undoSeconds * 1000;
+        noticeTimer.interval = PlayerMetrics.undoDuration;
         noticeTimer.restart();
     }
 

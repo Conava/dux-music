@@ -16,7 +16,6 @@ const keyPattern = /^[A-Za-z-]{1,32}(:.{1,256})?$/;
 const placements = ["auto", "keep", "overflow"];
 const starts = ["bar", "side", "full"];
 const styles = ["bento", "m3e"];
-const openPanes = ["last", "lyrics", "queue", "cover"];
 const playerLooks = ["card", "attached", "floating"];
 const backgrounds = ["plain", "blur"];
 const paneLooks = ["player", "card", "attached"];
@@ -715,16 +714,12 @@ function cleanNowPlaying(stored) {
     const given = isObject(stored) ? stored : {};
     const style = styles.indexOf(given.style) >= 0 ? given.style : "bento";
     return {
-        "start": starts.indexOf(given.start) >= 0 ? given.start : "bar",
         "style": style,
         "barStyle": styles.indexOf(given.barStyle) >= 0 ? given.barStyle : style,
         "sideStyle": styles.indexOf(given.sideStyle) >= 0 ? given.sideStyle : style,
-        "openPane": openPanes.indexOf(given.openPane) >= 0 ? given.openPane : "last",
         "playerLook": playerLooks.indexOf(given.playerLook) >= 0 ? given.playerLook : "card",
         "paneLook": paneLooks.indexOf(given.paneLook) >= 0 ? given.paneLook : "player",
-        "background": backgrounds.indexOf(given.background) >= 0 ? given.background : "plain",
-        "paneTabs": given.paneTabs !== false,
-        "queueHeader": given.queueHeader !== false
+        "background": backgrounds.indexOf(given.background) >= 0 ? given.background : "plain"
     };
 }
 
@@ -1441,16 +1436,12 @@ function setNowPlaying(stored, patch) {
     const given = isObject(patch) ? patch : {};
     const next = isObject(out.nowPlaying) ? out.nowPlaying : {};
     const allowed = {
-        "start": starts,
         "style": styles,
         "barStyle": styles,
         "sideStyle": styles,
-        "openPane": openPanes,
         "playerLook": playerLooks,
         "paneLook": paneLooks,
-        "background": backgrounds,
-        "paneTabs": [true, false],
-        "queueHeader": [true, false]
+        "background": backgrounds
     };
     for (const key of Object.keys(allowed)) {
         if (allowed[key].indexOf(given[key]) >= 0)
@@ -1711,10 +1702,6 @@ function migrate(raw) {
         nowPlaying.start = np.start;
     if (styles.indexOf(np.style) >= 0)
         nowPlaying.style = np.style;
-    if (np.layout === "artLyrics" || np.layout === "artQueue")
-        nowPlaying.openPane = np.layout === "artLyrics" ? "lyrics" : "queue";
-    else if (np.layout === "bigArt" || np.layout === "minimal")
-        nowPlaying.openPane = "last";
     if (Object.keys(nowPlaying).length > 0)
         out.nowPlaying = nowPlaying;
 

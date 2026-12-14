@@ -28,10 +28,11 @@ Rectangle {
             label.text = notice;
     }
 
+    // a hidden window can keep Window.active, so Settings would hold the notices after it closes
     Binding {
         target: Router
         property: "settingsFocused"
-        value: root.Window.active
+        value: root.Window.active && root.Window.visibility !== Window.Hidden && root.Window.visibility !== Window.Minimized
         when: root.inSettings
     }
 

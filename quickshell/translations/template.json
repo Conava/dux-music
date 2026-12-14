@@ -1085,13 +1085,6 @@
     "comment": ""
   },
   {
-    "term": "Applies to tracks, playlists, shelves and navigation entries.",
-    "translation": "",
-    "context": "general setting description",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Approve Dux Player on Last.fm",
     "translation": "",
     "context": "Last.fm sign-in step",
@@ -1172,13 +1165,6 @@
     "term": "Ascending",
     "translation": "",
     "context": "sort direction",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Ask first",
-    "translation": "",
-    "context": "removal mode option",
     "reference": "",
     "comment": ""
   },
@@ -1414,13 +1400,6 @@
     "comment": ""
   },
   {
-    "term": "Button",
-    "translation": "",
-    "context": "header search option",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Button group",
     "translation": "",
     "context": "now playing zone",
@@ -1634,13 +1613,6 @@
     "term": "Clear selection",
     "translation": "",
     "context": "selection bar action",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Clear the queue?",
-    "translation": "",
-    "context": "clear the queue confirmation title",
     "reference": "",
     "comment": ""
   },
@@ -2373,13 +2345,6 @@
     "comment": ""
   },
   {
-    "term": "Cover only",
-    "translation": "",
-    "context": "full view opens with: no lyrics or queue pane",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Cover tint",
     "translation": "",
     "context": "page header option",
@@ -2529,7 +2494,7 @@
   {
     "term": "Default",
     "translation": "",
-    "context": "density option | now playing surface badge: the start surface, or the player style in use | settings pages: a page nobody has changed",
+    "context": "density option | settings pages: a page nobody has changed",
     "reference": "",
     "comment": ""
   },
@@ -2544,13 +2509,6 @@
     "term": "Delete",
     "translation": "",
     "context": "confirm button that deletes an item",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Delete \"%1\"?",
-    "translation": "",
-    "context": "delete playlist confirmation title",
     "reference": "",
     "comment": ""
   },
@@ -2600,13 +2558,6 @@
     "term": "Deletes the downloaded tracks from this device.",
     "translation": "",
     "context": "remove offline rule confirmation",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Deletes the playlist from %1 on all devices. Tracks stay in their libraries.",
-    "translation": "",
-    "context": "delete server playlist confirmation",
     "reference": "",
     "comment": ""
   },
@@ -3143,13 +3094,6 @@
     "comment": ""
   },
   {
-    "term": "Field",
-    "translation": "",
-    "context": "header search option",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "File",
     "translation": "",
     "context": "details field: the path on disk",
@@ -3425,7 +3369,7 @@
   {
     "term": "Full view",
     "translation": "",
-    "context": "now playing placement option | now playing settings section: the full view's options | now playing start option",
+    "context": "now playing placement option | now playing settings section: the full view's options",
     "reference": "",
     "comment": ""
   },
@@ -3878,20 +3822,6 @@
     "comment": ""
   },
   {
-    "term": "It can be added again with Add entry.",
-    "translation": "",
-    "context": "remove navigation entry confirmation",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "It can be added again with Add shelf.",
-    "translation": "",
-    "context": "remove home shelf confirmation",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "It wasn't approved in time.",
     "translation": "",
     "context": "Quick Connect state",
@@ -4056,13 +3986,6 @@
     "term": "Last scanned %1",
     "translation": "",
     "context": "library row status, %1 is a date and time",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Last used",
-    "translation": "",
-    "context": "full view opens with: the pane used last",
     "reference": "",
     "comment": ""
   },
@@ -4306,13 +4229,6 @@
   },
   {
     "term": "Lyrics and queue look",
-    "translation": "",
-    "context": "now playing setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Lyrics and queue tabs",
     "translation": "",
     "context": "now playing setting",
     "reference": "",
@@ -4818,7 +4734,7 @@
   {
     "term": "None",
     "translation": "",
-    "context": "group by choice: no grouping | removal mode option",
+    "context": "group by choice: no grouping",
     "reference": "",
     "comment": ""
   },
@@ -5061,13 +4977,6 @@
     "comment": ""
   },
   {
-    "term": "Offer undo",
-    "translation": "",
-    "context": "removal mode option",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Offline storage is full",
     "translation": "",
     "context": "offline warning title",
@@ -5173,13 +5082,6 @@
     "comment": ""
   },
   {
-    "term": "Open album on track tile click",
-    "translation": "",
-    "context": "pages setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Open now playing",
     "translation": "",
     "context": "now playing bar button",
@@ -5190,13 +5092,6 @@
     "term": "Open or close full view",
     "translation": "",
     "context": "fixed keyboard shortcut",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Opens with",
-    "translation": "",
-    "context": "now playing setting",
     "reference": "",
     "comment": ""
   },
@@ -5516,13 +5411,6 @@
     "comment": ""
   },
   {
-    "term": "Playing from and Continue playing.",
-    "translation": "",
-    "context": "now playing setting description",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Playing now",
     "translation": "",
     "context": "playback device note for the device being cast to",
@@ -5754,13 +5642,6 @@
     "comment": ""
   },
   {
-    "term": "Queue header",
-    "translation": "",
-    "context": "now playing setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Queue rows and menus",
     "translation": "",
     "context": "page edit mode section shared by every page of the type",
@@ -5820,13 +5701,6 @@
     "term": "Rating",
     "translation": "",
     "context": "Accessible name of a star rating control | view info line",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Ratings are already being written",
-    "translation": "",
-    "context": "why writing ratings to files couldn't start",
     "reference": "",
     "comment": ""
   },
@@ -5915,20 +5789,6 @@
     "comment": ""
   },
   {
-    "term": "Remove \"%1\" from home?",
-    "translation": "",
-    "context": "remove home shelf confirmation title",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Remove \"%1\" from the navigation?",
-    "translation": "",
-    "context": "remove navigation entry confirmation title",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Remove \"%1\"?",
     "translation": "",
     "context": "remove library confirmation title",
@@ -5943,13 +5803,6 @@
     "comment": ""
   },
   {
-    "term": "Remove %1?",
-    "translation": "",
-    "context": "remove an element from a now-playing surface confirmation title, %1 is the element",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Remove download?",
     "translation": "",
     "context": "remove offline rule confirmation title",
@@ -5960,13 +5813,6 @@
     "term": "Remove folder",
     "translation": "",
     "context": "library dialog folder action",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Remove from %1?",
-    "translation": "",
-    "context": "remove tracks from a playlist confirmation title, %1 is the playlist",
     "reference": "",
     "comment": ""
   },
@@ -5995,13 +5841,6 @@
     "term": "Remove from queue",
     "translation": "",
     "context": "queue row action",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Remove from the queue?",
-    "translation": "",
-    "context": "remove a track from the queue confirmation title",
     "reference": "",
     "comment": ""
   },
@@ -6072,13 +5911,6 @@
     "term": "Removes the folders and the favorites and ratings of their tracks. No files are deleted.",
     "translation": "",
     "context": "remove local library confirmation",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Removing",
-    "translation": "",
-    "context": "general settings section label",
     "reference": "",
     "comment": ""
   },
@@ -6611,13 +6443,6 @@
     "term": "Search in %1",
     "translation": "",
     "context": "a page's own search field, %1 is the page, playlist or artist",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Search in header",
-    "translation": "",
-    "context": "general setting",
     "reference": "",
     "comment": ""
   },
@@ -7315,13 +7140,6 @@
     "comment": ""
   },
   {
-    "term": "Start with",
-    "translation": "",
-    "context": "now playing setting: where now playing shows at start",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Starts with",
     "translation": "",
     "context": "filter rule condition",
@@ -7416,13 +7234,6 @@
     "term": "Surfaces",
     "translation": "",
     "context": "now playing settings section: bar, side panel and full views",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Switching with the header button is temporary.",
-    "translation": "",
-    "context": "now playing start description",
     "reference": "",
     "comment": ""
   },
@@ -7721,13 +7532,6 @@
     "comment": ""
   },
   {
-    "term": "The tracks stay in their libraries.",
-    "translation": "",
-    "context": "delete local playlist confirmation",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Theme, shape and motion",
     "translation": "",
     "context": "settings sidebar tab hint",
@@ -7864,13 +7668,6 @@
     "term": "Top artists",
     "translation": "",
     "context": "statistics card: the most played artists",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Top bar",
-    "translation": "",
-    "context": "now playing setting",
     "reference": "",
     "comment": ""
   },
@@ -8015,20 +7812,6 @@
     "comment": ""
   },
   {
-    "term": "Turn on lyrics first.",
-    "translation": "",
-    "context": "why the lyrics and queue tabs setting is off",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Turn on title bars first.",
-    "translation": "",
-    "context": "why the full view top bar setting is off | why the header search setting is off",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Turn on word by word in the lyrics settings",
     "translation": "",
     "context": "why the smooth highlight option is unavailable",
@@ -8074,13 +7857,6 @@
     "term": "Undo",
     "translation": "",
     "context": "snackbar button that reverts a removal",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Undo time",
-    "translation": "",
-    "context": "general setting",
     "reference": "",
     "comment": ""
   },
@@ -8256,13 +8032,6 @@
     "term": "When outputs change",
     "translation": "",
     "context": "playback device settings section",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "When removing",
-    "translation": "",
-    "context": "general setting: what happens when removing a track, playlist, shelf or entry",
     "reference": "",
     "comment": ""
   },

@@ -52,11 +52,8 @@ Item {
     function removeShelf(index) {
         const before = UiConfig.surface("home");
         const name = UiConfig.shelfTitle(shelves[index]);
-        const run = () => {
-            setShelves(shelves.filter((s, i) => i !== index));
-            Router.offerUndo(I18n.tr("Removed \"%1\" from home", "toast after removing a home shelf").arg(name), () => UiConfig.setSurface("home", before));
-        };
-        Router.askRemove(I18n.tr("Remove \"%1\" from home?", "remove home shelf confirmation title").arg(name), I18n.tr("It can be added again with Add shelf.", "remove home shelf confirmation"), run);
+        setShelves(shelves.filter((s, i) => i !== index));
+        Router.offerUndo(I18n.tr("Removed \"%1\" from home", "toast after removing a home shelf").arg(name), () => UiConfig.setSurface("home", before));
     }
 
     DFlickable {

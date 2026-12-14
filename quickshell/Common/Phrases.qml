@@ -251,8 +251,6 @@ Singleton {
             return I18n.tr("The player didn't answer in time", "why a request to the player daemon failed");
         case "daemonOffline":
             return I18n.tr("Not connected to the player", "why a request to the player daemon failed");
-        case "busy":
-            return I18n.tr("Ratings are already being written", "why writing ratings to files couldn't start");
         }
         return english ?? "";
     }

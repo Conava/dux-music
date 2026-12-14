@@ -47,6 +47,8 @@ cat >"$W/hypr.lua" <<'H'
 hl.monitor({ output = "WAYLAND-1", mode = "2560x1440@60", position = "0x0", scale = 1 })
 -- The compositor's own fades and slides run on its clock, not the app's: shots and the quiet waits would trail them
 hl.config({ animations = { enabled = false }, misc = { disable_hyprland_logo = true, disable_splash_rendering = true } })
+-- Without Dux Shell the app's corners follow this rounding; 12 px gives the default corner strength
+hl.config({ decoration = { rounding = 12 } })
 H
 WAYLAND_DISPLAY=wayland-kv setpriv --pdeathsig KILL setsid Hyprland -c "$W/hypr.lua" >"$W/out/hyprland.log" 2>&1 &
 H=$!

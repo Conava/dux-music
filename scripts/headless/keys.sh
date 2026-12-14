@@ -1,4 +1,4 @@
-# Player keys: Space, Left, Right, Ctrl+Left, Ctrl+Right and F, with focus on a clicked button, a Tab-focused button, a text field, a dialog, Bento's Play on sheet, the volume panel, a menu and a dropdown.
+# Player keys: Space, Left, Right, Ctrl+Left, Ctrl+Right and F, with focus on a clicked button, a Tab-focused button, a text field, a dialog, Bento's Play on sheet, the volume panel, a menu, a dropdown and a search result while the window widens.
 # Real keys through wtype. Fails when a key goes to the wrong place.
 failed=0
 expect() {
@@ -281,5 +281,32 @@ key -k Down
 key -k space
 settle 2
 expect "space picks the highlighted entry" "$(hyprctl clients -j | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)))')" "2"
+hyprctl dispatch 'hl.dsp.window.close({window="title:Dux Player Settings"})' >/dev/null
+settle 1
+
+# widened with a search result focused on a narrow window: the result keeps the focus and Space is its own
+main='window="title:^(Dux Player)$"'
+hyprctl dispatch "hl.dsp.window.float({action=\"set\", $main})" >/dev/null
+hyprctl dispatch "hl.dsp.window.resize({x=700, y=900, $main})" >/dev/null
+settle 2
+headerField() { [ -n "$(ask rect headerSearchField)" ]; }
+noHeaderField() { ! headerField; }
+wait_until "the header field gives way when narrowed" 5 noHeaderField
+go search
+expect "narrow: the search page keeps the query" "$(ask searchText | tr -d '\n')" "Test Album"
+ui focusSearch
+settle 0.5
+key -k Down
+n=$(ask focusName | tr -d '\n')
+expect "narrow: down focuses the first result" "${n%%,*}" "Test Album"
+hyprctl dispatch "hl.dsp.window.resize({x=1600, y=1000, $main})" >/dev/null
+wait_until "the header field shows when widened" 5 headerField
+settle 1
+n=$(ask focusName | tr -d '\n')
+expect "widened: the result keeps the focus" "${n%%,*}" "Test Album"
+key -k space
+expect "widened: space stays out of the header field" "$(ask objectText headerSearchField | tr -d '\n')" "Test Album"
+expect "widened: space opens the focused result" "$(ask route | tr -d '\n')" "album/$(ask albumId "Test Album" | tr -d '\n')"
+shot keys-widened
 
 [ "$failed" = 0 ]

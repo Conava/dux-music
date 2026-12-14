@@ -34,8 +34,8 @@ DFloatingWindow {
     property real railMix: labelsChosen ? 1 : 0
     // Search and Settings are navigation entries while the title bars are off, and the header is gone
     readonly property bool titleBarsOff: !StyleSource.windowTitleBars
-    // the header search as a full field, in place of the title on a narrow window
-    readonly property bool headerField: SettingsData.headerSearch === "field" && !titleBarsOff
+    // the header search as a full field beside the title; a narrow window has the button instead
+    readonly property bool headerField: !titleBarsOff && !compact
     // a rail then shows Search as its FAB and Settings at its bottom; the bar keeps both as entries
     readonly property bool railChrome: titleBarsOff && railNav
     // a Search entry the user turned on stays beside the FAB
@@ -44,8 +44,6 @@ DFloatingWindow {
     readonly property int railIndex: railEntries.indexOf(Router.navEntries[Router.navIndex])
     readonly property var railModel: railChrome ? entriesModel(railEntries) : navModel
     readonly property var settingsModel: entriesModel(Router.navEntries.filter(e => e.kind === "settings"))
-    // the full view has no top bar unless asked for; a handle moves the window instead
-    readonly property bool headerHidden: !SettingsData.fullViewTopBar
     // KWin draws its own title bar when ours are off, so it has nothing to be moved by
     readonly property bool handleShown: titleBarsOff && DC.Compositor.desktop !== "kde"
     // what the header's place at the top holds: the header, the handle's strip, or just the inset
@@ -104,11 +102,7 @@ DFloatingWindow {
         LayoutMirroring.enabled: I18n.isRtl
         LayoutMirroring.childrenInherit: true
 
-        Component.onCompleted: {
-            forceActiveFocus();
-            if (UiConfig.nowPlaying.start === "full" && PlayerService.current !== null)
-                Router.openNowPlaying("");
-        }
+        Component.onCompleted: forceActiveFocus()
 
         Shortcut {
             sequence: UiConfig.shortcut("searchPage")
@@ -229,22 +223,43 @@ DFloatingWindow {
             }
         }
 
-        // over the header rather than in its row, so the width it takes from the header's buttons can't loop through
-        // itself: beside the title on a wide window, in the title's place on a narrow one
+        // over the header rather than in its row, so the width it takes from the header's buttons can't loop through itself
         ScopedSearch {
             id: headerSearch
-            readonly property real start: window.compact ? header.edgeInset : header.width - header.buttonsReserve + header.titleGap
+            objectName: "headerSearchField"
+            readonly property real start: header.width - header.buttonsReserve + header.titleGap
             visible: window.headerField
-            opacity: header.opacity
-            enabled: header.enabled
-            pageField: false
+            // the search page shows no field of its own beside this one, so there this is the page's field and
+            // takes the focus as the page's own would
+            pageField: Router.page === "search"
+            onPageFieldChanged: {
+                claim();
+                if (pageField && visible)
+                    forceActiveFocus();
+            }
             z: Theme.zHeader
             x: I18n.isRtl ? header.width - start - width : start
             y: (header.height - height) / 2
-            width: window.compact ? Math.max(0, header.width - header.buttonsReserve - header.edgeInset) : PlayerMetrics.headerSearchWidth
+            width: PlayerMetrics.headerSearchWidth
             height: Theme.buttonHeightXS
             placeholderText: I18n.tr("Search albums, artists and tracks", "search field placeholder")
             Accessible.name: I18n.tr("Search", "header button")
+            // Hiding clears the focus after `visible` is already false, so remember it while shown.
+            property bool hadFocus: false
+            onInputFocusedChanged: {
+                if (visible)
+                    hadFocus = inputFocused;
+            }
+            // narrowed while typing: the search page's own field shows in its place and takes over
+            onVisibleChanged: {
+                if (visible || !hadFocus)
+                    return;
+                hadFocus = false;
+                Qt.callLater(() => {
+                    if (Router.page === "search")
+                        Router.pageSearch?.forceActiveFocus();
+                });
+            }
             onTextChanged: {
                 if (!inputFocused)
                     return;
@@ -262,6 +277,8 @@ DFloatingWindow {
                 property: "text"
                 value: PlayerService.searchQuery
                 when: !headerSearch.inputFocused
+                // the default would put back the text from before the binding, which is stale after a widen
+                restoreMode: Binding.RestoreNone
             }
         }
 
@@ -274,11 +291,8 @@ DFloatingWindow {
                 width: parent.width
                 z: Theme.zHeader
                 visible: !window.titleBarsOff
-                // gone with the pages; disabled, not hidden, so the column keeps its slot
-                opacity: window.headerHidden ? Math.max(0, 1 - body.fullFade / PlayerMetrics.morphPagesFade) : 1
-                enabled: opacity > 0
                 controls: windowControls
-                title: window.headerField && window.compact ? "" : I18n.tr("Dux Player", "app name")
+                title: I18n.tr("Dux Player", "app name")
                 // a centered title would collide with the field
                 titleAlignment: window.headerField ? Text.AlignLeft : Text.AlignHCenter
                 onCloseRequested: window.closeRequested()
@@ -287,15 +301,17 @@ DFloatingWindow {
                 Item {
                     width: PlayerMetrics.headerSearchWidth
                     height: Theme.buttonHeightXS
-                    visible: window.headerField && !window.compact
+                    visible: window.headerField
                 }
 
-                // the app's own actions as one connected group, apart from the window buttons
-                DActionGroup {
+                // the app's own actions, apart from the window buttons
+                Row {
                     anchors.verticalCenter: parent.verticalCenter
+                    spacing: Theme.spacingXS
 
-                    DActionGroup.Button {
-                        visible: SettingsData.headerSearch === "button"
+                    DIconButton {
+                        objectName: "headerSearchButton"
+                        visible: window.compact
                         buttonSize: Theme.buttonHeightXS
                         iconSize: Theme.iconSizeSmall
                         iconName: "search"
@@ -304,7 +320,7 @@ DFloatingWindow {
                         onClicked: Router.searchEverything()
                     }
 
-                    DActionGroup.Button {
+                    DIconButton {
                         id: overflowButton
                         buttonSize: Theme.buttonHeightXS
                         iconSize: Theme.iconSizeSmall
@@ -973,8 +989,8 @@ DFloatingWindow {
                     // never ahead of the surface, or the view would show outside it as it shrinks
                     readonly property real entry: Math.max(0, Math.min((body.fullFade - PlayerMetrics.morphViewFade) / (1 - PlayerMetrics.morphViewFade), (body.fullReveal - PlayerMetrics.morphViewCover) / (1 - PlayerMetrics.morphViewCover)))
 
-                    // without the top bar the view reaches to the window's top, at this size all the time
-                    readonly property real reach: window.headerHidden || window.titleBarsOff ? window.topHeight : 0
+                    // without title bars the view reaches to the window's top, at this size all the time
+                    readonly property real reach: window.titleBarsOff ? window.topHeight : 0
 
                     y: -reach
                     width: parent.width
@@ -1041,13 +1057,12 @@ DFloatingWindow {
         }
 
         DSheetHandle {
+            objectName: "windowHandle"
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
-            height: window.titleBarsOff ? window.topHeight : implicitHeight
+            height: window.topHeight
             z: Theme.zHeader
-            opacity: window.titleBarsOff ? (window.handleShown ? 1 : 0) : window.headerHidden ? viewLoader.entry : 0
-            visible: opacity > 0
-            enabled: window.titleBarsOff || body.fullWanted
+            visible: window.handleShown
             Accessible.name: I18n.tr("Move window", "drag handle of the full view")
             onDragStarted: windowControls.tryStartMove()
         }

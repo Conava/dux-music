@@ -1,6 +1,6 @@
 # The player's looks and options end to end: the floating pill (size, place, page ends, ring, morph), the seekbar across
-# the bar, the labelled play button, the queue header's switch, the pane tabs, the blurred background and blurred lyric
-# lines. GAP_MAX (default 80 ms) is the longest frame gap allowed while the full view morphs; the worst gaps go to
+# the bar, the labelled play button, the queue header's switch, Clear and Undo, the pane tabs and the blurred background.
+# GAP_MAX (default 80 ms) is the longest frame gap allowed while the full view morphs; the worst gaps go to
 # facts.txt. Screenshots land in the output folder.
 failed=0
 GAP_MAX=${GAP_MAX:-80}
@@ -49,7 +49,12 @@ wheel() { pointer w "$1"; settle 1 150; }
 openpane() {
     ui expand true
     settle
-    [ -z "$(rectw "$([ "$1" = queue ] && echo queueClear || echo paneTabs)")" ] && ui element "$1" view
+    # toggling the element of the pane that already shows would close it
+    if [ "$1" = queue ]; then
+        [ -z "$(rectw queueClear)" ] && ui element queue view
+    else
+        { [ -z "$(rectw paneTabs)" ] || [ -n "$(rectw queueClear)" ]; } && ui element "$1" view
+    fi
     settle
 }
 
@@ -193,9 +198,8 @@ holds "label: the play button has a width" "$([ -n "$paused" ] && [ "$paused" -g
 expect "label: width is the same playing and paused" "$playing" "$paused"
 ui resetSurface bar
 
-# 4. Queue header: the switch turns continuing on and off, Clear empties the queue but the current track, header off drops the switch
+# 4. Queue header: the switch turns continuing on and off, Clear empties the queue but the current track
 rpc queue.continue '{"mode":"off"}' >/dev/null
-ui nowPlayingPatch '{"queueHeader":true,"paneTabs":true}'
 openpane queue
 cap queue-header
 expect "queue: continuing starts off" "$(status continuing)" False
@@ -206,15 +210,8 @@ clickrect continueSwitch
 settle 1
 expect "queue: the switch turns it off again" "$(status continuing)" False
 holds "queue: the header shows Clear" "$([ -n "$(rectw queueClear)" ] && echo 1)" "queueClear"
-ui nowPlayingPatch '{"queueHeader":false}'
-settle 1
-expect "queue: header off drops the switch" "$(rectw continueSwitch)" ""
-cap queue-header-off
-ui nowPlayingPatch '{"queueHeader":true}'
-settle 1
 # order: the current index and the queue's track ids
 order() { rpc queue.list '{}' | python3 -I -c 'import json, sys; r = json.load(sys.stdin)["result"]; print(r["index"], [i["track"]["id"] for i in r["items"]])'; }
-ui pref undoToast '{"mode":"undo"}'
 rpc queue.jump '{"index":2}' >/dev/null
 settle 1
 whole=$(order)
@@ -238,7 +235,9 @@ ui expand false
 dp play "$W/music" >/dev/null
 sleep 1
 
-# 5. Tabs and background: the Queue tab, Last used, blur, tabs off
+# 5. Tabs and background: the Queue tab, Last used, blur. The tabs need a track with lyrics.
+dp play "$W/music/Lyric Test" >/dev/null
+sleep 1
 openpane lyrics
 cap tabs-lyrics
 clickunder paneTabs Queue
@@ -260,22 +259,12 @@ holds "background: the blurred cover is behind the full view" "$([ -n "$(rectw f
 cap background-blur
 leg blur-close ui expand false
 ui nowPlayingPatch '{"background":"plain"}'
-ui nowPlayingPatch '{"paneTabs":false}'
-settle 1
-ui expand true
-settle 1.5
-expect "tabs: off drops the tabs" "$(rectw paneTabs)" ""
-cap tabs-off
-ui expand false
-ui nowPlayingPatch '{"paneTabs":true}'
 
-# 6. Lyric blur: lines blur around the current one, and a track change with reduce motion still draws
+# 6. Lyrics: a track change with reduce motion still draws
 dp play "$W/music/Lyric Test" >/dev/null
 sleep 1
 rpc player.seek '{"position":12}' >/dev/null
-ui lyricsDisplay blurLines true
-ui nowPlayingPatch '{"openPane":"lyrics"}'
-ui expand true
+openpane lyrics
 settle 2
 cap lyrics-blur
 rows=$(ask lyricsRows | wc -w)
@@ -284,11 +273,9 @@ ui reduceMotion true
 settle 0.5 150
 rpc player.next '{}' >/dev/null
 sleep 2
-cap lyrics-blur-reduced
+cap lyrics-reduced
 holds "lyrics: the view survives a track change with reduced motion" "$([ "$(ask viewOpen)" = true ] && echo 1)" "viewOpen"
 ui reduceMotion false
-ui lyricsDisplay blurLines false
-ui nowPlayingPatch '{"openPane":"last"}'
 ui expand false
 # 7. Full view blur background: the lyric text against the blurred cover, dark and light, dark and bright cover; and the
 # pane tabs sit the same distance from the pane's edge in the lyrics and the queue
@@ -319,7 +306,7 @@ for tone_name in dark:"#0a0a14-#1c1c34" bright:"#fff7b8-#ffe45c"; do
         -metadata track=1 "$d/1.flac"
     cp "$dir/1.lrc" "$d/1.lrc"
 done
-ui nowPlayingPatch '{"background":"blur","paneTabs":true,"openPane":"lyrics"}'
+ui nowPlayingPatch '{"background":"blur"}'
 for mode in dark light; do
     for n in dark bright; do
         ui look "$mode" bento
@@ -327,7 +314,7 @@ for mode in dark light; do
         sleep 1.5
         rpc player.seek '{"position":12}' >/dev/null
         dp pause >/dev/null
-        ui expand true
+        openpane lyrics
         settle 2.5
         cap "contrast-$mode-$n-lyrics"
         lyr_x=$(num paneTabs 1)
@@ -341,7 +328,7 @@ for mode in dark light; do
         settle 1
     done
 done
-ui nowPlayingPatch '{"background":"plain","openPane":"last"}'
+ui nowPlayingPatch '{"background":"plain"}'
 ui look dark bento
 
 exit $failed

@@ -1,7 +1,7 @@
 # headless-timeout: 600
 # The pages, Home and navigation features end to end with real clicks: the playing tile, shelf titles and arrows, the
 # Library entry and its tabs, the letter index, the page header tint, the album page side by side, Speed dial and
-# Genre chips, the rail menu button and the title-bars-off rail, the header field on a narrow window, the three Pages
+# Genre chips, the rail menu button and the title-bars-off rail, the header search field or button, the three Pages
 # style rows and the Playlists page's collection tiles. Needs SERVER=1: the Downloads tile shows only with a server.
 failed=0
 fact() {
@@ -443,21 +443,43 @@ expect "the rail's Settings is reachable with Tab" "$focus" Settings
 ui titleBars true
 settle 1.5
 
-# ---- Header search field on a narrow window
-ui headerSearch field
-resize 700 900
+# ---- Header search: the field beside the title on a wide window, the button on a narrow one
 go albums
-read -r fx fy fw _ <<<"$(ask namedAll Search | head -1)"
-check "the header field takes the title's place ($fw)" gt "${fw:-0}" 250
-expect "the title makes room" "$(ask namedAll "Dux Player" | count)" 0
-shot header-field-narrow
+settle 1
+read -r fx fy fw _ <<<"$(ask rect headerSearchField)"
+check "wide: the header has the search field" test -n "$fx"
+expect "wide: the header has no search button" "$(ask rect headerSearchButton)" ""
+shot header-field-wide
 wclick "$((fx + fw / 2))" "$((fy + 10))"
 settle 0.5 150
 wtype Zeph
 settle 1.5
 expect "typing in the header field opens search" "$(ask route | cut -d/ -f1)" search
 shot header-field-search
-ui headerSearch button
+# narrowed while typing: the search page's own field shows with the query and goes on taking the keys
+resize 700 900
+expect "narrow: the header field gives way" "$(ask rect headerSearchField)" ""
+check "narrow: the header has the search button" test -n "$(ask rect headerSearchButton)"
+expect "narrow: the search page's field keeps the query" "$(ask objectText scopedSearch)" Zeph
+wtype yr
+settle 1
+expect "narrow: the search page's field took the focus" "$(ask objectText scopedSearch)" Zephyr
+shot header-button-narrow
+# widened again: the header field shows and takes over the focus
+resize 1600 1000
+headerFieldShows() { [ -n "$(ask rect headerSearchField)" ]; }
+wait_until "the header field shows when widened" 5 headerFieldShows
+settle 1
+wtype x
+settle 1
+expect "widened: the header field took the focus" "$(ask objectText headerSearchField)" Zephyrx
+resize 700 900
+settle 1
+go albums
+settle 1
+clickrect headerSearchButton
+settle 1.5
+expect "narrow: the search button opens search" "$(ask route | cut -d/ -f1)" search
 resize 1600 1000
 go home
 

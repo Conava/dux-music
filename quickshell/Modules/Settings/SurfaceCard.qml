@@ -3,15 +3,13 @@ import qs.Common
 import qs.DCommon.Widgets
 import qs.Widgets
 
-// A now-playing surface on the overview: a scaled-down live preview, its name, a badge ("Default": the start
-// surface or the style in use), and a summary or its first problem. A click opens its editor.
+// A now-playing surface on the overview: a live preview, its name and a summary or its first problem.
 DListItem {
     id: root
 
     property string title: ""
     // found by the settings search
     readonly property bool isSettingsEntry: true
-    property string badge: ""
     property string summary: ""
     // shown instead of the summary, in the summary's colour
     property string note: ""
@@ -49,26 +47,14 @@ DListItem {
                 width: parent.width - chevron.width - parent.spacing
                 spacing: Theme.spacingXXS
 
-                Row {
+                StyledText {
                     width: parent.width
-                    spacing: Theme.spacingS
-
-                    StyledText {
-                        width: Math.min(implicitWidth, parent.width - (badgeLabel.visible ? badgeLabel.width + parent.spacing : 0))
-                        text: root.title
-                        font.pixelSize: Theme.fontSizeMedium
-                        font.weight: Theme.fontWeightMedium
-                        color: root.contentColor
-                        elide: Text.ElideRight
-                        horizontalAlignment: Text.AlignLeft
-                    }
-
-                    DBadge {
-                        id: badgeLabel
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: root.badge !== ""
-                        text: root.badge
-                    }
+                    text: root.title
+                    font.pixelSize: Theme.fontSizeMedium
+                    font.weight: Theme.fontWeightMedium
+                    color: root.contentColor
+                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignLeft
                 }
 
                 StyledText {

@@ -256,7 +256,6 @@ hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
 settle 1
 ui animationDuration "$SPEED"
 look dark bento
-ui nowPlayingPatch '{"paneTabs":true}'
 go home
 dp play "$W/music/Feel Artist" >/dev/null
 sleep 2

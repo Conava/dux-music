@@ -55,7 +55,7 @@ Pages, columns and the full view can be customized.
 - Search ignores case and accents ("bjork" finds Björk), finds each word in any field ("daft lose" finds "Lose Yourself Tonight" by Daft Robots) and ranks exact, then starting, then contained matches first, titles above albums and artists
 - Album track lists show each track's artist; server tracks show a cloud only while their server is down
 - Local playlists that mix tracks from any library, plus server native playlists; add a track to several at once and see which ones hold it
-- Downloads in Settings keep server tracks on the device: rules for favorites, recently or most played tracks and everything cover all servers or one, rules for an album, artist or playlist cover that one; a size limit, and the next songs preload for a seamless experience. Favorites and ratings set while a server is unreachable are sent once it is back
+- Downloads in Settings keep server tracks on the device: rules for favorites, recently or most played tracks and everything cover all servers or one, rules for an album, artist or playlist cover that one; a size limit, and the next song preloads. Favorites and ratings set while a server is unreachable are sent once it is back
 - Each server library's downloaded tracks are listed in Downloads, where a track can be deleted, or deleted and excluded so no rule downloads it again until Download again
 - Server catalogs are kept on the device once a first sync finishes: browsing and search are instant and work while the server is unreachable, where tracks without a cached copy show that they can't play. Checked every 15 minutes, read in full when the server reports a change (at most hourly), at least daily, and on Rescan; the sync waits on a metered connection unless started by hand
 - Gapless playback, crossfade, volume normalization, skipping leading and trailing silence, equalizer several outputs at once
@@ -74,22 +74,23 @@ Pages, columns and the full view can be customized.
 - `dplayer sleep after <number>` stops when a queue entry ends, numbered as `dplayer queue` lists it; a rule behind the current track is dropped unless repeat all is on, and while casting the receiver gets the queue only up to that entry
 - Text templates for a now-playing line and for custom columns in track lists; each column has its own title, Sort by field and width (small, medium or large, or drag the border between two columns; Length takes the three sizes only)
 - Filter rules for track, album and artist pages: match all or any of a list of conditions on fields such as genre, library, rating, year, length, plays, date added and last played
-- Stop after a chosen queue entry, shuffle by album, and rules for what shuffle all and auto-continue skip (genres, libraries, low ratings, short tracks); shuffling a named library ignores that library's skip entry
-- When the queue ends it stops or continues with random or similar tracks, a set number at a time (1 to 50, 5 by default); similar picks by the artists, genres and playlists of the whole session and the server's similar tracks, familiar, balanced or adventurous, in Settings → Playback
-- The queue marks tracks you added and tracks it added by itself; Play next lines tracks up in the order you add them or newest first, in Settings → Playback
-- Keep a single song on the device for offline play, from its menu; track tiles can open the album instead of playing; `dplayer keep library:id…` and `dplayer unkeep library:id…` do the same from the CLI
+- Stop after a chosen queue entry and shuffle by album
+- When the queue ends it stops or continues with random or similar tracks, 5 tracks at a time; similar picks by the artists, genres and playlists of the whole session and the server's similar tracks, familiar, balanced or adventurous, in Settings → Playback
+- The queue marks tracks you added and tracks it added by itself; Play next lines tracks up in the order you add them
+- Keep a single song on the device for offline play, from its menu; `dplayer keep library:id…` and `dplayer unkeep library:id…` do the same from the CLI
 - When a track has no lyrics, the full view can fall back to the cover
 - Now-playing bar, side panel and full view in Bento or Material design, with arrangeable elements, also in lines above and below the seekbar, a customizable home page and track lists, custom pages with their own rules, columns, limit, random order, grouping and icon, and searchable settings
-- Density sets the spacing of lists, tiles, sections and navigation; Color from the cover is off, for now playing only or for the whole app, in Settings → Appearance, and gives neutral colors for grey, black or white covers; with From a color, Palette style picks Tonal spot, Vibrant, Expressive, Neutral or Monochrome
+- Density sets the spacing of lists, tiles, sections and navigation; Color from the cover is off, for now playing only or for the whole app, in Settings → Appearance, and gives neutral colors for grey, black or white covers; the Opacity switch reveals Background and Foreground sliders for the window
 - Home shelves include Speed dial (shuffle all and pinned entries) and Genres (chips for the genres with the most albums); Library is a navigation entry with Albums, Artists, Tracks and Genres tabs
 - Statistics is a navigation entry, hidden until shown in Settings → Pages: this device's plays per local day, top artists and genres over the last 7, 14 or 30 days (IPC method `history.stats`, `days` 1 to 366, default 7)
 - Settings → Pages: Page header (Plain or Cover tint, for album, artist and playlist pages), Album page (Stacked or Side by side on wide pages), Letter index (a jump column beside name-sorted lists, on by default) and, in a playlists page's edit mode, Collection tiles
 - Player look in Settings → Now playing: Card, Attached or Floating; Floating is a pill with the cover in a progress ring, the title, favorite, the lyrics and queue panels and the transport; the ring or the title opens the full view. Floating applies to the bottom bar
 - Elements can sit Across the top of the bar, and the play button can Show label
-- The queue header shows Playing from and the Continue playing switch, which uses the random or similar mode from Settings (similar when that is off); switching it off stops continuing for the current queue only (IPC `queue.continue` with mode `off`). Settings → Now playing → Queue header turns it off. Clear in the queue header follows When removing in Settings → General: Offer undo, Ask first or None
-- The full view can show a Blurred cover background and Lyrics and queue tabs in its card; Lyrics has Blur other lines to focus the current one
+- The queue header shows Playing from and the Continue playing switch, which uses the random or similar mode from Settings (similar when that is off); switching it off stops continuing for the current queue only (IPC `queue.continue` with mode `off`). Clear in the queue header offers Undo.
+- The full view can show a Blurred cover background; its card has Lyrics and queue tabs and opens with the last used pane, and with title bars on it keeps the window's top bar
 - Without title bars (Settings → Appearance → Title bars) the settings window has a handle to move it and a close button, and on narrow windows Back returns to the section list
-- Motion follows the shell's animation speed and reduce motion setting
+- Style follows Dux Shell when it runs: animation speed, corner radius, ripple, elevation, blur and focus ring. Without it, animations last 250 ms and corners follow Hyprland's rounding, else the default
+- The header shows the search field on wide windows and a button below the compact width; the bar or side panel choice is remembered across restarts
 
 ## Requirements
 
@@ -175,7 +176,7 @@ A clone without `--recursive` has no `dux-qml-common`: run `git submodule update
 Dux Player only contacts the servers you add, except for these features, each of which can be turned off in Settings:
 
 - **Artist information:** artist names are sent to MusicBrainz, Wikidata and Wikipedia, and to fanart.tv once you add your own API key. Last.fm gets them too, through the app's built-in API key or your own. Biographies from Wikipedia are available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
-- **Lyrics:** on by default. Title, artist and length of the playing track, of the next track while lyrics are open, and of downloaded tracks are sent to the enabled lyrics providers. Turn lyrics off in Settings → Lyrics and no provider is contacted; turn off Lyrics for downloaded tracks to send only tracks you play. Matching lyrics timing to the audio runs on this device and sends nothing.
+- **Lyrics:** on by default. Title, artist and length of the playing track, of the next track while lyrics are open, and of downloaded tracks are sent to the enabled lyrics providers. Turn lyrics off in Settings → Lyrics and no provider is contacted. Matching lyrics timing to the audio runs on this device and sends nothing.
 - **Scrobbling:** played tracks are sent to ListenBrainz or Last.fm when you connect an account, and server libraries also report them to their server. Each library turns either destination off in its settings on the Libraries page. Last.fm uses the app's built-in API account; if you prefer, enter your own [API account](https://www.last.fm/api/account/create).
 - **Discord Rich Presence:** off by default (Settings → Integrations). When on, the text its templates make from the playing track (by default the title, artist and album) is sent to the Discord desktop client over its local socket, which shows them on your Discord profile. Nothing is sent when Discord isn't running. With Show album cover on, the album and its artist are also sent to Last.fm (through the app's built-in API key or your own) and, when Last.fm has no cover, to MusicBrainz and the Cover Art Archive; the cover's public address then goes to Discord.
 

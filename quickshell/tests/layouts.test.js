@@ -121,16 +121,12 @@ const edited = {
     }), "a migrated file is not migrated again");
     const eff = L.effective(layout);
     assert.deepStrictEqual(eff.nowPlaying, {
-        "start": "side",
         "style": "m3e",
-        "openPane": "queue",
         "barStyle": "m3e",
         "sideStyle": "m3e",
         "playerLook": "card",
         "paneLook": "player",
-        "background": "plain",
-        "paneTabs": true,
-        "queueHeader": true
+        "background": "plain"
     });
     for (const zone of ["top", "seek", "controls", "bottom"])
         assert.deepStrictEqual(zoneTypes(eff, "fullBento", zone), edited.nowPlaying.zones[zone], "fullBento " + zone);
@@ -209,16 +205,12 @@ const migrations = [
     ["empty file: defaults, library badge hidden in the bar", {}, eff => {
             assert.deepStrictEqual(zoneTypes(eff, "bar", "left"), ["cover", "title", "artists", "castTarget"]);
             assert.deepStrictEqual(eff.nowPlaying, {
-                "start": "bar",
                 "style": "bento",
-                "openPane": "last",
                 "barStyle": "bento",
                 "sideStyle": "bento",
                 "playerLook": "card",
         "paneLook": "player",
-        "background": "plain",
-        "paneTabs": true,
-        "queueHeader": true
+        "background": "plain"
             });
             assert.deepStrictEqual(eff.sidePanes, ["cover", "lyrics", "queue"]);
         }],
@@ -234,7 +226,6 @@ const migrations = [
         }, eff => {
             assert.strictEqual(eff.surfaces.fullBento.zones.cover[0].options.size, "l");
             assert.strictEqual(eff.surfaces.fullM3e.zones.cover[0].options.size, "l");
-            assert.strictEqual(eff.nowPlaying.openPane, "last");
         }],
     ["minimal: cover hidden in both styles", {
             "nowPlaying": {
@@ -244,11 +235,6 @@ const migrations = [
             assert.strictEqual(eff.surfaces.fullBento.zones.cover[0].hidden, true);
             assert.strictEqual(eff.surfaces.fullM3e.zones.cover[0].hidden, true);
         }],
-    ["art and lyrics opens with lyrics", {
-            "nowPlaying": {
-                "layout": "artLyrics"
-            }
-        }, eff => assert.strictEqual(eff.nowPlaying.openPane, "lyrics")],
     ["old zones with unknown and repeated ids are cleaned the old way", {
             "nowPlayingBar": {
                 "zones": {
@@ -317,16 +303,12 @@ const migrations = [
             assert.deepStrictEqual(zoneTypes(eff, "bar", "controls"), ["shuffle", "previous", "playPause", "next", "repeat"]);
             assert.deepStrictEqual(eff.sidePanes, ["cover", "lyrics", "queue"]);
             assert.deepStrictEqual(eff.nowPlaying, {
-                "start": "bar",
                 "style": "m3e",
-                "openPane": "lyrics",
                 "barStyle": "m3e",
                 "sideStyle": "m3e",
                 "playerLook": "card",
         "paneLook": "player",
-        "background": "plain",
-        "paneTabs": true,
-        "queueHeader": true
+        "background": "plain"
             });
         }],
     ["the oldest bar without its seekbar", {
@@ -1079,21 +1061,48 @@ for (const [name, run, expected] of protoCases)
         }
     }).nowPlaying.playerLook, "card");
     const bad = {
-        "background": "fog",
-        "paneTabs": "no",
-        "queueHeader": "no"
+        "background": "fog"
     };
-    const stored = L.effective({
+    assert.strictEqual(L.effective({
         "nowPlaying": bad
-    }).nowPlaying;
-    assert.deepStrictEqual([stored.background, stored.paneTabs, stored.queueHeader], ["plain", true, true]);
-    assert.deepStrictEqual([np(bad).background, np(bad).paneTabs, np(bad).queueHeader], ["plain", true, true]);
-    const off = np({
-        "background": "blur",
+    }).nowPlaying.background, "plain");
+    assert.strictEqual(np(bad).background, "plain");
+    assert.strictEqual(np({
+        "background": "blur"
+    }).background, "blur");
+}
+
+// Retired keys of an imported or stored layout are dropped from the effective Now playing and kept raw in the file
+{
+    const retired = {
+        "start": "side",
+        "openPane": "queue",
         "paneTabs": false,
-        "queueHeader": false
+        "queueHeader": false,
+        "style": "m3e",
+        "playerLook": "floating",
+        "background": "blur"
+    };
+    const eff = L.effective({
+        "nowPlaying": retired
+    }).nowPlaying;
+    for (const key of ["start", "openPane", "paneTabs", "queueHeader"])
+        assert.ok(!(key in eff), key + " is no longer part of Now playing");
+    assert.deepStrictEqual([eff.style, eff.playerLook, eff.background], ["m3e", "floating", "blur"]);
+    const patched = L.setNowPlaying({
+        "nowPlaying": retired
+    }, {
+        "start": "bar",
+        "openPane": "lyrics",
+        "paneTabs": true,
+        "background": "plain"
     });
-    assert.deepStrictEqual([off.background, off.paneTabs, off.queueHeader], ["blur", false, false]);
+    assert.deepStrictEqual([patched.nowPlaying.start, patched.nowPlaying.openPane, patched.nowPlaying.paneTabs, patched.nowPlaying.background], ["side", "queue", false, "plain"], "a patch never writes the retired keys");
+    assert.strictEqual(L.migrate({
+        "nowPlaying": {
+            "start": "side"
+        }
+    }).nowPlaying.start, "side", "an old start stays raw for the dock fallback");
 }
 
 // The bar's Across the top line: empty by default, keeps a seekbar, and the side panel following the bar takes its buttons

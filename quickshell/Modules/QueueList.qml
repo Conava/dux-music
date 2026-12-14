@@ -21,7 +21,7 @@ Item {
     // an ad hoc queue (CLI, Open with) has no page to open
     readonly property bool sourceLinked: PlayerService.playContext?.type !== "adhoc"
     readonly property int upNext: Math.max(0, items.length - 1 - PlayerService.queueIndex)
-    readonly property bool headerShown: UiConfig.queueHeaderOn && !selecting && !editing
+    readonly property bool headerShown: !selecting && !editing
     // the full view's tabs, loaded at the start of the heading row in place of the title
     property Component leading: null
     readonly property bool hasLeading: leading !== null
@@ -131,12 +131,9 @@ Item {
     function clearQueue() {
         if (items.length < 2)
             return;
-        // taken on confirm: the track can change while the dialog is open
-        Router.askRemove(I18n.tr("Clear the queue?", "clear the queue confirmation title"), "", () => {
-            const snap = PlayerService.queueSnapshot();
-            PlayerService.queueClear();
-            Router.offerUndo(I18n.tr("Queue cleared", "toast after clearing the queue"), () => PlayerService.queueRestore(snap));
-        }, I18n.tr("Clear", "button that empties a list"));
+        const snap = PlayerService.queueSnapshot();
+        PlayerService.queueClear();
+        Router.offerUndo(I18n.tr("Queue cleared", "toast after clearing the queue"), () => PlayerService.queueRestore(snap));
     }
 
     // Several entries go as one removal with one Undo, which puts each back at its place.
@@ -506,22 +503,6 @@ Item {
         clip: true
         spacing: Theme.groupedListGap
         model: rows
-        footer: Item {
-            width: queueList.width
-            height: continueButton.visible ? continueButton.height + Theme.spacingL : 0
-
-            DButton {
-                id: continueButton
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                visible: !UiConfig.queueHeaderOn && PlayerService.continueKnown && !PlayerService.continuing && root.items.length > 0
-                text: I18n.tr("Continue playing", "queue end button that keeps filling the queue")
-                iconName: "all_inclusive"
-                backgroundColor: Theme.secondaryContainer
-                textColor: Theme.onSecondaryContainer
-                onClicked: PlayerService.setContinuing(true)
-            }
-        }
         displaced: DListMotion.Displaced {}
         move: DListMotion.Move {}
         add: DListMotion.Add {
@@ -792,8 +773,7 @@ Item {
 
         anchors.horizontalCenter: queueList.horizontalCenter
         anchors.bottom: queueList.bottom
-        // lifts clear of the footer button when the list's end is in view
-        anchors.bottomMargin: Theme.spacingL + (queueList.footerItem ? Math.max(0, Math.min(queueList.footerItem.height, queueList.contentY + queueList.height - queueList.footerItem.y)) : 0)
+        anchors.bottomMargin: Theme.spacingL
         buttonHeight: Theme.buttonHeightXS
         visible: current >= 0 && current < queueList.count && !onScreen && root.dragFrom < 0
         text: I18n.tr("Now playing", "Now playing")

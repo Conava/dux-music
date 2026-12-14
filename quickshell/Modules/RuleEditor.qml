@@ -186,12 +186,10 @@ Column {
         const before = shown;
         const at = JSON.parse(target);
         const name = fieldKeys.indexOf(list[index].field) >= 0 ? fieldName(list[index].field) : list[index].field;
-        Router.askRemove(I18n.tr("Remove %1?", "remove an element from a now-playing surface confirmation title, %1 is the element").arg(name), "", () => {
-            root.commit(root.withList(root.list.filter((_, i) => i !== index)));
-            Router.offerUndo(I18n.tr("Removed %1", "toast after removing an element from a now-playing surface, %1 is the element").arg(name), UiConfig.optionsUndo(at, {
-                "rules": before
-            }));
-        });
+        root.commit(root.withList(root.list.filter((_, i) => i !== index)));
+        Router.offerUndo(I18n.tr("Removed %1", "toast after removing an element from a now-playing surface, %1 is the element").arg(name), UiConfig.optionsUndo(at, {
+            "rules": before
+        }));
     }
 
     function togglePick(value) {

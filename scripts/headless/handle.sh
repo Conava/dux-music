@@ -1,7 +1,7 @@
-# The full view has no top bar, only a handle that moves the window; the "Top bar" setting brings the
-# bar back and removes the handle. With title bars off the header is gone everywhere: the handle sits above every page,
-# Search and Settings are navigation entries (a rail shows them as its FAB and at its bottom), and Search in header is
-# greyed out. Shots of every state go to out/; fails when a drag sends no move request or an entry is missing.
+# With title bars on, the full view keeps the window's top bar and has no handle; a drag on the bar moves the window.
+# With title bars off the header is gone everywhere: the handle sits above every page and the full view, and Search and
+# Settings are navigation entries (a rail shows them as its FAB and at its bottom). Shots of every state go to out/;
+# fails when a drag sends no move request, the handle shows with title bars on or an entry is missing.
 failed=0
 fact() { echo "$*" >>"$W/out/facts.txt"; }
 fail() {
@@ -33,7 +33,7 @@ sleep 2
 for style in bento m3e; do
     look dark "$style"
     expand true
-    shot "handle-$style"
+    shot "topbar-$style"
 done
 
 # drag FROM_Y: press at the window's top centre, move down-right in steps, release; prints nothing, sets x1 y1
@@ -61,25 +61,17 @@ drag() {
 seen() {
     if grep -qE "$2" "$W/out/$1.wl"; then fact "ok   $3"; else fail "$3: no $2 in $1.wl"; fi
 }
-drag 10 handle-dragging
-seen handle-dragging 'xdg_toplevel[@#][0-9]+\.move\(' "the handle asks the compositor to move the window"
-seen handle-dragging 'set_shape\([0-9]+, 17\)' "the handle shows the closed hand while dragging"
-fact "window position $x0 $y0 -> $x1 $y1"
-
-ui fullViewTopBar true
-settle 1
-shot handle-topbar
-drag 22 header-dragging
-seen header-dragging 'xdg_toplevel[@#][0-9]+\.move\(' "control: the top bar asks the same of the compositor"
-fact "window position $x0 $y0 -> $x1 $y1"
-ui fullViewTopBar false
-settle 1
-
-# title bars off: no header, the handle on every page, Search and Settings in the navigation
-nav() { ask navEntries | tr -d '\n'; }
 expect() {
     if [ "$2" = "$3" ]; then fact "ok   $1: $2"; else fail "$1: wanted '$3', got '$2'"; fi
 }
+expect "title bars on: the full view has no handle" "$(ask rect windowHandle)" ""
+if [ -n "$(ask rect headerSearchField)" ]; then fact "ok   title bars on: the full view keeps the top bar"; else fail "title bars on: no top bar in the full view"; fi
+drag 22 header-dragging
+seen header-dragging 'xdg_toplevel[@#][0-9]+\.move\(' "title bars on: a drag on the top bar moves the window"
+fact "window position $x0 $y0 -> $x1 $y1"
+
+# title bars off: no header, the handle on every page, Search and Settings in the navigation
+nav() { ask navEntries | tr -d '\n'; }
 expect "title bars on: the stored navigation" "$(nav | grep -c 'search\|settings')" 0
 ui titleBars false
 settle 1
@@ -118,6 +110,7 @@ expand true
 shot titlebars-full
 drag 10 titlebars-full-dragging
 seen titlebars-full-dragging 'xdg_toplevel[@#][0-9]+\.move\(' "the handle moves the window in the full view"
+seen titlebars-full-dragging 'set_shape\([0-9]+, 17\)' "the handle shows the closed hand while dragging"
 expand false
 ui settings pages
 settle 2

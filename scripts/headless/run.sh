@@ -539,17 +539,11 @@ cat >>"$W/tree/shell.qml" <<'Q'
             walk(Router.pageScroll?.view.contentItem);
             return out.join("\n");
         }
-        function headerSearch(mode: string): void {
-            SettingsData.headerSearch = mode;
-        }
         function navEntries(): string {
             return Router.navEntries.map(e => e.kind + ":" + e.target).join(" ");
         }
         function titleBars(on: bool): void {
             SettingsData.windowTitleBars = on;
-        }
-        function fullViewTopBar(on: bool): void {
-            SettingsData.fullViewTopBar = on;
         }
         // the time, then the middle of every lyrics line as drawn on screen, top to bottom
         function lyricsRows(): string {
@@ -968,6 +962,18 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function prefValue(name: string): string {
             return JSON.stringify(SettingsData[name]);
         }
+        // "side" or "bar": where Now playing docks, and whether the main window shows the side panel
+        function dockState(): string {
+            return Router.dockMode + " " + windowLoader.item.sidePanel;
+        }
+        // true while the Settings window has the focus, which is where notices show
+        function settingsFocused(): bool {
+            return Router.settingsFocused;
+        }
+        // removes one queue entry the way a queue row's Remove does: at once, with the Undo toast
+        function removeFromQueue(index: int): void {
+            Router.removeFromQueue([index]);
+        }
         // sets SettingsData[name] to the JSON value; names SettingsData doesn't have are ignored
         function pref(name: string, json: string): void {
             if (name in SettingsData)
@@ -1183,7 +1189,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
             SettingsData.reduceMotion = on;
         }
         function animationDuration(ms: int): void {
-            SettingsData.animationDuration = ms;
+            StyleSource.fallbackAnimationDuration = ms;
         }
         function lyricsDisplay(key: string, value: string): void {
             UiConfig.setLyricsDisplay({

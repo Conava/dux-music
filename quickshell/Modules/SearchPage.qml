@@ -216,6 +216,22 @@ Item {
             if (visible)
                 forceActiveFocus();
         }
+        // Hiding clears the focus after `visible` is already false, so remember it while shown.
+        property bool hadFocus: false
+        onInputFocusedChanged: {
+            if (visible)
+                hadFocus = inputFocused;
+        }
+        // widened while typing: the header's field shows in its place and takes over
+        onVisibleChanged: {
+            if (visible || !hadFocus)
+                return;
+            hadFocus = false;
+            Qt.callLater(() => {
+                if (Router.headerSearchField && Router.page === "search")
+                    Router.pageSearch?.forceActiveFocus();
+            });
+        }
     }
 
     // built only while editing

@@ -188,7 +188,7 @@ Rectangle {
     }
 
     // the tabs ride in the pane's top row; without lyrics there is only the queue to show
-    readonly property Component tabs: UiConfig.paneTabsOn && UiConfig.lyricsOn ? paneTabs : null
+    readonly property Component tabs: UiConfig.lyricsOn ? paneTabs : null
 
     Component {
         id: paneTabs

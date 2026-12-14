@@ -111,18 +111,8 @@ Item {
 
     function remove(entry) {
         const before = root.entries;
-        const run = () => {
-            UiConfig.removeEntry(entry.kind, entry.target);
-            Router.offerUndo(I18n.tr("Removed \"%1\" from the navigation", "toast after removing a navigation entry").arg(UiConfig.entryLabel(entry)), () => UiConfig.setNavigation(before));
-        };
-        // Router.askRemove would ask in the main window
-        if (UiConfig.removeMode !== "confirm") {
-            run();
-            return;
-        }
-        removeDialog.run = run;
-        removeDialog.title = I18n.tr("Remove \"%1\" from the navigation?", "remove navigation entry confirmation title").arg(UiConfig.entryLabel(entry));
-        removeDialog.ask();
+        UiConfig.removeEntry(entry.kind, entry.target);
+        Router.offerUndo(I18n.tr("Removed \"%1\" from the navigation", "toast after removing a navigation entry").arg(UiConfig.entryLabel(entry)), () => UiConfig.setNavigation(before));
     }
 
     component EditButton: DButton {
@@ -184,13 +174,6 @@ Item {
                     if (selected)
                         SettingsData.navStyle = UiConfig.navStyles[index];
                 }
-            }
-
-            SettingsToggleRow {
-                text: I18n.tr("Open album on track tile click", "pages setting")
-                keywords: "click grid home shelf tiles"
-                checked: SettingsData.trackTileOpensAlbum
-                onToggled: value => SettingsData.trackTileOpensAlbum = value
             }
 
             SettingsButtonGroupRow {
@@ -390,15 +373,6 @@ Item {
     TextPromptDialog {
         id: prompt
         host: root
-    }
-
-    ConfirmDialog {
-        id: removeDialog
-        property var run: null
-        host: root
-        supportingText: I18n.tr("It can be added again with Add entry.", "remove navigation entry confirmation")
-        confirmText: I18n.tr("Remove", "button that removes an item")
-        onConfirmed: run?.()
     }
 
     ConfirmDialog {

@@ -271,14 +271,12 @@ Item {
             return;
         const label = UiConfig.isKnown(inst.type) ? UiConfig.actionLabel(itemType, inst.type) : inst.type;
         const type = itemType;
-        Router.askRemove(I18n.tr("Remove %1?", "remove an element from a now-playing surface confirmation title, %1 is the element").arg(label), "", () => {
-            const zones = root.itemZonesCopy();
-            zones[zone].splice(index, 1);
-            root.writeItem(zones);
-            Router.offerUndo(I18n.tr("Removed %1", "toast after removing an element from a now-playing surface, %1 is the element").arg(label), () => UiConfig.setItem(type, {
-                    "zones": before
-                }));
-        });
+        const zones = root.itemZonesCopy();
+        zones[zone].splice(index, 1);
+        root.writeItem(zones);
+        Router.offerUndo(I18n.tr("Removed %1", "toast after removing an element from a now-playing surface, %1 is the element").arg(label), () => UiConfig.setItem(type, {
+                "zones": before
+            }));
     }
 
     function hideAction(zone, index, hidden) {

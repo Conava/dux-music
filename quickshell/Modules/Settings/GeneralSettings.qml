@@ -11,8 +11,6 @@ import qs.Widgets
 SettingsPage {
     id: root
 
-    readonly property var removeModes: ["undo", "confirm", "none"]
-    readonly property var headerSearchModes: ["off", "button", "field"]
     readonly property var keyProviders: (SettingsService.artistInfo.providers ?? []).filter(p => p.needsKey)
     readonly property string onlineServices: (SettingsService.artistInfo.providers ?? []).map(p => p.name).join(", ")
     property bool keysShown: false
@@ -174,19 +172,6 @@ SettingsPage {
             title: I18n.tr("Floating windows", "general setting")
             subtitle: I18n.tr("Set a floating rule for the app id %1 in the compositor.", "open floating note for compositors without known rules").arg(WindowRuleService.appId)
         }
-
-        SettingsButtonGroupRow {
-            text: I18n.tr("Search in header", "general setting")
-            keywords: "search field title bar header toolbar find"
-            enabled: StyleSource.windowTitleBars
-            description: enabled ? "" : I18n.tr("Turn on title bars first.", "why the header search setting is off")
-            model: [I18n.tr("Off", "option that turns something off"), I18n.tr("Button", "header search option"), I18n.tr("Field", "header search option")]
-            currentIndex: Math.max(0, root.headerSearchModes.indexOf(SettingsData.headerSearch))
-            onSelectionChanged: (index, selected) => {
-                if (selected)
-                    SettingsData.headerSearch = root.headerSearchModes[index];
-            }
-        }
     }
 
     SettingsCard {
@@ -244,37 +229,6 @@ SettingsPage {
                 textColor: Theme.error
                 onClicked: resetAllDialog.ask()
             }
-        }
-    }
-
-    SettingsCard {
-        title: I18n.tr("Removing", "general settings section label")
-
-        SettingsButtonGroupRow {
-            text: I18n.tr("When removing", "general setting: what happens when removing a track, playlist, shelf or entry")
-            keywords: "delete confirm"
-            description: I18n.tr("Applies to tracks, playlists, shelves and navigation entries.", "general setting description")
-            model: [I18n.tr("Offer undo", "removal mode option"), I18n.tr("Ask first", "removal mode option"), I18n.tr("None", "removal mode option")]
-            currentIndex: root.removeModes.indexOf(UiConfig.removeMode)
-            onSelectionChanged: (index, selected) => {
-                if (selected)
-                    UiConfig.setUndoToast({
-                        "mode": root.removeModes[index]
-                    });
-            }
-        }
-
-        SettingsSliderRow {
-            text: I18n.tr("Undo time", "general setting")
-            keywords: "delete"
-            enabled: UiConfig.removeMode === "undo"
-            minimum: 3
-            maximum: 15
-            unit: I18n.tr("s", "unit suffix for seconds")
-            value: UiConfig.undoSeconds
-            onSliderDragFinished: finalValue => UiConfig.setUndoToast({
-                    "seconds": finalValue
-                })
         }
     }
 

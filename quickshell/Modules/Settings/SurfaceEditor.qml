@@ -189,7 +189,6 @@ Item {
         write(zones);
     }
 
-    // follows Settings → General's removing setting: an Undo toast, a confirm dialog, or neither
     function remove(zone, index) {
         const before = zonesCopy();
         const inst = before[zone]?.[index];
@@ -197,19 +196,10 @@ Item {
             return;
         const label = UiConfig.isKnown(inst.type) ? UiConfig.elementLabel(inst.type) : inst.type;
         const follow = surface.panesFollowBar;
-        const run = () => {
-            const zones = zonesCopy();
-            zones[zone].splice(index, 1);
-            write(zones);
-            Router.offerUndo(I18n.tr("Removed %1", "toast after removing an element from a now-playing surface, %1 is the element").arg(label), () => write(before, follow));
-        };
-        if (UiConfig.removeMode !== "confirm") {
-            run();
-            return;
-        }
-        removeDialog.title = I18n.tr("Remove %1?", "remove an element from a now-playing surface confirmation title, %1 is the element").arg(label);
-        removeDialog.run = run;
-        removeDialog.ask();
+        const zones = zonesCopy();
+        zones[zone].splice(index, 1);
+        write(zones);
+        Router.offerUndo(I18n.tr("Removed %1", "toast after removing an element from a now-playing surface, %1 is the element").arg(label), () => write(before, follow));
     }
 
     function openPicker(zoneId) {
@@ -349,14 +339,6 @@ Item {
         supportingText: I18n.tr("Resets its elements.", "reset a now-playing surface confirmation")
         confirmText: I18n.tr("Reset", "button that restores the defaults")
         onConfirmed: UiConfig.resetSurface(root.surfaceId)
-    }
-
-    ConfirmDialog {
-        id: removeDialog
-        property var run: null
-        host: root
-        confirmText: I18n.tr("Remove", "button that removes an item")
-        onConfirmed: run?.()
     }
 
     ElementOptionsDialog {

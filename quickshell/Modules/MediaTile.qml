@@ -75,8 +75,6 @@ StyledButton {
     onClicked: {
         if (kind !== "track")
             Router.openItem(kind, item);
-        else if (SettingsData.trackTileOpensAlbum && (item?.albumId ?? "") !== "" && item.album !== "Unknown Album")
-            Router.go("album", item.albumId);
         else
             activated();
     }

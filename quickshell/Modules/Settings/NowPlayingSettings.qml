@@ -5,8 +5,7 @@ import qs.Common
 import qs.Modules
 import qs.DCommon.Widgets
 
-// Now playing: where it starts, the style, what the full view opens with, and a card per surface that opens
-// its editor.
+// Now playing: the look, the style, and a card per surface that opens its editor.
 Item {
     id: root
 
@@ -20,9 +19,6 @@ Item {
     // sub-views the settings search opens
     readonly property var subViews: surfaces
     readonly property string subTitle: (editor.item as SurfaceEditor)?.title ?? ""
-    readonly property var starts: ["bar", "side", "full"]
-    // the Lyrics option is left out while lyrics are off
-    readonly property var openPanes: UiConfig.lyricsOn ? ["last", "lyrics", "queue", "cover"] : ["last", "queue", "cover"]
     readonly property var playerLooks: ["card", "attached", "floating"]
     readonly property var paneLooks: ["player", "card", "attached"]
     readonly property bool floatingBar: UiConfig.nowPlaying.playerLook === "floating"
@@ -66,12 +62,6 @@ Item {
         return Qt.size(PlayerMetrics.compactBreakpoint, PlayerMetrics.compactBreakpoint * 0.6);
     }
 
-    function badgeOf(id) {
-        const np = UiConfig.nowPlaying;
-        const marked = np.start === (id === "bar" || id === "side" ? id : "full");
-        return marked ? I18n.tr("Default", "now playing surface badge: the start surface, or the player style in use") : "";
-    }
-
     function summaryOf(id) {
         const surface = UiConfig.surface(id);
         const count = Object.keys(surface.zones).filter(z => z !== "panes").reduce((n, z) => n + surface.zones[z].filter(i => !i.hidden).length, 0);
@@ -91,18 +81,13 @@ Item {
         for (const id of surfaces)
             UiConfig.resetSurface(id);
         UiConfig.setNowPlaying({
-            "start": "bar",
             "style": "bento",
-            "openPane": "last",
             "barStyle": "bento",
             "sideStyle": "bento",
             "playerLook": "card",
             "paneLook": "player",
-            "paneTabs": true,
-            "queueHeader": true,
             "background": "plain"
         });
-        SettingsData.fullViewTopBar = false;
     }
 
     SettingsPage {
@@ -110,19 +95,6 @@ Item {
         visible: root.subPage === ""
 
         SettingsCard {
-            SettingsButtonGroupRow {
-                text: I18n.tr("Start with", "now playing setting: where now playing shows at start")
-                description: I18n.tr("Switching with the header button is temporary.", "now playing start description")
-                model: [I18n.tr("Bottom bar", "now playing placement option"), I18n.tr("Side panel", "now playing placement option"), I18n.tr("Full view", "now playing start option")]
-                currentIndex: root.starts.indexOf(UiConfig.nowPlaying.start)
-                onSelectionChanged: (index, selected) => {
-                    if (selected)
-                        UiConfig.setNowPlaying({
-                            "start": root.starts[index]
-                        });
-                }
-            }
-
             SettingsButtonGroupRow {
                 text: I18n.tr("Player look", "now playing setting")
                 keywords: "bar bottom side panel lyrics queue pane flat background floating pill mini ring"
@@ -149,51 +121,10 @@ Item {
                         });
                 }
             }
-
-            SettingsToggleRow {
-                text: I18n.tr("Queue header", "now playing setting")
-                description: I18n.tr("Playing from and Continue playing.", "now playing setting description")
-                keywords: "playing from continue similar clear up next"
-                checked: UiConfig.queueHeaderOn
-                onToggled: value => UiConfig.setNowPlaying({
-                        "queueHeader": value
-                    })
-            }
         }
 
         SettingsCard {
             title: I18n.tr("Full view", "now playing settings section: the full view's options")
-
-            SettingsButtonGroupRow {
-                text: I18n.tr("Opens with", "now playing setting")
-                keywords: "full view pane lyrics queue"
-                model: root.openPanes.map(p => ({
-                            "last": I18n.tr("Last used", "full view opens with: the pane used last"),
-                            "lyrics": I18n.tr("Lyrics", "song lyrics: page, toggle, settings tab"),
-                            "queue": I18n.tr("Queue", "the play queue: panel, toggle"),
-                            "cover": I18n.tr("Cover only", "full view opens with: no lyrics or queue pane")
-                        })[p])
-                // lyrics off: the view opens with the cover, whatever is saved
-                currentIndex: root.openPanes.indexOf(UiConfig.nowPlaying.openPane === "lyrics" && !UiConfig.lyricsOn ? "cover" : UiConfig.nowPlaying.openPane)
-                onSelectionChanged: (index, selected) => {
-                    if (selected)
-                        UiConfig.setNowPlaying({
-                            "openPane": root.openPanes[index]
-                        });
-                }
-            }
-
-            SettingsToggleRow {
-                text: I18n.tr("Lyrics and queue tabs", "now playing setting")
-                keywords: "full view tabs switch pane card"
-                // the tabs only show with lyrics on
-                enabled: UiConfig.lyricsOn
-                description: enabled ? "" : I18n.tr("Turn on lyrics first.", "why the lyrics and queue tabs setting is off")
-                checked: UiConfig.paneTabsOn
-                onToggled: value => UiConfig.setNowPlaying({
-                        "paneTabs": value
-                    })
-            }
 
             SettingsButtonGroupRow {
                 text: I18n.tr("Background", "now playing setting")
@@ -206,16 +137,6 @@ Item {
                             "background": index === 1 ? "blur" : "plain"
                         });
                 }
-            }
-
-            SettingsToggleRow {
-                text: I18n.tr("Top bar", "now playing setting")
-                keywords: "full view header title bar window buttons drag handle"
-                // without title bars the window has no header to bring back
-                enabled: StyleSource.windowTitleBars
-                description: enabled ? "" : I18n.tr("Turn on title bars first.", "why the full view top bar setting is off")
-                checked: SettingsData.fullViewTopBar
-                onToggled: value => SettingsData.fullViewTopBar = value
             }
         }
 
@@ -280,7 +201,6 @@ Item {
                     required property string modelData
                     width: (cards.width - cards.spacing * (cards.columns - 1)) / cards.columns
                     title: root.surfaceLabel(modelData)
-                    badge: root.badgeOf(modelData)
                     summary: root.summaryOf(modelData)
                     enabled: modelData !== "bar" || !root.barUnused
                     note: modelData === "bar" && root.floatingBar ? root.floatingNote : ""
