@@ -865,6 +865,7 @@ Item {
             id: list
             // unset, the view makes the first item current as items arrive, and that item takes the focus
             currentIndex: -1
+            reuseItems: true
             readonly property PageScroll _scroll: PageScroll {
                 view: list
             }
@@ -926,6 +927,13 @@ Item {
                 // DListView hides removed rows, also while their remove transition runs
                 property bool leaving: false
                 ListView.onRemove: leaving = list.remove.enabled
+                // a row pooled after its remove transition would otherwise stay, transparent but clickable
+                ListView.onPooled: {
+                    leaving = false;
+                    visible = false;
+                }
+                // the remove transition left it at the end edge
+                ListView.onReused: x = Qt.binding(() => I18n.isRtl ? root.indexWidth : 0)
                 onVisibleChanged: {
                     if (leaving && !visible && opacity > 0)
                         visible = true;
@@ -949,6 +957,7 @@ Item {
             id: grid
             // unset, the view makes the first item current as items arrive, and that item takes the focus
             currentIndex: -1
+            reuseItems: true
             readonly property PageScroll _scroll: PageScroll {
                 view: grid
             }
@@ -998,6 +1007,17 @@ Item {
                     if (live !== undefined)
                         held = live;
                 }
+                // a pooled tile holds still, and a remove transition leaves it faded or shrunk
+                GridView.onPooled: {
+                    placed = false;
+                    visible = false;
+                }
+                GridView.onReused: {
+                    visible = true;
+                    opacity = 1;
+                    scale = 1;
+                    Qt.callLater(() => placed = true);
+                }
                 width: grid.cellWidth
                 height: grid.cellHeight
                 tileSize: root.options.tileSize ?? "m"
@@ -1015,6 +1035,7 @@ Item {
         opacity: root.indexShown ? 1 : 0
         model: root.letters
         position: root.topRow
+        view: root.view
         // inside the view's reserved width, so the scroll bar in the page's gutter never covers it
         x: I18n.isRtl ? PlayerMetrics.pagePadding : parent.width - PlayerMetrics.pagePadding - width
         // below the header, which scrolls away with the content

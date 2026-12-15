@@ -3662,7 +3662,7 @@
   {
     "term": "Jump to %1",
     "context": "Jump to %1",
-    "reference": "Widgets/DLetterIndex.qml:141",
+    "reference": "Widgets/DLetterIndex.qml:222",
     "comment": "letter index button, %1 is a letter"
   },
   {
@@ -4304,7 +4304,7 @@
   {
     "term": "New playlist",
     "context": "New playlist",
-    "reference": "Modules/AddToPlaylistDialog.qml:89, Modules/BrowsePage.qml:1047, Modules/NewPlaylistDialog.qml:49",
+    "reference": "Modules/AddToPlaylistDialog.qml:89, Modules/BrowsePage.qml:1068, Modules/NewPlaylistDialog.qml:49",
     "comment": "action and dialog that create a playlist"
   },
   {
@@ -6182,7 +6182,7 @@
   {
     "term": "Select",
     "context": "Select",
-    "reference": "Modules/QueueList.qml:650, Modules/TrackRow.qml:217",
+    "reference": "Modules/QueueList.qml:650, Modules/TrackRow.qml:216",
     "comment": "track row checkbox"
   },
   {

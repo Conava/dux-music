@@ -9,6 +9,8 @@ import qs.DCommon.Widgets
 // letter, an even subset shows with a dot between groups; a dot picks the nearest letter that has items.
 // The buttons take no focus: the list stays the keyboard target. The letter of the row at `position` is bold and
 // zoomed; letters near the pointer grow like a dock's icons.
+// Pressing anywhere on the column and dragging follows the pointer letter by letter, dots included, and past the ends
+// or beside the column while held. The wheel over the column scrolls `view` the way it does over the view itself.
 Item {
     id: root
     objectName: "letterIndex"
@@ -16,6 +18,8 @@ Item {
     property var model: []
     // the list row at the top of the view
     property int position: -1
+    // the list or grid the letters scroll; it takes the wheel over the column
+    property var view: null
 
     signal picked(int first)
 
@@ -26,7 +30,7 @@ Item {
     readonly property var entries: layout(model, slots)
     readonly property bool animates: !Style.reduceMotion
     // the entry whose letter holds `position`: the last one starting at or before it
-    readonly property int currentAt: {
+    readonly property int positionedAt: {
         let found = -1;
         for (let i = 0; i < model.length; i++) {
             const first = model[i].first;
@@ -38,14 +42,26 @@ Item {
         }
         return found;
     }
+    // The letter last jumped to stays current while the view rests where the jump put it: the end of a list can't
+    // bring the last letters to the top, so the row there names another letter.
+    property int jumpedTo: -1
+    property real jumpedY: 0
+    property bool jumpSettled: false
+    readonly property bool jumpHolds: jumpedTo >= 0 && (dragging || !jumpSettled || Math.abs((view?.contentY ?? 0) - jumpedY) < 2)
+    // the letter under the pointer while dragging
+    property int pointed: -1
+    readonly property int currentAt: dragging && pointed >= 0 ? pointed : jumpHolds ? jumpedTo : positionedAt
     readonly property string currentLetter: model[currentAt]?.letter ?? ""
     readonly property real currentScale: 1.3
     readonly property real hoverScale: 0.5
     // how far from the pointer, in cells, a letter still grows
     readonly property real hoverReach: 2
-    readonly property real pointerY: hover.point.position.y
+    // Escape ends it for the rest of the press, whatever the handler still holds
+    property bool cancelled: false
+    readonly property bool dragging: drag.active && !cancelled
+    readonly property real pointerY: dragging ? drag.centroid.position.y : hover.point.position.y
     // eases the zoom in and out as the pointer arrives and leaves; while over the column it follows the pointer
-    property real hoverAmount: hover.hovered ? 1 : 0
+    property real hoverAmount: hover.hovered || dragging ? 1 : 0
     Behavior on hoverAmount {
         enabled: root.animates
         NumberAnimation {
@@ -89,15 +105,80 @@ Item {
         return out;
     }
 
-    // the first item of the letter nearest `at` that has items; nothing when no letter does
-    function pickNear(at) {
+    // the model index of the letter nearest `at` that has items, -1 when none does
+    function nearestIndex(at) {
         for (let d = 0; d < model.length; d++) {
             for (const i of [at - d, at + d]) {
-                if (i >= 0 && i < model.length && model[i].first >= 0) {
-                    picked(model[i].first);
-                    return;
-                }
+                if (i >= 0 && i < model.length && model[i].first >= 0)
+                    return i;
             }
+        }
+        return -1;
+    }
+
+    // the letter at height `y` of the column, a dot standing for its neighbours; ends clamp
+    function letterAt(y) {
+        if (entries.length === 0)
+            return -1;
+        const row = Math.floor(y / (itemHeight + itemGap));
+        return nearestIndex(entries[Math.max(0, Math.min(entries.length - 1, row))].at);
+    }
+
+    function jump(index) {
+        if (index < 0)
+            return;
+        picked(model[index].first);
+        jumpedTo = index;
+        jumpSettled = false;
+        Qt.callLater(() => {
+            jumpedY = view?.contentY ?? 0;
+            jumpSettled = true;
+        });
+    }
+
+    // at most one jump per frame, none while the pointer stays on its letter
+    function follow() {
+        const index = letterAt(drag.centroid.position.y);
+        if (index < 0 || index === pointed)
+            return;
+        pointed = index;
+        jump(index);
+    }
+
+    onModelChanged: jumpedTo = -1
+
+    DragHandler {
+        id: drag
+        target: null
+        dragThreshold: 0
+        grabPermissions: PointerHandler.CanTakeOverFromItems
+        onActiveChanged: {
+            root.pointed = -1;
+            root.cancelled = false;
+            if (active)
+                root.follow();
+        }
+    }
+
+    // Escape ends a drag; losing the pointer ends it through the handler
+    Shortcut {
+        sequence: "Escape"
+        enabled: root.dragging
+        onActivated: root.cancelled = true
+    }
+
+    FrameAnimation {
+        running: root.dragging
+        onTriggered: root.follow()
+    }
+
+    WheelHandler {
+        enabled: root.view !== null && root.view.wheelEnabled
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onWheel: event => root.view.forwardWheel(event)
+        onActiveChanged: {
+            if (!active)
+                root.view.forwardWheelEnd();
         }
     }
 
@@ -139,7 +220,7 @@ Item {
                 Accessible.role: Accessible.Button
                 Accessible.ignored: cell.dot
                 Accessible.name: cell.dot ? "" : I18n.tr("Jump to %1", "letter index button, %1 is a letter").arg(cell.item?.letter ?? "")
-                onClicked: dot ? root.pickNear(cell.modelData.at) : root.picked(cell.item.first)
+                onClicked: root.jump(cell.dot ? root.nearestIndex(cell.modelData.at) : cell.modelData.at)
 
                 StateLayer {
                     control: cell

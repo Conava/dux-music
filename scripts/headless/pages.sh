@@ -217,6 +217,114 @@ settle 1.5
 clicknamed "Jump to L"
 settle 1.5
 expect "a letter click on the Tracks page puts its first track at the top" "$(ask topItem | cut -c1)" "L"
+# ---- Dragging the letter index: the list follows the pointer through letters and dots, past both ends and beside the
+# bar, the wheel over the bar scrolls like the wheel over the list, and nothing stays held
+go tracks
+resize 1600 700
+read -r wx wy < <(winat)
+cells=$(ask letterCells)
+fact "letter cells: $(tr '\n' ';' <<<"$cells")"
+check "the Tracks page shows letters and dots" test "$(grep -c '^dot' <<<"$cells")" -gt 0 -a "$(grep -c '^letter' <<<"$cells")" -gt 4
+cx=$(awk 'NR == 1 {print $3}' <<<"$cells")
+# letter_y N: the window y of entry N (1 based)
+letter_y() { awk -v n="$1" 'NR == n {print $4}' <<<"$cells"; }
+ncells=$(wc -l <<<"$cells")
+top_letter() { ask topItem | cut -c1; }
+state() { ask letterState; }
+# held_on LETTER: dragging, with LETTER current
+held_is() { [ "$(state)" = "true $1" ]; }
+reached() { [ "$(top_letter)" = "$1" ] || [ "$(ask atEnd)" = true ]; }
+ui letterJumpsStart
+ui timedFrom main
+pointer m "$((wx + cx - 2))" "$((wy + $(letter_y 2)))"
+sleep 0.1
+pointer m "$((wx + cx))" "$((wy + $(letter_y 2)))"
+sleep 0.3
+pointer d
+sleep 0.2
+visited=''
+for n in $(seq 3 "$ncells"); do
+    line=$(sed -n "${n}p" <<<"$cells")
+    kind=${line%% *}
+    want=$(cut -d' ' -f2 <<<"$line")
+    # a letter without items (#) hands over to the nearest one that has some
+    [ "$want" = "#" ] && want=A
+    pointer m "$((wx + cx))" "$((wy + $(letter_y "$n")))"
+    wait_until "$kind $want to be current while dragging" 5 held_is "$want"
+    # the last letters can't reach the top of a list that ends first
+    wait_until "the list to put $want at the top or at its end" 5 reached "$want"
+    visited="$visited $want"
+done
+fact "dragged through:$visited"
+last=$(ask letterState | cut -d' ' -f2)
+# past the bottom end and beside the bar, still held
+pointer m "$((wx + cx))" "$((wy + $(letter_y "$ncells") + 120))"
+wait_until "the last letter past the bottom end" 5 held_is "$last"
+pointer m "$((wx + cx - 350))" "$((wy + $(letter_y "$ncells") + 120))"
+sleep 0.4
+expect "the drag goes on beside the bar" "$(state)" "true $last"
+# back up past the top end: the first letter that has items
+pointer m "$((wx + cx - 350))" "$((wy + $(letter_y 1) - 150))"
+wait_until "the first letter past the top end" 5 held_is A
+wait_until "the list at the top" 5 reached A
+shot letters-dragged
+pointer m "$((wx + cx))" "$((wy + $(letter_y 12)))"
+sleep 0.4
+held=$(state)
+pointer u
+sleep 0.6
+expect "releasing ends the drag" "$(cut -d' ' -f1 <<<"$(state)")" false
+topnow=$(ask topItem)
+pointer m "$((wx + cx))" "$((wy + $(letter_y 5)))"
+sleep 0.6
+expect "the list stays where the release left it" "$(ask topItem)" "$topnow"
+jumps=$(ask letterJumpsStop)
+frames=$(ask timedStop)
+nframes=$(wc -w <<<"$frames")
+njumps=$(wc -w <<<"$jumps")
+fact "drag: $njumps jumps in $nframes frames ($jumps)"
+check "no more jumps than frames ($njumps jumps, $nframes frames)" test "$njumps" -le "$nframes"
+check "no jump to the letter the list is already at ($jumps)" test -z "$(tr ' ' '\n' <<<"$jumps" | uniq -d)"
+# Escape ends a drag; the pointer moving on afterwards leaves the list alone
+pointer m "$((wx + cx))" "$((wy + $(letter_y 8)))"
+sleep 0.2
+pointer d
+pointer m "$((wx + cx))" "$((wy + $(letter_y 9)))"
+wait_until "a drag to start" 5 test "$(cut -d' ' -f1 <<<"$(state)")" = true
+wtype -k Escape
+sleep 0.4
+expect "Escape ends the drag" "$(cut -d' ' -f1 <<<"$(state)")" false
+topnow=$(ask topItem)
+pointer m "$((wx + cx))" "$((wy + $(letter_y 14)))"
+sleep 0.5
+expect "nothing follows the pointer after Escape" "$(ask topItem)" "$topnow"
+pointer u
+sleep 0.3
+# the wheel over the bar scrolls as far as over the list
+clicknamed "Jump to H"
+settle 1
+off=$(ask offset)
+pointer m "$((wx + 500))" "$((wy + 500))"
+sleep 0.3
+pointer w 2
+sleep 0.8
+over_list=$(python3 -I -c 'import sys; print(round(float(sys.argv[2]) - float(sys.argv[1]), 1))' "$off" "$(ask offset)")
+pointer w -2
+sleep 0.8
+expect "the wheel over the list returns" "$(ask offset)" "$off"
+pointer m "$((wx + cx - 2))" "$((wy + $(letter_y 6)))"
+sleep 0.2
+pointer m "$((wx + cx))" "$((wy + $(letter_y 6)))"
+sleep 0.3
+pointer w 2
+sleep 0.8
+over_bar=$(python3 -I -c 'import sys; print(round(float(sys.argv[2]) - float(sys.argv[1]), 1))' "$off" "$(ask offset)")
+fact "wheel over the list moved $over_list, over the bar $over_bar"
+check "the wheel over the bar scrolls the list ($over_bar)" fgt "$over_bar" 0
+expect "the wheel over the bar scrolls as far as over the list" "$over_bar" "$over_list"
+pointer m 5 5
+resize 1600 1000
+
 # ---- Columns line up across local and server rows
 go tracks
 settle 1.5
