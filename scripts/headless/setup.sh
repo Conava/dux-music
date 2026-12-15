@@ -392,6 +392,31 @@ settle 0.5 150
 preview_shelves() { ask previewKeys previewHome | tr ' ' '\n' | sed 's/^shelf://' | paste -sd' '; }
 fact "the miniature's rail is the navigation" "$(ask previewKeys previewRail)" "$(ask navEntries)"
 fact "the miniature's Home is Home's shelves" "$(preview_shelves)" "$(ask homeShelves)"
+# each shelf draws as its own layout does on Home: a list in two columns with automatic columns, the type only for the special ones
+expected_looks=""
+for entry in $(ask homeLayouts); do
+    IFS=: read -r type layout columns <<<"$entry"
+    case "$type:$layout:$columns" in
+    search:*) look=search ;;
+    continue:*) look=card ;;
+    genreChips:*) look=chips ;;
+    speedDial:*) look=tiles ;;
+    *:list:auto) look=rows2 ;;
+    *:list:*) look=rows ;;
+    *:ranked:* | *:grid:* | *:lead:*) look=$layout ;;
+    *) look=tiles ;;
+    esac
+    expected_looks="$expected_looks $look"
+done
+fact "the miniature draws each shelf as its Home layout" "$(ask previewLooks)" "${expected_looks# }"
+for name in serviceShelf-discover shelf-randomAlbums; do
+    ask reveal "$name" >/dev/null
+    settle 0.5 150
+    hover "$name"
+    sleep 1
+    shot "pages-look-$name"
+done
+pointer m 5 5
 fact "the miniature has Settings at the rail's bottom" "$(yes_no shown previewSettings)" yes
 fact "the miniature is no focus stop" "$(prop interfacePreview enabled)" false
 # the cap: every page the layout holds counts, and nothing more can be turned on at it

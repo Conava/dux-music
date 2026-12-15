@@ -64,22 +64,28 @@ function pagesLeft(shown) {
     return Math.max(0, pageCap - shown);
 }
 
-// How a Home shelf draws in the miniature: search, card, rows, ranked, chips, round or tiles.
-function shelfLook(type, serviceShelf) {
-    switch (type) {
+// How a Home shelf draws in the miniature: from its own layout and columns, the type only for the special shelves.
+// search, card, chips, tiles (a carousel), grid (two rows of tiles), lead, rows, rows2 (two columns) or ranked
+// (numbered, in two columns).
+function shelfLook(shelf) {
+    const options = shelf.options || {};
+    switch (shelf.type) {
     case "search":
         return "search";
     case "continue":
         return "card";
-    case "favoriteTracks":
-    case "recentTracks":
-        return "rows";
-    case "mostPlayed":
-        return "ranked";
     case "genreChips":
         return "chips";
-    case "serviceShelf":
-        return serviceShelf === "new-from-artists" ? "round" : "tiles";
+    case "speedDial":
+        return "tiles";
+    }
+    switch (options.layout) {
+    case "list":
+        return options.columns === "auto" ? "rows2" : "rows";
+    case "ranked":
+    case "grid":
+    case "lead":
+        return options.layout;
     }
     return "tiles";
 }

@@ -25,6 +25,10 @@ Item {
     readonly property real unit: stacked ? PlayerMetrics.previewStackedScale : 1
     readonly property real entryHeight: PlayerMetrics.previewEntryHeight * unit
     readonly property real tileSize: PlayerMetrics.previewTileSize * unit
+    // the small tiles of a grid or beside a lead tile, and the lead tile as tall as two of their cells
+    readonly property real smallTile: tileSize * smallTileRatio
+    readonly property real leadTile: 2 * smallTile + 2 * Theme.spacingXS + PlayerMetrics.previewLineHeight
+    readonly property real smallTileRatio: 0.7
     readonly property real cardSize: PlayerMetrics.previewCardSize * unit
     readonly property real inset: stacked ? Theme.spacingS - Theme.spacingXXS : Theme.spacingS
     // accent roles, the muted ones faded toward the surface so none is near-black or lost in it
@@ -400,8 +404,13 @@ Item {
                                     case "card":
                                         return cardLook;
                                     case "rows":
+                                    case "rows2":
                                     case "ranked":
                                         return rowsLook;
+                                    case "grid":
+                                        return gridLook;
+                                    case "lead":
+                                        return leadLook;
                                     case "chips":
                                         return chipsLook;
                                     }
@@ -478,58 +487,73 @@ Item {
                         Component {
                             id: rowsLook
 
-                            Column {
-                                spacing: Theme.spacingXXS
+                            Row {
+                                id: lines
+                                // a list with automatic columns and a ranked one run in two columns, as Home's do where they fit
+                                readonly property int count: shelf.look === "rows" ? 1 : 2
+                                spacing: Theme.spacingXS
 
                                 Repeater {
-                                    model: 3
+                                    model: lines.count
 
-                                    Rectangle {
-                                        id: line
+                                    Column {
+                                        id: column
                                         required property int index
-                                        width: parent.width
-                                        height: PlayerMetrics.previewCoverSize + Theme.spacingXS
-                                        radius: Theme.cornerRadiusXS
-                                        color: Theme.surfaceContainerHighest
+                                        width: (lines.width - (lines.count - 1) * lines.spacing) / lines.count
+                                        spacing: Theme.spacingXXS
 
-                                        StyledText {
-                                            id: rank
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            anchors.left: parent.left
-                                            anchors.leftMargin: Theme.spacingXS
-                                            visible: shelf.look === "ranked"
-                                            width: visible ? Theme.spacingS : 0
-                                            text: line.index + 1
-                                            horizontalAlignment: Text.AlignHCenter
-                                            font.pixelSize: PlayerMetrics.previewShelfSize
-                                            color: Theme.onSurfaceVariant
-                                        }
+                                        Repeater {
+                                            model: 3
 
-                                        Rectangle {
-                                            id: lineCover
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            anchors.left: rank.right
-                                            anchors.leftMargin: Theme.spacingXS
-                                            width: PlayerMetrics.previewCoverSize
-                                            height: width
-                                            radius: Theme.cornerRadiusXXS
-                                            color: root.coverColor(line.index, shelf.seed)
-                                        }
+                                            Rectangle {
+                                                id: line
+                                                required property int index
+                                                readonly property int place: column.index * 3 + index
+                                                width: column.width
+                                                height: PlayerMetrics.previewCoverSize + Theme.spacingXS
+                                                radius: Theme.cornerRadiusXS
+                                                color: Theme.surfaceContainerHighest
 
-                                        Column {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            anchors.left: lineCover.right
-                                            anchors.leftMargin: Theme.spacingXS
-                                            anchors.right: parent.right
-                                            anchors.rightMargin: Theme.spacingS
-                                            spacing: Theme.spacingXXS
+                                                StyledText {
+                                                    id: rank
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    anchors.left: parent.left
+                                                    anchors.leftMargin: Theme.spacingXS
+                                                    visible: shelf.look === "ranked"
+                                                    width: visible ? Theme.spacingS : 0
+                                                    text: line.place + 1
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    font.pixelSize: PlayerMetrics.previewShelfSize
+                                                    color: Theme.onSurfaceVariant
+                                                }
 
-                                            Line {
-                                                width: parent.width * root.lineLong
-                                            }
+                                                Rectangle {
+                                                    id: lineCover
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    anchors.left: rank.right
+                                                    anchors.leftMargin: Theme.spacingXS
+                                                    width: PlayerMetrics.previewCoverSize
+                                                    height: width
+                                                    radius: Theme.cornerRadiusXXS
+                                                    color: root.coverColor(line.place, shelf.seed)
+                                                }
 
-                                            Line {
-                                                width: parent.width * root.lineShort
+                                                Column {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    anchors.left: lineCover.right
+                                                    anchors.leftMargin: Theme.spacingXS
+                                                    anchors.right: parent.right
+                                                    anchors.rightMargin: Theme.spacingS
+                                                    spacing: Theme.spacingXXS
+
+                                                    Line {
+                                                        width: parent.width * root.lineLong
+                                                    }
+
+                                                    Line {
+                                                        width: parent.width * root.lineShort
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -575,12 +599,107 @@ Item {
                                         Rectangle {
                                             width: root.tileSize
                                             height: width
-                                            radius: shelf.look === "round" ? width / 2 : Theme.cornerRadiusXS
+                                            radius: Theme.cornerRadiusXS
                                             color: root.coverColor(tile.index, shelf.seed)
                                         }
 
                                         Line {
                                             width: root.tileSize
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Component {
+                            id: gridLook
+
+                            Column {
+                                spacing: Theme.spacingXS
+                                clip: true
+
+                                Repeater {
+                                    model: 2
+
+                                    Row {
+                                        id: gridRow
+                                        required property int index
+                                        spacing: Theme.spacingXS
+
+                                        Repeater {
+                                            model: PlayerMetrics.previewTiles
+
+                                            Column {
+                                                id: gridTile
+                                                required property int index
+                                                spacing: Theme.spacingXS
+
+                                                Rectangle {
+                                                    width: root.smallTile
+                                                    height: width
+                                                    radius: Theme.cornerRadiusXS
+                                                    color: root.coverColor(gridRow.index * PlayerMetrics.previewTiles + gridTile.index, shelf.seed)
+                                                }
+
+                                                Line {
+                                                    width: root.smallTile
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Component {
+                            id: leadLook
+
+                            Row {
+                                spacing: Theme.spacingXS
+                                clip: true
+
+                                Column {
+                                    spacing: Theme.spacingXS
+
+                                    Rectangle {
+                                        width: root.leadTile
+                                        height: width
+                                        radius: Theme.cornerRadiusXS
+                                        color: root.coverColor(0, shelf.seed)
+                                    }
+
+                                    Line {
+                                        width: root.leadTile
+                                    }
+                                }
+
+                                Repeater {
+                                    model: PlayerMetrics.previewTiles
+
+                                    Column {
+                                        id: pair
+                                        required property int index
+                                        spacing: Theme.spacingXS
+
+                                        Repeater {
+                                            model: 2
+
+                                            Column {
+                                                id: small
+                                                required property int index
+                                                spacing: Theme.spacingXS
+
+                                                Rectangle {
+                                                    width: root.smallTile
+                                                    height: width
+                                                    radius: Theme.cornerRadiusXS
+                                                    color: root.coverColor(1 + pair.index * 2 + small.index, shelf.seed)
+                                                }
+
+                                                Line {
+                                                    width: root.smallTile
+                                                }
+                                            }
                                         }
                                     }
                                 }

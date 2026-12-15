@@ -41,7 +41,7 @@ SetupStep {
     readonly property var previewShelves: UiConfig.homeShelves().filter(s => !s.hidden && (s.type !== "serviceShelf" || OnlineCatalogService.homeShelfLibraries.length > 0)).map(s => ({
                 "key": shelfKey(s),
                 "title": UiConfig.shelfTitle(s),
-                "look": Setup.shelfLook(s.type, s.options?.shelf ?? "")
+                "look": Setup.shelfLook(s)
             }))
     readonly property bool homeShown: UiConfig.shownNavigation.some(e => e.kind === "page" && e.target === "home")
     // the key of the row under the pointer or the keyboard, which the miniature marks

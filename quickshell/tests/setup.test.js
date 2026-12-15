@@ -73,13 +73,15 @@ assert.strictEqual(S.pageCap, 7);
 for (const [shown, left] of [[0, 7], [6, 1], [7, 0], [8, 0], [12, 0]])
     assert.strictEqual(S.pagesLeft(shown), left, `pagesLeft ${shown}`);
 
-// how a shelf draws in the miniature
-for (const [type, service, want] of [
-    ["search", "", "search"], ["continue", "", "card"], ["favoriteTracks", "", "rows"], ["recentTracks", "", "rows"],
-    ["mostPlayed", "", "ranked"], ["genreChips", "", "chips"], ["randomAlbums", "", "tiles"], ["playlist", "", "tiles"],
-    ["serviceShelf", "new-from-artists", "round"], ["serviceShelf", "mixes", "tiles"], ["nonsense", "", "tiles"]
+// how a shelf draws in the miniature: from its layout and columns, the type only for the special shelves
+const shelf = (type, layout, columns) => ({ type, options: { layout, columns } });
+for (const [item, want] of [
+    [shelf("search"), "search"], [shelf("continue", "carousel"), "card"], [shelf("genreChips", "grid"), "chips"], [shelf("speedDial", "grid"), "tiles"],
+    [shelf("favoriteTracks", "list"), "rows"], [shelf("recentlyAdded", "list", "auto"), "rows2"], [shelf("recentlyAdded", "list", "one"), "rows"],
+    [shelf("mostPlayed", "ranked"), "ranked"], [shelf("serviceShelf", "lead"), "lead"], [shelf("randomAlbums", "grid"), "grid"],
+    [shelf("playlists", "carousel"), "tiles"], [shelf("serviceShelf", "carousel"), "tiles"], [{ type: "playlist" }, "tiles"], [shelf("nonsense", "nonsense"), "tiles"]
 ])
-    assert.strictEqual(S.shelfLook(type, service), want, `${type} ${service}`);
+    assert.strictEqual(S.shelfLook(item), want, JSON.stringify(item));
 
 // syncList turns a list model into the wanted keyed items with the fewest edits: kept rows stay, a switched on
 // row goes to its place, a reorder moves instead of rebuilding
