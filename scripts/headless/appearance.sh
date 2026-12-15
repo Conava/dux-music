@@ -20,6 +20,12 @@ differs() { # NAME A B
     if [ "$2" != "$3" ]; then fact "ok   $1: $2 -> $3"; else fail "$1: still $2"; fi
 }
 S="Dux Player Settings"
+is_color() { [ "$(ask themeColor "$1" | tr -d '\n')" = "$2" ]; }
+# a color whose red channel stands out from its green, as the red cover's does
+red_over_green() { local c=$1; [ $((16#${c:1:2})) -gt $((16#${c:3:2} + 40)) ]; }
+reddish() { red_over_green "$(ask themeColor "$1" | tr -d '\n')"; }
+reddish_art() { red_over_green "$(ask artColor "$1" | tr -d '\n')"; }
+not_reddish_art() { ! reddish_art "$1"; }
 settings_shot() { # NAME
     local x y w h
     read -r x y w h < <(hyprctl -j clients | python3 -I -c '
@@ -313,6 +319,63 @@ for _ in $(seq 2 "${idx:-1}"); do wtype -k Down; done
 wtype -k Return
 settle 2.5
 settings_shot general-search
+
+# Color from the cover while Dux Shell's colors are in use: the row shows and works, Whole app paints the window with
+# the cover's color instead of the shell's, Now playing leaves the window and tints the player's accent
+mkdir -p "$XDG_CONFIG_HOME/dms" "$XDG_CACHE_HOME/dms"
+echo '{}' >"$XDG_CONFIG_HOME/dms/settings.json"
+cat >"$XDG_CACHE_HOME/dms/dms-colors.json" <<'J'
+{"colors": {"dark": {"primary": "#00aa00", "on_primary": "#002200", "surface": "#101810", "on_surface": "#e0f0e0"}, "light": {"primary": "#006600", "on_primary": "#ffffff", "surface": "#f0fff0", "on_surface": "#102010"}}}
+J
+cover_album="$W/music/Cover Artist/Cover Album"
+mkdir -p "$cover_album"
+magick -size 300x300 xc:'#d01020' "$cover_album/cover.png"
+ffmpeg -loglevel error -f lavfi -i "sine=frequency=440:duration=30" -i "$cover_album/cover.png" -map 0 -map 1 -c:v copy \
+    -disposition:v attached_pic -metadata title="Cover Track" -metadata artist="Cover Artist" -metadata album="Cover Album" \
+    -metadata track=1 "$cover_album/1.flac" || fail "no cover track"
+rpc libraries.scan "{\"library\":\"$(rpc libraries.list '{}' | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["result"][0]["id"])')\"}" >/dev/null
+for _ in $(seq 1 60); do
+    [ -n "$(ask albumId "Cover Album" | tr -d '\n')" ] && break
+    sleep 0.2
+done
+ui pref colorScheme '""'
+ui pref artColorMode '"off"'
+ui pref followShell true
+look dark m3e
+# the shell's files are read when the window starts
+qs kill -p "$W/tree" >/dev/null
+wait_until "the window to quit" 20 not_ask route
+dp show -c "$W/tree" >>"$W/out/show.log" 2>&1 &
+wait_until "the window" 30 ask route
+settle 2
+hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
+hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
+settle 2
+dp play "$cover_album/1.flac" >/dev/null
+settle 2
+wait_until "the shell's colors" 10 is_color primary '#00aa00'
+ui settings appearance
+settle 2
+settings_shot appearance-shell-cover
+expect "Dux Shell's settings are followed" "$([ "$(ask shown "All style settings come from Dux Shell.")" -ge 1 ] && echo yes)" yes
+expect "the cover colors row shows while following the shell" "$(ask shown "Color from the cover")" 1
+read -r cx cy < <(ask settingsPoint "Whole app" 0)
+[ -n "$cx" ] || fail "no Whole app option while following the shell"
+wclick "$cx" "$cy" "$S"
+settle 1
+expect "Whole app is written while following the shell" "$(ask prefValue artColorMode)" '"app"'
+wait_until "the cover's red in the whole app" 15 reddish primary
+expect "Whole app paints the window with the cover, not the shell" "$(reddish primary && echo yes)" yes
+settings_shot appearance-shell-cover-app
+ui pref artColorMode '"nowPlaying"'
+wait_until "the shell's primary back" 15 is_color primary '#00aa00'
+wait_until "the cover's accent in the now-playing views" 15 reddish_art accent
+expect "Now playing keeps the shell's colors for the window and tints the accent" "$(ask themeColor primary) $(reddish_art accent && echo yes)" "#00aa00 yes"
+ui pref artColorMode '"off"'
+wait_until "the shell's accent" 15 not_reddish_art accent
+rm -f "$XDG_CONFIG_HOME/dms/settings.json" "$XDG_CACHE_HOME/dms/dms-colors.json"
+dp pause >/dev/null
+settle 1
 
 ui pref colorScheme '""'
 look dark m3e

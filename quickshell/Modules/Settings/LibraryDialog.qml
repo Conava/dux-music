@@ -24,6 +24,11 @@ WindowDialog {
     // the daemon's answer to Add is pending; a closed dialog or another step drops it
     property bool adding: false
     property int addTicket: 0
+    // the music folder may still fill the empty path field: until something is typed, picked or added
+    property bool seedable: false
+    property string musicCandidate: ""
+    readonly property bool listed: CatalogService.librariesLoaded
+    onListedChanged: trySeed()
     // why the daemon refused the library, shown until the next edit
     property string refusal: ""
     // false inside the first-run setup: a session sign-in applies the offer's defaults and closes
@@ -94,6 +99,7 @@ WindowDialog {
             subfolders = true;
             folderField.text = "";
             folderField.forceActiveFocus();
+            seedMusicFolder();
             return;
         case "server":
             signIn.reset("", "");
@@ -106,6 +112,32 @@ WindowDialog {
         }
     }
 
+    // Fills the field with the music folder unless it is missing or overlaps a library; waits for the library list
+    // and drops the reply once the user touched the field or the step changed.
+    function seedMusicFolder() {
+        seedable = true;
+        musicCandidate = "";
+        const ticket = addTicket;
+        FilesService.musicFolder(path => {
+            if (ticket !== addTicket)
+                return;
+            musicCandidate = path;
+            trySeed();
+        });
+    }
+
+    function trySeed() {
+        if (!seedable || musicCandidate === "" || !listed || inLibrary(musicCandidate))
+            return;
+        seedable = false;
+        folderField.text = musicCandidate;
+    }
+
+    // inside a library's folder, or holding one
+    function inLibrary(path) {
+        return CatalogService.libraries.some(lib => (lib.folders ?? []).some(folder => path === folder || path.startsWith(folder + "/") || folder.startsWith(path + "/")));
+    }
+
     function back() {
         if (step === "login" && sessionIn.back())
             return;
@@ -115,6 +147,7 @@ WindowDialog {
     // a reply still on its way no longer belongs to what shows
     function dropAdd() {
         addTicket++;
+        seedable = false;
         adding = false;
         offerPending = false;
         addedLibrary = "";
@@ -293,7 +326,10 @@ WindowDialog {
             labelText: I18n.tr("Folder", "library dialog folder field")
             placeholderText: I18n.tr("~/Music", "example folder path in the library dialog")
             leftIconName: "create_new_folder"
-            onTextChanged: root.refusal = ""
+            onTextChanged: {
+                root.refusal = "";
+                root.seedable = false;
+            }
             // Enter on a typed path adds it to the list; on an empty field it goes to the dialog's Add
             Keys.onReturnPressed: event => root.folderKey(event)
             Keys.onEnterPressed: event => root.folderKey(event)

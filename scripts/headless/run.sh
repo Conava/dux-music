@@ -1452,6 +1452,10 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function themeColor(name: string): string {
             return Qt.color(Theme[name]).toString();
         }
+        // the colour ArtColors[name] (the cover's accent for the now-playing views) as #rrggbb
+        function artColor(name: string): string {
+            return Qt.color(ArtColors[name]).toString();
+        }
         // the text of the first visible item with that objectName in the main window, "" when none
         function objectText(objectName: string): string {
             const hit = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.objectName === objectName);

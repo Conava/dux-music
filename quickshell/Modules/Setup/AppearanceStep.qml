@@ -7,8 +7,8 @@ import qs.DCommon.Widgets
 import qs.Modules.Settings
 import "../../Common/Setup.js" as Setup
 
-// Color mode cards first, then the style: Dux Shell (while it is detected) or the app's own colors. Every pick
-// is written at once, so the window follows it.
+// Color mode cards first, then the style: Dux Shell (while it is detected) or the app's own colors, and the
+// cover colors, which both styles share. Every pick is written at once, so the window follows it.
 SetupStep {
     id: root
 
@@ -34,12 +34,16 @@ SetupStep {
     }
 
     SettingsGroup {
-        visible: StyleSource.detected
+        // above Style, whose note comes and goes, so it keeps its place when the style switches
+        CoverColorRow {
+            objectName: "coverColorRow"
+        }
 
         SettingsButtonGroupRow {
             objectName: "styleRow"
+            visible: StyleSource.detected
             text: I18n.tr("Style", "navigation settings section")
-            description: root.choice.style === "shell" ? I18n.tr("All style settings come from Dux Shell.", "appearance note while following the shell") : ""
+            description: root.choice.style === "shell" ? I18n.tr("Other style settings come from Dux Shell.", "setup note under Style while following the shell, next to the cover colors") : ""
             model: [I18n.tr("Dux Shell", "appearance settings section label"), I18n.tr("Custom", "option for your own values")]
             currentIndex: root.choice.style === "shell" ? 0 : 1
             onSelectionChanged: (index, selected) => {
@@ -62,7 +66,6 @@ SetupStep {
         id: custom
         objectName: "customCard"
         visible: root.customShown
-        title: I18n.tr("Custom", "option for your own values")
 
         NumberAnimation {
             id: enter
@@ -78,8 +81,6 @@ SetupStep {
         PaletteRows {
             withCustomTheme: false
             presetsInRow: true
-
-            CoverColorRow {}
         }
     }
 }

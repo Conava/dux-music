@@ -620,7 +620,7 @@
   {
     "term": "Add",
     "context": "Add",
-    "reference": "Modules/Settings/DownloadsSettings.qml:408, Modules/Settings/LibraryDialog.qml:547, Modules/Settings/OfflineRuleDialog.qml:169, Modules/Settings/SaveRuleDialog.qml:259",
+    "reference": "Modules/Settings/DownloadsSettings.qml:408, Modules/Settings/LibraryDialog.qml:583, Modules/Settings/OfflineRuleDialog.qml:169, Modules/Settings/SaveRuleDialog.qml:259",
     "comment": "dialog confirm button"
   },
   {
@@ -668,7 +668,7 @@
   {
     "term": "Add at least one folder.",
     "context": "Add at least one folder.",
-    "reference": "Modules/Settings/LibraryDialog.qml:60",
+    "reference": "Modules/Settings/LibraryDialog.qml:65",
     "comment": "add local library dialog, why add is disabled"
   },
   {
@@ -698,7 +698,7 @@
   {
     "term": "Add library",
     "context": "Add library",
-    "reference": "Modules/BrowsePage.qml:714, Modules/HomePage.qml:199, Modules/Settings/LibrariesSettings.qml:144, Modules/Settings/LibraryDialog.qml:245",
+    "reference": "Modules/BrowsePage.qml:714, Modules/HomePage.qml:199, Modules/Settings/LibrariesSettings.qml:144, Modules/Settings/LibraryDialog.qml:278",
     "comment": "libraries settings primary action"
   },
   {
@@ -710,13 +710,13 @@
   {
     "term": "Add music folder",
     "context": "Add music folder",
-    "reference": "Modules/Settings/LibraryDialog.qml:237",
+    "reference": "Modules/Settings/LibraryDialog.qml:270",
     "comment": "add library dialog title for a folder library"
   },
   {
     "term": "Add pages",
     "context": "Add pages",
-    "reference": "Modules/Settings/LibraryDialog.qml:243",
+    "reference": "Modules/Settings/LibraryDialog.qml:276",
     "comment": "add library dialog title of the step that offers pages for the new library"
   },
   {
@@ -746,7 +746,7 @@
   {
     "term": "Add server",
     "context": "Add server",
-    "reference": "Modules/Settings/LibraryDialog.qml:239",
+    "reference": "Modules/Settings/LibraryDialog.qml:272",
     "comment": "add library dialog title for a server library"
   },
   {
@@ -758,7 +758,7 @@
   {
     "term": "Add this folder",
     "context": "Add this folder",
-    "reference": "Modules/Settings/LibraryDialog.qml:305",
+    "reference": "Modules/Settings/LibraryDialog.qml:341",
     "comment": "library dialog button that adds the typed folder to the list"
   },
   {
@@ -968,7 +968,7 @@
   {
     "term": "All style settings come from Dux Shell.",
     "context": "All style settings come from Dux Shell.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:58, Modules/Settings/AppearanceSettings.qml:103, Modules/Setup/AppearanceStep.qml:42",
+    "reference": "Modules/Settings/AppearanceSettings.qml:58, Modules/Settings/AppearanceSettings.qml:103",
     "comment": "appearance note while following the shell"
   },
   {
@@ -1202,7 +1202,7 @@
   {
     "term": "Back",
     "context": "Back",
-    "reference": "Modules/ExplorePage.qml:208, Modules/PageHeader.qml:43, Modules/PlayOnSheet.qml:142, Modules/Settings/LibraryDialog.qml:505, Modules/Settings/LibraryServerDialog.qml:105, Modules/Settings/SettingsWindow.qml:827, Modules/Setup/SetupView.qml:197",
+    "reference": "Modules/ExplorePage.qml:208, Modules/PageHeader.qml:43, Modules/PlayOnSheet.qml:142, Modules/Settings/LibraryDialog.qml:541, Modules/Settings/LibraryServerDialog.qml:105, Modules/Settings/SettingsWindow.qml:827, Modules/Setup/SetupView.qml:197",
     "comment": "dialog button that returns to the previous step | page header back button"
   },
   {
@@ -1316,7 +1316,7 @@
   {
     "term": "Browse…",
     "context": "Browse…",
-    "reference": "Modules/Settings/LibraryDialog.qml:280",
+    "reference": "Modules/Settings/LibraryDialog.qml:313",
     "comment": "library dialog button that opens the folder picker"
   },
   {
@@ -1358,7 +1358,7 @@
   {
     "term": "Cancel",
     "context": "Cancel",
-    "reference": "Modules/ConfirmDialog.qml:26, Modules/NewPageDialog.qml:65, Modules/NewPlaylistDialog.qml:90, Modules/Settings/LibraryDialog.qml:520, Modules/Settings/LibraryServerDialog.qml:113, Modules/Settings/OfflineItemPicker.qml:119, Modules/Settings/OfflineRuleDialog.qml:163, Modules/Settings/SaveRuleDialog.qml:253, Modules/Settings/SessionSignIn.qml:456, Modules/TextPromptDialog.qml:47",
+    "reference": "Modules/ConfirmDialog.qml:26, Modules/NewPageDialog.qml:65, Modules/NewPlaylistDialog.qml:90, Modules/Settings/LibraryDialog.qml:556, Modules/Settings/LibraryServerDialog.qml:113, Modules/Settings/OfflineItemPicker.qml:119, Modules/Settings/OfflineRuleDialog.qml:163, Modules/Settings/SaveRuleDialog.qml:253, Modules/Settings/SessionSignIn.qml:456, Modules/TextPromptDialog.qml:47",
     "comment": "dialog dismiss button"
   },
   {
@@ -1478,7 +1478,7 @@
   {
     "term": "Choose folder",
     "context": "Choose folder",
-    "reference": "Modules/MediaMenu.qml:327, Modules/Settings/LibraryDialog.qml:494, Modules/Settings/LibraryPage.qml:388, Modules/Settings/SaveRuleDialog.qml:226, Modules/Settings/SaveRuleDialog.qml:245, Modules/TrackMenu.qml:327",
+    "reference": "Modules/MediaMenu.qml:327, Modules/Settings/LibraryDialog.qml:530, Modules/Settings/LibraryPage.qml:388, Modules/Settings/SaveRuleDialog.qml:226, Modules/Settings/SaveRuleDialog.qml:245, Modules/TrackMenu.qml:327",
     "comment": "library dialog folder action"
   },
   {
@@ -1670,13 +1670,13 @@
   {
     "term": "Continue",
     "context": "Continue",
-    "reference": "Modules/Settings/LibraryDialog.qml:546",
+    "reference": "Modules/Settings/LibraryDialog.qml:582",
     "comment": "add server dialog, checks the address"
   },
   {
     "term": "Continue anyway",
     "context": "Continue anyway",
-    "reference": "Modules/Settings/LibraryDialog.qml:527",
+    "reference": "Modules/Settings/LibraryDialog.qml:563",
     "comment": "add server dialog, goes on without a successful address check"
   },
   {
@@ -2324,7 +2324,7 @@
   {
     "term": "Custom",
     "context": "Custom",
-    "reference": "Modules/PageEditor.qml:172, Modules/Settings/AppearanceSettings.qml:62, Modules/Settings/PlaybackSettings.qml:146, Modules/Setup/AppearanceStep.qml:43, Modules/Setup/AppearanceStep.qml:65, Modules/Setup/PlaybackStep.qml:63",
+    "reference": "Modules/PageEditor.qml:172, Modules/Settings/AppearanceSettings.qml:62, Modules/Settings/PlaybackSettings.qml:146, Modules/Setup/AppearanceStep.qml:47, Modules/Setup/PlaybackStep.qml:63",
     "comment": "Custom | option for your own values"
   },
   {
@@ -2552,7 +2552,7 @@
   {
     "term": "Done",
     "context": "Done",
-    "reference": "Modules/AddToPlaylistDialog.qml:219, Modules/PageHeader.qml:122, Modules/PlaylistPage.qml:264, Modules/QueueList.qml:447, Modules/Settings/LibraryDialog.qml:544",
+    "reference": "Modules/AddToPlaylistDialog.qml:219, Modules/PageHeader.qml:122, Modules/PlaylistPage.qml:264, Modules/QueueList.qml:447, Modules/Settings/LibraryDialog.qml:580",
     "comment": "add pages step, adds the pages switched on | edit mode finish button"
   },
   {
@@ -2660,7 +2660,7 @@
   {
     "term": "Dux Shell",
     "context": "Dux Shell",
-    "reference": "Modules/Settings/AppearanceSettings.qml:62, Modules/Settings/AppearanceSettings.qml:90, Modules/Setup/AppearanceStep.qml:43",
+    "reference": "Modules/Settings/AppearanceSettings.qml:62, Modules/Settings/AppearanceSettings.qml:90, Modules/Setup/AppearanceStep.qml:47",
     "comment": "appearance settings section label"
   },
   {
@@ -3056,7 +3056,7 @@
   {
     "term": "Folder",
     "context": "Folder",
-    "reference": "Modules/Settings/LibraryDialog.qml:293, Modules/Settings/LibraryPage.qml:240, Modules/Settings/SaveRuleDialog.qml:219",
+    "reference": "Modules/Settings/LibraryDialog.qml:326, Modules/Settings/LibraryPage.qml:240, Modules/Settings/SaveRuleDialog.qml:219",
     "comment": "library dialog folder field"
   },
   {
@@ -3092,7 +3092,7 @@
   {
     "term": "Folders in this library",
     "context": "Folders in this library",
-    "reference": "Modules/Settings/LibraryDialog.qml:324",
+    "reference": "Modules/Settings/LibraryDialog.qml:360",
     "comment": "library dialog heading of the folder list, which becomes one library"
   },
   {
@@ -3452,7 +3452,7 @@
   {
     "term": "Import",
     "context": "Import",
-    "reference": "Modules/BrowsePage.qml:528, Modules/BrowsePage.qml:532, Modules/Settings/LibraryDialog.qml:534, Modules/Settings/LibraryServerDialog.qml:119",
+    "reference": "Modules/BrowsePage.qml:528, Modules/BrowsePage.qml:532, Modules/Settings/LibraryDialog.qml:570, Modules/Settings/LibraryServerDialog.qml:119",
     "comment": "button that imports a file | button that imports a file or text"
   },
   {
@@ -3506,7 +3506,7 @@
   {
     "term": "Include subfolders",
     "context": "Include subfolders",
-    "reference": "Modules/Settings/LibraryDialog.qml:399",
+    "reference": "Modules/Settings/LibraryDialog.qml:435",
     "comment": "library dialog switch for reading the folders below each folder"
   },
   {
@@ -4250,7 +4250,7 @@
   {
     "term": "Name (optional)",
     "context": "Name (optional)",
-    "reference": "Modules/Settings/LibraryDialog.qml:390",
+    "reference": "Modules/Settings/LibraryDialog.qml:426",
     "comment": "library dialog field"
   },
   {
@@ -4860,6 +4860,12 @@
     "comment": "settings pages section: pages without a navigation entry"
   },
   {
+    "term": "Other style settings come from Dux Shell.",
+    "context": "Other style settings come from Dux Shell.",
+    "reference": "Modules/Setup/AppearanceStep.qml:46",
+    "comment": "setup note under Style while following the shell, next to the cover colors"
+  },
+  {
     "term": "Outputs",
     "context": "Outputs",
     "reference": "Modules/Settings/DevicesSettings.qml:33",
@@ -5258,7 +5264,7 @@
   {
     "term": "Preset",
     "context": "Preset",
-    "reference": "Modules/Settings/PaletteRows.qml:29, Modules/Settings/PaletteRows.qml:29, Modules/Settings/PaletteRows.qml:41, Modules/Settings/PaletteRows.qml:42, Modules/Settings/PlaybackSettings.qml:138, Modules/Settings/ThemeCards.qml:69, Modules/Setup/PlaybackStep.qml:56",
+    "reference": "Modules/Settings/PaletteRows.qml:29, Modules/Settings/PaletteRows.qml:29, Modules/Settings/PaletteRows.qml:41, Modules/Settings/PaletteRows.qml:42, Modules/Settings/PlaybackSettings.qml:138, Modules/Settings/ThemeCards.qml:106, Modules/Setup/PlaybackStep.qml:56",
     "comment": "appearance setting | color scheme option | equalizer setting"
   },
   {
@@ -5486,7 +5492,7 @@
   {
     "term": "Remove folder",
     "context": "Remove folder",
-    "reference": "Modules/Settings/LibraryDialog.qml:372, Modules/Settings/LibraryPage.qml:210",
+    "reference": "Modules/Settings/LibraryDialog.qml:408, Modules/Settings/LibraryPage.qml:210",
     "comment": "library dialog folder action"
   },
   {
@@ -6524,7 +6530,7 @@
   {
     "term": "Skip",
     "context": "Skip",
-    "reference": "Modules/Settings/LibraryDialog.qml:513",
+    "reference": "Modules/Settings/LibraryDialog.qml:549",
     "comment": "add pages step, closes without adding pages"
   },
   {
@@ -6770,7 +6776,7 @@
   {
     "term": "Style",
     "context": "Style",
-    "reference": "Modules/Settings/PagesSettings.qml:166, Modules/Setup/AppearanceStep.qml:41",
+    "reference": "Modules/Settings/PagesSettings.qml:166, Modules/Setup/AppearanceStep.qml:45",
     "comment": "navigation settings section"
   },
   {
@@ -7286,7 +7292,7 @@
   {
     "term": "Try again",
     "context": "Try again",
-    "reference": "Modules/ArtistReleasesPage.qml:148, Modules/ArtistSongsPage.qml:219, Modules/CatalogSearchPage.qml:144, Modules/ExplorePage.qml:153, Modules/ServiceShelfPage.qml:158, Modules/ServiceShelfPage.qml:193, Modules/Settings/LibraryDialog.qml:546, Modules/Settings/LibraryDialog.qml:549, Modules/Settings/LibraryPage.qml:353, Modules/Settings/ServerSignIn.qml:340",
+    "reference": "Modules/ArtistReleasesPage.qml:148, Modules/ArtistSongsPage.qml:219, Modules/CatalogSearchPage.qml:144, Modules/ExplorePage.qml:153, Modules/ServiceShelfPage.qml:158, Modules/ServiceShelfPage.qml:193, Modules/Settings/LibraryDialog.qml:582, Modules/Settings/LibraryDialog.qml:585, Modules/Settings/LibraryPage.qml:353, Modules/Settings/ServerSignIn.qml:340",
     "comment": "library action that checks an unavailable library again"
   },
   {
@@ -7334,7 +7340,7 @@
   {
     "term": "Type",
     "context": "Type",
-    "reference": "Modules/NewPageDialog.qml:45, Modules/Settings/LibraryDialog.qml:415",
+    "reference": "Modules/NewPageDialog.qml:45, Modules/Settings/LibraryDialog.qml:451",
     "comment": "add server dialog: the kind of server | custom page dialog: what the page lists"
   },
   {
@@ -7424,13 +7430,13 @@
   {
     "term": "Uses the folder name",
     "context": "Uses the folder name",
-    "reference": "Modules/Settings/LibraryDialog.qml:391",
+    "reference": "Modules/Settings/LibraryDialog.qml:427",
     "comment": "library dialog name placeholder for a local library"
   },
   {
     "term": "Uses the server address",
     "context": "Uses the server address",
-    "reference": "Modules/Settings/LibraryDialog.qml:391",
+    "reference": "Modules/Settings/LibraryDialog.qml:427",
     "comment": "library dialog name placeholder for a server"
   },
   {
@@ -7658,7 +7664,7 @@
   {
     "term": "~/Music",
     "context": "~/Music",
-    "reference": "Modules/Settings/LibraryDialog.qml:294, Modules/Settings/LibraryPage.qml:243, Modules/Settings/SaveRuleDialog.qml:220",
+    "reference": "Modules/Settings/LibraryDialog.qml:327, Modules/Settings/LibraryPage.qml:243, Modules/Settings/SaveRuleDialog.qml:220",
     "comment": "example folder path in the library dialog"
   },
   {

@@ -58,6 +58,24 @@ Singleton {
         }, _options(options)), callback);
     }
 
+    // The XDG music folder, else ~/Music, handed to callback as a path, "" when neither is a directory or it is
+    // the home folder. Read fresh: the folder can appear while the app runs.
+    function musicFolder(callback) {
+        _send("files.userDirs", null, result => {
+            const dirs = result.dirs ?? [];
+            const home = dirs.find(dir => dir.key === "home")?.path ?? "";
+            const music = dirs.find(dir => dir.key === "music")?.path ?? "";
+            if (music !== "" || home === "") {
+                callback(music);
+                return;
+            }
+            // a missing ~/Music is an expected answer, not a failure to log
+            DaemonBridge.call("files.stat", {
+                "path": home + "/Music"
+            }, reply => callback(reply.entry?.isDir ? reply.entry.path : ""), 0, true);
+        });
+    }
+
     function stat(path, callback) {
         _send("files.stat", {
             "path": path

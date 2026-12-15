@@ -1,5 +1,5 @@
 # A library's page: its local and server rows, a rename through the Name dialog (also drawn on the window's first page), a scrobbling switch, the Server dialog, Downloads opened with that library's card open, and leaving the page by the header's Back, Alt+Left, Backspace and the mouse back button.
-# Needs SERVER=1.
+# The folder step starts with the XDG music folder or ~/Music, never home or a folder of a library. Needs SERVER=1.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -233,6 +233,87 @@ typed_added() { [ "$(rpc libraries.list '{}' | jsonq "int('Typed' in [l['name'] 
 until_one typed_added
 fact "Add takes the typed path" "$(typed_added)" 1
 fact "the switch starts on again" "$(subfolders_of Typed)" True
+
+# the folder step starts with the music folder: the XDG one (a localized name here), else ~/Music, only when it is a
+# folder that isn't home or inside a library; one click on Add takes it; clearing the field keeps it empty
+mkdir -p "$W/home/Musik" "$W/home/Music"
+printf 'XDG_MUSIC_DIR="$HOME/Musik"\n' >"$XDG_CONFIG_HOME/user-dirs.dirs"
+count_is() { [ "$(ask shown "$1")" = "$2" ] && echo 1; }
+open_folder_step() {
+    ui settings libraries
+    settle 2
+    ask press "Add library" 0 >/dev/null
+    settle 1
+    ask press "Music folder" -1 >/dev/null
+    settle 0.7 150
+}
+# on_page PATH: how many items show PATH before a dialog opens, to tell the field's own copy
+on_page() {
+    ui settings libraries
+    settle 2
+    ask shown "$1"
+}
+musik="$W/home/Musik"
+base=$(on_page "$musik")
+open_folder_step
+fact "the field starts with the XDG music folder" "$(until_one count_is "$musik" $((base + 1)) && echo 1)" 1
+fact "nothing is listed or added by it" "$(ask shown "Folders in this library") $(rpc libraries.list '{}' | jsonq "int('Musik' in [l['name'] for l in d])")" "0 0"
+shot library-add-music
+ask press Add -1 >/dev/null
+musik_added() { [ "$(rpc libraries.list '{}' | jsonq "[l['config']['folders'] for l in d if l['name'] == 'Musik'][0] == ['$musik']")" = True ] && echo 1; }
+until_one musik_added
+fact "one click on Add adds the music folder" "$(musik_added)" 1
+dialog_closed() { [ "$(ask shown "Add this folder")" = 0 ] && echo 1; }
+until_one dialog_closed
+fact "the dialog closes" "$(dialog_closed)" 1
+base=$(on_page "$musik")
+open_folder_step
+sleep 1
+fact "a music folder that is in a library isn't offered again" "$(ask shown "$musik")" "$base"
+wtype -k Escape
+settle 1
+# without the XDG folder, ~/Music; typing over it and clearing it are the user's
+printf 'XDG_MUSIC_DIR="$HOME/Gone"\n' >"$XDG_CONFIG_HOME/user-dirs.dirs"
+music="$W/home/Music"
+base=$(on_page "$music")
+open_folder_step
+fact "a missing XDG folder falls back to ~/Music" "$(until_one count_is "$music" $((base + 1)) && echo 1)" 1
+wtype -M ctrl -k a -m ctrl
+wtype -k BackSpace
+settle 0.7 150
+fact "clearing the field keeps it empty" "$(ask shown "$music")" "$base"
+sleep 1
+fact "and it stays empty" "$(ask shown "$music")" "$base"
+wtype -k Escape
+settle 1
+# home itself is no music folder: ~/Music exists, so the field gets it and not home
+printf 'XDG_MUSIC_DIR="$HOME"\n' >"$XDG_CONFIG_HOME/user-dirs.dirs"
+base_home=$(on_page "$W/home")
+base=$(on_page "$music")
+open_folder_step
+fact "XDG_MUSIC_DIR=$HOME falls back to ~/Music" "$(until_one count_is "$music" $((base + 1)) && echo 1)" 1
+fact "the home folder isn't offered" "$(ask shown "$W/home")" "$base_home"
+wtype -k Escape
+settle 1
+# a library next to ~/Music (Music2) doesn't count as inside it; one inside it (Music/Rock) does
+printf 'XDG_MUSIC_DIR="$HOME/Music"\n' >"$XDG_CONFIG_HOME/user-dirs.dirs"
+mkdir -p "$W/home/Music2" "$music/Rock"
+rpc libraries.add "{\"kind\":\"local\",\"name\":\"Music2\",\"folders\":[\"$W/home/Music2\"]}" >/dev/null
+sleep 2
+base=$(on_page "$music")
+open_folder_step
+fact "a library in a folder that only shares the name's start doesn't block it" "$(until_one count_is "$music" $((base + 1)) && echo 1)" 1
+wtype -k Escape
+settle 1
+rpc libraries.add "{\"kind\":\"local\",\"name\":\"Rock\",\"folders\":[\"$music/Rock\"]}" >/dev/null
+sleep 2
+base=$(on_page "$music")
+open_folder_step
+sleep 1.5
+fact "a music folder holding a library's folder isn't offered" "$(ask shown "$music")" "$base"
+wtype -k Escape
+settle 1
+rm -f "$XDG_CONFIG_HOME/user-dirs.dirs"
 
 # the library page words the option
 fresh=$(rpc libraries.list '{}' | jsonq "[l['id'] for l in d if l['name'] == 'Fresh Folder'][0]")

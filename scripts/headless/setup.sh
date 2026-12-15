@@ -34,6 +34,8 @@ yes_no() { "$@" && echo yes || echo no; }
 sid="sidcanary$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
 cookie="SAPISID=headless; SID=$sid"
 shell_file="$XDG_CONFIG_HOME/dms/settings.json"
+# the music folder the Add library dialog starts with: the XDG one, as a localized system has it
+printf 'XDG_MUSIC_DIR="%s"\n' "$W/music" >"$XDG_CONFIG_HOME/user-dirs.dirs"
 
 # --- helpers ---
 # conditions for wait_until: the output of CMD is WANT, isn't, is at least, is empty or is not
@@ -134,16 +136,18 @@ browse_offset() {
         print (d < 1 && d > -1) ? "yes" : "no " d
     }'
 }
-# folder_step: Music folder card, the path, Enter, Add
+# add_folder: Music folder card, the music folder the dialog starts with, then one click on Add
 add_folder() {
+    local count
+    count=$(library_count)
     clickrect kindCard-local
     wait_until "the folder step" 10 main_has "Browse…"
+    wait_until "the music folder in the path field" 10 main_has "$W/music"
     settle 0.5
     fact "Browse is centered on the field's outline" "$(browse_offset)" yes
-    wtype "$W/music"
-    wtype -k Return
-    settle 0.6
-    shot folder-typed
+    fact "nothing is added before Add" "$(library_count)" "$count"
+    fact "the folder isn't listed before Add" "$(ask mainShown "Folders in this library" | tr -d '\n')" 0
+    shot folder-prefilled
     clicknamed Add
 }
 # sign_in_ytm: YouTube Music with the cookie on the clipboard, then Add
@@ -236,6 +240,13 @@ fact "Style shows with a Dux Shell" "$(yes_no shown styleRow)" yes
 fact "Style starts on Dux Shell" "$(prop styleRow currentIndex)" 0
 fact "the shell's own colors, no Custom card" "$(yes_no shown customCard)" no
 shot shell-appearance
+fact "the cover colors row shows with Dux Shell" "$(yes_no shown coverColorRow)" yes
+fact "Appearance with Dux Shell fits the default window" "$(fits)" fits
+cover_y=$(ask rect coverColorRow | awk '{print $2}')
+clicknamed "Whole app"
+wait_until "Whole app at the settings" 5 is '"app"' pref artColorMode
+fact "the row writes the cover color mode while Dux Shell is in use" "$(pref artColorMode) $(prop coverColorRow currentIndex)" '"app" 2'
+ui pref artColorMode '"off"'
 clickrect modeCard-light
 wait_until "the Light patch" 5 is '"light"' pref themeMode
 fact "Light follows the shell's colors, not the app's" "$(pref followShell) $(pref styleGroups)" 'false {"colors":"shell","mode":"custom","font":"shell","transparency":"shell","motion":"shell"}'
@@ -243,6 +254,7 @@ clicknamed Custom
 wait_until "the Custom card" 5 shown customCard
 fact "Custom writes its patch" "$(pref styleGroups) $(pref colorScheme)" '{"colors":"custom","mode":"custom","font":"shell","transparency":"shell","motion":"shell"} "stock"'
 shot shell-custom
+fact "the cover colors row keeps its place when Custom shows" "$(ask rect coverColorRow | awk '{print $2}')" "$cover_y"
 fact "Appearance with Style and the Custom card fits the default window" "$(fits)" fits
 clicknamed "Dux Shell"
 wait_until "the shell's colors again" 5 is no yes_no shown customCard
@@ -253,6 +265,7 @@ fact "System with Dux Shell follows the shell again" "$(pref followShell)" true
 ui pref themeMode '"auto"'
 ui pref styleGroups '{}'
 ui pref colorScheme '""'
+ui pref artColorMode '"off"'
 rpc libraries.remove "{\"library\":\"$(local_library)\"}" >/dev/null
 wait_until "the library to be gone" 10 is 0 library_count
 rm -f "$shell_file"
@@ -540,6 +553,7 @@ fact "a wide window puts it beside the lists again" "$(prop interfacePreview sta
 # 7. Appearance without a shell
 next_to 2
 fact "no Style row" "$(yes_no shown styleRow)" no
+fact "the cover colors row shows without a shell" "$(yes_no shown coverColorRow)" yes
 fact "the Custom card shows" "$(yes_no shown customCard)" yes
 fact "Appearance fits the default window" "$(fits)" fits
 clickrect modeCard-light
@@ -611,6 +625,43 @@ fact "a sideways wheel scrolls the row to Kanagawa" "$(inview kanagawa)" yes
 clickrect themeCard-kanagawa
 wait_until "the Kanagawa card" 5 is '"kanagawa"' pref presetTheme
 fact "a click on a card past the first screen picks it" "$(pref presetTheme)" '"kanagawa"'
+# a plain wheel over the cards scrolls the row sideways while the step can't scroll, down towards the last card
+over_row() {
+    local rx ry rw rh wx wy
+    read -r rx ry rw rh _ < <(ask rect themeRow)
+    read -r wx wy < <(winat)
+    pointer m "$((wx + rx + rw / 2))" "$((wy + ry + rh / 2))"
+}
+wheel() { # NOTCHES: that many notches of vertical wheel with the pointer on the row
+    over_row
+    for _ in $(seq 1 10); do pointer w "$1"; sleep 0.1; done
+    settle 1
+}
+wheel -3
+fact "a wheel up brings the first card in" "$(inview dux) $(prop setupBody contentY)" "yes 0"
+wheel 3
+fact "a wheel down brings the last card in" "$(inview kanagawa) $(prop setupBody contentY)" "yes 0"
+ui pref language '"ar"'
+settle 2
+wheel -3
+fact "RTL: a wheel up goes back to the first card" "$(inview dux)" yes
+wheel 3
+fact "RTL: a wheel down goes on to the last card" "$(inview kanagawa)" yes
+shot appearance-wheel-rtl
+ui pref language '""'
+settle 1.5
+# a step that can scroll keeps the wheel for the page and leaves the row where it is
+resize_window "$(ask defaultSize | cut -d' ' -f1)" 520
+settle 1.5
+fact "the short window scrolls the step" "$(fits | cut -d' ' -f1)" overflows
+ask reveal themeRow >/dev/null
+settle 0.5 150
+row_x=$(prop themeRow contentX)
+body_y=$(prop setupBody contentY)
+wheel -3
+fact "a wheel over the cards scrolls the page while it can scroll" "$(awk -v a="$body_y" -v b="$(prop setupBody contentY)" 'BEGIN { print (b < a ? "page" : "stuck") }') $([ "$(prop themeRow contentX)" = "$row_x" ] && echo row-still)" "page row-still"
+resize_window $(ask defaultSize)
+settle 1.5
 clickrect themeCard-nord
 seed_before=$(pref seedColor)
 clicknamed "From a color"

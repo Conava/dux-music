@@ -5,6 +5,7 @@ import Quickshell.Widgets
 import qs.Common
 import qs.DCommon.Widgets
 import qs.Widgets
+import "../../DCommon/Common/WheelInput.js" as WheelInput
 
 // One card per named theme, each painted in its own colors for the current color mode: a swatch, a strip of the
 // theme's key colors, its name and the mode's variant. A radio group with one Tab stop: the arrows move and pick.
@@ -20,6 +21,11 @@ FocusScope {
 
     signal picked(string id)
 
+    // the method a scrolling ancestor takes a forwarded wheel with
+    readonly property string forwardName: "forwardWheel"
+    // the page that has the wheel until it stops
+    property var wheelPage: null
+
     readonly property var names: Theme.presetNames()
     readonly property string current: names.indexOf(preset) >= 0 ? preset : names[0]
     readonly property int columns: Math.max(1, Math.floor((width + Theme.spacingM) / (PlayerMetrics.themeCardMinWidth + Theme.spacingM)))
@@ -28,6 +34,37 @@ FocusScope {
 
     implicitHeight: singleRow ? row.implicitHeight : grid.implicitHeight
     height: implicitHeight
+
+    // The nearest scrolling ancestor that takes a forwarded wheel, beyond this item.
+    function pageBehind(): var {
+        for (let item = parent; item; item = item.parent) {
+            if (typeof item[forwardName] === "function")
+                return item;
+        }
+        return null;
+    }
+
+    // DHorizontalList hands a vertical wheel to the nearest item that has this function, so this item decides:
+    // the page keeps the wheel while it can scroll, else the row scrolls sideways. Down moves on to the next
+    // cards, which is leftwards in RTL.
+    function forwardWheel(event: var): void {
+        const page = pageBehind();
+        if (page && page.contentHeight > page.height) {
+            page[forwardName](event);
+            wheelPage = page;
+            return;
+        }
+        wheelPage = null;
+        const delta = WheelInput.sidewaysDelta(event, row.mouseWheelSpeed) * (I18n.isRtl ? -1 : 1);
+        const maxX = Math.max(row.originX, row.contentWidth - row.width + row.originX);
+        row.contentX = Math.max(row.originX, Math.min(maxX, row.contentX - delta));
+    }
+
+    function forwardWheelEnd(): void {
+        if (wheelPage)
+            wheelPage[forwardName + "End"]?.();
+        wheelPage = null;
+    }
 
     function cardAt(i: int): var {
         return singleRow ? row.itemAtIndex(i) : cards.itemAt(i);
