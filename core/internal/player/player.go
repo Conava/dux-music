@@ -254,6 +254,9 @@ type Status struct {
 	// Continuing says the queue is extended endlessly when it runs out: by
 	// the autoContinue setting, or turned on for this queue (Continue).
 	Continuing bool `json:"continuing"`
+	// Fresh says no queue was ever loaded: nothing was played or staged, so
+	// a queue that is empty now was never cleared.
+	Fresh bool `json:"fresh"`
 	// Ended says the queue played out to its end and nothing plays now.
 	Ended bool `json:"ended"`
 	// Casting says a remote (a cast device) plays the queue instead of mpv.
@@ -382,6 +385,9 @@ type Player struct {
 	queueGen uint64
 	// refeed is a restored feed queue whose feed Config.Refeed rebuilds.
 	refeed bool
+	// started: a queue was loaded at some point; kept in the state file so
+	// an emptied queue is told from one that never existed
+	started bool
 	// contMode is how this queue continues, overriding autoContinue;
 	// ContinueOff stops it. contTried is the last item a continue already
 	// found nothing after.
@@ -1853,15 +1859,21 @@ func (p *Player) Play(ctx context.Context, tracks []source.Track, start int, ori
 
 // PlayShuffled replaces the queue with tracks in shuffled order and plays.
 func (p *Player) PlayShuffled(ctx context.Context, tracks []source.Track, origin Origin) error {
-	return p.shuffled(ctx, tracks, origin, true)
+	return p.shuffled(ctx, tracks, origin, true, false)
 }
 
 // QueueShuffled is PlayShuffled that leaves the first track loaded and paused.
 func (p *Player) QueueShuffled(ctx context.Context, tracks []source.Track, origin Origin) error {
-	return p.shuffled(ctx, tracks, origin, false)
+	return p.shuffled(ctx, tracks, origin, false, false)
 }
 
-func (p *Player) shuffled(ctx context.Context, tracks []source.Track, origin Origin, play bool) error {
+// StageShuffled fills the queue like QueueShuffled but loads nothing: no
+// stream is looked up until the first Play.
+func (p *Player) StageShuffled(ctx context.Context, tracks []source.Track, origin Origin) error {
+	return p.shuffled(ctx, tracks, origin, false, true)
+}
+
+func (p *Player) shuffled(ctx context.Context, tracks []source.Track, origin Origin, play, stage bool) error {
 	if len(tracks) == 0 {
 		return errors.New("nothing to play")
 	}
@@ -1872,6 +1884,9 @@ func (p *Player) shuffled(ctx context.Context, tracks []source.Track, origin Ori
 		p.queue.SetShuffle(true)
 		p.newQueue()
 		p.queue.Replace(tracks, -1, origin)
+		if stage {
+			return p.stageQueue(ctx)
+		}
 		return p.startQueue(ctx, play)
 	})
 }
@@ -1884,6 +1899,23 @@ func (p *Player) startQueue(ctx context.Context, play bool) error {
 		p.setProp(ctx, "pause", true)
 	}
 	return p.loadCurrent(ctx, 0, play)
+}
+
+// stageQueue leaves the queue's current item selected and stopped, as a
+// restored queue is: Play loads it.
+func (p *Player) stageQueue(ctx context.Context) error {
+	p.stop(ctx)
+	p.pos = 0
+	p.publishQueue()
+	p.publishStatus()
+	p.markDirty()
+	return nil
+}
+
+// everQueued says a queue was loaded at some point, now or earlier.
+func (p *Player) everQueued() bool {
+	p.started = p.started || p.queue.Len() > 0
+	return p.started
 }
 
 // Feed hands out more tracks for a queue that grows as it plays (a shuffle
@@ -1916,15 +1948,21 @@ const (
 
 // PlayFeed starts a queue from feed and keeps topping it up.
 func (p *Player) PlayFeed(ctx context.Context, feed Feed, origin Origin) error {
-	return p.fed(ctx, feed, origin, true)
+	return p.fed(ctx, feed, origin, true, false)
 }
 
 // QueueFeed is PlayFeed that leaves the first track loaded and paused.
 func (p *Player) QueueFeed(ctx context.Context, feed Feed, origin Origin) error {
-	return p.fed(ctx, feed, origin, false)
+	return p.fed(ctx, feed, origin, false, false)
 }
 
-func (p *Player) fed(ctx context.Context, feed Feed, origin Origin, play bool) error {
+// StageFeed is QueueFeed that loads nothing: no stream is looked up until the
+// first Play.
+func (p *Player) StageFeed(ctx context.Context, feed Feed, origin Origin) error {
+	return p.fed(ctx, feed, origin, false, true)
+}
+
+func (p *Player) fed(ctx context.Context, feed Feed, origin Origin, play, stage bool) error {
 	first, err := feed.Next(ctx, feedBatch)
 	if err != nil {
 		return err
@@ -1941,6 +1979,9 @@ func (p *Player) fed(ctx context.Context, feed Feed, origin Origin, play bool) e
 		p.queue.Replace(first, -1, origin)
 		p.queue.SetShuffle(true)
 		p.feed = feed
+		if stage {
+			return p.stageQueue(ctx)
+		}
 		return p.startQueue(ctx, play)
 	})
 }
@@ -2549,6 +2590,7 @@ func (p *Player) status() Status {
 
 		Continuing: p.cfg.Continue != nil && p.continueMode() != "",
 		Ended:      p.ended,
+		Fresh:      !p.everQueued(),
 		Casting:    p.remote != nil,
 
 		Backend:        p.backend,

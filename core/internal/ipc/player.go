@@ -46,7 +46,7 @@ func RegisterPlayer(r *Registry, d *Deps) {
 		MethodSpec{Name: "player.status", Desc: "Playback state, position, volume, modes and current track", Read: true},
 		MethodSpec{Name: "player.play", Desc: "Replace the queue and play; with nothing given, resume. Files in paths whose tags can't be read are left out; the reply's skipped counts them", Params: []ParamSpec{Opt("tracks", tracksDesc), Opt("paths", pathsDesc), Opt("album", albumDesc), Opt("playlist", "library:playlistId, a server playlist"), Opt("library", listDesc), Opt("sort", "with library"), Opt("artist", "with library"), Opt("favorites", "true: every favorite track"), Opt("index", "queue index (with library or favorites: list row) to start at"), Opt("shuffle", "true: shuffle these tracks; otherwise they play in order with shuffle off"), Opt("origin", "{kind,library,id,name}: what the UI is playing (playlist, favorites, …)")}},
 		MethodSpec{Name: "player.resume", Desc: "Play the saved queue from the saved position"},
-		MethodSpec{Name: "player.shuffleFrom", Desc: "Replace the queue with shuffled tracks and play", Params: []ParamSpec{Req("from", "tracks|favorites|library|playlist"), Opt("name", "library or playlist name (or id)"), Opt("play", "false: fill the queue and stay paused")}},
+		MethodSpec{Name: "player.shuffleFrom", Desc: "Replace the queue with shuffled tracks and play", Params: []ParamSpec{Req("from", "tracks|favorites|library|playlist"), Opt("name", "library or playlist name (or id)"), Opt("play", "false: fill the queue and stay paused"), Opt("stage", "true: fill the queue and load nothing until Play")}},
 		MethodSpec{Name: "player.shuffle", Desc: "Shuffle the queue, or restore its order", Params: []ParamSpec{Req("on", "true|false")}},
 		MethodSpec{Name: "player.repeat", Desc: "Set the repeat mode", Params: []ParamSpec{Req("mode", "off|all|one")}},
 		MethodSpec{Name: "player.pause", Desc: "Pause"},
@@ -488,7 +488,12 @@ func resolveEach(ctx context.Context, deps Deps, refs []source.Ref) ([]source.Tr
 func startShuffle(ctx context.Context, pl *player.Player, sh library.Shuffle, p map[string]any) error {
 	play, given := Bool(p, "play")
 	play = play || !given
+	stage := params.BoolLoose(p, "stage")
 	switch {
+	case sh.Feed != nil && stage:
+		return pl.StageFeed(ctx, sh.Feed, sh.Origin)
+	case stage:
+		return pl.StageShuffled(ctx, sh.Tracks, sh.Origin)
 	case sh.Feed != nil && play:
 		return pl.PlayFeed(ctx, sh.Feed, sh.Origin)
 	case sh.Feed != nil:

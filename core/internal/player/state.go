@@ -28,6 +28,9 @@ type savedState struct {
 	// Continue is continuing turned on for this queue (Player.Continue).
 	Continue string    `json:"continue,omitempty"`
 	SavedAt  time.Time `json:"savedAt"`
+	// Started says a queue was loaded at some point; a file without it is
+	// from before it was kept, and counts as started.
+	Started *bool `json:"started,omitempty"`
 }
 
 func loadState(path string) (savedState, error) {
@@ -71,6 +74,7 @@ func (p *Player) restore() {
 		return
 	}
 	p.queue.Restore(st.Queue)
+	p.started = st.Started == nil || *st.Started
 	p.pos, p.savedPos = max(st.Position, 0), st.Position
 	if st.Volume >= 0 {
 		p.volume = min(st.Volume, p.opts.VolumeMax)
@@ -99,7 +103,8 @@ func (p *Player) save() {
 	}
 	p.dirty = false
 	p.savedPos = p.pos
-	st := savedState{Version: stateVersion, Queue: p.queue.State(), Position: p.pos, Volume: p.volume, Muted: p.muted,
+	started := p.everQueued()
+	st := savedState{Version: stateVersion, Started: &started, Queue: p.queue.State(), Position: p.pos, Volume: p.volume, Muted: p.muted,
 		Feed: p.feed != nil || p.refeed, Continue: p.contMode, SavedAt: time.Now()}
 	if err := writeState(p.cfg.StatePath, st); err != nil {
 		log.Warnf("save player state: %v", err)

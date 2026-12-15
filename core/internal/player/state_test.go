@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -65,4 +66,65 @@ func TestContinueOffSurvivesARestart(t *testing.T) {
 	old := New(Config{StatePath: path, Options: opts, Continue: cont})
 	old.restore()
 	assert.Equal(t, "", old.contMode)
+}
+
+type countingResolver struct {
+	pathResolver
+	n atomic.Int32
+}
+
+func (r *countingResolver) Stream(ctx context.Context, ref source.Ref) (Stream, error) {
+	r.n.Add(1)
+	return r.pathResolver.Stream(ctx, ref)
+}
+
+// A staged queue is shown and saved but loads nothing: no stream is looked up
+// until Play.
+func TestStagedQueueResolvesNoStream(t *testing.T) {
+	res := &countingResolver{pathResolver: pathResolver{"a": "/x/a.wav", "b": "/x/b.wav"}}
+	p := New(Config{Binary: os.Args[0], Socket: filepath.Join(t.TempDir(), "mpv.sock"), Resolver: res})
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	run(t, ctx, p)
+	st, err := p.Status(ctx)
+	require.NoError(t, err)
+	assert.True(t, st.Fresh)
+
+	require.NoError(t, p.StageShuffled(ctx, tracks("a", "b"), Origin{Kind: "tracks"}))
+	st, err = p.Status(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, StateStopped, st.State)
+	require.NotNil(t, st.Track)
+	assert.False(t, st.Fresh)
+	assert.Zero(t, res.n.Load(), "nothing resolved a stream")
+}
+
+// Fresh tells a queue that never existed from one that was emptied, across a
+// restart; a state file from before the flag existed counts as started.
+func TestFreshSurvivesAnEmptiedQueue(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "player-state.json")
+	p := New(Config{StatePath: path})
+	p.volume = 50
+	p.markDirty()
+	p.save()
+	r := New(Config{StatePath: path})
+	r.restore()
+	assert.True(t, r.status().Fresh, "a volume change is no queue")
+
+	r.queue.Replace(tracks("a"), 0, Origin{})
+	assert.False(t, r.status().Fresh)
+	r.queue.Clear()
+	assert.False(t, r.status().Fresh)
+	r.markDirty()
+	r.save()
+	again := New(Config{StatePath: path})
+	again.restore()
+	assert.False(t, again.status().Fresh, "an emptied queue stays emptied after a restart")
+
+	legacy := filepath.Join(dir, "legacy.json")
+	require.NoError(t, os.WriteFile(legacy, []byte(`{"version":1,"queue":{},"volume":50}`), 0o600))
+	old := New(Config{StatePath: legacy})
+	old.restore()
+	assert.False(t, old.status().Fresh)
 }

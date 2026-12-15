@@ -56,6 +56,10 @@ Singleton {
     property bool continueKnown: false
     // the queue played out to its end and nothing plays; the queue keeps its origin
     property bool ended: false
+    // no queue was ever loaded, so an empty queue is a new install's and not an emptied one
+    property bool fresh: false
+    // nothing was ever played on this device (the history is empty and has been read)
+    readonly property bool neverPlayed: StatsService.recentLoaded && StatsService.recentTracks.length === 0
 
     // "idle" | "loading" | "ready" | "none" | "instrumental" | "error"
     readonly property string lyricsState: _lyricsKey === "" || _lyricsKey === currentKey || _lyricsState === "idle" ? _lyricsState : "loading"
@@ -324,7 +328,7 @@ Singleton {
 
     // Shuffles what a view shows. Unfiltered favorites, libraries, all tracks and playlists shuffle in the
     // daemon, over everything they hold; anything else shuffles a sample of the list here.
-    // queueOnly and done apply only to a shuffle the daemon does (tracks, library, favorites, playlist): queueOnly
+    // queueOnly (true, or "stage" to load nothing) and done apply only to a shuffle the daemon does (tracks, library, favorites, playlist): queueOnly
     // fills the queue and leaves it paused, done runs once the daemon has answered, with or without a result.
     // The other branches ignore both.
     function shuffleTracks(list, context, filtered, queueOnly, done) {
@@ -348,7 +352,10 @@ Singleton {
                 params.name = ctx.id;
             else if (from === "playlist")
                 params.name = PlaylistService.playlist(ctx.id).rawId;
-            if (queueOnly === true)
+            // "stage" fills the queue and loads nothing, so no stream is looked up before Play
+            if (queueOnly === "stage")
+                params.stage = true;
+            else if (queueOnly === true)
                 params.play = false;
             DaemonBridge.request("player.shuffleFrom", params, root.startFailText, done, done);
             return;
@@ -750,6 +757,7 @@ Singleton {
         shuffle = _shuffleOn(s.shuffle);
         repeat = s.repeat ?? "off";
         ended = s.ended === true;
+        fresh = s.fresh === true;
         _applyContinuing(s);
         if (s.systemVolume !== undefined)
             SettingsService.systemVolume = s.systemVolume === true;

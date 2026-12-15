@@ -272,6 +272,92 @@ if [ -n "${YTM:-}" ]; then
     settle 1
     check "no setup card once the list shows YouTube Music" test -z "$(ask rect serviceSetupCard)"
     shot signed-in-start
+
+    # a service shelf is in its place at its final size from the first frame: with the service held back, every online
+    # shelf waits with placeholders, and nothing moves or changes height once the answers come
+    shelf_json() { # ID SHELF LAYOUT SIZE
+        printf '{"id":"%s","type":"serviceShelf","hidden":false,"placement":"auto","options":{"source":"","shelf":"%s","layout":"%s","size":"%s"}}' "$1" "$2" "$3" "$4"
+    }
+    waiting_surface="{\"zones\":{\"shelves\":[$(shelf_json w-carousel new-from-artists carousel m),$(shelf_json w-lead discover lead m),$(shelf_json w-grid mixes grid m),$(shelf_json w-list discover list m),$(shelf_json w-small mixes carousel s),{\"id\":\"w-local\",\"type\":\"recentlyAdded\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"layout\":\"carousel\",\"size\":\"s\"}}]}}"
+    # a library added anew has nothing cached, in the daemon or in the window
+    ui surface home '{"zones":{"shelves":[]}}'
+    settle 1
+    rpc libraries.remove "{\"library\":\"$(rpc libraries.list '{}' | jsonq '[l["id"] for l in d if l["kind"] == "ytmusic"][0]')\"}" >/dev/null
+    echo FEmusic >"$W/ytm/hold"
+    ticket=$(rpc libraries.importSession '{"kind":"ytmusic","cookies":"SAPISID=headless; SID=x"}' | jsonq 'd["ticket"]')
+    rpc libraries.add "{\"kind\":\"ytmusic\",\"name\":\"\",\"session\":\"$ticket\"}" >/dev/null
+    wait_until "the YouTube Music library to be added again" 30 has_ytm
+    ui forgetHomeShelves
+    ui surface home "$waiting_surface"
+    settle 1.5
+    go home
+    sleep 1
+    before=$(ask shelfGeometry)
+    fact "waiting: $(echo "$before" | tr '\n' '|')"
+    expect "waiting: every online shelf is there, in its place" "$(echo "$before" | grep -c ' waiting$')" 5
+    shot waiting-dark
+    look light m3e
+    settle 1
+    shot waiting-light
+    look dark m3e
+    rm -f "$W/ytm/hold"
+    all_filled() { [ -z "$(ask shelfGeometry | grep ' waiting$')" ] && [ "$(ask shelfGeometry | wc -l)" -ge 5 ]; }
+    wait_until "the online shelves to fill" 30 all_filled
+    settle 1.5
+    after=$(ask shelfGeometry)
+    fact "filled: $(echo "$after" | tr '\n' '|')"
+    shot waiting-filled
+    expect "filled: no shelf moved or changed height" "$(echo "$after" | awk '{print $1, $2, $3}' | tr '\n' '|')" "$(echo "$before" | awk '{print $1, $2, $3}' | tr '\n' '|')"
+    ui resetSurface home
+    settle 1.5
+
+    window_gone() { ! ask route; }
+    no_socket() { [ -z "$(ls "$XDG_RUNTIME_DIR"/dplayer*.sock 2>/dev/null)" ]; }
+    # the daemon and the window start again: nothing is cached anywhere but in the files
+    start_again() {
+        settle 3 300
+        dp quit >/dev/null 2>&1
+        wait_until "the window to quit" 20 window_gone
+        wait_until "the daemon to quit" 20 no_socket
+        dp show -c "$W/tree" >>"$W/out/show.log" 2>&1 &
+        wait_for_daemon
+        wait_until "the window" 30 ask route
+        hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
+        hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
+        settle 2
+    }
+    # a shelf that was empty last time reserves nothing at the next start, so nothing moves when the answer comes
+    touch "$W/ytm/nofollow"
+    ui surface home '{"zones":{"shelves":[]}}'
+    settle 1
+    rpc libraries.remove "{\"library\":\"$(rpc libraries.list '{}' | jsonq '[l["id"] for l in d if l["kind"] == "ytmusic"][0]')\"}" >/dev/null
+    ticket=$(rpc libraries.importSession '{"kind":"ytmusic","cookies":"SAPISID=headless; SID=x"}' | jsonq 'd["ticket"]')
+    rpc libraries.add "{\"kind\":\"ytmusic\",\"name\":\"\",\"session\":\"$ticket\"}" >/dev/null
+    wait_until "the YouTube Music library to be added once more" 30 has_ytm
+    empty_surface="{\"zones\":{\"shelves\":[$(shelf_json e-new new-from-artists carousel m),$(shelf_json e-mixes mixes carousel m),{\"id\":\"e-local\",\"type\":\"recentlyAdded\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"layout\":\"carousel\",\"size\":\"s\"}}]}}"
+    ui surface home "$empty_surface"
+    settle 1.5
+    go home
+    answered() { [ -z "$(ask shelfGeometry | grep ' waiting$')" ] && ask shelfGeometry | grep -q '^e-mixes '; }
+    wait_until "the shelves to be answered" 60 answered
+    expect "an empty shelf takes no room" "$(ask shelfGeometry | grep -c '^e-new ')" 0
+    sleep 2
+    # the daemon and the window start again with the service held back: the empty shelf reserves nothing, the other one waits
+    echo FEmusic >"$W/ytm/hold"
+    start_again
+    go home
+    sleep 1
+    first=$(ask shelfGeometry)
+    fact "restarted: $(echo "$first" | tr '\n' '|')"
+    expect "after a restart the empty shelf still takes no room" "$(echo "$first" | grep -c '^e-new ')" 0
+    check "after a restart the other shelf waits" test "$(echo "$first" | grep -c '^e-mixes .* waiting$')" -eq 1
+    rm -f "$W/ytm/hold"
+    wait_until "the shelves to fill" 60 answered
+    settle 1.5
+    expect "after the answer nothing moved" "$(ask shelfGeometry | awk '{print $1, $2, $3}' | tr '\n' '|')" "$(echo "$first" | awk '{print $1, $2, $3}' | tr '\n' '|')"
+    rm -f "$W/ytm/nofollow"
+    ui resetSurface home
+    settle 1.5
 fi
 
 # a shelf arrow lands at once with reduce motion on, and glides with it off
@@ -361,17 +447,63 @@ for n in 1 2 3; do
 done
 
 
-# Continue listening is a card from the first frame: the same height with nothing to resume and with a track loaded,
-# nothing below it moves, and a click on it shuffles every track
+# Continue listening is a card from the first frame. With nothing ever played it shows the first track of a shuffle
+# over every library, staged: nothing is loaded or played, and Home doesn't say "Continue listening". An emptied queue
+# stays empty and the card then offers Shuffle, in the same size.
+rpc history.clear '{}' >/dev/null
 ui resetSurface home
 settle 1.5
 go home
 geo() { ask shelfBoxes "$1" | head -1; }
 card() { ask rect continueCard | cut -d' ' -f2-4; }
+status_of() { rpc player.status '{}' | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["result"].get(sys.argv[1], ""))' "$1"; }
+libs_in_queue() { rpc queue.list '{}' | python3 -I -c 'import json, sys; items = json.load(sys.stdin)["result"]["items"]; print(len({(i.get("track") or i).get("library") for i in items}), len(items))'; }
+queued() { [ "$(libs_in_queue | cut -d" " -f2)" -gt 0 ]; }
+wait_until "the first track to be staged" 20 queued
+settle 1.5
 read -r _ h0 _ _ <<<"$(geo continue)"
 below0=$(geo recentlyAdded | cut -d' ' -f4)
 card0=$(card)
-check "continue: the shuffle card shows with nothing to resume" test -n "$(ask rect continueShuffle)"
+check "continue: the card shows a track, no Shuffle button" test -z "$(ask rect continueShuffle)"
+check "continue: its Play button shows" test -n "$(ask rect continuePlay)"
+expect "continue: nothing plays" "$(status_of state)" stopped
+texts() { python3 -I -c 'import json, sys; t = json.loads(sys.argv[1]); print(sum(1 for x in t if x == "Start playing"), sum(1 for x in t if x == "Continue listening"))' "$(ask props StyledText text)"; }
+read -r said_start said_continue <<<"$(texts)"
+check "continue: Home says Start playing" test "$said_start" -ge 1
+expect "continue: nothing on Home says Continue listening" "$said_continue" 0
+shot continue-first-track
+resize 520 900
+settle 1
+card_narrow=$(card)
+shot continue-first-track-narrow
+resize 1600 1000
+settle 1
+is_playing() { [ "$(status_of state)" = playing ]; }
+clickrect continuePlay
+wait_until "Play to start" 15 is_playing
+settle 2
+dp pause >/dev/null
+settle 1
+read -r _ h1 _ _ <<<"$(geo continue)"
+expect "continue: the card is as tall once it plays" "$h1" "$h0"
+expect "continue: the card's size is unchanged" "$(card)" "$card0"
+expect "continue: the shelf below stays put" "$(geo recentlyAdded | cut -d' ' -f4)" "$below0"
+expect "continue: the queue was shuffled" "$(status_of shuffle)" True
+shot continue-resume
+resize 520 900
+settle 1
+expect "continue: the stacked card is as tall" "$(card)" "$card_narrow"
+resize 1600 1000
+settle 1
+
+# a queue the user emptied stays empty, and the card offers Shuffle in the same size
+rpc queue.clear '{}' >/dev/null
+settle 2
+check "continue: with the queue emptied the card offers Shuffle" test -n "$(ask rect continueShuffle)"
+sleep 3
+expect "continue: the emptied queue is not filled again" "$(libs_in_queue | cut -d" " -f2)" 0
+expect "continue: the emptied queue is no longer fresh" "$(status_of fresh)" False
+expect "continue: the card's size is unchanged when emptied" "$(card)" "$card0"
 shot continue-shuffle
 # the count is what the shuffle draws over: every enabled library that can shuffle, a synced catalog included
 total=$(rpc libraries.list '{}' | python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d); print(sum(l.get("trackCount", 0) for l in d if l["enabled"] and "randomTracks" in l["capabilities"]))')

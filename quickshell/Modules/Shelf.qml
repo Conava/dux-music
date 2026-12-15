@@ -367,7 +367,7 @@ Column {
 
     // the header and tiles bleed into the page padding so their labels and art line up with the page title
     ShelfHeader {
-        title: root.title
+        title: root.source.type === "continue" && PlayerService.neverPlayed ? I18n.tr("Start playing", "setup welcome page button") : root.title
         seeAll: root.source.type === "continue" ? null : root.seeAll
         shuffleShown: root.shuffleable && root.items.length > (root.kind === "album" ? 0 : 1)
         carousel: carouselList.used ? carouselList : leadList.used ? leadList : null

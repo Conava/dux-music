@@ -16,6 +16,8 @@ Singleton {
     property var history: []
     property bool historyEnd: false
     property var recentTracks: []
+    // recentTracks has been read once, so an empty list is the history's
+    property bool recentLoaded: false
     property var recentAlbums: []
     // most played tracks over every library, all time; null until first used
     property var topTracks: null
@@ -101,7 +103,10 @@ Singleton {
         DaemonBridge.request("history.recent", {
             "kind": "track",
             "limit": PlayerMetrics.shelfFetchLimit
-        }, null, list => root.recentTracks = list.map(h => Catalog.track(h.track)));
+        }, null, list => {
+            root.recentTracks = list.map(h => Catalog.track(h.track));
+            root.recentLoaded = true;
+        });
         DaemonBridge.request("history.recent", {
             "kind": "album",
             "limit": PlayerMetrics.shelfFetchLimit

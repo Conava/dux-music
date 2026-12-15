@@ -11,6 +11,8 @@ Rectangle {
     id: root
     objectName: "continueCard"
 
+    // the shelf's title, which also names the card: before anything was played it is not "Continue listening"
+    readonly property string title: PlayerService.neverPlayed ? I18n.tr("Start playing", "setup welcome page button") : I18n.tr("Continue listening", "home shelf with the last queue")
     // a library page's card shuffles that library
     property string library: ""
     readonly property var track: PlayerService.current
@@ -39,6 +41,30 @@ Rectangle {
             return I18n.tr("Log in to %1 first.", "why an online service's setting is disabled, %1 is the service").arg(signedOut.name);
         return libraries.length > 0 ? I18n.tr("No tracks", "browse page empty state") : I18n.tr("Add a music folder or server.", "home empty state when no library is set up");
     }
+    // nothing was ever queued: the first track of a shuffle over every library is staged, paused and not loaded
+    property bool stageTried: false
+    // once no library is still reading its tracks, so the shuffle isn't drawn over half of them
+    readonly property bool wantsStage: library === "" && PlayerService.fresh && canShuffle && !scanning && !stageTried
+    // later: stage() sets stageTried, which wantsStage reads
+    onWantsStageChanged: Qt.callLater(stage)
+    Component.onCompleted: Qt.callLater(stage)
+    Connections {
+        target: PlayerService
+        function onFreshChanged() {
+            if (!PlayerService.fresh)
+                root.stageTried = false;
+        }
+    }
+
+    function stage() {
+        if (!wantsStage)
+            return;
+        stageTried = true;
+        PlayerService.shuffleTracks([], {
+            "type": "tracks"
+        }, false, "stage");
+    }
+
     // set by a click until the shuffle has had time to start, so a second click doesn't start another
     property bool starting: false
 
@@ -114,7 +140,7 @@ Rectangle {
     radius: Theme.cornerRadiusXL
     color: Theme.primaryContainer
     Accessible.role: Accessible.Grouping
-    Accessible.name: resuming ? I18n.tr("Continue listening", "home shelf with the last queue") : I18n.tr("Shuffle all", "tracks page action")
+    Accessible.name: resuming ? title : I18n.tr("Shuffle all", "tracks page action")
 
     MouseArea {
         anchors.fill: parent
@@ -175,7 +201,7 @@ Rectangle {
                             return I18n.tr("All libraries", "library filter chip");
                         const label = UiConfig.contextLabel(PlayerService.playContext);
                         if (label === "")
-                            return I18n.tr("Continue listening", "home shelf with the last queue");
+                            return root.title;
                         return PlayerService.queueEdited ? I18n.tr("%1 · edited queue", "continue listening context, the queue was changed with play next or reordering").arg(label) : label;
                     }
                     font.pixelSize: Theme.fontSizeSmall
@@ -241,6 +267,7 @@ Rectangle {
                         topPadding: Theme.spacingXS
 
                         DButton {
+                            objectName: "continuePlay"
                             text: PlayerService.playing ? I18n.tr("Pause", "transport button") : I18n.tr("Play", "button that starts playback")
                             // the other label's width too, so the button doesn't resize when it switches
                             reserveText: PlayerService.playing ? I18n.tr("Play", "button that starts playback") : I18n.tr("Pause", "transport button")
