@@ -1,7 +1,7 @@
 .pragma library
 
-// Rules of the first-run setup: when it shows, which steps can be reached, and how the Appearance choice maps
-// to the stored style keys. Pure; the window reads and writes the settings.
+// Rules of the first-run setup: when it shows, which steps can be reached, how the Appearance choice maps
+// to the stored style keys, and what the Interface step's miniature shows. Pure; the window reads and writes the settings.
 
 const steps = ["libraries", "pages", "appearance", "dependencies", "playback"];
 
@@ -49,4 +49,66 @@ function stylePatch(detected, style, mode, colorScheme) {
     if (custom && colorScheme === "")
         patch.colorScheme = "stock";
     return patch;
+}
+
+// How many pages the Interface step lets stay on at once; Settings has no such cap.
+const pageCap = 7;
+
+// The navigation's pages that are on: a page entry that isn't hidden or is locked on, and that the app can offer.
+// A layout may already hold more than the cap (a service pins its own page), so this is the true count.
+function shownPages(entries, isAvailable, isLocked) {
+    return entries.filter(e => e.kind === "page" && isAvailable(e.target) && (!e.hidden || isLocked(e.target))).length;
+}
+
+function pagesLeft(shown) {
+    return Math.max(0, pageCap - shown);
+}
+
+// How a Home shelf draws in the miniature: search, card, rows, ranked, chips, round or tiles.
+function shelfLook(type, serviceShelf) {
+    switch (type) {
+    case "search":
+        return "search";
+    case "continue":
+        return "card";
+    case "favoriteTracks":
+    case "recentTracks":
+        return "rows";
+    case "mostPlayed":
+        return "ranked";
+    case "genreChips":
+        return "chips";
+    case "serviceShelf":
+        return serviceShelf === "new-from-artists" ? "round" : "tiles";
+    }
+    return "tiles";
+}
+
+// Makes a ListModel hold `items` (objects with a unique `key`) with the fewest edits, so a view's transitions run
+// for what changed: rows gone are removed, rows out of place move, new rows are inserted and kept rows are
+// rewritten only when a field differs.
+function syncList(model, items) {
+    const wanted = items.map(item => item.key);
+    for (let i = model.count - 1; i >= 0; i--) {
+        if (wanted.indexOf(model.get(i).key) < 0)
+            model.remove(i);
+    }
+    items.forEach((item, i) => {
+        let at = i;
+        if (!(i < model.count && model.get(i).key === item.key)) {
+            at = -1;
+            for (let j = i + 1; j < model.count && at < 0; j++) {
+                if (model.get(j).key === item.key)
+                    at = j;
+            }
+            if (at < 0) {
+                model.insert(i, item);
+                return;
+            }
+            model.move(at, i, 1);
+        }
+        const row = model.get(i);
+        if (Object.keys(item).some(f => row[f] !== item[f]))
+            model.set(i, item);
+    });
 }

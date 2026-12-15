@@ -310,7 +310,7 @@
   {
     "term": "%1 of %2",
     "translation": "",
-    "context": "browse page count on a filtered page, %2 is the whole count with its noun: 312 of 1105 tracks | offline rule progress: cached of all, %2 is a track count | storage usage: used of limit",
+    "context": "browse page count on a filtered page, %2 is the whole count with its noun: 312 of 1105 tracks | offline rule progress: cached of all, %2 is a track count | setup: how many pages are on of the most that can be | storage usage: used of limit",
     "reference": "",
     "comment": ""
   },
@@ -3976,6 +3976,13 @@
     "comment": ""
   },
   {
+    "term": "Home is hidden",
+    "translation": "",
+    "context": "setup: the miniature of the app says its Home page is switched off",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Home page shelves",
     "translation": "",
     "context": "setup: section of the switches for the shelves on Home",
@@ -7294,13 +7301,6 @@
     "comment": ""
   },
   {
-    "term": "Shelf",
-    "translation": "",
-    "context": "setup: the word under the picture of a row of picks on Home",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Shelves",
     "translation": "",
     "context": "home zone",
@@ -8508,6 +8508,13 @@
     "term": "Turn off",
     "translation": "",
     "context": "sleep timer action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Turn off a page first.",
+    "translation": "",
+    "context": "why a page can't be turned on while as many pages as the step allows are on",
     "reference": "",
     "comment": ""
   },

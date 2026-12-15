@@ -5,6 +5,10 @@ import qs.Common
 Column {
     // wide enough for two columns of facts
     readonly property bool wide: width >= PlayerMetrics.setupTwoColumnWidth
+    // the column width the step asks for, 0 for the setup's own; the host narrows it to fit the window
+    property real wantedWidth: 0
+    // the height of the window area the step has; a step that scrolls inside itself fills it
+    property real viewportHeight: 0
 
     spacing: Theme.spacingL
 

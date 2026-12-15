@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Common/Setup.js"), "utf8").replace(".pragma library", "");
-const S = new Function(source + "; return { steps, wanted, reachable, styleOf, stylePatch };")();
+const S = new Function(source + "; return { steps, wanted, reachable, styleOf, stylePatch, pageCap, shownPages, pagesLeft, shelfLook, syncList };")();
 
 assert.deepStrictEqual(S.steps, ["libraries", "pages", "appearance", "dependencies", "playback"]);
 
@@ -58,3 +58,61 @@ for (const detected of [true, false])
             const back = S.styleOf(detected, follow, patch.styleGroups || {}, patch.themeMode || "auto");
             assert.deepStrictEqual(back, { style, mode }, JSON.stringify([detected, style, mode]));
         }
+
+// the Interface step's cap counts the pages that are on, the locked Search among them, and never the unavailable
+const page = (target, hidden) => ({ kind: "page", target, hidden });
+const entries = [page("home", false), page("tracks", true), page("search", true), page("explore", false), { kind: "playlist", target: "p1", hidden: false }];
+for (const [available, locked, want] of [
+    [() => true, () => false, 2],
+    [t => t !== "explore", () => false, 1],
+    [() => true, t => t === "search", 3]
+])
+    assert.strictEqual(S.shownPages(entries, available, locked), want);
+assert.strictEqual(S.pageCap, 7);
+// at the cap or above it nothing more can be turned on, and the true count stays whole
+for (const [shown, left] of [[0, 7], [6, 1], [7, 0], [8, 0], [12, 0]])
+    assert.strictEqual(S.pagesLeft(shown), left, `pagesLeft ${shown}`);
+
+// how a shelf draws in the miniature
+for (const [type, service, want] of [
+    ["search", "", "search"], ["continue", "", "card"], ["favoriteTracks", "", "rows"], ["recentTracks", "", "rows"],
+    ["mostPlayed", "", "ranked"], ["genreChips", "", "chips"], ["randomAlbums", "", "tiles"], ["playlist", "", "tiles"],
+    ["serviceShelf", "new-from-artists", "round"], ["serviceShelf", "mixes", "tiles"], ["nonsense", "", "tiles"]
+])
+    assert.strictEqual(S.shelfLook(type, service), want, `${type} ${service}`);
+
+// syncList turns a list model into the wanted keyed items with the fewest edits: kept rows stay, a switched on
+// row goes to its place, a reorder moves instead of rebuilding
+class FakeModel {
+    constructor(items) { this.rows = items.slice(); this.log = []; }
+    get count() { return this.rows.length; }
+    get(i) { return this.rows[i]; }
+    set(i, o) { this.rows[i] = o; this.log.push(["set", i]); }
+    insert(i, o) { this.rows.splice(i, 0, o); this.log.push(["insert", o.key]); }
+    remove(i) { this.log.push(["remove", this.rows[i].key]); this.rows.splice(i, 1); }
+    move(from, to) { this.rows.splice(to, 0, this.rows.splice(from, 1)[0]); this.log.push(["move", this.rows[to].key]); }
+}
+const k = (...keys) => keys.map(key => ({ key, label: key }));
+const keysOf = m => m.rows.map(r => r.key).join("");
+for (const [from, to, edits] of [
+    ["abc", "abc", []],
+    ["abc", "ac", [["remove", "b"]]],
+    ["ac", "abc", [["insert", "b"]]],
+    ["abc", "bca", [["move", "b"], ["move", "c"]]],
+    ["abc", "cba", [["move", "c"], ["move", "b"]]],
+    ["", "ab", [["insert", "a"], ["insert", "b"]]],
+    ["ab", "", [["remove", "b"], ["remove", "a"]]],
+    ["abc", "xbz", [["remove", "c"], ["remove", "a"], ["insert", "x"], ["insert", "z"]]]
+]) {
+    const m = new FakeModel(k(...from));
+    S.syncList(m, k(...to));
+    assert.strictEqual(keysOf(m), to, `syncList ${from} -> ${to}`);
+    assert.deepStrictEqual(m.log.filter(e => e[0] !== "set"), edits, `syncList edits ${from} -> ${to}`);
+}
+// a changed field of a kept row is written
+{
+    const m = new FakeModel(k("a", "b"));
+    S.syncList(m, [{ key: "a", label: "a" }, { key: "b", label: "B" }]);
+    assert.strictEqual(m.rows[1].label, "B");
+    assert.deepStrictEqual(m.log, [["set", 1]]);
+}

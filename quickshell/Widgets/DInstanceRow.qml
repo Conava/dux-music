@@ -30,10 +30,14 @@ DListItem {
     property alias actions: extra.data
     // the title and icon in the supporting color: hidden, or not available in this version
     property bool dimmed: hidden
+    // shows the subtitle, not "Hidden", on a hidden row: the reason it can't be shown
+    property bool keepSubtitle: false
 
     readonly property bool dragging: (view?.draggingIndex ?? -1) === index
     readonly property int position: view?.order.indexOf(index) ?? -1
-    readonly property string shownSubtitle: warning !== "" ? warning : hidden ? I18n.tr("Hidden", "element in an editor, hidden but kept in its place") : subtitle
+    // the pointer is over the row or the keyboard is on it or its buttons
+    readonly property bool attended: hovered || activeFocus || eye.activeFocus || remove.activeFocus
+    readonly property string shownSubtitle: warning !== "" ? warning : hidden && !(keepSubtitle && subtitle !== "") ? I18n.tr("Hidden", "element in an editor, hidden but kept in its place") : subtitle
     readonly property color titleColor: dimmed && enabled && !isSelected ? supportingContentColor : contentColor
 
     signal optionsRequested

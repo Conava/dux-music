@@ -265,8 +265,8 @@ Singleton {
     readonly property int fullBlurSourceSize: 128
     readonly property int fullBlurMax: 64
     readonly property real fullBlurScrimAlpha: 0.45
-    // the first-run setup: its column's width, how far a step slides in, the mode cards' preview, the Pages
-    // explainers' pictures and the welcome page's orb, cover tiles and ring growth
+    // the first-run setup: its column's width, how far a step slides in, the mode cards' preview, the Interface
+    // step's miniature and the welcome page's orb, cover tiles and ring growth
     readonly property real setupWidth: 720
     readonly property real setupStepShift: Theme.spacingXL
     // a step's width from which its list of facts runs in two columns
@@ -282,8 +282,27 @@ Singleton {
     readonly property real themePillHeight: 20
     readonly property real themeStripHeight: 12
     readonly property real themeRowStripHeight: 10
-    readonly property real explainerWidth: 240
-    readonly property real explainerHeight: 150
+    // the Interface step: its width, the window width from which the lists and the miniature sit side by side, and
+    // the miniature's own small scale. A stacked miniature leaves out the title and the bar and shrinks its rows.
+    readonly property real setupSplitWidth: 1100
+    readonly property real setupSplitMinWidth: 880
+    readonly property real previewWidth: 400
+    readonly property real previewHeight: 448
+    readonly property real previewHeightStacked: 216
+    readonly property real previewStackedScale: 0.8
+    readonly property real previewTitleHeight: 18
+    readonly property real previewBarHeight: 30
+    readonly property real previewRailWidth: 112
+    readonly property real previewEntryHeight: 26
+    readonly property real previewIconSize: 14
+    readonly property real previewTileSize: 38
+    readonly property real previewCoverSize: 14
+    readonly property real previewCardSize: 40
+    readonly property real previewLineHeight: 4
+    readonly property int previewTiles: 8
+    readonly property real previewLabelSize: Math.round(Theme.fontScale * 11)
+    readonly property real previewShelfSize: Math.round(Theme.fontScale * 10)
+    readonly property real previewHeadingSize: Math.round(Theme.fontScale * 13)
     readonly property real welcomeOrbSize: 96
     readonly property real welcomeCoverSize: 64
     readonly property real welcomeRingScale: 2

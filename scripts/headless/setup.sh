@@ -2,13 +2,15 @@
 # headless-timeout: 300
 # The first-run setup from a window with no library, against the real daemon, a generated music folder and the fake
 # YouTube Music: with a Dux Shell detected, Style on Appearance; no app, Next disabled and keys that do nothing; a
-# music folder; YouTube Music signed in with the clipboard, removed and added again; the Interface lists in the rail's and
-# Home's order, reordered by Ctrl+Down and by dragging a handle, and their switches reaching the
-# layout; Appearance, Dependencies and Playback against the daemon's answers; the stepper; Finish into Start playing
-# (the shuffled library queued and paused, Home complete on the first reading); no setup after a restart; the setup
-# again once every library is gone, YouTube Music added without an account there (Home's service shelves off with the
-# reason), ending in More settings; every fixed step fitting the window's default size without
-# a scroll bar while the Interface list scrolls under a fixed title; no QML warning and no cookie in any log. Needs YTM=1; run it with both backends (DPLAYER_BACKEND=builtin).
+# music folder; YouTube Music signed in with the clipboard, removed and added again; the Interface lists in the rail's
+# and Home's order, reordered by Ctrl+Down and by dragging a handle, and their switches reaching the layout; the
+# miniature of the app following them, marking the row under the pointer and stacking above the lists on a narrow
+# window; the cap of seven pages; Appearance, Dependencies and Playback against the daemon's answers; the stepper;
+# Finish into Start playing (the shuffled library queued and paused, Home complete on the first reading); no setup
+# after a restart; the setup again once every library is gone, YouTube Music added without an account there (Home's
+# service shelves off with the reason), ending in More settings; every step fitting the window's default size without
+# a scroll bar while the Interface lists scroll under a fixed title and miniature; no QML warning and no cookie in any
+# log. Needs YTM=1; run it with both backends (DPLAYER_BACKEND=builtin).
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -43,6 +45,7 @@ shown() { [ -n "$(ask rect "$1")" ]; }
 # the fifth field of ask rect: whether the item is enabled
 enabled() { ask rect "$1" | awk '{print $5}'; }
 prop() { ask objectProp "$1" "$2"; }
+objectText() { ask objectText "$1" | tr -d '\n'; }
 # a list row's switch is its eye (switchedOn), the card's own row has `checked`
 checked() { prop "$1" "$([[ $1 == catalogSearch ]] && echo checked || echo switchedOn)"; }
 replay_gain() { rpc settings.get '{}' | jsonq 'd["settings"]["replayGainMode"]'; }
@@ -72,6 +75,17 @@ size_window() {
 fits() {
     awk -v c="$(prop setupBody contentHeight)" -v h="$(prop setupBody height)" 'BEGIN { print (c <= h + 1 ? "fits" : "overflows by " c - h) }'
 }
+# hover NAME: the pointer on the middle of the item
+hover() {
+    local x y w h wx wy
+    read -r x y w h _ < <(ask rect "$1")
+    read -r wx wy < <(winat)
+    pointer m "$((wx + x + w / 2 - 2))" "$((wy + y + h / 2))"
+    sleep 0.1
+    pointer m "$((wx + x + w / 2))" "$((wy + y + h / 2))"
+}
+# resize_window WIDTH HEIGHT: the floating window at that size
+resize_window() { hyprctl dispatch "hl.dsp.window.resize({x=$1,y=$2})" >/dev/null; }
 # restart_window: the window alone; the daemon and its libraries stay
 restart_window() {
     qs kill -p "$W/tree" >/dev/null
@@ -313,18 +327,61 @@ fact "the Pages list starts in the rail's default order" "$(nav_order)" "page:ho
 wait_until "the first page row to hold the focus" 10 is true ask_focus page-home
 wtype -M ctrl -k Down -m ctrl
 wait_until "Home to move below Playlists" 10 is "page:playlists page:home page:favorites" nav_order
-# the title stays put while the list scrolls under it
+# the title and the miniature stay put while the lists scroll
 heading_before=$(ask rect setupHeading)
+preview_before=$(ask rect interfacePreview)
+fact "the Interface step fits the default window" "$(fits)" fits
 ask reveal catalogSearch >/dev/null
 settle 0.5 150
-fact "the Interface list scrolls" "$([ "$(prop setupBody contentY | cut -d. -f1)" -gt 0 ] && echo yes || echo no)" yes
+fact "the Interface list scrolls" "$([ "$(prop interfaceLists contentY | cut -d. -f1)" -gt 0 ] && echo yes || echo no)" yes
 fact "the title stays while the list scrolls" "$(ask rect setupHeading)" "$heading_before"
+fact "the miniature stays while the list scrolls" "$(ask rect interfacePreview)" "$preview_before"
+shot pages-scrolled
+ask reveal page-home >/dev/null
+settle 0.5 150
+# the miniature draws the rail and Home as they will be, Settings at the rail's bottom
+preview_shelves() { ask previewKeys previewHome | tr ' ' '\n' | sed 's/^shelf://' | paste -sd' '; }
+fact "the miniature's rail is the navigation" "$(ask previewKeys previewRail)" "$(ask navEntries)"
+fact "the miniature's Home is Home's shelves" "$(preview_shelves)" "$(ask homeShelves)"
+fact "the miniature has Settings at the rail's bottom" "$(yes_no shown previewSettings)" yes
+fact "the miniature is no focus stop" "$(prop interfacePreview enabled)" false
+# the cap: every page the layout holds counts, and nothing more can be turned on at it
+fact "the pages start at the cap" "$(objectText pageCount)" "7 of 7"
+fact "a page that is off can't be turned on at the cap" "$(switchable page-history)" false
+fact "and says to turn one off first" "$(prop page-history subtitle | tr -d '"\n')" "Turn off a page first."
+fact "a page that is on can still be turned off" "$(switchable page-tracks)" true
+toggle page-tracks
+fact "turning one off lowers the count" "$(objectText pageCount)" "6 of 7"
+fact "Tracks leaves the miniature's rail" "$(ask previewKeys previewRail | tr ' ' '\n' | grep -c '^page:tracks$')" 0
+fact "the switched off pages can be turned on again" "$(switchable page-history)" true
 for n in page-explore serviceShelf-mixes serviceShelf-discover serviceShelf-new-from-artists catalogSearch; do
     fact "$n is enabled" "$(switchable "$n")" true
     fact "$n is on" "$(checked "$n")" true
 done
 toggle page-history
 fact "History reaches the navigation" "$(yes_no has_nav page:history)" yes
+fact "and the miniature's rail" "$(ask previewKeys previewRail | tr ' ' '\n' | grep -c '^page:history$')" 1
+fact "the count is at the cap again" "$(objectText pageCount) $(switchable page-tracks)" "7 of 7 false"
+# a layout can already hold more pages than the cap (a service pins its own): none is switched off, the count is
+# true and nothing more can be turned on until it is under the cap again
+ui pinPage genres
+wait_until "the count above the cap" 5 is "8 of 7" objectText pageCount
+fact "a page above the cap stays on" "$(yes_no has_nav page:genres)" yes
+fact "and the pages that were on" "$(ask navEntries | tr ' ' '\n' | grep -c '^page:')" 8
+fact "no page that is off can be turned on above the cap" "$(switchable page-stats)" false
+toggle page-genres
+fact "back at the cap nothing more can be turned on" "$(objectText pageCount) $(switchable page-stats)" "7 of 7 false"
+hover page-albums
+wait_until "the miniature to mark Albums" 5 is '"page:albums"' prop interfacePreview marked
+fact "the row under the pointer marks its entry in the miniature" "$(prop interfacePreview marked)" '"page:albums"'
+shot pages-marked
+pointer m 5 5
+wait_until "the mark to go" 5 is '""' prop interfacePreview marked
+ask reveal shelf-recentlyAdded >/dev/null
+settle 0.5 150
+hover shelf-recentlyAdded
+wait_until "the miniature to mark Recently added" 5 is '"shelf:recentlyAdded"' prop interfacePreview marked
+pointer m 5 5
 toggle shelf-randomAlbums
 fact "Random albums leaves Home" "$(yes_no has_shelf randomAlbums)" no
 toggle serviceShelf-mixes
@@ -342,11 +399,16 @@ done
 fact "one page stays on" "$(echo $locked | wc -w)" 1
 fact "and it is locked" "$(switchable "page-${locked# }")" false
 shot pages-one-left
+home_dim() { awk -v o="$(prop previewHome opacity)" 'BEGIN { print (o < 0.5 ? "dim" : "lit") }'; }
+wait_until "the miniature's Home to dim" 5 is dim home_dim
+fact "the miniature says Home is hidden" "$(ask mainShown "Home is hidden" | awk '{print ($1 >= 1) ? "yes" : "no"}')" yes
+shot pages-home-off
 # back to a normal navigation: Home and History
 for t in home history; do
     [ "$(checked "page-$t" | tr -d '\n')" = true ] || toggle "page-$t"
 done
 fact "Home and History are shown" "$(yes_no has_nav page:home) $(yes_no has_nav page:history)" "yes yes"
+wait_until "the miniature's Home to light up" 5 is lit home_dim
 # a page that was switched off kept its place: switched on again, Playlists sits where the keys put it, before Home
 toggle page-playlists
 fact "a switched off page keeps its place" "$(nav_order | cut -d' ' -f1-2)" "page:playlists page:home"
@@ -368,6 +430,32 @@ fact "dragging Continue listening below Favorites reorders Home" "$(shelf_head)"
 shot pages-dragged
 dragged_nav=$(ask navEntries)
 dragged_home=$(ask homeShelves)
+fact "the miniature follows the dragged pages" "$(ask previewKeys previewRail)" "$dragged_nav"
+fact "and the dragged shelves" "$(preview_shelves)" "$dragged_home"
+
+# a window below the split width puts the miniature above the lists, and the lists scroll under it
+ui pref themeMode '"light"'
+settle 1
+shot pages-light
+resize_window 700 "$(ask defaultSize | cut -d' ' -f2)"
+settle 1.5
+fact "a narrow window stacks the miniature" "$(prop interfacePreview stacked)" true
+read -r _ py _ ph _ < <(ask rect interfacePreview)
+read -r _ ly _ _ _ < <(ask rect interfaceLists)
+fact "above the lists" "$([ "$ly" -ge $((py + ph)) ] && echo yes || echo no)" yes
+fact "the stacked step fits" "$(fits)" fits
+shot pages-narrow-light
+stacked_before=$(ask rect interfacePreview)
+ask reveal catalogSearch >/dev/null
+settle 0.5 150
+fact "the stacked miniature stays while the list scrolls" "$(ask rect interfacePreview)" "$stacked_before"
+ui pref themeMode '"dark"'
+settle 1
+shot pages-narrow-dark
+ui pref themeMode '"auto"'
+resize_window $(ask defaultSize)
+settle 1.5
+fact "a wide window puts it beside the lists again" "$(prop interfacePreview stacked)" false
 
 # 7. Appearance without a shell
 next_to 2

@@ -495,6 +495,10 @@ cat >>"$W/tree/shell.qml" <<'Q'
             else
                 UiConfig.pin("playlist", id, "Pinned");
         }
+        // shows a page in the navigation, as a service that pins its own page does
+        function pinPage(page: string): void {
+            UiConfig.pin("page", page);
+        }
         function deletePlaylist(id: string): void {
             Router.deletePlaylist(id);
         }
@@ -1461,16 +1465,31 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function catalogSearch(): int {
             return UiConfig.catalogSearchShown() ? 1 : 0;
         }
-        // scrolls the setup's body so the item with that objectName shows in the middle of it; 1 when it did
+        // scrolls the view that holds the item with that objectName in the setup's body (the body itself, or a step's
+        // own list) so the item shows in the middle of it; 1 when it did
         function reveal(objectName: string): int {
             const main = frameProbe.window().contentItem;
             const body = frameProbe.firstIn(main, i => i.objectName === "setupBody");
             const hit = body ? frameProbe.firstIn(body.contentItem, i => i.visible && i.objectName === objectName) : null;
             if (!hit)
                 return 0;
-            const p = hit.mapToItem(body.contentItem, 0, 0);
-            body.contentY = Math.max(0, Math.min(p.y - (body.height - hit.height) / 2, body.contentHeight - body.height));
+            let view = hit.parent;
+            while (view && (view.contentY === undefined || view.contentHeight === undefined))
+                view = view.parent;
+            if (!view)
+                return 0;
+            const p = hit.mapToItem(view.contentItem, 0, 0);
+            view.contentY = Math.max(0, Math.min(p.y - (view.height - hit.height) / 2, view.contentHeight - view.height));
             return 1;
+        }
+        // the keys of the rows of the Interface step's miniature list with that objectName ("previewRail" or
+        // "previewHome"), space-separated, in order
+        function previewKeys(objectName: string): string {
+            const list = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.objectName === objectName);
+            const keys = [];
+            for (let i = 0; list && i < list.model.count; i++)
+                keys.push(list.model.get(i).key);
+            return keys.join(" ");
         }
         // the main window's size on a fresh start, "WIDTH HEIGHT"
         function defaultSize(): string {

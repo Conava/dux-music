@@ -25,6 +25,8 @@ FocusScope {
     readonly property bool compact: width < PlayerMetrics.compactBreakpoint
     readonly property bool last: step === Setup.steps.length - 1
     readonly property real columnWidth: Math.min(PlayerMetrics.setupWidth, width - 2 * PlayerMetrics.pagePadding)
+    // the shown step's title and body take the width the step asks for; the stepper and footer keep the column
+    readonly property real stageWidth: Math.min((stepLoader.item as SetupStep)?.wantedWidth || PlayerMetrics.setupWidth, width - 2 * PlayerMetrics.pagePadding)
     readonly property bool canNext: Setup.reachable(step, step + 1, libraryCount) || last
     readonly property bool blocked: step === 0 && libraryCount === 0
     readonly property var labels: [I18n.tr("Libraries", "the music libraries: page, settings tab, section"), I18n.tr("Interface", "setup step: which pages and Home shelves show"), I18n.tr("Appearance", "settings sidebar tab label"), I18n.tr("Dependencies", "setup step: the programs the player can use"), I18n.tr("Playback", "settings sidebar tab label")]
@@ -125,7 +127,7 @@ FocusScope {
             anchors.top: stepper.bottom
             anchors.topMargin: Theme.spacingL
             anchors.horizontalCenter: parent.horizontalCenter
-            width: root.columnWidth
+            width: root.stageWidth
             text: root.labels[root.shown]
             font.pixelSize: Theme.fontSizeXXLarge
             font.weight: Font.Medium
@@ -156,7 +158,7 @@ FocusScope {
                 // how far the entering step still is from its place
                 property real shift: 0
                 x: (body.width - width) / 2
-                width: root.columnWidth
+                width: root.stageWidth
                 height: stepLoader.height
                 transform: Translate {
                     x: stage.shift
@@ -166,6 +168,14 @@ FocusScope {
                     id: stepLoader
                     width: parent.width
                     sourceComponent: root.parts[root.shown]
+                }
+
+                Binding {
+                    target: stepLoader.item
+                    property: "viewportHeight"
+                    value: body.height - Theme.spacingM
+                    when: stepLoader.item !== null
+                    restoreMode: Binding.RestoreNone
                 }
             }
         }
