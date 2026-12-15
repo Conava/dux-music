@@ -102,23 +102,29 @@ ui navStyle bar
 ui surface home '{"zones":{"shelves":[{"id":"added","type":"recentlyAdded","hidden":false,"placement":"auto","options":{"layout":"grid","size":"m"}},{"id":"mostplayed","type":"mostPlayed","hidden":false,"placement":"auto","options":{"layout":"list","size":"m"}},{"id":"playlists","type":"playlists","hidden":false,"placement":"auto","options":{"layout":"carousel","size":"m"}}]}}'
 go home
 cap home-custom
-ui resetSurface home
+# the default Home without its service shelves, whose YouTube Music setup card shows while no such library exists
+ui surface home '{"zones":{"shelves":[{"id":"continue","type":"continue","hidden":false,"placement":"auto","options":{"layout":"carousel","size":"m"}},{"id":"favorites","type":"favoriteTracks","hidden":false,"placement":"auto","options":{"layout":"list","size":"s"}}]}}'
 ui navStyle auto
 
 # 3. Bottom bar and side panel in both styles, side by side
 tmp=$W/out/bars
 mkdir -p "$tmp"
+dock_is() { [ "$(ask dockState | tr -d '\n')" = "$1" ]; }
+# the bar's dock button moves Now playing between the bottom bar and the side panel
+dock() {
+    dock_is "$1" || ui element dock bar
+    wait_until "the dock to show $1" 10 dock_is "$1"
+}
 look dark bento
-ui setStyle start bar
 go home
+dock "bar false"
 cap bar-bento main "$tmp"
-ui setStyle start side
+dock "side true"
 cap side-bento main "$tmp"
 look dark m3e
 cap side-material main "$tmp"
-ui setStyle start bar
+dock "bar false"
 cap bar-material main "$tmp"
-ui setStyle start bar
 montage -background '#1d1b24' -fill '#e6e1ec' -font Adwaita-Sans -pointsize 30 -tile 2x2 -geometry 1000x625+20+20 \
     -label 'Bento, bottom bar' "$tmp/bar-bento.png" -label 'Material, bottom bar' "$tmp/bar-material.png" \
     -label 'Bento, side panel' "$tmp/side-bento.png" -label 'Material, side panel' "$tmp/side-material.png" "$docs/bars.png"
