@@ -298,6 +298,10 @@ Singleton {
         switch (code) {
         case "serverUnreachable":
             return I18n.tr("Server unreachable", "why a server library or its tracks can't be used");
+        case "rateLimited":
+            return I18n.tr("The service is limiting requests. Try again later.", "why an online library's page can't load");
+        case "noTracks":
+            return I18n.tr("The service sent no tracks", "why a playlist of an online library can't load");
         case "streamRefused":
             return I18n.tr("Couldn't play this track", "why a track can't play");
         case "needsYtDlp":

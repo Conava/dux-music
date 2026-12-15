@@ -37,6 +37,7 @@ type coreServer struct {
 	account []byte
 	assets  map[string][]byte // plain files by path, such as covers
 	moved   map[string]string // redirects by path
+	stall   string            // a continuation token that gets no answer
 	hits    []string
 }
 
@@ -54,6 +55,10 @@ func (s *coreServer) serve(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
 	_ = json.Unmarshal(raw, &body)
 	str := func(k string) string { v, _ := body[k].(string); return v }
+	if s.stall != "" && str("continuation") == s.stall {
+		<-r.Context().Done()
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !strings.HasPrefix(r.URL.Path, "/youtubei/") {

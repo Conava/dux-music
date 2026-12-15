@@ -157,6 +157,8 @@ type Playlist struct {
 	ReadOnly   bool    `json:"readOnly"`
 	CoverID    string  `json:"coverId,omitempty"`
 	Tracks     []Track `json:"tracks,omitempty"`
+	// Partial says the service stopped answering before the last page.
+	Partial bool `json:"partial,omitempty"`
 }
 
 type SearchResult struct {

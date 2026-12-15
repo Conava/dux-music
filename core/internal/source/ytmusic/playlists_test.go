@@ -1,13 +1,18 @@
 package ytmusic
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-player/core/internal/source"
 )
 
 const (
@@ -103,4 +108,111 @@ func TestPlaylistsListSkipsLikedMusicAndMarksOwnOnesEditable(t *testing.T) {
 	assert.Equal(t, coreSavedPlaylistID, got[1].ID)
 	assert.True(t, got[1].ReadOnly)
 	assert.Equal(t, "Somebody Else", got[1].Owner)
+}
+
+const (
+	coreMixID    = "RDTMAK5uy_x_4NE4ffURndRzU1M0hhti9zZk06KeKvR"
+	coreMixToken = "CONT-discover-mix-1"
+)
+
+// coreMixPages serves the recorded mix and n pages of 60 songs after it, each
+// naming the next one.
+func coreMixPages(t *testing.T, srv *coreServer, id string, n int) {
+	t.Helper()
+	srv.browse["VL"+id] = coreFixture(t, "discover-mix.json")
+	var row string
+	coreEdit(t, coreFixture(t, "discover-mix.json"), func(root map[string]any) {
+		raw, err := json.Marshal(corePath(t, root, "contents", "twoColumnBrowseResultsRenderer", "secondaryContents", "sectionListRenderer", "contents", 0, "musicPlaylistShelfRenderer", "contents", 0))
+		require.NoError(t, err)
+		row = string(raw)
+	})
+	video := coreVideoIDs.FindStringSubmatch(row)[1]
+	token := coreMixToken
+	for page := range n {
+		rows := make([]string, 60)
+		for i := range rows {
+			rows[i] = strings.ReplaceAll(row, video, fmt.Sprintf("mix%04d%04d", page, i))
+		}
+		next := fmt.Sprintf("CONT-mix-%d", page)
+		srv.cont[token] = coreWithLoggedIn(`{"onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":[` + strings.Join(rows, ",") +
+			`,{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"` + next + `"}}}}]}}]}`)
+		token = next
+	}
+}
+
+func TestAMixWithoutAnEndStopsAtItsFirstHundredTracks(t *testing.T) {
+	t.Parallel()
+	srv := newCoreServer(t)
+	coreMixPages(t, srv, coreMixID, 4)
+	src := coreSource(t, srv)
+
+	mix, err := src.CatalogPlaylist(coreCtx(t), coreMixID)
+	require.NoError(t, err)
+	assert.Equal(t, "Discover Mix", mix.Name)
+	assert.Equal(t, "YouTube Music", mix.Owner)
+	assert.Contains(t, mix.CoverID, "/image/mixart")
+	assert.True(t, mix.ReadOnly)
+	assert.False(t, mix.Partial)
+	assert.Len(t, mix.Tracks, 100)
+	assert.Equal(t, 2, srv.count("continue:"), "no page after the hundredth track")
+}
+
+func TestAnEditorialPlaylistIsReadToItsEnd(t *testing.T) {
+	t.Parallel()
+	const id = "RDCLAK5uy_k8d0XHQgAWWSZe7l7tUp0xLmEV_ncPxck"
+	srv := newCoreServer(t)
+	coreMixPages(t, srv, id, 2)
+	srv.cont["CONT-mix-1"] = coreWithLoggedIn(`{"onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":[]}}]}`)
+	src := coreSource(t, srv)
+
+	pl, err := src.CatalogPlaylist(coreCtx(t), id)
+	require.NoError(t, err)
+	assert.Len(t, pl.Tracks, 125)
+}
+
+func TestAPlaylistPageShowsWhatLoadedWhenALaterPageFails(t *testing.T) {
+	t.Parallel()
+	for name, stall := range map[string]string{"refused": "", "stalled": coreMixToken} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			srv := newCoreServer(t)
+			srv.stall = stall
+			coreMixPages(t, srv, coreMixID, 0)
+			src := coreSource(t, srv)
+
+			pl, err := src.readPlaylist(coreCtx(t), coreMixID, 100*time.Millisecond)
+			require.NoError(t, err)
+			assert.Len(t, pl.Tracks, 5)
+			assert.True(t, pl.Partial)
+
+			ctx, cancel := context.WithTimeout(coreCtx(t), 500*time.Millisecond)
+			defer cancel()
+			_, err = src.Playlist(ctx, coreMixID)
+			assert.Error(t, err, "a sync never takes a cut list for the whole one")
+		})
+	}
+}
+
+func TestAPlaylistThatCannotLoadNamesTheReason(t *testing.T) {
+	t.Parallel()
+	srv := newCoreServer(t)
+	srv.browse["VL"+coreMixID] = coreEdit(t, coreFixture(t, "discover-mix.json"), func(root map[string]any) {
+		corePath(t, root, "contents", "twoColumnBrowseResultsRenderer", "secondaryContents", "sectionListRenderer").(map[string]any)["contents"] = []any{}
+	})
+	src := coreSource(t, srv)
+
+	_, err := src.CatalogPlaylist(coreCtx(t), coreMixID)
+	assert.ErrorIs(t, err, errNoTracks, "a mix without tracks is a failure, not an empty playlist")
+	_, err = src.Playlist(coreCtx(t), coreMixID)
+	assert.ErrorIs(t, err, errNoTracks, "an empty list would delete a rule's copies")
+	_, err = src.CatalogPlaylist(coreCtx(t), "RDTMAK5uy_unknown")
+	assert.ErrorIs(t, err, source.ErrNotFound)
+
+	ctx, cancel := context.WithTimeout(coreCtx(t), 0)
+	defer cancel()
+	_, err = src.CatalogPlaylist(ctx, coreMixID)
+	assert.ErrorIs(t, err, errNoAnswer, "out of time")
+	srv.Close()
+	_, err = src.CatalogPlaylist(coreCtx(t), coreMixID)
+	assert.ErrorIs(t, err, errNoAnswer, "offline")
 }

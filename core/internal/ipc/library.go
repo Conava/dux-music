@@ -553,7 +553,7 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 		}
 		pl, err := pls.Playlist(ctx, Str(p, "id"))
 		annotate(deps, &pl)
-		Reply(w, req.ID)(pl, err)
+		respond(w, req.ID, pl, err)
 	case "playlists.create", "playlists.update":
 		ed, err := Capability[source.PlaylistEditor](deps.Libraries, lib, "editing playlists")
 		if err != nil {

@@ -265,6 +265,7 @@ assert.deepStrictEqual(C.contextOf({ "kind": "adhoc", "name": "Picked" }), { "ty
     assert.deepStrictEqual([artist.topTracks[0].library, artist.related[0].id], ["yt", "yt:UC2"]);
     const list = C.livePlaylist({ "id": "PL1", "name": "P", "readOnly": true, "tracks": [{ "id": "v1" }, { "id": "v2" }] }, "yt");
     assert.deepStrictEqual([list.id, list.loaded, list.trackCount, list.items.length, list.readOnly, list.live], ["yt:PL1", true, 2, 2, true, true]);
+    assert.deepStrictEqual([list.partial, C.livePlaylist({ "id": "PL1", "partial": true }, "yt").partial], [false, true], "a list the service cut short says so");
     const shelves = C.liveShelves([{ "id": "s", "title": "Mixed", "items": [{ "type": "album", "album": { "id": "a" } }, { "type": "track", "track": { "id": "t" } }, { "type": "mystery" }] }], "yt");
     assert.deepStrictEqual(shelves[0].items.map(i => i.type), ["album", "track"], "an unknown item type is skipped");
     assert.strictEqual(shelves[0].items[0].album.id, "yt:a");

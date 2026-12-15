@@ -62,7 +62,7 @@
   {
     "term": "%1 (copy)",
     "context": "%1 (copy)",
-    "reference": "Modules/BrowsePage.qml:604, Services/PlaylistService.qml:188",
+    "reference": "Modules/BrowsePage.qml:604, Services/PlaylistService.qml:190",
     "comment": "name of a duplicated custom page | name of a duplicated playlist"
   },
   {
@@ -806,7 +806,7 @@
   {
     "term": "Add tracks from the track menu or drag them here.",
     "context": "Add tracks from the track menu or drag them here.",
-    "reference": "Modules/PlaylistPage.qml:246",
+    "reference": "Modules/PlaylistPage.qml:311",
     "comment": "empty playlist hint"
   },
   {
@@ -944,7 +944,7 @@
   {
     "term": "All playlists",
     "context": "All playlists",
-    "reference": "Modules/PlaylistPage.qml:178",
+    "reference": "Modules/PlaylistPage.qml:213",
     "comment": "page edit scope"
   },
   {
@@ -986,13 +986,13 @@
   {
     "term": "Already added as %1",
     "context": "Already added as %1",
-    "reference": "Common/Phrases.qml:342",
+    "reference": "Common/Phrases.qml:346",
     "comment": "why a server can't be added, %1 is the library for the same account"
   },
   {
     "term": "Already in %1",
     "context": "Already in %1",
-    "reference": "Common/Phrases.qml:337",
+    "reference": "Common/Phrases.qml:341",
     "comment": "why a folder can't be added, %1 is the library that holds it"
   },
   {
@@ -1412,7 +1412,7 @@
   {
     "term": "Change cover",
     "context": "Change cover",
-    "reference": "Modules/PlaylistPage.qml:364",
+    "reference": "Modules/PlaylistPage.qml:429",
     "comment": "playlist menu action"
   },
   {
@@ -1424,7 +1424,7 @@
   {
     "term": "Changes on disk show only after a rescan",
     "context": "Changes on disk show only after a rescan",
-    "reference": "Common/Phrases.qml:379",
+    "reference": "Common/Phrases.qml:383",
     "comment": "library notice"
   },
   {
@@ -1748,7 +1748,7 @@
   {
     "term": "Couldn't add to the queue",
     "context": "Couldn't add to the queue",
-    "reference": "Modules/Router.qml:547, Services/CatalogService.qml:816, Services/PlayerService.qml:433, Services/PlayerService.qml:530, Services/PlaylistService.qml:309",
+    "reference": "Modules/Router.qml:547, Services/CatalogService.qml:816, Services/PlayerService.qml:433, Services/PlayerService.qml:530, Services/PlaylistService.qml:311",
     "comment": "toast when adding tracks to the play queue fails"
   },
   {
@@ -1802,7 +1802,7 @@
   {
     "term": "Couldn't change the playlist",
     "context": "Couldn't change the playlist",
-    "reference": "Services/PlaylistService.qml:178, Services/PlaylistService.qml:274, Services/PlaylistService.qml:433, Services/PlaylistService.qml:441",
+    "reference": "Services/PlaylistService.qml:180, Services/PlaylistService.qml:276, Services/PlaylistService.qml:470, Services/PlaylistService.qml:478",
     "comment": "toast when renaming, adding to, removing from or reordering a playlist fails"
   },
   {
@@ -1850,7 +1850,7 @@
   {
     "term": "Couldn't connect to this server",
     "context": "Couldn't connect to this server",
-    "reference": "Common/Phrases.qml:401",
+    "reference": "Common/Phrases.qml:405",
     "comment": "why a server connection test failed"
   },
   {
@@ -1862,7 +1862,7 @@
   {
     "term": "Couldn't create the playlist",
     "context": "Couldn't create the playlist",
-    "reference": "Services/PlaylistService.qml:76, Services/PlaylistService.qml:83",
+    "reference": "Services/PlaylistService.qml:78, Services/PlaylistService.qml:85",
     "comment": "toast when making a new playlist fails"
   },
   {
@@ -1874,7 +1874,7 @@
   {
     "term": "Couldn't delete the playlist",
     "context": "Couldn't delete the playlist",
-    "reference": "Services/PlaylistService.qml:239, Services/PlaylistService.qml:244",
+    "reference": "Services/PlaylistService.qml:241, Services/PlaylistService.qml:246",
     "comment": "toast when deleting a playlist fails"
   },
   {
@@ -1886,13 +1886,13 @@
   {
     "term": "Couldn't duplicate the playlist",
     "context": "Couldn't duplicate the playlist",
-    "reference": "Services/PlaylistService.qml:192",
+    "reference": "Services/PlaylistService.qml:194",
     "comment": "toast when copying a playlist fails"
   },
   {
     "term": "Couldn't export the playlist",
     "context": "Couldn't export the playlist",
-    "reference": "Services/PlaylistService.qml:348",
+    "reference": "Services/PlaylistService.qml:350",
     "comment": "toast when writing a playlist file fails"
   },
   {
@@ -1916,7 +1916,7 @@
   {
     "term": "Couldn't import the playlist",
     "context": "Couldn't import the playlist",
-    "reference": "Services/PlaylistService.qml:331",
+    "reference": "Services/PlaylistService.qml:333",
     "comment": "toast when reading a playlist file fails"
   },
   {
@@ -1976,7 +1976,7 @@
   {
     "term": "Couldn't load the playlist",
     "context": "Couldn't load the playlist",
-    "reference": "Modules/AddToPlaylistDialog.qml:178, Services/PlaylistService.qml:372",
+    "reference": "Modules/AddToPlaylistDialog.qml:178, Modules/PlaylistPage.qml:283, Services/PlaylistService.qml:376",
     "comment": "toast when a playlist's tracks can't be loaded"
   },
   {
@@ -1994,7 +1994,7 @@
   {
     "term": "Couldn't load the tracks",
     "context": "Couldn't load the tracks",
-    "reference": "Modules/ArtistSongsPage.qml:98, Modules/ArtistSongsPage.qml:218, Services/OnlineCatalogService.qml:163",
+    "reference": "Modules/ArtistSongsPage.qml:98, Modules/ArtistSongsPage.qml:218, Services/OnlineCatalogService.qml:184",
     "comment": "toast when the tracks of an album or playlist can't be loaded"
   },
   {
@@ -2006,7 +2006,7 @@
   {
     "term": "Couldn't open the library",
     "context": "Couldn't open the library",
-    "reference": "Common/Phrases.qml:326",
+    "reference": "Common/Phrases.qml:330",
     "comment": "library error"
   },
   {
@@ -2018,19 +2018,19 @@
   {
     "term": "Couldn't play this age-restricted track. Installing Deno may help.",
     "context": "Couldn't play this age-restricted track. Installing Deno may help.",
-    "reference": "Common/Phrases.qml:308",
+    "reference": "Common/Phrases.qml:312",
     "comment": "why a track can't play"
   },
   {
     "term": "Couldn't play this track",
     "context": "Couldn't play this track",
-    "reference": "Common/Phrases.qml:302",
+    "reference": "Common/Phrases.qml:306",
     "comment": "why a track can't play"
   },
   {
     "term": "Couldn't play this track. Installing yt-dlp may help.",
     "context": "Couldn't play this track. Installing yt-dlp may help.",
-    "reference": "Common/Phrases.qml:304",
+    "reference": "Common/Phrases.qml:308",
     "comment": "why a track can't play"
   },
   {
@@ -2054,13 +2054,13 @@
   {
     "term": "Couldn't read the browser's cookies",
     "context": "Couldn't read the browser's cookies",
-    "reference": "Common/Phrases.qml:314",
+    "reference": "Common/Phrases.qml:318",
     "comment": "why a browser sign-in can't be used"
   },
   {
     "term": "Couldn't read the browser's key",
     "context": "Couldn't read the browser's key",
-    "reference": "Common/Phrases.qml:312",
+    "reference": "Common/Phrases.qml:316",
     "comment": "why a browser sign-in can't be used"
   },
   {
@@ -2072,7 +2072,7 @@
   {
     "term": "Couldn't read the library's marked tracks",
     "context": "Couldn't read the library's marked tracks",
-    "reference": "Common/Phrases.qml:373",
+    "reference": "Common/Phrases.qml:377",
     "comment": "why writing ratings to files couldn't start"
   },
   {
@@ -2132,7 +2132,7 @@
   {
     "term": "Couldn't save the file",
     "context": "Couldn't save the file",
-    "reference": "Common/Phrases.qml:316",
+    "reference": "Common/Phrases.qml:320",
     "comment": "why saving a track to a folder failed"
   },
   {
@@ -2174,7 +2174,7 @@
   {
     "term": "Couldn't scan the library",
     "context": "Couldn't scan the library",
-    "reference": "Common/Phrases.qml:375",
+    "reference": "Common/Phrases.qml:379",
     "comment": "library error"
   },
   {
@@ -2234,7 +2234,7 @@
   {
     "term": "Couldn't start the radio",
     "context": "Couldn't start the radio",
-    "reference": "Services/OnlineCatalogService.qml:357",
+    "reference": "Services/OnlineCatalogService.qml:379",
     "comment": "toast when a song's radio can't be played"
   },
   {
@@ -2246,7 +2246,7 @@
   {
     "term": "Couldn't switch outputs",
     "context": "Couldn't switch outputs",
-    "reference": "Common/Phrases.qml:353",
+    "reference": "Common/Phrases.qml:357",
     "comment": "playback device error"
   },
   {
@@ -2270,7 +2270,7 @@
   {
     "term": "Couldn't write the file",
     "context": "Couldn't write the file",
-    "reference": "Common/Phrases.qml:371",
+    "reference": "Common/Phrases.qml:375",
     "comment": "why ratings weren't written to a file"
   },
   {
@@ -2552,7 +2552,7 @@
   {
     "term": "Done",
     "context": "Done",
-    "reference": "Modules/AddToPlaylistDialog.qml:219, Modules/PageHeader.qml:122, Modules/PlaylistPage.qml:264, Modules/QueueList.qml:447, Modules/Settings/LibraryDialog.qml:580",
+    "reference": "Modules/AddToPlaylistDialog.qml:219, Modules/PageHeader.qml:122, Modules/PlaylistPage.qml:329, Modules/QueueList.qml:447, Modules/Settings/LibraryDialog.qml:580",
     "comment": "add pages step, adds the pages switched on | edit mode finish button"
   },
   {
@@ -2612,13 +2612,13 @@
   {
     "term": "Drag to reorder.",
     "context": "Drag to reorder.",
-    "reference": "Modules/HomePage.qml:106, Modules/LibraryHomePage.qml:134, Modules/PlaylistPage.qml:258",
+    "reference": "Modules/HomePage.qml:106, Modules/LibraryHomePage.qml:134, Modules/PlaylistPage.qml:323",
     "comment": "home edit mode hint | playlist reorder hint"
   },
   {
     "term": "Drag to reorder. Saved to %1.",
     "context": "Drag to reorder. Saved to %1.",
-    "reference": "Modules/PlaylistPage.qml:258",
+    "reference": "Modules/PlaylistPage.qml:323",
     "comment": "playlist reorder hint for a server playlist"
   },
   {
@@ -2804,7 +2804,7 @@
   {
     "term": "Enter the user name and password in their own fields, not in the server address",
     "context": "Enter the user name and password in their own fields, not in the server address",
-    "reference": "Common/Phrases.qml:395",
+    "reference": "Common/Phrases.qml:399",
     "comment": "why a server connection test failed"
   },
   {
@@ -2876,13 +2876,13 @@
   {
     "term": "Exported %1 tracks",
     "context": "Exported %1 tracks",
-    "reference": "Services/PlaylistService.qml:352",
+    "reference": "Services/PlaylistService.qml:354",
     "comment": "snackbar after a playlist export"
   },
   {
     "term": "Exported %1 tracks. %2 without a local file were skipped.",
     "context": "Exported %1 tracks. %2 without a local file were skipped.",
-    "reference": "Services/PlaylistService.qml:350",
+    "reference": "Services/PlaylistService.qml:352",
     "comment": "snackbar after a playlist export"
   },
   {
@@ -3062,19 +3062,19 @@
   {
     "term": "Folder not found. It was removed or its drive isn't mounted.",
     "context": "Folder not found. It was removed or its drive isn't mounted.",
-    "reference": "Common/Phrases.qml:347",
+    "reference": "Common/Phrases.qml:351",
     "comment": "why a track can't play"
   },
   {
     "term": "Folder not found: %1",
     "context": "Folder not found: %1",
-    "reference": "Common/Phrases.qml:333",
+    "reference": "Common/Phrases.qml:337",
     "comment": "why a library can't be added, %1 is the folder"
   },
   {
     "term": "Folder not found: %1. It was removed or its drive isn't mounted.",
     "context": "Folder not found: %1. It was removed or its drive isn't mounted.",
-    "reference": "Common/Phrases.qml:329",
+    "reference": "Common/Phrases.qml:333",
     "comment": "library error, %1 is the folder"
   },
   {
@@ -3098,7 +3098,7 @@
   {
     "term": "Folders not found. They were removed or their drive isn't mounted.",
     "context": "Folders not found. They were removed or their drive isn't mounted.",
-    "reference": "Common/Phrases.qml:345",
+    "reference": "Common/Phrases.qml:349",
     "comment": "library error"
   },
   {
@@ -3314,7 +3314,7 @@
   {
     "term": "Has other hard links",
     "context": "Has other hard links",
-    "reference": "Common/Phrases.qml:365",
+    "reference": "Common/Phrases.qml:369",
     "comment": "why ratings weren't written to a file"
   },
   {
@@ -3482,7 +3482,7 @@
   {
     "term": "Imported. %1 tracks not found.",
     "context": "Imported. %1 tracks not found.",
-    "reference": "Services/PlaylistService.qml:335",
+    "reference": "Services/PlaylistService.qml:337",
     "comment": "snackbar after a playlist import, %1 is a count"
   },
   {
@@ -3518,7 +3518,7 @@
   {
     "term": "Incorrect user name or password",
     "context": "Incorrect user name or password",
-    "reference": "Common/Phrases.qml:387",
+    "reference": "Common/Phrases.qml:391",
     "comment": "why a server connection test failed"
   },
   {
@@ -3842,7 +3842,7 @@
   {
     "term": "Library turned off or removed",
     "context": "Library turned off or removed",
-    "reference": "Common/Phrases.qml:351",
+    "reference": "Common/Phrases.qml:355",
     "comment": "why a track can't play"
   },
   {
@@ -3914,7 +3914,7 @@
   {
     "term": "Loading",
     "context": "Loading",
-    "reference": "Modules/AddToPlaylistDialog.qml:180, Modules/ArtistReleasesPage.qml:137, Modules/ArtistSongsPage.qml:207, Modules/CatalogResults.qml:122, Modules/ExplorePage.qml:144, Modules/NowPlayingElement.qml:729, Modules/ServiceShelfPage.qml:147, Modules/ServiceShelfPage.qml:182, Modules/Settings/DownloadedTracks.qml:207",
+    "reference": "Modules/AddToPlaylistDialog.qml:180, Modules/ArtistReleasesPage.qml:137, Modules/ArtistSongsPage.qml:207, Modules/CatalogResults.qml:122, Modules/ExplorePage.qml:144, Modules/NowPlayingElement.qml:729, Modules/PlaylistPage.qml:302, Modules/ServiceShelfPage.qml:147, Modules/ServiceShelfPage.qml:182, Modules/Settings/DownloadedTracks.qml:207",
     "comment": "something still waiting for data: the play button, a list"
   },
   {
@@ -3938,7 +3938,7 @@
   {
     "term": "Local playlist",
     "context": "Local playlist",
-    "reference": "Modules/AddToPlaylistDialog.qml:184, Modules/PlaylistPage.qml:194, Modules/Settings/DownloadsSettings.qml:102",
+    "reference": "Modules/AddToPlaylistDialog.qml:184, Modules/PlaylistPage.qml:229, Modules/Settings/DownloadsSettings.qml:102",
     "comment": "playlist kind label"
   },
   {
@@ -3956,7 +3956,7 @@
   {
     "term": "Log in to play age-restricted tracks.",
     "context": "Log in to play age-restricted tracks.",
-    "reference": "Common/Phrases.qml:306",
+    "reference": "Common/Phrases.qml:310",
     "comment": "why a track can't play"
   },
   {
@@ -3980,7 +3980,7 @@
   {
     "term": "Lost the connection to the player",
     "context": "Lost the connection to the player",
-    "reference": "Common/Phrases.qml:403",
+    "reference": "Common/Phrases.qml:407",
     "comment": "why a request to the player daemon failed"
   },
   {
@@ -4106,7 +4106,7 @@
   {
     "term": "More",
     "context": "More",
-    "reference": "Common/UiConfig.qml:1483, Modules/AlbumPage.qml:209, Modules/ArtistPage.qml:573, Modules/MediaTile.qml:219, Modules/NowPlayingZone.qml:484, Modules/PlaylistPage.qml:158, Modules/QueueList.qml:400, Modules/RowEnd.qml:346",
+    "reference": "Common/UiConfig.qml:1483, Modules/AlbumPage.qml:209, Modules/ArtistPage.qml:573, Modules/MediaTile.qml:219, Modules/NowPlayingZone.qml:484, Modules/PlaylistPage.qml:193, Modules/QueueList.qml:400, Modules/RowEnd.qml:346",
     "comment": "track row menu button"
   },
   {
@@ -4454,7 +4454,7 @@
   {
     "term": "No signed-in session found",
     "context": "No signed-in session found",
-    "reference": "Common/Phrases.qml:310",
+    "reference": "Common/Phrases.qml:314",
     "comment": "why a browser sign-in can't be used"
   },
   {
@@ -4472,13 +4472,13 @@
   {
     "term": "No system keyring is running",
     "context": "No system keyring is running",
-    "reference": "Common/Phrases.qml:324",
+    "reference": "Common/Phrases.qml:328",
     "comment": "why a server library can't sign in"
   },
   {
     "term": "No tracks",
     "context": "No tracks",
-    "reference": "Modules/BrowsePage.qml:422",
+    "reference": "Modules/BrowsePage.qml:422, Modules/PlaylistPage.qml:311",
     "comment": "browse page empty state"
   },
   {
@@ -4514,7 +4514,7 @@
   {
     "term": "Not a regular file",
     "context": "Not a regular file",
-    "reference": "Common/Phrases.qml:361",
+    "reference": "Common/Phrases.qml:365",
     "comment": "why ratings weren't written to a file"
   },
   {
@@ -4550,13 +4550,13 @@
   {
     "term": "Not connected to the player",
     "context": "Not connected to the player",
-    "reference": "Common/Phrases.qml:407, Modules/MainWindow.qml:1101",
+    "reference": "Common/Phrases.qml:411, Modules/MainWindow.qml:1101",
     "comment": "main window state when the daemon is unreachable | why a request to the player daemon failed"
   },
   {
     "term": "Not found",
     "context": "Not found",
-    "reference": "Modules/AlbumPage.qml:140, Modules/ArtistPage.qml:606, Modules/PlaylistPage.qml:189",
+    "reference": "Modules/AlbumPage.qml:140, Modules/ArtistPage.qml:606, Modules/PlaylistPage.qml:224",
     "comment": "page title when an album, artist or playlist doesn't exist"
   },
   {
@@ -4646,7 +4646,7 @@
   {
     "term": "Nothing matches \"%1\".",
     "context": "Nothing matches \"%1\".",
-    "reference": "Modules/ArtistPage.qml:791, Modules/CatalogSearchPage.qml:153, Modules/PlaylistPage.qml:246, Modules/SearchPage.qml:529",
+    "reference": "Modules/ArtistPage.qml:791, Modules/CatalogSearchPage.qml:153, Modules/PlaylistPage.qml:311, Modules/SearchPage.qml:529",
     "comment": "search page empty result"
   },
   {
@@ -4880,7 +4880,7 @@
   {
     "term": "Owned by another user",
     "context": "Owned by another user",
-    "reference": "Common/Phrases.qml:363",
+    "reference": "Common/Phrases.qml:367",
     "comment": "why ratings weren't written to a file"
   },
   {
@@ -4988,13 +4988,13 @@
   {
     "term": "PipeWire filter failed to start",
     "context": "PipeWire filter failed to start",
-    "reference": "Common/Phrases.qml:359",
+    "reference": "Common/Phrases.qml:363",
     "comment": "why the equalizer can't start"
   },
   {
     "term": "PipeWire isn't running",
     "context": "PipeWire isn't running",
-    "reference": "Common/Phrases.qml:357",
+    "reference": "Common/Phrases.qml:361",
     "comment": "why the equalizer can't start"
   },
   {
@@ -5174,7 +5174,7 @@
   {
     "term": "Playlist on %1",
     "context": "Playlist on %1",
-    "reference": "Modules/AddToPlaylistDialog.qml:187, Modules/PlaylistPage.qml:194",
+    "reference": "Modules/AddToPlaylistDialog.qml:187, Modules/PlaylistPage.qml:229",
     "comment": "playlist kind label for a server playlist, %1 is the library"
   },
   {
@@ -5348,7 +5348,7 @@
   {
     "term": "Quick Connect is turned off on this server",
     "context": "Quick Connect is turned off on this server",
-    "reference": "Common/Phrases.qml:320",
+    "reference": "Common/Phrases.qml:324",
     "comment": "why Quick Connect can't sign in"
   },
   {
@@ -5402,13 +5402,13 @@
   {
     "term": "Read-only file",
     "context": "Read-only file",
-    "reference": "Common/Phrases.qml:367",
+    "reference": "Common/Phrases.qml:371",
     "comment": "why ratings weren't written to a file"
   },
   {
     "term": "Read-only folder",
     "context": "Read-only folder",
-    "reference": "Common/Phrases.qml:369",
+    "reference": "Common/Phrases.qml:373",
     "comment": "why ratings weren't written to a file"
   },
   {
@@ -5618,7 +5618,7 @@
   {
     "term": "Reorder tracks",
     "context": "Reorder tracks",
-    "reference": "Modules/PlaylistPage.qml:364",
+    "reference": "Modules/PlaylistPage.qml:429",
     "comment": "playlist menu action"
   },
   {
@@ -5702,7 +5702,7 @@
   {
     "term": "Requires PipeWire (pipewire and pw-cli)",
     "context": "Requires PipeWire (pipewire and pw-cli)",
-    "reference": "Common/Phrases.qml:355",
+    "reference": "Common/Phrases.qml:359",
     "comment": "why the equalizer can't start"
   },
   {
@@ -5726,7 +5726,7 @@
   {
     "term": "Requires mpv to play this format",
     "context": "Requires mpv to play this format",
-    "reference": "Common/Phrases.qml:349",
+    "reference": "Common/Phrases.qml:353",
     "comment": "why a track can't play"
   },
   {
@@ -6068,7 +6068,7 @@
   {
     "term": "Search in %1",
     "context": "Search in %1",
-    "reference": "Modules/ArtistPage.qml:564, Modules/BrowsePage.qml:199, Modules/PlaylistPage.qml:144",
+    "reference": "Modules/ArtistPage.qml:564, Modules/BrowsePage.qml:199, Modules/PlaylistPage.qml:179",
     "comment": "a page's own search field, %1 is the page, playlist or artist"
   },
   {
@@ -6446,7 +6446,7 @@
   {
     "term": "Sign-in expired. Sign in again.",
     "context": "Sign-in expired. Sign in again.",
-    "reference": "Common/Phrases.qml:318",
+    "reference": "Common/Phrases.qml:322",
     "comment": "why a server library can't be used"
   },
   {
@@ -6470,13 +6470,13 @@
   {
     "term": "Signing in with the password requires an https server address",
     "context": "Signing in with the password requires an https server address",
-    "reference": "Common/Phrases.qml:389",
+    "reference": "Common/Phrases.qml:393",
     "comment": "why a server connection test failed"
   },
   {
     "term": "Signs in with the password because this server doesn't accept token sign-in.",
     "context": "Signs in with the password because this server doesn't accept token sign-in.",
-    "reference": "Common/Phrases.qml:385",
+    "reference": "Common/Phrases.qml:389",
     "comment": "library notice"
   },
   {
@@ -6598,6 +6598,12 @@
     "context": "Smooth highlight",
     "reference": "Modules/Settings/ElementOptionsDialog.qml:48",
     "comment": "element option: the sung lyric fills gradually instead of word by word"
+  },
+  {
+    "term": "Some tracks couldn't be loaded",
+    "context": "Some tracks couldn't be loaded",
+    "reference": "Modules/PlaylistPage.qml:138",
+    "comment": "toast when a playlist of an online library loaded only in part"
   },
   {
     "term": "Songs",
@@ -6926,13 +6932,13 @@
   {
     "term": "That address isn't a server of this type",
     "context": "That address isn't a server of this type",
-    "reference": "Common/Phrases.qml:399",
+    "reference": "Common/Phrases.qml:403",
     "comment": "why a server address check failed"
   },
   {
     "term": "That isn't an http(s) server address",
     "context": "That isn't an http(s) server address",
-    "reference": "Common/Phrases.qml:393",
+    "reference": "Common/Phrases.qml:397",
     "comment": "why a server connection test failed"
   },
   {
@@ -6974,7 +6980,7 @@
   {
     "term": "The connection isn't encrypted. Sign-in tokens and playback can be read on the network. Use an https address.",
     "context": "The connection isn't encrypted. Sign-in tokens and playback can be read on the network. Use an https address.",
-    "reference": "Common/Phrases.qml:383",
+    "reference": "Common/Phrases.qml:387",
     "comment": "library notice"
   },
   {
@@ -7028,7 +7034,7 @@
   {
     "term": "The player didn't answer in time",
     "context": "The player didn't answer in time",
-    "reference": "Common/Phrases.qml:405",
+    "reference": "Common/Phrases.qml:409",
     "comment": "why a request to the player daemon failed"
   },
   {
@@ -7046,14 +7052,26 @@
   {
     "term": "The server redirected to another address. Use that address instead.",
     "context": "The server redirected to another address. Use that address instead.",
-    "reference": "Common/Phrases.qml:397",
+    "reference": "Common/Phrases.qml:401",
     "comment": "why a server connection test failed"
   },
   {
     "term": "The server's certificate isn't trusted",
     "context": "The server's certificate isn't trusted",
-    "reference": "Common/Phrases.qml:391",
+    "reference": "Common/Phrases.qml:395",
     "comment": "why a server connection test failed"
+  },
+  {
+    "term": "The service is limiting requests. Try again later.",
+    "context": "The service is limiting requests. Try again later.",
+    "reference": "Common/Phrases.qml:302",
+    "comment": "why an online library's page can't load"
+  },
+  {
+    "term": "The service sent no tracks",
+    "context": "The service sent no tracks",
+    "reference": "Common/Phrases.qml:304",
+    "comment": "why a playlist of an online library can't load"
   },
   {
     "term": "The sung line fills gradually instead of word by word.",
@@ -7064,7 +7082,7 @@
   {
     "term": "The system keyring is locked",
     "context": "The system keyring is locked",
-    "reference": "Common/Phrases.qml:322",
+    "reference": "Common/Phrases.qml:326",
     "comment": "why a server library can't sign in"
   },
   {
@@ -7118,7 +7136,7 @@
   {
     "term": "This playlist",
     "context": "This playlist",
-    "reference": "Modules/PlaylistPage.qml:177",
+    "reference": "Modules/PlaylistPage.qml:212",
     "comment": "page edit scope"
   },
   {
@@ -7184,7 +7202,7 @@
   {
     "term": "Too many folders to watch (fs.inotify.max_user_watches); some changes show only after a rescan",
     "context": "Too many folders to watch (fs.inotify.max_user_watches); some changes show only after a rescan",
-    "reference": "Common/Phrases.qml:381",
+    "reference": "Common/Phrases.qml:385",
     "comment": "library notice"
   },
   {
@@ -7292,7 +7310,7 @@
   {
     "term": "Try again",
     "context": "Try again",
-    "reference": "Modules/ArtistReleasesPage.qml:148, Modules/ArtistSongsPage.qml:219, Modules/CatalogSearchPage.qml:144, Modules/ExplorePage.qml:153, Modules/ServiceShelfPage.qml:158, Modules/ServiceShelfPage.qml:193, Modules/Settings/LibraryDialog.qml:582, Modules/Settings/LibraryDialog.qml:585, Modules/Settings/LibraryPage.qml:353, Modules/Settings/ServerSignIn.qml:340",
+    "reference": "Modules/ArtistReleasesPage.qml:148, Modules/ArtistSongsPage.qml:219, Modules/CatalogSearchPage.qml:144, Modules/ExplorePage.qml:153, Modules/PlaylistPage.qml:285, Modules/ServiceShelfPage.qml:158, Modules/ServiceShelfPage.qml:193, Modules/Settings/LibraryDialog.qml:582, Modules/Settings/LibraryDialog.qml:585, Modules/Settings/LibraryPage.qml:353, Modules/Settings/ServerSignIn.qml:340",
     "comment": "library action that checks an unavailable library again"
   },
   {
@@ -7628,13 +7646,13 @@
   {
     "term": "ffmpeg is not installed. Tracks without ReplayGain tags play without loudness correction.",
     "context": "ffmpeg is not installed. Tracks without ReplayGain tags play without loudness correction.",
-    "reference": "Common/Phrases.qml:377",
+    "reference": "Common/Phrases.qml:381",
     "comment": "library notice"
   },
   {
     "term": "from %1 libraries",
     "context": "from %1 libraries",
-    "reference": "Common/UiConfig.qml:290, Modules/PlaylistPage.qml:207",
+    "reference": "Common/UiConfig.qml:290, Modules/PlaylistPage.qml:243",
     "comment": "playlist info line"
   },
   {

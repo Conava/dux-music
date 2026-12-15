@@ -287,6 +287,10 @@ func (c *Client) post(ctx context.Context, endpoint string, body map[string]any,
 		if attempt == 1 {
 			return Node{}, err
 		}
+		// a wait the caller's deadline would cut short only hides the reason
+		if until, ok := ctx.Deadline(); ok && time.Until(until) < retryAfter {
+			return Node{}, err
+		}
 		if serr := c.sleep(ctx, retryAfter); serr != nil {
 			return Node{}, serr
 		}

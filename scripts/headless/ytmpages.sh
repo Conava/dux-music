@@ -5,7 +5,8 @@
 # sections and keeps a removed, moved and added section across a window restart, and Sync favorites off drops the
 # library's likes from Favorites at once and keeps a new heart off the service until it is on again, and each service
 # shelf's title on Home opens its page with everything the service offers (Discover reads the rest of its mix through
-# the continuation), Back returns to Home at the offset it was left at, and the page leaves with its library. The fake
+# the continuation), Back returns to Home at the offset it was left at, and the page leaves with its library, and a mix opens
+# with its songs or says why it can't. The fake
 # runs as the bigger account (its "more" file), so every shelf has more items than Home shows. Needs YTM=1; run it
 # with both backends (DPLAYER_BACKEND=builtin).
 failed=0
@@ -235,6 +236,82 @@ for entry in "New from followed artists|new-from-artists" "Mixes for you|mixes" 
 done
 ui resetSurface home
 
+# 3d. a mix opens from its tile with its title, cover and tracks although the service never ends its list, and plays
+# from the page and from the tile's button. A mix the service doesn't answer for shows it is loading, then the reason
+# and Try again; none of these ever reads "Local playlist".
+shown() { ask mainShown "$1" | tr -d '\n'; }
+visible_now() { [ "$(shown "$1")" -ge 1 ]; }
+on_service() { visible_now "Playlist on YouTube Music"; }
+# tile NAME: the middle of the mix's tile in the list, relative to the window
+tile() { ask namedAll "$1" | head -1; }
+tile_shown() { [ -n "$(tile "$1")" ]; }
+queue_is() { [ "$(rpc player.status '{}' | jsonq '[d["length"], d["track"]["id"]]')" = "$1" ]; }
+mix=RDTMAK5uy_headlessMyMix1
+ui open serviceShelf "$lib/mixes"
+wait_until "the mix tile" 30 tile_shown "My Mix 1"
+settle 1
+clicknamed "My Mix 1"
+wait_until "the mix page" 10 ask_is "playlist/$lib:$mix" route
+fact "a loading mix isn't called local" "$(shown "Local playlist")" 0
+wait_until "the mix, whose list never ends" 12 on_service
+fact "the mix page has its title" "$(propq PlaylistPage playlist '[p["name"] for p in d]')" "['My Mix 1']"
+fact "the mix lists its first hundred songs" "$(propq PlaylistPage tracks 'len(d[0])')" 100
+fact "the mix carries its own cover" "$(propq PlaylistPage playlist '"/image/mixart" in d[0]["coverId"]')" True
+settle 2
+shot mix-page
+clicknamed Play
+wait_until "the mix to play from its page" 20 queue_is "[100, 'headless101']"
+wait_until "playback of the mix" 20 playing
+dp pause >/dev/null 2>&1
+ui back
+wait_until "the mix tile after Back" 15 tile_shown "My Mix 3"
+settle 1
+read -r tx ty tw _ < <(tile "My Mix 3")
+read -r wx wy < <(winat)
+pointer m "$((wx + tx + tw / 2))" "$((wy + ty + tw / 2))"
+button_shown() { [ -n "$(ask namedAll "$1")" ]; }
+wait_until "the tile's play button" 10 button_shown "Play My Mix 3"
+settle 1
+clicknamed "Play My Mix 3"
+wait_until "the mix to play from its tile" 20 queue_is "[100, 'headless201']"
+dp pause >/dev/null 2>&1
+echo headlessMyMix2 >"$W/ytm/hold"
+clicknamed "My Mix 2"
+wait_until "the held mix's page" 10 ask_is "playlist/$lib:RDTMAK5uy_headlessMyMix2" route
+settle 1
+fact "a mix without an answer yet isn't called local" "$(shown "Local playlist")" 0
+fact "it shows that it is loading" "$(shown Loading)" 1
+shot mix-loading
+wait_until "the reason the mix didn't load" 45 visible_now "Couldn't load the playlist"
+fact "the failed mix isn't called local" "$(shown "Local playlist")" 0
+fact "the failed mix names the reason" "$(shown "Server unreachable")" 1
+shot mix-failed
+rm "$W/ytm/hold"
+clicknamed "Try again"
+wait_until "the mix after Try again" 12 on_service
+fact "Try again loads the mix" "$(propq PlaylistPage tracks 'len(d[0])')" 100
+cut_toasts() { ask notices | grep -c "Some tracks couldn't be loaded"; }
+fact "a mix that reached its hundred songs isn't called cut" "$(cut_toasts)" 0
+# the Discover Mix's second page never comes: what loaded shows, with one toast
+echo MIX-RDTMAK5uy_headlessDiscover >"$W/ytm/hold"
+ui open playlist "$lib:RDTMAK5uy_headlessDiscover"
+wait_until "the mix cut short" 25 on_service
+settle 1
+fact "a mix cut short shows what loaded" "$(propq PlaylistPage tracks 'len(d[0])')" 10
+fact "one toast says so" "$(cut_toasts)" 1
+# an own playlist the service doesn't answer for: the page says so, without a toast on top
+echo VLPLheadlessRoadMix >"$W/ytm/hold"
+ui open playlist "$lib:PLheadlessRoadMix00001"
+wait_until "the reason the own playlist didn't load" 45 visible_now "Couldn't load the playlist"
+fact "the own playlist names the reason" "$(shown "Server unreachable")" 1
+fact "no toast repeats what the page shows" "$(load_toasts)" 0
+shot playlist-failed
+# an empty file holds nothing
+echo >"$W/ytm/hold"
+clicknamed "Try again"
+own_loaded() { propq_is 3 PlaylistPage tracks 'len(d[0])'; }
+wait_until "the own playlist after Try again" 12 own_loaded
+
 # 4. the library page pinned: default sections; a removed, moved and added section survive a window restart
 sections() { propq LibraryHomePage listed '[s["type"] for s in d[0]]'; }
 sections_are() { [ "$(sections)" = "$1" ]; }
@@ -290,7 +367,15 @@ clicknamed Done
 wait_until "edit mode to end" 10 ask_is "[false]" props LibraryHomePage editing
 settle 1
 fact "no Couldn't load toast before the restart" "$(load_toasts)" 0
+# a mix opened right after the start loads even while the service leaves the library's own playlists unanswered
+echo FEmusic_liked_playlists >"$W/ytm/hold"
 restart_window
+ui open playlist "$lib:$mix"
+settle 1
+fact "a mix opened at the start isn't called local" "$(shown "Local playlist")" 0
+wait_until "the mix without the library's playlists" 45 on_service
+fact "that mix lists its songs" "$(propq PlaylistPage tracks 'len(d[0])')" 100
+rm "$W/ytm/hold"
 ui open library "$lib"
 wait_until "the library page after the restart" 10 ask_is "library/$lib" route
 settle 2

@@ -64,6 +64,8 @@ Singleton {
     property var _tickets: ({})
     // [{key, value}] of live albums, artists and playlists, oldest first, for Back and Forward
     property var _pages: []
+    // callbacks of the live page requests in flight, by the same key
+    property var _paging: ({})
 
     function _issue(channel) {
         const tickets = _tickets;
@@ -91,7 +93,8 @@ Singleton {
         });
     }
 
-    // the cached answer or a fresh one; kind is "album", "artist" or "playlist"
+    // the cached answer or a fresh one, asked once while a page and a play button wait for it; kind is "album",
+    // "artist" or "playlist". A list the service cut short isn't cached.
     function _page(kind, libraryId, rawId, convert, then) {
         const key = kind + "\n" + libraryId + "\n" + rawId;
         const hit = Catalog.lruGet(_pages, key);
@@ -100,14 +103,32 @@ Singleton {
             then?.(hit);
             return;
         }
-        _ask(key, "catalog." + kind, {
+        if (_paging[key]) {
+            _paging[key].push(then);
+            return;
+        }
+        const waiters = [then];
+        _paging[key] = waiters;
+        DaemonBridge.call("catalog." + kind, {
             "library": libraryId,
             "id": rawId
         }, reply => {
+            // forgetPages may have made room for a newer request
+            const current = root._paging[key] === waiters;
+            if (current)
+                delete root._paging[key];
+            if (reply.error) {
+                waiters.forEach(w => w?.({
+                        "error": reply.error,
+                        "code": reply.code ?? ""
+                    }));
+                return;
+            }
             const live = convert(reply, libraryId);
-            root._pages = Catalog.lruPut(root._pages, key, live, root.cacheSize);
-            return live;
-        }, then);
+            if (current && reply.partial !== true)
+                root._pages = Catalog.lruPut(root._pages, key, live, root.cacheSize);
+            waiters.forEach(w => w?.(live));
+        });
     }
 
     // The synced catalog answers for what it holds; then(result) gets its object (an artist as
@@ -345,6 +366,7 @@ Singleton {
     // Forgets the cached live pages, e.g. after an edit that changes what a page shows.
     function forgetPages() {
         _pages = [];
+        _paging = {};
     }
 
     // Plays the radio of a track, the track first.

@@ -12,7 +12,8 @@ only https thumbnails: point DPLAYER_YTMUSIC_BASE at https://127.0.0.1:<port> an
 A request counts as signed in when its Cookie header holds SAPISID=headless and its Authorization carries the
 matching SAPISIDHASH. While PORTFILE's sibling file "refuse" exists, every call answers logged out (an expired
 session). While its sibling file "anonymous" exists, the library is one without an account: a request that carries any
-session (a SID or SAPISID cookie, or an Authorization header) is counted as "sessionInAnonymous" and answers 401. The writes (likes, saved albums, subscriptions, playlist edits) change in-memory state, which
+session (a SID or SAPISID cookie, or an Authorization header) is counted as "sessionInAnonymous" and answers 401. While
+its sibling file "hold" names part of a browse id or continuation token, those browses get no answer. The writes (likes, saved albums, subscriptions, playlist edits) change in-memory state, which
 GET /state reports for scenarios (with a count per endpoint, per browse page that only a signed-in
 request may read, and per first page of an artist's songs playlist as "songs:<artist id>", and as "misreads" every
 browse that asked for a page with another kind's id). Filtered searches answer in pages of SEARCH_PAGE rows with continuation tokens. The player
@@ -38,7 +39,9 @@ ACCOUNT = "Headless"
 SECRET = "headless"
 PAGE = 2  # rows per library page, so continuations are exercised
 SEARCH_PAGE = {"tracks": 5, "albums": 3, "artists": 3, "playlists": 3}  # rows per filtered search page
-MIX_PAGE = 10  # rows per page of a mix, in the bigger account
+MIX_PAGE = 10  # rows per page of the Discover Mix, in the bigger account
+ENDLESS_PAGE = 100  # rows per page of every other mix, which always names a next page
+HOLD_MAX = 60  # seconds a held browse waits at most
 SONGS_PAGE = 2  # rows per page of an artist's songs playlist, so the first artist's takes four continuations
 YEAR = time.localtime().tm_year
 # Compact counts as YouTube Music writes them: subscribers per artist, plays picked per song.
@@ -87,6 +90,7 @@ DIR = ""
 REFUSE = ""
 MORE = ""
 ANONYMOUS = ""
+HOLD = ""
 more_added = [False]
 tracks = {}  # video id -> dict
 albums = {}  # album id -> dict
@@ -455,16 +459,22 @@ def playlist_of_others(pid):
 
 
 def mix_page(mix, offset):
-    """A mix in pages of MIX_PAGE rows: the first as a playlist page, the others as continuations."""
-    rows = [track_row(v) for v in mix[3]]
-    token = lambda off: f"MIX-{mix[0]}-{off}"
-    part = {"contents": rows[offset:offset + MIX_PAGE], "playlistId": mix[0]}
-    if offset + MIX_PAGE < len(rows):
-        part["continuations"] = [{"nextContinuationData": {"continuation": token(offset + MIX_PAGE)}}]
+    """A mix in pages, shaped like the recorded Discover Mix: the next page's token in a trailing continuationItemRenderer.
+    The Discover Mix ends after its songs. Every other mix repeats its songs without an end, so a client has to stop."""
+    pid, title, kind, vids = mix
+    if kind == 6:
+        rows = [track_row(v) for v in vids[offset:offset + MIX_PAGE]]
+        after = offset + MIX_PAGE if offset + MIX_PAGE < len(vids) else 0
+    else:
+        rows = [track_row(vids[i % len(vids)]) for i in range(offset, offset + ENDLESS_PAGE)]
+        after = offset + ENDLESS_PAGE
+    if after:
+        rows.append({"continuationItemRenderer": {"continuationEndpoint": {"continuationCommand": {"token": f"MIX-{pid}-{after}"}}}})
     if offset:
-        return {"continuationContents": {"musicPlaylistShelfContinuation": part}}
-    head = header(mix[1], [{"text": "Playlist"}], "pl-" + mix[0], second=f"{len(rows)} songs")
-    return two_column(head, "musicPlaylistShelfRenderer", part)
+        return {"onResponseReceivedActions": [{"appendContinuationItemsAction": {"continuationItems": rows}}]}
+    h = {"title": {"runs": [{"text": title}]}, "subtitle": {"runs": [{"text": "Mix"}, BULLET, {"text": str(YEAR)}]}, "secondSubtitle": {},
+         "facepile": {"avatarStackViewModel": {"text": {"content": "YouTube Music"}}}, "thumbnail": mix_cover(kind)}
+    return two_column({"musicResponsiveHeaderRenderer": h}, "musicPlaylistShelfRenderer", {"contents": rows, "playlistId": pid})
 
 
 def discography_section(aid, kind):
@@ -908,6 +918,20 @@ covers = {}
 
 # ---------------------------------------------------------------- server
 
+def hold(wanted):
+    """Keeps a browse waiting while the "hold" file names a part of its browse id or token, as a service that stalls."""
+    until = time.monotonic() + HOLD_MAX
+    while time.monotonic() < until:
+        try:
+            with open(HOLD) as f:
+                part = f.read().strip()
+        except OSError:
+            return
+        if not part or part not in wanted:
+            return
+        time.sleep(0.1)
+
+
 def carries_session(headers):
     """The request holds a session of any kind, valid or not; the consent cookie alone is none."""
     if headers.get("Authorization"):
@@ -1028,6 +1052,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {"error": "bad request"})
         if not isinstance(body, dict):
             return self.send(400, {"error": "bad request"})
+        if name == "browse":
+            hold(str(body.get("continuation") or body.get("browseId", "")))
         with lock:
             calls[name] = calls.get(name, 0) + 1
             reply, status = self.answer(name, body)
@@ -1091,10 +1117,11 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(directory, portfile, cert, key):
-    global DIR, BASE, REFUSE, MORE, ANONYMOUS
+    global DIR, BASE, REFUSE, MORE, ANONYMOUS, HOLD
     DIR = directory
     REFUSE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "refuse")
     ANONYMOUS = os.path.join(os.path.dirname(os.path.abspath(portfile)), "anonymous")
+    HOLD = os.path.join(os.path.dirname(os.path.abspath(portfile)), "hold")
     MORE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "more")
     build_catalog()
     for vid in tracks:

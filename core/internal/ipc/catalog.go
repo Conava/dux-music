@@ -481,6 +481,8 @@ func errorReason(err error) (message, code string) {
 		return r.Message, r.Code
 	case errors.Is(err, source.ErrNotFound):
 		return err.Error(), library.CodeNotFound
+	case errors.Is(err, context.DeadlineExceeded):
+		return "the server didn't answer in time", library.CodeServerUnreachable
 	}
 	return source.Clean(err.Error()), ""
 }

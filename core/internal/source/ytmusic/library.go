@@ -143,14 +143,14 @@ func (s *Source) fillTrack(lt innertube.ListTrack) source.Track {
 }
 
 // readTracks reads a list of songs.
-func (s *Source) readTracks(ctx context.Context, browseID string, auth innertube.Auth) ([]source.Track, innertube.Node, error) {
+func (s *Source) readTracks(ctx context.Context, browseID string, auth innertube.Auth) ([]source.Track, error) {
 	var tracks []source.Track
-	first, err := s.walkRows(ctx, browseID, auth, maxListItems, func(row innertube.Node) {
+	_, err := s.walkRows(ctx, browseID, auth, maxListItems, func(row innertube.Node) {
 		if lt, ok := innertube.TrackFromListItem(row.Get("musicResponsiveListItemRenderer")); ok {
 			tracks = append(tracks, s.fillTrack(lt))
 		}
 	})
-	return tracks, first, err
+	return tracks, err
 }
 
 // readAlbums reads the saved albums grid.
@@ -268,11 +268,11 @@ func (s *Source) dropSnapshot() {
 // that fails fails the whole read: a partial library would make the sync
 // remove what it didn't see.
 func (s *Source) buildSnapshot(ctx context.Context) (*snapshot, error) {
-	songs, _, err := s.readTracks(ctx, browseSongs, innertube.AuthRequired)
+	songs, err := s.readTracks(ctx, browseSongs, innertube.AuthRequired)
 	if err != nil {
 		return nil, err
 	}
-	liked, _, err := s.readTracks(ctx, browseLiked, innertube.AuthRequired)
+	liked, err := s.readTracks(ctx, browseLiked, innertube.AuthRequired)
 	if err != nil {
 		return nil, err
 	}

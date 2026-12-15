@@ -16,6 +16,8 @@ Singleton {
     property var playlists: []
     // library id ("" for local playlists) -> true once its playlists are in `playlists`
     property var listedLibraries: ({})
+    // library id -> {error, code} while its playlists couldn't be listed
+    property var listFailures: ({})
     // id -> true while a delete waits for its undo time; such a playlist is gone everywhere but here
     property var hiddenIds: ({})
 
@@ -353,8 +355,9 @@ Singleton {
         });
     }
 
-    // then() runs once the playlist's tracks are in, failed() if they can't be read
-    function loadPlaylist(id, then, failed) {
+    // then() runs once the playlist's tracks are in, failed({error, code}) if they can't be read; quiet leaves
+    // telling the user to failed()
+    function loadPlaylist(id, then, failed, quiet) {
         const p = playlist(id);
         if (!p) {
             then?.();
@@ -369,8 +372,9 @@ Singleton {
         }, result => {
             if (result.error) {
                 root.log.warn("playlist", id, result.error);
-                DaemonBridge.notice(I18n.tr("Couldn't load the playlist", "toast when a playlist's tracks can't be loaded"));
-                failed?.();
+                if (!quiet)
+                    DaemonBridge.notice(I18n.tr("Couldn't load the playlist", "toast when a playlist's tracks can't be loaded"));
+                failed?.(result);
                 return;
             }
             const old = root.playlist(id);
@@ -382,16 +386,49 @@ Singleton {
         });
     }
 
+    // asks again for the playlists of a library that couldn't list them
+    function retryList(libraryId) {
+        _setListFailure(libraryId, undefined);
+        _listServer(libraryId);
+    }
+
+    function _setListFailure(libraryId, failure) {
+        if (!failure && !listFailures[libraryId])
+            return;
+        const next = Object.assign({}, listFailures);
+        if (failure)
+            next[libraryId] = failure;
+        else
+            delete next[libraryId];
+        listFailures = next;
+    }
+
+    // the newest playlists.list request per library, and the newest one that brought a list
+    property var _listTickets: ({})
+    property var _listAnswers: ({})
+
     function _listServer(libraryId, then) {
         if (!CatalogService.hasCapability(libraryId, "playlists"))
             return;
-        DaemonBridge.request("playlists.list", {
+        const ticket = (_listTickets[libraryId] ?? 0) + 1;
+        _listTickets[libraryId] = ticket;
+        DaemonBridge.call("playlists.list", {
             "library": libraryId
-        }, null, list => {
-            root.playlists = root.playlists.filter(p => p.library !== libraryId).concat(list.map(p => Catalog.playlist(p, root.playlist(p.library + ":" + p.id))));
-            root.listedLibraries = Object.assign({}, root.listedLibraries, {
-                [libraryId]: true
-            });
+        }, list => {
+            if (list.error) {
+                if (ticket === root._listTickets[libraryId])
+                    root._setListFailure(libraryId, list);
+                return;
+            }
+            // a list older than the one shown changes nothing, but its caller still waits for then
+            if (ticket > (root._listAnswers[libraryId] ?? 0)) {
+                root._listAnswers[libraryId] = ticket;
+                root._setListFailure(libraryId, undefined);
+                root.playlists = root.playlists.filter(p => p.library !== libraryId).concat(list.map(p => Catalog.playlist(p, root.playlist(p.library + ":" + p.id))));
+                root.listedLibraries = Object.assign({}, root.listedLibraries, {
+                    [libraryId]: true
+                });
+            }
             then?.();
         });
     }

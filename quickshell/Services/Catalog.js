@@ -748,6 +748,7 @@ function livePlaylist(p, library) {
         "live": true,
         "items": items,
         "loaded": true,
+        "partial": p.partial === true,
         "trackCount": items.length,
         "duration": items.reduce((sum, t) => sum + t.duration, 0)
     });

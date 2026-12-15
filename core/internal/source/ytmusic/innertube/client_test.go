@@ -156,6 +156,19 @@ func TestRateLimitedAfterRetry(t *testing.T) {
 	assert.Equal(t, []time.Duration{maxRetryAfter}, slept)
 }
 
+func TestRateLimitPastTheDeadlineIsNamedAtOnce(t *testing.T) {
+	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "60")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}), Options{})
+	c.sleep = sleepCtx
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_, err := c.Post(ctx, "browse", nil, AuthRequired)
+	assert.ErrorIs(t, err, ErrRateLimited)
+	assert.NoError(t, ctx.Err(), "didn't wait for the deadline")
+}
+
 func TestHTTPErrorHidesRequestDetails(t *testing.T) {
 	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)

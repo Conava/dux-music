@@ -7700,6 +7700,13 @@
     "comment": ""
   },
   {
+    "term": "Some tracks couldn't be loaded",
+    "translation": "",
+    "context": "toast when a playlist of an online library loaded only in part",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Songs",
     "translation": "",
     "context": "online catalog search: the songs section and its filter",
@@ -8228,6 +8235,20 @@
     "term": "The server's certificate isn't trusted",
     "translation": "",
     "context": "why a server connection test failed",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "The service is limiting requests. Try again later.",
+    "translation": "",
+    "context": "why an online library's page can't load",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "The service sent no tracks",
+    "translation": "",
+    "context": "why a playlist of an online library can't load",
     "reference": "",
     "comment": ""
   },

@@ -42,7 +42,7 @@ func (s *Source) coverRedirect(req *http.Request, via []*http.Request) error {
 		return errors.New("stopped after too many redirects")
 	}
 	if !s.coverHost(req.URL) {
-		return source.ErrRedirected
+		return fmt.Errorf("%w (%s)", source.ErrRedirected, source.Clean(req.URL.Hostname()))
 	}
 	return nil
 }

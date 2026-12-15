@@ -24,12 +24,16 @@ Item {
     readonly property var catalogPlaylist: PlayerService.playlist(playlistId)
     // the answer of catalog.playlist for a playlist outside the library; null until it arrives or when it fails
     property var livePlaylist: null
-    property bool liveFailed: false
+    // {error, code} when the library couldn't answer
+    property var liveFailure: null
+    // the same for the tracks of a listed playlist
+    property var tracksFailure: null
     readonly property string libraryId: playlistId.slice(0, Math.max(0, playlistId.indexOf(":")))
     readonly property bool liveCapable: CatalogService.enabledLibrary(libraryId) && PlayerService.hasCapability(libraryId, "onlineCatalog")
     readonly property bool missing: PlayerService.playlistMissing(playlistId)
-    // the id to ask the library for: only once the playlists are known not to hold it
-    readonly property string liveKey: !catalogPlaylist && liveCapable && missing ? playlistId : ""
+    readonly property var listFailure: !catalogPlaylist && !missing ? PlaylistService.listFailures[libraryId] ?? null : null
+    // the id to ask the library for: only once the playlists are known not to hold it, or couldn't be listed
+    readonly property string liveKey: !catalogPlaylist && liveCapable && (missing || listFailure !== null) ? playlistId : ""
     readonly property var playlist: catalogPlaylist ?? (livePlaylist?.id === playlistId ? livePlaylist : null)
     // read-only and not stored: nothing here edits the playlist
     readonly property bool live: !catalogPlaylist && playlist !== null
@@ -70,7 +74,11 @@ Item {
     readonly property string sortKey: playlistOrder ? "position" : options.sort
     readonly property bool sortDescending: !playlistOrder && options.descending
     readonly property bool editing: Router.editing
-    readonly property bool notFound: missing && (!liveCapable || liveFailed)
+    readonly property bool loaded: playlist !== null && playlist.loaded !== false
+    readonly property var failure: loaded ? null : playlist ? tracksFailure : liveCapable ? liveFailure : listFailure
+    readonly property bool notFound: !playlist && (failure?.code === "notFound" || missing && !liveCapable)
+    readonly property bool failed: failure !== null && !notFound
+    readonly property bool loading: !loaded && !failed && !notFound
     readonly property string reorderBlocker: PlayerService.whyNot("playlistReorder", playlist)
 
     // the cover the collage starts with, as PlaylistCover picks it
@@ -85,12 +93,25 @@ Item {
         return playlist?.loaded === false ? playlist.mosaic?.[0] ?? null : tracks[0] ?? null;
     }
 
-    // playlists fetch their tracks when opened; a loaded one is kept current by the playlists events
+    // a listed playlist fetches its tracks when opened, or once the playlists arrive after the page; a loaded one is
+    // kept current by the playlists events
+    readonly property string loadKey: catalogPlaylist && !catalogPlaylist.loaded ? playlistId : ""
+    onLoadKeyChanged: loadTracks()
+
     onPlaylistIdChanged: {
         filterText = "";
         playlistOrder = false;
-        if (!playlist?.loaded)
-            PlayerService.loadPlaylist(playlistId);
+    }
+
+    function loadTracks() {
+        const key = loadKey;
+        tracksFailure = null;
+        if (key === "")
+            return;
+        PlaylistService.loadPlaylist(key, null, reply => {
+            if (root?.loadKey === key)
+                root.tracksFailure = reply;
+        }, true);
     }
 
     // also runs once at creation: the key differs from the default then
@@ -99,18 +120,32 @@ Item {
     function loadLive() {
         const key = liveKey;
         livePlaylist = null;
-        liveFailed = false;
+        liveFailure = null;
         if (key === "")
             return;
         const cut = key.indexOf(":");
         OnlineCatalogService.playlist(key.slice(0, cut), key.slice(cut + 1), reply => {
             if (root?.liveKey !== key)
                 return;
-            if (reply.error)
-                root.liveFailed = true;
-            else if (reply.live)
-                root.livePlaylist = reply;
+            if (reply.error) {
+                root.liveFailure = reply;
+                return;
+            }
+            if (!reply.live)
+                return;
+            root.livePlaylist = reply;
+            if (reply.partial)
+                DaemonBridge.notice(I18n.tr("Some tracks couldn't be loaded", "toast when a playlist of an online library loaded only in part"));
         });
+    }
+
+    function retry() {
+        if (loadKey !== "")
+            loadTracks();
+        else if (liveKey !== "")
+            loadLive();
+        else
+            PlaylistService.retryList(libraryId);
     }
 
     function sortBy(key) {
@@ -141,7 +176,7 @@ Item {
             title: root.editing ? root.playlist?.name ?? "" : ""
             subtitle: root.editing ? Phrases.tracks(root.tracks.length) : ""
             // reordering edits the whole list
-            searchPlaceholder: root.reordering ? "" : I18n.tr("Search in %1", "a page's own search field, %1 is the page, playlist or artist").arg(root.playlist?.name ?? "")
+            searchPlaceholder: root.reordering || !root.playlist ? "" : I18n.tr("Search in %1", "a page's own search field, %1 is the page, playlist or artist").arg(root.playlist?.name ?? "")
             searchText: root.filterText
             onSearchEdited: text => root.filterText = text
             editable: !root.reordering
@@ -152,7 +187,7 @@ Item {
 
             DIconButton {
                 id: moreButton
-                visible: !root.notFound
+                visible: root.playlist !== null
                 anchors.verticalCenter: parent.verticalCenter
                 iconName: "more_vert"
                 tooltipText: I18n.tr("More", "track row menu button")
@@ -190,7 +225,7 @@ Item {
         }
 
         DetailHero {
-            visible: !root.editing && !root.notFound
+            visible: !root.editing && root.playlist !== null
             eyebrow: root.server ? I18n.tr("Playlist on %1", "playlist kind label for a server playlist, %1 is the library").arg(root.serverName) : I18n.tr("Local playlist", "playlist kind label")
             title: root.playlist?.name ?? ""
             cover: PlaylistCover {
@@ -201,6 +236,7 @@ Item {
 
             StyledText {
                 width: parent.width
+                visible: root.loaded
                 text: {
                     const facts = Phrases.join(Phrases.tracks(root.tracks.length), Format.duration(root.tracks.reduce((sum, t) => sum + t.duration, 0)));
                     if (!root.server && root.libraryCount > 1)
@@ -240,10 +276,39 @@ Item {
             }
         }
 
+        EmptyState {
+            width: parent.width
+            visible: root.failed
+            iconName: "cloud_off"
+            title: I18n.tr("Couldn't load the playlist", "toast when a playlist's tracks can't be loaded")
+            text: Phrases.reason(root.failure?.code, root.failure?.error)
+            actionText: I18n.tr("Try again", "library action that checks an unavailable library again")
+            actionIcon: "refresh"
+            onActionClicked: root.retry()
+        }
+
+        Row {
+            visible: root.loading
+            spacing: Theme.spacingM
+            topPadding: Theme.spacingL
+
+            DLoadingIndicator {
+                anchors.verticalCenter: parent.verticalCenter
+                size: Theme.iconSizeLarge
+            }
+
+            StyledText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: I18n.tr("Loading", "something still waiting for data: the play button, a list")
+                font.pixelSize: Theme.fontSizeMedium
+                color: Theme.surfaceVariantText
+            }
+        }
+
         StyledText {
             width: parent.width
-            visible: !root.notFound && (root.tracks.length === 0 || root.shownTracks.length === 0)
-            text: root.tracks.length === 0 ? I18n.tr("Add tracks from the track menu or drag them here.", "empty playlist hint") : I18n.tr("Nothing matches \"%1\".", "search page empty result").arg(root.filterText.trim())
+            visible: root.loaded && (root.tracks.length === 0 || root.shownTracks.length === 0)
+            text: root.tracks.length === 0 ? root.live ? I18n.tr("No tracks", "browse page empty state") : I18n.tr("Add tracks from the track menu or drag them here.", "empty playlist hint") : I18n.tr("Nothing matches \"%1\".", "search page empty result").arg(root.filterText.trim())
             font.pixelSize: Theme.fontSizeMedium
             color: Theme.surfaceVariantText
             wrapMode: Text.WordWrap
@@ -270,7 +335,7 @@ Item {
     }
 
     PageTint {
-        seed: root.editing || root.notFound || !root.tintItem ? "" : PlayerService.coverColor(root.tintItem)
+        seed: root.editing || !root.tintItem ? "" : PlayerService.coverColor(root.tintItem)
         scroll: trackList.view.contentY - trackList.view.originY
     }
 

@@ -8,6 +8,8 @@
 #   the daemon at it; no library is added, the scenario signs in through the dialog. It knows 3 artists, 4 albums (2
 #   saved, one only in the catalog), one own playlist and writes (likes, playlist edits) into memory. Creating
 #   "$W/ytm/refuse" makes it answer logged out (an expired session); deleting the file ends that.
+#   Writing part of a browse id or continuation token to "$W/ytm/hold" leaves those browses without an answer until the
+#   file is deleted.
 #   Creating "$W/ytm/more" before the library is added makes the account a bigger one: 13 more followed artists with a
 #   new release, 10 more mixes and a Discover Mix of every song in pages of 10 (the three Home shelves hold more than a
 #   row shows).
