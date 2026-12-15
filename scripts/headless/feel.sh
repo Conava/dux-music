@@ -648,11 +648,14 @@ gear() {
 # revealed NAME REST: while the rail moves, the first side label stands at its place at rest (x of REST) and the rail's
 # edge cuts it; polls until the edge is over the label
 revealed() {
-    local lx lw rx rw dx dw ok=0
+    local lx lw rx rw dx dw before ok=0
     for _ in $(seq 1 30); do
         read -r lx _ lw _ _ < <(ask rect railDestinationsLabel)
+        # the rail moves on between the reads, so the wider of its widths before and after counts
+        read -r dx _ before _ _ < <(ask rect railDestinations)
         read -r rx _ rw _ _ < <(ask rect railDestinationsReveal)
         read -r dx _ dw _ _ < <(ask rect railDestinations)
+        [ "${before:-0}" -gt "${dw:-0}" ] && dw=$before
         [ "${rw:-0}" -gt 0 ] && [ "$rw" -lt "${lw:-0}" ] && break
         sleep 0.05
     done
