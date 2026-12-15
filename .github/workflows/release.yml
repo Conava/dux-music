@@ -30,7 +30,7 @@ jobs:
         run: make test-go
 
       - name: Build release artifacts
-        run: make dist VERSION="${GITHUB_REF_NAME#v}" COMMIT="${GITHUB_SHA::8}"
+        run: make dist QTBASE=0 VERSION="${GITHUB_REF_NAME#v}" COMMIT="${GITHUB_SHA::8}"
 
       - name: Publish
         env:

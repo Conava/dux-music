@@ -19,6 +19,12 @@ section() { # name, files...
 section "Go standard library and runtime" assets/LICENSE.go
 section "Prune (YouTube Music client approach)" assets/LICENSE.prune
 section "dux-qml-common" dux-qml-common/LICENSE
+# The runtime library is in the binary only when `make` embedded it.
+# core/bin/.qtbase records what the last build used; QTBASE only decides when no build has run.
+embedded=$(cat core/bin/.qtbase 2>/dev/null || echo "${QTBASE:-0}")
+if [ "$embedded" != 0 ]; then
+    section "dux-qt-base (Quickshell, LGPL-3.0-only)" dux-qt-base/LICENSE dux-qt-base/LICENSE-GPL
+fi
 for font in dux-qml-common/DCommon/assets/fonts/*/; do
     section "Font: $(basename "$font")" "$(find "$font" -maxdepth 1 -type f ! -iname '*.ttf')"
 done

@@ -54,4 +54,4 @@ jobs:
         run: runuser -u builder -- make test-race
 
       - name: Build
-        run: runuser -u builder -- make build
+        run: runuser -u builder -- make build QTBASE=0

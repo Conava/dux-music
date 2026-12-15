@@ -17,8 +17,15 @@ BIN_DIR=$(PREFIX)/bin
 DATA_DIR=$(PREFIX)/share
 LICENSE_DIR ?= $(DATA_DIR)/licenses/dux-player
 
+# Embed the dux-qt-base runtime when none is installed, so a plain `make` always starts.
+# QTBASE=0 or QTBASE=1 forces either way.
+LDCONFIG ?= /sbin/ldconfig
+RUNTIME_INSTALLED = $(LDCONFIG) -p 2>/dev/null | grep -qF libdux-qt-base.so.0
+QTBASE ?= $(if $(shell $(RUNTIME_INSTALLED) && echo yes),0,1)
+export QTBASE
+
 .PHONY: all build dev run run-builtin run-default headless headless-all headless-affected deps clean check test test-go test-qml test-race test-stress lint lint-go lint-qml lint-qml-format lint-settings-index fmt vet install uninstall quit \
-	dist update-common i18n-extract settings-index help
+	dist update-common update-qtbase clean-qtbase i18n-extract settings-index help
 
 all: build
 
@@ -54,8 +61,11 @@ headless-affected: deps dev
 	@scripts/headless/sweep.sh affected $(BASE)
 
 # What run needs; install only warns about the runtime part, since a staged or packaged install runs elsewhere.
-HAS_RUNTIME = { ldconfig -p 2>/dev/null | grep -q libdux-qt-base.so.0; }
-RUNTIME_MISSING = dux-qt-base (libdux-qt-base.so.0) not found; see Requirements in the README
+# QTBASE_BUILT is the value the last `make build` used, which can differ from today's default.
+QTBASE_BUILT = $$(cat $(BUILD_DIR)/.qtbase 2>/dev/null || echo "$(QTBASE)")
+HAS_RUNTIME = { test "$(QTBASE)" != 0 || $(RUNTIME_INSTALLED); }
+HAS_RUNTIME_BUILT = { test "$(QTBASE_BUILT)" != 0 || $(RUNTIME_INSTALLED); }
+RUNTIME_MISSING = dux-qt-base (libdux-qt-base.so.0) not found and QTBASE=0 skips embedding it; see Requirements in the README
 deps:
 	@command -v go >/dev/null || { echo "go not found; see Requirements in the README"; exit 1; }
 	@$(HAS_RUNTIME) || { echo "$(RUNTIME_MISSING)"; exit 1; }
@@ -65,8 +75,11 @@ deps:
 quit:
 	@{ $(BUILD_DIR)/$(DEV_BINARY) quit || dplayer quit; } 2>/dev/null || true
 
-clean:
+clean: clean-qtbase
 	@$(MAKE) -C $(CORE_DIR) clean
+
+clean-qtbase:
+	@$(MAKE) -C $(CORE_DIR) clean-qtbase
 
 # What CI runs.
 check: lint test test-race build
@@ -121,7 +134,7 @@ install:
 	install -Dm644 $(ASSETS_DIR)/$(APP_ID).metainfo.xml $(DESTDIR)$(DATA_DIR)/metainfo/$(APP_ID).metainfo.xml
 	install -Dm644 LICENSE $(DESTDIR)$(LICENSE_DIR)/LICENSE
 	scripts/third-party-licenses.sh > $(DESTDIR)$(LICENSE_DIR)/THIRD_PARTY_LICENSES
-	@test -n "$(DESTDIR)" || $(HAS_RUNTIME) || echo "warning: $(RUNTIME_MISSING); dplayer needs it to run"
+	@test -n "$(DESTDIR)" || $(HAS_RUNTIME_BUILT) || echo "warning: $(RUNTIME_MISSING); dplayer needs it to run"
 	@test -n "$(DESTDIR)" || { gtk-update-icon-cache -q $(DATA_DIR)/icons/hicolor; update-desktop-database -q $(DATA_DIR)/applications; } 2>/dev/null || true
 
 uninstall:
@@ -134,7 +147,7 @@ uninstall:
 	@test -n "$(DESTDIR)" || { gtk-update-icon-cache -q $(DATA_DIR)/icons/hicolor; update-desktop-database -q $(DATA_DIR)/applications; } 2>/dev/null || true
 
 # Release artifacts in dist/: one `make install` tree per architecture, a
-# source tarball that builds offline (submodule and vendored Go modules included), and SHA256SUMS.
+# source tarball that builds offline (submodules and vendored Go modules included), and SHA256SUMS.
 # Asset names follow `uname -m`.
 DIST_ARCHES = amd64:x86_64 arm64:aarch64
 dist:
@@ -142,8 +155,8 @@ dist:
 	@rm -rf dist stage-*
 	@mkdir -p dist
 	@for arch in $(DIST_ARCHES); do \
-		GOARCH=$${arch%%:*} $(MAKE) build VERSION="$(VERSION)" $(if $(COMMIT),COMMIT="$(COMMIT)") || exit 1; \
-		$(MAKE) install DESTDIR="$(CURDIR)/stage-$${arch##*:}" PREFIX=/usr || exit 1; \
+		GOARCH=$${arch%%:*} $(MAKE) build QTBASE=0 VERSION="$(VERSION)" $(if $(COMMIT),COMMIT="$(COMMIT)") || exit 1; \
+		$(MAKE) install QTBASE=0 DESTDIR="$(CURDIR)/stage-$${arch##*:}" PREFIX=/usr || exit 1; \
 		tar -C "stage-$${arch##*:}" -czf "dist/dplayer-$(VERSION)-$${arch##*:}.tar.gz" usr || exit 1; \
 	done
 	cd $(CORE_DIR) && go mod vendor
@@ -154,6 +167,9 @@ dist:
 
 update-common:
 	git submodule update --remote --merge dux-qml-common
+
+update-qtbase:
+	git submodule update --remote --merge dux-qt-base
 
 # Regenerates quickshell/Modules/Settings/SettingsSearchIndex.js from the settings pages.
 settings-index:
@@ -172,9 +188,10 @@ help:
 	@echo "  headless-all   - Run every headless scenario, JOBS= at a time (default 4)"
 	@echo "  headless-affected - Run the headless scenarios that cover the changed files; BASE= picks the base"
 	@echo "  quit           - Stop the running player (daemon, window, mpv)"
-	@echo "  deps           - Check that go and dux-qt-base are installed (run does this first)"
-	@echo "  dev            - Fast build without the embedded UI ($(BUILD_DIR)/$(DEV_BINARY))"
+	@echo "  deps           - Check that go and dux-qt-base (installed or embedded) are available (run does this first)"
+	@echo "  dev            - Fast build without the embedded UI ($(BUILD_DIR)/$(DEV_BINARY)); embeds dux-qt-base like build"
 	@echo "  build          - Release build with the UI embedded; VERSION= overrides git describe"
+	@echo "                   embeds the dux-qt-base runtime when none is installed (QTBASE=0/1 to force)"
 	@echo "  clean"
 	@echo ""
 	@echo "Check:"
@@ -195,5 +212,7 @@ help:
 	@echo ""
 	@echo "Other:"
 	@echo "  update-common  - Bump the dux-qml-common submodule"
+	@echo "  update-qtbase  - Bump the dux-qt-base submodule"
+	@echo "  clean-qtbase   - Remove the dux-qt-base build tree"
 	@echo "  i18n-extract   - Regenerate translations/en.json from I18n.tr() calls"
 	@echo "  settings-index - Regenerate the settings search index from the settings pages (run does this too)"

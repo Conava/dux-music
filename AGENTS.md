@@ -1,6 +1,6 @@
 # Dux Player
 
-A standalone music player for Linux in the look and feel of [Dux Shell](https://github.com/duxlabs-dev/dux-shell). It plays local libraries and playlists and streams from remote servers ((Open-)Subsonic/Jellyfin and YouTube Music for now). Go daemon and CLI plus a QML UI that runs on dux-qt-base (installed `libdux-qt-base.so.0`, loaded by `dplayer qs`), built on [dux-qml-common](https://github.com/duxlabs-dev/dux-qml-common) and [dux-go](https://github.com/duxlabs-dev/dux-go) like the other Dux apps.
+A standalone music player for Linux in the look and feel of [Dux Shell](https://github.com/duxlabs-dev/dux-shell). It plays local libraries and playlists and streams from remote servers ((Open-)Subsonic/Jellyfin and YouTube Music for now). Go daemon and CLI plus a QML UI that runs on dux-qt-base (`libdux-qt-base.so.0`, loaded by `dplayer qs`), built on [dux-qml-common](https://github.com/duxlabs-dev/dux-qml-common) and [dux-go](https://github.com/duxlabs-dev/dux-go) like the other Dux apps.
 
 ## Names
 
@@ -14,6 +14,7 @@ A standalone music player for Linux in the look and feel of [Dux Shell](https://
 ## Repo structure
 
 - `core/`: Go module. `cmd/dplayer` is the CLI and daemon entrypoint. `internal/` holds the packages (`player`, `library`, `source/<kind>`, `mpris`, `cast`, `lyrics`, `ipc`, `settings`, `shellembed`, …).
+- `dux-qt-base/`: submodule, built and embedded by `make` when no `libdux-qt-base.so.0` is installed (`core/internal/qtbaseembed/`). A build with it embedded uses that copy, one without uses the installed library; `QTBASE=0/1` forces either way. CI and release builds pin `QTBASE=0`.
 - `quickshell/`: the whole UI. `Common/` (Theme, SettingsData, I18n, Paths, …), `Services/` (the bridge to core and other non-UI logic), `Modules/` (windows and views), `translations/`.
 - `dux-qml-common/`: submodule, symlinked in as `quickshell/DCommon`.
 - `assets/`: icon, desktop entry, metainfo.

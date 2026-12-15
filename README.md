@@ -98,7 +98,7 @@ Pages, columns and the full view can be customized.
 
 ## Requirements
 
-- dux-qt-base (`libdux-qt-base.so.0`)
+- dux-qt-base (`libdux-qt-base.so.0`), the Dux build of [Quickshell](https://quickshell.org) that runs the UI. When it is not installed, `make` builds it from the `dux-qt-base` submodule and embeds it in `dplayer`, which needs CMake, Ninja and its [build dependencies](https://github.com/duxlabs-dev/dux-qt-base/blob/master/BUILD.md#dependencies). A build with the runtime embedded uses its own copy, one without it uses the installed library. `QTBASE=0` or `QTBASE=1` forces either way, and `make dist` always builds with `QTBASE=0`.
 - Recommended: mpv 0.38 or newer. Without it a built-in player plays FLAC, MP3, Ogg Vorbis, Opus, WAV, AIFF, AAC (M4A, M4B, MP4, raw ADTS) and WebM or MKA with Opus through PulseAudio or PipeWire (pipewire-pulse), but not ALAC, WavPack, APE or Musepack files; it has no crossfade, speed control, equalizer or several outputs at once, and can't seek in a track the server converts while it plays
 - Go 1.27 to build
 - Optional: yt-dlp (only used when YouTube refuses the in-process stream of a YouTube Music track), ffmpeg (loudness and silence measurement, matching lyrics timing to the audio), PipeWire with WirePlumber (multiple outputs, equalizer, system volume), a Secret Service keyring (server passwords and sign-in tokens), `cast-helper` 0.2.0 or newer (casting), the Discord desktop client (Rich Presence), a CJK font such as Noto Sans CJK (Chinese, Japanese and Korean text)
@@ -108,6 +108,7 @@ Pages, columns and the full view can be customized.
 ```sh
 git clone --recursive https://github.com/Conava/dux-player
 cd dux-player
+make          # builds dplayer, with dux-qt-base embedded when none is installed
 make run      # build and run against the QML in this checkout, with hot reload
 make run-default  # the same with a first start's settings and the real libraries; the real config stays as it is
 ```
@@ -193,6 +194,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 MIT, see [LICENSE](LICENSE). 
 Tag reading and writing uses [TagLib](https://taglib.org) (LGPL-2.1) through [go-taglib](https://github.com/sentriz/go-taglib). 
+dux-qt-base (LGPL-3.0-only), a build of [Quickshell](https://quickshell.org), runs the UI and is embedded in the binary when `make` builds it.
 The built-in player uses [flac](https://github.com/mewkiz/flac) (public domain), [go-mp3](https://github.com/hajimehoshi/go-mp3) (Apache-2.0), [oggvorbis](https://github.com/jfreymuth/oggvorbis) (MIT), [gopus](https://github.com/thesyncim/gopus) (BSD-3-Clause), [aac](https://github.com/gen2brain/aac) (MIT, copyright gen2brain and Karpelès Lab Inc.) and [pulse](https://github.com/jfreymuth/pulse) (MIT). 
 The YouTube Music client follows the approach of [Prune](https://github.com/bbedward/prune) (MIT) for the private web interface and for resolving streams without a browser. Its notice is in `assets/LICENSE.prune`. 
-`make install` puts the license text of every dependency in `share/licenses/dux-player/THIRD_PARTY_LICENSES`.
+`make install` puts the license text of every dependency, dux-qt-base included when it is embedded, in `share/licenses/dux-player/THIRD_PARTY_LICENSES`.
