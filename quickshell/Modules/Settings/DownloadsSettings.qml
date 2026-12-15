@@ -1,35 +1,33 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import qs.Common
 import qs.Services
 import qs.Modules
 import qs.DCommon.Widgets
 import qs.Widgets
+import qs.DCommon.FileBrowser
 
 Item {
     id: root
 
-    // "" for the overview, a server library id for its downloaded tracks, "excluded:<id>" for its excluded ones;
-    // openSubView also takes "library:<id>", the overview with that library's card open and in view
+    // "" for the overview, a server library id for its kept tracks, "excluded:<id>" for its excluded ones;
+    // openSubView also takes "library:<id>", the overview with that library's Kept tracks row in view
     property string subPage: ""
     // the settings search reading a sub-page: it fetches nothing
     property bool quiet: false
     readonly property var servers: CatalogService.libraries.filter(l => CatalogService.isRemote(l.id))
     readonly property var subViews: servers.map(l => l.id)
-    readonly property string noServerReason: I18n.tr("Add a server library first.", "why the offline settings are hidden")
+    readonly property string noServerReason: I18n.tr("Add a server or YouTube Music library first.", "why the offline settings are hidden")
     readonly property var ruleKinds: ["everything", "favorites", "played", "mostPlayed", "playlist", "album", "artist"]
     // General adds rules for all servers, and local playlists
     readonly property var generalKinds: ["everything", "favorites", "played", "mostPlayed"].filter(k => servers.some(l => l.enabled && supports(l.id, k))).concat(["playlist"])
-    // the scope Add rule was opened for: a server library, "" from General
+    // the scope Add rule was opened for: a server library, "" for all servers
     property string addScope: ""
-    readonly property var addKinds: addScope === "" ? generalKinds : libraryKinds(addScope)
-    // runtime only, by library id; unset follows expandedByDefault
-    property var expandedLibraries: ({})
-    readonly property bool expandedByDefault: servers.length === 1
     readonly property string excludedPrefix: "excluded:"
     readonly property string libraryPrefix: "library:"
-    readonly property string subTitle: subPage === "" ? "" : subPage.startsWith(excludedPrefix) ? I18n.tr("Excluded tracks", "offline tracks no rule may download") : I18n.tr("Downloaded tracks", "library offline overview section")
+    readonly property string subTitle: subPage === "" ? "" : subPage.startsWith(excludedPrefix) ? I18n.tr("Excluded tracks", "offline tracks no rule may download") : I18n.tr("Kept tracks", "library offline overview section")
     // the card to bring into view, polled while the page lays out until it stays put
     property string revealLibrary: ""
     property int revealTries: 0
@@ -44,21 +42,12 @@ Item {
 
     function supports(libraryId, kind) {
         const cap = SettingsService.ruleCapability(kind);
-        return cap === "" || CatalogService.hasCapability(libraryId, cap);
+        const online = ["album", "artist", "playlist"].indexOf(kind) >= 0 && CatalogService.hasCapability(libraryId, "onlineCatalog");
+        return cap === "" || online || CatalogService.hasCapability(libraryId, cap);
     }
 
     function libraryKinds(libraryId) {
         return ruleKinds.filter(k => supports(libraryId, k));
-    }
-
-    function isExpanded(libraryId) {
-        return expandedLibraries[libraryId] ?? expandedByDefault;
-    }
-
-    function toggleExpanded(libraryId) {
-        const next = Object.assign({}, expandedLibraries);
-        next[libraryId] = !isExpanded(libraryId);
-        expandedLibraries = next;
     }
 
     // the rule kinds offered by Add rule; a playlist, album or artist is picked next
@@ -97,9 +86,13 @@ Item {
         return "artist";
     }
 
-    // the General card's subtitle lead; a library card's rules need none
+    // where a rule applies: a local playlist, every server, or one library (named only when there are several)
     function ruleScope(rule) {
-        return rule.local ? I18n.tr("Local playlist", "playlist kind label") : I18n.tr("All servers", "offline rule scope: every server library");
+        if (rule.local)
+            return I18n.tr("Local playlist", "playlist kind label");
+        if ((rule.library ?? "") === "")
+            return I18n.tr("All servers", "offline rule scope: every server library");
+        return servers.length > 1 ? CatalogService.libraryName(rule.library) : "";
     }
 
     function limitText(limit) {
@@ -115,6 +108,14 @@ Item {
         return facts;
     }
 
+    function addItem(scope, kind) {
+        return {
+            "label": kindLabel(kind),
+            "icon": ruleIcon(kind),
+            "value": scope + "|" + kind
+        };
+    }
+
     function addRule(kind) {
         switch (kind) {
         case "playlist":
@@ -124,11 +125,6 @@ Item {
             return;
         }
         ruleDialog.open(null, kind, addScope);
-    }
-
-    function openAddSheet(scope) {
-        addScope = scope;
-        addSheet.opened = true;
     }
 
     // The removal waits for the Undo toast; meanwhile the rule is hidden.
@@ -148,12 +144,8 @@ Item {
             subPage = id;
             return;
         }
-        const library = id.substring(libraryPrefix.length);
-        const next = Object.assign({}, expandedLibraries);
-        next[library] = true;
-        expandedLibraries = next;
         subPage = "";
-        revealLibrary = library;
+        revealLibrary = id.substring(libraryPrefix.length);
         revealTries = 0;
         revealLastY = -1;
         revealTimer.restart();
@@ -164,7 +156,7 @@ Item {
     }
 
     function revealCard() {
-        const card = libraryCards.itemAt(servers.findIndex(l => l.id === revealLibrary));
+        const card = keptRows.itemAt(servers.findIndex(l => l.id === revealLibrary));
         if (++revealTries >= revealMaxTries)
             revealTimer.stop();
         if (!card)
@@ -176,19 +168,141 @@ Item {
         revealLastY = y;
     }
 
+    FileBrowserModal {
+        id: folderPicker
+        parentModal: root.QsWindow.window
+        browserTitle: I18n.tr("Choose folder", "library dialog folder action")
+        bucket: "save"
+        folderMode: true
+        onFileSelected: path => SaveService.setLocation({
+                "folder": path
+            })
+    }
+
     SettingsPage {
         id: page
         anchors.fill: parent
 
         SettingsPageIntro {
-            visible: root.servers.length === 0
-            text: I18n.tr("Downloads keep tracks from server libraries on this device.", "downloads settings page without a server library")
+            visible: root.servers.length === 0 && !SaveService.available
+            text: I18n.tr("Add a server or YouTube Music library to keep or save its tracks.", "downloads settings page without a server library")
+        }
+
+        SettingsCard {
+            visible: root.subPage === "" && SaveService.available
+            unavailableReason: root.noServerReason
+            title: I18n.tr("Save to folder", "downloads settings section: tracks written as files")
+            description: I18n.tr("Music files for any app or device.", "downloads settings section: what Save to folder does")
+
+            SettingsButtonGroupRow {
+                text: I18n.tr("Save location", "Save to folder setting: where saved tracks go")
+                keywords: "download folder ask"
+                model: [I18n.tr("Ask every time", "Save location option"), I18n.tr("Always the same folder", "Save location option")]
+                currentIndex: SaveService.location.mode === "folder" ? 1 : 0
+                onSelectionChanged: (index, selected) => {
+                    if (selected)
+                        SaveService.setLocation({
+                            "mode": index === 1 ? "folder" : "ask"
+                        });
+                }
+            }
+
+            SettingsRow {
+                id: folderRow
+                readonly property bool fixed: SaveService.location.mode === "folder"
+                title: I18n.tr("Folder", "library dialog folder field")
+                keywords: "download change"
+                subtitle: fixed ? SaveService.location.folder : I18n.tr("Turn on Always the same folder first.", "why the Folder setting is disabled")
+                iconName: "folder"
+                opacity: fixed ? 1 : Theme.disabledOpacity
+
+                DActionButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    enabled: folderRow.fixed
+                    iconName: "folder_open"
+                    tooltipText: I18n.tr("Open folder", "button that shows a folder in the file manager")
+                    Accessible.name: tooltipText
+                    onClicked: SaveService.openFolder(null)
+                }
+
+                DButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    enabled: folderRow.fixed
+                    text: I18n.tr("Change", "button that changes a setting's folder")
+                    backgroundColor: Theme.secondaryContainer
+                    textColor: Theme.onSecondaryContainer
+                    onClicked: {
+                        // one left open sits behind this window, so it is closed first to come back on top
+                        if (folderPicker.visible) {
+                            folderPicker.close();
+                            Qt.callLater(() => folderPicker.open());
+                        } else {
+                            folderPicker.open();
+                        }
+                    }
+                }
+            }
+
+            SettingsButtonGroupRow {
+                visible: SaveService.formatAvailable
+                text: I18n.tr("YouTube Music file format", "Save to folder setting: the codec of saved YouTube Music files")
+                keywords: "opus aac m4a codec"
+                model: [I18n.tr("Opus", "audio file format"), I18n.tr("AAC", "audio file format")]
+                currentIndex: SaveService.format === "aac" ? 1 : 0
+                onSelectionChanged: (index, selected) => {
+                    if (selected)
+                        SaveService.setFormat(index === 1 ? "aac" : "opus");
+                }
+            }
+
+            SettingsRow {
+                readonly property string waiting: SaveService.running?.waiting ?? ""
+                visible: SaveService.running !== null
+                searchable: false
+                title: waiting !== "" ? I18n.tr("Saving paused", "state of saving tracks to a folder") : I18n.tr("Saving tracks", "state of saving tracks to a folder")
+                subtitle: Phrases.joinAll([I18n.tr("%1 of %2", "storage usage: used of limit").arg(SaveService.running?.done ?? 0).arg(SaveService.running?.total ?? 0), waiting !== "" ? Phrases.waiting(waiting) : ""])
+                iconName: waiting !== "" ? "schedule" : "save"
+            }
+        }
+
+        Column {
+            // read by the settings search
+            property string unavailableReason: I18n.tr("Add a server or YouTube Music library first.", "why the offline settings are hidden")
+            width: parent.width
+            visible: root.subPage === "" && SaveService.available
+
+            SectionLabel {
+                text: I18n.tr("Save automatically", "downloads settings section: rules that save tracks to folders")
+            }
+
+            SettingsGroup {
+                Repeater {
+                    model: SaveService.rules.filter(r => !root.hiddenSaveRules[r.id])
+
+                    SaveRuleRow {}
+                }
+
+                SettingsRow {
+                    title: I18n.tr("Add rule", "offline action that keeps more of a library on this device")
+                    searchable: false
+                    iconName: "add"
+
+                    DButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: I18n.tr("Add", "dialog confirm button")
+                        backgroundColor: Theme.secondaryContainer
+                        textColor: Theme.onSecondaryContainer
+                        onClicked: saveRuleDialog.add()
+                    }
+                }
+            }
         }
 
         SettingsCard {
             visible: root.subPage === "" && root.servers.length > 0
             unavailableReason: root.noServerReason
-            title: I18n.tr("Storage", "downloads settings section: space used and its limit")
+            title: I18n.tr("Keep on this device", "downloads settings section: copies stored in the app")
+            description: I18n.tr("Stored in the app for offline playback.", "downloads settings section: what Keep on this device does")
 
             SettingsRow {
                 title: I18n.tr("Space used", "offline storage usage row")
@@ -217,7 +331,7 @@ Item {
                 visible: SettingsService.cache.pinnedOverLimit === true || SettingsService.cache.full === true
                 searchable: false
                 title: SettingsService.cache.pinnedOverLimit ? I18n.tr("Kept tracks exceed the size limit", "offline warning title") : I18n.tr("Offline storage is full", "offline warning title")
-                subtitle: SettingsService.cache.pinnedOverLimit ? I18n.tr("Kept tracks use %1, over the %2 limit. Downloads are paused.", "offline warning: pinned songs exceed the size limit").arg(Phrases.size(SettingsService.cache.pinned ?? 0)).arg(Phrases.size(SettingsService.cache.limit ?? 0)) : I18n.tr("Downloads are paused. Raise the size limit or remove a rule.", "offline warning: the cache is full")
+                subtitle: SettingsService.cache.pinnedOverLimit ? I18n.tr("Kept tracks use %1, over the %2 limit. Keeping is paused.", "offline warning: pinned songs exceed the size limit").arg(Phrases.size(SettingsService.cache.pinned ?? 0)).arg(Phrases.size(SettingsService.cache.limit ?? 0)) : I18n.tr("Keeping is paused. Raise the size limit or remove a rule.", "offline warning: the cache is full")
                 subtitleColor: Theme.error
                 iconName: "warning"
                 iconColor: Theme.error
@@ -226,7 +340,7 @@ Item {
             SettingsRow {
                 visible: (SettingsService.cache.waiting ?? "") !== ""
                 searchable: false
-                title: I18n.tr("Downloads paused", "offline status title")
+                title: I18n.tr("Keeping paused", "state of keeping tracks on this device")
                 subtitle: Phrases.waiting(SettingsService.cache.waiting ?? "")
                 iconName: "schedule"
             }
@@ -243,48 +357,26 @@ Item {
             }
 
             SettingsToggleRow {
-                text: I18n.tr("Download on metered connections", "offline setting: keep downloading upcoming tracks on a metered connection")
-                keywords: "cache mobile data"
+                text: I18n.tr("Keep on metered connections", "offline setting: keep tracks on this device on a metered connection")
+                keywords: "cache mobile data download"
                 checked: SettingsService.settings.prefetchOnMetered
                 onToggled: value => SettingsService.setSetting("prefetchOnMetered", value)
             }
 
             SettingsRow {
-                title: I18n.tr("Clear all downloads", "offline action")
-                keywords: "cache delete"
-                subtitle: (SettingsService.cache.count ?? 0) > 0 ? I18n.tr("Deletes downloaded tracks. Rules are kept.", "offline clear action description") : I18n.tr("No downloaded tracks", "why clearing the cache is disabled")
+                title: I18n.tr("Remove all kept tracks", "offline action")
+                keywords: "cache delete clear download"
+                subtitle: (SettingsService.cache.count ?? 0) > 0 ? I18n.tr("Rules and saved files stay.", "offline clear action description") : I18n.tr("No kept tracks", "why clearing the cache is disabled")
                 iconName: "delete_sweep"
 
                 DButton {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: I18n.tr("Clear", "button that empties a list")
+                    text: I18n.tr("Remove", "button that removes an item")
                     backgroundColor: Theme.secondaryContainer
                     textColor: Theme.onSecondaryContainer
                     enabled: (SettingsService.cache.count ?? 0) > 0
                     onClicked: SettingsService.clearCache("")
                 }
-            }
-        }
-
-        SettingsCard {
-            visible: root.subPage === "" && root.servers.length > 0
-            unavailableReason: root.noServerReason
-            title: I18n.tr("General", "settings sidebar tab label")
-
-            Repeater {
-                model: root.subPage === "" ? SettingsService.cacheRules().filter(r => r.local || (r.library ?? "") === "") : []
-
-                RuleRow {
-                    subtitle: Phrases.join(root.ruleScope(modelData), root.ruleFacts(modelData))
-                }
-            }
-
-            SettingsRow {
-                title: I18n.tr("Add rule", "offline action that keeps more of a library on this device")
-                subtitle: root.generalKinds.map(k => root.kindLabel(k)).join(" · ")
-                iconName: "add"
-                clickable: true
-                onClicked: root.openAddSheet("")
             }
         }
 
@@ -295,137 +387,71 @@ Item {
             visible: root.subPage === "" && root.servers.length > 0
 
             SectionLabel {
-                text: I18n.tr("Libraries", "the music libraries: page, settings tab, section")
+                text: I18n.tr("Keep automatically", "downloads settings section: rules that keep tracks on this device")
             }
 
-            Column {
-                width: parent.width
-                spacing: Theme.spacingM
-
+            SettingsGroup {
                 Repeater {
-                    id: libraryCards
-                    model: root.subPage === "" ? root.servers : []
+                    model: root.subPage === "" ? SettingsService.cacheRules() : []
 
-                    SettingsGroup {
-                        id: libraryCard
-                        required property var modelData
-                        readonly property bool expanded: root.isExpanded(modelData.id)
-                        readonly property var usage: SettingsService.cacheLibrary(modelData.id)
+                    RuleRow {
+                        subtitle: Phrases.joinAll([root.ruleScope(modelData), root.ruleFacts(modelData)])
+                    }
+                }
 
-                        SettingsRow {
-                            title: libraryCard.modelData.name
-                            searchable: false
-                            subtitle: libraryCard.modelData.enabled ? "" : I18n.tr("Turned off in settings", "library card status")
-                            iconName: "cloud"
-                            clickable: true
-                            Accessible.checkable: true
-                            Accessible.checked: libraryCard.expanded
-                            onClicked: root.toggleExpanded(libraryCard.modelData.id)
+                SettingsRow {
+                    title: I18n.tr("Add rule", "offline action that keeps more of a library on this device")
+                    searchable: false
+                    iconName: "add"
 
-                            // the badge would sit after the expand arrow
-                            StyledText {
-                                anchors.verticalCenter: parent.verticalCenter
-                                // a turned-off library has no usage entry
-                                visible: libraryCard.usage.library !== undefined
-                                text: Phrases.join(Phrases.tracks(libraryCard.usage.count ?? 0), Phrases.size(libraryCard.usage.used ?? 0))
-                                font.pixelSize: Theme.fontSizeSmall
-                                color: Theme.surfaceVariantText
-                            }
-
-                            DIcon {
-                                anchors.verticalCenter: parent.verticalCenter
-                                name: libraryCard.expanded ? "expand_less" : "expand_more"
-                                size: Theme.iconSize
-                                color: Theme.surfaceVariantText
-                            }
-                        }
-
-                        Repeater {
-                            model: libraryCard.expanded ? SettingsService.cacheRules().filter(r => !r.local && r.library === libraryCard.modelData.id) : []
-
-                            RuleRow {
-                                subtitle: root.ruleFacts(modelData)
-                            }
-                        }
-
-                        SettingsRow {
-                            visible: libraryCard.expanded && (libraryCard.usage.excluded ?? 0) > 0
-                            title: I18n.tr("Excluded tracks", "offline tracks no rule may download")
-                            searchable: false
-                            subtitle: Phrases.tracks(libraryCard.usage.excluded ?? 0)
-                            iconName: "block"
-                            showChevron: true
-                            clickable: true
-                            onClicked: root.openSubView(root.excludedPrefix + libraryCard.modelData.id, false)
-                        }
-
-                        SettingsRow {
-                            visible: libraryCard.expanded
-                            title: I18n.tr("Downloaded tracks", "library offline overview section")
-                            searchable: false
-                            iconName: "download_done"
-                            showChevron: true
-                            clickable: true
-                            onClicked: root.openSubView(libraryCard.modelData.id, false)
-                        }
-
-                        // a turned-off library takes no new rules
-                        SettingsRow {
-                            visible: libraryCard.expanded && libraryCard.modelData.enabled
-                            title: I18n.tr("Add rule", "offline action that keeps more of a library on this device")
-                            searchable: false
-                            subtitle: root.libraryKinds(libraryCard.modelData.id).map(k => root.kindLabel(k)).join(" · ")
-                            iconName: "add"
-                            clickable: true
-                            onClicked: root.openAddSheet(libraryCard.modelData.id)
-                        }
+                    DButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: I18n.tr("Add", "dialog confirm button")
+                        backgroundColor: Theme.secondaryContainer
+                        textColor: Theme.onSecondaryContainer
+                        onClicked: addSheet.opened = true
                     }
                 }
             }
-        }
 
-        SettingsCard {
-            visible: root.subPage === "" && SaveService.available
-            unavailableReason: I18n.tr("Add a YouTube Music library first.", "why the save to folders settings are hidden")
-            title: I18n.tr("Save to folders", "downloads settings section: tracks written as files")
+            Item {
+                width: parent.width
+                height: Theme.spacingM
+            }
 
-            SettingsButtonGroupRow {
-                text: I18n.tr("File format", "save to folders setting: the codec of saved files")
-                keywords: "opus aac m4a codec"
-                model: [I18n.tr("Opus", "audio file format"), I18n.tr("AAC", "audio file format")]
-                currentIndex: SaveService.format === "aac" ? 1 : 0
-                onSelectionChanged: (index, selected) => {
-                    if (selected)
-                        SaveService.setFormat(index === 1 ? "aac" : "opus");
+            SettingsGroup {
+                Repeater {
+                    id: keptRows
+                    model: root.subPage === "" ? root.servers : []
+
+                    SettingsRow {
+                        id: keptRow
+                        required property var modelData
+                        readonly property var usage: SettingsService.cacheLibrary(modelData.id)
+                        title: root.servers.length > 1 ? Phrases.join(I18n.tr("Kept tracks", "library offline overview section"), modelData.name) : I18n.tr("Kept tracks", "library offline overview section")
+                        searchable: false
+                        subtitle: modelData.enabled ? Phrases.join(Phrases.tracks(usage.count ?? 0), Phrases.size(usage.used ?? 0)) : I18n.tr("Turned off in settings", "library card status")
+                        iconName: "offline_pin"
+                        showChevron: true
+                        clickable: true
+                        onClicked: root.openSubView(modelData.id, false)
+                    }
                 }
-            }
 
-            SettingsRow {
-                readonly property string waiting: SaveService.running?.waiting ?? ""
-                visible: SaveService.running !== null
-                searchable: false
-                title: waiting !== "" ? I18n.tr("Saving paused", "state of saving tracks to a folder") : I18n.tr("Saving tracks", "state of saving tracks to a folder")
-                subtitle: Phrases.joinAll([I18n.tr("%1 of %2", "storage usage: used of limit").arg(SaveService.running?.done ?? 0).arg(SaveService.running?.total ?? 0), waiting !== "" ? Phrases.waiting(waiting) : ""])
-                iconName: waiting !== "" ? "schedule" : "save"
-            }
+                Repeater {
+                    model: root.subPage === "" ? root.servers.filter(l => (SettingsService.cacheLibrary(l.id).excluded ?? 0) > 0) : []
 
-            Repeater {
-                model: SaveService.rules.filter(r => !root.hiddenSaveRules[r.id])
-
-                SaveRuleRow {}
-            }
-
-            SettingsRow {
-                title: I18n.tr("Add save rule", "save to folders action")
-                searchable: false
-                iconName: "add"
-
-                DButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: I18n.tr("Add", "dialog confirm button")
-                    backgroundColor: Theme.secondaryContainer
-                    textColor: Theme.onSecondaryContainer
-                    onClicked: saveRuleDialog.add()
+                    SettingsRow {
+                        id: excludedRow
+                        required property var modelData
+                        title: root.servers.length > 1 ? Phrases.join(I18n.tr("Excluded tracks", "offline tracks no rule may download"), modelData.name) : I18n.tr("Excluded tracks", "offline tracks no rule may download")
+                        searchable: false
+                        subtitle: Phrases.tracks(SettingsService.cacheLibrary(modelData.id).excluded ?? 0)
+                        iconName: "block"
+                        showChevron: true
+                        clickable: true
+                        onClicked: root.openSubView(root.excludedPrefix + modelData.id, false)
+                    }
                 }
             }
         }
@@ -443,7 +469,7 @@ Item {
     function saveRuleLabel(rule) {
         switch (rule.kind) {
         case "favorites":
-            return I18n.tr("Liked songs", "save rule: the liked tracks of a library");
+            return I18n.tr("Favorites", "favorite tracks: page, cache mode, library feature");
         case "everything":
             return I18n.tr("Whole library", "save rule: every saved track of a library");
         case "playlist":
@@ -547,20 +573,24 @@ Item {
         host: root
     }
 
+    // one section for all servers and one per library, each with the kinds it supports; a value is "scope|kind"
     PickerSheet {
         id: addSheet
         title: I18n.tr("Add rule", "offline action that keeps more of a library on this device")
         sections: [
             {
-                "title": I18n.tr("Keep on this device", "toggle that caches an item's tracks for offline play"),
-                "items": root.addKinds.map(k => ({
-                            "label": root.kindLabel(k),
-                            "icon": root.ruleIcon(k),
-                            "value": k
-                        }))
+                "title": I18n.tr("All servers", "offline rule scope: every server library"),
+                "items": root.generalKinds.map(k => root.addItem("", k))
             }
-        ]
-        onPicked: value => root.addRule(value)
+        ].concat(root.servers.filter(l => l.enabled).map(l => ({
+                    "title": l.name,
+                    "items": root.libraryKinds(l.id).map(k => root.addItem(l.id, k))
+                })))
+        onPicked: value => {
+            const cut = value.indexOf("|");
+            root.addScope = value.substring(0, cut);
+            root.addRule(value.substring(cut + 1));
+        }
     }
 
     OfflineRuleDialog {

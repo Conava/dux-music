@@ -639,7 +639,7 @@ Item {
                     PlayButtons {
                         id: playButtons
                         topPadding: Theme.spacingS
-                        note: download.blocker
+                        note: keep.blocker
                         enabled: root.artist !== null
                         onPlay: shuffle => {
                             // a search plays the tracks it found; a live artist plays its top songs as refs
@@ -695,8 +695,8 @@ Item {
                             }
                         }
 
-                        DownloadButton {
-                            id: download
+                        KeepButton {
+                            id: keep
                             kind: "artist"
                             item: root.artist
                         }

@@ -1,4 +1,4 @@
-# Offline rules end to end against the fake server: copies by rule, the General and library cards, delete (after the Undo toast), delete and exclude, Download again, the rule dialog's taken scope, and collapsing library cards. A server album saved as files.
+# Offline rules end to end against the fake server: the Save to folder and Keep on this device cards, the save location (ask, a fixed folder, Open folder, Change picked and cancelled), copies by rule, Add rule for all servers and for a library, delete (after the Undo toast), delete and exclude, Keep again and a second library. A server album saved as files.
 # Needs SERVER=1.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
@@ -21,6 +21,9 @@ until_one() {
     done
     return 1
 }
+# eq WANT CMD...: the command's output is WANT, for wait_until
+eq() { [ "$("${@:2}")" = "$1" ]; }
+folder_of() { rpc save.status '{}' | jsonq 'd["location"]["folder"]'; }
 count() { rpc cache.list "{\"library\":\"$lib\"}" 100000 | jsonq 'len(d)'; }
 copies() { [ "$(count)" = "$1" ] && echo 1; }
 excluded() { rpc cache.tracks "{\"library\":\"$lib\",\"excluded\":true}" 100000 | jsonq 'd["total"]'; }
@@ -68,40 +71,87 @@ settle 2
 hyprctl dispatch 'hl.dsp.window.fullscreen({mode="maximized"})' >/dev/null
 settle 2
 shot downloads-rules
-# one server: its card is open, and the album rule sits in it rather than in General
-fact "library card open" "$(ask shown "Downloaded tracks")" 1
-fact "rule in the library card" "$(ask shown "Album · Second Wind")" 1
-fact "Add rule in General and the library card" "$(ask press "Add rule" 0)" 2
-settle 1
-shot downloads-add-sheet
-fact "Favorites picked in the sheet" "$(ask pick Favorites)" true
-settle 1
-shot downloads-add-taken-scope
-# Favorites exists for all servers, so adding it again for All servers is blocked
+# one card per action; the rules of both sit in their own groups
+fact "Save to folder card" "$(ask shown "Save to folder")" 1
+fact "Keep on this device card" "$(ask shown "Keep on this device")" 1
+fact "Kept tracks row" "$(ask shown "Kept tracks")" 1
+fact "rule in Keep automatically" "$(ask shown "Album · Second Wind")" 1
+fact "the YouTube Music file format is hidden for a server" "$(ask shown "YouTube Music file format")" 0
+fact "the old words are gone" "$(( $(ask shown "Clear all downloads") + $(ask shown "Downloaded tracks") + $(ask shown "Download on metered connections") ))" 0
+
+# Save location: asking first, a fixed folder after
+mode() { rpc save.status '{}' | jsonq 'd["location"]["mode"]'; }
+fact "the location asks by default" "$(mode)" ask
+fact "Always the same folder found" "$(ask press "Always the same folder" 0)" 1
+wait_until "the fixed mode" 10 eq folder mode
+settle 1.5
+shot downloads-save-fixed
+fact "the folder starts as the downloads folder" "$(rpc save.status '{}' | jsonq 'd["location"]["default"]')" True
+printf '#!/bin/sh\necho "$1" >>"%s"\n' "$W/out/opened.txt" >"$W/bin/xdg-open"
+chmod +x "$W/bin/xdg-open"
+rm -f "$W/out/opened.txt"
+mkdir -p "$W/home/Downloads"
+fact "Open folder found" "$(ask press "Open folder" 0)" 1
+wait_until "the opener" 10 test -s "$W/out/opened.txt"
+fact "Open folder opens the save location" "$(tail -1 "$W/out/opened.txt")" "$(rpc save.status '{}' | jsonq 'd["location"]["folder"]')"
+# Change opens the picker; a pick sets the folder, a cancel leaves it
+mkdir -p "$W/chosen"
+fact "Change found" "$(ask press Change 0)" 1
+settle 1.5
+pointer m 1280 740
+click 1410 492
+wtype -M ctrl -k a -m ctrl
+wtype "$W/chosen"
+wtype -k Return
+settle 1.5
+click 1627 992
+wait_until "the chosen folder" 10 eq "$W/chosen" folder_of
+fact "the picked folder is the location" "$(folder_of)" "$W/chosen"
+fact "Change found again" "$(ask press Change 0)" 1
+settle 1.5
+pointer m 1280 740
+wtype -k Escape
+settle 1.5
+fact "a cancelled pick keeps the folder" "$(folder_of)" "$W/chosen"
+ask press "Ask every time" 0 >/dev/null
+wait_until "the asking mode" 10 eq ask mode
+settle 1.5
+shot downloads-save-ask
+fact "the folder stays while asking" "$(folder_of)" "$W/chosen"
+
+# Add rule: the sheet has a section for all servers and one for the library
 rules() { rpc cache.status '{}' | jsonq 'len(d["rules"])'; }
 fact "rules before Add" "$(rules)" 2
-# the card for saved files has an Add of its own, before the dialog's
+# the save card's group has an Add of its own, before this one
+fact "Add rule found in both groups" "$(ask press "Add" 1)" 2
+settle 1
+shot downloads-add-sheet
+fact "Favorites picked in the sheet" "$(ask pickNth Favorites 0)" true
+settle 1
+shot downloads-add-taken-scope
+# the dialog's Add is the last
 dialog_add() { [ "$(ask press Add -1)" -ge 1 ] && echo yes; }
 fact "Add found in the rule dialog" "$(dialog_add)" yes
 settle 1
+# Favorites exists for all servers, so adding it again for All servers is blocked
 fact "Add blocked for the taken scope" "$(rules)" 2
 fact "rule dialog still open" "$(ask press Cancel 0)" 1
 settle 1
 
-# from the library card the scope is implied; editing a rule offers it
-ask press "Add rule" 1 >/dev/null
+# from the library's section the scope is implied; editing a rule offers it
+ask press "Add" 1 >/dev/null
 settle 1
 shot downloads-library-add-sheet
-fact "Recently played picked in the library sheet" "$(ask pick "Recently played")" true
+fact "Recently played picked in the library section" "$(ask pickNth "Recently played" -1)" true
 settle 1
 shot downloads-library-add-dialog
 fact "no scope choice when adding" "$(ask shown Scope)" 0
 fact "library rule added" "$(dialog_add)" yes
 settle_rules() { [ "$(rules)" = "$1" ] && echo 1; }
 until_one settle_rules 3
-fact "rules after adding from the library card" "$(rpc cache.status '{}' | jsonq '[r["library"] for r in d["rules"] if r["kind"] == "played"]')" "['$lib']"
+fact "rules after adding from the library section" "$(rpc cache.status '{}' | jsonq '[r["library"] for r in d["rules"] if r["kind"] == "played"]')" "['$lib']"
 sleep 1
-fact "Edit of the General rule found" "$(ask press Edit 0)" 2
+fact "Edit of the all servers rule found" "$(ask press Edit 0)" 2
 settle 1
 shot downloads-edit-dialog
 fact "scope choice when editing" "$(ask shown Scope)" 1
@@ -110,9 +160,9 @@ settle 1
 # Recently played would keep tracks once something plays; the counts below are about the other rules
 rpc cache.removeRule "{\"library\":\"$lib\",\"kind\":\"played\",\"id\":\"\"}" >/dev/null
 
-fact "Downloaded tracks opens its page" "$(ask press "Downloaded tracks" 0)" 1
+fact "Kept tracks opens its page" "$(ask press "Kept tracks" 0)" 1
 settle 2
-fact "library page open" "$(ask shown "Clear downloads")" 1
+fact "library page open" "$(ask shown "Remove all kept tracks")" 1
 shot downloads-library
 
 # no rule holds it: deleted without a question, once the Undo toast is gone
@@ -146,35 +196,25 @@ shot downloads-rules-excluded
 fact "Excluded tracks row opens its page" "$(ask press "Excluded tracks" 0)" 1
 settle 2
 shot downloads-excluded
-fact "Download again found" "$(ask press "Download again" 0)" 1
+fact "Keep again found" "$(ask press "Keep again" 0)" 1
 until_one copies 8
-fact "copy back after Download again" "$(count)" 8
+fact "copy back after Keep again" "$(count)" 8
 fact "no exclusion left" "$(excluded)" 0
 
-# a second server library: both cards start closed, and a header opens and closes its card
+# a second server library: its rows are named by it
 rpc libraries.add "{\"kind\":\"subsonic\",\"name\":\"Server Two\",\"url\":\"http://127.0.0.1:$(cat "$W/server/port")\",\"username\":\"second\",\"password\":\"headless\",\"auth\":\"token\"}" >/dev/null
 ui settings downloads
 settle 4
 shot downloads-two-servers
-fact "cards closed with two servers" "$(ask shown "Downloaded tracks")" 0
-fact "Server Two header found" "$(ask press "Server Two" 0)" 1
-settle 1
-fact "header opens its card" "$(ask shown "Downloaded tracks")" 1
-shot downloads-two-servers-open
-ask press "Server Two" 0 >/dev/null
-settle 1
-fact "header closes its card" "$(ask shown "Downloaded tracks")" 0
+fact "each library has its Kept tracks row" "$(ask shown "Kept tracks · Server Two")" 1
 
-# a turned-off library with a rule keeps its card, says it is off and takes no new rules
+# a turned-off library with a rule keeps its row and says it is off
 two=$(rpc libraries.list '{}' | jsonq '[l["id"] for l in d if l["name"] == "Server Two"][0]')
 rpc cache.addRule "{\"library\":\"$two\",\"kind\":\"album\",\"id\":\"al-1-2\"}" >/dev/null
 rpc libraries.setEnabled "{\"library\":\"$two\",\"enabled\":false}" >/dev/null
 sleep 2
-ask press "Server Two" 0 >/dev/null
-settle 1
 shot downloads-library-off
-fact "turned-off card says so" "$(ask shown "Turned off in settings")" 1
-fact "no Add rule in the turned-off card" "$(ask shown "Add rule")" 1
+fact "turned-off row says so" "$(ask shown "Turned off in settings")" 1
 
 # the library's page and its scrobbling rows
 ui settings libraries

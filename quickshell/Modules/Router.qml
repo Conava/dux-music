@@ -135,8 +135,9 @@ Singleton {
     property string notice: ""
     // the Settings window has the focus; the snackbar of the focused window shows the notice
     property bool settingsFocused: false
-    // the undo the snackbar offers, null when it offers none
+    // the action the snackbar offers, null when it offers none; its button reads noticeActionLabel, Undo when empty
     property var noticeUndo: null
+    property string noticeActionLabel: ""
     // bottom sheets on screen, so the snackbar of their window shows above them
     property var sheets: []
     property var _pendingCommit: null
@@ -154,6 +155,8 @@ Singleton {
     signal promptRequested(string title, string initial, string confirmText, var callback, string label)
     // the window asks before something is removed; callback() runs on confirm
     signal confirmRequested(string title, string text, string confirmText, var callback)
+    // the window asks for the folder to save target ({ref, tracks}) to
+    signal saveFolderRequested(var target)
 
     // the last route change was Back or Forward rather than a new visit
     readonly property bool historyStep: _historyStep
@@ -509,6 +512,10 @@ Singleton {
         settingsAtRequested(entry);
     }
 
+    function pickSaveFolder(target) {
+        saveFolderRequested(target);
+    }
+
     function confirm(title, text, confirmText, callback) {
         confirmRequested(title, text, confirmText, callback);
     }
@@ -585,8 +592,19 @@ Singleton {
     function notify(text) {
         _settle(null);
         noticeUndo = null;
+        noticeActionLabel = "";
         notice = text;
         noticeTimer.interval = PlayerMetrics.snackbarDuration;
+        noticeTimer.restart();
+    }
+
+    // A toast with a button that runs `run`, e.g. Open folder.
+    function notifyAction(text, label, run) {
+        _settle(null);
+        notice = text;
+        noticeUndo = run;
+        noticeActionLabel = label;
+        noticeTimer.interval = PlayerMetrics.undoDuration;
         noticeTimer.restart();
     }
 
@@ -596,6 +614,7 @@ Singleton {
         _settle(null);
         notice = text;
         noticeUndo = undo;
+        noticeActionLabel = "";
         _pendingCommit = commit ?? null;
         noticeTimer.interval = PlayerMetrics.undoDuration;
         noticeTimer.restart();
@@ -610,6 +629,7 @@ Singleton {
         const run = noticeUndo;
         _pendingCommit = null;
         noticeUndo = null;
+        noticeActionLabel = "";
         notice = "";
         noticeTimer.stop();
         run?.();
@@ -641,6 +661,7 @@ Singleton {
         onTriggered: {
             root.notice = "";
             root.noticeUndo = null;
+            root.noticeActionLabel = "";
             root._settle(null);
         }
     }
@@ -651,6 +672,13 @@ Singleton {
         property var callback: null
         interval: 2000
         onTriggered: callback?.()
+    }
+
+    readonly property Connections _bridgeNotices: Connections {
+        target: DaemonBridge
+        function onNoticeAction(text, label, run) {
+            root.notifyAction(text, label, run);
+        }
     }
 
     readonly property Connections _serviceNotices: Connections {

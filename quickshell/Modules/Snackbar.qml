@@ -3,8 +3,8 @@ import qs.Common
 import qs.DCommon.Widgets
 import qs.Widgets
 
-// One line of feedback at the bottom of the window: a failed command, what a mixed selection skipped, or a
-// removal with its Undo button.
+// One line of feedback at the bottom of the window: a failed command, what a mixed selection skipped, a
+// removal with its Undo button, or news with a button of its own.
 Rectangle {
     id: root
 
@@ -94,7 +94,7 @@ Rectangle {
         anchors.rightMargin: Theme.spacingXS
         anchors.verticalCenter: parent.verticalCenter
         visible: root.undoable
-        text: I18n.tr("Undo", "snackbar button that reverts a removal")
+        text: Router.noticeActionLabel !== "" ? Router.noticeActionLabel : I18n.tr("Undo", "snackbar button that reverts a removal")
         buttonHeight: Theme.buttonHeightXS
         backgroundColor: "transparent"
         textColor: Theme.inversePrimary

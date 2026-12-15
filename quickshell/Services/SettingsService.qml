@@ -400,12 +400,6 @@ Singleton {
         }, keep ? I18n.tr("Couldn't keep it on this device", "toast when adding an offline rule fails") : I18n.tr("Couldn't remove it from this device", "toast when removing an offline rule fails"), then);
     }
 
-    function askKeepState(tracks, then) {
-        DaemonBridge.request("cache.keepState", {
-            "tracks": Catalog.refsOf(tracks)
-        }, "", then);
-    }
-
     // hidden while an Undo toast holds the removal back
     function hideRule(libraryId, key, hidden) {
         const next = Object.assign({}, hiddenRules);
@@ -439,7 +433,7 @@ Singleton {
             };
         const everything = rules.some(r => r.kind === "everything") && CatalogService.hasCapability(lib, "browse");
         return {
-            "shown": CatalogService.isRemote(lib) && CatalogService.hasCapability(lib, ruleCapability(kind)),
+            "shown": CatalogService.isRemote(lib) && (CatalogService.hasCapability(lib, ruleCapability(kind)) || CatalogService.hasCapability(lib, "onlineCatalog")),
             "kept": kept || everything,
             "blocker": everything ? I18n.tr("All of %1 is kept on this device", "why Keep on this device is locked on, %1 is the library").arg(CatalogService.libraryName(lib)) : ""
         };
@@ -515,7 +509,7 @@ Singleton {
             "offset": offset,
             "limit": limit,
             "excluded": excludedOnly
-        }, I18n.tr("Couldn't load downloaded tracks", "toast when the offline cache's track list can't be read"), r => done({
+        }, I18n.tr("Couldn't load kept tracks", "toast when the offline cache's track list can't be read"), r => done({
                 "total": r.total,
                 "items": (r.items ?? []).map(c => Object.assign({}, c, {
                         "track": Catalog.track(c.track)
@@ -527,19 +521,19 @@ Singleton {
         DaemonBridge.request("cache.delete", {
             "track": Catalog.refsOf([track])[0],
             "exclude": exclude
-        }, I18n.tr("Couldn't delete the download", "toast when deleting one downloaded track fails"), then, failed);
+        }, I18n.tr("Couldn't remove the track", "toast when deleting one downloaded track fails"), then, failed);
     }
 
     function includeDownload(track, then, failed) {
         DaemonBridge.request("cache.include", {
             "track": Catalog.refsOf([track])[0]
-        }, I18n.tr("Couldn't download it again", "toast when lifting a track's exclusion fails"), then, failed);
+        }, I18n.tr("Couldn't keep it again", "toast when lifting a track's exclusion fails"), then, failed);
     }
 
     function clearCache(libraryId) {
         DaemonBridge.request("cache.clear", libraryId ? {
             "library": libraryId
-        } : null, I18n.tr("Couldn't clear downloads", "toast when emptying the offline cache fails"));
+        } : null, I18n.tr("Couldn't remove the kept tracks", "toast when emptying the offline cache fails"));
     }
 
     // the last gapless mode other than "no"

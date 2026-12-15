@@ -81,7 +81,7 @@ settle 1
 fact "Downloads row found" "$([ "$(ask press Downloads 1)" -ge 2 ] && echo 1)" 1
 settle 3
 shot downloads-from-library
-fact "its card is open" "$(ask shown "Downloaded tracks")" 1
+fact "the Downloads page shows the renamed library's Kept tracks row" "$(ask shown "Kept tracks · Renamed")" 1
 
 # leaving a sub-page: real keys and pointer, so the settings window needs the pointer in it for the keyboard
 sub() { ask settingsSub | tr -d '\n'; }

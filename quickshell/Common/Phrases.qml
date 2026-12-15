@@ -368,6 +368,12 @@ Singleton {
             return I18n.tr("The folder is read-only", "why tracks can't be saved to a folder");
         case "saveFailed":
             return I18n.tr("Couldn't save the file", "why saving a track to a folder failed");
+        case "keepFailed":
+            return I18n.tr("Couldn't keep the file", "why a track couldn't be kept on this device");
+        case "storageFull":
+            return I18n.tr("Offline storage is full", "why tracks can't be kept on this device");
+        case "notFound":
+            return I18n.tr("Not found", "why an album, playlist or artist can't be kept or saved");
         case "signInExpired":
             return I18n.tr("Sign-in expired. Sign in again.", "why a server library can't be used");
         case "quickConnectOff":

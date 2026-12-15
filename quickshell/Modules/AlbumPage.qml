@@ -275,7 +275,7 @@ Item {
 
             PlayButtons {
                 topPadding: Theme.spacingS
-                note: download.blocker
+                note: keep.blocker
                 onPlay: shuffle => {
                     if (!root.live)
                         PlayerService.playAlbum(root.album.id, shuffle);
@@ -294,11 +294,10 @@ Item {
                     onClicked: Router.pickPlaylist(root.tracks)
                 }
 
-                DownloadButton {
-                    id: download
+                KeepButton {
+                    id: keep
                     kind: "album"
-                    // nothing is stored before the album is saved
-                    item: root.live ? null : root.album
+                    item: root.album
                 }
             }
         }

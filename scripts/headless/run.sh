@@ -1419,6 +1419,62 @@ cat >>"$W/tree/shell.qml" <<'Q'
             const p = item ? item.mapToItem(null, item.width / 2, item.height / 2) : null;
             return p ? Math.round(p.x) + " " + Math.round(p.y) : "";
         }
+        // the open menu's entries as JSON [{id, text, enabled, description}], "[]" when none is open
+        function menuEntries(): string {
+            const menu = frameProbe.allMenus().find(m => m.opened);
+            return JSON.stringify((menu?.model ?? []).filter(e => !e.divider).map(e => ({
+                        id: e.id ?? "",
+                        text: e.text ?? "",
+                        enabled: e.enabled !== false,
+                        description: e.description ?? ""
+                    })));
+        }
+        // runs the entry of the open menu with this text as a click does; false when none is open or enabled
+        function menuTrigger(label: string): bool {
+            const menu = frameProbe.allMenus().find(m => m.opened);
+            const i = (menu?.model ?? []).findIndex(e => e.text === label && e.enabled !== false);
+            if (i < 0)
+                return false;
+            menu.trigger(i);
+            return true;
+        }
+        // like pagePoint for a button with a text, such as the snackbar's
+        function buttonPoint(label: string): string {
+            const item = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.width > 0 && i.text === label && typeof i.clicked === "function");
+            const p = item ? item.mapToItem(null, item.width / 2, item.height / 2) : null;
+            return p ? Math.round(p.x) + " " + Math.round(p.y) : "";
+        }
+        // the screen point of the nth visible track row (page, queue or shelf) of that title, "" when none
+        function rowPoint(title: string, n: int): string {
+            const hits = [];
+            const walk = item => {
+                if (!item || !item.visible)
+                    return;
+                if ((item.actionTracks !== undefined || item.qid !== undefined) && item.track?.title === title && item.width > 0)
+                    hits.push(item);
+                for (const child of item.children)
+                    walk(child);
+            };
+            walk(frameProbe.window().contentItem);
+            const hit = hits[n < 0 ? hits.length + n : n];
+            const p = hit ? hit.mapToItem(null, hit.width / 2, hit.height / 2) : null;
+            return p ? Math.round(p.x) + " " + Math.round(p.y) : "";
+        }
+        // how many views watch kept and saved state; with the rows' cloud slot taken out of the track rows none should
+        function watchCount(): int {
+            return TransferService._watches.length;
+        }
+        // the row end of a media type as these elements, e.g. setTrailing track favorite,library,duration,more
+        function setTrailing(type: string, csv: string): void {
+            UiConfig.setItem(type, {
+                zones: {
+                    trailing: csv.split(",").map(t => ({
+                                type: t,
+                                options: {}
+                            }))
+                }
+            });
+        }
         function showDetails(title: string): void {
             Router.showDetails("track", PlayerService.query("tracks", {}).find(t => t.title === title));
         }
@@ -1562,6 +1618,24 @@ cat >>"$W/tree/shell.qml" <<'Q'
             walk(settingsLoader.item?.contentItem?.Window.window?.contentItem);
             hit?.clicked();
             return hit !== null;
+        }
+        // like pick for the nth row with that label, when several sections hold one (a negative n counts from the last)
+        function pickNth(label: string, n: int): bool {
+            const hits = [];
+            const walk = item => {
+                if (!item || !item.visible)
+                    return;
+                if (item.modelData?.label === label && typeof item.clicked === "function") {
+                    hits.push(item);
+                    return;
+                }
+                for (const child of item.children)
+                    walk(child);
+            };
+            walk(settingsLoader.item?.contentItem?.Window.window?.contentItem);
+            const hit = hits[n < 0 ? hits.length + n : n];
+            hit?.clicked();
+            return hit !== undefined;
         }
         function look(mode: string, style: string): void {
             SettingsData.themeMode = mode;

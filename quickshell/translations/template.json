@@ -616,7 +616,7 @@
     "comment": ""
   },
   {
-    "term": "A rule keeps this track and may download it again. Exclude creates an exception for this track from all rules.",
+    "term": "A rule keeps this track and may keep it again. Exclude creates an exception for this track from all rules.",
     "translation": "",
     "context": "asks how to delete a downloaded track an offline rule keeps",
     "reference": "",
@@ -700,13 +700,6 @@
     "comment": ""
   },
   {
-    "term": "Add a YouTube Music library first.",
-    "translation": "",
-    "context": "why the save to folders settings are hidden",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Add a library to continue.",
     "translation": "",
     "context": "setup footer reason while no library is added",
@@ -721,9 +714,16 @@
     "comment": ""
   },
   {
-    "term": "Add a server library first.",
+    "term": "Add a server or YouTube Music library first.",
     "translation": "",
     "context": "why the offline settings are hidden",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Add a server or YouTube Music library to keep or save its tracks.",
+    "translation": "",
+    "context": "downloads settings page without a server library",
     "reference": "",
     "comment": ""
   },
@@ -815,13 +815,6 @@
     "term": "Add rule",
     "translation": "",
     "context": "button under the filter rules in a page's edit mode | offline action that keeps more of a library on this device",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Add save rule",
-    "translation": "",
-    "context": "save rule dialog title | save to folders action",
     "reference": "",
     "comment": ""
   },
@@ -1106,6 +1099,13 @@
     "comment": ""
   },
   {
+    "term": "Already being saved",
+    "translation": "",
+    "context": "toast when saving tracks that are already waiting or being saved",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Already in %1",
     "translation": "",
     "context": "why a folder can't be added, %1 is the library that holds it",
@@ -1123,6 +1123,13 @@
     "term": "Already played",
     "translation": "",
     "context": "why stop after this track is unavailable for a track before the current one",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Already saved to %1",
+    "translation": "",
+    "context": "toast when saving an item that is already in the folder, %1 is the folder",
     "reference": "",
     "comment": ""
   },
@@ -1151,6 +1158,13 @@
     "term": "Always shown",
     "translation": "",
     "context": "element placement: never moved into the ⋮ menu",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Always the same folder",
+    "translation": "",
+    "context": "Save location option",
     "reference": "",
     "comment": ""
   },
@@ -1263,6 +1277,13 @@
     "term": "Ascending",
     "translation": "",
     "context": "sort direction",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Ask every time",
+    "translation": "",
+    "context": "Save location option",
     "reference": "",
     "comment": ""
   },
@@ -1584,7 +1605,7 @@
   {
     "term": "Change",
     "translation": "",
-    "context": "sign-in step, goes back to the sign-in options",
+    "context": "button that changes a setting's folder | sign-in step, goes back to the sign-in options",
     "reference": "",
     "comment": ""
   },
@@ -1704,20 +1725,6 @@
     "term": "Clear",
     "translation": "",
     "context": "button that empties a list",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Clear all downloads",
-    "translation": "",
-    "context": "offline action",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Clear downloads",
-    "translation": "",
-    "context": "offline action for one library",
     "reference": "",
     "comment": ""
   },
@@ -2030,6 +2037,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't change the save location",
+    "translation": "",
+    "context": "toast when the folder tracks are saved to can't be changed",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't change the volume",
     "translation": "",
     "context": "toast when the volume or mute command fails",
@@ -2047,13 +2061,6 @@
     "term": "Couldn't check the dependencies",
     "translation": "",
     "context": "setup step, when the list of installed programs can't be read",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Couldn't clear downloads",
-    "translation": "",
-    "context": "toast when emptying the offline cache fails",
     "reference": "",
     "comment": ""
   },
@@ -2100,23 +2107,9 @@
     "comment": ""
   },
   {
-    "term": "Couldn't delete the download",
-    "translation": "",
-    "context": "toast when deleting one downloaded track fails",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Couldn't delete the playlist",
     "translation": "",
     "context": "toast when deleting a playlist fails",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Couldn't download it again",
-    "translation": "",
-    "context": "toast when lifting a track's exclusion fails",
     "reference": "",
     "comment": ""
   },
@@ -2170,9 +2163,30 @@
     "comment": ""
   },
   {
+    "term": "Couldn't keep",
+    "translation": "",
+    "context": "button state: an item can't be kept on this device",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't keep it again",
+    "translation": "",
+    "context": "toast when lifting a track's exclusion fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't keep it on this device",
     "translation": "",
     "context": "toast when adding an offline rule fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't keep the file",
+    "translation": "",
+    "context": "why a track couldn't be kept on this device",
     "reference": "",
     "comment": ""
   },
@@ -2191,7 +2205,7 @@
     "comment": ""
   },
   {
-    "term": "Couldn't load downloaded tracks",
+    "term": "Couldn't load kept tracks",
     "translation": "",
     "context": "toast when the offline cache's track list can't be read",
     "reference": "",
@@ -2257,6 +2271,13 @@
     "term": "Couldn't move the track",
     "translation": "",
     "context": "toast when moving a queue entry fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't open the folder",
+    "translation": "",
+    "context": "toast when the file manager can't be started",
     "reference": "",
     "comment": ""
   },
@@ -2366,6 +2387,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't remove the kept tracks",
+    "translation": "",
+    "context": "toast when emptying the offline cache fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't remove the library",
     "translation": "",
     "context": "toast when removing a library fails",
@@ -2376,6 +2404,13 @@
     "term": "Couldn't remove the rule",
     "translation": "",
     "context": "toast when a save rule can't be removed",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't remove the track",
+    "translation": "",
+    "context": "toast when deleting one downloaded track fails",
     "reference": "",
     "comment": ""
   },
@@ -2537,6 +2572,13 @@
     "term": "Couldn't start the scan",
     "translation": "",
     "context": "toast when a library scan can't start",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't stop saving",
+    "translation": "",
+    "context": "toast when saving tracks to a folder can't be stopped",
     "reference": "",
     "comment": ""
   },
@@ -2800,13 +2842,6 @@
     "comment": ""
   },
   {
-    "term": "Deletes downloaded tracks. Rules are kept.",
-    "translation": "",
-    "context": "offline clear action description",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Deletes plays, history and play counts on this device. Favorites, ratings and server play counts stay.",
     "translation": "",
     "context": "delete plays and history confirmation",
@@ -2814,7 +2849,7 @@
     "comment": ""
   },
   {
-    "term": "Deletes the downloaded tracks from this device.",
+    "term": "Deletes the copies in the app unless another rule keeps them. Saved files stay.",
     "translation": "",
     "context": "remove offline rule confirmation",
     "reference": "",
@@ -2926,65 +2961,9 @@
     "comment": ""
   },
   {
-    "term": "Download",
-    "translation": "",
-    "context": "button that keeps an item's tracks for offline play",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Download again",
-    "translation": "",
-    "context": "button that lets offline rules download an excluded track again",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Download on metered connections",
-    "translation": "",
-    "context": "offline setting: keep downloading upcoming tracks on a metered connection",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Downloaded",
-    "translation": "",
-    "context": "button state: the item's tracks are kept offline | details field: whether a server track is cached",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Downloaded tracks",
-    "translation": "",
-    "context": "library offline overview section",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Downloads",
     "translation": "",
     "context": "the offline downloads: page, settings tab",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Downloads are paused. Raise the size limit or remove a rule.",
-    "translation": "",
-    "context": "offline warning: the cache is full",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Downloads keep tracks from server libraries on this device.",
-    "translation": "",
-    "context": "downloads settings page without a server library",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Downloads paused",
-    "translation": "",
-    "context": "offline status title",
     "reference": "",
     "comment": ""
   },
@@ -3398,13 +3377,6 @@
     "term": "File (.m3u8 or .pls)",
     "translation": "",
     "context": "playlist export path field",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "File format",
-    "translation": "",
-    "context": "save to folders setting: the codec of saved files",
     "reference": "",
     "comment": ""
   },
@@ -4207,9 +4179,30 @@
     "comment": ""
   },
   {
+    "term": "Keep again",
+    "translation": "",
+    "context": "button that lets offline rules keep an excluded track again",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Keep automatically",
+    "translation": "",
+    "context": "downloads settings section: rules that keep tracks on this device",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Keep on metered connections",
+    "translation": "",
+    "context": "offline setting: keep tracks on this device on a metered connection",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Keep on this device",
     "translation": "",
-    "context": "toggle that caches an item's tracks for offline play",
+    "context": "button that keeps an item's tracks for offline play | downloads settings section: copies stored in the app | toggle that caches an item's tracks for offline play",
     "reference": "",
     "comment": ""
   },
@@ -4228,6 +4221,34 @@
     "comment": ""
   },
   {
+    "term": "Keeping",
+    "translation": "",
+    "context": "button state: the tracks of an item are being listed for keeping on this device | track row mark: the track is being kept on this device",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Keeping %1 of %2",
+    "translation": "",
+    "context": "button state: tracks of an item are being kept on this device, %1 done of %2",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Keeping is paused. Raise the size limit or remove a rule.",
+    "translation": "",
+    "context": "offline warning: the cache is full",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Keeping paused",
+    "translation": "",
+    "context": "state of keeping tracks on this device",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Keeps the most played tracks up to this limit.",
     "translation": "",
     "context": "offline rule limit dialog text",
@@ -4238,6 +4259,20 @@
     "term": "Keeps the most recently played tracks up to this limit.",
     "translation": "",
     "context": "offline rule limit dialog text",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Kept %1 tracks",
+    "translation": "",
+    "context": "toast when tracks were kept on this device",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Kept 1 track",
+    "translation": "",
+    "context": "toast when one track was kept on this device",
     "reference": "",
     "comment": ""
   },
@@ -4258,7 +4293,14 @@
   {
     "term": "Kept on this device",
     "translation": "",
-    "context": "offline song row for a song kept on its own",
+    "context": "offline song row for a song kept on its own | track row mark: the track has a copy in the app",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Kept tracks",
+    "translation": "",
+    "context": "library offline overview section",
     "reference": "",
     "comment": ""
   },
@@ -4270,9 +4312,30 @@
     "comment": ""
   },
   {
-    "term": "Kept tracks use %1, over the %2 limit. Downloads are paused.",
+    "term": "Kept tracks use %1, over the %2 limit. Keeping is paused.",
     "translation": "",
     "context": "offline warning: pinned songs exceed the size limit",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Kept with the album",
+    "translation": "",
+    "context": "why a track can't be removed from this device",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Kept with the artist",
+    "translation": "",
+    "context": "why a track can't be removed from this device",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Kept with the playlist",
+    "translation": "",
+    "context": "why a track can't be removed from this device",
     "reference": "",
     "comment": ""
   },
@@ -4441,13 +4504,6 @@
     "term": "Lightning",
     "translation": "",
     "context": "custom page icon choice",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Liked songs",
-    "translation": "",
-    "context": "save rule: the liked tracks of a library",
     "reference": "",
     "comment": ""
   },
@@ -4816,6 +4872,13 @@
     "comment": ""
   },
   {
+    "term": "Music files for any app or device.",
+    "translation": "",
+    "context": "downloads settings section: what Save to folder does",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Music folder",
     "translation": "",
     "context": "add library dialog, kind card for folders on this computer",
@@ -4963,6 +5026,20 @@
     "comment": ""
   },
   {
+    "term": "Next to keep",
+    "translation": "",
+    "context": "track row mark: the track waits for its turn to be kept",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Next to save",
+    "translation": "",
+    "context": "track row mark: the track waits for its turn to be saved",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "No",
     "translation": "",
     "context": "details value",
@@ -5012,13 +5089,6 @@
     "comment": ""
   },
   {
-    "term": "No downloaded tracks",
-    "translation": "",
-    "context": "why clearing the cache is disabled",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "No excluded tracks",
     "translation": "",
     "context": "the offline tracks list filtered to exclusions, empty",
@@ -5057,6 +5127,13 @@
     "term": "No info lines",
     "translation": "",
     "context": "page edit mode: the info lines zone is empty",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "No kept tracks",
+    "translation": "",
+    "context": "why clearing the cache is disabled",
     "reference": "",
     "comment": ""
   },
@@ -5259,7 +5336,7 @@
   {
     "term": "Not found",
     "translation": "",
-    "context": "page title when an album, artist or playlist doesn't exist",
+    "context": "page title when an album, artist or playlist doesn't exist | why an album, playlist or artist can't be kept or saved",
     "reference": "",
     "comment": ""
   },
@@ -5383,6 +5460,13 @@
     "comment": ""
   },
   {
+    "term": "Nothing new to save",
+    "translation": "",
+    "context": "toast when saving tracks that can't or need not be saved",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Nothing played yet.",
     "translation": "",
     "context": "history and most played empty state",
@@ -5441,7 +5525,7 @@
   {
     "term": "Offline storage is full",
     "translation": "",
-    "context": "offline warning title",
+    "context": "offline warning title | why tracks can't be kept on this device",
     "reference": "",
     "comment": ""
   },
@@ -5476,7 +5560,7 @@
   {
     "term": "On this device",
     "translation": "",
-    "context": "playlists section for local playlists",
+    "context": "button state: the item's tracks are kept on this device | details field: whether a server track is cached | playlists section for local playlists",
     "reference": "",
     "comment": ""
   },
@@ -5537,6 +5621,13 @@
     "comment": ""
   },
   {
+    "term": "Only some songs listed",
+    "translation": "",
+    "context": "button state: the service lists part of an artist's songs | menu line: the service lists part of an artist's songs",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Only the track",
     "translation": "",
     "context": "custom page option: a click plays just that track",
@@ -5554,6 +5645,13 @@
     "term": "Opacity",
     "translation": "",
     "context": "appearance setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Open folder",
+    "translation": "",
+    "context": "button that shows a folder in the file manager",
     "reference": "",
     "comment": ""
   },
@@ -6342,9 +6440,9 @@
     "comment": ""
   },
   {
-    "term": "Remove download?",
+    "term": "Remove all kept tracks",
     "translation": "",
-    "context": "remove offline rule confirmation title",
+    "context": "offline action | offline action for one library",
     "reference": "",
     "comment": ""
   },
@@ -6387,6 +6485,13 @@
     "term": "Remove from this device",
     "translation": "",
     "context": "menu action that stops keeping an item offline | track menu action that lets go of a kept copy",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Remove from this device?",
+    "translation": "",
+    "context": "remove offline rule confirmation title",
     "reference": "",
     "comment": ""
   },
@@ -6825,6 +6930,13 @@
     "comment": ""
   },
   {
+    "term": "Rules and saved files stay.",
+    "translation": "",
+    "context": "offline clear action description",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Same as player",
     "translation": "",
     "context": "lyrics and queue look option",
@@ -6846,6 +6958,20 @@
     "comment": ""
   },
   {
+    "term": "Save automatically",
+    "translation": "",
+    "context": "downloads settings section: rules that save tracks to folders | save rule dialog title",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Save location",
+    "translation": "",
+    "context": "Save to folder setting: where saved tracks go",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Save to",
     "translation": "",
     "context": "new playlist dialog location label",
@@ -6853,7 +6979,21 @@
     "comment": ""
   },
   {
-    "term": "Save to folders",
+    "term": "Save to %1",
+    "translation": "",
+    "context": "menu action that saves into the fixed folder, %1 is its name",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Save to another folder…",
+    "translation": "",
+    "context": "menu action that asks for a folder to save to, after one was used",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Save to folder",
     "translation": "",
     "context": "downloads settings section: tracks written as files",
     "reference": "",
@@ -6862,21 +7002,49 @@
   {
     "term": "Save to folder…",
     "translation": "",
-    "context": "track menu action that writes the track as a file",
+    "context": "menu action that asks for a folder to save to",
     "reference": "",
     "comment": ""
   },
   {
-    "term": "Saving %1 tracks",
+    "term": "Saved %1 of %2 tracks",
     "translation": "",
-    "context": "toast when saving tracks to a folder starts",
+    "context": "toast when saving finished and some tracks were left out, %1 is how many were saved, %2 all",
     "reference": "",
     "comment": ""
   },
   {
-    "term": "Saving 1 track",
+    "term": "Saved %1 tracks",
     "translation": "",
-    "context": "toast when saving one track to a folder starts",
+    "context": "toast when saving tracks to a folder finished",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Saved 1 track",
+    "translation": "",
+    "context": "toast when saving one track to a folder finished",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Saved to %1",
+    "translation": "",
+    "context": "track row mark: the track is a file in a folder, %1 is the folder",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Saving",
+    "translation": "",
+    "context": "menu line while the tracks of an item are being listed for saving | track row mark: the track is being saved to a folder",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Saving %1 of %2",
+    "translation": "",
+    "context": "menu line while an item is saved to a folder, %1 tracks done of %2",
     "reference": "",
     "comment": ""
   },
@@ -6884,6 +7052,13 @@
     "term": "Saving paused",
     "translation": "",
     "context": "state of saving tracks to a folder",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Saving to %1",
+    "translation": "",
+    "context": "toast when saving tracks to a folder starts, %1 is the folder's name",
     "reference": "",
     "comment": ""
   },
@@ -7812,6 +7987,20 @@
     "comment": ""
   },
   {
+    "term": "Stop saving",
+    "translation": "",
+    "context": "menu action that stops saving an item to a folder",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Stopped saving",
+    "translation": "",
+    "context": "toast after saving tracks to a folder was stopped",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Stops after %1",
     "translation": "",
     "context": "sleep timer status, %1 is a track title",
@@ -7826,16 +8015,16 @@
     "comment": ""
   },
   {
-    "term": "Storage",
+    "term": "Storage and offline rules",
     "translation": "",
-    "context": "downloads settings section: space used and its limit",
+    "context": "settings sidebar tab hint",
     "reference": "",
     "comment": ""
   },
   {
-    "term": "Storage and offline rules",
+    "term": "Stored in the app for offline playback.",
     "translation": "",
-    "context": "settings sidebar tab hint",
+    "context": "downloads settings section: what Keep on this device does",
     "reference": "",
     "comment": ""
   },
@@ -8540,6 +8729,13 @@
     "comment": ""
   },
   {
+    "term": "Turn on Always the same folder first.",
+    "translation": "",
+    "context": "why the Folder setting is disabled",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Turn on Opacity first.",
     "translation": "",
     "context": "why the opacity sliders are hidden",
@@ -8743,6 +8939,13 @@
     "comment": ""
   },
   {
+    "term": "Waiting",
+    "translation": "",
+    "context": "button state: keeping tracks on this device is held up | track row mark: keeping or saving is held up",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Waiting for approval",
     "translation": "",
     "context": "Quick Connect state",
@@ -8893,6 +9096,13 @@
     "term": "YouTube Music",
     "translation": "",
     "context": "library kind option",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "YouTube Music file format",
+    "translation": "",
+    "context": "Save to folder setting: the codec of saved YouTube Music files",
     "reference": "",
     "comment": ""
   },

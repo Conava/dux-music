@@ -5,7 +5,7 @@ import Quickshell
 import qs.Common
 import qs.Services
 import qs.Widgets
-import qs.DCommon.FileBrowser
+import "../Services/Transfer.js" as Transfer
 
 // The actions of an album, artist, playlist or genre wherever one shows (tiles, rows, its own page), as set up for
 // its type: the ⋮ menu, the right-click menu and the hover buttons. A page adds its own entries with `extra` and
@@ -36,19 +36,61 @@ Item {
 
     signal extraTriggered(string id)
 
-    // without x, y: the ⋮ menu under anchor; with them: the right-click menu at that point
+    // without x, y: the ⋮ menu under anchor; with them: the right-click menu at that point. It opens at once with what is
+    // known, or when the daemon has answered about the item if that comes within openWait; later answers fill in.
     function open(anchor, x, y) {
+        if (_opening)
+            return;
         _anchor = anchor;
         _atPointer = x !== undefined;
         _x = x ?? 0;
         _y = y ?? 0;
         zone = _atPointer ? "context" : "menu";
-        menuBuilt = true;
-        if (_atPointer)
-            _menu.open(anchor, x, y);
-        else
-            _menu.open(anchor);
+        _opening = true;
+        const token = ++_openToken;
+        const self = root;
+        const go = () => {
+            if (token !== self._openToken)
+                return;
+            self._openToken++;
+            openWait.stop();
+            self.menuBuilt = true;
+            self.shownModel = self.menuModel();
+            if (self._atPointer)
+                self._menu.open(self._anchor, self._x, self._y);
+            else
+                self._menu.open(self._anchor);
+            self._opening = false;
+        };
+        _go = go;
+        if (kind === "playlist" && !server && item?.id !== undefined && !(item.live ?? false))
+            PlaylistService.loadPlaylist(item.id, () => {});
+        if (saveRef) {
+            openWait.restart();
+            TransferService.ask([saveRef], [], go);
+        } else {
+            go();
+        }
     }
+
+    property var _go: null
+    property bool _opening: false
+    property int _openToken: 0
+    readonly property int openWaitMs: 120
+
+    Timer {
+        id: openWait
+        interval: root.openWaitMs
+        onTriggered: root._go?.()
+    }
+
+    // a tile recycled for another item, or gone, has no menu to open any more
+    onItemChanged: {
+        _openToken++;
+        _opening = false;
+        openWait.stop();
+    }
+    Component.onDestruction: _openToken++
 
     // a page's own entry (extra)
     function entry(id, text, icon, blocker) {
@@ -136,16 +178,14 @@ Item {
         return out;
     }
 
+    // the item Save to folder acts on; null for a playlist of this device, whose remote tracks it saves one by one
+    readonly property var saveRef: kind !== "genre" && OnlineCatalogService.saveCapable(item?.library ?? "") && (kind !== "playlist" || server || item?.live === true) ? Transfer.itemRef(kind, item?.id) : null
+    readonly property var localSaveTracks: kind === "playlist" && !server && item?.live !== true && item ? PlaylistService.playlistTracks(item.id).filter(t => OnlineCatalogService.saveCapable(t.library)) : []
+    readonly property bool saves: saveRef !== null || localSaveTracks.length > 0
+
     // Entries for what a library offers (saving files): not in the page editor, always after the configured ones
     function sourceEntries() {
-        const saves = (kind === "album" || server) && OnlineCatalogService.saveCapable(item?.library ?? "");
-        return saves ? [
-            {
-                "id": "saveToFolder",
-                "text": I18n.tr("Save to folder…", "track menu action that writes the track as a file"),
-                "icon": "folder_open"
-            }
-        ] : [];
+        return saves ? saver.entries() : [];
     }
 
     // then(tracks) with the item's tracks; a live item (outside the synced library) holds them or asks its library
@@ -159,10 +199,6 @@ Item {
             CatalogService.withAlbumTracks(it.id, then);
         else
             PlaylistService.loadPlaylist(it.id, () => then(PlaylistService.playlistTracks(it.id)));
-    }
-
-    function savingText(n) {
-        return n === 1 ? I18n.tr("Saving 1 track", "toast when saving one track to a folder starts") : I18n.tr("Saving %1 tracks", "toast when saving tracks to a folder starts").arg(n);
     }
 
     // anchor: the hover button the action ran from, for a menu that follows (several artists)
@@ -273,19 +309,63 @@ Item {
         case "delete":
             Router.deletePlaylist(it.id);
             return;
-        case "saveToFolder":
-            // after this menu's popup is gone, so the picker can take the grab
-            Qt.callLater(() => {
-                saveBuilt = true;
-                _savePicker.open();
-            });
+        case "saveHere":
+        case "saveAsk":
+        case "saveStop":
+        case "openFolder":
+            saver.run(id);
             return;
         }
         extraTriggered(id);
     }
 
-    property bool saveBuilt: false
-    readonly property FileBrowserModal _savePicker: saveLoader.item as FileBrowserModal
+    SaveActions {
+        id: saver
+        ref: root.saveRef
+        trackRefs: () => PlayerService.refsOf(root.localSaveTracks)
+        watching: root.opened || root._opening
+    }
+
+    // The menu's rows as the state says now, and as they show: a later answer fills in around the entry the pointer is on
+    readonly property var liveModel: menuBuilt && item && (opened || _opening) ? menuModel() : []
+    property var shownModel: []
+
+    onLiveModelChanged: settleNow()
+
+    function settleNow() {
+        if (menuBuilt && (opened || _opening))
+            shownModel = Transfer.settleModel(shownModel, liveModel, highlightedId());
+    }
+
+    Connections {
+        target: root._menu
+
+        function onHighlightIndexChanged() {
+            root.settleNow();
+        }
+    }
+
+    function highlightedId() {
+        const m = _menu;
+        return m && m.opened && m.highlightIndex >= 0 ? (shownModel[m.highlightIndex]?.id ?? "") : "";
+    }
+
+    function menuModel() {
+        const list = entries(zone).concat(sourceEntries());
+        if (extra.length > 0)
+            return list.concat(list.length > 0 ? [
+                {
+                    "divider": true
+                }
+            ] : []).concat(extra);
+        return list.length > 0 ? list : [
+            {
+                "id": "",
+                "text": I18n.tr("No actions. Use Edit page to add some.", "an item menu with every action removed"),
+                "enabled": false
+            }
+        ];
+    }
 
     // the menus are built on first use: tiles and rows hold one MediaMenu each
     property bool menuBuilt: false
@@ -297,45 +377,8 @@ Item {
         id: menuLoader
         active: root.menuBuilt
         sourceComponent: DMenu {
-            model: {
-                if (!root.item)
-                    return [];
-                const list = root.entries(root.zone).concat(root.sourceEntries());
-                if (root.extra.length > 0)
-                    return list.concat(list.length > 0 ? [
-                        {
-                            "divider": true
-                        }
-                    ] : []).concat(root.extra);
-                return list.length > 0 ? list : [
-                    {
-                        "id": "",
-                        "text": I18n.tr("No actions. Use Edit page to add some.", "an item menu with every action removed"),
-                        "enabled": false
-                    }
-                ];
-            }
+            model: root.shownModel
             onTriggered: id => root.run(id)
-        }
-    }
-
-    Loader {
-        id: saveLoader
-        active: root.saveBuilt
-        sourceComponent: FileBrowserModal {
-            parentModal: root.QsWindow.window
-            browserTitle: I18n.tr("Choose folder", "library dialog folder action")
-            bucket: "save"
-            folderMode: true
-            onFileSelected: path => root.withTracks(tracks => {
-                    const refs = PlayerService.refsOf(tracks);
-                    if (refs.length === 0)
-                        return;
-                    SaveService.saveTracks(refs, path, r => {
-                        if (!r.error)
-                            Router.notify(root.savingText(refs.length));
-                    });
-                })
         }
     }
 

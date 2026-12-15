@@ -2,7 +2,8 @@
 # sign-in dialog takes pasted cookies, the saved library syncs, a catalog album found by search plays through the
 # loopback proxy, a like shows in Favorites at once and reaches the service, a playlist edit reaches it, Start radio,
 # streams refused with the bot check (the reason on screen, few requests, playback back by itself), a recommendation
-# shelf and Explore, an offline rule and a save rule give copies and tagged files, and an expired
+# shelf and Explore, the live album kept and saved through the window (the icon button, the page menu, the picked,
+# cancelled and fixed folders, Stop saving, Open folder), an offline rule and a save rule give copies and tagged files, and an expired
 # session asks to sign in again. Needs YTM=1; run it with both backends (DPLAYER_BACKEND=builtin).
 # headless-timeout: 900
 failed=0
@@ -233,6 +234,16 @@ rpc cache.addRule "{\"library\":\"$lib\",\"kind\":\"playlist\",\"id\":\"$own\"}"
 wait_until "the copies of the playlist" 120 copies 4
 fact "copies by the playlist rule" "$(rpc cache.list "{\"library\":\"$lib\"}" | jsonq 'len(d)')" 4
 
+# 8b. Keep on this device and Save to folder on the live album, through the window: a held listing stands for a
+# service that doesn't answer
+source "$(dirname "$SCENARIO")/transfer.sh"
+slow_on() { echo "$album" >"$W/ytm/hold"; }
+slow_off() { rm -f "$W/ytm/hold"; }
+keep_waits() { [[ "$(keep)" == Waiting* ]]; }
+stall_on() { echo 4000 >"$W/ytm/slowmedia"; }
+stall_off() { rm -f "$W/ytm/slowmedia"; }
+transfer_journey album "$album" 3
+
 # 9. a save rule for the favorites writes tagged files with covers: the 2 liked songs, the liked radio seed and the
 # tracks of the 2 saved albums, 8 files
 mkdir -p "$W/saved"
@@ -275,6 +286,23 @@ settle 1
 shot ytm-save-waits
 fact "nothing is written while it waits" "$(find "$W/once" -type f | wc -l)" 0
 fact "three waiting tracks ask the player once" "$(($(player_calls) - calls_before))" 1
+# the rows say they wait, and a kept album's button too
+rpc cache.addRule "{\"library\":\"$lib\",\"kind\":\"album\",\"id\":\"$album\"}" >/dev/null
+TJ_KIND=album TJ_ID=$album
+ui open album "$lib:$album"
+for _ in $(seq 1 80); do
+    keep_waits && break
+    sleep 0.5
+done
+settle 1
+shot ytm-keep-waits
+echo "keep button while refused: $(keep)" >>"$W/out/facts.txt"
+rpc cache.removeRule "{\"library\":\"$lib\",\"kind\":\"album\",\"id\":\"$album\"}" >/dev/null
+ui go tracks
+settle 2
+shot ytm-save-waits-rows
+ui settings downloads
+settle 1
 rm "$W/ytm/block"
 # a track whose address isn't known yet, so that the service is asked
 new_track_plays() { [ "$(rpc player.play "{\"tracks\":[{\"library\":\"$lib\",\"id\":\"headless601\"}],\"index\":0}" | python3 -I -c 'import json, sys; print(json.load(sys.stdin).get("code", "plays"))')" = plays ]; }

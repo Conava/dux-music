@@ -19,8 +19,9 @@ request may read, and per first page of an artist's songs playlist as "songs:<ar
 browse that asked for a page with another kind's id). Filtered searches answer in pages of SEARCH_PAGE rows with continuation tokens. The player
 endpoint offers Opus in WebM and AAC in fragmented MP4 whose URLs point back here: /videoplayback answers a
 Range header with 403 and a "&range=a-b" query with that slice, as googlevideo does. While PORTFILE's sibling file
-"block" exists, it refuses every video with the bot check instead. While its sibling file "slow" holds milliseconds
-(at most 10000), the player endpoint waits that long before it answers.
+"block" exists, it refuses every video with the bot check instead; the sibling file "aged" lists video ids (one per
+line) that answer with the age gate. The sibling files "slow" and "slowmedia" hold milliseconds (at most 10000) that
+the player endpoint and every media response wait before they answer.
 """
 import base64
 import hashlib
@@ -717,12 +718,22 @@ def account_page():
         "accountName": {"runs": [{"text": ACCOUNT}]}, "channelHandle": {"runs": [{"text": "@headless"}]}}}}}}}]}
 
 
+def aged(vid):
+    try:
+        with open(AGED) as f:
+            return vid in f.read().split()
+    except OSError:
+        return False
+
+
 def player_page(vid):
     try:
         with open(SLOW) as f:
             time.sleep(max(0, min(int(f.read().strip() or 0), 10000)) / 1000)
     except (OSError, ValueError):
         pass
+    if aged(vid):
+        return {"playabilityStatus": {"status": "LOGIN_REQUIRED", "reason": "Sign in to confirm your age", "desktopLegacyAgeGateReason": 1}}
     if os.path.exists(BLOCK):
         return {"playabilityStatus": {"status": "LOGIN_REQUIRED", "reason": "Sign in to confirm you\u2019re not a bot"}}
     t = tracks.get(vid)
@@ -1025,6 +1036,12 @@ class Handler(BaseHTTPRequestHandler):
                 with lock:
                     calls["sessionInAnonymous"] = calls.get("sessionInAnonymous", 0) + 1
                 return self.send(401, b"session", "text/plain")
+            slow = os.path.join(os.path.dirname(HOLD), "slowmedia")
+            try:
+                with open(slow) as f:
+                    time.sleep(min(10.0, int(f.read().strip() or "0") / 1000))
+            except (OSError, ValueError):
+                pass
             return self.media(url)
         self.send(404, b"not found", "text/plain")
 
@@ -1129,11 +1146,12 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(directory, portfile, cert, key):
-    global DIR, BASE, REFUSE, MORE, ANONYMOUS, HOLD, BLOCK, NOFOLLOW, SLOW
+    global DIR, BASE, REFUSE, MORE, ANONYMOUS, HOLD, BLOCK, NOFOLLOW, SLOW, AGED
     DIR = directory
     REFUSE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "refuse")
     BLOCK = os.path.join(os.path.dirname(os.path.abspath(portfile)), "block")
     SLOW = os.path.join(os.path.dirname(os.path.abspath(portfile)), "slow")
+    AGED = os.path.join(os.path.dirname(os.path.abspath(portfile)), "aged")
     ANONYMOUS = os.path.join(os.path.dirname(os.path.abspath(portfile)), "anonymous")
     NOFOLLOW = os.path.join(os.path.dirname(os.path.abspath(portfile)), "nofollow")
     HOLD = os.path.join(os.path.dirname(os.path.abspath(portfile)), "hold")

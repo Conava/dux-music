@@ -53,7 +53,7 @@ WindowDialog {
         picked = null;
         filterText = "";
         search.text = "";
-        folderField.text = "";
+        folderField.text = SaveService.location.folder;
         adding = false;
         opened = true;
     }
@@ -76,7 +76,7 @@ WindowDialog {
         });
     }
 
-    title: I18n.tr("Add save rule", "save rule dialog title")
+    title: I18n.tr("Save automatically", "save rule dialog title")
     maximumHeight: parent ? parent.height - Theme.spacingXL * 2 : Infinity
     acceptEnabled: blocker === "" && !adding
     onAccepted: save()
@@ -107,7 +107,7 @@ WindowDialog {
         width: parent.width
         dropdownWidth: SettingsMetrics.dropdownWidth
         text: I18n.tr("Save", "save rule dialog: which tracks the rule writes")
-        options: [I18n.tr("Liked songs", "save rule: the liked tracks of a library"), I18n.tr("Playlist", "home shelf source kind"), I18n.tr("Album", "an album: page label, list column, ReplayGain mode"), I18n.tr("Artist", "track list column"), I18n.tr("Whole library", "save rule: every saved track of a library")]
+        options: [I18n.tr("Favorites", "favorite tracks: page, cache mode, library feature"), I18n.tr("Playlist", "home shelf source kind"), I18n.tr("Album", "an album: page label, list column, ReplayGain mode"), I18n.tr("Artist", "track list column"), I18n.tr("Whole library", "save rule: every saved track of a library")]
         optionValues: ["favorites", "playlist", "album", "artist", "everything"]
         onValueChanged: value => {
             root.kind = value;

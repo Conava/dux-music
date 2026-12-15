@@ -188,13 +188,13 @@ Column {
 
         SettingsRow {
             visible: !root.excludedOnly
-            title: I18n.tr("Clear downloads", "offline action for one library")
-            subtitle: (root.library.count ?? 0) > 0 ? I18n.tr("Deletes downloaded tracks. Rules are kept.", "offline clear action description") : I18n.tr("No downloaded tracks", "why clearing the cache is disabled")
+            title: I18n.tr("Remove all kept tracks", "offline action for one library")
+            subtitle: (root.library.count ?? 0) > 0 ? I18n.tr("Rules and saved files stay.", "offline clear action description") : I18n.tr("No kept tracks", "why clearing the cache is disabled")
             iconName: "delete_sweep"
 
             DButton {
                 anchors.verticalCenter: parent.verticalCenter
-                text: I18n.tr("Clear", "button that empties a list")
+                text: I18n.tr("Remove", "button that removes an item")
                 backgroundColor: Theme.secondaryContainer
                 textColor: Theme.onSecondaryContainer
                 enabled: (root.library.count ?? 0) > 0
@@ -214,7 +214,7 @@ Column {
 
         SettingsRow {
             visible: root.loaded && root.total === 0
-            title: root.excludedOnly ? I18n.tr("No excluded tracks", "the offline tracks list filtered to exclusions, empty") : I18n.tr("No downloaded tracks", "why clearing the cache is disabled")
+            title: root.excludedOnly ? I18n.tr("No excluded tracks", "the offline tracks list filtered to exclusions, empty") : I18n.tr("No kept tracks", "why clearing the cache is disabled")
             searchable: false
         }
     }
@@ -292,7 +292,7 @@ Column {
                         id: again
                         anchors.centerIn: parent
                         visible: row.modelData.excluded
-                        text: I18n.tr("Download again", "button that lets offline rules download an excluded track again")
+                        text: I18n.tr("Keep again", "button that lets offline rules keep an excluded track again")
                         backgroundColor: Theme.secondaryContainer
                         textColor: Theme.onSecondaryContainer
                         Accessible.name: Phrases.named(text, row.modelData.track.title)
@@ -307,7 +307,7 @@ Column {
     readonly property WindowDialog deleteDialog: WindowDialog {
         host: root
         title: root.pendingDelete?.track.title ?? ""
-        supportingText: I18n.tr("A rule keeps this track and may download it again. Exclude creates an exception for this track from all rules.", "asks how to delete a downloaded track an offline rule keeps")
+        supportingText: I18n.tr("A rule keeps this track and may keep it again. Exclude creates an exception for this track from all rules.", "asks how to delete a downloaded track an offline rule keeps")
         onRejected: opened = false
 
         actions: [

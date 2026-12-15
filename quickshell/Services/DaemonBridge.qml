@@ -29,6 +29,8 @@ Singleton {
     signal resubscribed
     // a result worth a snackbar: a request failed, or a service has news
     signal notice(string text)
+    // the same with a button: label names it, run() is its action
+    signal noticeAction(string text, string label, var run)
 
     function start() {
         if (socketPath === "") {

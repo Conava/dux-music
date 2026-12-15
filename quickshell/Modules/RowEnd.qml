@@ -7,6 +7,7 @@ import qs.Services
 import qs.DCommon.Widgets
 import qs.Widgets
 import "../Common/Format.js" as Format
+import "../Services/Transfer.js" as Transfer
 
 // The hover buttons and the end of a row, as set up for its type (track, album, …, queue rows, and TrackList's
 // header). Each slot's width depends only on its type and item, so a list's columns line up.
@@ -21,7 +22,7 @@ Row {
     property string origin: ""
     // in columns, the library badge takes a column's width
     property bool fixedLibrary: false
-    // in columns of a list with a row from an unreachable server, the cloud slot keeps its width on other rows too
+    // in columns of a list with a row from a server, the cloud slot keeps its width on other rows too
     property bool reserveCloud: false
     // the width of the duration slot; a track list's Length width
     property real timeWidth: PlayerMetrics.columnTimeWidth
@@ -282,22 +283,45 @@ Row {
         }
     }
 
-    // shown only while the server is down: a cached copy plays offline, otherwise the track can't play
+    // the marks of a remote track (kept on this device, saved to a folder), and the cloud while its server is down
     Component {
         id: cloudSlot
 
         Item {
-            width: end.serverDown || end.reserveCloud ? Theme.iconSizeSmall + Theme.spacingS : 0
+            id: cloud
+            readonly property var marks: Transfer.marks(TransferService.keepTrack(end.item), TransferService.saveTrack(end.item))
+            readonly property real markSpace: Theme.iconSizeSmall * 2 + Theme.spacingXS
+
+            // columns keep one width for every row; elsewhere the slot is as wide as its marks
+            readonly property int shown: end.serverDown ? 1 : end.remote ? TransferService.markSlots : 0
+            width: end.reserveCloud ? markSpace + Theme.spacingS : shown > 0 ? shown * Theme.iconSizeSmall + (shown - 1) * Theme.spacingXS + Theme.spacingS : 0
             height: Theme.iconSizeSmall
 
-            DIcon {
+            TransferWatch {
+                tracks: end.remote && !end.header && end.item ? [end.item] : []
+            }
+
+            Row {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                visible: end.serverDown
-                name: PlayerService.isCached(end.item) ? "cloud_done" : "cloud_off"
-                size: Theme.iconSizeSmall
-                color: end.textColor
-                Accessible.name: PlayerService.isCached(end.item) ? I18n.tr("Available offline", "track row cloud icon while the server is down") : I18n.tr("Server unreachable", "track row cloud icon while the server is down")
+                spacing: Theme.spacingXS
+
+                Repeater {
+                    model: end.serverDown ? [] : cloud.marks
+
+                    TransferMark {
+                        required property var modelData
+                        mark: modelData
+                    }
+                }
+
+                DIcon {
+                    visible: end.serverDown
+                    name: PlayerService.isCached(end.item) ? "cloud_done" : "cloud_off"
+                    size: Theme.iconSizeSmall
+                    color: end.textColor
+                    Accessible.name: PlayerService.isCached(end.item) ? I18n.tr("Available offline", "track row cloud icon while the server is down") : I18n.tr("Server unreachable", "track row cloud icon while the server is down")
+                }
             }
         }
     }

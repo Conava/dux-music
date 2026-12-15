@@ -5,7 +5,7 @@ import Quickshell
 import qs.Common
 import qs.Services
 import qs.Widgets
-import qs.DCommon.FileBrowser
+import "../Services/Transfer.js" as Transfer
 
 // A track's actions as set up for its type (Edit page → Rows and menus): the ⋮ menu, the right-click menu and
 // the hover buttons. "queue" is a queue entry: the track's actions plus the queue's own.
@@ -40,60 +40,127 @@ Item {
     readonly property string removeBlocker: looksUp && playlistId !== "" ? PlayerService.whyNot("playlistEdit", PlayerService.playlist(playlistId)) : ""
     readonly property bool stopsHere: looksUp && queueIndexes.length === 1 && (PlayerService.sleepMode === "afterEntry" && PlayerService.queue[queueIndexes[0]]?.qid === PlayerService.sleepEntry || PlayerService.sleepMode === "endOfTrack" && queueIndexes[0] === PlayerService.queueIndex)
     readonly property var linkedArtists: (first?.artists ?? []).filter(a => a.id !== "")
+    // a pending pick has no id yet: it is neither kept nor saved
+    readonly property var known: tracks.filter(Transfer.hasId)
     // only server tracks have a copy to keep
-    readonly property var keepable: tracks.filter(t => CatalogService.isRemote(t.library))
-    // {kept, held} of keepable, asked when a menu opens
-    property var keepState: ({
-            "kept": 0,
-            "held": 0
-        })
+    readonly property var keepable: known.filter(t => CatalogService.isRemote(t.library))
+    // how many of keepable are kept by hand and how many only a rule holds
+    readonly property var keepState: Transfer.keepCounts(keepable.map(t => TransferService.keepTrack(t)))
     readonly property bool allKept: keepable.length > 0 && keepState.kept + keepState.held >= keepable.length
+    // what holds the copies that Remove can't take away
+    readonly property string heldBy: Transfer.heldBy(keepable.map(t => TransferService.keepTrack(t)))
+    // the tracks Save to folder acts on: those of libraries that can save files
+    readonly property bool saves: known.length > 0 && known.every(t => OnlineCatalogService.saveCapable(t.library))
+    readonly property var oneRef: known.length === 1 ? {
+        "library": known[0].library,
+        "kind": "track",
+        "id": known[0].id
+    } : null
+    // a lone track the service can't give: say why instead of trying; a left-out save doesn't block Keep, nor the reverse
+    readonly property string saveBlocker: blockerOf(known.length === 1 ? TransferService.saveTrack(known[0]) : undefined)
+    readonly property string keepBlocker: blockerOf(known.length === 1 ? TransferService.keepTrack(known[0]) : undefined)
+
+    function blockerOf(state) {
+        if (state?.state === "skipped" && ["ageRestricted", "ageNotConfirmed", "trackUnavailable"].indexOf(state.code) >= 0)
+            return Phrases.reason(state.code, "");
+        return "";
+    }
+
+    readonly property string heldText: {
+        switch (heldBy) {
+        case "album":
+            return I18n.tr("Kept with the album", "why a track can't be removed from this device");
+        case "playlist":
+            return I18n.tr("Kept with the playlist", "why a track can't be removed from this device");
+        case "artist":
+            return I18n.tr("Kept with the artist", "why a track can't be removed from this device");
+        }
+        return I18n.tr("Kept by an offline rule", "why a track can't be removed from this device");
+    }
 
     // removing queue entries is the list's job (one undo for many)
     signal queueRemoveRequested
 
-    // only the newest reply counts; new tracks (a recycled row) drop a pending one
-    property int keepAsked: 0
-    onTracksChanged: keepAsked++
-
-    // done: called after the reply or its failure
-    function askKeepState(done) {
-        if (keepable.length === 0) {
-            done?.();
-            return;
-        }
-        const asked = ++keepAsked;
-        // ids throw once this is destroyed; a captured object reads undefined, so the checks below drop the reply
-        const self = root;
-        DaemonBridge.request("cache.keepState", {
-            "tracks": PlayerService.refsOf(keepable)
-        }, "", state => {
-            if (asked !== self.keepAsked)
-                return;
-            self.keepState = state;
-            done?.();
-        }, () => {
-            if (asked === self.keepAsked)
-                done?.();
-        });
-    }
-
-    // without x, y: the ⋮ menu under anchor; with them: the right-click menu at that point
+    // without x, y: the ⋮ menu under anchor; with them: the right-click menu at that point. It opens at once with what is
+    // known, or when the daemon has answered about the tracks if that comes within openWaitMs; later answers fill in.
     function open(anchor, x, y) {
+        if (_opening)
+            return;
         opening = true;
         zone = x === undefined ? "menu" : "context";
-        keepState = {
-            "kept": 0,
-            "held": 0
-        };
-        // the keep entry's text depends on the reply, so the menu opens after it
-        askKeepState(() => {
-            menuBuilt = true;
+        _opening = true;
+        const token = ++_openToken;
+        const self = root;
+        const go = () => {
+            if (token !== self._openToken)
+                return;
+            self._openToken++;
+            openWait.stop();
+            self.menuBuilt = true;
+            self.shownModel = self.menuModel();
             if (x === undefined)
-                _menu.open(anchor);
+                self._menu.open(anchor);
             else
-                _menu.open(anchor, x, y);
-        });
+                self._menu.open(anchor, x, y);
+            self._opening = false;
+        };
+        _go = go;
+        if (keepable.length === 0 && !saves) {
+            go();
+            return;
+        }
+        openWait.restart();
+        TransferService.ask(oneRef && saves ? [oneRef] : [], keepable.map(Transfer.trackKey), go);
+    }
+
+    property var _go: null
+    property bool _opening: false
+    property int _openToken: 0
+    readonly property int openWaitMs: 120
+
+    Timer {
+        id: openWait
+        interval: root.openWaitMs
+        onTriggered: root._go?.()
+    }
+
+    // a recycled row, or a row that is gone, has no menu to open any more
+    onTracksChanged: {
+        _openToken++;
+        _opening = false;
+        openWait.stop();
+    }
+    Component.onDestruction: _openToken++
+
+    // The rows as the state says now, and as they show: a later answer fills in around the entry the pointer is on, and
+    // what was held back lands when the pointer moves to another row or leaves. Closed, nothing is computed.
+    readonly property var liveModel: menuBuilt && (opened || _opening) ? menuModel() : []
+    property var shownModel: []
+
+    onLiveModelChanged: settleNow()
+
+    function settleNow() {
+        if (menuBuilt && (opened || _opening))
+            shownModel = Transfer.settleModel(shownModel, liveModel, highlightedId());
+    }
+
+    Connections {
+        target: root._menu
+
+        function onHighlightIndexChanged() {
+            root.settleNow();
+        }
+    }
+
+    // the menu's tracks are followed while it is open, whether or not a row shows them
+    TransferWatch {
+        tracks: root.keepable
+        active: root.opened || root._opening
+    }
+
+    function highlightedId() {
+        const m = _menu;
+        return m && m.opened && m.highlightIndex >= 0 ? (shownModel[m.highlightIndex]?.id ?? "") : "";
     }
 
     // null: the action doesn't apply in this list. inert: it doesn't apply to these tracks (a selection, the
@@ -125,11 +192,14 @@ Item {
             if (keepable.length === 0)
                 return null;
             if (!allKept)
-                return entry;
+                return Object.assign(entry, {
+                    "enabled": keepBlocker === "",
+                    "description": keepBlocker
+                });
             return Object.assign(entry, {
                 "text": I18n.tr("Remove from this device", "track menu action that lets go of a kept copy"),
                 "enabled": keepState.kept > 0,
-                "description": keepState.kept > 0 ? "" : I18n.tr("Kept by an offline rule", "why a track can't be removed from this device")
+                "description": keepState.kept > 0 ? "" : heldText
             });
         case "removeFromPlaylist":
             if (playlistId === "")
@@ -192,13 +262,7 @@ Item {
                 "text": I18n.tr("Start radio", "track menu action that plays songs similar to the track"),
                 "icon": "radio"
             });
-        if (tracks.length > 0 && tracks.every(t => OnlineCatalogService.saveCapable(t.library)))
-            out.push({
-                "id": "saveToFolder",
-                "text": I18n.tr("Save to folder…", "track menu action that writes the track as a file"),
-                "icon": "folder_open"
-            });
-        return out;
+        return saves ? out.concat(saver.entries()) : out;
     }
 
     // the menu's rows: the configured entries, then the sources'
@@ -260,7 +324,7 @@ Item {
             Router.showDetails("track", first);
             break;
         case "keepTrack":
-            SettingsService.keepTracks(keepable, !allKept, () => root.askKeepState());
+            SettingsService.keepTracks(keepable, !allKept);
             break;
         case "removeFromPlaylist":
             Router.removeFromPlaylist(playlistId, playlistIndexes);
@@ -284,24 +348,21 @@ Item {
         case "startRadio":
             OnlineCatalogService.startRadio(first);
             break;
-        case "saveToFolder":
-            // after this menu's popup is gone, so the picker can take the grab
-            Qt.callLater(() => {
-                saveTracks = tracks;
-                saveBuilt = true;
-                _savePicker.open();
-            });
+        case "saveHere":
+        case "saveAsk":
+        case "saveStop":
+        case "openFolder":
+            saver.run(id);
             break;
         }
     }
 
-    // the tracks the folder picker was opened for
-    property var saveTracks: []
-    property bool saveBuilt: false
-    readonly property FileBrowserModal _savePicker: saveLoader.item as FileBrowserModal
-
-    function savingText(n) {
-        return n === 1 ? I18n.tr("Saving 1 track", "toast when saving one track to a folder starts") : I18n.tr("Saving %1 tracks", "toast when saving tracks to a folder starts").arg(n);
+    SaveActions {
+        id: saver
+        ref: root.oneRef
+        trackRefs: () => PlayerService.refsOf(root.known.filter(t => OnlineCatalogService.saveCapable(t.library)))
+        blocker: root.saveBlocker
+        watching: root.opened || root._opening
     }
 
     // the menus are built on first use: a list holds one TrackMenu per row
@@ -314,26 +375,8 @@ Item {
         id: menuLoader
         active: root.menuBuilt
         sourceComponent: DMenu {
-            model: root.menuModel()
+            model: root.shownModel
             onTriggered: id => root.run(id)
-        }
-    }
-
-    Loader {
-        id: saveLoader
-        active: root.saveBuilt
-        sourceComponent: FileBrowserModal {
-            parentModal: root.QsWindow.window
-            browserTitle: I18n.tr("Choose folder", "library dialog folder action")
-            bucket: "save"
-            folderMode: true
-            onFileSelected: path => {
-                const refs = PlayerService.refsOf(root.saveTracks);
-                SaveService.saveTracks(refs, path, r => {
-                    if (!r.error)
-                        Router.notify(root.savingText(refs.length));
-                });
-            }
         }
     }
 

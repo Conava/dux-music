@@ -253,7 +253,7 @@ Item {
                 buttonHeight: Theme.buttonHeightM
 
                 PlayButtons {
-                    note: download.blocker
+                    note: keep.blocker
                     enabled: root.tracks.length > 0
                     onPlay: shuffle => {
                         // a search plays what it found; a live playlist plays its tracks as refs
@@ -266,11 +266,10 @@ Item {
                             PlayerService.playPlaylist(root.playlist.id, shuffle);
                     }
 
-                    DownloadButton {
-                        id: download
+                    KeepButton {
+                        id: keep
                         kind: "playlist"
-                        // nothing is stored before the playlist is saved
-                        item: root.live ? null : root.playlist
+                        item: root.playlist
                     }
                 }
             }

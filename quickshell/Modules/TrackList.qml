@@ -60,15 +60,15 @@ Item {
         item: root
     }
     readonly property bool columns: sortable && layout === "list" && countWidth.width >= PlayerMetrics.compactBreakpoint
-    // a row of an unreachable server gives every row of the columns the cloud slot's width
-    readonly property bool anyServerDown: {
+    // a row of a server gives every row of the columns the cloud slot's width
+    readonly property bool anyRemote: {
         if (!columns)
             return false;
         const seen = {};
         for (const t of tracks) {
             const lib = t?.library ?? "";
             if (seen[lib] === undefined)
-                seen[lib] = PlayerService.isRemote(lib) && PlayerService.library(lib)?.available === false;
+                seen[lib] = PlayerService.isRemote(lib);
             if (seen[lib])
                 return true;
         }
@@ -487,7 +487,7 @@ Item {
                         actions: headerActions
                         item: root.tracks[0] ?? null
                         fixedLibrary: true
-                        reserveCloud: root.anyServerDown
+                        reserveCloud: root.anyRemote
                         timeWidth: root.timeWidth
                         timeHeader: Component {
                             SortCell {
@@ -559,7 +559,7 @@ Item {
             number: root.ranked ? index + 1 : root.numbered ? (modelData.position !== undefined ? modelData.position + 1 : modelData.number ?? index + 1) : 0
             showArt: root.showArt
             columns: root.columns
-            reserveCloud: root.anyServerDown
+            reserveCloud: root.anyRemote
             compact: root.layout === "compact"
             lines: root.lines
             lineOptions: root.lineOptions

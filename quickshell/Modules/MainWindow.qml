@@ -1151,8 +1151,15 @@ DFloatingWindow {
 
         DetailsDialog {}
 
+        SavePicker {
+            id: savePicker
+        }
+
         Connections {
             target: Router
+            function onSaveFolderRequested(target) {
+                savePicker.ask(target);
+            }
             function onPromptRequested(title, initial, confirmText, callback, label) {
                 prompt.ask(title, initial, confirmText, callback, label);
             }

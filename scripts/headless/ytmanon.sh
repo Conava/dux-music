@@ -165,6 +165,36 @@ wait_until "Explore's moods" 30 chip_shown Chill
 settle 2
 shot anon-explore
 
+# 5b. the same album through the window: kept and saved without an account, where an age-restricted track is left out
+# and marked
+source "$(dirname "$SCENARIO")/transfer.sh"
+slow_on() { echo "$album" >"$W/ytm/hold"; }
+slow_off() { rm -f "$W/ytm/hold"; }
+stall_on() { echo 4000 >"$W/ytm/slowmedia"; }
+stall_off() { rm -f "$W/ytm/slowmedia"; }
+echo headless403 >"$W/ytm/aged"
+transfer_journey album "$album" 2 1
+rm -f "$W/ytm/aged"
+
+# 5c. marks of several states in one list: kept and saved, being saved, left out
+rpc cache.keep "{\"tracks\":[\"$lib:headless401\"],\"keep\":true}" >/dev/null
+wait_until "the kept copy of the first track" 60 eq done track_state headless401
+mkdir -p "$W/marks"
+rpc save.tracks "{\"tracks\":[\"$lib:headless403\"],\"folder\":\"$W/marks\"}" >/dev/null
+wait_until "the age-restricted track to be left out" 60 eq skipped track_save_state headless403
+stall_on
+rpc save.tracks "{\"tracks\":[\"$lib:headless402\"],\"folder\":\"$W/marks\"}" >/dev/null
+back_to_page
+wait_until "the second track to be saved" 30 eq active track_save_state headless402
+settle 1
+shot anon-marks
+marks=$(ask props TransferMark text)
+fact "a kept track shows its copy and its file" "$(echo "$marks" | grep -o 'Kept on this device' | wc -l)" 1
+fact "a track under way shows it" "$(echo "$marks" | grep -c '"Saving"')" 1
+fact "a left-out track says why" "$(echo "$marks" | grep -c 'age-restricted')" 1
+stall_off
+wait_until "the second file" 60 eq 1 files "$W/marks"
+
 # 5. a heart stays in the app: Favorites lists it, nothing reaches the service
 rpc marks.setFavorite "{\"library\":\"$lib\",\"kind\":\"track\",\"id\":\"headless401\",\"favorite\":true}" >/dev/null
 wait_until "the heart in Favorites" 30 has_favorite

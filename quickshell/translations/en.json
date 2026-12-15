@@ -2,7 +2,7 @@
   {
     "term": " GB",
     "context": " GB",
-    "reference": "Modules/Settings/DownloadsSettings.qml:240",
+    "reference": "Modules/Settings/DownloadsSettings.qml:354",
     "comment": "unit suffix for gigabytes with a space"
   },
   {
@@ -266,7 +266,7 @@
   {
     "term": "%1 of %2",
     "context": "%1 of %2",
-    "reference": "Modules/BrowsePage.qml:535, Modules/Settings/DownloadsSettings.qml:111, Modules/Settings/DownloadsSettings.qml:196, Modules/Settings/DownloadsSettings.qml:408, Modules/Setup/PagesStep.qml:201",
+    "reference": "Modules/BrowsePage.qml:535, Modules/KeepButton.qml:44, Modules/Settings/DownloadsSettings.qml:104, Modules/Settings/DownloadsSettings.qml:263, Modules/Settings/DownloadsSettings.qml:310, Modules/Setup/PagesStep.qml:201",
     "comment": "browse page count on a filtered page, %2 is the whole count with its noun: 312 of 1105 tracks | offline rule progress: cached of all, %2 is a track count | setup: how many pages are on of the most that can be | storage usage: used of limit"
   },
   {
@@ -528,15 +528,15 @@
     "comment": "scrobbling settings intro"
   },
   {
-    "term": "A rule keeps this track and may download it again. Exclude creates an exception for this track from all rules.",
-    "context": "A rule keeps this track and may download it again. Exclude creates an exception for this track from all rules.",
+    "term": "A rule keeps this track and may keep it again. Exclude creates an exception for this track from all rules.",
+    "context": "A rule keeps this track and may keep it again. Exclude creates an exception for this track from all rules.",
     "reference": "Modules/Settings/DownloadedTracks.qml:310",
     "comment": "asks how to delete a downloaded track an offline rule keeps"
   },
   {
     "term": "AAC",
     "context": "AAC",
-    "reference": "Modules/Settings/DownloadsSettings.qml:395",
+    "reference": "Modules/Settings/DownloadsSettings.qml:250",
     "comment": "audio file format"
   },
   {
@@ -590,7 +590,7 @@
   {
     "term": "Add",
     "context": "Add",
-    "reference": "Modules/Settings/DownloadsSettings.qml:425, Modules/Settings/LibraryDialog.qml:583, Modules/Settings/OfflineRuleDialog.qml:169, Modules/Settings/SaveRuleDialog.qml:259",
+    "reference": "Modules/Settings/DownloadsSettings.qml:292, Modules/Settings/DownloadsSettings.qml:409, Modules/Settings/LibraryDialog.qml:583, Modules/Settings/OfflineRuleDialog.qml:169, Modules/Settings/SaveRuleDialog.qml:259",
     "comment": "dialog confirm button"
   },
   {
@@ -598,12 +598,6 @@
     "context": "Add %1 first.",
     "reference": "Modules/Setup/PagesStep.qml:85, Modules/Setup/PagesStep.qml:236, Modules/Setup/PagesStep.qml:277",
     "comment": "why an online service's setting is disabled, %1 is the service"
-  },
-  {
-    "term": "Add a YouTube Music library first.",
-    "context": "Add a YouTube Music library first.",
-    "reference": "Modules/Settings/DownloadsSettings.qml:389",
-    "comment": "why the save to folders settings are hidden"
   },
   {
     "term": "Add a library to continue.",
@@ -618,10 +612,16 @@
     "comment": "home empty state when no library is set up"
   },
   {
-    "term": "Add a server library first.",
-    "context": "Add a server library first.",
-    "reference": "Modules/Settings/DownloadsSettings.qml:20",
+    "term": "Add a server or YouTube Music library first.",
+    "context": "Add a server or YouTube Music library first.",
+    "reference": "Modules/Settings/DownloadsSettings.qml:22, Modules/Settings/DownloadsSettings.qml:270",
     "comment": "why the offline settings are hidden"
+  },
+  {
+    "term": "Add a server or YouTube Music library to keep or save its tracks.",
+    "context": "Add a server or YouTube Music library to keep or save its tracks.",
+    "reference": "Modules/Settings/DownloadsSettings.qml:188",
+    "comment": "downloads settings page without a server library"
   },
   {
     "term": "Add album",
@@ -698,14 +698,8 @@
   {
     "term": "Add rule",
     "context": "Add rule",
-    "reference": "Modules/RuleEditor.qml:512, Modules/Settings/DownloadsSettings.qml:283, Modules/Settings/DownloadsSettings.qml:375, Modules/Settings/DownloadsSettings.qml:552",
+    "reference": "Modules/RuleEditor.qml:512, Modules/Settings/DownloadsSettings.qml:286, Modules/Settings/DownloadsSettings.qml:403, Modules/Settings/DownloadsSettings.qml:579",
     "comment": "button under the filter rules in a page's edit mode | offline action that keeps more of a library on this device"
-  },
-  {
-    "term": "Add save rule",
-    "context": "Add save rule",
-    "reference": "Modules/Settings/DownloadsSettings.qml:419, Modules/Settings/SaveRuleDialog.qml:79",
-    "comment": "save rule dialog title | save to folders action"
   },
   {
     "term": "Add section",
@@ -740,7 +734,7 @@
   {
     "term": "Add to favorites",
     "context": "Add to favorites",
-    "reference": "Modules/FavoriteButton.qml:41, Modules/MediaMenu.qml:83, Modules/SelectionBar.qml:124, Modules/TrackMenu.qml:114",
+    "reference": "Modules/FavoriteButton.qml:41, Modules/MediaMenu.qml:125, Modules/SelectionBar.qml:124, Modules/TrackMenu.qml:181",
     "comment": "track menu action"
   },
   {
@@ -776,19 +770,19 @@
   {
     "term": "Add tracks from the track menu or drag them here.",
     "context": "Add tracks from the track menu or drag them here.",
-    "reference": "Modules/PlaylistPage.qml:311",
+    "reference": "Modules/PlaylistPage.qml:310",
     "comment": "empty playlist hint"
   },
   {
     "term": "Added automatically",
     "context": "Added automatically",
-    "reference": "Modules/QueueList.qml:561, Modules/RowEnd.qml:353",
+    "reference": "Modules/QueueList.qml:561, Modules/RowEnd.qml:377",
     "comment": "queue row: a track the queue continued with"
   },
   {
     "term": "Added manually",
     "context": "Added manually",
-    "reference": "Modules/QueueList.qml:561, Modules/RowEnd.qml:362",
+    "reference": "Modules/QueueList.qml:561, Modules/RowEnd.qml:386",
     "comment": "queue row: a track put in with play next or add to queue"
   },
   {
@@ -824,7 +818,7 @@
   {
     "term": "Album",
     "context": "Album",
-    "reference": "Common/Phrases.qml:54, Common/Phrases.qml:164, Common/UiConfig.qml:96, Common/UiConfig.qml:406, Common/UiConfig.qml:876, Common/UiConfig.qml:1311, Modules/AlbumPage.qml:222, Modules/DetailsDialog.qml:73, Modules/SearchPage.qml:158, Modules/Settings/DownloadsSettings.qml:452, Modules/Settings/PlaybackSettings.qml:72, Modules/Settings/SaveRuleDialog.qml:110, Modules/Setup/PlaybackStep.qml:23",
+    "reference": "Common/Phrases.qml:54, Common/Phrases.qml:164, Common/UiConfig.qml:96, Common/UiConfig.qml:406, Common/UiConfig.qml:876, Common/UiConfig.qml:1311, Modules/AlbumPage.qml:222, Modules/DetailsDialog.qml:73, Modules/SearchPage.qml:158, Modules/Settings/DownloadsSettings.qml:478, Modules/Settings/PlaybackSettings.qml:72, Modules/Settings/SaveRuleDialog.qml:110, Modules/Setup/PlaybackStep.qml:23",
     "comment": "an album: page label, list column, ReplayGain mode | kind of item, in an accessible name | kind of the top search result"
   },
   {
@@ -866,7 +860,7 @@
   {
     "term": "Album…",
     "context": "Album…",
-    "reference": "Modules/Settings/DownloadsSettings.qml:70",
+    "reference": "Modules/Settings/DownloadsSettings.qml:59",
     "comment": "offline rule kind that asks which album"
   },
   {
@@ -896,7 +890,7 @@
   {
     "term": "All of %1 is kept on this device",
     "context": "All of %1 is kept on this device",
-    "reference": "Services/SettingsService.qml:444",
+    "reference": "Services/SettingsService.qml:438",
     "comment": "why Keep on this device is locked on, %1 is the library"
   },
   {
@@ -914,7 +908,7 @@
   {
     "term": "All servers",
     "context": "All servers",
-    "reference": "Modules/Settings/DownloadsSettings.qml:102, Modules/Settings/OfflineRuleDialog.qml:107, Modules/Settings/OfflineRuleDialog.qml:109",
+    "reference": "Modules/Settings/DownloadsSettings.qml:94, Modules/Settings/DownloadsSettings.qml:582, Modules/Settings/OfflineRuleDialog.qml:107, Modules/Settings/OfflineRuleDialog.qml:109",
     "comment": "offline rule scope: every server library"
   },
   {
@@ -944,26 +938,38 @@
   {
     "term": "Already added as %1",
     "context": "Already added as %1",
-    "reference": "Common/Phrases.qml:396",
+    "reference": "Common/Phrases.qml:402",
     "comment": "why a server can't be added, %1 is the library for the same account"
+  },
+  {
+    "term": "Already being saved",
+    "context": "Already being saved",
+    "reference": "Services/SaveService.qml:169",
+    "comment": "toast when saving tracks that are already waiting or being saved"
   },
   {
     "term": "Already in %1",
     "context": "Already in %1",
-    "reference": "Common/Phrases.qml:391",
+    "reference": "Common/Phrases.qml:397",
     "comment": "why a folder can't be added, %1 is the library that holds it"
   },
   {
     "term": "Already on home",
     "context": "Already on home",
-    "reference": "Modules/BrowsePage.qml:566, Modules/MediaMenu.qml:104",
+    "reference": "Modules/BrowsePage.qml:566, Modules/MediaMenu.qml:146",
     "comment": "an item that is already a home shelf"
   },
   {
     "term": "Already played",
     "context": "Already played",
-    "reference": "Modules/TrackMenu.qml:153",
+    "reference": "Modules/TrackMenu.qml:223",
     "comment": "why stop after this track is unavailable for a track before the current one"
+  },
+  {
+    "term": "Already saved to %1",
+    "context": "Already saved to %1",
+    "reference": "Services/SaveService.qml:107, Services/SaveService.qml:166",
+    "comment": "toast when saving an item that is already in the folder, %1 is the folder"
   },
   {
     "term": "Already used by %1",
@@ -988,6 +994,12 @@
     "context": "Always shown",
     "reference": "Modules/Settings/ElementOptionsDialog.qml:26",
     "comment": "element placement: never moved into the ⋮ menu"
+  },
+  {
+    "term": "Always the same folder",
+    "context": "Always the same folder",
+    "reference": "Modules/Settings/DownloadsSettings.qml:200",
+    "comment": "Save location option"
   },
   {
     "term": "Another app is already casting",
@@ -1034,7 +1046,7 @@
   {
     "term": "Artist",
     "context": "Artist",
-    "reference": "Common/Phrases.qml:166, Common/UiConfig.qml:94, Common/UiConfig.qml:404, Common/UiConfig.qml:794, Common/UiConfig.qml:880, Modules/ArtistPage.qml:611, Modules/DetailsDialog.qml:69, Modules/SearchPage.qml:156, Modules/Settings/DownloadsSettings.qml:454, Modules/Settings/SaveRuleDialog.qml:110, Modules/StatisticsPage.qml:289",
+    "reference": "Common/Phrases.qml:166, Common/UiConfig.qml:94, Common/UiConfig.qml:404, Common/UiConfig.qml:794, Common/UiConfig.qml:880, Modules/ArtistPage.qml:611, Modules/DetailsDialog.qml:69, Modules/SearchPage.qml:156, Modules/Settings/DownloadsSettings.qml:480, Modules/Settings/SaveRuleDialog.qml:110, Modules/StatisticsPage.qml:289",
     "comment": "kind of the top search result | track list column"
   },
   {
@@ -1076,7 +1088,7 @@
   {
     "term": "Artist…",
     "context": "Artist…",
-    "reference": "Modules/Settings/DownloadsSettings.qml:72",
+    "reference": "Modules/Settings/DownloadsSettings.qml:61",
     "comment": "offline rule kind that asks which artist"
   },
   {
@@ -1084,6 +1096,12 @@
     "context": "Ascending",
     "reference": "Modules/PageEditor.qml:538, Modules/TrackSortButton.qml:29",
     "comment": "sort direction"
+  },
+  {
+    "term": "Ask every time",
+    "context": "Ask every time",
+    "reference": "Modules/Settings/DownloadsSettings.qml:200",
+    "comment": "Save location option"
   },
   {
     "term": "At least",
@@ -1142,7 +1160,7 @@
   {
     "term": "Available offline",
     "context": "Available offline",
-    "reference": "Modules/RowEnd.qml:300",
+    "reference": "Modules/RowEnd.qml:323",
     "comment": "track row cloud icon while the server is down"
   },
   {
@@ -1358,13 +1376,13 @@
   {
     "term": "Change",
     "context": "Change",
-    "reference": "Modules/Settings/SessionSignIn.qml:562",
-    "comment": "sign-in step, goes back to the sign-in options"
+    "reference": "Modules/Settings/DownloadsSettings.qml:231, Modules/Settings/SessionSignIn.qml:562",
+    "comment": "button that changes a setting's folder | sign-in step, goes back to the sign-in options"
   },
   {
     "term": "Change cover",
     "context": "Change cover",
-    "reference": "Modules/PlaylistPage.qml:429",
+    "reference": "Modules/PlaylistPage.qml:428",
     "comment": "playlist menu action"
   },
   {
@@ -1376,7 +1394,7 @@
   {
     "term": "Changes on disk show only after a rescan",
     "context": "Changes on disk show only after a rescan",
-    "reference": "Common/Phrases.qml:433",
+    "reference": "Common/Phrases.qml:439",
     "comment": "library notice"
   },
   {
@@ -1424,7 +1442,7 @@
   {
     "term": "Choose folder",
     "context": "Choose folder",
-    "reference": "Modules/MediaMenu.qml:327, Modules/Settings/LibraryDialog.qml:530, Modules/Settings/LibraryPage.qml:388, Modules/Settings/SaveRuleDialog.qml:226, Modules/Settings/SaveRuleDialog.qml:245, Modules/TrackMenu.qml:327",
+    "reference": "Modules/SavePicker.qml:29, Modules/Settings/DownloadsSettings.qml:174, Modules/Settings/LibraryDialog.qml:530, Modules/Settings/LibraryPage.qml:388, Modules/Settings/SaveRuleDialog.qml:226, Modules/Settings/SaveRuleDialog.qml:245",
     "comment": "library dialog folder action"
   },
   {
@@ -1460,20 +1478,8 @@
   {
     "term": "Clear",
     "context": "Clear",
-    "reference": "Modules/QueueList.qml:367, Modules/QueueList.qml:387, Modules/Settings/DownloadedTracks.qml:197, Modules/Settings/DownloadsSettings.qml:260",
+    "reference": "Modules/QueueList.qml:367, Modules/QueueList.qml:387",
     "comment": "button that empties a list"
-  },
-  {
-    "term": "Clear all downloads",
-    "context": "Clear all downloads",
-    "reference": "Modules/Settings/DownloadsSettings.qml:253",
-    "comment": "offline action"
-  },
-  {
-    "term": "Clear downloads",
-    "context": "Clear downloads",
-    "reference": "Modules/Settings/DownloadedTracks.qml:191",
-    "comment": "offline action for one library"
   },
   {
     "term": "Clear filters",
@@ -1676,13 +1682,13 @@
   {
     "term": "Couldn't add the rule",
     "context": "Couldn't add the rule",
-    "reference": "Services/SaveService.qml:56",
+    "reference": "Services/SaveService.qml:72",
     "comment": "toast when a save rule can't be added"
   },
   {
     "term": "Couldn't add to the queue",
     "context": "Couldn't add to the queue",
-    "reference": "Modules/Router.qml:550, Services/CatalogService.qml:851, Services/PlayerService.qml:624, Services/PlayerService.qml:725, Services/PlaylistService.qml:311",
+    "reference": "Modules/Router.qml:557, Services/CatalogService.qml:851, Services/PlayerService.qml:624, Services/PlayerService.qml:725, Services/PlaylistService.qml:311",
     "comment": "toast when adding tracks to the play queue fails"
   },
   {
@@ -1712,7 +1718,7 @@
   {
     "term": "Couldn't change the file format",
     "context": "Couldn't change the file format",
-    "reference": "Services/SaveService.qml:42",
+    "reference": "Services/SaveService.qml:58",
     "comment": "toast when the format of saved files can't be changed"
   },
   {
@@ -1740,6 +1746,12 @@
     "comment": "toast when renaming, adding to, removing from or reordering a playlist fails"
   },
   {
+    "term": "Couldn't change the save location",
+    "context": "Couldn't change the save location",
+    "reference": "Services/SaveService.qml:90",
+    "comment": "toast when the folder tracks are saved to can't be changed"
+  },
+  {
     "term": "Couldn't change the volume",
     "context": "Couldn't change the volume",
     "reference": "Services/PlayerService.qml:329, Services/PlayerService.qml:896",
@@ -1756,12 +1768,6 @@
     "context": "Couldn't check the dependencies",
     "reference": "Modules/Setup/DependenciesStep.qml:58",
     "comment": "setup step, when the list of installed programs can't be read"
-  },
-  {
-    "term": "Couldn't clear downloads",
-    "context": "Couldn't clear downloads",
-    "reference": "Services/SettingsService.qml:542",
-    "comment": "toast when emptying the offline cache fails"
   },
   {
     "term": "Couldn't clear the history",
@@ -1784,7 +1790,7 @@
   {
     "term": "Couldn't connect to this server",
     "context": "Couldn't connect to this server",
-    "reference": "Common/Phrases.qml:455",
+    "reference": "Common/Phrases.qml:461",
     "comment": "why a server connection test failed"
   },
   {
@@ -1800,22 +1806,10 @@
     "comment": "toast when making a new playlist fails"
   },
   {
-    "term": "Couldn't delete the download",
-    "context": "Couldn't delete the download",
-    "reference": "Services/SettingsService.qml:530",
-    "comment": "toast when deleting one downloaded track fails"
-  },
-  {
     "term": "Couldn't delete the playlist",
     "context": "Couldn't delete the playlist",
     "reference": "Services/PlaylistService.qml:241, Services/PlaylistService.qml:246",
     "comment": "toast when deleting a playlist fails"
-  },
-  {
-    "term": "Couldn't download it again",
-    "context": "Couldn't download it again",
-    "reference": "Services/SettingsService.qml:536",
-    "comment": "toast when lifting a track's exclusion fails"
   },
   {
     "term": "Couldn't duplicate the playlist",
@@ -1860,10 +1854,28 @@
     "comment": "custom theme import failed, %1 is the reason"
   },
   {
+    "term": "Couldn't keep",
+    "context": "Couldn't keep",
+    "reference": "Modules/KeepButton.qml:46",
+    "comment": "button state: an item can't be kept on this device"
+  },
+  {
+    "term": "Couldn't keep it again",
+    "context": "Couldn't keep it again",
+    "reference": "Services/SettingsService.qml:530",
+    "comment": "toast when lifting a track's exclusion fails"
+  },
+  {
     "term": "Couldn't keep it on this device",
     "context": "Couldn't keep it on this device",
     "reference": "Services/SettingsService.qml:350, Services/SettingsService.qml:400",
     "comment": "toast when adding an offline rule fails"
+  },
+  {
+    "term": "Couldn't keep the file",
+    "context": "Couldn't keep the file",
+    "reference": "Common/Phrases.qml:372",
+    "comment": "why a track couldn't be kept on this device"
   },
   {
     "term": "Couldn't list the lyrics sources",
@@ -1878,9 +1890,9 @@
     "comment": "toast when a library's albums or tracks can't be loaded, %1 is the library"
   },
   {
-    "term": "Couldn't load downloaded tracks",
-    "context": "Couldn't load downloaded tracks",
-    "reference": "Services/SettingsService.qml:518",
+    "term": "Couldn't load kept tracks",
+    "context": "Couldn't load kept tracks",
+    "reference": "Services/SettingsService.qml:512",
     "comment": "toast when the offline cache's track list can't be read"
   },
   {
@@ -1910,7 +1922,7 @@
   {
     "term": "Couldn't load the playlist",
     "context": "Couldn't load the playlist",
-    "reference": "Modules/AddToPlaylistDialog.qml:178, Modules/PlaylistPage.qml:283, Services/PlaylistService.qml:376",
+    "reference": "Modules/AddToPlaylistDialog.qml:178, Modules/PlaylistPage.qml:282, Services/PlaylistService.qml:376",
     "comment": "toast when a playlist's tracks can't be loaded"
   },
   {
@@ -1938,9 +1950,15 @@
     "comment": "toast when moving a queue entry fails"
   },
   {
+    "term": "Couldn't open the folder",
+    "context": "Couldn't open the folder",
+    "reference": "Services/SaveService.qml:183",
+    "comment": "toast when the file manager can't be started"
+  },
+  {
     "term": "Couldn't open the library",
     "context": "Couldn't open the library",
-    "reference": "Common/Phrases.qml:380",
+    "reference": "Common/Phrases.qml:386",
     "comment": "library error"
   },
   {
@@ -2006,7 +2024,7 @@
   {
     "term": "Couldn't read the library's marked tracks",
     "context": "Couldn't read the library's marked tracks",
-    "reference": "Common/Phrases.qml:427",
+    "reference": "Common/Phrases.qml:433",
     "comment": "why writing ratings to files couldn't start"
   },
   {
@@ -2028,6 +2046,12 @@
     "comment": "toast when removing an offline rule fails"
   },
   {
+    "term": "Couldn't remove the kept tracks",
+    "context": "Couldn't remove the kept tracks",
+    "reference": "Services/SettingsService.qml:536",
+    "comment": "toast when emptying the offline cache fails"
+  },
+  {
     "term": "Couldn't remove the library",
     "context": "Couldn't remove the library",
     "reference": "Services/CatalogService.qml:843",
@@ -2036,13 +2060,19 @@
   {
     "term": "Couldn't remove the rule",
     "context": "Couldn't remove the rule",
-    "reference": "Services/SaveService.qml:68",
+    "reference": "Services/SaveService.qml:84",
     "comment": "toast when a save rule can't be removed"
+  },
+  {
+    "term": "Couldn't remove the track",
+    "context": "Couldn't remove the track",
+    "reference": "Services/SettingsService.qml:524",
+    "comment": "toast when deleting one downloaded track fails"
   },
   {
     "term": "Couldn't restore the queue order",
     "context": "Couldn't restore the queue order",
-    "reference": "Modules/Router.qml:558",
+    "reference": "Modules/Router.qml:565",
     "comment": "toast when undoing a queue removal can't put a track back in place"
   },
   {
@@ -2078,7 +2108,7 @@
   {
     "term": "Couldn't save the offline setting",
     "context": "Couldn't save the offline setting",
-    "reference": "Services/SettingsService.qml:381, Services/SettingsService.qml:507",
+    "reference": "Services/SettingsService.qml:381, Services/SettingsService.qml:501",
     "comment": "toast when an offline cache setting is refused"
   },
   {
@@ -2090,13 +2120,13 @@
   {
     "term": "Couldn't save the setting",
     "context": "Couldn't save the setting",
-    "reference": "Services/OutputService.qml:75, Services/OutputService.qml:86, Services/SettingsService.qml:170, Services/SettingsService.qml:290, Services/SettingsService.qml:476, Services/SettingsService.qml:569, Services/SettingsService.qml:588",
+    "reference": "Services/OutputService.qml:75, Services/OutputService.qml:86, Services/SettingsService.qml:170, Services/SettingsService.qml:290, Services/SettingsService.qml:470, Services/SettingsService.qml:563, Services/SettingsService.qml:582",
     "comment": "toast when the daemon refuses a settings change"
   },
   {
     "term": "Couldn't save the tracks",
     "context": "Couldn't save the tracks",
-    "reference": "Services/SaveService.qml:78",
+    "reference": "Services/SaveService.qml:102, Services/SaveService.qml:142, Services/SaveService.qml:221",
     "comment": "toast when saving tracks to a folder fails"
   },
   {
@@ -2108,7 +2138,7 @@
   {
     "term": "Couldn't scan the library",
     "context": "Couldn't scan the library",
-    "reference": "Common/Phrases.qml:429",
+    "reference": "Common/Phrases.qml:435",
     "comment": "library error"
   },
   {
@@ -2178,9 +2208,15 @@
     "comment": "toast when a library scan can't start"
   },
   {
+    "term": "Couldn't stop saving",
+    "context": "Couldn't stop saving",
+    "reference": "Services/SaveService.qml:178",
+    "comment": "toast when saving tracks to a folder can't be stopped"
+  },
+  {
     "term": "Couldn't switch outputs",
     "context": "Couldn't switch outputs",
-    "reference": "Common/Phrases.qml:407",
+    "reference": "Common/Phrases.qml:413",
     "comment": "playback device error"
   },
   {
@@ -2204,7 +2240,7 @@
   {
     "term": "Couldn't write the file",
     "context": "Couldn't write the file",
-    "reference": "Common/Phrases.qml:425",
+    "reference": "Common/Phrases.qml:431",
     "comment": "why ratings weren't written to a file"
   },
   {
@@ -2396,14 +2432,8 @@
   {
     "term": "Deleted \"%1\"",
     "context": "Deleted \"%1\"",
-    "reference": "Modules/Router.qml:572, Modules/Settings/DownloadedTracks.qml:156",
+    "reference": "Modules/Router.qml:579, Modules/Settings/DownloadedTracks.qml:156",
     "comment": "toast after deleting a playlist"
-  },
-  {
-    "term": "Deletes downloaded tracks. Rules are kept.",
-    "context": "Deletes downloaded tracks. Rules are kept.",
-    "reference": "Modules/Settings/DownloadedTracks.qml:192, Modules/Settings/DownloadsSettings.qml:255",
-    "comment": "offline clear action description"
   },
   {
     "term": "Deletes plays, history and play counts on this device. Favorites, ratings and server play counts stay.",
@@ -2412,9 +2442,9 @@
     "comment": "delete plays and history confirmation"
   },
   {
-    "term": "Deletes the downloaded tracks from this device.",
-    "context": "Deletes the downloaded tracks from this device.",
-    "reference": "Modules/DownloadButton.qml:47",
+    "term": "Deletes the copies in the app unless another rule keeps them. Saved files stay.",
+    "context": "Deletes the copies in the app unless another rule keeps them. Saved files stay.",
+    "reference": "Modules/KeepButton.qml:95",
     "comment": "remove offline rule confirmation"
   },
   {
@@ -2498,68 +2528,20 @@
   {
     "term": "Don't stop",
     "context": "Don't stop",
-    "reference": "Modules/QueueList.qml:754, Modules/TrackMenu.qml:156",
+    "reference": "Modules/QueueList.qml:754, Modules/TrackMenu.qml:226",
     "comment": "queue row action that clears stop after this track"
   },
   {
     "term": "Done",
     "context": "Done",
-    "reference": "Modules/AddToPlaylistDialog.qml:219, Modules/PageHeader.qml:122, Modules/PlaylistPage.qml:329, Modules/QueueList.qml:447, Modules/Settings/LibraryDialog.qml:580",
+    "reference": "Modules/AddToPlaylistDialog.qml:219, Modules/PageHeader.qml:122, Modules/PlaylistPage.qml:328, Modules/QueueList.qml:447, Modules/Settings/LibraryDialog.qml:580",
     "comment": "add pages step, adds the pages switched on | edit mode finish button"
-  },
-  {
-    "term": "Download",
-    "context": "Download",
-    "reference": "Modules/DownloadButton.qml:31",
-    "comment": "button that keeps an item's tracks for offline play"
-  },
-  {
-    "term": "Download again",
-    "context": "Download again",
-    "reference": "Modules/Settings/DownloadedTracks.qml:295",
-    "comment": "button that lets offline rules download an excluded track again"
-  },
-  {
-    "term": "Download on metered connections",
-    "context": "Download on metered connections",
-    "reference": "Modules/Settings/DownloadsSettings.qml:246",
-    "comment": "offline setting: keep downloading upcoming tracks on a metered connection"
-  },
-  {
-    "term": "Downloaded",
-    "context": "Downloaded",
-    "reference": "Modules/DetailsDialog.qml:76, Modules/DownloadButton.qml:31",
-    "comment": "button state: the item's tracks are kept offline | details field: whether a server track is cached"
-  },
-  {
-    "term": "Downloaded tracks",
-    "context": "Downloaded tracks",
-    "reference": "Modules/Settings/DownloadsSettings.qml:32, Modules/Settings/DownloadsSettings.qml:364",
-    "comment": "library offline overview section"
   },
   {
     "term": "Downloads",
     "context": "Downloads",
     "reference": "Modules/BrowsePage.qml:689, Modules/Settings/LibraryPage.qml:334, Modules/Settings/SettingsTabs.qml:22",
     "comment": "the offline downloads: page, settings tab"
-  },
-  {
-    "term": "Downloads are paused. Raise the size limit or remove a rule.",
-    "context": "Downloads are paused. Raise the size limit or remove a rule.",
-    "reference": "Modules/Settings/DownloadsSettings.qml:220",
-    "comment": "offline warning: the cache is full"
-  },
-  {
-    "term": "Downloads keep tracks from server libraries on this device.",
-    "context": "Downloads keep tracks from server libraries on this device.",
-    "reference": "Modules/Settings/DownloadsSettings.qml:185",
-    "comment": "downloads settings page without a server library"
-  },
-  {
-    "term": "Downloads paused",
-    "context": "Downloads paused",
-    "reference": "Modules/Settings/DownloadsSettings.qml:229",
-    "comment": "offline status title"
   },
   {
     "term": "Drag to reorder or move between zones. Select an element for its options.",
@@ -2570,13 +2552,13 @@
   {
     "term": "Drag to reorder.",
     "context": "Drag to reorder.",
-    "reference": "Modules/HomePage.qml:105, Modules/LibraryHomePage.qml:134, Modules/PlaylistPage.qml:323",
+    "reference": "Modules/HomePage.qml:105, Modules/LibraryHomePage.qml:134, Modules/PlaylistPage.qml:322",
     "comment": "home edit mode hint | playlist reorder hint"
   },
   {
     "term": "Drag to reorder. Saved to %1.",
     "context": "Drag to reorder. Saved to %1.",
-    "reference": "Modules/PlaylistPage.qml:323",
+    "reference": "Modules/PlaylistPage.qml:322",
     "comment": "playlist reorder hint for a server playlist"
   },
   {
@@ -2660,7 +2642,7 @@
   {
     "term": "Edit",
     "context": "Edit",
-    "reference": "Modules/Settings/DownloadsSettings.qml:524, Modules/Settings/PagesSettings.qml:120",
+    "reference": "Modules/Settings/DownloadsSettings.qml:550, Modules/Settings/PagesSettings.qml:120",
     "comment": "offline rule action: change its scope or limit | settings pages: opens the page in edit mode in the main window"
   },
   {
@@ -2762,7 +2744,7 @@
   {
     "term": "Enter the user name and password in their own fields, not in the server address",
     "context": "Enter the user name and password in their own fields, not in the server address",
-    "reference": "Common/Phrases.qml:449",
+    "reference": "Common/Phrases.qml:455",
     "comment": "why a server connection test failed"
   },
   {
@@ -2798,7 +2780,7 @@
   {
     "term": "Excluded tracks",
     "context": "Excluded tracks",
-    "reference": "Modules/Settings/DownloadedTracks.qml:187, Modules/Settings/DownloadsSettings.qml:32, Modules/Settings/DownloadsSettings.qml:353",
+    "reference": "Modules/Settings/DownloadedTracks.qml:187, Modules/Settings/DownloadsSettings.qml:30, Modules/Settings/DownloadsSettings.qml:447, Modules/Settings/DownloadsSettings.qml:447",
     "comment": "offline tracks no rule may download"
   },
   {
@@ -2810,7 +2792,7 @@
   {
     "term": "Export",
     "context": "Export",
-    "reference": "Modules/MediaMenu.qml:248",
+    "reference": "Modules/MediaMenu.qml:284",
     "comment": "custom theme action"
   },
   {
@@ -2822,7 +2804,7 @@
   {
     "term": "Export playlist",
     "context": "Export playlist",
-    "reference": "Modules/MediaMenu.qml:248",
+    "reference": "Modules/MediaMenu.qml:284",
     "comment": "playlist menu action"
   },
   {
@@ -2894,7 +2876,7 @@
   {
     "term": "Favorites",
     "context": "Favorites",
-    "reference": "Common/Phrases.qml:156, Common/UiConfig.qml:766, Common/UiConfig.qml:920, Modules/Settings/OfflineRuleDialog.qml:49, Services/CatalogService.qml:199",
+    "reference": "Common/Phrases.qml:156, Common/UiConfig.qml:766, Common/UiConfig.qml:920, Modules/Settings/DownloadsSettings.qml:472, Modules/Settings/OfflineRuleDialog.qml:49, Modules/Settings/SaveRuleDialog.qml:110, Services/CatalogService.qml:199",
     "comment": "favorite tracks: page, cache mode, library feature"
   },
   {
@@ -2912,14 +2894,8 @@
   {
     "term": "File (.m3u8 or .pls)",
     "context": "File (.m3u8 or .pls)",
-    "reference": "Modules/MediaMenu.qml:248",
+    "reference": "Modules/MediaMenu.qml:284",
     "comment": "playlist export path field"
-  },
-  {
-    "term": "File format",
-    "context": "File format",
-    "reference": "Modules/Settings/DownloadsSettings.qml:393",
-    "comment": "save to folders setting: the codec of saved files"
   },
   {
     "term": "File tags",
@@ -3008,25 +2984,25 @@
   {
     "term": "Folder",
     "context": "Folder",
-    "reference": "Modules/Settings/LibraryDialog.qml:326, Modules/Settings/LibraryPage.qml:240, Modules/Settings/SaveRuleDialog.qml:219",
+    "reference": "Modules/Settings/DownloadsSettings.qml:213, Modules/Settings/LibraryDialog.qml:326, Modules/Settings/LibraryPage.qml:240, Modules/Settings/SaveRuleDialog.qml:219",
     "comment": "library dialog folder field"
   },
   {
     "term": "Folder not found. It was removed or its drive isn't mounted.",
     "context": "Folder not found. It was removed or its drive isn't mounted.",
-    "reference": "Common/Phrases.qml:401",
+    "reference": "Common/Phrases.qml:407",
     "comment": "why a track can't play"
   },
   {
     "term": "Folder not found: %1",
     "context": "Folder not found: %1",
-    "reference": "Common/Phrases.qml:387",
+    "reference": "Common/Phrases.qml:393",
     "comment": "why a library can't be added, %1 is the folder"
   },
   {
     "term": "Folder not found: %1. It was removed or its drive isn't mounted.",
     "context": "Folder not found: %1. It was removed or its drive isn't mounted.",
-    "reference": "Common/Phrases.qml:383",
+    "reference": "Common/Phrases.qml:389",
     "comment": "library error, %1 is the folder"
   },
   {
@@ -3050,7 +3026,7 @@
   {
     "term": "Folders not found. They were removed or their drive isn't mounted.",
     "context": "Folders not found. They were removed or their drive isn't mounted.",
-    "reference": "Common/Phrases.qml:399",
+    "reference": "Common/Phrases.qml:405",
     "comment": "library error"
   },
   {
@@ -3170,7 +3146,7 @@
   {
     "term": "General",
     "context": "General",
-    "reference": "Modules/Settings/DownloadsSettings.qml:272, Modules/Settings/SettingsTabs.qml:30",
+    "reference": "Modules/Settings/SettingsTabs.qml:30",
     "comment": "settings sidebar tab label"
   },
   {
@@ -3260,7 +3236,7 @@
   {
     "term": "Has other hard links",
     "context": "Has other hard links",
-    "reference": "Common/Phrases.qml:419",
+    "reference": "Common/Phrases.qml:425",
     "comment": "why ratings weren't written to a file"
   },
   {
@@ -3458,7 +3434,7 @@
   {
     "term": "Incorrect user name or password",
     "context": "Incorrect user name or password",
-    "reference": "Common/Phrases.qml:441",
+    "reference": "Common/Phrases.qml:447",
     "comment": "why a server connection test failed"
   },
   {
@@ -3606,10 +3582,28 @@
     "comment": "dialog button that keeps a downloaded track"
   },
   {
+    "term": "Keep again",
+    "context": "Keep again",
+    "reference": "Modules/Settings/DownloadedTracks.qml:295",
+    "comment": "button that lets offline rules keep an excluded track again"
+  },
+  {
+    "term": "Keep automatically",
+    "context": "Keep automatically",
+    "reference": "Modules/Settings/DownloadsSettings.qml:390",
+    "comment": "downloads settings section: rules that keep tracks on this device"
+  },
+  {
+    "term": "Keep on metered connections",
+    "context": "Keep on metered connections",
+    "reference": "Modules/Settings/DownloadsSettings.qml:360",
+    "comment": "offline setting: keep tracks on this device on a metered connection"
+  },
+  {
     "term": "Keep on this device",
     "context": "Keep on this device",
-    "reference": "Common/UiConfig.qml:1480, Modules/Settings/DownloadsSettings.qml:555",
-    "comment": "toggle that caches an item's tracks for offline play"
+    "reference": "Common/UiConfig.qml:1480, Modules/KeepButton.qml:48, Modules/Settings/DownloadsSettings.qml:304",
+    "comment": "button that keeps an item's tracks for offline play | downloads settings section: copies stored in the app | toggle that caches an item's tracks for offline play"
   },
   {
     "term": "Keep playing",
@@ -3624,6 +3618,30 @@
     "comment": "general setting"
   },
   {
+    "term": "Keeping",
+    "context": "Keeping",
+    "reference": "Modules/KeepButton.qml:38, Modules/TransferMark.qml:23",
+    "comment": "button state: the tracks of an item are being listed for keeping on this device | track row mark: the track is being kept on this device"
+  },
+  {
+    "term": "Keeping %1 of %2",
+    "context": "Keeping %1 of %2",
+    "reference": "Modules/KeepButton.qml:38",
+    "comment": "button state: tracks of an item are being kept on this device, %1 done of %2"
+  },
+  {
+    "term": "Keeping is paused. Raise the size limit or remove a rule.",
+    "context": "Keeping is paused. Raise the size limit or remove a rule.",
+    "reference": "Modules/Settings/DownloadsSettings.qml:334",
+    "comment": "offline warning: the cache is full"
+  },
+  {
+    "term": "Keeping paused",
+    "context": "Keeping paused",
+    "reference": "Modules/Settings/DownloadsSettings.qml:343, Services/TransferService.qml:151",
+    "comment": "state of keeping tracks on this device"
+  },
+  {
     "term": "Keeps the most played tracks up to this limit.",
     "context": "Keeps the most played tracks up to this limit.",
     "reference": "Modules/Settings/OfflineRuleDialog.qml:94",
@@ -3636,6 +3654,18 @@
     "comment": "offline rule limit dialog text"
   },
   {
+    "term": "Kept %1 tracks",
+    "context": "Kept %1 tracks",
+    "reference": "Services/TransferService.qml:153",
+    "comment": "toast when tracks were kept on this device"
+  },
+  {
+    "term": "Kept 1 track",
+    "context": "Kept 1 track",
+    "reference": "Services/TransferService.qml:153",
+    "comment": "toast when one track was kept on this device"
+  },
+  {
     "term": "Kept by %1",
     "context": "Kept by %1",
     "reference": "Modules/Settings/DownloadedTracks.qml:69",
@@ -3644,26 +3674,50 @@
   {
     "term": "Kept by an offline rule",
     "context": "Kept by an offline rule",
-    "reference": "Modules/TrackMenu.qml:132",
+    "reference": "Modules/TrackMenu.qml:78",
     "comment": "why a track can't be removed from this device"
   },
   {
     "term": "Kept on this device",
     "context": "Kept on this device",
-    "reference": "Modules/Settings/DownloadedTracks.qml:70",
-    "comment": "offline song row for a song kept on its own"
+    "reference": "Modules/Settings/DownloadedTracks.qml:70, Modules/TransferMark.qml:19",
+    "comment": "offline song row for a song kept on its own | track row mark: the track has a copy in the app"
+  },
+  {
+    "term": "Kept tracks",
+    "context": "Kept tracks",
+    "reference": "Modules/Settings/DownloadsSettings.qml:30, Modules/Settings/DownloadsSettings.qml:431, Modules/Settings/DownloadsSettings.qml:431",
+    "comment": "library offline overview section"
   },
   {
     "term": "Kept tracks exceed the size limit",
     "context": "Kept tracks exceed the size limit",
-    "reference": "Modules/Settings/DownloadsSettings.qml:219",
+    "reference": "Modules/Settings/DownloadsSettings.qml:333",
     "comment": "offline warning title"
   },
   {
-    "term": "Kept tracks use %1, over the %2 limit. Downloads are paused.",
-    "context": "Kept tracks use %1, over the %2 limit. Downloads are paused.",
-    "reference": "Modules/Settings/DownloadsSettings.qml:220",
+    "term": "Kept tracks use %1, over the %2 limit. Keeping is paused.",
+    "context": "Kept tracks use %1, over the %2 limit. Keeping is paused.",
+    "reference": "Modules/Settings/DownloadsSettings.qml:334",
     "comment": "offline warning: pinned songs exceed the size limit"
+  },
+  {
+    "term": "Kept with the album",
+    "context": "Kept with the album",
+    "reference": "Modules/TrackMenu.qml:72",
+    "comment": "why a track can't be removed from this device"
+  },
+  {
+    "term": "Kept with the artist",
+    "context": "Kept with the artist",
+    "reference": "Modules/TrackMenu.qml:76",
+    "comment": "why a track can't be removed from this device"
+  },
+  {
+    "term": "Kept with the playlist",
+    "context": "Kept with the playlist",
+    "reference": "Modules/TrackMenu.qml:74",
+    "comment": "why a track can't be removed from this device"
   },
   {
     "term": "Key stored in the system keyring",
@@ -3764,7 +3818,7 @@
   {
     "term": "Libraries",
     "context": "Libraries",
-    "reference": "Common/UiConfig.qml:110, Modules/PinTargetSheet.qml:41, Modules/Settings/DownloadsSettings.qml:298, Modules/Settings/SettingsTabs.qml:14, Modules/Setup/SetupView.qml:32",
+    "reference": "Common/UiConfig.qml:110, Modules/PinTargetSheet.qml:41, Modules/Settings/SettingsTabs.qml:14, Modules/Setup/SetupView.qml:32",
     "comment": "the music libraries: page, settings tab, section"
   },
   {
@@ -3782,7 +3836,7 @@
   {
     "term": "Library turned off or removed",
     "context": "Library turned off or removed",
-    "reference": "Common/Phrases.qml:405",
+    "reference": "Common/Phrases.qml:411",
     "comment": "why a track can't play"
   },
   {
@@ -3810,12 +3864,6 @@
     "comment": "custom page icon choice"
   },
   {
-    "term": "Liked songs",
-    "context": "Liked songs",
-    "reference": "Modules/Settings/DownloadsSettings.qml:446, Modules/Settings/SaveRuleDialog.qml:110",
-    "comment": "save rule: the liked tracks of a library"
-  },
-  {
     "term": "Limit",
     "context": "Limit",
     "reference": "Modules/PageEditor.qml:577",
@@ -3824,7 +3872,7 @@
   {
     "term": "Limit %1",
     "context": "Limit %1",
-    "reference": "Modules/Settings/DownloadsSettings.qml:114",
+    "reference": "Modules/Settings/DownloadsSettings.qml:107",
     "comment": "dynamic offline rule, %1 is its limit"
   },
   {
@@ -3854,7 +3902,7 @@
   {
     "term": "Loading",
     "context": "Loading",
-    "reference": "Modules/AddToPlaylistDialog.qml:180, Modules/ArtistReleasesPage.qml:137, Modules/ArtistSongsPage.qml:207, Modules/CatalogResults.qml:122, Modules/ExplorePage.qml:144, Modules/NowPlayingElement.qml:729, Modules/PlaylistPage.qml:302, Modules/ServiceShelfPage.qml:147, Modules/ServiceShelfPage.qml:182, Modules/Settings/DownloadedTracks.qml:207",
+    "reference": "Modules/AddToPlaylistDialog.qml:180, Modules/ArtistReleasesPage.qml:137, Modules/ArtistSongsPage.qml:207, Modules/CatalogResults.qml:122, Modules/ExplorePage.qml:144, Modules/NowPlayingElement.qml:729, Modules/PlaylistPage.qml:301, Modules/ServiceShelfPage.qml:147, Modules/ServiceShelfPage.qml:182, Modules/Settings/DownloadedTracks.qml:207",
     "comment": "something still waiting for data: the play button, a list"
   },
   {
@@ -3878,7 +3926,7 @@
   {
     "term": "Local playlist",
     "context": "Local playlist",
-    "reference": "Modules/AddToPlaylistDialog.qml:184, Modules/PlaylistPage.qml:229, Modules/Settings/DownloadsSettings.qml:102",
+    "reference": "Modules/AddToPlaylistDialog.qml:184, Modules/PlaylistPage.qml:229, Modules/Settings/DownloadsSettings.qml:92",
     "comment": "playlist kind label"
   },
   {
@@ -3920,7 +3968,7 @@
   {
     "term": "Lost the connection to the player",
     "context": "Lost the connection to the player",
-    "reference": "Common/Phrases.qml:457",
+    "reference": "Common/Phrases.qml:463",
     "comment": "why a request to the player daemon failed"
   },
   {
@@ -4046,7 +4094,7 @@
   {
     "term": "More",
     "context": "More",
-    "reference": "Common/UiConfig.qml:1502, Modules/AlbumPage.qml:209, Modules/ArtistPage.qml:573, Modules/MediaTile.qml:226, Modules/NowPlayingZone.qml:484, Modules/PlaylistPage.qml:193, Modules/QueueList.qml:400, Modules/RowEnd.qml:390",
+    "reference": "Common/UiConfig.qml:1502, Modules/AlbumPage.qml:209, Modules/ArtistPage.qml:573, Modules/MediaTile.qml:226, Modules/NowPlayingZone.qml:484, Modules/PlaylistPage.qml:193, Modules/QueueList.qml:400, Modules/RowEnd.qml:414",
     "comment": "track row menu button"
   },
   {
@@ -4126,6 +4174,12 @@
     "context": "Multiple outputs and the equalizer",
     "reference": "Common/Phrases.qml:204",
     "comment": "about page: what the PipeWire tools are used for"
+  },
+  {
+    "term": "Music files for any app or device.",
+    "context": "Music files for any app or device.",
+    "reference": "Modules/Settings/DownloadsSettings.qml:195",
+    "comment": "downloads settings section: what Save to folder does"
   },
   {
     "term": "Music folder",
@@ -4254,6 +4308,18 @@
     "comment": "home shelf arrow | setup button that opens the next step | transport button"
   },
   {
+    "term": "Next to keep",
+    "context": "Next to keep",
+    "reference": "Modules/TransferMark.qml:25",
+    "comment": "track row mark: the track waits for its turn to be kept"
+  },
+  {
+    "term": "Next to save",
+    "context": "Next to save",
+    "reference": "Modules/TransferMark.qml:25",
+    "comment": "track row mark: the track waits for its turn to be saved"
+  },
+  {
     "term": "No",
     "context": "No",
     "reference": "Modules/DetailsDialog.qml:76, Modules/RuleEditor.qml:458",
@@ -4262,7 +4328,7 @@
   {
     "term": "No actions. Use Edit page to add some.",
     "context": "No actions. Use Edit page to add some.",
-    "reference": "Modules/MediaMenu.qml:313, Modules/TrackMenu.qml:217",
+    "reference": "Modules/MediaMenu.qml:364, Modules/TrackMenu.qml:281",
     "comment": "an item menu with every action removed"
   },
   {
@@ -4294,12 +4360,6 @@
     "context": "No custom theme loaded",
     "reference": "Modules/Settings/AppearanceSettings.qml:117",
     "comment": "custom theme state"
-  },
-  {
-    "term": "No downloaded tracks",
-    "context": "No downloaded tracks",
-    "reference": "Modules/Settings/DownloadedTracks.qml:192, Modules/Settings/DownloadedTracks.qml:217, Modules/Settings/DownloadsSettings.qml:255",
-    "comment": "why clearing the cache is disabled"
   },
   {
     "term": "No excluded tracks",
@@ -4336,6 +4396,12 @@
     "context": "No info lines",
     "reference": "Modules/PageEditor.qml:721",
     "comment": "page edit mode: the info lines zone is empty"
+  },
+  {
+    "term": "No kept tracks",
+    "context": "No kept tracks",
+    "reference": "Modules/Settings/DownloadedTracks.qml:192, Modules/Settings/DownloadedTracks.qml:217, Modules/Settings/DownloadsSettings.qml:369",
+    "comment": "why clearing the cache is disabled"
   },
   {
     "term": "No key set",
@@ -4418,13 +4484,13 @@
   {
     "term": "No system keyring is running",
     "context": "No system keyring is running",
-    "reference": "Common/Phrases.qml:378",
+    "reference": "Common/Phrases.qml:384",
     "comment": "why a server library can't sign in"
   },
   {
     "term": "No tracks",
     "context": "No tracks",
-    "reference": "Modules/BrowsePage.qml:433, Modules/ContinueCard.qml:42, Modules/PlaylistPage.qml:311",
+    "reference": "Modules/BrowsePage.qml:433, Modules/ContinueCard.qml:42, Modules/PlaylistPage.qml:310",
     "comment": "browse page empty state"
   },
   {
@@ -4460,7 +4526,7 @@
   {
     "term": "Not a regular file",
     "context": "Not a regular file",
-    "reference": "Common/Phrases.qml:415",
+    "reference": "Common/Phrases.qml:421",
     "comment": "why ratings weren't written to a file"
   },
   {
@@ -4496,7 +4562,7 @@
   {
     "term": "Not connected to the player",
     "context": "Not connected to the player",
-    "reference": "Common/Phrases.qml:461, Modules/MainWindow.qml:1101",
+    "reference": "Common/Phrases.qml:467, Modules/MainWindow.qml:1101",
     "comment": "main window state when the daemon is unreachable | why a request to the player daemon failed"
   },
   {
@@ -4508,8 +4574,8 @@
   {
     "term": "Not found",
     "context": "Not found",
-    "reference": "Modules/AlbumPage.qml:140, Modules/ArtistPage.qml:606, Modules/PlaylistPage.qml:224",
-    "comment": "page title when an album, artist or playlist doesn't exist"
+    "reference": "Common/Phrases.qml:376, Modules/AlbumPage.qml:140, Modules/ArtistPage.qml:606, Modules/PlaylistPage.qml:224",
+    "comment": "page title when an album, artist or playlist doesn't exist | why an album, playlist or artist can't be kept or saved"
   },
   {
     "term": "Not in the last",
@@ -4598,7 +4664,7 @@
   {
     "term": "Nothing matches \"%1\".",
     "context": "Nothing matches \"%1\".",
-    "reference": "Modules/ArtistPage.qml:791, Modules/CatalogSearchPage.qml:153, Modules/PlaylistPage.qml:311, Modules/SearchPage.qml:529",
+    "reference": "Modules/ArtistPage.qml:791, Modules/CatalogSearchPage.qml:153, Modules/PlaylistPage.qml:310, Modules/SearchPage.qml:529",
     "comment": "search page empty result"
   },
   {
@@ -4612,6 +4678,12 @@
     "context": "Nothing matches.",
     "reference": "Modules/Settings/OfflineItemPicker.qml:111, Modules/Settings/SaveRuleDialog.qml:209, Modules/Settings/SettingsWindow.qml:727",
     "comment": "offline rule picker empty result | settings search empty result"
+  },
+  {
+    "term": "Nothing new to save",
+    "context": "Nothing new to save",
+    "reference": "Services/SaveService.qml:172",
+    "comment": "toast when saving tracks that can't or need not be saved"
   },
   {
     "term": "Nothing played yet.",
@@ -4664,8 +4736,8 @@
   {
     "term": "Offline storage is full",
     "context": "Offline storage is full",
-    "reference": "Modules/Settings/DownloadsSettings.qml:219",
-    "comment": "offline warning title"
+    "reference": "Common/Phrases.qml:374, Modules/Settings/DownloadsSettings.qml:333",
+    "comment": "offline warning title | why tracks can't be kept on this device"
   },
   {
     "term": "On %1",
@@ -4694,8 +4766,8 @@
   {
     "term": "On this device",
     "context": "On this device",
-    "reference": "Common/UiConfig.qml:23, Modules/BrowsePage.qml:241",
-    "comment": "playlists section for local playlists"
+    "reference": "Common/UiConfig.qml:23, Modules/BrowsePage.qml:241, Modules/DetailsDialog.qml:76, Modules/KeepButton.qml:43, Modules/KeepButton.qml:44, Modules/KeepButton.qml:44",
+    "comment": "button state: the item's tracks are kept on this device | details field: whether a server track is cached | playlists section for local playlists"
   },
   {
     "term": "On time (%1 s)",
@@ -4742,8 +4814,14 @@
   {
     "term": "Only local playlists can be exported",
     "context": "Only local playlists can be exported",
-    "reference": "Modules/MediaMenu.qml:110",
+    "reference": "Modules/MediaMenu.qml:152",
     "comment": "why export is disabled for a server playlist"
+  },
+  {
+    "term": "Only some songs listed",
+    "context": "Only some songs listed",
+    "reference": "Modules/KeepButton.qml:33, Modules/SaveActions.qml:25",
+    "comment": "button state: the service lists part of an artist's songs | menu line: the service lists part of an artist's songs"
   },
   {
     "term": "Only the track",
@@ -4762,6 +4840,12 @@
     "context": "Opacity",
     "reference": "Modules/Settings/AppearanceSettings.qml:190",
     "comment": "appearance setting"
+  },
+  {
+    "term": "Open folder",
+    "context": "Open folder",
+    "reference": "Modules/SaveActions.qml:72, Modules/Settings/DownloadsSettings.qml:223, Services/SaveService.qml:213",
+    "comment": "button that shows a folder in the file manager"
   },
   {
     "term": "Open now playing",
@@ -4790,7 +4874,7 @@
   {
     "term": "Opus",
     "context": "Opus",
-    "reference": "Modules/Settings/DownloadsSettings.qml:395",
+    "reference": "Modules/Settings/DownloadsSettings.qml:250",
     "comment": "audio file format"
   },
   {
@@ -4832,7 +4916,7 @@
   {
     "term": "Owned by another user",
     "context": "Owned by another user",
-    "reference": "Common/Phrases.qml:417",
+    "reference": "Common/Phrases.qml:423",
     "comment": "why ratings weren't written to a file"
   },
   {
@@ -4940,13 +5024,13 @@
   {
     "term": "PipeWire filter failed to start",
     "context": "PipeWire filter failed to start",
-    "reference": "Common/Phrases.qml:413",
+    "reference": "Common/Phrases.qml:419",
     "comment": "why the equalizer can't start"
   },
   {
     "term": "PipeWire isn't running",
     "context": "PipeWire isn't running",
-    "reference": "Common/Phrases.qml:411",
+    "reference": "Common/Phrases.qml:417",
     "comment": "why the equalizer can't start"
   },
   {
@@ -4982,7 +5066,7 @@
   {
     "term": "Play %1",
     "context": "Play %1",
-    "reference": "Modules/MediaTile.qml:186, Modules/RowEnd.qml:334",
+    "reference": "Modules/MediaTile.qml:186, Modules/RowEnd.qml:358",
     "comment": "play button, %1 is the album or playlist"
   },
   {
@@ -5108,7 +5192,7 @@
   {
     "term": "Playlist",
     "context": "Playlist",
-    "reference": "Common/Phrases.qml:56, Common/Phrases.qml:162, Common/UiConfig.qml:786, Common/UiConfig.qml:878, Modules/SearchPage.qml:160, Modules/Settings/DownloadsSettings.qml:450, Modules/Settings/SaveRuleDialog.qml:110",
+    "reference": "Common/Phrases.qml:56, Common/Phrases.qml:162, Common/UiConfig.qml:786, Common/UiConfig.qml:878, Modules/SearchPage.qml:160, Modules/Settings/DownloadsSettings.qml:476, Modules/Settings/SaveRuleDialog.qml:110",
     "comment": "home shelf source kind | kind of item, in an accessible name | kind of the top search result"
   },
   {
@@ -5162,7 +5246,7 @@
   {
     "term": "Playlist…",
     "context": "Playlist…",
-    "reference": "Modules/Settings/DownloadsSettings.qml:68",
+    "reference": "Modules/Settings/DownloadsSettings.qml:57",
     "comment": "offline rule kind that asks which playlist"
   },
   {
@@ -5294,7 +5378,7 @@
   {
     "term": "Quick Connect is turned off on this server",
     "context": "Quick Connect is turned off on this server",
-    "reference": "Common/Phrases.qml:374",
+    "reference": "Common/Phrases.qml:380",
     "comment": "why Quick Connect can't sign in"
   },
   {
@@ -5354,13 +5438,13 @@
   {
     "term": "Read-only file",
     "context": "Read-only file",
-    "reference": "Common/Phrases.qml:421",
+    "reference": "Common/Phrases.qml:427",
     "comment": "why ratings weren't written to a file"
   },
   {
     "term": "Read-only folder",
     "context": "Read-only folder",
-    "reference": "Common/Phrases.qml:423",
+    "reference": "Common/Phrases.qml:429",
     "comment": "why ratings weren't written to a file"
   },
   {
@@ -5384,7 +5468,7 @@
   {
     "term": "Recently played and Most played tracks are removed first.",
     "context": "Recently played and Most played tracks are removed first.",
-    "reference": "Modules/Settings/DownloadsSettings.qml:237",
+    "reference": "Modules/Settings/DownloadsSettings.qml:351",
     "comment": "offline storage limit description"
   },
   {
@@ -5420,7 +5504,7 @@
   {
     "term": "Remove",
     "context": "Remove",
-    "reference": "Modules/DownloadButton.qml:48, Modules/QueueList.qml:418, Modules/RuleEditor.qml:478, Modules/ServiceSetupCard.qml:89, Modules/Settings/DownloadsSettings.qml:502, Modules/Settings/DownloadsSettings.qml:532, Modules/Settings/LibraryPage.qml:28, Modules/Settings/LibraryPage.qml:377, Modules/Setup/LibrariesStep.qml:21, Modules/Setup/LibrariesStep.qml:80, Widgets/DInstanceRow.qml:250, Widgets/DZoneEditor.qml:74",
+    "reference": "Modules/KeepButton.qml:96, Modules/QueueList.qml:418, Modules/RuleEditor.qml:478, Modules/ServiceSetupCard.qml:89, Modules/Settings/DownloadedTracks.qml:197, Modules/Settings/DownloadsSettings.qml:374, Modules/Settings/DownloadsSettings.qml:528, Modules/Settings/DownloadsSettings.qml:558, Modules/Settings/LibraryPage.qml:28, Modules/Settings/LibraryPage.qml:377, Modules/Setup/LibrariesStep.qml:21, Modules/Setup/LibrariesStep.qml:80, Widgets/DInstanceRow.qml:250, Widgets/DZoneEditor.qml:74",
     "comment": "button that removes an item"
   },
   {
@@ -5436,10 +5520,10 @@
     "comment": "button on an editor row, %1 is the element"
   },
   {
-    "term": "Remove download?",
-    "context": "Remove download?",
-    "reference": "Modules/DownloadButton.qml:46",
-    "comment": "remove offline rule confirmation title"
+    "term": "Remove all kept tracks",
+    "context": "Remove all kept tracks",
+    "reference": "Modules/Settings/DownloadedTracks.qml:191, Modules/Settings/DownloadsSettings.qml:367",
+    "comment": "offline action | offline action for one library"
   },
   {
     "term": "Remove folder",
@@ -5450,7 +5534,7 @@
   {
     "term": "Remove from favorites",
     "context": "Remove from favorites",
-    "reference": "Modules/FavoriteButton.qml:41, Modules/MediaMenu.qml:83, Modules/SelectionBar.qml:124, Modules/TrackMenu.qml:114",
+    "reference": "Modules/FavoriteButton.qml:41, Modules/MediaMenu.qml:125, Modules/SelectionBar.qml:124, Modules/TrackMenu.qml:181",
     "comment": "track menu action"
   },
   {
@@ -5474,8 +5558,14 @@
   {
     "term": "Remove from this device",
     "context": "Remove from this device",
-    "reference": "Modules/MediaMenu.qml:91, Modules/TrackMenu.qml:130",
+    "reference": "Modules/MediaMenu.qml:133, Modules/TrackMenu.qml:200",
     "comment": "menu action that stops keeping an item offline | track menu action that lets go of a kept copy"
+  },
+  {
+    "term": "Remove from this device?",
+    "context": "Remove from this device?",
+    "reference": "Modules/KeepButton.qml:94",
+    "comment": "remove offline rule confirmation title"
   },
   {
     "term": "Remove key",
@@ -5504,19 +5594,19 @@
   {
     "term": "Removed %1",
     "context": "Removed %1",
-    "reference": "Modules/LibraryHomePage.qml:90, Modules/PageEditor.qml:277, Modules/RuleEditor.qml:190, Modules/Settings/DownloadsSettings.qml:139, Modules/Settings/DownloadsSettings.qml:483, Modules/Settings/SurfaceEditor.qml:202",
+    "reference": "Modules/LibraryHomePage.qml:90, Modules/PageEditor.qml:277, Modules/RuleEditor.qml:190, Modules/Settings/DownloadsSettings.qml:135, Modules/Settings/DownloadsSettings.qml:509, Modules/Settings/SurfaceEditor.qml:202",
     "comment": "toast after removing a section from a library page | toast after removing an element from a now-playing surface, %1 is the element | toast after removing an offline rule, %1 is the rule"
   },
   {
     "term": "Removed from %1",
     "context": "Removed from %1",
-    "reference": "Modules/Router.qml:531",
+    "reference": "Modules/Router.qml:538",
     "comment": "toast after removing tracks from a playlist, %1 is the playlist"
   },
   {
     "term": "Removed from the queue",
     "context": "Removed from the queue",
-    "reference": "Modules/Router.qml:548",
+    "reference": "Modules/Router.qml:555",
     "comment": "toast after removing a track from the queue"
   },
   {
@@ -5564,13 +5654,13 @@
   {
     "term": "Rename playlist",
     "context": "Rename playlist",
-    "reference": "Modules/MediaMenu.qml:242",
+    "reference": "Modules/MediaMenu.qml:278",
     "comment": "playlist menu action"
   },
   {
     "term": "Reorder tracks",
     "context": "Reorder tracks",
-    "reference": "Modules/PlaylistPage.qml:429",
+    "reference": "Modules/PlaylistPage.qml:428",
     "comment": "playlist menu action"
   },
   {
@@ -5654,7 +5744,7 @@
   {
     "term": "Requires PipeWire (pipewire and pw-cli)",
     "context": "Requires PipeWire (pipewire and pw-cli)",
-    "reference": "Common/Phrases.qml:409",
+    "reference": "Common/Phrases.qml:415",
     "comment": "why the equalizer can't start"
   },
   {
@@ -5678,7 +5768,7 @@
   {
     "term": "Requires mpv to play this format",
     "context": "Requires mpv to play this format",
-    "reference": "Common/Phrases.qml:403",
+    "reference": "Common/Phrases.qml:409",
     "comment": "why a track can't play"
   },
   {
@@ -5850,6 +5940,12 @@
     "comment": "settings pages section: the shared row and menu actions per type"
   },
   {
+    "term": "Rules and saved files stay.",
+    "context": "Rules and saved files stay.",
+    "reference": "Modules/Settings/DownloadedTracks.qml:192, Modules/Settings/DownloadsSettings.qml:369",
+    "comment": "offline clear action description"
+  },
+  {
     "term": "Same as player",
     "context": "Same as player",
     "reference": "Modules/Settings/NowPlayingSettings.qml:115",
@@ -5864,8 +5960,20 @@
   {
     "term": "Save",
     "context": "Save",
-    "reference": "Modules/BrowsePage.qml:613, Modules/MediaMenu.qml:242, Modules/Settings/LibraryPage.qml:131, Modules/Settings/LibraryServerDialog.qml:127, Modules/Settings/OfflineRuleDialog.qml:169, Modules/Settings/PagesSettings.qml:279, Modules/Settings/SaveRuleDialog.qml:109, Modules/TextPromptDialog.qml:11",
+    "reference": "Modules/BrowsePage.qml:613, Modules/MediaMenu.qml:278, Modules/Settings/LibraryPage.qml:131, Modules/Settings/LibraryServerDialog.qml:127, Modules/Settings/OfflineRuleDialog.qml:169, Modules/Settings/PagesSettings.qml:279, Modules/Settings/SaveRuleDialog.qml:109, Modules/TextPromptDialog.qml:11",
     "comment": "dialog confirm button | save rule dialog: which tracks the rule writes"
+  },
+  {
+    "term": "Save automatically",
+    "context": "Save automatically",
+    "reference": "Modules/Settings/DownloadsSettings.qml:275, Modules/Settings/SaveRuleDialog.qml:79",
+    "comment": "downloads settings section: rules that save tracks to folders | save rule dialog title"
+  },
+  {
+    "term": "Save location",
+    "context": "Save location",
+    "reference": "Modules/Settings/DownloadsSettings.qml:198",
+    "comment": "Save to folder setting: where saved tracks go"
   },
   {
     "term": "Save to",
@@ -5874,39 +5982,81 @@
     "comment": "new playlist dialog location label"
   },
   {
-    "term": "Save to folders",
-    "context": "Save to folders",
-    "reference": "Modules/Settings/DownloadsSettings.qml:390",
+    "term": "Save to %1",
+    "context": "Save to %1",
+    "reference": "Modules/SaveActions.qml:64",
+    "comment": "menu action that saves into the fixed folder, %1 is its name"
+  },
+  {
+    "term": "Save to another folder…",
+    "context": "Save to another folder…",
+    "reference": "Modules/SaveActions.qml:68",
+    "comment": "menu action that asks for a folder to save to, after one was used"
+  },
+  {
+    "term": "Save to folder",
+    "context": "Save to folder",
+    "reference": "Modules/Settings/DownloadsSettings.qml:194",
     "comment": "downloads settings section: tracks written as files"
   },
   {
     "term": "Save to folder…",
     "context": "Save to folder…",
-    "reference": "Modules/MediaMenu.qml:145, Modules/TrackMenu.qml:198",
-    "comment": "track menu action that writes the track as a file"
+    "reference": "Modules/SaveActions.qml:68",
+    "comment": "menu action that asks for a folder to save to"
   },
   {
-    "term": "Saving %1 tracks",
-    "context": "Saving %1 tracks",
-    "reference": "Modules/MediaMenu.qml:165, Modules/TrackMenu.qml:304",
-    "comment": "toast when saving tracks to a folder starts"
+    "term": "Saved %1 of %2 tracks",
+    "context": "Saved %1 of %2 tracks",
+    "reference": "Services/SaveService.qml:223",
+    "comment": "toast when saving finished and some tracks were left out, %1 is how many were saved, %2 all"
   },
   {
-    "term": "Saving 1 track",
-    "context": "Saving 1 track",
-    "reference": "Modules/MediaMenu.qml:165, Modules/TrackMenu.qml:304",
-    "comment": "toast when saving one track to a folder starts"
+    "term": "Saved %1 tracks",
+    "context": "Saved %1 tracks",
+    "reference": "Services/SaveService.qml:224",
+    "comment": "toast when saving tracks to a folder finished"
+  },
+  {
+    "term": "Saved 1 track",
+    "context": "Saved 1 track",
+    "reference": "Services/SaveService.qml:224",
+    "comment": "toast when saving one track to a folder finished"
+  },
+  {
+    "term": "Saved to %1",
+    "context": "Saved to %1",
+    "reference": "Modules/TransferMark.qml:20",
+    "comment": "track row mark: the track is a file in a folder, %1 is the folder"
+  },
+  {
+    "term": "Saving",
+    "context": "Saving",
+    "reference": "Modules/SaveActions.qml:53, Modules/TransferMark.qml:23",
+    "comment": "menu line while the tracks of an item are being listed for saving | track row mark: the track is being saved to a folder"
+  },
+  {
+    "term": "Saving %1 of %2",
+    "context": "Saving %1 of %2",
+    "reference": "Modules/SaveActions.qml:53",
+    "comment": "menu line while an item is saved to a folder, %1 tracks done of %2"
   },
   {
     "term": "Saving paused",
     "context": "Saving paused",
-    "reference": "Modules/Settings/DownloadsSettings.qml:407, Services/SaveService.qml:93",
+    "reference": "Modules/SaveActions.qml:53, Modules/Settings/DownloadsSettings.qml:262, Services/SaveService.qml:237",
     "comment": "state of saving tracks to a folder"
+  },
+  {
+    "term": "Saving to %1",
+    "context": "Saving to %1",
+    "reference": "Services/SaveService.qml:187",
+    "comment": "toast when saving tracks to a folder starts, %1 is the folder's name"
   },
   {
     "term": "Saving tracks",
     "context": "Saving tracks",
-    "reference": "Modules/Settings/DownloadsSettings.qml:407",
+    "reference": "Modules/Settings/DownloadsSettings.qml:262",
     "comment": "state of saving tracks to a folder"
   },
   {
@@ -6182,7 +6332,7 @@
   {
     "term": "Server unreachable",
     "context": "Server unreachable",
-    "reference": "Common/Phrases.qml:329, Modules/RowEnd.qml:300",
+    "reference": "Common/Phrases.qml:329, Modules/RowEnd.qml:323",
     "comment": "track row cloud icon while the server is down | why a server library or its tracks can't be used"
   },
   {
@@ -6404,7 +6554,7 @@
   {
     "term": "Sign-in expired. Sign in again.",
     "context": "Sign-in expired. Sign in again.",
-    "reference": "Common/Phrases.qml:372",
+    "reference": "Common/Phrases.qml:378",
     "comment": "why a server library can't be used"
   },
   {
@@ -6428,13 +6578,13 @@
   {
     "term": "Signing in with the password requires an https server address",
     "context": "Signing in with the password requires an https server address",
-    "reference": "Common/Phrases.qml:443",
+    "reference": "Common/Phrases.qml:449",
     "comment": "why a server connection test failed"
   },
   {
     "term": "Signs in with the password because this server doesn't accept token sign-in.",
     "context": "Signs in with the password because this server doesn't accept token sign-in.",
-    "reference": "Common/Phrases.qml:439",
+    "reference": "Common/Phrases.qml:445",
     "comment": "library notice"
   },
   {
@@ -6482,7 +6632,7 @@
   {
     "term": "Size limit",
     "context": "Size limit",
-    "reference": "Modules/Settings/DownloadsSettings.qml:235",
+    "reference": "Modules/Settings/DownloadsSettings.qml:349",
     "comment": "offline storage limit slider"
   },
   {
@@ -6608,7 +6758,7 @@
   {
     "term": "Space used",
     "context": "Space used",
-    "reference": "Modules/Settings/DownloadsSettings.qml:194, Modules/Settings/DownloadsSettings.qml:205",
+    "reference": "Modules/Settings/DownloadsSettings.qml:308, Modules/Settings/DownloadsSettings.qml:319",
     "comment": "offline storage usage row"
   },
   {
@@ -6668,7 +6818,7 @@
   {
     "term": "Start radio",
     "context": "Start radio",
-    "reference": "Modules/TrackMenu.qml:192",
+    "reference": "Modules/TrackMenu.qml:262",
     "comment": "track menu action that plays songs similar to the track"
   },
   {
@@ -6696,6 +6846,18 @@
     "comment": "queue row action"
   },
   {
+    "term": "Stop saving",
+    "context": "Stop saving",
+    "reference": "Modules/SaveActions.qml:60",
+    "comment": "menu action that stops saving an item to a folder"
+  },
+  {
+    "term": "Stopped saving",
+    "context": "Stopped saving",
+    "reference": "Services/SaveService.qml:178",
+    "comment": "toast after saving tracks to a folder was stopped"
+  },
+  {
     "term": "Stops after %1",
     "context": "Stops after %1",
     "reference": "Modules/NowPlayingElement.qml:877, Modules/SleepTimerDialog.qml:31",
@@ -6708,16 +6870,16 @@
     "comment": "queue divider after the track playback stops at"
   },
   {
-    "term": "Storage",
-    "context": "Storage",
-    "reference": "Modules/Settings/DownloadsSettings.qml:191",
-    "comment": "downloads settings section: space used and its limit"
-  },
-  {
     "term": "Storage and offline rules",
     "context": "Storage and offline rules",
     "reference": "Modules/Settings/SettingsTabs.qml:23",
     "comment": "settings sidebar tab hint"
+  },
+  {
+    "term": "Stored in the app for offline playback.",
+    "context": "Stored in the app for offline playback.",
+    "reference": "Modules/Settings/DownloadsSettings.qml:305",
+    "comment": "downloads settings section: what Keep on this device does"
   },
   {
     "term": "Stores ratings and favorites in the tags of the music files.",
@@ -6890,13 +7052,13 @@
   {
     "term": "That address isn't a server of this type",
     "context": "That address isn't a server of this type",
-    "reference": "Common/Phrases.qml:453",
+    "reference": "Common/Phrases.qml:459",
     "comment": "why a server address check failed"
   },
   {
     "term": "That isn't an http(s) server address",
     "context": "That isn't an http(s) server address",
-    "reference": "Common/Phrases.qml:447",
+    "reference": "Common/Phrases.qml:453",
     "comment": "why a server connection test failed"
   },
   {
@@ -6944,7 +7106,7 @@
   {
     "term": "The connection isn't encrypted. Sign-in tokens and playback can be read on the network. Use an https address.",
     "context": "The connection isn't encrypted. Sign-in tokens and playback can be read on the network. Use an https address.",
-    "reference": "Common/Phrases.qml:437",
+    "reference": "Common/Phrases.qml:443",
     "comment": "library notice"
   },
   {
@@ -7010,7 +7172,7 @@
   {
     "term": "The player didn't answer in time",
     "context": "The player didn't answer in time",
-    "reference": "Common/Phrases.qml:459",
+    "reference": "Common/Phrases.qml:465",
     "comment": "why a request to the player daemon failed"
   },
   {
@@ -7028,7 +7190,7 @@
   {
     "term": "The server redirected to another address. Use that address instead.",
     "context": "The server redirected to another address. Use that address instead.",
-    "reference": "Common/Phrases.qml:451",
+    "reference": "Common/Phrases.qml:457",
     "comment": "why a server connection test failed"
   },
   {
@@ -7040,7 +7202,7 @@
   {
     "term": "The server's certificate isn't trusted",
     "context": "The server's certificate isn't trusted",
-    "reference": "Common/Phrases.qml:445",
+    "reference": "Common/Phrases.qml:451",
     "comment": "why a server connection test failed"
   },
   {
@@ -7064,7 +7226,7 @@
   {
     "term": "The system keyring is locked",
     "context": "The system keyring is locked",
-    "reference": "Common/Phrases.qml:376",
+    "reference": "Common/Phrases.qml:382",
     "comment": "why a server library can't sign in"
   },
   {
@@ -7196,7 +7358,7 @@
   {
     "term": "Too many folders to watch (fs.inotify.max_user_watches); some changes show only after a rescan",
     "context": "Too many folders to watch (fs.inotify.max_user_watches); some changes show only after a rescan",
-    "reference": "Common/Phrases.qml:435",
+    "reference": "Common/Phrases.qml:441",
     "comment": "library notice"
   },
   {
@@ -7304,7 +7466,7 @@
   {
     "term": "Try again",
     "context": "Try again",
-    "reference": "Modules/ArtistReleasesPage.qml:148, Modules/ArtistSongsPage.qml:219, Modules/CatalogSearchPage.qml:144, Modules/ExplorePage.qml:153, Modules/PlaylistPage.qml:285, Modules/ServiceShelfPage.qml:158, Modules/ServiceShelfPage.qml:193, Modules/Settings/LibraryDialog.qml:582, Modules/Settings/LibraryDialog.qml:585, Modules/Settings/LibraryPage.qml:353, Modules/Settings/ServerSignIn.qml:340",
+    "reference": "Modules/ArtistReleasesPage.qml:148, Modules/ArtistSongsPage.qml:219, Modules/CatalogSearchPage.qml:144, Modules/ExplorePage.qml:153, Modules/PlaylistPage.qml:284, Modules/ServiceShelfPage.qml:158, Modules/ServiceShelfPage.qml:193, Modules/Settings/LibraryDialog.qml:582, Modules/Settings/LibraryDialog.qml:585, Modules/Settings/LibraryPage.qml:353, Modules/Settings/ServerSignIn.qml:340",
     "comment": "library action that checks an unavailable library again"
   },
   {
@@ -7318,6 +7480,12 @@
     "context": "Turn off",
     "reference": "Modules/SleepTimerDialog.qml:75",
     "comment": "sleep timer action"
+  },
+  {
+    "term": "Turn on Always the same folder first.",
+    "context": "Turn on Always the same folder first.",
+    "reference": "Modules/Settings/DownloadsSettings.qml:215",
+    "comment": "why the Folder setting is disabled"
   },
   {
     "term": "Turn on Opacity first.",
@@ -7340,7 +7508,7 @@
   {
     "term": "Turned off in settings",
     "context": "Turned off in settings",
-    "reference": "Modules/Settings/DownloadsSettings.qml:318",
+    "reference": "Modules/Settings/DownloadsSettings.qml:433",
     "comment": "library card status"
   },
   {
@@ -7376,7 +7544,7 @@
   {
     "term": "Unpin from navigation",
     "context": "Unpin from navigation",
-    "reference": "Modules/MediaMenu.qml:98",
+    "reference": "Modules/MediaMenu.qml:140",
     "comment": "pin button"
   },
   {
@@ -7494,6 +7662,12 @@
     "comment": "playback setting: what the volume slider changes"
   },
   {
+    "term": "Waiting",
+    "context": "Waiting",
+    "reference": "Modules/KeepButton.qml:40, Modules/TransferMark.qml:27",
+    "comment": "button state: keeping tracks on this device is held up | track row mark: keeping or saving is held up"
+  },
+  {
     "term": "Waiting for approval",
     "context": "Waiting for approval",
     "reference": "Modules/Settings/ServerSignIn.qml:318",
@@ -7550,7 +7724,7 @@
   {
     "term": "Whole library",
     "context": "Whole library",
-    "reference": "Modules/Settings/DownloadsSettings.qml:448, Modules/Settings/SaveRuleDialog.qml:110",
+    "reference": "Modules/Settings/DownloadsSettings.qml:474, Modules/Settings/SaveRuleDialog.qml:110",
     "comment": "save rule: every saved track of a library"
   },
   {
@@ -7626,6 +7800,12 @@
     "comment": "library kind option"
   },
   {
+    "term": "YouTube Music file format",
+    "context": "YouTube Music file format",
+    "reference": "Modules/Settings/DownloadsSettings.qml:248",
+    "comment": "Save to folder setting: the codec of saved YouTube Music files"
+  },
+  {
     "term": "YouTube hasn't confirmed this account's age",
     "context": "YouTube hasn't confirmed this account's age",
     "reference": "Common/Phrases.qml:341",
@@ -7670,7 +7850,7 @@
   {
     "term": "ffmpeg is not installed. Tracks without ReplayGain tags play without loudness correction.",
     "context": "ffmpeg is not installed. Tracks without ReplayGain tags play without loudness correction.",
-    "reference": "Common/Phrases.qml:431",
+    "reference": "Common/Phrases.qml:437",
     "comment": "library notice"
   },
   {

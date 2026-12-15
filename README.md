@@ -8,8 +8,8 @@ Inside Dux Shell it takes the shell's colors, corners and motion to feel right a
 > **Status:** 0.1.0 beta. Expect rough edges, and please [report them](https://github.com/Conava/dux-player/issues).
 
 - Local folders, Subsonic and Jellyfin servers and YouTube Music all in one application. And in one playlist if you like.
-- Server libraries that work offline: the catalog stays on the device, and download rules keep your tracks available
-- Save to folder: tracks, albums, playlists and artists of a server (the original files) or YouTube Music (tagged Opus or AAC) as ordinary music files
+- Server libraries that work offline: the catalog stays on the device, and Keep on this device (by hand or by rule) keeps copies of tracks, albums, playlists and artists available
+- Save to folder: tracks, albums, playlists and artists of a server (the original files) or YouTube Music, with or without an account (tagged Opus or AAC), as ordinary music files, into a folder picked each time or a fixed one (the downloads folder to begin with)
 - Synced lyrics for every song
 - Lots of customization options to play your music your way
 - Gapless playback, crossfade, volume normalization and an equalizer
