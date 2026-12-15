@@ -376,6 +376,18 @@ func (s *onlineSource) HomeShelf(_ context.Context, id string) (source.Shelf, er
 	return s.shelf, s.fail
 }
 
+// HomeShelfPage answers the discover shelf with one page per cursor: "p1" leads to "p2", which ends the list.
+func (s *onlineSource) HomeShelfPage(_ context.Context, id, cursor string) (source.Shelf, error) {
+	if id != source.ShelfDiscover || (cursor != "p1" && cursor != "p2") {
+		return source.Shelf{}, errors.New("invalid cursor")
+	}
+	page := source.Shelf{ID: id, Items: []source.ShelfItem{{Type: source.ItemTrack, Track: &source.Track{ID: "t-" + cursor}}}}
+	if cursor == "p1" {
+		page.Cursor = "p2"
+	}
+	return page, s.fail
+}
+
 // catalogRig is a manager over fake kinds: "online" libraries named A and B
 // (B's calls fail) and a "plain" one named C.
 type catalogRig struct {
@@ -582,6 +594,30 @@ func TestCatalogHomeShelf(t *testing.T) {
 	for name, params := range map[string]map[string]any{
 		"unknown id":    {"library": "a", "id": "listen-again"},
 		"no capability": {"library": "c", "id": source.ShelfMixes},
+	} {
+		got = call(t, rig.r, "catalog.homeShelf", params)
+		assert.NotEmpty(t, got.Error, name)
+	}
+}
+
+func TestCatalogHomeShelfPagesByCursor(t *testing.T) {
+	rig := newCatalogRig(t)
+	got := call(t, rig.r, "catalog.homeShelf", map[string]any{"library": "a", "id": source.ShelfDiscover, "cursor": "p1"})
+	require.Empty(t, got.Error, got.raw)
+	var page source.Shelf
+	require.NoError(t, json.Unmarshal(got.Result, &page))
+	require.Len(t, page.Items, 1)
+	assert.Equal(t, "t-p1", page.Items[0].Track.ID)
+	assert.Equal(t, "p2", page.Cursor)
+
+	got = call(t, rig.r, "catalog.homeShelf", map[string]any{"library": "a", "id": source.ShelfDiscover, "cursor": "p2"})
+	require.Empty(t, got.Error, got.raw)
+	assert.NotContains(t, string(got.Result), "cursor", "the last page names no next one")
+
+	for name, params := range map[string]map[string]any{
+		"a cursor the source refuses": {"library": "a", "id": source.ShelfDiscover, "cursor": "nope"},
+		"a source that cannot page":   {"library": "c", "id": source.ShelfDiscover, "cursor": "p1"},
+		"an unknown shelf":            {"library": "a", "id": "listen-again", "cursor": "p1"},
 	} {
 		got = call(t, rig.r, "catalog.homeShelf", params)
 		assert.NotEmpty(t, got.Error, name)

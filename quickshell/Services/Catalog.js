@@ -751,7 +751,7 @@ function livePlaylist(p, library) {
     });
 }
 
-// [{id, title, items:[{type, track|album|playlist|artist}]}]: an item of a type this version doesn't know is skipped
+// [{id, title, cursor, items:[{type, track|album|playlist|artist}]}]: cursor is "" after the last page; an item of a type this version doesn't know is skipped
 function liveShelves(shelves, library) {
     const convert = {
         "track": liveTrack,
@@ -763,6 +763,7 @@ function liveShelves(shelves, library) {
                 "id": s.id ?? "",
                 "title": s.title ?? "",
                 "library": library,
+                "cursor": s.cursor ?? "",
                 "items": (s.items ?? []).filter(i => Object.prototype.hasOwnProperty.call(convert, i.type) && i[i.type]).map(i => ({
                             "type": i.type,
                             [i.type]: convert[i.type](i[i.type], library)

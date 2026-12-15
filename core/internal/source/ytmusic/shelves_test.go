@@ -199,6 +199,14 @@ func TestMixesForYouListsTheMixesWithoutLikedMusic(t *testing.T) {
 	_, unsigned := f.requests()
 	assert.Empty(t, unsigned)
 	onlyBrowse(t, f)
+
+	for _, it := range shelf.Items {
+		cover := it.Playlist.CoverID
+		assert.True(t, strings.HasPrefix(cover, "https://music.youtube.com/image/mixart?r="), "%s: %s", it.Playlist.Name, cover)
+		u, err := s.coverURL(cover, 300)
+		require.NoError(t, err, "%s has a cover that can be fetched", it.Playlist.Name)
+		assert.Equal(t, cover, u, "a mix cover's size is in its r parameter")
+	}
 }
 
 func TestDiscoverIsTheDiscoverMixTracksFoundByItsCoverKind(t *testing.T) {
@@ -237,6 +245,49 @@ func TestDiscoverIsTheDiscoverMixTracksFoundByItsCoverKind(t *testing.T) {
 			assert.NotContains(t, strings.Join(all, "\n"), "continuation", "only the first page of the mix")
 		})
 	}
+}
+
+// discoverWithMore is the Discover Mix as recorded, which ends in a continuation token, plus the page that
+// token opens: the mix's rows again, without a token.
+func discoverWithMore(t *testing.T) map[string]string {
+	t.Helper()
+	rows := discJSONAt(t, "discover-mix.json", "contents", "twoColumnBrowseResultsRenderer", "secondaryContents", "sectionListRenderer", "contents").([]any)[0].(map[string]any)["musicPlaylistShelfRenderer"].(map[string]any)["contents"].([]any)
+	rows = rows[:len(rows)-1]
+	return map[string]string{
+		"browse FEmusic_mixed_for_you":            "mixed-for-you.json",
+		discoverMixBrowse:                         "discover-mix.json",
+		"browse continuation CONT-discover-mix-1": discMarshal(t, map[string]any{"continuationContents": map[string]any{"musicPlaylistShelfContinuation": map[string]any{"contents": rows}}}),
+	}
+}
+
+func TestDiscoverPagesThroughTheMixContinuation(t *testing.T) {
+	s, f := newShelfSource(t, discoverWithMore(t), nil)
+
+	shelf, err := s.HomeShelf(t.Context(), source.ShelfDiscover)
+	require.NoError(t, err)
+	require.Len(t, shelf.Items, 5)
+	assert.Equal(t, "CONT-discover-mix-1", shelf.Cursor, "the first page names the next one")
+
+	next, err := s.HomeShelfPage(t.Context(), source.ShelfDiscover, shelf.Cursor)
+	require.NoError(t, err)
+	assert.Len(t, next.Items, 5)
+	assert.Equal(t, "track", next.Items[0].Type)
+	assert.Empty(t, next.Cursor, "the last page ends the list")
+	assert.Equal(t, 1, f.count("browse continuation CONT-discover-mix-1"))
+}
+
+func TestHomeShelfPageRefusesWhatItCannotPage(t *testing.T) {
+	s, f := newShelfSource(t, discoverWithMore(t), nil)
+	for name, tc := range map[string]struct{ id, cursor string }{
+		"a shelf that comes whole": {source.ShelfMixes, "CONT-discover-mix-1"},
+		"an unknown shelf":         {"listen-again", "CONT-discover-mix-1"},
+		"no cursor":                {source.ShelfDiscover, ""},
+		"a made-up cursor":         {source.ShelfDiscover, "x y;z"},
+	} {
+		_, err := s.HomeShelfPage(t.Context(), tc.id, tc.cursor)
+		assert.Error(t, err, name)
+	}
+	assert.Equal(t, 0, f.count("browse continuation CONT-discover-mix-1"), "nothing reached the service")
 }
 
 func TestMixKind(t *testing.T) {
@@ -330,7 +381,7 @@ func shelfAt(s *Source, at time.Time) {
 	s.discovery.now = func() time.Time { return at }
 }
 
-func TestNewFromFollowedArtistsListsRecentReleasesNewestFirst(t *testing.T) {
+func TestNewFromFollowedArtistsListsRecentReleases(t *testing.T) {
 	s, f := newShelfSource(t, followedRoutes(t), nil)
 	shelfAt(s, time.Date(testYear, 3, 1, 12, 0, 0, 0, time.UTC))
 
@@ -340,27 +391,55 @@ func TestNewFromFollowedArtistsListsRecentReleasesNewestFirst(t *testing.T) {
 	assert.Equal(t, source.ShelfNewFromArtists, shelf.ID)
 	require.Len(t, shelf.Items, 48, "four pages with twelve recent releases each; the failing page is skipped")
 	seen := map[string]bool{}
-	lastYear, lastArtist := testYear, 0
-	for i, it := range shelf.Items {
+	for _, it := range shelf.Items {
 		require.Equal(t, "album", it.Type)
 		a := it.Album
 		assert.False(t, seen[a.ID], a.ID)
 		seen[a.ID] = true
 		assert.Contains(t, []int{testYear, testYear - 1}, a.Year, a.ID)
-		var artist, n int
-		var kind string
-		_, err := fmt.Sscanf(strings.ReplaceAll(a.ID, "_", " "), "MPREb %1s%d %d", &kind, &artist, &n)
-		require.NoError(t, err, a.ID)
-		if a.Year != lastYear {
-			assert.Less(t, a.Year, lastYear, "position %d", i)
-			lastYear, lastArtist = a.Year, 0
-		}
-		assert.GreaterOrEqual(t, artist, lastArtist, "subscription order within a year, position %d", i)
-		lastArtist = artist
 	}
 	assert.Equal(t, "MPREb_a0_1", shelf.Items[0].Album.ID, "the first artist's first release of this year leads")
 	assert.Equal(t, testYear-1, shelf.Items[len(shelf.Items)-1].Album.Year)
 	onlyBrowse(t, f)
+}
+
+func TestNewFromFollowedArtistsTakesTurns(t *testing.T) {
+	y := testYear
+	for _, tc := range []struct {
+		name  string
+		pages [][2][]int // per followed artist: album years, single years
+		want  []string
+	}{
+		{
+			name:  "one artist's album and its singles don't crowd out the others",
+			pages: [][2][]int{{{y}, {y, y, y, y, y, y}}, {{y - 1}, nil}, {nil, {y}}},
+			want:  []string{"MPREb_a0_0", "MPREb_s2_0", "MPREb_s0_0", "MPREb_a1_0", "MPREb_s0_1", "MPREb_s0_2", "MPREb_s0_3", "MPREb_s0_4", "MPREb_s0_5"},
+		},
+		{
+			name:  "a newer release leads among the first of each artist",
+			pages: [][2][]int{{{y - 1}, {y - 1}}, {{y}, nil}},
+			want:  []string{"MPREb_a1_0", "MPREb_a0_0", "MPREb_s0_0"},
+		},
+		{
+			name:  "a single followed artist fills the shelf with all its recent releases",
+			pages: [][2][]int{{{y - 1, y, y - 3}, {y, y - 1, y}}},
+			want:  []string{"MPREb_a0_1", "MPREb_s0_0", "MPREb_s0_2", "MPREb_a0_0", "MPREb_s0_1"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			routes := map[string]string{"browse FEmusic_library_corpus_artists": "library-subscriptions.json"}
+			for i, p := range tc.pages {
+				routes["browse "+subscribedArtists[i]] = followedArtistPage(t, i, p[0], p[1])
+			}
+			s, _ := newShelfSource(t, routes, nil)
+			shelfAt(s, time.Date(testYear, 3, 1, 12, 0, 0, 0, time.UTC))
+
+			shelf, err := s.HomeShelf(t.Context(), source.ShelfNewFromArtists)
+			require.NoError(t, err)
+
+			assert.Equal(t, tc.want, discIDs(shelf.Items, func(it source.ShelfItem) string { return it.Album.ID }))
+		})
+	}
 }
 
 func TestNewFromFollowedArtistsSkipsReleasesCreditedToOthers(t *testing.T) {

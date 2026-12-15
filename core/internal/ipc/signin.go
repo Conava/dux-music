@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -111,6 +112,7 @@ func RegisterSignIn(r *Registry, d *Deps, env func() browsersession.Env) {
 	r.Group("libraries", func(ctx context.Context, w *ConnWriter, req Request) { handleSignIn(ctx, w, req, *d, env()) },
 		MethodSpec{Name: "libraries.sessionKinds", Desc: "Library kinds that sign in with a browser session, with the address to sign in at", Read: true},
 		MethodSpec{Name: "libraries.browserSessions", Desc: "Browser profiles found on this machine, and whether each holds a session of the kind", Params: []ParamSpec{Req("kind", "from libraries.sessionKinds")}, Read: true},
+		MethodSpec{Name: "libraries.browserSignIn", Desc: "Sign in from the browser that opens links, as libraries.importSession does, when it holds a session of the kind; otherwise answers waiting with that browser (\"\" when unknown), or several when more than one profile of an unknown browser holds one. Asked again while its sign-in page is open", Params: []ParamSpec{Req("kind", "from libraries.sessionKinds")}, Read: true},
 		MethodSpec{Name: "libraries.importSession", Desc: "Read a session from a browser profile or pasted cookies and check it; answers a ticket for libraries.add or libraries.update, valid 10 minutes, once", Params: []ParamSpec{Req("kind", "from libraries.sessionKinds"), Opt("browser", "profile id from libraries.browserSessions"), Opt("cookies", "a pasted Cookie header or cookies.txt; give this or browser")}, Read: true},
 	)
 }
@@ -155,7 +157,87 @@ func handleSignIn(ctx context.Context, w *ConnWriter, req Request, deps Deps, en
 	case "libraries.importSession":
 		ticket, account, err := importSession(ctx, deps, env, kind, spec, Str(p, "browser"), Str(p, "cookies"))
 		respond(w, req.ID, map[string]string{"ticket": ticket, "account": account}, err)
+	case "libraries.browserSignIn":
+		out, err := browserSignIn(ctx, deps, env, kind, spec)
+		respond(w, req.ID, out, err)
 	}
+}
+
+// refusals remembers per kind and profile a digest of the cookies the service
+// refused last, so a poll asks the service again only once they change.
+type refusals struct {
+	mu sync.Mutex
+	m  map[string][sha256.Size]byte
+}
+
+var refused = refusals{m: map[string][sha256.Size]byte{}}
+
+func (r *refusals) has(key, header string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	sum, ok := r.m[key]
+	return ok && sum == sha256.Sum256([]byte(header))
+}
+
+func (r *refusals) set(key, header string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.m[key] = sha256.Sum256([]byte(header))
+}
+
+func (r *refusals) clear(key string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.m, key)
+}
+
+// browserSignIn signs in from the profile a sign-in page opened through the
+// system lands in, once that profile holds a session the service accepts.
+func browserSignIn(ctx context.Context, deps Deps, env browsersession.Env, kind string, spec source.SessionSpec) (map[string]any, error) {
+	browser, profiles := browsersession.SignInProfiles(env)
+	waiting := map[string]any{"waiting": true, "browser": browser}
+	var signed []browsersession.Profile
+	for _, prof := range profiles {
+		cctx, cancel := context.WithTimeout(ctx, cookieReadTimeout)
+		ok := browsersession.HasSession(cctx, prof, spec.Domains, spec.Required, env)
+		cancel()
+		if ok {
+			signed = append(signed, prof)
+		}
+	}
+	switch {
+	case len(signed) == 0:
+		return waiting, nil
+	case browser == "" && len(signed) > 1:
+		return map[string]any{"several": true}, nil
+	}
+	prof := signed[0]
+	cookies, err := readProfile(ctx, env, prof, spec)
+	if err != nil {
+		return nil, err
+	}
+	if !hasAll(cookies, spec.Required) {
+		return waiting, nil
+	}
+	header := browsersession.Header(cookies)
+	key := kind + "\x00" + prof.ID
+	if refused.has(key, header) {
+		return waiting, nil
+	}
+	ticket, account, err := checkSession(ctx, deps, kind, header)
+	var reason library.Reason
+	switch {
+	case errors.As(err, &reason) && reason.Code == library.CodeSignInRefused:
+		refused.set(key, header)
+		return waiting, nil
+	case errors.As(err, &reason) && reason.Code == library.CodeServerUnreachable:
+		return waiting, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	refused.clear(key)
+	return map[string]any{"ticket": ticket, "account": account}, nil
 }
 
 // importSession reads the cookies of a profile or a pasted text, checks that
@@ -177,7 +259,12 @@ func importSession(ctx context.Context, deps Deps, env browsersession.Env, kind 
 	if !hasAll(cookies, spec.Required) {
 		return "", "", library.Reason{Code: codeSessionNotFound, Message: "Not signed in there"}
 	}
-	header := browsersession.Header(cookies)
+	return checkSession(ctx, deps, kind, browsersession.Header(cookies))
+}
+
+// checkSession asks the service whose session the Cookie header holds and
+// keeps it under a new ticket.
+func checkSession(ctx context.Context, deps Deps, kind, header string) (ticket, account string, err error) {
 	info, err := deps.Libraries.Test(ctx, kind, map[string]any{}, map[string]string{source.SecretCookies: header})
 	if err != nil {
 		return "", "", err
@@ -197,14 +284,18 @@ func profileCookies(ctx context.Context, env browsersession.Env, id string, spec
 	if i < 0 {
 		return nil, library.Reason{Code: codeSessionNotFound, Message: "That browser profile wasn't found"}
 	}
+	return readProfile(ctx, env, profiles[i], spec)
+}
+
+func readProfile(ctx context.Context, env browsersession.Env, prof browsersession.Profile, spec source.SessionSpec) ([]browsersession.Cookie, error) {
 	ctx, cancel := context.WithTimeout(ctx, cookieReadTimeout)
 	defer cancel()
-	cookies, err := browsersession.Cookies(ctx, profiles[i], spec.Domains, env)
+	cookies, err := browsersession.Cookies(ctx, prof, spec.Domains, env)
 	switch {
 	case errors.Is(err, browsersession.ErrKeyUnavailable):
 		return nil, library.Reason{Code: codeBrowserKeyUnavailable, Message: "Couldn't read the browser's key"}
 	case err != nil:
-		log.Infof("read cookies of %s: %s", id, logtext.Clean(err.Error()))
+		log.Infof("read cookies of %s: %s", prof.ID, logtext.Clean(err.Error()))
 		return nil, library.Reason{Code: codeBrowserUnreadable, Message: "Couldn't read the browser's cookies"}
 	}
 	return cookies, nil

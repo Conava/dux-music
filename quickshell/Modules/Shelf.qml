@@ -227,8 +227,9 @@ Column {
         case "playlists":
             return ["playlists", ""];
         case "recommendation":
-        case "serviceShelf":
             return null;
+        case "serviceShelf":
+            return serviceLibrary !== "" && library === "" ? ["serviceShelf", serviceLibrary + "/" + (shelf.options.shelf ?? "")] : null;
         case "recentlyAdded":
             return ["albums", "recent"];
         case "playlist":

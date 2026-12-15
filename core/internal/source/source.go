@@ -629,6 +629,13 @@ type HomeShelves interface {
 	HomeShelf(ctx context.Context, id string) (Shelf, error)
 }
 
+// HomeShelfPager reads the rest of a Home shelf that doesn't come whole: the
+// cursor of a shelf names the next page, and an empty cursor on the page
+// returned ends the list.
+type HomeShelfPager interface {
+	HomeShelfPage(ctx context.Context, id, cursor string) (Shelf, error)
+}
+
 // ConfigSyncFavorites is the library config key (bool, true when absent)
 // that lets a sync write the server's favorites into the library.
 const ConfigSyncFavorites = "syncFavorites"
@@ -637,11 +644,13 @@ const ConfigSyncFavorites = "syncFavorites"
 // off, only the files directly in each folder are tracks.
 const ConfigSubfolders = "subfolders"
 
-// Shelf is a titled row of mixed items.
+// Shelf is a titled row of mixed items. Cursor, when set, asks for the next
+// page of a shelf that has more (see HomeShelfPager).
 type Shelf struct {
-	ID    string      `json:"id"`
-	Title string      `json:"title"`
-	Items []ShelfItem `json:"items"`
+	ID     string      `json:"id"`
+	Title  string      `json:"title"`
+	Items  []ShelfItem `json:"items"`
+	Cursor string      `json:"cursor,omitempty"`
 }
 
 // ShelfItem holds one of its pointers, named by Type

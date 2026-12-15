@@ -1,0 +1,216 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import qs.Common
+import qs.Services
+import qs.DCommon.Widgets
+
+// Everything an online library offers for one of Home's service shelves, as tiles. The route's id is
+// "<library>/<shelf>"; a shelf that has more than its first page loads the rest as the view nears its end.
+Item {
+    id: root
+
+    // the window sets it at creation
+    property string itemId
+    readonly property int idCut: itemId.lastIndexOf("/")
+    readonly property string libraryId: idCut > 0 ? itemId.slice(0, idCut) : ""
+    readonly property string shelfId: itemId.slice(idCut + 1)
+    readonly property string title: UiConfig.shelfSourceLabel(shelfId)
+    // [{type, item}] of the shelf's feed, mixed kinds
+    property var entries: []
+    // the next page's cursor
+    property string cursor: ""
+    property bool loading: false
+    property bool failed: false
+    // a new shelf drops the answers asked for the one before
+    property int generation: 0
+    readonly property real tileWidth: PlayerMetrics.gridCellWidth
+    // the pages only exist while the library can answer for its shelves
+    readonly property bool gone: CatalogService.librariesLoaded && OnlineCatalogService.homeShelfLibrary(libraryId) !== libraryId
+    onGoneChanged: {
+        if (!gone)
+            return;
+        Router.forget("serviceShelf", itemId);
+        Router.leave();
+    }
+
+    // within a screen of the end; true while the tiles don't fill the view
+    readonly property bool nearEnd: grid.contentY + grid.height * 2 >= grid.originY + grid.contentHeight
+    onNearEndChanged: next()
+
+    // also runs once at creation: the id differs from the default then
+    onItemIdChanged: restart()
+
+    function restart() {
+        generation++;
+        entries = [];
+        cursor = "";
+        failed = false;
+        loading = libraryId !== "";
+        if (!loading)
+            return;
+        const asked = generation;
+        OnlineCatalogService.homeShelf(libraryId, shelfId, shelf => {
+            if (root?.generation !== asked)
+                return;
+            root.loading = false;
+            if (!shelf || shelf.error !== undefined) {
+                root.failed = true;
+                return;
+            }
+            root.take(shelf);
+        });
+    }
+
+    function take(shelf) {
+        const known = new Set(entries.map(e => e.item.id));
+        const added = shelf.items.map(i => ({
+                    "type": i.type,
+                    "item": i[i.type]
+                })).filter(e => !known.has(e.item.id));
+        entries = entries.concat(added);
+        cursor = shelf.cursor ?? "";
+        Qt.callLater(next);
+    }
+
+    function next() {
+        if (nearEnd && cursor !== "" && !loading && !failed)
+            loadMore();
+    }
+
+    function loadMore() {
+        loading = true;
+        failed = false;
+        const asked = generation;
+        OnlineCatalogService.homeShelfPage(libraryId, shelfId, cursor, shelf => {
+            if (root?.generation !== asked)
+                return;
+            root.loading = false;
+            if (shelf.error !== undefined) {
+                root.failed = true;
+                return;
+            }
+            root.take(shelf);
+        });
+    }
+
+    // the tracks of a mixed shelf play as one queue, from the one clicked
+    function play(index) {
+        const tracks = entries.filter(e => e.type === "track").map(e => e.item);
+        PlayerService.playTracks(PlayerService.refsOf(tracks), tracks.indexOf(entries[index].item), {
+            "type": "tracks"
+        });
+    }
+
+    DGridView {
+        id: grid
+        anchors.fill: parent
+        anchors.leftMargin: PlayerMetrics.pagePadding
+        anchors.rightMargin: PlayerMetrics.pagePadding
+        // unset, the view makes the first item current as items arrive, and that item takes the focus
+        currentIndex: -1
+        readonly property PageScroll _scroll: PageScroll {
+            view: grid
+        }
+        readonly property CountWidth countWidth: CountWidth {
+            item: grid
+        }
+        readonly property int columnCount: Math.max(1, Math.floor(countWidth.width / root.tileWidth))
+        clip: true
+        cellWidth: Math.floor(width / columnCount)
+        cellHeight: cellWidth + PlayerMetrics.gridCaptionHeight
+        model: RowModel {
+            rows: root.entries.length
+        }
+
+        header: Column {
+            width: grid.width
+            bottomPadding: PlayerMetrics.sectionSpacing
+
+            PageHeader {
+                title: root.title
+                subtitle: CatalogService.libraryName(root.libraryId)
+            }
+
+            Row {
+                visible: root.loading && root.entries.length === 0
+                spacing: Theme.spacingM
+                topPadding: Theme.spacingL
+
+                DLoadingIndicator {
+                    anchors.verticalCenter: parent.verticalCenter
+                    size: Theme.iconSizeLarge
+                }
+
+                StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: I18n.tr("Loading", "something still waiting for data: the play button, a list")
+                    font.pixelSize: Theme.fontSizeMedium
+                    color: Theme.surfaceVariantText
+                }
+            }
+
+            EmptyState {
+                width: parent.width
+                visible: root.failed && root.entries.length === 0
+                iconName: "cloud_off"
+                text: I18n.tr("Couldn't load %1", "toast when a library's albums or tracks can't be loaded, %1 is the library").arg(root.title)
+                actionText: I18n.tr("Try again", "library action that checks an unavailable library again")
+                actionIcon: "refresh"
+                onActionClicked: root.restart()
+            }
+        }
+
+        // a footer, not bottomMargin: the view's wheel stops at the content's end and never reaches a margin
+        footer: Column {
+            width: grid.width
+
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: root.loading && root.entries.length > 0
+                spacing: Theme.spacingM
+                topPadding: Theme.spacingL
+                bottomPadding: Theme.spacingL
+
+                DLoadingIndicator {
+                    anchors.verticalCenter: parent.verticalCenter
+                    size: Theme.iconSizeLarge
+                }
+
+                StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: I18n.tr("Loading", "something still waiting for data: the play button, a list")
+                    font.pixelSize: Theme.fontSizeMedium
+                    color: Theme.surfaceVariantText
+                }
+            }
+
+            EmptyState {
+                width: parent.width
+                visible: root.failed && root.entries.length > 0
+                iconName: "cloud_off"
+                text: I18n.tr("Couldn't load %1", "toast when a library's albums or tracks can't be loaded, %1 is the library").arg(root.title)
+                actionText: I18n.tr("Try again", "library action that checks an unavailable library again")
+                actionIcon: "refresh"
+                onActionClicked: root.loadMore()
+            }
+
+            Item {
+                width: parent.width
+                height: Router.pageEndInset
+            }
+        }
+
+        delegate: MediaTile {
+            required property int index
+            readonly property string type: root.entries[index]?.type ?? "album"
+            width: grid.cellWidth
+            height: grid.cellHeight
+            kind: type
+            item: root.entries[index]?.item ?? null
+            lines: UiConfig.pageOptions(type + "s", "").lines
+            lineOptions: UiConfig.pageOptions(type + "s", "").lineOptions ?? ({})
+            onActivated: root.play(index)
+        }
+    }
+}

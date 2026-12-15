@@ -44,7 +44,7 @@ func RegisterCatalog(r *Registry, d *Deps) {
 		MethodSpec{Name: "catalog.searchPage", Desc: "One page of a library's catalog search for one kind", Params: []ParamSpec{Req("library", ""), Req("query", ""), Req("type", "tracks, albums, artists or playlists"), Opt("cursor", "cursor of the previous page, empty for the first")}, Read: true},
 		MethodSpec{Name: "catalog.artistReleases", Desc: "Every album, single and EP of an online artist", Params: []ParamSpec{Req("library", ""), Req("id", "artist id"), Opt("sort", "newest (default) or popular")}, Read: true},
 		MethodSpec{Name: "catalog.artistSongs", Desc: "One page of all songs of an online artist", Params: []ParamSpec{Req("library", ""), Req("id", "artist id"), Opt("sort", "newest (default) or plays"), Opt("cursor", "cursor of the previous page, empty for the first")}, Read: true},
-		MethodSpec{Name: "catalog.homeShelf", Desc: "One of Home's shelves for a library's account; empty when the account has none", Params: []ParamSpec{Req("library", ""), Req("id", "new-from-artists, mixes or discover")}, Read: true},
+		MethodSpec{Name: "catalog.homeShelf", Desc: "One of Home's shelves for a library's account; empty when the account has none", Params: []ParamSpec{Req("library", ""), Req("id", "new-from-artists, mixes or discover"), Opt("cursor", "cursor of the previous page of a shelf that has more; empty for the first page")}, Read: true},
 		MethodSpec{Name: "catalog.album", Desc: "An album of a library's online catalog with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", "album id")}, Read: true},
 		MethodSpec{Name: "catalog.artist", Desc: "An artist of a library's online catalog: top tracks, album sections, related artists", Params: []ParamSpec{Req("library", ""), Req("id", "artist id")}, Read: true},
 		MethodSpec{Name: "catalog.artistAlbums", Desc: "The whole album section of an online artist", Params: []ParamSpec{Req("library", ""), Req("id", "artist id"), Req("section", "section id from catalog.artist")}, Read: true},
@@ -266,14 +266,25 @@ func catalogHomeShelf(ctx context.Context, w *ConnWriter, req Request, deps Deps
 		w.RespondError(req.ID, "id must be new-from-artists, mixes or discover")
 		return
 	}
-	c, err := Capability[source.HomeShelves](deps.Libraries, lib, "home shelves")
-	if err != nil {
-		respondErr(w, req.ID, err)
-		return
-	}
 	ctx, cancel := context.WithTimeout(ctx, homeShelfTimeout)
 	defer cancel()
-	shelf, err := c.HomeShelf(ctx, id)
+	var shelf source.Shelf
+	var err error
+	if cursor := Str(req.Params, "cursor"); cursor != "" {
+		var c source.HomeShelfPager
+		if c, err = Capability[source.HomeShelfPager](deps.Libraries, lib, "paged home shelves"); err != nil {
+			respondErr(w, req.ID, err)
+			return
+		}
+		shelf, err = c.HomeShelfPage(ctx, id, cursor)
+	} else {
+		var c source.HomeShelves
+		if c, err = Capability[source.HomeShelves](deps.Libraries, lib, "home shelves"); err != nil {
+			respondErr(w, req.ID, err)
+			return
+		}
+		shelf, err = c.HomeShelf(ctx, id)
+	}
 	if err != nil {
 		respondErr(w, req.ID, err)
 		return

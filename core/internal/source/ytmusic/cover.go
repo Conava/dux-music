@@ -16,6 +16,9 @@ const (
 	minCoverSize     = 32
 	maxCoverSize     = 1200
 	maxCoverRedirect = 5
+	// mixArtPath is where a mix's composed cover is drawn, on music.youtube.com
+	// itself, at the size its r parameter asks for.
+	mixArtPath = "/image/mixart"
 )
 
 // coverHost says whether a cover may be fetched from u: the hosts YouTube
@@ -28,6 +31,9 @@ func (s *Source) coverHost(u *url.URL) bool {
 		return true
 	}
 	h := strings.ToLower(u.Hostname())
+	if h == "music.youtube.com" {
+		return u.Scheme == "https" && u.Path == mixArtPath
+	}
 	return u.Scheme == "https" && (strings.HasSuffix(h, ".googleusercontent.com") || strings.HasSuffix(h, ".ggpht.com") || h == "i.ytimg.com")
 }
 
@@ -42,13 +48,14 @@ func (s *Source) coverRedirect(req *http.Request, via []*http.Request) error {
 }
 
 // coverURL is the image address for a cover id (the thumbnail URL without its
-// size suffix) at a size. i.ytimg.com thumbnails have fixed sizes.
+// size suffix) at a size. i.ytimg.com thumbnails and mix covers have fixed
+// sizes; a suffix would end up inside a mix cover's r parameter.
 func (s *Source) coverURL(coverID string, size int) (string, error) {
 	u, err := url.Parse(coverID)
 	if err != nil || !s.coverHost(u) {
 		return "", fmt.Errorf("cover: %w", source.ErrNotFound)
 	}
-	if strings.EqualFold(u.Hostname(), "i.ytimg.com") {
+	if strings.EqualFold(u.Hostname(), "i.ytimg.com") || u.Path == mixArtPath {
 		return u.String(), nil
 	}
 	if size <= 0 {

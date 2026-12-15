@@ -45,7 +45,10 @@ var chromiumRoots = []struct{ browser, dir string }{
 // Profiles lists the profiles found for the supported browsers, the default
 // browser's first. Browsers that aren't installed are skipped silently.
 func Profiles(env Env) ([]Profile, error) {
-	def := DefaultBrowser(env)
+	return profilesFor(env, DefaultBrowser(env)), nil
+}
+
+func profilesFor(env Env, def string) []Profile {
 	var out []Profile
 	for _, r := range firefoxRoots {
 		for _, d := range r.dirs {
@@ -71,7 +74,19 @@ func Profiles(env Env) ([]Profile, error) {
 		}
 		return 0
 	})
-	return out, nil
+	return out
+}
+
+// SignInProfiles are the profiles a sign-in page opened through the system
+// lands in: the default browser's, or every profile when the default browser
+// is unknown, in which case browser is "".
+func SignInProfiles(env Env) (browser string, profiles []Profile) {
+	browser = DefaultBrowser(env)
+	all := profilesFor(env, browser)
+	if browser == "" {
+		return "", all
+	}
+	return browser, slices.DeleteFunc(all, func(p Profile) bool { return !p.Default })
 }
 
 // firefoxProfiles reads root/profiles.ini. A profile counts when it has a

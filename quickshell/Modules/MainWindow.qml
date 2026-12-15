@@ -577,7 +577,7 @@ DFloatingWindow {
                             property string transientSource: ""
                             property string transientId: ""
                             // the transient pages that take the route's id
-                            readonly property var idPages: ["AlbumPage.qml", "ArtistPage.qml", "PlaylistPage.qml", "ArtistSongsPage.qml", "ArtistReleasesPage.qml"]
+                            readonly property var idPages: ["AlbumPage.qml", "ArtistPage.qml", "PlaylistPage.qml", "ArtistSongsPage.qml", "ArtistReleasesPage.qml", "ServiceShelfPage.qml"]
                             // the loader for the route, the one showing, the one fading out under it and the one entering
                             property Loader wanted: null
                             property Loader shown: null
@@ -628,6 +628,8 @@ DFloatingWindow {
                                     return "ArtistSongsPage.qml";
                                 case "artistReleases":
                                     return "ArtistReleasesPage.qml";
+                                case "serviceShelf":
+                                    return "ServiceShelfPage.qml";
                                 }
                                 return "BrowsePage.qml";
                             }

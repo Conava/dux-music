@@ -148,6 +148,7 @@ Singleton {
             "artistReleases": "artists",
             "playlist": "playlists",
             "genre": "genres",
+            "serviceShelf": "home",
             "search": "search",
             "catalogSearch": "search"
         }[page] ?? "";

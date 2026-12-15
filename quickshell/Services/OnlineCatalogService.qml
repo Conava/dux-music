@@ -317,6 +317,16 @@ Singleton {
         }, homeShelfTimeout);
     }
 
+    // then({id, title, library, cursor, items}) with the page of a Home shelf after cursor; the cursor of a
+    // shelf or of its previous page, "" in the answer after the last page
+    function homeShelfPage(libraryId, shelfId, cursor, then) {
+        _ask("homeShelfPage\n" + libraryId + "\n" + shelfId, "catalog.homeShelf", {
+            "library": libraryId,
+            "id": shelfId,
+            "cursor": cursor
+        }, reply => Catalog.liveShelves([reply], libraryId)[0], then);
+    }
+
     // then({library, charts: [shelf], newReleases: [album], moods: [{id, name, color}], genres: [...]})
     function explore(libraryId, then) {
         _ask("explore\n" + libraryId, "catalog.explore", {
@@ -356,7 +366,7 @@ Singleton {
                     "id": track.id,
                     "name": track.title
                 }
-            }, I18n.tr("Couldn't start playback", "toast when the daemon refuses to play"));
+            }, PlayerService.startFailText);
         });
     }
 
@@ -380,6 +390,14 @@ Singleton {
         else
             params.cookies = cookies;
         _ask("importSession", "libraries.importSession", params, reply => reply, then);
+    }
+
+    // Signs in from the browser that opens links once it holds a session; then({ticket, account}), {waiting, browser},
+    // {several} or {error, code}.
+    function browserSignIn(kind, then) {
+        _ask("browserSignIn", "libraries.browserSignIn", {
+            "kind": kind
+        }, reply => reply, then);
     }
 
     function openSignIn(kind) {

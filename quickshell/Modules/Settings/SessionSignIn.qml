@@ -8,9 +8,10 @@ import qs.Modules
 import qs.DCommon.Widgets
 import qs.Widgets
 
-// A session library's Log in step: copy the session of a signed-in browser profile, open the sign-in page and wait
-// for a profile to sign in, or paste cookies. The import answers with a ticket that the host's Add or Save sends to
-// the daemon. The host draws the footer: Back and Cancel, Import on the paste step, Add or Save once signed in.
+// A session library's Log in step: copy the session of a signed-in browser profile, sign in through the browser that
+// opens links (at once when it already holds a session, else on its sign-in page), or paste cookies. The import
+// answers with a ticket that the host's Add or Save sends to the daemon. The host draws the footer: Back and Cancel,
+// Import on the paste step, Add or Save once signed in.
 Column {
     id: root
 
@@ -33,20 +34,24 @@ Column {
     // the row a failure belongs to, with its text; on the paste step the field shows it
     property string errorRow: ""
     property string errorText: ""
-    // the sign-in page was opened: profiles are looked at again until one more of them signs in
+    // the sign-in page is open and its browser is asked until it holds a session
     property bool watching: false
-    // the signed-in profiles when the sign-in page was opened, null until the first look
-    property var watchBase: null
+    // the browser the page opened in, "" when the system's default browser is unknown
+    property string watchBrowser: ""
+    property double watchUntil: 0
+    property bool polling: false
     property var sessions: []
     property bool refused: false
     property int listTicket: 0
     property int importTicket: 0
+    property int pollTicket: 0
 
-    readonly property int pollInterval: 3000
+    readonly property int pollInterval: 2000
+    readonly property int watchLimit: 300000
     // a Cookie header that holds the session cookie; anything else on the clipboard is never sent
     readonly property var cookiePattern: /(^|;\s*)(SAPISID|__Secure-3PAPISID)=/
-    // a poll while waiting for the sign-in page doesn't count
-    readonly property bool busy: importing !== "" || listing && !watching
+    readonly property bool busy: importing !== "" || listing
+    readonly property string waitingText: watchBrowser !== "" ? I18n.tr("Waiting for sign-in in %1", "sign-in option while the sign-in page is open, %1 is a browser").arg(browserLabel(watchBrowser)) : I18n.tr("Waiting for sign-in in the browser", "sign-in option while the sign-in page is open")
     readonly property bool canImport: step === "paste" && !busy
     readonly property string signInUrl: OnlineCatalogService.sessionKinds.find(k => k.kind === kind)?.signInUrl ?? ""
     readonly property bool signInExpired: libraryId !== "" && PlayerService.library(libraryId)?.errorCode === "signInExpired"
@@ -69,13 +74,14 @@ Column {
     function reset() {
         listTicket++;
         importTicket++;
+        pollTicket++;
         currentStep = "options";
         ticket = "";
         account = "";
         importing = "";
         listing = false;
         watching = false;
-        watchBase = null;
+        polling = false;
         sessions = [];
         refused = false;
         clearError();
@@ -124,8 +130,8 @@ Column {
         if (!watching)
             return;
         watching = false;
-        listTicket++;
-        listing = false;
+        pollTicket++;
+        polling = false;
     }
 
     function clearError() {
@@ -185,7 +191,6 @@ Column {
                 return;
             self.listing = false;
             if (reply.error) {
-                self.watching = false;
                 self.fail(row, reply);
                 return;
             }
@@ -212,33 +217,62 @@ Column {
 
     // again while waiting, it opens the page once more and keeps waiting
     function openSignIn() {
+        if (watching) {
+            OnlineCatalogService.openSignIn(kind);
+            return;
+        }
         if (busy)
             return;
         clearError();
-        OnlineCatalogService.openSignIn(kind);
-        if (watching)
-            return;
-        watching = true;
-        watchBase = null;
-        look();
+        importing = "open";
+        askBrowser(true);
     }
 
-    // one poll while the sign-in page is open: a profile that signed in since the first look is imported
-    function look() {
-        listSessions("open", found => {
-            if (!watching)
+    // The first ask signs in from a browser that already holds a session or opens the sign-in page; later asks
+    // come from the poll while that page is open.
+    function askBrowser(first) {
+        const ticket = ++pollTicket;
+        polling = true;
+        const self = root;
+        OnlineCatalogService.browserSignIn(kind, reply => {
+            if (ticket !== self.pollTicket || !self.active)
                 return;
-            const signed = found.filter(s => s.signedIn).map(s => s.id);
-            if (watchBase === null) {
-                watchBase = signed;
+            self.polling = false;
+            if (first)
+                self.importing = "";
+            if (reply.error) {
+                self.stopWatching();
+                self.fail("open", reply);
                 return;
             }
-            const fresh = signed.find(id => watchBase.indexOf(id) < 0);
-            if (fresh === undefined)
+            if (reply.ticket) {
+                self.stopWatching();
+                self.finish(reply);
                 return;
-            watching = false;
-            runImport("open", fresh, "", reply => fail("open", reply));
+            }
+            if (reply.several) {
+                self.stopWatching();
+                self.copyLogin();
+                return;
+            }
+            if (first) {
+                self.watchBrowser = reply.browser ?? "";
+                self.watchUntil = Date.now() + self.watchLimit;
+                self.watching = true;
+                OnlineCatalogService.openSignIn(self.kind);
+                return;
+            }
+            if (Date.now() < self.watchUntil)
+                return;
+            self.stopWatching();
+            self.errorRow = "open";
+            self.errorText = I18n.tr("No signed-in browser profile found.", "sign-in step, no browser profile holds a session");
         });
+    }
+
+    function cancelWatching() {
+        stopWatching();
+        openRow.forceActiveFocus();
     }
 
     // the clipboard is read here and by the field's paste button only, and its text is never kept
@@ -303,13 +337,17 @@ Column {
                 failed(reply);
                 return;
             }
-            self.ticket = reply.ticket;
-            self.account = reply.account;
-            self.currentStep = "signed";
-            self.clearField();
-            self.edited();
-            self.signedIn();
+            self.finish(reply);
         });
+    }
+
+    function finish(reply) {
+        ticket = reply.ticket;
+        account = reply.account;
+        currentStep = "signed";
+        clearField();
+        edited();
+        signedIn();
     }
 
     width: parent?.width ?? 0
@@ -321,8 +359,8 @@ Column {
     Timer {
         interval: root.pollInterval
         repeat: true
-        running: root.active && root.visible && root.watching && !root.busy && !root.listing
-        onTriggered: root.look()
+        running: root.active && root.visible && root.watching && !root.polling
+        onTriggered: root.askBrowser(false)
     }
 
     component Badge: Rectangle {
@@ -393,19 +431,29 @@ Column {
             subtitle: root.rowStatus("copy", "")
             subtitleColor: root.errorRow === "copy" ? Theme.error : Theme.surfaceVariantText
             badgeIcon: "content_copy"
-            spinning: root.importing === "copy" || root.listing && !root.watching
+            spinning: root.importing === "copy" || root.listing
             title: I18n.tr("Copy login from a browser", "sign-in option that imports a browser profile's session")
             onClicked: root.copyLogin()
         }
 
         OptionRow {
-            subtitle: root.rowStatus("open", "")
+            id: openRow
+            subtitle: root.rowStatus("open", root.watching ? root.waitingText : "")
             subtitleColor: root.errorRow === "open" ? Theme.error : Theme.surfaceVariantText
             badgeIcon: "open_in_new"
             spinning: root.importing === "open" || root.watching
             visible: root.signInUrl !== ""
             title: I18n.tr("Open sign-in in the browser", "sign-in option that opens the service's sign-in page")
             onClicked: root.openSignIn()
+
+            DButton {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.watching
+                text: I18n.tr("Cancel", "dialog dismiss button")
+                backgroundColor: "transparent"
+                textColor: Theme.primary
+                onClicked: root.cancelWatching()
+            }
         }
 
         OptionRow {

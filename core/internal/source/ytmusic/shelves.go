@@ -1,6 +1,7 @@
 package ytmusic
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/binary"
@@ -36,8 +37,11 @@ const (
 	// is kept longer and bounded by its own timeout.
 	followedArtists = 30
 	newFromArtists  = 50
-	newFromTTL      = 12 * time.Hour
-	homeShelfBudget = 90 * time.Second
+	// newFromPerArtist is how many releases of one artist come before the
+	// other artists' further releases.
+	newFromPerArtist = 2
+	newFromTTL       = 12 * time.Hour
+	homeShelfBudget  = 90 * time.Second
 )
 
 var _ source.HomeShelves = (*Source)(nil)
@@ -471,26 +475,75 @@ func (s *Source) discoverShelf(ctx context.Context) (source.Shelf, error) {
 	if err != nil {
 		return source.Shelf{}, err
 	}
-	rows, _ := shelfRows(n)
-	var tracks []source.Track
-	for _, row := range rows {
-		lt, ok := innertube.TrackFromListItem(row.Get("musicResponsiveListItemRenderer"))
-		if !ok || isPodcastRow(row) {
-			continue
-		}
-		if t := s.track(lt); s.validTrack(t, lt.Greyed) && len(tracks) < discoverTracks {
-			tracks = append(tracks, t)
-		}
-	}
-	for i := range tracks {
-		shelf.Items = append(shelf.Items, source.ShelfItem{Type: "track", Track: &tracks[i]})
+	rows, next := shelfRows(n)
+	tracks, full := s.mixTracks(rows, discoverTracks)
+	shelf.Items = trackItems(tracks)
+	// a cut page would make its token skip the rows after the cut
+	if !full && validCursor(next) {
+		shelf.Cursor = next
 	}
 	s.keep(tracks)
 	return shelf, nil
 }
 
+// mixTracks reads up to limit valid songs of a mix's rows; full is true
+// when limit cut the rows short.
+func (s *Source) mixTracks(rows []innertube.Node, limit int) (tracks []source.Track, full bool) {
+	for _, row := range rows {
+		lt, ok := innertube.TrackFromListItem(row.Get("musicResponsiveListItemRenderer"))
+		if !ok || isPodcastRow(row) {
+			continue
+		}
+		t := s.track(lt)
+		if !s.validTrack(t, lt.Greyed) {
+			continue
+		}
+		if len(tracks) == limit {
+			return tracks, true
+		}
+		tracks = append(tracks, t)
+	}
+	return tracks, false
+}
+
+func trackItems(tracks []source.Track) []source.ShelfItem {
+	items := make([]source.ShelfItem, len(tracks))
+	for i := range tracks {
+		items[i] = source.ShelfItem{Type: "track", Track: &tracks[i]}
+	}
+	return items
+}
+
+var _ source.HomeShelfPager = (*Source)(nil)
+
+// HomeShelfPage reads the next page of the Discover Mix; the other shelves
+// come whole. The page is read live, never kept.
+func (s *Source) HomeShelfPage(ctx context.Context, id, cursor string) (source.Shelf, error) {
+	if id != source.ShelfDiscover {
+		return source.Shelf{}, errors.New("home shelf has no more pages")
+	}
+	if !validCursor(cursor) {
+		return source.Shelf{}, errors.New("invalid cursor")
+	}
+	n, err := s.client.Continue(ctx, cursor)
+	if err != nil {
+		return source.Shelf{}, s.fail(err)
+	}
+	rows, next := shelfRows(n)
+	tracks, _ := s.mixTracks(rows, len(rows))
+	s.keep(tracks)
+	shelf := source.Shelf{ID: id, Items: trackItems(tracks)}
+	if next != cursor && validCursor(next) {
+		shelf.Cursor = next
+	}
+	return shelf, nil
+}
+
 // newFromArtistsShelf lists the releases of this year and last on the pages
-// of the first followed artists, newest first, then in subscription order.
+// of the first followed artists. An artist releasing an album often has its
+// songs out as singles too, so each artist leads with at most
+// newFromPerArtist releases, artists taking turns within a year; the rest
+// fills the shelf after them.
 func (s *Source) newFromArtistsShelf(ctx context.Context) (source.Shelf, error) {
 	artists, err := s.readArtists(ctx, browseSubscriptions, true)
 	if err != nil {
@@ -498,23 +551,29 @@ func (s *Source) newFromArtistsShelf(ctx context.Context) (source.Shelf, error) 
 	}
 	artists = artists[:min(len(artists), followedArtists)]
 	year := s.discovery.now().Year()
-	var releases []source.Album
+	var releases []newRelease
 	seen := map[string]bool{}
 	failed := 0
 	var lastErr error
-	for _, a := range artists {
+	for i, a := range artists {
 		page, err := s.CatalogArtist(ctx, a.ID)
 		if err != nil {
 			failed, lastErr = failed+1, err
 			continue
 		}
+		var own []source.Album
 		for _, sec := range page.Sections {
 			for _, al := range sec.Albums {
 				if (al.Year == year || al.Year == year-1) && !seen[al.ID] && isBy(al, a.ID) {
 					seen[al.ID] = true
-					releases = append(releases, al)
+					own = append(own, al)
 				}
 			}
+		}
+		// The page lists albums before singles, so a new album leads its year.
+		slices.SortStableFunc(own, func(x, y source.Album) int { return y.Year - x.Year })
+		for rank, al := range own {
+			releases = append(releases, newRelease{album: al, artist: i, rank: rank})
 		}
 	}
 	// A build cut short by its budget must not be kept as the whole list.
@@ -524,12 +583,26 @@ func (s *Source) newFromArtistsShelf(ctx context.Context) (source.Shelf, error) 
 	if len(artists) > 0 && failed == len(artists) {
 		return source.Shelf{}, fmt.Errorf("couldn't read the followed artists' pages: %w", lastErr)
 	}
-	slices.SortStableFunc(releases, func(a, b source.Album) int { return b.Year - a.Year })
+	slices.SortStableFunc(releases, func(a, b newRelease) int {
+		return cmp.Or(
+			cmp.Compare(a.rank/newFromPerArtist, b.rank/newFromPerArtist),
+			cmp.Compare(b.album.Year, a.album.Year),
+			cmp.Compare(a.rank, b.rank),
+			cmp.Compare(a.artist, b.artist),
+		)
+	})
 	shelf := source.Shelf{ID: source.ShelfNewFromArtists, Items: []source.ShelfItem{}}
 	for i := range releases[:min(len(releases), newFromArtists)] {
-		shelf.Items = append(shelf.Items, source.ShelfItem{Type: "album", Album: &releases[i]})
+		shelf.Items = append(shelf.Items, source.ShelfItem{Type: "album", Album: &releases[i].album})
 	}
 	return shelf, nil
+}
+
+// newRelease is a recent release, its artist's place among the followed
+// artists and its place among that artist's recent releases, newest first.
+type newRelease struct {
+	album        source.Album
+	artist, rank int
 }
 
 // mixKind reads the mix kind from a mixart cover URL: field 6, sub-field 1

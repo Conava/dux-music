@@ -8610,6 +8610,20 @@
     "comment": ""
   },
   {
+    "term": "Waiting for sign-in in %1",
+    "translation": "",
+    "context": "sign-in option while the sign-in page is open, %1 is a browser",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Waiting for sign-in in the browser",
+    "translation": "",
+    "context": "sign-in option while the sign-in page is open",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "When an output disconnects",
     "translation": "",
     "context": "playback device settings section",

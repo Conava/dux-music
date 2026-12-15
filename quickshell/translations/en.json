@@ -1340,7 +1340,7 @@
   {
     "term": "Cancel",
     "context": "Cancel",
-    "reference": "Modules/ConfirmDialog.qml:26, Modules/NewPageDialog.qml:65, Modules/NewPlaylistDialog.qml:90, Modules/Settings/LibraryDialog.qml:638, Modules/Settings/LibraryServerDialog.qml:113, Modules/Settings/OfflineItemPicker.qml:119, Modules/Settings/OfflineRuleDialog.qml:163, Modules/Settings/SaveRuleDialog.qml:253, Modules/TextPromptDialog.qml:47",
+    "reference": "Modules/ConfirmDialog.qml:26, Modules/NewPageDialog.qml:65, Modules/NewPlaylistDialog.qml:90, Modules/Settings/LibraryDialog.qml:638, Modules/Settings/LibraryServerDialog.qml:113, Modules/Settings/OfflineItemPicker.qml:119, Modules/Settings/OfflineRuleDialog.qml:163, Modules/Settings/SaveRuleDialog.qml:253, Modules/Settings/SessionSignIn.qml:452, Modules/TextPromptDialog.qml:47",
     "comment": "dialog dismiss button"
   },
   {
@@ -1388,7 +1388,7 @@
   {
     "term": "Change",
     "context": "Change",
-    "reference": "Modules/Settings/SessionSignIn.qml:495",
+    "reference": "Modules/Settings/SessionSignIn.qml:543",
     "comment": "sign-in step, goes back to the sign-in options"
   },
   {
@@ -1682,13 +1682,13 @@
   {
     "term": "Cookie header from a signed-in browser request.",
     "context": "Cookie header from a signed-in browser request.",
-    "reference": "Modules/Settings/SessionSignIn.qml:457",
+    "reference": "Modules/Settings/SessionSignIn.qml:505",
     "comment": "supporting text of the pasted cookies field"
   },
   {
     "term": "Cookies",
     "context": "Cookies",
-    "reference": "Modules/Settings/SessionSignIn.qml:456",
+    "reference": "Modules/Settings/SessionSignIn.qml:504",
     "comment": "add library dialog field for pasted cookies"
   },
   {
@@ -1706,7 +1706,7 @@
   {
     "term": "Copy login from a browser",
     "context": "Copy login from a browser",
-    "reference": "Modules/Settings/SessionSignIn.qml:57, Modules/Settings/SessionSignIn.qml:397",
+    "reference": "Modules/Settings/SessionSignIn.qml:62, Modules/Settings/SessionSignIn.qml:435",
     "comment": "sign-in option that imports a browser profile's session"
   },
   {
@@ -1730,7 +1730,7 @@
   {
     "term": "Couldn't add to the queue",
     "context": "Couldn't add to the queue",
-    "reference": "Modules/Router.qml:514, Services/CatalogService.qml:807, Services/PlayerService.qml:417, Services/PlayerService.qml:514, Services/PlaylistService.qml:309",
+    "reference": "Modules/Router.qml:515, Services/CatalogService.qml:807, Services/PlayerService.qml:417, Services/PlayerService.qml:514, Services/PlaylistService.qml:309",
     "comment": "toast when adding tracks to the play queue fails"
   },
   {
@@ -1916,7 +1916,7 @@
   {
     "term": "Couldn't load %1",
     "context": "Couldn't load %1",
-    "reference": "Modules/ExplorePage.qml:152, Services/CatalogService.qml:166",
+    "reference": "Modules/ExplorePage.qml:152, Modules/ServiceShelfPage.qml:157, Modules/ServiceShelfPage.qml:192, Services/CatalogService.qml:166",
     "comment": "toast when a library's albums or tracks can't be loaded, %1 is the library"
   },
   {
@@ -2078,7 +2078,7 @@
   {
     "term": "Couldn't restore the queue order",
     "context": "Couldn't restore the queue order",
-    "reference": "Modules/Router.qml:522",
+    "reference": "Modules/Router.qml:523",
     "comment": "toast when undoing a queue removal can't put a track back in place"
   },
   {
@@ -2198,13 +2198,13 @@
   {
     "term": "Couldn't start playback",
     "context": "Couldn't start playback",
-    "reference": "Services/OnlineCatalogService.qml:359, Services/PlayerService.qml:155, Services/PlayerService.qml:161, Services/PlayerService.qml:289, Services/PlayerService.qml:310, Services/PlayerService.qml:336, Services/PlayerService.qml:348, Services/PlayerService.qml:362, Services/PlayerService.qml:371, Services/PlayerService.qml:950",
+    "reference": "Services/PlayerService.qml:155, Services/PlayerService.qml:161, Services/PlayerService.qml:289, Services/PlayerService.qml:310, Services/PlayerService.qml:336, Services/PlayerService.qml:348, Services/PlayerService.qml:362, Services/PlayerService.qml:371, Services/PlayerService.qml:950",
     "comment": "toast when the daemon refuses to play"
   },
   {
     "term": "Couldn't start the radio",
     "context": "Couldn't start the radio",
-    "reference": "Services/OnlineCatalogService.qml:347",
+    "reference": "Services/OnlineCatalogService.qml:357",
     "comment": "toast when a song's radio can't be played"
   },
   {
@@ -2426,7 +2426,7 @@
   {
     "term": "Deleted \"%1\"",
     "context": "Deleted \"%1\"",
-    "reference": "Modules/Router.qml:536, Modules/Settings/DownloadedTracks.qml:156",
+    "reference": "Modules/Router.qml:537, Modules/Settings/DownloadedTracks.qml:156",
     "comment": "toast after deleting a playlist"
   },
   {
@@ -3854,7 +3854,7 @@
   {
     "term": "Loading",
     "context": "Loading",
-    "reference": "Modules/AddToPlaylistDialog.qml:180, Modules/ArtistReleasesPage.qml:137, Modules/ArtistSongsPage.qml:207, Modules/CatalogResults.qml:122, Modules/ExplorePage.qml:144, Modules/NowPlayingElement.qml:729, Modules/Settings/DownloadedTracks.qml:207",
+    "reference": "Modules/AddToPlaylistDialog.qml:180, Modules/ArtistReleasesPage.qml:137, Modules/ArtistSongsPage.qml:207, Modules/CatalogResults.qml:122, Modules/ExplorePage.qml:144, Modules/NowPlayingElement.qml:729, Modules/ServiceShelfPage.qml:147, Modules/ServiceShelfPage.qml:182, Modules/Settings/DownloadedTracks.qml:207",
     "comment": "something still waiting for data: the play button, a list"
   },
   {
@@ -3884,7 +3884,7 @@
   {
     "term": "Log in",
     "context": "Log in",
-    "reference": "Modules/ServiceSetupCard.qml:78, Modules/Settings/SessionSignIn.qml:61",
+    "reference": "Modules/ServiceSetupCard.qml:78, Modules/Settings/SessionSignIn.qml:66",
     "comment": "button that starts adding an online library by signing in | title of the sign-in step for an account library"
   },
   {
@@ -4094,7 +4094,7 @@
   {
     "term": "Move window",
     "context": "Move window",
-    "reference": "Modules/MainWindow.qml:1080, Modules/Settings/SettingsWindow.qml:466",
+    "reference": "Modules/MainWindow.qml:1082, Modules/Settings/SettingsWindow.qml:466",
     "comment": "drag handle of the full view"
   },
   {
@@ -4370,7 +4370,7 @@
   {
     "term": "No signed-in browser profile found.",
     "context": "No signed-in browser profile found.",
-    "reference": "Modules/Settings/SessionSignIn.qml:425",
+    "reference": "Modules/Settings/SessionSignIn.qml:269, Modules/Settings/SessionSignIn.qml:473",
     "comment": "sign-in step, no browser profile holds a session"
   },
   {
@@ -4472,7 +4472,7 @@
   {
     "term": "Not connected to the player",
     "context": "Not connected to the player",
-    "reference": "Common/Phrases.qml:299, Modules/MainWindow.qml:1058",
+    "reference": "Common/Phrases.qml:299, Modules/MainWindow.qml:1060",
     "comment": "main window state when the daemon is unreachable | why a request to the player daemon failed"
   },
   {
@@ -4544,7 +4544,7 @@
   {
     "term": "Not signed in to this account",
     "context": "Not signed in to this account",
-    "reference": "Modules/Settings/SessionSignIn.qml:174",
+    "reference": "Modules/Settings/SessionSignIn.qml:180",
     "comment": "why a browser sign-in can't be used"
   },
   {
@@ -4742,7 +4742,7 @@
   {
     "term": "Open sign-in in the browser",
     "context": "Open sign-in in the browser",
-    "reference": "Modules/Settings/SessionSignIn.qml:407",
+    "reference": "Modules/Settings/SessionSignIn.qml:446",
     "comment": "sign-in option that opens the service's sign-in page"
   },
   {
@@ -4826,13 +4826,13 @@
   {
     "term": "Paste",
     "context": "Paste",
-    "reference": "Modules/Settings/SessionSignIn.qml:463",
+    "reference": "Modules/Settings/SessionSignIn.qml:511",
     "comment": "button that fills a field from the clipboard"
   },
   {
     "term": "Paste cookies",
     "context": "Paste cookies",
-    "reference": "Modules/Settings/SessionSignIn.qml:59, Modules/Settings/SessionSignIn.qml:415",
+    "reference": "Modules/Settings/SessionSignIn.qml:64, Modules/Settings/SessionSignIn.qml:463",
     "comment": "add library dialog action that shows a field for pasted cookies"
   },
   {
@@ -5462,13 +5462,13 @@
   {
     "term": "Removed from %1",
     "context": "Removed from %1",
-    "reference": "Modules/Router.qml:495",
+    "reference": "Modules/Router.qml:496",
     "comment": "toast after removing tracks from a playlist, %1 is the playlist"
   },
   {
     "term": "Removed from the queue",
     "context": "Removed from the queue",
-    "reference": "Modules/Router.qml:512",
+    "reference": "Modules/Router.qml:513",
     "comment": "toast after removing a track from the queue"
   },
   {
@@ -6362,13 +6362,13 @@
   {
     "term": "Signed in as %1",
     "context": "Signed in as %1",
-    "reference": "Modules/Settings/LibrariesSettings.qml:45, Modules/Settings/LibraryPage.qml:132, Modules/Settings/LibraryPage.qml:154, Modules/Settings/ScrobbleSettings.qml:21, Modules/Settings/SessionSignIn.qml:485, Services/SettingsService.qml:259",
+    "reference": "Modules/Settings/LibrariesSettings.qml:45, Modules/Settings/LibraryPage.qml:132, Modules/Settings/LibraryPage.qml:154, Modules/Settings/ScrobbleSettings.qml:21, Modules/Settings/SessionSignIn.qml:533, Services/SettingsService.qml:259",
     "comment": "scrobbling account state, %1 is the user name"
   },
   {
     "term": "Signing in",
     "context": "Signing in",
-    "reference": "Modules/Settings/SessionSignIn.qml:169",
+    "reference": "Modules/Settings/SessionSignIn.qml:175",
     "comment": "a sign-in option while its import runs"
   },
   {
@@ -7184,13 +7184,13 @@
   {
     "term": "Try again",
     "context": "Try again",
-    "reference": "Modules/ArtistReleasesPage.qml:148, Modules/ArtistSongsPage.qml:219, Modules/CatalogSearchPage.qml:144, Modules/ExplorePage.qml:153, Modules/Settings/LibraryDialog.qml:664, Modules/Settings/LibraryDialog.qml:667, Modules/Settings/LibraryPage.qml:346, Modules/Settings/ServerSignIn.qml:340",
+    "reference": "Modules/ArtistReleasesPage.qml:148, Modules/ArtistSongsPage.qml:219, Modules/CatalogSearchPage.qml:144, Modules/ExplorePage.qml:153, Modules/ServiceShelfPage.qml:158, Modules/ServiceShelfPage.qml:193, Modules/Settings/LibraryDialog.qml:664, Modules/Settings/LibraryDialog.qml:667, Modules/Settings/LibraryPage.qml:346, Modules/Settings/ServerSignIn.qml:340",
     "comment": "library action that checks an unavailable library again"
   },
   {
     "term": "Trying again…",
     "context": "Trying again…",
-    "reference": "Modules/MainWindow.qml:1066",
+    "reference": "Modules/MainWindow.qml:1068",
     "comment": "main window state when the daemon is unreachable"
   },
   {
@@ -7378,6 +7378,18 @@
     "context": "Waiting for approval",
     "reference": "Modules/Settings/ServerSignIn.qml:318",
     "comment": "Quick Connect state"
+  },
+  {
+    "term": "Waiting for sign-in in %1",
+    "context": "Waiting for sign-in in %1",
+    "reference": "Modules/Settings/SessionSignIn.qml:54",
+    "comment": "sign-in option while the sign-in page is open, %1 is a browser"
+  },
+  {
+    "term": "Waiting for sign-in in the browser",
+    "context": "Waiting for sign-in in the browser",
+    "reference": "Modules/Settings/SessionSignIn.qml:54",
+    "comment": "sign-in option while the sign-in page is open"
   },
   {
     "term": "When an output disconnects",
