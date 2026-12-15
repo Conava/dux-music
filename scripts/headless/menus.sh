@@ -58,6 +58,8 @@ sleep 1
 wait_for_daemon
 sleep 5
 
+# a fresh player has a shuffle waiting in the queue; the checks below count from an empty one
+rpc queue.clear '{}' >/dev/null
 go albums
 pointer m 1400 1000
 sleep 1
