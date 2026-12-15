@@ -73,6 +73,11 @@ cat >>"$W/tree/shell.qml" <<'Q'
         property var watched: ({})
         property var lastFrame: ({})
         property var popups: []
+        property var jumped: []
+        property var jumpSource: null
+        function onJump(first) {
+            jumped.push(first);
+        }
         property int idleCount: 0
         property var idleTarget: null
         function idleFrame() {
@@ -479,6 +484,10 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function offset(): real {
             const view = Router.pageScroll?.view;
             return view ? Math.max(0, view.contentY - view.originY) : 0;
+        }
+        // whether the page's scrolling view rests at its end
+        function atEnd(): bool {
+            return Router.pageScroll?.view?.atYEnd ?? false;
         }
         function nowPlaying(): bool {
             return Router.nowPlayingOpen;
@@ -1229,6 +1238,33 @@ cat >>"$W/tree/shell.qml" <<'Q'
             walk(frameProbe.window().contentItem);
             return out.join("\n");
         }
+        // one line "KIND LETTER X Y" per shown entry of the letter index (KIND letter or dot, LETTER the letter a dot
+        // stands for), at its centre relative to the window
+        function letterCells(): string {
+            const idx = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.objectName === "letterIndex");
+            if (!idx)
+                return "";
+            return idx.entries.map((e, n) => {
+                const p = idx.mapToItem(null, idx.width / 2, n * (idx.itemHeight + idx.itemGap) + idx.itemHeight / 2);
+                return (e.dot ? "dot " : "letter ") + idx.model[e.at].letter + " " + Math.round(p.x) + " " + Math.round(p.y);
+            }).join("\n");
+        }
+        // "DRAGGING CURRENT": whether the letter index is dragged and which letter it shows as the current one
+        function letterState(): string {
+            const idx = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.objectName === "letterIndex");
+            return idx ? idx.dragging + " " + idx.currentLetter : "";
+        }
+        // letterJumpsStart records the letters the index jumps to until letterJumpsStop returns them, space separated
+        function letterJumpsStart(): void {
+            const idx = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.objectName === "letterIndex");
+            frameProbe.jumped = [];
+            frameProbe.jumpSource = idx;
+            idx.picked.connect(frameProbe.onJump);
+        }
+        function letterJumpsStop(): string {
+            frameProbe.jumpSource.picked.disconnect(frameProbe.onJump);
+            return frameProbe.jumped.join(" ");
+        }
         // "X Y": the centre of the first visible item named `label` inside the first visible item with that objectName, "" when none
         function namedUnder(objectName: string, label: string): string {
             const root = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.objectName === objectName);
@@ -1845,7 +1881,7 @@ env -i LANG=C.UTF-8 USER="$USER" HOME="$W/home" PATH="$W/bin:$repo/core/bin:/usr
     HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 \
     XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/share}" QT_QPA_PLATFORMTHEME=qtengine DPLAYER_WINRULES=off DPLAYER_CAST=off DPLAYER_BACKEND="${DPLAYER_BACKEND:-}" \
     DPLAYER_DISABLE_HOT_RELOAD=1 HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_CRASHREPORTER=1 \
-    W="$W" LIB="$here/lib.sh" SCENARIO="$scenario" HEADLESS_NOLIB="$nolib" SERVER="${SERVER:-}" YTM="${YTM:-}" GAP_MAX="${GAP_MAX:-}" SEEN_MAX="${SEEN_MAX:-}" DELAY="${DELAY:-}" SETTLE="${SETTLE:-}" FEEL_LEGS="${FEEL_LEGS:-}" FEEL_SPEED="${FEEL_SPEED:-}" HEADLESS_PROFILE="${HEADLESS_PROFILE:-}" HEADLESS_SCALE="${HEADLESS_SCALE:-}" \
+    W="$W" LIB="$here/lib.sh" SCENARIO="$scenario" HEADLESS_NOLIB="$nolib" SERVER="${SERVER:-}" YTM="${YTM:-}" GAP_MAX="${GAP_MAX:-}" SEEN_MAX="${SEEN_MAX:-}" DELAY="${DELAY:-}" SETTLE="${SETTLE:-}" FEEL_LEGS="${FEEL_LEGS:-}" FEEL_SPEED="${FEEL_SPEED:-}" FEEL_COST="${FEEL_COST:-}" HEADLESS_PROFILE="${HEADLESS_PROFILE:-}" HEADLESS_SCALE="${HEADLESS_SCALE:-}" \
     timeout -k 30 "${HEADLESS_TIMEOUT:-$limit}" dbus-run-session -- bash "$here/session.sh"
 status=$?
 

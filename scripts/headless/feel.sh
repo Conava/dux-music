@@ -956,6 +956,120 @@ print(int(bool(now) and all(a == b != "" for a, b in now)))' "$(ask props AlbumA
     expand false
 }
 
+# the bars on the playing row: they move while it plays and only while they can be seen
+leg_bars() {
+    local rest='[4, 12, 20, 12, 4]' h i moving bx by bw bh
+    fresh
+    ui open playlist "$playlist"
+    settle 1
+    # a sample every 120 ms; a bar that never changes, or all bars changing in step, is no motion worth the name
+    sample() {
+        local out=''
+        for i in $(seq 1 12); do
+            out="$out$(ask props DPlayingBars heights | python3 -I -c 'import json, sys; print(json.dumps(json.load(sys.stdin)[0]))')"$'\n'
+            sleep 0.12
+        done
+        echo "$out"
+    }
+    check "bars rest while paused" "$(python3 -I -c 'import json, sys; v = json.loads(sys.argv[1]); print(int(len(v) == 1 and v[0] == json.loads(sys.argv[2])))' "$(ask props DPlayingBars heights)" "$rest")" "heights $(ask props DPlayingBars heights)"
+    still bars-paused
+    dp toggle >/dev/null
+    sleep 1
+    h=$(sample)
+    check "bars move while playing" "$(python3 -I -c '
+import json, sys
+rows = [json.loads(l) for l in sys.argv[1].splitlines() if l]
+cols = list(zip(*rows))
+spread = [max(c) - min(c) for c in cols]
+steps = [[b - a for a, b in zip(c, c[1:])] for c in cols]
+inlock = all(all(abs(x - y) < 1e-6 for x, y in zip(steps[0], s)) for s in steps[1:])
+print(int(all(s > 2 for s in spread[:]) and not inlock))' "$h")" "$(python3 -I -c '
+import json, sys
+rows = [json.loads(l) for l in sys.argv[1].splitlines() if l]
+print("spread per bar", [round(max(c) - min(c), 1) for c in zip(*rows)])' "$h")"
+    # stills of the bars at several phases, dark and light: out/bars-MODE.png, 4x, one phase per row
+    local mode k box
+    for mode in dark light; do
+        look $mode bento
+        read -r bx by bw bh _ < <(ask rect playingBars)
+        for k in 1 2 3 4 5; do
+            cap "bars-$mode-$k"
+            magick "$W/out/bars-$mode-$k.png" -crop "$(awk -v s="${HEADLESS_SCALE:-1}" -v x="$bx" -v y="$by" -v w="$bw" -v h="$bh" 'BEGIN { printf "%dx%d+%d+%d", (w + 16) * s, (h + 16) * s, (x - 8) * s, (y - 8) * s }')" +repage -filter point -resize 400% "$W/out/bars-$mode-$k.crop.png"
+            sleep 0.17
+        done
+        magick "$W/out/bars-$mode-"?.crop.png -append "$W/out/bars-$mode.png"
+    done
+    look dark bento
+    check "bars are the only ones moving" "$(truth [ "$(ask props DPlayingBars moving)" = '[true]' ])" "moving $(ask props DPlayingBars moving)"
+    fact "bars: $(idleframes 3000) frames in 3 s of playback with the bars"
+    # on pause they settle to the resting shape, and the window then draws nothing
+    dp toggle >/dev/null
+    sleep 1
+    check "bars settle to rest on pause" "$(truth [ "$(ask props DPlayingBars heights | tr -d ' ')" = "[$(tr -d ' ' <<<"$rest")]" ] )" "heights $(ask props DPlayingBars heights)"
+    check "bars stop on pause" "$(truth [ "$(ask props DPlayingBars moving)" = '[false]' ])" "moving $(ask props DPlayingBars moving)"
+    check "no timer runs on pause" "$(truth [ "$(ask props DPlayingBars ticking)" = '[false]' ])" "ticking $(ask props DPlayingBars ticking)"
+    still bars-pause
+    # reduce motion keeps the resting icon under playback
+    dp toggle >/dev/null
+    sleep 0.6
+    ui reduceMotion true
+    sleep 0.5
+    moving=$(ask props DPlayingBars moving)
+    check "bars rest under reduce motion" "$(truth [ "$moving" = '[false]' ] && [ "$(ask props DPlayingBars ticking)" = '[false]' ])" "moving $moving, ticking $(ask props DPlayingBars ticking), heights $(ask props DPlayingBars heights)"
+    ui reduceMotion false
+    sleep 0.5
+    ui animationDuration 0
+    sleep 0.5
+    moving=$(ask props DPlayingBars moving)
+    check "bars rest at animation speed none" "$(truth [ "$moving" = '[false]' ])" "moving $moving"
+    ui animationDuration "$SPEED"
+    sleep 0.5
+    check "bars move again" "$(truth [ "$(ask props DPlayingBars moving)" = '[true]' ])" "moving $(ask props DPlayingBars moving)"
+    # scrolled out of the list: a window too short for the rows, the playing row (the first) above the view but inside
+    # the list's cache
+    hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=480})' >/dev/null
+    settle 1
+    ui open playlist "$playlist"
+    settle 1
+    hover 600 300
+    pointer w 2
+    sleep 0.8
+    check "bars move scrolled into view" "$(truth [ "$(ask props DPlayingBars moving)" = '[true]' ])" "moving $(ask props DPlayingBars moving) at offset $(ask offset)"
+    pointer w 10
+    sleep 0.8
+    moving=$(ask props DPlayingBars moving)
+    check "bars rest scrolled out of view" "$(truth [ "$moving" != '[true]' ])" "moving $moving at offset $(ask offset)"
+    check "bars were scrolled away" "$(truth [ "$(ask offset | cut -d. -f1)" -gt 100 ])" "offset $(ask offset)"
+    pointer w -20
+    sleep 0.5
+    pointer w 2
+    sleep 0.8
+    check "bars move scrolled back" "$(truth [ "$(ask props DPlayingBars moving)" = '[true]' ])" "moving $(ask props DPlayingBars moving)"
+    # FEEL_COST=1: the window's redraws and CPU over 20 s with the bars in view and scrolled away, on the same page
+    if [ -n "${FEEL_COST:-}" ]; then
+        local pid c0 c1 round state
+        pid=$(hyprctl -j clients | python3 -I -c 'import json, sys; print(next(c["pid"] for c in json.load(sys.stdin) if c["title"] == "Dux Player"))')
+        for round in 1 2 3; do
+            for state in away seen; do
+                # each track lasts a minute and only the first is in the playlist
+                fresh
+                dp toggle >/dev/null
+                pointer w -20
+                sleep 0.5
+                [ "$state" = seen ] && pointer w 2
+                sleep 1.5
+                c0=$(awk '{print $14 + $15}' "/proc/$pid/stat")
+                ui idleStart main
+                sleep 20
+                fact "cost $state round $round: $(ask idleStop) frames, $(($(awk '{print $14 + $15}' "/proc/$pid/stat") - c0)) CPU ticks (1/$(getconf CLK_TCK) s) in 20 s, bars $(ask props DPlayingBars moving)"
+            done
+        done
+    fi
+    hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
+    pausenow
+    settle 1
+}
+
 leg_speed() {
     fresh
     go home
@@ -971,7 +1085,7 @@ leg_speed() {
     go home
 }
 
-legs="trackchange pages menu dialog queue tabs rail floating shelf press idle hidden speed"
+legs="trackchange pages menu dialog queue tabs rail floating shelf press bars idle hidden speed"
 for leg in $legs; do
     want "$leg" || continue
     start=$SECONDS

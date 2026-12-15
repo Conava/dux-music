@@ -257,11 +257,10 @@ StyledButton {
                 anchors.centerIn: parent
                 active: root.playing || parent.opacity > 0
 
-                sourceComponent: DIcon {
-                    name: "equalizer"
-                    filled: true
+                sourceComponent: DPlayingBars {
                     size: Theme.iconSizeSmall
                     color: Theme.onPrimary
+                    playing: PlayerService.playing && !PlayerService.loading
                 }
             }
         }

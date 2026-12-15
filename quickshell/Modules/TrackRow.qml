@@ -196,11 +196,10 @@ DListItem {
                 anchors.centerIn: parent
                 active: root.isCurrent && !lead.checkbox && !(root.showArt && !root.compact)
 
-                sourceComponent: DIcon {
-                    name: "graphic_eq"
+                sourceComponent: DPlayingBars {
                     size: Theme.iconSize
                     color: PlayerService.playing ? Theme.primary : Theme.surfaceVariantText
-                    filled: true
+                    playing: PlayerService.playing && !PlayerService.loading
                 }
             }
 
