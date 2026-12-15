@@ -18,7 +18,8 @@ GET /state reports for scenarios (with a count per endpoint, per browse page tha
 request may read, and per first page of an artist's songs playlist as "songs:<artist id>", and as "misreads" every
 browse that asked for a page with another kind's id). Filtered searches answer in pages of SEARCH_PAGE rows with continuation tokens. The player
 endpoint offers Opus in WebM and AAC in fragmented MP4 whose URLs point back here: /videoplayback answers a
-Range header with 403 and a "&range=a-b" query with that slice, as googlevideo does.
+Range header with 403 and a "&range=a-b" query with that slice, as googlevideo does. While PORTFILE's sibling file
+"block" exists, it refuses every video with the bot check instead.
 """
 import base64
 import hashlib
@@ -713,6 +714,8 @@ def account_page():
 
 
 def player_page(vid):
+    if os.path.exists(BLOCK):
+        return {"playabilityStatus": {"status": "LOGIN_REQUIRED", "reason": "Sign in to confirm you\u2019re not a bot"}}
     t = tracks.get(vid)
     if t is None:
         return {"playabilityStatus": {"status": "ERROR", "reason": "This video is unavailable"}}
@@ -1117,9 +1120,10 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(directory, portfile, cert, key):
-    global DIR, BASE, REFUSE, MORE, ANONYMOUS, HOLD
+    global DIR, BASE, REFUSE, MORE, ANONYMOUS, HOLD, BLOCK
     DIR = directory
     REFUSE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "refuse")
+    BLOCK = os.path.join(os.path.dirname(os.path.abspath(portfile)), "block")
     ANONYMOUS = os.path.join(os.path.dirname(os.path.abspath(portfile)), "anonymous")
     HOLD = os.path.join(os.path.dirname(os.path.abspath(portfile)), "hold")
     MORE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "more")

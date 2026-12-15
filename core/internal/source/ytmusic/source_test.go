@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -155,6 +156,8 @@ func coreSource(t *testing.T, srv *coreServer) *Source {
 	s, err := build(source.Library{ID: "yt", Kind: Kind, Name: "YouTube Music", Enabled: true},
 		source.Env{Secrets: secrets, CacheDir: t.TempDir()}, srv.URL)
 	require.NoError(t, err)
+	// The port may serve another test later.
+	t.Cleanup(func() { conns.Delete(srv.URL) })
 	t.Cleanup(func() { _ = s.Close() })
 	return s
 }
@@ -270,7 +273,10 @@ func (c *coreStreams) URL(_ context.Context, id string, p stream.Prefer) (string
 	return "http://127.0.0.1:1/token/" + id + "." + c.ext[p] + "?p=" + p.String(), nil
 }
 
-func (c *coreStreams) Close() error { return nil }
+func (c *coreStreams) SetDue([]string)                {}
+func (c *coreStreams) SessionAccepted()               {}
+func (c *coreStreams) StreamsWait(bool) time.Duration { return 0 }
+func (c *coreStreams) Close() error                   { return nil }
 
 func (c *coreStreams) Resolve(_ context.Context, _ string, p stream.Prefer) (stream.Format, error) {
 	return stream.Format{Container: c.ext[p], Codec: p.String(), Bitrate: 130_500, SampleRate: 48000, Length: 4_200_000}, c.err

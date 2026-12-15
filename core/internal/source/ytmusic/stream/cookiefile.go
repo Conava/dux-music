@@ -1,7 +1,9 @@
 package stream
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -40,7 +42,41 @@ func netscapeCookies(header string, now time.Time) (string, bool) {
 	return b.String(), n > 0
 }
 
+// A cookie directory is named after the process that made it: its id and, as
+// ids are used again, the time it started.
 const cookieDirPrefix = "dplayer-cookies-"
+
+func cookieDirPattern() string {
+	return fmt.Sprintf("%s%d-%d-*", cookieDirPrefix, os.Getpid(), startTime(os.Getpid()))
+}
+
+// ownerRuns says whether the process that made a cookie directory still runs.
+func ownerRuns(name string) bool {
+	parts := strings.Split(strings.TrimPrefix(name, cookieDirPrefix), "-")
+	if len(parts) != 3 {
+		return false
+	}
+	pid, err := strconv.Atoi(parts[0])
+	started, serr := strconv.ParseUint(parts[1], 10, 64)
+	return err == nil && serr == nil && started != 0 && startTime(pid) == started
+}
+
+// startTime is when a process started, in clock ticks since boot, or 0 when
+// there is no such process.
+func startTime(pid int) uint64 {
+	stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return 0
+	}
+	// The second field is the program's name in parentheses and may hold
+	// anything; the start time is the 20th after it.
+	fields := strings.Fields(string(stat[bytes.LastIndexByte(stat, ')')+1:]))
+	if len(fields) < 20 {
+		return 0
+	}
+	t, _ := strconv.ParseUint(fields[19], 10, 64)
+	return t
+}
 
 // privateTempDir is the user's runtime directory (a private tmpfs) when there
 // is one, so a session never reaches disk; else the system's temp directory.
@@ -55,31 +91,27 @@ func privateTempDir() string {
 
 var staleOnce sync.Once
 
-// staleAfter is how old a cookie directory must be to count as left by a
-// killed process; a run lasts well under it.
-const staleAfter = 2 * time.Minute
-
 // removeStaleCookieDirs deletes cookie directories of this user that a killed
 // process left behind. It runs once per process.
 func removeStaleCookieDirs() {
 	staleOnce.Do(func() {
 		for _, root := range []string{privateTempDir(), os.TempDir()} {
-			removeStaleIn(root, time.Now())
+			removeStaleIn(root)
 		}
 	})
 }
 
-func removeStaleIn(root string, now time.Time) {
+func removeStaleIn(root string) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return
 	}
 	for _, e := range entries {
-		if !e.IsDir() || !strings.HasPrefix(e.Name(), cookieDirPrefix) {
+		if !e.IsDir() || !strings.HasPrefix(e.Name(), cookieDirPrefix) || ownerRuns(e.Name()) {
 			continue
 		}
 		fi, err := e.Info()
-		if err != nil || now.Sub(fi.ModTime()) < staleAfter {
+		if err != nil {
 			continue
 		}
 		if st, ok := fi.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != os.Getuid() {
@@ -92,7 +124,7 @@ func removeStaleIn(root string, now time.Time) {
 // writeCookieFile puts text in a new file (0600) inside a new directory
 // (0700) and returns its path with a function that removes both.
 func writeCookieFile(text string) (path string, remove func(), err error) {
-	dir, err := os.MkdirTemp(privateTempDir(), cookieDirPrefix)
+	dir, err := os.MkdirTemp(privateTempDir(), cookieDirPattern())
 	if err != nil {
 		return "", nil, errors.New("couldn't make a private folder for the session")
 	}

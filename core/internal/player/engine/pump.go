@@ -148,7 +148,7 @@ func (p *pump) wait(wctx context.Context, ch <-chan struct{}) bool {
 // begin makes en current: a new file replaced the old one, or the old one
 // ended.
 func (p *pump) begin(en *entry) {
-	if p.cur != nil && p.cur.err == nil && p.st != nil && !p.eof {
+	if p.cur != nil && !p.cur.failed() && p.st != nil && !p.eof {
 		// Replaced while playing: cut it off.
 		if err := p.st.Flush(); err != nil {
 			log.Warnf("built-in player: flush on %s: %v", p.stSink, err)

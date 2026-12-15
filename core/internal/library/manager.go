@@ -19,6 +19,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
+	"github.com/Conava/dux-player/core/internal/holdoff"
 	"github.com/Conava/dux-player/core/internal/keyring"
 	"github.com/Conava/dux-player/core/internal/loudness"
 	"github.com/Conava/dux-player/core/internal/player"
@@ -88,6 +89,8 @@ const (
 	CodeLibraryOff         = "libraryOff"
 	// CodeSignInExpired is a server that refused the stored sign-in.
 	CodeSignInExpired = "signInExpired"
+	// CodeRateLimited is a service that asks to wait before the next request.
+	CodeRateLimited = "rateLimited"
 	// CodeNeedsMPV is a track in a format the built-in player can't play.
 	CodeNeedsMPV = player.CodeNeedsMPV
 	// CodeNotFound is an item a library doesn't have.
@@ -138,9 +141,11 @@ func testFailure(err error) Reason {
 		return Reason{CodeBadAddress, "That isn't an http(s) server address"}
 	case errors.Is(err, source.ErrRedirected):
 		return Reason{CodeRedirected, "The server redirected to another address; use that address as the server"}
+	case errors.Is(err, source.ErrRateLimited):
+		return Reason{CodeRateLimited, "The service is limiting requests; try again later"}
 	case errors.As(err, &cert):
 		return Reason{CodeCertificateInvalid, "The server's certificate isn't trusted"}
-	case errors.As(err, &op), errors.As(err, &dns), errors.Is(err, context.DeadlineExceeded), errors.Is(err, os.ErrDeadlineExceeded):
+	case errors.Is(err, source.ErrNoConnection), errors.As(err, &op), errors.As(err, &dns), errors.Is(err, context.DeadlineExceeded), errors.Is(err, os.ErrDeadlineExceeded):
 		return unreachable
 	}
 	return Reason{CodeTestFailed, "Couldn't connect to this server"}
@@ -189,6 +194,8 @@ type Offline interface {
 	ProbedGain(ctx context.Context, ref source.Ref) (float64, bool)
 	// Probe measures a track's gain from the start of its stream.
 	Probe(ctx context.Context, ref source.Ref) (float64, error)
+	// Changes counts the copies, prefetched ones included, that came or went.
+	Changes() uint64
 	// Snapshot is the track as it was when it was cached.
 	Snapshot(ctx context.Context, ref source.Ref) (source.Track, bool)
 	// Clear removes a library's copies.
@@ -204,7 +211,10 @@ const (
 	capsDelay = 2 * time.Second
 )
 
-var _ player.Availability = (*Manager)(nil)
+var (
+	_ player.Availability = (*Manager)(nil)
+	_ player.StreamHolder = (*Manager)(nil)
+)
 
 // Manager builds a source for every configured library and routes track
 // lookups to the right one.
@@ -233,7 +243,14 @@ type Manager struct {
 	refused map[string]bool
 	// suspect holds servers being pinged after a track of theirs failed to
 	// load; the queue passes over their tracks until the ping answers.
-	suspect  map[string]bool
+	suspect map[string]bool
+	// changes counts what can change Held and Skip, besides the copies.
+	changes atomic.Uint64
+	copies  copies
+	// pacers space out the downloads of each library.
+	pacers map[string]*holdoff.Pacer
+	// held are the libraries whose service gives no streams for now.
+	held     map[string]*streamHold
 	tried    map[string]time.Time
 	checking map[string]bool
 	// reported is each library's status as last published; noticed marks
@@ -289,6 +306,8 @@ func NewManager(store *Store, registry source.Registry, env source.Env, builtin 
 		down:     make(map[string]bool),
 		refused:  make(map[string]bool),
 		suspect:  make(map[string]bool),
+		held:     make(map[string]*streamHold),
+		pacers:   make(map[string]*holdoff.Pacer),
 		tried:    make(map[string]time.Time),
 		checking: make(map[string]bool),
 		reported: make(map[string]string),
@@ -509,6 +528,7 @@ func (m *Manager) build(lib source.Library) {
 		m.sources[lib.ID] = src
 	}
 	m.mu.Unlock()
+	m.changes.Add(1)
 	for _, s := range closing {
 		_ = s.Close()
 	}
@@ -673,8 +693,25 @@ func (m *Manager) AddWithID(ctx context.Context, id, kind, name string, config m
 	}
 	m.noteOptions(lib)
 	m.build(lib)
+	m.sessionAccepted(id, secrets)
 	m.startCatalogCheck(lib)
 	return lib, nil
+}
+
+// sessionAccepted tells a library that the user signed in, when secrets hold
+// the session that came of it: only one the service accepted gets this far.
+func (m *Manager) sessionAccepted(id string, secrets map[string]string) {
+	if secrets[source.SecretCookies] == "" {
+		return
+	}
+	m.mu.RLock()
+	src, refused := m.sources[id], m.refused[id]
+	m.mu.RUnlock()
+	if s, ok := src.(source.SessionAccepter); ok && !refused {
+		m.endHold(id, nil)
+		s.SessionAccepted()
+		m.emit(TopicLibraries, map[string]any{"type": "signedIn", "library": id})
+	}
 }
 
 // addChecked stores lib, re-checking a single-library kind under a lock so
@@ -773,6 +810,9 @@ func (m *Manager) Remove(ctx context.Context, id string) error {
 	delete(m.errs, id)
 	delete(m.down, id)
 	delete(m.refused, id)
+	delete(m.held, id)
+	delete(m.pacers, id)
+	m.changes.Add(1)
 	delete(m.syncOff, id)
 	// The user removed it: the queue passes over its tracks without a notice
 	// until the player drops them.
@@ -970,6 +1010,59 @@ func (m *Manager) Stream(ctx context.Context, ref source.Ref) (player.Stream, er
 	return st, nil
 }
 
+// StreamsDue implements player.DueTeller: each library hears of its own
+// tracks, and of none once they are over.
+func (m *Manager) StreamsDue(refs []source.Ref) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for id, src := range m.sources {
+		d, ok := src.(source.DueStreams)
+		if !ok {
+			continue
+		}
+		var ids []string
+		for _, ref := range refs {
+			if ref.Library == id {
+				ids = append(ids, ref.ID)
+			}
+		}
+		d.StreamsDue(ids)
+	}
+}
+
+// Gated says whether a library's service can refuse streams for a while, so
+// that downloads from it are to be spaced out.
+func (m *Manager) Gated(id string) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	_, ok := m.sources[id].(source.StreamGate)
+	return ok
+}
+
+// Pacer spaces out all downloads from a library, whoever makes them.
+func (m *Manager) Pacer(id string) *holdoff.Pacer {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p := m.pacers[id]
+	if p == nil {
+		p = &holdoff.Pacer{}
+		m.pacers[id] = p
+	}
+	return p
+}
+
+// StreamsWait is how long downloads from a library have to wait; see
+// source.StreamGate.
+func (m *Manager) StreamsWait(id string, ageRestricted bool) time.Duration {
+	m.mu.RLock()
+	src := m.sources[id]
+	m.mu.RUnlock()
+	if g, ok := src.(source.StreamGate); ok {
+		return g.StreamsWait(ageRestricted)
+	}
+	return 0
+}
+
 // Probe implements player.Prober for server tracks.
 func (m *Manager) Probe(ctx context.Context, ref source.Ref, done func(gain float64)) {
 	off := m.offline.Load()
@@ -1065,6 +1158,150 @@ func (m *Manager) Skip(ref source.Ref) bool {
 	return true
 }
 
+// streamHold is a library whose service refused a stream that was due. It ends
+// with the refusal, which another network can bring about early, or at until
+// where the service has no gate to ask.
+type streamHold struct {
+	gated bool
+	until time.Time
+	// looked is when the gate was last asked: the queue asks all the time.
+	looked time.Time
+}
+
+const (
+	// holdFor is how long a library is held that can't say it itself.
+	holdFor = time.Minute
+	// gateEvery is how often the gate of a held library is asked at most.
+	gateEvery = time.Second
+)
+
+// StreamFailed implements player.StreamHolder.
+func (m *Manager) StreamFailed(ref source.Ref, err error) bool {
+	wait, isHeld := source.HeldFor(err)
+	refused := source.ConnectionRefused(err)
+	switch {
+	case errors.Is(err, source.ErrAgeRestricted):
+		return false // its own way was refused; other tracks go another one
+	case !refused && !isHeld && !errors.Is(err, source.ErrRateLimited) && !errors.Is(err, source.ErrNoConnection):
+		return false
+	}
+	now := time.Now()
+	h := &streamHold{until: now.Add(max(wait, holdFor)), looked: now}
+	h.gated = refused && m.StreamsWait(ref.Library, false) > 0
+	m.mu.Lock()
+	m.held[ref.Library] = h
+	m.mu.Unlock()
+	m.changes.Add(1)
+	return true
+}
+
+// StreamWorked implements player.StreamHolder. A copy on this device says
+// nothing about the service.
+func (m *Manager) StreamWorked(ref source.Ref) bool {
+	if m.hasCopy(ref) {
+		return false
+	}
+	m.endHold(ref.Library, nil)
+	return true
+}
+
+// endHold lets a library go, if h still is its hold or whatever it is when h is
+// nil.
+func (m *Manager) endHold(id string, h *streamHold) {
+	m.mu.Lock()
+	cur := m.held[id]
+	ends := cur != nil && (h == nil || cur == h)
+	if ends {
+		delete(m.held, id)
+	}
+	m.mu.Unlock()
+	if ends {
+		m.changes.Add(1)
+	}
+}
+
+// Held implements player.StreamHolder.
+func (m *Manager) Held(ref source.Ref) bool { return m.holds(ref.Library) && !m.hasCopy(ref) }
+
+// holds says whether a library is held, and ends a hold that is over.
+func (m *Manager) holds(id string) bool {
+	m.mu.Lock()
+	h := m.held[id]
+	if h == nil {
+		m.mu.Unlock()
+		return false
+	}
+	now := time.Now()
+	ask := h.gated && now.Sub(h.looked) >= gateEvery
+	if ask {
+		h.looked = now
+	}
+	over := !h.gated && !now.Before(h.until)
+	m.mu.Unlock()
+	if ask {
+		over = m.StreamsWait(id, false) <= 0
+	}
+	if over {
+		m.endHold(id, h)
+	}
+	return !over
+}
+
+// Stamp implements player.StreamHolder.
+func (m *Manager) Stamp() uint64 {
+	m.mu.RLock()
+	ids := slices.Collect(maps.Keys(m.held))
+	m.mu.RUnlock()
+	for _, id := range ids {
+		m.holds(id)
+	}
+	n := m.changes.Load()
+	if off := m.offline.Load(); off != nil {
+		n += (*off).Changes() // both only grow
+	}
+	return n
+}
+
+// copies remembers which tracks have a copy on this device, until one comes or
+// goes.
+type copies struct {
+	mu    sync.Mutex
+	stamp uint64
+	has   map[source.Ref]bool
+}
+
+// maxCopies bounds it; a longer queue asks the index again.
+const maxCopies = 50000
+
+// hasCopy is cached without noting a use, for the many tracks of a queue.
+func (m *Manager) hasCopy(ref source.Ref) bool {
+	p := m.offline.Load()
+	if p == nil {
+		return false
+	}
+	off := *p
+	stamp := off.Changes()
+	m.copies.mu.Lock()
+	if m.copies.has == nil || m.copies.stamp != stamp || len(m.copies.has) >= maxCopies {
+		m.copies.stamp, m.copies.has = stamp, map[source.Ref]bool{}
+	}
+	has, known := m.copies.has[ref]
+	m.copies.mu.Unlock()
+	if known {
+		return has
+	}
+	ctx := context.Background()
+	if has, _ = off.Has(ctx, ref); !has {
+		_, has = off.Buffered(ctx, ref)
+	}
+	m.copies.mu.Lock()
+	if m.copies.stamp == stamp {
+		m.copies.has[ref] = has
+	}
+	m.copies.mu.Unlock()
+	return has
+}
+
 // Failed implements player.Availability. A server whose track didn't load
 // is pinged at once instead of at the next network change, so a server that
 // went down has its tracks skipped instead of failing one by one.
@@ -1077,6 +1314,7 @@ func (m *Manager) Failed(ref source.Ref, recheck func()) {
 	pending := m.suspect[ref.Library]
 	m.suspect[ref.Library] = true
 	m.mu.Unlock()
+	m.changes.Add(1)
 	if pending {
 		return
 	}
@@ -1085,6 +1323,7 @@ func (m *Manager) Failed(ref source.Ref, recheck func()) {
 		m.mu.Lock()
 		delete(m.suspect, ref.Library)
 		m.mu.Unlock()
+		m.changes.Add(1)
 		recheck()
 	})
 }
@@ -1096,6 +1335,7 @@ const maxDelta = 1000
 func (m *Manager) SetPublish(publish func(topic string, data any)) {
 	m.publish.Store(&publish)
 	m.store.OnChange(func(libID string, d *Delta) {
+		m.changes.Add(1)
 		ev := map[string]any{"type": "indexChanged", "library": libID}
 		// Past maxDelta ids the client reloads anyway.
 		if d != nil && len(d.Added)+len(d.Changed)+len(d.Removed) <= maxDelta {
@@ -1112,6 +1352,7 @@ func (m *Manager) SetPublish(publish func(topic string, data any)) {
 func (m *Manager) SetPlayable(containers []string) {
 	m.playable.Store(&containers)
 	m.store.SetPlayable(containers)
+	m.changes.Add(1)
 	m.mu.Lock()
 	var ids []string
 	for id, src := range m.sources {
@@ -1203,6 +1444,9 @@ func (m *Manager) PublishChanges(ctx context.Context) {
 	}
 	m.reported = now
 	m.mu.Unlock()
+	if changed {
+		m.changes.Add(1)
+	}
 	if changed {
 		m.emit(TopicLibraries, map[string]any{"type": "changed"})
 	}
@@ -1316,6 +1560,7 @@ func (m *Manager) check(ctx context.Context, lib source.Library) {
 	pctx, cancel := context.WithTimeout(ctx, pingTimeout)
 	defer cancel()
 	srv, err := p.Ping(pctx)
+	defer m.changes.Add(1)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.tried[lib.ID] = time.Now()
@@ -1324,6 +1569,11 @@ func (m *Manager) check(ctx context.Context, lib source.Library) {
 	}
 	back := m.down[lib.ID]
 	delete(m.down, lib.ID)
+	if errors.Is(err, source.ErrRateLimited) {
+		// It is there, but whether the sign-in holds is as open as before.
+		log.Infof("library %s: %v", lib.Name, err)
+		return
+	}
 	delete(m.refused, lib.ID)
 	if err != nil {
 		log.Infof("library %s is unavailable: %v", lib.Name, err)
@@ -1455,6 +1705,7 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	}
 	m.build(lib)
 	m.check(ctx, lib)
+	m.sessionAccepted(id, secrets)
 	m.PublishChanges(ctx)
 	return lib, nil
 }

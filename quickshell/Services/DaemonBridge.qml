@@ -237,7 +237,7 @@ Singleton {
     }
 
     // call() for commands: a failure is logged and, with failText, shown; then(result) runs on success and
-    // failed(error) on failure, e.g. to undo an optimistic change. failText may be a function of the
+    // failed(error, reply) on failure, e.g. to undo an optimistic change. failText may be a function of the
     // {error, code, detail} reply.
     function request(method, params, failText, then, failed, timeoutMs) {
         call(method, params, result => {
@@ -245,7 +245,7 @@ Singleton {
                 const text = typeof failText === "function" ? failText(result) : failText;
                 if (text)
                     root.notice(text);
-                failed?.(result.error);
+                failed?.(result.error, result);
                 return;
             }
             then?.(result);

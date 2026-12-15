@@ -110,6 +110,10 @@ func init() {
 					switch ev["type"] {
 					case "changed":
 						c.Spawn(func() { c.LibrariesChanged(d.Ctx) })
+					case "signedIn":
+						if lib, _ := ev["library"].(string); lib != "" {
+							c.SignedIn(d.Ctx, lib)
+						}
 					case "scanDone":
 						// A walk takes favorites in without a marks event.
 						if lib, _ := ev["library"].(string); d.Libraries.Server(lib) {

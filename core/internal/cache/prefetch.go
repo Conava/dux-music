@@ -173,6 +173,7 @@ func (c *Cache) setWindow(ctx context.Context, cur *source.Track, next []source.
 			continue
 		}
 		delete(c.pre.buf, ref)
+		c.changes.Add(1)
 		if b.cancel != nil {
 			b.cancel()
 		}
@@ -352,6 +353,7 @@ func (c *Cache) prefetchOne(ctx context.Context, b *buffered) {
 	c.mu.Lock()
 	b.size, b.m, b.ready = size, m, true
 	c.mu.Unlock()
+	c.changes.Add(1)
 	if c.cfg.Prefetched != nil {
 		c.cfg.Prefetched(ref)
 	}

@@ -647,6 +647,17 @@ func (en *entry) loaded() bool {
 	}
 }
 
+// failed says that the entry couldn't be opened; one that is still opening may
+// be replaced before that is known.
+func (en *entry) failed() bool {
+	select {
+	case <-en.ready:
+		return en.err != nil
+	default:
+		return false
+	}
+}
+
 func (en *entry) duration() float64 {
 	if en == nil || !en.loaded() {
 		return 0

@@ -32,7 +32,7 @@ const (
 	minRate, maxRate = 0.5, 2.0
 	// A position this far off where steady playback would be is a seek.
 	seekSlack = 1.5
-	// cmdTimeout outlasts the player's 30 s stream lookup, so a slow server fails there with its own error.
+	// cmdTimeout outlasts a play command's wait for its stream, so a slow server fails there with its own error.
 	cmdTimeout = 35 * time.Second
 )
 

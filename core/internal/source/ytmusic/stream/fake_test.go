@@ -27,11 +27,14 @@ type fakeYT struct {
 	playerHits  int
 	rangeHeader int // requests that carried a Range header
 	rangeParam  int
+	refusals    int  // media requests answered with 403
 	fail403     int  // answer this many next media requests with 403
 	hop         bool // redirect each media request once, to the same host
 	capped      bool
 	playerBody  string // served instead of the fixture when set
 	visitorSeen []string
+	limited     string // Retry-After of a 429 from the player, "-" for none
+	address     string // media URLs work only from the address they were asked for
 }
 
 func newFakeYT(t *testing.T, size int) *fakeYT {
@@ -55,15 +58,26 @@ func newFakeYT(t *testing.T, size int) *fakeYT {
 }
 
 func (f *fakeYT) mediaURL(itag int) string {
-	return fmt.Sprintf("%s/videoplayback?expire=%d&itag=%d&clen=%d", f.URL, time.Now().Add(5*time.Hour).Unix(), itag, len(f.data))
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return fmt.Sprintf("%s/videoplayback?expire=%d&itag=%d&clen=%d&ip=%s", f.URL, time.Now().Add(5*time.Hour).Unix(), itag, len(f.data), f.address)
 }
 
 func (f *fakeYT) player(w http.ResponseWriter, r *http.Request) {
+	var asked struct {
+		VideoID string `json:"videoId"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&asked)
 	f.mu.Lock()
 	f.playerHits++
 	f.visitorSeen = append(f.visitorSeen, r.Header.Get("X-Goog-Visitor-Id"))
-	override := f.playerBody
+	override, limited := f.playerBody, f.limited
 	f.mu.Unlock()
+	if limited != "" {
+		w.Header().Set("Retry-After", limited)
+		http.Error(w, "slow down", http.StatusTooManyRequests)
+		return
+	}
 	if override != "" {
 		fmt.Fprint(w, override)
 		return
@@ -78,6 +92,7 @@ func (f *fakeYT) player(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad", 500)
 		return
 	}
+	doc["videoDetails"].(map[string]any)["videoId"] = asked.VideoID
 	for _, af := range doc["streamingData"].(map[string]any)["adaptiveFormats"].([]any) {
 		m := af.(map[string]any)
 		itag := int(m["itag"].(float64))
@@ -100,8 +115,9 @@ func (f *fakeYT) media(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "range header", http.StatusForbidden)
 		return
 	}
-	if f.fail403 > 0 {
-		f.fail403--
+	if f.fail403 > 0 || r.URL.Query().Get("ip") != f.address {
+		f.fail403 = max(0, f.fail403-1)
+		f.refusals++
 		f.mu.Unlock()
 		http.Error(w, "expired", http.StatusForbidden)
 		return

@@ -6,7 +6,9 @@ import (
 	"image/color"
 	"image/png"
 	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -101,4 +103,34 @@ func TestCoverFailuresAreErrorsNotFiles(t *testing.T) {
 	assert.ErrorContains(t, err, "404")
 	_, err = src.Cover(t.Context(), srv.URL+"/away", 0)
 	assert.ErrorIs(t, err, source.ErrRedirected, "a redirect off the host list is refused")
+}
+
+func TestAPlaceholderIsNoCoverAndAskedForOnce(t *testing.T) {
+	t.Parallel()
+	srv := newCoreServer(t)
+	for _, size := range []string{"300", "512"} {
+		srv.moved["/mix=w"+size+"-h"+size+"-l90-rj"] = "https://www.gstatic.com/youtube/media/placeholder.png"
+	}
+	dir := t.TempDir()
+	for _, size := range []int{300, 300, 512} { // each a start of the app
+		src := coreSource(t, srv)
+		src.coverDir = dir
+		_, err := src.Cover(t.Context(), srv.URL+"/mix", size)
+		require.ErrorIs(t, err, source.ErrNoCover)
+		require.NotErrorIs(t, err, source.ErrRedirected)
+	}
+	assert.Equal(t, 1, srv.count("asset:/mix"))
+	files, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+
+	// It may have got one since.
+	old := time.Now().Add(-8 * 24 * time.Hour)
+	require.NoError(t, os.Chtimes(filepath.Join(dir, files[0].Name()), old, old))
+	clear(srv.moved)
+	srv.assets["/mix=w300-h300-l90-rj"] = coreImage(t)
+	src := coreSource(t, srv)
+	src.coverDir = dir
+	_, err = src.Cover(t.Context(), srv.URL+"/mix", 300)
+	assert.NoError(t, err)
 }

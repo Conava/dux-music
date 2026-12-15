@@ -139,7 +139,13 @@ type Bridge struct {
 	pendingSeek float64
 	items       []player.Item
 	at          int
-	tickStop    chan struct{}
+	// lookup ends the queue build in progress, nil when none is; wanted is the
+	// entry it starts at.
+	lookup context.CancelFunc
+	wanted uint64
+	// due is the next entry once it starts within a minute (NextDue), else 0.
+	due      uint64
+	tickStop chan struct{}
 	// loop is the player's repeat all: the receiver starts over after its
 	// last item, so the whole queue is sent when it fits.
 	loop bool
@@ -151,6 +157,23 @@ func New(cfg Config) *Bridge {
 	}
 	return &Bridge{cfg: cfg, pendingSeek: -1}
 }
+
+// endLocked ends our cast and the stream lookups made for it.
+func (b *Bridge) endLocked() {
+	b.casting, b.started = false, false
+	b.cancelLookupLocked()
+}
+
+func (b *Bridge) cancelLookupLocked() {
+	if b.lookup != nil {
+		b.lookup()
+		b.lookup = nil
+	}
+}
+
+// replacedLocked says whether another entry than uid is being looked up to
+// play instead of what the receiver still plays.
+func (b *Bridge) replacedLocked(uid uint64) bool { return b.lookup != nil && b.wanted != uid }
 
 // ensure starts the attach if none runs. Called with mu held.
 func (b *Bridge) ensure() error {
@@ -234,7 +257,8 @@ func (b *Bridge) onEvent(p *proc, ev event) {
 		errLog = fmt.Sprintf("cast helper error %q: %s", ev.Code, detail)
 		switch {
 		case b.casting && !b.started:
-			b.casting, detach = false, true
+			b.endLocked()
+			detach = true
 			ended = "the receiver refused with " + ev.Code
 		case ev.Code == "loadFailed":
 			// No state follows a stop entry that fails to load.
@@ -253,7 +277,8 @@ func (b *Bridge) onEvent(p *proc, ev event) {
 			close(b.ready)
 		}
 		if b.casting {
-			b.casting, b.started, detach = false, false, true
+			b.endLocked()
+			detach = true
 			ended = "cast-helper exited"
 		}
 	default:
@@ -312,7 +337,7 @@ func (b *Bridge) followLocked(prev *session) (detach bool, ranOut uint64, update
 		ranOut = b.judgeLocked(prev, "gone")
 	}
 	if s == nil || (s.Owner != nil && !s.mine()) {
-		b.casting, b.started = false, false
+		b.endLocked()
 		return true, ranOut, nil
 	}
 	b.device = s.Device
@@ -368,7 +393,7 @@ func (b *Bridge) judgeLocked(prev *session, what string) uint64 {
 // refillLocked runs when the receiver starts the last item of the window:
 // the queue goes on from that item, which an edit doesn't interrupt.
 func (b *Bridge) refillLocked() {
-	if b.at < 0 || b.at != len(b.sent)-1 {
+	if b.at < 0 || b.at != len(b.sent)-1 || b.replacedLocked(b.sent[b.at]) {
 		return
 	}
 	i := slices.IndexFunc(b.items, func(it player.Item) bool { return it.UID == b.sent[b.at] })
@@ -399,7 +424,15 @@ func (b *Bridge) queueLocked(i int, start float64) {
 		b.sent[s.Index] == b.items[i].UID {
 		keep = s.Queue[s.Index].Source
 	}
-	go b.sendQueue(b.gen, cmd, b.device, slices.Clone(b.windowLocked(i)), b.items[i].UID, keep, b.loops())
+	// The lookups for what played before this go with it.
+	b.cancelLookupLocked()
+	ctx, cancel := context.WithCancel(b.cfg.Ctx)
+	b.lookup, b.wanted = cancel, b.items[i].UID
+	due := b.wanted
+	if keep != "" {
+		due = b.due
+	}
+	go b.sendQueue(ctx, b.gen, cmd, b.device, slices.Clone(b.windowLocked(i)), b.wanted, due, keep, b.loops())
 }
 
 // windowLocked is what the receiver gets from items[i]: the next maxItems,
@@ -449,6 +482,9 @@ func (b *Bridge) updateLocked() func() {
 	var uid uint64
 	if s.Index >= 0 && s.Index < len(b.sent) {
 		uid = b.sent[s.Index]
+	}
+	if b.replacedLocked(uid) {
+		return nil // the player has moved on from what still plays
 	}
 	pos, paused := s.position(time.Now()), s.Paused || s.PlayerState == "PAUSED"
 	vol := -1.0
@@ -502,7 +538,7 @@ func (b *Bridge) Play(ctx context.Context, deviceID string) error {
 	b.mu.Unlock()
 	if err := b.cfg.Player.SetRemote(ctx, b, false); err != nil {
 		b.mu.Lock()
-		b.casting = false
+		b.endLocked()
 		b.releaseIfIdle()
 		b.mu.Unlock()
 		return err
@@ -557,7 +593,7 @@ func (b *Bridge) StopCast(ctx context.Context, resume bool) error {
 		return nil
 	}
 	resume = resume && b.sess != nil && !b.sess.Paused && b.sess.PlayerState != "PAUSED"
-	b.casting, b.started = false, false
+	b.endLocked()
 	b.send(map[string]any{"cmd": "stop"})
 	b.releaseIfIdle()
 	b.retick()
@@ -648,11 +684,30 @@ func (b *Bridge) Load(items []player.Item, index int, start float64, final bool)
 		b.queueLocked(index, b.pendingSeek)
 		return
 	}
-	if i := slices.Index(b.sent, items[index].UID); i >= 0 && start < 1 {
+	if i := slices.Index(b.sent, items[index].UID); i >= 0 && start < 1 && b.lookup == nil {
 		b.send(map[string]any{"cmd": "jump", "index": i})
 		return
 	}
 	b.queueLocked(index, start)
+}
+
+// NextDue names the entry that starts within a minute, 0 for none. One the
+// receiver doesn't have, as its stream couldn't be looked up ahead, is looked
+// up again now.
+func (b *Bridge) NextDue(uid uint64) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.due = uid
+	if uid == 0 || !b.casting || b.at < 0 || b.at >= len(b.sent) {
+		return
+	}
+	cur := b.sent[b.at]
+	if b.sent[(b.at+1)%len(b.sent)] == uid || b.replacedLocked(cur) {
+		return
+	}
+	if i := slices.IndexFunc(b.items, func(it player.Item) bool { return it.UID == cur }); i >= 0 {
+		b.queueLocked(i, -1)
+	}
 }
 
 func uids(items []player.Item) []uint64 {
@@ -663,21 +718,42 @@ func uids(items []player.Item) []uint64 {
 	return out
 }
 
+// streamDue resolves the track that is due, which gets more time than the
+// others.
+func (b *Bridge) streamDue(ctx context.Context, ref source.Ref) (player.Stream, error) {
+	ctx, cancel := context.WithTimeout(source.WithUrgency(ctx, source.Due), player.DueTimeout)
+	defer cancel()
+	return b.cfg.Libraries.Stream(ctx, ref)
+}
+
 // sendQueue resolves what the receiver opens: files as paths, server tracks
 // as stream URLs. Those carry credentials (never log them) and the receiver
-// fetches them itself, so a server on plain http isn't cast at all.
-func (b *Bridge) sendQueue(gen int, cmd, device string, window []player.Item, current uint64, keep string, loop bool) {
-	ctx, cancel := context.WithTimeout(b.cfg.Ctx, 30*time.Second)
+// fetches them itself, so a server on plain http isn't cast at all. due is the
+// entry whose stream is due, and lookups ends once this queue is not wanted
+// any more.
+func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd, device string, window []player.Item, current, due uint64, keep string, loop bool) {
+	var dueStream player.Stream
+	var dueErr error
+	if i := slices.IndexFunc(window, func(it player.Item) bool { return it.UID == due }); i >= 0 {
+		dueStream, dueErr = b.streamDue(lookups, window[i].Track.Ref())
+	}
+	ctx, cancel := context.WithTimeout(lookups, 30*time.Second)
 	defer cancel()
 	var items []map[string]any
 	var sent []uint64
 	insecure := false
 	for i, it := range window {
+		if lookups.Err() != nil {
+			return
+		}
 		t := it.Track
 		st := player.Stream{URL: keep}
 		if keep == "" || it.UID != current {
-			var err error
-			if st, err = b.cfg.Libraries.Stream(ctx, t.Ref()); err != nil {
+			err := dueErr
+			if st = dueStream; it.UID != due {
+				st, err = b.cfg.Libraries.Stream(source.WithUrgency(ctx, source.Queued), t.Ref())
+			}
+			if err != nil {
 				log.Infof("cast: skipping %q: %s", t.Title, logtext.Clean(err.Error()))
 				continue
 			}
@@ -706,12 +782,19 @@ func (b *Bridge) sendQueue(gen int, cmd, device string, window []player.Item, cu
 		b.mu.Unlock()
 		return
 	}
+	b.cancelLookupLocked()
+	if keep != "" && b.at >= 0 && b.at < len(b.sent) && b.sent[b.at] != current {
+		// The receiver went on meanwhile; this edit would take it back.
+		b.refillLocked()
+		b.mu.Unlock()
+		return
+	}
 	if insecure {
 		b.lastErr = &ErrorInfo{Code: errInsecure, Detail: "server tracks from a public server are cast only over https"}
 	}
 	if len(items) == 0 {
 		// Nothing the receiver may open: the cast ends before it starts.
-		b.casting, b.started = false, false
+		b.endLocked()
 		b.releaseIfIdle()
 		b.retick()
 		b.mu.Unlock()
@@ -800,7 +883,7 @@ func (b *Bridge) Stop() {
 	if !b.casting {
 		return
 	}
-	b.casting, b.started = false, false
+	b.endLocked()
 	b.send(map[string]any{"cmd": "stop"})
 	b.releaseIfIdle()
 	b.retick()

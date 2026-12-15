@@ -23,6 +23,7 @@ func init() {
 				log.Warnf("saving files unavailable: %v", err)
 				return nil
 			}
+			opened.Resume()
 			metered.Store(library.WatchMetered(d.Ctx, metered.Store))
 			runner.Store(opened)
 			d.Bus.On(d.Ctx, func(topic string, data any) {
@@ -38,6 +39,8 @@ func init() {
 				case lib == "":
 				case ev["type"] == "scanDone":
 					opened.LibraryScanned(lib)
+				case ev["type"] == "signedIn":
+					opened.SignedIn(lib)
 				case ev["type"] == "removed":
 					if err := opened.DropLibrary(d.Ctx, lib); err != nil {
 						log.Warnf("save: dropping the rules of removed library %s: %v", lib, err)

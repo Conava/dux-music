@@ -19,6 +19,9 @@ const (
 	// mixArtPath is where a mix's composed cover is drawn, on music.youtube.com
 	// itself, at the size its r parameter asks for.
 	mixArtPath = "/image/mixart"
+	// placeholderHost has YouTube Music's own artwork and no cover of any
+	// music. A cover request redirected there found nothing.
+	placeholderHost = "www.gstatic.com"
 )
 
 // coverHost says whether a cover may be fetched from u: the hosts YouTube
@@ -40,6 +43,9 @@ func (s *Source) coverHost(u *url.URL) bool {
 func (s *Source) coverRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= maxCoverRedirect {
 		return errors.New("stopped after too many redirects")
+	}
+	if strings.EqualFold(req.URL.Hostname(), placeholderHost) {
+		return source.ErrNoCover
 	}
 	if !s.coverHost(req.URL) {
 		return fmt.Errorf("%w (%s)", source.ErrRedirected, source.Clean(req.URL.Hostname()))

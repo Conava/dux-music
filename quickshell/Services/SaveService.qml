@@ -16,7 +16,7 @@ Singleton {
     property string format: "opus"
     // [{id, library, kind, itemId, name, folder}]
     property var rules: []
-    // {done, total} while a job runs, null otherwise
+    // {done, total, waiting} while a job runs, null otherwise; waiting is the code of why it is paused, "" when it isn't
     property var running: null
 
     // libraries that can write files
@@ -85,11 +85,17 @@ Singleton {
         case "progress":
             running = {
                 "done": e.done ?? 0,
-                "total": e.total ?? 0
+                "total": e.total ?? 0,
+                "waiting": e.waiting ?? ""
             };
+            if (running.waiting !== "" && !_toldWaiting) {
+                _toldWaiting = true;
+                DaemonBridge.notice(Phrases.join(I18n.tr("Saving paused", "state of saving tracks to a folder"), Phrases.waiting(running.waiting)));
+            }
             return;
         case "done":
             running = null;
+            _toldWaiting = false;
             refresh();
             return;
         case "failed":
@@ -98,6 +104,8 @@ Singleton {
         }
     }
 
+    // the pause of this job was announced
+    property bool _toldWaiting: false
     property bool _watching: false
 
     function _follow() {

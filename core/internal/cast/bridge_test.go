@@ -544,3 +544,82 @@ func TestCastErrorDetailLosesTokens(t *testing.T) {
 	require.NotNil(t, b.Status().Error)
 	assert.NotContains(t, b.Status().Error.Detail, "secret")
 }
+
+// dueLibs has a stream only for a track that is due, and only once released
+// when hold is set. It notes which due lookups began and which were ended.
+type dueLibs struct {
+	fakeLibs
+	hold         bool
+	began, ended chan string
+}
+
+func (l dueLibs) Stream(ctx context.Context, ref source.Ref) (player.Stream, error) {
+	if source.UrgencyOf(ctx) < source.Due {
+		return player.Stream{}, source.ErrBotCheck
+	}
+	l.began <- ref.ID
+	if l.hold {
+		<-ctx.Done()
+		l.ended <- ref.ID
+		return player.Stream{}, ctx.Err()
+	}
+	return l.fakeLibs.Stream(ctx, ref)
+}
+
+func within(t *testing.T, c <-chan string) string {
+	t.Helper()
+	select {
+	case s := <-c:
+		return s
+	case <-time.After(5 * time.Second):
+		t.Fatal("nothing happened")
+		return ""
+	}
+}
+
+func TestSkippingWhileCastingEndsTheEarlierLookup(t *testing.T) {
+	b, pl, _ := newBridge(t, "3")
+	libs := dueLibs{hold: true, began: make(chan string, 8), ended: make(chan string, 8)}
+	b.cfg.Libraries = libs
+	pl.items = nil
+	for i, id := range []string{"a", "b", "c", "d"} {
+		pl.items = append(pl.items, player.Item{UID: uint64(i + 1), Track: source.Track{Library: "srv", ID: id}})
+	}
+	require.NoError(t, b.Play(context.Background(), "tv1"))
+	require.Equal(t, "a", within(t, libs.began))
+	for i, id := range []string{"b", "c"} {
+		b.Load(pl.items, i+1, 0, false)
+		assert.Equal(t, pl.items[i].Track.ID, within(t, libs.ended), "the track passed over")
+		assert.Equal(t, id, within(t, libs.began))
+	}
+	b.Stop()
+	assert.Equal(t, "c", within(t, libs.ended), "stopping ends it as well")
+
+	require.NoError(t, b.Play(context.Background(), "tv1"))
+	require.Equal(t, "a", within(t, libs.began))
+	require.NoError(t, b.StopCast(context.Background(), false))
+	assert.Equal(t, "a", within(t, libs.ended))
+}
+
+// The streams of the tracks ahead can be out of reach until they are due.
+func TestACastGoesOnWithTheNextTrackOnceItIsDue(t *testing.T) {
+	b, pl, commands := newBridge(t, "3")
+	libs := dueLibs{began: make(chan string, 8)}
+	b.cfg.Libraries = libs
+	pl.items = []player.Item{{UID: 1, Track: source.Track{Library: "srv", ID: "a"}}, {UID: 2, Track: source.Track{Library: "srv", ID: "b"}}}
+	require.NoError(t, b.Play(context.Background(), "tv1"))
+	require.Equal(t, "a", within(t, libs.began))
+	require.Eventually(t, func() bool { return len(cmdsOf(commands, "queue")) == 1 }, 5*time.Second, 10*time.Millisecond)
+	require.Len(t, cmdsOf(commands, "queue")[0]["items"], 1)
+	b.mu.Lock()
+	p := b.proc
+	b.mu.Unlock()
+	b.onEvent(p, event{Event: "state", Session: &session{Device: "tv1", Owner: &owner{ID: clientID}, Index: 0, PlayerState: "PLAYING",
+		Phase: "casting", Queue: []queueEntry{{Status: "ready", Source: "https://server/a"}}}})
+	b.NextDue(2)
+	require.Equal(t, "b", within(t, libs.began))
+	require.Eventually(t, func() bool { return len(cmdsOf(commands, "edit")) == 1 }, 5*time.Second, 10*time.Millisecond)
+	assert.Len(t, cmdsOf(commands, "edit")[0]["items"], 2)
+	b.NextDue(2)
+	assert.Empty(t, libs.began, "the receiver has it now")
+}

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 
@@ -172,7 +173,7 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) {
 		s.subscriptionsChanged(ctx)
 	}()
 
-	// lastWrite closes when the latest write has been answered.
+	// lastWrite closes when the latest write has taken effect.
 	lastWrite := make(chan struct{})
 	close(lastWrite)
 	// slots bounds the goroutines of a connection; at the limit the loop stops
@@ -203,11 +204,13 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) {
 		}
 		done := make(chan struct{})
 		lastWrite = done
+		release := sync.OnceFunc(func() { close(done) })
 		go func() {
 			defer func() { <-slots }()
-			defer close(done)
+			defer release()
 			<-after
-			s.dispatch(ctx, q, w, req, sub)
+			// A play that waits for its stream has already taken effect.
+			s.dispatch(player.WithApplied(ctx, release), q, w, req, sub)
 		}()
 	}
 	if err := sc.Err(); err != nil && ctx.Err() == nil {

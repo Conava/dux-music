@@ -2,16 +2,26 @@ package source
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/Conava/dux-player/core/internal/atomicfile"
 )
 
+// ErrNoCover is an item whose service answers with a placeholder instead of a
+// cover.
+var ErrNoCover = fmt.Errorf("there is no cover: %w", ErrNotFound)
+
+// noCoverFor is how long that is remembered; the item may get a cover later.
+const noCoverFor = 7 * 24 * time.Hour
+
 // CachedCover returns the cached file for a remote cover, fetching it on a
 // miss. Cover ids are opaque server strings, so they are hashed into the
-// file name; fetch returns the image and its content type.
+// file name; fetch returns the image and its content type, or ErrNoCover,
+// which is remembered for a while.
 func CachedCover(dir, coverID string, size int, fetch func() ([]byte, string, error)) (string, error) {
 	if coverID == "" {
 		return "", ErrNotFound
@@ -24,7 +34,14 @@ func CachedCover(dir, coverID string, size int, fetch func() ([]byte, string, er
 			return p, nil
 		}
 	}
+	none := filepath.Join(dir, fmt.Sprintf("%x.none", h[:8]))
+	if info, err := os.Stat(none); err == nil && time.Since(info.ModTime()) < noCoverFor {
+		return "", ErrNoCover
+	}
 	data, ct, err := fetch()
+	if errors.Is(err, ErrNoCover) {
+		_ = atomicfile.WriteFile(none, nil, 0o600)
+	}
 	if err != nil {
 		return "", err
 	}

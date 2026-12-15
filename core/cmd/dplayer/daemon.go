@@ -123,7 +123,7 @@ func runDaemon() error {
 		log.Infof("ffmpeg not found; tracks without ReplayGain tags won't be measured")
 	}
 	secrets := keyring.Open()
-	env := source.Env{Secrets: secrets, CacheDir: cacheDir, Meter: meter, Version: Version}
+	env := source.Env{Secrets: secrets, CacheDir: cacheDir, StateDir: stateDir, Meter: meter, Version: Version}
 	libs := library.NewManager(store, registry, env, local.Files{})
 	defer libs.Close()
 

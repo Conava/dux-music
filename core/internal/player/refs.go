@@ -58,6 +58,9 @@ func (p *Player) PlayRefs(ctx context.Context, refs []source.Ref, index int, ori
 		p.newQueue()
 		gen = p.queueGen
 		p.queue.Replace(head, start, origin)
+		if !shuffle {
+			p.pick()
+		}
 		return p.loadCurrent(ctx, 0, true)
 	})
 	if err != nil {

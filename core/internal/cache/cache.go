@@ -23,10 +23,12 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
+	"github.com/Conava/dux-player/core/internal/holdoff"
 	"github.com/Conava/dux-player/core/internal/library"
 	"github.com/Conava/dux-player/core/internal/logtext"
 	"github.com/Conava/dux-player/core/internal/loudness"
@@ -109,6 +111,12 @@ var migrations = []string{
 		name       TEXT NOT NULL,
 		PRIMARY KEY (library_id, rule)
 	);`,
+	// Tracks no rule tries again; see source.GivenUp.
+	`CREATE TABLE given_up (
+		library_id TEXT NOT NULL,
+		id         TEXT NOT NULL,
+		PRIMARY KEY (library_id, id)
+	);`,
 }
 
 type Config struct {
@@ -152,7 +160,9 @@ type Cache struct {
 	wanted map[source.Ref]bool
 	// excluded mirrors the excluded table.
 	excluded map[source.Ref]bool
-	current  *job
+	// givenUp mirrors the given_up table.
+	givenUp map[source.Ref]bool
+	current *job
 	// top is each library's tracks by play count, for mostPlayed rules; ""
 	// holds those of every server library.
 	top map[string][]source.Track
@@ -183,6 +193,12 @@ type Cache struct {
 	rulesMu sync.Mutex
 	exMu    sync.Mutex
 	pre     prefetch
+	board   *holdoff.Board
+	poll    time.Duration
+	// pause spaces out the downloads from a service that can refuse them.
+	pause time.Duration
+	// changes counts the copies that came or went.
+	changes atomic.Uint64
 	// includes coalesces the syncs Include starts per library.
 	includes Burst
 
@@ -203,8 +219,8 @@ func Open(ctx context.Context, cfg Config) (*Cache, error) {
 	}
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.ResponseHeaderTimeout = 30 * time.Second
-	c := &Cache{cfg: cfg, db: db, client: &http.Client{Transport: tr, CheckRedirect: source.SameOrigin}, stall: stallTimeout, limit: loadLimit(cfg.ConfigDir),
-		queued: map[source.Ref]bool{}, wanted: map[source.Ref]bool{}, excluded: map[source.Ref]bool{}, online: map[string]bool{}, top: map[string][]source.Track{},
+	c := &Cache{cfg: cfg, db: db, board: holdoff.New(cfg.Libraries.StreamsWait), poll: holdoff.Poll, pause: holdoff.Pause, client: &http.Client{Transport: tr, CheckRedirect: source.SameOrigin}, stall: stallTimeout, limit: loadLimit(cfg.ConfigDir),
+		queued: map[source.Ref]bool{}, wanted: map[source.Ref]bool{}, excluded: map[source.Ref]bool{}, givenUp: map[source.Ref]bool{}, online: map[string]bool{}, top: map[string][]source.Track{},
 		wake: make(chan struct{}, 1), probing: make(chan struct{}, 1),
 		// Nothing plays until a status says so: a queue change before the first
 		// status fetches nothing.
@@ -217,6 +233,11 @@ func Open(ctx context.Context, cfg Config) (*Cache, error) {
 		c.stop()
 		db.Close()
 		return nil, fmt.Errorf("read the excluded tracks: %w", err)
+	}
+	if err := c.loadGivenUp(ctx); err != nil {
+		c.stop()
+		db.Close()
+		return nil, fmt.Errorf("read the tracks given up: %w", err)
 	}
 	if err := c.migrate(ctx); err != nil {
 		c.stop()
@@ -308,6 +329,7 @@ func (c *Cache) sweep(ctx context.Context) {
 
 // dropEntry forgets an entry whose file is gone.
 func (c *Cache) dropEntry(ctx context.Context, ref source.Ref) {
+	defer c.changes.Add(1)
 	if _, err := c.db.ExecContext(ctx, "DELETE FROM entries WHERE library_id = ? AND id = ?", ref.Library, ref.ID); err != nil {
 		log.Warnf("cache: can't forget the missing copy of %s/%s: %v", ref.Library, ref.ID, err)
 	}
@@ -336,6 +358,9 @@ func (c *Cache) Cached(ctx context.Context, ref source.Ref) (player.Stream, bool
 	}
 	return st, true
 }
+
+// Changes implements library.Offline.
+func (c *Cache) Changes() uint64 { return c.changes.Load() }
 
 func (c *Cache) Has(ctx context.Context, ref source.Ref) (has, known bool) {
 	var f string
@@ -899,6 +924,7 @@ func (c *Cache) drop(libID string, played bool) {
 	c.queue = slices.DeleteFunc(c.queue, func(j job) bool {
 		if unwanted(j) {
 			delete(c.queued, j.track.Ref())
+			c.board.Forget(j.track.Ref())
 			return true
 		}
 		return false
@@ -935,7 +961,7 @@ func (c *Cache) enqueue(tracks []source.Track, sync bool) {
 	c.mu.Lock()
 	for _, t := range tracks {
 		ref := t.Ref()
-		if c.queued[ref] || c.excluded[ref] || (sync && c.full) || have[ref.Library][ref.ID] {
+		if c.queued[ref] || c.excluded[ref] || (sync && (c.full || c.givenUp[ref])) || have[ref.Library][ref.ID] {
 			continue
 		}
 		c.queued[ref] = true
@@ -960,41 +986,91 @@ func (c *Cache) Start() {
 	c.Spawn(func() { c.run(c.ctx) })
 }
 
-// run downloads queued tracks one at a time until ctx ends.
+// run downloads queued tracks one at a time until ctx ends. Those that have to
+// wait for their service stay queued, and the others go first.
 func (c *Cache) run(ctx context.Context) {
 	for {
-		c.mu.Lock()
-		var j job
-		ok := len(c.queue) > 0
-		jctx, cancel := context.WithCancel(ctx)
-		if ok {
-			j, c.queue = c.queue[0], c.queue[1:]
-			cur := j
-			c.current, c.cancel = &cur, cancel
-		}
-		c.mu.Unlock()
+		jctx, cancel := context.WithCancel(source.WithUrgency(ctx, source.Download))
+		j, ok := c.take(cancel)
 		if !ok {
 			cancel()
-			select {
-			case <-ctx.Done():
+			if !c.await(ctx) {
 				return
-			case <-c.wake:
-				continue
+			}
+			continue
+		}
+		err := c.fetch(jctx, j)
+		later := false
+		if err != nil && jctx.Err() == nil {
+			later = c.board.Later(j.track.Ref(), err)
+			if code, _ := c.board.Waits(j.track.Ref()); !later || code != "" {
+				log.Warnf("cache %q: %v", j.track.Title, err)
 			}
 		}
-		if err := c.fetch(jctx, j); err != nil && jctx.Err() == nil {
-			log.Warnf("cache %q: %v", j.track.Title, err)
+		if source.GivenUp(err) {
+			c.giveUp(ctx, j.track.Ref())
 		}
-		cancel()
 		c.mu.Lock()
-		delete(c.queued, j.track.Ref())
+		if later && jctx.Err() == nil {
+			c.queue = append(c.queue, j)
+		} else {
+			delete(c.queued, j.track.Ref())
+			c.board.Forget(j.track.Ref())
+		}
 		c.current, c.cancel = nil, nil
 		c.mu.Unlock()
+		cancel()
 		c.changed()
 		if ctx.Err() != nil {
 			return
 		}
 	}
+}
+
+// take makes the first track that needn't wait the current one.
+func (c *Cache) take(cancel context.CancelFunc) (job, bool) {
+	c.board.Look()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for i, j := range c.queue {
+		if _, waits := c.board.Waits(j.track.Ref()); waits {
+			continue
+		}
+		c.queue = slices.Delete(c.queue, i, i+1)
+		c.current, c.cancel = &j, cancel
+		return j, true
+	}
+	return job{}, false
+}
+
+// await returns once there may be something to do, false when ctx ended.
+func (c *Cache) await(ctx context.Context) bool {
+	c.mu.Lock()
+	waiting := len(c.queue) > 0
+	c.mu.Unlock()
+	var look <-chan time.Time
+	if waiting {
+		t := time.NewTimer(c.poll)
+		defer t.Stop()
+		look = t.C
+	}
+	select {
+	case <-ctx.Done():
+		return false
+	case <-c.wake:
+	case <-look:
+	}
+	return true
+}
+
+// waitingLocked is why downloads wait, "" when none does.
+func (c *Cache) waitingLocked() string {
+	for _, j := range c.queue {
+		if code, _ := c.board.Waits(j.track.Ref()); code != "" {
+			return code
+		}
+	}
+	return ""
 }
 
 func (c *Cache) fetch(ctx context.Context, j job) error {
@@ -1017,7 +1093,18 @@ func (c *Cache) fetch(ctx context.Context, j job) error {
 		if c.cfg.Libraries.Unavailable(ctx, ref).Code != "" {
 			return nil
 		}
-		if size, err = c.download(ctx, src, ref.ID, file, 0); err != nil {
+		// Only the download loop's are spaced out; a track about to play isn't.
+		paced := source.UrgencyOf(ctx) == source.Download && c.cfg.Libraries.Gated(ref.Library)
+		if paced {
+			if err := c.cfg.Libraries.Pacer(ref.Library).Wait(ctx, c.pause); err != nil {
+				return err
+			}
+		}
+		size, err = c.download(ctx, src, ref.ID, file, 0)
+		if paced {
+			c.cfg.Libraries.Pacer(ref.Library).Done(c.pause, err)
+		}
+		if err != nil {
 			return err
 		}
 		m = c.measure(ctx, t, file)
@@ -1026,7 +1113,7 @@ func (c *Cache) fetch(ctx context.Context, j job) error {
 		return err
 	}
 	if cov, ok := src.(source.CoverArt); ok && t.CoverID != "" {
-		if _, err := cov.Cover(ctx, t.CoverID, coverSize); err != nil {
+		if _, err := cov.Cover(ctx, t.CoverID, coverSize); err != nil && !errors.Is(err, source.ErrNoCover) {
 			log.Warnf("cache: cover of %q: %v", t.Title, logtext.Clean(err.Error()))
 		}
 	}
@@ -1062,6 +1149,7 @@ func (c *Cache) store(ctx context.Context, j job, file string, size int64, m mea
 		os.Remove(file)
 		return false, err
 	}
+	c.changes.Add(1)
 	return true, nil
 }
 
@@ -1376,6 +1464,7 @@ func (c *Cache) victim(ctx context.Context, keep source.Ref, sync bool) (source.
 
 // remove deletes the copies matching where, files first.
 func (c *Cache) remove(ctx context.Context, where string, args ...any) error {
+	defer c.changes.Add(1)
 	rows, err := c.db.QueryContext(ctx, "SELECT file FROM entries WHERE "+where, args...)
 	if err != nil {
 		return err
@@ -1405,6 +1494,7 @@ func (c *Cache) Clear(ctx context.Context, libID string) error {
 		drop := libID == "" || j.track.Library == libID
 		if drop {
 			delete(c.queued, j.track.Ref())
+			c.board.Forget(j.track.Ref())
 		}
 		return drop
 	})
@@ -1417,9 +1507,17 @@ func (c *Cache) Clear(ctx context.Context, libID string) error {
 			delete(c.top, lib)
 		}
 	}
+	for ref := range c.givenUp {
+		if libID == "" || ref.Library == libID {
+			delete(c.givenUp, ref)
+		}
+	}
 	c.mu.Unlock()
+	if libID != "" {
+		c.board.Drop(libID)
+	}
 	err := c.remove(ctx, "? = '' OR library_id = ?", libID, libID)
-	for _, table := range []string{"covers", "probes", "names"} {
+	for _, table := range []string{"covers", "probes", "names", "given_up"} {
 		if err == nil {
 			_, err = c.db.ExecContext(ctx, "DELETE FROM "+table+" WHERE ? = '' OR library_id = ?", libID, libID)
 		}
@@ -1509,6 +1607,8 @@ type Status struct {
 	Downloading *source.Track `json:"downloading"`
 	// Full is set when a pinned copy didn't fit and syncing stopped.
 	Full bool `json:"full"`
+	// Waiting is the code of why queued downloads wait for their service.
+	Waiting string `json:"waiting,omitempty"`
 	// Pinned is the size of the copies static rules hold; PinnedOverLimit
 	// says that alone is more than the limit.
 	Pinned          int64           `json:"pinned"`
@@ -1623,7 +1723,7 @@ func (c *Cache) Status(ctx context.Context) (Status, error) {
 		st.Rules = append(st.Rules, rs)
 	}
 	c.mu.Lock()
-	st.Limit, st.Queued, st.Full = c.limit, len(c.queue), c.full
+	st.Limit, st.Queued, st.Full, st.Waiting = c.limit, len(c.queue), c.full, c.waitingLocked()
 	if c.current != nil {
 		t := c.current.track
 		st.Downloading = &t

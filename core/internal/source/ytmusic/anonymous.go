@@ -23,6 +23,8 @@ type accountFree interface {
 	source.ServerLyrics
 	source.Loudness
 	source.FormatStream
+	source.DueStreams
+	source.StreamGate
 	CatalogAlbum(ctx context.Context, id string) (source.Album, error)
 	CatalogPlaylist(ctx context.Context, id string) (source.Playlist, error)
 }

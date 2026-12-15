@@ -127,6 +127,7 @@ func Reply(w *ConnWriter, id int) func(any, error) {
 	return func(v any, err error) {
 		var d library.Detailed
 		var r library.Reason
+		var c errorCoder
 		switch {
 		case errors.As(err, &d):
 			_ = w.WriteResponse(codedError{ID: id, Error: d.Message, Code: d.Code, Detail: d.Detail})
@@ -134,6 +135,8 @@ func Reply(w *ConnWriter, id int) func(any, error) {
 			_ = w.WriteResponse(codedError{ID: id, Error: r.Message, Code: r.Code})
 		case errors.Is(err, source.ErrNotFound):
 			_ = w.WriteResponse(codedError{ID: id, Error: err.Error(), Code: library.CodeNotFound})
+		case errors.As(err, &c):
+			_ = w.WriteResponse(codedError{ID: id, Error: source.Clean(err.Error()), Code: c.ErrorCode()})
 		case err != nil:
 			w.RespondError(id, err.Error())
 		default:

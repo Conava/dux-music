@@ -20,6 +20,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
+	"github.com/Conava/dux-player/core/internal/holdoff"
 	"github.com/Conava/dux-player/core/internal/logtext"
 	"github.com/Conava/dux-player/core/internal/loudness"
 	"github.com/Conava/dux-player/core/internal/player/engine"
@@ -53,11 +54,18 @@ const (
 	restartWindow = time.Minute
 
 	saveDelay = 2 * time.Second
-	// resolveTimeout bounds one stream lookup, which may wait on a server.
-	resolveTimeout = 30 * time.Second
+	// resolveTimeout bounds a stream lookup ahead of time, which may wait on a
+	// server; DueTimeout bounds one for a track that is due, where a source may
+	// try several ways after each other.
+	resolveTimeout = time.Minute
+	DueTimeout     = 150 * time.Second
 	// While playing, the saved position may lag this far behind.
 	positionSaveEvery = 15.0
 )
+
+// playReplyAfter is how long a play command waits for its stream before it
+// answers that the track is loading; a failure after that is published.
+const playReplyAfter = 20 * time.Second
 
 // seekLost is how long a seek may go without its seek event before it counts
 // as lost: mpv sends none for a seek in a stream it can't seek. A variable so
@@ -103,6 +111,26 @@ type Availability interface {
 	// Failed is told that mpv couldn't open ref. It checks the track's
 	// library and calls recheck once the answer is in.
 	Failed(ref source.Ref, recheck func())
+}
+
+// StreamHolder is optional on a Resolver: it knows the libraries whose service
+// gives no streams for now. The queue plays on with other libraries meanwhile.
+// No method may block or ask the service.
+type StreamHolder interface {
+	// StreamFailed is told why a track that was due couldn't start, and says
+	// whether its library is held now.
+	StreamFailed(ref source.Ref, err error) bool
+	// StreamWorked is told that one could; true when its service gave it.
+	StreamWorked(ref source.Ref) bool
+	Held(ref source.Ref) bool
+	// Stamp changes whenever Held or Availability.Skip may answer differently.
+	Stamp() uint64
+}
+
+// DueTeller is optional on a Resolver: it hears which tracks play now or start
+// within dueAhead, each time that changes. It must not block.
+type DueTeller interface {
+	StreamsDue(refs []source.Ref)
 }
 
 type Config struct {
@@ -394,11 +422,28 @@ type Player struct {
 	xf *fade
 	// streams are the resolved URLs of the current and next items; resolving
 	// may wait on a server, so it runs off the loop (resolving, loading).
-	streams   map[uint64]Stream
-	probes    map[uint64]context.CancelFunc
-	resolving map[uint64]bool
-	loading   *load
-	idleTimer <-chan time.Time
+	streams    map[uint64]Stream
+	probes     map[uint64]context.CancelFunc
+	replyAfter time.Duration
+	// calledFor is the queue entry during which lastCall asked for the next.
+	calledFor uint64
+	// dueNext is the next entry that was named as due.
+	dueNext uint64
+	ahead   dueLookup
+	// picked is the item the next load is for if the user chose it; toldHeld
+	// are the libraries whose hold was reported.
+	picked   uint64
+	toldHeld map[string]bool
+	// passed are the age-restricted tracks passed over since something played,
+	// and toldPassed says that one of them gave the reason; toldAge is the same
+	// for the whole queue. passPause is kept between two such lookups, and
+	// passWait is what the next load waits.
+	passed              map[uint64]bool
+	toldPassed, toldAge bool
+	passPause, passWait time.Duration
+	resolving           map[uint64]bool
+	loading             *load
+	idleTimer           <-chan time.Time
 	// deviceList is mpv's last audio-device-list, kept while mpv is down.
 	deviceList json.RawMessage
 	// backend is what plays (Backend*); noSeek is set while the current
@@ -414,12 +459,17 @@ type load struct {
 	start float64
 	// play unpauses once loaded; otherwise the pause state stays.
 	play bool
+	// goesOn lets another library's track play when this one's is held.
+	goesOn bool
 	// waited is set when a caller waits on done for the result; otherwise
 	// a failure is published as a player error.
 	waited bool
-	// left is set when that caller stopped waiting.
-	left atomic.Bool
-	done chan error
+	// settled is set by who comes first: the caller that stops waiting, after
+	// which a failure is published, or the result.
+	settled atomic.Bool
+	done    chan error
+	// cancel ends the lookup of a load nobody wants any more.
+	cancel context.CancelFunc
 }
 
 // finish reports the result to the waiter; only the first one counts.
@@ -456,6 +506,10 @@ func New(cfg Config) *Player {
 		streams:     map[uint64]Stream{},
 		probes:      map[uint64]context.CancelFunc{},
 		resolving:   map[uint64]bool{},
+		toldHeld:    map[string]bool{},
+		passed:      map[uint64]bool{},
+		passPause:   holdoff.Pause,
+		replyAfter:  playReplyAfter,
 	}
 }
 
@@ -552,15 +606,37 @@ func (p *Player) doPlay(ctx context.Context, fn func(ctx context.Context) error)
 	if err != nil || l == nil {
 		return err
 	}
+	applied(ctx)
 	select {
 	case err := <-l.done:
 		return err
 	case <-ctx.Done():
-		// Nobody hears the result now, so a failure has to be published.
-		l.left.Store(true)
+		if l.settled.Swap(true) {
+			return <-l.done
+		}
 		return ctx.Err()
+	case <-time.After(p.replyAfter):
+		if l.settled.Swap(true) {
+			return <-l.done
+		}
+		return nil
 	case <-p.done:
 		return errors.New("player stopped")
+	}
+}
+
+type appliedKey struct{}
+
+// WithApplied has fn called once a command given ctx has taken effect and
+// only waits for its track's stream, so commands sent after it needn't wait
+// as well.
+func WithApplied(ctx context.Context, fn func()) context.Context {
+	return context.WithValue(ctx, appliedKey{}, fn)
+}
+
+func applied(ctx context.Context) {
+	if fn, ok := ctx.Value(appliedKey{}).(func()); ok {
+		fn()
 	}
 }
 
@@ -852,6 +928,7 @@ func (p *Player) onProperty(name string, data json.RawMessage) {
 		if math.Abs(pos-p.savedPos) >= positionSaveEvery {
 			p.markDirty()
 		}
+		p.lastCall()
 		p.crossfade()
 	case "duration":
 		var d float64
@@ -904,6 +981,7 @@ func (p *Player) onStartFile(entry int64) {
 	p.beginPlay(p.queue.currentUID(), 0)
 	p.heardPos = start
 	if it, ok := p.queue.Current(); ok {
+		p.tellDue(it)
 		// mpv sends no duration change when both tracks are equally long.
 		p.dur = it.Track.Duration
 	}
@@ -1213,17 +1291,24 @@ func (p *Player) loadCurrent(ctx context.Context, start float64, play bool) erro
 	if !ok {
 		return errors.New("queue is empty")
 	}
+	picked := it.UID == p.picked || start > 0
+	wait := p.passWait
+	p.picked, p.passWait = 0, 0
 	if p.queue.skip != nil && p.queue.skip(it) {
 		if !p.queue.Advance() {
 			return errNoneCanPlay
 		}
 		it, _ = p.queue.Current()
-		start = 0
+		start, picked = 0, false
+	}
+	if !picked && p.remote == nil && !p.stopsAtEnd() && p.isHeld(it) && p.queue.PassHeld() {
+		it, _ = p.queue.Current()
 	}
 	p.clearEnded()
 	p.stopFade()
 	p.cancelLoad()
 	if p.remote != nil {
+		p.tellDue(it)
 		p.loadRemote(start)
 		if play {
 			p.setProp(ctx, "pause", false)
@@ -1231,16 +1316,32 @@ func (p *Player) loadCurrent(ctx context.Context, start float64, play bool) erro
 		return nil
 	}
 	if st, ok := p.streams[it.UID]; ok {
+		p.tellDue(it)
 		return p.open(ctx, it, st, start, play)
+	}
+	// A lookup already made for this track goes on: the load below joins it.
+	ahead := p.ahead
+	if ahead.uid == it.UID {
+		p.ahead = dueLookup{}
 	}
 	if p.active {
 		p.stop(ctx)
 	}
-	l := &load{uid: it.UID, start: start, play: play, done: make(chan error, 1)}
+	if ahead.uid == it.UID {
+		p.ahead = ahead
+	}
+	p.tellDue(it)
+	lctx, cancel := context.WithCancel(source.WithUrgency(p.runCtx, source.Due))
+	l := &load{uid: it.UID, start: start, play: play, goesOn: !picked, done: make(chan error, 1), cancel: cancel}
 	p.loading = l
 	p.pos, p.dur = start, it.Track.Duration
 	go func() {
-		st, err := p.resolve(it)
+		defer cancel()
+		select {
+		case <-time.After(wait):
+		case <-lctx.Done():
+		}
+		st, err := p.resolve(lctx, it)
 		if p.do(p.runCtx, func(ctx context.Context) error { p.finishLoad(ctx, l, it, st, err); return nil }) != nil {
 			l.finish(errors.New("player stopped"))
 		}
@@ -1266,10 +1367,17 @@ func (p *Player) stopOnLoadError(ctx context.Context, err error) error {
 	return err
 }
 
-func (p *Player) resolve(it Item) (Stream, error) {
-	ctx, cancel := context.WithTimeout(p.runCtx, resolveTimeout)
+func (p *Player) resolve(ctx context.Context, it Item) (Stream, error) {
+	timeout := resolveTimeout
+	if source.UrgencyOf(ctx) == source.Due {
+		timeout = DueTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	st, err := p.cfg.Resolver.Stream(ctx, it.Track.Ref())
+	if errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, source.ErrTimedOut) {
+		err = fmt.Errorf("%w (%w)", source.ErrTimedOut, err)
+	}
 	if err != nil {
 		return st, fmt.Errorf("resolve %q: %w", it.Track.Title, err)
 	}
@@ -1282,12 +1390,30 @@ func (p *Player) finishLoad(ctx context.Context, l *load, it Item, st Stream, er
 	}
 	p.loading = nil
 	if err == nil {
+		p.streamWorked(it)
 		p.keepStream(it, st)
 		err = p.open(ctx, it, st, l.start, l.play)
+	} else if h, ok := p.cfg.Resolver.(StreamHolder); ok && h.StreamFailed(it.Track.Ref(), err) {
+		if l.goesOn && !p.stopsAtEnd() && p.queue.PassHeld() {
+			p.tellHeld(it, err)
+			if next := p.loadCurrent(ctx, 0, l.play); next != nil && !errors.Is(next, errLoading) {
+				p.publishFailure(next)
+			}
+			p.publishQueue()
+			p.publishStatus()
+			l.finish(nil)
+			return
+		}
+		p.toldHeld[it.Track.Library] = true
+	} else if l.goesOn && p.passRestricted(ctx, it, err, l.play) {
+		l.finish(nil)
+		return
 	}
 	if err != nil {
 		p.publishStatus()
-		if !l.waited || l.left.Load() {
+		if p.toldPassed && !l.waited {
+			log.Warnf("playback: %v", err)
+		} else if !l.waited || l.settled.Swap(true) {
 			p.publishFailure(err)
 		} else {
 			log.Warnf("playback: %v", err)
@@ -1296,10 +1422,59 @@ func (p *Player) finishLoad(ctx context.Context, l *load, it Item, st Stream, er
 	l.finish(err)
 }
 
+// passRestricted goes on with the next track when it is age-restricted and
+// can't play; the others of its library can. Every track gets one try until
+// something plays, so a queue of such tracks ends, also when it repeats.
+func (p *Player) passRestricted(ctx context.Context, it Item, err error, play bool) bool {
+	if !errors.Is(err, source.ErrAgeRestricted) && !errors.Is(err, source.ErrAgeNotConfirmed) || p.stopsAtEnd() {
+		return false
+	}
+	p.passed[it.UID] = true
+	next := p.queue.find(true)
+	if next < 0 || p.passed[p.queue.items[next].UID] || !p.queue.PassHeld() {
+		return false
+	}
+	if !p.toldAge {
+		p.toldAge, p.toldPassed = true, true
+		p.publishFailure(err)
+	}
+	if cur, _ := p.queue.Current(); cur.Track.Library == it.Track.Library {
+		p.passWait = p.passPause
+	}
+	if err := p.loadCurrent(ctx, 0, play); err != nil && !errors.Is(err, errLoading) {
+		p.publishFailure(err)
+	}
+	p.publishQueue()
+	p.publishStatus()
+	return true
+}
+
+// tellHeld says once why a library's tracks are passed over, until one of them
+// plays again.
+func (p *Player) tellHeld(it Item, err error) {
+	if p.toldHeld[it.Track.Library] {
+		return
+	}
+	p.toldHeld[it.Track.Library] = true
+	p.publishFailure(err)
+}
+
+func (p *Player) streamWorked(it Item) {
+	if h, ok := p.cfg.Resolver.(StreamHolder); ok && h.StreamWorked(it.Track.Ref()) {
+		delete(p.toldHeld, it.Track.Library)
+	}
+}
+
+// pick marks the current item as the user's own choice: it is asked for
+// whatever is known of its library, and nothing plays instead if it fails.
+func (p *Player) pick() { p.picked = p.queue.currentUID() }
+
 // cancelLoad drops a pending load; its waiter gets nil.
 func (p *Player) cancelLoad() {
 	if l := p.loading; l != nil {
 		p.loading = nil
+		l.cancel()
+		l.settled.Store(true)
 		l.finish(nil)
 	}
 }
@@ -1319,6 +1494,8 @@ func (p *Player) open(ctx context.Context, it Item, st Stream, start float64, pl
 	}
 	p.curEntry, p.endedInto = id, 0
 	p.nextEntry, p.nextUID = 0, 0
+	clear(p.passed)
+	p.toldPassed = false
 	p.active = true
 	p.loaded, p.noSeek = false, false
 	p.dropSeek()
@@ -1338,7 +1515,14 @@ func (p *Player) open(ctx context.Context, it Item, st Stream, start float64, pl
 
 // syncNext makes mpv's playlist [current, next] for the queue as it is now.
 func (p *Player) syncNext(ctx context.Context) {
+	next, _ := p.queue.Peek()
+	if p.ahead.uid != next.UID && p.ahead.uid != p.queue.currentUID() {
+		p.dropAhead()
+	}
 	if p.remote != nil && p.active {
+		if p.dueNext != next.UID {
+			p.remote.NextDue(0)
+		}
 		items, index, final := p.remoteQueue()
 		p.remote.Load(items, index, -1, final)
 		return
@@ -1456,19 +1640,115 @@ func (p *Player) playEnd() float64 {
 	return p.dur
 }
 
+// dueAhead is how long before the end of a track the next one is due.
+const dueAhead = 60.0
+
+// lastCall says that the next track is due soon, and asks once more for one
+// that couldn't be resolved ahead.
+func (p *Player) lastCall() {
+	end := p.playEnd()
+	if p.remote != nil {
+		end = p.dur // it plays the whole file
+	}
+	if end <= 0 || end-p.pos > dueAhead || p.stopsAtEnd() {
+		return
+	}
+	cur, _ := p.queue.Current()
+	next, ok := p.queue.Upcoming()
+	if !ok {
+		return
+	}
+	if p.dueNext != next.UID {
+		p.tellDue(cur, next)
+		p.dueNext = next.UID
+		if p.remote != nil {
+			p.remote.NextDue(next.UID)
+		}
+	}
+	if p.remote != nil {
+		return
+	}
+	if _, resolved := p.streams[next.UID]; resolved || p.calledFor == cur.UID || p.resolving[next.UID] || p.isHeld(next) {
+		return
+	}
+	p.calledFor = cur.UID
+	p.lookup(next, source.Due)
+}
+
+// dueLookup is the lookup lastCall started for the next track.
+type dueLookup struct {
+	uid    uint64
+	cancel context.CancelFunc
+}
+
+// dropAhead ends that lookup: the track isn't next any more, or nothing plays.
+func (p *Player) dropAhead() {
+	if p.ahead.cancel == nil {
+		return
+	}
+	p.ahead.cancel()
+	p.ahead = dueLookup{}
+	p.calledFor = 0
+}
+
+// tellDue names what plays, and the next track in the last minute before it;
+// nothing once playback has stopped.
+func (p *Player) tellDue(items ...Item) {
+	p.dueNext = 0
+	if p.remote != nil && len(items) < 2 {
+		p.remote.NextDue(0)
+	}
+	t, ok := p.cfg.Resolver.(DueTeller)
+	if !ok {
+		return
+	}
+	refs := make([]source.Ref, len(items))
+	for i, it := range items {
+		refs[i] = it.Track.Ref()
+	}
+	t.StreamsDue(refs)
+}
+
 // prefetch resolves it off the loop and lines it up once that's done.
 func (p *Player) prefetch(it Item) {
+	if !p.isHeld(it) {
+		p.lookup(it, source.Queued)
+	}
+}
+
+// isHeld says that it is tried only when nothing else can play, and not ahead.
+func (p *Player) isHeld(it Item) bool { return p.queue.held != nil && p.queue.held(it) }
+
+func (p *Player) lookup(it Item, urgency source.Urgency) {
 	if p.resolving[it.UID] {
 		return
 	}
 	p.resolving[it.UID] = true
+	lctx, cancel := context.WithCancel(source.WithUrgency(p.runCtx, urgency))
+	if urgency == source.Due {
+		p.ahead = dueLookup{it.UID, cancel}
+	}
 	go func() {
-		st, err := p.resolve(it)
+		defer cancel()
+		st, err := p.resolve(lctx, it)
 		_ = p.do(p.runCtx, func(ctx context.Context) error {
 			delete(p.resolving, it.UID)
+			if lctx.Err() != nil {
+				return nil
+			}
+			if urgency == source.Due {
+				p.ahead = dueLookup{}
+			}
 			if err != nil {
 				log.Warnf("prefetch next: %v", err)
+				if h, ok := p.cfg.Resolver.(StreamHolder); ok && urgency == source.Due && h.StreamFailed(it.Track.Ref(), err) && p.queue.find(true) >= 0 {
+					p.tellHeld(it, err)
+					p.syncNext(ctx)
+				}
 				return nil
+			}
+			if urgency == source.Due {
+				p.streamWorked(it)
 			}
 			p.keepStream(it, st)
 			p.syncNext(ctx)
@@ -1482,6 +1762,8 @@ func (p *Player) prefetch(it Item) {
 func (p *Player) stop(ctx context.Context) {
 	p.stopFade()
 	p.cancelLoad()
+	p.dropAhead()
+	p.tellDue()
 	// A stream URL may carry a session token that expires; resolve again.
 	clear(p.streams)
 	for _, cancel := range p.probes {
@@ -1512,6 +1794,8 @@ func (p *Player) newQueue() {
 	p.feedDropped = nil
 	p.contMode = ""
 	p.session, p.sessionUID = nil, 0
+	clear(p.passed)
+	p.toldPassed, p.toldAge = false, false
 	p.clearEnded()
 }
 
@@ -1562,6 +1846,7 @@ func (p *Player) Play(ctx context.Context, tracks []source.Track, start int, ori
 		p.queue.SetShuffle(false)
 		p.newQueue()
 		p.queue.Replace(tracks, start, origin)
+		p.pick()
 		return p.loadCurrent(ctx, 0, true)
 	})
 }
@@ -1737,9 +2022,11 @@ func (p *Player) Resume(ctx context.Context) error {
 func (p *Player) resume(ctx context.Context) error {
 	if l := p.loading; l != nil {
 		l.play = true
+		p.publishStatus()
 		return nil
 	}
 	if !p.active {
+		p.pick()
 		return p.loadCurrent(ctx, p.pos, true)
 	}
 	return p.trySetProp(ctx, "pause", false)
@@ -1749,6 +2036,7 @@ func (p *Player) Pause(ctx context.Context) error {
 	return p.do(ctx, func(ctx context.Context) error {
 		if l := p.loading; l != nil {
 			l.play = false
+			defer p.publishStatus()
 		}
 		if p.active || p.loading != nil {
 			return p.trySetProp(ctx, "pause", true)
@@ -1770,13 +2058,19 @@ func (p *Player) PauseDisconnected(ctx context.Context) error {
 	})
 }
 
+// halted says playback is paused, and stays so once a loading track is in.
+func (p *Player) halted() bool {
+	return p.paused && (p.loading == nil || !p.loading.play)
+}
+
 func (p *Player) Toggle(ctx context.Context) error {
 	return p.doPlay(ctx, func(ctx context.Context) error {
-		if !p.active && p.loading == nil || p.paused {
+		if !p.active && p.loading == nil || p.halted() {
 			return p.resume(ctx)
 		}
 		if l := p.loading; l != nil {
 			l.play = false
+			defer p.publishStatus()
 		}
 		return p.trySetProp(ctx, "pause", true)
 	})
@@ -1811,6 +2105,7 @@ func (p *Player) Next(ctx context.Context) error {
 	if err != nil || done == nil {
 		return err
 	}
+	applied(ctx)
 	select {
 	case err := <-done:
 		return err
@@ -2093,6 +2388,7 @@ func (p *Player) Jump(ctx context.Context, index int) error {
 		if err := p.queue.Jump(index); err != nil {
 			return err
 		}
+		p.pick()
 		err := p.loadCurrent(ctx, 0, true)
 		if errors.Is(err, errNoneCanPlay) {
 			// Refused before anything changed: the current track keeps playing.
@@ -2280,7 +2576,7 @@ func (p *Player) status() Status {
 	}
 	st.State = StatePlaying
 	st.Loading = p.loading != nil
-	if p.paused {
+	if p.halted() {
 		st.State = StatePaused
 	}
 	st.Position = p.pos

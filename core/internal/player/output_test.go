@@ -51,6 +51,13 @@ func (r *fakeRemote) SetLoop(on bool) {
 	}
 }
 
+// NextDue records only naming one; every change of track takes it back.
+func (r *fakeRemote) NextDue(uid uint64) {
+	if uid != 0 {
+		r.add(fmt.Sprintf("due %d", uid))
+	}
+}
+
 func (r *fakeRemote) take() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()

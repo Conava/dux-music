@@ -223,6 +223,14 @@ Item {
                 iconColor: Theme.error
             }
 
+            SettingsRow {
+                visible: (SettingsService.cache.waiting ?? "") !== ""
+                searchable: false
+                title: I18n.tr("Downloads paused", "offline status title")
+                subtitle: Phrases.waiting(SettingsService.cache.waiting ?? "")
+                iconName: "schedule"
+            }
+
             SettingsSliderRow {
                 text: I18n.tr("Size limit", "offline storage limit slider")
                 keywords: "cache download storage disk"
@@ -390,6 +398,15 @@ Item {
                     if (selected)
                         SaveService.setFormat(index === 1 ? "aac" : "opus");
                 }
+            }
+
+            SettingsRow {
+                readonly property string waiting: SaveService.running?.waiting ?? ""
+                visible: SaveService.running !== null
+                searchable: false
+                title: waiting !== "" ? I18n.tr("Saving paused", "state of saving tracks to a folder") : I18n.tr("Saving tracks", "state of saving tracks to a folder")
+                subtitle: Phrases.joinAll([I18n.tr("%1 of %2", "storage usage: used of limit").arg(SaveService.running?.done ?? 0).arg(SaveService.running?.total ?? 0), waiting !== "" ? Phrases.waiting(waiting) : ""])
+                iconName: waiting !== "" ? "schedule" : "save"
             }
 
             Repeater {

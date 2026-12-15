@@ -1,7 +1,8 @@
 # YouTube Music end to end against the fake server (fakeytmusic.py): nothing of it shows before a library exists, the
 # sign-in dialog takes pasted cookies, the saved library syncs, a catalog album found by search plays through the
 # loopback proxy, a like shows in Favorites at once and reaches the service, a playlist edit reaches it, Start radio,
-# a recommendation shelf and Explore, an offline rule and a save rule give copies and tagged files, and an expired
+# streams refused with the bot check (the reason on screen, few requests, playback back by itself), a recommendation
+# shelf and Explore, an offline rule and a save rule give copies and tagged files, and an expired
 # session asks to sign in again. Needs YTM=1; run it with both backends (DPLAYER_BACKEND=builtin).
 # headless-timeout: 900
 failed=0
@@ -186,6 +187,28 @@ wait_until "the radio in the queue" 30 radio_queued
 fact "the radio's origin" "$(rpc queue.list '{}' | jsonq 'd["origin"]["kind"]')" radio
 fact "the radio starts with its seed" "$(rpc queue.list '{}' | jsonq 'd["items"][0]["track"]["id"]')" headless401
 
+# 6b. the service refuses every stream as a bot: the reason shows, the queue stays where it is, further plays and
+# lookups ahead ask next to nothing, and a play works again soon after the service does, without a restart
+player_calls() { ytstate 'd["calls"].get("player", 0)'; }
+said() { ask notices | grep -q "YouTube refused this connection"; }
+play_code() { rpc player.play "{\"tracks\":[{\"library\":\"$lib\",\"id\":\"headless203\"},{\"library\":\"$lib\",\"id\":\"headless303\"}],\"index\":0}" | python3 -I -c 'import json, sys; print(json.load(sys.stdin).get("code", "plays"))'; }
+plays_again() { [ "$(play_code)" = plays ]; }
+touch "$W/ytm/block"
+calls_before=$(player_calls)
+ui startRadio "$lib" headless203 Refused
+wait_until "the reason on screen" 30 said
+settle 0.5
+shot ytm-refused
+fact "one notice for one refused play" "$(ask notices | grep -c "YouTube refused this connection")" 1
+fact "a refused play stops on its track" "$(rpc player.status '{}' | jsonq '(d["state"], d["index"])')" "('stopped', 0)"
+fact "the code without yt-dlp" "$(play_code)" refusedNeedsYtDlp
+for _ in 1 2 3 4 5 6; do play_code >/dev/null; done
+asked=$(($(player_calls) - calls_before))
+fact "8 refused plays ask the player 5 times at most" "$([ "$asked" -le 5 ] && echo yes || echo "$asked")" yes
+rm "$W/ytm/block"
+wait_until "playback once the service answers again" 20 plays_again
+wait_until "the track to play" 20 is_playing
+
 # 7. a recommendation shelf from Add shelf, and Explore
 fact "libraries with recommendations and Explore" "$(ask onlineLibraries)" "{\"catalog\":[\"$lib\"],\"recommendations\":[\"$lib\"],\"explore\":[\"$lib\"]}"
 ui edit home
@@ -230,6 +253,40 @@ rpc marks.setFavorite "{\"library\":\"$lib\",\"kind\":\"track\",\"id\":\"headles
 wait_until "the second like at the service" 30 state_is '"headless202" in d["liked"]'
 wait_until "the file of the new like" 150 rescanned saved_are 9
 fact "the new like's file" "$([ -n "$(saved_file '*Paper Kites.opus')" ] && echo yes || echo no)" yes
+
+# 9b. a one-time save waits out a refusal with the reason on screen and finishes by itself once a track plays again;
+# in AAC, as the Opus addresses of these tracks are known already
+saving() { rpc save.status '{}' | jsonq "(d['running'] or {}).get('$1', '')"; }
+save_waits() { [ "$(saving waiting)" = botCheck ]; }
+saved_once() { [ "$(find "$W/once" -name '*.m4a' -not -name '.*' | wc -l)" = 3 ] && [ -z "$(saving total)" ]; }
+mkdir -p "$W/once"
+rpc save.setFormat '{"format":"aac"}' >/dev/null
+touch "$W/ytm/block"
+calls_before=$(player_calls)
+rpc save.tracks "{\"tracks\":[\"$lib:headless203\",\"$lib:headless303\",\"$lib:headless202\"],\"folder\":\"$W/once\"}" >/dev/null
+wait_until "the save to wait" 30 save_waits
+ui settings downloads
+wait_until "the reason in Downloads" 30 in_settings "Saving paused"
+settle 1
+pointer m 1398 720
+pointer m 1400 720
+pointer w 60
+settle 1
+shot ytm-save-waits
+fact "nothing is written while it waits" "$(find "$W/once" -type f | wc -l)" 0
+fact "three waiting tracks ask the player once" "$(($(player_calls) - calls_before))" 1
+rm "$W/ytm/block"
+# a track whose address isn't known yet, so that the service is asked
+new_track_plays() { [ "$(rpc player.play "{\"tracks\":[{\"library\":\"$lib\",\"id\":\"headless601\"}],\"index\":0}" | python3 -I -c 'import json, sys; print(json.load(sys.stdin).get("code", "plays"))')" = plays ]; }
+wait_until "playback once the service answers again" 30 new_track_plays
+wait_until "the three files of the one-time save" 90 saved_once
+fact "no hidden file is left" "$(find "$W/once" -name '.*' -type f | wc -l)" 0
+if command -v ffprobe >/dev/null; then
+    blue=$(find "$W/once" -name '*Blue Static.m4a')
+    for tag in artist album album_artist track date; do
+        fact "the saved file has the tag $tag" "$([ -n "$(ffprobe -v error -show_entries "stream_tags=$tag:format_tags=$tag" -of default=nw=1:nk=1 "$blue" | head -1)" ] && echo yes || echo no)" yes
+    done
+fi
 
 # 10. an expired session asks to sign in again
 touch "$W/ytm/refuse"

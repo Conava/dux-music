@@ -3038,6 +3038,13 @@
     "comment": ""
   },
   {
+    "term": "Downloads paused",
+    "translation": "",
+    "context": "offline status title",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Drag to reorder or move between zones. Select an element for its options.",
     "translation": "",
     "context": "now playing editor hint",
@@ -5068,6 +5075,13 @@
     "comment": ""
   },
   {
+    "term": "No connection to YouTube",
+    "translation": "",
+    "context": "why a track can't play",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "No cover, title or open button. The full view can't be opened from the bar.",
     "translation": "",
     "context": "customization warning",
@@ -5316,6 +5330,13 @@
     "term": "Not connected to the player",
     "translation": "",
     "context": "main window state when the daemon is unreachable | why a request to the player daemon failed",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Not enough free space",
+    "translation": "",
+    "context": "why tracks can't be saved to a folder",
     "reference": "",
     "comment": ""
   },
@@ -6951,6 +6972,20 @@
     "comment": ""
   },
   {
+    "term": "Saving paused",
+    "translation": "",
+    "context": "state of saving tracks to a folder",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Saving tracks",
+    "translation": "",
+    "context": "state of saving tracks to a folder",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Scanning…",
     "translation": "",
     "context": "library status while folders are read",
@@ -8155,6 +8190,13 @@
     "comment": ""
   },
   {
+    "term": "The connection is metered",
+    "translation": "",
+    "context": "why downloads are paused",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "The connection isn't encrypted. Sign-in tokens and playback can be read on the network. Use an https address.",
     "translation": "",
     "context": "library notice",
@@ -8204,6 +8246,20 @@
     "comment": ""
   },
   {
+    "term": "The folder is read-only",
+    "translation": "",
+    "context": "why tracks can't be saved to a folder",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "The folder isn't available",
+    "translation": "",
+    "context": "why tracks can't be saved to a folder: it was removed or its drive isn't mounted",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "The list",
     "translation": "",
     "context": "custom page option: a click plays the whole list from the track",
@@ -8242,6 +8298,13 @@
     "term": "The server redirected to another address. Use that address instead.",
     "translation": "",
     "context": "why a server connection test failed",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "The server took too long to answer",
+    "translation": "",
+    "context": "why a track can't play",
     "reference": "",
     "comment": ""
   },
@@ -8368,6 +8431,13 @@
     "term": "This setting isn't available in the current setup.",
     "translation": "",
     "context": "settings search: the picked setting is hidden by other settings or missing hardware or software",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "This track is unavailable",
+    "translation": "",
+    "context": "why a track can't play",
     "reference": "",
     "comment": ""
   },
@@ -8914,6 +8984,41 @@
     "term": "YouTube Music",
     "translation": "",
     "context": "library kind option",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "YouTube hasn't confirmed this account's age",
+    "translation": "",
+    "context": "why an age-restricted track can't play or be downloaded",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "YouTube refused this connection",
+    "translation": "",
+    "context": "why downloads are paused",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "YouTube refused this connection. Installing Deno may help.",
+    "translation": "",
+    "context": "why a track can't play",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "YouTube refused this connection. Installing yt-dlp may help.",
+    "translation": "",
+    "context": "why a track can't play",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "YouTube refused this connection. Try again later or without a VPN.",
+    "translation": "",
+    "context": "why a track can't play",
     "reference": "",
     "comment": ""
   },

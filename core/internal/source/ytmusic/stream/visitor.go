@@ -13,7 +13,10 @@ import (
 )
 
 const (
-	visitorMaxAge     = 24 * time.Hour
+	visitorMaxAge = 24 * time.Hour
+	// withoutMaxAge is how long requests go without a visitor after the
+	// service refused one.
+	withoutMaxAge     = time.Hour
 	visitorTimeout    = 10 * time.Second
 	visitorPageLimit  = 4 << 20
 	visitorPageTimout = 15 * time.Second
@@ -26,22 +29,51 @@ type visitorStore struct {
 	mu      sync.Mutex
 	data    string
 	created time.Time
+	// without is when requests started to go without a visitor; zero when
+	// they carry one.
+	without time.Time
+	// network is where the session was made; it is worth nothing elsewhere.
+	network context.Context
 }
 
 // get returns the current session, fetching one when there is none or it is
 // a day old. The lock is held while fetching so concurrent callers share it.
+// It is "" when the service refused the last one or gives none: the player
+// answers such a request too, and yt-dlp sends the same when it has none.
 func (v *visitorStore) get(ctx context.Context, r *Resolver) (string, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if v.data != "" && time.Since(v.created) < visitorMaxAge {
+	now := r.conn.now()
+	if n := r.conn.current(); n != v.network {
+		v.network, v.data, v.without = n, "", time.Time{}
+	}
+	if !v.without.IsZero() && now.Sub(v.without) < withoutMaxAge {
+		return "", nil
+	}
+	if v.data != "" && now.Sub(v.created) < visitorMaxAge {
 		return v.data, nil
 	}
 	data, err := r.fetchVisitor(ctx)
-	if err != nil {
+	switch {
+	case isHeld(err):
+		return "", err // nothing was asked, so nothing was refused
+	case source.ConnectionRefused(err), errors.Is(err, errNoVisitor):
+		v.data, v.without = "", now
+		return "", nil
+	case err != nil:
 		return "", err
 	}
-	v.data, v.created = data, time.Now()
+	v.data, v.created, v.without = data, now, time.Time{}
 	return data, nil
+}
+
+// forgo goes without a visitor after data, the current one, was refused.
+func (v *visitorStore) forgo(data string, now time.Time) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if data != "" && v.data == data {
+		v.data, v.without = "", now
+	}
 }
 
 // rotate drops data if it is still the current session.
@@ -49,9 +81,11 @@ func (v *visitorStore) rotate(data string) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.data == data {
-		v.data = ""
+		v.data, v.without = "", time.Time{}
 	}
 }
+
+var errNoVisitor = errors.New("no visitor data from the service")
 
 func (r *Resolver) fetchVisitor(ctx context.Context) (string, error) {
 	text, err := r.getText(ctx, r.origin+"/sw.js_data", visitorTimeout, maxPlayerBody)
@@ -63,6 +97,9 @@ func (r *Resolver) fetchVisitor(ctx context.Context) (string, error) {
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
+	if source.ConnectionRefused(err) || isHeld(err) {
+		return "", err
+	}
 	page, perr := r.getText(ctx, r.origin+"/", visitorPageTimout, visitorPageLimit)
 	if perr != nil {
 		return "", perr
@@ -70,7 +107,7 @@ func (r *Resolver) fetchVisitor(ctx context.Context) (string, error) {
 	if v := parsePageVisitor(page); v != "" {
 		return v, nil
 	}
-	return "", errors.New("no visitor data from the service")
+	return "", errNoVisitor
 }
 
 func (r *Resolver) getText(ctx context.Context, target string, timeout time.Duration, limit int) (string, error) {
@@ -86,6 +123,9 @@ func (r *Resolver) getText(ctx context.Context, target string, timeout time.Dura
 		return "", err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return "", tooManyRequests(resp)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return "", errors.New("the service answered " + http.StatusText(resp.StatusCode))
 	}

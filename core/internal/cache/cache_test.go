@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -47,6 +48,18 @@ type catalog struct {
 	broken map[string]int
 	// gone lists tracks the server no longer knows.
 	gone map[string]bool
+	// refuse fails every stream lookup; lookups counts them.
+	refuse  error
+	lookups int
+	// wait is what the gate says; later fails the lookups of single tracks.
+	wait  time.Duration
+	later map[string]error
+}
+
+func (c *catalog) set(fn func(*catalog)) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	fn(c)
 }
 
 func (s *server) tracks(ids []string) []source.Track {
@@ -76,7 +89,15 @@ func (s *server) Track(_ context.Context, id string) (source.Track, error) {
 	return source.Track{Library: s.lib.ID, ID: id, Title: id}, nil
 }
 func (s *server) StreamURL(_ context.Context, id string) (string, error) {
-	return s.url + "/" + id, nil
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lookups++
+	return s.url + "/" + id, cmp.Or(s.refuse, s.later[id])
+}
+func (s *server) StreamsWait(bool) time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.wait
 }
 func (s *server) Ping(context.Context) (source.ServerInfo, error)         { return source.ServerInfo{}, nil }
 func (s *server) SetFavorite(context.Context, string, string, bool) error { return nil }
@@ -204,7 +225,7 @@ func setup(t *testing.T, dir string, libCfg map[string]any, prep func(e *env)) *
 	require.NoError(t, err)
 	t.Cleanup(func() { c.Close() })
 	m.SetOffline(c)
-	c.limit = 1000
+	c.limit, c.pause = 1000, 0
 	e.c = c
 	return e
 }
@@ -795,4 +816,124 @@ func TestHasSaysWhenItDoesNotKnow(t *testing.T) {
 	has, known = e.c.Has(ctx, ref)
 	assert.False(t, has)
 	assert.True(t, known, "a row whose file is gone is a known absence")
+}
+
+// heldError is a request the service wants sent later.
+type heldError struct{ error }
+
+func (heldError) HeldFor() time.Duration { return time.Millisecond }
+func (e heldError) Unwrap() error        { return e.error }
+
+// A short wait the service asks for ends no download.
+func TestAHoldKeepsTheDownloadQueue(t *testing.T) {
+	e := setup(t, "", nil, nil)
+	e.setRules(t, album("A1"), album("A2"))
+	e.cat.set(func(c *catalog) { c.refuse = heldError{source.ErrRateLimited} })
+	e.c.Start()
+	e.c.Sync(context.Background(), e.lib, all)
+	require.Eventually(t, func() bool {
+		var n int
+		e.cat.set(func(c *catalog) { n = c.lookups })
+		return n >= 1
+	}, 5*time.Second, time.Millisecond)
+	e.cat.set(func(c *catalog) { c.refuse = nil })
+	require.Eventually(t, func() bool { return len(cached(t, e.c)) == 3 }, 10*time.Second, 10*time.Millisecond)
+}
+
+// A service that refuses the connection is asked for one track, not for every
+// track a rule holds. The others wait and go on by themselves.
+func TestDownloadsWaitOutARefusal(t *testing.T) {
+	e := setup(t, "", nil, nil)
+	e.c.poll = 5 * time.Millisecond
+	e.setRules(t, album("A1"), album("A2"))
+	e.cat.set(func(c *catalog) { c.refuse, c.wait = source.ErrBotCheck, time.Hour })
+	e.c.Start()
+	e.c.Sync(context.Background(), e.lib, all)
+	waiting := func() string {
+		st, err := e.c.Status(context.Background())
+		require.NoError(t, err)
+		return st.Waiting
+	}
+	require.Eventually(t, func() bool { return waiting() == source.ErrBotCheck.Code }, 5*time.Second, time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
+	e.cat.set(func(c *catalog) { assert.Equal(t, 1, c.lookups); c.refuse, c.wait = nil, 0 })
+	require.Eventually(t, func() bool { return len(cached(t, e.c)) == 3 }, 5*time.Second, 10*time.Millisecond)
+	assert.Empty(t, waiting())
+}
+
+// One that only waits for its turn holds nothing else up.
+func TestAnAgeRestrictedDownloadLetsTheOthersPass(t *testing.T) {
+	e := setup(t, "", nil, nil)
+	e.c.poll = 5 * time.Millisecond
+	e.setRules(t, album("A1"), album("A2"))
+	e.cat.set(func(c *catalog) {
+		c.wait = time.Hour
+		c.later = map[string]error{"a": heldError{source.ErrAgeRestricted}}
+	})
+	e.c.Start()
+	e.c.Sync(context.Background(), e.lib, all)
+	require.Eventually(t, func() bool { return len(cached(t, e.c)) == 2 }, 5*time.Second, 10*time.Millisecond)
+	e.cat.set(func(c *catalog) { c.wait, c.later = 0, nil })
+	require.Eventually(t, func() bool { return len(cached(t, e.c)) == 3 }, 5*time.Second, 10*time.Millisecond)
+}
+
+// A rule over many age-restricted tracks asks the service at a steady pace,
+// and each one given up isn't asked for again.
+func TestDownloadsFromAServiceWithAGateAreSpacedOut(t *testing.T) {
+	e := setup(t, "", nil, nil)
+	e.c.pause, e.c.poll = 60*time.Millisecond, 5*time.Millisecond
+	e.setRules(t, album("A1"), album("A2"))
+	e.cat.set(func(c *catalog) { c.refuse, c.wait = heldError{source.ErrAgeRestricted}, time.Hour })
+	start := time.Now()
+	e.c.Start()
+	e.c.Sync(context.Background(), e.lib, all)
+	require.Eventually(t, func() bool { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.lookups == 3 }, 5*time.Second, time.Millisecond)
+	assert.GreaterOrEqual(t, time.Since(start), 3*e.c.pause)
+	short, cancel := context.WithTimeout(context.Background(), time.Millisecond)
+	defer cancel()
+	assert.Error(t, e.m.Pacer(e.lib).Wait(short, 0), "other downloads from it wait too")
+
+	e.setRules(t)
+	e.c.Sync(context.Background(), e.lib, none)
+	_, waits := e.c.board.Waits(source.Ref{Library: e.lib, ID: "a"})
+	assert.False(t, waits, "what waited for the rules is forgotten")
+}
+
+type gaveUp struct{ source.CodeError }
+
+func (gaveUp) GivenUp() bool { return true }
+
+func TestRulesLeaveGivenUpTracksAlone(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, "", nil, nil)
+	e.setRules(t, album("A1"))
+	e.cat.set(func(c *catalog) { c.later = map[string]error{"a": gaveUp{source.ErrAgeNotConfirmed}} })
+	e.c.Start()
+	lookups := func() int { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.lookups }
+	idle := func() {
+		t.Helper()
+		require.Eventually(t, func() bool {
+			e.c.mu.Lock()
+			defer e.c.mu.Unlock()
+			return len(e.c.queued) == 0
+		}, 5*time.Second, time.Millisecond)
+	}
+	e.c.Sync(ctx, e.lib, all)
+	idle()
+	asked := lookups()
+	e.cat.set(func(c *catalog) { c.later = nil })
+	e.c.Sync(ctx, e.lib, all)
+	e.c.givenUp = map[source.Ref]bool{}
+	require.NoError(t, e.c.loadGivenUp(ctx)) // as a start does
+	e.c.Sync(ctx, e.lib, all)
+	idle()
+	require.Equal(t, asked, lookups())
+
+	ref := source.Ref{Library: e.lib, ID: "a"}
+	require.NoError(t, e.c.Keep(ctx, []source.Ref{ref}, true))
+	idle()
+	assert.Equal(t, asked+1, lookups(), "by hand")
+	e.c.giveUp(ctx, ref)
+	e.c.SignedIn(ctx, e.lib)
+	assert.Empty(t, e.c.givenUp)
 }

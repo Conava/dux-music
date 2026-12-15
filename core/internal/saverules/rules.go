@@ -47,11 +47,14 @@ type Rule struct {
 	// Name is the item's title when the rule was added, for display.
 	Name   string `json:"name,omitempty"`
 	Folder string `json:"folder"`
+	// Mount is where the share or drive that holds Folder is mounted, if it is
+	// on one.
+	Mount string `json:"mount,omitempty"`
 	// extra holds the saved fields this version doesn't know.
 	extra map[string]any
 }
 
-var ruleKeys = []string{"id", "library", "kind", "itemId", "name", "folder"}
+var ruleKeys = []string{"id", "library", "kind", "itemId", "name", "folder", "mount"}
 
 // saved is the rule as the file stores it, with its unknown fields.
 func (r Rule) saved() any {

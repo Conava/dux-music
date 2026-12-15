@@ -103,6 +103,9 @@ type Remote interface {
 	SetVolume(level float64)
 	// SetLoop mirrors repeat all: the remote starts over after the last item.
 	SetLoop(on bool)
+	// NextDue names the entry that starts within dueAhead, 0 for none: the
+	// remote asks again for its stream if it couldn't get it ahead.
+	NextDue(uid uint64)
 	Stop()
 }
 
@@ -119,6 +122,7 @@ func (p *Player) SetRemote(ctx context.Context, r Remote, resume bool) error {
 			p.active = false
 			p.volume = p.localVolume
 			if !resume {
+				p.tellDue()
 				p.publishStatus()
 				return nil
 			}
@@ -170,6 +174,7 @@ func (p *Player) RemoteUpdate(ctx context.Context, uid uint64, pos float64, paus
 		if uid != 0 && uid != p.queue.currentUID() {
 			p.queue.selectUID(uid)
 			if it, ok := p.queue.Current(); ok {
+				p.tellDue(it)
 				p.dur = it.Track.Duration
 			}
 			p.lastPos = -1
@@ -182,6 +187,7 @@ func (p *Player) RemoteUpdate(ctx context.Context, uid uint64, pos float64, paus
 		}
 		p.pos = max(pos, 0)
 		p.countPlay(p.pos)
+		p.lastCall()
 		if math.Abs(p.pos-p.lastPos) >= 1 {
 			p.publishPosition()
 		}
@@ -285,7 +291,7 @@ func (p *Player) crossfadeNext() bool {
 		return false
 	}
 	cur, ok := p.queue.Current()
-	next, more := p.queue.Peek()
+	next, more := p.queue.Upcoming()
 	if !ok || !more || next.UID == cur.UID {
 		return false
 	}
@@ -311,13 +317,16 @@ func (p *Player) crossfade() {
 		}
 		return
 	}
-	n := p.opts.Crossfade
+	n, end := p.opts.Crossfade, p.playEnd()
+	if p.pos < end-n-fadeLead || !p.crossfadeNext() {
+		return
+	}
+	next, _ := p.queue.Upcoming()
 	// A fade longer than half the next track would run into its own end.
-	if next, ok := p.queue.Peek(); ok && next.Track.Duration > 0 {
+	if next.Track.Duration > 0 {
 		n = min(n, next.Track.Duration/2)
 	}
-	end := p.playEnd()
-	if p.pos < end-n-fadeLead || !p.crossfadeNext() {
+	if p.pos < end-n-fadeLead {
 		return
 	}
 	// The fade-out has to reach mpv before it decodes that far.
@@ -325,7 +334,6 @@ func (p *Player) crossfade() {
 	if end-at < 1 {
 		return
 	}
-	next, _ := p.queue.Peek()
 	xf := &fade{uid: next.UID, at: at, length: end - at}
 	p.xf = xf
 	socket := p.cfg.Socket + ".2"
@@ -415,6 +423,7 @@ func (p *Player) startFade() {
 	p.beginPlay(xf.uid, 0)
 	p.heardPos = xf.start
 	if it, ok := p.queue.Current(); ok {
+		p.tellDue(it)
 		p.dur = it.Track.Duration
 	}
 	p.loaded = false

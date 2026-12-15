@@ -41,7 +41,7 @@ const (
 // Errors a call can return. None of them carries a cookie, header or URL.
 var (
 	ErrSignedOut   = errors.New("the YouTube Music session is signed out")
-	ErrRateLimited = errors.New("YouTube Music is limiting requests, try again later")
+	ErrRateLimited = source.ErrRateLimited
 )
 
 // HTTPError is a reply with an unexpected status.
@@ -50,6 +50,9 @@ type HTTPError struct{ Status int }
 func (e HTTPError) Error() string {
 	return "YouTube Music answered with status " + strconv.Itoa(e.Status)
 }
+
+// Temporary says that the same request can work later.
+func (e HTTPError) Temporary() bool { return e.Status >= http.StatusInternalServerError }
 
 // Auth says how a call uses the session.
 type Auth int
@@ -78,6 +81,8 @@ type Options struct {
 	// most once a minute and never unchanged. It runs on the caller's goroutine.
 	OnCookies func(header string)
 	HTTP      *http.Client
+	// Transport carries the requests when HTTP is nil; nil is Go's default.
+	Transport http.RoundTripper
 	UserAgent string
 }
 
@@ -141,7 +146,7 @@ func New(o Options) (*Client, error) {
 		c.base = strings.TrimRight(o.Base, "/")
 	}
 	if c.http == nil {
-		c.http = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		c.http = &http.Client{Transport: o.Transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
 	if c.opts.UserAgent == "" {
 		c.opts.UserAgent = userAgent
@@ -359,6 +364,9 @@ func (c *Client) once(ctx context.Context, endpoint string, payload []byte, sign
 		}
 		if ctx.Err() != nil {
 			return Node{}, 0, ctx.Err()
+		}
+		if errors.Is(err, ErrRateLimited) {
+			return Node{}, 0, ErrRateLimited // the transport kept it back after an earlier 429
 		}
 		return Node{}, 0, fmt.Errorf("couldn't reach YouTube Music: %w", err)
 	}

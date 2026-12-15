@@ -391,6 +391,10 @@ func handleBrowse(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		}
 		size, _ := Int(p, "size", 0)
 		path, err := c.Cover(ctx, Str(p, "id"), size)
+		if errors.Is(err, source.ErrNoCover) {
+			w.Respond(req.ID, map[string]string{"path": "", "color": ""})
+			return
+		}
 		if err != nil {
 			w.RespondError(req.ID, err.Error())
 			return

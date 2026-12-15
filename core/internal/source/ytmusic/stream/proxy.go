@@ -11,10 +11,13 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Conava/dux-player/core/internal/source"
 )
 
 const (
@@ -41,14 +44,15 @@ type Proxy struct {
 	addr   string
 	token  string
 	closed bool
+	// due are the videos that play now or very soon.
+	due    []string
 	wg     sync.WaitGroup
 	cancel context.CancelFunc
 }
 
 // NewProxy returns a proxy over r. It listens once the first URL is asked for.
 func NewProxy(r *Resolver) *Proxy {
-	up := *r.http
-	return &Proxy{r: r, sem: make(chan struct{}, maxUpstream), up: &up}
+	return &Proxy{r: r, sem: make(chan struct{}, maxUpstream), up: r.http}
 }
 
 // URL resolves the video, so a refused stream fails at play time, and returns
@@ -62,7 +66,46 @@ func (p *Proxy) URL(ctx context.Context, videoID string, prefer Prefer) (string,
 	if err != nil {
 		return "", err
 	}
-	return "http://" + addr + "/" + token + "/" + videoID + "." + f.Container + "?p=" + prefer.String(), nil
+	u := "http://" + addr + "/" + token + "/" + videoID + "." + f.Container + "?p=" + prefer.String()
+	switch source.UrgencyOf(ctx) {
+	case source.Queued, source.Due:
+		u += "&for=" + forPlayer
+	case source.Download:
+		u += "&for=" + forDownload
+	}
+	return u, nil
+}
+
+// Whom a URL is for, as its requests resolve the video again.
+const (
+	forPlayer   = "player"
+	forDownload = "download"
+)
+
+// SetDue names the videos that play now or very soon.
+func (p *Proxy) SetDue(videoIDs []string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.due = slices.Clone(videoIDs)
+}
+
+// resolve looks a video up for a request. The player opens the next track's
+// URL long before it plays, so its requests are due only for the videos named
+// to SetDue.
+func (p *Proxy) resolve(ctx context.Context, videoID string, prefer Prefer, whom string) (Format, error) {
+	urgency := source.Background
+	switch whom {
+	case forDownload:
+		urgency = source.Download
+	case forPlayer:
+		urgency = source.Queued
+		p.mu.Lock()
+		if slices.Contains(p.due, videoID) {
+			urgency = source.Due
+		}
+		p.mu.Unlock()
+	}
+	return p.r.Resolve(source.WithUrgency(ctx, urgency), videoID, prefer)
 }
 
 func (p *Proxy) listen() (addr, token string, err error) {
@@ -97,18 +140,19 @@ func (p *Proxy) listen() (addr, token string, err error) {
 	return p.addr, p.token, nil
 }
 
-// Close stops the listener and the requests in flight.
+// Close stops the listener, the requests in flight and the Resolver.
 func (p *Proxy) Close() error {
 	p.mu.Lock()
 	p.closed = true
 	srv, cancel := p.srv, p.cancel
 	p.mu.Unlock()
-	if srv == nil {
-		return nil
+	var err error
+	if srv != nil {
+		cancel()
+		err = srv.Close()
+		p.wg.Wait()
 	}
-	cancel()
-	err := srv.Close()
-	p.wg.Wait()
+	p.r.Close()
 	return err
 }
 
@@ -123,7 +167,8 @@ func (p *Proxy) handle(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	f, err := p.r.Resolve(req.Context(), id, prefer)
+	ctx, whom := req.Context(), req.URL.Query().Get("for")
+	f, err := p.resolve(ctx, id, prefer, whom)
 	if err != nil {
 		http.Error(w, "couldn't resolve the stream", http.StatusBadGateway)
 		return
@@ -147,7 +192,7 @@ func (p *Proxy) handle(w http.ResponseWriter, req *http.Request) {
 		w.WriteHeader(status)
 		return
 	}
-	p.stream(w, req.Context(), id, prefer, f, lo, hi, status)
+	p.stream(w, ctx, id, prefer, whom, f, lo, hi, status)
 }
 
 // route checks the Host header (against DNS rebinding) and the token, and
@@ -226,56 +271,89 @@ func parseRange(h string, size int64) (lo, hi int64, partial, ok bool) {
 	return start, end, true, true
 }
 
-// stream copies bytes lo to hi from upstream in chunks. An expired URL is
-// resolved again once. After the headers are out a failure aborts the
-// connection, so the client sees a short body instead of a wrong one.
-func (p *Proxy) stream(w http.ResponseWriter, ctx context.Context, id string, prefer Prefer, f Format, lo, hi int64, status int) {
-	rc := http.NewResponseController(w)
-	wrote, refreshed := false, false
-	fail := func() {
-		if !wrote {
+// stream copies bytes lo to hi from upstream in chunks. A chunk that is
+// refused, because the URL expired or the network changed, or that breaks off
+// is asked for again, once without progress. After the headers are out a
+// failure aborts the connection, so the client sees a short body instead of a
+// wrong one.
+func (p *Proxy) stream(w http.ResponseWriter, ctx context.Context, id string, prefer Prefer, whom string, f Format, lo, hi int64, status int) {
+	client := &clientWriter{w: w, rc: http.NewResponseController(w), status: status}
+	again := false
+	for pos := lo; pos <= hi; {
+		n, err := p.chunk(ctx, f, pos, min(pos+chunkSize-1, hi), client)
+		if pos += n; n > 0 {
+			again = false
+		}
+		if err == nil {
+			continue
+		}
+		if client.gone {
+			panic(http.ErrAbortHandler)
+		}
+		var nf Format
+		retry := !again && ctx.Err() == nil && !errors.Is(err, errUpstream)
+		if retry {
+			again = true
+			if errors.Is(err, errExpired) {
+				p.r.forget(id, prefer, f.URL)
+			}
+			nf, err = p.resolve(ctx, id, prefer, whom)
+			retry = err == nil && nf.Length == f.Length && nf.Container == f.Container
+		}
+		switch {
+		case retry:
+			f = nf
+		case client.started:
+			panic(http.ErrAbortHandler)
+		default:
 			http.Error(w, "upstream refused the stream", http.StatusBadGateway)
 			return
 		}
-		panic(http.ErrAbortHandler)
 	}
-	for pos := lo; pos <= hi; {
-		end := min(pos+chunkSize-1, hi)
-		resp, done, err := p.fetch(ctx, f, pos, end)
-		if err != nil {
-			fail()
-			return
-		}
-		if resp.StatusCode == http.StatusForbidden && !refreshed {
-			done()
-			refreshed = true
-			nf, rerr := p.r.refresh(ctx, id, prefer)
-			if rerr != nil || nf.Length != f.Length {
-				fail()
-				return
-			}
-			f = nf
-			continue
-		}
-		want := end - pos + 1
-		if (resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent) ||
-			(resp.ContentLength >= 0 && resp.ContentLength != want) {
-			done()
-			fail()
-			return
-		}
-		if !wrote {
-			w.WriteHeader(status)
-			wrote = true
-		}
-		_ = rc.SetWriteDeadline(time.Now().Add(clientWriteTimeout))
-		n, cerr := io.CopyN(w, resp.Body, want)
-		done()
-		if cerr != nil || n != want {
-			panic(http.ErrAbortHandler)
-		}
-		pos = end + 1
+}
+
+// Failed chunks that aren't the connection's fault.
+var (
+	errExpired  = errors.New("the media URL no longer works")
+	errUpstream = errors.New("the media server's answer doesn't fit")
+)
+
+// chunk copies bytes lo to hi to the client and returns how many it got.
+func (p *Proxy) chunk(ctx context.Context, f Format, lo, hi int64, client *clientWriter) (int64, error) {
+	resp, done, err := p.fetch(ctx, f, lo, hi)
+	if err != nil {
+		return 0, err
 	}
+	defer done()
+	want := hi - lo + 1
+	switch {
+	case resp.StatusCode == http.StatusForbidden:
+		return 0, errExpired
+	case resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent,
+		resp.ContentLength >= 0 && resp.ContentLength != want:
+		return 0, errUpstream
+	}
+	return io.CopyN(client, resp.Body, want)
+}
+
+// clientWriter sends the headers with the first byte and knows when the
+// client has left.
+type clientWriter struct {
+	w             http.ResponseWriter
+	rc            *http.ResponseController
+	status        int
+	started, gone bool
+}
+
+func (c *clientWriter) Write(b []byte) (int, error) {
+	if !c.started {
+		c.started = true
+		c.w.WriteHeader(c.status)
+	}
+	_ = c.rc.SetWriteDeadline(time.Now().Add(clientWriteTimeout))
+	n, err := c.w.Write(b)
+	c.gone = c.gone || err != nil
+	return n, err
 }
 
 // fetch asks upstream for one chunk. done ends it: closes the body and frees

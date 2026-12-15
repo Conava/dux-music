@@ -36,6 +36,9 @@ func (c *Cache) Keep(ctx context.Context, refs []source.Ref, keep bool) error {
 		if _, err := c.lift(ctx, refs); err != nil {
 			return err
 		}
+		if err := c.tryAgain(ctx, refs); err != nil {
+			return err
+		}
 	}
 	// room may have been made or the copy may fit now; evict marks it full again
 	c.mu.Lock()

@@ -30,6 +30,7 @@ func TestComponentIsSafeInsideAFolder(t *testing.T) {
 		{"parent path", "../../etc", "x", "_.._etc"},
 		{"empty", "  ", "x", "x"},
 		{"trailing space", "name  ", "x", "name"},
+		{"refused by SMB and FAT", `Who? What: "A*B" <C|D>`, "x", "Who_ What_ _A_B_ _C_D_"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := component(tc.in, tc.fallback, 200)
@@ -54,6 +55,8 @@ func TestTargetNamesFollowTheTrack(t *testing.T) {
 	}{
 		{"full", source.Track{Title: "Song", Artist: "Band", Album: "Record", TrackNo: 3}, "Band/Record/03 Song.opus"},
 		{"album artist wins", source.Track{Title: "Song", Artist: "Band feat. X", AlbumArtist: "Band", Album: "Record", TrackNo: 12}, "Band/Record/12 Song.opus"},
+		{"dots at the end", source.Track{Title: "Wait...", Artist: "R.E.M.", Album: "Where? . ", TrackNo: 1}, "R.E.M_/Where__/01 Wait....opus"},
+		{"a long name cut before a dot", source.Track{Title: "S", Artist: strings.Repeat("a", 199) + ".b"}, strings.Repeat("a", 199) + "_/Singles/S.opus"},
 		{"no album", source.Track{Title: "Song", Artist: "Band"}, "Band/Singles/Song.opus"},
 		{"no artist", source.Track{Title: "Song", Album: "Record", TrackNo: 1}, "Unknown artist/Record/01 Song.opus"},
 		{"no title", source.Track{ID: "abc", Artist: "Band", Album: "Record"}, "Band/Record/abc.opus"},

@@ -15,12 +15,13 @@ import (
 // maxComponent caps one file or folder name, well under the usual 255 bytes.
 const maxComponent = 200
 
-// component turns server text into one safe path element: no separators or
-// control characters, no leading dots, at most max bytes cut on a rune
-// boundary. fallback stands in for an empty result.
+// component turns server text into one safe path element: no separators, no
+// control characters nor any that SMB, FAT and exFAT refuse, no leading dots,
+// at most max bytes cut on a rune boundary. fallback stands in for an empty
+// result.
 func component(s, fallback string, max int) string {
 	s = strings.Map(func(r rune) rune {
-		if r == '/' || r == '\\' || unicode.IsControl(r) {
+		if strings.ContainsRune(`/\:*?"<>|`, r) || unicode.IsControl(r) {
 			return '_'
 		}
 		return r
@@ -33,6 +34,17 @@ func component(s, fallback string, max int) string {
 	s = strings.TrimSpace(s)
 	if s == "" || s == "." || s == ".." {
 		return fallback
+	}
+	return s
+}
+
+// folderName is a component for a folder: Windows and the filesystems made for
+// it don't keep a dot or space at the end of a name. A file's name ends with
+// its extension.
+func folderName(s, fallback string) string {
+	s = component(s, fallback, maxComponent)
+	if cut := strings.TrimRight(s, ". "); cut != s {
+		return cut + "_"
 	}
 	return s
 }
@@ -52,8 +64,8 @@ func targetParts(t source.Track, ext string) []string {
 		title = fmt.Sprintf("%02d %s", t.TrackNo, title)
 	}
 	return []string{
-		component(artist, "Unknown artist", maxComponent),
-		component(t.Album, "Singles", maxComponent),
+		folderName(artist, "Unknown artist"),
+		folderName(t.Album, "Singles"),
 		component(title, "Track", maxComponent-len(ext)) + ext,
 	}
 }

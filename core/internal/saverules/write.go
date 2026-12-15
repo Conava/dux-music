@@ -5,16 +5,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
 	"go.senan.xyz/taglib"
+	"golang.org/x/sys/unix"
 
 	"github.com/Conava/dux-player/core/internal/remux"
 	"github.com/Conava/dux-player/core/internal/source"
@@ -29,7 +32,11 @@ const (
 	stallTimeout = 30 * time.Second
 )
 
-var errStalled = errors.New("the server stopped sending the file")
+var (
+	errStalled = errors.New("the server stopped sending the file")
+	// errBroken marks a download that the connection broke off.
+	errBroken = errors.New("the download broke off")
+)
 
 // stallReader moves the stall deadline on with every read that brings data.
 type stallReader struct {
@@ -42,6 +49,20 @@ func (s stallReader) Read(p []byte) (int, error) {
 	n, err := s.r.Read(p)
 	if n > 0 {
 		s.timer.Reset(s.after)
+	}
+	return n, err
+}
+
+// readError remembers how reading ended, to tell it from a failed write.
+type readError struct {
+	r   io.Reader
+	err error
+}
+
+func (e *readError) Read(p []byte) (int, error) {
+	n, err := e.r.Read(p)
+	if err != nil && err != io.EOF {
+		e.err = err
 	}
 	return n, err
 }
@@ -70,49 +91,75 @@ func remuxFor(format, container string) (remuxIt bool, err error) {
 	return false, fmt.Errorf("the source gave a %s stream for %s files", container, format)
 }
 
-// writeTrack saves one track below folder and returns the file's path. Every
-// failure leaves nothing behind but the folders it needed.
-func (r *Runner) writeTrack(ctx context.Context, folder, format string, t source.Track) (string, error) {
+// writeTrack saves one track below folder. It is made ready in the app's own
+// work folder, so the target, which may be a slow share that a music server
+// watches, sees one hidden file grow and then get its name. Every failure
+// leaves nothing behind but the folders it needed.
+func (r *Runner) writeTrack(ctx context.Context, j job, format string) (err error) {
+	t, folder := j.track, j.folder
 	src, err := r.cfg.Libraries.Get(t.Library)
 	if err != nil {
-		return "", err
+		return err
 	}
 	fs, ok := src.(source.FormatStream)
 	if !ok {
-		return "", errors.New("the library can't save files")
+		return errors.New("the library can't save files")
 	}
+	if err := checkFolder(folder, j.mount); err != nil {
+		return err
+	}
+	pacer := r.cfg.Libraries.Pacer(t.Library)
+	if err := pacer.Wait(ctx, r.pause); err != nil {
+		return err
+	}
+	defer func() { pacer.Done(r.pause, err) }()
 	streamURL, container, err := fs.FormatStreamURL(ctx, t.ID, format)
 	if err != nil {
-		return "", err
+		return err
 	}
 	needRemux, err := remuxFor(format, container)
 	if err != nil {
-		return "", err
+		return err
+	}
+	// Only now: a track whose turn hasn't come asks for no album.
+	switch full, err := r.complete(ctx, src, t); {
+	case err == nil:
+		t = full
+	case errors.Is(err, errAlbum) && j.hand && j.album >= maxAlbumTries:
+		log.Warnf("save: %s:%s without its place in the album: %v", t.Library, t.ID, err)
+	default:
+		return err
 	}
 	ext := extension(format)
 	parts := targetParts(t, ext)
 	if !within(folder, filepath.Join(append([]string{folder}, parts...)...)) {
-		return "", errors.New("the track's name points outside the folder")
+		return errors.New("the track's name points outside the folder")
 	}
-	dir := filepath.Join(append([]string{folder}, parts[:2]...)...)
-	cleanup, err := makeDirs(folder, parts[:2])
-	if err != nil {
-		return "", err
+	ready, err := r.prepare(ctx, src, streamURL, format, needRemux, t)
+	if folderCode(err) == codeFolderFull {
+		return &folderError{codeFolderFull, folderWait, err} // the app's own disk is
 	}
-	out, err := os.CreateTemp(dir, ".dplayer-*"+ext)
 	if err != nil {
-		cleanup()
+		return err
+	}
+	defer os.Remove(ready)
+	return r.place(ctx, ready, folder, format, parts, t.Ref())
+}
+
+// prepare downloads, converts and tags the track in the work folder.
+func (r *Runner) prepare(ctx context.Context, src source.Source, streamURL, format string, needRemux bool, t source.Track) (path string, err error) {
+	out, err := os.CreateTemp(r.workDir, "*"+extension(format))
+	if err != nil {
 		return "", err
 	}
 	defer func() {
-		if out != nil {
+		if err != nil {
 			out.Close()
-			os.Remove(out.Name())
-			cleanup()
+			_ = os.Remove(out.Name())
 		}
 	}()
 	if needRemux {
-		raw, err := os.CreateTemp(dir, ".dplayer-*.dl")
+		raw, err := os.CreateTemp(r.workDir, "*.dl")
 		if err != nil {
 			return "", err
 		}
@@ -133,18 +180,88 @@ func (r *Runner) writeTrack(ctx context.Context, folder, format string, t source
 	if err := out.Close(); err != nil {
 		return "", err
 	}
-	if err := r.tag(ctx, src, out.Name(), t); err != nil {
-		return "", err
-	}
-	if err := os.Chmod(out.Name(), 0o644); err != nil {
-		return "", err
-	}
-	final, err := publish(out.Name(), folder, parts)
+	return out.Name(), r.tag(ctx, src, out.Name(), t)
+}
+
+// place copies the finished file next to its name in folder, hidden and whole
+// on disk before it gets that name.
+func (r *Runner) place(ctx context.Context, ready, folder, format string, parts []string, ref source.Ref) (err error) {
+	dir := filepath.Join(append([]string{folder}, parts[:len(parts)-1]...)...)
+	cleanup, err := makeDirs(folder, parts[:len(parts)-1])
 	if err != nil {
-		return "", err
+		return writeFailed(folder, err)
 	}
-	out = nil
-	return final, nil
+	// Hidden and of no known type, so that no music server reads it.
+	tmp, err := os.CreateTemp(dir, ".dplayer-*.part")
+	if err != nil {
+		cleanup()
+		return writeFailed(folder, err)
+	}
+	defer func() {
+		rerr := os.Remove(tmp.Name())
+		if _, serr := os.Stat(folder); serr != nil || rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+			r.unsettled = true // the share is gone; what is left there is seen to once it is back
+			return
+		}
+		r.exec("DELETE FROM writing WHERE tmp = ?", tmp.Name())
+		if err != nil {
+			cleanup()
+		}
+	}()
+	if _, err := r.db.ExecContext(ctx, "INSERT OR REPLACE INTO writing (tmp, folder, library, track, format) VALUES (?, ?, ?, ?, ?)",
+		tmp.Name(), folder, ref.Library, ref.ID, format); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := copyFile(ctx, tmp, ready); err != nil {
+		return writeFailed(folder, err)
+	}
+	final, err := r.publish(ctx, tmp.Name(), folder, parts)
+	if err != nil {
+		return writeFailed(folder, err)
+	}
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		d.Close()
+	}
+	// The file is there: that has to be on record even when the app quits now.
+	_, err = r.db.ExecContext(context.WithoutCancel(ctx), insertSaved, folder, ref.Library, ref.ID, final, format, time.Now().Unix())
+	if err != nil {
+		_ = os.Remove(final)
+	}
+	return err
+}
+
+// copyFile fills dst from the file at path, readable for others, and closes it.
+func copyFile(ctx context.Context, dst *os.File, path string) error {
+	src, err := os.Open(path)
+	if err != nil {
+		dst.Close()
+		return err
+	}
+	defer src.Close()
+	_, err = io.Copy(dst, ctxReader{ctx, src})
+	if err == nil {
+		// Some shares have no file modes.
+		_ = dst.Chmod(0o644)
+		err = dst.Sync()
+	}
+	if cerr := dst.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+type ctxReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (c ctxReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
 }
 
 func remuxInto(format string, dst, src *os.File) error {
@@ -182,9 +299,9 @@ func within(root, p string) bool {
 	return err == nil && !filepath.IsAbs(rel) && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// publish moves the finished temp file to its name below root without
-// replacing a file that is already there.
-func publish(tmp, root string, parts []string) (string, error) {
+// publish gives the finished hidden file its name below root without replacing
+// a file that is already there.
+func (r *Runner) publish(ctx context.Context, tmp, root string, parts []string) (string, error) {
 	for range 50 {
 		final, err := freeName(root, parts)
 		if err != nil {
@@ -193,23 +310,109 @@ func publish(tmp, root string, parts []string) (string, error) {
 		if !within(root, final) {
 			return "", errors.New("the track's name points outside the folder")
 		}
-		err = os.Link(tmp, final)
-		switch {
-		case err == nil:
-			_ = os.Remove(tmp)
-			return final, nil
-		case errors.Is(err, os.ErrExist):
-			continue
-		}
-		// The folder's filesystem has no hard links (FAT, some network
-		// shares): rename, which the free-name check just made safe enough.
-		if err := os.Rename(tmp, final); err != nil {
+		if _, err := r.db.ExecContext(ctx, "UPDATE writing SET path = ? WHERE tmp = ?", final, tmp); err != nil {
 			return "", err
 		}
-		return final, nil
+		err = moveNew(tmp, final)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		return final, err
 	}
 	return "", errors.New("couldn't find a free file name")
 }
+
+// moveNew renames tmp to final in one step, and fails with os.ErrExist when
+// there is such a file.
+func moveNew(tmp, final string) error {
+	err := unix.Renameat2(unix.AT_FDCWD, tmp, unix.AT_FDCWD, final, unix.RENAME_NOREPLACE)
+	if err == nil || errors.Is(err, os.ErrExist) {
+		return err
+	}
+	// Older kernels and most shares can't do that; a link can't replace a file
+	// either.
+	err = os.Link(tmp, final)
+	if err == nil || errors.Is(err, os.ErrExist) {
+		return err
+	}
+	// Nor has every filesystem links (FAT, SMB): the name was free just now.
+	return os.Rename(tmp, final)
+}
+
+// complete fills in what a track from a search, a playlist or a mix lacks for
+// its place in an album: a music server sorts by it.
+func (r *Runner) complete(ctx context.Context, src source.Source, t source.Track) (source.Track, error) {
+	if t.AlbumID == "" || t.TrackNo > 0 && t.AlbumArtist != "" && t.Year > 0 {
+		return t, nil
+	}
+	ref := source.Ref{Library: t.Library, ID: t.AlbumID}
+	album, ok := r.albums[ref]
+	if !ok {
+		var err error
+		if c, online := src.(interface {
+			CatalogAlbum(ctx context.Context, id string) (source.Album, error)
+		}); online {
+			album, err = c.CatalogAlbum(ctx, t.AlbumID)
+		} else if b, berr := r.cfg.Libraries.Browser(ctx, t.Library); berr == nil {
+			album, err = b.Album(ctx, t.AlbumID)
+		}
+		switch {
+		case ctx.Err() != nil:
+			return t, ctx.Err()
+		case errors.Is(err, source.ErrRateLimited), errors.Is(err, source.ErrNoConnection):
+			return t, err
+		case passes(err):
+			return t, fmt.Errorf("%w: %w", errAlbum, err)
+		case err != nil:
+			log.Infof("save: album of %s:%s: %v", t.Library, t.ID, err)
+			return t, nil
+		}
+		if len(r.albums) >= maxAlbums {
+			clear(r.albums)
+		}
+		r.albums[ref] = album
+	}
+	fill := func(dst *string, v string) {
+		if *dst == "" {
+			*dst = v
+		}
+	}
+	fill(&t.Album, album.Name)
+	fill(&t.AlbumArtist, album.Artist)
+	if t.Year == 0 {
+		t.Year = album.Year
+	}
+	// The song may be in the album as another recording, so its title counts too.
+	i := slices.IndexFunc(album.Tracks, func(a source.Track) bool { return a.ID == t.ID })
+	if i < 0 {
+		i = slices.IndexFunc(album.Tracks, func(a source.Track) bool { return strings.EqualFold(a.Title, t.Title) })
+	}
+	if i < 0 {
+		return t, nil
+	}
+	a := album.Tracks[i]
+	if t.TrackNo == 0 {
+		t.TrackNo, t.DiscNo = a.TrackNo, a.DiscNo
+	}
+	fill(&t.Genre, a.Genre)
+	fill(&t.CoverID, a.CoverID)
+	return t, nil
+}
+
+// errAlbum is an album that couldn't be read for now.
+var errAlbum = errors.New("couldn't read the track's album")
+
+// passes says whether a failed request can work later: it took too long, the
+// server had a fault, or the user has to sign in again first.
+func passes(err error) bool {
+	var temporary interface{ Temporary() bool }
+	var network net.Error
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, source.ErrTimedOut) || errors.Is(err, source.ErrSignInNeeded) ||
+		errors.As(err, &network) || errors.As(err, &temporary) && temporary.Temporary()
+}
+
+// maxAlbums bounds the albums a run remembers.
+const maxAlbums = 200
 
 // tag writes the track's tags and cover into the file.
 func (r *Runner) tag(ctx context.Context, src source.Source, path string, t source.Track) error {
@@ -220,6 +423,12 @@ func (r *Runner) tag(ctx context.Context, src source.Source, path string, t sour
 		}
 	}
 	set(taglib.Artist, t.Artist)
+	// "A, B" is one name to a music server; this says that it is two.
+	if len(t.Artists) > 1 {
+		for _, a := range t.Artists {
+			tags[taglib.Artists] = append(tags[taglib.Artists], a.Name)
+		}
+	}
 	set(taglib.Album, t.Album)
 	set(taglib.AlbumArtist, t.AlbumArtist)
 	set(taglib.Genre, t.Genre)
@@ -256,6 +465,9 @@ func cover(ctx context.Context, src source.Source, t source.Track) []byte {
 		return nil
 	}
 	path, err := ca.Cover(ctx, t.CoverID, coverSize)
+	if errors.Is(err, source.ErrNoCover) {
+		return nil
+	}
 	if err != nil {
 		log.Warnf("save: cover of %s:%s: %v", t.Library, t.ID, err)
 		return nil
@@ -298,21 +510,28 @@ func (r *Runner) download(ctx context.Context, streamURL string, dst *os.File) e
 		if errors.Is(context.Cause(ctx), errStalled) {
 			err = errStalled
 		}
-		return err
+		return fmt.Errorf("%w: %w", errBroken, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("the server answered %s", resp.Status)
+		err := fmt.Errorf("the server answered %s", resp.Status)
+		if resp.StatusCode == http.StatusBadGateway || resp.StatusCode == http.StatusServiceUnavailable {
+			return fmt.Errorf("%w: %w", errBroken, err)
+		}
+		return err
 	}
 	if resp.ContentLength > maxFileBytes {
 		return errors.New("the file is too large to save")
 	}
-	n, err := io.Copy(dst, io.LimitReader(stallReader{resp.Body, timer, r.stall}, maxFileBytes+1))
+	body := &readError{r: stallReader{resp.Body, timer, r.stall}}
+	n, err := io.Copy(dst, io.LimitReader(body, maxFileBytes+1))
 	switch {
 	case err != nil && errors.Is(context.Cause(ctx), errStalled):
-		return errStalled
+		return fmt.Errorf("%w: %w", errBroken, errStalled)
+	case body.err != nil:
+		return fmt.Errorf("%w: %w", errBroken, body.err)
 	case err != nil:
-		return err
+		return err // of the disk
 	case n > maxFileBytes:
 		return errors.New("the file is too large to save")
 	case n == 0:

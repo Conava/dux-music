@@ -214,6 +214,9 @@ func fakeYtDlp(t *testing.T, body string) string {
 	return p
 }
 
+// signInWall refuses the native path for a reason that says nothing about the connection.
+const signInWall = `{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Please sign in"}}`
+
 const botCheck = `{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm you're not a bot"}}`
 
 // blockedYT is a service whose player endpoint refuses, so the native path fails.
@@ -226,6 +229,7 @@ func blockedYT(t *testing.T) *fakeYT {
 
 func TestResolveWithoutYtDlpAsksForIt(t *testing.T) {
 	f := blockedYT(t)
+	f.set(func(f *fakeYT) { f.playerBody = signInWall })
 	_, err := New(Options{Base: f.URL}).Resolve(t.Context(), testVideoID, PreferOpus)
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, source.ErrNeedsYtDlp), err.Error())
@@ -257,6 +261,7 @@ EOF`, args, f.mediaURL(251), len(f.data)))
 
 func TestResolveYtDlpFailuresAreCodedAndBounded(t *testing.T) {
 	f := blockedYT(t)
+	f.set(func(f *fakeYT) { f.playerBody = signInWall })
 	tests := []struct {
 		name        string
 		script      string

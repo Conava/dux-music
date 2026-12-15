@@ -21,6 +21,9 @@ type Item struct {
 	Auto bool `json:"auto,omitempty"`
 	// Next marks an item put in with Play next that hasn't been played past.
 	Next bool `json:"next,omitempty"`
+	// behind marks an item the user put after the end of the played list,
+	// which may still be filling up.
+	behind bool
 }
 
 // Origin says what the queue was started from, for "Continue listening".
@@ -54,8 +57,23 @@ type Queue struct {
 	// albums makes turning shuffle on, and feeds, keep whole albums in track
 	// order. Shuffling one list by its own button stays by track.
 	albums bool
+	// removed keeps, by track, whether an item that was taken out was behind
+	// the played list, so that putting it back restores that as well.
+	removed map[source.Ref]bool
 	// skip, when set, says which items can't play now; Peek passes them.
 	skip func(Item) bool
+	// held, when set, says which items are out of reach for now: Peek passes
+	// them too as long as another one can play.
+	held func(Item) bool
+	// version changes with the queue, stamp with what skip and held answer.
+	version uint64
+	stamp   func() uint64
+	// last is the result of the last Peek and what it was made for.
+	last struct {
+		version, stamp uint64
+		index          int
+		ok             bool
+	}
 }
 
 func NewQueue() *Queue { return &Queue{cur: -1, repeat: RepeatOff} }
@@ -64,6 +82,10 @@ func newQueue(r Resolver) *Queue {
 	q := NewQueue()
 	if a, ok := r.(Availability); ok {
 		q.skip = func(it Item) bool { return a.Skip(it.Track.Ref()) }
+	}
+	if h, ok := r.(StreamHolder); ok {
+		q.held = func(it Item) bool { return h.Held(it.Track.Ref()) }
+		q.stamp = h.Stamp
 	}
 	return q
 }
@@ -80,6 +102,7 @@ func (q *Queue) wrap(tracks []source.Track) []Item {
 // Replace swaps the whole queue, selects start and shuffles around it when
 // shuffle is on.
 func (q *Queue) Replace(tracks []source.Track, start int, origin Origin) {
+	q.version++
 	q.items = q.wrap(tracks)
 	q.cur = -1
 	if start >= 0 && start < len(q.items) {
@@ -87,6 +110,7 @@ func (q *Queue) Replace(tracks []source.Track, start int, origin Origin) {
 	}
 	q.origin = origin
 	q.orig = nil
+	q.removed = nil
 	if q.shuffle {
 		q.reshuffle(false)
 	}
@@ -128,6 +152,11 @@ func (q *Queue) add(tracks []source.Track, next, byHand bool) {
 		}
 	}
 	q.insert(tracks, at, oat, next, byHand)
+	if byHand && !next {
+		for i := range q.items[at:] {
+			q.items[at+i].behind = true
+		}
+	}
 }
 
 // Insert puts tracks the user picked at index at, clamped to the queue; the
@@ -141,11 +170,29 @@ func (q *Queue) Insert(tracks []source.Track, at int) {
 			oat = i
 		}
 	}
+	// At the very end it is behind the list, as with Add, and so it is among
+	// others that are.
+	behind := at == len(q.items) || q.items[at].behind
 	q.insert(tracks, at, oat, false, true)
+	for i := at; i < at+len(tracks); i++ {
+		ref := q.items[i].Track.Ref()
+		was, ok := q.removed[ref]
+		q.items[i].behind = ok && was || !ok && behind
+		delete(q.removed, ref)
+	}
+}
+
+// noteRemoved remembers where an item stood that is about to go.
+func (q *Queue) noteRemoved(it Item) {
+	if q.removed == nil {
+		q.removed = map[source.Ref]bool{}
+	}
+	q.removed[it.Track.Ref()] = it.behind
 }
 
 // insert puts tracks at items index at and, while shuffled, at orig index oat.
 func (q *Queue) insert(tracks []source.Track, at, oat int, next, byHand bool) {
+	q.version++
 	items := q.wrap(tracks)
 	for i := range items {
 		items[i].Added = byHand
@@ -173,29 +220,33 @@ func (q *Queue) isNext(uid uint64) bool {
 }
 
 // Grow puts tracks of the list being played that weren't there yet in place:
-// before ahead of the current item, after at the end. While shuffled they
-// land at random places after the current item and keep their list place in
-// the unshuffled order, past the Play next run. Not an edit, and not added
-// by hand.
+// before ahead of the current item, after at the end but for what the user
+// added there meanwhile. While shuffled they land at random places after the
+// current item and keep their list place in the unshuffled order, past the
+// Play next run. Not an edit, and not added by hand.
 func (q *Queue) Grow(before, after []source.Track) {
+	q.version++
 	if q.orig != nil {
 		pre, post := q.wrap(before), q.wrap(after)
-		orig := make([]uint64, 0, len(pre)+len(q.orig)+len(post))
-		for _, it := range pre {
-			orig = append(orig, it.UID)
+		uids := func(items []Item) []uint64 {
+			out := make([]uint64, len(items))
+			for i, it := range items {
+				out[i] = it.UID
+			}
+			return out
 		}
-		orig = append(orig, q.orig...)
-		for _, it := range post {
-			orig = append(orig, it.UID)
-		}
-		q.orig = orig
+		end := q.listEnd()
+		mine := uids(q.items[end:])
+		list := slices.DeleteFunc(slices.Clone(q.orig), func(u uint64) bool { return slices.Contains(mine, u) })
+		q.orig = slices.Concat(uids(pre), list, uids(post), mine)
 		// Past the Play next run, which stays right after the current item.
 		first := q.cur + 1
 		for first < len(q.items) && q.items[first].Next {
 			first++
 		}
 		for _, it := range append(pre, post...) {
-			q.items = insertAt(q.items, first+rand.IntN(len(q.items)-first+1), it)
+			q.items = insertAt(q.items, first+rand.IntN(max(end-first, 0)+1), it)
+			end++
 		}
 		if q.cur < 0 && len(q.items) > 0 {
 			q.cur = 0
@@ -208,8 +259,18 @@ func (q *Queue) Grow(before, after []source.Track) {
 	if q.cur >= 0 {
 		q.cur += len(items)
 	}
-	q.add(after, false, false)
+	q.insert(after, q.listEnd(), len(q.orig), false, false)
 	q.origin.Modified = modified
+}
+
+// listEnd is where the played list ends: the tracks the user put behind it
+// come after.
+func (q *Queue) listEnd() int {
+	end := len(q.items)
+	for end > q.cur+1 && q.items[end-1].behind {
+		end--
+	}
+	return end
 }
 
 // Extend appends tracks the way a growing shuffle does: not an edit, so the
@@ -232,12 +293,14 @@ func (q *Queue) ExtendAuto(tracks []source.Track) {
 // Remove drops item i and reports whether it was the current one. The
 // following item then becomes current; past the end, the last one.
 func (q *Queue) Remove(i int) (bool, error) {
+	q.version++
 	if i < 0 || i >= len(q.items) {
 		return false, fmt.Errorf("queue index %d out of range", i)
 	}
 	if oi := q.origIndex(q.items[i].UID); oi >= 0 {
 		q.orig = append(q.orig[:oi], q.orig[oi+1:]...)
 	}
+	q.noteRemoved(q.items[i])
 	q.items = append(q.items[:i], q.items[i+1:]...)
 	wasCurrent := i == q.cur
 	switch {
@@ -254,6 +317,7 @@ func (q *Queue) Remove(i int) (bool, error) {
 // the first remaining item after it becomes current; with none after it the
 // last remaining item is selected and noneAfter says so.
 func (q *Queue) DropLibrary(lib string) (removed, currentDropped, noneAfter bool) {
+	q.version++
 	var kept []Item
 	cur := -1
 	for i, it := range q.items {
@@ -296,6 +360,7 @@ func (q *Queue) DropLibrary(lib string) (removed, currentDropped, noneAfter bool
 
 // Move puts item from at position to and keeps the current item selected.
 func (q *Queue) Move(from, to int) error {
+	q.version++
 	n := len(q.items)
 	if from < 0 || from >= n || to < 0 || to >= n {
 		return fmt.Errorf("queue move %d→%d out of range", from, to)
@@ -306,6 +371,7 @@ func (q *Queue) Move(from, to int) error {
 	curUID := q.currentUID()
 	it := q.items[from]
 	q.items = append(q.items[:from], q.items[from+1:]...)
+	it.behind = to > 0 && q.items[to-1].behind || to < len(q.items) && q.items[to].behind
 	q.items = insertAt(q.items, to, it)
 	q.selectUID(curUID)
 	q.origin.Modified = true
@@ -331,6 +397,7 @@ func (q *Queue) selectUID(uid uint64) {
 // setCur selects item i; it and everything before it no longer count as
 // Play next.
 func (q *Queue) setCur(i int) {
+	q.version++
 	q.cur = i
 	for j := range q.items[:i+1] {
 		q.items[j].Next = false
@@ -339,8 +406,14 @@ func (q *Queue) setCur(i int) {
 
 // KeepOnly drops every item but uid, which stays current.
 func (q *Queue) KeepOnly(uid uint64) {
+	q.version++
 	for _, it := range q.items {
 		if it.UID == uid {
+			for _, other := range q.items {
+				if other.UID != uid {
+					q.noteRemoved(other)
+				}
+			}
 			q.items, q.cur = []Item{it}, 0
 			if q.orig != nil {
 				q.orig = []uint64{uid}
@@ -352,8 +425,10 @@ func (q *Queue) KeepOnly(uid uint64) {
 }
 
 func (q *Queue) Clear() {
+	q.version++
 	q.items = nil
 	q.orig = nil
+	q.removed = nil
 	q.cur = -1
 	q.origin = Origin{}
 }
@@ -377,6 +452,7 @@ func (q *Queue) undoJump() func() {
 		}
 	}
 	return func() {
+		q.version++
 		q.cur = cur
 		for i := range q.items {
 			q.items[i].Next = slices.Contains(next, q.items[i].UID)
@@ -394,8 +470,46 @@ func (q *Queue) Current() (Item, bool) {
 // Peek is the item that plays after the current one, passing over items
 // that can't play; with repeat all the first item follows the last.
 func (q *Queue) Peek() (Item, bool) {
+	if j := q.after(); j >= 0 {
+		return q.items[j], true
+	}
+	return Item{}, false
+}
+
+// Upcoming is Peek for callers that ask all the time: it goes through the
+// queue again only after something changed.
+func (q *Queue) Upcoming() (Item, bool) {
+	if j := q.upcoming(); j >= 0 {
+		return q.items[j], true
+	}
+	return Item{}, false
+}
+
+func (q *Queue) upcoming() int {
+	if q.stamp != nil && q.last.ok && q.last.version == q.version && q.last.stamp == q.stamp() {
+		return q.last.index
+	}
+	return q.after()
+}
+
+func (q *Queue) after() int {
+	if q.stamp != nil {
+		// Read first: a change during the scan makes it count as outdated.
+		q.last.version, q.last.stamp, q.last.ok = q.version, q.stamp(), true
+	}
+	j := q.find(true)
+	if j < 0 && q.held != nil {
+		j = q.find(false)
+	}
+	q.last.index = j
+	return j
+}
+
+// find is the index of the next item that can play, or -1; reachable leaves
+// out those that are held.
+func (q *Queue) find(reachable bool) int {
 	if q.cur < 0 {
-		return Item{}, false
+		return -1
 	}
 	for i := 1; i <= len(q.items); i++ {
 		j := q.cur + i
@@ -405,11 +519,16 @@ func (q *Queue) Peek() (Item, bool) {
 			}
 			j %= len(q.items)
 		}
-		if q.skip == nil || !q.skip(q.items[j]) {
-			return q.items[j], true
+		if !q.passed(j, reachable) {
+			return j
 		}
 	}
-	return Item{}, false
+	return -1
+}
+
+func (q *Queue) passed(j int, reachable bool) bool {
+	it := q.items[j]
+	return q.skip != nil && q.skip(it) || reachable && q.held != nil && q.held(it)
 }
 
 // PassesOver says whether Peek skips the item with uid on its way from the
@@ -418,6 +537,7 @@ func (q *Queue) PassesOver(uid uint64) bool {
 	if q.cur < 0 || q.skip == nil {
 		return false
 	}
+	to := q.upcoming()
 	for i := 1; i <= len(q.items); i++ {
 		j := q.cur + i
 		if j >= len(q.items) {
@@ -426,7 +546,7 @@ func (q *Queue) PassesOver(uid uint64) bool {
 			}
 			j %= len(q.items)
 		}
-		if !q.skip(q.items[j]) {
+		if j == to {
 			return false
 		}
 		if q.items[j].UID == uid {
@@ -436,13 +556,27 @@ func (q *Queue) PassesOver(uid uint64) bool {
 	return false
 }
 
+// PassHeld moves past a current item that is held to one within reach; false
+// when there is none after it.
+func (q *Queue) PassHeld() bool {
+	j := q.find(true)
+	if j < 0 || j == q.cur {
+		return false
+	}
+	q.selectUID(q.items[j].UID)
+	return true
+}
+
 // Back moves to the closest earlier item that can play; false when there
 // is none.
 func (q *Queue) Back() bool {
-	for j := q.cur - 1; j >= 0; j-- {
-		if q.skip == nil || !q.skip(q.items[j]) {
-			q.cur = j
-			return true
+	q.version++
+	for _, reachable := range []bool{true, false} {
+		for j := q.cur - 1; j >= 0; j-- {
+			if !q.passed(j, reachable) {
+				q.cur = j
+				return true
+			}
 		}
 	}
 	return false
@@ -495,6 +629,7 @@ func (q *Queue) Shuffle() bool { return q.shuffle }
 func (q *Queue) Repeat() string { return q.repeat }
 
 func (q *Queue) SetRepeat(mode string) error {
+	q.version++
 	switch mode {
 	case RepeatOff, RepeatAll, RepeatOne:
 		q.repeat = mode
@@ -506,6 +641,7 @@ func (q *Queue) SetRepeat(mode string) error {
 // SetShuffle reorders the queue. The current item stays current; turning
 // shuffle off restores the order the queue had before, edits included.
 func (q *Queue) SetShuffle(on bool) {
+	q.version++
 	if q.orig != nil {
 		q.unshuffle()
 	}
@@ -622,6 +758,7 @@ func (q *Queue) State() QueueState {
 
 // Restore loads a saved queue. Bad modes and indexes fall back to defaults.
 func (q *Queue) Restore(s QueueState) {
+	q.version++
 	q.items = append([]Item{}, s.Items...)
 	q.nextUID = 0
 	for _, it := range q.items {

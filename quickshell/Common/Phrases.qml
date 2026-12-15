@@ -292,6 +292,20 @@ Singleton {
         return "";
     }
 
+    // why downloads and saved files wait; they go on by themselves
+    function waiting(code) {
+        switch (code) {
+        case "botCheck":
+        case "tooManyRequests":
+        case "streamRefused":
+        case "rateLimited":
+            return I18n.tr("YouTube refused this connection", "why downloads are paused");
+        case "metered":
+            return I18n.tr("The connection is metered", "why downloads are paused");
+        }
+        return reason(code, "");
+    }
+
     // A reason the daemon sends as a code plus English; the English is the fallback for a code this version
     // doesn't know. detail: the folder of folderMissing and folderNotFound, the library of folderInLibrary, serverAdded and kindAdded.
     function reason(code, english, detail) {
@@ -308,14 +322,35 @@ Singleton {
             return I18n.tr("Couldn't play this track. Installing yt-dlp may help.", "why a track can't play");
         case "ageRestricted":
             return I18n.tr("Log in to play age-restricted tracks.", "why a track can't play");
+        case "ageNotConfirmed":
+            return I18n.tr("YouTube hasn't confirmed this account's age", "why an age-restricted track can't play or be downloaded");
         case "needsJsRuntime":
             return I18n.tr("Couldn't play this age-restricted track. Installing Deno may help.", "why a track can't play");
+        case "botCheck":
+        case "tooManyRequests":
+            return I18n.tr("YouTube refused this connection. Try again later or without a VPN.", "why a track can't play");
+        case "refusedNeedsYtDlp":
+            return I18n.tr("YouTube refused this connection. Installing yt-dlp may help.", "why a track can't play");
+        case "refusedNeedsJsRuntime":
+            return I18n.tr("YouTube refused this connection. Installing Deno may help.", "why a track can't play");
+        case "trackUnavailable":
+            return I18n.tr("This track is unavailable", "why a track can't play");
+        case "noConnection":
+            return I18n.tr("No connection to YouTube", "why a track can't play");
+        case "timedOut":
+            return I18n.tr("The server took too long to answer", "why a track can't play");
         case "sessionNotFound":
             return I18n.tr("No signed-in session found", "why a browser sign-in can't be used");
         case "browserKeyUnavailable":
             return I18n.tr("Couldn't read the browser's key", "why a browser sign-in can't be used");
         case "browserUnreadable":
             return I18n.tr("Couldn't read the browser's cookies", "why a browser sign-in can't be used");
+        case "saveFolderGone":
+            return I18n.tr("The folder isn't available", "why tracks can't be saved to a folder: it was removed or its drive isn't mounted");
+        case "saveFolderFull":
+            return I18n.tr("Not enough free space", "why tracks can't be saved to a folder");
+        case "saveFolderReadOnly":
+            return I18n.tr("The folder is read-only", "why tracks can't be saved to a folder");
         case "saveFailed":
             return I18n.tr("Couldn't save the file", "why saving a track to a folder failed");
         case "signInExpired":

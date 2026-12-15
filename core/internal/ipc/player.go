@@ -402,7 +402,7 @@ func handleQueue(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		err = pl.Continue(ctx, cmp.Or(Str(p, "mode"), player.ContinueSimilar))
 	}
 	if err != nil {
-		w.RespondError(req.ID, err.Error())
+		respondErr(w, req.ID, err)
 		return
 	}
 	q, err := pl.Queue(ctx)

@@ -1,6 +1,7 @@
 package stream
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -46,6 +47,9 @@ cat <<'EOF'
 EOF`, dir, f.mediaURL(251), len(f.data)))
 }
 
+// dueCtx is the context of a track that plays now.
+func dueCtx(t *testing.T) context.Context { return source.WithUrgency(t.Context(), source.Due) }
+
 func readFile(t *testing.T, dir, name string) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(dir, name))
@@ -58,7 +62,7 @@ func TestAgeGatedVideoPlaysThroughYtDlpWithTheSessionInAPrivateFile(t *testing.T
 	dir := t.TempDir()
 	r := New(Options{Base: f.URL, YtDlp: recordingYtDlp(t, f, dir), JSRuntime: fakeDeno, Session: func() string { return testCookie }})
 	before := time.Now()
-	got, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
+	got, err := r.Resolve(dueCtx(t), testVideoID, PreferOpus)
 	require.NoError(t, err)
 	assert.Equal(t, "webm", got.Container)
 
@@ -99,7 +103,7 @@ func TestAgeGatedVideoWithoutASessionNeverRunsYtDlp(t *testing.T) {
 			f := ageYT(t)
 			ran := filepath.Join(t.TempDir(), "ran")
 			r := New(Options{Base: f.URL, YtDlp: fakeYtDlp(t, "touch "+ran+"; exit 1"), JSRuntime: fakeDeno, Session: session})
-			_, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
+			_, err := r.Resolve(dueCtx(t), testVideoID, PreferOpus)
 			require.Error(t, err)
 			assert.ErrorIs(t, err, source.ErrAgeRestricted)
 			assert.NoFileExists(t, ran)
@@ -111,7 +115,7 @@ func TestAgeGatedVideoWithoutAJSRuntimeSaysWhatIsMissing(t *testing.T) {
 	f := ageYT(t)
 	ran := filepath.Join(t.TempDir(), "ran")
 	r := New(Options{Base: f.URL, YtDlp: fakeYtDlp(t, "touch "+ran+"; exit 1"), Session: func() string { return testCookie }})
-	_, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
+	_, err := r.Resolve(dueCtx(t), testVideoID, PreferOpus)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, source.ErrNeedsJSRuntime)
 	assert.NotErrorIs(t, err, source.ErrAgeRestricted)
@@ -120,7 +124,7 @@ func TestAgeGatedVideoWithoutAJSRuntimeSaysWhatIsMissing(t *testing.T) {
 
 func TestAgeGatedVideoWithoutYtDlpAsksForIt(t *testing.T) {
 	r := New(Options{Base: ageYT(t).URL, JSRuntime: fakeDeno, Session: func() string { return testCookie }})
-	_, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
+	_, err := r.Resolve(dueCtx(t), testVideoID, PreferOpus)
 	assert.ErrorIs(t, err, source.ErrNeedsYtDlp)
 }
 
@@ -130,7 +134,7 @@ func TestOtherFailuresStillRunYtDlpWithoutTheSession(t *testing.T) {
 	script := fakeYtDlp(t, fmt.Sprintf(`printf '%%s\n' "$@" > %s/args
 echo '{"url":"%s","ext":"webm","filesize":%d}'`, dir, f.mediaURL(251), len(f.data)))
 	r := New(Options{Base: f.URL, YtDlp: script, JSRuntime: fakeDeno, Session: func() string { return testCookie }})
-	_, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
+	_, err := r.Resolve(dueCtx(t), testVideoID, PreferOpus)
 	require.NoError(t, err)
 	args := readFile(t, dir, "args")
 	assert.NotContains(t, args, "--cookies")
@@ -154,7 +158,7 @@ func TestAgeGatedFailuresAndTimeoutsLeaveNoFileAndNoCookieInTheError(t *testing.
 			if tt.timeout > 0 {
 				r.ytdlpTimeout = tt.timeout
 			}
-			_, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
+			_, err := r.Resolve(dueCtx(t), testVideoID, PreferOpus)
 			require.Error(t, err)
 			assert.NotContains(t, err.Error(), "secret")
 			assert.False(t, errors.Is(err, ErrUnavailable))
@@ -170,7 +174,7 @@ func TestSessionWithUnusableCookiesIsNotPassedOn(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ran := filepath.Join(t.TempDir(), "ran")
 			r := New(Options{Base: ageYT(t).URL, YtDlp: fakeYtDlp(t, "touch "+ran), JSRuntime: fakeDeno, Session: func() string { return c }})
-			_, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
+			_, err := r.Resolve(dueCtx(t), testVideoID, PreferOpus)
 			assert.ErrorIs(t, err, source.ErrStreamRefused)
 			assert.NoFileExists(t, ran)
 		})
@@ -192,19 +196,25 @@ func TestCookieFileLivesUnderTheRuntimeDirWhenThereIsOne(t *testing.T) {
 	assert.Equal(t, os.TempDir(), filepath.Dir(filepath.Dir(path)), "falls back to the temp directory")
 }
 
-func TestStaleCookieDirsOfAKilledRunAreRemoved(t *testing.T) {
+func TestStaleCookieDirsAreThoseWithoutTheirProcess(t *testing.T) {
 	root := t.TempDir()
-	old, fresh, other := filepath.Join(root, "dplayer-cookies-old"), filepath.Join(root, "dplayer-cookies-new"), filepath.Join(root, "unrelated")
-	for _, d := range []string{old, fresh, other} {
-		require.NoError(t, os.Mkdir(d, 0o700))
+	self, started := os.Getpid(), startTime(os.Getpid())
+	require.NotZero(t, started)
+	dirs := map[string]bool{ // name: kept
+		fmt.Sprintf("%s%d-%d-1", cookieDirPrefix, self, started):   true,
+		fmt.Sprintf("%s%d-%d-2", cookieDirPrefix, self, started-1): false, // the id is in use again
+		fmt.Sprintf("%s%d-%d-3", cookieDirPrefix, 1<<30, started):  false,
+		cookieDirPrefix + "old-name":                               false,
+		"unrelated":                                                true,
 	}
-	longAgo := time.Now().Add(-time.Hour)
-	require.NoError(t, os.Chtimes(old, longAgo, longAgo))
-	require.NoError(t, os.Chtimes(other, longAgo, longAgo))
-	removeStaleIn(root, time.Now())
-	assert.NoDirExists(t, old)
-	assert.DirExists(t, fresh, "a run in progress")
-	assert.DirExists(t, other)
+	for name := range dirs {
+		require.NoError(t, os.Mkdir(filepath.Join(root, name), 0o700))
+	}
+	removeStaleIn(root)
+	for name, kept := range dirs {
+		_, err := os.Stat(filepath.Join(root, name))
+		assert.Equal(t, kept, err == nil, name)
+	}
 }
 
 func TestAgeGatedRunUsesTheSessionAsItIsNow(t *testing.T) {
@@ -212,12 +222,13 @@ func TestAgeGatedRunUsesTheSessionAsItIsNow(t *testing.T) {
 	dir := t.TempDir()
 	cookie := "SAPISID=first"
 	r := New(Options{Base: f.URL, YtDlp: recordingYtDlp(t, f, dir), JSRuntime: fakeDeno, Session: func() string { return cookie }})
-	_, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
+	r.conn.signed.gap = 0
+	_, err := r.Resolve(dueCtx(t), testVideoID, PreferOpus)
 	require.NoError(t, err)
 	assert.Contains(t, readFile(t, dir, "content"), "\tSAPISID\tfirst\n")
 
 	cookie = "SAPISID=rotated"
-	_, err = r.Resolve(t.Context(), "AAAAAAAAAAA", PreferOpus)
+	_, err = r.Resolve(dueCtx(t), "AAAAAAAAAAA", PreferOpus)
 	require.NoError(t, err)
 	assert.Contains(t, readFile(t, dir, "content"), "\tSAPISID\trotated\n")
 }

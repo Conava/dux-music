@@ -274,6 +274,7 @@ func printStatus(st player.Status) error {
 var playCmd = &cobra.Command{
 	Use:   "play [path...]",
 	Short: "Play files and folders, or resume with no arguments",
+	Long:  "Play files and folders, or resume with no arguments. Returns while a track that is slow to start still loads.",
 	RunE: func(_ *cobra.Command, args []string) error {
 		if len(args) == 0 {
 			return statusCall("player.play", nil)

@@ -552,3 +552,65 @@ func TestShuffledQueueInsertKeepsListOrder(t *testing.T) {
 	assert.Equal(t, []string{"a", "b", "c", "d"}, ids(q))
 	assert.Equal(t, "b", current(q))
 }
+
+// Tracks the user adds while the played list still fills up stay behind it.
+func TestGrowStaysAheadOfWhatTheUserAdded(t *testing.T) {
+	for _, shuffled := range []bool{false, true} {
+		q := NewQueue()
+		q.SetShuffle(shuffled)
+		q.Replace(tracks("c", "d"), 0, Origin{})
+		q.Add(tracks("next"), true)
+		q.Add(tracks("x", "y"), false)
+		q.Grow(nil, tracks("e", "f"))
+		q.Add(tracks("z"), false)
+		q.Grow(nil, tracks("g"))
+		q.Grow(tracks("a", "b"), nil)
+		got := ids(q)
+		assert.Equal(t, []string{"x", "y", "z"}, got[len(got)-3:], "shuffled %v", shuffled)
+		assert.Equal(t, "next", got[slices.Index(got, current(q))+1])
+		if shuffled {
+			q.SetShuffle(false)
+			got = ids(q)
+			got = slices.DeleteFunc(got, func(s string) bool { return s == "next" })
+			assert.Equal(t, []string{"a", "b", "c", "d", "e", "f", "g", "x", "y", "z"}, got)
+			continue
+		}
+		assert.Equal(t, []string{"a", "b", "c", "next", "d", "e", "f", "g", "x", "y", "z"}, got)
+	}
+}
+
+// Undo puts a removed track back where it was, also while the played list
+// still fills up behind it.
+func TestPuttingATrackBackWhileTheListFills(t *testing.T) {
+	q := NewQueue()
+	q.Replace(tracks("a", "b", "c"), 0, Origin{})
+	q.Add(tracks("x", "y"), false)
+	_, err := q.Remove(2)
+	require.NoError(t, err)
+	q.Insert(tracks("c"), 2)
+	q.Grow(nil, tracks("d"))
+	assert.Equal(t, []string{"a", "b", "c", "d", "x", "y"}, ids(q))
+
+	_, err = q.Remove(4)
+	require.NoError(t, err)
+	q.Insert(tracks("x"), 4)
+	q.Grow(nil, tracks("e"))
+	assert.Equal(t, []string{"a", "b", "c", "d", "e", "x", "y"}, ids(q))
+
+	// the last track of the list, with nothing behind it
+	q.Replace(tracks("a", "b"), 0, Origin{})
+	_, err = q.Remove(1)
+	require.NoError(t, err)
+	q.Insert(tracks("b"), 1)
+	q.Grow(nil, tracks("c"))
+	assert.Equal(t, []string{"a", "b", "c"}, ids(q))
+
+	// Clear around the current track and its Undo
+	q.Replace(tracks("a", "b", "c"), 1, Origin{})
+	cur, _ := q.Current()
+	q.KeepOnly(cur.UID)
+	q.Insert(tracks("a"), 0)
+	q.Insert(tracks("c"), 2)
+	q.Grow(nil, tracks("d"))
+	assert.Equal(t, []string{"a", "b", "c", "d"}, ids(q))
+}

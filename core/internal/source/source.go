@@ -517,10 +517,75 @@ var (
 	ErrStreamRefused = CodeError{"streamRefused", "the service refused the stream"}
 	ErrNeedsYtDlp    = CodeError{"needsYtDlp", "the service refused the stream; installing yt-dlp may help"}
 	ErrAgeRestricted = CodeError{"ageRestricted", "the track is age-restricted; sign in to play it"}
+	// ErrAgeNotConfirmed is an age-restricted track the service keeps from the
+	// signed-in account too.
+	ErrAgeNotConfirmed = CodeError{"ageNotConfirmed", "the account's age isn't confirmed with the service"}
 	// ErrNeedsJSRuntime is an age-restricted track that yt-dlp could play with
 	// the signed-in session if a JavaScript runtime (deno) were installed.
 	ErrNeedsJSRuntime = CodeError{"needsJsRuntime", "the track is age-restricted; installing deno may help"}
+
+	// The next two refuse a stream for the connection and not for the track.
+	ErrBotCheck        = CodeError{"botCheck", "the service refused this connection as a bot"}
+	ErrTooManyRequests = CodeError{"tooManyRequests", "the service refused this connection for too many requests"}
+	// ErrRateLimited is any other request the service limits, or one held back
+	// because it did (see HeldFor).
+	ErrRateLimited = CodeError{"rateLimited", "the service is limiting requests, try again later"}
+	// A refused connection whose signed-in way around it lacks a tool. They
+	// wrap ErrBotCheck or ErrTooManyRequests.
+	ErrRefusedNeedsYtDlp     = CodeError{"refusedNeedsYtDlp", "the service refused this connection; installing yt-dlp may help"}
+	ErrRefusedNeedsJSRuntime = CodeError{"refusedNeedsJsRuntime", "the service refused this connection; installing deno may help"}
+
+	ErrTrackUnavailable = CodeError{"trackUnavailable", "the track is unavailable"}
+	ErrNoConnection     = CodeError{"noConnection", "couldn't reach the service"}
+	ErrTimedOut         = CodeError{"timedOut", "the service took too long to answer"}
 )
+
+// ConnectionRefused says whether err is the service refusing streams to this
+// connection, so the next track would be refused as well.
+func ConnectionRefused(err error) bool {
+	return errors.Is(err, ErrBotCheck) || errors.Is(err, ErrTooManyRequests)
+}
+
+// HeldFor says that err is a lookup that has to be made again later, because
+// the service asked to wait or its turn hasn't come, and how long that is. One
+// that is also ErrAgeRestricted is about that track alone.
+func HeldFor(err error) (time.Duration, bool) {
+	var held interface{ HeldFor() time.Duration }
+	if !errors.As(err, &held) {
+		return 0, false
+	}
+	return held.HeldFor(), true
+}
+
+// GivenUp says that err ends the attempts to download a track: the next ones
+// would end the same until the user signs in anew or asks for it by hand.
+func GivenUp(err error) bool {
+	var g interface{ GivenUp() bool }
+	return errors.As(err, &g) && g.GivenUp()
+}
+
+// SessionAccepter is a SessionSignIn that hears when the user has signed in
+// and the service accepted the session. A start of the app or an edit that
+// keeps the session doesn't count.
+type SessionAccepter interface {
+	SessionAccepted()
+}
+
+// StreamGate is a source whose service can refuse streams for a while.
+type StreamGate interface {
+	// StreamsWait is how long downloads have to wait before one may ask again,
+	// 0 when it may now; ageRestricted is for tracks that need the session.
+	// It asks nothing of the service.
+	StreamsWait(ageRestricted bool) time.Duration
+}
+
+// DueStreams is a source that does more for the streams about to play than
+// for others.
+type DueStreams interface {
+	// StreamsDue names the tracks of the library that play now or start within
+	// a minute, replacing those named before. It must not block.
+	StreamsDue(ids []string)
+}
 
 // CatalogResult is a search over an online catalog, not the saved library.
 type CatalogResult struct {
@@ -853,6 +918,8 @@ type KeyDeleter interface {
 type Env struct {
 	Secrets  Secrets
 	CacheDir string
+	// StateDir keeps what must outlast a restart, "" for nothing.
+	StateDir string
 	// Meter measures loudness of local files; it may be unavailable.
 	Meter *loudness.Meter
 	// Version is the app version, for servers that want to know the client.

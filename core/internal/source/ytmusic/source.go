@@ -24,12 +24,14 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-player/core/internal/loudness"
 	"github.com/Conava/dux-player/core/internal/source"
 	"github.com/Conava/dux-player/core/internal/source/ytmusic/innertube"
+	"github.com/Conava/dux-player/core/internal/source/ytmusic/link"
 	"github.com/Conava/dux-player/core/internal/source/ytmusic/stream"
 )
 
@@ -55,6 +57,7 @@ func checkBrowseID(id string) bool { return browseIDPattern.MatchString(id) }
 // streamer hands out loopback URLs for a video; the stream proxy is one.
 type streamer interface {
 	URL(ctx context.Context, videoID string, prefer stream.Prefer) (string, error)
+	SetDue(videoIDs []string)
 	Close() error
 }
 
@@ -62,6 +65,8 @@ type streamer interface {
 type formatResolver interface {
 	Resolve(ctx context.Context, videoID string, prefer stream.Prefer) (stream.Format, error)
 	Loudness(videoID string) (float64, bool)
+	SessionAccepted()
+	StreamsWait(ageRestricted bool) time.Duration
 }
 
 // Source is one signed-in YouTube Music account. A library used without an
@@ -104,6 +109,10 @@ var (
 	_ source.PlayableStream = (*Source)(nil)
 	_ source.Loudness       = (*Source)(nil)
 	_ source.FormatStream   = (*Source)(nil)
+	_ source.DueStreams     = (*Source)(nil)
+	_ source.StreamGate     = (*Source)(nil)
+
+	_ source.SessionAccepter = (*Source)(nil)
 
 	_ source.OnlineCatalog     = (*Source)(nil)
 	_ source.Recommendations   = (*Source)(nil)
@@ -142,7 +151,8 @@ func build(lib source.Library, env source.Env, base string) (*Source, error) {
 		}
 		cookies = v
 	}
-	opts := innertube.Options{Cookies: cookies, Lang: systemLanguage(), Base: base}
+	conn := connTo(base, env.StateDir)
+	opts := innertube.Options{Cookies: cookies, Lang: systemLanguage(), Base: base, Transport: conn.Link}
 	if env.Secrets != nil && !anonymous {
 		opts.OnCookies = func(header string) {
 			if err := env.Secrets.Set(lib.ID, source.SecretCookies, header); err != nil {
@@ -174,14 +184,14 @@ func build(lib source.Library, env source.Env, base string) (*Source, error) {
 			return nil, errors.New("the YouTube Music base address isn't a URL")
 		}
 	}
-	s.covers = &http.Client{Timeout: source.CallTimeout, CheckRedirect: s.coverRedirect}
+	s.covers = &http.Client{Transport: conn.Link, Timeout: source.CallTimeout, CheckRedirect: s.coverRedirect}
 	// A harness base replaces YouTube, so a real yt-dlp must stay out of it.
 	var ytdlp, deno string
 	if base == "" {
 		ytdlp, _ = exec.LookPath("yt-dlp")
 		deno, _ = exec.LookPath("deno")
 	}
-	resolver := stream.New(stream.Options{Base: base, YtDlp: ytdlp, JSRuntime: deno, Session: client.CookieHeader})
+	resolver := stream.New(stream.Options{Base: base, Conn: conn, YtDlp: ytdlp, JSRuntime: deno, Session: client.CookieHeader})
 	s.streams, s.formats = stream.NewProxy(resolver), resolver
 	s.writer = newWriter(client, s.remember)
 	s.writer.library = lib.ID
@@ -192,6 +202,24 @@ func build(lib source.Library, env source.Env, base string) (*Source, error) {
 		s.refused.Store(true)
 	}
 	return s, nil
+}
+
+// conns are the connections in use, by base address: one to YouTube, and one
+// to each stand-in server of a test.
+var conns sync.Map
+
+// connTo is the connection to the service at base. Every Source shares it, as
+// saving a library builds a new one on the same network.
+func connTo(base, stateDir string) *stream.Conn {
+	if c, ok := conns.Load(base); ok {
+		return c.(*stream.Conn)
+	}
+	var state string
+	if stateDir != "" {
+		state = filepath.Join(stateDir, "youtube-music-pauses.json")
+	}
+	c, _ := conns.LoadOrStore(base, stream.NewConn(link.New(), state))
+	return c.(*stream.Conn)
 }
 
 // systemLanguage is the two-letter language of the locale ("de_DE.UTF-8").
@@ -208,7 +236,19 @@ func systemLanguage() string {
 
 func (s *Source) Library() source.Library { return s.lib }
 
-// Close stops the stream proxy.
+// SessionAccepted implements source.SessionAccepter.
+func (s *Source) SessionAccepted() { s.formats.SessionAccepted() }
+
+// StreamsWait implements source.StreamGate.
+func (s *Source) StreamsWait(ageRestricted bool) time.Duration {
+	return s.formats.StreamsWait(ageRestricted)
+}
+
+// StreamsDue implements source.DueStreams.
+func (s *Source) StreamsDue(ids []string) { s.streams.SetDue(ids) }
+
+// Close stops the stream proxy and the lookups in progress, a yt-dlp run with
+// the session included.
 func (s *Source) Close() error { return s.streams.Close() }
 
 // FilterCapabilities adds subscribe: the account can follow artists.

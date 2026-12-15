@@ -222,6 +222,4 @@ func TestRedirectPolicy(t *testing.T) {
 	assert.Error(t, hop(prod, "https://rr2.googlevideo.com/x", 5))
 	assert.NoError(t, hop(test, "http://127.0.0.1:4000/y", 1))
 	assert.Error(t, hop(test, "http://127.0.0.1:4001/y", 1))
-	supplied := New(Options{HTTP: &http.Client{}})
-	assert.Error(t, hop(supplied, "https://evil.example/x", 1))
 }

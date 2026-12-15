@@ -27,7 +27,10 @@ The full list of what Dux Player does. The [README](../README.md) has the short 
 - Start radio and Explore (trending songs, new releases, music videos, moods and genres from the account) come from the same service. The Albums list holds saved albums.
 - Likes and edits to own playlists go to the account, tracks stream through a local proxy, and offline rules keep copies.
 - The Log in step also offers Without account: search, artist, album and playlist pages, Start radio, Explore and playback work, and hearts stay in the app. The saved library with its sync, own playlists, the three Home shelves, Subscribe and Sync favorites wait for a login, which the library's settings page and the Home card offer later. The same library then syncs and keeps its hearts.
-- An age-restricted track plays through yt-dlp with the library's session, which needs Deno.
+- An age-restricted track plays through yt-dlp with the library's session, which needs Deno. Downloads and saved files get one such track a minute at most, and playback goes first. A track that fails twice is left alone until it is downloaded or saved by hand or the library gets a new login, and so is every such track when YouTube hasn't confirmed the account's age.
+- When YouTube refuses the connection (a bot check or a rate limit, common on a VPN), the app says so and stops asking for a while: no downloads, no lookups ahead. With a login, yt-dlp and Deno the playing track and the one after it go through yt-dlp with the session meanwhile. Downloads and saved files wait, show why in Settings > Downloads, and go on by themselves when the wait is over, the network changes or a new track starts to play.
+- A queue with several libraries plays on with the others while one's service refuses streams, limits requests or can't be reached, and says so once. It also passes over an age-restricted track that can't play. A track picked by hand is tried all the same and shows its failure.
+- Playback goes on after a change of network, such as a VPN turned off, without a restart.
 - Only one YouTube Music library can be added.
 
 ## Offline and saving
@@ -36,7 +39,7 @@ The full list of what Dux Player does. The [README](../README.md) has the short 
 - Favorites and ratings set while a server is unreachable are sent once it is back.
 - Each server library's downloaded tracks are listed in Downloads, where a track can be deleted, or deleted and excluded so no rule downloads it again until Download again.
 - Keep a single song on the device for offline play from its menu. `dplayer keep library:id…` and `dplayer unkeep library:id…` do the same from the CLI.
-- Save to folders (Settings > Downloads) writes tracks as tagged Opus or AAC files with the cover into a folder, as `Artist/Album/NN Title`. A rule for liked songs, a playlist, an album, an artist or a whole library saves what is there now and what a later sync brings, and a track, album or playlist menu saves once. It works for libraries that can stream a file format, which for now is YouTube Music.
+- Save to folders (Settings > Downloads) writes tracks as tagged Opus or AAC files with the cover into a folder, as `Artist/Album/NN Title`. A rule for liked songs, a playlist, an album, an artist or a whole library saves what is there now and what a later sync brings, and a track, album or playlist menu saves once. It works for libraries that can stream a file format, which for now is YouTube Music. A one-time save that has to wait survives a restart. Rules wait while the connection is metered. Track number, album artist and year missing from a search or playlist come from the album. A file is complete before it gets its name, so a music server can watch the folder, and saving pauses while the folder is missing, full or read-only.
 
 ## Playback
 
@@ -104,7 +107,7 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 - `dplayer queue` names where the queue came from and each track's library.
 - `dplayer continue similar|random|off` sets how the current queue continues when it runs out, like the queue header's switch.
 - `dplayer sleep after <number>` stops when a queue entry ends, numbered as `dplayer queue` lists it. A rule behind the current track is dropped unless repeat all is on, and while casting the receiver gets the queue only up to that entry.
-- `dplayer play <folder>` skips files it can't read and says how many.
+- `dplayer play <folder>` skips files it can't read and says how many. `dplayer play` can return before a slow track has started.
 - `dplayer watch` and `dplayer status --format` for status bars and scripts (see below).
 
 ## Keyboard

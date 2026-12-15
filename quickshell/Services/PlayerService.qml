@@ -93,9 +93,9 @@ Singleton {
     // Playback
 
     function _command(method, params) {
-        DaemonBridge.request(method, params, null, null, error => {
+        DaemonBridge.request(method, params, null, null, (error, reply) => {
             if (error !== "end of queue" && error !== "nothing is playing")
-                notice(I18n.tr("Couldn't change playback", "snackbar when play, pause, skip or seek fails"));
+                notice(_namedFailure(reply.code) ? Phrases.reason(reply.code, error) : I18n.tr("Couldn't change playback", "snackbar when play, pause, skip or seek fails"));
         });
     }
 
@@ -105,9 +105,9 @@ Singleton {
     function _expect(want, method, params, failText) {
         _want = Object.assign({}, _want, want);
         _busy++;
-        DaemonBridge.request(method, params, null, () => root._settled(false), error => {
+        DaemonBridge.request(method, params, null, () => root._settled(false), (error, reply) => {
             if (error !== "end of queue" && error !== "nothing is playing")
-                root.notice(failText);
+                root.notice(root._namedFailure(reply.code) ? Phrases.reason(reply.code, error) : failText);
             root._settled(true);
         });
     }
@@ -150,8 +150,9 @@ Singleton {
         }, true);
     }
 
+    readonly property var _namedFailures: ["ageRestricted", "ageNotConfirmed", "needsJsRuntime", "needsYtDlp", "botCheck", "tooManyRequests", "refusedNeedsYtDlp", "refusedNeedsJsRuntime", "trackUnavailable", "noConnection", "timedOut"]
     function _namedFailure(code) {
-        return code === "ageRestricted" || code === "needsJsRuntime" || code === "needsYtDlp";
+        return _namedFailures.indexOf(code) >= 0;
     }
 
     // the toast for a refused play; a track that can't play for a known reason says why

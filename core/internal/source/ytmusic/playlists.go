@@ -35,9 +35,8 @@ const (
 
 // What a playlist page shows when nothing loads, worded by the UI.
 var (
-	errNoAnswer    = source.CodeError{Code: "serverUnreachable", Message: "YouTube Music didn't answer"}
-	errRateLimited = source.CodeError{Code: "rateLimited", Message: innertube.ErrRateLimited.Error()}
-	errNoTracks    = source.CodeError{Code: "noTracks", Message: "YouTube Music sent no tracks for this playlist"}
+	errNoAnswer = source.CodeError{Code: "serverUnreachable", Message: "YouTube Music didn't answer"}
+	errNoTracks = source.CodeError{Code: "noTracks", Message: "YouTube Music sent no tracks for this playlist"}
 )
 
 // Playlists lists the playlists of the account's library. Own playlists can be
@@ -137,9 +136,7 @@ func (s *Source) CatalogPlaylist(ctx context.Context, id string) (source.Playlis
 	p, err := s.readPlaylist(ctx, id, catalogRestBudget)
 	var op *net.OpError
 	switch {
-	case errors.Is(err, innertube.ErrRateLimited):
-		return p, errRateLimited
-	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &op):
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, source.ErrNoConnection), errors.As(err, &op):
 		return p, errNoAnswer
 	}
 	return p, err

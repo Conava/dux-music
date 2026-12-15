@@ -172,6 +172,10 @@ func checkPlayability(pr *playerResponse) error {
 	if ageGated(p.Status, lower, p.LegacyAgeGate != nil) {
 		return fmt.Errorf("%w: %s", source.ErrAgeRestricted, shorten(reason))
 	}
+	// What an anonymous session gets for too many videos; it passes.
+	if strings.Contains(lower, "available, try again later") {
+		return &refused{code: source.ErrTooManyRequests, reason: shorten(reason)}
+	}
 	unavailable := p.Status == "ERROR" || p.Status == "LIVE_STREAM_OFFLINE"
 	for _, w := range unavailableWords {
 		if (p.Status == "UNPLAYABLE" || p.Status == "LOGIN_REQUIRED") && strings.Contains(lower, w) {
@@ -181,11 +185,22 @@ func checkPlayability(pr *playerResponse) error {
 	if unavailable {
 		return fmt.Errorf("%w: %s", ErrUnavailable, shorten(reason))
 	}
-	if p.Status == "LOGIN_REQUIRED" {
-		return fmt.Errorf("%w: sign-in requested", errBlocked)
+	if saysBot(lower) {
+		return &refused{code: source.ErrBotCheck, reason: shorten(reason)}
 	}
-	return fmt.Errorf("the video can't be played (%s)", shorten(p.Status))
+	said := shorten(p.Status)
+	if text := shorten(reason); text != "" {
+		said += ": " + text
+	}
+	if p.Status == "LOGIN_REQUIRED" {
+		return fmt.Errorf("%w (%s)", errBlocked, said)
+	}
+	return fmt.Errorf("the video can't be played (%s)", said)
 }
+
+// saysBot recognizes "Sign in to confirm you're not a bot", whichever
+// apostrophe it comes with.
+func saysBot(lower string) bool { return strings.Contains(lower, "not a bot") }
 
 // ageGated is an anonymous session refused for the viewer's age. The player
 // is asked in English, so the reason can be matched. No anonymous client
@@ -200,10 +215,25 @@ func ageGated(status, lowerReason string, legacyGate bool) bool {
 	return false
 }
 
+// longWord is where a word counts as an id or a token; no English word in the
+// service's messages comes near it.
+const longWord = 20
+
+// shorten makes a message of the service or yt-dlp fit for an error: cleaned,
+// cut before the first word that may be a URL, a path, an address or a token,
+// and at most 120 characters.
 func shorten(s string) string {
-	s = source.Clean(s)
-	if utf8.RuneCountInString(s) > 120 {
-		r := []rune(s)
+	var words []string
+	for _, w := range strings.Fields(source.Clean(s)) {
+		bare := strings.TrimLeft(w, `'"([<`)
+		if strings.ContainsAny(w, `=@\`) || strings.Contains(w, "://") || strings.HasPrefix(bare, "/") || strings.HasPrefix(bare, "~") ||
+			strings.HasPrefix(bare, "www.") || utf8.RuneCountInString(w) >= longWord {
+			break
+		}
+		words = append(words, w)
+	}
+	s = strings.TrimRight(strings.Join(words, " "), " :;,")
+	if r := []rune(s); len(r) > 120 {
 		s = string(r[:120])
 	}
 	return s

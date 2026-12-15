@@ -133,6 +133,7 @@ func (c *Cache) deleteRows(ctx context.Context, ref source.Ref, exclude bool) (s
 			return "", err
 		}
 	}
+	defer c.changes.Add(1)
 	return file, tx.Commit()
 }
 
@@ -143,6 +144,9 @@ var errNotDownloaded = errors.New("only a downloaded track can be excluded")
 func (c *Cache) Include(ctx context.Context, ref source.Ref) error {
 	lifted, err := c.lift(ctx, []source.Ref{ref})
 	if err != nil || !lifted {
+		return err
+	}
+	if err := c.tryAgain(ctx, []source.Ref{ref}); err != nil {
 		return err
 	}
 	c.includes.Trigger(c.ctx, ref.Library)
