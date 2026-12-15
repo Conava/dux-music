@@ -30,18 +30,22 @@ DListItem {
     property alias actions: extra.data
     // the title and icon in the supporting color: hidden, or not available in this version
     property bool dimmed: hidden
-    // shows the subtitle, not "Hidden", on a hidden row: the reason it can't be shown
-    property bool keepSubtitle: false
+    // Set, the eye stays dimmed and struck through and turns nothing: the text is its tooltip, its description, and
+    // what hideBlockedClicked is for. It is not `enabled: false`, which would get neither hover nor clicks.
+    property string hideBlocked: ""
+    // extra content after the title, such as a chip
+    property alias badge: badgeHolder.data
 
     readonly property bool dragging: (view?.draggingIndex ?? -1) === index
     readonly property int position: view?.order.indexOf(index) ?? -1
     // the pointer is over the row or the keyboard is on it or its buttons
     readonly property bool attended: hovered || activeFocus || eye.activeFocus || remove.activeFocus
-    readonly property string shownSubtitle: warning !== "" ? warning : hidden && !(keepSubtitle && subtitle !== "") ? I18n.tr("Hidden", "element in an editor, hidden but kept in its place") : subtitle
+    readonly property string shownSubtitle: warning !== "" ? warning : hidden ? I18n.tr("Hidden", "element in an editor, hidden but kept in its place") : subtitle
     readonly property color titleColor: dimmed && enabled && !isSelected ? supportingContentColor : contentColor
 
     signal optionsRequested
     signal hiddenToggled(bool hidden)
+    signal hideBlockedClicked
     signal removeRequested
 
     // DReorderList calls it to restore focus after a keyboard move
@@ -148,14 +152,26 @@ DListItem {
         anchors.rightMargin: Style.spacingS
         anchors.verticalCenter: parent.verticalCenter
 
-        StyledText {
+        Row {
             width: parent.width
-            text: root.title
-            font.pixelSize: Style.fontSizeMedium
-            color: root.titleColor
-            elide: Text.ElideRight
-            wrapMode: Text.NoWrap
-            horizontalAlignment: Text.AlignLeft
+            spacing: Style.spacingS
+
+            StyledText {
+                id: titleLabel
+                width: Math.min(implicitWidth, parent.width - (badgeHolder.width > 0 ? badgeHolder.width + parent.spacing : 0))
+                text: root.title
+                font.pixelSize: Style.fontSizeMedium
+                color: root.titleColor
+                elide: Text.ElideRight
+                wrapMode: Text.NoWrap
+                horizontalAlignment: Text.AlignLeft
+            }
+
+            Item {
+                id: badgeHolder
+                height: titleLabel.height
+                width: childrenRect.width
+            }
         }
 
         StyledText {
@@ -200,16 +216,23 @@ DListItem {
             DActionButton {
                 id: eye
                 visible: root.hideable
-                checkable: true
+                readonly property bool blocked: root.hideBlocked !== ""
+                checkable: !blocked
                 checked: !root.hidden
                 enabled: root.hideEnabled
                 iconName: checked ? "visibility" : "visibility_off"
-                iconColor: checked ? Style.primary : Style.onSurfaceVariant
-                tooltipText: checked ? I18n.tr("Hide", "eye button on an editor row") : I18n.tr("Show", "eye button on an editor row")
+                iconColor: blocked ? Style.onSurface_38 : checked ? Style.primary : Style.onSurfaceVariant
+                tooltipText: blocked ? root.hideBlocked : checked ? I18n.tr("Hide", "eye button on an editor row") : I18n.tr("Show", "eye button on an editor row")
                 Accessible.role: Accessible.CheckBox
                 Accessible.name: I18n.tr("Show %1", "eye button on an editor row, %1 is the element").arg(root.title)
                 Accessible.checked: checked
-                onClicked: root.hiddenToggled(!root.hidden)
+                Accessible.description: root.hideBlocked
+                onClicked: {
+                    if (blocked)
+                        root.hideBlockedClicked();
+                    else
+                        root.hiddenToggled(!root.hidden);
+                }
             }
         }
 

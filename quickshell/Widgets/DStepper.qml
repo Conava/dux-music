@@ -177,6 +177,7 @@ Item {
                     Layout.fillWidth: true
                     visible: root.labelsShown || step.isCurrent
                     text: step.modelData
+                    horizontalAlignment: Text.AlignLeft
                     elide: Text.ElideRight
                     color: step.isCurrent ? Style.surfaceText : Style.onSurfaceVariant
                     font.pixelSize: Style.fontSizeMedium

@@ -27,7 +27,20 @@ Item {
     readonly property real tileSize: PlayerMetrics.previewTileSize * unit
     readonly property real cardSize: PlayerMetrics.previewCardSize * unit
     readonly property real inset: stacked ? Theme.spacingS - Theme.spacingXXS : Theme.spacingS
-    readonly property var covers: [Theme.primaryContainer, Theme.tertiaryContainer, Theme.secondaryContainer, Theme.primary, Theme.tertiary, Theme.secondary]
+    // accent roles, the muted ones faded toward the surface so none is near-black or lost in it
+    readonly property color coverBase: Theme.surfaceContainer
+    readonly property var covers: [Theme.primary, Theme.blend(Theme.tertiary, coverBase, coverFadeLow), Theme.blend(Theme.secondary, coverBase, coverFadeHigh), Theme.blend(Theme.primary, coverBase, coverFadeHigh), Theme.tertiary, Theme.blend(Theme.secondary, coverBase, coverFadeLow)]
+    readonly property real coverFadeLow: 0.3
+    readonly property real coverFadeHigh: 0.5
+    // placeholder lines and the chips of the miniature, as shares of the width they sit in
+    readonly property real lineLong: 0.7
+    readonly property real lineShort: 0.4
+    readonly property real chipWide: 0.9
+    readonly property real chipNarrow: 0.6
+    readonly property real playRatio: 1.3
+    readonly property real fadeHeight: 2 * Theme.spacingXL
+    // how many viewport heights of shelves stay built, so reveal finds any
+    readonly property real builtAhead: 8
     // set once the first lists are in, so what exists at the start lands without a transition
     property bool settled: false
 
@@ -53,6 +66,10 @@ Item {
         if (item.y >= homeList.contentY && item.y + item.height <= bottom)
             return;
         const to = Math.max(homeList.originY, Math.min(item.y - Theme.spacingS, homeList.maximumContentY));
+        scrollTo(to);
+    }
+
+    function scrollTo(to: real): void {
         scroll.stop();
         if (!Theme.animationsEnabled) {
             homeList.contentY = to;
@@ -61,6 +78,10 @@ Item {
         scroll.to = to;
         scroll.restart();
     }
+
+    // the pill that says Home is hidden sits over the heading, so Home shows from its top
+    onHomeShownChanged: if (!homeShown)
+        scrollTo(homeList.originY)
 
     function syncShelves(): void {
         const before = [];
@@ -179,6 +200,7 @@ Item {
             id: windowTitle
             anchors.top: parent.top
             width: parent.width
+            anchors.topMargin: Theme.spacingXS
             height: visible ? PlayerMetrics.previewTitleHeight : 0
             visible: !root.stacked
             text: I18n.tr("Dux Player", "app name")
@@ -203,6 +225,7 @@ Item {
 
             Item {
                 id: rail
+                anchors.left: parent.left
                 width: PlayerMetrics.previewRailWidth
                 height: parent.height
 
@@ -219,7 +242,7 @@ Item {
                     wheelEnabled: false
                     showScrollBar: false
                     fadeEdges: false
-                    spacing: root.stacked ? 1 : Theme.spacingXXS
+                    spacing: root.stacked ? Theme.outlineWidth : Theme.spacingXXS
                     model: railModel
                     add: DListMotion.Add {
                         active: root.settled
@@ -243,7 +266,7 @@ Item {
 
                         objectName: "previewEntry-" + key
                         width: railList.width
-                        active: index === 0
+                        active: key === "page:home"
                         iconName: icon
                         text: label
                         marked: root.marked === key
@@ -280,8 +303,7 @@ Item {
                     showScrollBar: false
                     fadeEdges: false
                     clip: true
-                    // every shelf stays built, so reveal finds any
-                    cacheBuffer: Math.max(0, height * 8)
+                    cacheBuffer: Math.max(0, height * root.builtAhead)
                     spacing: root.inset
                     model: shelfModel
                     opacity: root.homeShown ? 1 : Theme.disabledOpacity
@@ -434,17 +456,17 @@ Item {
                                     spacing: Theme.spacingXS
 
                                     Line {
-                                        width: parent.width * 0.7
+                                        width: parent.width * root.lineLong
                                         color: Theme.onPrimaryContainer
                                     }
 
                                     Line {
-                                        width: parent.width * 0.4
+                                        width: parent.width * root.lineShort
                                         color: Theme.onPrimaryContainer
                                     }
 
                                     Rectangle {
-                                        width: root.cardSize * 0.9
+                                        width: root.cardSize * root.chipWide
                                         height: Theme.spacingS
                                         radius: height / 2
                                         color: Theme.primary
@@ -503,11 +525,11 @@ Item {
                                             spacing: Theme.spacingXXS
 
                                             Line {
-                                                width: parent.width * 0.7
+                                                width: parent.width * root.lineLong
                                             }
 
                                             Line {
-                                                width: parent.width * 0.4
+                                                width: parent.width * root.lineShort
                                             }
                                         }
                                     }
@@ -526,7 +548,7 @@ Item {
 
                                     Rectangle {
                                         required property int index
-                                        width: PlayerMetrics.previewTileSize * (index % 2 === 0 ? 0.9 : 0.6) * root.unit
+                                        width: PlayerMetrics.previewTileSize * (index % 2 === 0 ? root.chipWide : root.chipNarrow) * root.unit
                                         height: PlayerMetrics.previewIconSize
                                         radius: Theme.cornerRadiusS
                                         color: index === 0 ? Theme.secondaryContainer : Theme.surfaceContainerHighest
@@ -572,7 +594,7 @@ Item {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    height: 2 * Theme.spacingXL
+                    height: root.fadeHeight
                     visible: homeList.contentHeight - homeList.contentY > homeList.height + 1
                     gradient: Gradient {
                         GradientStop {
@@ -588,7 +610,7 @@ Item {
 
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    y: parent.height * 0.4
+                    y: root.inset
                     width: hiddenText.implicitWidth + 2 * Theme.spacingM
                     height: hiddenText.implicitHeight + 2 * Theme.spacingXS
                     radius: Theme.cornerRadiusFull
@@ -643,7 +665,7 @@ Item {
 
             Rectangle {
                 anchors.centerIn: parent
-                width: parent.height * 1.3
+                width: parent.height * root.playRatio
                 height: parent.height - 2 * Theme.spacingXS
                 radius: Theme.cornerRadiusFull
                 color: Theme.primary

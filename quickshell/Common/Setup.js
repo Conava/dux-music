@@ -88,15 +88,21 @@ function shelfLook(type, serviceShelf) {
 // for what changed: rows gone are removed, rows out of place move, new rows are inserted and kept rows are
 // rewritten only when a field differs.
 function syncList(model, items) {
-    const wanted = items.map(item => item.key);
-    for (let i = model.count - 1; i >= 0; i--) {
-        if (wanted.indexOf(model.get(i).key) < 0)
-            model.remove(i);
+    const left = {};
+    items.forEach(item => left[item.key] = (left[item.key] || 0) + 1);
+    // a key may repeat: the first rows with it stay, the extra ones go
+    const drop = [];
+    for (let i = 0; i < model.count; i++) {
+        const key = model.get(i).key;
+        if (left[key] > 0)
+            left[key]--;
+        else
+            drop.push(i);
     }
+    drop.reverse().forEach(i => model.remove(i));
     items.forEach((item, i) => {
-        let at = i;
         if (!(i < model.count && model.get(i).key === item.key)) {
-            at = -1;
+            let at = -1;
             for (let j = i + 1; j < model.count && at < 0; j++) {
                 if (model.get(j).key === item.key)
                     at = j;

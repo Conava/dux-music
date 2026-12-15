@@ -116,7 +116,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         function startTiming(target) {
             const route = parts().page;
-            layout = () => [route.width, Router.pageScroll?.view?.width ?? 0, Router.pageScroll?.view?.columnCount ?? 0];
+            layout = () => [route?.width ?? 0, Router.pageScroll?.view?.width ?? 0, Router.pageScroll?.view?.columnCount ?? 0];
             layouts = [layout()];
             times = [];
             started = Date.now();
@@ -1480,6 +1480,34 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 return 0;
             const p = hit.mapToItem(view.contentItem, 0, 0);
             view.contentY = Math.max(0, Math.min(p.y - (view.height - hit.height) / 2, view.contentHeight - view.height));
+            return 1;
+        }
+        // sets the scroll position of the first visible flickable with that objectName; 1 when it did
+        function scrollList(objectName: string, y: int): int {
+            const view = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.objectName === objectName);
+            if (!view)
+                return 0;
+            view.contentY = y;
+            return 1;
+        }
+        // how many tooltips with that text are showing in the main window
+        function tooltipShown(text: string): int {
+            let n = 0;
+            const walk = item => {
+                if (item.shown === true && item.text === text && item.presenting !== undefined)
+                    n++;
+                for (const child of item.children)
+                    walk(child);
+            };
+            walk(frameProbe.window().contentItem);
+            return n;
+        }
+        // gives the first visible item with that objectName the focus as a Tab would; 1 when it did
+        function focusTab(objectName: string): int {
+            const item = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.objectName === objectName);
+            if (!item)
+                return 0;
+            item.forceActiveFocus(Qt.TabFocusReason);
             return 1;
         }
         // the keys of the rows of the Interface step's miniature list with that objectName ("previewRail" or

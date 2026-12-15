@@ -129,6 +129,7 @@ FocusScope {
             anchors.horizontalCenter: parent.horizontalCenter
             width: root.stageWidth
             text: root.labels[root.shown]
+            horizontalAlignment: Text.AlignLeft
             font.pixelSize: Theme.fontSizeXXLarge
             font.weight: Font.Medium
             color: Theme.surfaceText

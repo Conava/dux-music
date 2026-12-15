@@ -12,6 +12,7 @@
 # a scroll bar while the Interface lists scroll under a fixed title and miniature; no QML warning and no cookie in any
 # log. Needs YTM=1; run it with both backends (DPLAYER_BACKEND=builtin).
 failed=0
+GAP_MAX=${GAP_MAX:-80}
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
         echo "ok   $1: $2" >>"$W/out/facts.txt"
@@ -182,6 +183,7 @@ drag_row() {
     pointer u
     settle 1
 }
+noticed() { ask notices | grep -qxF "$1"; }
 has_nav() { ask navEntries | tr ' ' '\n' | grep -qx "$1"; }
 has_shelf() { ask homeShelves | tr ' ' '\n' | grep -qx "$1"; }
 # switchable NAME: whether the row's switch can be used (an Interface row's eye, or the card's own row)
@@ -211,12 +213,24 @@ settle 2
 
 # 1. a detected Dux Shell: Style on Appearance
 mkdir -p "$(dirname "$shell_file")"
-echo '{}' >"$shell_file"
+# a translucent window, as the shell's popup transparency makes it
+echo '{"popupTransparency":0.7,"foregroundLayerTransparency":0.6}' >"$shell_file"
 restart_window
 wait_until "the setup" 30 has ask rect setupView
 # the later steps need a library; adding one now doesn't close a setup that is already open
 rpc libraries.add "{\"kind\":\"local\",\"name\":\"Shell leg\",\"folders\":[\"$W/music\"]}" >/dev/null
 wait_until "Next enabled" 20 is true enabled setupNext
+next_to 1
+settle 1
+shot pages-shell
+fade_h=$(ask rect interfaceLists | awk '{print $4}')
+echo '{"popupTransparency":0.7,"foregroundLayerTransparency":0.6,"scrollShadowsEnabled":false}' >"$shell_file"
+wait_until "the end fade to switch off" 10 gone ask rect interfaceEndFade
+settle 1
+fact "with scroll shadows off the lists reach the footer" "$(($(ask rect interfaceLists | awk '{print $4}') - fade_h))" 24
+echo '{"popupTransparency":0.7,"foregroundLayerTransparency":0.6}' >"$shell_file"
+wait_until "the end fade to switch on" 10 shown interfaceEndFade
+settle 1
 next_to 2
 fact "Style shows with a Dux Shell" "$(yes_no shown styleRow)" yes
 fact "Style starts on Dux Shell" "$(prop styleRow currentIndex)" 0
@@ -327,6 +341,27 @@ fact "the Pages list starts in the rail's default order" "$(nav_order)" "page:ho
 wait_until "the first page row to hold the focus" 10 is true ask_focus page-home
 wtype -M ctrl -k Down -m ctrl
 wait_until "Home to move below Playlists" 10 is "page:playlists page:home page:favorites" nav_order
+# the end fade shows while more follows, scrolling the lists under it keeps its frames short, and the settled step draws nothing
+fact "the end fade can be drawn" "$(prop interfaceEndFade painting)" true
+fact "and shows while more follows" "$(prop interfaceEndFade shown)" true
+ui timedFrom main
+for y in $(seq 0 40 1200); do
+    ui scrollList interfaceLists "$y"
+    sleep 0.03
+done
+scroll_frames=$(ask timedStop)
+scroll_worst=$(tr ' ' '\n' <<<"$scroll_frames" | sort -n | tail -1)
+echo "scroll $(wc -w <<<"$scroll_frames") frames, worst ${scroll_worst:--} ms" >>"$W/out/gaps.txt"
+fact "the lists scroll under the end fade with no frame gap over $GAP_MAX ms" "$([ -n "$scroll_worst" ] && [ "$scroll_worst" -le "$GAP_MAX" ] && echo yes || echo "no ${scroll_worst:--}")" yes
+ui scrollList interfaceLists 0
+settle 1
+# a tick of the daemon's player status can repaint two frames now and then (also without the end fade), so the quietest of three seconds counts
+idle_min=999
+for _ in 1 2 3; do
+    n=$(idleframes 1000 | tr -d '\n')
+    [ "$n" -lt "$idle_min" ] && idle_min=$n
+done
+fact "the settled Interface step draws no frame" "$idle_min" 0
 # the title and the miniature stay put while the lists scroll
 heading_before=$(ask rect setupHeading)
 preview_before=$(ask rect interfacePreview)
@@ -335,6 +370,7 @@ ask reveal catalogSearch >/dev/null
 settle 0.5 150
 fact "the Interface list scrolls" "$([ "$(prop interfaceLists contentY | cut -d. -f1)" -gt 0 ] && echo yes || echo no)" yes
 fact "the title stays while the list scrolls" "$(ask rect setupHeading)" "$heading_before"
+fact "the end fade is gone at the end of the lists" "$(prop interfaceEndFade shown)" false
 fact "the miniature stays while the list scrolls" "$(ask rect interfacePreview)" "$preview_before"
 shot pages-scrolled
 ask reveal page-home >/dev/null
@@ -348,7 +384,31 @@ fact "the miniature is no focus stop" "$(prop interfacePreview enabled)" false
 # the cap: every page the layout holds counts, and nothing more can be turned on at it
 fact "the pages start at the cap" "$(objectText pageCount)" "7 of 7"
 fact "a page that is off can't be turned on at the cap" "$(switchable page-history)" false
-fact "and says to turn one off first" "$(prop page-history subtitle | tr -d '"\n')" "Turn off a page first."
+fact "no reason is written under the row" "$(prop page-history subtitle | tr -d '"\n')" ""
+ask reveal page-history >/dev/null
+settle 0.5 150
+read -r ex ey < <(ask namedUnder page-history "Show History")
+read -r wx wy < <(winat)
+pointer m "$((wx + ex - 2))" "$((wy + ey))"
+sleep 0.2
+pointer m "$((wx + ex))" "$((wy + ey))"
+wait_until "the tooltip on the blocked eye" 5 atleast 1 ask tooltipShown "Too many active pages"
+shot pages-blocked
+pointer m 5 5
+clickunder page-history "Show History"
+wait_until "the toast" 5 noticed "Too many active pages"
+settle 0.5
+fact "a click on the blocked eye turns nothing on" "$(checked page-history | tr -d '\n') $(objectText pageCount)" "false 7 of 7"
+shot pages-toast
+fact "the service's rows carry its badge" "$(ask countObjects serviceBadge | tr -d '\n')" 4
+# the blocked eye shows its reason on the keyboard focus too, once the toast is gone
+pointer m 5 5
+wait_until "the toast and tooltip to end" 15 is 0 ask tooltipShown "Too many active pages"
+ui focusTab page-history
+wtype -k Tab
+wait_until "the tooltip on the focused blocked eye" 5 atleast 1 ask tooltipShown "Too many active pages"
+wtype -k Tab
+wait_until "the tooltip to go with the focus" 5 is 0 ask tooltipShown "Too many active pages"
 fact "a page that is on can still be turned off" "$(switchable page-tracks)" true
 toggle page-tracks
 fact "turning one off lowers the count" "$(objectText pageCount)" "6 of 7"
@@ -437,6 +497,25 @@ fact "and the dragged shelves" "$(preview_shelves)" "$dragged_home"
 ui pref themeMode '"light"'
 settle 1
 shot pages-light
+ui pref themeMode '"dark"'
+settle 1
+shot pages-dark
+# the covers read on other palettes in both modes
+orig_scheme=$(pref colorScheme)
+orig_preset=$(pref presetTheme)
+ui pref colorScheme '"stock"'
+for preset in dux solarized dracula; do
+    for mode in light dark; do
+        ui pref presetTheme "\"$preset\""
+        ui pref themeMode "\"$mode\""
+        settle 1
+        shot "pages-$preset-$mode"
+    done
+done
+ui pref colorScheme "$orig_scheme"
+ui pref presetTheme "$orig_preset"
+ui pref themeMode '"light"'
+settle 1
 resize_window 700 "$(ask defaultSize | cut -d' ' -f2)"
 settle 1.5
 fact "a narrow window stacks the miniature" "$(prop interfacePreview stacked)" true
@@ -449,6 +528,7 @@ stacked_before=$(ask rect interfacePreview)
 ask reveal catalogSearch >/dev/null
 settle 0.5 150
 fact "the stacked miniature stays while the list scrolls" "$(ask rect interfacePreview)" "$stacked_before"
+shot pages-narrow-end
 ui pref themeMode '"dark"'
 settle 1
 shot pages-narrow-dark
@@ -486,6 +566,17 @@ shot appearance-themes
 ui pref language '"ar"'
 settle 2
 shot appearance-themes-rtl
+clickrect setupBack
+wait_until "the Interface step in RTL" 10 step_is 1
+settle 1
+shot pages-rtl
+fact "RTL: the heading sits at the right edge" "$(prop setupHeading effectiveHorizontalAlignment)" 2
+read -r first_x _ < <(ask namedAll "Libraries, step 1 of 5" | sed -n 1p)
+read -r last_x _ < <(ask namedAll "Playback, step 5 of 5" | sed -n 1p)
+fact "RTL: the stepper runs right to left" "$([ "$first_x" -gt "$last_x" ] && echo yes || echo "no $first_x $last_x")" yes
+clickrect setupNext
+wait_until "Appearance in RTL" 10 step_is 2
+settle 1
 clickrect themeCard-nord
 wait_until "the Nord card in RTL" 5 is '"nord"' pref presetTheme
 wtype -k Left

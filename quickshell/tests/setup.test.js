@@ -100,6 +100,9 @@ for (const [from, to, edits] of [
     ["ac", "abc", [["insert", "b"]]],
     ["abc", "bca", [["move", "b"], ["move", "c"]]],
     ["abc", "cba", [["move", "c"], ["move", "b"]]],
+    ["aab", "ab", [["remove", "a"]]],
+    ["abab", "ab", [["remove", "b"], ["remove", "a"]]],
+    ["ab", "aab", [["insert", "a"]]],
     ["", "ab", [["insert", "a"], ["insert", "b"]]],
     ["ab", "", [["remove", "b"], ["remove", "a"]]],
     ["abc", "xbz", [["remove", "c"], ["remove", "a"], ["insert", "x"], ["insert", "z"]]]

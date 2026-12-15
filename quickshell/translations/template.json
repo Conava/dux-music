@@ -8365,6 +8365,13 @@
     "comment": ""
   },
   {
+    "term": "Too many active pages",
+    "translation": "",
+    "context": "why a page can't be turned on while as many pages as the step allows are on",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Too many folders to watch (fs.inotify.max_user_watches); some changes show only after a rescan",
     "translation": "",
     "context": "library notice",
@@ -8508,13 +8515,6 @@
     "term": "Turn off",
     "translation": "",
     "context": "sleep timer action",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Turn off a page first.",
-    "translation": "",
-    "context": "why a page can't be turned on while as many pages as the step allows are on",
     "reference": "",
     "comment": ""
   },

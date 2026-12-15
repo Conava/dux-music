@@ -188,7 +188,7 @@
   {
     "term": "%1 features",
     "context": "%1 features",
-    "reference": "Modules/Settings/PagesOffer.qml:94, Modules/Setup/PagesStep.qml:261",
+    "reference": "Modules/Settings/PagesOffer.qml:94, Modules/Setup/PagesStep.qml:288",
     "comment": "add pages step: group of an online service's features, %1 is the service"
   },
   {
@@ -266,7 +266,7 @@
   {
     "term": "%1 of %2",
     "context": "%1 of %2",
-    "reference": "Modules/BrowsePage.qml:521, Modules/Settings/DownloadsSettings.qml:111, Modules/Settings/DownloadsSettings.qml:196, Modules/Setup/PagesStep.qml:177",
+    "reference": "Modules/BrowsePage.qml:521, Modules/Settings/DownloadsSettings.qml:111, Modules/Settings/DownloadsSettings.qml:196, Modules/Setup/PagesStep.qml:201",
     "comment": "browse page count on a filtered page, %2 is the whole count with its noun: 312 of 1105 tracks | offline rule progress: cached of all, %2 is a track count | setup: how many pages are on of the most that can be | storage usage: used of limit"
   },
   {
@@ -626,7 +626,7 @@
   {
     "term": "Add %1 first.",
     "context": "Add %1 first.",
-    "reference": "Modules/Setup/PagesStep.qml:85, Modules/Setup/PagesStep.qml:209, Modules/Setup/PagesStep.qml:251",
+    "reference": "Modules/Setup/PagesStep.qml:85, Modules/Setup/PagesStep.qml:236, Modules/Setup/PagesStep.qml:277",
     "comment": "why an online service's setting is disabled, %1 is the service"
   },
   {
@@ -638,7 +638,7 @@
   {
     "term": "Add a library to continue.",
     "context": "Add a library to continue.",
-    "reference": "Modules/Setup/SetupView.qml:214",
+    "reference": "Modules/Setup/SetupView.qml:215",
     "comment": "setup footer reason while no library is added"
   },
   {
@@ -1136,7 +1136,7 @@
   {
     "term": "At least one entry must stay visible",
     "context": "At least one entry must stay visible",
-    "reference": "Modules/Settings/PagesSettings.qml:237, Modules/Setup/PagesStep.qml:213",
+    "reference": "Modules/Settings/PagesSettings.qml:237, Modules/Setup/PagesStep.qml:240",
     "comment": "why the last shown navigation entry can't be turned off"
   },
   {
@@ -1190,7 +1190,7 @@
   {
     "term": "Available when Palette is %1.",
     "context": "Available when Palette is %1.",
-    "reference": "Modules/Settings/PaletteRows.qml:21",
+    "reference": "Modules/Settings/PaletteRows.qml:23",
     "comment": "why an appearance setting is hidden, %1 is a palette option"
   },
   {
@@ -1202,7 +1202,7 @@
   {
     "term": "Back",
     "context": "Back",
-    "reference": "Modules/ExplorePage.qml:208, Modules/PageHeader.qml:43, Modules/PlayOnSheet.qml:142, Modules/Settings/LibraryDialog.qml:505, Modules/Settings/LibraryServerDialog.qml:105, Modules/Settings/SettingsWindow.qml:827, Modules/Setup/SetupView.qml:196",
+    "reference": "Modules/ExplorePage.qml:208, Modules/PageHeader.qml:43, Modules/PlayOnSheet.qml:142, Modules/Settings/LibraryDialog.qml:505, Modules/Settings/LibraryServerDialog.qml:105, Modules/Settings/SettingsWindow.qml:827, Modules/Setup/SetupView.qml:197",
     "comment": "dialog button that returns to the previous step | page header back button"
   },
   {
@@ -1244,7 +1244,7 @@
   {
     "term": "Base color",
     "context": "Base color",
-    "reference": "Modules/Settings/PaletteRows.qml:56",
+    "reference": "Modules/Settings/PaletteRows.qml:60",
     "comment": "appearance setting"
   },
   {
@@ -2354,7 +2354,7 @@
   {
     "term": "Custom theme",
     "context": "Custom theme",
-    "reference": "Modules/Settings/AppearanceSettings.qml:116, Modules/Settings/PaletteRows.qml:27",
+    "reference": "Modules/Settings/AppearanceSettings.qml:116, Modules/Settings/PaletteRows.qml:29",
     "comment": "color scheme option"
   },
   {
@@ -2642,7 +2642,7 @@
   {
     "term": "Dux Player",
     "context": "Dux Player",
-    "reference": "Common/UiConfig.qml:1568, Modules/MainWindow.qml:166, Modules/MainWindow.qml:374, Modules/Setup/InterfacePreview.qml:184",
+    "reference": "Common/UiConfig.qml:1568, Modules/MainWindow.qml:166, Modules/MainWindow.qml:374, Modules/Setup/InterfacePreview.qml:206",
     "comment": "app name"
   },
   {
@@ -3002,7 +3002,7 @@
   {
     "term": "Finish",
     "context": "Finish",
-    "reference": "Modules/Setup/SetupView.qml:225",
+    "reference": "Modules/Setup/SetupView.qml:226",
     "comment": "setup button on the last step"
   },
   {
@@ -3182,7 +3182,7 @@
   {
     "term": "From a color",
     "context": "From a color",
-    "reference": "Modules/Settings/PaletteRows.qml:27, Modules/Settings/PaletteRows.qml:27, Modules/Settings/PaletteRows.qml:55",
+    "reference": "Modules/Settings/PaletteRows.qml:29, Modules/Settings/PaletteRows.qml:29, Modules/Settings/PaletteRows.qml:59",
     "comment": "color scheme option"
   },
   {
@@ -3344,19 +3344,19 @@
   {
     "term": "Hex color",
     "context": "Hex color",
-    "reference": "Modules/Settings/PaletteRows.qml:71",
+    "reference": "Modules/Settings/PaletteRows.qml:75",
     "comment": "appearance seed color field"
   },
   {
     "term": "Hidden",
     "context": "Hidden",
-    "reference": "Widgets/DInstanceRow.qml:40",
+    "reference": "Widgets/DInstanceRow.qml:43",
     "comment": "element in an editor, hidden but kept in its place"
   },
   {
     "term": "Hide",
     "context": "Hide",
-    "reference": "Widgets/DInstanceRow.qml:208",
+    "reference": "Widgets/DInstanceRow.qml:225",
     "comment": "eye button on an editor row"
   },
   {
@@ -3398,7 +3398,7 @@
   {
     "term": "Home",
     "context": "Home",
-    "reference": "Common/UiConfig.qml:913, Modules/HomePage.qml:105, Modules/Setup/InterfacePreview.qml:322",
+    "reference": "Common/UiConfig.qml:913, Modules/HomePage.qml:105, Modules/Setup/InterfacePreview.qml:343",
     "comment": "navigation destination"
   },
   {
@@ -3410,13 +3410,13 @@
   {
     "term": "Home is hidden",
     "context": "Home is hidden",
-    "reference": "Modules/Setup/InterfacePreview.qml:612",
+    "reference": "Modules/Setup/InterfacePreview.qml:633",
     "comment": "setup: the miniature of the app says its Home page is switched off"
   },
   {
     "term": "Home page shelves",
     "context": "Home page shelves",
-    "reference": "Modules/Setup/PagesStep.qml:224",
+    "reference": "Modules/Setup/PagesStep.qml:249",
     "comment": "setup: section of the switches for the shelves on Home"
   },
   {
@@ -3860,7 +3860,7 @@
   {
     "term": "Light and dark palettes are generated from this color.",
     "context": "Light and dark palettes are generated from this color.",
-    "reference": "Modules/Settings/PaletteRows.qml:58",
+    "reference": "Modules/Settings/PaletteRows.qml:62",
     "comment": "appearance setting description"
   },
   {
@@ -3950,7 +3950,7 @@
   {
     "term": "Log in to %1 first.",
     "context": "Log in to %1 first.",
-    "reference": "Modules/Setup/PagesStep.qml:250",
+    "reference": "Modules/Setup/PagesStep.qml:276",
     "comment": "why an online service's setting is disabled, %1 is the service"
   },
   {
@@ -4310,7 +4310,7 @@
   {
     "term": "Next",
     "context": "Next",
-    "reference": "Common/UiConfig.qml:1318, Modules/Setup/SetupView.qml:224, Modules/ShelfHeader.qml:209",
+    "reference": "Common/UiConfig.qml:1318, Modules/Setup/SetupView.qml:225, Modules/ShelfHeader.qml:209",
     "comment": "home shelf arrow | setup button that opens the next step | transport button"
   },
   {
@@ -4892,13 +4892,13 @@
   {
     "term": "Pages",
     "context": "Pages",
-    "reference": "Modules/Settings/PagesSettings.qml:408, Modules/Settings/SettingsTabs.qml:46, Modules/Setup/PagesStep.qml:174",
+    "reference": "Modules/Settings/PagesSettings.qml:408, Modules/Settings/SettingsTabs.qml:46, Modules/Setup/PagesStep.qml:198",
     "comment": "add entry section | settings sidebar tab label"
   },
   {
     "term": "Palette",
     "context": "Palette",
-    "reference": "Modules/Settings/PaletteRows.qml:25",
+    "reference": "Modules/Settings/PaletteRows.qml:27",
     "comment": "color source option"
   },
   {
@@ -5258,7 +5258,7 @@
   {
     "term": "Preset",
     "context": "Preset",
-    "reference": "Modules/Settings/PaletteRows.qml:27, Modules/Settings/PaletteRows.qml:27, Modules/Settings/PaletteRows.qml:39, Modules/Settings/PaletteRows.qml:40, Modules/Settings/PlaybackSettings.qml:138, Modules/Settings/ThemeCards.qml:36, Modules/Setup/PlaybackStep.qml:56",
+    "reference": "Modules/Settings/PaletteRows.qml:29, Modules/Settings/PaletteRows.qml:29, Modules/Settings/PaletteRows.qml:41, Modules/Settings/PaletteRows.qml:42, Modules/Settings/PlaybackSettings.qml:138, Modules/Settings/ThemeCards.qml:69, Modules/Setup/PlaybackStep.qml:56",
     "comment": "appearance setting | color scheme option | equalizer setting"
   },
   {
@@ -5462,7 +5462,7 @@
   {
     "term": "Remove",
     "context": "Remove",
-    "reference": "Modules/DownloadButton.qml:48, Modules/QueueList.qml:418, Modules/RuleEditor.qml:478, Modules/ServiceSetupCard.qml:89, Modules/Settings/DownloadsSettings.qml:485, Modules/Settings/DownloadsSettings.qml:515, Modules/Settings/LibraryPage.qml:28, Modules/Settings/LibraryPage.qml:377, Modules/Setup/LibrariesStep.qml:21, Modules/Setup/LibrariesStep.qml:80, Widgets/DInstanceRow.qml:227, Widgets/DZoneEditor.qml:74",
+    "reference": "Modules/DownloadButton.qml:48, Modules/QueueList.qml:418, Modules/RuleEditor.qml:478, Modules/ServiceSetupCard.qml:89, Modules/Settings/DownloadsSettings.qml:485, Modules/Settings/DownloadsSettings.qml:515, Modules/Settings/LibraryPage.qml:28, Modules/Settings/LibraryPage.qml:377, Modules/Setup/LibrariesStep.qml:21, Modules/Setup/LibrariesStep.qml:80, Widgets/DInstanceRow.qml:250, Widgets/DZoneEditor.qml:74",
     "comment": "button that removes an item"
   },
   {
@@ -5474,7 +5474,7 @@
   {
     "term": "Remove %1",
     "context": "Remove %1",
-    "reference": "Widgets/DInstanceRow.qml:228",
+    "reference": "Widgets/DInstanceRow.qml:251",
     "comment": "button on an editor row, %1 is the element"
   },
   {
@@ -5996,7 +5996,7 @@
   {
     "term": "Search %1",
     "context": "Search %1",
-    "reference": "Modules/Settings/PagesOffer.qml:99, Modules/Setup/PagesStep.qml:266",
+    "reference": "Modules/Settings/PagesOffer.qml:99, Modules/Setup/PagesStep.qml:293",
     "comment": "add pages step: show the online service's results in search, %1 is the service"
   },
   {
@@ -6236,7 +6236,7 @@
   {
     "term": "Settings",
     "context": "Settings",
-    "reference": "Common/UiConfig.qml:979, Modules/MainWindow.qml:550, Modules/SearchPage.qml:137, Modules/SearchPage.qml:753, Modules/Settings/GeneralSettings.qml:297, Modules/Settings/SettingsWindow.qml:441, Modules/Settings/SettingsWindow.qml:523, Modules/Setup/InterfacePreview.qml:261",
+    "reference": "Common/UiConfig.qml:979, Modules/MainWindow.qml:550, Modules/SearchPage.qml:137, Modules/SearchPage.qml:753, Modules/Settings/GeneralSettings.qml:297, Modules/Settings/SettingsWindow.qml:441, Modules/Settings/SettingsWindow.qml:523, Modules/Setup/InterfacePreview.qml:282",
     "comment": "fixed keyboard shortcut | the settings window"
   },
   {
@@ -6266,13 +6266,13 @@
   {
     "term": "Show",
     "context": "Show",
-    "reference": "Widgets/DInstanceRow.qml:208",
+    "reference": "Widgets/DInstanceRow.qml:225",
     "comment": "eye button on an editor row"
   },
   {
     "term": "Show %1",
     "context": "Show %1",
-    "reference": "Widgets/DInstanceRow.qml:210",
+    "reference": "Widgets/DInstanceRow.qml:227",
     "comment": "eye button on an editor row, %1 is the element"
   },
   {
@@ -6338,7 +6338,7 @@
   {
     "term": "Shown while title bars are off",
     "context": "Shown while title bars are off",
-    "reference": "Modules/Settings/PagesSettings.qml:235, Modules/Setup/PagesStep.qml:211",
+    "reference": "Modules/Settings/PagesSettings.qml:235, Modules/Setup/PagesStep.qml:238",
     "comment": "why the Search navigation entry can't be hidden"
   },
   {
@@ -7170,6 +7170,12 @@
     "comment": "history day header"
   },
   {
+    "term": "Too many active pages",
+    "context": "Too many active pages",
+    "reference": "Modules/Setup/PagesStep.qml:232",
+    "comment": "why a page can't be turned on while as many pages as the step allows are on"
+  },
+  {
     "term": "Too many folders to watch (fs.inotify.max_user_watches); some changes show only after a rescan",
     "context": "Too many folders to watch (fs.inotify.max_user_watches); some changes show only after a rescan",
     "reference": "Common/Phrases.qml:381",
@@ -7296,12 +7302,6 @@
     "comment": "sleep timer action"
   },
   {
-    "term": "Turn off a page first.",
-    "context": "Turn off a page first.",
-    "reference": "Modules/Setup/PagesStep.qml:215",
-    "comment": "why a page can't be turned on while as many pages as the step allows are on"
-  },
-  {
     "term": "Turn on Opacity first.",
     "context": "Turn on Opacity first.",
     "reference": "Modules/Settings/AppearanceSettings.qml:198, Modules/Settings/AppearanceSettings.qml:210",
@@ -7406,7 +7406,7 @@
   {
     "term": "Uses Dux Shell colors by default.",
     "context": "Uses Dux Shell colors by default.",
-    "reference": "Modules/Settings/PaletteRows.qml:28",
+    "reference": "Modules/Settings/PaletteRows.qml:30",
     "comment": "appearance palette fallback note"
   },
   {

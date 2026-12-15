@@ -121,7 +121,9 @@ SetupStep {
         property string markKey: ""
         readonly property bool switchedOn: available && on
         // the eye can be used
-        readonly property bool switchable: available && hideEnabled
+        readonly property bool switchable: available && hideEnabled && hideBlocked === ""
+        // a row an online service brings carries its name
+        property bool fromService: false
 
         surfaceColor: SettingsMetrics.rowColor
         subtitle: reason
@@ -129,7 +131,13 @@ SetupStep {
         dimmed: hidden || !available
         hideable: available
         removable: false
-        keepSubtitle: true
+        badge: ServiceTag {
+            objectName: "serviceBadge"
+            anchors.verticalCenter: parent.verticalCenter
+            visible: row.fromService && root.serviceName !== ""
+            text: root.serviceName
+            iconName: OnlineCatalogService.serviceIcon
+        }
         onAttendedChanged: root.mark(markKey, attended)
         Component.onDestruction: root.mark(markKey, false)
     }
@@ -152,120 +160,140 @@ SetupStep {
             marked: root.markedKey
         }
 
-        DFlickable {
-            id: listScroll
-            objectName: "interfaceLists"
+        Item {
+            id: listArea
             anchors.top: root.split ? parent.top : preview.bottom
             anchors.topMargin: root.split ? 0 : Theme.spacingM
             anchors.bottom: parent.bottom
             anchors.left: parent.left
             anchors.right: root.split ? preview.left : parent.right
             anchors.rightMargin: root.split ? Theme.spacingXL : 0
-            clip: true
-            contentWidth: width
-            contentHeight: lists.height + Theme.spacingM
 
-            Column {
-                id: lists
+            DEndFade {
+                id: endFade
+                objectName: "interfaceEndFade"
+                visible: painting
+                anchors.top: listScroll.bottom
                 width: listScroll.width
-                spacing: Theme.spacingL
+                height: listScroll.fadeLength
+                target: listScroll
+            }
 
-                Section {
-                    title: I18n.tr("Pages", "settings sidebar tab label")
-                    actions: StyledText {
-                        objectName: "pageCount"
-                        text: I18n.tr("%1 of %2", "setup: how many pages are on of the most that can be").arg(root.pageCount).arg(Setup.pageCap)
-                        font.pixelSize: Theme.fontSizeMedium
-                        font.weight: Theme.fontWeightMedium
-                        color: root.pagesLeft === 0 ? Theme.primary : Theme.surfaceVariantText
-                    }
+            DFlickable {
+                id: listScroll
+                objectName: "interfaceLists"
+                anchors.fill: parent
+                // the end fades in the strip below, so the view ends a strip above where the lists may run
+                anchors.bottomMargin: endFade.painting ? fadeLength : 0
+                clip: true
+                contentWidth: width
+                contentHeight: lists.height + Theme.spacingM
 
-                    DReorderList {
-                        id: pageList
-                        flickable: listScroll
-                        model: root.pageEntries
-                        onReordered: indices => root.writePages(indices.map(i => root.pageEntries[i]))
+                Column {
+                    id: lists
+                    width: listScroll.width
+                    spacing: Theme.spacingL
 
-                        delegate: SetupRow {
-                            id: pageRow
-
-                            required property var modelData
-                            readonly property string target: modelData.target
-                            readonly property bool searchLocked: target === "search" && UiConfig.navigationForced
-                            readonly property bool lastShown: !modelData.hidden && root.shownCount <= 1
-
-                            objectName: "page-" + target
-                            markKey: root.pageKey(modelData)
-                            view: pageList
-                            iconName: UiConfig.entryIcon(modelData)
-                            title: UiConfig.entryLabel(modelData)
-                            // Explore needs a library that offers it and takes the service's name
-                            available: target !== "explore" || OnlineCatalogService.exploreLibraries.length > 0
-                            on: !modelData.hidden || searchLocked
-                            // a page that is off can only be turned on while the pages stay under the cap
-                            hideEnabled: !lastShown && !searchLocked && (on || root.pagesLeft > 0)
-                            reason: {
-                                if (!available)
-                                    return I18n.tr("Add %1 first.", "why an online service's setting is disabled, %1 is the service").arg(root.serviceName);
-                                if (searchLocked)
-                                    return I18n.tr("Shown while title bars are off", "why the Search navigation entry can't be hidden");
-                                if (lastShown)
-                                    return I18n.tr("At least one entry must stay visible", "why the last shown navigation entry can't be turned off");
-                                if (!on && root.pagesLeft === 0)
-                                    return I18n.tr("Turn off a page first.", "why a page can't be turned on while as many pages as the step allows are on");
-                                return "";
-                            }
-                            onHiddenToggled: hidden => hidden ? UiConfig.unpin("page", target) : UiConfig.pin("page", target)
+                    Section {
+                        title: I18n.tr("Pages", "settings sidebar tab label")
+                        actions: StyledText {
+                            objectName: "pageCount"
+                            text: I18n.tr("%1 of %2", "setup: how many pages are on of the most that can be").arg(root.pageCount).arg(Setup.pageCap)
+                            font.pixelSize: Theme.fontSizeMedium
+                            font.weight: Theme.fontWeightMedium
+                            color: root.pagesLeft === 0 ? Theme.primary : Theme.surfaceVariantText
                         }
-                    }
-                }
 
-                Section {
-                    title: I18n.tr("Home page shelves", "setup: section of the switches for the shelves on Home")
+                        DReorderList {
+                            id: pageList
+                            flickable: listScroll
+                            model: root.pageEntries
+                            onReordered: indices => root.writePages(indices.map(i => root.pageEntries[i]))
 
-                    DReorderList {
-                        id: shelfList
-                        flickable: listScroll
-                        model: root.shelves
-                        onReordered: indices => root.writeShelves(indices.map(i => root.shelves[i]))
+                            delegate: SetupRow {
+                                id: pageRow
 
-                        delegate: SetupRow {
-                            id: shelfRow
+                                required property var modelData
+                                readonly property string target: modelData.target
+                                readonly property bool searchLocked: target === "search" && UiConfig.navigationForced
+                                readonly property bool lastShown: !modelData.hidden && root.shownCount <= 1
 
-                            required property var modelData
-                            readonly property bool service: modelData.type === "serviceShelf"
-                            readonly property string shelfId: service ? modelData.options.shelf : modelData.type
-
-                            objectName: (service ? "serviceShelf-" : "shelf-") + shelfId
-                            markKey: root.shelfKey(modelData)
-                            view: shelfList
-                            iconName: UiConfig.shelfIcon(modelData)
-                            title: UiConfig.shelfTitle(modelData)
-                            available: !service || OnlineCatalogService.homeShelfLibraries.length > 0
-                            on: !modelData.hidden
-                            reason: {
-                                if (available || root.serviceName === "")
+                                objectName: "page-" + target
+                                markKey: root.pageKey(modelData)
+                                view: pageList
+                                iconName: UiConfig.entryIcon(modelData)
+                                title: UiConfig.entryLabel(modelData)
+                                // Explore needs a library that offers it and takes the service's name
+                                available: target !== "explore" || OnlineCatalogService.exploreLibraries.length > 0
+                                on: !modelData.hidden || searchLocked
+                                fromService: target === "explore"
+                                hideEnabled: !lastShown && !searchLocked
+                                // a page that is off can only be turned on while the pages stay under the cap
+                                hideBlocked: available && !on && root.pagesLeft === 0 ? I18n.tr("Too many active pages", "why a page can't be turned on while as many pages as the step allows are on") : ""
+                                onHideBlockedClicked: Router.notify(hideBlocked)
+                                reason: {
+                                    if (!available)
+                                        return I18n.tr("Add %1 first.", "why an online service's setting is disabled, %1 is the service").arg(root.serviceName);
+                                    if (searchLocked)
+                                        return I18n.tr("Shown while title bars are off", "why the Search navigation entry can't be hidden");
+                                    if (lastShown)
+                                        return I18n.tr("At least one entry must stay visible", "why the last shown navigation entry can't be turned off");
                                     return "";
-                                if (root.serviceWithoutAccount)
-                                    return I18n.tr("Log in to %1 first.", "why an online service's setting is disabled, %1 is the service").arg(root.serviceName);
-                                return I18n.tr("Add %1 first.", "why an online service's setting is disabled, %1 is the service").arg(root.serviceName);
+                                }
+                                onHiddenToggled: hidden => hidden ? UiConfig.unpin("page", target) : UiConfig.pin("page", target)
                             }
-                            onHiddenToggled: hidden => root.writeShelves(root.shelves.map((s, i) => i === index ? Object.assign({}, s, {
-                                        "hidden": hidden
-                                    }) : s))
                         }
                     }
-                }
 
-                SettingsCard {
-                    title: I18n.tr("%1 features", "add pages step: group of an online service's features, %1 is the service").arg(root.serviceName)
+                    Section {
+                        title: I18n.tr("Home page shelves", "setup: section of the switches for the shelves on Home")
 
-                    ServiceRow {
-                        objectName: "catalogSearch"
-                        available: OnlineCatalogService.catalogLibraries.length > 0
-                        text: I18n.tr("Search %1", "add pages step: show the online service's results in search, %1 is the service").arg(root.serviceName)
-                        checked: available && UiConfig.catalogSearchShown()
-                        onToggled: value => UiConfig.setCatalogSearchShown(value)
+                        DReorderList {
+                            id: shelfList
+                            flickable: listScroll
+                            model: root.shelves
+                            onReordered: indices => root.writeShelves(indices.map(i => root.shelves[i]))
+
+                            delegate: SetupRow {
+                                id: shelfRow
+
+                                required property var modelData
+                                readonly property bool service: modelData.type === "serviceShelf"
+                                readonly property string shelfId: service ? modelData.options.shelf : modelData.type
+
+                                objectName: (service ? "serviceShelf-" : "shelf-") + shelfId
+                                markKey: root.shelfKey(modelData)
+                                fromService: service
+                                view: shelfList
+                                iconName: UiConfig.shelfIcon(modelData)
+                                title: UiConfig.shelfTitle(modelData)
+                                available: !service || OnlineCatalogService.homeShelfLibraries.length > 0
+                                on: !modelData.hidden
+                                reason: {
+                                    if (available || root.serviceName === "")
+                                        return "";
+                                    if (root.serviceWithoutAccount)
+                                        return I18n.tr("Log in to %1 first.", "why an online service's setting is disabled, %1 is the service").arg(root.serviceName);
+                                    return I18n.tr("Add %1 first.", "why an online service's setting is disabled, %1 is the service").arg(root.serviceName);
+                                }
+                                onHiddenToggled: hidden => root.writeShelves(root.shelves.map((s, i) => i === index ? Object.assign({}, s, {
+                                            "hidden": hidden
+                                        }) : s))
+                            }
+                        }
+                    }
+
+                    SettingsCard {
+                        id: serviceCard
+                        title: I18n.tr("%1 features", "add pages step: group of an online service's features, %1 is the service").arg(root.serviceName)
+
+                        ServiceRow {
+                            objectName: "catalogSearch"
+                            available: OnlineCatalogService.catalogLibraries.length > 0
+                            text: I18n.tr("Search %1", "add pages step: show the online service's results in search, %1 is the service").arg(root.serviceName)
+                            checked: available && UiConfig.catalogSearchShown()
+                            onToggled: value => UiConfig.setCatalogSearchShown(value)
+                        }
                     }
                 }
             }
