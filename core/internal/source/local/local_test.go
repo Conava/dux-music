@@ -3,6 +3,7 @@ package local
 import (
 	"context"
 	"encoding/binary"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -131,11 +132,18 @@ func TestFilesRejectsNonAudioPaths(t *testing.T) {
 
 func newLibrary(t *testing.T, root string, meter *loudness.Meter) (*Source, *library.Store) {
 	t.Helper()
+	return newLibraryWith(t, root, meter, nil)
+}
+
+// newLibraryWith adds extra config keys to the library's folder list.
+func newLibraryWith(t *testing.T, root string, meter *loudness.Meter, extra map[string]any) (*Source, *library.Store) {
+	t.Helper()
 	ctx := context.Background()
 	store, err := library.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	lib := source.Library{ID: "lib1", Kind: Kind, Name: "Music", Enabled: true, Config: map[string]any{"folders": []any{root}}}
+	maps.Copy(lib.Config, extra)
 	require.NoError(t, store.AddLibrary(ctx, lib))
 	src, err := Factory(store)(lib, source.Env{CacheDir: t.TempDir(), Meter: meter})
 	require.NoError(t, err)
@@ -292,6 +300,41 @@ func TestFileDetails(t *testing.T) {
 	assert.InDelta(t, 0.98, *d.ReplayGain.TrackPeak, 0.001)
 	assert.Equal(t, map[string]string{"recordingId": "rec-1"}, d.MusicBrainz)
 	assert.Equal(t, []string{"A"}, d.Tags[taglib.Title])
+}
+
+// With subfolders off only the files directly in a library folder are tracks;
+// a library stored without the key reads nested folders.
+func TestScanSubfolders(t *testing.T) {
+	cases := []struct {
+		name   string
+		config map[string]any
+		want   map[string]string
+	}{
+		{"absent means on", nil, map[string]string{"Top": "", "Deep": ""}},
+		{"on", map[string]any{source.ConfigSubfolders: true}, map[string]string{"Top": "", "Deep": ""}},
+		{"off", map[string]any{source.ConfigSubfolders: false}, map[string]string{"Top": ""}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeWAV(t, filepath.Join(root, "top.wav"), tags("Top", "Ann", "Ex", "1"))
+			writeWAV(t, filepath.Join(root, "Sub/deep.wav"), tags("Deep", "Ann", "Ex", "2"))
+			s, _ := newLibraryWith(t, root, nil, c.config)
+			_, err := s.Scan(context.Background(), nil)
+			require.NoError(t, err)
+			assert.Equal(t, c.want, state(t, s))
+		})
+	}
+}
+
+func TestFactoryRefusesNonBooleanSubfolders(t *testing.T) {
+	store, err := library.Open(context.Background(), filepath.Join(t.TempDir(), "library.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { store.Close() })
+	lib := source.Library{ID: "lib1", Kind: Kind, Name: "Music", Enabled: true,
+		Config: map[string]any{"folders": []any{t.TempDir()}, source.ConfigSubfolders: "no"}}
+	_, err = Factory(store)(lib, source.Env{CacheDir: t.TempDir()})
+	require.Error(t, err)
 }
 
 // Hidden files, like the copies a tag write stages, are not tracks.

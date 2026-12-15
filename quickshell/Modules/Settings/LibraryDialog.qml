@@ -9,7 +9,7 @@ import qs.Widgets
 import qs.DCommon.FileBrowser
 import Quickshell
 
-// Adds a library in steps that replace the content: a kind card, then folders, one account on an (Open)Subsonic or
+// Adds a library in steps that replace the content: a kind card, then folders (all of them make one library), one account on an (Open)Subsonic or
 // Jellyfin server, or a browser session followed by the pages the new library brings.
 WindowDialog {
     id: root
@@ -18,6 +18,7 @@ WindowDialog {
     property string step: "kinds"
     property string kind: ""
     property var folders: []
+    property bool subfolders: true
     // the reason Add is disabled shows only after the first edit or a submit attempt
     property bool touched: false
     // the daemon's answer to Add is pending; a closed dialog or another step drops it
@@ -126,6 +127,7 @@ WindowDialog {
         switch (step) {
         case "folder":
             folders = [];
+            subfolders = true;
             folderField.text = "";
             folderField.forceActiveFocus();
             return;
@@ -228,7 +230,7 @@ WindowDialog {
         };
         switch (step) {
         case "folder":
-            CatalogService.addLocalLibrary(nameField.text.trim(), folders, done);
+            CatalogService.addLocalLibrary(nameField.text.trim(), folders, subfolders, done);
             return;
         case "server":
             CatalogService.addServerLibrary(kind, nameField.text.trim(), signIn.url, signIn.user, signIn.password, done);
@@ -386,25 +388,63 @@ WindowDialog {
         }
     }
 
-    DTextField {
-        id: folderField
+    Item {
         width: parent.width
+        height: folderField.height
         visible: root.step === "folder"
-        outlined: true
-        labelText: I18n.tr("Folder", "library dialog folder field")
-        placeholderText: I18n.tr("~/Music", "example folder path in the library dialog")
-        supportingText: I18n.tr("Press Enter to add the folder.", "library dialog folder field hint")
-        leftIconName: "create_new_folder"
-        onTextChanged: root.refusal = ""
-        // Enter on a typed path adds it to the list; on an empty field it goes to the dialog's Add
-        Keys.onReturnPressed: event => root.folderKey(event)
-        Keys.onEnterPressed: event => root.folderKey(event)
+
+        DButton {
+            id: browseFolder
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            text: I18n.tr("Browse…", "library dialog button that opens the folder picker")
+            backgroundColor: Theme.secondaryContainer
+            textColor: Theme.onSecondaryContainer
+            onClicked: folderPicker.open()
+        }
+
+        DTextField {
+            id: folderField
+            anchors.left: parent.left
+            anchors.right: browseFolder.left
+            anchors.rightMargin: Theme.spacingM
+            outlined: true
+            labelText: I18n.tr("Folder", "library dialog folder field")
+            placeholderText: I18n.tr("~/Music", "example folder path in the library dialog")
+            leftIconName: "create_new_folder"
+            onTextChanged: root.refusal = ""
+            // Enter on a typed path adds it to the list; on an empty field it goes to the dialog's Add
+            Keys.onReturnPressed: event => root.folderKey(event)
+            Keys.onEnterPressed: event => root.folderKey(event)
+        }
+    }
+
+    DButton {
+        visible: root.step === "folder"
+        text: I18n.tr("Add this folder", "library dialog button that adds the typed folder to the list")
+        iconName: "add"
+        enabled: folderField.text.trim() !== ""
+        backgroundColor: Theme.secondaryContainer
+        textColor: Theme.onSecondaryContainer
+        onClicked: {
+            root.addFolder(folderField.text);
+            folderField.forceActiveFocus();
+        }
     }
 
     Column {
         width: parent.width
         spacing: Theme.groupedListGap
-        visible: root.step === "folder"
+        visible: root.step === "folder" && root.folders.length > 0
+
+        StyledText {
+            width: parent.width
+            bottomPadding: Theme.spacingXS
+            text: I18n.tr("Folders in this library", "library dialog heading of the folder list, which becomes one library")
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.surfaceVariantText
+            wrapMode: Text.WordWrap
+        }
 
         Repeater {
             model: root.folders
@@ -458,28 +498,6 @@ WindowDialog {
                 }
             }
         }
-
-        Item {
-            width: parent.width
-            height: root.folders.length > 0 ? Theme.spacingS - Theme.groupedListGap : 0
-        }
-
-        DButton {
-            text: I18n.tr("Add folder", "library dialog folder action")
-            iconName: "add"
-            backgroundColor: Theme.secondaryContainer
-            textColor: Theme.onSecondaryContainer
-            onClicked: folderPicker.open()
-        }
-
-        StyledText {
-            width: parent.width
-            topPadding: Theme.spacingXS
-            text: I18n.tr("Includes subfolders. Changes are detected automatically.", "library dialog folders hint")
-            font.pixelSize: Theme.fontSizeSmall
-            color: Theme.surfaceVariantText
-            wrapMode: Text.WordWrap
-        }
     }
 
     DTextField {
@@ -491,6 +509,15 @@ WindowDialog {
         labelText: I18n.tr("Name (optional)", "library dialog field")
         placeholderText: root.step === "server" ? I18n.tr("Uses the server address", "library dialog name placeholder for a server") : I18n.tr("Uses the folder name", "library dialog name placeholder for a local library")
         onTextChanged: root.refusal = ""
+    }
+
+    DToggle {
+        id: subfoldersToggle
+        width: parent.width
+        visible: root.step === "folder"
+        text: I18n.tr("Include subfolders", "library dialog switch for reading the folders below each folder")
+        checked: root.subfolders
+        onToggled: value => root.subfolders = value
     }
 
     Item {
@@ -585,7 +612,10 @@ WindowDialog {
         browserTitle: I18n.tr("Choose folder", "library dialog folder action")
         bucket: "library"
         folderMode: true
-        onFileSelected: path => root.addFolder(path)
+        onFileSelected: path => {
+            folderField.text = path;
+            folderField.forceActiveFocus();
+        }
     }
 
     actions: [

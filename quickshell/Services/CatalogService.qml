@@ -563,11 +563,12 @@ Singleton {
     }
 
     // done gets the daemon's reply: {…} or {error, code, detail} when it refuses
-    function addLocalLibrary(name, folders, done) {
+    function addLocalLibrary(name, folders, subfolders, done) {
         DaemonBridge.call("libraries.add", {
             "kind": "local",
             "name": name || (folders[0] ?? "").split("/").filter(part => part !== "").pop() || "",
-            "folders": folders
+            "folders": folders,
+            "subfolders": subfolders
         }, done);
     }
 

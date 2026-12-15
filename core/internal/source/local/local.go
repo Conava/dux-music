@@ -31,6 +31,7 @@ var folderCovers = []string{"cover.jpg", "cover.png", "folder.jpg", "folder.png"
 
 type Source struct {
 	lib      source.Library
+	deep     bool // scan below each folder, not only its own files
 	store    *library.Store
 	coverDir string
 	meter    *loudness.Meter
@@ -69,8 +70,12 @@ func Factory(store *library.Store) source.Factory {
 		if len(Folders(lib)) == 0 {
 			return nil, errors.New("a local library needs at least one folder")
 		}
+		deep, err := subfolders(lib)
+		if err != nil {
+			return nil, err
+		}
 		ctx, cancel := context.WithCancel(context.Background())
-		s := &Source{lib: lib, store: store, coverDir: filepath.Join(env.CacheDir, "covers", lib.ID),
+		s := &Source{lib: lib, deep: deep, store: store, coverDir: filepath.Join(env.CacheDir, "covers", lib.ID),
 			meter: env.Meter, ctx: ctx, cancel: cancel, watching: make(chan struct{})}
 		s.measure = &loudness.Loop{Meter: env.Meter, Pending: s.pendingMeasure, Save: s.saveMeasure, Spawn: s.spawn}
 		s.checkRoots(ctx)
@@ -91,6 +96,19 @@ func Folders(lib source.Library) []string {
 		}
 	}
 	return out
+}
+
+// subfolders reads the library's subfolders option; absent means on.
+func subfolders(lib source.Library) (bool, error) {
+	v, ok := lib.Config[source.ConfigSubfolders]
+	if !ok || v == nil {
+		return true, nil
+	}
+	on, ok := v.(bool)
+	if !ok {
+		return false, fmt.Errorf("%s must be true or false", source.ConfigSubfolders)
+	}
+	return on, nil
 }
 
 func (s *Source) Library() source.Library { return s.lib }
@@ -177,7 +195,7 @@ func (s *Source) Scan(ctx context.Context, progress func(done, total int)) (sour
 			gone = append(gone, root)
 			continue
 		}
-		found, unreadable, err := collect(ctx, root)
+		found, unreadable, err := collect(ctx, root, s.deep)
 		if err != nil {
 			return stats, err
 		}
@@ -501,12 +519,13 @@ func (s *Source) dropCovers(ctx context.Context, covers []string) {
 // directories are skipped (tag writes stage their copies as hidden files);
 // symlinked directories are not followed.
 func Collect(ctx context.Context, root string) ([]string, error) {
-	files, _, err := collect(ctx, root)
+	files, _, err := collect(ctx, root, true)
 	return files, err
 }
 
-// collect also returns the folders it couldn't read.
-func collect(ctx context.Context, root string) (files, unreadable []string, err error) {
+// collect also returns the folders it couldn't read. Without deep it stops
+// at the files directly in root.
+func collect(ctx context.Context, root string, deep bool) (files, unreadable []string, err error) {
 	info, err := os.Stat(root)
 	if err != nil {
 		return nil, nil, err
@@ -533,6 +552,9 @@ func collect(ctx context.Context, root string) (files, unreadable []string, err 
 				return filepath.SkipDir
 			}
 			return nil
+		}
+		if !deep && p != root && d.IsDir() {
+			return filepath.SkipDir
 		}
 		if d.Type().IsRegular() && IsAudio(p) {
 			files = append(files, p)

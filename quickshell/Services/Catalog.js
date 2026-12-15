@@ -522,6 +522,8 @@ function library(l, old) {
         "enabled": l.enabled !== false,
         "available": l.available !== false,
         "folders": config.folders ?? [],
+        // a local library reads the folders below its own unless the option is false
+        "subfolders": config.subfolders !== false,
         "url": config.url ?? "",
         "user": config.account || (config.username ?? ""),
         "auth": config.auth ?? "",

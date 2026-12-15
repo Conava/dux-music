@@ -29,11 +29,11 @@ func RegisterLibraries(r *Registry, d *Deps) {
 		MethodSpec{Name: "libraries.list", Desc: "Configured libraries with capabilities and errors", Read: true},
 		MethodSpec{Name: "libraries.kinds", Desc: "Library kinds that can be added: local (folders), subsonic ((Open)Subsonic), jellyfin, ytmusic (YouTube Music)", Read: true},
 		MethodSpec{Name: "libraries.quickConnectKinds", Desc: "The kinds that sign in with Quick Connect", Read: true},
-		MethodSpec{Name: "libraries.add", Desc: "Add a library; a local one is scanned right away", Params: []ParamSpec{Req("kind", "one of libraries.kinds"), Req("name", ""), Opt("folders", "local: absolute folders"), Opt("url", "server address"), Opt("username", "server account"), Opt("password", "server password; stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in: a ticket from libraries.importSession, instead of url, username and password; name defaults to the kind's")}},
+		MethodSpec{Name: "libraries.add", Desc: "Add a library; a local one is scanned right away", Params: []ParamSpec{Req("kind", "one of libraries.kinds"), Req("name", ""), Opt("folders", "local: absolute folders"), Opt("subfolders", "local: true|false, read folders below each folder; default true"), Opt("url", "server address"), Opt("username", "server account"), Opt("password", "server password; stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in: a ticket from libraries.importSession, instead of url, username and password; name defaults to the kind's")}},
 		MethodSpec{Name: "libraries.remove", Desc: "Remove a library and its index", Params: []ParamSpec{Req("library", "")}},
 		MethodSpec{Name: "libraries.scan", Desc: "Rescan a library; progress on the libraries topic", Params: []ParamSpec{Req("library", "")}},
 		MethodSpec{Name: "libraries.ping", Desc: "Check a remote library's server", Params: []ParamSpec{Req("library", "")}, Read: true},
-		MethodSpec{Name: "libraries.update", Desc: "Rename a library or change its folders, server, password or browser session", Params: []ParamSpec{Req("library", ""), Opt("name", ""), Opt("folders", "local: absolute folders, replacing the old ones"), Opt("url", ""), Opt("username", ""), Opt("password", "stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in again: a ticket from libraries.importSession")}},
+		MethodSpec{Name: "libraries.update", Desc: "Rename a library or change its folders, server, password or browser session", Params: []ParamSpec{Req("library", ""), Opt("name", ""), Opt("folders", "local: absolute folders, replacing the old ones"), Opt("subfolders", "local: true|false, read folders below each folder"), Opt("url", ""), Opt("username", ""), Opt("password", "stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in again: a ticket from libraries.importSession")}},
 		MethodSpec{Name: "libraries.setEnabled", Desc: "Turn a library on or off", Params: []ParamSpec{Req("library", ""), Req("enabled", "true|false")}},
 		MethodSpec{Name: "libraries.setOptions", Desc: "Change a library's options; answers the library", Params: []ParamSpec{Req("library", ""), Req("syncFavorites", "true|false: take the service's likes and send hearts to it; off keeps hearts in the app")}},
 		MethodSpec{Name: "libraries.retry", Desc: "Check an unavailable library again now", Params: []ParamSpec{Req("library", "")}},
@@ -75,6 +75,10 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 	case "libraries.add":
 		config, secrets := libraryParams(p, false)
 		kind, name, ticket := Str(p, "kind"), Str(p, "name"), Str(p, "session")
+		if err := localOnlyParams(p, config, kind); err != nil {
+			respondErr(w, req.ID, err)
+			return
+		}
 		if ticket != "" {
 			spec, err := applySession(deps, ticket, kind, config, secrets, true)
 			if err != nil {
@@ -122,6 +126,16 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 	case "libraries.update":
 		config, secrets := libraryParams(p, true)
 		ticket := Str(p, "session")
+		if _, ok := p[source.ConfigSubfolders]; ok {
+			existing, err := deps.Libraries.Library(ctx, lib)
+			if err == nil {
+				err = localOnlyParams(p, config, existing.Kind)
+			}
+			if err != nil {
+				respondErr(w, req.ID, err)
+				return
+			}
+		}
 		if ticket != "" {
 			existing, err := deps.Libraries.Library(ctx, lib)
 			if err == nil {
@@ -256,6 +270,20 @@ func libraryParams(p map[string]any, keepEmpty bool) (map[string]any, map[string
 		secrets["password"] = pw
 	}
 	return config, secrets
+}
+
+// localOnlyParams copies the options only a local library has into config,
+// and refuses them for another kind. The local factory checks the type.
+func localOnlyParams(p, config map[string]any, kind string) error {
+	v, ok := p[source.ConfigSubfolders]
+	if !ok || v == nil {
+		return nil
+	}
+	if kind != "local" {
+		return fmt.Errorf("%s applies to local libraries only", source.ConfigSubfolders)
+	}
+	config[source.ConfigSubfolders] = v
+	return nil
 }
 
 // RescanStale scans the libraries whose index has files to reread or

@@ -633,6 +633,10 @@ type HomeShelves interface {
 // that lets a sync write the server's favorites into the library.
 const ConfigSyncFavorites = "syncFavorites"
 
+// ConfigSubfolders is a local library's config key (bool, true when absent):
+// off, only the files directly in each folder are tracks.
+const ConfigSubfolders = "subfolders"
+
 // Shelf is a titled row of mixed items.
 type Shelf struct {
 	ID    string      `json:"id"`

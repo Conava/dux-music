@@ -71,7 +71,7 @@ func (s *Source) watch() {
 				continue
 			}
 			if ev.Has(fsnotify.Create) {
-				if info, err := os.Lstat(ev.Name); err == nil && info.IsDir() {
+				if info, err := os.Lstat(ev.Name); err == nil && info.IsDir() && s.deep {
 					s.addWatches(w, dirs, ev.Name)
 				}
 			}
@@ -97,7 +97,8 @@ func (s *Source) watch() {
 	}
 }
 
-// addWatches watches dir and every folder below it that a scan would read.
+// addWatches watches dir and every folder below it that a scan would read;
+// without subfolders, dir alone.
 // Running out of inotify watches leaves a notice instead of failing.
 func (s *Source) addWatches(w *fsnotify.Watcher, dirs map[string]bool, dir string) {
 	failed := 0
@@ -113,7 +114,7 @@ func (s *Source) addWatches(w *fsnotify.Watcher, dirs map[string]bool, dir strin
 		if s.ctx.Err() != nil {
 			return s.ctx.Err()
 		}
-		if p != dir && strings.HasPrefix(d.Name(), ".") {
+		if p != dir && (!s.deep || strings.HasPrefix(d.Name(), ".")) {
 			return filepath.SkipDir
 		}
 		if dirs[p] {
@@ -163,13 +164,13 @@ func (s *Source) flush(w *fsnotify.Watcher, dirs map[string]bool, pending map[st
 	}
 	for p := range pending {
 		root := rootOf(roots, p)
-		if root == "" || s.isGone(root) || hidden(root, p) {
+		if root == "" || s.isGone(root) || hidden(root, p) || !s.deep && p != root && filepath.Dir(p) != root {
 			continue
 		}
 		info, err := os.Lstat(p)
 		switch {
-		case err == nil && info.IsDir():
-			found, _ := Collect(ctx, p)
+		case err == nil && info.IsDir() && (s.deep || p == root):
+			found, _, _ := collect(ctx, p, s.deep)
 			for _, f := range found {
 				addFile(f)
 			}

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-player/core/internal/library"
+	"github.com/Conava/dux-player/core/internal/source"
 	"github.com/Conava/dux-player/core/internal/testenv"
 )
 
@@ -128,4 +129,20 @@ func TestWatcherReportsWhatChanged(t *testing.T) {
 		return len(got.Added) == 1 && len(got.Changed) == 1 && len(got.Removed) == 1
 	}, 5*time.Second, 20*time.Millisecond)
 	assert.Equal(t, library.Delta{Added: []string{hashID(c)}, Changed: []string{hashID(a)}, Removed: []string{hashID(b)}}, got)
+}
+
+func TestWatcherIgnoresSubfoldersWhenOff(t *testing.T) {
+	root := t.TempDir()
+	writeWAV(t, filepath.Join(root, "a.wav"), tags("A1", "Ann", "Ex", "1"))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "Sub"), 0o755))
+	s, _ := newLibraryWith(t, root, nil, map[string]any{source.ConfigSubfolders: false})
+	_, err := s.Scan(context.Background(), nil)
+	require.NoError(t, err)
+	<-s.watching
+
+	writeWAV(t, filepath.Join(root, "Sub/deep.wav"), tags("Deep", "Ann", "Ex", "2"))
+	writeWAV(t, filepath.Join(root, "b.wav"), tags("B1", "Ann", "Ex", "3"))
+	require.Eventually(t, func() bool { return state(t, s)["B1"] == "" && len(state(t, s)) == 2 }, 5*time.Second, 20*time.Millisecond)
+	time.Sleep(4 * debounce)
+	assert.NotContains(t, state(t, s), "Deep", "a file below the library folder stays out")
 }

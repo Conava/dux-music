@@ -255,3 +255,19 @@ func TestOverlayLeavesCachedValuesAlone(t *testing.T) {
 	assert.False(t, got.TopTracks[0].Favorite, "the service's state shows again")
 	assert.False(t, got.Sections[0].Albums[0].Tracks[0].Favorite)
 }
+
+// The subfolders switch is a local library's option: it reaches the config of
+// a local add, and another kind refuses it.
+func TestLocalOnlyParams(t *testing.T) {
+	p := map[string]any{"subfolders": false}
+	config := map[string]any{}
+	require.NoError(t, localOnlyParams(p, config, "local"))
+	assert.Equal(t, false, config[source.ConfigSubfolders])
+
+	config = map[string]any{}
+	require.Error(t, localOnlyParams(p, config, "subsonic"))
+	assert.Empty(t, config)
+
+	require.NoError(t, localOnlyParams(map[string]any{}, config, "subsonic"))
+	assert.Empty(t, config)
+}

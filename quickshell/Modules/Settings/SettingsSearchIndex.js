@@ -9,7 +9,7 @@ var entries = [
     {"page": "libraries", "title": ["Name", "a name: field label, sort key"]},
     {"page": "libraries", "title": ["Server", "details field: the server address"], "text": [["Signed in as %1", "scrobbling account state, %1 is the user name"]]},
     {"page": "libraries", "title": ["Sync favorites", "library setting"], "keywords": "likes hearts"},
-    {"page": "libraries", "title": ["Folders", "library kind option"], "text": [["Includes subfolders. Changes are detected automatically.", "library dialog folders hint"]]},
+    {"page": "libraries", "title": ["Folders", "library kind option"], "text": [["Only files directly in these folders. Changes are detected automatically.", "library page folders hint when subfolders are off"], ["Includes subfolders. Changes are detected automatically.", "library dialog folders hint"]]},
     {"page": "libraries", "title": ["Add folder", "library dialog folder action"], "text": [["Enter a path", "library dialog action that shows a folder path field"]]},
     {"page": "libraries", "title": ["Ratings in files", "library page section"]},
     {"page": "libraries", "title": ["Write ratings and favorites to files", "local library setting"], "section": ["Ratings in files", "library page section"], "text": [["Stores ratings and favorites in the tags of the music files.", "local library setting description"]]},

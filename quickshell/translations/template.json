@@ -854,6 +854,13 @@
     "comment": ""
   },
   {
+    "term": "Add this folder",
+    "translation": "",
+    "context": "library dialog button that adds the typed folder to the list",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Add this rule to the %1 config to open windows floating:",
     "translation": "",
     "context": "open floating snippet intro, %1 is the compositor",
@@ -1501,6 +1508,13 @@
     "term": "Bottom row",
     "translation": "",
     "context": "now playing zone",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Browse…",
+    "translation": "",
+    "context": "library dialog button that opens the folder picker",
     "reference": "",
     "comment": ""
   },
@@ -3542,6 +3556,13 @@
     "comment": ""
   },
   {
+    "term": "Folders in this library",
+    "translation": "",
+    "context": "library dialog heading of the folder list, which becomes one library",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Folders not found. They were removed or their drive isn't mounted.",
     "translation": "",
     "context": "library error",
@@ -4000,6 +4021,13 @@
     "term": "Include Ctrl, Alt or Super",
     "translation": "",
     "context": "why a keyboard shortcut can't be used",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Include subfolders",
+    "translation": "",
+    "context": "library dialog switch for reading the folders below each folder",
     "reference": "",
     "comment": ""
   },
@@ -5442,6 +5470,13 @@
     "term": "Online services",
     "translation": "",
     "context": "about page section",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Only files directly in these folders. Changes are detected automatically.",
+    "translation": "",
+    "context": "library page folders hint when subfolders are off",
     "reference": "",
     "comment": ""
   },

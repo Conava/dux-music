@@ -182,7 +182,7 @@ Column {
         SettingsRow {
             visible: !root.server
             title: I18n.tr("Folders", "library kind option")
-            subtitle: I18n.tr("Includes subfolders. Changes are detected automatically.", "library dialog folders hint")
+            subtitle: root.library?.subfolders === false ? I18n.tr("Only files directly in these folders. Changes are detected automatically.", "library page folders hint when subfolders are off") : I18n.tr("Includes subfolders. Changes are detected automatically.", "library dialog folders hint")
         }
 
         Repeater {
