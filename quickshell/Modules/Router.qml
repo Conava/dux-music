@@ -6,10 +6,42 @@ import Quickshell
 import qs.Common
 import qs.Services
 import "../Common/EscapeStack.js" as Escape
+import "../Common/Setup.js" as Setup
 
 // Navigation and transient UI state of the main window.
 Singleton {
     id: root
+
+    // The first-run setup stands in for the app until it is finished. Decided once per window, when the daemon's
+    // library list first answers, so a library added or removed later never opens or closes it. A list that
+    // failed leaves the app, since an existing user must never meet the setup.
+    readonly property bool setupDecided: _setupDecided
+    readonly property bool setupOpen: _setupOpen
+    property bool _setupDecided: false
+    property bool _setupOpen: false
+    readonly property bool librariesAnswered: CatalogService.librariesLoaded || CatalogService.librariesFailed
+    onLibrariesAnsweredChanged: _decideSetup()
+    Component.onCompleted: _decideSetup()
+
+    function _decideSetup() {
+        if (_setupDecided || !librariesAnswered)
+            return;
+        _setupOpen = Setup.wanted(CatalogService.librariesLoaded, CatalogService.libraries.length);
+        _setupDecided = true;
+    }
+
+    function finishSetup() {
+        _setupOpen = false;
+    }
+
+    // Set from the setup's last step: the first page and its data are built behind the setup, so Finish shows a
+    // finished page. It stays set, so it never undoes a page already built.
+    readonly property bool homePrepared: _homePrepared
+    property bool _homePrepared: false
+
+    function prepareHome() {
+        _homePrepared = true;
+    }
 
     readonly property var navEntries: UiConfig.shownNavigation
 

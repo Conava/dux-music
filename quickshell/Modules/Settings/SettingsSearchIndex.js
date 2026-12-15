@@ -133,7 +133,7 @@ var entries = [
     {"page": "about", "title": ["Version", "about page daemon version column label"], "section": ["This build", "about page section"]},
     {"page": "about", "title": ["Commit", "about page row: the git commit of a development build"], "section": ["This build", "about page section"]},
     {"page": "about", "title": ["MIT License", "about page license footer link"], "section": ["This build", "about page section"], "text": [["Copyright © 2026 Marlon Kranz", "about page license row"]]},
-    {"page": "about", "title": ["Installed components", "about page section: the external programs and services the player uses"], "keywords": "mpv ffmpeg pipewire wpctl wireplumber keyring secret service cast helper dependencies requirements missing programs"},
+    {"page": "about", "title": ["Installed components", "about page section: the external programs and services the player uses"], "keywords": "mpv ffmpeg yt-dlp pipewire wpctl wireplumber keyring secret service cast helper dependencies requirements missing programs"},
     {"page": "about", "title": ["Credits", "about page section: the projects the player is made from"]},
     {"page": "about", "title": ["Dux Shell", ""], "section": ["Credits", "about page section: the projects the player is made from"], "text": [["Design system", "about page credit"]]},
     {"page": "about", "title": ["dux-qml-common", ""], "section": ["Credits", "about page section: the projects the player is made from"], "text": [["UI components and theming", "about page credit"]]},

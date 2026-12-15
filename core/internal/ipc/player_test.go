@@ -115,3 +115,36 @@ func TestOriginParamAcceptsRadio(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, player.Origin{Kind: "radio", Library: "yt", ID: "seed", Name: "Song"}, o)
 }
+
+// play: false queues a shuffle and leaves it paused; without it the shuffle plays.
+func TestShuffleFromQueuesPausedWithPlayFalse(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	dir := t.TempDir()
+	t.Setenv("PULSE_SERVER", filepath.Join(dir, "no-pulse"))
+	t.Setenv("PIPEWIRE_REMOTE", filepath.Join(dir, "no-pipewire"))
+	pl := player.New(player.Config{Binary: filepath.Join(dir, "no-mpv"), Socket: filepath.Join(dir, "mpv.sock")})
+	done := make(chan struct{})
+	go func() { pl.Run(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+	require.NoError(t, pl.SetRemote(ctx, silent{}, false))
+	sh := library.Shuffle{Tracks: []source.Track{{Library: "l", ID: "a", Title: "a"}, {Library: "l", ID: "b", Title: "b"}}}
+
+	for _, tc := range []struct {
+		params map[string]any
+		want   player.State
+	}{
+		{map[string]any{"play": false}, player.StatePaused},
+		{map[string]any{"play": "false"}, player.StatePaused},
+		{map[string]any{}, player.StatePlaying},
+		{map[string]any{"play": true}, player.StatePlaying},
+	} {
+		require.NoError(t, startShuffle(ctx, pl, sh, tc.params))
+		st, err := pl.Status(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, tc.want, st.State, "%v", tc.params)
+		q, err := pl.Queue(ctx)
+		require.NoError(t, err)
+		assert.Len(t, q.Items, 2)
+	}
+}

@@ -21,6 +21,8 @@ Singleton {
     property var libraries: []
     // libraries.list has answered once, so an empty `libraries` means there are none
     property bool librariesLoaded: false
+    // the first library list was refused or failed, so whether any library exists is unknown
+    property bool librariesFailed: false
     // library id -> {done, total} while it scans; apart from libraries so progress doesn't re-run everything
     property var scanProgress: ({})
     // kinds the daemon can add: local, subsonic, jellyfin
@@ -1305,6 +1307,8 @@ Singleton {
             if (reloadAll)
                 root.scanProgress = {};
             root._refreshCachedKeys();
+        }, () => {
+            root.librariesFailed = true;
         });
     }
 

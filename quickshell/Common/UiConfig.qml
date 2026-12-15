@@ -690,6 +690,71 @@ Singleton {
     // the shelves an online library offers for Home, the `shelf` option of a serviceShelf
     readonly property var serviceShelfIds: Layouts.serviceShelves
 
+    function homeShelves() {
+        return surface("home").zones.shelves;
+    }
+
+    function setHomeShelves(next) {
+        if (JSON.stringify(next) === JSON.stringify(homeShelves()))
+            return;
+        setSurface("home", {
+            "zones": {
+                "shelves": next
+            }
+        });
+    }
+
+    // whether Home shows a shelf of this type that takes no source
+    function shelfShown(type) {
+        return homeShelves().some(s => s.type === type && !s.hidden && !(s.options?.source ?? ""));
+    }
+
+    function setShelfShown(type, on) {
+        setHomeShelves(Layouts.withShelf(homeShelves(), type, on));
+    }
+
+    function shownServiceShelves() {
+        return homeShelves().filter(s => s.type === "serviceShelf" && !s.hidden).map(s => s.options.shelf);
+    }
+
+    function serviceShelfShown(id) {
+        return shownServiceShelves().indexOf(id) >= 0;
+    }
+
+    function setServiceShelfShown(id, on) {
+        setHomeShelves(Layouts.withServiceShelf(homeShelves(), id, on));
+    }
+
+    // whether Search lists the online catalog section
+    function catalogSearchShown() {
+        const sections = pageOptions("search", "").sections ?? [];
+        return sections.some(s => s.type === "catalog" && !s.hidden);
+    }
+
+    function setCatalogSearchShown(on) {
+        const search = pageOptions("search", "");
+        const sections = search.sections ?? [];
+        if (!sections.some(s => s.type === "catalog" && s.hidden === on))
+            return;
+        setPageOptions("search", "", Object.assign({}, search, {
+            "sections": sections.map(s => s.type === "catalog" ? Object.assign({}, s, {
+                    "hidden": !on
+                }) : s)
+        }));
+    }
+
+    // choices: {explore: bool, shelves: [service shelf id] or null, search: bool or null}. One write per area,
+    // none for an area that already matches. An empty `shelves` removes every service shelf; pass null for an
+    // area the library doesn't offer, which leaves it alone.
+    function applyServicePages(choices) {
+        if (choices.explore && !isPinned("page", "explore"))
+            pin("page", "explore");
+        if (choices.shelves)
+            setHomeShelves(Layouts.withServiceShelves(homeShelves(), choices.shelves));
+        if (choices.search !== null && choices.search !== undefined)
+            setCatalogSearchShown(choices.search);
+    }
+
     function shelfSourceLabel(type) {
         switch (type) {
         case "search":

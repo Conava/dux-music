@@ -4,8 +4,8 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Modules
 import qs.Widgets
+import qs.Modules
 
 SettingsPage {
     id: root
@@ -33,41 +33,8 @@ SettingsPage {
     readonly property string ffmpegNote: I18n.tr("Requires ffmpeg to measure the silence.", "why the skip silence setting is unavailable")
     readonly property string mpvNote: I18n.tr("Requires mpv.", "why a playback setting is unavailable")
     readonly property bool eqUsable: SettingsService.canRoute && settings.equalizer.enabled
-    readonly property string eqNote: {
-        switch (PlayerService.equalizerState) {
-        case "casting":
-            return I18n.tr("The equalizer doesn't apply while casting", "equalizer state");
-        case "unavailable":
-            return PlayerService.devicesError !== "" ? I18n.tr("The equalizer couldn't start: %1", "equalizer state, %1 is the daemon's reason").arg(PlayerService.devicesError) : I18n.tr("Requires PipeWire (pipewire, pw-cli and pw-play)", "why several outputs and the equalizer are unavailable");
-        }
-        return "";
-    }
-
     // the daemon's queue-end mode, or the Continue playing switch on the queue, keeps filling the queue
     readonly property bool refillsSimilar: root.settings.autoContinue === "similar" || (root.settings.autoContinue === "off" && PlayerService.continuing)
-    function presetLabel(id) {
-        switch (id) {
-        case "flat":
-            return I18n.tr("Flat", "equalizer preset");
-        case "bass":
-            return I18n.tr("Bass boost", "equalizer preset");
-        case "treble":
-            return I18n.tr("Treble boost", "equalizer preset");
-        case "vocal":
-            return I18n.tr("Vocal", "equalizer preset");
-        case "rock":
-            return I18n.tr("Rock", "equalizer preset");
-        case "jazz":
-            return I18n.tr("Jazz", "equalizer preset");
-        case "classical":
-            return I18n.tr("Classical", "equalizer preset");
-        case "electronic":
-            return I18n.tr("Electronic", "equalizer preset");
-        case "pop":
-            return I18n.tr("Pop", "equalizer preset");
-        }
-        return id;
-    }
 
     SettingsCard {
         title: I18n.tr("Transitions", "playback settings section label")
@@ -157,7 +124,7 @@ SettingsPage {
         SettingsToggleRow {
             text: I18n.tr("Use the equalizer", "equalizer switch")
             keywords: "eq"
-            description: SettingsService.canRoute ? root.eqNote : root.mpvNote
+            description: SettingsService.canRoute ? Phrases.equalizerNote() : root.mpvNote
             enabled: SettingsService.canRoute
             descriptionColor: PlayerService.equalizerState === "unavailable" ? Theme.error : Theme.surfaceVariantText
             checked: root.eqUsable
@@ -176,7 +143,7 @@ SettingsPage {
                 id: presetDropdown
                 enabled: presetRow.enabled
                 dropdownWidth: SettingsMetrics.dropdownWidth
-                options: PlayerService.eqPresetIds.map(id => root.presetLabel(id)).concat([I18n.tr("Custom", "option for your own values")])
+                options: PlayerService.eqPresetIds.map(id => Phrases.eqPresetLabel(id)).concat([I18n.tr("Custom", "option for your own values")])
                 optionValues: PlayerService.eqPresetIds.concat(["custom"])
                 onValueChanged: value => {
                     if (value !== "custom")

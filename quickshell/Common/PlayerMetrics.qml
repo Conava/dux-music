@@ -265,4 +265,21 @@ Singleton {
     readonly property int fullBlurSourceSize: 128
     readonly property int fullBlurMax: 64
     readonly property real fullBlurScrimAlpha: 0.45
+    // the first-run setup: its column's width, how far a step slides in, the mode cards' preview, the Pages
+    // explainers' pictures and the welcome page's orb, cover tiles and ring growth
+    readonly property real setupWidth: 720
+    readonly property real setupStepShift: Theme.spacingXL
+    // a step's width from which its list of facts runs in two columns
+    readonly property real setupTwoColumnWidth: 640
+    readonly property real modeCardWidth: 200
+    readonly property real modeCardMinWidth: 140
+    readonly property real modePreviewHeight: 120
+    readonly property real explainerWidth: 240
+    readonly property real explainerHeight: 150
+    readonly property real welcomeOrbSize: 96
+    readonly property real welcomeCoverSize: 64
+    readonly property real welcomeRingScale: 2
+    readonly property real welcomeRingStartScale: 0.8
+    readonly property real welcomeRingAlpha: 0.7
+    readonly property real welcomeRingWidth: 2
 }

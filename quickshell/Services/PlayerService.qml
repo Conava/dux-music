@@ -323,7 +323,10 @@ Singleton {
 
     // Shuffles what a view shows. Unfiltered favorites, libraries, all tracks and playlists shuffle in the
     // daemon, over everything they hold; anything else shuffles a sample of the list here.
-    function shuffleTracks(list, context, filtered) {
+    // queueOnly and done apply only to a shuffle the daemon does (tracks, library, favorites, playlist): queueOnly
+    // fills the queue and leaves it paused, done runs once the daemon has answered, with or without a result.
+    // The other branches ignore both.
+    function shuffleTracks(list, context, filtered, queueOnly, done) {
         const ctx = context ?? {
             "type": "tracks"
         };

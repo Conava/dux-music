@@ -313,6 +313,83 @@ function serviceShelf(id, which) {
     });
 }
 
+// Home's shelves with the chosen service shelves shown: kept ones stay in place, missing ones go to the top in
+// the listed order, unchosen ones are removed
+function withServiceShelves(shelves, chosen) {
+    const isService = s => s.type === "serviceShelf";
+    const kept = shelves.filter(s => !isService(s) || chosen.indexOf(s.options.shelf) >= 0).map(s => isService(s) && s.hidden ? Object.assign({}, s, {
+            "hidden": false
+        }) : s);
+    const missing = chosen.filter(id => !kept.some(s => isService(s) && s.options.shelf === id));
+    return missing.map(id => serviceShelf("service-" + id, id)).concat(kept);
+}
+
+// Home's shelves with one service shelf switched on or off, the other shown ones kept. A service shelf whose
+// `shelf` isn't in serviceShelves is dropped here; a cleaned list never holds one, since the cleaner turns an
+// unknown shelf into "mixes".
+function withServiceShelf(shelves, id, on) {
+    const current = shelves.filter(s => s.type === "serviceShelf" && !s.hidden).map(s => s.options.shelf);
+    return withServiceShelves(shelves, serviceShelves.filter(s => s === id ? on : current.indexOf(s) >= 0));
+}
+
+// Home's shelves with the shelf type that takes no source shown or removed. On unhides the first instance
+// or appends one (the cleaner gives it an id and its default options); off removes every instance.
+function withShelf(shelves, type, on) {
+    const plain = s => s.type === type && !s.options?.source;
+    if (!on)
+        return shelves.filter(s => !plain(s));
+    if (shelves.some(s => plain(s) && !s.hidden))
+        return shelves;
+    const at = shelves.findIndex(plain);
+    if (at < 0)
+        return shelves.concat([{
+                "type": type,
+                "hidden": false,
+                "options": {}
+            }]);
+    return shelves.map((s, i) => i === at ? Object.assign({}, s, {
+            "hidden": false
+        }) : s);
+}
+
+// The setup's Home list: the shelves it can switch, in Home's order and hidden ones in their place, then a hidden
+// entry for every shelf Home doesn't have yet, so a switch or a drag writes a complete order.
+function setupShelves(shelves, plainTypes) {
+    const mine = shelves.filter(isSetupShelf);
+    const plain = plainTypes.filter(type => !mine.some(s => s.type === type)).map(type => ({
+                "type": type,
+                "hidden": true,
+                "options": {}
+            }));
+    const service = serviceShelves.filter(id => !mine.some(s => s.type === "serviceShelf" && s.options.shelf === id)).map(id => Object.assign(serviceShelf("service-" + id, id), {
+            "hidden": true
+        }));
+    return mine.concat(plain, service);
+}
+
+// Home's shelves with the setup list written back: its entries take the places of the shelves it lists, the
+// shelves it doesn't list (the ones with a source) stay where they are, and entries Home lacked come last.
+function withSetupShelves(shelves, list) {
+    return replaceSlots(shelves, isSetupShelf, list);
+}
+
+function isSetupShelf(s) {
+    return s.type === "serviceShelf" ? serviceShelves.indexOf(s.options?.shelf) >= 0 : !(s.options?.source);
+}
+
+// `list` with the entries `pick` takes replaced, in order, by `next`; the rest of `next` is appended
+function replaceSlots(list, pick, next) {
+    const rest = next.slice();
+    const out = [];
+    for (const item of list) {
+        if (!pick(item))
+            out.push(item);
+        else if (rest.length > 0)
+            out.push(rest.shift());
+    }
+    return out.concat(rest);
+}
+
 // Catalogue
 
 function isKnownType(type) {
@@ -616,7 +693,7 @@ function defaultSurface(id) {
     case "home":
         return {
             "zones": {
-                "shelves": [serviceShelf("service-new", "new-from-artists"), serviceShelf("service-mixes", "mixes"), serviceShelf("service-discover", "discover"), inst("search"), shelf("continue", "continue", "carousel", "m"), shelf("played", "recentlyPlayed", "carousel", "m"), shelf("favorites", "favoriteTracks", "list", "m"), shelf("added", "recentlyAdded", "carousel", "s"), shelf("mostplayed", "mostPlayed", "list", "s"), shelf("playlists", "playlists", "carousel", "s"), shelf("random", "randomAlbums", "grid", "m")]
+                "shelves": [inst("search"), shelf("continue", "continue", "carousel", "m"), shelf("favorites", "favoriteTracks", "list", "m"), serviceShelf("service-new", "new-from-artists"), shelf("added", "recentlyAdded", "carousel", "s"), serviceShelf("service-mixes", "mixes"), shelf("played", "recentlyPlayed", "carousel", "m"), shelf("mostplayed", "mostPlayed", "list", "s"), serviceShelf("service-discover", "discover"), shelf("playlists", "playlists", "carousel", "s"), shelf("random", "randomAlbums", "grid", "m")]
             }
         };
     }

@@ -1568,6 +1568,15 @@ func (p *Player) Play(ctx context.Context, tracks []source.Track, start int, ori
 
 // PlayShuffled replaces the queue with tracks in shuffled order and plays.
 func (p *Player) PlayShuffled(ctx context.Context, tracks []source.Track, origin Origin) error {
+	return p.shuffled(ctx, tracks, origin, true)
+}
+
+// QueueShuffled is PlayShuffled that leaves the first track loaded and paused.
+func (p *Player) QueueShuffled(ctx context.Context, tracks []source.Track, origin Origin) error {
+	return p.shuffled(ctx, tracks, origin, false)
+}
+
+func (p *Player) shuffled(ctx context.Context, tracks []source.Track, origin Origin, play bool) error {
 	if len(tracks) == 0 {
 		return errors.New("nothing to play")
 	}
@@ -1578,8 +1587,18 @@ func (p *Player) PlayShuffled(ctx context.Context, tracks []source.Track, origin
 		p.queue.SetShuffle(true)
 		p.newQueue()
 		p.queue.Replace(tracks, -1, origin)
-		return p.loadCurrent(ctx, 0, true)
+		return p.startQueue(ctx, play)
 	})
+}
+
+// startQueue loads the queue's current item. open() only unpauses, never
+// pauses, so without play the pause comes first, before a cached stream can
+// start; Pause does the same while loading.
+func (p *Player) startQueue(ctx context.Context, play bool) error {
+	if !play {
+		p.setProp(ctx, "pause", true)
+	}
+	return p.loadCurrent(ctx, 0, play)
 }
 
 // Feed hands out more tracks for a queue that grows as it plays (a shuffle
@@ -1612,6 +1631,15 @@ const (
 
 // PlayFeed starts a queue from feed and keeps topping it up.
 func (p *Player) PlayFeed(ctx context.Context, feed Feed, origin Origin) error {
+	return p.fed(ctx, feed, origin, true)
+}
+
+// QueueFeed is PlayFeed that leaves the first track loaded and paused.
+func (p *Player) QueueFeed(ctx context.Context, feed Feed, origin Origin) error {
+	return p.fed(ctx, feed, origin, false)
+}
+
+func (p *Player) fed(ctx context.Context, feed Feed, origin Origin, play bool) error {
 	first, err := feed.Next(ctx, feedBatch)
 	if err != nil {
 		return err
@@ -1628,7 +1656,7 @@ func (p *Player) PlayFeed(ctx context.Context, feed Feed, origin Origin) error {
 		p.queue.Replace(first, -1, origin)
 		p.queue.SetShuffle(true)
 		p.feed = feed
-		return p.loadCurrent(ctx, 0, true)
+		return p.startQueue(ctx, play)
 	})
 }
 

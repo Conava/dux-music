@@ -8,6 +8,7 @@ import qs.Services
 import qs.DCommon.Common as DC
 import qs.DCommon.Widgets
 import qs.Widgets
+import qs.Modules.Setup
 import "../Common/EscapeStack.js" as Escape
 
 DFloatingWindow {
@@ -35,7 +36,27 @@ DFloatingWindow {
     // Search and Settings are navigation entries while the title bars are off, and the header is gone
     readonly property bool titleBarsOff: !StyleSource.windowTitleBars
     // the header search as a full field beside the title; a narrow window has the button instead
-    readonly property bool headerField: !titleBarsOff && !compact
+    readonly property bool headerFieldPlanned: !titleBarsOff && !compact
+    readonly property bool headerField: headerFieldPlanned && !Router.setupOpen
+    // nothing of the app builds or draws before the setup is decided, and not while it stands in for the app
+    readonly property bool appShown: Router.setupDecided && !Router.setupOpen
+    // the first page builds from the setup's last step on, hidden, so Finish reveals it finished
+    readonly property bool appBuilt: Router.setupDecided && (!Router.setupOpen || Router.homePrepared)
+    // 1 with the app shown; the pages settle in when the setup finishes
+    property real appReveal: Router.setupOpen ? 0 : 1
+    // 1 while the setup shows
+    property real setupReveal: Router.setupOpen ? 1 : 0
+    // the decision itself lands at once; only a later Finish animates
+    property bool revealArmed: false
+    readonly property bool decided: Router.setupDecided
+    onDecidedChanged: {
+        if (decided)
+            Qt.callLater(() => window.revealArmed = true);
+    }
+    Component.onCompleted: {
+        if (decided)
+            Qt.callLater(() => window.revealArmed = true);
+    }
     // the pages whose search field the header field stands in for
     readonly property bool searchRoute: Router.page === "search" || Router.page === "catalogSearch"
     // a rail shows Settings at its bottom, apart from the destinations; the bar keeps it as an entry
@@ -125,7 +146,8 @@ DFloatingWindow {
     Binding {
         target: Router
         property: "headerSearchField"
-        value: window.headerField
+        // the page built behind the setup is laid out for the field it will have
+        value: window.headerFieldPlanned && (!Router.setupOpen || Router.homePrepared)
     }
 
     Binding {
@@ -161,12 +183,13 @@ DFloatingWindow {
 
         Shortcut {
             sequence: UiConfig.shortcut("searchPage")
-            enabled: Router.pageSearch !== null
+            enabled: Router.pageSearch !== null && window.appShown
             onActivated: Router.pageSearch.forceActiveFocus()
         }
 
         Shortcut {
             sequence: UiConfig.shortcut("searchAll")
+            enabled: window.appShown
             onActivated: Router.searchEverything()
         }
 
@@ -177,6 +200,7 @@ DFloatingWindow {
 
         Shortcut {
             sequence: "Ctrl+Space"
+            enabled: window.appShown
             onActivated: PlayerService.toggle()
         }
 
@@ -189,7 +213,7 @@ DFloatingWindow {
         readonly property bool onSlider: keyItem?.Accessible.role === Accessible.Slider
         // Tab gives a control visualFocus and a click doesn't; items that aren't Controls only take focus from Tab
         readonly property bool keyboardHeld: (keyItem as T.Control)?.visualFocus ?? keyItem?.activeFocusOnTab ?? false
-        readonly property bool playerKeys: !dialogOpen && !typing
+        readonly property bool playerKeys: !dialogOpen && !typing && window.appShown
         readonly property bool plainKeys: playerKeys && (onSlider || !keyboardHeld)
         readonly property bool arrowKeys: plainKeys && !onSlider
         // Hyprland leaves the keyboard here under an open dropdown, so every Shortcut would beat its popup. Its trigger holds the focus.
@@ -248,19 +272,19 @@ DFloatingWindow {
 
         readonly property EscapeLayer _viewLayer: EscapeLayer {
             owner: focusScope
-            active: Router.nowPlayingOpen
+            active: Router.nowPlayingOpen && window.appShown
             onEscaped: Router.nowPlayingOpen = false
         }
 
         Shortcut {
             sequences: ["Alt+Left", "Back"]
-            enabled: !focusScope.dialogOpen && (Router.canGoBack || Router.nowPlayingOpen)
+            enabled: window.appShown && !focusScope.dialogOpen && (Router.canGoBack || Router.nowPlayingOpen)
             onActivated: Router.back()
         }
 
         Shortcut {
             sequences: ["Alt+Right", "Forward"]
-            enabled: !focusScope.dialogOpen && Router.canGoForward
+            enabled: window.appShown && !focusScope.dialogOpen && Router.canGoForward
             onActivated: Router.forward()
         }
 
@@ -269,7 +293,7 @@ DFloatingWindow {
             acceptedButtons: Qt.BackButton | Qt.ForwardButton
             gesturePolicy: TapHandler.ReleaseWithinBounds
             longPressThreshold: 0
-            enabled: !focusScope.dialogOpen
+            enabled: window.appShown && !focusScope.dialogOpen
             onTapped: (point, button) => {
                 if (button === Qt.BackButton)
                     Router.back();
@@ -366,7 +390,7 @@ DFloatingWindow {
 
                     DIconButton {
                         objectName: "headerSearchButton"
-                        visible: window.compact
+                        visible: window.compact && !Router.setupOpen
                         buttonSize: Theme.buttonHeightXS
                         iconSize: Theme.iconSizeSmall
                         iconName: "search"
@@ -390,7 +414,7 @@ DFloatingWindow {
                 height: parent.height - window.topHeight
                 visible: DaemonBridge.connected
 
-                readonly property bool fullWanted: Router.nowPlayingOpen && PlayerService.current !== null
+                readonly property bool fullWanted: window.appShown && Router.nowPlayingOpen && PlayerService.current !== null
                 readonly property real fullTarget: fullWanted && viewLoader.status === Loader.Ready ? 1 : 0
                 // follows the flag and outlives it, so the view is still there while the surface shrinks
                 property real fullReveal: fullTarget
@@ -448,9 +472,10 @@ DFloatingWindow {
                 Item {
                     id: pages
                     anchors.fill: parent
-                    opacity: Math.max(0, 1 - body.fullFade / PlayerMetrics.morphPagesFade)
+                    opacity: Math.max(0, 1 - body.fullFade / PlayerMetrics.morphPagesFade) * window.appReveal
+                    scale: PlayerMetrics.pageEnterScale + (1 - PlayerMetrics.pageEnterScale) * window.appReveal
                     // back the moment the flag drops: Router.searchEverything focuses a page field in the same turn
-                    visible: body.fullReveal < 1 || !body.fullWanted
+                    visible: window.appShown && (body.fullReveal < 1 || !body.fullWanted)
 
                     // the menu button stays put on the rail's centre line, with the destinations' icons below it
                     Column {
@@ -592,6 +617,8 @@ DFloatingWindow {
                             readonly property real pageHeight: Math.max(0, pages.height - topBar.height - Theme.windowInset - (bottomBar.shown && !window.floatingBar ? bottomBar.height + Theme.windowInset : 0))
                             readonly property string route: Router.route
                             readonly property bool switching: Router.switching
+                            readonly property bool appBuilt: window.appBuilt
+                            onAppBuiltChanged: follow()
                             onRouteChanged: {
                                 if (!Router.switching)
                                     follow();
@@ -637,6 +664,9 @@ DFloatingWindow {
                             // the loader for the route, built or found
                             function follow() {
                                 wanted = null;
+                                // no page is built while the setup stands in for the app, until its last step
+                                if (!window.appBuilt)
+                                    return;
                                 const page = Router.page;
                                 const source = sourceOf(page);
                                 if (keeps(source)) {
@@ -692,7 +722,7 @@ DFloatingWindow {
                             readonly property var navEntries: Router.navEntries
                             onNavEntriesChanged: prebuildTimer.restart()
                             function prebuild() {
-                                if (!shown || !CatalogService.librariesLoaded || Object.keys(kept).some(r => kept[r].status === Loader.Loading))
+                                if (!window.appShown || !shown || !CatalogService.librariesLoaded || Object.keys(kept).some(r => kept[r].status === Loader.Loading))
                                     return;
                                 for (const entry of navEntries) {
                                     const to = UiConfig.entryRoute(entry);
@@ -712,7 +742,7 @@ DFloatingWindow {
                             Timer {
                                 id: prebuildTimer
                                 interval: PlayerMetrics.prebuildDelay
-                                running: contentPane.shown !== null && CatalogService.librariesLoaded
+                                running: window.appShown && contentPane.shown !== null && CatalogService.librariesLoaded
                                 onTriggered: contentPane.prebuild()
                             }
 
@@ -874,7 +904,7 @@ DFloatingWindow {
                             // narrowing window drops still slides out at its own width
                             readonly property bool overlay: window.compact && content !== sidePanelComponent
                             readonly property bool covering: overlay && Router.panel !== ""
-                            readonly property Component wanted: window.sidePanel ? sidePanelComponent : Router.panel !== "" ? panelComponent : null
+                            readonly property Component wanted: !window.appShown ? null : window.sidePanel ? sidePanelComponent : Router.panel !== "" ? panelComponent : null
                             // keeps the outgoing panel on screen while the host closes
                             property Component held: null
                             readonly property Component content: wanted ?? held
@@ -973,7 +1003,7 @@ DFloatingWindow {
                     NowPlayingBar {
                         id: bottomBar
                         // the page's height reads this: visible also follows the hidden parent
-                        readonly property bool shown: !window.sidePanel && PlayerService.current !== null
+                        readonly property bool shown: window.appShown && !window.sidePanel && PlayerService.current !== null
                         property real barReveal: shown ? 1 : 0
                         // the space under the bar; the pill floats that far over the content pane's bottom
                         readonly property real gap: floating ? Theme.windowInset + PlayerMetrics.floatingMargin : Theme.windowInset
@@ -1025,6 +1055,17 @@ DFloatingWindow {
                         xScale: 1 - (1 - PlayerMetrics.pageEnterScale) * Math.pow(1 - viewLoader.entry, 2)
                         yScale: xScale
                     }
+                }
+
+                // the first-run setup, over everything while it shows and until it has faded
+                Loader {
+                    id: setupLoader
+                    anchors.fill: parent
+                    active: (Router.setupDecided && Router.setupOpen) || window.setupReveal > 0
+                    opacity: window.setupReveal
+                    scale: Router.setupOpen ? PlayerMetrics.pageEnterScale + (1 - PlayerMetrics.pageEnterScale) * window.setupReveal : 1
+                    sourceComponent: SetupView {}
+                    onLoaded: (item as SetupView)?.forceActiveFocus()
                 }
 
                 // a click that opened the view must not reach it before it shows

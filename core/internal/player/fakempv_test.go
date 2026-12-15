@@ -346,3 +346,56 @@ func TestHungMPVIsReplaced(t *testing.T) {
 	require.NoError(t, os.Remove(hang))
 	require.Eventually(t, func() bool { return p.SetRepeat(ctx, RepeatOne) == nil }, 3*time.Second, 20*time.Millisecond, "the hung mpv was not replaced")
 }
+
+func TestQueueShuffledLoadsTheFirstTrackPaused(t *testing.T) {
+	t.Setenv("FAKE_MPV_STALL_MS", "1")
+	dir := t.TempDir()
+	p := New(Config{
+		Binary:   os.Args[0],
+		Socket:   filepath.Join(dir, "mpv.sock"),
+		Resolver: pathResolver{"a": filepath.Join(dir, "a.wav"), "b": filepath.Join(dir, "b.wav")},
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	run(t, ctx, p)
+
+	require.NoError(t, p.QueueShuffled(ctx, []source.Track{{Library: "l", ID: "a", Title: "a"}, {Library: "l", ID: "b", Title: "b"}}, Origin{Kind: "tracks"}))
+	st, err := p.Status(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, StatePaused, st.State)
+	assert.NotNil(t, st.Track)
+	q, err := p.Queue(ctx)
+	require.NoError(t, err)
+	assert.Len(t, q.Items, 2)
+}
+
+func TestQueueFeedAndQueueShuffledPauseAPlayingTrack(t *testing.T) {
+	t.Setenv("FAKE_MPV_STALL_MS", "1")
+	dir := t.TempDir()
+	p := New(Config{
+		Binary:   os.Args[0],
+		Socket:   filepath.Join(dir, "mpv.sock"),
+		Resolver: pathResolver{"a": filepath.Join(dir, "a.wav"), "b": filepath.Join(dir, "b.wav")},
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	run(t, ctx, p)
+	two := []source.Track{{Library: "l", ID: "a", Title: "a"}, {Library: "l", ID: "b", Title: "b"}}
+
+	for name, queue := range map[string]func() error{
+		"shuffled": func() error { return p.QueueShuffled(ctx, two, Origin{Kind: "tracks"}) },
+		"feed": func() error {
+			return p.QueueFeed(ctx, &fakeFeed{batches: [][]source.Track{two}}, Origin{Kind: "tracks"})
+		},
+	} {
+		require.NoError(t, p.Play(ctx, two, 0, Origin{Kind: "track"}))
+		st, err := p.Status(ctx)
+		require.NoError(t, err)
+		require.Equal(t, StatePlaying, st.State)
+		require.NoError(t, queue(), name)
+		st, err = p.Status(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, StatePaused, st.State, name)
+		assert.NotNil(t, st.Track, name)
+	}
+}

@@ -46,24 +46,6 @@ Item {
         subPage = "";
     }
 
-    function describe(library) {
-        if (OnlineCatalogService.sessionKinds.some(k => k.kind === library.kind))
-            return library.user ? Phrases.join(PlayerService.kindLabel(library.kind), I18n.tr("Signed in as %1", "scrobbling account state, %1 is the user name").arg(library.user)) : PlayerService.kindLabel(library.kind);
-        if (PlayerService.isRemote(library.id))
-            return Phrases.join(PlayerService.kindLabel(library.kind), I18n.tr("%1 at %2", "server account: user at address").arg(library.user).arg(library.url.replace(/^https?:\/\//, "")));
-        // a turned-off library's music isn't loaded, so there is nothing to count
-        return Phrases.joinAll([library.folders.join(", "), library.enabled ? Phrases.tracks(Phrases.libraryTrackCount(library.id)) : ""]);
-    }
-
-    // what needs attention; the library's page has the rest
-    function status(library) {
-        if (!library.enabled)
-            return "";
-        if (library.error)
-            return Phrases.libraryError(library);
-        return Phrases.libraryBusy(library);
-    }
-
     SettingsPage {
         id: page
         anchors.fill: parent
@@ -90,7 +72,7 @@ Item {
                         readonly property bool remote: PlayerService.isRemote(modelData.id)
 
                         title: modelData.name
-                        subtitle: root.describe(modelData)
+                        subtitle: Phrases.libraryLine(modelData)
                         // its settings hold the scrobbling switches
                         keywords: "scrobble scrobbling listenbrainz last.fm lastfm"
                         showChevron: true
@@ -118,7 +100,7 @@ Item {
                         body: StyledText {
                             width: parent.width
                             visible: text !== ""
-                            text: root.status(row.modelData)
+                            text: Phrases.libraryStatus(row.modelData)
                             font.pixelSize: Theme.fontSizeSmall
                             color: row.modelData.scanning ? Theme.primary : Theme.error
                             wrapMode: Text.WordWrap

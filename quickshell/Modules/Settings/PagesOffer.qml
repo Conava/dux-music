@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import "../../Common/Layouts.js" as Layouts
 
 // The pages and Home shelves an online library brings, offered as switches after it was added. Nothing is
 // written until apply().
@@ -29,10 +28,9 @@ Column {
     readonly property bool anyOffered: exploreOffered || shelvesOffered || searchOffered
     readonly property var choices: ({
             "explore": exploreOffered && exploreOn,
-            "shelves": shelvesOffered ? UiConfig.serviceShelfIds.filter(id => shelvesOn.indexOf(id) >= 0) : [],
-            "search": searchOffered && searchOn
+            "shelves": shelvesOffered ? UiConfig.serviceShelfIds.filter(id => shelvesOn.indexOf(id) >= 0) : null,
+            "search": searchOffered ? searchOn : null
         })
-    readonly property real tagHeight: Theme.spacingL + Theme.spacingXS
 
     function reset() {
         exploreOn = true;
@@ -49,92 +47,16 @@ Column {
         shelvesOn = shelvesOn.indexOf(id) >= 0 ? shelvesOn.filter(s => s !== id) : shelvesOn.concat([id]);
     }
 
-    // Home's shelves with the chosen service shelves shown: kept ones stay in place, missing ones go to the top
-    // in the listed order, unchosen ones are removed
-    function homeShelves(shelves, chosen) {
-        const isService = s => s.type === "serviceShelf";
-        const kept = shelves.filter(s => !isService(s) || chosen.indexOf(s.options.shelf) >= 0).map(s => isService(s) && s.hidden ? Object.assign({}, s, {
-                "hidden": false
-            }) : s);
-        const missing = chosen.filter(id => !kept.some(s => isService(s) && s.options.shelf === id));
-        return missing.map(id => Layouts.serviceShelf("service-" + id, id)).concat(kept);
-    }
-
-    // one layout write per area, none for an area that already matches
     function apply() {
-        if (!ready)
-            return;
-        const chosen = choices;
-        if (chosen.explore && !UiConfig.isPinned("page", "explore"))
-            UiConfig.pin("page", "explore");
-
-        const shelves = UiConfig.surface("home").zones.shelves;
-        const nextShelves = homeShelves(shelves, chosen.shelves);
-        if (shelvesOffered && JSON.stringify(nextShelves) !== JSON.stringify(shelves))
-            UiConfig.setSurface("home", {
-                "zones": {
-                    "shelves": nextShelves
-                }
-            });
-
-        const search = UiConfig.pageOptions("search", "");
-        const sections = search.sections ?? [];
-        if (searchOffered && sections.some(s => s.type === "catalog" && s.hidden === chosen.search))
-            UiConfig.setPageOptions("search", "", Object.assign({}, search, {
-                "sections": sections.map(s => s.type === "catalog" ? Object.assign({}, s, {
-                        "hidden": !chosen.search
-                    }) : s)
-            }));
+        if (ready)
+            UiConfig.applyServicePages(choices);
     }
 
     width: parent?.width ?? 0
     spacing: Theme.spacingXL
 
-    component ServiceTag: Rectangle {
-        id: tag
-
-        property string text: ""
-        property string iconName: ""
-
-        implicitWidth: tagRow.implicitWidth + Theme.spacingXS + Theme.spacingS
-        implicitHeight: root.tagHeight
-        radius: Theme.cornerRadiusXS
-        color: Theme.secondaryContainer
-        Accessible.ignored: true
-
-        Row {
-            id: tagRow
-            anchors.verticalCenter: parent.verticalCenter
-            x: I18n.isRtl ? Theme.spacingS : Theme.spacingXS
-            spacing: Theme.spacingXS
-            LayoutMirroring.enabled: I18n.isRtl
-            LayoutMirroring.childrenInherit: true
-
-            DIcon {
-                anchors.verticalCenter: parent.verticalCenter
-                name: tag.iconName
-                size: Theme.iconSizeSmall
-                color: Theme.onSecondaryContainer
-            }
-
-            StyledText {
-                anchors.verticalCenter: parent.verticalCenter
-                text: tag.text
-                font.pixelSize: Theme.fontSizeSmall
-                font.weight: Theme.fontWeightMedium
-                color: Theme.onSecondaryContainer
-            }
-        }
-    }
-
-    component OfferRow: SettingsToggleRow {
-        searchable: false
-        Accessible.description: root.serviceName
-        subtitleContent: ServiceTag {
-            visible: root.serviceName !== ""
-            text: root.serviceName
-            iconName: OnlineCatalogService.serviceIcon
-        }
+    component OfferRow: ServiceToggleRow {
+        serviceName: root.serviceName
     }
 
     SettingsCard {

@@ -26,6 +26,8 @@ WindowDialog {
     property int addTicket: 0
     // why the daemon refused the library, shown until the next edit
     property string refusal: ""
+    // false inside the first-run setup: a session sign-in applies the offer's defaults and closes
+    property bool offerPages: true
     // the library the Add pages step is about
     property string addedLibrary: ""
     // the add was answered, the step waits for the library to show in the list, which refreshes on its own
@@ -35,40 +37,8 @@ WindowDialog {
 
     // the kind cards sit in one row at this width; narrower windows clamp it
     readonly property real wideWidth: 600
-    readonly property var serverKinds: ["subsonic", "jellyfin"].filter(k => PlayerService.libraryKinds.indexOf(k) >= 0)
+    readonly property var serverKinds: cards.serverKinds
     readonly property var sessionKind: OnlineCatalogService.sessionKinds.find(k => k.kind === kind) ?? null
-    readonly property var choices: {
-        const out = [];
-        if (PlayerService.libraryKinds.indexOf("local") >= 0)
-            out.push({
-                "step": "folder",
-                "kind": "local",
-                "icon": "folder",
-                "label": I18n.tr("Music folder", "add library dialog, kind card for folders on this computer"),
-                "taken": false
-            });
-        if (serverKinds.length > 0)
-            out.push({
-                "step": "server",
-                "kind": serverKinds[0],
-                "icon": "dns",
-                "label": I18n.tr("Server", "add library dialog, kind card for a music server"),
-                "taken": false
-            });
-        for (const k of OnlineCatalogService.sessionKinds) {
-            if (PlayerService.libraryKinds.indexOf(k.kind) < 0)
-                continue;
-            out.push({
-                "step": "login",
-                "kind": k.kind,
-                "icon": OnlineCatalogService.serviceIcon,
-                "label": PlayerService.kindLabel(k.kind),
-                // a kind that allows one library refuses a second one
-                "taken": (k.single ?? false) && PlayerService.libraries.some(l => l.kind === k.kind)
-            });
-        }
-        return out;
-    }
     readonly property string quickState: signIn.quickState
     readonly property bool canSubmit: {
         if (adding)
@@ -97,7 +67,7 @@ WindowDialog {
     function add(kind) {
         refusal = "";
         opened = true;
-        const choice = choices.find(c => c.kind === kind || c.step === "server" && serverKinds.indexOf(kind) >= 0);
+        const choice = cards.choices.find(c => c.kind === kind || c.step === "server" && serverKinds.indexOf(kind) >= 0);
         if (choice && !choice.taken)
             choose(choice, kind);
         else
@@ -109,13 +79,7 @@ WindowDialog {
         step = "kinds";
         kind = "";
         signIn.clear();
-        for (let i = 0; i < cards.count; i++) {
-            const card = cards.itemAt(i) as KindCard;
-            if (card && !card.modelData.taken) {
-                card.forceActiveFocus();
-                return;
-            }
-        }
+        cards.focusFirst();
     }
 
     function choose(choice, wanted) {
@@ -153,6 +117,7 @@ WindowDialog {
         addTicket++;
         adding = false;
         offerPending = false;
+        addedLibrary = "";
         offerTimer.stop();
         refusal = "";
     }
@@ -248,7 +213,11 @@ WindowDialog {
         offerPending = false;
         offerTimer.stop();
         adding = false;
-        if (offer.anyOffered)
+        if (!offerPages) {
+            offer.reset();
+            UiConfig.applyServicePages(offer.choices);
+            opened = false;
+        } else if (offer.anyOffered)
             showOffer();
         else
             opened = false;
@@ -290,102 +259,10 @@ WindowDialog {
             opened = false;
     }
 
-    component KindCard: DListItem {
-        id: card
-
-        required property var modelData
-
-        implicitHeight: cardContent.height + Theme.spacingXL * 2
-        text: modelData.label
-        enabled: !modelData.taken
-        surfaceColor: SettingsMetrics.rowColor
-        Accessible.name: text
-        Accessible.description: modelData.taken ? takenLabel.text : ""
-
-        Column {
-            id: cardContent
-            x: Theme.spacingL
-            y: Theme.spacingXL
-            width: card.width - Theme.spacingL * 2
-            spacing: Theme.spacingXS
-            opacity: card.modelData.taken ? Theme.disabledOpacity : 1
-
-            Rectangle {
-                width: Theme.buttonHeightM
-                height: Theme.buttonHeightM
-                radius: Theme.fullRadius(width, height)
-                color: Theme.primaryContainer
-
-                DIcon {
-                    anchors.centerIn: parent
-                    name: card.modelData.icon
-                    size: Theme.iconSize
-                    color: Theme.onPrimaryContainer
-                }
-            }
-
-            Item {
-                width: 1
-                height: Theme.spacingM - Theme.spacingXS
-            }
-
-            StyledText {
-                width: parent.width
-                text: card.modelData.label
-                font.pixelSize: Theme.fontSizeLarge
-                font.weight: Theme.fontWeightMedium
-                color: Theme.surfaceText
-                wrapMode: Text.WordWrap
-                horizontalAlignment: Text.AlignLeft
-            }
-
-            StyledText {
-                id: takenLabel
-                width: parent.width
-                visible: card.modelData.taken
-                text: I18n.tr("Already added", "add library dialog, a kind that allows one library and has one")
-                font.pixelSize: Theme.fontSizeMedium
-                color: Theme.surfaceVariantText
-                wrapMode: Text.WordWrap
-                horizontalAlignment: Text.AlignLeft
-            }
-        }
-    }
-
-    Row {
-        id: cardRow
-
-        // the tallest card's height, for all of them
-        property real cardHeight: 0
-
-        function refit() {
-            let tallest = 0;
-            for (let i = 0; i < cards.count; i++)
-                tallest = Math.max(tallest, cards.itemAt(i)?.implicitHeight ?? 0);
-            cardHeight = tallest;
-        }
-
-        width: parent.width
+    LibraryKindCards {
+        id: cards
         visible: root.step === "kinds"
-        spacing: Theme.spacingM
-
-        Repeater {
-            id: cards
-            model: root.choices
-            onItemAdded: cardRow.refit()
-            onItemRemoved: cardRow.refit()
-
-            KindCard {
-                width: (cardRow.width - cardRow.spacing * (cards.count - 1)) / Math.max(1, cards.count)
-                height: cardRow.cardHeight
-                onImplicitHeightChanged: cardRow.refit()
-                // clicked() still reaches a disabled card from code and accessibility tools
-                onClicked: {
-                    if (!modelData.taken)
-                        root.choose(modelData, modelData.kind);
-                }
-            }
-        }
+        onChosen: choice => root.choose(choice, choice.kind)
     }
 
     Item {
@@ -395,8 +272,11 @@ WindowDialog {
 
         DButton {
             id: browseFolder
+            objectName: "browseFolder"
             anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
+            // the field's height includes the floating label above its outline, so center on the outline
+            anchors.top: parent.top
+            anchors.topMargin: folderField.containerTop + (folderField.containerHeight - height) / 2
             text: I18n.tr("Browse…", "library dialog button that opens the folder picker")
             backgroundColor: Theme.secondaryContainer
             textColor: Theme.onSecondaryContainer
@@ -405,6 +285,7 @@ WindowDialog {
 
         DTextField {
             id: folderField
+            objectName: "folderField"
             anchors.left: parent.left
             anchors.right: browseFolder.left
             anchors.rightMargin: Theme.spacingM

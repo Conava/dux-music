@@ -352,3 +352,28 @@ func TestStopRuleBehindTheCurrentTrack(t *testing.T) {
 		})
 	}
 }
+
+// A queue started paused over a playing one never unpauses the remote for the new track.
+func TestQueueShuffledStaysPausedOverAPlayingQueue(t *testing.T) {
+	r := &fakeRemote{}
+	p, ctx := castPlayer(t, Config{})
+	require.NoError(t, p.SetRemote(ctx, r, false))
+	require.NoError(t, p.Play(ctx, tracks("x", "y"), 0, Origin{}))
+	st, err := p.Status(ctx)
+	require.NoError(t, err)
+	require.Equal(t, StatePlaying, st.State)
+
+	r.mu.Lock()
+	mark := len(r.log)
+	r.mu.Unlock()
+	require.NoError(t, p.QueueShuffled(ctx, tracks("a", "b", "c"), Origin{}))
+	st, err = p.Status(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, StatePaused, st.State)
+	r.mu.Lock()
+	after := append([]string{}, r.log[mark:]...)
+	r.mu.Unlock()
+	require.NotEmpty(t, after)
+	assert.Equal(t, "paused true", after[0], "paused before the new queue loads")
+	assert.NotContains(t, after, "paused false")
+}

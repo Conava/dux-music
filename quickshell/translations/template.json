@@ -476,6 +476,20 @@
     "comment": ""
   },
   {
+    "term": "%1, step %2 of %3",
+    "translation": "",
+    "context": "Accessible name of a step in a progress indicator",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "%1, step %2 of %3, current",
+    "translation": "",
+    "context": "Accessible name of the current step in a progress indicator",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "%1B",
     "translation": "",
     "context": "compact count: billions, as in 1.2B",
@@ -714,9 +728,23 @@
     "comment": ""
   },
   {
+    "term": "Add %1 first.",
+    "translation": "",
+    "context": "why an online service's setting is disabled, %1 is the service",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Add a YouTube Music library first.",
     "translation": "",
     "context": "why the save to folders settings are hidden",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Add a library to continue.",
+    "translation": "",
+    "context": "setup footer reason while no library is added",
     "reference": "",
     "comment": ""
   },
@@ -2107,6 +2135,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't check the dependencies",
+    "translation": "",
+    "context": "setup step, when the list of installed programs can't be read",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't clear downloads",
     "translation": "",
     "context": "toast when emptying the offline cache fails",
@@ -2870,6 +2905,13 @@
     "comment": ""
   },
   {
+    "term": "Dependencies",
+    "translation": "",
+    "context": "setup step: the programs the player can use",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Descending",
     "translation": "",
     "context": "sort direction",
@@ -3479,6 +3521,13 @@
     "comment": ""
   },
   {
+    "term": "Finish",
+    "translation": "",
+    "context": "setup button on the last step",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Finish sign-in",
     "translation": "",
     "context": "Last.fm sign-in action",
@@ -3948,6 +3997,13 @@
     "comment": ""
   },
   {
+    "term": "Home page shelves",
+    "translation": "",
+    "context": "setup: section of the switches for the shelves on Home",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Home shelves",
     "translation": "",
     "context": "add pages step: group of shelves to add to Home",
@@ -4126,6 +4182,13 @@
     "term": "Integrations",
     "translation": "",
     "context": "settings sidebar tab label",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Interface",
+    "translation": "",
+    "context": "setup step: which pages and Home shelves show",
     "reference": "",
     "comment": ""
   },
@@ -4557,6 +4620,13 @@
     "comment": ""
   },
   {
+    "term": "Log in to %1 first.",
+    "translation": "",
+    "context": "why an online service's setting is disabled, %1 is the service",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Log in to play age-restricted tracks.",
     "translation": "",
     "context": "why a track can't play",
@@ -4742,6 +4812,13 @@
     "term": "More",
     "translation": "",
     "context": "track row menu button",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "More settings",
+    "translation": "",
+    "context": "setup welcome page button",
     "reference": "",
     "comment": ""
   },
@@ -4972,7 +5049,7 @@
   {
     "term": "Next",
     "translation": "",
-    "context": "home shelf arrow | transport button",
+    "context": "home shelf arrow | setup button that opens the next step | transport button",
     "reference": "",
     "comment": ""
   },
@@ -5575,6 +5652,13 @@
     "term": "Open sign-in in the browser",
     "translation": "",
     "context": "sign-in option that opens the service's sign-in page",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Optional dependencies",
+    "translation": "",
+    "context": "setup step: the external programs the player can use",
     "reference": "",
     "comment": ""
   },
@@ -7238,6 +7322,13 @@
     "comment": ""
   },
   {
+    "term": "Shelf",
+    "translation": "",
+    "context": "setup: the word under the picture of a row of picks on Home",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Shelves",
     "translation": "",
     "context": "home zone",
@@ -7745,6 +7836,13 @@
     "term": "Star ratings",
     "translation": "",
     "context": "library feature",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Start playing",
+    "translation": "",
+    "context": "setup welcome page button",
     "reference": "",
     "comment": ""
   },
@@ -8662,6 +8760,13 @@
     "term": "Waiting for sign-in in the browser",
     "translation": "",
     "context": "sign-in option while the sign-in page is open",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Welcome to Dux Player",
+    "translation": "",
+    "context": "setup welcome page heading",
     "reference": "",
     "comment": ""
   },

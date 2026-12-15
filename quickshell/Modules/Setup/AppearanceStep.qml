@@ -1,0 +1,84 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import qs.Common
+import qs.Services
+import qs.DCommon.Widgets
+import qs.Modules.Settings
+import "../../Common/Setup.js" as Setup
+
+// Color mode cards first, then the style: Dux Shell (while it is detected) or the app's own colors. Every pick
+// is written at once, so the window follows it.
+SetupStep {
+    id: root
+
+    readonly property var choice: Setup.styleOf(StyleSource.detected, SettingsData.followShell, SettingsData.styleGroups, SettingsData.themeMode)
+    readonly property bool customShown: !StyleSource.detected || choice.style === "custom"
+
+    function focusFirst() {
+        modeCards.focusSelected();
+    }
+
+    function write(style: string, mode: string): void {
+        const patch = Setup.stylePatch(StyleSource.detected, style, mode, SettingsData.colorScheme);
+        for (const key of Object.keys(patch))
+            SettingsData[key] = patch[key];
+    }
+
+    ThemeModeCards {
+        id: modeCards
+        objectName: "modeCards"
+        width: parent.width
+        mode: root.choice.mode
+        onPicked: picked => root.write(root.choice.style, picked)
+    }
+
+    SettingsGroup {
+        visible: StyleSource.detected
+
+        SettingsButtonGroupRow {
+            objectName: "styleRow"
+            text: I18n.tr("Style", "navigation settings section")
+            description: root.choice.style === "shell" ? I18n.tr("All style settings come from Dux Shell.", "appearance note while following the shell") : ""
+            model: [I18n.tr("Dux Shell", "appearance settings section label"), I18n.tr("Custom", "option for your own values")]
+            currentIndex: root.choice.style === "shell" ? 0 : 1
+            onSelectionChanged: (index, selected) => {
+                if (selected)
+                    root.write(index === 0 ? "shell" : "custom", root.choice.mode);
+            }
+        }
+    }
+
+    onCustomShownChanged: {
+        if (customShown && Theme.animationsEnabled)
+            enter.restart();
+        else {
+            enter.stop();
+            custom.opacity = 1;
+        }
+    }
+
+    SettingsCard {
+        id: custom
+        objectName: "customCard"
+        visible: root.customShown
+        title: I18n.tr("Custom", "option for your own values")
+
+        NumberAnimation {
+            id: enter
+            target: custom
+            property: "opacity"
+            from: 0
+            to: 1
+            duration: Theme.expressiveDurations.normal
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Theme.expressiveCurves.emphasizedDecel
+        }
+
+        PaletteRows {
+            withCustomTheme: false
+
+            CoverColorRow {}
+        }
+    }
+}
