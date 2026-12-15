@@ -193,6 +193,23 @@ cat >>"$W/tree/shell.qml" <<'Q'
         property var popupSamples: []
         property var shownMenu: null
         property var shownDialog: null
+        // the width of a track row's title column (the Column whose first line is the title), 0 on other rows
+        function titleWidthOf(row) {
+            const title = row.track?.title;
+            const find = item => {
+                if (!item)
+                    return 0;
+                if (String(item).startsWith("QQuickColumn") && item.children.length > 0 && item.children[0].text === title)
+                    return item.width;
+                for (const child of item.children) {
+                    const w = find(child);
+                    if (w > 0)
+                        return w;
+                }
+                return 0;
+            };
+            return title === undefined ? 0 : find(row);
+        }
         // the Shelf of the home shelf of this type, null when none
         function homeShelf(type) {
             let shelf = null;
@@ -653,7 +670,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
             const shelf = frameProbe.homeShelf(type);
             if (!shelf)
                 return "";
-            const out = [[Math.round(shelf.width), Math.round(shelf.height), shelf.layout].join(" ")];
+            const out = [[Math.round(shelf.width), Math.round(shelf.height), shelf.layout, Math.round(shelf.mapToItem(null, 0, 0).y)].join(" ")];
             const walk = item => {
                 if (!item || !item.visible)
                     return;
@@ -661,7 +678,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 if (["MediaTile", "TrackRow", "MediaRow"].indexOf(name) >= 0 && item.width > 0) {
                     const p = item.mapToItem(shelf, 0, 0);
                     const it = item.track ?? item.item;
-                    out.push([name, p.x, p.y, item.width, item.height, (it?.title ?? it?.name ?? "").replace(/ /g, "_"), item.rank ?? 0, (item.sortText || ((item.columnSpecs?.length ?? 0) > 0 ? UiConfig.infoText(it, ["playCount"], {}) : "")).replace(/ /g, "_")].map(v => typeof v === "number" ? Math.round(v) : v).join(" "));
+                    out.push([name, p.x, p.y, item.width, item.height, (it?.title ?? it?.name ?? "").replace(/ /g, "_"), item.rank ?? 0, (item.sortText || ((item.columnSpecs?.length ?? 0) > 0 ? UiConfig.infoText(it, ["playCount"], {}) : "")).replace(/ /g, "_"), frameProbe.titleWidthOf(item)].map(v => typeof v === "number" ? Math.round(v) : v).join(" "));
                     return;
                 }
                 for (const child of item.children)
@@ -1574,6 +1591,18 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 return 0;
             item.forceActiveFocus(Qt.TabFocusReason);
             return 1;
+        }
+        // the shown Home shelves as "type:layout:columns", space-separated, "-" for an option the shelf has none of
+        function homeLayouts(): string {
+            return UiConfig.homeShelves().filter(s => !s.hidden).map(s => [s.type, s.options?.layout ?? "-", s.options?.columns ?? "-"].join(":")).join(" ");
+        }
+        // the looks of the Interface step's miniature's Home shelves, space-separated, in order
+        function previewLooks(): string {
+            const list = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.objectName === "previewHome");
+            const looks = [];
+            for (let i = 0; list && i < list.model.count; i++)
+                looks.push(list.model.get(i).look);
+            return looks.join(" ");
         }
         // the keys of the rows of the Interface step's miniature list with that objectName ("previewRail" or
         // "previewHome"), space-separated, in order

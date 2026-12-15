@@ -1083,10 +1083,14 @@ Singleton {
     }
 
     function _setScanning(id, on) {
+        const wasScanning = library(id)?.scanning ?? false;
         if ((library(id)?.scanning ?? false) !== on)
             _patchLibrary(id, {
                 "scanning": on
             });
+        // a finished scan moved the track counts
+        if (!on && wasScanning)
+            refreshLibraries(false);
         if (!on && scanProgress[id] !== undefined) {
             const next = Object.assign({}, scanProgress);
             delete next[id];

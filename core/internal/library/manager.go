@@ -43,6 +43,9 @@ type Info struct {
 	LastScan int64 `json:"lastScan,omitempty"`
 	// Synced is a server with a complete sync: it lists while unreachable.
 	Synced bool `json:"synced,omitempty"`
+	// TrackCount is how many tracks the library's rows hold: a shuffle over
+	// everything draws from them in proportion.
+	TrackCount int `json:"trackCount"`
 	// Server is what the last successful ping learned about the server.
 	Server *source.ServerInfo `json:"server,omitempty"`
 	// SyncFavorites is the Sync favorites option, set only for a server
@@ -525,10 +528,12 @@ func (m *Manager) List(ctx context.Context) ([]Info, error) {
 		return nil, err
 	}
 	off := map[string][]string{}
+	counts := make(map[string]int, len(libs))
 	for _, lib := range libs {
 		if !lib.Enabled {
 			off[lib.ID] = m.offCaps(ctx, lib)
 		}
+		counts[lib.ID], _ = m.store.TrackCount(ctx, lib.ID)
 	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -539,6 +544,10 @@ func (m *Manager) List(ctx context.Context) ([]Info, error) {
 		switch {
 		case built:
 			info.Capabilities = source.Capabilities(src)
+			// a synced catalog shuffles from the store, once it holds tracks and while it can deliver
+			if synced[lib.ID] && counts[lib.ID] > 0 && m.reasonLocked(lib.ID).Code == "" && !slices.Contains(info.Capabilities, source.CapRandomTracks) {
+				info.Capabilities = append(info.Capabilities, source.CapRandomTracks)
+			}
 			if n, ok := src.(source.Notices); ok {
 				for _, x := range n.Notices() {
 					info.Notices = append(info.Notices, x.Message)
@@ -551,6 +560,7 @@ func (m *Manager) List(ctx context.Context) ([]Info, error) {
 			info.Capabilities = off[lib.ID]
 		}
 		info.Synced = synced[lib.ID]
+		info.TrackCount = counts[lib.ID]
 		r := m.reasonLocked(lib.ID)
 		info.Error, info.ErrorCode = r.Message, r.Code
 		info.Available = lib.Enabled && r.Code == ""
@@ -1728,12 +1738,53 @@ type Shuffle struct {
 	Origin player.Origin
 }
 
+// catalogTracks lets a library whose catalog is synced into the store, and
+// that has no random batches of its own, take part in a shuffle.
+type catalogTracks struct {
+	store *Store
+	id    string
+}
+
+func (c catalogTracks) TrackCount(ctx context.Context) (int, error) {
+	return c.store.TrackCount(ctx, c.id)
+}
+
+func (c catalogTracks) RandomTracks(ctx context.Context, n int) ([]source.Track, error) {
+	return c.store.RandomTracks(ctx, c.id, n)
+}
+
+// available says whether a library is on and can deliver right now: not
+// down, signed out or failing to build.
+func (m *Manager) available(id string) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.reasonLocked(id).Code == ""
+}
+
+// randomOf is where a shuffle over src's whole library draws from: the source
+// itself, or the stored rows of a synced catalog. False when neither exists,
+// as for a library without an account, one not synced yet, or one that is
+// down or signed out (its tracks wouldn't play).
+func (m *Manager) randomOf(ctx context.Context, src source.Source) (source.RandomTracks, bool) {
+	if r, ok := src.(source.RandomTracks); ok {
+		return r, true
+	}
+	id := src.Library().ID
+	if !m.store.Synced(ctx, id) || !m.available(id) {
+		return nil, false
+	}
+	if n, err := m.store.TrackCount(ctx, id); err != nil || n == 0 {
+		return nil, false
+	}
+	return catalogTracks{m.store, id}, true
+}
+
 // pools turns libraries into weighted pools for the shuffler. Counting a
 // server can take a request, so this runs outside the player loop.
-func pools(ctx context.Context, srcs []source.Source) []shuffle.Pool {
+func (m *Manager) pools(ctx context.Context, srcs []source.Source) []shuffle.Pool {
 	var out []shuffle.Pool
 	for _, src := range srcs {
-		r, ok := src.(source.RandomTracks)
+		r, ok := m.randomOf(ctx, src)
 		if !ok {
 			continue
 		}
@@ -1764,7 +1815,7 @@ func (m *Manager) shuffleSource(ctx context.Context, from, name string) (Shuffle
 		if err != nil {
 			return Shuffle{}, err
 		}
-		return Shuffle{Feed: newShuffler(pools(ctx, srcs)), Origin: player.Origin{Kind: "tracks", Name: "All tracks"}}, nil
+		return Shuffle{Feed: newShuffler(m.pools(ctx, srcs)), Origin: player.Origin{Kind: "tracks", Name: "All tracks"}}, nil
 	case "favorites":
 		// Favorites are listed in full, so shuffling their union is already
 		// uniform over all of them.
@@ -1775,11 +1826,11 @@ func (m *Manager) shuffleSource(ctx context.Context, from, name string) (Shuffle
 		if err != nil {
 			return Shuffle{}, err
 		}
-		if _, ok := src.(source.RandomTracks); !ok {
+		if _, ok := m.randomOf(ctx, src); !ok {
 			return Shuffle{}, fmt.Errorf("library %s can't be shuffled as a whole", src.Library().Name)
 		}
 		lib := src.Library()
-		return Shuffle{Feed: newShuffler(pools(ctx, []source.Source{src})),
+		return Shuffle{Feed: newShuffler(m.pools(ctx, []source.Source{src})),
 			Origin: player.Origin{Kind: "library", Library: lib.ID, ID: lib.ID, Name: lib.Name}}, nil
 	case "playlist":
 		srcs, err := m.Working(ctx)

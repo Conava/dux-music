@@ -952,7 +952,7 @@ Singleton {
         case "library":
             return CatalogService.hasCapability(ctx.id, "randomTracks") ? "library" : "";
         case "tracks":
-            return CatalogService.libraries.every(l => !l.enabled || CatalogService.hasCapability(l.id, "randomTracks")) ? "tracks" : "";
+            return CatalogService.libraries.some(l => l.enabled && CatalogService.hasCapability(l.id, "randomTracks")) ? "tracks" : "";
         case "playlist":
             {
                 const p = PlaylistService.playlist(ctx.id);

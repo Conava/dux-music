@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Window
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
@@ -35,12 +36,28 @@ Row {
     property real valueLift: 0
     // the row's supporting color (it changes with the selection)
     property color textColor: Theme.surfaceVariantText
+    // the hover buttons draw over the row's count instead of reserving their width; overlayColor backs them
+    property bool overlayHover: false
+    property color overlayColor: "transparent"
+    // slot types left out, so a narrow row keeps its title
+    property var dropped: []
+    // a shelf row fades its count while the buttons show
+    readonly property Item focusItem: Window.window?.activeFocusItem ?? null
+    // keyboard focus is on one of the hover buttons (or the stand-in that hands it over)
+    readonly property bool focusInside: {
+        for (let i = focusItem; i; i = i.parent) {
+            if (i === hoverHost)
+                return true;
+        }
+        return false;
+    }
+    readonly property bool overlayShown: hovering || focusInside
 
     readonly property var menuTypes: (UiConfig.item(actions.type)?.zones.menu ?? []).filter(i => !i.hidden).map(i => i.type)
     readonly property var hoverEntries: narrow ? actions.hoverEntries.filter(e => menuTypes.indexOf(e.id) < 0) : actions.hoverEntries
     readonly property bool header: timeHeader !== null
     readonly property bool pointerInside: endHover.hovered
-    readonly property var slots: (UiConfig.item(actions.type)?.zones.trailing ?? []).filter(i => !i.hidden && UiConfig.isKnown(i.type) && !(narrow && (infoSlots.indexOf(i.type) >= 0 || (i.type === "favorite" || i.type === "addToPlaylist") && menuTypes.indexOf(i.type) >= 0)))
+    readonly property var slots: (UiConfig.item(actions.type)?.zones.trailing ?? []).filter(i => !i.hidden && UiConfig.isKnown(i.type) && dropped.indexOf(i.type) < 0 && !(narrow && (infoSlots.indexOf(i.type) >= 0 || (i.type === "favorite" || i.type === "addToPlaylist") && menuTypes.indexOf(i.type) >= 0)))
     readonly property var infoSlots: ["rating", "library", "cloud", "duration", "addedByYou"]
     readonly property string favoriteKind: actions.type === "queue" ? "track" : actions.type
     readonly property bool remote: PlayerService.isRemote(item?.library ?? "")
@@ -64,47 +81,74 @@ Row {
         id: endHover
     }
 
-    Repeater {
-        // a count: the entries' texts change once they are built, their number doesn't
-        model: end.hoverEntries.length
+    // the hover buttons: in the row's flow, or with overlayHover over what lies before it (a shelf row's count), taking
+    // no width
+    Item {
+        id: hoverHost
+        // not zero: a Row paints nothing of a child that has no width
+        width: end.overlayHover ? 1 : hoverRow.width
+        height: Theme.buttonHeightXS
 
-        Item {
-            required property int index
-            visible: !end.built
-            width: Theme.buttonHeightXS
-            height: 1
-            activeFocusOnTab: !end.header && !(end.hoverEntries[index]?.inert ?? false)
-            onActiveFocusChanged: {
-                if (!activeFocus)
-                    return;
-                end.built = true;
-                hoverButtons.itemAt(index)?.forceActiveFocus(Qt.TabFocusReason);
+        Rectangle {
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            width: hoverRow.width + Theme.spacingS
+            height: parent.height
+            radius: Theme.cornerRadiusS
+            color: end.overlayColor
+            visible: end.overlayHover && end.overlayShown && end.hoverEntries.length > 0
+        }
+
+        Row {
+            id: hoverRow
+            anchors.right: end.overlayHover ? parent.right : undefined
+            anchors.left: end.overlayHover ? undefined : parent.left
+            anchors.verticalCenter: parent.verticalCenter
+
+            Repeater {
+                // a count: the entries' texts change once they are built, their number doesn't
+                model: end.hoverEntries.length
+
+                Item {
+                    required property int index
+                    visible: !end.built
+                    width: Theme.buttonHeightXS
+                    height: 1
+                    activeFocusOnTab: !end.header && !(end.hoverEntries[index]?.inert ?? false)
+                    onActiveFocusChanged: {
+                        if (!activeFocus)
+                            return;
+                        end.built = true;
+                        hoverButtons.itemAt(index)?.forceActiveFocus(Qt.TabFocusReason);
+                    }
+                }
+            }
+
+            Repeater {
+                id: hoverButtons
+                model: end.built ? end.hoverEntries : []
+
+                DActionButton {
+                    required property var modelData
+                    anchors.verticalCenter: parent?.verticalCenter
+                    iconName: modelData.icon
+                    iconFilled: modelData.iconFilled ?? false
+                    tooltipText: modelData.description || modelData.text
+                    Accessible.name: modelData.text
+                    Accessible.description: modelData.description ?? ""
+                    // over the count and out of sight, a tap or click must not reach it
+                    enabled: !end.header && !modelData.inert && (!end.overlayHover || end.overlayShown)
+                    opacity: !enabled || !end.hovering && !visualFocus ? 0 : modelData.enabled === false ? Theme.disabledOpacity : 1
+                    // blocked: still clickable, so the reason shows
+                    onClicked: modelData.enabled === false ? PlayerService.notice(modelData.description) : end.actions.run(modelData.id, this)
+                }
+            }
+
+            Item {
+                width: end.hoverEntries.length > 0 && !end.overlayHover ? Theme.spacingM : 0
+                height: 1
             }
         }
-    }
-
-    Repeater {
-        id: hoverButtons
-        model: end.built ? end.hoverEntries : []
-
-        DActionButton {
-            required property var modelData
-            anchors.verticalCenter: parent?.verticalCenter
-            iconName: modelData.icon
-            iconFilled: modelData.iconFilled ?? false
-            tooltipText: modelData.description || modelData.text
-            Accessible.name: modelData.text
-            Accessible.description: modelData.description ?? ""
-            enabled: !end.header && !modelData.inert
-            opacity: !enabled || !end.hovering && !visualFocus ? 0 : modelData.enabled === false ? Theme.disabledOpacity : 1
-            // blocked: still clickable, so the reason shows
-            onClicked: modelData.enabled === false ? PlayerService.notice(modelData.description) : end.actions.run(modelData.id, this)
-        }
-    }
-
-    Item {
-        width: end.hoverEntries.length > 0 ? Theme.spacingM : 0
-        height: 1
     }
 
     Item {

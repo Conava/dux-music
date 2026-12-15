@@ -536,6 +536,8 @@ function library(l, old) {
         "scanning": old?.scanning ?? false,
         "lastScan": l.lastScan ?? 0,
         "synced": l.synced === true,
+        // the tracks its rows hold: what a shuffle over everything draws from
+        "trackCount": l.trackCount ?? 0,
         "writeMarks": config.writeMarks === true,
         // only a server that keeps favorites reports it
         "syncFavorites": l.syncFavorites

@@ -29,7 +29,7 @@ FocusScope {
     readonly property real coverDelay: Theme.expressiveDurations.normal / 2
     // when the last cover has landed, where the text starts
     readonly property real textDelay: coverDelay + Math.min((spots.length - 1) * PlayerMetrics.listStaggerStep, PlayerMetrics.listStaggerMax) + Theme.expressiveDurations.expressiveDefaultSpatial
-    readonly property bool hasTracks: PlayerService.albums.some(a => a.trackCount > 0)
+    readonly property bool hasTracks: CatalogService.libraries.some(l => l.enabled && (l.trackCount ?? 0) > 0)
 
     LayoutMirroring.enabled: I18n.isRtl
     LayoutMirroring.childrenInherit: true
@@ -38,17 +38,13 @@ FocusScope {
     property bool starting: false
 
     function startPlaying(): void {
-        // a library without random batches (YouTube Music) makes a shuffle over everything queue nothing
-        const enabled = CatalogService.libraries.filter(l => l.enabled);
-        const shufflable = enabled.filter(l => CatalogService.hasCapability(l.id, "randomTracks"));
+        // the daemon leaves out a library that can't shuffle (no account, not synced yet)
+        const shufflable = CatalogService.libraries.filter(l => l.enabled && CatalogService.hasCapability(l.id, "randomTracks"));
         if (!hasTracks || shufflable.length === 0)
             return Router.finishSetup();
         starting = true;
-        PlayerService.shuffleTracks([], shufflable.length === enabled.length ? {
+        PlayerService.shuffleTracks([], {
             "type": "tracks"
-        } : {
-            "type": "library",
-            "id": shufflable[0].id
         }, false, true, () => Router.finishSetup());
     }
 

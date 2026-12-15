@@ -57,7 +57,7 @@ expect "and one setup card" "$(services shown)" 1
 
 for i in $(seq -w 1 40); do
     mkdir -p "$W/music/Artist $i/Album $i"
-    silence "Song $i" "Artist $i" "Album $i" "$W/music/Artist $i/Album $i/1.flac"
+    silence "Song $i and a title much too long for the little room it used to get" "Artist $i" "Album $i" "$W/music/Artist $i/Album $i/1.flac"
 done
 library=$(dp ipc libraries.list | python3 -I -c 'import json, sys; d = json.load(sys.stdin); print(d.get("result", d)[0]["id"] if isinstance(d, dict) else d[0]["id"])')
 rpc libraries.scan "{\"library\":\"$library\"}" >/dev/null
@@ -171,6 +171,54 @@ shot ranked-hover
 crop ranked-hover
 expect "most played: hover leaves the row where it was" "$(rank 2 | awk '{print $2, $3, $4}')" "$before"
 pointer m 5 5
+
+# a 760 px column with long titles, a second library for the badge: the title gets at least half the row, and the
+# hover buttons take no width
+mkdir -p "$W/second"
+silence "Another one" "Second Artist" "Second Album" "$W/second/1.flac"
+second=$(rpc libraries.add "{\"kind\":\"local\",\"name\":\"Second\",\"folders\":[\"$W/second\"]}" | python3 -I -c 'import json, sys; d = json.load(sys.stdin); print(d.get("result", d)["id"])')
+resize 916 900
+settle 1.5
+title_of() { rows mostPlayed | awk -v r="$1" '$7 == r {print $9}'; }
+width_of() { rows mostPlayed | awk -v r="$1" '$7 == r {print $4}'; }
+expect "760 px column: one column" "$(rows mostPlayed | awk '{print $2}' | distinct)" 1
+check "760 px column: the title gets at least half the row" test "$(title_of 3)" -ge "$(($(width_of 3) / 2))"
+titlew=$(title_of 3)
+shot ranked-760-plain
+read -r px py <<<"$(ask shelfRowPoint mostPlayed 3)"
+read -r wx wy <<<"$(winat)"
+pointer m "$((wx + px - 100))" "$((wy + py))"
+settle 1
+shot ranked-760-hover
+expect "760 px column: hover leaves the title's width" "$(title_of 3)" "$titlew"
+# the hover buttons take input only while they show
+hover_buttons() { # prints "enabled" counts of Play next / Add to queue
+    python3 -I -c 'import json, sys; t = json.loads(sys.argv[1]); e = json.loads(sys.argv[2]); print(sum(1 for a, b in zip(t, e) if a in ("Play next", "Add to queue") and b), sum(1 for a in t if a in ("Play next", "Add to queue")))' "$(ask props DActionButton tooltipText)" "$(ask props DActionButton enabled)"
+}
+expect "hovered row: its two hover buttons take input (enabled, built)" "$(hover_buttons)" "2 2"
+pointer m 5 5
+settle 0.5
+expect "pointer away: no hover button takes input (enabled, built)" "$(hover_buttons)" "0 2"
+# columns of about 500 and 1000 px: a long title keeps its minimum, and the width that holds two columns splits them
+for w in 660 1160; do
+    resize $w 900
+    settle 1.5
+    columns=$(rows mostPlayed | awk '{print $2}' | distinct)
+    fact "most played at a $w px window: $columns column(s), row width $(width_of 3), title $(title_of 3)"
+    check "$w px window: the title keeps its minimum" test "$(title_of 3)" -ge 128
+    shot ranked-$w
+done
+check "the wider window splits into two columns" test "$columns" -eq 2
+resize 916 900
+settle 1.5
+ui pref language '"ar"'
+settle 2
+shot ranked-760-rtl
+expect "760 px column in RTL: the title keeps its width" "$(title_of 3)" "$titlew"
+ui pref language '""'
+settle 2
+rpc libraries.remove "{\"library\":\"$second\"}" >/dev/null
+resize 1600 1000
 resize 700 900
 shot ranked-narrow
 ui pref language '"ar"'
@@ -312,5 +360,64 @@ for n in 1 2 3; do
     shot "lead-$n"
 done
 
+
+# Continue listening is a card from the first frame: the same height with nothing to resume and with a track loaded,
+# nothing below it moves, and a click on it shuffles every track
+ui resetSurface home
+settle 1.5
+go home
+geo() { ask shelfBoxes "$1" | head -1; }
+card() { ask rect continueCard | cut -d' ' -f2-4; }
+read -r _ h0 _ _ <<<"$(geo continue)"
+below0=$(geo recentlyAdded | cut -d' ' -f4)
+card0=$(card)
+check "continue: the shuffle card shows with nothing to resume" test -n "$(ask rect continueShuffle)"
+shot continue-shuffle
+# the count is what the shuffle draws over: every enabled library that can shuffle, a synced catalog included
+total=$(rpc libraries.list '{}' | python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d); print(sum(l.get("trackCount", 0) for l in d if l["enabled"] and "randomTracks" in l["capabilities"]))')
+expect "continue: the count is every track that shuffles" "$(ask objectText continueFacts | tr -dc '0-9')" "$total"
+# the count follows the libraries that are on, and with none on the button is disabled with a reason
+if [ -n "${YTM:-}" ]; then
+    ytm_id=$(rpc libraries.list '{}' | python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d); print([l["id"] for l in d if l["kind"] == "ytmusic"][0])')
+    local_id=$(rpc libraries.list '{}' | python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d); print([l["id"] for l in d if l["kind"] == "local"][0])')
+    local_tracks=$(rpc libraries.list '{}' | python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d); print(sum(l["trackCount"] for l in d if l["kind"] == "local"))')
+    rpc libraries.setEnabled "{\"library\":\"$ytm_id\",\"enabled\":false}" >/dev/null
+    wait_until "the card to count one library" 15 test "$(ask objectText continueFacts | tr -dc '0-9')" = "$local_tracks"
+    fact "ok   continue: with YouTube Music off the count is the local tracks: $local_tracks"
+    rpc libraries.setEnabled "{\"library\":\"$local_id\",\"enabled\":false}" >/dev/null
+    settle 1.5
+    case "$(ask rect continueShuffle)" in *false) fact "ok   continue: with no library on the button is disabled" ;; *) fail "continue: the button is enabled with no library on" ;; esac
+    expect "continue: the reason names no number" "$(ask objectText continueFacts | tr -dc '0-9')" ""
+    rpc libraries.setEnabled "{\"library\":\"$local_id\",\"enabled\":true}" >/dev/null
+    rpc libraries.setEnabled "{\"library\":\"$ytm_id\",\"enabled\":true}" >/dev/null
+    wait_until "the card to count both again" 20 test "$(ask objectText continueFacts | tr -dc '0-9')" = "$total"
+fi
+resize 520 900
+settle 1
+card_narrow=$(card)
+shot continue-shuffle-narrow
+resize 1600 1000
+settle 1
+clickrect continueShuffle
+is_playing() { [ "$(rpc player.status '{}' | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["result"].get("state", ""))')" = playing ]; }
+wait_until "the shuffle to start" 15 is_playing
+settle 2
+dp pause >/dev/null
+settle 1
+read -r _ h1 _ _ <<<"$(geo continue)"
+expect "continue: the card is as tall with a track loaded" "$h1" "$h0"
+expect "continue: the card's size is unchanged" "$(card)" "$card0"
+expect "continue: the shelf below stays put" "$(geo recentlyAdded | cut -d' ' -f4)" "$below0"
+check "continue: the card now resumes" test -z "$(ask rect continueShuffle)"
+libs_in_queue() { rpc queue.list '{}' | python3 -I -c 'import json, sys; items = json.load(sys.stdin)["result"]["items"]; print(len({(i.get("track") or i).get("library") for i in items}), len(items))'; }
+fact "queue libs/len $(libs_in_queue)"
+expect "continue: the shuffle queued tracks of both libraries" "$(libs_in_queue | cut -d" " -f1)" 2
+expect "continue: the click shuffled" "$(rpc player.status '{}' | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["result"].get("shuffle", ""))')" True
+shot continue-resume
+resize 520 900
+settle 1
+expect "continue: the stacked card is as tall with a track loaded" "$(card)" "$card_narrow"
+shot continue-resume-narrow
+resize 1600 1000
 
 [ "$failed" = 0 ]

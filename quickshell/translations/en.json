@@ -356,7 +356,7 @@
   {
     "term": "%1 · edited queue",
     "context": "%1 · edited queue",
-    "reference": "Modules/ContinueCard.qml:55",
+    "reference": "Modules/ContinueCard.qml:179",
     "comment": "continue listening context, the queue was changed with play next or reordering"
   },
   {
@@ -368,7 +368,7 @@
   {
     "term": "%1 · track %2 of %3 · %4 / %5",
     "context": "%1 · track %2 of %3 · %4 / %5",
-    "reference": "Modules/ContinueCard.qml:75",
+    "reference": "Modules/ContinueCard.qml:201",
     "comment": "continue listening facts: artist · position in queue · elapsed / total"
   },
   {
@@ -644,7 +644,7 @@
   {
     "term": "Add a music folder or server.",
     "context": "Add a music folder or server.",
-    "reference": "Modules/BrowsePage.qml:704, Modules/HomePage.qml:197",
+    "reference": "Modules/BrowsePage.qml:704, Modules/ContinueCard.qml:40, Modules/HomePage.qml:197",
     "comment": "home empty state when no library is set up"
   },
   {
@@ -812,13 +812,13 @@
   {
     "term": "Added automatically",
     "context": "Added automatically",
-    "reference": "Modules/QueueList.qml:561, Modules/RowEnd.qml:309",
+    "reference": "Modules/QueueList.qml:561, Modules/RowEnd.qml:353",
     "comment": "queue row: a track the queue continued with"
   },
   {
     "term": "Added manually",
     "context": "Added manually",
-    "reference": "Modules/QueueList.qml:561, Modules/RowEnd.qml:318",
+    "reference": "Modules/QueueList.qml:561, Modules/RowEnd.qml:362",
     "comment": "queue row: a track put in with play next or add to queue"
   },
   {
@@ -932,7 +932,7 @@
   {
     "term": "All libraries",
     "context": "All libraries",
-    "reference": "Modules/BrowsePage.qml:150, Modules/PageEditor.qml:687, Modules/PageEditor.qml:688",
+    "reference": "Modules/BrowsePage.qml:150, Modules/ContinueCard.qml:175, Modules/PageEditor.qml:687, Modules/PageEditor.qml:688",
     "comment": "library filter chip | page edit scope"
   },
   {
@@ -1184,7 +1184,7 @@
   {
     "term": "Available offline",
     "context": "Available offline",
-    "reference": "Modules/RowEnd.qml:256",
+    "reference": "Modules/RowEnd.qml:300",
     "comment": "track row cloud icon while the server is down"
   },
   {
@@ -1682,7 +1682,7 @@
   {
     "term": "Continue listening",
     "context": "Continue listening",
-    "reference": "Common/UiConfig.qml:763, Modules/ContinueCard.qml:25",
+    "reference": "Common/UiConfig.qml:763, Modules/ContinueCard.qml:117, Modules/ContinueCard.qml:178",
     "comment": "home shelf with the last queue"
   },
   {
@@ -2168,7 +2168,7 @@
   {
     "term": "Couldn't scan %1",
     "context": "Couldn't scan %1",
-    "reference": "Services/CatalogService.qml:1230",
+    "reference": "Services/CatalogService.qml:1234",
     "comment": "toast when a library scan fails, %1 is the library"
   },
   {
@@ -2642,7 +2642,7 @@
   {
     "term": "Dux Player",
     "context": "Dux Player",
-    "reference": "Common/UiConfig.qml:1586, Modules/MainWindow.qml:166, Modules/MainWindow.qml:374, Modules/Setup/InterfacePreview.qml:206",
+    "reference": "Common/UiConfig.qml:1586, Modules/MainWindow.qml:166, Modules/MainWindow.qml:374, Modules/Setup/InterfacePreview.qml:210",
     "comment": "app name"
   },
   {
@@ -3398,7 +3398,7 @@
   {
     "term": "Home",
     "context": "Home",
-    "reference": "Common/UiConfig.qml:913, Modules/HomePage.qml:104, Modules/Setup/InterfacePreview.qml:343",
+    "reference": "Common/UiConfig.qml:913, Modules/HomePage.qml:104, Modules/Setup/InterfacePreview.qml:347",
     "comment": "navigation destination"
   },
   {
@@ -3410,7 +3410,7 @@
   {
     "term": "Home is hidden",
     "context": "Home is hidden",
-    "reference": "Modules/Setup/InterfacePreview.qml:633",
+    "reference": "Modules/Setup/InterfacePreview.qml:752",
     "comment": "setup: the miniature of the app says its Home page is switched off"
   },
   {
@@ -3956,7 +3956,7 @@
   {
     "term": "Log in to %1 first.",
     "context": "Log in to %1 first.",
-    "reference": "Modules/Setup/PagesStep.qml:276",
+    "reference": "Modules/ContinueCard.qml:39, Modules/Setup/PagesStep.qml:276",
     "comment": "why an online service's setting is disabled, %1 is the service"
   },
   {
@@ -4112,13 +4112,13 @@
   {
     "term": "More",
     "context": "More",
-    "reference": "Common/UiConfig.qml:1501, Modules/AlbumPage.qml:209, Modules/ArtistPage.qml:573, Modules/MediaTile.qml:219, Modules/NowPlayingZone.qml:484, Modules/PlaylistPage.qml:193, Modules/QueueList.qml:400, Modules/RowEnd.qml:346",
+    "reference": "Common/UiConfig.qml:1501, Modules/AlbumPage.qml:209, Modules/ArtistPage.qml:573, Modules/MediaTile.qml:219, Modules/NowPlayingZone.qml:484, Modules/PlaylistPage.qml:193, Modules/QueueList.qml:400, Modules/RowEnd.qml:390",
     "comment": "track row menu button"
   },
   {
     "term": "More settings",
     "context": "More settings",
-    "reference": "Modules/Setup/WelcomePage.qml:230",
+    "reference": "Modules/Setup/WelcomePage.qml:226",
     "comment": "setup welcome page button"
   },
   {
@@ -4484,7 +4484,7 @@
   {
     "term": "No tracks",
     "context": "No tracks",
-    "reference": "Modules/BrowsePage.qml:422, Modules/PlaylistPage.qml:311",
+    "reference": "Modules/BrowsePage.qml:422, Modules/ContinueCard.qml:40, Modules/PlaylistPage.qml:311",
     "comment": "browse page empty state"
   },
   {
@@ -4940,7 +4940,7 @@
   {
     "term": "Pause",
     "context": "Pause",
-    "reference": "Modules/ContinueCard.qml:96, Modules/ContinueCard.qml:98, Modules/NowPlayingElement.qml:729, Modules/NowPlayingElement.qml:745, Modules/NowPlayingElement.qml:798, Modules/Settings/DevicesSettings.qml:144",
+    "reference": "Modules/ContinueCard.qml:244, Modules/ContinueCard.qml:246, Modules/NowPlayingElement.qml:729, Modules/NowPlayingElement.qml:745, Modules/NowPlayingElement.qml:798, Modules/Settings/DevicesSettings.qml:144",
     "comment": "transport button"
   },
   {
@@ -5030,13 +5030,13 @@
   {
     "term": "Play",
     "context": "Play",
-    "reference": "Common/UiConfig.qml:1449, Modules/ArtistSongsPage.qml:167, Modules/ContinueCard.qml:96, Modules/ContinueCard.qml:98, Modules/NowPlayingElement.qml:729, Modules/NowPlayingElement.qml:736, Modules/NowPlayingElement.qml:791, Modules/PlayButtons.qml:40, Modules/SearchPage.qml:863, Modules/SelectionBar.qml:76, Modules/Settings/DevicesSettings.qml:229, Modules/Settings/DevicesSettings.qml:231",
+    "reference": "Common/UiConfig.qml:1449, Modules/ArtistSongsPage.qml:167, Modules/ContinueCard.qml:244, Modules/ContinueCard.qml:246, Modules/NowPlayingElement.qml:729, Modules/NowPlayingElement.qml:736, Modules/NowPlayingElement.qml:791, Modules/PlayButtons.qml:40, Modules/SearchPage.qml:863, Modules/SelectionBar.qml:76, Modules/Settings/DevicesSettings.qml:229, Modules/Settings/DevicesSettings.qml:231",
     "comment": "button that starts playback"
   },
   {
     "term": "Play %1",
     "context": "Play %1",
-    "reference": "Modules/MediaTile.qml:179, Modules/RowEnd.qml:290",
+    "reference": "Modules/MediaTile.qml:179, Modules/RowEnd.qml:334",
     "comment": "play button, %1 is the album or playlist"
   },
   {
@@ -5330,7 +5330,7 @@
   {
     "term": "Queue",
     "context": "Queue",
-    "reference": "Common/UiConfig.qml:563, Common/UiConfig.qml:1348, Modules/ContinueCard.qml:104, Modules/NowPlayingElement.qml:394, Modules/NowPlayingSide.qml:32, Modules/PaneTabs.qml:20, Modules/QueueList.qml:276, Modules/SidePanel.qml:18",
+    "reference": "Common/UiConfig.qml:563, Common/UiConfig.qml:1348, Modules/ContinueCard.qml:252, Modules/NowPlayingElement.qml:394, Modules/NowPlayingSide.qml:32, Modules/PaneTabs.qml:20, Modules/QueueList.qml:276, Modules/SidePanel.qml:18",
     "comment": "Queue | the play queue: panel, toggle"
   },
   {
@@ -6152,7 +6152,7 @@
   {
     "term": "Select",
     "context": "Select",
-    "reference": "Modules/QueueList.qml:650, Modules/TrackRow.qml:195",
+    "reference": "Modules/QueueList.qml:650, Modules/TrackRow.qml:217",
     "comment": "track row checkbox"
   },
   {
@@ -6230,7 +6230,7 @@
   {
     "term": "Server unreachable",
     "context": "Server unreachable",
-    "reference": "Common/Phrases.qml:300, Modules/RowEnd.qml:256",
+    "reference": "Common/Phrases.qml:300, Modules/RowEnd.qml:300",
     "comment": "track row cloud icon while the server is down | why a server library or its tracks can't be used"
   },
   {
@@ -6254,7 +6254,7 @@
   {
     "term": "Settings",
     "context": "Settings",
-    "reference": "Common/UiConfig.qml:979, Modules/MainWindow.qml:550, Modules/SearchPage.qml:137, Modules/SearchPage.qml:753, Modules/Settings/GeneralSettings.qml:297, Modules/Settings/SettingsWindow.qml:441, Modules/Settings/SettingsWindow.qml:523, Modules/Setup/InterfacePreview.qml:282",
+    "reference": "Common/UiConfig.qml:979, Modules/MainWindow.qml:550, Modules/SearchPage.qml:137, Modules/SearchPage.qml:753, Modules/Settings/GeneralSettings.qml:297, Modules/Settings/SettingsWindow.qml:441, Modules/Settings/SettingsWindow.qml:523, Modules/Setup/InterfacePreview.qml:286",
     "comment": "fixed keyboard shortcut | the settings window"
   },
   {
@@ -6392,13 +6392,13 @@
   {
     "term": "Shuffle",
     "context": "Shuffle",
-    "reference": "Common/UiConfig.qml:1330, Common/UiConfig.qml:1451, Modules/ArtistSongsPage.qml:176, Modules/PlayButtons.qml:47, Modules/ShelfHeader.qml:220",
+    "reference": "Common/UiConfig.qml:1330, Common/UiConfig.qml:1451, Modules/ArtistSongsPage.qml:176, Modules/ContinueCard.qml:229, Modules/PlayButtons.qml:47, Modules/ShelfHeader.qml:220",
     "comment": "button or mode that plays in random order"
   },
   {
     "term": "Shuffle all",
     "context": "Shuffle all",
-    "reference": "Modules/BrowsePage.qml:677, Modules/SpeedDialShelf.qml:70",
+    "reference": "Modules/BrowsePage.qml:677, Modules/ContinueCard.qml:117, Modules/ContinueCard.qml:190, Modules/SpeedDialShelf.qml:70",
     "comment": "speed dial tile that shuffles the whole library | tracks page action"
   },
   {
@@ -6722,7 +6722,7 @@
   {
     "term": "Start playing",
     "context": "Start playing",
-    "reference": "Modules/Setup/WelcomePage.qml:219",
+    "reference": "Modules/Setup/WelcomePage.qml:215",
     "comment": "setup welcome page button"
   },
   {
@@ -7532,7 +7532,7 @@
   {
     "term": "Welcome to Dux Player",
     "context": "Welcome to Dux Player",
-    "reference": "Modules/Setup/WelcomePage.qml:192",
+    "reference": "Modules/Setup/WelcomePage.qml:188",
     "comment": "setup welcome page heading"
   },
   {

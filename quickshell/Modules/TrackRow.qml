@@ -17,6 +17,9 @@ DListItem {
     property int number: track?.number ?? 0
     // a position in a ranking, shown before the art; 0 shows none
     property int rank: 0
+    // a row of a Home shelf: the hover buttons draw over the row's count instead of taking width, the length and the
+    // library badge go before the title shrinks below shelfRowTitleMin, and the artist keeps its width before the album
+    property bool shelfRow: false
     property bool showArt: false
     // the wide layout: info lines become columns under a sortable header
     property bool columns: false
@@ -52,6 +55,25 @@ DListItem {
     readonly property bool artistLinks: !compact && !columns && unavailable === "" && infoLines.indexOf("artist") >= 0 && (track?.artists?.length ?? 0) > 0
     readonly property string otherInfo: UiConfig.infoText(track ?? {}, infoLines.filter(l => l !== "artist"), lineOptions)
     property int pressModifiers: Qt.NoModifier
+    // what the row holds besides the title, the length and the badge, in the widths the layout gives them
+    readonly property real fixedWidth: Theme.spacingL + Theme.spacingS + Theme.spacingM * (columnSpecs.length + 2) + (rank > 0 ? PlayerMetrics.columnNumberWidth + Theme.spacingM : 0) + PlayerMetrics.rowArtSize + columnSpecs.reduce((w, c) => w + (c.width ?? 0), 0) + (Theme.buttonHeightXS + Theme.spacingS) * 2
+    readonly property bool manyLibraries: CatalogService.libraries.filter(l => l.enabled).length > 1
+    readonly property TextMetrics badgeText: TextMetrics {
+        font.pixelSize: Theme.fontSizeSmall
+        font.weight: Theme.fontWeightMedium
+        text: PlayerService.libraryName(root.track?.library ?? "")
+    }
+    readonly property real badgeWidth: manyLibraries ? Math.min(PlayerMetrics.columnLibraryWidth, badgeText.advanceWidth + Theme.spacingM * 2) + Theme.spacingS : 0
+    readonly property real lengthWidth: timeWidth + Theme.spacingM
+    readonly property var droppedSlots: {
+        if (!shelfRow)
+            return [];
+        // the title keeps half the row, and never less than its minimum
+        const room = width - fixedWidth - Math.max(PlayerMetrics.shelfRowTitleMin, width / 2);
+        if (room >= badgeWidth + lengthWidth)
+            return [];
+        return room >= badgeWidth ? ["duration"] : ["duration", "library"];
+    }
 
     signal activated
     // modifiers: Qt.ControlModifier toggles, Qt.ShiftModifier extends, Qt.NoModifier toggles from the checkbox
@@ -254,7 +276,7 @@ DListItem {
 
                 ArtistLinks {
                     id: subtitleArtists
-                    width: Math.min(implicitWidth, parent.width - Math.min(otherText.implicitWidth, parent.width / 2))
+                    width: Math.min(implicitWidth, parent.width - Math.min(otherText.implicitWidth, parent.width * (root.shelfRow ? PlayerMetrics.shelfRowAlbumShare : 0.5)))
                     artists: root.track?.artists ?? []
                     color: root.supportingContentColor
                 }
@@ -293,6 +315,7 @@ DListItem {
                 required property int index
                 readonly property var modelData: root.columnSpecs[index] ?? ({})
                 Layout.preferredWidth: modelData.width ?? 0
+                opacity: root.shelfRow && rowEnd.overlayShown ? 0 : 1
                 text: modelData.line === "artist" && (root.track?.artists?.length ?? 0) > 0 ? "" : UiConfig.infoText(root.track ?? {}, [modelData.line], root.lineOptions)
                 font.pixelSize: Theme.fontSizeMedium
                 color: root.supportingContentColor
@@ -318,6 +341,9 @@ DListItem {
             actions: menu
             item: root.track
             hovering: root.hovering
+            overlayHover: root.shelfRow
+            overlayColor: root.hovering ? Qt.tint(PlayerMetrics.listRowColor, Theme.withAlpha(Theme.onSurface, Theme.stateLayerHover)) : PlayerMetrics.listRowColor
+            dropped: root.droppedSlots
             fixedLibrary: root.columns
             reserveCloud: root.columns && root.reserveCloud
             value: root.sortText

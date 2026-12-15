@@ -65,7 +65,10 @@ Singleton {
     // a ranked shelf's rows per column and its most columns
     readonly property int rankedRows: 5
     readonly property int rankedColumns: 2
-    readonly property real rankedCountWidth: Theme.fontSizeMedium * 7
+    // a Home shelf row keeps at least this much for its title before the length and the library badge go
+    readonly property real shelfRowTitleMin: 128
+    // the album's least share of a shelf row's second line; the artist gets the rest
+    readonly property real shelfRowAlbumShare: 0.35
     readonly property real detailArtSize: 232
     // the card form's cover shrinks to this before the card scrolls
     readonly property real detailCardMinArtSize: 120

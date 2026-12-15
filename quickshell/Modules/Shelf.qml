@@ -185,11 +185,26 @@ Column {
     readonly property real captionHeight: size === "l" ? PlayerMetrics.gridCaptionHeightL : PlayerMetrics.gridCaptionHeight
     // a ranked list is numbered, so it holds its rows whatever the size
     readonly property bool ranked: layout === "ranked"
-    // the play count is a cell of the row, centered like the length beside it
+    // the play count is a cell of the row, as wide as the widest count shown
+    readonly property string widestCount: {
+        let widest = "";
+        for (let i = 0; i < listCount; i++) {
+            const text = Phrases.plays(items[i]?.playCount ?? 0);
+            if (text.length > widest.length)
+                widest = text;
+        }
+        // the widest digit in every place, so "10 plays" never measures narrower than "12 plays"
+        return widest.replace(/[0-9]/g, "0");
+    }
+    readonly property StyledText countProbe: StyledText {
+        visible: false
+        text: root.widestCount
+        font.pixelSize: Theme.fontSizeMedium
+    }
     readonly property var rankedCells: [
         {
             "line": "playCount",
-            "width": PlayerMetrics.rankedCountWidth,
+            "width": Math.ceil(countProbe.implicitWidth),
             "alignEnd": true
         }
     ]
@@ -337,7 +352,7 @@ Column {
 
     width: parent?.width ?? 0
     spacing: Theme.spacingS
-    readonly property bool hasContent: source.type === "continue" ? PlayerService.current !== null : items.length > 0
+    readonly property bool hasContent: source.type === "continue" || items.length > 0
     visible: hasContent
     // albums arrive after the window opens and with every scan; new ones go in at random places, the rest keep theirs
     readonly property int albumsRevision: source.type === "randomAlbums" ? CatalogService.albumsRevision : 0
@@ -364,7 +379,8 @@ Column {
     }
 
     ContinueCard {
-        visible: root.source.type === "continue" && PlayerService.current !== null
+        visible: root.source.type === "continue"
+        library: root.library
     }
 
     DHorizontalList {
@@ -526,6 +542,7 @@ Column {
                             TrackRow {
                                 track: rowLoader.modelData
                                 showArt: true
+                                shelfRow: true
                                 rank: root.ranked ? rowLoader.itemIndex + 1 : 0
                                 columnSpecs: root.ranked ? root.rankedCells : []
                                 lines: root.linesAt(rowLoader.itemIndex)
