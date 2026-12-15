@@ -38,6 +38,31 @@ function shuffled(list) {
     return out;
 }
 
+// At most max tracks of a list that holds its albums one after another: whole albums drawn at random from all of
+// them, kept in list order. An album that doesn't fit in what is left is skipped.
+function albumSample(list, max) {
+    if (list.length <= max)
+        return list;
+    const albums = [];
+    for (const t of list) {
+        const last = albums[albums.length - 1];
+        if (last && t.albumId !== "" && last[0].albumId === t.albumId)
+            last.push(t);
+        else
+            albums.push([t]);
+    }
+    const order = albums.map((_, i) => i);
+    const picked = [];
+    let room = max;
+    for (const i of shuffled(order)) {
+        if (albums[i].length > room)
+            continue;
+        picked.push(i);
+        room -= albums[i].length;
+    }
+    return [].concat(...picked.sort((a, b) => a - b).map(i => albums[i]));
+}
+
 // Sorts a copy by one value; ties go by label. Strings sort naturally (naturalCompare). Values are read once per
 // item, not once per comparison.
 function sortBy(list, valueOf, labelOf, descending) {

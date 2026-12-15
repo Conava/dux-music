@@ -45,13 +45,13 @@ The full list of what Dux Player does. The [README](../README.md) has the short 
 ## Playback
 
 - Gapless playback, crossfade, volume normalization, skipping leading and trailing silence, an equalizer and several outputs at once.
-- Stop after a chosen queue entry, and shuffle by album.
-- When the queue ends it stops or continues with random or similar tracks, 5 tracks at a time. Similar picks by the artists, genres and playlists of the whole session and the server's similar tracks, familiar, balanced or adventurous, in Settings > Playback.
+- Stop after a chosen queue entry. Shuffle mixes the tracks of a list of tracks (a playlist, favorites, the tracks page, history, one album on its own, Shuffle all) and orders the albums of a list of albums (an Albums list or shelf, a genre's or library's albums) while each album stays in track order. It holds for the shuffle buttons, the shuffle switch on a running queue, a restored queue and `dplayer shuffle`. An artist's page shuffles tracks.
+- When the queue ends it stops or continues with random or similar tracks, 5 tracks at a time. Similar picks by the artists, genres and playlists of the whole session and the server's similar tracks.
 - The queue header shows Playing from and the Continue playing switch, which uses the random or similar mode from Settings (similar when that is off). Switching it off stops continuing for the current queue only (IPC `queue.continue` with mode `off`). Clear in the queue header offers Undo.
 - The queue marks tracks you added and tracks it added by itself. Play next lines tracks up in the order you add them.
 - Save the queue as a new local playlist from the queue menu (Add to playlist…), or with `dplayer queue save <name>`.
 - Local playlists mix tracks from any library, next to the servers' own playlists. Add a track to several at once and see which ones hold it.
-- Play history is kept for 1, 3 or 6 months, 1 or 5 years, or forever, set in Settings > Playback.
+- Play history is kept without limit. Delete local data on the Statistics page clears this device's plays, history and play counts; favorites, ratings and the servers' own play counts stay.
 - Keeps playing with the window closed, with MPRIS and a tray icon.
 - MPRIS shows the playback speed as Rate and sets it from 0.5 to 2 when the player can change speed (mpv). The speed set there is saved like the one in the app.
 - Phones can control the player over the network through KDE Connect or GSConnect (through MPRIS), until a LAN remote exists.

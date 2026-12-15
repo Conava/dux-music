@@ -318,19 +318,107 @@ func TestShuffledQueueGrowsShuffled(t *testing.T) {
 	}
 }
 
-// The Shuffle button of one album or playlist mixes its tracks whatever
-// Shuffle by says.
-func TestShuffleOfOneListIgnoresAlbums(t *testing.T) {
-	var ts []source.Track
-	for n := range 60 {
-		ts = append(ts, source.Track{Library: "l", ID: fmt.Sprint(n), AlbumID: "x", TrackNo: n})
+// albumList is n albums of k tracks, listed album by album.
+func albumList(n, k int) []source.Track {
+	var out []source.Track
+	for a := range n {
+		for no := 1; no <= k; no++ {
+			album := fmt.Sprintf("al%d", a)
+			out = append(out, source.Track{Library: "l", ID: fmt.Sprintf("%s-%02d", album, no), Album: album, AlbumID: album, TrackNo: no})
+		}
 	}
-	q := NewQueue()
-	q.albums = true
-	q.SetShuffle(true)
-	q.Replace(ts, -1, Origin{})
-	got := q.Items()
-	assert.False(t, slices.IsSortedFunc(got, func(a, b Item) int { return a.Track.TrackNo - b.Track.TrackNo }))
+	return out
+}
+
+// byAlbum says whether every album plays as one run in track order.
+func byAlbum(items []Item) bool {
+	done := map[string]bool{}
+	for i, it := range items {
+		album := it.Track.AlbumID
+		if i > 0 && items[i-1].Track.AlbumID == album {
+			if it.Track.TrackNo != items[i-1].Track.TrackNo+1 {
+				return false
+			}
+			continue
+		}
+		if done[album] || it.Track.TrackNo != 1 {
+			return false
+		}
+		if i > 0 {
+			done[items[i-1].Track.AlbumID] = true
+		}
+	}
+	return true
+}
+
+// What shuffle does follows what the queue was started from: a list of tracks
+// is mixed track by track, a list of albums keeps each album in order.
+func TestShuffleFollowsWhatTheQueueIsMadeOf(t *testing.T) {
+	list := albumList(4, 8)
+	origins := []struct {
+		name   string
+		origin Origin
+		albums bool
+	}{
+		{"a playlist", Origin{Kind: "playlist", ID: "p"}, false},
+		{"one album on its own", Origin{Kind: "album", ID: "al0"}, false},
+		{"albums", Origin{Kind: "view", ID: "v", Albums: true}, true},
+	}
+	ways := map[string]func(o Origin) *Queue{
+		"the toggle on a running queue": func(o Origin) *Queue {
+			q := NewQueue()
+			q.Replace(list, 3, o)
+			q.SetShuffle(true)
+			return q
+		},
+		"a start that shuffles": func(o Origin) *Queue {
+			q := NewQueue()
+			q.SetShuffle(true)
+			q.Replace(list, -1, o)
+			return q
+		},
+		"a restored queue toggled again": func(o Origin) *Queue {
+			q := NewQueue()
+			q.Replace(list, 3, o)
+			q.SetShuffle(true)
+			data, err := json.Marshal(q.State())
+			require.NoError(t, err)
+			var saved QueueState
+			require.NoError(t, json.Unmarshal(data, &saved))
+			r := NewQueue()
+			r.Restore(saved)
+			r.SetShuffle(false)
+			r.SetShuffle(true)
+			return r
+		},
+		"a list that arrives in pieces": func(o Origin) *Queue {
+			q := NewQueue()
+			q.SetShuffle(true)
+			q.Replace(list[10:13], -1, o)
+			q.Grow(list[:10], list[13:20])
+			q.Grow(nil, list[20:])
+			return q
+		},
+	}
+	for way, start := range ways {
+		for _, o := range origins {
+			t.Run(way+"/"+o.name, func(t *testing.T) {
+				q := start(o.origin)
+				require.Len(t, q.Items(), len(list))
+				assert.Equal(t, o.albums, byAlbum(q.Items()), "albums stay in track order, one after another")
+				q.SetShuffle(false)
+				assert.Equal(t, trackIDs(list), ids(q), "shuffle off restores the list")
+			})
+		}
+	}
+}
+
+func trackIDs(ts []source.Track) []string {
+	out := make([]string, len(ts))
+	for i, t := range ts {
+		out[i] = t.ID
+	}
+	return out
 }
 
 // Untagged tracks share a made-up album, which is no reason to keep them together.
@@ -340,47 +428,30 @@ func TestShuffleByAlbumSplitsUntaggedTracks(t *testing.T) {
 		ts = append(ts, source.Track{Library: "l", ID: fmt.Sprint(n), Album: source.UnknownAlbum, AlbumID: "x", TrackNo: n})
 	}
 	q := NewQueue()
-	q.albums = true
-	q.Replace(ts, -1, Origin{})
+	q.Replace(ts, -1, Origin{Kind: "view", Albums: true})
 	q.SetShuffle(true)
 	assert.False(t, slices.IsSortedFunc(q.Items(), func(a, b Item) int { return a.Track.TrackNo - b.Track.TrackNo }))
 }
 
-func TestShuffleByAlbum(t *testing.T) {
-	var ts []source.Track
-	for _, album := range []string{"x", "y", "z"} {
-		for n := 5; n >= 1; n-- {
-			ts = append(ts, source.Track{Library: "l", ID: fmt.Sprint(album, n), AlbumID: album, TrackNo: n})
-		}
+// Tracks the user adds to a shuffled queue land where they always do, by
+// albums or by tracks, and survive turning shuffle off.
+func TestAddingByHandWhileShuffledByAlbum(t *testing.T) {
+	for _, albums := range []bool{false, true} {
+		q := NewQueue()
+		q.Replace(albumList(3, 4), 5, Origin{Kind: "view", Albums: albums})
+		q.SetShuffle(true)
+		cur := current(q)
+		q.Add(tracks("next"), true)
+		q.Add(tracks("last"), false)
+		items := ids(q)
+		assert.Equal(t, cur, current(q))
+		assert.Equal(t, "next", items[q.Index()+1], "play next follows the current track")
+		assert.Equal(t, "last", items[len(items)-1], "add to queue goes to the end")
+		q.SetShuffle(false)
+		assert.Contains(t, ids(q), "next")
+		assert.Contains(t, ids(q), "last")
+		assert.Equal(t, cur, current(q))
 	}
-	ts = append(ts, source.Track{Library: "l", ID: "single"})
-	q := NewQueue()
-	q.albums = true
-	q.Replace(ts, 7, Origin{})
-	q.SetShuffle(true)
-
-	items := q.Items()
-	require.Len(t, items, len(ts))
-	cur, ok := q.Current()
-	require.True(t, ok)
-	assert.Equal(t, ts[7].ID, cur.Track.ID)
-	assert.Equal(t, ts[7].AlbumID, items[0].Track.AlbumID, "the current album comes first")
-	seen := map[string]bool{}
-	for i, it := range items {
-		assert.False(t, seen[it.Track.ID], "every track once")
-		seen[it.Track.ID] = true
-		if i == 0 {
-			continue
-		}
-		prev := items[i-1].Track
-		if prev.AlbumID == it.Track.AlbumID {
-			assert.Equal(t, prev.TrackNo+1, it.Track.TrackNo, "track order inside an album")
-		} else {
-			assert.True(t, it.Track.AlbumID == "" || it.Track.TrackNo == 1, "an album starts at its first track")
-		}
-	}
-	q.SetShuffle(false)
-	assert.Equal(t, ts[0].ID, q.Items()[0].Track.ID, "shuffle off restores the order")
 }
 
 func TestQueueDropLibrary(t *testing.T) {

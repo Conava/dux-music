@@ -8,23 +8,15 @@ import (
 	"github.com/Conava/dux-player/core/internal/source"
 )
 
-// Picks is how a shuffle over whole libraries chooses.
-type Picks struct {
-	// Albums plays whole albums, in random order, instead of single tracks.
-	Albums bool
-}
-
 // Feed hands out tracks until an empty result; Shuffler is one.
 type Feed interface {
 	Next(ctx context.Context, n int) ([]source.Track, error)
 }
 
-// Apply wraps a feed in these picks. album lists a track's album in order.
-func (p Picks) Apply(feed Feed, album func(context.Context, source.Track) ([]source.Track, error)) Feed {
-	if p.Albums {
-		feed = &albumFeed{feed: feed, album: album, seen: map[string]bool{}}
-	}
-	return feed
+// ByAlbum wraps a feed so each track it hands out brings its whole album, in
+// track order. album lists a track's album.
+func ByAlbum(feed Feed, album func(context.Context, source.Track) ([]source.Track, error)) Feed {
+	return &albumFeed{feed: feed, album: album, seen: map[string]bool{}}
 }
 
 // albumFeed turns each new track into its whole album, so a long album is

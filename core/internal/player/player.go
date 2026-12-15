@@ -184,8 +184,6 @@ type Options struct {
 	Crossfade float64
 	// AutoContinue is what plays when the queue runs out.
 	AutoContinue string
-	// ShuffleAlbums shuffles the queue by album.
-	ShuffleAlbums bool
 	// IdleExit ends mpv after this long with nothing playing; 0 keeps it.
 	IdleExit time.Duration
 	// VolumeTarget is what volume and mute act on: VolumeApp (mpv) or
@@ -525,7 +523,6 @@ func New(cfg Config) *Player {
 func (p *Player) Run(ctx context.Context) {
 	defer close(p.done)
 	p.runCtx = ctx
-	p.queue.albums = p.opts.ShuffleAlbums
 	p.setBackend(p.preferred())
 	p.restore()
 	p.noteSession()
@@ -2476,7 +2473,6 @@ func (p *Player) Configure(ctx context.Context, o Options) error {
 	return p.do(ctx, func(ctx context.Context) error {
 		wasOff := p.continueMode() == ""
 		p.opts = o
-		p.queue.albums = o.ShuffleAlbums
 		p.idleTimer = nil
 		if sysErr == nil {
 			p.sysVolume, p.sysMuted = vol, muted

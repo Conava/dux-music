@@ -50,19 +50,6 @@ func TestSetValidatesAndKeepsUnknownKeys(t *testing.T) {
 	assert.Equal(t, 1.5, s.Get().Speed)
 }
 
-func TestHistoryMonthsAllowsZero(t *testing.T) {
-	s, err := Open(t.TempDir())
-	require.NoError(t, err)
-	got, err := s.Set(map[string]any{"historyMonths": 0.0})
-	require.NoError(t, err)
-	assert.Equal(t, 0, got.HistoryMonths)
-	for _, v := range []any{121.0, 1.5, -1.0} {
-		_, err = s.Set(map[string]any{"historyMonths": v})
-		assert.Error(t, err, "%v", v)
-	}
-	assert.Equal(t, 0, s.Get().HistoryMonths)
-}
-
 func TestPlayerOptions(t *testing.T) {
 	s := Defaults()
 	o := s.PlayerOptions()
@@ -132,7 +119,7 @@ func TestCrossfadeSettings(t *testing.T) {
 func TestRetiredKeysLoadQuietlyAndLeaveAtTheNextWrite(t *testing.T) {
 	dir := t.TempDir()
 	old := `{"gaplessMode":"yes","skipRules":{"minRating":2},"previousThreshold":8,"playNextOrder":"newest",` +
-		`"continueTracks":9,"skipSilenceStart":true,"skipSilenceEnd":false,"prefetchTracks":3,"lyricsForDownloads":false,` +
+		`"continueTracks":9,"similarTracks":"adventurous","shuffleMode":"albums","historyMonths":3,"skipSilenceStart":true,"skipSilenceEnd":false,"prefetchTracks":3,"lyricsForDownloads":false,` +
 		`"crossfade":{"enabled":true,"seconds":4,"albumGapless":false,"fromTheFuture":1},"futureKey":7}`
 	require.NoError(t, os.WriteFile(filepath.Join(dir, FileName), []byte(old), 0o644))
 
@@ -145,7 +132,7 @@ func TestRetiredKeysLoadQuietlyAndLeaveAtTheNextWrite(t *testing.T) {
 	assert.Equal(t, 4.0, s.Get().Crossfade.Seconds)
 	logged, err := os.ReadFile(logPath)
 	require.NoError(t, err)
-	for _, key := range append(slices.Clone(retired), "albumGapless") {
+	for _, key := range append(slices.Clone(retired), "albumGapless", "similarTracks", "shuffleMode", "historyMonths") {
 		assert.NotContains(t, string(logged), key, "a retired key logs no warning")
 	}
 
@@ -155,7 +142,7 @@ func TestRetiredKeysLoadQuietlyAndLeaveAtTheNextWrite(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(dir, FileName))
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(data, &onDisk))
-	for _, key := range retired {
+	for _, key := range append(slices.Clone(retired), "similarTracks", "shuffleMode", "historyMonths") {
 		assert.NotContains(t, onDisk, key)
 	}
 	assert.Equal(t, map[string]any{"enabled": true, "seconds": 4.0, "fromTheFuture": 1.0}, onDisk["crossfade"])
@@ -171,6 +158,9 @@ func TestRetiredKeysAreRefusedOverIPC(t *testing.T) {
 	}{
 		{"skipRules", 2.0, "skipRules"},
 		{"continueTracks", 2.0, "continueTracks"},
+		{"similarTracks", "close", "similarTracks"},
+		{"shuffleMode", "albums", "shuffleMode"},
+		{"historyMonths", 3.0, "historyMonths"},
 		{"previousThreshold", 2.0, "previousThreshold"},
 		{"skipSilenceEnd", 2.0, "skipSilenceEnd"},
 		{"crossfade", map[string]any{"enabled": true, "albumGapless": false}, "crossfade.albumGapless"},
@@ -205,21 +195,6 @@ func TestSkipSilenceMigratesFromTheTwoOldSwitches(t *testing.T) {
 		assert.Equal(t, tt.want, s.Get().SkipSilence, tt.file)
 		assert.Equal(t, tt.want, s.Get().PlayerOptions().SkipSilence, tt.file)
 	}
-}
-
-func TestContinueSettings(t *testing.T) {
-	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, FileName), []byte(`{"gaplessMode":"yes"}`), 0o644))
-	s, err := Open(dir)
-	require.NoError(t, err)
-	assert.Equal(t, "balanced", s.Get().SimilarTracks, "a file without the key gets the default")
-
-	_, err = s.Set(map[string]any{"similarTracks": "wild"})
-	assert.Error(t, err)
-
-	got, err := s.Set(map[string]any{"similarTracks": "adventurous"})
-	require.NoError(t, err)
-	assert.Equal(t, "adventurous", got.SimilarTracks)
 }
 
 func TestSetKeepsUnknownKeysInsideNestedSettings(t *testing.T) {

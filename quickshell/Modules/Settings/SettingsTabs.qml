@@ -60,7 +60,7 @@ Singleton {
             "group": 2,
             "accent": "blue",
             "label": I18n.tr("Playback", "settings sidebar tab label"),
-            "hint": I18n.tr("Equalizer, crossfade, speed", "settings sidebar tab hint"),
+            "hint": I18n.tr("Equalizer and crossfade", "settings sidebar tab hint"),
             "icon": "graphic_eq"
         },
         {

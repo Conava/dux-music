@@ -84,6 +84,9 @@ seed_old_files() {
   "playNextOrder": "reversed",
   "prefetchTracks": 3,
   "lyricsForDownloads": false,
+  "similarTracks": "adventurous",
+  "shuffleMode": "albums",
+  "historyMonths": 3,
   "crossfade": {"enabled": true, "seconds": 4, "albumGapless": false},
   "futureSetting": "kept for a newer version"
 }
@@ -121,13 +124,15 @@ dp play "$W/music" >/dev/null
 wait_until "a playing track" 15 playing
 expect "skip silence is on when skipSilenceStart was" "$(setting skipSilence)" True
 expect "the old start key is still in the file before any write" "$(jq "$DAEMON" '"skipSilenceStart" in d')" True
-rpc settings.set '{"historyMonths":13}' >/dev/null
+rpc settings.set '{"speed":1}' >/dev/null
 expect "a write keeps skipSilence" "$(jq "$DAEMON" 'd.get("skipSilence")')" True
-retired=$(jq "$DAEMON" 'sorted(k for k in ["skipRules","previousThreshold","playNextOrder","continueTracks","skipSilenceStart","skipSilenceEnd","prefetchTracks","lyricsForDownloads"] if k in d) + (["crossfade.albumGapless"] if "albumGapless" in d.get("crossfade", {}) else [])')
+retired=$(jq "$DAEMON" 'sorted(k for k in ["skipRules","previousThreshold","playNextOrder","continueTracks","skipSilenceStart","skipSilenceEnd","prefetchTracks","lyricsForDownloads","similarTracks","shuffleMode","historyMonths"] if k in d) + (["crossfade.albumGapless"] if "albumGapless" in d.get("crossfade", {}) else [])')
 expect "the retired keys leave at the next write" "$retired" "[]"
 expect "a key no version knows stays" "$(jq "$DAEMON" 'd.get("futureSetting")')" "kept for a newer version"
 expect "the crossfade setting stays" "$(jq "$DAEMON" 'd["crossfade"]["seconds"]')" 4
-if rpc settings.set '{"skipRules":{}}' | grep -q '"error"'; then fact "ok   settings.set refuses a retired key"; else fail "settings.set accepted skipRules"; fi
+for key in skipRules similarTracks shuffleMode historyMonths; do
+    if rpc settings.set "{\"$key\":1}" | grep -q 'unknown setting'; then fact "ok   settings.set refuses the retired $key"; else fail "settings.set accepted $key"; fi
+done
 # the daemon alone restarts: skipSilence survives without the old keys
 loaded
 dp quit >/dev/null 2>&1

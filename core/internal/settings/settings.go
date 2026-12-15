@@ -24,8 +24,6 @@ import (
 
 	"github.com/Conava/dux-player/core/internal/atomicfile"
 	"github.com/Conava/dux-player/core/internal/player"
-	"github.com/Conava/dux-player/core/internal/shuffle"
-	"github.com/Conava/dux-player/core/internal/similar"
 )
 
 const FileName = "settings.json"
@@ -40,12 +38,6 @@ type Settings struct {
 	Equalizer    Equalizer `json:"equalizer"`
 	Crossfade    Crossfade `json:"crossfade"`
 	AutoContinue string    `json:"autoContinue"`
-	// SimilarTracks is how far similar continue strays from the session.
-	SimilarTracks string `json:"similarTracks"`
-	// ShuffleMode is what shuffle reorders: "tracks" or whole "albums".
-	ShuffleMode string `json:"shuffleMode"`
-	// HistoryMonths is how long plays are kept; 0 keeps them forever.
-	HistoryMonths int `json:"historyMonths"`
 	// MpvIdleExit is how many minutes mpv stays with nothing playing; 0
 	// keeps it running.
 	MpvIdleExit int `json:"mpvIdleExit"`
@@ -78,7 +70,7 @@ type Settings struct {
 // retired lists keys older versions wrote that no setting reads any more.
 // They load without a warning, change nothing and leave the file at the next write.
 var retired = []string{"skipRules", "previousThreshold", "playNextOrder", "continueTracks", "skipSilenceStart",
-	"skipSilenceEnd", "prefetchTracks", "lyricsForDownloads"}
+	"skipSilenceEnd", "prefetchTracks", "lyricsForDownloads", "similarTracks", "shuffleMode", "historyMonths"}
 
 // retiredNested lists retired keys inside an object setting.
 var retiredNested = map[string][]string{"crossfade": {"albumGapless"}}
@@ -86,11 +78,6 @@ var retiredNested = map[string][]string{"crossfade": {"albumGapless"}}
 // objectKeys are the fields an object setting takes. Set refuses others; a
 // file may hold more from a newer version, which load as if absent.
 var objectKeys = map[string][]string{"crossfade": {"enabled", "seconds"}}
-
-const (
-	shuffleTracks = "tracks"
-	shuffleAlbums = "albums"
-)
 
 // defaultMpvIdleExit frees mpv's memory between listening sessions.
 const defaultMpvIdleExit = 5
@@ -139,9 +126,6 @@ func Defaults() Settings {
 		Equalizer:          Equalizer{Preset: "flat"},
 		Crossfade:          Crossfade{Seconds: 5},
 		AutoContinue:       player.ContinueOff,
-		SimilarTracks:      string(similar.Balanced),
-		ShuffleMode:        shuffleTracks,
-		HistoryMonths:      12,
 		MpvIdleExit:        defaultMpvIdleExit,
 		ArtistInfoOnline:   true,
 		ShowTrayIcon:       true,
@@ -154,11 +138,6 @@ func Defaults() Settings {
 	}
 }
 
-// Picks is how a shuffle over whole libraries chooses.
-func (s Settings) Picks() shuffle.Picks {
-	return shuffle.Picks{Albums: s.ShuffleMode == shuffleAlbums}
-}
-
 // PlayerOptions maps the settings onto what the player hands to mpv.
 func (s Settings) PlayerOptions() player.Options {
 	o := player.Options{VolumeMax: 100, Gapless: s.GaplessMode, ReplayGain: s.ReplayGainMode}
@@ -169,7 +148,6 @@ func (s Settings) PlayerOptions() player.Options {
 		o.ReplayGain = "no"
 	}
 	o.Speed, o.AutoContinue = s.Speed, s.AutoContinue
-	o.ShuffleAlbums = s.ShuffleMode == shuffleAlbums
 	if s.Crossfade.Enabled {
 		o.Crossfade = s.Crossfade.Seconds
 	}
@@ -376,16 +354,6 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.Speed = f
 	case "autoContinue":
 		s.AutoContinue, err = oneOf(key, v, player.ContinueOff, player.ContinueRandom, player.ContinueSimilar)
-	case "similarTracks":
-		s.SimilarTracks, err = oneOf(key, v, string(similar.Close), string(similar.Balanced), string(similar.Adventurous))
-	case "shuffleMode":
-		s.ShuffleMode, err = oneOf(key, v, shuffleTracks, shuffleAlbums)
-	case "historyMonths":
-		var f float64
-		if f, err = toFloat(key, v); err == nil && (f != float64(int(f)) || f < 0 || f > 120) {
-			err = fmt.Errorf("%s must be a whole number from 0 (keep forever) to 120", key)
-		}
-		s.HistoryMonths = int(f)
 	case "mpvIdleExit":
 		var f float64
 		if f, err = toFloat(key, v); err == nil && (f != float64(int(f)) || f < 0 || f > 1440) {

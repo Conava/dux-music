@@ -115,9 +115,12 @@ func TestDroppedLibraryLeavesTheDraw(t *testing.T) {
 			keep, gone := fakeLibrary("keep", 1000, 500, rng), fakeLibrary("gone", 1000, 500, rng)
 			keep.Library, gone.Library = "keep", "gone"
 			s := New([]Pool{keep, gone}, rng)
-			feed := Picks{Albums: albums}.Apply(s, func(_ context.Context, t source.Track) ([]source.Track, error) {
-				return []source.Track{t}, nil
-			})
+			var feed Feed = s
+			if albums {
+				feed = ByAlbum(s, func(_ context.Context, t source.Track) ([]source.Track, error) {
+					return []source.Track{t}, nil
+				})
+			}
 			drop := feed.(interface{ DropLibrary(string) })
 
 			drop.DropLibrary("gone")

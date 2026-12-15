@@ -8,7 +8,7 @@
   {
     "term": " dB",
     "context": " dB",
-    "reference": "Modules/Settings/PlaybackSettings.qml:198",
+    "reference": "Modules/Settings/PlaybackSettings.qml:179",
     "comment": "unit suffix for decibels"
   },
   {
@@ -74,7 +74,7 @@
   {
     "term": "%1 Hz",
     "context": "%1 Hz",
-    "reference": "Modules/Settings/PlaybackSettings.qml:179",
+    "reference": "Modules/Settings/PlaybackSettings.qml:160",
     "comment": "equalizer band"
   },
   {
@@ -230,7 +230,7 @@
   {
     "term": "%1 kHz",
     "context": "%1 kHz",
-    "reference": "Modules/DetailsDialog.qml:76, Modules/Settings/PlaybackSettings.qml:179",
+    "reference": "Modules/DetailsDialog.qml:76, Modules/Settings/PlaybackSettings.qml:160",
     "comment": "equalizer band | sample rate"
   },
   {
@@ -440,7 +440,7 @@
   {
     "term": "%1×",
     "context": "%1×",
-    "reference": "Modules/Settings/PlaybackSettings.qml:239, Modules/SpeedDialog.qml:19",
+    "reference": "Modules/SpeedDialog.qml:19",
     "comment": "playback speed option"
   },
   {
@@ -472,12 +472,6 @@
     "context": "1 genre",
     "reference": "Common/Phrases.qml:82",
     "comment": "genre count, singular"
-  },
-  {
-    "term": "1 month",
-    "context": "1 month",
-    "reference": "Modules/Settings/PlaybackSettings.qml:295",
-    "comment": "play history duration"
   },
   {
     "term": "1 more track",
@@ -526,30 +520,6 @@
     "context": "1 up next",
     "reference": "Common/Phrases.qml:66",
     "comment": "queue: one track after the current one"
-  },
-  {
-    "term": "1 year",
-    "context": "1 year",
-    "reference": "Modules/Settings/PlaybackSettings.qml:295",
-    "comment": "play history duration"
-  },
-  {
-    "term": "3 months",
-    "context": "3 months",
-    "reference": "Modules/Settings/PlaybackSettings.qml:295",
-    "comment": "play history duration"
-  },
-  {
-    "term": "5 years",
-    "context": "5 years",
-    "reference": "Modules/Settings/PlaybackSettings.qml:295",
-    "comment": "play history duration"
-  },
-  {
-    "term": "6 months",
-    "context": "6 months",
-    "reference": "Modules/Settings/PlaybackSettings.qml:295",
-    "comment": "play history duration"
   },
   {
     "term": "A play is scrobbled after half the track or four minutes, whichever comes first. Each library chooses where its plays go.",
@@ -852,15 +822,9 @@
     "comment": "lyrics setting description"
   },
   {
-    "term": "Adventurous",
-    "context": "Adventurous",
-    "reference": "Modules/Settings/PlaybackSettings.qml:264",
-    "comment": "similar tracks option"
-  },
-  {
     "term": "Album",
     "context": "Album",
-    "reference": "Common/Phrases.qml:54, Common/Phrases.qml:164, Common/UiConfig.qml:96, Common/UiConfig.qml:406, Common/UiConfig.qml:876, Common/UiConfig.qml:1311, Modules/AlbumPage.qml:222, Modules/DetailsDialog.qml:73, Modules/SearchPage.qml:158, Modules/Settings/DownloadsSettings.qml:452, Modules/Settings/PlaybackSettings.qml:91, Modules/Settings/SaveRuleDialog.qml:110, Modules/Setup/PlaybackStep.qml:23",
+    "reference": "Common/Phrases.qml:54, Common/Phrases.qml:164, Common/UiConfig.qml:96, Common/UiConfig.qml:406, Common/UiConfig.qml:876, Common/UiConfig.qml:1311, Modules/AlbumPage.qml:222, Modules/DetailsDialog.qml:73, Modules/SearchPage.qml:158, Modules/Settings/DownloadsSettings.qml:452, Modules/Settings/PlaybackSettings.qml:72, Modules/Settings/SaveRuleDialog.qml:110, Modules/Setup/PlaybackStep.qml:23",
     "comment": "an album: page label, list column, ReplayGain mode | kind of item, in an accessible name | kind of the top search result"
   },
   {
@@ -896,14 +860,8 @@
   {
     "term": "Albums",
     "context": "Albums",
-    "reference": "Common/UiConfig.qml:58, Modules/ArtistPage.qml:445, Modules/DetailsDialog.qml:71, Modules/Settings/PlaybackSettings.qml:276",
+    "reference": "Common/UiConfig.qml:58, Modules/ArtistPage.qml:445, Modules/DetailsDialog.qml:71",
     "comment": "navigation destination"
-  },
-  {
-    "term": "Albums mixes the order of whole albums instead of single tracks.",
-    "context": "Albums mixes the order of whole albums instead of single tracks.",
-    "reference": "Modules/Settings/PlaybackSettings.qml:275",
-    "comment": "playback setting description"
   },
   {
     "term": "Album…",
@@ -938,7 +896,7 @@
   {
     "term": "All of %1 is kept on this device",
     "context": "All of %1 is kept on this device",
-    "reference": "Services/SettingsService.qml:453",
+    "reference": "Services/SettingsService.qml:444",
     "comment": "why Keep on this device is locked on, %1 is the library"
   },
   {
@@ -974,7 +932,7 @@
   {
     "term": "Allow volume above 100%",
     "context": "Allow volume above 100%",
-    "reference": "Modules/Settings/PlaybackSettings.qml:113",
+    "reference": "Modules/Settings/PlaybackSettings.qml:94",
     "comment": "playback setting"
   },
   {
@@ -1046,7 +1004,7 @@
   {
     "term": "App volume",
     "context": "App volume",
-    "reference": "Modules/Settings/PlaybackSettings.qml:104",
+    "reference": "Modules/Settings/PlaybackSettings.qml:85",
     "comment": "volume controls option"
   },
   {
@@ -1224,15 +1182,9 @@
     "comment": "settings sidebar tab hint"
   },
   {
-    "term": "Balanced",
-    "context": "Balanced",
-    "reference": "Modules/Settings/PlaybackSettings.qml:264",
-    "comment": "similar tracks option"
-  },
-  {
     "term": "Bands",
     "context": "Bands",
-    "reference": "Modules/Settings/PlaybackSettings.qml:164",
+    "reference": "Modules/Settings/PlaybackSettings.qml:145",
     "comment": "equalizer setting"
   },
   {
@@ -1352,7 +1304,7 @@
   {
     "term": "Can't seek in a track the server converts while it plays",
     "context": "Can't seek in a track the server converts while it plays",
-    "reference": "Services/PlayerService.qml:918",
+    "reference": "Services/PlayerService.qml:928",
     "comment": "snackbar when the seekbar is used on a stream that can't seek"
   },
   {
@@ -1430,7 +1382,7 @@
   {
     "term": "Changing a band switches the preset to Custom.",
     "context": "Changing a band switches the preset to Custom.",
-    "reference": "Modules/Settings/PlaybackSettings.qml:166",
+    "reference": "Modules/Settings/PlaybackSettings.qml:147",
     "comment": "equalizer setting description"
   },
   {
@@ -1438,12 +1390,6 @@
     "context": "Check again",
     "reference": "Modules/Settings/AboutSettings.qml:83",
     "comment": "about page action that checks the installed components again"
-  },
-  {
-    "term": "Choose Similar first.",
-    "context": "Choose Similar first.",
-    "reference": "Modules/Settings/PlaybackSettings.qml:262",
-    "comment": "why the similar tracks setting is off"
   },
   {
     "term": "Choose a folder.",
@@ -1514,7 +1460,7 @@
   {
     "term": "Clear",
     "context": "Clear",
-    "reference": "Modules/HistoryPage.qml:105, Modules/QueueList.qml:367, Modules/QueueList.qml:387, Modules/Settings/DownloadedTracks.qml:197, Modules/Settings/DownloadsSettings.qml:260",
+    "reference": "Modules/QueueList.qml:367, Modules/QueueList.qml:387, Modules/Settings/DownloadedTracks.qml:197, Modules/Settings/DownloadsSettings.qml:260",
     "comment": "button that empties a list"
   },
   {
@@ -1534,18 +1480,6 @@
     "context": "Clear filters",
     "reference": "Modules/BrowsePage.qml:761",
     "comment": "browse empty state action"
-  },
-  {
-    "term": "Clear history",
-    "context": "Clear history",
-    "reference": "Modules/HistoryPage.qml:67",
-    "comment": "history page action"
-  },
-  {
-    "term": "Clear history?",
-    "context": "Clear history?",
-    "reference": "Modules/HistoryPage.qml:103",
-    "comment": "clear history confirmation title"
   },
   {
     "term": "Clear selection",
@@ -1748,19 +1682,19 @@
   {
     "term": "Couldn't add to the queue",
     "context": "Couldn't add to the queue",
-    "reference": "Modules/Router.qml:549, Services/CatalogService.qml:851, Services/PlayerService.qml:441, Services/PlayerService.qml:538, Services/PlaylistService.qml:311",
+    "reference": "Modules/Router.qml:549, Services/CatalogService.qml:851, Services/PlayerService.qml:451, Services/PlayerService.qml:548, Services/PlaylistService.qml:311",
     "comment": "toast when adding tracks to the play queue fails"
   },
   {
     "term": "Couldn't cancel the sleep timer",
     "context": "Couldn't cancel the sleep timer",
-    "reference": "Services/PlayerService.qml:638",
+    "reference": "Services/PlayerService.qml:648",
     "comment": "toast when cancelling the sleep timer fails"
   },
   {
     "term": "Couldn't change playback",
     "context": "Couldn't change playback",
-    "reference": "Services/PlayerService.qml:102, Services/PlayerService.qml:185, Services/PlayerService.qml:202, Services/PlayerService.qml:214, Services/PlayerService.qml:469",
+    "reference": "Services/PlayerService.qml:102, Services/PlayerService.qml:185, Services/PlayerService.qml:202, Services/PlayerService.qml:214, Services/PlayerService.qml:479",
     "comment": "snackbar when play, pause, skip or seek fails"
   },
   {
@@ -1790,13 +1724,13 @@
   {
     "term": "Couldn't change the lyrics",
     "context": "Couldn't change the lyrics",
-    "reference": "Services/PlayerService.qml:902",
+    "reference": "Services/PlayerService.qml:912",
     "comment": "toast when a lyrics source can't be kept for a track"
   },
   {
     "term": "Couldn't change the lyrics timing",
     "context": "Couldn't change the lyrics timing",
-    "reference": "Services/PlayerService.qml:913",
+    "reference": "Services/PlayerService.qml:923",
     "comment": "toast when the lyrics timing of a track can't be changed"
   },
   {
@@ -1808,7 +1742,7 @@
   {
     "term": "Couldn't change the volume",
     "context": "Couldn't change the volume",
-    "reference": "Services/PlayerService.qml:239, Services/PlayerService.qml:713",
+    "reference": "Services/PlayerService.qml:239, Services/PlayerService.qml:723",
     "comment": "toast when the volume or mute command fails"
   },
   {
@@ -1826,7 +1760,7 @@
   {
     "term": "Couldn't clear downloads",
     "context": "Couldn't clear downloads",
-    "reference": "Services/SettingsService.qml:551",
+    "reference": "Services/SettingsService.qml:542",
     "comment": "toast when emptying the offline cache fails"
   },
   {
@@ -1838,7 +1772,7 @@
   {
     "term": "Couldn't clear the queue",
     "context": "Couldn't clear the queue",
-    "reference": "Services/PlayerService.qml:517",
+    "reference": "Services/PlayerService.qml:527",
     "comment": "toast when clearing the play queue fails"
   },
   {
@@ -1868,7 +1802,7 @@
   {
     "term": "Couldn't delete the download",
     "context": "Couldn't delete the download",
-    "reference": "Services/SettingsService.qml:539",
+    "reference": "Services/SettingsService.qml:530",
     "comment": "toast when deleting one downloaded track fails"
   },
   {
@@ -1880,7 +1814,7 @@
   {
     "term": "Couldn't download it again",
     "context": "Couldn't download it again",
-    "reference": "Services/SettingsService.qml:545",
+    "reference": "Services/SettingsService.qml:536",
     "comment": "toast when lifting a track's exclusion fails"
   },
   {
@@ -1904,7 +1838,7 @@
   {
     "term": "Couldn't finish the sign-in",
     "context": "Couldn't finish the sign-in",
-    "reference": "Services/SettingsService.qml:243",
+    "reference": "Services/SettingsService.qml:234",
     "comment": "snackbar when finishing the Last.fm sign-in fails"
   },
   {
@@ -1928,13 +1862,13 @@
   {
     "term": "Couldn't keep it on this device",
     "context": "Couldn't keep it on this device",
-    "reference": "Services/SettingsService.qml:359, Services/SettingsService.qml:409",
+    "reference": "Services/SettingsService.qml:350, Services/SettingsService.qml:400",
     "comment": "toast when adding an offline rule fails"
   },
   {
     "term": "Couldn't list the lyrics sources",
     "context": "Couldn't list the lyrics sources",
-    "reference": "Services/PlayerService.qml:881",
+    "reference": "Services/PlayerService.qml:891",
     "comment": "toast when the lyrics sources can't be read"
   },
   {
@@ -1946,7 +1880,7 @@
   {
     "term": "Couldn't load downloaded tracks",
     "context": "Couldn't load downloaded tracks",
-    "reference": "Services/SettingsService.qml:527",
+    "reference": "Services/SettingsService.qml:518",
     "comment": "toast when the offline cache's track list can't be read"
   },
   {
@@ -2000,7 +1934,7 @@
   {
     "term": "Couldn't move the track",
     "context": "Couldn't move the track",
-    "reference": "Services/PlayerService.qml:489",
+    "reference": "Services/PlayerService.qml:499",
     "comment": "toast when moving a queue entry fails"
   },
   {
@@ -2048,7 +1982,7 @@
   {
     "term": "Couldn't reach the account",
     "context": "Couldn't reach the account",
-    "reference": "Services/SettingsService.qml:259",
+    "reference": "Services/SettingsService.qml:250",
     "comment": "snackbar after a failed scrobbling account test"
   },
   {
@@ -2084,13 +2018,13 @@
   {
     "term": "Couldn't remove from the queue",
     "context": "Couldn't remove from the queue",
-    "reference": "Services/PlayerService.qml:503",
+    "reference": "Services/PlayerService.qml:513",
     "comment": "toast when removing a queue entry fails"
   },
   {
     "term": "Couldn't remove it from this device",
     "context": "Couldn't remove it from this device",
-    "reference": "Services/SettingsService.qml:399, Services/SettingsService.qml:409",
+    "reference": "Services/SettingsService.qml:390, Services/SettingsService.qml:400",
     "comment": "toast when removing an offline rule fails"
   },
   {
@@ -2114,7 +2048,7 @@
   {
     "term": "Couldn't save the API key",
     "context": "Couldn't save the API key",
-    "reference": "Services/SettingsService.qml:115",
+    "reference": "Services/SettingsService.qml:109",
     "comment": "toast when storing an artist info API key fails"
   },
   {
@@ -2144,7 +2078,7 @@
   {
     "term": "Couldn't save the offline setting",
     "context": "Couldn't save the offline setting",
-    "reference": "Services/SettingsService.qml:390, Services/SettingsService.qml:516",
+    "reference": "Services/SettingsService.qml:381, Services/SettingsService.qml:507",
     "comment": "toast when an offline cache setting is refused"
   },
   {
@@ -2156,7 +2090,7 @@
   {
     "term": "Couldn't save the setting",
     "context": "Couldn't save the setting",
-    "reference": "Services/OutputService.qml:75, Services/OutputService.qml:86, Services/SettingsService.qml:179, Services/SettingsService.qml:299, Services/SettingsService.qml:485, Services/SettingsService.qml:578, Services/SettingsService.qml:597",
+    "reference": "Services/OutputService.qml:75, Services/OutputService.qml:86, Services/SettingsService.qml:170, Services/SettingsService.qml:290, Services/SettingsService.qml:476, Services/SettingsService.qml:569, Services/SettingsService.qml:588",
     "comment": "toast when the daemon refuses a settings change"
   },
   {
@@ -2198,19 +2132,19 @@
   {
     "term": "Couldn't set the sleep timer",
     "context": "Couldn't set the sleep timer",
-    "reference": "Services/PlayerService.qml:619, Services/PlayerService.qml:625",
+    "reference": "Services/PlayerService.qml:629, Services/PlayerService.qml:635",
     "comment": "toast when setting the sleep timer fails"
   },
   {
     "term": "Couldn't set the stop point",
     "context": "Couldn't set the stop point",
-    "reference": "Services/PlayerService.qml:632",
+    "reference": "Services/PlayerService.qml:642",
     "comment": "toast when setting where playback stops fails"
   },
   {
     "term": "Couldn't sign in",
     "context": "Couldn't sign in",
-    "reference": "Services/SettingsService.qml:229",
+    "reference": "Services/SettingsService.qml:220",
     "comment": "toast when connecting a scrobbling account fails"
   },
   {
@@ -2222,7 +2156,7 @@
   {
     "term": "Couldn't sign out",
     "context": "Couldn't sign out",
-    "reference": "Services/SettingsService.qml:253",
+    "reference": "Services/SettingsService.qml:244",
     "comment": "toast when disconnecting a scrobbling account fails"
   },
   {
@@ -2264,7 +2198,7 @@
   {
     "term": "Couldn't use the audio output",
     "context": "Couldn't use the audio output",
-    "reference": "Services/PlayerService.qml:928",
+    "reference": "Services/PlayerService.qml:938",
     "comment": "snackbar when playback pauses because the sound output failed"
   },
   {
@@ -2312,19 +2246,19 @@
   {
     "term": "Crossfade",
     "context": "Crossfade",
-    "reference": "Modules/Settings/PlaybackSettings.qml:50, Modules/Setup/PlaybackStep.qml:85",
+    "reference": "Modules/Settings/PlaybackSettings.qml:31, Modules/Setup/PlaybackStep.qml:85",
     "comment": "playback setting"
   },
   {
     "term": "Crossfade duration",
     "context": "Crossfade duration",
-    "reference": "Modules/Settings/PlaybackSettings.qml:61, Modules/Setup/PlaybackStep.qml:95",
+    "reference": "Modules/Settings/PlaybackSettings.qml:42, Modules/Setup/PlaybackStep.qml:95",
     "comment": "playback setting"
   },
   {
     "term": "Custom",
     "context": "Custom",
-    "reference": "Modules/PageEditor.qml:172, Modules/Settings/AppearanceSettings.qml:62, Modules/Settings/PlaybackSettings.qml:146, Modules/Setup/AppearanceStep.qml:47, Modules/Setup/PlaybackStep.qml:63",
+    "reference": "Modules/PageEditor.qml:172, Modules/Settings/AppearanceSettings.qml:62, Modules/Settings/PlaybackSettings.qml:127, Modules/Setup/AppearanceStep.qml:47, Modules/Setup/PlaybackStep.qml:63",
     "comment": "Custom | option for your own values"
   },
   {
@@ -2420,14 +2354,26 @@
   {
     "term": "Delete",
     "context": "Delete",
-    "reference": "Common/UiConfig.qml:1492, Modules/PageEditor.qml:1010, Modules/Settings/DownloadedTracks.qml:286",
-    "comment": "confirm button that deletes an item"
+    "reference": "Common/UiConfig.qml:1492, Modules/ListeningDataDialog.qml:9, Modules/PageEditor.qml:1010, Modules/Settings/DownloadedTracks.qml:286",
+    "comment": "button that deletes something | confirm button that deletes an item"
   },
   {
     "term": "Delete and exclude",
     "context": "Delete and exclude",
     "reference": "Modules/Settings/DownloadedTracks.qml:330",
     "comment": "dialog button that deletes a downloaded track and keeps rules from downloading it"
+  },
+  {
+    "term": "Delete local data",
+    "context": "Delete local data",
+    "reference": "Modules/StatisticsPage.qml:665",
+    "comment": "button on the statistics page that deletes plays and history"
+  },
+  {
+    "term": "Delete local data?",
+    "context": "Delete local data?",
+    "reference": "Modules/ListeningDataDialog.qml:7",
+    "comment": "delete plays and history confirmation title"
   },
   {
     "term": "Delete now",
@@ -2458,6 +2404,12 @@
     "context": "Deletes downloaded tracks. Rules are kept.",
     "reference": "Modules/Settings/DownloadedTracks.qml:192, Modules/Settings/DownloadsSettings.qml:255",
     "comment": "offline clear action description"
+  },
+  {
+    "term": "Deletes plays, history and play counts on this device. Favorites, ratings and server play counts stay.",
+    "context": "Deletes plays, history and play counts on this device. Favorites, ratings and server play counts stay.",
+    "reference": "Modules/ListeningDataDialog.qml:8",
+    "comment": "delete plays and history confirmation"
   },
   {
     "term": "Deletes the downloaded tracks from this device.",
@@ -2822,12 +2774,12 @@
   {
     "term": "Equalizer",
     "context": "Equalizer",
-    "reference": "Modules/Settings/PlaybackSettings.qml:122, Modules/Setup/PlaybackStep.qml:39",
+    "reference": "Modules/Settings/PlaybackSettings.qml:103, Modules/Setup/PlaybackStep.qml:39",
     "comment": "playback settings section label"
   },
   {
-    "term": "Equalizer, crossfade, speed",
-    "context": "Equalizer, crossfade, speed",
+    "term": "Equalizer and crossfade",
+    "context": "Equalizer and crossfade",
     "reference": "Modules/Settings/SettingsTabs.qml:63",
     "comment": "settings sidebar tab hint"
   },
@@ -2920,12 +2872,6 @@
     "context": "Fallback for online streams",
     "reference": "Common/Phrases.qml:212",
     "comment": "about page: what yt-dlp is used for"
-  },
-  {
-    "term": "Familiar",
-    "context": "Familiar",
-    "reference": "Modules/Settings/PlaybackSettings.qml:264",
-    "comment": "similar tracks option"
   },
   {
     "term": "Far end",
@@ -3162,12 +3108,6 @@
     "comment": "opacity slider"
   },
   {
-    "term": "Forever",
-    "context": "Forever",
-    "reference": "Modules/Settings/PlaybackSettings.qml:295",
-    "comment": "play history duration"
-  },
-  {
     "term": "Format",
     "context": "Format",
     "reference": "Common/UiConfig.qml:122, Modules/DetailsDialog.qml:76",
@@ -3224,7 +3164,7 @@
   {
     "term": "Gapless playback",
     "context": "Gapless playback",
-    "reference": "Modules/Settings/PlaybackSettings.qml:43",
+    "reference": "Modules/Settings/PlaybackSettings.qml:24",
     "comment": "playback setting"
   },
   {
@@ -3386,7 +3326,7 @@
   {
     "term": "History",
     "context": "History",
-    "reference": "Common/UiConfig.qml:916, Modules/HistoryPage.qml:56, Modules/HomePage.qml:115, Modules/Settings/PlaybackSettings.qml:286",
+    "reference": "Common/UiConfig.qml:916, Modules/HistoryPage.qml:56, Modules/HomePage.qml:115",
     "comment": "navigation destination"
   },
   {
@@ -3436,12 +3376,6 @@
     "context": "Home shelves are reset.",
     "reference": "Modules/HomePage.qml:356",
     "comment": "reset home confirmation"
-  },
-  {
-    "term": "How close picks stay to this session.",
-    "context": "How close picks stay to this session.",
-    "reference": "Modules/Settings/PlaybackSettings.qml:262",
-    "comment": "playback setting description"
   },
   {
     "term": "Icon",
@@ -3572,7 +3506,7 @@
   {
     "term": "Instrumental",
     "context": "Instrumental",
-    "reference": "Modules/LyricsLine.qml:96, Services/PlayerService.qml:843",
+    "reference": "Modules/LyricsLine.qml:96, Services/PlayerService.qml:853",
     "comment": "track has no lyrics because it is instrumental"
   },
   {
@@ -3676,12 +3610,6 @@
     "context": "Keep on this device",
     "reference": "Common/UiConfig.qml:1480, Modules/Settings/DownloadsSettings.qml:555",
     "comment": "toggle that caches an item's tracks for offline play"
-  },
-  {
-    "term": "Keep play history",
-    "context": "Keep play history",
-    "reference": "Modules/Settings/PlaybackSettings.qml:289",
-    "comment": "playback setting"
   },
   {
     "term": "Keep playing",
@@ -4040,7 +3968,7 @@
   {
     "term": "Lyrics unavailable",
     "context": "Lyrics unavailable",
-    "reference": "Services/PlayerService.qml:845",
+    "reference": "Services/PlayerService.qml:855",
     "comment": "lyrics lookup failed"
   },
   {
@@ -4430,7 +4358,7 @@
   {
     "term": "No lyrics available",
     "context": "No lyrics available",
-    "reference": "Services/PlayerService.qml:847",
+    "reference": "Services/PlayerService.qml:857",
     "comment": "lyrics lookup found nothing"
   },
   {
@@ -4514,7 +4442,7 @@
   {
     "term": "Normalize volume",
     "context": "Normalize volume",
-    "reference": "Modules/Settings/PlaybackSettings.qml:88, Modules/Setup/PlaybackStep.qml:21",
+    "reference": "Modules/Settings/PlaybackSettings.qml:69, Modules/Setup/PlaybackStep.qml:21",
     "comment": "playback setting: ReplayGain mode"
   },
   {
@@ -4544,7 +4472,7 @@
   {
     "term": "Not approved on Last.fm yet",
     "context": "Not approved on Last.fm yet",
-    "reference": "Services/SettingsService.qml:243",
+    "reference": "Services/SettingsService.qml:234",
     "comment": "snackbar when the Last.fm sign-in isn't approved"
   },
   {
@@ -4688,7 +4616,7 @@
   {
     "term": "Nothing played yet.",
     "context": "Nothing played yet.",
-    "reference": "Modules/BrowsePage.qml:756, Modules/HistoryPage.qml:94",
+    "reference": "Modules/BrowsePage.qml:756, Modules/HistoryPage.qml:85",
     "comment": "history and most played empty state"
   },
   {
@@ -4724,7 +4652,7 @@
   {
     "term": "Off",
     "context": "Off",
-    "reference": "Modules/Settings/AboutSettings.qml:147, Modules/Settings/CoverColorRow.qml:10, Modules/Settings/PlaybackSettings.qml:91, Modules/Setup/PlaybackStep.qml:23",
+    "reference": "Modules/Settings/AboutSettings.qml:147, Modules/Settings/CoverColorRow.qml:10, Modules/Settings/PlaybackSettings.qml:72, Modules/Setup/PlaybackStep.qml:23",
     "comment": "option that turns something off"
   },
   {
@@ -4970,7 +4898,7 @@
   {
     "term": "Paused because the output disconnected",
     "context": "Paused because the output disconnected",
-    "reference": "Services/PlayerService.qml:932",
+    "reference": "Services/PlayerService.qml:942",
     "comment": "snackbar when the playing output goes away"
   },
   {
@@ -5058,12 +4986,6 @@
     "comment": "play button, %1 is the album or playlist"
   },
   {
-    "term": "Play counts are reset. Favorites and ratings are kept.",
-    "context": "Play counts are reset. Favorites and ratings are kept.",
-    "reference": "Modules/HistoryPage.qml:104",
-    "comment": "clear history confirmation"
-  },
-  {
     "term": "Play next",
     "context": "Play next",
     "reference": "Common/UiConfig.qml:1454, Common/UiConfig.qml:1456, Modules/SelectionBar.qml:88",
@@ -5114,7 +5036,7 @@
   {
     "term": "Playback speed",
     "context": "Playback speed",
-    "reference": "Common/UiConfig.qml:1357, Modules/Settings/PlaybackSettings.qml:235, Modules/SpeedDialog.qml:13",
+    "reference": "Common/UiConfig.qml:1357, Modules/SpeedDialog.qml:13",
     "comment": "now playing button"
   },
   {
@@ -5126,7 +5048,7 @@
   {
     "term": "Playback stopped because of an error",
     "context": "Playback stopped because of an error",
-    "reference": "Services/PlayerService.qml:951",
+    "reference": "Services/PlayerService.qml:961",
     "comment": "toast when the player itself fails"
   },
   {
@@ -5288,7 +5210,7 @@
   {
     "term": "Preset",
     "context": "Preset",
-    "reference": "Modules/Settings/PaletteRows.qml:28, Modules/Settings/PaletteRows.qml:28, Modules/Settings/PaletteRows.qml:40, Modules/Settings/PaletteRows.qml:41, Modules/Settings/PlaybackSettings.qml:138, Modules/Settings/ThemeCards.qml:106, Modules/Setup/PlaybackStep.qml:56",
+    "reference": "Modules/Settings/PaletteRows.qml:28, Modules/Settings/PaletteRows.qml:28, Modules/Settings/PaletteRows.qml:40, Modules/Settings/PaletteRows.qml:41, Modules/Settings/PlaybackSettings.qml:119, Modules/Settings/ThemeCards.qml:106, Modules/Setup/PlaybackStep.qml:56",
     "comment": "appearance setting | color scheme option | equalizer setting"
   },
   {
@@ -5348,8 +5270,8 @@
   {
     "term": "Queue",
     "context": "Queue",
-    "reference": "Common/UiConfig.qml:564, Common/UiConfig.qml:1349, Modules/ContinueCard.qml:279, Modules/NowPlayingElement.qml:394, Modules/NowPlayingSide.qml:32, Modules/PaneTabs.qml:20, Modules/QueueList.qml:276, Modules/SidePanel.qml:18",
-    "comment": "Queue | the play queue: panel, toggle"
+    "reference": "Common/UiConfig.qml:564, Common/UiConfig.qml:1349, Modules/ContinueCard.qml:279, Modules/NowPlayingElement.qml:394, Modules/NowPlayingSide.qml:32, Modules/PaneTabs.qml:20, Modules/QueueList.qml:276, Modules/Settings/PlaybackSettings.qml:213, Modules/SidePanel.qml:18",
+    "comment": "Queue | playback settings section label | the play queue: panel, toggle"
   },
   {
     "term": "Queue cleared",
@@ -5402,7 +5324,7 @@
   {
     "term": "Random",
     "context": "Random",
-    "reference": "Common/UiConfig.qml:433, Modules/Settings/PlaybackSettings.qml:251",
+    "reference": "Common/UiConfig.qml:433, Modules/Settings/PlaybackSettings.qml:219",
     "comment": "auto-continue option | sort key: a new order each time the page opens"
   },
   {
@@ -5744,7 +5666,7 @@
   {
     "term": "Requires ffmpeg to measure the silence.",
     "context": "Requires ffmpeg to measure the silence.",
-    "reference": "Modules/Settings/PlaybackSettings.qml:33",
+    "reference": "Modules/Settings/PlaybackSettings.qml:16",
     "comment": "why the skip silence setting is unavailable"
   },
   {
@@ -5762,7 +5684,7 @@
   {
     "term": "Requires mpv.",
     "context": "Requires mpv.",
-    "reference": "Modules/DeviceList.qml:56, Modules/Settings/DevicesSettings.qml:167, Modules/Settings/PlaybackSettings.qml:34, Modules/Setup/PlaybackStep.qml:12, Modules/SpeedDialog.qml:14",
+    "reference": "Modules/DeviceList.qml:56, Modules/Settings/DevicesSettings.qml:167, Modules/Settings/PlaybackSettings.qml:17, Modules/Setup/PlaybackStep.qml:12, Modules/SpeedDialog.qml:14",
     "comment": "why a playback setting is unavailable"
   },
   {
@@ -6438,12 +6360,6 @@
     "comment": "custom page option: the Shuffle all button above the list"
   },
   {
-    "term": "Shuffle by",
-    "context": "Shuffle by",
-    "reference": "Modules/Settings/PlaybackSettings.qml:273",
-    "comment": "playback setting"
-  },
-  {
     "term": "Side by side",
     "context": "Side by side",
     "reference": "Common/UiConfig.qml:1626",
@@ -6500,7 +6416,7 @@
   {
     "term": "Signed in as %1",
     "context": "Signed in as %1",
-    "reference": "Common/Phrases.qml:223, Modules/Settings/LibraryPage.qml:139, Modules/Settings/LibraryPage.qml:161, Modules/Settings/ScrobbleSettings.qml:21, Modules/Settings/SessionSignIn.qml:552, Services/SettingsService.qml:259",
+    "reference": "Common/Phrases.qml:223, Modules/Settings/LibraryPage.qml:139, Modules/Settings/LibraryPage.qml:161, Modules/Settings/ScrobbleSettings.qml:21, Modules/Settings/SessionSignIn.qml:552, Services/SettingsService.qml:250",
     "comment": "scrobbling account state, %1 is the user name"
   },
   {
@@ -6524,7 +6440,7 @@
   {
     "term": "Similar",
     "context": "Similar",
-    "reference": "Modules/Settings/PlaybackSettings.qml:251",
+    "reference": "Modules/Settings/PlaybackSettings.qml:219",
     "comment": "auto-continue option"
   },
   {
@@ -6536,14 +6452,8 @@
   {
     "term": "Similar picks tracks by the artists, genres and playlists of this session.",
     "context": "Similar picks tracks by the artists, genres and playlists of this session.",
-    "reference": "Modules/Settings/PlaybackSettings.qml:250",
+    "reference": "Modules/Settings/PlaybackSettings.qml:218",
     "comment": "playback setting description"
-  },
-  {
-    "term": "Similar tracks",
-    "context": "Similar tracks",
-    "reference": "Modules/Settings/PlaybackSettings.qml:260",
-    "comment": "playback setting"
   },
   {
     "term": "Single",
@@ -6584,7 +6494,7 @@
   {
     "term": "Skip silence",
     "context": "Skip silence",
-    "reference": "Modules/Settings/PlaybackSettings.qml:75",
+    "reference": "Modules/Settings/PlaybackSettings.qml:56",
     "comment": "playback setting"
   },
   {
@@ -6596,25 +6506,25 @@
   {
     "term": "Skipped %1 that no longer exist",
     "context": "Skipped %1 that no longer exist",
-    "reference": "Services/PlayerService.qml:924",
+    "reference": "Services/PlayerService.qml:934",
     "comment": "snackbar when tracks of a played list no longer exist, %1 is a track count"
   },
   {
     "term": "Skipped a track that couldn't play",
     "context": "Skipped a track that couldn't play",
-    "reference": "Services/PlayerService.qml:945",
+    "reference": "Services/PlayerService.qml:955",
     "comment": "toast when one track fails to play and the queue moves on"
   },
   {
     "term": "Skipped tracks from %1 because it's unavailable",
     "context": "Skipped tracks from %1 because it's unavailable",
-    "reference": "Services/PlayerService.qml:949",
+    "reference": "Services/PlayerService.qml:959",
     "comment": "snackbar when the queue passes over a library's tracks, %1 is the library"
   },
   {
     "term": "Skipped tracks that require mpv",
     "context": "Skipped tracks that require mpv",
-    "reference": "Services/PlayerService.qml:940",
+    "reference": "Services/PlayerService.qml:950",
     "comment": "snackbar when the queue passes over tracks the built-in player can't play"
   },
   {
@@ -6720,12 +6630,6 @@
     "comment": "density option"
   },
   {
-    "term": "Speed and queue",
-    "context": "Speed and queue",
-    "reference": "Modules/Settings/PlaybackSettings.qml:232",
-    "comment": "playback settings section label"
-  },
-  {
     "term": "Speed dial",
     "context": "Speed dial",
     "reference": "Common/UiConfig.qml:780",
@@ -6758,7 +6662,7 @@
   {
     "term": "Start playing",
     "context": "Start playing",
-    "reference": "Modules/ContinueCard.qml:15, Modules/Setup/WelcomePage.qml:215, Modules/Shelf.qml:432",
+    "reference": "Modules/ContinueCard.qml:15, Modules/Setup/WelcomePage.qml:215, Modules/Shelf.qml:434",
     "comment": "setup welcome page button"
   },
   {
@@ -6782,7 +6686,7 @@
   {
     "term": "Stop",
     "context": "Stop",
-    "reference": "Modules/Settings/PlaybackSettings.qml:251",
+    "reference": "Modules/Settings/PlaybackSettings.qml:219",
     "comment": "auto-continue option"
   },
   {
@@ -6920,19 +6824,19 @@
   {
     "term": "System volume",
     "context": "System volume",
-    "reference": "Common/Phrases.qml:206, Modules/Settings/PlaybackSettings.qml:104",
+    "reference": "Common/Phrases.qml:206, Modules/Settings/PlaybackSettings.qml:85",
     "comment": "volume controls option"
   },
   {
     "term": "System volume changes the volume of the default output.",
     "context": "System volume changes the volume of the default output.",
-    "reference": "Modules/Settings/PlaybackSettings.qml:102",
+    "reference": "Modules/Settings/PlaybackSettings.qml:83",
     "comment": "playback setting description"
   },
   {
     "term": "System volume requires wpctl (WirePlumber).",
     "context": "System volume requires wpctl (WirePlumber).",
-    "reference": "Modules/Settings/PlaybackSettings.qml:102",
+    "reference": "Modules/Settings/PlaybackSettings.qml:83",
     "comment": "why the system volume option is unavailable"
   },
   {
@@ -7316,7 +7220,7 @@
   {
     "term": "Track",
     "context": "Track",
-    "reference": "Common/Phrases.qml:50, Modules/DetailsDialog.qml:73, Modules/SearchPage.qml:162, Modules/Settings/PlaybackSettings.qml:91, Modules/Setup/PlaybackStep.qml:23",
+    "reference": "Common/Phrases.qml:50, Modules/DetailsDialog.qml:73, Modules/SearchPage.qml:162, Modules/Settings/PlaybackSettings.qml:72, Modules/Setup/PlaybackStep.qml:23",
     "comment": "details field: track and disc number | kind of item, in an accessible name | kind of the top search result | replaygain mode"
   },
   {
@@ -7358,13 +7262,13 @@
   {
     "term": "Tracks",
     "context": "Tracks",
-    "reference": "Common/UiConfig.qml:62, Modules/DetailsDialog.qml:71, Modules/DetailsDialog.qml:75, Modules/Settings/OfflineRuleDialog.qml:133, Modules/Settings/PlaybackSettings.qml:276",
+    "reference": "Common/UiConfig.qml:62, Modules/DetailsDialog.qml:71, Modules/DetailsDialog.qml:75, Modules/Settings/OfflineRuleDialog.qml:133",
     "comment": "navigation destination"
   },
   {
     "term": "Transitions",
     "context": "Transitions",
-    "reference": "Modules/Settings/PlaybackSettings.qml:40, Modules/Setup/PlaybackStep.qml:81",
+    "reference": "Modules/Settings/PlaybackSettings.qml:21, Modules/Setup/PlaybackStep.qml:81",
     "comment": "playback settings section label"
   },
   {
@@ -7478,7 +7382,7 @@
   {
     "term": "Up to 130%. Loud tracks may distort.",
     "context": "Up to 130%. Loud tracks may distort.",
-    "reference": "Modules/Settings/PlaybackSettings.qml:115",
+    "reference": "Modules/Settings/PlaybackSettings.qml:96",
     "comment": "playback setting description"
   },
   {
@@ -7496,7 +7400,7 @@
   {
     "term": "Use the equalizer",
     "context": "Use the equalizer",
-    "reference": "Modules/Settings/PlaybackSettings.qml:125, Modules/Setup/PlaybackStep.qml:43",
+    "reference": "Modules/Settings/PlaybackSettings.qml:106, Modules/Setup/PlaybackStep.qml:43",
     "comment": "equalizer switch"
   },
   {
@@ -7520,7 +7424,7 @@
   {
     "term": "Uses ReplayGain tags.",
     "context": "Uses ReplayGain tags.",
-    "reference": "Modules/Settings/PlaybackSettings.qml:90, Modules/Setup/PlaybackStep.qml:22",
+    "reference": "Modules/Settings/PlaybackSettings.qml:71, Modules/Setup/PlaybackStep.qml:22",
     "comment": "playback setting description"
   },
   {
@@ -7574,13 +7478,13 @@
   {
     "term": "Volume",
     "context": "Volume",
-    "reference": "Common/UiConfig.qml:1347, Modules/MediaVolumeSlider.qml:14, Modules/NowPlayingElement.qml:553, Modules/NowPlayingElement.qml:591, Modules/Settings/DevicesSettings.qml:92, Modules/Settings/PlaybackSettings.qml:85, Modules/Setup/PlaybackStep.qml:17, Modules/VolumePanel.qml:61",
+    "reference": "Common/UiConfig.qml:1347, Modules/MediaVolumeSlider.qml:14, Modules/NowPlayingElement.qml:553, Modules/NowPlayingElement.qml:591, Modules/Settings/DevicesSettings.qml:92, Modules/Settings/PlaybackSettings.qml:66, Modules/Setup/PlaybackStep.qml:17, Modules/VolumePanel.qml:61",
     "comment": "audio volume: settings section, slider"
   },
   {
     "term": "Volume controls",
     "context": "Volume controls",
-    "reference": "Modules/Settings/PlaybackSettings.qml:100",
+    "reference": "Modules/Settings/PlaybackSettings.qml:81",
     "comment": "playback setting: what the volume slider changes"
   },
   {
@@ -7628,7 +7532,7 @@
   {
     "term": "When the queue ends",
     "context": "When the queue ends",
-    "reference": "Modules/Settings/PlaybackSettings.qml:248",
+    "reference": "Modules/Settings/PlaybackSettings.qml:216",
     "comment": "playback setting"
   },
   {
@@ -7790,7 +7694,7 @@
   {
     "term": "s",
     "context": "s",
-    "reference": "Modules/LyricsView.qml:530, Modules/Settings/PlaybackSettings.qml:67, Modules/Setup/PlaybackStep.qml:100",
+    "reference": "Modules/LyricsView.qml:530, Modules/Settings/PlaybackSettings.qml:48, Modules/Setup/PlaybackStep.qml:100",
     "comment": "unit suffix for seconds"
   },
   {

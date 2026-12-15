@@ -49,7 +49,14 @@ CREATE TABLE server_refresh (
 	library   TEXT PRIMARY KEY,
 	full_at   INTEGER NOT NULL DEFAULT 0,
 	recent_at INTEGER NOT NULL DEFAULT 0
-);`}
+);`,
+
+	// Plays are kept for good, so the counts per track and album read their
+	// ids and times from an index without touching the track snapshots.
+	`DROP INDEX plays_track;
+DROP INDEX plays_album;
+CREATE INDEX plays_track ON plays(library, track_id, played_at);
+CREATE INDEX plays_album ON plays(library, album_id, played_at);`}
 
 // Play is one counted play; PlayedAt is unix seconds.
 type Play struct {
@@ -415,12 +422,11 @@ func group(all []played, keys func(source.Track) []source.ArtistRef, item func(s
 // snapshot.
 func (s *Store) localPlays(ctx context.Context) ([]played, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT track, n, last FROM (
-			SELECT track, played_at AS last, COUNT(*) OVER w AS n,
-				ROW_NUMBER() OVER (PARTITION BY library, track_id ORDER BY played_at DESC, rowid DESC) AS r
-			FROM plays
-			WINDOW w AS (PARTITION BY library, track_id))
-		WHERE r = 1 ORDER BY last DESC`)
+		SELECT p.track, g.n, g.last FROM (
+			SELECT library, track_id, COUNT(*) AS n, MAX(played_at) AS last FROM plays GROUP BY library, track_id) g
+		JOIN plays p ON p.rowid = (
+			SELECT rowid FROM plays WHERE library = g.library AND track_id = g.track_id AND played_at = g.last ORDER BY rowid DESC LIMIT 1)
+		ORDER BY g.last DESC`)
 	if err != nil {
 		return nil, err
 	}

@@ -2109,14 +2109,19 @@ func (m *Manager) shuffleSource(ctx context.Context, from, name string) (Shuffle
 	return Shuffle{}, fmt.Errorf("shuffle what? tracks, favorites, library NAME or playlist NAME")
 }
 
-// PickSource is ShuffleSource with picks applied to a shuffle over whole
-// libraries. A fixed list stays as the user chose it.
-func (m *Manager) PickSource(ctx context.Context, from, name string, picks shuffle.Picks) (Shuffle, error) {
+// PickSource is ShuffleSource over albums when albums is set: a shuffle over
+// whole libraries then plays each album whole, in track order, and the origin
+// says so for the queue.
+func (m *Manager) PickSource(ctx context.Context, from, name string, albums bool) (Shuffle, error) {
 	sh, err := m.shuffleSource(ctx, from, name)
-	if err != nil || sh.Feed == nil {
+	if err != nil || !albums {
 		return sh, err
 	}
-	sh.Feed = picks.Apply(sh.Feed, func(ctx context.Context, t source.Track) ([]source.Track, error) {
+	sh.Origin.Albums = true
+	if sh.Feed == nil {
+		return sh, nil
+	}
+	sh.Feed = shuffle.ByAlbum(sh.Feed, func(ctx context.Context, t source.Track) ([]source.Track, error) {
 		b, err := m.Browser(ctx, t.Library)
 		if err != nil {
 			return nil, err

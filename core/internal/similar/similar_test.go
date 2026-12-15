@@ -141,13 +141,12 @@ func TestPick(t *testing.T) {
 			in: Input{
 				Seeds:   firstTracks(ten()...),
 				Catalog: fakeCatalog{library(10, ten()...)},
-				Profile: Close,
 			},
 			n: 10,
 			check: func(t *testing.T, got []source.Track) {
 				require.Len(t, got, 10)
 				for a, c := range byArtist(got) {
-					assert.LessOrEqual(t, c, 2, a)
+					assert.LessOrEqual(t, c, 3, a)
 				}
 			},
 		},
@@ -205,7 +204,7 @@ func TestPick(t *testing.T) {
 		},
 		{name: "exactly 1", in: Input{Seeds: []source.Track{track("a0-0", "a0"), track("a5-0", "a5")}, Catalog: fakeCatalog{library(10, ten()...)}}, n: 1, check: wantLen(1)},
 		{name: "exactly 5", in: Input{Seeds: []source.Track{track("a0-0", "a0"), track("a5-0", "a5")}, Catalog: fakeCatalog{library(10, ten()...)}}, n: 5, check: wantLen(5)},
-		{name: "exactly 25", in: Input{Seeds: []source.Track{track("a0-0", "a0"), track("a5-0", "a5")}, Catalog: fakeCatalog{library(20, ten()...)}, Profile: Adventurous}, n: 25, check: wantLen(25)},
+		{name: "exactly 25", in: Input{Seeds: []source.Track{track("a0-0", "a0"), track("a5-0", "a5")}, Catalog: fakeCatalog{library(20, ten()...)}}, n: 25, check: wantLen(25)},
 		{name: "fewer when candidates run out", in: Input{Seeds: []source.Track{track("a0-0", "a0")}, Catalog: fakeCatalog{library(4, "a0")}}, n: 25, check: wantLen(3)},
 	}
 	for _, tt := range tests {
@@ -314,9 +313,7 @@ func TestPickOdds(t *testing.T) {
 		n     int
 		check func(t *testing.T, picked map[string]int, total int)
 	}{
-		{name: "close stays with the session's artists over their genre", in: Input{Seeds: seeds, Catalog: genreLib, Profile: Close}, n: 5, check: fromSession(0.8)},
-		{name: "balanced stays with the session's artists over their genre", in: Input{Seeds: seeds, Catalog: genreLib, Profile: Balanced}, n: 5, check: fromSession(0.6)},
-		{name: "adventurous still leans on the session's artists", in: Input{Seeds: seeds, Catalog: genreLib, Profile: Adventurous}, n: 5, check: fromSession(0.4)},
+		{name: "stays with the session's artists over their genre", in: Input{Seeds: seeds, Catalog: genreLib}, n: 5, check: fromSession(0.6)},
 		{
 			name: "a playlist shared with a seed lifts its tracks",
 			in: Input{
@@ -392,17 +389,6 @@ func TestPickCapCountsTheNewestSeeds(t *testing.T) {
 		require.Len(t, got, 1)
 		assert.Equal(t, "a0", got[0].Artists[0].ID)
 	}
-}
-
-func TestPickCloseKeepsTheSeedArtist(t *testing.T) {
-	cat := fakeCatalog{rock(append(library(10, "x"), library(1, ten()...)...)...)}
-	seeds := cat.tracks[:1]
-	rnd := rand.New(rand.NewPCG(7, 8))
-	same := 0
-	for range 50 {
-		same += byArtist(Pick(context.Background(), Input{Seeds: seeds, Catalog: cat, Profile: Close, Rand: rnd}, 5))["x"]
-	}
-	assert.Positive(t, same)
 }
 
 func wantLen(n int) func(t *testing.T, got []source.Track) {
@@ -482,6 +468,6 @@ func TestPickFindsEachGenreOfASeed(t *testing.T) {
 		tr.Genre = "rock"
 		pool = append(pool, tr)
 	}
-	got := Pick(context.Background(), Input{Seeds: []source.Track{seed}, Catalog: fakeCatalog{pool}, Profile: Adventurous}, 3)
+	got := Pick(context.Background(), Input{Seeds: []source.Track{seed}, Catalog: fakeCatalog{pool}}, 3)
 	assert.NotEmpty(t, got, "a seed of Rock and Pop draws Rock tracks")
 }

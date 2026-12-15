@@ -60,15 +60,6 @@ Item {
                     onEditRequested: Router.editing = true
                     onDone: Router.editing = false
                     onResetRequested: (editorLoader.item as PageEditor)?.reset()
-
-                    DButton {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: root.entries.length > 0
-                        text: I18n.tr("Clear history", "history page action")
-                        backgroundColor: "transparent"
-                        textColor: Theme.primary
-                        onClicked: clearDialog.opened = true
-                    }
                 }
 
                 // built only while editing
@@ -95,14 +86,5 @@ Item {
                 }
             }
         }
-    }
-
-    ConfirmDialog {
-        id: clearDialog
-        host: root
-        title: I18n.tr("Clear history?", "clear history confirmation title")
-        supportingText: I18n.tr("Play counts are reset. Favorites and ratings are kept.", "clear history confirmation")
-        confirmText: I18n.tr("Clear", "button that empties a list")
-        onConfirmed: PlayerService.clearHistory()
     }
 }

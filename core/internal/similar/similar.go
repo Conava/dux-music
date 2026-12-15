@@ -17,16 +17,6 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 )
 
-// Profile is how far picks stray from the session; the values match the
-// similarTracks setting.
-type Profile string
-
-const (
-	Close       Profile = "close"
-	Balanced    Profile = "balanced"
-	Adventurous Profile = "adventurous"
-)
-
 // Collaborator is an artist that shares tracks or albums with the asked
 // artists, Count times.
 type Collaborator struct {
@@ -74,31 +64,20 @@ type Input struct {
 	// ServerTimeout bounds each server call; Pick never waits longer.
 	ServerTimeout time.Duration
 	// Recent maps lately played tracks to when they played.
-	Recent  map[source.Ref]time.Time
-	Now     time.Time
-	Profile Profile
-	Rand    *rand.Rand
+	Recent map[source.Ref]time.Time
+	Now    time.Time
+	Rand   *rand.Rand
 }
 
-type tuning struct {
-	temperature float64
-	capShare    float64 // per-artist cap as a share of the batch
-	// countSeeds counts the newest seeds' artists toward the cap in batches
-	// of more than one; without it only single-track fills do. Close's small
-	// cap would otherwise leave no room for the artist just played.
-	countSeeds bool
-	artist     float64
-	collab     float64
-	genre      float64
-	playlist   float64
-	server     float64
-}
-
-var profiles = map[Profile]tuning{
-	Close:       {temperature: 0.5, capShare: 0.2, artist: 1, collab: 0.15, genre: 0.05, playlist: 0.3, server: 0.5},
-	Balanced:    {temperature: 1, capShare: 0.3, countSeeds: true, artist: 1, collab: 0.5, genre: 0.2, playlist: 0.5, server: 0.8},
-	Adventurous: {temperature: 2, capShare: 0.4, countSeeds: true, artist: 0.6, collab: 0.8, genre: 0.5, playlist: 0.7, server: 1},
-}
+// Weights of the signals against the artist match, and the most a batch
+// gives one artist, as a share of it.
+const (
+	collabWeight   = 0.5
+	genreWeight    = 0.2
+	playlistWeight = 0.5
+	serverWeight   = 0.8
+	capShare       = 0.3
+)
 
 const (
 	queryLimit    = 300
@@ -121,7 +100,6 @@ type candidate struct {
 
 type picker struct {
 	in    Input
-	tune  tuning
 	pool  map[source.Ref]*candidate
 	order []source.Ref // first-seen order, so a fixed Rand draws the same
 	seeds map[source.Ref]bool
@@ -134,17 +112,13 @@ func Pick(ctx context.Context, in Input, n int) []source.Track {
 	if n <= 0 || len(in.Seeds) == 0 || in.Catalog == nil {
 		return nil
 	}
-	tune, ok := profiles[in.Profile]
-	if !ok {
-		tune = profiles[Balanced]
-	}
 	if in.Rand == nil {
 		in.Rand = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
 	}
 	if in.Now.IsZero() {
 		in.Now = time.Now()
 	}
-	p := &picker{in: in, tune: tune, pool: map[source.Ref]*candidate{}, seeds: map[source.Ref]bool{}, warn: map[string]bool{}}
+	p := &picker{in: in, pool: map[source.Ref]*candidate{}, seeds: map[source.Ref]bool{}, warn: map[string]bool{}}
 	for _, s := range in.Seeds {
 		p.seeds[s.Ref()] = true
 	}
@@ -253,7 +227,7 @@ func (p *picker) gatherCatalog(ctx context.Context, weights []float64) {
 			ts, err := p.in.Catalog.TracksByGenre(ctx, lib, g, queryLimit)
 			p.warnOnce("tracks by genre", err)
 			for _, t := range ts {
-				p.add(t, p.tune.genre*genres[lib][g], false)
+				p.add(t, genreWeight*genres[lib][g], false)
 			}
 		}
 	}
@@ -264,7 +238,7 @@ func (p *picker) gatherArtists(ctx context.Context, lib string, artists weighted
 	ts, err := p.in.Catalog.TracksByArtists(ctx, lib, top, queryLimit)
 	p.warnOnce("tracks by artist", err)
 	for _, t := range ts {
-		p.add(t, p.tune.artist*matchWeight(t, artists), true)
+		p.add(t, matchWeight(t, artists), true)
 	}
 
 	collabs := weighted{}
@@ -287,7 +261,7 @@ func (p *picker) gatherArtists(ctx context.Context, lib string, artists weighted
 	ts, err = p.in.Catalog.TracksByArtists(ctx, lib, collabs.top(topCollabs), queryLimit)
 	p.warnOnce("tracks by collaborator", err)
 	for _, t := range ts {
-		p.add(t, p.tune.collab*matchWeight(t, collabs), true)
+		p.add(t, collabWeight*matchWeight(t, collabs), true)
 	}
 }
 
@@ -325,7 +299,7 @@ func (p *picker) gatherPlaylists(ctx context.Context, weights []float64) {
 			shared += seedWeight[r]
 		}
 		// A large catch-all playlist says less about each of its tracks.
-		score := p.tune.playlist * shared / math.Sqrt(float64(max(pl.Len, len(pl.Tracks), 1)))
+		score := playlistWeight * shared / math.Sqrt(float64(max(pl.Len, len(pl.Tracks), 1)))
 		for _, t := range pl.Tracks {
 			p.add(t, score, true)
 		}
@@ -376,7 +350,7 @@ func (p *picker) startServer(ctx context.Context, weights []float64) func() {
 		for _, r := range got {
 			p.warnOnce("server", r.err)
 			for _, t := range r.tracks {
-				p.add(t, p.tune.server*r.weight, true)
+				p.add(t, serverWeight*r.weight, true)
 			}
 		}
 	}
@@ -385,7 +359,7 @@ func (p *picker) startServer(ctx context.Context, weights []float64) func() {
 // draw takes n candidates weighted at random without replacement, at most
 // a few per artist; the cap gives way once only capped candidates remain.
 func (p *picker) draw(n int) []source.Track {
-	limit := max(1, int(math.Ceil(float64(n)*p.tune.capShare)))
+	limit := max(1, int(math.Ceil(float64(n)*capShare)))
 	now := p.in.Now
 	related, genreOnly := 0, 0
 	for _, c := range p.pool {
@@ -410,7 +384,6 @@ func (p *picker) draw(n int) []source.Track {
 		if at, ok := p.in.Recent[r]; ok {
 			c.score *= recentFactor(now.Sub(at))
 		}
-		c.score = math.Pow(c.score, 1/p.tune.temperature)
 		cands = append(cands, c)
 	}
 	// The newest seeds' artists count toward the cap, so small repeated
@@ -418,9 +391,6 @@ func (p *picker) draw(n int) []source.Track {
 	perArtist := map[string]int{}
 	seen := map[string]bool{}
 	newest := p.in.Seeds[max(0, len(p.in.Seeds)-capSeeds):]
-	if n > 1 && !p.tune.countSeeds {
-		newest = nil
-	}
 	for _, s := range newest {
 		for _, k := range artistKeys(s) {
 			if !seen[k] {

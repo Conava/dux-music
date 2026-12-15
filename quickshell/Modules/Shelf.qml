@@ -395,15 +395,17 @@ Column {
             PlayerService.shuffleTracks(items, playContext, !whole);
             return;
         }
+        // an album shelf shuffles the order of its albums; each one plays in track order
+        const context = Object.assign({}, playContext, {
+            "albums": true
+        });
         if (source.type === "library" && CatalogService.hasCapability(source.id, "randomTracks")) {
-            PlayerService.shuffleTracks([], playContext, false);
+            PlayerService.shuffleTracks([], context, false);
             return;
         }
         const albums = items.slice(0, shownLimit);
         let left = albums.length;
         let all = [];
-        // a shelf destroyed before the last answer would read undefined
-        const context = playContext;
         for (const a of albums)
             CatalogService.withAlbumTracks(a.id, list => {
                 all = all.concat(list);

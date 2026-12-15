@@ -357,19 +357,29 @@ Singleton {
                 params.stage = true;
             else if (queueOnly === true)
                 params.play = false;
+            if (ctx.albums === true)
+                params.albums = true;
             DaemonBridge.request("player.shuffleFrom", params, root.startFailText, done, done);
             return;
         }
         if (list.length === 0)
             return;
-        // in list order, so turning shuffle off restores it; a longer list only has room for a sample
-        const tracks = list.length > PlayerMetrics.queueRefsMax ? Catalog.shuffled(list).slice(0, PlayerMetrics.queueRefsMax) : list;
+        // in list order, so turning shuffle off restores it; a longer list only has room for a sample, whole
+        // albums drawn at random for an album list
+        const long = list.length > PlayerMetrics.queueRefsMax;
+        const tracks = !long ? list : ctx.albums === true ? Catalog.albumSample(list, PlayerMetrics.queueRefsMax) : Catalog.shuffled(list).slice(0, PlayerMetrics.queueRefsMax);
         DaemonBridge.request("player.play", {
             "tracks": Catalog.refsOf(tracks),
-            "index": Math.floor(Math.random() * tracks.length),
+            "index": ctx.albums === true ? _randomAlbumStart(tracks) : Math.floor(Math.random() * tracks.length),
             "shuffle": true,
             "origin": _originOf(ctx)
         }, root.startFailText);
+    }
+
+    // the index of the first track of a random album in a list that holds its albums one after another
+    function _randomAlbumStart(tracks) {
+        const starts = tracks.map((t, i) => i).filter(i => i === 0 || tracks[i].albumId !== tracks[i - 1].albumId || (tracks[i].albumId ?? "") === "");
+        return starts[Math.floor(Math.random() * starts.length)];
     }
 
     // every track of an artist, album by album, as the daemon lists them
@@ -979,7 +989,15 @@ Singleton {
         }, root.startFailText);
     }
 
+    // context.albums: the list is made of albums, so shuffle orders the albums and keeps each in track order
     function _originOf(context) {
+        const origin = _kindOrigin(context);
+        if (context.albums === true)
+            origin.albums = true;
+        return origin;
+    }
+
+    function _kindOrigin(context) {
         switch (context.type) {
         case "album":
             {

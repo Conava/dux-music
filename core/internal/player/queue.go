@@ -35,6 +35,10 @@ type Origin struct {
 	ID       string `json:"id,omitempty"`
 	Name     string `json:"name,omitempty"`
 	Modified bool   `json:"modified"`
+	// Albums says the queue is made of albums: shuffle then orders the albums
+	// and keeps each one's tracks in order, where a list of tracks is mixed
+	// track by track.
+	Albums bool `json:"albums,omitempty"`
 }
 
 const (
@@ -54,9 +58,6 @@ type Queue struct {
 	shuffle bool
 	repeat  string
 	orig    []uint64
-	// albums makes turning shuffle on, and feeds, keep whole albums in track
-	// order. Shuffling one list by its own button stays by track.
-	albums bool
 	// removed keeps, by track, whether an item that was taken out was behind
 	// the played list, so that putting it back restores that as well.
 	removed map[source.Ref]bool
@@ -112,7 +113,7 @@ func (q *Queue) Replace(tracks []source.Track, start int, origin Origin) {
 	q.orig = nil
 	q.removed = nil
 	if q.shuffle {
-		q.reshuffle(false)
+		q.reshuffle(origin.Albums)
 	}
 }
 
@@ -244,9 +245,13 @@ func (q *Queue) Grow(before, after []source.Track) {
 		for first < len(q.items) && q.items[first].Next {
 			first++
 		}
-		for _, it := range append(pre, post...) {
-			q.items = insertAt(q.items, first+rand.IntN(max(end-first, 0)+1), it)
-			end++
+		if q.origin.Albums {
+			q.growAlbums(append(pre, post...), first, end)
+		} else {
+			for _, it := range append(pre, post...) {
+				q.items = insertAt(q.items, first+rand.IntN(max(end-first, 0)+1), it)
+				end++
+			}
 		}
 		if q.cur < 0 && len(q.items) > 0 {
 			q.cur = 0
@@ -647,7 +652,7 @@ func (q *Queue) SetShuffle(on bool) {
 	}
 	q.shuffle = on
 	if on {
-		q.reshuffle(q.albums)
+		q.reshuffle(q.origin.Albums)
 	}
 }
 
@@ -692,16 +697,91 @@ func (q *Queue) reshuffle(byAlbum bool) {
 	}
 }
 
+// albumKey names the album an item shuffles with: untagged tracks share a
+// made-up album, which is no reason to keep them together, so each is its own.
+func albumKey(it Item) string {
+	if it.Track.AlbumID == "" || it.Track.Album == source.UnknownAlbum {
+		return fmt.Sprint(it.UID)
+	}
+	return it.Track.Library + "\x00" + it.Track.AlbumID
+}
+
+func trackOrder(a, b Item) int {
+	return cmp.Or(cmp.Compare(a.Track.DiscNo, b.Track.DiscNo), cmp.Compare(a.Track.TrackNo, b.Track.TrackNo))
+}
+
+// growAlbums puts tracks of a shuffled list of albums in place: one whose
+// album is in the queue joins it at its track's place, an album not yet
+// there lands whole between two albums within items[first:end], at random.
+func (q *Queue) growAlbums(fresh []Item, first, end int) {
+	var order []string
+	groups := map[string][]Item{}
+	for _, it := range fresh {
+		k := albumKey(it)
+		if groups[k] == nil {
+			order = append(order, k)
+		}
+		groups[k] = append(groups[k], it)
+	}
+	insertRun := func(at int, run []Item) {
+		q.items = insertAt(q.items, at, run...)
+		if at <= q.cur {
+			q.cur += len(run)
+		}
+		if at <= end {
+			end += len(run)
+		}
+	}
+	for _, k := range order {
+		run := groups[k]
+		slices.SortStableFunc(run, trackOrder)
+		var members []int
+		for i, it := range q.items {
+			if albumKey(it) == k && !it.Added && !it.Next {
+				members = append(members, i)
+			}
+		}
+		if len(members) == 0 {
+			var bounds []int
+			for p := first; p <= min(end, len(q.items)); p++ {
+				if p == 0 || p == len(q.items) || albumKey(q.items[p-1]) != albumKey(q.items[p]) {
+					bounds = append(bounds, p)
+				}
+			}
+			at := end
+			if len(bounds) > 0 {
+				at = bounds[rand.IntN(len(bounds))]
+			}
+			insertRun(at, run)
+			continue
+		}
+		for _, it := range run {
+			at := members[len(members)-1] + 1
+			for _, i := range members {
+				if trackOrder(it, q.items[i]) < 0 {
+					at = i
+					break
+				}
+			}
+			insertRun(at, []Item{it})
+			for j := range members {
+				if members[j] >= at {
+					members[j]++
+				}
+			}
+			members = append(members, at)
+			slices.Sort(members)
+		}
+	}
+}
+
 // shuffleAlbums orders whole albums randomly, the current item's album
 // first, with the current item staying current where it is in its album.
 func (q *Queue) shuffleAlbums(curUID uint64) {
 	at := map[string]int{}
 	var albums [][]Item
 	for _, it := range q.items {
-		key := it.Track.Library + "\x00" + it.Track.AlbumID
-		if it.Track.AlbumID == "" || it.Track.Album == source.UnknownAlbum {
-			key = fmt.Sprint(it.UID)
-		}
+		key := albumKey(it)
 		i, ok := at[key]
 		if !ok {
 			i = len(albums)
@@ -713,9 +793,7 @@ func (q *Queue) shuffleAlbums(curUID uint64) {
 	rand.Shuffle(len(albums), func(i, j int) { albums[i], albums[j] = albums[j], albums[i] })
 	q.items = q.items[:0]
 	for _, album := range albums {
-		slices.SortStableFunc(album, func(a, b Item) int {
-			return cmp.Or(cmp.Compare(a.Track.DiscNo, b.Track.DiscNo), cmp.Compare(a.Track.TrackNo, b.Track.TrackNo))
-		})
+		slices.SortStableFunc(album, trackOrder)
 		if slices.ContainsFunc(album, func(it Item) bool { return it.UID == curUID }) {
 			q.items = append(album, q.items...)
 		} else {

@@ -152,9 +152,9 @@ func runDaemon() error {
 		},
 		Resolver: libs,
 		Publish:  bus.Publish,
-		Continue: continueQueue(libs, prefs),
+		Continue: continueQueue(libs),
 		Refeed: func(ctx context.Context, o player.Origin) (player.Feed, error) {
-			sh, err := libs.PickSource(ctx, o.Kind, o.ID, prefs.Get().Picks())
+			sh, err := libs.PickSource(ctx, o.Kind, o.ID, o.Albums)
 			if err == nil && sh.Feed == nil {
 				err = fmt.Errorf("%s is no longer a shuffle over whole libraries", o.Kind)
 			}
@@ -256,12 +256,11 @@ const continueTracks = 5
 // continueQueue picks what continues the queue when it runs out:
 // continueTracks tracks like the session (seeds), else a shuffle over all
 // libraries, none already queued.
-func continueQueue(libs *library.Manager, prefs *settings.Store) func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
+func continueQueue(libs *library.Manager) func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
 	lists := &playlistIndex{libs: libs}
 	return func(ctx context.Context, mode string, seeds []source.Track, queued map[source.Ref]bool) ([]source.Track, error) {
-		cur := prefs.Get()
 		if mode == player.ContinueSimilar {
-			if ts := pickSimilar(ctx, libs, lists, cur, seeds, queued); len(ts) > 0 {
+			if ts := pickSimilar(ctx, libs, lists, seeds, queued); len(ts) > 0 {
 				return ts, nil
 			}
 		}
@@ -288,7 +287,7 @@ const (
 	similarTimeout = 20 * time.Second
 )
 
-func pickSimilar(ctx context.Context, libs *library.Manager, lists *playlistIndex, cur settings.Settings, seeds []source.Track, queued map[source.Ref]bool) []source.Track {
+func pickSimilar(ctx context.Context, libs *library.Manager, lists *playlistIndex, seeds []source.Track, queued map[source.Ref]bool) []source.Track {
 	ctx, cancel := context.WithTimeout(ctx, similarTimeout)
 	defer cancel()
 	all, err := libs.Store().Libraries(ctx)
@@ -312,7 +311,6 @@ func pickSimilar(ctx context.Context, libs *library.Manager, lists *playlistInde
 		Server:        serverSimilar(libs),
 		ServerTimeout: similarServerTimeout,
 		Recent:        recentPlays(ctx),
-		Profile:       similar.Profile(cur.SimilarTracks),
 	}
 	return similar.Pick(ctx, in, continueTracks)
 }

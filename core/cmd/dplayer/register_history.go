@@ -37,16 +37,11 @@ func init() {
 				<-d.Ctx.Done()
 				s.Close()
 			}()
-			changed := make(chan struct{}, 1)
-			go prune(d, s, changed)
 			scanned := make(chan struct{}, 1)
 			scanned <- struct{}{}
 			go followMoves(d, s, scanned)
 			d.Bus.On(d.Ctx, func(topic string, data any) {
 				switch topic {
-				case ipc.TopicSettings:
-					poke(changed)
-					return
 				case library.TopicLibraries:
 					// A scan or a change on disk may have merged albums.
 					if ev, _ := data.(map[string]any); ev["type"] == "scanDone" || ev["type"] == "indexChanged" {
@@ -60,7 +55,7 @@ func init() {
 					return
 				}
 				d.Bus.Publish(history.Topic, map[string]any{"type": "played", "track": ev.Track, "playedAt": ev.PlayedAt})
-			}, ipc.TopicSettings, player.TopicPlayed, library.TopicLibraries)
+			}, player.TopicPlayed, library.TopicLibraries)
 			return nil
 		},
 	})
@@ -83,32 +78,6 @@ func followMoves(d *daemon, s *history.Store, scanned <-chan struct{}) {
 		case <-scanned:
 			if err := s.FollowMoves(d.Ctx); err != nil && d.Ctx.Err() == nil {
 				log.Warnf("history: follow merged albums: %v", err)
-			}
-		}
-	}
-}
-
-// prune keeps the history to the configured months: at start, daily and
-// when the setting changes.
-func prune(d *daemon, s *history.Store, changed <-chan struct{}) {
-	t := time.NewTicker(24 * time.Hour)
-	defer t.Stop()
-	for {
-		months := d.Settings.Get().HistoryMonths
-		if err := s.Prune(d.Ctx, months); err != nil {
-			log.Warnf("history prune: %v", err)
-		}
-	wait:
-		for {
-			select {
-			case <-d.Ctx.Done():
-				return
-			case <-t.C:
-				break wait
-			case <-changed:
-				if d.Settings.Get().HistoryMonths != months {
-					break wait
-				}
 			}
 		}
 	}

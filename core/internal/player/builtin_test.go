@@ -238,9 +238,15 @@ func TestBuiltinStopsAfterAnEntryOnlyMPVPlays(t *testing.T) {
 	}, 3*time.Second, 20*time.Millisecond, "playback went on past the entry")
 }
 
-// A feed started with shuffle by album keeps each album together and in
-// track order.
+// A feed of albums keeps each album together and in track order; a feed of
+// tracks mixes them.
 func TestPlayFeedShufflesByAlbum(t *testing.T) {
+	for _, albums := range []bool{true, false} {
+		t.Run(fmt.Sprint("albums ", albums), func(t *testing.T) { feedShuffles(t, albums) })
+	}
+}
+
+func feedShuffles(t *testing.T, albums bool) {
 	useNull(t)
 	dir := t.TempDir()
 	wav := filepath.Join(dir, "a.wav")
@@ -254,18 +260,20 @@ func TestPlayFeedShufflesByAlbum(t *testing.T) {
 			batch = append(batch, source.Track{Library: "l", ID: id, Title: id, AlbumID: album, Album: album, TrackNo: no})
 		}
 	}
-	opts := DefaultOptions()
-	opts.ShuffleAlbums = true
 	p := New(Config{Binary: filepath.Join(dir, "no-mpv"), Socket: filepath.Join(dir, "mpv.sock"), Resolver: res,
-		Options: opts, Publish: func(string, any) {}})
+		Options: DefaultOptions(), Publish: func(string, any) {}})
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	run(t, ctx, p)
 
-	require.NoError(t, p.PlayFeed(ctx, &fakeFeed{batches: [][]source.Track{batch}}, Origin{Kind: "tracks"}))
+	require.NoError(t, p.PlayFeed(ctx, &fakeFeed{batches: [][]source.Track{batch}}, Origin{Kind: "tracks", Albums: albums}))
 	q, err := p.Queue(ctx)
 	require.NoError(t, err)
 	require.Len(t, q.Items, 9)
+	if !albums {
+		assert.False(t, byAlbum(q.Items), "tracks are mixed")
+		return
+	}
 	for i := 0; i < 9; i += 3 {
 		album := q.Items[i].Track.AlbumID
 		for j := 0; j < 3; j++ {

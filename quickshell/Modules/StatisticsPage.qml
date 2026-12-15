@@ -659,5 +659,18 @@ DFlickable {
                 }
             }
         }
+
+        DButton {
+            objectName: "statsDelete"
+            text: I18n.tr("Delete local data", "button on the statistics page that deletes plays and history")
+            backgroundColor: Theme.secondaryContainer
+            textColor: Theme.onSecondaryContainer
+            onClicked: deleteDialog.opened = true
+        }
+    }
+
+    ListeningDataDialog {
+        id: deleteDialog
+        host: root
     }
 }

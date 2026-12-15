@@ -25,16 +25,10 @@ Singleton {
             },
             // "off" | "random" | "similar"
             "autoContinue": "off",
-            // "close" | "balanced" | "adventurous"
-            "similarTracks": "balanced",
-            // "tracks" | "albums"
-            "shuffleMode": "tracks",
             "crossfade": {
                 "enabled": false,
                 "seconds": 5
             },
-            // months of play history kept, 0 keeps it forever
-            "historyMonths": 12,
             "discordPresence": false,
             // templates for the Discord card's two lines and the logo's hover text
             "discordDetails": "%title%",
@@ -148,10 +142,7 @@ Singleton {
             return;
         case "speed":
         case "autoContinue":
-        case "similarTracks":
-        case "shuffleMode":
         case "crossfade":
-        case "historyMonths":
         case "discordPresence":
         case "discordDetails":
         case "discordState":
@@ -609,10 +600,7 @@ Singleton {
             "speed": s.speed ?? 1,
             "equalizer": s.equalizer ?? settings.equalizer,
             "autoContinue": s.autoContinue ?? "off",
-            "similarTracks": s.similarTracks ?? "balanced",
-            "shuffleMode": s.shuffleMode ?? "tracks",
             "crossfade": s.crossfade ?? settings.crossfade,
-            "historyMonths": s.historyMonths ?? 12,
             "discordPresence": s.discordPresence === true,
             "discordDetails": s.discordDetails ?? settings.discordDetails,
             "discordState": s.discordState ?? settings.discordState,

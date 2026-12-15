@@ -44,9 +44,9 @@ func RegisterPlayer(r *Registry, d *Deps) {
 	})
 	r.Group("player", func(ctx context.Context, w *ConnWriter, req Request) { handlePlayer(ctx, w, req, *d) },
 		MethodSpec{Name: "player.status", Desc: "Playback state, position, volume, modes and current track", Read: true},
-		MethodSpec{Name: "player.play", Desc: "Replace the queue and play; with nothing given, resume. Files in paths whose tags can't be read are left out; the reply's skipped counts them", Params: []ParamSpec{Opt("tracks", tracksDesc), Opt("paths", pathsDesc), Opt("album", albumDesc), Opt("playlist", "library:playlistId, a server playlist"), Opt("library", listDesc), Opt("sort", "with library"), Opt("artist", "with library"), Opt("favorites", "true: every favorite track"), Opt("index", "queue index (with library or favorites: list row) to start at"), Opt("shuffle", "true: shuffle these tracks; otherwise they play in order with shuffle off"), Opt("origin", "{kind,library,id,name}: what the UI is playing (playlist, favorites, …)")}},
+		MethodSpec{Name: "player.play", Desc: "Replace the queue and play; with nothing given, resume. Files in paths whose tags can't be read are left out; the reply's skipped counts them", Params: []ParamSpec{Opt("tracks", tracksDesc), Opt("paths", pathsDesc), Opt("album", albumDesc), Opt("playlist", "library:playlistId, a server playlist"), Opt("library", listDesc), Opt("sort", "with library"), Opt("artist", "with library"), Opt("favorites", "true: every favorite track"), Opt("index", "queue index (with library or favorites: list row) to start at"), Opt("shuffle", "true: shuffle these tracks; otherwise they play in order with shuffle off"), Opt("origin", "{kind,library,id,name,albums}: what the UI is playing (playlist, favorites, …); albums true when it is a list of albums, which shuffle orders by album")}},
 		MethodSpec{Name: "player.resume", Desc: "Play the saved queue from the saved position"},
-		MethodSpec{Name: "player.shuffleFrom", Desc: "Replace the queue with shuffled tracks and play", Params: []ParamSpec{Req("from", "tracks|favorites|library|playlist"), Opt("name", "library or playlist name (or id)"), Opt("play", "false: fill the queue and stay paused"), Opt("stage", "true: fill the queue and load nothing until Play")}},
+		MethodSpec{Name: "player.shuffleFrom", Desc: "Replace the queue with shuffled tracks and play", Params: []ParamSpec{Req("from", "tracks|favorites|library|playlist"), Opt("name", "library or playlist name (or id)"), Opt("play", "false: fill the queue and stay paused"), Opt("stage", "true: fill the queue and load nothing until Play"), Opt("albums", "true: shuffle the order of the albums and keep each album in track order")}},
 		MethodSpec{Name: "player.shuffle", Desc: "Shuffle the queue, or restore its order", Params: []ParamSpec{Req("on", "true|false")}},
 		MethodSpec{Name: "player.repeat", Desc: "Set the repeat mode", Params: []ParamSpec{Req("mode", "off|all|one")}},
 		MethodSpec{Name: "player.pause", Desc: "Pause"},
@@ -110,7 +110,7 @@ func originParam(p map[string]any) (player.Origin, bool, error) {
 	if !originKinds[kind] {
 		return player.Origin{}, false, fmt.Errorf("origin kind %q is unknown", kind)
 	}
-	return player.Origin{Kind: kind, Library: Str(o, "library"), ID: Str(o, "id"), Name: source.Clean(Str(o, "name"))}, true, nil
+	return player.Origin{Kind: kind, Library: Str(o, "library"), ID: Str(o, "id"), Name: source.Clean(Str(o, "name")), Albums: params.BoolLoose(o, "albums")}, true, nil
 }
 
 func listFrom(ctx context.Context, p map[string]any, deps Deps, index int) ([]source.Track, player.Origin, int, error) {
@@ -278,7 +278,7 @@ func handlePlayer(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	case "player.resume":
 		err = pl.Resume(ctx)
 	case "player.shuffleFrom":
-		sh, serr := deps.Libraries.PickSource(ctx, Str(p, "from"), Str(p, "name"), deps.Settings.Get().Picks())
+		sh, serr := deps.Libraries.PickSource(ctx, Str(p, "from"), Str(p, "name"), params.BoolLoose(p, "albums"))
 		if serr != nil {
 			err = serr
 			break

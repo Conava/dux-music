@@ -13,28 +13,9 @@ SettingsPage {
     readonly property var settings: PlayerService.settings
     readonly property var replayGainModes: ["off", "track", "album"]
     readonly property var continueModes: ["off", "random", "similar"]
-    readonly property var similarModes: ["close", "balanced", "adventurous"]
-    readonly property var shuffleModes: ["tracks", "albums"]
-    readonly property var historyOptionMonths: [1, 3, 6, 12, 60, 0]
-
-    // 0 is Forever; any other stored value shows the closest listed number of months
-    function nearestHistoryMonths(months) {
-        if (months <= 0)
-            return 0;
-        let best = historyOptionMonths[0];
-        for (const m of historyOptionMonths) {
-            if (m > 0 && Math.abs(m - months) < Math.abs(best - months))
-                best = m;
-        }
-        return best;
-    }
-
-    readonly property var speeds: PlayerMetrics.playbackSpeeds
     readonly property string ffmpegNote: I18n.tr("Requires ffmpeg to measure the silence.", "why the skip silence setting is unavailable")
     readonly property string mpvNote: I18n.tr("Requires mpv.", "why a playback setting is unavailable")
     readonly property bool eqUsable: SettingsService.canRoute && settings.equalizer.enabled
-    // the daemon's queue-end mode, or the Continue playing switch on the queue, keeps filling the queue
-    readonly property bool refillsSimilar: root.settings.autoContinue === "similar" || (root.settings.autoContinue === "off" && PlayerService.continuing)
 
     SettingsCard {
         title: I18n.tr("Transitions", "playback settings section label")
@@ -229,20 +210,7 @@ SettingsPage {
     }
 
     SettingsCard {
-        title: I18n.tr("Speed and queue", "playback settings section label")
-
-        SettingsButtonGroupRow {
-            text: I18n.tr("Playback speed", "now playing button")
-            keywords: "tempo"
-            description: SettingsService.canChangeSpeed ? "" : root.mpvNote
-            enabled: SettingsService.canChangeSpeed
-            model: root.speeds.map(s => I18n.tr("%1×", "playback speed option").arg(s))
-            currentIndex: root.speeds.indexOf(PlayerService.effectiveSpeed)
-            onSelectionChanged: (index, selected) => {
-                if (selected)
-                    PlayerService.setSetting("speed", root.speeds[index]);
-            }
-        }
+        title: I18n.tr("Queue", "playback settings section label")
 
         SettingsButtonGroupRow {
             text: I18n.tr("When the queue ends", "playback setting")
@@ -253,55 +221,6 @@ SettingsPage {
             onSelectionChanged: (index, selected) => {
                 if (selected)
                     PlayerService.setSetting("autoContinue", root.continueModes[index]);
-            }
-        }
-
-        SettingsButtonGroupRow {
-            text: I18n.tr("Similar tracks", "playback setting")
-            keywords: "continue autoplay variety"
-            description: root.refillsSimilar ? I18n.tr("How close picks stay to this session.", "playback setting description") : I18n.tr("Choose Similar first.", "why the similar tracks setting is off")
-            enabled: root.refillsSimilar
-            model: [I18n.tr("Familiar", "similar tracks option"), I18n.tr("Balanced", "similar tracks option"), I18n.tr("Adventurous", "similar tracks option")]
-            currentIndex: root.similarModes.indexOf(root.settings.similarTracks)
-            onSelectionChanged: (index, selected) => {
-                if (selected)
-                    PlayerService.setSetting("similarTracks", root.similarModes[index]);
-            }
-        }
-
-        SettingsButtonGroupRow {
-            text: I18n.tr("Shuffle by", "playback setting")
-            keywords: "random album"
-            description: I18n.tr("Albums mixes the order of whole albums instead of single tracks.", "playback setting description")
-            model: [I18n.tr("Tracks", "navigation destination"), I18n.tr("Albums", "navigation destination")]
-            currentIndex: root.shuffleModes.indexOf(root.settings.shuffleMode)
-            onSelectionChanged: (index, selected) => {
-                if (selected)
-                    PlayerService.setSetting("shuffleMode", root.shuffleModes[index]);
-            }
-        }
-    }
-
-    SettingsCard {
-        title: I18n.tr("History", "navigation destination")
-
-        SettingsRow {
-            title: I18n.tr("Keep play history", "playback setting")
-            keywords: "history plays forget delete"
-
-            DDropdown {
-                id: historyDropdown
-                dropdownWidth: SettingsMetrics.dropdownWidth
-                options: [I18n.tr("1 month", "play history duration"), I18n.tr("3 months", "play history duration"), I18n.tr("6 months", "play history duration"), I18n.tr("1 year", "play history duration"), I18n.tr("5 years", "play history duration"), I18n.tr("Forever", "play history duration")]
-                // DDropdown's currentValue is a string
-                optionValues: root.historyOptionMonths.map(m => String(m))
-                onValueChanged: value => SettingsService.setSetting("historyMonths", parseInt(value))
-            }
-
-            Binding {
-                target: historyDropdown
-                property: "currentValue"
-                value: String(root.nearestHistoryMonths(SettingsService.settings.historyMonths))
             }
         }
     }

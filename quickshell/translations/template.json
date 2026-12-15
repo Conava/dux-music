@@ -553,13 +553,6 @@
     "comment": ""
   },
   {
-    "term": "1 month",
-    "translation": "",
-    "context": "play history duration",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "1 more track",
     "translation": "",
     "context": "list overflow, singular",
@@ -612,34 +605,6 @@
     "term": "1 up next",
     "translation": "",
     "context": "queue: one track after the current one",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "1 year",
-    "translation": "",
-    "context": "play history duration",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "3 months",
-    "translation": "",
-    "context": "play history duration",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "5 years",
-    "translation": "",
-    "context": "play history duration",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "6 months",
-    "translation": "",
-    "context": "play history duration",
     "reference": "",
     "comment": ""
   },
@@ -994,13 +959,6 @@
     "comment": ""
   },
   {
-    "term": "Adventurous",
-    "translation": "",
-    "context": "similar tracks option",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Album",
     "translation": "",
     "context": "an album: page label, list column, ReplayGain mode | kind of item, in an accessible name | kind of the top search result",
@@ -1046,13 +1004,6 @@
     "term": "Albums",
     "translation": "",
     "context": "navigation destination",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Albums mixes the order of whole albums instead of single tracks.",
-    "translation": "",
-    "context": "playback setting description",
     "reference": "",
     "comment": ""
   },
@@ -1428,13 +1379,6 @@
     "comment": ""
   },
   {
-    "term": "Balanced",
-    "translation": "",
-    "context": "similar tracks option",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Bands",
     "translation": "",
     "context": "equalizer setting",
@@ -1680,13 +1624,6 @@
     "comment": ""
   },
   {
-    "term": "Choose Similar first.",
-    "translation": "",
-    "context": "why the similar tracks setting is off",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Choose a folder.",
     "translation": "",
     "context": "save rule dialog, why add is disabled",
@@ -1788,20 +1725,6 @@
     "term": "Clear filters",
     "translation": "",
     "context": "browse empty state action",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Clear history",
-    "translation": "",
-    "context": "history page action",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Clear history?",
-    "translation": "",
-    "context": "clear history confirmation title",
     "reference": "",
     "comment": ""
   },
@@ -2823,7 +2746,7 @@
   {
     "term": "Delete",
     "translation": "",
-    "context": "confirm button that deletes an item",
+    "context": "button that deletes something | confirm button that deletes an item",
     "reference": "",
     "comment": ""
   },
@@ -2831,6 +2754,20 @@
     "term": "Delete and exclude",
     "translation": "",
     "context": "dialog button that deletes a downloaded track and keeps rules from downloading it",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Delete local data",
+    "translation": "",
+    "context": "button on the statistics page that deletes plays and history",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Delete local data?",
+    "translation": "",
+    "context": "delete plays and history confirmation title",
     "reference": "",
     "comment": ""
   },
@@ -2866,6 +2803,13 @@
     "term": "Deletes downloaded tracks. Rules are kept.",
     "translation": "",
     "context": "offline clear action description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Deletes plays, history and play counts on this device. Favorites, ratings and server play counts stay.",
+    "translation": "",
+    "context": "delete plays and history confirmation",
     "reference": "",
     "comment": ""
   },
@@ -3297,7 +3241,7 @@
     "comment": ""
   },
   {
-    "term": "Equalizer, crossfade, speed",
+    "term": "Equalizer and crossfade",
     "translation": "",
     "context": "settings sidebar tab hint",
     "reference": "",
@@ -3405,13 +3349,6 @@
     "term": "Fallback for online streams",
     "translation": "",
     "context": "about page: what yt-dlp is used for",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Familiar",
-    "translation": "",
-    "context": "similar tracks option",
     "reference": "",
     "comment": ""
   },
@@ -3685,13 +3622,6 @@
     "term": "Foreground",
     "translation": "",
     "context": "opacity slider",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Forever",
-    "translation": "",
-    "context": "play history duration",
     "reference": "",
     "comment": ""
   },
@@ -4011,13 +3941,6 @@
     "comment": ""
   },
   {
-    "term": "How close picks stay to this session.",
-    "translation": "",
-    "context": "playback setting description",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Icon",
     "translation": "",
     "context": "custom page option: the icon in the navigation",
@@ -4287,13 +4210,6 @@
     "term": "Keep on this device",
     "translation": "",
     "context": "toggle that caches an item's tracks for offline play",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Keep play history",
-    "translation": "",
-    "context": "playback setting",
     "reference": "",
     "comment": ""
   },
@@ -5901,13 +5817,6 @@
     "comment": ""
   },
   {
-    "term": "Play counts are reset. Favorites and ratings are kept.",
-    "translation": "",
-    "context": "clear history confirmation",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Play next",
     "translation": "",
     "context": "track row action",
@@ -6239,7 +6148,7 @@
   {
     "term": "Queue",
     "translation": "",
-    "context": "Queue | the play queue: panel, toggle",
+    "context": "Queue | playback settings section label | the play queue: panel, toggle",
     "reference": "",
     "comment": ""
   },
@@ -7511,13 +7420,6 @@
     "comment": ""
   },
   {
-    "term": "Shuffle by",
-    "translation": "",
-    "context": "playback setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Side by side",
     "translation": "",
     "context": "album page layout option",
@@ -7626,13 +7528,6 @@
     "term": "Similar picks tracks by the artists, genres and playlists of this session.",
     "translation": "",
     "context": "playback setting description",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Similar tracks",
-    "translation": "",
-    "context": "playback setting",
     "reference": "",
     "comment": ""
   },
@@ -7836,13 +7731,6 @@
     "term": "Spacious",
     "translation": "",
     "context": "density option",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Speed and queue",
-    "translation": "",
-    "context": "playback settings section label",
     "reference": "",
     "comment": ""
   },

@@ -25,7 +25,7 @@ func TestAlbumFeedPlaysEachAlbumWholeOnce(t *testing.T) {
 		"y": {{ID: "y1", AlbumID: "y"}},
 	}
 	feed := listFeed{{ID: "x2", AlbumID: "x"}, {ID: "x3", AlbumID: "x"}, {ID: "s"}, {ID: "y1", AlbumID: "y"}, {ID: "x1", AlbumID: "x"}}
-	f := Picks{Albums: true}.Apply(&feed, func(_ context.Context, t source.Track) ([]source.Track, error) {
+	f := ByAlbum(&feed, func(_ context.Context, t source.Track) ([]source.Track, error) {
 		return albums[t.AlbumID], nil
 	})
 	got, err := f.Next(context.Background(), 100)

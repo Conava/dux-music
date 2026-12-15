@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, fold, naturalCompare, searchScore, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists };")();
+const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, fold, naturalCompare, searchScore, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, albumSample };")();
 
 function apply(list, edit) {
     const out = list.slice();
@@ -375,4 +375,26 @@ assert.deepStrictEqual(C.contextOf({ "kind": "radio", "id": "v1", "name": "Song"
         assert.strictEqual(got, want, kind + " " + JSON.stringify(item) + " " + counts);
         assert.strictEqual(C.coverSheets(got), sheets, want);
     }
+}
+
+// A list of albums too long for the queue keeps whole albums, drawn at random from all of them
+{
+    const list = [];
+    for (let a = 0; a < 100; a++)
+        for (let n = 1; n <= 10; n++)
+            list.push({ id: "a" + a + "-" + n, albumId: "l:a" + a, trackNo: n });
+    const reached = new Set();
+    for (let round = 0; round < 30; round++) {
+        const got = C.albumSample(list, 250);
+        assert.strictEqual(got.length, 250, "fills the cap with whole albums");
+        const byAlbum = {};
+        for (const t of got)
+            (byAlbum[t.albumId] = byAlbum[t.albumId] ?? []).push(t.trackNo);
+        for (const nos of Object.values(byAlbum))
+            assert.deepStrictEqual(nos, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "an album is whole and in order");
+        assert.deepStrictEqual(got.map(t => list.indexOf(t)), got.map(t => list.indexOf(t)).sort((x, y) => x - y), "list order");
+        Object.keys(byAlbum).forEach(k => reached.add(k));
+    }
+    assert.ok(reached.size > 50, "the later albums are reached too: " + reached.size);
+    assert.strictEqual(C.albumSample(list.slice(0, 20), 250).length, 20, "a short list stays whole");
 }

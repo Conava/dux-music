@@ -1,6 +1,6 @@
 # The Statistics page against real and seeded plays: one real counted play, then copies of its row on earlier days.
 # The page's totals match history.stats per range, the 30 days range takes in the older seeds and stops before the one
-# 40 days back, the bars row holds a bar per day, the first top artist opens its page, and clearing the history shows
+# 40 days back, the bars row holds a bar per day, the first top artist opens its page, and deleting the listening data from its button (with the confirmation) shows
 # the empty state. Shots (dark, light, compact) go to out/.
 failed=0
 fact() { echo "$*" >>"$W/out/facts.txt"; }
@@ -11,6 +11,8 @@ fail() {
 expect() { # NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then fact "ok   $1: $2"; else fail "$1: wanted '$3', got '$2'"; fi
 }
+page_empty() { [ -z "$(ask rect statsPlays)" ]; }
+zero_plays() { [ "$(plays 30)" = 0 ]; }
 plays() { rpc history.stats "{\"days\":$1}" | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["result"]["plays"])'; }
 shown() { ask objectText statsPlays | tr -dc '0-9'; }
 resize() {
@@ -124,8 +126,19 @@ resize 1600 1000
 # clearing the history empties the page
 go stats
 settle 1
-rpc history.clear '{}' >/dev/null
-sleep 2
+expect "the delete button shows" "$([ -n "$(ask rect statsDelete)" ] && echo shown)" shown
+clickrect statsDelete
+settle 1
+shot stats-delete-dialog
+look light m3e
+settle 1
+shot stats-delete-dialog-light
+look dark m3e
+settle 1
+
+clicknamed Delete
+wait_until "the data to go" 10 zero_plays
+wait_until "the page to empty" 10 page_empty
 expect "after clearing: the totals are gone" "$(ask rect statsPlays)" ""
 expect "after clearing: history.stats is empty" "$(plays 30)" 0
 shot stats-empty
