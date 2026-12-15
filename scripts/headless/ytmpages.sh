@@ -3,8 +3,11 @@
 # and Subscribe reaches the service, All songs lists every song once in both sorts and Play queues them all, a page
 # that is leaving never reads the next route's id as its own kind, a pinned library page starts with the default
 # sections and keeps a removed, moved and added section across a window restart, and Sync favorites off drops the
-# library's likes from Favorites at once and keeps a new heart off the service until it is on again. Needs YTM=1; run
-# it with both backends (DPLAYER_BACKEND=builtin).
+# library's likes from Favorites at once and keeps a new heart off the service until it is on again, and each service
+# shelf's title on Home opens its page with everything the service offers (Discover reads the rest of its mix through
+# the continuation), Back returns to Home at the offset it was left at, and the page leaves with its library. The fake
+# runs as the bigger account (its "more" file), so every shelf has more items than Home shows. Needs YTM=1; run it
+# with both backends (DPLAYER_BACKEND=builtin).
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -49,6 +52,7 @@ restart_window() {
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 hyprctl dispatch "hl.dsp.window.resize({x=1600,y=1000})" >/dev/null
 settle 2
+touch "$W/ytm/more"
 ticket=$(rpc libraries.importSession '{"kind":"ytmusic","cookies":"SAPISID=headless; SID=x"}' | jsonq 'd["ticket"]')
 rpc libraries.add "{\"kind\":\"ytmusic\",\"name\":\"\",\"session\":\"$ticket\"}" >/dev/null
 wait_until "the library to be added" 30 has_library
@@ -178,6 +182,59 @@ fact "no page read another kind's id" "$(ytstate 'd["misreads"]')" "[]"
 save_ui_log
 fact "no catalog read failed" "$(grep -c '\] catalog\.' "$W/out/ui.log")" 0
 
+# 3c. the service shelves' pages: each title on Home opens a page with everything the service offers for the shelf (more
+# than the 12 tiles of a Home row), Discover's rest through the mix's continuation, and Back returns to Home at the
+# offset it was left at. Three tall grids make Home scroll.
+near() { awk "BEGIN { d = $1 - $2; exit !(d < 2 && d > -2) }"; }
+offset() { ask offset | tr -d '\n'; }
+offset_is() { near "$(offset)" "$1"; }
+svc() { echo "{\"id\":\"$1\",\"type\":\"serviceShelf\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"shelf\":\"$1\",\"layout\":\"grid\",\"size\":\"l\"}}"; }
+ui surface home "{\"zones\":{\"shelves\":[$(svc new-from-artists),$(svc mixes),$(svc discover)]}}"
+go home
+settle 2
+shelves_filled() { [ "$(ask shelves | awk '$1 == "serviceShelf" && $3 > 0' | wc -l)" = 3 ]; }
+wait_until "the three service shelves" 60 shelves_filled
+read -r wx wy < <(winat)
+pointer m "$((wx + 800))" "$((wy + 500))"
+# see_all TITLE: wheels Home until the shelf's title link shows, notes the offset in $left, then clicks the link
+see_all() {
+    for _ in $(seq 1 40); do
+        read -r _ sy _ sh < <(ask namedAll "$1, see all" | head -1)
+        [ -n "$sy" ] && [ "$sy" -gt 120 ] && [ $((sy + sh)) -lt 880 ] && break
+        pointer w 3
+        settle 1 150
+    done
+    left=$(offset)
+    clicknamed "$1, see all"
+}
+page_ready() { [ "$(propq ServiceShelfPage entries 'len(d[0])')" = "$1" ] && [ "$(ask props ServiceShelfPage cursor)" = '[""]' ] && [ "$(ask props ServiceShelfPage loading)" = '[false]' ]; }
+shelf_rpc() { rpc catalog.homeShelf "{\"library\":\"$lib\",\"id\":\"$1\"${2:+,\"cursor\":\"$2\"}}"; }
+for entry in "New from followed artists|new-from-artists" "Mixes for you|mixes" "Discover|discover"; do
+    title=${entry%|*}
+    id=${entry#*|}
+    first=$(shelf_rpc "$id")
+    want=$(jsonq 'len(d["items"])' <<<"$first")
+    cursor=$(jsonq 'd.get("cursor", "")' <<<"$first")
+    fact "$title has more than a Home row shows" "$([ "$want" -gt 12 ] || [ -n "$cursor" ] && echo yes || echo no)" yes
+    if [ -n "$cursor" ]; then
+        while [ -n "$cursor" ]; do
+            more=$(shelf_rpc "$id" "$cursor")
+            want=$((want + $(jsonq 'len(d["items"])' <<<"$more")))
+            cursor=$(jsonq 'd.get("cursor", "")' <<<"$more")
+        done
+    fi
+    see_all "$title"
+    wait_until "the $title page" 15 ask_is "serviceShelf/$lib/$id" route
+    wait_until "everything the service offers for $title" 30 page_ready "$want"
+    fact "$title: every item once" "$(propq ServiceShelfPage entries 'len({e["item"]["id"] for e in d[0]}) == len(d[0])')" True
+    fact "$title: the page holds more than a Home row" "$([ "$want" -gt 12 ] && echo yes || echo no)" yes
+    shot "shelf-$id"
+    ui back
+    wait_until "Home after $title" 15 ask_is "home/" route
+    wait_until "Home at the offset $title left it at" 10 offset_is "$left"
+done
+ui resetSurface home
+
 # 4. the library page pinned: default sections; a removed, moved and added section survive a window restart
 sections() { propq LibraryHomePage listed '[s["type"] for s in d[0]]'; }
 sections_are() { [ "$(sections)" = "$1" ]; }
@@ -269,4 +326,12 @@ wait_until "the heart at the service" 60 state_is '"headless202" in d["liked"]'
 wait_until "the service's likes back in Favorites" 60 fav_rows_are "['headless201', 'headless202', 'headless301']"
 shot favorites-sync-on
 fact "no Couldn't load toast in the restarted window" "$(load_toasts)" 0
+
+# 6. a service shelf's page leaves with its library
+ui open serviceShelf "$lib/mixes"
+wait_until "the Mixes for you page" 15 ask_is "serviceShelf/$lib/mixes" route
+rpc libraries.remove "{\"library\":\"$lib\"}" >/dev/null
+off_shelf_page() { case "$(ask route)" in serviceShelf/*) return 1 ;; esac; }
+wait_until "the page to leave with its library" 15 off_shelf_page
+shot shelf-page-gone
 [ "$failed" = 0 ]

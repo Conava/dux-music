@@ -144,22 +144,38 @@ settle 1
 fact "Music folder card found" "$([ "$(ask press "Music folder" -1)" -ge 1 ] && echo 1)" 1
 settle 0.5 150
 fact "the folder step has a name" "$(ask shown "Name (optional)")" 1
+fact "the folder step has Browse" "$(ask shown "Browse…")" 1
+fact "Include subfolders is on by default" "$(ask toggleOn "Include subfolders")" 1
+fact "no folder is listed before one is added" "$(ask shown "Folders in this library")" 0
+shot library-add-empty
 testfolder="$W/music"
 wtype "$W/nope"
 wtype -k Return
 settle 0.7 150
-fact "Enter in the path field keeps the dialog open" "$(ask shown "Add folder")" 1
+fact "Enter in the path field keeps the dialog open" "$(ask shown "Add this folder")" 1
 fact "the typed folder is listed" "$(ask shown "$W/nope")" 1
+# the picker fills the field and adds nothing
+ask press "Browse…" 0 >/dev/null
+settle 1.5
+shot library-add-picker
+wtype -M ctrl -k l -m ctrl
 wtype "$testfolder"
 wtype -k Return
+settle 1
+wtype -k Return
+settle 1.5
+fact "Browse fills the field" "$(ask shown "$testfolder")" 1
+fact "Browse adds no folder" "$(ask shown "Folders in this library")" 1
+fact "the list still has one folder" "$(ask shown "$W/nope")" 1
+fact "Add this folder found" "$(ask press "Add this folder" 0)" 1
 settle 0.7 150
-fact "a second Enter adds a second folder" "$(ask shown "$testfolder")" 1
+fact "Add this folder lists the field's folder" "$(ask shown "$testfolder")" 1
 shot library-add-folders
 refusal() { [ "$(ask shown "$1")" -ge 1 ] && echo 1; }
 ask press Add -1 >/dev/null
 until_one refusal "Folder not found: $W/nope"
 fact "a missing folder is named" "$(refusal "Folder not found: $W/nope")" 1
-fact "the dialog stays open after a refusal" "$(ask shown "Add folder")" 1
+fact "the dialog stays open after a refusal" "$(ask shown "Add this folder")" 1
 shot library-add-refused
 ask press "Remove folder" 0 >/dev/null
 settle 0.7 150
@@ -170,7 +186,7 @@ fact "a folder of another library is named" "$(refusal "Already in Test")" 1
 shot library-add-in-library
 wtype -k Escape
 settle 1
-fact "Escape closes the dialog" "$(ask shown "Add folder")" 0
+fact "Escape closes the dialog" "$(ask shown "Add this folder")" 0
 
 # an empty name takes the folder's name
 mkdir -p "$W/other/Fresh Folder"
@@ -179,7 +195,12 @@ settle 1
 ask press "Music folder" -1 >/dev/null
 settle 0.5 150
 wtype "$W/other/Fresh Folder"
-wtype -k Return
+settle 0.5 150
+settingsclick "Include subfolders" 0
+settle 0.5 150
+fact "the switch turns off" "$(ask toggleOn "Include subfolders")" 0
+shot library-add-subfolders-off
+ask press "Add this folder" 0 >/dev/null
 settle 0.7 150
 # with the folder field empty, Enter adds the library
 wtype -k Return
@@ -187,7 +208,9 @@ named_after() { [ "$(rpc libraries.list '{}' | jsonq "int('Fresh Folder' in [l['
 until_one named_after
 fact "an empty name uses the folder name" "$(named_after)" 1
 settle 1
-fact "the dialog closes on success" "$(ask shown "Add folder")" 0
+subfolders_of() { rpc libraries.list '{}' | jsonq "[l['config'].get('subfolders') for l in d if l['name'] == '$1'][0]"; }
+fact "off reaches the daemon" "$(subfolders_of 'Fresh Folder')" False
+fact "the dialog closes on success" "$(ask shown "Add this folder")" 0
 
 # a typed path counts without Enter, and Back returns to the cards
 mkdir -p "$W/other/Typed"
@@ -209,5 +232,16 @@ ask press Add -1 >/dev/null
 typed_added() { [ "$(rpc libraries.list '{}' | jsonq "int('Typed' in [l['name'] for l in d])")" = 1 ] && echo 1; }
 until_one typed_added
 fact "Add takes the typed path" "$(typed_added)" 1
+fact "the switch starts on again" "$(subfolders_of Typed)" True
+
+# the library page words the option
+fresh=$(rpc libraries.list '{}' | jsonq "[l['id'] for l in d if l['name'] == 'Fresh Folder'][0]")
+ui settings "libraries/$fresh"
+settle 2
+shot library-subfolders-off-page
+fact "a library without subfolders says so" "$(ask shown "Only files directly in these folders. Changes are detected automatically.")" 1
+ui settings "libraries/$local"
+settle 2
+fact "a library with subfolders says so" "$(ask shown "Includes subfolders. Changes are detected automatically.")" 1
 
 [ "$failed" = 0 ]

@@ -269,36 +269,45 @@ settle 0.5 150
 shot keys-column-closed
 go tracks
 
-# with title bars off, the Settings entry at the foot of each rail is a Tab stop and Enter opens Settings
-ui titleBars false
-for style in rail railLabels; do
-    ui navStyle $style
-    settle 1
-    go tracks
-    reached=no
-    for _ in $(seq 1 120); do
-        wtype -k Tab
-        sleep 0.05
-        f=$(ask focused)
-        case "$f" in *railSettings*) reached=yes && break ;; esac
+# the Settings entry at the foot of each rail is a Tab stop and Enter opens Settings, with title bars on and off
+for bars in true false; do
+    ui titleBars $bars
+    for style in rail railLabels; do
+        ui navStyle $style
+        settle 1
+        go tracks
+        reached=no
+        for _ in $(seq 1 120); do
+            wtype -k Tab
+            sleep 0.05
+            f=$(ask focused)
+            case "$f" in *railSettings*) reached=yes && break ;; esac
+        done
+        fact_last=$f
+        echo "last focus $style $bars: $fact_last" >>"$W/out/facts.txt"
+        expect "$style, title bars $bars: Tab reaches the Settings entry" "$reached" "yes"
+        shot keys-$style-$bars-settings
+        key -k Return
+        settle 2
+        expect "$style, title bars $bars: Enter on the Settings entry opens settings" "$(hyprctl clients -j | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)))')" "2"
+        hyprctl dispatch 'hl.dsp.window.close()' >/dev/null
+        settle 1
     done
-    fact_last=$f
-    echo "last focus $style: $fact_last" >>"$W/out/facts.txt"
-    expect "$style: Tab reaches the Settings entry" "$reached" "yes"
-    shot keys-$style-settings
-    key -k Return
-    settle 2
-    expect "$style: Enter on the Settings entry opens settings" "$(hyprctl clients -j | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)))')" "2"
-    hyprctl dispatch 'hl.dsp.window.close()' >/dev/null
-    settle 1
 done
 ui navStyle auto
 ui titleBars true
 settle 1
 go tracks
 
-# the window's overflow menu, at 2417,49: Settings, Quit
-click 2417 49
+# a track row's menu: Escape closes it and f works again, Space picks the highlighted entry
+queue_size() { rpc queue.list '{}' | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)["result"]["items"]))'; }
+row_menu() {
+    local x y wx wy
+    read -r x y < <(ask trackPoint)
+    read -r wx wy < <(winat)
+    rclick "$((wx + x))" "$((wy + y))"
+}
+row_menu
 settle 1
 shot keys-menu
 covered "a menu"
@@ -307,14 +316,14 @@ key -k f
 expect "escape closes the menu and f works again" "$(view)" "true"
 key -k f
 
-click 2417 49
+before="$(track) $(state) $(queue_size)"
+row_menu
 settle 1
 key -k Down
 key -k space
-settle 2
-expect "space picks the highlighted entry" "$(hyprctl clients -j | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)))')" "2"
-hyprctl dispatch 'hl.dsp.window.close({window="title:Dux Player Settings"})' >/dev/null
 settle 1
+after="$(track) $(state) $(queue_size)"
+expect "space picks the highlighted entry" "$([ "$after" != "$before" ] && echo changed)" "changed"
 
 # widened with a search result focused on a narrow window: the result keeps the focus and Space is its own
 main='window="title:^(Dux Player)$"'

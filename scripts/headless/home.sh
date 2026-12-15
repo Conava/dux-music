@@ -1,6 +1,6 @@
 # Home shelves: Random albums takes in albums a scan adds, and crossing the compact width (where the header's search
 # field gives way to a button and Home shows its own search box) or changing an unrelated layout setting leaves the
-# shelves as they are (Random albums keeps its order). With YTM=1 it also restarts the window with a YouTube Music
+# shelves as they are (Random albums keeps its order). A new layout's Home runs in the default order. With YTM=1 it also restarts the window with a YouTube Music
 # library present and fails when the setup card draws at any moment of the start. Fails when either breaks.
 failed=0
 fact() {
@@ -29,6 +29,7 @@ resize() {
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 resize 1600 1000
 go home
+expect "a new layout's Home order" "$(ask homeShelves | tr -d '\n')" "search continue favoriteTracks serviceShelf:new-from-artists recentlyAdded serviceShelf:mixes recentlyPlayed mostPlayed serviceShelf:discover playlists randomAlbums"
 expect "one album before the scan" "$(shelf randomAlbums | cut -d' ' -f3)" 1
 
 # with no library offering them, the three default service shelves show as one setup card; its X removes all three,

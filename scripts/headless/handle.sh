@@ -37,10 +37,11 @@ for style in bento m3e; do
     shot "topbar-$style"
 done
 
-# drag FROM_Y: press at the window's top centre, move down-right in steps, release; prints nothing, sets x1 y1
+# drag FROM_Y NAME [DX]: press at the window's top centre, DX px aside (the header's search field fills the centre),
+# move down-right in steps, release; prints nothing, sets x1 y1
 drag() {
     read -r x0 y0 w0 <<<"$(origin)"
-    cx=$((x0 + w0 / 2))
+    cx=$((x0 + w0 / 2 + ${3:-0}))
     pointer m "$((cx - 2))" "$((y0 + $1))"
     sleep 0.3
     pointer m "$cx" "$((y0 + $1))"
@@ -67,7 +68,7 @@ expect() {
 }
 expect "title bars on: the full view has no handle" "$(ask rect windowHandle)" ""
 if [ -n "$(ask rect headerSearchField)" ]; then fact "ok   title bars on: the full view keeps the top bar"; else fail "title bars on: no top bar in the full view"; fi
-drag 22 header-dragging
+drag 22 header-dragging -400
 seen header-dragging 'xdg_toplevel[@#][0-9]+\.move\(' "title bars on: a drag on the top bar moves the window"
 fact "window position $x0 $y0 -> $x1 $y1"
 

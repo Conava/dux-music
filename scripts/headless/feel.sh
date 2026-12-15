@@ -92,11 +92,14 @@ from() {
     gaps "$name"
     CLICKED=0
 }
-# layouts NAME MAX: the page and its view changed width at most MAX times during the last recording
-layouts() {
-    local page view
-    read -r page view <<<"$LAYOUTS"
-    check "$1 lays out once" "$(truth [ "$page" -le "$2" ] && [ "$view" -le "$2" ])" "page width changed $page times, its view $view"
+# reflows NAME: during the last recording the page followed the width on several frames (at speed 0 it lands at once)
+# and its grid changed its column count once at most
+reflows() {
+    local page view columns ok=1
+    read -r page view columns <<<"$LAYOUTS"
+    [ "$SPEED" = 0 ] || [ "$page" -gt 1 ] || ok=0
+    [ "$columns" -le 1 ] || ok=0
+    check "$1 follows the width" "$ok" "page width changed $page times, its view $view, its columns $columns"
 }
 # same A B: two shots of out/ look alike; a text caret or a scroll bar showing for a moment (a strip at most 8 px wide)
 # doesn't count
@@ -417,17 +420,71 @@ P
     settle 0.5 150
 }
 
+# menuopen NAME WANT X Y BUTTON: at animation speed 2000 a press of BUTTON (c or r) at window point X Y opens a menu
+# WANT ("below" or "above" its anchor) that grows from the anchor's side as one piece: in every frame its rows keep
+# their distances and share one opacity, the visible edge at the anchor stays put and the far edge moves. Shots
+# NAME-mid (shortly into the open) and NAME-end.
+menuopen() {
+    hover "$3" "$4"
+    ui animationDuration 2000
+    sleep 0.3
+    ui popupsStart
+    pointer "$5"
+    sleep 0.2
+    cap "$1-mid"
+    calm
+    cap "$1-end"
+    ask popupsStop >"$W/out/$1.samples"
+    ui animationDuration "$SPEED"
+    local verdict
+    verdict=$(python3 -I - "$W/out/$1.samples" "$2" <<'P'
+import json, sys
+s = [x for x in (json.loads(l) for l in open(sys.argv[1]) if l.strip()) if x["kind"] == "menu" and x.get("rows")]
+if len(s) < 3:
+    sys.exit(print(0, f"{len(s)} frames sampled"))
+rest = s[-1]
+up = rest["up"]
+if up != (sys.argv[2] == "above"):
+    sys.exit(print(0, f"opened {'above' if up else 'below'} its anchor"))
+near, far = ("bottom", "top") if up else ("top", "bottom")
+gaps = [r[0] - rest["rows"][0][0] for r in rest["rows"]]
+own = edge = 0
+grew = False
+for x in s:
+    moved = [r[0] - x["rows"][0][0] for r in x["rows"]]
+    shades = [r[1] for r in x["rows"]]
+    if len(moved) != len(gaps) or max(abs(a - b) for a, b in zip(moved, gaps)) > 0.5 or max(shades) - min(shades) > 0.01:
+        own += 1
+    if x[near] is None or rest[near] is None or abs(x[near] - rest[near]) > 0.5:
+        edge += 1
+    if x[far] is not None and rest[far] is not None and abs(x[far] - rest[far]) > 1:
+        grew = True
+ok = own == 0 and edge == 0 and grew
+print(int(ok), f"{len(s)} frames {'above' if up else 'below'}: rows moved or faded on their own in {own}, the {near} edge moved in {edge}, the {far} edge {'moved' if grew else 'never moved'}")
+P
+)
+    check "$1 opens from its anchor as one piece" "${verdict%% *}" "${verdict#* }"
+    wtype -k Escape
+    settle 0.5 150
+}
+
 leg_menu() {
     ui open album "$album"
     settle 1.5
     local x y
     read -r x y < <(ask trackPoint)
     menuat menu-row "$x" "$y"
+    menuopen menu-row-reveal below "$x" "$y" r
     slow menu "pointer r" "wtype -k Escape; sleep 0.5"
     snap menu-reduce "pointer r" "wtype -k Escape; sleep 0.5"
     go home
     read -r x y w h < <(named "Feel 01, Feel Artist")
     menuat menu-tile "$((x + w / 2))" "$((y + h / 3))"
+    # a track row near the bottom opens its menu above the pointer
+    go tracks
+    read -r x y < <(ask lowestTrackPoint)
+    menuopen menu-flip-reveal above "$x" "$y" r
+    go home
     expand true
     ui act pane lyrics
     settle 1
@@ -567,21 +624,75 @@ leg_tabs() {
     go home
 }
 
+# settingsone NAME: exactly one of the rail's two Settings items shows
+settingsone() {
+    local button entry n=0
+    button=$(ask rect railSettings)
+    entry=$(ask rect railSettingsEntry)
+    [ -n "$button" ] && n=$((n + 1))
+    [ -n "$entry" ] && n=$((n + 1))
+    check "$1 shows one Settings" "$(truth [ "$n" = 1 ])" "button '$button', entry '$entry'"
+}
+# gear: "X Y" of the middle of the Settings gear, the button's or the entry's icon
+gear() {
+    centre railSettings || centre railSettingsEntryIcon
+}
+# revealed NAME REST: while the rail moves, the first side label stands at its place at rest (x of REST) and the rail's
+# edge cuts it; polls until the edge is over the label
+revealed() {
+    local lx lw rx rw dx dw ok=0
+    for _ in $(seq 1 30); do
+        read -r lx _ lw _ _ < <(ask rect railDestinationsLabel)
+        read -r rx _ rw _ _ < <(ask rect railDestinationsReveal)
+        read -r dx _ dw _ _ < <(ask rect railDestinations)
+        [ "${rw:-0}" -gt 0 ] && [ "$rw" -lt "${lw:-0}" ] && break
+        sleep 0.05
+    done
+    [ "${lx:-x}" = "$2" ] && [ "${rw:-0}" -gt 0 ] && [ "$rw" -lt "${lw:-0}" ] && [ $((rx + rw)) -le $((dx + dw)) ] && ok=1
+    check "$1 label revealed by the edge" "$ok" "label x ${lx:--} (at rest $2) width ${lw:--}, uncovered ${rw:--} to $((${rx:-0} + ${rw:-0})), rail edge $((${dx:-0} + ${dw:-0}))"
+}
+
 leg_rail() {
-    local style x y
+    local style x y menu now gear0 rest
+    # a grid, so a column change shows
+    go albums
     for style in rail auto; do
         ui navStyle $style
         settle 1
+        menu=$(ask rect railMenu)
+        gear0=$(gear)
+        settingsone "rail-$style collapsed"
         read -r x y < <(centre railMenu)
         hover "$x" "$y"
         from "rail-$style-labels" main pointer c
-        layouts "rail-$style-labels" 1
+        reflows "rail-$style-labels"
+        check "rail-$style menu button stays" "$(truth [ "$(ask rect railMenu)" = "$menu" ])" "'$menu' collapsed, '$(ask rect railMenu)' expanded"
+        settingsone "rail-$style expanded"
+        check "rail-$style Settings gear stays" "$(truth [ "$(gear)" = "$gear0" ])" "'$gear0' collapsed, '$(gear)' expanded"
         from "rail-$style-back" main pointer c
-        layouts "rail-$style-back" 1
+        reflows "rail-$style-back"
+        check "rail-$style menu button stays back" "$(truth [ "$(ask rect railMenu)" = "$menu" ])" "'$menu' before, '$(ask rect railMenu)' after"
     done
     ui navStyle rail
     park
     sleep 1
+    # the labels' place at rest, then mid-motion both ways, where the pointer may also click the menu button again
+    ui act railLabels ''
+    calm
+    read -r rest _ < <(ask rect railDestinationsLabel)
+    ui act railLabels ''
+    calm
+    menu=$(ask rect railMenu)
+    ui animationDuration 2000
+    ui act railLabels ''
+    revealed "rail expanding" "$rest"
+    now=$(ask rect railMenu)
+    check "rail menu button stays mid-motion" "$(truth [ "$now" = "$menu" ])" "'$menu' at rest, '$now' mid-motion"
+    calm
+    ui act railLabels ''
+    revealed "rail collapsing" "$rest"
+    ui animationDuration "$SPEED"
+    calm
     slow rail "ui act railLabels ''" "ui act railLabels ''"
     snap rail-reduce "ui act railLabels ''" "ui act railLabels ''"
     # title bars off: the rail carries Search as its FAB and Settings at the bottom

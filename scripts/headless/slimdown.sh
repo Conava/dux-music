@@ -38,8 +38,15 @@ resize() {
 }
 S="Dux Player Settings"
 
+# The window's first load must be through before the daemon or the window is stopped, or its requests end in warnings
+# (the pages ask for the tracks once they draw, so the window must also have gone quiet).
+loaded() {
+    wait_until "the window's catalog to load" 30 ask_is true catalogLoaded
+    settle 3 300
+}
 # Quits the daemon and window, and starts them again on whatever the config dirs hold.
 start_again() {
+    loaded
     dp quit >/dev/null 2>&1
     wait_until "the window to quit" 20 window_gone
     wait_until "the daemon to quit" 20 no_socket
@@ -54,6 +61,7 @@ start_again() {
 }
 # restart_window: the window alone, the daemon keeps running
 restart_window() {
+    loaded
     qs kill -p "$W/tree" >/dev/null
     wait_until "the window to quit" 20 window_gone
     dp show -c "$W/tree" >>"$W/out/show.log" 2>&1 &
@@ -121,6 +129,7 @@ expect "a key no version knows stays" "$(jq "$DAEMON" 'd.get("futureSetting")')"
 expect "the crossfade setting stays" "$(jq "$DAEMON" 'd["crossfade"]["seconds"]')" 4
 if rpc settings.set '{"skipRules":{}}' | grep -q '"error"'; then fact "ok   settings.set refuses a retired key"; else fail "settings.set accepted skipRules"; fi
 # the daemon alone restarts: skipSilence survives without the old keys
+loaded
 dp quit >/dev/null 2>&1
 wait_until "the window to quit" 20 window_gone
 dp show -c "$W/tree" >>"$W/out/show.log" 2>&1 &

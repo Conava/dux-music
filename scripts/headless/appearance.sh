@@ -1,4 +1,5 @@
-# Base color and opacity end to end: a click on a Base color swatch sets the seed color; Opacity off keeps the window
+# Base color and opacity end to end: a click on a Base color swatch sets the seed color; the Color mode cards write the
+# mode and turn the window; the settings search for "Color mode" finds the card row; Opacity off keeps the window
 # opaque, a click on Opacity shows Background and Foreground, which set the window's and the cards' alpha; the settings
 # search for "pause" finds the fixed shortcut on General. Shots of the pages go to out/.
 failed=0
@@ -69,6 +70,77 @@ sleep 0.3
 wtype -M shift -k Tab -m shift
 settle 0.4 150
 settings_shot swatch-tab
+
+# Color mode: the cards write the mode, the window follows, the arrows and Enter pick, a narrow window wraps them
+look dark m3e
+ui settings appearance
+settle 2
+sw='window="title:^(Dux Player Settings)$"'
+surface() { ask themeColor floatingWindowSurface; }
+dark=$(surface)
+read -r lx ly < <(ask settingsPoint Light 0)
+[ -n "$lx" ] || fail "no Light card in Settings"
+wclick "$lx" "$ly" "$S"
+settle 1
+expect "the Light card writes the mode" "$(ask prefValue themeMode)" '"light"'
+differs "the Light card turns the window" "$dark" "$(surface)"
+settings_shot mode-light
+read -r dx dy < <(ask settingsPoint Dark 0)
+wclick "$dx" "$dy" "$S"
+settle 1
+expect "the Dark card writes the mode" "$(ask prefValue themeMode)" '"dark"'
+expect "the Dark card turns the window back" "$(surface)" "$dark"
+# keyboard: Shift+Tab from the Base color hex field and Tab leave the picked card as the only stop; arrows pick
+read -r dx dy < <(ask settingsPoint Dark 0)
+wclick "$dx" "$dy" "$S"
+settle 0.4
+wtype -k Left
+settle 0.6
+expect "Left from Dark picks Light" "$(ask prefValue themeMode)" '"light"'
+wtype -k Left
+settle 0.6
+expect "Left from Light picks System" "$(ask prefValue themeMode)" '"auto"'
+wtype -k Right
+settle 0.6
+expect "Right from System picks Light" "$(ask prefValue themeMode)" '"light"'
+ui pref themeMode '"dark"'
+settle 1
+# a narrow Settings window: the cards wrap and stay inside the window
+hyprctl dispatch "hl.dsp.window.resize({x=520, y=900, $sw})" >/dev/null
+settle 1.5
+read -r nx ny < <(ask settingsPoint Light 0)
+[ -n "$nx" ] || fail "no Light card in a narrow Settings window"
+settings_shot mode-narrow
+read -r cw ch < <(hyprctl -j clients | python3 -I -c '
+import json, sys
+c = next(c for c in json.load(sys.stdin) if c["title"] == sys.argv[1])
+print(*c["size"])' "$S")
+fact "narrow settings window: ${cw}x$ch, Light card centre at $nx"
+read -r mx my < <(ask settingsPoint Dark 0)
+fact "narrow: Dark card centre at $mx, $my"
+[ "${mx:-9999}" -lt "${cw:-0}" ] && [ "${nx:-9999}" -lt "${cw:-0}" ] && fact "ok   the cards sit inside the narrow window" || fail "a card lies outside a ${cw}px window"
+hyprctl dispatch "hl.dsp.window.resize({x=960, y=760, $sw})" >/dev/null
+settle 1.5
+# the settings search finds the card row under its label and points it out
+ui settings appearance
+settle 2
+ui settingsFocusSearch
+settle 0.5 150
+wtype "color mode"
+settle 2
+results=$(ask settingsResults)
+fact "search for color mode: $(echo "$results" | tr '\n' ';')"
+idx=$(echo "$results" | grep -n "^appearance Color mode$" | head -1 | cut -d: -f1)
+[ -n "$idx" ] || fail "search for color mode misses the Color mode row: $(echo "$results" | tr '\n' ';')"
+for _ in $(seq 2 "${idx:-1}"); do wtype -k Down; done
+wtype -k Return
+settle 2.5
+expect "a Color mode result points out the card row" "$(ask settingsHighlight)" "Color mode"
+settings_shot mode-search
+ui settingsFocusSearch
+settle 0.5 150
+wtype -k Escape
+settle 1
 
 # Opacity comes last on Appearance because its search scrolls the page. alpha: a Theme color's alpha byte
 alpha() { local c; c=$(ask themeColor "$1"); [ ${#c} -eq 9 ] && echo "${c:1:2}" || echo ff; }

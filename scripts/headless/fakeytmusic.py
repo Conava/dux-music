@@ -11,7 +11,8 @@ only https thumbnails: point DPLAYER_YTMUSIC_BASE at https://127.0.0.1:<port> an
 
 A request counts as signed in when its Cookie header holds SAPISID=headless and its Authorization carries the
 matching SAPISIDHASH. While PORTFILE's sibling file "refuse" exists, every call answers logged out (an expired
-session). The writes (likes, saved albums, subscriptions, playlist edits) change in-memory state, which
+session). While its sibling file "anonymous" exists, the library is one without an account: a request that carries any
+session (a SID or SAPISID cookie, or an Authorization header) is counted as "sessionInAnonymous" and answers 401. The writes (likes, saved albums, subscriptions, playlist edits) change in-memory state, which
 GET /state reports for scenarios (with a count per endpoint, per browse page that only a signed-in
 request may read, and per first page of an artist's songs playlist as "songs:<artist id>", and as "misreads" every
 browse that asked for a page with another kind's id). Filtered searches answer in pages of SEARCH_PAGE rows with continuation tokens. The player
@@ -37,6 +38,7 @@ ACCOUNT = "Headless"
 SECRET = "headless"
 PAGE = 2  # rows per library page, so continuations are exercised
 SEARCH_PAGE = {"tracks": 5, "albums": 3, "artists": 3, "playlists": 3}  # rows per filtered search page
+MIX_PAGE = 10  # rows per page of a mix, in the bigger account
 SONGS_PAGE = 2  # rows per page of an artist's songs playlist, so the first artist's takes four continuations
 YEAR = time.localtime().tm_year
 # Compact counts as YouTube Music writes them: subscribers per artist, plays picked per song.
@@ -83,6 +85,9 @@ lock = threading.Lock()
 BASE = ""
 DIR = ""
 REFUSE = ""
+MORE = ""
+ANONYMOUS = ""
+more_added = [False]
 tracks = {}  # video id -> dict
 albums = {}  # album id -> dict
 artists = {}  # artist id -> dict
@@ -119,6 +124,29 @@ def build_catalog():
         },
     })
     counter[0] = 3
+
+
+# names without the letters "le", which the scenarios search for
+MORE_ARTISTS = ["Amber Quay", "Birch Row", "Cinder Park", "Dusk Harbor", "Ember Pier", "Fern Gate", "Gold Basin",
+                "Harbor Moss", "Ivory Cove", "Jade Orchard", "Kiln Fern", "Lunar Moth", "Moss Garden"]
+
+
+def add_more():
+    """The bigger account of the "more" file: followed artists with a new release, more mixes, a long Discover Mix."""
+    more_added[0] = True
+    for i, name in enumerate(MORE_ARTISTS, 1):
+        aid = f"UCheadlessMore{i:02d}"
+        artists[aid] = {"id": aid, "name": name, "key": f"mo{i}", "songs": f"OLAK5uy_songsmo{i}headless", "subscribers": "1.5K"}
+        bid = f"MPREb_headlessNewLight{i:02d}"
+        albums[bid] = {"key": f"nl{i}", "id": bid, "title": f"New Light {i}", "artist": aid, "year": YEAR, "tracks": [],
+                       "audio": f"OLAK5uy_nl{i}headless", "type": "Album"}
+        state["subscriptions"].append(aid)
+    everything = list(tracks)
+    for i, (pid, title, kind, vids) in enumerate(MIXES):
+        if kind == 6:
+            MIXES[i] = (pid, title, kind, everything)
+    for n in range(2, 12):
+        MIXES.append((f"RDTMAK5uy_headlessMyMix{n}", f"My Mix {n}", 8, everything[n % 5:n % 5 + 2]))
 
 
 # ---------------------------------------------------------------- shapes
@@ -423,9 +451,20 @@ def playlist_of_others(pid):
     mix = next((m for m in MIXES if m[0] == pid), None)
     if mix is None:
         return None
+    return mix_page(mix, 0)
+
+
+def mix_page(mix, offset):
+    """A mix in pages of MIX_PAGE rows: the first as a playlist page, the others as continuations."""
     rows = [track_row(v) for v in mix[3]]
-    head = header(mix[1], [{"text": "Playlist"}], "pl-" + pid, second=f"{len(rows)} songs")
-    return two_column(head, "musicPlaylistShelfRenderer", {"contents": rows, "playlistId": pid})
+    token = lambda off: f"MIX-{mix[0]}-{off}"
+    part = {"contents": rows[offset:offset + MIX_PAGE], "playlistId": mix[0]}
+    if offset + MIX_PAGE < len(rows):
+        part["continuations"] = [{"nextContinuationData": {"continuation": token(offset + MIX_PAGE)}}]
+    if offset:
+        return {"continuationContents": {"musicPlaylistShelfContinuation": part}}
+    head = header(mix[1], [{"text": "Playlist"}], "pl-" + mix[0], second=f"{len(rows)} songs")
+    return two_column(head, "musicPlaylistShelfRenderer", part)
 
 
 def discography_section(aid, kind):
@@ -443,10 +482,10 @@ def artist_page(aid):
     others = [artist_card(o) for o in artists if o != aid]
     songs_link = {"browseId": "VL" + a["songs"], "params": "ggMCCAI%3D"}
     secs = [
-        {"musicShelfRenderer": {
+        *([{"musicShelfRenderer": {
             "title": {"runs": [{"text": "Songs", "navigationEndpoint": {"browseEndpoint": songs_link}}]},
             "bottomEndpoint": {"browseEndpoint": songs_link},
-            "contents": [track_row(v, "artist") for v in songs]}},
+            "contents": [track_row(v, "artist") for v in songs]}}] if songs else []),
         *discography_section(aid, "album"),
         *discography_section(aid, "single"),
         carousel("Fans might also like", others),
@@ -682,6 +721,10 @@ def player_page(vid):
 def browse_page(body):
     tok = body.get("continuation")
     bid = body.get("browseId", "")
+    if tok and tok.startswith("MIX-"):
+        pid, _, off = tok[4:].rpartition("-")
+        mix = next((m for m in MIXES if m[0] == pid), None)
+        return mix_page(mix, int(off)) if mix and off.isdigit() else None
     if tok:
         _, kind, off = tok.split(":")
         off = int(off)
@@ -722,14 +765,14 @@ def browse_page(body):
     return None
 
 
-def misread(bid, session):
+def misread(bid, session, anonymous=False):
     """The kind of page a browse of bid reads when bid isn't of that kind, else None. The daemon reads an artist's page
-    without the session and an album's with it (when it has one), and a playlist as VL<id>."""
+    without the session and an album's with it (when it has one, and as the same page without), and a playlist as VL<id>."""
     if bid.startswith("VL") and (bid[2:] in albums or bid[2:] in artists):
         return "playlist"
     if bid in artists and session:
         return "album"
-    if bid in albums and not session:
+    if bid in albums and not session and not anonymous:
         return "artist"
     return None
 
@@ -865,6 +908,16 @@ covers = {}
 
 # ---------------------------------------------------------------- server
 
+def carries_session(headers):
+    """The request holds a session of any kind, valid or not; the consent cookie alone is none."""
+    if headers.get("Authorization"):
+        return True
+    for part in headers.get("Cookie", "").split(";"):
+        if part.strip().partition("=")[0] in ("SID", "SAPISID", "__Secure-3PAPISID", "__Secure-1PAPISID", "HSID", "SSID", "APISID"):
+            return True
+    return False
+
+
 def signed_in(headers):
     """The cookie header holds the headless session and the Authorization hash matches it, as the web app signs."""
     if os.path.exists(REFUSE):
@@ -932,6 +985,10 @@ class Handler(BaseHTTPRequestHandler):
                 png = covers.setdefault("mixart", cover_png("mixart"))
             return self.send(200, png, "image/png")
         if url.path == "/videoplayback":
+            if os.path.exists(ANONYMOUS) and carries_session(self.headers):
+                with lock:
+                    calls["sessionInAnonymous"] = calls.get("sessionInAnonymous", 0) + 1
+                return self.send(401, b"session", "text/plain")
             return self.media(url)
         self.send(404, b"not found", "text/plain")
 
@@ -977,6 +1034,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send(status, reply)
 
     def answer(self, name, body):
+        if os.path.exists(ANONYMOUS) and carries_session(self.headers):
+            calls["sessionInAnonymous"] = calls.get("sessionInAnonymous", 0) + 1
+            return {"error": {"code": 401}}, 401
         if name == "player":
             return player_page(str(body.get("videoId", ""))), 200
         signed = signed_in(self.headers)
@@ -990,6 +1050,8 @@ class Handler(BaseHTTPRequestHandler):
         elif name == "account/account_menu":
             out = account_page()
         elif name == "browse":
+            if os.path.exists(MORE) and not more_added[0]:
+                add_more()
             out = browse_page(body)
         elif name == "search" and "continuation" in body:
             out = continued_search(str(body["continuation"]))
@@ -1005,7 +1067,7 @@ class Handler(BaseHTTPRequestHandler):
         if name == "search" and signed:
             calls["searchSigned"] = calls.get("searchSigned", 0) + 1
         if name == "browse" and "continuation" not in body:
-            kind = misread(str(body.get("browseId", "")), "SAPISID=" in self.headers.get("Cookie", ""))
+            kind = misread(str(body.get("browseId", "")), "SAPISID=" in self.headers.get("Cookie", ""), os.path.exists(ANONYMOUS))
             if kind:
                 misreads.append(f"{kind}:{body['browseId']}")
         if name == "browse" and body.get("browseId") in SIGNED_PAGES:
@@ -1029,9 +1091,11 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(directory, portfile, cert, key):
-    global DIR, BASE, REFUSE
+    global DIR, BASE, REFUSE, MORE, ANONYMOUS
     DIR = directory
     REFUSE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "refuse")
+    ANONYMOUS = os.path.join(os.path.dirname(os.path.abspath(portfile)), "anonymous")
+    MORE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "more")
     build_catalog()
     for vid in tracks:
         for ext in ("webm", "m4a"):

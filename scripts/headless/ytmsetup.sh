@@ -1,9 +1,11 @@
 # YouTube Music set up from Home against the fake server (fakeytmusic.py): the default Home shows one setup card for
 # the three service shelves, its X removes them all with Undo, its Log in opens Add library at Log in, a cookie on the
-# clipboard signs in at once, Change and an empty clipboard open the paste step, a signed-in Firefox profile in the
-# sandbox HOME signs in at once, the shelves fill behind the Add pages step, Discover switched off there stays off
-# Home while Explore is pinned and Search shows the YouTube Music group, the kind card then says Already added, and
-# no log holds the cookie. Needs YTM=1; run it with both backends (DPLAYER_BACKEND=builtin).
+# clipboard signs in at once, Change and an empty clipboard open the paste step, Open sign-in with Firefox as the
+# browser that opens links waits for a sign-in there (with Cancel) and signs in at once when Firefox already is, a
+# signed-in Firefox profile in the sandbox HOME signs in at once through Copy login, the shelves fill behind the Add
+# pages step, Discover switched off there stays off Home while Explore is pinned and Search shows the YouTube Music
+# group, the kind card then says Already added, and no log holds the cookie. Needs YTM=1; run it with both backends
+# (DPLAYER_BACKEND=builtin).
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -34,6 +36,12 @@ cards() { ask countObjects serviceSetupCard; }
 undo_shown() { [ -n "$(ask namedAll Undo)" ]; }
 filled() { [ "$(ask shelves | grep -c '^serviceShelf shown [1-9]')" = 3 ]; }
 catalog_results() { ask props CatalogResults hasResults | grep -q true; }
+# titles of the shelves that carry the service's tag, in Home's order
+tagged_titles() { python3 -I -c 'import json, sys
+t, g = (json.loads(a) for a in sys.argv[1:])
+print([x for x, y in zip(t, g) if y])' "$(ask props ShelfHeader title)" "$(ask props ShelfHeader tagText)"; }
+# where the first service shelf sits in Home's layout, 1-based
+layout_first_service() { ask homeShelves | tr ' ' '\n' | grep -n -m1 '^serviceShelf:' | cut -d: -f1; }
 # a Python expression over the JSON list of `ask props TYPE PROP` as `d`
 propq() { ask props "$1" "$2" | python3 -I -c 'import json, sys; d = json.load(sys.stdin); print(eval(sys.argv[1]))' "$3"; }
 
@@ -45,7 +53,8 @@ go home
 # 1. one card for the three service shelves; its X removes all three, Undo brings them back
 fact "Home holds the three service shelves" "$(services)" 3
 fact "one of them draws, as the setup card" "$(services shown)" 1
-fact "the setup card is the first shelf" "$(ask shelves | head -1 | cut -d' ' -f1-3)" "serviceShelf shown 0"
+fact "the setup card stands where the service shelves are" "$(ask shelves | sed -n "$(layout_first_service)p" | cut -d' ' -f1-3)" "serviceShelf shown 0"
+fact "the service shelves follow continue and favorites" "$(ask homeShelves | tr ' ' '\n' | head -n "$(layout_first_service)" | grep -c '^\(continue\|favoriteTracks\)$')" 2
 fact "one setup card" "$(cards)" 1
 fact "no service shelf header shows" "$(propq ShelfHeader tagText '[t for t in d if t]')" "[]"
 shot setup-card
@@ -84,25 +93,69 @@ shot paste-step
 ask press Back -1 >/dev/null
 wait_until "the options after Back" 10 in_settings "Copy login from a browser"
 
-# 5. one signed-in Firefox profile in the sandbox HOME signs in at once
+# 5. Open sign-in with Firefox as the browser that opens links: signed out, it opens the page and waits, Cancel stops
+#    that, a sign-in there finishes on its own; signed in, it signs in at once without opening the page
 ff="$HOME/.mozilla/firefox"
-mkdir -p "$ff/abc.default"
+mkdir -p "$ff/abc.default" "$XDG_CONFIG_HOME"
 printf '[Profile0]\nName=default\nIsRelative=1\nPath=abc.default\nDefault=1\n' >"$ff/profiles.ini"
-python3 -I -c '
+printf '[Default Applications]\nx-scheme-handler/https=firefox.desktop\n' >"$XDG_CONFIG_HOME/mimeapps.list"
+# the window opens links through the first xdg-open on its PATH; this one only notes the address
+printf '#!/bin/sh\necho "$1" >>"%s"\n' "$W/out/opened.txt" >"$W/bin/xdg-open"
+chmod +x "$W/bin/xdg-open"
+# sign_in [SID]: the profile's cookie database, signed out without SID
+sign_in() {
+    python3 -I -c '
 import sqlite3, sys, time
 db = sqlite3.connect(sys.argv[1])
-db.execute("CREATE TABLE moz_cookies (id INTEGER PRIMARY KEY, originAttributes TEXT NOT NULL DEFAULT \"\", name TEXT, value TEXT, host TEXT, path TEXT, expiry INTEGER, lastAccessed INTEGER, creationTime INTEGER, isSecure INTEGER, isHttpOnly INTEGER)")
+db.execute("CREATE TABLE IF NOT EXISTS moz_cookies (id INTEGER PRIMARY KEY, originAttributes TEXT NOT NULL DEFAULT \"\", name TEXT, value TEXT, host TEXT, path TEXT, expiry INTEGER, lastAccessed INTEGER, creationTime INTEGER, isSecure INTEGER, isHttpOnly INTEGER)")
+db.execute("DELETE FROM moz_cookies")
 exp = int(time.time()) + 86400
-for n, v in (("SAPISID", "headless"), ("SID", sys.argv[2])):
+for n, v in (("SAPISID", "headless"), ("SID", sys.argv[2])) if sys.argv[2] else ():
     db.execute("INSERT INTO moz_cookies (originAttributes, name, value, host, path, expiry, isSecure, isHttpOnly) VALUES (\"\", ?, ?, \".youtube.com\", \"/\", ?, 1, 0)", (n, v, exp))
 db.commit()
-' "$ff/abc.default/cookies.sqlite" "$sid"
+' "$ff/abc.default/cookies.sqlite" "${1:-}"
+}
+opened() { cat "$W/out/opened.txt" 2>/dev/null | wc -l; }
+cancels=$(ask shown Cancel)
+sign_in
+ask press "Open sign-in in the browser" 0 >/dev/null
+wait_until "the wait for Firefox" 10 in_settings "Waiting for sign-in in Firefox"
+fact "signed out, the sign-in page opens" "$(opened)" 1
+fact "the wait offers Cancel" "$(ask shown Cancel)" "$((cancels + 1))"
+calm settings
+shot open-waiting
+ask press Cancel 0 >/dev/null
+wait_until "Cancel to end the wait" 5 ask_is 0 shown "Waiting for sign-in in Firefox"
+fact "Cancel keeps the dialog open" "$(yes_no in_settings "Paste cookies")" yes
+ask press "Open sign-in in the browser" 0 >/dev/null
+wait_until "the wait for Firefox again" 10 in_settings "Waiting for sign-in in Firefox"
+sign_in "$sid"
+wait_until "Signed in as Headless once Firefox signs in" 15 in_settings "Signed in as Headless"
+fact "the page opened once per wait" "$(opened)" 2
+ask press Change 0 >/dev/null
+wait_until "the options after Change" 10 in_settings "Copy login from a browser"
+# signed in already: the first answer signs in, so the waiting text must never show while it runs
+ask press "Open sign-in in the browser" 0 >/dev/null
+saw_wait=no
+for _ in $(seq 100); do
+    in_settings "Waiting for sign-in in Firefox" && saw_wait=yes
+    in_settings "Signed in as Headless" && break
+    sleep 0.05
+done
+fact "signed in, Open sign-in signs in at once" "$(yes_no in_settings "Signed in as Headless")" yes
+fact "signed in, no wait shows" "$saw_wait" no
+fact "signed in, no page opens" "$(opened)" 2
+shot open-signed
+ask press Change 0 >/dev/null
+wait_until "the options after Change" 10 in_settings "Copy login from a browser"
+
+# 6. the signed-in Firefox profile signs in at once through Copy login
 ask press "Copy login from a browser" 0 >/dev/null
 wait_until "Signed in as Headless from the profile" 30 in_settings "Signed in as Headless"
 fact "the profile path shows no field" "$(yes_no in_settings "Cookie header from a signed-in browser request.")" no
 shot signed-profile
 
-# 6. Add: the shelves fill behind the Add pages step; Discover off leaves it off Home
+# 7. Add: the shelves fill behind the Add pages step; Discover off leaves it off Home
 ask press Add -1 >/dev/null
 wait_until "the library to be added" 30 has_library
 wait_until "the Add pages step" 15 in_settings "Home shelves"
@@ -117,9 +170,9 @@ fact "Explore is pinned and shown" "$(ask navEntries | tr ' ' '\n' | grep -c '^p
 fact "Explore shows in the navigation" "$(ask namedAll Explore | grep -c .)" 1
 settle 2
 fact "Home's service shelves" "$(services)" 2
-fact "Home's top shelves" "$(propq ShelfHeader title 'd[:2]')" "['New from followed artists', 'Mixes for you']"
+fact "Home's service shelves by title" "$(tagged_titles)" "['New from followed artists', 'Mixes for you']"
 fact "no Discover shelf" "$(propq ShelfHeader title '"Discover" in d')" False
-fact "the top shelves carry the service's tag" "$(propq ShelfHeader tagText 'd[:2]')" "['YouTube Music', 'YouTube Music']"
+fact "the service shelves carry the service's tag" "$(propq ShelfHeader tagText '[t for t in d if t]')" "['YouTube Music', 'YouTube Music']"
 shot home-done
 ui closeSettings
 settle 1
@@ -132,7 +185,7 @@ settle 1
 fact "the group carries the library's name" "$(ask props CatalogResults libraryName)" '["YouTube Music"]'
 shot search-group
 
-# 7. the kind allows one library
+# 8. the kind allows one library
 ui settings libraries
 settle 2
 ask press "Add library" 0 >/dev/null
@@ -142,7 +195,7 @@ shot already-added
 wtype -k Escape
 wait_until "Escape to close the dialog" 10 ask_is 0 shown "Music folder"
 
-# 8. the cookie stays out of every log
+# 9. the cookie stays out of every log
 save_ui_log
 fact "no log holds the session cookie" "$(grep -rIl --exclude='*.png' -e SAPISID -e "$sid" "$W/out" "$XDG_STATE_HOME" 2>/dev/null | wc -l)" 0
 [ "$failed" = 0 ]

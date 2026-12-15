@@ -8,6 +8,9 @@
 #   the daemon at it; no library is added, the scenario signs in through the dialog. It knows 3 artists, 4 albums (2
 #   saved, one only in the catalog), one own playlist and writes (likes, playlist edits) into memory. Creating
 #   "$W/ytm/refuse" makes it answer logged out (an expired session); deleting the file ends that.
+#   Creating "$W/ytm/more" before the library is added makes the account a bigger one: 13 more followed artists with a
+#   new release, 10 more mixes and a Discover Mix of every song in pages of 10 (the three Home shelves hold more than a
+#   row shows).
 #   ytstate [EXPR]   the fake's /state (liked, librarySongs, albums, subscriptions, playlists, calls), or a Python
 #                    expression on it as `d`: ytstate 'd["liked"]'
 #   settle [SECONDS] [MS]  the pause after an action: returns once the main window (and its menus) drew nothing for MS ms
@@ -46,6 +49,11 @@
 #                    prefValue NAME (an app setting as JSON)
 #   themeColor NAME  ask themeColor primary prints Theme.primary as #rrggbb
 #   objectText NAME, countObjects NAME   the text of the first visible item with that objectName, and how many there are
+#   ask objectProp NAME PROP   a property of the first visible item with that objectName in the main window, as JSON ("" when none shows)
+#   ask homeShelves, ask catalogSearch   the layout's Home shelves (a type, serviceShelf:ID for an online one) and whether search is set to show the catalog (1 or 0)
+#   ask defaultSize   "WIDTH HEIGHT" the main window opens with on a fresh start
+#   ask reveal NAME   scrolls the setup's body so the item with that objectName is in view (1 when found)
+#   ask mainShown LABEL   how many visible items of the main window (and its dialogs) have that text, title or tooltip; shown does the same for the settings window
 #   swatches         ask swatches prints "X Y W H chosen" per Base color swatch of the settings window (window coordinates)
 #   settingsFocusSearch, settingsResults   focus the settings search field (then wtype the query); "page title" per result
 #   click X Y        move and click, in output coordinates
@@ -55,7 +63,7 @@
 #                    go, open, back and expand: forward, next, prev, queueAdd N, queueRemove I, queueMove "FROM TO",
 #                    pane lyrics|queue, libraryTab NAME, railLabels, dock, prompt TITLE (run.sh lists them)
 #   ui timedFrom main|settings  records like timed without acting: the scenario clicks or types, then ask timedStop;
-#                    ask sinceFrame (ms since its last frame) and ask timedLayouts ("page view": width changes) go with it
+#                    ask sinceFrame (ms since its last frame) and ask timedLayouts ("page view columns": how often each changed) go with it
 #   ui act ACTION ARG  one of timed's newer actions, untimed: ui act next "", ui act pane queue
 #   idleframes MS [settings]  the frames the main (or settings) window draws in the next MS ms; 0 when settled
 #   ask props TYPE PROP  JSON array of PROP over the visible items (both windows and open menus) whose type name starts
@@ -283,6 +291,13 @@ pointer() {
         mkfifo "$W/ptr"
         ptr <"$W/ptr" 2>"$W/out/ptr.log" &
         exec 9>"$W/ptr"
+    fi
+    # ptr spreads its fixed 2560x1440 extent over the output's logical size, which HEADLESS_SCALE changes
+    : "${ptr_scale:=$(hyprctl -j monitors | python3 -I -c 'import json, sys
+m = json.load(sys.stdin)[0]
+print(2560 * m["scale"] / m["width"], 1440 * m["scale"] / m["height"])')}"
+    if [ "$1" = m ] && [ "$ptr_scale" != "1.0 1.0" ]; then
+        set -- m $(awk -v s="$ptr_scale" -v x="$2" -v y="$3" 'BEGIN { split(s, f, " "); printf "%d %d", x * f[1] + 0.5, y * f[2] + 0.5 }')
     fi
     echo "$*" >&9
 }

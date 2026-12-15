@@ -2,9 +2,15 @@
 # make run-default: the dev window as on a first start. The player's own config, data, state and cache dirs start
 # empty on every run; the libraries are copied from the real library.db (their passwords stay in the keyring), and
 # everything else under the XDG dirs (the shell's colors and settings, fonts, mpv) is the real one, linked in. The
-# real player dirs are only read.
+# real player dirs are only read. With --no-libraries (make run-setup) no library.db is copied, so the window opens
+# the first-run setup; a server or YouTube Music added there stores its secret in the real keyring, and it stays there.
 set -euo pipefail
 shopt -s nullglob dotglob
+libraries=1
+if [ "${1:-}" = --no-libraries ]; then
+    libraries=
+    shift
+fi
 binary=$1
 shell_dir=$2
 root=$3
@@ -24,9 +30,11 @@ for kind in config data state cache; do
 done
 real_data=${XDG_DATA_HOME:-$HOME/.local/share}/dplayer
 mkdir -p "$root/data/dplayer"
-for f in "$real_data"/library.db "$real_data"/library.db-wal "$real_data"/library.db-shm; do
-    if [ -e "$f" ]; then cp "$f" "$root/data/dplayer/"; fi
-done
+if [ -n "$libraries" ]; then
+    for f in "$real_data"/library.db "$real_data"/library.db-wal "$real_data"/library.db-shm; do
+        if [ -e "$f" ]; then cp "$f" "$root/data/dplayer/"; fi
+    done
+fi
 
 XDG_CONFIG_HOME=$root/config XDG_DATA_HOME=$root/data XDG_STATE_HOME=$root/state XDG_CACHE_HOME=$root/cache \
     exec "$binary" show -c "$shell_dir"

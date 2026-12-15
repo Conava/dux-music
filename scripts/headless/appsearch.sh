@@ -2,7 +2,9 @@
 # most and Settings last; a group's title opens all its matches and Back keeps the query; Enter in the field focuses
 # the top result, the arrows move between lines and Up from the first goes back to the field, Enter on a track row
 # plays it; a settings result opens the Settings window on its page with the row highlighted; with title bars off
-# Search is a rail entry and locked in Settings, Pages. Real keys through wtype. Needs SERVER=1.
+# Search is a rail entry and locked in Settings, Pages; the Quit row of Settings, General is a settings result; the narrow
+# window without a rail offers Settings at the foot of the empty Search page, and Quit ends the app. Real keys through
+# wtype. Needs SERVER=1.
 failed=0
 fact() {
     if [ "$2" = "$3" ]; then
@@ -45,6 +47,8 @@ order = ["top", "tracks", "albums", "artists", "playlists", "catalog", "settings
 print(g[:1] == ["top"] and [order.index(x) for x in g] == sorted(order.index(x) for x in g))' "$(groups)"
 }
 tiles() { ask props MediaTile kind | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)))'; }
+window_gone() { ! ask route; }
+no_socket() { [ -z "$(ls "$XDG_RUNTIME_DIR"/dplayer*.sock 2>/dev/null)" ]; }
 playing() { [ "$(status 'd["state"]')" = playing ] && [ "$(status 'd["track"]["title"]')" = "$1" ]; }
 
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
@@ -120,6 +124,19 @@ fact "the settings result opens its page" "$(ask settingsPage | tr -d '\n')" "$p
 ui closeSettings
 settle 1
 
+# the Quit row at the foot of General is a settings result and opens General on it
+query quit
+shot search-quit
+read -r page title < <(ask appSearchSetting)
+fact "quit: the first settings result" "$page $title" "general Quit Dux Player"
+clickrect searchSettingsRow
+wait_until "the settings window on $page" 10 ask_is "$page" settingsPage
+wait_until "the row $title highlighted" 10 ask_is "$title" settingsHighlight
+calm settings 250 3 || true
+shot search-quit-settings
+ui closeSettings
+settle 1
+
 # title bars off: Search is a rail entry, and Settings, Pages shows it locked
 ui titleBars false
 settle 1.5
@@ -134,4 +151,44 @@ ui closeSettings
 ui titleBars true
 settle 1
 fact "title bars on: the Search entry is gone again" "$(ask namedUnder railDestinations Search)" ""
+# Settings has no other way in on a narrow window without a rail: the empty Search page offers it
+clear_query() {
+    ui focusSearch
+    wtype -M ctrl -k a -m ctrl
+    key -k BackSpace
+    wait_until "the query to clear" 10 ask_is "" searchText
+    settle 1
+}
+settings_link() { [ -n "$(ask rect searchSettingsLink)" ] && echo yes || echo no; }
+go search
+clear_query
+fact "wide: the empty Search page has no Settings link" "$(settings_link)" no
+hyprctl dispatch 'hl.dsp.window.resize({x=700,y=900})' >/dev/null
+settle 2
+fact "narrow: the empty Search page offers Settings" "$(settings_link)" yes
+shot search-narrow-settings
+clickrect searchSettingsLink
+settle 2
+fact "narrow: the Settings link opens the Settings window" "$(hyprctl clients -j | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)))')" 2
+ui closeSettings
+settle 1
+ui focusSearch
+wtype z
+settle 1
+fact "narrow: typing hides the Settings link" "$(settings_link)" no
+clear_query
+ui titleBars false
+settle 1.5
+fact "narrow, title bars off: Settings is a bar entry, so no link" "$(settings_link)" no
+ui titleBars true
+hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
+settle 2
+
+# Quit in Settings, General ends the window and the daemon
+ui settings general
+wait_until "Settings, General" 10 ask_is general settingsPage
+fact "the Quit row shows in General" "$([ -n "$(ask settingsPoint "Quit Dux Player" 0)" ] && echo yes)" yes
+fact "the Quit row is pressed" "$([ "$(ask press "Quit Dux Player" 0)" -gt 0 ] && echo yes)" yes
+wait_until "the window to quit" 20 window_gone
+wait_until "the daemon to quit" 20 no_socket
 [ "$failed" = 0 ]

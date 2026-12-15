@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Runs the real daemon, window and mpv in a nested Hyprland, invisible on the desktop and with no access to the
 # developer's session, config or audio. usage: run.sh [scenario.sh]  (default: smoke.sh; see lib.sh for its helpers)
+# A scenario's first lines may carry "# headless-timeout: SECONDS" (default 420) and "# headless-nolib": the session
+# then adds no Test and no server library before the window opens, so the window starts with an empty library list.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -63,7 +65,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 }
             }
         }
-        // the page's and its scrolling view's widths per frame: a change means a layout
+        // the page's and its scrolling view's widths and the view's column count per frame
         property var layout: null
         property var layouts: []
         property real started: 0
@@ -114,7 +116,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         function startTiming(target) {
             const route = parts().page;
-            layout = () => [route.width, Router.pageScroll?.view?.width ?? 0];
+            layout = () => [route.width, Router.pageScroll?.view?.width ?? 0, Router.pageScroll?.view?.columnCount ?? 0];
             layouts = [layout()];
             times = [];
             started = Date.now();
@@ -180,6 +182,9 @@ cat >>"$W/tree/shell.qml" <<'Q'
             case "prompt":
                 Router.prompt(arg, "", arg, () => {});
                 return true;
+            case "playlistMenu":
+                frameProbe.firstIn(frameProbe.window().contentItem, i => i.kind === "playlist" && i.extraTriggered !== undefined)?.extraTriggered(arg);
+                return true;
             }
             return false;
         }
@@ -199,15 +204,55 @@ cat >>"$W/tree/shell.qml" <<'Q'
             return null;
         }
         property var shownPopup: null
+        // how an open menu is drawn, in its popup's coordinates: up when it sits above its anchor, per row its top and its
+        // opacity along the parents, and top and bottom of what the clipping items above the rows leave visible
+        function menuShape(popup) {
+            const content = popup.contentItem;
+            const rows = [];
+            const walk = item => {
+                if (!item || !item.visible)
+                    return;
+                if (item.entry !== undefined) {
+                    rows.push(item);
+                    return;
+                }
+                for (const child of item.children)
+                    walk(child);
+            };
+            walk(content);
+            if (rows.length === 0)
+                return {};
+            let top = null;
+            let bottom = null;
+            for (let i = rows[0].parent; i && i !== content; i = i.parent) {
+                if (!i.clip)
+                    continue;
+                const r = i.mapToItem(content, 0, 0, i.width, i.height);
+                top = top === null ? r.y : Math.max(top, r.y);
+                bottom = bottom === null ? r.y + r.height : Math.min(bottom, r.y + r.height);
+            }
+            const round = v => Math.round(v * 10) / 10;
+            return {
+                "up": popup.upwards === true,
+                "top": top === null ? null : round(top),
+                "bottom": bottom === null ? null : round(bottom),
+                "rows": rows.map(row => {
+                    let opacity = 1;
+                    for (let i = row; i && i !== content; i = i.parent)
+                        opacity *= i.opacity;
+                    return [round(row.mapToItem(content, 0, 0).y), Math.round(opacity * 1000) / 1000];
+                })
+            };
+        }
         function sizeOf(kind) {
             if (kind === "menu") {
                 const popup = shownMenu?.children.find(c => c.item)?.item;
-                return popup ? {
+                return popup ? Object.assign({
                     "kind": kind,
                     "t": Date.now(),
                     "w": popup.menuWidth,
                     "h": popup.menuHeight
-                } : null;
+                }, menuShape(popup)) : null;
             }
             const surface = shownDialog?.children.find(c => c.entryScale !== undefined);
             return surface ? {
@@ -390,6 +435,10 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         function route(): string {
             return Router.route;
+        }
+        // the library list and every enabled library's catalog have arrived: nothing is in flight to the daemon
+        function catalogLoaded(): bool {
+            return CatalogService.librariesLoaded && !CatalogService.tracksLoading && CatalogService.libraries.every(l => !l.enabled || CatalogService.albumLibraries[l.id] === true);
         }
         function panel(): string {
             return Router.panel;
@@ -577,6 +626,23 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 "title": title
             });
         }
+        // the number of visible items of the main window and its dialogs labelled `label` (text, title or tooltip),
+        // not counting those inside one
+        function mainShown(label: string): int {
+            let n = 0;
+            const walk = item => {
+                if (!item || !item.visible)
+                    return;
+                if (item.text === label || item.title === label || item.tooltipText === label) {
+                    n++;
+                    return;
+                }
+                for (const child of item.children)
+                    walk(child);
+            };
+            walk(frameProbe.window().contentItem);
+            return n;
+        }
         // clicks the row labelled `label` of an open picker sheet in the main window; true when one was pressed
         function pickMain(label: string): bool {
             let hit = null;
@@ -756,11 +822,12 @@ cat >>"$W/tree/shell.qml" <<'Q'
             const last = frameProbe.times.length ? Math.max(...frameProbe.times) : frameProbe.t0 || frameProbe.started;
             return Date.now() - last;
         }
-        // how often the page's width and its scrolling view's width changed during the recording: "page view"
+        // how often the page's width, its scrolling view's width and the view's column count changed during the
+        // recording: "page view columns"
         function timedLayouts(): string {
             const l = frameProbe.layouts;
             const changes = k => l.filter((x, i) => i > 0 && x[k] !== l[i - 1][k] && x[k] > 0 && l[i - 1][k] > 0).length;
-            return changes(0) + " " + changes(1);
+            return changes(0) + " " + changes(1) + " " + changes(2);
         }
         // quietMs(WINDOW): ms since that window (main or settings) or a menu popup opened from it last presented a frame,
         // -1 when the window doesn't exist. The first call starts watching, so session.sh makes it before a scenario runs.
@@ -804,6 +871,35 @@ cat >>"$W/tree/shell.qml" <<'Q'
         // act(ACTION, ARG): one of timed's newer actions, untimed
         function act(action: string, arg: string): bool {
             return frameProbe.act(action, arg);
+        }
+        // JSON array of shape width over cover width for every shown cover placeholder (an accent shape, no art)
+        function placeholderRatios(): string {
+            const out = [];
+            const shapeIn = item => {
+                for (const child of item.children) {
+                    if (child.visible && child.pathData !== undefined)
+                        return child;
+                    const found = shapeIn(child);
+                    if (found)
+                        return found;
+                }
+                return null;
+            };
+            const walk = item => {
+                if (!item || !item.visible)
+                    return;
+                if (item.showsCover !== undefined && item.handoff !== undefined && !item.showsCover && item.width > 0) {
+                    const shape = shapeIn(item);
+                    if (shape)
+                        out.push(Math.round(shape.width / item.width * 100) / 100);
+                    return;
+                }
+                for (const child of item.children)
+                    walk(child);
+            };
+            for (const root of frameProbe.roots())
+                walk(root);
+            return JSON.stringify(out);
         }
         // props(TYPE, PROP): JSON array of PROP over the visible items of the main and settings windows and the open
         // menus whose type name starts with TYPE, or with ".NAME" that have a property NAME. A PROP ending in "*" is
@@ -919,6 +1015,27 @@ cat >>"$W/tree/shell.qml" <<'Q'
             const p = row ? row.mapToItem(null, row.width / 2, row.height / 2) : null;
             return p ? Math.round(p.x) + " " + Math.round(p.y) : "";
         }
+        // the same for the lowest track row shown whole in the page's scrolling view
+        function lowestTrackPoint(): string {
+            const win = frameProbe.window();
+            const view = Router.pageScroll?.view;
+            const area = view ? view.mapToItem(null, 0, 0, view.width, view.height) : Qt.rect(0, 0, win.width, win.height);
+            let best = null;
+            const walk = item => {
+                if (!item || !item.visible)
+                    return;
+                if (item.width > 0 && String(item).startsWith("TrackRow")) {
+                    const p = item.mapToItem(null, item.width / 2, item.height / 2);
+                    if (p.y + item.height / 2 <= area.y + area.height && (!best || p.y > best.y))
+                        best = p;
+                    return;
+                }
+                for (const child of item.children)
+                    walk(child);
+            };
+            walk(win.contentItem);
+            return best ? Math.round(best.x) + " " + Math.round(best.y) : "";
+        }
         // "header X" then one "LIBRARY X" per showing track row: the window x of the header cell labelled `label` and of
         // each row's cell for the info line `line`
         function columnXs(label: string, line: string): string {
@@ -964,6 +1081,13 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function namedUnder(objectName: string, label: string): string {
             const root = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.objectName === objectName);
             const item = root ? frameProbe.firstIn(root, i => i.visible && i.width > 0 && (i.Accessible.name === label || i.text === label)) : null;
+            const p = item ? item.mapToItem(null, item.width / 2, item.height / 2) : null;
+            return p ? Math.round(p.x) + " " + Math.round(p.y) : "";
+        }
+        // "X Y": the centre of the drag handle inside the first visible item with that objectName, "" when none
+        function handleUnder(objectName: string): string {
+            const root = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.objectName === objectName);
+            const item = root ? frameProbe.firstIn(root, i => i.visible && i.width > 0 && i.Accessible.description === "Drag to reorder") : null;
             const p = item ? item.mapToItem(null, item.width / 2, item.height / 2) : null;
             return p ? Math.round(p.x) + " " + Math.round(p.y) : "";
         }
@@ -1329,6 +1453,48 @@ cat >>"$W/tree/shell.qml" <<'Q'
             const hit = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.objectName === objectName);
             return hit ? String(hit.text) : "";
         }
+        // the shelves Home is set to show, space-separated: a type, or serviceShelf:ID for an online shelf
+        function homeShelves(): string {
+            return UiConfig.homeShelves().filter(s => !s.hidden).map(s => s.type === "serviceShelf" ? "serviceShelf:" + s.options.shelf : s.type).join(" ");
+        }
+        // 1 when the search page is set to show the online catalog's results
+        function catalogSearch(): int {
+            return UiConfig.catalogSearchShown() ? 1 : 0;
+        }
+        // scrolls the setup's body so the item with that objectName shows in the middle of it; 1 when it did
+        function reveal(objectName: string): int {
+            const main = frameProbe.window().contentItem;
+            const body = frameProbe.firstIn(main, i => i.objectName === "setupBody");
+            const hit = body ? frameProbe.firstIn(body.contentItem, i => i.visible && i.objectName === objectName) : null;
+            if (!hit)
+                return 0;
+            const p = hit.mapToItem(body.contentItem, 0, 0);
+            body.contentY = Math.max(0, Math.min(p.y - (body.height - hit.height) / 2, body.contentHeight - body.height));
+            return 1;
+        }
+        // the main window's size on a fresh start, "WIDTH HEIGHT"
+        function defaultSize(): string {
+            const w = windowLoader.item;
+            return Math.round(w.implicitWidth) + " " + Math.round(w.implicitHeight);
+        }
+        // property `prop` of the first visible item with that objectName in the main window as JSON, "" when none shows
+        function objectProp(objectName: string, prop: string): string {
+            const hit = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.objectName === objectName);
+            return hit ? JSON.stringify(hit[prop]) : "";
+        }
+        // "LABEL_CENTER_X BUTTON_CENTER_X" of the first visible button with that objectName: where its label's ink
+        // sits and where the button's middle is, both in window coordinates
+        function labelCenter(objectName: string): string {
+            const root = frameProbe.window().contentItem;
+            const button = frameProbe.firstIn(root, i => i.visible && i.objectName === objectName);
+            const label = button ? frameProbe.firstIn(button, i => i.visible && typeof i.text === "string" && i.contentWidth !== undefined && i.text === button.text) : null;
+            if (!label)
+                return "";
+            const inkLeft = label.horizontalAlignment === Text.AlignHCenter ? (label.width - label.contentWidth) / 2 : label.effectiveHorizontalAlignment === Text.AlignRight ? label.width - label.contentWidth : 0;
+            const l = label.mapToItem(root, inkLeft + label.contentWidth / 2, 0);
+            const b = button.mapToItem(root, button.width / 2, 0);
+            return l.x.toFixed(2) + " " + b.x.toFixed(2);
+        }
         // how many visible items of the main window have that objectName
         function countObjects(objectName: string): int {
             let n = 0;
@@ -1450,7 +1616,7 @@ fi
 [ -f "$HOME/.config/qtengine/config.json" ] && cp "$HOME/.config/qtengine/config.json" "$W/config/qtengine/"
 
 # A long scenario sets its own limit with a "# headless-timeout: SECONDS" line.
-line=$(grep -m1 '^# headless-timeout:' "$scenario" || true)
+line=$(head -n 10 "$scenario" | grep -m1 '^# headless-timeout:' || true)
 limit=$(sed 's/^# headless-timeout:[[:space:]]*//; s/[[:space:]]*$//' <<<"$line")
 case $limit in
 '' | *[!0-9]*)
@@ -1459,13 +1625,16 @@ case $limit in
     ;;
 esac
 
+line=$(head -n 10 "$scenario" | grep -m1 '^# headless-nolib[[:space:]]*$' || true)
+nolib=${line:+1}
+
 # The dead proxy keeps lyrics providers and artist lookups off the network (localhost, the fake server, bypasses it). Switching the lyrics setting off instead would drop the menu rows the lyrics scenario checks.
 env -i LANG=C.UTF-8 USER="$USER" HOME="$W/home" PATH="$W/bin:$repo/core/bin:/usr/bin:/bin" XDG_RUNTIME_DIR="$W/rt" \
     XDG_CONFIG_HOME="$W/config" XDG_STATE_HOME="$W/state" XDG_CACHE_HOME="$W/cache" XDG_DATA_HOME="$W/data" \
     HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 \
     XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/share}" QT_QPA_PLATFORMTHEME=qtengine DPLAYER_WINRULES=off DPLAYER_CAST=off DPLAYER_BACKEND="${DPLAYER_BACKEND:-}" \
     DPLAYER_DISABLE_HOT_RELOAD=1 HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_CRASHREPORTER=1 \
-    W="$W" LIB="$here/lib.sh" SCENARIO="$scenario" SERVER="${SERVER:-}" YTM="${YTM:-}" GAP_MAX="${GAP_MAX:-}" SEEN_MAX="${SEEN_MAX:-}" DELAY="${DELAY:-}" SETTLE="${SETTLE:-}" FEEL_LEGS="${FEEL_LEGS:-}" FEEL_SPEED="${FEEL_SPEED:-}" HEADLESS_PROFILE="${HEADLESS_PROFILE:-}" \
+    W="$W" LIB="$here/lib.sh" SCENARIO="$scenario" HEADLESS_NOLIB="$nolib" SERVER="${SERVER:-}" YTM="${YTM:-}" GAP_MAX="${GAP_MAX:-}" SEEN_MAX="${SEEN_MAX:-}" DELAY="${DELAY:-}" SETTLE="${SETTLE:-}" FEEL_LEGS="${FEEL_LEGS:-}" FEEL_SPEED="${FEEL_SPEED:-}" HEADLESS_PROFILE="${HEADLESS_PROFILE:-}" HEADLESS_SCALE="${HEADLESS_SCALE:-}" \
     timeout -k 30 "${HEADLESS_TIMEOUT:-$limit}" dbus-run-session -- bash "$here/session.sh"
 status=$?
 

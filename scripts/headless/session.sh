@@ -43,8 +43,11 @@ trap 'exit 130' INT HUP
 setpriv --pdeathsig KILL setsid kwin_wayland --virtual --width 2600 --height 1500 --socket wayland-kv --no-lockscreen >"$W/out/kwin.log" 2>&1 &
 K=$!
 wait_for "the kwin socket $XDG_RUNTIME_DIR/wayland-kv" 20 test -S "$XDG_RUNTIME_DIR/wayland-kv"
-cat >"$W/hypr.lua" <<'H'
-hl.monitor({ output = "WAYLAND-1", mode = "2560x1440@60", position = "0x0", scale = 1 })
+# HEADLESS_SCALE sets a fractional scale; Hyprland only takes one that divides the mode into whole logical pixels
+mode=2560x1440
+[ -n "${HEADLESS_SCALE:-}" ] && mode=2400x1350
+cat >"$W/hypr.lua" <<H
+hl.monitor({ output = "WAYLAND-1", mode = "$mode@60", position = "0x0", scale = ${HEADLESS_SCALE:-1} })
 -- The compositor's own fades and slides run on its clock, not the app's: shots and the quiet waits would trail them
 hl.config({ animations = { enabled = false }, misc = { disable_hyprland_logo = true, disable_splash_rendering = true } })
 -- Without Dux Shell the app's corners follow this rounding; 12 px gives the default corner strength
@@ -89,15 +92,36 @@ if [ -n "${SERVER:-}${YTM:-}" ]; then
     done
     [ -n "$owned" ] || { echo "the keyring did not take org.freedesktop.secrets on the private bus"; exit 1; }
 fi
+. "$LIB"
+# The libraries go in before the window opens: a window that sees an empty list shows the first-run setup. Any CLI
+# call starts the daemon hidden, and it keeps the tree for the later show.
+DPLAYER_SHELL_DIR="$W/tree" dplayer-dev status >/dev/null 2>&1
+wait_for_daemon || echo "the daemon did not come up"
+if [ -z "${HEADLESS_NOLIB:-}" ]; then
+    added=$(rpc libraries.add "{\"kind\":\"local\",\"name\":\"Test\",\"folders\":[\"$W/music\"]}")
+    test_library=$(printf '%s' "$added" | python3 -Ic 'import json, sys; print(json.load(sys.stdin).get("result", {}).get("id", ""))' 2>/dev/null)
+    [ -n "$test_library" ] || { echo "couldn't add the Test library: $added"; exit 1; }
+    scanned() { rpc browse.albums "{\"library\":\"$test_library\"}" 1000000 | python3 -Ic 'import json, sys; sys.exit(not json.load(sys.stdin).get("result"))'; }
+    wait_for "the Test library scan" 30 scanned
+    if [ -n "${SERVER:-}" ]; then
+        for _ in $(seq 1 40); do
+            [ -s "$W/server/port" ] && break
+            sleep 0.25
+        done
+        [ -s "$W/server/port" ] || { echo "the fake server did not start: $(tail -3 "$W/out/fakesubsonic.log")"; exit 1; }
+        added=$(rpc libraries.add "{\"kind\":\"subsonic\",\"name\":\"Server\",\"url\":\"http://127.0.0.1:$(cat "$W/server/port")\",\"username\":\"headless\",\"password\":\"headless\",\"auth\":\"token\"}")
+        server=$(printf '%s' "$added" | python3 -Ic 'import json, sys; print(json.load(sys.stdin).get("result", {}).get("id", ""))' 2>/dev/null)
+        [ -n "$server" ] || { echo "couldn't add the server library: $added"; exit 1; }
+        synced=
+        for _ in $(seq 1 120); do
+            rpc libraries.list '{}' | python3 -Ic 'import json, sys; sys.exit(not any(l.get("synced") for l in json.load(sys.stdin)["result"] if l["id"] == sys.argv[1]))' "$server" && synced=1 && break
+            sleep 0.5
+        done
+        [ -n "$synced" ] || { echo "the server library did not finish its catalog sync"; exit 1; }
+    fi
+fi
 dplayer-dev show -c "$W/tree" >"$W/out/show.log" 2>&1 &
 SHOW=$!
-. "$LIB"
-wait_for_daemon || echo "the daemon did not come up"
-added=$(rpc libraries.add "{\"kind\":\"local\",\"name\":\"Test\",\"folders\":[\"$W/music\"]}")
-test_library=$(printf '%s' "$added" | python3 -Ic 'import json, sys; print(json.load(sys.stdin).get("result", {}).get("id", ""))' 2>/dev/null)
-[ -n "$test_library" ] || { echo "couldn't add the Test library: $added"; exit 1; }
-scanned() { rpc browse.albums "{\"library\":\"$test_library\"}" 1000000 | python3 -Ic 'import json, sys; sys.exit(not json.load(sys.stdin).get("result"))'; }
-wait_for "the Test library scan" 30 scanned
 wait_for "the window's headless IPC target" 30 ask route
 ask quietMs main >/dev/null
 # The UI's own log says which runtime it loaded.
@@ -106,22 +130,6 @@ if grep -q "Loaded runtime library" "$XDG_STATE_HOME/dplayer/ui.log" 2>/dev/null
 else
     echo "the UI did not load dux-qt-base: $(head -3 "$XDG_STATE_HOME/dplayer/ui.log")"
     exit 1
-fi
-if [ -n "${SERVER:-}" ]; then
-    for _ in $(seq 1 40); do
-        [ -s "$W/server/port" ] && break
-        sleep 0.25
-    done
-    [ -s "$W/server/port" ] || { echo "the fake server did not start: $(tail -3 "$W/out/fakesubsonic.log")"; exit 1; }
-    added=$(rpc libraries.add "{\"kind\":\"subsonic\",\"name\":\"Server\",\"url\":\"http://127.0.0.1:$(cat "$W/server/port")\",\"username\":\"headless\",\"password\":\"headless\",\"auth\":\"token\"}")
-    server=$(printf '%s' "$added" | python3 -Ic 'import json, sys; print(json.load(sys.stdin).get("result", {}).get("id", ""))' 2>/dev/null)
-    [ -n "$server" ] || { echo "couldn't add the server library: $added"; exit 1; }
-    synced=
-    for _ in $(seq 1 120); do
-        rpc libraries.list '{}' | python3 -Ic 'import json, sys; sys.exit(not any(l.get("synced") for l in json.load(sys.stdin)["result"] if l["id"] == sys.argv[1]))' "$server" && synced=1 && break
-        sleep 0.5
-    done
-    [ -n "$synced" ] || { echo "the server library did not finish its catalog sync"; exit 1; }
 fi
 rm -f "$W/out/profile.log"
 started=${EPOCHREALTIME/./}

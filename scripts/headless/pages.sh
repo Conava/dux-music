@@ -2,7 +2,8 @@
 # The pages, Home and navigation features end to end with real clicks: the playing tile, shelf titles and arrows, the
 # Library entry and its tabs, the letter index, the page header tint, the album page side by side, Speed dial and Genre
 # chips, the rail menu button and the title-bars-off rail, the header search field or button (also on an online search
-# page), a library's page and its sections, the three Pages style rows and the Playlists page's collection tiles. Needs
+# page), a library's page and its sections, the three Pages style rows, the Playlists page's collection tiles and the
+# cover dialog's shape swatches. Needs
 # SERVER=1: the Downloads tile shows only with a server.
 failed=0
 fact() {
@@ -24,6 +25,15 @@ check() {
 jsonq() { python3 -I -c 'import json,sys
 d = json.load(sys.stdin).get("result")
 print(eval(sys.argv[1]))' "$1"; }
+# header_checked NAME: the header search field sits in the middle of the header, and the header has no more button
+header_checked() {
+    local hx hy hw hh fx fy fw fh off
+    read -r hx hy hw hh _ <<<"$(ask rect windowHeader)"
+    read -r fx fy fw fh _ <<<"$(ask rect headerSearchField)"
+    off=$(((fx * 2 + fw) - (hx * 2 + hw)))
+    check "$1: the header field is centered, within 1 px ($off/2 px off)" test "${off#-}" -le 2
+    expect "$1: the header has no more button" "$(ask namedAll More | awk -v end="$((hy + hh))" '$2 < end' | wc -l)" 0
+}
 lt() { [ "$1" -lt "$2" ]; }
 gt() { [ "$1" -gt "$2" ]; }
 # fgt A B: A > B for decimals
@@ -422,6 +432,10 @@ clickrect railMenu
 settle 1.5
 expect "and back to Rail" "$(ask prefValue navStyle)" '"rail"'
 ui pref navStyle '"auto"'
+read -r _ dy _ dh _ <<<"$(ask rect railDestinations)"
+read -r _ sy _ _ _ <<<"$(ask rect railSettings)"
+check "with title bars on the rail has Settings below its destinations ($sy)" gt "${sy:--1}" "$((${dy:-0} + ${dh:-0} - 1))"
+shot rail-titlebar
 ui titleBars false
 settle 2
 shot rail-no-titlebar
@@ -457,6 +471,7 @@ read -r fx fy fw _ <<<"$(ask rect headerSearchField)"
 check "wide: the header has the search field" test -n "$fx"
 expect "wide: the header has no search button" "$(ask rect headerSearchButton)" ""
 shot header-field-wide
+header_checked "wide"
 wclick "$((fx + fw / 2))" "$((fy + 10))"
 settle 0.5 150
 wtype Zeph
@@ -601,6 +616,8 @@ variant light
 ui pref themeMode '"dark"'
 ui pref language '"ar"'
 settle 2
+header_checked "rtl"
+shot header-rtl
 variant rtl
 resize 700 900
 variant compact-rtl
@@ -638,6 +655,31 @@ shot collection-tiles
 clicknamed Favorites 2
 settle 1.5
 expect "a collection tile opens its page" "$(ask route)" "favorites/"
+ui back
+settle 1.5
+# ---- The cover dialog's shape swatches: the accent shape is artShapeRatio of its tile, not the whole tile
+cover_list=$(rpc localPlaylists.create '{"name":"Cover shapes"}' | jsonq 'd["id"]')
+ui open playlist ":$cover_list"
+settle 1.5
+ui act playlistMenu cover
+settle 1.5
+shot cover-shapes
+ratios=$(ask placeholderRatios)
+fact "placeholder ratios: $ratios"
+check "a placeholder's shape is artShapeRatio of its tile" python3 -I -c 'import json, sys
+r = json.loads(sys.argv[1])
+sys.exit(not r or any(abs(x - 0.46) > 0.03 for x in r))' "$ratios"
+# picking a color, then a shape, stores both and closes the dialog
+clicknamed green
+settle 0.5
+clicknamed heart
+settle 1.5
+expect "a picked color and shape reach the daemon" "$(rpc localPlaylists.get "{\"id\":\"$cover_list\"}" | jsonq 'd["cover"].get("accent", "") + " " + d["cover"].get("shape", "")')" "green heart"
+ui back
+settle 1.5
+ui open playlist ":$cover_list"
+settle 1.5
+expect "the colored cover stays after reopening the playlist" "$(ask props AlbumArt accent | python3 -I -c 'import json,sys; print("green" in json.load(sys.stdin))')" True
 ui back
 settle 1.5
 # ---- A server that goes down shows the cloud on its rows, and the columns still line up
