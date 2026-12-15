@@ -271,3 +271,38 @@ func TestLocalOnlyParams(t *testing.T) {
 	require.NoError(t, localOnlyParams(map[string]any{}, config, "subsonic"))
 	assert.Empty(t, config)
 }
+
+// emptyServer lists nothing and returns nil slices, as a source with no rows does.
+type emptyServer struct{ *syncServer }
+
+func (emptyServer) Artists(context.Context) ([]source.Artist, error) { return nil, nil }
+func (emptyServer) Albums(context.Context, string) ([]source.Album, error) {
+	return nil, nil
+}
+func (emptyServer) Search(context.Context, string, int) (source.SearchResult, error) {
+	return source.SearchResult{}, nil
+}
+
+// An empty browse list is [] on the wire; the UI reads null as a missing reply.
+func TestBrowseAnswersEmptyListsAsArrays(t *testing.T) {
+	ctx := context.Background()
+	store, err := library.Open(ctx, dbPath(t))
+	require.NoError(t, err)
+	t.Cleanup(func() { store.Close() })
+	require.NoError(t, store.AddLibrary(ctx, source.Library{ID: "srv", Kind: "fake", Name: "Server", Enabled: true}))
+	srv := emptyServer{&syncServer{lib: source.Library{ID: "srv", Name: "Server"}}}
+	libs := library.NewManager(store, source.Registry{"fake": func(source.Library, source.Env) (source.Source, error) { return srv, nil }}, source.Env{})
+	t.Cleanup(libs.Close)
+	require.NoError(t, libs.Load(ctx))
+	deps := Deps{Bus: NewBus(), Libraries: libs, Ctx: ctx}
+	browse := func(w *ConnWriter, req Request) { handleBrowse(ctx, w, req, deps) }
+
+	for method, want := range map[string]string{
+		"browse.artists": `[]`,
+		"browse.albums":  `[]`,
+		"browse.search":  `{"artists":[],"albums":[],"tracks":[]}`,
+	} {
+		got := ask(t, browse, method, map[string]any{"library": "srv", "query": "x"})
+		assert.JSONEq(t, want, string(got), method)
+	}
+}

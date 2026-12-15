@@ -35,6 +35,13 @@ type albumFeed struct {
 	seen  map[string]bool
 }
 
+// DropLibrary passes the drop on to the feed it wraps.
+func (f *albumFeed) DropLibrary(lib string) {
+	if d, ok := f.feed.(interface{ DropLibrary(string) }); ok {
+		d.DropLibrary(lib)
+	}
+}
+
 func (f *albumFeed) Next(ctx context.Context, n int) ([]source.Track, error) {
 	var out []source.Track
 	for len(out) < n {

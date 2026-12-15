@@ -61,7 +61,7 @@ func TestFailedTrackChecksItsServer(t *testing.T) {
 		m.SetPublish(func(topic string, data any) {
 			if topic == player.TopicError {
 				mu.Lock()
-				notices = append(notices, data.(map[string]string)["reason"])
+				notices = append(notices, data.(map[string]string)["code"])
 				mu.Unlock()
 			}
 		})
@@ -87,6 +87,41 @@ func TestFailedTrackChecksItsServer(t *testing.T) {
 		assert.Len(t, notices, map[bool]int{true: 1, false: 0}[down], "down=%v", down)
 		mu.Unlock()
 	}
+}
+
+// Removing a library is the user's own act: the queue passes over its tracks
+// until the player drops them, without a notice.
+func TestRemovedLibrarySkipsQuietly(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { store.Close() })
+	ping := make(chan struct{})
+	close(ping)
+	var down atomic.Bool
+	m := NewManager(store, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {
+		return &fakeServer{lib: l, down: &down, ping: ping}, nil
+	}}, source.Env{Secrets: &memSecrets{}})
+	t.Cleanup(m.Close)
+	lib, err := m.Add(ctx, "fake", "S", map[string]any{"url": "https://a.example"}, nil)
+	require.NoError(t, err)
+	var mu sync.Mutex
+	var notices []string
+	m.SetPublish(func(topic string, data any) {
+		if topic == player.TopicError {
+			mu.Lock()
+			notices = append(notices, data.(map[string]string)["code"])
+			mu.Unlock()
+		}
+	})
+	ref := source.Ref{Library: lib.ID, ID: "a"}
+	require.False(t, m.Skip(ref))
+
+	require.NoError(t, m.Remove(ctx, lib.ID))
+	assert.True(t, m.Skip(ref))
+	mu.Lock()
+	assert.Empty(t, notices)
+	mu.Unlock()
 }
 
 type memSecrets struct{ sync.Map }

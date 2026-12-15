@@ -6,6 +6,7 @@ package shuffle
 import (
 	"context"
 	"math/rand/v2"
+	"sync/atomic"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
@@ -23,9 +24,11 @@ const (
 
 // Pool is one library in the draw.
 type Pool struct {
-	Name  string
-	Total int
-	Fetch func(ctx context.Context, n int) ([]source.Track, error)
+	// Library is the library id its tracks carry.
+	Library string
+	Name    string
+	Total   int
+	Fetch   func(ctx context.Context, n int) ([]source.Track, error)
 }
 
 type pool struct {
@@ -36,17 +39,19 @@ type pool struct {
 	done  bool
 	// failed sits the pool out for the rest of one Next after a fetch error.
 	failed bool
+	// dropped is set by DropLibrary, which may run while Next does.
+	dropped atomic.Bool
 }
 
 func (p *pool) left() int {
-	if p.done || p.failed {
+	if p.done || p.failed || p.dropped.Load() {
 		return 0
 	}
 	return max(p.Total-p.taken, 0)
 }
 
 // Shuffler hands out each track at most once per session. It is not safe for
-// concurrent use.
+// concurrent use, except DropLibrary.
 type Shuffler struct {
 	rng   *rand.Rand
 	pools []*pool
@@ -61,6 +66,16 @@ func New(pools []Pool, rng *rand.Rand) *Shuffler {
 		}
 	}
 	return s
+}
+
+// DropLibrary stops drawing from library lib. A Next already running may
+// still return a few of its tracks.
+func (s *Shuffler) DropLibrary(lib string) {
+	for _, p := range s.pools {
+		if p.Library == lib {
+			p.dropped.Store(true)
+		}
+	}
 }
 
 // Next returns up to n tracks; fewer (or none) once every library is used
@@ -97,19 +112,23 @@ func (s *Shuffler) Next(ctx context.Context, n int) ([]source.Track, error) {
 }
 
 func (s *Shuffler) pick() *pool {
+	// One reading per pool: a concurrent DropLibrary must not change the
+	// weights halfway through.
+	left := make([]int, len(s.pools))
 	sum := 0
-	for _, p := range s.pools {
-		sum += p.left()
+	for i, p := range s.pools {
+		left[i] = p.left()
+		sum += left[i]
 	}
 	if sum == 0 {
 		return nil
 	}
 	r := s.rng.IntN(sum)
-	for _, p := range s.pools {
-		if r < p.left() {
+	for i, p := range s.pools {
+		if r < left[i] {
 			return p
 		}
-		r -= p.left()
+		r -= left[i]
 	}
 	return nil
 }

@@ -253,3 +253,20 @@ func TestContinueOffDuringAFetchAddsNothing(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	assert.Equal(t, []string{"a", "b"}, queueIDs(t, ctx, p))
 }
+
+// A library removed while a continue is being fetched adds none of its tracks.
+func TestContinueSkipsALibraryRemovedMeanwhile(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	p, ctx := castPlayer(t, Config{Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
+		close(started)
+		<-release
+		return []source.Track{{Library: "gone", ID: "x"}, {Library: "l", ID: "y"}}, nil
+	}})
+	require.NoError(t, p.Play(ctx, tracks("a"), 0, Origin{}))
+	require.NoError(t, p.Continue(ctx, ContinueRandom))
+	<-started
+	require.NoError(t, p.DropLibrary(ctx, "gone"))
+	close(release)
+	require.Eventually(t, func() bool { return queued(ctx, p) == 2 }, 2*time.Second, 10*time.Millisecond)
+	assert.Equal(t, []string{"a", "y"}, queueIDs(t, ctx, p))
+}

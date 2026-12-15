@@ -346,6 +346,9 @@ type Player struct {
 	// refill runs.
 	feed    Feed
 	feeding bool
+	// feedDropped is every library removed while this queue played; a refill
+	// or continue already running may still bring their tracks.
+	feedDropped map[string]bool
 	// queueGen changes with every new queue, so background work for an older
 	// one (refs still resolving) knows to stop.
 	queueGen uint64
@@ -1506,6 +1509,7 @@ func (p *Player) stop(ctx context.Context) {
 func (p *Player) newQueue() {
 	p.queueGen++
 	p.feed, p.refeed = nil, false
+	p.feedDropped = nil
 	p.contMode = ""
 	p.session, p.sessionUID = nil, 0
 	p.clearEnded()
@@ -1584,6 +1588,22 @@ type Feed interface {
 	Next(ctx context.Context, n int) ([]source.Track, error)
 }
 
+// libraryDropper is a feed that can stop drawing from a removed library.
+type libraryDropper interface {
+	DropLibrary(lib string)
+}
+
+// dropFromFeed keeps the feed from drawing on the libraries removed so far.
+func (p *Player) dropFromFeed() {
+	d, ok := p.feed.(libraryDropper)
+	if !ok {
+		return
+	}
+	for lib := range p.feedDropped {
+		d.DropLibrary(lib)
+	}
+}
+
 const (
 	feedBatch = 100
 	// The feed refills once this few tracks are left after the current one.
@@ -1643,6 +1663,10 @@ func (p *Player) maybeFeed() {
 				p.feed = nil
 				return nil
 			}
+			tracks = slices.DeleteFunc(tracks, func(t source.Track) bool { return p.feedDropped[t.Library] })
+			if len(tracks) == 0 {
+				return nil
+			}
 			p.queue.Extend(tracks)
 			p.syncNext(ctx)
 			p.publishQueue()
@@ -1669,6 +1693,7 @@ func (p *Player) refill() {
 				return nil
 			}
 			p.feed = feed
+			p.dropFromFeed()
 			p.maybeFeed()
 			return nil
 		})
@@ -1985,11 +2010,17 @@ func (p *Player) Remove(ctx context.Context, index int) error {
 	})
 }
 
-// DropLibrary removes the queued tracks of a library that no longer exists.
-// A current track among them is replaced by the next remaining one, keeping
-// play or pause; with none after it playback stops on the last remaining one.
+// DropLibrary removes the queued tracks of a library that no longer exists,
+// and its share of a shuffle feed. A current track among them is replaced by
+// the next remaining one, keeping play or pause; with none after it playback
+// stops on the last remaining one.
 func (p *Player) DropLibrary(ctx context.Context, lib string) error {
 	return p.doPlay(ctx, func(ctx context.Context) error {
+		if p.feedDropped == nil {
+			p.feedDropped = map[string]bool{}
+		}
+		p.feedDropped[lib] = true
+		p.dropFromFeed()
 		removed, wasCurrent, noneAfter := p.queue.DropLibrary(lib)
 		if !removed {
 			return nil
@@ -2552,7 +2583,7 @@ func (p *Player) startContinue(play bool, done chan<- error) {
 			now := p.queue.Items()
 			if n := len(now); n > 0 && now[n-1].UID == last.UID {
 				queued := queuedRefs(now)
-				fresh := slices.DeleteFunc(tracks, func(t source.Track) bool { return queued[t.Ref()] })
+				fresh := slices.DeleteFunc(tracks, func(t source.Track) bool { return queued[t.Ref()] || p.feedDropped[t.Library] })
 				switch {
 				case len(fresh) > 0:
 					p.queue.ExtendAuto(fresh)

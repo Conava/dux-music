@@ -364,9 +364,11 @@ func handleBrowse(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	}
 	switch req.Method {
 	case "browse.artists":
-		Reply(w, req.ID)(b.Artists(ctx))
+		as, err := b.Artists(ctx)
+		Reply(w, req.ID)(orEmpty(as), err)
 	case "browse.albums":
 		as, err := b.Albums(ctx, Str(p, "artist"))
+		as = orEmpty(as)
 		annotate(deps, as)
 		Reply(w, req.ID)(as, err)
 	case "browse.album":
@@ -384,6 +386,7 @@ func handleBrowse(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			return
 		}
 		r, err := b.Search(ctx, Str(p, "query"), min(max(limit, 1), 500))
+		r.Artists, r.Albums, r.Tracks = orEmpty(r.Artists), orEmpty(r.Albums), orEmpty(r.Tracks)
 		annotate(deps, &r)
 		Reply(w, req.ID)(r, err)
 	}

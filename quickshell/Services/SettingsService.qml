@@ -170,9 +170,10 @@ Singleton {
         default:
             return;
         }
-        // shown at once; events wait until every change is answered, so none pulls the value back
+        // shown at once; events wait until every change is answered, so none pulls the value back. The
+        // daemon merges a partial crossfade object, so the shown one does too.
         settings = Object.assign({}, settings, {
-            [name]: value
+            [name]: name === "crossfade" && typeof value === "object" && value !== null ? Object.assign({}, settings.crossfade, value) : value
         });
         _settingsBusy++;
         DaemonBridge.request("settings.set", params, I18n.tr("Couldn't save the setting", "toast when the daemon refuses a settings change"), r => {

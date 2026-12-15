@@ -894,7 +894,7 @@ Singleton {
     }
 
     function _onPlayerError(e) {
-        log.warn("playback:", e.message, e.reason ?? "");
+        log.warn("playback:", e.message);
         if (e.dropped > 0) {
             notice(I18n.tr("Skipped %1 that no longer exist", "snackbar when tracks of a played list no longer exist, %1 is a track count").arg(Phrases.tracks(e.dropped)));
             return;

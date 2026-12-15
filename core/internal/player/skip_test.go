@@ -2,14 +2,18 @@ package player
 
 import (
 	"context"
+	"fmt"
+	"math/rand/v2"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Conava/dux-player/core/internal/shuffle"
 	"github.com/Conava/dux-player/core/internal/source"
 )
 
@@ -245,6 +249,78 @@ func TestDropLibraryStopsWhenNothingCanPlay(t *testing.T) {
 
 	require.ErrorIs(t, p.DropLibrary(ctx, "gone"), errNoneCanPlay)
 	assert.Contains(t, r.take(), "stop")
+}
+
+// A shuffle over several libraries stops drawing from a removed one while
+// the others keep it going.
+func TestDropLibraryLeavesTheShuffleFeed(t *testing.T) {
+	lib := func(id string) shuffle.Pool {
+		return shuffle.Pool{Library: id, Name: id, Total: 5000, Fetch: func(_ context.Context, n int) ([]source.Track, error) {
+			out := make([]source.Track, n)
+			for i := range out {
+				out[i] = source.Track{Library: id, ID: fmt.Sprint(rand.IntN(5000))}
+			}
+			return out, nil
+		}}
+	}
+	feed := shuffle.New([]shuffle.Pool{lib("keep"), lib("gone")}, rand.New(rand.NewPCG(1, 2)))
+	p, ctx := castPlayer(t, Config{})
+	require.NoError(t, p.PlayFeed(ctx, feed, Origin{Kind: "tracks"}))
+	require.NoError(t, p.DropLibrary(ctx, "gone"))
+	for range 4 {
+		q, err := p.Queue(ctx)
+		require.NoError(t, err)
+		n := len(q.Items)
+		require.NoError(t, p.Jump(ctx, n-1))
+		require.Eventually(t, func() bool {
+			q, _ := p.Queue(ctx)
+			return len(q.Items) > n
+		}, 2*time.Second, 10*time.Millisecond, "the shuffle stopped growing")
+	}
+	q, err := p.Queue(ctx)
+	require.NoError(t, err)
+	for _, it := range q.Items {
+		assert.NotEqual(t, "gone", it.Track.Library, "a refill drew from the removed library")
+	}
+}
+
+// A refill already fetching when its library is removed adds none of the
+// tracks that fetch brings.
+func TestDropLibraryFiltersARefillInFlight(t *testing.T) {
+	var armed atomic.Bool
+	started, release := make(chan struct{}), make(chan struct{})
+	lib := func(id string, block bool) shuffle.Pool {
+		return shuffle.Pool{Library: id, Name: id, Total: 5000, Fetch: func(_ context.Context, n int) ([]source.Track, error) {
+			if block && armed.CompareAndSwap(true, false) {
+				close(started)
+				<-release
+			}
+			out := make([]source.Track, min(n, 5))
+			for i := range out {
+				out[i] = source.Track{Library: id, ID: fmt.Sprint(rand.IntN(5000))}
+			}
+			return out, nil
+		}}
+	}
+	feed := shuffle.New([]shuffle.Pool{lib("keep", false), lib("gone", true)}, rand.New(rand.NewPCG(1, 2)))
+	p, ctx := castPlayer(t, Config{})
+	require.NoError(t, p.PlayFeed(ctx, feed, Origin{Kind: "tracks"}))
+	q, err := p.Queue(ctx)
+	require.NoError(t, err)
+	n := len(q.Items)
+
+	armed.Store(true)
+	require.NoError(t, p.Jump(ctx, n-1))
+	<-started
+	require.NoError(t, p.DropLibrary(ctx, "gone"))
+	m := queued(ctx, p)
+	close(release)
+	require.Eventually(t, func() bool { return queued(ctx, p) > m }, 2*time.Second, 10*time.Millisecond, "the refill was not added")
+	q, err = p.Queue(ctx)
+	require.NoError(t, err)
+	for _, it := range q.Items {
+		assert.NotEqual(t, "gone", it.Track.Library, "the refill in flight brought the removed library")
+	}
 }
 
 func TestRemoveCurrentStopsWhenNothingCanPlay(t *testing.T) {

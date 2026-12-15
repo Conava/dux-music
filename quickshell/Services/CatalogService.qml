@@ -1265,10 +1265,13 @@ Singleton {
     // Loads the catalog of libraries that are new, just turned on or reachable again (every ready one with
     // reloadAll), and drops what went away.
     function refreshLibraries(reloadAll) {
-        DaemonBridge.request("libraries.list", null, null, list => {
+        DaemonBridge.request("libraries.list", null, null, reply => {
+            root.librariesFailed = false;
+            // a reply sent before a removal still lists the removed library
+            const list = (reply ?? []).filter(l => !root._removedLibraries[l.id]);
             const settled = root.libraries.map(l => root._unsettled[l.id] ?? l);
             // an entry goes once the daemon's list shows its switch, so an earlier list can't use it up
-            for (const l of list ?? [])
+            for (const l of list)
                 if (root._unsettled[l.id] && root._unsettled[l.id].enabled !== l.enabled)
                     delete root._unsettled[l.id];
             const before = settled.filter(Catalog.browsable).map(l => l.id);
@@ -1328,10 +1331,13 @@ Singleton {
                 });
             }, 0, true);
         // the moves come first, so an old id never shows as missing between the albums and their moves
-        step("browse.albumMoves", true, moves => step("browse.artists", false, artistList => step("browse.albums", false, albumList => {
+        // a source answers an empty list with JSON null, which DaemonBridge passes on as {}
+        const list = r => Array.isArray(r) ? r : [];
+        step("browse.albumMoves", true, moves => step("browse.artists", false, artistReply => step("browse.albums", false, albumReply => {
                     if (stale())
                         return;
-                    const libAlbums = albumList.map(a => Catalog.album(a));
+                    const artistList = list(artistReply);
+                    const libAlbums = list(albumReply).map(a => Catalog.album(a));
                     const own = Catalog.groupBy(libAlbums, a => a.artistId);
                     root.albumMoves = root._withMoves(id, moves);
                     root.artists = root.artists.filter(a => a.library !== id).concat(artistList.map(a => Catalog.artist(a, own[a.library + ":" + a.id])));

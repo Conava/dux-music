@@ -757,6 +757,9 @@ func (m *Manager) Remove(ctx context.Context, id string) error {
 	delete(m.down, id)
 	delete(m.refused, id)
 	delete(m.syncOff, id)
+	// The user removed it: the queue passes over its tracks without a notice
+	// until the player drops them.
+	m.noticed[id] = true
 	m.mu.Unlock()
 	if src != nil {
 		_ = src.Close()
@@ -1040,7 +1043,7 @@ func (m *Manager) Skip(ref source.Ref) bool {
 		}
 		log.Warnf("skipping tracks from %s: %s", name, reason.Message)
 		m.emit(player.TopicError, map[string]string{"message": fmt.Sprintf("skipping tracks from %s: %s", name, reason.Message),
-			"library": ref.Library, "reason": reason.Message, "code": reason.Code})
+			"library": ref.Library, "code": reason.Code})
 	}
 	return true
 }
@@ -1730,7 +1733,7 @@ func pools(ctx context.Context, srcs []source.Source) []shuffle.Pool {
 			log.Warnf("track count of %s: %v", src.Library().Name, err)
 			continue
 		}
-		out = append(out, shuffle.Pool{Name: src.Library().Name, Total: n, Fetch: r.RandomTracks})
+		out = append(out, shuffle.Pool{Library: src.Library().ID, Name: src.Library().Name, Total: n, Fetch: r.RandomTracks})
 	}
 	return out
 }

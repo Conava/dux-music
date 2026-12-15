@@ -107,3 +107,31 @@ func TestFetchErrorIsRetried(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, got, 5)
 }
+
+func TestDroppedLibraryLeavesTheDraw(t *testing.T) {
+	for _, albums := range []bool{false, true} {
+		t.Run(fmt.Sprint("albums=", albums), func(t *testing.T) {
+			rng := rand.New(rand.NewPCG(7, 8))
+			keep, gone := fakeLibrary("keep", 1000, 500, rng), fakeLibrary("gone", 1000, 500, rng)
+			keep.Library, gone.Library = "keep", "gone"
+			s := New([]Pool{keep, gone}, rng)
+			feed := Picks{Albums: albums}.Apply(s, func(_ context.Context, t source.Track) ([]source.Track, error) {
+				return []source.Track{t}, nil
+			})
+			drop := feed.(interface{ DropLibrary(string) })
+
+			drop.DropLibrary("gone")
+			got, err := feed.Next(context.Background(), 300)
+			require.NoError(t, err)
+			require.NotEmpty(t, got)
+			for _, tr := range got {
+				require.Equal(t, "keep", tr.Library)
+			}
+
+			drop.DropLibrary("keep")
+			got, err = feed.Next(context.Background(), 10)
+			require.NoError(t, err)
+			assert.Empty(t, got, "a draw with no library left ends")
+		})
+	}
+}
