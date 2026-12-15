@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -477,6 +478,18 @@ func TestStreamURLForAskedFormats(t *testing.T) {
 	}
 }
 
+func TestTheOriginalFileIsNotTranscoded(t *testing.T) {
+	f := newFake(t, "demo", map[string]string{"getSong": strings.Replace(okEnvelope, "%s", `,"song":{"id":"s1","suffix":"flac"}`, 1)})
+	u, suffix, err := newSource(t, f, "demo").OriginalFileURL(context.Background(), "s1")
+	require.NoError(t, err)
+	assert.Equal(t, "flac", suffix)
+	got, err := url.Parse(u)
+	require.NoError(t, err)
+	assert.Equal(t, "/rest/stream", strings.TrimSuffix(got.Path, ".view"))
+	assert.Equal(t, "raw", got.Query().Get("format"))
+	assert.Equal(t, "s1", got.Query().Get("id"))
+}
+
 func TestSimilarTracks(t *testing.T) {
 	env := func(s string) string { return strings.Replace(okEnvelope, "%s", ","+s, 1) }
 	ctx := context.Background()
@@ -514,4 +527,19 @@ func TestSimilarTracks(t *testing.T) {
 	got, err = s.SimilarTracks(ctx, source.Track{}, 5)
 	require.NoError(t, err)
 	assert.Empty(t, got)
+}
+
+func TestAProxyWithoutItsServerCountsAsUnreachable(t *testing.T) {
+	var code atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(int(code.Load())) }))
+	t.Cleanup(srv.Close)
+	c, err := NewClient(srv.URL, "demo", "pw", AuthToken, "", srv.Client())
+	require.NoError(t, err)
+	src := &Source{client: c}
+	for status, away := range map[int32]bool{502: true, 500: false} {
+		code.Store(status)
+		_, _, err := src.OriginalFileURL(t.Context(), "s1")
+		require.Error(t, err)
+		assert.Equal(t, away, errors.Is(source.Unreachable(err), source.ErrNoConnection), status)
+	}
 }

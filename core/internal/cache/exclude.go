@@ -90,6 +90,7 @@ func (c *Cache) Delete(ctx context.Context, ref source.Ref, exclude bool) error 
 		c.refresh(ctx, ref.Library, false)
 		c.replan(ctx)
 	}
+	c.touch(ref)
 	c.changed()
 	return nil
 }

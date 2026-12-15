@@ -1,4 +1,4 @@
-# Offline rules end to end against the fake server: copies by rule, the General and library cards, delete (after the Undo toast), delete and exclude, Download again, the rule dialog's taken scope, and collapsing library cards.
+# Offline rules end to end against the fake server: copies by rule, the General and library cards, delete (after the Undo toast), delete and exclude, Download again, the rule dialog's taken scope, and collapsing library cards. A server album saved as files.
 # Needs SERVER=1.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
@@ -45,6 +45,23 @@ rpc cache.keep "{\"tracks\":[\"$lib:tr-1-1-3\"],\"keep\":true}" >/dev/null
 until_one copies 9
 fact "copy kept by hand" "$(count)" 9
 
+# a server's album is saved as the files it has, and a deleted one comes back when it is saved again
+mkdir -p "$W/saved"
+item="{\"library\":\"$lib\",\"kind\":\"album\",\"id\":\"al-1-1\"}"
+save_album() { rpc save.item "${item%\}},\"folder\":\"$W/saved\"}" >/dev/null; }
+save_state() { rpc save.state "{\"items\":[$item]}" | jsonq '(lambda i: "%s %s of %s" % (i["state"], i["done"], i["total"]))(d["items"][0])'; }
+saved_all() { [[ "$(save_state)" =~ ^done\ ([1-9][0-9]*)\ of\ ([0-9]+)$ && "${BASH_REMATCH[1]}" = "${BASH_REMATCH[2]}" ]]; }
+save_album
+wait_until "the saved files" 60 saved_all
+sums() { find "$@" -type f -exec sha256sum {} + | cut -d' ' -f1 | sort -u; }
+fact "saved files that aren't the server's" "$(comm -23 <(sums "$W/saved") <(sums "$W" -path "$W/saved" -prune -o -type f) | wc -l)" 0
+first=$(find "$W/saved" -type f | sort | head -1)
+rm "$first"
+fact "a deleted file shows" "$(saved_all && echo yes || echo no)" no
+save_album
+wait_until "the deleted file" 60 saved_all
+fact "the deleted file is back" "$([ -s "$first" ] && echo yes || echo no)" yes
+
 ui settings downloads
 settle 2
 # the settings window opens small: maximize it so the whole rules list shows
@@ -63,7 +80,9 @@ shot downloads-add-taken-scope
 # Favorites exists for all servers, so adding it again for All servers is blocked
 rules() { rpc cache.status '{}' | jsonq 'len(d["rules"])'; }
 fact "rules before Add" "$(rules)" 2
-fact "Add found in the rule dialog" "$(ask press Add 0)" 1
+# the card for saved files has an Add of its own, before the dialog's
+dialog_add() { [ "$(ask press Add -1)" -ge 1 ] && echo yes; }
+fact "Add found in the rule dialog" "$(dialog_add)" yes
 settle 1
 fact "Add blocked for the taken scope" "$(rules)" 2
 fact "rule dialog still open" "$(ask press Cancel 0)" 1
@@ -77,7 +96,7 @@ fact "Recently played picked in the library sheet" "$(ask pick "Recently played"
 settle 1
 shot downloads-library-add-dialog
 fact "no scope choice when adding" "$(ask shown Scope)" 0
-fact "library rule added" "$(ask press Add 0)" 1
+fact "library rule added" "$(dialog_add)" yes
 settle_rules() { [ "$(rules)" = "$1" ] && echo 1; }
 until_one settle_rules 3
 fact "rules after adding from the library card" "$(rpc cache.status '{}' | jsonq '[r["library"] for r in d["rules"] if r["kind"] == "played"]')" "['$lib']"

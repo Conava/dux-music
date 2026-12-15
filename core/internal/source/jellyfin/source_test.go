@@ -3,6 +3,7 @@ package jellyfin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -52,6 +54,8 @@ func newFake(t *testing.T) *fake {
 		"/Playlists/" + playlistID + "/Items":    "playlist_items.json",
 		"/Artists/AlbumArtists":                  "album_artists.json",
 		"/Items/seed1/InstantMix":                "album_tracks.json",
+		"/Users/" + userID + "/Items/windows":    "original_windows.json",
+		"/Users/" + userID + "/Items/nopath":     "original_nopath.json",
 	}
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -321,6 +325,20 @@ func TestStreamURLForNamesTheFormats(t *testing.T) {
 	assert.Equal(t, "tok1", q.Query().Get("ApiKey"))
 }
 
+func TestTheOriginalFileIsNotTranscoded(t *testing.T) {
+	s := newSource(t, newFake(t), memSecrets{"jf/password": ""})
+	for id, want := range map[string]string{"windows": ".m4a", "nopath": "mov,mp4,m4a,3gp"} {
+		u, suffix, err := s.OriginalFileURL(context.Background(), id)
+		require.NoError(t, err)
+		assert.Equal(t, want, suffix)
+		got, _ := url.Parse(u)
+		assert.Equal(t, "/Audio/"+id+"/stream", got.Path)
+		assert.Equal(t, "true", got.Query().Get("static"))
+		assert.Equal(t, "tok1", got.Query().Get("ApiKey"))
+		assert.Empty(t, got.Query().Get("AudioCodec"))
+	}
+}
+
 func TestSimilarTracksIsTheInstantMix(t *testing.T) {
 	f := newFake(t)
 	s := newSource(t, f, memSecrets{"jf/password": ""})
@@ -341,4 +359,19 @@ func TestSimilarTracksIsTheInstantMix(t *testing.T) {
 	f.Close()
 	_, err = s.SimilarTracks(ctx, source.Track{ID: "seed1"}, 5)
 	assert.Error(t, err)
+}
+
+func TestAProxyWithoutItsServerCountsAsUnreachable(t *testing.T) {
+	var code atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(int(code.Load())) }))
+	t.Cleanup(srv.Close)
+	c, err := NewClient(srv.URL, "demo", "pw", "dev", "1", nil)
+	require.NoError(t, err)
+	c.setSession("tok", userID)
+	for status, away := range map[int32]bool{502: true, 500: false} {
+		code.Store(status)
+		err := c.get(t.Context(), "/Users/{user}/Items/abc", nil, nil)
+		require.Error(t, err)
+		assert.Equal(t, away, errors.Is(source.Unreachable(err), source.ErrNoConnection), status)
+	}
 }

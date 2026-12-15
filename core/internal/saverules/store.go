@@ -2,6 +2,7 @@ package saverules
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"os"
@@ -50,13 +51,53 @@ var migrations = []string{
 		track   TEXT NOT NULL,
 		UNIQUE (library, track)
 	);`,
+	// items are the albums, playlists and artists saved by hand, the last save
+	// of each. picked marks the pending tracks that were picked one by one, not
+	// with an item. skipped has why a track wasn't saved, as a code.
+	`CREATE TABLE items (
+		id      INTEGER PRIMARY KEY AUTOINCREMENT,
+		library TEXT NOT NULL,
+		kind    TEXT NOT NULL,
+		item    TEXT NOT NULL,
+		name    TEXT NOT NULL DEFAULT '',
+		folder  TEXT NOT NULL,
+		mount   TEXT NOT NULL,
+		listed  INTEGER NOT NULL DEFAULT 0,
+		active  INTEGER NOT NULL DEFAULT 1,
+		code    TEXT NOT NULL DEFAULT '',
+		UNIQUE (library, kind, item)
+	);
+	CREATE TABLE item_tracks (
+		item  INTEGER NOT NULL REFERENCES items (id) ON DELETE CASCADE,
+		track TEXT NOT NULL,
+		UNIQUE (item, track)
+	);
+	CREATE INDEX item_tracks_track ON item_tracks (track);
+	ALTER TABLE pending ADD COLUMN picked INTEGER NOT NULL DEFAULT 1;
+	CREATE INDEX saved_track ON saved (library, track);
+	CREATE TABLE skipped (
+		library TEXT NOT NULL,
+		track   TEXT NOT NULL,
+		code    TEXT NOT NULL,
+		UNIQUE (library, track)
+	);
+	INSERT INTO skipped (library, track, code) SELECT library, track, '` + codeFailed + `' FROM given_up;`,
+	// limited says that the service lists only a part of the item.
+	`ALTER TABLE items ADD COLUMN limited INTEGER NOT NULL DEFAULT 0;`,
 }
 
-func (r *Runner) isSaved(ctx context.Context, folder string, ref source.Ref) (bool, error) {
-	var ok bool
-	err := r.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM saved WHERE folder = ? AND library = ? AND track = ?)",
-		folder, ref.Library, ref.ID).Scan(&ok)
-	return ok, err
+// isSaved says whether a track was saved into folder. by hand, a file that has
+// been deleted since doesn't count.
+func (r *Runner) isSaved(ctx context.Context, folder string, ref source.Ref, hand bool) (bool, error) {
+	var path string
+	err := r.db.QueryRowContext(ctx, "SELECT path FROM saved WHERE folder = ? AND library = ? AND track = ?", folder, ref.Library, ref.ID).Scan(&path)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return !hand || !deleted(path), nil
 }
 
 func (r *Runner) isGivenUp(ref source.Ref) bool {
@@ -80,12 +121,14 @@ func (r *Runner) addPending(ctx context.Context, folder, mount string, refs []so
 	}
 	defer func() { _ = tx.Rollback() }()
 	for _, ref := range refs {
-		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO pending (folder, mount, library, track) VALUES (?, ?, ?, ?)",
-			folder, mount, ref.Library, ref.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO pending (folder, mount, library, track) VALUES (?, ?, ?, ?)
+			ON CONFLICT (folder, library, track) DO UPDATE SET picked = 1`, folder, mount, ref.Library, ref.ID); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM given_up WHERE library = ? AND track = ?", ref.Library, ref.ID); err != nil {
-			return err
+		for _, table := range []string{"given_up", "skipped"} {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE library = ? AND track = ?", ref.Library, ref.ID); err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit()
@@ -114,8 +157,21 @@ func (r *Runner) describePending(folder string, t source.Track) bool {
 	return err == nil && n > 0
 }
 
+// dropPending ends the wait for a track that is saved or left out, and the
+// items that waited for it alone.
 func (r *Runner) dropPending(folder string, ref source.Ref) {
+	in, err := r.itemsWith(r.ctx, ref)
+	if err != nil {
+		log.Warnf("save: %v", err)
+	}
 	r.exec("DELETE FROM pending WHERE folder = ? AND library = ? AND track = ?", folder, ref.Library, ref.ID)
+	r.finishItems(ref.Library)
+	r.notify.Touch(in, ref)
+}
+
+// skip remembers why a track wasn't saved, until it is or is picked again.
+func (r *Runner) skip(ref source.Ref, code string) {
+	r.exec("INSERT OR REPLACE INTO skipped (library, track, code) VALUES (?, ?, ?)", ref.Library, ref.ID, code)
 }
 
 // resumePending queues what earlier runs left of the tracks picked by hand,
@@ -195,4 +251,5 @@ func (r *Runner) settleWriting() {
 	}
 }
 
-const insertSaved = `INSERT OR IGNORE INTO saved (folder, library, track, path, format, saved_at) VALUES (?, ?, ?, ?, ?, ?)`
+const insertSaved = `INSERT INTO saved (folder, library, track, path, format, saved_at) VALUES (?, ?, ?, ?, ?, ?)
+	ON CONFLICT (folder, library, track) DO UPDATE SET path = excluded.path, format = excluded.format, saved_at = excluded.saved_at`

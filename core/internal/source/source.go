@@ -841,7 +841,8 @@ const (
 	CapRecommendations = "recommendations" // Recommendations: suggested shelves
 	CapExplore         = "explore"         // Explorer: charts, new releases, moods, genres
 	CapRadio           = "radio"           // Radio: a mix from a seed track
-	CapSaveFiles       = "saveFiles"       // FormatStream: streams in a chosen format to save as files
+	CapSaveFiles       = "saveFiles"       // FormatStream or OriginalFile: tracks can be saved as files
+	CapSaveFormat      = "saveFormat"      // FormatStream: the format of saved files can be chosen
 	CapCatalogPages    = "catalogPages"    // CatalogPager: paged catalog search per kind
 	CapArtistReleases  = "artistReleases"  // ArtistReleases: all albums, singles and EPs of an artist
 	CapHomeShelves     = "homeShelves"     // HomeShelves: Home shelves built one by one
@@ -875,7 +876,8 @@ func Capabilities(src Source) []string {
 		{CapRecommendations, is[Recommendations](src)},
 		{CapExplore, is[Explorer](src)},
 		{CapRadio, is[Radio](src)},
-		{CapSaveFiles, is[FormatStream](src)},
+		{CapSaveFiles, CanSave(src)},
+		{CapSaveFormat, is[FormatStream](src)},
 		{CapCatalogPages, is[CatalogPager](src)},
 		{CapArtistReleases, is[ArtistReleases](src)},
 		{CapHomeShelves, is[HomeShelves](src)},

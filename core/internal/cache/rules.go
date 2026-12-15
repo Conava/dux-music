@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Conava/dux-player/core/internal/source"
 )
@@ -289,94 +290,114 @@ func cut(l Limit, sizes []int64) int {
 	return len(sizes)
 }
 
-// scope lists the tracks a static rule covers. Any failure fails the whole
-// list, so a flaky server never shrinks a rule and deletes its copies.
-func scope(ctx context.Context, src source.Source, favs source.Favorites, r Rule) ([]source.Track, string, error) {
-	if r.Kind != KindPlaylist {
-		tracks, err := scopeTracks(ctx, src, favs, r)
-		return tracks, "", err
+// scope lists what a static rule covers. Any failure fails the whole list, so a
+// flaky server never shrinks a rule and deletes its copies. favs is where the
+// library's favorites come from, nil when it has none.
+func (c *Cache) scope(ctx context.Context, src source.Source, favs source.Favorites, r Rule) (source.Listing, error) {
+	lib := src.Library().ID
+	turn := func(ctx context.Context, read func() error) error {
+		return c.cfg.Libraries.Turn(ctx, lib, c.pause, read)
 	}
-	pls, ok := src.(source.Playlists)
-	if !ok {
-		return nil, "", errors.New("the server has no playlists")
-	}
-	p, err := pls.Playlist(ctx, r.ID)
-	return p.Tracks, source.Clean(p.Name), err
-}
-
-// scopeTracks lists a rule's tracks; favs is where the library's favorites
-// come from (nil when it has none).
-func scopeTracks(ctx context.Context, src source.Source, favs source.Favorites, r Rule) ([]source.Track, error) {
-	b, isBrowser := src.(source.Browser)
 	switch r.Kind {
-	case KindEverything:
-		if !isBrowser {
-			return nil, errNoBrowse
-		}
-		return albumTracks(ctx, b, "")
-	case KindArtist:
-		if !isBrowser {
-			return nil, errNoBrowse
-		}
-		return albumTracks(ctx, b, r.ID)
-	case KindAlbum:
-		if !isBrowser {
-			return nil, errNoBrowse
-		}
-		a, err := b.Album(ctx, r.ID)
-		return a.Tracks, err
-	case KindFavorites:
-		if favs == nil {
-			return nil, errors.New("the server has no favorites")
-		}
-		res, err := favs.Favorites(ctx)
-		if err != nil {
-			return nil, err
-		}
-		out := res.Tracks
-		for _, a := range res.Albums {
-			if !isBrowser {
-				break
-			}
-			full, err := b.Album(ctx, a.ID)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, full.Tracks...)
-		}
-		return out, nil
+	case KindAlbum, KindArtist, KindPlaylist:
+		return source.Lister{Src: src, Turn: turn}.Item(ctx, r.Kind, r.ID)
 	}
-	return nil, nil
+	b, isBrowser := src.(source.Browser)
+	var tracks []source.Track
+	var albums []source.Album
+	if r.Kind == KindEverything {
+		if !isBrowser {
+			return source.Listing{}, errNoBrowse
+		}
+		err := turn(ctx, func() (err error) { albums, err = b.Albums(ctx, ""); return err })
+		if err != nil {
+			return source.Listing{}, err
+		}
+	} else {
+		if favs == nil {
+			return source.Listing{}, errors.New("the server has no favorites")
+		}
+		if !c.cfg.Libraries.SyncFavorites(lib) {
+			turn = func(_ context.Context, read func() error) error { return read() } // the hearts are the app's
+		}
+		var res source.SearchResult
+		err := turn(ctx, func() (err error) { res, err = favs.Favorites(ctx); return err })
+		if err != nil {
+			return source.Listing{}, err
+		}
+		if tracks = res.Tracks; isBrowser {
+			albums = res.Albums
+		}
+	}
+	more, err := c.albumTracks(ctx, b, listKey{lib, r.key()}, albums)
+	return source.Listing{Tracks: append(tracks, more...)}, err
 }
 
 var errNoBrowse = errors.New("the server can't be browsed")
 
-// albumTracks lists every album of an artist, or of the library for "".
-func albumTracks(ctx context.Context, b source.Browser, artistID string) ([]source.Track, error) {
-	albums, err := b.Albums(ctx, artistID)
-	if err != nil {
-		return nil, err
+// albumRead is an album of a service that takes one read at a time.
+type albumRead struct {
+	tracks []source.Track
+	at     time.Time
+}
+
+// albumTracks lists the tracks of albums for the rule k. With a service that
+// takes one read at a time that can take long, so a list that failed goes on
+// where it stopped, and one of favorites reads only what is new to it.
+func (c *Cache) albumTracks(ctx context.Context, b source.Browser, k listKey, albums []source.Album) ([]source.Track, error) {
+	gated := c.cfg.Libraries.Gated(k.library)
+	c.mu.Lock()
+	known := c.albums[k]
+	c.mu.Unlock()
+	reads := map[string]albumRead{}
+	keep := func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.albums[k] = reads
 	}
 	var out []source.Track
-	for _, a := range albums {
-		full, err := b.Album(ctx, a.ID)
-		if err != nil {
-			return nil, err
+	for i, a := range albums {
+		read, ok := known[a.ID]
+		if !ok || time.Since(read.at) >= recheckEvery {
+			var full source.Album
+			err := c.cfg.Libraries.Turn(ctx, k.library, c.pause, func() (err error) { full, err = b.Album(ctx, a.ID); return err })
+			if err != nil {
+				if gated {
+					for _, rest := range albums[i+1:] {
+						if r, ok := known[rest.ID]; ok {
+							reads[rest.ID] = r
+						}
+					}
+					keep()
+				}
+				return nil, err
+			}
+			read = albumRead{full.Tracks, time.Now()}
 		}
-		out = append(out, full.Tracks...)
+		if gated {
+			reads[a.ID] = read
+		}
+		out = append(out, read.tracks...)
 	}
+	if !gated {
+		return out, nil
+	}
+	// Of a whole library that would be a lot to hold for a list that is done.
+	if refOf(k.key).Kind == KindEverything {
+		reads = nil
+	}
+	keep()
 	return out, nil
 }
 
 // supports says whether a server can resolve a rule.
 func supports(src source.Source, kind string) bool {
 	switch kind {
-	case KindEverything, KindAlbum, KindArtist:
+	case KindEverything:
 		_, ok := src.(source.Browser)
 		return ok
-	case KindPlaylist:
-		_, ok := src.(source.Playlists)
-		return ok
+	case KindAlbum, KindArtist, KindPlaylist:
+		return source.CanList(src, kind)
 	}
 	// Favorites come from the manager, which keeps the hearts of a library
 	// whose server takes none.

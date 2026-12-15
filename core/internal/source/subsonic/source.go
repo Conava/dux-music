@@ -51,6 +51,7 @@ var (
 	_ source.CapabilityFilter  = (*Source)(nil)
 	_ source.Notices           = (*Source)(nil)
 	_ source.RecentPlays       = (*Source)(nil)
+	_ source.OriginalFile      = (*Source)(nil)
 	_ source.ArtistDetailer    = (*Source)(nil)
 	_ source.CatalogSync       = (*Source)(nil)
 )
@@ -251,6 +252,17 @@ func (s *Source) Track(ctx context.Context, id string) (source.Track, error) {
 
 func (s *Source) StreamURL(ctx context.Context, id string) (string, error) {
 	return s.client.StreamURL(ctx, id)
+}
+
+// OriginalFileURL implements source.OriginalFile. It streams the raw file:
+// download needs a right of its own, and some servers transcode it.
+func (s *Source) OriginalFileURL(ctx context.Context, id string) (string, string, error) {
+	song, err := s.client.Song(ctx, id)
+	if err != nil {
+		return "", "", err
+	}
+	u, err := s.client.StreamURL(ctx, id)
+	return u, song.Suffix, err
 }
 
 func (s *Source) StreamURLFor(ctx context.Context, id string, containers []string) (string, error) {

@@ -27,9 +27,9 @@ func TestFavoritesScopeWithSyncOffIsTheAppsHearts(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, f.SetFavorite(ctx, source.ItemTrack, "c", true))
 
-	tracks, err := e.r.scope(ctx, Rule{Library: e.lib, Kind: KindFavorites})
+	list, err := e.r.scope(ctx, Rule{Library: e.lib, Kind: KindFavorites})
 
 	require.NoError(t, err)
-	require.Len(t, tracks, 1)
-	assert.Equal(t, "c", tracks[0].ID, "the service's likes a and b stay out")
+	require.Len(t, list.Tracks, 1)
+	assert.Equal(t, "c", list.Tracks[0].ID, "the service's likes a and b stay out")
 }

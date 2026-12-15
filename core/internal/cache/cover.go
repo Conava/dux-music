@@ -248,13 +248,15 @@ func (c *Cache) setName(ctx context.Context, lib, key, name string) {
 // ruleName names a rule's album, artist or server playlist, also while its
 // library is off; "" when nothing is known.
 func (c *Cache) ruleName(ctx context.Context, r Rule) string {
-	switch r.Kind {
-	case KindAlbum, KindArtist:
-		return c.cfg.Libraries.Store().ItemName(ctx, r.Library, r.Kind, r.ID)
-	case KindPlaylist:
-		var name string
-		_ = c.db.QueryRowContext(ctx, "SELECT name FROM names WHERE library_id = ? AND rule = ?", r.Library, r.key()).Scan(&name)
-		return name
+	if !slices.Contains(itemKinds, r.Kind) {
+		return ""
 	}
-	return ""
+	if r.Kind != KindPlaylist {
+		if name := c.cfg.Libraries.Store().ItemName(ctx, r.Library, r.Kind, r.ID); name != "" {
+			return name
+		}
+	}
+	var name string
+	_ = c.db.QueryRowContext(ctx, "SELECT name FROM names WHERE library_id = ? AND rule = ?", r.Library, r.key()).Scan(&name)
+	return name
 }

@@ -49,6 +49,13 @@ func (p *Pacer) Wait(ctx context.Context, every time.Duration) error {
 	}
 }
 
+// In is how long the turn of the next caller is away.
+func (p *Pacer) In() time.Duration {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return max(0, time.Until(p.next))
+}
+
 // Done notes that a download asked the service and ended with err; every is the
 // pause it starts.
 func (p *Pacer) Done(every time.Duration, err error) {

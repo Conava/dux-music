@@ -34,10 +34,14 @@ import (
 	"github.com/Conava/dux-player/core/internal/loudness"
 	"github.com/Conava/dux-player/core/internal/player"
 	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-player/core/internal/transfer"
 )
 
 const (
 	Topic = "cache"
+	// TopicState carries a transfer.Event: the kept items and tracks that
+	// changed, at most twice a second.
+	TopicState = "cacheState"
 	// TopicStored carries each source.Track that was just kept on this device.
 	TopicStored = "cacheStored"
 
@@ -117,6 +121,14 @@ var migrations = []string{
 		id         TEXT NOT NULL,
 		PRIMARY KEY (library_id, id)
 	);`,
+	// Why a track has no copy although a rule wants one, as a code.
+	`CREATE TABLE skipped (
+		library_id TEXT NOT NULL,
+		id         TEXT NOT NULL,
+		code       TEXT NOT NULL,
+		PRIMARY KEY (library_id, id)
+	);
+	INSERT INTO skipped (library_id, id, code) SELECT library_id, id, '` + codeFailed + `' FROM given_up;`,
 }
 
 type Config struct {
@@ -199,6 +211,20 @@ type Cache struct {
 	pause time.Duration
 	// changes counts the copies that came or went.
 	changes atomic.Uint64
+	// lists are the last reads of what the rules for one item cover. syncs
+	// counts the syncs of each library under way, and synced has those that had
+	// one. waiting is the code downloads waited for at the last look.
+	lists map[listKey]listing
+	// albums are those read for a rule, as long as they are of use to it.
+	albums  map[listKey]map[string]albumRead
+	syncs   map[string]int
+	synced  map[string]bool
+	waiting string
+	// misses are the tracks of rules whose download failed.
+	misses      map[source.Ref]miss
+	tally       holdoff.Tally
+	recheckTick time.Duration
+	notify      transfer.Notifier
 	// includes coalesces the syncs Include starts per library.
 	includes Burst
 
@@ -221,11 +247,13 @@ func Open(ctx context.Context, cfg Config) (*Cache, error) {
 	tr.ResponseHeaderTimeout = 30 * time.Second
 	c := &Cache{cfg: cfg, db: db, board: holdoff.New(cfg.Libraries.StreamsWait), poll: holdoff.Poll, pause: holdoff.Pause, client: &http.Client{Transport: tr, CheckRedirect: source.SameOrigin}, stall: stallTimeout, limit: loadLimit(cfg.ConfigDir),
 		queued: map[source.Ref]bool{}, wanted: map[source.Ref]bool{}, excluded: map[source.Ref]bool{}, givenUp: map[source.Ref]bool{}, online: map[string]bool{}, top: map[string][]source.Track{},
+		lists: map[listKey]listing{}, albums: map[listKey]map[string]albumRead{}, syncs: map[string]int{}, synced: map[string]bool{}, misses: map[source.Ref]miss{}, recheckTick: recheckTick,
 		wake: make(chan struct{}, 1), probing: make(chan struct{}, 1),
 		// Nothing plays until a status says so: a queue change before the first
 		// status fetches nothing.
 		pre: prefetch{buf: map[source.Ref]*buffered{}, wake: make(chan struct{}, 1), status: player.Status{State: player.StateStopped}}}
 	c.ctx, c.stop = context.WithCancel(context.Background())
+	c.notify.Every, c.notify.Report = transfer.Every, c.report
 	c.includes.Run = func(ctx context.Context, lib string) { c.Sync(ctx, lib, all) }
 	c.includes.Spawn = c.Spawn
 	c.loadRules()
@@ -280,6 +308,7 @@ func (c *Cache) Close() error {
 	case <-time.After(closeWait):
 		log.Infof("cache: stopped waiting for background work after %s", closeWait)
 	}
+	c.notify.Close()
 	return c.db.Close()
 }
 
@@ -513,6 +542,9 @@ func (c *Cache) AddRule(ctx context.Context, scope string, r Rule) error {
 	if err != nil {
 		return err
 	}
+	if it, ok := itemOf(r.Library, r.key()); ok {
+		c.notify.Touch([]transfer.Ref{it})
+	}
 	c.Spawn(func() {
 		for _, lib := range c.scopeLibraries(c.ctx, r.Library) {
 			c.Sync(c.ctx, lib, func(k string) bool { return k == r.key() })
@@ -629,6 +661,10 @@ func (c *Cache) RemoveRule(ctx context.Context, scope string, r Rule) error {
 	for _, lib := range c.scopeLibraries(ctx, scope) {
 		c.Sync(ctx, lib, none)
 	}
+	c.forgetLists(func(k listKey) bool { return k.key == r.key() && (scope == "" || k.library == scope) })
+	if it, ok := itemOf(scope, r.key()); ok {
+		c.notify.Touch([]transfer.Ref{it})
+	}
 	c.changed()
 	return nil
 }
@@ -641,6 +677,7 @@ func (c *Cache) forgetLibraries(infos []library.Info) {
 		known[info.ID] = true
 	}
 	c.forgetExclusions(known)
+	c.forgetLists(func(k listKey) bool { return !known[k.library] })
 	gone := func(r Rule) bool { return r.Library != "" && !known[r.Library] }
 	goneRaw := func(v any) bool {
 		m, _ := v.(map[string]any)
@@ -740,6 +777,17 @@ func (c *Cache) Sync(ctx context.Context, libID string, match func(key string) b
 		c.drop(libID, false)
 		return
 	}
+	c.mu.Lock()
+	c.syncs[libID]++
+	c.mu.Unlock()
+	var items []transfer.Ref
+	defer func() {
+		c.mu.Lock()
+		c.syncs[libID]--
+		c.synced[libID] = true
+		c.mu.Unlock()
+		c.notify.Touch(items)
+	}()
 	favs, err := c.cfg.Libraries.FavoritesFor(libID)
 	if err != nil {
 		log.Debugf("cache: favorites of %s: %v", libID, err)
@@ -766,10 +814,19 @@ func (c *Cache) Sync(ctx context.Context, libID string, match func(key string) b
 	}
 	for _, r := range rules {
 		if !r.dynamic() && match(r.key()) {
-			tracks, name, err := scope(ctx, src, favs, r)
-			cover(r.key(), tracks, err)
-			if err == nil && name != "" {
-				c.setName(ctx, libID, r.key(), name)
+			k := listKey{libID, r.key()}
+			c.listStarts(k)
+			list, err := c.scope(ctx, src, favs, r)
+			if err == nil {
+				err = c.doubtEmpty(ctx, src, k, r.Kind, list.Tracks)
+			}
+			c.listEnded(k, list.Limited, err)
+			if it, ok := itemOf(libID, k.key); ok {
+				items = append(items, it)
+			}
+			cover(r.key(), list.Tracks, err)
+			if err == nil && list.Name != "" {
+				c.setName(ctx, libID, r.key(), list.Name)
 			}
 		}
 	}
@@ -783,11 +840,17 @@ func (c *Cache) Sync(ctx context.Context, libID string, match func(key string) b
 	if err != nil {
 		log.Warnf("cache: library %s: drop stale copies: %v", libID, err)
 	}
-	if err := c.prune(ctx, libID, append(lost, l...)); err != nil {
+	lost = append(lost, l...)
+	if err := c.prune(ctx, libID, lost); err != nil {
 		log.Warnf("cache: library %s: prune: %v", libID, err)
 	}
 	c.refresh(ctx, libID, true)
 	c.enqueue(append(fetch, c.missingKept(ctx, libID)...), true)
+	gone := make([]source.Ref, len(lost))
+	for i, id := range lost {
+		gone[i] = source.Ref{Library: libID, ID: id}
+	}
+	c.touch(gone...)
 }
 
 // refresh recomputes a library's dynamic rules (reading the play counts
@@ -925,6 +988,7 @@ func (c *Cache) drop(libID string, played bool) {
 		if unwanted(j) {
 			delete(c.queued, j.track.Ref())
 			c.board.Forget(j.track.Ref())
+			c.tally.Forget(j.track.Ref())
 			return true
 		}
 		return false
@@ -957,19 +1021,21 @@ func (c *Cache) enqueue(tracks []source.Track, sync bool) {
 			have[t.Library] = c.cachedIDs(t.Library)
 		}
 	}
-	added := false
+	var added []source.Ref
 	c.mu.Lock()
 	for _, t := range tracks {
 		ref := t.Ref()
-		if c.queued[ref] || c.excluded[ref] || (sync && (c.full || c.givenUp[ref])) || have[ref.Library][ref.ID] {
+		// A rule that went while its tracks were being listed wants none of them.
+		if c.queued[ref] || c.excluded[ref] || (sync && (c.full || c.givenUp[ref] || !c.wanted[ref])) || have[ref.Library][ref.ID] {
 			continue
 		}
 		c.queued[ref] = true
 		c.queue = append(c.queue, job{track: t, sync: sync})
-		added = true
+		added = append(added, ref)
 	}
 	c.mu.Unlock()
-	if added {
+	c.touch(added...)
+	if len(added) > 0 {
 		select {
 		case c.wake <- struct{}{}:
 		default:
@@ -984,6 +1050,7 @@ func (c *Cache) Start() {
 	old.Start(c.ctx)
 	c.Spawn(func() { c.runPrefetch(c.ctx) })
 	c.Spawn(func() { c.run(c.ctx) })
+	c.Spawn(func() { c.recheckLoop(c.ctx) })
 }
 
 // run downloads queued tracks one at a time until ctx ends. Those that have to
@@ -992,6 +1059,7 @@ func (c *Cache) run(ctx context.Context) {
 	for {
 		jctx, cancel := context.WithCancel(source.WithUrgency(ctx, source.Download))
 		j, ok := c.take(cancel)
+		c.noteWaiting()
 		if !ok {
 			cancel()
 			if !c.await(ctx) {
@@ -999,15 +1067,29 @@ func (c *Cache) run(ctx context.Context) {
 			}
 			continue
 		}
+		c.touch(j.track.Ref())
 		err := c.fetch(jctx, j)
+		if !c.cfg.Libraries.Gated(j.track.Library) {
+			err = source.Unreachable(err)
+		}
 		later := false
 		if err != nil && jctx.Err() == nil {
-			later = c.board.Later(j.track.Ref(), err)
+			out, away := c.away(j.track.Ref(), err)
+			if out {
+				err = fmt.Errorf("%w: %v", errKeepsFailing, err)
+			}
+			later = away && !out || c.board.Later(j.track.Ref(), err)
 			if code, _ := c.board.Waits(j.track.Ref()); !later || code != "" {
 				log.Warnf("cache %q: %v", j.track.Title, err)
 			}
 		}
-		if source.GivenUp(err) {
+		if err != nil && !later && jctx.Err() == nil {
+			c.skip(ctx, j.track.Ref(), err)
+			if j.sync {
+				c.missed(j.track, err)
+			}
+		}
+		if source.GivenUp(err) || source.NeedsAccount(err) {
 			c.giveUp(ctx, j.track.Ref())
 		}
 		c.mu.Lock()
@@ -1016,15 +1098,35 @@ func (c *Cache) run(ctx context.Context) {
 		} else {
 			delete(c.queued, j.track.Ref())
 			c.board.Forget(j.track.Ref())
+			c.tally.Forget(j.track.Ref())
+		}
+		if err == nil {
+			delete(c.misses, j.track.Ref())
 		}
 		c.current, c.cancel = nil, nil
 		c.mu.Unlock()
 		cancel()
+		c.touch(j.track.Ref())
 		c.changed()
 		if ctx.Err() != nil {
 			return
 		}
 	}
+}
+
+// noteWaiting reports the queue when what holds it up changed.
+func (c *Cache) noteWaiting() {
+	c.mu.Lock()
+	code := c.waitingLocked()
+	var refs []source.Ref
+	if code != c.waiting {
+		for _, j := range c.queue {
+			refs = append(refs, j.track.Ref())
+		}
+	}
+	c.waiting = code
+	c.mu.Unlock()
+	c.touch(refs...)
 }
 
 // take makes the first track that needn't wait the current one.
@@ -1150,6 +1252,8 @@ func (c *Cache) store(ctx context.Context, j job, file string, size int64, m mea
 		return false, err
 	}
 	c.changes.Add(1)
+	c.unskip(ctx, ref)
+	c.tally.Won(ref.Library)
 	return true, nil
 }
 
@@ -1291,6 +1395,15 @@ func hasReplayGain(t source.Track) bool {
 	return t.ReplayGain != nil && (t.ReplayGain.Track != nil || t.ReplayGain.Album != nil)
 }
 
+// statusError is a reply without the file.
+type statusError struct {
+	code   int
+	status string
+}
+
+func (e statusError) Error() string   { return "server answered " + e.status }
+func (e statusError) HTTPStatus() int { return e.code }
+
 var errStalled = errors.New("the server stopped sending the file")
 
 // stallReader moves the stall deadline on with every read that brings data.
@@ -1340,7 +1453,7 @@ func (c *Cache) download(ctx context.Context, src source.Source, id, path string
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return 0, fmt.Errorf("server answered %s", resp.Status)
+		return 0, statusError{resp.StatusCode, resp.Status}
 	}
 	limit := int64(maxFileBytes)
 	if prefix > 0 {
@@ -1407,13 +1520,16 @@ func (c *Cache) evict(ctx context.Context, keep source.Ref, sync bool) error {
 		if victim == keep && sync {
 			c.mu.Lock()
 			c.full = true
+			out := []source.Ref{victim}
 			c.queue = slices.DeleteFunc(c.queue, func(j job) bool {
 				if j.sync {
 					delete(c.queued, j.track.Ref())
+					out = append(out, j.track.Ref())
 				}
 				return j.sync
 			})
 			c.mu.Unlock()
+			c.touch(out...)
 		}
 		if err := c.remove(ctx, "library_id = ? AND id = ?", victim.Library, victim.ID); err != nil {
 			return err
@@ -1495,6 +1611,7 @@ func (c *Cache) Clear(ctx context.Context, libID string) error {
 		if drop {
 			delete(c.queued, j.track.Ref())
 			c.board.Forget(j.track.Ref())
+			c.tally.Forget(j.track.Ref())
 		}
 		return drop
 	})
@@ -1517,11 +1634,13 @@ func (c *Cache) Clear(ctx context.Context, libID string) error {
 		c.board.Drop(libID)
 	}
 	err := c.remove(ctx, "? = '' OR library_id = ?", libID, libID)
-	for _, table := range []string{"covers", "probes", "names", "given_up"} {
+	items := c.keptItems()
+	for _, table := range []string{"covers", "probes", "names", "given_up", "skipped"} {
 		if err == nil {
 			_, err = c.db.ExecContext(ctx, "DELETE FROM "+table+" WHERE ? = '' OR library_id = ?", libID, libID)
 		}
 	}
+	c.notify.Stale(items)
 	c.changed()
 	return err
 }

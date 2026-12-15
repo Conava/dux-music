@@ -76,11 +76,16 @@ func (r Rule) same(x Rule) bool {
 	return r.Library == x.Library && r.Kind == x.Kind && r.ItemID == x.ItemID && r.Folder == x.Folder
 }
 
-// ruleFile is save-rules.json: the format, the rules and whatever else the
-// file holds, which a rewrite keeps.
+// ruleFile is save-rules.json: the format, the save location, the rules and
+// whatever else the file holds, which a rewrite keeps.
 type ruleFile struct {
 	format string
 	rules  []Rule
+	// mode and folder are the save location, "" while the user chose none.
+	mode, folder string
+	// mount is where the share or drive that holds the save location is
+	// mounted, if it is on one.
+	mount string
 	// unknown are the rules this version can't read, kept as they are.
 	unknown []any
 	top     map[string]any
@@ -105,6 +110,15 @@ func readRules(dir string) (ruleFile, error) {
 	}
 	if v, _ := f.top["format"].(string); v == source.FormatOpus || v == source.FormatAAC {
 		f.format = v
+	}
+	if v, _ := f.top[modeKey].(string); v == LocationAsk || v == LocationFolder {
+		f.mode = v
+	}
+	if v, _ := f.top[folderKey].(string); filepath.IsAbs(v) && v == source.Clean(v) && len(v) <= maxPath {
+		f.folder = filepath.Clean(v)
+	}
+	if v, _ := f.top[mountKey].(string); filepath.IsAbs(v) && len(v) <= maxPath {
+		f.mount = v
 	}
 	list, _ := f.top["rules"].([]any)
 	for _, raw := range list {
@@ -156,6 +170,15 @@ func (f ruleFile) write(dir string) error {
 		out[k] = v
 	}
 	out["format"] = f.format
+	if f.mode != "" {
+		out[modeKey] = f.mode
+	}
+	if f.folder != "" {
+		out[folderKey] = f.folder
+	}
+	if f.mount != "" {
+		out[mountKey] = f.mount
+	}
 	list := make([]any, 0, len(f.rules)+len(f.unknown))
 	for _, r := range f.rules {
 		list = append(list, r.saved())
@@ -184,7 +207,7 @@ func cleanFolder(p string) (string, error) {
 	info, err := os.Stat(p)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		return "", errors.New("the folder doesn't exist")
+		return "", errFolderMissing
 	case err != nil:
 		return "", err
 	case !info.IsDir():

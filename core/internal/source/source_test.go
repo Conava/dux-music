@@ -45,7 +45,7 @@ func (discoverySource) FormatStreamURL(context.Context, string, string) (string,
 func TestCapabilitiesListDiscoveryAndSaving(t *testing.T) {
 	assert.Empty(t, Capabilities(plainSource{}))
 	assert.ElementsMatch(t,
-		[]string{CapOnlineCatalog, CapRecommendations, CapExplore, CapRadio, CapSaveFiles},
+		[]string{CapOnlineCatalog, CapRecommendations, CapExplore, CapRadio, CapSaveFiles, CapSaveFormat},
 		Capabilities(discoverySource{}))
 }
 

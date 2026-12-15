@@ -250,6 +250,9 @@ type httpStatusError struct {
 
 func (e *httpStatusError) Error() string { return fmt.Sprintf("%s: HTTP %d", e.method, e.code) }
 
+// HTTPStatus is for source.Unreachable.
+func (e *httpStatusError) HTTPStatus() int { return e.code }
+
 // get does one request: a GET, or with post a form POST that keeps the
 // parameters and credentials out of the URL. Errors never carry the URL: it
 // holds the credentials.

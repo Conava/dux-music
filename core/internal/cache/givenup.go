@@ -40,6 +40,7 @@ func (c *Cache) tryAgain(ctx context.Context, refs []source.Ref) error {
 		if _, err := c.db.ExecContext(ctx, "DELETE FROM given_up WHERE library_id = ? AND id = ?", ref.Library, ref.ID); err != nil {
 			return err
 		}
+		c.unskip(ctx, ref)
 		c.mu.Lock()
 		delete(c.givenUp, ref)
 		c.mu.Unlock()
@@ -57,7 +58,9 @@ func (c *Cache) SignedIn(ctx context.Context, lib string) {
 		}
 	}
 	c.mu.Unlock()
-	if _, err := c.db.ExecContext(ctx, "DELETE FROM given_up WHERE library_id = ?", lib); err != nil {
-		log.Warnf("cache: %v", err)
+	for _, table := range []string{"given_up", "skipped"} {
+		if _, err := c.db.ExecContext(ctx, "DELETE FROM "+table+" WHERE library_id = ?", lib); err != nil {
+			log.Warnf("cache: %v", err)
+		}
 	}
 }

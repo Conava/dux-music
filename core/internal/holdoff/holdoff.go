@@ -29,6 +29,9 @@ type Gate func(library string, ageRestricted bool) time.Duration
 // Board holds what waits: whole libraries, and single tracks that need the
 // session. It is safe for concurrent use.
 type Board struct {
+	// Plain is the wait when nothing says how long.
+	Plain time.Duration
+
 	gate Gate
 	now  func() time.Time
 
@@ -54,7 +57,7 @@ type entry struct {
 
 // New returns an empty Board.
 func New(gate Gate) *Board {
-	return &Board{gate: gate, now: time.Now, libraries: map[string]entry{}, tracks: map[source.Ref]entry{}, open: map[gateKey]bool{}}
+	return &Board{Plain: plainWait, gate: gate, now: time.Now, libraries: map[string]entry{}, tracks: map[source.Ref]entry{}, open: map[gateKey]bool{}}
 }
 
 // Later notes that ref failed with err, and says whether it can still be
@@ -79,7 +82,7 @@ func (b *Board) Later(ref source.Ref, err error) bool {
 		}
 		b.tracks[ref] = e
 	case refused:
-		e := entry{code: refusedCode(err), until: now.Add(plainWait)}
+		e := entry{code: refusedCode(err), until: now.Add(b.Plain)}
 		if gate > 0 {
 			e.until, e.gated = now.Add(gate), true
 			delete(b.open, gateKey{ref.Library, false})
@@ -88,7 +91,7 @@ func (b *Board) Later(ref source.Ref, err error) bool {
 	case isHeld:
 		b.libraries[ref.Library] = entry{code: source.ErrRateLimited.Code, until: now.Add(max(held, minWait))}
 	case errors.Is(err, source.ErrNoConnection):
-		b.libraries[ref.Library] = entry{code: source.ErrNoConnection.Code, until: now.Add(plainWait)}
+		b.libraries[ref.Library] = entry{code: source.ErrNoConnection.Code, until: now.Add(b.Plain)}
 	default:
 		return false
 	}
@@ -109,11 +112,12 @@ func (b *Board) Hold(library, code string, d time.Duration) {
 	b.libraries[library] = entry{code: code, until: b.now().Add(d)}
 }
 
-// HoldTrack makes a single track wait for d.
-func (b *Board) HoldTrack(ref source.Ref, d time.Duration) {
+// HoldTrack makes a single track wait for d, for a reason named by code, ""
+// for none worth telling.
+func (b *Board) HoldTrack(ref source.Ref, code string, d time.Duration) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.tracks[ref] = entry{until: b.now().Add(d)}
+	b.tracks[ref] = entry{code: code, until: b.now().Add(d)}
 }
 
 // Look asks the gates of the libraries that have something waiting, once each,

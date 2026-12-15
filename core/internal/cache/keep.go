@@ -65,6 +65,7 @@ func (c *Cache) Keep(ctx context.Context, refs []source.Ref, keep bool) error {
 			c.enqueue(c.missingKept(ctx, lib), true)
 		}
 	}
+	c.touch(refs...)
 	if wasFull && !keep {
 		c.Spawn(func() { c.syncAll(c.ctx, all) })
 	}

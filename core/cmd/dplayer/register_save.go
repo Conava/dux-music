@@ -18,7 +18,7 @@ func init() {
 		register: func(r *ipc.Registry, d *daemon) { saverules.Register(r, runner.Load) },
 		start: func(d *daemon) error {
 			opened, err := saverules.Open(d.Ctx, saverules.Config{DataDir: d.DataDir, ConfigDir: d.ConfigDir, Libraries: d.Libraries,
-				Publish: d.Bus.Publish, Metered: metered.Load})
+				Publish: d.Bus.Publish, Metered: metered.Load, OpenFolder: openFolder})
 			if err != nil {
 				log.Warnf("saving files unavailable: %v", err)
 				return nil

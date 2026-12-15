@@ -1051,6 +1051,21 @@ func (m *Manager) Pacer(id string) *holdoff.Pacer {
 	return p
 }
 
+// Turn runs ask in its turn among the downloads of a library that can refuse
+// them, and starts the pause every after it. Other libraries need no turn.
+func (m *Manager) Turn(ctx context.Context, id string, every time.Duration, ask func() error) error {
+	if !m.Gated(id) {
+		return ask()
+	}
+	p := m.Pacer(id)
+	if err := p.Wait(ctx, every); err != nil {
+		return err
+	}
+	err := ask()
+	p.Done(every, err)
+	return err
+}
+
 // StreamsWait is how long downloads from a library have to wait; see
 // source.StreamGate.
 func (m *Manager) StreamsWait(id string, ageRestricted bool) time.Duration {
@@ -2145,6 +2160,43 @@ func (m *Manager) CanScan(id string) error {
 		return fmt.Errorf("library %s does not support scanning", id)
 	}
 	return nil
+}
+
+// Answers says whether the server of a library answers at all.
+func (m *Manager) Answers(ctx context.Context, id string) bool {
+	src, err := m.get(id)
+	if err != nil {
+		return false
+	}
+	p, ok := src.(source.Pinger)
+	if !ok {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(ctx, source.ProbeTimeout)
+	defer cancel()
+	_, err = p.Ping(ctx)
+	return err == nil
+}
+
+// TurnIn is how long a call of Turn would wait.
+func (m *Manager) TurnIn(id string) time.Duration {
+	if !m.Gated(id) {
+		return 0
+	}
+	return m.Pacer(id).In()
+}
+
+// NeverSyncs says whether a working remote library has nothing to sync, so that
+// no sync ever brings news of it. It waits for a library that is being opened,
+// and leaves a broken one alone.
+func (m *Manager) NeverSyncs(id string) bool {
+	m.await(m.ctx, id)
+	src, err := m.get(id)
+	if err != nil {
+		return false
+	}
+	_, remote := src.(source.Pinger)
+	return remote && !scannable(src)
 }
 
 func scannable(src source.Source) bool {

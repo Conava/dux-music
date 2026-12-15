@@ -65,7 +65,7 @@ func TestAnonymousLibraryReportsOnlyWhatNeedsNoAccount(t *testing.T) {
 	src := anonymousSource(t, newSessionWatch(t))
 
 	assert.ElementsMatch(t, []string{
-		source.CapPing, source.CapCover, source.CapDetails, source.CapLyrics, source.CapSaveFiles,
+		source.CapPing, source.CapCover, source.CapDetails, source.CapLyrics, source.CapSaveFiles, source.CapSaveFormat,
 		source.CapFavorites, source.CapOnlineCatalog, source.CapRecommendations, source.CapExplore,
 		source.CapRadio, source.CapCatalogPages, source.CapArtistReleases, source.CapArtistSongs,
 	}, source.Capabilities(src))

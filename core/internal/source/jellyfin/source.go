@@ -1,11 +1,13 @@
 package jellyfin
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -62,6 +64,7 @@ var (
 	_ source.ArtistDetailer    = (*Source)(nil)
 	_ source.CatalogSync       = (*Source)(nil)
 	_ source.RecentPlays       = (*Source)(nil)
+	_ source.OriginalFile      = (*Source)(nil)
 )
 
 // Factory builds the source without network I/O. The token from the last
@@ -411,6 +414,26 @@ func (s *Source) Track(ctx context.Context, id string) (source.Track, error) {
 
 func (s *Source) StreamURL(ctx context.Context, id string) (string, error) {
 	return s.client.StreamURL(ctx, id)
+}
+
+// OriginalFileURL implements source.OriginalFile. The path names the type
+// better than the container, which can be a list ("mov,mp4,m4a"), but not
+// every user may see it.
+func (s *Source) OriginalFileURL(ctx context.Context, id string) (string, string, error) {
+	var it struct {
+		Path         string        `json:"Path"`
+		Container    string        `json:"Container"`
+		MediaSources []mediaSource `json:"MediaSources"`
+	}
+	if err := s.client.get(ctx, "/Users/{user}/Items/"+url.PathEscape(id), url.Values{"Fields": {"MediaSources,Path"}}, &it); err != nil {
+		return "", "", err
+	}
+	suffix := path.Ext(strings.ReplaceAll(it.Path, `\`, "/"))
+	if suffix == "" && len(it.MediaSources) > 0 {
+		suffix = it.MediaSources[0].Container
+	}
+	u, err := s.client.OriginalURL(ctx, id)
+	return u, cmp.Or(suffix, it.Container), err
 }
 
 func (s *Source) StreamURLFor(ctx context.Context, id string, containers []string) (string, error) {

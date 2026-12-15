@@ -18,7 +18,7 @@ func TestABuiltSourceListsEveryCapabilityOfItsParts(t *testing.T) {
 		source.CapPlaylists, source.CapPlaylistEdit, source.CapPlaylistReorder, source.CapPlaylistDelete,
 		source.CapFavorites, source.CapDetails, source.CapLyrics,
 		source.CapOnlineCatalog, source.CapRecommendations, source.CapExplore, source.CapRadio,
-		source.CapSaveFiles, source.CapArtistReleases, source.CapCatalogPages, source.CapHomeShelves,
+		source.CapSaveFiles, source.CapSaveFormat, source.CapArtistReleases, source.CapCatalogPages, source.CapHomeShelves,
 		source.CapArtistSongs, source.CapSubscribe,
 	}, source.Capabilities(s))
 }

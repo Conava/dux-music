@@ -2,8 +2,8 @@
 # to any request carrying a session): the Log in step offers Without account, which adds the library at once and
 # stores no session; its Add pages step offers Explore and Search only; search (group and full page), the artist, album
 # and playlist pages, radio, Explore and playback work; the heart stays in the app and reaches no service, a save rule on
-# favorites writes its file and an offline rule on a playlist is refused; Home shows no service shelf but the setup
-# card, whose Log in opens the library's sign-in; Subscribe is dimmed and says why; then a login from that card turns the
+# favorites writes its file, an offline rule keeps a public playlist, and an album, a playlist and an artist are saved
+# as files; Home shows no service shelf but the setup card, whose Log in opens the library's sign-in; Subscribe is dimmed and says why; then a login from that card turns the
 # same library into the account's: it syncs, keeps its id and its earlier heart (Sync favorites stays off, and turning it
 # on sends the heart), and Subscribe reaches the service. The Artists page has no Subscriptions section before the login and
 # while Sync favorites is off, and shows the account's subscriptions once it is on.
@@ -91,7 +91,7 @@ wait_until "the dialog to close" 10 ask_is 0 shown "Navigation pages"
 fact "the library is marked as without account" "$(libfield 'l["config"].get("anonymous")')" True
 fact "its hearts stay in the app" "$(libfield 'l["config"].get("syncFavorites")')" False
 fact "no identity is kept" "$(libfield '"username" in l["config"] or "account" in l["config"]')" False
-fact "the capabilities need no account" "$(libfield 'sorted(l["capabilities"])')" "['artistReleases', 'artistSongs', 'catalogPages', 'cover', 'details', 'explore', 'favorites', 'lyrics', 'onlineCatalog', 'ping', 'radio', 'recommendations', 'saveFiles']"
+fact "the capabilities need no account" "$(libfield 'sorted(l["capabilities"])')" "['artistReleases', 'artistSongs', 'catalogPages', 'cover', 'details', 'explore', 'favorites', 'lyrics', 'onlineCatalog', 'ping', 'radio', 'recommendations', 'saveFiles', 'saveFormat']"
 fact "no sync option without a service" "$(libfield '"syncFavorites" in l')" False
 fact "Explore is pinned" "$(ask navEntries | tr ' ' '\n' | grep -c '^page:explore$')" 1
 fact "the library row says Without account" "$(propq SettingsRow subtitle '[s for s in d if "Without account" in s][:1]')" "['YouTube Music · Without account']"
@@ -170,12 +170,24 @@ rpc marks.setFavorite "{\"library\":\"$lib\",\"kind\":\"track\",\"id\":\"headles
 wait_until "the heart in Favorites" 30 has_favorite
 fact "the heart is in Favorites" "$(favorite)" True
 fact "the service never heard of it" "$(ytstate '"headless401" in d["liked"] or "like/like" in d["calls"]')" False
-# a save rule on favorites writes the file, an offline rule on a playlist is refused
+# a save rule on favorites writes the file
 mkdir -p "$W/saved"
 rpc save.addRule "{\"library\":\"$lib\",\"kind\":\"favorites\",\"folder\":\"$W/saved\"}" >/dev/null
 wait_until "the saved file of the heart" 120 saved_are 1
 fact "one file for the heart" "$(saved)" 1
-fact "no offline rule on a playlist" "$(rpc cache.addRule "{\"library\":\"$lib\",\"kind\":\"playlist\",\"id\":\"PLheadlessRoadMix00001\"}" | grep -c '"error"')" 1
+# an offline rule keeps a public playlist, and an album, a playlist and an artist are saved as files
+state_of() { rpc "$1.state" "{\"items\":[{\"library\":\"$lib\",\"kind\":\"$2\",\"id\":\"$3\"}]}" | jsonq '"%s %s of %s" % (d["items"][0]["state"], d["items"][0]["done"], d["items"][0]["total"])'; }
+whole() { state_of "$@" | python3 -I -c 'import sys; s, n, _, t = sys.stdin.read().split(); sys.exit(s != "done" or n != t or n == "0")'; }
+rpc cache.addRule "{\"library\":\"$lib\",\"kind\":\"playlist\",\"id\":\"PLheadlessSunday000001\"}" >/dev/null
+wait_until "the copies of the playlist" 120 whole cache playlist PLheadlessSunday000001
+fact "the playlist is kept" "$(yes_no whole cache playlist PLheadlessSunday000001)" yes
+for item in "album $album" "playlist PLheadlessSunday000001" "artist $aurora"; do
+    read -r kind id <<<"$item"
+    mkdir -p "$W/items/$kind"
+    rpc save.item "{\"library\":\"$lib\",\"kind\":\"$kind\",\"id\":\"$id\",\"folder\":\"$W/items/$kind\"}" >/dev/null
+    wait_until "the files of the $kind" 180 whole save "$kind" "$id"
+    fact "the $kind is saved: $(state_of save "$kind" "$id")" "$(find "$W/items/$kind" -name '*.opus' | wc -l)" "$(state_of save "$kind" "$id" | cut -d' ' -f2)"
+done
 
 # 6. Home: no service shelf draws, the setup card stays and its Log in opens the library's sign-in
 go home

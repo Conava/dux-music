@@ -7,12 +7,13 @@ import (
 	"strings"
 
 	"github.com/Conava/dux-player/core/internal/ipc"
+	"github.com/Conava/dux-player/core/internal/transfer"
 )
 
 // Register adds the cache methods; c is nil outside the daemon and when the
 // cache couldn't open.
 func Register(r *ipc.Registry, c func() *Cache) {
-	r.Topics(Topic)
+	r.Topics(Topic, TopicState)
 	r.Group("cache", func(ctx context.Context, w *ipc.ConnWriter, req ipc.Request) {
 		c := c()
 		if c == nil {
@@ -64,6 +65,13 @@ func Register(r *ipc.Registry, c func() *Cache) {
 				return
 			}
 			ipc.ReplyOK(w, req.ID, c.Keep(ctx, refs, on))
+		case "cache.state":
+			items, tracks, err := transfer.Params(p)
+			if err != nil {
+				w.RespondError(req.ID, err.Error())
+				return
+			}
+			ipc.Reply(w, req.ID)(c.State(ctx, items, tracks))
 		case "cache.setLimit":
 			mb, err := ipc.Int(p, "mb", 0)
 			if err != nil {
@@ -117,6 +125,7 @@ func Register(r *ipc.Registry, c func() *Cache) {
 		ipc.MethodSpec{Name: "cache.addRule", Desc: "Keep tracks on this device by a rule", Params: []ipc.ParamSpec{ipc.Opt("library", "server library; empty for all servers, or a local playlist with kind playlist"), ipc.Req("kind", strings.Join(kinds, "|")), ipc.Opt("id", "playlist, album or artist id"), ipc.Opt("limit", "played and mostPlayed: {songs:N} or {bytes:N}")}},
 		ipc.MethodSpec{Name: "cache.keep", Desc: "Keep single server tracks on this device, or let them go", Params: []ipc.ParamSpec{ipc.Req("tracks", "track refs: library:id strings or {library,id} objects"), ipc.Req("keep", "true|false")}},
 		ipc.MethodSpec{Name: "cache.keepState", Desc: "How many of these tracks are kept by hand and how many a pinning rule holds", Params: []ipc.ParamSpec{ipc.Req("tracks", "track refs: library:id strings or {library,id} objects")}, Read: true},
+		ipc.MethodSpec{Name: "cache.state", Desc: "How far items are that a rule keeps, and whether tracks are kept; the cacheState topic reports changes", Params: transfer.ParamSpecs(), Read: true},
 		ipc.MethodSpec{Name: "cache.updateRule", Desc: "Change a played or mostPlayed rule's limit, or move a rule to another library or all servers", Params: []ipc.ParamSpec{ipc.Opt("library", "the rule's library; empty for all servers"), ipc.Req("kind", ""), ipc.Opt("id", ""), ipc.Opt("limit", "played and mostPlayed: {songs:N} or {bytes:N}"), ipc.Opt("scope", "everything, favorites, played and mostPlayed: new library; empty for all servers")}},
 		ipc.MethodSpec{Name: "cache.removeRule", Desc: "Remove a rule; deletes the copies no other rule holds", Params: []ipc.ParamSpec{ipc.Opt("library", "the rule's library; empty for all servers, or a local playlist with kind playlist"), ipc.Req("kind", ""), ipc.Opt("id", "")}},
 		ipc.MethodSpec{Name: "cache.setLimit", Desc: "Set the size limit; evicts down to it", Params: []ipc.ParamSpec{ipc.Req("mb", "megabytes, at least 100")}},

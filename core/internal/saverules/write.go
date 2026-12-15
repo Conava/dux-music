@@ -1,6 +1,7 @@
 package saverules
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -53,6 +54,15 @@ func (s stallReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// statusError is a reply without the file.
+type statusError struct {
+	code   int
+	status string
+}
+
+func (e statusError) Error() string   { return "the server answered " + e.status }
+func (e statusError) HTTPStatus() int { return e.code }
+
 // readError remembers how reading ended, to tell it from a failed write.
 type readError struct {
 	r   io.Reader
@@ -91,6 +101,39 @@ func remuxFor(format, container string) (remuxIt bool, err error) {
 	return false, fmt.Errorf("the source gave a %s stream for %s files", container, format)
 }
 
+// wanted is the stream to make a file from.
+type wanted struct {
+	url string
+	// format is the one chosen for saved files; "" is the server's own file,
+	// which stays as it is and whose type suffix names.
+	format, suffix string
+	remux          bool
+}
+
+// original says whether the file is saved without a change.
+func (w wanted) original() bool { return w.format == "" }
+
+// stream asks the source for the file of a track.
+func stream(ctx context.Context, src source.Source, id, format string) (wanted, error) {
+	switch s := src.(type) {
+	case source.FormatStream:
+		u, container, err := s.FormatStreamURL(ctx, id, format)
+		if err != nil {
+			return wanted{}, err
+		}
+		remuxIt, err := remuxFor(format, container)
+		return wanted{url: u, format: format, remux: remuxIt}, err
+	case source.OriginalFile:
+		u, suffix, err := s.OriginalFileURL(ctx, id)
+		if err != nil && passes(err) {
+			err = fmt.Errorf("%w: %w", errBroken, err)
+		}
+		err = source.Unreachable(err)
+		return wanted{url: u, suffix: suffix}, err
+	}
+	return wanted{}, errors.New("the library can't save files")
+}
+
 // writeTrack saves one track below folder. It is made ready in the app's own
 // work folder, so the target, which may be a slow share that a music server
 // watches, sees one hidden file grow and then get its name. Every failure
@@ -101,28 +144,19 @@ func (r *Runner) writeTrack(ctx context.Context, j job, format string) (err erro
 	if err != nil {
 		return err
 	}
-	fs, ok := src.(source.FormatStream)
-	if !ok {
-		return errors.New("the library can't save files")
-	}
 	if err := checkFolder(folder, j.mount); err != nil {
 		return err
 	}
-	pacer := r.cfg.Libraries.Pacer(t.Library)
-	if err := pacer.Wait(ctx, r.pause); err != nil {
-		return err
-	}
-	defer func() { pacer.Done(r.pause, err) }()
-	streamURL, container, err := fs.FormatStreamURL(ctx, t.ID, format)
-	if err != nil {
-		return err
-	}
-	needRemux, err := remuxFor(format, container)
+	return r.turn(ctx, t.Library, func() error { return r.fetch(ctx, src, t, j, format) })
+}
+
+func (r *Runner) fetch(ctx context.Context, src source.Source, t source.Track, j job, format string) error {
+	w, err := stream(ctx, src, t.ID, format)
 	if err != nil {
 		return err
 	}
 	// Only now: a track whose turn hasn't come asks for no album.
-	switch full, err := r.complete(ctx, src, t); {
+	switch full, err := r.complete(ctx, src, t, w.original()); {
 	case err == nil:
 		t = full
 	case errors.Is(err, errAlbum) && j.hand && j.album >= maxAlbumTries:
@@ -130,12 +164,7 @@ func (r *Runner) writeTrack(ctx context.Context, j job, format string) (err erro
 	default:
 		return err
 	}
-	ext := extension(format)
-	parts := targetParts(t, ext)
-	if !within(folder, filepath.Join(append([]string{folder}, parts...)...)) {
-		return errors.New("the track's name points outside the folder")
-	}
-	ready, err := r.prepare(ctx, src, streamURL, format, needRemux, t)
+	ready, ext, err := r.prepare(ctx, src, w, t)
 	if folderCode(err) == codeFolderFull {
 		return &folderError{codeFolderFull, folderWait, err} // the app's own disk is
 	}
@@ -143,11 +172,48 @@ func (r *Runner) writeTrack(ctx context.Context, j job, format string) (err erro
 		return err
 	}
 	defer os.Remove(ready)
-	return r.place(ctx, ready, folder, format, parts, t.Ref())
+	parts := targetParts(t, ext)
+	if !within(j.folder, filepath.Join(append([]string{j.folder}, parts...)...)) {
+		return errors.New("the track's name points outside the folder")
+	}
+	return r.place(ctx, ready, j.folder, cmp.Or(w.format, strings.TrimPrefix(ext, ".")), parts, t.Ref())
 }
 
-// prepare downloads, converts and tags the track in the work folder.
-func (r *Runner) prepare(ctx context.Context, src source.Source, streamURL, format string, needRemux bool, t source.Track) (path string, err error) {
+// prepare downloads, converts and tags the track in the work folder, and gives
+// the file's extension. A server's own file is only downloaded.
+func (r *Runner) prepare(ctx context.Context, src source.Source, w wanted, t source.Track) (path, ext string, err error) {
+	if w.original() {
+		return r.prepareOriginal(ctx, w)
+	}
+	path, err = r.prepareStream(ctx, src, w, t)
+	return path, extension(w.format), err
+}
+
+func (r *Runner) prepareOriginal(ctx context.Context, w wanted) (path, ext string, err error) {
+	out, err := os.CreateTemp(r.workDir, "*.dl")
+	if err != nil {
+		return "", "", err
+	}
+	defer func() {
+		out.Close()
+		if err != nil {
+			_ = os.Remove(out.Name())
+		}
+	}()
+	if err := source.Unreachable(r.download(ctx, w.url, out)); err != nil {
+		return "", "", err
+	}
+	head := make([]byte, sniffLen)
+	n, err := out.ReadAt(head, 0)
+	if err != nil && err != io.EOF {
+		return "", "", err
+	}
+	ext, err = fileType(head[:n], w.suffix)
+	return out.Name(), ext, err
+}
+
+func (r *Runner) prepareStream(ctx context.Context, src source.Source, w wanted, t source.Track) (path string, err error) {
+	format := w.format
 	out, err := os.CreateTemp(r.workDir, "*"+extension(format))
 	if err != nil {
 		return "", err
@@ -158,14 +224,14 @@ func (r *Runner) prepare(ctx context.Context, src source.Source, streamURL, form
 			_ = os.Remove(out.Name())
 		}
 	}()
-	if needRemux {
+	if w.remux {
 		raw, err := os.CreateTemp(r.workDir, "*.dl")
 		if err != nil {
 			return "", err
 		}
 		defer os.Remove(raw.Name())
 		defer raw.Close()
-		if err := r.download(ctx, streamURL, raw); err != nil {
+		if err := r.download(ctx, w.url, raw); err != nil {
 			return "", err
 		}
 		if _, err := raw.Seek(0, io.SeekStart); err != nil {
@@ -174,7 +240,7 @@ func (r *Runner) prepare(ctx context.Context, src source.Source, streamURL, form
 		if err := remuxInto(format, out, raw); err != nil {
 			return "", fmt.Errorf("couldn't convert the stream: %w", err)
 		}
-	} else if err := r.download(ctx, streamURL, out); err != nil {
+	} else if err := r.download(ctx, w.url, out); err != nil {
 		return "", err
 	}
 	if err := out.Close(); err != nil {
@@ -340,9 +406,10 @@ func moveNew(tmp, final string) error {
 }
 
 // complete fills in what a track from a search, a playlist or a mix lacks for
-// its place in an album: a music server sorts by it.
-func (r *Runner) complete(ctx context.Context, src source.Source, t source.Track) (source.Track, error) {
-	if t.AlbumID == "" || t.TrackNo > 0 && t.AlbumArtist != "" && t.Year > 0 {
+// its place in an album: a music server sorts by it. nameOnly says that it is
+// for the file's name alone.
+func (r *Runner) complete(ctx context.Context, src source.Source, t source.Track, nameOnly bool) (source.Track, error) {
+	if t.AlbumID == "" || t.TrackNo > 0 && t.AlbumArtist != "" && (nameOnly || t.Year > 0) {
 		return t, nil
 	}
 	ref := source.Ref{Library: t.Library, ID: t.AlbumID}
@@ -355,6 +422,7 @@ func (r *Runner) complete(ctx context.Context, src source.Source, t source.Track
 			album, err = c.CatalogAlbum(ctx, t.AlbumID)
 		} else if b, berr := r.cfg.Libraries.Browser(ctx, t.Library); berr == nil {
 			album, err = b.Album(ctx, t.AlbumID)
+			err = source.Unreachable(err)
 		}
 		switch {
 		case ctx.Err() != nil:
@@ -514,7 +582,7 @@ func (r *Runner) download(ctx context.Context, streamURL string, dst *os.File) e
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		err := fmt.Errorf("the server answered %s", resp.Status)
+		err := error(statusError{resp.StatusCode, resp.Status})
 		if resp.StatusCode == http.StatusBadGateway || resp.StatusCode == http.StatusServiceUnavailable {
 			return fmt.Errorf("%w: %w", errBroken, err)
 		}

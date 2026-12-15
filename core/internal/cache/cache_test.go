@@ -54,6 +54,33 @@ type catalog struct {
 	// wait is what the gate says; later fails the lookups of single tracks.
 	wait  time.Duration
 	later map[string]error
+	// listed counts the reads of playlists and albums and listedAt has when they
+	// were made; atList runs before one.
+	listed   map[string]int
+	listedAt []time.Time
+	atList   func()
+	// down has the server answer 502 to everything, bad to these downloads.
+	down bool
+	bad  map[string]bool
+	// spared is the one download it still answers while it is down.
+	spared string
+	// favAlbums are the favorite albums, refused an album that can't be read.
+	favAlbums []string
+	refused   string
+}
+
+func (c *catalog) list(id string) {
+	c.mu.Lock()
+	at := c.atList
+	if c.listed == nil {
+		c.listed = map[string]int{}
+	}
+	c.listed[id]++
+	c.listedAt = append(c.listedAt, time.Now())
+	c.mu.Unlock()
+	if at != nil {
+		at()
+	}
 }
 
 func (c *catalog) set(fn func(*catalog)) {
@@ -102,12 +129,18 @@ func (s *server) StreamsWait(bool) time.Duration {
 func (s *server) Ping(context.Context) (source.ServerInfo, error)         { return source.ServerInfo{}, nil }
 func (s *server) SetFavorite(context.Context, string, string, bool) error { return nil }
 func (s *server) Favorites(context.Context) (source.SearchResult, error) {
+	s.list("favorites")
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return source.SearchResult{Tracks: s.tracks(s.favs)}, s.err()
+	res := source.SearchResult{Tracks: s.tracks(s.favs)}
+	for _, id := range s.favAlbums {
+		res.Albums = append(res.Albums, source.Album{ID: id})
+	}
+	return res, s.err()
 }
 func (s *server) Artists(context.Context) ([]source.Artist, error) { return nil, nil }
 func (s *server) Albums(_ context.Context, artist string) ([]source.Album, error) {
+	s.list("albums")
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []source.Album
@@ -122,8 +155,12 @@ func (s *server) Albums(_ context.Context, artist string) ([]source.Album, error
 	return out, s.err()
 }
 func (s *server) Album(_ context.Context, id string) (source.Album, error) {
+	s.list(id)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if id == s.refused {
+		return source.Album{}, errors.New("no")
+	}
 	return source.Album{ID: id, Tracks: s.tracks(s.albums[id])}, s.err()
 }
 func (s *server) Search(context.Context, string, int) (source.SearchResult, error) {
@@ -131,6 +168,7 @@ func (s *server) Search(context.Context, string, int) (source.SearchResult, erro
 }
 func (s *server) Playlists(context.Context) ([]source.Playlist, error) { return nil, nil }
 func (s *server) Playlist(_ context.Context, id string) (source.Playlist, error) {
+	s.list(id)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return source.Playlist{ID: id, Name: "List " + id, Tracks: s.tracks(s.playlists[id])}, s.err()
@@ -176,10 +214,15 @@ func setup(t *testing.T, dir string, libCfg map[string]any, prep func(e *env)) *
 		cat.hits[r.URL.Path[1:]]++
 		hold := cat.hold[r.URL.Path[1:]]
 		broken := cat.broken[r.URL.Path[1:]] > 0
+		away := cat.down && r.URL.Path[1:] != cat.spared || cat.bad[r.URL.Path[1:]]
 		if broken {
 			cat.broken[r.URL.Path[1:]]--
 		}
 		cat.mu.Unlock()
+		if away {
+			http.Error(w, "away", http.StatusBadGateway)
+			return
+		}
 		if broken {
 			http.Error(w, "broken", http.StatusInternalServerError)
 			return
@@ -203,6 +246,13 @@ func setup(t *testing.T, dir string, libCfg map[string]any, prep func(e *env)) *
 	t.Cleanup(func() { store.Close() })
 	reg := source.Registry{"fake": func(lib source.Library, _ source.Env) (source.Source, error) {
 		return &server{lib: lib, url: srv.URL, catalog: cat}, nil
+	}, "plain": func(lib source.Library, _ source.Env) (source.Source, error) {
+		return &plain{&server{lib: lib, url: srv.URL, catalog: cat}}, nil
+	}, "syncing": func(lib source.Library, _ source.Env) (source.Source, error) {
+		return syncing{&server{lib: lib, url: srv.URL, catalog: cat}}, nil
+	}, "online": func(lib source.Library, _ source.Env) (source.Source, error) {
+		s := &server{lib: lib, url: srv.URL, catalog: cat}
+		return &online{remote: s, s: s}, nil
 	}}
 	m := library.NewManager(store, reg, source.Env{Secrets: noSecrets{}})
 	t.Cleanup(m.Close)

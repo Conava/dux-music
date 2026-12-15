@@ -56,6 +56,12 @@ func TestDiscoveryArtistPageAndFullSection(t *testing.T) {
 	assert.Equal(t, 1, f.count("browse MPADUCRr1xG_2WIDs18a6cIiCxeA ggMIegYIARoCAQI%3D"))
 }
 
+func TestAnArtistThatIsGoneIsNotFound(t *testing.T) {
+	d, _, _ := newTestDiscovery(t, map[string]string{"browse UCgone": `{"contents":{}}`})
+	_, err := d.CatalogArtist(t.Context(), "UCgone")
+	assert.ErrorIs(t, err, source.ErrNotFound)
+}
+
 func TestDiscoveryArtistSectionRefusesHostileInput(t *testing.T) {
 	d, f, _ := newTestDiscovery(t, nil)
 	for _, c := range []struct{ artist, section string }{
@@ -304,6 +310,7 @@ func TestArtistSongsPageThroughEverySongOnceInSortOrder(t *testing.T) {
 		"Random Access Memories (2013) first, songs of albums outside the releases after it in playlist order")
 	assert.Equal(t, []int{2013, 0, 0, 0, 0}, pluck(newest, func(t source.Track) int { return t.Year }))
 	assert.Equal(t, 1, f.count(songsBrowse), "one read serves both sorts and every page")
+	assert.False(t, d.ArtistSongsLimited(artistID))
 	assert.NotEmpty(t, rem.tracks, "served songs can be played")
 }
 
@@ -460,6 +467,7 @@ func TestArtistSongsReadStopsAtItsBounds(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.Equal(t, c.wantSongs, len(songs))
+			assert.True(t, d.ArtistSongsLimited(artistID), "the list says that it was cut off")
 			assert.Equal(t, -1, next)
 			reads := f.count(songsBrowse)
 			for n := 1; n < 20; n++ {

@@ -24,6 +24,7 @@ import (
 
 	"github.com/Conava/dux-player/core/internal/library"
 	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-player/core/internal/transfer"
 )
 
 // fake is a library with FormatStream: opus as the WebM fixture, AAC as the
@@ -58,6 +59,22 @@ type catalog struct {
 	// ending, when set, holds a canceled stream lookup back until it closes.
 	ending chan struct{}
 	atGate func() // runs when the gate is asked
+	// originals are the files of a server, suffixes what it calls their types.
+	originals map[string][]byte
+	suffixes  map[string]string
+	songs     []string // an artist's songs in the catalog
+	status    int      // what the server answers for an original, 0 for the file
+	gone      map[string]bool
+	limited   bool
+	atAlbum   func()          // runs when an album is read
+	bad       map[string]bool // originals and lists that always get a 502
+	down      bool            // the server answers nothing
+	favAlbums []string
+	library   []string       // the albums of the whole library
+	spared    string         // the one original it still gives then
+	served    []string       // the originals asked for, in order
+	listed    map[string]int // how often each item was listed
+	listedAt  []time.Time    // when the catalog was asked for a list
 }
 
 func (c *catalog) list(ids []string) []source.Track {
@@ -118,17 +135,58 @@ func (f *fake) StreamsWait(bool) time.Duration {
 func (f *fake) Favorites(context.Context) (source.SearchResult, error) {
 	f.cat.mu.Lock()
 	defer f.cat.mu.Unlock()
-	return source.SearchResult{Tracks: f.cat.list(f.cat.favs)}, nil
+	f.cat.listedAt = append(f.cat.listedAt, time.Now())
+	res := source.SearchResult{Tracks: f.cat.list(f.cat.favs)}
+	for _, id := range f.cat.favAlbums {
+		res.Albums = append(res.Albums, source.Album{ID: id})
+	}
+	return res, nil
 }
-func (f *fake) Ping(context.Context) (source.ServerInfo, error)         { return source.ServerInfo{}, nil }
+func (f *fake) Ping(context.Context) (source.ServerInfo, error) {
+	f.cat.mu.Lock()
+	defer f.cat.mu.Unlock()
+	if f.cat.down {
+		return source.ServerInfo{}, reply(http.StatusBadGateway)
+	}
+	return source.ServerInfo{}, nil
+}
 func (f *fake) SetFavorite(context.Context, string, string, bool) error { return nil }
 func (f *fake) Cover(context.Context, string, int) (string, error)      { return f.cat.cover, nil }
 func (f *fake) Artists(context.Context) ([]source.Artist, error)        { return nil, nil }
-func (f *fake) Albums(context.Context, string) ([]source.Album, error)  { return nil, nil }
+func (f *fake) Albums(_ context.Context, artist string) ([]source.Album, error) {
+	f.cat.mu.Lock()
+	defer f.cat.mu.Unlock()
+	if artist != "" {
+		return nil, nil
+	}
+	f.cat.listedAt = append(f.cat.listedAt, time.Now())
+	var out []source.Album
+	for _, id := range f.cat.library {
+		out = append(out, source.Album{ID: id})
+	}
+	return out, nil
+}
 func (f *fake) Album(_ context.Context, id string) (source.Album, error) {
+	f.cat.mu.Lock()
+	at := f.cat.atAlbum
+	f.cat.mu.Unlock()
+	if at != nil {
+		at()
+	}
 	f.cat.mu.Lock()
 	defer f.cat.mu.Unlock()
 	f.cat.albumAsks++
+	if f.cat.listed == nil {
+		f.cat.listed = map[string]int{}
+	}
+	f.cat.listed[id]++
+	f.cat.listedAt = append(f.cat.listedAt, time.Now())
+	if f.cat.bad[id] || f.cat.down {
+		return source.Album{}, reply(http.StatusBadGateway)
+	}
+	if f.cat.gone[id] {
+		return source.Album{}, source.ErrNotFound
+	}
 	if f.cat.albumErr != nil {
 		return source.Album{}, f.cat.albumErr
 	}
@@ -155,6 +213,7 @@ type env struct {
 
 	mu     sync.Mutex
 	events []map[string]any
+	states []transfer.Event
 }
 
 func fixture(t *testing.T, path string) string {
@@ -196,6 +255,21 @@ func setup(t *testing.T) *env {
 			http.Error(w, "no", http.StatusInternalServerError)
 			return
 		}
+		if format == "original" {
+			cat.mu.Lock()
+			defer cat.mu.Unlock()
+			cat.served = append(cat.served, id)
+			if cat.bad[id] || cat.down && id != cat.spared {
+				http.Error(w, "away", http.StatusBadGateway)
+				return
+			}
+			if cat.status != 0 {
+				http.Error(w, "busy", cat.status)
+				return
+			}
+			_, _ = w.Write(cat.originals[id])
+			return
+		}
 		if format == source.FormatAAC {
 			http.ServeFile(w, r, frag)
 			return
@@ -213,6 +287,18 @@ func setup(t *testing.T) *env {
 		"nosave": func(lib source.Library, _ source.Env) (source.Source, error) {
 			return struct{ source.Source }{&fake{lib: lib, cat: cat}}, nil
 		},
+		"server": func(lib source.Library, _ source.Env) (source.Source, error) {
+			f := &fake{lib: lib, cat: cat}
+			return &server{stored: f, f: f}, nil
+		},
+		"syncing": func(lib source.Library, _ source.Env) (source.Source, error) {
+			f := &fake{lib: lib, cat: cat}
+			return syncing{&server{stored: f, f: f}}, nil
+		},
+		"online": func(lib source.Library, _ source.Env) (source.Source, error) {
+			f := &fake{lib: lib, cat: cat}
+			return &online{service: f, f: f}, nil
+		},
 	}
 	m := library.NewManager(store, reg, source.Env{Secrets: noSecrets{}})
 	t.Cleanup(m.Close)
@@ -226,12 +312,15 @@ func setup(t *testing.T) *env {
 		Publish: func(topic string, data any) {
 			e.mu.Lock()
 			defer e.mu.Unlock()
-			if topic == Topic {
+			switch topic {
+			case Topic:
 				e.events = append(e.events, data.(map[string]any))
+			case TopicState:
+				e.states = append(e.states, data.(transfer.Event))
 			}
 		}})
 	require.NoError(t, err)
-	e.r.pause, e.r.poll = 0, 5*time.Millisecond
+	e.r.pause, e.r.poll, e.r.every = 0, 5*time.Millisecond, 0
 	t.Cleanup(e.r.Close)
 	return e
 }
@@ -524,7 +613,7 @@ func (e *env) reopen(t *testing.T) {
 	old := e.r
 	r, err := Open(context.Background(), old.cfg)
 	require.NoError(t, err)
-	r.pause, r.poll = old.pause, old.poll
+	r.pause, r.poll, r.every = old.pause, old.poll, old.every
 	t.Cleanup(r.Close)
 	e.r = r
 	r.Resume()
@@ -740,14 +829,14 @@ func TestRemovingALibraryDropsItsRulesAndSavedRows(t *testing.T) {
 	_, err := e.r.AddRule(ctx, Rule{Library: e.lib, Kind: KindFavorites, Folder: e.folder})
 	require.NoError(t, err)
 	e.idle(t)
-	saved, err := e.r.isSaved(ctx, e.folder, source.Ref{Library: e.lib, ID: "a"})
+	saved, err := e.r.isSaved(ctx, e.folder, source.Ref{Library: e.lib, ID: "a"}, false)
 	require.NoError(t, err)
 	require.True(t, saved)
 
 	require.NoError(t, e.r.DropLibrary(ctx, e.lib))
 
 	assert.Empty(t, e.r.Status().Rules)
-	saved, err = e.r.isSaved(ctx, e.folder, source.Ref{Library: e.lib, ID: "a"})
+	saved, err = e.r.isSaved(ctx, e.folder, source.Ref{Library: e.lib, ID: "a"}, false)
 	require.NoError(t, err)
 	assert.False(t, saved)
 	again, err := readRules(e.cfgDir)
@@ -884,7 +973,7 @@ func TestSavedStateSurvivesAReopen(t *testing.T) {
 	r, err := Open(context.Background(), Config{DataDir: e.dataDir, ConfigDir: e.cfgDir, Libraries: e.r.cfg.Libraries})
 	require.NoError(t, err)
 	defer r.Close()
-	saved, err := r.isSaved(context.Background(), e.folder, source.Ref{Library: e.lib, ID: "a"})
+	saved, err := r.isSaved(context.Background(), e.folder, source.Ref{Library: e.lib, ID: "a"}, false)
 	require.NoError(t, err)
 	assert.True(t, saved)
 }

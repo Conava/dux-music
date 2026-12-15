@@ -238,6 +238,13 @@ func (b storeBrowser) TrackPage(ctx context.Context, q source.TrackQuery) (sourc
 	return b.store.TrackPage(ctx, b.id, q)
 }
 
+// FromIndex says whether a Browser reads the index, which asks nothing of the
+// service.
+func FromIndex(b source.Browser) bool {
+	_, ok := b.(storeBrowser)
+	return ok
+}
+
 // Browser is what lists a library: the index once its server has a complete
 // sync, which needs neither the build nor the server, else the source.
 func (m *Manager) Browser(ctx context.Context, id string) (source.Browser, error) {

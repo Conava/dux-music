@@ -29,6 +29,9 @@ type httpError struct {
 
 func (e *httpError) Error() string { return fmt.Sprintf("%s: HTTP %d", e.endpoint, e.code) }
 
+// HTTPStatus is for source.Unreachable.
+func (e *httpError) HTTPStatus() int { return e.code }
+
 // ErrUnauthorized means the token was refused (expired, revoked).
 var ErrUnauthorized = source.ErrSignInRefused
 
@@ -305,6 +308,24 @@ func (c *Client) StreamURLFor(ctx context.Context, id string, containers []strin
 }
 
 func (c *Client) streamURL(ctx context.Context, id, containers string) (string, error) {
+	return c.audioURL(ctx, id, "universal", url.Values{
+		"Container":            {containers},
+		"TranscodingContainer": {"ogg"},
+		"TranscodingProtocol":  {"http"},
+		"AudioCodec":           {"opus"},
+		"MaxStreamingBitrate":  {"999999999"},
+	})
+}
+
+// OriginalURL serves the stored file as it is. It carries the token: never log
+// it.
+func (c *Client) OriginalURL(ctx context.Context, id string) (string, error) {
+	return c.audioURL(ctx, id, "stream", url.Values{"static": {"true"}})
+}
+
+// audioURL is the address of an item's audio for a client that sends no
+// headers.
+func (c *Client) audioURL(ctx context.Context, id, endpoint string, q url.Values) (string, error) {
 	if c.refused.Load() {
 		return "", source.ErrSignInNeeded
 	}
@@ -318,20 +339,13 @@ func (c *Client) streamURL(ctx context.Context, id, containers string) (string, 
 		return "", err
 	}
 	token, _ := c.session()
-	q := url.Values{
-		"UserId":               {uid},
-		"DeviceId":             {c.deviceID},
-		"Container":            {containers},
-		"TranscodingContainer": {"ogg"},
-		"TranscodingProtocol":  {"http"},
-		"AudioCodec":           {"opus"},
-		"MaxStreamingBitrate":  {"999999999"},
-		// Jellyfin 12 refuses the legacy api_key (401) and wants ApiKey;
-		// Emby knows only api_key. Sending both works on each.
-		"ApiKey":  {token},
-		"api_key": {token},
-	}
-	return c.url("/Audio/"+url.PathEscape(id)+"/universal", q), nil
+	q.Set("UserId", uid)
+	q.Set("DeviceId", c.deviceID)
+	// Jellyfin 12 refuses the legacy api_key (401) and wants ApiKey;
+	// Emby knows only api_key. Sending both works on each.
+	q.Set("ApiKey", token)
+	q.Set("api_key", token)
+	return c.url("/Audio/"+url.PathEscape(id)+"/"+endpoint, q), nil
 }
 
 // Image downloads an item's primary image, capped at source.MaxCover bytes.

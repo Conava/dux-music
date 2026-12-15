@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -32,6 +33,7 @@ const (
 var (
 	_ source.ArtistReleases = (*discovery)(nil)
 	_ source.ArtistSongs    = (*discovery)(nil)
+	_ source.LimitedSongs   = (*discovery)(nil)
 )
 
 // releaseType is the Album.ReleaseType of an item kind; singles include EPs.
@@ -51,7 +53,7 @@ func (d *discovery) CatalogArtist(ctx context.Context, id string) (source.Artist
 	return cachedLoad(d, "artist|"+id, func() (source.ArtistPage, error) {
 		n, err := d.c.BrowseAnon(ctx, id, "")
 		if err != nil {
-			return source.ArtistPage{}, err
+			return source.ArtistPage{}, notFoundErr(err, "artist "+id)
 		}
 		return d.parseArtist(id, n)
 	})
@@ -64,7 +66,7 @@ func (d *discovery) parseArtist(id string, n innertube.Node) (source.ArtistPage,
 	}
 	name := source.Clean(h.Get("title").Runs())
 	if name == "" {
-		return source.ArtistPage{}, errors.New("artist not found")
+		return source.ArtistPage{}, fmt.Errorf("artist %s: %w", id, source.ErrNotFound)
 	}
 	sub := h.First("subscribeButtonRenderer")
 	page := source.ArtistPage{
@@ -419,6 +421,16 @@ func (d *discovery) runSongsRead(ctx context.Context, artistID string, r *songsR
 	close(r.done)
 }
 
+// limitedKey keeps whether an artist's songs list was cut off.
+const limitedKey = "limited|"
+
+// ArtistSongsLimited implements source.LimitedSongs.
+func (d *discovery) ArtistSongsLimited(artistID string) bool {
+	v, _ := d.fresh(limitedKey + artistID)
+	limited, _ := v.(bool)
+	return limited
+}
+
 // readArtistSongs reads the playlist behind the artist's Top songs, up to
 // maxArtistSongs songs in songPages requests. A failed continuation fails
 // the read, so a cut-short list never passes for the whole one.
@@ -428,6 +440,7 @@ func (d *discovery) readArtistSongs(ctx context.Context, artistID string) ([]sou
 		return nil, err
 	}
 	out := []source.Track{}
+	d.store(limitedKey+artistID, false)
 	if artist.SongsID == "" {
 		return out, nil
 	}
@@ -451,10 +464,15 @@ func (d *discovery) readArtistSongs(ctx context.Context, artistID string) ([]sou
 			seen[t.ID] = true
 			t.Plays = playCount(r)
 			if out = append(out, t); len(out) == maxArtistSongs {
+				d.store(limitedKey+artistID, true)
 				return out, nil
 			}
 		}
-		if next == "" || page >= songPages {
+		if next == "" {
+			return out, nil
+		}
+		if page >= songPages {
+			d.store(limitedKey+artistID, true)
 			return out, nil
 		}
 		if n, err = d.c.ContinueAnonEnglish(ctx, next); err != nil {

@@ -16,12 +16,18 @@ import (
 	"github.com/Conava/dux-player/core/internal/holdoff"
 	"github.com/Conava/dux-player/core/internal/library"
 	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-player/core/internal/transfer"
 )
 
 // Topic carries progress: {type:"progress", done, total, waiting}, {type:"done",
-// saved, failed} and {type:"failed", track, code, error}. waiting is the code
-// of what holds the rest up, absent while tracks are being saved.
+// saved, failed, skipped} and {type:"failed", track, code, error}. waiting is
+// the code of what holds the rest up, absent while tracks are being saved;
+// skipped counts the tracks that need an account, absent without one.
 const Topic = "save"
+
+// TopicState carries a transfer.Event: the items and tracks saved by hand that
+// changed, at most twice a second.
+const TopicState = "saveState"
 
 const (
 	// maxFailEvents bounds the failures one run reports one by one; the
@@ -31,6 +37,8 @@ const (
 	pageSize      = 500
 	nameTimeout   = 20 * time.Second
 	codeFailed    = "saveFailed"
+	// progressEvery is the least time between two progress events.
+	progressEvery = 250 * time.Millisecond
 	// refusedLimit is how many refused streams in a row make a library's
 	// tracks wait for refusedWait.
 	refusedLimit = 5
@@ -44,6 +52,9 @@ const (
 	// saved without its place in the album; a rule tries again after a sync.
 	maxAlbumTries = 5
 	codeMetered   = "metered"
+	// maxAwayRule is how many tries at a server that is away keep a run open for
+	// a rule; recheck goes on with it.
+	maxAwayRule = 6
 	// closeTimeout is how long closing waits for a write to a share that no
 	// longer answers.
 	closeTimeout = 5 * time.Second
@@ -59,18 +70,26 @@ type Config struct {
 	// Metered says whether the connection is metered: rules wait then, and
 	// tracks picked by hand don't. Nil is never metered.
 	Metered func() bool
+	// OpenFolder shows a folder in the file manager.
+	OpenFolder func(ctx context.Context, dir string) error
 }
 
-// task is work waiting to be expanded into tracks: a rule's scope, or tracks
-// picked by hand, known already or not.
+// task is work waiting to be expanded into tracks: a rule's scope, an item
+// picked by hand, or tracks picked by hand, known already or not.
 type task struct {
 	rule   Rule
+	item   int64
+	ref    transfer.Ref
 	folder string
 	mount  string
 	refs   []source.Ref
 	tracks []source.Track
 	// until is when a task that failed is tried again at the earliest.
 	until time.Time
+	// why is the code of what put it off.
+	why string
+	// tries counts the failed attempts to list an item.
+	tries int
 	// single looks one ref up at a time, after the tracks found so far.
 	single bool
 }
@@ -79,10 +98,23 @@ func (t task) library() string {
 	switch {
 	case t.rule.ID != "":
 		return t.rule.Library
+	case t.item != 0:
+		return t.ref.Library
 	case len(t.refs) > 0:
 		return t.refs[0].Library
 	}
 	return ""
+}
+
+// id names the task of a rule or an item, nil for picked tracks.
+func (t task) id() any {
+	switch {
+	case t.item != 0:
+		return t.item
+	case t.rule.ID != "":
+		return t.rule.ID
+	}
+	return nil
 }
 
 type job struct {
@@ -113,20 +145,42 @@ type Runner struct {
 	stall  time.Duration
 	pause  time.Duration
 	poll   time.Duration
+	every  time.Duration
 	// workDir is where files are made ready.
 	workDir string
 	board   *holdoff.Board
-	// albums and unsettled belong to the worker. albums are those looked up to
-	// complete tracks; unsettled says that files of a share that went away are
-	// still to be cleared up.
+	tally   holdoff.Tally
+	// albums, unsettled and listing belong to the worker. albums are those
+	// looked up to complete tracks; unsettled says that files of a share that
+	// went away are still to be cleared up.
 	albums    map[source.Ref]source.Album
 	unsettled bool
+	// listing is set while the worker does other work before a listing's turn;
+	// see listTurn.
+	listing bool
+
+	notify transfer.Notifier
+	// looking is held while files are looked for.
+	looking chan struct{}
+	lookFor time.Duration
+	deleted func(path string) bool
+	// mountAt is comesAndGoes.
+	mountAt func(folder string) string
+	// rechecked has when each rule of a library that never syncs ran last; only
+	// recheckLoop uses it.
+	rechecked   map[string]time.Time
+	recheckTick time.Duration
+	// sendMu keeps a progress event from following the done of its run.
+	sendMu sync.Mutex
 
 	ctx  context.Context
 	stop context.CancelFunc
 	work sync.WaitGroup
 
 	rulesMu sync.Mutex
+	// itemMu makes one save of two requests for an item. It comes before
+	// queueMu.
+	itemMu sync.Mutex
 	// queueMu is held while tracks go from a task into the queue and while some
 	// are taken out, so that none slips in behind a removal. It comes before mu.
 	queueMu sync.Mutex
@@ -140,12 +194,19 @@ type Runner struct {
 	saving  context.Context
 	cancel  context.CancelFunc
 	folders map[string]folderHold
+	// expanding are the tasks under way, by id.
+	expanding map[any]bool
+	// failing are the rules whose tracks couldn't be listed, by id.
+	failing map[string]failure
 	busy    bool
 	wake    chan struct{}
 	// The counters of the run in progress, and whether it was reported.
-	total, done, saved, failed int
-	reported                   bool
-	waiting                    string
+	total, done, saved, failed, skipped int
+	reported                            bool
+	waiting                             string
+	// told is when the last progress event went out, and tell sends the next.
+	told time.Time
+	tell *time.Timer
 	// metered is the connection at the last look at the queue.
 	metered bool
 	// refused counts refused streams in a row.
@@ -173,11 +234,14 @@ func Open(ctx context.Context, cfg Config) (*Runner, error) {
 	}
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.ResponseHeaderTimeout = 30 * time.Second
-	r := &Runner{cfg: cfg, db: db, stall: stallTimeout, pause: holdoff.Pause, poll: holdoff.Poll, queued: map[jobKey]bool{},
+	r := &Runner{cfg: cfg, db: db, stall: stallTimeout, pause: holdoff.Pause, poll: holdoff.Poll, every: progressEvery,
+		looking: make(chan struct{}, 1), lookFor: lookTimeout, deleted: deleted, mountAt: comesAndGoes,
+		rechecked: map[string]time.Time{}, failing: map[string]failure{}, expanding: map[any]bool{}, recheckTick: recheckTick, queued: map[jobKey]bool{},
 		workDir: work, board: holdoff.New(cfg.Libraries.StreamsWait),
 		albums: map[source.Ref]source.Album{}, folders: map[string]folderHold{}, wake: make(chan struct{}, 1),
 		client: &http.Client{Transport: tr, CheckRedirect: source.SameOrigin}}
 	r.ctx, r.stop = context.WithCancel(context.Background())
+	r.notify.Every, r.notify.Report = transfer.Every, r.report
 	r.file, err = readRules(cfg.ConfigDir)
 	if err != nil {
 		log.Warnf("save: %v", err)
@@ -194,8 +258,10 @@ func (r *Runner) Resume() {
 	r.work.Go(func() {
 		r.settleWriting()
 		r.resumePending("")
+		r.resumeItems("")
 		r.run()
 	})
+	r.work.Go(r.recheckLoop)
 }
 
 // Close stops the run and waits for it, but not for long: a write to a share
@@ -211,14 +277,18 @@ func (r *Runner) Close() {
 	case <-time.After(closeTimeout):
 		log.Warnf("save: a folder doesn't answer, not waiting for it")
 	}
+	r.notify.Close()
 	r.db.Close()
 }
 
 // Status is what save.status reports.
 type Status struct {
-	Format  string    `json:"format"`
-	Rules   []Rule    `json:"rules"`
-	Running *Progress `json:"running"`
+	Format   string    `json:"format"`
+	Location Location  `json:"location"`
+	Rules    []Rule    `json:"rules"`
+	Running  *Progress `json:"running"`
+	// Items are those being saved now.
+	Items []transfer.Item `json:"items"`
 }
 
 // Progress is how far the run in progress is.
@@ -229,11 +299,34 @@ type Progress struct {
 	Waiting string `json:"waiting,omitempty"`
 }
 
-// Status lists the format, the rules and the run in progress.
+// Status lists the settings, the rules, the run in progress and the items being
+// saved.
 func (r *Runner) Status() Status {
+	s := r.status()
+	s.Items = []transfer.Item{}
+	rows, err := r.items(r.ctx, "active")
+	if err != nil {
+		log.Warnf("save: %v", err)
+	}
+	refs := make([]transfer.Ref, len(rows))
+	for i, row := range rows {
+		refs[i] = row.ref
+	}
+	if len(refs) == 0 {
+		return s
+	}
+	st, err := r.State(r.ctx, refs, nil, false)
+	if err != nil {
+		log.Warnf("save: %v", err)
+	}
+	s.Items = st.Items
+	return s
+}
+
+func (r *Runner) status() Status {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := Status{Format: r.file.format, Rules: slices.Clone(r.file.rules)}
+	s := Status{Format: r.file.format, Location: r.file.location(), Rules: slices.Clone(r.file.rules)}
 	if s.Rules == nil {
 		s.Rules = []Rule{}
 	}
@@ -286,7 +379,7 @@ func (r *Runner) saver(ctx context.Context, lib string) error {
 	if err != nil {
 		return err
 	}
-	if _, ok := src.(source.FormatStream); !ok {
+	if !source.CanSave(src) {
 		return fmt.Errorf("library %s can't save files", info.Name)
 	}
 	return nil
@@ -349,6 +442,9 @@ func (r *Runner) RemoveRule(id string) error {
 	if err != nil {
 		return err
 	}
+	r.mu.Lock()
+	delete(r.failing, id)
+	r.mu.Unlock()
 	r.queueMu.Lock()
 	defer r.queueMu.Unlock()
 	r.drop(func(t task) bool { return t.rule.ID == id }, func(j *job) bool {
@@ -367,7 +463,7 @@ func (r *Runner) DropLibrary(ctx context.Context, lib string) error {
 	})
 	r.queueMu.Lock()
 	defer r.queueMu.Unlock()
-	for _, table := range []string{"pending", "saved", "given_up"} {
+	for _, table := range []string{"items", "pending", "saved", "given_up", "skipped"} {
 		if _, derr := r.db.ExecContext(ctx, "DELETE FROM "+table+" WHERE library = ?", lib); err == nil {
 			err = derr
 		}
@@ -390,6 +486,18 @@ func (r *Runner) CancelPending(ctx context.Context, folder string) (int, error) 
 	if err != nil {
 		return 0, err
 	}
+	stopped, err := r.items(ctx, "active AND (?1 = '' OR folder = ?1)", folder)
+	if err != nil {
+		return 0, err
+	}
+	refs := make([]transfer.Ref, len(stopped))
+	for i, row := range stopped {
+		refs[i] = row.ref
+	}
+	if _, err := r.db.ExecContext(ctx, "DELETE FROM items WHERE active AND (?1 = '' OR folder = ?1)", folder); err != nil {
+		return 0, err
+	}
+	defer r.notify.Stale(refs)
 	in := func(f string) bool { return folder == "" || f == folder }
 	r.drop(func(t task) bool { return t.rule.ID == "" && in(t.folder) }, func(j *job) bool {
 		j.hand = j.hand && !in(j.folder)
@@ -403,6 +511,7 @@ func (r *Runner) CancelPending(ctx context.Context, folder string) (int, error) 
 // reach.
 func (r *Runner) SignedIn(lib string) {
 	r.exec("DELETE FROM given_up WHERE library = ?", lib)
+	r.exec("DELETE FROM skipped WHERE library = ?", lib)
 }
 
 // without is list less id, as a new one: the worker reads the old one.
@@ -414,7 +523,16 @@ func without(list []string, id string) []string {
 // among it. jobs may also change who wants a job that stays.
 func (r *Runner) drop(tasks func(task) bool, jobs func(*job) bool) {
 	r.mu.Lock()
-	r.tasks = slices.DeleteFunc(r.tasks, tasks)
+	r.tasks = slices.DeleteFunc(r.tasks, func(t task) bool {
+		if !tasks(t) {
+			return false
+		}
+		r.tally.Forget(t.id())
+		for _, ref := range t.refs {
+			r.tally.Forget(ref)
+		}
+		return true
+	})
 	kept := r.jobs[:0]
 	for _, j := range r.jobs {
 		if !jobs(&j) {
@@ -423,6 +541,7 @@ func (r *Runner) drop(tasks func(task) bool, jobs func(*job) bool) {
 		}
 		delete(r.queued, j.key())
 		r.board.Forget(j.track.Ref())
+		r.tally.Forget(j.track.Ref())
 		r.total--
 	}
 	clear(r.jobs[len(kept):])
@@ -445,12 +564,9 @@ func (r *Runner) wakeUp() {
 	}
 }
 
-// SaveTracks queues tracks to be written into folder, and reports how many.
+// SaveTracks queues tracks to be written into folder, or with "" into the fixed
+// one, and reports how many.
 func (r *Runner) SaveTracks(ctx context.Context, refs []source.Ref, folder string) (int, error) {
-	folder, err := cleanFolder(folder)
-	if err != nil {
-		return 0, err
-	}
 	refs = dedupe(refs)
 	if len(refs) == 0 {
 		return 0, errors.New("give at least one track")
@@ -468,13 +584,14 @@ func (r *Runner) SaveTracks(ctx context.Context, refs []source.Ref, folder strin
 		}
 		checked[ref.Library] = true
 	}
-	if err := checkFolder(folder, ""); err != nil {
+	folder, mount, err := r.target(folder)
+	if err != nil {
 		return 0, err
 	}
-	mount := comesAndGoes(folder)
 	if err := r.addPending(ctx, folder, mount, refs); err != nil {
 		return 0, err
 	}
+	r.notify.Touch(nil, refs...)
 	// One library to a task, so that one that has to wait holds up no other.
 	byLibrary := map[string][]source.Ref{}
 	var order []string
@@ -508,6 +625,7 @@ func dedupe(refs []source.Ref) []source.Ref {
 // couldn't be saved while the library was off or broken.
 func (r *Runner) LibraryScanned(lib string) {
 	r.resumePending(lib)
+	r.resumeItems(lib)
 	if r.cfg.Metered != nil && r.cfg.Metered() {
 		return
 	}
@@ -525,7 +643,8 @@ func (r *Runner) LibraryScanned(lib string) {
 }
 
 // nameOf is the item's title for the rule list; empty when the library
-// doesn't answer.
+// doesn't answer or its catalog would have to be asked, which the first run
+// does.
 func (r *Runner) nameOf(ctx context.Context, rule Rule) string {
 	if !needsItem(rule.Kind) {
 		return ""
@@ -554,6 +673,24 @@ func (r *Runner) nameOf(ctx context.Context, rule Rule) string {
 		}
 	}
 	return source.Clean(name)
+}
+
+// nameRule keeps the name a rule's item turned out to have.
+func (r *Runner) nameRule(rule Rule, name string) {
+	if rule.Name != "" || name == "" {
+		return
+	}
+	err := r.edit(func(f *ruleFile) error {
+		for i := range f.rules {
+			if f.rules[i].ID == rule.ID {
+				f.rules[i].Name = name
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		log.Warnf("save: %v", err)
+	}
 }
 
 // enqueue adds a task and starts the worker when none runs.
@@ -586,15 +723,8 @@ func (r *Runner) next() (t *task, j *job, ended *summary) {
 		if t := r.takeTask(false); t != nil {
 			return t, nil, nil
 		}
-		for i := range r.jobs {
-			if _, waits := r.waitsLocked(r.jobs[i]); waits {
-				continue
-			}
-			j := r.jobs[i]
-			r.jobs = slices.Delete(r.jobs, i, i+1)
-			r.current = &j
-			r.saving, r.cancel = context.WithCancel(source.WithUrgency(r.ctx, source.Download))
-			return nil, &j, nil
+		if j := r.takeJob(""); j != nil {
+			return nil, j, nil
 		}
 		if t := r.takeTask(true); t != nil {
 			return t, nil, nil
@@ -603,11 +733,61 @@ func (r *Runner) next() (t *task, j *job, ended *summary) {
 			return nil, nil, nil
 		}
 	}
-	ended = &summary{r.reported, r.saved, r.failed}
-	r.total, r.done, r.saved, r.failed = 0, 0, 0, 0
+	ended = &summary{r.reported, r.saved, r.failed, r.skipped}
+	r.total, r.done, r.saved, r.failed, r.skipped = 0, 0, 0, 0, 0
 	r.refused, r.reported, r.waiting = 0, false, ""
 	r.busy = false
 	return nil, nil, ended
+}
+
+// takeJob makes the first job that needn't wait the current one, of any library
+// but one.
+func (r *Runner) takeJob(but string) *job {
+	for i, j := range r.jobs {
+		if _, waits := r.waitsLocked(j); waits || j.track.Library == but {
+			continue
+		}
+		r.jobs = slices.Delete(r.jobs, i, i+1)
+		r.current = &j
+		r.saving, r.cancel = context.WithCancel(source.WithUrgency(r.ctx, source.Download))
+		return &j
+	}
+	return nil
+}
+
+// listTurn runs one read of a listing in its turn, and saves what there is of
+// other libraries until that comes: a long list takes many turns.
+func (r *Runner) listTurn(ctx context.Context, lib string, read func() error) error {
+	if !r.listing {
+		r.listing = true
+		for r.ctx.Err() == nil && r.cfg.Libraries.TurnIn(lib) > 0 && r.workBut(lib) {
+		}
+		r.listing = false
+	}
+	return r.turn(ctx, lib, read)
+}
+
+// workBut does one task or job of another library than lib, false without one.
+func (r *Runner) workBut(lib string) bool {
+	r.board.Look()
+	metered := r.cfg.Metered != nil && r.cfg.Metered()
+	r.mu.Lock()
+	r.metered = metered
+	for i, t := range r.tasks {
+		if t.library() != lib && !r.taskWaits(t) {
+			r.tasks = slices.Delete(r.tasks, i, i+1)
+			r.mu.Unlock()
+			r.expand(t)
+			return true
+		}
+	}
+	j := r.takeJob(lib)
+	r.mu.Unlock()
+	if j == nil {
+		return false
+	}
+	r.write(*j)
+	return true
 }
 
 func (r *Runner) takeTask(single bool) *task {
@@ -646,8 +826,8 @@ func (r *Runner) waitsLocked(j job) (code string, waits bool) {
 
 // summary is what a finished run did.
 type summary struct {
-	reported      bool
-	saved, failed int
+	reported               bool
+	saved, failed, skipped int
 }
 
 func (r *Runner) run() {
@@ -656,7 +836,13 @@ func (r *Runner) run() {
 		switch {
 		case ended != nil:
 			if ended.reported && r.ctx.Err() == nil {
-				r.send(map[string]any{"type": "done", "saved": ended.saved, "failed": ended.failed})
+				ev := map[string]any{"type": "done", "saved": ended.saved, "failed": ended.failed}
+				if ended.skipped > 0 {
+					ev["skipped"] = ended.skipped
+				}
+				r.sendMu.Lock()
+				r.send(ev)
+				r.sendMu.Unlock()
 			}
 			return
 		case t != nil:
@@ -683,13 +869,16 @@ func (r *Runner) await() {
 			why = codeMetered
 			break
 		}
-		why, _ = r.board.Waits(source.Ref{Library: r.tasks[i].library()})
+		if why, _ = r.board.Waits(source.Ref{Library: r.tasks[i].library()}); why == "" && time.Now().Before(r.tasks[i].until) {
+			why = r.tasks[i].why
+		}
 	}
 	changed := r.waiting != why
 	r.waiting = why
 	r.mu.Unlock()
 	if changed {
 		r.progress()
+		r.touchWaiting()
 	}
 	t := time.NewTimer(r.poll)
 	defer t.Stop()
@@ -706,13 +895,36 @@ func (r *Runner) send(data map[string]any) {
 	}
 }
 
+// progress reports how far the run is, at most once per every.
 func (r *Runner) progress() {
 	r.mu.Lock()
+	r.reported = true
+	wait := time.Until(r.told.Add(r.every))
+	if r.tell != nil || wait > 0 {
+		if r.tell == nil {
+			r.tell = time.AfterFunc(wait, r.sendProgress)
+		}
+		r.mu.Unlock()
+		return
+	}
+	r.mu.Unlock()
+	r.sendProgress()
+}
+
+func (r *Runner) sendProgress() {
+	r.sendMu.Lock()
+	defer r.sendMu.Unlock()
+	r.mu.Lock()
+	r.tell = nil
+	if !r.reported || r.ctx.Err() != nil {
+		r.mu.Unlock()
+		return // the run is over
+	}
+	r.told = time.Now()
 	ev := map[string]any{"type": "progress", "done": r.done, "total": r.total}
 	if r.waiting != "" {
 		ev["waiting"] = r.waiting
 	}
-	r.reported = true
 	r.mu.Unlock()
 	r.send(ev)
 }
@@ -720,37 +932,80 @@ func (r *Runner) progress() {
 // expand turns a task into jobs for the tracks not saved yet.
 func (r *Runner) expand(t task) {
 	tracks := t.tracks
+	if id := t.id(); id != nil {
+		r.mu.Lock()
+		r.expanding[id] = true
+		r.mu.Unlock()
+		defer func() {
+			r.mu.Lock()
+			delete(r.expanding, id)
+			r.mu.Unlock()
+		}()
+	}
+	if t.item != 0 {
+		r.expandItem(t)
+		return
+	}
 	if t.rule.ID != "" {
-		var err error
-		tracks, err = r.scope(r.ctx, t.rule)
+		list, err := r.scope(r.ctx, t.rule)
+		err = source.Unreachable(err)
+		tracks = list.Tracks
 		if err != nil {
 			if r.ctx.Err() != nil {
 				return
 			}
 			log.Warnf("save: %v", err)
-			if r.board.Later(source.Ref{Library: t.rule.Library}, err) {
+			v, away := r.away(t.rule.Library, t.id(), err)
+			switch {
+			case !r.hasRule(t.rule.ID):
+				r.tally.Forget(t.id())
+				return
+			case away && !v.Out && v.Count < maxAwayRule:
+				r.putOff(t, v)
+				return
+			case away && !v.Out:
+				// It runs again later and is no reason to keep the run open.
+				r.tally.Forget(t.id())
+				r.ruleFailed(t.rule.ID, false)
+				return
+			case away:
+				r.tally.Forget(t.id())
+				err = keepsFailing(err)
+			case r.board.Later(source.Ref{Library: t.rule.Library}, err):
 				r.again(t)
 				return
 			}
-			r.fail(source.Track{}, err)
+			if r.hasRule(t.rule.ID) && r.ruleFailed(t.rule.ID, true) {
+				r.fail(source.Track{}, err)
+			}
 			return
 		}
 		if !r.hasRule(t.rule.ID) {
 			return // removed while its tracks were listed
 		}
+		r.mu.Lock()
+		delete(r.failing, t.rule.ID)
+		r.mu.Unlock()
+		r.tally.Forget(t.id())
+		r.nameRule(t.rule, list.Name)
 	} else if found, ok := r.lookUp(t); ok {
 		tracks = append(tracks, found...)
 	} else {
 		return
 	}
-	added := 0
+	r.takeAll(t, tracks)
+}
+
+func (r *Runner) takeAll(t task, tracks []source.Track) {
+	var added []source.Ref
 	for _, track := range tracks {
 		if r.take(t, track) {
-			added++
+			added = append(added, track.Ref())
 		}
 	}
-	if added > 0 {
+	if len(added) > 0 {
 		r.progress()
+		r.notify.Touch(nil, added...)
 	}
 }
 
@@ -760,9 +1015,9 @@ func (r *Runner) take(t task, track source.Track) bool {
 	if ref.Library == "" || ref.ID == "" {
 		return false
 	}
+	saved, err := r.isSaved(r.ctx, t.folder, ref, t.rule.ID == "")
 	r.queueMu.Lock()
 	defer r.queueMu.Unlock()
-	saved, err := r.isSaved(r.ctx, t.folder, ref)
 	switch {
 	case err != nil:
 		r.fail(track, err)
@@ -809,6 +1064,28 @@ func (r *Runner) add(j job) bool {
 	return false
 }
 
+// away counts err when it is a server that can't be reached, and holds the
+// library. ok is false for any other err, and for a service with a gate, which
+// tells itself whether it is there.
+func (r *Runner) away(lib string, key any, err error) (v holdoff.Verdict, ok bool) {
+	if !errors.Is(err, source.ErrNoConnection) || r.cfg.Libraries.Gated(lib) {
+		return v, false
+	}
+	r.board.Later(source.Ref{Library: lib}, err)
+	return r.tally.Failed(lib, key, func() bool { return r.cfg.Libraries.Answers(r.ctx, lib) }), true
+}
+
+// putOff queues a task whose server was away for later.
+func (r *Runner) putOff(t task, v holdoff.Verdict) {
+	t.until, t.why = time.Now().Add(v.Wait), source.ErrNoConnection.Code
+	r.requeue(t)
+}
+
+var errKeepsFailing = source.CodeError{Code: codeFailed, Message: "the server keeps failing with it"}
+
+// keepsFailing is err of one track or list on a server that works otherwise.
+func keepsFailing(err error) error { return fmt.Errorf("%w: %v", errKeepsFailing, err) }
+
 func (r *Runner) again(t task) {
 	t.until = time.Now().Add(r.poll)
 	r.requeue(t)
@@ -850,16 +1127,29 @@ func (r *Runner) lookUp(t task) ([]source.Track, bool) {
 	}
 	ref := t.refs[0]
 	rest.refs = t.refs[1:]
-	pacer := r.cfg.Libraries.Pacer(ref.Library)
-	if pacer.Wait(r.ctx, r.pause) != nil {
-		return nil, false
-	}
-	found, err := r.cfg.Libraries.Tracks(r.ctx, []source.Ref{ref})
-	pacer.Done(r.pause, err)
+	var found []source.Track
+	err := r.listTurn(r.ctx, ref.Library, func() error {
+		var err error
+		found, err = r.cfg.Libraries.Tracks(r.ctx, []source.Ref{ref})
+		return source.Unreachable(err)
+	})
 	switch {
 	case err == nil:
+		r.tally.Forget(ref)
 	case r.ctx.Err() != nil, r.parked(ref.Library):
 		return nil, false
+	case r.cfg.Libraries.Gated(ref.Library) && r.board.Later(source.Ref{Library: ref.Library}, err):
+		log.Warnf("save: %v", err)
+		r.again(t)
+		return nil, false
+	case errors.Is(err, source.ErrNoConnection):
+		log.Warnf("save: %s:%s: %v", ref.Library, ref.ID, err)
+		v, _ := r.away(ref.Library, ref, err)
+		if !v.Out {
+			r.putOff(task{folder: t.folder, mount: t.mount, refs: []source.Ref{ref}, single: true}, v)
+			break
+		}
+		r.leaveOut(t.folder, ref, keepsFailing(err))
 	case r.board.Later(source.Ref{Library: ref.Library}, err):
 		log.Warnf("save: %v", err)
 		r.again(t)
@@ -869,13 +1159,20 @@ func (r *Runner) lookUp(t task) ([]source.Track, bool) {
 		r.requeue(task{folder: t.folder, mount: t.mount, refs: []source.Ref{ref}, single: true, until: time.Now().Add(brokenWait)})
 	default:
 		log.Warnf("save: %s:%s: %v", ref.Library, ref.ID, err)
-		r.dropPending(t.folder, ref)
-		r.fail(source.Track{Library: ref.Library, ID: ref.ID}, err)
+		r.leaveOut(t.folder, ref, err)
 	}
 	if len(rest.refs) > 0 {
 		r.requeue(rest)
 	}
 	return found, true
+}
+
+// leaveOut ends the wait for a picked track that can't be looked up.
+func (r *Runner) leaveOut(folder string, ref source.Ref, err error) {
+	r.tally.Forget(ref)
+	r.skip(ref, errCode(err))
+	r.dropPending(folder, ref)
+	r.fail(source.Track{Library: ref.Library, ID: ref.ID}, err)
 }
 
 // parked says whether a library exists but is turned off or doesn't work. What
@@ -892,10 +1189,16 @@ func (r *Runner) parked(lib string) bool {
 	return err != nil
 }
 
-// fail counts a failure and reports the first few.
+// fail counts a failure and reports the first few. A track that needs an
+// account is left out and no failure.
 func (r *Runner) fail(t source.Track, err error) {
 	code := errCode(err)
 	r.mu.Lock()
+	if source.NeedsAccount(err) {
+		r.skipped++
+		r.mu.Unlock()
+		return
+	}
 	r.failed++
 	report := r.failed <= maxFailEvents
 	r.mu.Unlock()
@@ -906,11 +1209,13 @@ func (r *Runner) fail(t source.Track, err error) {
 }
 
 func errCode(err error) string {
-	var coded interface{ ErrorCode() string }
-	if errors.As(err, &coded) {
-		return coded.ErrorCode()
+	switch {
+	case errors.Is(err, source.ErrNotFound):
+		return library.CodeNotFound
+	case errors.Is(err, source.ErrSignInRefused):
+		return library.CodeSignInExpired
 	}
-	return codeFailed
+	return source.CodeOf(err, codeFailed)
 }
 
 // countRefused makes the library wait when too many refused streams come in a
@@ -945,9 +1250,12 @@ func (r *Runner) write(j job) {
 	r.waiting = ""
 	r.mu.Unlock()
 	defer cancel()
+	ref := j.track.Ref()
 	if resumed {
 		r.progress()
+		r.touchWaiting()
 	}
+	r.touch(ref)
 	tried, became, err := r.save(ctx, j)
 	r.mu.Lock()
 	j.rules, j.hand = r.current.rules, r.current.hand
@@ -967,15 +1275,24 @@ func (r *Runner) write(j job) {
 		r.done++
 	}
 	r.mu.Unlock()
-	ref := j.track.Ref()
+	switch {
+	case became != finished:
+	case err != nil:
+		r.skip(ref, errCode(err))
+	default:
+		r.exec("DELETE FROM skipped WHERE library = ? AND track = ?", ref.Library, ref.ID)
+	}
 	if became == finished && j.hand {
 		r.dropPending(j.folder, ref)
+	} else {
+		r.touch(ref)
 	}
-	if source.GivenUp(err) {
+	if source.GivenUp(err) || source.NeedsAccount(err) {
 		r.exec("INSERT OR IGNORE INTO given_up (library, track) VALUES (?, ?)", ref.Library, ref.ID)
 	}
 	if became != later {
 		r.board.Forget(ref)
+		r.tally.Forget(ref)
 		r.progress()
 	}
 	if tried && became == finished {
@@ -999,7 +1316,7 @@ func (r *Runner) save(ctx context.Context, j job) (tried bool, became outcome, e
 	if r.unsettled && checkFolder(j.folder, j.mount) == nil {
 		r.settleWriting()
 	}
-	if saved, err := r.isSaved(ctx, j.folder, ref); err == nil && saved {
+	if saved, err := r.isSaved(ctx, j.folder, ref, j.hand); err == nil && saved {
 		return false, finished, nil
 	}
 	r.mu.Lock()
@@ -1010,12 +1327,20 @@ func (r *Runner) save(ctx context.Context, j job) (tried bool, became outcome, e
 		r.mu.Lock()
 		r.saved++
 		r.mu.Unlock()
+		r.tally.Won(ref.Library)
 		return true, finished, nil
 	}
 	if ctx.Err() != nil {
 		return true, dropped, err
 	}
-	if r.waitFor(j, err) {
+	if v, away := r.away(ref.Library, ref, err); away {
+		if !v.Out {
+			log.Warnf("save: waiting: %v", err)
+			r.board.HoldTrack(ref, source.ErrNoConnection.Code, v.Wait)
+			return true, later, err
+		}
+		err = keepsFailing(err)
+	} else if r.waitFor(j, err) {
 		return true, later, err
 	}
 	if r.parked(ref.Library) {
@@ -1038,6 +1363,10 @@ func (r *Runner) waitFor(j job, err error) bool {
 		return true
 	}
 	ref := j.track.Ref()
+	if errors.Is(err, source.ErrSignInRefused) && !errors.Is(err, errAlbum) {
+		r.board.Hold(ref.Library, library.CodeSignInExpired, brokenWait)
+		return true
+	}
 	if r.board.Later(ref, err) {
 		if code, _ := r.board.Waits(ref); code != "" {
 			log.Warnf("save: waiting: %v", err)
@@ -1045,7 +1374,7 @@ func (r *Runner) waitFor(j job, err error) bool {
 		return true
 	}
 	if errors.Is(err, errAlbum) && j.album < maxAlbumTries {
-		r.board.HoldTrack(ref, brokenWait<<(2*j.album))
+		r.board.HoldTrack(ref, "", brokenWait<<(2*j.album))
 		return true
 	}
 	if !errors.Is(err, errBroken) {
@@ -1057,7 +1386,7 @@ func (r *Runner) waitFor(j job, err error) bool {
 		return true
 	}
 	if j.broken < maxBroken {
-		r.board.HoldTrack(ref, brokenWait)
+		r.board.HoldTrack(ref, "", brokenWait)
 		return true
 	}
 	return false
