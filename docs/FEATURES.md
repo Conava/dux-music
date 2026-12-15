@@ -1,0 +1,147 @@
+# Dux Player features
+
+The full list of what Dux Player does. The [README](../README.md) has the short version, installation and the online services it contacts.
+
+## First-run setup
+
+- Shown while no library exists, in steps: Libraries (Next waits for the first one), Pages and shelves, Appearance (style, system, light or dark mode, palette and cover color), Optional dependencies with what is installed and its version, and Playback.
+- Finish opens the app. Start playing queues the whole library shuffled and stays paused.
+
+## Libraries
+
+- Local libraries (several folders in one library, each with or without its subfolders, indexed and watched) and any number of server libraries. Jellyfin also signs in with Quick Connect, so no password is stored.
+- A folder is added by path or with Browse. Adding a library refuses a folder that doesn't exist or is already in a library, and a server account that is already added. A server address without `https://` or `http://` is tried with both, and a server that can't be reached during a sync shows Server unreachable with Try again.
+- Files without an ALBUMARTIST tag are grouped by album title within their folder: one artist on every track is the album's artist, a lead artist with guests ("feat.", "&") keeps the album under the lead, and mixed artists or a COMPILATION tag make it a Various Artists album. Files without an ALBUM tag form an album named after their folder. Favorites, ratings and plays follow a regrouped album.
+- Genres are merged across case and accents ("Rock" and "rock" are one genre) and split on ";" and on several GENRE tags. "/" is kept, as in R&B/Soul.
+- Server catalogs are kept on the device once a first sync finishes: browsing and search are instant and work while the server is unreachable, where tracks without a cached copy show that they can't play. The catalog is checked every 15 minutes, read in full when the server reports a change (at most hourly), at least daily, and on Rescan. The sync waits on a metered connection unless started by hand.
+- Album track lists show each track's artist. Server tracks show a cloud only while their server is down.
+- A library has its own page with sections edited like Home (Edit page, Add section, drag to reorder). Pin it as a navigation entry in Settings > Pages.
+
+## YouTube Music
+
+- Add library offers a card per kind. YouTube Music logs in by copying the session from a signed-in browser (a Firefox-family or Chromium-family profile), through the default browser (at once when it is already signed in, otherwise on the sign-in page it opens), or by pasting cookies. An Add pages step then offers its pages for the navigation.
+- The saved songs, likes, albums, artists and playlists sync like a server library. Sync favorites on the library's settings page keeps the app's likes and the account's likes in step.
+- Home gets three shelves (Mixes for you, Discover, New from followed artists), with one Set up card in their place until a YouTube Music library exists. A shelf's title opens a page with everything the service offers, and followed artists take turns on their shelf.
+- Search also asks YouTube Music for songs, albums, artists and playlists outside the library, in the app search and on a full search page with type chips.
+- Artist pages are live: subscriber count and plays on top songs (shown with an English system language only), Subscribe, All songs, and Albums and Singles sorted Newest first or Popular.
+- Start radio and Explore (trending songs, new releases, music videos, moods and genres from the account) come from the same service. The Albums list holds saved albums.
+- Likes and edits to own playlists go to the account, tracks stream through a local proxy, and offline rules keep copies.
+- The Log in step also offers Without account: search, artist, album and playlist pages, Start radio, Explore and playback work, and hearts stay in the app. The saved library with its sync, own playlists, the three Home shelves, Subscribe and Sync favorites wait for a login, which the library's settings page and the Home card offer later. The same library then syncs and keeps its hearts.
+- An age-restricted track plays through yt-dlp with the library's session, which needs Deno.
+- Only one YouTube Music library can be added.
+
+## Offline and saving
+
+- Downloads in Settings keep server tracks on the device: rules for favorites, recently or most played tracks and everything cover all servers or one, and rules for an album, artist or playlist cover that one. There is a size limit, and the next song preloads.
+- Favorites and ratings set while a server is unreachable are sent once it is back.
+- Each server library's downloaded tracks are listed in Downloads, where a track can be deleted, or deleted and excluded so no rule downloads it again until Download again.
+- Keep a single song on the device for offline play from its menu. `dplayer keep library:id…` and `dplayer unkeep library:id…` do the same from the CLI.
+- Save to folders (Settings > Downloads) writes tracks as tagged Opus or AAC files with the cover into a folder, as `Artist/Album/NN Title`. A rule for liked songs, a playlist, an album, an artist or a whole library saves what is there now and what a later sync brings, and a track, album or playlist menu saves once. It works for libraries that can stream a file format, which for now is YouTube Music.
+
+## Playback
+
+- Gapless playback, crossfade, volume normalization, skipping leading and trailing silence, an equalizer and several outputs at once.
+- Stop after a chosen queue entry, and shuffle by album.
+- When the queue ends it stops or continues with random or similar tracks, 5 tracks at a time. Similar picks by the artists, genres and playlists of the whole session and the server's similar tracks, familiar, balanced or adventurous, in Settings > Playback.
+- The queue header shows Playing from and the Continue playing switch, which uses the random or similar mode from Settings (similar when that is off). Switching it off stops continuing for the current queue only (IPC `queue.continue` with mode `off`). Clear in the queue header offers Undo.
+- The queue marks tracks you added and tracks it added by itself. Play next lines tracks up in the order you add them.
+- Save the queue as a new local playlist from the queue menu (Add to playlist…), or with `dplayer queue save <name>`.
+- Local playlists mix tracks from any library, next to the servers' own playlists. Add a track to several at once and see which ones hold it.
+- Play history is kept for 1, 3 or 6 months, 1 or 5 years, or forever, set in Settings > Playback.
+- Keeps playing with the window closed, with MPRIS and a tray icon.
+- MPRIS shows the playback speed as Rate and sets it from 0.5 to 2 when the player can change speed (mpv). The speed set there is saved like the one in the app.
+- Phones can control the player over the network through KDE Connect or GSConnect (through MPRIS), until a LAN remote exists.
+- Casting to a Chromecast through [dux-cast](https://github.com/Conava/dux-cast).
+- Scrobbling to ListenBrainz, Last.fm and the server.
+
+### Without mpv
+
+mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, Ogg Vorbis, Opus, WAV, AIFF, AAC (M4A, M4B, MP4, raw ADTS) and WebM or MKA with Opus through PulseAudio or PipeWire (pipewire-pulse), but not ALAC, WavPack, APE or Musepack files. It has no crossfade, speed control, equalizer or several outputs at once, and can't seek in a track the server converts while it plays.
+
+## Lyrics
+
+- Optional synced lyrics with word-by-word fill, in the full view and as one line in the bar, on by default.
+- A choice of source, each with what the timing match to the audio found and changed.
+- A timing offset per song of up to ±10 s that holds for the lyrics it was set against. `dplayer lyrics offset 2` sets it, `+0.5` or `-0.5` moves it (a signed number always moves it).
+- When a track has no lyrics, the full view can fall back to the cover.
+
+## Search
+
+- Search ignores case and accents ("bjork" finds Björk), finds each word in any field ("daft lose" finds "Lose Yourself Tonight" by Daft Robots) and ranks exact, then starting, then contained matches first, titles above albums and artists.
+- App search groups its results with a Top result first and Settings last. A group opens as its own page, and the arrow keys and Enter move through the results.
+- Settings are searchable.
+
+## Look and layout
+
+- Now-playing bar, side panel and full view in Bento or Material design, with arrangeable elements, also in lines above and below the seekbar.
+- Player look in Settings > Now playing: Card, Attached or Floating. Floating is a pill with the cover in a progress ring, the title, favorite, the lyrics and queue panels and the transport. The ring or the title opens the full view. Floating applies to the bottom bar.
+- Elements can sit Across the top of the bar, and the play button can Show label.
+- The full view can show a Blurred cover background. Its card has Lyrics and queue tabs and opens with the last used pane, and with title bars on it keeps the window's top bar.
+- A customizable Home and track lists, and custom pages with their own rules, columns, limit, random order, grouping and icon.
+- Home shelves include Speed dial (shuffle all and pinned entries) and Genres (chips for the genres with the most albums). Library is a navigation entry with Albums, Artists, Tracks and Genres tabs.
+- Filter rules for track, album and artist pages: match all or any of a list of conditions on fields such as genre, library, rating, year, length, plays, date added and last played.
+- Text templates for a now-playing line and for custom columns in track lists. Each column has its own title, Sort by field and width (small, medium or large, or drag the border between two columns. Length takes the three sizes only.)
+- Settings > Pages: Page header (Plain or Cover tint, for album, artist and playlist pages), Album page (Stacked or Side by side on wide pages), Letter index (a jump column beside name-sorted lists, on by default) and, in a playlists page's edit mode, Collection tiles.
+- Statistics is a navigation entry, hidden until shown in Settings > Pages: this device's plays per local day, and top artists and genres over the last 7, 14 or 30 days (IPC method `history.stats`, `days` 1 to 366, default 7).
+- Density sets the spacing of lists, tiles, sections and navigation. Settings > Appearance shows Light and Dark as cards with a preview. Color from the cover is off, for now playing only or for the whole app, in Settings > Appearance, and gives neutral colors for grey, black or white covers. The Opacity switch reveals Background and Foreground sliders for the window.
+- The header shows the search field on wide windows and a button below the compact width. Without title bars Search is an entry of the navigation rail. The bar or side panel choice is remembered across restarts.
+- Without title bars (Settings > Appearance > Title bars) the settings window has a handle to move it and a close button, and on narrow windows Back returns to the section list.
+- Settings sits at the bottom of the navigation rail, and at the foot of the empty Search page where there is no rail. Quit Dux Player is the last row of Settings > General.
+- Back and forward through the pages with Alt+Left and Alt+Right or the mouse side buttons. Each page returns to where you had scrolled.
+- Style follows Dux Shell when it runs: animation speed, corner radius, ripple, elevation, blur and focus ring. Without it, animations last 250 ms and corners follow Hyprland's rounding, else the default.
+
+## Integrations
+
+- Optional Discord Rich Presence for the playing track, off by default, in Settings > Integrations. It has templates for its two lines and the image's tooltip, the album cover from Last.fm or MusicBrainz in place of the app logo (off by default) and a preview of the card.
+
+## Command line
+
+- `dplayer` opens the window. Every action has a command that starts the player hidden if it isn't running: `dplayer toggle`, `dplayer next`, `dplayer previous`, `dplayer seek`, `dplayer volume`, `dplayer shuffle`, `dplayer sleep` and more. `dplayer --help` lists them.
+- `dplayer mute`, `dplayer repeat` and `dplayer continue` refuse an unknown argument and name the valid ones.
+- `dplayer volume` takes 0 to 100 (up to 130 with Allow volume above 100% in Settings > Playback) and says when it capped a level.
+- `dplayer queue` names where the queue came from and each track's library.
+- `dplayer continue similar|random|off` sets how the current queue continues when it runs out, like the queue header's switch.
+- `dplayer sleep after <number>` stops when a queue entry ends, numbered as `dplayer queue` lists it. A rule behind the current track is dropped unless repeat all is on, and while casting the receiver gets the queue only up to that entry.
+- `dplayer play <folder>` skips files it can't read and says how many.
+- `dplayer watch` and `dplayer status --format` for status bars and scripts (see below).
+
+## Keyboard
+
+These keys are fixed. Space, the arrows and F leave a text field or a control reached with Tab to that control.
+
+| | |
+|---|---|
+| Space, Ctrl+Space | Play or pause. Ctrl+Space also works in a text field. |
+| Left, Right | Seek back or forward 5 seconds. |
+| Ctrl+Left, Ctrl+Right | Previous or next track. |
+| F | Open or close the full now playing view. |
+| Ctrl+, | Open the settings. |
+| Escape | Close the dialog, menu or view opened last. |
+| Alt+Left, Alt+Right | Back or forward through the pages. |
+| Mouse side buttons | Back or forward through the pages. |
+
+Search this page (Ctrl+F) and Search everything (Ctrl+Shift+F) can be changed in Settings > General > Keyboard shortcuts, which also lists the fixed keys.
+
+## Text templates
+
+The Text element of the now-playing surfaces, the Custom text line of track lists and `dplayer status --format` share one syntax:
+
+| | |
+|---|---|
+| `%field%` | The field's value. An unknown name stays as typed. |
+| `%a\|b%` | The first of the fields with a value. |
+| `[ … ]` | Printed only if a field inside has a value: `%album%[ (%year%)]`. |
+| `'…'` | Literal text, for `%`, `[`, `]` and `\|`. `''` is an apostrophe. |
+
+Fields: `title`, `artist`, `artists`, `album`, `albumartist`, `composer`, `genre`, `year`, `tracknumber`, `discnumber`, `duration`, `rating`, `playcount`, `library`, `format`, `bitrate`, `added`, and `playingfrom` for the playing track. The CLI adds `state` (`playing`, `paused`, `stopped`).
+
+## Scripts and status bars
+
+`dplayer status --format '%artist% - %title%'` prints one line. `dplayer watch --format '…'` prints one on every track or play state change until Ctrl+C, and exits with an error when the daemon stops. Without `--format` each line is a JSON event. Neither starts the player: with no daemon running they print nothing and fail, so a bar that retries picks the player up once it runs. A waybar module:
+
+```json
+"custom/dplayer": {
+    "exec": "dplayer watch --format '[%artist% - %title%]'",
+    "restart-interval": 5
+}
+```

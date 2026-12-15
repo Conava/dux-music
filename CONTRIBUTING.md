@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping with Dux Player. It is in early development (0.0.1-alpha), so expect things to move fast.
+Thanks for helping with Dux Player. It is in beta (0.1.0-beta1), so expect things to move fast.
 
 ## Before you start
 
