@@ -70,7 +70,7 @@ PinTargetSheet {
     // libraries with service shelves or recommendations, each once
     readonly property var onlineLibraries: OnlineCatalogService.homeShelfLibraries.concat(OnlineCatalogService.recommendationLibraries).map(l => l.id).filter((id, i, all) => all.indexOf(id) === i)
 
-    function newOptions(type) {
+    function newOptions(type, which) {
         switch (type) {
         case "search":
         case "genreChips":
@@ -80,6 +80,9 @@ PinTargetSheet {
                 "size": "m"
             };
         }
+        const look = UiConfig.defaultShelfLook(type, which);
+        if (look)
+            return look;
         return {
             "layout": ["mostPlayed", "playlist", "favoriteTracks", "recentTracks"].indexOf(type) >= 0 ? "list" : "carousel",
             "size": "m"
@@ -108,7 +111,7 @@ PinTargetSheet {
             loadFeeds();
     }
     onPicked: value => {
-        const options = root.newOptions(value[0]);
+        const options = root.newOptions(value[0], value[1]);
         if (value[0] === "serviceShelf") {
             // "" follows whichever library offers the shelves, so the shelf survives the library being added again
             options.source = "";

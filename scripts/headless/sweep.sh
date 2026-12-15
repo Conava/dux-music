@@ -44,7 +44,7 @@ corners||^quickshell/Modules/Settings/|^quickshell/scripts/settings_index\.py$
 cursors||^quickshell/Modules/(MainWindow|Snackbar|SelectionBar|EscapeLayer|FloatingPlayer|NowPlayingSide)\.qml$|^quickshell/Widgets/DArtShape\.qml$
 columns||^quickshell/Modules/TrackList\.qml$|^quickshell/Common/(ColumnDrag|Layouts)\.js$
 narrowsort||^quickshell/Modules/(TrackList|TrackRow|TrackSortButton|TrackListHeaderRow|RowEnd|BrowsePage|PlaylistPage)\.qml$|^quickshell/Common/(Layouts\.js|UiConfig\.qml)$
-home|YTM=1|^quickshell/Modules/(HomePage|Shelf|ServiceSetupCard)\.qml$
+home|YTM=1|^quickshell/Modules/(HomePage|Shelf|ServiceSetupCard|TrackRow|MediaTile)\.qml$|^quickshell/Common/Layouts\.js$
 menus||^quickshell/Modules/(MediaTile|MediaMenu|MediaRow)\.qml$|^quickshell/Widgets/DMenu\.qml$
 startup||^quickshell/Modules/Router\.qml$|^quickshell/Modules/Settings/PagesSettings\.qml$|^quickshell/Common/UiConfig\.qml$|^quickshell/Common/SettingsData\.qml$
 stats||^quickshell/Modules/StatisticsPage\.qml$|^quickshell/Services/StatsService\.qml$|^core/internal/history/

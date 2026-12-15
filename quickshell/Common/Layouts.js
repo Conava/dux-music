@@ -291,13 +291,13 @@ function insts(list) {
     return list.map(t => typeof t === "string" ? inst(t) : t);
 }
 
-function shelf(id, type, layout, size) {
+function shelf(id, type, layout, size, extra) {
     return inst(type, {
         "id": id,
-        "options": {
+        "options": Object.assign({
             "layout": layout,
             "size": size
-        }
+        }, extra)
     });
 }
 
@@ -307,7 +307,7 @@ function serviceShelf(id, which) {
         "options": {
             "source": "",
             "shelf": which,
-            "layout": "carousel",
+            "layout": which === "discover" ? "lead" : "carousel",
             "size": "m"
         }
     });
@@ -464,13 +464,19 @@ const titleFavorite = {
     "default": false
 };
 
+// the looks a Home shelf of this type offers; ranked numbers a ranking, so only Most played has it
+function shelfLayouts(type) {
+    const all = ["carousel", "grid", "list", "lead"];
+    return type === "mostPlayed" ? all.concat(["ranked"]) : all;
+}
+
 function optionSchema(id, type, zoneId) {
     if (id === "home") {
         if (type === "search")
             return {};
         const look = {
             "layout": {
-                "values": ["carousel", "grid", "list"],
+                "values": shelfLayouts(type),
                 "default": "carousel"
             },
             "size": {
@@ -693,11 +699,30 @@ function defaultSurface(id) {
     case "home":
         return {
             "zones": {
-                "shelves": [inst("search"), shelf("continue", "continue", "carousel", "m"), shelf("favorites", "favoriteTracks", "list", "m"), serviceShelf("service-new", "new-from-artists"), shelf("added", "recentlyAdded", "carousel", "s"), serviceShelf("service-mixes", "mixes"), shelf("played", "recentlyPlayed", "carousel", "m"), shelf("mostplayed", "mostPlayed", "list", "s"), serviceShelf("service-discover", "discover"), shelf("playlists", "playlists", "carousel", "s"), shelf("random", "randomAlbums", "grid", "m")]
+                "shelves": [inst("search"), shelf("continue", "continue", "carousel", "m"), shelf("favorites", "favoriteTracks", "list", "m"), serviceShelf("service-new", "new-from-artists"), shelf("added", "recentlyAdded", "list", "s", {
+                        "columns": "auto"
+                    }), serviceShelf("service-mixes", "mixes"), shelf("played", "recentlyPlayed", "list", "s", {
+                        "columns": "auto"
+                    }), shelf("mostplayed", "mostPlayed", "ranked", "m"), serviceShelf("service-discover", "discover"), shelf("playlists", "playlists", "carousel", "m"), shelf("random", "randomAlbums", "grid", "m")]
             }
         };
     }
     return null;
+}
+
+// The look a new shelf of this type starts with: the one the default Home gives it, null when the default Home has
+// none. `which` names a service shelf.
+function defaultShelfLook(type, which) {
+    const found = defaultSurface("home").zones.shelves.find(s => s.type === type && (type !== "serviceShelf" || s.options.shelf === which));
+    if (!found)
+        return null;
+    const look = {
+        "layout": found.options.layout,
+        "size": found.options.size
+    };
+    if (found.options.columns !== undefined)
+        look.columns = found.options.columns;
+    return look;
 }
 
 function defaultItem(type) {

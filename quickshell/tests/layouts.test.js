@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Common/Layouts.js"), "utf8").replace(".pragma library", "");
-const L = new Function(source + "; return { typesFor, migrate, needsMigration, effective, problems, setSurface, setItem, setPageOptions, setKindDefault, resetKind, pageOptions, savedViewOptions, kindDefault, changedPages, parseImport, cleanSurface, resetAll, resetKindDefault, accepts, keepUnchanged, setNowPlaying, extraTop, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, artColorMode, canAddCustom, sortTemplate, newCustomLine, setOptionsAt, withServiceShelves, withShelf, withServiceShelf, setupShelves, withSetupShelves };")();
+const L = new Function(source + "; return { typesFor, migrate, needsMigration, effective, problems, setSurface, setItem, setPageOptions, setKindDefault, resetKind, pageOptions, savedViewOptions, kindDefault, changedPages, parseImport, cleanSurface, resetAll, resetKindDefault, accepts, keepUnchanged, setNowPlaying, extraTop, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, artColorMode, canAddCustom, sortTemplate, newCustomLine, setOptionsAt, withServiceShelves, withShelf, withServiceShelf, setupShelves, withSetupShelves, shelfLayouts, defaultShelfLook };")();
 
 const types = (list) => list.filter(i => !i.hidden).map(i => i.type);
 const zoneTypes = (eff, id, zone) => types(eff.surfaces[id].zones[zone]);
@@ -1574,6 +1574,63 @@ for (const [raw, want] of [
     assert.strictEqual(new Set(shelves.map(s => s.id)).size, shelves.length, "ids stay unique");
     const stored = { "version": 2, "surfaces": { "home": { "zones": { "shelves": [{ "id": "continue", "type": "continue" }] } } } };
     assert.deepStrictEqual(types(L.effective(stored).surfaces.home.zones.shelves), ["continue"]);
+}
+
+// each default shelf has its own look; a Home nobody edited reads the current defaults, one that was edited keeps the looks it stored
+{
+    const look = s => [s.options.layout, s.options.size, s.options.columns ?? "-"].join(" ");
+    const shelves = L.effective({}).surfaces.home.zones.shelves;
+    const byId = Object.fromEntries(shelves.filter(s => s.type !== "search").map(s => [s.id, look(s)]));
+    assert.deepStrictEqual(byId, {
+        "continue": "carousel m -",
+        "favorites": "list m -",
+        "service-new": "carousel m -",
+        "added": "list s auto",
+        "service-mixes": "carousel m -",
+        "played": "list s auto",
+        "mostplayed": "ranked m -",
+        "service-discover": "lead m -",
+        "playlists": "carousel m -",
+        "random": "grid m -"
+    });
+    const old = { "version": 2, "surfaces": { "home": { "zones": { "shelves": [{ "id": "added", "type": "recentlyAdded", "options": { "layout": "carousel", "size": "s" } }, { "id": "mostplayed", "type": "mostPlayed", "options": { "layout": "list", "size": "s" } }] } } } };
+    assert.deepStrictEqual(L.effective(old).surfaces.home.zones.shelves.map(look), ["carousel s -", "list s -"]);
+    const edited = L.setSurface({}, "home", { "zones": { "shelves": L.effective({}).surfaces.home.zones.shelves.slice().reverse() } });
+    assert.deepStrictEqual(Object.fromEntries(L.effective(edited).surfaces.home.zones.shelves.filter(s => s.type !== "search").map(s => [s.id, look(s)])), byId);
+}
+
+// lead tile is offered for every shelf with a layout, ranked only where the source has a ranking; a value this version doesn't know leaves the shelf with the default look
+{
+    assert.deepStrictEqual(L.shelfLayouts("mostPlayed"), ["carousel", "grid", "list", "lead", "ranked"]);
+    assert.deepStrictEqual(L.shelfLayouts("recentlyAdded"), ["carousel", "grid", "list", "lead"]);
+    assert.deepStrictEqual(L.shelfLayouts("serviceShelf"), ["carousel", "grid", "list", "lead"]);
+    const read = (type, options) => L.effective({ "version": 2, "surfaces": { "home": { "zones": { "shelves": [{ "id": "s", "type": type, "options": options }] } } } }).surfaces.home.zones.shelves[0].options;
+    assert.strictEqual(read("mostPlayed", { "layout": "ranked" }).layout, "ranked");
+    assert.strictEqual(read("recentlyAdded", { "layout": "ranked" }).layout, "carousel");
+    assert.strictEqual(read("playlists", { "layout": "lead", "size": "s" }).layout, "lead");
+    assert.strictEqual(read("serviceShelf", { "shelf": "discover", "layout": "lead" }).layout, "lead");
+    assert.strictEqual(read("playlists", { "layout": "wide", "size": "l" }).size, "l");
+    assert.strictEqual(read("playlists", { "layout": "wide" }).layout, "carousel");
+    assert.strictEqual(read("recentlyAdded", { "layout": "list", "columns": "auto" }).columns, "auto");
+}
+
+// a shelf added from Add shelf starts with the default Home's look for its type
+{
+    assert.deepStrictEqual(L.defaultShelfLook("recentlyAdded"), { "layout": "list", "size": "s", "columns": "auto" });
+    assert.deepStrictEqual(L.defaultShelfLook("mostPlayed"), { "layout": "ranked", "size": "m" });
+    assert.deepStrictEqual(L.defaultShelfLook("serviceShelf", "discover"), { "layout": "lead", "size": "m" });
+    assert.deepStrictEqual(L.defaultShelfLook("favoriteTracks"), { "layout": "list", "size": "m" });
+    assert.deepStrictEqual(L.defaultShelfLook("randomAlbums"), { "layout": "grid", "size": "m" });
+    assert.strictEqual(L.defaultShelfLook("favoriteAlbums"), null);
+    assert.strictEqual(L.defaultShelfLook("serviceShelf", "bogus"), null);
+}
+
+// a service shelf added later (Discover after it was switched off) gets the look the default Home gives it
+{
+    const shelves = L.effective({}).surfaces.home.zones.shelves;
+    const added = L.withServiceShelves(L.withServiceShelf(shelves, "discover", false), ["discover"]);
+    assert.strictEqual(added.find(s => s.options.shelf === "discover").options.layout, "lead");
+    assert.strictEqual(L.withServiceShelves([], ["mixes"])[0].options.layout, "carousel");
 }
 
 // a saved Libraries entry is dropped when read and gone after the next write, whatever that write changes

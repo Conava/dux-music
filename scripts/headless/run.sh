@@ -193,6 +193,22 @@ cat >>"$W/tree/shell.qml" <<'Q'
         property var popupSamples: []
         property var shownMenu: null
         property var shownDialog: null
+        // the Shelf of the home shelf of this type, null when none
+        function homeShelf(type) {
+            let shelf = null;
+            const find = item => {
+                if (!item || shelf)
+                    return;
+                if (item.modelData?.type === type && item.sourceComponent !== undefined) {
+                    shelf = item.item;
+                    return;
+                }
+                for (const child of item.children)
+                    find(child);
+            };
+            find(Router.pageScroll?.view.contentItem);
+            return shelf;
+        }
         function firstIn(item, wanted) {
             if (wanted(item))
                 return item;
@@ -612,6 +628,51 @@ cat >>"$W/tree/shell.qml" <<'Q'
             };
             walk(Router.pageScroll?.view.contentItem);
             return out.join("\n");
+        }
+        // the first line "WIDTH HEIGHT LAYOUT" of the home shelf of this type, then a line per drawn tile or row: "KIND X Y W H
+        // TITLE RANK VALUE" relative to the shelf (a track row's rank and its sort value or play count at the end, 0 and "" on the others)
+        // "X Y": the middle of the row of this rank in the home shelf of this type, relative to the window, "" when none
+        function shelfRowPoint(type: string, rank: int): string {
+            const shelf = frameProbe.homeShelf(type);
+            let found = null;
+            const walk = item => {
+                if (!item || found || !item.visible)
+                    return;
+                if (item.rank === rank && item.width > 0) {
+                    found = item;
+                    return;
+                }
+                for (const child of item.children)
+                    walk(child);
+            };
+            walk(shelf);
+            const p = found ? found.mapToItem(null, found.width / 2, found.height / 2) : null;
+            return p ? Math.round(p.x) + " " + Math.round(p.y) : "";
+        }
+        function shelfBoxes(type: string): string {
+            const shelf = frameProbe.homeShelf(type);
+            if (!shelf)
+                return "";
+            const out = [[Math.round(shelf.width), Math.round(shelf.height), shelf.layout].join(" ")];
+            const walk = item => {
+                if (!item || !item.visible)
+                    return;
+                const name = String(item).split("_")[0];
+                if (["MediaTile", "TrackRow", "MediaRow"].indexOf(name) >= 0 && item.width > 0) {
+                    const p = item.mapToItem(shelf, 0, 0);
+                    const it = item.track ?? item.item;
+                    out.push([name, p.x, p.y, item.width, item.height, (it?.title ?? it?.name ?? "").replace(/ /g, "_"), item.rank ?? 0, (item.sortText || ((item.columnSpecs?.length ?? 0) > 0 ? UiConfig.infoText(it, ["playCount"], {}) : "")).replace(/ /g, "_")].map(v => typeof v === "number" ? Math.round(v) : v).join(" "));
+                    return;
+                }
+                for (const child of item.children)
+                    walk(child);
+            };
+            walk(shelf);
+            return out.join("\n");
+        }
+        // asks the daemon again for what the shelves of Home read from the play history
+        function refreshStats(): void {
+            StatsService._refreshStats();
         }
         // the libraries the online catalog features see: {catalog, recommendations, explore} as lists of library ids
         function onlineLibraries(): string {

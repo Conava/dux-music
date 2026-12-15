@@ -1100,6 +1100,20 @@ Singleton {
         return surface(id)?.centerTitle ?? (id === "fullBento" || id === "side" && styleOf("side") !== "m3e");
     }
 
+    // the looks a Home shelf of this type offers
+    function shelfLayouts(type) {
+        return Layouts.shelfLayouts(type);
+    }
+
+    function defaultShelfLook(type, which) {
+        return Layouts.defaultShelfLook(type, which);
+    }
+
+    // a lead tile and a ranked list size themselves
+    function shelfHasSize(shelf) {
+        return ["lead", "ranked"].indexOf(shelf.options.layout) < 0;
+    }
+
     function setSurface(id, value) {
         SettingsData.layout = Layouts.setSurface(SettingsData.layout, id, value);
     }
@@ -1268,6 +1282,10 @@ Singleton {
             return I18n.tr("Fill", "spacer size option");
         case "carousel":
             return I18n.tr("Carousel", "home shelf layout option");
+        case "lead":
+            return I18n.tr("Lead tile", "home shelf layout option");
+        case "ranked":
+            return I18n.tr("Ranked list", "home shelf layout option");
         case "grid":
             return I18n.tr("Grid", "view layout option");
         case "list":

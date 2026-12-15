@@ -15,6 +15,8 @@ DListItem {
 
     required property var track
     property int number: track?.number ?? 0
+    // a position in a ranking, shown before the art; 0 shows none
+    property int rank: 0
     property bool showArt: false
     // the wide layout: info lines become columns under a sortable header
     property bool columns: false
@@ -104,6 +106,18 @@ DListItem {
         anchors.leftMargin: Theme.spacingL
         anchors.rightMargin: Theme.spacingS
         spacing: Theme.spacingM
+
+        StyledText {
+            visible: root.rank > 0
+            Layout.preferredWidth: PlayerMetrics.columnNumberWidth
+            Layout.alignment: Qt.AlignVCenter
+            text: root.rank
+            font.pixelSize: Theme.fontSizeLarge
+            font.weight: Theme.fontWeightBold
+            color: root.isCurrent ? Theme.primary : root.supportingContentColor
+            horizontalAlignment: Text.AlignHCenter
+            Accessible.ignored: true
+        }
 
         Item {
             id: lead
@@ -284,7 +298,7 @@ DListItem {
                 color: root.supportingContentColor
                 elide: Text.ElideRight
                 wrapMode: Text.NoWrap
-                horizontalAlignment: Text.AlignLeft
+                horizontalAlignment: modelData.alignEnd ? Text.AlignRight : Text.AlignLeft
 
                 ArtistLinks {
                     anchors.left: parent.left

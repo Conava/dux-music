@@ -4424,6 +4424,13 @@
     "comment": ""
   },
   {
+    "term": "Lead tile",
+    "translation": "",
+    "context": "home shelf layout option",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Leave empty if the account has none. Stored in the system keyring.",
     "translation": "",
     "context": "add server dialog password hint",
@@ -6282,6 +6289,13 @@
     "term": "Random albums",
     "translation": "",
     "context": "home shelf",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Ranked list",
+    "translation": "",
+    "context": "home shelf layout option",
     "reference": "",
     "comment": ""
   },

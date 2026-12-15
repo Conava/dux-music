@@ -468,6 +468,13 @@ P
     settle 0.5 150
 }
 
+# Home with Recently added as a carousel of small tiles: the default Home lists it as rows
+tiles_home() {
+    ui surface home '{"zones":{"shelves":[{"id":"added","type":"recentlyAdded","hidden":false,"placement":"auto","options":{"layout":"carousel","size":"s"}}]}}'
+    settle 1.5
+    go home
+}
+
 leg_menu() {
     ui open album "$album"
     settle 1.5
@@ -477,9 +484,10 @@ leg_menu() {
     menuopen menu-row-reveal below "$x" "$y" r
     slow menu "pointer r" "wtype -k Escape; sleep 0.5"
     snap menu-reduce "pointer r" "wtype -k Escape; sleep 0.5"
-    go home
+    tiles_home
     read -r x y w h < <(named "Feel 01, Feel Artist")
     menuat menu-tile "$((x + w / 2))" "$((y + h / 3))"
+    ui resetSurface home
     # a track row near the bottom opens its menu above the pointer
     go tracks
     read -r x y < <(ask lowestTrackPoint)
@@ -719,25 +727,39 @@ leg_floating() {
     settle 1
 }
 
-leg_shelf() {
+# shelf_paging NAME LAYOUT: Recently added in that layout alone on Home, paged with its arrows
+shelf_paging() {
+    ui surface home "{\"zones\":{\"shelves\":[{\"id\":\"added\",\"type\":\"recentlyAdded\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"layout\":\"$2\",\"size\":\"m\"}}]}}"
+    settle 1.5
     go home
     local x y before after prev
     read -r x y < <(centre shelfNext)
     before=$(ask carouselX)
     hover "$x" "$y"
-    from shelf-next main pointer c
+    from "$1-next" main pointer c
     after=$(ask carouselX)
     prev=$(ask rect shelfPrev | cut -d' ' -f5)
-    check "shelf pages on" "$(truth [ "${after%.*}" -gt "${before%.*}" ])" "carousel x $before to $after"
-    check "shelf can page back" "$(truth [ "$prev" = true ])" "previous enabled: $prev"
+    check "$1 pages on" "$(truth [ "${after%.*}" -gt "${before%.*}" ])" "carousel x $before to $after"
+    check "$1 can page back" "$(truth [ "$prev" = true ])" "previous enabled: $prev"
     read -r x y < <(centre shelfPrev)
     hover "$x" "$y"
-    from shelf-prev main pointer c
+    from "$1-prev" main pointer c
     read -r x y < <(centre shelfNext)
     hover "$x" "$y"
-    slow shelf "pointer c" "pointer c"
-    snap shelf-reduce "pointer c" "pointer c"
-    still shelf
+    slow "$1" "pointer c" "pointer c"
+    snap "$1-reduce" "pointer c" "pointer c"
+    still "$1"
+}
+
+leg_shelf() {
+    shelf_paging shelf carousel
+    # twelve albums fit the lead tile's two rows on a wide window: a narrower one makes it scroll
+    hyprctl dispatch 'hl.dsp.window.resize({x=1000,y=900})' >/dev/null
+    settle 1.5
+    shelf_paging shelf-lead lead
+    hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
+    settle 1.5
+    ui resetSurface home
 }
 
 # held ID X Y ACTED [WINDOW]: while held nothing at X Y is scaled (that blurs text at fractional display scales); a button
@@ -794,9 +816,10 @@ leg_press() {
     read -r x y < <(ask trackPoint)
     held row "$x" "$y" '[ "$(status title)" = "Feel Song 03" ]'
     pausenow
-    go home
+    tiles_home
     read -r x y w h < <(named "Feel 01, Feel Artist")
     held tile "$((x + w / 2))" "$((y + h / 3))" 'case $(ask route) in album/*) true ;; *) false ;; esac'
+    ui resetSurface home
     go home
     ui navStyle railLabels
     settle 1

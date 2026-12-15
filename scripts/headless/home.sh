@@ -1,7 +1,11 @@
+# headless-timeout: 600
 # Home shelves: Random albums takes in albums a scan adds, and crossing the compact width (where the header's search
 # field gives way to a button and Home shows its own search box) or changing an unrelated layout setting leaves the
 # shelves as they are (Random albums keeps its order). A new layout's Home runs in the default order. With YTM=1 it also restarts the window with a YouTube Music
-# library present and fails when the setup card draws at any moment of the start. Fails when either breaks.
+# library present and fails when the setup card draws at any moment of the start. The default shelves keep their looks
+# (Recently added and Recently played as lists in columns, Most played ranked in columns of five, one column on a narrow
+# window), and a lead tile has its two rows of small tiles beside it with 41, 3, 2 and 1 items, also on a narrow window.
+# Fails when either breaks.
 failed=0
 fact() {
     echo "$1" >>"$W/out/facts.txt"
@@ -87,6 +91,106 @@ ui pageOptions tracks '{"lines":["format"]}'
 settle 1
 expect "another page's options: random albums kept its order" "$(shelf randomAlbums)" "$random"
 
+# Most played and Recently played from seeded plays: ten tracks of ten albums, the first heard 12 times, the next 11, ...
+python3 -I - "$XDG_DATA_HOME/dplayer/history.db" "$(rpc browse.tracks "{\"library\":\"$library\",\"limit\":10,\"sort\":\"title\"}" | python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d); print(json.dumps(d["tracks"]))')" <<'P'
+import json, sqlite3, sys, time
+db = sqlite3.connect(sys.argv[1], timeout=10)
+now = int(time.time())
+for i, t in enumerate(json.loads(sys.argv[2])):
+    for n in range(12 - i):
+        db.execute("INSERT INTO plays VALUES (?, ?, ?, ?, ?)", (t["library"], t["id"], t.get("albumId", ""), now - i * 3600 - n * 60, json.dumps(t)))
+db.commit()
+P
+ui refreshStats
+rows() { ask shelfBoxes "$1" | tail -n +2; }
+look_of() { ask shelfBoxes "$1" | head -1 | cut -d' ' -f3; }
+distinct() { sort -un | wc -l | tr -d ' '; }
+many() { [ "$(rows "$1" | wc -l)" -ge "$2" ]; }
+wait_until "Most played to show the seeded plays" 20 many mostPlayed 10
+wait_until "Recently played to show the seeded plays" 20 many recentlyPlayed 6
+settle 1
+
+# list in columns: three rows in each column the width allows
+for type in recentlyAdded recentlyPlayed; do
+    expect "$type: a list" "$(look_of $type)" list
+    columns=$(rows $type | awk '{print $2}' | distinct)
+    expect "$type: three rows in a column" "$(rows $type | awk '{print $3}' | distinct)" 3
+    expect "$type: as many rows as the columns hold" "$(rows $type | wc -l)" $((columns * 3))
+    check "$type: columns on a wide window" test "$columns" -ge 2
+done
+shot default-shelves-wide
+
+# ranked: the order runs down the first column, then the second; the count ends the row
+expect "most played: ranked" "$(look_of mostPlayed)" ranked
+expect "most played: two columns of five" "$(rows mostPlayed | wc -l)" 10
+rank() { rows mostPlayed | awk -v r="$1" '$7 == r'; }
+read -r _ x1 y1 _ <<<"$(rank 1)"
+read -r _ x5 y5 _ <<<"$(rank 5)"
+read -r _ x6 y6 _ <<<"$(rank 6)"
+expect "most played: rank 5 is in rank 1's column" "$x5" "$x1"
+check "most played: rank 5 is below rank 1" test "$y5" -gt "$y1"
+check "most played: rank 6 starts the second column" test "$x6" -gt "$x1"
+expect "most played: rank 6 is level with rank 1" "$y6" "$y1"
+expect "most played: the first rank's plays" "$(rank 1 | awk '{print $8}')" 12_plays
+expect "most played: the tenth rank's plays" "$(rank 10 | awk '{print $8}')" 3_plays
+
+look light m3e
+settle 1
+shot default-shelves-light
+look dark m3e
+# right to left: the first column and the lead tile are on the right
+ui pref language '"ar"'
+settle 2
+read -r _ x1 _ <<<"$(rank 1)"
+read -r _ x6 _ <<<"$(rank 6)"
+check "rtl: the ranked list starts at the right" test "$x1" -gt "$x6"
+shot default-shelves-rtl
+ui pref language '""'
+settle 2
+
+# the count stays put when the row's buttons appear on hover; close-ups of the ranked rows, plain and hovered
+crop() { # NAME: the band of Most played's rows
+    read -r px py <<<"$(ask shelfRowPoint mostPlayed 2)"
+    read -r wx wy <<<"$(winat)"
+    magick "$W/out/$1.png" -crop "1450x330+$((wx + 110))+$((wy + py - 170))" +repage "$W/out/$1.png"
+}
+ui surface home '{"zones":{"shelves":[{"id":"mostplayed","type":"mostPlayed","hidden":false,"placement":"auto","options":{"layout":"ranked","size":"m"}}]}}'
+settle 1.5
+go home
+wait_until "the ranked rows" 10 many mostPlayed 10
+settle 1
+read -r px py <<<"$(ask shelfRowPoint mostPlayed 2)"
+read -r wx wy <<<"$(winat)"
+fact "ranked row 2 at window point $px $py, window at $wx $wy"
+before=$(rank 2 | awk '{print $2, $3, $4}')
+shot ranked-plain
+crop ranked-plain
+pointer m "$((wx + px))" "$((wy + py))"
+settle 1
+shot ranked-hover
+crop ranked-hover
+expect "most played: hover leaves the row where it was" "$(rank 2 | awk '{print $2, $3, $4}')" "$before"
+pointer m 5 5
+resize 700 900
+shot ranked-narrow
+ui pref language '"ar"'
+settle 2
+shot ranked-narrow-rtl
+ui pref language '""'
+settle 2
+resize 1600 1000
+ui resetSurface home
+settle 1.5
+go home
+
+resize 700 900
+wait_until "the narrow shelves" 10 many mostPlayed 5
+settle 1
+expect "narrow: most played in one column of five" "$(rows mostPlayed | wc -l) $(rows mostPlayed | awk '{print $2}' | distinct)" "5 1"
+expect "narrow: recently added in one column of three" "$(rows recentlyAdded | wc -l) $(rows recentlyAdded | awk '{print $2}' | distinct)" "3 1"
+shot default-shelves-narrow
+resize 1600 1000
+
 # a reload that keeps the album count (one removed, one added) still shows the new album
 gone=$(ask albumId "Album 01" | tr -d '\n')
 rm -rf "$W/music/Artist 01"
@@ -146,5 +250,67 @@ for rm in false true; do
     fi
 done
 ui reduceMotion false
+
+# a lead tile: the first item large, the rest in two rows of small tiles beside it, as one scrolling shelf
+lead() { # TYPE SOURCE
+    ui surface home "{\"zones\":{\"shelves\":[{\"id\":\"lead\",\"type\":\"$1\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"source\":\"$2\",\"layout\":\"lead\",\"size\":\"m\"}}]}}"
+    settle 1.5
+    go home
+    wait_until "the $1 shelf's tiles" 10 many "$1" 1
+    settle 1
+}
+tiles() { rows "$1" | awk '$1 == "MediaTile"'; }
+lead recentlyAdded ""
+expect "lead: the layout" "$(look_of recentlyAdded)" lead
+read -r _ lx ly lw lh _ <<<"$(tiles recentlyAdded | head -1)"
+smalls=$(tiles recentlyAdded | tail -n +2)
+expect "lead: two rows of small tiles" "$(echo "$smalls" | awk '{print $3}' | distinct)" 2
+read -r _ sx sy sw sh _ <<<"$(echo "$smalls" | head -1)"
+check "lead: the small tiles are beside the lead" test "$sx" -ge "$((lx + lw))"
+check "lead: the lead is larger than a small tile" test "$lw" -gt "$((sw + 40))"
+bottom=$(echo "$smalls" | awk '{b = $3 + $5; if (b > m) m = b} END {print m}')
+check "lead: the lead is as tall as the two rows" test "$((bottom - ly - lh))" -le 2
+shot lead-wide
+ui pref language '"ar"'
+settle 2
+read -r _ lx _ lw _ _ <<<"$(tiles recentlyAdded | head -1)"
+read -r _ sx _ sw _ _ <<<"$(tiles recentlyAdded | sed -n 2p)"
+check "rtl: the lead tile is right of the small tiles" test "$lx" -gt "$sx"
+shot lead-rtl
+ui pref language '""'
+settle 2
+resize 700 900
+settle 1
+read -r _ lx ly lw lh _ <<<"$(tiles recentlyAdded | head -1)"
+read -r _ sx sy sw sh _ <<<"$(tiles recentlyAdded | sed -n 2p)"
+read -r shelfw _ <<<"$(ask shelfBoxes recentlyAdded | head -1)"
+check "narrow lead: a column of small tiles shows beside it" test "$((sx + sw))" -le "$shelfw"
+check "narrow lead: the lead keeps most of the width" test "$lw" -gt "$((sw + 40))"
+shot lead-narrow
+resize 1600 1000
+
+# one, two and three items of a genre
+for n in 1 2 3; do
+    for i in $(seq 1 $n); do
+        mkdir -p "$W/music/Few $n/Few $n.$i"
+        ffmpeg -loglevel error -f lavfi -i anullsrc=r=44100:cl=mono -t 1 -metadata title="Few $n.$i" -metadata artist="Few $n" -metadata album="Few $n.$i" -metadata genre="Rare$n" -metadata track=1 "$W/music/Few $n/Few $n.$i/1.flac"
+    done
+done
+rpc libraries.scan "{\"library\":\"$library\"}" >/dev/null
+for _ in $(seq 1 60); do
+    [ -n "$(ask albumId "Few 3.3" | tr -d '\n')" ] && break
+    sleep 0.2
+done
+for n in 1 2 3; do
+    lead genre "Rare$n"
+    expect "lead with $n item(s): its tiles" "$(tiles genre | wc -l)" "$n"
+    if [ "$n" -gt 1 ]; then
+        read -r _ lx _ lw _ _ <<<"$(tiles genre | head -1)"
+        read -r _ sx _ <<<"$(tiles genre | sed -n 2p)"
+        check "lead with $n items: the next tile follows the lead" test "$sx" -ge "$((lx + lw))"
+    fi
+    shot "lead-$n"
+done
+
 
 [ "$failed" = 0 ]

@@ -7,8 +7,9 @@ import qs.DCommon.Widgets
 import qs.Widgets
 import "../Services/Catalog.js" as Catalog
 
-// One shelf of Home or a library page: a source of items shown as a carousel row, a grid or a list. The title is
-// the link to the full page; "Continue listening" is a single card. Items show the info lines of their page kind.
+// One shelf of Home or a library page: a source of items shown as a carousel row, a grid, a list, a ranked list or a
+// lead tile with two rows of small ones beside it. The title is the link to the full page; "Continue listening" is a
+// single card. Items show the info lines of their page kind.
 Column {
     id: root
 
@@ -182,7 +183,18 @@ Column {
     readonly property string size: shelf.options.size ?? "m"
     readonly property real tileWidth: size === "s" ? PlayerMetrics.tileSizeS : size === "l" ? PlayerMetrics.tileSizeL : PlayerMetrics.shelfArtSize
     readonly property real captionHeight: size === "l" ? PlayerMetrics.gridCaptionHeightL : PlayerMetrics.gridCaptionHeight
-    readonly property int listLimit: size === "s" ? 3 : size === "l" ? 10 : 5
+    // a ranked list is numbered, so it holds its rows whatever the size
+    readonly property bool ranked: layout === "ranked"
+    // the play count is a cell of the row, centered like the length beside it
+    readonly property var rankedCells: [
+        {
+            "line": "playCount",
+            "width": PlayerMetrics.rankedCountWidth,
+            "alignEnd": true
+        }
+    ]
+    readonly property bool listed: layout === "list" || ranked
+    readonly property int listLimit: ranked ? PlayerMetrics.rankedRows : size === "s" ? 3 : size === "l" ? 10 : 5
     // "auto" fits as many columns of at least listColumnMinWidth as the width allows; the size stays rows per column
     readonly property CountWidth countWidth: CountWidth {
         item: root
@@ -190,11 +202,24 @@ Column {
     readonly property CountWidth carouselWidth: CountWidth {
         item: carouselList
     }
-    readonly property int listColumns: shelf.options.columns === "auto" ? Math.max(1, Math.floor((countWidth.width + Theme.spacingS) / (PlayerMetrics.listColumnMinWidth + Theme.spacingS))) : 1
+    readonly property int fittingColumns: Math.max(1, Math.floor((countWidth.width + Theme.spacingS) / (PlayerMetrics.listColumnMinWidth + Theme.spacingS)))
+    readonly property int listColumns: ranked ? Math.min(PlayerMetrics.rankedColumns, fittingColumns) : shelf.options.columns === "auto" ? fittingColumns : 1
     // counts, not sliced arrays: a width step then adds or removes the tiles at the end and rebuilds none
-    readonly property int listCount: layout === "list" ? Math.min(items.length, listLimit * listColumns) : 0
-    // a carousel holds enough tiles to fill its width; grid and list shuffle the shelfLimit they always did
-    readonly property int shownLimit: layout === "carousel" ? Math.max(PlayerMetrics.shelfLimit, Math.ceil(carouselWidth.width / (tileWidth + PlayerMetrics.tileInset * 2 + Theme.spacingXS))) : PlayerMetrics.shelfLimit
+    readonly property int listCount: listed ? Math.min(items.length, listLimit * listColumns) : 0
+    // a lead tile as tall as the two rows of small tiles beside it; a shelf too narrow for both gives the lead less
+    readonly property real smallTileWidth: PlayerMetrics.tileSizeS + PlayerMetrics.tileInset * 2
+    readonly property real smallColumnHeight: (smallTileWidth + PlayerMetrics.gridCaptionHeight) * 2 + Theme.spacingXS
+    readonly property real leadFullWidth: smallColumnHeight - PlayerMetrics.gridCaptionHeightL
+    readonly property real leadWidth: Math.max(smallTileWidth, Math.min(leadFullWidth, leadList.width - smallTileWidth - Theme.spacingXS))
+    readonly property string leadSize: leadWidth - PlayerMetrics.tileInset * 2 >= PlayerMetrics.shelfArtSize ? "l" : "m"
+    readonly property CountWidth leadCountWidth: CountWidth {
+        item: leadList
+    }
+    readonly property int leadLimit: Math.max(PlayerMetrics.shelfLimit, 1 + 2 * Math.ceil((leadCountWidth.width - leadFullWidth) / (smallTileWidth + Theme.spacingXS)))
+    // the lead tile and its columns of two; one item is the lead alone
+    readonly property int leadColumns: items.length === 0 ? 0 : 1 + Math.ceil((Math.min(items.length, leadLimit) - 1) / 2)
+    // a carousel and a lead shelf hold enough tiles to fill their width; grid and list shuffle the shelfLimit they always did
+    readonly property int shownLimit: layout === "carousel" ? Math.max(PlayerMetrics.shelfLimit, Math.ceil(carouselWidth.width / (tileWidth + PlayerMetrics.tileInset * 2 + Theme.spacingXS))) : layout === "lead" ? leadLimit : PlayerMetrics.shelfLimit
     readonly property int carouselCount: Math.min(items.length, shownLimit)
     readonly property int gridRows: size === "s" ? 1 : size === "l" ? 3 : 2
     // the type of the library's full list (route libraryList/<library>/<type>) this shelf's title opens
@@ -330,8 +355,8 @@ Column {
         title: root.title
         seeAll: root.source.type === "continue" ? null : root.seeAll
         shuffleShown: root.shuffleable && root.items.length > (root.kind === "album" ? 0 : 1)
-        carousel: carouselList.used ? carouselList : null
-        tileStep: root.tileWidth + PlayerMetrics.tileInset * 2 + carouselList.spacing
+        carousel: carouselList.used ? carouselList : leadList.used ? leadList : null
+        tileStep: leadList.used ? root.smallTileWidth + leadList.spacing : root.tileWidth + PlayerMetrics.tileInset * 2 + carouselList.spacing
         // on the library's own page the pill would only repeat the page title
         tagText: root.service && root.library === "" ? CatalogService.libraryName(root.serviceLibrary) : ""
         tagIcon: OnlineCatalogService.serviceIcon
@@ -374,6 +399,62 @@ Column {
         }
     }
 
+    DHorizontalList {
+        id: leadList
+        x: -PlayerMetrics.tileInset
+        width: parent.width + PlayerMetrics.tileInset * 2
+        readonly property bool used: root.layout === "lead" && root.source.type !== "continue"
+        visible: used
+        height: used ? root.smallColumnHeight : 0
+        spacing: Theme.spacingXS
+        model: used ? root.leadColumns : 0
+        // each delegate holds tiles of its own, so there is nothing for a pool to hand on
+        reuseItems: false
+
+        footer: SeeAllTile {
+            visible: root.seeAll !== null
+            width: visible ? root.smallTileWidth : 0
+            height: leadList.height
+            target: root.seeAll
+        }
+
+        // column 0 is the lead tile (item 0); column n holds items 2n-1 above 2n
+        delegate: Item {
+            id: cell
+            required property int index
+            readonly property bool lead: index === 0
+            readonly property int upper: lead ? 0 : index * 2 - 1
+            readonly property int lower: index * 2
+            width: lead ? root.leadWidth : root.smallTileWidth
+            height: leadList.height
+
+            MediaTile {
+                width: cell.width
+                tileSize: cell.lead ? root.leadSize : "s"
+                kind: root.kindAt(cell.upper)
+                item: root.items[cell.upper] ?? ({})
+                lines: root.linesAt(cell.upper)
+                lineOptions: root.lineOptionsAt(cell.upper)
+                onActivated: root.play(cell.upper)
+            }
+
+            Loader {
+                y: root.smallTileWidth + PlayerMetrics.gridCaptionHeight + Theme.spacingXS
+                width: cell.width
+                active: !cell.lead && cell.lower < Math.min(root.items.length, root.leadLimit)
+
+                sourceComponent: MediaTile {
+                    tileSize: "s"
+                    kind: root.kindAt(cell.lower)
+                    item: root.items[cell.lower] ?? ({})
+                    lines: root.linesAt(cell.lower)
+                    lineOptions: root.lineOptionsAt(cell.lower)
+                    onActivated: root.play(cell.lower)
+                }
+            }
+        }
+    }
+
     Flow {
         id: flow
         x: -PlayerMetrics.tileInset
@@ -410,7 +491,7 @@ Column {
     Row {
         id: listRow
         width: parent.width
-        visible: root.layout === "list" && root.source.type !== "continue"
+        visible: root.listed && root.source.type !== "continue"
         spacing: Theme.spacingS
 
         // each column is its own connected group, filled top to bottom before the next
@@ -418,7 +499,7 @@ Column {
         readonly property real columnWidth: (width - spacing * (columnCount - 1)) / columnCount
 
         Repeater {
-            model: root.layout === "list" ? listRow.columnCount : 0
+            model: root.listed ? listRow.columnCount : 0
 
             Column {
                 id: listColumn
@@ -445,6 +526,8 @@ Column {
                             TrackRow {
                                 track: rowLoader.modelData
                                 showArt: true
+                                rank: root.ranked ? rowLoader.itemIndex + 1 : 0
+                                columnSpecs: root.ranked ? root.rankedCells : []
                                 lines: root.linesAt(rowLoader.itemIndex)
                                 lineOptions: root.lineOptionsAt(rowLoader.itemIndex)
                                 firstInGroup: rowLoader.index === 0

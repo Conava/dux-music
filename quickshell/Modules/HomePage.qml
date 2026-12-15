@@ -16,7 +16,6 @@ Item {
     readonly property bool hasLibraries: CatalogService.libraries.length > 0
     // the header field and the libraries only toggle a delegate; a new model would rebuild every shelf
     readonly property var shown: shelves.filter(s => !s.hidden && UiConfig.isKnown(s.type))
-    readonly property var layouts: ["carousel", "grid", "list"]
     readonly property var sizes: ["s", "m", "l"]
     readonly property var columnOptions: ["one", "auto"]
     // the kind of library that brings the service shelves; null when the daemon offers none
@@ -233,7 +232,7 @@ Item {
                         const source = sourceLabel !== name ? sourceLabel : "";
                         if (!root.hasOptions(modelData))
                             return source;
-                        return Phrases.joinAll([source, root.hasLayout(modelData) ? UiConfig.optionLabel(modelData.options.layout) : "", UiConfig.optionLabel(modelData.options.size)]);
+                        return Phrases.joinAll([source, root.hasLayout(modelData) ? UiConfig.optionLabel(modelData.options.layout) : "", UiConfig.shelfHasSize(modelData) ? UiConfig.optionLabel(modelData.options.size) : ""]);
                     }
                     hidden: modelData.hidden
                     dimmed: hidden || !known
@@ -293,22 +292,26 @@ Item {
 
             DButtonGroup {
                 id: layoutGroup
+                readonly property var layouts: optionsDialog.shelf ? UiConfig.shelfLayouts(optionsDialog.shelf.type) : []
                 visible: optionsDialog.shelf !== null && root.hasLayout(optionsDialog.shelf)
-                model: root.layouts.map(l => UiConfig.optionLabel(l))
-                currentIndex: root.layouts.indexOf(optionsDialog.shelf?.options.layout ?? "")
+                model: layouts.map(l => UiConfig.optionLabel(l))
+                currentIndex: layouts.indexOf(optionsDialog.shelf?.options.layout ?? "")
                 onSelectionChanged: (index, selected) => {
                     if (selected)
-                        root.setOption(optionsDialog.index, "layout", root.layouts[index]);
+                        root.setOption(optionsDialog.index, "layout", layouts[index]);
                 }
             }
 
             StyledText {
+                visible: sizeGroup.visible
                 text: I18n.tr("Tile size", "view options section")
                 font.pixelSize: Theme.fontSizeMedium
                 color: Theme.surfaceVariantText
             }
 
             DButtonGroup {
+                id: sizeGroup
+                visible: optionsDialog.shelf !== null && UiConfig.shelfHasSize(optionsDialog.shelf)
                 model: root.sizes.map(s => UiConfig.optionLabel(s))
                 currentIndex: root.sizes.indexOf(optionsDialog.shelf?.options.size ?? "")
                 onSelectionChanged: (index, selected) => {
