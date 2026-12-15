@@ -5,7 +5,8 @@
 # favorites writes its file and an offline rule on a playlist is refused; Home shows no service shelf but the setup
 # card, whose Log in opens the library's sign-in; Subscribe is dimmed and says why; then a login from that card turns the
 # same library into the account's: it syncs, keeps its id and its earlier heart (Sync favorites stays off, and turning it
-# on sends the heart), and Subscribe reaches the service.
+# on sends the heart), and Subscribe reaches the service. The Artists page has no Subscriptions section before the login and
+# while Sync favorites is off, and shows the account's subscriptions once it is on.
 # Needs YTM=1; run it with both backends (DPLAYER_BACKEND=builtin).
 # headless-timeout: 600
 failed=0
@@ -37,6 +38,8 @@ state_is() { [ "$(ytstate "$1")" = True ]; }
 # a Python expression over the JSON list of `ask props TYPE PROP` as `d`
 propq() { ask props "$1" "$2" | python3 -I -c 'import json, sys; d = json.load(sys.stdin); print(eval(sys.argv[1]))' "$3"; }
 propq_is() { [ "$(propq "$2" "$3" "$4")" = "$1" ]; }
+subs_are() { [ "$(subs)" = "$1" ]; }
+subs() { propq Shelf items 'sorted(a["name"] for a in d[0]) if d else []'; }
 shelf_titled() { ask props ShelfHeader title | grep -q "\"$1\""; }
 chip_shown() { ask props TagChip tag | grep -q "\"$1\""; }
 rows() { ask props TrackRow track | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)))'; }
@@ -129,6 +132,13 @@ wait_until "the reason" 10 notice_shown "Log in to subscribe."
 fact "Subscribe says why it can't" "$(notices "Log in to subscribe.")" 1
 fact "no subscription reaches the service" "$(ytstate 'sorted(d["subscriptions"])') $(ytstate '"subscription/subscribe" in d["calls"]')" "$subscriptions False"
 
+# an artist hearted in the app is no subscription: the Artists page has no Subscriptions section
+rpc marks.setFavorite "{\"library\":\"$lib\",\"kind\":\"artist\",\"id\":\"$aurora\",\"favorite\":true}" >/dev/null
+go artists
+settle 1.5
+fact "no Subscriptions section without an account" "$(subs)" "[]"
+shot anon-artists
+
 # 4. an album page and playback through the proxy, with no session on any request
 album=MPREb_headlessNightGarden
 ui open album "$lib:$album"
@@ -204,10 +214,15 @@ go home
 wait_until "the three service shelves" 120 filled
 fact "no setup card once it is the account's" "$(cards)" 0
 shot anon-home-signed-in
+go artists
+settle 1.5
+fact "no Subscriptions section while Sync favorites is off" "$(subs)" "[]"
 # Sync favorites is off after a login, so the earlier heart stays in the app; turning it on sends it
 rpc libraries.setOptions "{\"library\":\"$lib\",\"syncFavorites\":true}" >/dev/null
 wait_until "the earlier heart at the service" 30 state_is '"headless401" in d["liked"]'
 fact "turning Sync favorites on sends the earlier heart" "$(ytstate '"headless401" in d["liked"]')" True
+wait_until "the Subscriptions section of the account" 60 subs_are "['Aurora Vale']"
+shot anon-artists-signed-in
 ui open artist "$lib:$aurora"
 wait_until "the artist page" 15 ask_is "artist/$lib:$aurora" route
 wait_until "the live artist answer" 30 live_done

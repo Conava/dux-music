@@ -1073,7 +1073,7 @@
   {
     "term": "All artists",
     "translation": "",
-    "context": "page edit scope",
+    "context": "artists page: heading of the whole list under the Subscriptions section | page edit scope",
     "reference": "",
     "comment": ""
   },
@@ -7983,6 +7983,13 @@
     "term": "Subscribed",
     "translation": "",
     "context": "button state: the artist is followed on the service",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Subscriptions",
+    "translation": "",
+    "context": "artists page section and page: the artists followed on a service",
     "reference": "",
     "comment": ""
   },

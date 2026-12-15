@@ -1489,6 +1489,15 @@ assert.deepStrictEqual(L.extraTop("junk"), {});
     assert.strictEqual(read("yes"), undefined);
 }
 
+// The Artists page's Subscriptions section is kept only as a boolean and a stored layout without it keeps working
+{
+    const read = v => L.pageOptions(L.effective({ "lists": { "defaults": { "artists": { "subscriptions": v } } } }), "artists", "").subscriptions;
+    assert.strictEqual(read(false), false);
+    assert.strictEqual(read(true), true);
+    assert.strictEqual(read("no"), undefined);
+    assert.strictEqual(L.pageOptions(L.effective({}), "artists", "").subscriptions, undefined);
+}
+
 // a custom page's own options are checked on load: a bad value is dropped, a good one survives
 {
     const view = (options, icon) => ({ "savedViews": [{ "id": "v1", "name": "V", "type": "tracks", "options": options, "icon": icon }] });

@@ -45,6 +45,7 @@ Column {
         case "tracks":
             return "track";
         case "artists":
+        case "subscriptions":
             return "artist";
         case "playlists":
             return "playlist";
@@ -73,6 +74,13 @@ Column {
                 "sort": "name",
                 "filters": {
                     "library": library
+                }
+            });
+        case "subscriptions":
+            return PlayerService.query("artists", {
+                "sort": "name",
+                "filters": {
+                    "subscribed": true
                 }
             });
         case "recentTracks":
@@ -324,6 +332,8 @@ Column {
             return serviceLibrary !== "" && library === "" ? ["serviceShelf", serviceLibrary + "/" + (shelf.options.shelf ?? "")] : null;
         case "recentlyAdded":
             return ["albums", "recent"];
+        case "subscriptions":
+            return ["artists", "subscribed"];
         case "playlist":
         case "genre":
         case "library":

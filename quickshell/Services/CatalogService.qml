@@ -335,6 +335,17 @@ Singleton {
             break;
         case "artists":
             {
+                // a followed artist needs no album of its own to show
+                if (options.filters?.subscribed) {
+                    list = Catalog.subscribedArtists(artists, libraries);
+                    if (lib !== "")
+                        list = list.filter(a => a.library === lib);
+                    if (Rules.uses(options.rules, type, "genre"))
+                        list = list.map(a => Object.assign({}, a, {
+                                "genres": (albumsByArtist[a.id] ?? []).map(al => al.genre)
+                            }));
+                    break;
+                }
                 const on = _enabledSet();
                 const wantGenres = Rules.uses(options.rules, type, "genre");
                 list = [];
@@ -464,11 +475,35 @@ Singleton {
         _applyMark(Object.assign({
             "favorite": value
         }, mark));
+        const added = kind === "artist" && value && _addArtist(ref);
         DaemonBridge.request("marks.setFavorite", Object.assign({
             "favorite": value
-        }, mark), I18n.tr("Couldn't save the favorite", "toast when setting or clearing a favorite fails"), null, () => root._applyMark(Object.assign({
+        }, mark), I18n.tr("Couldn't save the favorite", "toast when setting or clearing a favorite fails"), null, () => {
+            root._applyMark(Object.assign({
                 "favorite": !value
-            }, mark)));
+            }, mark));
+            if (added)
+                root._dropArtist(ref);
+        });
+    }
+
+    // A followed artist the loaded list lacks (found by search, or on another artist's page) joins it at once, so
+    // the Subscriptions section shows it before the next load brings the daemon's row. True when it was added.
+    function _addArtist(ref) {
+        if (!ref.rawId || artists.some(a => a.library === ref.library && a.rawId === ref.rawId))
+            return false;
+        artists = artists.concat([Catalog.artist({
+                "library": ref.library,
+                "id": ref.rawId,
+                "name": ref.name,
+                "coverId": ref.coverId,
+                "favorite": true
+            })]);
+        return true;
+    }
+
+    function _dropArtist(ref) {
+        artists = artists.filter(a => a.library !== ref.library || a.rawId !== ref.rawId);
     }
 
     // The stars change at once and go back if the server refuses.

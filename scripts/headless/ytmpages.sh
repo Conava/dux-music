@@ -156,6 +156,119 @@ fact "Play queues every song from the first row" "$(rpc player.status '{}' | jso
 fact "the queue is the list in order" "$(rpc queue.list '{}' | jsonq '[i["track"]["id"] for i in d["items"]]')" "$by_plays"
 dp pause >/dev/null 2>&1
 
+# 3a. the Artists page leads with the artists followed on the service: a Subscriptions section above the list, every
+# followed artist once, also those without an album in the library. Its title opens all of them, a tile opens the
+# artist and Back returns, Subscribe and Unsubscribe change the section at once, filtering and editing the page step it
+# aside, its edit switch hides it for good, and a library that is off has none.
+followed="['Amber Quay', 'Aurora Vale', 'Birch Row', 'Cinder Park', 'Dusk Harbor', 'Ember Pier', 'Fern Gate', 'Gold Basin', 'Harbor Moss', 'Ivory Cove', 'Jade Orchard', 'Kiln Fern', 'Lunar Moth', 'Moss Garden']"
+without_birch=${followed/\'Birch Row\', /}
+birch=UCheadlessMore02
+subs() { propq Shelf items 'sorted(a["name"] for a in d[0]) if d else []'; }
+subs_are() { [ "$(subs)" = "$1" ]; }
+page_items() { propq BrowsePage items 'sorted(a["name"] for a in d[0]) if d else []'; }
+page_items_are() { [ "$(page_items)" = "$1" ]; }
+go artists
+wait_until "the Subscriptions section" 30 subs_are "$followed"
+settle 1
+fact "the section holds the followed artists" "$(subs)" "$followed"
+fact "the list below stays the library's artists" "$(page_items)" "['Aurora Vale', 'Copper Lane', 'Test Artist']"
+fact "a heading names the list" "$(ask mainShown "All artists")" 1
+shot artists-subscriptions
+clicknamed "Subscriptions, see all"
+wait_until "all subscriptions" 15 ask_is "artists/subscribed" route
+wait_until "every followed artist" 15 page_items_are "$followed"
+fact "the section is not on its own page" "$(subs)" "[]"
+settle 1
+shot artists-subscribed-page
+ui back
+wait_until "the Artists page after Back" 15 ask_is "artists/" route
+wait_until "the section after Back" 15 subs_are "$followed"
+clicknamed "Birch Row"
+wait_until "the artist page of a followed artist with no album" 15 ask_is "artist/$lib:$birch" route
+wait_until "the Subscribed button" 30 named Subscribed
+ui back
+wait_until "the Artists page after the artist" 15 ask_is "artists/" route
+wait_until "the section after the artist" 15 subs_are "$followed"
+# Unsubscribe on the artist's page: the section has changed by the time Back shows the page
+ui open artist "$lib:$birch"
+wait_until "the artist page again" 15 ask_is "artist/$lib:$birch" route
+wait_until "the Subscribed button again" 30 named Subscribed
+settle 1.5
+shot artist-followed
+clicknamed Subscribed
+wait_until "the Subscribe button" 10 named Subscribe
+ui back
+settle 1
+fact "an unsubscribed artist leaves the section at once" "$(subs)" "$without_birch"
+wait_until "the unsubscribe at the service" 15 state_is "'$birch' not in d['subscriptions']"
+shot artists-unsubscribed
+ui open artist "$lib:$birch"
+wait_until "the artist page for Subscribe" 15 ask_is "artist/$lib:$birch" route
+wait_until "the Subscribe button for Birch Row" 30 named Subscribe
+settle 1.5
+clicknamed Subscribe
+wait_until "the Subscribed button" 10 named Subscribed
+ui back
+settle 1
+fact "a subscribed artist joins the section at once" "$(subs)" "$followed"
+wait_until "the subscribe at the service" 15 state_is "'$birch' in d['subscriptions']"
+# an artist the library's list lacks (found by search) joins the section when subscribed on its own page and leaves
+# when unsubscribed; the service follows both
+violet=UCheadlessViolet0003
+with_violet=$(python3 -I -c 'import sys; print(sorted(eval(sys.argv[1]) + ["Violet Ember"]))' "$followed")
+ui open artist "$lib:$violet"
+wait_until "the artist page of an artist outside the list" 15 ask_is "artist/$lib:$violet" route
+wait_until "the Subscribe button of Violet Ember" 30 named Subscribe
+settle 1.5
+clicknamed Subscribe
+wait_until "the Subscribed button of Violet Ember" 10 named Subscribed
+ui back
+settle 1
+fact "a new subscription joins the section at once" "$(subs)" "$with_violet"
+wait_until "Violet Ember at the service" 15 state_is "'$violet' in d['subscriptions']"
+shot artists-new-subscription
+ui open artist "$lib:$violet"
+wait_until "the artist page of Violet Ember again" 15 ask_is "artist/$lib:$violet" route
+wait_until "the Subscribed button of Violet Ember again" 30 named Subscribed
+settle 1.5
+clicknamed Subscribed
+wait_until "the Subscribe button of Violet Ember again" 10 named Subscribe
+ui back
+settle 1
+fact "an unsubscribed artist outside the list leaves the section" "$(subs)" "$followed"
+wait_until "Violet Ember gone from the service" 15 state_is "'$violet' not in d['subscriptions']"
+# filtering steps the section aside; clearing the field brings it back
+ui focusSearch
+wtype Aur
+wait_until "the section to step aside while filtering" 10 subs_are "[]"
+fact "no heading for the list while filtering" "$(ask mainShown "All artists")" 0
+shot artists-filtering
+wtype -k BackSpace -k BackSpace -k BackSpace
+wait_until "the section after the filter is cleared" 10 subs_are "$followed"
+# edit mode: the section steps aside there, and its switch hides it for good
+clicknamed "Edit page"
+wait_until "edit mode" 10 ask_is "[true]" props BrowsePage editing
+fact "no section in edit mode" "$(subs)" "[]"
+settle 1
+shot artists-edit
+clicknamed Subscriptions
+settle 1
+clicknamed Done
+wait_until "edit mode to end" 10 ask_is "[false]" props BrowsePage editing
+settle 1
+fact "the switch hides the section" "$(subs)" "[]"
+clicknamed "Edit page"
+wait_until "edit mode again" 10 ask_is "[true]" props BrowsePage editing
+clicknamed Subscriptions
+settle 1
+clicknamed Done
+wait_until "the section after the switch is on again" 10 subs_are "$followed"
+# a library that is off has no section
+rpc libraries.setEnabled "{\"library\":\"$lib\",\"enabled\":false}" >/dev/null
+wait_until "the section to leave with its library" 15 subs_are "[]"
+rpc libraries.setEnabled "{\"library\":\"$lib\",\"enabled\":true}" >/dev/null
+wait_until "the section with the library back" 60 subs_are "$followed"
+
 # 3b. a page that is leaving never reads the next route's id as its own kind: album -> artist, All songs -> album ->
 # Back, playlist -> album
 second=MPREb_headlessSecondWind
@@ -395,6 +508,24 @@ wait_until "Sync favorites off" 15 ask_is 0 toggleOn "Sync favorites"
 fact "the library's option" "$(libfield 'l.get("syncFavorites")')" False
 wait_until "Favorites to drop the library's likes" 15 fav_rows_are "[]"
 shot favorites-sync-off
+# the hearts of a library with Sync favorites off are no subscriptions: the section leaves, and an artist hearted in the
+# app stays out of it and off the service
+copper=UCheadlessCopper0002
+ui closeSettings
+go artists
+wait_until "the section to leave with Sync favorites off" 15 subs_are "[]"
+ui open artist "$lib:$copper"
+wait_until "the artist page of Copper Lane" 15 ask_is "artist/$lib:$copper" route
+wait_until "the Subscribe button of Copper Lane" 30 named Subscribe
+settle 1.5
+clicknamed Subscribe
+wait_until "the Subscribed button of Copper Lane" 10 named Subscribed
+ui back
+settle 1
+fact "an artist hearted in the app is no subscription" "$(subs)" "[]"
+fact "it stays off the service" "$(ytstate "'$copper' in d['subscriptions']")" False
+shot artists-sync-off
+go favorites
 likes_before=$(ytstate 'd["calls"].get("like/like", 0)')
 rpc marks.setFavorite "{\"library\":\"$lib\",\"kind\":\"track\",\"id\":\"headless202\",\"favorite\":true}" >/dev/null
 wait_until "the new heart in Favorites" 15 fav_rows_are "['headless202']"
@@ -405,11 +536,24 @@ wait_until "a sync with Sync favorites off" 90 scanned_after "$last_scan"
 fact "the heart stays in the app through a sync" "$(favorite_ids)" "['headless202']"
 fact "the heart stayed off the service" "$(ytstate 'd["liked"]')" "['headless201', 'headless301']"
 fact "no like was sent" "$(ytstate 'd["calls"].get("like/like", 0)')" "$likes_before"
+ui settings "libraries/$lib"
+wait_until "the Sync favorites switch, off" 15 ask_is 0 toggleOn "Sync favorites"
 ask press "Sync favorites" 0 >/dev/null
 wait_until "Sync favorites on" 15 ask_is 1 toggleOn "Sync favorites"
 wait_until "the heart at the service" 60 state_is '"headless202" in d["liked"]'
 wait_until "the service's likes back in Favorites" 60 fav_rows_are "['headless201', 'headless202', 'headless301']"
 shot favorites-sync-on
+# turning it on sends the app's heart as a subscription, and the section holds it with the service's
+wait_until "the artist hearted in the app at the service" 60 state_is "'$copper' in d['subscriptions']"
+# the followed artists without an album come back with the next sync
+last_scan=$(libfield 'l.get("lastScan", 0)')
+rpc libraries.scan "{\"library\":\"$lib\"}" >/dev/null
+wait_until "a sync with Sync favorites on" 90 scanned_after "$last_scan"
+go artists
+with_copper=$(python3 -I -c 'import sys; print(sorted(eval(sys.argv[1]) + ["Copper Lane"]))' "$followed")
+wait_until "the section with Sync favorites back on" 60 subs_are "$with_copper"
+fact "the section holds the service's subscriptions and the sent heart" "$(subs)" "$with_copper"
+shot artists-sync-on
 fact "no Couldn't load toast in the restarted window" "$(load_toasts)" 0
 
 # 6. a service shelf's page leaves with its library

@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, fold, naturalCompare, searchScore, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets };")();
+const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, fold, naturalCompare, searchScore, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists };")();
 
 function apply(list, edit) {
     const out = list.slice();
@@ -328,6 +328,17 @@ assert.deepStrictEqual(C.contextOf({ "kind": "radio", "id": "v1", "name": "Song"
     assert.deepStrictEqual(fresh.albums.map(a => a.favorite), [false, true]);
     assert.deepStrictEqual(fresh.tracks.map(t => t.favorite), [false, true], "a liked track found by search loses its heart too");
     assert.ok(!("artists" in fresh), "no artists list where none was");
+}
+
+// subscribed artists: the hearted artists of an enabled library that can subscribe and takes the service's hearts
+{
+    const lib = (id, extra) => Object.assign({ "id": id, "enabled": true, "capabilities": ["favorites", "subscribe"] }, extra);
+    const artists = [["yt", "a", true], ["yt", "b", false], ["off", "c", true], ["anon", "d", true], ["nosync", "e", true], ["srv", "f", true], ["yt2", "g", true]]
+        .map(([library, id, favorite]) => ({ library, id, favorite }));
+    const libraries = [lib("yt"), lib("yt2", { "syncFavorites": true }), lib("off", { "enabled": false }), lib("anon", { "capabilities": ["favorites"] }),
+        lib("nosync", { "syncFavorites": false }), lib("srv", { "capabilities": ["favorites"] })];
+    assert.deepStrictEqual(C.subscribedArtists(artists, libraries).map(a => a.id), ["a", "g"]);
+    assert.deepStrictEqual(C.subscribedArtists(artists, []).map(a => a.id), []);
 }
 
 // playlists grouped by place: each library once, in the libraries' order, names keeping their order inside

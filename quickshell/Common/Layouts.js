@@ -1141,6 +1141,7 @@ function cleanListOptions(kind, stored) {
         case "shuffleButton":
         case "ranked":
         case "collectionTiles":
+        case "subscriptions":
             if (typeof v === "boolean")
                 out[key] = v;
             break;

@@ -174,6 +174,8 @@ Singleton {
             return navEntries.findIndex(e => e.kind === "library" && e.target === library);
         }
         const parent = {
+            // every subscription, opened from the Artists page
+            "artists": "artists",
             "album": "albums",
             "artist": "artists",
             "artistSongs": "artists",

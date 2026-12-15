@@ -80,6 +80,16 @@ Item {
                 }
             };
         }
+        // the Subscriptions section's title opens every followed artist
+        if (page === "artists" && id === "subscribed")
+            return {
+                "type": "artists",
+                "kind": "artists",
+                "title": I18n.tr("Subscriptions", "artists page section and page: the artists followed on a service"),
+                "locked": {
+                    "subscribed": true
+                }
+            };
         // Home's Recently added opens the albums newest first
         if (page === "albums" && id === "recent")
             return {
@@ -246,6 +256,8 @@ Item {
     readonly property real tileWidth: options.tileSize === "s" ? PlayerMetrics.tileSizeS : options.tileSize === "l" ? PlayerMetrics.tileSizeL : PlayerMetrics.gridCellWidth
     readonly property bool isPlaylists: type === "playlists" && root.page === "playlists"
     readonly property bool collectionTiles: isPlaylists && options.collectionTiles === true && !editing
+    // the Artists page leads with the artists followed on a service, until the list is narrowed or edited
+    readonly property bool subscriptionsOn: page === "artists" && itemId === "" && options.subscriptions !== false && !editing && !narrowed
     readonly property bool hasServer: CatalogService.libraries.some(l => CatalogService.isRemote(l.id))
     readonly property var homeShelves: UiConfig.surface("home")?.zones.shelves ?? []
     readonly property bool onHome: context.shelf !== undefined && homeShelves.some(s => s.type === context.shelf.type && (s.options.source ?? "") === context.shelf.id)
@@ -628,6 +640,15 @@ Item {
                 }
 
                 SettingsToggleRow {
+                    visible: root.page === "artists" && root.itemId === ""
+                    text: I18n.tr("Subscriptions", "artists page section and page: the artists followed on a service")
+                    checked: editor.options.subscriptions !== false
+                    onToggled: value => editor.apply({
+                            "subscriptions": value
+                        })
+                }
+
+                SettingsToggleRow {
                     visible: root.isPlaylists
                     text: I18n.tr("Collection tiles", "page edit mode: Favorites, Most played, History and Downloads as tiles above the playlists")
                     checked: editor.options.collectionTiles === true
@@ -668,6 +689,31 @@ Item {
                 text: I18n.tr("Downloads", "the offline downloads: page, settings tab")
                 onClicked: Router.openSettings("downloads")
             }
+        }
+
+        Loader {
+            id: subscriptions
+            width: parent.width
+            active: root.subscriptionsOn
+            visible: active && ((item as Shelf)?.hasContent ?? false)
+
+            sourceComponent: Shelf {
+                shelf: ({
+                        "type": "subscriptions",
+                        "options": ({})
+                    })
+                title: I18n.tr("Subscriptions", "artists page section and page: the artists followed on a service")
+            }
+        }
+
+        StyledText {
+            visible: subscriptions.visible
+            width: parent.width
+            topPadding: Theme.spacingM
+            text: I18n.tr("All artists", "artists page: heading of the whole list under the Subscriptions section")
+            font.pixelSize: Theme.fontSizeMedium
+            font.weight: Theme.fontWeightMedium
+            color: Theme.primary
         }
 
         TrackListHeaderRow {
@@ -725,13 +771,23 @@ Item {
     Item {
         id: headerLayer
         z: 1
-        x: PlayerMetrics.pagePadding
-        width: parent.width - PlayerMetrics.pagePadding * 2
+        width: parent.width
         height: parent.height
         clip: true
 
+        // a carousel in the header sends its vertical wheel to the list below
+        function forwardWheel(event) {
+            root.view?.forwardWheel(event);
+        }
+        function forwardWheelEnd() {
+            root.view?.forwardWheelEnd();
+        }
+
+        // the tiles of a shelf reach into the page padding, so the layer spans the page
         Header {
             id: pageTop
+            x: PlayerMetrics.pagePadding
+            width: headerLayer.width - PlayerMetrics.pagePadding * 2
             y: root.view ? root.view.originY - root.view.contentY : 0
         }
     }

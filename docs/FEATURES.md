@@ -23,6 +23,7 @@ The full list of what Dux Player does. The [README](../README.md) has the short 
 - The saved songs, likes, albums, artists and playlists sync like a server library. Sync favorites on the library's settings page keeps the app's likes and the account's likes in step.
 - Home gets three shelves (Mixes for you, Discover, New from followed artists), with one Set up card in their place until a YouTube Music library exists. A shelf's title opens a page with everything the service offers, and followed artists take turns on their shelf.
 - Search also asks YouTube Music for songs, albums, artists and playlists outside the library, in the app search and on a full search page with type chips.
+- The Artists page leads with a Subscriptions section while a library with an account has subscriptions and Sync favorites is on: the followed artists, also those without an album in the library. Its title opens them all, and the page's edit mode can hide it. Filtering the page puts it aside.
 - Artist pages are live: subscriber count and plays on top songs (shown with an English system language only), Subscribe, All songs, and Albums and Singles sorted Newest first or Popular.
 - Start radio and Explore (trending songs, new releases, music videos, moods and genres from the account) come from the same service. The Albums list holds saved albums.
 - Likes and edits to own playlists go to the account, tracks stream through a local proxy, and offline rules keep copies.

@@ -240,6 +240,8 @@ Singleton {
         if (!item)
             return "";
         const parts = [];
+        // an artist from an online catalog, or one only followed there, has no counts to show
+        const countless = item.live === true || item.albumCount === 0 && item.trackCount === 0;
         for (const line of lines) {
             if (Layouts.isCustomLine(line)) {
                 const text = templateText(lineOptions?.[line]?.template ?? "", item, false);
@@ -269,12 +271,11 @@ Singleton {
                     parts.push(String(item.year));
                 break;
             case "trackCount":
-                // an artist from an online catalog has no counts of its own
-                if (item.live !== true || item.trackCount > 0)
+                if (!countless || item.trackCount > 0)
                     parts.push(Phrases.tracks(item.trackCount ?? 0));
                 break;
             case "albumCount":
-                if (item.live !== true || item.albumCount > 0)
+                if (!countless || item.albumCount > 0)
                     parts.push(Phrases.albums(item.albumCount ?? 0));
                 break;
             // a mix or stream without a known length shows none, not 0:00

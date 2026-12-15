@@ -728,6 +728,13 @@ function unmarkFavorites(marks, library) {
     return next;
 }
 
+// The artists the user follows on a service. A library that takes the service's hearts and can subscribe sends an
+// artist's heart as a subscription and reads its subscriptions as hearts; any other heart stays in the app.
+function subscribedArtists(artists, libraries) {
+    const follows = new Set(libraries.filter(l => l.enabled && l.syncFavorites !== false && (l.capabilities ?? []).indexOf("subscribe") >= 0).map(l => l.id));
+    return artists.filter(a => a.favorite && follows.has(a.library));
+}
+
 // search results with the library's albums, artists and tracks unfavorited; a list the results lack stays absent
 function unfavoriteResults(results, library) {
     const next = Object.assign({}, results);
