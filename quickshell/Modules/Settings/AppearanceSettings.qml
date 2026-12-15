@@ -10,25 +10,13 @@ import qs.Widgets
 import qs.DCommon.FileBrowser
 import "../../Common/CustomTheme.js" as CustomTheme
 import "../../Common/StockTheme.js" as StockTheme
-import "../../DCommon/Common/Accents.js" as Accents
 
 // Follow Dux Shell, or set each style group on its own (each can still take the shell's value).
 SettingsPage {
     id: root
 
-    readonly property var themeModes: ["auto", "light", "dark"]
-    readonly property var colorSchemes: ["stock", "seed", "custom"]
-    readonly property var seedChoices: ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"]
-    readonly property var seedNames: [I18n.tr("Red", "color palette name"), I18n.tr("Orange", "color palette name"), I18n.tr("Yellow", "color palette name"), I18n.tr("Green", "color palette name"), I18n.tr("Teal", "color palette name"), I18n.tr("Blue", "color palette name"), I18n.tr("Purple", "color palette name"), I18n.tr("Pink", "color palette name")]
-    // The accents follow the picked color, so a swatch's own color would drift away from the stored seed; these come
-    // from a fixed key and stay put.
-    readonly property var seedAccents: Accents.derive(Qt.color(StockTheme.getPreset("purple", true).primary), true, null)
     property string themeStatus: ""
     property bool themeStatusError: false
-
-    function paletteReason(option) {
-        return I18n.tr("Available when Palette is %1.", "why an appearance setting is hidden, %1 is a palette option").arg(option);
-    }
 
     function groupTitle(group) {
         switch (group) {
@@ -120,184 +108,47 @@ SettingsPage {
     Group {
         key: "colors"
 
-        SettingsButtonGroupRow {
-            text: I18n.tr("Palette", "color source option")
-            keywords: "theme"
-            model: [I18n.tr("Preset", "color scheme option"), I18n.tr("From a color", "color scheme option"), I18n.tr("Custom theme", "color scheme option")]
-            description: SettingsData.colorScheme === "" && StyleSource.detected ? I18n.tr("Uses Dux Shell colors by default.", "appearance palette fallback note") : ""
-            currentIndex: SettingsData.colorScheme === "" && !StyleSource.detected ? 0 : root.colorSchemes.indexOf(SettingsData.colorScheme)
-            onSelectionChanged: (index, selected) => {
-                if (selected)
-                    SettingsData.colorScheme = root.colorSchemes[index];
-            }
-        }
+        PaletteRows {
+            id: paletteRows
 
-        SettingsRow {
-            id: presetRow
-            visible: SettingsData.colorScheme === "stock" || (SettingsData.colorScheme === "" && !StyleSource.detected)
-            unavailableReason: root.paletteReason(I18n.tr("Preset", "color scheme option"))
-            title: I18n.tr("Preset", "appearance setting")
-            keywords: "theme"
+            SettingsRow {
+                visible: SettingsData.colorScheme === "custom"
+                unavailableReason: paletteRows.paletteReason(I18n.tr("Custom theme", "color scheme option"))
+                title: SettingsData.customTheme ? I18n.tr("Theme: %1", "loaded custom theme name").arg(SettingsData.customTheme.name || I18n.tr("Unnamed", "custom theme without a name")) : I18n.tr("No custom theme loaded", "custom theme state")
+                subtitle: I18n.tr("Dux Shell theme file with light and dark palettes.", "custom theme description")
 
-            DDropdown {
-                id: presetDropdown
-                dropdownWidth: SettingsMetrics.dropdownWidth
-                options: Theme.presetNames().map(n => Theme.presetLabel(n))
-                optionValues: Theme.presetNames()
-                onValueChanged: value => {
-                    SettingsData.colorScheme = "stock";
-                    SettingsData.presetTheme = value;
-                }
-            }
-
-            Binding {
-                target: presetDropdown
-                property: "currentValue"
-                value: SettingsData.presetTheme
-            }
-        }
-
-        SettingsRow {
-            visible: SettingsData.colorScheme === "seed"
-            unavailableReason: root.paletteReason(I18n.tr("From a color", "color scheme option"))
-            title: I18n.tr("Base color", "appearance setting")
-            keywords: "theme seed accent"
-            subtitle: I18n.tr("Light and dark palettes are generated from this color.", "appearance setting description")
-
-            body: Column {
-                width: parent.width
-                spacing: Theme.spacingS
-
-                Flow {
+                body: Column {
                     width: parent.width
                     spacing: Theme.spacingS
 
-                    Repeater {
-                        model: root.seedChoices
+                    Row {
+                        spacing: Theme.spacingS
 
-                        StyledButton {
-                            id: seedSwatch
-                            objectName: "swatch"
-                            required property string modelData
-                            required property int index
-                            readonly property bool chosen: Qt.colorEqual(Qt.color(SettingsData.seedColor), swatch)
-                            readonly property var accent: root.seedAccents[modelData]
-                            readonly property color swatch: accent?.container ?? Theme.primary
-                            width: Theme.minimumTouchTargetSize
-                            height: width
-                            radius: chosen ? Theme.cornerRadiusL : Theme.fullRadius(width, height)
-                            color: swatch
-                            Accessible.role: Accessible.RadioButton
-                            Accessible.name: root.seedNames[index]
-                            Accessible.checked: chosen
-                            onClicked: SettingsData.seedColor = swatch.toString()
+                        DButton {
+                            text: I18n.tr("Import…", "button that opens a file to import")
+                            iconName: "file_open"
+                            backgroundColor: Theme.secondaryContainer
+                            textColor: Theme.onSecondaryContainer
+                            onClicked: importPicker.open()
+                        }
 
-                            Behavior on radius {
-                                enabled: Theme.animationsEnabled
-                                NumberAnimation {
-                                    duration: Theme.expressiveDurations.expressiveEffects
-                                    easing.type: Easing.BezierSpline
-                                    easing.bezierCurve: Theme.expressiveCurves.standard
-                                }
-                            }
-
-                            DIcon {
-                                anchors.centerIn: parent
-                                name: "check"
-                                size: Theme.iconSize
-                                color: seedSwatch.accent?.onContainer ?? Theme.primaryText
-                                opacity: seedSwatch.chosen ? 1 : 0
-                                scale: seedSwatch.chosen ? 1 : 0
-
-                                Behavior on opacity {
-                                    enabled: Theme.animationsEnabled
-                                    NumberAnimation {
-                                        duration: Theme.expressiveDurations.expressiveFastEffects
-                                        easing.type: Easing.BezierSpline
-                                        easing.bezierCurve: Theme.expressiveCurves.expressiveFastEffects
-                                    }
-                                }
-
-                                Behavior on scale {
-                                    enabled: Theme.animationsEnabled
-                                    NumberAnimation {
-                                        duration: Theme.expressiveDurations.expressiveFastEffects
-                                        easing.type: Easing.BezierSpline
-                                        easing.bezierCurve: Theme.expressiveCurves.expressiveFastEffects
-                                    }
-                                }
-                            }
-
-                            StateLayer {
-                                control: seedSwatch
-                                stateColor: Theme.onSurface
-                            }
-
-                            FocusRing {
-                                visible: seedSwatch.visualFocus
-                            }
+                        DButton {
+                            text: I18n.tr("Export…", "button that saves a file to export")
+                            iconName: "save"
+                            backgroundColor: "transparent"
+                            textColor: Theme.primary
+                            onClicked: exportPicker.open()
                         }
                     }
-                }
 
-                DTextField {
-                    width: Math.min(parent.width, SettingsMetrics.fieldWidth)
-                    outlined: true
-                    labelText: I18n.tr("Hex color", "appearance seed color field")
-                    text: SettingsData.seedColor
-                    leftIconName: "palette"
-                    transform: DShake {
-                        id: hexShake
-                        distance: PlayerMetrics.shakeDistance
-                        cycles: PlayerMetrics.shakeCycles
+                    StyledText {
+                        width: parent.width
+                        visible: text !== ""
+                        text: root.themeStatus
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: root.themeStatusError ? Theme.error : Theme.surfaceVariantText
+                        wrapMode: Text.WordWrap
                     }
-                    onAccepted: {
-                        if (/^#[0-9a-fA-F]{6}$/.test(text.trim()))
-                            SettingsData.seedColor = text.trim();
-                        else
-                            hexShake.shake();
-                    }
-                }
-            }
-        }
-
-        SettingsRow {
-            visible: SettingsData.colorScheme === "custom"
-            unavailableReason: root.paletteReason(I18n.tr("Custom theme", "color scheme option"))
-            title: SettingsData.customTheme ? I18n.tr("Theme: %1", "loaded custom theme name").arg(SettingsData.customTheme.name || I18n.tr("Unnamed", "custom theme without a name")) : I18n.tr("No custom theme loaded", "custom theme state")
-            subtitle: I18n.tr("Dux Shell theme file with light and dark palettes.", "custom theme description")
-
-            body: Column {
-                width: parent.width
-                spacing: Theme.spacingS
-
-                Row {
-                    spacing: Theme.spacingS
-
-                    DButton {
-                        text: I18n.tr("Import…", "button that opens a file to import")
-                        iconName: "file_open"
-                        backgroundColor: Theme.secondaryContainer
-                        textColor: Theme.onSecondaryContainer
-                        onClicked: importPicker.open()
-                    }
-
-                    DButton {
-                        text: I18n.tr("Export…", "button that saves a file to export")
-                        iconName: "save"
-                        backgroundColor: "transparent"
-                        textColor: Theme.primary
-                        onClicked: exportPicker.open()
-                    }
-                }
-
-                StyledText {
-                    width: parent.width
-                    visible: text !== ""
-                    text: root.themeStatus
-                    font.pixelSize: Theme.fontSizeSmall
-                    color: root.themeStatusError ? Theme.error : Theme.surfaceVariantText
-                    wrapMode: Text.WordWrap
                 }
             }
         }
@@ -306,14 +157,13 @@ SettingsPage {
     Group {
         key: "mode"
 
-        SettingsButtonGroupRow {
-            text: I18n.tr("Color mode", "appearance setting for light or dark")
+        SettingsRow {
+            title: I18n.tr("Color mode", "appearance setting for light or dark")
             keywords: "theme dark light"
-            model: [I18n.tr("System", "theme mode"), I18n.tr("Light", "theme mode"), I18n.tr("Dark", "theme mode")]
-            currentIndex: root.themeModes.indexOf(SettingsData.themeMode)
-            onSelectionChanged: (index, selected) => {
-                if (selected)
-                    SettingsData.themeMode = root.themeModes[index];
+            body: ThemeModeCards {
+                width: parent.width
+                mode: SettingsData.themeMode
+                onPicked: picked => SettingsData.themeMode = picked
             }
         }
     }
@@ -410,17 +260,7 @@ SettingsPage {
     SettingsCard {
         title: I18n.tr("Cover colors", "appearance settings section label")
 
-        SettingsButtonGroupRow {
-            readonly property var modes: ["off", "nowPlaying", "app"]
-            text: I18n.tr("Color from the cover", "appearance setting: album art colors")
-            keywords: "album art dynamic theme"
-            model: [I18n.tr("Off", "option that turns something off"), I18n.tr("Now playing", "settings sidebar tab label"), I18n.tr("Whole app", "cover color option: album art colors everywhere")]
-            currentIndex: Math.max(0, modes.indexOf(SettingsData.artColorMode))
-            onSelectionChanged: (index, selected) => {
-                if (selected)
-                    SettingsData.artColorMode = modes[index];
-            }
-        }
+        CoverColorRow {}
     }
 
     function importProblem(code) {

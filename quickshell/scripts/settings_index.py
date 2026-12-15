@@ -32,6 +32,9 @@ PAGES = {
 # component files whose rows belong to a page's sub-pages
 EXTRA_FILES = {"libraries": ["LibraryPage.qml"], "downloads": ["DownloadedTracks.qml"]}
 
+# shared row components: where a page places one, its entries stand in that place
+SHARED = {"PaletteRows": "PaletteRows.qml", "CoverColorRow": "CoverColorRow.qml"}
+
 CARD = "SettingsCard"
 # element type → (title property, description property)
 ENTRIES = {
@@ -106,6 +109,13 @@ def label(value):
 
 def scan(page, source):
     """Entries of one page file in page order."""
+    entries = scan_ordered(page, source)
+    for e in entries:
+        e.pop("seq")
+    return entries
+
+
+def scan_ordered(page, source):
     # inline components count as their base type (AppearanceSettings' Group is a card)
     aliases = {m.group(1): m.group(2) for m in map(COMPONENT.match, source.splitlines()) if m}
     entries, stack, depth, pending, opened = [], [], 0, None, 0
@@ -135,14 +145,21 @@ def scan(page, source):
             kind = "component" if component else aliases.get(element.group(1), element.group(1))
             stack.append({"type": kind, "depth": depth - braces, "props": {}, "options": [], "seq": opened})
             opened += 1
+        if element and braces == 0 and element.group(1) in SHARED:
+            # an empty instance on one line opens no frame
+            splice(page, {"type": element.group(1), "seq": opened}, stack, entries)
+            opened += 1
         while stack and depth <= stack[-1]["depth"]:
             close(page, stack.pop(), stack, entries)
-    entries.sort(key=lambda e: e.pop("seq"))
+    entries.sort(key=lambda e: e["seq"])
     return entries
 
 
 def close(page, frame, stack, entries):
     props = frame["props"]
+    if frame["type"] in SHARED:
+        splice(page, frame, stack, entries)
+        return
     options = frame["options"] + [p for name in OPTION_PROPS if name in props for p in tr_pairs(props[name])]
     # a button outside any row ("Add entry" under the navigation list) is found by its label
     if frame["type"] == "DButton" and not any(f["type"] in ENTRIES for f in stack):
@@ -171,6 +188,18 @@ def close(page, frame, stack, entries):
     if keywords:
         entry["keywords"] = unquote(keywords.group(1))
     entries.append(entry)
+
+
+def splice(page, frame, stack, entries):
+    """The entries of a shared component, where a page places it; a row outside a card takes the page's card."""
+    card = next((f for f in reversed(stack) if f["type"] == CARD), None)
+    section = label(card["props"].get("title", "")) if card else None
+    for i, e in enumerate(scan_ordered(page, (SETTINGS / SHARED[frame["type"]]).read_text(encoding="utf-8"))):
+        e["seq"] = frame["seq"] + (i + 1) / 1000
+        if section and "section" not in e:
+            # the key order of a row declared in the page itself
+            e = {k: v for k, v in e.items() if k in ("seq", "page", "title")} | {"section": section} | {k: v for k, v in e.items() if k not in ("seq", "page", "title")}
+        entries.append(e)
 
 
 def merge(entries):

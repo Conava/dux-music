@@ -54,8 +54,8 @@ Singleton {
     // True when DMS is actively publishing dynamic colors, so "auto" can prefer them.
     readonly property bool dmsColorsAvailable: colorsLoaded
 
-    function getMatugenColor(path, fallback) {
-        const colorMode = isLightMode ? "light" : "dark";
+    function getMatugenColor(path, fallback, light) {
+        const colorMode = (light ?? isLightMode) ? "light" : "dark";
         let cur = matugenColors && matugenColors.colors && matugenColors.colors[colorMode];
         if (!cur)
             return fallback;
@@ -102,62 +102,94 @@ Singleton {
         return StockTheme.getPreset(name, isLightMode);
     }
 
-    function buildDmsTheme(fallback) {
+    function buildDmsTheme(fallback, light) {
         return {
-            "primary": getMatugenColor("primary", fallback.primary),
-            "primaryText": getMatugenColor("on_primary", fallback.primaryText),
-            "primaryContainer": getMatugenColor("primary_container", fallback.primaryContainer),
-            "onPrimaryContainer": getMatugenColor("on_primary_container", fallback.onPrimaryContainer),
-            "secondary": getMatugenColor("secondary", fallback.secondary),
-            "secondaryContainer": getMatugenColor("secondary_container", fallback.secondaryContainer),
-            "onSecondaryContainer": getMatugenColor("on_secondary_container", fallback.onSecondaryContainer),
-            "tertiary": getMatugenColor("tertiary", fallback.tertiary),
-            "tertiaryContainer": getMatugenColor("tertiary_container", fallback.tertiaryContainer),
-            "onTertiaryContainer": getMatugenColor("on_tertiary_container", fallback.onTertiaryContainer),
-            "surface": getMatugenColor("surface", fallback.surface),
-            "surfaceText": getMatugenColor("on_surface", fallback.surfaceText),
-            "surfaceVariant": getMatugenColor("surface_variant", fallback.surfaceVariant),
-            "surfaceVariantText": getMatugenColor("on_surface_variant", fallback.surfaceVariantText),
-            "surfaceTint": getMatugenColor("surface_tint", fallback.surfaceTint),
-            "surfaceBright": getMatugenColor("surface_bright", fallback.surfaceBright),
-            "surfaceDim": getMatugenColor("surface_dim", fallback.surfaceDim),
-            "background": getMatugenColor("background", fallback.background),
-            "backgroundText": getMatugenColor("on_background", fallback.backgroundText),
-            "outline": getMatugenColor("outline", fallback.outline),
-            "outlineVariant": getMatugenColor("outline_variant", fallback.outlineVariant),
-            "surfaceContainerLowest": getMatugenColor("surface_container_lowest", fallback.surfaceContainerLowest),
-            "surfaceContainerLow": getMatugenColor("surface_container_low", fallback.surfaceContainerLow),
-            "surfaceContainer": getMatugenColor("surface_container", fallback.surfaceContainer),
-            "surfaceContainerHigh": getMatugenColor("surface_container_high", fallback.surfaceContainerHigh),
-            "surfaceContainerHighest": getMatugenColor("surface_container_highest", fallback.surfaceContainerHighest),
-            "inverseSurface": getMatugenColor("inverse_surface", fallback.inverseSurface),
-            "inverseOnSurface": getMatugenColor("inverse_on_surface", fallback.inverseOnSurface),
-            "inversePrimary": getMatugenColor("inverse_primary", fallback.inversePrimary),
-            "scrim": getMatugenColor("scrim", fallback.scrim),
-            "error": getMatugenColor("error", fallback.error),
-            "errorText": getMatugenColor("on_error", fallback.errorText),
-            "errorContainer": getMatugenColor("error_container", fallback.errorContainer),
-            "errorContainerText": getMatugenColor("on_error_container", fallback.errorContainerText),
+            "primary": getMatugenColor("primary", fallback.primary, light),
+            "primaryText": getMatugenColor("on_primary", fallback.primaryText, light),
+            "primaryContainer": getMatugenColor("primary_container", fallback.primaryContainer, light),
+            "onPrimaryContainer": getMatugenColor("on_primary_container", fallback.onPrimaryContainer, light),
+            "secondary": getMatugenColor("secondary", fallback.secondary, light),
+            "secondaryContainer": getMatugenColor("secondary_container", fallback.secondaryContainer, light),
+            "onSecondaryContainer": getMatugenColor("on_secondary_container", fallback.onSecondaryContainer, light),
+            "tertiary": getMatugenColor("tertiary", fallback.tertiary, light),
+            "tertiaryContainer": getMatugenColor("tertiary_container", fallback.tertiaryContainer, light),
+            "onTertiaryContainer": getMatugenColor("on_tertiary_container", fallback.onTertiaryContainer, light),
+            "surface": getMatugenColor("surface", fallback.surface, light),
+            "surfaceText": getMatugenColor("on_surface", fallback.surfaceText, light),
+            "surfaceVariant": getMatugenColor("surface_variant", fallback.surfaceVariant, light),
+            "surfaceVariantText": getMatugenColor("on_surface_variant", fallback.surfaceVariantText, light),
+            "surfaceTint": getMatugenColor("surface_tint", fallback.surfaceTint, light),
+            "surfaceBright": getMatugenColor("surface_bright", fallback.surfaceBright, light),
+            "surfaceDim": getMatugenColor("surface_dim", fallback.surfaceDim, light),
+            "background": getMatugenColor("background", fallback.background, light),
+            "backgroundText": getMatugenColor("on_background", fallback.backgroundText, light),
+            "outline": getMatugenColor("outline", fallback.outline, light),
+            "outlineVariant": getMatugenColor("outline_variant", fallback.outlineVariant, light),
+            "surfaceContainerLowest": getMatugenColor("surface_container_lowest", fallback.surfaceContainerLowest, light),
+            "surfaceContainerLow": getMatugenColor("surface_container_low", fallback.surfaceContainerLow, light),
+            "surfaceContainer": getMatugenColor("surface_container", fallback.surfaceContainer, light),
+            "surfaceContainerHigh": getMatugenColor("surface_container_high", fallback.surfaceContainerHigh, light),
+            "surfaceContainerHighest": getMatugenColor("surface_container_highest", fallback.surfaceContainerHighest, light),
+            "inverseSurface": getMatugenColor("inverse_surface", fallback.inverseSurface, light),
+            "inverseOnSurface": getMatugenColor("inverse_on_surface", fallback.inverseOnSurface, light),
+            "inversePrimary": getMatugenColor("inverse_primary", fallback.inversePrimary, light),
+            "scrim": getMatugenColor("scrim", fallback.scrim, light),
+            "error": getMatugenColor("error", fallback.error, light),
+            "errorText": getMatugenColor("on_error", fallback.errorText, light),
+            "errorContainer": getMatugenColor("error_container", fallback.errorContainer, light),
+            "errorContainerText": getMatugenColor("on_error_container", fallback.errorContainerText, light),
             "warning": fallback.warning,
             "info": fallback.info,
             "success": fallback.success
         };
     }
 
+    // The shell's colors or the app's own for one mode, without the cover's whole-app colors.
+    function modeThemeData(isLight) {
+        const preset = StockTheme.getPreset(StyleSource.presetTheme, isLight);
+        if (StyleSource.colorsFromShell)
+            return colorsLoaded ? buildDmsTheme(preset, isLight) : preset;
+        return StyleSource.ownColors(preset, isLight);
+    }
+
+    readonly property real outlineVariantAlpha: 0.6
+
+    function outlineVariantOf(d) {
+        return d.outlineVariant || withAlpha(d.outline, outlineVariantAlpha);
+    }
+
+    function primaryContainerOf(d) {
+        if (d.softPrimaryContainer)
+            return d.softPrimaryContainer;
+        // theme data holds hex strings, and the tonal math reads r, g and b
+        const card = Qt.color(d.surfaceContainer);
+        return Tonal.softContainer(Qt.color(d.primary), card, d.containerTint ?? Tonal.defaultTint(card));
+    }
+
+    // The colors a window preview needs in the given mode, whatever mode the app shows.
+    function previewColors(isLight) {
+        const d = modeThemeData(isLight);
+        return {
+            "surface": d.surface,
+            "surfaceContainer": d.surfaceContainer,
+            "surfaceContainerHigh": d.surfaceContainerHigh,
+            "primary": d.primary,
+            "primaryContainer": primaryContainerOf(d),
+            "outlineVariant": outlineVariantOf(d)
+        };
+    }
+
     readonly property var currentThemeData: {
         const isLight = isLightMode;
-        const preset = StockTheme.getPreset(StyleSource.presetTheme, isLight);
         if (ArtColors.wholeApp)
-            return Object.assign({}, preset, ArtColors.appScheme(isLight));
-        if (StyleSource.colorsFromShell)
-            return colorsLoaded ? buildDmsTheme(preset) : preset;
-        return StyleSource.ownColors(preset, isLight);
+            return Object.assign({}, StockTheme.getPreset(StyleSource.presetTheme, isLight), ArtColors.appScheme(isLight));
+        return modeThemeData(isLight);
     }
 
     property color primary: currentThemeData.primary
     property color primaryText: currentThemeData.primaryText
     readonly property real containerTint: currentThemeData.containerTint ?? Tonal.defaultTint(surfaceContainer)
-    property color primaryContainer: currentThemeData.softPrimaryContainer || Tonal.softContainer(primary, surfaceContainer, containerTint)
+    property color primaryContainer: primaryContainerOf(currentThemeData)
     property color secondary: currentThemeData.secondary
     property color secondaryContainer: currentThemeData.secondaryContainer || Tonal.softContainer(secondary, surfaceContainer, containerTint)
     property color tertiary: currentThemeData.tertiary || currentThemeData.secondary
@@ -180,7 +212,7 @@ Singleton {
     property color background: currentThemeData.background
     property color backgroundText: currentThemeData.backgroundText
     property color outline: currentThemeData.outline
-    property color outlineVariant: currentThemeData.outlineVariant || withAlpha(outline, 0.6)
+    property color outlineVariant: outlineVariantOf(currentThemeData)
     property color surfaceContainerLowest: currentThemeData.surfaceContainerLowest || blend(surfaceContainer, surface, 1.2)
     property color surfaceContainerLow: currentThemeData.surfaceContainerLow || blend(surface, surfaceContainer, 0.667)
     property color surfaceContainer: currentThemeData.surfaceContainer
