@@ -34,7 +34,10 @@ Item {
 
     readonly property real topArtSize: 120
     readonly property real topArtCompactSize: 90
-    readonly property bool compact: width < PlayerMetrics.compactBreakpoint
+    readonly property CountWidth countWidth: CountWidth {
+        item: root
+    }
+    readonly property bool compact: countWidth.width < PlayerMetrics.compactBreakpoint
 
     // the best music match, whichever kind it is; ties go to the artist, then the album, the playlist, the track
     readonly property var topResult: {
@@ -535,6 +538,11 @@ Item {
 
                 ResultGroup {}
             }
+
+            SettingsLink {
+                width: parent.width
+                visible: !root.full && root.query === "" && Router.settingsFromSearch
+            }
         }
     }
 
@@ -556,7 +564,10 @@ Item {
         readonly property var shownList: root.full ? list : list.slice(0, root.summaryCount)
         readonly property real tileWidth: PlayerMetrics.shelfArtSize + PlayerMetrics.tileInset * 2
         // the tiles of one line on the summary
-        readonly property int tilesFit: Math.max(1, Math.floor((width + PlayerMetrics.tileInset * 2 + Theme.spacingXS) / (tileWidth + Theme.spacingXS)))
+        readonly property CountWidth countWidth: CountWidth {
+            item: resultGroup
+        }
+        readonly property int tilesFit: Math.max(1, Math.floor((countWidth.width + PlayerMetrics.tileInset * 2 + Theme.spacingXS) / (tileWidth + Theme.spacingXS)))
 
         function itemsOf(repeater: Repeater): var {
             const items = [];
@@ -699,6 +710,64 @@ Item {
                     lastInGroup: index === resultGroup.shownList.length - 1
                 }
             }
+        }
+    }
+
+    // Settings itself, for a layout with no other way into it
+    component SettingsLink: DListItem {
+        id: link
+
+        objectName: "searchSettingsLink"
+        implicitHeight: PlayerMetrics.listRowHeight
+        surfaceColor: PlayerMetrics.listRowColor
+        Accessible.name: label.text
+        LayoutMirroring.enabled: I18n.isRtl
+        LayoutMirroring.childrenInherit: true
+        onClicked: Router.openSettings("")
+
+        Rectangle {
+            id: linkBadge
+            anchors.left: parent.left
+            anchors.leftMargin: Theme.spacingL
+            anchors.verticalCenter: parent.verticalCenter
+            width: PlayerMetrics.rowArtSize
+            height: width
+            radius: Theme.fullRadius(width, height)
+            color: Theme.secondaryContainer
+
+            DIcon {
+                anchors.centerIn: parent
+                name: "settings"
+                size: Theme.iconSize
+                color: Theme.onSecondaryContainer
+            }
+        }
+
+        StyledText {
+            id: label
+            anchors.left: linkBadge.right
+            anchors.leftMargin: Theme.spacingL
+            anchors.right: linkChevron.left
+            anchors.rightMargin: Theme.spacingM
+            anchors.verticalCenter: parent.verticalCenter
+            text: I18n.tr("Settings", "the settings window")
+            font.pixelSize: Theme.fontSizeMedium
+            font.weight: Theme.fontWeightMedium
+            color: link.contentColor
+            elide: Text.ElideRight
+            wrapMode: Text.NoWrap
+            horizontalAlignment: Text.AlignLeft
+        }
+
+        DIcon {
+            id: linkChevron
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.spacingL
+            anchors.verticalCenter: parent.verticalCenter
+            name: "chevron_right"
+            rotation: I18n.isRtl ? 180 : 0
+            size: Theme.iconSize
+            color: link.supportingContentColor
         }
     }
 

@@ -16,8 +16,11 @@ DFlickable {
     readonly property bool empty: stats !== null && stats.plays === 0
     readonly property bool shown: visible && Window.visibility !== Window.Minimized && Window.visibility !== Window.Hidden
     readonly property string title: UiConfig.pageLabel("stats")
-    readonly property bool rangeInHeader: column.width >= titleMetrics.advanceWidth + (Router.canGoBack ? Theme.iconButtonSize + Theme.spacingS : 0) + Theme.spacingM + rangeGroup.naturalWidth
-    readonly property bool twoColumns: column.width >= PlayerMetrics.listColumnMinWidth * 2 + PlayerMetrics.sectionSpacing
+    readonly property CountWidth columnWidth: CountWidth {
+        item: column
+    }
+    readonly property bool rangeInHeader: columnWidth.width >= titleMetrics.advanceWidth + (Router.canGoBack ? Theme.iconButtonSize + Theme.spacingS : 0) + Theme.spacingM + rangeGroup.naturalWidth
+    readonly property bool twoColumns: columnWidth.width >= PlayerMetrics.listColumnMinWidth * 2 + PlayerMetrics.sectionSpacing
     readonly property real cardPadding: Theme.spacingL
     readonly property real chartHeight: 132
     readonly property real barGap: Theme.spacingXS

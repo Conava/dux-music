@@ -246,7 +246,10 @@ Item {
             readonly property PageScroll _scroll: PageScroll {
                 view: grid
             }
-            readonly property int columnCount: Math.max(1, Math.floor(width / PlayerMetrics.gridCellWidth))
+            readonly property CountWidth countWidth: CountWidth {
+                item: grid
+            }
+            readonly property int columnCount: Math.max(1, Math.floor(countWidth.width / PlayerMetrics.gridCellWidth))
             readonly property string kind: root.type.slice(0, -1)
             readonly property var options: UiConfig.pageOptions(root.type, "")
             clip: true

@@ -299,6 +299,16 @@ SettingsPage {
         }
     }
 
+    SettingsCard {
+        SettingsRow {
+            title: I18n.tr("Quit Dux Player", "window menu action that stops playback and the player")
+            keywords: "exit close stop"
+            iconName: "power_settings_new"
+            clickable: true
+            onClicked: Router.flushUndo(() => DaemonBridge.request("daemon.quit", null, I18n.tr("Couldn't quit the player", "toast when quitting the player fails")))
+        }
+    }
+
     // keycaps sit at the row's end and move under the title when both don't fit
     component FixedKeyRow: SettingsRow {
         id: fixedRow

@@ -894,7 +894,10 @@ Item {
             readonly property PageScroll _scroll: PageScroll {
                 view: grid
             }
-            readonly property int columnCount: Math.max(1, Math.floor((width - root.indexWidth) / root.tileWidth))
+            readonly property CountWidth countWidth: CountWidth {
+                item: grid
+            }
+            readonly property int columnCount: Math.max(1, Math.floor((countWidth.width - root.indexWidth) / root.tileWidth))
             clip: true
             cellWidth: Math.floor((width - root.indexWidth) / columnCount)
             cellHeight: cellWidth + (root.options.tileSize === "l" ? PlayerMetrics.gridCaptionHeightL : PlayerMetrics.gridCaptionHeight)

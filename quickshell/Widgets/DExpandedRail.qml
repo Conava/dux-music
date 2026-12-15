@@ -14,30 +14,41 @@ FocusScope {
     property int currentIndex: -1
     // 0 collapsed, 1 expanded; animate it from outside, the rail follows every frame
     property real expansion: 1
+    // the state expansion heads for. The labels under the icons fade out as soon as it flips to wide, so hold expansion
+    // back for expressiveFastEffects on the way there
+    property bool expanded: expansion >= 0.5
 
     signal activated(int index)
 
     // room around the destinations so the clipped view doesn't cut their focus ring
     readonly property real ringRoom: Style.focusRingOffset + Style.focusRingWidth
-    // the labels beside the icons come in over the second half of an expand and leave in the first third of a collapse;
-    // the labels under the icons the other way round
-    property bool expanding: true
-    property real lastExpansion: 0
-    readonly property real sideLabels: expanding ? clamp((expansion - 0.5) * 2) : clamp((expansion - 2 / 3) * 3)
-    readonly property real underLabels: expanding ? clamp(1 - expansion * 3) : clamp(1 - expansion * 2)
+    // false: collapsed, the icons stand alone, centred in rows as tall as the expanded ones, so nothing moves up or down
+    property bool collapsedLabels: true
+    // the icons stay on the collapsed rail's centre line, so a button above them lines up in both states
+    readonly property real iconStart: (Style.navigationRailWidth - Style.iconSize) / 2
+    // the labels under the icons show only in the narrow rail at rest
+    readonly property bool underLabelsShown: collapsedLabels && !expanded && expansion <= 0
+    // the labels beside the icons stay at their place and width in the wide rail; the widening edge uncovers them,
+    // from where they start to the wide rail's edge
+    readonly property real sideLabelStart: iconStart + Style.iconSize + Style.spacingM
+    readonly property real sideLabelWidth: Style.navigationRailWidth * 2 - Style.spacingM * 2 - Style.spacingL - iconStart - Style.iconSize
+    readonly property real sideLabelReveal: Math.min(sideLabelWidth, (Style.navigationRailWidth * 2 - sideLabelStart) * expansion)
 
-    function clamp(x) {
-        return Math.max(0, Math.min(1, x));
-    }
     function mix(from, to) {
         return from + (to - from) * expansion;
     }
 
-    onExpansionChanged: {
-        expanding = expansion > lastExpansion;
-        lastExpansion = expansion;
+    component LabelFade: Behavior {
+        id: fade
+        readonly property bool leaving: root.expanded
+        // a rail shown or set up at its width lands at once
+        enabled: !Style.reduceMotion && root.visible
+        NumberAnimation {
+            duration: fade.leaving ? Style.expressiveDurations.expressiveFastEffects : Style.expressiveDurations.expressiveEffects
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: fade.leaving ? Style.expressiveCurves.emphasizedAccel : Style.expressiveCurves.expressiveEffects
+        }
     }
-    Component.onCompleted: lastExpansion = expansion
 
     implicitWidth: Style.navigationRailWidth * (1 + expansion)
     activeFocusOnTab: true
@@ -86,7 +97,7 @@ FocusScope {
         Column {
             id: column
             x: root.mix(0, Style.spacingM)
-            y: root.mix(0, root.ringRoom)
+            y: root.collapsedLabels ? root.mix(0, root.ringRoom) : root.ringRoom
             width: parent.width - x * 2
             spacing: root.mix(0, Style.spacingXS)
 
@@ -99,7 +110,7 @@ FocusScope {
                     required property int index
                     readonly property bool selected: root.currentIndex === index
                     // as DNavigationBar's destinations: the indicator pill with the label under it
-                    readonly property real collapsedHeight: Math.max(Style.navigationHeight, Style.navigationVerticalPadding * 2 + Style.navigationIndicatorHeight + Style.spacingXS + under.implicitHeight)
+                    readonly property real collapsedHeight: root.collapsedLabels ? Math.max(Style.navigationHeight, Style.navigationVerticalPadding * 2 + Style.navigationIndicatorHeight + Style.spacingXS + under.implicitHeight) : Style.navigationHeight
 
                     width: column.width
                     height: root.mix(collapsedHeight, Style.navigationHeight)
@@ -120,7 +131,7 @@ FocusScope {
                     Item {
                         id: pill
                         x: root.mix((destination.width - Style.navigationIndicatorWidth) / 2, 0)
-                        y: root.mix(Style.navigationVerticalPadding, 0)
+                        y: root.mix(root.collapsedLabels ? Style.navigationVerticalPadding : (destination.height - Style.navigationIndicatorHeight) / 2, 0)
                         width: root.mix(Style.navigationIndicatorWidth, destination.width)
                         height: root.mix(Style.navigationIndicatorHeight, destination.height)
 
@@ -143,7 +154,8 @@ FocusScope {
 
                         DIcon {
                             id: icon
-                            readonly property real start: root.mix((pill.width - width) / 2, Style.spacingL)
+                            objectName: root.objectName + "Icon"
+                            readonly property real start: root.iconStart - column.x - pill.x
                             x: I18n.isRtl ? pill.width - width - start : start
                             anchors.verticalCenter: parent.verticalCenter
                             name: destination.modelData?.icon ?? ""
@@ -152,19 +164,22 @@ FocusScope {
                             color: destination.selected ? Style.onSelectedContainer : Style.onSurfaceVariant
                         }
 
-                        // StyledText eases every opacity change, so the fade is set on a plain item around it
+                        // the uncovered part of the label; it clips only while the rail moves
                         Item {
+                            objectName: root.objectName + "Reveal"
                             anchors.left: icon.right
                             anchors.leftMargin: Style.spacingM
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Math.max(0, pill.width - Style.iconSize - Style.spacingL * 2 - Style.spacingM)
+                            width: root.sideLabelReveal
                             height: side.implicitHeight
-                            visible: opacity > 0
-                            opacity: root.sideLabels
+                            visible: width > 0
+                            clip: width < root.sideLabelWidth
 
                             StyledText {
                                 id: side
-                                width: parent.width
+                                objectName: root.objectName + "Label"
+                                anchors.left: parent.left
+                                width: root.sideLabelWidth
                                 text: destination.modelData?.text ?? ""
                                 font.pixelSize: Style.fontSizeMedium
                                 font.weight: Style.fontWeightMedium
@@ -176,12 +191,16 @@ FocusScope {
                     }
 
                     Item {
-                        x: (destination.width - width) / 2
+                        // centred on the icon, so it doesn't drift while it fades out
+                        readonly property real start: (Style.navigationRailWidth - width) / 2 - column.x
+                        x: I18n.isRtl ? destination.width - width - start : start
                         y: pill.y + pill.height + Style.spacingXS
                         width: Style.navigationRailWidth - Style.spacingXS * 2
                         height: under.implicitHeight
                         visible: opacity > 0
-                        opacity: root.underLabels
+                        opacity: root.underLabelsShown ? 1 : 0
+
+                        LabelFade on opacity {}
 
                         StyledText {
                             id: under

@@ -25,7 +25,10 @@ Column {
     readonly property int songRows: 4
     readonly property real tileCell: PlayerMetrics.shelfArtSize + PlayerMetrics.tileInset * 2 + Theme.spacingXS
     // as many tiles as fit the width in one row
-    readonly property int tilesPerRow: Math.max(1, Math.floor((width + PlayerMetrics.tileInset * 2 + Theme.spacingXS) / tileCell))
+    readonly property CountWidth countWidth: CountWidth {
+        item: root
+    }
+    readonly property int tilesPerRow: Math.max(1, Math.floor((countWidth.width + PlayerMetrics.tileInset * 2 + Theme.spacingXS) / tileCell))
     readonly property var albumEntries: (result?.albums ?? []).slice(0, tilesPerRow)
     readonly property var artistEntries: (result?.artists ?? []).slice(0, tilesPerRow)
     readonly property var albumOptions: UiConfig.pageOptions("albums", "")

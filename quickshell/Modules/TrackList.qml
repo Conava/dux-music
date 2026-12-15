@@ -56,7 +56,10 @@ Item {
     property var selectedIndexes: []
     property int anchorIndex: -1
 
-    readonly property bool columns: sortable && layout === "list" && width >= PlayerMetrics.compactBreakpoint
+    readonly property CountWidth countWidth: CountWidth {
+        item: root
+    }
+    readonly property bool columns: sortable && layout === "list" && countWidth.width >= PlayerMetrics.compactBreakpoint
     // a row of an unreachable server gives every row of the columns the cloud slot's width
     readonly property bool anyServerDown: {
         if (!columns)

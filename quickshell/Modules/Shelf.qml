@@ -184,11 +184,17 @@ Column {
     readonly property real captionHeight: size === "l" ? PlayerMetrics.gridCaptionHeightL : PlayerMetrics.gridCaptionHeight
     readonly property int listLimit: size === "s" ? 3 : size === "l" ? 10 : 5
     // "auto" fits as many columns of at least listColumnMinWidth as the width allows; the size stays rows per column
-    readonly property int listColumns: shelf.options.columns === "auto" ? Math.max(1, Math.floor((width + Theme.spacingS) / (PlayerMetrics.listColumnMinWidth + Theme.spacingS))) : 1
+    readonly property CountWidth countWidth: CountWidth {
+        item: root
+    }
+    readonly property CountWidth carouselWidth: CountWidth {
+        item: carouselList
+    }
+    readonly property int listColumns: shelf.options.columns === "auto" ? Math.max(1, Math.floor((countWidth.width + Theme.spacingS) / (PlayerMetrics.listColumnMinWidth + Theme.spacingS))) : 1
     // counts, not sliced arrays: a width step then adds or removes the tiles at the end and rebuilds none
     readonly property int listCount: layout === "list" ? Math.min(items.length, listLimit * listColumns) : 0
     // a carousel holds enough tiles to fill its width; grid and list shuffle the shelfLimit they always did
-    readonly property int shownLimit: layout === "carousel" ? Math.max(PlayerMetrics.shelfLimit, Math.ceil(carouselList.width / (tileWidth + PlayerMetrics.tileInset * 2 + Theme.spacingXS))) : PlayerMetrics.shelfLimit
+    readonly property int shownLimit: layout === "carousel" ? Math.max(PlayerMetrics.shelfLimit, Math.ceil(carouselWidth.width / (tileWidth + PlayerMetrics.tileInset * 2 + Theme.spacingXS))) : PlayerMetrics.shelfLimit
     readonly property int carouselCount: Math.min(items.length, shownLimit)
     readonly property int gridRows: size === "s" ? 1 : size === "l" ? 3 : 2
     // the type of the library's full list (route libraryList/<library>/<type>) this shelf's title opens
@@ -373,7 +379,10 @@ Column {
         width: parent.width + PlayerMetrics.tileInset * 2
         readonly property bool used: root.layout === "grid" && root.source.type !== "continue"
         visible: used
-        readonly property int columns: Math.max(1, Math.floor(width / (root.tileWidth + PlayerMetrics.tileInset * 2)))
+        readonly property CountWidth countWidth: CountWidth {
+            item: flow
+        }
+        readonly property int columns: Math.max(1, Math.floor(countWidth.width / (root.tileWidth + PlayerMetrics.tileInset * 2)))
         readonly property int wanted: used ? Math.min(root.items.length, columns * root.gridRows) : 0
         // tiles are only ever added: a narrower width hides the extra ones, so docking a panel rebuilds none
         property int built: 0

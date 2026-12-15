@@ -797,7 +797,10 @@ Item {
                 Flow {
                     id: albumFlow
                     readonly property bool grid: root.options.layout === "grid"
-                    readonly property int columnCount: Math.max(1, Math.floor(width / root.tileWidth))
+                    readonly property CountWidth countWidth: CountWidth {
+                        item: albumFlow
+                    }
+                    readonly property int columnCount: Math.max(1, Math.floor(countWidth.width / root.tileWidth))
                     width: parent.width
                     visible: root.view === "albums" && !root.liveOnly
                     spacing: grid ? 0 : Theme.groupedListGap

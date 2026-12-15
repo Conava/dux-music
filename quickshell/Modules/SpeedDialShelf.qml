@@ -15,7 +15,10 @@ Column {
     required property string title
 
     readonly property int rows: shelf.options.size === "s" ? 1 : shelf.options.size === "l" ? 3 : 2
-    readonly property int columns: Math.max(1, Math.floor(width / PlayerMetrics.speedDialMinTileWidth))
+    readonly property CountWidth countWidth: CountWidth {
+        item: root
+    }
+    readonly property int columns: Math.max(1, Math.floor(countWidth.width / PlayerMetrics.speedDialMinTileWidth))
     readonly property real tileSize: (width - Theme.spacingS * (columns - 1)) / columns
     readonly property bool hasContent: CatalogService.libraries.some(l => l.enabled)
     readonly property var accents: ({

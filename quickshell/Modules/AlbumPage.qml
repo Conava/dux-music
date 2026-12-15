@@ -42,7 +42,10 @@ Item {
     // the album may load after the page opens (catalog still coming in)
     readonly property string loadKey: catalogAlbum?.id ?? ""
     // the cover card beside the tracks; narrow windows and edit mode stack
-    readonly property bool sideBySide: UiConfig.albumSideBySide && width >= PlayerMetrics.albumSideBySideMinWidth && !editing && !notFound
+    readonly property CountWidth countWidth: CountWidth {
+        item: root
+    }
+    readonly property bool sideBySide: UiConfig.albumSideBySide && countWidth.width >= PlayerMetrics.albumSideBySideMinWidth && !editing && !notFound
     readonly property real cardWidth: Math.min(PlayerMetrics.albumPaneMaxWidth, Math.round((width - PlayerMetrics.pagePadding * 2) * PlayerMetrics.albumPaneRatio))
 
     onLoadKeyChanged: PlayerService.loadAlbum(loadKey)

@@ -30,6 +30,9 @@ Singleton {
     property bool devicePickerOpen: false
     // set by the window while the floating player covers the end of the page: pages pad their scrolling views by it
     property real pageEndInset: 0
+    // set by the window while the rail changes width: how much wider the page gets once it settles. Column and tile
+    // counts read it through CountWidth, so they change once when the motion starts while sizes follow the width
+    property real pageWidthAhead: 0
     // Bento's full view shows the devices in a sheet over its deck; focus goes back to playOnFrom when it closes
     property bool playOnOpen: false
     // set first, so the sheet exists before playOnOpen turns on and sees its opening as a change
@@ -67,6 +70,9 @@ Singleton {
     property real arrivalOffset: -1
     // set by the main window while its header shows the search field, so the search page drops its own
     property bool headerSearchField: false
+    // set by the main window while nothing else in it opens Settings (no header menu, rail or navigation entry), so the
+    // search page offers it
+    property bool settingsFromSearch: false
     // the list picked in last (a track list, search results or the queue): Ctrl+A acts on its selection
     property Item selectionOwner: null
     // the active EscapeLayers, the last activated on top

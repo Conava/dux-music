@@ -46,6 +46,7 @@ var entries = [
     {"page": "general", "title": ["Open or close full view", "fixed keyboard shortcut"], "section": ["Keyboard shortcuts", "general settings section label"]},
     {"page": "general", "title": ["Back or forward", "fixed keyboard shortcut"], "section": ["Keyboard shortcuts", "general settings section label"]},
     {"page": "general", "title": ["Settings", "fixed keyboard shortcut"], "section": ["Keyboard shortcuts", "general settings section label"]},
+    {"page": "general", "title": ["Quit Dux Player", "window menu action that stops playback and the player"], "keywords": "exit close stop"},
     {"page": "appearance", "title": ["Dux Shell", "appearance settings section label"]},
     {"page": "appearance", "title": ["Follow Dux Shell", "appearance setting"], "section": ["Dux Shell", "appearance settings section label"], "text": [["Uses the style settings of Dux Shell.", "appearance setting description"]], "keywords": "theme"},
     {"page": "appearance", "title": ["Palette", "color source option"], "text": [["Uses Dux Shell colors by default.", "appearance palette fallback note"], ["Preset", "color scheme option"], ["From a color", "color scheme option"], ["Custom theme", "color scheme option"]], "keywords": "theme"},
