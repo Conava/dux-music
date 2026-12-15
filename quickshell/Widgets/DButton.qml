@@ -166,6 +166,8 @@ StyledButton {
             wrapMode: root.wrapText ? Text.WrapAtWordBoundaryOrAnywhere : Text.NoWrap
             elide: root.wrapText ? Text.ElideNone : Text.ElideRight
             text: root.text
+            // the box keeps reserveText's width; a shorter label sits in its middle
+            horizontalAlignment: Text.AlignHCenter
             font.pixelSize: root.labelSize
             font.weight: Style.fontWeightMedium
             color: root.contentColor
@@ -178,5 +180,6 @@ StyledButton {
         active: root.pressFeedback
         depth: 0
         rippleColor: root.textColor
+        enableRipple: root.enableRipple
     }
 }
