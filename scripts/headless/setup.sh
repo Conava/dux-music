@@ -388,6 +388,51 @@ wait_until "Left moves the selection" 5 is '"light"' pref themeMode
 wtype -k Right
 wait_until "Right moves the selection" 5 is '"dark"' pref themeMode
 fact "the arrow keys move the selection" "$(pref themeMode)" '"dark"'
+# a theme card sets the preset and re-themes the window
+fact "the theme cards are one row that scrolls sideways" "$(awk -v c="$(prop themeRow contentWidth)" -v w="$(prop themeRow width)" 'BEGIN { print (c > w + 1 ? "scrolls" : "fits") }')" scrolls
+clickrect themeCard-nord
+wait_until "the Nord card" 5 is '"nord"' pref presetTheme
+fact "a theme card picks the Preset" "$(pref colorScheme) $(pref presetTheme)" '"stock" "nord"'
+shot appearance-themes
+# RTL: Left is the screen side and moves on to the next card
+ui pref language '"ar"'
+settle 2
+shot appearance-themes-rtl
+clickrect themeCard-nord
+wait_until "the Nord card in RTL" 5 is '"nord"' pref presetTheme
+wtype -k Left
+wait_until "Left to move on in RTL" 5 is '"tokyonight"' pref presetTheme
+ui pref language '""'
+settle 1.5
+clickrect themeCard-nord
+wait_until "the Nord card again" 5 is '"nord"' pref presetTheme
+# the arrows walk along the row and keep the focused card in view
+for _ in 1 2 3 4 5 6; do wtype -k Right; sleep 0.2; done
+wait_until "the arrows to reach One Dark" 5 is '"onedark"' pref presetTheme
+settle 1
+inview() { # NAME: the card lies inside the row
+    local cx cy cw ch rx ry rw rh
+    read -r cx cy cw ch _ < <(ask rect "themeCard-$1")
+    read -r rx ry rw rh _ < <(ask rect themeRow)
+    awk -v a="$cx" -v b="$cw" -v c="$rx" -v d="$rw" 'BEGIN { print (a >= c - 1 && a + b <= c + d + 1 ? "yes" : "no") }'
+}
+fact "the focused card stays in view" "$(inview onedark)" yes
+shot appearance-themes-end
+# back at the start the last card lies past the first screen: a sideways wheel brings it in and a click picks it
+for _ in 1 2 3 4 5 6 7 8 9; do wtype -k Left; sleep 0.2; done
+wait_until "the arrows to reach Dux" 5 is '"dux"' pref presetTheme
+settle 1
+fact "Kanagawa lies past the first screen" "$(inview kanagawa)" no
+read -r rx ry rw rh _ < <(ask rect themeRow)
+read -r wx wy < <(winat)
+pointer m "$((wx + rx + rw / 2))" "$((wy + ry + rh / 2))"
+for _ in 1 2 3 4 5 6 7 8; do pointer h 3; sleep 0.15; done
+settle 1
+fact "a sideways wheel scrolls the row to Kanagawa" "$(inview kanagawa)" yes
+clickrect themeCard-kanagawa
+wait_until "the Kanagawa card" 5 is '"kanagawa"' pref presetTheme
+fact "a click on a card past the first screen picks it" "$(pref presetTheme)" '"kanagawa"'
+clickrect themeCard-nord
 seed_before=$(pref seedColor)
 clicknamed "From a color"
 wait_until "the swatches" 5 shown swatch

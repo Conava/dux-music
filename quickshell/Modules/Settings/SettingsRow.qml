@@ -16,6 +16,8 @@ T.Control {
 
     property string title: ""
     property string subtitle: ""
+    // false keeps the title for the search and screen readers but draws none
+    property bool titleShown: true
     // for the settings search index (scripts/settings_index.py): synonyms the title and description don't contain,
     // and false for a status row that isn't a setting
     property string keywords: ""
@@ -43,7 +45,7 @@ T.Control {
     property alias subtitleContent: subtitleSlot.data
 
     readonly property bool hasBody: bodySlot.visibleChildren.length > 0
-    readonly property bool hasText: title !== "" || subtitle !== ""
+    readonly property bool hasText: (titleShown && title !== "") || subtitle !== ""
     readonly property SettingsGroup parentGroup: parent as SettingsGroup
     readonly property bool isFirstInGroup: parentGroup?.firstRow === root
     readonly property bool isLastInGroup: parentGroup?.lastRow === root
@@ -230,7 +232,7 @@ T.Control {
                     font.weight: Theme.fontWeightMedium
                     color: root.titleColor
                     wrapMode: Text.WordWrap
-                    visible: root.title !== ""
+                    visible: root.titleShown && root.title !== ""
                     horizontalAlignment: Text.AlignLeft
                 }
 

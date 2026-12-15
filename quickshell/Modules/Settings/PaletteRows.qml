@@ -12,6 +12,8 @@ SettingsGroup {
 
     // offers a theme file as a palette; its row belongs to the page that imports files
     property bool withCustomTheme: true
+    // the preset cards in one row that scrolls sideways, for a narrow place
+    property bool presetsInRow: false
     readonly property var colorSchemes: ["stock", "seed", "custom"]
 
     // a stored theme file has no option here, so the group shows Preset without writing it
@@ -38,23 +40,17 @@ SettingsGroup {
         visible: root.shownScheme === "stock" || (root.shownScheme === "" && !StyleSource.detected)
         unavailableReason: root.paletteReason(I18n.tr("Preset", "color scheme option"))
         title: I18n.tr("Preset", "appearance setting")
-        keywords: "theme"
+        titleShown: !root.presetsInRow
+        keywords: "theme dux catppuccin gruvbox nord tokyo night dracula rose pine rosepine everforest solarized one dark kanagawa"
 
-        DDropdown {
-            id: presetDropdown
-            dropdownWidth: SettingsMetrics.dropdownWidth
-            options: Theme.presetNames().map(n => Theme.presetLabel(n))
-            optionValues: Theme.presetNames()
-            onValueChanged: value => {
+        body: ThemeCards {
+            width: parent.width
+            singleRow: root.presetsInRow
+            preset: SettingsData.presetTheme
+            onPicked: id => {
                 SettingsData.colorScheme = "stock";
-                SettingsData.presetTheme = value;
+                SettingsData.presetTheme = id;
             }
-        }
-
-        Binding {
-            target: presetDropdown
-            property: "currentValue"
-            value: SettingsData.presetTheme
         }
     }
 

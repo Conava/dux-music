@@ -30,8 +30,8 @@
 #                    ui nowPlayingPatch '{"background":"blur"}' sets any Now playing key, ui pageEndInset 80 pads the page ends
 #   dp ARGS          the dplayer CLI against this sandbox: dp play "$W/music", dp pause
 #   rpc METHOD JSON  one daemon IPC call; prints the whole reply
-#   pointer m X Y | c | r | d | u | D | U | s MS | w NOTCHES   through a real virtual pointer: move, click, right click,
-#                    left press and release, right press and release, pause, wheel. Lines of one write keep their
+#   pointer m X Y | c | r | d | u | D | U | s MS | w NOTCHES | h NOTCHES   through a real virtual pointer: move, click, right click,
+#                    left press and release, right press and release, pause, wheel, sideways wheel. Lines of one write keep their
 #                    timing: pointer "$(printf 'D\ns 30\nU')"
 #   pointer b | f [MS [DX]]   hold the side button (back) or the extra button (forward) for MS, moving DX halfway
 #   ask NAME ARGS    like ui, but prints the reply: ask route

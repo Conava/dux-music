@@ -274,6 +274,14 @@ Singleton {
     readonly property real modeCardWidth: 200
     readonly property real modeCardMinWidth: 140
     readonly property real modePreviewHeight: 120
+    // the theme cards: the least width of one, its swatch (and shorter ones in the setup's single row), the play pill on it and the strip of key colors
+    readonly property real themeCardMinWidth: 132
+    readonly property real themeSwatchHeight: 76
+    readonly property real themeRowSwatchHeight: 24
+    readonly property real themePillWidth: 44
+    readonly property real themePillHeight: 20
+    readonly property real themeStripHeight: 12
+    readonly property real themeRowStripHeight: 10
     readonly property real explainerWidth: 240
     readonly property real explainerHeight: 150
     readonly property real welcomeOrbSize: 96

@@ -23,6 +23,7 @@ int main(void) {
   while (fgets(line, sizeof line, stdin)) {
     if (sscanf(line, "m %d %d", &x, &y) == 2) { zwlr_virtual_pointer_v1_motion_absolute(p, now(), x, y, 2560, 1440); zwlr_virtual_pointer_v1_frame(p); }
     else if (sscanf(line, "w %d", &x) == 1) { zwlr_virtual_pointer_v1_axis_source(p, 0); zwlr_virtual_pointer_v1_axis_discrete(p, now(), 0, wl_fixed_from_int(15 * x), x); zwlr_virtual_pointer_v1_frame(p); }
+    else if (sscanf(line, "h %d", &x) == 1) { zwlr_virtual_pointer_v1_axis_source(p, 0); zwlr_virtual_pointer_v1_axis_discrete(p, now(), 1, wl_fixed_from_int(15 * x), x); zwlr_virtual_pointer_v1_frame(p); }
     else if (sscanf(line, "s %d", &x) == 1) wait_ms(x);
     else if (line[0] == 'd') btn(p, 272, 1);
     else if (line[0] == 'u') btn(p, 272, 0);

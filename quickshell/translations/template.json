@@ -1204,13 +1204,6 @@
     "comment": ""
   },
   {
-    "term": "Amber",
-    "translation": "",
-    "context": "color palette name",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Another app is already casting",
     "translation": "",
     "context": "cast error",
@@ -2037,13 +2030,6 @@
     "comment": ""
   },
   {
-    "term": "Coral",
-    "translation": "",
-    "context": "color palette name",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Couldn't add the rule",
     "translation": "",
     "context": "toast when a save rule can't be added",
@@ -2796,13 +2782,6 @@
     "term": "Customize this view…",
     "translation": "",
     "context": "now playing full view menu",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Cyan",
-    "translation": "",
-    "context": "color palette name",
     "reference": "",
     "comment": ""
   },
@@ -4784,13 +4763,6 @@
     "term": "Mixes for you",
     "translation": "",
     "context": "home shelf of an online library: personal mixes",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Monochrome",
-    "translation": "",
-    "context": "color palette name",
     "reference": "",
     "comment": ""
   },

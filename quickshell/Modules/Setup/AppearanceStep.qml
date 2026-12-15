@@ -77,6 +77,7 @@ SetupStep {
 
         PaletteRows {
             withCustomTheme: false
+            presetsInRow: true
 
             CoverColorRow {}
         }

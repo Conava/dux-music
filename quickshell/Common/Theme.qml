@@ -73,29 +73,15 @@ Singleton {
     }
 
     function presetLabel(name) {
-        switch (name) {
-        case "purple":
-            return I18n.tr("Purple", "color palette name");
-        case "blue":
-            return I18n.tr("Blue", "color palette name");
-        case "green":
-            return I18n.tr("Green", "color palette name");
-        case "orange":
-            return I18n.tr("Orange", "color palette name");
-        case "red":
-            return I18n.tr("Red", "color palette name");
-        case "cyan":
-            return I18n.tr("Cyan", "color palette name");
-        case "pink":
-            return I18n.tr("Pink", "color palette name");
-        case "amber":
-            return I18n.tr("Amber", "color palette name");
-        case "coral":
-            return I18n.tr("Coral", "color palette name");
-        case "monochrome":
-            return I18n.tr("Monochrome", "color palette name");
-        }
         return StockTheme.presetLabel(name);
+    }
+
+    function presetVariant(name) {
+        return StockTheme.variantName(name, isLightMode);
+    }
+
+    function presetStrip(name) {
+        return StockTheme.strip(name, isLightMode);
     }
 
     function presetColors(name) {

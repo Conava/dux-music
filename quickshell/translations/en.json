@@ -1032,12 +1032,6 @@
     "comment": "element placement: never moved into the ⋮ menu"
   },
   {
-    "term": "Amber",
-    "context": "Amber",
-    "reference": "Common/Theme.qml:92",
-    "comment": "color palette name"
-  },
-  {
     "term": "Another app is already casting",
     "context": "Another app is already casting",
     "reference": "Services/OutputService.qml:119",
@@ -1250,7 +1244,7 @@
   {
     "term": "Base color",
     "context": "Base color",
-    "reference": "Modules/Settings/PaletteRows.qml:64",
+    "reference": "Modules/Settings/PaletteRows.qml:56",
     "comment": "appearance setting"
   },
   {
@@ -1286,7 +1280,7 @@
   {
     "term": "Blue",
     "context": "Blue",
-    "reference": "Common/Theme.qml:80, Modules/Settings/SeedSwatches.qml:15",
+    "reference": "Modules/Settings/SeedSwatches.qml:15",
     "comment": "color palette name"
   },
   {
@@ -1744,12 +1738,6 @@
     "context": "Copyright © 2026 Marlon Kranz",
     "reference": "Modules/Settings/AboutSettings.qml:72",
     "comment": "about page license row"
-  },
-  {
-    "term": "Coral",
-    "context": "Coral",
-    "reference": "Common/Theme.qml:94",
-    "comment": "color palette name"
   },
   {
     "term": "Couldn't add the rule",
@@ -2398,12 +2386,6 @@
     "context": "Customize this view…",
     "reference": "Modules/NowPlayingView.qml:98",
     "comment": "now playing full view menu"
-  },
-  {
-    "term": "Cyan",
-    "context": "Cyan",
-    "reference": "Common/Theme.qml:88",
-    "comment": "color palette name"
   },
   {
     "term": "Dark",
@@ -3200,7 +3182,7 @@
   {
     "term": "From a color",
     "context": "From a color",
-    "reference": "Modules/Settings/PaletteRows.qml:27, Modules/Settings/PaletteRows.qml:27, Modules/Settings/PaletteRows.qml:63",
+    "reference": "Modules/Settings/PaletteRows.qml:27, Modules/Settings/PaletteRows.qml:27, Modules/Settings/PaletteRows.qml:55",
     "comment": "color scheme option"
   },
   {
@@ -3302,7 +3284,7 @@
   {
     "term": "Green",
     "context": "Green",
-    "reference": "Common/Theme.qml:82, Modules/Settings/SeedSwatches.qml:15",
+    "reference": "Modules/Settings/SeedSwatches.qml:15",
     "comment": "color palette name"
   },
   {
@@ -3362,7 +3344,7 @@
   {
     "term": "Hex color",
     "context": "Hex color",
-    "reference": "Modules/Settings/PaletteRows.qml:79",
+    "reference": "Modules/Settings/PaletteRows.qml:71",
     "comment": "appearance seed color field"
   },
   {
@@ -3872,7 +3854,7 @@
   {
     "term": "Light and dark palettes are generated from this color.",
     "context": "Light and dark palettes are generated from this color.",
-    "reference": "Modules/Settings/PaletteRows.qml:66",
+    "reference": "Modules/Settings/PaletteRows.qml:58",
     "comment": "appearance setting description"
   },
   {
@@ -4102,12 +4084,6 @@
     "context": "Mixes for you",
     "reference": "Common/UiConfig.qml:801",
     "comment": "home shelf of an online library: personal mixes"
-  },
-  {
-    "term": "Monochrome",
-    "context": "Monochrome",
-    "reference": "Common/Theme.qml:96",
-    "comment": "color palette name"
   },
   {
     "term": "Moods",
@@ -4862,7 +4838,7 @@
   {
     "term": "Orange",
     "context": "Orange",
-    "reference": "Common/Theme.qml:84, Modules/Settings/SeedSwatches.qml:15",
+    "reference": "Modules/Settings/SeedSwatches.qml:15",
     "comment": "color palette name"
   },
   {
@@ -4988,7 +4964,7 @@
   {
     "term": "Pink",
     "context": "Pink",
-    "reference": "Common/Theme.qml:90, Modules/Settings/SeedSwatches.qml:15",
+    "reference": "Modules/Settings/SeedSwatches.qml:15",
     "comment": "color palette name"
   },
   {
@@ -5276,7 +5252,7 @@
   {
     "term": "Preset",
     "context": "Preset",
-    "reference": "Modules/Settings/PaletteRows.qml:27, Modules/Settings/PaletteRows.qml:27, Modules/Settings/PaletteRows.qml:39, Modules/Settings/PaletteRows.qml:40, Modules/Settings/PlaybackSettings.qml:138, Modules/Setup/PlaybackStep.qml:56",
+    "reference": "Modules/Settings/PaletteRows.qml:27, Modules/Settings/PaletteRows.qml:27, Modules/Settings/PaletteRows.qml:39, Modules/Settings/PaletteRows.qml:40, Modules/Settings/PlaybackSettings.qml:138, Modules/Settings/ThemeCards.qml:36, Modules/Setup/PlaybackStep.qml:56",
     "comment": "appearance setting | color scheme option | equalizer setting"
   },
   {
@@ -5330,7 +5306,7 @@
   {
     "term": "Purple",
     "context": "Purple",
-    "reference": "Common/Theme.qml:78, Modules/Settings/SeedSwatches.qml:15",
+    "reference": "Modules/Settings/SeedSwatches.qml:15",
     "comment": "color palette name"
   },
   {
@@ -5468,7 +5444,7 @@
   {
     "term": "Red",
     "context": "Red",
-    "reference": "Common/Theme.qml:86, Modules/Settings/SeedSwatches.qml:15",
+    "reference": "Modules/Settings/SeedSwatches.qml:15",
     "comment": "color palette name"
   },
   {

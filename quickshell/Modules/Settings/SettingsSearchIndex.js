@@ -50,7 +50,7 @@ var entries = [
     {"page": "appearance", "title": ["Dux Shell", "appearance settings section label"]},
     {"page": "appearance", "title": ["Follow Dux Shell", "appearance setting"], "section": ["Dux Shell", "appearance settings section label"], "text": [["Uses the style settings of Dux Shell.", "appearance setting description"]], "keywords": "theme"},
     {"page": "appearance", "title": ["Palette", "color source option"], "text": [["Uses Dux Shell colors by default.", "appearance palette fallback note"], ["Preset", "color scheme option"], ["From a color", "color scheme option"], ["Custom theme", "color scheme option"]], "keywords": "theme"},
-    {"page": "appearance", "title": ["Preset", "appearance setting"], "keywords": "theme"},
+    {"page": "appearance", "title": ["Preset", "appearance setting"], "keywords": "theme dux catppuccin gruvbox nord tokyo night dracula rose pine rosepine everforest solarized one dark kanagawa"},
     {"page": "appearance", "title": ["Base color", "appearance setting"], "text": [["Light and dark palettes are generated from this color.", "appearance setting description"]], "keywords": "theme seed accent"},
     {"page": "appearance", "title": ["Color mode", "appearance setting for light or dark"], "keywords": "theme dark light"},
     {"page": "appearance", "title": ["Text size", "appearance setting"], "keywords": "font scale"},

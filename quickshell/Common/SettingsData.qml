@@ -6,6 +6,7 @@ import Quickshell
 import Quickshell.Io
 import qs.Common
 import "Layouts.js" as Layouts
+import "StockTheme.js" as StockTheme
 
 // UI-only settings. Playback, libraries and lyrics settings belong to the daemon (PlayerService.settings).
 // Runtime state that should survive a restart goes to ui-state.json in the state dir, never in here.
@@ -114,6 +115,8 @@ Singleton {
         const mode = Layouts.artColorMode(raw);
         if (raw.artColorMode !== mode)
             root.artColorMode = mode;
+        if (typeof raw.presetTheme === "string" && StockTheme.migratedPreset(raw.presetTheme) !== raw.presetTheme)
+            root.presetTheme = StockTheme.migratedPreset(raw.presetTheme);
         if (Layouts.needsMigration(raw)) {
             root.layout = Layouts.migrate(raw);
             return;
@@ -206,7 +209,7 @@ Singleton {
             property real windowTransparency: 1.0
             property var opacityOn: null
             property real foregroundOpacity: 1.0
-            property string presetTheme: "purple"
+            property string presetTheme: "dux"
             property string density: "comfortable"
             property bool reduceMotion: false
             property int springBounce: 1

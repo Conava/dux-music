@@ -15,7 +15,7 @@ Flow {
     readonly property var seedNames: [I18n.tr("Red", "color palette name"), I18n.tr("Orange", "color palette name"), I18n.tr("Yellow", "color palette name"), I18n.tr("Green", "color palette name"), I18n.tr("Teal", "color palette name"), I18n.tr("Blue", "color palette name"), I18n.tr("Purple", "color palette name"), I18n.tr("Pink", "color palette name")]
     // The accents follow the picked color, so a swatch's own color would drift away from the stored seed; these come
     // from a fixed key and stay put.
-    readonly property var seedAccents: Accents.derive(Qt.color(StockTheme.getPreset("purple", true).primary), true, null)
+    readonly property var seedAccents: Accents.derive(Qt.color(StockTheme.getPreset("dux", true).primary), true, null)
 
     spacing: Theme.spacingS
 

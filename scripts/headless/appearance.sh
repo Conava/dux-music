@@ -1,8 +1,13 @@
-# Base color and opacity end to end: a click on a Base color swatch sets the seed color; the Color mode cards write the
-# mode and turn the window; the settings search for "Color mode" finds the card row; Opacity off keeps the window
+# Base color, preset themes and opacity end to end: a click on a Base color swatch sets the seed color; the Color mode
+# cards write the mode and turn the window; the settings search for "Color mode" finds the card row; a click on a theme
+# card (Catppuccin in dark and light, Dracula in light) paints the window in that theme's mapped surface and primary, the
+# arrows and Enter move between the cards, the search finds a theme by name, and a saved retired preset ("blue") becomes
+# Dux on the next start with the file's other keys kept; Opacity off keeps the window
 # opaque, a click on Opacity shows Background and Foreground, which set the window's and the cards' alpha; the settings
 # search for "pause" finds the fixed shortcut on General. Shots of the pages go to out/.
 failed=0
+not_ask() { ! ask "$@" >/dev/null 2>&1; }
+file_has() { [ "$(python3 -I -c 'import json, sys; print(eval(sys.argv[2], {"d": json.load(open(sys.argv[1]))}))' "$1" "$2" 2>/dev/null)" = "$3" ]; }
 fact() { echo "$*" >>"$W/out/facts.txt"; }
 fail() {
     echo "FAIL $*" | tee -a "$W/out/facts.txt"
@@ -141,6 +146,116 @@ ui settingsFocusSearch
 settle 0.5 150
 wtype -k Escape
 settle 1
+
+# Preset themes: a card picks the theme and the window follows its mapping, the color mode picks the variant
+hyprctl dispatch "hl.dsp.window.resize({x=1600, y=1000, $sw})" >/dev/null
+settle 1.5
+ui pref colorScheme '"stock"'
+ui pref presetTheme '"dux"'
+look dark m3e
+# a page opens at its top: leave the one the search scrolled
+ui settings general
+settle 1
+ui settings appearance
+settle 2
+settings_shot themes-dark
+card() { # NAME: click the theme card
+    local x y
+    read -r x y < <(ask settingsPoint "$1" 0)
+    [ -n "$x" ] || { fail "no $1 card in Settings"; return 1; }
+    wclick "$x" "$y" "$S"
+    settle 1
+}
+card Catppuccin
+expect "the Catppuccin card writes the theme" "$(ask prefValue presetTheme)" '"catppuccin"'
+expect "Catppuccin dark: surface is Mantle" "$(ask themeColor surface)" "#181825"
+expect "Catppuccin dark: primary is Mauve" "$(ask themeColor primary)" "#cba6f7"
+settings_shot themes-catppuccin-dark
+ui pref themeMode '"light"'
+settle 1.5
+expect "Catppuccin light: surface is Latte base" "$(ask themeColor surface)" "#eff1f5"
+expect "Catppuccin light: primary is Latte Mauve" "$(ask themeColor primary)" "#8839ef"
+settings_shot themes-catppuccin-light
+card Dracula
+expect "Dracula light: surface is Alucard's #FFFBEB" "$(ask themeColor surface)" "#fffbeb"
+settings_shot themes-dracula-light
+# arrows move between the cards and pick; Enter on the focused card keeps it
+wtype -k Right
+settle 0.6
+expect "Right from Dracula picks Rosé Pine" "$(ask prefValue presetTheme)" '"rosepine"'
+wtype -k Left
+settle 0.6
+expect "Left from Rosé Pine picks Dracula" "$(ask prefValue presetTheme)" '"dracula"'
+wtype -k Return
+settle 0.6
+expect "Enter keeps the picked theme" "$(ask prefValue presetTheme)" '"dracula"'
+ui pref themeMode '"dark"'
+card Dux
+expect "Dux dark: surface is the stock purple's" "$(ask themeColor surface)" "#141218"
+# Home and End, a row down and no wrap: Up on the first row is left to the page
+wtype -k End
+settle 0.6
+expect "End picks the last card" "$(ask prefValue presetTheme)" '"kanagawa"'
+wtype -k Right
+settle 0.4
+expect "Right on the last card stays" "$(ask prefValue presetTheme)" '"kanagawa"'
+wtype -k Home
+settle 0.6
+expect "Home picks the first card" "$(ask prefValue presetTheme)" '"dux"'
+wtype -k Up
+settle 0.4
+expect "Up on the first row doesn't wrap" "$(ask prefValue presetTheme)" '"dux"'
+wtype -k Down
+settle 0.6
+differs "Down moves a row" '"dux"' "$(ask prefValue presetTheme)"
+wtype -k Home
+settle 0.6
+# RTL: Left is the screen side, so it moves on to the next card
+ui pref language '"ar"'
+settle 2
+settings_shot themes-rtl
+card Dux
+wtype -k Left
+settle 0.6
+expect "RTL: Left picks the next card" "$(ask prefValue presetTheme)" '"catppuccin"'
+ui pref language '""'
+settle 1.5
+# the settings search finds a theme by its name
+ui settings appearance
+settle 2
+ui settingsFocusSearch
+settle 0.5 150
+wtype kanagawa
+settle 2
+results=$(ask settingsResults)
+fact "search for kanagawa: $(echo "$results" | tr '\n' ';')"
+echo "$results" | grep -q "^appearance Preset$" && fact "ok   the search finds Preset for a theme name" || fail "search for kanagawa misses the Preset row: $(echo "$results" | tr '\n' ';')"
+ui settingsFocusSearch
+settle 0.5 150
+wtype -k Escape
+settle 1
+
+# A retired color preset saved by an older version becomes Dux on the next start; the file's other keys stay
+UI_FILE="$XDG_CONFIG_HOME/dplayer/ui-settings.json"
+qs kill -p "$W/tree" >/dev/null
+wait_until "the window to quit" 20 not_ask route
+python3 -I - "$UI_FILE" <<'P'
+import json, sys
+f = sys.argv[1]
+d = json.load(open(f))
+d.update({"colorScheme": "stock", "presetTheme": "blue", "themeMode": "dark", "someFutureKey": {"kept": True}})
+json.dump(d, open(f, "w"), indent=4)
+P
+dp show -c "$W/tree" >>"$W/out/show.log" 2>&1 &
+wait_until "the window" 30 ask route
+settle 2
+expect "a saved blue preset becomes Dux" "$(ask prefValue presetTheme)" '"dux"'
+expect "the migrated window uses Dux colors" "$(ask themeColor surface)" "#141218"
+wait_until "the migrated file to be written" 10 file_has "$UI_FILE" 'd.get("presetTheme")' dux
+expect "the file keeps keys it doesn't know" "$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1])).get("someFutureKey"))' "$UI_FILE")" "{'kept': True}"
+hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
+hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
+settle 2
 
 # Opacity comes last on Appearance because its search scrolls the page. alpha: a Theme color's alpha byte
 alpha() { local c; c=$(ask themeColor "$1"); [ ${#c} -eq 9 ] && echo "${c:1:2}" || echo ff; }
