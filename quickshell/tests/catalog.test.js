@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, contextOf, fold, naturalCompare, searchScore, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults };")();
+const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, fold, naturalCompare, searchScore, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults };")();
 
 function apply(list, edit) {
     const out = list.slice();
@@ -328,4 +328,14 @@ assert.deepStrictEqual(C.contextOf({ "kind": "radio", "id": "v1", "name": "Song"
     assert.deepStrictEqual(fresh.albums.map(a => a.favorite), [false, true]);
     assert.deepStrictEqual(fresh.tracks.map(t => t.favorite), [false, true], "a liked track found by search loses its heart too");
     assert.ok(!("artists" in fresh), "no artists list where none was");
+}
+
+// playlists grouped by place: each library once, in the libraries' order, names keeping their order inside
+{
+    const list = [["Rock", "server", "nav"], ["Mine", "local", ""], ["Liked", "server", "yt"], ["Old", "server", "gone"], ["Party", "server", "nav"]]
+        .map(([name, kind, library]) => ({ name, kind, library }));
+    const names = places => C.byPlace(list, places, ["yt", "nav"]).map(p => p.name);
+    assert.deepStrictEqual(names(["local", "server"]), ["Mine", "Liked", "Rock", "Party", "Old"]);
+    assert.deepStrictEqual(names(["server", "local"]), ["Liked", "Rock", "Party", "Old", "Mine"]);
+    assert.deepStrictEqual(names(["local"]), ["Mine"]);
 }

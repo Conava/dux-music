@@ -113,6 +113,20 @@ function groupBy(list, keyOf) {
     return out;
 }
 
+// Playlists in the order of the shown places ("local", "server") and one library after the other; those of a
+// place that isn't in the list are left out. Within a library they keep their order.
+function byPlace(list, places, libraryIds) {
+    const groups = groupBy(list, p => p.kind === "server" ? "server:" + p.library : "local");
+    const keys = [];
+    for (const place of places) {
+        if (place === "local")
+            keys.push("local");
+        else if (place === "server")
+            keys.push(...libraryIds.map(id => "server:" + id), ...Object.keys(groups).filter(k => k !== "local"));
+    }
+    return Array.from(new Set(keys)).reduce((out, k) => out.concat(groups[k] ?? []), []);
+}
+
 // sums[i] = duration of items[i..]; sums[items.length] = 0
 function suffixDurations(items, durationOf) {
     const sums = new Array(items.length + 1);

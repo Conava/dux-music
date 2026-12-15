@@ -227,10 +227,9 @@ Item {
         const list = context.serverOnly ? queried.filter(p => p.kind === "server") : queried;
         if (type !== "playlists" || !grouped)
             return list;
-        const where = p => p.kind === "server" ? "server" : "local";
-        return list.filter(p => locationOrder.indexOf(where(p)) >= 0).map(p => Object.assign({}, p, {
+        return Catalog.byPlace(list, locationOrder, PlayerService.libraries.map(l => l.id)).map(p => Object.assign({}, p, {
                 "location": p.kind === "server" ? I18n.tr("On %1", "playlists section for one server, %1 is the library name").arg(PlayerService.libraryName(p.library)) : I18n.tr("On this device", "playlists section for local playlists")
-            })).sort((a, b) => locationOrder.indexOf(where(a)) - locationOrder.indexOf(where(b)));
+            }));
     }
     readonly property bool ruled: Rules.active(options.rules, type).length > 0
     // the page without its rules, for "312 of 1105 tracks"; no sort, it is only counted
