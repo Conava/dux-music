@@ -19,7 +19,8 @@ request may read, and per first page of an artist's songs playlist as "songs:<ar
 browse that asked for a page with another kind's id). Filtered searches answer in pages of SEARCH_PAGE rows with continuation tokens. The player
 endpoint offers Opus in WebM and AAC in fragmented MP4 whose URLs point back here: /videoplayback answers a
 Range header with 403 and a "&range=a-b" query with that slice, as googlevideo does. While PORTFILE's sibling file
-"block" exists, it refuses every video with the bot check instead.
+"block" exists, it refuses every video with the bot check instead. While its sibling file "slow" holds milliseconds
+(at most 10000), the player endpoint waits that long before it answers.
 """
 import base64
 import hashlib
@@ -138,13 +139,15 @@ MORE_ARTISTS = ["Amber Quay", "Birch Row", "Cinder Park", "Dusk Harbor", "Ember 
 
 
 def add_more():
-    """The bigger account of the "more" file: followed artists with a new release, more mixes, a long Discover Mix."""
+    """The bigger account of the "more" file: followed artists with a new release of two songs, more mixes, a long Discover Mix."""
     more_added[0] = True
+    vids = list(tracks)
     for i, name in enumerate(MORE_ARTISTS, 1):
         aid = f"UCheadlessMore{i:02d}"
         artists[aid] = {"id": aid, "name": name, "key": f"mo{i}", "songs": f"OLAK5uy_songsmo{i}headless", "subscribers": "1.5K"}
         bid = f"MPREb_headlessNewLight{i:02d}"
-        albums[bid] = {"key": f"nl{i}", "id": bid, "title": f"New Light {i}", "artist": aid, "year": YEAR, "tracks": [],
+        albums[bid] = {"key": f"nl{i}", "id": bid, "title": f"New Light {i}", "artist": aid, "year": YEAR,
+                       "tracks": [vids[2 * i % len(vids)], vids[(2 * i + 1) % len(vids)]],
                        "audio": f"OLAK5uy_nl{i}headless", "type": "Album"}
         state["subscriptions"].append(aid)
     everything = list(tracks)
@@ -715,6 +718,11 @@ def account_page():
 
 
 def player_page(vid):
+    try:
+        with open(SLOW) as f:
+            time.sleep(max(0, min(int(f.read().strip() or 0), 10000)) / 1000)
+    except (OSError, ValueError):
+        pass
     if os.path.exists(BLOCK):
         return {"playabilityStatus": {"status": "LOGIN_REQUIRED", "reason": "Sign in to confirm you\u2019re not a bot"}}
     t = tracks.get(vid)
@@ -1121,10 +1129,11 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(directory, portfile, cert, key):
-    global DIR, BASE, REFUSE, MORE, ANONYMOUS, HOLD, BLOCK, NOFOLLOW
+    global DIR, BASE, REFUSE, MORE, ANONYMOUS, HOLD, BLOCK, NOFOLLOW, SLOW
     DIR = directory
     REFUSE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "refuse")
     BLOCK = os.path.join(os.path.dirname(os.path.abspath(portfile)), "block")
+    SLOW = os.path.join(os.path.dirname(os.path.abspath(portfile)), "slow")
     ANONYMOUS = os.path.join(os.path.dirname(os.path.abspath(portfile)), "anonymous")
     NOFOLLOW = os.path.join(os.path.dirname(os.path.abspath(portfile)), "nofollow")
     HOLD = os.path.join(os.path.dirname(os.path.abspath(portfile)), "hold")

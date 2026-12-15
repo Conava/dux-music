@@ -12,7 +12,7 @@ DRatingBar {
     readonly property string blocker: PlayerService.whyNot("rate", item)
     // a track list column keeps its width while hidden, so the rows don't shift
     property bool keepsSpace: false
-    readonly property bool shown: !!item && blocker === ""
+    readonly property bool shown: !!item && item.pending !== true && blocker === ""
 
     rating: item?.rating ?? 0
     visible: shown || keepsSpace

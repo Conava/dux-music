@@ -241,11 +241,11 @@ RowLayout {
             break;
         case "favorite":
             entry.active = CatalogService.withMarks(track)?.favorite === true;
-            entry.enabled = track !== null && PlayerService.whyNot("favorite", track) === "";
+            entry.enabled = track !== null && track.pending !== true && PlayerService.whyNot("favorite", track) === "";
             break;
         case "rating":
             entry.description = PlayerService.whyNot("rate", track);
-            entry.enabled = track !== null && entry.description === "";
+            entry.enabled = track !== null && track.pending !== true && entry.description === "";
             break;
         case "goToAlbum":
             entry.enabled = (track?.albumId ?? "") !== "";
@@ -255,7 +255,7 @@ RowLayout {
         case "addToPlaylist":
         case "goToArtist":
         case "details":
-            entry.enabled = track !== null;
+            entry.enabled = track !== null && track.pending !== true;
             break;
         }
         return entry;

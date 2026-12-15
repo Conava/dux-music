@@ -24,6 +24,8 @@ check() {
     if "$@"; then fact "ok   $name"; else fail "$name"; fi
 }
 silence() { ffmpeg -loglevel error -f lavfi -i anullsrc=r=44100:cl=mono -t 1 -metadata title="$1" -metadata artist="$2" -metadata album="$3" -metadata track=1 "$4"; }
+# facts_digits_are N: the digits of the Continue card's facts line are N
+facts_digits_are() { [ "$(ask objectText continueFacts | tr -dc '0-9')" = "$1" ]; }
 shelf() { ask shelves | grep "^$1 " | head -1; }
 resize() {
     hyprctl dispatch "hl.dsp.window.resize({x=$1,y=$2})" >/dev/null
@@ -516,7 +518,7 @@ if [ -n "${YTM:-}" ]; then
     local_id=$(rpc libraries.list '{}' | python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d); print([l["id"] for l in d if l["kind"] == "local"][0])')
     local_tracks=$(rpc libraries.list '{}' | python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d); print(sum(l["trackCount"] for l in d if l["kind"] == "local"))')
     rpc libraries.setEnabled "{\"library\":\"$ytm_id\",\"enabled\":false}" >/dev/null
-    wait_until "the card to count one library" 15 test "$(ask objectText continueFacts | tr -dc '0-9')" = "$local_tracks"
+    wait_until "the card to count one library" 15 facts_digits_are "$local_tracks"
     fact "ok   continue: with YouTube Music off the count is the local tracks: $local_tracks"
     rpc libraries.setEnabled "{\"library\":\"$local_id\",\"enabled\":false}" >/dev/null
     settle 1.5
@@ -524,7 +526,7 @@ if [ -n "${YTM:-}" ]; then
     expect "continue: the reason names no number" "$(ask objectText continueFacts | tr -dc '0-9')" ""
     rpc libraries.setEnabled "{\"library\":\"$local_id\",\"enabled\":true}" >/dev/null
     rpc libraries.setEnabled "{\"library\":\"$ytm_id\",\"enabled\":true}" >/dev/null
-    wait_until "the card to count both again" 20 test "$(ask objectText continueFacts | tr -dc '0-9')" = "$total"
+    wait_until "the card to count both again" 20 facts_digits_are "$total"
 fi
 clickrect continueShuffle
 wait_until "the shuffle to start" 15 is_playing

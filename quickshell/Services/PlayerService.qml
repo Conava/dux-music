@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import qs.Common
 import "Catalog.js" as Catalog
+import "PickGate.js" as PickGate
 import "PositionClock.js" as PositionClock
 
 // Playback: transport, queue, what plays from where, lyrics and the sleep timer. The catalog, playlists,
@@ -26,8 +27,8 @@ Singleton {
     property bool queueEdited: false
     property int queueIndex: -1
     // the player's own track wins: player and queue events can arrive in either order
-    readonly property var current: CatalogService.track(_statusTrack ?? queue[queueIndex] ?? null)
-    readonly property string currentKey: current ? Catalog.key(current) : ""
+    readonly property var current: CatalogService.track(_placeholder ?? _statusTrack ?? queue[queueIndex] ?? null)
+    readonly property string currentKey: current && _placeholder === null ? Catalog.key(current) : ""
     // seconds left in the queue from the current track's start; subtract position for what's left
     readonly property real queueLeft: _queueSums[Math.max(0, queueIndex)] ?? 0
     property bool playing: false
@@ -104,34 +105,29 @@ Singleton {
     }
 
     // Playback, queue and sleep commands show their result at once. `want` (state, index, sleep) names what
-    // the shown state expects: status events that disagree are older than the command and wait until every
-    // command is answered; the status or queue is read again if the command failed or an event was dropped.
-    function _expect(want, method, params, failText) {
-        _want = Object.assign({}, _want, want);
-        _busy++;
-        DaemonBridge.request(method, params, null, () => root._settled(false), (error, reply) => {
+    // the shown state expects; the gate (PickGate.js) holds back the events older than the commands and says what
+    // to read again once the last one is answered. track: the key of the entry a command moves to, "" if unknown.
+    function _expect(want, method, params, failText, track) {
+        const id = PickGate.command(_gate, want, track);
+        DaemonBridge.request(method, params, null, () => root._finish(id, false), (error, reply) => {
             if (error !== "end of queue" && error !== "nothing is playing")
                 root.notice(root._namedFailure(reply.code) ? Phrases.reason(reply.code, error) : failText);
-            root._settled(true);
+            root._finish(id, true);
         });
     }
 
-    function _settled(failed) {
-        if (--_busy > 0)
+    // A command or pick answered: what the gate says is stale is read again.
+    function _finish(id, failed) {
+        const out = PickGate.end(_gate, id, failed);
+        if (out === null)
             return;
-        _want = ({});
-        const status = failed || _droppedStatus;
-        const list = failed || _droppedQueue;
-        _droppedStatus = false;
-        _droppedQueue = false;
-        if (status)
-            _refreshStatus();
-        if (list)
+        // a start that never saw the daemon load its track shows what it plays now, once that is read
+        const shown = _placeholder;
+        const unsure = shown !== null;
+        if (out.status || unsure)
+            _refreshStatus(shown);
+        if (out.queue || unsure)
             _refreshQueue();
-    }
-
-    function _stale(s) {
-        return _want.state !== undefined && s.state !== _want.state || _want.index !== undefined && s.index !== _want.index || _want.sleep !== undefined && _sleepModeOf(s.sleep) !== _want.sleep;
     }
 
     function _sleepModeOf(sleep) {
@@ -166,6 +162,92 @@ Singleton {
         return I18n.tr("Couldn't start playback", "toast when the daemon refuses to play");
     }
 
+    // Starting something (an album, a playlist, a track, a shuffle) shows it at once: its context, its track when
+    // known (else the item itself, with no heart or menu), loading, position 0. Events older than the start wait
+    // (PickGate.js), a second start replaces the first and the first's answer changes nothing.
+    // spec: context {type, id?, name?}, track (null when the daemon picks it), item (what to show until the
+    // track is known), list and at (the tracks it plays), method, params, play (false: left paused), done (runs
+    // once answered, with or without a result)
+    function _start(spec) {
+        const id = _beginPick(spec.context, spec.track ?? null, spec.list ?? null, spec.at ?? 0, spec.item ?? null, spec.play !== false);
+        if (id === 0) {
+            spec.done?.();
+            return;
+        }
+        _sendPick(id, spec.method, spec.params, spec.done);
+    }
+
+    // Returns the pick's id, 0 when the daemon isn't there to start it.
+    function _beginPick(context, track, list, at, item, play) {
+        if (!DaemonBridge.connected) {
+            notice(startFailText({}));
+            return 0;
+        }
+        const id = PickGate.pick(_gate, {
+            "type": context.type,
+            "id": context.id ?? ""
+        }, track ? Catalog.key(track) : "");
+        playContext = context;
+        queueEdited = false;
+        ended = false;
+        loading = true;
+        _showState(play ? "playing" : "paused");
+        _syncClock({
+            "position": 0
+        }, true);
+        if (track === null) {
+            _placeholder = _placeholderOf(item, context);
+            duration = 0;
+            _setQueue([]);
+            queueIndex = -1;
+            return id;
+        }
+        _placeholder = null;
+        _statusTrack = track;
+        duration = track.duration ?? 0;
+        const around = list ? _windowAround(list, at) : null;
+        const entries = around ? around.items.map(t => CatalogService.track(t)) : [];
+        const shown = entries.length > 0 && entries.every(t => t !== null) ? entries : [track];
+        _setQueue(shown.map(t => Object.assign({}, t, {
+                "qid": -(++_placeholderQid),
+                "byHand": false,
+                "auto": false
+            })));
+        queueIndex = shown.length === 1 ? 0 : around.index;
+        return id;
+    }
+
+    // the track a start with no known track shows: the picked item, which has no id, so nothing acts on it
+    function _placeholderOf(item, context) {
+        return Object.assign(Catalog.track({
+            "library": item?.library ?? "",
+            "id": "",
+            "title": item?.title ?? item?.name ?? UiConfig.contextLabel(context),
+            "artist": item?.artist ?? "",
+            "album": item?.title ?? "",
+            "coverId": item?.coverId ?? ""
+        }), {
+            "pending": true
+        });
+    }
+
+    function _sendPick(id, method, params, done) {
+        PickGate.sent(_gate, id);
+        DaemonBridge.request(method, params, r => PickGate.isCurrent(root._gate, id) ? root.startFailText(r) : "", () => {
+            done?.();
+            root._endPick(id, false);
+        }, () => {
+            done?.();
+            root._endPick(id, true);
+        });
+    }
+
+    // A pick answered, or one that never reached the daemon (its tracks couldn't be loaded). The one a newer
+    // start replaced changes nothing; the current one failing goes back to what is true.
+    function _endPick(id, failed) {
+        _finish(id, failed);
+    }
+
     function play() {
         if (_state === "stopped") {
             DaemonBridge.request("player.resume", null, root.startFailText);
@@ -194,12 +276,16 @@ Singleton {
     function next() {
         const to = queueIndex + 1;
         const want = {};
+        let track;
         // shuffle picks the next entry in the daemon, so only the play order can be shown ahead
         if (active && !shuffle && queueIndex >= 0 && to < queue.length) {
             _showEntry(to);
             want.index = to;
+            track = Catalog.key(queue[to]);
+        } else if (PickGate.picking(_gate)) {
+            track = "";
         }
-        _expect(want, "player.next", null, I18n.tr("Couldn't change playback", "snackbar when play, pause, skip or seek fails"));
+        _expect(want, "player.next", null, I18n.tr("Couldn't change playback", "snackbar when play, pause, skip or seek fails"), track);
     }
 
     // matches the daemon: past 3 s the track restarts instead
@@ -207,11 +293,15 @@ Singleton {
     function previous() {
         const to = queueIndex - 1;
         const want = {};
+        let track;
         if (active && !shuffle && queueIndex >= 0 && to >= 0 && livePosition() <= previousThreshold) {
             _showEntry(to);
             want.index = to;
+            track = Catalog.key(queue[to]);
+        } else if (PickGate.picking(_gate)) {
+            track = "";
         }
-        _expect(want, "player.previous", null, I18n.tr("Couldn't change playback", "snackbar when play, pause, skip or seek fails"));
+        _expect(want, "player.previous", null, I18n.tr("Couldn't change playback", "snackbar when play, pause, skip or seek fails"), track);
     }
 
     function seek(seconds) {
@@ -285,45 +375,69 @@ Singleton {
         };
         const at = Math.max(0, Math.min(index ?? 0, list.length - 1));
         if (ctx.type === "album" && list.length === (CatalogService.album(ctx.id)?.trackCount ?? -1)) {
-            playAlbum(ctx.id, false, at);
+            playAlbum(ctx.id, false, at, CatalogService.track(list[at]));
             return;
         }
         const p = ctx.type === "playlist" ? PlaylistService.playlist(ctx.id) : null;
         // only the playlist in its own order (a sorted or searched view plays as shown)
         if (p?.loaded && list.length === p.items.length && list.every((t, i) => t.position === undefined || t.position === i)) {
             if (p.kind === "local")
-                _playLocalPlaylist(p, at, false);
+                _playLocalPlaylist(p, at, false, CatalogService.track(list[at]));
             else
-                _playServerPlaylist(p, at);
+                _playServerPlaylist(p, at, CatalogService.track(list[at]));
             return;
         }
         const w = _refsAround(list, at);
-        DaemonBridge.request("player.play", {
-            "tracks": w.refs,
-            "index": w.index,
-            "origin": _originOf(ctx)
-        }, root.startFailText);
+        _start({
+            "context": ctx,
+            "track": CatalogService.track(list[at]),
+            "list": list,
+            "at": at,
+            "method": "player.play",
+            "params": {
+                "tracks": w.refs,
+                "index": w.index,
+                "origin": _originOf(ctx)
+            }
+        });
     }
 
     // the list as refs; past the daemon's bound per request, the part around the entry
     function _refsAround(list, at) {
+        const w = _windowAround(list, at);
+        return {
+            "refs": Catalog.refsOf(w.items),
+            "index": w.index
+        };
+    }
+
+    function _windowAround(list, at) {
         const max = PlayerMetrics.queueRefsMax;
         const start = Math.max(0, Math.min(at - Math.floor(max / 2), list.length - max));
         return {
-            "refs": Catalog.refsOf(list.slice(start, start + max)),
+            "items": list.slice(start, start + max),
             "index": at - start
         };
     }
 
-    function _playServerPlaylist(p, index) {
-        DaemonBridge.request("player.play", {
-            "playlist": p.id,
-            "index": index,
-            "origin": _originOf({
+    function _playServerPlaylist(p, index, track) {
+        _start({
+            "context": {
                 "type": "playlist",
                 "id": p.id
-            })
-        }, root.startFailText);
+            },
+            "track": track ?? null,
+            "item": p,
+            "method": "player.play",
+            "params": {
+                "playlist": p.id,
+                "index": index,
+                "origin": _originOf({
+                    "type": "playlist",
+                    "id": p.id
+                })
+            }
+        });
     }
 
     // Shuffles what a view shows. Unfiltered favorites, libraries, all tracks and playlists shuffle in the
@@ -359,7 +473,19 @@ Singleton {
                 params.play = false;
             if (ctx.albums === true)
                 params.albums = true;
-            DaemonBridge.request("player.shuffleFrom", params, root.startFailText, done, done);
+            // nobody started a staged queue, so it shows once the daemon has it
+            if (queueOnly === "stage") {
+                DaemonBridge.request("player.shuffleFrom", params, root.startFailText, done, done);
+                return;
+            }
+            _start({
+                "context": ctx,
+                "item": ctx.type === "playlist" ? PlaylistService.playlist(ctx.id) : null,
+                "play": queueOnly !== true,
+                "method": "player.shuffleFrom",
+                "params": params,
+                "done": done
+            });
             return;
         }
         if (list.length === 0)
@@ -368,12 +494,16 @@ Singleton {
         // albums drawn at random for an album list
         const long = list.length > PlayerMetrics.queueRefsMax;
         const tracks = !long ? list : ctx.albums === true ? Catalog.albumSample(list, PlayerMetrics.queueRefsMax) : Catalog.shuffled(list).slice(0, PlayerMetrics.queueRefsMax);
-        DaemonBridge.request("player.play", {
-            "tracks": Catalog.refsOf(tracks),
-            "index": ctx.albums === true ? _randomAlbumStart(tracks) : Math.floor(Math.random() * tracks.length),
-            "shuffle": true,
-            "origin": _originOf(ctx)
-        }, root.startFailText);
+        _start({
+            "context": ctx,
+            "method": "player.play",
+            "params": {
+                "tracks": Catalog.refsOf(tracks),
+                "index": ctx.albums === true ? _randomAlbumStart(tracks) : Math.floor(Math.random() * tracks.length),
+                "shuffle": true,
+                "origin": _originOf(ctx)
+            }
+        });
     }
 
     // the index of the first track of a random album in a list that holds its albums one after another
@@ -384,40 +514,79 @@ Singleton {
 
     // every track of an artist, album by album, as the daemon lists them
     function playArtist(artist, shuffleFirst) {
-        DaemonBridge.request("player.play", {
-            "shuffle": shuffleFirst === true,
-            "library": artist.library,
-            "artist": artist.rawId,
-            "origin": _originOf({
+        _start({
+            "context": {
                 "type": "artist",
                 "id": artist.id,
                 "name": artist.name
-            })
-        }, root.startFailText);
+            },
+            "item": {
+                "library": artist.library,
+                "title": artist.name
+            },
+            "method": "player.play",
+            "params": {
+                "shuffle": shuffleFirst === true,
+                "library": artist.library,
+                "artist": artist.rawId,
+                "origin": _originOf({
+                    "type": "artist",
+                    "id": artist.id,
+                    "name": artist.name
+                })
+            }
+        });
     }
 
     // album ids are "library:albumId", the ref form the daemon takes
-    function playAlbum(albumId, shuffleFirst, index) {
-        DaemonBridge.request("player.play", {
-            "shuffle": shuffleFirst === true,
-            "album": albumId,
-            "index": index ?? 0
-        }, root.startFailText);
+    function playAlbum(albumId, shuffleFirst, index, track) {
+        _start({
+            "context": {
+                "type": "album",
+                "id": albumId
+            },
+            "track": shuffleFirst === true ? null : (track ?? null),
+            "item": CatalogService.album(albumId),
+            "method": "player.play",
+            "params": {
+                "shuffle": shuffleFirst === true,
+                "album": albumId,
+                "index": index ?? 0
+            }
+        });
     }
 
     // plays a live album or playlist (one the catalog doesn't hold) with the tracks its library lists
     function playLive(kind, item, shuffleFirst) {
-        OnlineCatalogService.itemTracks(kind, item, tracks => {
-            const ctx = {
-                "type": kind,
-                "id": item.id,
-                "name": item.title ?? item.name ?? ""
-            };
-            if (shuffleFirst)
-                root.shuffleTracks(tracks, ctx, true);
-            else
-                root.playTracks(tracks, 0, ctx);
-        });
+        const ctx = {
+            "type": kind,
+            "id": item.id,
+            "name": item.title ?? item.name ?? ""
+        };
+        // shown now; the tracks come from the library first
+        const id = _beginPick(ctx, null, null, 0, item, true);
+        if (id === 0)
+            return;
+        OnlineCatalogService.itemTracks(kind, item, tracks => root._startTracks(id, tracks, ctx, shuffleFirst, I18n.tr("Couldn't load the tracks", "toast when the tracks of an album or playlist can't be loaded")), () => root._endPick(id, true));
+    }
+
+    // The tracks of a start that waited for them are in: a newer start meanwhile ends this one quietly.
+    function _startTracks(id, tracks, ctx, shuffleFirst, emptyText) {
+        if (!PickGate.isCurrent(_gate, id)) {
+            _endPick(id, false);
+            return;
+        }
+        if (tracks.length === 0) {
+            notice(emptyText);
+            _endPick(id, true);
+            return;
+        }
+        if (shuffleFirst)
+            shuffleTracks(tracks, ctx, true);
+        else
+            playTracks(tracks, 0, ctx);
+        // nothing newer started: playTracks refused it
+        _endPick(id, PickGate.isCurrent(_gate, id));
     }
 
     function playPlaylist(id, shuffleFirst) {
@@ -435,10 +604,14 @@ Singleton {
             _playLocalPlaylist(p, 0, false);
             return;
         }
-        PlaylistService.loadPlaylist(id, () => root.playTracks(PlaylistService.playlistTracks(id), 0, {
-                "type": "playlist",
-                "id": id
-            }));
+        const ctx = {
+            "type": "playlist",
+            "id": id
+        };
+        const pick = _beginPick(ctx, null, null, 0, p, true);
+        if (pick === 0)
+            return;
+        PlaylistService.loadPlaylist(id, () => root._startTracks(pick, PlaylistService.playlistTracks(id), ctx, false, I18n.tr("This playlist is empty", "toast when playing a playlist with no tracks")), () => root._endPick(pick, true));
     }
 
     function enqueue(refs, playNext) {
@@ -467,16 +640,20 @@ Singleton {
     }
 
     property int _placeholderQid: 0
+    // the item a start shows as playing while its track isn't known yet (a live album, a shuffle)
+    property var _placeholder: null
 
     function queueJump(index) {
         const want = {};
+        let track;
         if (queue[index]) {
             _showEntry(index);
             want.index = index;
+            track = Catalog.key(queue[index]);
         }
         _expect(want, "queue.jump", {
             "index": index
-        }, I18n.tr("Couldn't change playback", "snackbar when play, pause, skip or seek fails"));
+        }, I18n.tr("Couldn't change playback", "snackbar when play, pause, skip or seek fails"), track);
     }
 
     // the queue entry with that qid, wherever it sits now
@@ -593,10 +770,9 @@ Singleton {
             queueIndex = index;
             want.index = index;
         }
-        _want = Object.assign({}, _want, want);
-        _busy++;
-        DaemonBridge.request(method, params, failText, () => root._settled(false), () => {
-            root._settled(true);
+        const id = PickGate.command(_gate, want);
+        DaemonBridge.request(method, params, failText, () => root._finish(id, false), () => {
+            root._finish(id, true);
             failed?.();
         });
     }
@@ -700,10 +876,7 @@ Singleton {
     property bool _volumeBusy: false
     property bool _volumeDirty: false
     // commands in flight, what their shown result expects, and whether an event was held back meanwhile
-    property int _busy: 0
-    property var _want: ({})
-    property bool _droppedStatus: false
-    property bool _droppedQueue: false
+    property var _gate: PickGate.create()
 
     function _sendVolume() {
         if (_volumeBusy) {
@@ -727,8 +900,16 @@ Singleton {
         });
     }
 
-    function _refreshStatus() {
-        DaemonBridge.request("player.status", null, null, s => root._applyStatus(s));
+    // placeholder: the start's item to drop once the answer is in, unless a newer start shows its own by then
+    function _refreshStatus(placeholder) {
+        const drop = () => {
+            if (placeholder && root._placeholder === placeholder)
+                root._placeholder = null;
+        };
+        DaemonBridge.request("player.status", null, null, s => {
+            root._applyStatus(s);
+            drop();
+        }, drop);
     }
 
     function _refreshQueue() {
@@ -753,10 +934,10 @@ Singleton {
     }
 
     function _applyStatus(s) {
-        if (_stale(s)) {
-            _droppedStatus = true;
+        if (PickGate.staleStatus(_gate, s, _sleepModeOf))
             return;
-        }
+        if (s.track)
+            _placeholder = null;
         _state = s.state ?? "stopped";
         playing = _state === "playing";
         loading = s.loading === true;
@@ -795,6 +976,9 @@ Singleton {
     // Events come about once a second; the position runs on locally in between. reported: a position event,
     // which only comes while the track really plays.
     function _applyPosition(p, reported) {
+        // a report from the sound that was stopped for the start shown ahead
+        if (reported && loading && PickGate.picking(_gate))
+            return;
         const target = p.position ?? 0;
         const track = currentKey;
         const changed = track !== _clockTrack;
@@ -818,10 +1002,8 @@ Singleton {
 
     // An advance only moves the index: the list stays the same object, so the queue view keeps its rows.
     function _applyQueue(q) {
-        if (_busy > 0) {
-            _droppedQueue = true;
+        if (!PickGate.acceptQueue(_gate, q, Catalog.contextOf))
             return;
-        }
         const items = q.items ?? [];
         const keys = items.map(item => item.uid);
         if (!Catalog.sameKeys(keys, _queueKeys)) {
@@ -981,12 +1163,21 @@ Singleton {
         return "";
     }
 
-    function _playLocalPlaylist(p, index, shuffleFirst) {
-        DaemonBridge.request("localPlaylists.play", {
-            "id": p.rawId,
-            "index": index,
-            "shuffle": shuffleFirst
-        }, root.startFailText);
+    function _playLocalPlaylist(p, index, shuffleFirst, track) {
+        _start({
+            "context": {
+                "type": "playlist",
+                "id": p.id
+            },
+            "track": shuffleFirst ? null : (track ?? null),
+            "item": p,
+            "method": "localPlaylists.play",
+            "params": {
+                "id": p.rawId,
+                "index": index,
+                "shuffle": shuffleFirst
+            }
+        });
     }
 
     // context.albums: the list is made of albums, so shuffle orders the albums and keeps each in track order

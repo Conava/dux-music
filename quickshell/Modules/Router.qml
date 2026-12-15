@@ -411,7 +411,8 @@ Singleton {
     // a now-playing button's action. context: "bar" (lyrics and the queue open the main window's panel), "side"
     // (they switch the side panel's tab) or "view" (the full view's pane); from: the button, if one was pressed
     function runElement(type, context, from) {
-        const track = PlayerService.current;
+        // the item a start shows while its track isn't known is no track to act on
+        const track = PlayerService.current?.pending === true ? null : PlayerService.current;
         switch (type) {
         case "shuffle":
             PlayerService.toggleShuffle();

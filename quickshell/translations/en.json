@@ -740,13 +740,13 @@
   {
     "term": "Add to favorites",
     "context": "Add to favorites",
-    "reference": "Modules/FavoriteButton.qml:38, Modules/MediaMenu.qml:83, Modules/SelectionBar.qml:124, Modules/TrackMenu.qml:114",
+    "reference": "Modules/FavoriteButton.qml:41, Modules/MediaMenu.qml:83, Modules/SelectionBar.qml:124, Modules/TrackMenu.qml:114",
     "comment": "track menu action"
   },
   {
     "term": "Add to favorites on %1",
     "context": "Add to favorites on %1",
-    "reference": "Modules/FavoriteButton.qml:37",
+    "reference": "Modules/FavoriteButton.qml:40",
     "comment": "favorite button tooltip, %1 is the server library"
   },
   {
@@ -1304,7 +1304,7 @@
   {
     "term": "Can't seek in a track the server converts while it plays",
     "context": "Can't seek in a track the server converts while it plays",
-    "reference": "Services/PlayerService.qml:928",
+    "reference": "Services/PlayerService.qml:1110",
     "comment": "snackbar when the seekbar is used on a stream that can't seek"
   },
   {
@@ -1682,31 +1682,31 @@
   {
     "term": "Couldn't add to the queue",
     "context": "Couldn't add to the queue",
-    "reference": "Modules/Router.qml:549, Services/CatalogService.qml:851, Services/PlayerService.qml:451, Services/PlayerService.qml:548, Services/PlaylistService.qml:311",
+    "reference": "Modules/Router.qml:550, Services/CatalogService.qml:851, Services/PlayerService.qml:624, Services/PlayerService.qml:725, Services/PlaylistService.qml:311",
     "comment": "toast when adding tracks to the play queue fails"
   },
   {
     "term": "Couldn't cancel the sleep timer",
     "context": "Couldn't cancel the sleep timer",
-    "reference": "Services/PlayerService.qml:648",
+    "reference": "Services/PlayerService.qml:824",
     "comment": "toast when cancelling the sleep timer fails"
   },
   {
     "term": "Couldn't change playback",
     "context": "Couldn't change playback",
-    "reference": "Services/PlayerService.qml:102, Services/PlayerService.qml:185, Services/PlayerService.qml:202, Services/PlayerService.qml:214, Services/PlayerService.qml:479",
+    "reference": "Services/PlayerService.qml:103, Services/PlayerService.qml:267, Services/PlayerService.qml:288, Services/PlayerService.qml:304, Services/PlayerService.qml:656",
     "comment": "snackbar when play, pause, skip or seek fails"
   },
   {
     "term": "Couldn't change repeat",
     "context": "Couldn't change repeat",
-    "reference": "Services/PlayerService.qml:257",
+    "reference": "Services/PlayerService.qml:347",
     "comment": "toast when the repeat command fails"
   },
   {
     "term": "Couldn't change shuffle",
     "context": "Couldn't change shuffle",
-    "reference": "Services/PlayerService.qml:246",
+    "reference": "Services/PlayerService.qml:336",
     "comment": "toast when the shuffle command fails"
   },
   {
@@ -1724,13 +1724,13 @@
   {
     "term": "Couldn't change the lyrics",
     "context": "Couldn't change the lyrics",
-    "reference": "Services/PlayerService.qml:912",
+    "reference": "Services/PlayerService.qml:1094",
     "comment": "toast when a lyrics source can't be kept for a track"
   },
   {
     "term": "Couldn't change the lyrics timing",
     "context": "Couldn't change the lyrics timing",
-    "reference": "Services/PlayerService.qml:923",
+    "reference": "Services/PlayerService.qml:1105",
     "comment": "toast when the lyrics timing of a track can't be changed"
   },
   {
@@ -1742,7 +1742,7 @@
   {
     "term": "Couldn't change the volume",
     "context": "Couldn't change the volume",
-    "reference": "Services/PlayerService.qml:239, Services/PlayerService.qml:723",
+    "reference": "Services/PlayerService.qml:329, Services/PlayerService.qml:896",
     "comment": "toast when the volume or mute command fails"
   },
   {
@@ -1772,7 +1772,7 @@
   {
     "term": "Couldn't clear the queue",
     "context": "Couldn't clear the queue",
-    "reference": "Services/PlayerService.qml:527",
+    "reference": "Services/PlayerService.qml:704",
     "comment": "toast when clearing the play queue fails"
   },
   {
@@ -1790,7 +1790,7 @@
   {
     "term": "Couldn't continue the queue",
     "context": "Couldn't continue the queue",
-    "reference": "Services/PlayerService.qml:267",
+    "reference": "Services/PlayerService.qml:357",
     "comment": "toast when the daemon refuses to keep filling the queue"
   },
   {
@@ -1868,7 +1868,7 @@
   {
     "term": "Couldn't list the lyrics sources",
     "context": "Couldn't list the lyrics sources",
-    "reference": "Services/PlayerService.qml:891",
+    "reference": "Services/PlayerService.qml:1073",
     "comment": "toast when the lyrics sources can't be read"
   },
   {
@@ -1928,13 +1928,13 @@
   {
     "term": "Couldn't load the tracks",
     "context": "Couldn't load the tracks",
-    "reference": "Modules/ArtistSongsPage.qml:98, Modules/ArtistSongsPage.qml:218, Services/OnlineCatalogService.qml:184",
+    "reference": "Modules/ArtistSongsPage.qml:98, Modules/ArtistSongsPage.qml:218, Services/OnlineCatalogService.qml:184, Services/PlayerService.qml:570",
     "comment": "toast when the tracks of an album or playlist can't be loaded"
   },
   {
     "term": "Couldn't move the track",
     "context": "Couldn't move the track",
-    "reference": "Services/PlayerService.qml:499",
+    "reference": "Services/PlayerService.qml:676",
     "comment": "toast when moving a queue entry fails"
   },
   {
@@ -2018,7 +2018,7 @@
   {
     "term": "Couldn't remove from the queue",
     "context": "Couldn't remove from the queue",
-    "reference": "Services/PlayerService.qml:513",
+    "reference": "Services/PlayerService.qml:690",
     "comment": "toast when removing a queue entry fails"
   },
   {
@@ -2042,7 +2042,7 @@
   {
     "term": "Couldn't restore the queue order",
     "context": "Couldn't restore the queue order",
-    "reference": "Modules/Router.qml:557",
+    "reference": "Modules/Router.qml:558",
     "comment": "toast when undoing a queue removal can't put a track back in place"
   },
   {
@@ -2132,13 +2132,13 @@
   {
     "term": "Couldn't set the sleep timer",
     "context": "Couldn't set the sleep timer",
-    "reference": "Services/PlayerService.qml:629, Services/PlayerService.qml:635",
+    "reference": "Services/PlayerService.qml:805, Services/PlayerService.qml:811",
     "comment": "toast when setting the sleep timer fails"
   },
   {
     "term": "Couldn't set the stop point",
     "context": "Couldn't set the stop point",
-    "reference": "Services/PlayerService.qml:642",
+    "reference": "Services/PlayerService.qml:818",
     "comment": "toast when setting where playback stops fails"
   },
   {
@@ -2162,13 +2162,13 @@
   {
     "term": "Couldn't start playback",
     "context": "Couldn't start playback",
-    "reference": "Services/PlayerService.qml:166, Services/PlayerService.qml:177",
+    "reference": "Services/PlayerService.qml:162, Services/PlayerService.qml:259",
     "comment": "toast when the daemon refuses to play"
   },
   {
     "term": "Couldn't start the radio",
     "context": "Couldn't start the radio",
-    "reference": "Services/OnlineCatalogService.qml:384",
+    "reference": "Services/OnlineCatalogService.qml:385",
     "comment": "toast when a song's radio can't be played"
   },
   {
@@ -2192,13 +2192,13 @@
   {
     "term": "Couldn't turn off Continue playing",
     "context": "Couldn't turn off Continue playing",
-    "reference": "Services/PlayerService.qml:267",
+    "reference": "Services/PlayerService.qml:357",
     "comment": "toast when the daemon refuses to stop filling the queue"
   },
   {
     "term": "Couldn't use the audio output",
     "context": "Couldn't use the audio output",
-    "reference": "Services/PlayerService.qml:938",
+    "reference": "Services/PlayerService.qml:1120",
     "comment": "snackbar when playback pauses because the sound output failed"
   },
   {
@@ -2396,7 +2396,7 @@
   {
     "term": "Deleted \"%1\"",
     "context": "Deleted \"%1\"",
-    "reference": "Modules/Router.qml:571, Modules/Settings/DownloadedTracks.qml:156",
+    "reference": "Modules/Router.qml:572, Modules/Settings/DownloadedTracks.qml:156",
     "comment": "toast after deleting a playlist"
   },
   {
@@ -2882,7 +2882,7 @@
   {
     "term": "Favorite",
     "context": "Favorite",
-    "reference": "Common/UiConfig.qml:116, Common/UiConfig.qml:1327, Common/UiConfig.qml:1464, Modules/DetailsDialog.qml:76, Modules/FavoriteButton.qml:41",
+    "reference": "Common/UiConfig.qml:116, Common/UiConfig.qml:1327, Common/UiConfig.qml:1464, Modules/DetailsDialog.qml:76, Modules/FavoriteButton.qml:44",
     "comment": "view info line"
   },
   {
@@ -3506,7 +3506,7 @@
   {
     "term": "Instrumental",
     "context": "Instrumental",
-    "reference": "Modules/LyricsLine.qml:96, Services/PlayerService.qml:853",
+    "reference": "Modules/LyricsLine.qml:96, Services/PlayerService.qml:1035",
     "comment": "track has no lyrics because it is instrumental"
   },
   {
@@ -3968,7 +3968,7 @@
   {
     "term": "Lyrics unavailable",
     "context": "Lyrics unavailable",
-    "reference": "Services/PlayerService.qml:855",
+    "reference": "Services/PlayerService.qml:1037",
     "comment": "lyrics lookup failed"
   },
   {
@@ -4358,7 +4358,7 @@
   {
     "term": "No lyrics available",
     "context": "No lyrics available",
-    "reference": "Services/PlayerService.qml:857",
+    "reference": "Services/PlayerService.qml:1039",
     "comment": "lyrics lookup found nothing"
   },
   {
@@ -4484,7 +4484,7 @@
   {
     "term": "Not available yet",
     "context": "Not available yet",
-    "reference": "Services/PlayerService.qml:18",
+    "reference": "Services/PlayerService.qml:19",
     "comment": "reason shown on controls for features still missing in the daemon"
   },
   {
@@ -4898,7 +4898,7 @@
   {
     "term": "Paused because the output disconnected",
     "context": "Paused because the output disconnected",
-    "reference": "Services/PlayerService.qml:942",
+    "reference": "Services/PlayerService.qml:1124",
     "comment": "snackbar when the playing output goes away"
   },
   {
@@ -5048,7 +5048,7 @@
   {
     "term": "Playback stopped because of an error",
     "context": "Playback stopped because of an error",
-    "reference": "Services/PlayerService.qml:961",
+    "reference": "Services/PlayerService.qml:1143",
     "comment": "toast when the player itself fails"
   },
   {
@@ -5450,13 +5450,13 @@
   {
     "term": "Remove from favorites",
     "context": "Remove from favorites",
-    "reference": "Modules/FavoriteButton.qml:38, Modules/MediaMenu.qml:83, Modules/SelectionBar.qml:124, Modules/TrackMenu.qml:114",
+    "reference": "Modules/FavoriteButton.qml:41, Modules/MediaMenu.qml:83, Modules/SelectionBar.qml:124, Modules/TrackMenu.qml:114",
     "comment": "track menu action"
   },
   {
     "term": "Remove from favorites on %1",
     "context": "Remove from favorites on %1",
-    "reference": "Modules/FavoriteButton.qml:37",
+    "reference": "Modules/FavoriteButton.qml:40",
     "comment": "favorite button tooltip, %1 is the server library"
   },
   {
@@ -5510,13 +5510,13 @@
   {
     "term": "Removed from %1",
     "context": "Removed from %1",
-    "reference": "Modules/Router.qml:530",
+    "reference": "Modules/Router.qml:531",
     "comment": "toast after removing tracks from a playlist, %1 is the playlist"
   },
   {
     "term": "Removed from the queue",
     "context": "Removed from the queue",
-    "reference": "Modules/Router.qml:547",
+    "reference": "Modules/Router.qml:548",
     "comment": "toast after removing a track from the queue"
   },
   {
@@ -6506,25 +6506,25 @@
   {
     "term": "Skipped %1 that no longer exist",
     "context": "Skipped %1 that no longer exist",
-    "reference": "Services/PlayerService.qml:934",
+    "reference": "Services/PlayerService.qml:1116",
     "comment": "snackbar when tracks of a played list no longer exist, %1 is a track count"
   },
   {
     "term": "Skipped a track that couldn't play",
     "context": "Skipped a track that couldn't play",
-    "reference": "Services/PlayerService.qml:955",
+    "reference": "Services/PlayerService.qml:1137",
     "comment": "toast when one track fails to play and the queue moves on"
   },
   {
     "term": "Skipped tracks from %1 because it's unavailable",
     "context": "Skipped tracks from %1 because it's unavailable",
-    "reference": "Services/PlayerService.qml:959",
+    "reference": "Services/PlayerService.qml:1141",
     "comment": "snackbar when the queue passes over a library's tracks, %1 is the library"
   },
   {
     "term": "Skipped tracks that require mpv",
     "context": "Skipped tracks that require mpv",
-    "reference": "Services/PlayerService.qml:950",
+    "reference": "Services/PlayerService.qml:1132",
     "comment": "snackbar when the queue passes over tracks the built-in player can't play"
   },
   {
@@ -7126,6 +7126,12 @@
     "context": "This playlist belongs to another user on %1",
     "reference": "Services/CatalogService.qml:264",
     "comment": "why a server playlist cannot be edited, %1 is the server library"
+  },
+  {
+    "term": "This playlist is empty",
+    "context": "This playlist is empty",
+    "reference": "Services/PlayerService.qml:614",
+    "comment": "toast when playing a playlist with no tracks"
   },
   {
     "term": "This rule already exists.",

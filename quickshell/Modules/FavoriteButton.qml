@@ -29,7 +29,10 @@ DActionButton {
     iconName: pop.active ? "" : "favorite"
     iconFilled: favorite
     iconColor: favorite ? activeColor : inactiveColor
-    opacity: blocker === "" ? 1 : Theme.disabledOpacity
+    // the item a start shows while its track isn't known has no id to like
+    readonly property bool pending: item?.pending === true
+    enabled: !pending
+    opacity: pending ? 0 : blocker === "" ? 1 : Theme.disabledOpacity
     tooltipText: {
         if (blocker !== "")
             return blocker;

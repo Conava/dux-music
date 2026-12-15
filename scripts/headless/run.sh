@@ -1432,8 +1432,25 @@ cat >>"$W/tree/shell.qml" <<'Q'
             bar?.rated(stars);
             return bar !== null;
         }
+        // what the window shows as playing: the current track, loading, the queue's ids and index, the context
+        function pickState(): string {
+            return JSON.stringify({
+                "key": PlayerService.currentKey,
+                "title": PlayerService.current?.title ?? "",
+                "loading": PlayerService.loading,
+                "pending": PlayerService.current?.pending === true,
+                "state": PlayerService.playing ? "playing" : "other",
+                "position": PlayerService.livePosition(),
+                "queue": PlayerService.queue.map(t => t.library + ":" + t.id),
+                "index": PlayerService.queueIndex,
+                "context": PlayerService.playContext.type + ":" + (PlayerService.playContext.id ?? "")
+            });
+        }
         function playlistId(name: string): string {
             return PlaylistService.playlists.find(p => p.name === name)?.id ?? "";
+        }
+        function playPlaylist(id: string): void {
+            PlayerService.playPlaylist(id, false);
         }
         function loadPlaylist(id: string): void {
             PlaylistService.loadPlaylist(id);

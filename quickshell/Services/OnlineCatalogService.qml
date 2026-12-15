@@ -172,8 +172,8 @@ Singleton {
     }
 
     // then(tracks) with the tracks of a live album or playlist: its own when it holds them (a page's copy), else
-    // what its library answers. A failure toasts and skips then.
-    function itemTracks(kind, item, then) {
+    // what its library answers. A failure toasts and skips then; failed() runs after the toast.
+    function itemTracks(kind, item, then, failed) {
         const own = kind === "album" ? item.tracks : item.items;
         if ((own ?? []).length > 0) {
             then(own);
@@ -182,6 +182,7 @@ Singleton {
         const answer = reply => {
             if (reply.error) {
                 DaemonBridge.notice(I18n.tr("Couldn't load the tracks", "toast when the tracks of an album or playlist can't be loaded"));
+                failed?.();
                 return;
             }
             then((kind === "album" ? reply.tracks : reply.items) ?? []);

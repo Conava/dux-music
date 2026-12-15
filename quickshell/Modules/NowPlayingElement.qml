@@ -855,7 +855,7 @@ Loader {
                 case "addToPlaylist":
                 case "goToArtist":
                 case "details":
-                    return root.track !== null;
+                    return root.track !== null && root.track.pending !== true;
                 case "goToAlbum":
                     return (root.track?.albumId ?? "") !== "";
                 }

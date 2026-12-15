@@ -447,6 +447,7 @@ type Player struct {
 	passPause, passWait time.Duration
 	resolving           map[uint64]bool
 	loading             *load
+	publishedQueue      QueueSnapshot
 	idleTimer           <-chan time.Time
 	// deviceList is mpv's last audio-device-list, kept while mpv is down.
 	deviceList json.RawMessage
@@ -1338,6 +1339,8 @@ func (p *Player) loadCurrent(ctx context.Context, start float64, play bool) erro
 	l := &load{uid: it.UID, start: start, play: play, goesOn: !picked, done: make(chan error, 1), cancel: cancel}
 	p.loading = l
 	p.pos, p.dur = start, it.Track.Duration
+	// Clients show the new queue and its origin now, not once the stream is in.
+	p.publishQueue()
 	go func() {
 		defer cancel()
 		select {
@@ -1352,6 +1355,10 @@ func (p *Player) loadCurrent(ctx context.Context, start float64, play bool) erro
 	p.publishStatus()
 	return errLoading
 }
+
+// startPending says a play still waits for its stream: a skip meanwhile takes
+// its place and keeps its wish to play.
+func (p *Player) startPending() bool { return p.loading != nil && p.loading.play }
 
 // loadCurrentOrStop is loadCurrent for a current item that just changed: when
 // nothing can be loaded it stops, so the old track does not keep playing.
@@ -2128,7 +2135,7 @@ func (p *Player) Next(ctx context.Context) error {
 	var done chan error
 	err := p.doPlay(ctx, func(ctx context.Context) error {
 		if p.queue.Advance() {
-			return p.loadCurrentOrStop(ctx, false)
+			return p.loadCurrentOrStop(ctx, p.startPending())
 		}
 		if p.cfg.Continue == nil || p.queue.Len() == 0 {
 			return errors.New("end of queue")
@@ -2186,7 +2193,7 @@ func (p *Player) Previous(ctx context.Context) error {
 		if p.active && p.pos > previousThreshold || !p.queue.Back() {
 			return p.seek(ctx, p.startAt, false)
 		}
-		return p.loadCurrentOrStop(ctx, false)
+		return p.loadCurrentOrStop(ctx, p.startPending())
 	})
 }
 
@@ -2360,7 +2367,7 @@ func (p *Player) Remove(ctx context.Context, index int) error {
 		}
 		if wasCurrent && (p.active || p.loading != nil) {
 			if _, ok := p.queue.Current(); ok {
-				return p.loadCurrentOrStop(ctx, false)
+				return p.loadCurrentOrStop(ctx, p.startPending())
 			}
 			p.stop(ctx)
 		}
@@ -2399,7 +2406,7 @@ func (p *Player) DropLibrary(ctx context.Context, lib string) error {
 			// Show the drop before the next track resolves; a failed resolve must not hide it.
 			p.publishQueue()
 			p.publishStatus()
-			return p.loadCurrentOrStop(ctx, false)
+			return p.loadCurrentOrStop(ctx, p.startPending())
 		}
 		p.syncNext(ctx)
 		p.publishQueue()
@@ -2665,7 +2672,10 @@ func (p *Player) publishQueue() {
 		p.publishStatus()
 	}
 	p.noteSession()
-	p.cfg.Publish(TopicQueue, p.queueSnapshot())
+	if snap := p.queueSnapshot(); !reflect.DeepEqual(snap, p.publishedQueue) {
+		p.publishedQueue = snap
+		p.cfg.Publish(TopicQueue, snap)
+	}
 	p.markDirty()
 	p.maybeFeed()
 }

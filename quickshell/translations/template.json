@@ -8316,6 +8316,13 @@
     "comment": ""
   },
   {
+    "term": "This playlist is empty",
+    "translation": "",
+    "context": "toast when playing a playlist with no tracks",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "This rule already exists.",
     "translation": "",
     "context": "offline rule dialog, why save is disabled | save rule dialog, why add is disabled",

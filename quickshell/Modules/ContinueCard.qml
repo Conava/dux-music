@@ -224,7 +224,7 @@ Rectangle {
                 StyledText {
                     objectName: "continueFacts"
                     width: parent.width
-                    text: root.resuming ? I18n.tr("%1 · track %2 of %3 · %4 / %5", "continue listening facts: artist · position in queue · elapsed / total").arg(root.track?.artist ?? "").arg(PlayerService.queueIndex + 1).arg(PlayerService.queue.length).arg(Format.duration(PlayerService.position)).arg(Format.duration(PlayerService.duration)) : root.shuffleFacts
+                    text: root.resuming && root.track?.pending === true ? root.track.artist : root.resuming ? I18n.tr("%1 · track %2 of %3 · %4 / %5", "continue listening facts: artist · position in queue · elapsed / total").arg(root.track?.artist ?? "").arg(PlayerService.queueIndex + 1).arg(PlayerService.queue.length).arg(Format.duration(PlayerService.position)).arg(Format.duration(PlayerService.duration)) : root.shuffleFacts
                     font.pixelSize: Theme.fontSizeMedium
                     color: Theme.onPrimaryContainer
                     elide: Text.ElideRight
