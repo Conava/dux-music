@@ -13,7 +13,7 @@ A request counts as signed in when its Cookie header holds SAPISID=headless and 
 matching SAPISIDHASH. While PORTFILE's sibling file "refuse" exists, every call answers logged out (an expired
 session). While its sibling file "anonymous" exists, the library is one without an account: a request that carries any
 session (a SID or SAPISID cookie, or an Authorization header) is counted as "sessionInAnonymous" and answers 401. While
-its sibling file "hold" names part of a browse id or continuation token, those browses get no answer. The writes (likes, saved albums, subscriptions, playlist edits) change in-memory state, which
+its sibling file "nofollow" exists, the account follows no artists (an empty New from followed artists). While its sibling file "hold" names part of a browse id or continuation token, those browses get no answer. The writes (likes, saved albums, subscriptions, playlist edits) change in-memory state, which
 GET /state reports for scenarios (with a count per endpoint, per browse page that only a signed-in
 request may read, and per first page of an artist's songs playlist as "songs:<artist id>", and as "misreads" every
 browse that asked for a page with another kind's id). Filtered searches answer in pages of SEARCH_PAGE rows with continuation tokens. The player
@@ -92,6 +92,7 @@ REFUSE = ""
 MORE = ""
 ANONYMOUS = ""
 HOLD = ""
+NOFOLLOW = ""
 more_added = [False]
 tracks = {}  # video id -> dict
 albums = {}  # album id -> dict
@@ -752,7 +753,7 @@ def browse_page(body):
     if bid == "FEmusic_library_corpus_track_artists":
         return artists_page(library_artist_ids(), "MUSIC_PAGE_TYPE_ARTIST", "")
     if bid == "FEmusic_library_corpus_artists":
-        return artists_page(state["subscriptions"], "MUSIC_PAGE_TYPE_LIBRARY_ARTIST", "MPLA")
+        return artists_page([] if os.path.exists(NOFOLLOW) else state["subscriptions"], "MUSIC_PAGE_TYPE_LIBRARY_ARTIST", "MPLA")
     if bid == "FEmusic_liked_playlists":
         return playlists_page()
     if bid == "FEmusic_home":
@@ -1120,11 +1121,12 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(directory, portfile, cert, key):
-    global DIR, BASE, REFUSE, MORE, ANONYMOUS, HOLD, BLOCK
+    global DIR, BASE, REFUSE, MORE, ANONYMOUS, HOLD, BLOCK, NOFOLLOW
     DIR = directory
     REFUSE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "refuse")
     BLOCK = os.path.join(os.path.dirname(os.path.abspath(portfile)), "block")
     ANONYMOUS = os.path.join(os.path.dirname(os.path.abspath(portfile)), "anonymous")
+    NOFOLLOW = os.path.join(os.path.dirname(os.path.abspath(portfile)), "nofollow")
     HOLD = os.path.join(os.path.dirname(os.path.abspath(portfile)), "hold")
     MORE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "more")
     build_catalog()

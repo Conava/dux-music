@@ -1295,6 +1295,7 @@ Singleton {
                     root._removedLibraries[l.id] = true;
             root.libraries = list.map(l => Catalog.library(l, reloadAll ? null : root.library(l.id)));
             root.librariesLoaded = true;
+            SettingsData.pruneEmptyShelves(root.libraries.map(l => l.id));
             const now = root.libraries.filter(Catalog.browsable).map(l => l.id);
             for (const id of wasEnabled) {
                 if (!root.enabledLibrary(id))

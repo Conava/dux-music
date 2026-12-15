@@ -77,6 +77,39 @@ Singleton {
     property alias autoRailLabels: stateAdapter.autoRailLabels
     // the Library entry's last tab: "albums" | "artists" | "tracks" | "genres"
     property alias libraryTab: stateAdapter.libraryTab
+    // online Home shelves whose last complete answer was empty: {"libraryId\nshelfId": true}; they reserve no room at
+    // the next start. Only that fact is kept, no content.
+    property alias emptyShelves: stateAdapter.emptyShelves
+
+    function shelfKnownEmpty(library, shelf) {
+        return emptyShelves[library + "\n" + shelf] === true;
+    }
+
+    // a complete answer: empty or not; a failed one is not recorded
+    function setShelfEmpty(library, shelf, empty) {
+        if (shelfKnownEmpty(library, shelf) === empty)
+            return;
+        const next = Object.assign({}, emptyShelves);
+        if (empty)
+            next[library + "\n" + shelf] = true;
+        else
+            delete next[library + "\n" + shelf];
+        emptyShelves = next;
+    }
+
+    // forgets the shelves of libraries that no longer exist
+    function pruneEmptyShelves(libraryIds) {
+        const next = {};
+        let changed = false;
+        for (const key of Object.keys(emptyShelves)) {
+            if (libraryIds.indexOf(key.split("\n")[0]) >= 0)
+                next[key] = true;
+            else
+                changed = true;
+        }
+        if (changed)
+            emptyShelves = next;
+    }
 
     function flush() {
         if (stateDebounce.running) {
@@ -287,6 +320,7 @@ Singleton {
             property int statsDays: 7
             property bool autoRailLabels: false
             property string libraryTab: "albums"
+            property var emptyShelves: ({})
         }
     }
 }

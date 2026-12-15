@@ -687,6 +687,29 @@ cat >>"$W/tree/shell.qml" <<'Q'
             walk(shelf);
             return out.join("\n");
         }
+        // one line per home shelf that takes room: "ID Y HEIGHT waiting|filled", Y relative to the page
+        function shelfGeometry(): string {
+            const out = [];
+            const page = Router.pageScroll?.view.contentItem;
+            const walk = item => {
+                if (!item)
+                    return;
+                if (item.modelData?.type !== undefined && item.sourceComponent !== undefined) {
+                    const shelf = item.item;
+                    if (item.visible && shelf)
+                        out.push([item.modelData.id, Math.round(item.mapToItem(page, 0, 0).y), Math.round(item.height), shelf.waiting === true ? "waiting" : "filled"].join(" "));
+                    return;
+                }
+                for (const child of item.children)
+                    walk(child);
+            };
+            walk(page);
+            return out.join("\n");
+        }
+        // forgets what Home's online shelves were told, so the next ones wait for the service
+        function forgetHomeShelves(): void {
+            OnlineCatalogService._homeShelves = ({});
+        }
         // asks the daemon again for what the shelves of Home read from the play history
         function refreshStats(): void {
             StatsService._refreshStats();

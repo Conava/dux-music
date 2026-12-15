@@ -141,17 +141,47 @@ Column {
         return mixed ? UiConfig.pageOptions(kindAt(index) + "s", "").lineOptions ?? ({}) : lineOptions;
     }
 
+    // A recommendation or service shelf is there from the first frame, in its place and at its final size with
+    // quiet placeholders, while its answer is on its way. What the UI already knows of it shows at once and is
+    // updated in place; a shelf known to be empty, or one whose answer is empty or fails, takes no room.
+    property bool feedWaiting: false
+    readonly property bool waiting: mixed && feedWaiting && items.length === 0
+    // the content fades in after a wait
+    property real reveal: 1
+    // Discover is songs, a row of one line; the other shelves hold albums and playlists, rows of two
+    readonly property real waitRowHeight: service && (shelf.options.shelf ?? "") === "discover" ? PlayerMetrics.listRowHeight : PlayerMetrics.listRowTwoLineHeight
+
+    function arrive(entries) {
+        const fade = feedWaiting && entries.length > 0 && Theme.animationsEnabled;
+        if (fade)
+            reveal = 0;
+        feedItems = entries;
+        feedWaiting = false;
+        if (fade)
+            revealIn.restart();
+    }
+
+    function entriesOf(answer) {
+        return (answer?.items ?? []).map(i => ({
+                    "type": i.type,
+                    "item": i[i.type]
+                }));
+    }
+
     function loadFeed() {
         const library = source.id;
         const wanted = feed;
+        feedWaiting = !SettingsData.shelfKnownEmpty(library, "feed:" + wanted);
         OnlineCatalogService.recommendations(library, shelves => {
-            if (shelves.error !== undefined || root?.source.id !== library || root.feed !== wanted)
+            if (root?.source.id !== library || root.feed !== wanted)
                 return;
-            const found = shelves.find(s => s.id === wanted);
-            root.feedItems = (found?.items ?? []).map(i => ({
-                        "type": i.type,
-                        "item": i[i.type]
-                    }));
+            if (shelves.error !== undefined) {
+                root.feedWaiting = false;
+                return;
+            }
+            const entries = root.entriesOf(shelves.find(s => s.id === wanted));
+            SettingsData.setShelfEmpty(library, "feed:" + wanted, entries.length === 0);
+            root.arrive(entries);
             root.feedLoaded = true;
         });
     }
@@ -165,19 +195,42 @@ Column {
         const library = serviceLibrary;
         const wanted = shelf.options.shelf ?? "";
         feedItems = [];
+        feedWaiting = false;
         if (library === "")
             return;
+        // the last answer in this session, however old, until the new one is in
+        const known = OnlineCatalogService.knownHomeShelf(library, wanted);
+        if (known) {
+            feedItems = entriesOf(known);
+        } else {
+            // empty last time: no room until the answer says otherwise
+            feedWaiting = !SettingsData.shelfKnownEmpty(library, wanted);
+        }
         OnlineCatalogService.homeShelf(library, wanted, answer => {
-            if (!answer || answer.error !== undefined || root?.serviceLibrary !== library)
+            if (root?.serviceLibrary !== library)
                 return;
-            root.feedItems = (answer.items ?? []).map(i => ({
-                        "type": i.type,
-                        "item": i[i.type]
-                    }));
+            if (!answer || answer.error !== undefined) {
+                root.feedWaiting = false;
+                return;
+            }
+            const entries = root.entriesOf(answer);
+            SettingsData.setShelfEmpty(library, wanted, entries.length === 0);
+            root.arrive(entries);
         });
     }
 
     onServiceLibraryChanged: loadService()
+
+    NumberAnimation {
+        id: revealIn
+        target: root
+        property: "reveal"
+        from: 0
+        to: 1
+        duration: Theme.expressiveDurations.normal
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Theme.expressiveCurves.emphasizedDecel
+    }
 
     readonly property string layout: shelf.options.layout ?? "carousel"
     readonly property string size: shelf.options.size ?? "m"
@@ -352,7 +405,7 @@ Column {
 
     width: parent?.width ?? 0
     spacing: Theme.spacingS
-    readonly property bool hasContent: source.type === "continue" || items.length > 0
+    readonly property bool hasContent: source.type === "continue" || items.length > 0 || waiting
     visible: hasContent
     // albums arrive after the window opens and with every scan; new ones go in at random places, the rest keep theirs
     readonly property int albumsRevision: source.type === "randomAlbums" ? CatalogService.albumsRevision : 0
@@ -370,7 +423,9 @@ Column {
         title: root.source.type === "continue" && PlayerService.neverPlayed ? I18n.tr("Start playing", "setup welcome page button") : root.title
         seeAll: root.source.type === "continue" ? null : root.seeAll
         shuffleShown: root.shuffleable && root.items.length > (root.kind === "album" ? 0 : 1)
-        carousel: carouselList.used ? carouselList : leadList.used ? leadList : null
+        // the button comes with the answer on some shelves, so an online shelf keeps its room from the start
+        reserveShuffle: root.mixed
+        carousel: root.waiting ? null : carouselList.used ? carouselList : leadList.used ? leadList : null
         tileStep: leadList.used ? root.smallTileWidth + leadList.spacing : root.tileWidth + PlayerMetrics.tileInset * 2 + carouselList.spacing
         // on the library's own page the pill would only repeat the page title
         tagText: root.service && root.library === "" ? CatalogService.libraryName(root.serviceLibrary) : ""
@@ -393,10 +448,12 @@ Column {
         height: used ? root.tileWidth + PlayerMetrics.tileInset * 2 + root.captionHeight : 0
         spacing: Theme.spacingXS
         model: used ? root.carouselCount : 0
+        opacity: root.reveal
+        header: root.waiting ? carouselWait : null
 
         // ends the row where the user is looking
         footer: SeeAllTile {
-            visible: root.seeAll !== null
+            visible: root.seeAll !== null && !root.waiting
             width: visible ? root.tileWidth + PlayerMetrics.tileInset * 2 : 0
             height: carouselList.height
             target: root.seeAll
@@ -426,9 +483,11 @@ Column {
         model: used ? root.leadColumns : 0
         // each delegate holds tiles of its own, so there is nothing for a pool to hand on
         reuseItems: false
+        opacity: root.reveal
+        header: root.waiting ? leadWait : null
 
         footer: SeeAllTile {
-            visible: root.seeAll !== null
+            visible: root.seeAll !== null && !root.waiting
             width: visible ? root.smallTileWidth : 0
             height: leadList.height
             target: root.seeAll
@@ -476,7 +535,8 @@ Column {
         x: -PlayerMetrics.tileInset
         width: parent.width + PlayerMetrics.tileInset * 2
         readonly property bool used: root.layout === "grid" && root.source.type !== "continue"
-        visible: used
+        visible: used && !root.waiting
+        opacity: root.reveal
         readonly property CountWidth countWidth: CountWidth {
             item: flow
         }
@@ -507,7 +567,8 @@ Column {
     Row {
         id: listRow
         width: parent.width
-        visible: root.listed && root.source.type !== "continue"
+        visible: root.listed && root.source.type !== "continue" && !root.waiting
+        opacity: root.reveal
         spacing: Theme.spacingS
 
         // each column is its own connected group, filled top to bottom before the next
@@ -564,6 +625,130 @@ Column {
                                 lastInGroup: rowLoader.index === rows.count - 1
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    // Placeholders for a shelf that waits: the shapes of its tiles or rows at their real sizes, in a surface color, with no
+    // text and no motion.
+    component WaitArt: Rectangle {
+        radius: Theme.cornerRadiusL
+        color: Theme.chipSurface
+    }
+
+    Component {
+        id: carouselWait
+
+        Row {
+            spacing: carouselList.spacing
+
+            Repeater {
+                model: Math.ceil(carouselList.width / (root.tileWidth + PlayerMetrics.tileInset * 2 + Theme.spacingXS))
+
+                Item {
+                    width: root.tileWidth + PlayerMetrics.tileInset * 2
+                    height: carouselList.height
+
+                    WaitArt {
+                        x: PlayerMetrics.tileInset
+                        y: PlayerMetrics.tileInset
+                        width: root.tileWidth
+                        height: width
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: leadWait
+
+        Row {
+            spacing: leadList.spacing
+
+            Item {
+                width: root.leadWidth
+                height: leadList.height
+
+                WaitArt {
+                    x: PlayerMetrics.tileInset
+                    y: PlayerMetrics.tileInset
+                    width: root.leadWidth - PlayerMetrics.tileInset * 2
+                    height: width
+                }
+            }
+
+            Repeater {
+                model: Math.ceil(Math.max(0, leadList.width - root.leadWidth) / (root.smallTileWidth + Theme.spacingXS))
+
+                Column {
+                    spacing: Theme.spacingXS
+
+                    Repeater {
+                        model: 2
+
+                        Item {
+                            width: root.smallTileWidth
+                            height: root.smallTileWidth + PlayerMetrics.gridCaptionHeight
+
+                            WaitArt {
+                                x: PlayerMetrics.tileInset
+                                y: PlayerMetrics.tileInset
+                                width: PlayerMetrics.tileSizeS
+                                height: width
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Item {
+        id: gridWait
+        x: -PlayerMetrics.tileInset
+        width: parent.width + PlayerMetrics.tileInset * 2
+        visible: root.waiting && root.layout === "grid"
+        height: visible ? root.gridRows * (cellWidth + root.captionHeight) : 0
+        readonly property real cellWidth: width / flow.columns
+
+        Repeater {
+            model: gridWait.visible ? root.gridRows * flow.columns : 0
+
+            WaitArt {
+                required property int index
+                x: (index % flow.columns) * gridWait.cellWidth + PlayerMetrics.tileInset
+                y: Math.floor(index / flow.columns) * (gridWait.cellWidth + root.captionHeight) + PlayerMetrics.tileInset
+                width: gridWait.cellWidth - PlayerMetrics.tileInset * 2
+                height: width
+            }
+        }
+    }
+
+    Row {
+        id: listWait
+        width: parent.width
+        visible: root.waiting && root.listed
+        spacing: Theme.spacingS
+
+        Repeater {
+            model: listWait.visible ? root.listColumns : 0
+
+            Column {
+                id: waitColumn
+                width: (listWait.width - listWait.spacing * (root.listColumns - 1)) / root.listColumns
+                spacing: Theme.groupedListGap
+
+                Repeater {
+                    model: root.listLimit
+
+                    Rectangle {
+                        width: waitColumn.width
+                        height: root.waitRowHeight
+                        radius: Theme.cornerRadiusM
+                        color: Theme.chipSurface
                     }
                 }
             }

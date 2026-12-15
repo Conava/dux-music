@@ -300,6 +300,11 @@ Singleton {
     // callbacks of the request in flight by "library\nshelf"
     property var _homeShelving: ({})
 
+    // the last answer for a Home shelf this session, however old; null before the first
+    function knownHomeShelf(libraryId, shelfId) {
+        return _homeShelves[libraryId + "\n" + shelfId]?.shelf ?? null;
+    }
+
     // then({id, title, library, items: [{type, track|album|playlist|artist}]}) with one of Home's shelves for a
     // library's account; asks once while several shelves wait for the same answer.
     function homeShelf(libraryId, shelfId, then) {

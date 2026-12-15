@@ -13,6 +13,8 @@ Item {
     // [page, id]; null makes the title plain text
     property var seeAll: null
     property bool shuffleShown: false
+    // keeps the height the Shuffle button gives, before it shows
+    property bool reserveShuffle: false
     // a pill after the title that names where the shelf comes from; "" shows none
     property string tagText: ""
     property string tagIcon: ""
@@ -48,7 +50,7 @@ Item {
 
     x: -Theme.spacingS
     width: (parent?.width ?? 0) + Theme.spacingS * 2
-    height: Math.max(titleHeight, buttons.height)
+    height: Math.max(titleHeight, buttons.height, reserveShuffle ? Theme.buttonHeightS : 0)
 
     NumberAnimation {
         id: slide
