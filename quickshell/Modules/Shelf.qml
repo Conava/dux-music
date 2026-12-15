@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 import "../Services/Catalog.js" as Catalog
 
 // One shelf of Home or a library page: a source of items shown as a carousel row, a grid, a list, a ranked list or a

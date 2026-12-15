@@ -62,7 +62,7 @@
   {
     "term": "%1 (copy)",
     "context": "%1 (copy)",
-    "reference": "Modules/BrowsePage.qml:603, Services/PlaylistService.qml:190",
+    "reference": "Modules/BrowsePage.qml:606, Services/PlaylistService.qml:190",
     "comment": "name of a duplicated custom page | name of a duplicated playlist"
   },
   {
@@ -266,7 +266,7 @@
   {
     "term": "%1 of %2",
     "context": "%1 of %2",
-    "reference": "Modules/BrowsePage.qml:520, Modules/Settings/DownloadsSettings.qml:111, Modules/Settings/DownloadsSettings.qml:196, Modules/Settings/DownloadsSettings.qml:408, Modules/Setup/PagesStep.qml:201",
+    "reference": "Modules/BrowsePage.qml:523, Modules/Settings/DownloadsSettings.qml:111, Modules/Settings/DownloadsSettings.qml:196, Modules/Settings/DownloadsSettings.qml:408, Modules/Setup/PagesStep.qml:201",
     "comment": "browse page count on a filtered page, %2 is the whole count with its noun: 312 of 1105 tracks | offline rule progress: cached of all, %2 is a track count | setup: how many pages are on of the most that can be | storage usage: used of limit"
   },
   {
@@ -392,7 +392,7 @@
   {
     "term": "%1, loading more…",
     "context": "%1, loading more…",
-    "reference": "Modules/BrowsePage.qml:521",
+    "reference": "Modules/BrowsePage.qml:524",
     "comment": "browse page item count while tracks still load"
   },
   {
@@ -644,7 +644,7 @@
   {
     "term": "Add a music folder or server.",
     "context": "Add a music folder or server.",
-    "reference": "Modules/BrowsePage.qml:703, Modules/ContinueCard.qml:42, Modules/HomePage.qml:197",
+    "reference": "Modules/BrowsePage.qml:706, Modules/ContinueCard.qml:42, Modules/HomePage.qml:197",
     "comment": "home empty state when no library is set up"
   },
   {
@@ -698,7 +698,7 @@
   {
     "term": "Add library",
     "context": "Add library",
-    "reference": "Modules/BrowsePage.qml:713, Modules/HomePage.qml:198, Modules/Settings/LibrariesSettings.qml:144, Modules/Settings/LibraryDialog.qml:278",
+    "reference": "Modules/BrowsePage.qml:716, Modules/HomePage.qml:198, Modules/Settings/LibrariesSettings.qml:144, Modules/Settings/LibraryDialog.qml:278",
     "comment": "libraries settings primary action"
   },
   {
@@ -782,7 +782,7 @@
   {
     "term": "Add to home",
     "context": "Add to home",
-    "reference": "Common/UiConfig.qml:1487, Modules/BrowsePage.qml:551",
+    "reference": "Common/UiConfig.qml:1487, Modules/BrowsePage.qml:554",
     "comment": "page header action adding a home shelf"
   },
   {
@@ -998,7 +998,7 @@
   {
     "term": "Already on home",
     "context": "Already on home",
-    "reference": "Modules/BrowsePage.qml:551, Modules/MediaMenu.qml:104",
+    "reference": "Modules/BrowsePage.qml:554, Modules/MediaMenu.qml:104",
     "comment": "an item that is already a home shelf"
   },
   {
@@ -1190,7 +1190,7 @@
   {
     "term": "Available when Palette is %1.",
     "context": "Available when Palette is %1.",
-    "reference": "Modules/Settings/PaletteRows.qml:23",
+    "reference": "Modules/Settings/PaletteRows.qml:22",
     "comment": "why an appearance setting is hidden, %1 is a palette option"
   },
   {
@@ -1244,7 +1244,7 @@
   {
     "term": "Base color",
     "context": "Base color",
-    "reference": "Modules/Settings/PaletteRows.qml:60",
+    "reference": "Modules/Settings/PaletteRows.qml:59",
     "comment": "appearance setting"
   },
   {
@@ -1532,7 +1532,7 @@
   {
     "term": "Clear filters",
     "context": "Clear filters",
-    "reference": "Modules/BrowsePage.qml:712",
+    "reference": "Modules/BrowsePage.qml:715",
     "comment": "browse empty state action"
   },
   {
@@ -1580,7 +1580,7 @@
   {
     "term": "Collection tiles",
     "context": "Collection tiles",
-    "reference": "Modules/BrowsePage.qml:629",
+    "reference": "Modules/BrowsePage.qml:632",
     "comment": "page edit mode: Favorites, Most played, History and Downloads as tiles above the playlists"
   },
   {
@@ -2354,7 +2354,7 @@
   {
     "term": "Custom theme",
     "context": "Custom theme",
-    "reference": "Modules/Settings/AppearanceSettings.qml:116, Modules/Settings/PaletteRows.qml:29",
+    "reference": "Modules/Settings/AppearanceSettings.qml:116, Modules/Settings/PaletteRows.qml:28",
     "comment": "color scheme option"
   },
   {
@@ -2588,7 +2588,7 @@
   {
     "term": "Downloads",
     "context": "Downloads",
-    "reference": "Modules/BrowsePage.qml:665, Modules/Settings/LibraryPage.qml:334, Modules/Settings/SettingsTabs.qml:22",
+    "reference": "Modules/BrowsePage.qml:668, Modules/Settings/LibraryPage.qml:334, Modules/Settings/SettingsTabs.qml:22",
     "comment": "the offline downloads: page, settings tab"
   },
   {
@@ -2960,7 +2960,7 @@
   {
     "term": "File (.m3u, .m3u8 or .pls)",
     "context": "File (.m3u, .m3u8 or .pls)",
-    "reference": "Modules/BrowsePage.qml:531",
+    "reference": "Modules/BrowsePage.qml:534",
     "comment": "playlist import path field"
   },
   {
@@ -3188,7 +3188,7 @@
   {
     "term": "From a color",
     "context": "From a color",
-    "reference": "Modules/Settings/PaletteRows.qml:29, Modules/Settings/PaletteRows.qml:29, Modules/Settings/PaletteRows.qml:59",
+    "reference": "Modules/Settings/PaletteRows.qml:28, Modules/Settings/PaletteRows.qml:28, Modules/Settings/PaletteRows.qml:58",
     "comment": "color scheme option"
   },
   {
@@ -3314,7 +3314,7 @@
   {
     "term": "Group by location",
     "context": "Group by location",
-    "reference": "Modules/BrowsePage.qml:620",
+    "reference": "Modules/BrowsePage.qml:623",
     "comment": "page edit mode: playlists under On this device and On <server>"
   },
   {
@@ -3350,7 +3350,7 @@
   {
     "term": "Hex color",
     "context": "Hex color",
-    "reference": "Modules/Settings/PaletteRows.qml:75",
+    "reference": "Modules/Settings/PaletteRows.qml:74",
     "comment": "appearance seed color field"
   },
   {
@@ -3458,7 +3458,7 @@
   {
     "term": "Import",
     "context": "Import",
-    "reference": "Modules/BrowsePage.qml:527, Modules/BrowsePage.qml:531, Modules/Settings/LibraryDialog.qml:570, Modules/Settings/LibraryServerDialog.qml:119",
+    "reference": "Modules/BrowsePage.qml:530, Modules/BrowsePage.qml:534, Modules/Settings/LibraryDialog.qml:570, Modules/Settings/LibraryServerDialog.qml:119",
     "comment": "button that imports a file | button that imports a file or text"
   },
   {
@@ -3470,7 +3470,7 @@
   {
     "term": "Import playlist",
     "context": "Import playlist",
-    "reference": "Modules/BrowsePage.qml:531",
+    "reference": "Modules/BrowsePage.qml:534",
     "comment": "playlists page action"
   },
   {
@@ -3872,7 +3872,7 @@
   {
     "term": "Light and dark palettes are generated from this color.",
     "context": "Light and dark palettes are generated from this color.",
-    "reference": "Modules/Settings/PaletteRows.qml:62",
+    "reference": "Modules/Settings/PaletteRows.qml:61",
     "comment": "appearance setting description"
   },
   {
@@ -4118,7 +4118,7 @@
   {
     "term": "More",
     "context": "More",
-    "reference": "Common/UiConfig.qml:1501, Modules/AlbumPage.qml:209, Modules/ArtistPage.qml:573, Modules/MediaTile.qml:222, Modules/NowPlayingZone.qml:484, Modules/PlaylistPage.qml:193, Modules/QueueList.qml:400, Modules/RowEnd.qml:390",
+    "reference": "Common/UiConfig.qml:1501, Modules/AlbumPage.qml:209, Modules/ArtistPage.qml:573, Modules/MediaTile.qml:226, Modules/NowPlayingZone.qml:484, Modules/PlaylistPage.qml:193, Modules/QueueList.qml:400, Modules/RowEnd.qml:390",
     "comment": "track row menu button"
   },
   {
@@ -4304,7 +4304,7 @@
   {
     "term": "New playlist",
     "context": "New playlist",
-    "reference": "Modules/AddToPlaylistDialog.qml:89, Modules/BrowsePage.qml:988, Modules/NewPlaylistDialog.qml:49",
+    "reference": "Modules/AddToPlaylistDialog.qml:89, Modules/BrowsePage.qml:991, Modules/NewPlaylistDialog.qml:49",
     "comment": "action and dialog that create a playlist"
   },
   {
@@ -4388,7 +4388,7 @@
   {
     "term": "No favorites. Use the heart to add some.",
     "context": "No favorites. Use the heart to add some.",
-    "reference": "Modules/BrowsePage.qml:705",
+    "reference": "Modules/BrowsePage.qml:708",
     "comment": "favorites empty state"
   },
   {
@@ -4436,7 +4436,7 @@
   {
     "term": "No music",
     "context": "No music",
-    "reference": "Modules/BrowsePage.qml:696, Modules/HomePage.qml:196",
+    "reference": "Modules/BrowsePage.qml:699, Modules/HomePage.qml:196",
     "comment": "home empty state title when no library is set up"
   },
   {
@@ -4676,7 +4676,7 @@
   {
     "term": "Nothing matches these filters.",
     "context": "Nothing matches these filters.",
-    "reference": "Modules/BrowsePage.qml:701",
+    "reference": "Modules/BrowsePage.qml:704",
     "comment": "browse empty state"
   },
   {
@@ -4688,7 +4688,7 @@
   {
     "term": "Nothing played yet.",
     "context": "Nothing played yet.",
-    "reference": "Modules/BrowsePage.qml:707, Modules/HistoryPage.qml:94",
+    "reference": "Modules/BrowsePage.qml:710, Modules/HistoryPage.qml:94",
     "comment": "history and most played empty state"
   },
   {
@@ -4928,7 +4928,7 @@
   {
     "term": "Palette",
     "context": "Palette",
-    "reference": "Modules/Settings/PaletteRows.qml:27",
+    "reference": "Modules/Settings/PaletteRows.qml:26",
     "comment": "color source option"
   },
   {
@@ -5054,7 +5054,7 @@
   {
     "term": "Play %1",
     "context": "Play %1",
-    "reference": "Modules/MediaTile.qml:182, Modules/RowEnd.qml:334",
+    "reference": "Modules/MediaTile.qml:186, Modules/RowEnd.qml:334",
     "comment": "play button, %1 is the album or playlist"
   },
   {
@@ -5144,7 +5144,7 @@
   {
     "term": "Playing",
     "context": "Playing",
-    "reference": "Modules/MediaTile.qml:60, Modules/NowPlayingSide.qml:24",
+    "reference": "Modules/MediaTile.qml:63, Modules/NowPlayingSide.qml:24",
     "comment": "side panel view: cover art | tile state: the queue plays from this album or playlist"
   },
   {
@@ -5288,7 +5288,7 @@
   {
     "term": "Preset",
     "context": "Preset",
-    "reference": "Modules/Settings/PaletteRows.qml:29, Modules/Settings/PaletteRows.qml:29, Modules/Settings/PaletteRows.qml:41, Modules/Settings/PaletteRows.qml:42, Modules/Settings/PlaybackSettings.qml:138, Modules/Settings/ThemeCards.qml:106, Modules/Setup/PlaybackStep.qml:56",
+    "reference": "Modules/Settings/PaletteRows.qml:28, Modules/Settings/PaletteRows.qml:28, Modules/Settings/PaletteRows.qml:40, Modules/Settings/PaletteRows.qml:41, Modules/Settings/PlaybackSettings.qml:138, Modules/Settings/ThemeCards.qml:106, Modules/Setup/PlaybackStep.qml:56",
     "comment": "appearance setting | color scheme option | equalizer setting"
   },
   {
@@ -5636,7 +5636,7 @@
   {
     "term": "Rename page",
     "context": "Rename page",
-    "reference": "Modules/BrowsePage.qml:598, Modules/PageEditor.qml:771",
+    "reference": "Modules/BrowsePage.qml:601, Modules/PageEditor.qml:771",
     "comment": "custom page action"
   },
   {
@@ -5942,7 +5942,7 @@
   {
     "term": "Save",
     "context": "Save",
-    "reference": "Modules/BrowsePage.qml:598, Modules/MediaMenu.qml:242, Modules/Settings/LibraryPage.qml:131, Modules/Settings/LibraryServerDialog.qml:127, Modules/Settings/OfflineRuleDialog.qml:169, Modules/Settings/PagesSettings.qml:279, Modules/Settings/SaveRuleDialog.qml:109, Modules/TextPromptDialog.qml:11",
+    "reference": "Modules/BrowsePage.qml:601, Modules/MediaMenu.qml:242, Modules/Settings/LibraryPage.qml:131, Modules/Settings/LibraryServerDialog.qml:127, Modules/Settings/OfflineRuleDialog.qml:169, Modules/Settings/PagesSettings.qml:279, Modules/Settings/SaveRuleDialog.qml:109, Modules/TextPromptDialog.qml:11",
     "comment": "dialog confirm button | save rule dialog: which tracks the rule writes"
   },
   {
@@ -6428,7 +6428,7 @@
   {
     "term": "Shuffle all",
     "context": "Shuffle all",
-    "reference": "Modules/BrowsePage.qml:676, Modules/ContinueCard.qml:143, Modules/ContinueCard.qml:216, Modules/SpeedDialShelf.qml:70",
+    "reference": "Modules/BrowsePage.qml:679, Modules/ContinueCard.qml:143, Modules/ContinueCard.qml:216, Modules/SpeedDialShelf.qml:70",
     "comment": "speed dial tile that shuffles the whole library | tracks page action"
   },
   {
@@ -6758,7 +6758,7 @@
   {
     "term": "Start playing",
     "context": "Start playing",
-    "reference": "Modules/ContinueCard.qml:15, Modules/Setup/WelcomePage.qml:215, Modules/Shelf.qml:423",
+    "reference": "Modules/ContinueCard.qml:15, Modules/Setup/WelcomePage.qml:215, Modules/Shelf.qml:422",
     "comment": "setup welcome page button"
   },
   {
@@ -7508,7 +7508,7 @@
   {
     "term": "Uses Dux Shell colors by default.",
     "context": "Uses Dux Shell colors by default.",
-    "reference": "Modules/Settings/PaletteRows.qml:30",
+    "reference": "Modules/Settings/PaletteRows.qml:29",
     "comment": "appearance palette fallback note"
   },
   {

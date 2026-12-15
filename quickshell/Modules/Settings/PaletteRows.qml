@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // The palette choice and the rows of the chosen palette. Rows added where it is used join the same group.
 SettingsGroup {

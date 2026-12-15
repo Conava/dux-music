@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // A titled carousel of tiles; entries are [{type, item}] of mixed kinds. Search shows it under the local results, Explore for its charts.
 Column {
