@@ -32,7 +32,7 @@ type sessionSource struct {
 
 func (s *sessionSource) Session() source.SessionSpec {
 	return source.SessionSpec{SignInURL: "https://music.example.com/signin?x=1", Domains: []string{"example.com"},
-		Required: []string{"SID", "SAPISID"}, DefaultName: "Fake Music"}
+		Required: []string{"SID", "SAPISID"}, DefaultName: "Fake Music", Anonymous: true}
 }
 
 func (s *sessionSource) Ping(context.Context) (source.ServerInfo, error) {
@@ -130,7 +130,7 @@ func TestSessionSignInKeepsCookiesInTheDaemon(t *testing.T) {
 	}
 
 	kinds := result[[]map[string]any](t, do("libraries.sessionKinds", nil))
-	assert.Equal(t, []map[string]any{{"kind": "fake", "signInUrl": "https://music.example.com/signin?x=1", "defaultName": "Fake Music", "single": false}}, kinds)
+	assert.Equal(t, []map[string]any{{"kind": "fake", "signInUrl": "https://music.example.com/signin?x=1", "defaultName": "Fake Music", "single": false, "anonymous": true}}, kinds)
 
 	profiles := result[[]map[string]any](t, do("libraries.browserSessions", map[string]any{"kind": "fake"}))
 	require.Len(t, profiles, 2)
@@ -176,6 +176,41 @@ func TestSessionSignInKeepsCookiesInTheDaemon(t *testing.T) {
 		assert.NotContains(t, line, "secret-1", "no reply carries a cookie")
 		assert.NotContains(t, line, "secret-2", "no reply carries a cookie")
 	}
+}
+
+// A library added without an account holds no session, keeps its hearts in the
+// app, and is signed in later with a ticket: the same library, no anonymous.
+func TestAddWithoutAnAccountThenSignIn(t *testing.T) {
+	rig := newSignInRig(t)
+
+	added := result[source.Library](t, call(t, rig.r, "libraries.add", map[string]any{"kind": "fake", "name": "", "anonymous": true}))
+	assert.Equal(t, "Fake Music", added.Name)
+	assert.Equal(t, true, added.Config["anonymous"])
+	assert.Equal(t, "https://music.example.com", added.Config["url"])
+	assert.Equal(t, false, added.Config["syncFavorites"])
+	assert.NotContains(t, added.Config, "username")
+	assert.Empty(t, rig.secrets.m[added.ID], "no session is stored")
+
+	imp := result[map[string]string](t, call(t, rig.r, "libraries.importSession", map[string]any{"kind": "fake", "cookies": "SID=sid-3; SAPISID=sapi-3"}))
+	updated := result[source.Library](t, call(t, rig.r, "libraries.update", map[string]any{"library": added.ID, "session": imp["ticket"]}))
+	assert.Equal(t, added.ID, updated.ID)
+	assert.NotContains(t, updated.Config, "anonymous")
+	assert.Equal(t, "@id-3", updated.Config["username"])
+	assert.Equal(t, false, updated.Config["syncFavorites"], "the hearts stay in the app")
+	assert.Contains(t, rig.secrets.m[added.ID][source.SecretCookies], "SID=sid-3")
+}
+
+func TestAddWithoutAnAccountRefusals(t *testing.T) {
+	rig := newSignInRig(t)
+	imp := result[map[string]string](t, call(t, rig.r, "libraries.importSession", map[string]any{"kind": "fake", "cookies": "SID=sid-3; SAPISID=sapi-3"}))
+
+	both := call(t, rig.r, "libraries.add", map[string]any{"kind": "fake", "name": "x", "anonymous": true, "session": imp["ticket"]})
+	assert.NotEmpty(t, both.Error, "a session and no account at once")
+	withPassword := call(t, rig.r, "libraries.add", map[string]any{"kind": "fake", "name": "x", "anonymous": true, "password": "pw"})
+	assert.NotEmpty(t, withPassword.Error, "no keyring entry for a library without an account")
+	signedOut := call(t, rig.r, "libraries.add", map[string]any{"kind": "fake", "name": "x", "anonymous": "yes"})
+	assert.NotEmpty(t, signedOut.Error, "anonymous is true or false")
+	assert.Empty(t, result[[]library.Info](t, call(t, rig.r, "libraries.list", nil)), "nothing was added")
 }
 
 func TestImportSessionRefusals(t *testing.T) {

@@ -526,6 +526,8 @@ function library(l, old) {
         "subfolders": config.subfolders !== false,
         "url": config.url ?? "",
         "user": config.account || (config.username ?? ""),
+        // a session library used without an account
+        "anonymous": config.anonymous === true,
         "auth": config.auth ?? "",
         "capabilities": l.capabilities ?? [],
         "noticeCodes": l.noticeCodes ?? [],

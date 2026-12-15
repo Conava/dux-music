@@ -54,9 +54,10 @@ type rawFormat struct {
 
 type playerResponse struct {
 	Playability struct {
-		Status      string `json:"status"`
-		Reason      string `json:"reason"`
-		ErrorScreen struct {
+		Status        string `json:"status"`
+		Reason        string `json:"reason"`
+		LegacyAgeGate *num   `json:"desktopLegacyAgeGateReason"`
+		ErrorScreen   struct {
 			Renderer struct {
 				Reason struct {
 					SimpleText string `json:"simpleText"`
@@ -168,6 +169,9 @@ func checkPlayability(pr *playerResponse) error {
 		reason = p.ErrorScreen.Renderer.Reason.SimpleText
 	}
 	lower := strings.ToLower(reason)
+	if ageGated(p.Status, lower, p.LegacyAgeGate != nil) {
+		return fmt.Errorf("%w: %s", source.ErrAgeRestricted, shorten(reason))
+	}
 	unavailable := p.Status == "ERROR" || p.Status == "LIVE_STREAM_OFFLINE"
 	for _, w := range unavailableWords {
 		if (p.Status == "UNPLAYABLE" || p.Status == "LOGIN_REQUIRED") && strings.Contains(lower, w) {
@@ -181,6 +185,19 @@ func checkPlayability(pr *playerResponse) error {
 		return fmt.Errorf("%w: sign-in requested", errBlocked)
 	}
 	return fmt.Errorf("the video can't be played (%s)", shorten(p.Status))
+}
+
+// ageGated is an anonymous session refused for the viewer's age. The player
+// is asked in English, so the reason can be matched. No anonymous client
+// gets past it, yt-dlp included.
+func ageGated(status, lowerReason string, legacyGate bool) bool {
+	switch status {
+	case "AGE_CHECK_REQUIRED", "AGE_VERIFICATION_REQUIRED":
+		return true
+	case "LOGIN_REQUIRED":
+		return legacyGate || strings.Contains(lowerReason, "confirm your age")
+	}
+	return false
 }
 
 func shorten(s string) string {

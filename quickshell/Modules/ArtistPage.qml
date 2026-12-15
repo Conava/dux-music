@@ -657,7 +657,7 @@ Item {
                             readonly property bool subscribed: root.artist?.favorite === true
                             readonly property string subscribeText: I18n.tr("Subscribe", "button that follows an artist on the service")
                             readonly property string subscribedText: I18n.tr("Subscribed", "button state: the artist is followed on the service")
-                            readonly property string blocker: PlayerService.whyNot("favorite", root.artist)
+                            readonly property string blocker: PlayerService.whyNot("subscribe", root.artist)
                             visible: root.liveOnly
                             buttonHeight: playButtons.buttonHeight
                             variant: subscribed ? "tonal" : "outlined"

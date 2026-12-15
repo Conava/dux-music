@@ -363,6 +363,43 @@ func TestSessionKindsListOnlySessionSources(t *testing.T) {
 	assert.False(t, ok)
 }
 
+type anonymousKindSource struct{ fakeServer }
+
+func (anonymousKindSource) Session() source.SessionSpec {
+	return source.SessionSpec{SignInURL: "https://music.example.com", DefaultName: "Music", Anonymous: true}
+}
+
+// Only a kind that says so can be added without an account, and its hearts
+// then stay in the app.
+func TestWithoutAnAccountNeedsAKindThatAllowsIt(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { store.Close() })
+	m := NewManager(store, source.Registry{
+		"open": func(l source.Library, _ source.Env) (source.Source, error) {
+			return &anonymousKindSource{fakeServer{lib: l}}, nil
+		},
+		"strict": func(l source.Library, _ source.Env) (source.Source, error) {
+			return &sessionKindSource{fakeServer{lib: l}}, nil
+		},
+		"plain": func(l source.Library, _ source.Env) (source.Source, error) { return &fakeServer{lib: l}, nil },
+	}, source.Env{Secrets: &memSecrets{}})
+	t.Cleanup(m.Close)
+	config := func() map[string]any { return map[string]any{source.ConfigAnonymous: true} }
+
+	for _, kind := range []string{"strict", "plain"} {
+		_, err = m.Add(ctx, kind, "Music", config(), nil)
+		assert.Error(t, err, kind)
+	}
+	assert.Zero(t, libraryCount(t, store))
+
+	lib, err := m.Add(ctx, "open", "Music", config(), nil)
+	require.NoError(t, err)
+	assert.Equal(t, false, lib.Config[source.ConfigSyncFavorites])
+	assert.False(t, m.SyncFavorites(lib.ID))
+}
+
 type singleKindSource struct{ fakeServer }
 
 func (singleKindSource) Session() source.SessionSpec {

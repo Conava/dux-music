@@ -619,6 +619,13 @@ func (m *Manager) AddWithID(ctx context.Context, id, kind, name string, config m
 	if err := m.checkSingleLibrary(ctx, kind); err != nil {
 		return source.Library{}, err
 	}
+	if anonymous, _ := config[source.ConfigAnonymous].(bool); anonymous {
+		if spec, ok := m.SessionSpec(kind); !ok || !spec.Anonymous {
+			return source.Library{}, fmt.Errorf("%s can't be used without an account", kind)
+		}
+		// There is no service to take the hearts.
+		config = withSyncFavorites(config, false)
+	}
 	name = source.Clean(name)
 	if address, ok := config["url"].(string); ok {
 		config = maps.Clone(config)
@@ -1413,7 +1420,9 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 			log.Warnf("library %s: can't forget the old server's downloads: %v", lib.Name, err)
 		}
 	}
-	if catalog && (otherServer(oldURL, newURL) || !strings.EqualFold(oldUser, newUser)) {
+	// A library that had no account has nothing of another account to forget.
+	wasAnonymous, _ := before[source.ConfigAnonymous].(bool)
+	if catalog && (otherServer(oldURL, newURL) || !wasAnonymous && !strings.EqualFold(oldUser, newUser)) {
 		m.stopWalk(ctx, id)
 		if err := m.store.ClearCatalog(ctx, id); err != nil {
 			log.Warnf("library %s: can't forget the old server's catalog: %v", lib.Name, err)

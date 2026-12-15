@@ -11,7 +11,8 @@ import qs.Widgets
 // A session library's Log in step: copy the session of a signed-in browser profile, sign in through the browser that
 // opens links (at once when it already holds a session, else on its sign-in page), or paste cookies. The import
 // answers with a ticket that the host's Add or Save sends to the daemon. The host draws the footer: Back and Cancel,
-// Import on the paste step, Add or Save once signed in.
+// Import on the paste step, Add or Save once signed in. A new library of a kind that works without an account also
+// offers that, as a row of its own that the host answers.
 Column {
     id: root
 
@@ -55,6 +56,8 @@ Column {
     readonly property bool canImport: step === "paste" && !busy
     readonly property string signInUrl: OnlineCatalogService.sessionKinds.find(k => k.kind === kind)?.signInUrl ?? ""
     readonly property bool signInExpired: libraryId !== "" && PlayerService.library(libraryId)?.errorCode === "signInExpired"
+    // a library without an account signs in through the same rows, so it is only offered for a new one
+    readonly property bool offersWithoutAccount: libraryId === "" && OnlineCatalogService.sessionKinds.find(k => k.kind === kind)?.anonymous === true
     readonly property var signedSessions: sessions.filter(s => s.signedIn)
     readonly property string title: {
         switch (step) {
@@ -69,6 +72,7 @@ Column {
     // the field was typed in or an import changed the ticket
     signal edited
     signal signedIn
+    signal withoutAccount
 
     // Every exit comes through here: the pasted text, the ticket and any reply still on its way are dropped.
     function reset() {
@@ -462,6 +466,21 @@ Column {
             spinning: root.importing === "paste"
             title: I18n.tr("Paste cookies", "add library dialog action that shows a field for pasted cookies")
             onClicked: root.pasteCookies()
+        }
+    }
+
+    SettingsGroup {
+        visible: root.step === "options" && root.offersWithoutAccount
+
+        OptionRow {
+            objectName: "withoutAccount"
+            badgeIcon: "person_off"
+            enabled: !root.busy
+            title: I18n.tr("Without account", "sign-in option that adds the library without signing in")
+            onClicked: {
+                root.stopWatching();
+                root.withoutAccount();
+            }
         }
     }
 

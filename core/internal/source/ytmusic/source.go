@@ -64,7 +64,8 @@ type formatResolver interface {
 	Loudness(videoID string) (float64, bool)
 }
 
-// Source is one signed-in YouTube Music account.
+// Source is one signed-in YouTube Music account. A library used without an
+// account is an anonymous, which has only the parts that need none.
 type Source struct {
 	*writer
 	*discovery
@@ -113,18 +114,28 @@ var (
 	_ source.PlaylistDeleter   = (*Source)(nil)
 	_ source.PlaylistReorderer = (*Source)(nil)
 	_ source.Favorites         = (*Source)(nil)
+	_ source.CapabilityFilter  = (*Source)(nil)
 )
 
 // Factory builds a library. It needs neither config nor secrets, so the
 // manager can build one to read the sign-in spec; without a session every
 // call that needs the account fails with source.ErrSignInNeeded.
 func Factory(lib source.Library, env source.Env) (source.Source, error) {
-	return build(lib, env, innertube.BaseFromEnv())
+	s, err := build(lib, env, innertube.BaseFromEnv())
+	if err != nil {
+		return nil, err
+	}
+	if isAnonymous(lib) {
+		return newAnonymous(s), nil
+	}
+	return s, nil
 }
 
 func build(lib source.Library, env source.Env, base string) (*Source, error) {
+	// Without an account the stored session, if any, stays unread and unused.
+	anonymous := isAnonymous(lib)
 	var cookies string
-	if env.Secrets != nil {
+	if env.Secrets != nil && !anonymous {
 		v, err := env.Secrets.Get(lib.ID, source.SecretCookies)
 		if err != nil && !errors.Is(err, source.ErrNoSecret) {
 			return nil, fmt.Errorf("sign-in for %s: %w", lib.Name, err)
@@ -132,7 +143,7 @@ func build(lib source.Library, env source.Env, base string) (*Source, error) {
 		cookies = v
 	}
 	opts := innertube.Options{Cookies: cookies, Lang: systemLanguage(), Base: base}
-	if env.Secrets != nil {
+	if env.Secrets != nil && !anonymous {
 		opts.OnCookies = func(header string) {
 			if err := env.Secrets.Set(lib.ID, source.SecretCookies, header); err != nil {
 				log.Warnf("library %s: keep the refreshed session: %v", lib.Name, err)
@@ -165,11 +176,12 @@ func build(lib source.Library, env source.Env, base string) (*Source, error) {
 	}
 	s.covers = &http.Client{Timeout: source.CallTimeout, CheckRedirect: s.coverRedirect}
 	// A harness base replaces YouTube, so a real yt-dlp must stay out of it.
-	var ytdlp string
+	var ytdlp, deno string
 	if base == "" {
 		ytdlp, _ = exec.LookPath("yt-dlp")
+		deno, _ = exec.LookPath("deno")
 	}
-	resolver := stream.New(stream.Options{Base: base, YtDlp: ytdlp})
+	resolver := stream.New(stream.Options{Base: base, YtDlp: ytdlp, JSRuntime: deno, Session: client.CookieHeader})
 	s.streams, s.formats = stream.NewProxy(resolver), resolver
 	s.writer = newWriter(client, s.remember)
 	s.writer.library = lib.ID
@@ -199,6 +211,11 @@ func (s *Source) Library() source.Library { return s.lib }
 // Close stops the stream proxy.
 func (s *Source) Close() error { return s.streams.Close() }
 
+// FilterCapabilities adds subscribe: the account can follow artists.
+func (s *Source) FilterCapabilities(caps []string) []string {
+	return append(caps, source.CapSubscribe)
+}
+
 // Session is how the user signs in: the browser's YouTube cookies.
 func (s *Source) Session() source.SessionSpec {
 	return source.SessionSpec{
@@ -207,6 +224,7 @@ func (s *Source) Session() source.SessionSpec {
 		Required:      []string{"SAPISID"},
 		DefaultName:   serverType,
 		SingleLibrary: true,
+		Anonymous:     true,
 	}
 }
 

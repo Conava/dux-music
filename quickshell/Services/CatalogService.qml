@@ -142,10 +142,10 @@ Singleton {
         return albums.find(a => a.id === k) ?? null;
     }
 
-    // true once the albums of the id's library are in and none matches
+    // true once the albums of the id's library are in and none matches; a library that only has an online catalog keeps none
     function albumMissing(id) {
         const lib = id.split(":")[0];
-        return librariesLoaded && !album(id) && (!enabledLibrary(lib) || albumLibraries[lib] === true);
+        return librariesLoaded && !album(id) && (!enabledLibrary(lib) || albumLibraries[lib] === true || !hasCapability(lib, "browse") && hasCapability(lib, "onlineCatalog"));
     }
 
     function artist(id) {
@@ -222,7 +222,7 @@ Singleton {
     }
 
     // One answer to "can this item do X", for tracks, albums, artists and playlists. Returns "" when it can,
-    // else the reason to show. action: favorite | rate | playlistEdit | playlistReorder | playlistCover |
+    // else the reason to show. action: favorite | subscribe | rate | playlistEdit | playlistReorder | playlistCover |
     // playlistDelete | playlistAdd (target: the playlist the item would go into)
     function whyNot(action, item, target) {
         if (!item)
@@ -232,6 +232,8 @@ Singleton {
         switch (action) {
         case "favorite":
             return hasCapability(lib, "favorites") ? "" : I18n.tr("%1 doesn't support favorites", "why the heart is disabled, %1 is the library").arg(name);
+        case "subscribe":
+            return hasCapability(lib, "subscribe") ? whyNot("favorite", item) : I18n.tr("Log in to subscribe.", "why Subscribe to an artist is disabled in a library without an account");
         case "rate":
             return hasCapability(lib, "ratings") ? "" : I18n.tr("%1 doesn't support star ratings", "why the stars are disabled, %1 is the library").arg(name);
         case "playlistAdd":
@@ -600,13 +602,18 @@ Singleton {
         }, done);
     }
 
-    // A library of a kind that signs in with a browser session; ticket is from OnlineCatalogService.importSession.
+    // A library of a kind that signs in with a browser session; ticket is from OnlineCatalogService.importSession,
+    // "" for one without an account.
     function addSessionLibrary(kind, name, ticket, done) {
-        DaemonBridge.call("libraries.add", {
+        const params = {
             "kind": kind,
-            "name": name,
-            "session": ticket
-        }, done);
+            "name": name
+        };
+        if (ticket === "")
+            params.anonymous = true;
+        else
+            params.session = ticket;
+        DaemonBridge.call("libraries.add", params, done);
     }
 
     // counts requests and cancels; a reply of an older one is not the current request

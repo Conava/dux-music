@@ -27,6 +27,12 @@ Item {
             if (wanted === "")
                 return;
             Router.wantAddLibrary = "";
+            const bare = PlayerService.libraries.find(l => l.kind === wanted && l.anonymous);
+            if (bare) {
+                openSubView(bare.id, false);
+                libraryPage.logIn(bare.id);
+                return;
+            }
             dialog.add(wanted === "any" ? "" : wanted);
         });
     }
@@ -141,6 +147,7 @@ Item {
         }
 
         LibraryPage {
+            id: libraryPage
             visible: root.showingLibrary
             libraryId: root.showingLibrary ? root.subPage : ""
         }

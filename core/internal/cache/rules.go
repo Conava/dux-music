@@ -377,9 +377,8 @@ func supports(src source.Source, kind string) bool {
 	case KindPlaylist:
 		_, ok := src.(source.Playlists)
 		return ok
-	case KindFavorites:
-		_, ok := src.(source.Favorites)
-		return ok
 	}
+	// Favorites come from the manager, which keeps the hearts of a library
+	// whose server takes none.
 	return true
 }

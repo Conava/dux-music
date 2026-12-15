@@ -514,6 +514,10 @@ func (e CodeError) ErrorCode() string { return e.Code }
 var (
 	ErrStreamRefused = CodeError{"streamRefused", "the service refused the stream"}
 	ErrNeedsYtDlp    = CodeError{"needsYtDlp", "the service refused the stream; installing yt-dlp may help"}
+	ErrAgeRestricted = CodeError{"ageRestricted", "the track is age-restricted; sign in to play it"}
+	// ErrNeedsJSRuntime is an age-restricted track that yt-dlp could play with
+	// the signed-in session if a JavaScript runtime (deno) were installed.
+	ErrNeedsJSRuntime = CodeError{"needsJsRuntime", "the track is age-restricted; installing deno may help"}
 )
 
 // CatalogResult is a search over an online catalog, not the saved library.
@@ -640,6 +644,11 @@ type HomeShelfPager interface {
 // that lets a sync write the server's favorites into the library.
 const ConfigSyncFavorites = "syncFavorites"
 
+// ConfigAnonymous is the library config key (bool, false when absent) of a
+// session-based library used without an account: it makes no request with a
+// session, has no sync, and keeps its favorites in the app.
+const ConfigAnonymous = "anonymous"
+
 // ConfigSubfolders is a local library's config key (bool, true when absent):
 // off, only the files directly in each folder are tracks.
 const ConfigSubfolders = "subfolders"
@@ -729,6 +738,9 @@ type SessionSpec struct {
 	// SingleLibrary refuses a second library of the kind: the session is the
 	// whole account, so another library would show the same music.
 	SingleLibrary bool
+	// Anonymous says a library of the kind can be used without a session
+	// (ConfigAnonymous), with only what needs no account.
+	Anonymous bool
 }
 
 // SessionSignIn is a source that signs in with a browser session instead of
@@ -767,6 +779,7 @@ const (
 	CapArtistReleases  = "artistReleases"  // ArtistReleases: all albums, singles and EPs of an artist
 	CapHomeShelves     = "homeShelves"     // HomeShelves: Home shelves built one by one
 	CapArtistSongs     = "artistSongs"     // ArtistSongs: all songs of an artist, paged
+	CapSubscribe       = "subscribe"       // an artist's heart follows it on the service's account
 )
 
 // Capabilities names what src can do: the optional interfaces it

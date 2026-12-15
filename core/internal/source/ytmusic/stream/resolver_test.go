@@ -306,3 +306,32 @@ func TestResolveUnavailableVideoIsAPlainError(t *testing.T) {
 	assert.NotContains(t, err.Error(), "\a")
 	assert.Equal(t, 1, f.get(func(f *fakeYT) int { return f.playerHits }), "no retry and no yt-dlp")
 }
+
+func TestResolveAgeRestrictedVideoIsCodedWithoutYtDlp(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		age  bool
+	}{
+		// The shape the visionos client gets for an age-restricted song, scrubbed.
+		{"age gate", `{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm your age","desktopLegacyAgeGateReason":1,"errorScreen":{"playerErrorMessageRenderer":{"reason":{"simpleText":"Sign in to confirm your age"}}}},"videoDetails":{"videoId":"` + testVideoID + `"}}`, true},
+		{"age gate without its reason", `{"playabilityStatus":{"status":"LOGIN_REQUIRED","desktopLegacyAgeGateReason":1}}`, true},
+		{"age verification", `{"playabilityStatus":{"status":"AGE_VERIFICATION_REQUIRED","reason":"Age verification required"}}`, true},
+		{"bot check", botCheck, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeYT(t, 2_000_000)
+			f.set(func(f *fakeYT) { f.playerBody = tt.body })
+			ran := filepath.Join(t.TempDir(), "ran")
+			_, err := New(Options{Base: f.URL, YtDlp: fakeYtDlp(t, "touch "+ran+"; exit 1")}).Resolve(t.Context(), testVideoID, PreferOpus)
+			require.Error(t, err)
+			assert.Equal(t, tt.age, errors.Is(err, source.ErrAgeRestricted), err.Error())
+			_, statErr := os.Stat(ran)
+			assert.Equal(t, tt.age, errors.Is(statErr, os.ErrNotExist), "yt-dlp runs only when it may help")
+			if tt.age {
+				assert.Equal(t, 1, f.get(func(f *fakeYT) int { return f.playerHits }), "a new visitor gets the same gate")
+			}
+		})
+	}
+}

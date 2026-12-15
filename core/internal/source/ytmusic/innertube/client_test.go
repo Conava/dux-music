@@ -271,3 +271,18 @@ func TestBaseFromEnvAcceptsLoopbackOnly(t *testing.T) {
 		assert.Equal(t, want, BaseFromEnv(), in)
 	}
 }
+
+func TestCookieHeaderFollowsRotationAndIsEmptyWhenAnonymous(t *testing.T) {
+	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "__Secure-1PSIDTS", Value: "rotated", Domain: ".youtube.com"})
+		_, _ = w.Write([]byte(loggedIn))
+	}), Options{})
+	assert.Equal(t, "SID=s; SAPISID=abc", c.CookieHeader())
+	_, err := c.Post(context.Background(), "browse", nil, AuthRequired)
+	require.NoError(t, err)
+	assert.Equal(t, "SID=s; SAPISID=abc; __Secure-1PSIDTS=rotated", c.CookieHeader())
+
+	anon, err := New(Options{})
+	require.NoError(t, err)
+	assert.Equal(t, "", anon.CookieHeader())
+}

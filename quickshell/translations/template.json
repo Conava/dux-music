@@ -1855,6 +1855,13 @@
     "comment": ""
   },
   {
+    "term": "Colors and style",
+    "translation": "",
+    "context": "about page: what Dux Shell is used for",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Column title",
     "translation": "",
     "context": "page edit mode: the header of the custom text column",
@@ -2320,6 +2327,13 @@
     "term": "Couldn't play the test tone",
     "translation": "",
     "context": "toast when the multi-output test tone fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't play this age-restricted track. Installing Deno may help.",
+    "translation": "",
+    "context": "why a track can't play",
     "reference": "",
     "comment": ""
   },
@@ -3356,6 +3370,13 @@
     "term": "Failed",
     "translation": "",
     "context": "a file that couldn't be written",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Fallback for online streams",
+    "translation": "",
+    "context": "about page: what yt-dlp is used for",
     "reference": "",
     "comment": ""
   },
@@ -4536,6 +4557,20 @@
     "comment": ""
   },
   {
+    "term": "Log in to play age-restricted tracks.",
+    "translation": "",
+    "context": "why a track can't play",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Log in to subscribe.",
+    "translation": "",
+    "context": "why Subscribe to an artist is disabled in a library without an account",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Look up artist info online",
     "translation": "",
     "context": "general setting",
@@ -5260,6 +5295,13 @@
     "term": "Not installed. Multiple outputs and the equalizer are unavailable.",
     "translation": "",
     "context": "about page: the PipeWire tools are missing",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Not installed. Some online tracks may not play.",
+    "translation": "",
+    "context": "about page: yt-dlp is missing",
     "reference": "",
     "comment": ""
   },
@@ -8676,6 +8718,13 @@
     "term": "Windows",
     "translation": "",
     "context": "general settings section label",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Without account",
+    "translation": "",
+    "context": "sign-in option that adds the library without signing in | state of an online library that isn't signed in",
     "reference": "",
     "comment": ""
   },

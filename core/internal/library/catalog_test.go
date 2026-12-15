@@ -501,13 +501,17 @@ func TestChangedAccountForgetsRowsAndQueuedMarks(t *testing.T) {
 		same   bool
 		// downloads belong to the server's ids, not to the account
 		cleared bool
+		// the stored library's own config keys, replacing the username
+		stored map[string]any
 	}{
-		{"a trailing slash", map[string]any{"url": "http://a/"}, true, false},
-		{"https on the same host", map[string]any{"url": "https://a"}, true, false},
-		{"the username in other case", map[string]any{"username": "Dani"}, true, false},
-		{"another path on the host", map[string]any{"url": "http://a/b"}, false, true},
-		{"another host", map[string]any{"url": "http://b"}, false, true},
-		{"another user", map[string]any{"username": "marlon"}, false, false},
+		{"a trailing slash", map[string]any{"url": "http://a/"}, true, false, nil},
+		{"https on the same host", map[string]any{"url": "https://a"}, true, false, nil},
+		{"the username in other case", map[string]any{"username": "Dani"}, true, false, nil},
+		{"another path on the host", map[string]any{"url": "http://a/b"}, false, true, nil},
+		{"another host", map[string]any{"url": "http://b"}, false, true, nil},
+		{"another user", map[string]any{"username": "marlon"}, false, false, nil},
+		{"an account where none was stored", map[string]any{"username": "marlon"}, false, false, map[string]any{"url": "http://a"}},
+		{"an account for a library without one", map[string]any{"username": "marlon"}, true, false, map[string]any{"url": "http://a", "anonymous": true}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -515,6 +519,12 @@ func TestChangedAccountForgetsRowsAndQueuedMarks(t *testing.T) {
 			m, store := catalogManager(t, server)
 			_, err := m.Scan(ctx, "srv", nil)
 			require.NoError(t, err)
+			if tt.stored != nil {
+				lib, err := m.library(ctx, "srv")
+				require.NoError(t, err)
+				lib.Config = tt.stored
+				require.NoError(t, store.UpdateLibrary(ctx, lib))
+			}
 			off := &clearRecorder{}
 			m.SetOffline(off)
 			var dropped []string

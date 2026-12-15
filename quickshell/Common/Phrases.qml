@@ -153,6 +153,110 @@ Singleton {
         return kind;
     }
 
+    function componentName(id) {
+        switch (id) {
+        case "ffmpeg":
+            return "FFmpeg";
+        case "pipewire":
+            return "PipeWire";
+        case "wpctl":
+            return "WirePlumber (wpctl)";
+        case "yt-dlp":
+            return "yt-dlp";
+        case "dux-shell":
+            return "Dux Shell";
+        case "keyring":
+            return I18n.tr("System keyring", "about page component: the Secret Service that stores passwords");
+        }
+        return id;
+    }
+
+    // what a component is for, or what is unavailable without it
+    function componentText(c) {
+        const ok = c.status === "ok";
+        if (c.status === "restart")
+            return I18n.tr("Installed. Restart Dux Player to use it.", "about page: a component was installed after the player started");
+        switch (c.id) {
+        case "mpv":
+            if (c.status === "tooOld")
+                return I18n.tr("Version %1 is too old. Requires %2 or newer.", "about page: the installed mpv can't be used").arg(c.version).arg(c.minVersion);
+            if (c.status === "failed")
+                return I18n.tr("Installed, but doesn't start. The built-in player is used, with fewer formats.", "about page: mpv is installed but broken");
+            return ok ? I18n.tr("Audio playback", "about page credit") : I18n.tr("Not installed. The built-in player is used, with fewer formats.", "about page: mpv is missing");
+        case "ffmpeg":
+            return ok ? I18n.tr("Loudness and silence measurement", "about page: what ffmpeg is used for") : I18n.tr("Not installed. Loudness and silence aren't measured.", "about page: ffmpeg is missing");
+        case "pipewire":
+            return ok ? I18n.tr("Multiple outputs and the equalizer", "about page: what the PipeWire tools are used for") : I18n.tr("Not installed. Multiple outputs and the equalizer are unavailable.", "about page: the PipeWire tools are missing");
+        case "wpctl":
+            return ok ? I18n.tr("System volume", "volume controls option") : I18n.tr("Not installed. System volume is unavailable.", "about page: wpctl is missing");
+        case "keyring":
+            return ok ? I18n.tr("Server passwords and service keys", "about page: what the keyring is used for") : I18n.tr("Not running. Passwords and keys can't be saved.", "about page: no Secret Service is running");
+        case "cast-helper":
+            return ok ? I18n.tr("Casting", "about page: what cast-helper is used for") : I18n.tr("Not installed. Casting is unavailable.", "about page: cast-helper is missing");
+        case "yt-dlp":
+            return ok ? I18n.tr("Fallback for online streams", "about page: what yt-dlp is used for") : I18n.tr("Not installed. Some online tracks may not play.", "about page: yt-dlp is missing");
+        case "dux-shell":
+            return ok ? I18n.tr("Colors and style", "about page: what Dux Shell is used for") : I18n.tr("Not installed", "about page: a component is missing");
+        }
+        return ok ? "" : I18n.tr("Not installed", "about page: a component is missing");
+    }
+
+    function libraryLine(library) {
+        if (OnlineCatalogService.sessionKinds.some(k => k.kind === library.kind)) {
+            if (library.anonymous)
+                return join(PlayerService.kindLabel(library.kind), I18n.tr("Without account", "state of an online library that isn't signed in"));
+            return library.user ? join(PlayerService.kindLabel(library.kind), I18n.tr("Signed in as %1", "scrobbling account state, %1 is the user name").arg(library.user)) : PlayerService.kindLabel(library.kind);
+        }
+        if (PlayerService.isRemote(library.id))
+            return join(PlayerService.kindLabel(library.kind), I18n.tr("%1 at %2", "server account: user at address").arg(library.user).arg(library.url.replace(/^https?:\/\//, "")));
+        // a turned-off library's music isn't loaded, so there is nothing to count
+        return joinAll([library.folders.join(", "), library.enabled ? tracks(libraryTrackCount(library.id)) : ""]);
+    }
+
+    // what needs attention; the library's page has the rest
+    function libraryStatus(library) {
+        if (!library.enabled)
+            return "";
+        if (library.error)
+            return libraryError(library);
+        return libraryBusy(library);
+    }
+
+    function eqPresetLabel(id) {
+        switch (id) {
+        case "flat":
+            return I18n.tr("Flat", "equalizer preset");
+        case "bass":
+            return I18n.tr("Bass boost", "equalizer preset");
+        case "treble":
+            return I18n.tr("Treble boost", "equalizer preset");
+        case "vocal":
+            return I18n.tr("Vocal", "equalizer preset");
+        case "rock":
+            return I18n.tr("Rock", "equalizer preset");
+        case "jazz":
+            return I18n.tr("Jazz", "equalizer preset");
+        case "classical":
+            return I18n.tr("Classical", "equalizer preset");
+        case "electronic":
+            return I18n.tr("Electronic", "equalizer preset");
+        case "pop":
+            return I18n.tr("Pop", "equalizer preset");
+        }
+        return id;
+    }
+
+    // why the equalizer doesn't run right now; "" while it can
+    function equalizerNote() {
+        switch (PlayerService.equalizerState) {
+        case "casting":
+            return I18n.tr("The equalizer doesn't apply while casting", "equalizer state");
+        case "unavailable":
+            return PlayerService.devicesError !== "" ? I18n.tr("The equalizer couldn't start: %1", "equalizer state, %1 is the daemon's reason").arg(PlayerService.devicesError) : I18n.tr("Requires PipeWire (pipewire, pw-cli and pw-play)", "why several outputs and the equalizer are unavailable");
+        }
+        return "";
+    }
+
     function libraryTrackCount(libraryId) {
         return PlayerService.albums.filter(a => a.library === libraryId).reduce((sum, a) => sum + a.trackCount, 0);
     }
@@ -198,6 +302,10 @@ Singleton {
             return I18n.tr("Couldn't play this track", "why a track can't play");
         case "needsYtDlp":
             return I18n.tr("Couldn't play this track. Installing yt-dlp may help.", "why a track can't play");
+        case "ageRestricted":
+            return I18n.tr("Log in to play age-restricted tracks.", "why a track can't play");
+        case "needsJsRuntime":
+            return I18n.tr("Couldn't play this age-restricted track. Installing Deno may help.", "why a track can't play");
         case "sessionNotFound":
             return I18n.tr("No signed-in session found", "why a browser sign-in can't be used");
         case "browserKeyUnavailable":

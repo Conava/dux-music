@@ -576,6 +576,7 @@ WindowDialog {
         active: root.opened && root.step === "login"
         onEdited: root.refusal = ""
         onSignedIn: addButton.forceActiveFocus()
+        onWithoutAccount: root.commit()
     }
 
     Timer {

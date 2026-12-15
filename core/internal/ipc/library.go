@@ -29,11 +29,11 @@ func RegisterLibraries(r *Registry, d *Deps) {
 		MethodSpec{Name: "libraries.list", Desc: "Configured libraries with capabilities and errors", Read: true},
 		MethodSpec{Name: "libraries.kinds", Desc: "Library kinds that can be added: local (folders), subsonic ((Open)Subsonic), jellyfin, ytmusic (YouTube Music)", Read: true},
 		MethodSpec{Name: "libraries.quickConnectKinds", Desc: "The kinds that sign in with Quick Connect", Read: true},
-		MethodSpec{Name: "libraries.add", Desc: "Add a library; a local one is scanned right away", Params: []ParamSpec{Req("kind", "one of libraries.kinds"), Req("name", ""), Opt("folders", "local: absolute folders"), Opt("subfolders", "local: true|false, read folders below each folder; default true"), Opt("url", "server address"), Opt("username", "server account"), Opt("password", "server password; stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in: a ticket from libraries.importSession, instead of url, username and password; name defaults to the kind's")}},
+		MethodSpec{Name: "libraries.add", Desc: "Add a library; a local one is scanned right away", Params: []ParamSpec{Req("kind", "one of libraries.kinds"), Req("name", ""), Opt("folders", "local: absolute folders"), Opt("subfolders", "local: true|false, read folders below each folder; default true"), Opt("url", "server address"), Opt("username", "server account"), Opt("password", "server password; stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in: a ticket from libraries.importSession, instead of url, username and password; name defaults to the kind's"), Opt("anonymous", "true|false: a browser sign-in kind without an account (libraries.sessionKinds says which); no session is stored, hearts stay in the app; instead of session")}},
 		MethodSpec{Name: "libraries.remove", Desc: "Remove a library and its index", Params: []ParamSpec{Req("library", "")}},
 		MethodSpec{Name: "libraries.scan", Desc: "Rescan a library; progress on the libraries topic", Params: []ParamSpec{Req("library", "")}},
 		MethodSpec{Name: "libraries.ping", Desc: "Check a remote library's server", Params: []ParamSpec{Req("library", "")}, Read: true},
-		MethodSpec{Name: "libraries.update", Desc: "Rename a library or change its folders, server, password or browser session", Params: []ParamSpec{Req("library", ""), Opt("name", ""), Opt("folders", "local: absolute folders, replacing the old ones"), Opt("subfolders", "local: true|false, read folders below each folder"), Opt("url", ""), Opt("username", ""), Opt("password", "stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in again: a ticket from libraries.importSession")}},
+		MethodSpec{Name: "libraries.update", Desc: "Rename a library or change its folders, server, password or browser session", Params: []ParamSpec{Req("library", ""), Opt("name", ""), Opt("folders", "local: absolute folders, replacing the old ones"), Opt("subfolders", "local: true|false, read folders below each folder"), Opt("url", ""), Opt("username", ""), Opt("password", "stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in again: a ticket from libraries.importSession; also signs in a library added without an account")}},
 		MethodSpec{Name: "libraries.setEnabled", Desc: "Turn a library on or off", Params: []ParamSpec{Req("library", ""), Req("enabled", "true|false")}},
 		MethodSpec{Name: "libraries.setOptions", Desc: "Change a library's options; answers the library", Params: []ParamSpec{Req("library", ""), Req("syncFavorites", "true|false: take the service's likes and send hearts to it; off keeps hearts in the app")}},
 		MethodSpec{Name: "libraries.retry", Desc: "Check an unavailable library again now", Params: []ParamSpec{Req("library", "")}},
@@ -79,8 +79,18 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 			respondErr(w, req.ID, err)
 			return
 		}
-		if ticket != "" {
-			spec, err := applySession(deps, ticket, kind, config, secrets, true)
+		anonymous, err := anonymousParam(p, ticket)
+		if err != nil {
+			respondErr(w, req.ID, err)
+			return
+		}
+		if ticket != "" || anonymous {
+			var spec source.SessionSpec
+			if anonymous {
+				spec, err = withoutAccount(deps, kind, config)
+			} else {
+				spec, err = applySession(deps, ticket, kind, config, secrets, true)
+			}
 			if err != nil {
 				respondErr(w, req.ID, err)
 				return
@@ -243,7 +253,46 @@ func applySession(deps Deps, ticket, kind string, config map[string]any, secrets
 	for k, v := range sessionConfig(spec, s, withURL) {
 		config[k] = v
 	}
+	// A sign-in makes a library used without an account the account's.
+	if !withURL {
+		config[source.ConfigAnonymous] = nil
+	}
 	secrets[source.SecretCookies] = s.cookies
+	return spec, nil
+}
+
+// anonymousParam reads the add's anonymous flag; with a ticket it is refused,
+// as the library would be signed in and without an account at once.
+func anonymousParam(p map[string]any, ticket string) (bool, error) {
+	if _, given := p[source.ConfigAnonymous]; !given {
+		return false, nil
+	}
+	v, ok := Bool(p, source.ConfigAnonymous)
+	switch {
+	case !ok:
+		return false, errors.New("anonymous must be true or false")
+	case v && ticket != "":
+		return false, errors.New("give either session or anonymous")
+	case v && p["password"] != nil:
+		return false, errors.New("a library without an account has no password")
+	}
+	return v, nil
+}
+
+// withoutAccount lays the marks of a library used without an account over the
+// config of an add: the service's address, as a sign-in would give it.
+func withoutAccount(deps Deps, kind string, config map[string]any) (source.SessionSpec, error) {
+	spec, ok := deps.Libraries.SessionSpec(kind)
+	if !ok || !spec.Anonymous {
+		return spec, fmt.Errorf("kind %q can't be used without an account", kind)
+	}
+	for k, v := range sessionConfig(spec, sessionTicket{}, true) {
+		config[k] = v
+	}
+	// Nobody is signed in, so there is no identity to keep.
+	delete(config, "username")
+	delete(config, "account")
+	config[source.ConfigAnonymous] = true
 	return spec, nil
 }
 

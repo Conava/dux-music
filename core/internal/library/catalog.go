@@ -257,10 +257,15 @@ func (m *Manager) Browser(ctx context.Context, id string) (source.Browser, error
 		return nil, err
 	}
 	b, ok := src.(source.Browser)
-	if !ok {
-		return nil, fmt.Errorf("library %s does not support browsing", id)
+	switch {
+	case ok:
+		return b, nil
+	case !m.SyncFavorites(id):
+		// The index holds the hearts of a library that can't list anything
+		// itself, so the albums among them still open.
+		return storeBrowser{m.store, id}, nil
 	}
-	return b, nil
+	return nil, fmt.Errorf("library %s does not support browsing", id)
 }
 
 const (
@@ -558,9 +563,10 @@ func (m *Manager) MarkChanged(ctx context.Context, lib, kind, id string, favorit
 // indexFavorite gives a favorite the index doesn't hold, such as a search
 // result, its row, since Favorites lists only indexed items. A server that
 // keeps its favorites in its library would bring the row with its next sync,
-// which may be a quarter of an hour away.
+// which may be a quarter of an hour away; one whose hearts stay in the app
+// has no such sync before its first.
 func (m *Manager) indexFavorite(ctx context.Context, lib, kind, id string) {
-	if !m.store.Synced(ctx, lib) || m.indexed(ctx, lib, kind, id) {
+	if m.indexed(ctx, lib, kind, id) || !m.store.Synced(ctx, lib) && m.SyncFavorites(lib) {
 		return
 	}
 	src, err := m.get(lib)

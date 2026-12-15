@@ -166,6 +166,17 @@ func (c *Client) SignedIn() bool {
 	return c.signed
 }
 
+// CookieHeader is the current session as a Cookie header, rotations
+// included; "" when the client is anonymous.
+func (c *Client) CookieHeader() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.signed {
+		return ""
+	}
+	return c.jar.Header()
+}
+
 // BrowseBody is the request body of Browse, for callers that need Post with AuthRequired.
 func BrowseBody(browseID, params string) map[string]any {
 	b := map[string]any{"browseId": browseID}

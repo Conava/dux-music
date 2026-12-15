@@ -21,8 +21,9 @@ Item {
     readonly property var columnOptions: ["one", "auto"]
     // the kind of library that brings the service shelves; null when the daemon offers none
     readonly property var sessionKind: OnlineCatalogService.sessionKinds[0] ?? null
-    // a library of the kind exists, enabled or not; the card is for setting the service up, not for enabling it
-    readonly property bool serviceAdded: sessionKind !== null && PlayerService.libraries.some(l => l.kind === sessionKind.kind)
+    // a library of the kind exists, enabled or not; the card is for setting the service up, not for enabling it. One
+    // without an account has no service shelves, so the card stays to log in.
+    readonly property bool serviceAdded: sessionKind !== null && PlayerService.libraries.some(l => l.kind === sessionKind.kind && !l.anonymous)
     // the shown service shelves without a library share one setup card, drawn in place of the first of them; before the
     // daemon's library list arrives every shelf is unserved, so the card waits for it
     readonly property string cardShelf: sessionKind && CatalogService.librariesLoaded && !serviceAdded ? shown.find(s => unserved(s))?.id ?? "" : ""

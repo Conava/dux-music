@@ -90,6 +90,13 @@ type Options struct {
 	HTTP *http.Client
 	// YtDlp is the path of a yt-dlp binary, empty when none is installed.
 	YtDlp string
+	// JSRuntime is the path of a deno binary, empty when none is installed.
+	// yt-dlp needs one to play with a signed-in session.
+	JSRuntime string
+	// Session returns the library's YouTube cookies as a Cookie header, or ""
+	// when the library is anonymous. It is asked only for a track the player
+	// refuses for its age, and the cookies go to yt-dlp alone.
+	Session func() string
 }
 
 type cacheKey struct {
@@ -109,6 +116,8 @@ type Resolver struct {
 	base    *url.URL // set when Base is, the only upstream host then
 	http    *http.Client
 	ytdlp   string
+	deno    string
+	session func() string
 	visitor visitorStore
 
 	ytdlpTimeout time.Duration
@@ -121,9 +130,12 @@ type Resolver struct {
 
 // New builds a Resolver.
 func New(o Options) *Resolver {
+	removeStaleCookieDirs()
 	r := &Resolver{
 		origin:       youtubeOrigin,
 		ytdlp:        o.YtDlp,
+		deno:         o.JSRuntime,
+		session:      o.Session,
 		ytdlpTimeout: ytdlpTimeout,
 		probeMin:     probeMinLength,
 		cache:        map[cacheKey]Format{},
@@ -269,6 +281,9 @@ func (r *Resolver) extractFormat(ctx context.Context, id string, prefer Prefer) 
 	f, err := r.native(ctx, id, prefer)
 	if err == nil {
 		return f, nil
+	}
+	if errors.Is(err, source.ErrAgeRestricted) {
+		return r.viaYtDlpSigned(ctx, id, prefer, err)
 	}
 	var netErr *networkError
 	if ctx.Err() != nil || errors.Is(err, ErrUnavailable) || errors.As(err, &netErr) {

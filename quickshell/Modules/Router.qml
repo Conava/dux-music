@@ -540,7 +540,8 @@ Singleton {
         });
     }
 
-    // kind: the library kind to add; none lets the dialog ask
+    // kind: the library kind to add; none lets the dialog ask. A kind whose library has no account opens that
+    // library's Log in instead.
     function addLibrary(kind) {
         wantAddLibrary = kind || "any";
         openSettings("libraries");

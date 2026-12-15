@@ -57,7 +57,8 @@ func (m *Manager) SyncFavorites(id string) bool {
 // keeps favorites, the only kind Sync favorites applies to.
 func hasServerFavorites(src source.Source) bool {
 	_, server := src.(source.Pinger)
-	return server && slices.Contains(source.Capabilities(src), source.CapFavorites)
+	_, favorites := src.(source.Favorites)
+	return server && favorites && slices.Contains(source.Capabilities(src), source.CapFavorites)
 }
 
 // SetOptions stores a library's options without rebuilding it. Switching

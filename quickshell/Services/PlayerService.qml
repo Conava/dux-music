@@ -150,9 +150,20 @@ Singleton {
         }, true);
     }
 
+    function _namedFailure(code) {
+        return code === "ageRestricted" || code === "needsJsRuntime" || code === "needsYtDlp";
+    }
+
+    // the toast for a refused play; a track that can't play for a known reason says why
+    function startFailText(result) {
+        if (_namedFailure(result.code))
+            return Phrases.reason(result.code, result.error);
+        return I18n.tr("Couldn't start playback", "toast when the daemon refuses to play");
+    }
+
     function play() {
         if (_state === "stopped") {
-            DaemonBridge.request("player.resume", null, I18n.tr("Couldn't start playback", "toast when the daemon refuses to play"));
+            DaemonBridge.request("player.resume", null, root.startFailText);
             return;
         }
         _showState("playing");
@@ -286,7 +297,7 @@ Singleton {
             "tracks": w.refs,
             "index": w.index,
             "origin": _originOf(ctx)
-        }, I18n.tr("Couldn't start playback", "toast when the daemon refuses to play"));
+        }, root.startFailText);
     }
 
     // the list as refs; past the daemon's bound per request, the part around the entry
@@ -307,7 +318,7 @@ Singleton {
                 "type": "playlist",
                 "id": p.id
             })
-        }, I18n.tr("Couldn't start playback", "toast when the daemon refuses to play"));
+        }, root.startFailText);
     }
 
     // Shuffles what a view shows. Unfiltered favorites, libraries, all tracks and playlists shuffle in the
@@ -333,7 +344,9 @@ Singleton {
                 params.name = ctx.id;
             else if (from === "playlist")
                 params.name = PlaylistService.playlist(ctx.id).rawId;
-            DaemonBridge.request("player.shuffleFrom", params, I18n.tr("Couldn't start playback", "toast when the daemon refuses to play"));
+            if (queueOnly === true)
+                params.play = false;
+            DaemonBridge.request("player.shuffleFrom", params, root.startFailText, done, done);
             return;
         }
         if (list.length === 0)
@@ -345,7 +358,7 @@ Singleton {
             "index": Math.floor(Math.random() * tracks.length),
             "shuffle": true,
             "origin": _originOf(ctx)
-        }, I18n.tr("Couldn't start playback", "toast when the daemon refuses to play"));
+        }, root.startFailText);
     }
 
     // every track of an artist, album by album, as the daemon lists them
@@ -359,7 +372,7 @@ Singleton {
                 "id": artist.id,
                 "name": artist.name
             })
-        }, I18n.tr("Couldn't start playback", "toast when the daemon refuses to play"));
+        }, root.startFailText);
     }
 
     // album ids are "library:albumId", the ref form the daemon takes
@@ -368,7 +381,7 @@ Singleton {
             "shuffle": shuffleFirst === true,
             "album": albumId,
             "index": index ?? 0
-        }, I18n.tr("Couldn't start playback", "toast when the daemon refuses to play"));
+        }, root.startFailText);
     }
 
     // plays a live album or playlist (one the catalog doesn't hold) with the tracks its library lists
@@ -907,6 +920,10 @@ Singleton {
             notice(I18n.tr("Paused because the output disconnected", "snackbar when the playing output goes away"));
             return;
         }
+        if (_namedFailure(e.code)) {
+            notice(Phrases.reason(e.code, e.message));
+            return;
+        }
         if (e.code === "needsMpv") {
             notice(I18n.tr("Skipped tracks that require mpv", "snackbar when the queue passes over tracks the built-in player can't play"));
             return;
@@ -947,7 +964,7 @@ Singleton {
             "id": p.rawId,
             "index": index,
             "shuffle": shuffleFirst
-        }, I18n.tr("Couldn't start playback", "toast when the daemon refuses to play"));
+        }, root.startFailText);
     }
 
     function _originOf(context) {

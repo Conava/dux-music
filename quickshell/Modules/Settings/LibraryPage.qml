@@ -34,6 +34,8 @@ Column {
     // signs in with a browser session, not an address and password
     readonly property bool session: OnlineCatalogService.sessionKinds.some(k => k.kind === library?.kind)
     readonly property bool signInExpired: library?.errorCode === "signInExpired"
+    // a session library that was added without an account
+    readonly property bool anonymous: session && library?.anonymous === true
     readonly property var folders: library?.folders ?? []
     readonly property var capabilities: library?.capabilities ?? []
     // a library signed in with a code can't change its address until the sign-in expires
@@ -63,6 +65,11 @@ Column {
         if (!library.lastScan)
             return "";
         return I18n.tr("Last scanned %1", "library row status, %1 is a date and time").arg(Phrases.shortDateTime(new Date(library.lastScan * 1000)));
+    }
+
+    // the sign-in of a library without an account
+    function logIn(id) {
+        serverDialog.open(id);
     }
 
     function address() {
@@ -129,9 +136,9 @@ Column {
         SettingsRow {
             visible: root.session
             title: I18n.tr("Account", "library page: the signed-in account of a session library")
-            subtitle: root.signInExpired ? Phrases.reason("signInExpired") : root.library?.user ? I18n.tr("Signed in as %1", "scrobbling account state, %1 is the user name").arg(root.library.user) : ""
+            subtitle: root.anonymous ? I18n.tr("Without account", "state of an online library that isn't signed in") : root.signInExpired ? Phrases.reason("signInExpired") : root.library?.user ? I18n.tr("Signed in as %1", "scrobbling account state, %1 is the user name").arg(root.library.user) : ""
             subtitleColor: root.signInExpired ? Theme.error : Theme.surfaceVariantText
-            trailingBadge: root.signInExpired ? I18n.tr("Sign in again", "library action that signs in to an expired library") : ""
+            trailingBadge: root.anonymous ? I18n.tr("Log in", "button that starts adding an online library by signing in") : root.signInExpired ? I18n.tr("Sign in again", "library action that signs in to an expired library") : ""
             searchable: false
             showChevron: true
             clickable: true

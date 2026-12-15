@@ -351,3 +351,21 @@ func TestFavoritesRuleWithSyncOffKeepsTheAppsHearts(t *testing.T) {
 
 	assert.Equal(t, []string{"c"}, cached(t, e.c), "the service's like e stays out")
 }
+
+// bare is a server that can neither browse nor hold playlists nor take hearts.
+type bare struct{ source.Source }
+
+func TestARuleKindNeedsOnlyWhatItListsFrom(t *testing.T) {
+	tests := []struct {
+		kind string
+		want bool
+	}{
+		{KindFavorites, true}, // the hearts are the app's when the server takes none
+		{KindPlaylist, false},
+		{KindAlbum, false},
+		{KindEverything, false},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, supports(bare{}, tt.kind), tt.kind)
+	}
+}

@@ -43,7 +43,53 @@ type ytdlpInfo struct {
 // viaYtDlp asks yt-dlp, anonymously and without its user configuration, for
 // the audio of the video. Its URL gets the same checks as the native one.
 func (r *Resolver) viaYtDlp(ctx context.Context, id string, prefer Prefer) (Format, error) {
-	out, err := r.runYtDlp(ctx, id, prefer)
+	return r.ytdlpFormat(ctx, id, prefer, nil)
+}
+
+// viaYtDlpSigned plays an age-restricted video, which no anonymous client can,
+// through yt-dlp with the library's session. gate is the player's refusal and
+// is what the caller gets when there is nothing to sign in with.
+func (r *Resolver) viaYtDlpSigned(ctx context.Context, id string, prefer Prefer, gate error) (Format, error) {
+	if ctx.Err() != nil {
+		return Format{}, ctx.Err()
+	}
+	var header string
+	if r.session != nil {
+		header = r.session()
+	}
+	if header == "" {
+		return Format{}, gate
+	}
+	cookies, ok := netscapeCookies(header, time.Now())
+	if !ok {
+		return Format{}, fmt.Errorf("%w (the session can't be passed to yt-dlp)", source.ErrStreamRefused)
+	}
+	if r.ytdlp == "" {
+		return Format{}, fmt.Errorf("%w (%w)", source.ErrNeedsYtDlp, gate)
+	}
+	if r.deno == "" {
+		return Format{}, fmt.Errorf("%w (%w)", source.ErrNeedsJSRuntime, errNoRuntime)
+	}
+	f, err := r.ytdlpFormat(ctx, id, prefer, &signedRun{cookies: cookies, runtime: r.deno})
+	if err == nil {
+		return f, nil
+	}
+	if ctx.Err() != nil || errors.Is(err, ErrUnavailable) {
+		return Format{}, err
+	}
+	return Format{}, fmt.Errorf("%w (%w; yt-dlp: %w)", source.ErrStreamRefused, gate, err)
+}
+
+var errNoRuntime = errors.New("no JavaScript runtime for yt-dlp")
+
+// signedRun is what a yt-dlp run with a session needs besides the video.
+type signedRun struct {
+	cookies string // Netscape cookies.txt text
+	runtime string // path of deno
+}
+
+func (r *Resolver) ytdlpFormat(ctx context.Context, id string, prefer Prefer, signed *signedRun) (Format, error) {
+	out, err := r.runYtDlp(ctx, id, prefer, signed)
 	if err != nil {
 		return Format{}, err
 	}
@@ -105,20 +151,30 @@ func (i ytdlpInfo) format() (Format, error) {
 	return f, nil
 }
 
-func ytdlpFormat(prefer Prefer) string {
+func ytdlpSelector(prefer Prefer) string {
 	if prefer == PreferAAC {
 		return "bestaudio[ext=m4a]/bestaudio"
 	}
 	return "bestaudio[acodec=opus]/bestaudio"
 }
 
-// runYtDlp runs the binary with argv only, a deadline and capped output.
-func (r *Resolver) runYtDlp(ctx context.Context, id string, prefer Prefer) ([]byte, error) {
+// runYtDlp runs the binary with argv only, a deadline and capped output. A
+// session reaches it as a cookies file in a private directory that is gone
+// when the run ends; yt-dlp writes rotated cookies back into it and they are
+// dropped with it.
+func (r *Resolver) runYtDlp(ctx context.Context, id string, prefer Prefer, signed *signedRun) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.ytdlpTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, r.ytdlp,
-		"--ignore-config", "-J", "--no-warnings", "--no-playlist", "-f", ytdlpFormat(prefer),
-		"--", "https://music.youtube.com/watch?v="+id)
+	args := []string{"--ignore-config", "-J", "--no-warnings", "--no-playlist", "-f", ytdlpSelector(prefer)}
+	if signed != nil {
+		file, remove, err := writeCookieFile(signed.cookies)
+		if err != nil {
+			return nil, err
+		}
+		defer remove()
+		args = append(args, "--cookies", file, "--js-runtimes", "deno:"+signed.runtime)
+	}
+	cmd := exec.CommandContext(ctx, r.ytdlp, append(args, "--", "https://music.youtube.com/watch?v="+id)...)
 	cmd.WaitDelay = ytdlpWaitDelay
 	var stderr limitedBuffer
 	stderr.limit = ytdlpMaxStderr
