@@ -168,7 +168,7 @@ settle 1
 expect "Albums leaves the navigation" "$(yesno grep -q page:albums <<<"$(ask navEntries)")" no
 go collection
 settle 1.5
-clicknamed "Aurora, Artist Aurora"
+clicknamed "Aurora, Single, Artist Aurora"
 settle 2
 expect "an album opens from Library's Albums tab" "$(ask route | cut -d/ -f1)" album
 expect "Library lights for the opened album when Albums isn't in the navigation" "$(ask navLit)" page:collection
@@ -185,11 +185,11 @@ ui pref letterIndex true
 settle 2
 check "the letter index shows when the setting is on and the list is sorted by name" test -n "$(ask rect letterIndex)"
 expect "the index leaves the page header where it was" "$(ask rect scopedSearch)" "$header"
-before=$(ask namedAll "Mosaic, Artist Mosaic" | head -1 | cut -d' ' -f2)
+before=$(ask namedAll "Mosaic, Single, Artist Mosaic" | head -1 | cut -d' ' -f2)
 shot letters-albums
 clicknamed "Jump to M"
 settle 1.5
-after=$(ask namedAll "Mosaic, Artist Mosaic" | head -1 | cut -d' ' -f2)
+after=$(ask namedAll "Mosaic, Single, Artist Mosaic" | head -1 | cut -d' ' -f2)
 check "a letter click brings its first album to the top ($before -> $after)" test "${after:-9999}" -lt 330 -a "${after:-0}" -gt 20
 expect "the letter of the top row is the current one" "$(ask props .currentLetter currentLetter)" '["M"]'
 shot letters-jumped

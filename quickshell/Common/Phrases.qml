@@ -43,6 +43,21 @@ Singleton {
         return detail ? I18n.tr("%1, %2", "accessible name: a title and its detail").arg(title).arg(detail) : title;
     }
 
+    // a cover's kind (Catalog.coverKind) as a word for an accessible name; an artist or genre says nothing
+    function coverKind(kind) {
+        switch (kind) {
+        case "track":
+            return I18n.tr("Track", "kind of item, in an accessible name");
+        case "single":
+            return I18n.tr("Single", "kind of item, in an accessible name");
+        case "album":
+            return I18n.tr("Album", "kind of item, in an accessible name");
+        case "playlist":
+            return I18n.tr("Playlist", "kind of item, in an accessible name");
+        }
+        return "";
+    }
+
     function tracks(n) {
         return n === 1 ? I18n.tr("1 track", "track count, singular") : I18n.tr("%1 tracks", "track count, plural").arg(n);
     }

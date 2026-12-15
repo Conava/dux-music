@@ -255,6 +255,29 @@ function artistRefs(library, list, name, id) {
         }] : [];
 }
 
+// What a cover shows an item to be: "track", "single", "album", "playlist", "artist" or "genre". A release type the
+// source knows decides. Without one, an album of exactly one track is a single, unless countCounts is false (an
+// online catalog, whose stored rows hold only the songs saved from an album): then it is an album.
+function coverKind(kind, item, countCounts) {
+    if (kind !== "album")
+        return kind;
+    if (item?.releaseType === "single" || item?.releaseType === "album")
+        return item.releaseType;
+    return countCounts !== false && item?.trackCount === 1 ? "single" : "album";
+}
+
+// How many sheets a cover of that kind shows behind it
+function coverSheets(coverKind) {
+    switch (coverKind) {
+    case "album":
+    case "playlist":
+        return 2;
+    case "single":
+        return 1;
+    }
+    return 0;
+}
+
 function track(t) {
     return {
         "library": t.library,

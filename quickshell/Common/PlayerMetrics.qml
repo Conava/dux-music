@@ -74,6 +74,15 @@ Singleton {
     readonly property real detailCardMinArtSize: 120
     // an artist's biography before "Show more"
     readonly property int biographyLines: 4
+    // a cover's sheets: a row's step is its cover's width over the divisor, between the minimum and the maximum; a sheet sits in
+    // by its peek times the ratio and is tinted toward the secondary text by the mix
+    readonly property real sheetMinStep: 2
+    readonly property real sheetMaxStep: 4
+    readonly property real sheetStepDivisor: 12
+    readonly property real sheetInsetRatio: 1.5
+    readonly property real sheetMix: 0.6
+    readonly property real sheetFrontOpacity: 0.9
+    readonly property real sheetRearOpacity: 0.6
     readonly property real rowArtSize: Theme.avatarSize + Theme.spacingXS
     // list rows (tracks, albums, the queue) form one connected group on this surface
     readonly property color listRowColor: SettingsMetrics.rowColor

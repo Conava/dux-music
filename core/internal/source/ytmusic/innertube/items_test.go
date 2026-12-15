@@ -69,13 +69,14 @@ func TestItemFromTwoRow(t *testing.T) {
 			assert.Equal(t, "Album", it.Type)
 			assert.Equal(t, source.Album{
 				ID: "MPREb_album1", Name: "Test Album", Artist: "Artist One", ArtistID: "UCone", Year: 2021,
-				Artists: []source.ArtistRef{{ID: "UCone", Name: "Artist One"}}, CoverID: "https://lh3.googleusercontent.com/alb",
+				Artists: []source.ArtistRef{{ID: "UCone", Name: "Artist One"}}, CoverID: "https://lh3.googleusercontent.com/alb", ReleaseType: source.ReleaseAlbum,
 			}, it.Album)
 		}},
 		{"single_card.json", func(t *testing.T, it Item) {
 			assert.Equal(t, ItemSingle, it.Kind)
 			assert.Equal(t, "Plain Artist", it.Album.Artist)
 			assert.Equal(t, 2020, it.Album.Year)
+			assert.Equal(t, source.ReleaseSingle, it.Album.ReleaseType)
 		}},
 		{"playlist_card.json", func(t *testing.T, it Item) {
 			assert.Equal(t, ItemPlaylist, it.Kind)

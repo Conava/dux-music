@@ -1,0 +1,191 @@
+# headless-timeout: 600
+# Covers show what an item is: two sheets behind an album or playlist, one behind a single, none behind a track. Builds
+# albums with bright, dark, colored and missing covers and one-track albums, then checks the sheets on Home's shelves
+# (three tile sizes, mixed kinds) and on album and playlist rows, that every cover of a shelf keeps one size whatever
+# its kind, and the kind in the accessible name. Close-ups of each kind at each size, light and dark, go to
+# out/cover-*.png.
+failed=0
+fact() {
+    echo "$1" >>"$W/out/facts.txt"
+}
+fail() {
+    echo "FAIL $1" | tee -a "$W/out/facts.txt"
+    failed=1
+}
+expect() { # expect NAME ACTUAL WANTED
+    if [ "$2" = "$3" ]; then fact "ok   $1: $2"; else fail "$1: wanted '$3', got '$2'"; fi
+}
+jsonq() { python3 -I -c 'import json,sys
+d = json.load(sys.stdin)
+d = d.get("result", d) if isinstance(d, dict) else d
+print(eval(sys.argv[1]))' "$1"; }
+music=$W/music
+
+# album ARTIST ALBUM COLOURS TRACKS: COLOURS "none" leaves the files without a cover
+album() {
+    local dir="$music/$1/$2" n
+    mkdir -p "$dir"
+    [ "$3" != none ] && magick -size 600x600 -seed "${#2}" "plasma:$3" -blur 0x20 "$dir/cover.png"
+    for n in $(seq 1 "$4"); do
+        if [ "$3" = none ]; then
+            ffmpeg -loglevel error -f lavfi -i anullsrc=r=44100:cl=mono -t 3 -metadata title="$2 $n" -metadata artist="$1" \
+                -metadata album="$2" -metadata track="$n" "$dir/$n.flac" </dev/null || exit 1
+        else
+            ffmpeg -loglevel error -f lavfi -i anullsrc=r=44100:cl=mono -i "$dir/cover.png" -map 0 -map 1 -t 3 -c:v copy \
+                -disposition:v attached_pic -metadata title="$2 $n" -metadata artist="$1" -metadata album="$2" \
+                -metadata track="$n" "$dir/$n.flac" </dev/null || exit 1
+        fi
+    done
+}
+rm -rf "$music/Test Artist"
+album "Ada Vale" "Bright Day" "#fde047-#fefce8" 4
+album "Bo Reed" "Dark Matter" "#05050a-#1a1a2c" 4
+album "Cy Lane" "Rose Garden" "#ec4899-#4c0519" 3
+album "Di Moss" "No Cover" none 3
+album "Ed Frost" "Lone Single" "#06b6d4-#083344" 1
+album "Fay Hart" "Pale Single" "#fef9c3-#ffffff" 1
+album "Gus Dune" "Black Single" "#000000-#14141c" 1
+album "Hal Brook" "Bare Single" none 1
+
+library=$(dp ipc libraries.list | jsonq 'd[0]["id"]')
+rpc libraries.scan "{\"library\":\"$library\"}" >/dev/null
+scanned() { [ -n "$(ask albumId "Bare Single" | tr -d '\n')" ]; }
+wait_until "the scan" 60 scanned
+sleep 2
+tracks=$(dp ipc browse.tracks library="$library" | jsonq 'json.dumps([{"library": t["library"], "id": t["id"]} for t in (d["tracks"] if isinstance(d, dict) else d)])')
+pick() { echo "$tracks" | jsonq "json.dumps(d[$1])"; }
+pl_many=$(rpc localPlaylists.create "{\"name\":\"Mixed Bag\",\"tracks\":$(pick '0:12:3')}" | jsonq 'd["id"]')
+rpc localPlaylists.create "{\"name\":\"One Song\",\"tracks\":$(pick '0:1')}" >/dev/null
+pl_shape=$(rpc localPlaylists.create '{"name":"Green Heart"}' | jsonq 'd["id"]')
+rpc localPlaylists.setCover "{\"id\":\"$pl_shape\",\"cover\":{\"type\":\"shape\",\"accent\":\"green\",\"shape\":\"heart\"}}" >/dev/null
+for i in 0 4 8 12 13 14 15; do
+    id=$(echo "$tracks" | jsonq "d[$i]['id']")
+    rpc marks.setFavorite "{\"library\":\"$library\",\"kind\":\"track\",\"id\":\"$id\",\"favorite\":true}" >/dev/null
+done
+
+hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
+hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
+settle 2
+
+scale=$(hyprctl -j monitors | jsonq 'd[0]["scale"]')
+# crop NAME X Y W H: a close-up of a window rectangle, three times its size
+crop() {
+    local wx wy
+    read -r wx wy < <(winat)
+    python3 -I -c 'import sys
+from PIL import Image
+name, s = sys.argv[1], float(sys.argv[2])
+x, y, w, h = (float(v) for v in sys.argv[3:7])
+wx, wy = float(sys.argv[7]), float(sys.argv[8])
+img = Image.open(sys.argv[9] + "/out/" + name + ".png")
+m = 12
+box = (int((wx + x - m) * s), int((wy + y - m) * s), int((wx + x + w + m) * s), int((wy + y + h + m) * s))
+c = img.crop(box)
+c.resize((c.width * 3, c.height * 3), Image.NEAREST).save(sys.argv[9] + "/out/" + sys.argv[10] + ".png")' "$1" "$scale" "$2" "$3" "$4" "$5" "$wx" "$wy" "$W" "$6"
+}
+# closeups PREFIX: one close-up of every kind in view, from the screenshot PREFIX
+closeups() {
+    local kind sheets stack x y w h title seen=" "
+    while read -r kind sheets stack x y w h title; do
+        case "$seen" in *" $kind "*) continue ;; esac
+        seen="$seen$kind "
+        crop "$1" "$x" "$y" "$w" "$h" "$1-$kind"
+    done < <(ask covers)
+}
+# covers_ok NAME: sheets per kind, and one size for every cover of the same stack
+covers_ok() {
+    local lines
+    lines=$(ask covers)
+    echo "$lines" | python3 -I -c 'import sys
+want = {"track": 0, "single": 1, "album": 2, "playlist": 2}
+sizes = {}
+bad = []
+kinds = set()
+for line in sys.stdin.read().splitlines():
+    kind, sheets, stack, x, y, w, h, *_ = line.split(" ")
+    kinds.add(kind)
+    if kind in want and int(sheets) != want[kind] and stack != "none":
+        bad.append(line)
+    sizes.setdefault(stack, set()).add((w, h))
+if bad:
+    print("wrong sheets: " + "; ".join(bad))
+    sys.exit(1)
+many = [s for s, v in sizes.items() if len(v) > 1]
+if many:
+    print("covers of different sizes in one stack: " + str(sizes))
+    sys.exit(1)
+print(" ".join(sorted(kinds)))'
+}
+check_covers() { # check_covers NAME KINDS...
+    local name=$1 out
+    shift
+    if out=$(covers_ok); then
+        for k in "$@"; do case " $out " in *" $k "*) ;; *) fail "$name: no $k cover in view ($out)" ;; esac; done
+        fact "ok   $name: $out"
+    else
+        fail "$name: $out"
+    fi
+}
+home_shelves() { # home_shelves LAYOUT SIZE TYPE...
+    local rows="" t layout=$1 size=$2
+    shift 2
+    for t in "$@"; do
+        rows="$rows${rows:+,}{\"id\":\"$t\",\"type\":\"$t\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"layout\":\"$layout\",\"size\":\"$size\"}}"
+    done
+    ui surface home "{\"zones\":{\"shelves\":[$rows]}}"
+    go home
+    settle 1.5
+}
+
+for mode in dark light; do
+    look "$mode" m3e
+    for size in s m l; do
+        home_shelves carousel "$size" recentlyAdded favoriteTracks playlists
+        name="home-$mode-$size"
+        shot "$name"
+        check_covers "$name" track single album playlist
+        closeups "$name"
+    done
+    home_shelves list s recentlyAdded playlists
+    shot "rows-$mode-s"
+    check_covers "rows-$mode-s" single playlist
+    closeups "rows-$mode-s"
+    ui pageOptions albums '{"layout":"list"}'
+    go albums
+    settle 1.5
+    shot "albums-list-$mode"
+    check_covers "albums-list-$mode" single album
+    closeups "albums-list-$mode"
+    ui pageOptions albums '{"layout":"grid"}'
+    go albums
+    settle 1.5
+    shot "albums-grid-$mode"
+    check_covers "albums-grid-$mode" single album
+    go playlists
+    settle 1.5
+    shot "playlists-$mode"
+    check_covers "playlists-$mode" playlist
+done
+
+# compact and spacious density: the tile inset shrinks or grows and the sheets follow it, and one sheet stays apart from two
+for density in compact spacious; do
+    ui pref density "\"$density\""
+    for mode in dark light; do
+        look "$mode" m3e
+        home_shelves carousel s recentlyAdded favoriteTracks playlists
+        name="density-$density-$mode"
+        shot "$name"
+        check_covers "$name" track single album playlist
+        closeups "$name"
+    done
+done
+ui pref density '"default"'
+
+# the kind is part of the accessible name
+home_shelves carousel m recentlyAdded favoriteTracks playlists
+labels=$(ask props MediaTile label)
+for want in "Lone Single, Single, Ed Frost" "Bright Day, Album, Ada Vale"; do
+    case "$labels" in *"$want"*) fact "ok   accessible name: $want" ;; *) fail "accessible name lacks '$want': $labels" ;; esac
+done
+
+[ "$failed" = 0 ]

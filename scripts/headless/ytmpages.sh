@@ -248,9 +248,9 @@ tile_shown() { [ -n "$(tile "$1")" ]; }
 queue_is() { [ "$(rpc player.status '{}' | jsonq '[d["length"], d["track"]["id"]]')" = "$1" ]; }
 mix=RDTMAK5uy_headlessMyMix1
 ui open serviceShelf "$lib/mixes"
-wait_until "the mix tile" 30 tile_shown "My Mix 1"
+wait_until "the mix tile" 30 tile_shown "My Mix 1, Playlist"
 settle 1
-clicknamed "My Mix 1"
+clicknamed "My Mix 1, Playlist"
 wait_until "the mix page" 10 ask_is "playlist/$lib:$mix" route
 fact "a loading mix isn't called local" "$(shown "Local playlist")" 0
 wait_until "the mix, whose list never ends" 12 on_service
@@ -264,9 +264,9 @@ wait_until "the mix to play from its page" 20 queue_is "[100, 'headless101']"
 wait_until "playback of the mix" 20 playing
 dp pause >/dev/null 2>&1
 ui back
-wait_until "the mix tile after Back" 15 tile_shown "My Mix 3"
+wait_until "the mix tile after Back" 15 tile_shown "My Mix 3, Playlist"
 settle 1
-read -r tx ty tw _ < <(tile "My Mix 3")
+read -r tx ty tw _ < <(tile "My Mix 3, Playlist")
 read -r wx wy < <(winat)
 pointer m "$((wx + tx + tw / 2))" "$((wy + ty + tw / 2))"
 button_shown() { [ -n "$(ask namedAll "$1")" ]; }
@@ -276,7 +276,7 @@ clicknamed "Play My Mix 3"
 wait_until "the mix to play from its tile" 20 queue_is "[100, 'headless201']"
 dp pause >/dev/null 2>&1
 echo headlessMyMix2 >"$W/ytm/hold"
-clicknamed "My Mix 2"
+clicknamed "My Mix 2, Playlist"
 wait_until "the held mix's page" 10 ask_is "playlist/$lib:RDTMAK5uy_headlessMyMix2" route
 settle 1
 fact "a mix without an answer yet isn't called local" "$(shown "Local playlist")" 0

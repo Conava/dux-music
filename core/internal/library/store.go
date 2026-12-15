@@ -169,6 +169,13 @@ var migrations = []string{
 	// lists the albums the server lists; an album known only through one of
 	// its tracks (a liked song) stays out.
 	`ALTER TABLE albums ADD COLUMN listed INTEGER NOT NULL DEFAULT 1;`,
+
+	// The release type a catalog source knows (single or album). A
+	// YouTube Music library's stored rows hold only the liked songs of an
+	// album, so their count says nothing; last_scan 1 sends it to a new
+	// walk at its next check, which fills the type.
+	`ALTER TABLE albums ADD COLUMN release_type TEXT NOT NULL DEFAULT '';
+	UPDATE libraries SET last_scan = 1 WHERE kind = 'ytmusic' AND last_scan > 0;`,
 }
 
 // natural_order is a collation for file names: digit runs compare as numbers, so
@@ -1319,7 +1326,7 @@ var albumCols = `al.id, al.name, al.artist, al.artist_id, al.year, al.cover, al.
 	(SELECT coalesce(sum(duration), 0) FROM tracks t WHERE t.library_id = al.library_id AND t.album_id = al.id),
 	coalesce((SELECT t.genre FROM tracks t WHERE t.library_id = al.library_id AND t.album_id = al.id AND t.genre != ''
 		GROUP BY t.genre ORDER BY count(*) DESC, t.genre LIMIT 1), ''), ` +
-	markCols(source.ItemAlbum, "al") + `, ` + artistsCol(source.ItemAlbum, "al")
+	markCols(source.ItemAlbum, "al") + `, ` + artistsCol(source.ItemAlbum, "al") + `, al.release_type`
 
 func (s *Store) queryAlbums(ctx context.Context, libID, where string, limit int, args ...any) ([]source.Album, error) {
 	if limit <= 0 {
@@ -1337,7 +1344,7 @@ func (s *Store) queryAlbums(ctx context.Context, libID, where string, limit int,
 		a := source.Album{Library: libID}
 		var cover string
 		var artists []byte
-		if err := rows.Scan(&a.ID, &a.Name, &a.Artist, &a.ArtistID, &a.Year, &cover, &a.CoverID, &a.PlayCount, &a.LastPlayed, &a.Added, &a.TrackCount, &a.Duration, &a.Genre, &a.Favorite, &a.Rating, &artists); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.Artist, &a.ArtistID, &a.Year, &cover, &a.CoverID, &a.PlayCount, &a.LastPlayed, &a.Added, &a.TrackCount, &a.Duration, &a.Genre, &a.Favorite, &a.Rating, &artists, &a.ReleaseType); err != nil {
 			return nil, err
 		}
 		a.Artists = artistRefs(artists, a.Artist, a.ArtistID)

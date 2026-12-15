@@ -1003,7 +1003,7 @@
   {
     "term": "Album",
     "translation": "",
-    "context": "an album: page label, list column, ReplayGain mode | kind of the top search result",
+    "context": "an album: page label, list column, ReplayGain mode | kind of item, in an accessible name | kind of the top search result",
     "reference": "",
     "comment": ""
   },
@@ -6050,7 +6050,7 @@
   {
     "term": "Playlist",
     "translation": "",
-    "context": "home shelf source kind | kind of the top search result",
+    "context": "home shelf source kind | kind of item, in an accessible name | kind of the top search result",
     "reference": "",
     "comment": ""
   },
@@ -7637,6 +7637,13 @@
     "comment": ""
   },
   {
+    "term": "Single",
+    "translation": "",
+    "context": "kind of item, in an accessible name",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Singles",
     "translation": "",
     "context": "an artist's singles and EPs",
@@ -8521,7 +8528,7 @@
   {
     "term": "Track",
     "translation": "",
-    "context": "details field: track and disc number | kind of the top search result | replaygain mode",
+    "context": "details field: track and disc number | kind of item, in an accessible name | kind of the top search result | replaygain mode",
     "reference": "",
     "comment": ""
   },

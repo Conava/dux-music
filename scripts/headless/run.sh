@@ -1006,6 +1006,24 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 walk(root);
             return JSON.stringify(out);
         }
+        // covers(): one line per visible cover with a kind, "KIND SHEETS STACK X Y W H TITLE" in window points: KIND is the
+        // cover's own word (track, single, album, playlist), STACK where its sheets peek out (top, end or none)
+        function covers(): string {
+            const out = [];
+            const walk = item => {
+                if (!item || !item.visible)
+                    return;
+                if (item.coverKind !== undefined && item.sheets !== undefined && item.width > 0) {
+                    const p = item.mapToItem(null, 0, 0);
+                    out.push([item.coverKind, item.sheets, item.stack, ...[p.x, p.y, item.width, item.height].map(Math.round), item.item?.title ?? item.item?.name ?? ""].join(" "));
+                }
+                for (const child of item.children)
+                    walk(child);
+            };
+            for (const root of frameProbe.roots())
+                walk(root);
+            return out.join("\n");
+        }
         // props(TYPE, PROP): JSON array of PROP over the visible items of the main and settings windows and the open
         // menus whose type name starts with TYPE, or with ".NAME" that have a property NAME. A PROP ending in "*" is
         // multiplied along the item's parents (opacity* is the opacity it is drawn with).

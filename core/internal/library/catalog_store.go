@@ -125,12 +125,13 @@ func (b *Batch) putServerAlbum(ctx context.Context, a source.Album, keepMark, li
 	if !validID(a.ID) {
 		return nil
 	}
-	if _, err := b.exec(ctx, `INSERT INTO albums (library_id, id, name, artist, artist_id, year, cover_id, added, play_count, last_played, listed)
-		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+	if _, err := b.exec(ctx, `INSERT INTO albums (library_id, id, name, artist, artist_id, year, cover_id, added, play_count, last_played, listed, release_type)
+		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
 		ON CONFLICT (library_id, id) DO UPDATE SET name = excluded.name, artist = excluded.artist, artist_id = excluded.artist_id,
 			year = excluded.year, cover_id = excluded.cover_id, added = excluded.added,
-			play_count = excluded.play_count, last_played = excluded.last_played, listed = ?11 OR albums.listed`,
-		b.libID, a.ID, a.Name, a.Artist, a.ArtistID, a.Year, a.CoverID, a.Added, a.PlayCount, a.LastPlayed, listed); err != nil {
+			play_count = excluded.play_count, last_played = excluded.last_played, listed = ?11 OR albums.listed,
+			release_type = excluded.release_type`,
+		b.libID, a.ID, a.Name, a.Artist, a.ArtistID, a.Year, a.CoverID, a.Added, a.PlayCount, a.LastPlayed, listed, a.ReleaseType); err != nil {
 		return err
 	}
 	if err := b.putServerArtists(ctx, source.ItemAlbum, a.ID, a.Artists); err != nil {

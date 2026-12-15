@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, fold, naturalCompare, searchScore, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults };")();
+const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, fold, naturalCompare, searchScore, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets };")();
 
 function apply(list, edit) {
     const out = list.slice();
@@ -338,4 +338,30 @@ assert.deepStrictEqual(C.contextOf({ "kind": "radio", "id": "v1", "name": "Song"
     assert.deepStrictEqual(names(["local", "server"]), ["Mine", "Liked", "Rock", "Party", "Old"]);
     assert.deepStrictEqual(names(["server", "local"]), ["Liked", "Rock", "Party", "Old", "Mine"]);
     assert.deepStrictEqual(names(["local"]), ["Mine"]);
+}
+
+// a cover's sheets tell a track, a single and a collection apart; a known release type decides, and an album of
+// unknown length is a full album
+{
+    const kinds = [
+        ["track", {}, true, "track", 0],
+        ["album", { "releaseType": "single" }, true, "single", 1],
+        ["album", { "releaseType": "single", "trackCount": 9 }, true, "single", 1],
+        ["album", { "releaseType": "album", "trackCount": 1 }, true, "album", 2],
+        ["album", { "trackCount": 1 }, true, "single", 1],
+        ["album", { "trackCount": 1 }, undefined, "single", 1],
+        ["album", { "trackCount": 1 }, false, "album", 2],
+        ["album", { "releaseType": "single", "trackCount": 1 }, false, "single", 1],
+        ["album", { "releaseType": "album", "trackCount": 9 }, true, "album", 2],
+        ["album", { "trackCount": 0 }, true, "album", 2],
+        ["album", null, true, "album", 2],
+        ["playlist", { "trackCount": 1 }, true, "playlist", 2],
+        ["artist", {}, true, "artist", 0],
+        ["genre", {}, true, "genre", 0]
+    ];
+    for (const [kind, item, counts, want, sheets] of kinds) {
+        const got = C.coverKind(kind, item, counts);
+        assert.strictEqual(got, want, kind + " " + JSON.stringify(item) + " " + counts);
+        assert.strictEqual(C.coverSheets(got), sheets, want);
+    }
 }

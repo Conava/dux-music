@@ -142,7 +142,7 @@ pointer m "$((wx + 900))" "$((wy + 500))"
 sleep 0.5
 wheel 20
 wheel 20
-read -r _ ty _ th < <(ask namedAll "Zulu Album, Filler Zulu" | tail -1)
+read -r _ ty _ th < <(ask namedAll "Zulu Album, Single, Filler Zulu" | tail -1)
 read -r bx by bw bh < <(ask barRect)
 holds "floating: the last album ends above the pill" "$([ -n "$ty" ] && [ "$((ty + th))" -le "$by" ] && echo 1)" "tile bottom $((ty + th)), pill top $by"
 cap floating-albums-end

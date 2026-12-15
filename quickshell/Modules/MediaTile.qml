@@ -57,7 +57,8 @@ StyledButton {
     implicitHeight: width + (large ? PlayerMetrics.gridCaptionHeightL : PlayerMetrics.gridCaptionHeight)
     radius: Theme.cornerRadiusL
     color: playing ? Theme.primaryContainer : "transparent"
-    Accessible.name: playing ? Phrases.named(Phrases.named(item?.title ?? item?.name ?? "", info), I18n.tr("Playing", "tile state: the queue plays from this album or playlist")) : Phrases.named(item?.title ?? item?.name ?? "", info)
+    Accessible.name: playing ? Phrases.named(label, I18n.tr("Playing", "tile state: the queue plays from this album or playlist")) : label
+    readonly property string label: Phrases.named(Phrases.named(item?.title ?? item?.name ?? "", Phrases.coverKind(art.coverKind)), info)
 
     onActiveChanged: if (active)
         built = true
@@ -125,8 +126,10 @@ StyledButton {
         height: width
 
         MediaArt {
+            id: art
             anchors.fill: parent
             anchors.margins: feedback.inset
+            stack: "top"
             kind: root.kind
             item: root.item
             radius: Theme.cornerRadiusL

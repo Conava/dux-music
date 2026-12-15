@@ -170,7 +170,10 @@ func browseItem(nav Node, title string, sub []Node, thumb string) (Item, bool) {
 		if typ == "Single" || typ == "EP" {
 			kind = ItemSingle
 		}
-		a := source.Album{ID: id, Name: title, Year: b.year, CoverID: thumb, Artists: b.artists, TrackCount: b.count}
+		a := source.Album{ID: id, Name: title, Year: b.year, CoverID: thumb, Artists: b.artists, TrackCount: b.count, ReleaseType: source.ReleaseAlbum}
+		if kind == ItemSingle {
+			a.ReleaseType = source.ReleaseSingle
+		}
 		a.Artist, a.ArtistID = artistDisplay(b.artists)
 		return Item{Kind: kind, Album: a, Type: typ}, true
 	case pageArtist, pageUser, pageLibArt:

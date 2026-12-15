@@ -488,3 +488,59 @@ func TestAddServerAlbumUnlistedLeavesTheAlbumListAlone(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, got.Tracks, 1)
 }
+
+// A saved single stays a single in the album list, and a sync that no longer knows the type clears it.
+func TestAlbumKeepsItsReleaseType(t *testing.T) {
+	ctx := context.Background()
+	s := serverStore(t)
+	tracks := []source.Track{{ID: "ts", Title: "s", AlbumID: "S"}, {ID: "ta", Title: "a", AlbumID: "A"}, {ID: "tu", Title: "u", AlbumID: "U"}}
+	put(t, s, 1, nil, []source.Album{{ID: "S", Name: "S", ReleaseType: source.ReleaseSingle}, {ID: "A", Name: "A", ReleaseType: source.ReleaseAlbum}, {ID: "U", Name: "U"}}, tracks)
+
+	types := func() map[string]string {
+		albums, err := s.Albums(ctx, "srv", "")
+		require.NoError(t, err)
+		out := map[string]string{}
+		for _, a := range albums {
+			out[a.ID] = a.ReleaseType
+		}
+		return out
+	}
+	assert.Equal(t, map[string]string{"S": "single", "A": "album", "U": ""}, types())
+
+	put(t, s, 2, nil, []source.Album{{ID: "S", Name: "S"}, {ID: "A", Name: "A", ReleaseType: source.ReleaseSingle}, {ID: "U", Name: "U"}}, tracks)
+	assert.Equal(t, "", types()["S"])
+	assert.Equal(t, "single", types()["A"])
+}
+
+// The upgrade adds the column and sends a YouTube Music library to a new walk at its next check, which fills the type.
+func TestMigrationAsksForAWalkToFillReleaseTypes(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "library.db")
+	old, err := OpenDB(ctx, path, migrations[:len(migrations)-1])
+	require.NoError(t, err)
+	_, err = old.ExecContext(ctx, `INSERT INTO libraries (id, kind, name, last_scan, catalog_stamp) VALUES
+		('yt', 'ytmusic', 'YT', 1700000000, 'x'), ('jf', 'jellyfin', 'JF', 1700000000, 'y'), ('loc', 'local', 'Music', 1700000000, '');
+		INSERT INTO albums (library_id, id, name, artist, artist_id) VALUES ('yt', 'A', 'A', '', '');`)
+	require.NoError(t, err)
+	require.NoError(t, old.Close())
+
+	s, err := Open(ctx, path)
+	require.NoError(t, err)
+	defer s.Close()
+	scans := map[string]int64{}
+	rows, err := s.db.QueryContext(ctx, "SELECT id, last_scan FROM libraries")
+	require.NoError(t, err)
+	for rows.Next() {
+		var id string
+		var n int64
+		require.NoError(t, rows.Scan(&id, &n))
+		scans[id] = n
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, map[string]int64{"yt": 1, "jf": 1700000000, "loc": 1700000000}, scans)
+	assert.True(t, s.Synced(ctx, "yt"), "browsing stays on the stored catalog until the walk")
+	albums, err := s.Albums(ctx, "yt", "")
+	require.NoError(t, err)
+	require.Len(t, albums, 1)
+	assert.Equal(t, "", albums[0].ReleaseType)
+}

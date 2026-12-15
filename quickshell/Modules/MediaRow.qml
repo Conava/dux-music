@@ -18,7 +18,7 @@ DListItem {
 
     implicitHeight: compact ? PlayerMetrics.listRowHeight : PlayerMetrics.listRowTwoLineHeight
     surfaceColor: PlayerMetrics.listRowColor
-    Accessible.name: Phrases.named(item?.title ?? item?.name ?? "", info)
+    Accessible.name: Phrases.named(Phrases.named(item?.title ?? item?.name ?? "", Phrases.coverKind(art.coverKind)), info)
     // stays highlighted while its menu is open
     isHovered: hovered || menu.opened
     onClicked: Router.openItem(kind, item)
@@ -43,6 +43,7 @@ DListItem {
         anchors.verticalCenter: parent.verticalCenter
         width: root.compact ? Theme.iconSize : PlayerMetrics.rowArtSize
         height: width
+        stack: "end"
         kind: root.kind
         item: root.item
         radius: root.compact ? Theme.cornerRadiusXS : Theme.cornerRadiusS

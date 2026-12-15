@@ -47,6 +47,7 @@
 #   clickrect NAME   click the middle of the item ask rect NAME finds; fails when none shows
 #   clicknamed LABEL [N]  click the middle of the Nth (default 1st) item ask namedAll LABEL finds (accessible name or text); fails when none shows
 #   clickunder NAME LABEL  click the item labelled LABEL inside the item with objectName NAME (a tab of the Library tabs)
+#   ask covers       one line per visible cover: "KIND SHEETS STACK X Y W H TITLE" in window points (KIND: track, single, album, playlist)
 #   other ask helpers: navLit (the selected navigation entry), tint (the page tint), playingTiles, carouselX, topItem
 #                    (the tile at the top of a page's list), heroRect (an album's cover and facts), dialTiles (Speed dial),
 #                    prefValue NAME (an app setting as JSON)

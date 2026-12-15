@@ -12,7 +12,13 @@ expect() {
         failed=1
     fi
 }
-idle() { cmp -s "$W/out/art-idle.png" "$1" && echo idle || echo shown; }
+# idle: the same as the idle shot up to one level per channel (a sheet's antialiased edge differs by that between identical states)
+idle() {
+    python3 -I -c 'import sys
+from PIL import Image, ImageChops
+a, b = (Image.open(p).convert("RGB") for p in sys.argv[1:3])
+print("idle" if a.size == b.size and max(max(r) for r in ImageChops.difference(a, b).getextrema()) <= 1 else "shown")' "$W/out/art-idle.png" "$1"
+}
 status() { rpc player.status '{}' | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["result"][sys.argv[1]])' "$1"; }
 key() {
     wtype "$@"

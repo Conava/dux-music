@@ -574,3 +574,34 @@ func TestHomeShelfRefusesAnUnknownID(t *testing.T) {
 	all, _ := f.requests()
 	assert.Empty(t, all)
 }
+
+func TestExploreNewReleasesMarkSingles(t *testing.T) {
+	s, _ := newShelfSource(t, map[string]string{"browse FEmusic_explore": "explore-signed.json", "browse FEmusic_moods_and_genres": "moods.json"}, nil)
+
+	page, err := s.Explore(t.Context())
+	require.NoError(t, err)
+
+	got := albumTypes(page.NewReleases)
+	assert.Equal(t, 5, got[source.ReleaseSingle])
+	assert.Equal(t, 3, got[source.ReleaseAlbum])
+	assert.Len(t, page.NewReleases, 8, "every release has a type")
+}
+
+func TestRecommendationShelvesMarkSingles(t *testing.T) {
+	d, _, _ := newTestDiscovery(t, map[string]string{"browse FEmusic_home": "home.json"})
+
+	shelves, err := d.Recommendations(t.Context())
+	require.NoError(t, err)
+
+	var albums []source.Album
+	for _, sh := range shelves {
+		for _, it := range sh.Items {
+			if it.Type == "album" {
+				albums = append(albums, *it.Album)
+			}
+		}
+	}
+	got := albumTypes(albums)
+	assert.Equal(t, 4, got[source.ReleaseSingle])
+	assert.Zero(t, got[""], "no release without a type")
+}

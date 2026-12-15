@@ -808,6 +808,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: topCard.artSize
             height: width
+            stack: "end"
             kind: topCard.kind.slice(0, -1)
             item: topCard.item
             radius: Theme.cornerRadiusL

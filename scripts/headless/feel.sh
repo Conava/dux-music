@@ -485,7 +485,7 @@ leg_menu() {
     slow menu "pointer r" "wtype -k Escape; sleep 0.5"
     snap menu-reduce "pointer r" "wtype -k Escape; sleep 0.5"
     tiles_home
-    read -r x y w h < <(named "Feel 01, Feel Artist")
+    read -r x y w h < <(named "Feel 01, Single, Feel Artist")
     menuat menu-tile "$((x + w / 2))" "$((y + h / 3))"
     ui resetSurface home
     # a track row near the bottom opens its menu above the pointer
@@ -820,7 +820,7 @@ leg_press() {
     held row "$x" "$y" '[ "$(status title)" = "Feel Song 03" ]'
     pausenow
     tiles_home
-    read -r x y w h < <(named "Feel 01, Feel Artist")
+    read -r x y w h < <(named "Feel 01, Single, Feel Artist")
     held tile "$((x + w / 2))" "$((y + h / 3))" 'case $(ask route) in album/*) true ;; *) false ;; esac'
     ui resetSurface home
     go home

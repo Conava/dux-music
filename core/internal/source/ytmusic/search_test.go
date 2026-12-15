@@ -214,3 +214,20 @@ func TestCatalogSearchPageDropsRowsOfOtherKindsAndVideos(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, p.Tracks)
 }
+
+func albumTypes(albums []source.Album) map[string]int {
+	n := map[string]int{}
+	for _, a := range albums {
+		n[a.ReleaseType]++
+	}
+	return n
+}
+
+func TestCatalogSearchPageMarksSingles(t *testing.T) {
+	d, _, _ := newTestDiscovery(t, map[string]string{"search daft punk " + albumsFilter: "search-albums.json"})
+
+	page, err := d.CatalogSearchPage(t.Context(), "daft punk", source.CatalogAlbums, "")
+	require.NoError(t, err)
+
+	assert.Equal(t, map[string]int{source.ReleaseAlbum: 4, source.ReleaseSingle: 1}, albumTypes(page.Albums))
+}
