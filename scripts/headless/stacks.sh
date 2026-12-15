@@ -126,6 +126,58 @@ check_covers() { # check_covers NAME KINDS...
         fail "$name: $out"
     fi
 }
+# hover_check NAME: hovers one tile of every kind. The distance from the hover surface's top edge to what shows on top of
+# the tile (its stack, or its cover) must equal the distance its cover keeps to the surface's sides, and no cover may
+# move while hovered.
+hover_check() {
+    local name=$1 kind x y w h top inset title wx wy cx cy before after
+    read -r wx wy < <(winat)
+    for kind in track single album playlist; do
+        read -r _ x y w h top inset title < <(ask tiles | awk -v k="$kind" '$1 == k && $3 > 150 && $3 + $5 / 2 < 980 { print; exit }')
+        if [ -z "$x" ]; then
+            # a shelf below the fold: wheel the page, then look again
+            pointer m "$((wx + 800))" "$((wy + 500))"
+            pointer w 6
+            settle 1 200
+            read -r _ x y w h top inset _ < <(ask tiles | awk -v k="$kind" '$1 == k && $3 > 150 && $3 + $5 / 2 < 980 { print; exit }')
+        fi
+        [ -n "$x" ] || { fail "$name: no $kind tile to hover"; continue; }
+        title=$(ask tiles | awk -v k="$kind" '$1 == k && $3 > 150 && $3 + $5 / 2 < 980 { sub(/^([^ ]+ ){7}/, ""); print; exit }')
+        before=$(ask covers)
+        pointer m "$((wx + ${x%.*} + ${w%.*} / 2))" "$((wy + ${y%.*} + ${h%.*} / 4))"
+        settle 1 200
+        shot "$name-hover-$kind"
+        after=$(ask covers)
+        [ "$before" = "$after" ] && fact "ok   $name: $kind covers stay put on hover" || fail "$name: $kind covers moved on hover"
+        got=$(python3 -I -c 'import sys
+from PIL import Image
+png, scale, wx, wy, x, y, w, top, inset = sys.argv[1], *map(float, sys.argv[2:])
+img = Image.open(png).convert("RGB")
+col = int((wx + x + w / 2) * scale)
+def at(dy): return img.getpixel((col, int((wy + y + dy) * scale)))
+def far(a, b): return max(abs(p - q) for p, q in zip(a, b))
+bg = at(-4)
+step = 1 / scale
+dy = -3
+while far(at(dy), bg) < 2 and dy < inset * 6 + 12:
+    dy += step
+edge = dy
+surface = at(edge + step * 2)
+while far(at(dy), surface) < 8 and dy < inset * 6 + 12:
+    dy += step
+print(round(dy - edge, 2), round(edge - top, 2))' "$W/out/$name-hover-$kind.png" "$scale" "$wx" "$wy" "${x}" "${y}" "${w}" "${top}" "${inset}")
+        read -r dist offset <<<"$got"
+        expect_near "$name: $kind surface top to what shows on top (surface starts $offset from the tile top)" "$dist" "$inset"
+    done
+    pointer m "$((wx + 5))" "$((wy + 5))"
+}
+expect_near() { # expect_near NAME ACTUAL WANTED: within one device pixel
+    if python3 -I -c 'import sys; sys.exit(abs(float(sys.argv[1]) - float(sys.argv[2])) > 1.01 / float(sys.argv[3]))' "$2" "$3" "$scale"; then
+        fact "ok   $1: $2 (wanted $3)"
+    else
+        fail "$1: wanted $3, got $2"
+    fi
+}
 home_shelves() { # home_shelves LAYOUT SIZE TYPE...
     local rows="" t layout=$1 size=$2
     shift 2
@@ -145,6 +197,7 @@ for mode in dark light; do
         shot "$name"
         check_covers "$name" track single album playlist
         closeups "$name"
+        hover_check "$name"
     done
     home_shelves list s recentlyAdded playlists
     shot "rows-$mode-s"
@@ -177,6 +230,7 @@ for density in compact spacious; do
         shot "$name"
         check_covers "$name" track single album playlist
         closeups "$name"
+        hover_check "$name"
     done
 done
 ui pref density '"default"'

@@ -1024,6 +1024,35 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 walk(root);
             return out.join("\n");
         }
+        // tiles(): one line per visible tile, "KIND X Y W H SURFACE_TOP INSET TITLE" in window points: SURFACE_TOP is where
+        // its hover surface starts below the tile's top, INSET the distance its cover keeps to the surface's sides
+        function tiles(): string {
+            const out = [];
+            const coverOf = item => {
+                if (item.coverKind !== undefined && item.sheets !== undefined)
+                    return item;
+                for (const child of item.children) {
+                    const found = coverOf(child);
+                    if (found)
+                        return found;
+                }
+                return null;
+            };
+            const walk = item => {
+                if (!item || !item.visible)
+                    return;
+                if (item.stackGap !== undefined && item.artSize !== undefined && item.width > 0) {
+                    const p = item.mapToItem(null, 0, 0);
+                    out.push([coverOf(item)?.coverKind, ...[p.x, p.y, item.width, item.height, item.topInset, item.artSize > 0 ? (item.width - item.artSize) / 2 : 0].map(v => Math.round(v * 100) / 100), item.item?.title ?? item.item?.name ?? ""].join(" "));
+                    return;
+                }
+                for (const child of item.children)
+                    walk(child);
+            };
+            for (const root of frameProbe.roots())
+                walk(root);
+            return out.join("\n");
+        }
         // props(TYPE, PROP): JSON array of PROP over the visible items of the main and settings windows and the open
         // menus whose type name starts with TYPE, or with ".NAME" that have a property NAME. A PROP ending in "*" is
         // multiplied along the item's parents (opacity* is the opacity it is drawn with).

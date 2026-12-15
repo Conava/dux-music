@@ -445,6 +445,8 @@ Item {
 
         width: PlayerMetrics.tileSizeS
         height: width + PlayerMetrics.gridCaptionHeight
+        // no stack: the surface starts one inset above the plate, like a track's
+        topInset: PlayerMetrics.tileStackRoom
         radius: Theme.cornerRadiusL
         color: "transparent"
         Accessible.role: Accessible.Link
@@ -452,6 +454,7 @@ Item {
 
         StateLayer {
             anchors.margins: feedback.inset
+            anchors.topMargin: PlayerMetrics.tileStackRoom + feedback.inset
             control: tile
             stateColor: Theme.onSurface
         }
@@ -464,7 +467,7 @@ Item {
         // the icon sits on the plate's resting box, so it stays put while a press draws the plate in
         Item {
             x: PlayerMetrics.tileInset
-            y: x
+            y: x + PlayerMetrics.tileStackRoom
             width: tile.width - PlayerMetrics.tileInset * 2
             height: width
 
@@ -486,7 +489,7 @@ Item {
 
         StyledText {
             x: PlayerMetrics.tileInset
-            y: tile.width
+            y: tile.width + PlayerMetrics.tileStackRoom
             width: tile.width - PlayerMetrics.tileInset * 2
             text: tile.text
             font.pixelSize: Theme.fontSizeMedium

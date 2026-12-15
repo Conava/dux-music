@@ -35,6 +35,8 @@ StyledButton {
     readonly property real overlayScale: 0.8
     readonly property bool showsBadge: playing && !active
     readonly property real artSize: width - PlayerMetrics.tileInset * 2
+    // the cover sits below the room for a stack; the surface starts one inset above the stack's own top
+    readonly property real stackGap: PlayerMetrics.tileStackRoom - art.stackHeight
 
     // an overlay fades and grows in on the quick effects row and leaves on the exit row
     component OverlayFade: NumberAnimation {
@@ -56,6 +58,7 @@ StyledButton {
     implicitWidth: PlayerMetrics.gridCellWidth
     implicitHeight: width + (large ? PlayerMetrics.gridCaptionHeightL : PlayerMetrics.gridCaptionHeight)
     radius: Theme.cornerRadiusL
+    topInset: stackGap
     color: playing ? Theme.primaryContainer : "transparent"
     Accessible.name: playing ? Phrases.named(label, I18n.tr("Playing", "tile state: the queue plays from this album or playlist")) : label
     readonly property string label: Phrases.named(Phrases.named(item?.title ?? item?.name ?? "", Phrases.coverKind(art.coverKind)), info)
@@ -83,6 +86,7 @@ StyledButton {
 
     StateLayer {
         anchors.margins: feedback.inset
+        anchors.topMargin: root.stackGap + feedback.inset
         control: root
         stateColor: root.playing ? Theme.onPrimaryContainer : Theme.onSurface
         // stays highlighted while its menu is open
@@ -121,7 +125,7 @@ StyledButton {
     // the overlays sit on the art's resting box, so they stay put while a press draws the art in
     Item {
         x: PlayerMetrics.tileInset
-        y: x
+        y: PlayerMetrics.tileInset + PlayerMetrics.tileStackRoom
         width: root.artSize
         height: width
 
@@ -279,7 +283,7 @@ StyledButton {
 
     Column {
         x: PlayerMetrics.tileInset
-        y: PlayerMetrics.tileInset * 2 + root.artSize
+        y: PlayerMetrics.tileInset * 2 + PlayerMetrics.tileStackRoom + root.artSize
         width: root.artSize
         spacing: Theme.spacingXXS
 

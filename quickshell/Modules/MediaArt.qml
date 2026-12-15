@@ -28,6 +28,11 @@ Item {
         return Math.round(length * Screen.devicePixelRatio) / Screen.devicePixelRatio;
     }
 
+    // one step of the stack: a tile's sheets fill its stack room, a row's follow its cover
+    readonly property real step: sheets === 0 ? 0 : snap(stack === "top" ? PlayerMetrics.tileStackRoom / 2 : Math.min(PlayerMetrics.sheetMaxStep, Math.max(PlayerMetrics.sheetMinStep, width / PlayerMetrics.sheetStepDivisor)))
+    // how far the visible stack reaches above (top) or beside (end) the cover
+    readonly property real stackHeight: step * sheets
+
     // rear sheet first, so the front one draws over it; a cover without sheets builds none of this
     Repeater {
         model: root.sheets
@@ -35,8 +40,7 @@ Item {
         Rectangle {
             id: sheet
             required property int index
-            // one step of the stack: a tile's two steps fill its inset, a row's follow its cover
-            readonly property real step: root.snap(atTop ? PlayerMetrics.tileInset / 2 : Math.min(PlayerMetrics.sheetMaxStep, Math.max(PlayerMetrics.sheetMinStep, root.width / PlayerMetrics.sheetStepDivisor)))
+            readonly property real step: root.step
             // 1 is the sheet next to the cover
             readonly property int depth: root.sheets - index
             readonly property real peek: step * depth

@@ -25,7 +25,7 @@ StyledButton {
 
     Column {
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: -root.captionHeight / 2
+        anchors.verticalCenterOffset: -root.captionHeight / 2 + PlayerMetrics.tileStackRoom
         spacing: Theme.spacingS
 
         Rectangle {

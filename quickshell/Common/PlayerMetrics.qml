@@ -42,9 +42,13 @@ Singleton {
     readonly property real captionPadding: Theme.spacingM * 2 + Theme.densityLevel * Theme.spacingXS
     readonly property real sectionSpacing: Theme.spacingL + Theme.densityLevel * Theme.spacingS
     readonly property real shelfSpacing: Theme.spacingXL + Theme.densityLevel * Theme.spacingS
-    readonly property real gridCaptionHeight: Theme.fontSizeMedium + Theme.fontSizeSmall + captionPadding
+    // the room above a tile's cover for the sheets of an album's stack; a tile's hover surface starts one inset above
+    // the top of its own stack, so a cover without sheets has its surface start lower
+    readonly property real tileStackRoom: tileInset
+    // what a tile takes below its art, the room for the stack included
+    readonly property real gridCaptionHeight: Theme.fontSizeMedium + Theme.fontSizeSmall + captionPadding + tileStackRoom
     // tile size Large draws its caption a step larger
-    readonly property real gridCaptionHeightL: Theme.fontSizeLarge + Theme.fontSizeMedium + captionPadding
+    readonly property real gridCaptionHeightL: Theme.fontSizeLarge + Theme.fontSizeMedium + captionPadding + tileStackRoom
     // a tile's play button at tile sizes Medium and Large, between the S and M button heights
     readonly property real tilePlayButtonSize: (Theme.buttonHeightS + Theme.buttonHeightM) / 2
     readonly property real shelfArtSize: 152
