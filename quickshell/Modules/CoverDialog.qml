@@ -24,6 +24,11 @@ WindowDialog {
         opened = false;
     }
 
+    onOpenedChanged: {
+        if (opened && playlist?.cover?.type === "shape" && accents.includes(playlist.cover.accent))
+            accent = playlist.cover.accent;
+    }
+
     title: I18n.tr("Playlist cover", "cover dialog title")
     supportingText: blocker
     acceptEnabled: false

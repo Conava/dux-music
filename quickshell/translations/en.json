@@ -1154,7 +1154,7 @@
   {
     "term": "Automatic",
     "context": "Automatic",
-    "reference": "Common/UiConfig.qml:1549, Modules/CoverDialog.qml:63, Modules/LyricsView.qml:461",
+    "reference": "Common/UiConfig.qml:1549, Modules/CoverDialog.qml:68, Modules/LyricsView.qml:461",
     "comment": "Automatic | option picked automatically"
   },
   {
@@ -1544,7 +1544,7 @@
   {
     "term": "Close",
     "context": "Close",
-    "reference": "Modules/CoverDialog.qml:162, Modules/DevicePickerDialog.qml:45, Modules/HomePage.qml:340, Modules/PageEditor.qml:982, Modules/Settings/ElementOptionsDialog.qml:171, Modules/Settings/SettingsWindow.qml:514, Modules/SleepTimerDialog.qml:84, Modules/SpeedDialog.qml:30",
+    "reference": "Modules/CoverDialog.qml:167, Modules/DevicePickerDialog.qml:45, Modules/HomePage.qml:340, Modules/PageEditor.qml:982, Modules/Settings/ElementOptionsDialog.qml:171, Modules/Settings/SettingsWindow.qml:514, Modules/SleepTimerDialog.qml:84, Modules/SpeedDialog.qml:30",
     "comment": "dialog dismiss button"
   },
   {
@@ -1568,7 +1568,7 @@
   {
     "term": "Color and shape",
     "context": "Color and shape",
-    "reference": "Modules/CoverDialog.qml:103",
+    "reference": "Modules/CoverDialog.qml:108",
     "comment": "cover dialog section"
   },
   {
@@ -3152,7 +3152,7 @@
   {
     "term": "From the playlist",
     "context": "From the playlist",
-    "reference": "Modules/CoverDialog.qml:51",
+    "reference": "Modules/CoverDialog.qml:56",
     "comment": "cover dialog section"
   },
   {
@@ -5072,7 +5072,7 @@
   {
     "term": "Playlist cover",
     "context": "Playlist cover",
-    "reference": "Modules/CoverDialog.qml:27",
+    "reference": "Modules/CoverDialog.qml:32",
     "comment": "cover dialog title"
   },
   {

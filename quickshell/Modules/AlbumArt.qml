@@ -90,30 +90,31 @@ ClippingRectangle {
     radius: Theme.cornerRadiusM
     Accessible.ignored: true
 
-    // built on a later frame and only while shown: the shape costs about as much as the rest of the art
+    // Built on a later frame and only while shown: the shape costs about as much as the rest of the art. A Loader
+    // resizes its item to its own size, so the Loader carries the shape's size.
     Loader {
-        anchors.fill: parent
+        anchors.centerIn: parent
+        width: Math.round(parent.width * PlayerMetrics.artShapeRatio)
+        height: width
         active: !root.showsCover && root.pair !== null
         asynchronous: true
 
         sourceComponent: DMaterialShape {
-            anchors.centerIn: parent
-            width: Math.round(parent.width * PlayerMetrics.artShapeRatio)
-            height: width
             shape: root.shape
             color: root.pair?.onContainer ?? Theme.onSecondaryContainer
         }
     }
 
     Loader {
-        anchors.fill: parent
+        anchors.centerIn: parent
+        width: Math.round(parent.width * PlayerMetrics.artShapeRatio)
+        height: width
         active: !root.showsCover && root.pair === null
         asynchronous: true
 
         sourceComponent: DIcon {
-            anchors.centerIn: parent
             name: root.placeholderIcon
-            size: Math.round(parent.width * PlayerMetrics.artShapeRatio)
+            size: Math.round(root.width * PlayerMetrics.artShapeRatio)
             color: Theme.onSecondaryContainer
         }
     }

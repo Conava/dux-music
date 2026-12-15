@@ -30,7 +30,7 @@ func Register(r *ipc.Registry, svc func() *Service) {
 		ipc.MethodSpec{Name: "localPlaylists.add", Desc: "Add tracks to a local playlist", Params: []ipc.ParamSpec{id, ipc.Req("tracks", "track refs from any library"), ipc.Opt("at", "position; default: the end")}},
 		ipc.MethodSpec{Name: "localPlaylists.remove", Desc: "Remove tracks from a local playlist", Params: []ipc.ParamSpec{id, ipc.Req("positions", "positions to remove")}},
 		ipc.MethodSpec{Name: "localPlaylists.move", Desc: "Move a track within a local playlist", Params: []ipc.ParamSpec{id, ipc.Req("from", "position"), ipc.Req("to", "position")}},
-		ipc.MethodSpec{Name: "localPlaylists.setCover", Desc: "Set a local playlist's cover", Params: []ipc.ParamSpec{id, ipc.Req("cover", `{type: auto} | {type: art, library, id} | {type: shape, accent, shape}`)}},
+		ipc.MethodSpec{Name: "localPlaylists.setCover", Desc: "Set a local playlist's cover", Params: []ipc.ParamSpec{id, ipc.Req("cover", `{type: auto} | {type: art, library, id} | {type: shape, accent: red|orange|yellow|green|teal|blue|purple|pink, shape}`)}},
 		ipc.MethodSpec{Name: "localPlaylists.play", Desc: "Play a local playlist", Params: []ipc.ParamSpec{id, ipc.Opt("index", "start position"), ipc.Opt("shuffle", "true|false")}},
 		ipc.MethodSpec{Name: "localPlaylists.import", Desc: "Import an .m3u, .m3u8 or .pls file as a new local playlist", Params: []ipc.ParamSpec{ipc.Req("path", "absolute path of the file"), ipc.Opt("name", "default: the file name")}},
 		ipc.MethodSpec{Name: "localPlaylists.export", Desc: "Write a local playlist as .m3u8 or .pls; tracks without a file are left out", Params: []ipc.ParamSpec{id, ipc.Req("path", "absolute path to write"), ipc.Opt("format", "m3u8|pls; default: by extension")}},

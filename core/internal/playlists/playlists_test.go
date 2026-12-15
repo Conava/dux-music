@@ -39,7 +39,7 @@ func TestStoreEditsSurviveReopen(t *testing.T) {
 	require.NoError(t, s.Move(ctx, p.ID, 3, 0))
 	require.NoError(t, s.Remove(ctx, p.ID, []int{1}))
 	require.NoError(t, s.Rename(ctx, p.ID, "Road"))
-	require.NoError(t, s.SetCover(ctx, p.ID, Cover{Type: "shape", Accent: "#aabbcc", Shape: "clover"}))
+	require.NoError(t, s.SetCover(ctx, p.ID, Cover{Type: "shape", Accent: "teal", Shape: "clover"}))
 	require.Error(t, s.Remove(ctx, p.ID, []int{9}))
 	require.Error(t, s.Rename(ctx, p.ID, " "))
 	require.NoError(t, s.Close())
@@ -53,7 +53,7 @@ func TestStoreEditsSurviveReopen(t *testing.T) {
 	assert.Equal(t, "Road", got.Name)
 	assert.Equal(t, 3, got.TrackCount)
 	assert.Equal(t, 30.0, got.Duration)
-	assert.Equal(t, Cover{Type: "shape", Accent: "#aabbcc", Shape: "clover"}, got.Cover)
+	assert.Equal(t, Cover{Type: "shape", Accent: "teal", Shape: "clover"}, got.Cover)
 	assert.Equal(t, []CoverRef{{"srv", "cb"}, {"srv", "cc"}, {"local", "cd"}}, got.Mosaic)
 	assert.Equal(t, "Tb", got.Tracks[0].Title)
 
@@ -103,13 +103,69 @@ func TestStoreEdits(t *testing.T) {
 }
 
 func TestCoverValidation(t *testing.T) {
-	for _, c := range []Cover{{Type: "auto"}, {Type: "art", Library: "l", ID: "t"}, {Type: "shape", Accent: "#00ff00", Shape: "pill"}} {
-		assert.NoError(t, c.validate(), c)
+	tests := []struct {
+		name  string
+		cover Cover
+		ok    bool
+	}{
+		{"auto", Cover{Type: "auto"}, true},
+		{"art", Cover{Type: "art", Library: "l", ID: "t"}, true},
+		{"red", Cover{Type: "shape", Accent: "red", Shape: "pill"}, true},
+		{"pink", Cover{Type: "shape", Accent: "pink", Shape: "softBurst"}, true},
+		{"empty", Cover{}, false},
+		{"art without id", Cover{Type: "art", Library: "l"}, false},
+		{"auto with id", Cover{Type: "auto", ID: "x"}, false},
+		{"hex accent", Cover{Type: "shape", Accent: "#00ff00", Shape: "pill"}, false},
+		{"unknown accent", Cover{Type: "shape", Accent: "magenta", Shape: "pill"}, false},
+		{"capitalized accent", Cover{Type: "shape", Accent: "Blue", Shape: "pill"}, false},
+		{"padded accent", Cover{Type: "shape", Accent: " blue", Shape: "pill"}, false},
+		{"no accent", Cover{Type: "shape", Shape: "pill"}, false},
+		{"bad shape", Cover{Type: "shape", Accent: "blue", Shape: "a b"}, false},
+		{"shape with track", Cover{Type: "shape", Accent: "blue", Shape: "pill", ID: "t"}, false},
 	}
-	for _, c := range []Cover{{}, {Type: "art", Library: "l"}, {Type: "shape", Accent: "red", Shape: "pill"},
-		{Type: "shape", Accent: "#00ff00", Shape: "a b"}, {Type: "auto", ID: "x"}} {
-		assert.Error(t, c.validate(), c)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.ok {
+				assert.NoError(t, tt.cover.validate())
+			} else {
+				assert.Error(t, tt.cover.validate())
+			}
+		})
 	}
+}
+
+// A database from before accent names: its hex shape covers, which never drew, become auto.
+func TestHexCoverMigratesToAuto(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "playlists.db")
+	db, err := library.OpenDB(ctx, path, migrations[:2])
+	require.NoError(t, err)
+	for id, cover := range map[string]string{
+		"hex":  `{"type":"shape","accent":"#aabbcc","shape":"clover"}`,
+		"name": `{"type":"shape","accent":"green","shape":"heart"}`,
+		"art":  `{"type":"art","library":"l","id":"t"}`,
+		"junk": `not json`,
+	} {
+		_, err := db.ExecContext(ctx, "INSERT INTO playlists VALUES (?, ?, ?, 1, 1)", id, id, cover)
+		require.NoError(t, err)
+	}
+	require.NoError(t, db.Close())
+
+	s, err := Open(ctx, path)
+	require.NoError(t, err)
+	defer s.Close()
+	got := map[string]Cover{}
+	list, err := s.List(ctx)
+	require.NoError(t, err)
+	for _, p := range list {
+		got[p.ID] = p.Cover
+	}
+	assert.Equal(t, map[string]Cover{
+		"hex":  {Type: "auto"},
+		"name": {Type: "shape", Accent: "green", Shape: "heart"},
+		"art":  {Type: "art", Library: "l", ID: "t"},
+		"junk": {},
+	}, got)
 }
 
 func TestParse(t *testing.T) {

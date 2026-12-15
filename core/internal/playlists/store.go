@@ -46,6 +46,11 @@ var migrations = []string{
 	CREATE INDEX item_artists_id ON item_artists (library_id, artist_id);
 	CREATE INDEX item_artists_name ON item_artists (name);
 	CREATE INDEX item_artists_item ON item_artists (playlist_id, pos);`,
+	// A shape cover once took #rrggbb, which the UI never drew; it becomes auto.
+	`UPDATE playlists SET cover = '{"type":"auto"}'
+		WHERE CASE WHEN json_valid(cover) THEN json_extract(cover, '$.type') = 'shape'
+			AND coalesce(json_extract(cover, '$.accent'), '') NOT IN
+			('red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink') ELSE 0 END;`,
 }
 
 const (
@@ -57,7 +62,7 @@ const (
 )
 
 // Cover is a playlist's picture: "auto" (a mosaic of its first albums),
-// "art" (one track's cover) or "shape" (an accent color and a shape name).
+// "art" (one track's cover) or "shape" (an accent name and a shape name).
 type Cover struct {
 	Type    string `json:"type"`
 	Library string `json:"library,omitempty"`
@@ -67,7 +72,8 @@ type Cover struct {
 }
 
 var (
-	colorRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$`)
+	// The UI's accent slots, which follow the theme in light and dark; the migration above lists them too.
+	accents = []string{"red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"}
 	shapeRe = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,32}$`)
 )
 
@@ -83,8 +89,8 @@ func (c Cover) validate() error {
 			return errors.New("an art cover needs the library and id of a track")
 		}
 	case "shape":
-		if !colorRe.MatchString(c.Accent) || !shapeRe.MatchString(c.Shape) || c.Library != "" || c.ID != "" {
-			return errors.New("a shape cover needs accent (#rrggbb) and shape")
+		if !slices.Contains(accents, c.Accent) || !shapeRe.MatchString(c.Shape) || c.Library != "" || c.ID != "" {
+			return fmt.Errorf("a shape cover needs a shape and an accent: %s", strings.Join(accents, ", "))
 		}
 	default:
 		return errors.New("cover type must be auto, art or shape")
