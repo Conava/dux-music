@@ -87,6 +87,18 @@ Item {
         return out;
     }
 
+    // The width the visible names, separators and ellipsis take. A neighbour places itself by this, not by `width`,
+    // which only bounds the line and can't follow `slots` without a binding loop.
+    readonly property real usedWidth: {
+        let used = 0;
+        for (const slot of slots) {
+            if (!slot.shown)
+                break;
+            used += slot.width + (slot.separator ? separatorMetrics.advanceWidth : slot.ellipsis ? ellipsisMetrics.advanceWidth : 0);
+        }
+        return used;
+    }
+
     Row {
         anchors.left: root.horizontalAlignment === Text.AlignHCenter ? undefined : parent.left
         anchors.horizontalCenter: root.horizontalAlignment === Text.AlignHCenter ? parent.horizontalCenter : undefined

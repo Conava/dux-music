@@ -270,22 +270,49 @@ DListItem {
             }
 
             Row {
+                id: subtitleRow
                 width: parent.width
                 visible: root.artistLinks
 
-                ArtistLinks {
-                    id: subtitleArtists
-                    width: Math.min(implicitWidth, parent.width - Math.min(otherText.implicitWidth, parent.width * (root.shelfRow ? PlayerMetrics.shelfRowAlbumShare : 0.5)))
-                    artists: root.track?.artists ?? []
+                // as wide as the names shown, so the album follows the last of them
+                Item {
+                    width: subtitleArtists.usedWidth
+                    height: subtitleArtists.height
+
+                    ArtistLinks {
+                        id: subtitleArtists
+                        anchors.left: parent.left
+                        width: Math.min(implicitWidth, subtitleRow.width - Math.min(otherText.implicitWidth + dot.width, subtitleRow.width * (root.shelfRow ? PlayerMetrics.shelfRowAlbumShare : 0.5)))
+                        artists: root.track?.artists ?? []
+                        color: root.supportingContentColor
+                    }
+                }
+
+                // the dot is its own item: inside the album's text, a mirrored row would put it at the far end
+                StyledText {
+                    id: dot
+                    visible: root.otherInfo !== ""
+                    width: visible ? dotMetrics.advanceWidth : 0
+                    text: dotMetrics.text
+                    font.pixelSize: Theme.fontSizeSmall
                     color: root.supportingContentColor
+                    wrapMode: Text.NoWrap
+                    horizontalAlignment: Text.AlignLeft
+
+                    // the spaces count, which a Text's own width may leave out
+                    TextMetrics {
+                        id: dotMetrics
+                        font: dot.font
+                        text: Phrases.join("", "")
+                    }
                 }
 
                 StyledText {
                     id: otherText
                     // not parent.width - x: a mirrored Row sets x from the width, which never settles
-                    width: parent.width - subtitleArtists.width
+                    width: Math.max(0, subtitleRow.width - subtitleArtists.usedWidth - dot.width)
                     visible: root.otherInfo !== ""
-                    text: Phrases.join("", root.otherInfo)
+                    text: root.otherInfo
                     font.pixelSize: Theme.fontSizeSmall
                     color: root.supportingContentColor
                     elide: Text.ElideRight
