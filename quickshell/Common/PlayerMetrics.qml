@@ -65,7 +65,7 @@ Singleton {
     readonly property real speedDialMinTileWidth: 192
     readonly property int shelfLimit: 12
     // a Home list shelf set to Auto columns splits into columns at least this wide
-    readonly property int listColumnMinWidth: 480
+    readonly property int listColumnMinWidth: 440
     // a ranked shelf's rows per column and its most columns
     readonly property int rankedRows: 5
     readonly property int rankedColumns: 2
