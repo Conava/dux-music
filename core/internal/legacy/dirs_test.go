@@ -151,3 +151,96 @@ func TestMigrateConcurrentCallersMoveOnce(t *testing.T) {
 	}
 	assert.Equal(t, "old", read(t, filepath.Join(e.data, "dmusic", "library.db")))
 }
+
+func seedDB(t *testing.T, path, value string) {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	db, err := sql.Open("sqlite", path)
+	require.NoError(t, err)
+	_, err = db.Exec(`CREATE TABLE tracks (path TEXT); INSERT INTO tracks VALUES ('` + value + `')`)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+}
+
+func dbValue(t *testing.T, path string) string {
+	t.Helper()
+	db, err := sql.Open("sqlite", path)
+	require.NoError(t, err)
+	defer db.Close()
+	var v string
+	require.NoError(t, db.QueryRow(`SELECT path FROM tracks`).Scan(&v))
+	return v
+}
+
+func TestMigrateFailedRewriteMovesNothingAndTheNextStartRetries(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores file modes")
+	}
+	e := setup(t)
+	idx := filepath.Join(e.cache, "dplayer", "tracks", "index.db")
+	seedDB(t, idx, filepath.Join(e.cache, "dplayer", "tracks", "a.opus"))
+	write(t, filepath.Join(e.config, "dplayer", "settings.json"), `{"a":1}`)
+	require.NoError(t, os.Chmod(idx, 0o400))
+
+	err := MigrateDirs("dplayer", "dmusic", e.run)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "index.db")
+	for _, base := range []string{e.config, e.cache} {
+		assert.DirExists(t, filepath.Join(base, "dplayer"))
+		assert.NoDirExists(t, filepath.Join(base, "dmusic"))
+	}
+
+	require.NoError(t, os.Chmod(idx, 0o600))
+	require.NoError(t, MigrateDirs("dplayer", "dmusic", e.run))
+	assert.Equal(t, filepath.Join(e.cache, "dmusic", "tracks", "a.opus"), dbValue(t, filepath.Join(e.cache, "dmusic", "tracks", "index.db")))
+}
+
+func TestMigrateAfterAPartialMoveFixesTheStoredPaths(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory modes")
+	}
+	e := setup(t)
+	seedDB(t, filepath.Join(e.data, "dplayer", "library.db"), filepath.Join(e.state, "dplayer", "x.png"))
+	write(t, filepath.Join(e.state, "dplayer", "player-state.json"), `{"p":"`+e.data+`/dplayer/y"}`)
+	require.NoError(t, os.Chmod(e.state, 0o500))
+	defer os.Chmod(e.state, 0o700)
+
+	require.Error(t, MigrateDirs("dplayer", "dmusic", e.run))
+	assert.DirExists(t, filepath.Join(e.data, "dmusic"))
+	assert.DirExists(t, filepath.Join(e.state, "dplayer"))
+
+	require.NoError(t, os.Chmod(e.state, 0o700))
+	require.NoError(t, MigrateDirs("dplayer", "dmusic", e.run))
+	assert.Equal(t, filepath.Join(e.state, "dmusic", "x.png"), dbValue(t, filepath.Join(e.data, "dmusic", "library.db")))
+	assert.Equal(t, `{"p":"`+e.data+`/dmusic/y"}`, read(t, filepath.Join(e.state, "dmusic", "player-state.json")))
+}
+
+func TestMigrateRewritesInsideASymlinkedOldDir(t *testing.T) {
+	e := setup(t)
+	target := filepath.Join(t.TempDir(), "dotfiles", "dplayer")
+	write(t, filepath.Join(target, "settings.json"), `{"c":"`+e.cache+`/dplayer/c.jpg"}`)
+	require.NoError(t, os.MkdirAll(e.config, 0o700))
+	require.NoError(t, os.Symlink(target, filepath.Join(e.config, "dplayer")))
+	write(t, filepath.Join(e.cache, "dplayer", "c.jpg"), "img")
+
+	require.NoError(t, MigrateDirs("dplayer", "dmusic", e.run))
+
+	info, err := os.Lstat(filepath.Join(e.config, "dmusic"))
+	require.NoError(t, err)
+	assert.NotZero(t, info.Mode()&os.ModeSymlink)
+	assert.Equal(t, `{"c":"`+e.cache+`/dmusic/c.jpg"}`, read(t, filepath.Join(e.config, "dmusic", "settings.json")))
+}
+
+func TestMigrateSkipsFilesThatAreNotWhatTheirNameSays(t *testing.T) {
+	e := setup(t)
+	bad := `not json ` + e.cache + `/dplayer/x`
+	write(t, filepath.Join(e.config, "dplayer", "broken.json"), bad)
+	write(t, filepath.Join(e.config, "dplayer", "junk.db"), "plain text")
+	write(t, filepath.Join(e.cache, "dplayer", "keep"), "k")
+
+	require.NoError(t, MigrateDirs("dplayer", "dmusic", e.run))
+
+	assert.Equal(t, bad, read(t, filepath.Join(e.config, "dmusic", "broken.json")))
+	assert.Equal(t, "plain text", read(t, filepath.Join(e.config, "dmusic", "junk.db")))
+}

@@ -5,6 +5,7 @@ package legacy
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -18,7 +19,7 @@ import (
 	dpaths "github.com/duxlabs-dev/dux-go/paths"
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
-	_ "modernc.org/sqlite"
+	sqlite "modernc.org/sqlite"
 )
 
 // maxJSON bounds the JSON files read for a path rewrite.
@@ -52,8 +53,12 @@ func MigrateDirs(oldName, newName, socketDir string) error {
 	if oldDaemonRunning(filepath.Join(socketDir, oldName+".daemon.lock")) {
 		return errors.New("the old Dux Player is still running; quit it and start Dux Music again") // legacy name
 	}
+	// Every rewrite comes before the first rename, so a failure leaves all of
+	// it under the old name and the next start tries again.
 	for _, m := range moves {
-		rewritePaths(m.from, moves)
+		if err := rewritePaths(m.from, moves); err != nil {
+			return err
+		}
 	}
 	for _, m := range moves {
 		if err := os.Rename(m.from, m.to); err != nil {
@@ -94,11 +99,21 @@ func oldDaemonRunning(path string) bool {
 	return false
 }
 
+// notADatabase is SQLite's result code for a file that doesn't start with its
+// header.
+const notADatabase = 26
+
 // rewritePaths replaces every moved directory's old absolute path in the
-// databases and JSON files under dir. A file it can't rewrite keeps its old
-// paths, and the app treats a missing file as a cache miss.
-func rewritePaths(dir string, moves []move) {
-	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+// databases and JSON files under dir. A symlinked dir is walked through its
+// target. A file that isn't a database or JSON can't hold a path the app
+// reads, so it is skipped with a warning; any other failure is returned,
+// naming the file.
+func rewritePaths(dir string, moves []move) error {
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return fmt.Errorf("update stored paths in %s: %w; the data stays under the old name", dir, err)
+	}
+	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || !d.Type().IsRegular() {
 			return nil
 		}
@@ -109,8 +124,13 @@ func rewritePaths(dir string, moves []move) {
 		case ".json":
 			rerr = rewriteJSON(p, moves)
 		}
-		if rerr != nil {
-			log.Warnf("update paths in %s: %v", p, rerr)
+		var serr *sqlite.Error
+		switch {
+		case rerr == nil:
+		case errors.As(rerr, &serr) && serr.Code()&0xff == notADatabase:
+			log.Warnf("%s is not a database, its paths stay as they are", p)
+		default:
+			return fmt.Errorf("update stored paths in %s: %w; the data stays under the old name", p, rerr)
 		}
 		return nil
 	})
@@ -118,8 +138,12 @@ func rewritePaths(dir string, moves []move) {
 
 func rewriteJSON(path string, moves []move) error {
 	info, err := os.Stat(path)
-	if err != nil || info.Size() > maxJSON {
+	if err != nil {
 		return err
+	}
+	if info.Size() > maxJSON {
+		log.Warnf("%s is larger than %d bytes, its paths stay as they are", path, maxJSON)
+		return nil
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -132,13 +156,17 @@ func rewriteJSON(path string, moves []move) error {
 	if text == string(data) {
 		return nil
 	}
+	if !json.Valid(data) {
+		log.Warnf("%s is not JSON, its paths stay as they are", path)
+		return nil
+	}
 	return atomicfile.WriteFile(path, []byte(text), info.Mode().Perm())
 }
 
 func rewriteDB(path string, moves []move) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)")
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_pragma=temp_store(MEMORY)")
 	if err != nil {
 		return err
 	}
