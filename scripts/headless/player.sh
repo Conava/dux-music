@@ -148,6 +148,21 @@ holds "floating: the last album ends above the pill" "$([ -n "$ty" ] && [ "$((ty
 cap floating-albums-end
 go home
 read -r rx ry rw rh _ < <(ask rect floatingOpen)
+read -r bx by bw bh < <(ask barRect)
+go tracks
+settle 1
+read -r wx wy < <(winat)
+song() { dp ipc player.status | python3 -I -c 'import json, sys; d = json.load(sys.stdin); print((d.get("result", d).get("track") or {}).get("title"))'; }
+before=$(song)
+pointer m "$((wx + bx + 100))" "$((wy + by + bh + 4))"
+sleep 0.2
+pointer d
+pointer u
+settle 0.5
+holds "floating: a click below the player does nothing" "$([ -n "$before" ] && [ "$(song)" = "$before" ] && [ "$(ask route)" = "tracks/" ] && echo 1)" "$before, then $(song), on $(ask route)"
+go home
+settle 1
+read -r rx ry rw rh _ < <(ask rect floatingOpen)
 holds "floating: the open area shows" "$([ -n "$rx" ] && echo 1)" "$rx $ry $rw $rh"
 read -r bx by bw bh < <(ask barRect)
 # a shot has a pixel per device pixel, the window's boxes are logical: scale them (the window is 1600 wide)

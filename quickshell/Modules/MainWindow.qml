@@ -997,6 +997,15 @@ DFloatingWindow {
                                 color: pageFade.fadeTo
                             }
                         }
+
+                        // from the player's middle down the page can't be seen any more, so it takes no click; the wheel still scrolls it
+                        MouseArea {
+                            objectName: "pageFadeGuard"
+                            anchors.fill: parent
+                            anchors.topMargin: Math.max(0, parent.height - (bottomBar.reach - Theme.windowInset - bottomBar.height / 2))
+                            acceptedButtons: Qt.AllButtons
+                            hoverEnabled: true
+                        }
                     }
 
                     NowPlayingBar {
