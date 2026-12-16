@@ -14,7 +14,7 @@ set -u
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 
-# scenario | environment | ERE over changed paths: the code it covers (AGENTS.md says what each one checks); slowest first
+# scenario | environment | ERE over changed paths: the code it covers (each script's header says what it checks); slowest first
 TABLE='
 handle||^quickshell/(Modules/(MainWindow|Settings/(SettingsWindow|SettingsTabs))|Widgets/DSheetHandle|Common/StyleSource)\.qml$
 motion||^quickshell/Modules/(MainWindow|NowPlaying[A-Za-z]*|FloatingFill|FloatingPlayer|SidePanel|M3EPlayer|BentoPlayer|PlayerArt|MediaSeekbar|SeekBlock|QueueList)\.qml$|^quickshell/Widgets/DArtShape\.qml$
@@ -50,7 +50,7 @@ home|YTM=1|^quickshell/Modules/(HomePage|Shelf|ServiceSetupCard|TrackRow|MediaTi
 menus||^quickshell/Modules/(MediaTile|MediaMenu|MediaRow)\.qml$|^quickshell/Widgets/DMenu\.qml$
 startup||^quickshell/Modules/Router\.qml$|^quickshell/Modules/Settings/PagesSettings\.qml$|^quickshell/Common/UiConfig\.qml$|^quickshell/Common/SettingsData\.qml$
 stats||^quickshell/Modules/StatisticsPage\.qml$|^quickshell/Services/StatsService\.qml$|^core/internal/history/
-appearance||^quickshell/(Common/(Scheme\.js|StyleSource\.qml|ArtColors\.qml)|Modules/Settings/(AppearanceSettings|GeneralSettings|SeedSwatches)\.qml)$
+appearance||^quickshell/(Common/(Scheme\.js|StockTheme\.js|StyleSource\.qml|SettingsData\.qml|ArtColors\.qml)|Modules/Settings/(AppearanceSettings|GeneralSettings|SeedSwatches|ThemeCards)\.qml)$
 lyrics||^quickshell/Modules/Lyrics[A-Za-z]*\.qml$|^quickshell/Services/LyricsController\.qml$
 pressplay||^quickshell/Modules/NowPlaying[A-Za-z]*\.qml$|^quickshell/Common/(Theme|PlayerMetrics)\.qml$|^quickshell/Widgets/D(Button|IconButton|ActionButton|Fab|ListItem|PressFeedback)\.qml$|^dux-qml-common$
 reorder||^quickshell/Modules/Settings/PagesSettings\.qml$|^quickshell/Widgets/D(InstanceRow|ListItem|PressFeedback)\.qml$|^dux-qml-common$
