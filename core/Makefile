@@ -18,40 +18,40 @@ COMMIT?=$(COMMIT_HASH)
 
 BUILD_LDFLAGS=-ldflags='-s -w -X main.Version=$(VERSION) -X main.BuildTime=$(BUILD_TIME) -X main.Commit=$(COMMIT)'
 
-.PHONY: all build dev qtbase clean-qtbase sync-shell clean test test-race test-stress cover fmt vet lint deps help
+.PHONY: all build dev qtruntime clean-qtruntime sync-shell clean test test-race test-stress cover fmt vet lint deps help
 
 all: build
 
-# QTBASE=1 builds the quickshell runtime from the dux-qt-base submodule and embeds it in dplayer as libdux-qt-base.so.0,
-# which `dplayer qs` dlopens. With QTBASE=0, `dplayer qs` dlopens an installed libdux-qt-base.so.0 (next to dplayer
-# or in the system library dirs, e.g. a dux-qt-base package). The root Makefile picks the default.
-QTBASE ?= 0
-QTBASE_SRC ?= ../dux-qt-base
-QTBASE_BUILD ?= build/dux-qt-base
-QTBASE_LIB = $(QTBASE_BUILD)/src/libdux-qt-base.so.0
-QTBASE_EMBED_DIR = internal/qtbaseembed/lib
+# QTRUNTIME=1 builds the quickshell runtime from the dux-qt-runtime submodule and embeds it in dplayer as libdux-qt-runtime.so.0,
+# which `dplayer qs` dlopens. With QTRUNTIME=0, `dplayer qs` dlopens an installed libdux-qt-runtime.so.0 (next to dplayer
+# or in the system library dirs, e.g. a dux-qt-runtime package). The root Makefile picks the default.
+QTRUNTIME ?= 0
+QTRUNTIME_SRC ?= ../dux-qt-runtime
+QTRUNTIME_BUILD ?= build/dux-qt-runtime
+QTRUNTIME_LIB = $(QTRUNTIME_BUILD)/src/libdux-qt-runtime.so.0
+QTRUNTIME_EMBED_DIR = internal/qtruntimeembed/lib
 # The crash handler needs cpptrace, so it is built only where cpptrace is installed.
-QTBASE_CRASH ?= $(if $(wildcard /usr/lib*/cmake/cpptrace /usr/lib/*/cmake/cpptrace /usr/local/lib*/cmake/cpptrace),ON,OFF)
-ifeq ($(QTBASE),0)
-QTBASE_DEP =
-QTBASE_TAG =
+QTRUNTIME_CRASH ?= $(if $(wildcard /usr/lib*/cmake/cpptrace /usr/lib/*/cmake/cpptrace /usr/local/lib*/cmake/cpptrace),ON,OFF)
+ifeq ($(QTRUNTIME),0)
+QTRUNTIME_DEP =
+QTRUNTIME_TAG =
 else
-QTBASE_DEP = qtbase
-QTBASE_TAG = withqtbase
+QTRUNTIME_DEP = qtruntime
+QTRUNTIME_TAG = withqtruntime
 endif
 
-qtbase:
-	@for tool in cmake ninja strip; do command -v $$tool >/dev/null || { echo "QTBASE=1 needs CMake, Ninja and binutils; see Requirements in the README"; exit 1; }; done
-	@test -f $(QTBASE_SRC)/CMakeLists.txt || { echo "dux-qt-base missing: run git submodule update --init"; exit 1; }
-	@cmake -S $(QTBASE_SRC) -B $(QTBASE_BUILD) -GNinja -DCMAKE_BUILD_TYPE=Release -DCRASH_HANDLER=$(QTBASE_CRASH) \
-		-DDISTRIBUTOR=$(BINARY_NAME)-source -DGIT_REVISION=$$(git -C $(QTBASE_SRC) rev-parse --short=8 HEAD 2>/dev/null || echo unknown)
-	cmake --build $(QTBASE_BUILD)
-	@mkdir -p $(QTBASE_EMBED_DIR)
-	@strip --strip-unneeded -o $(QTBASE_EMBED_DIR)/libdux-qt-base.so.0 $(QTBASE_LIB)
-	@sha256sum $(QTBASE_EMBED_DIR)/libdux-qt-base.so.0 | cut -c1-16 > $(QTBASE_EMBED_DIR)/.dankrev
+qtruntime:
+	@for tool in cmake ninja strip; do command -v $$tool >/dev/null || { echo "QTRUNTIME=1 needs CMake, Ninja and binutils; see Requirements in the README"; exit 1; }; done
+	@test -f $(QTRUNTIME_SRC)/CMakeLists.txt || { echo "dux-qt-runtime missing: run git submodule update --init"; exit 1; }
+	@cmake -S $(QTRUNTIME_SRC) -B $(QTRUNTIME_BUILD) -GNinja -DCMAKE_BUILD_TYPE=Release -DCRASH_HANDLER=$(QTRUNTIME_CRASH) \
+		-DDISTRIBUTOR=$(BINARY_NAME)-source -DGIT_REVISION=$$(git -C $(QTRUNTIME_SRC) rev-parse --short=8 HEAD 2>/dev/null || echo unknown)
+	cmake --build $(QTRUNTIME_BUILD)
+	@mkdir -p $(QTRUNTIME_EMBED_DIR)
+	@strip --strip-unneeded -o $(QTRUNTIME_EMBED_DIR)/libdux-qt-runtime.so.0 $(QTRUNTIME_LIB)
+	@sha256sum $(QTRUNTIME_EMBED_DIR)/libdux-qt-runtime.so.0 | cut -c1-16 > $(QTRUNTIME_EMBED_DIR)/.dankrev
 
-clean-qtbase:
-	@rm -rf $(QTBASE_BUILD)
+clean-qtruntime:
+	@rm -rf $(QTRUNTIME_BUILD)
 
 # tar -h dereferences the DCommon submodule symlink (go:embed rejects
 # symlinks); .qmlls.ini is a symlink into the quickshell runtime VFS.
@@ -64,18 +64,18 @@ sync-shell:
 
 # Release build: the UI tree is embedded. `dev` builds without it; run the
 # UI from the source tree with `dplayer show -c ../quickshell`.
-build: sync-shell $(QTBASE_DEP)
+build: sync-shell $(QTRUNTIME_DEP)
 	@mkdir -p $(BUILD_DIR)
-	CGO_ENABLED=0 $(GO) build -tags 'withshell $(QTBASE_TAG)' $(BUILD_LDFLAGS) -o $(BUILD_DIR)/$(BINARY_NAME) ./$(SOURCE_DIR)
-	@echo $(QTBASE) > $(BUILD_DIR)/.qtbase
+	CGO_ENABLED=0 $(GO) build -tags 'withshell $(QTRUNTIME_TAG)' $(BUILD_LDFLAGS) -o $(BUILD_DIR)/$(BINARY_NAME) ./$(SOURCE_DIR)
+	@echo $(QTRUNTIME) > $(BUILD_DIR)/.qtruntime
 	@echo "Build complete: $(BUILD_DIR)/$(BINARY_NAME)"
 
-dev: $(QTBASE_DEP)
+dev: $(QTRUNTIME_DEP)
 	@mkdir -p $(BUILD_DIR)
-	CGO_ENABLED=0 $(GO) build -tags '$(QTBASE_TAG)' -o $(BUILD_DIR)/$(DEV_NAME) ./$(SOURCE_DIR)
+	CGO_ENABLED=0 $(GO) build -tags '$(QTRUNTIME_TAG)' -o $(BUILD_DIR)/$(DEV_NAME) ./$(SOURCE_DIR)
 
 clean:
-	@rm -rf $(BUILD_DIR) $(EMBED_DIR) $(QTBASE_EMBED_DIR)
+	@rm -rf $(BUILD_DIR) $(EMBED_DIR) $(QTRUNTIME_EMBED_DIR)
 
 # A new test order every run; a failure prints the -test.shuffle seed that repeats it.
 TEST=GIT_CONFIG_GLOBAL=/dev/null $(GO) test -shuffle=on
@@ -113,5 +113,5 @@ deps:
 	$(GO) mod download
 
 help:
-	@echo "Targets: build dev qtbase clean-qtbase sync-shell clean test test-race test-stress cover fmt vet lint deps"
-	@echo "QTBASE=1 embeds the dux-qt-base runtime from the submodule; QTBASE=0 needs an installed dux-qt-base"
+	@echo "Targets: build dev qtruntime clean-qtruntime sync-shell clean test test-race test-stress cover fmt vet lint deps"
+	@echo "QTRUNTIME=1 embeds the dux-qt-runtime library from the submodule; QTRUNTIME=0 needs an installed dux-qt-runtime"

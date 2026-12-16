@@ -3,7 +3,7 @@ module github.com/Conava/dux-player/core
 go 1.27.0
 
 require (
-	github.com/duxlabs-dev/dux-go v1.6.3-0.20261120085103-baef60180756
+	github.com/duxlabs-dev/dux-go v1.6.3-0.20261216025238-4c34faf8f642
 	github.com/ebitengine/purego v0.11.3
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gen2brain/aac v0.2.1

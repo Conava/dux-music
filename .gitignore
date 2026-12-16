@@ -9,8 +9,8 @@ core/vendor/
 core/coverage.out
 # filled from quickshell/ by `make -C core sync-shell` for embedded builds
 core/internal/shellembed/dist/
-# Populated by `make -C core qtbase` for QTBASE=1 builds
-core/internal/qtbaseembed/lib
+# Populated by `make -C core qtruntime` for QTRUNTIME=1 builds
+core/internal/qtruntimeembed/lib
 core/build/
 # release artifacts from make dist
 /dist/

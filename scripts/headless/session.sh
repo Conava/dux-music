@@ -126,9 +126,9 @@ wait_for "the window's headless IPC target" 30 ask route
 ask quietMs main >/dev/null
 # The UI's own log says which runtime it loaded.
 if grep -q "Loaded runtime library" "$XDG_STATE_HOME/dplayer/ui.log" 2>/dev/null; then
-    echo "runtime: dux-qt-base"
+    echo "runtime: dux-qt-runtime"
 else
-    echo "the UI did not load dux-qt-base: $(head -3 "$XDG_STATE_HOME/dplayer/ui.log")"
+    echo "the UI did not load dux-qt-runtime: $(head -3 "$XDG_STATE_HOME/dplayer/ui.log")"
     exit 1
 fi
 rm -f "$W/out/profile.log"

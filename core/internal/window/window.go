@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
-	"github.com/duxlabs-dev/dux-go/qtbase"
+	"github.com/duxlabs-dev/dux-go/qtruntime"
 
 	"github.com/Conava/dux-player/core/internal/player"
 	"github.com/Conava/dux-player/core/internal/shellembed"
@@ -115,7 +115,7 @@ func (l *Launcher) Start(dir string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	cmd := qtbase.Command(context.Background(), "--log-times", "--no-color", "--log-rules", "qt.qpa.wayland.textinput=false", "-p", dir)
+	cmd := qtruntime.Command(context.Background(), "--log-times", "--no-color", "--log-rules", "qt.qpa.wayland.textinput=false", "-p", dir)
 	cmd.Env = uiEnv(os.Environ(), l.cfg.Socket, embedded)
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	cmd.WaitDelay = waitDelay

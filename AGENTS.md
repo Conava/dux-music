@@ -1,6 +1,6 @@
 # Dux Player
 
-A standalone music player for Linux in the look and feel of [Dux Shell](https://github.com/duxlabs-dev/dux-shell). It plays local libraries and playlists and streams from remote servers ((Open-)Subsonic/Jellyfin and YouTube Music for now). Go daemon and CLI plus a QML UI that runs on dux-qt-base (`libdux-qt-base.so.0`, loaded by `dplayer qs`), built on [dux-qml-common](https://github.com/duxlabs-dev/dux-qml-common) and [dux-go](https://github.com/duxlabs-dev/dux-go) like the other Dux apps.
+A standalone music player for Linux in the look and feel of [Dux Shell](https://github.com/duxlabs-dev/dux-shell). It plays local libraries and playlists and streams from remote servers ((Open-)Subsonic/Jellyfin and YouTube Music for now). Go daemon and CLI plus a QML UI that runs on dux-qt-runtime (`libdux-qt-runtime.so.0`, loaded by `dplayer qs`), built on [dux-qml-common](https://github.com/duxlabs-dev/dux-qml-common) and [dux-go](https://github.com/duxlabs-dev/dux-go) like the other Dux apps.
 
 ## Names
 
@@ -14,7 +14,7 @@ A standalone music player for Linux in the look and feel of [Dux Shell](https://
 ## Repo structure
 
 - `core/`: Go module. `cmd/dplayer` is the CLI and daemon entrypoint. `internal/` holds the packages (`player`, `library`, `source/<kind>`, `mpris`, `cast`, `lyrics`, `ipc`, `settings`, `shellembed`, …).
-- `dux-qt-base/`: submodule, built and embedded by `make` when no `libdux-qt-base.so.0` is installed (`core/internal/qtbaseembed/`). A build with it embedded uses that copy, one without uses the installed library; `QTBASE=0/1` forces either way. CI and release builds pin `QTBASE=0`.
+- `dux-qt-runtime/`: submodule, built and embedded by `make` when no `libdux-qt-runtime.so.0` is installed (`core/internal/qtruntimeembed/`). A build with it embedded uses that copy, one without uses the installed library; `QTRUNTIME=0/1` forces either way. CI and release builds pin `QTRUNTIME=0`.
 - `quickshell/`: the whole UI. `Common/` (Theme, SettingsData, I18n, Paths, …), `Services/` (the bridge to core and other non-UI logic), `Modules/` (windows and views), `translations/`.
 - `dux-qml-common/`: submodule, symlinked in as `quickshell/DCommon`.
 - `assets/`: icon, desktop entry, metainfo.
@@ -50,7 +50,7 @@ For GUI work, use `make headless` before handing anything over. It runs the real
 - `DPLAYER_BACKEND=builtin make headless SCENARIO=scripts/headless/builtin.sh` plays through the built-in player on a private PipeWire with null sinks and no access to real devices: output switching, a removed sink, a killed server and the snackbars. Read `facts.txt` and the screenshots.
 - `SERVER=1 make headless …` adds a server library "Server" from a fake (Open)Subsonic server (`scripts/headless/fakesubsonic.py`, three albums, one playlist) whose password sits in a fresh keyring on the private bus; the run waits for its catalog sync. Needs `gnome-keyring-daemon`.
 - `YTM=1 make headless …` adds a fake YouTube Music (`scripts/headless/fakeytmusic.py`: three artists, four albums, a dozen songs, one own playlist, a few Explore entries) behind `DPLAYER_YTMUSIC_BASE`, with generated Opus files and a fresh keyring on the private bus. The library isn't added by the session: the scenario signs in through the Add library dialog. The fake binds 127.0.0.1 and no real yt-dlp runs against it. Needs `gnome-keyring-daemon` and `ffmpeg`.
-- Every headless run prints `runtime: dux-qt-base` and fails when the UI didn't load the library. Run one after touching the window launcher or the `qs` subcommand.
+- Every headless run prints `runtime: dux-qt-runtime` and fails when the UI didn't load the library. Run one after touching the window launcher or the `qs` subcommand.
 - `make headless SCENARIO=file.sh` runs your own steps; `scripts/headless/lib.sh` lists the helpers (`go`, `expand`, `shot`, `dp`, `rpc`, `click`, `pointer`). Add a helper to the `headless` IPC target in `run.sh` when a scenario needs more than navigation. Wait for a state, not a time: `settle` returns once the window has drawn nothing for a moment, `wait_until WHAT SECONDS CMD...` fails the run with WHAT when the condition never comes, and `sleep` stays only where the duration is what a scenario measures. `HEADLESS_PROFILE=1` prints where a run's seconds went.
 - `HEADLESS_SCALE=1.5 make headless …` (also 1.25) runs the nested Hyprland at that fractional scale on a 2400x1350 output, and pointer clicks follow it. Use it for anything about sharpness or edges; the developer's screen is fractional.
 - A scenario's first lines may carry `# headless-timeout: SECONDS` (default 420); `HEADLESS_TIMEOUT` overrides it. A `# headless-nolib` line starts the session with no library at all (no Test library, no server), so the window opens the first-run setup.

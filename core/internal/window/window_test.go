@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/duxlabs-dev/dux-go/qtbase"
+	"github.com/duxlabs-dev/dux-go/qtruntime"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -33,7 +33,7 @@ func TestRotatingLogRotatesWhileRunning(t *testing.T) {
 
 // The UI starts through the daemon's own binary (the qs subcommand), never a
 // bare qs on PATH.
-func TestStartRunsTheUIThroughTheQtBaseCommand(t *testing.T) {
+func TestStartRunsTheUIThroughTheQtRuntimeCommand(t *testing.T) {
 	tree := t.TempDir()
 	for _, f := range []string{"shell.qml", "DCommon/Widgets/DIcon.qml"} {
 		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(tree, f)), 0o755))
@@ -44,5 +44,5 @@ func TestStartRunsTheUIThroughTheQtBaseCommand(t *testing.T) {
 	started, err := l.Start(tree)
 
 	assert.False(t, started)
-	assert.ErrorIs(t, err, qtbase.ErrTestReexec)
+	assert.ErrorIs(t, err, qtruntime.ErrTestReexec)
 }

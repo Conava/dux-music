@@ -47,7 +47,7 @@ On Arch Linux, install one of the AUR packages with an AUR helper, for example `
 | `dux-player-bin` | The latest release, prebuilt |
 | `dux-player-git` | Builds the latest `master` |
 
-From source, with Go 1.27 and dux-qt-base installed:
+From source, with Go 1.27 and dux-qt-runtime installed:
 
 ```sh
 git clone --recursive https://github.com/Conava/dux-player
@@ -58,7 +58,7 @@ make install PREFIX=~/.local    # or `sudo make install` for /usr/local
 
 `make run` starts the player from the checkout with hot reload, and `make help` lists every target. A clone without `--recursive` needs `git submodule update --init`.
 
-Where dux-qt-base isn't installed, `make build` builds it from its submodule and embeds it in `dplayer`, which needs CMake, Ninja and its [build dependencies](https://github.com/duxlabs-dev/dux-qt-base/blob/master/BUILD.md#dependencies). `QTBASE=0` or `QTBASE=1` forces either way. `make run-setup` starts with no libraries, so the first-run setup opens. A server or YouTube Music account added there keeps its secret in the real keyring.
+Where dux-qt-runtime isn't installed, `make build` builds it from its submodule and embeds it in `dplayer`, which needs CMake, Ninja and its [build dependencies](https://github.com/duxlabs-dev/dux-qt-runtime/blob/master/BUILD.md#dependencies). `QTRUNTIME=0` or `QTRUNTIME=1` forces either way. `make run-setup` starts with no libraries, so the first-run setup opens. A server or YouTube Music account added there keeps its secret in the real keyring.
 
 ## Running
 
@@ -87,7 +87,7 @@ The daemon logs to `~/.local/state/dplayer/daemon.log` and the window to `ui.log
 
 ## Requirements
 
-- [dux-qt-base](https://github.com/duxlabs-dev/dux-qt-base) (`libdux-qt-base.so.0`), or CMake and Ninja for `make` to build it in
+- [dux-qt-runtime](https://github.com/duxlabs-dev/dux-qt-runtime) (`libdux-qt-runtime.so.0`), or CMake and Ninja for `make` to build it in
 - mpv 0.38 or newer, recommended. Without it a built-in player plays the common formats (not ALAC, WavPack, APE or Musepack) with no crossfade, speed control, equalizer or several outputs.
 - Go 1.27 to build
 - Optional: yt-dlp (YouTube Music fallback), Deno (YouTube Music tracks that need the login, through yt-dlp), ffmpeg (loudness, silence and lyrics timing), PipeWire with WirePlumber (several outputs, equalizer, system volume), a Secret Service keyring (passwords and sign-in tokens), `cast-helper` 0.2.0 or newer (casting), the Discord desktop client (Rich Presence), a CJK font such as Noto Sans CJK
@@ -113,7 +113,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 MIT, see [LICENSE](LICENSE). `make install` puts the license text of every dependency in `share/licenses/dux-player/THIRD_PARTY_LICENSES`.
 
-- UI runtime: [dux-qt-base](https://github.com/duxlabs-dev/dux-qt-base) (LGPL-3.0-only), a build of [Quickshell](https://quickshell.org), embedded in `dplayer` when `make` builds it
+- UI runtime: [dux-qt-runtime](https://github.com/duxlabs-dev/dux-qt-runtime) (LGPL-3.0-only), a build of [Quickshell](https://quickshell.org), embedded in `dplayer` when `make` builds it
 - Tag reading and writing: [TagLib](https://taglib.org) (LGPL-2.1) through [go-taglib](https://github.com/sentriz/go-taglib)
 - Built-in player: [flac](https://github.com/mewkiz/flac) (public domain), [go-mp3](https://github.com/hajimehoshi/go-mp3) (Apache-2.0), [oggvorbis](https://github.com/jfreymuth/oggvorbis) (MIT), [gopus](https://github.com/thesyncim/gopus) (BSD-3-Clause), [aac](https://github.com/gen2brain/aac) (MIT, copyright gen2brain and Karpelès Lab Inc.) and [pulse](https://github.com/jfreymuth/pulse) (MIT)
 - YouTube Music client: follows the approach of [Prune](https://github.com/bbedward/prune) (MIT) for the private web interface and for resolving streams without a browser. Its notice is in `assets/LICENSE.prune`.
