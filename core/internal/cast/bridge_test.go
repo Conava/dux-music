@@ -611,6 +611,12 @@ func TestACastGoesOnWithTheNextTrackOnceItIsDue(t *testing.T) {
 	require.Equal(t, "a", within(t, libs.began))
 	require.Eventually(t, func() bool { return len(cmdsOf(commands, "queue")) == 1 }, 5*time.Second, 10*time.Millisecond)
 	require.Len(t, cmdsOf(commands, "queue")[0]["items"], 1)
+	// the command is out a moment before the bridge notes what it sent
+	require.Eventually(t, func() bool {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return len(b.sent) == 1
+	}, 5*time.Second, 10*time.Millisecond)
 	b.mu.Lock()
 	p := b.proc
 	b.mu.Unlock()
