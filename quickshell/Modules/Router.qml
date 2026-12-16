@@ -684,6 +684,13 @@ Singleton {
         }
     }
 
+    // set before this window exists too: a bound handler runs once at creation
+    readonly property bool _settingsBroken: SettingsData.fileBroken
+    on_SettingsBrokenChanged: {
+        if (_settingsBroken)
+            notify(I18n.tr("Couldn't read settings", "toast when the settings file is invalid and a copy was kept"));
+    }
+
     readonly property Connections _serviceNotices: Connections {
         target: PlayerService
         function onNotice(text) {

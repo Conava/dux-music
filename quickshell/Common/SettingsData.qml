@@ -125,6 +125,9 @@ Singleton {
         settingsWriter.blockWrites = false;
     }
 
+    // true while ui-settings.json is there but isn't a settings object; the window says so once per breakage
+    property bool fileBroken: false
+
     // Files from before the layout object: build it from the old keys, which the next write drops
     function migrate() {
         const text = settingsFile.text();
@@ -137,11 +140,13 @@ Singleton {
             if (text.trim() === "")
                 return;
             settingsFile._loaded = false;
+            fileBroken = true;
             console.warn("settings file is invalid, not saving over it; a copy has the suffix .bad");
             brokenCopy.path = root.settingsPath + ".bad";
             brokenCopy.setText(text);
             return;
         }
+        fileBroken = false;
         settingsFile._extra = Layouts.extraTop(raw);
         // the old artColors keys stay in the file as unknown keys, so an older version still reads them
         const mode = Layouts.artColorMode(raw);
