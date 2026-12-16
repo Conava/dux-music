@@ -956,7 +956,7 @@ Singleton {
         case "explore":
             return "explore";
         case "collection":
-            return "shelves";
+            return "library_music";
         }
         return "circle";
     }
