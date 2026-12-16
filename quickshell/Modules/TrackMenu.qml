@@ -28,7 +28,7 @@ Item {
     property bool opening: false
     readonly property bool looksUp: live || opening
 
-    readonly property bool opened: (_menu?.opened ?? false) || (_artistMenu?.opened ?? false)
+    readonly property bool opened: (_menu?.opened ?? false) || (_artistMenu?.opened ?? false) || (_rateMenu?.opened ?? false)
     readonly property var hoverEntries: entries("hover", true).filter(e => !e.divider)
     readonly property var first: tracks[0] ?? null
     // a mixed selection acts on the tracks whose library supports favorites
@@ -60,6 +60,11 @@ Item {
     // a lone track the service can't give: say why instead of trying; a left-out save doesn't block Keep, nor the reverse
     readonly property string saveBlocker: blockerOf(known.length === 1 ? TransferService.saveTrack(known[0]) : undefined)
     readonly property string keepBlocker: blockerOf(known.length === 1 ? TransferService.keepTrack(known[0]) : undefined)
+
+    // Rate… needs a library that stores ratings; Show in folder a local library's file
+    readonly property bool rates: opening && !!first?.id && PlayerService.whyNot("rate", first) === ""
+    readonly property bool inFolder: opening && !!first?.id && CatalogService.library(first.library)?.kind === "local"
+    readonly property int currentRating: rates ? (CatalogService.withMarks(first).rating ?? 0) : 0
 
     function blockerOf(state) {
         if (state?.state === "skipped" && ["ageRestricted", "ageNotConfirmed", "trackUnavailable"].indexOf(state.code) >= 0)
@@ -167,6 +172,16 @@ Item {
         case "goToAlbum":
         case "goToArtist":
         case "details":
+            entry.inert = tracks.length !== 1;
+            return entry;
+        case "rate":
+            if (!rates)
+                return null;
+            entry.inert = tracks.length !== 1;
+            return entry;
+        case "showInFolder":
+            if (!inFolder)
+                return null;
             entry.inert = tracks.length !== 1;
             return entry;
         case "keepTrack":
@@ -304,6 +319,22 @@ Item {
         case "details":
             Router.showDetails("track", first);
             break;
+        case "rate":
+            // after this menu's popup is gone, so the new one can take the grab
+            Qt.callLater(() => {
+                rateBuilt = true;
+                if (anchor)
+                    _rateMenu.open(anchor);
+                else
+                    _rateMenu.openLike(_menu);
+            });
+            break;
+        case "showInFolder":
+            DaemonBridge.request("track.reveal", {
+                "library": first.library,
+                "id": first.id
+            }, I18n.tr("Couldn't open the folder", "toast when the file manager can't be started"));
+            break;
         case "keepTrack":
             SettingsService.keepTracks(keepable, !allKept);
             break;
@@ -387,6 +418,8 @@ Item {
     readonly property DMenu _menu: menuLoader.item as DMenu
     readonly property DMenu _artistMenu: artistLoader.item as DMenu
     property bool artistBuilt: false
+    readonly property DMenu _rateMenu: rateLoader.item as DMenu
+    property bool rateBuilt: false
 
     Loader {
         id: menuLoader
@@ -407,6 +440,25 @@ Item {
                         "icon": "artist"
                     }))
             onTriggered: id => Router.go("artist", id)
+        }
+    }
+
+    Loader {
+        id: rateLoader
+        active: root.rateBuilt
+        sourceComponent: DMenu {
+            model: [5, 4, 3, 2, 1].map(n => ({
+                        "id": String(n),
+                        "text": UiConfig.stars(n),
+                        "checked": root.currentRating === n
+                    })).concat([
+                {
+                    "id": "0",
+                    "text": I18n.tr("Remove rating", "menu action that clears a track's star rating"),
+                    "enabled": root.currentRating > 0
+                }
+            ])
+            onTriggered: id => PlayerService.setRating("track", root.first, Number(id))
         }
     }
 }

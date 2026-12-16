@@ -1478,6 +1478,10 @@ Singleton {
             return I18n.tr("Go to artist", "track menu action");
         case "details":
             return I18n.tr("Details", "menu action that shows everything known about a track or album");
+        case "rate":
+            return I18n.tr("Rate…", "track menu action that opens the star choices");
+        case "showInFolder":
+            return I18n.tr("Show in folder", "track menu action that selects the file in the file manager");
         case "removeFromPlaylist":
             return I18n.tr("Remove from playlist", "playlist track action");
         case "remove":
@@ -1532,7 +1536,10 @@ Singleton {
         case "favorite":
             return "favorite";
         case "rating":
+        case "rate":
             return "star";
+        case "showInFolder":
+            return "folder_open";
         case "removeFromPlaylist":
         case "removeFromQueue":
         case "remove":

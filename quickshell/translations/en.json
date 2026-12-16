@@ -722,7 +722,7 @@
   {
     "term": "Add to favorites",
     "context": "Add to favorites",
-    "reference": "Modules/FavoriteButton.qml:41, Modules/MediaMenu.qml:122, Modules/SelectionBar.qml:124, Modules/TrackMenu.qml:162",
+    "reference": "Modules/FavoriteButton.qml:41, Modules/MediaMenu.qml:122, Modules/SelectionBar.qml:124, Modules/TrackMenu.qml:167",
     "comment": "track menu action"
   },
   {
@@ -734,7 +734,7 @@
   {
     "term": "Add to home",
     "context": "Add to home",
-    "reference": "Common/UiConfig.qml:1496, Modules/BrowsePage.qml:542",
+    "reference": "Common/UiConfig.qml:1500, Modules/BrowsePage.qml:542",
     "comment": "page header action adding a home shelf"
   },
   {
@@ -776,7 +776,7 @@
   {
     "term": "Added to the queue",
     "context": "Added to the queue",
-    "reference": "Common/UiConfig.qml:1508",
+    "reference": "Common/UiConfig.qml:1512",
     "comment": "row element: the mark on queue rows for tracks added by you or automatically"
   },
   {
@@ -950,7 +950,7 @@
   {
     "term": "Already played",
     "context": "Already played",
-    "reference": "Modules/TrackMenu.qml:204",
+    "reference": "Modules/TrackMenu.qml:219",
     "comment": "why stop after this track is unavailable for a track before the current one"
   },
   {
@@ -962,7 +962,7 @@
   {
     "term": "Already used by %1",
     "context": "Already used by %1",
-    "reference": "Common/UiConfig.qml:1595, Common/UiConfig.qml:1597",
+    "reference": "Common/UiConfig.qml:1602, Common/UiConfig.qml:1604",
     "comment": "why a keyboard shortcut can't be used, %1 is the other shortcut"
   },
   {
@@ -1136,7 +1136,7 @@
   {
     "term": "Automatic",
     "context": "Automatic",
-    "reference": "Common/UiConfig.qml:1640, Modules/CoverDialog.qml:68, Modules/LyricsView.qml:461",
+    "reference": "Common/UiConfig.qml:1647, Modules/CoverDialog.qml:68, Modules/LyricsView.qml:461",
     "comment": "Automatic | option picked automatically"
   },
   {
@@ -1196,7 +1196,7 @@
   {
     "term": "Bar",
     "context": "Bar",
-    "reference": "Common/UiConfig.qml:1646",
+    "reference": "Common/UiConfig.qml:1653",
     "comment": "navigation style option"
   },
   {
@@ -1934,7 +1934,7 @@
   {
     "term": "Couldn't open the folder",
     "context": "Couldn't open the folder",
-    "reference": "Services/SaveService.qml:183",
+    "reference": "Modules/TrackMenu.qml:336, Services/SaveService.qml:183",
     "comment": "toast when the file manager can't be started"
   },
   {
@@ -1984,6 +1984,12 @@
     "context": "Couldn't reach the account",
     "reference": "Services/SettingsService.qml:250",
     "comment": "snackbar after a failed scrobbling account test"
+  },
+  {
+    "term": "Couldn't read settings",
+    "context": "Couldn't read settings",
+    "reference": "Modules/Router.qml:691",
+    "comment": "toast when the settings file is invalid and a copy was kept"
   },
   {
     "term": "Couldn't read the browser's cookies",
@@ -2240,7 +2246,7 @@
   {
     "term": "Cover tint",
     "context": "Cover tint",
-    "reference": "Common/UiConfig.qml:1629",
+    "reference": "Common/UiConfig.qml:1636",
     "comment": "page header option"
   },
   {
@@ -2366,7 +2372,7 @@
   {
     "term": "Delete",
     "context": "Delete",
-    "reference": "Common/UiConfig.qml:1500, Modules/ListeningDataDialog.qml:9, Modules/PageEditor.qml:1010, Modules/Settings/DownloadedTracks.qml:286",
+    "reference": "Common/UiConfig.qml:1504, Modules/ListeningDataDialog.qml:9, Modules/PageEditor.qml:1010, Modules/Settings/DownloadedTracks.qml:286",
     "comment": "button that deletes something | confirm button that deletes an item"
   },
   {
@@ -2504,7 +2510,7 @@
   {
     "term": "Don't stop",
     "context": "Don't stop",
-    "reference": "Modules/QueueList.qml:754, Modules/TrackMenu.qml:207",
+    "reference": "Modules/QueueList.qml:754, Modules/TrackMenu.qml:222",
     "comment": "queue row action that clears stop after this track"
   },
   {
@@ -2552,13 +2558,13 @@
   {
     "term": "Duplicate",
     "context": "Duplicate",
-    "reference": "Common/UiConfig.qml:1492, Modules/PageEditor.qml:779",
+    "reference": "Common/UiConfig.qml:1496, Modules/PageEditor.qml:779",
     "comment": "playlist menu action"
   },
   {
     "term": "Dux Player",
     "context": "Dux Player",
-    "reference": "Common/UiConfig.qml:1595, Modules/MainWindow.qml:168, Modules/MainWindow.qml:376, Modules/Setup/InterfacePreview.qml:210",
+    "reference": "Common/UiConfig.qml:1602, Modules/MainWindow.qml:168, Modules/MainWindow.qml:376, Modules/Setup/InterfacePreview.qml:210",
     "comment": "app name"
   },
   {
@@ -2810,7 +2816,7 @@
   {
     "term": "Export…",
     "context": "Export…",
-    "reference": "Common/UiConfig.qml:1494, Modules/Settings/AppearanceSettings.qml:136, Modules/Settings/GeneralSettings.qml:193",
+    "reference": "Common/UiConfig.qml:1498, Modules/Settings/AppearanceSettings.qml:136, Modules/Settings/GeneralSettings.qml:193",
     "comment": "button that saves a file to export | playlist menu action"
   },
   {
@@ -3380,7 +3386,7 @@
   {
     "term": "Include Ctrl, Alt or Super",
     "context": "Include Ctrl, Alt or Super",
-    "reference": "Common/UiConfig.qml:1592",
+    "reference": "Common/UiConfig.qml:1599",
     "comment": "why a keyboard shortcut can't be used"
   },
   {
@@ -3560,7 +3566,7 @@
   {
     "term": "Keep on this device",
     "context": "Keep on this device",
-    "reference": "Common/UiConfig.qml:1488, Modules/KeepButton.qml:48, Modules/Settings/DownloadsSettings.qml:304",
+    "reference": "Common/UiConfig.qml:1492, Modules/KeepButton.qml:48, Modules/Settings/DownloadsSettings.qml:304",
     "comment": "button that keeps an item's tracks for offline play | downloads settings section: copies stored in the app | toggle that caches an item's tracks for offline play"
   },
   {
@@ -3632,7 +3638,7 @@
   {
     "term": "Kept by an offline rule",
     "context": "Kept by an offline rule",
-    "reference": "Modules/TrackMenu.qml:79",
+    "reference": "Modules/TrackMenu.qml:84",
     "comment": "why a track can't be removed from this device"
   },
   {
@@ -3662,19 +3668,19 @@
   {
     "term": "Kept with the album",
     "context": "Kept with the album",
-    "reference": "Modules/TrackMenu.qml:73",
+    "reference": "Modules/TrackMenu.qml:78",
     "comment": "why a track can't be removed from this device"
   },
   {
     "term": "Kept with the artist",
     "context": "Kept with the artist",
-    "reference": "Modules/TrackMenu.qml:77",
+    "reference": "Modules/TrackMenu.qml:82",
     "comment": "why a track can't be removed from this device"
   },
   {
     "term": "Kept with the playlist",
     "context": "Kept with the playlist",
-    "reference": "Modules/TrackMenu.qml:75",
+    "reference": "Modules/TrackMenu.qml:80",
     "comment": "why a track can't be removed from this device"
   },
   {
@@ -3764,7 +3770,7 @@
   {
     "term": "Length",
     "context": "Length",
-    "reference": "Common/UiConfig.qml:106, Common/UiConfig.qml:409, Common/UiConfig.qml:1353, Common/UiConfig.qml:1506, Modules/DetailsDialog.qml:76",
+    "reference": "Common/UiConfig.qml:106, Common/UiConfig.qml:409, Common/UiConfig.qml:1353, Common/UiConfig.qml:1510, Modules/DetailsDialog.qml:76",
     "comment": "now playing element: how long the track is | track list column and sort key: how long a track is"
   },
   {
@@ -3776,7 +3782,7 @@
   {
     "term": "Library",
     "context": "Library",
-    "reference": "Common/UiConfig.qml:108, Common/UiConfig.qml:411, Common/UiConfig.qml:789, Common/UiConfig.qml:883, Common/UiConfig.qml:927, Common/UiConfig.qml:1502, Modules/DetailsDialog.qml:76, Modules/PageEditor.qml:680, Modules/Settings/SaveRuleDialog.qml:90",
+    "reference": "Common/UiConfig.qml:108, Common/UiConfig.qml:411, Common/UiConfig.qml:789, Common/UiConfig.qml:883, Common/UiConfig.qml:927, Common/UiConfig.qml:1506, Modules/DetailsDialog.qml:76, Modules/PageEditor.qml:680, Modules/Settings/SaveRuleDialog.qml:90",
     "comment": "navigation destination: albums, artists, tracks and genres in tabs | save rule dialog: which library the rule covers | track list column"
   },
   {
@@ -4040,7 +4046,7 @@
   {
     "term": "More",
     "context": "More",
-    "reference": "Common/UiConfig.qml:1510, Modules/AlbumPage.qml:209, Modules/ArtistPage.qml:573, Modules/MediaTile.qml:241, Modules/NowPlayingZone.qml:490, Modules/PlaylistPage.qml:193, Modules/QueueList.qml:400, Modules/RowEnd.qml:423",
+    "reference": "Common/UiConfig.qml:1514, Modules/AlbumPage.qml:209, Modules/ArtistPage.qml:573, Modules/MediaTile.qml:241, Modules/NowPlayingZone.qml:490, Modules/PlaylistPage.qml:193, Modules/QueueList.qml:400, Modules/RowEnd.qml:423",
     "comment": "track row menu button"
   },
   {
@@ -4274,7 +4280,7 @@
   {
     "term": "No actions. Use Edit page to add some.",
     "context": "No actions. Use Edit page to add some.",
-    "reference": "Modules/MediaMenu.qml:382, Modules/TrackMenu.qml:262",
+    "reference": "Modules/MediaMenu.qml:382, Modules/TrackMenu.qml:277",
     "comment": "an item menu with every action removed"
   },
   {
@@ -4460,7 +4466,7 @@
   {
     "term": "Not a key combination",
     "context": "Not a key combination",
-    "reference": "Common/UiConfig.qml:1584, Common/UiConfig.qml:1589",
+    "reference": "Common/UiConfig.qml:1591, Common/UiConfig.qml:1596",
     "comment": "why a keyboard shortcut can't be used"
   },
   {
@@ -4946,7 +4952,7 @@
   {
     "term": "Pin to navigation",
     "context": "Pin to navigation",
-    "reference": "Common/UiConfig.qml:1498",
+    "reference": "Common/UiConfig.qml:1502",
     "comment": "pin button"
   },
   {
@@ -4994,7 +5000,7 @@
   {
     "term": "Plain",
     "context": "Plain",
-    "reference": "Common/UiConfig.qml:1629, Modules/Settings/NowPlayingSettings.qml:113",
+    "reference": "Common/UiConfig.qml:1636, Modules/Settings/NowPlayingSettings.qml:113",
     "comment": "full view background option | page header option"
   },
   {
@@ -5336,13 +5342,13 @@
   {
     "term": "Rail",
     "context": "Rail",
-    "reference": "Common/UiConfig.qml:1642",
+    "reference": "Common/UiConfig.qml:1649",
     "comment": "navigation style option"
   },
   {
     "term": "Rail with labels",
     "context": "Rail with labels",
-    "reference": "Common/UiConfig.qml:1644",
+    "reference": "Common/UiConfig.qml:1651",
     "comment": "navigation style option"
   },
   {
@@ -5362,6 +5368,12 @@
     "context": "Ranked list",
     "reference": "Common/UiConfig.qml:1297",
     "comment": "home shelf layout option"
+  },
+  {
+    "term": "Rate…",
+    "context": "Rate…",
+    "reference": "Common/UiConfig.qml:1482",
+    "comment": "track menu action that opens the star choices"
   },
   {
     "term": "Rating",
@@ -5474,7 +5486,7 @@
   {
     "term": "Remove from favorites",
     "context": "Remove from favorites",
-    "reference": "Modules/FavoriteButton.qml:41, Modules/MediaMenu.qml:122, Modules/SelectionBar.qml:124, Modules/TrackMenu.qml:162",
+    "reference": "Modules/FavoriteButton.qml:41, Modules/MediaMenu.qml:122, Modules/SelectionBar.qml:124, Modules/TrackMenu.qml:167",
     "comment": "track menu action"
   },
   {
@@ -5486,19 +5498,19 @@
   {
     "term": "Remove from playlist",
     "context": "Remove from playlist",
-    "reference": "Common/UiConfig.qml:1482, Modules/SelectionBar.qml:139",
+    "reference": "Common/UiConfig.qml:1486, Modules/SelectionBar.qml:139",
     "comment": "playlist track action"
   },
   {
     "term": "Remove from queue",
     "context": "Remove from queue",
-    "reference": "Common/UiConfig.qml:1485",
+    "reference": "Common/UiConfig.qml:1489",
     "comment": "queue row action"
   },
   {
     "term": "Remove from this device",
     "context": "Remove from this device",
-    "reference": "Modules/MediaMenu.qml:130, Modules/TrackMenu.qml:181",
+    "reference": "Modules/MediaMenu.qml:130, Modules/TrackMenu.qml:196",
     "comment": "menu action that stops keeping an item offline | track menu action that lets go of a kept copy"
   },
   {
@@ -5518,6 +5530,12 @@
     "context": "Remove library",
     "reference": "Modules/Settings/LibraryPage.qml:371",
     "comment": "library page action"
+  },
+  {
+    "term": "Remove rating",
+    "context": "Remove rating",
+    "reference": "Modules/TrackMenu.qml:457",
+    "comment": "menu action that clears a track's star rating"
   },
   {
     "term": "Removed \"%1\" from home",
@@ -5564,7 +5582,7 @@
   {
     "term": "Rename",
     "context": "Rename",
-    "reference": "Common/UiConfig.qml:1490, Modules/Settings/PagesSettings.qml:269",
+    "reference": "Common/UiConfig.qml:1494, Modules/Settings/PagesSettings.qml:269",
     "comment": "menu action that renames an item | settings pages: renames a navigation entry"
   },
   {
@@ -6080,7 +6098,7 @@
   {
     "term": "Search everything",
     "context": "Search everything",
-    "reference": "Common/UiConfig.qml:1602",
+    "reference": "Common/UiConfig.qml:1609",
     "comment": "keyboard shortcut name"
   },
   {
@@ -6140,7 +6158,7 @@
   {
     "term": "Search this page",
     "context": "Search this page",
-    "reference": "Common/UiConfig.qml:1602",
+    "reference": "Common/UiConfig.qml:1609",
     "comment": "keyboard shortcut name"
   },
   {
@@ -6260,7 +6278,7 @@
   {
     "term": "Server status",
     "context": "Server status",
-    "reference": "Common/UiConfig.qml:1504",
+    "reference": "Common/UiConfig.qml:1508",
     "comment": "row element: the cloud icon of a track from a server"
   },
   {
@@ -6340,6 +6358,12 @@
     "context": "Show all",
     "reference": "Modules/ArtistPage.qml:490",
     "comment": "expands an artist's list of albums"
+  },
+  {
+    "term": "Show in folder",
+    "context": "Show in folder",
+    "reference": "Common/UiConfig.qml:1484",
+    "comment": "track menu action that selects the file in the file manager"
   },
   {
     "term": "Show label",
@@ -6446,7 +6470,7 @@
   {
     "term": "Side by side",
     "context": "Side by side",
-    "reference": "Common/UiConfig.qml:1633",
+    "reference": "Common/UiConfig.qml:1640",
     "comment": "album page layout option"
   },
   {
@@ -6722,7 +6746,7 @@
   {
     "term": "Stacked",
     "context": "Stacked",
-    "reference": "Common/UiConfig.qml:1633",
+    "reference": "Common/UiConfig.qml:1640",
     "comment": "album page layout option"
   },
   {
@@ -6746,7 +6770,7 @@
   {
     "term": "Start radio",
     "context": "Start radio",
-    "reference": "Modules/TrackMenu.qml:243",
+    "reference": "Modules/TrackMenu.qml:258",
     "comment": "track menu action that plays songs similar to the track"
   },
   {

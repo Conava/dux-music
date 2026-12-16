@@ -38,6 +38,7 @@ The full list of what Dux Player does. The [README](../README.md) has the short 
 
 - Keep on this device (Settings > Downloads) keeps copies of server and YouTube Music tracks in the app. The icon button on an album, playlist or artist page keeps it, and its tooltip tells how far it is. Rules for favorites, recently or most played tracks and everything cover all servers or one, and rules for an album, artist or playlist cover that one. There is a size limit, and the next song preloads.
 - Favorites and ratings set while a server is unreachable are sent once it is back.
+- The track menu has Rate… (stars; for libraries that store ratings) and Show in folder (local files, selected in the file manager where it supports that). A menu saved before they existed adds them in Edit page.
 - Each server library's kept tracks are listed in Downloads, where a track can be deleted, or deleted and excluded so no rule keeps it again until Keep again.
 - Keep a single song on the device for offline play from its menu. `dplayer keep library:id…` and `dplayer unkeep library:id…` do the same from the CLI.
 - Save to folder writes tracks as files into a folder: the original files of a server, or tagged Opus or AAC with the cover for YouTube Music (with or without an account), as `Artist/Album/NN Title`. It lives in the ⋮ menu of an album, playlist, artist or track, which shows its progress, Stop saving and Open folder. Settings > Downloads sets the save location: a folder picked every time, or always the same folder (the downloads folder to begin with). A rule for favorites, a playlist, an album, an artist or a whole library saves what is there now and what a later sync brings, into a folder of its own. A one-time save that has to wait survives a restart. Rules wait while the connection is metered. Track number, album artist and year missing from a search or playlist come from the album. A file is complete before it gets its name, so a music server can watch the folder, and saving pauses while the folder is missing, full or read-only. Tracks that can't be fetched, such as age-restricted ones without an account, are left out and marked.
@@ -95,6 +96,7 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 - Settings sits at the bottom of the navigation rail, and at the foot of the empty Search page where there is no rail. Quit Dux Player is the last row of Settings > General.
 - Back and forward through the pages with Alt+Left and Alt+Right or the mouse side buttons. Each page returns to where you had scrolled.
 - Style follows Dux Shell when it runs: animation speed, corner radius, ripple, elevation, blur and focus ring. Without it, animations last 250 ms and corners follow Hyprland's rounding, else the default.
+- A settings file that is not valid JSON is kept as it is, a copy gets the suffix `.bad`, and a "Couldn't read settings" toast shows.
 
 ## Integrations
 

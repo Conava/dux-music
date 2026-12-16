@@ -68,14 +68,14 @@ const nowPlayingSurfaces = ["bar", "fullBento", "fullM3e"];
 const barReadOrder = ["across", "left", "controls", "seekAbove", "seek", "seekBelow", "right"];
 
 // Row and menu actions per media type. trailing: what End of row offers; menu: every action of the ⋮ menu
-// (On hover offers the same, except keepTrack: its label depends on a lookup the hover buttons don't make)
+// (On hover offers the same, except keepTrack and rate: a label that depends on a lookup, a menu of stars)
 const itemCatalog = dict({
     "track": {
         "trailing": ["favorite", "rating", "library", "cloud", "duration", "addToPlaylist", "more"],
-        "menu": ["playNext", "addToQueue", "addToPlaylist", "favorite", "goToAlbum", "goToArtist", "details", "keepTrack", "removeFromPlaylist"],
+        "menu": ["playNext", "addToQueue", "addToPlaylist", "favorite", "rate", "goToAlbum", "goToArtist", "details", "showInFolder", "keepTrack", "removeFromPlaylist"],
         "trailingDefault": ["favorite", "library", "cloud", "duration", "more"],
         "hoverDefault": ["playNext", "addToQueue"],
-        "menuDefault": ["playNext", "addToQueue", "addToPlaylist", "favorite", "divider", "goToAlbum", "goToArtist", "details", "keepTrack", "divider", "removeFromPlaylist"]
+        "menuDefault": ["playNext", "addToQueue", "addToPlaylist", "favorite", "rate", "divider", "goToAlbum", "goToArtist", "details", "showInFolder", "keepTrack", "divider", "removeFromPlaylist"]
     },
     "album": {
         "trailing": ["favorite", "rating", "library", "cloud", "play", "more"],
@@ -107,10 +107,10 @@ const itemCatalog = dict({
     },
     "queue": {
         "trailing": ["addedByYou", "duration", "addToPlaylist", "remove", "more"],
-        "menu": ["playAfter", "stopAfter", "addToQueue", "addToPlaylist", "favorite", "goToAlbum", "goToArtist", "details", "keepTrack", "removeFromQueue"],
+        "menu": ["playAfter", "stopAfter", "addToQueue", "addToPlaylist", "favorite", "rate", "goToAlbum", "goToArtist", "details", "showInFolder", "keepTrack", "removeFromQueue"],
         "trailingDefault": ["addedByYou", "remove", "more"],
         "hoverDefault": [],
-        "menuDefault": ["playAfter", "stopAfter", "addToPlaylist", "favorite", "divider", "goToAlbum", "goToArtist", "details", "keepTrack", "divider", "removeFromQueue"]
+        "menuDefault": ["playAfter", "stopAfter", "addToPlaylist", "favorite", "rate", "divider", "goToAlbum", "goToArtist", "details", "showInFolder", "keepTrack", "divider", "removeFromQueue"]
     }
 });
 const itemTypes = ["track", "album", "artist", "playlist", "genre", "queue"];
@@ -426,7 +426,7 @@ function typesFor(id, zoneId) {
         case "trailing":
             return item.trailing.concat(["spacer"]);
         case "hover":
-            return item.menu.filter(t => t !== "keepTrack");
+            return item.menu.filter(t => t !== "keepTrack" && t !== "rate");
         case "menu":
         case "context":
             return item.menu.concat(["divider"]);

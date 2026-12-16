@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
+	"github.com/godbus/dbus/v5"
 )
 
 // openWait is how long xdg-open gets to fail. On a desktop it doesn't know it
@@ -37,4 +40,28 @@ func openFolder(ctx context.Context, dir string) error {
 	case <-ctx.Done():
 	}
 	return nil
+}
+
+// revealFile selects the file in the file manager through
+// org.freedesktop.FileManager1, and opens its folder when no file manager
+// answers that call.
+func revealFile(ctx context.Context, path string) error {
+	ctx, cancel := context.WithTimeout(ctx, openWait)
+	defer cancel()
+	if err := showItems(ctx, path); err != nil {
+		log.Infof("show a file: %v", err)
+		return openFolder(ctx, filepath.Dir(path))
+	}
+	return nil
+}
+
+func showItems(ctx context.Context, path string) error {
+	conn, err := dbus.ConnectSessionBus(dbus.WithContext(ctx))
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	uri := (&url.URL{Scheme: "file", Path: path}).String()
+	return conn.Object("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1").
+		CallWithContext(ctx, "org.freedesktop.FileManager1.ShowItems", 0, []string{uri}, "").Err
 }

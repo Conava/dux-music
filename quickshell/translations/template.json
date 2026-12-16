@@ -2317,6 +2317,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't read settings",
+    "translation": "",
+    "context": "toast when the settings file is invalid and a copy was kept",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't read the browser's cookies",
     "translation": "",
     "context": "why a browser sign-in can't be used",
@@ -6258,6 +6265,13 @@
     "comment": ""
   },
   {
+    "term": "Rate…",
+    "translation": "",
+    "context": "track menu action that opens the star choices",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Rating",
     "translation": "",
     "context": "Accessible name of a star rating control | view info line",
@@ -6436,6 +6450,13 @@
     "term": "Remove library",
     "translation": "",
     "context": "library page action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Remove rating",
+    "translation": "",
+    "context": "menu action that clears a track's star rating",
     "reference": "",
     "comment": ""
   },
@@ -7395,6 +7416,13 @@
     "term": "Show all",
     "translation": "",
     "context": "expands an artist's list of albums",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Show in folder",
+    "translation": "",
+    "context": "track menu action that selects the file in the file manager",
     "reference": "",
     "comment": ""
   },
