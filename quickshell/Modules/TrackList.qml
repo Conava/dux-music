@@ -58,20 +58,39 @@ Item {
         item: root
     }
     readonly property bool columns: sortable && layout === "list" && countWidth.width >= PlayerMetrics.compactBreakpoint
-    // a row of a server gives every row of the columns the cloud slot's width
-    readonly property bool anyRemote: {
+    // a row of a server gives every row of the columns room for its marks, or for the cloud of one that is down
+    readonly property int reservedMarks: {
         if (!columns)
-            return false;
-        const seen = {};
-        for (const t of tracks) {
-            const lib = t?.library ?? "";
-            if (seen[lib] === undefined)
-                seen[lib] = PlayerService.isRemote(lib);
-            if (seen[lib])
-                return true;
-        }
-        return false;
+            return 0;
+        const held = {};
+        for (const t of tracks)
+            held[t?.library ?? ""] = true;
+        const libs = Object.keys(held).filter(id => PlayerService.isRemote(id));
+        if (libs.length === 0)
+            return 0;
+        return Math.max(TransferService.markSlots, libs.some(id => PlayerService.library(id)?.available === false) ? 1 : 0);
     }
+    // the widest library badge, so the column takes no more than the names need
+    readonly property real libraryWidth: badgeSizes.implicitWidth
+
+    Column {
+        id: badgeSizes
+        opacity: 0
+        enabled: false
+        height: 0
+
+        Repeater {
+            model: root.columns ? CatalogService.libraries.filter(l => l.enabled).map(l => l.id) : []
+
+            LibraryBadge {
+                required property string modelData
+                libraryId: modelData
+                maximumWidth: PlayerMetrics.columnLibraryWidth
+                Accessible.ignored: true
+            }
+        }
+    }
+
     // widths of the columns being dragged, by line; only written to the settings on release
     property var draft: ({})
     readonly property var columnOptions: ({
@@ -478,8 +497,9 @@ Item {
                         Layout.rightMargin: Theme.spacingS
                         actions: headerActions
                         item: root.tracks[0] ?? null
-                        fixedLibrary: true
-                        reserveCloud: root.anyRemote
+                        libraryWidth: root.libraryWidth
+                        reservedMarks: root.reservedMarks
+                        overlayHover: true
                         timeWidth: root.timeWidth
                         timeHeader: Component {
                             SortCell {
@@ -549,7 +569,8 @@ Item {
             number: root.ranked ? index + 1 : root.numbered ? (modelData.position !== undefined ? modelData.position + 1 : modelData.number ?? index + 1) : 0
             showArt: root.showArt
             columns: root.columns
-            reserveCloud: root.anyRemote
+            libraryWidth: root.libraryWidth
+            reservedMarks: root.reservedMarks
             compact: root.layout === "compact"
             lines: root.lines
             lineOptions: root.lineOptions

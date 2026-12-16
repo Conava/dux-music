@@ -20,10 +20,10 @@ Row {
     property bool hovering: false
     // where a queue entry came from: "" (the list it started from), "hand" or "auto"
     property string origin: ""
-    // in columns, the library badge takes a column's width
-    property bool fixedLibrary: false
-    // in columns of a list with a row from a server, the cloud slot keeps its width on other rows too
-    property bool reserveCloud: false
+    // in columns, the width every row gives the library badge; 0 fits the row's own
+    property real libraryWidth: 0
+    // in columns, how many marks every row keeps room for; -1 fits the row's own
+    property int reservedMarks: -1
     // the width of the duration slot; a track list's Length width
     property real timeWidth: PlayerMetrics.columnTimeWidth
     // TrackList's header: every slot keeps its width, only this shows, in the duration's place
@@ -195,7 +195,7 @@ Row {
                     return librarySlot;
                 case "cloud":
                     // a local track never has a mark: nothing is built for it
-                    return end.remote || end.reserveCloud ? cloudSlot : null;
+                    return end.remote || end.reservedMarks > 0 ? cloudSlot : null;
                 case "duration":
                     return end.header ? end.timeHeader : durationSlot;
                 case "addToPlaylist":
@@ -270,7 +270,7 @@ Row {
         id: librarySlot
 
         Item {
-            width: !end.manyLibraries ? 0 : (end.fixedLibrary ? PlayerMetrics.columnLibraryWidth : badge.implicitWidth) + Theme.spacingS
+            width: !end.manyLibraries ? 0 : (end.libraryWidth > 0 ? end.libraryWidth : badge.implicitWidth) + Theme.spacingS
             height: badge.height
 
             LibraryBadge {
@@ -291,22 +291,20 @@ Row {
 
         Item {
             id: cloud
-            readonly property var marks: end.remote ? Transfer.marks(TransferService.keepTrack(end.item), TransferService.saveTrack(end.item)) : []
-            readonly property real markSpace: Theme.iconSizeSmall * 2 + Theme.spacingXS
-
+            readonly property var marks: end?.remote ? Transfer.marks(TransferService.keepTrack(end.item), TransferService.saveTrack(end.item)) : []
             // columns keep one width for every row; elsewhere the slot is as wide as its marks
-            readonly property int shown: end.serverDown ? 1 : end.remote ? TransferService.markSlots : 0
-            width: end.reserveCloud ? markSpace + Theme.spacingS : shown > 0 ? shown * Theme.iconSizeSmall + (shown - 1) * Theme.spacingXS + Theme.spacingS : 0
+            readonly property int shown: !end ? 0 : end.reservedMarks >= 0 ? end.reservedMarks : end.serverDown ? 1 : end.remote ? TransferService.markSlots : 0
+            width: shown > 0 ? shown * Theme.iconSizeSmall + (shown - 1) * Theme.spacingXS + Theme.spacingS : 0
             height: Theme.iconSizeSmall
 
             TransferWatch {
-                tracks: end.remote && !end.header && end.item ? [end.item] : []
+                tracks: end?.remote && !end.header && end.item ? [end.item] : []
             }
 
             Loader {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                active: end.serverDown || cloud.marks.length > 0
+                active: end?.serverDown || cloud.marks.length > 0
                 sourceComponent: markRow
             }
 

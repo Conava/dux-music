@@ -23,8 +23,9 @@ DListItem {
     property bool showArt: false
     // the wide layout: info lines become columns under a sortable header
     property bool columns: false
-    // some row of the list is from an unreachable server: other rows keep the cloud slot's width
-    property bool reserveCloud: false
+    // in columns: what every row keeps for the library badge and for the marks of server tracks
+    property real libraryWidth: 0
+    property int reservedMarks: 0
     property bool compact: false
     property var lines: ["artist", "album"]
     property var lineOptions: ({})
@@ -367,11 +368,12 @@ DListItem {
             actions: menu
             item: root.track
             hovering: root.hovering
-            overlayHover: root.shelfRow
-            overlayColor: root.hovering ? Qt.tint(PlayerMetrics.listRowColor, Theme.withAlpha(Theme.onSurface, Theme.stateLayerHover)) : PlayerMetrics.listRowColor
+            overlayHover: root.shelfRow || root.columns
+            overlayColor: root.hovering ? Qt.tint(restColor, Theme.withAlpha(Theme.onSurface, Theme.stateLayerHover)) : restColor
+            readonly property color restColor: root.selected ? root.color : PlayerMetrics.listRowColor
             dropped: root.droppedSlots
-            fixedLibrary: root.columns
-            reserveCloud: root.columns && root.reserveCloud
+            libraryWidth: root.columns ? root.libraryWidth : 0
+            reservedMarks: root.columns ? root.reservedMarks : -1
             value: root.sortText
             valueMaxWidth: root.width * PlayerMetrics.sortValueShare
             // the value rides the title line, not the middle of a two-line row
