@@ -29,7 +29,7 @@ import (
 
 const (
 	Topic    = "winrules"
-	RuleID   = "dplayer-floating-windows"
+	RuleID   = "dplayer-floating-windows" // legacy id: an existing rule is found and rewritten
 	fileName = "winrules.json"
 	timeout  = 5 * time.Second
 	maxOut   = 1 << 20

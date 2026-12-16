@@ -9,12 +9,18 @@ import (
 	"sync"
 	"time"
 
+	"github.com/duxlabs-dev/dux-go/log"
+
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
 const (
 	appID  = "io.github.conava.DuxMusic"
 	schema = appID + ".Credential"
+
+	// Entries stored before the rename carry the old application attribute.
+	legacyAppID  = "io.github.conava.DuxPlayer" // legacy name
+	legacySchema = legacyAppID + ".Credential"
 )
 
 var (
@@ -80,7 +86,15 @@ func (s *Store) backend() (backend, error) {
 }
 
 func attrs(libraryID, key string) map[string]string {
-	a := map[string]string{"xdg:schema": schema, "application": appID, "library": libraryID}
+	return attrsFor(schema, appID, libraryID, key)
+}
+
+func legacyAttrs(libraryID, key string) map[string]string {
+	return attrsFor(legacySchema, legacyAppID, libraryID, key)
+}
+
+func attrsFor(schema, app, libraryID, key string) map[string]string {
+	a := map[string]string{"xdg:schema": schema, "application": app, "library": libraryID}
 	if key != "" {
 		a["key"] = key
 	}
@@ -93,6 +107,9 @@ func (s *Store) Get(libraryID, key string) (string, error) {
 		return "", err
 	}
 	v, ok, err := b.get(attrs(libraryID, key))
+	if err == nil && !ok {
+		v, ok, err = s.adopt(b, libraryID, key)
+	}
 	switch {
 	case err != nil:
 		return "", fmt.Errorf("keyring: %w", err)
@@ -102,13 +119,34 @@ func (s *Store) Get(libraryID, key string) (string, error) {
 	return v, nil
 }
 
+// adopt moves an entry stored under the old application attribute to the
+// current one. The old entry goes only after the new one is stored, and a
+// failed write still returns the value.
+func (s *Store) adopt(b backend, libraryID, key string) (string, bool, error) {
+	v, ok, err := b.get(legacyAttrs(libraryID, key))
+	if err != nil || !ok {
+		return "", false, err
+	}
+	if err := b.set(entryLabel(libraryID, key), attrs(libraryID, key), v); err != nil {
+		log.Warnf("keyring: move %s of library %s to the new name: %v", key, libraryID, err)
+		return v, true, nil
+	}
+	if err := b.delete(legacyAttrs(libraryID, key)); err != nil {
+		log.Warnf("keyring: remove the old %s of library %s: %v", key, libraryID, err)
+	}
+	return v, true, nil
+}
+
+func entryLabel(libraryID, key string) string {
+	return fmt.Sprintf("Dux Music: library %s (%s)", libraryID, key)
+}
+
 func (s *Store) Set(libraryID, key, value string) error {
 	b, err := s.backend()
 	if err != nil {
 		return err
 	}
-	label := fmt.Sprintf("Dux Music: library %s (%s)", libraryID, key)
-	if err := b.set(label, attrs(libraryID, key), value); err != nil {
+	if err := b.set(entryLabel(libraryID, key), attrs(libraryID, key), value); err != nil {
 		return fmt.Errorf("keyring: %w", err)
 	}
 	return nil
@@ -144,7 +182,13 @@ func (s *Store) Delete(libraryID string) error {
 	if err != nil {
 		return err
 	}
-	return b.delete(attrs(libraryID, ""))
+	return deleteBoth(b, libraryID, "")
+}
+
+// deleteBoth removes the entries under the current and the old attributes.
+func deleteBoth(b backend, libraryID, key string) error {
+	err := b.delete(attrs(libraryID, key))
+	return errors.Join(err, b.delete(legacyAttrs(libraryID, key)))
 }
 
 // DeleteKey removes one secret of a library.
@@ -156,5 +200,5 @@ func (s *Store) DeleteKey(libraryID, key string) error {
 	if err != nil {
 		return err
 	}
-	return b.delete(attrs(libraryID, key))
+	return deleteBoth(b, libraryID, key)
 }

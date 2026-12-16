@@ -13,6 +13,7 @@ import (
 	dpaths "github.com/duxlabs-dev/dux-go/paths"
 
 	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/Conava/dux-music/core/internal/legacy"
 	"github.com/Conava/dux-music/core/internal/window"
 )
 
@@ -36,6 +37,12 @@ func socketPath(start bool) (string, error) {
 		return "", errors.New("dmusic daemon is not running")
 	}
 	return spawnDaemon()
+}
+
+// migrateLegacyDirs moves the directories of the app's old name, dplayer (legacy), to the current
+// ones. Only the commands that start a daemon run it, so the rest keep working while it can't.
+func migrateLegacyDirs() error {
+	return legacy.MigrateDirs("dplayer", ipc.AppName, appPaths.SocketDir()) // legacy name
 }
 
 // spawnDaemon is a variable so tests can prove which commands start the daemon.
@@ -75,6 +82,9 @@ func startDaemon() (string, error) {
 
 	if s, err := ipc.FindRunningSocket(); err == nil {
 		return s, nil
+	}
+	if err := migrateLegacyDirs(); err != nil {
+		return "", err
 	}
 
 	self, err := os.Executable()

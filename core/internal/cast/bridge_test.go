@@ -57,7 +57,7 @@ func fakeHelper(logPath string) {
 		case "queue":
 			state(map[string]any{"kind": "media", "device": cmd["device"], "phase": "casting", "playerState": "PLAYING",
 				"position": 3, "positionAt": time.Now().UnixMilli(), "duration": 200, "index": 1, "volume": 0.5, "canVolume": true,
-				"owner": map[string]any{"id": "dmusic", "name": "Dux Music"}})
+				"owner": map[string]any{"id": "dplayer", "name": "Dux Music"}})
 		case "stop":
 			state(nil)
 		}
@@ -179,7 +179,7 @@ func TestCastPlaysTheQueueAndFollowsTheSession(t *testing.T) {
 	require.Eventually(t, func() bool { u, _ := pl.seen(); return len(u) > 0 && u[len(u)-1] == 8 }, 5*time.Second, 10*time.Millisecond)
 	cmds := commands()
 	require.GreaterOrEqual(t, len(cmds), 3)
-	assert.Equal(t, map[string]any{"cmd": "hello", "client": "dmusic", "name": "Dux Music"}, cmds[0])
+	assert.Equal(t, map[string]any{"cmd": "hello", "client": "dplayer", "name": "Dux Music"}, cmds[0])
 	assert.Equal(t, "check", cmds[1]["cmd"])
 	q := cmds[2]
 	assert.Equal(t, "queue", q["cmd"])

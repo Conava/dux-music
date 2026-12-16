@@ -89,7 +89,7 @@ func Factory(lib source.Library, env source.Env) (source.Source, error) {
 	if version == "" {
 		version = "dev"
 	}
-	c, err := NewClient(addr, user, password, "dmusic-"+lib.ID, version, nil)
+	c, err := NewClient(addr, user, password, "dplayer-"+lib.ID, version, nil) // legacy device id: a new one ends the session
 	if err != nil {
 		return nil, err
 	}

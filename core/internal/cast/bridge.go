@@ -29,7 +29,7 @@ const (
 	// subscribes to it, so the UI subscribes while its device list shows.
 	TopicDevices = "castDevices"
 
-	clientID   = "dmusic"
+	clientID   = "dplayer" // legacy: a cast started before the rename stays ours
 	clientName = "Dux Music"
 	// minProtocol has edit: queue changes reach a playing cast at once.
 	minProtocol = 3

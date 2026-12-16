@@ -74,6 +74,9 @@ func runDaemon() error {
 		return err
 	}
 	defer lock.Close()
+	if err := migrateLegacyDirs(); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 

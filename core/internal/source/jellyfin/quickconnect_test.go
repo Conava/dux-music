@@ -120,7 +120,7 @@ func TestQuickConnectSignsIn(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "482917", code)
 	assert.Len(t, secret, 64)
-	for _, part := range []string{`DeviceId="dmusic-qc"`, `Client="Dux Music"`, `Version="1.2.3"`, `Device="Linux"`} {
+	for _, part := range []string{`DeviceId="dplayer-qc"`, `Client="Dux Music"`, `Version="1.2.3"`, `Device="Linux"`} {
 		assert.Contains(t, f.auths[1], part, "Initiate needs the device in the header")
 	}
 	assert.NotContains(t, f.auths[1], "Token=")

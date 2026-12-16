@@ -51,7 +51,7 @@ func TestActive(t *testing.T) {
 		`{"rules":[{"id":"dplayer-floating-windows","actions":{"openFloating":true}}]}`:                 true,
 		`{"rules":[{"id":"dplayer-floating-windows","enabled":false,"actions":{"openFloating":true}}]}`: false,
 		`{"rules":[{"id":"dplayer-floating-windows","enabled":true,"actions":{}}]}`:                     false,
-		`{"rules":[{"id":"dms-floating-windows","enabled":true,"actions":{"openFloating":true}}]}`:     false,
+		`{"rules":[{"id":"dms-floating-windows","enabled":true,"actions":{"openFloating":true}}]}`:      false,
 		`{"rules":null}`: false,
 	} {
 		got, _, err := active(out)
