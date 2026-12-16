@@ -137,8 +137,10 @@ Singleton {
         } catch (e) {}
         if (!Layouts.isObject(raw)) {
             // saving would replace the file with the defaults, so nothing is saved until it is valid or gone
-            if (text.trim() === "")
+            if (text.trim() === "") {
+                fileBroken = false;
                 return;
+            }
             settingsFile._loaded = false;
             fileBroken = true;
             console.warn("settings file is invalid, not saving over it; a copy has the suffix .bad");
@@ -223,6 +225,7 @@ Singleton {
         // an existing file that won't load stays untouched: writing would replace it with the defaults
         onLoadFailed: error => {
             _loaded = error === FileViewError.FileNotFound;
+            root.fileBroken = !_loaded;
             if (!_loaded)
                 console.warn("settings file won't load, not saving over it:", FileViewError.toString(error));
             root.migrateLooks();
