@@ -23,7 +23,14 @@ Rectangle {
     readonly property bool attached: UiConfig.attachedLook
     // the floating pill's cover, null when it has none
     readonly property Item cover: floating && (content.item as FloatingPlayer)?.hasCover ? (content.item as FloatingPlayer).art : null
+    // the pointer is on the floating pill
+    readonly property bool aimedAt: floating && pointer.hovered
     readonly property string transportLook: UiConfig.m3eStyle ? "m3e" : "transport"
+
+    HoverHandler {
+        id: pointer
+        enabled: root.floating
+    }
 
     implicitHeight: floating ? PlayerMetrics.floatingHeight : Math.max(PlayerMetrics.barHeight, content.implicitHeight + Theme.spacingS * 2)
     // attached: no card, the bar sits on the window surface like the navigation rail

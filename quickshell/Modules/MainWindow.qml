@@ -419,10 +419,8 @@ DFloatingWindow {
                 readonly property bool fullWanted: window.appShown && Router.nowPlayingOpen && PlayerService.current !== null
                 // follows the flag and outlives it, so the view is still there while the surface shrinks
                 property real fullReveal: fullWanted ? 1 : 0
-                // the same move at an even pace, as the curve would crush the fades into a few frames
-                property real fullFade: fullWanted ? 1 : 0
                 // the player's own content (pill or panel) is gone first, the pages after it
-                readonly property real sourceFade: Math.max(0, 1 - fullFade / PlayerMetrics.morphPagesFade)
+                readonly property real sourceFade: Math.max(0, 1 - fullReveal / PlayerMetrics.morphPagesFade)
 
                 // in the flag's turn, so a field Router.searchEverything focuses right after keeps the focus
                 onFullWantedChanged: {
@@ -438,13 +436,6 @@ DFloatingWindow {
                         duration: Theme.expressiveDurations.large
                         easing.type: Easing.BezierSpline
                         easing.bezierCurve: Theme.expressiveCurves.standard
-                    }
-                }
-
-                Behavior on fullFade {
-                    enabled: Theme.animationsEnabled
-                    NumberAnimation {
-                        duration: Theme.expressiveDurations.large
                     }
                 }
 
@@ -1062,18 +1053,18 @@ DFloatingWindow {
                     readonly property color from: source.color.a > 0 ? source.color : ArtColors.cardColor
 
                     // turns into the window's own surface as it grows and thins out all the way, so it never ends in a jump
-                    color: Theme.blend(from, Theme.withAlpha(ArtColors.surface, from.a), body.fullFade)
+                    color: Theme.blend(from, Theme.withAlpha(ArtColors.surface, from.a), body.fullReveal)
                     // over the fading source this adds up to one layer of its colour, not two
                     readonly property real under: pages.opacity * body.sourceFade
-                    opacity: (under < 1 ? (1 - under) / (1 - color.a * under) : 0) * (1 - body.fullFade * body.fullFade)
-                    visible: body.fullFade > 0 && body.fullFade < 1
+                    opacity: (under < 1 ? (1 - under) / (1 - color.a * under) : 0) * (1 - body.fullReveal * body.fullReveal)
+                    visible: body.fullReveal > 0 && body.fullReveal < 1
                 }
 
                 // full size throughout, so it lays out once; it covers the pages' clicks until it has faded
                 Loader {
                     id: viewLoader
                     // never ahead of the surface, or the view would show outside it as it shrinks
-                    readonly property real entry: Math.max(0, Math.min((body.fullFade - PlayerMetrics.morphViewFade) / (1 - PlayerMetrics.morphViewFade), (body.fullReveal - PlayerMetrics.morphViewCover) / (1 - PlayerMetrics.morphViewCover)))
+                    readonly property real entry: Math.max(0, (body.fullReveal - PlayerMetrics.morphViewCover) / (1 - PlayerMetrics.morphViewCover))
 
                     // without title bars the view reaches to the window's top, at this size all the time
                     readonly property real reach: window.titleBarsOff ? window.topHeight : 0
@@ -1095,12 +1086,17 @@ DFloatingWindow {
                     opacity: entry * ready
                     enabled: body.fullWanted || entry > 0
                     asynchronous: true
-                    active: body.fullWanted || body.fullReveal > 0
+                    // built while the pointer is on the floating player, so a click finds it ready and all of it moves as one
+                    active: body.fullWanted || body.fullReveal > 0 || bottomBar.aimedAt && window.appShown
+                    visible: body.fullWanted || body.fullReveal > 0
                     sourceComponent: NowPlayingView {
                         artHeld: flight.active
                     }
                     // only here is the view in the scene, so Tab starts in it and not at the window's controls
-                    onLoaded: (item as NowPlayingView)?.forceActiveFocus()
+                    onLoaded: {
+                        if (body.fullWanted)
+                            (item as NowPlayingView)?.forceActiveFocus();
+                    }
 
                     transform: Scale {
                         origin.x: card.sourcePos.x + card.source.width / 2
@@ -1115,7 +1111,7 @@ DFloatingWindow {
                     id: flight
                     objectName: "flight"
                     anchors.fill: parent
-                    active: Theme.animationsEnabled && bottomBar.cover !== null && (body.fullFade > 0 && body.fullFade < 1 || body.fullWanted && viewLoader.ready < 1)
+                    active: Theme.animationsEnabled && bottomBar.cover !== null && (body.fullReveal > 0 && body.fullReveal < 1 || body.fullWanted && viewLoader.ready < 1)
                     sourceComponent: CoverFlight {
                         from: bottomBar.cover
                         to: (viewLoader.item as NowPlayingView)?.artItem ?? null
