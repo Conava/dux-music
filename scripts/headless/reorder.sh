@@ -14,9 +14,9 @@ S="Dux Player Settings"
 read -r wx wy < <(winat "$S")
 # the first row's handle, measured from the Settings window's corner; rows are 58 px apart
 x=$((wx + 311))
-y1=$((wy + 507))
+y1=$((wy + 449))
 before=$(ask navEntries)
-grim -g "$((wx + 280)),$((wy + 480)) 600x180" "$W/out/reorder-rest.png"
+grim -g "$((wx + 280)),$((wy + 422)) 600x180" "$W/out/reorder-rest.png"
 pointer m "$((x - 3))" "$y1"
 sleep 0.2
 pointer m "$x" "$y1"
@@ -28,10 +28,10 @@ for dy in 10 25 45 70 100 118; do
     sleep 0.08
 done
 sleep 0.5
-grim -g "$((wx + 280)),$((wy + 480)) 600x180" "$W/out/reorder-held.png"
+grim -g "$((wx + 280)),$((wy + 422)) 600x180" "$W/out/reorder-held.png"
 pointer u
 settle 1
-grim -g "$((wx + 280)),$((wy + 480)) 600x180" "$W/out/reorder-dropped.png"
+grim -g "$((wx + 280)),$((wy + 422)) 600x180" "$W/out/reorder-dropped.png"
 after=$(ask navEntries)
 fact "before: $before"
 fact "after:  $after"
@@ -49,8 +49,8 @@ settle 3
 zone() { ask zoneOrder bar left; }
 zbefore=$(zone)
 zx=$((wx + 312))
-zy=$((wy + 441))
-grim -g "$((wx + 280)),$((wy + 415)) 600x200" "$W/out/zone-rest.png"
+zy=$((wy + 410))
+grim -g "$((wx + 280)),$((wy + 384)) 600x200" "$W/out/zone-rest.png"
 pointer m "$((zx - 3))" "$zy"
 sleep 0.2
 pointer m "$zx" "$zy"
@@ -62,10 +62,10 @@ for dy in 10 25 45 70 80; do
     sleep 0.08
 done
 sleep 0.5
-grim -g "$((wx + 280)),$((wy + 415)) 600x200" "$W/out/zone-held.png"
+grim -g "$((wx + 280)),$((wy + 384)) 600x200" "$W/out/zone-held.png"
 pointer u
 settle 1
-grim -g "$((wx + 280)),$((wy + 415)) 600x200" "$W/out/zone-dropped.png"
+grim -g "$((wx + 280)),$((wy + 384)) 600x200" "$W/out/zone-dropped.png"
 fact "zone before: $zbefore"
 fact "zone after:  $(zone)"
 [ "$(zone)" = "$(echo "$zbefore" | python3 -I -c 'import sys; a = sys.stdin.read().split(); a.insert(1, a.pop(0)); print(" ".join(a))')" ] || fail "zone drop landed wrong: $(zone)"
