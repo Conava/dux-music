@@ -46,9 +46,9 @@ func openFolder(ctx context.Context, dir string) error {
 // org.freedesktop.FileManager1, and opens its folder when no file manager
 // answers that call.
 func revealFile(ctx context.Context, path string) error {
-	ctx, cancel := context.WithTimeout(ctx, openWait)
+	showCtx, cancel := context.WithTimeout(ctx, openWait)
 	defer cancel()
-	if err := showItems(ctx, path); err != nil {
+	if err := showItems(showCtx, path); err != nil {
 		log.Infof("show a file: %v", err)
 		return openFolder(ctx, filepath.Dir(path))
 	}
