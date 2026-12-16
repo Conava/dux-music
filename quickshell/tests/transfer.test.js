@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const read = file => fs.readFileSync(path.join(__dirname, "../Services", file), "utf8").replace(".pragma library", "");
-const T = new Function(read("Transfer.js") + "; return { hasId, reserveMarks, alreadyKind, markSlots, emptyModel, wanted, reply, applyEvent, pruneModel, settleModel, limited, isSkipCode, baseName, itemRef, itemKey, trackKey, asks, merge, prune, phase, skipped, fraction, skipCode, marks, heldBy, keepCounts, saveRows };")();
+const T = new Function(read("Transfer.js") + "; return { signature, hasId, reserveMarks, alreadyKind, markSlots, emptyModel, wanted, reply, applyEvent, pruneModel, settleModel, limited, isSkipCode, baseName, itemRef, itemKey, trackKey, asks, merge, prune, phase, skipped, fraction, skipCode, marks, heldBy, keepCounts, saveRows };")();
 
 let ran = 0;
 const test = (name, fn) => {
@@ -344,6 +344,14 @@ test("an answer held back lands when the pointer moves to another row or leaves"
     assert.deepStrictEqual(T.settleModel(first, fresh, ""), fresh);
     // and so do rows that were added or moved meanwhile
     assert.deepStrictEqual(T.settleModel(shown, rowsOf("b", "a", "c"), ""), rowsOf("b", "a", "c"));
+});
+
+test("a watch's signature ignores what can't be asked about and tells different refs apart", () => {
+    const a = {items: [album], tracks: [{library: "l", id: "t1"}, {library: "l", id: ""}]};
+    const b = {items: [album], tracks: [{library: "l", id: "t1"}]};
+    assert.strictEqual(T.signature(a), T.signature(b));
+    assert.notStrictEqual(T.signature(b), T.signature({items: [album], tracks: [{library: "l", id: "t2"}]}));
+    assert.notStrictEqual(T.signature(b), T.signature({items: [], tracks: [{library: "l", id: "t1"}]}));
 });
 
 console.log("transfer.test.js: " + ran + " passed");

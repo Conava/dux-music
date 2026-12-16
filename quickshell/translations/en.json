@@ -734,7 +734,7 @@
   {
     "term": "Add to favorites",
     "context": "Add to favorites",
-    "reference": "Modules/FavoriteButton.qml:41, Modules/MediaMenu.qml:125, Modules/SelectionBar.qml:124, Modules/TrackMenu.qml:181",
+    "reference": "Modules/FavoriteButton.qml:41, Modules/MediaMenu.qml:122, Modules/SelectionBar.qml:124, Modules/TrackMenu.qml:162",
     "comment": "track menu action"
   },
   {
@@ -776,13 +776,13 @@
   {
     "term": "Added automatically",
     "context": "Added automatically",
-    "reference": "Modules/QueueList.qml:561, Modules/RowEnd.qml:377",
+    "reference": "Modules/QueueList.qml:561, Modules/RowEnd.qml:388",
     "comment": "queue row: a track the queue continued with"
   },
   {
     "term": "Added manually",
     "context": "Added manually",
-    "reference": "Modules/QueueList.qml:561, Modules/RowEnd.qml:386",
+    "reference": "Modules/QueueList.qml:561, Modules/RowEnd.qml:397",
     "comment": "queue row: a track put in with play next or add to queue"
   },
   {
@@ -956,13 +956,13 @@
   {
     "term": "Already on home",
     "context": "Already on home",
-    "reference": "Modules/BrowsePage.qml:566, Modules/MediaMenu.qml:146",
+    "reference": "Modules/BrowsePage.qml:566, Modules/MediaMenu.qml:143",
     "comment": "an item that is already a home shelf"
   },
   {
     "term": "Already played",
     "context": "Already played",
-    "reference": "Modules/TrackMenu.qml:223",
+    "reference": "Modules/TrackMenu.qml:204",
     "comment": "why stop after this track is unavailable for a track before the current one"
   },
   {
@@ -1160,7 +1160,7 @@
   {
     "term": "Available offline",
     "context": "Available offline",
-    "reference": "Modules/RowEnd.qml:323",
+    "reference": "Modules/RowEnd.qml:333",
     "comment": "track row cloud icon while the server is down"
   },
   {
@@ -2528,7 +2528,7 @@
   {
     "term": "Don't stop",
     "context": "Don't stop",
-    "reference": "Modules/QueueList.qml:754, Modules/TrackMenu.qml:226",
+    "reference": "Modules/QueueList.qml:754, Modules/TrackMenu.qml:207",
     "comment": "queue row action that clears stop after this track"
   },
   {
@@ -2792,7 +2792,7 @@
   {
     "term": "Export",
     "context": "Export",
-    "reference": "Modules/MediaMenu.qml:284",
+    "reference": "Modules/MediaMenu.qml:281",
     "comment": "custom theme action"
   },
   {
@@ -2804,7 +2804,7 @@
   {
     "term": "Export playlist",
     "context": "Export playlist",
-    "reference": "Modules/MediaMenu.qml:284",
+    "reference": "Modules/MediaMenu.qml:281",
     "comment": "playlist menu action"
   },
   {
@@ -2894,7 +2894,7 @@
   {
     "term": "File (.m3u8 or .pls)",
     "context": "File (.m3u8 or .pls)",
-    "reference": "Modules/MediaMenu.qml:284",
+    "reference": "Modules/MediaMenu.qml:281",
     "comment": "playlist export path field"
   },
   {
@@ -3638,7 +3638,7 @@
   {
     "term": "Keeping paused",
     "context": "Keeping paused",
-    "reference": "Modules/Settings/DownloadsSettings.qml:343, Services/TransferService.qml:151",
+    "reference": "Modules/Settings/DownloadsSettings.qml:343, Services/TransferService.qml:155",
     "comment": "state of keeping tracks on this device"
   },
   {
@@ -3656,13 +3656,13 @@
   {
     "term": "Kept %1 tracks",
     "context": "Kept %1 tracks",
-    "reference": "Services/TransferService.qml:153",
+    "reference": "Services/TransferService.qml:157",
     "comment": "toast when tracks were kept on this device"
   },
   {
     "term": "Kept 1 track",
     "context": "Kept 1 track",
-    "reference": "Services/TransferService.qml:153",
+    "reference": "Services/TransferService.qml:157",
     "comment": "toast when one track was kept on this device"
   },
   {
@@ -3674,7 +3674,7 @@
   {
     "term": "Kept by an offline rule",
     "context": "Kept by an offline rule",
-    "reference": "Modules/TrackMenu.qml:78",
+    "reference": "Modules/TrackMenu.qml:79",
     "comment": "why a track can't be removed from this device"
   },
   {
@@ -3704,19 +3704,19 @@
   {
     "term": "Kept with the album",
     "context": "Kept with the album",
-    "reference": "Modules/TrackMenu.qml:72",
+    "reference": "Modules/TrackMenu.qml:73",
     "comment": "why a track can't be removed from this device"
   },
   {
     "term": "Kept with the artist",
     "context": "Kept with the artist",
-    "reference": "Modules/TrackMenu.qml:76",
+    "reference": "Modules/TrackMenu.qml:77",
     "comment": "why a track can't be removed from this device"
   },
   {
     "term": "Kept with the playlist",
     "context": "Kept with the playlist",
-    "reference": "Modules/TrackMenu.qml:74",
+    "reference": "Modules/TrackMenu.qml:75",
     "comment": "why a track can't be removed from this device"
   },
   {
@@ -4094,7 +4094,7 @@
   {
     "term": "More",
     "context": "More",
-    "reference": "Common/UiConfig.qml:1502, Modules/AlbumPage.qml:209, Modules/ArtistPage.qml:573, Modules/MediaTile.qml:226, Modules/NowPlayingZone.qml:484, Modules/PlaylistPage.qml:193, Modules/QueueList.qml:400, Modules/RowEnd.qml:414",
+    "reference": "Common/UiConfig.qml:1502, Modules/AlbumPage.qml:209, Modules/ArtistPage.qml:573, Modules/MediaTile.qml:226, Modules/NowPlayingZone.qml:484, Modules/PlaylistPage.qml:193, Modules/QueueList.qml:400, Modules/RowEnd.qml:425",
     "comment": "track row menu button"
   },
   {
@@ -4328,7 +4328,7 @@
   {
     "term": "No actions. Use Edit page to add some.",
     "context": "No actions. Use Edit page to add some.",
-    "reference": "Modules/MediaMenu.qml:364, Modules/TrackMenu.qml:281",
+    "reference": "Modules/MediaMenu.qml:382, Modules/TrackMenu.qml:262",
     "comment": "an item menu with every action removed"
   },
   {
@@ -4814,7 +4814,7 @@
   {
     "term": "Only local playlists can be exported",
     "context": "Only local playlists can be exported",
-    "reference": "Modules/MediaMenu.qml:152",
+    "reference": "Modules/MediaMenu.qml:149",
     "comment": "why export is disabled for a server playlist"
   },
   {
@@ -5066,7 +5066,7 @@
   {
     "term": "Play %1",
     "context": "Play %1",
-    "reference": "Modules/MediaTile.qml:186, Modules/RowEnd.qml:358",
+    "reference": "Modules/MediaTile.qml:186, Modules/RowEnd.qml:369",
     "comment": "play button, %1 is the album or playlist"
   },
   {
@@ -5534,7 +5534,7 @@
   {
     "term": "Remove from favorites",
     "context": "Remove from favorites",
-    "reference": "Modules/FavoriteButton.qml:41, Modules/MediaMenu.qml:125, Modules/SelectionBar.qml:124, Modules/TrackMenu.qml:181",
+    "reference": "Modules/FavoriteButton.qml:41, Modules/MediaMenu.qml:122, Modules/SelectionBar.qml:124, Modules/TrackMenu.qml:162",
     "comment": "track menu action"
   },
   {
@@ -5558,7 +5558,7 @@
   {
     "term": "Remove from this device",
     "context": "Remove from this device",
-    "reference": "Modules/MediaMenu.qml:133, Modules/TrackMenu.qml:200",
+    "reference": "Modules/MediaMenu.qml:130, Modules/TrackMenu.qml:181",
     "comment": "menu action that stops keeping an item offline | track menu action that lets go of a kept copy"
   },
   {
@@ -5654,7 +5654,7 @@
   {
     "term": "Rename playlist",
     "context": "Rename playlist",
-    "reference": "Modules/MediaMenu.qml:278",
+    "reference": "Modules/MediaMenu.qml:275",
     "comment": "playlist menu action"
   },
   {
@@ -5960,7 +5960,7 @@
   {
     "term": "Save",
     "context": "Save",
-    "reference": "Modules/BrowsePage.qml:613, Modules/MediaMenu.qml:278, Modules/Settings/LibraryPage.qml:131, Modules/Settings/LibraryServerDialog.qml:127, Modules/Settings/OfflineRuleDialog.qml:169, Modules/Settings/PagesSettings.qml:279, Modules/Settings/SaveRuleDialog.qml:109, Modules/TextPromptDialog.qml:11",
+    "reference": "Modules/BrowsePage.qml:613, Modules/MediaMenu.qml:275, Modules/Settings/LibraryPage.qml:131, Modules/Settings/LibraryServerDialog.qml:127, Modules/Settings/OfflineRuleDialog.qml:169, Modules/Settings/PagesSettings.qml:279, Modules/Settings/SaveRuleDialog.qml:109, Modules/TextPromptDialog.qml:11",
     "comment": "dialog confirm button | save rule dialog: which tracks the rule writes"
   },
   {
@@ -6332,7 +6332,7 @@
   {
     "term": "Server unreachable",
     "context": "Server unreachable",
-    "reference": "Common/Phrases.qml:329, Modules/RowEnd.qml:323",
+    "reference": "Common/Phrases.qml:329, Modules/RowEnd.qml:333",
     "comment": "track row cloud icon while the server is down | why a server library or its tracks can't be used"
   },
   {
@@ -6818,7 +6818,7 @@
   {
     "term": "Start radio",
     "context": "Start radio",
-    "reference": "Modules/TrackMenu.qml:262",
+    "reference": "Modules/TrackMenu.qml:243",
     "comment": "track menu action that plays songs similar to the track"
   },
   {
@@ -7544,7 +7544,7 @@
   {
     "term": "Unpin from navigation",
     "context": "Unpin from navigation",
-    "reference": "Modules/MediaMenu.qml:140",
+    "reference": "Modules/MediaMenu.qml:137",
     "comment": "pin button"
   },
   {

@@ -420,3 +420,18 @@ function alreadyKind(states) {
         return "saving";
     return "nothing";
 }
+
+// What a watch shows, as one string to compare; no objects built, as every row has a watch.
+function signature(w) {
+    let out = "";
+    for (const ref of w.items ?? []) {
+        if (ref && (ref.id ?? "") !== "")
+            out += itemKey(ref) + "\n";
+    }
+    out += "#";
+    for (const ref of w.tracks ?? []) {
+        if (hasId(ref))
+            out += trackKey(ref) + "\n";
+    }
+    return out;
+}

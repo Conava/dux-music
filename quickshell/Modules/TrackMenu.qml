@@ -40,8 +40,9 @@ Item {
     readonly property string removeBlocker: looksUp && playlistId !== "" ? PlayerService.whyNot("playlistEdit", PlayerService.playlist(playlistId)) : ""
     readonly property bool stopsHere: looksUp && queueIndexes.length === 1 && (PlayerService.sleepMode === "afterEntry" && PlayerService.queue[queueIndexes[0]]?.qid === PlayerService.sleepEntry || PlayerService.sleepMode === "endOfTrack" && queueIndexes[0] === PlayerService.queueIndex)
     readonly property var linkedArtists: (first?.artists ?? []).filter(a => a.id !== "")
-    // a pending pick has no id yet: it is neither kept nor saved
-    readonly property var known: tracks.filter(Transfer.hasId)
+    // Nothing below is computed before the menu is first opened (`opening`): a list holds one TrackMenu per row.
+    // A pending pick has no id yet: it is neither kept nor saved.
+    readonly property var known: opening ? tracks.filter(Transfer.hasId) : []
     // only server tracks have a copy to keep
     readonly property var keepable: known.filter(t => CatalogService.isRemote(t.library))
     // how many of keepable are kept by hand and how many only a rule holds
@@ -66,7 +67,7 @@ Item {
         return "";
     }
 
-    readonly property string heldText: {
+    function heldText() {
         switch (heldBy) {
         case "album":
             return I18n.tr("Kept with the album", "why a track can't be removed from this device");
@@ -95,7 +96,7 @@ Item {
             if (token !== self._openToken)
                 return;
             self._openToken++;
-            openWait.stop();
+            (transferParts.item as TransferParts)?.wait.stop();
             self.menuBuilt = true;
             self.shownModel = self.menuModel();
             if (x === undefined)
@@ -109,7 +110,7 @@ Item {
             go();
             return;
         }
-        openWait.restart();
+        (transferParts.item as TransferParts)?.wait.restart();
         TransferService.ask(oneRef && saves ? [oneRef] : [], keepable.map(Transfer.trackKey), go);
     }
 
@@ -118,17 +119,11 @@ Item {
     property int _openToken: 0
     readonly property int openWaitMs: 120
 
-    Timer {
-        id: openWait
-        interval: root.openWaitMs
-        onTriggered: root._go?.()
-    }
-
     // a recycled row, or a row that is gone, has no menu to open any more
     onTracksChanged: {
         _openToken++;
         _opening = false;
-        openWait.stop();
+        (transferParts.item as TransferParts)?.wait.stop();
     }
     Component.onDestruction: _openToken++
 
@@ -142,20 +137,6 @@ Item {
     function settleNow() {
         if (menuBuilt && (opened || _opening))
             shownModel = Transfer.settleModel(shownModel, liveModel, highlightedId());
-    }
-
-    Connections {
-        target: root._menu
-
-        function onHighlightIndexChanged() {
-            root.settleNow();
-        }
-    }
-
-    // the menu's tracks are followed while it is open, whether or not a row shows them
-    TransferWatch {
-        tracks: root.keepable
-        active: root.opened || root._opening
     }
 
     function highlightedId() {
@@ -199,7 +180,7 @@ Item {
             return Object.assign(entry, {
                 "text": I18n.tr("Remove from this device", "track menu action that lets go of a kept copy"),
                 "enabled": keepState.kept > 0,
-                "description": keepState.kept > 0 ? "" : heldText
+                "description": keepState.kept > 0 ? "" : heldText()
             });
         case "removeFromPlaylist":
             if (playlistId === "")
@@ -262,7 +243,7 @@ Item {
                 "text": I18n.tr("Start radio", "track menu action that plays songs similar to the track"),
                 "icon": "radio"
             });
-        return saves ? out.concat(saver.entries()) : out;
+        return saves && saver ? out.concat(saver.entries()) : out;
     }
 
     // the menu's rows: the configured entries, then the sources'
@@ -352,17 +333,53 @@ Item {
         case "saveAsk":
         case "saveStop":
         case "openFolder":
-            saver.run(id);
+            saver?.run(id);
             break;
         }
     }
 
-    SaveActions {
-        id: saver
-        ref: root.oneRef
-        trackRefs: () => PlayerService.refsOf(root.known.filter(t => OnlineCatalogService.saveCapable(t.library)))
-        blocker: root.saveBlocker
-        watching: root.opened || root._opening
+    // what the transfer entries need, built when the menu is first opened: the Save entries, the watch on the menu's
+    // tracks (followed while it is open, whether or not a row shows them), the wait for the daemon's answer and the
+    // re-settling of rows as the pointer moves
+    component TransferParts: Item {
+        readonly property alias actions: saveActions
+        readonly property alias wait: openWait
+
+        SaveActions {
+            id: saveActions
+            ref: root.oneRef
+            trackRefs: () => PlayerService.refsOf(root.known.filter(t => OnlineCatalogService.saveCapable(t.library)))
+            blocker: root.saveBlocker
+            watching: root.opened || root._opening
+        }
+
+        TransferWatch {
+            tracks: root.keepable
+            active: root.opened || root._opening
+        }
+
+        Timer {
+            id: openWait
+            interval: root.openWaitMs
+            onTriggered: root._go?.()
+        }
+
+        Connections {
+            target: root._menu
+
+            function onHighlightIndexChanged() {
+                root.settleNow();
+            }
+        }
+    }
+
+    readonly property SaveActions saver: (transferParts.item as TransferParts)?.actions ?? null
+
+    Loader {
+        id: transferParts
+        active: root.opening
+
+        sourceComponent: TransferParts {}
     }
 
     // the menus are built on first use: a list holds one TrackMenu per row

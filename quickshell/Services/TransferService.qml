@@ -58,13 +58,14 @@ Singleton {
 
     // Called by TransferWatch when it is created or what it shows changes; the same key set asks nothing new.
     function watch(w) {
-        const sig = JSON.stringify(Transfer.wanted([w]).items.map(Transfer.itemKey).concat(Transfer.wanted([w]).tracks));
+        const sig = Transfer.signature(w);
         const known = _watches.indexOf(w) >= 0;
         if (known && w.signature === sig)
             return;
         w.signature = sig;
         if (!known) {
-            _watches = _watches.concat([w]);
+            // pushed in place: a row has a watch, and copying the list for each would cost a square
+            _watches.push(w);
             if (_watches.length === 1)
                 _follow(true);
         }
@@ -72,11 +73,11 @@ Singleton {
     }
 
     function unwatch(w) {
-        const rest = _watches.filter(x => x !== w);
-        if (rest.length === _watches.length)
+        const at = _watches.indexOf(w);
+        if (at < 0)
             return;
-        _watches = rest;
-        if (rest.length === 0) {
+        _watches.splice(at, 1);
+        if (_watches.length === 0) {
             _follow(false);
             model = Transfer.pruneModel(model, Transfer.wanted([]));
         } else {

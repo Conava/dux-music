@@ -46,6 +46,7 @@ Item {
         _x = x ?? 0;
         _y = y ?? 0;
         zone = _atPointer ? "context" : "menu";
+        touched = true;
         _opening = true;
         const token = ++_openToken;
         const self = root;
@@ -53,7 +54,7 @@ Item {
             if (token !== self._openToken)
                 return;
             self._openToken++;
-            openWait.stop();
+            (transferParts.item as TransferParts)?.wait.stop();
             self.menuBuilt = true;
             self.shownModel = self.menuModel();
             if (self._atPointer)
@@ -66,29 +67,25 @@ Item {
         if (kind === "playlist" && !server && item?.id !== undefined && !(item.live ?? false))
             PlaylistService.loadPlaylist(item.id, () => {});
         if (saveRef) {
-            openWait.restart();
+            (transferParts.item as TransferParts)?.wait.restart();
             TransferService.ask([saveRef], [], go);
         } else {
             go();
         }
     }
 
+    // set at the first open: nothing of the Save entries is computed or built before (tiles and rows hold one menu each)
+    property bool touched: false
     property var _go: null
     property bool _opening: false
     property int _openToken: 0
     readonly property int openWaitMs: 120
 
-    Timer {
-        id: openWait
-        interval: root.openWaitMs
-        onTriggered: root._go?.()
-    }
-
     // a tile recycled for another item, or gone, has no menu to open any more
     onItemChanged: {
         _openToken++;
         _opening = false;
-        openWait.stop();
+        (transferParts.item as TransferParts)?.wait.stop();
     }
     Component.onDestruction: _openToken++
 
@@ -179,13 +176,13 @@ Item {
     }
 
     // the item Save to folder acts on; null for a playlist of this device, whose remote tracks it saves one by one
-    readonly property var saveRef: kind !== "genre" && OnlineCatalogService.saveCapable(item?.library ?? "") && (kind !== "playlist" || server || item?.live === true) ? Transfer.itemRef(kind, item?.id) : null
-    readonly property var localSaveTracks: kind === "playlist" && !server && item?.live !== true && item ? PlaylistService.playlistTracks(item.id).filter(t => OnlineCatalogService.saveCapable(t.library)) : []
+    readonly property var saveRef: touched && kind !== "genre" && OnlineCatalogService.saveCapable(item?.library ?? "") && (kind !== "playlist" || server || item?.live === true) ? Transfer.itemRef(kind, item?.id) : null
+    readonly property var localSaveTracks: touched && kind === "playlist" && !server && item?.live !== true && item ? PlaylistService.playlistTracks(item.id).filter(t => OnlineCatalogService.saveCapable(t.library)) : []
     readonly property bool saves: saveRef !== null || localSaveTracks.length > 0
 
     // Entries for what a library offers (saving files): not in the page editor, always after the configured ones
     function sourceEntries() {
-        return saves ? saver.entries() : [];
+        return saves && saver ? saver.entries() : [];
     }
 
     // then(tracks) with the item's tracks; a live item (outside the synced library) holds them or asks its library
@@ -313,17 +310,46 @@ Item {
         case "saveAsk":
         case "saveStop":
         case "openFolder":
-            saver.run(id);
+            saver?.run(id);
             return;
         }
         extraTriggered(id);
     }
 
-    SaveActions {
-        id: saver
-        ref: root.saveRef
-        trackRefs: () => PlayerService.refsOf(root.localSaveTracks)
-        watching: root.opened || root._opening
+    component TransferParts: Item {
+        readonly property alias actions: saveActions
+        readonly property alias wait: openWait
+
+        SaveActions {
+            id: saveActions
+            ref: root.saveRef
+            trackRefs: () => PlayerService.refsOf(root.localSaveTracks)
+            watching: root.opened || root._opening
+        }
+
+        Timer {
+            id: openWait
+            interval: root.openWaitMs
+            onTriggered: root._go?.()
+        }
+
+        Connections {
+            target: root._menu
+
+            function onHighlightIndexChanged() {
+                root.settleNow();
+            }
+        }
+    }
+
+    readonly property SaveActions saver: (transferParts.item as TransferParts)?.actions ?? null
+
+    // built when the menu is first opened
+    Loader {
+        id: transferParts
+        active: root.touched
+
+        sourceComponent: TransferParts {}
     }
 
     // The menu's rows as the state says now, and as they show: a later answer fills in around the entry the pointer is on
@@ -335,14 +361,6 @@ Item {
     function settleNow() {
         if (menuBuilt && (opened || _opening))
             shownModel = Transfer.settleModel(shownModel, liveModel, highlightedId());
-    }
-
-    Connections {
-        target: root._menu
-
-        function onHighlightIndexChanged() {
-            root.settleNow();
-        }
     }
 
     function highlightedId() {

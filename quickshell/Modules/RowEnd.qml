@@ -194,7 +194,8 @@ Row {
                 case "library":
                     return librarySlot;
                 case "cloud":
-                    return cloudSlot;
+                    // a local track never has a mark: nothing is built for it
+                    return end.remote || end.reserveCloud ? cloudSlot : null;
                 case "duration":
                     return end.header ? end.timeHeader : durationSlot;
                 case "addToPlaylist":
@@ -283,13 +284,14 @@ Row {
         }
     }
 
-    // the marks of a remote track (kept on this device, saved to a folder), and the cloud while its server is down
+    // the marks of a remote track (kept on this device, saved to a folder), and the cloud while its server is down. A row
+    // builds the marks only when there is one to show.
     Component {
         id: cloudSlot
 
         Item {
             id: cloud
-            readonly property var marks: Transfer.marks(TransferService.keepTrack(end.item), TransferService.saveTrack(end.item))
+            readonly property var marks: end.remote ? Transfer.marks(TransferService.keepTrack(end.item), TransferService.saveTrack(end.item)) : []
             readonly property real markSpace: Theme.iconSizeSmall * 2 + Theme.spacingXS
 
             // columns keep one width for every row; elsewhere the slot is as wide as its marks
@@ -301,26 +303,35 @@ Row {
                 tracks: end.remote && !end.header && end.item ? [end.item] : []
             }
 
-            Row {
+            Loader {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: Theme.spacingXS
+                active: end.serverDown || cloud.marks.length > 0
+                sourceComponent: markRow
+            }
 
-                Repeater {
-                    model: end.serverDown ? [] : cloud.marks
+            Component {
+                id: markRow
 
-                    TransferMark {
-                        required property var modelData
-                        mark: modelData
+                Row {
+                    spacing: Theme.spacingXS
+
+                    Repeater {
+                        model: end.serverDown ? [] : cloud.marks
+
+                        TransferMark {
+                            required property var modelData
+                            mark: modelData
+                        }
                     }
-                }
 
-                DIcon {
-                    visible: end.serverDown
-                    name: PlayerService.isCached(end.item) ? "cloud_done" : "cloud_off"
-                    size: Theme.iconSizeSmall
-                    color: end.textColor
-                    Accessible.name: PlayerService.isCached(end.item) ? I18n.tr("Available offline", "track row cloud icon while the server is down") : I18n.tr("Server unreachable", "track row cloud icon while the server is down")
+                    DIcon {
+                        visible: end.serverDown
+                        name: PlayerService.isCached(end.item) ? "cloud_done" : "cloud_off"
+                        size: Theme.iconSizeSmall
+                        color: end.textColor
+                        Accessible.name: PlayerService.isCached(end.item) ? I18n.tr("Available offline", "track row cloud icon while the server is down") : I18n.tr("Server unreachable", "track row cloud icon while the server is down")
+                    }
                 }
             }
         }
