@@ -108,6 +108,7 @@ J
   "fontWeight": 700,
   "focusRingEnabled": false,
   "trackTileOpensAlbum": true,
+  "letterIndex": false,
   "lyricsDisplay": {"textSize": "l", "alignment": "start", "backgroundVocals": false, "blurLines": true},
   "layout": {"version": 2, "nowPlaying": {"start": "side", "openPane": "queue", "paneTabs": false, "queueHeader": false},
              "navigation": [{"key": "page:home", "kind": "page", "target": "home", "label": ""},
@@ -250,7 +251,7 @@ ui pref fontScale 1.1
 wait_until "ui-settings.json to hold the write" 10 file_has "$UI" 'd.get("fontScale")' 1.1
 ui pref fontScale 1
 wait_until "ui-settings.json to hold the second write" 10 file_has "$UI" 'd.get("fontScale")' 1
-kept=$(jq "$UI" '[k for k, v in {"headerSearch": "off", "fullViewTopBar": False, "undoToast": {"mode": "confirm"}, "paletteStyle": "vibrant", "elevationEnabled": False, "blurEnabled": True, "radiusStrength": 80, "animationDuration": 400, "enableRippleEffects": False, "fontSource": "custom", "fontFamily": "Serif", "fontWeight": 700, "focusRingEnabled": False, "trackTileOpensAlbum": True}.items() if d.get(k) != v]')
+kept=$(jq "$UI" '[k for k, v in {"headerSearch": "off", "fullViewTopBar": False, "undoToast": {"mode": "confirm"}, "paletteStyle": "vibrant", "elevationEnabled": False, "blurEnabled": True, "radiusStrength": 80, "animationDuration": 400, "enableRippleEffects": False, "fontSource": "custom", "fontFamily": "Serif", "fontWeight": 700, "focusRingEnabled": False, "trackTileOpensAlbum": True, "letterIndex": False}.items() if d.get(k) != v]')
 expect "the retired UI keys keep their values after a write" "$kept" "[]"
 expect "the retired lyrics display keys round-trip" "$(jq "$UI" 'd["lyricsDisplay"] == {"textSize": "l", "alignment": "start", "backgroundVocals": False, "blurLines": True}')" True
 expect "the old Now playing layout round-trips" "$(jq "$UI" 'd["layout"]["nowPlaying"]["openPane"]')" queue

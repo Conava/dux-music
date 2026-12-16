@@ -8,7 +8,6 @@ import qs.Widgets
 import qs.Modules.Settings
 import "../Services/Catalog.js" as Catalog
 import "../Services/Rules.js" as Rules
-import "../Common/Letters.js" as Letters
 
 // Every browse view: albums, artists, tracks, playlists, genres, favorites, most played, a genre, a library's
 // lists, recently added albums and saved views. Display options come from UiConfig (or the saved view) and change in
@@ -262,16 +261,9 @@ Item {
     readonly property var homeShelves: UiConfig.surface("home")?.zones.shelves ?? []
     readonly property bool onHome: context.shelf !== undefined && homeShelves.some(s => s.type === context.shelf.type && (s.options.source ?? "") === context.shelf.id)
 
-    // the letter index applies to a list in name order; a grouped list restarts the order per group
-    readonly property bool indexable: UiConfig.letterIndexOn && !editing && groupNames.length === 0 && options.sort === UiConfig.sortChoices(type)[0] && items.length > 0
     // the scrolling view: a TrackList's list, or the list or grid itself
     readonly property var shown: content.item
     readonly property var view: shown?.view ?? shown ?? null
-    // set from a later turn, not bound: the index narrows the rows, which can change the content height
-    property bool indexShown: false
-    readonly property var letters: indexable ? Letters.index(items.map(i => i.name ?? i.title), options.descending === true) : []
-    // the rows and tiles make room for the index; the header keeps the full width
-    readonly property real indexWidth: indexShown ? letterIndex.width : 0
     // what the rows show; it follows `items` once an edit has reached the view, so a removed row keeps its item
     property var shownItems: []
     property string shownKey: ""
@@ -281,21 +273,6 @@ Item {
     readonly property int editMax: 12
     readonly property var vanishing: ({})
     readonly property string viewKey: root.page + ":" + root.itemId + ":" + type + ":" + (options.layout ?? "")
-    readonly property bool overflows: view !== null && view.contentHeight > view.height
-
-    // the row under the letter index's top edge; a gap between rows keeps the last row found
-    readonly property int topHit: view ? view.indexAt(view.width / 2, Math.max(view.contentY, view.originY + (view.headerItem?.height ?? 0)) + 1) : -1
-    property int topRow: 0
-    onTopHitChanged: {
-        if (topHit >= 0)
-            topRow = topHit;
-    }
-
-    function syncIndex() {
-        indexShown = indexable && overflows;
-    }
-    onIndexableChanged: Qt.callLater(syncIndex)
-    onOverflowsChanged: Qt.callLater(syncIndex)
 
     function itemKey(item) {
         return (item.library ?? "") + ":" + (item.id ?? item.name ?? item.title ?? "");
@@ -333,7 +310,6 @@ Item {
     }
     onItemsChanged: applyItems()
     onViewKeyChanged: {
-        topRow = 0;
         applyItems();
     }
     Component.onCompleted: {
@@ -841,7 +817,6 @@ Item {
             lineOptions: root.options.lineOptions ?? ({})
             layout: root.options.layout
             sortable: true
-            endInset: root.indexWidth
             sortKey: root.savedView && root.options.sort === "random" ? "" : root.options.sort
             descending: root.options.descending
             sectionNames: root.groupNames
@@ -902,8 +877,7 @@ Item {
             section.property: root.groupNames.length > 0 ? "group" : ""
             section.delegate: StyledText {
                 required property string section
-                x: I18n.isRtl ? root.indexWidth : 0
-                width: list.width - root.indexWidth
+                width: list.width
                 topPadding: Theme.spacingL
                 bottomPadding: Theme.spacingS
                 text: section
@@ -933,13 +907,12 @@ Item {
                     visible = false;
                 }
                 // the remove transition left it at the end edge
-                ListView.onReused: x = Qt.binding(() => I18n.isRtl ? root.indexWidth : 0)
+                ListView.onReused: x = 0
                 onVisibleChanged: {
                     if (leaving && !visible && opacity > 0)
                         visible = true;
                 }
-                x: I18n.isRtl ? root.indexWidth : 0
-                width: list.width - root.indexWidth
+                width: list.width
                 kind: root.kind
                 item: modelData
                 lines: root.options.lines
@@ -964,9 +937,9 @@ Item {
             readonly property CountWidth countWidth: CountWidth {
                 item: grid
             }
-            readonly property int columnCount: Math.max(1, Math.floor((countWidth.width - root.indexWidth) / root.tileWidth))
+            readonly property int columnCount: Math.max(1, Math.floor(countWidth.width / root.tileWidth))
             clip: true
-            cellWidth: Math.floor((width - root.indexWidth) / columnCount)
+            cellWidth: Math.floor(width / columnCount)
             cellHeight: cellWidth + (root.options.tileSize === "l" ? PlayerMetrics.gridCaptionHeightL : PlayerMetrics.gridCaptionHeight)
             bottomMargin: root.isPlaylists ? fab.height + Theme.spacingL : 0
             readonly property alias rowModel: rowModel
@@ -1026,36 +999,6 @@ Item {
                 lines: root.options.lines
                 onActivated: PlayerService.playTracks(root.items, index, root.playContext)
             }
-        }
-    }
-
-    DLetterIndex {
-        id: letterIndex
-        visible: opacity > 0
-        opacity: root.indexShown ? 1 : 0
-        model: root.letters
-        position: root.topRow
-        view: root.view
-        // inside the view's reserved width, so the scroll bar in the page's gutter never covers it
-        x: I18n.isRtl ? PlayerMetrics.pagePadding : parent.width - PlayerMetrics.pagePadding - width
-        // below the header, which scrolls away with the content
-        y: Math.max(Theme.spacingXS, (root.view?.headerItem?.height ?? 0) - ((root.view?.contentY ?? 0) - (root.view?.originY ?? 0)))
-        height: Math.max(0, parent.height - y - Theme.spacingXS - (root.isPlaylists ? fab.height + Theme.spacingL : 0))
-        Behavior on opacity {
-            enabled: Theme.animationsEnabled
-            NumberAnimation {
-                duration: Theme.expressiveDurations.expressiveEffects
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Theme.expressiveCurves.expressiveEffects
-            }
-        }
-        onPicked: first => {
-            if (root.shown?.positionAt)
-                root.shown.positionAt(first);
-            else
-                root.view.positionViewAtIndex(first, ListView.Beginning);
-            // a grid row holds several letters; the picked one stays current until the next scroll
-            root.topRow = first;
         }
     }
 

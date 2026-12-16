@@ -68,7 +68,6 @@ var entries = [
     {"page": "pages", "title": ["Navigation", "settings sidebar tab label"], "section": ["Style", "navigation settings section"], "keywords": "rail bar sidebar"},
     {"page": "pages", "title": ["Page header", "pages setting: album, artist and playlist page top"], "section": ["Style", "navigation settings section"], "keywords": "tint color gradient cover"},
     {"page": "pages", "title": ["Album page", "pages setting: album page layout"], "section": ["Style", "navigation settings section"], "keywords": "two pane layout wide"},
-    {"page": "pages", "title": ["Letter index", "pages setting: alphabet column beside lists"], "section": ["Style", "navigation settings section"], "text": [["Shown when sorted by name.", "letter index setting description"]], "keywords": "alphabet jump az scroll"},
     {"page": "pages", "title": ["Add entry", "navigation settings action"]},
     {"page": "pages", "title": ["Other pages", "settings pages section: pages without a navigation entry"]},
     {"page": "pages", "title": ["Rows and menus", "settings pages section: the shared row and menu actions per type"], "keywords": "quick actions context menu"},

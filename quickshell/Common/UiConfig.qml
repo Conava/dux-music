@@ -1624,7 +1624,6 @@ Singleton {
     // a stored value that isn't exactly the other choice falls back to the default
     readonly property bool pageTinted: SettingsData.pageHeader !== "plain"
     readonly property bool albumSideBySide: SettingsData.albumLayout === "sideBySide"
-    readonly property bool letterIndexOn: SettingsData.letterIndex === true
     readonly property string libraryTab: libraryTabs.indexOf(SettingsData.libraryTab) >= 0 ? SettingsData.libraryTab : "albums"
 
     function pageHeaderLabel(value) {

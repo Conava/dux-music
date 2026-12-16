@@ -197,14 +197,6 @@ Item {
                         SettingsData.albumLayout = UiConfig.albumLayouts[index];
                 }
             }
-
-            SettingsToggleRow {
-                text: I18n.tr("Letter index", "pages setting: alphabet column beside lists")
-                description: I18n.tr("Shown when sorted by name.", "letter index setting description")
-                keywords: "alphabet jump az scroll"
-                checked: UiConfig.letterIndexOn
-                onToggled: value => SettingsData.letterIndex = value
-            }
         }
 
         SettingsPageIntro {

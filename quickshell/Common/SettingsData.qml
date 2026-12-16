@@ -54,7 +54,6 @@ Singleton {
     // "stacked" | "sideBySide": the album page
     property alias albumLayout: settingsAdapter.albumLayout
     // a letter strip beside pages sorted by name
-    property alias letterIndex: settingsAdapter.letterIndex
     // {searchPage, searchAll}: key sequences in Qt's portable text ("Ctrl+Shift+F"); missing ones use the defaults
     property alias shortcuts: settingsAdapter.shortcuts
     // colors from the current album art override the palette: in now playing, or in the whole app
@@ -271,7 +270,6 @@ Singleton {
             property string navStyle: "auto"
             property string pageHeader: "tint"
             property string albumLayout: "stacked"
-            property bool letterIndex: true
             property var shortcuts: ({})
             property string artColorMode: "off"
             property bool followShell: true

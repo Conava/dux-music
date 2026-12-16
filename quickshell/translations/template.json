@@ -4123,13 +4123,6 @@
     "comment": ""
   },
   {
-    "term": "Jump to %1",
-    "translation": "",
-    "context": "letter index button, %1 is a letter",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Keep",
     "translation": "",
     "context": "dialog button that keeps a downloaded track",
@@ -4399,13 +4392,6 @@
     "term": "Length",
     "translation": "",
     "context": "now playing element: how long the track is | track list column and sort key: how long a track is",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Letter index",
-    "translation": "",
-    "context": "pages setting: alphabet column beside lists",
     "reference": "",
     "comment": ""
   },
@@ -7458,13 +7444,6 @@
     "term": "Showing %1 of %2 matches",
     "translation": "",
     "context": "offline rule picker overflow",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Shown when sorted by name.",
-    "translation": "",
-    "context": "letter index setting description",
     "reference": "",
     "comment": ""
   },

@@ -50,8 +50,6 @@ Item {
     // a click plays that track alone, not the list from there
     property bool playsOne: false
     property real bottomInset: Router.pageEndInset
-    // room kept free at the row end (a letter index); the header slot keeps the full width
-    property real endInset: 0
 
     property var selectedIndexes: []
     property int anchorIndex: -1
@@ -93,7 +91,7 @@ Item {
     // The width the title and the fill columns share: the row less everything of fixed width. The layout's own
     // stretch factors don't split it by weight, so each fill column gets its pixels here and the title takes the rest.
     property real endWidth: 0
-    readonly property real fillTotal: view.width - endInset - Theme.spacingL - (orderKey === "" && showArt ? PlayerMetrics.rowArtSize : PlayerMetrics.columnNumberWidth) - Theme.spacingS - endWidth - Theme.spacingM * (baseColumns.length + 2) - baseColumns.reduce((n, c) => n + (c.width ?? 0), 0)
+    readonly property real fillTotal: view.width - Theme.spacingL - (orderKey === "" && showArt ? PlayerMetrics.rowArtSize : PlayerMetrics.columnNumberWidth) - Theme.spacingS - endWidth - Theme.spacingM * (baseColumns.length + 2) - baseColumns.reduce((n, c) => n + (c.width ?? 0), 0)
     readonly property real weightTotal: baseColumns.reduce((n, c) => n + (c.fill ?? 0), titleWeight)
     // pixels per unit of weight; the title never goes under its minimum
     readonly property real pixelsPerWeight: Math.max(fillTotal, PlayerMetrics.columnTitleMinWidth * weightTotal / titleWeight) / weightTotal
@@ -182,11 +180,6 @@ Item {
         if (Object.keys(sizes).length > 0)
             columnsResized(sizes);
         draft = {};
-    }
-
-    // scrolls so that row `index` is at the top of the view
-    function positionAt(index) {
-        list.positionViewAtIndex(index, ListView.Beginning);
     }
 
     function clearSelection() {
@@ -357,8 +350,7 @@ Item {
 
             // mirrors TrackRow's wide layout; built only with columns, and with the rows
             Loader {
-                x: I18n.isRtl ? root.endInset : 0
-                width: (parent?.width ?? 0) - root.endInset
+                width: parent?.width ?? 0
                 active: root.rowsReady && root.columns && root.tracks.length > 0
                 visible: active
                 sourceComponent: columnHeader
@@ -511,8 +503,7 @@ Item {
 
             StyledText {
                 required property string section
-                x: I18n.isRtl ? root.endInset : 0
-                width: list.width - root.endInset
+                width: list.width
                 topPadding: Theme.spacingL
                 bottomPadding: Theme.spacingS
                 text: section
@@ -543,7 +534,7 @@ Item {
                 visible = false;
             }
             // the remove transition left it at the end edge
-            ListView.onReused: x = Qt.binding(() => I18n.isRtl ? root.endInset : 0)
+            ListView.onReused: x = 0
             onVisibleChanged: {
                 if (leaving && !visible && opacity > 0)
                     visible = true;
@@ -553,8 +544,7 @@ Item {
                     list.fadeIn(row, index);
             }
             readonly property bool inSelection: root.selectedSet[index] === true
-            x: I18n.isRtl ? root.endInset : 0
-            width: list.width - root.endInset
+            width: list.width
             track: CatalogService.withMarks(modelData)
             number: root.ranked ? index + 1 : root.numbered ? (modelData.position !== undefined ? modelData.position + 1 : modelData.number ?? index + 1) : 0
             showArt: root.showArt

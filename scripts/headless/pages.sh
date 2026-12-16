@@ -1,6 +1,6 @@
 # headless-timeout: 600
 # The pages, Home and navigation features end to end with real clicks: the playing tile, shelf titles and arrows, the
-# Library entry and its tabs, the letter index, the page header tint, the album page side by side, Speed dial and Genre
+# Library entry and its tabs, the page header tint, the album page side by side, Speed dial and Genre
 # chips, the rail menu button and the title-bars-off rail, the header search field or button (also on an online search
 # page), a library's page and its sections, the three Pages style rows, the Playlists page's collection tiles and the
 # cover dialog's shape swatches. Needs
@@ -32,7 +32,9 @@ header_checked() {
     read -r fx fy fw fh _ <<<"$(ask rect headerSearchField)"
     off=$(((fx * 2 + fw) - (hx * 2 + hw)))
     check "$1: the header field is centered, within 1 px ($off/2 px off)" test "${off#-}" -le 2
-    expect "$1: the header has no more button" "$(ask namedAll More | awk -v end="$((hy + hh))" '$2 < end' | wc -l)" 0
+    local more
+    more=$(ask namedAll More | awk -v end="$((hy + hh))" '$2 < end')
+    expect "$1: the header has no more button" "$(printf %s "$more" | grep -c .)" 0
 }
 lt() { [ "$1" -lt "$2" ]; }
 gt() { [ "$1" -gt "$2" ]; }
@@ -174,164 +176,8 @@ expect "an album opens from Library's Albums tab" "$(ask route | cut -d/ -f1)" a
 expect "Library lights for the opened album when Albums isn't in the navigation" "$(ask navLit)" page:collection
 shot library-album-lit
 
-# ---- Letter index, on the Albums page and the Tracks page
-ui pageOptions albums '{"sort":"title"}'
-ui pref letterIndex false
-go albums
-settle 2
-header=$(ask rect scopedSearch)
-expect "no letter index while the setting is off" "$(ask rect letterIndex)" ""
-ui pref letterIndex true
-settle 2
-check "the letter index shows when the setting is on and the list is sorted by name" test -n "$(ask rect letterIndex)"
-expect "the index leaves the page header where it was" "$(ask rect scopedSearch)" "$header"
-before=$(ask namedAll "Mosaic, Single, Artist Mosaic" | head -1 | cut -d' ' -f2)
-shot letters-albums
-clicknamed "Jump to M"
-settle 1.5
-after=$(ask namedAll "Mosaic, Single, Artist Mosaic" | head -1 | cut -d' ' -f2)
-check "a letter click brings its first album to the top ($before -> $after)" test "${after:-9999}" -lt 330 -a "${after:-0}" -gt 20
-expect "the letter of the top row is the current one" "$(ask props .currentLetter currentLetter)" '["M"]'
-shot letters-jumped
-read -r lx ly lw lh < <(ask namedAll "Jump to P" | head -1)
-read -r wx wy < <(winat)
-fact "hover at $lx $ly in the window at $wx $wy"
-pointer m "$((wx + ${lx%.*} + ${lw%.*} / 2))" "$((wy + ${ly%.*} + ${lh%.*} / 2))"
-sleep 0.6
-shot letters-hover
-check "the letters near the pointer grow" fgt "$(ask props .currentLetter hoverAmount | tr -d '[]')" 0.9
-pointer m 5 5
-expect "the index doesn't show for a sort that isn't by name" "$(ui pageOptions albums '{"sort":"added"}'; settle 1.5; ask rect letterIndex)" ""
-ui pageOptions albums '{"sort":"title"}'
-settle 1.5
-check "the index shows again by name" test -n "$(ask rect letterIndex)"
-check "a tall window lists every letter" test -n "$(ask namedAll "Jump to B")"
-resize 1600 560
-check "a short window drops letters" test -z "$(ask namedAll "Jump to B")"
-check "a short window keeps the last letter" test -n "$(ask namedAll "Jump to Z")"
-shot letters-short
-resize 1600 1000
-go tracks
-settle 1.5
-# the taller header leaves room for a subset of the letters, so M is only a dot here
-clicknamed "Jump to L"
-settle 1.5
-expect "a letter click on the Tracks page puts its first track at the top" "$(ask topItem | cut -c1)" "L"
-# the checks on the bar read a bar under the list, which the floating look doesn't have
-ui playerLook card
-# ---- Dragging the letter index: the list follows the pointer through letters and dots, past both ends and beside the
-# bar, the wheel over the bar scrolls like the wheel over the list, and nothing stays held
-go tracks
-resize 1600 700
-read -r wx wy < <(winat)
-cells=$(ask letterCells)
-fact "letter cells: $(tr '\n' ';' <<<"$cells")"
-check "the Tracks page shows letters and dots" test "$(grep -c '^dot' <<<"$cells")" -gt 0 -a "$(grep -c '^letter' <<<"$cells")" -gt 4
-cx=$(awk 'NR == 1 {print $3}' <<<"$cells")
-# letter_y N: the window y of entry N (1 based)
-letter_y() { awk -v n="$1" 'NR == n {print $4}' <<<"$cells"; }
-ncells=$(wc -l <<<"$cells")
-top_letter() { ask topItem | cut -c1; }
-state() { ask letterState; }
-# held_on LETTER: dragging, with LETTER current
-held_is() { [ "$(state)" = "true $1" ]; }
-reached() { [ "$(top_letter)" = "$1" ] || [ "$(ask atEnd)" = true ]; }
-ui letterJumpsStart
-ui timedFrom main
-pointer m "$((wx + cx - 2))" "$((wy + $(letter_y 2)))"
-sleep 0.1
-pointer m "$((wx + cx))" "$((wy + $(letter_y 2)))"
-sleep 0.3
-pointer d
-sleep 0.2
-visited=''
-for n in $(seq 3 "$ncells"); do
-    line=$(sed -n "${n}p" <<<"$cells")
-    kind=${line%% *}
-    want=$(cut -d' ' -f2 <<<"$line")
-    # a letter without items (#) hands over to the nearest one that has some
-    [ "$want" = "#" ] && want=A
-    pointer m "$((wx + cx))" "$((wy + $(letter_y "$n")))"
-    wait_until "$kind $want to be current while dragging" 5 held_is "$want"
-    # the last letters can't reach the top of a list that ends first
-    wait_until "the list to put $want at the top or at its end" 5 reached "$want"
-    visited="$visited $want"
-done
-fact "dragged through:$visited"
-last=$(ask letterState | cut -d' ' -f2)
-# past the bottom end and beside the bar, still held
-pointer m "$((wx + cx))" "$((wy + $(letter_y "$ncells") + 120))"
-wait_until "the last letter past the bottom end" 5 held_is "$last"
-pointer m "$((wx + cx - 350))" "$((wy + $(letter_y "$ncells") + 120))"
-sleep 0.4
-expect "the drag goes on beside the bar" "$(state)" "true $last"
-# back up past the top end: the first letter that has items
-pointer m "$((wx + cx - 350))" "$((wy + $(letter_y 1) - 150))"
-wait_until "the first letter past the top end" 5 held_is A
-wait_until "the list at the top" 5 reached A
-shot letters-dragged
-pointer m "$((wx + cx))" "$((wy + $(letter_y 12)))"
-sleep 0.4
-held=$(state)
-pointer u
-sleep 0.6
-expect "releasing ends the drag" "$(cut -d' ' -f1 <<<"$(state)")" false
-topnow=$(ask topItem)
-pointer m "$((wx + cx))" "$((wy + $(letter_y 5)))"
-sleep 0.6
-expect "the list stays where the release left it" "$(ask topItem)" "$topnow"
-jumps=$(ask letterJumpsStop)
-frames=$(ask timedStop)
-nframes=$(wc -w <<<"$frames")
-njumps=$(wc -w <<<"$jumps")
-fact "drag: $njumps jumps in $nframes frames ($jumps)"
-check "no more jumps than frames ($njumps jumps, $nframes frames)" test "$njumps" -le "$nframes"
-check "no jump to the letter the list is already at ($jumps)" test -z "$(tr ' ' '\n' <<<"$jumps" | uniq -d)"
-# Escape ends a drag; the pointer moving on afterwards leaves the list alone
-pointer m "$((wx + cx))" "$((wy + $(letter_y 8)))"
-sleep 0.2
-pointer d
-pointer m "$((wx + cx))" "$((wy + $(letter_y 9)))"
-wait_until "a drag to start" 5 test "$(cut -d' ' -f1 <<<"$(state)")" = true
-wtype -k Escape
-sleep 0.4
-expect "Escape ends the drag" "$(cut -d' ' -f1 <<<"$(state)")" false
-topnow=$(ask topItem)
-pointer m "$((wx + cx))" "$((wy + $(letter_y 14)))"
-sleep 0.5
-expect "nothing follows the pointer after Escape" "$(ask topItem)" "$topnow"
-pointer u
-sleep 0.3
-# the wheel over the bar scrolls as far as over the list
-clicknamed "Jump to H"
-settle 1
-off=$(ask offset)
-pointer m "$((wx + 500))" "$((wy + 500))"
-sleep 0.3
-pointer w 2
-sleep 0.8
-over_list=$(python3 -I -c 'import sys; print(round(float(sys.argv[2]) - float(sys.argv[1]), 1))' "$off" "$(ask offset)")
-pointer w -2
-sleep 0.8
-expect "the wheel over the list returns" "$(ask offset)" "$off"
-pointer m "$((wx + cx - 2))" "$((wy + $(letter_y 6)))"
-sleep 0.2
-pointer m "$((wx + cx))" "$((wy + $(letter_y 6)))"
-sleep 0.3
-pointer w 2
-sleep 0.8
-over_bar=$(python3 -I -c 'import sys; print(round(float(sys.argv[2]) - float(sys.argv[1]), 1))' "$off" "$(ask offset)")
-fact "wheel over the list moved $over_list, over the bar $over_bar"
-check "the wheel over the bar scrolls the list ($over_bar)" fgt "$over_bar" 0
-expect "the wheel over the bar scrolls as far as over the list" "$over_bar" "$over_list"
-ui playerLook floating
-pointer m 5 5
-resize 1600 1000
-
 # ---- Columns line up across local and server rows
 go tracks
-settle 1.5
-clicknamed "Jump to F"
 settle 1.5
 cols=$(ask columnXs Album album)
 shot tracks-columns
@@ -341,9 +187,6 @@ sx=$(grep -v '^header ' <<<"$cols" | grep "^$lib " | head -1 | cut -d' ' -f2)
 check "Tracks shows a local and a server row with the Album header ($(tr '\n' ';' <<<"$cols"))" test -n "$hx" -a -n "$lx" -a -n "$sx"
 check "the Album cell is at the same x on a local and a server row ($lx, $sx)" test "${lx:-0}" -ge "$((${sx:-0} - 1))" -a "${lx:-0}" -le "$((${sx:-0} + 1))"
 check "the Album cell is under its header ($hx, $sx)" test "${sx:-0}" -ge "$((${hx:-0} - 20))" -a "${sx:-0}" -le "$((${hx:-0} + 20))"
-ui pref letterIndex false
-settle 1.5
-expect "no letter index when the setting goes off" "$(ask rect letterIndex)" ""
 
 # ---- Page header tint
 ui pref pageHeader '"tint"'
@@ -675,11 +518,9 @@ variant() { # variant TAG: the page features in the current theme, language and 
     local t=$1
     ui pref pageHeader '"tint"'
     ui pref albumLayout '"stacked"'
-    ui pref letterIndex true
     ui pageOptions albums '{"sort":"title"}'
     go albums
-    shot "v-$t-letters"
-    ui pref letterIndex false
+    shot "v-$t-albums"
     ui open album "$crimson"
     settle 2.5
     shot "v-$t-tint-red"
@@ -745,9 +586,7 @@ pick_option Plain pageHeader '"plain"' '"tint"'
 pick_option "Cover tint" pageHeader '"tint"' '"plain"'
 pick_option "Side by side" albumLayout '"sideBySide"' '"stacked"'
 pick_option Stacked albumLayout '"stacked"' '"sideBySide"'
-pick_option "Letter index" letterIndex true false
 shot settings-style
-ui pref letterIndex false
 
 # ---- Collection tiles on the Playlists page, then without a server
 go playlists
@@ -795,8 +634,6 @@ ui back
 settle 1.5
 # ---- A server that goes down shows the cloud on its rows, and the columns still line up
 go tracks
-settle 1.5
-clicknamed "Jump to F"
 settle 1.5
 expect "no cloud on a row while the server is up" "$(ask namedAll "Server unreachable" | count)" 0
 kill "${SERVER_PIDS##* }"
