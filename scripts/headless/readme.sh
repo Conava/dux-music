@@ -119,6 +119,8 @@ look dark bento
 go home
 dock "bar false"
 cap bar-bento main "$tmp"
+# the first shot shows the default look; the side panel belongs to Card and Attached, Floating is at the bottom only
+ui playerLook card
 dock "side true"
 cap side-bento main "$tmp"
 look dark m3e
@@ -126,7 +128,7 @@ cap side-material main "$tmp"
 dock "bar false"
 cap bar-material main "$tmp"
 montage -background '#1d1b24' -fill '#e6e1ec' -font Adwaita-Sans -pointsize 30 -tile 2x2 -geometry 1000x625+20+20 \
-    -label 'Bento, bottom bar' "$tmp/bar-bento.png" -label 'Material, bottom bar' "$tmp/bar-material.png" \
+    -label 'Bento, floating player' "$tmp/bar-bento.png" -label 'Material, bottom bar' "$tmp/bar-material.png" \
     -label 'Bento, side panel' "$tmp/side-bento.png" -label 'Material, side panel' "$tmp/side-material.png" "$docs/bars.png"
 
 # 4. The full views and the lyrics

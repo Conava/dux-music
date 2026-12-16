@@ -12,7 +12,7 @@ import qs.Widgets
 Rectangle {
     id: root
 
-    readonly property bool m3e: UiConfig.nowPlaying.style === "m3e"
+    readonly property bool m3e: UiConfig.m3eStyle
     readonly property bool wide: width >= PlayerMetrics.compactBreakpoint
     // what the second pane shows: "lyrics" | "queue" | ""
     readonly property string pane: Router.viewPane

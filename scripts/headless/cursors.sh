@@ -1,6 +1,6 @@
 # Hovers a text field, a column gap and a button, and fails when the window doesn't ask the compositor for their
 # cursors. Screenshots don't show the pointer, so this reads the Wayland requests: set_shape with 1 default, 4 pointer,
-# 9 text, 30 col_resize. Then the corner and centre of the side panel's cover and the floating ring: the hand only inside.
+# 9 text, 30 col_resize. Then the corner and centre of the side panel's cover and the floating player's open area: the hand only inside.
 failed=0
 L="$XDG_STATE_HOME/dplayer/ui.log"
 expect() {
@@ -68,7 +68,7 @@ nohand() { # NAME FROM
         echo "ok   $1: no set_shape 4" >>"$W/out/facts.txt"
     fi
 }
-round() { # NAME X Y W H, the item's box in window coordinates
+round() { # NAME X Y W H [left], the item's box in window coordinates; left tries its left corner instead of its right
     if [ -z "$5" ]; then
         echo "FAIL $1: not shown" | tee -a "$W/out/facts.txt"
         failed=1
@@ -77,7 +77,9 @@ round() { # NAME X Y W H, the item's box in window coordinates
     local wx wy
     read -r wx wy < <(winat)
     blank
-    hover "$((wx + $2 + $4 - 3))" "$((wy + $3 + 3))"
+    local cornerx=$(($2 + $4 - 3))
+    [ "$6" = left ] && cornerx=$(($2 + 3))
+    hover "$((wx + cornerx))" "$((wy + $3 + 3))"
     nohand "$1 corner" "$from"
     blank
     hover "$((wx + $2 + $4 / 2))" "$((wy + $3 + $5 / 2))"
@@ -85,17 +87,17 @@ round() { # NAME X Y W H, the item's box in window coordinates
 }
 wtype -k Escape
 dp play "$W/music" >/dev/null
-ui coverShape side rounded
+ui playerLook card
+ui coverShape bar rounded
 settle 2
 ui element dock bar
 settle 2
 read -r cx cy cw ch _ < <(ask coverRect)
 round "side panel cover" "$cx" "$cy" "$cw" "$ch"
-ui element dock bar
 ui playerLook floating
 settle 2
-read -r rx ry rw rh _ < <(ask rect floatingRing)
-round "floating ring" "$rx" "$ry" "$rw" "$rh"
+read -r rx ry rw rh _ < <(ask rect floatingOpen)
+round "floating player" "$rx" "$ry" "$rw" "$rh" left
 
 cp "$L" "$W/out/wl.log"
 [ "$failed" = 0 ]

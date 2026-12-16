@@ -77,8 +77,8 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 
 ## Look and layout
 
-- Now-playing bar, side panel and full view in Bento or Material design, with arrangeable elements, also in lines above and below the seekbar.
-- Player look in Settings > Now playing: Card, Attached or Floating. Floating is a pill with the cover in a progress ring, the title, favorite, the lyrics and queue panels and the transport. The ring or the title opens the full view. Floating applies to the bottom bar.
+- Now-playing player, side panel and full view in Bento or Material design, with arrangeable elements, also in lines above and below the seekbar. One Style covers all of them.
+- Player look in Settings > Now playing: Floating (the default), Card or Attached. Floating is one round pill at the bottom that fills up as the track plays, with the cover at its start. It shows the elements set for the player, moves buttons into a ⋮ menu when it runs short, and a click outside its buttons opens the full view. Card and Attached can move to the side panel, which follows the player and has no settings of its own.
 - Elements can sit Across the top of the bar, and the play button can Show label.
 - The full view can show a Blurred cover background. Its card has Lyrics and queue tabs and opens with the last used pane, and with title bars on it keeps the window's top bar.
 - A customizable Home and track lists, and custom pages with their own rules, columns, limit, random order, grouping and icon.
@@ -90,7 +90,7 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 - Statistics is a navigation entry, hidden until shown in Settings > Pages: this device's plays per local day, and top artists and genres over the last 7, 14 or 30 days (IPC method `history.stats`, `days` 1 to 366, default 7).
 - Density sets the spacing of lists, tiles, sections and navigation. Settings > Appearance shows Light and Dark as cards with a preview. Color from the cover is off, for now playing only or for the whole app, in Settings > Appearance, and gives neutral colors for grey, black or white covers. The Opacity switch reveals Background and Foreground sliders for the window.
 - Palette in Settings > Appearance and in the first-run setup: a preset theme (Dux, Catppuccin, Gruvbox, Nord, Tokyo Night, Dracula, Rosé Pine, Everforest, Solarized, One Dark, Kanagawa; the color mode picks the light or dark variant), a palette generated from one color, or a Dux Shell theme file. The colors follow Dux Shell when it is running.
-- The header shows the search field on wide windows and a button below the compact width. Without title bars Search is an entry of the navigation rail. The bar or side panel choice is remembered across restarts.
+- The header shows the search field on wide windows and a button below the compact width. Without title bars Search is an entry of the navigation rail. The player's place at the bottom or side is remembered across restarts.
 - Without title bars (Settings > Appearance > Title bars) the settings window has a handle to move it and a close button, and on narrow windows Back returns to the section list.
 - Settings sits at the bottom of the navigation rail, and at the foot of the empty Search page where there is no rail. Quit Dux Player is the last row of Settings > General.
 - Back and forward through the pages with Alt+Left and Alt+Right or the mouse side buttons. Each page returns to where you had scrolled.

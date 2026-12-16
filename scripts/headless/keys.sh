@@ -22,6 +22,8 @@ sleep 0.2
 pointer m 1280 720
 sleep 0.5
 dp play "$W/music" >/dev/null
+# the seekbar the keys reach is the Card bar's; the floating player has none
+ui playerLook card
 sleep 2
 go tracks
 shot keys-start

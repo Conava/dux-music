@@ -120,7 +120,8 @@ Singleton {
         editScopePicked = false;
     }
     // how now playing shows, "bar" | "side", remembered across sessions; the expanded view is nowPlayingOpen on top
-    readonly property string dockMode: SettingsData.savedDock
+    // Floating is at the bottom only; the saved place comes back with Card or Attached
+    readonly property string dockMode: UiConfig.floatingLook ? "bar" : SettingsData.savedDock
     // the side panel's tab, remembered across sessions: one of UiConfig.sidePanes
     readonly property string sideTab: UiConfig.sidePanes.indexOf(SettingsData.sideTab) >= 0 ? SettingsData.sideTab : UiConfig.sidePanes[0]
 
@@ -403,10 +404,12 @@ Singleton {
     }
 
     function toggleDock() {
+        if (UiConfig.floatingLook)
+            return;
         SettingsData.dock = dockMode === "side" ? "bar" : "side";
     }
 
-    // Settings → Now playing on a surface's editor: "bar", "side", "fullBento" or "fullM3e"
+    // Settings → Now playing on a surface's editor: "bar", "fullBento" or "fullM3e"
     function customize(surface) {
         openSettings("nowplaying/" + surface);
     }
@@ -446,7 +449,7 @@ Singleton {
             return;
         case "device":
         case "castTarget":
-            if (context === "view" && UiConfig.nowPlaying.style !== "m3e") {
+            if (context === "view" && !UiConfig.m3eStyle) {
                 playOnFrom = from ?? null;
                 playOnBuilt = true;
                 playOnOpen = true;

@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Common/Layouts.js"), "utf8").replace(".pragma library", "");
-const L = new Function(source + "; return { typesFor, migrate, needsMigration, effective, problems, setSurface, setItem, setPageOptions, setKindDefault, resetKind, pageOptions, savedViewOptions, kindDefault, changedPages, parseImport, cleanSurface, resetAll, resetKindDefault, accepts, keepUnchanged, setNowPlaying, extraTop, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, artColorMode, canAddCustom, sortTemplate, newCustomLine, setOptionsAt, withServiceShelves, withShelf, withServiceShelf, setupShelves, withSetupShelves, shelfLayouts, defaultShelfLook };")();
+const L = new Function(source + "; return { typesFor, migrate, needsMigration, effective, problems, setSurface, setItem, setPageOptions, setKindDefault, resetKind, pageOptions, savedViewOptions, kindDefault, changedPages, parseImport, cleanSurface, resetAll, resetKindDefault, accepts, keepUnchanged, setNowPlaying, migrateLooks, floatingUse, floatingParts, extraTop, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, artColorMode, canAddCustom, sortTemplate, newCustomLine, setOptionsAt, withServiceShelves, withShelf, withServiceShelf, setupShelves, withSetupShelves, shelfLayouts, defaultShelfLook };")();
 
 const types = (list) => list.filter(i => !i.hidden).map(i => i.type);
 const zoneTypes = (eff, id, zone) => types(eff.surfaces[id].zones[zone]);
@@ -122,10 +122,7 @@ const edited = {
     const eff = L.effective(layout);
     assert.deepStrictEqual(eff.nowPlaying, {
         "style": "m3e",
-        "barStyle": "m3e",
-        "sideStyle": "m3e",
-        "playerLook": "card",
-        "paneLook": "player",
+        "playerLook": "floating",
         "background": "plain"
     });
     for (const zone of ["top", "seek", "controls", "bottom"])
@@ -144,11 +141,8 @@ const edited = {
     assert.deepStrictEqual(zoneTypes(eff, "fullM3e", "buttons"), ["volume", "lyrics", "device"]);
     assert.deepStrictEqual(zoneTypes(eff, "fullM3e", "controls"), ["previous", "playPause", "next"]);
     assert.deepStrictEqual(zoneTypes(eff, "fullM3e", "end"), ["favorite", "queue", "speed", "shuffle", "repeat"]);
-    // side: its own zones get the shared ones without lyrics and queue, plus the dock button (shown once it
-    // stops following the bar)
-    assert.deepStrictEqual(zoneTypes(layout, "side", "top"), ["volume", "device"]);
-    assert.deepStrictEqual(zoneTypes(layout, "side", "bottom"), ["favorite", "speed", "dock"]);
-    assert.strictEqual(eff.surfaces.side.panesFollowBar, true);
+    // the side panel is read from the bar
+    assert.deepStrictEqual(zoneTypes(eff, "side", "top"), ["volume", "device"].filter(t => zoneTypes(eff, "bar", "right").indexOf(t) >= 0));
     assert.deepStrictEqual(eff.sidePanes, ["cover", "queue", "lyrics"]);
 
     const lined = L.effective({
@@ -206,11 +200,8 @@ const migrations = [
             assert.deepStrictEqual(zoneTypes(eff, "bar", "left"), ["cover", "title", "artists", "castTarget"]);
             assert.deepStrictEqual(eff.nowPlaying, {
                 "style": "bento",
-                "barStyle": "bento",
-                "sideStyle": "bento",
-                "playerLook": "card",
-        "paneLook": "player",
-        "background": "plain"
+                "playerLook": "floating",
+                "background": "plain"
             });
             assert.deepStrictEqual(eff.sidePanes, ["cover", "lyrics", "queue"]);
         }],
@@ -304,11 +295,8 @@ const migrations = [
             assert.deepStrictEqual(eff.sidePanes, ["cover", "lyrics", "queue"]);
             assert.deepStrictEqual(eff.nowPlaying, {
                 "style": "m3e",
-                "barStyle": "m3e",
-                "sideStyle": "m3e",
-                "playerLook": "card",
-        "paneLook": "player",
-        "background": "plain"
+                "playerLook": "floating",
+                "background": "plain"
             });
         }],
     ["the oldest bar without its seekbar", {
@@ -401,18 +389,6 @@ for (const [name, raw, check] of migrations) {
     });
     const ids = Object.keys(cleaned.zones).reduce((all, z) => all.concat(cleaned.zones[z].map(i => i.id)), []);
     assert.strictEqual(new Set(ids).size, ids.length, "ids are unique within a surface");
-
-    const side = L.cleanSurface("side", {
-        "panesFollowBar": false,
-        "zones": {
-            "panes": [{
-                    "type": "lyrics"
-                }, {
-                    "type": "lyrics"
-                }]
-        }
-    });
-    assert.deepStrictEqual(side.zones.panes.map(i => i.type), ["lyrics"], "a pane appears once");
 
     const item = L.effective({
         "items": {
@@ -515,10 +491,9 @@ const problemCases = [
                 }
             }
         }, ["noPlayPause"]],
-    ["hidden play/pause counts as none", "side", {
+    ["hidden play/pause counts as none", "fullM3e", {
             "surfaces": {
-                "side": {
-                    "panesFollowBar": false,
+                "fullM3e": {
                     "zones": {
                         "controls": [{
                                 "type": "playPause",
@@ -594,36 +569,12 @@ const paneCases = [
     ["a hidden button counts as not shown", bar([{
                 "type": "lyrics",
                 "hidden": true
-            }, "queue"]), ["cover", "queue", "lyrics"]],
-    ["own panes when not following", {
-            "surfaces": {
-                "side": {
-                    "panesFollowBar": false,
-                    "zones": {
-                        "panes": [{
-                                "type": "queue"
-                            }, {
-                                "type": "cover"
-                            }]
-                    }
-                }
-            }
-        }, ["queue", "cover"]],
-    ["an empty panel keeps a cover pane", {
-            "surfaces": {
-                "side": {
-                    "panesFollowBar": false,
-                    "zones": {
-                        "panes": []
-                    }
-                }
-            }
-        }, ["cover"]]
+            }, "queue"]), ["cover", "queue", "lyrics"]]
 ];
 for (const [name, layout, expected] of paneCases)
     assert.deepStrictEqual(L.effective(layout).sidePanes, expected, name);
 
-// While following, the side panel's shared zones come from the bar; the seek line stays its own
+// The side panel's shared zones come from the bar; the seek row stays its own
 const edBar = {
     "surfaces": {
         "bar": {
@@ -659,16 +610,6 @@ const edBar = {
                         "type": "volume"
                     }]
             }
-        },
-        "side": {
-            "zones": {
-                "top": [{
-                        "type": "sleep"
-                    }],
-                "seek": [{
-                        "type": "elapsed"
-                    }]
-            }
         }
     }
 };
@@ -677,7 +618,7 @@ const followCases = [
     ["transport in bar order", "controls", ["previous", "playPause"], null],
     ["buttons without tabs, spacers and window buttons, placement kept, device at the far end", "top", ["favorite", "volume", "spacer", "device"], z => z[0].placement === "overflow" && z[2].options.size === "fill"],
     ["window buttons at the bottom", "bottom", ["dock"], null],
-    ["the seek line stays the panel's", "seek", ["elapsed"], null]
+    ["the seek row is the player's", "seek", ["seekbar"], null]
 ];
 for (const [name, zone, expected, extra] of followCases) {
     const z = L.effective(edBar).surfaces.side.zones[zone];
@@ -686,36 +627,24 @@ for (const [name, zone, expected, extra] of followCases) {
         assert.ok(extra(z), name);
 }
 {
-    // not following: the panel's own zones
-    const own = JSON.parse(JSON.stringify(edBar));
-    own.surfaces.side.panesFollowBar = false;
-    assert.deepStrictEqual(zoneTypes(L.effective(own), "side", "top"), ["sleep"]);
-    // turning following off keeps what the panel showed
-    const off = L.setSurface(edBar, "side", {
+    // the side panel has no layout of its own: a stored one is ignored and can't be written
+    const stored = JSON.parse(JSON.stringify(edBar));
+    stored.surfaces.side = {
         "panesFollowBar": false,
-        "zones": L.effective(edBar).surfaces.side.zones
-    });
-    assert.deepStrictEqual(zoneTypes(L.effective(off), "side", "top"), ["favorite", "volume", "spacer", "device"]);
-    assert.deepStrictEqual(L.effective(off).surfaces.side.zones.title.map(i => [i.type, i.hidden]), [["title", false], ["album", true]]);
-}
-
-// Turning following off copies the derived order; later edits stick
-{
-    let layout = L.setSurface(bar(["queue", "lyrics"]), "side", {
-        "panesFollowBar": false,
-        "zones": L.effective(bar(["queue", "lyrics"])).surfaces.side.zones
-    });
-    assert.deepStrictEqual(L.effective(layout).sidePanes, ["cover", "queue", "lyrics"]);
-    const zones = L.effective(layout).surfaces.side.zones;
-    layout = L.setSurface(layout, "side", {
-        "panesFollowBar": false,
-        "zones": Object.assign({}, zones, {
-            "panes": zones.panes.slice(0, 1)
-        })
-    });
-    assert.deepStrictEqual(L.effective(layout).sidePanes, ["cover"]);
+        "zones": {
+            "top": [{
+                    "type": "sleep"
+                }]
+        }
+    };
+    assert.deepStrictEqual(L.effective(stored).surfaces.side.zones.top.map(i => i.type), L.effective(edBar).surfaces.side.zones.top.map(i => i.type));
+    assert.strictEqual(L.setSurface(edBar, "side", {
+        "zones": {
+            "top": []
+        }
+    }).surfaces.side, undefined);
     // unknown zones from a newer version survive an edit
-    layout = L.setSurface({
+    const layout = L.setSurface({
         "surfaces": {
             "bar": {
                 "zones": {
@@ -731,17 +660,6 @@ for (const [name, zone, expected, extra] of followCases) {
     assert.ok(Array.isArray(layout.surfaces.bar.zones.future));
 }
 
-// An edit that leaves "Follow the bottom bar" out keeps the stored choice
-{
-    const off = L.setSurface({}, "side", {
-        "panesFollowBar": false
-    });
-    const edited = L.setSurface(off, "side", {
-        "zones": L.effective(off).surfaces.side.zones
-    });
-    assert.strictEqual(L.effective(edited).surfaces.side.panesFollowBar, false);
-}
-
 // Moving an element: a zone takes only its types, and a single type only once
 const one = type => [{
         "type": type
@@ -753,7 +671,6 @@ const acceptCases = [
     ["spacers repeat", "track", "trailing", one("spacer"), "spacer", true],
     ["dividers repeat", "track", "menu", one("divider"), "divider", true],
     ["wrong zone", "track", "hover", [], "spacer", false],
-    ["a pane once", "side", "panes", one("cover"), "cover", false],
     ["bar buttons repeat", "bar", "right", one("volume"), "volume", true],
     ["add to playlist at the end of a track row", "track", "trailing", [], "addToPlaylist", true],
     ["add to playlist at the end of a queue row", "queue", "trailing", [], "addToPlaylist", true],
@@ -860,7 +777,7 @@ const withZone = (id, zone, list) => {
     assert.strictEqual(L.effective(moved).surfaces.fullM3e.centerTitle, true);
 }
 
-// While the side panel follows, the bar's lines stay lines there, and the side's own lines win
+// The bar's lines stay lines in the side panel
 {
     const stored = withZone("bar", "seekAbove", [{
                 "type": "lyricLine"
@@ -873,15 +790,6 @@ const withZone = (id, zone, list) => {
     assert.ok(!types(side.zones.title).includes("lyricLine"));
     assert.ok(!types(side.zones.top).includes("sleep"));
     assert.deepStrictEqual(types(side.zones.seekAbove), ["lyricLine", "sleep", "spacer"]);
-    const own = L.setSurface(stored, "side", Object.assign({}, side, {
-        "zones": Object.assign({}, side.zones, {
-            "seekBelow": [{
-                    "type": "rating"
-                }]
-        })
-    }));
-    assert.deepStrictEqual(zoneTypes(L.effective(own), "side", "seekBelow"), ["rating"]);
-    assert.strictEqual(L.effective(own).surfaces.side.panesFollowBar, true);
 }
 
 // What the side panel takes from the bar keeps the old reading order: transport row before the seek line
@@ -1023,27 +931,24 @@ for (const [name, run, expected] of protoCases)
     assert.deepStrictEqual(zoneTypes(eff, "side", "controls"), ["shuffle", "previous", "playPause", "next", "repeat"]);
 }
 
-// Styles per surface: each follows the full view until set, and stays when that changes
+// One style for the player, the side panel and the full view
 {
     const eff = L.effective(L.setNowPlaying({}, {
-        "style": "m3e"
+        "style": "m3e",
+        "barStyle": "bento"
     })).nowPlaying;
-    assert.strictEqual(eff.barStyle, "m3e");
-    assert.strictEqual(eff.sideStyle, "m3e");
-    const mixed = L.effective(L.setNowPlaying(L.setNowPlaying({}, {
-        "barStyle": "bento",
-        "sideStyle": "m3e"
-    }), {
-        "style": "bento"
-    })).nowPlaying;
-    assert.deepStrictEqual([mixed.barStyle, mixed.sideStyle, mixed.style], ["bento", "m3e", "bento"]);
+    assert.deepStrictEqual(eff, {
+        "style": "m3e",
+        "playerLook": "floating",
+        "background": "plain"
+    }, "Floating is the default look and a retired style key reads as nothing");
 }
 
 // Player look: only known values are stored
 {
     assert.strictEqual(L.effective(L.setNowPlaying({}, {
         "playerLook": "x"
-    })).nowPlaying.playerLook, "card");
+    })).nowPlaying.playerLook, "floating");
     assert.strictEqual(L.effective(L.setNowPlaying({}, {
         "playerLook": "attached"
     })).nowPlaying.playerLook, "attached");
@@ -1059,7 +964,7 @@ for (const [name, run, expected] of protoCases)
         "nowPlaying": {
             "playerLook": "pill"
         }
-    }).nowPlaying.playerLook, "card");
+    }).nowPlaying.playerLook, "floating");
     const bad = {
         "background": "fog"
     };
@@ -1197,13 +1102,13 @@ for (const [name, run, expected] of protoCases)
     assert.strictEqual(title("fullM3e", {}), undefined);
     // the default layouts carry the heart; a customized title keeps what it had
     assert.strictEqual(L.effective({}).surfaces.bar.zones.left.find(i => i.type === "title").options.favorite, true);
-    assert.strictEqual(L.setSurface({}, "side", {
+    assert.strictEqual(L.setSurface({}, "bar", {
         "zones": {
-            "title": [{
+            "left": [{
                     "type": "title"
                 }]
         }
-    }).surfaces.side.zones.title[0].options.favorite, false);
+    }).surfaces.bar.zones.left[0].options.favorite, false);
 }
 
 // Import
@@ -1778,4 +1683,196 @@ for (const [raw, want] of [
     assert.strictEqual(written.indexOf(sourced), 2, "a shelf with a source keeps its slot");
     assert.strictEqual(written.length, withSourced.length + 2, "the missing shelves are stored");
     assert.deepStrictEqual(written.filter(s => s !== sourced).map(key), moved.map(key), "the rest follows the list");
+}
+
+// Existing setups get the new looks, once
+{
+    const barOf = (types, extra) => ({
+        "zones": {
+            "right": types.map(type => ({
+                    "type": type
+                }))
+        }
+    });
+    const look = (layout, place) => L.migrateLooks(layout, place).nowPlaying.playerLook;
+    const old = patch => Object.assign({
+        "version": 2
+    }, patch);
+    const cases = [
+        ["nobody picked, nothing changed: Floating", old({}), "bar", "floating"],
+        ["a saved Card stays", old({ "nowPlaying": { "playerLook": "card" } }), "bar", "card"],
+        ["a saved Attached stays at the side", old({ "nowPlaying": { "playerLook": "attached" } }), "side", "attached"],
+        ["a saved Floating stays, the place is remembered", old({ "nowPlaying": { "playerLook": "floating" } }), "side", "floating"],
+        ["never picked, player at the side: Card", old({}), "side", "card"],
+        ["never picked, bar elements changed: Card", old({ "surfaces": { "bar": barOf(["volume"]) } }), "bar", "card"],
+        ["never picked, bar saved as the default: Floating", old({ "surfaces": { "bar": L.effective({}).surfaces.bar } }), "bar", "floating"],
+        ["never picked, bar style changed: Card", old({ "nowPlaying": { "barStyle": "m3e" } }), "bar", "card"],
+        ["never picked, full view style only: the bar follows it, Card", old({ "nowPlaying": { "style": "m3e" } }), "bar", "card"],
+        ["a changed full view layout alone doesn't keep Card", old({ "surfaces": { "fullM3e": barOf(["volume"]) } }), "bar", "floating"]
+    ];
+    for (const [name, layout, place, want] of cases)
+        assert.strictEqual(look(layout, place), want, name);
+
+    const done = L.migrateLooks(old({}), "bar");
+    assert.strictEqual(done.version, 2, "the layout version is not touched");
+    assert.strictEqual(done.looksFormat, 1);
+    assert.strictEqual(L.migrateLooks(done, "side"), done, "a migrated layout is left alone, whatever the place");
+    assert.strictEqual(L.migrateLooks({}, "side").nowPlaying.playerLook, "card", "no layout at all, player at the side: Card");
+    assert.strictEqual(L.migrateLooks({}, "bar").nowPlaying.playerLook, "floating", "a new setup gets Floating");
+    assert.strictEqual(L.migrateLooks(undefined, "bar"), undefined, "no layout object is left alone");
+    // navigation's own migration adds Home, which isn't a change to the bar
+    assert.strictEqual(look(old({ "surfaces": { "home": { "zones": { "shelves": [] } } }, "navigationFormat": 2 }), "bar"), "floating");
+
+    // later edits to the bar don't turn a migrated Floating into Card
+    const edited = L.setSurface(done, "bar", { "zones": barOf(["volume"]).zones });
+    assert.strictEqual(L.effective(L.migrateLooks(edited, "bar")).nowPlaying.playerLook, "floating");
+
+    // one style, the full view's; the retired keys leave, unknown ones stay
+    const styled = L.migrateLooks(old({ "nowPlaying": { "style": "bento", "barStyle": "m3e", "sideStyle": "m3e", "paneLook": "card", "future": 1 } }), "bar");
+    assert.deepStrictEqual(styled.nowPlaying, { "style": "bento", "playerLook": "card", "future": 1 });
+    assert.strictEqual(styled.future, undefined);
+    assert.deepStrictEqual(L.migrateLooks(old({ "future": [1] }), "bar").future, [1], "keys it doesn't understand are kept");
+
+    // the side panel's own layout: the place in use wins
+    const ownSide = {
+        "panesFollowBar": false,
+        "zones": {
+            "panes": [{ "type": "queue" }, { "type": "cover" }, { "type": "lyrics" }],
+            "title": [{ "type": "title" }, { "type": "artists" }],
+            "controls": [{ "type": "playPause" }],
+            "top": [{ "type": "sleep" }, { "type": "spacer" }, { "type": "volume" }],
+            "bottom": [{ "type": "dock" }]
+        }
+    };
+    const atSide = L.migrateLooks(old({ "surfaces": { "side": ownSide } }), "side");
+    assert.strictEqual(atSide.surfaces.side, undefined, "the side layout is gone");
+    const eff = L.effective(atSide);
+    assert.deepStrictEqual(zoneTypes(eff, "bar", "left"), ["cover", "title", "artists"]);
+    assert.deepStrictEqual(zoneTypes(eff, "bar", "controls"), ["playPause"]);
+    assert.deepStrictEqual(zoneTypes(eff, "bar", "right"), ["queue", "lyrics", "sleep", "volume", "dock"]);
+    assert.deepStrictEqual(eff.sidePanes, ["cover", "queue", "lyrics"], "the panes keep their order");
+    assert.strictEqual(eff.nowPlaying.playerLook, "card");
+
+    const atBottom = L.migrateLooks(old({ "surfaces": { "side": ownSide, "bar": barOf(["volume"]) } }), "bar");
+    assert.deepStrictEqual(zoneTypes(L.effective(atBottom), "bar", "right"), ["volume"], "the bar's elements stay");
+    assert.strictEqual(atBottom.surfaces.side, undefined);
+    assert.strictEqual(L.migrateLooks(old({ "surfaces": { "side": { "zones": {} } } }), "bar").surfaces, undefined, "a side layout that followed the bar leaves nothing");
+}
+
+{
+    const reset = L.resetAll(L.migrateLooks({ "nowPlaying": { "playerLook": "attached" } }, "bar"));
+    assert.strictEqual(reset.looksFormat, 1, "a reset layout isn't migrated again");
+    assert.strictEqual(L.effective(reset).nowPlaying.playerLook, "floating");
+}
+
+// The side panel shows the seek elements the player shows
+{
+    const hidden = L.effective({ "surfaces": { "bar": { "zones": { "seek": [{ "type": "elapsed", "hidden": true }, { "type": "seekbar", "hidden": true }, { "type": "duration", "hidden": true }] } } } });
+    assert.deepStrictEqual(zoneTypes(hidden, "side", "seek"), [], "a player without a seek row gives the side none");
+    const across = L.effective({ "surfaces": { "bar": { "zones": { "seek": [], "across": [{ "type": "seekbar" }, { "type": "elapsed" }] } } } });
+    assert.deepStrictEqual(zoneTypes(across, "side", "seek"), ["seekbar", "elapsed"], "seek elements placed elsewhere come along");
+}
+
+// What the floating player draws, whichever zone an element sits in
+{
+    const bar = zones => L.effective({ "surfaces": { "bar": { "zones": Object.assign({ "left": [], "seek": [], "controls": [], "right": [] }, zones) } } }).surfaces.bar;
+    const t = list => list.map(i => i.type);
+    const moved = L.floatingParts(bar({
+        "left": [{ "type": "cover" }, { "type": "playPause" }, { "type": "queue" }],
+        "seek": [{ "type": "volume" }, { "type": "elapsed" }],
+        "right": [{ "type": "title" }, { "type": "artists" }, { "type": "dock" }, { "type": "device" }, { "type": "spacer" }],
+        "across": [{ "type": "seekbar" }]
+    }));
+    assert.strictEqual(moved.cover.type, "cover");
+    assert.strictEqual(moved.title.type, "title", "a title in the right zone is the title");
+    assert.deepStrictEqual([moved.artists, moved.album, moved.elapsed, moved.duration, moved.seekbar], [true, false, true, false, true], "the seekbar fills from Across the top");
+    assert.deepStrictEqual(t(moved.buttons), ["queue", "volume", "device", "playPause"], "buttons from every zone, the transport last; no dock, no spacer");
+    const none = L.floatingParts(bar({ "seek": [{ "type": "seekbar", "hidden": true }], "left": [{ "type": "title", "hidden": true }] }));
+    assert.deepStrictEqual([none.title, none.cover, none.seekbar], [null, null, false]);
+    assert.strictEqual(L.floatingParts(bar({ "seekBelow": [{ "type": "seekbar" }] })).seekbar, true);
+    assert.strictEqual(L.floatingParts(bar({ "seekBelow": [{ "type": "elapsed" }] })).elapsed, false, "a line's other elements have no place");
+}
+
+// The side's cover shape belongs to the player's cover; an own side layout's shape is carried over once
+{
+    const ownCover = options => ({ "panesFollowBar": false, "zones": { "cover": [{ "type": "cover", "options": options }] } });
+    const shape = (eff, id) => [eff.surfaces[id].zones[id === "bar" ? "left" : "cover"].find(i => i.type === "cover").options.shape, eff.surfaces[id].zones[id === "bar" ? "left" : "cover"].find(i => i.type === "cover").options.rotate];
+    assert.deepStrictEqual(shape(L.effective({}), "side"), ["rounded", true]);
+    const stored = L.migrateLooks({ "version": 2, "surfaces": { "side": ownCover({ "shape": "circle", "rotate": false }) } }, "bar");
+    assert.deepStrictEqual(shape(L.effective(stored), "bar"), ["circle", false], "an unchanged player cover takes the side cover's shape");
+    assert.deepStrictEqual(shape(L.effective(stored), "side"), ["circle", false], "and the side shows it");
+    const changed = L.migrateLooks({ "version": 2, "surfaces": { "bar": { "zones": { "left": [{ "type": "cover", "options": { "shape": "square" } }] } }, "side": ownCover({ "shape": "circle" }) } }, "bar");
+    assert.deepStrictEqual(shape(L.effective(changed), "bar"), ["square", true], "a player cover that was changed keeps its own");
+    const plain = L.migrateLooks({ "version": 2, "surfaces": { "side": ownCover({}) } }, "bar");
+    assert.strictEqual(plain.surfaces, undefined, "a default cover leaves the bar alone");
+    const hiddenCover = L.effective({ "surfaces": { "bar": { "zones": { "left": [{ "type": "cover", "hidden": true }] } } } });
+    assert.strictEqual(hiddenCover.surfaces.side.zones.cover[0].hidden, false, "hiding the player's cover keeps the Playing tab's");
+}
+
+// A side that followed the bar keeps its own cover shape and seek row too
+{
+    const follower = {
+        "version": 2,
+        "surfaces": {
+            "side": {
+                "panesFollowBar": true,
+                "zones": {
+                    "cover": [{ "type": "cover", "options": { "shape": "circle", "rotate": false } }],
+                    "seek": [{ "type": "seekbar" }, { "type": "duration", "hidden": true }]
+                }
+            }
+        }
+    };
+    const eff = L.effective(L.migrateLooks(follower, "bar"));
+    assert.deepStrictEqual(eff.surfaces.bar.zones.seek.map(i => [i.type, i.hidden]), [["seekbar", false], ["duration", true]], "the seek row goes to the player");
+    assert.deepStrictEqual(eff.surfaces.side.zones.seek.filter(i => !i.hidden).map(i => i.type), ["seekbar"]);
+    assert.deepStrictEqual([eff.surfaces.side.zones.cover[0].options.shape, eff.surfaces.side.zones.cover[0].options.rotate], ["circle", false], "and the cover shape");
+    const edited = L.migrateLooks({ "version": 2, "surfaces": { "bar": { "zones": { "seek": [{ "type": "elapsed" }] } }, "side": follower.surfaces.side } }, "bar");
+    assert.deepStrictEqual(L.effective(edited).surfaces.bar.zones.seek.map(i => i.type), ["elapsed"], "a player seek row that was changed stays");
+}
+
+// An own side layout with the seekbar Across the top leaves the side one seekbar
+{
+    const layout = L.migrateLooks({
+        "version": 2,
+        "surfaces": {
+            "bar": { "zones": { "across": [{ "type": "seekbar" }] } },
+            "side": { "panesFollowBar": false, "zones": { "seek": [{ "type": "elapsed" }, { "type": "seekbar" }, { "type": "duration" }] } }
+        }
+    }, "side");
+    const eff = L.effective(layout);
+    const seekbars = ["across", "seek"].reduce((n, z) => n + eff.surfaces.bar.zones[z].filter(i => i.type === "seekbar").length, 0);
+    assert.strictEqual(seekbars, 1, "one seekbar in the player");
+    assert.strictEqual(eff.surfaces.side.zones.seek.filter(i => i.type === "seekbar").length, 1, "and one in the side");
+}
+
+// Importing an old layout migrates its looks first, and the result carries the mark
+{
+    const old = {
+        "version": 2,
+        "surfaces": {
+            "bar": { "zones": { "right": [{ "type": "volume" }] } },
+            "side": { "panesFollowBar": false, "zones": { "top": [{ "type": "sleep" }], "bottom": [] } }
+        }
+    };
+    const place = where => raw => L.migrateLooks(raw, where);
+    const atBottom = L.parseImport(JSON.stringify(old), place("bar"));
+    assert.strictEqual(atBottom.layout.nowPlaying.playerLook, "card", "a changed bar keeps Card");
+    assert.strictEqual(atBottom.layout.looksFormat, 1);
+    assert.strictEqual(L.migrateLooks(atBottom.layout, "side"), atBottom.layout, "so it isn't migrated again at the next start");
+    const atSide = L.parseImport(JSON.stringify(old), place("side")).layout;
+    assert.deepStrictEqual(atSide.surfaces.bar.zones.right.map(i => i.type), ["sleep"], "an own side layout becomes the player's");
+    assert.strictEqual(atSide.surfaces.side, undefined);
+    assert.strictEqual(L.parseImport(JSON.stringify({ "version": 2 })).layout.looksFormat, undefined, "without the hook nothing is marked");
+}
+
+// What the floating player does with an element
+{
+    const cases = [
+        ["dock", "right", "none"], ["spacer", "right", "none"], ["divider", "left", "none"],
+        ["volume", "seekAbove", "none"], ["seekbar", "across", "fills"], ["seekbar", "seekBelow", "fills"], ["lyricLine", "across", "none"], ["libraryBadge", "left", "none"], ["castTarget", "left", "none"], ["artists", "left", "shown"], ["volume", "seekBelow", "none"],
+        ["seekbar", "seek", "fills"], ["elapsed", "seek", "shown"], ["volume", "right", "shown"], ["cover", "left", "shown"]
+    ];
+    for (const [type, zone, want] of cases)
+        assert.strictEqual(L.floatingUse(zone, type), want, type + " in " + zone);
 }

@@ -100,6 +100,7 @@ hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
 settle 1
 look dark bento
+ui playerLook card
 go tracks
 dp play "$W/music" >/dev/null
 sleep 3

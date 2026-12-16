@@ -272,14 +272,35 @@ Singleton {
     readonly property int snackbarDuration: 4000
     // how long a removal stays undoable
     readonly property int undoDuration: 5000
-    // the floating player's pill: the cover inside a progress ring, then title and controls
+    // the floating player: one round pill that fills up as the track plays, the cover at its start
     readonly property real floatingHeight: Theme.buttonHeightM + Theme.spacingS
-    readonly property real floatingMaxWidth: 640
+    readonly property real floatingMaxWidth: 720
     // gap below and beside the pill
     readonly property real floatingMargin: Theme.spacingL
-    readonly property real floatingRingSize: Theme.buttonHeightM
-    readonly property real floatingRingWidth: 3
-    readonly property real floatingArtSize: floatingRingSize - Theme.spacingS
+    readonly property real floatingCoverSize: Theme.buttonHeightM - Theme.spacingS
+    // the page's fade under the player reaches this far above it; the page ends this far above it, so the fade
+    // stays below the page's controls and last row
+    readonly property real floatingFadeAbove: 48
+    readonly property real floatingEndGap: 24
+    readonly property real floatingFadeHeight: floatingHeight + floatingFadeAbove
+    // where along the fade the page color is whole
+    readonly property real floatingFadeSolid: 0.78
+    // under this width the times and the heart leave and the title and free part get less
+    readonly property real floatingNarrowWidth: 510
+    // what the title block, then the free part with the times, keep before buttons move into the ⋮ menu
+    readonly property real floatingTitleWidth: 168
+    readonly property real floatingTitleWidthNarrow: 104
+    readonly property real floatingTitleMinWidth: 72
+    readonly property real floatingTitleMaxWidth: 320
+    readonly property real floatingTimesWidth: 112
+    // the play button's width in buttons, and the widths from which next and previous stay beside it
+    readonly property real floatingPlayRatio: 1.4
+    readonly property real floatingNextWidth: 340
+    readonly property real floatingPreviousWidth: 400
+    readonly property real floatingTimesWidthNarrow: 24
+    // how much of the accent the filled part takes over the pill's surface
+    readonly property real floatingFillMixDark: 0.29
+    readonly property real floatingFillMixLight: 0.34
     // the blurred cover behind the full view: decode size, MultiEffect blurMax and the surface scrim's opacity, which
     // rises from the first to the second as the cover's lightness departs from the surface's (text reads on the surface)
     readonly property int fullBlurSourceSize: 128

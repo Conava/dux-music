@@ -1,4 +1,4 @@
-# The player's looks and options end to end: the floating pill (size, place, page ends, ring, morph), the seekbar across
+# The player's looks and options end to end: the floating player (size, place, page ends, fill, open area), the seekbar across
 # the bar, the labelled play button, the queue header's switch, Clear and Undo, the pane tabs and the blurred background.
 # GAP_MAX (default 80 ms) is the longest frame gap allowed while the full view morphs; the worst gaps go to
 # facts.txt. Screenshots land in the output folder.
@@ -93,13 +93,13 @@ sleep 2
 expand true
 expand false
 
-# 1. Floating: size and place, the page's end above the pill, the ring opens the full view, the ring fills
+# 1. Floating: size and place, the page's end above the pill, its fill grows, a click outside its buttons opens the full view and seeks nowhere
 ui playerLook floating
 settle 1.5
 go home
 read -r bx by bw bh < <(ask barRect)
 expect "floating: pill height is the token" "$bh" 64
-holds "floating: pill is at most 640 wide" "$([ "$bw" -le 640 ] && echo 1)" "$bw"
+holds "floating: pill is at most 720 wide" "$([ "$bw" -le 720 ] && echo 1)" "$bw"
 read -r px py pw ph _ < <(ask rect kept:home/)
 holds "floating: pill is centred on the content pane" "$([ -n "$px" ] && [ "$(((bx + bw / 2) - (px + pw / 2)))" -ge -3 ] && [ "$(((bx + bw / 2) - (px + pw / 2)))" -le 3 ] && echo 1)" "pill centre $((bx + bw / 2)), pane centre $((px + pw / 2))"
 cap floating-home
@@ -147,22 +147,78 @@ read -r bx by bw bh < <(ask barRect)
 holds "floating: the last album ends above the pill" "$([ -n "$ty" ] && [ "$((ty + th))" -le "$by" ] && echo 1)" "tile bottom $((ty + th)), pill top $by"
 cap floating-albums-end
 go home
-read -r rx ry rw rh _ < <(ask rect floatingRing)
-holds "floating: the ring shows" "$([ -n "$rx" ] && echo 1)" "$rx $ry $rw $rh"
+read -r rx ry rw rh _ < <(ask rect floatingOpen)
+holds "floating: the open area shows" "$([ -n "$rx" ] && echo 1)" "$rx $ry $rw $rh"
+read -r bx by bw bh < <(ask barRect)
+# a shot has a pixel per device pixel, the window's boxes are logical: scale them (the window is 1600 wide)
+fillbox() { # NAME SHOT
+    local iw
+    iw=$(magick identify -format %w "$W/out/$2.png")
+    crop "$1" "$2" "$((bx * iw / 1600))" "$((by * iw / 1600))" "$((bw * iw / 1600))" "$((bh * iw / 1600))"
+}
 cap f-a
-crop ring-a f-a "$rx" "$ry" "$rw" "$rh"
-sleep 2
+fillbox fill-a f-a
+sleep 3
 cap f-b
-crop ring-b f-b "$rx" "$ry" "$rw" "$rh"
-if cmp -s "$W/out/ring-a.png" "$W/out/ring-b.png"; then fail "floating: the ring did not change in two seconds"; else fact "ok   floating: the ring fills while playing"; fi
-leg floating-open clickrect floatingRing
-expect "floating: the ring opens the full view" "$(ask viewOpen)" true
+fillbox fill-b f-b
+if cmp -s "$W/out/fill-a.png" "$W/out/fill-b.png"; then fail "floating: the fill did not grow in three seconds"; else fact "ok   floating: the fill grows while playing"; fi
+# a click in the free area opens the full view and leaves the position alone; a drag across it too
+dp pause >/dev/null
+rpc player.seek '{"position":20}' >/dev/null
+sleep 1
+before=$(status position)
+read -r wx wy < <(winat)
+# the whole pill beneath its buttons opens the full view: the strip above the buttons, the title, the end cap
+opens_full() { # NAME X Y
+    click "$((wx + $2))" "$((wy + $3))"
+    settle 1
+    expect "floating: a click on $1 opens the full view" "$(ask viewOpen)" true
+    expect "floating: a click on $1 leaves the position alone" "$(status position)" "$before"
+    ui expand false
+    settle 1
+}
+opens_full "the strip above the buttons" "$((rx + rw / 2))" "$((ry + 3))"
+opens_full "the title" "$((rx + 150))" "$((ry + rh / 2))"
+opens_full "the end cap" "$((rx + rw - 6))" "$((ry + rh / 2))"
+click "$((wx + rx + 150))" "$((wy + ry + rh / 2))"
+settle 1
 cap floating-full
 leg floating-close ui expand false
-read -r wx wy < <(winat)
-click "$((wx + rx + rw - 3))" "$((wy + ry + 3))"
+pointer m "$((wx + rx + rw / 2))" "$((wy + ry + rh / 2))"
+sleep 0.2
+pointer d
+pointer m "$((wx + rx + rw - 30))" "$((wy + ry + rh / 2))"
+pointer u
 settle 1
-expect "floating: a click in the ring's corner, outside the circle" "$(ask viewOpen)" false
+expect "floating: a drag across it leaves the position alone" "$(status position)" "$before"
+ui expand false
+settle 1
+click "$((wx + rx + 3))" "$((wy + ry + 3))"
+settle 1
+expect "floating: a click in the corner, outside the pill's curve" "$(ask viewOpen)" false
+# the keyboard: Tab reaches the pill, the arrows leave the position alone, Enter opens the full view
+ui focusSearch
+reached=no
+for _ in $(seq 1 40); do
+    wtype -k Tab
+    sleep 0.1
+    [ "$(ask focusObject | tr -d '\n')" = floatingOpen ] && {
+        reached=yes
+        break
+    }
+done
+expect "floating: Tab reaches the pill" "$reached" yes
+for k in Left Right; do
+    wtype -k "$k"
+    sleep 0.2
+done
+expect "floating: the arrows on the pill leave the position alone" "$(status position)" "$before"
+wtype -k Return
+settle 1
+expect "floating: Enter on the pill opens the full view" "$(ask viewOpen)" true
+ui expand false
+settle 1
+dp resume >/dev/null
 ui expand false
 ui playerLook card
 settle 1.5

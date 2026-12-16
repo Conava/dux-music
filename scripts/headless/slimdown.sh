@@ -153,6 +153,9 @@ expect "the old UI settings load without a warning" "$(wc -l <"$W/out/startup-wa
 expect "the nested start key seeds the side panel" "$(dock)" "side true"
 expect "the window doesn't start in the full view" "$(ask nowPlaying | tr -d '\n')" false
 shot start-side
+# the player was at the side and never got a look: it keeps a card, written once with a mark
+wait_until "the Card look to be saved" 10 file_has "$UI" 'd["layout"]["nowPlaying"].get("playerLook")' card
+expect "the look migration leaves its mark" "$(jq "$UI" 'd["layout"].get("looksFormat")')" 1
 # --- the retired Libraries page between two navigation entries
 nav_in_file() { jq "$UI" '[e["target"] for e in d["layout"]["navigation"]]'; }
 expect "the old file holds the Libraries entry before any write" "$(nav_in_file)" "['home', 'libraries', 'albums']"
@@ -266,6 +269,24 @@ restart_window
 expect "an old start of full opens the bar" "$(dock)" "bar false"
 expect "an old start of full doesn't open the full view" "$(ask nowPlaying | tr -d '\n')" false
 shot start-full
+
+# --- a layout with no look and the player at the bottom gets Floating, and keys it doesn't know stay
+python3 -I - "$UI" "$STATE/ui-state.json" <<'P'
+import json, os, sys
+ui, state = sys.argv[1:]
+d = json.load(open(ui))
+del d["layout"]["looksFormat"]
+del d["layout"]["nowPlaying"]["playerLook"]
+d["layout"]["futureKey"] = {"kept": True}
+json.dump(d, open(ui, "w"))
+if os.path.exists(state):
+    os.remove(state)
+P
+restart_window
+wait_until "the Floating look to be saved" 10 file_has "$UI" 'd["layout"]["nowPlaying"].get("playerLook")' floating
+expect "a player at the bottom gets Floating" "$(ask dockState | tr -d '\n')" "bar false"
+expect "a key the layout doesn't know stays" "$(jq "$UI" 'd["layout"].get("futureKey")')" "{'kept': True}"
+shot start-floating
 
 grep -hE 'TypeError|ReferenceError|Unable to assign|is not a function|WARN' "$STATE/ui.log" | grep -v "the desktop portal didn't report a color scheme\|browse.artistImage no image" >"$W/out/all-warnings.txt"
 expect "the whole run logged no warning" "$(wc -l <"$W/out/all-warnings.txt")" 0

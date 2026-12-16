@@ -47,6 +47,9 @@ dp play "$W/music" >/dev/null
 sleep 2
 go home
 settle 1
+press floating
+ui playerLook card
+settle 1
 press bar
 ui element dock bar
 settle 1.5

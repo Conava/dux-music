@@ -42,13 +42,6 @@
     "comment": ""
   },
   {
-    "term": "%1 (already in this zone)",
-    "translation": "",
-    "context": "picker item that is already in the zone",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "%1 (already on home)",
     "translation": "",
     "context": "picker item that is already a home shelf",
@@ -310,7 +303,7 @@
   {
     "term": "%1 of %2",
     "translation": "",
-    "context": "browse page count on a filtered page, %2 is the whole count with its noun: 312 of 1105 tracks | offline rule progress: cached of all, %2 is a track count | setup: how many pages are on of the most that can be | storage usage: used of limit",
+    "context": "browse page count on a filtered page, %2 is the whole count with its noun: 312 of 1105 tracks | offline rule progress: cached of all, %2 is a track count | playback position: elapsed time of the track's length | setup: how many pages are on of the most that can be | storage usage: used of limit",
     "reference": "",
     "comment": ""
   },
@@ -416,13 +409,6 @@
     "term": "%1 · edited queue",
     "translation": "",
     "context": "continue listening context, the queue was changed with play next or reordering",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "%1 · follows the bar",
-    "translation": "",
-    "context": "side panel summary, %1 is the element count",
     "reference": "",
     "comment": ""
   },
@@ -1388,7 +1374,7 @@
   {
     "term": "Background",
     "translation": "",
-    "context": "general settings section label | now playing setting | opacity slider",
+    "context": "general settings section label | opacity slider",
     "reference": "",
     "comment": ""
   },
@@ -1480,13 +1466,6 @@
     "term": "Bookmark",
     "translation": "",
     "context": "custom page icon choice",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Bottom bar",
-    "translation": "",
-    "context": "now playing placement option",
     "reference": "",
     "comment": ""
   },
@@ -2723,13 +2702,6 @@
     "comment": ""
   },
   {
-    "term": "Customize bar…",
-    "translation": "",
-    "context": "now playing bar context menu",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Customize now playing",
     "translation": "",
     "context": "now playing button opening its settings",
@@ -2737,9 +2709,9 @@
     "comment": ""
   },
   {
-    "term": "Customize side panel…",
+    "term": "Customize player…",
     "translation": "",
-    "context": "now playing side panel context menu",
+    "context": "now playing player context menu",
     "reference": "",
     "comment": ""
   },
@@ -3465,7 +3437,7 @@
     "comment": ""
   },
   {
-    "term": "Floating applies to the bottom bar.",
+    "term": "Floating stays at the bottom.",
     "translation": "",
     "context": "player look description",
     "reference": "",
@@ -3549,30 +3521,9 @@
     "comment": ""
   },
   {
-    "term": "Follow the bottom bar",
-    "translation": "",
-    "context": "side panel editor setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Following Dux Shell",
     "translation": "",
     "context": "settings sidebar tab hint",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Follows the bottom bar",
-    "translation": "",
-    "context": "side panel editor: a zone taken from the bar",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Follows the bottom bar: %1",
-    "translation": "",
-    "context": "side panel panes zone note, %1 lists the panes in order",
     "reference": "",
     "comment": ""
   },
@@ -3640,9 +3591,9 @@
     "comment": ""
   },
   {
-    "term": "Full view",
+    "term": "Full view background",
     "translation": "",
-    "context": "now playing placement option | now playing settings section: the full view's options",
+    "context": "now playing setting",
     "reference": "",
     "comment": ""
   },
@@ -3818,6 +3769,13 @@
     "term": "Hidden",
     "translation": "",
     "context": "element in an editor, hidden but kept in its place",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Hidden with the floating player",
+    "translation": "",
+    "context": "note under Move to side in a full view while the look is Floating",
     "reference": "",
     "comment": ""
   },
@@ -4655,13 +4613,6 @@
     "comment": ""
   },
   {
-    "term": "Lyrics and queue look",
-    "translation": "",
-    "context": "now playing setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Lyrics file",
     "translation": "",
     "context": "lyrics source: a file next to the track",
@@ -5418,6 +5369,13 @@
     "comment": ""
   },
   {
+    "term": "Not shown by the floating player",
+    "translation": "",
+    "context": "note under a player element the floating look has no place for",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Not signed in to this account",
     "translation": "",
     "context": "why a browser sign-in can't be used",
@@ -5428,13 +5386,6 @@
     "term": "Not synced",
     "translation": "",
     "context": "lyrics timing of a source",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Not used by the floating player.",
-    "translation": "",
-    "context": "why the bottom bar settings are off",
     "reference": "",
     "comment": ""
   },
@@ -5768,13 +5719,6 @@
     "comment": ""
   },
   {
-    "term": "Panes",
-    "translation": "",
-    "context": "now playing zone: the side panel's tabs",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Password",
     "translation": "",
     "context": "add server dialog field",
@@ -5994,7 +5938,7 @@
   {
     "term": "Player",
     "translation": "",
-    "context": "about page hero: the app's short name",
+    "context": "about page hero: the app's short name | now playing surface: the player at the bottom or side",
     "reference": "",
     "comment": ""
   },
@@ -6853,7 +6797,7 @@
     "comment": ""
   },
   {
-    "term": "Resets the bar, side panel and both full views.",
+    "term": "Resets the player and both full views.",
     "translation": "",
     "context": "reset now playing confirmation",
     "reference": "",
@@ -6933,13 +6877,6 @@
     "term": "Rules and saved files stay.",
     "translation": "",
     "context": "offline clear action description",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Same as player",
-    "translation": "",
-    "context": "lyrics and queue look option",
     "reference": "",
     "comment": ""
   },
@@ -7574,6 +7511,13 @@
     "comment": ""
   },
   {
+    "term": "Shows the progress in the floating player",
+    "translation": "",
+    "context": "note under the seekbar element of the player",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Shuffle",
     "translation": "",
     "context": "button or mode that plays in random order",
@@ -7598,13 +7542,6 @@
     "term": "Side by side",
     "translation": "",
     "context": "album page layout option",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Side panel",
-    "translation": "",
-    "context": "now playing placement option",
     "reference": "",
     "comment": ""
   },
@@ -8045,7 +7982,7 @@
   {
     "term": "Style",
     "translation": "",
-    "context": "navigation settings section",
+    "context": "navigation settings section | now playing setting",
     "reference": "",
     "comment": ""
   },
@@ -8081,13 +8018,6 @@
     "term": "Suggested",
     "translation": "",
     "context": "add shelf section",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Surfaces",
-    "translation": "",
-    "context": "now playing settings section: bar, side panel and full views",
     "reference": "",
     "comment": ""
   },
@@ -8865,13 +8795,6 @@
     "term": "Uses ReplayGain tags.",
     "translation": "",
     "context": "playback setting description",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Uses the bar's title, controls and buttons. Tabs follow the button order.",
-    "translation": "",
-    "context": "side panel editor setting description",
     "reference": "",
     "comment": ""
   },

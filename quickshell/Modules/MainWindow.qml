@@ -77,6 +77,8 @@ DFloatingWindow {
     readonly property bool sidePanel: Router.dockMode === "side" && !compact
     // the bottom bar is the floating pill over the content pane, which then reaches the window's bottom
     readonly property bool floatingBar: UiConfig.floatingLook
+    // a bottom sheet of this window covers the floating player's place; the player steps aside for it
+    readonly property bool sheetOpen: Router.sheets.some(sheet => sheet.hostWindow === window.contentItem.Window.window)
     readonly property var navModel: entriesModel(Router.navEntries)
 
     function entriesModel(entries) {
@@ -160,7 +162,7 @@ DFloatingWindow {
     Binding {
         target: Router
         property: "pageEndInset"
-        value: window.floatingBar ? (PlayerMetrics.floatingHeight + PlayerMetrics.floatingMargin) * bottomBar.barReveal : 0
+        value: window.floatingBar ? (PlayerMetrics.floatingHeight + PlayerMetrics.floatingMargin + PlayerMetrics.floatingEndGap) * bottomBar.placeReveal : 0
     }
 
     title: I18n.tr("Dux Player", "app name")
@@ -1000,11 +1002,39 @@ DFloatingWindow {
                         }
                     }
 
+                    // the page fades out under the floating player, so rows don't show beside and through its edges
+                    Rectangle {
+                        id: pageFade
+                        readonly property color fadeTo: SettingsMetrics.paneColor
+                        visible: window.floatingBar && bottomBar.barReveal > 0
+                        opacity: bottomBar.barReveal
+                        x: bottomBar.paneCentre - width / 2
+                        width: contentPane.pageWidth
+                        height: PlayerMetrics.floatingFadeHeight
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: Theme.windowInset
+                        radius: PlayerMetrics.paneRadius
+                        gradient: Gradient {
+                            GradientStop {
+                                position: 0
+                                color: Theme.withAlpha(pageFade.fadeTo, 0)
+                            }
+                            GradientStop {
+                                position: PlayerMetrics.floatingFadeSolid
+                                color: pageFade.fadeTo
+                            }
+                        }
+                    }
+
                     NowPlayingBar {
                         id: bottomBar
                         // the page's height reads this: visible also follows the hidden parent
-                        readonly property bool shown: window.appShown && !window.sidePanel && PlayerService.current !== null
+                        readonly property bool placed: window.appShown && !window.sidePanel && PlayerService.current !== null
+                        readonly property bool shown: placed && !(window.floatingBar && window.sheetOpen)
                         property real barReveal: shown ? 1 : 0
+                        // the page keeps its end clear of the player's place while a sheet has the player out of the way
+                        property real placeReveal: placed ? 1 : 0
+                        enabled: shown
                         // the space under the bar; the pill floats that far over the content pane's bottom
                         readonly property real gap: floating ? Theme.windowInset + PlayerMetrics.floatingMargin : Theme.windowInset
                         // how far the shown bar reaches up from the window's bottom
@@ -1023,6 +1053,11 @@ DFloatingWindow {
                         compact: window.compact
 
                         Behavior on barReveal {
+                            enabled: Theme.animationsEnabled
+                            PanelMotion {}
+                        }
+
+                        Behavior on placeReveal {
                             enabled: Theme.animationsEnabled
                             PanelMotion {}
                         }

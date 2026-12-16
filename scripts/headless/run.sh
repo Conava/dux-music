@@ -524,6 +524,9 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function focused(): string {
             return String(frameProbe.window()?.activeFocusItem ?? "");
         }
+        function focusObject(): string {
+            return frameProbe.window()?.activeFocusItem?.objectName ?? "";
+        }
         function focusSearch(): void {
             Router.pageSearch.forceActiveFocus();
         }
@@ -1660,14 +1663,9 @@ cat >>"$W/tree/shell.qml" <<'Q'
             title.options.adaptive = adaptive;
             UiConfig.setSurface("bar", surface);
         }
-        function paneLook(look: string): void {
-            UiConfig.setNowPlaying({
-                paneLook: look
-            });
-        }
         function coverShape(id: string, shape: string): void {
             const surface = JSON.parse(JSON.stringify(UiConfig.surface(id)));
-            surface.zones.cover.find(i => i.type === "cover").options.shape = shape;
+            (surface.zones.cover ?? surface.zones.left).find(i => i.type === "cover").options.shape = shape;
             UiConfig.setSurface(id, surface);
         }
         function artColorMode(mode: string): void {

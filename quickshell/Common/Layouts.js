@@ -6,6 +6,8 @@
 // goes through clean first.
 
 const version = 2;
+// set once migrateLooks has turned the old player looks into the current ones
+const looksFormat = 1;
 const maxZone = 32;
 const maxList = 200;
 const maxOverrides = 2000;
@@ -16,10 +18,8 @@ const keyPattern = /^[A-Za-z-]{1,32}(:.{1,256})?$/;
 const placements = ["auto", "keep", "overflow"];
 const starts = ["bar", "side", "full"];
 const styles = ["bento", "m3e"];
-const playerLooks = ["card", "attached", "floating"];
+const playerLooks = ["floating", "card", "attached"];
 const backgrounds = ["plain", "blur"];
-const paneLooks = ["player", "card", "attached"];
-const paneTypes = ["cover", "lyrics", "queue"];
 
 const groups = dict({
     "trackInfo": ["cover", "title", "artists", "album", "text", "lyricLine", "libraryBadge", "playingFrom", "castTarget"],
@@ -53,16 +53,17 @@ const aboveSeek = zone("seekAbove", "line", true);
 const belowSeek = zone("seekBelow", "line", true);
 
 // In the order they show. kind: "row" | "line" (a row of its own, the width of the surface) | "column" | "seek"
-// (the seekbar line, a row) | "cover" | "panes" | "shelves"
+// (the seekbar line, a row) | "cover" | "shelves"
 const surfaceZones = dict({
     "bar": [zone("across", "line", true), zone("left", "row"), aboveSeek, zone("seek", "seek"), belowSeek, zone("controls", "row"), zone("right", "row", true)],
-    "side": [zone("panes", "panes"), zone("cover", "cover"), zone("title", "column"), aboveSeek, zone("seek", "seek"), belowSeek, zone("controls", "row", true), zone("top", "row", true), zone("bottom", "row", true)],
+    "side": [zone("cover", "cover"), zone("title", "column"), aboveSeek, zone("seek", "seek"), belowSeek, zone("controls", "row", true), zone("top", "row", true), zone("bottom", "row", true)],
     "fullBento": [zone("cover", "cover"), zone("header", "row"), zone("title", "column"), zone("top", "row", true), aboveSeek, zone("seek", "seek"), belowSeek, zone("controls", "row", true), zone("bottom", "row", true)],
     "fullM3e": [zone("header", "row"), zone("buttons", "row", true), zone("cover", "cover"), zone("title", "column"), aboveSeek, zone("seek", "seek"), belowSeek, zone("controls", "row", true), zone("end", "row", true)],
     "home": [zone("shelves", "shelves")]
 });
-const surfaceIds = ["bar", "side", "fullBento", "fullM3e", "home"];
-const nowPlayingSurfaces = ["bar", "side", "fullBento", "fullM3e"];
+const surfaceIds = ["bar", "fullBento", "fullM3e", "home"];
+// the side panel has no layout of its own: it is read from the bar
+const nowPlayingSurfaces = ["bar", "fullBento", "fullM3e"];
 // the order the side panel reads the bar in, which decides the order of what it takes from it
 const barReadOrder = ["across", "left", "controls", "seekAbove", "seek", "seekBelow", "right"];
 
@@ -436,8 +437,6 @@ function typesFor(id, zoneId) {
     switch (kind) {
     case "":
         return [];
-    case "panes":
-        return paneTypes;
     case "cover":
         return ["cover"];
     case "shelves":
@@ -508,6 +507,18 @@ function optionSchema(id, type, zoneId) {
             }
         });
     }
+    // the player's cover: the shape and turn its Playing tab at the side uses
+    if (type === "cover" && id === "bar")
+        return {
+            "shape": {
+                "values": artShapes,
+                "default": "rounded"
+            },
+            "rotate": {
+                "values": [true, false],
+                "default": true
+            }
+        };
     if (type === "cover" && zoneId !== "cover")
         return {};
     if (type === "cover" && (id === "fullBento" || id === "fullM3e"))
@@ -607,7 +618,7 @@ function optionSchema(id, type, zoneId) {
 function single(id, zoneId, type) {
     if (itemCatalog[id])
         return zoneId === "trailing" ? type !== "spacer" : type !== "divider";
-    return zoneId === "panes" || zoneId === "sections";
+    return zoneId === "sections";
 }
 
 // whether an element of type can move into zoneId, which holds list
@@ -653,9 +664,7 @@ function defaultSurface(id) {
         };
     case "side":
         return {
-            "panesFollowBar": true,
             "zones": {
-                "panes": [],
                 "cover": insts(["cover"]),
                 "title": insts([heartTitle(), "artists", "album", hiddenInst("libraryBadge")]),
                 "seekAbove": [],
@@ -810,8 +819,6 @@ function cleanSurface(id, stored) {
     };
     for (const z of zones)
         out.zones[z.id] = cleanZone(id, z.id, storedZones[z.id], seen) ?? cleanZone(id, z.id, defaults[z.id], seen);
-    if (id === "side")
-        out.panesFollowBar = given.panesFollowBar !== false;
     // unset, the style decides
     if (typeof given.centerTitle === "boolean")
         out.centerTitle = given.centerTitle;
@@ -856,13 +863,9 @@ function cleanItem(type, stored) {
 
 function cleanNowPlaying(stored) {
     const given = isObject(stored) ? stored : {};
-    const style = styles.indexOf(given.style) >= 0 ? given.style : "bento";
     return {
-        "style": style,
-        "barStyle": styles.indexOf(given.barStyle) >= 0 ? given.barStyle : style,
-        "sideStyle": styles.indexOf(given.sideStyle) >= 0 ? given.sideStyle : style,
-        "playerLook": playerLooks.indexOf(given.playerLook) >= 0 ? given.playerLook : "card",
-        "paneLook": paneLooks.indexOf(given.paneLook) >= 0 ? given.paneLook : "player",
+        "style": styles.indexOf(given.style) >= 0 ? given.style : "bento",
+        "playerLook": playerLooks.indexOf(given.playerLook) >= 0 ? given.playerLook : "floating",
         "background": backgrounds.indexOf(given.background) >= 0 ? given.background : "plain"
     };
 }
@@ -1243,44 +1246,44 @@ function cleanLists(stored) {
 
 // Effective layout
 
-function sidePanes(bar, side) {
-    if (!side.panesFollowBar) {
-        const panes = side.zones.panes.filter(i => !i.hidden && paneTypes.indexOf(i.type) >= 0).map(i => i.type);
-        return panes.length > 0 ? panes : ["cover"];
-    }
-    // the bar never takes a pane away: one whose button the bar doesn't show goes last
+// The side panel's tabs: the cover, then lyrics and queue in the order the bar shows their buttons. The bar never
+// takes a pane away: one whose button the bar doesn't show goes last.
+function sidePanes(bar) {
     const shown = barReadOrder.reduce((all, z) => all.concat(bar.zones[z].filter(i => !i.hidden).map(i => i.type)), []);
     const at = type => shown.indexOf(type) < 0 ? shown.length : shown.indexOf(type);
     return ["cover"].concat(at("lyrics") <= at("queue") ? ["lyrics", "queue"] : ["queue", "lyrics"]);
 }
 
-// The side panel's zones that follow the bar while panesFollowBar is on; the seek line stays its own
-function sideFollowedZones() {
-    return ["title", "top", "controls", "bottom"];
-}
-
-// What the side panel takes from the bar while it follows: the track info (not the cover: the panel has a cover
-// pane), the transport, and the buttons, window buttons at the bottom. Lyrics and queue are the panel's tabs, and
-// the bar's spacers mean nothing in a column. Order, hidden state and placement come with them; the device chip
-// goes to the far end of its row, and the transport is one row in its usual order, as the bar may split it. The
-// bar's lines above and below the seekbar stay lines, in a line the panel has no content of its own for.
-function sideFromBar(bar, side) {
-    const lines = ["seekAbove", "seekBelow"];
-    const line = z => side.zones[z].length > 0 ? side.zones[z] : bar.zones[z].filter(i => isKnownType(i.type) && i.type !== "lyrics" && i.type !== "queue").map(i => copy(i));
-    const all = barReadOrder.filter(z => lines.indexOf(z) < 0).reduce((list, z) => list.concat(bar.zones[z]), []).filter(i => isKnownType(i.type));
+// What the side panel takes from the bar: the track info (not the cover: the panel has a cover pane), the
+// transport, and the buttons, window buttons at the bottom. Lyrics and queue are the panel's tabs, and the bar's
+// spacers mean nothing in a column. Order, hidden state and placement come with them; the device chip goes to the
+// far end of its row, and the transport is one row in its usual order, as the bar may split it. The bar's lines
+// above and below the seekbar stay lines, minus the buttons that open the panel's own tabs. The seek row is the
+// player's too: what it hides the panel hides. Its cover has the player cover's shape.
+function sideFromBar(bar) {
+    const line = z => bar.zones[z].filter(i => isKnownType(i.type) && i.type !== "lyrics" && i.type !== "queue").map(i => copy(i));
+    const all = barReadOrder.filter(z => z !== "seekAbove" && z !== "seekBelow").reduce((list, z) => list.concat(bar.zones[z]), []).filter(i => isKnownType(i.type));
     const of = (types, skip) => all.filter(i => types.indexOf(i.type) >= 0 && skip.indexOf(i.type) < 0).map(i => copy(i));
     const buttons = of(groups.buttons.concat(groups.actions), ["lyrics", "queue"]);
     const windowButtons = ["dock", "expand"];
+    const cover = all.find(i => i.type === "cover");
     const top = buttons.filter(i => windowButtons.indexOf(i.type) < 0);
     const device = top.filter(i => i.type === "device");
-    return {
+    const out = {
         "title": of(groups.trackInfo, ["cover"]),
         "seekAbove": line("seekAbove"),
         "seekBelow": line("seekBelow"),
+        "seek": of(groups.seek, []),
         "top": device.length === 0 ? top : top.filter(i => i.type !== "device").concat([fillSpacer()], device),
         "controls": of(groups.transport, []).sort((a, b) => groups.transport.indexOf(a.type) - groups.transport.indexOf(b.type)),
         "bottom": buttons.filter(i => windowButtons.indexOf(i.type) >= 0)
     };
+    // the Playing tab keeps its cover even when the player hides its own; the shape comes from the player's
+    if (cover !== undefined)
+        out.cover = [Object.assign(copy(cover), {
+                "hidden": false
+            })];
+    return out;
 }
 
 function effective(stored) {
@@ -1299,9 +1302,9 @@ function effective(stored) {
         out.surfaces[id] = cleanSurface(id, surfaces[id]);
     for (const type of itemTypes)
         out.items[type] = cleanItem(type, items[type]);
-    if (out.surfaces.side.panesFollowBar)
-        Object.assign(out.surfaces.side.zones, sideFromBar(out.surfaces.bar, out.surfaces.side));
-    out.sidePanes = sidePanes(out.surfaces.bar, out.surfaces.side);
+    out.surfaces.side = cleanSurface("side", null);
+    Object.assign(out.surfaces.side.zones, sideFromBar(out.surfaces.bar));
+    out.sidePanes = sidePanes(out.surfaces.bar);
     return out;
 }
 
@@ -1335,7 +1338,7 @@ function problems(eff, id) {
     const out = [];
     const surface = eff.surfaces[id];
     if (surface && nowPlayingSurfaces.indexOf(id) >= 0) {
-        const shown = visibleTypes(surface, Object.keys(surface.zones).filter(z => z !== "panes"));
+        const shown = visibleTypes(surface, Object.keys(surface.zones));
         if (shown.indexOf("playPause") < 0)
             out.push("noPlayPause");
         if (id === "bar" && !["cover", "title", "expand"].some(t => shown.indexOf(t) >= 0))
@@ -1445,20 +1448,15 @@ function child(obj, key) {
 }
 
 function setSurface(stored, id, value) {
-    if (!surfaceZones[id])
+    if (nowPlayingSurfaces.indexOf(id) < 0 && id !== "home")
         return base(stored);
     const out = base(stored);
     const surfaces = child(out, "surfaces");
     const before = effective(stored);
     const given = isObject(value) ? copy(value) : {};
     given.zones = isObject(given.zones) ? given.zones : {};
-    if (id === "side" && typeof given.panesFollowBar !== "boolean")
-        given.panesFollowBar = before.surfaces.side.panesFollowBar;
     if (typeof given.centerTitle !== "boolean" && typeof before.surfaces[id].centerTitle === "boolean")
         given.centerTitle = before.surfaces[id].centerTitle;
-    // turning "Follow the bottom bar" off starts the panes from what the panel showed
-    if (id === "side" && before.surfaces.side.panesFollowBar && given.panesFollowBar === false && !(Array.isArray(given.zones.panes) && given.zones.panes.length > 0))
-        given.zones.panes = before.sidePanes.map(t => inst(t));
     const next = cleanSurface(id, given);
     const old = isObject(surfaces[id]) && isObject(surfaces[id].zones) ? surfaces[id].zones : {};
     next.zones = Object.assign({}, old, next.zones);
@@ -1566,7 +1564,11 @@ function resetKindDefault(stored, kind) {
 
 // everything back to the defaults except the saved views
 function resetAll(stored) {
-    return setList({}, "savedViews", isObject(stored) ? stored.savedViews : []);
+    const out = setList({}, "savedViews", isObject(stored) ? stored.savedViews : []);
+    // a reset player look is Floating, not something to migrate again
+    if (isObject(stored) && stored.looksFormat >= looksFormat)
+        out.looksFormat = looksFormat;
+    return out;
 }
 
 // drops the kind's default and every page change of that kind
@@ -1591,10 +1593,7 @@ function setNowPlaying(stored, patch) {
     const next = isObject(out.nowPlaying) ? out.nowPlaying : {};
     const allowed = {
         "style": styles,
-        "barStyle": styles,
-        "sideStyle": styles,
         "playerLook": playerLooks,
-        "paneLook": paneLooks,
         "background": backgrounds
     };
     for (const key of Object.keys(allowed)) {
@@ -1621,6 +1620,8 @@ function sanitize(stored) {
     const out = {
         "version": version
     };
+    if (given.looksFormat >= looksFormat)
+        out.looksFormat = looksFormat;
     if (isObject(given.nowPlaying))
         out.nowPlaying = cleanNowPlaying(given.nowPlaying);
     if (isObject(given.surfaces)) {
@@ -1646,8 +1647,9 @@ function sanitize(stored) {
     return out;
 }
 
-// {problem: "", layout} or {problem: "tooLarge" | "notJson" | "notLayout"}
-function parseImport(text) {
+// {problem: "", layout} or {problem: "tooLarge" | "notJson" | "notLayout"}. prepare(raw) may bring the parsed file up to
+// date (migrations that need the app's state) before it is cleaned.
+function parseImport(text, prepare) {
     if (typeof text !== "string" || text.length > 1048576)
         return {
             "problem": "tooLarge"
@@ -1666,7 +1668,7 @@ function parseImport(text) {
         };
     return {
         "problem": "",
-        "layout": sanitize(raw)
+        "layout": sanitize(typeof prepare === "function" ? prepare(raw) : raw)
     };
 }
 
@@ -1938,4 +1940,136 @@ function migrate(raw) {
     return Object.assign(out, isObject(old.layout) ? copy(old.layout) : {}, {
         "version": version
     });
+}
+
+
+// Player looks
+
+// whether the bar was arranged for a card: its elements or its style differ from the defaults
+function barChanged(stored) {
+    const np = isObject(stored.nowPlaying) ? stored.nowPlaying : {};
+    const style = styles.indexOf(np.barStyle) >= 0 ? np.barStyle : styles.indexOf(np.style) >= 0 ? np.style : "bento";
+    const bar = isObject(stored.surfaces) ? stored.surfaces.bar : null;
+    return style !== "bento" || isObject(bar) && JSON.stringify(cleanSurface("bar", bar)) !== JSON.stringify(cleanSurface("bar", null));
+}
+
+// A side panel layout of its own as the bar's elements: the cover and title column become the left, the panes
+// become the lyrics and queue buttons in their order, then the buttons. The bar's line across stays.
+function barFromSide(stored, rawSide) {
+    const own = cleanSurface("side", rawSide).zones;
+    const bar = cleanSurface("bar", stored.surfaces.bar).zones;
+    const rawPanes = isObject(rawSide.zones) && Array.isArray(rawSide.zones.panes) ? rawSide.zones.panes : [];
+    const panes = rawPanes.filter(p => isObject(p) && (p.type === "lyrics" || p.type === "queue")).map(p => inst(p.type, {
+            "hidden": p.hidden === true
+        }));
+    const buttons = own.top.concat(own.bottom).filter(i => groups.buttons.concat(groups.actions).indexOf(i.type) >= 0 && i.type !== "lyrics" && i.type !== "queue");
+    // what the side's seek row brings leaves the line across, or the side would show it twice
+    const brought = own.seek.concat(own.seekAbove, own.seekBelow).map(i => i.type);
+    return cleanSurface("bar", {
+        "zones": {
+            "across": bar.across.filter(i => groups.seek.indexOf(i.type) < 0 || brought.indexOf(i.type) < 0),
+            "left": own.cover.concat(own.title),
+            "seekAbove": own.seekAbove,
+            "seek": own.seek,
+            "seekBelow": own.seekBelow,
+            "controls": own.controls,
+            "right": panes.concat(buttons)
+        }
+    });
+}
+
+// An own side layout's cover shape or turn goes to the player's cover when that one was never changed
+function carryCover(out, side) {
+    const own = isObject(side.zones) && Array.isArray(side.zones.cover) ? side.zones.cover.find(i => isObject(i) && i.type === "cover") : null;
+    const options = cleanOptions(optionSchema("bar", "cover", "left"), isObject(own) ? own.options : {});
+    if (options.shape === "rounded" && options.rotate === true)
+        return;
+    const bar = cleanSurface("bar", out.surfaces.bar);
+    const cover = bar.zones.left.concat(bar.zones.right, bar.zones.controls, bar.zones.seek).find(i => i.type === "cover");
+    if (!cover || cover.options.shape !== "rounded" || cover.options.rotate !== true)
+        return;
+    cover.options = options;
+    out.surfaces.bar = bar;
+}
+
+// The seek row of a side that followed the bar goes to the player's when that one was never changed
+function carrySeek(out, side) {
+    const own = cleanSurface("side", side).zones.seek;
+    if (JSON.stringify(own.map(i => [i.type, i.hidden, i.options])) === JSON.stringify(cleanSurface("side", null).zones.seek.map(i => [i.type, i.hidden, i.options])))
+        return;
+    const bar = cleanSurface("bar", out.surfaces.bar);
+    if (JSON.stringify(bar.zones.seek.map(i => i.type)) !== JSON.stringify(defaultSurface("bar").zones.seek.map(i => i.type)) || bar.zones.seek.some(i => i.hidden))
+        return;
+    bar.zones.seek = own;
+    out.surfaces.bar = bar;
+}
+
+// A layout from before the looks were merged with the looks of this version, marked so it happens once. place:
+// "side" when the player is at the side now; a missing layout counts as an empty one.
+// - A picked look stays. Without one: Card when the player is at the side or the bar was arranged for a card,
+//   else Floating, written down so later edits don't change it.
+// - One style for the player and the full view: the full view's wins.
+// - The side panel's own layout becomes the player's when the player is at the side, else it is dropped.
+// A layout that carries the mark comes back as it is.
+function migrateLooks(stored, place) {
+    if (!isObject(stored) || stored.looksFormat >= looksFormat)
+        return stored;
+    const out = copy(stored);
+    out.version = version;
+    out.looksFormat = looksFormat;
+    const np = isObject(out.nowPlaying) ? out.nowPlaying : {};
+    if (playerLooks.indexOf(np.playerLook) < 0)
+        np.playerLook = place === "side" || barChanged(stored) ? "card" : "floating";
+    for (const key of ["barStyle", "sideStyle", "paneLook"])
+        delete np[key];
+    out.nowPlaying = np;
+    if (isObject(out.surfaces)) {
+        const side = out.surfaces.side;
+        if (place === "side" && isObject(side) && side.panesFollowBar === false)
+            out.surfaces.bar = barFromSide(stored, side);
+        else if (isObject(side)) {
+            carryCover(out, side);
+            if (side.panesFollowBar !== false)
+                carrySeek(out, side);
+        }
+        delete out.surfaces.side;
+        if (Object.keys(out.surfaces).length === 0)
+            delete out.surfaces;
+    }
+    return out;
+}
+
+// elements the floating player has no place for, wherever they are
+const floatingHidden = ["dock", "spacer", "divider", "libraryBadge", "castTarget", "text", "lyricLine", "playingFrom"];
+const floatingLines = ["across", "seekAbove", "seekBelow"];
+// the zones the floating player reads, in the order the buttons come
+const floatingRead = ["left", "controls", "seek", "right"];
+
+// What the floating player does with an element of a zone: "shown", "fills" (the seekbar is the player itself,
+// from any zone) or "none" (no place for it: Move to side, spacers and dividers, the track info lines beyond title,
+// artists and album, and everything but the seekbar in the lines above, below and across)
+function floatingUse(zoneId, type) {
+    if (type === "seekbar")
+        return "fills";
+    return floatingLines.indexOf(zoneId) >= 0 || floatingHidden.indexOf(type) >= 0 ? "none" : "shown";
+}
+
+// What the floating player draws from the player's surface, whichever zone an element sits in: the cover, the title
+// with the artists and the album, the times, whether the seekbar fills it, and the buttons (the others first, then
+// the transport) in reading order. Hidden and unknown elements are left out.
+function floatingParts(bar) {
+    const shown = z => (bar.zones[z] ?? []).filter(i => !i.hidden && isKnownType(i.type));
+    const rows = floatingRead.reduce((all, z) => all.concat(shown(z)), []);
+    const first = type => rows.find(i => i.type === type) ?? null;
+    const buttonTypes = groups.buttons.concat(groups.actions);
+    return {
+        "cover": first("cover"),
+        "title": first("title"),
+        "artists": first("artists") !== null,
+        "album": first("album") !== null,
+        "elapsed": first("elapsed") !== null,
+        "duration": first("duration") !== null,
+        "seekbar": rows.concat(floatingLines.reduce((all, z) => all.concat(shown(z)), [])).some(i => i.type === "seekbar"),
+        "buttons": rows.filter(i => buttonTypes.indexOf(i.type) >= 0 && floatingHidden.indexOf(i.type) < 0).concat(rows.filter(i => groups.transport.indexOf(i.type) >= 0))
+    };
 }

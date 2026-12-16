@@ -16,7 +16,7 @@ Item {
     readonly property var cover: zones.cover.find(i => i.type === "cover" && !i.hidden) ?? null
     readonly property var views: UiConfig.sidePanes
     readonly property bool hasSwitcher: views.length > 1
-    readonly property bool m3e: UiConfig.styleOf("side") === "m3e"
+    readonly property bool m3e: UiConfig.m3eStyle
     // what the lines above and below the seekbar may take; the panes keep the art's least height
     readonly property real lineSpare: height - (root.hasSwitcher ? switcher.height + Theme.spacingL : 0) - Theme.spacingM - content.anchors.bottomMargin - controls.anchors.margins - PlayerMetrics.mediaArtMinSize - [titleZone, seekZone, controlsZone, buttonsZone].reduce((sum, block) => sum + (block.populated ? block.height + controls.spacing : 0), -controls.spacing)
     readonly property var labels: ({
@@ -55,7 +55,7 @@ Item {
         model: [
             {
                 "id": "customize",
-                "text": I18n.tr("Customize side panel…", "now playing side panel context menu"),
+                "text": I18n.tr("Customize player…", "now playing player context menu"),
                 "icon": "tune"
             },
             {
@@ -66,7 +66,7 @@ Item {
         ]
         onTriggered: id => {
             if (id === "customize")
-                Router.customize("side");
+                Router.customize("bar");
             else
                 Router.toggleDock();
         }

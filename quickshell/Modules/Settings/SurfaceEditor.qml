@@ -6,8 +6,8 @@ import qs.Modules
 import qs.DCommon.Widgets
 import qs.Widgets
 
-// The editor of one now-playing surface: its zones of elements, the side panel's "Follow the bottom bar", its
-// problems, and an options dialog per element.
+// The editor of one now-playing surface: its zones of elements, its problems, and an options dialog per element.
+// The player's elements also set the side panel; with the Floating look the ones it can't show are marked.
 Item {
     id: root
 
@@ -26,7 +26,7 @@ Item {
         })
     readonly property var zoneMeta: UiConfig.zonesOf(surfaceId)
     readonly property var problems: UiConfig.problems(surfaceId)
-    readonly property bool following: surfaceId === "side" && (surface.panesFollowBar ?? false)
+    readonly property bool floatingPlayer: surfaceId === "bar" && UiConfig.floatingLook
     readonly property var target: findInstance(optionsId)
     // reads revision so a refused move rebuilds the rows
     readonly property var editorZones: revision >= 0 ? zoneMeta.map(z => zoneModel(z)) : []
@@ -68,6 +68,21 @@ Item {
         return parts.join(" · ");
     }
 
+    // what the Floating look does with an element of the player, as a line under its name
+    function floatingNote(zone, inst) {
+        if (UiConfig.floatingLook && inst.type === "dock" && surfaceId !== "bar")
+            return I18n.tr("Hidden with the floating player", "note under Move to side in a full view while the look is Floating");
+        if (!floatingPlayer)
+            return "";
+        switch (UiConfig.floatingUse(zone.id, inst.type)) {
+        case "none":
+            return I18n.tr("Not shown by the floating player", "note under a player element the floating look has no place for");
+        case "fills":
+            return I18n.tr("Shows the progress in the floating player", "note under the seekbar element of the player");
+        }
+        return "";
+    }
+
     function rowOf(zone, types, inst) {
         if (!UiConfig.isKnown(inst.type))
             return {
@@ -81,7 +96,7 @@ Item {
         return {
             "title": UiConfig.elementLabel(inst.type),
             "icon": UiConfig.elementIcon(inst.type),
-            "subtitle": summary(zone, entry, inst),
+            "subtitle": [floatingNote(zone, inst), summary(zone, entry, inst)].filter(t => t !== "").join(" · "),
             "hidden": inst.hidden,
             "hideable": inst.type !== "spacer",
             "hasOptions": hasOptions(zone, entry)
@@ -90,34 +105,18 @@ Item {
 
     // these draw the seek zone in a fixed arrangement, so only showing or hiding its parts means anything
     function fixedSeek(zoneId) {
-        return zoneId === "seek" && (surfaceId.startsWith("full") || surfaceId === "side" && UiConfig.styleOf("side") !== "m3e");
+        return zoneId === "seek" && surfaceId.startsWith("full");
     }
 
     function zoneModel(zone) {
-        if (zone.id === "panes" && following) {
-            const panes = UiConfig.sidePanes;
-            return {
-                "id": zone.id,
-                "label": zone.label,
-                "note": I18n.tr("Follows the bottom bar: %1", "side panel panes zone note, %1 lists the panes in order").arg(panes.map(p => UiConfig.elementLabel(p)).join(", ")),
-                "disabled": true,
-                "addable": false,
-                "rows": panes.map(p => ({
-                            "title": UiConfig.elementLabel(p),
-                            "icon": UiConfig.elementIcon(p),
-                            "removable": false
-                        }))
-            };
-        }
         const types = accepted(zone.id);
-        const followed = following && UiConfig.sideFollowedZones.indexOf(zone.id) >= 0;
         const fixed = fixedSeek(zone.id);
         return {
             "id": zone.id,
             "label": zone.label,
-            "note": followed ? I18n.tr("Follows the bottom bar", "side panel editor: a zone taken from the bar") : fixed ? I18n.tr("Placed by the style. They can be shown or hidden.", "layout editor note on the seekbar row") : "",
-            "disabled": followed,
-            "addable": !followed && !fixed,
+            "note": fixed ? I18n.tr("Placed by the style. They can be shown or hidden.", "layout editor note on the seekbar row") : "",
+            "disabled": false,
+            "addable": !fixed,
             "closed": fixed,
             // anything else in that row, from an older layout, can still leave it
             "rows": (surface.zones[zone.id] ?? []).map(inst => Object.assign(rowOf(zone, types, inst), fixed && ["elapsed", "seekbar", "duration"].indexOf(inst.type) >= 0 ? {
@@ -148,13 +147,10 @@ Item {
         return JSON.parse(JSON.stringify(surface.zones));
     }
 
-    function write(zones, follow) {
-        const value = {
+    function write(zones) {
+        UiConfig.setSurface(surfaceId, {
             "zones": zones
-        };
-        if (surfaceId === "side")
-            value.panesFollowBar = follow ?? surface.panesFollowBar;
-        UiConfig.setSurface(surfaceId, value);
+        });
     }
 
     function move(fromZone, fromIndex, toZone, toIndex) {
@@ -195,39 +191,23 @@ Item {
         if (!inst)
             return;
         const label = UiConfig.isKnown(inst.type) ? UiConfig.elementLabel(inst.type) : inst.type;
-        const follow = surface.panesFollowBar;
         const zones = zonesCopy();
         zones[zone].splice(index, 1);
         write(zones);
-        Router.offerUndo(I18n.tr("Removed %1", "toast after removing an element from a now-playing surface, %1 is the element").arg(label), () => write(before, follow));
+        Router.offerUndo(I18n.tr("Removed %1", "toast after removing an element from a now-playing surface, %1 is the element").arg(label), () => write(before));
     }
 
     function openPicker(zoneId) {
         const types = UiConfig.typesFor(surfaceId, zoneId);
-        if (zoneId === "panes") {
-            const present = (surface.zones.panes ?? []).map(i => i.type);
-            addSheet.sections = [
-                {
-                    "title": zoneInfo(zoneId)?.label ?? "",
-                    "items": types.map(t => ({
+        const groups = [["trackInfo", I18n.tr("Track info", "element picker group")], ["transport", I18n.tr("Playback", "element picker group: transport and seek")], ["buttons", I18n.tr("Buttons", "element picker group")], ["actions", I18n.tr("Track actions", "element picker group")], ["layout", I18n.tr("Layout", "element picker group: spacer and divider")]];
+        addSheet.sections = groups.map(g => ({
+                    "title": g[1],
+                    "items": types.filter(t => (t.group === "seek" ? "transport" : t.group) === g[0]).map(t => ({
                                 "label": t.label,
                                 "icon": t.icon,
-                                "value": t.type,
-                                "done": present.indexOf(t.type) >= 0
+                                "value": t.type
                             }))
-                }
-            ];
-        } else {
-            const groups = [["trackInfo", I18n.tr("Track info", "element picker group")], ["transport", I18n.tr("Playback", "element picker group: transport and seek")], ["buttons", I18n.tr("Buttons", "element picker group")], ["actions", I18n.tr("Track actions", "element picker group")], ["layout", I18n.tr("Layout", "element picker group: spacer and divider")]];
-            addSheet.sections = groups.map(g => ({
-                        "title": g[1],
-                        "items": types.filter(t => (t.group === "seek" ? "transport" : t.group) === g[0]).map(t => ({
-                                    "label": t.label,
-                                    "icon": t.icon,
-                                    "value": t.type
-                                }))
-                    }));
-        }
+                }));
         addSheet.zoneId = zoneId;
         addSheet.opened = true;
     }
@@ -281,14 +261,6 @@ Item {
             visible: root.surfaceId !== "bar"
 
             SettingsToggleRow {
-                visible: root.surfaceId === "side"
-                text: I18n.tr("Follow the bottom bar", "side panel editor setting")
-                description: I18n.tr("Uses the bar's title, controls and buttons. Tabs follow the button order.", "side panel editor setting description")
-                checked: root.following
-                onToggled: value => root.write(root.zonesCopy(), value)
-            }
-
-            SettingsToggleRow {
                 text: I18n.tr("Center title and artist", "now playing editor setting")
                 checked: UiConfig.titleCentered(root.surfaceId)
                 onToggled: value => UiConfig.setSurface(root.surfaceId, {
@@ -328,7 +300,6 @@ Item {
         id: addSheet
         property string zoneId: ""
         title: I18n.tr("Add element", "button under a zone in a layout editor")
-        doneFormat: I18n.tr("%1 (already in this zone)", "picker item that is already in the zone")
         onPicked: value => root.add(addSheet.zoneId, value)
     }
 

@@ -259,6 +259,8 @@ hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
 settle 1
 ui animationDuration "$SPEED"
 look dark bento
+# the legs that move the player to the side start from the Card look
+ui playerLook card
 go home
 dp play "$W/music/Feel Artist" >/dev/null
 sleep 2
@@ -285,16 +287,15 @@ leg_trackchange() {
             ;;
         bar) expand false ;;
         side) ui element dock bar ;;
-        floating)
-            ui element dock bar
-            ui playerLook floating
-            ;;
+        floating) ui playerLook floating ;;
         esac
         sleep 1
         timed "trackchange-$where-next" next
         timed "trackchange-$where-prev" prev
     done
+    # Floating is at the bottom only: Card brings the side back, a second Move puts it at the bottom
     ui playerLook card
+    ui element dock bar
     look dark bento
     expand true
     # three skips within 300 ms end on the third one's cover and title
@@ -719,8 +720,6 @@ leg_rail() {
 leg_floating() {
     ui playerLook floating
     go home
-    timed floating-dock dock
-    timed floating-undock dock
     timed floating-open expand true
     timed floating-close expand false
     slow floating "ui expand true" "ui expand false"

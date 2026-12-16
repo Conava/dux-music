@@ -53,7 +53,7 @@ Loader {
     readonly property bool groupStart: groupPosition === "start" || groupPosition === "only"
     readonly property bool groupEnd: groupPosition === "end" || groupPosition === "only"
     // the volume is a button showing the level (Bento's ring, M3E's fill); scroll changes it, a click opens the slider
-    readonly property Component volumeComponent: UiConfig.styleOf(context) === "m3e" || grouped ? volumeLevel : volumeRing
+    readonly property Component volumeComponent: UiConfig.m3eStyle || grouped ? volumeLevel : volumeRing
     readonly property real spacerSize: {
         switch (options.size ?? "m") {
         case "s":
@@ -521,7 +521,7 @@ Loader {
     Component {
         id: seekbar
         MediaSeekbar {
-            flat: UiConfig.styleOf(root.context) === "m3e"
+            flat: UiConfig.m3eStyle
             expressive: !flat
             thin: root.context !== "view"
         }

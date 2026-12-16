@@ -28,7 +28,7 @@ RowLayout {
         if (!fill)
             return 0;
         const shown = instances.filter(i => !i.hidden && shows(i.type, i.options));
-        const shares = shown.reduce((n, i) => n + (i.type === "playPause" ? PlayerMetrics.mediaPlayWidthRatio : 1), 0);
+        const shares = shown.reduce((n, i) => n + (i.type === "playPause" ? playRatio : 1), 0);
         return shares > 0 ? Math.floor((width - spacing * (shown.length - 1)) / shares) : 0;
     }
     // per element: the plain look for everything but the transport
@@ -43,6 +43,10 @@ RowLayout {
     property real room: -1
     // kept elements may move into the menu too, after the others, so the zone never outgrows its room
     property bool keepMoves: false
+    // the play button's width in buttons, for the transport look
+    property real playRatio: PlayerMetrics.mediaPlayWidthRatio
+    // which elements leave first for the menu, least important first
+    property var dropOrder: Overflow.dropOrder
     // a line of its own (NowPlayingLine): a lyric line fills it, and it takes no height with nothing to show
     property bool line: false
     // a line the surface has no height for
@@ -63,10 +67,10 @@ RowLayout {
                 "showing": shows(i.type, i.options),
                 // the lyric line gives way before anything moves
                 "width": i.type === "lyricLine" ? 0 : textTypes.indexOf(i.type) < 0 ? elementWidth(i) : PlayerMetrics.barInfoMinWidth
-            })), room, moreButton.implicitWidth, spacing, keepMoves).join(" ")
+            })), room, moreButton.implicitWidth, spacing, keepMoves, dropOrder).join(" ")
     readonly property var inMenu: overflowKeys === "" ? [] : shown.filter(i => overflowKeys.split(" ").indexOf(i.id) >= 0)
     // one entry per type; spacers and dividers just go
-    readonly property var menuTypes: inMenu.map(i => i.type).filter((t, n, all) => all.indexOf(t) === n && t !== "spacer" && t !== "divider")
+    readonly property var menuTypes: inMenu.map(i => i.type).filter((t, n, all) => all.indexOf(t) === n && t !== "spacer" && t !== "divider" && (t !== "dock" || !UiConfig.floatingLook))
     readonly property var inRow: inMenu.length === 0 ? shown : shown.filter(i => inMenu.indexOf(i) < 0)
     // a line: takes its whole width for what stretches
     readonly property bool spreads: line && inRow.some(i => i.type === "seekbar" || i.type === "lyricLine" || i.type === "spacer" && i.options?.size === "fill")
@@ -146,6 +150,8 @@ RowLayout {
             return UiConfig.templateText(options?.template ?? "", track, true) !== "";
         case "castTarget":
             return PlayerService.casting;
+        case "dock":
+            return !UiConfig.floatingLook;
         case "lyrics":
             return UiConfig.lyricsOn;
         case "lyricLine":
@@ -169,7 +175,7 @@ RowLayout {
         const button = buttonSize === "m" ? Theme.buttonHeightM : Theme.buttonHeightS;
         switch (inst.type) {
         case "volume":
-            return UiConfig.styleOf(context) === "m3e" ? button : Theme.buttonHeightXS + (Theme.outlineWidthFocused + Theme.dividerWidth + Theme.spacingXXS) * 2;
+            return UiConfig.m3eStyle ? button : Theme.buttonHeightXS + (Theme.outlineWidthFocused + Theme.dividerWidth + Theme.spacingXXS) * 2;
         case "rating":
             return Theme.buttonHeightXXS * 5;
         case "cover":
@@ -197,7 +203,7 @@ RowLayout {
         if (look === "group")
             return groupProbe.width;
         if (inst.type === "playPause")
-            return look === "transport" ? Math.round(button * PlayerMetrics.mediaPlayWidthRatio) : (buttonSize === "m" ? playProbeM : playProbeS).width;
+            return look === "transport" ? Math.round(button * playRatio) : (buttonSize === "m" ? playProbeM : playProbeS).width;
         return button;
     }
 
@@ -331,7 +337,7 @@ RowLayout {
         // the line over or under the seekbar, and a title block, sit by a title already: an empty lyric stays empty
         lyricFallback: !root.line && !(root.column && root.shown.some(i => i.type === "title"))
         lyricBlank: root.lyricBlank(options)
-        weight: elementId === "playPause" ? PlayerMetrics.mediaPlayWidthRatio : 1
+        weight: elementId === "playPause" ? root.playRatio : 1
         shown: root.shows(elementId, options)
         rowWidth: root.width
     }

@@ -1061,10 +1061,10 @@ Singleton {
             }) : e));
     }
 
-    // Now playing: surfaces (bar, side, fullBento, fullM3e, home) of zones of element instances, and the media
-    // types' row and menu actions (track, album, artist, playlist, genre, queue)
+    // Now playing: surfaces (bar, fullBento, fullM3e, home) of zones of element instances, and the media
+    // types' row and menu actions (track, album, artist, playlist, genre, queue). The side panel reads the bar.
 
-    // {style, barStyle, sideStyle, playerLook, paneLook, background}
+    // {style, playerLook, background}
     readonly property var nowPlaying: effective.nowPlaying
     readonly property var playerStyles: ["bento", "m3e"]
     // the pane the full view opens with: "lyrics" | "queue" | "" (the cover alone)
@@ -1075,18 +1075,24 @@ Singleton {
     readonly property bool lyricsOn: SettingsService.settings.lyrics !== false
     // the side panel's tabs: "cover" | "lyrics" | "queue", in order
     readonly property var sidePanes: effective.sidePanes.filter(p => lyricsOn || p !== "lyrics")
-    // the side panel's zones taken from the bar while it follows the bar
-    readonly property var sideFollowedZones: Layouts.sideFollowedZones()
 
     readonly property bool attachedLook: nowPlaying.playerLook === "attached"
     readonly property bool floatingLook: nowPlaying.playerLook === "floating"
     readonly property bool fullBackgroundBlur: nowPlaying.background === "blur"
-    // lyrics and queue, in the side panel and beside the full view
-    readonly property bool attachedPanes: nowPlaying.paneLook === "player" ? attachedLook : nowPlaying.paneLook === "attached"
+    // lyrics and queue, in the side panel and beside the full view, take the player's look
+    readonly property bool attachedPanes: attachedLook
+    readonly property bool m3eStyle: nowPlaying.style === "m3e"
 
-    // context: "bar", "side" or the full "view"
-    function styleOf(context) {
-        return context === "bar" ? nowPlaying.barStyle : context === "side" ? nowPlaying.sideStyle : nowPlaying.style;
+    // what the floating player draws from the player's zones, wherever its elements sit
+    function floatingParts(zones) {
+        return Layouts.floatingParts({
+            "zones": zones
+        });
+    }
+
+    // "shown" | "fills" | "none": what the floating player does with an element of a zone of the player
+    function floatingUse(zone, type) {
+        return Layouts.floatingUse(zone, type);
     }
 
     function setNowPlaying(patch) {
@@ -1098,7 +1104,7 @@ Singleton {
     }
 
     function titleCentered(id) {
-        return surface(id)?.centerTitle ?? (id === "fullBento" || id === "side" && styleOf("side") !== "m3e");
+        return surface(id)?.centerTitle ?? (id === "fullBento" || id === "side" && !m3eStyle);
     }
 
     // the looks a Home shelf of this type offers
@@ -1147,6 +1153,11 @@ Singleton {
                 }));
     }
 
+    // the player's cover shape and turn only act on the Playing tab of a side panel with the Card look
+    function coverOnlyAtSide(id, type) {
+        return id === "bar" && type === "cover" && !(nowPlaying.playerLook === "card" && SettingsData.savedDock === "side");
+    }
+
     // what the picker offers for a zone; options: {key: {values: [..] | null (short text), default?}}
     function typesFor(id, zone) {
         const forItem = Layouts.isItemType(id);
@@ -1155,7 +1166,7 @@ Singleton {
                     "label": forItem ? actionLabel(id, type) : id === "home" ? shelfSourceLabel(type) : elementLabel(type),
                     "icon": forItem ? actionIcon(id, type) : elementIcon(type),
                     "group": forItem ? "" : Layouts.groupOf(type),
-                    "options": Layouts.optionSchema(id, type, zone)
+                    "options": coverOnlyAtSide(id, type) ? ({}) : Layouts.optionSchema(id, type, zone)
                 }));
     }
 
@@ -1194,7 +1205,7 @@ Singleton {
 
     // "" when imported, else why not
     function importLayout(text) {
-        const result = Layouts.parseImport(text);
+        const result = Layouts.parseImport(text, raw => Layouts.migrateLooks(raw, SettingsData.savedDock));
         switch (result.problem) {
         case "":
             // a file without navigation or saved views keeps the local ones
@@ -1230,8 +1241,6 @@ Singleton {
             return I18n.tr("Top row", "now playing zone");
         case "bottom":
             return id === "fullBento" ? I18n.tr("Button group", "now playing zone") : I18n.tr("Bottom row", "now playing zone");
-        case "panes":
-            return I18n.tr("Panes", "now playing zone: the side panel's tabs");
         case "title":
             return I18n.tr("Title", "now playing zone");
         case "cover":

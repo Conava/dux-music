@@ -217,6 +217,8 @@ settle 1.5
 clicknamed "Jump to L"
 settle 1.5
 expect "a letter click on the Tracks page puts its first track at the top" "$(ask topItem | cut -c1)" "L"
+# the checks on the bar read a bar under the list, which the floating look doesn't have
+ui playerLook card
 # ---- Dragging the letter index: the list follows the pointer through letters and dots, past both ends and beside the
 # bar, the wheel over the bar scrolls like the wheel over the list, and nothing stays held
 go tracks
@@ -322,6 +324,7 @@ over_bar=$(python3 -I -c 'import sys; print(round(float(sys.argv[2]) - float(sys
 fact "wheel over the list moved $over_list, over the bar $over_bar"
 check "the wheel over the bar scrolls the list ($over_bar)" fgt "$over_bar" 0
 expect "the wheel over the bar scrolls as far as over the list" "$over_bar" "$over_list"
+ui playerLook floating
 pointer m 5 5
 resize 1600 1000
 

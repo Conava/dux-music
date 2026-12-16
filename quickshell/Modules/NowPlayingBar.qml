@@ -11,18 +11,17 @@ import qs.Widgets
 // The now-playing bar: the user's elements in left, center (the seekbar line, with a line above and below it in use,
 // over the transport) and right zones. When the width runs short the track info and the seekbar shrink first, then
 // right-zone elements move into its ⋮ menu (Overflow.js). Narrow windows keep the left zone and the core transport.
-// Floating, it is the pill of FloatingPlayer instead, and the zones aren't built.
+// Floating, it is FloatingPlayer instead, which reads the same elements, and the zones aren't built.
 Rectangle {
     id: root
 
     property bool compact: false
-    // the window's bar follows the Floating look; Settings' preview always shows the bar
     property bool floating: false
     // the arrangement to show; Settings passes a draft for its live preview
     property var zones: UiConfig.surface("bar").zones
     readonly property var artScheme: ArtColors.nowPlaying
     readonly property bool attached: UiConfig.attachedLook
-    readonly property string transportLook: UiConfig.styleOf("bar") === "m3e" ? "m3e" : "transport"
+    readonly property string transportLook: UiConfig.m3eStyle ? "m3e" : "transport"
 
     implicitHeight: floating ? PlayerMetrics.floatingHeight : Math.max(PlayerMetrics.barHeight, content.implicitHeight + Theme.spacingS * 2)
     // attached: no card, the bar sits on the window surface like the navigation rail
@@ -72,11 +71,11 @@ Rectangle {
 
     DMenu {
         id: barMenu
-        // the pill shows no layout to customize
+        // the floating player stays at the bottom
         model: [
             {
                 "id": "customize",
-                "text": I18n.tr("Customize bar…", "now playing bar context menu"),
+                "text": I18n.tr("Customize player…", "now playing player context menu"),
                 "icon": "tune"
             },
             {
@@ -84,7 +83,7 @@ Rectangle {
                 "text": I18n.tr("Move to sidebar", "button moving now playing from the bottom bar into the sidebar"),
                 "icon": "right_panel_open"
             }
-        ].filter(entry => !root.floating || entry.id === "dock")
+        ].filter(entry => !root.floating || entry.id !== "dock")
         onTriggered: id => {
             if (id === "customize")
                 Router.customize("bar");
@@ -103,7 +102,9 @@ Rectangle {
 
     Component {
         id: floatingContent
-        FloatingPlayer {}
+        FloatingPlayer {
+            zones: root.zones
+        }
     }
 
     Component {

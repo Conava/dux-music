@@ -170,6 +170,17 @@ Singleton {
         return JSON.stringify(Object.assign({}, extra, props), null, 4);
     }
 
+    // A layout from before the player looks were merged gets the new ones. It needs the saved place from the state
+    // file, so it runs when both files have been read; the layout's mark keeps it to once.
+    function migrateLooks() {
+        if (!settingsFile._loaded || !stateFile._loaded)
+            return;
+        const stored = JSON.parse(JSON.stringify(root.layout ?? {}));
+        const next = Layouts.migrateLooks(stored, root.savedDock);
+        if (next !== stored)
+            root.layout = next;
+    }
+
     Component.onDestruction: flush()
 
     Timer {
@@ -203,12 +214,14 @@ Singleton {
             _known = text();
             _loaded = true;
             root.migrate();
+            root.migrateLooks();
         }
         // an existing file that won't load stays untouched: writing would replace it with the defaults
         onLoadFailed: error => {
             _loaded = error === FileViewError.FileNotFound;
             if (!_loaded)
                 console.warn("settings file won't load, not saving over it:", FileViewError.toString(error));
+            root.migrateLooks();
         }
         // Our own writes arrive here too, some of them twice. Passing through an empty path makes the adapter read
         // the file even when it went back to what this view read last, which reload() would skip.
@@ -304,8 +317,14 @@ Singleton {
 
         property bool _loaded: false
 
-        onLoaded: _loaded = true
-        onLoadFailed: _loaded = true
+        onLoaded: {
+            _loaded = true;
+            root.migrateLooks();
+        }
+        onLoadFailed: {
+            _loaded = true;
+            root.migrateLooks();
+        }
         onSaveFailed: error => console.warn("window state couldn't be saved:", FileViewError.toString(error))
         onAdapterUpdated: {
             if (_loaded)

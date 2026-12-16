@@ -5,8 +5,12 @@
 // least important first; a type not listed (track info, the seek line, the cover, play/pause) never moves
 const dropOrder = ["spacer", "divider", "details", "goToArtist", "goToAlbum", "addToPlaylist", "dock", "expand", "speed", "sleep", "rating", "favorite", "lyrics", "queue", "device", "volume", "shuffle", "repeat", "previous", "next"];
 
-function rank(type) {
-    return dropOrder.indexOf(type);
+// the floating player's: shuffle and repeat only show when all fits, the heart and previous go on narrow windows,
+// then next; play never moves
+const floatingDropOrder = ["spacer", "divider", "shuffle", "repeat", "details", "goToArtist", "goToAlbum", "speed", "sleep", "device", "addToPlaylist", "rating", "expand", "volume", "queue", "lyrics", "favorite", "previous", "next"];
+
+function rank(type, order = dropOrder) {
+    return order.indexOf(type);
 }
 
 // track info with nothing to show (stack set, showing false) takes no room
@@ -18,17 +22,17 @@ function counted(items) {
 // is one block, the width of its first member. Returns the keys that go into the menu: "overflow" always, "auto"
 // least important first (the later of two equals first) until the rest fits beside the ⋮ button, "keep" never,
 // unless keepMoves: then kept items go too, after the "auto" ones.
-function overflow(all, room, buttonWidth, spacing, keepMoves) {
+function overflow(all, room, buttonWidth, spacing, keepMoves, order = dropOrder) {
     const items = counted(all).map((i, n, list) => i.stack && list[n - 1]?.stack ? Object.assign({}, i, {
             "width": 0
         }) : i);
-    const movable = items.filter(i => rank(i.type) >= 0);
+    const movable = items.filter(i => rank(i.type, order) >= 0);
     const out = movable.filter(i => i.placement === "overflow");
     const need = list => list.reduce((sum, i) => sum + i.width + spacing, 0);
     let rest = items.filter(i => out.indexOf(i) < 0);
     const fits = () => need(rest) + (out.length > 0 ? buttonWidth + spacing : 0) <= room;
     if (room >= 0 && !fits()) {
-        const ranked = movable.filter(i => (keepMoves || i.placement !== "keep") && out.indexOf(i) < 0).sort((a, b) => (a.placement === "keep") - (b.placement === "keep") || rank(a.type) - rank(b.type) || items.indexOf(b) - items.indexOf(a));
+        const ranked = movable.filter(i => (keepMoves || i.placement !== "keep") && out.indexOf(i) < 0).sort((a, b) => (a.placement === "keep") - (b.placement === "keep") || rank(a.type, order) - rank(b.type, order) || items.indexOf(b) - items.indexOf(a));
         while (ranked.length > 0 && need(rest) + buttonWidth + spacing > room) {
             const next = ranked.shift();
             out.push(next);

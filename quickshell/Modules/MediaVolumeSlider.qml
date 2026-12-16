@@ -10,7 +10,7 @@ DSlider {
 
     readonly property real volume: PlayerService.volume
     readonly property bool muted: PlayerService.muted || volume === 0
-    readonly property bool tonal: UiConfig.nowPlaying.style === "m3e"
+    readonly property bool tonal: UiConfig.m3eStyle
     property string accessibleName: I18n.tr("Volume", "audio volume: settings section, slider")
 
     size: "s"
