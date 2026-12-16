@@ -25,10 +25,15 @@ for kind in config data state cache; do
     esac
     mkdir -p "$root/$kind"
     for entry in "$real"/*; do
-        [ "${entry##*/}" = dmusic ] || ln -s "$entry" "$root/$kind/"
+        # dplayer is the player's old name: the app would take a link to it for data to move over, and use the real files (legacy)
+        case ${entry##*/} in
+        dmusic | dplayer) ;; # legacy
+        *) ln -s "$entry" "$root/$kind/" ;;
+        esac
     done
 done
 real_data=${XDG_DATA_HOME:-$HOME/.local/share}/dmusic
+[ -d "$real_data" ] || real_data=${real_data%/*}/dplayer # legacy
 mkdir -p "$root/data/dmusic"
 if [ -n "$libraries" ]; then
     for f in "$real_data"/library.db "$real_data"/library.db-wal "$real_data"/library.db-shm; do
