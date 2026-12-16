@@ -12,6 +12,8 @@ DActionButton {
     // "track" | "album" | "artist"
     property string kind: "track"
     property var item: null
+    // a settings preview: the heart looks live and changes nothing
+    property bool preview: false
     // a track's heart follows marks events even when the row holds an older copy
     readonly property bool favorite: (kind === "track" ? CatalogService.withMarks(item) : kind === "artist" ? CatalogService.withArtistMarks(item) : CatalogService.withAlbumMarks(item))?.favorite === true
     readonly property bool synced: item?.library !== undefined && PlayerService.isRemote(item.library)
@@ -45,6 +47,8 @@ DActionButton {
     Accessible.checked: favorite
     Accessible.description: blocker
     onClicked: {
+        if (preview)
+            return;
         if (blocker !== "") {
             PlayerService.notice(blocker);
             return;

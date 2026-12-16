@@ -11,6 +11,7 @@ Inside Dux Shell it takes the shell's colors, corners and motion to feel right a
 - Server libraries that work offline: the catalog stays on the device, and Keep on this device (by hand or by rule) keeps copies of tracks, albums, playlists and artists available
 - Save to folder: tracks, albums, playlists and artists of a server (the original files) or YouTube Music, with or without an account (tagged Opus or AAC), as ordinary music files, into a folder picked each time or a fixed one (the downloads folder to begin with)
 - Synced lyrics for every song
+- A navigation rail or bar, at the top or bottom, that folds Tracks, Albums, Artists and Playlists into Library when it runs short of room
 - Lots of customization options to play your music your way
 - Gapless playback, crossfade, volume normalization and an equalizer
 - A `dmusic` command for every action, so keybinds work with no window open

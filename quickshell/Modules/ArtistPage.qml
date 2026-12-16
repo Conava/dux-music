@@ -327,20 +327,6 @@ Item {
         }
     }
 
-    PageTint {
-        seed: {
-            if (root.editing || root.notFound)
-                return "";
-            for (const a of root.liveOnly ? root.releases.concat(root.shownAlbums) : root.shownAlbums) {
-                const c = PlayerService.coverColor(a);
-                if (c !== "")
-                    return c;
-            }
-            return "";
-        }
-        scroll: list.view.contentY - list.view.originY
-    }
-
     component SectionTitle: StyledText {
         width: parent?.width ?? 0
         font.pixelSize: Theme.fontSizeLarge
@@ -412,432 +398,439 @@ Item {
         }
     }
 
-    TrackList {
-        id: list
+    DetailLayout {
+        id: detail
         anchors.fill: parent
-        anchors.leftMargin: PlayerMetrics.pagePadding
-        anchors.rightMargin: PlayerMetrics.pagePadding
-        tracks: root.liveOnly ? root.shownTracks : root.view === "tracks" ? root.shownTracks : []
-        // the service's play count goes before the duration
-        sortKey: root.liveOnly ? "plays" : ""
-        context: root.context
-        lines: UiConfig.pageOptions("tracks", "").lines
-        lineOptions: UiConfig.pageOptions("tracks", "").lineOptions ?? ({})
+        view: list.view
+        editing: root.editing
+        heroShown: !root.editing && !root.notFound
+        tint: {
+            if (root.notFound)
+                return "";
+            for (const a of root.liveOnly ? root.releases.concat(root.shownAlbums) : root.shownAlbums) {
+                const c = PlayerService.coverColor(a);
+                if (c !== "")
+                    return c;
+            }
+            return "";
+        }
 
-        // after the albums or tracks, so the artist's own music comes first
-        footer: Component {
-            Column {
-                width: list.width
-                spacing: PlayerMetrics.sectionSpacing
-                topPadding: visibleChildren.length > 0 ? PlayerMetrics.sectionSpacing : 0
+        pageTop: PageHeader {
+            title: root.editing ? root.artist?.name ?? "" : ""
+            // the live layout has no layout or sort to edit
+            editable: !root.liveOnly
+            editing: root.editing
+            onEditRequested: Router.editing = true
+            onDone: Router.editing = false
+            onResetRequested: (detail.editorItem as PageEditor)?.reset()
+            searchPlaceholder: I18n.tr("Search in %1", "a page's own search field, %1 is the page, playlist or artist").arg(root.artist?.name ?? "")
+            searchText: root.filterText
+            onSearchEdited: text => root.filterText = text
 
-                LiveShelf {
-                    visible: root.hasSongs && root.shownSongs.length > 0
-                    title: I18n.tr("All songs", "page and section of every song of an artist")
-                    seeAll: ["artistSongs", root.artistId]
-                    kind: "track"
-                    items: root.shownSongs
-                    onTrackActivated: index => PlayerService.playTracks(root.shownSongs, index, root.context)
+            DIconButton {
+                id: moreButton
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.artist !== null
+                iconName: "more_vert"
+                tooltipText: I18n.tr("More", "track row menu button")
+                Accessible.name: tooltipText
+                onClicked: artistMenu.open(moreButton)
+            }
+        }
+
+        editor: PageEditor {
+            sheetHost: root
+            kind: "artist"
+            itemId: root.artistId
+            type: "albums"
+            scopeThis: I18n.tr("This artist", "page edit scope")
+            scopeAll: I18n.tr("All artists", "page edit scope")
+            // layout, sort and lines are the albums'; the tracks follow the Tracks page
+            layouts: root.view === "albums" ? ["grid", "list", "compact"] : []
+            sorts: root.view === "albums" ? UiConfig.sortChoices("albums") : []
+            linesEditable: root.view === "albums"
+            itemType: root.view === "albums" ? "album" : "track"
+        }
+
+        hero: DetailHero {
+            eyebrow: I18n.tr("Artist", "track list column")
+            title: root.artist?.name ?? ""
+            cover: AlbumArt {
+                anchors.fill: parent
+                radius: Theme.fullRadius(width, height)
+                item: root.artist
+                imageUrl: root.imageUrl
+                placeholderIcon: "person"
+            }
+
+            Row {
+                anchors.left: parent.left
+                spacing: Theme.spacingS
+
+                LibraryBadge {
+                    anchors.verticalCenter: parent.verticalCenter
+                    libraryId: root.artist?.library ?? ""
                 }
 
-                LiveShelf {
-                    visible: !root.releaseSections && root.shownReleaseAlbums.length > 0
-                    title: I18n.tr("Albums", "navigation destination")
-                    seeAll: ["artistReleases", root.artistId + "/albums"]
-                    items: root.shownReleaseAlbums
-                    sort: root.releaseSort
-                    onSortPicked: sort => root.loadReleases(sort)
+                StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: text !== ""
+                    // a live artist's counts would only be what was loaded
+                    text: root.liveOnly ? Phrases.subscribers(root.artist?.subscribers ?? 0) : Phrases.join(Phrases.albums(root.albums.length), Phrases.tracks(root.trackCount))
+                    font.pixelSize: Theme.fontSizeMedium
+                    color: Theme.surfaceVariantText
+                }
+            }
+
+            PlayButtons {
+                id: playButtons
+                anchors.left: parent.left
+                topPadding: Theme.spacingS
+                note: keep.blocker
+                enabled: root.artist !== null
+                onPlay: shuffle => {
+                    // a search plays the tracks it found; a live artist plays its top songs as refs
+                    if ((root.filtering || root.liveOnly) && shuffle)
+                        PlayerService.shuffleTracks(root.shownTracks, root.context, true);
+                    else if (root.filtering || root.liveOnly)
+                        PlayerService.playTracks(root.shownTracks, 0, root.context);
+                    else
+                        PlayerService.playArtist(root.artist, shuffle);
                 }
 
-                LiveShelf {
-                    visible: !root.releaseSections && root.shownSingles.length > 0
-                    title: I18n.tr("Singles", "an artist's singles and EPs")
-                    seeAll: ["artistReleases", root.artistId + "/singles"]
-                    items: root.shownSingles
-                    sort: root.releaseSort
-                    onSortPicked: sort => root.loadReleases(sort)
+                // the artist's favorite, as the service calls it
+                DButton {
+                    id: subscribe
+                    readonly property bool subscribed: root.artist?.favorite === true
+                    readonly property string subscribeText: I18n.tr("Subscribe", "button that follows an artist on the service")
+                    readonly property string subscribedText: I18n.tr("Subscribed", "button state: the artist is followed on the service")
+                    readonly property string blocker: PlayerService.whyNot("subscribe", root.artist)
+                    visible: root.liveOnly
+                    buttonHeight: playButtons.buttonHeight
+                    variant: subscribed ? "tonal" : "outlined"
+                    iconName: subscribed ? "check" : "person_add"
+                    text: subscribed ? subscribedText : subscribeText
+                    reserveText: subscribed ? subscribeText : subscribedText
+                    // unsupported: dimmed but clickable, so the reason shows as tooltip and snackbar
+                    opacity: blocker === "" ? 1 : Theme.disabledOpacity
+                    tooltipText: blocker === "" ? null : blocker
+                    Accessible.description: blocker
+                    Accessible.checkable: true
+                    Accessible.checked: subscribed
+                    onClicked: {
+                        if (blocker !== "") {
+                            PlayerService.notice(blocker);
+                            return;
+                        }
+                        PlayerService.setFavorite("artist", root.artist, !subscribed);
+                    }
                 }
 
-                // the live sections: a row of albums each, with Show all for the rest
-                Repeater {
-                    model: root.releaseSections && !root.editing ? root.liveSections : []
+                // centres the heart on the buttons; anchors inside a Flow stop it from laying out
+                Item {
+                    visible: !root.liveOnly
+                    implicitWidth: heart.width
+                    implicitHeight: playButtons.buttonHeight
+                    width: implicitWidth
+                    height: implicitHeight
+
+                    FavoriteButton {
+                        id: heart
+                        anchors.verticalCenter: parent.verticalCenter
+                        kind: "artist"
+                        item: root.artist
+                    }
+                }
+
+                KeepButton {
+                    id: keep
+                    kind: "artist"
+                    item: root.artist
+                }
+            }
+        }
+
+        TrackList {
+            id: list
+            anchors.fill: parent
+            tracks: root.liveOnly ? root.shownTracks : root.view === "tracks" ? root.shownTracks : []
+            // the service's play count goes before the duration
+            sortKey: root.liveOnly ? "plays" : ""
+            context: root.context
+            lines: UiConfig.pageOptions("tracks", "").lines
+            lineOptions: UiConfig.pageOptions("tracks", "").lineOptions ?? ({})
+
+            // after the albums or tracks, so the artist's own music comes first
+            footer: Component {
+                Column {
+                    width: list.width
+                    spacing: PlayerMetrics.sectionSpacing
+                    topPadding: visibleChildren.length > 0 ? PlayerMetrics.sectionSpacing : 0
+
+                    LiveShelf {
+                        visible: root.hasSongs && root.shownSongs.length > 0
+                        title: I18n.tr("All songs", "page and section of every song of an artist")
+                        seeAll: ["artistSongs", root.artistId]
+                        kind: "track"
+                        items: root.shownSongs
+                        onTrackActivated: index => PlayerService.playTracks(root.shownSongs, index, root.context)
+                    }
+
+                    LiveShelf {
+                        visible: !root.releaseSections && root.shownReleaseAlbums.length > 0
+                        title: I18n.tr("Albums", "navigation destination")
+                        seeAll: ["artistReleases", root.artistId + "/albums"]
+                        items: root.shownReleaseAlbums
+                        sort: root.releaseSort
+                        onSortPicked: sort => root.loadReleases(sort)
+                    }
+
+                    LiveShelf {
+                        visible: !root.releaseSections && root.shownSingles.length > 0
+                        title: I18n.tr("Singles", "an artist's singles and EPs")
+                        seeAll: ["artistReleases", root.artistId + "/singles"]
+                        items: root.shownSingles
+                        sort: root.releaseSort
+                        onSortPicked: sort => root.loadReleases(sort)
+                    }
+
+                    // the live sections: a row of albums each, with Show all for the rest
+                    Repeater {
+                        model: root.releaseSections && !root.editing ? root.liveSections : []
+
+                        Column {
+                            id: liveSection
+                            required property var modelData
+                            width: list.width
+                            spacing: PlayerMetrics.sectionSpacing
+
+                            Item {
+                                width: parent.width
+                                height: Math.max(sectionTitle.implicitHeight, showAll.visible ? showAll.height : 0)
+
+                                SectionTitle {
+                                    id: sectionTitle
+                                    anchors.left: parent.left
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - (showAll.visible ? showAll.width + Theme.spacingS : 0)
+                                    text: liveSection.modelData.title
+                                    elide: Text.ElideRight
+                                }
+
+                                DButton {
+                                    id: showAll
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    visible: liveSection.modelData.more
+                                    enabled: root.loadingSection === ""
+                                    text: I18n.tr("Show all", "expands an artist's list of albums")
+                                    buttonHeight: Theme.buttonHeightXS
+                                    backgroundColor: "transparent"
+                                    textColor: Theme.primary
+                                    onClicked: root.showAll(liveSection.modelData.id)
+                                }
+                            }
+
+                            DHorizontalList {
+                                width: parent.width
+                                height: PlayerMetrics.tileSizeS + PlayerMetrics.tileInset * 2 + PlayerMetrics.gridCaptionHeight
+                                spacing: Theme.spacingXS
+                                model: liveSection.modelData.albums
+
+                                delegate: MediaTile {
+                                    required property var modelData
+                                    width: PlayerMetrics.tileSizeS + PlayerMetrics.tileInset * 2
+                                    kind: "album"
+                                    item: modelData
+                                }
+                            }
+                        }
+                    }
 
                     Column {
-                        id: liveSection
-                        required property var modelData
-                        width: list.width
-                        spacing: PlayerMetrics.sectionSpacing
+                        width: parent.width
+                        visible: root.settled && root.similar.length > 0 && !root.editing && !root.filtering
+                        spacing: root.liveOnly ? Theme.spacingS : PlayerMetrics.sectionSpacing
 
-                        Item {
-                            width: parent.width
-                            height: Math.max(sectionTitle.implicitHeight, showAll.visible ? showAll.height : 0)
+                        SectionTitle {
+                            visible: !root.liveOnly
+                            text: I18n.tr("Similar artists", "artist page section")
+                        }
 
-                            SectionTitle {
-                                id: sectionTitle
-                                anchors.left: parent.left
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - (showAll.visible ? showAll.width + Theme.spacingS : 0)
-                                text: liveSection.modelData.title
-                                elide: Text.ElideRight
-                            }
-
-                            DButton {
-                                id: showAll
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                visible: liveSection.modelData.more
-                                enabled: root.loadingSection === ""
-                                text: I18n.tr("Show all", "expands an artist's list of albums")
-                                buttonHeight: Theme.buttonHeightXS
-                                backgroundColor: "transparent"
-                                textColor: Theme.primary
-                                onClicked: root.showAll(liveSection.modelData.id)
-                            }
+                        // the live layout's carousels all have this title
+                        ShelfHeader {
+                            visible: root.liveOnly
+                            title: I18n.tr("Similar artists", "artist page section")
+                            carousel: similarList
+                            tileStep: similarList.spacing + PlayerMetrics.tileSizeS + PlayerMetrics.tileInset * 2
                         }
 
                         DHorizontalList {
+                            id: similarList
                             width: parent.width
                             height: PlayerMetrics.tileSizeS + PlayerMetrics.tileInset * 2 + PlayerMetrics.gridCaptionHeight
                             spacing: Theme.spacingXS
-                            model: liveSection.modelData.albums
+                            model: root.similar
 
                             delegate: MediaTile {
                                 required property var modelData
                                 width: PlayerMetrics.tileSizeS + PlayerMetrics.tileInset * 2
-                                kind: "album"
+                                kind: "artist"
                                 item: modelData
                             }
                         }
                     }
                 }
+            }
 
-                Column {
-                    width: parent.width
-                    visible: root.settled && root.similar.length > 0 && !root.editing && !root.filtering
-                    spacing: root.liveOnly ? Theme.spacingS : PlayerMetrics.sectionSpacing
+            header: Component {
+                DetailTop {
+                    layout: detail
+                    view: list.view
 
-                    SectionTitle {
-                        visible: !root.liveOnly
-                        text: I18n.tr("Similar artists", "artist page section")
+                    EmptyState {
+                        width: parent.width
+                        visible: root.notFound
+                        iconName: "search_off"
+                        title: I18n.tr("Not found", "page title when an album, artist or playlist doesn't exist")
                     }
 
-                    // the live layout's carousels all have this title
-                    ShelfHeader {
-                        visible: root.liveOnly
-                        title: I18n.tr("Similar artists", "artist page section")
-                        carousel: similarList
-                        tileStep: similarList.spacing + PlayerMetrics.tileSizeS + PlayerMetrics.tileInset * 2
+                    Column {
+                        width: parent.width
+                        spacing: Theme.spacingXS
+                        visible: root.settled && root.biography !== "" && !root.editing
+
+                        StyledText {
+                            id: biographyText
+                            width: parent.width
+                            text: root.biography
+                            font.pixelSize: Theme.fontSizeMedium
+                            color: Theme.surfaceVariantText
+                            wrapMode: Text.WordWrap
+                            elide: root.biographyOpen ? Text.ElideNone : Text.ElideRight
+                            horizontalAlignment: Text.AlignLeft
+
+                            Binding on maximumLineCount {
+                                value: PlayerMetrics.biographyLines
+                                when: !root.biographyOpen
+                            }
+                        }
+
+                        // pulled out by the text button's padding so its label lines up with the text
+                        Row {
+                            x: -moreLess.leftPadding
+                            spacing: Theme.spacingS
+
+                            DButton {
+                                id: moreLess
+                                visible: biographyText.truncated || root.biographyOpen
+                                text: root.biographyOpen ? I18n.tr("Show less", "collapses an artist's biography") : I18n.tr("Show more", "expands an artist's biography")
+                                // the other label's width too, so the button doesn't resize when it switches
+                                reserveText: root.biographyOpen ? I18n.tr("Show more", "expands an artist's biography") : I18n.tr("Show less", "collapses an artist's biography")
+                                buttonHeight: Theme.buttonHeightXS
+                                backgroundColor: "transparent"
+                                textColor: Theme.primary
+                                onClicked: root.biographyOpen = !root.biographyOpen
+                            }
+
+                            LinkText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: (root.info?.biographySource?.name ?? "") !== ""
+                                text: I18n.tr("From %1", "where an artist's biography comes from, %1 is the source").arg(root.info?.biographySource?.name ?? "")
+                                linked: (root.info?.biographySource?.url ?? "").startsWith("https://")
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: Theme.surfaceVariantText
+                                onActivated: Qt.openUrlExternally(root.info.biographySource.url)
+                            }
+                        }
+                    }
+
+                    SectionTitle {
+                        visible: root.settled && root.playlists.length > 0 && !root.editing
+                        text: I18n.tr("Playlists with this artist", "artist page section")
                     }
 
                     DHorizontalList {
-                        id: similarList
                         width: parent.width
-                        height: PlayerMetrics.tileSizeS + PlayerMetrics.tileInset * 2 + PlayerMetrics.gridCaptionHeight
+                        visible: root.settled && root.playlists.length > 0 && !root.editing
+                        height: visible ? PlayerMetrics.tileSizeS + PlayerMetrics.tileInset * 2 + PlayerMetrics.gridCaptionHeight : 0
                         spacing: Theme.spacingXS
-                        model: root.similar
+                        model: root.playlists
 
                         delegate: MediaTile {
                             required property var modelData
                             width: PlayerMetrics.tileSizeS + PlayerMetrics.tileInset * 2
-                            kind: "artist"
+                            kind: "playlist"
                             item: modelData
-                        }
-                    }
-                }
-            }
-        }
-
-        header: Component {
-            Column {
-                width: list.width
-                spacing: PlayerMetrics.sectionSpacing
-                bottomPadding: PlayerMetrics.sectionSpacing
-
-                PageHeader {
-                    title: root.editing ? root.artist?.name ?? "" : ""
-                    // the live layout has no layout or sort to edit
-                    editable: !root.liveOnly
-                    editing: root.editing
-                    onEditRequested: Router.editing = true
-                    onDone: Router.editing = false
-                    onResetRequested: (editorLoader.item as PageEditor)?.reset()
-                    searchPlaceholder: I18n.tr("Search in %1", "a page's own search field, %1 is the page, playlist or artist").arg(root.artist?.name ?? "")
-                    searchText: root.filterText
-                    onSearchEdited: text => root.filterText = text
-
-                    DIconButton {
-                        id: moreButton
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: root.artist !== null
-                        iconName: "more_vert"
-                        tooltipText: I18n.tr("More", "track row menu button")
-                        Accessible.name: tooltipText
-                        onClicked: artistMenu.open(moreButton)
-                    }
-                }
-
-                // built only while editing
-                Loader {
-                    id: editorLoader
-                    width: parent.width
-                    active: root.editing
-                    visible: active
-
-                    sourceComponent: PageEditor {
-                        id: editor
-                        sheetHost: root
-                        kind: "artist"
-                        itemId: root.artistId
-                        type: "albums"
-                        scopeThis: I18n.tr("This artist", "page edit scope")
-                        scopeAll: I18n.tr("All artists", "page edit scope")
-                        // layout, sort and lines are the albums'; the tracks follow the Tracks page
-                        layouts: root.view === "albums" ? ["grid", "list", "compact"] : []
-                        sorts: root.view === "albums" ? UiConfig.sortChoices("albums") : []
-                        linesEditable: root.view === "albums"
-                        itemType: root.view === "albums" ? "album" : "track"
-                    }
-                }
-
-                EmptyState {
-                    width: parent.width
-                    visible: root.notFound
-                    iconName: "search_off"
-                    title: I18n.tr("Not found", "page title when an album, artist or playlist doesn't exist")
-                }
-
-                DetailHero {
-                    visible: !root.editing && !root.notFound
-                    eyebrow: I18n.tr("Artist", "track list column")
-                    title: root.artist?.name ?? ""
-                    cover: AlbumArt {
-                        anchors.fill: parent
-                        radius: Theme.fullRadius(width, height)
-                        item: root.artist
-                        imageUrl: root.imageUrl
-                        placeholderIcon: "person"
-                    }
-
-                    Row {
-                        spacing: Theme.spacingS
-
-                        LibraryBadge {
-                            anchors.verticalCenter: parent.verticalCenter
-                            libraryId: root.artist?.library ?? ""
-                        }
-
-                        StyledText {
-                            anchors.verticalCenter: parent.verticalCenter
-                            visible: text !== ""
-                            // a live artist's counts would only be what was loaded
-                            text: root.liveOnly ? Phrases.subscribers(root.artist?.subscribers ?? 0) : Phrases.join(Phrases.albums(root.albums.length), Phrases.tracks(root.trackCount))
-                            font.pixelSize: Theme.fontSizeMedium
-                            color: Theme.surfaceVariantText
+                            lines: UiConfig.pageOptions("playlists", "").lines
                         }
                     }
 
-                    PlayButtons {
-                        id: playButtons
-                        topPadding: Theme.spacingS
-                        note: keep.blocker
-                        enabled: root.artist !== null
-                        onPlay: shuffle => {
-                            // a search plays the tracks it found; a live artist plays its top songs as refs
-                            if ((root.filtering || root.liveOnly) && shuffle)
-                                PlayerService.shuffleTracks(root.shownTracks, root.context, true);
-                            else if (root.filtering || root.liveOnly)
-                                PlayerService.playTracks(root.shownTracks, 0, root.context);
-                            else
-                                PlayerService.playArtist(root.artist, shuffle);
-                        }
-
-                        // the artist's favorite, as the service calls it
-                        DButton {
-                            id: subscribe
-                            readonly property bool subscribed: root.artist?.favorite === true
-                            readonly property string subscribeText: I18n.tr("Subscribe", "button that follows an artist on the service")
-                            readonly property string subscribedText: I18n.tr("Subscribed", "button state: the artist is followed on the service")
-                            readonly property string blocker: PlayerService.whyNot("subscribe", root.artist)
-                            visible: root.liveOnly
-                            buttonHeight: playButtons.buttonHeight
-                            variant: subscribed ? "tonal" : "outlined"
-                            iconName: subscribed ? "check" : "person_add"
-                            text: subscribed ? subscribedText : subscribeText
-                            reserveText: subscribed ? subscribeText : subscribedText
-                            // unsupported: dimmed but clickable, so the reason shows as tooltip and snackbar
-                            opacity: blocker === "" ? 1 : Theme.disabledOpacity
-                            tooltipText: blocker === "" ? null : blocker
-                            Accessible.description: blocker
-                            Accessible.checkable: true
-                            Accessible.checked: subscribed
-                            onClicked: {
-                                if (blocker !== "") {
-                                    PlayerService.notice(blocker);
-                                    return;
-                                }
-                                PlayerService.setFavorite("artist", root.artist, !subscribed);
-                            }
-                        }
-
-                        // centres the heart on the buttons; anchors inside a Flow stop it from laying out
-                        Item {
-                            visible: !root.liveOnly
-                            implicitWidth: heart.width
-                            implicitHeight: playButtons.buttonHeight
-                            width: implicitWidth
-                            height: implicitHeight
-
-                            FavoriteButton {
-                                id: heart
-                                anchors.verticalCenter: parent.verticalCenter
-                                kind: "artist"
-                                item: root.artist
-                            }
-                        }
-
-                        KeepButton {
-                            id: keep
-                            kind: "artist"
-                            item: root.artist
+                    DButtonGroup {
+                        visible: root.shownSections.length > 1 && !root.notFound && !root.liveOnly
+                        size: "small"
+                        model: root.shownSections.map(t => UiConfig.typeLabel(t))
+                        currentIndex: root.shownSections.indexOf(root.view)
+                        onSelectionChanged: (index, selected) => {
+                            if (selected)
+                                root.setView(root.shownSections[index]);
                         }
                     }
-                }
-
-                Column {
-                    width: parent.width
-                    spacing: Theme.spacingXS
-                    visible: root.settled && root.biography !== "" && !root.editing
 
                     StyledText {
-                        id: biographyText
                         width: parent.width
-                        text: root.biography
+                        visible: root.filtering && (root.liveOnly ? root.liveEmpty : (root.view === "albums" ? root.shownAlbums.length : root.shownTracks.length) === 0)
+                        text: I18n.tr("Nothing matches \"%1\".", "search page empty result").arg(root.filterText.trim())
                         font.pixelSize: Theme.fontSizeMedium
                         color: Theme.surfaceVariantText
-                        wrapMode: Text.WordWrap
-                        elide: root.biographyOpen ? Text.ElideNone : Text.ElideRight
                         horizontalAlignment: Text.AlignLeft
+                    }
 
-                        Binding on maximumLineCount {
-                            value: PlayerMetrics.biographyLines
-                            when: !root.biographyOpen
+                    Flow {
+                        id: albumFlow
+                        readonly property bool grid: root.options.layout === "grid"
+                        readonly property CountWidth countWidth: CountWidth {
+                            item: albumFlow
+                        }
+                        readonly property int columnCount: Math.max(1, Math.floor(countWidth.width / root.tileWidth))
+                        width: parent.width
+                        visible: root.view === "albums" && !root.liveOnly
+                        spacing: grid ? 0 : Theme.groupedListGap
+
+                        Repeater {
+                            model: albumFlow.visible && albumFlow.grid ? root.shownAlbums : []
+
+                            MediaTile {
+                                required property var modelData
+                                width: Math.floor(albumFlow.width / albumFlow.columnCount)
+                                tileSize: root.options.tileSize ?? "m"
+                                kind: "album"
+                                item: modelData
+                                lines: root.options.lines
+                            }
+                        }
+
+                        Repeater {
+                            model: albumFlow.visible && !albumFlow.grid ? root.shownAlbums : []
+
+                            MediaRow {
+                                required property var modelData
+                                required property int index
+                                width: albumFlow.width
+                                kind: "album"
+                                item: modelData
+                                lines: root.options.lines
+                                compact: root.options.layout === "compact"
+                                firstInGroup: index === 0
+                                lastInGroup: index === root.shownAlbums.length - 1
+                            }
                         }
                     }
 
-                    // pulled out by the text button's padding so its label lines up with the text
-                    Row {
-                        x: -moreLess.leftPadding
-                        spacing: Theme.spacingS
-
-                        DButton {
-                            id: moreLess
-                            visible: biographyText.truncated || root.biographyOpen
-                            text: root.biographyOpen ? I18n.tr("Show less", "collapses an artist's biography") : I18n.tr("Show more", "expands an artist's biography")
-                            // the other label's width too, so the button doesn't resize when it switches
-                            reserveText: root.biographyOpen ? I18n.tr("Show more", "expands an artist's biography") : I18n.tr("Show less", "collapses an artist's biography")
-                            buttonHeight: Theme.buttonHeightXS
-                            backgroundColor: "transparent"
-                            textColor: Theme.primary
-                            onClicked: root.biographyOpen = !root.biographyOpen
-                        }
-
-                        LinkText {
-                            anchors.verticalCenter: parent.verticalCenter
-                            visible: (root.info?.biographySource?.name ?? "") !== ""
-                            text: I18n.tr("From %1", "where an artist's biography comes from, %1 is the source").arg(root.info?.biographySource?.name ?? "")
-                            linked: (root.info?.biographySource?.url ?? "").startsWith("https://")
-                            font.pixelSize: Theme.fontSizeSmall
-                            color: Theme.surfaceVariantText
-                            onActivated: Qt.openUrlExternally(root.info.biographySource.url)
-                        }
+                    ShelfHeader {
+                        visible: root.liveOnly && root.shownTracks.length > 0
+                        title: I18n.tr("Top songs", "artist page section: the artist's most played songs")
                     }
-                }
-
-                SectionTitle {
-                    visible: root.settled && root.playlists.length > 0 && !root.editing
-                    text: I18n.tr("Playlists with this artist", "artist page section")
-                }
-
-                DHorizontalList {
-                    width: parent.width
-                    visible: root.settled && root.playlists.length > 0 && !root.editing
-                    height: visible ? PlayerMetrics.tileSizeS + PlayerMetrics.tileInset * 2 + PlayerMetrics.gridCaptionHeight : 0
-                    spacing: Theme.spacingXS
-                    model: root.playlists
-
-                    delegate: MediaTile {
-                        required property var modelData
-                        width: PlayerMetrics.tileSizeS + PlayerMetrics.tileInset * 2
-                        kind: "playlist"
-                        item: modelData
-                        lines: UiConfig.pageOptions("playlists", "").lines
-                    }
-                }
-
-                DButtonGroup {
-                    visible: root.shownSections.length > 1 && !root.notFound && !root.liveOnly
-                    size: "small"
-                    model: root.shownSections.map(t => UiConfig.typeLabel(t))
-                    currentIndex: root.shownSections.indexOf(root.view)
-                    onSelectionChanged: (index, selected) => {
-                        if (selected)
-                            root.setView(root.shownSections[index]);
-                    }
-                }
-
-                StyledText {
-                    width: parent.width
-                    visible: root.filtering && (root.liveOnly ? root.liveEmpty : (root.view === "albums" ? root.shownAlbums.length : root.shownTracks.length) === 0)
-                    text: I18n.tr("Nothing matches \"%1\".", "search page empty result").arg(root.filterText.trim())
-                    font.pixelSize: Theme.fontSizeMedium
-                    color: Theme.surfaceVariantText
-                    horizontalAlignment: Text.AlignLeft
-                }
-
-                Flow {
-                    id: albumFlow
-                    readonly property bool grid: root.options.layout === "grid"
-                    readonly property CountWidth countWidth: CountWidth {
-                        item: albumFlow
-                    }
-                    readonly property int columnCount: Math.max(1, Math.floor(countWidth.width / root.tileWidth))
-                    width: parent.width
-                    visible: root.view === "albums" && !root.liveOnly
-                    spacing: grid ? 0 : Theme.groupedListGap
-
-                    Repeater {
-                        model: albumFlow.visible && albumFlow.grid ? root.shownAlbums : []
-
-                        MediaTile {
-                            required property var modelData
-                            width: Math.floor(albumFlow.width / albumFlow.columnCount)
-                            tileSize: root.options.tileSize ?? "m"
-                            kind: "album"
-                            item: modelData
-                            lines: root.options.lines
-                        }
-                    }
-
-                    Repeater {
-                        model: albumFlow.visible && !albumFlow.grid ? root.shownAlbums : []
-
-                        MediaRow {
-                            required property var modelData
-                            required property int index
-                            width: albumFlow.width
-                            kind: "album"
-                            item: modelData
-                            lines: root.options.lines
-                            compact: root.options.layout === "compact"
-                            firstInGroup: index === 0
-                            lastInGroup: index === root.shownAlbums.length - 1
-                        }
-                    }
-                }
-
-                ShelfHeader {
-                    visible: root.liveOnly && root.shownTracks.length > 0
-                    title: I18n.tr("Top songs", "artist page section: the artist's most played songs")
                 }
             }
         }

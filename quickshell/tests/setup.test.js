@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Common/Setup.js"), "utf8").replace(".pragma library", "");
-const S = new Function(source + "; return { steps, wanted, reachable, styleOf, stylePatch, pageCap, shownPages, pagesLeft, shelfLook, syncList };")();
+const S = new Function(source + "; return { steps, wanted, reachable, styleOf, stylePatch, shelfLook, syncList };")();
 
 assert.deepStrictEqual(S.steps, ["libraries", "pages", "appearance", "dependencies", "playback"]);
 
@@ -58,20 +58,6 @@ for (const detected of [true, false])
             const back = S.styleOf(detected, follow, patch.styleGroups || {}, patch.themeMode || "auto");
             assert.deepStrictEqual(back, { style, mode }, JSON.stringify([detected, style, mode]));
         }
-
-// the Interface step's cap counts the pages that are on, the locked Search among them, and never the unavailable
-const page = (target, hidden) => ({ kind: "page", target, hidden });
-const entries = [page("home", false), page("tracks", true), page("search", true), page("explore", false), { kind: "playlist", target: "p1", hidden: false }];
-for (const [available, locked, want] of [
-    [() => true, () => false, 2],
-    [t => t !== "explore", () => false, 1],
-    [() => true, t => t === "search", 3]
-])
-    assert.strictEqual(S.shownPages(entries, available, locked), want);
-assert.strictEqual(S.pageCap, 7);
-// at the cap or above it nothing more can be turned on, and the true count stays whole
-for (const [shown, left] of [[0, 7], [6, 1], [7, 0], [8, 0], [12, 0]])
-    assert.strictEqual(S.pagesLeft(shown), left, `pagesLeft ${shown}`);
 
 // how a shelf draws in the miniature: from its layout and columns, the type only for the special shelves
 const shelf = (type, layout, columns) => ({ type, options: { layout, columns } });

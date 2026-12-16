@@ -73,17 +73,23 @@ assert.deepStrictEqual(C.navEntries([{"kind": "page", "target": "albums"}], ["ho
 // a stored list from before the Search page gets it appended, hidden
 const upgraded = C.navEntries([{"kind": "page", "target": "home"}], C.pageTargets, ["home"]);
 assert.deepStrictEqual(upgraded.filter(e => e.target === "search").map(e => e.hidden), [true]);
-// the Library entry joins a stored list hidden and isn't in the default navigation
+// a stored list without the Library entry gets it hidden
 assert.deepStrictEqual(upgraded.filter(e => e.target === "collection").map(e => e.hidden), [true]);
-assert.ok(C.pageTargets.indexOf("collection") > C.pageTargets.indexOf("artists"));
-// the Libraries page is gone: a stored list gets no entry for it
-assert.deepStrictEqual(upgraded.filter(e => e.target === "libraries"), []);
-// title bars off: Search can't be hidden and Settings closes the list; on, and the stored list is untouched
+// pages without an entry of their own don't join a stored list
+assert.deepStrictEqual(upgraded.filter(e => ["libraries", "history", "stats", "genres"].indexOf(e.target) >= 0), []);
+// Search shows when the window says so, whatever is stored, and Settings closes the list; the stored list is untouched
 const stored = C.navEntries([{"kind": "page", "target": "home"}, {"kind": "page", "target": "search", "hidden": true}], ["home", "search"], ["home"]);
 const shownOf = list => list.filter(e => !e.hidden).map(e => e.kind + ":" + e.target);
-assert.deepStrictEqual(shownOf(C.forceNav(stored, false)), ["page:home"]);
-assert.deepStrictEqual(shownOf(C.forceNav(stored, true)), ["page:home", "page:search", "settings:"]);
-assert.strictEqual(stored[1].hidden, true);
+for (const hidden of [true, false]) {
+    const list = [stored[0], Object.assign({}, stored[1], {"hidden": hidden, "label": "Find"})];
+    const before = JSON.stringify(list);
+    assert.deepStrictEqual(shownOf(C.forceNav(list, false, false)), ["page:home"]);
+    assert.deepStrictEqual(shownOf(C.forceNav(list, true, false)), ["page:home", "page:search"]);
+    assert.deepStrictEqual(shownOf(C.forceNav(list, false, true)), ["page:home", "settings:"]);
+    assert.deepStrictEqual(shownOf(C.forceNav(list, true, true)), ["page:home", "page:search", "settings:"]);
+    assert.strictEqual(C.forceNav(list, true, true)[1].label, "Find");
+    assert.strictEqual(JSON.stringify(list), before);
+}
 // artists: the daemon's list with library-scoped ids, else the single artist; no page without an id
 const artistsOf = t => C.track(Object.assign({"library": "l", "id": "t"}, t)).artists;
 assert.deepStrictEqual(artistsOf({"artist": "A • B", "artistId": "a", "artists": [{"id": "a", "name": "A"}, {"id": "", "name": "B"}]}), [{"id": "l:a", "name": "A"}, {"id": "", "name": "B"}]);

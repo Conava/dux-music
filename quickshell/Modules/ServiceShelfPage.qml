@@ -102,9 +102,24 @@ Item {
         });
     }
 
+    PageHeader {
+        id: pageHeader
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: PlayerMetrics.pagePadding
+        anchors.rightMargin: PlayerMetrics.pagePadding
+        title: root.title
+        subtitle: CatalogService.libraryName(root.libraryId)
+    }
+
     DGridView {
         id: grid
-        anchors.fill: parent
+        anchors.top: pageHeader.bottom
+        anchors.topMargin: PlayerMetrics.sectionSpacing
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
         anchors.leftMargin: PlayerMetrics.pagePadding
         anchors.rightMargin: PlayerMetrics.pagePadding
         // unset, the view makes the first item current as items arrive, and that item takes the focus
@@ -125,12 +140,6 @@ Item {
 
         header: Column {
             width: grid.width
-            bottomPadding: PlayerMetrics.sectionSpacing
-
-            PageHeader {
-                title: root.title
-                subtitle: CatalogService.libraryName(root.libraryId)
-            }
 
             Row {
                 visible: root.loading && root.entries.length === 0

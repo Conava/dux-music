@@ -158,6 +158,10 @@ Singleton {
     readonly property real queueWidth: 380
     // M3 modal side sheet: the page strip left uncovered when the panel overlays a compact window
     readonly property real compactPanelPeek: 56
+    // the rail that opens over the page: its surface is solid from this share of its growth on
+    readonly property real railSurfaceShare: 0.2
+    // the bottom bar: less room per entry than this and the labels go
+    readonly property real bottomEntryMinWidth: 60
     // a page's own search field in its header
     readonly property real scopedSearchWidth: 240
     readonly property real artShapeRatio: 0.46

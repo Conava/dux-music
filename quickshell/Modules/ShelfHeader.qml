@@ -10,7 +10,7 @@ Item {
     id: root
 
     property string title
-    // [page, id]; null makes the title plain text
+    // [page, id] or [page, id, Library tab to show first]; null makes the title plain text
     property var seeAll: null
     property bool shuffleShown: false
     // keeps the height the Shuffle button gives, before it shows
@@ -83,7 +83,11 @@ Item {
         color: "transparent"
         Accessible.role: Accessible.Link
         Accessible.name: I18n.tr("%1, see all", "home shelf title link").arg(root.title)
-        onClicked: Router.go(root.seeAll[0], root.seeAll[1])
+        onClicked: link.open(root.seeAll)
+
+        SeeAllTarget {
+            id: link
+        }
 
         StateLayer {
             control: titleLink

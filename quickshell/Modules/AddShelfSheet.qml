@@ -74,17 +74,24 @@ PinTargetSheet {
         switch (type) {
         case "search":
         case "genreChips":
+        case "statistics":
             return {};
         case "speedDial":
             return {
                 "size": "m"
+            };
+        case "recentTracks":
+            return {
+                "layout": "list",
+                "size": "s",
+                "columns": "auto"
             };
         }
         const look = UiConfig.defaultShelfLook(type, which);
         if (look)
             return look;
         return {
-            "layout": ["mostPlayed", "playlist", "favoriteTracks", "recentTracks"].indexOf(type) >= 0 ? "list" : "carousel",
+            "layout": ["mostPlayed", "playlist", "favoriteTracks"].indexOf(type) >= 0 ? "list" : "carousel",
             "size": "m"
         };
     }

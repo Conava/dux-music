@@ -30,9 +30,6 @@ DListItem {
     property alias actions: extra.data
     // the title and icon in the supporting color: hidden, or not available in this version
     property bool dimmed: hidden
-    // Set, the eye stays dimmed and struck through and turns nothing: the text is its tooltip, its description, and
-    // what hideBlockedClicked is for. It is not `enabled: false`, which would get neither hover nor clicks.
-    property string hideBlocked: ""
     // extra content after the title, such as a chip
     property alias badge: badgeHolder.data
 
@@ -45,7 +42,6 @@ DListItem {
 
     signal optionsRequested
     signal hiddenToggled(bool hidden)
-    signal hideBlockedClicked
     signal removeRequested
 
     // DReorderList calls it to restore focus after a keyboard move
@@ -216,23 +212,16 @@ DListItem {
             DActionButton {
                 id: eye
                 visible: root.hideable
-                readonly property bool blocked: root.hideBlocked !== ""
-                checkable: !blocked
+                checkable: true
                 checked: !root.hidden
                 enabled: root.hideEnabled
                 iconName: checked ? "visibility" : "visibility_off"
-                iconColor: blocked ? Style.onSurface_38 : checked ? Style.primary : Style.onSurfaceVariant
-                tooltipText: blocked ? root.hideBlocked : checked ? I18n.tr("Hide", "eye button on an editor row") : I18n.tr("Show", "eye button on an editor row")
+                iconColor: checked ? Style.primary : Style.onSurfaceVariant
+                tooltipText: checked ? I18n.tr("Hide", "eye button on an editor row") : I18n.tr("Show", "eye button on an editor row")
                 Accessible.role: Accessible.CheckBox
                 Accessible.name: I18n.tr("Show %1", "eye button on an editor row, %1 is the element").arg(root.title)
                 Accessible.checked: checked
-                Accessible.description: root.hideBlocked
-                onClicked: {
-                    if (blocked)
-                        root.hideBlockedClicked();
-                    else
-                        root.hiddenToggled(!root.hidden);
-                }
+                onClicked: root.hiddenToggled(!root.hidden)
             }
         }
 

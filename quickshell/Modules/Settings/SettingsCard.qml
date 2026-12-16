@@ -37,6 +37,7 @@ Column {
         color: Theme.surfaceVariantText
         bottomPadding: Theme.spacingS
         wrapMode: Text.WordWrap
+        horizontalAlignment: Text.AlignLeft
     }
 
     SettingsGroup {

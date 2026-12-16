@@ -28,6 +28,8 @@ DListItem {
     property int reservedMarks: 0
     property bool compact: false
     property var lines: ["artist", "album"]
+    // a settings preview: the row, its buttons and menus look live and change nothing
+    property bool preview: false
     property var lineOptions: ({})
     // what the list is sorted by; without columns its value goes on the title line and out of the subtitle
     property string sortKey: ""
@@ -88,6 +90,8 @@ DListItem {
     pressCancelled: dragHandler.active
     Accessible.name: Phrases.named(track?.title ?? "", track?.artist ?? "")
     onClicked: {
+        if (preview)
+            return;
         if (pressModifiers & (Qt.ControlModifier | Qt.ShiftModifier)) {
             selectRequested(pressModifiers & (Qt.ControlModifier | Qt.ShiftModifier));
             return;
@@ -116,6 +120,7 @@ DListItem {
 
     TrackMenu {
         id: menu
+        preview: root.preview
         tracks: root.actionTracks
         live: rowEnd.built
         playlistId: root.playlistId
@@ -156,11 +161,13 @@ DListItem {
             }
 
             TapHandler {
+                enabled: !root.preview
                 onTapped: root.selectRequested(Qt.NoModifier)
             }
 
             DragHandler {
                 id: dragHandler
+                enabled: !root.preview
                 target: null
                 onActiveChanged: {
                     if (active) {
@@ -282,6 +289,7 @@ DListItem {
 
                     ArtistLinks {
                         id: subtitleArtists
+                        preview: root.preview
                         anchors.left: parent.left
                         width: Math.min(implicitWidth, subtitleRow.width - Math.min(otherText.implicitWidth + dot.width, subtitleRow.width * (root.shelfRow ? PlayerMetrics.shelfRowAlbumShare : 0.5)))
                         artists: root.track?.artists ?? []
@@ -351,6 +359,7 @@ DListItem {
                 horizontalAlignment: modelData.alignEnd ? Text.AlignRight : Text.AlignLeft
 
                 ArtistLinks {
+                    preview: root.preview
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.min(implicitWidth, parent.width)

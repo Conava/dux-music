@@ -98,6 +98,7 @@ cap home
 
 # 2. Home, Material, light, with other shelves and the navigation along the bottom
 look light m3e
+ui pref navBarPosition '"bottom"'
 ui navStyle bar
 ui surface home '{"zones":{"shelves":[{"id":"added","type":"recentlyAdded","hidden":false,"placement":"auto","options":{"layout":"grid","size":"m"}},{"id":"mostplayed","type":"mostPlayed","hidden":false,"placement":"auto","options":{"layout":"list","size":"m"}},{"id":"playlists","type":"playlists","hidden":false,"placement":"auto","options":{"layout":"carousel","size":"m"}}]}}'
 go home

@@ -35,6 +35,7 @@ done
 [ -n "$(ask albumId "$last" | tr -d '\n')" ] || fail "the scan did not finish in 120 s"
 
 ui navStyle rail
+for page in tracks albums artists playlists; do ui pinPage "$page"; done
 settle 1.5
 pointer m 1278 720
 sleep 0.2
@@ -48,6 +49,7 @@ labels=()
 for entry in $(ask navEntries); do
     case $entry in
     page:home) labels+=(Home) ;;
+    page:collection) labels+=(Library) ;;
     page:playlists) labels+=(Playlists) ;;
     page:favorites) labels+=(Favorites) ;;
     page:tracks) labels+=(Tracks) ;;
@@ -83,6 +85,33 @@ for round in 1 2 3; do
         else
             fact "ok   round $round $label: worst gap $worst ms"
         fi
+    done
+done
+# Library's own tabs: the entry comes back, the lists it holds leave the navigation
+ui navPages "home collection"
+settle 2
+clicknamed Library
+settle 1.5
+for round in 1 2 3; do
+    for tab in Albums Artists Playlists Tracks; do
+        read -r x y < <(ask namedUnder pageTabs "$tab")
+        [ -n "$x" ] || {
+            fail "round $round: no tab $tab"
+            continue
+        }
+        read -r wx wy < <(winat)
+        pointer m "$((wx + x - 2))" "$((wy + y))"
+        sleep 0.1
+        pointer m "$((wx + x))" "$((wy + y))"
+        sleep 0.4
+        ui timedFrom main
+        pointer c
+        sleep 1.2
+        worst=$(ask timedStop | tr ' ' '\n' | sort -n | tail -1)
+        echo "$round tab-$tab ${worst:--}" >>"$W/out/gaps.txt"
+        max=$([ "$round" = 1 ] && echo "$FIRST_MAX" || echo "$WARM_MAX")
+        fact "library tab now $(ask prefValue libraryTab)"
+        [ "${worst:-999}" -le "$max" ] || fail "round $round tab $tab: worst gap $worst ms over $max ms"
     done
 done
 shot end

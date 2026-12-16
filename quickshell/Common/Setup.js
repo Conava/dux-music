@@ -51,19 +51,6 @@ function stylePatch(detected, style, mode, colorScheme) {
     return patch;
 }
 
-// How many pages the Interface step lets stay on at once; Settings has no such cap.
-const pageCap = 7;
-
-// The navigation's pages that are on: a page entry that isn't hidden or is locked on, and that the app can offer.
-// A layout may already hold more than the cap (a service pins its own page), so this is the true count.
-function shownPages(entries, isAvailable, isLocked) {
-    return entries.filter(e => e.kind === "page" && isAvailable(e.target) && (!e.hidden || isLocked(e.target))).length;
-}
-
-function pagesLeft(shown) {
-    return Math.max(0, pageCap - shown);
-}
-
 // How a Home shelf draws in the miniature: from its own layout and columns, the type only for the special shelves.
 // search, card, chips, tiles (a carousel), grid (two rows of tiles), lead, rows, rows2 (two columns) or ranked
 // (numbered, in two columns).

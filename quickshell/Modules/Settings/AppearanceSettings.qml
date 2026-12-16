@@ -220,7 +220,9 @@ SettingsPage {
         SettingsToggleRow {
             text: I18n.tr("Title bars", "window title bars toggle label")
             keywords: "decorations csd window header"
-            checked: SettingsData.windowTitleBars
+            description: UiConfig.titleBarsNeeded ? I18n.tr("A bar at the top needs title bars.", "why title bars can't be turned off with the navigation at the top") : ""
+            enabled: !UiConfig.titleBarsNeeded
+            checked: UiConfig.titleBarsNeeded || SettingsData.windowTitleBars
             onToggled: value => SettingsData.windowTitleBars = value
         }
     }

@@ -113,12 +113,32 @@ Item {
             CatalogService.openedLibrary(libraryId);
     }
 
+    PageHeader {
+        id: header
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: PlayerMetrics.pagePadding
+        anchors.rightMargin: PlayerMetrics.pagePadding
+        title: root.name
+        subtitle: root.editing ? I18n.tr("Drag to reorder.", "home edit mode hint") : Phrases.libraryCounts(root.libraryId)
+        editable: true
+        editing: root.editing
+        onEditRequested: Router.editing = true
+        onResetRequested: resetDialog.ask()
+        onDone: Router.editing = false
+    }
+
     DFlickable {
         id: flick
         readonly property PageScroll _scroll: PageScroll {
             view: flick
         }
-        anchors.fill: parent
+        anchors.top: header.bottom
+        anchors.topMargin: PlayerMetrics.shelfSpacing
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
         contentHeight: column.height + PlayerMetrics.pagePadding + Router.pageEndInset
         contentWidth: width
         clip: true
@@ -128,16 +148,6 @@ Item {
             x: PlayerMetrics.pagePadding
             width: flick.width - PlayerMetrics.pagePadding * 2
             spacing: PlayerMetrics.shelfSpacing
-
-            PageHeader {
-                title: root.name
-                subtitle: root.editing ? I18n.tr("Drag to reorder.", "home edit mode hint") : Phrases.libraryCounts(root.libraryId)
-                editable: true
-                editing: root.editing
-                onEditRequested: Router.editing = true
-                onResetRequested: resetDialog.ask()
-                onDone: Router.editing = false
-            }
 
             // availability only toggles a delegate: the libraries change with every scan step
             Repeater {

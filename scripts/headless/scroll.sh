@@ -149,7 +149,7 @@ wheel 1
 go history
 alt Left
 near "scrollbar, back" "$(offset)" "$n"
-pointer m 2511 120
+pointer m 2511 180
 sleep 0.5
 pointer d
 sleep 0.1
@@ -224,5 +224,121 @@ go history
 alt Left
 near "grid, back" "$(offset)" "$g"
 shot grid
+
+# Edit page pressed far down a page goes to the top, where the editor is, and stays there while the editor is built: on
+# a kept page, on one that is rebuilt on each visit (an album), on one opened in edit mode from Settings, on History,
+# which loads more plays as it scrolls, and on Home.
+# The user's own scrolling ends that, and Done leaves the view inside the list.
+editor_in_view() { # NAME: the editor's Layout choices lie in the upper part of the page
+    local py ph y
+    read -r _ py _ ph _ < <(ask rect pagePane)
+    read -r _ y _ < <(ask namedAll "$2" | head -1)
+    if [ -n "$y" ] && [ "$y" -ge "$py" ] && [ "$y" -lt "$((py + ph))" ]; then
+        fact "ok   $1: the editor is in view ($y in $py to $((py + ph)))"
+    else
+        fail "$1: the editor isn't in view ('$y' in $py to $((py + ph)))"
+    fi
+}
+# over the rows below the editor: the wheel over the page top reaches no list, and over the editor it scrolls the editor
+over_list() {
+    pointer m 1278 960
+    sleep 0.2
+    pointer m 1280 960
+    sleep 0.3
+}
+hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
+hyprctl dispatch 'hl.dsp.window.resize({x=1180,y=820})' >/dev/null
+settle 2
+ui pageOptions albums '{"layout":"list"}'
+go albums
+wheel 40
+below "albums scrolled before editing" 300 "$(offset)"
+clicknamed "Edit page"
+settle 1.5
+near "kept page: Edit page goes to the top" "$(offset)" 0
+editor_in_view "kept page" List
+shot edit-kept
+over_list
+wheel 40
+e=$(offset)
+below "a scroll while editing moves the list" 300 "$e"
+ui pageOptions albums '{"lines":["artist","year","genre"]}'
+settle 1
+near "an option changed further down doesn't pull the view up" "$(offset)" "$e"
+wheel 400
+clicknamed Done
+settle 1.5
+shot edit-done
+d=$(offset)
+over_list
+wheel 5
+near "Done at the end leaves the view inside the list" "$d" "$(offset)"
+# the album page's button scrolls away with its top, so it keeps the focus and Enter presses it
+ui open album "$long"
+settle 1.5
+for _ in $(seq 1 40); do
+    [ "$(ask focusName)" = "Edit page" ] && break
+    wtype -k Tab
+    sleep 0.2
+done
+wheel 40
+below "album scrolled before editing" 300 "$(offset)"
+wtype -k Return
+settle 1.5
+near "rebuilt page: Edit page goes to the top" "$(offset)" 0
+editor_in_view "rebuilt page" "Group by disc"
+shot edit-rebuilt
+go albums
+wheel 40
+go artists
+ui edit albums
+settle 1.5
+near "opened in edit mode: the top" "$(offset)" 0
+editor_in_view "opened in edit mode" List
+clicknamed Done
+settle 1
+
+# 400 plays over 80 days, so headings of changing number stand between the rows and the view guesses its height
+python3 -I - "$XDG_DATA_HOME/dmusic/history.db" "$(rpc browse.tracks "{\"library\":\"$library\",\"limit\":40,\"sort\":\"title\"}" | python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d); print(json.dumps(d["tracks"]))')" <<'P'
+import json, sqlite3, sys, time
+db = sqlite3.connect(sys.argv[1], timeout=10)
+now = int(time.time())
+tracks = json.loads(sys.argv[2])
+for i in range(400):
+    t = tracks[i % len(tracks)]
+    db.execute("INSERT INTO plays VALUES (?, ?, ?, ?, ?)", (t["library"], t["id"], t.get("albumId", ""), now - i * 17280, json.dumps(t)))
+db.commit()
+P
+over_list
+go history
+settle 1
+wheel 40
+wheel 40
+wheel 40
+below "history scrolled past its first plays" 3000 "$(offset)"
+ui edit history
+settle 1.5
+near "history: Edit page goes to the top" "$(offset)" 0
+editor_in_view "history" Columns
+shot edit-history
+wheel 30
+e=$(offset)
+below "history: a scroll while editing moves the list" 300 "$e"
+wtype -k Escape
+settle 1.5
+shot edit-history-done
+wheel -400
+# the view corrects its guessed top as rows arrive, so it ends a few px short the first time
+wheel -5
+near "history: the list still scrolls to its top after Done" "$(offset)" 0
+
+go home
+wheel 10
+below "home scrolled before editing" 300 "$(offset)"
+ui edit home
+settle 1.5
+near "home: Edit page goes to the top" "$(offset)" 0
+editor_in_view "home" "Recently added"
+shot edit-home
 
 [ "$failed" = 0 ]

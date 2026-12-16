@@ -19,6 +19,8 @@ Item {
     property var extra: []
     // "menu" (the ⋮ button, the Menu key) | "context" (right-click)
     property string zone: "menu"
+    // a settings preview: the menus open as set up, and choosing an entry only closes them
+    property bool preview: false
 
     readonly property string type: kind
     readonly property bool opened: (_menu?.opened ?? false) || (_artistMenu?.opened ?? false)
@@ -125,7 +127,7 @@ Item {
         case "keepOffline":
             {
                 const keep = SettingsService.keepState(kind, item);
-                if (kind === "genre" || !keep.shown)
+                if (kind === "genre" || !keep.shown && !preview)
                     return null;
                 return Object.assign(entry(id, keep.kept ? I18n.tr("Remove from this device", "menu action that stops keeping an item offline") : plain.text, plain.icon, keep.blocker), {
                     "iconFilled": !keep.kept
@@ -182,7 +184,7 @@ Item {
 
     // Entries for what a library offers (saving files): not in the page editor, always after the configured ones
     function sourceEntries() {
-        return saves && saver ? saver.entries() : [];
+        return saves && saver && !preview ? saver.entries() : [];
     }
 
     // then(tracks) with the item's tracks; a live item (outside the synced library) holds them or asks its library
@@ -200,6 +202,8 @@ Item {
 
     // anchor: the hover button the action ran from, for a menu that follows (several artists)
     function run(id, anchor) {
+        if (preview)
+            return;
         const it = item;
         // a live album or playlist isn't in the catalog: its own tracks play, queue and join playlists
         if (it.live && (kind === "album" || kind === "playlist")) {
@@ -409,7 +413,10 @@ Item {
                         "text": a.name,
                         "icon": "artist"
                     }))
-            onTriggered: id => Router.go("artist", id)
+            onTriggered: id => {
+                if (!root.preview)
+                    Router.go("artist", id);
+            }
         }
     }
 }

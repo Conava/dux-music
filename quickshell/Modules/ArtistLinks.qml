@@ -16,6 +16,8 @@ Item {
     property int fontWeight: Font.Normal
     property color color: Theme.surfaceVariantText
     property int horizontalAlignment: Text.AlignLeft
+    // a settings preview: the names look live and go nowhere
+    property bool preview: false
 
     readonly property string separator: I18n.tr(", ", "between artist names")
     readonly property bool fits: metrics.advanceWidth <= width
@@ -128,6 +130,8 @@ Item {
                     font.weight: root.fontWeight
                     color: root.color
                     onActivated: {
+                        if (root.preview)
+                            return;
                         Router.go("artist", entry.modelData.id);
                         root.activated();
                     }

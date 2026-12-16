@@ -14,7 +14,7 @@ import "../Services/Transfer.js" as Transfer
 Row {
     id: end
 
-    // a TrackMenu or MediaMenu: its type, hoverEntries, open() and run()
+    // a TrackMenu or MediaMenu: its type, hoverEntries, open() and run(); its preview makes the row's buttons inert
     required property var actions
     property var item: null
     property bool hovering: false
@@ -141,7 +141,14 @@ Row {
                     enabled: !end.header && !modelData.inert && (!end.overlayHover || end.overlayShown)
                     opacity: !enabled || !end.hovering && !visualFocus ? 0 : modelData.enabled === false ? Theme.disabledOpacity : 1
                     // blocked: still clickable, so the reason shows
-                    onClicked: modelData.enabled === false ? PlayerService.notice(modelData.description) : end.actions.run(modelData.id, this)
+                    onClicked: {
+                        if (end.actions.preview)
+                            return;
+                        if (modelData.enabled === false)
+                            PlayerService.notice(modelData.description);
+                        else
+                            end.actions.run(modelData.id, this);
+                    }
                 }
             }
 
@@ -251,6 +258,7 @@ Row {
         FavoriteButton {
             kind: end.favoriteKind
             item: end.item
+            preview: end.actions.preview
             enabled: blocker === ""
             opacity: enabled && (favorite || end.hovering || visualFocus) ? 1 : 0
         }
@@ -262,6 +270,7 @@ Row {
         RatingStars {
             kind: end.favoriteKind
             item: end.item
+            preview: end.actions.preview
             keepsSpace: true
         }
     }

@@ -221,7 +221,7 @@ wait_until "Undo to bring the entry back after Settings" 5 queue_is "$count"
 # --- header search follows the width
 expect "wide: the header has the search field" "$([ -n "$(ask rect headerSearchField)" ] && echo field)" field
 resize 700 900
-expect "compact: the header has the search button" "$([ -n "$(ask rect headerSearchButton)" ] && echo button)" button
+expect "compact: Search is an entry" "$(ask navEntries | tr ' ' '\n' | grep -cx page:search)" 1
 expect "compact: the header has no search field" "$(ask rect headerSearchField)" ""
 shot compact
 resize 1600 1000

@@ -5,8 +5,11 @@ import QtQuick
 import Quickshell
 import qs.Common
 import qs.Services
+import "../Common/EditSnapshot.js" as EditSnapshot
 import "../Common/EscapeStack.js" as Escape
+import "../Common/NavLayout.js" as NavLayout
 import "../Common/Setup.js" as Setup
+import "../Services/Catalog.js" as Catalog
 
 // Navigation and transient UI state of the main window.
 Singleton {
@@ -43,10 +46,22 @@ Singleton {
         _homePrepared = true;
     }
 
-    readonly property var navEntries: UiConfig.shownNavigation
+    // set by the main window: there is no room for every entry, so the tabs of Library show as Library
+    property bool navFolded: false
+    // the entries the window shows
+    readonly property var navEntries: navFolded ? foldedEntries : UiConfig.shownNavigation
+    // the list for a window without the room, UiConfig.shownNavigation itself when folding wouldn't shorten it. Folded
+    // with the hidden entries in it, so a hidden Library comes back under its name.
+    readonly property var foldedEntries: {
+        const all = Catalog.forceNav(UiConfig.navigation, UiConfig.searchEntryShown, UiConfig.settingsEntryShown);
+        const folded = NavLayout.foldIntoLibrary(all, UiConfig.libraryTabs);
+        return folded === all ? UiConfig.shownNavigation : folded.filter(e => !e.hidden && UiConfig.entryValid(e));
+    }
 
-    // the first entry's whole route until something navigates, so a config or catalog that loads late still sets it
-    readonly property var startRoute: navEntries.length > 0 ? UiConfig.entryRoute(navEntries[0]) : {
+    // the entry the app opens on, null without one. Search comes and goes with the window's width, so it is skipped
+    readonly property var startEntry: UiConfig.shownNavigation.find(e => !(e.kind === "page" && e.target === "search")) ?? null
+    // the start entry's whole route until something navigates, so a config or catalog that loads late still sets it
+    readonly property var startRoute: startEntry ? UiConfig.entryRoute(startEntry) : {
         "page": "home",
         "itemId": ""
     }
@@ -54,6 +69,8 @@ Singleton {
     property string itemId: startRoute.itemId
     property var history: []
     property var forwardHistory: []
+    // the route of the last page that has its own navigation entry, null without one; every step carries its own
+    property var navFrom: null
     // the main window's side panel beside the pages: "" | "queue" | "lyrics"
     property string panel: ""
     property bool nowPlayingOpen: false
@@ -102,9 +119,6 @@ Singleton {
     property real arrivalOffset: -1
     // set by the main window while its header shows the search field, so the search page drops its own
     property bool headerSearchField: false
-    // set by the main window while nothing else in it opens Settings (no header menu, rail or navigation entry), so the
-    // search page offers it
-    property bool settingsFromSearch: false
     // the list picked in last (a track list, search results or the queue): Ctrl+A acts on its selection
     property Item selectionOwner: null
     // the active EscapeLayers, the last activated on top
@@ -118,6 +132,31 @@ Singleton {
     onEditingChanged: {
         editScope = 1;
         editScopePicked = false;
+        _editBefore = editing ? SettingsData.layout : null;
+        _editSeen = editing ? _layoutCopy() : null;
+        _edited = false;
+    }
+    // the layout as edit mode found it, for cancelEdit. The layout functions copy what they change, so it stays as it was.
+    property var _editBefore: null
+    // Whether edit mode changed the layout since it began, also when the change was taken back by hand. Told by content:
+    // a settings file read again from disk brings an equal layout in new objects.
+    property bool _edited: false
+    property var _editSeen: null
+    readonly property Connections _editWatch: Connections {
+        target: SettingsData
+        enabled: root.editing
+
+        function onLayoutChanged() {
+            const now = root._layoutCopy();
+            if (EditSnapshot.changed(now, root._editSeen))
+                root._edited = true;
+            root._editSeen = now;
+        }
+    }
+
+    // while the file loads the adapter holds its lists as QML sequences, which a copy turns into arrays
+    function _layoutCopy() {
+        return JSON.parse(JSON.stringify(SettingsData.layout ?? {}));
     }
     // how now playing shows, "bar" | "side", remembered across sessions; the expanded view is nowPlayingOpen on top
     // Floating is at the bottom only; the saved place comes back with Card or Attached
@@ -138,6 +177,8 @@ Singleton {
     property bool settingsFocused: false
     // the action the snackbar offers, null when it offers none; its button reads noticeActionLabel, Undo when empty
     property var noticeUndo: null
+    // noticeUndo was offered after a change in edit mode, so it may be one of the changes cancelEdit takes back
+    property bool _undoInEdit: false
     property string noticeActionLabel: ""
     // bottom sheets on screen, so the snackbar of their window shows above them
     property var sheets: []
@@ -152,6 +193,8 @@ Singleton {
     signal settingsAtRequested(var entry)
     // the main window should come to the front (from the settings window)
     signal raiseRequested
+    // edit mode ends without its changes: an editor drops what it hasn't applied yet
+    signal editCancelled
     // the window shows one text prompt; callback(text) runs on confirm
     signal promptRequested(string title, string initial, string confirmText, var callback, string label)
     // the window asks before something is removed; callback() runs on confirm
@@ -165,17 +208,17 @@ Singleton {
     readonly property bool canGoBack: history.length > 0
     readonly property bool canGoForward: forwardHistory.length > 0
     readonly property string route: page + "/" + itemId
-    // detail pages light up the entry they were reached from
+    readonly property int _ownIndex: _entryIndex(page, itemId)
+    // a page without an entry lights up the one it was reached from, else the one its kind belongs to
     readonly property int navIndex: {
-        const exact = navEntries.findIndex(e => {
-            const route = UiConfig.entryRoute(e);
-            return route.page === page && route.itemId === itemId;
-        });
-        if (exact >= 0)
-            return exact;
+        if (_ownIndex >= 0)
+            return _ownIndex;
+        const from = navFrom ? _entryIndex(navFrom.page, navFrom.itemId) : -1;
+        if (from >= 0)
+            return from;
         if (page === "libraryList") {
             const library = itemId.split("/")[0];
-            return navEntries.findIndex(e => e.kind === "library" && e.target === library);
+            return _findEntry(e => e.kind === "library" && e.target === library);
         }
         const parent = {
             // every subscription, opened from the Artists page
@@ -190,10 +233,27 @@ Singleton {
             "search": "search",
             "catalogSearch": "search"
         }[page] ?? "";
-        const parentIndex = navEntries.findIndex(e => e.kind === "page" && e.target === parent);
+        const parentIndex = _findEntry(e => e.kind === "page" && e.target === parent);
         if (parentIndex >= 0 || ["album", "artist", "artistSongs", "artistReleases", "genre", "albums", "artists", "tracks", "genres"].indexOf(page) < 0)
             return parentIndex;
+        return _libraryIndex();
+    }
+
+    function _libraryIndex() {
         return navEntries.findIndex(e => e.kind === "page" && e.target === "collection");
+    }
+
+    // the shown entry that matches, or Library for one folded into it; -1 without one
+    function _findEntry(matches) {
+        const index = navEntries.findIndex(matches);
+        return index < 0 && navFolded && UiConfig.shownNavigation.some(matches) ? _libraryIndex() : index;
+    }
+
+    function _entryIndex(target, id) {
+        return _findEntry(e => {
+            const route = UiConfig.entryRoute(e);
+            return route.page === target && route.itemId === id;
+        });
     }
 
     // the search page over everything, its field focused
@@ -208,9 +268,13 @@ Singleton {
     function go(target, id) {
         if (target === page && (id ?? "") === itemId)
             return;
+        const from = _ownIndex < 0 ? navFrom : {
+            "page": page,
+            "itemId": itemId
+        };
         history = history.concat([_here()]);
         forwardHistory = [];
-        _show(target, id ?? "", -1);
+        _show(target, id ?? "", from, -1);
         nowPlayingOpen = false;
     }
 
@@ -226,12 +290,14 @@ Singleton {
         return {
             "page": page,
             "itemId": itemId,
+            "from": navFrom,
             "offset": pageOffset()
         };
     }
 
-    function _show(target, id, offset, step) {
+    function _show(target, id, from, offset, step) {
         _historyStep = step === true;
+        navFrom = from;
         restoreOffset = offset;
         arrivalOffset = offset;
         switching = true;
@@ -268,6 +334,23 @@ Singleton {
         raiseRequested();
     }
 
+    // leaves edit mode with everything it can change as it was before
+    function cancelEdit() {
+        if (!editing)
+            return;
+        editCancelled();
+        const restored = EditSnapshot.restore(SettingsData.layout, _editBefore);
+        const undone = restored !== SettingsData.layout;
+        if (undone)
+            SettingsData.layout = restored;
+        editing = false;
+        // an Undo offered meanwhile would bring a change back; a held-back deletion isn't one and keeps its Undo
+        if (undone)
+            notify(I18n.tr("Changes undone", "toast after Cancel in a page's edit mode"));
+        else if (noticeUndo && _undoInEdit && !_pendingCommit)
+            _clearNotice();
+    }
+
     function openEntry(entry) {
         if (entry.kind === "settings") {
             openSettings("");
@@ -276,7 +359,7 @@ Singleton {
         const route = UiConfig.entryRoute(entry);
         history = [];
         forwardHistory = [];
-        _show(route.page, route.itemId, -1);
+        _show(route.page, route.itemId, null, -1);
         nowPlayingOpen = false;
     }
 
@@ -327,7 +410,7 @@ Singleton {
         const last = history[history.length - 1];
         history = history.slice(0, -1);
         forwardHistory = forwardHistory.concat([_here()]);
-        _show(last.page, last.itemId, last.offset, true);
+        _show(last.page, last.itemId, last.from, last.offset, true);
     }
 
     function forward() {
@@ -343,7 +426,7 @@ Singleton {
             return;
         }
         history = history.concat([_here()]);
-        _show(next.page, next.itemId, next.offset, true);
+        _show(next.page, next.itemId, next.from, next.offset, true);
         nowPlayingOpen = false;
     }
 
@@ -351,10 +434,10 @@ Singleton {
     function leave() {
         if (canGoBack)
             _stepBack();
-        else if (navEntries.length > 0)
-            openEntry(navEntries[0]);
+        else if (startEntry)
+            openEntry(startEntry);
         else
-            _show("home", "", -1);
+            _show("home", "", null, -1);
         forwardHistory = [];
         nowPlayingOpen = false;
     }
@@ -606,6 +689,7 @@ Singleton {
         _settle(null);
         notice = text;
         noticeUndo = run;
+        _undoInEdit = false;
         noticeActionLabel = label;
         noticeTimer.interval = PlayerMetrics.undoDuration;
         noticeTimer.restart();
@@ -617,6 +701,7 @@ Singleton {
         _settle(null);
         notice = text;
         noticeUndo = undo;
+        _undoInEdit = editing && _edited;
         noticeActionLabel = "";
         _pendingCommit = commit ?? null;
         noticeTimer.interval = PlayerMetrics.undoDuration;
@@ -631,11 +716,15 @@ Singleton {
     function undo() {
         const run = noticeUndo;
         _pendingCommit = null;
+        _clearNotice();
+        run?.();
+    }
+
+    function _clearNotice() {
+        noticeTimer.stop();
+        notice = "";
         noticeUndo = null;
         noticeActionLabel = "";
-        notice = "";
-        noticeTimer.stop();
-        run?.();
     }
 
     // runs a held-back removal before the window quits; done() once the daemon has it
@@ -662,9 +751,7 @@ Singleton {
         id: noticeTimer
         interval: PlayerMetrics.snackbarDuration
         onTriggered: {
-            root.notice = "";
-            root.noticeUndo = null;
-            root.noticeActionLabel = "";
+            root._clearNotice();
             root._settle(null);
         }
     }

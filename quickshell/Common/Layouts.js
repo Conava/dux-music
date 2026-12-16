@@ -8,7 +8,11 @@
 const version = 2;
 // set once migrateLooks has turned the old player looks into the current ones
 const looksFormat = 1;
+// written into every layout: its navigation is in the form NavLayout.js upgrades older ones to
+const navigationFormat = 2;
 const maxZone = 32;
+// Home takes more: a full one gets up to three shelves when its layout is upgraded
+const maxShelves = 64;
 const maxList = 200;
 const maxOverrides = 2000;
 const idPattern = /^[a-z0-9-]{1,32}$/;
@@ -37,7 +41,7 @@ function dict(o) {
     return Object.assign(Object.create(null), o);
 }
 
-const shelfTypes = ["search", "continue", "favoriteTracks", "playlists", "recentTracks", "mostPlayed", "recentlyPlayed", "recentlyAdded", "randomAlbums", "favoriteAlbums", "speedDial", "genreChips", "playlist", "genre", "library", "view", "artist", "recommendation", "serviceShelf"];
+const shelfTypes = ["search", "continue", "favoriteTracks", "playlists", "recentTracks", "mostPlayed", "recentlyPlayed", "recentlyAdded", "randomAlbums", "favoriteAlbums", "speedDial", "genreChips", "statistics", "playlist", "genre", "library", "view", "artist", "recommendation", "serviceShelf"];
 // the Home shelves an online library offers; a serviceShelf names one, with its library as source ("" for the first that offers them)
 const serviceShelves = ["new-from-artists", "mixes", "discover"];
 
@@ -157,6 +161,11 @@ const kinds = dict({
     "genres": {
         "type": "genres"
     },
+    // the Library page: its tabs, each with the options of its own page kind
+    "collection": {
+        "type": "",
+        "sections": ["tracks", "albums", "artists", "playlists"]
+    },
     "favorites": {
         "type": "",
         "sections": ["tracks", "albums", "artists"]
@@ -202,7 +211,8 @@ const kinds = dict({
         "type": "tracks",
         "multi": true,
         "defaults": {
-            "sort": "position"
+            "sort": "position",
+            "detailLayout": "stacked"
         }
     },
     "album": {
@@ -210,7 +220,8 @@ const kinds = dict({
         "multi": true,
         "defaults": {
             "lines": ["artist"],
-            "group": "disc"
+            "group": "disc",
+            "detailLayout": "stacked"
         }
     },
     "artist": {
@@ -239,6 +250,8 @@ const kinds = dict({
 });
 const kindIds = Object.keys(kinds);
 const listLayouts = ["list", "grid", "compact"];
+// an album or playlist page: the cover above its tracks, or beside them
+const detailLayouts = ["stacked", "sideBySide"];
 const sizes = ["s", "m", "l"];
 // a custom page's limit presets, what a click on a track plays, and its icon names
 const pageLimits = [10, 25, 50, 100, 200, 500];
@@ -314,15 +327,22 @@ function serviceShelf(id, which) {
     });
 }
 
-// Home's shelves with the chosen service shelves shown: kept ones stay in place, missing ones go to the top in
-// the listed order, unchosen ones are removed
+// Home's shelves with the chosen service shelves shown: kept ones stay in place, missing ones go behind the
+// shelf they follow on the default Home (the nearest one that is there), unchosen ones are removed
 function withServiceShelves(shelves, chosen) {
     const isService = s => s.type === "serviceShelf";
     const kept = shelves.filter(s => !isService(s) || chosen.indexOf(s.options.shelf) >= 0).map(s => isService(s) && s.hidden ? Object.assign({}, s, {
             "hidden": false
         }) : s);
     const missing = chosen.filter(id => !kept.some(s => isService(s) && s.options.shelf === id));
-    return missing.map(id => serviceShelf("service-" + id, id)).concat(kept);
+    const keyOf = s => isService(s) ? s.type + ":" + s.options.shelf : s.type;
+    const usual = defaultSurface("home").zones.shelves.map(keyOf);
+    for (const shelf of missing.map(id => serviceShelf("service-" + id, id))) {
+        const before = usual.slice(0, usual.indexOf(keyOf(shelf))).reverse();
+        const follows = before.find(key => kept.some(s => keyOf(s) === key));
+        kept.splice(follows === undefined ? 0 : kept.findIndex(s => keyOf(s) === follows) + 1, 0, shelf);
+    }
+    return kept;
 }
 
 // Home's shelves with one service shelf switched on or off, the other shown ones kept. A service shelf whose
@@ -465,13 +485,15 @@ const titleFavorite = {
 
 // the looks a Home shelf of this type offers; ranked numbers a ranking, so only Most played has it
 function shelfLayouts(type) {
+    if (type === "statistics")
+        return [];
     const all = ["carousel", "grid", "list", "lead"];
     return type === "mostPlayed" ? all.concat(["ranked"]) : all;
 }
 
 function optionSchema(id, type, zoneId) {
     if (id === "home") {
-        if (type === "search")
+        if (type === "search" || type === "statistics")
             return {};
         const look = {
             "layout": {
@@ -787,7 +809,7 @@ function cleanZone(id, zoneId, stored, seen) {
         return null;
     const out = [];
     const types = [];
-    for (const x of stored.slice(0, maxZone)) {
+    for (const x of stored.slice(0, zoneId === "shelves" ? maxShelves : maxZone)) {
         if (!isObject(x) || typeof x.type !== "string" || !typePattern.test(x.type))
             continue;
         if (single(id, zoneId, x.type) && types.indexOf(x.type) >= 0)
@@ -1152,6 +1174,10 @@ function cleanListOptions(kind, stored) {
             if (pageLimits.indexOf(v) >= 0)
                 out.limit = v;
             break;
+        case "detailLayout":
+            if (detailLayouts.indexOf(v) >= 0)
+                out.detailLayout = v;
+            break;
         case "click":
             if (clickModes.indexOf(v) >= 0)
                 out.click = v;
@@ -1181,7 +1207,7 @@ function cleanListOptions(kind, stored) {
 }
 
 // pages this version no longer has; their navigation entries are dropped
-const retiredPages = ["libraries"];
+const retiredPages = ["libraries", "history", "stats", "genres"];
 
 function retiredEntry(e) {
     return isObject(e) && e.kind === "page" && retiredPages.indexOf(e.target) >= 0;
@@ -1436,6 +1462,8 @@ function changedPages(eff, kind) {
 function base(stored) {
     const out = isObject(stored) ? copy(stored) : {};
     out.version = version;
+    if (!(out.navigationFormat > navigationFormat))
+        out.navigationFormat = navigationFormat;
     if (Array.isArray(out.navigation))
         out.navigation = out.navigation.filter(e => !retiredEntry(e));
     return out;
@@ -1564,9 +1592,12 @@ function resetKindDefault(stored, kind) {
 
 // everything back to the defaults except the saved views
 function resetAll(stored) {
-    const out = setList({}, "savedViews", isObject(stored) ? stored.savedViews : []);
+    const given = isObject(stored) ? stored : {};
+    const out = setList({
+        "navigationFormat": given.navigationFormat
+    }, "savedViews", given.savedViews);
     // a reset player look is Floating, not something to migrate again
-    if (isObject(stored) && stored.looksFormat >= looksFormat)
+    if (given.looksFormat >= looksFormat)
         out.looksFormat = looksFormat;
     return out;
 }
@@ -1618,7 +1649,8 @@ function setList(stored, key, list) {
 function sanitize(stored) {
     const given = isObject(stored) ? stored : {};
     const out = {
-        "version": version
+        "version": version,
+        "navigationFormat": navigationFormat
     };
     if (given.looksFormat >= looksFormat)
         out.looksFormat = looksFormat;
@@ -1647,8 +1679,8 @@ function sanitize(stored) {
     return out;
 }
 
-// {problem: "", layout} or {problem: "tooLarge" | "notJson" | "notLayout"}. prepare(raw) may bring the parsed file up to
-// date (migrations that need the app's state) before it is cleaned.
+// {problem: "", layout} or {problem: "tooLarge" | "notJson" | "notLayout"}. prepare(raw), optional, upgrades a file
+// from an older version before the cleaning drops what it would upgrade.
 function parseImport(text, prepare) {
     if (typeof text !== "string" || text.length > 1048576)
         return {
@@ -1668,7 +1700,7 @@ function parseImport(text, prepare) {
         };
     return {
         "problem": "",
-        "layout": sanitize(typeof prepare === "function" ? prepare(raw) : raw)
+        "layout": sanitize(prepare ? prepare(raw) : raw)
     };
 }
 

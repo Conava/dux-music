@@ -44,6 +44,7 @@ ENTRIES = {
     "SettingsToggleRow": ("text", "description"),
     "SettingsSliderRow": ("text", "description"),
     "SettingsButtonGroupRow": ("text", "description"),
+    "PictureChoiceRow": ("text", "description"),
     "SurfaceCard": ("title", "subtitle"),
     "SectionLabel": ("text", None),
     "DFab": ("text", None),

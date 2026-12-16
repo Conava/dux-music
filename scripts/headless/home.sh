@@ -1,11 +1,12 @@
 # headless-timeout: 600
-# Home shelves: Random albums takes in albums a scan adds, and crossing the compact width (where the header's search
-# field gives way to a button and Home shows its own search box) or changing an unrelated layout setting leaves the
-# shelves as they are (Random albums keeps its order). A new layout's Home runs in the default order. With YTM=1 it also restarts the window with a YouTube Music
+# Home shelves: Random albums takes in albums a scan adds, and crossing the compact width (where the header has no
+# search field and Home shows its own search box, never with the top bar) or changing an unrelated layout setting
+# leaves the shelves as they are (Random albums keeps its order). A new layout's Home runs in the default order. With YTM=1 it also restarts the window with a YouTube Music
 # library present and fails when the setup card draws at any moment of the start. The default shelves keep their looks
 # (Recently added and Recently played as lists in columns, Most played ranked in columns of five, one column on a narrow
 # window), and a lead tile has its two rows of small tiles beside it with 41, 3, 2 and 1 items, also on a narrow window.
-# Fails when either breaks.
+# The page top stays in place when Home scrolls, History's Statistics button opens the statistics and the Playlists
+# title opens Library on its Playlists tab. Fails when either breaks.
 failed=0
 fact() {
     echo "$1" >>"$W/out/facts.txt"
@@ -80,15 +81,27 @@ expect "wide: home hides its search field" "${state:-hidden}" hidden
 check "wide: the header has the search field" test -n "$(ask rect headerSearchField)"
 resize 700 900
 expect "compact: home shows its search field" "$(shelf search | cut -d' ' -f2)" shown
-check "compact: the header has the search button" test -n "$(ask rect headerSearchButton)"
 check "compact: the header has no search field" test -z "$(ask rect headerSearchField)"
+expect "compact: Search is an entry" "$(ask navEntries | tr ' ' '\n' | grep -cx page:search)" 1
 expect "compact: random albums kept its order" "$(shelf randomAlbums)" "$random"
 shot compact
 resize 1600 1000
 state=$(shelf search | cut -d' ' -f2)
 expect "wide again: home hides its search field" "${state:-hidden}" hidden
-check "wide again: the header has no search button" test -z "$(ask rect headerSearchButton)"
 expect "wide again: random albums kept its order" "$(shelf randomAlbums)" "$random"
+# the top bar has Search as an entry, so Home never shows the field, narrow or wide
+ui navStyle bar
+ui pref navBarPosition '"top"'
+settle 1.5
+resize 700 900
+expect "top bar, compact: home shows no search field" "$(shelf search | cut -d' ' -f2)" hidden
+expect "top bar, compact: random albums kept its order" "$(shelf randomAlbums)" "$random"
+shot compact-top-bar
+resize 1600 1000
+expect "top bar, wide: home shows no search field" "$(shelf search | cut -d' ' -f2)" hidden
+ui navStyle auto
+ui pref navBarPosition '"bottom"'
+settle 1.5
 ui pageOptions tracks '{"lines":["format"]}'
 settle 1
 expect "another page's options: random albums kept its order" "$(shelf randomAlbums)" "$random"
@@ -450,6 +463,58 @@ for n in 1 2 3; do
     shot "lead-$n"
 done
 
+# the page top stays where it is while Home scrolls, History has a Statistics button, and the Playlists title opens
+# Library on its Playlists tab
+grid() { echo "{\"id\":\"$1\",\"type\":\"$2\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"layout\":\"grid\",\"size\":\"l\"}}"; }
+ui surface home "{\"zones\":{\"shelves\":[$(grid a recentlyAdded),$(grid b randomAlbums),$(grid c randomAlbums)]}}"
+settle 1.5
+go home
+pointer m 1278 720
+sleep 0.2
+pointer m 1280 720
+sleep 0.5
+clock_y() { ask namedAll History | head -1 | cut -d' ' -f2; }
+top_y=$(clock_y)
+check "Home's page top shows" test -n "$top_y"
+pointer w 8
+settle 1 150
+check "Home scrolled" test "$(ask offset | tr -d '\n' | cut -d. -f1)" -gt 100
+expect "Home's page top stays put after scrolling" "$(clock_y)" "$top_y"
+shot home-scrolled
+ui resetSurface home
+settle 1.5
+go home
+clicknamed History
+wait_until "the clock button to open History" 10 ask_is "history/" route
+settle 1
+shot history-top
+clicknamed Statistics
+wait_until "History's Statistics button to open the statistics" 10 ask_is "stats/" route
+settle 1
+
+mkdir -p "$W/music/Plain Artist/Plain Album"
+silence "Plain Song" "Plain Artist" "Plain Album" "$W/music/Plain Artist/Plain Album/1.flac"
+rpc libraries.scan "{\"library\":\"$library\"}" >/dev/null
+for _ in $(seq 1 60); do
+    [ -n "$(ask albumId "Plain Album" | tr -d '\n')" ] && break
+    sleep 0.2
+done
+rpc localPlaylists.create '{"name":"Home Playlist"}' >/dev/null
+ui surface home '{"zones":{"shelves":[{"id":"pl","type":"playlists","hidden":false,"placement":"auto","options":{"layout":"carousel","size":"m"}}]}}'
+settle 1.5
+go home
+playlists_shown() { [ "$(shelf playlists | cut -d' ' -f2)" = shown ]; }
+wait_until "the Playlists shelf" 15 playlists_shown
+ui act libraryTab albums
+clicknamed "Playlists, see all"
+wait_until "the Playlists title to open Library" 10 ask_is "collection/" route
+settle 1
+expect "the Playlists title shows Library's Playlists tab" "$(ask prefValue libraryTab | tr -d '\n')" '"playlists"'
+shot library-playlists-from-home
+ui resetSurface home
+settle 1.5
+go home
+
 
 # Continue listening is a card from the first frame. With nothing ever played it shows the first track of a shuffle
 # over every library, staged: nothing is loaded or played, and Home doesn't say "Continue listening". An emptied queue
@@ -531,7 +596,10 @@ fi
 clickrect continueShuffle
 wait_until "the shuffle to start" 15 is_playing
 dp pause >/dev/null
-expect "continue: Shuffle queued tracks of both libraries" "$(libs_in_queue | cut -d" " -f1)" 2
+# without YTM=1 the one local library is all there is
+want_libs=1
+[ -n "${YTM:-}" ] && want_libs=2
+expect "continue: Shuffle queued tracks of $want_libs librar$([ "$want_libs" = 1 ] && echo y || echo ies)" "$(libs_in_queue | cut -d" " -f1)" "$want_libs"
 settle 1.5
 check "continue: the card resumes after Shuffle" test -z "$(ask rect continueShuffle)"
 

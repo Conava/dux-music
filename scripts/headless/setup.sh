@@ -5,7 +5,7 @@
 # music folder; YouTube Music signed in with the clipboard, removed and added again; the Interface lists in the rail's
 # and Home's order, reordered by Ctrl+Down and by dragging a handle, and their switches reaching the layout; the
 # miniature of the app following them, marking the row under the pointer and stacking above the lists on a narrow
-# window; the cap of seven pages; Appearance, Dependencies and Playback against the daemon's answers; the stepper;
+# window; every page on at once; Appearance, Dependencies and Playback against the daemon's answers; the stepper;
 # Finish into Start playing (the shuffled library queued and paused, Home complete on the first reading); no setup
 # after a restart; the setup again once every library is gone, YouTube Music added without an account there (Home's
 # service shelves off with the reason), ending in More settings; every step fitting the window's default size without
@@ -227,6 +227,7 @@ wait_until "Next enabled" 20 is true enabled setupNext
 next_to 1
 settle 1
 shot pages-shell
+fact "without its library Explore is off and says what it needs" "$(checked page-explore | tr -d '\n') $(switchable page-explore) $(prop page-explore subtitle | tr -d '"\n')" "false false Add YouTube Music first."
 fade_h=$(ask rect interfaceLists | awk '{print $4}')
 echo '{"popupTransparency":0.7,"foregroundLayerTransparency":0.6,"scrollShadowsEnabled":false}' >"$shell_file"
 wait_until "the end fade to switch off" 10 gone ask rect interfaceEndFade
@@ -419,59 +420,26 @@ done
 pointer m 5 5
 fact "the miniature has Settings at the rail's bottom" "$(yes_no shown previewSettings)" yes
 fact "the miniature is no focus stop" "$(prop interfacePreview enabled)" false
-# the cap: every page the layout holds counts, and nothing more can be turned on at it
-fact "the default pages and Explore are on" "$(objectText pageCount)" "5 of 7"
-ui pinPage tracks
-ui pinPage albums
-wait_until "the count at the cap" 5 is "7 of 7" objectText pageCount
-fact "a page that is off can't be turned on at the cap" "$(switchable page-history)" false
-fact "no reason is written under the row" "$(prop page-history subtitle | tr -d '"\n')" ""
-ask reveal page-history >/dev/null
-settle 0.5 150
-read -r ex ey < <(ask namedUnder page-history "Show History")
-read -r wx wy < <(winat)
-pointer m "$((wx + ex - 2))" "$((wy + ey))"
-sleep 0.2
-pointer m "$((wx + ex))" "$((wy + ey))"
-wait_until "the tooltip on the blocked eye" 5 atleast 1 ask tooltipShown "Too many active pages"
-shot pages-blocked
-pointer m 5 5
-clickunder page-history "Show History"
-wait_until "the toast" 5 noticed "Too many active pages"
-settle 0.5
-fact "a click on the blocked eye turns nothing on" "$(checked page-history | tr -d '\n') $(objectText pageCount)" "false 7 of 7"
-shot pages-toast
+on_pages() { ask navEntries | tr ' ' '\n' | grep '^page:' | grep -v search | xargs; }
+fact "the default pages are on, Home where the keys put it" "$(on_pages)" "page:favorites page:home page:playlists page:collection page:explore"
+fact "History and Genres aren't pages" "$(ask rect page-history)$(ask rect page-genres)" ""
+fact "Search can't be switched and says when it shows" "$(checked page-search | tr -d '\n') $(switchable page-search) $(prop page-search subtitle | tr -d '"\n')" "true false Shown when the header has no search field"
+# no limit: every page can be on at once
+for n in page-tracks page-albums page-artists page-mostPlayed; do toggle "$n"; done
+fact "all nine pages are on" "$(on_pages | wc -w)" 9
+shot pages-all
 fact "the service's rows carry its badge" "$(ask countObjects serviceBadge | tr -d '\n')" 4
-# the blocked eye shows its reason on the keyboard focus too, once the toast is gone
-pointer m 5 5
-wait_until "the toast and tooltip to end" 15 is 0 ask tooltipShown "Too many active pages"
-ui focusTab page-history
-wtype -k Tab
-wait_until "the tooltip on the focused blocked eye" 5 atleast 1 ask tooltipShown "Too many active pages"
-wtype -k Tab
-wait_until "the tooltip to go with the focus" 5 is 0 ask tooltipShown "Too many active pages"
 fact "a page that is on can still be turned off" "$(switchable page-tracks)" true
 toggle page-tracks
-fact "turning one off lowers the count" "$(objectText pageCount)" "6 of 7"
 fact "Tracks leaves the miniature's rail" "$(ask previewKeys previewRail | tr ' ' '\n' | grep -c '^page:tracks$')" 0
-fact "the switched off pages can be turned on again" "$(switchable page-history)" true
+fact "the switched off page can be turned on again" "$(switchable page-tracks)" true
 for n in page-explore serviceShelf-mixes serviceShelf-discover serviceShelf-new-from-artists catalogSearch; do
     fact "$n is enabled" "$(switchable "$n")" true
     fact "$n is on" "$(checked "$n")" true
 done
-toggle page-history
-fact "History reaches the navigation" "$(yes_no has_nav page:history)" yes
-fact "and the miniature's rail" "$(ask previewKeys previewRail | tr ' ' '\n' | grep -c '^page:history$')" 1
-fact "the count is at the cap again" "$(objectText pageCount) $(switchable page-tracks)" "7 of 7 false"
-# a layout can already hold more pages than the cap (a service pins its own): none is switched off, the count is
-# true and nothing more can be turned on until it is under the cap again
-ui pinPage genres
-wait_until "the count above the cap" 5 is "8 of 7" objectText pageCount
-fact "a page above the cap stays on" "$(yes_no has_nav page:genres)" yes
-fact "and the pages that were on" "$(ask navEntries | tr ' ' '\n' | grep -c '^page:')" 8
-fact "no page that is off can be turned on above the cap" "$(switchable page-stats)" false
-toggle page-genres
-fact "back at the cap nothing more can be turned on" "$(objectText pageCount) $(switchable page-stats)" "7 of 7 false"
+fact "Artists reaches the navigation" "$(yes_no has_nav page:artists)" yes
+fact "and the miniature's rail" "$(ask previewKeys previewRail | tr ' ' '\n' | grep -c '^page:artists$')" 1
+toggle page-mostPlayed
 hover page-albums
 wait_until "the miniature to mark Albums" 5 is '"page:albums"' prop interfacePreview marked
 fact "the row under the pointer marks its entry in the miniature" "$(prop interfacePreview marked)" '"page:albums"'
@@ -490,11 +458,11 @@ fact "Mixes for you leaves Home" "$(yes_no has_shelf serviceShelf:mixes)" no
 toggle catalogSearch
 fact "Search YouTube Music leaves the search sections" "$(ask catalogSearch | tr -d '\n')" 0
 # every page off but one: the last one stays, locked
-for t in home playlists favorites tracks albums artists collection genres history stats mostPlayed search explore; do
+for t in home favorites collection explore tracks albums artists playlists mostPlayed; do
     [ "$(checked "page-$t" | tr -d '\n')" = true ] && [ "$(switchable "page-$t")" = true ] && toggle "page-$t"
 done
 locked=""
-for t in home playlists favorites tracks albums artists collection genres history stats mostPlayed search explore; do
+for t in home favorites collection explore tracks albums artists playlists mostPlayed; do
     [ "$(checked "page-$t" | tr -d '\n')" = true ] && locked="$locked $t"
 done
 fact "one page stays on" "$(echo $locked | wc -w)" 1
@@ -504,11 +472,11 @@ home_dim() { awk -v o="$(prop previewHome opacity)" 'BEGIN { print (o < 0.5 ? "d
 wait_until "the miniature's Home to dim" 5 is dim home_dim
 fact "the miniature says Home is hidden" "$(ask mainShown "Home is hidden" | awk '{print ($1 >= 1) ? "yes" : "no"}')" yes
 shot pages-home-off
-# back to a normal navigation: Home and History
-for t in home history; do
+# back to a normal navigation: Home and Library
+for t in home collection; do
     [ "$(checked "page-$t" | tr -d '\n')" = true ] || toggle "page-$t"
 done
-fact "Home and History are shown" "$(yes_no has_nav page:home) $(yes_no has_nav page:history)" "yes yes"
+fact "Home and Library are shown" "$(yes_no has_nav page:home) $(yes_no has_nav page:collection)" "yes yes"
 wait_until "the miniature's Home to light up" 5 is lit home_dim
 # a page that was switched off kept its place: switched on again, Favorites sits where the keys put it, before Home
 toggle page-favorites
@@ -754,8 +722,8 @@ fact "the setup is gone" "$(yes_no shown setupView)" no
 fact "the app shows its first entry" "$(route | cut -d/ -f1)" "$(ask navEntries | cut -d' ' -f1 | cut -d: -f2)"
 fact "the dragged page order is the rail's" "$(ask navEntries)" "$dragged_nav"
 fact "the dragged shelf order is Home's" "$(ask homeShelves)" "$dragged_home"
-fact "History is in the rail" "$(ask navEntries | tr ' ' '\n' | grep -c '^page:history$')" 1
-fact "History shows" "$([ "$(ask namedAll History | grep -c .)" -ge 1 ] && echo yes || echo no)" yes
+fact "Library is in the rail" "$(ask navEntries | tr ' ' '\n' | grep -c '^page:collection$')" 1
+fact "Library shows" "$([ "$(ask namedAll Library | grep -c .)" -ge 1 ] && echo yes || echo no)" yes
 fact "Home has no Random albums" "$(yes_no has_shelf randomAlbums)" no
 fact "Home keeps Discover" "$(yes_no has_shelf serviceShelf:discover)" yes
 read -r _ sy _ sh _ < <(ask rect railSettings)
@@ -818,6 +786,7 @@ shot more-settings
 # 14. no QML warning, no cookie in a log
 save_ui_log
 # the portal has no color scheme in this session; a removed library may still be asked for its albums once
-fact "no QML warning" "$(sed 's/\x1b\[[0-9;]*m//g' "$W/out/ui.log" | grep -E 'WARN|ERROR' | grep -v -e "the desktop portal didn't report" -e 'browse.albums library .*: not found' | cut -c1-160)" ""
+# and a window that closes lets its color bindings go one by one
+fact "no QML warning" "$(sed -e 's/\x1b\[[0-9;]*m//g' -e '/Exiting due to IPC request/,/Launching config/d' "$W/out/ui.log" | grep -E 'WARN|ERROR' | grep -v -e "the desktop portal didn't report" -e 'browse.albums library .*: not found' | cut -c1-160)" ""
 fact "no log holds the session cookie" "$(grep -rIl --exclude='*.png' -e SAPISID -e "$sid" "$W/out" "$XDG_STATE_HOME" 2>/dev/null | wc -l)" 0
 [ "$failed" = 0 ]

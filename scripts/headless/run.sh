@@ -454,6 +454,29 @@ cat >>"$W/tree/shell.qml" <<'Q'
             const at = bar.mapToItem(null, 0, 0);
             return [at.x, at.y, bar.width, bar.height].map(Math.round).join(" ");
         }
+        // the page fade under the floating player in window coordinates: x y width height; empty when it isn't showing
+        function fadeRect(): string {
+            const fade = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.fadeTo !== undefined && i.opacity > 0);
+            if (!fade)
+                return "";
+            const at = fade.mapToItem(null, 0, 0);
+            return [at.x, at.y, fade.width, fade.height].map(Math.round).join(" ");
+        }
+        // scrolls the page's view to its end
+        function scrollToEnd(): void {
+            const view = Router.pageScroll?.view;
+            if (view)
+                view.contentY = view.originY + Math.max(0, view.contentHeight - view.height);
+        }
+        // where the page's last row ends once it is scrolled to the end, in window coordinates, then 1 when the view rests at its end, else 0
+        function listEnd(): string {
+            const view = Router.pageScroll?.view;
+            if (!view)
+                return "";
+            const bottom = view.mapToItem(null, 0, view.height).y;
+            const atEnd = view.contentY - view.originY >= view.contentHeight - view.height - 1;
+            return Math.round(bottom - Router.pageEndInset) + " " + (atEnd ? 1 : 0);
+        }
         // the now-playing track info in window coordinates: x y width height, then the drawn text's width
         function stackRect(): string {
             const stack = frameProbe.showing(frameProbe.window().contentItem).find(i => i.textExtent !== undefined && i.items.some(t => t.type === "title"));
@@ -533,7 +556,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
             return frameProbe.window()?.activeFocusItem?.objectName ?? "";
         }
         function focusSearch(): void {
-            Router.pageSearch.forceActiveFocus();
+            Router.pageSearch?.forceActiveFocus();
         }
         function focusRole(): int {
             return Router.pageScroll?.view.Window.activeFocusItem?.Accessible.role ?? 0;
@@ -583,6 +606,23 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function unpinFirst(): void {
             const e = Router.navEntries[0];
             UiConfig.removeEntry(e.kind, e.target);
+        }
+        // hides or removes the last navigation entry without navigating
+        function unpinLast(): void {
+            const e = UiConfig.shownNavigation[UiConfig.shownNavigation.length - 1];
+            if (e.kind === "page")
+                UiConfig.setNavigation(UiConfig.navigation.map(n => n.key === e.key ? Object.assign({}, n, {
+                    "hidden": true
+                }) : n));
+            else
+                UiConfig.removeEntry(e.kind, e.target);
+        }
+        // changes the stored navigation entry of a page: navPatch collection '{"hidden":true,"label":"Music"}'
+        function navPatch(page: string, json: string): void {
+            UiConfig.setNavigation(UiConfig.navigation.map(e => e.kind === "page" && e.target === page ? Object.assign({}, e, JSON.parse(json)) : e));
+        }
+        function openLast(): void {
+            Router.openEntry(Router.navEntries[Router.navEntries.length - 1]);
         }
         function albumId(title: string): string {
             return PlayerService.query("albums", {}).find(a => a.title === title)?.id ?? "";
@@ -793,6 +833,33 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         function navEntries(): string {
             return Router.navEntries.map(e => e.kind + ":" + e.target).join(" ");
+        }
+        // "MODE FORM RAIL": how the navigation shows (rail, top or bottom), the bar's form (inline, inlineIcons, stacked
+        // or stackedIcons, "-" with a rail) and the rail (narrow, wide, over while it lies open over the page, moving
+        // in between, "-" without one)
+        function nav(): string {
+            const w = windowLoader.item;
+            const bar = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && (i.objectName === "topNavigation" || i.objectName === "bottomNavigation"));
+            const rail = !w.railNav ? "-" : w.railMix === 0 ? "narrow" : w.railMix < 1 ? "moving" : w.railOver ? "over" : "wide";
+            return [w.navMode, bar?.form ?? "-", rail].join(" ");
+        }
+        // "X Y" of the middle of each entry of the shown rail or bar, in the navigation's order
+        function navSpots(): string {
+            const main = frameProbe.window().contentItem;
+            const nav = frameProbe.firstIn(main, i => i.visible && ["topNavigation", "bottomNavigation", "railDestinations"].indexOf(i.objectName) >= 0);
+            const spots = [];
+            const walk = item => {
+                if (item.modelData !== undefined && item.index !== undefined) {
+                    const p = item.mapToItem(null, item.width / 2, item.height / 2);
+                    spots[item.index] = Math.round(p.x) + " " + Math.round(p.y);
+                    return;
+                }
+                for (const child of item.children)
+                    walk(child);
+            };
+            if (nav)
+                walk(nav);
+            return spots.join("\n");
         }
         function titleBars(on: bool): void {
             SettingsData.windowTitleBars = on;
@@ -1678,8 +1745,12 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function pageOptions(kind: string, json: string): void {
             UiConfig.setPageOptions(kind, "", Object.assign({}, UiConfig.pageOptions(kind, ""), JSON.parse(json)));
         }
+        // auto, bar, rail (narrow) or railLabels (expanded); pref sets navBarPosition and navLabels
         function navStyle(style: string): void {
-            SettingsData.navStyle = style;
+            const rail = style === "rail" || style === "railLabels";
+            SettingsData.navStyle = rail ? "rail" : style;
+            if (rail)
+                SettingsData.railExpanded = style === "railLabels";
         }
         function resetSurface(id: string): void {
             UiConfig.resetSurface(id);
@@ -1962,7 +2033,8 @@ env -i LANG=C.UTF-8 USER="$USER" HOME="$W/home" PATH="$W/bin:$repo/core/bin:/usr
 status=$?
 
 log="$W/out/ui.log"
-errors=$(grep -hE 'TypeError|ReferenceError|Cannot assign|is not a function|Cannot instantiate|Cannot specify anchors for items inside|\.qml[:[][0-9]+.*(rror|nable)' "$log" 2>/dev/null | sort -u)
+# without the lines of a window that closes, whose bindings go one by one
+errors=$(sed '/Exiting due to IPC request/,/Launching config/d' "$log" 2>/dev/null | grep -hE 'TypeError|ReferenceError|Cannot assign|is not a function|Cannot instantiate|Cannot specify anchors for items inside|\.qml[:[][0-9]+.*(rror|nable)' | sort -u)
 [ -n "$errors" ] && { echo "QML errors:"; echo "$errors" | cut -c1-200 | head -20; status=1; }
 echo "output: $W/out"
 ls "$W/out"

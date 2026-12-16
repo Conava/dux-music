@@ -44,7 +44,9 @@ Item {
         spacing: Theme.spacingS
 
         StyledText {
+            width: parent.width
             text: root.eyebrow
+            horizontalAlignment: Text.AlignLeft
             font.pixelSize: Theme.fontSizeSmall
             font.weight: Theme.fontWeightMedium
             color: Theme.primary

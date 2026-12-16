@@ -10,6 +10,7 @@ import qs.DCommon.Widgets
 import qs.Widgets
 import qs.Modules.Setup
 import "../Common/EscapeStack.js" as Escape
+import "../Common/NavFit.js" as NavFit
 
 DFloatingWindow {
     id: window
@@ -24,19 +25,41 @@ DFloatingWindow {
     }
 
     readonly property bool compact: width < PlayerMetrics.compactBreakpoint
-    // "rail" | "railLabels" | "bar"; automatic follows M3: a rail on wide windows, a bar on narrow ones
-    readonly property string navMode: SettingsData.navStyle !== "auto" ? SettingsData.navStyle : compact ? "bar" : SettingsData.autoRailLabels ? "railLabels" : "rail"
-    readonly property bool railNav: navMode !== "bar"
-    readonly property bool railLabels: navMode === "railLabels"
-    readonly property real railWidth: Theme.navigationRailWidth * (railLabels ? 2 : 1)
-    // the labels as chosen, apart from the window's width: a resize that brings the rail back doesn't animate it
-    readonly property bool labelsChosen: SettingsData.navStyle === "auto" ? SettingsData.autoRailLabels : SettingsData.navStyle === "railLabels"
+    // "rail" | "top" | "bottom"; automatic follows M3: a rail on wide windows, a bar at the bottom on narrow ones
+    readonly property string navMode: UiConfig.navStyle === "rail" || UiConfig.navStyle === "auto" && !compact ? "rail" : UiConfig.navStyle === "bar" ? UiConfig.navBarPosition : "bottom"
+    readonly property bool railNav: navMode === "rail"
+    readonly property bool topNav: navMode === "top"
+    readonly property bool bottomNav: navMode === "bottom"
+    // what the bar at the window's bottom takes there, 0 without it; the player, the pages and the snackbar stay above
+    readonly property real bottomNavHeight: bottomNav ? bottomEntries.implicitHeight : 0
+
+    // The rail stands beside the page, or on a narrow window keeps its narrow place there and opens over the page
+    // ("over"), which is never remembered. "" without a rail.
+    readonly property string railPlace: !railNav ? "" : compact ? "over" : "beside"
+    // railPlace once the rail has moved there; the rail lands there at its width instead of animating a resize
+    property string railPlaced: ""
+    property bool railMoving: false
+    onRailPlaceChanged: {
+        railMoving = true;
+        railOpen = false;
+        railPlaced = railPlace;
+        railMoving = false;
+    }
+    readonly property bool railOver: railPlaced === "over"
+    property bool railOpen: false
+    readonly property bool labelsChosen: railOver ? railOpen : SettingsData.railExpanded
+    // the rail's width beside the page
+    readonly property real railWidth: Theme.navigationRailWidth * (labelsChosen && !railOver ? 2 : 1)
     // 0 rail, 1 rail with labels
     property real railMix: labelsChosen ? 1 : 0
+    // a pick, or any other way to a page
+    readonly property string shownRoute: Router.route
+    onShownRouteChanged: railOpen = false
     // Search and Settings are navigation entries while the title bars are off, and the header is gone
     readonly property bool titleBarsOff: !StyleSource.windowTitleBars
-    // the header search as a full field beside the title; a narrow window has the button instead
-    readonly property bool headerFieldPlanned: !titleBarsOff && !compact
+    // The header's search field. Wherever it is missing, Search is a navigation entry. It goes by the window's width and
+    // the settings alone, never by what else the header holds, so it can't flip back and forth.
+    readonly property bool headerFieldPlanned: !titleBarsOff && !topNav && !compact
     readonly property bool headerField: headerFieldPlanned && !Router.setupOpen
     // nothing of the app builds or draws before the setup is decided, and not while it stands in for the app
     readonly property bool appShown: Router.setupDecided && !Router.setupOpen
@@ -60,7 +83,7 @@ DFloatingWindow {
     // the pages whose search field the header field stands in for
     readonly property bool searchRoute: Router.page === "search" || Router.page === "catalogSearch"
     // a rail shows Settings at its bottom, apart from the destinations; the bar keeps it as an entry
-    readonly property var railEntries: Router.navEntries.filter(e => e.kind !== "settings")
+    readonly property var railEntries: railPart(Router.navEntries)
     readonly property int railIndex: railEntries.indexOf(Router.navEntries[Router.navIndex])
     readonly property var railModel: entriesModel(railEntries)
     // one Settings entry, whether or not the navigation holds one (it does only with the title bars off)
@@ -80,11 +103,20 @@ DFloatingWindow {
     // a bottom sheet of this window covers the floating player's place; the player steps aside for it
     readonly property bool sheetOpen: Router.sheets.some(sheet => sheet.hostWindow === window.contentItem.Window.window)
     readonly property var navModel: entriesModel(Router.navEntries)
+    // both lists the navigation can show, whichever does; their sizes decide
+    readonly property var fullModel: entriesModel(UiConfig.shownNavigation)
+    readonly property var foldedModel: entriesModel(Router.foldedEntries)
+    readonly property bool navFolded: topNav ? topEntries.fit.folded : bottomNav ? bottomEntries.fit.folded : labelRail.fit.folded
+
+    function railPart(entries) {
+        return entries.filter(e => e.kind !== "settings");
+    }
 
     function entriesModel(entries) {
         return entries.map(e => ({
                     "text": UiConfig.entryLabel(e),
-                    "icon": UiConfig.entryIcon(e)
+                    "icon": UiConfig.entryIcon(e),
+                    "action": e.kind === "settings"
                 }));
     }
 
@@ -102,12 +134,12 @@ DFloatingWindow {
     }
     onRailMixChanged: swapSettings()
 
-    // Automatic keeps its bar on narrow windows, so there the button only remembers the wide rail's labels
+    // while a bar shows, this only remembers the rail's labels
     function toggleRailLabels() {
-        if (SettingsData.navStyle === "auto")
-            SettingsData.autoRailLabels = !SettingsData.autoRailLabels;
+        if (railOver)
+            railOpen = !railOpen;
         else
-            SettingsData.navStyle = railLabels ? "rail" : "railLabels";
+            SettingsData.railExpanded = !SettingsData.railExpanded;
     }
 
     Behavior on appReveal {
@@ -126,7 +158,7 @@ DFloatingWindow {
 
     // on the way to the wide rail the labels under the icons fade out first; the edge then uncovers the labels beside them
     Behavior on railMix {
-        enabled: Theme.animationsEnabled && window.railNav
+        enabled: Theme.animationsEnabled && window.railNav && !window.railMoving
         SequentialAnimation {
             PauseAnimation {
                 duration: window.labelsChosen ? Theme.expressiveDurations.expressiveFastEffects : 0
@@ -137,6 +169,12 @@ DFloatingWindow {
                 easing.bezierCurve: Theme.expressiveCurves.emphasized
             }
         }
+    }
+
+    Binding {
+        target: Router
+        property: "navFolded"
+        value: window.navFolded
     }
 
     Binding {
@@ -153,9 +191,9 @@ DFloatingWindow {
     }
 
     Binding {
-        target: Router
-        property: "settingsFromSearch"
-        value: !window.railNav && !UiConfig.navigationForced
+        target: UiConfig
+        property: "searchInHeader"
+        value: window.headerFieldPlanned
     }
 
     // the page ends scroll clear of the pill, following its slide
@@ -207,10 +245,15 @@ DFloatingWindow {
         }
 
         // a dialog, sheet or volume panel is open in this window: it owns the keys and the mouse buttons
-        readonly property bool dialogOpen: Router.playOnOpen || Escape.top(Router.escapeLayers, l => (l.handlesKey || (l.owner as VolumePanel) !== null) && l.owner.visible && l.owner.Window.window === focusScope.Window.window) !== null
+        readonly property bool dialogOpen: Router.playOnOpen || window.railOpen || Escape.top(Router.escapeLayers, l => (l.handlesKey || (l.owner as VolumePanel) !== null) && l.owner.visible && l.owner.Window.window === focusScope.Window.window) !== null
 
         // Player keys: a Shortcut fires before the focused item, so `enabled` is what leaves a key to a field or to a control reached by Tab
         readonly property Item keyItem: Window.activeFocusItem
+        // the keyboard went on to the page behind the opened rail
+        onKeyItemChanged: {
+            if (window.railOpen && main.holds(keyItem))
+                window.railOpen = false;
+        }
         readonly property bool typing: (keyItem as TextInput) !== null || (keyItem as TextEdit) !== null
         readonly property bool onSlider: keyItem?.Accessible.role === Accessible.Slider
         // Tab gives a control visualFocus and a click doesn't; items that aren't Controls only take focus from Tab
@@ -276,6 +319,12 @@ DFloatingWindow {
             owner: focusScope
             active: Router.nowPlayingOpen && window.appShown
             onEscaped: Router.nowPlayingOpen = false
+        }
+
+        readonly property EscapeLayer _railLayer: EscapeLayer {
+            owner: labelRail
+            active: window.railOpen
+            onEscaped: window.railOpen = false
         }
 
         Shortcut {
@@ -362,6 +411,36 @@ DFloatingWindow {
             }
         }
 
+        // the top bar: the entries stand in the header, over it for the same reason
+        DFlexibleNavigationBar {
+            id: topEntries
+            objectName: "topNavigation"
+            readonly property var fit: NavFit.top(widthsOf(window.fullModel), widthsOf(window.foldedModel), SettingsData.navLabels, header.width, {
+                "start": header.edgeInset,
+                "end": header.buttonsReserve,
+                "title": Math.ceil(titleMetrics.advanceWidth),
+                "titleGap": header.titleGap,
+                "icon": iconEntryWidth,
+                "spacing": spacing
+            })
+            visible: window.topNav && window.appShown && DaemonBridge.connected
+            z: Theme.zHeader
+            x: (I18n.isRtl ? header.width - fit.x - fit.width : fit.x) - ringRoom
+            width: fit.width + ringRoom * 2
+            height: header.height
+            form: fit.labels ? "inline" : "inlineIcons"
+            model: window.navModel
+            currentIndex: Router.navIndex
+            onActivated: index => Router.openEntry(Router.navEntries[index])
+
+            StyledTextMetrics {
+                id: titleMetrics
+                text: window.title
+                font.pixelSize: header.titleFontSize
+                font.weight: header.titleWeight
+            }
+        }
+
         Column {
             anchors.fill: parent
             spacing: 0
@@ -373,9 +452,10 @@ DFloatingWindow {
                 z: Theme.zHeader
                 visible: !window.titleBarsOff
                 controls: windowControls
-                title: I18n.tr("Dux Music", "app name")
-                // a centered title would sit under the field
-                titleAlignment: window.headerField ? Text.AlignLeft : Text.AlignHCenter
+                height: Math.max(implicitHeight, window.topNav ? Theme.buttonHeightM : 0)
+                // the entries may need the app name's place
+                title: topEntries.visible && !topEntries.fit.title ? "" : window.title
+                titleAlignment: Router.setupOpen ? Text.AlignHCenter : Text.AlignLeft
                 onCloseRequested: window.closeRequested()
 
                 // keeps the header's height while the field floats over it and the compositor draws the title
@@ -390,15 +470,17 @@ DFloatingWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Theme.spacingXS
 
+                    // the rail has its own
                     DIconButton {
-                        objectName: "headerSearchButton"
-                        visible: window.compact && !Router.setupOpen
+                        objectName: "headerSettings"
+                        visible: !window.railNav && window.appShown
                         buttonSize: Theme.buttonHeightXS
                         iconSize: Theme.iconSizeSmall
-                        iconName: "search"
-                        tooltipText: I18n.tr("Search", "header button")
+                        iconName: "settings"
+                        tooltipText: I18n.tr("Settings", "the settings window")
+                        Accessible.role: Accessible.Button
                         Accessible.name: tooltipText
-                        onClicked: Router.searchEverything()
+                        onClicked: Router.openSettings("")
                     }
                 }
             }
@@ -424,9 +506,10 @@ DFloatingWindow {
 
                 // in the flag's turn, so a field Router.searchEverything focuses right after keeps the focus
                 onFullWantedChanged: {
-                    if (fullWanted)
+                    if (fullWanted) {
+                        window.railOpen = false;
                         (viewLoader.item as NowPlayingView)?.forceActiveFocus();
-                    else if (sideHost.covering)
+                    } else if (sideHost.covering)
                         (panelLoader.item as SidePanel)?.takeFocus();
                 }
 
@@ -458,19 +541,20 @@ DFloatingWindow {
                         x: I18n.isRtl ? parent.width - width : 0
                         width: labelRail.implicitWidth
                         height: window.railNav ? implicitHeight + Theme.spacingM : 0
+                        z: 2
 
                         DIconButton {
                             id: railMenu
                             objectName: "railMenu"
                             readonly property real start: (Theme.navigationRailWidth - width) / 2
                             x: I18n.isRtl ? railTop.width - start - width : start
-                            iconName: window.railLabels ? "menu_open" : "menu"
+                            iconName: window.labelsChosen ? "menu_open" : "menu"
                             rotation: I18n.isRtl ? 180 : 0
-                            tooltipText: window.railLabels ? I18n.tr("Hide labels", "rail menu button") : I18n.tr("Show labels", "rail menu button")
+                            tooltipText: window.labelsChosen ? I18n.tr("Hide labels", "rail menu button") : I18n.tr("Show labels", "rail menu button")
                             Accessible.role: Accessible.Button
                             Accessible.name: I18n.tr("Show labels", "rail menu button")
                             Accessible.checkable: true
-                            Accessible.checked: window.railLabels
+                            Accessible.checked: window.labelsChosen
                             onClicked: window.toggleRailLabels()
                         }
                     }
@@ -478,6 +562,15 @@ DFloatingWindow {
                     DExpandedRail {
                         id: labelRail
                         objectName: "railDestinations"
+                        z: 2
+                        // the height once a sliding player has its place
+                        readonly property var fit: NavFit.rail(window.railPart(UiConfig.shownNavigation), window.railPart(Router.foldedEntries), SettingsData.navLabels, contentPane.pageHeight - railTop.height - labelSettings.height, {
+                            "entry": plainHeight,
+                            "labelled": labelledHeight,
+                            "spacing": entrySpacing,
+                            "ends": ringRoom * 2
+                        })
+                        collapsedLabels: fit.labels
                         visible: window.railNav
                         anchors.left: parent.left
                         anchors.top: railTop.bottom
@@ -487,7 +580,10 @@ DFloatingWindow {
                         expanded: window.labelsChosen
                         model: window.railModel
                         currentIndex: window.railIndex
-                        onActivated: index => Router.openEntry(window.railEntries[index])
+                        onActivated: index => {
+                            window.railOpen = false;
+                            Router.openEntry(window.railEntries[index]);
+                        }
                     }
 
                     // Settings apart from the pages; it opens its own window, so it never shows as selected. The button
@@ -495,6 +591,7 @@ DFloatingWindow {
                     DExpandedRail {
                         id: labelSettings
                         objectName: "railSettingsEntry"
+                        z: 2
                         visible: window.railNav && window.settingsEntryShown
                         Accessible.role: Accessible.Button
                         Accessible.name: railSettings.tooltipText
@@ -514,6 +611,7 @@ DFloatingWindow {
                     DIconButton {
                         id: railSettings
                         objectName: "railSettings"
+                        z: 2
                         readonly property real start: (Theme.navigationRailWidth - width) / 2
                         visible: window.railNav && !window.settingsEntryShown
                         x: I18n.isRtl ? parent.width - start - width : start
@@ -526,31 +624,26 @@ DFloatingWindow {
                         onClicked: Router.openSettings("")
                     }
 
-                    DNavigationBar {
-                        id: topBar
-                        visible: !window.railNav
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.leftMargin: Theme.windowInset
-                        anchors.rightMargin: Theme.windowInset
-                        height: !window.railNav ? implicitHeight : 0
-                        model: window.navModel
-                        currentIndex: Router.navIndex
-                        onActivated: index => Router.openEntry(Router.navEntries[index])
-                    }
-
                     Item {
                         id: main
                         // the width once the rail has its final width
                         readonly property real finalWidth: pages.width - (window.railNav ? window.railWidth : Theme.windowInset) - Theme.windowInset
+
+                        function holds(item: Item): bool {
+                            for (let i = item; i; i = i.parent) {
+                                if (i === main)
+                                    return true;
+                            }
+                            return false;
+                        }
+
                         anchors.left: parent.left
                         anchors.right: parent.right
-                        anchors.top: topBar.bottom
+                        anchors.top: parent.top
                         anchors.bottom: window.floatingBar ? parent.bottom : bottomBar.top
-                        anchors.leftMargin: window.railNav ? labelRail.width : Theme.windowInset
+                        anchors.leftMargin: !window.railNav ? Theme.windowInset : window.railOver ? window.railWidth : labelRail.width
                         anchors.rightMargin: Theme.windowInset
-                        anchors.bottomMargin: Theme.windowInset
+                        anchors.bottomMargin: Theme.windowInset + (window.floatingBar ? window.bottomNavHeight : 0)
 
                         Rectangle {
                             id: contentPane
@@ -588,7 +681,7 @@ DFloatingWindow {
                             // the page width minus the side panel's final width, so it follows the rail every frame while the
                             // panel slides
                             readonly property real pageWidth: Math.max(0, main.width - (sideHost.overlay || !sideHost.shown ? 0 : sideHost.dockedFull + Theme.windowInset))
-                            readonly property real pageHeight: Math.max(0, pages.height - topBar.height - Theme.windowInset - (bottomBar.shown && !window.floatingBar ? bottomBar.height + Theme.windowInset : 0))
+                            readonly property real pageHeight: Math.max(0, pages.height - Theme.windowInset - (bottomBar.shown && !window.floatingBar ? bottomBar.reach : window.bottomNavHeight))
                             readonly property string route: Router.route
                             readonly property bool switching: Router.switching
                             readonly property bool appBuilt: window.appBuilt
@@ -894,8 +987,8 @@ DFloatingWindow {
                             readonly property real dockedWidth: PlayerMetrics.queueWidth + (PlayerMetrics.sidePanelWidth - PlayerMetrics.queueWidth) * dockMix
                             // capped at the widest compact one, so widening settles beside the page without first growing
                             readonly property real coverWidth: Math.min(parent.width, compactMax) - PlayerMetrics.compactPanelPeek
-                            // this area's width in a window at the compact breakpoint, where automatic navigation has the bar
-                            readonly property real compactMax: PlayerMetrics.compactBreakpoint - window.width + main.finalWidth + (SettingsData.navStyle === "auto" && window.railNav ? window.railWidth - Theme.windowInset : 0)
+                            // this area's width in a window at the compact breakpoint, where the rail is narrow or gives way to a bar
+                            readonly property real compactMax: PlayerMetrics.compactBreakpoint - window.width + main.finalWidth + (window.railNav ? window.railWidth - (UiConfig.navStyle === "auto" ? Theme.windowInset : Theme.navigationRailWidth) : 0)
                             property Item returnFocus: null
 
                             width: (dockedWidth + (coverWidth - dockedWidth) * overlayMix) * reveal
@@ -985,7 +1078,7 @@ DFloatingWindow {
                         width: contentPane.pageWidth
                         height: PlayerMetrics.floatingFadeHeight
                         anchors.bottom: parent.bottom
-                        anchors.bottomMargin: Theme.windowInset
+                        anchors.bottomMargin: Theme.windowInset + window.bottomNavHeight
                         radius: PlayerMetrics.paneRadius
                         gradient: Gradient {
                             GradientStop {
@@ -1002,10 +1095,78 @@ DFloatingWindow {
                         MouseArea {
                             objectName: "pageFadeGuard"
                             anchors.fill: parent
-                            anchors.topMargin: Math.max(0, parent.height - (bottomBar.reach - Theme.windowInset - bottomBar.height / 2))
+                            anchors.topMargin: Math.max(0, parent.height - (bottomBar.reach - window.bottomNavHeight - Theme.windowInset - bottomBar.height / 2))
                             acceptedButtons: Qt.AllButtons
                             hoverEnabled: true
                         }
+                    }
+
+                    // the narrow window's rail opened over the page: what it covers, then the surface it stands on
+                    Rectangle {
+                        objectName: "railScrim"
+                        anchors.fill: main
+                        z: 1
+                        visible: window.railOver && window.railMix > 0
+                        radius: PlayerMetrics.paneRadius
+                        color: Theme.scrimColor
+                        opacity: Theme.scrimAlpha * window.railMix
+
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: window.railOpen
+                            hoverEnabled: true
+                            onClicked: window.railOpen = false
+                            onWheel: wheel => wheel.accepted = true
+                        }
+                    }
+
+                    Rectangle {
+                        objectName: "railSurface"
+                        anchors.left: parent.left
+                        anchors.top: parent.top
+                        // an edge above the menu button, over the header's free end
+                        anchors.topMargin: -Theme.windowInset
+                        anchors.bottom: main.bottom
+                        anchors.bottomMargin: -Theme.windowInset
+                        z: 1
+                        width: labelRail.width
+                        visible: window.railOver && window.railMix > 0
+                        topLeftRadius: I18n.isRtl ? PlayerMetrics.paneRadius : 0
+                        bottomLeftRadius: topLeftRadius
+                        topRightRadius: I18n.isRtl ? 0 : PlayerMetrics.paneRadius
+                        bottomRightRadius: topRightRadius
+                        color: Theme.surfaceContainerHigh
+                        opacity: Math.min(1, window.railMix / PlayerMetrics.railSurfaceShare)
+
+                        // the page under it gets no clicks, hovers or wheel turns
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onWheel: wheel => wheel.accepted = true
+                        }
+                    }
+
+                    DFlexibleNavigationBar {
+                        id: bottomEntries
+                        objectName: "bottomNavigation"
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: window.bottomNavHeight
+                        visible: window.bottomNav
+                        readonly property var fit: NavFit.bottom(widthsOf(window.fullModel), widthsOf(window.foldedModel), SettingsData.navLabels, width, {
+                            "wide": PlayerMetrics.compactBreakpoint,
+                            "margin": Theme.windowInset,
+                            "spacing": spacing,
+                            "minEntry": PlayerMetrics.bottomEntryMinWidth,
+                            "icon": iconEntryWidth
+                        })
+                        form: fit.form
+                        spacing: Theme.spacingS
+                        tooltipSide: "top"
+                        model: window.navModel
+                        currentIndex: Router.navIndex
+                        onActivated: index => Router.openEntry(Router.navEntries[index])
                     }
 
                     NowPlayingBar {
@@ -1017,9 +1178,11 @@ DFloatingWindow {
                         // the page keeps its end clear of the player's place while a sheet has the player out of the way
                         property real placeReveal: placed ? 1 : 0
                         enabled: shown
-                        opacity: body.sourceFade
-                        // the space under the bar; the pill floats that far over the content pane's bottom
-                        readonly property real gap: floating ? Theme.windowInset + PlayerMetrics.floatingMargin : Theme.windowInset
+                        // above the navigation's bar it slides through the entries
+                        opacity: body.sourceFade * (window.bottomNav ? barReveal : 1)
+                        // the space under the bar; the pill floats that far over the content pane's bottom, and the card
+                        // stands right on the navigation's bar
+                        readonly property real gap: window.bottomNavHeight + (floating ? Theme.windowInset + PlayerMetrics.floatingMargin : window.bottomNav ? 0 : Theme.windowInset)
                         // how far the shown bar reaches up from the window's bottom
                         readonly property real reach: height + gap
                         // the content pane's centre at its final width, so the pill doesn't trail a sliding panel;
@@ -1031,8 +1194,9 @@ DFloatingWindow {
                         // a compact window gives the pill its whole width
                         width: floating ? Math.min(window.compact ? Number.POSITIVE_INFINITY : PlayerMetrics.floatingMaxWidth, contentPane.pageWidth - PlayerMetrics.floatingMargin * 2) : parent.width - Theme.windowInset * 2
                         anchors.bottom: parent.bottom
-                        // at 0 its top edge is the window's bottom, which is where the page's edge rests without it
-                        anchors.bottomMargin: gap - reach * (1 - barReveal)
+                        // at 0 its top edge is the window's bottom or the navigation's bar, which is where the page's edge
+                        // rests without it
+                        anchors.bottomMargin: gap - (reach - window.bottomNavHeight) * (1 - barReveal)
                         compact: window.compact
 
                         Behavior on barReveal {
@@ -1208,7 +1372,7 @@ DFloatingWindow {
 
         Snackbar {
             z: Theme.zToast
-            bottomInset: DaemonBridge.connected && !Router.nowPlayingOpen ? bottomBar.reach * bottomBar.barReveal : 0
+            bottomInset: DaemonBridge.connected && !Router.nowPlayingOpen ? window.bottomNavHeight + (bottomBar.reach - window.bottomNavHeight) * bottomBar.barReveal : 0
         }
 
         TextPromptDialog {
@@ -1231,6 +1395,9 @@ DFloatingWindow {
 
         Connections {
             target: Router
+            function onSettingsRequested() {
+                window.railOpen = false;
+            }
             function onSaveFolderRequested(target) {
                 savePicker.ask(target);
             }

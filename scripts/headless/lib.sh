@@ -41,7 +41,7 @@
 #                    timing: pointer "$(printf 'D\ns 30\nU')"
 #   pointer b | f [MS [DX]]   hold the side button (back) or the extra button (forward) for MS, moving DX halfway
 #   ask NAME ARGS    like ui, but prints the reply: ask route
-#   pref NAME JSON   set an app setting (SettingsData[NAME]) from JSON: ui pref albumLayout '"sideBySide"'
+#   pref NAME JSON   set an app setting (SettingsData[NAME]) from JSON: ui pref navBarPosition '"top"', ui pref navLabels true
 #   rect OBJECTNAME  ask rect NAME prints "X Y W H enabled" of the first visible item with that objectName, "" when none;
 #                    ask rect and ask namedAll print points relative to the window's top-left corner, which click does not know:
 #                    add winat's origin, or use wclick, clickrect and clicknamed
@@ -202,7 +202,6 @@ wait_until() {
         now_ms
         if [ "$NOW" -ge "$end" ]; then
             echo "FAIL timed out after ${secs}s waiting for $what" | tee -a "$W/out/facts.txt" >&2
-            save_ui_log
             exit 1
         fi
         command sleep 0.05

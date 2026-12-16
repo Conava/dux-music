@@ -1,9 +1,9 @@
 # headless-timeout: 600
-# The pages, Home and navigation features end to end with real clicks: the playing tile, shelf titles and arrows, the
-# Library entry and its tabs, the page header tint, the album page side by side, Speed dial and Genre
-# chips, the rail menu button and the title-bars-off rail, the header search field or button (also on an online search
-# page), a library's page and its sections, the three Pages style rows, the Playlists page's collection tiles and the
-# cover dialog's shape swatches. Needs
+# The pages, Home and navigation features end to end with real clicks: the Library entry, its tabs, their order, the
+# page top that stays, Import and New playlist on the Playlists tab, the folded search field on a narrow window, the
+# playing tile, shelf titles and arrows, the page header tint, Speed dial and Genre chips, the
+# title-bars-off rail, the header search field (also on an online search page), a library's page and its sections, the
+# Playlists page's collection tiles and the cover dialog's shape swatches. Needs
 # SERVER=1: the Downloads tile shows only with a server.
 failed=0
 fact() {
@@ -32,9 +32,7 @@ header_checked() {
     read -r fx fy fw fh _ <<<"$(ask rect headerSearchField)"
     off=$(((fx * 2 + fw) - (hx * 2 + hw)))
     check "$1: the header field is centered, within 1 px ($off/2 px off)" test "${off#-}" -le 2
-    local more
-    more=$(ask namedAll More | awk -v end="$((hy + hh))" '$2 < end')
-    expect "$1: the header has no more button" "$(printf %s "$more" | grep -c .)" 0
+    expect "$1: the header has no more button" "$(ask namedAll More | awk -v end="$((hy + hh))" 'NF && $2 < end' | wc -l)" 0
 }
 lt() { [ "$1" -lt "$2" ]; }
 gt() { [ "$1" -gt "$2" ]; }
@@ -79,25 +77,6 @@ settle_scan() { # settle_scan ALBUM...: until every album shows in the UI
         done
     done
 }
-# pick_option LABEL PREF WANTED OTHER: a real click in the settings window sets the app setting; it still does after the
-# setting changed by other means (a row whose binding broke would think the option is still selected)
-pick_option() {
-    local point
-    point=$(ask settingsPoint "$1" 0)
-    [ -n "$point" ] || {
-        fail "settings row '$1' shows"
-        return
-    }
-    wclick ${point% *} ${point#* } "Dux Music Settings"
-    settle 0.8 150
-    expect "clicking '$1' sets $2" "$(ask prefValue "$2")" "$3"
-    ui pref "$2" "$4"
-    settle 0.8 150
-    wclick ${point% *} ${point#* } "Dux Music Settings"
-    settle 0.8 150
-    expect "clicking '$1' again after $2 changed" "$(ask prefValue "$2")" "$3"
-}
-
 lib=$(rpc libraries.list '{}' | jsonq '[l["id"] for l in d if l["kind"] == "subsonic"][0]' 2>/dev/null)
 if [ -z "$lib" ]; then
     echo "FAIL no server library (run with SERVER=1)" | tee -a "$W/out/facts.txt"
@@ -141,41 +120,178 @@ long=$(ask albumId "Long Album" | tr -d '\n')
 
 # ---- Library entry and its tabs
 expect "the default navigation" "$(ask navEntries)" "page:home page:favorites page:playlists page:collection"
-ui navPages "home playlists favorites tracks albums artists"
-ui pinFirst page collection
-settle 1
+tab_shown() { ask props BrowsePage type; }
+tabs_in_order() { ask props PageHeader tabs | jsonlist '" ".join(t["value"] for t in d[0])'; }
+jsonlist() { python3 -I -c 'import json, sys; d = json.load(sys.stdin); print(eval(sys.argv[1]))' "$1"; }
 go home
 clicknamed Library
 settle 2
 expect "the Library entry opens its page" "$(ask route)" "collection/"
-expect "Library opens on Albums" "$(ask prefValue libraryTab)" '"albums"'
-shot library-albums
-clickunder libraryTabs Artists
+expect "Library opens on Tracks" "$(tab_shown)" '["tracks"]'
+expect "the tabs in their default order" "$(tabs_in_order)" "tracks albums artists playlists"
+tabs_at=$(ask rect pageTabs)
+field_at=$(ask rect scopedSearch)
+for t in Albums:albums Artists:artists Playlists:playlists Tracks:tracks; do
+    clickunder pageTabs "${t%:*}"
+    settle 2
+    expect "the ${t%:*} tab lists its type" "$(tab_shown)" "[\"${t#*:}\"]"
+    expect "the ${t%:*} tab is remembered" "$(ask prefValue libraryTab)" "\"${t#*:}\""
+    expect "the page top stays in place on ${t%:*}" "$(ask rect pageTabs) $(ask rect scopedSearch)" "$tabs_at $field_at"
+    expect "New playlist shows on the Playlists tab only (${t%:*})" "$(ask rect newPlaylist | count)" "$([ "${t%:*}" = Playlists ] && echo 1 || echo 0)"
+    shot "library-${t#*:}"
+done
+# the page top stays while the list scrolls under it
+read -r wx wy < <(winat)
+pointer m "$((wx + 900))" "$((wy + 600))"
+sleep 0.3
+pointer w 15
+settle 1.5
+check "the track list scrolled" fgt "$(ask offset)" 300
+expect "the page top stays while the list scrolls" "$(ask rect pageTabs) $(ask rect scopedSearch)" "$tabs_at $field_at"
+shot library-scrolled
+clickunder pageTabs Albums
 settle 2
-expect "the Artists tab is remembered" "$(ask prefValue libraryTab)" '"artists"'
-expect "the Artists tab lists artists" "$(ask topItem)" "Artist Aurora"
-shot library-artists
+expect "a picked tab starts at the top" "$(ask offset | cut -d. -f1)" 0
+clickunder pageTabs Artists
+settle 2
 go home
 clicknamed Library
 settle 2
 expect "Library reopens on the remembered tab" "$(ask topItem)" "Artist Aurora"
-clickunder libraryTabs Albums
-settle 2
-expect "the Albums tab is remembered" "$(ask prefValue libraryTab)" '"albums"'
-ui open album "$long"
-settle 2
-expect "an album opened with Albums in the navigation lights Albums" "$(ask navLit)" page:albums
-ui pinFirst page albums
-ui unpinFirst
+# a tab drops what was typed in the field
+ui focusSearch
+wtype Auro
 settle 1
-expect "Albums leaves the navigation" "$(yesno grep -q page:albums <<<"$(ask navEntries)")" no
-go collection
-settle 1.5
+expect "the field filters the tab" "$(ask props BrowsePage filterText)" '["Auro"]'
+clickunder pageTabs Albums
+settle 2
+expect "another tab starts unfiltered" "$(ask props BrowsePage filterText) $(ask objectText scopedSearch)" '[""] '
 clicknamed "Aurora, Single, Artist Aurora"
 settle 2
 expect "an album opens from Library's Albums tab" "$(ask route | cut -d/ -f1)" album
-expect "Library lights for the opened album when Albums isn't in the navigation" "$(ask navLit)" page:collection
+expect "Library stays lit for the opened album" "$(ask navLit)" page:collection
 shot library-album-lit
+ui back
+settle 1.5
+# ---- Order and visibility of the tabs; a hidden one can be edited without becoming the one shown
+sections() { # sections NAME...: the Library tabs, a leading - hides one
+    local s out=
+    for s in "$@"; do out="$out,{\"type\":\"${s#-}\",\"hidden\":$([ "$s" = "${s#-}" ] && echo false || echo true)}"; done
+    ui pageOptions collection "{\"sections\":[${out#,}]}"
+    settle 1.5
+}
+sections playlists artists -albums tracks
+expect "the tabs follow the set order without the hidden one" "$(tabs_in_order)" "playlists artists tracks"
+expect "the first tab shows when the open one is hidden" "$(tab_shown)" '["playlists"]'
+clickunder pageTabs Artists
+settle 1.5
+clicknamed "Edit page"
+settle 1.5
+expect "Edit page opens on the shown tab" "$(ask props PageEditor currentTab)" '["artists"]'
+shot library-edit
+# the small button of the editor's tab group, not the section or a list row of the same name
+read -r x y w h < <(ask namedAll Albums | awk '$4 == 32' | head -1)
+wclick "$((x + w / 2))" "$((y + h / 2))"
+settle 1.5
+expect "the hidden tab can be edited" "$(tab_shown)" '["albums"]'
+expect "the hidden tab isn't remembered" "$(ask prefValue libraryTab)" '"artists"'
+done_at=$(ask namedAll Done)
+pointer m "$((wx + 900))" "$((wy + 800))"
+sleep 0.3
+pointer w 8
+settle 1.5
+check "the list scrolls under the editor" fgt "$(ask offset)" 100
+expect "Done stays in view while the list scrolls" "$(ask namedAll Done)" "$done_at"
+shot library-edit-scrolled
+clicknamed Done
+settle 1.5
+expect "Done returns to the last shown tab" "$(tab_shown)" '["artists"]'
+sections tracks albums artists playlists
+
+# overlaps: how many headings and rows of the shown list lie over the one before them
+overlaps() {
+    { ask props .section section; ask props .section y; ask props .section height; ask props MediaRow y; ask props MediaRow height; } | python3 -I -c 'import json, sys
+names, hy, hh, ry, rh = [json.loads(l) for l in sys.stdin]
+# the view itself has a section property too, and it holds no text
+b = sorted([(y, h) for n, y, h in zip(names, hy, hh) if isinstance(n, str)] + list(zip(ry, rh)))
+print(sum(y + h > n[0] + 0.5 for (y, h), n in zip(b, b[1:])))'
+}
+# ---- Import and New playlist on the Playlists tab
+clickunder pageTabs Playlists
+settle 1.5
+expect "without a local playlist no heading for them" "$(ask mainShown "On this device")" 0
+expect "Import is there without the heading" "$(ask namedAll Import | count)" 1
+expect "and not beside the server's heading" "$(ask namedUnder sectionHeading Import)" ""
+shot library-playlists-no-local
+playlist=$(rpc localPlaylists.create '{"name":"Evening"}' | jsonq 'd["id"]')
+settle 2
+expect "one Import button" "$(ask namedAll Import | count)" 1
+expect "headings and rows don't overlap after a playlist joins" "$(overlaps)" 0
+expect "the local playlists have their heading" "$(ask mainShown "On this device")" 1
+check "Import stands beside it" test -n "$(ask namedUnder sectionHeading Import)"
+shot library-playlists-grouped
+clicknamed Import
+settle 1.5
+expect "Import asks for the file" "$(ask mainShown "Import playlist")" 1
+wtype -k Escape
+settle 1
+ui pageOptions playlists '{"layout":"grid"}'
+settle 1.5
+expect "a grid has no headings" "$(ask mainShown "On this device")" 0
+expect "Import is above a grid" "$(ask namedAll Import | count)" 1
+shot library-playlists-grid
+ui pageOptions playlists '{"layout":"list"}'
+settle 1.5
+clickrect newPlaylist
+settle 1.5
+check "New playlist opens its dialog" gt "$(ask mainShown "New playlist")" 1
+wtype -k Escape
+settle 1
+clicknamed "Edit page"
+settle 1.5
+expect "no Import while editing" "$(ask namedAll Import | count)" 0
+expect "no New playlist while editing" "$(ask rect newPlaylist)" ""
+clicknamed Done
+settle 1.5
+rpc localPlaylists.delete "{\"id\":\"$playlist\"}" >/dev/null
+settle 1.5
+expect "the heading goes with the last local playlist" "$(ask mainShown "On this device")" 0
+clickunder pageTabs Artists
+settle 2
+expect "the next tab keeps no heading of the playlists" "$(ask mainShown "On Server")" 0
+clickunder pageTabs Playlists
+settle 1.5
+
+# ---- The page's search field folds into a button on a narrow window
+resize 640 900
+check "narrow: the search button shows" test -n "$(ask rect searchButton)"
+expect "narrow: the title isn't cut" "$(ask mainShown Library)" 2
+tabs_at=$(ask rect pageTabs)
+shot library-narrow
+clickrect searchButton
+settle 1
+check "the button opens the field over the title" gt "$(ask rect scopedSearch | cut -d' ' -f3)" 500
+expect "the tabs stay while the field is open" "$(ask rect pageTabs)" "$tabs_at"
+wtype Serv
+settle 1
+shot library-narrow-search
+expect "the field takes the keys" "$(ask objectText scopedSearch)" Serv
+wtype -k Escape
+settle 1
+expect "Escape clears the field" "$(ask objectText scopedSearch)" ""
+expect "the cleared field stays open" "$(ask rect searchButton)" ""
+wtype -k Escape
+settle 1
+check "a second Escape folds it" test -n "$(ask rect searchButton)"
+ui focusSearch
+settle 1
+wtype Mi
+settle 1
+expect "the search shortcut's focus opens it" "$(ask objectText scopedSearch)" Mi
+clickunder pageTabs Tracks
+settle 1.5
+check "a tab folds it again" test -n "$(ask rect searchButton)"
+resize 1600 1000
 
 # ---- Columns line up across local and server rows
 go tracks
@@ -191,7 +307,6 @@ check "the Album cell is under its header ($hx, $sx)" test "${sx:-0}" -ge "$((${
 
 # ---- Page header tint
 ui pref pageHeader '"tint"'
-ui pref albumLayout '"stacked"'
 ui open album "$crimson"
 settle 2.5
 read -r shown sat <<<"$(ask tint)"
@@ -214,60 +329,6 @@ plain=$(pixel tint-plain 800 90)
 check "the red tint changes the header's pixels ($red against $plain)" gt "$(apart "$red" "$plain")" 10
 check "the grey tint adds no hue ($grey against $red)" gt "$(spread "$red")" "$(($(spread "$grey") + 8))"
 ui pref pageHeader '"tint"'
-
-# ---- Album page side by side
-ui pref albumLayout '"sideBySide"'
-ui open album "$long"
-settle 2.5
-read -r hx hy hw hh <<<"$(ask heroRect)"
-check "side by side: the card is narrower than the page ($hw)" lt "$hw" 720
-read -r wx wy < <(winat)
-pointer m "$((wx + 900))" "$((wy + 600))"
-sleep 0.3
-pointer w 12
-settle 1.5
-scrolled=$(printf '%.0f' "$(ask offset)")
-check "the tracks scroll ($scrolled)" gt "$scrolled" 0
-read -r _ hy2 _ <<<"$(ask heroRect)"
-expect "the card stays while the tracks scroll" "$hy2" "$hy"
-shot album-side-by-side
-ui pref albumLayout '"stacked"'
-ui open album "$long"
-settle 2.5
-read -r _ sy _ <<<"$(ask heroRect)"
-pointer m "$((wx + 900))" "$((wy + 600))"
-sleep 0.3
-pointer w 12
-settle 1.5
-read -r _ sy2 _ <<<"$(ask heroRect)"
-check "stacked: the cover scrolls away with the tracks ($sy -> $sy2)" lt "$sy2" "$sy"
-ui pref albumLayout '"sideBySide"'
-settle 2
-resize 2400 1200
-read -r _ _ w2400 _ <<<"$(ask heroRect)"
-resize 2000 1200
-read -r _ _ w2000 _ <<<"$(ask heroRect)"
-expect "the card width is capped" "$w2000" "$w2400"
-check "the capped card is at most 480 wide ($w2400)" lt "$w2400" 481
-shot album-wide
-resize 1000 1000
-read -r _ _ w1000 _ <<<"$(ask heroRect)"
-check "under the breakpoint the album stacks ($w1000)" gt "$w1000" 600
-resize 700 900
-read -r _ _ w700 _ <<<"$(ask heroRect)"
-check "a compact window stacks ($w700)" gt "$w700" 450
-resize 1600 1000
-read -r _ _ w1600 _ <<<"$(ask heroRect)"
-check "back to the wide window the card returns ($w1600)" lt "$w1600" 720
-clicknamed "Edit page"
-settle 1.5
-expect "edit mode stacks: no side card" "$(ask heroRect)" ""
-read -r gx _ <<<"$(ask namedAll "Group by disc" | head -1)"
-check "edit mode: the editor takes the page's width ($gx)" lt "${gx:-9999}" 400
-shot album-edit
-clicknamed Done
-settle 1.5
-ui pref albumLayout '"stacked"'
 
 # ---- Home: the playing tile, shelf titles and arrows
 resize 1600 1000
@@ -361,32 +422,9 @@ expect "Shuffle all shuffles" "$(echo "$status" | jsonq 'd["shuffle"]')" True
 check "Shuffle all queues the whole library" gt "$(echo "$status" | jsonq 'd["length"]')" 40
 dp pause >/dev/null
 
-# ---- Rail menu and the title-bars-off rail
+# ---- The rail with title bars on and off
 go home
 home_shelves recentlyPlayed:m
-read -r _ _ railw _ <<<"$(ask rect railDestinations)"
-clickrect railMenu
-settle 1.5
-read -r _ _ labelw _ <<<"$(ask rect railDestinations)"
-check "the menu button shows labels ($railw -> $labelw)" gt "$labelw" "$railw"
-expect "Automatic keeps the setting" "$(ask prefValue navStyle)" '"auto"'
-expect "the labels are remembered" "$(ask prefValue autoRailLabels)" true
-shot rail-labels
-resize 700 900
-expect "a narrow window keeps the bar under Automatic" "$(ask rect railMenu)" ""
-resize 1600 1000
-clickrect railMenu
-settle 1.5
-expect "the button hides the labels again" "$(ask prefValue autoRailLabels)" false
-ui pref navStyle '"rail"'
-settle 1
-clickrect railMenu
-settle 1.5
-expect "with Rail the button switches to Rail with labels" "$(ask prefValue navStyle)" '"railLabels"'
-clickrect railMenu
-settle 1.5
-expect "and back to Rail" "$(ask prefValue navStyle)" '"rail"'
-ui pref navStyle '"auto"'
 read -r _ dy _ dh _ <<<"$(ask rect railDestinations)"
 read -r _ sy _ _ _ <<<"$(ask rect railSettings)"
 check "with title bars on the rail has Settings below its destinations ($sy)" gt "${sy:--1}" "$((${dy:-0} + ${dh:-0} - 1))"
@@ -419,12 +457,11 @@ expect "the rail's Settings is reachable with Tab" "$focus" Settings
 ui titleBars true
 settle 1.5
 
-# ---- Header search: the field beside the title on a wide window, the button on a narrow one
+# ---- Header search: the field in the middle of a wide window, none on a narrow one
 go albums
 settle 1
 read -r fx fy fw _ <<<"$(ask rect headerSearchField)"
 check "wide: the header has the search field" test -n "$fx"
-expect "wide: the header has no search button" "$(ask rect headerSearchButton)" ""
 shot header-field-wide
 header_checked "wide"
 wclick "$((fx + fw / 2))" "$((fy + 10))"
@@ -436,12 +473,11 @@ shot header-field-search
 # narrowed while typing: the search page's own field shows with the query and goes on taking the keys
 resize 700 900
 expect "narrow: the header field gives way" "$(ask rect headerSearchField)" ""
-check "narrow: the header has the search button" test -n "$(ask rect headerSearchButton)"
 expect "narrow: the search page's field keeps the query" "$(ask objectText scopedSearch)" Zeph
 wtype yr
 settle 1
 expect "narrow: the search page's field took the focus" "$(ask objectText scopedSearch)" Zephyr
-shot header-button-narrow
+shot header-narrow
 # widened again: the header field shows and takes over the focus
 resize 1600 1000
 headerFieldShows() { [ -n "$(ask rect headerSearchField)" ]; }
@@ -463,11 +499,6 @@ settle 1
 expect "typing in the header field keeps the online search page" "$(ask route)" "catalogSearch/$server/tracks"
 resize 700 900
 settle 1
-go albums
-settle 1
-clickrect headerSearchButton
-settle 1.5
-expect "narrow: the search button opens search" "$(ask route | cut -d/ -f1)" search
 resize 1600 1000
 go home
 
@@ -518,7 +549,6 @@ hover() { # hover NAME: the pointer rests on the named rect
 variant() { # variant TAG: the page features in the current theme, language and window
     local t=$1
     ui pref pageHeader '"tint"'
-    ui pref albumLayout '"stacked"'
     ui pageOptions albums '{"sort":"title"}'
     go albums
     shot "v-$t-albums"
@@ -529,11 +559,6 @@ variant() { # variant TAG: the page features in the current theme, language and 
     settle 2
     shot "v-$t-tint-plain"
     ui pref pageHeader '"tint"'
-    ui pref albumLayout '"sideBySide"'
-    ui open album "$long"
-    settle 2.5
-    shot "v-$t-album-card"
-    ui pref albumLayout '"stacked"'
     home_shelves recentlyPlayed:m recentlyAdded:s
     go home
     shot "v-$t-shelf-start"
@@ -552,8 +577,7 @@ variant() { # variant TAG: the page features in the current theme, language and 
     settle 1
     hover railDestinations && shot "v-$t-rail-hover"
     ui pref navStyle '"auto"'
-    go home
-    clicknamed Library
+    go collection
     settle 2
     local i
     for i in 1 2 3 4 5 6 7 8; do
@@ -579,15 +603,6 @@ settle 2
 variant compact
 resize 1600 1000
 go home
-
-# ---- Settings, Pages, Style: real clicks, and each row keeps working after its setting changed elsewhere
-ui settings pages
-settle 2.5
-pick_option Plain pageHeader '"plain"' '"tint"'
-pick_option "Cover tint" pageHeader '"tint"' '"plain"'
-pick_option "Side by side" albumLayout '"sideBySide"' '"stacked"'
-pick_option Stacked albumLayout '"stacked"' '"sideBySide"'
-shot settings-style
 
 # ---- Collection tiles on the Playlists page, then without a server
 go playlists

@@ -2,9 +2,9 @@
 # and Settings last; a group's title opens all its matches and Back keeps the query; Enter in the field focuses
 # the top result, the arrows move between lines and Up from the first goes back to the field, Enter on a track row
 # plays it; a settings result opens the Settings window on its page with the row highlighted; with title bars off
-# Search is a rail entry and locked in Settings, Pages; the Quit row of Settings, General is a settings result; the narrow
-# window without a rail offers Settings at the foot of the empty Search page, and Quit ends the app. Real keys through
-# wtype. Needs SERVER=1.
+# Search is a rail entry and locked in Settings, Pages; the Quit row of Settings, General is a settings result; on a
+# narrow window the bottom bar opens Search and Settings stands in the header, or in the bar with title bars off; Quit
+# ends the app. Real keys through wtype. Needs SERVER=1.
 failed=0
 fact() {
     if [ "$2" = "$3" ]; then
@@ -20,6 +20,7 @@ count() { ask countObjects "$1" | tr -d '\n'; }
 focusName() { ask focusName | tr -d '\n'; }
 inField() { case "$(ask focused)" in *TextField*) echo yes ;; *) echo "no: $(ask focused)" ;; esac; }
 key() { wtype "$@"; settle 0.8 100; }
+settings_open() { [ -n "$(ask settingsPage | tr -d '\n')" ]; }
 # the matches of every library for a query and kind, as the daemon answers them
 matches() {
     local lib n=0 k
@@ -145,40 +146,32 @@ ui settings pages
 wait_until "Settings, Pages" 10 ask_is pages settingsPage
 calm settings 250 3 || true
 shot titlebars-off-pages
-fact "title bars off: Pages shows Search locked" "$([ -n "$(ask settingsPoint "Shown while title bars are off" 0)" ] && echo yes)" yes
+fact "title bars off: Pages shows Search locked" "$([ -n "$(ask settingsPoint "Shown without a header field" 0)" ] && echo yes)" yes
 ui closeSettings
 ui titleBars true
 settle 1
 fact "title bars on: the Search entry is gone again" "$(ask namedUnder railDestinations Search)" ""
-# Settings has no other way in on a narrow window without a rail: the empty Search page offers it
-clear_query() {
-    ui focusSearch
-    wtype -M ctrl -k a -m ctrl
-    key -k BackSpace
-    wait_until "the query to clear" 10 ask_is "" searchText
-    settle 1
-}
-settings_link() { [ -n "$(ask rect searchSettingsLink)" ] && echo yes || echo no; }
-go search
-clear_query
-fact "wide: the empty Search page has no Settings link" "$(settings_link)" no
+# on a narrow window Search is an entry of the bottom bar, and Settings stands in the header, or in the bar without one
+fact "wide: Search is the header's field, no entry" "$(ask navEntries | tr ' ' '\n' | grep -c '^page:search$') $([ -n "$(ask rect headerSearchField)" ] && echo field)" "0 field"
 hyprctl dispatch 'hl.dsp.window.resize({x=700,y=900})' >/dev/null
 settle 2
-fact "narrow: the empty Search page offers Settings" "$(settings_link)" yes
-shot search-narrow-settings
-clickrect searchSettingsLink
-settle 2
-fact "narrow: the Settings link opens the Settings window" "$(hyprctl clients -j | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)))')" 2
+go home
+read -r x y < <(ask namedUnder bottomNavigation Search)
+wclick "$x" "$y"
+wait_until "the Search page from the bar" 10 ask_is search/ route
+settle 1
+fact "narrow: no field in the header" "$(ask rect headerSearchField)" ""
+fact "narrow: the page's field takes the focus" "$(inField)" yes
+shot search-narrow
+clickrect headerSettings
+wait_until "the Settings window from the header" 10 settings_open
 ui closeSettings
-settle 1
-ui focusSearch
-wtype z
-settle 1
-fact "narrow: typing hides the Settings link" "$(settings_link)" no
-clear_query
 ui titleBars false
 settle 1.5
-fact "narrow, title bars off: Settings is a bar entry, so no link" "$(settings_link)" no
+read -r x y < <(ask namedUnder bottomNavigation Settings)
+wclick "$x" "$y"
+wait_until "the Settings window from the bar" 10 settings_open
+ui closeSettings
 ui titleBars true
 hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
 settle 2

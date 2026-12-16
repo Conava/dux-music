@@ -228,7 +228,7 @@ function navEntry(kind, target) {
 }
 
 // every page the navigation can hold; one added in an update joins a stored list hidden
-var pageTargets = ["home", "playlists", "favorites", "tracks", "albums", "artists", "collection", "genres", "history", "stats", "mostPlayed", "search", "explore"];
+var pageTargets = ["home", "favorites", "collection", "search", "explore", "tracks", "albums", "artists", "playlists", "mostPlayed"];
 
 function navEntries(stored, pages, shownByDefault) {
     const list = stored.length > 0 ? stored.slice() : shownByDefault.map(p => navEntry("page", p));
@@ -241,14 +241,13 @@ function navEntries(stored, pages, shownByDefault) {
     return list;
 }
 
-// With title bars off the header's Search and Settings live in the navigation: Search is always shown and a
-// Settings entry closes the list. Derived, so the stored list is never touched.
-function forceNav(list, titleBarsOff) {
-    if (!titleBarsOff)
-        return list;
-    return list.map(e => e.kind === "page" && e.target === "search" ? Object.assign({}, e, {
-            "hidden": false
-        }) : e).concat([navEntry("settings", "")]);
+// The entries as the window needs them: Search shows only while the header has no search field, and a Settings entry
+// closes the list when nothing else offers Settings. Derived, so the stored list is never touched.
+function forceNav(list, searchShown, settingsShown) {
+    const out = list.map(e => e.kind === "page" && e.target === "search" ? Object.assign({}, e, {
+            "hidden": !searchShown
+        }) : e);
+    return settingsShown ? out.concat([navEntry("settings", "")]) : out;
 }
 
 // name: kept on a new entry for targets the catalog may not list (an artist without albums)

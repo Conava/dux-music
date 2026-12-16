@@ -25,6 +25,9 @@ Item {
     // false until the actions are shown: a list row's entries keep their count and places, without the lookups.
     // A caller may bind it, so open() sets opening rather than assigning it.
     property bool live: true
+    // a settings preview: the menus open as set up, and choosing an entry only closes them. Entries that depend on
+    // the list or the library show as configured.
+    property bool preview: false
     property bool opening: false
     readonly property bool looksUp: live || opening
 
@@ -216,7 +219,7 @@ Item {
             entry.inert = tracks.length !== 1;
             return entry;
         case "keepTrack":
-            if (keepable.length === 0)
+            if (keepable.length === 0 && !preview)
                 return null;
             if (!allKept)
                 return Object.assign(entry, {
@@ -229,7 +232,7 @@ Item {
                 "description": keepState.kept > 0 ? "" : heldText()
             });
         case "removeFromPlaylist":
-            if (playlistId === "")
+            if (playlistId === "" && !preview)
                 return null;
             return Object.assign(entry, {
                 "enabled": removeBlocker === "",
@@ -283,6 +286,8 @@ Item {
     // Entries for what a library offers (radio, saving files): not in the page editor, always last in the menus.
     function sourceEntries() {
         const out = [];
+        if (preview)
+            return out;
         if (tracks.length === 1 && OnlineCatalogService.radioCapable(first.library))
             out.push({
                 "id": "startRadio",
@@ -313,6 +318,8 @@ Item {
 
     // anchor: the hover button the action ran from, for a menu that follows (several artists)
     function run(id, anchor) {
+        if (preview)
+            return;
         switch (id) {
         case "playNext":
             PlayerService.enqueue(tracks, true);
@@ -456,7 +463,10 @@ Item {
                         "text": a.name,
                         "icon": "artist"
                     }))
-            onTriggered: id => Router.go("artist", id)
+            onTriggered: id => {
+                if (!root.preview)
+                    Router.go("artist", id);
+            }
         }
     }
 

@@ -71,8 +71,9 @@ Singleton {
     readonly property real floatingWindowForegroundTransparency: fromShell.transparency && !shellWindowSync ? shell.value("floatingWindowForegroundTransparency", 1) : foregroundLayerTransparency
     readonly property bool floatingWindowForegroundLayers: fromShell.transparency && !shellWindowSync ? shell.value("floatingWindowForegroundLayers", true) : foregroundLayers
 
-    // the shell's floating-window title bars, with the window opacity's group
-    readonly property bool windowTitleBars: fromShell.transparency ? shell.value("floatingWindowTitleBars", true) : SettingsData.windowTitleBars
+    // the shell's floating-window title bars, with the window opacity's group. A navigation bar at the
+    // top stands in the title bar, so it keeps it on, whatever is stored.
+    readonly property bool windowTitleBars: SettingsData.navStyle === "bar" && SettingsData.navBarPosition === "top" || (fromShell.transparency ? shell.value("floatingWindowTitleBars", true) : SettingsData.windowTitleBars)
     readonly property real radiusStrength: detected ? shell.value("radiusStrength", 50) : (SettingsService.compositorRadius >= 0 ? Shape.strengthFromRadius(SettingsService.compositorRadius) : 50)
     readonly property real fixedRadius: detected && shell.value("radiusMode", "scale") === "fixed" ? shell.value("fixedRadius", 12) : -1
     readonly property string density: SettingsData.density

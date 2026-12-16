@@ -14,6 +14,8 @@ Item {
     readonly property bool editing: Router.editing
     readonly property var shelves: UiConfig.surface("home").zones.shelves
     readonly property bool hasLibraries: CatalogService.libraries.length > 0
+    // the shelves that read from the daemon ask only while Home is on screen; it stays built while hidden
+    readonly property bool onScreen: visible && Window.visibility !== Window.Minimized && Window.visibility !== Window.Hidden
     // the header field and the libraries only toggle a delegate; a new model would rebuild every shelf
     readonly property var shown: shelves.filter(s => !s.hidden && UiConfig.isKnown(s.type))
     readonly property var sizes: ["s", "m", "l"]
@@ -42,12 +44,12 @@ Item {
     }
 
     function hasOptions(shelf) {
-        return UiConfig.isKnown(shelf.type) && ["search", "continue", "genreChips"].indexOf(shelf.type) < 0;
+        return UiConfig.isKnown(shelf.type) && ["search", "continue", "genreChips", "statistics"].indexOf(shelf.type) < 0;
     }
 
     // Speed dial's size sets its rows; it has no carousel, grid or list
     function hasLayout(shelf) {
-        return hasOptions(shelf) && shelf.type !== "speedDial";
+        return hasOptions(shelf) && shelf.type !== "speedDial" && UiConfig.shelfLayouts(shelf.type).length > 0;
     }
 
     function setShelves(list) {
@@ -84,12 +86,40 @@ Item {
         Router.offerUndo(I18n.tr("Removed \"%1\" from home", "toast after removing a home shelf").arg(name), () => UiConfig.setSurface("home", before));
     }
 
+    PageHeader {
+        id: header
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: PlayerMetrics.pagePadding
+        anchors.rightMargin: PlayerMetrics.pagePadding
+        title: I18n.tr("Home", "navigation destination")
+        subtitle: root.editing ? I18n.tr("Drag to reorder.", "home edit mode hint") : ""
+        editable: true
+        editing: root.editing
+        onEditRequested: Router.editing = true
+        onResetRequested: resetDialog.ask()
+        onDone: Router.editing = false
+
+        DIconButton {
+            anchors.verticalCenter: parent.verticalCenter
+            iconName: "history"
+            tooltipText: I18n.tr("History", "navigation destination")
+            Accessible.name: tooltipText
+            onClicked: Router.go("history")
+        }
+    }
+
     DFlickable {
         id: flick
         readonly property PageScroll _scroll: PageScroll {
             view: flick
         }
-        anchors.fill: parent
+        anchors.top: header.bottom
+        anchors.topMargin: PlayerMetrics.shelfSpacing
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
         contentHeight: column.height + PlayerMetrics.pagePadding + Router.pageEndInset
         contentWidth: width
         clip: true
@@ -99,24 +129,6 @@ Item {
             x: PlayerMetrics.pagePadding
             width: flick.width - PlayerMetrics.pagePadding * 2
             spacing: PlayerMetrics.shelfSpacing
-
-            PageHeader {
-                title: I18n.tr("Home", "navigation destination")
-                subtitle: root.editing ? I18n.tr("Drag to reorder.", "home edit mode hint") : ""
-                editable: true
-                editing: root.editing
-                onEditRequested: Router.editing = true
-                onResetRequested: resetDialog.ask()
-                onDone: Router.editing = false
-
-                DIconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    iconName: "history"
-                    tooltipText: I18n.tr("History", "navigation destination")
-                    Accessible.name: tooltipText
-                    onClicked: Router.go("history")
-                }
-            }
 
             Repeater {
                 model: root.editing ? [] : root.shown
@@ -130,8 +142,9 @@ Item {
                     width: parent?.width ?? 0
                     // an empty shelf takes no spacing; the setup card shows before any library exists
                     visible: {
+                        // a bar at the top has Search as an entry, so no field here
                         if (modelData.type === "search")
-                            return !Router.headerSearchField;
+                            return !Router.headerSearchField && !(UiConfig.navStyle === "bar" && UiConfig.navBarPosition === "top");
                         if (unserved)
                             return modelData.id === root.cardShelf;
                         return root.hasLibraries && (shelfItem?.hasContent ?? false);
@@ -146,6 +159,8 @@ Item {
                             return speedDial;
                         case "genreChips":
                             return genreChips;
+                        case "statistics":
+                            return statistics;
                         }
                         return shelf;
                     }
@@ -175,6 +190,14 @@ Item {
                         id: genreChips
                         GenreChipsShelf {
                             title: UiConfig.shelfTitle(shelfLoader.modelData)
+                        }
+                    }
+
+                    Component {
+                        id: statistics
+                        StatisticsShelf {
+                            title: UiConfig.shelfTitle(shelfLoader.modelData)
+                            pageShown: root.onScreen
                         }
                     }
 

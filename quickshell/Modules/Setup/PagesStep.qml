@@ -24,10 +24,8 @@ SetupStep {
     readonly property string serviceName: OnlineCatalogService.sessionKinds[0]?.defaultName ?? ""
     // the service's library exists but without an account, which has no Home shelves
     readonly property bool serviceWithoutAccount: CatalogService.libraries.some(l => l.enabled && l.anonymous)
-    readonly property int shownCount: UiConfig.shownNavigation.length
-    // pages that are on, which a layout may already hold more of than the cap lets the step turn on
-    readonly property int pageCount: Setup.shownPages(UiConfig.navigation, page => UiConfig.pageAvailable(page), page => page === "search" && UiConfig.navigationForced)
-    readonly property int pagesLeft: Setup.pagesLeft(pageCount)
+    // Search comes and goes by itself, so it can't be the one that stays
+    readonly property int shownCount: UiConfig.navigation.filter(e => !e.hidden && pageKey(e) !== "page:search" && UiConfig.entryValid(e)).length
     // the navigation's pages in the rail's order, hidden ones in their place
     readonly property var pageEntries: UiConfig.navigation.filter(e => e.kind === "page")
     // Home's shelves in Home's order, hidden ones in their place, then the ones it doesn't have yet
@@ -121,7 +119,7 @@ SetupStep {
         property string markKey: ""
         readonly property bool switchedOn: available && on
         // the eye can be used
-        readonly property bool switchable: available && hideEnabled && hideBlocked === ""
+        readonly property bool switchable: available && hideEnabled
         // a row an online service brings carries its name
         property bool fromService: false
 
@@ -196,14 +194,6 @@ SetupStep {
 
                     Section {
                         title: I18n.tr("Pages", "settings sidebar tab label")
-                        actions: StyledText {
-                            objectName: "pageCount"
-                            text: I18n.tr("%1 of %2", "setup: how many pages are on of the most that can be").arg(root.pageCount).arg(Setup.pageCap)
-                            font.pixelSize: Theme.fontSizeMedium
-                            font.weight: Theme.fontWeightMedium
-                            color: root.pagesLeft === 0 ? Theme.primary : Theme.surfaceVariantText
-                        }
-
                         DReorderList {
                             id: pageList
                             flickable: listScroll
@@ -215,8 +205,8 @@ SetupStep {
 
                                 required property var modelData
                                 readonly property string target: modelData.target
-                                readonly property bool searchLocked: target === "search" && UiConfig.navigationForced
-                                readonly property bool lastShown: !modelData.hidden && root.shownCount <= 1
+                                readonly property bool isSearch: target === "search"
+                                readonly property bool lastShown: !isSearch && !modelData.hidden && root.shownCount <= 1
 
                                 objectName: "page-" + target
                                 markKey: root.pageKey(modelData)
@@ -225,17 +215,14 @@ SetupStep {
                                 title: UiConfig.entryLabel(modelData)
                                 // Explore needs a library that offers it and takes the service's name
                                 available: target !== "explore" || OnlineCatalogService.exploreLibraries.length > 0
-                                on: !modelData.hidden || searchLocked
+                                on: !modelData.hidden || isSearch
                                 fromService: target === "explore"
-                                hideEnabled: !lastShown && !searchLocked
-                                // a page that is off can only be turned on while the pages stay under the cap
-                                hideBlocked: available && !on && root.pagesLeft === 0 ? I18n.tr("Too many active pages", "why a page can't be turned on while as many pages as the step allows are on") : ""
-                                onHideBlockedClicked: Router.notify(hideBlocked)
+                                hideEnabled: !lastShown && !isSearch
                                 reason: {
                                     if (!available)
                                         return I18n.tr("Add %1 first.", "why an online service's setting is disabled, %1 is the service").arg(root.serviceName);
-                                    if (searchLocked)
-                                        return I18n.tr("Shown while title bars are off", "why the Search navigation entry can't be hidden");
+                                    if (isSearch)
+                                        return I18n.tr("Shown when the header has no search field", "why the Search navigation entry can't be hidden");
                                     if (lastShown)
                                         return I18n.tr("At least one entry must stay visible", "why the last shown navigation entry can't be turned off");
                                     return "";

@@ -6,6 +6,7 @@ import Quickshell
 import Quickshell.Io
 import qs.Common
 import "Layouts.js" as Layouts
+import "NavLayout.js" as NavLayout
 import "StockTheme.js" as StockTheme
 
 // UI-only settings. Playback, libraries and lyrics settings belong to the daemon (PlayerService.settings).
@@ -47,13 +48,14 @@ Singleton {
     // (Layouts.js) whose contents round-trip untouched. Read it through UiConfig, which applies the defaults.
     property alias layout: settingsAdapter.layout
     property alias lyricsDisplay: settingsAdapter.lyricsDisplay
-    // "auto" (rail when wide, bar when narrow) | "rail" | "railLabels" | "bar"
+    // "auto" (rail when wide, bottom bar when narrow) | "rail" | "bar"; read it through UiConfig
     property alias navStyle: settingsAdapter.navStyle
+    // "top" | "bottom": where the style "bar" has its bar; read it through UiConfig
+    property alias navBarPosition: settingsAdapter.navBarPosition
+    // labels in the bar and the collapsed rail, else icons only; the expanded rail always has them
+    property alias navLabels: settingsAdapter.navLabels
     // "tint" | "plain": the album, artist and playlist page header
     property alias pageHeader: settingsAdapter.pageHeader
-    // "stacked" | "sideBySide": the album page
-    property alias albumLayout: settingsAdapter.albumLayout
-    // a letter strip beside pages sorted by name
     // {searchPage, searchAll}: key sequences in Qt's portable text ("Ctrl+Shift+F"); missing ones use the defaults
     property alias shortcuts: settingsAdapter.shortcuts
     // colors from the current album art override the palette: in now playing, or in the whole app
@@ -72,9 +74,9 @@ Singleton {
     }
     // the Statistics page's range in days: 7 | 14 | 30
     property alias statsDays: stateAdapter.statsDays
-    // the wide rail shows labels while Navigation is Automatic
-    property alias autoRailLabels: stateAdapter.autoRailLabels
-    // the Library entry's last tab: "albums" | "artists" | "tracks" | "genres"
+    // the wide rail as it was left: expanded, with labels beside the icons, or narrow
+    property alias railExpanded: stateAdapter.autoRailLabels
+    // the Library page's last tab, one of its sections; "" until one is picked
     property alias libraryTab: stateAdapter.libraryTab
     // online Home shelves whose last complete answer was empty: {"libraryId\nshelfId": true}; they reserve no room at
     // the next start. Only that fact is kept, no content.
@@ -111,13 +113,10 @@ Singleton {
     }
 
     function flush() {
-        if (stateDebounce.running) {
-            stateDebounce.stop();
-            stateFile.writeAdapter();
-        }
+        _saveState();
         // Quickshell blanks the pending data when a blocking write has to wait for a running one, and saves an empty file
         settingsWriter.waitForJob();
-        if (!writeDebounce.running)
+        if (!writeDebounce.running || _heldRail !== null)
             return;
         writeDebounce.stop();
         settingsWriter.blockWrites = true;
@@ -156,8 +155,16 @@ Singleton {
             root.artColorMode = mode;
         if (typeof raw.presetTheme === "string" && StockTheme.migratedPreset(raw.presetTheme) !== raw.presetTheme)
             root.presetTheme = StockTheme.migratedPreset(raw.presetTheme);
-        if (Layouts.needsMigration(raw)) {
-            root.layout = Layouts.migrate(raw);
+        const layout = NavLayout.upgrade(Layouts.needsMigration(raw) ? Layouts.migrate(raw) : raw.layout, raw, Layouts.defaultSurface("home").zones.shelves);
+        const nav = NavLayout.navState(raw);
+        if (nav.navStyle !== raw.navStyle)
+            root.navStyle = nav.navStyle;
+        if (nav.navBarPosition !== null)
+            root.navBarPosition = nav.navBarPosition;
+        _heldRail = nav.railExpanded;
+        _applyRail();
+        if (layout !== raw.layout) {
+            root.layout = layout;
             return;
         }
         // JsonAdapter loads nested lists as QML sequences, which Array.isArray rejects, so Layouts would read every
@@ -165,6 +172,38 @@ Singleton {
         settingsFile._loaded = false;
         root.layout = raw.layout;
         settingsFile._loaded = true;
+    }
+
+    // The rail's state an older settings file means, held until ui-state.json is loaded: loading it overwrites what was
+    // set before, and either file can come first. The settings aren't saved meanwhile, as the file then no longer says it.
+    property var _heldRail: null
+
+    function _applyRail() {
+        if (_heldRail === null || !stateFile._loaded)
+            return;
+        railExpanded = _heldRail;
+        _heldRail = null;
+    }
+
+    // older state files always name a Library tab, also when nobody picked one
+    property alias _stateFormat: stateAdapter.navigationFormat
+
+    function _clearOldTab() {
+        if (_stateFormat >= NavLayout.format)
+            return;
+        _stateFormat = NavLayout.format;
+        libraryTab = "";
+    }
+
+    // Writes a waiting state now and returns once it is on disk
+    function _saveState() {
+        stateFile.waitForJob();
+        if (!stateDebounce.running)
+            return;
+        stateDebounce.stop();
+        stateFile.blockWrites = true;
+        stateFile.writeAdapter();
+        stateFile.blockWrites = false;
     }
 
     property alias stored: settingsAdapter
@@ -194,7 +233,7 @@ Singleton {
 
         interval: 400
         onTriggered: {
-            if (!Paths.ready) {
+            if (!Paths.ready || root._heldRail !== null) {
                 restart();
                 return;
             }
@@ -248,6 +287,8 @@ Singleton {
         function _write() {
             if (!_loaded)
                 return;
+            // first, so a kill between the two can't leave an upgraded layout without the state it came with
+            root._saveState();
             _known = root.fileText(_extra);
             settingsWriter.setText(_known);
         }
@@ -273,11 +314,16 @@ Singleton {
             property string focusRingColor: "primary"
             property bool windowTitleBars: true
             property string language: ""
-            property var layout: ({})
+            // marked, so a first start is never taken for an older layout
+            property var layout: ({
+                    "version": Layouts.version,
+                    "navigationFormat": NavLayout.format
+                })
             property var lyricsDisplay: ({})
             property string navStyle: "auto"
+            property string navBarPosition: "bottom"
+            property bool navLabels: false
             property string pageHeader: "tint"
-            property string albumLayout: "stacked"
             property var shortcuts: ({})
             property string artColorMode: "off"
             property bool followShell: true
@@ -325,10 +371,15 @@ Singleton {
 
         onLoaded: {
             _loaded = true;
+            root._clearOldTab();
+            root._applyRail();
             root.migrateLooks();
         }
+        // without a file the mark waits for the first write
         onLoadFailed: {
+            root._clearOldTab();
             _loaded = true;
+            root._applyRail();
             root.migrateLooks();
         }
         onSaveFailed: error => console.warn("window state couldn't be saved:", FileViewError.toString(error))
@@ -344,7 +395,8 @@ Singleton {
             property string dock: ""
             property int statsDays: 7
             property bool autoRailLabels: false
-            property string libraryTab: "albums"
+            property string libraryTab: ""
+            property int navigationFormat: 0
             property var emptyShelves: ({})
         }
     }

@@ -5,8 +5,10 @@ import QtQuick
 import Quickshell
 import qs.Common
 import "Catalog.js" as Catalog
+import "StatRanges.js" as Ranges
 
-// This device's play history: the History page, recently played and most played shelves.
+// This device's play history: the History page, recently played and most played shelves, and the statistics of the
+// ranges that views watch (StatsWatch).
 Singleton {
     id: root
 
@@ -21,12 +23,11 @@ Singleton {
     property var recentAlbums: []
     // most played tracks over every library, all time; null until first used
     property var topTracks: null
-    // the Statistics page's range in days while it shows, 0 otherwise; statistics keeps the last reply
-    property int statsDays: 0
-    property var statistics: null
-    property bool statsLoading: false
+    // the held statistics by range in days, {days: answer}; a range nobody watches keeps its last answer
+    property var statsAnswers: ({})
 
-    onStatsDaysChanged: _loadStatistics(false)
+    // a request for a range failed, loud or quiet
+    signal statsFailed(int days)
 
     // more: the next page after what is loaded
     function loadHistory(more) {
@@ -79,7 +80,8 @@ Singleton {
     }
 
     property bool _historyBusy: false
-    property int _statsRequest: 0
+    property int _statsToken: 0
+    property var _ranges: Ranges.create()
     property bool _historyLoaded: false
     // "" (not used yet) | "wanted" | "pending" | "done"
     property string _topState: ""
@@ -92,6 +94,8 @@ Singleton {
             historyEnd = true;
             // local play counts are this device's history
             CatalogService.refreshLibraries(true);
+            Ranges.clear(_ranges, _emptyStatistics);
+            statsAnswers = Object.assign({}, _ranges.answers);
         } else if (e.track && _historyLoaded)
             history = [Object.assign(Catalog.track(e.track), {
                     "playedAt": e.playedAt
@@ -114,27 +118,88 @@ Singleton {
         if (_topState !== "")
             _topState = "wanted";
         _refreshTop();
-        _loadStatistics(true);
+        Ranges.invalidate(_ranges);
+        _fetchStatistics();
     }
 
-    // background refreshes fail quietly; only a range the user picked says so
-    function _loadStatistics(background) {
-        // a reply to an older request (another range, or the page gone) is dropped
-        const request = ++_statsRequest;
-        const days = statsDays;
-        statsLoading = days > 0;
-        if (days <= 0)
+    // A view watches a range while it shows it. Only watched ranges are asked for, once each, and again after a play
+    // or when the history is cleared. quiet: a failure says nothing.
+    function watchStats(days, quiet) {
+        Ranges.watch(_ranges, days);
+        if (!quiet)
+            _loud[days] = (_loud[days] ?? 0) + 1;
+        _syncDayTimer();
+        _fetchStatistics();
+    }
+
+    function unwatchStats(days, quiet) {
+        Ranges.unwatch(_ranges, days);
+        if (!quiet && _loud[days] > 0)
+            _loud[days]--;
+        _syncDayTimer();
+    }
+
+    // the watchers of a range that want a failure said, {days: count}; asked at the failure, so a quiet request
+    // already on its way still says it when a page that wants to know has started to watch since
+    property var _loud: ({})
+    property string _day: ""
+
+    function _today() {
+        return new Date().toDateString();
+    }
+
+    function _untilMidnight() {
+        const now = new Date();
+        return Math.max(1000, new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now + 1000);
+    }
+
+    // one timer to the next midnight, only while a range is watched
+    function _syncDayTimer() {
+        const watching = Ranges.wanted(_ranges).length > 0;
+        if (watching === dayTimer.running)
             return;
-        DaemonBridge.request("history.stats", {
+        if (!watching) {
+            dayTimer.stop();
+            return;
+        }
+        _day = _today();
+        dayTimer.interval = _untilMidnight();
+        dayTimer.start();
+    }
+
+    // after a sleep the timer may fire early or late, so the date decides
+    function _onDayTimer() {
+        if (_today() !== _day) {
+            _day = _today();
+            Ranges.invalidate(_ranges);
+            _fetchStatistics();
+        }
+        dayTimer.interval = _untilMidnight();
+        dayTimer.restart();
+    }
+
+    function _fetchStatistics() {
+        for (const days of Ranges.due(_ranges)) {
+            const token = ++_statsToken;
+            Ranges.ask(_ranges, days, token);
+            DaemonBridge.request("history.stats", {
+                "days": days
+            }, null, result => {
+                if (Ranges.accept(root._ranges, days, token, root._shapeStatistics(result)))
+                    root.statsAnswers = Object.assign({}, root._ranges.answers);
+            }, () => {
+                Ranges.fail(root._ranges, days, token);
+                if (root._loud[days] > 0)
+                    DaemonBridge.notice(I18n.tr("Couldn't load the statistics", "toast when the statistics can't be loaded"));
+                // last: a listener may stop watching the range, which would silence the toast
+                root.statsFailed(days);
+            });
+        }
+    }
+
+    function _emptyStatistics(days) {
+        return _shapeStatistics({
             "days": days
-        }, background ? null : I18n.tr("Couldn't load the statistics", "toast when the statistics can't be loaded"), result => {
-            if (request !== root._statsRequest)
-                return;
-            root.statsLoading = false;
-            root.statistics = root._shapeStatistics(result);
-        }, () => {
-            if (request === root._statsRequest)
-                root.statsLoading = false;
         });
     }
 
@@ -203,5 +268,10 @@ Singleton {
         id: statsRefresh
         interval: PlayerMetrics.statsRefreshDelay
         onTriggered: root._refreshStats()
+    }
+
+    Timer {
+        id: dayTimer
+        onTriggered: root._onDayTimer()
     }
 }

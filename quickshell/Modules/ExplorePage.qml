@@ -9,7 +9,7 @@ import "../Common/Scheme.js" as Scheme
 
 // What an online library offers to browse: charts, new releases, moods and genres. A mood or genre opens its
 // shelves in place; Back or Escape returns to the overview.
-DFlickable {
+Item {
     id: root
 
     readonly property var libraries: OnlineCatalogService.exploreLibraries
@@ -54,7 +54,7 @@ DFlickable {
         shelves = [];
         categoryFailed = false;
         categoryLoading = true;
-        contentY = originY;
+        flick.contentY = flick.originY;
         const asked = libraryId;
         OnlineCatalogService.category(asked, tag.id, reply => {
             if (asked !== root.libraryId || root.category?.id !== tag.id)
@@ -81,19 +81,11 @@ DFlickable {
     onLibraryIdChanged: load(false)
     Component.onCompleted: load(false)
 
-    readonly property PageScroll _scroll: PageScroll {
-        view: root
-    }
-
     readonly property EscapeLayer _categoryLayer: EscapeLayer {
         owner: root
         active: root.category !== null
         onEscaped: root.closeCategory()
     }
-
-    contentHeight: column.height + PlayerMetrics.pagePadding + Router.pageEndInset
-    contentWidth: width
-    clip: true
 
     // a mood or genre: tinted with its colour when it has one
     component TagChip: StyledButton {
@@ -189,103 +181,124 @@ DFlickable {
         }
     }
 
-    Column {
-        id: column
-        x: PlayerMetrics.pagePadding
-        width: root.width - PlayerMetrics.pagePadding * 2
-        spacing: PlayerMetrics.sectionSpacing
-        LayoutMirroring.enabled: I18n.isRtl
-        LayoutMirroring.childrenInherit: true
+    PageHeader {
+        id: header
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: PlayerMetrics.pagePadding
+        anchors.rightMargin: PlayerMetrics.pagePadding
+        title: root.category?.name ?? UiConfig.pageLabel("explore")
+        subtitle: root.category !== null ? UiConfig.pageLabel("explore") : ""
+        showBack: root.category === null && Router.canGoBack
 
-        PageHeader {
-            title: root.category?.name ?? UiConfig.pageLabel("explore")
-            subtitle: root.category !== null ? UiConfig.pageLabel("explore") : ""
-            showBack: root.category === null && Router.canGoBack
-
-            DButton {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: root.category !== null
-                text: I18n.tr("Back", "page header back button")
-                iconName: "arrow_back"
-                backgroundColor: Theme.secondaryContainer
-                textColor: Theme.onSecondaryContainer
-                onClicked: root.closeCategory()
-            }
-
-            DButtonGroup {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: root.libraries.length > 1
-                size: "small"
-                model: root.libraries.map(l => CatalogService.libraryName(l.id))
-                currentIndex: root.libraries.findIndex(l => l.id === root.libraryId)
-                onSelectionChanged: (index, selected) => {
-                    if (selected)
-                        root.chosen = root.libraries[index].id;
-                }
-            }
+        DButton {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.category !== null
+            text: I18n.tr("Back", "page header back button")
+            iconName: "arrow_back"
+            backgroundColor: Theme.secondaryContainer
+            textColor: Theme.onSecondaryContainer
+            onClicked: root.closeCategory()
         }
 
-        Loading {
-            visible: root.category === null ? root.loading : root.categoryLoading
-        }
-
-        Failure {
-            width: parent.width
-            visible: root.category === null ? root.failed : root.categoryFailed
-            onActionClicked: {
-                if (root.category === null)
-                    root.load(true);
-                else
-                    root.openCategory(root.category);
+        DButtonGroup {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.libraries.length > 1
+            size: "small"
+            model: root.libraries.map(l => CatalogService.libraryName(l.id))
+            currentIndex: root.libraries.findIndex(l => l.id === root.libraryId)
+            onSelectionChanged: (index, selected) => {
+                if (selected)
+                    root.chosen = root.libraries[index].id;
             }
         }
+    }
+
+    DFlickable {
+        id: flick
+        readonly property PageScroll _scroll: PageScroll {
+            view: flick
+        }
+        anchors.top: header.bottom
+        anchors.topMargin: PlayerMetrics.sectionSpacing
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        contentHeight: column.height + PlayerMetrics.pagePadding + Router.pageEndInset
+        contentWidth: width
+        clip: true
 
         Column {
-            width: parent.width
-            visible: root.category === null && root.overview !== null
+            id: column
+            x: PlayerMetrics.pagePadding
+            width: root.width - PlayerMetrics.pagePadding * 2
             spacing: PlayerMetrics.sectionSpacing
+            LayoutMirroring.enabled: I18n.isRtl
+            LayoutMirroring.childrenInherit: true
 
-            Repeater {
-                model: root.overview?.charts ?? []
+            Loading {
+                visible: root.category === null ? root.loading : root.categoryLoading
+            }
 
-                TileRow {
-                    required property var modelData
-                    title: modelData.title
-                    entries: root.entriesOf(modelData)
+            Failure {
+                width: parent.width
+                visible: root.category === null ? root.failed : root.categoryFailed
+                onActionClicked: {
+                    if (root.category === null)
+                        root.load(true);
+                    else
+                        root.openCategory(root.category);
                 }
             }
 
-            TileRow {
-                title: I18n.tr("New releases", "explore section of recently released albums")
-                entries: (root.overview?.newReleases ?? []).map(a => ({
-                            "type": "album",
-                            "item": a
-                        }))
-            }
+            Column {
+                width: parent.width
+                visible: root.category === null && root.overview !== null
+                spacing: PlayerMetrics.sectionSpacing
 
-            TagSection {
-                title: I18n.tr("Moods", "explore section of moods to browse")
-                list: root.overview?.moods ?? []
-            }
+                Repeater {
+                    model: root.overview?.charts ?? []
 
-            TagSection {
-                title: UiConfig.typeLabel("genres")
-                list: root.overview?.genres ?? []
-            }
-        }
-
-        Column {
-            width: parent.width
-            visible: root.category !== null && !root.categoryLoading && !root.categoryFailed
-            spacing: PlayerMetrics.sectionSpacing
-
-            Repeater {
-                model: root.shelves
+                    TileRow {
+                        required property var modelData
+                        title: modelData.title
+                        entries: root.entriesOf(modelData)
+                    }
+                }
 
                 TileRow {
-                    required property var modelData
-                    title: modelData.title
-                    entries: root.entriesOf(modelData)
+                    title: I18n.tr("New releases", "explore section of recently released albums")
+                    entries: (root.overview?.newReleases ?? []).map(a => ({
+                                "type": "album",
+                                "item": a
+                            }))
+                }
+
+                TagSection {
+                    title: I18n.tr("Moods", "explore section of moods to browse")
+                    list: root.overview?.moods ?? []
+                }
+
+                TagSection {
+                    title: UiConfig.typeLabel("genres")
+                    list: root.overview?.genres ?? []
+                }
+            }
+
+            Column {
+                width: parent.width
+                visible: root.category !== null && !root.categoryLoading && !root.categoryFailed
+                spacing: PlayerMetrics.sectionSpacing
+
+                Repeater {
+                    model: root.shelves
+
+                    TileRow {
+                        required property var modelData
+                        title: modelData.title
+                        entries: root.entriesOf(modelData)
+                    }
                 }
             }
         }

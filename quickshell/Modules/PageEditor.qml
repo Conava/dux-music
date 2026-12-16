@@ -28,6 +28,10 @@ Item {
     // sort keys offered; none means the page keeps its own order
     property var sorts: []
     property bool linesEditable: true
+    // offers the cover above or beside the tracks; coverRoom is whether the page is wide enough for beside
+    property bool coverChoice: false
+    property bool coverRoom: true
+    readonly property var coverLayouts: ["stacked", "sideBySide"]
     // the media type whose rows and menus every page of it shares; "" for none
     property string itemType: ""
     // the kind whose sections show here: the Favorites tabs live on "favorites", each tab's options on its own
@@ -56,8 +60,6 @@ Item {
     readonly property var layoutChoices: UiConfig.layoutChoices(type).filter(l => layouts.indexOf(l.value) >= 0)
     readonly property var libraries: PlayerService.libraries.filter(l => l.enabled)
     readonly property var lineChoices: UiConfig.lineChoices(type).filter(l => type !== "tracks" || ["duration", "library"].indexOf(l) < 0)
-    readonly property var item: itemType !== "" ? UiConfig.item(itemType) : null
-    readonly property var itemZoneMeta: itemType !== "" ? UiConfig.zonesOf(itemType) : []
 
     // whether the page applies filter rules; only the browse pages do
     property bool filterable: false
@@ -136,7 +138,7 @@ Item {
     property string openColumn: ""
     readonly property bool columnOpen: columnsEditor && openColumn !== "" && columnKeys.indexOf(openColumn) >= 0
     // two columns on a wide block: settings on the left, the lists on the right
-    readonly property bool twoColumns: width >= SettingsMetrics.pageEditorTwoColumnWidth && (linesEditable || sectionsLoader.active)
+    readonly property bool twoColumns: width + PlayerMetrics.pagePadding * 2 >= SettingsMetrics.pageEditorTwoColumnWidth && (linesEditable || sectionsLoader.active)
     readonly property real columnWidth: twoColumns ? Math.min(SettingsMetrics.contentMaxWidth, (flick.width - Theme.spacingM) / 2) : flick.width
     readonly property bool openIsCustom: Layouts.isCustomLine(openColumn)
     readonly property string linesTitle: columnsEditor ? I18n.tr("Columns", "page edit mode section: the columns of a track list") : I18n.tr("Info lines", "page edit mode section: the facts shown under an item")
@@ -217,94 +219,6 @@ Item {
         return next;
     }
 
-    // Rows and menus: the item type's zones, shared by every page of that type
-
-    function itemZonesCopy() {
-        return JSON.parse(JSON.stringify(item.zones));
-    }
-
-    function writeItem(zones) {
-        const patch = {
-            "zones": zones
-        };
-        if (item.contextSameAsMenu)
-            delete zones.context;
-        UiConfig.setItem(itemType, patch);
-    }
-
-    function actionRow(inst) {
-        if (!UiConfig.isKnown(inst.type))
-            return {
-                "title": inst.type,
-                "icon": "help",
-                "subtitle": I18n.tr("Not available in this version", "an element saved by a newer version of the app"),
-                "dimmed": true,
-                "hideable": false
-            };
-        return {
-            "title": UiConfig.actionLabel(itemType, inst.type),
-            "icon": UiConfig.actionIcon(itemType, inst.type),
-            "hidden": inst.hidden,
-            "hideable": inst.type !== "spacer" && inst.type !== "divider"
-        };
-    }
-
-    function moveAction(fromZone, fromIndex, toZone, toIndex) {
-        const zones = itemZonesCopy();
-        const inst = zones[fromZone]?.[fromIndex];
-        if (!inst)
-            return;
-        if (fromZone !== toZone && !UiConfig.accepts(itemType, toZone, zones[toZone] ?? [], inst.type)) {
-            itemEditor.revision++;
-            Router.notify(I18n.tr("%1 can't go in %2", "toast when an element is dropped on a zone that doesn't take it; %1 is the element, %2 the zone").arg(UiConfig.actionLabel(itemType, inst.type)).arg(itemZoneMeta.find(z => z.id === toZone)?.label ?? toZone));
-            return;
-        }
-        zones[fromZone].splice(fromIndex, 1);
-        zones[toZone].splice(toIndex, 0, inst);
-        writeItem(zones);
-    }
-
-    function removeAction(zone, index) {
-        const before = itemZonesCopy();
-        const inst = before[zone]?.[index];
-        if (!inst)
-            return;
-        const label = UiConfig.isKnown(inst.type) ? UiConfig.actionLabel(itemType, inst.type) : inst.type;
-        const type = itemType;
-        const zones = root.itemZonesCopy();
-        zones[zone].splice(index, 1);
-        root.writeItem(zones);
-        Router.offerUndo(I18n.tr("Removed %1", "toast after removing an element from a now-playing surface, %1 is the element").arg(label), () => UiConfig.setItem(type, {
-                "zones": before
-            }));
-    }
-
-    function hideAction(zone, index, hidden) {
-        const zones = itemZonesCopy();
-        if (!zones[zone]?.[index])
-            return;
-        zones[zone][index].hidden = hidden;
-        writeItem(zones);
-    }
-
-    function pickAction(zone) {
-        const present = (item.zones[zone] ?? []).map(i => i.type);
-        addSheet.target = "action:" + zone;
-        addSheet.title = I18n.tr("Add element", "button under a zone in a layout editor");
-        addSheet.sections = [
-            {
-                "title": itemZoneMeta.find(z => z.id === zone)?.label ?? "",
-                "items": UiConfig.typesFor(itemType, zone).map(t => ({
-                            "label": t.label,
-                            "icon": t.icon,
-                            "value": t.type,
-                            "done": t.type !== "spacer" && t.type !== "divider" && present.indexOf(t.type) >= 0
-                        }))
-            }
-        ];
-        addSheet.opened = true;
-    }
-
     function pickLine() {
         addSheet.target = "line";
         addSheet.title = columnsEditor ? addColumnText : I18n.tr("Add line", "button under the info lines in a page's edit mode");
@@ -346,54 +260,31 @@ Item {
             });
             return;
         }
-        if (addSheet.target === "line") {
-            if (value !== "custom") {
-                apply({
-                    "lines": options.lines.concat([value])
-                });
-                return;
-            }
-            const line = Layouts.newCustomLine(options.lines, options);
+        if (value !== "custom") {
             apply({
-                "lines": options.lines.concat([line]),
-                "lineOptions": Object.assign({}, lineOptions, {
-                    [line]: {
-                        "template": UiConfig.defaultTemplate
-                    }
-                })
+                "lines": options.lines.concat([value])
             });
-            openColumn = line;
             return;
         }
-        const zone = addSheet.target.slice(7);
-        const zones = itemZonesCopy();
-        zones[zone] = (zones[zone] ?? []).concat([
-            {
-                "type": value,
-                "hidden": false,
-                "placement": "auto",
-                "options": {}
-            }
-        ]);
-        writeItem(zones);
+        const line = Layouts.newCustomLine(options.lines, options);
+        apply({
+            "lines": options.lines.concat([line]),
+            "lineOptions": Object.assign({}, lineOptions, {
+                [line]: {
+                    "template": UiConfig.defaultTemplate
+                }
+            })
+        });
+        openColumn = line;
     }
 
-    function itemNoun(type) {
-        switch (type) {
-        case "track":
-            return I18n.tr("Track rows and menus", "page edit mode section shared by every page of the type");
-        case "album":
-            return I18n.tr("Album rows and menus", "page edit mode section shared by every page of the type");
-        case "artist":
-            return I18n.tr("Artist rows and menus", "page edit mode section shared by every page of the type");
-        case "playlist":
-            return I18n.tr("Playlist rows and menus", "page edit mode section shared by every page of the type");
-        case "genre":
-            return I18n.tr("Genre rows and menus", "page edit mode section shared by every page of the type");
-        case "queue":
-            return I18n.tr("Queue rows and menus", "page edit mode section shared by every page of the type");
+    // the rule editor saves a value still being typed when it goes, which would come after the undo
+    Connections {
+        target: Router
+
+        function onEditCancelled() {
+            ruleEditor.discard();
         }
-        return "";
     }
 
     Component.onCompleted: pickScope()
@@ -421,6 +312,8 @@ Item {
             contentWidth: width
             contentHeight: column.height
             interactive: contentHeight > height
+            // with nothing to scroll here the wheel scrolls the page
+            wheelEnabled: interactive
             clip: true
 
             Column {
@@ -481,6 +374,20 @@ Item {
 
                             SettingsGroup {
                                 id: listGroup
+
+                                SettingsButtonGroupRow {
+                                    visible: root.coverChoice
+                                    text: I18n.tr("Cover and tracks", "page edit mode: where the cover of an album or playlist page stands")
+                                    description: root.coverRoom ? "" : I18n.tr("Side by side needs a wider window.", "page edit mode: why the cover still stands above the tracks")
+                                    model: [I18n.tr("Stacked", "page edit mode: the cover above the tracks"), I18n.tr("Side by side", "page edit mode: the cover beside the tracks")]
+                                    currentIndex: root.coverLayouts.indexOf(root.options.detailLayout)
+                                    onSelectionChanged: (index, selected) => {
+                                        if (selected)
+                                            root.apply({
+                                                "detailLayout": root.coverLayouts[index]
+                                            });
+                                    }
+                                }
 
                                 SettingsButtonGroupRow {
                                     visible: root.layoutChoices.length > 1
@@ -797,72 +704,16 @@ Item {
                 DCollapsibleSection {
                     id: itemSection
                     width: parent.width
-                    visible: root.item !== null
-                    title: root.itemNoun(root.itemType)
+                    visible: rowsMenus.item !== null
+                    title: rowsMenus.title
                     description: I18n.tr("Shared by all pages.", "page edit mode: rows and menus are the same on every page of the type")
 
-                    Column {
+                    RowsMenusEditor {
+                        id: rowsMenus
                         Layout.fillWidth: true
-                        spacing: Theme.spacingM
-
-                        Repeater {
-                            model: root.itemType !== "" ? UiConfig.problems(root.itemType) : []
-
-                            StyledText {
-                                required property string modelData
-                                width: parent.width
-                                text: "⚠ " + modelData
-                                font.pixelSize: Theme.fontSizeSmall
-                                color: Theme.error
-                                wrapMode: Text.WordWrap
-                                horizontalAlignment: Text.AlignLeft
-                            }
-                        }
-
-                        SettingsGroup {
-                            SettingsToggleRow {
-                                text: I18n.tr("Right-click shows the ⋮ menu", "page edit mode: the right-click menu follows the ⋮ menu")
-                                checked: root.item?.contextSameAsMenu ?? true
-                                onToggled: value => UiConfig.setItem(root.itemType, {
-                                        "contextSameAsMenu": value
-                                    })
-                            }
-                        }
-
-                        DZoneEditor {
-                            id: itemEditor
-                            property int revision: 0
-                            flickable: flick
-                            rowColor: SettingsMetrics.rowColor
-                            zones: {
-                                // a refused move rebuilds the rows it left
-                                const it = revision >= 0 ? root.item : null;
-                                if (!it)
-                                    return [];
-                                return root.itemZoneMeta.map(z => {
-                                    const following = z.id === "context" && it.contextSameAsMenu;
-                                    return {
-                                        "id": z.id,
-                                        "label": z.label,
-                                        "note": following ? I18n.tr("Same as the ⋮ menu", "page edit mode: the right-click menu zone while it follows") : "",
-                                        "disabled": following,
-                                        "addable": !following,
-                                        "rows": (it.zones[z.id] ?? []).map(inst => root.actionRow(inst))
-                                    };
-                                });
-                            }
-                            onMoved: (fromZone, fromIndex, toZone, toIndex) => root.moveAction(fromZone, fromIndex, toZone, toIndex)
-                            onRemoved: (zone, index) => root.removeAction(zone, index)
-                            onHiddenToggled: (zone, index, hidden) => root.hideAction(zone, index, hidden)
-                            onAddRequested: zone => root.pickAction(zone)
-                        }
-
-                        DButton {
-                            text: I18n.tr("Reset rows and menus", "page edit mode: restores the shared rows and menus of a type")
-                            backgroundColor: "transparent"
-                            textColor: Theme.primary
-                            onClicked: UiConfig.resetItem(root.itemType)
-                        }
+                        itemType: root.itemType
+                        flickable: flick
+                        sheetHost: root.sheetHost ?? root
                     }
                 }
             }

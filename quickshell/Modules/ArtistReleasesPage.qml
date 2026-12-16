@@ -84,9 +84,31 @@ Item {
         });
     }
 
+    PageHeader {
+        id: pageHeader
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: PlayerMetrics.pagePadding
+        anchors.rightMargin: PlayerMetrics.pagePadding
+        title: root.singles ? I18n.tr("Singles", "an artist's singles and EPs") : UiConfig.typeLabel("albums")
+        subtitle: root.artistName
+
+        ArtistSortButton {
+            anchors.verticalCenter: parent.verticalCenter
+            sorts: root.sorts
+            sort: root.sort
+            onPicked: id => root.sort = id
+        }
+    }
+
     DGridView {
         id: grid
-        anchors.fill: parent
+        anchors.top: pageHeader.bottom
+        anchors.topMargin: PlayerMetrics.sectionSpacing
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
         anchors.leftMargin: PlayerMetrics.pagePadding
         anchors.rightMargin: PlayerMetrics.pagePadding
         // unset, the view makes the first item current as items arrive, and that item takes the focus
@@ -108,19 +130,6 @@ Item {
 
         header: Column {
             width: grid.width
-            bottomPadding: PlayerMetrics.sectionSpacing
-
-            PageHeader {
-                title: root.singles ? I18n.tr("Singles", "an artist's singles and EPs") : UiConfig.typeLabel("albums")
-                subtitle: root.artistName
-
-                ArtistSortButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    sorts: root.sorts
-                    sort: root.sort
-                    onPicked: id => root.sort = id
-                }
-            }
 
             Row {
                 visible: root.loading && root.releases.length === 0

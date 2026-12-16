@@ -707,12 +707,23 @@ leg_rail() {
     calm
     slow rail "ui act railLabels ''" "ui act railLabels ''"
     snap rail-reduce "ui act railLabels ''" "ui act railLabels ''"
-    # title bars off: the rail carries Search as its FAB and Settings at the bottom
+    # title bars off: the rail carries Search as an entry
     ui titleBars false
     settle 1
     slow rail-forced "ui act railLabels ''" "ui act railLabels ''"
     ui titleBars true
     settle 1
+    # a narrow window: the rail opens over the page, which keeps its place and width
+    hyprctl dispatch 'hl.dsp.window.resize({x=700,y=900})' >/dev/null
+    settle 1
+    now=$(ask rect pagePane)
+    from rail-over main ui act railLabels ''
+    read -r x _ _ <<<"$LAYOUTS"
+    check "rail-over leaves the page alone" "$(truth [ "$x $(ask nav) $(ask rect pagePane)" = "0 rail - over $now" ])" "page width changed $x times, $(ask nav), '$now' before, '$(ask rect pagePane)' after"
+    from rail-over-back main ui act railLabels ''
+    slow rail-over "ui act railLabels ''" "ui act railLabels ''"
+    snap rail-over-reduce "ui act railLabels ''" "ui act railLabels ''"
+    hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
     ui navStyle auto
     still rail
 }

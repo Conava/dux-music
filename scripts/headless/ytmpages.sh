@@ -174,6 +174,23 @@ fact "the section holds the followed artists" "$(subs)" "$followed"
 fact "the list below stays the library's artists" "$(page_items)" "['Aurora Vale', 'Copper Lane', 'Test Artist']"
 fact "a heading names the list" "$(ask mainShown "All artists")" 1
 shot artists-subscriptions
+# Library's Artists tab has the same section, and the tabs stay where they are when it shows
+go collection
+settle 1.5
+library_tabs=$(ask rect pageTabs)
+clickunder pageTabs Artists
+wait_until "the Subscriptions section in Library" 15 subs_are "$followed"
+settle 1
+fact "Library's Artists tab lists the library's artists" "$(page_items)" "['Aurora Vale', 'Copper Lane', 'Test Artist']"
+fact "a heading names the list in Library" "$(ask mainShown "All artists")" 1
+fact "the tabs stay in place" "$(ask rect pageTabs)" "$library_tabs"
+shot library-artists-subscriptions
+clickunder pageTabs Albums
+settle 1.5
+fact "the section goes with the tab" "$(subs)" "[]"
+ui back
+wait_until "the Artists page after Library" 15 ask_is "artists/" route
+settle 1
 clicknamed "Subscriptions, see all"
 wait_until "all subscriptions" 15 ask_is "artists/subscribed" route
 wait_until "every followed artist" 15 page_items_are "$followed"

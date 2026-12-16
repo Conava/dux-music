@@ -330,7 +330,7 @@ Column {
         case "mostPlayed":
             return ["mostPlayed", ""];
         case "playlists":
-            return ["playlists", ""];
+            return UiConfig.playlistsRoute() === "collection" ? ["collection", "", "playlists"] : ["playlists", ""];
         case "recommendation":
             return null;
         case "serviceShelf":

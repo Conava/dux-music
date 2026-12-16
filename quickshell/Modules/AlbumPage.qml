@@ -41,12 +41,7 @@ Item {
         })) : tracks
     // the album may load after the page opens (catalog still coming in)
     readonly property string loadKey: catalogAlbum?.id ?? ""
-    // the cover card beside the tracks; narrow windows and edit mode stack
-    readonly property CountWidth countWidth: CountWidth {
-        item: root
-    }
-    readonly property bool sideBySide: UiConfig.albumSideBySide && countWidth.width >= PlayerMetrics.albumSideBySideMinWidth && !editing && !notFound
-    readonly property real cardWidth: Math.min(PlayerMetrics.albumPaneMaxWidth, Math.round((width - PlayerMetrics.pagePadding * 2) * PlayerMetrics.albumPaneRatio))
+    readonly property bool sideBySide: options.detailLayout === "sideBySide" && !notFound
 
     onLoadKeyChanged: PlayerService.loadAlbum(loadKey)
     // also runs once at creation: the key differs from the default then
@@ -69,137 +64,23 @@ Item {
         });
     }
 
-    PageTint {
-        seed: root.editing || root.notFound ? "" : PlayerService.coverColor(root.album)
-        // fixed side by side, where the header row and the card don't scroll
-        scroll: root.sideBySide ? 0 : list.view.contentY - list.view.originY
-    }
-
-    TrackList {
-        id: list
+    DetailLayout {
+        id: detail
         anchors.fill: parent
-        anchors.topMargin: root.sideBySide ? fixedHeader.height : 0
-        anchors.leftMargin: PlayerMetrics.pagePadding + (root.sideBySide && !I18n.isRtl ? root.cardWidth + Theme.spacingL : 0)
-        anchors.rightMargin: PlayerMetrics.pagePadding + (root.sideBySide && I18n.isRtl ? root.cardWidth + Theme.spacingL : 0)
-        tracks: root.shownTracks
-        sectionProperty: root.byDisc ? "discLabel" : ""
-        layout: root.options.layout
-        context: root.context
-        showArt: false
-        numbered: true
-        lines: root.options.lines
-        lineOptions: root.options.lineOptions ?? ({})
+        view: list.view
+        sideBySide: root.sideBySide
+        editing: root.editing
+        heroShown: !root.notFound
+        tint: root.notFound ? "" : PlayerService.coverColor(root.album)
+        rowCount: root.shownTracks.length
 
-        header: Component {
-            Column {
-                width: list.width
-                spacing: PlayerMetrics.sectionSpacing
-                bottomPadding: root.sideBySide ? 0 : PlayerMetrics.sectionSpacing
-
-                Loader {
-                    width: parent.width
-                    active: !root.sideBySide
-                    visible: active
-                    sourceComponent: headerRow
-                    // Reset only shows while editing, which always stacks
-                    onLoaded: (item as PageHeader).resetRequested.connect(() => (editorLoader.item as PageEditor)?.reset())
-                }
-
-                // built only while editing
-                Loader {
-                    id: editorLoader
-                    width: parent.width
-                    active: root.editing
-                    visible: active
-
-                    sourceComponent: PageEditor {
-                        id: editor
-                        sheetHost: root
-                        kind: "album"
-                        itemId: root.album?.id ?? ""
-                        type: "tracks"
-                        scopeThis: I18n.tr("This album", "page edit scope")
-                        scopeAll: I18n.tr("All albums", "page edit scope")
-                        layouts: ["list", "compact"]
-                        itemType: "track"
-
-                        SettingsToggleRow {
-                            text: I18n.tr("Group by disc", "page edit mode: a header per disc on an album page")
-                            checked: editor.options.group === "disc"
-                            onToggled: value => editor.apply({
-                                    "group": value ? "disc" : ""
-                                })
-                        }
-                    }
-                }
-
-                EmptyState {
-                    width: parent.width
-                    visible: root.notFound
-                    iconName: "search_off"
-                    title: I18n.tr("Not found", "page title when an album, artist or playlist doesn't exist")
-                }
-
-                Loader {
-                    width: parent.width
-                    active: !root.sideBySide && !root.editing && !root.notFound
-                    visible: active
-                    sourceComponent: hero
-                }
-            }
-        }
-    }
-
-    // side by side: the header row stays put above the card and the tracks
-    Loader {
-        id: fixedHeader
-        x: PlayerMetrics.pagePadding
-        width: root.width - PlayerMetrics.pagePadding * 2
-        active: root.sideBySide
-        visible: active
-        sourceComponent: headerRow
-    }
-
-    // built only side by side
-    Loader {
-        x: I18n.isRtl ? root.width - PlayerMetrics.pagePadding - width : PlayerMetrics.pagePadding
-        y: fixedHeader.height
-        width: root.cardWidth
-        active: root.sideBySide
-        visible: active
-
-        sourceComponent: Rectangle {
-            readonly property real paneHeight: root.height - fixedHeader.height - PlayerMetrics.pagePadding - Router.pageEndInset
-            height: Math.min(cardHero.height + Theme.spacingXL * 2, paneHeight)
-            color: Theme.surfaceContainerHigh
-            radius: Theme.cornerRadiusXL
-
-            DFlickable {
-                anchors.fill: parent
-                anchors.margins: Theme.spacingXL
-                clip: true
-                contentHeight: cardHero.height
-                interactive: contentHeight > height
-                showScrollBar: interactive
-
-                Loader {
-                    id: cardHero
-                    width: parent.width
-                    sourceComponent: hero
-                }
-            }
-        }
-    }
-
-    Component {
-        id: headerRow
-
-        PageHeader {
+        pageTop: PageHeader {
             title: root.editing ? root.album?.title ?? "" : ""
             editable: true
             editing: root.editing
             onEditRequested: Router.editing = true
             onDone: Router.editing = false
+            onResetRequested: (detail.editorItem as PageEditor)?.reset()
 
             DIconButton {
                 id: moreButton
@@ -211,14 +92,30 @@ Item {
                 onClicked: albumMenu.open(moreButton)
             }
         }
-    }
 
-    Component {
-        id: hero
+        editor: PageEditor {
+            id: editor
+            sheetHost: root
+            kind: "album"
+            itemId: root.album?.id ?? ""
+            type: "tracks"
+            scopeThis: I18n.tr("This album", "page edit scope")
+            scopeAll: I18n.tr("All albums", "page edit scope")
+            layouts: ["list", "compact"]
+            itemType: "track"
+            coverChoice: true
+            coverRoom: detail.wide
 
-        DetailHero {
-            card: root.sideBySide
-            maxHeight: root.sideBySide ? root.height - fixedHeader.height - PlayerMetrics.pagePadding - Theme.spacingXL * 2 : 0
+            SettingsToggleRow {
+                text: I18n.tr("Group by disc", "page edit mode: a header per disc on an album page")
+                checked: editor.options.group === "disc"
+                onToggled: value => editor.apply({
+                        "group": value ? "disc" : ""
+                    })
+            }
+        }
+
+        hero: DetailHero {
             eyebrow: I18n.tr("Album", "an album: page label, list column, ReplayGain mode")
             title: root.album?.title ?? ""
             cover: AlbumArt {
@@ -228,6 +125,7 @@ Item {
             }
 
             ArtistLinks {
+                anchors.left: parent.left
                 width: Math.min(implicitWidth, parent.width)
                 artists: root.album?.artists ?? []
                 fontSize: Theme.fontSizeLarge
@@ -258,6 +156,7 @@ Item {
             }
 
             Row {
+                anchors.left: parent.left
                 spacing: Theme.spacingS
 
                 FavoriteButton {
@@ -274,6 +173,7 @@ Item {
             }
 
             PlayButtons {
+                anchors.left: parent.left
                 topPadding: Theme.spacingS
                 note: keep.blocker
                 onPlay: shuffle => {
@@ -298,6 +198,38 @@ Item {
                     id: keep
                     kind: "album"
                     item: root.album
+                }
+            }
+        }
+
+        TrackList {
+            id: list
+            anchors.fill: parent
+            tracks: root.shownTracks
+            sectionProperty: root.byDisc ? "discLabel" : ""
+            layout: root.options.layout
+            context: root.context
+            showArt: false
+            numbered: true
+            lines: root.options.lines
+            lineOptions: root.options.lineOptions ?? ({})
+
+            header: Component {
+                DetailTop {
+                    layout: detail
+                    view: list.view
+
+                    EmptyState {
+                        width: parent.width
+                        visible: root.notFound
+                        iconName: "search_off"
+                        title: I18n.tr("Not found", "page title when an album, artist or playlist doesn't exist")
+                    }
+                }
+            }
+            footer: Component {
+                Item {
+                    height: detail.tail
                 }
             }
         }

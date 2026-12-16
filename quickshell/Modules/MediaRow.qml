@@ -14,6 +14,8 @@ DListItem {
     property var lines: []
     property var lineOptions: ({})
     property bool compact: false
+    // a settings preview: the row, its buttons and menus look live and change nothing
+    property bool preview: false
     readonly property string info: UiConfig.infoText(item, lines, lineOptions)
 
     implicitHeight: compact ? PlayerMetrics.listRowHeight : PlayerMetrics.listRowTwoLineHeight
@@ -21,7 +23,10 @@ DListItem {
     Accessible.name: Phrases.named(Phrases.named(item?.title ?? item?.name ?? "", Phrases.coverKind(art.coverKind)), info)
     // stays highlighted while its menu is open
     isHovered: hovered || menu.opened
-    onClicked: Router.openItem(kind, item)
+    onClicked: {
+        if (!preview)
+            Router.openItem(kind, item);
+    }
     onContextMenuRequested: (x, y) => menu.open(root, x, y)
     Keys.onPressed: event => {
         if (event.key !== Qt.Key_Menu)
@@ -32,6 +37,7 @@ DListItem {
 
     MediaMenu {
         id: menu
+        preview: root.preview
         kind: root.kind
         item: root.item
     }
@@ -93,7 +99,7 @@ DListItem {
 
     // tracks dragged onto a playlist are added to it
     TrackDropArea {
-        enabled: root.kind === "playlist"
+        enabled: root.kind === "playlist" && !root.preview
         onDropped: PlayerService.reportSkipped(PlayerService.addToPlaylist(root.item.id, Router.dragTracks))
     }
 }

@@ -130,9 +130,31 @@ Item {
             PlayerService.playTracks(tracks, 0, context);
     }
 
+    PageHeader {
+        id: pageHeader
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: PlayerMetrics.pagePadding
+        anchors.rightMargin: PlayerMetrics.pagePadding
+        title: I18n.tr("All songs", "page and section of every song of an artist")
+        subtitle: root.artistName
+
+        ArtistSortButton {
+            anchors.verticalCenter: parent.verticalCenter
+            sorts: root.sorts
+            sort: root.sort
+            onPicked: id => root.sort = id
+        }
+    }
+
     TrackList {
         id: list
-        anchors.fill: parent
+        anchors.top: pageHeader.bottom
+        anchors.topMargin: PlayerMetrics.sectionSpacing
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
         anchors.leftMargin: PlayerMetrics.pagePadding
         anchors.rightMargin: PlayerMetrics.pagePadding
         tracks: root.tracks
@@ -146,18 +168,6 @@ Item {
                 width: list.width
                 spacing: PlayerMetrics.sectionSpacing
                 bottomPadding: PlayerMetrics.sectionSpacing
-
-                PageHeader {
-                    title: I18n.tr("All songs", "page and section of every song of an artist")
-                    subtitle: root.artistName
-
-                    ArtistSortButton {
-                        anchors.verticalCenter: parent.verticalCenter
-                        sorts: root.sorts
-                        sort: root.sort
-                        onPicked: id => root.sort = id
-                    }
-                }
 
                 Row {
                     spacing: Theme.spacingS

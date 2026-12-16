@@ -17,6 +17,8 @@ stop() {
 }
 cleanup() {
     trap '' EXIT TERM INT HUP
+    # Every way out saves the window's logs, so run.sh checks them after a scenario's own exit or a timeout too.
+    declare -F save_ui_log >/dev/null && save_ui_log
     [ -n "${started:-}" ] && declare -F profile_report >/dev/null && profile_report $((${EPOCHREALTIME/./} - started))
     local sock daemon=
     sock=$(ls "$XDG_RUNTIME_DIR"/dmusic-*.sock 2>/dev/null | head -1)
@@ -135,5 +137,4 @@ rm -f "$W/out/profile.log"
 started=${EPOCHREALTIME/./}
 . "$SCENARIO"
 status=$?
-save_ui_log
 exit $status

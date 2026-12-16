@@ -7,6 +7,7 @@ import qs.Common
 import qs.Services
 import "Format.js" as Format
 import "Layouts.js" as Layouts
+import "NavLayout.js" as NavLayout
 import "Template.js" as Template
 import "../Services/Catalog.js" as Catalog
 
@@ -535,7 +536,7 @@ Singleton {
 
     // List options: a default per page kind, and a change per page (per item for kinds with many pages)
 
-    readonly property var pageKinds: ["tracks", "albums", "artists", "playlists", "genres", "favorites", "mostPlayed", "history", "playlist", "album", "artist", "genre", "library", "search", "queue"].map(kind => ({
+    readonly property var pageKinds: ["tracks", "albums", "artists", "playlists", "genres", "collection", "favorites", "mostPlayed", "history", "playlist", "album", "artist", "genre", "library", "search", "queue"].map(kind => ({
                 "kind": kind,
                 "label": pageKindLabel(kind),
                 "icon": pageKindIcon(kind),
@@ -684,7 +685,7 @@ Singleton {
 
     // Home
 
-    readonly property var shelfSourceTypes: ["search", "continue", "favoriteTracks", "playlists", "recentTracks", "mostPlayed", "recentlyPlayed", "recentlyAdded", "randomAlbums", "favoriteAlbums", "speedDial", "genreChips"]
+    readonly property var shelfSourceTypes: ["search", "continue", "favoriteTracks", "playlists", "recentTracks", "mostPlayed", "recentlyPlayed", "recentlyAdded", "randomAlbums", "favoriteAlbums", "speedDial", "genreChips", "statistics"]
     // the shelves an online library offers for Home, the `shelf` option of a serviceShelf
     readonly property var serviceShelfIds: Layouts.serviceShelves
 
@@ -764,7 +765,9 @@ Singleton {
         case "favoriteTracks":
             return I18n.tr("Favorites", "favorite tracks: page, cache mode, library feature");
         case "recentTracks":
-            return I18n.tr("Recently played", "home shelf of recently played tracks");
+            return pageLabel("history");
+        case "statistics":
+            return pageLabel("stats");
         case "recentlyPlayed":
             return I18n.tr("Recently played albums", "home shelf of recently played albums");
         case "recentlyAdded":
@@ -851,6 +854,8 @@ Singleton {
             return "grid_view";
         case "genreChips":
             return "category";
+        case "statistics":
+            return pageIcon("stats");
         case "serviceShelf":
             switch (shelf.options?.shelf) {
             case "new-from-artists":
@@ -902,10 +907,13 @@ Singleton {
     // Explore needs a library that offers it
     readonly property var pageTargets: Catalog.pageTargets.filter(p => pageAvailable(p))
     // every entry, turned off ones included, in the order set in Settings
-    readonly property var navigation: Catalog.navEntries(effective.navigation, pageTargets, ["home", "favorites", "playlists", "collection", "explore"])
-    // while title bars are off the header's Search and Settings are entries here, and Search can't be hidden
-    readonly property bool navigationForced: !StyleSource.windowTitleBars
-    readonly property var shownNavigation: Catalog.forceNav(navigation, navigationForced).filter(e => !e.hidden && entryValid(e))
+    readonly property var navigation: Catalog.navEntries(effective.navigation, pageTargets, ["home", "favorites", "playlists", "collection", "search", "explore"])
+    // set by the main window: its header holds the search field. Search is an entry exactly while it doesn't.
+    property bool searchInHeader: true
+    readonly property bool searchEntryShown: !searchInHeader
+    // without title bars no header offers Settings
+    readonly property bool settingsEntryShown: !StyleSource.windowTitleBars
+    readonly property var shownNavigation: Catalog.forceNav(navigation, searchEntryShown, settingsEntryShown).filter(e => !e.hidden && entryValid(e))
 
     function pageLabel(page) {
         switch (page) {
@@ -924,7 +932,7 @@ Singleton {
         case "explore":
             return I18n.tr("Explore", "navigation destination: charts, new releases, moods and genres of an online library");
         case "collection":
-            return I18n.tr("Library", "navigation destination: albums, artists, tracks and genres in tabs");
+            return I18n.tr("Library", "navigation destination: tracks, albums, artists and playlists in tabs");
         }
         return typeLabel(page);
     }
@@ -1031,6 +1039,11 @@ Singleton {
         };
     }
 
+    // where the playlists are: Library's Playlists tab while the navigation shows Library with it, else their own page
+    function playlistsRoute() {
+        return libraryTabs.indexOf("playlists") >= 0 && shownNavigation.some(e => e.kind === "page" && e.target === "collection") ? "collection" : "playlists";
+    }
+
     function setNavigation(list) {
         SettingsData.layout = Layouts.setList(SettingsData.layout, "navigation", list);
     }
@@ -1115,9 +1128,9 @@ Singleton {
         return Layouts.defaultShelfLook(type, which);
     }
 
-    // a lead tile and a ranked list size themselves
+    // a lead tile, a ranked list and Statistics size themselves
     function shelfHasSize(shelf) {
-        return ["lead", "ranked"].indexOf(shelf.options.layout) < 0;
+        return shelf.type !== "statistics" && ["lead", "ranked"].indexOf(shelf.options.layout) < 0;
     }
 
     function setSurface(id, value) {
@@ -1204,7 +1217,7 @@ Singleton {
 
     // "" when imported, else why not
     function importLayout(text) {
-        const result = Layouts.parseImport(text, raw => Layouts.migrateLooks(raw, SettingsData.savedDock));
+        const result = Layouts.parseImport(text, raw => Layouts.migrateLooks(NavLayout.upgrade(raw, null, Layouts.defaultSurface("home").zones.shelves), SettingsData.savedDock));
         switch (result.problem) {
         case "":
             // a file without navigation or saved views keeps the local ones
@@ -1622,24 +1635,20 @@ Singleton {
         SettingsData.shortcuts = all;
         return "";
     }
-    readonly property var pageHeaders: ["plain", "tint"]
     readonly property var statsRanges: [7, 14, 30]
     readonly property int statsDays: statsRanges.indexOf(SettingsData.statsDays) >= 0 ? SettingsData.statsDays : 7
-    readonly property var albumLayouts: ["stacked", "sideBySide"]
-    readonly property var libraryTabs: ["albums", "artists", "tracks", "genres"]
+    // Library's shown tabs in order; through a string, so a layout write that leaves them alone doesn't rebuild the tabs
+    readonly property string libraryTabList: pageOptions("collection", "").sections.filter(s => !s.hidden).map(s => s.type).join(",")
+    readonly property var libraryTabs: libraryTabList.split(",")
     // a stored value that isn't exactly the other choice falls back to the default
     readonly property bool pageTinted: SettingsData.pageHeader !== "plain"
-    readonly property bool albumSideBySide: SettingsData.albumLayout === "sideBySide"
-    readonly property string libraryTab: libraryTabs.indexOf(SettingsData.libraryTab) >= 0 ? SettingsData.libraryTab : "albums"
+    readonly property string libraryTab: libraryTabs.indexOf(SettingsData.libraryTab) >= 0 ? SettingsData.libraryTab : libraryTabs[0]
 
-    function pageHeaderLabel(value) {
-        return value === "plain" ? I18n.tr("Plain", "page header option") : I18n.tr("Cover tint", "page header option");
-    }
-
-    function albumLayoutLabel(value) {
-        return value === "sideBySide" ? I18n.tr("Side by side", "album page layout option") : I18n.tr("Stacked", "album page layout option");
-    }
-    readonly property var navStyles: ["auto", "rail", "railLabels", "bar"]
+    readonly property var navStyles: ["auto", "rail", "bar"]
+    readonly property string navStyle: navStyles.indexOf(SettingsData.navStyle) >= 0 ? SettingsData.navStyle : "auto"
+    readonly property string navBarPosition: SettingsData.navBarPosition === "top" ? "top" : "bottom"
+    // a bar at the top stands in the title bar
+    readonly property bool titleBarsNeeded: navStyle === "bar" && navBarPosition === "top"
 
     function navStyleLabel(style) {
         switch (style) {
@@ -1647,8 +1656,6 @@ Singleton {
             return I18n.tr("Automatic", "option picked automatically");
         case "rail":
             return I18n.tr("Rail", "navigation style option");
-        case "railLabels":
-            return I18n.tr("Rail with labels", "navigation style option");
         case "bar":
             return I18n.tr("Bar", "navigation style option");
         }

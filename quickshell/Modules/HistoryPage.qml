@@ -31,11 +31,42 @@ Item {
 
     readonly property var options: UiConfig.pageOptions("history", "")
     readonly property bool editing: Router.editing
+    // the page editor while editing; it stands in the list's header, the header's Reset reaches it from here
+    property PageEditor editorItem: null
 
     Component.onCompleted: PlayerService.loadHistory(false)
 
+    PageHeader {
+        id: header
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: PlayerMetrics.pagePadding
+        anchors.rightMargin: PlayerMetrics.pagePadding
+        title: I18n.tr("History", "navigation destination")
+        subtitle: PlayerService.historyEnd ? Phrases.plays(root.entries.length) : ""
+        editable: true
+        editing: root.editing
+        onEditRequested: Router.editing = true
+        onDone: Router.editing = false
+        onResetRequested: root.editorItem?.reset()
+
+        DButton {
+            anchors.verticalCenter: parent.verticalCenter
+            text: UiConfig.pageLabel("stats")
+            iconName: UiConfig.pageIcon("stats")
+            backgroundColor: Theme.secondaryContainer
+            textColor: Theme.onSecondaryContainer
+            onClicked: Router.go("stats")
+        }
+    }
+
     TrackList {
-        anchors.fill: parent
+        anchors.top: header.bottom
+        anchors.topMargin: Theme.spacingS
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
         anchors.leftMargin: PlayerMetrics.pagePadding
         anchors.rightMargin: PlayerMetrics.pagePadding
         tracks: root.entries
@@ -52,19 +83,8 @@ Item {
                 spacing: Theme.spacingS
                 bottomPadding: root.editing ? Theme.spacingM : 0
 
-                PageHeader {
-                    title: I18n.tr("History", "navigation destination")
-                    subtitle: PlayerService.historyEnd ? Phrases.plays(root.entries.length) : ""
-                    editable: true
-                    editing: root.editing
-                    onEditRequested: Router.editing = true
-                    onDone: Router.editing = false
-                    onResetRequested: (editorLoader.item as PageEditor)?.reset()
-                }
-
                 // built only while editing
                 Loader {
-                    id: editorLoader
                     width: parent.width
                     active: root.editing
                     visible: active
@@ -75,6 +95,11 @@ Item {
                         kind: "history"
                         type: "tracks"
                         itemType: "track"
+                        Component.onCompleted: root.editorItem = editor
+                        Component.onDestruction: {
+                            if (root.editorItem === editor)
+                                root.editorItem = null;
+                        }
                     }
                 }
 

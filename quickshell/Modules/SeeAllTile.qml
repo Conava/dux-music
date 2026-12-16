@@ -7,7 +7,7 @@ import qs.Widgets
 StyledButton {
     id: root
 
-    // [page, id]
+    // [page, id] or [page, id, Library tab to show first]
     property var target: null
     // the caption under the tiles beside it, so the arrow sits level with their art
     property real captionHeight: 0
@@ -16,7 +16,11 @@ StyledButton {
     color: "transparent"
     Accessible.role: Accessible.Link
     Accessible.name: I18n.tr("See all", "home shelf action")
-    onClicked: Router.go(target[0], target[1])
+    onClicked: link.open(target)
+
+    SeeAllTarget {
+        id: link
+    }
 
     StateLayer {
         control: root

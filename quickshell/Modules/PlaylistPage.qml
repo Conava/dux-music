@@ -79,6 +79,8 @@ Item {
     readonly property bool notFound: !playlist && (failure?.code === "notFound" || missing && !liveCapable)
     readonly property bool failed: failure !== null && !notFound
     readonly property bool loading: !loaded && !failed && !notFound
+    // reordering edits the whole list at its full width
+    readonly property bool sideBySide: options.detailLayout === "sideBySide" && !notFound && !reordering
     readonly property string reorderBlocker: PlayerService.whyNot("playlistReorder", playlist)
 
     // the cover the collage starts with, as PlaylistCover picks it
@@ -164,115 +166,15 @@ Item {
         onDropped: PlayerService.reportSkipped(PlayerService.addToPlaylist(root.playlist.id, Router.dragTracks))
     }
 
-    component Header: Column {
-        id: header
-        // the list under this header, for its sort button
-        property TrackList sortList: null
-        width: parent?.width ?? 0
-        spacing: PlayerMetrics.sectionSpacing
-        bottomPadding: PlayerMetrics.sectionSpacing
-
-        PageHeader {
-            title: root.editing ? root.playlist?.name ?? "" : ""
-            subtitle: root.editing ? Phrases.tracks(root.tracks.length) : ""
-            // reordering edits the whole list
-            searchPlaceholder: root.reordering || !root.playlist ? "" : I18n.tr("Search in %1", "a page's own search field, %1 is the page, playlist or artist").arg(root.playlist?.name ?? "")
-            searchText: root.filterText
-            onSearchEdited: text => root.filterText = text
-            editable: !root.reordering
-            editing: root.editing
-            onEditRequested: Router.editing = true
-            onDone: Router.editing = false
-            onResetRequested: (editorLoader.item as PageEditor)?.reset()
-
-            DIconButton {
-                id: moreButton
-                visible: root.playlist !== null
-                anchors.verticalCenter: parent.verticalCenter
-                iconName: "more_vert"
-                tooltipText: I18n.tr("More", "track row menu button")
-                Accessible.name: tooltipText
-                onClicked: menu.open(moreButton)
-            }
-        }
-
-        // built only while editing
-        Loader {
-            id: editorLoader
-            width: parent.width
-            active: root.editing
-            visible: active
-
-            sourceComponent: PageEditor {
-                id: editor
-                sheetHost: root
-                kind: "playlist"
-                itemId: root.playlistId
-                type: "tracks"
-                scopeThis: I18n.tr("This playlist", "page edit scope")
-                scopeAll: I18n.tr("All playlists", "page edit scope")
-                layouts: ["list", "compact"]
-                sorts: ["position"].concat(UiConfig.sortChoices("tracks"))
-                itemType: "track"
-            }
-        }
+    // under the hero in both views: the playlist's, and the one that reorders it
+    component Top: DetailTop {
+        layout: detail
 
         EmptyState {
             width: parent.width
             visible: root.notFound
             iconName: "search_off"
             title: I18n.tr("Not found", "page title when an album, artist or playlist doesn't exist")
-        }
-
-        DetailHero {
-            visible: !root.editing && root.playlist !== null
-            eyebrow: root.server ? I18n.tr("Playlist on %1", "playlist kind label for a server playlist, %1 is the library").arg(root.serverName) : I18n.tr("Local playlist", "playlist kind label")
-            title: root.playlist?.name ?? ""
-            cover: PlaylistCover {
-                anchors.fill: parent
-                radius: Theme.cornerRadiusXL
-                playlist: root.playlist
-            }
-
-            StyledText {
-                width: parent.width
-                visible: root.loaded
-                text: {
-                    const facts = Phrases.join(Phrases.tracks(root.tracks.length), Format.duration(root.tracks.reduce((sum, t) => sum + t.duration, 0)));
-                    if (!root.server && root.libraryCount > 1)
-                        return Phrases.join(facts, I18n.tr("from %1 libraries", "playlist info line").arg(root.libraryCount));
-                    return facts;
-                }
-                font.pixelSize: Theme.fontSizeMedium
-                color: Theme.surfaceVariantText
-            }
-
-            TrackListHeaderRow {
-                list: header.sortList
-                topPadding: Theme.spacingS
-                buttonHeight: Theme.buttonHeightM
-
-                PlayButtons {
-                    note: keep.blocker
-                    enabled: root.tracks.length > 0
-                    onPlay: shuffle => {
-                        // a search plays what it found; a live playlist plays its tracks as refs
-                        const list = root.filtering ? root.shownTracks : root.tracks;
-                        if ((root.filtering || root.live) && shuffle)
-                            PlayerService.shuffleTracks(list, root.context, true);
-                        else if (root.filtering || root.live)
-                            PlayerService.playTracks(list, 0, root.context);
-                        else
-                            PlayerService.playPlaylist(root.playlist.id, shuffle);
-                    }
-
-                    KeepButton {
-                        id: keep
-                        kind: "playlist"
-                        item: root.playlist
-                    }
-                }
-            }
         }
 
         EmptyState {
@@ -333,46 +235,152 @@ Item {
         }
     }
 
-    PageTint {
-        seed: root.editing || !root.tintItem ? "" : PlayerService.coverColor(root.tintItem)
-        scroll: trackList.view.contentY - trackList.view.originY
-    }
-
-    TrackList {
-        id: trackList
+    DetailLayout {
+        id: detail
         anchors.fill: parent
-        anchors.leftMargin: PlayerMetrics.pagePadding
-        anchors.rightMargin: PlayerMetrics.pagePadding
-        visible: !root.reordering
-        tracks: root.shownTracks
-        lines: root.options.lines
-        lineOptions: root.options.lineOptions ?? ({})
-        layout: root.options.layout
-        playlistId: root.live ? "" : root.playlist?.id ?? ""
-        context: root.context
-        showArt: false
-        numbered: true
-        sortable: true
-        orderKey: "position"
-        sortKey: root.sortKey
-        descending: root.sortDescending
-        onSortRequested: key => root.sortBy(key)
-        onColumnsResized: sizes => UiConfig.setColumnSizes(sizes, "playlist", root.playlistId, null, root.editing && Router.editScope === 1)
-        header: Component {
-            Header {
-                sortList: trackList
+        view: (reorderLoader.item as DFlickable) ?? trackList.view
+        sideBySide: root.sideBySide
+        editing: root.editing
+        heroShown: root.playlist !== null
+        tint: root.tintItem ? PlayerService.coverColor(root.tintItem) : ""
+        rowCount: root.shownTracks.length
+
+        pageTop: PageHeader {
+            title: root.editing ? root.playlist?.name ?? "" : ""
+            subtitle: root.editing ? Phrases.tracks(root.tracks.length) : ""
+            // reordering edits the whole list
+            searchPlaceholder: root.reordering || !root.playlist ? "" : I18n.tr("Search in %1", "a page's own search field, %1 is the page, playlist or artist").arg(root.playlist?.name ?? "")
+            searchText: root.filterText
+            onSearchEdited: text => root.filterText = text
+            editable: !root.reordering
+            editing: root.editing
+            onEditRequested: Router.editing = true
+            onDone: Router.editing = false
+            onResetRequested: (detail.editorItem as PageEditor)?.reset()
+
+            DIconButton {
+                id: moreButton
+                visible: root.playlist !== null
+                anchors.verticalCenter: parent.verticalCenter
+                iconName: "more_vert"
+                tooltipText: I18n.tr("More", "track row menu button")
+                Accessible.name: tooltipText
+                onClicked: menu.open(moreButton)
             }
         }
-    }
 
-    // built only while reordering: it holds a second copy of the header
-    Loader {
-        anchors.fill: parent
-        anchors.leftMargin: PlayerMetrics.pagePadding
-        anchors.rightMargin: PlayerMetrics.pagePadding
-        active: root.reordering
-        visible: active
-        sourceComponent: reorderView
+        editor: PageEditor {
+            sheetHost: root
+            kind: "playlist"
+            itemId: root.playlistId
+            type: "tracks"
+            scopeThis: I18n.tr("This playlist", "page edit scope")
+            scopeAll: I18n.tr("All playlists", "page edit scope")
+            layouts: ["list", "compact"]
+            sorts: ["position"].concat(UiConfig.sortChoices("tracks"))
+            itemType: "track"
+            coverChoice: true
+            coverRoom: detail.wide
+        }
+
+        hero: DetailHero {
+            eyebrow: root.server ? I18n.tr("Playlist on %1", "playlist kind label for a server playlist, %1 is the library").arg(root.serverName) : I18n.tr("Local playlist", "playlist kind label")
+            title: root.playlist?.name ?? ""
+            cover: PlaylistCover {
+                anchors.fill: parent
+                radius: Theme.cornerRadiusXL
+                playlist: root.playlist
+            }
+
+            StyledText {
+                width: parent.width
+                visible: root.loaded
+                text: {
+                    const facts = Phrases.join(Phrases.tracks(root.tracks.length), Format.duration(root.tracks.reduce((sum, t) => sum + t.duration, 0)));
+                    if (!root.server && root.libraryCount > 1)
+                        return Phrases.join(facts, I18n.tr("from %1 libraries", "playlist info line").arg(root.libraryCount));
+                    return facts;
+                }
+                horizontalAlignment: Text.AlignLeft
+                font.pixelSize: Theme.fontSizeMedium
+                color: Theme.surfaceVariantText
+            }
+
+            TrackListHeaderRow {
+                // beside the cover there is no room for it; it stands over the tracks instead
+                list: detail.beside || root.reordering ? null : trackList
+                anchors.left: parent.left
+                // as wide as its buttons without the sort button, so they stand at the start in RTL
+                width: list?.sortMenu ? parent.width : Math.min(lead?.implicitWidth ?? 0, parent.width)
+                topPadding: Theme.spacingS
+                buttonHeight: Theme.buttonHeightM
+
+                PlayButtons {
+                    note: keep.blocker
+                    enabled: root.tracks.length > 0
+                    onPlay: shuffle => {
+                        // a search plays what it found; a live playlist plays its tracks as refs
+                        const list = root.filtering ? root.shownTracks : root.tracks;
+                        if ((root.filtering || root.live) && shuffle)
+                            PlayerService.shuffleTracks(list, root.context, true);
+                        else if (root.filtering || root.live)
+                            PlayerService.playTracks(list, 0, root.context);
+                        else
+                            PlayerService.playPlaylist(root.playlist.id, shuffle);
+                    }
+
+                    KeepButton {
+                        id: keep
+                        kind: "playlist"
+                        item: root.playlist
+                    }
+                }
+            }
+        }
+
+        TrackList {
+            id: trackList
+            anchors.fill: parent
+            visible: !root.reordering
+            tracks: root.shownTracks
+            lines: root.options.lines
+            lineOptions: root.options.lineOptions ?? ({})
+            layout: root.options.layout
+            playlistId: root.live ? "" : root.playlist?.id ?? ""
+            context: root.context
+            showArt: false
+            numbered: true
+            sortable: true
+            orderKey: "position"
+            sortKey: root.sortKey
+            descending: root.sortDescending
+            onSortRequested: key => root.sortBy(key)
+            onColumnsResized: sizes => UiConfig.setColumnSizes(sizes, "playlist", root.playlistId, null, root.editing && Router.editScope === 1)
+            header: Component {
+                Top {
+                    view: trackList.view
+
+                    TrackListHeaderRow {
+                        visible: detail.beside && trackList.sortMenu
+                        list: trackList
+                    }
+                }
+            }
+            footer: Component {
+                Item {
+                    height: detail.tail
+                }
+            }
+        }
+
+        // built only while reordering
+        Loader {
+            id: reorderLoader
+            anchors.fill: parent
+            active: root.reordering
+            visible: active
+            sourceComponent: reorderView
+        }
     }
 
     Component {
@@ -388,7 +396,9 @@ Item {
                 id: reorderColumn
                 width: reorderFlick.width
 
-                Header {}
+                Top {
+                    view: reorderFlick
+                }
 
                 DReorderList {
                     id: reorder

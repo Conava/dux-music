@@ -22,8 +22,14 @@ FocusScope {
 
     // room around the destinations so the clipped view doesn't cut their focus ring
     readonly property real ringRoom: Style.focusRingOffset + Style.focusRingWidth
-    // false: collapsed, the icons stand alone, centred in rows as tall as the expanded ones, so nothing moves up or down
+    // false: collapsed, the icons stand alone, with tooltips
     property bool collapsedLabels: true
+    // An entry keeps its height and its icon's place while the rail widens. The icon is centred in the first
+    // navigationHeight of it, which the expanded pill fills; a label under the icon makes the entry higher.
+    readonly property real plainHeight: Style.navigationHeight
+    readonly property real labelledHeight: Math.max(plainHeight, (plainHeight + Style.navigationIndicatorHeight) / 2 + Style.spacingXS + Math.ceil(underMetrics.height))
+    readonly property real entryHeight: collapsedLabels ? labelledHeight : plainHeight
+    readonly property real entrySpacing: Style.spacingXS
     // the icons stay on the collapsed rail's centre line, so a button above them lines up in both states
     readonly property real iconStart: (Style.navigationRailWidth - Style.iconSize) / 2
     // the labels under the icons show only in the narrow rail at rest
@@ -36,6 +42,13 @@ FocusScope {
 
     function mix(from, to) {
         return from + (to - from) * expansion;
+    }
+
+    FontMetrics {
+        id: underMetrics
+        font.family: Style.fontFor("ui")
+        font.pixelSize: Style.fontSizeSmall
+        font.weight: Style.fontWeightMedium
     }
 
     component LabelFade: Behavior {
@@ -97,9 +110,9 @@ FocusScope {
         Column {
             id: column
             x: root.mix(0, Style.spacingM)
-            y: root.collapsedLabels ? root.mix(0, root.ringRoom) : root.ringRoom
+            y: root.ringRoom
             width: parent.width - x * 2
-            spacing: root.mix(0, Style.spacingXS)
+            spacing: root.entrySpacing
 
             Repeater {
                 model: root.model
@@ -109,11 +122,9 @@ FocusScope {
                     required property var modelData
                     required property int index
                     readonly property bool selected: root.currentIndex === index
-                    // as DNavigationBar's destinations: the indicator pill with the label under it
-                    readonly property real collapsedHeight: root.collapsedLabels ? Math.max(Style.navigationHeight, Style.navigationVerticalPadding * 2 + Style.navigationIndicatorHeight + Style.spacingXS + under.implicitHeight) : Style.navigationHeight
 
                     width: column.width
-                    height: root.mix(collapsedHeight, Style.navigationHeight)
+                    height: root.entryHeight
                     radius: Style.fullRadius(width, height)
                     color: "transparent"
                     focusPolicy: Qt.NoFocus
@@ -131,9 +142,9 @@ FocusScope {
                     Item {
                         id: pill
                         x: root.mix((destination.width - Style.navigationIndicatorWidth) / 2, 0)
-                        y: root.mix(root.collapsedLabels ? Style.navigationVerticalPadding : (destination.height - Style.navigationIndicatorHeight) / 2, 0)
+                        y: (root.plainHeight - height) / 2
                         width: root.mix(Style.navigationIndicatorWidth, destination.width)
-                        height: root.mix(Style.navigationIndicatorHeight, destination.height)
+                        height: root.mix(Style.navigationIndicatorHeight, root.plainHeight)
 
                         Rectangle {
                             anchors.fill: parent
@@ -143,6 +154,8 @@ FocusScope {
                             StateLayer {
                                 control: destination
                                 stateColor: destination.selected ? Style.onSelectedContainer : Style.onSurface
+                                tooltipText: root.expansion > 0 || root.collapsedLabels && !under.truncated ? null : destination.modelData?.text ?? null
+                                tooltipSide: I18n.isRtl ? "left" : "right"
                             }
                         }
 
@@ -194,7 +207,8 @@ FocusScope {
                         // centred on the icon, so it doesn't drift while it fades out
                         readonly property real start: (Style.navigationRailWidth - width) / 2 - column.x
                         x: I18n.isRtl ? destination.width - width - start : start
-                        y: pill.y + pill.height + Style.spacingXS
+                        // under the indicator's place, so the pill growing over it doesn't push it down
+                        y: (root.plainHeight + Style.navigationIndicatorHeight) / 2 + Style.spacingXS
                         width: Style.navigationRailWidth - Style.spacingXS * 2
                         height: under.implicitHeight
                         visible: opacity > 0
@@ -209,7 +223,8 @@ FocusScope {
                             font.pixelSize: Style.fontSizeSmall
                             font.weight: Style.fontWeightMedium
                             horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.Wrap
+                            elide: Text.ElideRight
+                            wrapMode: Text.NoWrap
                             color: destination.selected ? Style.secondary : Style.onSurfaceVariant
                         }
                     }

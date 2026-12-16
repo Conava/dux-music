@@ -271,11 +271,25 @@ settle 0.5 150
 shot keys-column-closed
 go tracks
 
-# the Settings entry at the foot of each rail is a Tab stop and Enter opens Settings, with title bars on and off
+# the Settings entry at the foot of each rail, and the header's button beside a bar, is a Tab stop and Enter opens
+# Settings, with title bars on and off. A bottom bar without title bars holds it as an entry: End, then Enter.
 for bars in true false; do
     ui titleBars $bars
-    for style in rail railLabels; do
-        ui navStyle $style
+    for style in rail railLabels top bottom; do
+        target=*headerSettings*
+        case $style-$bars in
+        # the top bar keeps the title bars on
+        top-false) continue ;;
+        bottom-false) target=*bottomNavigation* ;;
+        rail*) target=*railSettings* ;;
+        esac
+        case $style in
+        top | bottom)
+            ui pref navBarPosition "\"$style\""
+            ui navStyle bar
+            ;;
+        *) ui navStyle $style ;;
+        esac
         settle 1
         go tracks
         reached=no
@@ -283,11 +297,12 @@ for bars in true false; do
             wtype -k Tab
             sleep 0.05
             f=$(ask focused)
-            case "$f" in *railSettings*) reached=yes && break ;; esac
+            case "$f" in $target) reached=yes && break ;; esac
         done
         fact_last=$f
         echo "last focus $style $bars: $fact_last" >>"$W/out/facts.txt"
         expect "$style, title bars $bars: Tab reaches the Settings entry" "$reached" "yes"
+        [ "$style-$bars" = bottom-false ] && key -k End
         shot keys-$style-$bars-settings
         key -k Return
         settle 2
