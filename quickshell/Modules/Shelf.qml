@@ -290,9 +290,14 @@ Column {
     readonly property CountWidth leadCountWidth: CountWidth {
         item: leadList
     }
-    readonly property int leadLimit: Math.max(PlayerMetrics.shelfLimit, 1 + 2 * Math.ceil((leadCountWidth.width - leadFullWidth) / (smallTileWidth + Theme.spacingXS)))
+    readonly property int leadLimit: Math.max(PlayerMetrics.shelfLimit + 1, 1 + 2 * Math.ceil((leadCountWidth.width - leadFullWidth) / (smallTileWidth + Theme.spacingXS)))
     // the lead tile and its columns of two; one item is the lead alone
-    readonly property int leadColumns: items.length === 0 ? 0 : 1 + Math.ceil((Math.min(items.length, leadLimit) - 1) / 2)
+    readonly property int leadColumns: leadCount === 0 ? 0 : 1 + Math.ceil((leadCount - 1) / 2)
+    // the last column is full: an item that would stand alone in it is left to the full page
+    readonly property int leadCount: {
+        const n = Math.min(items.length, leadLimit);
+        return n > 2 && n % 2 === 0 && seeAll !== null ? n - 1 : n;
+    }
     // a carousel and a lead shelf hold enough tiles to fill their width; grid and list shuffle the shelfLimit they always did
     readonly property int shownLimit: layout === "carousel" ? Math.max(PlayerMetrics.shelfLimit, Math.ceil(carouselWidth.width / (tileWidth + PlayerMetrics.tileInset * 2 + Theme.spacingXS))) : layout === "lead" ? leadLimit : PlayerMetrics.shelfLimit
     readonly property int carouselCount: Math.min(items.length, shownLimit)
@@ -444,9 +449,15 @@ Column {
         onShuffleRequested: root.shuffleAll()
     }
 
-    ContinueCard {
-        visible: root.source.type === "continue"
-        library: root.library
+    // only where it shows: each card stages the first queue, so one per shelf would draw that many shuffles
+    Loader {
+        width: parent.width
+        active: root.source.type === "continue"
+        visible: active
+
+        sourceComponent: ContinueCard {
+            library: root.library
+        }
     }
 
     DHorizontalList {
@@ -527,7 +538,7 @@ Column {
             Loader {
                 y: root.smallTileWidth + PlayerMetrics.gridCaptionHeight + Theme.spacingXS
                 width: cell.width
-                active: !cell.lead && cell.lower < Math.min(root.items.length, root.leadLimit)
+                active: !cell.lead && cell.lower < root.leadCount
 
                 sourceComponent: MediaTile {
                     tileSize: "s"
