@@ -271,7 +271,8 @@ Singleton {
                     parts.push(String(item.year));
                 break;
             case "trackCount":
-                if (!countless || item.trackCount > 0)
+                // an artist with albums and no tracks is one whose tracks weren't counted
+                if (item.trackCount > 0 || !countless && !(item.albumCount > 0))
                     parts.push(Phrases.tracks(item.trackCount ?? 0));
                 break;
             case "albumCount":
@@ -384,10 +385,6 @@ Singleton {
     // the title column's fill share and the length slot's width, with their Width multipliers
     function titleWeight(options) {
         return PlayerMetrics.titleColumnWeight * Layouts.columnSize(options, "title");
-    }
-
-    function timeWidth(options) {
-        return PlayerMetrics.columnTimeWidth * Layouts.columnSize(options, "duration");
     }
 
     function sortLabel(key, lineOptions) {

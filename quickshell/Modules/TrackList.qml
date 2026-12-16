@@ -6,6 +6,7 @@ import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 import qs.Widgets
+import "../Common/Format.js" as Format
 import "../Common/Layouts.js" as Layouts
 import "../Common/ColumnDrag.js" as ColumnDrag
 import "../Services/Catalog.js" as Catalog
@@ -119,7 +120,22 @@ Item {
             "weight": c.fill,
             "width": c.fill !== undefined ? c.fill * pixelsPerWeight : c.width
         }))
-    readonly property real timeWidth: columns ? UiConfig.timeWidth(columnOptions) : PlayerMetrics.columnTimeWidth
+    // as wide as the header's label or the longest length, so the slot before it keeps its distance
+    readonly property real timeWidth: columns ? (Math.ceil(Math.max(timeLabel.advanceWidth, longestTime.advanceWidth)) + Theme.spacingM) * Layouts.columnSize(columnOptions, "duration") : PlayerMetrics.columnTimeWidth
+
+    TextMetrics {
+        id: timeLabel
+        font.pixelSize: Theme.fontSizeSmall
+        font.weight: Theme.fontWeightMedium
+        text: UiConfig.sortLabel("duration")
+    }
+
+    TextMetrics {
+        id: longestTime
+        font.pixelSize: Theme.fontSizeSmall
+        text: root.columns ? Format.duration(root.tracks.reduce((most, t) => Math.max(most, t?.duration ?? 0), 0)).replace(/[0-9]/g, "0") : ""
+    }
+
     readonly property string titleSort: Layouts.columnSort(columnOptions, "title")
     // the sort has no header cell (Plays, Last played, ...), so it gets one of its own to show and flip it
     readonly property bool sortHidden: columns && sortKey !== "" && sortKey !== titleSort && sortKey !== "duration" && sortKey !== orderKey && !columnList.some(c => c.sort === sortKey)
@@ -502,11 +518,18 @@ Item {
                         overlayHover: true
                         timeWidth: root.timeWidth
                         timeHeader: Component {
-                            SortCell {
+                            // the cell's arrow reaches out of the slot, over the header's empty end
+                            Item {
                                 width: root.timeWidth
-                                label: UiConfig.sortLabel("duration")
-                                key: "duration"
-                                align: Text.AlignRight
+                                height: timeCell.height
+
+                                SortCell {
+                                    id: timeCell
+                                    anchors.right: parent.right
+                                    label: UiConfig.sortLabel("duration")
+                                    key: "duration"
+                                    align: Text.AlignRight
+                                }
                             }
                         }
                     }
