@@ -1,3 +1,4 @@
+# headless-timeout: 600
 # YouTube Music without an account against the fake server (fakeytmusic.py in its anonymous mode, which answers 401
 # to any request carrying a session): the Log in step offers Without account, which adds the library at once and
 # stores no session; its Add pages step offers Explore and Search only; search (group and full page), the artist, album
@@ -8,7 +9,6 @@
 # on sends the heart), and Subscribe reaches the service. The Artists page has no Subscriptions section before the login and
 # while Sync favorites is off, and shows the account's subscriptions once it is on.
 # Needs YTM=1; run it with both backends (DPLAYER_BACKEND=builtin).
-# headless-timeout: 600
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
