@@ -19,6 +19,9 @@ Item {
     readonly property bool paneShown: inPlace !== null && (artNote === "" || cover === null)
     // a Settings preview: nothing moves and the Play on sheet stays shut
     property bool preview: false
+    // the full view's cover, and whether another one stands in for it
+    readonly property PlayerArt artItem: art
+    property bool artHeld: false
 
     readonly property var track: PlayerService.current
     // the first shown cover sets the art column; without one the player has no art
@@ -82,6 +85,7 @@ Item {
         height: root.compact ? root.artworkSize : parent.height
 
         PlayerArt {
+            id: art
             anchors.centerIn: parent
             width: root.artworkSize
             height: width
@@ -92,6 +96,7 @@ Item {
             shape: root.cover?.options?.shape ?? "cookie"
             rotate: root.cover?.options?.rotate !== false
             still: root.preview || root.paneShown
+            held: root.artHeld
 
             Behavior on opacity {
                 enabled: Theme.animationsEnabled && root.visible

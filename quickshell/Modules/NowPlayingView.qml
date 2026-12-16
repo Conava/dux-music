@@ -24,6 +24,9 @@ Rectangle {
     readonly property bool joined: beside && UiConfig.attachedPanes
     // Material's pane in place sits inside the player's card, so it takes the art's corners and no fill of its own
     readonly property bool bare: m3e && inPlace || joined || !m3e && UiConfig.attachedPanes
+    // the player's cover, and whether the travelling one stands in for it
+    readonly property PlayerArt artItem: m3e ? (player.item as M3EPlayer)?.artItem ?? null : (player.item as BentoPlayer)?.artItem ?? null
+    property bool artHeld: false
     readonly property color paneColor: bare ? "transparent" : ArtColors.cardColor
     readonly property real paneRadius: m3e && inPlace ? PlayerMetrics.mediaInnerRadius : bare ? 0 : Theme.cornerRadiusXL
 
@@ -153,6 +156,7 @@ Rectangle {
         BentoPlayer {
             inPlace: root.inPlace ? paneSwap : null
             artNote: root.artNote
+            artHeld: root.artHeld
         }
     }
 
@@ -163,6 +167,7 @@ Rectangle {
             artNote: root.artNote
             beside: root.beside
             joined: root.joined
+            artHeld: root.artHeld
         }
     }
 

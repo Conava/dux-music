@@ -35,6 +35,9 @@ Item {
     property bool joined: false
     // a Settings preview: the art stays still
     property bool preview: false
+    // the full view's cover, and whether another one stands in for it
+    readonly property PlayerArt artItem: art
+    property bool artHeld: false
 
     readonly property var track: PlayerService.current
     // the first shown cover sets the art's size; without one the player has no art
@@ -149,6 +152,7 @@ Item {
             shape: root.cover?.options?.shape ?? "rounded"
             rotate: root.cover?.options?.rotate !== false
             still: root.preview
+            held: root.artHeld
 
             ArtNote {
                 anchors.horizontalCenter: parent.horizontalCenter

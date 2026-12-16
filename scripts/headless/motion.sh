@@ -104,6 +104,48 @@ ui playerLook card
 go tracks
 dp play "$W/music" >/dev/null
 sleep 3
+
+# 0. the floating player grows into the full view from the click on, the very first opening included, and its cover
+# travels from the pill's place to the view's and back without a jump
+ui playerLook floating
+settle 1
+ui animationDuration 1000
+settle 0.5 150
+tracking
+opened=$(date +%s%3N)
+ui expand true
+settle 2.5
+closed=$(date +%s%3N)
+ui expand false
+settle 2.5
+tracked float
+ui animationDuration 250
+ui playerLook card
+settle 1
+judge float "
+x = next((x for x in s if x['card']), None)
+if not x or x['t'] - $opened > ${CLICK_MAX:-150}: print('the surface did not grow from the click', x and x['t'] - $opened)" "the surface grows within the click's turn"
+judge float "
+f = [x for x in s if x['flight'] and x['pill']]
+a = f[0] if f else None
+if not a or any(abs(a['flight'][k] - a['pill'][k]) > 6 for k in 'xyw'): print('starts off the pill', a and (a['flight'], a['pill']))" "the cover starts on the pill's"
+judge float "
+f = [x for x in s if x['flight'] and x['dest'] and x['t'] < $closed]
+a = f[-1] if f else None
+if not a or any(abs(a['flight'][k] - a['dest'][k]) > 6 for k in 'xyw'): print('lands off the view cover', a and (a['flight'], a['dest']))" "the cover lands on the view's"
+judge float "
+f = [x for x in s if x['flight'] and x['dest'] and x['t'] >= $closed]
+a = f[0] if f else None
+if not a or any(abs(a['flight'][k] - a['dest'][k]) > 6 for k in 'xyw'): print('leaves off the view cover', a and (a['flight'], a['dest']))" "the cover leaves from the view's"
+judge float "
+f = [x for x in s if x['flight'] and x['pill'] and x['t'] >= $closed]
+a = f[-1] if f else None
+if not a or any(abs(a['flight'][k] - a['pill'][k]) > 6 for k in 'xyw'): print('returns off the pill', a and (a['flight'], a['pill']))" "the cover returns to the pill's"
+judge float "
+f = [x for x in s if x['flight']]
+pairs = [(a, next((b for b in f[i:] if b['t'] - a['t'] >= 50), None)) for i, a in enumerate(f)]
+worst = max([abs(b['flight'][k] - a['flight'][k]) / (b['t'] - a['t']) for a, b in pairs if b for k in 'xyw'] or [0])
+print(f'{worst:.2f} px/ms') if worst > ${FLIGHT_MAX:-3.5} else open('$W/out/facts.txt', 'a').write(f'cover rate: worst {worst:.2f} px/ms\\n')" "the cover never jumps"
 expand true
 expand false
 shot tracks-playing

@@ -344,13 +344,23 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 host: all.find(i => i.fullWidth !== undefined),
                 page: all.find(i => i.objectName === "pagePane")?.shown ?? null,
                 card: all.find(i => i.sourcePos !== undefined),
-                view: all.find(i => typeof i.entry === "number")
+                view: all.find(i => typeof i.entry === "number"),
+                flight: all.find(i => i.objectName === "flight")
             };
         }
         // where the moving parts are now
         function sampler() {
             const p = parts();
             const panel = Array.from(p.host.children).find(c => c.sourceComponent !== undefined);
+            // a cover's place in the window's body: x y width, or empty
+            const place = item => {
+                const at = item.mapToItem(p.card.parent, 0, 0);
+                return {
+                    x: at.x,
+                    y: at.y,
+                    w: item.width
+                };
+            };
             return () => {
                 const host = p.host.mapToItem(p.card.parent, 0, 0);
                 const bar = p.bar.mapToItem(p.card.parent, 0, 0);
@@ -378,7 +388,10 @@ cat >>"$W/tree/shell.qml" <<'Q'
                     remaining: p.card.remaining,
                     fullW: p.card.parent.width,
                     fullH: p.card.parent.height,
-                    view: p.view.opacity
+                    view: p.view.opacity,
+                    flight: p.flight.item?.children[0] ? place(p.flight.item.children[0]) : null,
+                    pill: p.bar.cover ? place(p.bar.cover) : null,
+                    dest: p.view.item?.artItem?.visible ? place(p.view.item.artItem) : null
                 };
             };
         }

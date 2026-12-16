@@ -15,6 +15,8 @@ DArtShape {
     property bool rotate: true
     // covered (lyrics over the art) or a Settings preview: no motion
     property bool still: false
+    // the cover travelling over the window stands in for this one
+    property bool held: false
 
     readonly property bool cookie: shape === "cookie"
     readonly property bool playing: PlayerService.playing
@@ -46,6 +48,7 @@ DArtShape {
 
     AlbumArt {
         anchors.fill: parent
+        visible: !root.held
         radius: 0
         item: root.item
         handoff: !root.still

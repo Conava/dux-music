@@ -28,6 +28,8 @@ Item {
     // read from every zone the player's elements sit in, by what they are (Layouts.floatingParts)
     readonly property var parts: UiConfig.floatingParts(zones)
     readonly property bool hasCover: parts.cover !== null
+    // the pill's cover, where the full view's morph picks it up
+    readonly property Item art: coverArt
     readonly property var titleInstance: parts.title
     readonly property bool filling: parts.seekbar
     readonly property real ratio: Fill.ratioOf(PlayerService.position, PlayerService.duration)
@@ -148,6 +150,7 @@ Item {
         spacing: Theme.spacingM
 
         AlbumArt {
+            id: coverArt
             visible: root.hasCover
             Layout.preferredWidth: PlayerMetrics.floatingCoverSize
             Layout.preferredHeight: PlayerMetrics.floatingCoverSize

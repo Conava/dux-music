@@ -417,11 +417,12 @@ DFloatingWindow {
                 visible: DaemonBridge.connected
 
                 readonly property bool fullWanted: window.appShown && Router.nowPlayingOpen && PlayerService.current !== null
-                readonly property real fullTarget: fullWanted && viewLoader.status === Loader.Ready ? 1 : 0
                 // follows the flag and outlives it, so the view is still there while the surface shrinks
-                property real fullReveal: fullTarget
+                property real fullReveal: fullWanted ? 1 : 0
                 // the same move at an even pace, as the curve would crush the fades into a few frames
-                property real fullFade: fullTarget
+                property real fullFade: fullWanted ? 1 : 0
+                // the player's own content (pill or panel) is gone first, the pages after it
+                readonly property real sourceFade: Math.max(0, 1 - fullFade / PlayerMetrics.morphPagesFade)
 
                 // in the flag's turn, so a field Router.searchEverything focuses right after keeps the focus
                 onFullWantedChanged: {
@@ -447,34 +448,12 @@ DFloatingWindow {
                     }
                 }
 
-                // the now-playing surface growing into the window, behind everything that moves with it
-                Rectangle {
-                    id: card
-                    readonly property Rectangle source: window.sidePanel ? sideHost : bottomBar
-                    // x and y are live in either layout direction, where a side panel sits on the left in RTL
-                    readonly property point sourcePos: window.sidePanel ? Qt.point(main.x + sideHost.x, main.y + sideHost.y) : Qt.point(bottomBar.x, bottomBar.y)
-                    readonly property real remaining: 1 - body.fullReveal
-
-                    x: sourcePos.x * remaining
-                    y: sourcePos.y * remaining
-                    width: body.width + (source.width - body.width) * remaining
-                    height: body.height + (source.height - body.height) * remaining
-                    radius: source.radius * remaining
-                    // the attached look's bar has no card of its own, and the shape has to be seen to read as growing
-                    readonly property color from: source.color.a > 0 ? source.color : ArtColors.cardColor
-
-                    // turns into the window's own surface as it grows and thins out all the way, so it never ends in a jump
-                    color: Theme.blend(from, Theme.withAlpha(ArtColors.surface, from.a), body.fullFade)
-                    // under the fading source this adds up to one layer of its colour, not two
-                    opacity: (pages.opacity < 1 ? (1 - pages.opacity) / (1 - color.a * pages.opacity) : 0) * (1 - body.fullFade * body.fullFade)
-                    visible: body.fullFade > 0 && body.fullFade < 1
-                }
-
                 // laid out at a fixed size the whole time, so nothing lays out again while the view moves
                 Item {
                     id: pages
                     anchors.fill: parent
-                    opacity: Math.max(0, 1 - body.fullFade / PlayerMetrics.morphPagesFade) * window.appReveal
+                    // by the surface's size, not the time: closing, the page is back as the surface uncovers it
+                    opacity: Math.max(0, 1 - body.fullReveal / PlayerMetrics.morphViewCover) * window.appReveal
                     scale: PlayerMetrics.pageEnterScale + (1 - PlayerMetrics.pageEnterScale) * window.appReveal
                     // back the moment the flag drops: Router.searchEverything focuses a page field in the same turn
                     visible: window.appShown && (body.fullReveal < 1 || !body.fullWanted)
@@ -928,6 +907,7 @@ DFloatingWindow {
 
                             width: (dockedWidth + (coverWidth - dockedWidth) * overlayMix) * reveal
                             visible: shown || reveal > 0
+                            opacity: body.sourceFade
                             radius: UiConfig.attachedPanes ? 0 : PlayerMetrics.paneRadius
                             color: UiConfig.attachedPanes ? Theme.withAlpha(SettingsMetrics.paneColor, SettingsMetrics.paneColor.a * overlayMix) : SettingsMetrics.paneColor
                             clip: true
@@ -1035,6 +1015,7 @@ DFloatingWindow {
                         // the page keeps its end clear of the player's place while a sheet has the player out of the way
                         property real placeReveal: placed ? 1 : 0
                         enabled: shown
+                        opacity: body.sourceFade
                         // the space under the bar; the pill floats that far over the content pane's bottom
                         readonly property real gap: floating ? Theme.windowInset + PlayerMetrics.floatingMargin : Theme.windowInset
                         // how far the shown bar reaches up from the window's bottom
@@ -1064,6 +1045,30 @@ DFloatingWindow {
                     }
                 }
 
+                // the now-playing surface growing out of the player into the window, over the pages
+                Rectangle {
+                    id: card
+                    readonly property Rectangle source: window.sidePanel ? sideHost : bottomBar
+                    // x and y are live in either layout direction, where a side panel sits on the left in RTL
+                    readonly property point sourcePos: window.sidePanel ? Qt.point(main.x + sideHost.x, main.y + sideHost.y) : Qt.point(bottomBar.x, bottomBar.y)
+                    readonly property real remaining: 1 - body.fullReveal
+
+                    x: sourcePos.x * remaining
+                    y: sourcePos.y * remaining
+                    width: body.width + (source.width - body.width) * remaining
+                    height: body.height + (source.height - body.height) * remaining
+                    radius: source.radius * remaining
+                    // the attached look's bar has no card of its own, and the shape has to be seen to read as growing
+                    readonly property color from: source.color.a > 0 ? source.color : ArtColors.cardColor
+
+                    // turns into the window's own surface as it grows and thins out all the way, so it never ends in a jump
+                    color: Theme.blend(from, Theme.withAlpha(ArtColors.surface, from.a), body.fullFade)
+                    // over the fading source this adds up to one layer of its colour, not two
+                    readonly property real under: pages.opacity * body.sourceFade
+                    opacity: (under < 1 ? (1 - under) / (1 - color.a * under) : 0) * (1 - body.fullFade * body.fullFade)
+                    visible: body.fullFade > 0 && body.fullFade < 1
+                }
+
                 // full size throughout, so it lays out once; it covers the pages' clicks until it has faded
                 Loader {
                     id: viewLoader
@@ -1072,15 +1077,28 @@ DFloatingWindow {
 
                     // without title bars the view reaches to the window's top, at this size all the time
                     readonly property real reach: window.titleBarsOff ? window.topHeight : 0
+                    // the view fades in once it is built, over the surface that has been growing since the click
+                    property real ready: status === Loader.Ready ? 1 : 0
+
+                    Behavior on ready {
+                        enabled: Theme.animationsEnabled
+                        NumberAnimation {
+                            duration: Theme.expressiveDurations.expressiveEffects
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: Theme.expressiveCurves.expressiveEffects
+                        }
+                    }
 
                     y: -reach
                     width: parent.width
                     height: parent.height + reach
-                    opacity: entry
+                    opacity: entry * ready
                     enabled: body.fullWanted || entry > 0
                     asynchronous: true
                     active: body.fullWanted || body.fullReveal > 0
-                    sourceComponent: NowPlayingView {}
+                    sourceComponent: NowPlayingView {
+                        artHeld: flight.active
+                    }
                     // only here is the view in the scene, so Tab starts in it and not at the window's controls
                     onLoaded: (item as NowPlayingView)?.forceActiveFocus()
 
@@ -1089,6 +1107,20 @@ DFloatingWindow {
                         origin.y: card.sourcePos.y + card.source.height / 2 + viewLoader.reach
                         xScale: 1 - (1 - PlayerMetrics.pageEnterScale) * Math.pow(1 - viewLoader.entry, 2)
                         yScale: xScale
+                    }
+                }
+
+                // the cover travelling between the floating player's and the view's while the surface moves
+                Loader {
+                    id: flight
+                    objectName: "flight"
+                    anchors.fill: parent
+                    active: Theme.animationsEnabled && bottomBar.cover !== null && (body.fullFade > 0 && body.fullFade < 1 || body.fullWanted && viewLoader.ready < 1)
+                    sourceComponent: CoverFlight {
+                        from: bottomBar.cover
+                        to: (viewLoader.item as NowPlayingView)?.artItem ?? null
+                        progress: body.fullReveal
+                        aim: viewLoader.ready
                     }
                 }
 

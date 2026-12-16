@@ -21,6 +21,8 @@ Rectangle {
     property var zones: UiConfig.surface("bar").zones
     readonly property var artScheme: ArtColors.nowPlaying
     readonly property bool attached: UiConfig.attachedLook
+    // the floating pill's cover, null when it has none
+    readonly property Item cover: floating && (content.item as FloatingPlayer)?.hasCover ? (content.item as FloatingPlayer).art : null
     readonly property string transportLook: UiConfig.m3eStyle ? "m3e" : "transport"
 
     implicitHeight: floating ? PlayerMetrics.floatingHeight : Math.max(PlayerMetrics.barHeight, content.implicitHeight + Theme.spacingS * 2)

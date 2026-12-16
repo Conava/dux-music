@@ -28,11 +28,11 @@ Singleton {
     readonly property real popScale: 1.2
     readonly property real shakeDistance: Theme.spacingS
     readonly property int shakeCycles: 3
-    // the full view's morph, as shares of its time: the pages are gone by the first, the view starts fading in at
-    // the second, after them so it never shows over the pages
+    // the full view's morph, as shares of its time: the pill's or panel's content is gone by the first, the view
+    // starts fading in at the second
     readonly property real morphPagesFade: 0.3
     readonly property real morphViewFade: 0.5
-    // how far the surface has grown before the view shows at all
+    // how far the surface has grown when the pages are gone and the view may show
     readonly property real morphViewCover: 0.6
     readonly property real pagePadding: Theme.spacingXL
     readonly property real pageHeaderHeight: Theme.fontSizeXXLarge + Theme.spacingXL + Theme.spacingM
