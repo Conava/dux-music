@@ -35,7 +35,7 @@ services() { ask shelves | grep -c "^serviceShelf${1:+ $1}"; }
 cards() { ask countObjects serviceSetupCard; }
 undo_shown() { [ -n "$(ask namedAll Undo)" ]; }
 filled() { [ "$(ask shelves | grep -c '^serviceShelf shown [1-9]')" = 3 ]; }
-online_found() { ask props SearchPage online | python3 -I -c 'import json, sys; d = json.load(sys.stdin); sys.exit(not (d and any(d[0].values())))'; }
+online_found() { ask props .searchGroup online | grep -q '"[^"]'; }
 # titles of the shelves that carry the service's tag, in Home's order
 tagged_titles() { python3 -I -c 'import json, sys
 t, g = (json.loads(a) for a in sys.argv[1:])
@@ -182,7 +182,7 @@ ui focusSearch
 wtype night
 wait_until "the YouTube Music search results" 30 online_found
 settle 1
-fact "the two online albums carry the library's badge" "$(ask props MediaTile showLibrary | python3 -I -c 'import json, sys; print(sum(json.load(sys.stdin)))')" 2
+fact "the online groups carry the library's name" "$(ask props ShelfHeader tagText | grep -c '"YouTube Music"')" 1
 shot search-group
 
 # 8. the kind allows one library

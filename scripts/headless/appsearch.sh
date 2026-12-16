@@ -1,5 +1,5 @@
-# App search on a local and a server library: the top result, then the groups in section order with five entries at
-# most and Settings last; a group's title opens all its matches and Back keeps the query; Enter in the field focuses
+# App search on a local and a server library: the top result, then the groups by fit with five entries at most
+# and Settings last; a group's title opens all its matches and Back keeps the query; Enter in the field focuses
 # the top result, the arrows move between lines and Up from the first goes back to the field, Enter on a track row
 # plays it; a settings result opens the Settings window on its page with the row highlighted; with title bars off
 # Search is a rail entry and locked in Settings, Pages; the Quit row of Settings, General is a settings result; the narrow
@@ -43,8 +43,7 @@ query() {
 inOrder() {
     python3 -I -c 'import json, sys
 g = json.loads(sys.argv[1])
-order = ["top", "tracks", "albums", "artists", "playlists", "settings"]
-print(g[:1] == ["top"] and [order.index(x) for x in g] == sorted(order.index(x) for x in g))' "$(groups)"
+print(g[:1] == ["top"] and "settings" not in g[:-1] and len(g) == len(set(g)) > 2)' "$(groups)"
 }
 tiles() { ask props MediaTile kind | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)))'; }
 window_gone() { ! ask route; }
@@ -59,7 +58,7 @@ go search
 # a local match: the top result, then the groups, five entries at most, Settings last
 query test
 shot search-test
-fact "test: top result, groups in section order, Settings last" "$(groups)" '["top","tracks","albums","artists","settings"]'
+fact "test: top result, the groups after the top result, Settings last" "$(groups)" '["top","tracks","albums","artists","settings"]'
 fact "test: the top result is the artist" "$(ask objectText searchTopTitle | tr -d '\n')" "Test Artist"
 fact "test: five of the $(matches test tracks) tracks" "$(count searchTrackRow)" 5
 [ "$(count searchSettingsRow)" -le 5 ] && settings=ok || settings="$(count searchSettingsRow) rows"
@@ -68,7 +67,7 @@ fact "test: five settings at most" "$settings" ok
 # matches in both libraries: a group's title opens all its matches, Back comes back with the query
 query server
 shot search-server
-fact "server: groups in section order" "$(inOrder)" True
+fact "server: the groups after the top result" "$(inOrder)" True
 fact "server: five of the $(matches server tracks) tracks" "$(count searchTrackRow)" 5
 clicknamed "Albums, see all"
 wait_until "the Albums group" 10 ask_is search/albums route

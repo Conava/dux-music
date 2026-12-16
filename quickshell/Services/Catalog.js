@@ -482,31 +482,6 @@ function tier(field, q) {
     return found;
 }
 
-// the items of `list` that `known` doesn't hold, by library and id
-function notIn(list, known) {
-    const held = {};
-    for (const item of known)
-        held[item.library + ":" + item.id] = true;
-    return list.filter(item => !held[item.library + ":" + item.id]);
-}
-
-// How many of a search group's `places` the summary gives the library and the service: the library keeps its own
-// results up to half the places (rounded up) while the service has any, and what one side leaves unused goes to
-// the other.
-function searchSplit(libraryCount, onlineCount, places) {
-    if (onlineCount <= 0)
-        return {
-            "library": Math.min(libraryCount, places),
-            "online": 0
-        };
-    const kept = Math.min(libraryCount, Math.ceil(places / 2));
-    const online = Math.min(onlineCount, places - kept);
-    return {
-        "library": Math.min(libraryCount, places - online),
-        "online": online
-    };
-}
-
 function searchScore(item, kind, query) {
     const whole = fold(query);
     const words = whole.split(/\s+/).filter(w => w !== "");
@@ -524,6 +499,44 @@ function searchScore(item, kind, query) {
     if (t > 0)
         return 4 + t;
     return whole === year ? 4 : Math.max(tier(a, whole), tier(b, whole));
+}
+
+// the items of `list` that `known` doesn't hold, by library and id
+function notIn(list, known) {
+    const held = {};
+    for (const item of known)
+        held[item.library + ":" + item.id] = true;
+    return list.filter(item => !held[item.library + ":" + item.id]);
+}
+
+// The search summary's groups, best fit first. groups: [{id, kind, online, items}] in the page's order, where online
+// is a service's group. A kind ranks by its best match, the artist's name counting like the title; the kind of the
+// top result comes after its equals, as the card already shows it. Within a kind the library comes first, unless
+// the service fits clearly better. A service's playlists close the list.
+function orderSearchGroups(groups, query, topKind) {
+    const fit = (item, kind) => {
+        const score = searchScore(item, kind, query);
+        return score > 4 ? score - 4 : score;
+    };
+    const rows = groups.filter(g => g.items.length > 0).map((g, i) => ({
+                "id": g.id,
+                "kind": g.kind,
+                "fit": Math.max(...g.items.map(item => fit(item, g.kind))),
+                "behind": g.online ? 1.5 : 0,
+                "last": g.online && g.kind === "playlists" ? 1 : 0,
+                "i": i
+            }));
+    const ofKind = kind => rows.filter(r => r.kind === kind && !r.last);
+    const kindFit = kind => Math.max(...ofKind(kind).map(r => r.fit));
+    const isTop = kind => kind === topKind ? 1 : 0;
+    const order = (x, y) => {
+        if (x.last || y.last)
+            return x.last - y.last || x.i - y.i;
+        if (x.kind === y.kind)
+            return (y.fit - y.behind) - (x.fit - x.behind) || x.i - y.i;
+        return kindFit(y.kind) - kindFit(x.kind) || isTop(x.kind) - isTop(y.kind) || ofKind(x.kind)[0].i - ofKind(y.kind)[0].i;
+    };
+    return rows.slice().sort(order).map(r => r.id);
 }
 
 // One kind's results with a library's reply added: best score first, then library order, then each library's
@@ -548,7 +561,8 @@ function artist(a, own) {
         "rawId": a.id,
         "name": a.name ?? "",
         "albumCount": a.albumCount ?? albums.length,
-        "trackCount": albums.reduce((sum, al) => sum + al.trackCount, 0),
+        // 0 is unknown: some of the artist's albums belong to another one
+        "trackCount": albums.length < (a.albumCount ?? 0) ? 0 : albums.reduce((sum, al) => sum + al.trackCount, 0),
         "coverId": a.coverId || (albums.find(al => al.coverId)?.coverId ?? ""),
         "libraries": [a.library],
         "favorite": a.favorite === true,

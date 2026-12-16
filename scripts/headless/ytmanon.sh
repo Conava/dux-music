@@ -44,7 +44,7 @@ shelf_titled() { ask props ShelfHeader title | grep -q "\"$1\""; }
 chip_shown() { ask props TagChip tag | grep -q "\"$1\""; }
 rows() { ask props TrackRow track | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)))'; }
 rows_are() { [ "$(rows)" -ge "$1" ]; }
-online_found() { ask props SearchPage online | python3 -I -c 'import json, sys; d = json.load(sys.stdin); sys.exit(not (d and any(d[0].values())))'; }
+online_found() { ask props .searchGroup online | grep -q '"[^"]'; }
 is_playing() { [ "$(rpc player.status '{}' | jsonq 'd["state"]')" = playing ]; }
 position() { rpc player.status '{}' | jsonq 'd["position"]'; }
 position_over() { python3 -I -c 'import sys; sys.exit(not float(sys.argv[1]) > float(sys.argv[2]))' "$(position)" "$1"; }
@@ -110,7 +110,7 @@ wtype night
 wait_until "the online search results" 30 online_found
 settle 1
 shot anon-search
-fact "the two online albums carry the library's badge" "$(ask props MediaTile showLibrary | python3 -I -c 'import json, sys; print(sum(json.load(sys.stdin)))')" 2
+fact "the online groups carry the library's name" "$(ask props ShelfHeader tagText | grep -c '"YouTube Music"')" 1
 ui open catalogSearch "$lib/tracks"
 wait_until "the full search page" 10 ask_is "catalogSearch/$lib/tracks" route
 wait_until "songs on the full search page" 30 propq_is True CatalogSearchPage items 'len(d[0]) >= 3'

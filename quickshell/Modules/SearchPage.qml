@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
@@ -10,8 +11,9 @@ import "../Services/Catalog.js" as Catalog
 import "Settings/SettingsSearch.js" as SettingsSearch
 import "Settings/SettingsSearchIndex.js" as SettingsSearchIndex
 
-// Search over every enabled library, the online ones included, and the settings. search/ sums up: the top result, a
-// few entries per group in the order of the page's sections (library results first, online ones after them), Settings last. search/<group> lists one group in full.
+// Search over every enabled library, the online ones included, and the settings. search/ sums up: the best match, then
+// the groups by how well they fit (Catalog.orderSearchGroups), the libraries' and each online service's apart, Settings
+// last. search/<group> lists one group of the libraries in full.
 Item {
     id: root
 
@@ -30,8 +32,29 @@ Item {
     readonly property string group: Router.page === "search" && groupIds.indexOf(Router.itemId) >= 0 ? Router.itemId : ""
     readonly property bool full: group !== ""
     readonly property int summaryCount: 5
-    // "catalog" only switches the online results on; they sit in the groups of their kind
-    readonly property var groupOrder: full ? [group] : ["top"].concat(shownSections.filter(s => s !== "catalog"), ["settings"])
+    // "catalog" only switches the online results on. A group's id is its kind, with "@library" for an online one.
+    readonly property var groupOrder: {
+        if (full)
+            return [group];
+        const kinds = shownSections.filter(s => s !== "catalog");
+        const groups = [];
+        for (const kind of kinds) {
+            groups.push({
+                "id": kind,
+                "kind": kind,
+                "online": false,
+                "items": listOf(kind)
+            });
+            for (const lib of onlineLibraries)
+                groups.push({
+                    "id": kind + "@" + lib,
+                    "kind": kind,
+                    "online": true,
+                    "items": listOf(kind + "@" + lib)
+                });
+        }
+        return ["top"].concat(Catalog.orderSearchGroups(groups, query, topResult?.kind ?? ""), ["settings"]);
+    }
 
     readonly property real topArtSize: 120
     readonly property real topArtCompactSize: 90
@@ -40,9 +63,17 @@ Item {
     }
     readonly property bool compact: countWidth.width < PlayerMetrics.compactBreakpoint
 
-    // the best music match, whichever kind it is, from the libraries and else from the online results; ties go to the
-    // artist, then the album, the playlist, the track
-    readonly property var topResult: bestMatch(results) ?? bestMatch(online)
+    // the best match, whichever kind it is, from the libraries or, when it fits better, online; ties go to the artist,
+    // then the album, the playlist, the track. A service's playlists are other people's and never the best match.
+    readonly property var topResult: {
+        const own = bestMatch(results);
+        const found = bestMatch({
+            "artists": onlineOf("artists"),
+            "albums": onlineOf("albums"),
+            "tracks": onlineOf("tracks")
+        });
+        return found !== null && (own === null || found.score > own.score) ? found : own;
+    }
 
     // the settings window's index, as its own search reads it
     readonly property var settingsEntries: SettingsSearchIndex.entries.map(e => ({
@@ -65,37 +96,13 @@ Item {
     readonly property var catalogFailed: catalogActive ? catalogResults.filter(r => r.error !== undefined) : []
     // what the loading line and the failed libraries under the results say
     readonly property bool catalogNoted: catalogActive && group !== "settings" && (catalogLoading || catalogFailed.length > 0)
-    // every online library's results by kind
-    readonly property var online: {
-        const all = {
-            "artists": [],
-            "albums": [],
-            "tracks": [],
-            "playlists": []
-        };
-        if (!catalogActive)
-            return all;
-        for (const entry of catalogResults) {
-            for (const kind of Object.keys(all))
-                all[kind] = all[kind].concat(entry[kind] ?? []);
-        }
-        // a saved track or album is the same thing online; an artist's online page holds more than the saved albums
-        for (const kind of ["tracks", "albums"])
-            all[kind] = Catalog.notIn(all[kind], results[kind] ?? []);
-        return all;
-    }
-    readonly property var onlineTracks: online.tracks
+    readonly property var onlineLibraries: catalogActive ? catalogResults.filter(r => r.error === undefined).map(r => r.library) : []
 
     // what the hint says "Nothing matches" about: nothing came, and nothing is still on its way or failed
     readonly property bool empty: !catalogNoted && (full ? listOf(group).length === 0 : topResult === null && settingsResults.length === 0)
 
-    // the track rows shown, library tracks first: a few of each on the summary, all on the Tracks page
-    readonly property var trackSplit: full ? {
-        "library": tracks.length,
-        "online": onlineTracks.length
-    } : Catalog.searchSplit(tracks.length, onlineTracks.length, summaryCount)
-    readonly property var listedTracks: full && group !== "tracks" ? [] : tracks.slice(0, trackSplit.library)
-    readonly property var listedOnlineTracks: full && group !== "tracks" ? [] : onlineTracks.slice(0, trackSplit.online)
+    // the libraries' track rows shown: a few on the summary, all on the Tracks page
+    readonly property var listedTracks: full ? (group === "tracks" ? tracks : []) : tracks.slice(0, summaryCount)
     property var selectedIndexes: []
     property int anchorIndex: -1
     readonly property bool selecting: selectedIndexes.length > 0
@@ -169,23 +176,25 @@ Item {
         return best;
     }
 
-    // a group's library entries and its online ones; the summary shows the first few of each
-    function libraryOf(id) {
+    // an online group's library, "" for a group of the libraries
+    function onlineLibrary(id) {
+        return id.split("@")[1] ?? "";
+    }
+
+    // one kind of every service's results. An artist or album the libraries hold too is left out: both open the same page.
+    function onlineOf(kind, library) {
+        const found = catalogActive ? catalogResults.filter(r => r.error === undefined && (library === undefined || r.library === library)).reduce((all, r) => all.concat(r[kind] ?? []), []) : [];
+        return kind === "artists" || kind === "albums" ? Catalog.notIn(found, results[kind] ?? []) : found;
+    }
+
+    function listOf(id) {
         switch (id) {
         case "top":
             return topResult ? [topResult] : [];
         case "settings":
             return settingsResults;
         }
-        return results[id] ?? [];
-    }
-
-    function onlineOf(id) {
-        return online[id] ?? [];
-    }
-
-    function listOf(id) {
-        return libraryOf(id).concat(onlineOf(id));
+        return onlineLibrary(id) !== "" ? onlineOf(id.split("@")[0], onlineLibrary(id)) : results[id] ?? [];
     }
 
     function kindLabel(kind) {
@@ -258,7 +267,7 @@ Item {
     // a row's modelData is a copy of the track, so it is found by library and id; an online track queues the tracks
     // its library found
     function playTrack(track) {
-        const queue = track.live ? onlineTracks.filter(t => t.library === track.library) : tracks;
+        const queue = track.live ? onlineOf("tracks", track.library) : tracks;
         const at = queue.findIndex(t => t.library === track.library && t.id === track.id);
         PlayerService.playTracks(PlayerService.refsOf(queue), Math.max(0, at), {
             "type": "search"
@@ -577,7 +586,9 @@ Item {
 
             Repeater {
                 id: groupRepeater
-                model: root.groupOrder
+                model: ScriptModel {
+                    values: root.groupOrder
+                }
 
                 ResultGroup {}
             }
@@ -633,15 +644,14 @@ Item {
         onTriggered: root.askCatalog()
     }
 
-    // One group: its title (a link to the whole group on the summary) and its entries, the library's first and the
-    // online ones after them. "top" is the top result card.
+    // One group: its title, a link to all of it, and its entries. "top" is the top result card.
     component ResultGroup: Column {
         id: resultGroup
 
         required property string modelData
-        readonly property string searchGroup: modelData
-        readonly property var libraryList: root.libraryOf(searchGroup)
-        readonly property var onlineList: root.onlineOf(searchGroup)
+        readonly property string searchGroup: modelData.split("@")[0]
+        readonly property string online: root.onlineLibrary(modelData)
+        readonly property var list: root.listOf(modelData)
         readonly property bool tiles: ["albums", "artists", "playlists"].indexOf(searchGroup) >= 0
         readonly property real tileWidth: PlayerMetrics.shelfArtSize + PlayerMetrics.tileInset * 2
         // the tiles of one line on the summary
@@ -649,11 +659,7 @@ Item {
             item: resultGroup
         }
         readonly property int tilesFit: Math.max(1, Math.floor((countWidth.width + PlayerMetrics.tileInset * 2 + Theme.spacingXS) / (tileWidth + Theme.spacingXS)))
-        readonly property var split: root.full ? {
-            "library": libraryList.length,
-            "online": onlineList.length
-        } : Catalog.searchSplit(libraryList.length, onlineList.length, tiles ? Math.min(tilesFit, root.summaryCount) : root.summaryCount)
-        readonly property var shownList: libraryList.slice(0, split.library).concat(onlineList.slice(0, split.online))
+        readonly property var shownList: root.full ? list : list.slice(0, tiles ? Math.min(tilesFit, root.summaryCount) : root.summaryCount)
 
         function itemsOf(repeater: Repeater): var {
             const items = [];
@@ -689,12 +695,14 @@ Item {
 
         width: column.width
         spacing: Theme.spacingS
-        visible: libraryList.length + onlineList.length > 0
+        visible: list.length > 0
 
         ShelfHeader {
             visible: !root.full && resultGroup.searchGroup !== "top"
             title: root.groupLabel(resultGroup.searchGroup)
-            seeAll: ["search", resultGroup.searchGroup]
+            seeAll: resultGroup.online !== "" ? ["catalogSearch", resultGroup.online + "/" + resultGroup.searchGroup] : ["search", resultGroup.searchGroup]
+            tagText: resultGroup.online !== "" ? CatalogService.libraryName(resultGroup.online) : ""
+            tagIcon: OnlineCatalogService.serviceIcon
         }
 
         Loader {
@@ -712,7 +720,7 @@ Item {
 
             Repeater {
                 id: trackRows
-                model: resultGroup.searchGroup === "tracks" ? root.listedTracks : []
+                model: resultGroup.modelData === "tracks" ? root.listedTracks : []
 
                 TrackRow {
                     required property var modelData
@@ -728,7 +736,7 @@ Item {
                     selected: inSelection
                     actionTracks: inSelection && root.selectedIndexes.length > 1 ? root.selectedTracks : [modelData]
                     firstInGroup: index === 0
-                    lastInGroup: root.listedOnlineTracks.length === 0 && index === root.listedTracks.length - 1
+                    lastInGroup: index === root.listedTracks.length - 1
                     onActivated: root.playTrack(modelData)
                     onSelectRequested: modifiers => root.select(index, modifiers)
                 }
@@ -737,7 +745,7 @@ Item {
             // no selection on these rows: the bar acts on library tracks
             Repeater {
                 id: onlineTrackRows
-                model: resultGroup.searchGroup === "tracks" ? root.listedOnlineTracks : []
+                model: resultGroup.online !== "" && resultGroup.searchGroup === "tracks" ? resultGroup.shownList : []
 
                 TrackRow {
                     required property var modelData
@@ -748,8 +756,8 @@ Item {
                     showArt: true
                     lines: root.options.lines
                     lineOptions: root.options.lineOptions ?? ({})
-                    firstInGroup: root.listedTracks.length === 0 && index === 0
-                    lastInGroup: index === root.listedOnlineTracks.length - 1
+                    firstInGroup: index === 0
+                    lastInGroup: index === resultGroup.shownList.length - 1
                     onActivated: root.playTrack(modelData)
                 }
             }
@@ -774,7 +782,8 @@ Item {
                     item: modelData
                     lines: tileOptions.lines
                     lineOptions: tileOptions.lineOptions ?? ({})
-                    showLibrary: modelData.live === true
+                    // an online group names its service in the title
+                    showLibrary: resultGroup.online === ""
                 }
             }
         }

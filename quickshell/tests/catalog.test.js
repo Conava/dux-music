@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, fold, naturalCompare, searchScore, searchSplit, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, albumSample };")();
+const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, albumSample };")();
 
 function apply(list, edit) {
     const out = list.slice();
@@ -399,19 +399,21 @@ assert.deepStrictEqual(C.contextOf({ "kind": "radio", "id": "v1", "name": "Song"
     assert.strictEqual(C.albumSample(list.slice(0, 20), 250).length, 20, "a short list stays whole");
 }
 
-// searchSplit: [library results, online results, places] -> [library shown, online shown]
-for (const [lib, online, places, want] of [
-    [10, 0, 5, [5, 0]],
-    [2, 0, 5, [2, 0]],
-    [0, 10, 5, [0, 5]],
-    [10, 10, 5, [3, 2]],
-    [10, 1, 5, [4, 1]],
-    [1, 10, 5, [1, 4]],
-    [2, 10, 6, [2, 4]],
-    [10, 10, 6, [3, 3]],
-    [10, 10, 1, [1, 0]],
-    [0, 0, 5, [0, 0]],
+// orderSearchGroups: [what, query, kind of the top result, {group id: names found}, the groups in order]
+const own = (kind, name) => kind === "tracks" ? { "title": name, "artist": "" } : { "name": name, "artist": "" };
+const by = artist => ({ "title": "Song", "name": "Song", "artist": artist });
+for (const [what, query, top, found, want] of [
+    ["an artist the library has", "toza", "artists", { "tracks": [by("TOZA, Lil Texas")], "tracks@yt": [by("TOZA")], "artists": [own("artists", "TOZA")], "artists@yt": [own("artists", "Lil Toza")] },
+        ["tracks", "tracks@yt", "artists", "artists@yt"]],
+    ["an artist only the service has", "toza", "artists", { "tracks": [own("tracks", "Antozan")], "tracks@yt": [by("TOZA")], "artists@yt": [own("artists", "TOZA")] },
+        ["tracks@yt", "tracks", "artists@yt"]],
+    ["a better fitting kind first", "night garden", "albums", { "tracks": [own("tracks", "A Night Garden Song")], "artists": [own("artists", "Night Garden")] },
+        ["artists", "tracks"]],
+    ["the service's playlists close the list", "roadtrip", "playlists", { "tracks": [own("tracks", "My Roadtrip")], "playlists": [own("playlists", "Roadtrip")], "playlists@yt": [own("playlists", "Roadtrip")] },
+        ["playlists", "tracks", "playlists@yt"]],
+    ["empty groups are left out", "x", "", { "tracks": [], "albums": [own("albums", "X")] }, ["albums"]],
 ]) {
-    const got = C.searchSplit(lib, online, places);
-    assert.deepStrictEqual([got.library, got.online], want, `searchSplit(${lib}, ${online}, ${places})`);
+    const groups = Object.keys(found).map(id => ({ "id": id, "kind": id.split("@")[0], "online": id.includes("@"), "items": found[id] }));
+    assert.deepStrictEqual(C.orderSearchGroups(groups, query, top), want, what);
 }
+assert.deepStrictEqual(C.notIn([{ "library": "a", "id": "1" }, { "library": "b", "id": "1" }], [{ "library": "a", "id": "1" }]), [{ "library": "b", "id": "1" }], "by library and id");

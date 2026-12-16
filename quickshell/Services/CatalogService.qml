@@ -582,7 +582,7 @@ Singleton {
                     const r = root.searchResults;
                     root.searchResults = {
                         "albums": Catalog.mergeRanked(r.albums, (result.albums ?? []).map(a => Catalog.album(a)), "albums", q, at),
-                        "artists": Catalog.mergeRanked(r.artists, (result.artists ?? []).map(a => Catalog.artist(a)), "artists", q, at),
+                        "artists": Catalog.mergeRanked(r.artists, (result.artists ?? []).map(a => Catalog.artist(a, root.albums.filter(al => al.artistId === a.library + ":" + a.id))), "artists", q, at),
                         "tracks": Catalog.mergeRanked(r.tracks, (result.tracks ?? []).map(t => Catalog.track(t)), "tracks", q, at)
                     };
                 } finally {
