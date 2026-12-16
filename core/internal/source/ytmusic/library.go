@@ -229,6 +229,15 @@ func (s *Source) current(ctx context.Context, maxAge time.Duration) (*snapshot, 
 			if f.err != nil && errors.Is(f.err, context.Canceled) && ctx.Err() == nil {
 				continue
 			}
+			// A build that started before a like lacks it.
+			if f.err == nil && f.snap != nil && maxAge != anyAge {
+				s.mu.Lock()
+				old := f.snap.gen != s.snapGen
+				s.mu.Unlock()
+				if old {
+					continue
+				}
+			}
 			return f.snap, f.err
 		}
 		f := &snapshotFlight{done: make(chan struct{})}

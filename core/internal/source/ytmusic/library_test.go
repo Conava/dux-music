@@ -310,3 +310,31 @@ func TestConcurrentReadsShareOneSnapshotBuild(t *testing.T) {
 	}
 	assert.Equal(t, 1, srv.count("browse:"+browseSongs), "one build for all readers")
 }
+
+func TestAWalkNeverJoinsABuildThatStartedBeforeALike(t *testing.T) {
+	t.Parallel()
+	srv := coreLibraryServer(t)
+	src := coreSource(t, srv)
+
+	stale := &snapshotFlight{done: make(chan struct{})}
+	src.mu.Lock()
+	src.flight = stale
+	src.mu.Unlock()
+	src.dropSnapshot() // the like lands while that build runs
+
+	got := make(chan *snapshot, 1)
+	go func() {
+		sn, _ := src.current(t.Context(), startMaxAge)
+		got <- sn
+	}()
+	time.Sleep(50 * time.Millisecond)
+	stale.snap = &snapshot{built: time.Now()}
+	src.mu.Lock()
+	src.flight = nil
+	src.mu.Unlock()
+	close(stale.done)
+
+	sn := <-got
+	require.NotNil(t, sn)
+	assert.NotSame(t, stale.snap, sn, "the walk builds its own snapshot")
+}
