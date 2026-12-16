@@ -445,6 +445,8 @@ DFloatingWindow {
                     anchors.fill: parent
                     // by the surface's size, not the time: closing, the page is back as the surface uncovers it
                     opacity: Math.max(0, 1 - body.fullReveal / PlayerMetrics.morphViewCover) * window.appReveal
+                    // faded as one picture: on their own, the rows would show through the fade under the floating player
+                    layer.enabled: opacity > 0 && opacity < 1
                     scale: PlayerMetrics.pageEnterScale + (1 - PlayerMetrics.pageEnterScale) * window.appReveal
                     // back the moment the flag drops: Router.searchEverything focuses a page field in the same turn
                     visible: window.appShown && (body.fullReveal < 1 || !body.fullWanted)
