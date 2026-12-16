@@ -87,6 +87,37 @@ Item {
     // removing queue entries is the list's job (one undo for many)
     signal queueRemoveRequested
 
+    // A submenu opens once the main menu's popup is gone: the popup outlives `opened` while it fades, and a
+    // second popup made meanwhile is refused by the compositor, so the submenu would be open but never shown.
+    property string pendingSubmenu: ""
+    property var pendingAnchor: null
+    readonly property bool menuGone: !_menu || (!_menu.opened && _menu.t === 0)
+    onMenuGoneChanged: Qt.callLater(flushSubmenu)
+
+    function openSubmenu(kind, anchor) {
+        pendingSubmenu = kind;
+        pendingAnchor = anchor;
+        Qt.callLater(flushSubmenu);
+    }
+
+    function flushSubmenu() {
+        if (!pendingSubmenu || !menuGone)
+            return;
+        const kind = pendingSubmenu;
+        const anchor = pendingAnchor;
+        pendingSubmenu = "";
+        pendingAnchor = null;
+        if (kind === "rate")
+            rateBuilt = true;
+        else
+            artistBuilt = true;
+        const menu = kind === "rate" ? _rateMenu : _artistMenu;
+        if (anchor)
+            menu.open(anchor);
+        else
+            menu.openLike(_menu);
+    }
+
     // without x, y: the ⋮ menu under anchor; with them: the right-click menu at that point. It opens at once with what is
     // known, or when the daemon has answered about the tracks if that comes within openWaitMs; later answers fill in.
     function open(anchor, x, y) {
@@ -305,14 +336,7 @@ Item {
             break;
         case "goToArtist":
             if (linkedArtists.length > 1)
-                // after this menu's popup is gone, so the new one can take the grab
-                Qt.callLater(() => {
-                    artistBuilt = true;
-                    if (anchor)
-                        _artistMenu.open(anchor);
-                    else
-                        _artistMenu.openLike(_menu);
-                });
+                openSubmenu("artist", anchor);
             else
                 Router.go("artist", linkedArtists[0]?.id ?? first.artistId);
             break;
@@ -320,14 +344,7 @@ Item {
             Router.showDetails("track", first);
             break;
         case "rate":
-            // after this menu's popup is gone, so the new one can take the grab
-            Qt.callLater(() => {
-                rateBuilt = true;
-                if (anchor)
-                    _rateMenu.open(anchor);
-                else
-                    _rateMenu.openLike(_menu);
-            });
+            openSubmenu("rate", anchor);
             break;
         case "showInFolder":
             DaemonBridge.request("track.reveal", {
