@@ -570,6 +570,15 @@ cat >>"$W/tree/shell.qml" <<'Q'
             UiConfig.setNavigation(UiConfig.navigation.filter(first).concat(UiConfig.navigation.filter(e => !first(e))));
             return id;
         }
+        // shows exactly these pages in the navigation, in this order: ui navPages "home tracks albums"
+        function navPages(pages: string): void {
+            const shown = pages.split(" ");
+            const at = e => e.kind === "page" ? shown.indexOf(e.target) : -1;
+            const list = UiConfig.navigation.map(e => Object.assign({}, e, {
+                        "hidden": at(e) < 0
+                    }));
+            UiConfig.setNavigation(list.filter(e => !e.hidden).sort((a, b) => at(a) - at(b)).concat(list.filter(e => e.hidden)));
+        }
         // removes the first navigation entry without navigating
         function unpinFirst(): void {
             const e = Router.navEntries[0];

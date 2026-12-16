@@ -744,12 +744,14 @@ Singleton {
         }));
     }
 
-    // choices: {explore: bool, shelves: [service shelf id] or null, search: bool or null}. One write per area,
+    // choices: {explore: bool or null, shelves: [service shelf id] or null, search: bool or null}. One write per area,
     // none for an area that already matches. An empty `shelves` removes every service shelf; pass null for an
     // area the library doesn't offer, which leaves it alone.
     function applyServicePages(choices) {
-        if (choices.explore && !isPinned("page", "explore"))
+        if (choices.explore === true && !isPinned("page", "explore"))
             pin("page", "explore");
+        else if (choices.explore === false && isPinned("page", "explore"))
+            unpin("page", "explore");
         if (choices.shelves)
             setHomeShelves(Layouts.withServiceShelves(homeShelves(), choices.shelves));
         if (choices.search !== null && choices.search !== undefined)
@@ -903,7 +905,7 @@ Singleton {
     // Explore needs a library that offers it
     readonly property var pageTargets: Catalog.pageTargets.filter(p => pageAvailable(p))
     // every entry, turned off ones included, in the order set in Settings
-    readonly property var navigation: Catalog.navEntries(effective.navigation, pageTargets, ["home", "playlists", "favorites", "tracks", "albums", "artists"])
+    readonly property var navigation: Catalog.navEntries(effective.navigation, pageTargets, ["home", "favorites", "playlists", "collection", "explore"])
     // while title bars are off the header's Search and Settings are entries here, and Search can't be hidden
     readonly property bool navigationForced: !StyleSource.windowTitleBars
     readonly property var shownNavigation: Catalog.forceNav(navigation, navigationForced).filter(e => !e.hidden && entryValid(e))

@@ -350,10 +350,10 @@ next_to 1
 shot pages
 # the lists open in the order the rail and Home will have, and Ctrl+Down on the focused first row moves it down
 nav_order() { ask navEntries | cut -d' ' -f1-3; }
-fact "the Pages list starts in the rail's default order" "$(nav_order)" "page:home page:playlists page:favorites"
+fact "the Pages list starts in the rail's default order" "$(nav_order)" "page:home page:favorites page:playlists"
 wait_until "the first page row to hold the focus" 10 is true ask_focus page-home
 wtype -M ctrl -k Down -m ctrl
-wait_until "Home to move below Playlists" 10 is "page:playlists page:home page:favorites" nav_order
+wait_until "Home to move below Favorites" 10 is "page:favorites page:home page:playlists" nav_order
 # the end fade shows while more follows, scrolling the lists under it keeps its frames short, and the settled step draws nothing
 fact "the end fade can be drawn" "$(prop interfaceEndFade painting)" true
 fact "and shows while more follows" "$(prop interfaceEndFade shown)" true
@@ -420,7 +420,10 @@ pointer m 5 5
 fact "the miniature has Settings at the rail's bottom" "$(yes_no shown previewSettings)" yes
 fact "the miniature is no focus stop" "$(prop interfacePreview enabled)" false
 # the cap: every page the layout holds counts, and nothing more can be turned on at it
-fact "the pages start at the cap" "$(objectText pageCount)" "7 of 7"
+fact "the default pages and Explore are on" "$(objectText pageCount)" "5 of 7"
+ui pinPage tracks
+ui pinPage albums
+wait_until "the count at the cap" 5 is "7 of 7" objectText pageCount
 fact "a page that is off can't be turned on at the cap" "$(switchable page-history)" false
 fact "no reason is written under the row" "$(prop page-history subtitle | tr -d '"\n')" ""
 ask reveal page-history >/dev/null
@@ -507,17 +510,17 @@ for t in home history; do
 done
 fact "Home and History are shown" "$(yes_no has_nav page:home) $(yes_no has_nav page:history)" "yes yes"
 wait_until "the miniature's Home to light up" 5 is lit home_dim
-# a page that was switched off kept its place: switched on again, Playlists sits where the keys put it, before Home
-toggle page-playlists
-fact "a switched off page keeps its place" "$(nav_order | cut -d' ' -f1-2)" "page:playlists page:home"
+# a page that was switched off kept its place: switched on again, Favorites sits where the keys put it, before Home
+toggle page-favorites
+fact "a switched off page keeps its place" "$(nav_order | cut -d' ' -f1-2)" "page:favorites page:home"
 
 # a real drag of a page handle and of a shelf handle, one row below the next
 shot pages-before-drag
-ask reveal page-playlists >/dev/null
+ask reveal page-favorites >/dev/null
 settle 0.5 150
-drag_row page-playlists page-home
-wait_until "the page drop" 10 is "page:home page:playlists" nav_pair
-fact "dragging Playlists below Home reorders the rail" "$(nav_pair)" "page:home page:playlists"
+drag_row page-favorites page-home
+wait_until "the page drop" 10 is "page:home page:favorites" nav_pair
+fact "dragging Favorites below Home reorders the rail" "$(nav_pair)" "page:home page:favorites"
 ask reveal shelf-continue >/dev/null
 settle 0.5 150
 shelf_before=$(ask homeShelves | cut -d' ' -f1-3)

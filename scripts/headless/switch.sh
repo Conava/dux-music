@@ -42,6 +42,8 @@ pointer m 1280 720
 # the entries' pages build ahead after the first page shows
 sleep 6
 
+ui navPages "home playlists favorites tracks albums artists"
+sleep 2
 labels=()
 for entry in $(ask navEntries); do
     case $entry in

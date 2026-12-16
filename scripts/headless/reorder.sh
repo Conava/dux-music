@@ -8,6 +8,7 @@ fail() {
 }
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 settle 1
+ui navPages "home playlists favorites tracks albums artists"
 ui settings pages
 settle 2.5
 S="Dux Player Settings"

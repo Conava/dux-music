@@ -140,7 +140,8 @@ slate=$(ask albumId Slate | tr -d '\n')
 long=$(ask albumId "Long Album" | tr -d '\n')
 
 # ---- Library entry and its tabs
-expect "the default navigation has no Library entry" "$(yesno grep -q page:collection <<<"$(ask navEntries)")" no
+expect "the default navigation" "$(ask navEntries)" "page:home page:favorites page:playlists page:collection"
+ui navPages "home playlists favorites tracks albums artists"
 ui pinFirst page collection
 settle 1
 go home

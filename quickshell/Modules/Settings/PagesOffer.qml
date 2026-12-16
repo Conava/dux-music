@@ -27,7 +27,7 @@ Column {
     readonly property bool searchOffered: CatalogService.hasCapability(libraryId, "onlineCatalog")
     readonly property bool anyOffered: exploreOffered || shelvesOffered || searchOffered
     readonly property var choices: ({
-            "explore": exploreOffered && exploreOn,
+            "explore": exploreOffered ? exploreOn : null,
             "shelves": shelvesOffered ? UiConfig.serviceShelfIds.filter(id => shelvesOn.indexOf(id) >= 0) : null,
             "search": searchOffered ? searchOn : null
         })

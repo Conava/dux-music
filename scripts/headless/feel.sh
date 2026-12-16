@@ -824,6 +824,7 @@ leg_press() {
     ui resetSurface home
     go home
     ui navStyle railLabels
+    ui pinPage albums
     settle 1
     read -r x y w h < <(named Albums)
     held rail "$((x + w / 2))" "$((y + h / 2))" '[ "$(ask route)" = albums/ ]'
