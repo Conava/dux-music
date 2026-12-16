@@ -86,7 +86,8 @@ ClippingRectangle {
     Component.onCompleted: if (handoff)
         shown = source
 
-    color: pair?.container ?? Theme.secondaryContainer
+    // none under a cover: it would show along the rounded corners
+    color: showsCover ? "transparent" : pair?.container ?? Theme.secondaryContainer
     radius: Theme.cornerRadiusM
     Accessible.ignored: true
 
