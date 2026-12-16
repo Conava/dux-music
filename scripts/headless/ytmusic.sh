@@ -37,7 +37,7 @@ position() { rpc player.status '{}' | jsonq 'd["position"]'; }
 position_over() { python3 -I -c 'import sys; sys.exit(not float(sys.argv[1]) > float(sys.argv[2]))' "$(position)" "$1"; }
 rows() { ask props TrackRow track | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)))'; }
 rows_are() { [ "$(rows)" -ge "$1" ]; }
-catalog_shown() { ask props CatalogResults shown | grep -q true; }
+online_found() { ask props SearchPage online | python3 -I -c 'import json, sys; d = json.load(sys.stdin); sys.exit(not (d and any(d[0].values())))'; }
 pick_main() { [ "$(ask pickMain "$1")" = true ]; }
 shelf_filled() { ask shelves | grep -q '^recommendation shown [1-9]'; }
 copies() { [ "$(rpc cache.list "{\"library\":\"$lib\"}" | jsonq 'len(d)')" -ge "$1" ]; }
@@ -64,7 +64,7 @@ settle 1
 ui focusSearch
 wtype night
 settle 1.5
-fact "Search has no YouTube Music section" "$(ask props CatalogResults shown)" "[]"
+fact "Search has no online results" "$(ask props SearchPage catalogActive)" "[false]"
 fact "no library offers the catalog, recommendations or Explore" "$(ask onlineLibraries)" '{"catalog":[],"recommendations":[],"explore":[]}'
 fact "the service saw no request" "$(ytstate 'd["calls"]')" "{}"
 
@@ -135,16 +135,17 @@ settle 1
 fact "a library artist shows the live page" "$(ask props ArtistPage liveOnly)" "[true]"
 shot ytm-artist
 
-# 3. catalog search: library results first, then the YouTube Music section
+# 3. catalog search: the service's results join the groups of their kind, with its badge
 ui go search
 settle 1
 ui focusSearch
 wtype -M ctrl -k a -m ctrl
 wtype night
-wait_until "the YouTube Music search section" 30 catalog_shown
+wait_until "the online search results" 30 online_found
 settle 1
 shot ytm-search
-fact "the section carries the library's name" "$(ask props CatalogResults libraryName)" '["YouTube Music"]'
+fact "the album that isn't saved carries the library's badge" "$(ask props MediaTile showLibrary | python3 -I -c 'import json, sys; print(sum(json.load(sys.stdin)))')" 1
+fact "the badge names the library" "$(ask props LibraryBadge text | python3 -I -c 'import json, sys; print(sorted(set(json.load(sys.stdin))))')" "['YouTube Music']"
 fact "the search reached the service" "$(ytstate '"search" in d["calls"]')" True
 
 # the catalog-only album opens as a live page and plays through the proxy
@@ -175,6 +176,31 @@ scan_before=$(last_scan)
 rpc libraries.scan "{\"library\":\"$lib\"}" >/dev/null
 wait_until "the sync after the like" 90 scanned_after "$scan_before"
 fact "the like in Favorites after a sync" "$(favorite headless401)" True
+
+# 4b. one query with matches on both sides: the library's artist and the service's one share the Artists group, the
+# service's after the library's and with its badge
+ui go search
+settle 1
+ui focusSearch
+wtype -M ctrl -k a -m ctrl
+wtype violet
+wait_until "the online results for violet" 30 online_found
+settle 1
+artist_tiles() { ask props MediaTile item | python3 -I -c 'import json, sys; k = json.loads(sys.argv[1]); print([(a["name"], a.get("live", False)) for kind, a in zip(k, json.load(sys.stdin)) if kind == "artist"])' "$(ask props MediaTile kind)"; }
+artist_badges() { ask props MediaTile showLibrary | python3 -I -c 'import json, sys; k = json.loads(sys.argv[1]); print([b for kind, b in zip(k, json.load(sys.stdin)) if kind == "artist"])' "$(ask props MediaTile kind)"; }
+fact "both artists share one group, the library's first" "$(artist_tiles)" "[('Violet Ember', False), ('Violet Ember', True)]"
+fact "only the service's artist carries the badge" "$(artist_badges)" "[False, True]"
+fact "one Artists group" "$(ask props .searchGroup searchGroup | python3 -I -c 'import json, sys; print(json.load(sys.stdin).count("artists"))')" 1
+fact "a saved album shows once" "$(ask props MediaTile item | python3 -I -c 'import json, sys; k = json.loads(sys.argv[1]); print([a["title"] for kind, a in zip(k, json.load(sys.stdin)) if kind == "album"].count("Night Garden"))' "$(ask props MediaTile kind)")" 1
+fact "a saved song shows once" "$(ask props TrackRow track | python3 -I -c 'import json, sys; print([t["title"] for t in json.load(sys.stdin) if t].count("Greenhouse"))')" 1
+shot ytm-search-mixed
+hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
+hyprctl dispatch "hl.dsp.window.resize({x=700,y=1000})" >/dev/null
+settle 2
+fact "both artists show in a narrow window" "$(artist_tiles)" "[('Violet Ember', False), ('Violet Ember', True)]"
+shot ytm-search-mixed-narrow
+hyprctl dispatch "hl.dsp.window.resize({x=1600,y=1000})" >/dev/null
+settle 2
 
 # 5. a playlist rename and an added track reach the service
 own=$(rpc playlists.list "{\"library\":\"$lib\"}" | jsonq '[p["id"] for p in d if not p["readOnly"]][0]')

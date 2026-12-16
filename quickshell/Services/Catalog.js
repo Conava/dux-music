@@ -482,6 +482,31 @@ function tier(field, q) {
     return found;
 }
 
+// the items of `list` that `known` doesn't hold, by library and id
+function notIn(list, known) {
+    const held = {};
+    for (const item of known)
+        held[item.library + ":" + item.id] = true;
+    return list.filter(item => !held[item.library + ":" + item.id]);
+}
+
+// How many of a search group's `places` the summary gives the library and the service: the library keeps its own
+// results up to half the places (rounded up) while the service has any, and what one side leaves unused goes to
+// the other.
+function searchSplit(libraryCount, onlineCount, places) {
+    if (onlineCount <= 0)
+        return {
+            "library": Math.min(libraryCount, places),
+            "online": 0
+        };
+    const kept = Math.min(libraryCount, Math.ceil(places / 2));
+    const online = Math.min(onlineCount, places - kept);
+    return {
+        "library": Math.min(libraryCount, places - online),
+        "online": online
+    };
+}
+
 function searchScore(item, kind, query) {
     const whole = fold(query);
     const words = whole.split(/\s+/).filter(w => w !== "");

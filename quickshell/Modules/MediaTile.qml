@@ -17,6 +17,8 @@ StyledButton {
     property var lineOptions: ({})
     // the page's tile size, "s", "m" or "l": the buttons and caption follow it
     property string tileSize: "m"
+    // names the item's library on the art, for lists that mix libraries
+    property bool showLibrary: false
     readonly property bool large: tileSize === "l"
     readonly property string info: UiConfig.infoText(item, lines, lineOptions)
     readonly property bool menuOpened: menu.opened || trackMenu.opened
@@ -137,6 +139,19 @@ StyledButton {
             kind: root.kind
             item: root.item
             radius: Theme.cornerRadiusL
+        }
+
+        Loader {
+            anchors.left: root.kind === "artist" ? undefined : parent.left
+            anchors.horizontalCenter: root.kind === "artist" ? parent.horizontalCenter : undefined
+            anchors.bottom: parent.bottom
+            anchors.margins: PlayerMetrics.tileInset
+            active: root.showLibrary && CatalogService.libraries.filter(l => l.enabled).length > 1 && (root.item?.library ?? "") !== ""
+
+            sourceComponent: LibraryBadge {
+                libraryId: root.item?.library ?? ""
+                maximumWidth: root.artSize - PlayerMetrics.tileInset * 2
+            }
         }
 
         // the buttons are built on first need; until then a stand-in per button keeps its Tab stop

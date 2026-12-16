@@ -43,7 +43,7 @@ query() {
 inOrder() {
     python3 -I -c 'import json, sys
 g = json.loads(sys.argv[1])
-order = ["top", "tracks", "albums", "artists", "playlists", "catalog", "settings"]
+order = ["top", "tracks", "albums", "artists", "playlists", "settings"]
 print(g[:1] == ["top"] and [order.index(x) for x in g] == sorted(order.index(x) for x in g))' "$(groups)"
 }
 tiles() { ask props MediaTile kind | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)))'; }

@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, fold, naturalCompare, searchScore, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, albumSample };")();
+const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, fold, naturalCompare, searchScore, searchSplit, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, albumSample };")();
 
 function apply(list, edit) {
     const out = list.slice();
@@ -397,4 +397,21 @@ assert.deepStrictEqual(C.contextOf({ "kind": "radio", "id": "v1", "name": "Song"
     }
     assert.ok(reached.size > 50, "the later albums are reached too: " + reached.size);
     assert.strictEqual(C.albumSample(list.slice(0, 20), 250).length, 20, "a short list stays whole");
+}
+
+// searchSplit: [library results, online results, places] -> [library shown, online shown]
+for (const [lib, online, places, want] of [
+    [10, 0, 5, [5, 0]],
+    [2, 0, 5, [2, 0]],
+    [0, 10, 5, [0, 5]],
+    [10, 10, 5, [3, 2]],
+    [10, 1, 5, [4, 1]],
+    [1, 10, 5, [1, 4]],
+    [2, 10, 6, [2, 4]],
+    [10, 10, 6, [3, 3]],
+    [10, 10, 1, [1, 0]],
+    [0, 0, 5, [0, 0]],
+]) {
+    const got = C.searchSplit(lib, online, places);
+    assert.deepStrictEqual([got.library, got.online], want, `searchSplit(${lib}, ${online}, ${places})`);
 }
