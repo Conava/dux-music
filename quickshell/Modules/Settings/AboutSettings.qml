@@ -11,7 +11,7 @@ import qs.Widgets
 SettingsPage {
     id: root
 
-    readonly property string repoUrl: "https://github.com/Conava/dux-player"
+    readonly property string repoUrl: "https://github.com/Conava/dux-music"
     readonly property string version: SettingsService.daemonBuild.version ?? ""
     readonly property string commit: SettingsService.daemonBuild.commit ?? ""
     // a release has a plain version; anything else is a development build
@@ -25,7 +25,7 @@ SettingsPage {
 
     DHeroCard {
         brand: I18n.tr("Player", "about page hero: the app's short name")
-        caption: root.version !== "" ? "dplayer " + root.version : "dplayer"
+        caption: root.version !== "" ? "dmusic " + root.version : "dmusic"
     }
 
     SettingsGroup {

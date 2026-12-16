@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/Conava/dux-player/core/internal/lastfm"
+	"github.com/Conava/dux-music/core/internal/lastfm"
 )
 
 var errService = errors.New("service must be listenbrainz or lastfm")

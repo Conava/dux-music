@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/Conava/dux-player/core/internal/ipc"
-	"github.com/Conava/dux-player/core/internal/transfer"
+	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/Conava/dux-music/core/internal/transfer"
 )
 
 // Register adds the save methods; the runner is nil outside the daemon and

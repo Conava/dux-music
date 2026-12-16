@@ -10,7 +10,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-player/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/atomicfile"
 )
 
 // stateVersion is bumped with a migration in loadState whenever the saved
@@ -43,7 +43,7 @@ func loadState(path string) (savedState, error) {
 		return st, fmt.Errorf("player state is corrupt: %w", err)
 	}
 	if st.Version > stateVersion {
-		return st, fmt.Errorf("player state version %d is newer than this dplayer (%d)", st.Version, stateVersion)
+		return st, fmt.Errorf("player state version %d is newer than this dmusic (%d)", st.Version, stateVersion)
 	}
 	return st, nil
 }

@@ -38,8 +38,8 @@ func TestArgv(t *testing.T) {
 	var r map[string]any
 	require.NoError(t, json.Unmarshal([]byte(add[5]), &r))
 	assert.Equal(t, map[string]any{
-		"id": RuleID, "enabled": true, "name": "Dux Player Floating Windows",
-		"matchCriteria": map[string]any{"appId": `^(io\.github\.conava\.DuxPlayer)$`},
+		"id": RuleID, "enabled": true, "name": "Dux Music Floating Windows",
+		"matchCriteria": map[string]any{"appId": `^(io\.github\.conava\.DuxMusic)$`},
 		"actions":       map[string]any{"openFloating": true},
 	}, r)
 	assert.Equal(t, []string{"dms", "config", "windowrules", "remove", "hyprland", RuleID}, removeArgv("hyprland"))
@@ -51,7 +51,7 @@ func TestActive(t *testing.T) {
 		`{"rules":[{"id":"dplayer-floating-windows","actions":{"openFloating":true}}]}`:                 true,
 		`{"rules":[{"id":"dplayer-floating-windows","enabled":false,"actions":{"openFloating":true}}]}`: false,
 		`{"rules":[{"id":"dplayer-floating-windows","enabled":true,"actions":{}}]}`:                     false,
-		`{"rules":[{"id":"dms-floating-windows","enabled":true,"actions":{"openFloating":true}}]}`:      false,
+		`{"rules":[{"id":"dms-floating-windows","enabled":true,"actions":{"openFloating":true}}]}`:     false,
 		`{"rules":null}`: false,
 	} {
 		got, _, err := active(out)

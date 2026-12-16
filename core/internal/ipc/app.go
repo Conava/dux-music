@@ -8,10 +8,10 @@ import (
 	"github.com/duxlabs-dev/dux-go/ipc/params"
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-player/core/internal/library"
-	"github.com/Conava/dux-player/core/internal/pendingmarks"
-	"github.com/Conava/dux-player/core/internal/settings"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/pendingmarks"
+	"github.com/Conava/dux-music/core/internal/settings"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 const (

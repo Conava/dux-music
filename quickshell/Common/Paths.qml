@@ -12,17 +12,17 @@ Singleton {
 
     readonly property url home: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
     readonly property url xdgCache: StandardPaths.standardLocations(StandardPaths.GenericCacheLocation)[0]
-    readonly property url cache: `${xdgCache}/dplayer`
+    readonly property url cache: `${xdgCache}/dmusic`
     readonly property url imagecache: `${cache}/imagecache`
     readonly property string configDir: {
         const xdg = Quickshell.env("XDG_CONFIG_HOME");
         const base = (xdg && xdg !== "") ? xdg : Quickshell.env("HOME") + "/.config";
-        return base + "/dplayer";
+        return base + "/dmusic";
     }
     readonly property string stateDir: {
         const xdg = Quickshell.env("XDG_STATE_HOME");
         const base = (xdg && xdg !== "") ? xdg : Quickshell.env("HOME") + "/.local/state";
-        return base + "/dplayer";
+        return base + "/dmusic";
     }
     property bool ready: false
 

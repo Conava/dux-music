@@ -15,7 +15,7 @@ Singleton {
         Fatal
     }
 
-    readonly property int level: _parseLevel(Quickshell.env("DPLAYER_LOG_LEVEL"))
+    readonly property int level: _parseLevel(Quickshell.env("DMUSIC_LOG_LEVEL"))
 
     function scoped(module) {
         return {

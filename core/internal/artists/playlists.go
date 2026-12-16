@@ -14,8 +14,8 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-player/core/internal/atomicfile"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // TopicPlaylists says a server library's playlists were indexed anew and

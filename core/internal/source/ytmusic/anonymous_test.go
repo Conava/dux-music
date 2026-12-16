@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-player/core/internal/library"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // sessionWatch is a server that answers from fixtures and remembers every
@@ -51,7 +51,7 @@ func newSessionWatch(t *testing.T) *sessionWatch {
 
 func anonymousSource(t *testing.T, srv *sessionWatch) source.Source {
 	t.Helper()
-	t.Setenv("DPLAYER_YTMUSIC_BASE", srv.URL)
+	t.Setenv("DMUSIC_YTMUSIC_BASE", srv.URL)
 	// A session left in the keyring must not matter.
 	secrets := &coreSecrets{vals: map[string]string{"yt/" + source.SecretCookies: "SID=s; SAPISID=abc"}}
 	src, err := Factory(source.Library{ID: "yt", Kind: Kind, Name: "YouTube Music", Enabled: true,
@@ -102,7 +102,7 @@ func TestAnonymousCallsNeverCarryTheSession(t *testing.T) {
 }
 
 func TestAnonymousLibraryNeedsNoKeyring(t *testing.T) {
-	t.Setenv("DPLAYER_YTMUSIC_BASE", "")
+	t.Setenv("DMUSIC_YTMUSIC_BASE", "")
 	src, err := Factory(source.Library{ID: "yt", Kind: Kind, Name: "YouTube Music", Enabled: true,
 		Config: map[string]any{source.ConfigAnonymous: true}}, source.Env{Secrets: &coreBrokenSecrets{}, CacheDir: t.TempDir()})
 	require.NoError(t, err)
@@ -111,7 +111,7 @@ func TestAnonymousLibraryNeedsNoKeyring(t *testing.T) {
 
 func anonymousManager(t *testing.T, srv *coreServer) (*library.Manager, *coreSecrets) {
 	t.Helper()
-	t.Setenv("DPLAYER_YTMUSIC_BASE", srv.URL)
+	t.Setenv("DMUSIC_YTMUSIC_BASE", srv.URL)
 	store, err := library.Open(t.Context(), filepath.Join(t.TempDir(), "library.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = store.Close() })

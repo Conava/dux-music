@@ -25,14 +25,14 @@ for kind in config data state cache; do
     esac
     mkdir -p "$root/$kind"
     for entry in "$real"/*; do
-        [ "${entry##*/}" = dplayer ] || ln -s "$entry" "$root/$kind/"
+        [ "${entry##*/}" = dmusic ] || ln -s "$entry" "$root/$kind/"
     done
 done
-real_data=${XDG_DATA_HOME:-$HOME/.local/share}/dplayer
-mkdir -p "$root/data/dplayer"
+real_data=${XDG_DATA_HOME:-$HOME/.local/share}/dmusic
+mkdir -p "$root/data/dmusic"
 if [ -n "$libraries" ]; then
     for f in "$real_data"/library.db "$real_data"/library.db-wal "$real_data"/library.db-shm; do
-        if [ -e "$f" ]; then cp "$f" "$root/data/dplayer/"; fi
+        if [ -e "$f" ]; then cp "$f" "$root/data/dmusic/"; fi
     done
 fi
 

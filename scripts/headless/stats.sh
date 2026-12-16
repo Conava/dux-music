@@ -43,7 +43,7 @@ dp pause >/dev/null
 expect "one real play counted" "$(plays 7)" 1
 
 # copies of that play 1, 3, 5, 10, 15 and 20 days back, and one 40 days back
-python3 -I - "$XDG_DATA_HOME/dplayer/history.db" <<'P'
+python3 -I - "$XDG_DATA_HOME/dmusic/history.db" <<'P'
 import sqlite3, sys, time
 db = sqlite3.connect(sys.argv[1], timeout=10)
 now = int(time.time())
@@ -82,7 +82,7 @@ settle 1.5
 case "$(ask route)" in artist/*) fact "ok   a top artist opens its page: $(ask route)" ;; *) fail "a top artist did not open its page: $(ask route)" ;; esac
 
 # a wide card with several genres: the percent stays by its name and the colours differ; then a large history
-python3 -I - "$XDG_DATA_HOME/dplayer/history.db" <<'P'
+python3 -I - "$XDG_DATA_HOME/dmusic/history.db" <<'P'
 import json, random, sqlite3, sys, time
 db = sqlite3.connect(sys.argv[1], timeout=10)
 lib, tid, aid, at, base = db.execute("SELECT * FROM plays LIMIT 1").fetchone()

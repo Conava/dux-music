@@ -9,7 +9,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-player/core/internal/logtext"
+	"github.com/Conava/dux-music/core/internal/logtext"
 )
 
 // pump decodes the current entry into the output stream. It alone touches

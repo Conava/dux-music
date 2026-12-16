@@ -301,7 +301,7 @@ SettingsPage {
 
     SettingsCard {
         SettingsRow {
-            title: I18n.tr("Quit Dux Player", "window menu action that stops playback and the player")
+            title: I18n.tr("Quit Dux Music", "window menu action that stops playback and the player")
             keywords: "exit close stop"
             iconName: "power_settings_new"
             clickable: true
@@ -396,7 +396,7 @@ SettingsPage {
         bucket: "layout"
         saveMode: true
         filters: ["*.json"]
-        defaultFileName: "dux-player-layout.json"
+        defaultFileName: "dux-music-layout.json"
         onFileSelected: path => root.exportLayout(path)
     }
 

@@ -7,7 +7,7 @@ import (
 
 	"github.com/gen2brain/aac"
 
-	"github.com/Conava/dux-player/core/internal/container/mp4"
+	"github.com/Conava/dux-music/core/internal/container/mp4"
 )
 
 // mp4Dec decodes AAC in MP4 one access unit at a time. Packet times count the

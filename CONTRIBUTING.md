@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping with Dux Player. It is in beta (0.1.0-beta1), so expect things to move fast.
+Thanks for helping with Dux Music. It is in beta (0.1.0-beta1), so expect things to move fast.
 
 ## Before you start
 
@@ -12,8 +12,8 @@ Thanks for helping with Dux Player. It is in beta (0.1.0-beta1), so expect thing
 ## Setup
 
 ```sh
-git clone --recursive https://github.com/Conava/dux-player
-cd dux-player
+git clone --recursive https://github.com/Conava/dux-music
+cd dux-music
 make run
 ```
 
@@ -34,4 +34,4 @@ You need Go, dux-qt-runtime with Qt 6 (`make lint` also needs Quickshell, `qs`),
 
 ## Reporting bugs
 
-Open an issue with what you did, what you expected and what happened, plus `dplayer version` and your distribution. Logs from `dplayer daemon` in a terminal help.
+Open an issue with what you did, what you expected and what happened, plus `dmusic version` and your distribution. Logs from `dmusic daemon` in a terminal help.

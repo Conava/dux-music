@@ -22,8 +22,8 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	"modernc.org/sqlite"
 
-	"github.com/Conava/dux-player/core/internal/loudness"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/loudness"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // Each entry upgrades the schema by one version; never edit a shipped entry.
@@ -396,7 +396,7 @@ func migrate(ctx context.Context, db *sql.DB, migrations []string) error {
 		return fmt.Errorf("read schema version: %w", err)
 	}
 	if version > len(migrations) {
-		return fmt.Errorf("schema %d is newer than this dplayer (%d)", version, len(migrations))
+		return fmt.Errorf("schema %d is newer than this dmusic (%d)", version, len(migrations))
 	}
 	for v := version; v < len(migrations); v++ {
 		tx, err := db.BeginTx(ctx, nil)

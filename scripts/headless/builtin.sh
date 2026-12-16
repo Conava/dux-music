@@ -1,4 +1,4 @@
-# The built-in player on a private sound server: DPLAYER_BACKEND=builtin make headless SCENARIO=scripts/headless/builtin.sh
+# The built-in player on a private sound server: DMUSIC_BACKEND=builtin make headless SCENARIO=scripts/headless/builtin.sh
 # facts.txt holds what the daemon and the sound server said at each step.
 facts="$W/out/facts.txt"
 note() { printf '\n--- %s\n' "$*" >>"$facts"; }
@@ -101,4 +101,4 @@ shot 09-next-failed
 state
 
 note "log"
-grep -E 'WARN|ERROR' "$XDG_STATE_HOME/dplayer/daemon.log" | cut -c1-140 | tail -20 >>"$facts"
+grep -E 'WARN|ERROR' "$XDG_STATE_HOME/dmusic/daemon.log" | cut -c1-140 | tail -20 >>"$facts"

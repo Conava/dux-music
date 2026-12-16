@@ -1,4 +1,4 @@
-module github.com/Conava/dux-player/core
+module github.com/Conava/dux-music/core
 
 go 1.27.0
 

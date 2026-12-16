@@ -375,7 +375,7 @@ DFloatingWindow {
         page?.openSubView?.(pendingSubPage, false);
     }
 
-    title: I18n.tr("Dux Player Settings", "settings window title")
+    title: I18n.tr("Dux Music Settings", "settings window title")
     minimumSize: Qt.size(SettingsMetrics.windowMinWidth, SettingsMetrics.windowMinHeight)
     implicitWidth: SettingsMetrics.windowWidth
     implicitHeight: screen ? Math.min(SettingsMetrics.windowHeight, screen.height - PlayerMetrics.screenMargin) : SettingsMetrics.windowHeight

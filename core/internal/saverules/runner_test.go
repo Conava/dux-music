@@ -22,9 +22,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.senan.xyz/taglib"
 
-	"github.com/Conava/dux-player/core/internal/library"
-	"github.com/Conava/dux-player/core/internal/source"
-	"github.com/Conava/dux-player/core/internal/transfer"
+	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/transfer"
 )
 
 // fake is a library with FormatStream: opus as the WebM fixture, AAC as the
@@ -720,11 +720,11 @@ func TestFilesOfACutOffRunAreClearedUp(t *testing.T) {
 	e := setup(t)
 	dir := filepath.Join(e.folder, "Band", "Record")
 	require.NoError(t, os.MkdirAll(dir, 0o755))
-	named, half := filepath.Join(dir, "01 One.opus"), filepath.Join(dir, ".dplayer-2.part")
+	named, half := filepath.Join(dir, "01 One.opus"), filepath.Join(dir, ".dmusic-2.part")
 	require.NoError(t, os.WriteFile(named, []byte("x"), 0o644))
 	require.NoError(t, os.WriteFile(half, []byte("x"), 0o600))
 	for _, row := range [][]any{
-		{filepath.Join(dir, ".dplayer-1.part"), named, e.folder, e.lib, "a"},
+		{filepath.Join(dir, ".dmusic-1.part"), named, e.folder, e.lib, "a"},
 		{half, filepath.Join(dir, "02 Two.opus"), e.folder, e.lib, "b"},
 	} {
 		_, err := e.r.db.Exec("INSERT INTO writing (tmp, path, folder, library, track, format) VALUES (?, ?, ?, ?, ?, 'opus')", row...)

@@ -3,7 +3,7 @@ package cast
 import (
 	"context"
 
-	"github.com/Conava/dux-player/core/internal/ipc"
+	"github.com/Conava/dux-music/core/internal/ipc"
 )
 
 // Register adds the cast methods. b is read per request. Casting starts

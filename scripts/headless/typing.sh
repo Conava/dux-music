@@ -18,7 +18,7 @@ keys() {
 stored_rule() {
     python3 -I -c 'import json, sys
 d = json.load(open(sys.argv[1]))["layout"]
-print(d["lists"]["overrides"][sys.argv[2]]["rules"]["list"][0].get("value", ""))' "$XDG_CONFIG_HOME/dplayer/ui-settings.json" "$1"
+print(d["lists"]["overrides"][sys.argv[2]]["rules"]["list"][0].get("value", ""))' "$XDG_CONFIG_HOME/dmusic/ui-settings.json" "$1"
 }
 search_text() { qs ipc -p "$W/tree" call headless searchText; }
 

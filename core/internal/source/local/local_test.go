@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.senan.xyz/taglib"
 
-	"github.com/Conava/dux-player/core/internal/library"
-	"github.com/Conava/dux-player/core/internal/loudness"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/loudness"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // writeWAV writes one second of silence, tagged when tags is not nil.

@@ -15,11 +15,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/duxlabs-dev/dux-go/log"
 )
 
-// AppID is the Dux Player application in the Discord developer portal; LargeImageKey names its logo art asset.
+// AppID is the Dux Music application in the Discord developer portal; LargeImageKey names its logo art asset.
 var AppID, LargeImageKey = "1569104598336278579", "logo"
 
 const (

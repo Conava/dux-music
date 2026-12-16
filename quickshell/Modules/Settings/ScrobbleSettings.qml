@@ -146,7 +146,7 @@ SettingsPage {
         // step two: the user approves the app on last.fm, then comes back here
         SettingsRow {
             visible: root.lastfm.connected !== true && root.lastfm.awaitingApproval === true
-            title: I18n.tr("Approve Dux Player on Last.fm", "Last.fm sign-in step")
+            title: I18n.tr("Approve Dux Music on Last.fm", "Last.fm sign-in step")
             subtitle: I18n.tr("Approve access in the browser, then select Finish sign-in.", "Last.fm sign-in step description")
 
             DButton {

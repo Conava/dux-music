@@ -40,7 +40,7 @@ SettingsPage {
     }
 
     function exportTheme(path) {
-        const name = SettingsData.customTheme?.name || I18n.tr("Dux Player theme", "default name of an exported theme");
+        const name = SettingsData.customTheme?.name || I18n.tr("Dux Music theme", "default name of an exported theme");
         exportFile.path = path;
         exportFile.setText(CustomTheme.serialize(name, StyleSource.ownColors(StockTheme.getPreset(SettingsData.presetTheme, false), false), StyleSource.ownColors(StockTheme.getPreset(SettingsData.presetTheme, true), true)));
     }
@@ -328,7 +328,7 @@ SettingsPage {
         bucket: "theme"
         saveMode: true
         filters: ["*.json"]
-        defaultFileName: "dux-player-theme.json"
+        defaultFileName: "dux-music-theme.json"
         onFileSelected: path => root.exportTheme(path)
     }
 }

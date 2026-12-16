@@ -207,7 +207,7 @@ Item {
             anchors.topMargin: Theme.spacingXS
             height: visible ? PlayerMetrics.previewTitleHeight : 0
             visible: !root.stacked
-            text: I18n.tr("Dux Player", "app name")
+            text: I18n.tr("Dux Music", "app name")
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             font.pixelSize: PlayerMetrics.previewShelfSize

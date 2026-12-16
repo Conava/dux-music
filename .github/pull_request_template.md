@@ -25,7 +25,7 @@
 
 ## Checklist
 
-- [ ] I have read and followed [CONTRIBUTING.md](https://github.com/Conava/dux-player/blob/master/CONTRIBUTING.md)
+- [ ] I have read and followed [CONTRIBUTING.md](https://github.com/Conava/dux-music/blob/master/CONTRIBUTING.md)
 - [ ] `make check` passes
 - [ ] I tested the change by hand, and used the rest of the app to check nothing else broke
 - [ ] The README and other docs match the change

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/Conava/dux-player/core/internal/ipc"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // Register adds the lyrics methods. svc is read per request: the service

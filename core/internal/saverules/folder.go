@@ -97,7 +97,7 @@ func checkFolder(folder, mount string) error {
 		}
 		return fail(code, err)
 	}
-	probe, err := os.CreateTemp(folder, ".dplayer-*.part")
+	probe, err := os.CreateTemp(folder, ".dmusic-*.part")
 	if err != nil {
 		if code := folderCode(err); code != "" {
 			return fail(code, err)

@@ -165,7 +165,7 @@ DFloatingWindow {
         value: window.floatingBar ? (PlayerMetrics.floatingHeight + PlayerMetrics.floatingMargin + PlayerMetrics.floatingEndGap) * bottomBar.placeReveal : 0
     }
 
-    title: I18n.tr("Dux Player", "app name")
+    title: I18n.tr("Dux Music", "app name")
     minimumSize: Qt.size(PlayerMetrics.windowMinWidth, PlayerMetrics.windowMinHeight)
     implicitWidth: PlayerMetrics.windowWidth
     implicitHeight: screen ? Math.min(PlayerMetrics.windowHeight, screen.height - PlayerMetrics.screenMargin) : PlayerMetrics.windowHeight
@@ -373,7 +373,7 @@ DFloatingWindow {
                 z: Theme.zHeader
                 visible: !window.titleBarsOff
                 controls: windowControls
-                title: I18n.tr("Dux Player", "app name")
+                title: I18n.tr("Dux Music", "app name")
                 // a centered title would sit under the field
                 titleAlignment: window.headerField ? Text.AlignLeft : Text.AlignHCenter
                 onCloseRequested: window.closeRequested()

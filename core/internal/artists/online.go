@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Conava/dux-player/core/internal/atomicfile"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // How long an online answer is kept: found, and not found.
@@ -97,7 +97,7 @@ func newOnline(dir, version, lang string, keys func(string) string) *online {
 		version = "dev"
 	}
 	return &online{dir: dir, ep: DefaultEndpoints, http: &http.Client{Timeout: callTimeout},
-		agent: "dplayer/" + version + " (+https://github.com/Conava/dux-player)", lang: lang, keys: keys,
+		agent: "dmusic/" + version + " (+https://github.com/Conava/dux-music)", lang: lang, keys: keys,
 		now: time.Now, sem: make(chan struct{}, lookups), inflight: map[string]chan struct{}{}, mbGap: musicBrainzGap}
 }
 

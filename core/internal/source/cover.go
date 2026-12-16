@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Conava/dux-player/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/atomicfile"
 )
 
 // ErrNoCover is an item whose service answers with a placeholder instead of a

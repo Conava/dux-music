@@ -47,7 +47,7 @@ print(g[:1] == ["top"] and "settings" not in g[:-1] and len(g) == len(set(g)) > 
 }
 tiles() { ask props MediaTile kind | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)))'; }
 window_gone() { ! ask route; }
-no_socket() { [ -z "$(ls "$XDG_RUNTIME_DIR"/dplayer*.sock 2>/dev/null)" ]; }
+no_socket() { [ -z "$(ls "$XDG_RUNTIME_DIR"/dmusic*.sock 2>/dev/null)" ]; }
 playing() { [ "$(status 'd["state"]')" = playing ] && [ "$(status 'd["track"]["title"]')" = "$1" ]; }
 
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
@@ -127,7 +127,7 @@ settle 1
 query quit
 shot search-quit
 read -r page title < <(ask appSearchSetting)
-fact "quit: the first settings result" "$page $title" "general Quit Dux Player"
+fact "quit: the first settings result" "$page $title" "general Quit Dux Music"
 clickrect searchSettingsRow
 wait_until "the settings window on $page" 10 ask_is "$page" settingsPage
 wait_until "the row $title highlighted" 10 ask_is "$title" settingsHighlight
@@ -186,8 +186,8 @@ settle 2
 # Quit in Settings, General ends the window and the daemon
 ui settings general
 wait_until "Settings, General" 10 ask_is general settingsPage
-fact "the Quit row shows in General" "$([ -n "$(ask settingsPoint "Quit Dux Player" 0)" ] && echo yes)" yes
-fact "the Quit row is pressed" "$([ "$(ask press "Quit Dux Player" 0)" -gt 0 ] && echo yes)" yes
+fact "the Quit row shows in General" "$([ -n "$(ask settingsPoint "Quit Dux Music" 0)" ] && echo yes)" yes
+fact "the Quit row is pressed" "$([ "$(ask press "Quit Dux Music" 0)" -gt 0 ] && echo yes)" yes
 wait_until "the window to quit" 20 window_gone
 wait_until "the daemon to quit" 20 no_socket
 [ "$failed" = 0 ]

@@ -1,4 +1,4 @@
-// Package mpris shows the player on D-Bus as org.mpris.MediaPlayer2.dplayer,
+// Package mpris shows the player on D-Bus as org.mpris.MediaPlayer2.dmusic,
 // for media keys and the shell's media widget.
 package mpris
 
@@ -18,12 +18,12 @@ import (
 	"github.com/godbus/dbus/v5/introspect"
 	"github.com/godbus/dbus/v5/prop"
 
-	"github.com/Conava/dux-player/core/internal/player"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 const (
-	BusName     = "org.mpris.MediaPlayer2.dplayer"
+	BusName     = "org.mpris.MediaPlayer2.dmusic"
 	path        = dbus.ObjectPath("/org/mpris/MediaPlayer2")
 	ifaceRoot   = "org.mpris.MediaPlayer2"
 	ifacePlayer = "org.mpris.MediaPlayer2.Player"
@@ -90,8 +90,8 @@ func Start(ctx context.Context, conn *dbus.Conn, cfg Config) (*Server, error) {
 	}
 	props, err := prop.Export(conn, path, prop.Map{
 		ifaceRoot: {
-			"Identity":            ro("Dux Player"),
-			"DesktopEntry":        ro("io.github.conava.DuxPlayer"),
+			"Identity":            ro("Dux Music"),
+			"DesktopEntry":        ro("io.github.conava.DuxMusic"),
 			"CanQuit":             ro(cfg.Quit != nil),
 			"CanRaise":            ro(cfg.Raise != nil),
 			"HasTrackList":        ro(false),
@@ -315,7 +315,7 @@ func trackID(t *source.Track) dbus.ObjectPath {
 	}
 	h := fnv.New64a()
 	h.Write([]byte(t.Library + "\x00" + t.ID))
-	return dbus.ObjectPath(fmt.Sprintf("/io/github/conava/DuxPlayer/track/%016x", h.Sum64()))
+	return dbus.ObjectPath(fmt.Sprintf("/io/github/conava/DuxMusic/track/%016x", h.Sum64()))
 }
 
 func metadata(id dbus.ObjectPath, t *source.Track, length float64, art string) map[string]dbus.Variant {

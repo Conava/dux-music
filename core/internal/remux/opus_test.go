@@ -16,7 +16,7 @@ import (
 	"github.com/thesyncim/gopus/container/ogg"
 	"go.senan.xyz/taglib"
 
-	"github.com/Conava/dux-player/core/internal/container/webm"
+	"github.com/Conava/dux-music/core/internal/container/webm"
 )
 
 func webmFixture(t *testing.T, name string) []byte {

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // maxComponent caps one file or folder name, well under the usual 255 bytes.

@@ -15,9 +15,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-player/core/internal/keyring"
-	"github.com/Conava/dux-player/core/internal/player"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/keyring"
+	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 func init() { pagePause = 0 }
@@ -26,7 +26,7 @@ func init() { pagePause = 0 }
 // after a test ends, and a late write would fail the temp dir's removal.
 func dbPath(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "dplayer-catalog-")
+	dir, err := os.MkdirTemp("", "dmusic-catalog-")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	return filepath.Join(dir, "library.db")

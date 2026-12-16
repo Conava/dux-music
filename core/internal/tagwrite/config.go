@@ -3,7 +3,7 @@ package tagwrite
 import (
 	"context"
 
-	"github.com/Conava/dux-player/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/library"
 )
 
 // ConfigKey turns writing on for a library, in its library config.

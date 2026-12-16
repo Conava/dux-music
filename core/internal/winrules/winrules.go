@@ -24,7 +24,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-player/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/atomicfile"
 )
 
 const (
@@ -41,9 +41,9 @@ const (
 
 // appIDMatch is the rule's pattern. The settings window is a child of the
 // main one with the same app id, so one rule covers both.
-const appIDMatch = `^(io\.github\.conava\.DuxPlayer)$`
+const appIDMatch = `^(io\.github\.conava\.DuxMusic)$`
 
-var rule = `{"id":"` + RuleID + `","enabled":true,"name":"Dux Player Floating Windows","matchCriteria":{"appId":` + strconv.Quote(appIDMatch) + `},"actions":{"openFloating":true}}`
+var rule = `{"id":"` + RuleID + `","enabled":true,"name":"Dux Music Floating Windows","matchCriteria":{"appId":` + strconv.Quote(appIDMatch) + `},"actions":{"openFloating":true}}`
 
 type Status struct {
 	// Compositor is hyprland, niri, mango or "".
@@ -80,12 +80,12 @@ func removeArgv(comp string) []string {
 func Snippet(comp string) string {
 	switch comp {
 	case "hyprland":
-		return "-- hyprland.lua\nhl.window_rule({ match = { class = \"^(io\\\\.github\\\\.conava\\\\.DuxPlayer)$\" }, float = true })\n\n" +
-			"# hyprland.conf\nwindowrule = float, class:^(io\\.github\\.conava\\.DuxPlayer)$"
+		return "-- hyprland.lua\nhl.window_rule({ match = { class = \"^(io\\\\.github\\\\.conava\\\\.DuxMusic)$\" }, float = true })\n\n" +
+			"# hyprland.conf\nwindowrule = float, class:^(io\\.github\\.conava\\.DuxMusic)$"
 	case "niri":
-		return "window-rule {\n    match app-id=r#\"^io\\.github\\.conava\\.DuxPlayer$\"#\n    open-floating true\n}"
+		return "window-rule {\n    match app-id=r#\"^io\\.github\\.conava\\.DuxMusic$\"#\n    open-floating true\n}"
 	case "mango":
-		return "windowrule=isfloating:1,appid:^io\\.github\\.conava\\.DuxPlayer$"
+		return "windowrule=isfloating:1,appid:^io\\.github\\.conava\\.DuxMusic$"
 	}
 	return ""
 }
@@ -133,8 +133,8 @@ type Service struct {
 
 func New(configDir string) *Service {
 	_, err := exec.LookPath("dms")
-	// DPLAYER_WINRULES=off keeps test and sandbox runs from writing rules or reloading the live compositor.
-	shell := err == nil && os.Getenv("DPLAYER_WINRULES") != "off"
+	// DMUSIC_WINRULES=off keeps test and sandbox runs from writing rules or reloading the live compositor.
+	shell := err == nil && os.Getenv("DMUSIC_WINRULES") != "off"
 	s := &Service{comp: Detect(os.Getenv), shell: shell, path: filepath.Join(configDir, fileName), run: runCmd, reload: reload}
 	s.status = Status{Compositor: s.comp, Mode: ModeUnsupported}
 	switch {

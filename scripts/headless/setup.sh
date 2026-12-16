@@ -10,7 +10,7 @@
 # after a restart; the setup again once every library is gone, YouTube Music added without an account there (Home's
 # service shelves off with the reason), ending in More settings; every step fitting the window's default size without
 # a scroll bar while the Interface lists scroll under a fixed title and miniature; no QML warning and no cookie in any
-# log. Needs YTM=1; run it with both backends (DPLAYER_BACKEND=builtin).
+# log. Needs YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
 failed=0
 GAP_MAX=${GAP_MAX:-80}
 fact() { # fact NAME ACTUAL WANTED

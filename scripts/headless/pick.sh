@@ -6,7 +6,7 @@
 # while a start loads; a synced album's queue while its stream loads, and replaying the album whose first track
 # plays; an empty playlist, which gives the old state back with a toast; a track row; and a refused start (the bot
 # check), which ends on the failed track stopped as the daemon says. Needs YTM=1; run it with both backends
-# (DPLAYER_BACKEND=builtin).
+# (DMUSIC_BACKEND=builtin).
 # headless-timeout: 600
 failed=0
 SEEN_MAX=${SEEN_MAX:-400}

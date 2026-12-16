@@ -88,7 +88,7 @@ sub() { ask settingsSub | tr -d '\n'; }
 ui settings libraries
 settle 2
 at=$(hyprctl -j clients | python3 -I -c 'import json,sys
-c = [c for c in json.load(sys.stdin) if c["title"] == "Dux Player Settings"][0]
+c = [c for c in json.load(sys.stdin) if c["title"] == "Dux Music Settings"][0]
 print(c["at"][0], c["at"][1])')
 # settingsclick LABEL N: clicks the nth item of the settings window labelled LABEL
 settingsclick() {

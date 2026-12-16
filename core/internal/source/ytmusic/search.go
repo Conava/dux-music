@@ -6,8 +6,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/Conava/dux-player/core/internal/source"
-	"github.com/Conava/dux-player/core/internal/source/ytmusic/innertube"
+	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source/ytmusic/innertube"
 )
 
 const (

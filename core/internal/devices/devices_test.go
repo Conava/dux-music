@@ -29,7 +29,7 @@ func TestCombineRuleMatchesOnlyOutputFilters(t *testing.T) {
 		outPrefix + token("alsa_output.pci-0000_0e_00.4.iec958-stereo"): true,
 		outPrefix + token("bluez_output.AA_BB.1"):                       true,
 		outPrefix + token("x") + ".play":                                false,
-		"output.dplayer_multi_" + outPrefix + token("x"):                false,
+		"output.dmusic_multi_" + outPrefix + token("x"):                 false,
 		combineNode:      false,
 		eqNode:           false,
 		eqNode + ".play": false,
@@ -52,7 +52,7 @@ func TestLocalDevices(t *testing.T) {
 		{"name":"pipewire/alsa_output.pci-0000_0c_00.1.hdmi-stereo","description":"Navi 31 HDMI/DP Audio"},
 		{"name":"pipewire/bluez_output.AA_BB_CC.1","description":"WH-1000XM4"},
 		{"name":"pipewire/alsa_output.pci-0000_0e_00.4.analog-stereo","description":"Headphones"},
-		{"name":"pipewire/dplayer_multi","description":"Dux Player (several outputs)"},
+		{"name":"pipewire/dmusic_multi","description":"Dux Music (several outputs)"},
 		{"name":"pipewire/evil\"name","description":"x"},
 		{"name":"pulse/alsa_output.usb-Elgato_Wave_3.analog-stereo","description":"Elgato Wave 3"},
 		{"name":"alsa/sysdefault","description":"Default Audio Device"}
@@ -338,7 +338,7 @@ func TestEQConfTarget(t *testing.T) {
 	}{
 		{sink: "", deny: []string{"target.object", "dont-fallback", "dont-move"}},
 		{sink: "spk", want: []string{`target.object = "spk"`}, deny: []string{"dont-fallback"}},
-		{sink: combineNode, wait: true, want: []string{`target.object = "dplayer_multi"`, "node.dont-fallback = true node.linger = true"}},
+		{sink: combineNode, wait: true, want: []string{`target.object = "dmusic_multi"`, "node.dont-fallback = true node.linger = true"}},
 	} {
 		play := eqConf(tc.sink, tc.wait, [10]float64{})
 		play = play[strings.Index(play, "playback.props"):]

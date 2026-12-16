@@ -9,7 +9,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/paths"
 
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // Modes of the save location.

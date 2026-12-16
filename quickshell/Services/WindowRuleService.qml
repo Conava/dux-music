@@ -12,7 +12,7 @@ Singleton {
 
     readonly property var log: Log.scoped("WindowRuleService")
 
-    readonly property string appId: "io.github.conava.DuxPlayer"
+    readonly property string appId: "io.github.conava.DuxMusic"
     // winrules.status: {compositor, mode: shell | manual | unsupported, active, snippet?, error?}
     property var status: ({})
     readonly property string compositor: status.compositor ?? ""

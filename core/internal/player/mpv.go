@@ -22,8 +22,8 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-player/core/internal/logtext"
-	"github.com/Conava/dux-player/core/internal/player/engine"
+	"github.com/Conava/dux-music/core/internal/logtext"
+	"github.com/Conava/dux-music/core/internal/player/engine"
 )
 
 // Variables so tests can shorten them.
@@ -285,7 +285,7 @@ func baseArgs(socket string) []string {
 		"--tls-verify=yes",
 		// A playlist or .ref file must not make mpv open other URLs or files.
 		"--access-references=no",
-		"--audio-client-name=dplayer",
+		"--audio-client-name=dmusic",
 		"--input-ipc-server=" + socket,
 	}
 }
@@ -424,7 +424,7 @@ func CheckMPV(ctx context.Context, binary string) (string, error) {
 	minor, _ := strconv.Atoi(m[2])
 	version := m[1] + "." + m[2]
 	if major < MinMPV[0] || major == MinMPV[0] && minor < MinMPV[1] {
-		return version, fmt.Errorf("mpv %s is too old; dplayer needs %d.%d or newer", version, MinMPV[0], MinMPV[1])
+		return version, fmt.Errorf("mpv %s is too old; dmusic needs %d.%d or newer", version, MinMPV[0], MinMPV[1])
 	}
 	return version, nil
 }

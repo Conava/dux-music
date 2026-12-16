@@ -19,7 +19,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 const (
@@ -86,16 +86,16 @@ type Options struct {
 	UserAgent string
 }
 
-// BaseFromEnv is the address DPLAYER_YTMUSIC_BASE points the client at, or "".
+// BaseFromEnv is the address DMUSIC_YTMUSIC_BASE points the client at, or "".
 // Only a loopback address is accepted, as the base receives the session's
 // cookies; anything else is ignored with a warning.
 func BaseFromEnv() string {
-	v := strings.TrimSpace(os.Getenv("DPLAYER_YTMUSIC_BASE"))
+	v := strings.TrimSpace(os.Getenv("DMUSIC_YTMUSIC_BASE"))
 	if v == "" {
 		return ""
 	}
 	if !loopbackBase(v) {
-		log.Warnf("ytmusic: ignoring DPLAYER_YTMUSIC_BASE, its host isn't a loopback address")
+		log.Warnf("ytmusic: ignoring DMUSIC_YTMUSIC_BASE, its host isn't a loopback address")
 		return ""
 	}
 	return v

@@ -55,7 +55,7 @@ hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
 geometry() {
     hyprctl -j clients | python3 -I -c '
 import json, sys
-c = next(c for c in json.load(sys.stdin) if c["title"] == "Dux Player")
+c = next(c for c in json.load(sys.stdin) if c["title"] == "Dux Music")
 print(sys.argv[1] % (*c["at"], *c["size"]))' "$1"
 }
 cap() {

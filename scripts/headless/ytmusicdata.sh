@@ -2,7 +2,7 @@
 # for songs, albums and artists, an artist's subscribers and plays, its songs playlist, all its songs by cursor (newest
 # first and by plays, read once for both and for Popular), its releases newest first and Popular, the three Home shelves, Explore
 # without artist shelves, Sync favorites off and on (the like reaches the service only when it is on), and a library
-# Albums list that holds the saved albums only. Needs YTM=1; run it with both backends (DPLAYER_BACKEND=builtin).
+# Albums list that holds the saved albums only. Needs YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
 # headless-timeout: 300
 failed=0
 fact() { # fact NAME ACTUAL WANTED

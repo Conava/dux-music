@@ -53,8 +53,8 @@ refresh_vfs() {
     # Quickshell fills .qmlls.ini only when the file already exists
     rm -f -- "${qmlls_config}"
     touch -- "${qmlls_config}"
-    env -u DPLAYER_SOCKET -u WAYLAND_DISPLAY -u DISPLAY \
-        QT_QPA_PLATFORM=offscreen DPLAYER_DISABLE_HOT_RELOAD=1 \
+    env -u DMUSIC_SOCKET -u WAYLAND_DISPLAY -u DISPLAY \
+        QT_QPA_PLATFORM=offscreen DMUSIC_DISABLE_HOT_RELOAD=1 \
         XDG_CONFIG_HOME="${sandbox}/config" XDG_STATE_HOME="${sandbox}/state" \
         XDG_CACHE_HOME="${sandbox}/cache" XDG_DATA_HOME="${sandbox}/data" \
         qs -p "${quickshell_dir}" >"${sandbox}/qs.log" 2>&1 &

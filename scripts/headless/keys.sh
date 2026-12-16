@@ -64,7 +64,7 @@ expect "right stops short of the end" "$(track)" "$t"
 # stopped, the player keeps its current track but refuses seeks, so the arrows send none
 dp stop >/dev/null
 sleep 1
-L="$XDG_STATE_HOME/dplayer/ui.log"
+L="$XDG_STATE_HOME/dmusic/ui.log"
 from=$(logmark "$L")
 key -k Right
 key -k Left
@@ -328,7 +328,7 @@ after="$(track) $(state) $(queue_size)"
 expect "space picks the highlighted entry" "$([ "$after" != "$before" ] && echo changed)" "changed"
 
 # widened with a search result focused on a narrow window: the result keeps the focus and Space is its own
-main='window="title:^(Dux Player)$"'
+main='window="title:^(Dux Music)$"'
 hyprctl dispatch "hl.dsp.window.float({action=\"set\", $main})" >/dev/null
 hyprctl dispatch "hl.dsp.window.resize({x=700, y=900, $main})" >/dev/null
 settle 2

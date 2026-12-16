@@ -8,7 +8,7 @@ DropArea {
     property real radius: Theme.cornerRadiusL
 
     anchors.fill: parent
-    keys: ["dplayer/tracks"]
+    keys: ["dmusic/tracks"]
 
     Rectangle {
         anchors.fill: parent

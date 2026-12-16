@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	AppName    = "dplayer"
+	AppName    = "dmusic"
 	APIVersion = 1
 
 	// TopicPlaylists says a server playlist changed through this player.

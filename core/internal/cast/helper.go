@@ -14,14 +14,14 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-player/core/internal/logtext"
+	"github.com/Conava/dux-music/core/internal/logtext"
 )
 
 // FindHelper returns dux-cast's cast-helper: on PATH, else where the shell's
 // Cast plugin installs it. Empty when it isn't installed, or when
-// DPLAYER_CAST=off keeps a sandbox run off the real network's devices.
+// DMUSIC_CAST=off keeps a sandbox run off the real network's devices.
 func FindHelper() string {
-	if os.Getenv("DPLAYER_CAST") == "off" {
+	if os.Getenv("DMUSIC_CAST") == "off" {
 		return ""
 	}
 	if p, err := exec.LookPath("cast-helper"); err == nil {

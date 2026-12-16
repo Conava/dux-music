@@ -52,7 +52,7 @@ window() {
     hyprctl -j clients | python3 -I -c '
 import json, sys
 main = sys.argv[1] != "settings"
-c = next(c for c in json.load(sys.stdin) if (c["title"] == "Dux Player") == main)
+c = next(c for c in json.load(sys.stdin) if (c["title"] == "Dux Music") == main)
 print(sys.argv[2] % (*c["at"], *c["size"]))' "$1" "$2"
 }
 cap() {

@@ -5,7 +5,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 func (c *Cache) loadGivenUp(ctx context.Context) error {

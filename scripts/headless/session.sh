@@ -19,11 +19,11 @@ cleanup() {
     trap '' EXIT TERM INT HUP
     [ -n "${started:-}" ] && declare -F profile_report >/dev/null && profile_report $((${EPOCHREALTIME/./} - started))
     local sock daemon=
-    sock=$(ls "$XDG_RUNTIME_DIR"/dplayer-*.sock 2>/dev/null | head -1)
-    sock=${sock##*dplayer-}
+    sock=$(ls "$XDG_RUNTIME_DIR"/dmusic-*.sock 2>/dev/null | head -1)
+    sock=${sock##*dmusic-}
     daemon=${sock%.sock}
     declare -F keys_drop >/dev/null && keys_drop
-    dplayer-dev quit >/dev/null 2>&1
+    dmusic-dev quit >/dev/null 2>&1
     case "$daemon" in '' | *[!0-9]*) daemon= ;; esac
     stop ${SHOW:-} $daemon ${H:-} ${K:-} ${AUDIO_PIDS:-} ${SERVER_PIDS:-}
 }
@@ -63,7 +63,7 @@ hypr_ready() {
 wait_for "Hyprland to answer hyprctl" 30 hypr_ready
 
 hyprctl dismissnotify >/dev/null
-[ "${DPLAYER_BACKEND:-}" = builtin ] && . "$(dirname "$LIB")/audio.sh"
+[ "${DMUSIC_BACKEND:-}" = builtin ] && . "$(dirname "$LIB")/audio.sh"
 # SERVER=1 or YTM=1: a fresh keyring in the sandbox HOME on this private bus for the passwords or sessions they store.
 # SERVER=1 adds a fake Subsonic server; YTM=1 a fake YouTube Music, and points the daemon at it (a base address and the
 # certificate of its https, so the daemon reaches no real service).
@@ -82,7 +82,7 @@ if [ -n "${SERVER:-}${YTM:-}" ]; then
         python3 -I "$(dirname "$LIB")/fakeytmusic.py" serve "$W/ytm" "$W/ytm/port" "$W/ytm/cert.pem" "$W/ytm/key.pem" 2>"$W/out/fakeytmusic.log" &
         SERVER_PIDS="$SERVER_PIDS $!"
         wait_for "the fake YouTube Music server's port" 30 test -s "$W/ytm/port"
-        export DPLAYER_YTMUSIC_BASE="https://127.0.0.1:$(cat "$W/ytm/port")" SSL_CERT_FILE="$W/ytm/cert.pem"
+        export DMUSIC_YTMUSIC_BASE="https://127.0.0.1:$(cat "$W/ytm/port")" SSL_CERT_FILE="$W/ytm/cert.pem"
     fi
     owned=
     for _ in $(seq 1 20); do
@@ -95,7 +95,7 @@ fi
 . "$LIB"
 # The libraries go in before the window opens: a window that sees an empty list shows the first-run setup. Any CLI
 # call starts the daemon hidden, and it keeps the tree for the later show.
-DPLAYER_SHELL_DIR="$W/tree" dplayer-dev status >/dev/null 2>&1
+DMUSIC_SHELL_DIR="$W/tree" dmusic-dev status >/dev/null 2>&1
 wait_for_daemon || echo "the daemon did not come up"
 if [ -z "${HEADLESS_NOLIB:-}" ]; then
     added=$(rpc libraries.add "{\"kind\":\"local\",\"name\":\"Test\",\"folders\":[\"$W/music\"]}")
@@ -120,15 +120,15 @@ if [ -z "${HEADLESS_NOLIB:-}" ]; then
         [ -n "$synced" ] || { echo "the server library did not finish its catalog sync"; exit 1; }
     fi
 fi
-dplayer-dev show -c "$W/tree" >"$W/out/show.log" 2>&1 &
+dmusic-dev show -c "$W/tree" >"$W/out/show.log" 2>&1 &
 SHOW=$!
 wait_for "the window's headless IPC target" 30 ask route
 ask quietMs main >/dev/null
 # The UI's own log says which runtime it loaded.
-if grep -q "Loaded runtime library" "$XDG_STATE_HOME/dplayer/ui.log" 2>/dev/null; then
+if grep -q "Loaded runtime library" "$XDG_STATE_HOME/dmusic/ui.log" 2>/dev/null; then
     echo "runtime: dux-qt-runtime"
 else
-    echo "the UI did not load dux-qt-runtime: $(head -3 "$XDG_STATE_HOME/dplayer/ui.log")"
+    echo "the UI did not load dux-qt-runtime: $(head -3 "$XDG_STATE_HOME/dmusic/ui.log")"
     exit 1
 fi
 rm -f "$W/out/profile.log"

@@ -3,7 +3,7 @@ package ytmusic
 import (
 	"context"
 
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // isAnonymous says whether a library is used without an account.

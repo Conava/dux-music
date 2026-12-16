@@ -11,7 +11,7 @@ settle 1
 ui navPages "home playlists favorites tracks albums artists"
 ui settings pages
 settle 2.5
-S="Dux Player Settings"
+S="Dux Music Settings"
 read -r wx wy < <(winat "$S")
 # the first row's handle, measured from the Settings window's corner; rows are 58 px apart
 x=$((wx + 311))

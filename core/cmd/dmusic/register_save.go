@@ -1,0 +1,58 @@
+package main
+
+import (
+	"sync/atomic"
+
+	"github.com/duxlabs-dev/dux-go/log"
+
+	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/saverules"
+)
+
+// Save rules: tracks of a library written as tagged files into folders.
+func init() {
+	var runner atomic.Pointer[saverules.Runner]
+	var metered atomic.Bool
+	addFeature(feature{
+		register: func(r *ipc.Registry, d *daemon) { saverules.Register(r, runner.Load) },
+		start: func(d *daemon) error {
+			opened, err := saverules.Open(d.Ctx, saverules.Config{DataDir: d.DataDir, ConfigDir: d.ConfigDir, Libraries: d.Libraries,
+				Publish: d.Bus.Publish, Metered: metered.Load, OpenFolder: openFolder})
+			if err != nil {
+				log.Warnf("saving files unavailable: %v", err)
+				return nil
+			}
+			opened.Resume()
+			metered.Store(library.WatchMetered(d.Ctx, metered.Store))
+			runner.Store(opened)
+			d.Bus.On(d.Ctx, func(topic string, data any) {
+				if topic == library.TopicMarks {
+					if lib, reset := favoritesChange(data); reset {
+						opened.LibraryScanned(lib)
+					}
+					return
+				}
+				ev, _ := data.(map[string]any)
+				lib, _ := ev["library"].(string)
+				switch {
+				case lib == "":
+				case ev["type"] == "scanDone":
+					opened.LibraryScanned(lib)
+				case ev["type"] == "signedIn":
+					opened.SignedIn(lib)
+				case ev["type"] == "removed":
+					if err := opened.DropLibrary(d.Ctx, lib); err != nil {
+						log.Warnf("save: dropping the rules of removed library %s: %v", lib, err)
+					}
+				}
+			}, library.TopicLibraries, library.TopicMarks)
+			return nil
+		},
+		stop: func() {
+			if r := runner.Swap(nil); r != nil {
+				r.Close()
+			}
+		},
+	})
+}

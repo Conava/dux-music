@@ -19,7 +19,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-player/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/atomicfile"
 )
 
 const (
@@ -607,7 +607,7 @@ func localDevices(raw json.RawMessage) []Device {
 	var out []Device
 	for _, d := range list {
 		name, ok := strings.CutPrefix(d.Name, "pipewire/")
-		if !ok || name == "" || strings.HasPrefix(name, "dplayer_") || !validSink.MatchString(name) {
+		if !ok || name == "" || strings.HasPrefix(name, "dmusic_") || !validSink.MatchString(name) {
 			continue
 		}
 		out = append(out, Device{ID: name, Name: d.Description, Kind: kindOf(name, d.Description), Available: true})

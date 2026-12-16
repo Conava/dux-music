@@ -1,7 +1,7 @@
 # headless-timeout: 300
 # The built-in engine plays what mpv isn't needed for: AAC in an .m4a with its index at the end, a fragmented .m4a,
 # Opus in .webm and .mka. Each is indexed with its title and length, plays, and follows a seek; an ALAC .m4a is
-# skipped with the snackbar and the queue moves on. Run as DPLAYER_BACKEND=builtin make headless SCENARIO=scripts/headless/codecs.sh
+# skipped with the snackbar and the queue moves on. Run as DMUSIC_BACKEND=builtin make headless SCENARIO=scripts/headless/codecs.sh
 facts="$W/out/facts.txt"
 failed=0
 fact() { echo "$1" >>"$facts"; }
@@ -20,7 +20,7 @@ need ffmpeg
 for enc in aac libopus alac; do
     ffmpeg -hide_banner -encoders 2>/dev/null | grep -q " $enc " || skip "ffmpeg has no $enc encoder"
 done
-[ "${DPLAYER_BACKEND:-}" = builtin ] || { echo "FAIL codecs: run with DPLAYER_BACKEND=builtin"; exit 1; }
+[ "${DMUSIC_BACKEND:-}" = builtin ] || { echo "FAIL codecs: run with DMUSIC_BACKEND=builtin"; exit 1; }
 
 dir="$W/music/Codec Artist/Codec Album"
 mkdir -p "$dir"
@@ -82,14 +82,14 @@ for n in 1 2 3; do
     [ "$n" = 3 ] || dp next >/dev/null 2>&1
 done
 
-mark=$(logmark "$XDG_STATE_HOME/dplayer/daemon.log")
+mark=$(logmark "$XDG_STATE_HOME/dmusic/daemon.log")
 dp next >/dev/null 2>&1
 has_notice() { ask props .notice notice | grep -q "Skipped tracks that require mpv"; }
 wait_until "the snackbar for the ALAC file" 15 has_notice
 settle "" 200
 shot 04-alac-skipped
 fact "notice: $(ask props .notice notice | tr -d '\n')"
-logsince "$XDG_STATE_HOME/dplayer/daemon.log" "$mark" | grep -q 'requires mpv' || fail "the daemon log has no requires-mpv line"
+logsince "$XDG_STATE_HOME/dmusic/daemon.log" "$mark" | grep -q 'requires mpv' || fail "the daemon log has no requires-mpv line"
 wait_until "the queue to move on to ${titles[5]}" 15 is_playing "${titles[5]}"
 fact "after the skip: $(status | cut -c1-200)"
 dp seek 19 >/dev/null 2>&1

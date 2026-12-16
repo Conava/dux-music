@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/Conava/dux-player/core/internal/keyring"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/keyring"
+	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/duxlabs-dev/dux-go/log"
 )
 

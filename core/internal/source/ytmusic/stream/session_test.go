@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Conava/dux-player/core/internal/source"
-	"github.com/Conava/dux-player/core/internal/source/ytmusic/link"
+	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source/ytmusic/link"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -317,7 +317,7 @@ func TestNothingARunStartedOutlivesIt(t *testing.T) {
 	}
 }
 
-const exitHelper = "DPLAYER_TEST_EXIT_HELPER"
+const exitHelper = "DMUSIC_TEST_EXIT_HELPER"
 
 // The daemon leaves right after it closes its libraries, with a signed run
 // under way. The cookies must be gone by then.

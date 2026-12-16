@@ -6,14 +6,14 @@ import Quickshell
 import Quickshell.Io
 import qs.DCommon.Common as DC
 
-// The socket link to the dplayer daemon: requests and replies on one connection, the event stream on a
+// The socket link to the dmusic daemon: requests and replies on one connection, the event stream on a
 // second one, both redialed with backoff when the daemon goes away.
 Singleton {
     id: root
 
     readonly property var log: Log.scoped("DaemonBridge")
 
-    readonly property string socketPath: Quickshell.env("DPLAYER_SOCKET")
+    readonly property string socketPath: Quickshell.env("DMUSIC_SOCKET")
 
     property bool connected: false
     property bool subscribed: false
@@ -34,7 +34,7 @@ Singleton {
 
     function start() {
         if (socketPath === "") {
-            log.warn("DPLAYER_SOCKET is not set; start the window with `dplayer show`");
+            log.warn("DMUSIC_SOCKET is not set; start the window with `dmusic show`");
             return;
         }
         requestSocket.connected = true;
@@ -50,7 +50,7 @@ Singleton {
             subscribeSocket.connected = linkUp;
             if (!linkUp) {
                 root.log.warn("lost the connection to the daemon");
-                root._failPendingRequests("disconnected from the dplayer daemon", "daemonDisconnected");
+                root._failPendingRequests("disconnected from the dmusic daemon", "daemonDisconnected");
             }
         }
 
@@ -192,7 +192,7 @@ Singleton {
                 delete root.pendingRequests[id];
                 root.log.warn(pending.method, "timed out");
                 pending.done({
-                    "error": "the dplayer daemon didn't answer in time",
+                    "error": "the dmusic daemon didn't answer in time",
                     "code": "daemonTimeout"
                 });
             }
@@ -216,7 +216,7 @@ Singleton {
         };
         if (!connected) {
             done({
-                "error": "not connected to the dplayer daemon",
+                "error": "not connected to the dmusic daemon",
                 "code": "daemonOffline"
             });
             return;

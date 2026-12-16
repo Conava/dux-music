@@ -20,11 +20,11 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-player/core/internal/holdoff"
-	"github.com/Conava/dux-player/core/internal/logtext"
-	"github.com/Conava/dux-player/core/internal/loudness"
-	"github.com/Conava/dux-player/core/internal/player/engine"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/holdoff"
+	"github.com/Conava/dux-music/core/internal/logtext"
+	"github.com/Conava/dux-music/core/internal/loudness"
+	"github.com/Conava/dux-music/core/internal/player/engine"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 const (
@@ -730,7 +730,7 @@ func (p *Player) setBackend(b string) {
 	case b == BackendMPV:
 		log.Infof("using mpv")
 	case p.cfg.Backend == BackendBuiltin:
-		log.Infof("using the built-in player (DPLAYER_BACKEND=builtin)")
+		log.Infof("using the built-in player (DMUSIC_BACKEND=builtin)")
 	default:
 		log.Infof("using the built-in player (mpv is missing or doesn't start)")
 	}

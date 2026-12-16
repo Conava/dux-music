@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-player/core/internal/player/engine"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/player/engine"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // An output that won't open pauses and says so with its own code, instead of

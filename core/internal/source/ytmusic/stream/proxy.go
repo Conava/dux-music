@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 const (

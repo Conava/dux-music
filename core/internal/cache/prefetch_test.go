@@ -13,10 +13,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-player/core/internal/library"
-	"github.com/Conava/dux-player/core/internal/loudness"
-	"github.com/Conava/dux-player/core/internal/player"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/loudness"
+	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 func queueOf(lib, repeat string, ids ...string) player.QueueSnapshot {

@@ -13,7 +13,7 @@ import (
 	"go.senan.xyz/taglib"
 	"golang.org/x/sys/unix"
 
-	"github.com/Conava/dux-player/core/internal/testenv"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // fixture copies a test file into a temp dir with an extra tag and a cover.
@@ -183,7 +183,7 @@ func TestWriterQueue(t *testing.T) {
 	assert.Equal(t, Item{Path: "/a", Mark: Mark{Rating: 3}}, got()[2])
 }
 
-// Only the marks changed in dplayer are written: a rating or love another
+// Only the marks changed in dmusic are written: a rating or love another
 // player wrote stays unless the user cleared that mark here.
 func TestWriteKeepsOtherPlayersMarks(t *testing.T) {
 	other := map[string][]string{keyRating: {"60"}, keyFMPS: {"0.6"}, keyLove: {loved}}

@@ -9,11 +9,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 const (
-	appID  = "io.github.conava.DuxPlayer"
+	appID  = "io.github.conava.DuxMusic"
 	schema = appID + ".Credential"
 )
 
@@ -107,7 +107,7 @@ func (s *Store) Set(libraryID, key, value string) error {
 	if err != nil {
 		return err
 	}
-	label := fmt.Sprintf("Dux Player: library %s (%s)", libraryID, key)
+	label := fmt.Sprintf("Dux Music: library %s (%s)", libraryID, key)
 	if err := b.set(label, attrs(libraryID, key), value); err != nil {
 		return fmt.Errorf("keyring: %w", err)
 	}

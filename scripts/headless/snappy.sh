@@ -23,7 +23,7 @@ fi
 geometry() {
     hyprctl -j clients | python3 -I -c '
 import json, sys
-c = next(c for c in json.load(sys.stdin) if c["title"] == "Dux Player")
+c = next(c for c in json.load(sys.stdin) if c["title"] == "Dux Music")
 print(sys.argv[1] % (*c["at"], *c["size"]))' "$1"
 }
 
@@ -161,8 +161,8 @@ on=$(ask toggleOn "$label")
 if [ "$on" = -1 ]; then
     fail "no switch '$label' in the settings"
 else
-    daemon=$(ls "$XDG_RUNTIME_DIR"/dplayer-*.sock | head -1)
-    daemon=${daemon##*dplayer-}
+    daemon=$(ls "$XDG_RUNTIME_DIR"/dmusic-*.sock | head -1)
+    daemon=${daemon##*dmusic-}
     daemon=${daemon%.sock}
     kill -STOP "$daemon"
     ask press "$label" 0 >/dev/null

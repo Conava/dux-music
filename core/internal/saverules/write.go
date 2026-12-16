@@ -20,8 +20,8 @@ import (
 	"go.senan.xyz/taglib"
 	"golang.org/x/sys/unix"
 
-	"github.com/Conava/dux-player/core/internal/remux"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/remux"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 const (
@@ -258,7 +258,7 @@ func (r *Runner) place(ctx context.Context, ready, folder, format string, parts 
 		return writeFailed(folder, err)
 	}
 	// Hidden and of no known type, so that no music server reads it.
-	tmp, err := os.CreateTemp(dir, ".dplayer-*.part")
+	tmp, err := os.CreateTemp(dir, ".dmusic-*.part")
 	if err != nil {
 		cleanup()
 		return writeFailed(folder, err)

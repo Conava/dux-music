@@ -1,7 +1,7 @@
-BINARY_NAME=dplayer
+BINARY_NAME=dmusic
 # the dev build has no embedded UI; its own name keeps `make install` from ever picking it up
-DEV_NAME=dplayer-dev
-SOURCE_DIR=cmd/dplayer
+DEV_NAME=dmusic-dev
+SOURCE_DIR=cmd/dmusic
 BUILD_DIR=bin
 SHELL_SRC=../quickshell
 EMBED_DIR=internal/shellembed/dist
@@ -22,8 +22,8 @@ BUILD_LDFLAGS=-ldflags='-s -w -X main.Version=$(VERSION) -X main.BuildTime=$(BUI
 
 all: build
 
-# QTRUNTIME=1 builds the quickshell runtime from the dux-qt-runtime submodule and embeds it in dplayer as libdux-qt-runtime.so.0,
-# which `dplayer qs` dlopens. With QTRUNTIME=0, `dplayer qs` dlopens an installed libdux-qt-runtime.so.0 (next to dplayer
+# QTRUNTIME=1 builds the quickshell runtime from the dux-qt-runtime submodule and embeds it in dmusic as libdux-qt-runtime.so.0,
+# which `dmusic qs` dlopens. With QTRUNTIME=0, `dmusic qs` dlopens an installed libdux-qt-runtime.so.0 (next to dmusic
 # or in the system library dirs, e.g. a dux-qt-runtime package). The root Makefile picks the default.
 QTRUNTIME ?= 0
 QTRUNTIME_SRC ?= ../dux-qt-runtime
@@ -63,7 +63,7 @@ sync-shell:
 	@rm -rf $(EMBED_DIR)/scripts $(EMBED_DIR)/tests $(EMBED_DIR)/.claude
 
 # Release build: the UI tree is embedded. `dev` builds without it; run the
-# UI from the source tree with `dplayer show -c ../quickshell`.
+# UI from the source tree with `dmusic show -c ../quickshell`.
 build: sync-shell $(QTRUNTIME_DEP)
 	@mkdir -p $(BUILD_DIR)
 	CGO_ENABLED=0 $(GO) build -tags 'withshell $(QTRUNTIME_TAG)' $(BUILD_LDFLAGS) -o $(BUILD_DIR)/$(BINARY_NAME) ./$(SOURCE_DIR)

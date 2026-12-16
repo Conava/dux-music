@@ -17,12 +17,12 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/duxlabs-dev/dux-go/qtruntime"
 
-	"github.com/Conava/dux-player/core/internal/player"
-	"github.com/Conava/dux-player/core/internal/shellembed"
+	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/shellembed"
 )
 
 const (
-	AppID = "io.github.conava.DuxPlayer"
+	AppID = "io.github.conava.DuxMusic"
 	// Bounds Wait after the UI exits; processes it forks can keep its output
 	// pipes open.
 	waitDelay = 2 * time.Second
@@ -31,7 +31,7 @@ const (
 )
 
 type Config struct {
-	// Socket is the daemon socket the UI connects to (DPLAYER_SOCKET).
+	// Socket is the daemon socket the UI connects to (DMUSIC_SOCKET).
 	Socket     string
 	RuntimeDir string
 	LogPath    string
@@ -55,11 +55,11 @@ func (l *Launcher) Running() bool {
 	return l.proc != nil
 }
 
-// ResolveDir picks the UI tree: an explicit dir, then DPLAYER_SHELL_DIR, then
+// ResolveDir picks the UI tree: an explicit dir, then DMUSIC_SHELL_DIR, then
 // the tree embedded in release builds.
 func (l *Launcher) ResolveDir(dir string) (string, bool, error) {
 	if dir == "" {
-		dir = os.Getenv("DPLAYER_SHELL_DIR")
+		dir = os.Getenv("DMUSIC_SHELL_DIR")
 	}
 	if dir != "" {
 		abs, err := filepath.Abs(dir)
@@ -76,9 +76,9 @@ func (l *Launcher) ResolveDir(dir string) (string, bool, error) {
 		return abs, false, nil
 	}
 	if !shellembed.Available() {
-		return "", false, errors.New("this dplayer build has no embedded UI; pass -c <quickshell dir> or set DPLAYER_SHELL_DIR")
+		return "", false, errors.New("this dmusic build has no embedded UI; pass -c <quickshell dir> or set DMUSIC_SHELL_DIR")
 	}
-	base := filepath.Join(l.cfg.RuntimeDir, "dplayer-shell")
+	base := filepath.Join(l.cfg.RuntimeDir, "dmusic-shell")
 	extracted, err := shellembed.Extract(base)
 	if err != nil {
 		return "", false, fmt.Errorf("extract embedded UI: %w", err)
@@ -89,7 +89,7 @@ func (l *Launcher) ResolveDir(dir string) (string, bool, error) {
 
 // Start launches the UI unless one is running; it reports whether it started
 // one. dir comes from a client and runs as code, so a release build only
-// takes the tree it was started with (DPLAYER_SHELL_DIR); a dev build, which
+// takes the tree it was started with (DMUSIC_SHELL_DIR); a dev build, which
 // has no UI of its own, takes any.
 func (l *Launcher) Start(dir string) (bool, error) {
 	l.mu.Lock()
@@ -104,8 +104,8 @@ func (l *Launcher) Start(dir string) (bool, error) {
 		l.starting = false
 		l.mu.Unlock()
 	}()
-	if env := os.Getenv("DPLAYER_SHELL_DIR"); dir != "" && shellembed.Available() && filepath.Clean(dir) != filepath.Clean(env) {
-		return false, errors.New("the running daemon opens only its own UI; quit it (dplayer quit) and start it with -c to use another")
+	if env := os.Getenv("DMUSIC_SHELL_DIR"); dir != "" && shellembed.Available() && filepath.Clean(dir) != filepath.Clean(env) {
+		return false, errors.New("the running daemon opens only its own UI; quit it (dmusic quit) and start it with -c to use another")
 	}
 	dir, embedded, err := l.ResolveDir(dir)
 	if err != nil {
@@ -244,7 +244,7 @@ func (l *Launcher) Stop() {
 // uiEnv mirrors what dux-go shellapp gives its UI. exec keeps the last
 // duplicate key, so these override the inherited environment.
 func uiEnv(env []string, socket string, embedded bool) []string {
-	env = append(env, "DPLAYER_SOCKET="+socket, "QS_APP_ID="+AppID)
+	env = append(env, "DMUSIC_SOCKET="+socket, "QS_APP_ID="+AppID)
 	if os.Getenv("QT_QPA_PLATFORMTHEME") == "" {
 		env = append(env, "QT_QPA_PLATFORMTHEME=gtk3")
 	}
@@ -256,8 +256,8 @@ func uiEnv(env []string, socket string, embedded bool) []string {
 	}
 	// The extracted tree is read-only and never changes; a dev tree reloads
 	// on save.
-	if embedded && os.Getenv("DPLAYER_DISABLE_HOT_RELOAD") == "" {
-		env = append(env, "DPLAYER_DISABLE_HOT_RELOAD=1")
+	if embedded && os.Getenv("DMUSIC_DISABLE_HOT_RELOAD") == "" {
+		env = append(env, "DMUSIC_DISABLE_HOT_RELOAD=1")
 	}
 	return env
 }

@@ -25,8 +25,8 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-player/core/internal/source"
-	"github.com/Conava/dux-player/core/internal/source/ytmusic/link"
+	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source/ytmusic/link"
 )
 
 // Prefer is the codec a caller would like; the other one is used when the

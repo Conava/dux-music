@@ -48,7 +48,7 @@ func TestLayoutFollowsPlayState(t *testing.T) {
 	m := menuMethods{tr}
 	_, root, err := m.GetLayout(0, -1, nil)
 	require.Nil(t, err)
-	assert.Equal(t, []string{"Open Dux Player", "Play", "Next", "Previous", "--", "Quit Dux Player"}, labels(root))
+	assert.Equal(t, []string{"Open Dux Music", "Play", "Next", "Previous", "--", "Quit Dux Music"}, labels(root))
 
 	tr.playing = true
 	_, root, _ = m.GetLayout(0, -1, nil)

@@ -88,12 +88,12 @@ pick_option() {
         fail "settings row '$1' shows"
         return
     }
-    wclick ${point% *} ${point#* } "Dux Player Settings"
+    wclick ${point% *} ${point#* } "Dux Music Settings"
     settle 0.8 150
     expect "clicking '$1' sets $2" "$(ask prefValue "$2")" "$3"
     ui pref "$2" "$4"
     settle 0.8 150
-    wclick ${point% *} ${point#* } "Dux Player Settings"
+    wclick ${point% *} ${point#* } "Dux Music Settings"
     settle 0.8 150
     expect "clicking '$1' again after $2 changed" "$(ask prefValue "$2")" "$3"
 }

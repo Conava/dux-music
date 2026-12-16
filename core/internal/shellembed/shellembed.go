@@ -1,6 +1,6 @@
 // Package shellembed carries the quickshell UI inside the binary and extracts
 // it at runtime, since quickshell needs a real path. Customize through -c or
-// DPLAYER_SHELL_DIR, not by editing the extraction.
+// DMUSIC_SHELL_DIR, not by editing the extraction.
 package shellembed
 
 import (

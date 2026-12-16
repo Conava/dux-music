@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-player/core/internal/source"
-	"github.com/Conava/dux-player/core/internal/source/jellyfin"
-	"github.com/Conava/dux-player/core/internal/source/subsonic"
+	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source/jellyfin"
+	"github.com/Conava/dux-music/core/internal/source/subsonic"
 )
 
 type secretsMap map[string]string

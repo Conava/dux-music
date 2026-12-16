@@ -18,15 +18,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-player/core/internal/player"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
-// The test binary doubles as a fake cast-helper: with DPLAYER_FAKE_CAST
+// The test binary doubles as a fake cast-helper: with DMUSIC_FAKE_CAST
 // set it speaks the protocol on stdin/stdout and logs each command to that
-// file. DPLAYER_FAKE_CAST_PROTOCOL sets what check reports.
+// file. DMUSIC_FAKE_CAST_PROTOCOL sets what check reports.
 func TestMain(m *testing.M) {
-	if log := os.Getenv("DPLAYER_FAKE_CAST"); log != "" {
+	if log := os.Getenv("DMUSIC_FAKE_CAST"); log != "" {
 		fakeHelper(log)
 		return
 	}
@@ -50,14 +50,14 @@ func fakeHelper(logPath string) {
 		switch cmd["cmd"] {
 		case "check":
 			proto := 3
-			fmt.Sscan(os.Getenv("DPLAYER_FAKE_CAST_PROTOCOL"), &proto)
+			fmt.Sscan(os.Getenv("DMUSIC_FAKE_CAST_PROTOCOL"), &proto)
 			_ = out.Encode(map[string]any{"event": "check", "protocol": proto, "version": "0.1.0"})
 		case "discover":
 			state(nil)
 		case "queue":
 			state(map[string]any{"kind": "media", "device": cmd["device"], "phase": "casting", "playerState": "PLAYING",
 				"position": 3, "positionAt": time.Now().UnixMilli(), "duration": 200, "index": 1, "volume": 0.5, "canVolume": true,
-				"owner": map[string]any{"id": "dplayer", "name": "Dux Player"}})
+				"owner": map[string]any{"id": "dmusic", "name": "Dux Music"}})
 		case "stop":
 			state(nil)
 		}
@@ -145,8 +145,8 @@ func (fakeLibs) Stream(_ context.Context, ref source.Ref) (player.Stream, error)
 
 func newBridge(t *testing.T, protocol string) (*Bridge, *fakePlayer, func() []map[string]any) {
 	logPath := t.TempDir() + "/commands"
-	t.Setenv("DPLAYER_FAKE_CAST", logPath)
-	t.Setenv("DPLAYER_FAKE_CAST_PROTOCOL", protocol)
+	t.Setenv("DMUSIC_FAKE_CAST", logPath)
+	t.Setenv("DMUSIC_FAKE_CAST_PROTOCOL", protocol)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	pl := &fakePlayer{items: []player.Item{
@@ -179,7 +179,7 @@ func TestCastPlaysTheQueueAndFollowsTheSession(t *testing.T) {
 	require.Eventually(t, func() bool { u, _ := pl.seen(); return len(u) > 0 && u[len(u)-1] == 8 }, 5*time.Second, 10*time.Millisecond)
 	cmds := commands()
 	require.GreaterOrEqual(t, len(cmds), 3)
-	assert.Equal(t, map[string]any{"cmd": "hello", "client": "dplayer", "name": "Dux Player"}, cmds[0])
+	assert.Equal(t, map[string]any{"cmd": "hello", "client": "dmusic", "name": "Dux Music"}, cmds[0])
 	assert.Equal(t, "check", cmds[1]["cmd"])
 	q := cmds[2]
 	assert.Equal(t, "queue", q["cmd"])

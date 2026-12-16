@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // States of an Item and a Track. They are part of the IPC protocol.

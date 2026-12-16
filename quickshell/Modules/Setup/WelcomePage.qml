@@ -185,7 +185,7 @@ FocusScope {
             readonly property real progress: root.motion ? raw : 1
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
-            text: I18n.tr("Welcome to Dux Player", "setup welcome page heading")
+            text: I18n.tr("Welcome to Dux Music", "setup welcome page heading")
             font.pixelSize: Theme.fontSizeXXLarge
             font.weight: Font.Medium
             color: Theme.surfaceText

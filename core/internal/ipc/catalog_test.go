@@ -17,8 +17,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-player/core/internal/library"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // syncServer lists one track and turns unreachable when down is set.
@@ -81,7 +81,7 @@ func (s *syncServer) err() error {
 // after a test ends, and a late write would fail the temp dir's removal.
 func dbPath(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "dplayer-ipc-")
+	dir, err := os.MkdirTemp("", "dmusic-ipc-")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	return filepath.Join(dir, "library.db")

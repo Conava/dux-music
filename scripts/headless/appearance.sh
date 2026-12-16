@@ -19,7 +19,7 @@ expect() { # NAME ACTUAL WANTED
 differs() { # NAME A B
     if [ "$2" != "$3" ]; then fact "ok   $1: $2 -> $3"; else fail "$1: still $2"; fi
 }
-S="Dux Player Settings"
+S="Dux Music Settings"
 is_color() { [ "$(ask themeColor "$1" | tr -d '\n')" = "$2" ]; }
 # a color whose red channel stands out from its green, as the red cover's does
 red_over_green() { local c=$1; [ $((16#${c:1:2})) -gt $((16#${c:3:2} + 40)) ]; }
@@ -86,7 +86,7 @@ settings_shot swatch-tab
 look dark m3e
 ui settings appearance
 settle 2
-sw='window="title:^(Dux Player Settings)$"'
+sw='window="title:^(Dux Music Settings)$"'
 surface() { ask themeColor floatingWindowSurface; }
 dark=$(surface)
 read -r lx ly < <(ask settingsPoint Light 0)
@@ -242,7 +242,7 @@ wtype -k Escape
 settle 1
 
 # A retired color preset saved by an older version becomes Dux on the next start; the file's other keys stay
-UI_FILE="$XDG_CONFIG_HOME/dplayer/ui-settings.json"
+UI_FILE="$XDG_CONFIG_HOME/dmusic/ui-settings.json"
 qs kill -p "$W/tree" >/dev/null
 wait_until "the window to quit" 20 not_ask route
 python3 -I - "$UI_FILE" <<'P'

@@ -7,7 +7,7 @@
 # A gate lock serializes takers: a session waits for a slot while holding the gate, so an "alone" run collecting all
 # slots can't deadlock against another one holding some.
 take_slots() {
-    local dir="${XDG_RUNTIME_DIR:-/tmp}/dplayer-headless" max=${JOBS_MAX:-4} want=1 got=0 i fd slot waited=
+    local dir="${XDG_RUNTIME_DIR:-/tmp}/dmusic-headless" max=${JOBS_MAX:-4} want=1 got=0 i fd slot waited=
     case $max in '' | *[!0-9]* | 0) max=4 ;; esac
     mkdir -p "$dir" || return 0
     grep -q '^# headless-alone' "$1" && want=$max

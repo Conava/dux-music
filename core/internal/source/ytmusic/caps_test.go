@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-player/core/internal/library"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 func TestABuiltSourceListsEveryCapabilityOfItsParts(t *testing.T) {
@@ -54,7 +54,7 @@ func TestTheManagerListsTheKindAndItsSignInSpec(t *testing.T) {
 
 func TestAnExpiredSessionReachesTheManagerAsSignInExpired(t *testing.T) {
 	srv := newCoreServer(t)
-	t.Setenv("DPLAYER_YTMUSIC_BASE", srv.URL)
+	t.Setenv("DMUSIC_YTMUSIC_BASE", srv.URL)
 	store, err := library.Open(t.Context(), filepath.Join(t.TempDir(), "library.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = store.Close() })

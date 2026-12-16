@@ -12,11 +12,11 @@ fail() {
 origin() {
     hyprctl -j clients | python3 -I -c '
 import json, sys
-c = next(c for c in json.load(sys.stdin) if c["title"] == "'"${WT:-Dux Player}"'")
+c = next(c for c in json.load(sys.stdin) if c["title"] == "'"${WT:-Dux Music}"'")
 print(c["at"][0], c["at"][1], c["size"][0])'
 }
 
-L="$XDG_STATE_HOME/dplayer/ui.log"
+L="$XDG_STATE_HOME/dmusic/ui.log"
 # The protocol log shows the move request and the hand cursors (set_shape 16 grab, 17 grabbing); the nested
 # compositor may not act on the request from a virtual pointer, so the window's own position isn't evidence.
 dp quit >/dev/null 2>&1
@@ -126,14 +126,14 @@ ui settings general
 settle 2
 shot titlebars-settings-general
 # the settings window has the same handle, and a close button in its sidebar instead of the header
-WT="Dux Player Settings"
+WT="Dux Music Settings"
 read -r cx cy cw ch _ <<<"$(ask rect settingsClose)"
 if [ -n "$cx" ]; then
     read -r wx wy _ <<<"$(origin)"
     fact "close button at $cx $cy $cw $ch, window at $wx $wy"
     click $((wx + cx + cw / 2)) $((wy + cy + ch / 2))
     settle 1
-    expect "title bars off: the close button closes the settings window" "$(hyprctl -j clients | grep -c '"title": "Dux Player Settings"')" 0
+    expect "title bars off: the close button closes the settings window" "$(hyprctl -j clients | grep -c '"title": "Dux Music Settings"')" 0
 else
     fail "title bars off: no close button in the settings sidebar"
 fi

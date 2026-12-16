@@ -1,11 +1,11 @@
-# Dux Player
+# Dux Music
 
-Dux Player is a music player for Linux with the look and feel of [Dux Shell](https://github.com/duxlabs-dev/dux-shell). 
+Dux Music is a music player for Linux with the look and feel of [Dux Shell](https://github.com/duxlabs-dev/dux-shell). 
 It brings the music on your disk, on your Navidrome, Subsonic or Jellyfin server and in your YouTube Music account together in one place, so a single playlist can hold tracks from all of them.
 Playback runs in a background daemon: close the window and the music keeps going, under the control of MPRIS, the tray icon or a keybind.
 Inside Dux Shell it takes the shell's colors, corners and motion to feel right at home, but works on any other desktop too!
 
-> **Status:** 0.1.0 beta. Expect rough edges, and please [report them](https://github.com/Conava/dux-player/issues).
+> **Status:** 0.1.0 beta. Expect rough edges, and please [report them](https://github.com/Conava/dux-music/issues).
 
 - Local folders, Subsonic and Jellyfin servers and YouTube Music all in one application. And in one playlist if you like.
 - Server libraries that work offline: the catalog stays on the device, and Keep on this device (by hand or by rule) keeps copies of tracks, albums, playlists and artists available
@@ -13,7 +13,7 @@ Inside Dux Shell it takes the shell's colors, corners and motion to feel right a
 - Synced lyrics for every song
 - Lots of customization options to play your music your way
 - Gapless playback, crossfade, volume normalization and an equalizer
-- A `dplayer` command for every action, so keybinds work with no window open
+- A `dmusic` command for every action, so keybinds work with no window open
 - Casting to a Chromecast, scrobbling to ListenBrainz and Last.fm, and play statistics
 
 See the [full feature list](docs/FEATURES.md) for details, the keyboard shortcuts and the text template syntax.
@@ -39,51 +39,51 @@ See the [full feature list](docs/FEATURES.md) for details, the keyboard shortcut
 
 ## Installation
 
-On Arch Linux, install one of the AUR packages with an AUR helper, for example `yay -S dux-player`:
+On Arch Linux, install one of the AUR packages with an AUR helper, for example `yay -S dux-music`:
 
 | Package | |
 |---|---|
-| `dux-player` | Builds the latest release |
-| `dux-player-bin` | The latest release, prebuilt |
-| `dux-player-git` | Builds the latest `master` |
+| `dux-music` | Builds the latest release |
+| `dux-music-bin` | The latest release, prebuilt |
+| `dux-music-git` | Builds the latest `master` |
 
 From source, with Go 1.27 and dux-qt-runtime installed:
 
 ```sh
-git clone --recursive https://github.com/Conava/dux-player
-cd dux-player
+git clone --recursive https://github.com/Conava/dux-music
+cd dux-music
 make build
 make install PREFIX=~/.local    # or `sudo make install` for /usr/local
 ```
 
 `make run` starts the player from the checkout with hot reload, and `make help` lists every target. A clone without `--recursive` needs `git submodule update --init`.
 
-Where dux-qt-runtime isn't installed, `make build` builds it from its submodule and embeds it in `dplayer`, which needs CMake, Ninja and its [build dependencies](https://github.com/duxlabs-dev/dux-qt-runtime/blob/master/BUILD.md#dependencies). `QTRUNTIME=0` or `QTRUNTIME=1` forces either way. `make run-setup` starts with no libraries, so the first-run setup opens. A server or YouTube Music account added there keeps its secret in the real keyring.
+Where dux-qt-runtime isn't installed, `make build` builds it from its submodule and embeds it in `dmusic`, which needs CMake, Ninja and its [build dependencies](https://github.com/duxlabs-dev/dux-qt-runtime/blob/master/BUILD.md#dependencies). `QTRUNTIME=0` or `QTRUNTIME=1` forces either way. `make run-setup` starts with no libraries, so the first-run setup opens. A server or YouTube Music account added there keeps its secret in the real keyring.
 
 ## Running
 
-`dplayer` opens the window. Every other command talks to the running player and starts it hidden when it isn't running:
+`dmusic` opens the window. Every other command talks to the running player and starts it hidden when it isn't running:
 
 ```sh
-dplayer toggle             # play or pause
-dplayer next
-dplayer volume +5
-dplayer shuffle favorites
-dplayer sleep 30           # stop in 30 minutes
-dplayer quit               # stop playback and the player
+dmusic toggle             # play or pause
+dmusic next
+dmusic volume +5
+dmusic shuffle favorites
+dmusic sleep 30           # stop in 30 minutes
+dmusic quit               # stop playback and the player
 ```
 
 That makes compositor keybinds one line each, in Hyprland for example:
 
 ```ini
-bind = SUPER, P, exec, dplayer toggle
-bind = SUPER, bracketright, exec, dplayer next
-bind = SUPER, bracketleft, exec, dplayer previous
+bind = SUPER, P, exec, dmusic toggle
+bind = SUPER, bracketright, exec, dmusic next
+bind = SUPER, bracketleft, exec, dmusic previous
 ```
 
-`dplayer --help` lists every command. The shell's media controls and playerctl reach the player over MPRIS, and `dplayer watch` feeds status bars (a [waybar example](docs/FEATURES.md#scripts-and-status-bars)).
+`dmusic --help` lists every command. The shell's media controls and playerctl reach the player over MPRIS, and `dmusic watch` feeds status bars (a [waybar example](docs/FEATURES.md#scripts-and-status-bars)).
 
-The daemon logs to `~/.local/state/dplayer/daemon.log` and the window to `ui.log` beside it. To watch the log live, run `dplayer quit`, then `dplayer daemon` in a terminal, and open the window.
+The daemon logs to `~/.local/state/dmusic/daemon.log` and the window to `ui.log` beside it. To watch the log live, run `dmusic quit`, then `dmusic daemon` in a terminal, and open the window.
 
 ## Requirements
 
@@ -96,7 +96,7 @@ The first-run setup and Settings > About list the optional programs that are ins
 
 ## Privacy and online services
 
-Dux Player only contacts the servers you add, apart from the features below. Each of them can be turned off in Settings.
+Dux Music only contacts the servers you add, apart from the features below. Each of them can be turned off in Settings.
 
 - **Artist information:** artist names go to MusicBrainz, Wikidata, Wikipedia and Last.fm (with the app's built-in API key or your own), and to fanart.tv once you add your own API key. Biographies from Wikipedia are available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - **Lyrics** (on by default): title, artist and length of the playing track, of the next track while lyrics are open, and of downloaded tracks go to the enabled lyrics providers. With lyrics off in Settings > Lyrics, no provider is contacted. Matching lyrics timing to the audio runs on this device and sends nothing.
@@ -111,9 +111,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License and credits
 
-MIT, see [LICENSE](LICENSE). `make install` puts the license text of every dependency in `share/licenses/dux-player/THIRD_PARTY_LICENSES`.
+MIT, see [LICENSE](LICENSE). `make install` puts the license text of every dependency in `share/licenses/dux-music/THIRD_PARTY_LICENSES`.
 
-- UI runtime: [dux-qt-runtime](https://github.com/duxlabs-dev/dux-qt-runtime) (LGPL-3.0-only), a build of [Quickshell](https://quickshell.org), embedded in `dplayer` when `make` builds it
+- UI runtime: [dux-qt-runtime](https://github.com/duxlabs-dev/dux-qt-runtime) (LGPL-3.0-only), a build of [Quickshell](https://quickshell.org), embedded in `dmusic` when `make` builds it
 - Tag reading and writing: [TagLib](https://taglib.org) (LGPL-2.1) through [go-taglib](https://github.com/sentriz/go-taglib)
 - Built-in player: [flac](https://github.com/mewkiz/flac) (public domain), [go-mp3](https://github.com/hajimehoshi/go-mp3) (Apache-2.0), [oggvorbis](https://github.com/jfreymuth/oggvorbis) (MIT), [gopus](https://github.com/thesyncim/gopus) (BSD-3-Clause), [aac](https://github.com/gen2brain/aac) (MIT, copyright gen2brain and Karpelès Lab Inc.) and [pulse](https://github.com/jfreymuth/pulse) (MIT)
 - YouTube Music client: follows the approach of [Prune](https://github.com/bbedward/prune) (MIT) for the private web interface and for resolving streams without a browser. Its notice is in `assets/LICENSE.prune`.

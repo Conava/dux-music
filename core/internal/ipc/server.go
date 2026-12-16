@@ -21,11 +21,11 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/duxlabs-dev/dux-go/paths"
 
-	"github.com/Conava/dux-player/core/internal/library"
-	"github.com/Conava/dux-player/core/internal/pendingmarks"
-	"github.com/Conava/dux-player/core/internal/player"
-	"github.com/Conava/dux-player/core/internal/settings"
-	"github.com/Conava/dux-player/core/internal/window"
+	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/pendingmarks"
+	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/settings"
+	"github.com/Conava/dux-music/core/internal/window"
 )
 
 // Deps are the daemon's core services, shared by the features registered in

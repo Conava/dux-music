@@ -17,9 +17,9 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-player/core/internal/logtext"
-	"github.com/Conava/dux-player/core/internal/player"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/logtext"
+	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 const (
@@ -29,8 +29,8 @@ const (
 	// subscribes to it, so the UI subscribes while its device list shows.
 	TopicDevices = "castDevices"
 
-	clientID   = "dplayer"
-	clientName = "Dux Player"
+	clientID   = "dmusic"
+	clientName = "Dux Music"
 	// minProtocol has edit: queue changes reach a playing cast at once.
 	minProtocol = 3
 
@@ -50,7 +50,7 @@ const (
 
 var (
 	ErrNotInstalled = errors.New("cast-helper is not installed")
-	ErrUpdate       = errors.New("cast-helper is too old for Dux Player; update cast-helper")
+	ErrUpdate       = errors.New("cast-helper is too old for Dux Music; update cast-helper")
 )
 
 // errInsecure is ErrorInfo code insecureServer: a server track's stream URL

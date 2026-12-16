@@ -235,7 +235,7 @@ DListItem {
                     radius: Theme.fullRadius(width, height)
                     color: Theme.secondaryContainer
                     Drag.active: true
-                    Drag.keys: ["dplayer/tracks"]
+                    Drag.keys: ["dmusic/tracks"]
                     Drag.hotSpot.x: 0
                     Drag.hotSpot.y: 0
 

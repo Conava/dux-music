@@ -13,6 +13,6 @@ func TestFindHelperHonorsCastOff(t *testing.T) {
 	assert.NoError(t, os.WriteFile(filepath.Join(dir, "cast-helper"), []byte("#!/bin/sh\n"), 0o755))
 	t.Setenv("PATH", dir)
 	assert.NotEmpty(t, FindHelper())
-	t.Setenv("DPLAYER_CAST", "off")
+	t.Setenv("DMUSIC_CAST", "off")
 	assert.Empty(t, FindHelper())
 }

@@ -2,7 +2,7 @@
 # window in fullscreen with a reserved top area: the compositor's xdg_popup.configure says where it really went.
 # A right click that moves a little only opens the menu, and real keys drive an open menu, however it was opened.
 failed=0
-L="$XDG_STATE_HOME/dplayer/ui.log"
+L="$XDG_STATE_HOME/dmusic/ui.log"
 art="150,180 176x176"
 expect() {
     if [ "$2" = "$3" ]; then
@@ -248,7 +248,7 @@ PanelWindow {
     exclusiveZone: 48
 }
 Q
-DPLAYER_LOG_LEVEL=warn dplayer-dev qs -p "$W/bar.qml" >"$W/out/bar.log" 2>&1 &
+DMUSIC_LOG_LEVEL=warn dmusic-dev qs -p "$W/bar.qml" >"$W/out/bar.log" 2>&1 &
 bar=$!
 sleep 3
 hyprctl eval 'hl.dispatch(hl.dsp.window.fullscreen({mode="fullscreen"}))' >/dev/null

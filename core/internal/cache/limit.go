@@ -11,12 +11,12 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-player/core/internal/atomicfile"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // The size limit and the local playlists kept on this device live in
-// $XDG_CONFIG_HOME/dplayer/cache.json, so clearing the cache directory
+// $XDG_CONFIG_HOME/dmusic/cache.json, so clearing the cache directory
 // doesn't reset them. Keys this version doesn't know are kept when it is
 // rewritten.
 

@@ -20,7 +20,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 const (
@@ -148,7 +148,7 @@ func TestSignInIsKeptAndRenewedOnce(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "tok1", secrets["jf/token"], "the token goes to the keyring")
 	auth := f.last("/Users/" + userID + "/Items/" + albumID).auth
-	for _, part := range []string{`MediaBrowser Client="Dux Player"`, `DeviceId="dplayer-jf"`, `Version="1.2.3"`, `Token="tok1"`} {
+	for _, part := range []string{`MediaBrowser Client="Dux Music"`, `DeviceId="dmusic-jf"`, `Version="1.2.3"`, `Token="tok1"`} {
 		assert.Contains(t, auth, part)
 	}
 

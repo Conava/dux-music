@@ -9,7 +9,7 @@
 # queues for a slot), so a second sweep waits instead of loading the first. HEADLESS_PROFILE=1 prints where each run's
 # seconds went.
 # Each run is its own session: private runtime dir, D-Bus, compositors, helper build and output. The only thing
-# runs share is the dplayer-dev binary, which the make target builds once before the first starts.
+# runs share is the dmusic-dev binary, which the make target builds once before the first starts.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -33,14 +33,14 @@ download|SERVER=1|^scripts/headless/transfer\.sh$|^quickshell/Modules/(KeepButto
 library|SERVER=1|^quickshell/Modules/Settings/(LibrariesSettings|LibraryPage|LibraryDialog|LibraryServerDialog|ServerSignIn)\.qml$|^quickshell/Services/FilesService\.qml$|^core/internal/library/manager\.go$|^core/internal/source/conflicts\.go$
 addserver|SERVER=1|^quickshell/Modules/Settings/(LibraryDialog|ServerSignIn)\.qml$|^core/internal/source/(jellyfin|subsonic)/|^core/internal/library/manager\.go$|^core/internal/source/conflicts\.go$
 ytmusic|YTM=1|^core/internal/source/ytmusic/|^core/internal/(browsersession|saverules|remux)/|^quickshell/Modules/(SearchPage|TileRow|ExplorePage|AlbumPage|ArtistPage|PlaylistPage|TrackMenu|MediaMenu|MediaTile|Shelf|AddShelfSheet)\.qml$|^quickshell/Modules/Settings/(SessionSignIn|LibraryDialog|PagesOffer|DownloadsSettings|SaveRuleDialog)\.qml$|^quickshell/Services/(OnlineCatalog|Playlist|Save)Service\.qml$|^dux-qml-common$|^scripts/headless/transfer\.sh$|^quickshell/Modules/(KeepButton|SaveActions|MediaMenu|TrackMenu)\.qml$|^quickshell/Services/Transfer(Service\.qml|Watch\.qml|\.js)$|^quickshell/Services/SaveService\.qml$
-setup|YTM=1|^quickshell/Modules/Setup/|^quickshell/Modules/(Router|MainWindow)\.qml$|^quickshell/Common/(Setup|Layouts)\.js$|^quickshell/Common/UiConfig\.qml$|^quickshell/Modules/Settings/(LibraryDialog|LibraryKindCards|PagesOffer|ServiceTag|ComponentRow|SeedSwatches|ThemeCards|CoverColorRow)\.qml$|^quickshell/Services/FilesService\.qml$|^quickshell/Widgets/(DStepper|DInstanceRow)\.qml$|^core/cmd/dplayer/register_system\.go$
+setup|YTM=1|^quickshell/Modules/Setup/|^quickshell/Modules/(Router|MainWindow)\.qml$|^quickshell/Common/(Setup|Layouts)\.js$|^quickshell/Common/UiConfig\.qml$|^quickshell/Modules/Settings/(LibraryDialog|LibraryKindCards|PagesOffer|ServiceTag|ComponentRow|SeedSwatches|ThemeCards|CoverColorRow)\.qml$|^quickshell/Services/FilesService\.qml$|^quickshell/Widgets/(DStepper|DInstanceRow)\.qml$|^core/cmd/dmusic/register_system\.go$
 ytmsetup|YTM=1|^quickshell/Modules/(HomePage|ServiceSetupCard|Shelf|ShelfHeader)\.qml$|^quickshell/Modules/Settings/(LibraryDialog|SessionSignIn|PagesOffer)\.qml$|^quickshell/Services/OnlineCatalogService\.qml$|^dux-qml-common$|^core/internal/browsersession/|^core/internal/ipc/signin\.go$
 ytmpages|YTM=1|^quickshell/Modules/(ServiceShelfPage|Shelf|BrowsePage|ShelfHeader|HomePage|CatalogSearchPage|ArtistPage|ArtistSongsPage|ArtistReleasesPage|ArtistSortButton|SeeAllTile|LibraryHomePage|FavoriteButton|AlbumPage|PlaylistPage|MainWindow|Router)\.qml$|^quickshell/Modules/Settings/(LibraryPage|LibrariesSettings)\.qml$|^quickshell/Common/UiConfig\.qml$|^quickshell/Services/((OnlineCatalog|Catalog|Playlist)Service\.qml|Catalog\.js)$|^core/internal/source/ytmusic/|^core/internal/ipc/catalog\.go$|^quickshell/(Modules/(MediaArt|MediaTile|MediaRow)|Common/Phrases)\.qml$
 ytmanon|YTM=1|^core/internal/source/ytmusic/|^core/internal/library/(manager|options|favorites|catalog)\.go$|^core/internal/ipc/(library|signin)\.go$|^core/internal/(cache/(rules|state)\.go$|saverules/|transfer/)|^core/internal/source/items\.go$|^quickshell/Modules/(HomePage|BrowsePage|Shelf|ServiceSetupCard|ArtistPage|AlbumPage|Router)\.qml$|^quickshell/Modules/Settings/(SessionSignIn|LibraryDialog|LibraryPage|LibrariesSettings|LibraryServerDialog|PagesOffer)\.qml$|^quickshell/Modules/Setup/PagesStep\.qml$|^quickshell/Services/Catalog(Service\.qml|\.js)$|^scripts/headless/transfer\.sh$|^quickshell/Modules/(KeepButton|SaveActions|MediaMenu|TrackMenu)\.qml$|^quickshell/Services/Transfer(Service\.qml|Watch\.qml|\.js)$|^quickshell/Services/SaveService\.qml$
 pick|YTM=1|^quickshell/Services/(PlayerService|OnlineCatalogService|PickGate)\.(qml|js)$|^quickshell/Modules/(MediaTile|FavoriteButton)\.qml$|^core/internal/player/(player|refs|queue)\.go$|^scripts/headless/fakeytmusic\.py$
 ytmusicdata|YTM=1|^core/internal/source/(source\.go$|ytmusic/)|^core/internal/library/(options|favorites|catalog|catalog_store)\.go$|^core/internal/ipc/(catalog|library)\.go$|^core/internal/cache/rules\.go$|^core/internal/saverules/scope\.go$
-builtin|DPLAYER_BACKEND=builtin|^core/internal/player/|^quickshell/Services/OutputService\.qml$|^quickshell/Modules/(Snackbar|DeviceButton|DeviceList|DevicePickerDialog)\.qml$|^quickshell/Modules/Settings/DevicesSettings\.qml$
-codecs|DPLAYER_BACKEND=builtin|^core/internal/player/engine/|^core/internal/container/|^core/internal/source/local/(tags|container|details)\.go$
+builtin|DMUSIC_BACKEND=builtin|^core/internal/player/|^quickshell/Services/OutputService\.qml$|^quickshell/Modules/(Snackbar|DeviceButton|DeviceList|DevicePickerDialog)\.qml$|^quickshell/Modules/Settings/DevicesSettings\.qml$
+codecs|DMUSIC_BACKEND=builtin|^core/internal/player/engine/|^core/internal/container/|^core/internal/source/local/(tags|container|details)\.go$
 typing||^quickshell/Modules/(PageHeader|SearchBox|ScopedSearch|TrackList|BrowsePage|SearchPage)\.qml$|^quickshell/Common/RowModel\.qml$
 corners||^quickshell/Modules/Settings/|^quickshell/scripts/settings_index\.py$
 cursors||^quickshell/Modules/(MainWindow|Snackbar|SelectionBar|EscapeLayer|FloatingPlayer|FloatingFill|NowPlayingSide)\.qml$|^quickshell/Widgets/DArtShape\.qml$
@@ -55,7 +55,7 @@ lyrics||^quickshell/Modules/Lyrics[A-Za-z]*\.qml$|^quickshell/Services/LyricsCon
 pressplay||^quickshell/Modules/NowPlaying[A-Za-z]*\.qml$|^quickshell/Common/(Theme|PlayerMetrics)\.qml$|^quickshell/Widgets/D(Button|IconButton|ActionButton|Fab|ListItem|PressFeedback)\.qml$|^dux-qml-common$
 reorder||^quickshell/Modules/Settings/PagesSettings\.qml$|^quickshell/Widgets/D(InstanceRow|ListItem|PressFeedback)\.qml$|^dux-qml-common$
 slimdown||^quickshell/Common/(SettingsData|StyleSource)\.qml$|^quickshell/Common/Layouts\.js$|^quickshell/Modules/(Router|Snackbar)\.qml$|^core/internal/settings/
-smoke||^core/internal/window/window\.go$|^core/cmd/dplayer/qs\.go$|^core/internal/qtruntimeembed/|^core/Makefile$|^dux-qt-runtime$
+smoke||^core/internal/window/window\.go$|^core/cmd/dmusic/qs\.go$|^core/internal/qtruntimeembed/|^core/Makefile$|^dux-qt-runtime$
 '
 # the scenarios with a "# headless-alone" line measure frame gaps and click timing, which a loaded machine fails: they
 # run first, one at a time (run.sh also gives them every machine-wide session slot)

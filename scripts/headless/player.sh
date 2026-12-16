@@ -40,7 +40,7 @@ cap() {
     local x y w h
     read -r x y w h < <(hyprctl -j clients | python3 -I -c '
 import json, sys
-c = next(c for c in json.load(sys.stdin) if c["title"] == "Dux Player")
+c = next(c for c in json.load(sys.stdin) if c["title"] == "Dux Music")
 print(*c["at"], *c["size"])')
     grim -g "$x,$y ${w}x$h" "$W/out/$1.png"
 }

@@ -7,7 +7,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/ipc/params"
 
-	"github.com/Conava/dux-player/core/internal/ipc"
+	"github.com/Conava/dux-music/core/internal/ipc"
 )
 
 // Register adds the devices.* methods; svc is nil outside the daemon.

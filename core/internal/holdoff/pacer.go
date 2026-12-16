@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // Pause is the least time between two downloads from one service, so that a

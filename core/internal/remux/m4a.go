@@ -10,7 +10,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Conava/dux-player/core/internal/container/mp4"
+	"github.com/Conava/dux-music/core/internal/container/mp4"
 )
 
 // ErrNotAAC is returned when the fragmented MP4 holds another codec.

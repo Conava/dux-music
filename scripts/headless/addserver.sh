@@ -22,7 +22,7 @@ port=$(cat "$W/server/port")
 # addressclick TEXT: clicks the address field, found by the address it holds
 addressclick() {
     set -- $(ask settingsPoint "$1" 0)
-    wclick "$1" "$2" "Dux Player Settings"
+    wclick "$1" "$2" "Dux Music Settings"
 }
 ui settings libraries
 settle 2

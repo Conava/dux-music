@@ -29,7 +29,7 @@ func Opt(name, desc string) ParamSpec { return ParamSpec{Name: name, Desc: desc}
 type Handler func(ctx context.Context, w *ConnWriter, req Request)
 
 // Registry is the method catalog and routing table; each feature adds its
-// own. The CLI builds it too for `dplayer ipc list` and completion, so
+// own. The CLI builds it too for `dmusic ipc list` and completion, so
 // registering must not touch the dependencies a handler uses.
 type Registry struct {
 	specs       []MethodSpec

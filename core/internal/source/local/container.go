@@ -8,8 +8,8 @@ import (
 
 	"go.senan.xyz/taglib"
 
-	"github.com/Conava/dux-player/core/internal/container/mp4"
-	"github.com/Conava/dux-player/core/internal/container/webm"
+	"github.com/Conava/dux-music/core/internal/container/mp4"
+	"github.com/Conava/dux-music/core/internal/container/webm"
 )
 
 // fileMeta is what readTrack and fileDetails take from a file: TagLib's

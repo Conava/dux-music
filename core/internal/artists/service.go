@@ -15,10 +15,10 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-player/core/internal/keyring"
-	"github.com/Conava/dux-player/core/internal/lastfm"
-	"github.com/Conava/dux-player/core/internal/playlists"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/keyring"
+	"github.com/Conava/dux-music/core/internal/lastfm"
+	"github.com/Conava/dux-music/core/internal/playlists"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // Providers that need the user's API key.

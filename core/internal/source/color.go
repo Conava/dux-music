@@ -12,7 +12,7 @@ import (
 
 	_ "golang.org/x/image/webp"
 
-	"github.com/Conava/dux-player/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/atomicfile"
 )
 
 // maxColorPixels skips images too large to decode for one color (16 Mpx

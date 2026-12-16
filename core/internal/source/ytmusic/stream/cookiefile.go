@@ -44,7 +44,7 @@ func netscapeCookies(header string, now time.Time) (string, bool) {
 
 // A cookie directory is named after the process that made it: its id and, as
 // ids are used again, the time it started.
-const cookieDirPrefix = "dplayer-cookies-"
+const cookieDirPrefix = "dmusic-cookies-"
 
 func cookieDirPattern() string {
 	return fmt.Sprintf("%s%d-%d-*", cookieDirPrefix, os.Getpid(), startTime(os.Getpid()))

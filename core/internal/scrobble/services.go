@@ -22,7 +22,7 @@ const (
 
 	callTimeout = 15 * time.Second
 	maxReply    = 1 << 20
-	clientName  = "Dux Player"
+	clientName  = "Dux Music"
 )
 
 // permanentError is a refusal that retrying won't fix (bad data, a revoked

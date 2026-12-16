@@ -19,17 +19,17 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-player/core/internal/atomicfile"
-	"github.com/Conava/dux-player/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/player"
 )
 
-// Several outputs: a combine-stream sink (dplayer_multi) fans out to one
+// Several outputs: a combine-stream sink (dmusic_multi) fans out to one
 // filter-chain per output, whose builtin delay trims it. Each is its own
 // `pipewire -c` child, so its nodes vanish with it and no PipeWire or
 // WirePlumber config is written.
 const (
-	combineNode = "dplayer_multi"
-	outPrefix   = "dplayer_out."
+	combineNode = "dmusic_multi"
+	outPrefix   = "dmusic_out."
 	// MultiDevice is what mpv plays to while several outputs are on.
 	MultiDevice = "pipewire/" + combineNode
 	// maxDelay sizes each output's delay buffer, in seconds.
@@ -64,7 +64,7 @@ const combineConf = confHead + `  { name = libpipewire-module-combine-stream
     args = {
       combine.mode = sink
       node.name = "` + combineNode + `"
-      node.description = "Dux Player (several outputs)"
+      node.description = "Dux Music (several outputs)"
       combine.latency-compensate = true
       combine.props = { audio.position = [ FL FR ] media.class = "Audio/Sink/Internal" state.restore-props = false }
       stream.props = {
@@ -73,7 +73,7 @@ const combineConf = confHead + `  { name = libpipewire-module-combine-stream
         state.restore-props = false
       }
       stream.rules = [
-        { matches = [ { media.class = "Audio/Sink/Internal" node.name = "~^dplayer_out\\.[^.]*$" } ]
+        { matches = [ { media.class = "Audio/Sink/Internal" node.name = "~^dmusic_out\\.[^.]*$" } ]
           actions = { create-stream = { } } }
       ]
     }
@@ -91,7 +91,7 @@ func token(sink string) string {
 func outputConf(sink string, delay float64) string {
 	return confHead + `  { name = libpipewire-module-filter-chain
     args = {
-      node.description = "Dux Player output"
+      node.description = "Dux Music output"
       audio.channels = 2
       audio.position = [ FL FR ]
       filter.graph = {

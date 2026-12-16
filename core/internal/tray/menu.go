@@ -27,8 +27,8 @@ var errUnknownID = errors.New("no such menu item")
 
 // defaultLabels are the menu's texts; the daemon has no translations.
 var defaultLabels = map[string]string{
-	"open": "Open Dux Player", "play": "Play", "pause": "Pause",
-	"next": "Next", "previous": "Previous", "quit": "Quit Dux Player",
+	"open": "Open Dux Music", "play": "Play", "pause": "Pause",
+	"next": "Next", "previous": "Previous", "quit": "Quit Dux Music",
 }
 
 // menuItem is dbusmenu's (ia{sv}av) layout node.

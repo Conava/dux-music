@@ -8,7 +8,7 @@
 # the continuation), Back returns to Home at the offset it was left at, and the page leaves with its library, and a mix opens
 # with its songs or says why it can't. The fake
 # runs as the bigger account (its "more" file), so every shelf has more items than Home shows. Needs YTM=1; run it
-# with both backends (DPLAYER_BACKEND=builtin).
+# with both backends (DMUSIC_BACKEND=builtin).
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then

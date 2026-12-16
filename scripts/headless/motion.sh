@@ -7,7 +7,7 @@ failed=0
 SECONDS=0
 GAP_MAX=${GAP_MAX:-80}
 SETTLE=0.8
-L="$XDG_STATE_HOME/dplayer/ui.log"
+L="$XDG_STATE_HOME/dmusic/ui.log"
 fact() { echo "$*" >>"$W/out/facts.txt"; }
 fail() {
     echo "FAIL $*" | tee -a "$W/out/facts.txt"
@@ -26,7 +26,7 @@ focused() { qs ipc -p "$W/tree" call headless focused; }
 geometry() {
     hyprctl -j clients | python3 -I -c '
 import json, sys
-c = next(c for c in json.load(sys.stdin) if c["title"] == "Dux Player")
+c = next(c for c in json.load(sys.stdin) if c["title"] == "Dux Music")
 print(sys.argv[1] % (*c["at"], *c["size"]))' "$1"
 }
 cap() { grim -g "$(geometry '%d,%d %dx%d')" "$W/out/$1.png"; }

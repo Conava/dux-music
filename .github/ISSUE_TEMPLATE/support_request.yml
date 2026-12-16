@@ -6,8 +6,8 @@ body:
   - type: textarea
     id: version
     attributes:
-      label: dplayer version
-      description: Output of `dplayer version`
+      label: dmusic version
+      description: Output of `dmusic version`
       render: json
     validations:
       required: false

@@ -9,7 +9,7 @@ import (
 	"github.com/thesyncim/gopus"
 	"github.com/thesyncim/gopus/container/ogg"
 
-	"github.com/Conava/dux-player/core/internal/container/webm"
+	"github.com/Conava/dux-music/core/internal/container/webm"
 )
 
 // webmDec decodes Opus in WebM or Matroska at 48 kHz, mono or stereo. Packet

@@ -4,7 +4,7 @@ memory/
 .claude/
 .idea/
 core/bin/
-core/cmd/dplayer/dplayer
+core/cmd/dmusic/dmusic
 core/vendor/
 core/coverage.out
 # filled from quickshell/ by `make -C core sync-shell` for embedded builds

@@ -94,7 +94,7 @@ settle 1
 expect "another page's options: random albums kept its order" "$(shelf randomAlbums)" "$random"
 
 # Most played and Recently played from seeded plays: ten tracks of ten albums, the first heard 12 times, the next 11, ...
-python3 -I - "$XDG_DATA_HOME/dplayer/history.db" "$(rpc browse.tracks "{\"library\":\"$library\",\"limit\":10,\"sort\":\"title\"}" | python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d); print(json.dumps(d["tracks"]))')" <<'P'
+python3 -I - "$XDG_DATA_HOME/dmusic/history.db" "$(rpc browse.tracks "{\"library\":\"$library\",\"limit\":10,\"sort\":\"title\"}" | python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d); print(json.dumps(d["tracks"]))')" <<'P'
 import json, sqlite3, sys, time
 db = sqlite3.connect(sys.argv[1], timeout=10)
 now = int(time.time())
@@ -316,7 +316,7 @@ if [ -n "${YTM:-}" ]; then
     settle 1.5
 
     window_gone() { ! ask route; }
-    no_socket() { [ -z "$(ls "$XDG_RUNTIME_DIR"/dplayer*.sock 2>/dev/null)" ]; }
+    no_socket() { [ -z "$(ls "$XDG_RUNTIME_DIR"/dmusic*.sock 2>/dev/null)" ]; }
     # the daemon and the window start again: nothing is cached anywhere but in the files
     start_again() {
         settle 3 300

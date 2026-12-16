@@ -31,7 +31,7 @@ done
 
 cd core
 list=$(CGO_ENABLED=0 go list -tags withshell -deps \
-    -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}|{{.Dir}}|{{$.Dir}}{{end}}{{end}}' ./cmd/dplayer)
+    -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}|{{.Dir}}|{{$.Dir}}{{end}}{{end}}' ./cmd/dmusic)
 
 # A module's notices sit at its root and sometimes next to a package, so walk from each package up to the root.
 declare -A files

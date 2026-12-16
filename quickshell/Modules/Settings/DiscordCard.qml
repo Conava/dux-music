@@ -43,7 +43,7 @@ Rectangle {
         StyledText {
             id: heading
             width: parent.width
-            text: I18n.tr("Listening to %1", "discord card preview heading, %1 is the app name").arg("Dux Player")
+            text: I18n.tr("Listening to %1", "discord card preview heading, %1 is the app name").arg("Dux Music")
             font.pixelSize: Theme.fontSizeSmall
             font.weight: Theme.fontWeightBold
             color: root.discordPrimaryText

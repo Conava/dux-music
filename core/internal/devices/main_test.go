@@ -11,7 +11,7 @@ import (
 // host's audio and sleep, so no test reaches the real PipeWire or PulseAudio. A test
 // that needs other tools sets its own PATH.
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "dplayer-devices-bin")
+	dir, err := os.MkdirTemp("", "dmusic-devices-bin")
 	if err != nil {
 		panic(err)
 	}

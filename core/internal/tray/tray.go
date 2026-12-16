@@ -22,11 +22,11 @@ import (
 	"github.com/godbus/dbus/v5/introspect"
 	"github.com/godbus/dbus/v5/prop"
 
-	"github.com/Conava/dux-player/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/player"
 )
 
 const (
-	AppID       = "io.github.conava.DuxPlayer"
+	AppID       = "io.github.conava.DuxMusic"
 	watcherName = "org.kde.StatusNotifierWatcher"
 	itemPath    = dbus.ObjectPath("/StatusNotifierItem")
 	ifaceItem   = "org.kde.StatusNotifierItem"
@@ -38,7 +38,7 @@ const (
 // icon.png is the app icon rendered for hosts that can't find it in the
 // icon theme (a build run from the source tree).
 //
-//go:generate rsvg-convert -w 64 -h 64 -o icon.png ../../../assets/io.github.conava.DuxPlayer.svg
+//go:generate rsvg-convert -w 64 -h 64 -o icon.png ../../../assets/io.github.conava.DuxMusic.svg
 //go:embed icon.png
 var iconPNG []byte
 
@@ -100,14 +100,14 @@ func Start(ctx context.Context, conn *dbus.Conn, cfg Config) (*Tray, error) {
 	props, err := prop.Export(conn, itemPath, prop.Map{ifaceItem: {
 		"Category":   ro("ApplicationStatus"),
 		"Id":         ro(AppID),
-		"Title":      ro("Dux Player"),
+		"Title":      ro("Dux Music"),
 		"Status":     ro("Active"),
 		"WindowId":   ro(int32(0)),
 		"IconName":   ro(iconName),
 		"IconPixmap": ro([]pixmap{icon}),
 		// The shell keys hidden and ordered items by Id and tooltip title,
 		// so the title stays fixed and the track goes in the text.
-		"ToolTip":    ro(toolTip{Title: "Dux Player", Pixmaps: []pixmap{}}),
+		"ToolTip":    ro(toolTip{Title: "Dux Music", Pixmaps: []pixmap{}}),
 		"ItemIsMenu": ro(false),
 		"Menu":       ro(menuPath),
 	}})
@@ -225,7 +225,7 @@ func (t *Tray) Update(st player.Status) {
 	rev := t.rev
 	t.mu.Unlock()
 	if tipChanged {
-		t.props.SetMust(ifaceItem, "ToolTip", toolTip{Title: "Dux Player", Pixmaps: []pixmap{}, Text: tip})
+		t.props.SetMust(ifaceItem, "ToolTip", toolTip{Title: "Dux Music", Pixmaps: []pixmap{}, Text: tip})
 		t.emit(itemPath, ifaceItem+".NewToolTip")
 	}
 	if playChanged {

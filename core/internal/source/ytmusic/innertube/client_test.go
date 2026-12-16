@@ -280,7 +280,7 @@ func TestBaseFromEnvAcceptsLoopbackOnly(t *testing.T) {
 		"::":                      "",
 	}
 	for in, want := range tests {
-		t.Setenv("DPLAYER_YTMUSIC_BASE", in)
+		t.Setenv("DMUSIC_YTMUSIC_BASE", in)
 		assert.Equal(t, want, BaseFromEnv(), in)
 	}
 }

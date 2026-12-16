@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-player/core/internal/logtext"
+	"github.com/Conava/dux-music/core/internal/logtext"
 )
 
 func TestParseMessage(t *testing.T) {

@@ -12,16 +12,16 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-player/core/internal/settings"
+	"github.com/Conava/dux-music/core/internal/settings"
 )
 
 // The equalizer is one more `pipewire -c` child after mpv (filter-chain sink
-// dplayer_eq), so mpv's track changes never reset its filters. PipeWire
+// dmusic_eq), so mpv's track changes never reset its filters. PipeWire
 // biquads restart from zero state (a click) on any coefficient change, so the
 // graph holds two copies of the bands: a change goes to the muted copy, which
 // settles unheard, then the mixer crossfades to it.
 const (
-	eqNode = "dplayer_eq"
+	eqNode = "dmusic_eq"
 	// EQDevice is what mpv plays to while the equalizer is on.
 	EQDevice = "pipewire/" + eqNode
 	// eqSettle outlasts the transient of the narrowest band (31 Hz, about
@@ -80,7 +80,7 @@ func eqConf(sink string, wait bool, g [10]float64) string {
 	}
 	return confHead + `  { name = libpipewire-module-filter-chain
     args = {
-      node.description = "Dux Player equalizer"
+      node.description = "Dux Music equalizer"
       audio.channels = 2
       audio.position = [ FL FR ]
       filter.graph = {

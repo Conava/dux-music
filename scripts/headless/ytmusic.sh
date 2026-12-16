@@ -4,7 +4,7 @@
 # streams refused with the bot check (the reason on screen, few requests, playback back by itself), a recommendation
 # shelf and Explore, the live album kept and saved through the window (the icon button, the page menu, the picked,
 # cancelled and fixed folders, Stop saving, Open folder), an offline rule and a save rule give copies and tagged files, and an expired
-# session asks to sign in again. Needs YTM=1; run it with both backends (DPLAYER_BACKEND=builtin).
+# session asks to sign in again. Needs YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
 # headless-timeout: 900
 failed=0
 fact() { # fact NAME ACTUAL WANTED

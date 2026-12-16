@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.senan.xyz/taglib"
 
-	"github.com/Conava/dux-player/core/internal/container/mp4"
+	"github.com/Conava/dux-music/core/internal/container/mp4"
 )
 
 func mp4Fixture(t *testing.T, name string) []byte {

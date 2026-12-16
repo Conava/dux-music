@@ -19,12 +19,12 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-player/core/internal/holdoff"
-	"github.com/Conava/dux-player/core/internal/keyring"
-	"github.com/Conava/dux-player/core/internal/loudness"
-	"github.com/Conava/dux-player/core/internal/player"
-	"github.com/Conava/dux-player/core/internal/shuffle"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/holdoff"
+	"github.com/Conava/dux-music/core/internal/keyring"
+	"github.com/Conava/dux-music/core/internal/loudness"
+	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/shuffle"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // Info is a library as the UI sees it: what it is, what it can do, and why
@@ -405,7 +405,7 @@ type sessionSpecEntry struct {
 
 // buildSessionSpec builds a throwaway source of the kind to ask it.
 func (m *Manager) buildSessionSpec(kind string) (source.SessionSpec, bool) {
-	dir, err := os.MkdirTemp("", "dplayer-session-")
+	dir, err := os.MkdirTemp("", "dmusic-session-")
 	if err != nil {
 		return source.SessionSpec{}, false
 	}
@@ -1766,7 +1766,7 @@ func (m *Manager) Test(ctx context.Context, kind string, config map[string]any, 
 	if _, ok := m.registry[kind]; !ok {
 		return source.ServerInfo{}, fmt.Errorf("unknown library kind %q (known: %s)", kind, strings.Join(m.Kinds(), ", "))
 	}
-	dir, err := os.MkdirTemp("", "dplayer-test-")
+	dir, err := os.MkdirTemp("", "dmusic-test-")
 	if err != nil {
 		return source.ServerInfo{}, err
 	}
@@ -1831,7 +1831,7 @@ func (m *Manager) probeAddress(ctx context.Context, kind, addr string) (source.P
 	if _, ok := m.registry[kind]; !ok {
 		return source.ProbeResult{}, fmt.Errorf("unknown library kind %q (known: %s)", kind, strings.Join(m.Kinds(), ", "))
 	}
-	dir, err := os.MkdirTemp("", "dplayer-probe-")
+	dir, err := os.MkdirTemp("", "dmusic-probe-")
 	if err != nil {
 		return source.ProbeResult{}, err
 	}
@@ -1995,7 +1995,7 @@ func (m *Manager) Favorites(ctx context.Context) (source.SearchResult, error) {
 	return res, nil
 }
 
-// Shuffle is what `dplayer shuffle` plays: either a fixed list (favorites,
+// Shuffle is what `dmusic shuffle` plays: either a fixed list (favorites,
 // a playlist), shuffled whole, or a feed that draws over whole libraries as
 // the queue runs.
 type Shuffle struct {
@@ -2068,7 +2068,7 @@ func newShuffler(p []shuffle.Pool) *shuffle.Shuffler {
 	return shuffle.New(p, mathrand.New(mathrand.NewPCG(mathrand.Uint64(), mathrand.Uint64())))
 }
 
-// ShuffleSource resolves `dplayer shuffle`: every library's tracks, all
+// ShuffleSource resolves `dmusic shuffle`: every library's tracks, all
 // favorites, one library, or one server playlist by name.
 func (m *Manager) ShuffleSource(ctx context.Context, from, name string) (Shuffle, error) {
 	return m.shuffleSource(ctx, from, name)

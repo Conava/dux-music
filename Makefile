@@ -1,8 +1,8 @@
-# Root Makefile for Dux Player. The Go core builds in core/.
+# Root Makefile for Dux Music. The Go core builds in core/.
 
-BINARY_NAME=dplayer
-DEV_BINARY=dplayer-dev
-APP_ID=io.github.conava.DuxPlayer
+BINARY_NAME=dmusic
+DEV_BINARY=dmusic-dev
+APP_ID=io.github.conava.DuxMusic
 CORE_DIR=core
 BUILD_DIR=$(CORE_DIR)/bin
 SHELL_DIR=quickshell
@@ -15,12 +15,12 @@ PREFIX ?= /usr/local
 DESTDIR ?=
 BIN_DIR=$(PREFIX)/bin
 DATA_DIR=$(PREFIX)/share
-LICENSE_DIR ?= $(DATA_DIR)/licenses/dux-player
+LICENSE_DIR ?= $(DATA_DIR)/licenses/dux-music
 
 # Embed the dux-qt-runtime library when none is installed, so a plain `make` always starts.
 # QTRUNTIME=0 or QTRUNTIME=1 forces either way.
 LDCONFIG ?= /sbin/ldconfig
-# libdux-qt-base is the library's old name, still in older packages; dplayer loads either.
+# libdux-qt-base is the library's old name, still in older packages; dmusic loads either.
 RUNTIME_INSTALLED = $(LDCONFIG) -p 2>/dev/null | grep -qE 'libdux-qt-(runtime|base)\.so\.0'
 QTRUNTIME ?= $(if $(shell $(RUNTIME_INSTALLED) && echo yes),0,1)
 export QTRUNTIME
@@ -51,7 +51,7 @@ run-setup: deps settings-index dev quit
 
 # Like run, with the built-in player playing even though mpv is installed.
 run-builtin: deps dev quit
-	DPLAYER_BACKEND=builtin $(BUILD_DIR)/$(DEV_BINARY) show -c $(CURDIR)/$(SHELL_DIR)
+	DMUSIC_BACKEND=builtin $(BUILD_DIR)/$(DEV_BINARY) show -c $(CURDIR)/$(SHELL_DIR)
 
 # The real app in a nested Hyprland, invisible on the desktop: scripts/headless/run.sh explains it. SCENARIO= picks one.
 headless: deps dev
@@ -78,7 +78,7 @@ deps:
 
 # Stops the running player: daemon, window, mpv and its PipeWire children.
 quit:
-	@{ $(BUILD_DIR)/$(DEV_BINARY) quit || dplayer quit; } 2>/dev/null || true
+	@{ $(BUILD_DIR)/$(DEV_BINARY) quit || dmusic quit; } 2>/dev/null || true
 
 clean: clean-qtruntime
 	@$(MAKE) -C $(CORE_DIR) clean
@@ -139,7 +139,7 @@ install:
 	install -Dm644 $(ASSETS_DIR)/$(APP_ID).metainfo.xml $(DESTDIR)$(DATA_DIR)/metainfo/$(APP_ID).metainfo.xml
 	install -Dm644 LICENSE $(DESTDIR)$(LICENSE_DIR)/LICENSE
 	scripts/third-party-licenses.sh > $(DESTDIR)$(LICENSE_DIR)/THIRD_PARTY_LICENSES
-	@test -n "$(DESTDIR)" || $(HAS_RUNTIME_BUILT) || echo "warning: $(RUNTIME_MISSING); dplayer needs it to run"
+	@test -n "$(DESTDIR)" || $(HAS_RUNTIME_BUILT) || echo "warning: $(RUNTIME_MISSING); dmusic needs it to run"
 	@test -n "$(DESTDIR)" || { gtk-update-icon-cache -q $(DATA_DIR)/icons/hicolor; update-desktop-database -q $(DATA_DIR)/applications; } 2>/dev/null || true
 
 uninstall:
@@ -162,11 +162,11 @@ dist:
 	@for arch in $(DIST_ARCHES); do \
 		GOARCH=$${arch%%:*} $(MAKE) build QTRUNTIME=0 VERSION="$(VERSION)" $(if $(COMMIT),COMMIT="$(COMMIT)") || exit 1; \
 		$(MAKE) install QTRUNTIME=0 DESTDIR="$(CURDIR)/stage-$${arch##*:}" PREFIX=/usr || exit 1; \
-		tar -C "stage-$${arch##*:}" -czf "dist/dplayer-$(VERSION)-$${arch##*:}.tar.gz" usr || exit 1; \
+		tar -C "stage-$${arch##*:}" -czf "dist/dmusic-$(VERSION)-$${arch##*:}.tar.gz" usr || exit 1; \
 	done
 	cd $(CORE_DIR) && go mod vendor
 	{ git ls-files --recurse-submodules; find $(CORE_DIR)/vendor -type f; } | \
-		tar -czf "dist/dux-player-$(VERSION).tar.gz" --transform "s,^,dux-player-$(VERSION)/,S" -T -
+		tar -czf "dist/dux-music-$(VERSION).tar.gz" --transform "s,^,dux-music-$(VERSION)/,S" -T -
 	@rm -rf $(CORE_DIR)/vendor stage-*
 	cd dist && sha256sum * > SHA256SUMS
 

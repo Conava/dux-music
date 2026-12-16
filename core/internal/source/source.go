@@ -16,7 +16,7 @@ import (
 
 	duxlyrics "github.com/duxlabs-dev/dux-go/lyrics"
 
-	"github.com/Conava/dux-player/core/internal/loudness"
+	"github.com/Conava/dux-music/core/internal/loudness"
 )
 
 const maxTextLen = 512

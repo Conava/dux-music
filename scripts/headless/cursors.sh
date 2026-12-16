@@ -2,7 +2,7 @@
 # cursors. Screenshots don't show the pointer, so this reads the Wayland requests: set_shape with 1 default, 4 pointer,
 # 9 text, 30 col_resize. Then the corner and centre of the side panel's cover and the floating player's open area: the hand only inside.
 failed=0
-L="$XDG_STATE_HOME/dplayer/ui.log"
+L="$XDG_STATE_HOME/dmusic/ui.log"
 expect() {
     if logsince "$L" "$2" | grep -qE "set_shape\([0-9]+, $3\)"; then
         echo "ok   $1: set_shape $3" >>"$W/out/facts.txt"

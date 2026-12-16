@@ -10,7 +10,7 @@ SECONDS=0
 GAP_MAX=${GAP_MAX:-80}
 SPEED=${FEEL_SPEED:-250}
 SETTLE=0.8
-L="$XDG_STATE_HOME/dplayer/ui.log"
+L="$XDG_STATE_HOME/dmusic/ui.log"
 fact() { echo "$*" >>"$W/out/facts.txt"; }
 fail() {
     echo "FAIL $*" | tee -a "$W/out/facts.txt"
@@ -22,7 +22,7 @@ check() {
 }
 truth() { "$@" && echo 1 || echo 0; }
 want() { [ -z "${FEEL_LEGS:-}" ] || [[ " $FEEL_LEGS " == *" $1 "* ]]; }
-title() { [ "${1:-main}" = settings ] && echo "Dux Player Settings" || echo "Dux Player"; }
+title() { [ "${1:-main}" = settings ] && echo "Dux Music Settings" || echo "Dux Music"; }
 cap() { # NAME [WINDOW]: a shot of the main (or settings) window
     local x y w h
     read -r x y w h < <(hyprctl -j clients | python3 -I -c '
@@ -37,7 +37,7 @@ park() { pointer m 5 5; }
 # hover X Y [WINDOW]: the pointer on a window point, its hover settled
 hover() {
     local wx wy
-    read -r wx wy < <(winat "$([ "${3:-main}" = settings ] && echo "Dux Player Settings")")
+    read -r wx wy < <(winat "$([ "${3:-main}" = settings ] && echo "Dux Music Settings")")
     pointer m "$((wx + $1 - 2))" "$((wy + $2))"
     sleep 0.1
     pointer m "$((wx + $1))" "$((wy + $2))"
@@ -238,7 +238,7 @@ now = int(time.time())
 for d in range(20):
     for t in tracks[d % len(tracks):][:1 + d % 4]:
         db.execute("INSERT INTO plays VALUES (?, ?, ?, ?, ?)", (t["library"], t["id"], t.get("albumId", ""), now - d * 86400 - 600, json.dumps(t)))
-db.commit()' "$XDG_DATA_HOME/dplayer/history.db"
+db.commit()' "$XDG_DATA_HOME/dmusic/history.db"
 playlist=$(rpc localPlaylists.create "{\"name\":\"Feel Mix\",\"tracks\":$(rpc browse.tracks "{\"library\":\"$library\"}" | python3 -I -c '
 import json, sys
 t = json.load(sys.stdin)["result"]
@@ -629,7 +629,7 @@ leg_tabs() {
     fi
     ui pref colorScheme "$scheme"
     ui pref seedColor "$seed"
-    hyprctl dispatch 'hl.dsp.window.close({window="title:Dux Player Settings"})' >/dev/null 2>&1 || ui settings ""
+    hyprctl dispatch 'hl.dsp.window.close({window="title:Dux Music Settings"})' >/dev/null 2>&1 || ui settings ""
     go home
 }
 
@@ -883,7 +883,7 @@ leg_press() {
     read -r x y < <(ask settingsPoint "$label" 0)
     held settings "$x" "$y" '[ "$(ask toggleOn "$label")" = "$((1 - on))" ]' settings
     ask press "$label" 0 >/dev/null
-    hyprctl dispatch 'hl.dsp.window.close({window="title:Dux Player Settings"})' >/dev/null 2>&1
+    hyprctl dispatch 'hl.dsp.window.close({window="title:Dux Music Settings"})' >/dev/null 2>&1
     go home
 }
 
@@ -914,7 +914,7 @@ leg_idle() {
     ui settings appearance
     settle 1.5
     still idle-settings-appearance settings
-    hyprctl dispatch 'hl.dsp.window.close({window="title:Dux Player Settings"})' >/dev/null 2>&1
+    hyprctl dispatch 'hl.dsp.window.close({window="title:Dux Music Settings"})' >/dev/null 2>&1
     ui playerLook floating
     settle 1
     still idle-floating
@@ -930,7 +930,7 @@ leg_hidden() {
     expand true
     dp toggle >/dev/null
     sleep 1
-    ws=$(hyprctl -j clients | python3 -I -c 'import json, sys; print(next(c for c in json.load(sys.stdin) if c["title"] == "Dux Player")["workspace"]["id"])')
+    ws=$(hyprctl -j clients | python3 -I -c 'import json, sys; print(next(c for c in json.load(sys.stdin) if c["title"] == "Dux Music")["workspace"]["id"])')
     hyprctl dispatch 'hl.dsp.window.move({workspace="special:away"})' >/dev/null
     settle 0.5 150
     n=$(idleframes 1000)
@@ -940,7 +940,7 @@ leg_hidden() {
     ui act next ""
     settle 2
     want=$(status title)
-    hyprctl dispatch "hl.dsp.window.move({workspace=$ws, window=\"title:^(Dux Player)\$\"})" >/dev/null
+    hyprctl dispatch "hl.dsp.window.move({workspace=$ws, window=\"title:^(Dux Music)\$\"})" >/dev/null
     sleep 0.15
     check "hidden shows the current title at once" "$(python3 -I -c '
 import json, sys
@@ -1048,7 +1048,7 @@ print("spread per bar", [round(max(c) - min(c), 1) for c in zip(*rows)])' "$h")"
     # FEEL_COST=1: the window's redraws and CPU over 20 s with the bars in view and scrolled away, on the same page
     if [ -n "${FEEL_COST:-}" ]; then
         local pid c0 c1 round state
-        pid=$(hyprctl -j clients | python3 -I -c 'import json, sys; print(next(c["pid"] for c in json.load(sys.stdin) if c["title"] == "Dux Player"))')
+        pid=$(hyprctl -j clients | python3 -I -c 'import json, sys; print(next(c["pid"] for c in json.load(sys.stdin) if c["title"] == "Dux Music"))')
         for round in 1 2 3; do
             for state in away seen; do
                 # each track lasts a minute and only the first is in the playlist

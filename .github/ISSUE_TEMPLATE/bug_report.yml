@@ -10,8 +10,8 @@ body:
   - type: textarea
     id: version
     attributes:
-      label: dplayer version
-      description: Output of `dplayer version`
+      label: dmusic version
+      description: Output of `dmusic version`
       render: json
     validations:
       required: true
@@ -122,7 +122,7 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: The end of `~/.local/state/dplayer/daemon.log` and `ui.log` next to it. Check them for server addresses or names you don't want to share.
+      description: The end of `~/.local/state/dmusic/daemon.log` and `ui.log` next to it. Check them for server addresses or names you don't want to share.
       value: |
         <details>
         <summary>Click to expand</summary>

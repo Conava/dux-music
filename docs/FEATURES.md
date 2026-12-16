@@ -1,6 +1,6 @@
-# Dux Player features
+# Dux Music features
 
-The full list of what Dux Player does. The [README](../README.md) has the short version, installation and the online services it contacts.
+The full list of what Dux Music does. The [README](../README.md) has the short version, installation and the online services it contacts.
 
 ## First-run setup
 
@@ -40,17 +40,17 @@ The full list of what Dux Player does. The [README](../README.md) has the short 
 - Favorites and ratings set while a server is unreachable are sent once it is back.
 - The track menu has Rate… (stars; for libraries that store ratings) and Show in folder (local files, selected in the file manager where it supports that). A menu saved before they existed adds them in Edit page.
 - Each server library's kept tracks are listed in Downloads, where a track can be deleted, or deleted and excluded so no rule keeps it again until Keep again.
-- Keep a single song on the device for offline play from its menu. `dplayer keep library:id…` and `dplayer unkeep library:id…` do the same from the CLI.
+- Keep a single song on the device for offline play from its menu. `dmusic keep library:id…` and `dmusic unkeep library:id…` do the same from the CLI.
 - Save to folder writes tracks as files into a folder: the original files of a server, or tagged Opus or AAC with the cover for YouTube Music (with or without an account), as `Artist/Album/NN Title`. It lives in the ⋮ menu of an album, playlist, artist or track, which shows its progress, Stop saving and Open folder. Settings > Downloads sets the save location: a folder picked every time, or always the same folder (the downloads folder to begin with). A rule for favorites, a playlist, an album, an artist or a whole library saves what is there now and what a later sync brings, into a folder of its own. A one-time save that has to wait survives a restart. Rules wait while the connection is metered. Track number, album artist and year missing from a search or playlist come from the album. A file is complete before it gets its name, so a music server can watch the folder, and saving pauses while the folder is missing, full or read-only. Tracks that can't be fetched, such as age-restricted ones without an account, are left out and marked.
 
 ## Playback
 
 - Gapless playback, crossfade, volume normalization, skipping leading and trailing silence, an equalizer and several outputs at once.
-- Stop after a chosen queue entry. Shuffle mixes the tracks of a list of tracks (a playlist, favorites, the tracks page, history, one album on its own, Shuffle all) and orders the albums of a list of albums (an Albums list or shelf, a genre's or library's albums) while each album stays in track order. It holds for the shuffle buttons, the shuffle switch on a running queue, a restored queue and `dplayer shuffle`. An artist's page shuffles tracks.
+- Stop after a chosen queue entry. Shuffle mixes the tracks of a list of tracks (a playlist, favorites, the tracks page, history, one album on its own, Shuffle all) and orders the albums of a list of albums (an Albums list or shelf, a genre's or library's albums) while each album stays in track order. It holds for the shuffle buttons, the shuffle switch on a running queue, a restored queue and `dmusic shuffle`. An artist's page shuffles tracks.
 - When the queue ends it stops or continues with random or similar tracks, 5 tracks at a time. Similar picks by the artists, genres and playlists of the whole session and the server's similar tracks.
 - The queue header shows Playing from and the Continue playing switch, which uses the random or similar mode from Settings (similar when that is off). Switching it off stops continuing for the current queue only (IPC `queue.continue` with mode `off`). Clear in the queue header offers Undo.
 - The queue marks tracks you added and tracks it added by itself. Play next lines tracks up in the order you add them.
-- Save the queue as a new local playlist from the queue menu (Add to playlist…), or with `dplayer queue save <name>`.
+- Save the queue as a new local playlist from the queue menu (Add to playlist…), or with `dmusic queue save <name>`.
 - Local playlists mix tracks from any library, next to the servers' own playlists. Add a track to several at once and see which ones hold it.
 - Play history is kept without limit. Delete local data on the Statistics page clears this device's plays, history and play counts; favorites, ratings and the servers' own play counts stay.
 - Keeps playing with the window closed, with MPRIS and a tray icon.
@@ -67,7 +67,7 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 
 - Optional synced lyrics with word-by-word fill, in the full view and as one line in the bar, on by default.
 - A choice of source, each with what the timing match to the audio found and changed.
-- A timing offset per song of up to ±10 s that holds for the lyrics it was set against. `dplayer lyrics offset 2` sets it, `+0.5` or `-0.5` moves it (a signed number always moves it).
+- A timing offset per song of up to ±10 s that holds for the lyrics it was set against. `dmusic lyrics offset 2` sets it, `+0.5` or `-0.5` moves it (a signed number always moves it).
 - When a track has no lyrics, the full view can fall back to the cover.
 
 ## Search
@@ -93,7 +93,7 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 - Palette in Settings > Appearance and in the first-run setup: a preset theme (Dux, Catppuccin, Gruvbox, Nord, Tokyo Night, Dracula, Rosé Pine, Everforest, Solarized, One Dark, Kanagawa; the color mode picks the light or dark variant), a palette generated from one color, or a Dux Shell theme file. The colors follow Dux Shell when it is running.
 - The header shows the search field on wide windows and a button below the compact width. Without title bars Search is an entry of the navigation rail. The player's place at the bottom or side is remembered across restarts.
 - Without title bars (Settings > Appearance > Title bars) the settings window has a handle to move it and a close button, and on narrow windows Back returns to the section list.
-- Settings sits at the bottom of the navigation rail, and at the foot of the empty Search page where there is no rail. Quit Dux Player is the last row of Settings > General.
+- Settings sits at the bottom of the navigation rail, and at the foot of the empty Search page where there is no rail. Quit Dux Music is the last row of Settings > General.
 - Back and forward through the pages with Alt+Left and Alt+Right or the mouse side buttons. Each page returns to where you had scrolled.
 - Style follows Dux Shell when it runs: animation speed, corner radius, ripple, elevation, blur and focus ring. Without it, animations last 250 ms and corners follow Hyprland's rounding, else the default.
 - A settings file that is not valid JSON is kept as it is, a copy gets the suffix `.bad`, and a "Couldn't read settings" toast shows.
@@ -104,14 +104,14 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 
 ## Command line
 
-- `dplayer` opens the window. Every action has a command that starts the player hidden if it isn't running: `dplayer toggle`, `dplayer next`, `dplayer previous`, `dplayer seek`, `dplayer volume`, `dplayer shuffle`, `dplayer sleep` and more. `dplayer --help` lists them.
-- `dplayer mute`, `dplayer repeat` and `dplayer continue` refuse an unknown argument and name the valid ones.
-- `dplayer volume` takes 0 to 100 (up to 130 with Allow volume above 100% in Settings > Playback) and says when it capped a level.
-- `dplayer queue` names where the queue came from and each track's library.
-- `dplayer continue similar|random|off` sets how the current queue continues when it runs out, like the queue header's switch.
-- `dplayer sleep after <number>` stops when a queue entry ends, numbered as `dplayer queue` lists it. A rule behind the current track is dropped unless repeat all is on, and while casting the receiver gets the queue only up to that entry.
-- `dplayer play <folder>` skips files it can't read and says how many. `dplayer play` can return before a slow track has started.
-- `dplayer watch` and `dplayer status --format` for status bars and scripts (see below).
+- `dmusic` opens the window. Every action has a command that starts the player hidden if it isn't running: `dmusic toggle`, `dmusic next`, `dmusic previous`, `dmusic seek`, `dmusic volume`, `dmusic shuffle`, `dmusic sleep` and more. `dmusic --help` lists them.
+- `dmusic mute`, `dmusic repeat` and `dmusic continue` refuse an unknown argument and name the valid ones.
+- `dmusic volume` takes 0 to 100 (up to 130 with Allow volume above 100% in Settings > Playback) and says when it capped a level.
+- `dmusic queue` names where the queue came from and each track's library.
+- `dmusic continue similar|random|off` sets how the current queue continues when it runs out, like the queue header's switch.
+- `dmusic sleep after <number>` stops when a queue entry ends, numbered as `dmusic queue` lists it. A rule behind the current track is dropped unless repeat all is on, and while casting the receiver gets the queue only up to that entry.
+- `dmusic play <folder>` skips files it can't read and says how many. `dmusic play` can return before a slow track has started.
+- `dmusic watch` and `dmusic status --format` for status bars and scripts (see below).
 
 ## Keyboard
 
@@ -132,7 +132,7 @@ Search this page (Ctrl+F) and Search everything (Ctrl+Shift+F) can be changed in
 
 ## Text templates
 
-The Text element of the now-playing surfaces, the Custom text line of track lists and `dplayer status --format` share one syntax:
+The Text element of the now-playing surfaces, the Custom text line of track lists and `dmusic status --format` share one syntax:
 
 | | |
 |---|---|
@@ -145,11 +145,11 @@ Fields: `title`, `artist`, `artists`, `album`, `albumartist`, `composer`, `genre
 
 ## Scripts and status bars
 
-`dplayer status --format '%artist% - %title%'` prints one line. `dplayer watch --format '…'` prints one on every track or play state change until Ctrl+C, and exits with an error when the daemon stops. Without `--format` each line is a JSON event. Neither starts the player: with no daemon running they print nothing and fail, so a bar that retries picks the player up once it runs. A waybar module:
+`dmusic status --format '%artist% - %title%'` prints one line. `dmusic watch --format '…'` prints one on every track or play state change until Ctrl+C, and exits with an error when the daemon stops. Without `--format` each line is a JSON event. Neither starts the player: with no daemon running they print nothing and fail, so a bar that retries picks the player up once it runs. A waybar module:
 
 ```json
-"custom/dplayer": {
-    "exec": "dplayer watch --format '[%artist% - %title%]'",
+"custom/dmusic": {
+    "exec": "dmusic watch --format '[%artist% - %title%]'",
     "restart-interval": 5
 }
 ```

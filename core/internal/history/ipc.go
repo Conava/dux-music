@@ -3,8 +3,8 @@ package history
 import (
 	"context"
 
-	"github.com/Conava/dux-player/core/internal/ipc"
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 const Topic = "history"

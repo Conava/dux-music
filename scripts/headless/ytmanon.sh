@@ -7,7 +7,7 @@
 # same library into the account's: it syncs, keeps its id and its earlier heart (Sync favorites stays off, and turning it
 # on sends the heart), and Subscribe reaches the service. The Artists page has no Subscriptions section before the login and
 # while Sync favorites is off, and shows the account's subscriptions once it is on.
-# Needs YTM=1; run it with both backends (DPLAYER_BACKEND=builtin).
+# Needs YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
 # headless-timeout: 600
 failed=0
 fact() { # fact NAME ACTUAL WANTED

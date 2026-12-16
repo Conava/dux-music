@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/Conava/dux-player/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // Collaborator is an artist seen with the asked-for artists and the number

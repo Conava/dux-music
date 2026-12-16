@@ -13,7 +13,7 @@ import (
 
 	"github.com/thesyncim/gopus/container/ogg"
 
-	"github.com/Conava/dux-player/core/internal/container/webm"
+	"github.com/Conava/dux-music/core/internal/container/webm"
 )
 
 const (
@@ -26,7 +26,7 @@ const (
 	// shortSlack is how much shorter than the container states the output may
 	// be before the input counts as cut off.
 	shortSlack = 100 * time.Millisecond
-	opusVendor = "dplayer"
+	opusVendor = "dmusic"
 )
 
 // ErrNotOpus is returned when the WebM file holds another codec.

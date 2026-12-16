@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Conava/dux-player/core/internal/keyring"
+	"github.com/Conava/dux-music/core/internal/keyring"
 	_ "modernc.org/sqlite"
 )
 
@@ -29,7 +29,7 @@ var (
 	ErrUnreadable = errors.New("couldn't read the browser's cookies")
 )
 
-const copyPrefix = "dplayer-cookies-"
+const copyPrefix = "dmusic-cookies-"
 
 const (
 	maxValueLen   = 4096

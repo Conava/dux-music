@@ -5,7 +5,7 @@
 # signed-in Firefox profile in the sandbox HOME signs in at once through Copy login, the shelves fill behind the Add
 # pages step, Discover switched off there stays off Home while Explore is pinned and Search shows the YouTube Music
 # group, the kind card then says Already added, and no log holds the cookie. Needs YTM=1; run it with both backends
-# (DPLAYER_BACKEND=builtin).
+# (DMUSIC_BACKEND=builtin).
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then

@@ -15,15 +15,15 @@ fail() {
 expect() { # NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then fact "ok   $1: $2"; else fail "$1: wanted '$3', got '$2'"; fi
 }
-CFG="$XDG_CONFIG_HOME/dplayer"
-STATE="$XDG_STATE_HOME/dplayer"
+CFG="$XDG_CONFIG_HOME/dmusic"
+STATE="$XDG_STATE_HOME/dmusic"
 UI="$CFG/ui-settings.json"
 DAEMON="$CFG/settings.json"
 # jq FILE EXPR: a Python expression over the parsed JSON file as `d`
 jq() { python3 -I -c 'import json, sys; d = json.load(open(sys.argv[1])); print(eval(sys.argv[2]))' "$1" "$2"; }
 setting() { rpc settings.get '{}' | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["result"]["settings"][sys.argv[1]])' "$1"; }
 window_gone() { ! ask route; }
-no_socket() { [ -z "$(ls "$XDG_RUNTIME_DIR"/dplayer*.sock 2>/dev/null)" ]; }
+no_socket() { [ -z "$(ls "$XDG_RUNTIME_DIR"/dmusic*.sock 2>/dev/null)" ]; }
 playing() { [ "$(rpc player.status '{}' | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["result"]["state"])')" = playing ]; }
 dock_is() { [ "$(dock)" = "$1" ]; }
 saved_dock_is() { [ "$(jq "$STATE/ui-state.json" 'd.get("dock")' 2>/dev/null)" = "$1" ]; }
@@ -36,7 +36,7 @@ resize() {
     hyprctl dispatch "hl.dsp.window.resize({x=$1,y=$2})" >/dev/null
     settle 2
 }
-S="Dux Player Settings"
+S="Dux Music Settings"
 
 # The window's first load must be through before the daemon or the window is stopped, or its requests end in warnings
 # (the pages ask for the tracks once they draw, so the window must also have gone quiet).

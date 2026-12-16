@@ -1014,8 +1014,8 @@
     "comment": "settings sidebar tab label"
   },
   {
-    "term": "Approve Dux Player on Last.fm",
-    "context": "Approve Dux Player on Last.fm",
+    "term": "Approve Dux Music on Last.fm",
+    "context": "Approve Dux Music on Last.fm",
     "reference": "Modules/Settings/ScrobbleSettings.qml:149",
     "comment": "Last.fm sign-in step"
   },
@@ -2562,20 +2562,20 @@
     "comment": "playlist menu action"
   },
   {
-    "term": "Dux Player",
-    "context": "Dux Player",
+    "term": "Dux Music",
+    "context": "Dux Music",
     "reference": "Common/UiConfig.qml:1602, Modules/MainWindow.qml:168, Modules/MainWindow.qml:376, Modules/Setup/InterfacePreview.qml:210",
     "comment": "app name"
   },
   {
-    "term": "Dux Player Settings",
-    "context": "Dux Player Settings",
+    "term": "Dux Music Settings",
+    "context": "Dux Music Settings",
     "reference": "Modules/Settings/SettingsWindow.qml:378",
     "comment": "settings window title"
   },
   {
-    "term": "Dux Player theme",
-    "context": "Dux Player theme",
+    "term": "Dux Music theme",
+    "context": "Dux Music theme",
     "reference": "Modules/Settings/AppearanceSettings.qml:43",
     "comment": "default name of an exported theme"
   },
@@ -3444,8 +3444,8 @@
     "comment": "about page: mpv is installed but broken"
   },
   {
-    "term": "Installed. Restart Dux Player to use it.",
-    "context": "Installed. Restart Dux Player to use it.",
+    "term": "Installed. Restart Dux Music to use it.",
+    "context": "Installed. Restart Dux Music to use it.",
     "reference": "Common/Phrases.qml:193",
     "comment": "about page: a component was installed after the player started"
   },
@@ -5328,8 +5328,8 @@
     "comment": "why Quick Connect can't sign in"
   },
   {
-    "term": "Quit Dux Player",
-    "context": "Quit Dux Player",
+    "term": "Quit Dux Music",
+    "context": "Quit Dux Music",
     "reference": "Modules/Settings/GeneralSettings.qml:304",
     "comment": "window menu action that stops playback and the player"
   },
@@ -7128,8 +7128,8 @@
     "comment": "cast error"
   },
   {
-    "term": "The server and its saved password are removed from Dux Player. Nothing is deleted on the server.",
-    "context": "The server and its saved password are removed from Dux Player. Nothing is deleted on the server.",
+    "term": "The server and its saved password are removed from Dux Music. Nothing is deleted on the server.",
+    "context": "The server and its saved password are removed from Dux Music. Nothing is deleted on the server.",
     "reference": "Modules/Settings/LibraryPage.qml:27, Modules/Setup/LibrariesStep.qml:20",
     "comment": "remove server library confirmation"
   },
@@ -7626,8 +7626,8 @@
     "comment": "sign-in option while the sign-in page is open"
   },
   {
-    "term": "Welcome to Dux Player",
-    "context": "Welcome to Dux Player",
+    "term": "Welcome to Dux Music",
+    "context": "Welcome to Dux Music",
     "reference": "Modules/Setup/WelcomePage.qml:188",
     "comment": "setup welcome page heading"
   },

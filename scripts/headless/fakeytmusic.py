@@ -7,7 +7,7 @@ usage: fakeytmusic.py prepare DIR
 prepare writes DIR/<video id>.webm (Opus) and DIR/<video id>.m4a (AAC, fragmented) for every song with ffmpeg.
 serve answers the endpoints the daemon calls, in the renderer shapes of the recorded responses the Go parsers
 are tested against, and writes its port to PORTFILE once it listens. The port is TLS because the client keeps
-only https thumbnails: point DPLAYER_YTMUSIC_BASE at https://127.0.0.1:<port> and SSL_CERT_FILE at CERT.
+only https thumbnails: point DMUSIC_YTMUSIC_BASE at https://127.0.0.1:<port> and SSL_CERT_FILE at CERT.
 
 A request counts as signed in when its Cookie header holds SAPISID=headless and its Authorization carries the
 matching SAPISIDHASH. While PORTFILE's sibling file "refuse" exists, every call answers logged out (an expired
