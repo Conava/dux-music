@@ -172,7 +172,10 @@ const kinds = dict({
     },
     // the Favorites page's tabs keep their own options
     "favorites-tracks": {
-        "type": "tracks"
+        "type": "tracks",
+        "defaults": {
+            "sort": "order"
+        }
     },
     "favorites-albums": {
         "type": "albums"

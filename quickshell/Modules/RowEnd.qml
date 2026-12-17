@@ -284,8 +284,8 @@ Row {
 
             LibraryBadge {
                 id: badge
-                // a Library column is there to be read
-                named: end.libraryWidth > 0
+                named: end.libraryWidth > 0 && shared
+                plate: true
                 x: Theme.spacingXS
                 anchors.verticalCenter: parent.verticalCenter
                 visible: end.manyLibraries && libraryId !== ""

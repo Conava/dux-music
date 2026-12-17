@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Common/ColumnDrag.js"), "utf8").replace(".pragma library", "");
-const D = new Function(source + "; return { resize, stored };")();
+const D = new Function(source + "; return { resize, push, stored };")();
 
 // what the layout makes of the sizes: fill columns share what the fixed ones leave
 const layout = (cols, total) => {
@@ -60,4 +60,15 @@ cols = make([{ "fill": true, "base": 3 }, { "fill": false, "base": 120 }], 1000)
 r = D.resize(cols, 0, 50);
 near(r.left, 1, "lone fill keeps its size");
 near(r.right, (120 - 50) / 120, "fixed shrinks");
+// a neighbour at its minimum passes the drag on: the last column grows, the middle one keeps its width
+{
+    const cols = make([{ "fill": true, "base": 3 }, { "fill": false, "base": 100, "min": 100 }, { "fill": false, "base": 80 }], 1000);
+    const sizes = D.push(cols, 1, -50);
+    Object.keys(sizes).forEach(k => cols[k].size = sizes[k]);
+    const after = layout(cols, 1000);
+    near(after[1], 100, "the column at its minimum");
+    near(after[2], 130, "the column grown");
+    near(after[0], 770, "the column that gave the width");
+}
+
 console.log("columndrag ok");

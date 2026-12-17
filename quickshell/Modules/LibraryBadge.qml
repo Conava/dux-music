@@ -4,19 +4,24 @@ import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 
-// Which library an item comes from: its kind's logo, with the name only where a page asks for it.
+// Which library an item comes from: its kind's logo, with the name only where asked for.
 Item {
     id: root
 
     property string libraryId: ""
     property bool named: false
-    // a plate behind the logo, for use over cover art
+    // a pill behind the logo, for rows and over cover art
     property bool plate: false
     property real maximumWidth: Infinity
     property color color: Theme.surfaceVariantText
 
     readonly property string kind: PlayerService.library(libraryId)?.kind ?? ""
     readonly property string name: PlayerService.libraryName(libraryId)
+    // another enabled library shows the same logo, so only the name tells them apart
+    readonly property bool shared: CatalogService.libraries.filter(l => l.enabled && iconOf(l.kind) === iconOf(kind)).length > 1
+    function iconOf(of: string): string {
+        return of === "jellyfin" || of === "ytmusic" || of === "local" ? of : "cloud";
+    }
     // drawn here, on a 24 by 24 grid: the icon font has no brand logos
     readonly property string logo: {
         switch (kind) {
@@ -28,7 +33,7 @@ Item {
         return "";
     }
 
-    implicitWidth: Math.min(maximumWidth, content.implicitWidth + (plate ? Theme.spacingXS * 2 : 0))
+    implicitWidth: Math.min(maximumWidth, content.implicitWidth + (plate ? Theme.spacingS * 2 : 0))
     implicitHeight: Theme.iconSizeSmall + Theme.spacingXS * 2
     Accessible.role: Accessible.StaticText
     Accessible.name: name
@@ -37,13 +42,13 @@ Item {
         anchors.fill: parent
         visible: root.plate
         radius: height / 2
-        color: Theme.surfaceContainerHigh
+        color: Theme.surfaceContainerHighest
     }
 
     Row {
         id: content
         anchors.verticalCenter: parent.verticalCenter
-        x: root.plate ? Theme.spacingXS : 0
+        x: root.plate ? Theme.spacingS : 0
         spacing: Theme.spacingXS
 
         Item {
@@ -81,7 +86,7 @@ Item {
         StyledText {
             visible: root.named
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(implicitWidth, Math.max(0, root.maximumWidth - Theme.iconSizeSmall - content.spacing))
+            width: Math.min(implicitWidth, Math.max(0, root.maximumWidth - Theme.iconSizeSmall - content.spacing - (root.plate ? Theme.spacingS * 2 : 0)))
             text: root.name
             font.pixelSize: Theme.fontSizeSmall
             color: root.color

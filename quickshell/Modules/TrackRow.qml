@@ -17,6 +17,8 @@ DListItem {
     property int number: track?.number ?? 0
     // a position in a ranking, shown before the art; 0 shows none
     property int rank: 0
+    // the number is a list position, drawn like the other facts
+    property bool plainRank: false
     // a row of a Home shelf: the hover buttons draw over the row's count instead of taking width, the length and the
     // library badge go before the title shrinks below shelfRowTitleMin, and the artist keeps its width before the album
     property bool shelfRow: false
@@ -140,8 +142,8 @@ DListItem {
             Layout.preferredWidth: PlayerMetrics.columnNumberWidth
             Layout.alignment: Qt.AlignVCenter
             text: root.rank
-            font.pixelSize: Theme.fontSizeLarge
-            font.weight: Theme.fontWeightBold
+            font.pixelSize: root.plainRank ? Theme.fontSizeMedium : Theme.fontSizeLarge
+            font.weight: root.plainRank ? Theme.fontWeightMedium : Theme.fontWeightBold
             color: root.isCurrent ? Theme.primary : root.supportingContentColor
             horizontalAlignment: Text.AlignHCenter
             Accessible.ignored: true

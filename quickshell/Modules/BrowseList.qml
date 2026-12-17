@@ -250,8 +250,26 @@ Item {
         return grouped ? list.map(i => String(i.location ?? "")) : [];
     }
     readonly property var locationOrder: (options.sections ?? []).filter(s => !s.hidden).map(s => s.type)
+    // favorite tracks carry a number: their place by date added, which holds under any other sort
+    readonly property bool numbered: context.kind === "favorites-tracks"
+    function numberedTracks() {
+        const inOrder = PlayerService.query(type, Object.assign({}, queryOptions, {
+            "sort": "added",
+            "descending": false
+        })).map((t, i) => Object.assign({}, t, {
+                "position": i
+            }));
+        if (options.sort !== "order")
+            return CatalogService.refine(inOrder, type, {
+                "sort": options.sort,
+                "descending": options.descending,
+                "lines": options.lines,
+                "lineOptions": options.lineOptions
+            });
+        return options.descending ? inOrder.reverse() : inOrder;
+    }
     readonly property var allItems: {
-        const queried = savedView ? Catalog.shape(PlayerService.query(type, queryOptions), options, shuffleSeed, groupKey) : PlayerService.query(type, queryOptions);
+        const queried = numbered ? numberedTracks() : savedView ? Catalog.shape(PlayerService.query(type, queryOptions), options, shuffleSeed, groupKey) : PlayerService.query(type, queryOptions);
         // a library's playlists list holds its server playlists, not the local ones with its tracks
         const list = context.serverOnly ? queried.filter(p => p.kind === "server") : queried;
         if (type !== "playlists" || !grouped)
@@ -528,7 +546,7 @@ Item {
                 scopeThis: root.context.scope?.[0] ?? ""
                 scopeAll: root.context.scope?.[1] ?? ""
                 layouts: root.type === "tracks" ? ["list", "compact"] : ["list", "grid", "compact"]
-                sorts: root.context.sort ? [] : UiConfig.sortChoices(root.type)
+                sorts: root.context.sort ? [] : (root.numbered ? ["order"] : []).concat(UiConfig.sortChoices(root.type))
                 itemType: root.kind
                 savedView: root.savedView
                 sectionsKind: root.tab !== "" ? root.page : root.context.kind
@@ -776,6 +794,7 @@ Item {
             lineOptions: root.options.lineOptions ?? ({})
             layout: root.options.layout
             sortable: true
+            orderKey: root.numbered ? "order" : ""
             sortKey: root.savedView && root.options.sort === "random" ? "" : root.options.sort
             descending: root.options.descending
             sectionNames: root.groupNames

@@ -85,7 +85,8 @@ Item {
 
             LibraryBadge {
                 required property string modelData
-                named: true
+                named: shared
+                plate: true
                 libraryId: modelData
                 maximumWidth: PlayerMetrics.columnLibraryWidth
                 Accessible.ignored: true
@@ -107,19 +108,42 @@ Item {
             });
         return out;
     }
-    readonly property var baseColumns: columns ? UiConfig.trackColumns(columnOptions) : []
+    // fixed columns never go under what their text or stars need, whatever width is stored
+    readonly property var baseColumns: (columns ? UiConfig.trackColumns(columnOptions) : []).map(c => {
+        // the header shows its sort arrow beside the label
+        const min = c.line === "added" ? Math.ceil(Math.max(dateText.advanceWidth, addedLabel.advanceWidth + Theme.iconSize)) + Theme.spacingS : c.line === "rating" ? PlayerMetrics.columnRatingWidth : Theme.buttonMinWidth;
+        return Object.assign({}, c, {
+            "min": min,
+            // what the size multiplies; the drag math needs it where the minimum holds the column
+            "natural": c.width,
+            "width": c.width !== undefined ? Math.max(min, c.width) : undefined
+        });
+    })
+
+    TextMetrics {
+        id: addedLabel
+        font.pixelSize: Theme.fontSizeSmall
+        font.weight: Theme.fontWeightMedium
+        text: UiConfig.sortLabel("added")
+    }
+
+    TextMetrics {
+        id: dateText
+        font.pixelSize: Theme.fontSizeSmall
+        text: Phrases.shortDate(new Date(2000, 11, 28))
+    }
     readonly property real titleWeight: columns ? UiConfig.titleWeight(columnOptions) : PlayerMetrics.titleColumnWeight
     // The width the title and the fill columns share: the row less everything of fixed width. The layout's own
     // stretch factors don't split it by weight, so each fill column gets its pixels here and the title takes the rest.
     property real endWidth: 0
-    readonly property real fillTotal: view.width - Theme.spacingL - (orderKey === "" && showArt ? PlayerMetrics.rowArtSize : PlayerMetrics.columnNumberWidth) - Theme.spacingS - endWidth - Theme.spacingM * (baseColumns.length + 2) - baseColumns.reduce((n, c) => n + (c.width ?? 0), 0)
+    readonly property real fillTotal: view.width - Theme.spacingL - (orderKey === "" && showArt ? PlayerMetrics.rowArtSize : PlayerMetrics.columnNumberWidth) - (orderKey !== "" && showArt ? PlayerMetrics.rowArtSize + Theme.spacingM : 0) - Theme.spacingS - endWidth - Theme.spacingM * (baseColumns.length + 2) - baseColumns.reduce((n, c) => n + (c.width ?? 0), 0)
     readonly property real weightTotal: baseColumns.reduce((n, c) => n + (c.fill ?? 0), titleWeight)
     // pixels per unit of weight; the title never goes under its minimum
     readonly property real pixelsPerWeight: Math.max(fillTotal, PlayerMetrics.columnTitleMinWidth * weightTotal / titleWeight) / weightTotal
     // fill columns carry their weight and the pixels it comes to, as a width
     readonly property var columnList: baseColumns.map(c => Object.assign({}, c, {
             "weight": c.fill,
-            "width": c.fill !== undefined ? c.fill * pixelsPerWeight : c.width
+            "width": c.fill !== undefined ? Math.max(c.min, c.fill * pixelsPerWeight) : c.width
         }))
     // as wide as the header's label or the longest length, so the slot before it keeps its distance
     readonly property real timeWidth: columns ? (Math.ceil(Math.max(timeLabel.advanceWidth, longestTime.advanceWidth)) + Theme.spacingM) * Layouts.columnSize(columnOptions, "duration") : PlayerMetrics.columnTimeWidth
@@ -202,10 +226,10 @@ Item {
     }
 
     function dragTo(cols, index, dx) {
-        const r = ColumnDrag.resize(cols, index, dx);
+        const sizes = ColumnDrag.push(cols, index, dx);
         const next = {};
-        next[cols[index].line] = r.left;
-        next[cols[index + 1].line] = r.right;
+        for (const k of Object.keys(sizes))
+            next[cols[k].line] = sizes[k];
         draft = next;
     }
 
@@ -452,9 +476,9 @@ Item {
                                 "line": line,
                                 "fill": k === 0 || spec.weight !== undefined,
                                 "size": size,
-                                "base": (k === 0 ? root.titleWeight : spec.weight ?? spec.width) / size,
+                                "base": (k === 0 ? root.titleWeight : spec.weight ?? spec.natural) / size,
                                 "px": cell.width,
-                                "min": k === 0 ? PlayerMetrics.columnTitleMinWidth : 0
+                                "min": k === 0 ? PlayerMetrics.columnTitleMinWidth : spec.min
                             };
                         });
                     }
@@ -465,12 +489,33 @@ Item {
                         Layout.preferredWidth: root.showArt ? PlayerMetrics.rowArtSize : PlayerMetrics.columnNumberWidth
                     }
 
-                    SortCell {
+                    // the sign stands centred over the numbers, its sort arrow after it
+                    Item {
                         visible: root.orderKey !== ""
-                        Layout.leftMargin: Theme.spacingL - Theme.spacingS
-                        Layout.preferredWidth: PlayerMetrics.columnNumberWidth + Theme.spacingS
-                        label: I18n.tr("#", "track list column: the position in a playlist")
-                        key: root.orderKey
+                        Layout.leftMargin: Theme.spacingL
+                        Layout.preferredWidth: PlayerMetrics.columnNumberWidth
+                        Layout.preferredHeight: orderCell.height
+
+                        SortCell {
+                            id: orderCell
+                            x: Math.round((parent.width - orderSign.advanceWidth) / 2)
+                            width: Math.ceil(orderSign.advanceWidth) + Theme.iconSizeSmall + Theme.spacingXS
+                            label: I18n.tr("#", "track list column: the position in a playlist")
+                            key: root.orderKey
+                        }
+
+                        TextMetrics {
+                            id: orderSign
+                            font.pixelSize: Theme.fontSizeSmall
+                            font.weight: Theme.fontWeightMedium
+                            text: orderCell.label
+                        }
+                    }
+
+                    // the covers' place, where the number stands before them
+                    Item {
+                        visible: root.orderKey !== "" && root.showArt
+                        Layout.preferredWidth: PlayerMetrics.rowArtSize
                     }
 
                     SortCell {
@@ -590,6 +635,8 @@ Item {
             readonly property bool inSelection: root.selectedSet[index] === true
             width: list.width
             track: CatalogService.withMarks(modelData)
+            rank: root.orderKey !== "" && root.showArt ? (modelData.position ?? index) + 1 : 0
+            plainRank: true
             number: root.ranked ? index + 1 : root.numbered ? (modelData.position !== undefined ? modelData.position + 1 : modelData.number ?? index + 1) : 0
             showArt: root.showArt
             columns: root.columns

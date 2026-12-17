@@ -317,6 +317,7 @@ Singleton {
         case "duration":
         case "library":
         case "position":
+        case "order":
         case "random":
             return "";
         case "lastPlayed":
@@ -427,6 +428,8 @@ Singleton {
             return lineLabel(key);
         case "position":
             return I18n.tr("Playlist order", "sort key: the order a playlist keeps");
+        case "order":
+            return I18n.tr("Number", "sort key: favorite tracks in their numbered order");
         case "random":
             return I18n.tr("Random", "sort key: a new order each time the page opens");
         }
