@@ -34,11 +34,10 @@ Item {
     readonly property bool filling: parts.seekbar
     readonly property real ratio: Fill.ratioOf(PlayerService.position, PlayerService.duration)
     readonly property bool hasLength: PlayerService.duration > 0
-    readonly property string timesText: [parts.elapsed ? Format.duration(PlayerService.position) : "", parts.duration ? Format.duration(PlayerService.duration) : ""].filter(t => t !== "").join(" / ")
     // The buttons the surface places, the transport last. While casting the device button stays, so it shows that
     // the music plays elsewhere.
     readonly property var buttonInstances: {
-        const list = parts.buttons.slice();
+        const list = parts.buttons.filter(i => i.type !== "sidePanel" || sideViews.length > 0);
         if (PlayerService.casting && !list.some(i => i.type === "device"))
             list.unshift({
                 "id": "cast-device",
@@ -49,13 +48,15 @@ Item {
             });
         return list;
     }
+    // the lyrics and queue the side panel button opens: what the surface holds, the lyrics only while they are on
+    readonly property var sideViews: parts.sideViews.filter(v => v !== "lyrics" || UiConfig.lyricsOn)
+    readonly property var transportTypes: ["shuffle", "previous", "playPause", "next", "repeat"]
     // what stays in the row at this width and what goes to the ⋮ menu (FloatingFit.js)
     readonly property var fitted: Fit.fit({
         "width": width,
         "cover": hasCover,
         "title": titleInstance !== null,
         "heart": titleInstance?.options?.favorite === true,
-        "timesWidth": parts.elapsed || parts.duration ? Math.ceil(timesProbe.width) : 0,
         "casting": PlayerService.casting,
         "items": buttonInstances.map(i => ({
                     "id": i.id,
@@ -70,22 +71,30 @@ Item {
             "title": PlayerMetrics.floatingTitleWidth,
             "titleNarrow": PlayerMetrics.floatingTitleWidthNarrow,
             "heart": Theme.buttonHeightS,
-            "free": PlayerMetrics.floatingTimesWidth,
+            "freePart": PlayerMetrics.floatingFreePart,
             "button": Theme.buttonHeightS,
-            "play": Math.round(Theme.buttonHeightS * PlayerMetrics.floatingPlayRatio),
+            "play": PlayerMetrics.floatingPlayWidth,
             "step": Theme.spacingXS,
+            "groupGap": PlayerMetrics.floatingGroupGap,
             "narrowAt": PlayerMetrics.floatingNarrowWidth,
             "nextAt": PlayerMetrics.floatingNextWidth,
-            "previousAt": PlayerMetrics.floatingPreviousWidth
+            "previousAt": PlayerMetrics.floatingPreviousWidth,
+            "shuffleAt": PlayerMetrics.floatingShuffleWidth,
+            "sideAt": PlayerMetrics.floatingSideWidth
         }
     })
     readonly property bool hasHeart: fitted.heart
-    readonly property bool hasTimes: fitted.times
     readonly property bool narrow: fitted.narrow
     // the buttons the width has no room for go to the menu, with the "keep" of the surface no longer holding
     readonly property var placedButtons: buttonInstances.map(i => Object.assign({}, i, {
             "placement": fitted.menu.indexOf(i.id) >= 0 ? "overflow" : "auto"
         }))
+    // what the ⋮ menu holds; the ⋮ stands behind the title. The row has the extras, then the transport that stays,
+    // then the side panel button alone at the end.
+    readonly property var menuButtons: placedButtons.filter(i => i.placement === "overflow")
+    readonly property var extraButtons: placedButtons.filter(i => i.placement !== "overflow" && transportTypes.indexOf(i.type) < 0 && i.type !== "sidePanel")
+    readonly property var sideButtons: placedButtons.filter(i => i.placement !== "overflow" && i.type === "sidePanel")
+    readonly property var transportButtons: placedButtons.filter(i => transportTypes.indexOf(i.type) >= 0 && i.placement !== "overflow")
     readonly property real corner: Theme.fullRadius(width, height)
     readonly property string progressText: hasLength ? I18n.tr("%1 of %2", "playback position: elapsed time of the track's length").arg(Format.duration(PlayerService.position)).arg(Format.duration(PlayerService.duration)) : Format.duration(PlayerService.position)
     // what the platform's accessibility reads from a progress bar
@@ -163,18 +172,20 @@ Item {
         Item {
             id: info
             Layout.fillWidth: true
-            Layout.preferredWidth: root.narrow ? PlayerMetrics.floatingTitleWidthNarrow : PlayerMetrics.floatingTitleWidth + (root.hasHeart ? Theme.buttonHeightS : 0)
+            Layout.preferredWidth: (root.narrow ? PlayerMetrics.floatingTitleWidthNarrow : PlayerMetrics.floatingTitleWidth + (root.hasHeart ? Theme.buttonHeightS : 0)) + (menu.populated ? Theme.spacingXS + menu.width : 0)
             // text gives way to the buttons and never runs under them
             Layout.minimumWidth: 0
-            Layout.maximumWidth: PlayerMetrics.floatingTitleMaxWidth
+            Layout.maximumWidth: PlayerMetrics.floatingTitleMaxWidth + (menu.populated ? Theme.spacingXS + menu.width : 0)
             Layout.alignment: Qt.AlignVCenter
-            implicitWidth: Math.max(title.implicitWidth, artist.implicitWidth) + (heart.visible ? heart.width + Theme.spacingS : 0)
+            // the heart and the ⋮ follow the text's end
+            readonly property real tailSpace: tail.width > 0 ? tail.width + Theme.spacingS : 0
+            implicitWidth: Math.max(title.implicitWidth, artist.implicitWidth) + tailSpace
             implicitHeight: lines.implicitHeight
 
             Column {
                 id: lines
-                // the heart follows the text's end
-                width: Math.max(0, Math.min(parent.width - (heart.visible ? heart.width + Theme.spacingS : 0), Math.max(title.implicitWidth, artist.implicitWidth)))
+                anchors.left: parent.left
+                width: Math.max(0, Math.min(parent.width - info.tailSpace, Math.max(title.implicitWidth, artist.implicitWidth)))
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Theme.spacingXXS
 
@@ -228,50 +239,47 @@ Item {
                 }
             }
 
-            FavoriteButton {
-                id: heart
+            Row {
+                id: tail
                 anchors.left: lines.right
                 anchors.leftMargin: Theme.spacingS
                 anchors.verticalCenter: parent.verticalCenter
-                visible: root.hasHeart
-                kind: "track"
-                item: root.track
-                buttonSize: Theme.buttonHeightS
-                activeColor: ArtColors.text
-                inactiveColor: ArtColors.text
+                spacing: Theme.spacingXS
+
+                FavoriteButton {
+                    id: heart
+                    visible: root.hasHeart
+                    kind: "track"
+                    item: root.track
+                    buttonSize: Theme.buttonHeightS
+                    activeColor: ArtColors.text
+                    inactiveColor: ArtColors.text
+                }
+
+                // a disabled button must not let the click through to the open target beneath it
+                Item {
+                    visible: menu.populated
+                    width: menu.width
+                    height: menu.height
+
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton
+                    }
+
+                    NowPlayingZone {
+                        id: menu
+                        anchors.verticalCenter: parent.verticalCenter
+                        instances: root.menuButtons
+                        size: "s"
+                        look: UiConfig.m3eStyle ? "m3e" : "transport"
+                        transportOnly: true
+                        room: Number.POSITIVE_INFINITY
+                        dropOrder: Overflow.floatingDropOrder
+                    }
+                }
             }
         }
-
-        // the free part up to the buttons; the times stand at its end
-        Item {
-            Layout.fillWidth: true
-            Layout.minimumWidth: root.hasTimes ? timesLabel.width : 0
-            Layout.alignment: Qt.AlignVCenter
-
-            NumericText {
-                id: timesLabel
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                visible: root.hasTimes
-                text: root.timesText
-                reserveText: root.timesText.replace(/\d/g, "8")
-                isMonospace: false
-                font.pixelSize: Theme.fontSizeSmall
-                font.weight: Theme.fontWeightMedium
-                color: ArtColors.text
-            }
-        }
-    }
-
-    // measures the times text at its widest, whether or not it shows
-    NumericText {
-        id: timesProbe
-        visible: false
-        text: (root.parts.elapsed ? Format.duration(PlayerService.duration) : "") + (root.parts.elapsed && root.parts.duration ? " / " : "") + (root.parts.duration ? Format.duration(PlayerService.duration) : "")
-        reserveText: text.replace(/\d/g, "8")
-        isMonospace: false
-        font.pixelSize: Theme.fontSizeSmall
-        font.weight: Theme.fontWeightMedium
     }
 
     // a zone doesn't mirror its own anchors, so the host takes the end place
@@ -280,8 +288,8 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: root.inset
         anchors.verticalCenter: parent.verticalCenter
-        width: buttons.implicitWidth
-        height: buttons.implicitHeight
+        width: buttonRow.implicitWidth
+        height: buttonRow.implicitHeight
 
         // a disabled button must not let the click through to the open target beneath it
         MouseArea {
@@ -289,18 +297,65 @@ Item {
             acceptedButtons: Qt.LeftButton
         }
 
-        NowPlayingZone {
-            id: buttons
+        RowLayout {
+            id: buttonRow
             anchors.fill: parent
-            instances: root.placedButtons
-            size: "s"
             spacing: Theme.spacingXS
-            playRatio: PlayerMetrics.floatingPlayRatio
-            look: UiConfig.m3eStyle ? "m3e" : "transport"
-            transportOnly: true
+
             // the fit decided what moves; the elements it leaves in the row all stay
-            room: Number.POSITIVE_INFINITY
-            dropOrder: Overflow.floatingDropOrder
+            NowPlayingZone {
+                id: extras
+                Layout.alignment: Qt.AlignVCenter
+                instances: root.extraButtons
+                size: "s"
+                spacing: Theme.spacingXS
+                look: UiConfig.m3eStyle ? "m3e" : "transport"
+                transportOnly: true
+                room: Number.POSITIVE_INFINITY
+                dropOrder: Overflow.floatingDropOrder
+            }
+
+            NowPlayingZone {
+                id: shuffle
+                Layout.alignment: Qt.AlignVCenter
+                instances: root.transportButtons.filter(i => i.type === "shuffle")
+                size: "s"
+                spacing: Theme.spacingXS
+                look: UiConfig.m3eStyle ? "m3e" : "transport"
+                transportOnly: true
+                plainToggles: true
+                room: Number.POSITIVE_INFINITY
+                dropOrder: Overflow.floatingDropOrder
+            }
+
+            NowPlayingZone {
+                id: controls
+                Layout.alignment: Qt.AlignVCenter
+                Layout.leftMargin: shuffle.visible ? PlayerMetrics.floatingGroupGap - buttonRow.spacing : 0
+                instances: root.transportButtons.filter(i => i.type !== "shuffle")
+                size: "s"
+                spacing: Theme.spacingXS
+                look: UiConfig.m3eStyle ? "m3e" : "transport"
+                transportOnly: true
+                plainToggles: true
+                playWidth: PlayerMetrics.floatingPlayWidth
+                playHeight: PlayerMetrics.floatingPlayHeight
+                room: Number.POSITIVE_INFINITY
+                dropOrder: Overflow.floatingDropOrder
+            }
+
+            NowPlayingZone {
+                id: side
+                Layout.alignment: Qt.AlignVCenter
+                Layout.leftMargin: extras.visible || shuffle.visible || controls.visible ? PlayerMetrics.floatingGroupGap - buttonRow.spacing : 0
+                instances: root.sideButtons
+                size: "s"
+                spacing: Theme.spacingXS
+                look: UiConfig.m3eStyle ? "m3e" : "transport"
+                transportOnly: true
+                room: Number.POSITIVE_INFINITY
+                dropOrder: Overflow.floatingDropOrder
+            }
         }
     }
 }

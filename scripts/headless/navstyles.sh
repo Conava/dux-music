@@ -55,7 +55,8 @@ style() {
     *) ui navStyle "$1" ;;
     esac
 }
-labels() { ui pref navLabels "$1"; }
+# labels true|false: Labels or Icons only for every bar and the rail; the default Automatic is checked on its own
+labels() { ui pref navLabelMode "$([ "$1" = true ] && echo '"labels"' || echo '"icons"')"; }
 # near A B [SLACK]
 near() { [ $(($1 - $2)) -le "${3:-2}" ] && [ $(($2 - $1)) -le "${3:-2}" ]; }
 # entry NAME LABEL: "X Y", the middle of an entry of the bar or rail with that objectName
@@ -63,7 +64,7 @@ entry() { ask namedUnder "$1" "$2"; }
 player_look=floating
 # places LABEL: what holds in every state; reads the rects of the header, the navigation, the page and the player
 places() {
-    local field search settings=0 nx ny nw nh px py pw ph bx by bw bh hx hy hw hh sx sy
+    local edge cy field search settings=0 nx ny nw nh px py pw ph bx by bw bh hx hy hw hh sx sy
     field=$(shows headerSearchField)
     search=$(ask navEntries | tr ' ' '\n' | grep -c '^page:search$')
     expect "$1: Search is the header's field or an entry" "$field $search" "$([ "$field" = yes ] && echo "yes 0" || echo "no 1")"
@@ -74,8 +75,13 @@ places() {
     read -r bx by bw bh <<<"$(ask barRect)"
     read -r nx ny nw nh _ <<<"$(ask rect bottomNavigation)"
     if [ -n "$nx" ]; then
-        check "$1: the bar ends the window ($((ny + nh)))" near $((ny + nh)) "$height"
+        check "$1: the bar ends the window, a half inset above it at most ($((ny + nh)))" near $((ny + nh)) "$height" 7
         check "$1: the player stands above the bar ($((by + bh)), $ny)" [ $((by + bh)) -le "$ny" ]
+        # the entries stand in the middle of the room between what is above them (the page, or a card player) and the window's end
+        edge=$([ "$player_look" = floating ] && echo $((py + ph)) || echo $((by + bh)))
+        cy=$(ask navSpots | head -1 | cut -d' ' -f2)
+        fact "room around the bottom entries, $1: ${nw}x${nh} bar, $((cy - edge)) above the centre, $((height - cy)) below it"
+        check "$1: the bottom entries are centered in their room ($((cy - edge)) above, $((height - cy)) below)" near $((cy - edge)) $((height - cy)) 2
     else
         check "$1: the player ends the window ($((by + bh)))" [ $((by + bh)) -le "$height" ]
     fi
@@ -101,6 +107,29 @@ dp play "$W/music" >/dev/null
 wait_until "a track" 10 ask barRect
 dp pause >/dev/null
 float
+# Automatic: the rail has its labels, the bars icons only
+expect "labels start as Automatic" "$(pref navLabelMode)" '"auto"'
+resize 700 820
+for nav in bottom top; do
+    style "$nav"
+    settle 1
+    expect "Automatic: the $nav bar has icons only" "$(ask nav)" "$nav $([ "$nav" = top ] && echo inlineIcons || echo stackedIcons) -"
+done
+style bottom
+settle 1
+shot auto-bottom-700
+resize 1180 820
+style rail
+settle 1
+read -r x y <<<"$(entry railDestinations Favorites)"
+read -r wx wy < <(winat)
+pointer m $((wx + x - 2)) $((wy + y))
+sleep 0.1
+pointer m $((wx + x)) $((wy + y))
+sleep 1.5
+expect "Automatic: the narrow rail has labels, so no tooltip" "$(ask tooltipShown Favorites)" 0
+shot auto-rail-1180
+pointer m $((wx + 600)) $((wy + 400))
 for shown in false true; do
     labels $shown
     for size in 1180 700; do
@@ -229,6 +258,7 @@ expect "and the labels back when it widens" "$(ask nav)" "rail - wide"
 restart() {
     wait_until "the window's catalog to load" 30 ask_is true catalogLoaded
     settle 2 300
+    ui flushSettings
     qs kill -p "$W/tree" >/dev/null
     wait_until "the window to close" 20 window_gone
     dp show -c "$W/tree" >/dev/null 2>&1
@@ -277,12 +307,12 @@ resize 700 820
 places "the bottom bar without title bars, narrow"
 shot bottom-no-title-bars-700
 
-# Search is the first entry and the window still opens on a page
+# Search stored first still stands last in the bar, and the window opens on a page
 style top
 ui pinFirst page search
 restart
-expect "Search first: the window opens on the next entry" "$(ask navEntries | cut -d' ' -f1) $(ask route)" "page:search home/"
-ui unpinFirst
+expect "Search stored first: the bar has it last and the window opens on the first page" "$(ask navEntries | awk '{print $NF}') $(ask route)" "page:search home/"
+ui unpinStoredFirst
 ui titleBars true
 
 # ---- a full view keeps the header, and an entry closes it
@@ -362,6 +392,18 @@ for shown in true false; do
     expect "the rail, labels $shown, 820 high" "$(folded)" folded
     shot "folded-rail-labels-$shown"
 done
+# Search stands apart below the pages and above Settings, and stays in view when the window gets short
+resize 700 520
+for shown in true false; do
+    labels $shown
+    settle 1
+    read -r _ ay _ ah _ <<<"$(ask rect railDestinations)"
+    read -r _ sy _ sh _ <<<"$(ask rect railSearchEntry)"
+    read -r _ gy _ gh _ <<<"$(ask rect railSettings)"
+    expect "the rail, labels $shown, 520 high: pages, Search, Settings from the top" "$([ -n "$sy" ] && [ $((ay + ah)) -le "$sy" ] && [ $((sy + sh)) -le "$gy" ] && [ $((gy + gh)) -le 520 ] && echo ordered)" ordered
+    shot "short-rail-labels-$shown"
+done
+resize 1180 820
 go tracks
 expect "the rail marks Library for a folded page" "$(ask navLit)" page:collection
 key -M alt -k Left -m alt

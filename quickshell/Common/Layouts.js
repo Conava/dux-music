@@ -2072,36 +2072,59 @@ function migrateLooks(stored, place) {
 }
 
 // elements the floating player has no place for, wherever they are
-const floatingHidden = ["dock", "spacer", "divider", "libraryBadge", "castTarget", "text", "lyricLine", "playingFrom"];
+const floatingHidden = ["dock", "spacer", "divider", "libraryBadge", "castTarget", "text", "lyricLine", "playingFrom", "elapsed", "duration"];
 const floatingLines = ["across", "seekAbove", "seekBelow"];
 // the zones the floating player reads, in the order the buttons come
 const floatingRead = ["left", "controls", "seek", "right"];
 
+// The queue and the lyrics are one side panel button in the floating player
+const floatingSideViews = ["lyrics", "queue"];
+
 // What the floating player does with an element of a zone: "shown", "fills" (the seekbar is the player itself,
-// from any zone) or "none" (no place for it: Move to side, spacers and dividers, the track info lines beyond title,
+// from any zone), "merged" (the lyrics and queue buttons are one side panel button) or "none" (no place for it: Move to side, spacers and dividers, the track info lines beyond title,
 // artists and album, and everything but the seekbar in the lines above, below and across)
 function floatingUse(zoneId, type) {
     if (type === "seekbar")
         return "fills";
-    return floatingLines.indexOf(zoneId) >= 0 || floatingHidden.indexOf(type) >= 0 ? "none" : "shown";
+    if (floatingLines.indexOf(zoneId) >= 0 || floatingHidden.indexOf(type) >= 0)
+        return "none";
+    return floatingSideViews.indexOf(type) >= 0 ? "merged" : "shown";
 }
 
 // What the floating player draws from the player's surface, whichever zone an element sits in: the cover, the title
-// with the artists and the album, the times, whether the seekbar fills it, and the buttons (the others first, then
-// the transport) in reading order. Hidden and unknown elements are left out.
+// with the artists and the album, whether the seekbar fills it, and the buttons (the others first, then
+// the transport) in reading order, the lyrics and queue buttons as one "sidePanel" button after the others, and
+// `sideViews`, which of the two the surface holds. Hidden and unknown elements are left out.
 function floatingParts(bar) {
     const shown = z => (bar.zones[z] ?? []).filter(i => !i.hidden && isKnownType(i.type));
     const rows = floatingRead.reduce((all, z) => all.concat(shown(z)), []);
     const first = type => rows.find(i => i.type === type) ?? null;
     const buttonTypes = groups.buttons.concat(groups.actions);
+    const sideViews = floatingSideViews.filter(v => first(v) !== null);
+    const buttons = rows.filter(i => buttonTypes.indexOf(i.type) >= 0 && floatingHidden.indexOf(i.type) < 0 && floatingSideViews.indexOf(i.type) < 0);
+    if (sideViews.length > 0)
+        buttons.push({
+            "id": "side-panel",
+            "type": "sidePanel",
+            "hidden": false,
+            "placement": "auto",
+            "options": {}
+        });
     return {
         "cover": first("cover"),
         "title": first("title"),
         "artists": first("artists") !== null,
         "album": first("album") !== null,
-        "elapsed": first("elapsed") !== null,
-        "duration": first("duration") !== null,
         "seekbar": rows.concat(floatingLines.reduce((all, z) => all.concat(shown(z)), [])).some(i => i.type === "seekbar"),
-        "buttons": rows.filter(i => buttonTypes.indexOf(i.type) >= 0 && floatingHidden.indexOf(i.type) < 0).concat(rows.filter(i => groups.transport.indexOf(i.type) >= 0))
+        "sideViews": sideViews,
+        "buttons": buttons.concat(rows.filter(i => groups.transport.indexOf(i.type) >= 0))
     };
+}
+
+// The view the side panel button opens: the remembered one when the surface still offers it, else the first of the
+// offered ones (the queue when nothing was chosen), "" when there are none.
+function sidePanelView(views, remembered) {
+    if (views.length === 0)
+        return "";
+    return views.indexOf(remembered) >= 0 ? remembered : views.indexOf("queue") >= 0 ? "queue" : views[0];
 }

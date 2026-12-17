@@ -18,7 +18,11 @@ FocusScope {
     // back for expressiveFastEffects on the way there
     property bool expanded: expansion >= 0.5
 
+    // false: the arrows stop at the first and last entry and emit `edged` (-1 or 1) instead of wrapping around
+    property bool wrapping: true
+
     signal activated(int index)
+    signal edged(int direction)
 
     // room around the destinations so the clipped view doesn't cut their focus ring
     readonly property real ringRoom: Style.focusRingOffset + Style.focusRingWidth
@@ -83,9 +87,21 @@ FocusScope {
             activated(0);
             break;
         case Qt.Key_Down:
+            if (!wrapping) {
+                // a rail whose entry isn't selected (currentIndex -1) enters at its first entry, or hands over when it has one
+                if (count === 1 || currentIndex >= count - 1)
+                    edged(1);
+                else
+                    activated(currentIndex + 1);
+                break;
+            }
             activated((Math.max(0, currentIndex) + 1) % count);
             break;
         case Qt.Key_Up:
+            if (!wrapping && currentIndex <= 0) {
+                edged(-1);
+                break;
+            }
             activated((Math.max(0, currentIndex) - 1 + count) % count);
             break;
         case Qt.Key_Home:

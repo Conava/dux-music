@@ -90,6 +90,11 @@ for (const hidden of [true, false]) {
     assert.strictEqual(C.forceNav(list, true, true)[1].label, "Find");
     assert.strictEqual(JSON.stringify(list), before);
 }
+// Search stands last whatever place the stored list gives it, before the Settings entry
+const searchFirst = [{"kind": "page", "target": "search"}, {"kind": "page", "target": "home"}, {"kind": "page", "target": "albums"}];
+assert.deepStrictEqual(C.forceNav(searchFirst, true, true).map(e => e.target), ["home", "albums", "search", ""]);
+assert.deepStrictEqual(C.forceNav(searchFirst, true, false).map(e => e.target), ["home", "albums", "search"]);
+assert.strictEqual(searchFirst[0].target, "search");
 // artists: the daemon's list with library-scoped ids, else the single artist; no page without an id
 const artistsOf = t => C.track(Object.assign({"library": "l", "id": "t"}, t)).artists;
 assert.deepStrictEqual(artistsOf({"artist": "A • B", "artistId": "a", "artists": [{"id": "a", "name": "A"}, {"id": "", "name": "B"}]}), [{"id": "l:a", "name": "A"}, {"id": "", "name": "B"}]);

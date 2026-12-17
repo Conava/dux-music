@@ -92,7 +92,7 @@ check_maintained() { # WHEN
     expect "$1: the file's entries" "$(nav_in_file)" "home favorites collection explore mostPlayed- search-"
     expect "$1: History closes Home" "$(ask homeShelves)" "recentlyAdded weather recentTracks"
     expect "$1: the style" "$(pref navStyle)" '"rail"'
-    expect "$1: a bar would stand at the bottom, the labels are off" "$(pref navBarPosition) $(pref navLabels)" '"bottom" false'
+    expect "$1: a bar would stand at the bottom, the labels are automatic" "$(pref navBarPosition) $(pref navLabelMode)" '"bottom" "auto"'
     expect "$1: the rail is expanded" "$(pref railExpanded) $(shows railMenu)" "true yes"
     expect "$1: no Library tab is remembered" "$(pref libraryTab)" '""'
     expect "$1: albums are side by side" "$(jq "$UI" 'd["layout"]["lists"]["defaults"]["album"].get("detailLayout")')" sideBySide
@@ -143,10 +143,10 @@ start_on as_is
 check_arranged "second start"
 # the position and the labels are the user's from here on
 ui pref navBarPosition '"bottom"'
-ui pref navLabels true
-wait_until "the picked position in the file" 10 file_has "$UI" '(d["navBarPosition"], d["navLabels"])' "('bottom', True)"
+ui pref navLabelMode '"icons"'
+wait_until "the picked position in the file" 10 file_has "$UI" '(d["navBarPosition"], d["navLabelMode"])' "('bottom', 'icons')"
 start_on as_is
-expect "a picked position and labels stay after a restart" "$(pref navStyle) $(pref navBarPosition) $(pref navLabels)" '"bar" "bottom" true'
+expect "a picked position and labels stay after a restart" "$(pref navStyle) $(pref navBarPosition) $(pref navLabelMode)" '"bar" "bottom" "icons"'
 expect "a bar at the bottom needs no title bar" "$(shows windowHeader)" no
 
 # --- the older version ran again on the upgraded files: its style counts, its state file has no mark
@@ -177,12 +177,41 @@ state_only() {
 start_on state_only
 expect "a fresh start has the default entries" "$(ask navEntries)" "page:home page:favorites page:playlists page:collection"
 expect "a fresh start is Automatic with a narrow rail" "$(pref navStyle) $(pref railExpanded)" '"auto" false'
-expect "a fresh start has icons only and its bar at the bottom" "$(pref navBarPosition) $(pref navLabels)" '"bottom" false'
+expect "a fresh start has automatic labels and its bar at the bottom" "$(pref navBarPosition) $(pref navLabelMode)" '"bottom" "auto"'
 expect "an old tab is forgotten, the rest of the state isn't" "$(pref libraryTab) $(pref statsDays)" '"" 30'
 ui act libraryTab albums
 wait_until "the picked tab in the file" 10 file_has "$STATE" 'd["libraryTab"]' albums
 start_on as_is
 expect "a picked tab is remembered" "$(pref libraryTab)" '"albums"'
+
+# --- the old labels switch: on becomes Labels, and the key it leaves behind never undoes a later choice
+old_labels() { echo '{"navLabels": true}' >"$UI"; }
+start_on old_labels
+expect "an old file with labels on has Labels" "$(pref navLabelMode)" '"labels"'
+ui pref navLabelMode '"icons"'
+wait_until "the choice in the file" 10 file_has "$UI" 'd["navLabelMode"]' icons
+start_on as_is
+expect "the old key doesn't undo a later choice after a restart" "$(pref navLabelMode)" '"icons"'
+ui pref navLabelMode '"auto"'
+wait_until "the choice in the file" 10 file_has "$UI" 'd["navLabelMode"]' auto
+start_on as_is
+expect "Automatic stays too" "$(pref navLabelMode)" '"auto"'
+
+# --- the floating player's side panel button opens the view the panel last showed, also after a restart
+expect "nothing chosen yet: the queue opens" "$(pref panelView)" '""'
+ui element sidePanel bar
+wait_until "the panel to open" 10 ask_is queue panel
+ui act pane lyrics
+wait_until "the lyrics in the state file" 10 file_has "$STATE" 'd["panelView"]' lyrics
+ui element sidePanel bar
+wait_until "the button to close the panel" 10 ask_is "" panel
+start_on as_is
+expect "the panel stays closed after a restart" "$(ask panel | tr -d '\n')" ""
+expect "the remembered view is kept" "$(pref panelView)" '"lyrics"'
+ui element sidePanel bar
+wait_until "the button to open the lyrics again" 10 ask_is lyrics panel
+ui element sidePanel bar
+wait_until "the button to close it" 10 ask_is "" panel
 
 # --- the state is on disk before the settings that go with it
 ui navStyle railLabels

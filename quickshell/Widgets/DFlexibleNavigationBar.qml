@@ -21,6 +21,13 @@ FocusScope {
     // an inline entry without its label
     property real iconEntryWidth: Style.minimumTouchTargetSize
     property string tooltipSide: "bottom"
+    // the icon, the indicator of the stacked forms and the pill of the inline ones; a bar can ask for larger ones
+    property real iconSize: Style.iconSize
+    property real indicatorWidth: Style.navigationIndicatorWidth
+    property real indicatorHeight: Style.navigationIndicatorHeight
+    property real pillHeight: Style.buttonHeightS
+    // at least this high, whatever the form
+    property real minHeight: 0
 
     signal activated(int index)
 
@@ -45,7 +52,7 @@ FocusScope {
     }
 
     function widthsOf(entries: var): var {
-        return labelWidthsOf(entries).map(w => Style.spacingM + Style.iconSize + Style.spacingS + w + Style.spacingL);
+        return labelWidthsOf(entries).map(w => Style.spacingM + iconSize + Style.spacingS + w + Style.spacingL);
     }
 
     function isAction(index: int): bool {
@@ -90,7 +97,7 @@ FocusScope {
     }
 
     implicitWidth: row.implicitWidth + ringRoom * 2
-    implicitHeight: form === "stacked" ? Math.max(Style.navigationHeight, Style.navigationVerticalPadding * 2 + Style.navigationIndicatorHeight + Style.spacingXS + Math.ceil(stackedMetrics.height)) : form === "stackedIcons" ? Style.minimumTouchTargetSize : Style.buttonHeightM
+    implicitHeight: Math.max(minHeight, form === "stacked" ? Math.max(Style.navigationHeight, Style.navigationVerticalPadding * 2 + indicatorHeight + Style.spacingXS + Math.ceil(stackedMetrics.height)) : form === "stackedIcons" ? Style.minimumTouchTargetSize : Style.buttonHeightM)
     activeFocusOnTab: true
     // the row turns itself around, and a mirrored window would turn it back
     LayoutMirroring.enabled: false
@@ -215,8 +222,8 @@ FocusScope {
                         id: pill
                         anchors.horizontalCenter: parent.horizontalCenter
                         y: root.form === "stacked" ? (parent.height - root.implicitHeight) / 2 + Style.navigationVerticalPadding : (parent.height - height) / 2
-                        width: root.stacked ? Math.min(parent.width, Style.navigationIndicatorWidth) : parent.width
-                        height: root.stacked ? Style.navigationIndicatorHeight : Style.buttonHeightS
+                        width: root.stacked ? Math.min(parent.width, root.indicatorWidth) : parent.width
+                        height: root.stacked ? root.indicatorHeight : root.pillHeight
                         radius: Style.fullRadius(width, height)
                         color: entry.selected ? Style.selectedContainer : "transparent"
 
@@ -243,7 +250,7 @@ FocusScope {
                             DIcon {
                                 anchors.verticalCenter: parent.verticalCenter
                                 name: entry.modelData.icon
-                                size: Style.iconSize
+                                size: root.iconSize
                                 filled: entry.selected
                                 color: entry.contentColor
                             }

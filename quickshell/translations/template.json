@@ -1351,6 +1351,13 @@
     "comment": ""
   },
   {
+    "term": "Automatic shows them on the rail only.",
+    "translation": "",
+    "context": "navigation labels setting description",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Available after signing in.",
     "translation": "",
     "context": "why a scrobbling setting is hidden",
@@ -3860,13 +3867,6 @@
     "term": "Hide",
     "translation": "",
     "context": "eye button on an editor row",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Hide labels",
-    "translation": "",
-    "context": "rail menu button",
     "reference": "",
     "comment": ""
   },
@@ -7567,6 +7567,13 @@
     "comment": ""
   },
   {
+    "term": "Shown as the floating player's side panel button",
+    "translation": "",
+    "context": "note under the lyrics or queue element of the player",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Shown when the header has no search field",
     "translation": "",
     "context": "why the Search navigation entry can't be hidden",
@@ -7654,6 +7661,13 @@
     "term": "Side by side needs a wider window.",
     "translation": "",
     "context": "page edit mode: why the cover still stands above the tracks",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Side panel",
+    "translation": "",
+    "context": "the floating player's button for the queue and lyrics beside the pages",
     "reference": "",
     "comment": ""
   },
@@ -8354,13 +8368,6 @@
     "term": "The equalizer doesn't apply while casting",
     "translation": "",
     "context": "equalizer state",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "The expanded rail always shows labels.",
-    "translation": "",
-    "context": "navigation labels setting description",
     "reference": "",
     "comment": ""
   },

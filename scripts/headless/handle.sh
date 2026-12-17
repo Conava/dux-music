@@ -83,9 +83,9 @@ expand false
 go home
 shot titlebars-home
 
-# a rail shows Search among its destinations and Settings at its bottom, below them
+# a rail shows Search above Settings, below the destinations
 read -r wx wy _ <<<"$(origin)"
-read -r ex ey _ <<<"$(ask namedUnder railDestinations Search)"
+read -r ex ey _ <<<"$(ask namedUnder railSearchEntry Search)"
 if [ -n "$ex" ]; then
     click $((wx + ex)) $((wy + ey))
     settle 1.5

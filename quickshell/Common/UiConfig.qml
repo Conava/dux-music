@@ -1102,7 +1102,12 @@ Singleton {
         });
     }
 
-    // "shown" | "fills" | "none": what the floating player does with an element of a zone of the player
+    // The lyrics and queue the side panel button can open: what the player's surface holds, the lyrics only while on
+    readonly property var sideViews: Layouts.floatingParts({
+        "zones": surface("bar").zones
+    }).sideViews.filter(v => v !== "lyrics" || lyricsOn)
+
+    // "shown" | "fills" | "merged" | "none": what the floating player does with an element of a zone of the player
     function floatingUse(zone, type) {
         return Layouts.floatingUse(zone, type);
     }
@@ -1322,6 +1327,8 @@ Singleton {
 
     function elementLabel(type) {
         switch (type) {
+        case "sidePanel":
+            return I18n.tr("Side panel", "the floating player's button for the queue and lyrics beside the pages");
         case "cover":
             return I18n.tr("Cover", "now playing element");
         case "title":
@@ -1394,6 +1401,8 @@ Singleton {
 
     function elementIcon(type) {
         switch (type) {
+        case "sidePanel":
+            return I18n.isRtl ? "left_panel_open" : "right_panel_open";
         case "cover":
             return "image";
         case "title":
@@ -1647,6 +1656,11 @@ Singleton {
     readonly property var navStyles: ["auto", "rail", "bar"]
     readonly property string navStyle: navStyles.indexOf(SettingsData.navStyle) >= 0 ? SettingsData.navStyle : "auto"
     readonly property string navBarPosition: SettingsData.navBarPosition === "top" ? "top" : "bottom"
+    readonly property var navLabelModes: ["auto", "labels", "icons"]
+    readonly property string navLabelMode: navLabelModes.indexOf(SettingsData.navLabelMode) >= 0 ? SettingsData.navLabelMode : "auto"
+    // the rail shows labels unless told not to, the bars only when told to
+    readonly property bool railLabels: navLabelMode !== "icons"
+    readonly property bool barLabels: navLabelMode === "labels"
     // a bar at the top stands in the title bar
     readonly property bool titleBarsNeeded: navStyle === "bar" && navBarPosition === "top"
 

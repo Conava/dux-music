@@ -162,6 +162,12 @@ Singleton {
     readonly property real railSurfaceShare: 0.2
     // the bottom bar: less room per entry than this and the labels go
     readonly property real bottomEntryMinWidth: 60
+    // the bottom bar's entries: larger than the header's, which keep the standard icon and pill
+    readonly property real bottomEntryIconSize: Theme.iconSizeLarge
+    readonly property real bottomIndicatorWidth: Theme.navigationIndicatorWidth + Theme.spacingL
+    readonly property real bottomIndicatorHeight: Theme.navigationIndicatorHeight + Theme.spacingS
+    readonly property real bottomPillHeight: Theme.buttonHeightS + Theme.spacingS
+    readonly property real bottomEntryHeight: Theme.navigationHeight
     // a page's own search field in its header
     readonly property real scopedSearchWidth: 240
     readonly property real artShapeRatio: 0.46
@@ -287,19 +293,26 @@ Singleton {
     readonly property real floatingFadeHeight: floatingHeight + floatingFadeAbove
     // where along the fade the page color is whole
     readonly property real floatingFadeSolid: 0.78
-    // under this width the times and the heart leave and the title and free part get less
-    readonly property real floatingNarrowWidth: 510
-    // what the title block, then the free part with the times, keep before buttons move into the ⋮ menu
+    // under this width the heart leaves and the title gets less
+    readonly property real floatingNarrowWidth: 518
+    // what the title block keeps before buttons move into the ⋮ menu
     readonly property real floatingTitleWidth: 168
     readonly property real floatingTitleWidthNarrow: 104
     readonly property real floatingTitleMinWidth: 72
     readonly property real floatingTitleMaxWidth: 320
-    readonly property real floatingTimesWidth: 112
-    // the play button's width in buttons, and the widths from which next and previous stay beside it
-    readonly property real floatingPlayRatio: 1.4
+    // the empty part kept between the title and the buttons from the narrow width on; the extra buttons give way to it
+    readonly property real floatingFreePart: 112
+    // the play button, a little larger than the others
+    readonly property real floatingPlayWidth: Theme.buttonHeightM + Theme.spacingL
+    readonly property real floatingPlayHeight: Theme.buttonHeightS + Theme.spacingS
+    // the widths from which next, previous, shuffle and the side panel button stay beside play; they leave in the
+    // opposite order as the pill narrows
     readonly property real floatingNextWidth: 340
     readonly property real floatingPreviousWidth: 400
-    readonly property real floatingTimesWidthNarrow: 24
+    readonly property real floatingShuffleWidth: 440
+    readonly property real floatingSideWidth: 480
+    // between shuffle and the controls after it, and before the side panel button
+    readonly property real floatingGroupGap: Theme.spacingM
     // how much of the accent the filled part takes over the pill's surface
     readonly property real floatingFillMixDark: 0.29
     readonly property real floatingFillMixLight: 0.34

@@ -420,7 +420,7 @@ done
 pointer m 5 5
 fact "the miniature has Settings at the rail's bottom" "$(yes_no shown previewSettings)" yes
 fact "the miniature is no focus stop" "$(prop interfacePreview enabled)" false
-on_pages() { ask navEntries | tr ' ' '\n' | grep '^page:' | grep -v search | xargs; }
+on_pages() { ask shownEntries | tr ' ' '\n' | grep '^page:' | grep -v search | xargs; }
 fact "the default pages are on, Home where the keys put it" "$(on_pages)" "page:favorites page:home page:playlists page:collection page:explore"
 fact "History and Genres aren't pages" "$(ask rect page-history)$(ask rect page-genres)" ""
 fact "Search can't be switched and says when it shows" "$(checked page-search | tr -d '\n') $(switchable page-search) $(prop page-search subtitle | tr -d '"\n')" "true false Shown when the header has no search field"

@@ -241,12 +241,15 @@ function navEntries(stored, pages, shownByDefault) {
     return list;
 }
 
-// The entries as the window needs them: Search shows only while the header has no search field, and a Settings entry
-// closes the list when nothing else offers Settings. Derived, so the stored list is never touched.
+// The entries as the window needs them: Search shows only while the header has no search field, always as the last
+// page entry whatever place the stored list gives it, and a Settings entry closes the list when nothing else offers
+// Settings. Derived, so the stored list is never touched.
 function forceNav(list, searchShown, settingsShown) {
-    const out = list.map(e => e.kind === "page" && e.target === "search" ? Object.assign({}, e, {
+    const isSearch = e => e.kind === "page" && e.target === "search";
+    const search = list.filter(isSearch).map(e => Object.assign({}, e, {
             "hidden": !searchShown
-        }) : e);
+        }));
+    const out = list.filter(e => !isSearch(e)).concat(search);
     return settingsShown ? out.concat([navEntry("settings", "")]) : out;
 }
 

@@ -52,8 +52,8 @@ Singleton {
     property alias navStyle: settingsAdapter.navStyle
     // "top" | "bottom": where the style "bar" has its bar; read it through UiConfig
     property alias navBarPosition: settingsAdapter.navBarPosition
-    // labels in the bar and the collapsed rail, else icons only; the expanded rail always has them
-    property alias navLabels: settingsAdapter.navLabels
+    // "auto" (labels in the rail, icons only in the bars) | "labels" | "icons"; the expanded rail always has labels
+    property alias navLabelMode: settingsAdapter.navLabelMode
     // "tint" | "plain": the album, artist and playlist page header
     property alias pageHeader: settingsAdapter.pageHeader
     // {searchPage, searchAll}: key sequences in Qt's portable text ("Ctrl+Shift+F"); missing ones use the defaults
@@ -63,6 +63,8 @@ Singleton {
     // ui-state.json: the full view's last pane ("lyrics" | "queue" | "") and the side panel's last tab
     property alias lastPane: stateAdapter.lastPane
     property alias sideTab: stateAdapter.sideTab
+    // "" (never chosen) | "queue" | "lyrics": the view the floating player's side panel button opens
+    property alias panelView: stateAdapter.panelView
     // "" (never chosen) | "bar" | "side": where the now playing view docks
     property alias dock: stateAdapter.dock
     // the chosen dock, else the one an older layout's start entry named
@@ -161,6 +163,9 @@ Singleton {
             root.navStyle = nav.navStyle;
         if (nav.navBarPosition !== null)
             root.navBarPosition = nav.navBarPosition;
+        const labels = NavLayout.navLabelMode(raw);
+        if (labels !== null)
+            root.navLabelMode = labels;
         _heldRail = nav.railExpanded;
         _applyRail();
         if (layout !== raw.layout) {
@@ -322,7 +327,7 @@ Singleton {
             property var lyricsDisplay: ({})
             property string navStyle: "auto"
             property string navBarPosition: "bottom"
-            property bool navLabels: false
+            property string navLabelMode: "auto"
             property string pageHeader: "tint"
             property var shortcuts: ({})
             property string artColorMode: "off"
@@ -392,6 +397,7 @@ Singleton {
             id: stateAdapter
             property string lastPane: ""
             property string sideTab: "cover"
+            property string panelView: ""
             property string dock: ""
             property int statsDays: 7
             property bool autoRailLabels: false

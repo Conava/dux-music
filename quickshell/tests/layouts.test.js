@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Common/Layouts.js"), "utf8").replace(".pragma library", "");
-const L = new Function(source + "; return { typesFor, migrate, needsMigration, effective, problems, setSurface, setItem, setPageOptions, setKindDefault, resetKind, pageOptions, savedViewOptions, kindDefault, changedPages, parseImport, cleanSurface, resetAll, resetKindDefault, accepts, keepUnchanged, setNowPlaying, migrateLooks, floatingUse, floatingParts, extraTop, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, artColorMode, canAddCustom, sortTemplate, newCustomLine, setOptionsAt, withServiceShelves, withShelf, withServiceShelf, setupShelves, withSetupShelves, shelfLayouts, defaultShelfLook, optionSchema };")();
+const L = new Function(source + "; return { typesFor, migrate, needsMigration, effective, problems, setSurface, setItem, setPageOptions, setKindDefault, resetKind, pageOptions, savedViewOptions, kindDefault, changedPages, parseImport, cleanSurface, resetAll, resetKindDefault, accepts, keepUnchanged, setNowPlaying, migrateLooks, floatingUse, floatingParts, sidePanelView, extraTop, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, artColorMode, canAddCustom, sortTemplate, newCustomLine, setOptionsAt, withServiceShelves, withShelf, withServiceShelf, setupShelves, withSetupShelves, shelfLayouts, defaultShelfLook, optionSchema };")();
 
 const types = (list) => list.filter(i => !i.hidden).map(i => i.type);
 const zoneTypes = (eff, id, zone) => types(eff.surfaces[id].zones[zone]);
@@ -1807,12 +1807,17 @@ for (const [raw, want] of [
     }));
     assert.strictEqual(moved.cover.type, "cover");
     assert.strictEqual(moved.title.type, "title", "a title in the right zone is the title");
-    assert.deepStrictEqual([moved.artists, moved.album, moved.elapsed, moved.duration, moved.seekbar], [true, false, true, false, true], "the seekbar fills from Across the top");
-    assert.deepStrictEqual(t(moved.buttons), ["queue", "volume", "device", "playPause"], "buttons from every zone, the transport last; no dock, no spacer");
+    assert.deepStrictEqual([moved.artists, moved.album, moved.seekbar], [true, false, true], "the seekbar fills from Across the top");
+    assert.deepStrictEqual([moved.elapsed, moved.duration], [undefined, undefined], "the times have no place");
+    assert.deepStrictEqual(t(moved.buttons), ["volume", "device", "sidePanel", "playPause"], "buttons from every zone, one side panel button after them, the transport last; no dock, no spacer");
+    assert.deepStrictEqual(moved.sideViews, ["queue"], "only the views the surface holds");
+    const both = L.floatingParts(bar({ "right": [{ "type": "lyrics" }, { "type": "volume" }, { "type": "queue" }] }));
+    assert.deepStrictEqual([t(both.buttons), both.sideViews], [["volume", "sidePanel"], ["lyrics", "queue"]], "lyrics and queue are one button");
+    const hiddenViews = L.floatingParts(bar({ "right": [{ "type": "lyrics", "hidden": true }, { "type": "queue", "hidden": true }] }));
+    assert.deepStrictEqual([t(hiddenViews.buttons), hiddenViews.sideViews], [[], []], "neither view, no button");
     const none = L.floatingParts(bar({ "seek": [{ "type": "seekbar", "hidden": true }], "left": [{ "type": "title", "hidden": true }] }));
     assert.deepStrictEqual([none.title, none.cover, none.seekbar], [null, null, false]);
     assert.strictEqual(L.floatingParts(bar({ "seekBelow": [{ "type": "seekbar" }] })).seekbar, true);
-    assert.strictEqual(L.floatingParts(bar({ "seekBelow": [{ "type": "elapsed" }] })).elapsed, false, "a line's other elements have no place");
 }
 
 // The side's cover shape belongs to the player's cover; an own side layout's shape is carried over once
@@ -1888,12 +1893,22 @@ for (const [raw, want] of [
     assert.strictEqual(L.parseImport(JSON.stringify({ "version": 2 })).layout.looksFormat, undefined, "without the hook nothing is marked");
 }
 
+// The view the side panel button opens
+{
+    const cases = [
+        [["lyrics", "queue"], "lyrics", "lyrics"], [["lyrics", "queue"], "queue", "queue"], [["lyrics", "queue"], "", "queue"],
+        [["lyrics", "queue"], "cover", "queue"], [["lyrics"], "queue", "lyrics"], [["queue"], "lyrics", "queue"], [[], "queue", ""]
+    ];
+    for (const [views, remembered, want] of cases)
+        assert.strictEqual(L.sidePanelView(views, remembered), want, views + " with " + JSON.stringify(remembered));
+}
+
 // What the floating player does with an element
 {
     const cases = [
         ["dock", "right", "none"], ["spacer", "right", "none"], ["divider", "left", "none"],
         ["volume", "seekAbove", "none"], ["seekbar", "across", "fills"], ["seekbar", "seekBelow", "fills"], ["lyricLine", "across", "none"], ["libraryBadge", "left", "none"], ["castTarget", "left", "none"], ["artists", "left", "shown"], ["volume", "seekBelow", "none"],
-        ["seekbar", "seek", "fills"], ["elapsed", "seek", "shown"], ["volume", "right", "shown"], ["cover", "left", "shown"]
+        ["seekbar", "seek", "fills"], ["elapsed", "seek", "none"], ["duration", "right", "none"], ["volume", "right", "shown"], ["cover", "left", "shown"], ["queue", "right", "merged"], ["lyrics", "controls", "merged"], ["queue", "seekBelow", "none"]
     ];
     for (const [type, zone, want] of cases)
         assert.strictEqual(L.floatingUse(zone, type), want, type + " in " + zone);

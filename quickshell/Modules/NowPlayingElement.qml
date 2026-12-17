@@ -39,6 +39,11 @@ Loader {
     // the transport fills its row, the play button wider (Bento)
     property bool fill: false
     property real weight: 1
+    // shuffle and repeat have a background only while on
+    property bool plainToggles: false
+    // the play button's own size when it isn't the buttons', 0 for theirs
+    property real playWidth: 0
+    property real playHeight: 0
     // previous / play / next outside a filled row, at their own width
     readonly property bool ownWidth: ["previous", "playPause", "next"].indexOf(elementId) >= 0 && !fills && !grouped
     readonly property TransportButton transport: item as TransportButton
@@ -140,7 +145,7 @@ Loader {
         property real contentWidth: iconSize
         property bool labelled: false
         readonly property real contentMinWidth: labelled ? contentWidth + horizontalInset * 2 : 0
-        readonly property real baseWidth: Math.max(contentMinWidth, root.grouped ? root.groupWidth : root.look === "transport" && !root.fills ? Math.round(buttonSize * root.weight) : iconSize + horizontalInset * 2)
+        readonly property real baseWidth: root.elementId === "playPause" && root.playWidth > 0 ? root.playWidth : Math.max(contentMinWidth, root.grouped ? root.groupWidth : root.look === "transport" && !root.fills ? Math.round(buttonSize * root.weight) : iconSize + horizontalInset * 2)
         // Bento's buttons outside a filled row: round, play wider
         width: baseWidth
         // Qt takes a quick second click as a double-click and sends no clicked for it; skipping fast needs both
@@ -713,7 +718,7 @@ Loader {
             widthMode: "wide"
             variant: "filled"
             round: false
-            buttonSize: root.buttonSize
+            buttonSize: root.playHeight > 0 ? root.playHeight : root.buttonSize
             // a pill while paused, a rounded square while playing
             checkable: true
             checked: PlayerService.playing
@@ -808,6 +813,7 @@ Loader {
             id: elementButton
             readonly property string id_: root.elementId
             readonly property bool bento: root.look === "transport"
+            readonly property bool toggle: id_ === "shuffle" || id_ === "repeat"
             readonly property bool skip: id_ === "previous" || id_ === "next"
             size: root.size
             round: !bento
@@ -815,7 +821,7 @@ Loader {
             iconSize: Math.round(Theme.iconSize * root.iconScale)
             widthMode: root.grouped ? "wide" : "default"
             radius: root.grouped ? root.groupRadius(elementButton, pressed, checked) : bento ? Theme.buttonRadius(width, height, buttonSize, pressed, true) : (pressed ? Theme.buttonRadius(width, height, buttonSize, true, false) : round !== checked ? roundRadius : squareRadius)
-            variant: bento || root.grouped ? "tonal" : "standard"
+            variant: (bento && !(root.plainToggles && toggle)) || root.grouped ? "tonal" : "standard"
             // M3 toggles: a Bento mode that is on fills with the accent, off stays tonal; M3E's standard buttons
             // fill with the container when on. Previous and next take the accent container beside the filled play.
             containerColor: root.grouped ? (checked ? ArtColors.accent : ArtColors.accentContainer) : !bento || skip ? ArtColors.accentContainer : checked ? ArtColors.accent : ArtColors.accentSecondaryContainer
@@ -828,16 +834,20 @@ Loader {
                     return PlayerService.repeat === "one" ? "repeat_one" : "repeat";
                 case "dock":
                     return Router.dockMode === "side" ? "bottom_panel_open" : "right_panel_open";
+                case "sidePanel":
+                    return (I18n.isRtl ? "left_panel_" : "right_panel_") + (Router.panel !== "" ? "close" : "open");
                 }
                 return UiConfig.elementIcon(id_);
             }
-            checkable: ["shuffle", "repeat", "lyrics", "queue", "sleep", "speed"].indexOf(id_) >= 0
+            checkable: ["shuffle", "repeat", "lyrics", "queue", "sleep", "speed", "sidePanel"].indexOf(id_) >= 0
             checked: {
                 switch (id_) {
                 case "shuffle":
                     return PlayerService.shuffle;
                 case "repeat":
                     return PlayerService.repeat !== "off";
+                case "sidePanel":
+                    return Router.panel !== "";
                 case "lyrics":
                 case "queue":
                     return root.context === "bar" ? Router.panel === id_ : root.context === "side" ? Router.sideTab === id_ : Router.viewPane === id_;

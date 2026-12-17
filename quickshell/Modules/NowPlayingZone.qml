@@ -43,6 +43,11 @@ RowLayout {
     property real room: -1
     // kept elements may move into the menu too, after the others, so the zone never outgrows its room
     property bool keepMoves: false
+    // shuffle and repeat have a background only while on
+    property bool plainToggles: false
+    // the play button's own size when it isn't the buttons', 0 for theirs
+    property real playWidth: 0
+    property real playHeight: 0
     // the play button's width in buttons, for the transport look
     property real playRatio: PlayerMetrics.mediaPlayWidthRatio
     // which elements leave first for the menu, least important first
@@ -57,7 +62,7 @@ RowLayout {
     // what takes a column's whole width; anything else keeps its own size
     readonly property var columnWide: textTypes.concat(["cover", "lyricLine", "seekbar", "spacer", "divider"])
     readonly property var track: PlayerService.current
-    readonly property var shown: instances.filter(i => !i.hidden && UiConfig.isKnown(i.type))
+    readonly property var shown: instances.filter(i => !i.hidden && (UiConfig.isKnown(i.type) || i.type === "sidePanel"))
     // a string, so a resize that moves nothing doesn't rebuild the row
     readonly property string overflowKeys: room < 0 ? "" : Overflow.overflow(shown.map(i => ({
                 "key": i.id,
@@ -202,6 +207,8 @@ RowLayout {
             return Theme.iconSizeMedium + Theme.spacingXS * 2;
         if (look === "group")
             return groupProbe.width;
+        if (inst.type === "playPause" && playWidth > 0)
+            return playWidth;
         if (inst.type === "playPause")
             return look === "transport" ? Math.round(button * playRatio) : (buttonSize === "m" ? playProbeM : playProbeS).width;
         return button;
@@ -234,6 +241,9 @@ RowLayout {
             entry.active = PlayerService.repeat !== "off";
             entry.text = Phrases.repeatState(PlayerService.repeat);
             entry.icon = PlayerService.repeat === "one" ? "repeat_one" : "repeat";
+            break;
+        case "sidePanel":
+            entry.active = Router.panel !== "";
             break;
         case "lyrics":
         case "queue":
@@ -338,6 +348,9 @@ RowLayout {
         lyricFallback: !root.line && !(root.column && root.shown.some(i => i.type === "title"))
         lyricBlank: root.lyricBlank(options)
         weight: elementId === "playPause" ? root.playRatio : 1
+        plainToggles: root.plainToggles
+        playWidth: root.playWidth
+        playHeight: root.playHeight
         shown: root.shows(elementId, options)
         rowWidth: root.width
     }

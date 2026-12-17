@@ -7,6 +7,7 @@ import qs.Common
 import qs.Services
 import "../Common/EditSnapshot.js" as EditSnapshot
 import "../Common/EscapeStack.js" as Escape
+import "../Common/Layouts.js" as Layouts
 import "../Common/NavLayout.js" as NavLayout
 import "../Common/Setup.js" as Setup
 import "../Services/Catalog.js" as Catalog
@@ -482,6 +483,29 @@ Singleton {
         panel = panel === view ? "" : view;
     }
 
+    // The view a panel showing the queue or the lyrics was last on, however it opened, for the side panel button
+    // of the floating player. A button that opens the only view it has leaves the choice alone.
+    property bool _panelOpening: false
+    onPanelChanged: {
+        if (!_panelOpening && (panel === "lyrics" || panel === "queue"))
+            SettingsData.panelView = panel;
+    }
+
+    // the floating player's side panel button: closes the open panel, else opens the remembered view
+    function toggleSidePanel() {
+        if (panel !== "") {
+            panel = "";
+            return;
+        }
+        const views = UiConfig.sideViews;
+        const view = Layouts.sidePanelView(views, SettingsData.panelView);
+        if (view === "")
+            return;
+        _panelOpening = views.length < 2;
+        panel = view;
+        _panelOpening = false;
+    }
+
     function setSideTab(tab) {
         SettingsData.sideTab = tab;
     }
@@ -520,6 +544,9 @@ Singleton {
             return;
         case "expand":
             openNowPlaying("");
+            return;
+        case "sidePanel":
+            toggleSidePanel();
             return;
         case "dock":
             toggleDock();

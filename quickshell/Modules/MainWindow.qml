@@ -82,10 +82,18 @@ DFloatingWindow {
     }
     // the pages whose search field the header field stands in for
     readonly property bool searchRoute: Router.page === "search" || Router.page === "catalogSearch"
-    // a rail shows Settings at its bottom, apart from the destinations; the bar keeps it as an entry
+    // a rail shows Search and Settings at its bottom, apart from the destinations; the bar keeps them as entries
     readonly property var railEntries: railPart(Router.navEntries)
     readonly property int railIndex: railEntries.indexOf(Router.navEntries[Router.navIndex])
     readonly property var railModel: entriesModel(railEntries)
+    // Search as an entry, null while the header has the search field. From the whole list, which the rail's height
+    // decides the folding of, so this can't depend on it.
+    readonly property var searchEntry: UiConfig.shownNavigation.find(isSearch) ?? null
+    readonly property bool searchSelected: searchEntry !== null && Router.navEntries[Router.navIndex]?.key === searchEntry.key
+    readonly property var searchModel: entriesModel(searchEntry ? [searchEntry] : [])
+    readonly property bool railSearchShown: railNav && searchEntry !== null
+    // the room the rail keeps for Search: the entry as high as it gets with labels chosen, and the gap above it
+    readonly property real railSearchRoom: railSearchShown ? (UiConfig.railLabels ? labelSearch.labelledHeight : labelSearch.plainHeight) + labelSearch.ringRoom * 2 + Theme.spacingL : 0
     // one Settings entry, whether or not the navigation holds one (it does only with the title bars off)
     readonly property var settingsModel: entriesModel([
         {
@@ -108,8 +116,12 @@ DFloatingWindow {
     readonly property var foldedModel: entriesModel(Router.foldedEntries)
     readonly property bool navFolded: topNav ? topEntries.fit.folded : bottomNav ? bottomEntries.fit.folded : labelRail.fit.folded
 
+    function isSearch(entry) {
+        return entry.kind === "page" && entry.target === "search";
+    }
+
     function railPart(entries) {
-        return entries.filter(e => e.kind !== "settings");
+        return entries.filter(e => e.kind !== "settings" && !isSearch(e));
     }
 
     function entriesModel(entries) {
@@ -118,6 +130,20 @@ DFloatingWindow {
                     "icon": UiConfig.entryIcon(e),
                     "action": e.kind === "settings"
                 }));
+    }
+
+    // the arrows leave the pages for Search and come back from it, on the first or last page
+    function focusSearchRail() {
+        Router.openEntry(searchEntry);
+        labelSearch.forceActiveFocus();
+    }
+
+    function focusPagesRail(direction) {
+        const entry = railEntries[direction < 0 ? railEntries.length - 1 : 0];
+        if (!entry)
+            return;
+        Router.openEntry(entry);
+        labelRail.forceActiveFocus();
     }
 
     // the wide rail's Settings entry stands in for the button once the rail leaves its narrow width; the keyboard
@@ -415,7 +441,7 @@ DFloatingWindow {
         DFlexibleNavigationBar {
             id: topEntries
             objectName: "topNavigation"
-            readonly property var fit: NavFit.top(widthsOf(window.fullModel), widthsOf(window.foldedModel), SettingsData.navLabels, header.width, {
+            readonly property var fit: NavFit.top(widthsOf(window.fullModel), widthsOf(window.foldedModel), UiConfig.barLabels, header.width, {
                 "start": header.edgeInset,
                 "end": header.buttonsReserve,
                 "title": Math.ceil(titleMetrics.advanceWidth),
@@ -550,7 +576,6 @@ DFloatingWindow {
                             x: I18n.isRtl ? railTop.width - start - width : start
                             iconName: window.labelsChosen ? "menu_open" : "menu"
                             rotation: I18n.isRtl ? 180 : 0
-                            tooltipText: window.labelsChosen ? I18n.tr("Hide labels", "rail menu button") : I18n.tr("Show labels", "rail menu button")
                             Accessible.role: Accessible.Button
                             Accessible.name: I18n.tr("Show labels", "rail menu button")
                             Accessible.checkable: true
@@ -564,7 +589,7 @@ DFloatingWindow {
                         objectName: "railDestinations"
                         z: 2
                         // the height once a sliding player has its place
-                        readonly property var fit: NavFit.rail(window.railPart(UiConfig.shownNavigation), window.railPart(Router.foldedEntries), SettingsData.navLabels, contentPane.pageHeight - railTop.height - labelSettings.height, {
+                        readonly property var fit: NavFit.rail(window.railPart(UiConfig.shownNavigation), window.railPart(Router.foldedEntries), UiConfig.railLabels, contentPane.pageHeight - railTop.height - labelSettings.height - window.railSearchRoom, {
                             "entry": plainHeight,
                             "labelled": labelledHeight,
                             "spacing": entrySpacing,
@@ -574,15 +599,42 @@ DFloatingWindow {
                         visible: window.railNav
                         anchors.left: parent.left
                         anchors.top: railTop.bottom
-                        anchors.bottom: labelSettings.top
+                        anchors.bottom: labelSearch.top
+                        anchors.bottomMargin: window.railSearchShown ? Theme.spacingL : 0
                         width: implicitWidth
                         expansion: window.railMix
                         expanded: window.labelsChosen
                         model: window.railModel
                         currentIndex: window.railIndex
+                        // the arrows go on to Search past the last page, which then no longer wraps
+                        wrapping: !window.railSearchShown
+                        onEdged: direction => window.focusSearchRail()
                         onActivated: index => {
                             window.railOpen = false;
                             Router.openEntry(window.railEntries[index]);
+                        }
+                    }
+
+                    // Search stands above Settings, apart from the pages; it comes and goes without moving them
+                    DExpandedRail {
+                        id: labelSearch
+                        objectName: "railSearchEntry"
+                        z: 2
+                        visible: window.railSearchShown
+                        anchors.left: parent.left
+                        anchors.bottom: labelSettings.top
+                        width: implicitWidth
+                        height: window.railSearchShown ? (collapsedLabels ? labelledHeight : plainHeight) + ringRoom * 2 : 0
+                        collapsedLabels: labelRail.fit.labels
+                        expansion: window.railMix
+                        expanded: window.labelsChosen
+                        model: window.searchModel
+                        currentIndex: window.searchSelected ? 0 : -1
+                        wrapping: false
+                        onEdged: direction => window.focusPagesRail(direction)
+                        onActivated: {
+                            window.railOpen = false;
+                            Router.openEntry(window.searchEntry);
                         }
                     }
 
@@ -1152,9 +1204,17 @@ DFloatingWindow {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
+                        // the entries stand in the room from what is above to the window's edge: a page's bottom edge
+                        // is a windowInset higher than the bar's top, a player's card is not
+                        anchors.bottomMargin: Theme.windowInset / 2 * (window.floatingBar ? 1 : 1 - bottomBar.barReveal)
                         height: window.bottomNavHeight
                         visible: window.bottomNav
-                        readonly property var fit: NavFit.bottom(widthsOf(window.fullModel), widthsOf(window.foldedModel), SettingsData.navLabels, width, {
+                        iconSize: PlayerMetrics.bottomEntryIconSize
+                        indicatorWidth: PlayerMetrics.bottomIndicatorWidth
+                        indicatorHeight: PlayerMetrics.bottomIndicatorHeight
+                        pillHeight: PlayerMetrics.bottomPillHeight
+                        minHeight: PlayerMetrics.bottomEntryHeight
+                        readonly property var fit: NavFit.bottom(widthsOf(window.fullModel), widthsOf(window.foldedModel), UiConfig.barLabels, width, {
                             "wide": PlayerMetrics.compactBreakpoint,
                             "margin": Theme.windowInset,
                             "spacing": spacing,

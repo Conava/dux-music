@@ -206,3 +206,15 @@ function navState(raw) {
     }
     return state(file.navStyle, null, null);
 }
+
+const labelModes = ["auto", "labels", "icons"];
+
+// The labels choice an older file's `navLabels` switch means, null to keep the stored one. Every older file holds the
+// switch, off unless somebody turned it on, so only "on" is a choice; a stored choice always wins, since the old key
+// stays in the file and must not undo a later pick.
+function navLabelMode(raw) {
+    const file = recordOf(raw);
+    if (labelModes.indexOf(file.navLabelMode) >= 0)
+        return null;
+    return file.navLabels === true ? "labels" : null;
+}

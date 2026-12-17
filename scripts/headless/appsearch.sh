@@ -141,7 +141,7 @@ settle 1
 ui titleBars false
 settle 1.5
 shot titlebars-off-search
-fact "title bars off: Search is a rail entry" "$([ -n "$(ask namedUnder railDestinations Search)" ] && echo yes)" yes
+fact "title bars off: Search is a rail entry" "$([ -n "$(ask namedUnder railSearchEntry Search)" ] && echo yes)" yes
 ui settings pages
 wait_until "Settings, Pages" 10 ask_is pages settingsPage
 calm settings 250 3 || true
@@ -150,7 +150,7 @@ fact "title bars off: Pages shows Search locked" "$([ -n "$(ask settingsPoint "S
 ui closeSettings
 ui titleBars true
 settle 1
-fact "title bars on: the Search entry is gone again" "$(ask namedUnder railDestinations Search)" ""
+fact "title bars on: the Search entry is gone again" "$(ask namedUnder railSearchEntry Search)" ""
 # on a narrow window Search is an entry of the bottom bar, and Settings stands in the header, or in the bar without one
 fact "wide: Search is the header's field, no entry" "$(ask navEntries | tr ' ' '\n' | grep -c '^page:search$') $([ -n "$(ask rect headerSearchField)" ] && echo field)" "0 field"
 hyprctl dispatch 'hl.dsp.window.resize({x=700,y=900})' >/dev/null

@@ -23,8 +23,9 @@ Item {
 
     // a page no library offers has no row; it keeps its place in the navigation
     readonly property var entries: UiConfig.navigation.filter(listed)
-    // Search comes and goes by itself, so it can't be the one that stays
-    readonly property int shownCount: entries.filter(e => !e.hidden && e.key !== searchKey && UiConfig.entryValid(e)).length
+    // Search comes and goes by itself and always stands last, so it has its own row and can't be the one that stays
+    readonly property var searchEntries: UiConfig.navigation.filter(e => e.key === searchKey)
+    readonly property int shownCount: entries.filter(e => !e.hidden && UiConfig.entryValid(e)).length
     readonly property string searchKey: "page:search"
     readonly property var lists: UiConfig.effective.lists
     readonly property var itemTypes: ["track", "album", "artist", "playlist", "genre", "queue"]
@@ -36,6 +37,72 @@ Item {
     readonly property bool narrow: page.width < SettingsMetrics.compactTypeRowWidth
     readonly property var firstAlbum: CatalogService.albums.find(a => CatalogService.enabledLibrary(a.library)) ?? null
     readonly property bool trackWanted: !quiet && (subPage === "track" || subPage === "queue")
+
+    // a navigation entry's row; Search keeps no place of its own, so its row has no handle
+    component EntryRow: DInstanceRow {
+        id: entryRow
+        required property var modelData
+        readonly property bool valid: UiConfig.entryValid(modelData)
+        readonly property bool isSearch: modelData.key === root.searchKey
+        readonly property bool lastShown: !isSearch && !modelData.hidden && root.shownCount <= 1
+        readonly property var target: valid ? root.pageOf(modelData) : null
+        objectName: "entry-" + modelData.target
+        surfaceColor: SettingsMetrics.rowColor
+        iconName: UiConfig.entryIcon(modelData)
+        title: valid ? UiConfig.entryLabel(modelData) : I18n.tr("Removed item", "navigation entry whose target was deleted")
+        subtitle: {
+            if (isSearch)
+                return I18n.tr("Shown without a header field", "why the Search navigation entry can't be hidden");
+            if (lastShown)
+                return I18n.tr("At least one entry must stay visible", "why the last shown navigation entry can't be turned off");
+            const kind = modelData.kind === "page" ? I18n.tr("Page", "navigation entry kind") : UiConfig.shelfSourceLabel(modelData.kind);
+            const name = modelData.label ? I18n.tr("%1, renamed from %2", "navigation entry subtitle: kind, original name").arg(kind).arg(UiConfig.defaultEntryLabel(modelData)) : kind;
+            return target?.changed ? Phrases.join(name, target.summary) : name;
+        }
+        movable: !isSearch
+        hidden: modelData.hidden === true && !isSearch
+        dimmed: hidden || !valid
+        hideEnabled: !lastShown && valid && !isSearch
+        // pages always have a place; pinned items can go
+        removable: modelData.kind !== "page" && !lastShown
+        onHiddenToggled: hidden => root.setShown(modelData, !hidden)
+        onRemoveRequested: root.remove(modelData)
+        actions: [
+            EditSlot {
+                shown: entryRow.target !== null
+                label: I18n.tr("Edit %1", "settings pages: opens a page in edit mode, %1 is its name").arg(entryRow.title)
+                onClicked: root.edit(entryRow.target.route, entryRow.target.itemId)
+            },
+            // kept when there is nothing to reset, so the buttons line up
+            Item {
+                anchors.verticalCenter: parent?.verticalCenter
+                width: entryReset.width
+                height: entryReset.height
+
+                ResetButton {
+                    id: entryReset
+                    visible: entryRow.target?.reset ? true : false
+                    enabled: entryRow.target?.changed ?? false
+                    label: entryRow.title
+                    onReset: root.ask(I18n.tr("Reset %1?", "settings pages: reset confirmation title, %1 is the page").arg(label), entryRow.target.reset)
+                }
+            },
+            Item {
+                anchors.verticalCenter: parent?.verticalCenter
+                width: rename.width
+                height: rename.height
+
+                DActionButton {
+                    id: rename
+                    visible: entryRow.valid
+                    iconName: "edit"
+                    tooltipText: I18n.tr("Rename", "settings pages: renames a navigation entry")
+                    Accessible.name: I18n.tr("Rename %1", "settings pages: renames a navigation entry, %1 is its name").arg(entryRow.title)
+                    onClicked: prompt.ask(I18n.tr("Rename entry", "navigation rename dialog title"), UiConfig.entryLabel(entryRow.modelData), I18n.tr("Save", "dialog confirm button"), name => UiConfig.renameEntry(entryRow.modelData.key, name === UiConfig.defaultEntryLabel(entryRow.modelData) ? "" : name))
+                }
+            }
+        ]
+    }
 
     signal closeRequested
 
@@ -58,7 +125,7 @@ Item {
     }
 
     function listed(entry) {
-        return entry.kind !== "page" || UiConfig.pageAvailable(entry.target);
+        return entry.key !== searchKey && (entry.kind !== "page" || UiConfig.pageAvailable(entry.target));
     }
 
     // the first item of a kind, null without one: the sample on a type's page, and what Edit opens for all of them
@@ -382,13 +449,13 @@ Item {
             SettingsButtonGroupRow {
                 objectName: "navLabels"
                 text: I18n.tr("Labels", "navigation setting: names beside the icons")
-                description: I18n.tr("The expanded rail always shows labels.", "navigation labels setting description")
+                description: I18n.tr("Automatic shows them on the rail only.", "navigation labels setting description")
                 keywords: "icons only names text"
-                model: [I18n.tr("Labels", "navigation labels option"), I18n.tr("Icons only", "navigation labels option")]
-                currentIndex: SettingsData.navLabels ? 0 : 1
+                model: [UiConfig.navStyleLabel("auto"), I18n.tr("Labels", "navigation labels option"), I18n.tr("Icons only", "navigation labels option")]
+                currentIndex: UiConfig.navLabelModes.indexOf(UiConfig.navLabelMode)
                 onSelectionChanged: (index, selected) => {
                     if (selected)
-                        SettingsData.navLabels = index === 0;
+                        SettingsData.navLabelMode = UiConfig.navLabelModes[index];
                 }
             }
         }
@@ -421,69 +488,19 @@ Item {
                 model: root.entries
                 onReordered: indices => UiConfig.setNavigation(Layouts.replaceSlots(UiConfig.navigation, root.listed, indices.map(i => root.entries[i])))
 
-                delegate: DInstanceRow {
-                    id: entryRow
-                    required property var modelData
-                    readonly property bool valid: UiConfig.entryValid(modelData)
-                    readonly property bool isSearch: modelData.key === root.searchKey
-                    readonly property bool lastShown: !isSearch && !modelData.hidden && root.shownCount <= 1
-                    readonly property var target: valid ? root.pageOf(modelData) : null
-                    objectName: "entry-" + modelData.target
+                delegate: EntryRow {
                     view: list
-                    surfaceColor: SettingsMetrics.rowColor
-                    iconName: UiConfig.entryIcon(modelData)
-                    title: valid ? UiConfig.entryLabel(modelData) : I18n.tr("Removed item", "navigation entry whose target was deleted")
-                    subtitle: {
-                        if (isSearch)
-                            return I18n.tr("Shown without a header field", "why the Search navigation entry can't be hidden");
-                        if (lastShown)
-                            return I18n.tr("At least one entry must stay visible", "why the last shown navigation entry can't be turned off");
-                        const kind = modelData.kind === "page" ? I18n.tr("Page", "navigation entry kind") : UiConfig.shelfSourceLabel(modelData.kind);
-                        const name = modelData.label ? I18n.tr("%1, renamed from %2", "navigation entry subtitle: kind, original name").arg(kind).arg(UiConfig.defaultEntryLabel(modelData)) : kind;
-                        return target?.changed ? Phrases.join(name, target.summary) : name;
-                    }
-                    hidden: modelData.hidden === true && !isSearch
-                    dimmed: hidden || !valid
-                    hideEnabled: !lastShown && valid && !isSearch
-                    // pages always have a place; pinned items can go
-                    removable: modelData.kind !== "page" && !lastShown
-                    onHiddenToggled: hidden => root.setShown(modelData, !hidden)
-                    onRemoveRequested: root.remove(modelData)
-                    actions: [
-                        EditSlot {
-                            shown: entryRow.target !== null
-                            label: I18n.tr("Edit %1", "settings pages: opens a page in edit mode, %1 is its name").arg(entryRow.title)
-                            onClicked: root.edit(entryRow.target.route, entryRow.target.itemId)
-                        },
-                        // kept when there is nothing to reset, so the buttons line up
-                        Item {
-                            anchors.verticalCenter: parent?.verticalCenter
-                            width: entryReset.width
-                            height: entryReset.height
+                }
+            }
 
-                            ResetButton {
-                                id: entryReset
-                                visible: entryRow.target?.reset ? true : false
-                                enabled: entryRow.target?.changed ?? false
-                                label: entryRow.title
-                                onReset: root.ask(I18n.tr("Reset %1?", "settings pages: reset confirmation title, %1 is the page").arg(label), entryRow.target.reset)
-                            }
-                        },
-                        Item {
-                            anchors.verticalCenter: parent?.verticalCenter
-                            width: rename.width
-                            height: rename.height
+            DReorderList {
+                id: searchList
+                width: parent.width
+                flickable: page
+                model: root.searchEntries
 
-                            DActionButton {
-                                id: rename
-                                visible: entryRow.valid
-                                iconName: "edit"
-                                tooltipText: I18n.tr("Rename", "settings pages: renames a navigation entry")
-                                Accessible.name: I18n.tr("Rename %1", "settings pages: renames a navigation entry, %1 is its name").arg(entryRow.title)
-                                onClicked: prompt.ask(I18n.tr("Rename entry", "navigation rename dialog title"), UiConfig.entryLabel(entryRow.modelData), I18n.tr("Save", "dialog confirm button"), name => UiConfig.renameEntry(entryRow.modelData.key, name === UiConfig.defaultEntryLabel(entryRow.modelData) ? "" : name))
-                            }
-                        }
-                    ]
+                delegate: EntryRow {
+                    view: searchList
                 }
             }
         }

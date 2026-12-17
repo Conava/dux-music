@@ -607,9 +607,15 @@ cat >>"$W/tree/shell.qml" <<'Q'
             const e = Router.navEntries[0];
             UiConfig.removeEntry(e.kind, e.target);
         }
-        // hides or removes the last navigation entry without navigating
+        // removes the stored list's first entry, shown first or not
+        function unpinStoredFirst(): void {
+            const e = UiConfig.navigation[0];
+            UiConfig.removeEntry(e.kind, e.target);
+        }
+        // hides or removes the last navigation entry without navigating; Search can't be hidden and stands last, so it is skipped
         function unpinLast(): void {
-            const e = UiConfig.shownNavigation[UiConfig.shownNavigation.length - 1];
+            const shown = UiConfig.shownNavigation.filter(n => !(n.kind === "page" && n.target === "search"));
+            const e = shown[shown.length - 1];
             if (e.kind === "page")
                 UiConfig.setNavigation(UiConfig.navigation.map(n => n.key === e.key ? Object.assign({}, n, {
                     "hidden": true
@@ -830,6 +836,14 @@ cat >>"$W/tree/shell.qml" <<'Q'
             walk(frameProbe.window().contentItem);
             hit?.clicked();
             return hit !== null;
+        }
+        // every shown entry, whether or not the window folds some into Library
+        function shownEntries(): string {
+            return UiConfig.shownNavigation.map(e => e.kind + ":" + e.target).join(" ");
+        }
+        // writes the settings now, as a window closing does; a restart right after a change would lose it to the save delay
+        function flushSettings(): void {
+            SettingsData.flush();
         }
         function navEntries(): string {
             return Router.navEntries.map(e => e.kind + ":" + e.target).join(" ");
@@ -1745,7 +1759,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function pageOptions(kind: string, json: string): void {
             UiConfig.setPageOptions(kind, "", Object.assign({}, UiConfig.pageOptions(kind, ""), JSON.parse(json)));
         }
-        // auto, bar, rail (narrow) or railLabels (expanded); pref sets navBarPosition and navLabels
+        // auto, bar, rail (narrow) or railLabels (expanded); pref sets navBarPosition and navLabelMode
         function navStyle(style: string): void {
             const rail = style === "rail" || style === "railLabels";
             SettingsData.navStyle = rail ? "rail" : style;

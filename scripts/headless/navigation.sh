@@ -38,9 +38,7 @@ sleep 2
 # a playing track redraws the window every frame, which settle can't tell from motion
 dp pause >/dev/null
 
-# the first entry deleted with no history to go back to, by Delete page at 753,760 and the dialog's Delete at 1498,768.
-# Search comes first after it and is no page to open on.
-ui pinFirst page search
+# the first entry deleted with no history to go back to, by Delete page at 753,760 and the dialog's Delete at 1498,768
 ui editFirstView
 settle 2
 pointer w 30
@@ -51,7 +49,6 @@ click 1498 768
 settle 1.5
 shot deleted-first
 expect_route "deleting the first entry opens the next" "home/"
-[ "$(ask navEntries | cut -d" " -f1)" = page:search ] && ui unpinFirst
 pointer m 1280 720
 sleep 0.5
 
@@ -410,10 +407,10 @@ settle 2
 config="$XDG_CONFIG_HOME/dmusic/ui-settings.json"
 python3 -I -c 'import json, os, sys
 d = json.load(open(sys.argv[1]))
-d["navLabels"] = True
+d["navLabelMode"] = "labels"
 json.dump(d, open(sys.argv[1] + ".new", "w"))
 os.replace(sys.argv[1] + ".new", sys.argv[1])' "$config"
-wait_until "the settings file to be read again" 5 ask_is true prefValue navLabels
+wait_until "the settings file to be read again" 5 ask_is '"labels"' prefValue navLabelMode
 ui removeFromQueue 2
 settle 1
 clicknamed Cancel

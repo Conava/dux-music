@@ -24,10 +24,11 @@ SetupStep {
     readonly property string serviceName: OnlineCatalogService.sessionKinds[0]?.defaultName ?? ""
     // the service's library exists but without an account, which has no Home shelves
     readonly property bool serviceWithoutAccount: CatalogService.libraries.some(l => l.enabled && l.anonymous)
-    // Search comes and goes by itself, so it can't be the one that stays
-    readonly property int shownCount: UiConfig.navigation.filter(e => !e.hidden && pageKey(e) !== "page:search" && UiConfig.entryValid(e)).length
+    // Search comes and goes by itself and always stands last, so it can't be the one that stays
+    readonly property int shownCount: pageEntries.filter(e => !e.hidden && UiConfig.entryValid(e)).length
     // the navigation's pages in the rail's order, hidden ones in their place
-    readonly property var pageEntries: UiConfig.navigation.filter(e => e.kind === "page")
+    readonly property var pageEntries: UiConfig.navigation.filter(ordered)
+    readonly property var searchEntries: UiConfig.navigation.filter(e => e.kind === "page" && e.target === "search")
     // Home's shelves in Home's order, hidden ones in their place, then the ones it doesn't have yet
     readonly property var shelves: Layouts.setupShelves(UiConfig.homeShelves(), UiConfig.shelfSourceTypes)
     // what the miniature draws: the rail's entries and Home's shelves that are shown, in order
@@ -44,6 +45,10 @@ SetupStep {
     readonly property bool homeShown: UiConfig.shownNavigation.some(e => e.kind === "page" && e.target === "home")
     // the key of the row under the pointer or the keyboard, which the miniature marks
     property string markedKey: ""
+
+    function ordered(entry) {
+        return entry.kind === "page" && entry.target !== "search";
+    }
 
     function pageKey(entry) {
         return entry.kind + ":" + entry.target;
@@ -67,11 +72,42 @@ SetupStep {
 
     // entries other than pages keep their places in the navigation
     function writePages(next) {
-        UiConfig.setNavigation(Layouts.replaceSlots(UiConfig.navigation, e => e.kind === "page", next));
+        UiConfig.setNavigation(Layouts.replaceSlots(UiConfig.navigation, ordered, next));
     }
 
     function writeShelves(next) {
         UiConfig.setHomeShelves(Layouts.withSetupShelves(UiConfig.homeShelves(), next));
+    }
+
+    // Search keeps no place of its own, so its row has no handle
+    component PageRow: SetupRow {
+        id: pageRow
+
+        required property var modelData
+        readonly property string target: modelData.target
+        readonly property bool isSearch: target === "search"
+        readonly property bool lastShown: !isSearch && !modelData.hidden && root.shownCount <= 1
+
+        movable: !isSearch
+        objectName: "page-" + target
+        markKey: root.pageKey(modelData)
+        iconName: UiConfig.entryIcon(modelData)
+        title: UiConfig.entryLabel(modelData)
+        // Explore needs a library that offers it and takes the service's name
+        available: target !== "explore" || OnlineCatalogService.exploreLibraries.length > 0
+        on: !modelData.hidden || isSearch
+        fromService: target === "explore"
+        hideEnabled: !lastShown && !isSearch
+        reason: {
+            if (!available)
+                return I18n.tr("Add %1 first.", "why an online service's setting is disabled, %1 is the service").arg(root.serviceName);
+            if (isSearch)
+                return I18n.tr("Shown when the header has no search field", "why the Search navigation entry can't be hidden");
+            if (lastShown)
+                return I18n.tr("At least one entry must stay visible", "why the last shown navigation entry can't be turned off");
+            return "";
+        }
+        onHiddenToggled: hidden => hidden ? UiConfig.unpin("page", target) : UiConfig.pin("page", target)
     }
 
     // a row that needs the online service: off and disabled with the reason while no library offers it
@@ -194,40 +230,29 @@ SetupStep {
 
                     Section {
                         title: I18n.tr("Pages", "settings sidebar tab label")
-                        DReorderList {
-                            id: pageList
-                            flickable: listScroll
-                            model: root.pageEntries
-                            onReordered: indices => root.writePages(indices.map(i => root.pageEntries[i]))
+                        Column {
+                            width: parent.width
+                            spacing: pageList.spacing
 
-                            delegate: SetupRow {
-                                id: pageRow
+                            DReorderList {
+                                id: pageList
+                                flickable: listScroll
+                                model: root.pageEntries
+                                onReordered: indices => root.writePages(indices.map(i => root.pageEntries[i]))
 
-                                required property var modelData
-                                readonly property string target: modelData.target
-                                readonly property bool isSearch: target === "search"
-                                readonly property bool lastShown: !isSearch && !modelData.hidden && root.shownCount <= 1
-
-                                objectName: "page-" + target
-                                markKey: root.pageKey(modelData)
-                                view: pageList
-                                iconName: UiConfig.entryIcon(modelData)
-                                title: UiConfig.entryLabel(modelData)
-                                // Explore needs a library that offers it and takes the service's name
-                                available: target !== "explore" || OnlineCatalogService.exploreLibraries.length > 0
-                                on: !modelData.hidden || isSearch
-                                fromService: target === "explore"
-                                hideEnabled: !lastShown && !isSearch
-                                reason: {
-                                    if (!available)
-                                        return I18n.tr("Add %1 first.", "why an online service's setting is disabled, %1 is the service").arg(root.serviceName);
-                                    if (isSearch)
-                                        return I18n.tr("Shown when the header has no search field", "why the Search navigation entry can't be hidden");
-                                    if (lastShown)
-                                        return I18n.tr("At least one entry must stay visible", "why the last shown navigation entry can't be turned off");
-                                    return "";
+                                delegate: PageRow {
+                                    view: pageList
                                 }
-                                onHiddenToggled: hidden => hidden ? UiConfig.unpin("page", target) : UiConfig.pin("page", target)
+                            }
+
+                            DReorderList {
+                                id: searchList
+                                flickable: listScroll
+                                model: root.searchEntries
+
+                                delegate: PageRow {
+                                    view: searchList
+                                }
                             }
                         }
                     }

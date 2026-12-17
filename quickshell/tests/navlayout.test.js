@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const read = file => fs.readFileSync(path.join(__dirname, "../Common", file), "utf8").replace(".pragma library", "");
-const N = new Function(read("NavLayout.js") + "; return { format, upgrade, navState, foldIntoLibrary };")();
+const N = new Function(read("NavLayout.js") + "; return { format, upgrade, navState, navLabelMode, foldIntoLibrary };")();
 const L = new Function(read("Layouts.js") + "; return { effective, migrate, needsMigration, extraTop, defaultSurface, parseImport, sanitize, setNowPlaying, setSurface, setList, resetAll, pageOptions };")();
 
 const homeDefault = L.defaultSurface("home").zones.shelves;
@@ -186,6 +186,22 @@ test("the navigation style, the rail's state and the bar's position", () => {
         same(N.navState({ "navStyle": style }), old, style + " without a layout");
         same(N.navState({ "navStyle": style, "layout": { "version": 2, "navigationFormat": 2 } }), upgraded, style + " in an upgraded file");
     }
+});
+
+test("the old labels switch becomes a choice only while the new one is unset", () => {
+    // file, what to set (null leaves the stored choice)
+    const rows = [
+        [{ "navLabels": true }, "labels"],
+        [{ "navLabels": false }, null],
+        [{}, null],
+        [{ "navLabels": "yes" }, null],
+        [{ "navLabels": true, "navLabelMode": "icons" }, null],
+        [{ "navLabels": true, "navLabelMode": "auto" }, null],
+        [{ "navLabels": true, "navLabelMode": "other" }, "labels"]
+    ];
+    for (const [file, wanted] of rows)
+        same(N.navLabelMode(file), wanted, JSON.stringify(file));
+    same(N.navLabelMode(null), null, "no file");
 });
 
 test("entries fold into Library when they don't fit", () => {

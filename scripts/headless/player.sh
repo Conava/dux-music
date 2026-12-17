@@ -103,17 +103,30 @@ holds "floating: pill is at most 720 wide" "$([ "$bw" -le 720 ] && echo 1)" "$bw
 read -r px py pw ph _ < <(ask rect kept:home/)
 holds "floating: pill is centred on the content pane" "$([ -n "$px" ] && [ "$(((bx + bw / 2) - (px + pw / 2)))" -ge -3 ] && [ "$(((bx + bw / 2) - (px + pw / 2)))" -le 3 ] && echo 1)" "pill centre $((bx + bw / 2)), pane centre $((px + pw / 2))"
 cap floating-home
-# the pill opens the lyrics and queue panels and has the heart
+# the pill has the heart and one button for the side panel, which opens the view it last showed
 holds "floating: the pill has a heart" "$([ -n "$(ask namedAll "Favorite" | awk -v y="$by" '$2 >= y')" ] && echo 1)" "$(ask namedAll Favorite | head -3 | tr '\n' ';')"
-read -r qx qy qw qh < <(ask namedAll Queue | awk -v y="$by" '$2 >= y' | head -1)
-[ -n "$qx" ] && wclick "$((${qx%.*} + ${qw%.*} / 2))" "$((${qy%.*} + ${qh%.*} / 2))"
-sleep 1
-expect "floating: the pill's Queue opens the queue panel" "$(ask panel)" queue
+holds "floating: there is no separate Queue or Lyrics button" "$([ -z "$(ask namedAll Queue | awk -v y="$by" '$2 >= y')" ] && [ -z "$(ask namedAll Lyrics | awk -v y="$by" '$2 >= y')" ] && echo 1)" "$(ask namedAll Queue | head -2 | tr '\n' ';')"
+side_click() {
+    local qx qy qw qh
+    read -r qx qy qw qh < <(ask namedAll "Side panel" | awk -v y="$by" '$2 >= y' | head -1)
+    [ -n "$qx" ] && wclick "$((${qx%.*} + ${qw%.*} / 2))" "$((${qy%.*} + ${qh%.*} / 2))"
+    sleep 1
+}
+side_click
+expect "floating: the pill's Side panel button opens the queue first" "$(ask panel)" queue
 # the pill re-centres on the narrower page
-read -r qx qy qw qh < <(ask namedAll Queue | awk -v y="$by" '$2 >= y' | tail -1)
-[ -n "$qx" ] && wclick "$((${qx%.*} + ${qw%.*} / 2))" "$((${qy%.*} + ${qh%.*} / 2))"
-sleep 1
+side_click
 expect "floating: a second click closes it" "$(ask panel)" ""
+ui act pane lyrics
+wait_until "the lyrics panel" 10 ask_is lyrics panel
+settle 1.5
+side_click
+wait_until "the panel to close" 10 ask_is "" panel
+settle 1.5
+side_click
+expect "floating: it opens the view the panel showed last" "$(ask panel)" lyrics
+side_click
+expect "floating: the next click closes it" "$(ask panel)" ""
 # quick clicks on Next: Qt takes every second one as a double-click
 read -r nx ny nw nh < <(ask namedAll Next | awk -v y="$by" '$2 >= y' | head -1)
 dp play "$W/music" >/dev/null

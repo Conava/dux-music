@@ -146,11 +146,11 @@ wtype -k Right
 settle 0.5
 expect "Right picks Bottom" "$(pref navBarPosition)" '"bottom"'
 point "Icons only"
-expect "Icons only turns the labels off" "$(pref navLabels)" false
+expect "Icons only turns the labels off" "$(pref navLabelMode)" '"icons"'
 wtype -k Left
 settle 0.5
-expect "Left brings the labels back" "$(pref navLabels)" true
-expect "Labels says what the expanded rail does" "$(ask shown "The expanded rail always shows labels." | tr -d '\n')" 1
+expect "Left brings the labels back" "$(pref navLabelMode)" '"labels"'
+expect "Labels says what Automatic does" "$(ask shown "Automatic shows them on the rail only." | tr -d '\n')" 1
 clickset navStyle-auto
 settle 0.5
 

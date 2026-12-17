@@ -842,7 +842,7 @@ leg_press() {
     ui titleBars false
     settle 1
     # with title bars off Search is one of the rail's entries
-    read -r x y < <(ask namedUnder railDestinations Search)
+    read -r x y < <(ask namedUnder railSearchEntry Search)
     held search "$x" "$y" '[ "$(ask route)" = search/ ]'
     ui titleBars true
     ui navStyle auto

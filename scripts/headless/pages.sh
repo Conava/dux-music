@@ -434,13 +434,8 @@ settle 2
 shot rail-no-titlebar
 read -r _ sy _ sh _ <<<"$(ask rect railSettings)"
 check "with title bars off the rail has Settings at the bottom ($sy)" gt "${sy:-0}" 700
-# the custom pages pinned above push Search past the rail's end
-read -r wx wy < <(winat)
-read -r rx ry rw rh _ <<<"$(ask rect railDestinations)"
-pointer m "$((wx + rx + rw / 2))" "$((wy + ry + rh / 2))"
-pointer w 20
-settle 1 150
-clickunder railDestinations Search
+# Search has its own rail entry above Settings, whatever the pages above it
+clickunder railSearchEntry Search
 settle 1.5
 expect "the rail's Search entry opens search" "$(ask route | cut -d/ -f1)" search
 go home
