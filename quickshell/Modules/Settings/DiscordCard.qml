@@ -32,7 +32,7 @@ Rectangle {
     radius: discordRadius
     color: discordBackground
     Accessible.role: Accessible.Grouping
-    Accessible.name: [heading.text, root.detailsText, root.stateText].filter(t => t !== "").join(", ")
+    Accessible.name: [heading.text, root.detailsText, root.stateText, root.largeText].filter(t => t !== "").join(", ")
 
     Column {
         id: content
@@ -107,6 +107,15 @@ Rectangle {
                     width: parent.width
                     visible: text !== ""
                     text: root.stateText
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: root.discordSecondaryText
+                    elide: Text.ElideRight
+                }
+
+                StyledText {
+                    width: parent.width
+                    visible: text !== ""
+                    text: root.largeText
                     font.pixelSize: Theme.fontSizeSmall
                     color: root.discordSecondaryText
                     elide: Text.ElideRight

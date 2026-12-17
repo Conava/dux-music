@@ -30,7 +30,7 @@ Singleton {
                 "seconds": 5
             },
             "discordPresence": false,
-            // templates for the Discord card's two lines and the logo's hover text
+            // templates for the Discord card's three lines; the last is also the image's hover text
             "discordDetails": "%title%",
             "discordState": "[by %artist%]",
             "discordLargeText": "%album%",

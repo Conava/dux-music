@@ -18,6 +18,7 @@ const (
 	// discordSeekDrift is how far playback may stray from the start time Discord shows before the card is sent again.
 	discordSeekDrift = 2 * time.Second
 	coverLookupWait  = 20 * time.Second
+	coverRetryWait   = 30 * time.Second
 )
 
 // discordCover looks a public cover URL up, "" when none matches; nil until the artists feature started.
@@ -154,23 +155,52 @@ func (p *presence) send() {
 	go p.findCover(key, t.AlbumArtist, t.Artist, t.Album)
 }
 
+// findCover looks the cover up, again after a failure (MusicBrainz is often busy) for as long as the track plays.
 func (p *presence) findCover(key, albumArtist, artist, album string) {
-	ctx, cancel := context.WithTimeout(context.Background(), coverLookupWait)
-	defer cancel()
-	url, err := p.lookup(ctx, albumArtist, artist, album)
-	if err != nil {
-		log.Infof("discord presence: cover lookup: %v", err)
+	var url string
+	for logged := false; ; {
+		var err error
+		ctx, cancel := context.WithTimeout(context.Background(), coverLookupWait)
+		url, err = p.lookup(ctx, albumArtist, artist, album)
+		cancel()
+		if err == nil {
+			break
+		}
+		if !logged {
+			logged = true
+			log.Infof("discord presence: cover lookup: %v", err)
+		}
+		time.Sleep(coverRetryWait)
+		if !p.stillLooking(key) {
+			return
+		}
 	}
 	p.mu.Lock()
+	defer p.mu.Unlock()
 	if p.looking == key {
 		p.looking = ""
 	}
-	// a failed lookup counts as done for this track; the next track asks again
+	if trackKey(p.last) != key {
+		return
+	}
 	p.image, p.imageFor = url, key
-	if p.client != nil && !p.start.IsZero() && trackKey(p.last) == key {
+	if p.client != nil && !p.start.IsZero() {
 		p.send()
 	}
-	p.mu.Unlock()
+}
+
+// stillLooking reports whether the card still lacks the cover of key. If not, the next send may start a new lookup.
+func (p *presence) stillLooking(key string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.looking != key {
+		return false
+	}
+	if p.client != nil && p.cover && playing(p.last) && trackKey(p.last) == key {
+		return true
+	}
+	p.looking = ""
+	return false
 }
 
 // shownImage is the cover the card shows, "" for the logo. Callers hold mu.

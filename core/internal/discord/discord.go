@@ -43,7 +43,8 @@ var (
 
 var errRejected = errors.New("handshake rejected: the application id is unknown to Discord")
 
-// Activity is the card: two lines, the image's hover text and an https cover URL that replaces the logo.
+// Activity is the card: three lines and an https cover URL that replaces the logo. Discord shows LargeText as the
+// third line and as the image's hover text.
 type Activity struct {
 	Details, State, LargeText, Image string
 	Start                            time.Time

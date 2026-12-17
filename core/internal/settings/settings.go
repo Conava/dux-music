@@ -56,7 +56,7 @@ type Settings struct {
 	LyricsAudioTiming bool `json:"lyricsAudioTiming"`
 	// DiscordPresence shows the playing track in Discord.
 	DiscordPresence bool `json:"discordPresence"`
-	// DiscordDetails, DiscordState and DiscordLargeText are templates for the card's two lines and the logo's hover text.
+	// DiscordDetails, DiscordState and DiscordLargeText are templates for the card's three lines.
 	DiscordDetails   string `json:"discordDetails"`
 	DiscordState     string `json:"discordState"`
 	DiscordLargeText string `json:"discordLargeText"`

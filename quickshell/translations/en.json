@@ -20,7 +20,7 @@
   {
     "term": "#",
     "context": "#",
-    "reference": "Modules/TrackList.qml:486",
+    "reference": "Modules/TrackList.qml:503",
     "comment": "track list column: the position in a playlist"
   },
   {
@@ -170,7 +170,7 @@
   {
     "term": "%1 elapsed",
     "context": "%1 elapsed",
-    "reference": "Modules/Settings/DiscordCard.qml:117",
+    "reference": "Modules/Settings/DiscordCard.qml:126",
     "comment": "discord card preview: time since the track started"
   },
   {
@@ -3402,12 +3402,6 @@
     "comment": "navigation labels option"
   },
   {
-    "term": "Image tooltip",
-    "context": "Image tooltip",
-    "reference": "Modules/Settings/IntegrationsSettings.qml:82",
-    "comment": "discord presence template: text shown when hovering the image on the card"
-  },
-  {
     "term": "Import",
     "context": "Import",
     "reference": "Modules/BrowseList.qml:508, Modules/BrowseList.qml:513, Modules/Settings/LibraryDialog.qml:570, Modules/Settings/LibraryServerDialog.qml:119",
@@ -5912,7 +5906,7 @@
   {
     "term": "Resize column",
     "context": "Resize column",
-    "reference": "Modules/TrackList.qml:315",
+    "reference": "Modules/TrackList.qml:325",
     "comment": "track list column border handle"
   },
   {
@@ -6300,8 +6294,8 @@
     "comment": "selection bar action"
   },
   {
-    "term": "Sends artist and album to Last.fm and MusicBrainz.",
-    "context": "Sends artist and album to Last.fm and MusicBrainz.",
+    "term": "Sends artist and album to Last.fm, then MusicBrainz.",
+    "context": "Sends artist and album to Last.fm, then MusicBrainz.",
     "reference": "Modules/Settings/IntegrationsSettings.qml:91",
     "comment": "discord album cover description"
   },
@@ -7276,6 +7270,12 @@
     "context": "Theme: %1",
     "reference": "Modules/Settings/AppearanceSettings.qml:117",
     "comment": "loaded custom theme name"
+  },
+  {
+    "term": "Third line",
+    "context": "Third line",
+    "reference": "Modules/Settings/IntegrationsSettings.qml:82",
+    "comment": "discord presence template"
   },
   {
     "term": "This album",

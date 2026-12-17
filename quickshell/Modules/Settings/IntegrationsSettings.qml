@@ -79,7 +79,7 @@ SettingsPage {
             visible: root.discordOpen
             searchable: false
             showPreview: false
-            title: I18n.tr("Image tooltip", "discord presence template: text shown when hovering the image on the card")
+            title: I18n.tr("Third line", "discord presence template")
             template: SettingsService.settings.discordLargeText
             onEdited: value => SettingsService.setSetting("discordLargeText", value)
         }
@@ -88,7 +88,7 @@ SettingsPage {
             visible: root.discordOpen
             searchable: false
             text: I18n.tr("Show album cover", "discord presence setting")
-            description: I18n.tr("Sends artist and album to Last.fm and MusicBrainz.", "discord album cover description")
+            description: I18n.tr("Sends artist and album to Last.fm, then MusicBrainz.", "discord album cover description")
             checked: SettingsService.settings.discordCover
             onToggled: value => SettingsService.setSetting("discordCover", value)
         }

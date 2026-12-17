@@ -3969,13 +3969,6 @@
     "comment": ""
   },
   {
-    "term": "Image tooltip",
-    "translation": "",
-    "context": "discord presence template: text shown when hovering the image on the card",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Import",
     "translation": "",
     "context": "button that imports a file | button that imports a file or text",
@@ -7350,7 +7343,7 @@
     "comment": ""
   },
   {
-    "term": "Sends artist and album to Last.fm and MusicBrainz.",
+    "term": "Sends artist and album to Last.fm, then MusicBrainz.",
     "translation": "",
     "context": "discord album cover description",
     "reference": "",
@@ -8487,6 +8480,13 @@
     "term": "Theme: %1",
     "translation": "",
     "context": "loaded custom theme name",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Third line",
+    "translation": "",
+    "context": "discord presence template",
     "reference": "",
     "comment": ""
   },
