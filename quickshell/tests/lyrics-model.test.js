@@ -18,6 +18,8 @@ const blank = L.buildItems([line(0, 3), line(3, 20, " "), line(20, 22)], 5);
 assert.strictEqual(kinds(blank), "line break line", "a blank LRC line opens a break, not a row");
 assert.deepStrictEqual([blank[1].t, blank[1].e], [3, 20], "the break spans the blank line");
 assert.strictEqual(kinds(L.buildItems([line(0, 3), line(3, 4, ""), line(4, 6)], 5)), "line line", "a short blank line leaves no row");
+const notes = L.buildItems([line(0, 9, "♪"), line(9, 14), line(14, 22, "♫ ♪"), line(22, 24)], 5);
+assert.strictEqual(kinds(notes), "break line break line", "a line of notes is a break");
 const vocals = [{ t: 0, e: 2, move: 0.5, parts: [{ x: "lead", background: false }, { x: "ooh", background: true }] }, line(2, 3, "ooh", true)];
 assert.deepStrictEqual(L.buildItems(vocals, 5).map(item => item.text), ["lead\nooh", "ooh"], "background vocals stay in their line and as a line of their own");
 
