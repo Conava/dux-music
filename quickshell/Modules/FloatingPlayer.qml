@@ -117,6 +117,11 @@ Item {
         rtl: root.rtl
     }
 
+    // the buttons on top take the button's hover and the gaps between them give it back, so the tint follows this
+    HoverHandler {
+        id: pillHover
+    }
+
     // the one place that opens the full view: the whole pill beneath its buttons, in its shape
     StyledButton {
         id: open
@@ -138,6 +143,7 @@ Item {
         StateLayer {
             control: open
             containmentMask: openMask
+            hovered: open.enabled && pillHover.hovered
             stateColor: ArtColors.text
             tooltipText: root.track !== null && info.implicitWidth > info.width + 1 ? root.track.title : null
             tooltipSide: "top"
