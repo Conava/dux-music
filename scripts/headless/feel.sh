@@ -536,6 +536,14 @@ queueat() {
 }
 
 leg_queue() {
+    # a grid beside the opening panel: the page follows the width
+    go albums
+    settle 1
+    timed panel-open pane queue
+    reflows panel-open
+    settle 1
+    timed panel-close pane ""
+    reflows panel-close
     go home
     ui act pane queue
     settle 1.5

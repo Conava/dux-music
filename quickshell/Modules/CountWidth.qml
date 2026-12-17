@@ -1,6 +1,6 @@
 import QtQuick
 
-// A count read from `width + Router.pageWidthAhead` changes once when the rail starts to move, not on every frame. The
+// A count read from `width + Router.pageWidthAhead` changes once when the rail or side panel starts to move, not on every frame. The
 // two move separately, so the sum is read once both have landed. For counts and layout flips that rebuild or reflow
 // what a page shows; sizes follow the width.
 QtObject {

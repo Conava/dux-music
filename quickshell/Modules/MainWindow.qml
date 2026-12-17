@@ -17,11 +17,18 @@ DFloatingWindow {
 
     signal closeRequested
 
-    // the side panel's and bottom bar's slides
+    // the bottom bar's slides
     component PanelMotion: NumberAnimation {
         duration: Theme.expressiveDurations.normal
         easing.type: Easing.BezierSpline
         easing.bezierCurve: Theme.expressiveCurves.emphasizedDecel
+    }
+
+    // the side panel moves like the rail widening
+    component SideMotion: NumberAnimation {
+        duration: Theme.expressiveDurations.large
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Theme.expressiveCurves.emphasized
     }
 
     readonly property bool compact: width < PlayerMetrics.compactBreakpoint
@@ -206,7 +213,7 @@ DFloatingWindow {
     Binding {
         target: Router
         property: "pageWidthAhead"
-        value: window.railNav ? main.finalWidth - main.width : 0
+        value: contentPane.finalWidth - contentPane.width
     }
 
     Binding {
@@ -730,9 +737,9 @@ DFloatingWindow {
                             property string enteredRoute: ""
                             // Back and Forward settle in from slightly larger, a new visit from slightly smaller
                             property real enterScale: PlayerMetrics.pageEnterScale
-                            // the page width minus the side panel's final width, so it follows the rail every frame while the
-                            // panel slides
-                            readonly property real pageWidth: Math.max(0, main.width - (sideHost.overlay || !sideHost.shown ? 0 : sideHost.dockedFull + Theme.windowInset))
+                            // the page follows the pane's width while the rail or the side panel moves; finalWidth is where it lands
+                            readonly property real finalWidth: Math.max(0, main.finalWidth - (sideHost.overlay || !sideHost.shown ? 0 : sideHost.dockedFull + Theme.windowInset))
+                            readonly property real pageWidth: Math.max(0, width)
                             readonly property real pageHeight: Math.max(0, pages.height - Theme.windowInset - (bottomBar.shown && !window.floatingBar ? bottomBar.reach : window.bottomNavHeight))
                             readonly property string route: Router.route
                             readonly property bool switching: Router.switching
@@ -1073,18 +1080,18 @@ DFloatingWindow {
 
                             Behavior on reveal {
                                 enabled: Theme.animationsEnabled
-                                PanelMotion {}
+                                SideMotion {}
                             }
 
                             Behavior on dockMix {
                                 // a closed host takes its next content's width at once
                                 enabled: Theme.animationsEnabled && sideHost.reveal > 0
-                                PanelMotion {}
+                                SideMotion {}
                             }
 
                             Behavior on overlayMix {
                                 enabled: Theme.animationsEnabled && sideHost.reveal > 0
-                                PanelMotion {}
+                                SideMotion {}
                             }
 
                             Loader {

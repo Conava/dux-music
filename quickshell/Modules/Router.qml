@@ -80,7 +80,7 @@ Singleton {
     property bool devicePickerOpen: false
     // set by the window while the floating player covers the end of the page: pages pad their scrolling views by it
     property real pageEndInset: 0
-    // set by the window while the rail changes width: how much wider the page gets once it settles. Column and tile
+    // set by the window while the rail or side panel moves: how much wider the page gets once it settles. Column and tile
     // counts read it through CountWidth, so they change once when the motion starts while sizes follow the width
     property real pageWidthAhead: 0
     // Bento's full view shows the devices in a sheet over its deck; focus goes back to playOnFrom when it closes
