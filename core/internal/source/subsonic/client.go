@@ -556,6 +556,29 @@ func (c *Client) StreamURLFor(ctx context.Context, id string, containers []strin
 	return c.endpoint(c.state(), "stream", q), nil
 }
 
+// AlbumImageURL is the small image getAlbumInfo2 gives for an album; "" when it gives none, or one that may
+// carry the sign-in (gonic answers with getCoverArt and the request's own credentials).
+func (c *Client) AlbumImageURL(ctx context.Context, albumID string) (string, error) {
+	var out struct {
+		AlbumInfo struct {
+			Small string `json:"smallImageUrl"`
+		} `json:"albumInfo"`
+	}
+	if _, err := c.call(ctx, "getAlbumInfo2", url.Values{"id": {albumID}}, &out); err != nil {
+		return "", err
+	}
+	u, err := url.Parse(out.AlbumInfo.Small)
+	if err != nil || strings.Contains(u.Path, "/rest/") {
+		return "", nil
+	}
+	for k := range u.Query() {
+		if k != "size" {
+			return "", nil
+		}
+	}
+	return out.AlbumInfo.Small, nil
+}
+
 // CoverArt downloads cover art, capped at source.MaxCover bytes.
 func (c *Client) CoverArt(ctx context.Context, id string, size int) ([]byte, string, error) {
 	if err := c.ensureProbed(ctx); err != nil {

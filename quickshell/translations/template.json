@@ -2688,6 +2688,13 @@
     "comment": ""
   },
   {
+    "term": "Covers from the server",
+    "translation": "",
+    "context": "discord presence setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Create",
     "translation": "",
     "context": "new playlist dialog confirm button",
@@ -4494,6 +4501,13 @@
     "comment": ""
   },
   {
+    "term": "Libraries without public covers show the logo.",
+    "translation": "",
+    "context": "discord album cover description with covers from the server",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Library",
     "translation": "",
     "context": "navigation destination: tracks, albums, artists and playlists in tabs | save rule dialog: which library the rule covers | track list column",
@@ -4714,6 +4728,13 @@
     "term": "MIT License",
     "translation": "",
     "context": "about page license footer link",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Makes the server address public on the profile.",
+    "translation": "",
+    "context": "discord server cover description",
     "reference": "",
     "comment": ""
   },

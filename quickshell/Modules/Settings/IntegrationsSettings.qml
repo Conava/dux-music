@@ -13,8 +13,9 @@ SettingsPage {
     readonly property bool discordOn: SettingsService.settings.discordPresence
     readonly property bool discordOpen: discordOn && discordExpanded
     readonly property var discordSample: PlayerService.current ?? CatalogService.visibleTracks()[0] ?? null
-    // the album the preview shows a cover for, "" when it shows the logo
-    readonly property string discordCoverAlbum: discordOpen && SettingsService.settings.discordCover && (discordSample?.album ?? "") !== "" ? [discordSample.albumArtist, discordSample.artist, discordSample.album].join("\n") : ""
+    readonly property bool discordFromServer: SettingsService.settings.discordCoverServer
+    // the album and the source the preview shows a cover from, "" when it shows the logo
+    readonly property string discordCoverAlbum: discordOpen && SettingsService.settings.discordCover && (discordSample?.album ?? "") !== "" ? [discordFromServer, discordSample.library, discordSample.albumId, discordSample.coverId, discordSample.albumArtist, discordSample.artist, discordSample.album].join("\n") : ""
     property string discordImage: ""
 
     onDiscordCoverAlbumChanged: {
@@ -22,7 +23,7 @@ SettingsPage {
         const album = discordCoverAlbum;
         if (album === "")
             return;
-        SettingsService.discordCover(discordSample, url => {
+        SettingsService.discordCover(discordSample, discordFromServer, url => {
             if (root.discordCoverAlbum === album)
                 root.discordImage = url;
         });
@@ -88,9 +89,19 @@ SettingsPage {
             visible: root.discordOpen
             searchable: false
             text: I18n.tr("Show album cover", "discord presence setting")
-            description: I18n.tr("Sends artist and album to Last.fm, then MusicBrainz.", "discord album cover description")
+            description: root.discordFromServer ? I18n.tr("Libraries without public covers show the logo.", "discord album cover description with covers from the server") : I18n.tr("Sends artist and album to Last.fm, then MusicBrainz.", "discord album cover description")
             checked: SettingsService.settings.discordCover
             onToggled: value => SettingsService.setSetting("discordCover", value)
+        }
+
+        SettingsToggleRow {
+            visible: root.discordOpen
+            searchable: false
+            enabled: SettingsService.settings.discordCover
+            text: I18n.tr("Covers from the server", "discord presence setting")
+            description: I18n.tr("Makes the server address public on the profile.", "discord server cover description")
+            checked: root.discordFromServer
+            onToggled: value => SettingsService.setSetting("discordCoverServer", value)
         }
 
         SettingsRow {

@@ -71,6 +71,18 @@ func (s *Source) coverURL(coverID string, size int) (string, error) {
 	return fmt.Sprintf("%s=w%d-h%d-l90-rj", u.String(), size, size), nil
 }
 
+// PublicCoverURL is the thumbnail's own address: YouTube Music's covers need no sign-in.
+func (s *Source) PublicCoverURL(_ context.Context, t source.Track) (string, error) {
+	if t.CoverID == "" {
+		return "", nil
+	}
+	raw, err := s.coverURL(t.CoverID, source.PublicCoverSize)
+	if err != nil {
+		return "", nil
+	}
+	return source.PublicURL(raw), nil
+}
+
 // Cover downloads a cover once and keeps it in the cache directory.
 func (s *Source) Cover(ctx context.Context, coverID string, size int) (string, error) {
 	raw, err := s.coverURL(coverID, size)

@@ -102,3 +102,18 @@ func PlainHTTPNotice(u *url.URL) (Notice, bool) {
 	return Notice{Code: NoticePlainHTTP,
 		Message: "The connection isn't encrypted: sign-in tokens and what you play are readable on the network. Use an https address."}, true
 }
+
+const (
+	PublicCoverSize = 300
+	maxPublicURL    = 256
+)
+
+// PublicURL returns raw when anyone on the internet could open it: https, a host outside the local network, no
+// credentials and short enough for Discord; "" otherwise.
+func PublicURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || Local(u) || len(raw) > maxPublicURL {
+		return ""
+	}
+	return raw
+}

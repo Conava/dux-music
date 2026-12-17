@@ -104,6 +104,7 @@ var (
 	_ source.CatalogSync    = (*Source)(nil)
 	_ source.Playlists      = (*Source)(nil)
 	_ source.CoverArt       = (*Source)(nil)
+	_ source.PublicCover    = (*Source)(nil)
 	_ source.Detailer       = (*Source)(nil)
 	_ source.ServerLyrics   = (*Source)(nil)
 	_ source.PlayableStream = (*Source)(nil)

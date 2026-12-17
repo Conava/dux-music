@@ -50,6 +50,7 @@ var (
 	_ source.Browser           = (*Source)(nil)
 	_ source.TrackPager        = (*Source)(nil)
 	_ source.CoverArt          = (*Source)(nil)
+	_ source.PublicCover       = (*Source)(nil)
 	_ source.Pinger            = (*Source)(nil)
 	_ source.Playlists         = (*Source)(nil)
 	_ source.PlaylistEditor    = (*Source)(nil)
@@ -501,6 +502,14 @@ func (s *Source) Cover(ctx context.Context, coverID string, size int) (string, e
 	return source.CachedCover(s.coverDir, coverID, size, func() ([]byte, string, error) {
 		return s.client.Image(ctx, coverID, size)
 	})
+}
+
+// PublicCoverURL is the item's image address without the token: Jellyfin serves images without a sign-in.
+func (s *Source) PublicCoverURL(_ context.Context, t source.Track) (string, error) {
+	if t.CoverID == "" {
+		return "", nil
+	}
+	return source.PublicURL(s.client.imageURL(t.CoverID, source.PublicCoverSize)), nil
 }
 
 func (s *Source) playlist(it item) source.Playlist {

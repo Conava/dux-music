@@ -338,7 +338,7 @@ func readReply(conn net.Conn) (uint32, reply, error) {
 	return op, r, nil
 }
 
-// activityJSON builds the card. The image is a public lookup's URL, never the library's cover: that carries the server token.
+// activityJSON builds the card. The image must open without a sign-in: anyone who sees the card can read its URL.
 func activityJSON(a *Activity) any {
 	if a == nil {
 		return nil

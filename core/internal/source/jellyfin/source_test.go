@@ -375,3 +375,19 @@ func TestAProxyWithoutItsServerCountsAsUnreachable(t *testing.T) {
 		assert.Equal(t, away, errors.Is(source.Unreachable(err), source.ErrNoConnection), status)
 	}
 }
+
+func TestPublicCoverURLHasNoToken(t *testing.T) {
+	c, err := NewClient("https://jf.example.com/jellyfin", "demo", "pw", "dev", "1", nil)
+	require.NoError(t, err)
+	c.setSession("secret-token", userID)
+	s := &Source{client: c}
+	got, err := s.PublicCoverURL(context.Background(), source.Track{CoverID: albumID})
+	require.NoError(t, err)
+	assert.Equal(t, "https://jf.example.com/jellyfin/Items/"+albumID+"/Images/Primary?maxHeight=300&maxWidth=300", got)
+
+	local, err := NewClient("https://192.168.1.4:8096", "demo", "pw", "dev", "1", nil)
+	require.NoError(t, err)
+	got, err = (&Source{client: local}).PublicCoverURL(context.Background(), source.Track{CoverID: albumID})
+	require.NoError(t, err)
+	assert.Empty(t, got, "Discord can't reach a server on the local network")
+}

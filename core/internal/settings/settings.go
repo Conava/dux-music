@@ -62,6 +62,9 @@ type Settings struct {
 	DiscordLargeText string `json:"discordLargeText"`
 	// DiscordCover looks the album cover up online for the card instead of the logo.
 	DiscordCover bool `json:"discordCover"`
+	// DiscordCoverServer takes the cover from the track's library at an address that needs no sign-in, instead of
+	// looking it up online; tracks whose library has none show the logo.
+	DiscordCoverServer bool `json:"discordCoverServer"`
 	// PrefetchOnMetered keeps downloading upcoming server tracks ahead on a
 	// metered connection.
 	PrefetchOnMetered bool `json:"prefetchOnMetered"`
@@ -382,6 +385,8 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.DiscordLargeText, err = toTemplate(key, v)
 	case "discordCover":
 		s.DiscordCover, err = toBool(key, v)
+	case "discordCoverServer":
+		s.DiscordCoverServer, err = toBool(key, v)
 	case "volumeTarget":
 		s.VolumeTarget, err = oneOf(key, v, player.VolumeApp, player.VolumeSystem)
 	case "equalizer":
