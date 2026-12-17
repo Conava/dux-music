@@ -61,11 +61,15 @@ Item {
     DActionButton {
         id: button
         anchors.verticalCenter: parent.verticalCenter
+        // as tall as the Play buttons beside it
+        buttonSize: Theme.buttonHeightM
+        iconSize: Theme.iconSize
+        backgroundColor: Theme.secondaryContainer
         enabled: root.blocker === ""
         objectName: "keepButton"
         iconName: root.phase === "done" ? "offline_pin" : root.phase === "failed" ? "error" : "download_for_offline"
         iconFilled: root.phase === "done"
-        iconColor: root.phase === "done" ? Theme.primary : root.phase === "failed" ? Theme.error : Theme.onSurfaceVariant
+        iconColor: root.phase === "done" ? Theme.primary : root.phase === "failed" ? Theme.error : Theme.onSecondaryContainer
         tooltipText: root.label
         Accessible.role: Accessible.CheckBox
         Accessible.name: root.label

@@ -1245,14 +1245,14 @@ DFloatingWindow {
                         readonly property real gap: window.bottomNavHeight + (floating ? Theme.windowInset + PlayerMetrics.floatingMargin : window.bottomNav ? 0 : Theme.windowInset)
                         // how far the shown bar reaches up from the window's bottom
                         readonly property real reach: height + gap
-                        // the content pane's centre at its final width, so the pill doesn't trail a sliding panel;
-                        // the pane sits at the end of main in right-to-left layouts
-                        readonly property real paneCentre: main.x + (I18n.isRtl ? main.width - contentPane.pageWidth / 2 : contentPane.pageWidth / 2)
+                        // follows the pane every frame, so the pill moves with a sliding panel; the pane sits at the end of
+                        // main in right-to-left layouts
+                        readonly property real paneCentre: main.x + (I18n.isRtl ? main.width - contentPane.width / 2 : contentPane.width / 2)
                         visible: barReveal > 0
                         floating: window.floatingBar
                         x: floating ? paneCentre - width / 2 : Theme.windowInset
                         // a compact window gives the pill its whole width
-                        width: floating ? Math.min(window.compact ? Number.POSITIVE_INFINITY : PlayerMetrics.floatingMaxWidth, contentPane.pageWidth - PlayerMetrics.floatingMargin * 2) : parent.width - Theme.windowInset * 2
+                        width: floating ? Math.min(window.compact ? Number.POSITIVE_INFINITY : PlayerMetrics.floatingMaxWidth, contentPane.width - PlayerMetrics.floatingMargin * 2) : parent.width - Theme.windowInset * 2
                         anchors.bottom: parent.bottom
                         // at 0 its top edge is the window's bottom or the navigation's bar, which is where the page's edge
                         // rests without it

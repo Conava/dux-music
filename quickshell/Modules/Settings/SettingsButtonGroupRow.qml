@@ -12,7 +12,8 @@ SettingsRow {
     property alias minButtonWidth: buttonGroup.minButtonWidth
     property alias checkEnabled: buttonGroup.checkEnabled
 
-    readonly property bool compact: width - buttonGroup.width - SettingsMetrics.rowPaddingH * 2 - SettingsMetrics.rowContentSpacing < SettingsMetrics.buttonGroupCompactThreshold
+    // not before the row and the group have a size, or the group starts under the text and jumps up
+    readonly property bool compact: width > 0 && width - buttonGroup.width - SettingsMetrics.rowPaddingH * 2 - SettingsMetrics.rowContentSpacing < SettingsMetrics.buttonGroupCompactThreshold
 
     signal selectionChanged(int index, bool selected)
 

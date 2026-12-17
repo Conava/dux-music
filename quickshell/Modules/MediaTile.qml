@@ -149,6 +149,7 @@ StyledButton {
             active: root.showLibrary && CatalogService.libraries.filter(l => l.enabled).length > 1 && (root.item?.library ?? "") !== ""
 
             sourceComponent: LibraryBadge {
+                plate: true
                 libraryId: root.item?.library ?? ""
                 maximumWidth: root.artSize - PlayerMetrics.tileInset * 2
             }

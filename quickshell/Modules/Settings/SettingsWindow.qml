@@ -868,22 +868,13 @@ DFloatingWindow {
                         anchors.bottom: parent.bottom
                         anchors.leftMargin: SettingsMetrics.panePadding
                         anchors.rightMargin: SettingsMetrics.panePadding
-                        asynchronous: true
+                        // a switch swaps in one frame: an async load leaves the pane blank in between
+                        asynchronous: !window.settled
                         source: window.pageFile(window.currentTab.id)
-                        transform: Translate {
-                            id: pageLift
-                        }
                         onLoaded: {
                             window.applySubPage();
-                            window.enterOf(pageEnter);
                             if (!window.settled)
                                 Qt.callLater(() => window.settled = window.visible);
-                        }
-
-                        Enter {
-                            id: pageEnter
-                            target: pageLoader
-                            lift: pageLift
                         }
                     }
 

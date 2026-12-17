@@ -349,8 +349,15 @@ Item {
                 text: I18n.tr("Size limit", "offline storage limit slider")
                 keywords: "cache download storage disk"
                 description: I18n.tr("Recently played and Most played tracks are removed first.", "offline storage limit description")
-                minimum: 1
-                maximum: 200
+                // fine steps where a gigabyte matters; the saved size is always one of the stops
+                stops: {
+                    const sizes = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 125, 150, 175, 200];
+                    if (value > 0 && sizes.indexOf(value) < 0)
+                        sizes.push(value);
+                    return sizes.sort((a, b) => a - b);
+                }
+                minimum: 0
+                maximum: stops.length - 1
                 unit: I18n.tr(" GB", "unit suffix for gigabytes with a space")
                 value: Math.round((SettingsService.cache.limit ?? 0) / root.gigabyte)
                 onSliderDragFinished: finalValue => SettingsService.setCacheLimit(finalValue * root.gigabyte / 1e6)

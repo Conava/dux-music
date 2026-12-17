@@ -83,7 +83,7 @@ Rectangle {
 
         DActionButton {
             anchors.verticalCenter: parent.verticalCenter
-            iconName: "queue_play_next"
+            iconName: "playlist_play"
             iconColor: Theme.onSecondaryContainer
             tooltipText: I18n.tr("Play next", "track row action")
             Accessible.name: tooltipText
@@ -95,7 +95,7 @@ Rectangle {
 
         DActionButton {
             anchors.verticalCenter: parent.verticalCenter
-            iconName: "add_to_queue"
+            iconName: "low_priority"
             iconColor: Theme.onSecondaryContainer
             tooltipText: I18n.tr("Add to queue", "track row action")
             Accessible.name: tooltipText

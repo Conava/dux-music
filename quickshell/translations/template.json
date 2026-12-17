@@ -4606,13 +4606,6 @@
     "comment": ""
   },
   {
-    "term": "Local library",
-    "translation": "",
-    "context": "library badge tooltip",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Local lyrics files first, then the providers below.",
     "translation": "",
     "context": "lyrics settings intro",
@@ -4812,13 +4805,6 @@
     "term": "More",
     "translation": "",
     "context": "track row menu button",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "More settings",
-    "translation": "",
-    "context": "setup welcome page button",
     "reference": "",
     "comment": ""
   },
@@ -8095,13 +8081,6 @@
     "term": "Stores ratings and favorites in the tags of the music files.",
     "translation": "",
     "context": "local library setting description",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Streams from a %1 server",
-    "translation": "",
-    "context": "library badge tooltip, %1 is the server kind",
     "reference": "",
     "comment": ""
   },

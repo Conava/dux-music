@@ -8,7 +8,7 @@
 # window; every page on at once; Appearance, Dependencies and Playback against the daemon's answers; the stepper;
 # Finish into Start playing (the shuffled library queued and paused, Home complete on the first reading); no setup
 # after a restart; the setup again once every library is gone, YouTube Music added without an account there (Home's
-# service shelves off with the reason), ending in More settings; every step fitting the window's default size without
+# service shelves off with the reason), ending in Start playing; every step fitting the window's default size without
 # a scroll bar while the Interface lists scroll under a fixed title and miniature; no QML warning and no cookie in any
 # log. Needs YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
 failed=0
@@ -775,13 +775,11 @@ next_to 4
 clickrect setupNext
 wait_until "the welcome page" 15 shown welcomePage
 settle 1
-clickrect welcomeMore
-wait_until "the Settings window" 15 is 2 client_count
+clickrect welcomeStart
 wait_until "the app" 15 shown pagePane
 wait_until "the setup to be gone" 15 gone ask rect setupView
-fact "More settings opens the Settings window" "$(client_count)" 2
 fact "the main window shows the app" "$(yes_no shown pagePane) $(yes_no shown setupView)" "yes no"
-shot more-settings
+shot setup-finished
 
 # 14. no QML warning, no cookie in a log
 save_ui_log

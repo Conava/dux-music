@@ -468,6 +468,7 @@ Item {
                 spacing: Theme.spacingS
 
                 LibraryBadge {
+                    named: true
                     anchors.verticalCenter: parent.verticalCenter
                     libraryId: root.artist?.library ?? ""
                 }
@@ -537,6 +538,7 @@ Item {
                     FavoriteButton {
                         id: heart
                         anchors.verticalCenter: parent.verticalCenter
+                        buttonSize: playButtons.buttonHeight
                         kind: "artist"
                         item: root.artist
                     }

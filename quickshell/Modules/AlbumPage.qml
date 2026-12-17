@@ -140,6 +140,7 @@ Item {
 
                 LibraryBadge {
                     id: factsBadge
+                    named: true
                     anchors.verticalCenter: parent.verticalCenter
                     libraryId: root.album?.library ?? ""
                 }

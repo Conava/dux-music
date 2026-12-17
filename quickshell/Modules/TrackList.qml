@@ -85,6 +85,7 @@ Item {
 
             LibraryBadge {
                 required property string modelData
+                named: true
                 libraryId: modelData
                 maximumWidth: PlayerMetrics.columnLibraryWidth
                 Accessible.ignored: true

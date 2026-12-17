@@ -281,7 +281,7 @@ Rectangle {
                             // a tonal container would melt into the primaryContainer card
                             backgroundColor: Theme.surface
                             textColor: Theme.primary
-                            onClicked: Router.panel = "queue"
+                            onClicked: Router.togglePanel("queue")
                         }
                     }
                 }

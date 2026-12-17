@@ -48,15 +48,12 @@ FocusScope {
         }, false, true, () => Router.finishSetup());
     }
 
-    function moreSettings(): void {
-        Router.finishSetup();
-        Router.openSettings("");
-    }
-
     Component.onCompleted: Qt.callLater(start.forceActiveFocus)
 
     Column {
         anchors.centerIn: parent
+        // the art and heading sit in the room above the button
+        anchors.verticalCenterOffset: -(buttons.height + Theme.spacingXL) / 2
         width: parent.width - 2 * Theme.spacingXL
         spacing: Theme.spacingXL
 
@@ -196,38 +193,34 @@ FocusScope {
             }
             Accessible.role: Accessible.Heading
         }
+    }
 
-        Row {
-            id: buttons
-            property real raw: 0
-            readonly property real progress: root.motion ? raw : 1
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: Theme.spacingM
-            enabled: progress > 0
-            opacity: progress
-            transform: Translate {
-                y: (1 - buttons.progress) * PlayerMetrics.listRise
-            }
+    Item {
+        id: buttons
+        property real raw: 0
+        readonly property real progress: root.motion ? raw : 1
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: Theme.spacingXL
+        width: start.width
+        height: start.height
+        enabled: progress > 0
+        opacity: progress
+        transform: Translate {
+            y: (1 - buttons.progress) * PlayerMetrics.listRise
+        }
 
-            DButton {
-                id: start
-                objectName: "welcomeStart"
-                text: I18n.tr("Start playing", "setup welcome page button")
-                iconName: "play_arrow"
-                focus: true
-                onEnabledChanged: if (enabled)
-                    forceActiveFocus()
-                enabled: !root.starting
-                onClicked: root.startPlaying()
-            }
-
-            DButton {
-                objectName: "welcomeMore"
-                text: I18n.tr("More settings", "setup welcome page button")
-                iconName: "tune"
-                variant: "text"
-                onClicked: root.moreSettings()
-            }
+        DButton {
+            id: start
+            objectName: "welcomeStart"
+            text: I18n.tr("Start playing", "setup welcome page button")
+            iconName: "play_arrow"
+            buttonHeight: Theme.buttonHeightM
+            focus: true
+            onEnabledChanged: if (enabled)
+                forceActiveFocus()
+            enabled: !root.starting
+            onClicked: root.startPlaying()
         }
     }
 

@@ -17,6 +17,21 @@ SettingsRow {
     property alias unit: slider.unit
     property alias decimals: slider.decimals
 
+    // uneven values: the slider then moves over their positions, 0 to stops.length - 1
+    property var stops: []
+
+    function positionOf(v) {
+        return stops?.length > 0 ? Math.max(0, stops.indexOf(Math.round(v))) : Math.round(v);
+    }
+
+    function valueAt(position) {
+        return stops?.length > 0 ? stops[position] : position;
+    }
+
+    function shown(position) {
+        return stops?.length > 0 ? stops[position] + slider.unit : slider.formatValue(position);
+    }
+
     readonly property bool atMinimum: minimumLabel !== "" && slider.value === slider.minimum
     readonly property int stepAmount: Math.max(1, step)
 
@@ -28,21 +43,22 @@ SettingsRow {
         if (next === slider.value)
             return;
         slider.value = next;
-        sliderValueChanged(next);
-        sliderDragFinished(next);
+        sliderValueChanged(valueAt(next));
+        sliderDragFinished(valueAt(next));
     }
 
     title: text
     subtitle: description
-    onValueChanged: slider.value = Math.round(value)
+    onValueChanged: slider.value = positionOf(value)
+    onStopsChanged: slider.value = positionOf(value)
 
     // as wide as the widest value, so the title doesn't move while dragging
     NumericText {
         width: Math.ceil(reservedWidth)
         anchors.verticalCenter: parent.verticalCenter
         isMonospace: false
-        text: root.atMinimum ? root.minimumLabel : slider.formatValue(slider.value)
-        reserveText: [slider.formatValue(slider.minimum), slider.formatValue(slider.maximum), root.minimumLabel].reduce((widest, t) => t.length > widest.length ? t : widest, "")
+        text: root.atMinimum ? root.minimumLabel : root.shown(slider.value)
+        reserveText: [root.shown(slider.minimum), root.shown(slider.maximum), root.minimumLabel].reduce((widest, t) => t.length > widest.length ? t : widest, "")
         font.pixelSize: Theme.fontSizeSmall
         color: Theme.surfaceVariantText
         opacity: root.enabled ? 1 : Theme.disabledOpacity
@@ -74,9 +90,9 @@ SettingsRow {
             enabled: root.enabled
             wheelEnabled: false
             showValue: false
-            Component.onCompleted: value = Math.round(root.value)
-            onSliderValueChanged: newValue => root.sliderValueChanged(newValue)
-            onSliderDragFinished: finalValue => root.sliderDragFinished(finalValue)
+            Component.onCompleted: value = root.positionOf(root.value)
+            onSliderValueChanged: newValue => root.sliderValueChanged(root.valueAt(newValue))
+            onSliderDragFinished: finalValue => root.sliderDragFinished(root.valueAt(finalValue))
         }
 
         DActionButton {

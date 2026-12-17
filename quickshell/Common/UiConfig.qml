@@ -1548,13 +1548,12 @@ Singleton {
         case "shuffle":
             return "shuffle";
         case "playNext":
-            return "queue_play_next";
         case "playAfter":
-            return "low_priority";
+            return "playlist_play";
         case "stopAfter":
             return "stop_circle";
         case "addToQueue":
-            return "add_to_queue";
+            return "low_priority";
         case "favorite":
             return "favorite";
         case "rating":
