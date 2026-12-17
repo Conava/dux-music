@@ -60,6 +60,8 @@ type Settings struct {
 	DiscordDetails   string `json:"discordDetails"`
 	DiscordState     string `json:"discordState"`
 	DiscordLargeText string `json:"discordLargeText"`
+	// DiscordStatus is what the profile shows after the activity icon: "name" (the app's), "details" or "state".
+	DiscordStatus string `json:"discordStatus"`
 	// DiscordCover looks the album cover up online for the card instead of the logo.
 	DiscordCover bool `json:"discordCover"`
 	// DiscordCoverServer takes the cover from the track's library at an address that needs no sign-in, instead of
@@ -138,6 +140,7 @@ func Defaults() Settings {
 		DiscordDetails:     "%title%",
 		DiscordState:       "[by %artist%]",
 		DiscordLargeText:   "%album%",
+		DiscordStatus:      "name",
 	}
 }
 
@@ -383,6 +386,8 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.DiscordState, err = toTemplate(key, v)
 	case "discordLargeText":
 		s.DiscordLargeText, err = toTemplate(key, v)
+	case "discordStatus":
+		s.DiscordStatus, err = oneOf(key, v, "name", "details", "state")
 	case "discordCover":
 		s.DiscordCover, err = toBool(key, v)
 	case "discordCoverServer":

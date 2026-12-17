@@ -88,3 +88,43 @@ func TestDiscordCoverFollowsItsSource(t *testing.T) {
 		assert.Equal(t, "https://covers.example/a.jpg", image())
 	})
 }
+
+func TestDiscordCardLength(t *testing.T) {
+	track := &source.Track{Library: "l", ID: "1", Duration: 200}
+	for _, c := range []struct {
+		name  string
+		steps []any // player.Status or player.Position, in order
+		want  time.Duration
+	}{
+		{"from the track until the player knows", []any{player.Status{State: player.StatePlaying, Track: track}}, 200 * time.Second},
+		{"the player's length arrives later", []any{
+			player.Status{State: player.StatePlaying, Track: track},
+			player.Status{State: player.StatePlaying, Track: track, Duration: 180},
+		}, 180 * time.Second},
+		{"a position event corrects it", []any{
+			player.Status{State: player.StatePlaying, Track: &source.Track{Library: "l", ID: "2"}},
+			player.Position{Position: 1, Duration: 240, Playing: true, Speed: 1, At: time.Now().UnixMilli()},
+		}, 240 * time.Second},
+		{"a stream has none", []any{player.Status{State: player.StatePlaying, Track: &source.Track{Library: "l", ID: "3"}}}, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("XDG_RUNTIME_DIR", dir)
+			t.Setenv("TMPDIR", dir)
+			p := &presence{}
+			defer p.close()
+			p.apply(settings.Settings{DiscordPresence: true})
+			for _, s := range c.steps {
+				switch v := s.(type) {
+				case player.Status:
+					p.status(v)
+				case player.Position:
+					p.position(v)
+				}
+			}
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			assert.Equal(t, c.want, p.length)
+		})
+	}
+}

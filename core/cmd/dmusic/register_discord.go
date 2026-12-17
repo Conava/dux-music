@@ -16,7 +16,8 @@ import (
 )
 
 const (
-	// discordSeekDrift is how far playback may stray from the start time Discord shows before the card is sent again.
+	// discordSeekDrift is how far playback may stray from the start and end times Discord shows before the card is
+	// sent again.
 	discordSeekDrift = 2 * time.Second
 	coverLookupWait  = 20 * time.Second
 	coverRetryWait   = 30 * time.Second
@@ -54,6 +55,7 @@ type presence struct {
 	closed bool
 	last   player.Status
 	start  time.Time        // start time of the card Discord shows; zero when none
+	length time.Duration    // the track's length on that card; zero when unknown
 	text   discord.Activity // the templates, in the fields they fill
 	cover  bool
 	// fromServer takes covers from the track's library instead of the online lookup
@@ -76,14 +78,15 @@ type presence struct {
 func (p *presence) apply(s settings.Settings) {
 	p.mu.Lock()
 	var old *discord.Client
-	text := discord.Activity{Details: s.DiscordDetails, State: s.DiscordState, LargeText: s.DiscordLargeText}
+	text := discord.Activity{Details: s.DiscordDetails, State: s.DiscordState, LargeText: s.DiscordLargeText,
+		Status: statusType(s.DiscordStatus)}
 	changed := text != p.text || s.DiscordCover != p.cover || s.DiscordCoverServer != p.fromServer
 	p.text, p.cover, p.fromServer = text, s.DiscordCover, s.DiscordCoverServer
 	on := s.DiscordPresence
 	switch {
 	case on && p.client == nil && !p.closed:
 		p.client = discord.New()
-		p.show(p.last.Position)
+		p.show(p.last.Position, trackLength(p.last))
 	case !on && p.client != nil:
 		old, p.client, p.start = p.client, nil, time.Time{}
 	case changed && !p.start.IsZero():
@@ -102,11 +105,32 @@ func (p *presence) status(st player.Status) {
 	p.mu.Lock()
 	prev := p.last
 	p.last, p.library = st, p.name
-	if playing(prev) != playing(st) || playing(st) && !sameTrack(prev, st) {
-		p.show(st.Position)
+	if playing(prev) != playing(st) || playing(st) && (!sameTrack(prev, st) || st.Duration > 0 && drifted(trackLength(st), p.length)) {
+		p.show(st.Position, trackLength(st))
 	}
 	p.mu.Unlock()
 }
+
+func statusType(s string) discord.StatusType {
+	switch s {
+	case "details":
+		return discord.StatusDetails
+	case "state":
+		return discord.StatusState
+	}
+	return discord.StatusName
+}
+
+// trackLength is the playing track's length; the player's figure is the more precise once the file is open.
+func trackLength(st player.Status) time.Duration {
+	secs := st.Duration
+	if secs <= 0 && st.Track != nil {
+		secs = st.Track.Duration
+	}
+	return max(0, time.Duration(secs*float64(time.Second)))
+}
+
+func drifted(a, b time.Duration) bool { return a-b >= discordSeekDrift || b-a >= discordSeekDrift }
 
 func playing(st player.Status) bool { return st.State == player.StatePlaying && st.Track != nil }
 
@@ -129,7 +153,7 @@ func (p *presence) coverKey() string {
 	return trackKey(p.last)
 }
 
-// position resends the card when a seek moved the implied start time.
+// position resends the card when a seek moved the implied start time or the track's length became known.
 func (p *presence) position(pos player.Position) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -137,14 +161,18 @@ func (p *presence) position(pos player.Position) {
 		return
 	}
 	start := time.UnixMilli(pos.At).Add(-time.Duration(pos.Position * float64(time.Second)))
-	if d := start.Sub(p.start); d < discordSeekDrift && d > -discordSeekDrift {
+	length := p.length
+	if pos.Duration > 0 {
+		length = time.Duration(pos.Duration * float64(time.Second))
+	}
+	if !drifted(start.Sub(p.start), 0) && !drifted(length, p.length) {
 		return
 	}
-	p.show(pos.Position)
+	p.show(pos.Position, length)
 }
 
 // show sends or clears the card for the last status. Callers hold mu.
-func (p *presence) show(position float64) {
+func (p *presence) show(position float64, length time.Duration) {
 	if p.client == nil {
 		return
 	}
@@ -154,12 +182,17 @@ func (p *presence) show(position float64) {
 		return
 	}
 	p.start = time.Now().Add(-time.Duration(position * float64(time.Second)))
+	p.length = length
 	p.send()
 }
 
 // send sends the card with the current start time and starts a cover lookup the card lacks. Callers hold mu.
 func (p *presence) send() {
 	t := p.last.Track
+	var end time.Time
+	if p.length > 0 {
+		end = p.start.Add(p.length)
+	}
 	fields := template.TrackFields(*t)
 	if p.library != "" {
 		fields["library"] = p.library
@@ -170,6 +203,8 @@ func (p *presence) send() {
 		LargeText: template.Format(p.text.LargeText, fields),
 		Image:     p.shownImage(),
 		Start:     p.start,
+		End:       end,
+		Status:    p.text.Status,
 	})
 	key := p.coverKey()
 	if !p.cover || p.lookup == nil || p.imageFor == key || p.looking == key {

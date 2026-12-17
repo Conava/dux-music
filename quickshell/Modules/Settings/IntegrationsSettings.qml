@@ -4,6 +4,7 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
+import qs.Modules
 
 SettingsPage {
     id: root
@@ -85,6 +86,26 @@ SettingsPage {
             onEdited: value => SettingsService.setSetting("discordLargeText", value)
         }
 
+        SettingsRow {
+            visible: root.discordOpen
+            searchable: false
+            title: I18n.tr("Profile status", "discord presence setting: the text after the icon on the profile")
+
+            DDropdown {
+                id: discordStatusDropdown
+                dropdownWidth: SettingsMetrics.dropdownWidth
+                options: [I18n.tr("App name", "discord profile status option"), I18n.tr("First line", "discord presence template"), I18n.tr("Second line", "discord presence template")]
+                optionValues: ["name", "details", "state"]
+                onValueChanged: value => SettingsService.setSetting("discordStatus", value)
+            }
+
+            Binding {
+                target: discordStatusDropdown
+                property: "currentValue"
+                value: SettingsService.settings.discordStatus
+            }
+        }
+
         SettingsToggleRow {
             visible: root.discordOpen
             searchable: false
@@ -112,6 +133,7 @@ SettingsPage {
             body: DiscordCard {
                 playing: PlayerService.playing && root.discordSample === PlayerService.current
                 position: PlayerService.position
+                duration: root.discordSample === PlayerService.current && PlayerService.duration > 0 ? PlayerService.duration : (root.discordSample?.duration ?? 0)
                 detailsText: UiConfig.templateText(SettingsService.settings.discordDetails, root.discordSample, false)
                 stateText: UiConfig.templateText(SettingsService.settings.discordState, root.discordSample, false)
                 largeText: UiConfig.templateText(SettingsService.settings.discordLargeText, root.discordSample, false)

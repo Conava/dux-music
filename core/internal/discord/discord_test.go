@@ -120,6 +120,8 @@ func TestActivityReachesDiscord(t *testing.T) {
 	}{
 		{"full card", []*Activity{{Details: "Song", State: "by Band", LargeText: "Record", Start: start}},
 			`{"type":2,"details":"Song","state":"by Band","assets":{"large_image":"logo","large_text":"Record"},"timestamps":{"start":1700000000}}`},
+		{"progress bar and status line", []*Activity{{Details: "Song", Start: start, End: start.Add(3 * time.Minute), Status: StatusDetails}},
+			`{"type":2,"status_display_type":2,"details":"Song","assets":{"large_image":"logo"},"timestamps":{"start":1700000000,"end":1700000180}}`},
 		{"empty lines are left out", []*Activity{{Details: "Song", State: "  "}},
 			`{"type":2,"details":"Song","assets":{"large_image":"logo"}}`},
 		{"control characters and length", []*Activity{{Details: "So\x00ng\n", State: long}},

@@ -11,6 +11,8 @@ Rectangle {
 
     property bool playing: false
     property real position: 0
+    // seconds; 0 when unknown, and Discord shows the elapsed time instead of a bar
+    property real duration: 0
     property string detailsText: ""
     property string stateText: ""
     property string largeText: ""
@@ -25,6 +27,9 @@ Rectangle {
     readonly property real discordRadius: 8
     readonly property real discordImageSize: 64
     readonly property real discordTextWidth: 240
+    readonly property color discordBarTrack: "#4e5058"
+    readonly property real discordBarHeight: 4
+    readonly property real shownPosition: playing ? Math.min(position, duration > 0 ? duration : position) : 0
     readonly property string logo: Paths.resolveIconPath(WindowRuleService.appId)
 
     implicitWidth: Math.min(parent?.width ?? 0, Theme.spacingL * 2 + discordImageSize + Theme.spacingM + discordTextWidth)
@@ -123,10 +128,49 @@ Rectangle {
 
                 StyledText {
                     width: parent.width
-                    text: I18n.tr("%1 elapsed", "discord card preview: time since the track started").arg(Format.duration(root.playing ? root.position : 0))
+                    visible: root.duration <= 0
+                    text: I18n.tr("%1 elapsed", "discord card preview: time since the track started").arg(Format.duration(root.shownPosition))
                     font.pixelSize: Theme.fontSizeSmall
                     color: root.discordSecondaryText
                     elide: Text.ElideRight
+                }
+
+                Row {
+                    width: parent.width
+                    visible: root.duration > 0
+                    spacing: Theme.spacingS
+
+                    StyledText {
+                        id: elapsedText
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Format.duration(root.shownPosition)
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: root.discordSecondaryText
+                    }
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - elapsedText.width - totalText.width - parent.spacing * 2
+                        height: root.discordBarHeight
+                        radius: Theme.fullRadius(width, height)
+                        color: root.discordBarTrack
+
+                        Rectangle {
+                            anchors.left: parent.left
+                            height: parent.height
+                            width: parent.width * (root.duration > 0 ? root.shownPosition / root.duration : 0)
+                            radius: parent.radius
+                            color: root.discordPrimaryText
+                        }
+                    }
+
+                    StyledText {
+                        id: totalText
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Format.duration(root.duration)
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: root.discordSecondaryText
+                    }
                 }
             }
         }

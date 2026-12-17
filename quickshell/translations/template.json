@@ -1190,6 +1190,13 @@
     "comment": ""
   },
   {
+    "term": "App name",
+    "translation": "",
+    "context": "discord profile status option",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "App volume",
     "translation": "",
     "context": "volume controls option",
@@ -6261,6 +6268,13 @@
     "term": "Previous or next track",
     "translation": "",
     "context": "fixed keyboard shortcut",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Profile status",
+    "translation": "",
+    "context": "discord presence setting: the text after the icon on the profile",
     "reference": "",
     "comment": ""
   },

@@ -34,6 +34,8 @@ Singleton {
             "discordDetails": "%title%",
             "discordState": "[by %artist%]",
             "discordLargeText": "%album%",
+            // what the profile shows: "name" (the app's) | "details" (first line) | "state" (second line)
+            "discordStatus": "name",
             "discordCover": false,
             "discordCoverServer": false,
             "allowVolumeBoost": false,
@@ -152,6 +154,7 @@ Singleton {
         case "discordDetails":
         case "discordState":
         case "discordLargeText":
+        case "discordStatus":
         case "discordCover":
         case "discordCoverServer":
         case "allowVolumeBoost":
@@ -605,6 +608,7 @@ Singleton {
             "discordDetails": s.discordDetails ?? settings.discordDetails,
             "discordState": s.discordState ?? settings.discordState,
             "discordLargeText": s.discordLargeText ?? settings.discordLargeText,
+            "discordStatus": s.discordStatus ?? "name",
             "discordCover": s.discordCover === true,
             "discordCoverServer": s.discordCoverServer === true,
             "allowVolumeBoost": s.allowVolumeBoost === true,
