@@ -44,15 +44,30 @@ func TestDiscoverySearchShowsTheWholeCatalog(t *testing.T) {
 	assert.Equal(t, 2, f.count("search daft punk"), "search is never cached")
 }
 
-func TestDiscoverySearchLeavesVideosAndPodcastsOut(t *testing.T) {
+func TestDiscoverySearchKeepsUploadsAndLeavesOfficialVideosAndPodcastsOut(t *testing.T) {
 	base := discFixture(t, "search-all.json")
-	for _, kind := range []string{"MUSIC_VIDEO_TYPE_OMV", "MUSIC_VIDEO_TYPE_UGC", "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"} {
+	for kind, kept := range map[string]bool{"MUSIC_VIDEO_TYPE_OMV": false, "MUSIC_VIDEO_TYPE_UGC": true, "MUSIC_VIDEO_TYPE_PODCAST_EPISODE": false} {
 		d, _, _ := newTestDiscovery(t, map[string]string{"search q": strings.ReplaceAll(base, "MUSIC_VIDEO_TYPE_ATV", kind)})
 		res, err := d.CatalogSearch(t.Context(), "q", 10)
 		require.NoError(t, err)
-		assert.Empty(t, res.Tracks, kind)
+		assert.Equal(t, kept, len(res.Tracks) > 0, kind)
 		assert.NotEmpty(t, res.Albums, kind)
 	}
+}
+
+func TestDiscoverySearchTopCardCanBeAVideo(t *testing.T) {
+	card := `{"musicCardShelfRenderer":{"title":{"runs":[{"text":"DITZKICKZ - RING MY BELL","navigationEndpoint":{"watchEndpoint":{"videoId":"Zgsy_2Tgl1s","watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"MUSIC_VIDEO_TYPE_UGC"}}}}}]},
+	"subtitle":{"runs":[{"text":"Video"},{"text":" \u2022 "},{"text":"DITZKICKZ","navigationEndpoint":{"browseEndpoint":{"browseId":"UCJmzc5-R03VCLwd0Ygi3CNg","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_USER_CHANNEL"}}}}},{"text":" \u2022 "},{"text":"47K views"},{"text":" \u2022 "},{"text":"2:16"}]}}}`
+	body := `{"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[` + card + `]}}}}]}}}`
+	d, _, _ := newTestDiscovery(t, map[string]string{"search q": body})
+
+	res, err := d.CatalogSearch(t.Context(), "q", 10)
+	require.NoError(t, err)
+
+	require.Len(t, res.Tracks, 1)
+	assert.Equal(t, "Zgsy_2Tgl1s", res.Tracks[0].ID)
+	assert.Equal(t, "DITZKICKZ", res.Tracks[0].Artist)
+	assert.InDelta(t, 136, res.Tracks[0].Duration, 0.5)
 }
 
 func TestDiscoverySearchReadsPlaylists(t *testing.T) {
@@ -209,7 +224,7 @@ func TestCatalogSearchPageSendsNoCookiesAndTheCursor(t *testing.T) {
 
 func TestCatalogSearchPageDropsRowsOfOtherKindsAndVideos(t *testing.T) {
 	base := discFixture(t, "search-songs-cont.json")
-	d, _, _ := newTestDiscovery(t, map[string]string{"search": strings.ReplaceAll(base, "MUSIC_VIDEO_TYPE_ATV", "MUSIC_VIDEO_TYPE_UGC")})
+	d, _, _ := newTestDiscovery(t, map[string]string{"search": strings.ReplaceAll(base, "MUSIC_VIDEO_TYPE_ATV", "MUSIC_VIDEO_TYPE_OMV")})
 	p, err := d.CatalogSearchPage(t.Context(), "q", source.CatalogTracks, "abc")
 	require.NoError(t, err)
 	assert.Empty(t, p.Tracks)

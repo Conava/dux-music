@@ -64,7 +64,8 @@ Item {
     readonly property bool compact: countWidth.width < PlayerMetrics.compactBreakpoint
 
     // the best match, whichever kind it is, from the libraries or, when it fits better, online; ties go to the artist,
-    // then the album, the playlist, the track. A service's playlists are other people's and never the best match.
+    // then the album, the playlist, the track. A service's playlists are other people's and never the best match, and
+    // an item that lacks a word of the query isn't one.
     readonly property var topResult: {
         const own = bestMatch(results);
         const found = bestMatch({
@@ -99,7 +100,8 @@ Item {
     readonly property var onlineLibraries: catalogActive ? catalogResults.filter(r => r.error === undefined).map(r => r.library) : []
 
     // what the hint says "Nothing matches" about: nothing came, and nothing is still on its way or failed
-    readonly property bool empty: !catalogNoted && (full ? listOf(group).length === 0 : topResult === null && settingsResults.length === 0)
+    // (the summary's groups are "top", the non-empty kinds and "settings")
+    readonly property bool empty: !catalogNoted && (full ? listOf(group).length === 0 : topResult === null && settingsResults.length === 0 && groupOrder.length <= 2)
 
     // the libraries' track rows shown: a few on the summary, all on the Tracks page
     readonly property var listedTracks: full ? (group === "tracks" ? tracks : []) : tracks.slice(0, summaryCount)
@@ -165,7 +167,7 @@ Item {
                 continue;
             for (const item of source[kind] ?? []) {
                 const score = Catalog.searchScore(item, kind, query);
-                if (best === null || score > best.score)
+                if (score >= 0 && (best === null || score > best.score))
                     best = {
                         "kind": kind,
                         "item": item,
@@ -277,9 +279,12 @@ Item {
     function scheduleCatalog() {
         _catalogTicket++;
         catalogTimer.stop();
-        catalogLoading = catalogActive;
+        const known = catalogActive ? OnlineCatalogService.knownSearch(query) : undefined;
+        catalogLoading = catalogActive && known === undefined;
         if (!catalogActive)
             catalogResults = [];
+        else if (known !== undefined)
+            catalogResults = known;
         else
             catalogTimer.restart();
     }

@@ -144,6 +144,19 @@ func ItemFromTwoRow(r Node) (Item, bool) {
 	return browseItem(nav, title, r.Get("subtitle", "runs").Arr(), thumb)
 }
 
+// TrackFromCard parses the top result card of a search when it is a song or
+// video: the title links the watch endpoint and the subtitle is the byline.
+func TrackFromCard(card Node) (ListTrack, bool) {
+	title := card.Get("title")
+	videoID := title.Get("runs", 0, "navigationEndpoint", "watchEndpoint", "videoId").Str()
+	if videoID == "" {
+		return ListTrack{}, false
+	}
+	b := parseByline(card.Get("subtitle", "runs").Arr())
+	b.nameUnlinkedArtists()
+	return b.track(videoID, title.Runs(), Thumbnail(card.Get("thumbnail"))), true
+}
+
 // ItemFromListRow parses a musicResponsiveListItemRenderer that is either a
 // track or a browse item (album, artist, playlist rows of a search).
 func ItemFromListRow(r Node) (Item, bool) {

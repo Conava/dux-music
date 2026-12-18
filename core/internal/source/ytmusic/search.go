@@ -15,7 +15,6 @@ const (
 	maxSearchLimit     = 50
 
 	videoOfficial = "MUSIC_VIDEO_TYPE_OMV"
-	videoUser     = "MUSIC_VIDEO_TYPE_UGC"
 )
 
 // CatalogSearch searches the whole catalog with one request; videos and
@@ -92,8 +91,14 @@ func (d *discovery) CatalogSearch(ctx context.Context, query string, limit int) 
 	return res, nil
 }
 
-// cardItem reads the top result card of a search: an artist or an album.
+// cardItem reads the top result card of a search: a song or video, an artist
+// or an album.
 func cardItem(card innertube.Node) (innertube.Item, bool) {
+	if musicVideoTypeOf(card) != videoPodcast {
+		if lt, ok := innertube.TrackFromCard(card); ok {
+			return innertube.Item{Kind: innertube.ItemTrack, Track: lt}, true
+		}
+	}
 	be := card.Get("onTap", "browseEndpoint")
 	id := be.Get("browseId").Str()
 	name := source.Clean(card.Get("title").Runs())
@@ -115,10 +120,11 @@ func cardItem(card innertube.Node) (innertube.Item, bool) {
 	return innertube.Item{}, false
 }
 
-// searchRow reads a result row. Videos are dropped from search results
-// (elsewhere a video is a track), as are podcasts, profiles and episodes.
+// searchRow reads a result row. Official music videos repeat their song and
+// are dropped, as are podcasts, profiles and episodes; uploads stay, since
+// bootlegs and remixes often exist nowhere else.
 func searchRow(r innertube.Node) (innertube.Item, bool) {
-	if v := musicVideoTypeOf(r); v == videoPodcast || v == videoOfficial || v == videoUser {
+	if v := musicVideoTypeOf(r); v == videoPodcast || v == videoOfficial {
 		return innertube.Item{}, false
 	}
 	it, ok := innertube.ItemFromListRow(r)
