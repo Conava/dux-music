@@ -14,6 +14,7 @@ Item {
     property bool plate: false
     property real maximumWidth: Infinity
     property color color: Theme.surfaceVariantText
+    property real size: Theme.iconSizeSmall
 
     readonly property string kind: PlayerService.library(libraryId)?.kind ?? ""
     readonly property string name: PlayerService.libraryName(libraryId)
@@ -34,7 +35,7 @@ Item {
     }
 
     implicitWidth: Math.min(maximumWidth, content.implicitWidth + (plate ? Theme.spacingS * 2 : 0))
-    implicitHeight: Theme.iconSizeSmall + Theme.spacingXS * 2
+    implicitHeight: size + Theme.spacingXS * 2
     Accessible.role: Accessible.StaticText
     Accessible.name: name
 
@@ -52,7 +53,7 @@ Item {
         spacing: Theme.spacingXS
 
         Item {
-            width: Theme.iconSizeSmall
+            width: root.size
             height: width
             anchors.verticalCenter: parent.verticalCenter
 
@@ -86,7 +87,7 @@ Item {
         StyledText {
             visible: root.named
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(implicitWidth, Math.max(0, root.maximumWidth - Theme.iconSizeSmall - content.spacing - (root.plate ? Theme.spacingS * 2 : 0)))
+            width: Math.min(implicitWidth, Math.max(0, root.maximumWidth - root.size - content.spacing - (root.plate ? Theme.spacingS * 2 : 0)))
             text: root.name
             font.pixelSize: Theme.fontSizeSmall
             color: root.color

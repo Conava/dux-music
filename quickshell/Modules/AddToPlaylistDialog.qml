@@ -143,14 +143,30 @@ WindowDialog {
                         free();
                 }
 
-                DIcon {
+                Item {
                     id: icon
                     anchors.left: parent.left
                     anchors.leftMargin: Theme.spacingL
                     anchors.verticalCenter: parent.verticalCenter
-                    name: row.playlist?.kind === "server" ? "cloud" : "queue_music"
-                    size: Theme.iconSize
-                    color: row.contentColor
+                    width: Theme.iconSize
+                    height: width
+
+                    DIcon {
+                        anchors.centerIn: parent
+                        visible: row.playlist?.kind !== "server"
+                        name: "queue_music"
+                        size: Theme.iconSize
+                        color: row.contentColor
+                    }
+
+                    // the server's own logo, as on track origins
+                    LibraryBadge {
+                        anchors.centerIn: parent
+                        visible: row.playlist?.kind === "server"
+                        libraryId: row.playlist?.library ?? ""
+                        size: Theme.iconSize
+                        color: row.contentColor
+                    }
                 }
 
                 Column {
