@@ -37,7 +37,7 @@ RowLayout {
     property string textLook: "bar"
     property bool centered: false
     property bool column: false
-    // the track info block opens the full view (bar, side panel)
+    // the track info block opens the full view (bar)
     property bool opensView: false
     // the width this zone may take before elements move into its ⋮ menu; below 0 it never overflows
     property real room: -1
@@ -56,7 +56,7 @@ RowLayout {
     property bool line: false
     // a line the surface has no height for
     property bool fits: true
-    readonly property bool lyricsPaneOpen: context === "side" ? Router.sideTab === "lyrics" : context === "view" ? Router.viewPane === "lyrics" : Router.panel === "lyrics"
+    readonly property bool lyricsPaneOpen: context === "view" ? Router.viewPane === "lyrics" : Router.panel === "lyrics"
 
     readonly property var textTypes: ["title", "artists", "album", "text", "libraryBadge", "playingFrom", "castTarget"]
     // what takes a column's whole width; anything else keeps its own size
@@ -75,7 +75,7 @@ RowLayout {
             })), room, moreButton.implicitWidth, spacing, keepMoves, dropOrder).join(" ")
     readonly property var inMenu: overflowKeys === "" ? [] : shown.filter(i => overflowKeys.split(" ").indexOf(i.id) >= 0)
     // one entry per type; spacers and dividers just go
-    readonly property var menuTypes: inMenu.map(i => i.type).filter((t, n, all) => all.indexOf(t) === n && t !== "spacer" && t !== "divider" && (t !== "dock" || !UiConfig.floatingLook))
+    readonly property var menuTypes: inMenu.map(i => i.type).filter((t, n, all) => all.indexOf(t) === n && t !== "spacer" && t !== "divider")
     readonly property var inRow: inMenu.length === 0 ? shown : shown.filter(i => inMenu.indexOf(i) < 0)
     // a line: takes its whole width for what stretches
     readonly property bool spreads: line && inRow.some(i => i.type === "seekbar" || i.type === "lyricLine" || i.type === "spacer" && i.options?.size === "fill")
@@ -155,8 +155,6 @@ RowLayout {
             return UiConfig.templateText(options?.template ?? "", track, true) !== "";
         case "castTarget":
             return PlayerService.casting;
-        case "dock":
-            return !UiConfig.floatingLook;
         case "lyrics":
             return UiConfig.lyricsOn;
         case "lyricLine":
@@ -230,10 +228,6 @@ RowLayout {
             "icon": UiConfig.elementIcon(type)
         };
         switch (type) {
-        case "dock":
-            entry.text = Router.dockMode === "side" ? I18n.tr("Move to bottom bar", "button moving now playing out of the sidebar") : entry.text;
-            entry.icon = Router.dockMode === "side" ? "bottom_panel_open" : "right_panel_open";
-            break;
         case "shuffle":
             entry.active = PlayerService.shuffle;
             break;
@@ -243,11 +237,13 @@ RowLayout {
             entry.icon = PlayerService.repeat === "one" ? "repeat_one" : "repeat";
             break;
         case "sidePanel":
+            entry.text = I18n.tr("Lyrics and queue", "window header button showing the lyrics and queue beside the pages");
+            entry.icon = I18n.isRtl ? "left_panel_open" : "right_panel_open";
             entry.active = Router.panel !== "";
             break;
         case "lyrics":
         case "queue":
-            entry.active = context === "bar" ? Router.panel === type : context === "side" ? Router.sideTab === type : Router.viewPane === type;
+            entry.active = context === "bar" ? Router.panel === type : Router.viewPane === type;
             break;
         case "sleep":
             entry.active = PlayerService.sleepMode !== "off";

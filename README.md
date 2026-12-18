@@ -28,7 +28,7 @@ See the [full feature list](docs/FEATURES.md) for details, the keyboard shortcut
 <!-- screenshot: album page with Cover tint, Side by side -->
 <!-- screenshot: floating player pill over a page -->
 
-![Bottom bar and side panel in the Bento and Material styles](docs/screenshots/bars.png)
+![The player looks, and the queue beside the pages as a card and attached](docs/screenshots/bars.png)
 
 <!-- screenshot: YouTube Music artist page -->
 <!-- screenshot: Statistics page -->

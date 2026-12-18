@@ -62,7 +62,7 @@ json.dump({
     "layout": {"version": 2, "futurePart": {"b": 1}, "navigation": [entry(t) for t in pages] + off,
                "nowPlaying": {"style": "m3e", "openPane": "queue"},
                "lists": {"defaults": {"album": {"lines": ["year"]}}, "overrides": {"albums": {"layout": "list"}}},
-               "surfaces": {"home": {"zones": {"shelves": shelves}}}}}, open(ui, "w"))
+               "surfaces": {"home": {"zones": {"shelves": shelves}}, "side": {"zones": {"buttons": []}, "panesFollowBar": False}}}}, open(ui, "w"))
 json.dump({"lastPane": "lyrics", "sideTab": "queue", "dock": "bar", "statsDays": 30, "autoRailLabels": style == "bar", "libraryTab": "albums", "emptyShelves": {}}, open(state, "w"))
 P
     cp "$UI" "$W/out/old-ui.json"
@@ -97,6 +97,7 @@ check_maintained() { # WHEN
     expect "$1: no Library tab is remembered" "$(pref libraryTab)" '""'
     expect "$1: albums are side by side" "$(jq "$UI" 'd["layout"]["lists"]["defaults"]["album"].get("detailLayout")')" sideBySide
     expect "$1: the old file's keys and parts are kept" "$(kept)" "[] True True True True"
+    expect "$1: the side player's surface is gone, the others stay" "$(jq "$UI" '"side" not in d["layout"]["surfaces"] and "home" in d["layout"]["surfaces"]')" True
     expect "$1: the rest of the window state is kept" "$(jq "$STATE" '[d["lastPane"], d["sideTab"], d["dock"], d["statsDays"]]')" "['lyrics', 'queue', 'bar', 30]"
 }
 start_on maintained
@@ -197,21 +198,21 @@ wait_until "the choice in the file" 10 file_has "$UI" 'd["navLabelMode"]' auto
 start_on as_is
 expect "Automatic stays too" "$(pref navLabelMode)" '"auto"'
 
-# --- the floating player's side panel button opens the view the panel last showed, also after a restart
+# --- the header's lyrics and queue toggle opens the view the panel last showed, also after a restart
 expect "nothing chosen yet: the queue opens" "$(pref panelView)" '""'
-ui element sidePanel bar
+clickrect headerPanel
 wait_until "the panel to open" 10 ask_is queue panel
 ui act pane lyrics
 wait_until "the lyrics in the state file" 10 file_has "$STATE" 'd["panelView"]' lyrics
-ui element sidePanel bar
-wait_until "the button to close the panel" 10 ask_is "" panel
+clickrect headerPanel
+wait_until "the toggle to close the panel" 10 ask_is "" panel
 start_on as_is
 expect "the panel stays closed after a restart" "$(ask panel | tr -d '\n')" ""
 expect "the remembered view is kept" "$(pref panelView)" '"lyrics"'
-ui element sidePanel bar
-wait_until "the button to open the lyrics again" 10 ask_is lyrics panel
-ui element sidePanel bar
-wait_until "the button to close it" 10 ask_is "" panel
+clickrect headerPanel
+wait_until "the toggle to open the lyrics again" 10 ask_is lyrics panel
+clickrect headerPanel
+wait_until "the toggle to close it" 10 ask_is "" panel
 
 # --- the state is on disk before the settings that go with it
 ui navStyle railLabels

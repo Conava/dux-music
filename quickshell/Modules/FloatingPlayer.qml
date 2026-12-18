@@ -8,15 +8,15 @@ import qs.DCommon.Widgets
 import qs.Widgets
 import "../Common/Format.js" as Format
 import "../Common/FloatingFit.js" as Fit
-import "../Common/Overflow.js" as Overflow
 import "../Common/PlayerFill.js" as Fill
 
 // The floating player's content: the player is its own progress bar. Its filled part (FloatingFill) runs from the
-// circle around the cover to the full width. The elements come from the player's layout; the lines above and below
-// the seekbar, spacers and Move to side have no place here. It only shows the progress: a click outside its buttons
-// opens the full view, where the seekbar is. Nothing in here moves on its own; a track change slides the texts.
+// circle around the cover to the full width. The row is fixed: the cover, title and heart the player's layout holds,
+// then ⋮, shuffle, previous, play and next. It only shows the progress: a click outside its buttons opens the full
+// view, where the seekbar is. Nothing in here moves on its own; a track change slides the texts.
 Item {
     id: root
+    objectName: "floatingPlayer"
 
     // the arrangement to show; Settings passes a draft for its live preview
     property var zones: UiConfig.surface("bar").zones
@@ -34,67 +34,40 @@ Item {
     readonly property bool filling: parts.seekbar
     readonly property real ratio: Fill.ratioOf(PlayerService.position, PlayerService.duration)
     readonly property bool hasLength: PlayerService.duration > 0
-    // The buttons the surface places, the transport last. While casting the device button stays, so it shows that
-    // the music plays elsewhere.
-    readonly property var buttonInstances: {
-        const list = parts.buttons.filter(i => i.type !== "sidePanel" || sideViews.length > 0);
-        if (PlayerService.casting && !list.some(i => i.type === "device"))
-            list.unshift({
-                "id": "cast-device",
-                "type": "device",
-                "hidden": false,
-                "placement": "auto",
-                "options": {}
-            });
-        return list;
-    }
-    // the lyrics and queue the side panel button opens: what the surface holds, the lyrics only while they are on
-    readonly property var sideViews: parts.sideViews.filter(v => v !== "lyrics" || UiConfig.lyricsOn)
-    readonly property var transportTypes: ["shuffle", "previous", "playPause", "next", "repeat"]
-    // what stays in the row at this width and what goes to the ⋮ menu (FloatingFit.js)
+    readonly property bool shuffleOffered: parts.buttons.some(i => i.type === "shuffle")
+    readonly property bool heartOffered: titleInstance !== null && titleInstance.options?.favorite === true
+    // whether shuffle and the heart keep their place at this width (FloatingFit.js)
     readonly property var fitted: Fit.fit({
         "width": width,
         "cover": hasCover,
         "title": titleInstance !== null,
-        "heart": titleInstance?.options?.favorite === true,
-        "casting": PlayerService.casting,
-        "items": buttonInstances.map(i => ({
-                    "id": i.id,
-                    "type": i.type
-                })),
-        "dropOrder": Overflow.floatingDropOrder,
+        "heart": heartOffered,
+        "shuffle": shuffleOffered,
         "m": {
             "titleMin": PlayerMetrics.floatingTitleMinWidth,
             "pad": inset,
             "gap": Theme.spacingM,
             "cover": PlayerMetrics.floatingCoverSize,
-            "title": PlayerMetrics.floatingTitleWidth,
-            "titleNarrow": PlayerMetrics.floatingTitleWidthNarrow,
-            "heart": Theme.buttonHeightS,
-            "freePart": PlayerMetrics.floatingFreePart,
+            "heart": Theme.buttonHeightS + Theme.spacingS,
             "button": Theme.buttonHeightS,
             "play": PlayerMetrics.floatingPlayWidth,
             "step": Theme.spacingXS,
-            "groupGap": PlayerMetrics.floatingGroupGap,
-            "narrowAt": PlayerMetrics.floatingNarrowWidth,
-            "nextAt": PlayerMetrics.floatingNextWidth,
-            "previousAt": PlayerMetrics.floatingPreviousWidth,
-            "shuffleAt": PlayerMetrics.floatingShuffleWidth,
-            "sideAt": PlayerMetrics.floatingSideWidth
+            "groupGap": PlayerMetrics.floatingGroupGap
         }
     })
     readonly property bool hasHeart: fitted.heart
-    readonly property bool narrow: fitted.narrow
-    // the buttons the width has no room for go to the menu, with the "keep" of the surface no longer holding
-    readonly property var placedButtons: buttonInstances.map(i => Object.assign({}, i, {
-            "placement": fitted.menu.indexOf(i.id) >= 0 ? "overflow" : "auto"
-        }))
-    // what the ⋮ menu holds; the ⋮ stands behind the title. The row has the extras, then the transport that stays,
-    // then the side panel button alone at the end.
-    readonly property var menuButtons: placedButtons.filter(i => i.placement === "overflow")
-    readonly property var extraButtons: placedButtons.filter(i => i.placement !== "overflow" && transportTypes.indexOf(i.type) < 0 && i.type !== "sidePanel")
-    readonly property var sideButtons: placedButtons.filter(i => i.placement !== "overflow" && i.type === "sidePanel")
-    readonly property var transportButtons: placedButtons.filter(i => transportTypes.indexOf(i.type) >= 0 && i.placement !== "overflow")
+    readonly property var transportButtons: parts.buttons.filter(i => i.type !== "shuffle")
+    readonly property var shuffleButtons: fitted.shuffle ? parts.buttons.filter(i => i.type === "shuffle") : []
+    // the ⋮ menu: a fixed list, with the heart and shuffle while the row has no room for them, and the lyrics and
+    // queue while the window has no header to hold their toggle
+    readonly property var menuTypes: [heartOffered && !fitted.heart ? "favorite" : "", shuffleOffered && !fitted.shuffle ? "shuffle" : "", "repeat", "goToArtist", "goToAlbum", "addToPlaylist", "sleep", "speed", "device", "details", !StyleSource.windowTitleBars && UiConfig.sideViews.length > 0 ? "sidePanel" : ""].filter(t => t !== "")
+    readonly property var menuInstances: menuTypes.map(type => ({
+                "id": "menu-" + type,
+                "type": type,
+                "hidden": false,
+                "placement": "overflow",
+                "options": {}
+            }))
     readonly property real corner: Theme.fullRadius(width, height)
     readonly property string progressText: hasLength ? I18n.tr("%1 of %2", "playback position: elapsed time of the track's length").arg(Format.duration(PlayerService.position)).arg(Format.duration(PlayerService.duration)) : Format.duration(PlayerService.position)
     // what the platform's accessibility reads from a progress bar
@@ -178,13 +151,12 @@ Item {
         Item {
             id: info
             Layout.fillWidth: true
-            Layout.preferredWidth: (root.narrow ? PlayerMetrics.floatingTitleWidthNarrow : PlayerMetrics.floatingTitleWidth + (root.hasHeart ? Theme.buttonHeightS : 0)) + (menu.populated ? Theme.spacingXS + menu.width : 0)
             // text gives way to the buttons and never runs under them
             Layout.minimumWidth: 0
-            Layout.maximumWidth: PlayerMetrics.floatingTitleMaxWidth + (menu.populated ? Theme.spacingXS + menu.width : 0)
+            Layout.maximumWidth: PlayerMetrics.floatingTitleMaxWidth + tailSpace
             Layout.alignment: Qt.AlignVCenter
-            // the heart and the ⋮ follow the text's end
-            readonly property real tailSpace: tail.width > 0 ? tail.width + Theme.spacingS : 0
+            // the heart follows the text's end
+            readonly property real tailSpace: root.hasHeart ? heart.width + Theme.spacingS : 0
             implicitWidth: Math.max(title.implicitWidth, artist.implicitWidth) + tailSpace
             implicitHeight: lines.implicitHeight
 
@@ -245,45 +217,17 @@ Item {
                 }
             }
 
-            Row {
-                id: tail
+            FavoriteButton {
+                id: heart
                 anchors.left: lines.right
                 anchors.leftMargin: Theme.spacingS
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: Theme.spacingXS
-
-                FavoriteButton {
-                    id: heart
-                    visible: root.hasHeart
-                    kind: "track"
-                    item: root.track
-                    buttonSize: Theme.buttonHeightS
-                    activeColor: ArtColors.text
-                    inactiveColor: ArtColors.text
-                }
-
-                // a disabled button must not let the click through to the open target beneath it
-                Item {
-                    visible: menu.populated
-                    width: menu.width
-                    height: menu.height
-
-                    MouseArea {
-                        anchors.fill: parent
-                        acceptedButtons: Qt.LeftButton
-                    }
-
-                    NowPlayingZone {
-                        id: menu
-                        anchors.verticalCenter: parent.verticalCenter
-                        instances: root.menuButtons
-                        size: "s"
-                        look: UiConfig.m3eStyle ? "m3e" : "transport"
-                        transportOnly: true
-                        room: Number.POSITIVE_INFINITY
-                        dropOrder: Overflow.floatingDropOrder
-                    }
-                }
+                visible: root.hasHeart
+                kind: "track"
+                item: root.track
+                buttonSize: Theme.buttonHeightS
+                activeColor: ArtColors.text
+                inactiveColor: ArtColors.text
             }
         }
     }
@@ -308,37 +252,33 @@ Item {
             anchors.fill: parent
             spacing: Theme.spacingXS
 
-            // the fit decided what moves; the elements it leaves in the row all stay
             NowPlayingZone {
-                id: extras
+                id: menu
+                objectName: "floatingMenu"
                 Layout.alignment: Qt.AlignVCenter
-                instances: root.extraButtons
+                instances: root.menuInstances
                 size: "s"
-                spacing: Theme.spacingXS
                 look: UiConfig.m3eStyle ? "m3e" : "transport"
                 transportOnly: true
                 room: Number.POSITIVE_INFINITY
-                dropOrder: Overflow.floatingDropOrder
+                dropOrder: root.menuTypes
             }
 
             NowPlayingZone {
                 id: shuffle
                 Layout.alignment: Qt.AlignVCenter
-                instances: root.transportButtons.filter(i => i.type === "shuffle")
+                instances: root.shuffleButtons
                 size: "s"
-                spacing: Theme.spacingXS
                 look: UiConfig.m3eStyle ? "m3e" : "transport"
                 transportOnly: true
                 plainToggles: true
-                room: Number.POSITIVE_INFINITY
-                dropOrder: Overflow.floatingDropOrder
             }
 
             NowPlayingZone {
                 id: controls
                 Layout.alignment: Qt.AlignVCenter
                 Layout.leftMargin: shuffle.visible ? PlayerMetrics.floatingGroupGap - buttonRow.spacing : 0
-                instances: root.transportButtons.filter(i => i.type !== "shuffle")
+                instances: root.transportButtons
                 size: "s"
                 spacing: Theme.spacingXS
                 look: UiConfig.m3eStyle ? "m3e" : "transport"
@@ -346,21 +286,6 @@ Item {
                 plainToggles: true
                 playWidth: PlayerMetrics.floatingPlayWidth
                 playHeight: PlayerMetrics.floatingPlayHeight
-                room: Number.POSITIVE_INFINITY
-                dropOrder: Overflow.floatingDropOrder
-            }
-
-            NowPlayingZone {
-                id: side
-                Layout.alignment: Qt.AlignVCenter
-                Layout.leftMargin: extras.visible || shuffle.visible || controls.visible ? PlayerMetrics.floatingGroupGap - buttonRow.spacing : 0
-                instances: root.sideButtons
-                size: "s"
-                spacing: Theme.spacingXS
-                look: UiConfig.m3eStyle ? "m3e" : "transport"
-                transportOnly: true
-                room: Number.POSITIVE_INFINITY
-                dropOrder: Overflow.floatingDropOrder
             }
         }
     }

@@ -107,30 +107,28 @@ cap home-custom
 ui surface home '{"zones":{"shelves":[{"id":"continue","type":"continue","hidden":false,"placement":"auto","options":{"layout":"carousel","size":"m"}},{"id":"favorites","type":"favoriteTracks","hidden":false,"placement":"auto","options":{"layout":"list","size":"s"}}]}}'
 ui navStyle auto
 
-# 3. Bottom bar and side panel in both styles, side by side
+# 3. The player looks, and the queue beside the pages as a card and attached
 tmp=$W/out/bars
 mkdir -p "$tmp"
-dock_is() { [ "$(ask dockState | tr -d '\n')" = "$1" ]; }
-# the bar's dock button moves Now playing between the bottom bar and the side panel
-dock() {
-    dock_is "$1" || ui element dock bar
-    wait_until "the dock to show $1" 10 dock_is "$1"
-}
 look dark bento
 go home
-dock "bar false"
 cap bar-bento main "$tmp"
-# the first shot shows the default look; the side panel belongs to Card and Attached, Floating is at the bottom only
 ui playerLook card
-dock "side true"
-cap side-bento main "$tmp"
 look dark m3e
-cap side-material main "$tmp"
-dock "bar false"
 cap bar-material main "$tmp"
+look dark bento
+ui act pane queue
+wait_until "the queue panel" 10 ask_is queue panel
+settle
+cap card-queue main "$tmp"
+ui playerLook attached
+settle
+cap attached-queue main "$tmp"
+ui act pane ""
+ui playerLook card
 montage -background '#1d1b24' -fill '#e6e1ec' -font Adwaita-Sans -pointsize 30 -tile 2x2 -geometry 1000x625+20+20 \
     -label 'Bento, floating player' "$tmp/bar-bento.png" -label 'Material, bottom bar' "$tmp/bar-material.png" \
-    -label 'Bento, side panel' "$tmp/side-bento.png" -label 'Material, side panel' "$tmp/side-material.png" "$docs/bars.png"
+    -label 'Card, queue beside the pages' "$tmp/card-queue.png" -label 'Attached, queue beside the pages' "$tmp/attached-queue.png" "$docs/bars.png"
 
 # 4. The full views and the lyrics
 look dark bento

@@ -70,15 +70,11 @@ Item {
 
     // what the Floating look does with an element of the player, as a line under its name
     function floatingNote(zone, inst) {
-        if (UiConfig.floatingLook && inst.type === "dock" && surfaceId !== "bar")
-            return I18n.tr("Hidden with the floating player", "note under Move to side in a full view while the look is Floating");
         if (!floatingPlayer)
             return "";
         switch (UiConfig.floatingUse(zone.id, inst.type)) {
         case "none":
             return I18n.tr("Not shown by the floating player", "note under a player element the floating look has no place for");
-        case "merged":
-            return I18n.tr("Shown as the floating player's side panel button", "note under the lyrics or queue element of the player");
         case "fills":
             return I18n.tr("Shows the progress in the floating player", "note under the seekbar element of the player");
         }

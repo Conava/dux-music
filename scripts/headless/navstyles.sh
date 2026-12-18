@@ -458,7 +458,6 @@ done
 rpc libraries.scan "{\"library\":\"$test_library\"}" >/dev/null
 long_scanned() { [ -n "$(ask albumId "Long Album" | tr -d '\n')" ]; }
 wait_until "the long album's scan" 30 long_scanned
-[ "$(ask dockState | cut -d' ' -f1)" = bar ] || ui element dock bar
 labels false
 for look in floating card attached; do
     player_look=$look

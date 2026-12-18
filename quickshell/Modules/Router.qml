@@ -159,11 +159,6 @@ Singleton {
     function _layoutCopy() {
         return JSON.parse(JSON.stringify(SettingsData.layout ?? {}));
     }
-    // how now playing shows, "bar" | "side", remembered across sessions; the expanded view is nowPlayingOpen on top
-    // Floating is at the bottom only; the saved place comes back with Card or Attached
-    readonly property string dockMode: UiConfig.floatingLook ? "bar" : SettingsData.savedDock
-    // the side panel's tab, remembered across sessions: one of UiConfig.sidePanes
-    readonly property string sideTab: UiConfig.sidePanes.indexOf(SettingsData.sideTab) >= 0 ? SettingsData.sideTab : UiConfig.sidePanes[0]
 
     // tracks waiting for the add-to-playlist dialog
     property var playlistPick: []
@@ -483,15 +478,15 @@ Singleton {
         panel = panel === view ? "" : view;
     }
 
-    // The view a panel showing the queue or the lyrics was last on, however it opened, for the side panel button
-    // of the floating player. A button that opens the only view it has leaves the choice alone.
+    // The view a panel showing the queue or the lyrics was last on, however it opened, for the lyrics and queue
+    // toggle. A button that opens the only view it has leaves the choice alone.
     property bool _panelOpening: false
     onPanelChanged: {
         if (!_panelOpening && (panel === "lyrics" || panel === "queue"))
             SettingsData.panelView = panel;
     }
 
-    // the floating player's side panel button: closes the open panel, else opens the remembered view
+    // the lyrics and queue toggle: closes the open panel, else opens the remembered view
     function toggleSidePanel() {
         if (panel !== "") {
             panel = "";
@@ -506,23 +501,13 @@ Singleton {
         _panelOpening = false;
     }
 
-    function setSideTab(tab) {
-        SettingsData.sideTab = tab;
-    }
-
-    function toggleDock() {
-        if (UiConfig.floatingLook)
-            return;
-        SettingsData.dock = dockMode === "side" ? "bar" : "side";
-    }
-
     // Settings → Now playing on a surface's editor: "bar", "fullBento" or "fullM3e"
     function customize(surface) {
         openSettings("nowplaying/" + surface);
     }
 
-    // a now-playing button's action. context: "bar" (lyrics and the queue open the main window's panel), "side"
-    // (they switch the side panel's tab) or "view" (the full view's pane); from: the button, if one was pressed
+    // a now-playing button's action. context: "bar" (lyrics and the queue open the main window's panel) or "view"
+    // (the full view's pane); from: the button, if one was pressed
     function runElement(type, context, from) {
         // the item a start shows while its track isn't known is no track to act on
         const track = PlayerService.current?.pending === true ? null : PlayerService.current;
@@ -547,9 +532,6 @@ Singleton {
             return;
         case "sidePanel":
             toggleSidePanel();
-            return;
-        case "dock":
-            toggleDock();
             return;
         case "speed":
             speedPickerOpen = true;
@@ -579,8 +561,6 @@ Singleton {
                     toggleViewPane(pane);
                 else if (context === "bar")
                     togglePanel(pane);
-                else if (UiConfig.sidePanes.indexOf(pane) >= 0)
-                    setSideTab(sideTab === pane ? "cover" : pane);
                 else
                     openNowPlaying(pane);
                 return;

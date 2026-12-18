@@ -112,7 +112,6 @@ DFloatingWindow {
     readonly property bool handleShown: titleBarsOff && DC.Compositor.desktop !== "kde"
     // what the header's place at the top holds: the header, the handle's strip, or just the inset
     readonly property real topHeight: !titleBarsOff ? header.height : handleShown ? Theme.windowInset * 2 + Theme.bottomSheetHandleHeight : Theme.windowInset
-    readonly property bool sidePanel: Router.dockMode === "side" && !compact
     // the bottom bar is the floating pill over the content pane, which then reaches the window's bottom
     readonly property bool floatingBar: UiConfig.floatingLook
     // a bottom sheet of this window covers the floating player's place; the player steps aside for it
@@ -514,6 +513,20 @@ DFloatingWindow {
                         Accessible.role: Accessible.Button
                         Accessible.name: tooltipText
                         onClicked: Router.openSettings("")
+                    }
+
+                    DIconButton {
+                        objectName: "headerPanel"
+                        visible: window.appShown && UiConfig.sideViews.length > 0
+                        buttonSize: Theme.buttonHeightXS
+                        iconSize: Theme.iconSizeSmall
+                        iconName: I18n.isRtl ? "left_panel_open" : "right_panel_open"
+                        checkable: true
+                        checked: Router.panel !== ""
+                        tooltipText: I18n.tr("Lyrics and queue", "window header button showing the lyrics and queue beside the pages")
+                        Accessible.role: Accessible.Button
+                        Accessible.name: tooltipText
+                        onClicked: Router.toggleSidePanel()
                     }
                 }
             }
@@ -1026,31 +1039,28 @@ DFloatingWindow {
                             anchors.bottom: parent.bottom
                             // covering the page, it ends above the pill
                             anchors.bottomMargin: Router.pageEndInset * overlayMix
-                            // a compact window has no room beside the page, so the panel covers it; the docked panel a
-                            // narrowing window drops still slides out at its own width
-                            readonly property bool overlay: window.compact && content !== sidePanelComponent
+                            // a compact window has no room beside the page, so the panel covers it
+                            readonly property bool overlay: window.compact
                             readonly property bool covering: overlay && Router.panel !== ""
-                            readonly property Component wanted: !window.appShown ? null : window.sidePanel ? sidePanelComponent : Router.panel !== "" ? panelComponent : null
+                            readonly property Component wanted: !window.appShown ? null : Router.panel !== "" ? panelComponent : null
                             // keeps the outgoing panel on screen while the host closes
                             property Component held: null
                             readonly property Component content: wanted ?? held
-                            readonly property real dockedFull: content === sidePanelComponent ? PlayerMetrics.sidePanelWidth : PlayerMetrics.queueWidth
+                            readonly property real dockedFull: PlayerMetrics.queueWidth
                             // the content's width, apart from reveal: the panel slides in instead of reflowing as it grows
                             readonly property real fullWidth: dockedFull + (coverWidth - dockedFull) * overlayMix
                             readonly property bool shown: wanted !== null
                             // animated instead of the width, so resizing the window doesn't make the panel trail behind
                             property real reveal: shown && panelLoader.status === Loader.Ready ? 1 : 0
                             // animated instead of the width for the same reason
-                            property real dockMix: content === sidePanelComponent ? 1 : 0
                             property real overlayMix: overlay ? 1 : 0
-                            readonly property real dockedWidth: PlayerMetrics.queueWidth + (PlayerMetrics.sidePanelWidth - PlayerMetrics.queueWidth) * dockMix
                             // capped at the widest compact one, so widening settles beside the page without first growing
                             readonly property real coverWidth: Math.min(parent.width, compactMax) - PlayerMetrics.compactPanelPeek
                             // this area's width in a window at the compact breakpoint, where the rail is narrow or gives way to a bar
                             readonly property real compactMax: PlayerMetrics.compactBreakpoint - window.width + main.finalWidth + (window.railNav ? window.railWidth - (UiConfig.navStyle === "auto" ? Theme.windowInset : Theme.navigationRailWidth) : 0)
                             property Item returnFocus: null
 
-                            width: (dockedWidth + (coverWidth - dockedWidth) * overlayMix) * reveal
+                            width: (dockedFull + (coverWidth - dockedFull) * overlayMix) * reveal
                             visible: shown || reveal > 0
                             opacity: body.sourceFade
                             radius: UiConfig.attachedPanes ? 0 : PlayerMetrics.paneRadius
@@ -1083,12 +1093,6 @@ DFloatingWindow {
                                 SideMotion {}
                             }
 
-                            Behavior on dockMix {
-                                // a closed host takes its next content's width at once
-                                enabled: Theme.animationsEnabled && sideHost.reveal > 0
-                                SideMotion {}
-                            }
-
                             Behavior on overlayMix {
                                 enabled: Theme.animationsEnabled && sideHost.reveal > 0
                                 SideMotion {}
@@ -1096,7 +1100,7 @@ DFloatingWindow {
 
                             Loader {
                                 id: panelLoader
-                                // built off the main thread while closed (reveal waits for it); a swap in an open host stays synchronous so the host doesn't close meanwhile
+                                // built off the main thread while closed (reveal waits for it)
                                 asynchronous: sideHost.reveal === 0
                                 anchors.left: parent.left
                                 anchors.top: parent.top
@@ -1104,25 +1108,10 @@ DFloatingWindow {
                                 width: sideHost.fullWidth
                                 active: sideHost.shown || sideHost.reveal > 0
                                 sourceComponent: sideHost.content
-                                onSourceComponentChanged: {
-                                    if (sideHost.reveal > 0 && Theme.animationsEnabled)
-                                        panelSwap.restart();
-                                }
                                 onLoaded: {
                                     if (sideHost.covering)
                                         (item as SidePanel)?.takeFocus();
                                 }
-                            }
-
-                            NumberAnimation {
-                                id: panelSwap
-                                target: panelLoader
-                                property: "opacity"
-                                from: 0
-                                to: 1
-                                duration: Theme.expressiveDurations.expressiveEffects
-                                easing.type: Easing.BezierSpline
-                                easing.bezierCurve: Theme.expressiveCurves.expressiveEffects
                             }
                         }
                     }
@@ -1239,7 +1228,7 @@ DFloatingWindow {
                     NowPlayingBar {
                         id: bottomBar
                         // the page's height reads this: visible also follows the hidden parent
-                        readonly property bool placed: window.appShown && !window.sidePanel && PlayerService.current !== null
+                        readonly property bool placed: window.appShown && PlayerService.current !== null
                         readonly property bool shown: placed && !(window.floatingBar && window.sheetOpen)
                         property real barReveal: shown ? 1 : 0
                         // the page keeps its end clear of the player's place while a sheet has the player out of the way
@@ -1281,9 +1270,8 @@ DFloatingWindow {
                 // the now-playing surface growing out of the player into the window, over the pages
                 Rectangle {
                     id: card
-                    readonly property Rectangle source: window.sidePanel ? sideHost : bottomBar
-                    // x and y are live in either layout direction, where a side panel sits on the left in RTL
-                    readonly property point sourcePos: window.sidePanel ? Qt.point(main.x + sideHost.x, main.y + sideHost.y) : Qt.point(bottomBar.x, bottomBar.y)
+                    readonly property Rectangle source: bottomBar
+                    readonly property point sourcePos: Qt.point(bottomBar.x, bottomBar.y)
                     readonly property real remaining: 1 - body.fullReveal
 
                     x: sourcePos.x * remaining
@@ -1484,11 +1472,6 @@ DFloatingWindow {
     Component {
         id: panelComponent
         SidePanel {}
-    }
-
-    Component {
-        id: sidePanelComponent
-        NowPlayingSide {}
     }
 
     FloatingWindowControls {

@@ -80,25 +80,14 @@ Rectangle {
 
     DMenu {
         id: barMenu
-        // the floating player stays at the bottom
         model: [
             {
                 "id": "customize",
                 "text": I18n.tr("Customize player…", "now playing player context menu"),
                 "icon": "tune"
-            },
-            {
-                "id": "dock",
-                "text": I18n.tr("Move to sidebar", "button moving now playing from the bottom bar into the sidebar"),
-                "icon": "right_panel_open"
             }
-        ].filter(entry => !root.floating || entry.id !== "dock")
-        onTriggered: id => {
-            if (id === "customize")
-                Router.customize("bar");
-            else
-                Router.toggleDock();
-        }
+        ]
+        onTriggered: Router.customize("bar")
     }
 
     Loader {

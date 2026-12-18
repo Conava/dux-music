@@ -2,8 +2,8 @@
 # Files from an older version on a new build. The daemon and the window start on a settings.json with the retired
 # playback keys and a ui-settings.json with the retired UI keys, a saved opacity of 80% and an old Now playing layout
 # that starts on the side panel. Fails when skipSilenceStart/End don't become skipSilence, a retired daemon key stays
-# after the next write, a retired UI key is lost or warns, the saved opacity doesn't turn Opacity on, the dock doesn't
-# come back after a restart (and an old "side" start doesn't seed it), the window opens in the full view, the Undo toast
+# after the next write, a retired UI key is lost or warns, the saved opacity doesn't turn Opacity on, the old side start
+# or a saved side dock opens anything but the bottom bar, the window opens in the full view, the Undo toast
 # doesn't show in the main window after Settings closed, or the retired Libraries navigation entry between two others
 # shows or stays in the file after the next layout write.
 failed=0
@@ -25,13 +25,15 @@ setting() { rpc settings.get '{}' | python3 -I -c 'import json, sys; print(json.
 window_gone() { ! ask route; }
 no_socket() { [ -z "$(ls "$XDG_RUNTIME_DIR"/dmusic*.sock 2>/dev/null)" ]; }
 playing() { [ "$(rpc player.status '{}' | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["result"]["state"])')" = playing ]; }
-dock_is() { [ "$(dock)" = "$1" ]; }
-saved_dock_is() { [ "$(jq "$STATE/ui-state.json" 'd.get("dock")' 2>/dev/null)" = "$1" ]; }
 file_has() { [ "$(jq "$1" "$2" 2>/dev/null)" = "$3" ]; }
 queue_is() { [ "$(rpc queue.list '{}' | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)["result"]["items"]))')" = "$1" ]; }
 have() { [ -n "$(ask "$@")" ]; }
 alpha() { local c; c=$(ask themeColor "$1"); [ ${#c} -eq 9 ] && echo "${c:1:2}" || echo ff; }
-dock() { ask dockState | tr -d '\n'; }
+# the player shows as the bottom bar: the window has nowhere else to put it
+win_height() { hyprctl -j clients | python3 -I -c 'import json, sys
+print(next(c for c in json.load(sys.stdin) if c["title"] == "Dux Music")["size"][1])'; }
+# a bar that ends in the window's lower half is the bottom bar
+at_bottom() { read -r _ y _ h < <(ask barRect) && [ -n "$h" ] && [ "$h" -gt 0 ] && [ "$((2 * (y + h)))" -gt "$(win_height)" ] && echo bar; }
 resize() {
     hyprctl dispatch "hl.dsp.window.resize({x=$1,y=$2})" >/dev/null
     settle 2
@@ -151,12 +153,13 @@ settle 2
 grep -E 'WARN|ERROR|TypeError|ReferenceError|Unable to assign|is not a function|Cannot' "$STATE/ui.log" | grep -v "the desktop portal didn't report a color scheme\|browse.artistImage no image" >"$W/out/startup-warnings.txt"
 expect "the old UI settings load without a warning" "$(wc -l <"$W/out/startup-warnings.txt")" 0
 [ -s "$W/out/startup-warnings.txt" ] && cat "$W/out/startup-warnings.txt" >>"$W/out/facts.txt"
-expect "the nested start key seeds the side panel" "$(dock)" "side true"
+expect "the old side start opens the bottom bar" "$(at_bottom)" bar
 expect "the window doesn't start in the full view" "$(ask nowPlaying | tr -d '\n')" false
 shot start-side
-# the player was at the side and never got a look: it keeps a card, written once with a mark
-wait_until "the Card look to be saved" 10 file_has "$UI" 'd["layout"]["nowPlaying"].get("playerLook")' card
-expect "the look migration leaves its mark" "$(jq "$UI" 'd["layout"].get("looksFormat")')" 1
+# the player was at the side and never got a look: with the side player gone and the bar untouched it gets Floating,
+# written once with a mark
+wait_until "the Floating look to be saved" 10 file_has "$UI" 'd["layout"]["nowPlaying"].get("playerLook")' floating
+expect "the look migration leaves its mark" "$(jq "$UI" 'd["layout"].get("looksFormat")')" 2
 # --- the retired Libraries page between two navigation entries
 nav_in_file() { jq "$UI" '[e["target"] for e in d["layout"]["navigation"]]'; }
 expect "the old file holds the Libraries entry before any write" "$(nav_in_file)" "['home', 'libraries', 'albums']"
@@ -226,25 +229,23 @@ expect "compact: the header has no search field" "$(ask rect headerSearchField)"
 shot compact
 resize 1600 1000
 
-# --- the dock: a click on its button moves it and the choice is there after a restart
-expect "before the toggle" "$(dock)" "side true"
-clicknamed "Move to bottom bar"
-wait_until "the bottom bar" 10 dock_is "bar false"
-settle 1.5
-shot dock-bar
-wait_until "ui-state.json to record the dock" 10 saved_dock_is bar
+# --- a saved side dock from an older version: the bottom bar shows, and the key stays in the file for that version
+python3 -I - "$STATE/ui-state.json" <<'P'
+import json, os, sys
+d = json.load(open(sys.argv[1])) if os.path.exists(sys.argv[1]) else {}
+d["dock"] = "side"
+d["sideTab"] = "lyrics"
+json.dump(d, open(sys.argv[1], "w"))
+P
 restart_window
-expect "the remembered bar wins over the old side start" "$(dock)" "bar false"
-expect "a restart doesn't open the full view (bar)" "$(ask nowPlaying | tr -d '\n')" false
+expect "a saved side dock opens the bottom bar" "$(at_bottom)" bar
+expect "a restart doesn't open the full view" "$(ask nowPlaying | tr -d '\n')" false
 shot restart-bar
-clicknamed "Move to sidebar"
-wait_until "the side panel" 10 dock_is "side true"
-settle 1.5
-wait_until "ui-state.json to record the dock" 10 saved_dock_is side
-restart_window
-expect "the remembered side panel comes back" "$(dock)" "side true"
-expect "a restart doesn't open the full view (side)" "$(ask nowPlaying | tr -d '\n')" false
-shot restart-side
+ui act pane queue
+settle 1
+ui act pane ""
+wait_until "ui-state.json to be written" 10 file_has "$STATE/ui-state.json" 'd.get("panelView")' queue
+expect "the old dock keys stay in ui-state.json" "$(jq "$STATE/ui-state.json" '[d.get("dock"), d.get("sideTab")]')" "['side', 'lyrics']"
 
 # --- the retired UI keys round-trip: an unrelated write keeps them with their values
 ui pref fontScale 1.1
@@ -257,7 +258,7 @@ expect "the retired lyrics display keys round-trip" "$(jq "$UI" 'd["lyricsDispla
 expect "the old Now playing layout round-trips" "$(jq "$UI" 'd["layout"]["nowPlaying"]["openPane"]')" queue
 expect "the saved opacity stays" "$(jq "$UI" 'd["windowTransparency"]')" 0.8
 
-# --- a start of "full" never opens the full view, and with no remembered dock it seeds the bar
+# --- a start of "full" never opens the full view
 python3 -I - "$UI" "$STATE/ui-state.json" <<'P'
 import json, os, sys
 ui, state = sys.argv[1:]
@@ -267,7 +268,7 @@ json.dump(d, open(ui, "w"))
 os.remove(state)
 P
 restart_window
-expect "an old start of full opens the bar" "$(dock)" "bar false"
+expect "an old start of full opens the bar" "$(at_bottom)" bar
 expect "an old start of full doesn't open the full view" "$(ask nowPlaying | tr -d '\n')" false
 shot start-full
 
@@ -285,7 +286,7 @@ if os.path.exists(state):
 P
 restart_window
 wait_until "the Floating look to be saved" 10 file_has "$UI" 'd["layout"]["nowPlaying"].get("playerLook")' floating
-expect "a player at the bottom gets Floating" "$(ask dockState | tr -d '\n')" "bar false"
+expect "a player at the bottom gets Floating" "$(at_bottom)" bar
 expect "a key the layout doesn't know stays" "$(jq "$UI" 'd["layout"].get("futureKey")')" "{'kept': True}"
 shot start-floating
 

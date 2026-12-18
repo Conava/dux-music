@@ -83,7 +83,6 @@ Item {
             SettingsButtonGroupRow {
                 text: I18n.tr("Player look", "now playing setting")
                 keywords: "bar bottom side panel lyrics queue pane flat background floating pill mini progress"
-                description: I18n.tr("Floating stays at the bottom.", "player look description")
                 model: [I18n.tr("Floating", "player look option"), I18n.tr("Card", "player look option"), I18n.tr("Attached", "player look option")]
                 currentIndex: root.playerLooks.indexOf(UiConfig.nowPlaying.playerLook)
                 onSelectionChanged: (index, selected) => {

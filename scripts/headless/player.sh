@@ -103,30 +103,109 @@ holds "floating: pill is at most 720 wide" "$([ "$bw" -le 720 ] && echo 1)" "$bw
 read -r px py pw ph _ < <(ask rect kept:home/)
 holds "floating: pill is centred on the content pane" "$([ -n "$px" ] && [ "$(((bx + bw / 2) - (px + pw / 2)))" -ge -3 ] && [ "$(((bx + bw / 2) - (px + pw / 2)))" -le 3 ] && echo 1)" "pill centre $((bx + bw / 2)), pane centre $((px + pw / 2))"
 cap floating-home
-# the pill has the heart and one button for the side panel, which opens the view it last showed
-holds "floating: the pill has a heart" "$([ -n "$(ask namedAll "Favorite" | awk -v y="$by" '$2 >= y')" ] && echo 1)" "$(ask namedAll Favorite | head -3 | tr '\n' ';')"
-holds "floating: there is no separate Queue or Lyrics button" "$([ -z "$(ask namedAll Queue | awk -v y="$by" '$2 >= y')" ] && [ -z "$(ask namedAll Lyrics | awk -v y="$by" '$2 >= y')" ] && echo 1)" "$(ask namedAll Queue | head -2 | tr '\n' ';')"
-side_click() {
-    local qx qy qw qh
-    read -r qx qy qw qh < <(ask namedAll "Side panel" | awk -v y="$by" '$2 >= y' | head -1)
-    [ -n "$qx" ] && wclick "$((${qx%.*} + ${qw%.*} / 2))" "$((${qy%.*} + ${qh%.*} / 2))"
-    sleep 1
+# the pill's row: cover, title with the heart, then ⋮, shuffle, previous, play and next; lyrics and queue have no button on it
+# on_pill LABEL: "X Y", the centre of the pill's item with that name, "" when it has none
+on_pill() { ask namedUnder floatingPlayer "$1"; }
+holds "floating: the pill has a heart" "$([ -n "$(on_pill Favorite)" ] && echo 1)" "$(ask namedAll Favorite | head -3 | tr '\n' ';')"
+holds "floating: there is no Queue, Lyrics or panel button on the pill" "$([ -z "$(on_pill Queue)" ] && [ -z "$(on_pill Lyrics)" ] && [ -z "$(on_pill "Lyrics and queue")" ] && echo 1)" "$(on_pill Queue);$(on_pill "Lyrics and queue")"
+# x of each part, left to right
+read -r hx _ < <(on_pill Favorite)
+read -r mx _ < <(on_pill More)
+read -r sx _ < <(on_pill Shuffle)
+read -r vx _ < <(on_pill Previous)
+read -r nx _ < <(on_pill Next)
+holds "floating: heart, ⋮, shuffle, previous, next from left to right" "$([ -n "$hx$mx$sx$vx$nx" ] && [ "$hx" -lt "$mx" ] && [ "$mx" -lt "$sx" ] && [ "$sx" -lt "$vx" ] && [ "$vx" -lt "$nx" ] && echo 1)" "$hx $mx $sx $vx $nx"
+holds "floating: next ends at the pill's end" "$(read -r x _ < <(on_pill Next); [ "$((bx + bw - x))" -le 32 ] && echo 1)" "$(on_pill Next), pill $bx $bw"
+# open_menu: opens the pill's ⋮ menu and sets ids to its entries' ids, one line. Not in a subshell: the first
+# pointer call starts the pointer helper in the shell that makes it.
+open_menu() {
+    local x y
+    read -r x y < <(on_pill More)
+    wclick "$x" "$y"
+    wait_until "the pill's menu" 5 menu_open
+    ids=$(ask menuEntries | python3 -I -c 'import json, sys; print(" ".join(e["id"] for e in json.load(sys.stdin)))')
 }
-side_click
-expect "floating: the pill's Side panel button opens the queue first" "$(ask panel)" queue
-# the pill re-centres on the narrower page
-side_click
+menu_open() { [ "$(ask menuEntries)" != "[]" ]; }
+menu_closed() { [ "$(ask menuEntries)" = "[]" ]; }
+close_menu() {
+    wtype -k Escape
+    wait_until "Escape to close the pill's menu" 5 menu_closed
+    settle 0.5
+}
+fixed="repeat goToArtist goToAlbum addToPlaylist sleep speed device details"
+open_menu
+expect "floating: the ⋮ menu is the fixed list" "$ids" "$fixed"
+grim "$W/out/floating-menu.png"
+close_menu
+# the panel toggle in the window header opens the view the panel showed last, and closes it
+expect "floating: the header has the panel toggle" "$([ -n "$(ask rect headerPanel)" ] && echo 1)" 1
+clickrect headerPanel
+wait_until "the header toggle to open the queue" 10 ask_is queue panel
+expect "floating: the header toggle opens the queue first" "$(ask panel)" queue
+cap header-panel-open
+clickrect headerPanel
+wait_until "a second click to close it" 10 ask_is "" panel
 expect "floating: a second click closes it" "$(ask panel)" ""
 ui act pane lyrics
 wait_until "the lyrics panel" 10 ask_is lyrics panel
 settle 1.5
-side_click
+clickrect headerPanel
 wait_until "the panel to close" 10 ask_is "" panel
 settle 1.5
-side_click
+clickrect headerPanel
+wait_until "the panel to open" 10 ask_is lyrics panel
 expect "floating: it opens the view the panel showed last" "$(ask panel)" lyrics
-side_click
+clickrect headerPanel
+wait_until "the next click to close it" 10 ask_is "" panel
 expect "floating: the next click closes it" "$(ask panel)" ""
+# without the header the ⋮ menu takes the toggle
+ui titleBars false
+settle 1.5
+read -r bx by bw bh < <(ask barRect)
+expect "floating: no header, no header toggle" "$(ask rect headerPanel)" ""
+open_menu
+expect "floating: without the header the ⋮ menu shows lyrics and queue" "$ids" "$fixed sidePanel"
+grim "$W/out/floating-menu-no-header.png"
+ask menuTrigger "Lyrics and queue" >/dev/null
+wait_until "the menu entry to open the panel" 10 ask_is lyrics panel
+expect "floating: the menu entry opens the panel" "$(ask panel)" lyrics
+ui titleBars true
+settle 1.5
+clickrect headerPanel
+wait_until "the header toggle to close the menu's panel" 10 ask_is "" panel
+expect "floating: the header toggle closes the panel the menu opened" "$(ask panel)" ""
+# narrower, shuffle goes into the ⋮ menu first, then the heart; the ⋮ and the three buttons stay. The queue beside
+# the page narrows the pill further than the window's least width would.
+ui act pane queue
+settle 1
+last=init
+for ww in 1500 1300 1200 1150 1100 1060 1020 980 940 900 860; do
+    hyprctl dispatch "hl.dsp.window.resize({x=$ww,y=1000})" >/dev/null
+    settle 1
+    read -r bx by bw bh < <(ask barRect)
+    state="$([ -n "$(on_pill Shuffle)" ] && echo s)$([ -n "$(on_pill Favorite)" ] && echo h)"
+    buttons="$([ -n "$(on_pill More)" ] && [ -n "$(on_pill Previous)" ] && [ -n "$(on_pill Next)" ] && echo 1)"
+    fact "pill $bw wide: ${state:-none}"
+    expect "floating: ⋮, previous and next stay at $bw" "$buttons" 1
+    [ "$last" != init ] && [ "${#state}" -gt "${#last}" ] && fail "floating: $bw shows more than a wider pill ($last -> $state)"
+    if [ "$state" != "$last" ]; then
+        cap "floating-$bw-${state:-none}"
+        open_menu
+        close_menu
+        case "$state" in
+        sh) expect "floating: at $bw the menu has no favorite or shuffle" "$ids" "$fixed" ;;
+        h) expect "floating: at $bw shuffle moved into the menu" "$ids" "shuffle $fixed" ;;
+        "") expect "floating: at $bw the heart and shuffle moved into the menu" "$ids" "favorite shuffle $fixed" ;;
+        *) fail "floating: at $bw the heart left before shuffle ($state)" ;;
+        esac
+    fi
+    last=$state
+done
+holds "floating: the narrowest pill moved both" "$([ -z "$last" ] && echo 1)" "${last:-none}"
+ui act pane ""
+hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
+settle 1.5
+read -r bx by bw bh < <(ask barRect)
 # quick clicks on Next: Qt takes every second one as a double-click
 read -r nx ny nw nh < <(ask namedAll Next | awk -v y="$by" '$2 >= y' | head -1)
 dp play "$W/music" >/dev/null

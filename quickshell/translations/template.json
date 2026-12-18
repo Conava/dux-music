@@ -3521,13 +3521,6 @@
     "comment": ""
   },
   {
-    "term": "Floating stays at the bottom.",
-    "translation": "",
-    "context": "player look description",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Floating windows",
     "translation": "",
     "context": "general setting",
@@ -3853,13 +3846,6 @@
     "term": "Hidden",
     "translation": "",
     "context": "element in an editor, hidden but kept in its place",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Hidden with the floating player",
-    "translation": "",
-    "context": "note under Move to side in a full view while the look is Floating",
     "reference": "",
     "comment": ""
   },
@@ -4690,6 +4676,13 @@
     "comment": ""
   },
   {
+    "term": "Lyrics and queue",
+    "translation": "",
+    "context": "window header button showing the lyrics and queue beside the pages",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Lyrics file",
     "translation": "",
     "context": "lyrics source: a file next to the track",
@@ -4847,20 +4840,6 @@
     "term": "Move to %1",
     "translation": "",
     "context": "editor row menu, %1 is a zone",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Move to bottom bar",
-    "translation": "",
-    "context": "button moving now playing out of the sidebar",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Move to sidebar",
-    "translation": "",
-    "context": "button moving now playing from the bottom bar into the sidebar",
     "reference": "",
     "comment": ""
   },
@@ -5495,13 +5474,6 @@
     "comment": ""
   },
   {
-    "term": "Nothing playing",
-    "translation": "",
-    "context": "side panel empty state",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Now playing",
     "translation": "",
     "context": "Now playing | settings sidebar tab label",
@@ -6036,7 +6008,7 @@
   {
     "term": "Playing",
     "translation": "",
-    "context": "side panel view: cover art | tile state: the queue plays from this album or playlist",
+    "context": "tile state: the queue plays from this album or playlist",
     "reference": "",
     "comment": ""
   },
@@ -7560,13 +7532,6 @@
     "comment": ""
   },
   {
-    "term": "Shown as the floating player's side panel button",
-    "translation": "",
-    "context": "note under the lyrics or queue element of the player",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Shown when the header has no search field",
     "translation": "",
     "context": "why the Search navigation entry can't be hidden",
@@ -7654,13 +7619,6 @@
     "term": "Side by side needs a wider window.",
     "translation": "",
     "context": "page edit mode: why the cover still stands above the tracks",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Side panel",
-    "translation": "",
-    "context": "the floating player's button for the queue and lyrics beside the pages",
     "reference": "",
     "comment": ""
   },

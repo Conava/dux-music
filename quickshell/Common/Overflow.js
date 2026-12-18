@@ -3,11 +3,7 @@
 // Which elements of a now-playing row move into the row's ⋮ menu when it runs short of room.
 
 // least important first; a type not listed (track info, the seek line, the cover, play/pause) never moves
-const dropOrder = ["spacer", "divider", "details", "goToArtist", "goToAlbum", "addToPlaylist", "dock", "expand", "speed", "sleep", "rating", "favorite", "lyrics", "queue", "device", "volume", "shuffle", "repeat", "previous", "next"];
-
-// the floating player's: repeat only shows when all fits; on narrow windows the side panel button goes, then
-// shuffle, previous and next; play never moves
-const floatingDropOrder = ["spacer", "divider", "shuffle", "repeat", "details", "goToArtist", "goToAlbum", "speed", "sleep", "device", "addToPlaylist", "rating", "expand", "volume", "queue", "lyrics", "favorite", "sidePanel", "previous", "next"];
+const dropOrder = ["spacer", "divider", "details", "goToArtist", "goToAlbum", "addToPlaylist", "expand", "speed", "sleep", "rating", "favorite", "lyrics", "queue", "device", "volume", "shuffle", "repeat", "previous", "next"];
 
 function rank(type, order = dropOrder) {
     return order.indexOf(type);

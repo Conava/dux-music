@@ -1,6 +1,6 @@
 # Hovers a text field, a column gap and a button, and fails when the window doesn't ask the compositor for their
 # cursors. Screenshots don't show the pointer, so this reads the Wayland requests: set_shape with 1 default, 4 pointer,
-# 9 text, 30 col_resize. Then the corner and centre of the side panel's cover and the floating player's open area: the hand only inside.
+# 9 text, 30 col_resize. Then the corner and centre of the floating player's open area: the hand only inside.
 failed=0
 L="$XDG_STATE_HOME/dmusic/ui.log"
 expect() {
@@ -87,13 +87,6 @@ round() { # NAME X Y W H [left], the item's box in window coordinates; left trie
 }
 wtype -k Escape
 dp play "$W/music" >/dev/null
-ui playerLook card
-ui coverShape bar rounded
-settle 2
-ui element dock bar
-settle 2
-read -r cx cy cw ch _ < <(ask coverRect)
-round "side panel cover" "$cx" "$cy" "$cw" "$ch"
 ui playerLook floating
 settle 2
 read -r rx ry rw rh _ < <(ask rect floatingOpen)

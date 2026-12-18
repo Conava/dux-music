@@ -20,7 +20,7 @@
   {
     "term": "#",
     "context": "#",
-    "reference": "Modules/TrackList.qml:486",
+    "reference": "Modules/TrackList.qml:503",
     "comment": "track list column: the position in a playlist"
   },
   {
@@ -116,7 +116,7 @@
   {
     "term": "%1 can't go in %2",
     "context": "%1 can't go in %2",
-    "reference": "Modules/RowsMenusEditor.qml:76, Modules/Settings/SurfaceEditor.qml:165",
+    "reference": "Modules/RowsMenusEditor.qml:76, Modules/Settings/SurfaceEditor.qml:161",
     "comment": "toast when an element is dropped on a zone that doesn't take it; %1 is the element, %2 the zone"
   },
   {
@@ -266,19 +266,19 @@
   {
     "term": "%1 of %2",
     "context": "%1 of %2",
-    "reference": "Modules/BrowsePage.qml:136, Modules/FloatingPlayer.qml:99, Modules/KeepButton.qml:44, Modules/Settings/DownloadsSettings.qml:104, Modules/Settings/DownloadsSettings.qml:263, Modules/Settings/DownloadsSettings.qml:310",
+    "reference": "Modules/BrowsePage.qml:136, Modules/FloatingPlayer.qml:72, Modules/KeepButton.qml:44, Modules/Settings/DownloadsSettings.qml:104, Modules/Settings/DownloadsSettings.qml:263, Modules/Settings/DownloadsSettings.qml:310",
     "comment": "browse page count on a filtered page, %2 is the whole count with its noun: 312 of 1105 tracks | offline rule progress: cached of all, %2 is a track count | playback position: elapsed time of the track's length | storage usage: used of limit"
   },
   {
     "term": "%1 of %2 stars",
     "context": "%1 of %2 stars",
-    "reference": "Modules/NowPlayingZone.qml:530, Widgets/DRatingBar.qml:27, Widgets/DRatingBar.qml:48",
+    "reference": "Modules/NowPlayingZone.qml:526, Widgets/DRatingBar.qml:27, Widgets/DRatingBar.qml:48",
     "comment": "Value of a star rating control"
   },
   {
     "term": "%1 outputs",
     "context": "%1 outputs",
-    "reference": "Modules/NowPlayingElement.qml:670",
+    "reference": "Modules/NowPlayingElement.qml:656",
     "comment": "playback device chip, %1 is 2 or more"
   },
   {
@@ -560,7 +560,7 @@
   {
     "term": "Above the seekbar",
     "context": "Above the seekbar",
-    "reference": "Common/UiConfig.qml:1255",
+    "reference": "Common/UiConfig.qml:1248",
     "comment": "now playing zone"
   },
   {
@@ -578,7 +578,7 @@
   {
     "term": "Across the top",
     "context": "Across the top",
-    "reference": "Common/UiConfig.qml:1247",
+    "reference": "Common/UiConfig.qml:1240",
     "comment": "now playing zone: a line the bar's full width above its row"
   },
   {
@@ -650,7 +650,7 @@
   {
     "term": "Add element",
     "context": "Add element",
-    "reference": "Modules/RowsMenusEditor.qml:110, Modules/Settings/SurfaceEditor.qml:304, Widgets/DZoneEditor.qml:18",
+    "reference": "Modules/RowsMenusEditor.qml:110, Modules/Settings/SurfaceEditor.qml:300, Widgets/DZoneEditor.qml:18",
     "comment": "button under a zone in a layout editor"
   },
   {
@@ -746,7 +746,7 @@
   {
     "term": "Add to home",
     "context": "Add to home",
-    "reference": "Common/UiConfig.qml:1525, Modules/BrowsePage.qml:145",
+    "reference": "Common/UiConfig.qml:1510, Modules/BrowsePage.qml:145",
     "comment": "page header action adding a home shelf"
   },
   {
@@ -758,13 +758,13 @@
   {
     "term": "Add to playlist…",
     "context": "Add to playlist…",
-    "reference": "Common/UiConfig.qml:1390, Common/UiConfig.qml:1495, Modules/QueueList.qml:226, Modules/SelectionBar.qml:112",
+    "reference": "Common/UiConfig.qml:1379, Common/UiConfig.qml:1480, Modules/QueueList.qml:226, Modules/SelectionBar.qml:112",
     "comment": "track menu action"
   },
   {
     "term": "Add to queue",
     "context": "Add to queue",
-    "reference": "Common/UiConfig.qml:1493, Modules/SelectionBar.qml:100",
+    "reference": "Common/UiConfig.qml:1478, Modules/SelectionBar.qml:100",
     "comment": "track row action"
   },
   {
@@ -788,7 +788,7 @@
   {
     "term": "Added to the queue",
     "context": "Added to the queue",
-    "reference": "Common/UiConfig.qml:1537",
+    "reference": "Common/UiConfig.qml:1522",
     "comment": "row element: the mark on queue rows for tracks added by you or automatically"
   },
   {
@@ -818,7 +818,7 @@
   {
     "term": "Album",
     "context": "Album",
-    "reference": "Common/Phrases.qml:54, Common/Phrases.qml:164, Common/UiConfig.qml:97, Common/UiConfig.qml:405, Common/UiConfig.qml:883, Common/UiConfig.qml:1342, Modules/AlbumPage.qml:119, Modules/DetailsDialog.qml:73, Modules/SearchPage.qml:205, Modules/Settings/DownloadsSettings.qml:485, Modules/Settings/PlaybackSettings.qml:72, Modules/Settings/SaveRuleDialog.qml:110, Modules/Setup/PlaybackStep.qml:23",
+    "reference": "Common/Phrases.qml:54, Common/Phrases.qml:164, Common/UiConfig.qml:97, Common/UiConfig.qml:405, Common/UiConfig.qml:883, Common/UiConfig.qml:1333, Modules/AlbumPage.qml:119, Modules/DetailsDialog.qml:73, Modules/SearchPage.qml:205, Modules/Settings/DownloadsSettings.qml:485, Modules/Settings/PlaybackSettings.qml:72, Modules/Settings/SaveRuleDialog.qml:110, Modules/Setup/PlaybackStep.qml:23",
     "comment": "an album: page label, list column, ReplayGain mode | kind of item, in an accessible name | kind of the top search result"
   },
   {
@@ -980,7 +980,7 @@
   {
     "term": "Already used by %1",
     "context": "Already used by %1",
-    "reference": "Common/UiConfig.qml:1626, Common/UiConfig.qml:1628",
+    "reference": "Common/UiConfig.qml:1611, Common/UiConfig.qml:1613",
     "comment": "why a keyboard shortcut can't be used, %1 is the other shortcut"
   },
   {
@@ -1088,7 +1088,7 @@
   {
     "term": "Artists",
     "context": "Artists",
-    "reference": "Common/UiConfig.qml:61, Common/UiConfig.qml:1340, Modules/Settings/GeneralSettings.qml:54, Modules/StatisticsPage.qml:259",
+    "reference": "Common/UiConfig.qml:61, Common/UiConfig.qml:1331, Modules/Settings/GeneralSettings.qml:54, Modules/StatisticsPage.qml:259",
     "comment": "navigation destination"
   },
   {
@@ -1130,7 +1130,7 @@
   {
     "term": "Attached",
     "context": "Attached",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:87",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:86",
     "comment": "player look option"
   },
   {
@@ -1142,7 +1142,7 @@
   {
     "term": "Auto",
     "context": "Auto",
-    "reference": "Common/UiConfig.qml:1326, Modules/Settings/ElementOptionsDialog.qml:30",
+    "reference": "Common/UiConfig.qml:1319, Modules/Settings/ElementOptionsDialog.qml:30",
     "comment": "element placement: moved into ⋮ when the row runs short | home shelf columns option"
   },
   {
@@ -1154,7 +1154,7 @@
   {
     "term": "Automatic",
     "context": "Automatic",
-    "reference": "Common/UiConfig.qml:1672, Modules/CoverDialog.qml:68, Modules/LyricsView.qml:461",
+    "reference": "Common/UiConfig.qml:1657, Modules/CoverDialog.qml:68, Modules/LyricsView.qml:461",
     "comment": "Automatic | option picked automatically"
   },
   {
@@ -1220,7 +1220,7 @@
   {
     "term": "Bar",
     "context": "Bar",
-    "reference": "Common/UiConfig.qml:1676",
+    "reference": "Common/UiConfig.qml:1661",
     "comment": "navigation style option"
   },
   {
@@ -1244,7 +1244,7 @@
   {
     "term": "Below the seekbar",
     "context": "Below the seekbar",
-    "reference": "Common/UiConfig.qml:1257",
+    "reference": "Common/UiConfig.qml:1250",
     "comment": "now playing zone"
   },
   {
@@ -1280,7 +1280,7 @@
   {
     "term": "Blurred cover",
     "context": "Blurred cover",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:113",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:112",
     "comment": "full view background option"
   },
   {
@@ -1298,7 +1298,7 @@
   {
     "term": "Bottom row",
     "context": "Bottom row",
-    "reference": "Common/UiConfig.qml:1263",
+    "reference": "Common/UiConfig.qml:1256",
     "comment": "now playing zone"
   },
   {
@@ -1322,13 +1322,13 @@
   {
     "term": "Button group",
     "context": "Button group",
-    "reference": "Common/UiConfig.qml:1263, Common/UiConfig.qml:1271",
+    "reference": "Common/UiConfig.qml:1256, Common/UiConfig.qml:1264",
     "comment": "now playing zone"
   },
   {
     "term": "Buttons",
     "context": "Buttons",
-    "reference": "Modules/Settings/SurfaceEditor.qml:204",
+    "reference": "Modules/Settings/SurfaceEditor.qml:200",
     "comment": "element picker group"
   },
   {
@@ -1358,13 +1358,13 @@
   {
     "term": "Card",
     "context": "Card",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:87",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:86",
     "comment": "player look option"
   },
   {
     "term": "Carousel",
     "context": "Carousel",
-    "reference": "Common/UiConfig.qml:1314",
+    "reference": "Common/UiConfig.qml:1307",
     "comment": "home shelf layout option"
   },
   {
@@ -1394,7 +1394,7 @@
   {
     "term": "Center title and artist",
     "context": "Center title and artist",
-    "reference": "Modules/Settings/SurfaceEditor.qml:266",
+    "reference": "Modules/Settings/SurfaceEditor.qml:262",
     "comment": "now playing editor setting"
   },
   {
@@ -1424,7 +1424,7 @@
   {
     "term": "Changes undone",
     "context": "Changes undone",
-    "reference": "Modules/Router.qml:350",
+    "reference": "Modules/Router.qml:345",
     "comment": "toast after Cancel in a page's edit mode"
   },
   {
@@ -1496,7 +1496,7 @@
   {
     "term": "Circle",
     "context": "Circle",
-    "reference": "Common/UiConfig.qml:1294",
+    "reference": "Common/UiConfig.qml:1287",
     "comment": "artwork shape option"
   },
   {
@@ -1544,7 +1544,7 @@
   {
     "term": "Close panel",
     "context": "Close panel",
-    "reference": "Modules/SidePanel.qml:63",
+    "reference": "Modules/SidePanel.qml:62",
     "comment": "side panel close button"
   },
   {
@@ -1670,7 +1670,7 @@
   {
     "term": "Cookie",
     "context": "Cookie",
-    "reference": "Common/UiConfig.qml:1292",
+    "reference": "Common/UiConfig.qml:1285",
     "comment": "artwork shape option"
   },
   {
@@ -1718,7 +1718,7 @@
   {
     "term": "Couldn't add to the queue",
     "context": "Couldn't add to the queue",
-    "reference": "Modules/Router.qml:670, Services/CatalogService.qml:851, Services/PlayerService.qml:624, Services/PlayerService.qml:725, Services/PlaylistService.qml:311",
+    "reference": "Modules/Router.qml:650, Services/CatalogService.qml:851, Services/PlayerService.qml:624, Services/PlayerService.qml:725, Services/PlaylistService.qml:311",
     "comment": "toast when adding tracks to the play queue fails"
   },
   {
@@ -2036,7 +2036,7 @@
   {
     "term": "Couldn't read settings",
     "context": "Couldn't read settings",
-    "reference": "Modules/Router.qml:805",
+    "reference": "Modules/Router.qml:785",
     "comment": "toast when the settings file is invalid and a copy was kept"
   },
   {
@@ -2108,7 +2108,7 @@
   {
     "term": "Couldn't restore the queue order",
     "context": "Couldn't restore the queue order",
-    "reference": "Modules/Router.qml:678",
+    "reference": "Modules/Router.qml:658",
     "comment": "toast when undoing a queue removal can't put a track back in place"
   },
   {
@@ -2282,7 +2282,7 @@
   {
     "term": "Cover",
     "context": "Cover",
-    "reference": "Common/UiConfig.qml:1267, Common/UiConfig.qml:1336",
+    "reference": "Common/UiConfig.qml:1260, Common/UiConfig.qml:1327",
     "comment": "now playing element"
   },
   {
@@ -2384,7 +2384,7 @@
   {
     "term": "Customize player…",
     "context": "Customize player…",
-    "reference": "Modules/NowPlayingBar.qml:87, Modules/NowPlayingSide.qml:58",
+    "reference": "Modules/NowPlayingBar.qml:86",
     "comment": "now playing player context menu"
   },
   {
@@ -2426,7 +2426,7 @@
   {
     "term": "Delete",
     "context": "Delete",
-    "reference": "Common/UiConfig.qml:1529, Modules/ListeningDataDialog.qml:9, Modules/PageEditor.qml:861, Modules/Settings/DownloadedTracks.qml:286",
+    "reference": "Common/UiConfig.qml:1514, Modules/ListeningDataDialog.qml:9, Modules/PageEditor.qml:861, Modules/Settings/DownloadedTracks.qml:286",
     "comment": "button that deletes something | confirm button that deletes an item"
   },
   {
@@ -2468,7 +2468,7 @@
   {
     "term": "Deleted \"%1\"",
     "context": "Deleted \"%1\"",
-    "reference": "Modules/Router.qml:692, Modules/Settings/DownloadedTracks.qml:156",
+    "reference": "Modules/Router.qml:672, Modules/Settings/DownloadedTracks.qml:156",
     "comment": "toast after deleting a playlist"
   },
   {
@@ -2510,7 +2510,7 @@
   {
     "term": "Details",
     "context": "Details",
-    "reference": "Common/UiConfig.qml:1396, Common/UiConfig.qml:1505",
+    "reference": "Common/UiConfig.qml:1385, Common/UiConfig.qml:1490",
     "comment": "menu action that shows everything known about a track or album"
   },
   {
@@ -2546,13 +2546,13 @@
   {
     "term": "Display",
     "context": "Display",
-    "reference": "Common/UiConfig.qml:1302, Modules/Settings/LyricsSettings.qml:55",
+    "reference": "Common/UiConfig.qml:1295, Modules/Settings/LyricsSettings.qml:55",
     "comment": "lyrics settings section label | title style option: the display caps face"
   },
   {
     "term": "Divider",
     "context": "Divider",
-    "reference": "Common/UiConfig.qml:1400",
+    "reference": "Common/UiConfig.qml:1389",
     "comment": "layout element: a separating line"
   },
   {
@@ -2582,7 +2582,7 @@
   {
     "term": "Drag to reorder or move between zones. Select an element for its options.",
     "context": "Drag to reorder or move between zones. Select an element for its options.",
-    "reference": "Modules/Settings/SurfaceEditor.qml:276",
+    "reference": "Modules/Settings/SurfaceEditor.qml:272",
     "comment": "now playing editor hint"
   },
   {
@@ -2612,13 +2612,13 @@
   {
     "term": "Duplicate",
     "context": "Duplicate",
-    "reference": "Common/UiConfig.qml:1521, Modules/PageEditor.qml:686",
+    "reference": "Common/UiConfig.qml:1506, Modules/PageEditor.qml:686",
     "comment": "playlist menu action"
   },
   {
     "term": "Dux Music",
     "context": "Dux Music",
-    "reference": "Common/UiConfig.qml:1626, Modules/MainWindow.qml:239, Modules/Setup/InterfacePreview.qml:210",
+    "reference": "Common/UiConfig.qml:1611, Modules/MainWindow.qml:238, Modules/Setup/InterfacePreview.qml:210",
     "comment": "app name"
   },
   {
@@ -2708,7 +2708,7 @@
   {
     "term": "Elapsed time",
     "context": "Elapsed time",
-    "reference": "Common/UiConfig.qml:1372",
+    "reference": "Common/UiConfig.qml:1361",
     "comment": "now playing element"
   },
   {
@@ -2726,7 +2726,7 @@
   {
     "term": "End of row",
     "context": "End of row",
-    "reference": "Common/UiConfig.qml:1277",
+    "reference": "Common/UiConfig.qml:1270",
     "comment": "row actions zone"
   },
   {
@@ -2882,13 +2882,13 @@
   {
     "term": "Export…",
     "context": "Export…",
-    "reference": "Common/UiConfig.qml:1523, Modules/Settings/AppearanceSettings.qml:136, Modules/Settings/GeneralSettings.qml:193",
+    "reference": "Common/UiConfig.qml:1508, Modules/Settings/AppearanceSettings.qml:136, Modules/Settings/GeneralSettings.qml:193",
     "comment": "button that saves a file to export | playlist menu action"
   },
   {
     "term": "Expressive",
     "context": "Expressive",
-    "reference": "Common/UiConfig.qml:1300",
+    "reference": "Common/UiConfig.qml:1293",
     "comment": "title style option: the rounded condensed sans in the accent colour"
   },
   {
@@ -2906,13 +2906,13 @@
   {
     "term": "Far end",
     "context": "Far end",
-    "reference": "Common/UiConfig.qml:1273",
+    "reference": "Common/UiConfig.qml:1266",
     "comment": "now playing zone"
   },
   {
     "term": "Favorite",
     "context": "Favorite",
-    "reference": "Common/UiConfig.qml:117, Common/UiConfig.qml:1358, Common/UiConfig.qml:1497, Modules/DetailsDialog.qml:76, Modules/FavoriteButton.qml:46",
+    "reference": "Common/UiConfig.qml:117, Common/UiConfig.qml:1347, Common/UiConfig.qml:1482, Modules/DetailsDialog.qml:76, Modules/FavoriteButton.qml:46",
     "comment": "view info line"
   },
   {
@@ -2954,7 +2954,7 @@
   {
     "term": "Fill",
     "context": "Fill",
-    "reference": "Common/UiConfig.qml:1312",
+    "reference": "Common/UiConfig.qml:1305",
     "comment": "spacer size option"
   },
   {
@@ -3014,14 +3014,8 @@
   {
     "term": "Floating",
     "context": "Floating",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:87",
-    "comment": "player look option"
-  },
-  {
-    "term": "Floating stays at the bottom.",
-    "context": "Floating stays at the bottom.",
     "reference": "Modules/Settings/NowPlayingSettings.qml:86",
-    "comment": "player look description"
+    "comment": "player look option"
   },
   {
     "term": "Floating windows",
@@ -3152,7 +3146,7 @@
   {
     "term": "Full view background",
     "context": "Full view background",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:111",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:110",
     "comment": "now playing setting"
   },
   {
@@ -3224,13 +3218,13 @@
   {
     "term": "Go to album",
     "context": "Go to album",
-    "reference": "Common/UiConfig.qml:1392, Common/UiConfig.qml:1501",
+    "reference": "Common/UiConfig.qml:1381, Common/UiConfig.qml:1486",
     "comment": "track menu action"
   },
   {
     "term": "Go to artist",
     "context": "Go to artist",
-    "reference": "Common/UiConfig.qml:1394, Common/UiConfig.qml:1503",
+    "reference": "Common/UiConfig.qml:1383, Common/UiConfig.qml:1488",
     "comment": "track menu action"
   },
   {
@@ -3242,7 +3236,7 @@
   {
     "term": "Grid",
     "context": "Grid",
-    "reference": "Common/UiConfig.qml:81, Common/UiConfig.qml:1320",
+    "reference": "Common/UiConfig.qml:81, Common/UiConfig.qml:1313",
     "comment": "view layout option"
   },
   {
@@ -3272,13 +3266,13 @@
   {
     "term": "Header",
     "context": "Header",
-    "reference": "Common/UiConfig.qml:1269",
+    "reference": "Common/UiConfig.qml:1262",
     "comment": "now playing zone"
   },
   {
     "term": "Header start",
     "context": "Header start",
-    "reference": "Common/UiConfig.qml:1269",
+    "reference": "Common/UiConfig.qml:1262",
     "comment": "now playing zone"
   },
   {
@@ -3304,12 +3298,6 @@
     "context": "Hidden",
     "reference": "Widgets/DInstanceRow.qml:40",
     "comment": "element in an editor, hidden but kept in its place"
-  },
-  {
-    "term": "Hidden with the floating player",
-    "context": "Hidden with the floating player",
-    "reference": "Modules/Settings/SurfaceEditor.qml:74",
-    "comment": "note under Move to side in a full view while the look is Floating"
   },
   {
     "term": "Hide",
@@ -3458,7 +3446,7 @@
   {
     "term": "Include Ctrl, Alt or Super",
     "context": "Include Ctrl, Alt or Super",
-    "reference": "Common/UiConfig.qml:1623",
+    "reference": "Common/UiConfig.qml:1608",
     "comment": "why a keyboard shortcut can't be used"
   },
   {
@@ -3638,7 +3626,7 @@
   {
     "term": "Keep on this device",
     "context": "Keep on this device",
-    "reference": "Common/UiConfig.qml:1517, Modules/KeepButton.qml:48, Modules/Settings/DownloadsSettings.qml:304",
+    "reference": "Common/UiConfig.qml:1502, Modules/KeepButton.qml:48, Modules/Settings/DownloadsSettings.qml:304",
     "comment": "button that keeps an item's tracks for offline play | downloads settings section: copies stored in the app | toggle that caches an item's tracks for offline play"
   },
   {
@@ -3776,13 +3764,13 @@
   {
     "term": "Large",
     "context": "Large",
-    "reference": "Common/UiConfig.qml:1310, Modules/PageEditor.qml:173, Modules/PageEditor.qml:408, Modules/Settings/LyricsSettings.qml:60",
+    "reference": "Common/UiConfig.qml:1303, Modules/PageEditor.qml:173, Modules/PageEditor.qml:408, Modules/Settings/LyricsSettings.qml:60",
     "comment": "size option"
   },
   {
     "term": "Largest",
     "context": "Largest",
-    "reference": "Common/UiConfig.qml:1304",
+    "reference": "Common/UiConfig.qml:1297",
     "comment": "size option"
   },
   {
@@ -3800,7 +3788,7 @@
   {
     "term": "Layout",
     "context": "Layout",
-    "reference": "Modules/HomePage.qml:311, Modules/PageEditor.qml:394, Modules/Settings/AppearanceSettings.qml:242, Modules/Settings/GeneralSettings.qml:181, Modules/Settings/SurfaceEditor.qml:204",
+    "reference": "Modules/HomePage.qml:311, Modules/PageEditor.qml:394, Modules/Settings/AppearanceSettings.qml:242, Modules/Settings/GeneralSettings.qml:181, Modules/Settings/SurfaceEditor.qml:200",
     "comment": "appearance settings section label | element picker group: spacer and divider | general setting: every customization as one file | view options section"
   },
   {
@@ -3824,7 +3812,7 @@
   {
     "term": "Lead tile",
     "context": "Lead tile",
-    "reference": "Common/UiConfig.qml:1316",
+    "reference": "Common/UiConfig.qml:1309",
     "comment": "home shelf layout option"
   },
   {
@@ -3842,13 +3830,13 @@
   {
     "term": "Left",
     "context": "Left",
-    "reference": "Common/UiConfig.qml:1249",
+    "reference": "Common/UiConfig.qml:1242",
     "comment": "now playing zone"
   },
   {
     "term": "Length",
     "context": "Length",
-    "reference": "Common/UiConfig.qml:107, Common/UiConfig.qml:411, Common/UiConfig.qml:1376, Common/UiConfig.qml:1535, Modules/DetailsDialog.qml:76",
+    "reference": "Common/UiConfig.qml:107, Common/UiConfig.qml:411, Common/UiConfig.qml:1365, Common/UiConfig.qml:1520, Modules/DetailsDialog.qml:76",
     "comment": "now playing element: how long the track is | track list column and sort key: how long a track is"
   },
   {
@@ -3860,13 +3848,13 @@
   {
     "term": "Library",
     "context": "Library",
-    "reference": "Common/UiConfig.qml:109, Common/UiConfig.qml:413, Common/UiConfig.qml:795, Common/UiConfig.qml:891, Common/UiConfig.qml:938, Common/UiConfig.qml:1531, Modules/DetailsDialog.qml:76, Modules/PageEditor.qml:587, Modules/Settings/SaveRuleDialog.qml:90",
+    "reference": "Common/UiConfig.qml:109, Common/UiConfig.qml:413, Common/UiConfig.qml:795, Common/UiConfig.qml:891, Common/UiConfig.qml:938, Common/UiConfig.qml:1516, Modules/DetailsDialog.qml:76, Modules/PageEditor.qml:587, Modules/Settings/SaveRuleDialog.qml:90",
     "comment": "navigation destination: tracks, albums, artists and playlists in tabs | save rule dialog: which library the rule covers | track list column"
   },
   {
     "term": "Library badge",
     "context": "Library badge",
-    "reference": "Common/UiConfig.qml:1348",
+    "reference": "Common/UiConfig.qml:1339",
     "comment": "now playing element"
   },
   {
@@ -3920,7 +3908,7 @@
   {
     "term": "List",
     "context": "List",
-    "reference": "Common/UiConfig.qml:76, Common/UiConfig.qml:1322",
+    "reference": "Common/UiConfig.qml:76, Common/UiConfig.qml:1315",
     "comment": "view layout option"
   },
   {
@@ -3938,7 +3926,7 @@
   {
     "term": "Loading",
     "context": "Loading",
-    "reference": "Modules/AddToPlaylistDialog.qml:180, Modules/ArtistReleasesPage.qml:146, Modules/ArtistSongsPage.qml:217, Modules/ExplorePage.qml:136, Modules/NowPlayingElement.qml:734, Modules/PlaylistPage.qml:203, Modules/SearchPage.qml:614, Modules/ServiceShelfPage.qml:156, Modules/ServiceShelfPage.qml:191, Modules/Settings/DownloadedTracks.qml:207",
+    "reference": "Modules/AddToPlaylistDialog.qml:180, Modules/ArtistReleasesPage.qml:146, Modules/ArtistSongsPage.qml:217, Modules/ExplorePage.qml:136, Modules/NowPlayingElement.qml:720, Modules/PlaylistPage.qml:203, Modules/SearchPage.qml:614, Modules/ServiceShelfPage.qml:156, Modules/ServiceShelfPage.qml:191, Modules/Settings/DownloadedTracks.qml:207",
     "comment": "something still waiting for data: the play button, a list"
   },
   {
@@ -4010,14 +3998,20 @@
   {
     "term": "Lyric line",
     "context": "Lyric line",
-    "reference": "Common/UiConfig.qml:1346",
+    "reference": "Common/UiConfig.qml:1337",
     "comment": "now playing bar element: the sung line of the lyrics"
   },
   {
     "term": "Lyrics",
     "context": "Lyrics",
-    "reference": "Common/UiConfig.qml:1382, Modules/LyricsView.qml:64, Modules/NowPlayingSide.qml:28, Modules/PaneTabs.qml:20, Modules/Settings/AboutSettings.qml:146, Modules/Settings/SettingsTabs.qml:70, Modules/SidePanel.qml:22",
+    "reference": "Common/UiConfig.qml:1371, Modules/LyricsView.qml:64, Modules/PaneTabs.qml:20, Modules/Settings/AboutSettings.qml:146, Modules/Settings/SettingsTabs.qml:70, Modules/SidePanel.qml:21",
     "comment": "Lyrics | song lyrics: page, toggle, settings tab"
+  },
+  {
+    "term": "Lyrics and queue",
+    "context": "Lyrics and queue",
+    "reference": "Modules/MainWindow.qml:526, Modules/NowPlayingZone.qml:240",
+    "comment": "window header button showing the lyrics and queue beside the pages"
   },
   {
     "term": "Lyrics file",
@@ -4082,7 +4076,7 @@
   {
     "term": "Medium",
     "context": "Medium",
-    "reference": "Common/UiConfig.qml:1308, Modules/PageEditor.qml:172, Modules/PageEditor.qml:408, Modules/Settings/LyricsSettings.qml:60",
+    "reference": "Common/UiConfig.qml:1301, Modules/PageEditor.qml:172, Modules/PageEditor.qml:408, Modules/Settings/LyricsSettings.qml:60",
     "comment": "size option"
   },
   {
@@ -4118,7 +4112,7 @@
   {
     "term": "More",
     "context": "More",
-    "reference": "Common/UiConfig.qml:1539, Modules/AlbumPage.qml:90, Modules/ArtistPage.qml:435, Modules/MediaTile.qml:242, Modules/NowPlayingZone.qml:503, Modules/PlaylistPage.qml:266, Modules/QueueList.qml:400, Modules/RowEnd.qml:434",
+    "reference": "Common/UiConfig.qml:1524, Modules/AlbumPage.qml:90, Modules/ArtistPage.qml:435, Modules/MediaTile.qml:242, Modules/NowPlayingZone.qml:499, Modules/PlaylistPage.qml:266, Modules/QueueList.qml:400, Modules/RowEnd.qml:434",
     "comment": "track row menu button"
   },
   {
@@ -4158,18 +4152,6 @@
     "comment": "editor row menu, %1 is a zone"
   },
   {
-    "term": "Move to bottom bar",
-    "context": "Move to bottom bar",
-    "reference": "Modules/NowPlayingElement.qml:879, Modules/NowPlayingSide.qml:63, Modules/NowPlayingZone.qml:234",
-    "comment": "button moving now playing out of the sidebar"
-  },
-  {
-    "term": "Move to sidebar",
-    "context": "Move to sidebar",
-    "reference": "Common/UiConfig.qml:1356, Modules/NowPlayingBar.qml:92, Modules/NowPlayingElement.qml:879",
-    "comment": "button moving now playing from the bottom bar into the sidebar"
-  },
-  {
     "term": "Move up",
     "context": "Move up",
     "reference": "Widgets/DZoneEditor.qml:46",
@@ -4178,7 +4160,7 @@
   {
     "term": "Move window",
     "context": "Move window",
-    "reference": "Modules/MainWindow.qml:1428, Modules/Settings/SettingsWindow.qml:466",
+    "reference": "Modules/MainWindow.qml:1416, Modules/Settings/SettingsWindow.qml:466",
     "comment": "drag handle of the full view"
   },
   {
@@ -4322,7 +4304,7 @@
   {
     "term": "Next",
     "context": "Next",
-    "reference": "Common/UiConfig.qml:1368, Modules/Setup/SetupView.qml:225, Modules/ShelfHeader.qml:215",
+    "reference": "Common/UiConfig.qml:1357, Modules/Setup/SetupView.qml:225, Modules/ShelfHeader.qml:215",
     "comment": "home shelf arrow | setup button that opens the next step | transport button"
   },
   {
@@ -4370,7 +4352,7 @@
   {
     "term": "No cover, title or open button. The full view can't be opened from the bar.",
     "context": "No cover, title or open button. The full view can't be opened from the bar.",
-    "reference": "Common/UiConfig.qml:1209",
+    "reference": "Common/UiConfig.qml:1202",
     "comment": "customization warning"
   },
   {
@@ -4454,7 +4436,7 @@
   {
     "term": "No play/pause button. Media keys and the CLI still work.",
     "context": "No play/pause button. Media keys and the CLI still work.",
-    "reference": "Common/UiConfig.qml:1207",
+    "reference": "Common/UiConfig.qml:1200",
     "comment": "customization warning"
   },
   {
@@ -4514,7 +4496,7 @@
   {
     "term": "No ⋮ button. Right-click and the Menu key still open the menu.",
     "context": "No ⋮ button. Right-click and the Menu key still open the menu.",
-    "reference": "Common/UiConfig.qml:1211",
+    "reference": "Common/UiConfig.qml:1204",
     "comment": "customization warning"
   },
   {
@@ -4532,13 +4514,13 @@
   {
     "term": "Not a key combination",
     "context": "Not a key combination",
-    "reference": "Common/UiConfig.qml:1615, Common/UiConfig.qml:1620",
+    "reference": "Common/UiConfig.qml:1600, Common/UiConfig.qml:1605",
     "comment": "why a keyboard shortcut can't be used"
   },
   {
     "term": "Not a layout file",
     "context": "Not a layout file",
-    "reference": "Common/UiConfig.qml:1241",
+    "reference": "Common/UiConfig.qml:1234",
     "comment": "why a layout file can't be imported"
   },
   {
@@ -4562,7 +4544,7 @@
   {
     "term": "Not available in this version",
     "context": "Not available in this version",
-    "reference": "Modules/HomePage.qml:254, Modules/RowsMenusEditor.qml:57, Modules/RuleEditor.qml:317, Modules/Settings/SurfaceEditor.qml:93",
+    "reference": "Modules/HomePage.qml:254, Modules/RowsMenusEditor.qml:57, Modules/RuleEditor.qml:317, Modules/Settings/SurfaceEditor.qml:89",
     "comment": "an element saved by a newer version of the app | editor row of an element saved by a newer version"
   },
   {
@@ -4580,7 +4562,7 @@
   {
     "term": "Not connected to the player",
     "context": "Not connected to the player",
-    "reference": "Common/Phrases.qml:467, Modules/MainWindow.qml:1406",
+    "reference": "Common/Phrases.qml:467, Modules/MainWindow.qml:1394",
     "comment": "main window state when the daemon is unreachable | why a request to the player daemon failed"
   },
   {
@@ -4664,7 +4646,7 @@
   {
     "term": "Not shown by the floating player",
     "context": "Not shown by the floating player",
-    "reference": "Modules/Settings/SurfaceEditor.qml:79",
+    "reference": "Modules/Settings/SurfaceEditor.qml:77",
     "comment": "note under a player element the floating look has no place for"
   },
   {
@@ -4708,12 +4690,6 @@
     "context": "Nothing played yet.",
     "reference": "Modules/BrowseList.qml:711, Modules/HistoryPage.qml:110",
     "comment": "history and most played empty state"
-  },
-  {
-    "term": "Nothing playing",
-    "context": "Nothing playing",
-    "reference": "Modules/NowPlayingSide.qml:114",
-    "comment": "side panel empty state"
   },
   {
     "term": "Now playing",
@@ -4784,7 +4760,7 @@
   {
     "term": "On hover",
     "context": "On hover",
-    "reference": "Common/UiConfig.qml:1279",
+    "reference": "Common/UiConfig.qml:1272",
     "comment": "row actions zone"
   },
   {
@@ -4808,7 +4784,7 @@
   {
     "term": "One",
     "context": "One",
-    "reference": "Common/UiConfig.qml:1324",
+    "reference": "Common/UiConfig.qml:1317",
     "comment": "home shelf columns option"
   },
   {
@@ -4886,7 +4862,7 @@
   {
     "term": "Open now playing",
     "context": "Open now playing",
-    "reference": "Common/UiConfig.qml:1354, Modules/FloatingPlayer.qml:140, Modules/NowPlayingElement.qml:191, Modules/NowPlayingSide.qml:137, Modules/NowPlayingZone.qml:390",
+    "reference": "Common/UiConfig.qml:1345, Modules/FloatingPlayer.qml:113, Modules/NowPlayingElement.qml:191, Modules/NowPlayingZone.qml:386",
     "comment": "now playing bar button"
   },
   {
@@ -4994,7 +4970,7 @@
   {
     "term": "Pause",
     "context": "Pause",
-    "reference": "Modules/ContinueCard.qml:271, Modules/ContinueCard.qml:273, Modules/NowPlayingElement.qml:734, Modules/NowPlayingElement.qml:750, Modules/NowPlayingElement.qml:803, Modules/Settings/DevicesSettings.qml:144",
+    "reference": "Modules/ContinueCard.qml:271, Modules/ContinueCard.qml:273, Modules/NowPlayingElement.qml:720, Modules/NowPlayingElement.qml:736, Modules/NowPlayingElement.qml:789, Modules/Settings/DevicesSettings.qml:144",
     "comment": "transport button"
   },
   {
@@ -5030,7 +5006,7 @@
   {
     "term": "Pin to navigation",
     "context": "Pin to navigation",
-    "reference": "Common/UiConfig.qml:1527",
+    "reference": "Common/UiConfig.qml:1512",
     "comment": "pin button"
   },
   {
@@ -5066,7 +5042,7 @@
   {
     "term": "Placed by the style. They can be shown or hidden.",
     "context": "Placed by the style. They can be shown or hidden.",
-    "reference": "Modules/Settings/SurfaceEditor.qml:119",
+    "reference": "Modules/Settings/SurfaceEditor.qml:115",
     "comment": "layout editor note on the seekbar row"
   },
   {
@@ -5078,13 +5054,13 @@
   {
     "term": "Plain",
     "context": "Plain",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:113",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:112",
     "comment": "full view background option"
   },
   {
     "term": "Play",
     "context": "Play",
-    "reference": "Common/UiConfig.qml:1483, Modules/ArtistSongsPage.qml:177, Modules/ContinueCard.qml:271, Modules/ContinueCard.qml:273, Modules/NowPlayingElement.qml:734, Modules/NowPlayingElement.qml:741, Modules/NowPlayingElement.qml:796, Modules/PlayButtons.qml:40, Modules/SearchPage.qml:910, Modules/SelectionBar.qml:76, Modules/Settings/DevicesSettings.qml:229, Modules/Settings/DevicesSettings.qml:231",
+    "reference": "Common/UiConfig.qml:1468, Modules/ArtistSongsPage.qml:177, Modules/ContinueCard.qml:271, Modules/ContinueCard.qml:273, Modules/NowPlayingElement.qml:720, Modules/NowPlayingElement.qml:727, Modules/NowPlayingElement.qml:782, Modules/PlayButtons.qml:40, Modules/SearchPage.qml:910, Modules/SelectionBar.qml:76, Modules/Settings/DevicesSettings.qml:229, Modules/Settings/DevicesSettings.qml:231",
     "comment": "button that starts playback"
   },
   {
@@ -5096,7 +5072,7 @@
   {
     "term": "Play next",
     "context": "Play next",
-    "reference": "Common/UiConfig.qml:1487, Common/UiConfig.qml:1489, Modules/SelectionBar.qml:88",
+    "reference": "Common/UiConfig.qml:1472, Common/UiConfig.qml:1474, Modules/SelectionBar.qml:88",
     "comment": "track row action"
   },
   {
@@ -5120,13 +5096,13 @@
   {
     "term": "Play/pause",
     "context": "Play/pause",
-    "reference": "Common/UiConfig.qml:1366",
+    "reference": "Common/UiConfig.qml:1355",
     "comment": "now playing element"
   },
   {
     "term": "Playback",
     "context": "Playback",
-    "reference": "Modules/Settings/SettingsTabs.qml:62, Modules/Settings/SurfaceEditor.qml:204, Modules/Setup/SetupView.qml:32",
+    "reference": "Modules/Settings/SettingsTabs.qml:62, Modules/Settings/SurfaceEditor.qml:200, Modules/Setup/SetupView.qml:32",
     "comment": "element picker group: transport and seek | settings sidebar tab label"
   },
   {
@@ -5138,19 +5114,19 @@
   {
     "term": "Playback device",
     "context": "Playback device",
-    "reference": "Common/UiConfig.qml:1384, Modules/DeviceButton.qml:18, Modules/DevicePickerDialog.qml:14, Modules/NowPlayingElement.qml:674, Modules/Settings/SettingsTabs.qml:86",
+    "reference": "Common/UiConfig.qml:1373, Modules/DeviceButton.qml:18, Modules/DevicePickerDialog.qml:14, Modules/NowPlayingElement.qml:660, Modules/Settings/SettingsTabs.qml:86",
     "comment": "playback device: settings tab, button, dialog"
   },
   {
     "term": "Playback speed",
     "context": "Playback speed",
-    "reference": "Common/UiConfig.qml:1388, Modules/SpeedDialog.qml:13",
+    "reference": "Common/UiConfig.qml:1377, Modules/SpeedDialog.qml:13",
     "comment": "now playing button"
   },
   {
     "term": "Playback speed %1×",
     "context": "Playback speed %1×",
-    "reference": "Modules/NowPlayingElement.qml:891",
+    "reference": "Modules/NowPlayingElement.qml:869",
     "comment": "speed button tooltip"
   },
   {
@@ -5174,13 +5150,13 @@
   {
     "term": "Playing",
     "context": "Playing",
-    "reference": "Modules/MediaTile.qml:65, Modules/NowPlayingSide.qml:24",
-    "comment": "side panel view: cover art | tile state: the queue plays from this album or playlist"
+    "reference": "Modules/MediaTile.qml:65",
+    "comment": "tile state: the queue plays from this album or playlist"
   },
   {
     "term": "Playing from",
     "context": "Playing from",
-    "reference": "Common/UiConfig.qml:1350, Modules/NowPlayingElement.qml:385, Modules/NowPlayingElement.qml:400, Modules/NowPlayingElement.qml:413, Modules/QueueList.qml:304, Modules/QueueList.qml:314",
+    "reference": "Common/UiConfig.qml:1341, Modules/NowPlayingElement.qml:371, Modules/NowPlayingElement.qml:386, Modules/NowPlayingElement.qml:399, Modules/QueueList.qml:304, Modules/QueueList.qml:314",
     "comment": "now playing: label before where the queue came from"
   },
   {
@@ -5192,13 +5168,13 @@
   {
     "term": "Playing on",
     "context": "Playing on",
-    "reference": "Common/UiConfig.qml:1352",
+    "reference": "Common/UiConfig.qml:1343",
     "comment": "now playing element: the cast device while casting"
   },
   {
     "term": "Playing on %1",
     "context": "Playing on %1",
-    "reference": "Modules/DeviceButton.qml:19, Modules/NowPlayingElement.qml:447",
+    "reference": "Modules/DeviceButton.qml:19, Modules/NowPlayingElement.qml:433",
     "comment": "playback device button tooltip"
   },
   {
@@ -5312,7 +5288,7 @@
   {
     "term": "Position",
     "context": "Position",
-    "reference": "Modules/FloatingPlayer.qml:107, Modules/MediaSeekbar.qml:85",
+    "reference": "Modules/FloatingPlayer.qml:80, Modules/MediaSeekbar.qml:85",
     "comment": "seekbar accessible name"
   },
   {
@@ -5348,7 +5324,7 @@
   {
     "term": "Previous",
     "context": "Previous",
-    "reference": "Common/UiConfig.qml:1364, Modules/ShelfHeader.qml:201",
+    "reference": "Common/UiConfig.qml:1353, Modules/ShelfHeader.qml:201",
     "comment": "home shelf arrow | transport button"
   },
   {
@@ -5378,7 +5354,7 @@
   {
     "term": "Queue",
     "context": "Queue",
-    "reference": "Common/UiConfig.qml:565, Common/UiConfig.qml:1380, Modules/ContinueCard.qml:279, Modules/NowPlayingElement.qml:399, Modules/NowPlayingSide.qml:32, Modules/PaneTabs.qml:20, Modules/QueueList.qml:276, Modules/Settings/PlaybackSettings.qml:213, Modules/SidePanel.qml:18",
+    "reference": "Common/UiConfig.qml:565, Common/UiConfig.qml:1369, Modules/ContinueCard.qml:279, Modules/NowPlayingElement.qml:385, Modules/PaneTabs.qml:20, Modules/QueueList.qml:276, Modules/Settings/PlaybackSettings.qml:213, Modules/SidePanel.qml:17",
     "comment": "Queue | playback settings section label | the play queue: panel, toggle"
   },
   {
@@ -5420,7 +5396,7 @@
   {
     "term": "Rail",
     "context": "Rail",
-    "reference": "Common/UiConfig.qml:1674",
+    "reference": "Common/UiConfig.qml:1659",
     "comment": "navigation style option"
   },
   {
@@ -5438,19 +5414,19 @@
   {
     "term": "Ranked list",
     "context": "Ranked list",
-    "reference": "Common/UiConfig.qml:1318",
+    "reference": "Common/UiConfig.qml:1311",
     "comment": "home shelf layout option"
   },
   {
     "term": "Rate…",
     "context": "Rate…",
-    "reference": "Common/UiConfig.qml:1507",
+    "reference": "Common/UiConfig.qml:1492",
     "comment": "track menu action that opens the star choices"
   },
   {
     "term": "Rating",
     "context": "Rating",
-    "reference": "Common/UiConfig.qml:113, Common/UiConfig.qml:419, Common/UiConfig.qml:1360, Common/UiConfig.qml:1499, Modules/DetailsDialog.qml:76, Widgets/DRatingBar.qml:26",
+    "reference": "Common/UiConfig.qml:113, Common/UiConfig.qml:419, Common/UiConfig.qml:1349, Common/UiConfig.qml:1484, Modules/DetailsDialog.qml:76, Widgets/DRatingBar.qml:26",
     "comment": "Accessible name of a star rating control | view info line"
   },
   {
@@ -5570,13 +5546,13 @@
   {
     "term": "Remove from playlist",
     "context": "Remove from playlist",
-    "reference": "Common/UiConfig.qml:1511, Modules/SelectionBar.qml:139",
+    "reference": "Common/UiConfig.qml:1496, Modules/SelectionBar.qml:139",
     "comment": "playlist track action"
   },
   {
     "term": "Remove from queue",
     "context": "Remove from queue",
-    "reference": "Common/UiConfig.qml:1514",
+    "reference": "Common/UiConfig.qml:1499",
     "comment": "queue row action"
   },
   {
@@ -5624,19 +5600,19 @@
   {
     "term": "Removed %1",
     "context": "Removed %1",
-    "reference": "Modules/LibraryHomePage.qml:90, Modules/RowsMenusEditor.qml:94, Modules/RuleEditor.qml:190, Modules/Settings/DownloadsSettings.qml:135, Modules/Settings/DownloadsSettings.qml:516, Modules/Settings/SurfaceEditor.qml:199",
+    "reference": "Modules/LibraryHomePage.qml:90, Modules/RowsMenusEditor.qml:94, Modules/RuleEditor.qml:190, Modules/Settings/DownloadsSettings.qml:135, Modules/Settings/DownloadsSettings.qml:516, Modules/Settings/SurfaceEditor.qml:195",
     "comment": "toast after removing a section from a library page | toast after removing an element from a now-playing surface, %1 is the element | toast after removing an offline rule, %1 is the rule"
   },
   {
     "term": "Removed from %1",
     "context": "Removed from %1",
-    "reference": "Modules/Router.qml:651",
+    "reference": "Modules/Router.qml:631",
     "comment": "toast after removing tracks from a playlist, %1 is the playlist"
   },
   {
     "term": "Removed from the queue",
     "context": "Removed from the queue",
-    "reference": "Modules/Router.qml:668",
+    "reference": "Modules/Router.qml:648",
     "comment": "toast after removing a track from the queue"
   },
   {
@@ -5654,7 +5630,7 @@
   {
     "term": "Rename",
     "context": "Rename",
-    "reference": "Common/UiConfig.qml:1519, Modules/Settings/PagesSettings.qml:99",
+    "reference": "Common/UiConfig.qml:1504, Modules/Settings/PagesSettings.qml:99",
     "comment": "menu action that renames an item | settings pages: renames a navigation entry"
   },
   {
@@ -5696,7 +5672,7 @@
   {
     "term": "Repeat",
     "context": "Repeat",
-    "reference": "Common/UiConfig.qml:1370",
+    "reference": "Common/UiConfig.qml:1359",
     "comment": "now playing element"
   },
   {
@@ -5822,7 +5798,7 @@
   {
     "term": "Reset",
     "context": "Reset",
-    "reference": "Modules/HomePage.qml:380, Modules/LibraryHomePage.qml:231, Modules/PageEditor.qml:115, Modules/PageHeader.qml:206, Modules/QueueList.qml:437, Modules/Settings/GeneralSettings.qml:227, Modules/Settings/GeneralSettings.qml:425, Modules/Settings/NowPlayingSettings.qml:163, Modules/Settings/PagesSettings.qml:622, Modules/Settings/PagesSettings.qml:635, Modules/Settings/SurfaceEditor.qml:292, Modules/Settings/SurfaceEditor.qml:313, Widgets/DMenu.qml:459",
+    "reference": "Modules/HomePage.qml:380, Modules/LibraryHomePage.qml:231, Modules/PageEditor.qml:115, Modules/PageHeader.qml:206, Modules/QueueList.qml:437, Modules/Settings/GeneralSettings.qml:227, Modules/Settings/GeneralSettings.qml:425, Modules/Settings/NowPlayingSettings.qml:162, Modules/Settings/PagesSettings.qml:622, Modules/Settings/PagesSettings.qml:635, Modules/Settings/SurfaceEditor.qml:288, Modules/Settings/SurfaceEditor.qml:309, Widgets/DMenu.qml:459",
     "comment": "button that restores the defaults"
   },
   {
@@ -5834,7 +5810,7 @@
   {
     "term": "Reset %1?",
     "context": "Reset %1?",
-    "reference": "Modules/LibraryHomePage.qml:229, Modules/PageEditor.qml:115, Modules/Settings/PagesSettings.qml:87, Modules/Settings/PagesSettings.qml:549, Modules/Settings/SurfaceEditor.qml:311",
+    "reference": "Modules/LibraryHomePage.qml:229, Modules/PageEditor.qml:115, Modules/Settings/PagesSettings.qml:87, Modules/Settings/PagesSettings.qml:549, Modules/Settings/SurfaceEditor.qml:307",
     "comment": "reset a library page confirmation title, %1 is the library | reset one now-playing surface confirmation title, %1 is the surface | settings pages: reset confirmation title, %1 is the page"
   },
   {
@@ -5852,7 +5828,7 @@
   {
     "term": "Reset all now playing",
     "context": "Reset all now playing",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:148",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:147",
     "comment": "now playing settings action"
   },
   {
@@ -5882,7 +5858,7 @@
   {
     "term": "Reset now playing?",
     "context": "Reset now playing?",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:161",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:160",
     "comment": "reset now playing confirmation title"
   },
   {
@@ -5894,7 +5870,7 @@
   {
     "term": "Resets its elements.",
     "context": "Resets its elements.",
-    "reference": "Modules/Settings/SurfaceEditor.qml:312",
+    "reference": "Modules/Settings/SurfaceEditor.qml:308",
     "comment": "reset a now-playing surface confirmation"
   },
   {
@@ -5906,13 +5882,13 @@
   {
     "term": "Resets the player and both full views.",
     "context": "Resets the player and both full views.",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:150, Modules/Settings/NowPlayingSettings.qml:162",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:149, Modules/Settings/NowPlayingSettings.qml:161",
     "comment": "reset now playing confirmation"
   },
   {
     "term": "Resize column",
     "context": "Resize column",
-    "reference": "Modules/TrackList.qml:315",
+    "reference": "Modules/TrackList.qml:325",
     "comment": "track list column border handle"
   },
   {
@@ -5930,13 +5906,13 @@
   {
     "term": "Right",
     "context": "Right",
-    "reference": "Common/UiConfig.qml:1251",
+    "reference": "Common/UiConfig.qml:1244",
     "comment": "now playing zone"
   },
   {
     "term": "Right-click menu",
     "context": "Right-click menu",
-    "reference": "Common/UiConfig.qml:1283",
+    "reference": "Common/UiConfig.qml:1276",
     "comment": "row actions zone"
   },
   {
@@ -5960,7 +5936,7 @@
   {
     "term": "Rounded",
     "context": "Rounded",
-    "reference": "Common/UiConfig.qml:1296",
+    "reference": "Common/UiConfig.qml:1289",
     "comment": "artwork shape option"
   },
   {
@@ -6134,7 +6110,7 @@
   {
     "term": "Search",
     "context": "Search",
-    "reference": "Common/UiConfig.qml:934, Modules/MainWindow.qml:408, Modules/Settings/OfflineItemPicker.qml:54, Modules/Settings/SaveRuleDialog.qml:165",
+    "reference": "Common/UiConfig.qml:934, Modules/MainWindow.qml:407, Modules/Settings/OfflineItemPicker.qml:54, Modules/Settings/SaveRuleDialog.qml:165",
     "comment": "header button | navigation destination | offline rule picker search field"
   },
   {
@@ -6152,7 +6128,7 @@
   {
     "term": "Search albums, artists and tracks",
     "context": "Search albums, artists and tracks",
-    "reference": "Modules/CatalogSearchPage.qml:168, Modules/MainWindow.qml:407, Modules/SearchBox.qml:10, Modules/SearchPage.qml:511",
+    "reference": "Modules/CatalogSearchPage.qml:168, Modules/MainWindow.qml:406, Modules/SearchBox.qml:10, Modules/SearchPage.qml:511",
     "comment": "search field placeholder"
   },
   {
@@ -6170,7 +6146,7 @@
   {
     "term": "Search everything",
     "context": "Search everything",
-    "reference": "Common/UiConfig.qml:1633",
+    "reference": "Common/UiConfig.qml:1618",
     "comment": "keyboard shortcut name"
   },
   {
@@ -6230,7 +6206,7 @@
   {
     "term": "Search this page",
     "context": "Search this page",
-    "reference": "Common/UiConfig.qml:1633",
+    "reference": "Common/UiConfig.qml:1618",
     "comment": "keyboard shortcut name"
   },
   {
@@ -6266,13 +6242,13 @@
   {
     "term": "Seekbar",
     "context": "Seekbar",
-    "reference": "Common/UiConfig.qml:1374",
+    "reference": "Common/UiConfig.qml:1363",
     "comment": "bar setting"
   },
   {
     "term": "Seekbar row",
     "context": "Seekbar row",
-    "reference": "Common/UiConfig.qml:1259",
+    "reference": "Common/UiConfig.qml:1252",
     "comment": "now playing zone"
   },
   {
@@ -6350,7 +6326,7 @@
   {
     "term": "Server status",
     "context": "Server status",
-    "reference": "Common/UiConfig.qml:1533",
+    "reference": "Common/UiConfig.qml:1518",
     "comment": "row element: the cloud icon of a track from a server"
   },
   {
@@ -6380,7 +6356,7 @@
   {
     "term": "Settings",
     "context": "Settings",
-    "reference": "Common/UiConfig.qml:990, Modules/MainWindow.qml:513, Modules/MainWindow.qml:681, Modules/SearchPage.qml:157, Modules/Settings/GeneralSettings.qml:297, Modules/Settings/SettingsWindow.qml:441, Modules/Settings/SettingsWindow.qml:523, Modules/Setup/InterfacePreview.qml:286",
+    "reference": "Common/UiConfig.qml:990, Modules/MainWindow.qml:512, Modules/MainWindow.qml:694, Modules/SearchPage.qml:157, Modules/Settings/GeneralSettings.qml:297, Modules/Settings/SettingsWindow.qml:441, Modules/Settings/SettingsWindow.qml:523, Modules/Setup/InterfacePreview.qml:286",
     "comment": "fixed keyboard shortcut | the settings window"
   },
   {
@@ -6404,7 +6380,7 @@
   {
     "term": "Shelves",
     "context": "Shelves",
-    "reference": "Common/UiConfig.qml:1275",
+    "reference": "Common/UiConfig.qml:1268",
     "comment": "home zone"
   },
   {
@@ -6434,7 +6410,7 @@
   {
     "term": "Show in folder",
     "context": "Show in folder",
-    "reference": "Common/UiConfig.qml:1509",
+    "reference": "Common/UiConfig.qml:1494",
     "comment": "track menu action that selects the file in the file manager"
   },
   {
@@ -6446,7 +6422,7 @@
   {
     "term": "Show labels",
     "context": "Show labels",
-    "reference": "Modules/MainWindow.qml:587",
+    "reference": "Modules/MainWindow.qml:600",
     "comment": "rail menu button"
   },
   {
@@ -6478,12 +6454,6 @@
     "context": "Showing %1 of %2 matches",
     "reference": "Modules/Settings/OfflineItemPicker.qml:111, Modules/Settings/SaveRuleDialog.qml:209",
     "comment": "offline rule picker overflow"
-  },
-  {
-    "term": "Shown as the floating player's side panel button",
-    "context": "Shown as the floating player's side panel button",
-    "reference": "Modules/Settings/SurfaceEditor.qml:81",
-    "comment": "note under the lyrics or queue element of the player"
   },
   {
     "term": "Shown when the header has no search field",
@@ -6530,13 +6500,13 @@
   {
     "term": "Shows the progress in the floating player",
     "context": "Shows the progress in the floating player",
-    "reference": "Modules/Settings/SurfaceEditor.qml:83",
+    "reference": "Modules/Settings/SurfaceEditor.qml:79",
     "comment": "note under the seekbar element of the player"
   },
   {
     "term": "Shuffle",
     "context": "Shuffle",
-    "reference": "Common/UiConfig.qml:1362, Common/UiConfig.qml:1485, Modules/ArtistSongsPage.qml:186, Modules/ContinueCard.qml:255, Modules/PlayButtons.qml:47, Modules/ShelfHeader.qml:226",
+    "reference": "Common/UiConfig.qml:1351, Common/UiConfig.qml:1470, Modules/ArtistSongsPage.qml:186, Modules/ContinueCard.qml:255, Modules/PlayButtons.qml:47, Modules/ShelfHeader.qml:226",
     "comment": "button or mode that plays in random order"
   },
   {
@@ -6562,12 +6532,6 @@
     "context": "Side by side needs a wider window.",
     "reference": "Modules/PageEditor.qml:381",
     "comment": "page edit mode: why the cover still stands above the tracks"
-  },
-  {
-    "term": "Side panel",
-    "context": "Side panel",
-    "reference": "Common/UiConfig.qml:1334",
-    "comment": "the floating player's button for the queue and lyrics beside the pages"
   },
   {
     "term": "Sign in",
@@ -6728,25 +6692,25 @@
   {
     "term": "Sleep after this track",
     "context": "Sleep after this track",
-    "reference": "Modules/NowPlayingElement.qml:889",
+    "reference": "Modules/NowPlayingElement.qml:867",
     "comment": "sleep timer button tooltip"
   },
   {
     "term": "Sleep in %1",
     "context": "Sleep in %1",
-    "reference": "Modules/NowPlayingElement.qml:885",
+    "reference": "Modules/NowPlayingElement.qml:863",
     "comment": "sleep timer button tooltip, %1 is the remaining time"
   },
   {
     "term": "Sleep timer",
     "context": "Sleep timer",
-    "reference": "Common/UiConfig.qml:1386, Modules/SleepTimerDialog.qml:23",
+    "reference": "Common/UiConfig.qml:1375, Modules/SleepTimerDialog.qml:23",
     "comment": "now playing button"
   },
   {
     "term": "Small",
     "context": "Small",
-    "reference": "Common/UiConfig.qml:1306, Modules/PageEditor.qml:171, Modules/PageEditor.qml:408, Modules/Settings/LyricsSettings.qml:60",
+    "reference": "Common/UiConfig.qml:1299, Modules/PageEditor.qml:171, Modules/PageEditor.qml:408, Modules/Settings/LyricsSettings.qml:60",
     "comment": "size option"
   },
   {
@@ -6812,7 +6776,7 @@
   {
     "term": "Spacer",
     "context": "Spacer",
-    "reference": "Common/UiConfig.qml:1398",
+    "reference": "Common/UiConfig.qml:1387",
     "comment": "layout element: empty space"
   },
   {
@@ -6836,7 +6800,7 @@
   {
     "term": "Square",
     "context": "Square",
-    "reference": "Common/UiConfig.qml:1298",
+    "reference": "Common/UiConfig.qml:1291",
     "comment": "artwork shape option"
   },
   {
@@ -6890,7 +6854,7 @@
   {
     "term": "Stop after this track",
     "context": "Stop after this track",
-    "reference": "Common/UiConfig.qml:1491",
+    "reference": "Common/UiConfig.qml:1476",
     "comment": "queue row action"
   },
   {
@@ -6908,7 +6872,7 @@
   {
     "term": "Stops after %1",
     "context": "Stops after %1",
-    "reference": "Modules/NowPlayingElement.qml:887, Modules/SleepTimerDialog.qml:31",
+    "reference": "Modules/NowPlayingElement.qml:865, Modules/SleepTimerDialog.qml:31",
     "comment": "sleep timer status, %1 is a track title"
   },
   {
@@ -6938,7 +6902,7 @@
   {
     "term": "Style",
     "context": "Style",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:98, Modules/Setup/AppearanceStep.qml:45",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:97, Modules/Setup/AppearanceStep.qml:45",
     "comment": "navigation settings section | now playing setting"
   },
   {
@@ -7076,7 +7040,7 @@
   {
     "term": "Text",
     "context": "Text",
-    "reference": "Common/UiConfig.qml:1344",
+    "reference": "Common/UiConfig.qml:1335",
     "comment": "now playing element: a line built from track fields"
   },
   {
@@ -7178,7 +7142,7 @@
   {
     "term": "The file is too large",
     "context": "The file is too large",
-    "reference": "Common/UiConfig.qml:1239, Modules/Settings/AppearanceSettings.qml:273",
+    "reference": "Common/UiConfig.qml:1232, Modules/Settings/AppearanceSettings.qml:273",
     "comment": "why a layout file can't be imported | why a theme file can't be imported"
   },
   {
@@ -7364,7 +7328,7 @@
   {
     "term": "Title",
     "context": "Title",
-    "reference": "Common/UiConfig.qml:399, Common/UiConfig.qml:1265, Common/UiConfig.qml:1338, Modules/DetailsDialog.qml:69",
+    "reference": "Common/UiConfig.qml:399, Common/UiConfig.qml:1258, Common/UiConfig.qml:1329, Modules/DetailsDialog.qml:69",
     "comment": "now playing zone | track list column"
   },
   {
@@ -7406,7 +7370,7 @@
   {
     "term": "Top row",
     "context": "Top row",
-    "reference": "Common/UiConfig.qml:1261",
+    "reference": "Common/UiConfig.qml:1254",
     "comment": "now playing zone"
   },
   {
@@ -7430,7 +7394,7 @@
   {
     "term": "Track actions",
     "context": "Track actions",
-    "reference": "Modules/Settings/SurfaceEditor.qml:204",
+    "reference": "Modules/Settings/SurfaceEditor.qml:200",
     "comment": "element picker group"
   },
   {
@@ -7454,7 +7418,7 @@
   {
     "term": "Track info",
     "context": "Track info",
-    "reference": "Modules/Settings/SurfaceEditor.qml:204",
+    "reference": "Modules/Settings/SurfaceEditor.qml:200",
     "comment": "element picker group"
   },
   {
@@ -7484,7 +7448,7 @@
   {
     "term": "Transport row",
     "context": "Transport row",
-    "reference": "Common/UiConfig.qml:1253",
+    "reference": "Common/UiConfig.qml:1246",
     "comment": "now playing zone"
   },
   {
@@ -7508,7 +7472,7 @@
   {
     "term": "Trying again…",
     "context": "Trying again…",
-    "reference": "Modules/MainWindow.qml:1414",
+    "reference": "Modules/MainWindow.qml:1402",
     "comment": "main window state when the daemon is unreachable"
   },
   {
@@ -7682,7 +7646,7 @@
   {
     "term": "Volume",
     "context": "Volume",
-    "reference": "Common/UiConfig.qml:1378, Modules/MediaVolumeSlider.qml:14, Modules/NowPlayingElement.qml:558, Modules/NowPlayingElement.qml:596, Modules/Settings/DevicesSettings.qml:92, Modules/Settings/PlaybackSettings.qml:66, Modules/Setup/PlaybackStep.qml:17, Modules/VolumePanel.qml:61",
+    "reference": "Common/UiConfig.qml:1367, Modules/MediaVolumeSlider.qml:14, Modules/NowPlayingElement.qml:544, Modules/NowPlayingElement.qml:582, Modules/Settings/DevicesSettings.qml:92, Modules/Settings/PlaybackSettings.qml:66, Modules/Setup/PlaybackStep.qml:17, Modules/VolumePanel.qml:61",
     "comment": "audio volume: settings section, slider"
   },
   {
@@ -7922,7 +7886,7 @@
   {
     "term": "⋮ menu",
     "context": "⋮ menu",
-    "reference": "Common/UiConfig.qml:1281",
+    "reference": "Common/UiConfig.qml:1274",
     "comment": "row actions zone"
   }
 ]

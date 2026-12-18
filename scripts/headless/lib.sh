@@ -69,7 +69,7 @@
 #   rclick X Y       move and right click
 #   ask timed ACTION ARG, then ask timedStop: the ms to the first frame and between frames while ACTION runs; besides
 #                    go, open, back and expand: forward, next, prev, queueAdd N, queueRemove I, queueMove "FROM TO",
-#                    pane lyrics|queue, libraryTab NAME, railLabels, dock, prompt TITLE (run.sh lists them)
+#                    pane lyrics|queue, libraryTab NAME, railLabels, prompt TITLE (run.sh lists them)
 #   ui timedFrom main|settings  records like timed without acting: the scenario clicks or types, then ask timedStop;
 #                    ask sinceFrame (ms since its last frame) and ask timedLayouts ("page view columns": how often each changed) go with it
 #   ui act ACTION ARG  one of timed's newer actions, untimed: ui act next "", ui act pane queue

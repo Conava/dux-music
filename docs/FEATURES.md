@@ -78,8 +78,9 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 
 ## Look and layout
 
-- Now-playing player, side panel and full view in Bento or Material design, with arrangeable elements, also in lines above and below the seekbar. One Style covers all of them.
-- Player look in Settings > Now playing: Floating (the default), Card or Attached. Floating is one round pill at the bottom that fills up as the track plays, with the cover at its start. It shows the elements set for the player except the elapsed time and the length. The ⋮ stands right behind the title and its heart. The row has the extra buttons, shuffle, previous, a larger play and next, and extras move into ⋮ when it runs short. One Side panel button stands for the lyrics and queue buttons and ends the pill, set apart from the rest: it opens the panel on the view last shown there and closes it again. A click outside its buttons opens the full view. Card and Attached can move to the side panel, which follows the player and has no settings of its own.
+- Now-playing player and full view in Bento or Material design, with arrangeable elements, also in lines above and below the seekbar. One Style covers both.
+- Player look in Settings > Now playing: Floating (the default), Card or Attached. Floating is one round pill at the bottom that fills up as the track plays. Its row is fixed: the cover, the title with its heart, then ⋮, shuffle, previous, a larger play and next at the end. When the title runs short, shuffle and then the heart move into ⋮. The ⋮ also holds repeat, go to artist and album, add to playlist, the sleep timer, playback speed, the device and details. A click outside its buttons opens the full view. Lyrics and queue beside the pages are cards, or attached with the Attached look.
+- The window header's lyrics and queue button opens the panel on the view last shown there and closes it again. Without title bars, the floating player's ⋮ has the entry instead.
 - Elements can sit Across the top of the bar, and the play button can Show label.
 - The full view can show a Blurred cover background. Its card has Lyrics and queue tabs and opens with the last used pane, and with title bars on it keeps the window's top bar.
 - A customizable Home and track lists, and custom pages with their own rules, columns, limit, random order, grouping and icon.

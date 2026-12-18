@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Common/Overflow.js"), "utf8").replace(".pragma library", "");
-const O = new Function(source + "; return { overflow, least, yieldsHeight, floatingDropOrder };")();
+const O = new Function(source + "; return { overflow, least, yieldsHeight };")();
 
 const row = (...specs) => specs.map((s, i) => {
     const [type, placement] = s.split(":");
@@ -15,9 +15,9 @@ const row = (...specs) => specs.map((s, i) => {
 const cases = [
     ["fits: nothing moves", row("lyrics", "queue", "volume"), 36, []],
     ["no limit", row("lyrics", "queue", "volume"), -1, []],
-    ["least important first, room for the button", row("lyrics", "queue", "dock", "volume"), 36, ["dock2", "lyrics0"]],
-    ["keep never moves", row("dock:keep", "lyrics", "queue", "volume"), 36, ["lyrics1", "queue2"]],
-    ["kept items go last when keepMoves", row("dock:keep", "lyrics", "queue", "volume"), 12, ["lyrics1", "queue2", "volume3", "dock0"], true],
+    ["least important first, room for the button", row("lyrics", "queue", "details", "volume"), 36, ["details2", "lyrics0"]],
+    ["keep never moves", row("details:keep", "lyrics", "queue", "volume"), 36, ["lyrics1", "queue2"]],
+    ["kept items go last when keepMoves", row("details:keep", "lyrics", "queue", "volume"), 12, ["lyrics1", "queue2", "volume3", "details0"], true],
     ["always in the menu even with room", row("lyrics:overflow", "volume"), 100, ["lyrics0"]],
     ["the later duplicate goes first", row("lyrics", "lyrics", "volume", "volume"), 36, ["lyrics1", "lyrics0"]],
     ["track info and play never move", row("title", "playPause", "cover", "elapsed"), 10, []],
@@ -66,18 +66,5 @@ const heightCases = [
 ];
 for (const [lyricOnly, other, lower, want] of heightCases)
     assert.strictEqual(O.yieldsHeight(lyricOnly, other, lower), want, [lyricOnly, other, lower].join(" "));
-
-// The floating player's order: shuffle and repeat first, lyrics last of the buttons, then the heart, previous, next
-{
-    const all = row("shuffle", "previous", "playPause", "next", "repeat", "favorite", "details", "speed", "device", "addToPlaylist", "volume", "queue", "lyrics");
-    const order = room => O.overflow(all, room, 10, 2, true, O.floatingDropOrder).map(k => k.replace(/\d+$/, ""));
-    assert.deepStrictEqual(order(200), ["shuffle", "repeat", "details", "speed", "device", "addToPlaylist", "volume", "queue"].filter(t => order(200).indexOf(t) >= 0));
-    const steps = [[100, ["shuffle", "repeat"]], [60, ["shuffle", "repeat", "details", "speed", "device", "addToPlaylist"]]];
-    for (const [room, first] of steps)
-        assert.deepStrictEqual(order(room).slice(0, first.length), first, "room " + room);
-    assert.ok(order(10).indexOf("playPause") < 0, "play never moves");
-    assert.ok(order(10).indexOf("lyrics") < order(10).indexOf("favorite") && order(10).indexOf("favorite") < order(10).indexOf("previous") && order(10).indexOf("previous") < order(10).indexOf("next"), "lyrics, then the heart, previous, next");
-    assert.ok(order(10).indexOf("queue") < order(10).indexOf("lyrics"), "queue before lyrics");
-}
 
 console.log("overflow ok");

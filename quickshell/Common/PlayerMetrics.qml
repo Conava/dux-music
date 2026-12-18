@@ -154,7 +154,6 @@ Singleton {
     readonly property real accentSubtleAlpha: 0.55
     readonly property real accentRailMix: 0.3
     readonly property real volumePanelWidth: 280
-    readonly property real sidePanelWidth: 340
     readonly property real queueWidth: 380
     // M3 modal side sheet: the page strip left uncovered when the panel overlays a compact window
     readonly property real compactPanelPeek: 56
@@ -293,25 +292,13 @@ Singleton {
     readonly property real floatingFadeHeight: floatingHeight + floatingFadeAbove
     // where along the fade the page color is whole
     readonly property real floatingFadeSolid: 0.78
-    // under this width the heart leaves and the title gets less
-    readonly property real floatingNarrowWidth: 518
-    // what the title block keeps before buttons move into the ⋮ menu
-    readonly property real floatingTitleWidth: 168
-    readonly property real floatingTitleWidthNarrow: 104
-    readonly property real floatingTitleMinWidth: 72
+    // the title's room before shuffle, then the heart, move into the ⋮ menu
+    readonly property real floatingTitleMinWidth: 200
     readonly property real floatingTitleMaxWidth: 320
-    // the empty part kept between the title and the buttons from the narrow width on; the extra buttons give way to it
-    readonly property real floatingFreePart: 112
     // the play button, a little larger than the others
     readonly property real floatingPlayWidth: Theme.buttonHeightM + Theme.spacingL
     readonly property real floatingPlayHeight: Theme.buttonHeightS + Theme.spacingS
-    // the widths from which next, previous, shuffle and the side panel button stay beside play; they leave in the
-    // opposite order as the pill narrows
-    readonly property real floatingNextWidth: 340
-    readonly property real floatingPreviousWidth: 400
-    readonly property real floatingShuffleWidth: 440
-    readonly property real floatingSideWidth: 480
-    // between shuffle and the controls after it, and before the side panel button
+    // between shuffle and previous
     readonly property real floatingGroupGap: Theme.spacingM
     // how much of the accent the filled part takes over the pill's surface
     readonly property real floatingFillMixDark: 0.29

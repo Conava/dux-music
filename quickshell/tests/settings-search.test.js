@@ -78,10 +78,10 @@ const mergeCases = [
         { page: "libraries", title: "Clear downloads", hidden: false, subView: "home" }
     ], ["libraries:Clear downloads:nas", "libraries:Clear downloads:home"]],
     // hidden results sort after shown ones of the same score
-    ["follow", [
-        { page: "appearance", title: "Follow Dux Shell", hidden: true, reason: "Requires Dux Shell." },
-        { page: "nowplaying", pageLabel: "Now playing", title: "Follow the bottom bar", hidden: false, subView: "side" }
-    ], ["nowplaying:Follow the bottom bar:side", "appearance:Follow Dux Shell:hidden Requires Dux Shell."]]
+    ["style", [
+        { page: "appearance", title: "Title style", hidden: true, reason: "Requires Dux Shell." },
+        { page: "nowplaying", pageLabel: "Now playing", title: "Style", hidden: false, subView: "look" }
+    ], ["nowplaying:Style:look", "appearance:Title style:hidden Requires Dux Shell."]]
 ];
 for (const [query, live, expected] of mergeCases)
     assert.deepStrictEqual(S.search(S.merge(index, live), query).map(shown), expected, JSON.stringify(query));

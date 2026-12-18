@@ -15,7 +15,7 @@ Loader {
 
     required property string elementId
     property var options: ({})
-    // "bar" | "side" | "view": where lyrics and the queue open (Router.runElement)
+    // "bar" | "view": where lyrics and the queue open (Router.runElement)
     property string context: "bar"
     property string size: "s"
     // "plain" | "transport" (Bento's tonal buttons) | "m3e" (Material's standard buttons) | "row" (Bento's device
@@ -27,7 +27,7 @@ Loader {
     property real groupWidth: buttonSize
     // overrides size's button height (Bento's transport fills the deck's height)
     property real buttonHeight: 0
-    // track info: "bar" | "side" | "bento" | "m3e"
+    // track info: "bar" | "bento" | "m3e"
     property string textLook: "bar"
     property bool centered: false
     // a lyric line without a synced line shows the title and artist
@@ -113,7 +113,7 @@ Loader {
         case "libraryBadge":
             return badge;
         case "playingFrom":
-            return textLook === "bento" || textLook === "side" ? playingFromChip : playingFromText;
+            return textLook === "bento" ? playingFromChip : playingFromText;
         case "castTarget":
             return castTarget;
         case "spacer":
@@ -234,8 +234,6 @@ Loader {
                 width: titleBox.hasHeart ? Math.min(parent.width - titleBox.heartSpace, titleBox.textWidth) : parent.width
                 sourceComponent: {
                     switch (root.textLook) {
-                    case "side":
-                        return sideTitle;
                     case "bento":
                         return bentoTitle;
                     case "m3e":
@@ -276,18 +274,6 @@ Loader {
             }
 
             Component {
-                id: sideTitle
-                MediaTitle {
-                    expressive: root.options.face !== "display"
-                    fullPixelSize: Theme.fontSizeXXLarge
-                    minimumPixelSize: Theme.fontSizeXLarge
-                    text: root.track?.title ?? ""
-                    horizontalAlignment: root.centered ? Text.AlignHCenter : Text.AlignLeft
-                    active: PlayerService.playing
-                }
-            }
-
-            Component {
                 id: bentoTitle
                 MediaTitle {
                     expressive: root.options.face !== "display"
@@ -305,8 +291,8 @@ Loader {
                     readonly property real fullTextWidth: oneLine.implicitWidth
                     text: root.track?.title ?? ""
                     color: ArtColors.text
-                    font.pixelSize: root.context === "side" ? Theme.fontSizeXLarge : Theme.fontSizeXXLarge
-                    font.weight: root.context === "side" ? Theme.fontWeightMedium : Font.Normal
+                    font.pixelSize: Theme.fontSizeXXLarge
+                    font.weight: Font.Normal
                     elide: Text.ElideRight
                     wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                     maximumLineCount: 2
@@ -832,25 +818,19 @@ Loader {
                 switch (id_) {
                 case "repeat":
                     return PlayerService.repeat === "one" ? "repeat_one" : "repeat";
-                case "dock":
-                    return Router.dockMode === "side" ? "bottom_panel_open" : "right_panel_open";
-                case "sidePanel":
-                    return (I18n.isRtl ? "left_panel_" : "right_panel_") + (Router.panel !== "" ? "close" : "open");
                 }
                 return UiConfig.elementIcon(id_);
             }
-            checkable: ["shuffle", "repeat", "lyrics", "queue", "sleep", "speed", "sidePanel"].indexOf(id_) >= 0
+            checkable: ["shuffle", "repeat", "lyrics", "queue", "sleep", "speed"].indexOf(id_) >= 0
             checked: {
                 switch (id_) {
                 case "shuffle":
                     return PlayerService.shuffle;
                 case "repeat":
                     return PlayerService.repeat !== "off";
-                case "sidePanel":
-                    return Router.panel !== "";
                 case "lyrics":
                 case "queue":
-                    return root.context === "bar" ? Router.panel === id_ : root.context === "side" ? Router.sideTab === id_ : Router.viewPane === id_;
+                    return root.context === "bar" ? Router.panel === id_ : Router.viewPane === id_;
                 case "sleep":
                     return PlayerService.sleepMode !== "off";
                 case "speed":
@@ -875,8 +855,6 @@ Loader {
                 switch (id_) {
                 case "repeat":
                     return Phrases.repeatState(PlayerService.repeat);
-                case "dock":
-                    return Router.dockMode === "side" ? I18n.tr("Move to bottom bar", "button moving now playing out of the sidebar") : I18n.tr("Move to sidebar", "button moving now playing from the bottom bar into the sidebar");
                 }
                 return UiConfig.elementLabel(id_);
             }

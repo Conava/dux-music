@@ -60,20 +60,10 @@ Singleton {
     property alias shortcuts: settingsAdapter.shortcuts
     // colors from the current album art override the palette: in now playing, or in the whole app
     property alias artColorMode: settingsAdapter.artColorMode
-    // ui-state.json: the full view's last pane ("lyrics" | "queue" | "") and the side panel's last tab
+    // ui-state.json: the full view's last pane ("lyrics" | "queue" | "")
     property alias lastPane: stateAdapter.lastPane
-    property alias sideTab: stateAdapter.sideTab
-    // "" (never chosen) | "queue" | "lyrics": the view the floating player's side panel button opens
+    // "" (never chosen) | "queue" | "lyrics": the view the side panel toggle opens
     property alias panelView: stateAdapter.panelView
-    // "" (never chosen) | "bar" | "side": where the now playing view docks
-    property alias dock: stateAdapter.dock
-    // the chosen dock, else the one an older layout's start entry named
-    readonly property string savedDock: {
-        if (dock === "bar" || dock === "side")
-            return dock;
-        const np = layout?.nowPlaying;
-        return np && np.start === "side" ? "side" : "bar";
-    }
     // the Statistics page's range in days: 7 | 14 | 30
     property alias statsDays: stateAdapter.statsDays
     // the wide rail as it was left: expanded, with labels beside the icons, or narrow
@@ -220,13 +210,12 @@ Singleton {
         return JSON.stringify(Object.assign({}, extra, props), null, 4);
     }
 
-    // A layout from before the player looks were merged gets the new ones. It needs the saved place from the state
-    // file, so it runs when both files have been read; the layout's mark keeps it to once.
+    // A layout from an older version gets this version's player looks; the layout's mark keeps it to once
     function migrateLooks() {
-        if (!settingsFile._loaded || !stateFile._loaded)
+        if (!settingsFile._loaded)
             return;
         const stored = JSON.parse(JSON.stringify(root.layout ?? {}));
-        const next = Layouts.migrateLooks(stored, root.savedDock);
+        const next = Layouts.migrateLooks(stored);
         if (next !== stored)
             root.layout = next;
     }
@@ -378,14 +367,12 @@ Singleton {
             _loaded = true;
             root._clearOldTab();
             root._applyRail();
-            root.migrateLooks();
         }
         // without a file the mark waits for the first write
         onLoadFailed: {
             root._clearOldTab();
             _loaded = true;
             root._applyRail();
-            root.migrateLooks();
         }
         onSaveFailed: error => console.warn("window state couldn't be saved:", FileViewError.toString(error))
         onAdapterUpdated: {
@@ -396,9 +383,10 @@ Singleton {
         JsonAdapter {
             id: stateAdapter
             property string lastPane: ""
+            // no longer read; declared so a rewrite keeps them for an older version
             property string sideTab: "cover"
-            property string panelView: ""
             property string dock: ""
+            property string panelView: ""
             property int statsDays: 7
             property bool autoRailLabels: false
             property string libraryTab: ""

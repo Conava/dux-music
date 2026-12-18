@@ -1,4 +1,4 @@
-# Press and hold the play button in the bar, the docked side panel and the full view: every transport button keeps its
+# Press and hold the play button in the floating player, the bar and the full view: every transport button keeps its
 # layout x, y, width and height through the press, the hold and after the release, so no neighbour ever moves.
 failed=0
 fact() { echo "$*" >>"$W/out/facts.txt"; }
@@ -51,11 +51,6 @@ press floating
 ui playerLook card
 settle 1
 press bar
-ui element dock bar
-settle 1.5
-press side
-ui element dock bar
-settle 1
 expand true
 settle 1.5
 press full

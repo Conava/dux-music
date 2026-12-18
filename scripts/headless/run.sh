@@ -165,8 +165,6 @@ cat >>"$W/tree/shell.qml" <<'Q'
             case "pane":
                 if (Router.nowPlayingOpen)
                     Router.viewPane = arg;
-                else if (Router.dockMode === "side")
-                    Router.setSideTab(arg);
                 else
                     Router.panel = arg;
                 return true;
@@ -175,9 +173,6 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 return true;
             case "railLabels":
                 windowLoader.item.toggleRailLabels();
-                return true;
-            case "dock":
-                Router.runElement("dock", "bar");
                 return true;
             case "prompt":
                 Router.prompt(arg, "", arg, () => {});
@@ -482,13 +477,6 @@ cat >>"$W/tree/shell.qml" <<'Q'
             const stack = frameProbe.showing(frameProbe.window().contentItem).find(i => i.textExtent !== undefined && i.items.some(t => t.type === "title"));
             const at = stack.mapToItem(null, 0, 0);
             return [at.x, at.y, stack.width, stack.height, stack.textExtent].map(Math.round).join(" ");
-        }
-        // the side panel's cover in window coordinates, then the panel's left edge: x y width height left
-        function coverRect(): string {
-            const host = frameProbe.parts().host;
-            const cover = frameProbe.showing(host).find(i => i.morphSpring !== undefined);
-            const at = cover.mapToItem(null, 0, 0);
-            return [at.x, at.y, cover.width, cover.height, host.mapToItem(null, 0, 0).x].map(Math.round).join(" ");
         }
         function viewOpen(): bool {
             return Router.nowPlayingOpen;
@@ -962,9 +950,9 @@ cat >>"$W/tree/shell.qml" <<'Q'
         // build that blocks the window shows as a long wait before the first frame. ACTION: go PAGE | open "PAGE ID" |
         // back | expand true|false count up to the last frame in which a moving part moved; act's actions (forward,
         // next, prev, queueAdd N, queueRemove I, queueMove "FROM TO", pane lyrics|queue, libraryTab NAME, railLabels,
-        // dock, prompt TITLE) count every frame of the window and its menus. queueAdd puts the first N tracks after
-        // the current one; pane shows that pane in the full view when it is open, else in the docked side panel or
-        // the panel beside the page; prompt opens a text prompt dialog
+        // prompt TITLE) count every frame of the window and its menus. queueAdd puts the first N tracks after
+        // the current one; pane shows that pane in the full view when it is open, else in the panel beside the
+        // page; prompt opens a text prompt dialog
         function timed(action: string, arg: string): void {
             if (["go", "open", "back", "expand"].indexOf(action) < 0) {
                 frameProbe.every = true;
@@ -1420,10 +1408,6 @@ cat >>"$W/tree/shell.qml" <<'Q'
         // the app setting `name` as JSON
         function prefValue(name: string): string {
             return JSON.stringify(SettingsData[name]);
-        }
-        // "side" or "bar": where Now playing docks, and whether the main window shows the side panel
-        function dockState(): string {
-            return Router.dockMode + " " + windowLoader.item.sidePanel;
         }
         // the notices this window showed, one per line
         function notices(): string {

@@ -1,5 +1,5 @@
 # headless-alone: measures frame gaps and click timing, which a loaded machine fails; takes every session slot
-# Full view, bar and side panel motion: frame gaps while they move, every frame's positions and mid-motion stills, what
+# Full view, bar and lyrics and queue panel motion: frame gaps while they move, every frame's positions and mid-motion stills, what
 # a click on the bar opens, a track that disappears, reduce motion and the layout modes. GAP_MAX (default 80 ms) is the
 # longest gap allowed inside a move; the worst gap of every leg goes to facts.txt. The page text switches to grayscale
 # antialiasing after the first open and close of the full view, so a cycle runs before any shot is compared.
@@ -170,12 +170,6 @@ done
 look dark bento
 leg panel-open element queue bar
 leg panel-close element queue bar
-ui element dock bar
-settle 1
-leg dock-open expand true
-leg dock-close expand false
-ui element dock bar
-settle 1
 
 # 2. mid-motion stills, paused, slow
 dp pause >/dev/null
@@ -213,18 +207,8 @@ crop page-end end-panel 130 200 400 500
 same page-end page-mid "the page keeps its layout while the panel slides"
 ui element queue bar
 settle 3
-ui element dock bar
-settle 3
-# the docked panel stays where it is while the view moves, and the morph starts from its rectangle
 ui animationDuration 1000
 settle 0.5 150
-tracking
-ui expand true
-settle 2.5
-ui expand false
-settle 2.5
-tracked morph-side
-settled morph-side host
 # starts NAME X Y W H: the first frame showing the card has it where the morph from that rectangle to the full size
 # is at that frame's progress, whatever the layout direction. Qt advances animations one vsync per frame and the first
 # frames after idle can render back to back, so how far along the first frame is says nothing about the source.
@@ -235,11 +219,6 @@ r = x['remaining']
 d = max(abs(x['cardX'] - ($2) * r), abs(x['cardY'] - ($3) * r), abs(x['cardW'] - x['fullW'] - (($4) - x['fullW']) * r), abs(x['cardH'] - x['fullH'] - (($5) - x['fullH']) * r))
 d <= 12 or print(d, 'px off', x)" "the morph starts on its source"
 }
-starts morph-side "x['hostX']" "x['hostY']" "x['host']" "x['hostH']"
-always morph-side "x['view'] == 0 or x['pages'] == 0" "the view never shows over the pages"
-judge morph-side "s[-1]['card'] and print('still shown')" "the card is gone at rest"
-ui element dock bar
-settle 1.5
 tracking
 ui expand true
 settle 2.5
@@ -276,88 +255,10 @@ done
 ui expand false
 settle 2.5
 
-# 2b. the bar and the side panel, both moving, at a slow enough pace to see a jump
 ui animationDuration 6000
 RATE_MAX=1.8
-together="x['barShows'] and x['bar'] > min(y['bar'] for y in s) + 2 and 0 < x['host'] < 300"
-sleep 0.5
-tracking
-ui element dock bar
-sleep 0.3
-cap slide-in-mid
-sleep 5.5
-tracked slide-in
-sometime slide-in "$together" "bar and panel move together"
-steady slide-in bar 0.7
-steady slide-in host
-settled slide-in page
-
-tracking
-ui element dock bar
-sleep 0.3
-cap slide-out-mid
-sleep 5.5
-tracked slide-out
-sometime slide-out "$together" "bar and panel move together"
-always slide-out "x['host'] == 0 or x['kind'] == 'NowPlayingSide'" "the side panel stays on the way out"
-steady slide-out bar 0.7
-steady slide-out host
-settled slide-out page
-
-# there and back inside one slide
-tracking
-ui element dock bar
-sleep 0.3
-ui element dock bar
-sleep 0.3
-cap slide-back-mid
-sleep 5.5
-tracked slide-back
-sometime slide-back "$together" "bar and panel move together"
-always slide-back "x['host'] == 0 or x['kind'] == 'NowPlayingSide'" "the panel stays on the way back"
-steady slide-back bar 0.7
-steady slide-back host
-
-# with the queue open the host stays and only its content and width change
-element queue bar
-settle 5.5
-tracking
-ui element dock bar
-sleep 0.3
-cap swap-in-mid
-sleep 5.5
-tracked swap-in
-always swap-in "x['host'] > 300" "the host stays open"
-steady swap-in host 0.25
-tracking
-ui element dock bar
-sleep 0.3
-cap swap-out-mid
-sleep 5.5
-tracked swap-out
-always swap-out "x['host'] > 300" "the host stays open"
-steady swap-out host 0.25
-element queue bar
-settle 1
-
-# the docked panel slides out at its own width when the window turns compact, and back in when it widens
 [ "$(ask panel)" = "" ] || fail "compact block: the queue is open on entry"
-ui element dock bar
-settle 6.5
-tracking
-hyprctl dispatch 'hl.dsp.window.resize({x=700,y=1000})' >/dev/null
-sleep 0.5
-cap compact-dock-narrow-mid
-sleep 6
-hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
-settle 6.5
-tracked compact-dock
-judge compact-dock "s[0]['kind'] == 'NowPlayingSide' or print('not docked on entry:', s[0]['kind'])" "docked on entry"
-sometime compact-dock "x['host'] > 100" "the docked panel shows"
-always compact-dock "x['host'] <= 340" "the docked panel never grows past its width"
-steady compact-dock host
-# the queue covering a compact window settles beside the page as it widens, docked or not; the content keeps up with
-# the host (a docked swap may leave a few pixels while its width changes)
+# the queue covering a compact window settles beside the page as it widens; the content keeps up with the host
 filled="x['host'] <= x['panelW'] + 12"
 hyprctl dispatch 'hl.dsp.window.resize({x=740,y=1000})' >/dev/null
 settle 6.5
@@ -369,14 +270,13 @@ settled compact-open panelW 2
 tracking
 hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
 sleep 0.5
-cap compact-queue-dock-widen-mid
+cap compact-queue-wide-widen-mid
 sleep 6
-tracked compact-queue-dock
+tracked compact-queue-wide
 widened="x['fullW'] == 1600 and x['host'] > 500"
-sometime compact-queue-dock "$widened" "the queue starts from its overlay width"
-always compact-queue-dock "$filled" "the content fills the host"
-steady compact-queue-dock host
-ui element dock bar
+sometime compact-queue-wide "$widened" "the queue starts from its overlay width"
+always compact-queue-wide "$filled" "the content fills the host"
+steady compact-queue-wide host
 settle 6.5
 tracking
 hyprctl dispatch 'hl.dsp.window.resize({x=740,y=1000})' >/dev/null
@@ -413,16 +313,7 @@ shot bar-misclick
 opens "a click on the bar's cover" "$((bx + bh / 2))" "$((by + bh / 2))" true
 opens "a click on the bar's title" "$((sx + 12))" "$((sy + sh / 2))" true
 opens "a click beside the bar's title" "$((sx + sw - 4))" "$((sy + sh / 2))" false
-ui element dock bar
-settle 1
-read -r cx cy cw ch hx < <(qs ipc -p "$W/tree" call headless coverRect)
-read -r sx sy sw sh st < <(qs ipc -p "$W/tree" call headless stackRect)
-opens "a click on the side panel's cover" "$((cx + cw / 2))" "$((cy + ch / 2))" true
-opens "a click in the side panel cover's corner, outside its shape" "$((cx + 3))" "$((cy + 3))" false
-opens "a click on the side panel's title" "$((sx + sw / 2))" "$((sy + sh / 2))" true
-opens "a click beside the side panel's title" "$((sx + sw - 4))" "$((sy + sh / 2))" false
-opens "a click on empty side panel space" "$((hx + 4))" "$((cy + ch + 8))" false
-# a double click on the side panel's cover: the second press, 175 ms in, lands where the view's Play will be before it shows
+# a double click on the bar's cover: the second press, 175 ms in, lands where the view's Play will be before it shows
 expand true
 read -r px py pw ph < <(qs ipc -p "$W/tree" call headless namedAll Play | head -1)
 px=$((wx + px + pw / 2)) py=$((wy + py + ph / 2))
@@ -430,14 +321,14 @@ expand false
 ui animationDuration 1000
 settle 0.5 150
 before=$(dp status | head -1 | cut -d: -f1)
-pointer m "$((wx + cx + cw / 2 - 2))" "$((wy + cy + ch / 2))"
+pointer m "$((wx + bx + bh / 2 - 2))" "$((wy + by + bh / 2))"
 sleep 0.1
-pointer m "$((wx + cx + cw / 2))" "$((wy + cy + ch / 2))"
+pointer m "$((wx + bx + bh / 2))" "$((wy + by + bh / 2))"
 sleep 0.3
 pointer "$(printf 'c\ns 160\nm %d %d\ns 15\nc' "$px" "$py")"
 sleep 2
 after=$(dp status | head -1 | cut -d: -f1)
-[ "$(qs ipc -p "$W/tree" call headless viewOpen)" = true ] && fact "ok   a double click on the side panel's cover opens the view" || fail "a double click on the side panel's cover didn't open the view"
+[ "$(qs ipc -p "$W/tree" call headless viewOpen)" = true ] && fact "ok   a double click on the bar's cover opens the view" || fail "a double click on the bar's cover didn't open the view"
 [ "$after" = "$before" ] && fact "ok   the view takes no click before it shows" || fail "the second click of a double click reached the unshown view: $before became $after"
 click "$px" "$py"
 settle 0.8 150
@@ -447,8 +338,6 @@ dp pause >/dev/null
 expand false
 ui animationDuration 250
 settle 0.5 150
-ui element dock bar
-settle 1
 
 # 2d. a click reaches the bar once the view has faded, while the card is still on its way
 ui animationDuration 2000
@@ -465,31 +354,19 @@ ui animationDuration 250
 settle 1
 expand false
 
-# 2e. reduce motion: the bar, the dock and the queue swap land at once
+# 2e. reduce motion: the panel lands at once
 ui reduceMotion true
 settle 0.5 150
 tracking
-ui element dock bar
-settle 1
-ui element dock bar
-settle 1
-tracked rm-dock
 ui element queue bar
 settle 1
-tracking
-ui element dock bar
-settle 1
-ui element dock bar
-settle 1
-tracked rm-swap
 ui element queue bar
 settle 1
+tracked rm-panel
 ui reduceMotion false
 settle 0.5 150
-# two flips each, and the first can land before the first frame
-for f in bar host; do settled rm-dock "$f" 2; done
-settled rm-swap host 2
-always rm-swap "x['panelFade'] == 1" "reduce motion: the swap doesn't fade"
+# two flips, and the first can land before the first frame
+settled rm-panel host 2
 
 # 3. a track that disappears
 dp play "$W/music" >/dev/null
@@ -564,7 +441,7 @@ text=$(qs ipc -p "$W/tree" call headless searchText)
 go tracks
 
 # 6. layout modes: the pages are the same before and after a trip to the full view
-for mode in "dock:element dock bar" "undock:element dock bar" "railLabels:navStyle railLabels" "bar:navStyle bar" "auto:navStyle auto"; do
+for mode in "railLabels:navStyle railLabels" "bar:navStyle bar" "auto:navStyle auto"; do
     name=${mode%%:*}
     ui ${mode#*:}
     settle 1
