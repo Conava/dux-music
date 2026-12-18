@@ -36,7 +36,7 @@ resize() {
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 resize 1600 1000
 go home
-expect "a new layout's Home order" "$(ask homeShelves | tr -d '\n')" "search continue favoriteTracks serviceShelf:new-from-artists recentlyAdded serviceShelf:mixes recentlyPlayed mostPlayed serviceShelf:discover playlists randomAlbums"
+expect "a new layout's Home order" "$(ask homeShelves | tr -d '\n')" "search continue favoriteTracks recentlyAdded serviceShelf:new-from-artists recentlyPlayed mostPlayed serviceShelf:mixes playlists serviceShelf:discover randomAlbums"
 expect "one album before the scan" "$(shelf randomAlbums | cut -d' ' -f3)" 1
 
 # with no library offering them, the three default service shelves show as one setup card; its X removes all three,

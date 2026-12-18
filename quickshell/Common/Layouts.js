@@ -21,7 +21,7 @@ const keyPattern = /^[A-Za-z-]{1,32}(:.{1,256})?$/;
 
 const placements = ["auto", "keep", "overflow"];
 const styles = ["bento", "m3e"];
-const playerLooks = ["floating", "card", "attached"];
+const playerLooks = ["floating", "card"];
 const backgrounds = ["plain", "blur"];
 
 const groups = dict({
@@ -73,10 +73,10 @@ const barReadOrder = ["across", "left", "controls", "seekAbove", "seek", "seekBe
 const itemCatalog = dict({
     "track": {
         "trailing": ["favorite", "rating", "library", "cloud", "duration", "addToPlaylist", "more"],
-        "menu": ["playNext", "addToQueue", "addToPlaylist", "favorite", "rate", "goToAlbum", "goToArtist", "details", "showInFolder", "keepTrack", "removeFromPlaylist"],
+        "menu": ["playNext", "addToQueue", "addToPlaylist", "favorite", "rate", "goToAlbum", "goToArtist", "details", "showInFolder", "keepTrack", "hide", "removeFromPlaylist"],
         "trailingDefault": ["favorite", "library", "cloud", "duration", "more"],
         "hoverDefault": ["playNext", "addToQueue"],
-        "menuDefault": ["playNext", "addToQueue", "addToPlaylist", "favorite", "rate", "divider", "goToAlbum", "goToArtist", "details", "showInFolder", "keepTrack", "divider", "removeFromPlaylist"]
+        "menuDefault": ["playNext", "addToQueue", "addToPlaylist", "favorite", "rate", "divider", "goToAlbum", "goToArtist", "details", "showInFolder", "keepTrack", "hide", "divider", "removeFromPlaylist"]
     },
     "album": {
         "trailing": ["favorite", "rating", "library", "cloud", "play", "more"],
@@ -686,11 +686,11 @@ function defaultSurface(id) {
     case "home":
         return {
             "zones": {
-                "shelves": [inst("search"), shelf("continue", "continue", "carousel", "m"), shelf("favorites", "favoriteTracks", "list", "m"), serviceShelf("service-new", "new-from-artists"), shelf("added", "recentlyAdded", "list", "s", {
+                "shelves": [inst("search"), shelf("continue", "continue", "carousel", "m"), shelf("favorites", "favoriteTracks", "list", "m"), shelf("added", "recentlyAdded", "list", "s", {
                         "columns": "auto"
-                    }), serviceShelf("service-mixes", "mixes"), shelf("played", "recentlyPlayed", "list", "s", {
+                    }), serviceShelf("service-new", "new-from-artists"), shelf("played", "recentlyPlayed", "list", "s", {
                         "columns": "auto"
-                    }), shelf("mostplayed", "mostPlayed", "ranked", "m"), serviceShelf("service-discover", "discover"), shelf("playlists", "playlists", "carousel", "m"), shelf("random", "randomAlbums", "grid", "m")]
+                    }), shelf("mostplayed", "mostPlayed", "ranked", "m"), serviceShelf("service-mixes", "mixes"), shelf("playlists", "playlists", "carousel", "m"), serviceShelf("service-discover", "discover"), shelf("random", "randomAlbums", "grid", "m")]
             }
         };
     }
@@ -845,9 +845,11 @@ function cleanItem(type, stored) {
 
 function cleanNowPlaying(stored) {
     const given = isObject(stored) ? stored : {};
+    // the removed Attached look is a Card now
+    const look = given.playerLook === "attached" ? "card" : given.playerLook;
     return {
         "style": styles.indexOf(given.style) >= 0 ? given.style : "bento",
-        "playerLook": playerLooks.indexOf(given.playerLook) >= 0 ? given.playerLook : "floating",
+        "playerLook": playerLooks.indexOf(look) >= 0 ? look : "floating",
         "background": backgrounds.indexOf(given.background) >= 0 ? given.background : "plain"
     };
 }

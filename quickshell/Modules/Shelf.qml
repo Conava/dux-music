@@ -5,6 +5,8 @@ import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 import "../Services/Catalog.js" as Catalog
+import "../Services/Hidden.js" as Hidden
+import "../Services/Releases.js" as Releases
 
 // One shelf of Home or a library page: a source of items shown as a carousel row, a grid, a list, a ranked list or a
 // lead tile with two rows of small ones beside it. The title is the link to the full page; "Continue listening" is a
@@ -175,6 +177,43 @@ Column {
                 }));
     }
 
+    // New from followed artists: the followed artists' releases and the service's new releases by artists any library
+    // holds, without the albums already played, kept offline or on a playlist. owned: OnlineCatalogService.owned()
+    function composeReleases(followed, explore, owned) {
+        const names = {};
+        for (const a of PlayerService.query("artists", {
+            "sort": "",
+            "filters": {
+                "library": ""
+            }
+        }))
+            names[Catalog.fold(a.name)] = true;
+        const onPlaylists = [];
+        for (const p of PlayerService.query("playlists", {
+            "sort": ""
+        }))
+            for (const t of PlayerService.playlistTracks(p.id))
+                onPlaylists.push(Releases.albumOfTrack(t));
+        const have = Releases.haveKeys(owned.played.concat(owned.kept.map(Releases.albumOfTrack), onPlaylists), Catalog.fold);
+        return Releases.compose({
+            "followed": entriesOf(followed),
+            "explore": explore && explore.error === undefined ? entriesOf(explore) : [],
+            "names": names,
+            "fold": Catalog.fold,
+            "listened": album => Releases.has(have, album, Catalog.fold),
+            "year": new Date().getFullYear(),
+            "seed": seed,
+            "limit": PlayerMetrics.shelfFetchLimit
+        });
+    }
+
+    // a hidden item leaves a shelf that shows it at once
+    readonly property int hiddenCount: SettingsData.hiddenItems.length
+    onHiddenCountChanged: {
+        if (feedItems.length > 0)
+            feedItems = Hidden.entries(OnlineCatalogService.hidden, feedItems);
+    }
+
     function loadFeed() {
         const library = source.id;
         const wanted = feed;
@@ -206,9 +245,12 @@ Column {
         if (library === "")
             return;
         // the last answer in this session, however old, until the new one is in
+        const releases = wanted === "new-from-artists";
         const known = OnlineCatalogService.knownHomeShelf(library, wanted);
-        if (known) {
-            feedItems = entriesOf(known);
+        const have = releases ? OnlineCatalogService.knownOwned(library) : null;
+        // without what the user has, the last answer would show albums that are about to leave
+        if (known && (!releases || have)) {
+            feedItems = releases ? composeReleases(known, OnlineCatalogService.knownHomeShelf(library, "new-releases"), have) : entriesOf(known);
         } else {
             // empty last time: no room until the answer says otherwise
             feedWaiting = !SettingsData.shelfKnownEmpty(library, wanted);
@@ -220,9 +262,17 @@ Column {
                 root.feedWaiting = false;
                 return;
             }
-            const entries = root.entriesOf(answer);
-            SettingsData.setShelfEmpty(library, wanted, entries.length === 0);
-            root.arrive(entries);
+            const finish = (explore, owned) => {
+                if (root?.serviceLibrary !== library)
+                    return;
+                const entries = releases ? root.composeReleases(answer, explore, owned) : root.entriesOf(answer);
+                SettingsData.setShelfEmpty(library, wanted, entries.length === 0);
+                root.arrive(entries);
+            };
+            if (releases)
+                OnlineCatalogService.homeShelf(library, "new-releases", explore => OnlineCatalogService.owned(library, owned => finish(explore, owned)));
+            else
+                finish(null, null);
         });
     }
 
@@ -653,11 +703,36 @@ Column {
         }
     }
 
-    // Placeholders for a shelf that waits: the shapes of its tiles or rows at their real sizes, in a surface color, with no
-    // text and no motion.
-    component WaitArt: Rectangle {
-        radius: Theme.cornerRadiusL
-        color: Theme.chipSurface
+    // Placeholders for a shelf that waits: the shapes of its tiles or rows at their real sizes, cover and caption lines
+    // in a surface color, pulsing together.
+    component WaitTile: Item {
+        property real artSize: root.tileWidth
+        property bool large: false
+        readonly property real titleSize: large ? Theme.fontSizeLarge : Theme.fontSizeMedium
+        readonly property real infoSize: large ? Theme.fontSizeMedium : Theme.fontSizeSmall
+        readonly property real captionY: PlayerMetrics.tileInset * 2 + artSize
+
+        SkeletonBlock {
+            x: PlayerMetrics.tileInset
+            y: PlayerMetrics.tileInset
+            width: parent.artSize
+            height: width
+            radius: Theme.cornerRadiusL
+        }
+
+        SkeletonBlock {
+            x: PlayerMetrics.tileInset
+            y: parent.captionY + parent.titleSize * 0.2
+            width: parent.artSize * 0.75
+            height: parent.titleSize
+        }
+
+        SkeletonBlock {
+            x: PlayerMetrics.tileInset
+            y: parent.captionY + parent.titleSize * 1.3 + Theme.spacingXXS + parent.infoSize * 0.2
+            width: parent.artSize * 0.5
+            height: parent.infoSize
+        }
     }
 
     Component {
@@ -673,11 +748,8 @@ Column {
                     width: root.tileWidth + PlayerMetrics.tileInset * 2
                     height: carouselList.height
 
-                    WaitArt {
-                        x: PlayerMetrics.tileInset
-                        y: PlayerMetrics.tileInset
-                        width: root.tileWidth
-                        height: width
+                    WaitTile {
+                        artSize: root.tileWidth
                     }
                 }
             }
@@ -694,11 +766,9 @@ Column {
                 width: root.leadWidth
                 height: leadList.height
 
-                WaitArt {
-                    x: PlayerMetrics.tileInset
-                    y: PlayerMetrics.tileInset
-                    width: root.leadWidth - PlayerMetrics.tileInset * 2
-                    height: width
+                WaitTile {
+                    artSize: root.leadWidth - PlayerMetrics.tileInset * 2
+                    large: true
                 }
             }
 
@@ -715,11 +785,8 @@ Column {
                             width: root.smallTileWidth
                             height: root.smallTileWidth + PlayerMetrics.gridCaptionHeight
 
-                            WaitArt {
-                                x: PlayerMetrics.tileInset
-                                y: PlayerMetrics.tileInset
-                                width: PlayerMetrics.tileSizeS
-                                height: width
+                            WaitTile {
+                                artSize: PlayerMetrics.tileSizeS
                             }
                         }
                     }
@@ -739,12 +806,12 @@ Column {
         Repeater {
             model: gridWait.visible ? root.gridRows * flow.columns : 0
 
-            WaitArt {
+            WaitTile {
                 required property int index
-                x: (index % flow.columns) * gridWait.cellWidth + PlayerMetrics.tileInset
-                y: Math.floor(index / flow.columns) * (gridWait.cellWidth + root.captionHeight) + PlayerMetrics.tileInset
-                width: gridWait.cellWidth - PlayerMetrics.tileInset * 2
-                height: width
+                x: (index % flow.columns) * gridWait.cellWidth
+                y: Math.floor(index / flow.columns) * (gridWait.cellWidth + root.captionHeight)
+                artSize: gridWait.cellWidth - PlayerMetrics.tileInset * 2
+                large: root.size === "l"
             }
         }
     }
@@ -767,10 +834,40 @@ Column {
                     model: root.listLimit
 
                     Rectangle {
+                        id: waitRow
+                        readonly property bool twoLines: root.waitRowHeight > PlayerMetrics.listRowHeight
+                        readonly property real thumb: height - Theme.spacingS * 2
                         width: waitColumn.width
                         height: root.waitRowHeight
                         radius: Theme.cornerRadiusM
                         color: Theme.chipSurface
+
+                        SkeletonBlock {
+                            id: waitThumb
+                            x: Theme.spacingS
+                            y: Theme.spacingS
+                            width: waitRow.thumb
+                            height: width
+                            radius: Theme.cornerRadiusS
+                            color: Theme.chipSurfaceNested
+                        }
+
+                        SkeletonBlock {
+                            x: waitThumb.x + waitThumb.width + Theme.spacingM
+                            y: waitRow.twoLines ? waitRow.height / 2 - Theme.fontSizeMedium - Theme.spacingXXS : (waitRow.height - Theme.fontSizeMedium) / 2
+                            width: (waitRow.width - x) * 0.5
+                            height: Theme.fontSizeMedium
+                            color: Theme.chipSurfaceNested
+                        }
+
+                        SkeletonBlock {
+                            visible: waitRow.twoLines
+                            x: waitThumb.x + waitThumb.width + Theme.spacingM
+                            y: waitRow.height / 2 + Theme.spacingXXS
+                            width: (waitRow.width - x) * 0.3
+                            height: Theme.fontSizeSmall
+                            color: Theme.chipSurfaceNested
+                        }
                     }
                 }
             }

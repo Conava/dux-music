@@ -863,9 +863,11 @@ assert.deepStrictEqual(zoneTypes(L.effective({}), "bar", "controls"), ["shuffle"
     assert.strictEqual(L.effective(L.setNowPlaying({}, {
         "playerLook": "x"
     })).nowPlaying.playerLook, "floating");
-    assert.strictEqual(L.effective(L.setNowPlaying({}, {
-        "playerLook": "attached"
-    })).nowPlaying.playerLook, "attached");
+    assert.strictEqual(L.effective({
+        "nowPlaying": {
+            "playerLook": "attached"
+        }
+    }).nowPlaying.playerLook, "card", "the retired Attached look is a Card");
 }
 
 // Player look and the full view's options: only known values are stored
@@ -1392,7 +1394,7 @@ for (const [raw, want] of [
 {
     const shelves = L.effective({}).surfaces.home.zones.shelves;
     const name = s => s.type === "serviceShelf" ? s.options.shelf : s.type;
-    assert.deepStrictEqual(shelves.map(name), ["search", "continue", "favoriteTracks", "new-from-artists", "recentlyAdded", "mixes", "recentlyPlayed", "mostPlayed", "discover", "playlists", "randomAlbums"]);
+    assert.deepStrictEqual(shelves.map(name), ["search", "continue", "favoriteTracks", "recentlyAdded", "new-from-artists", "recentlyPlayed", "mostPlayed", "mixes", "playlists", "discover", "randomAlbums"]);
     assert.strictEqual(new Set(shelves.map(s => s.id)).size, shelves.length, "ids stay unique");
     const stored = { "version": 2, "surfaces": { "home": { "zones": { "shelves": [{ "id": "continue", "type": "continue" }] } } } };
     assert.deepStrictEqual(types(L.effective(stored).surfaces.home.zones.shelves), ["continue"]);
@@ -1524,7 +1526,7 @@ for (const [raw, want] of [
     const edited = home.filter(s => s.id !== "service-new").map(s => s.id === "service-mixes" ? Object.assign({}, s, { "hidden": true }) : s);
     const out = L.withServiceShelves(edited, ["new-from-artists", "mixes"]);
     assert.deepStrictEqual(services(out), [["new-from-artists", false], ["mixes", false]], "removed one back, hidden one shown in place");
-    assert.deepStrictEqual(out.slice(0, 4).map(s => s.type), ["search", "continue", "favoriteTracks", "serviceShelf"], "the removed one is back behind Favorites");
+    assert.deepStrictEqual(out.slice(0, 5).map(s => s.type), ["search", "continue", "favoriteTracks", "recentlyAdded", "serviceShelf"], "the removed one is back behind Recently added");
     const bare = L.withServiceShelves(home.filter(s => s.type === "randomAlbums" || s.type === "search"), ["new-from-artists", "mixes", "discover"]);
     assert.deepStrictEqual(bare.map(s => s.options.shelf ?? s.type), ["search", "new-from-artists", "mixes", "discover", "randomAlbums"], "behind the nearest shelf that is there");
     assert.strictEqual(out.length, edited.length, "the discover shelf left, the removed one came back");
@@ -1636,7 +1638,7 @@ for (const [raw, want] of [
         ["unmarked, a changed full view alone doesn't make Card", before({ "surfaces": { "fullM3e": barOf(["volume"]) } }), "floating", null, ["fullM3e"]],
         ["marked: loses only the side layout, its bar unchanged", marked({ "nowPlaying": { "playerLook": "floating" }, "surfaces": { "side": ownSide, "bar": barOf(["volume"]) } }), "floating", ["volume"], ["bar"]],
         ["a saved Card stays", before({ "nowPlaying": { "playerLook": "card" } }), "card", null, undefined],
-        ["a saved Attached stays", marked({ "nowPlaying": { "playerLook": "attached" }, "surfaces": { "side": ownSide } }), "attached", null, undefined],
+        ["a saved Attached becomes Card", marked({ "nowPlaying": { "playerLook": "attached" }, "surfaces": { "side": ownSide } }), "card", null, undefined],
         ["a saved Floating stays over a changed bar", before({ "nowPlaying": { "playerLook": "floating" }, "surfaces": { "bar": barOf(["volume"]) } }), "floating", ["volume"], ["bar"]]
     ];
     for (const [name, stored, look, right, kept] of cases) {

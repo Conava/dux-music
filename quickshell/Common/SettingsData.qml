@@ -73,6 +73,8 @@ Singleton {
     // online Home shelves whose last complete answer was empty: {"libraryId\nshelfId": true}; they reserve no room at
     // the next start. Only that fact is kept, no content.
     property alias emptyShelves: stateAdapter.emptyShelves
+    // online songs hidden from recommendations, searches and mixes: [{library, id, name, artist}]
+    property alias hiddenItems: stateAdapter.hiddenItems
 
     function shelfKnownEmpty(library, shelf) {
         return emptyShelves[library + "\n" + shelf] === true;
@@ -392,6 +394,7 @@ Singleton {
             property string libraryTab: ""
             property int navigationFormat: 0
             property var emptyShelves: ({})
+            property var hiddenItems: []
         }
     }
 }
