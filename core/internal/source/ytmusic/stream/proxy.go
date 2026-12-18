@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	stdlog "log"
 	"net"
 	"net/http"
 	"slices"
@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/source"
 )
@@ -133,7 +135,7 @@ func (p *Proxy) listen() (addr, token string, err error) {
 		ReadHeaderTimeout: proxyHeaderTimeout,
 		IdleTimeout:       proxyIdleTimeout,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
-		ErrorLog:          log.New(io.Discard, "", 0),
+		ErrorLog:          stdlog.New(io.Discard, "", 0),
 	}
 	srv := p.srv
 	p.wg.Go(func() { _ = srv.Serve(ln) })
@@ -170,6 +172,9 @@ func (p *Proxy) handle(w http.ResponseWriter, req *http.Request) {
 	ctx, whom := req.Context(), req.URL.Query().Get("for")
 	f, err := p.resolve(ctx, id, prefer, whom)
 	if err != nil {
+		if ctx.Err() == nil {
+			log.Warnf("youtube music: couldn't resolve the stream of %s: %v", id, err)
+		}
 		http.Error(w, "couldn't resolve the stream", http.StatusBadGateway)
 		return
 	}
@@ -306,6 +311,9 @@ func (p *Proxy) stream(w http.ResponseWriter, ctx context.Context, id string, pr
 		case client.started:
 			panic(http.ErrAbortHandler)
 		default:
+			if ctx.Err() == nil {
+				log.Warnf("youtube music: the media server refused the stream of %s: %v", id, err)
+			}
 			http.Error(w, "upstream refused the stream", http.StatusBadGateway)
 			return
 		}
@@ -329,9 +337,10 @@ func (p *Proxy) chunk(ctx context.Context, f Format, lo, hi int64, client *clien
 	switch {
 	case resp.StatusCode == http.StatusForbidden:
 		return 0, errExpired
-	case resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent,
-		resp.ContentLength >= 0 && resp.ContentLength != want:
-		return 0, errUpstream
+	case resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent:
+		return 0, fmt.Errorf("%w: HTTP %d", errUpstream, resp.StatusCode)
+	case resp.ContentLength >= 0 && resp.ContentLength != want:
+		return 0, fmt.Errorf("%w: sent %d bytes of %d", errUpstream, resp.ContentLength, want)
 	}
 	return io.CopyN(client, resp.Body, want)
 }
