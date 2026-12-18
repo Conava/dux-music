@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -403,6 +404,46 @@ func TestNewFromFollowedArtistsListsRecentReleases(t *testing.T) {
 	onlyBrowse(t, f)
 }
 
+func TestNewFromFollowedArtistsTakesLastYearThroughApril(t *testing.T) {
+	for _, tc := range []struct {
+		at       time.Time
+		lastYear bool
+	}{
+		{time.Date(testYear, 4, 30, 12, 0, 0, 0, time.UTC), true},
+		{time.Date(testYear, 5, 1, 12, 0, 0, 0, time.UTC), false},
+		{time.Date(testYear, 12, 18, 12, 0, 0, 0, time.UTC), false},
+	} {
+		t.Run(tc.at.Format("01-02"), func(t *testing.T) {
+			s, _ := newShelfSource(t, followedRoutes(t), nil)
+			shelfAt(s, tc.at)
+
+			shelf, err := s.HomeShelf(t.Context(), source.ShelfNewFromArtists)
+			require.NoError(t, err)
+
+			require.NotEmpty(t, shelf.Items)
+			last := slices.ContainsFunc(shelf.Items, func(it source.ShelfItem) bool { return it.Album.Year == testYear-1 })
+			assert.Equal(t, tc.lastYear, last)
+		})
+	}
+}
+
+func TestNewReleasesShelfListsTheAlbumsOfTheNewReleasesPage(t *testing.T) {
+	s, _ := newShelfSource(t, map[string]string{"browse FEmusic_new_releases_albums": "new-releases.json"}, nil)
+
+	shelf, err := s.HomeShelf(t.Context(), source.ShelfNewReleases)
+	require.NoError(t, err)
+
+	assert.Equal(t, source.ShelfNewReleases, shelf.ID)
+	require.NotEmpty(t, shelf.Items)
+	seen := map[string]bool{}
+	for _, it := range shelf.Items {
+		require.Equal(t, "album", it.Type)
+		assert.False(t, seen[it.Album.ID], it.Album.ID)
+		seen[it.Album.ID] = true
+		assert.NotEmpty(t, it.Album.Artists, it.Album.Name)
+	}
+}
+
 func TestNewFromFollowedArtistsTakesTurns(t *testing.T) {
 	y := testYear
 	for _, tc := range []struct {
@@ -478,7 +519,7 @@ func TestNewFromFollowedArtistsSkipsReleasesCreditedToOthers(t *testing.T) {
 	assert.Contains(t, ids, "MPREb_a0_1")
 }
 
-func TestNewFromFollowedArtistsKeepsAtMostFifty(t *testing.T) {
+func TestNewFromFollowedArtistsKeepsEveryRecentRelease(t *testing.T) {
 	routes := followedRoutes(t)
 	routes["browse "+subscribedArtists[4]] = followedArtistPage(t, 4, []int{testYear, testYear - 1, testYear}, []int{testYear - 1})
 	s, _ := newShelfSource(t, routes, nil)
@@ -487,9 +528,7 @@ func TestNewFromFollowedArtistsKeepsAtMostFifty(t *testing.T) {
 	shelf, err := s.HomeShelf(t.Context(), source.ShelfNewFromArtists)
 	require.NoError(t, err)
 
-	require.Len(t, shelf.Items, 50)
-	years := discIDs(shelf.Items, func(it source.ShelfItem) string { return fmt.Sprint(it.Album.Year) })
-	assert.Equal(t, fmt.Sprint(testYear-1), years[len(years)-1], "the cut drops the oldest")
+	assert.Greater(t, len(shelf.Items), 50, "Home picks from every recent release, not the first fifty")
 	assert.Contains(t, discIDs(shelf.Items, func(it source.ShelfItem) string { return it.Album.ID }), "MPREb_a4_0", "this year's release of the fifth artist is kept")
 }
 
@@ -544,14 +583,15 @@ func TestConcurrentRequestsShareOneNewFromArtistsBuild(t *testing.T) {
 		assert.Equal(t, 1, f.count("browse "+id), id)
 	}
 
-	shelfAt(s, time.Date(testYear, 3, 1, 23, 0, 0, 0, time.UTC))
+	shelfAt(s, time.Date(testYear, 3, 1, 13, 0, 0, 0, time.UTC))
 	_, err := s.HomeShelf(t.Context(), source.ShelfNewFromArtists)
 	require.NoError(t, err)
-	assert.Equal(t, 1, f.count(subs), "kept for 12 hours")
-	shelfAt(s, time.Date(testYear, 3, 2, 1, 0, 0, 0, time.UTC))
-	_, err = s.HomeShelf(t.Context(), source.ShelfNewFromArtists)
+	assert.Equal(t, 1, f.count(subs), "kept for 2 hours")
+	shelfAt(s, time.Date(testYear, 3, 1, 15, 0, 0, 0, time.UTC))
+	old, err := s.HomeShelf(t.Context(), source.ShelfNewFromArtists)
 	require.NoError(t, err)
-	assert.Equal(t, 2, f.count(subs), "read again after 12 hours")
+	assert.Len(t, old.Items, 48, "the old shelf comes back at once")
+	assert.Eventually(t, func() bool { return f.count(subs) == 2 }, 10*time.Second, 10*time.Millisecond, "and is read again behind it")
 }
 
 func waitFor[T any](t *testing.T, ch <-chan T) T {

@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import qs.Common
 import "Catalog.js" as Catalog
+import "Hidden.js" as Hidden
 
 // What online libraries add to the library catalog: search, live album, artist and playlist pages for items
 // outside the synced library, recommendations, Explore, radio, and the sign-in with a browser session. Nothing
@@ -30,6 +31,60 @@ Singleton {
     property var recommendationTitles: ({})
 
     readonly property int cacheSize: 20
+
+    // Hidden songs never come back from a service. Answers are cut when they arrive, and the held ones are dropped
+    // when the list changes so the next ask applies it.
+    readonly property var hidden: Hidden.index(SettingsData.hiddenItems)
+    onHiddenChanged: {
+        _recommended = ({});
+        _homeShelves = ({});
+        _searches = [];
+    }
+
+    function hideable(item) {
+        return (item?.id ?? "") !== "" && CatalogService.library(item.library ?? "")?.kind === "ytmusic";
+    }
+
+    function hideTrack(track) {
+        if (!hideable(track) || Hidden.hides(hidden, track))
+            return;
+        SettingsData.hiddenItems = SettingsData.hiddenItems.concat([
+            {
+                "library": track.library,
+                "id": track.id,
+                "name": (track.title ?? "").slice(0, 200),
+                "artist": (track.artist ?? "").slice(0, 200)
+            }
+        ]);
+    }
+
+    // then({played: [{library, id, name, artist}], kept: [track]}): what the user already has of a library's
+    // albums, raw ids. Played is every album played on this device, kept the tracks stored offline.
+    function owned(libraryId, then) {
+        DaemonBridge.call("history.albums", {}, played => {
+            DaemonBridge.call("cache.list", {
+                "library": libraryId
+            }, kept => {
+                const answer = {
+                    "played": played.error ? [] : played,
+                    "kept": kept.error ? [] : kept.map(c => c.track)
+                };
+                root._owned[libraryId] = answer;
+                then(answer);
+            });
+        });
+    }
+
+    property var _owned: ({})
+
+    // the last answer of owned() in this session, null before the first
+    function knownOwned(libraryId) {
+        return _owned[libraryId] ?? null;
+    }
+
+    function unhideTrack(entry) {
+        SettingsData.hiddenItems = SettingsData.hiddenItems.filter(h => !(h.library === entry.library && h.id === entry.id));
+    }
 
     function _withCapability(capability) {
         return CatalogService.libraries.filter(l => l.enabled && (l.capabilities ?? []).indexOf(capability) >= 0);
@@ -202,11 +257,33 @@ Singleton {
         }, reply => reply.map(a => Catalog.liveAlbum(a, libraryId)), then);
     }
 
+    // [{key, value: {results, at}}] of the last searches, oldest first, so Back from a result needn't search again
+    property var _searches: []
+    readonly property int searchMaxAge: 600000
+
+    function _searchKey(query) {
+        return catalogLibraries.map(l => l.id).join(",") + "\n" + query;
+    }
+
+    // the answer of an earlier search of this query, undefined when there is none or it is old
+    function knownSearch(query) {
+        const hit = Catalog.lruGet(_searches, _searchKey(query));
+        return hit !== undefined && Date.now() - hit.at < searchMaxAge ? hit.results : undefined;
+    }
+
     // then([{library, artists, albums, tracks, playlists} or {library, error, code}]), one per library
     function search(query, then) {
+        const key = _searchKey(query);
         _ask("search", "catalog.search", {
             "query": query
-        }, Catalog.liveSearch, then);
+        }, reply => Hidden.search(root.hidden, Catalog.liveSearch(reply)), reply => {
+            if (Array.isArray(reply) && !reply.some(r => r.error !== undefined))
+                root._searches = Catalog.lruPut(root._searches, key, {
+                    "results": reply,
+                    "at": Date.now()
+                }, root.cacheSize);
+            then?.(reply);
+        });
     }
 
     // then({type, cursor, items}) with one page of a library's search for one type; a newer request of the
@@ -219,7 +296,7 @@ Singleton {
         };
         if (cursor)
             params.cursor = cursor;
-        _ask("searchPage\n" + libraryId, "catalog.searchPage", params, reply => Catalog.liveSearchPage(reply, libraryId), then);
+        _ask("searchPage\n" + libraryId, "catalog.searchPage", params, reply => Hidden.searchPage(root.hidden, Catalog.liveSearchPage(reply, libraryId), libraryId), then);
     }
 
     // then([album]) with every release of an artist; sort is "newest" or "popular"
@@ -281,7 +358,7 @@ Singleton {
                 waiters.forEach(w => w?.(failure));
                 return;
             }
-            const shelves = Catalog.liveShelves(reply, libraryId);
+            const shelves = Hidden.shelves(root.hidden, Catalog.liveShelves(reply, libraryId));
             root._recommended[libraryId] = {
                 "shelves": shelves,
                 "at": Date.now()
@@ -294,8 +371,9 @@ Singleton {
         });
     }
 
-    // the daemon gives up on a Home shelf after 90 s, so the UI waits a little longer
-    readonly property int homeShelfTimeout: 95000
+    // the daemon gives up on a Home shelf after 5 minutes (New from followed artists reads every followed artist), so
+    // the UI waits a little longer
+    readonly property int homeShelfTimeout: 305000
     // {shelf, at} by "library\nshelf"
     property var _homeShelves: ({})
     // callbacks of the request in flight by "library\nshelf"
@@ -335,7 +413,7 @@ Singleton {
                 waiters.forEach(w => w?.(failure));
                 return;
             }
-            const shelf = Catalog.liveShelves([reply], libraryId)[0];
+            const shelf = Hidden.shelves(root.hidden, Catalog.liveShelves([reply], libraryId))[0];
             root._homeShelves[key] = {
                 "shelf": shelf,
                 "at": Date.now()
@@ -351,14 +429,19 @@ Singleton {
             "library": libraryId,
             "id": shelfId,
             "cursor": cursor
-        }, reply => Catalog.liveShelves([reply], libraryId)[0], then);
+        }, reply => Hidden.shelves(root.hidden, Catalog.liveShelves([reply], libraryId))[0], then);
     }
 
     // then({library, charts: [shelf], newReleases: [album], moods: [{id, name, color}], genres: [...]})
     function explore(libraryId, then) {
         _ask("explore\n" + libraryId, "catalog.explore", {
             "library": libraryId
-        }, reply => Catalog.liveExplore(reply, libraryId), then);
+        }, reply => {
+            const page = Catalog.liveExplore(reply, libraryId);
+            return Object.assign({}, page, {
+                "charts": Hidden.shelves(root.hidden, page.charts ?? [])
+            });
+        }, then);
     }
 
     // then([shelf]) for a mood or genre of Explore
@@ -366,7 +449,7 @@ Singleton {
         _ask("category\n" + libraryId + "\n" + id, "catalog.category", {
             "library": libraryId,
             "id": id
-        }, reply => Catalog.liveShelves(reply, libraryId), then);
+        }, reply => Hidden.shelves(root.hidden, Catalog.liveShelves(reply, libraryId)), then);
     }
 
     // Forgets the cached live pages, e.g. after an edit that changes what a page shows.

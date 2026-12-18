@@ -35,13 +35,15 @@ const (
 
 	// A New from followed artists build reads one page per artist, so it
 	// is kept longer and bounded by its own timeout.
-	followedArtists = 30
-	newFromArtists  = 50
+	newFromArtists = 300
 	// newFromPerArtist is how many releases of one artist come before the
 	// other artists' further releases.
 	newFromPerArtist = 2
-	newFromTTL       = 12 * time.Hour
-	homeShelfBudget  = 90 * time.Second
+	newFromTTL       = 2 * time.Hour
+	// homeShelfStale is how long past its TTL a built shelf is still shown
+	// at once while a new build runs.
+	homeShelfStale  = 24 * time.Hour
+	homeShelfBudget = 5 * time.Minute
 )
 
 var _ source.HomeShelves = (*Source)(nil)
@@ -322,6 +324,8 @@ func (s *Source) HomeShelf(ctx context.Context, id string) (source.Shelf, error)
 		build = s.mixesShelf
 	case source.ShelfDiscover:
 		build = s.discoverShelf
+	case source.ShelfNewReleases:
+		build, ttl = s.newReleasesShelf, newFromTTL
 	case source.ShelfNewFromArtists:
 		build, ttl = s.newFromArtistsShelf, newFromTTL
 	default:
@@ -355,7 +359,9 @@ type shelfFlight struct {
 	err   error
 }
 
-// get returns the shelf built within ttl, else joins or starts its build.
+// get returns the shelf built within ttl, else joins or starts its build. A
+// shelf past its ttl but within homeShelfStale is returned at once while the
+// build refreshes it, so Home never waits for a shelf it has shown before.
 // The build keeps the first caller's context values but not its
 // cancellation, bounded by homeShelfBudget.
 func (h *homeShelves) get(ctx context.Context, id string, ttl time.Duration, now func() time.Time, build func(context.Context) (source.Shelf, error)) (source.Shelf, error) {
@@ -363,7 +369,9 @@ func (h *homeShelves) get(ctx context.Context, id string, ttl time.Duration, now
 		return source.Shelf{}, err
 	}
 	h.mu.Lock()
-	if b, ok := h.built[id]; ok && now().Sub(b.at) < ttl {
+	b, built := h.built[id]
+	age := now().Sub(b.at)
+	if built && age < ttl {
 		h.mu.Unlock()
 		return b.shelf, nil
 	}
@@ -375,6 +383,10 @@ func (h *homeShelves) get(ctx context.Context, id string, ttl time.Duration, now
 		}
 		h.flights[id] = f
 		go h.run(ctx, id, f, now, build)
+	}
+	if built && age < homeShelfStale {
+		h.mu.Unlock()
+		return b.shelf, nil
 	}
 	h.mu.Unlock()
 	select {
@@ -539,8 +551,33 @@ func (s *Source) HomeShelfPage(ctx context.Context, id, cursor string) (source.S
 	return shelf, nil
 }
 
-// newFromArtistsShelf lists the releases of this year and last on the pages
-// of the first followed artists. An artist releasing an album often has its
+// newReleasesShelf lists the albums and singles of YouTube Music's new
+// releases page, newest first, with their artists.
+func (s *Source) newReleasesShelf(ctx context.Context) (source.Shelf, error) {
+	n, err := s.client.Browse(ctx, exploreNewReleases, "")
+	if err != nil {
+		return source.Shelf{}, s.fail(err)
+	}
+	b := s.newShelfBuilder()
+	b.add(n.First("sectionListRenderer").Get("contents"))
+	shelf := source.Shelf{ID: source.ShelfNewReleases, Items: []source.ShelfItem{}}
+	seen := map[string]bool{}
+	for _, sh := range b.shelves {
+		for _, it := range sh.Items {
+			if it.Type != "album" || it.Album == nil || seen[it.Album.ID] {
+				continue
+			}
+			seen[it.Album.ID] = true
+			shelf.Items = append(shelf.Items, it)
+		}
+	}
+	return shelf, nil
+}
+
+// newFromArtistsShelf lists the releases of this year, and of last year
+// through April, on the pages of every followed artist. YouTube Music gives
+// a release year only, so later in the year last year's would be up to two
+// years old. An artist releasing an album often has its
 // songs out as singles too, so each artist leads with at most
 // newFromPerArtist releases, artists taking turns within a year; the rest
 // fills the shelf after them.
@@ -549,8 +586,9 @@ func (s *Source) newFromArtistsShelf(ctx context.Context) (source.Shelf, error) 
 	if err != nil {
 		return source.Shelf{}, s.fail(err)
 	}
-	artists = artists[:min(len(artists), followedArtists)]
-	year := s.discovery.now().Year()
+	now := s.discovery.now()
+	year := now.Year()
+	lastYearCounts := now.Month() <= time.April
 	var releases []newRelease
 	seen := map[string]bool{}
 	failed := 0
@@ -564,7 +602,7 @@ func (s *Source) newFromArtistsShelf(ctx context.Context) (source.Shelf, error) 
 		var own []source.Album
 		for _, sec := range page.Sections {
 			for _, al := range sec.Albums {
-				if (al.Year == year || al.Year == year-1) && !seen[al.ID] && isBy(al, a.ID) {
+				if (al.Year == year || al.Year == year-1 && lastYearCounts) && !seen[al.ID] && isBy(al, a.ID) {
 					seen[al.ID] = true
 					own = append(own, al)
 				}

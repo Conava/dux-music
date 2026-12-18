@@ -690,11 +690,14 @@ const (
 	ShelfNewFromArtists = "new-from-artists"
 	ShelfMixes          = "mixes"
 	ShelfDiscover       = "discover"
+	// ShelfNewReleases is the service's own list of new releases, which Home
+	// weighs against the artists the libraries hold.
+	ShelfNewReleases = "new-releases"
 )
 
 func ValidHomeShelf(id string) bool {
 	switch id {
-	case ShelfNewFromArtists, ShelfMixes, ShelfDiscover:
+	case ShelfNewFromArtists, ShelfMixes, ShelfDiscover, ShelfNewReleases:
 		return true
 	}
 	return false
