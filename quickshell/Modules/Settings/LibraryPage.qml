@@ -33,6 +33,7 @@ Column {
     readonly property bool server: (library?.kind ?? "local") !== "local"
     // signs in with a browser session, not an address and password
     readonly property bool session: OnlineCatalogService.sessionKinds.some(k => k.kind === library?.kind)
+    readonly property var hiddenHere: SettingsData.hiddenItems.filter(h => h.library === libraryId)
     readonly property bool signInExpired: library?.errorCode === "signInExpired"
     // a session library that was added without an account
     readonly property bool anonymous: session && library?.anonymous === true
@@ -299,6 +300,34 @@ Column {
                 iconName: modelData.skipped ? "block" : "error"
                 iconColor: modelData.skipped ? Theme.surfaceVariantText : Theme.error
                 Accessible.description: Phrases.join(modelData.path, subtitle)
+            }
+        }
+    }
+
+    // songs hidden from recommendations, searches and mixes
+    SettingsCard {
+        visible: root.library?.kind === "ytmusic" && root.hiddenHere.length > 0
+        title: I18n.tr("Hidden songs", "library page section")
+
+        Repeater {
+            model: root.hiddenHere
+
+            SettingsRow {
+                id: hiddenRow
+                required property var modelData
+                title: modelData.name !== "" ? modelData.name : modelData.id
+                searchable: false
+                subtitle: modelData.artist ?? ""
+                iconName: "visibility_off"
+                iconColor: Theme.surfaceVariantText
+
+                DButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: I18n.tr("Unhide", "button that shows a hidden song again")
+                    backgroundColor: Theme.secondaryContainer
+                    textColor: Theme.onSecondaryContainer
+                    onClicked: OnlineCatalogService.unhideTrack(hiddenRow.modelData)
+                }
             }
         }
     }

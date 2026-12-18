@@ -351,7 +351,8 @@ Row {
 
         StyledText {
             width: end.timeWidth
-            text: Format.duration(end.item?.duration ?? 0)
+            // a search result may not know its length yet
+            text: (end.item?.duration ?? 0) > 0 ? Format.duration(end.item.duration) : ""
             font.pixelSize: Theme.fontSizeSmall
             color: end.textColor
             horizontalAlignment: Text.AlignRight

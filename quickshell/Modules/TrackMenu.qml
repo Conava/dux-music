@@ -231,6 +231,8 @@ Item {
                 "enabled": keepState.kept > 0,
                 "description": keepState.kept > 0 ? "" : heldText()
             });
+        case "hide":
+            return tracks.length > 0 && tracks.every(t => OnlineCatalogService.hideable(t)) ? entry : null;
         case "removeFromPlaylist":
             if (playlistId === "" && !preview)
                 return null;
@@ -361,6 +363,10 @@ Item {
             break;
         case "keepTrack":
             SettingsService.keepTracks(keepable, !allKept);
+            break;
+        case "hide":
+            tracks.forEach(t => OnlineCatalogService.hideTrack(t));
+            DaemonBridge.notice(I18n.tr("Hidden", "toast after an online song is hidden"));
             break;
         case "removeFromPlaylist":
             Router.removeFromPlaylist(playlistId, playlistIndexes);
