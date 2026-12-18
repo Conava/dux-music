@@ -146,7 +146,7 @@ settle 1
 shot ytm-search
 search_groups() { ask props .searchGroup modelData | python3 -I -c 'import json, sys; print(" ".join("online " + g.split("@")[0] if "@" in g else g for g in json.load(sys.stdin)))'; }
 fact "the service's albums are a group of their own" "$(search_groups | grep -c 'online albums')" 1
-fact "the badge names the library" "$(ask props LibraryBadge text | python3 -I -c 'import json, sys; print(sorted(set(json.load(sys.stdin))))')" "['YouTube Music']"
+fact "the badge shows the service" "$(ask props LibraryBadge kind | python3 -I -c 'import json, sys; print(sorted(set(json.load(sys.stdin))))')" "['ytmusic']"
 fact "the search reached the service" "$(ytstate '"search" in d["calls"]')" True
 
 # the catalog-only album opens as a live page and plays through the proxy

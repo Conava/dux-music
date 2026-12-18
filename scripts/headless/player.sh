@@ -126,11 +126,10 @@ open_menu() {
     ids=$(ask menuEntries | python3 -I -c 'import json, sys; print(" ".join(e["id"] for e in json.load(sys.stdin)))')
 }
 menu_open() { [ "$(ask menuEntries)" != "[]" ]; }
-menu_closed() { [ "$(ask menuEntries)" = "[]" ]; }
+focus_left() { [ "$(ask focused)" != "$1" ]; }
 close_menu() {
     wtype -k Escape
-    wait_until "Escape to close the pill's menu" 5 menu_closed
-    settle 0.5
+    wait_until "the pill's menu to leave" 5 ask_is 0 menusShown
 }
 fixed="repeat goToArtist goToAlbum addToPlaylist sleep speed device details"
 open_menu
@@ -305,10 +304,12 @@ settle 1
 expect "floating: a click in the corner, outside the pill's curve" "$(ask viewOpen)" false
 # the keyboard: Tab reaches the pill, the arrows leave the position alone, Enter opens the full view
 ui focusSearch
+# each Tab waits for the focus to move, so a late key can't carry it past the pill unseen
 reached=no
-for _ in $(seq 1 40); do
+for _ in $(seq 1 60); do
+    from=$(ask focused)
     wtype -k Tab
-    sleep 0.1
+    wait_until "Tab to move the focus" 5 focus_left "$from"
     [ "$(ask focusObject | tr -d '\n')" = floatingOpen ] && {
         reached=yes
         break
@@ -321,7 +322,7 @@ for k in Left Right; do
 done
 expect "floating: the arrows on the pill leave the position alone" "$(status position)" "$before"
 wtype -k Return
-settle 1
+wait_until "Enter to open the full view" 5 ask_is true viewOpen
 expect "floating: Enter on the pill opens the full view" "$(ask viewOpen)" true
 ui expand false
 settle 1

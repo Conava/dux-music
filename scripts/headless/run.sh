@@ -1484,6 +1484,10 @@ cat >>"$W/tree/shell.qml" <<'Q'
                         description: e.description ?? ""
                     })));
         }
+        // menus on screen, closing ones included: a closing menu's window covers the app and takes the next click
+        function menusShown(): int {
+            return frameProbe.allMenus().filter(m => m.opened || m.t > 0).length;
+        }
         // runs the entry of the open menu with this text as a click does; false when none is open or enabled
         function menuTrigger(label: string): bool {
             const menu = frameProbe.allMenus().find(m => m.opened);
