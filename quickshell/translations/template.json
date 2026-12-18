@@ -1323,13 +1323,6 @@
     "comment": ""
   },
   {
-    "term": "Attached",
-    "translation": "",
-    "context": "player look option",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Audio playback",
     "translation": "",
     "context": "about page credit",
@@ -3859,14 +3852,21 @@
   {
     "term": "Hidden",
     "translation": "",
-    "context": "element in an editor, hidden but kept in its place",
+    "context": "element in an editor, hidden but kept in its place | toast after an online song is hidden",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Hidden songs",
+    "translation": "",
+    "context": "library page section",
     "reference": "",
     "comment": ""
   },
   {
     "term": "Hide",
     "translation": "",
-    "context": "eye button on an editor row",
+    "context": "eye button on an editor row | track menu action that keeps an online song out of recommendations and searches",
     "reference": "",
     "comment": ""
   },
@@ -8823,6 +8823,13 @@
     "term": "Undo",
     "translation": "",
     "context": "snackbar button that reverts a removal",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Unhide",
+    "translation": "",
+    "context": "button that shows a hidden song again",
     "reference": "",
     "comment": ""
   },
