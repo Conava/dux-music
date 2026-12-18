@@ -233,6 +233,41 @@ func (s *Store) FollowMoves(ctx context.Context) error {
 	return s.reload(ctx)
 }
 
+// maxPlayedAlbums bounds what PlayedAlbums returns.
+const maxPlayedAlbums = 20000
+
+// PlayedAlbum is an album with a counted play on this device.
+type PlayedAlbum struct {
+	Library string `json:"library"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Artist  string `json:"artist"`
+}
+
+// PlayedAlbums lists every album played on this device once, with the name
+// and artist it was played under.
+func (s *Store) PlayedAlbums(ctx context.Context) ([]PlayedAlbum, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT library, album_id, track FROM plays WHERE album_id != '' GROUP BY library, album_id LIMIT ?", maxPlayedAlbums)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []PlayedAlbum{}
+	for rows.Next() {
+		var lib, id string
+		var data []byte
+		if err := rows.Scan(&lib, &id, &data); err != nil {
+			return nil, err
+		}
+		var t source.Track
+		if json.Unmarshal(data, &t) != nil {
+			continue
+		}
+		out = append(out, PlayedAlbum{Library: lib, ID: id, Name: t.Album, Artist: cmp.Or(t.AlbumArtist, t.Artist)})
+	}
+	return out, rows.Err()
+}
+
 // playedAlbums lists the album ids of the plays, per library.
 func (s *Store) playedAlbums(ctx context.Context) (map[string][]string, error) {
 	rows, err := s.db.QueryContext(ctx, "SELECT DISTINCT library, album_id FROM plays WHERE album_id != ''")

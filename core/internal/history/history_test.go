@@ -71,6 +71,27 @@ func TestPlaysCountAndAge(t *testing.T) {
 	assert.Zero(t, album.PlayCount)
 }
 
+func TestPlayedAlbumsListsEachAlbumOnce(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(ctx, filepath.Join(t.TempDir(), "history.db"))
+	require.NoError(t, err)
+	defer s.Close()
+	now := time.Unix(1_800_000_000, 0)
+	for i, tr := range []source.Track{
+		{Library: "l", ID: "a1", AlbumID: "A", Album: "Alpha", AlbumArtist: "Ann", Artist: "Ann"},
+		{Library: "l", ID: "a2", AlbumID: "A", Album: "Alpha", AlbumArtist: "Ann", Artist: "Ann"},
+		{Library: "l", ID: "b1", AlbumID: "B", Album: "Beta", Artist: "Bob"},
+		{Library: "l", ID: "loose", Title: "no album"},
+	} {
+		require.NoError(t, s.Add(ctx, tr, now.Add(time.Duration(i)*time.Minute)))
+	}
+
+	got, err := s.PlayedAlbums(ctx)
+	require.NoError(t, err)
+
+	assert.ElementsMatch(t, []PlayedAlbum{{"l", "A", "Alpha", "Ann"}, {"l", "B", "Beta", "Bob"}}, got)
+}
+
 func TestAnnotateKeepsServerCounts(t *testing.T) {
 	ctx := context.Background()
 	s, err := Open(ctx, filepath.Join(t.TempDir(), "history.db"))
