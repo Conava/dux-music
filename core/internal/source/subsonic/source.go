@@ -38,6 +38,7 @@ var (
 	_ source.Browser           = (*Source)(nil)
 	_ source.TrackPager        = (*Source)(nil)
 	_ source.CoverArt          = (*Source)(nil)
+	_ source.PublicCover       = (*Source)(nil)
 	_ source.Playlists         = (*Source)(nil)
 	_ source.PlaylistEditor    = (*Source)(nil)
 	_ source.Pinger            = (*Source)(nil)
@@ -374,6 +375,19 @@ func (s *Source) Cover(ctx context.Context, coverID string, size int) (string, e
 	return source.CachedCover(s.coverDir, coverID, size, func() ([]byte, string, error) {
 		return s.client.CoverArt(ctx, coverID, size)
 	})
+}
+
+// PublicCoverURL is the album image address the server hands out for sharing, such as Navidrome's signed
+// /share/img link. getCoverArt can't serve: its address holds the sign-in.
+func (s *Source) PublicCoverURL(ctx context.Context, t source.Track) (string, error) {
+	if t.AlbumID == "" {
+		return "", nil
+	}
+	raw, err := s.client.AlbumImageURL(ctx, t.AlbumID)
+	if errors.Is(err, ErrUnsupported) || apiCode(err) == 70 { // 70: not found
+		return "", nil
+	}
+	return source.PublicURL(raw), err
 }
 
 func clampRating(r int) int { return min(max(r, 0), 5) }

@@ -56,12 +56,17 @@ type Settings struct {
 	LyricsAudioTiming bool `json:"lyricsAudioTiming"`
 	// DiscordPresence shows the playing track in Discord.
 	DiscordPresence bool `json:"discordPresence"`
-	// DiscordDetails, DiscordState and DiscordLargeText are templates for the card's two lines and the logo's hover text.
+	// DiscordDetails, DiscordState and DiscordLargeText are templates for the card's three lines.
 	DiscordDetails   string `json:"discordDetails"`
 	DiscordState     string `json:"discordState"`
 	DiscordLargeText string `json:"discordLargeText"`
+	// DiscordStatus is what the profile shows after the activity icon: "name" (the app's), "details" or "state".
+	DiscordStatus string `json:"discordStatus"`
 	// DiscordCover looks the album cover up online for the card instead of the logo.
 	DiscordCover bool `json:"discordCover"`
+	// DiscordCoverServer takes the cover from the track's library at an address that needs no sign-in, instead of
+	// looking it up online; tracks whose library has none show the logo.
+	DiscordCoverServer bool `json:"discordCoverServer"`
 	// PrefetchOnMetered keeps downloading upcoming server tracks ahead on a
 	// metered connection.
 	PrefetchOnMetered bool `json:"prefetchOnMetered"`
@@ -135,6 +140,7 @@ func Defaults() Settings {
 		DiscordDetails:     "%title%",
 		DiscordState:       "[by %artist%]",
 		DiscordLargeText:   "%album%",
+		DiscordStatus:      "name",
 	}
 }
 
@@ -380,8 +386,12 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.DiscordState, err = toTemplate(key, v)
 	case "discordLargeText":
 		s.DiscordLargeText, err = toTemplate(key, v)
+	case "discordStatus":
+		s.DiscordStatus, err = oneOf(key, v, "name", "details", "state")
 	case "discordCover":
 		s.DiscordCover, err = toBool(key, v)
+	case "discordCoverServer":
+		s.DiscordCoverServer, err = toBool(key, v)
 	case "volumeTarget":
 		s.VolumeTarget, err = oneOf(key, v, player.VolumeApp, player.VolumeSystem)
 	case "equalizer":

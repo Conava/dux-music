@@ -543,3 +543,31 @@ func TestAProxyWithoutItsServerCountsAsUnreachable(t *testing.T) {
 		assert.Equal(t, away, errors.Is(source.Unreachable(err), source.ErrNoConnection), status)
 	}
 }
+
+// The public cover goes to Discord, where anyone can read it: it must never carry the sign-in.
+func TestPublicCoverURL(t *testing.T) {
+	share := "https://music.example.com/share/img/eyJhbGciOiJIUzI1NiJ9.eyJpZCI6ImFsLTEifQ.sig?size=300"
+	info := func(u string) string {
+		return fmt.Sprintf(okEnvelope, fmt.Sprintf(`,"albumInfo":{"smallImageUrl":%q}`, u))
+	}
+	for _, c := range []struct {
+		name, body, want string
+	}{
+		{"navidrome share link", info(share), share},
+		{"getCoverArt with the request's credentials", info("https://music.example.com/rest/getCoverArt?id=al-1&u=demo&t=abc&s=salt&size=64"), ""},
+		{"another query parameter", info("https://music.example.com/img/al-1?token=abc"), ""},
+		{"server on the local network", info("https://192.168.1.4/share/img/x?size=300"), ""},
+		{"plain http", info("http://music.example.com/share/img/x?size=300"), ""},
+		{"no image", info(""), ""},
+		{"unknown album", `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":70,"message":"not found"}}}`, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFake(t, "demo", map[string]string{"getAlbumInfo2": c.body})
+			s := newSource(t, f, "demo")
+			got, err := s.PublicCoverURL(context.Background(), source.Track{AlbumID: "al-1"})
+			require.NoError(t, err)
+			assert.Equal(t, c.want, got)
+			assert.Equal(t, "al-1", f.query("getAlbumInfo2").Get("id"))
+		})
+	}
+}

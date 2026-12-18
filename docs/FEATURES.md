@@ -107,7 +107,7 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 
 ## Integrations
 
-- Optional Discord Rich Presence for the playing track, off by default, in Settings > Integrations. It has templates for its two lines and the image's tooltip, the album cover from Last.fm or MusicBrainz in place of the app logo (off by default) and a preview of the card.
+- Optional Discord Rich Presence for the playing track, off by default, in Settings > Integrations. It has templates for its three lines, a choice of the app name or one of those lines as the status on the profile, a progress bar for tracks of known length, the album cover from Last.fm or MusicBrainz, or from the library's server when it serves covers without a sign-in, in place of the app logo (off by default) and a preview of the card.
 
 ## Command line
 

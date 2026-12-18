@@ -243,6 +243,12 @@ type CoverArt interface {
 	Cover(ctx context.Context, coverID string, size int) (string, error)
 }
 
+// PublicCover is a track's cover at an address that opens without signing in, for places outside the app such as
+// Discord. The address must carry no credentials; "" when the service has none.
+type PublicCover interface {
+	PublicCoverURL(ctx context.Context, t Track) (string, error)
+}
+
 // Scanner rebuilds a library's index from its storage.
 type Scanner interface {
 	Scan(ctx context.Context, progress func(done, total int)) (ScanStats, error)

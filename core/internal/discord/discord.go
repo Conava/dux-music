@@ -43,10 +43,21 @@ var (
 
 var errRejected = errors.New("handshake rejected: the application id is unknown to Discord")
 
-// Activity is the card: two lines, the image's hover text and an https cover URL that replaces the logo.
+// StatusType picks what the profile shows after the activity icon.
+type StatusType int
+
+const (
+	StatusName    StatusType = 0 // the application's name
+	StatusState   StatusType = 1
+	StatusDetails StatusType = 2
+)
+
+// Activity is the card: three lines and an https cover URL that replaces the logo. Discord shows LargeText as the
+// third line and as the image's hover text. With End set, Discord draws a progress bar instead of the elapsed time.
 type Activity struct {
 	Details, State, LargeText, Image string
-	Start                            time.Time
+	Start, End                       time.Time
+	Status                           StatusType
 }
 
 // Client keeps Discord's card in line with the newest wanted activity. Its methods never block on Discord.
@@ -180,7 +191,8 @@ func (s *session) differs(want *Activity) bool {
 		return want != s.sent
 	}
 	return want.Details != s.sent.Details || want.State != s.sent.State || want.LargeText != s.sent.LargeText ||
-		want.Image != s.sent.Image || !want.Start.Equal(s.sent.Start)
+		want.Image != s.sent.Image || !want.Start.Equal(s.sent.Start) || !want.End.Equal(s.sent.End) ||
+		want.Status != s.sent.Status
 }
 
 func (s *session) send(want *Activity) error {
@@ -337,12 +349,15 @@ func readReply(conn net.Conn) (uint32, reply, error) {
 	return op, r, nil
 }
 
-// activityJSON builds the card. The image is a public lookup's URL, never the library's cover: that carries the server token.
+// activityJSON builds the card. The image must open without a sign-in: anyone who sees the card can read its URL.
 func activityJSON(a *Activity) any {
 	if a == nil {
 		return nil
 	}
 	out := map[string]any{"type": 2} // 2: Listening
+	if a.Status != StatusName {
+		out["status_display_type"] = int(a.Status)
+	}
 	if details := field(a.Details); details != "" {
 		out["details"] = details
 	}
@@ -358,7 +373,11 @@ func activityJSON(a *Activity) any {
 	}
 	out["assets"] = assets
 	if !a.Start.IsZero() {
-		out["timestamps"] = map[string]int64{"start": a.Start.Unix()}
+		stamps := map[string]int64{"start": a.Start.Unix()}
+		if a.End.After(a.Start) {
+			stamps["end"] = a.End.Unix()
+		}
+		out["timestamps"] = stamps
 	}
 	return out
 }

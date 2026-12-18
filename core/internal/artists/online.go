@@ -238,6 +238,9 @@ func (o *online) findBio(ctx context.Context, name string, e *entry) error {
 // server error), which is not cached as "not found".
 var errTransient = errors.New("try again later")
 
+// errRefused marks a request the service won't answer for this API key, so asking again doesn't help.
+var errRefused = errors.New("request refused")
+
 // getJSON fetches u into out; a 404 leaves out empty and is no error.
 func (o *online) getJSON(ctx context.Context, u string, out any) error {
 	body, err := o.get(ctx, u, maxJSON)
@@ -265,6 +268,8 @@ func (o *online) get(ctx context.Context, u string, limit int) ([]byte, error) {
 	switch {
 	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusBadRequest:
 		return nil, source.ErrNotFound
+	case resp.StatusCode == http.StatusForbidden:
+		return nil, fmt.Errorf("%w: %s answered HTTP %d", errRefused, req.URL.Host, resp.StatusCode)
 	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("%w: %s answered HTTP %d", errTransient, req.URL.Host, resp.StatusCode)
 	}
