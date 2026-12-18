@@ -30,11 +30,14 @@ Singleton {
                 "seconds": 5
             },
             "discordPresence": false,
-            // templates for the Discord card's two lines and the logo's hover text
+            // templates for the Discord card's three lines; the last is also the image's hover text
             "discordDetails": "%title%",
             "discordState": "[by %artist%]",
             "discordLargeText": "%album%",
+            // what the profile shows: "name" (the app's) | "details" (first line) | "state" (second line)
+            "discordStatus": "name",
             "discordCover": false,
+            "discordCoverServer": false,
             "allowVolumeBoost": false,
             // "app" (mpv's own volume) | "system" (the default output's)
             "volumeTarget": "app",
@@ -116,11 +119,15 @@ Singleton {
     property int compositorRadius: -1
 
     // the cover the Discord card shows for a track's album; "" for the logo, also when the lookup fails
-    function discordCover(track, then) {
+    function discordCover(track, fromServer, then) {
         DaemonBridge.request("discord.cover", {
             "albumArtist": track.albumArtist ?? "",
             "artist": track.artist ?? "",
-            "album": track.album ?? ""
+            "album": track.album ?? "",
+            "fromServer": fromServer,
+            "library": track.library ?? "",
+            "albumId": track.albumId ?? "",
+            "coverId": track.coverId ?? ""
         }, null, r => then(r.image ?? ""), () => then(""));
     }
 
@@ -147,7 +154,9 @@ Singleton {
         case "discordDetails":
         case "discordState":
         case "discordLargeText":
+        case "discordStatus":
         case "discordCover":
+        case "discordCoverServer":
         case "allowVolumeBoost":
         case "volumeTarget":
         case "artistInfoOnline":
@@ -599,7 +608,9 @@ Singleton {
             "discordDetails": s.discordDetails ?? settings.discordDetails,
             "discordState": s.discordState ?? settings.discordState,
             "discordLargeText": s.discordLargeText ?? settings.discordLargeText,
+            "discordStatus": s.discordStatus ?? "name",
             "discordCover": s.discordCover === true,
+            "discordCoverServer": s.discordCoverServer === true,
             "allowVolumeBoost": s.allowVolumeBoost === true,
             "volumeTarget": s.volumeTarget === "system" ? "system" : "app",
             "artistInfoOnline": s.artistInfoOnline !== false,

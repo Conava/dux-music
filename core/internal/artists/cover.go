@@ -3,6 +3,7 @@ package artists
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -47,12 +48,16 @@ func (o *online) cover(ctx context.Context, artist, album string) (string, error
 		return "", ctx.Err()
 	}
 	defer func() { <-o.sem }()
-	u, err := o.lastfmCover(ctx, artist, album)
-	if err == nil && u == "" {
-		u, err = o.coverArtArchive(ctx, artist, album)
+	// Last.fm answers album lookups only for keys of Pro accounts, so its failure must not end the lookup
+	u, lastfmErr := o.lastfmCover(ctx, artist, album)
+	if u == "" {
+		var err error
+		if u, err = o.coverArtArchive(ctx, artist, album); err != nil {
+			return "", err
+		}
 	}
-	if err != nil {
-		return "", err
+	if u == "" && lastfmErr != nil && !errors.Is(lastfmErr, errRefused) {
+		return "", lastfmErr
 	}
 	if !strings.HasPrefix(u, "https://") || len(u) > maxCoverURL {
 		u = ""

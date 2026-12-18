@@ -1190,6 +1190,13 @@
     "comment": ""
   },
   {
+    "term": "App name",
+    "translation": "",
+    "context": "discord profile status option",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "App volume",
     "translation": "",
     "context": "volume controls option",
@@ -2688,6 +2695,13 @@
     "comment": ""
   },
   {
+    "term": "Covers from the server",
+    "translation": "",
+    "context": "discord presence setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Create",
     "translation": "",
     "context": "new playlist dialog confirm button",
@@ -3969,13 +3983,6 @@
     "comment": ""
   },
   {
-    "term": "Image tooltip",
-    "translation": "",
-    "context": "discord presence template: text shown when hovering the image on the card",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Import",
     "translation": "",
     "context": "button that imports a file | button that imports a file or text",
@@ -4501,6 +4508,13 @@
     "comment": ""
   },
   {
+    "term": "Libraries without public covers show the logo.",
+    "translation": "",
+    "context": "discord album cover description with covers from the server",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Library",
     "translation": "",
     "context": "navigation destination: tracks, albums, artists and playlists in tabs | save rule dialog: which library the rule covers | track list column",
@@ -4721,6 +4735,13 @@
     "term": "MIT License",
     "translation": "",
     "context": "about page license footer link",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Makes the server address public on the profile.",
+    "translation": "",
+    "context": "discord server cover description",
     "reference": "",
     "comment": ""
   },
@@ -6251,6 +6272,13 @@
     "comment": ""
   },
   {
+    "term": "Profile status",
+    "translation": "",
+    "context": "discord presence setting: the text after the icon on the profile",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Providers",
     "translation": "",
     "context": "lyrics settings section label",
@@ -7350,7 +7378,7 @@
     "comment": ""
   },
   {
-    "term": "Sends artist and album to Last.fm and MusicBrainz.",
+    "term": "Sends artist and album to Last.fm, then MusicBrainz.",
     "translation": "",
     "context": "discord album cover description",
     "reference": "",
@@ -8487,6 +8515,13 @@
     "term": "Theme: %1",
     "translation": "",
     "context": "loaded custom theme name",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Third line",
+    "translation": "",
+    "context": "discord presence template",
     "reference": "",
     "comment": ""
   },

@@ -371,15 +371,19 @@ func (c *Client) Image(ctx context.Context, id string, size int) ([]byte, string
 	return data, ct, nil
 }
 
-func (c *Client) image(ctx context.Context, id string, size int) ([]byte, error) {
+func (c *Client) imageURL(id string, size int) string {
 	q := url.Values{}
 	if size > 0 {
 		q.Set("maxHeight", fmt.Sprint(size))
 		q.Set("maxWidth", fmt.Sprint(size))
 	}
+	return c.url("/Items/"+url.PathEscape(id)+"/Images/Primary", q)
+}
+
+func (c *Client) image(ctx context.Context, id string, size int) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, source.CallTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url("/Items/"+url.PathEscape(id)+"/Images/Primary", q), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.imageURL(id, size), nil)
 	if err != nil {
 		return nil, errors.New("image: build request")
 	}

@@ -13,7 +13,7 @@ import (
 )
 
 func TestCoverURL(t *testing.T) {
-	var hits, down atomic.Int32
+	var hits, down, lastfmStatus atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		if down.Load() == 1 {
@@ -24,6 +24,10 @@ func TestCoverURL(t *testing.T) {
 		q := r.URL.Query()
 		switch r.URL.Path {
 		case "/2.0/":
+			if s := lastfmStatus.Load(); s != 0 {
+				w.WriteHeader(int(s))
+				return
+			}
 			img := map[string]string{"Hit": "https://lastfm.example/300x300/hit.jpg", "Star": "https://lastfm.example/300x300/" + lastfmNoCover + ".png"}[q.Get("album")]
 			reply(map[string]any{"album": map[string]any{"name": q.Get("album"), "artist": "Band",
 				"image": []any{map[string]any{"#text": img, "size": "extralarge"}}}})
@@ -55,6 +59,30 @@ func TestCoverURL(t *testing.T) {
 			got, err := s.CoverURL(context.Background(), c.artist, c.album)
 			require.NoError(t, err)
 			assert.Equal(t, c.want, got)
+		})
+	}
+
+	for _, c := range []struct {
+		name, album, want string
+		status            int32
+		cached            bool
+	}{
+		{"last.fm refuses the key, the archive has it", "Star", "https://coverartarchive.org/release/x/1-250.jpg", http.StatusForbidden, true},
+		{"last.fm refuses the key, nobody has it", "Nowhere", "", http.StatusForbidden, true},
+		{"last.fm is down, the archive has it", "Star", "https://coverartarchive.org/release/x/1-250.jpg", http.StatusServiceUnavailable, true},
+		{"last.fm is down, nobody has it", "Nowhere", "", http.StatusServiceUnavailable, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			defer func(dir string) { s.online.dir = dir }(s.online.dir)
+			s.online.dir = t.TempDir()
+			lastfmStatus.Store(c.status)
+			defer lastfmStatus.Store(0)
+			got, err := s.CoverURL(context.Background(), "Band", c.album)
+			assert.Equal(t, c.want, got)
+			assert.Equal(t, c.cached, err == nil)
+			before := hits.Load()
+			_, _ = s.CoverURL(context.Background(), "Band", c.album)
+			assert.Equal(t, c.cached, hits.Load() == before)
 		})
 	}
 
