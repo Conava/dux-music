@@ -1063,8 +1063,8 @@ DFloatingWindow {
                             width: (dockedFull + (coverWidth - dockedFull) * overlayMix) * reveal
                             visible: shown || reveal > 0
                             opacity: body.sourceFade
-                            radius: UiConfig.attachedPanes ? 0 : PlayerMetrics.paneRadius
-                            color: UiConfig.attachedPanes ? Theme.withAlpha(SettingsMetrics.paneColor, SettingsMetrics.paneColor.a * overlayMix) : SettingsMetrics.paneColor
+                            radius: PlayerMetrics.paneRadius
+                            color: SettingsMetrics.paneColor
                             clip: true
 
                             onWantedChanged: {
@@ -1279,7 +1279,7 @@ DFloatingWindow {
                     width: body.width + (source.width - body.width) * remaining
                     height: body.height + (source.height - body.height) * remaining
                     radius: source.radius * remaining
-                    // the attached look's bar has no card of its own, and the shape has to be seen to read as growing
+                    // a source with no fill of its own still needs a visible shape to read as growing
                     readonly property color from: source.color.a > 0 ? source.color : ArtColors.cardColor
 
                     // turns into the window's own surface as it grows and thins out all the way, so it never ends in a jump

@@ -20,7 +20,6 @@ Rectangle {
     // the arrangement to show; Settings passes a draft for its live preview
     property var zones: UiConfig.surface("bar").zones
     readonly property var artScheme: ArtColors.nowPlaying
-    readonly property bool attached: UiConfig.attachedLook
     // the floating pill's cover, null when it has none
     readonly property Item cover: floating && (content.item as FloatingPlayer)?.hasCover ? (content.item as FloatingPlayer).art : null
     // the pointer is on the floating pill
@@ -33,9 +32,8 @@ Rectangle {
     }
 
     implicitHeight: floating ? PlayerMetrics.floatingHeight : Math.max(PlayerMetrics.barHeight, content.implicitHeight + Theme.spacingS * 2)
-    // attached: no card, the bar sits on the window surface like the navigation rail
-    radius: floating ? Theme.fullRadius(width, height) : attached ? 0 : PlayerMetrics.paneRadius
-    color: floating ? artScheme?.surfaceContainerHighest ?? Theme.surfaceContainerHighest : attached ? "transparent" : artScheme?.surfaceContainer ?? SettingsMetrics.paneColor
+    radius: floating ? Theme.fullRadius(width, height) : PlayerMetrics.paneRadius
+    color: floating ? artScheme?.surfaceContainerHighest ?? Theme.surfaceContainerHighest : artScheme?.surfaceContainer ?? SettingsMetrics.paneColor
     LayoutMirroring.enabled: I18n.isRtl
     LayoutMirroring.childrenInherit: true
 

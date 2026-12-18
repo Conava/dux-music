@@ -1,8 +1,7 @@
 .pragma library
 
-// What the floating player shows at a width. The row is the cover, the title block (the title with the heart glued
-// to its end), the ⋮ a step behind it, shuffle, then previous, play and next. The ⋮ and the three buttons always
-// stay. When the title would get less than titleMin, shuffle moves into the ⋮ menu first, then the heart.
+// What the floating player shows at a width. The row is the cover, the title block, the ⋮, the heart, shuffle, then
+// previous, play and next. The ⋮ and the three buttons always stay. When the title would get less than titleMin, shuffle moves into the ⋮ menu first, then the heart.
 //
 // Widths come from the metrics m: pad (the inset at both ends), gap (between the cover, the title block and the
 // buttons), cover, heart, button, play, step (between buttons), groupGap (between shuffle and previous) and titleMin.

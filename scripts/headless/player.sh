@@ -103,7 +103,7 @@ holds "floating: pill is at most 720 wide" "$([ "$bw" -le 720 ] && echo 1)" "$bw
 read -r px py pw ph _ < <(ask rect kept:home/)
 holds "floating: pill is centred on the content pane" "$([ -n "$px" ] && [ "$(((bx + bw / 2) - (px + pw / 2)))" -ge -3 ] && [ "$(((bx + bw / 2) - (px + pw / 2)))" -le 3 ] && echo 1)" "pill centre $((bx + bw / 2)), pane centre $((px + pw / 2))"
 cap floating-home
-# the pill's row: cover, title with the heart, then ⋮, shuffle, previous, play and next; lyrics and queue have no button on it
+# the pill's row: cover, title, then ⋮, the heart, shuffle, previous, play and next; lyrics and queue have no button on it
 # on_pill LABEL: "X Y", the centre of the pill's item with that name, "" when it has none
 on_pill() { ask namedUnder floatingPlayer "$1"; }
 holds "floating: the pill has a heart" "$([ -n "$(on_pill Favorite)" ] && echo 1)" "$(ask namedAll Favorite | head -3 | tr '\n' ';')"
@@ -114,7 +114,7 @@ read -r mx _ < <(on_pill More)
 read -r sx _ < <(on_pill Shuffle)
 read -r vx _ < <(on_pill Previous)
 read -r nx _ < <(on_pill Next)
-holds "floating: heart, ⋮, shuffle, previous, next from left to right" "$([ -n "$hx$mx$sx$vx$nx" ] && [ "$hx" -lt "$mx" ] && [ "$mx" -lt "$sx" ] && [ "$sx" -lt "$vx" ] && [ "$vx" -lt "$nx" ] && echo 1)" "$hx $mx $sx $vx $nx"
+holds "floating: ⋮, heart, shuffle, previous, next from left to right" "$([ -n "$hx$mx$sx$vx$nx" ] && [ "$mx" -lt "$hx" ] && [ "$hx" -lt "$sx" ] && [ "$sx" -lt "$vx" ] && [ "$vx" -lt "$nx" ] && echo 1)" "$hx $mx $sx $vx $nx"
 holds "floating: next ends at the pill's end" "$(read -r x _ < <(on_pill Next); [ "$((bx + bw - x))" -le 32 ] && echo 1)" "$(on_pill Next), pill $bx $bw"
 # open_menu: opens the pill's ⋮ menu and sets ids to its entries' ids, one line. Not in a subshell: the first
 # pointer call starts the pointer helper in the shell that makes it.

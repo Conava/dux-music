@@ -20,15 +20,13 @@ Rectangle {
     readonly property bool inPlace: pane !== "" && !beside
     // lyrics in place of the art hand the place back when there are none; the pane stays, and with it the lookup
     readonly property string artNote: inPlace && pane === "lyrics" ? PlayerService.lyricsHeldMessage : ""
-    // the attached look: Material's player and pane share one card; Bento has no card to join, so the pane loses its own
-    readonly property bool joined: beside && UiConfig.attachedPanes
     // Material's pane in place sits inside the player's card, so it takes the art's corners and no fill of its own
-    readonly property bool bare: m3e && inPlace || joined || !m3e && UiConfig.attachedPanes
+    readonly property bool bare: m3e && inPlace
     // the player's cover, and whether the travelling one stands in for it
     readonly property PlayerArt artItem: m3e ? (player.item as M3EPlayer)?.artItem ?? null : (player.item as BentoPlayer)?.artItem ?? null
     property bool artHeld: false
     readonly property color paneColor: bare ? "transparent" : ArtColors.cardColor
-    readonly property real paneRadius: m3e && inPlace ? PlayerMetrics.mediaInnerRadius : bare ? 0 : Theme.cornerRadiusXL
+    readonly property real paneRadius: bare ? PlayerMetrics.mediaInnerRadius : Theme.cornerRadiusXL
 
     // the window paints the background, so the view has the same transparency as every other page
     color: "transparent"
@@ -113,21 +111,6 @@ Rectangle {
         }
     }
 
-    Rectangle {
-        anchors.fill: player
-        anchors.rightMargin: player.width - root.width + Theme.spacingXL * 2
-        visible: root.joined
-        radius: Theme.cornerRadiusXL
-        color: ArtColors.cardColor
-
-        Rectangle {
-            x: player.width + Theme.spacingXL / 2
-            width: Theme.dividerWidth
-            height: parent.height
-            color: Theme.outlineMedium
-        }
-    }
-
     Loader {
         id: player
         // over the pane beside it, which it covers as it widens on close
@@ -166,7 +149,6 @@ Rectangle {
             inPlace: root.inPlace ? paneSwap : null
             artNote: root.artNote
             beside: root.beside
-            joined: root.joined
             artHeld: root.artHeld
         }
     }

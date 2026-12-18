@@ -31,7 +31,7 @@
 #   expand true|false  open or close the full now playing view
 #   look MODE STYLE  theme and player style: look dark m3e
 #   element TYPE CONTEXT  run a player element: element queue view
-#   ui NAME ARGS     any function of the headless IPC target in run.sh: ui open album ID, ui settings PAGE, ui playerLook attached,
+#   ui NAME ARGS     any function of the headless IPC target in run.sh: ui open album ID, ui settings PAGE, ui playerLook card,
 #                    ui pageOptions tracks '{"lines":["format"]}', ui addElement fullBento title '{"type":"text"}',
 #                    ui nowPlayingPatch '{"background":"blur"}' sets any Now playing key, ui pageEndInset 80 pads the page ends
 #   dp ARGS          the dmusic CLI against this sandbox: dp play "$W/music", dp pause

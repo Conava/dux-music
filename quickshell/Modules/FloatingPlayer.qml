@@ -11,8 +11,8 @@ import "../Common/FloatingFit.js" as Fit
 import "../Common/PlayerFill.js" as Fill
 
 // The floating player's content: the player is its own progress bar. Its filled part (FloatingFill) runs from the
-// circle around the cover to the full width. The row is fixed: the cover, title and heart the player's layout holds,
-// then ⋮, shuffle, previous, play and next. It only shows the progress: a click outside its buttons opens the full
+// circle around the cover to the full width. The row is fixed: the cover and title the player's layout holds, then
+// ⋮, the heart, shuffle, previous, play and next. It only shows the progress: a click outside its buttons opens the full
 // view, where the seekbar is. Nothing in here moves on its own; a track change slides the texts.
 Item {
     id: root
@@ -48,7 +48,7 @@ Item {
             "pad": inset,
             "gap": Theme.spacingM,
             "cover": PlayerMetrics.floatingCoverSize,
-            "heart": Theme.buttonHeightS + Theme.spacingS,
+            "heart": Theme.buttonHeightS + Theme.spacingXS,
             "button": Theme.buttonHeightS,
             "play": PlayerMetrics.floatingPlayWidth,
             "step": Theme.spacingXS,
@@ -153,17 +153,15 @@ Item {
             Layout.fillWidth: true
             // text gives way to the buttons and never runs under them
             Layout.minimumWidth: 0
-            Layout.maximumWidth: PlayerMetrics.floatingTitleMaxWidth + tailSpace
+            Layout.maximumWidth: PlayerMetrics.floatingTitleMaxWidth
             Layout.alignment: Qt.AlignVCenter
-            // the heart follows the text's end
-            readonly property real tailSpace: root.hasHeart ? heart.width + Theme.spacingS : 0
-            implicitWidth: Math.max(title.implicitWidth, artist.implicitWidth) + tailSpace
+            implicitWidth: Math.max(title.implicitWidth, artist.implicitWidth)
             implicitHeight: lines.implicitHeight
 
             Column {
                 id: lines
                 anchors.left: parent.left
-                width: Math.max(0, Math.min(parent.width - info.tailSpace, Math.max(title.implicitWidth, artist.implicitWidth)))
+                width: Math.max(0, Math.min(parent.width, Math.max(title.implicitWidth, artist.implicitWidth)))
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Theme.spacingXXS
 
@@ -216,19 +214,6 @@ Item {
                     }
                 }
             }
-
-            FavoriteButton {
-                id: heart
-                anchors.left: lines.right
-                anchors.leftMargin: Theme.spacingS
-                anchors.verticalCenter: parent.verticalCenter
-                visible: root.hasHeart
-                kind: "track"
-                item: root.track
-                buttonSize: Theme.buttonHeightS
-                activeColor: ArtColors.text
-                inactiveColor: ArtColors.text
-            }
         }
     }
 
@@ -262,6 +247,17 @@ Item {
                 transportOnly: true
                 room: Number.POSITIVE_INFINITY
                 dropOrder: root.menuTypes
+            }
+
+            FavoriteButton {
+                id: heart
+                Layout.alignment: Qt.AlignVCenter
+                visible: root.hasHeart
+                kind: "track"
+                item: root.track
+                buttonSize: Theme.buttonHeightS
+                activeColor: ArtColors.text
+                inactiveColor: ArtColors.text
             }
 
             NowPlayingZone {

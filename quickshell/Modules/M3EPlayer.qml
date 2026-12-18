@@ -31,8 +31,6 @@ Item {
     readonly property real paneHeight: Math.max(0, height - margin * 2 - topHeight - info.implicitHeight - Theme.spacingL)
     // a pane is open beside the player: stacked, and level with the pane at the top
     property bool beside: false
-    // the view draws one card behind the player and the pane
-    property bool joined: false
     // a Settings preview: the art stays still
     property bool preview: false
     // the full view's cover, and whether another one stands in for it
@@ -102,11 +100,11 @@ Item {
     Rectangle {
         id: card
         anchors.horizontalCenter: parent.horizontalCenter
-        y: root.inPlace || root.beside && !root.joined ? 0 : Math.max(0, Math.round((root.height - height) / 2))
+        y: root.inPlace || root.beside ? 0 : Math.max(0, Math.round((root.height - height) / 2))
         width: root.cardWidth
         height: root.inPlace ? root.height : Math.min(root.height, root.margin * 2 + root.topHeight + (root.stacked ? root.heroHeight + info.implicitHeight : root.heroHeight))
         radius: Theme.cornerRadiusXL
-        color: root.joined ? "transparent" : ArtColors.cardColor
+        color: ArtColors.cardColor
 
         // the button zone at the end; stacked, where it plays from at the start
         Item {

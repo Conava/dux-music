@@ -19,7 +19,7 @@ Item {
     // sub-views the settings search opens
     readonly property var subViews: surfaces
     readonly property string subTitle: (editor.item as SurfaceEditor)?.title ?? ""
-    readonly property var playerLooks: ["floating", "card", "attached"]
+    readonly property var playerLooks: ["floating", "card"]
     readonly property bool twoColumns: overview.width >= SettingsMetrics.overviewTwoColumnWidth
 
     function surfaceLabel(id) {
@@ -83,7 +83,7 @@ Item {
             SettingsButtonGroupRow {
                 text: I18n.tr("Player look", "now playing setting")
                 keywords: "bar bottom side panel lyrics queue pane flat background floating pill mini progress"
-                model: [I18n.tr("Floating", "player look option"), I18n.tr("Card", "player look option"), I18n.tr("Attached", "player look option")]
+                model: [I18n.tr("Floating", "player look option"), I18n.tr("Card", "player look option")]
                 currentIndex: root.playerLooks.indexOf(UiConfig.nowPlaying.playerLook)
                 onSelectionChanged: (index, selected) => {
                     if (selected)

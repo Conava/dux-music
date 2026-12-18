@@ -1091,11 +1091,8 @@ Singleton {
     // the side panel's tabs: "lyrics" | "queue", in order
     readonly property var panes: effective.panes.filter(p => lyricsOn || p !== "lyrics")
 
-    readonly property bool attachedLook: nowPlaying.playerLook === "attached"
     readonly property bool floatingLook: nowPlaying.playerLook === "floating"
     readonly property bool fullBackgroundBlur: nowPlaying.background === "blur"
-    // lyrics and queue, in the side panel and beside the full view: attached with the Attached look, else cards
-    readonly property bool attachedPanes: attachedLook
     readonly property bool m3eStyle: nowPlaying.style === "m3e"
 
     // what the floating player draws from the player's zones, wherever its elements sit
@@ -1500,6 +1497,8 @@ Singleton {
         case "keepOffline":
         case "keepTrack":
             return I18n.tr("Keep on this device", "toggle that caches an item's tracks for offline play");
+        case "hide":
+            return I18n.tr("Hide", "track menu action that keeps an online song out of recommendations and searches");
         case "rename":
             return I18n.tr("Rename", "menu action that renames an item");
         case "duplicate":
@@ -1556,6 +1555,8 @@ Singleton {
         case "keepOffline":
         case "keepTrack":
             return "download_for_offline";
+        case "hide":
+            return "visibility_off";
         case "rename":
             return "edit";
         case "duplicate":

@@ -5,7 +5,7 @@
 # window's page (a pick, Escape, a click beside it, Settings and a wider window close it, and it is never remembered),
 # the expanded rail after a restart, title bars forced on by the top bar, the keyboard in the bars, entries that fold
 # into Library when the width of a bar or the height of the rail has no room for them, many pinned entries, a window
-# 480 px wide and right-to-left. The floating, card and attached player over the bottom bar, at 1180 and 640 px:
+# 480 px wide and right-to-left. The floating and card player over the bottom bar, at 1180 and 640 px:
 # inside the window, above the bar, the last row of a long list above the player, the page fade above the bar.
 failed=0
 fact() { echo "$1" >>"$W/out/facts.txt"; }
@@ -448,7 +448,7 @@ style rail
 settle 1
 shot many-rail-640
 
-# ---- the player over the bottom bar: floating, card and attached, with a list long enough to scroll
+# ---- the player over the bottom bar: floating and card, with a list long enough to scroll
 long_album="$W/music/Long Artist/Long Album"
 mkdir -p "$long_album"
 for i in $(seq 1 40); do
@@ -459,7 +459,7 @@ rpc libraries.scan "{\"library\":\"$test_library\"}" >/dev/null
 long_scanned() { [ -n "$(ask albumId "Long Album" | tr -d '\n')" ]; }
 wait_until "the long album's scan" 30 long_scanned
 labels false
-for look in floating card attached; do
+for look in floating card; do
     player_look=$look
     ui nowPlayingPatch "{\"playerLook\":\"$look\"}"
     for size in 1180 640; do
