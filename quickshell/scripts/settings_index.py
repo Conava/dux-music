@@ -33,7 +33,11 @@ PAGES = {
 EXTRA_FILES = {"libraries": ["LibraryPage.qml"], "downloads": ["DownloadedTracks.qml"]}
 
 # shared row components: where a page places one, its entries stand in that place
-SHARED = {"PaletteRows": "PaletteRows.qml", "CoverColorRow": "CoverColorRow.qml"}
+SHARED = {
+    "PaletteRows": "PaletteRows.qml",
+    "CoverColorRow": "CoverColorRow.qml",
+    "DSettings.SettingsWindowModeRow": "../../DCommon/Settings/SettingsWindowModeRow.qml",
+}
 
 CARD = "SettingsCard"
 # element type → (title property, description property)
@@ -185,7 +189,8 @@ def close(page, frame, stack, entries):
     text = [t for i, t in enumerate(text) if t != title and t not in text[:i]]
     if text:
         entry["text"] = text
-    keywords = LITERAL.match(props.get("keywords", ""))
+    # DCommon's rows translate their keywords; the index keeps the English source
+    keywords = LITERAL.match(props.get("keywords", "")) or ONLY_TR.match(props.get("keywords", ""))
     if keywords:
         entry["keywords"] = unquote(keywords.group(1))
     entries.append(entry)

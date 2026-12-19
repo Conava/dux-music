@@ -92,5 +92,21 @@ settle 2
 read -r rx ry rw rh _ < <(ask rect floatingOpen)
 round "floating player" "$rx" "$ry" "$rw" "$rh" left
 
+# inline settings: the search field and back button each get their own cursor
+ui pref settingsWindow '"inline"'
+ui settings general
+settle 1.5
+read -r wx wy < <(winat)
+read -r sx sy sw sh _ < <(ask rect settingsSearch)
+blank
+hover "$((wx + sx + sw / 2))" "$((wy + sy + sh / 2))"
+expect "inline settings text field" "$from" 9
+read -r bx by bw bh _ < <(ask rect settingsBack)
+blank
+hover "$((wx + bx + bw / 2))" "$((wy + by + bh / 2))"
+expect "inline settings back button" "$from" 4
+ui closeSettings
+ui pref settingsWindow '"window"'
+
 cp "$L" "$W/out/wl.log"
 [ "$failed" = 0 ]

@@ -41,6 +41,8 @@ Singleton {
     property alias focusRingWidth: settingsAdapter.focusRingWidth
     property alias focusRingColor: settingsAdapter.focusRingColor
     property alias windowTitleBars: settingsAdapter.windowTitleBars
+    // "window" or "inline": where Settings open
+    property alias settingsWindow: settingsAdapter.settingsWindow
     property alias language: settingsAdapter.language
     // take every style value from Dux Shell when it is detected
     property alias followShell: settingsAdapter.followShell
@@ -309,6 +311,7 @@ Singleton {
             property real focusRingWidth: 1.5
             property string focusRingColor: "primary"
             property bool windowTitleBars: true
+            property string settingsWindow: "window"
             property string language: ""
             // marked, so a first start is never taken for an older layout
             property var layout: ({
