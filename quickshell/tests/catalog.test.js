@@ -70,6 +70,9 @@ assert.strictEqual(pinned[0].hidden, true);
 pinned = C.setPinned(pinned, "page", "home", true);
 assert.deepStrictEqual(pinned.map(e => e.target + (e.hidden ? "-" : "")), ["home", "albums", "genres", "p1"]);
 assert.deepStrictEqual(C.navEntries([{"kind": "page", "target": "albums"}], ["home", "albums"], ["home"]).map(e => e.target + (e.hidden ? "-" : "")), ["albums", "home-"]);
+// a new navigation opens with the libraries it is given, after the pages; a stored list never gains them
+assert.deepStrictEqual(C.navEntries([], ["home", "explore"], ["home"], ["yt"]).map(e => e.kind + ":" + e.target + (e.hidden ? "-" : "")), ["page:home", "library:yt", "page:explore-"]);
+assert.deepStrictEqual(C.navEntries([{"kind": "page", "target": "home"}], ["home"], ["home"], ["yt"]).map(e => e.kind + ":" + e.target), ["page:home"]);
 // a stored list from before the Search page gets it appended, hidden
 const upgraded = C.navEntries([{"kind": "page", "target": "home"}], C.pageTargets, ["home"]);
 assert.deepStrictEqual(upgraded.filter(e => e.target === "search").map(e => e.hidden), [true]);

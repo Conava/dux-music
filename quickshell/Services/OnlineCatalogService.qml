@@ -433,8 +433,9 @@ Singleton {
     }
 
     // then({library, charts: [shelf], newReleases: [album], moods: [{id, name, color}], genres: [...]})
-    function explore(libraryId, then) {
-        _ask("explore\n" + libraryId, "catalog.explore", {
+    // `asker` keeps a request of the Explore page and one of a library page from replacing each other
+    function explore(libraryId, then, asker) {
+        _ask("explore\n" + (asker ?? "") + "\n" + libraryId, "catalog.explore", {
             "library": libraryId
         }, reply => {
             const page = Catalog.liveExplore(reply, libraryId);

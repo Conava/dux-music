@@ -2,7 +2,7 @@
 # and albums and lists the artists, a live artist shows its subscribers and top-song plays, Popular reorders its albums
 # and Subscribe reaches the service, All songs lists every song once in both sorts and Play queues them all, a page
 # that is leaving never reads the next route's id as its own kind, a pinned library page starts with the default
-# sections (Playlists and Favorites hidden) and keeps a hidden and a shown section across a window restart, and Sync favorites off drops the
+# sections (Playlists and Favorites hidden; Explore and Moods and genres show what the service offers, and a route to a mood opens it) and keeps a hidden and a shown section across a window restart, and Sync favorites off drops the
 # library's likes from Favorites at once and keeps a new heart off the service until it is on again, and each service
 # shelf's title on Home opens its page with everything the service offers (Discover reads the rest of its mix through
 # the continuation), Back returns to Home at the offset it was left at, and the page leaves with its library, and a mix opens
@@ -458,14 +458,21 @@ settle 1
 clicknamed "YouTube Music"
 wait_until "the library page" 10 ask_is "library/$lib" route
 settle 2
-fact "the default sections" "$(sections)" "['discover', 'albums', 'artists', 'tracks']"
+fact "the default sections" "$(sections)" "['discover', 'explore', 'moods', 'albums', 'artists', 'tracks']"
 shot library-page
+# the library page's Explore sections: a mood chip opens that mood on the Explore page
+ui open explore "$lib/params_chill"
+wait_until "the mood the route names" 15 propq_is Chill ExplorePage category 'd[0]["name"]'
+shot explore-mood
+ui open library "$lib"
+wait_until "the library page again" 10 ask_is "library/$lib" route
+settle 2
 clicknamed "Page options"
 settle 1.5
 sheet_toggle Albums
-wait_until "Albums to leave the page" 10 sections_are "['discover', 'artists', 'tracks']"
+wait_until "Albums to leave the page" 10 sections_are "['discover', 'explore', 'moods', 'artists', 'tracks']"
 sheet_toggle Playlists
-wait_until "Playlists to join the page in its place" 10 sections_are "['discover', 'artists', 'tracks', 'playlists']"
+wait_until "Playlists to join the page in its place" 10 sections_are "['discover', 'explore', 'moods', 'artists', 'tracks', 'playlists']"
 shot library-edited
 wtype -k Escape
 settle 1
@@ -482,7 +489,7 @@ rm "$W/ytm/hold"
 ui open library "$lib"
 wait_until "the library page after the restart" 10 ask_is "library/$lib" route
 settle 2
-fact "the sections after a window restart" "$(sections)" "['discover', 'artists', 'tracks', 'playlists']"
+fact "the sections after a window restart" "$(sections)" "['discover', 'explore', 'moods', 'artists', 'tracks', 'playlists']"
 shot library-restarted
 
 # 5. Sync favorites off: Favorites drops the library's likes at once, a new heart stays in the app; on sends it

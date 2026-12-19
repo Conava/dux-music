@@ -22,13 +22,19 @@ Item {
     readonly property var listed: sections.filter(s => !s.hidden)
     readonly property bool discoverOn: OnlineCatalogService.homeShelfLibrary(libraryId) === libraryId
     readonly property bool playlistsOn: CatalogService.hasCapability(libraryId, "playlists")
+    readonly property bool exploreOn: CatalogService.hasCapability(libraryId, "explore")
+    // the library's Explore overview, which its Explore and Moods and genres sections show
+    property var overview: null
     readonly property var shownRows: listed.filter(s => available(s.type))
 
-    // Discover needs the library's Home shelves and Playlists its server playlists
+    // Discover needs the library's Home shelves, Playlists its server playlists, the two Explore sections its Explore
     function available(type) {
         switch (type) {
         case "discover":
             return discoverOn;
+        case "explore":
+        case "moods":
+            return exploreOn;
         case "playlists":
             return playlistsOn;
         }
@@ -66,14 +72,28 @@ Item {
         };
     }
 
-    onCurrentChanged: {
-        if (current)
-            CatalogService.openedLibrary(libraryId);
+    function loadExplore() {
+        if (!exploreOn) {
+            overview = null;
+            return;
+        }
+        const asked = libraryId;
+        OnlineCatalogService.explore(asked, reply => {
+            if (asked === root.libraryId && root.exploreOn)
+                root.overview = reply.error === undefined ? reply : null;
+        }, "library");
     }
-    Component.onCompleted: {
-        if (current)
-            CatalogService.openedLibrary(libraryId);
+
+    function opened() {
+        if (!current)
+            return;
+        CatalogService.openedLibrary(libraryId);
+        loadExplore();
     }
+
+    onCurrentChanged: opened()
+    onExploreOnChanged: loadExplore()
+    Component.onCompleted: opened()
 
     PageHeader {
         id: header
@@ -115,15 +135,48 @@ Item {
                 Loader {
                     id: sectionLoader
                     required property var modelData
-                    readonly property Shelf shelfItem: item as Shelf
+                    // the section, whichever component shows it; each says whether it has anything to show
+                    readonly property var section: item
                     width: parent?.width ?? 0
                     active: root.available(modelData.type)
-                    visible: active && (shelfItem?.hasContent ?? false)
+                    visible: active && (section?.hasContent ?? false)
 
-                    sourceComponent: Shelf {
-                        shelf: root.shelfOf(sectionLoader.modelData.type)
-                        title: UiConfig.sectionLabel(sectionLoader.modelData.type)
-                        library: root.libraryId
+                    sourceComponent: {
+                        switch (modelData.type) {
+                        case "explore":
+                            return exploreTiles;
+                        case "moods":
+                            return exploreTags;
+                        }
+                        return shelfSection;
+                    }
+
+                    Component {
+                        id: shelfSection
+
+                        Shelf {
+                            shelf: root.shelfOf(sectionLoader.modelData.type)
+                            title: UiConfig.sectionLabel(sectionLoader.modelData.type)
+                            library: root.libraryId
+                        }
+                    }
+
+                    Component {
+                        id: exploreTiles
+
+                        ExploreTiles {
+                            libraryId: root.libraryId
+                            overview: root.overview
+                        }
+                    }
+
+                    Component {
+                        id: exploreTags
+
+                        ExploreTags {
+                            libraryId: root.libraryId
+                            overview: root.overview
+                        }
                     }
                 }
             }

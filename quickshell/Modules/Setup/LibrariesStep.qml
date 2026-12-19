@@ -52,12 +52,13 @@ SetupStep {
                     anchors.verticalCenter: parent.verticalCenter
                     color: row.remote ? Theme.tertiaryContainer : Theme.secondaryContainer
 
-                    DIcon {
+                    DBrandIcon {
                         anchors.centerIn: parent
                         name: UiConfig.entryIcon({
                             "kind": "library",
                             "target": row.modelData.id
                         })
+                        brand: row.modelData.kind ?? ""
                         size: Theme.iconSizeMedium
                         color: row.remote ? Theme.onTertiaryContainer : Theme.onSecondaryContainer
                     }

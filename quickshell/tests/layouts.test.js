@@ -1504,10 +1504,10 @@ for (const [raw, want] of [
 // a library page's sections: all six, the ones the navigation rail has hidden by default; a page's own order and hidden ones kept
 {
     const eff = L.effective({});
-    assert.deepStrictEqual(L.pageOptions(eff, "libraryPage", "lib1").sections.map(s => [s.type, s.hidden]), [["discover", false], ["albums", false], ["artists", false], ["tracks", false], ["playlists", true], ["favorites", true]]);
+    assert.deepStrictEqual(L.pageOptions(eff, "libraryPage", "lib1").sections.map(s => [s.type, s.hidden]), [["discover", false], ["explore", false], ["moods", false], ["albums", false], ["artists", false], ["tracks", false], ["playlists", true], ["favorites", true]]);
     const written = L.setPageOptions({}, "libraryPage", "lib1", { "sections": [{ "type": "artists" }, { "type": "albums", "hidden": true }] });
     const mine = L.pageOptions(L.effective(written), "libraryPage", "lib1").sections;
-    assert.deepStrictEqual(mine.map(s => [s.type, s.hidden]), [["artists", false], ["albums", true], ["discover", false], ["tracks", false], ["playlists", false], ["favorites", false]]);
+    assert.deepStrictEqual(mine.map(s => [s.type, s.hidden]), [["artists", false], ["albums", true], ["discover", false], ["explore", false], ["moods", false], ["tracks", false], ["playlists", false], ["favorites", false]]);
     assert.deepStrictEqual(types(L.pageOptions(L.effective(written), "libraryPage", "lib2").sections), types(L.pageOptions(eff, "libraryPage", "lib1").sections), "each library has its own");
     const none = L.setPageOptions({}, "libraryPage", "lib1", { "sections": L.pageOptions(eff, "libraryPage", "lib1").sections.map(x => ({ "type": x.type, "hidden": true })) });
     assert.ok(L.pageOptions(L.effective(none), "libraryPage", "lib1").sections.every(x => x.hidden), "a library page with every section removed stays empty");

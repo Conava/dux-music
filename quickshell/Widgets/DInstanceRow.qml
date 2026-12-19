@@ -13,6 +13,8 @@ DListItem {
     required property DReorderList view
     required property int index
     property string iconName: ""
+    // a library kind whose logo replaces the icon
+    property string brand: ""
     property string title: ""
     property string subtitle: ""
     // replaces the subtitle, in error color
@@ -130,13 +132,14 @@ DListItem {
         onMoveRequested: delta => root.view.move(root.index, delta)
     }
 
-    DIcon {
+    DBrandIcon {
         id: icon
         anchors.left: handle.right
         anchors.leftMargin: Style.spacingS
         anchors.verticalCenter: parent.verticalCenter
         visible: root.iconName !== ""
         name: root.iconName
+        brand: root.brand
         size: Style.iconSize
         color: !root.enabled ? Style.onSurface_38 : root.dimmed && !root.isSelected ? root.supportingContentColor : Style.primary
     }

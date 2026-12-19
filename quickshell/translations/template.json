@@ -4410,6 +4410,13 @@
     "comment": ""
   },
   {
+    "term": "Library page",
+    "translation": "",
+    "context": "add pages step: the navigation entry that opens the online library's own page",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Library turned off or removed",
     "translation": "",
     "context": "why a track can't play",
@@ -4700,6 +4707,13 @@
     "term": "Moods",
     "translation": "",
     "context": "explore section of moods to browse",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Moods and genres",
+    "translation": "",
+    "context": "library page section: chips of the moods and genres to explore",
     "reference": "",
     "comment": ""
   },

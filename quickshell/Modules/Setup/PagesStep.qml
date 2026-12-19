@@ -35,6 +35,7 @@ SetupStep {
     readonly property var previewPages: UiConfig.shownNavigation.map(e => ({
                 "key": pageKey(e),
                 "icon": UiConfig.entryIcon(e),
+                "logo": UiConfig.entryBrand(e),
                 "label": UiConfig.entryLabel(e)
             }))
     readonly property var previewShelves: UiConfig.homeShelves().filter(s => !s.hidden && (s.type !== "serviceShelf" || OnlineCatalogService.homeShelfLibraries.length > 0)).map(s => ({
@@ -92,6 +93,7 @@ SetupStep {
         objectName: "page-" + target
         markKey: root.pageKey(modelData)
         iconName: UiConfig.entryIcon(modelData)
+        brand: UiConfig.entryBrand(modelData)
         title: UiConfig.entryLabel(modelData)
         // Explore needs a library that offers it and takes the service's name
         available: target !== "explore" || OnlineCatalogService.exploreLibraries.length > 0

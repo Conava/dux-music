@@ -38,6 +38,7 @@ Column {
                     "caption": UiConfig.entryLabel(e),
                     "route": UiConfig.entryRoute(e),
                     "icon": UiConfig.entryIcon(e),
+                    "brand": UiConfig.entryBrand(e),
                     "item": e.kind === "playlist" ? PlayerService.playlist(e.target) : e.kind === "artist" ? PlayerService.artist(e.target) ?? {
                         "id": e.target,
                         "name": e.name
@@ -89,6 +90,7 @@ Column {
 
                 caption: modelData.caption
                 iconName: modelData.icon ?? ""
+                brand: modelData.brand ?? ""
                 // a playlist, album or artist without a cover gets the accent plate and small icon of the other pins
                 plate: hasArt && !artBare ? Theme.secondaryContainer : pair?.container ?? Theme.secondaryContainer
                 plateText: hasArt && !artBare ? Theme.onSecondaryContainer : pair?.onContainer ?? Theme.onSecondaryContainer
@@ -133,6 +135,7 @@ Column {
 
         property string caption
         property string iconName
+        property string brand
         property color plate: Theme.secondaryContainer
         property color plateText: Theme.onSecondaryContainer
         // a component for the full-bleed art; none shows the icon on the plate
@@ -160,11 +163,12 @@ Column {
             visible: !dial.artBare
         }
 
-        DIcon {
+        DBrandIcon {
             visible: !dial.showsArt
             anchors.centerIn: parent
             anchors.verticalCenterOffset: -captionText.height / 2
             name: dial.iconName
+            brand: dial.brand
             filled: true
             size: Theme.iconSizeLarge
             color: dial.plateText

@@ -13,7 +13,7 @@ Item {
     id: root
     objectName: "interfacePreview"
 
-    // rail entries {key, icon, label} and Home's shelves {key, title, look} in the order they show
+    // rail entries {key, icon, logo, label} and Home's shelves {key, title, look} in the order they show
     property var pages: []
     property var shelves: []
     property bool homeShown: true
@@ -125,6 +125,7 @@ Item {
         id: entry
 
         property string iconName: ""
+        property string brand: ""
         property string text: ""
         property bool active: false
         property bool marked: false
@@ -147,9 +148,10 @@ Item {
             LayoutMirroring.enabled: I18n.isRtl
             LayoutMirroring.childrenInherit: true
 
-            DIcon {
+            DBrandIcon {
                 anchors.verticalCenter: parent.verticalCenter
                 name: entry.iconName
+                brand: entry.brand
                 size: PlayerMetrics.previewIconSize
                 color: entry.active ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
             }
@@ -266,12 +268,14 @@ Item {
                         required property int index
                         required property string key
                         required property string icon
+                        required property string logo
                         required property string label
 
                         objectName: "previewEntry-" + key
                         width: railList.width
                         active: key === "page:home"
                         iconName: icon
+                        brand: logo
                         text: label
                         marked: root.marked === key
                     }

@@ -1,8 +1,8 @@
 # headless-timeout: 600
 # YouTube Music without an account against the fake server (fakeytmusic.py in its anonymous mode, which answers 401
 # to any request carrying a session): the Log in step offers Without account, which adds the library at once and
-# stores no session; its Add pages step offers Explore and Search only, and
-# Explore switched off there leaves the navigation; search (group and full page), the artist, album
+# stores no session; its Add pages step offers its navigation entry and Search only, and
+# the entry switched off there leaves the navigation; search (group and full page), the artist, album
 # and playlist pages, radio, Explore and playback work; the heart stays in the app and reaches no service, a save rule on
 # favorites writes its file, an offline rule keeps a public playlist, and an album, a playlist and an artist are saved
 # as files; Home shows no service shelf but the setup card, whose Log in opens the library's sign-in; Subscribe is dimmed and says why; then a login from that card turns the
@@ -87,8 +87,8 @@ fact "no Home shelves group, as they need an account" "$(yes_no in_settings "Hom
 fact "Search is offered" "$(yes_no in_settings "Search YouTube Music")" yes
 settle 1
 shot anon-offer
-ask press Explore 0 >/dev/null
-wait_until "Explore switched off" 5 ask_is 0 toggleOn Explore
+ask press "Library page" 0 >/dev/null
+wait_until "the navigation entry switched off" 5 ask_is 0 toggleOn "Library page"
 ask press Done -1 >/dev/null
 wait_until "the dialog to close" 10 ask_is 0 shown "Navigation pages"
 fact "the library is marked as without account" "$(libfield 'l["config"].get("anonymous")')" True
@@ -96,7 +96,7 @@ fact "its hearts stay in the app" "$(libfield 'l["config"].get("syncFavorites")'
 fact "no identity is kept" "$(libfield '"username" in l["config"] or "account" in l["config"]')" False
 fact "the capabilities need no account" "$(libfield 'sorted(l["capabilities"])')" "['artistReleases', 'artistSongs', 'catalogPages', 'cover', 'details', 'explore', 'favorites', 'lyrics', 'onlineCatalog', 'ping', 'radio', 'recommendations', 'saveFiles', 'saveFormat']"
 fact "no sync option without a service" "$(libfield '"syncFavorites" in l')" False
-fact "Explore switched off stays out of the navigation" "$(ask navEntries | tr ' ' '\n' | grep -c '^page:explore$')" 0
+fact "the entry switched off stays out of the navigation" "$(ask navEntries | tr ' ' '\n' | grep -c "^library:$lib\$")" 0
 fact "the library row says Without account" "$(propq SettingsRow subtitle '[s for s in d if "Without account" in s][:1]')" "['YouTube Music · Without account']"
 shot anon-libraries
 ui settings "libraries/$lib"

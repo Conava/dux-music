@@ -205,7 +205,7 @@ const kinds = dict({
         "type": "",
         "multi": true,
         "emptyAllowed": true,
-        "sections": ["discover", "albums", "artists", "tracks", "playlists", "favorites"],
+        "sections": ["discover", "explore", "moods", "albums", "artists", "tracks", "playlists", "favorites"],
         // the navigation rail already has these pages
         "hiddenSections": ["playlists", "favorites"]
     },

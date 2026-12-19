@@ -5,7 +5,7 @@ import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 
-// The pages and Home shelves an online library brings, offered as switches after it was added. Nothing is
+// The navigation entry and Home shelves an online library brings, offered as switches after it was added. Nothing is
 // written until apply().
 Column {
     id: root
@@ -16,7 +16,7 @@ Column {
     // the new library; the offer shows only what it supports
     property string libraryId: ""
 
-    property bool exploreOn: true
+    property bool entryOn: true
     property var shelvesOn: UiConfig.serviceShelfIds.slice()
     property bool searchOn: true
 
@@ -27,19 +27,20 @@ Column {
     readonly property bool searchOffered: CatalogService.hasCapability(libraryId, "onlineCatalog")
     readonly property bool anyOffered: exploreOffered || shelvesOffered || searchOffered
     readonly property var choices: ({
-            "explore": exploreOffered ? exploreOn : null,
+            "library": libraryId,
+            "entry": exploreOffered ? entryOn : null,
             "shelves": shelvesOffered ? UiConfig.serviceShelfIds.filter(id => shelvesOn.indexOf(id) >= 0) : null,
             "search": searchOffered ? searchOn : null
         })
 
     function reset() {
-        exploreOn = true;
+        entryOn = true;
         shelvesOn = UiConfig.serviceShelfIds.slice();
         searchOn = true;
     }
 
     function focusFirst() {
-        const first = exploreOffered ? exploreRow : shelvesOffered ? shelfRows.itemAt(0) : searchRow;
+        const first = exploreOffered ? entryRow : shelvesOffered ? shelfRows.itemAt(0) : searchRow;
         first?.forceActiveFocus();
     }
 
@@ -64,10 +65,10 @@ Column {
         title: I18n.tr("Navigation pages", "add pages step: group of pages to pin in the navigation")
 
         OfferRow {
-            id: exploreRow
-            text: UiConfig.pageLabel("explore")
-            checked: root.exploreOn
-            onToggled: value => root.exploreOn = value
+            id: entryRow
+            text: I18n.tr("Library page", "add pages step: the navigation entry that opens the online library's own page")
+            checked: root.entryOn
+            onToggled: value => root.entryOn = value
         }
     }
 

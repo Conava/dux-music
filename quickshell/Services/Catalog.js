@@ -230,8 +230,9 @@ function navEntry(kind, target) {
 // every page the navigation can hold; one added in an update joins a stored list hidden
 var pageTargets = ["home", "favorites", "collection", "search", "explore", "tracks", "albums", "artists", "playlists", "mostPlayed"];
 
-function navEntries(stored, pages, shownByDefault) {
-    const list = stored.length > 0 ? stored.slice() : shownByDefault.map(p => navEntry("page", p));
+// libraries: ids of the libraries a new navigation opens with an entry of their own, after the pages
+function navEntries(stored, pages, shownByDefault, libraries) {
+    const list = stored.length > 0 ? stored.slice() : shownByDefault.map(p => navEntry("page", p)).concat((libraries ?? []).map(id => navEntry("library", id)));
     for (const p of pages) {
         if (!list.some(e => e.kind === "page" && e.target === p))
             list.push(Object.assign(navEntry("page", p), {

@@ -5,15 +5,20 @@ import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 import qs.Widgets
-import "../Common/Scheme.js" as Scheme
 
 // What an online library offers to browse: charts, new releases, moods and genres. A mood or genre opens its
-// shelves in place; Back or Escape returns to the overview.
+// shelves in place; Back or Escape returns to the overview. The route's id is "" for the first library that offers
+// Explore, "<library>", or "<library>/<mood or genre>" to open that one.
 Item {
     id: root
 
+    // the window sets it at creation
+    property string itemId: ""
+    readonly property int idCut: itemId.indexOf("/")
+    readonly property string idLibrary: idCut > 0 ? itemId.slice(0, idCut) : itemId
+    readonly property string idTag: idCut > 0 ? itemId.slice(idCut + 1) : ""
     readonly property var libraries: OnlineCatalogService.exploreLibraries
-    property string chosen: ""
+    property string chosen: idLibrary
     // the chosen library while it still offers Explore, else the first that does
     readonly property string libraryId: libraries.some(l => l.id === chosen) ? chosen : libraries[0]?.id ?? ""
     readonly property string libraryName: CatalogService.libraryName(libraryId)
@@ -46,7 +51,17 @@ Item {
             root.loading = false;
             root.failed = reply.error !== undefined;
             root.overview = root.failed ? null : reply;
+            root.openLinked();
         });
+    }
+
+    // the mood or genre the route names, once the overview knows it
+    function openLinked() {
+        if (idTag === "" || overview === null)
+            return;
+        const tag = overview.moods.concat(overview.genres).find(t => t.id === idTag);
+        if (tag)
+            openCategory(tag);
     }
 
     function openCategory(tag) {
@@ -87,42 +102,6 @@ Item {
         onEscaped: root.closeCategory()
     }
 
-    // a mood or genre: tinted with its colour when it has one
-    component TagChip: StyledButton {
-        id: chip
-
-        required property var tag
-        readonly property bool tinted: tag.color !== ""
-
-        width: label.implicitWidth + Theme.spacingL * 2
-        height: Theme.buttonHeightM
-        radius: Theme.fullRadius(width, height)
-        color: tinted ? Scheme.primaryContainer(tag.color, Theme.isLightMode, true) : Theme.secondaryContainer
-        Accessible.role: Accessible.Button
-        Accessible.name: tag.name
-        onClicked: root.openCategory(tag)
-
-        StyledText {
-            id: label
-            anchors.centerIn: parent
-            text: chip.tag.name
-            font.pixelSize: Theme.fontSizeMedium
-            font.weight: Theme.fontWeightMedium
-            color: chip.tinted ? Theme.surfaceText : Theme.onSecondaryContainer
-        }
-
-        StateLayer {
-            control: chip
-            stateColor: chip.tinted ? Theme.surfaceText : Theme.onSecondaryContainer
-        }
-
-        // chips show a press with the state layer only
-        DPressFeedback {
-            control: chip
-            depth: 0
-        }
-    }
-
     component Loading: Row {
         spacing: Theme.spacingM
 
@@ -144,41 +123,6 @@ Item {
         text: I18n.tr("Couldn't load %1", "toast when a library's albums or tracks can't be loaded, %1 is the library").arg(root.libraryName)
         actionText: I18n.tr("Try again", "library action that checks an unavailable library again")
         actionIcon: "refresh"
-    }
-
-    // titled chips in a wrapping row
-    component TagSection: Column {
-        id: tags
-
-        required property string title
-        required property var list
-
-        width: parent?.width ?? 0
-        visible: list.length > 0
-        spacing: Theme.spacingS
-
-        StyledText {
-            width: parent.width
-            text: tags.title
-            font.pixelSize: Theme.fontSizeLarge
-            font.weight: Theme.fontWeightMedium
-            color: Theme.surfaceText
-            horizontalAlignment: Text.AlignLeft
-        }
-
-        Flow {
-            width: parent.width
-            spacing: Theme.spacingS
-
-            Repeater {
-                model: tags.list
-
-                TagChip {
-                    required property var modelData
-                    tag: modelData
-                }
-            }
-        }
     }
 
     PageHeader {
@@ -278,11 +222,13 @@ Item {
                 TagSection {
                     title: I18n.tr("Moods", "explore section of moods to browse")
                     list: root.overview?.moods ?? []
+                    onPicked: tag => root.openCategory(tag)
                 }
 
                 TagSection {
                     title: UiConfig.typeLabel("genres")
                     list: root.overview?.genres ?? []
+                    onPicked: tag => root.openCategory(tag)
                 }
             }
 

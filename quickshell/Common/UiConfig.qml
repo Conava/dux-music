@@ -28,8 +28,11 @@ Singleton {
             return onlineName(OnlineCatalogService.catalogLibraries);
         case "discover":
             return shelfSourceLabel(type);
+        case "explore":
         case "favorites":
             return pageLabel(type);
+        case "moods":
+            return I18n.tr("Moods and genres", "library page section: chips of the moods and genres to explore");
         }
         return typeLabel(type);
     }
@@ -48,7 +51,10 @@ Singleton {
         case "catalog":
             return "travel_explore";
         case "discover":
+        case "explore":
             return "explore";
+        case "moods":
+            return "mood";
         }
         return pageIcon(type);
     }
@@ -742,14 +748,15 @@ Singleton {
         }));
     }
 
-    // choices: {explore: bool or null, shelves: [service shelf id] or null, search: bool or null}. One write per area,
+    // choices: {library: id, entry: bool or null, shelves: [service shelf id] or null, search: bool or null}. `entry` is
+    // the library's own navigation entry. One write per area,
     // none for an area that already matches. An empty `shelves` removes every service shelf; pass null for an
     // area the library doesn't offer, which leaves it alone.
     function applyServicePages(choices) {
-        if (choices.explore === true && !isPinned("page", "explore"))
-            pin("page", "explore");
-        else if (choices.explore === false && isPinned("page", "explore"))
-            unpin("page", "explore");
+        if (choices.entry === true && !isPinned("library", choices.library))
+            pin("library", choices.library);
+        else if (choices.entry === false && isPinned("library", choices.library))
+            unpin("library", choices.library);
         if (choices.shelves)
             setHomeShelves(Layouts.withServiceShelves(homeShelves(), choices.shelves));
         if (choices.search !== null && choices.search !== undefined)
@@ -896,7 +903,7 @@ Singleton {
     // Explore needs a library that offers it
     readonly property var pageTargets: Catalog.pageTargets.filter(p => pageAvailable(p))
     // every entry, turned off ones included, in the order set in Settings
-    readonly property var navigation: Catalog.navEntries(effective.navigation, pageTargets, ["home", "favorites", "playlists", "collection", "search", "explore"])
+    readonly property var navigation: Catalog.navEntries(effective.navigation, pageTargets, ["home", "favorites", "playlists", "collection", "search"], OnlineCatalogService.exploreLibraries.map(l => l.id))
     // set by the main window: its header holds the search field. Search is an entry exactly while it doesn't.
     property bool searchInHeader: true
     readonly property bool searchEntryShown: !searchInHeader
@@ -1005,6 +1012,11 @@ Singleton {
             return "settings";
         }
         return "circle";
+    }
+
+    // the kind of the library an entry opens, whose logo replaces its icon; "" for any other entry
+    function entryBrand(entry) {
+        return entry.kind === "library" ? PlayerService.library(entry.target)?.kind ?? "" : "";
     }
 
     // the item an entry points at may have been deleted

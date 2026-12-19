@@ -227,7 +227,7 @@ wait_until "Next enabled" 20 is true enabled setupNext
 next_to 1
 settle 1
 shot pages-shell
-fact "without its library Explore is off and says what it needs" "$(checked page-explore | tr -d '\n') $(switchable page-explore) $(prop page-explore subtitle | tr -d '"\n')" "false false Add YouTube Music first."
+fact "without its library Explore has no row" "$(ask rect page-explore)" ""
 fade_h=$(ask rect interfaceLists | awk '{print $4}')
 echo '{"popupTransparency":0.7,"foregroundLayerTransparency":0.6,"scrollShadowsEnabled":false}' >"$shell_file"
 wait_until "the end fade to switch off" 10 gone ask rect interfaceEndFade
@@ -314,9 +314,10 @@ fact "no Add pages step" "$(ask mainShown "Home shelves" | tr -d '\n')" 0
 wait_until "the YouTube Music row" 10 library_row "$ytm_id"
 fact "the kind card is disabled" "$(enabled kindCard-ytmusic)" false
 fact "it says Already added" "$([ "$(ask mainShown "Already added")" -ge 1 ] && echo yes || echo no)" yes
-wait_until "Explore pinned" 20 has_nav page:explore
+wait_until "the library pinned" 20 has_nav "library:$ytm_id"
 wait_until "the service shelves" 20 has_shelf serviceShelf:mixes
-fact "Explore is in the navigation" "$(yes_no has_nav page:explore)" yes
+fact "the library is in the navigation" "$(yes_no has_nav "library:$ytm_id")" yes
+fact "Explore is not" "$(yes_no has_nav page:explore)" no
 fact "the three service shelves are on Home" "$(ask homeShelves | tr ' ' '\n' | grep -c '^serviceShelf:')" 3
 shot ytm-added
 
@@ -336,7 +337,7 @@ wait_until "the card to be enabled" 10 is true enabled kindCard-ytmusic
 fact "the YouTube Music row is gone" "$(yes_no library_row "$ytm_id")" no
 sign_in_ytm
 ytm_id=$(ytm_library)
-wait_until "Explore pinned again" 20 has_nav page:explore
+wait_until "the library pinned again" 20 has_nav "library:$ytm_id"
 wait_until "the service shelves again" 20 has_shelf serviceShelf:mixes
 fact "signed in again" "$(yes_no library_row "$ytm_id")" yes
 for al in $saved_albums; do
@@ -421,11 +422,11 @@ pointer m 5 5
 fact "the miniature has Settings at the rail's bottom" "$(yes_no shown previewSettings)" yes
 fact "the miniature is no focus stop" "$(prop interfacePreview enabled)" false
 on_pages() { ask shownEntries | tr ' ' '\n' | grep '^page:' | grep -v search | xargs; }
-fact "the default pages are on, Home where the keys put it" "$(on_pages)" "page:favorites page:home page:playlists page:collection page:explore"
+fact "the default pages are on, Home where the keys put it" "$(on_pages)" "page:favorites page:home page:playlists page:collection"
 fact "History and Genres aren't pages" "$(ask rect page-history)$(ask rect page-genres)" ""
 fact "Search can't be switched and says when it shows" "$(checked page-search | tr -d '\n') $(switchable page-search) $(prop page-search subtitle | tr -d '"\n')" "true false Shown when the header has no search field"
 # no limit: every page can be on at once
-for n in page-tracks page-albums page-artists page-mostPlayed; do toggle "$n"; done
+for n in page-explore page-tracks page-albums page-artists page-mostPlayed; do toggle "$n"; done
 fact "all nine pages are on" "$(on_pages | wc -w)" 9
 shot pages-all
 fact "the service's rows carry its badge" "$(ask countObjects serviceBadge | tr -d '\n')" 4
@@ -437,7 +438,7 @@ for n in page-explore serviceShelf-mixes serviceShelf-discover serviceShelf-new-
     fact "$n is enabled" "$(switchable "$n")" true
     fact "$n is on" "$(checked "$n")" true
 done
-fact "Artists reaches the navigation" "$(yes_no has_nav page:artists)" yes
+fact "Artists reaches the navigation" "$(ask shownEntries | tr ' ' '\n' | grep -cx page:artists)" 1
 fact "and the miniature's rail" "$(ask previewKeys previewRail | tr ' ' '\n' | grep -c '^page:artists$')" 1
 toggle page-mostPlayed
 hover page-albums
@@ -758,7 +759,7 @@ clicknamed "Without account"
 wait_until "the library to be added" 30 has ytm_library
 wait_until "the dialog to close" 15 is 0 ask mainShown "Without account"
 fact "no Add pages step in the setup" "$(ask mainShown "Navigation pages" | tr -d '\n')" 0
-wait_until "Explore pinned" 20 has_nav page:explore
+wait_until "the library pinned" 20 has_nav "library:$(ytm_library)"
 add_folder
 wait_until "a library" 15 has local_library
 wait_until "Next enabled" 20 is true enabled setupNext

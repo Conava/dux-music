@@ -49,6 +49,7 @@ Item {
         objectName: "entry-" + modelData.target
         surfaceColor: SettingsMetrics.rowColor
         iconName: UiConfig.entryIcon(modelData)
+        brand: UiConfig.entryBrand(modelData)
         title: valid ? UiConfig.entryLabel(modelData) : I18n.tr("Removed item", "navigation entry whose target was deleted")
         subtitle: {
             if (isSearch)

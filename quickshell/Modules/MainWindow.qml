@@ -163,6 +163,7 @@ DFloatingWindow {
         return entries.map(e => ({
                     "text": UiConfig.entryLabel(e),
                     "icon": UiConfig.entryIcon(e),
+                    "brand": UiConfig.entryBrand(e),
                     "action": e.kind === "settings"
                 }));
     }
@@ -771,7 +772,7 @@ DFloatingWindow {
                             property string transientSource: ""
                             property string transientId: ""
                             // the transient pages that take the route's id
-                            readonly property var idPages: ["AlbumPage.qml", "ArtistPage.qml", "PlaylistPage.qml", "ArtistSongsPage.qml", "ArtistReleasesPage.qml", "ServiceShelfPage.qml"]
+                            readonly property var idPages: ["AlbumPage.qml", "ArtistPage.qml", "PlaylistPage.qml", "ArtistSongsPage.qml", "ArtistReleasesPage.qml", "ServiceShelfPage.qml", "ExplorePage.qml"]
                             // the loader for the route, the one showing, the one fading out under it and the one entering
                             property Loader wanted: null
                             property Loader shown: null

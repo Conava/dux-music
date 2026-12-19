@@ -3,7 +3,7 @@
 # clipboard signs in at once, Change and an empty clipboard open the paste step, Open sign-in with Firefox as the
 # browser that opens links waits for a sign-in there (with Cancel) and signs in at once when Firefox already is, a
 # signed-in Firefox profile in the sandbox HOME signs in at once through Copy login, the shelves fill behind the Add
-# pages step, Discover switched off there stays off Home while Explore is pinned and Search shows the YouTube Music
+# pages step, Discover switched off there stays off Home while the library is pinned and Search shows the YouTube Music
 # group, the kind card then says Already added, and no log holds the cookie. Needs YTM=1; run it with both backends
 # (DMUSIC_BACKEND=builtin).
 failed=0
@@ -166,8 +166,8 @@ ask press Discover 0 >/dev/null
 wait_until "Discover switched off" 5 ask_is 0 toggleOn Discover
 ask press Done -1 >/dev/null
 wait_until "the dialog to close" 10 ask_is 0 shown "Home shelves"
-fact "Explore is pinned and shown" "$(ask navEntries | tr ' ' '\n' | grep -c '^page:explore$')" 1
-fact "Explore shows in the navigation" "$(ask namedAll Explore | grep -c .)" 1
+fact "the library is pinned and shown" "$(ask navEntries | tr ' ' '\n' | grep -c "^library:$(library)\$")" 1
+fact "the library shows in the navigation" "$([ "$(ask namedAll "YouTube Music" | grep -c .)" -ge 1 ] && echo yes)" yes
 settle 2
 fact "Home's service shelves" "$(services)" 2
 fact "Home's service shelves by title" "$(tagged_titles)" "['New from followed artists', 'Mixes for you']"

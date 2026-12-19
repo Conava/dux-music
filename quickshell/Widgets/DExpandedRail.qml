@@ -181,13 +181,14 @@ FocusScope {
                             radius: Style.fullRadius(width, height)
                         }
 
-                        DIcon {
+                        DBrandIcon {
                             id: icon
                             objectName: root.objectName + "Icon"
                             readonly property real start: root.iconStart - column.x - pill.x
                             x: I18n.isRtl ? pill.width - width - start : start
                             anchors.verticalCenter: parent.verticalCenter
                             name: destination.modelData?.icon ?? ""
+                            brand: destination.modelData?.brand ?? ""
                             size: Style.iconSize
                             filled: destination.selected
                             color: destination.selected ? Style.onSelectedContainer : Style.onSurfaceVariant

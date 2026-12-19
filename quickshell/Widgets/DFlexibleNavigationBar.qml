@@ -247,9 +247,10 @@ FocusScope {
                             anchors.centerIn: parent
                             spacing: Style.spacingS
 
-                            DIcon {
+                            DBrandIcon {
                                 anchors.verticalCenter: parent.verticalCenter
                                 name: entry.modelData.icon
+                                brand: entry.modelData.brand ?? ""
                                 size: root.iconSize
                                 filled: entry.selected
                                 color: entry.contentColor

@@ -94,7 +94,7 @@ settle 1
 grim -g "$strip" "$W/out/reorder-dropped.png"
 expect "the navigation before" "$before" "page:home page:favorites page:playlists page:collection"
 expect "the drop lands below Library" "$(ask navEntries)" "page:favorites page:playlists page:collection page:home"
-expect "Explore keeps its stored place" "$(stored "$stored_targets" | cut -d' ' -f1-6)" "favorites playlists collection home search explore"
+expect "the hidden pages keep their place" "$(stored "$stored_targets" | cut -d' ' -f1-6)" "favorites playlists collection home search tracks"
 
 # the handle shows no tooltip while it is dragged
 # the old tooltip was a light box at the left edge of this strip

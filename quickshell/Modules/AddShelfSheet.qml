@@ -102,7 +102,6 @@ PinTargetSheet {
     title: I18n.tr("Add shelf", "home edit action")
     doneFormat: I18n.tr("%1 (already on home)", "picker item that is already a home shelf")
     enabledLibrariesOnly: true
-    offersGenres: false
     isDone: (kind, id) => root.has(kind, id)
     leading: [
         {

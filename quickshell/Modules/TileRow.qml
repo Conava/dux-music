@@ -13,6 +13,8 @@ Column {
     required property var entries
     // titles like the local sections of Search; Explore keeps the shelf header with its arrows
     property bool plainTitle: false
+    // [page, id] the title opens, as for a shelf; null makes it plain text
+    property var seeAll: null
     readonly property real tileWidth: PlayerMetrics.shelfArtSize
 
     // a track tile plays the tracks of its row
@@ -40,6 +42,7 @@ Column {
     ShelfHeader {
         visible: !tiles.plainTitle
         title: tiles.title
+        seeAll: tiles.seeAll
         carousel: tileList
         tileStep: tiles.tileWidth + PlayerMetrics.tileInset * 2 + tileList.spacing
     }
