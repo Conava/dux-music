@@ -241,6 +241,22 @@ func (c *Client) Search(ctx context.Context, query, params string) (Node, error)
 	return c.Post(ctx, "search", b, AuthNever)
 }
 
+// Durations reads the length in seconds of videos in one request; a video the
+// service doesn't answer for is left out of the result.
+func (c *Client) Durations(ctx context.Context, videoIDs []string) (map[string]float64, error) {
+	n, err := c.Post(ctx, "music/get_queue", map[string]any{"videoIds": videoIDs}, AuthNever)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]float64{}
+	for _, r := range n.Find("playlistPanelVideoRenderer") {
+		if d := Duration(r.Get("lengthText").Runs()); d > 0 {
+			out[r.Get("videoId").Str()] = d
+		}
+	}
+	return out, nil
+}
+
 // Next loads the watch queue of a video and/or playlist (up next, radio, track details).
 func (c *Client) Next(ctx context.Context, videoID, playlistID, params string) (Node, error) {
 	b := map[string]any{

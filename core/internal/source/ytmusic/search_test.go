@@ -246,3 +246,40 @@ func TestCatalogSearchPageMarksSingles(t *testing.T) {
 
 	assert.Equal(t, map[string]int{source.ReleaseAlbum: 4, source.ReleaseSingle: 1}, albumTypes(page.Albums))
 }
+
+func TestDiscoverySearchFillsLengthsTheListLeavesOut(t *testing.T) {
+	row := func(id, title, byline string) string {
+		return `{"musicResponsiveListItemRenderer":{"flexColumns":[` +
+			`{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"` + title + `","navigationEndpoint":{"watchEndpoint":{"videoId":"` + id + `","watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"MUSIC_VIDEO_TYPE_ATV"}}}}}]}}},` +
+			`{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[` + byline + `]}}}]}}`
+	}
+	artist := `{"text":"Yoshiko","navigationEndpoint":{"browseEndpoint":{"browseId":"UCaaaaaaaaaaaaaaaaaaaaaa","browseEndpointContextSupportedConfigs":{"browseEndpointContextMusicConfig":{"pageType":"MUSIC_PAGE_TYPE_ARTIST"}}}}}`
+	rows := row("AAAAAAAAAAA", "Known", `{"text":"Song"},{"text":" • "},`+artist+`,{"text":" • "},{"text":"2:28"}`) + "," +
+		row("BBBBBBBBBBB", "Pop it", `{"text":"Song"},{"text":" • "},`+artist) + "," +
+		row("CCCCCCCCCCC", "Outro", `{"text":"Song"},{"text":" • "},`+artist)
+	search := `{"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[{"musicShelfRenderer":{"contents":[` + rows + `]}}]}}}}]}}}`
+	panel := func(id, length string) string {
+		return `{"playlistPanelVideoRenderer":{"videoId":"` + id + `","lengthText":{"runs":[{"text":"` + length + `"}]}}}`
+	}
+	queue := `{"queueDatas":[{"content":` + panel("BBBBBBBBBBB", "3:18") + `}]}`
+	d, f, _ := newTestDiscovery(t, map[string]string{"search q": search, "music/get_queue": queue})
+
+	res, err := d.CatalogSearch(t.Context(), "q", 10)
+	require.NoError(t, err)
+
+	got := map[string]float64{}
+	for _, tr := range res.Tracks {
+		got[tr.ID] = tr.Duration
+	}
+	assert.Equal(t, map[string]float64{"AAAAAAAAAAA": 148, "BBBBBBBBBBB": 198, "CCCCCCCCCCC": 0}, got, "only the tracks without a length are asked for")
+	assert.Equal(t, 1, f.count("music/get_queue"), "one request for all of them")
+}
+
+func TestDiscoverySearchSkipsTheLengthRequestWhenNoneIsMissing(t *testing.T) {
+	d, f, _ := newTestDiscovery(t, map[string]string{"search q": discFixture(t, "search-all.json")})
+	res, err := d.CatalogSearch(t.Context(), "q", 1)
+	require.NoError(t, err)
+	require.Len(t, res.Tracks, 1)
+	require.NotZero(t, res.Tracks[0].Duration)
+	assert.Zero(t, f.count("music/get_queue"))
+}

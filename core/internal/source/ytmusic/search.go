@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/duxlabs-dev/dux-go/log"
+
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/ytmusic/innertube"
 )
@@ -34,7 +36,6 @@ func (d *discovery) CatalogSearch(ctx context.Context, query string, limit int) 
 	}
 	res := source.CatalogResult{Artists: []source.Artist{}, Albums: []source.Album{}, Tracks: []source.Track{}, Playlists: []source.Playlist{}}
 	seen := map[string]bool{}
-	var tracks []source.Track
 	add := func(it innertube.Item) {
 		switch it.Kind {
 		case innertube.ItemTrack:
@@ -44,7 +45,6 @@ func (d *discovery) CatalogSearch(ctx context.Context, query string, limit int) 
 			}
 			seen["t"+t.ID] = true
 			res.Tracks = append(res.Tracks, t)
-			tracks = append(tracks, t)
 		case innertube.ItemAlbum, innertube.ItemSingle:
 			a := d.album(it.Album)
 			if catalogID(a.ID) && a.Name != "" && !seen["a"+a.ID] && len(res.Albums) < limit {
@@ -87,8 +87,33 @@ func (d *discovery) CatalogSearch(ctx context.Context, query string, limit int) 
 			add(it)
 		}
 	}
-	d.keep(tracks)
+	d.fillDurations(ctx, res.Tracks)
+	d.keep(res.Tracks)
 	return res, nil
+}
+
+// fillDurations gives the tracks a search listed without a length theirs, from
+// one request. A failure leaves them blank.
+func (d *discovery) fillDurations(ctx context.Context, tracks []source.Track) {
+	var ids []string
+	for _, t := range tracks {
+		if t.Duration == 0 {
+			ids = append(ids, t.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	got, err := d.c.Durations(ctx, ids)
+	if err != nil {
+		log.Warnf("youtube music: couldn't read track lengths: %v", err)
+		return
+	}
+	for i := range tracks {
+		if tracks[i].Duration == 0 {
+			tracks[i].Duration = got[tracks[i].ID]
+		}
+	}
 }
 
 // cardItem reads the top result card of a search: a song or video, an artist
