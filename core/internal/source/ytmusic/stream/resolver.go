@@ -106,6 +106,8 @@ type Options struct {
 	// refuses for its age, and while the service refuses the connection, and
 	// only for one that is due to play. The cookies go to yt-dlp alone.
 	Session func() string
+	// Rotated gets session cookies that a yt-dlp run got new values for, as a Cookie header.
+	Rotated func(header string)
 }
 
 // lane separates what may be made with the session: such a URL and such an
@@ -159,6 +161,7 @@ type Resolver struct {
 	ytdlp   string
 	deno    string
 	session func() string
+	rotated func(header string)
 	visitor visitorStore
 
 	// recovery is held while one extraction tries the ways around a fresh
@@ -200,6 +203,7 @@ func New(o Options) *Resolver {
 		ytdlp:        o.YtDlp,
 		deno:         o.JSRuntime,
 		session:      o.Session,
+		rotated:      o.Rotated,
 		ytdlpTimeout: ytdlpTimeout,
 		probeMin:     probeMinLength,
 		cache:        map[cacheKey]cachedFormat{},

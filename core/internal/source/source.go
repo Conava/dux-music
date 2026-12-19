@@ -725,6 +725,9 @@ const ConfigSyncFavorites = "syncFavorites"
 // session, has no sync, and keeps its favorites in the app.
 const ConfigAnonymous = "anonymous"
 
+// ConfigBrowserProfile is the config key (string) of the browser profile a session-based library signed in from; a pasted session has none.
+const ConfigBrowserProfile = "browserProfile"
+
 // ConfigSubfolders is a local library's config key (bool, true when absent):
 // off, only the files directly in each folder are tracks.
 const ConfigSubfolders = "subfolders"

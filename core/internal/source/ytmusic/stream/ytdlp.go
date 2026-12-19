@@ -175,18 +175,19 @@ func ytdlpSelector(prefer Prefer) string {
 
 // runYtDlp runs the binary with argv only, a deadline and capped output. A
 // session reaches it as a cookies file in a private directory that is gone
-// when the run ends; yt-dlp writes rotated cookies back into it and they are
-// dropped with it.
+// when the run ends; yt-dlp's rotations go to Rotated first.
 func (r *Resolver) runYtDlp(ctx context.Context, id string, prefer Prefer, signed *signedRun) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.ytdlpTimeout)
 	defer cancel()
 	args := []string{"--ignore-config", "-J", "--no-warnings", "--no-playlist", "-f", ytdlpSelector(prefer)}
+	var cookieFile string
 	if signed != nil {
 		file, remove, err := writeCookieFile(signed.cookies)
 		if err != nil {
 			return nil, err
 		}
 		defer remove()
+		cookieFile = file
 		args = append(args, "--cookies", file, "--js-runtimes", "deno:"+signed.runtime)
 	}
 	cmd := exec.CommandContext(ctx, r.ytdlp, append(args, "--", "https://music.youtube.com/watch?v="+id)...)
@@ -215,6 +216,12 @@ func (r *Resolver) runYtDlp(ctx context.Context, id string, prefer Prefer, signe
 	awaitExit(cmd.Process.Pid)
 	_ = killGroup(cmd.Process.Pid)
 	waitErr := cmd.Wait()
+	// Only a run that ended by itself finished writing the file.
+	if cookieFile != "" && r.rotated != nil && !tooBig && ctx.Err() == nil && cmd.ProcessState != nil && cmd.ProcessState.Exited() {
+		if h := rotatedCookies(signed.cookies, cookieFile); h != "" {
+			r.rotated(h)
+		}
+	}
 	switch {
 	case tooBig:
 		return nil, fmt.Errorf("yt-dlp printed more than %d MiB", ytdlpMaxOutput>>20)

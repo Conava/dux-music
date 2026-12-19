@@ -231,6 +231,8 @@ type Manager struct {
 	pending atomic.Pointer[func(lib, kind, id string) bool]
 	catalog atomic.Pointer[catalogRun]
 	metered atomic.Bool
+	// readSession takes a refused sign-in again from its browser; nil without one.
+	readSession atomic.Pointer[SessionReader]
 
 	mu       sync.RWMutex
 	sources  map[string]source.Source
@@ -1575,6 +1577,11 @@ func (m *Manager) check(ctx context.Context, lib source.Library) {
 	pctx, cancel := context.WithTimeout(ctx, pingTimeout)
 	defer cancel()
 	srv, err := p.Ping(pctx)
+	if errors.Is(err, source.ErrSignInRefused) {
+		if renewed, ok := m.renewSession(ctx, lib, src); ok {
+			src, srv, err = renewed.src, renewed.srv, renewed.err
+		}
+	}
 	defer m.changes.Add(1)
 	m.mu.Lock()
 	defer m.mu.Unlock()

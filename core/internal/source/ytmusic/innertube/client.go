@@ -78,7 +78,8 @@ type Options struct {
 	// Base replaces https://music.youtube.com for tests and the harness.
 	Base string
 	// OnCookies gets the full header after Set-Cookie changed the jar, at
-	// most once a minute and never unchanged. It runs on the caller's goroutine.
+	// most once a minute (a held-back change follows at the minute or at Flush),
+	// and never unchanged. Calls never overlap.
 	OnCookies func(header string)
 	HTTP      *http.Client
 	// Transport carries the requests when HTTP is nil; nil is Go's default.
@@ -129,6 +130,13 @@ type Client struct {
 	signed     bool
 	dirty      bool
 	lastNotify time.Time
+	// gen numbers the jars taken for OnCookies; held times a change the minute limit holds back.
+	gen  uint64
+	held *time.Timer
+
+	// reportMu orders the OnCookies calls; reported is the last gen given.
+	reportMu sync.Mutex
+	reported uint64
 }
 
 // New builds a client. It fails when Cookies is set but not a usable session.
@@ -437,10 +445,9 @@ func retryAfter(h string) time.Duration {
 }
 
 // absorbCookies applies Set-Cookie of a reply to the jar and reports a
-// changed jar to OnCookies when the last report is a minute old.
+// changed jar to OnCookies.
 func (c *Client) absorbCookies(resp *http.Response) {
 	cookies := resp.Cookies()
-	var notify string
 	c.mu.Lock()
 	for _, ck := range cookies {
 		d := strings.TrimPrefix(ck.Domain, ".")
@@ -461,14 +468,78 @@ func (c *Client) absorbCookies(resp *http.Response) {
 			c.dirty = true
 		}
 	}
-	if c.dirty && c.opts.OnCookies != nil && c.now().Sub(c.lastNotify) >= cookieNotifyEvery {
-		c.dirty, c.lastNotify = false, c.now()
-		notify = c.jar.Header()
+	header, gen := c.dueReportLocked()
+	c.mu.Unlock()
+	c.report(header, gen)
+}
+
+// Absorb takes new values of session cookies a helper (yt-dlp) rotated, as a Cookie header.
+func (c *Client) Absorb(rotated string) {
+	var got Cookies
+	if len(rotated) > maxCookieInput || got.parseHeader(rotated) != nil {
+		return
+	}
+	c.mu.Lock()
+	for _, p := range got.pairs {
+		if old := c.jar.get(p[0]); c.signed && old != "" && p[1] != "" && old != p[1] && c.jar.set(p[0], p[1]) == nil {
+			c.dirty = true
+		}
+	}
+	header, gen := c.dueReportLocked()
+	c.mu.Unlock()
+	c.report(header, gen)
+}
+
+// Flush reports a changed jar now, skipping the once-a-minute limit.
+func (c *Client) Flush() {
+	c.mu.Lock()
+	var header string
+	var gen uint64
+	if c.dirty && c.opts.OnCookies != nil {
+		header, gen = c.takeLocked()
 	}
 	c.mu.Unlock()
-	if notify != "" {
-		c.opts.OnCookies(notify)
+	c.report(header, gen)
+}
+
+// dueReportLocked takes the jar when it changed and the last report is a minute old;
+// a change that has to wait arms a timer, since no reply may follow.
+func (c *Client) dueReportLocked() (string, uint64) {
+	if !c.dirty || c.opts.OnCookies == nil {
+		return "", 0
 	}
+	if wait := cookieNotifyEvery - c.now().Sub(c.lastNotify); wait > 0 {
+		if c.held == nil {
+			c.held = time.AfterFunc(wait, c.Flush)
+		}
+		return "", 0
+	}
+	return c.takeLocked()
+}
+
+func (c *Client) takeLocked() (string, uint64) {
+	if c.held != nil {
+		c.held.Stop()
+		c.held = nil
+	}
+	c.dirty, c.lastNotify = false, c.now()
+	c.gen++
+	return c.jar.Header(), c.gen
+}
+
+// report calls OnCookies outside c.mu, skipping a jar older than one already
+// reported by another goroutine.
+func (c *Client) report(header string, gen uint64) {
+	if header == "" {
+		return
+	}
+	c.reportMu.Lock()
+	defer c.reportMu.Unlock()
+	if gen <= c.reported {
+		return
+	}
+	c.reported = gen
+	c.opts.OnCookies(header)
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) error {

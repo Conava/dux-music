@@ -19,7 +19,7 @@ The full list of what Dux Music does. The [README](../README.md) has the short v
 
 ## YouTube Music
 
-- Add library offers a card per kind. YouTube Music logs in by copying the session from a signed-in browser (a Firefox-family or Chromium-family profile), through the default browser (at once when it is already signed in, otherwise on the sign-in page it opens), or by pasting cookies. An Add pages step then offers its pages for the navigation.
+- Add library offers a card per kind. YouTube Music logs in by copying the session from a signed-in browser (a Firefox-family or Chromium-family profile), through the default browser (at once when it is already signed in, otherwise on the sign-in page it opens), or by pasting cookies. When YouTube no longer accepts the login, a browser login is taken again from the same profile by itself. An Add pages step then offers its pages for the navigation.
 - The saved songs, likes, albums, artists and playlists sync like a server library. Sync favorites on the library's settings page keeps the app's likes and the account's likes in step.
 - Home gets three shelves (Mixes for you, Discover, New from followed artists), with one Set up card in their place until a YouTube Music library exists. A shelf's title opens a page with everything the service offers, and followed artists take turns on their shelf.
 - Search also asks YouTube Music for songs, albums, artists and playlists outside the library. The app search shows the best match first, then the groups by how well they fit. The service's results are groups of their own after the library's of the same kind, or before them when they fit clearly better, and its playlists come last. Their titles open the service's full search page with type chips.

@@ -97,6 +97,35 @@ func TestAgeGatedVideoPlaysThroughYtDlpWithTheSessionInAPrivateFile(t *testing.T
 	assert.Equal(t, []row{{"SAPISID", "sapisid-secret"}, {"__Secure-3PAPISID", "3p-secret"}, {"SID", "sid-secret"}}, rows)
 }
 
+// yt-dlp's rotated session cookies reach Rotated; other cookies don't.
+func TestYtDlpRotationsReachTheSession(t *testing.T) {
+	for name, tc := range map[string]struct {
+		edit string // shell run on the cookies file as $file
+		want []string
+	}{
+		"a rotated cookie": {edit: `sed -i 's/\tsid-secret$/\tsid-rotated/' "$file"
+printf '.google.com\tTRUE\t/\tTRUE\t0\tSAPISID\tgoogle\n.youtube.com\tTRUE\t/\tTRUE\t0\tNEW\tx\n' >> "$file"`,
+			want: []string{"SID=sid-rotated"}},
+		"nothing changed": {edit: ":"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := ageYT(t)
+			ytdlp := fakeYtDlp(t, fmt.Sprintf(`file=""; prev=""
+for a in "$@"; do [ "$prev" = "--cookies" ] && file="$a"; prev="$a"; done
+%s
+cat <<'EOF'
+{"url":"%s","ext":"webm","acodec":"opus","abr":130.5,"asr":48000,"filesize":%d,"duration":318.2}
+EOF`, tc.edit, f.mediaURL(251), len(f.data)))
+			var got []string
+			r := New(Options{Base: f.URL, YtDlp: ytdlp, JSRuntime: fakeDeno, Session: func() string { return testCookie },
+				Rotated: func(h string) { got = append(got, h) }})
+			_, err := r.Resolve(dueCtx(t), testVideoID, PreferOpus)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
 func TestAgeGatedVideoWithoutASessionNeverRunsYtDlp(t *testing.T) {
 	for name, session := range map[string]func() string{"no hook": nil, "anonymous library": func() string { return "" }} {
 		t.Run(name, func(t *testing.T) {
