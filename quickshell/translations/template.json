@@ -749,13 +749,6 @@
     "comment": ""
   },
   {
-    "term": "Add column",
-    "translation": "",
-    "context": "button under the columns in a page's edit mode",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Add element",
     "translation": "",
     "context": "button under a zone in a layout editor",
@@ -784,13 +777,6 @@
     "comment": ""
   },
   {
-    "term": "Add line",
-    "translation": "",
-    "context": "button under the info lines in a page's edit mode",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Add music folder",
     "translation": "",
     "context": "add library dialog title for a folder library",
@@ -815,13 +801,6 @@
     "term": "Add rule",
     "translation": "",
     "context": "button under the filter rules in a page's edit mode | offline action that keeps more of a library on this device",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Add section",
-    "translation": "",
-    "context": "library page edit action",
     "reference": "",
     "comment": ""
   },
@@ -1008,30 +987,16 @@
     "comment": ""
   },
   {
-    "term": "All albums",
-    "translation": "",
-    "context": "page edit scope",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "All artists",
     "translation": "",
-    "context": "artists page: heading of the whole list under the Subscriptions section | page edit scope",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "All genres",
-    "translation": "",
-    "context": "page edit scope",
+    "context": "artists page: heading of the whole list under the Subscriptions section",
     "reference": "",
     "comment": ""
   },
   {
     "term": "All libraries",
     "translation": "",
-    "context": "library filter chip | page edit scope",
+    "context": "library filter chip",
     "reference": "",
     "comment": ""
   },
@@ -1046,13 +1011,6 @@
     "term": "All pages",
     "translation": "",
     "context": "settings section: options every page shares",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "All playlists",
-    "translation": "",
-    "context": "page edit scope",
     "reference": "",
     "comment": ""
   },
@@ -1808,7 +1766,7 @@
   {
     "term": "Collection tiles",
     "translation": "",
-    "context": "page edit mode: Favorites, Most played, History and Downloads as tiles above the playlists",
+    "context": "page options: Favorites, Most played, History and Downloads as tiles above the playlists",
     "reference": "",
     "comment": ""
   },
@@ -1848,16 +1806,9 @@
     "comment": ""
   },
   {
-    "term": "Column title",
-    "translation": "",
-    "context": "page edit mode: the header of the custom text column",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Columns",
     "translation": "",
-    "context": "home shelf list columns section | page edit mode section: the columns of a track list",
+    "context": "home shelf list columns section | page options section: the columns of a track list",
     "reference": "",
     "comment": ""
   },
@@ -2669,7 +2620,7 @@
   {
     "term": "Cover and tracks",
     "translation": "",
-    "context": "page edit mode: where the cover of an album or playlist page stands",
+    "context": "page options: where the cover of an album or playlist page stands",
     "reference": "",
     "comment": ""
   },
@@ -2732,7 +2683,7 @@
   {
     "term": "Custom",
     "translation": "",
-    "context": "Custom | option for your own values",
+    "context": "option for your own values",
     "reference": "",
     "comment": ""
   },
@@ -3143,23 +3094,9 @@
     "comment": ""
   },
   {
-    "term": "Edit page",
-    "translation": "",
-    "context": "page header button that opens the page's edit mode",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Edit queue rows",
     "translation": "",
     "context": "queue menu action that opens the queue's edit mode",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Editing",
-    "translation": "",
-    "context": "page edit mode: whether this page or every page of its kind is edited",
     "reference": "",
     "comment": ""
   },
@@ -3454,13 +3391,6 @@
     "term": "Fill",
     "translation": "",
     "context": "spacer size option",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Filter",
-    "translation": "",
-    "context": "view options section",
     "reference": "",
     "comment": ""
   },
@@ -3803,7 +3733,7 @@
   {
     "term": "Group by location",
     "translation": "",
-    "context": "page edit mode: playlists under On this device and On <server>",
+    "context": "page options: playlists under On this device and On <server>",
     "reference": "",
     "comment": ""
   },
@@ -3852,7 +3782,7 @@
   {
     "term": "Hidden",
     "translation": "",
-    "context": "element in an editor, hidden but kept in its place | toast after an online song is hidden",
+    "context": "element in an editor, hidden but kept in its place | home shelf in edit mode: not shown on Home | toast after an online song is hidden",
     "reference": "",
     "comment": ""
   },
@@ -3866,7 +3796,7 @@
   {
     "term": "Hide",
     "translation": "",
-    "context": "eye button on an editor row | track menu action that keeps an online song out of recommendations and searches",
+    "context": "eye button on an editor row | home edit mode: hide a shelf | track menu action that keeps an online song out of recommendations and searches",
     "reference": "",
     "comment": ""
   },
@@ -3913,7 +3843,7 @@
     "comment": ""
   },
   {
-    "term": "Home is empty. Use Edit page to add shelves.",
+    "term": "Home is empty. Use the pen button to add shelves.",
     "translation": "",
     "context": "home empty state",
     "reference": "",
@@ -4062,7 +3992,7 @@
   {
     "term": "Info lines",
     "translation": "",
-    "context": "page edit mode section: the facts shown under an item",
+    "context": "page options section: the facts shown under an item",
     "reference": "",
     "comment": ""
   },
@@ -4175,20 +4105,6 @@
     "term": "Its options and page changes are reset.",
     "translation": "",
     "context": "settings pages: reset confirmation",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Its sections are reset.",
-    "translation": "",
-    "context": "reset a library page confirmation",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Its text",
-    "translation": "",
-    "context": "page edit mode: a custom column sorts by what it shows",
     "reference": "",
     "comment": ""
   },
@@ -4426,7 +4342,7 @@
   {
     "term": "Layout",
     "translation": "",
-    "context": "appearance settings section label | element picker group: spacer and divider | general setting: every customization as one file | view options section",
+    "context": "appearance settings section label | element picker group: spacer and divider | general setting: every customization as one file | page options section | view options section",
     "reference": "",
     "comment": ""
   },
@@ -4434,13 +4350,6 @@
     "term": "Layout and controls",
     "translation": "",
     "context": "settings sidebar tab hint",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Layout and sort",
-    "translation": "",
-    "context": "page edit mode section",
     "reference": "",
     "comment": ""
   },
@@ -4851,6 +4760,13 @@
     "comment": ""
   },
   {
+    "term": "Move %1",
+    "translation": "",
+    "context": "accessible name of a home shelf's drag handle, %1 is the shelf",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Move down",
     "translation": "",
     "context": "editor row menu",
@@ -5141,13 +5057,6 @@
     "term": "No genres in these plays.",
     "translation": "",
     "context": "statistics genres card when no played track has a genre",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "No info lines",
-    "translation": "",
-    "context": "page edit mode: the info lines zone is empty",
     "reference": "",
     "comment": ""
   },
@@ -5607,9 +5516,9 @@
     "comment": ""
   },
   {
-    "term": "One section stays shown",
+    "term": "One stays shown",
     "translation": "",
-    "context": "page edit mode: why the last shown section can't be hidden",
+    "context": "page options: why the last shown tab can't be hidden",
     "reference": "",
     "comment": ""
   },
@@ -5778,6 +5687,13 @@
     "term": "Page",
     "translation": "",
     "context": "navigation entry kind",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Page options",
+    "translation": "",
+    "context": "title of the sheet the pen button opens | tooltip of the pen button in a page header",
     "reference": "",
     "comment": ""
   },
@@ -6335,13 +6251,6 @@
     "comment": ""
   },
   {
-    "term": "Random albums",
-    "translation": "",
-    "context": "home shelf",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Ranked list",
     "translation": "",
     "context": "home shelf layout option",
@@ -6398,13 +6307,6 @@
     "comment": ""
   },
   {
-    "term": "Recently played albums",
-    "translation": "",
-    "context": "home shelf of recently played albums",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Recently played and Most played tracks are removed first.",
     "translation": "",
     "context": "offline storage limit description",
@@ -6449,7 +6351,7 @@
   {
     "term": "Remove",
     "translation": "",
-    "context": "button that removes an item",
+    "context": "button that removes an item | home edit mode: remove a shelf",
     "reference": "",
     "comment": ""
   },
@@ -6561,7 +6463,7 @@
   {
     "term": "Removed %1",
     "translation": "",
-    "context": "toast after removing a section from a library page | toast after removing an element from a now-playing surface, %1 is the element | toast after removing an offline rule, %1 is the rule",
+    "context": "toast after removing an element from a now-playing surface, %1 is the element | toast after removing an offline rule, %1 is the rule",
     "reference": "",
     "comment": ""
   },
@@ -6806,7 +6708,7 @@
   {
     "term": "Reset %1?",
     "translation": "",
-    "context": "reset a library page confirmation title, %1 is the library | reset one now-playing surface confirmation title, %1 is the surface | settings pages: reset confirmation title, %1 is the page",
+    "context": "reset one now-playing surface confirmation title, %1 is the surface | settings pages: reset confirmation title, %1 is the page",
     "reference": "",
     "comment": ""
   },
@@ -6905,6 +6807,13 @@
     "term": "Restores the default entries, names and order.",
     "translation": "",
     "context": "navigation reset description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Results",
+    "translation": "",
+    "context": "page options: the result groups of the search page",
     "reference": "",
     "comment": ""
   },
@@ -7289,7 +7198,7 @@
   {
     "term": "Sections",
     "translation": "",
-    "context": "page edit mode section: the page's own parts, ordered and hidden",
+    "context": "page options: the artist page's sections that can be shown | page options: the sections of a library page that can be shown",
     "reference": "",
     "comment": ""
   },
@@ -7455,13 +7364,6 @@
     "comment": ""
   },
   {
-    "term": "Shared by all pages.",
-    "translation": "",
-    "context": "page edit mode: rows and menus are the same on every page of the type",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Shared secret",
     "translation": "",
     "context": "Last.fm sign-in field",
@@ -7478,7 +7380,7 @@
   {
     "term": "Show",
     "translation": "",
-    "context": "eye button on an editor row",
+    "context": "eye button on an editor row | home edit mode: show a hidden shelf",
     "reference": "",
     "comment": ""
   },
@@ -7639,14 +7541,14 @@
   {
     "term": "Side by side",
     "translation": "",
-    "context": "album page layout option | page edit mode: the cover beside the tracks",
+    "context": "album page layout option | page options: the cover beside the tracks",
     "reference": "",
     "comment": ""
   },
   {
     "term": "Side by side needs a wider window.",
     "translation": "",
-    "context": "page edit mode: why the cover still stands above the tracks",
+    "context": "page options: why the cover still stands above the tracks",
     "reference": "",
     "comment": ""
   },
@@ -7910,13 +7812,6 @@
     "comment": ""
   },
   {
-    "term": "Sorts by %1",
-    "translation": "",
-    "context": "page edit mode: what a click on the column header sorts by",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Source code",
     "translation": "",
     "context": "about page link to the repository",
@@ -7968,7 +7863,7 @@
   {
     "term": "Stacked",
     "translation": "",
-    "context": "page edit mode: the cover above the tracks",
+    "context": "page options: the cover above the tracks",
     "reference": "",
     "comment": ""
   },
@@ -8080,7 +7975,7 @@
   {
     "term": "Style",
     "translation": "",
-    "context": "navigation settings section | now playing setting",
+    "context": "home edit mode: a shelf's layout and size | navigation settings section | now playing setting",
     "reference": "",
     "comment": ""
   },
@@ -8193,6 +8088,13 @@
     "term": "System volume requires wpctl (WirePlumber).",
     "translation": "",
     "context": "why the system volume option is unavailable",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Tabs",
+    "translation": "",
+    "context": "page options: the list's tabs that can be shown",
     "reference": "",
     "comment": ""
   },
@@ -8386,13 +8288,6 @@
     "comment": ""
   },
   {
-    "term": "The page opens on the first one shown.",
-    "translation": "",
-    "context": "page edit mode: the artist page's sections",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "The player didn't answer in time",
     "translation": "",
     "context": "why a request to the player daemon failed",
@@ -8484,20 +8379,6 @@
     "comment": ""
   },
   {
-    "term": "This album",
-    "translation": "",
-    "context": "page edit scope",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "This artist",
-    "translation": "",
-    "context": "page edit scope",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "This build",
     "translation": "",
     "context": "about page section",
@@ -8508,27 +8389,6 @@
     "term": "This device",
     "translation": "",
     "context": "new playlist location option",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "This genre",
-    "translation": "",
-    "context": "page edit scope",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "This library",
-    "translation": "",
-    "context": "page edit scope",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "This playlist",
-    "translation": "",
-    "context": "page edit scope",
     "reference": "",
     "comment": ""
   },
@@ -8577,7 +8437,7 @@
   {
     "term": "Tile size",
     "translation": "",
-    "context": "view options section",
+    "context": "page options section | view options section",
     "reference": "",
     "comment": ""
   },
@@ -8808,7 +8668,7 @@
   {
     "term": "Type",
     "translation": "",
-    "context": "add server dialog: the kind of server | custom page dialog: what the page lists",
+    "context": "add server dialog: the kind of server | custom page dialog: what the page lists | home edit mode: change what a shelf shows",
     "reference": "",
     "comment": ""
   },
