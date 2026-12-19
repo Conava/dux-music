@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, albumSample };")();
+const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, albumSample };")();
 
 function apply(list, edit) {
     const out = list.slice();
@@ -428,3 +428,16 @@ for (const [what, query, top, found, want] of [
     assert.deepStrictEqual(C.orderSearchGroups(groups, query, top), want, what);
 }
 assert.deepStrictEqual(C.notIn([{ "library": "a", "id": "1" }, { "library": "b", "id": "1" }], [{ "library": "a", "id": "1" }]), [{ "library": "b", "id": "1" }], "by library and id");
+
+{
+    const pl = owner => ({ "type": "playlist", "playlist": { "owner": owner } });
+    const cases = [
+        [{ "id": "UCabc", "title": "Aitch", "items": [] }, false, "named after an artist"],
+        [{ "id": "FEmusic_x", "title": "", "items": [] }, false, "no title"],
+        [{ "id": "a", "title": "Community", "items": [pl("someone"), pl("other")] }, false, "playlists of other people"],
+        [{ "id": "b", "title": "Mixes", "items": [pl("YouTube Music"), pl("someone")] }, true, "one of the service's own"],
+        [{ "id": "c", "title": "Albums", "items": [{ "type": "album", "album": {} }] }, true, "albums"],
+    ];
+    for (const [shelf, want, why] of cases)
+        assert.strictEqual(C.suggestedFeed(shelf), want, why);
+}

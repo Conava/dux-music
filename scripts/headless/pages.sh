@@ -173,7 +173,7 @@ expect "Library stays lit for the opened album" "$(ask navLit)" page:collection
 shot library-album-lit
 ui back
 settle 1.5
-# ---- Order and visibility of the tabs; a hidden one can be edited without becoming the one shown
+# ---- Order and visibility of the tabs
 sections() { # sections NAME...: the Library tabs, a leading - hides one
     local s out=
     for s in "$@"; do out="$out,{\"type\":\"${s#-}\",\"hidden\":$([ "$s" = "${s#-}" ] && echo false || echo true)}"; done
@@ -185,27 +185,12 @@ expect "the tabs follow the set order without the hidden one" "$(tabs_in_order)"
 expect "the first tab shows when the open one is hidden" "$(tab_shown)" '["playlists"]'
 clickunder pageTabs Artists
 settle 1.5
-clicknamed "Edit page"
+clicknamed "Page options"
 settle 1.5
-expect "Edit page opens on the shown tab" "$(ask props PageEditor currentTab)" '["artists"]'
-shot library-edit
-# the small button of the editor's tab group, not the section or a list row of the same name
-read -r x y w h < <(ask namedAll Albums | awk '$4 == 32' | head -1)
-wclick "$((x + w / 2))" "$((y + h / 2))"
+shot library-options
+wtype -k Escape
 settle 1.5
-expect "the hidden tab can be edited" "$(tab_shown)" '["albums"]'
-expect "the hidden tab isn't remembered" "$(ask prefValue libraryTab)" '"artists"'
-done_at=$(ask namedAll Done)
-pointer m "$((wx + 900))" "$((wy + 800))"
-sleep 0.3
-pointer w 8
-settle 1.5
-check "the list scrolls under the editor" fgt "$(ask offset)" 100
-expect "Done stays in view while the list scrolls" "$(ask namedAll Done)" "$done_at"
-shot library-edit-scrolled
-clicknamed Done
-settle 1.5
-expect "Done returns to the last shown tab" "$(tab_shown)" '["artists"]'
+expect "the options sheet leaves the shown tab" "$(tab_shown)" '["artists"]'
 sections tracks albums artists playlists
 
 # overlaps: how many headings and rows of the shown list lie over the one before them
@@ -247,12 +232,6 @@ settle 1.5
 check "New playlist opens its dialog" gt "$(ask mainShown "New playlist")" 1
 wtype -k Escape
 settle 1
-clicknamed "Edit page"
-settle 1.5
-expect "no Import while editing" "$(ask namedAll Import | count)" 0
-expect "no New playlist while editing" "$(ask rect newPlaylist)" ""
-clicknamed Done
-settle 1.5
 rpc localPlaylists.delete "{\"id\":\"$playlist\"}" >/dev/null
 settle 1.5
 expect "the heading goes with the last local playlist" "$(ask mainShown "On this device")" 0
@@ -331,14 +310,16 @@ check "the grey tint adds no hue ($grey against $red)" gt "$(spread "$red")" "$(
 ui pref pageHeader '"tint"'
 
 # ---- Home: the playing tile, shelf titles and arrows
+# the one album in Favorite albums, so its row fits and the playing tile is in it
+rpc marks.setFavorite "{\"library\":\"$local_lib\",\"kind\":\"album\",\"id\":\"$(ask albumId "Played Album" | tr -d "\n" | cut -d: -f2)\",\"favorite\":true}" >/dev/null
 resize 1600 1000
-home_shelves recentlyPlayed:m recentlyAdded:s
+home_shelves favoriteAlbums:m recentlyAdded:s
 go home
 expect "the album the queue plays from has the plate" "$(ask playingTiles | tr ';' '\n' | sort -u)" "Played Album"
 shot home-playing
-home_shelves recentlyPlayed:m
+home_shelves favoriteAlbums:m
 expect "no arrows when the row fits" "$(ask rect shelfNext)" ""
-home_shelves recentlyPlayed:m recentlyAdded:s
+home_shelves favoriteAlbums:m recentlyAdded:s
 read -r _ _ _ _ prev <<<"$(ask rect shelfPrev)"
 read -r _ _ _ _ next <<<"$(ask rect shelfNext)"
 expect "the first arrow starts disabled" "$prev" false
@@ -424,7 +405,7 @@ dp pause >/dev/null
 
 # ---- The rail with title bars on and off
 go home
-home_shelves recentlyPlayed:m
+home_shelves favoriteAlbums:m
 read -r _ dy _ dh _ <<<"$(ask rect railDestinations)"
 read -r _ sy _ _ _ <<<"$(ask rect railSettings)"
 check "with title bars on the rail has Settings below its destinations ($sy)" gt "${sy:--1}" "$((${dy:-0} + ${dh:-0} - 1))"
@@ -503,9 +484,10 @@ ui open library "$server"
 wait_until "the library page" 10 ask_is "library/$server" route
 settle 1.5
 shot library-page
-for s in Albums Artists Tracks Playlists; do
+for s in Albums Artists Tracks; do
     check "the library page shows $s" test -n "$(yof "$s, see all")"
 done
+expect "the library page hides Playlists by default" "$(yof "Playlists, see all")" ""
 clicknamed "Artists, see all"
 settle 1.5
 expect "a section title opens the library's list" "$(ask route)" "libraryList/$server/artists"
@@ -513,20 +495,31 @@ shot library-list-artists
 ui back
 wait_until "back on the library page" 10 ask_is "library/$server" route
 settle 1
-clicknamed "Edit page"
-settle 1
-clicknamed "Remove Albums"
+# the sheet's toggle row stands lowest of the rows named like the section
+sheet_toggle() {
+    read -r tx ty tw th < <(ask namedAll "$1" | sort -n -k2 | tail -1)
+    wclick "$((tx + tw / 2))" "$((ty + th / 2))"
+    settle 1.5
+}
+clicknamed "Page options"
 settle 1.5
-expect "a removed section leaves the editor" "$(ask namedAll "Remove Albums")" ""
-clicknamed "Add section"
+sheet_toggle Playlists
+wtype -k Escape
 settle 1.5
-shot library-add-section
-read -r ax ay aw ah < <(ask namedAll Albums | tail -1)
-wclick "$((ax + aw / 2))" "$((ay + ah / 2))"
+check "Playlists shows once its toggle is on" test -n "$(yof "Playlists, see all")"
+clicknamed "Page options"
 settle 1.5
-clicknamed Done
+sheet_toggle Albums
+shot library-options-sheet
+wtype -k Escape
 settle 1.5
-check "the section comes back after the last one shown" gt "$(yof "Albums, see all")" "$(yof "Playlists, see all")"
+expect "a section turned off leaves the page" "$(yof "Albums, see all")" ""
+clicknamed "Page options"
+settle 1.5
+sheet_toggle Albums
+wtype -k Escape
+settle 1.5
+check "the section comes back" test -n "$(yof "Albums, see all")"
 shot library-page-edited
 go home
 
@@ -554,7 +547,7 @@ variant() { # variant TAG: the page features in the current theme, language and 
     settle 2
     shot "v-$t-tint-plain"
     ui pref pageHeader '"tint"'
-    home_shelves recentlyPlayed:m recentlyAdded:s
+    home_shelves favoriteAlbums:m recentlyAdded:s
     go home
     shot "v-$t-shelf-start"
     local read1 read2
@@ -603,12 +596,16 @@ go home
 go playlists
 settle 1.5
 expect "no collection tiles by default" "$(ask namedAll Favorites | count)" 1
-clicknamed "Edit page"
+clicknamed "Page options"
 settle 1.5
+# the row is an extra, below the columns
+pointer m 1280 900
+pointer w 30
+sleep 0.3
 clicknamed "Collection tiles"
 settle 1
 shot collection-edit
-clicknamed Done
+wtype -k Escape
 settle 1.5
 expect "the Favorites tile shows once Collection tiles is on" "$(ask namedAll Favorites | count)" 2
 expect "the Downloads tile shows with a server library" "$(ask namedAll Downloads | count)" 1
@@ -665,11 +662,15 @@ rpc libraries.remove "{\"library\":\"$lib\"}" >/dev/null
 sleep 3
 expect "the Downloads tile goes without a server" "$(ask namedAll Downloads | count)" 0
 expect "the other tiles stay" "$(ask namedAll Favorites | count)" 2
-clicknamed "Edit page"
+clicknamed "Page options"
 settle 1.5
+# the row is an extra, below the columns
+pointer m 1280 900
+pointer w 30
+sleep 0.3
 clicknamed "Collection tiles"
 settle 1
-clicknamed Done
+wtype -k Escape
 settle 1.5
 expect "the tiles go when Collection tiles is off" "$(ask namedAll Favorites | count)" 1
 

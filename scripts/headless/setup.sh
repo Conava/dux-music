@@ -410,7 +410,7 @@ for entry in $(ask homeLayouts); do
     expected_looks="$expected_looks $look"
 done
 fact "the miniature draws each shelf as its Home layout" "$(ask previewLooks)" "${expected_looks# }"
-for name in serviceShelf-discover shelf-randomAlbums; do
+for name in serviceShelf-discover shelf-mostPlayed; do
     ask reveal "$name" >/dev/null
     settle 0.5 150
     hover "$name"
@@ -451,8 +451,8 @@ settle 0.5 150
 hover shelf-recentlyAdded
 wait_until "the miniature to mark Recently added" 5 is '"shelf:recentlyAdded"' prop interfacePreview marked
 pointer m 5 5
-toggle shelf-randomAlbums
-fact "Random albums leaves Home" "$(yes_no has_shelf randomAlbums)" no
+toggle shelf-mostPlayed
+fact "Most played leaves Home" "$(yes_no has_shelf mostPlayed)" no
 toggle serviceShelf-mixes
 fact "Mixes for you leaves Home" "$(yes_no has_shelf serviceShelf:mixes)" no
 toggle catalogSearch
@@ -724,7 +724,7 @@ fact "the dragged page order is the rail's" "$(ask navEntries)" "$dragged_nav"
 fact "the dragged shelf order is Home's" "$(ask homeShelves)" "$dragged_home"
 fact "Library is in the rail" "$(ask navEntries | tr ' ' '\n' | grep -c '^page:collection$')" 1
 fact "Library shows" "$([ "$(ask namedAll Library | grep -c .)" -ge 1 ] && echo yes || echo no)" yes
-fact "Home has no Random albums" "$(yes_no has_shelf randomAlbums)" no
+fact "Home has no Most played" "$(yes_no has_shelf mostPlayed)" no
 fact "Home keeps Discover" "$(yes_no has_shelf serviceShelf:discover)" yes
 read -r _ sy _ sh _ < <(ask rect railSettings)
 read -r _ _ _ ph _ < <(ask rect pagePane)

@@ -55,7 +55,7 @@ pages = ["home", "playlists", "favorites", "tracks", "albums", "artists", "histo
 off = [dict(entry(t), hidden=True) for t in ["collection", "mostPlayed", "search"]] + [dict(entry(t), hidden=style != "bar") for t in ["genres", "stats"]]
 shelves = [{"id": "added", "type": "recentlyAdded", "hidden": False, "placement": "auto", "options": {"layout": "list", "size": "s", "columns": "auto"}},
            {"id": "fromthefuture", "type": "weather", "hidden": False, "placement": "auto", "options": {"city": "Bonn"}},
-           {"id": "random", "type": "randomAlbums", "hidden": True, "placement": "auto", "options": {"layout": "grid", "size": "m"}}]
+           {"id": "favorites", "type": "favoriteAlbums", "hidden": True, "placement": "auto", "options": {"layout": "grid", "size": "m"}}]
 json.dump({
     "navStyle": style, "windowTitleBars": bars == "true", "albumLayout": "sideBySide" if style == "railLabels" else "stacked",
     "pageHeader": "plain", "letterIndex": False, "someFutureKey": {"a": [1, 2]}, "headerSearch": "off",

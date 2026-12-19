@@ -537,6 +537,12 @@ def home_page(offset):
     return out
 
 
+def new_releases_page():
+    """The new releases page, with no release by anyone the account follows, so New from followed artists stays as
+    its own artists' releases make it."""
+    return single_column([carousel("New albums & singles", [])])
+
+
 def explore_page():
     """The signed-in explore page: nav buttons, new albums, the moods carousel, trending songs, new videos and an
     artist-only carousel that a client leaves out."""
@@ -779,6 +785,8 @@ def browse_page(body):
         return home_page(0)
     if bid == "FEmusic_explore":
         return explore_page()
+    if bid == "FEmusic_new_releases_albums":
+        return new_releases_page()
     if bid == "FEmusic_mixed_for_you":
         return mixed_for_you_page()
     if bid == "FEmusic_moods_and_genres":

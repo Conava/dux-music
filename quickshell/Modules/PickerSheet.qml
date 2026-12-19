@@ -21,6 +21,8 @@ DBottomSheet {
     readonly property var hostWindow: Window.window
 
     z: Theme.zSheet
+    scrimRadius: PlayerMetrics.paneRadius
+    topMargin: Math.round(height * 0.3)
     onDismissRequested: opened = false
     onActiveChanged: Router.showSheet(root, active)
     Component.onDestruction: Router.showSheet(root, false)
@@ -75,15 +77,32 @@ DBottomSheet {
                             root.opened = false;
                     }
 
-                    DIcon {
+                    Item {
                         id: icon
                         anchors.left: parent.left
                         anchors.leftMargin: Theme.spacingL
                         anchors.verticalCenter: parent.verticalCenter
-                        name: root.multiple ? row.ticked ? "check_box" : "check_box_outline_blank" : row.modelData.icon ?? "add"
-                        filled: row.ticked
-                        size: Theme.iconSize
-                        color: row.ticked ? Theme.primary : row.contentColor
+                        width: Theme.iconSize
+                        height: width
+                        // an item of a library shows that library's logo, as on track origins
+                        readonly property bool logo: !root.multiple && (row.modelData.library ?? "") !== ""
+
+                        DIcon {
+                            anchors.centerIn: parent
+                            visible: !icon.logo
+                            name: root.multiple ? row.ticked ? "check_box" : "check_box_outline_blank" : row.modelData.icon ?? "add"
+                            filled: row.ticked
+                            size: Theme.iconSize
+                            color: row.ticked ? Theme.primary : row.contentColor
+                        }
+
+                        LibraryBadge {
+                            anchors.centerIn: parent
+                            visible: icon.logo
+                            libraryId: row.modelData.library ?? ""
+                            size: Theme.iconSize
+                            color: row.contentColor
+                        }
                     }
 
                     StyledText {

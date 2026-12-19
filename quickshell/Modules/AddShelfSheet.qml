@@ -1,6 +1,7 @@
 import QtQuick
 import qs.Common
 import qs.Services
+import "../Services/Catalog.js" as Catalog
 
 // Emits a new home shelf instance; the id is left to the layout model.
 PinTargetSheet {
@@ -21,14 +22,16 @@ PinTargetSheet {
         return shelves.some(s => s.type === "recommendation" && s.options.source === library && s.options.feed === feed);
     }
 
+    // Each library's feeds are read once per opening: a later answer would reshuffle the list under the pointer.
     function loadFeeds() {
+        feeds = ({});
         for (const library of OnlineCatalogService.recommendationLibraries) {
             const id = library.id;
             OnlineCatalogService.recommendations(id, list => {
-                if (list.error !== undefined)
+                if (list.error !== undefined || root.feeds[id] !== undefined)
                     return;
                 const next = Object.assign({}, root.feeds);
-                next[id] = list.map(s => ({
+                next[id] = list.filter(Catalog.suggestedFeed).map(s => ({
                             "id": s.id,
                             "title": s.title
                         }));
@@ -99,6 +102,7 @@ PinTargetSheet {
     title: I18n.tr("Add shelf", "home edit action")
     doneFormat: I18n.tr("%1 (already on home)", "picker item that is already a home shelf")
     enabledLibrariesOnly: true
+    offersGenres: false
     isDone: (kind, id) => root.has(kind, id)
     leading: [
         {

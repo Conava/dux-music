@@ -886,6 +886,15 @@ function liveShelves(shelves, library) {
             }));
 }
 
+// Whether a recommendation shelf is worth offering as a Home shelf: not one named after an artist (its id is an
+// artist channel, those change with the listening) and not a row of other people's playlists
+function suggestedFeed(shelf) {
+    if (/^UC/.test(shelf.id ?? "") || (shelf.title ?? "") === "")
+        return false;
+    const items = shelf.items ?? [];
+    return !(items.length > 0 && items.every(i => i.type === "playlist" && (i.playlist.owner ?? "") !== "" && i.playlist.owner !== "YouTube Music"));
+}
+
 // A small least-recently-used list: [{key, value}], oldest first, never above max entries.
 
 function lruGet(list, key) {

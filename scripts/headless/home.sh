@@ -1,7 +1,7 @@
 # headless-timeout: 600
-# Home shelves: Random albums takes in albums a scan adds, and crossing the compact width (where the header has no
+# Home shelves: crossing the compact width (where the header has no
 # search field and Home shows its own search box, never with the top bar) or changing an unrelated layout setting
-# leaves the shelves as they are (Random albums keeps its order). A new layout's Home runs in the default order. With YTM=1 it also restarts the window with a YouTube Music
+# leaves the shelves as they are. A new layout's Home runs in the default order. With YTM=1 it also restarts the window with a YouTube Music
 # library present and fails when the setup card draws at any moment of the start. The default shelves keep their looks
 # (Recently added and Recently played as lists in columns, Most played ranked in columns of five, one column on a narrow
 # window), and a lead tile has its two rows of small tiles beside it with 41, 3, 2 and 1 items, also on a narrow window.
@@ -36,8 +36,7 @@ resize() {
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 resize 1600 1000
 go home
-expect "a new layout's Home order" "$(ask homeShelves | tr -d '\n')" "search continue favoriteTracks recentlyAdded serviceShelf:new-from-artists recentlyPlayed mostPlayed serviceShelf:mixes playlists serviceShelf:discover randomAlbums"
-expect "one album before the scan" "$(shelf randomAlbums | cut -d' ' -f3)" 1
+expect "a new layout's Home order" "$(ask homeShelves | tr -d '\n')" "search continue favoriteTracks recentlyAdded serviceShelf:new-from-artists mostPlayed serviceShelf:mixes playlists serviceShelf:discover"
 
 # with no library offering them, the three default service shelves show as one setup card; its X removes all three,
 # Undo brings them back
@@ -72,10 +71,8 @@ done
 [ "$scanned" = 0 ] && fail "the scan did not finish in 30 s"
 sleep 3
 expect "recently added after the scan" "$(shelf recentlyAdded | cut -d' ' -f3)" 41
-expect "random albums after the scan" "$(shelf randomAlbums | cut -d' ' -f3)" 41
 shot scanned
 
-random=$(shelf randomAlbums)
 state=$(shelf search | cut -d' ' -f2)
 expect "wide: home hides its search field" "${state:-hidden}" hidden
 check "wide: the header has the search field" test -n "$(ask rect headerSearchField)"
@@ -83,19 +80,16 @@ resize 700 900
 expect "compact: home shows its search field" "$(shelf search | cut -d' ' -f2)" shown
 check "compact: the header has no search field" test -z "$(ask rect headerSearchField)"
 expect "compact: Search is an entry" "$(ask navEntries | tr ' ' '\n' | grep -cx page:search)" 1
-expect "compact: random albums kept its order" "$(shelf randomAlbums)" "$random"
 shot compact
 resize 1600 1000
 state=$(shelf search | cut -d' ' -f2)
 expect "wide again: home hides its search field" "${state:-hidden}" hidden
-expect "wide again: random albums kept its order" "$(shelf randomAlbums)" "$random"
 # the top bar has Search as an entry, so Home never shows the field, narrow or wide
 ui navStyle bar
 ui pref navBarPosition '"top"'
 settle 1.5
 resize 700 900
 expect "top bar, compact: home shows no search field" "$(shelf search | cut -d' ' -f2)" hidden
-expect "top bar, compact: random albums kept its order" "$(shelf randomAlbums)" "$random"
 shot compact-top-bar
 resize 1600 1000
 expect "top bar, wide: home shows no search field" "$(shelf search | cut -d' ' -f2)" hidden
@@ -104,9 +98,8 @@ ui pref navBarPosition '"bottom"'
 settle 1.5
 ui pageOptions tracks '{"lines":["format"]}'
 settle 1
-expect "another page's options: random albums kept its order" "$(shelf randomAlbums)" "$random"
 
-# Most played and Recently played from seeded plays: ten tracks of ten albums, the first heard 12 times, the next 11, ...
+# Most played from seeded plays: ten tracks of ten albums, the first heard 12 times, the next 11, ...
 python3 -I - "$XDG_DATA_HOME/dmusic/history.db" "$(rpc browse.tracks "{\"library\":\"$library\",\"limit\":10,\"sort\":\"title\"}" | python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d); print(json.dumps(d["tracks"]))')" <<'P'
 import json, sqlite3, sys, time
 db = sqlite3.connect(sys.argv[1], timeout=10)
@@ -122,11 +115,10 @@ look_of() { ask shelfBoxes "$1" | head -1 | cut -d' ' -f3; }
 distinct() { sort -un | wc -l | tr -d ' '; }
 many() { [ "$(rows "$1" | wc -l)" -ge "$2" ]; }
 wait_until "Most played to show the seeded plays" 20 many mostPlayed 10
-wait_until "Recently played to show the seeded plays" 20 many recentlyPlayed 6
 settle 1
 
 # list in columns: three rows in each column the width allows
-for type in recentlyAdded recentlyPlayed; do
+for type in recentlyAdded; do
     expect "$type: a list" "$(look_of $type)" list
     columns=$(rows $type | awk '{print $2}' | distinct)
     expect "$type: three rows in a column" "$(rows $type | awk '{print $3}' | distinct)" 3
@@ -266,9 +258,9 @@ for _ in $(seq 1 60); do
 done
 sleep 3
 new=$(ask albumId "Album 99" | tr -d '\n')
-expect "random albums count after swapping an album" "$(shelf randomAlbums | cut -d' ' -f3)" 41
-case "$(shelf randomAlbums)" in *"$new"*) fact "ok   random albums has the new album" ;; *) fail "random albums lacks the new album" ;; esac
-case "$(shelf randomAlbums)" in *"$gone"*) fail "random albums still has the removed album" ;; *) fact "ok   random albums dropped the removed album" ;; esac
+expect "recently added count after swapping an album" "$(shelf recentlyAdded | cut -d' ' -f3)" 41
+case "$(shelf recentlyAdded)" in *"$new"*) fact "ok   recently added has the new album" ;; *) fail "recently added lacks the new album" ;; esac
+case "$(shelf recentlyAdded)" in *"$gone"*) fail "recently added still has the removed album" ;; *) fact "ok   recently added dropped the removed album" ;; esac
 
 # a user signed in to YouTube Music never sees the setup card, not even before the daemon's library list arrives
 if [ -n "${YTM:-}" ]; then
@@ -440,33 +432,10 @@ check "narrow lead: the lead keeps most of the width" test "$lw" -gt "$((sw + 40
 shot lead-narrow
 resize 1600 1000
 
-# one, two and three items of a genre
-for n in 1 2 3; do
-    for i in $(seq 1 $n); do
-        mkdir -p "$W/music/Few $n/Few $n.$i"
-        ffmpeg -loglevel error -f lavfi -i anullsrc=r=44100:cl=mono -t 1 -metadata title="Few $n.$i" -metadata artist="Few $n" -metadata album="Few $n.$i" -metadata genre="Rare$n" -metadata track=1 "$W/music/Few $n/Few $n.$i/1.flac"
-    done
-done
-rpc libraries.scan "{\"library\":\"$library\"}" >/dev/null
-for _ in $(seq 1 60); do
-    [ -n "$(ask albumId "Few 3.3" | tr -d '\n')" ] && break
-    sleep 0.2
-done
-for n in 1 2 3; do
-    lead genre "Rare$n"
-    expect "lead with $n item(s): its tiles" "$(tiles genre | wc -l)" "$n"
-    if [ "$n" -gt 1 ]; then
-        read -r _ lx _ lw _ _ <<<"$(tiles genre | head -1)"
-        read -r _ sx _ <<<"$(tiles genre | sed -n 2p)"
-        check "lead with $n items: the next tile follows the lead" test "$sx" -ge "$((lx + lw))"
-    fi
-    shot "lead-$n"
-done
-
 # the page top stays where it is while Home scrolls, History has a Statistics button, and the Playlists title opens
 # Library on its Playlists tab
 grid() { echo "{\"id\":\"$1\",\"type\":\"$2\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"layout\":\"grid\",\"size\":\"l\"}}"; }
-ui surface home "{\"zones\":{\"shelves\":[$(grid a recentlyAdded),$(grid b randomAlbums),$(grid c randomAlbums)]}}"
+ui surface home "{\"zones\":{\"shelves\":[$(grid a recentlyAdded),$(grid b recentlyAdded),$(grid c recentlyAdded)]}}"
 settle 1.5
 go home
 pointer m 1278 720
