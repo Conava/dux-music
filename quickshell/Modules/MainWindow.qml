@@ -8,6 +8,7 @@ import qs.Services
 import qs.DCommon.Common as DC
 import qs.DCommon.Widgets
 import qs.Widgets
+import qs.Modules.Settings
 import qs.Modules.Setup
 import "../Common/EscapeStack.js" as Escape
 import "../Common/NavFit.js" as NavFit
@@ -121,6 +122,34 @@ DFloatingWindow {
     readonly property var fullModel: entriesModel(UiConfig.shownNavigation)
     readonly property var foldedModel: entriesModel(Router.foldedEntries)
     readonly property bool navFolded: topNav ? topEntries.fit.folded : bottomNav ? bottomEntries.fit.folded : labelRail.fit.folded
+
+    // Inline settings cover the pages, which stay hidden behind them.
+    property bool inlineSettingsOpen: false
+    readonly property SettingsView inlineSettings: inlineSettingsLoader.item as SettingsView
+    property Item focusBeforeSettings: null
+
+    // page: "" (as it was), a tab id, or "<tab>/<sub-page>"
+    function openSettings(page) {
+        if (!inlineSettingsOpen) {
+            focusBeforeSettings = focusScope.keyItem;
+            inlineSettingsOpen = true;
+            inlineSettings.forceActiveFocus();
+        }
+        inlineSettings.open(page);
+    }
+
+    function openSettingsAt(entry) {
+        openSettings("");
+        inlineSettings.openSearchResult(entry);
+    }
+
+    function closeSettings() {
+        if (!inlineSettingsOpen)
+            return;
+        inlineSettingsOpen = false;
+        (focusBeforeSettings?.visible ? focusBeforeSettings : focusScope).forceActiveFocus();
+        focusBeforeSettings = null;
+    }
 
     function isSearch(entry) {
         return entry.kind === "page" && entry.target === "search";
@@ -255,13 +284,13 @@ DFloatingWindow {
 
         Shortcut {
             sequence: UiConfig.shortcut("searchPage")
-            enabled: Router.pageSearch !== null && window.appShown
+            enabled: Router.pageSearch !== null && window.appShown && !window.inlineSettingsOpen
             onActivated: Router.pageSearch.forceActiveFocus()
         }
 
         Shortcut {
             sequence: UiConfig.shortcut("searchAll")
-            enabled: window.appShown
+            enabled: window.appShown && !window.inlineSettingsOpen
             onActivated: Router.searchEverything()
         }
 
@@ -389,7 +418,7 @@ DFloatingWindow {
         ScopedSearch {
             id: headerSearch
             objectName: "headerSearchField"
-            visible: window.headerField
+            visible: window.headerField && !window.inlineSettingsOpen
             // the search pages show no field of their own beside this one, so there this is the page's field and
             // takes the focus as the page's own would
             pageField: window.searchRoute
@@ -417,7 +446,7 @@ DFloatingWindow {
                     return;
                 hadFocus = false;
                 Qt.callLater(() => {
-                    if (window.searchRoute)
+                    if (window.searchRoute && !window.inlineSettingsOpen)
                         Router.pageSearch?.forceActiveFocus();
                 });
             }
@@ -455,7 +484,7 @@ DFloatingWindow {
                 "icon": iconEntryWidth,
                 "spacing": spacing
             })
-            visible: window.topNav && window.appShown && DaemonBridge.connected
+            visible: window.topNav && window.appShown && DaemonBridge.connected && !window.inlineSettingsOpen
             z: Theme.zHeader
             x: (I18n.isRtl ? header.width - fit.x - fit.width : fit.x) - ringRoom
             width: fit.width + ringRoom * 2
@@ -476,6 +505,7 @@ DFloatingWindow {
         Column {
             anchors.fill: parent
             spacing: 0
+            visible: !window.inlineSettingsOpen
 
             DWindowHeader {
                 id: header
@@ -1403,6 +1433,21 @@ DFloatingWindow {
                         color: Theme.surfaceVariantText
                     }
                 }
+            }
+        }
+
+        Loader {
+            id: inlineSettingsLoader
+            anchors.fill: parent
+            anchors.topMargin: window.titleBarsOff ? window.topHeight : 0
+            active: window.inlineSettingsOpen
+
+            sourceComponent: SettingsView {
+                inline: true
+                shown: true
+                hostControls: windowControls
+                onCloseRequested: window.closeSettings()
+                onWindowCloseRequested: window.closeRequested()
             }
         }
 

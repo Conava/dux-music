@@ -155,10 +155,22 @@ func build(lib source.Library, env source.Env, base string) (*Source, error) {
 	conn := connTo(base, env.StateDir)
 	opts := innertube.Options{Cookies: cookies, Lang: systemLanguage(), Base: base, Transport: conn.Link}
 	if env.Secrets != nil && !anonymous {
+		// The client never overlaps these calls, so kept needs no lock.
+		kept := cookies
 		opts.OnCookies = func(header string) {
-			if err := env.Secrets.Set(lib.ID, source.SecretCookies, header); err != nil {
-				log.Warnf("library %s: keep the refreshed session: %v", lib.Name, err)
+			// A sign-in or removal since this source was built wins.
+			stored, err := env.Secrets.Get(lib.ID, source.SecretCookies)
+			switch {
+			case errors.Is(err, source.ErrNoSecret), err == nil && stored != kept:
+				return
+			case err == nil:
+				err = env.Secrets.Set(lib.ID, source.SecretCookies, header)
 			}
+			if err != nil {
+				log.Warnf("library %s: keep the refreshed session: %v", lib.Name, err)
+				return
+			}
+			kept = header
 		}
 	}
 	client, err := innertube.New(opts)
@@ -192,7 +204,7 @@ func build(lib source.Library, env source.Env, base string) (*Source, error) {
 		ytdlp, _ = exec.LookPath("yt-dlp")
 		deno, _ = exec.LookPath("deno")
 	}
-	resolver := stream.New(stream.Options{Base: base, Conn: conn, YtDlp: ytdlp, JSRuntime: deno, Session: client.CookieHeader})
+	resolver := stream.New(stream.Options{Base: base, Conn: conn, YtDlp: ytdlp, JSRuntime: deno, Session: client.CookieHeader, Rotated: client.Absorb})
 	s.streams, s.formats = stream.NewProxy(resolver), resolver
 	s.writer = newWriter(client, s.remember)
 	s.writer.library = lib.ID
@@ -249,8 +261,12 @@ func (s *Source) StreamsWait(ageRestricted bool) time.Duration {
 func (s *Source) StreamsDue(ids []string) { s.streams.SetDue(ids) }
 
 // Close stops the stream proxy and the lookups in progress, a yt-dlp run with
-// the session included.
-func (s *Source) Close() error { return s.streams.Close() }
+// the session included, then flushes a held-back rotation.
+func (s *Source) Close() error {
+	err := s.streams.Close()
+	s.client.Flush()
+	return err
+}
 
 // FilterCapabilities adds subscribe: the account can follow artists.
 func (s *Source) FilterCapabilities(caps []string) []string {

@@ -19,6 +19,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/spf13/cobra"
 
+	"github.com/Conava/dux-music/core/internal/browsersession"
 	"github.com/Conava/dux-music/core/internal/devices"
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/keyring"
@@ -62,6 +63,25 @@ player even when mpv is installed.`,
 
 var errDaemonRunning = errors.New("a dmusic daemon is already running")
 
+// daemonExitWait is how long a new daemon waits for one that is shutting down.
+const daemonExitWait = 5 * time.Second
+
+// lockDaemon waits for a daemon without a socket to finish: dmusic quit
+// returns once the socket is gone, while that daemon still saves its state.
+func lockDaemon(path string) (*os.File, error) {
+	deadline := time.Now().Add(daemonExitWait)
+	for {
+		lock, err := lockFile(path, syscall.LOCK_EX|syscall.LOCK_NB)
+		if !errors.Is(err, syscall.EWOULDBLOCK) {
+			return lock, err
+		}
+		if _, err := ipc.FindRunningSocket(); err == nil || time.Now().After(deadline) {
+			return nil, errDaemonRunning
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
 // runDaemon opens the socket before anything that can be slow (the keyring
 // may prompt), so a CLI waiting for it never gives up and starts a second
 // daemon; requests wait until startup is done. It returns the relaunch a
@@ -72,10 +92,7 @@ func runDaemon() (*relaunch, error) {
 	if err := requireRuntimeDir(); err != nil {
 		return nil, err
 	}
-	lock, err := lockFile(filepath.Join(appPaths.SocketDir(), ipc.AppName+".daemon.lock"), syscall.LOCK_EX|syscall.LOCK_NB)
-	if errors.Is(err, syscall.EWOULDBLOCK) {
-		return nil, errDaemonRunning
-	}
+	lock, err := lockDaemon(filepath.Join(appPaths.SocketDir(), ipc.AppName+".daemon.lock"))
 	if err != nil {
 		return nil, err
 	}
@@ -135,6 +152,7 @@ func runDaemon() (*relaunch, error) {
 	env := source.Env{Secrets: secrets, CacheDir: cacheDir, StateDir: stateDir, Meter: meter, Version: Version}
 	libs := library.NewManager(store, registry, env, local.Files{})
 	defer libs.Close()
+	libs.SetSessionReader(ipc.ReadSession(func() browsersession.Env { return browsersession.SystemEnv(secrets) }))
 
 	// mpv's socket lives in a private subdirectory so FindRunningSocket,
 	// which dials every dmusic-*.sock, never mistakes it for ours.

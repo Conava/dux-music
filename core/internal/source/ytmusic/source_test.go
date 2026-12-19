@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -39,6 +40,7 @@ type coreServer struct {
 	assets  map[string][]byte // plain files by path, such as covers
 	moved   map[string]string // redirects by path
 	stall   string            // a continuation token that gets no answer
+	rotate  int               // when set, each reply rotates a session cookie to the next value
 	hits    []string
 }
 
@@ -74,6 +76,10 @@ func (s *coreServer) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		http.NotFound(w, r)
 		return
+	}
+	if s.rotate > 0 {
+		http.SetCookie(w, &http.Cookie{Name: "__Secure-1PSIDTS", Value: fmt.Sprint("v", s.rotate), Domain: ".youtube.com"})
+		s.rotate++
 	}
 	var out []byte
 	switch strings.TrimPrefix(r.URL.Path, "/youtubei/v1/") {
@@ -192,6 +198,40 @@ func corePath(t *testing.T, v any, path ...any) any {
 		}
 	}
 	return v
+}
+
+// Close keeps a rotation the once-a-minute limit held back, unless a sign-in replaced the session.
+func TestCloseKeepsTheLastRotation(t *testing.T) {
+	for name, tc := range map[string]struct {
+		signIn string // stored by a sign-in before the close
+		want   string
+	}{
+		"the last rotation":   {want: "SID=s; SAPISID=abc; __Secure-1PSIDTS=v2"},
+		"a sign-in meanwhile": {signIn: "SID=new; SAPISID=new", want: "SID=new; SAPISID=new"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := newCoreServer(t)
+			srv.account = coreFixture(t, "account.json")
+			srv.rotate = 1
+			secrets := &coreSecrets{vals: map[string]string{"yt/" + source.SecretCookies: "SID=s; SAPISID=abc"}}
+			s, err := build(source.Library{ID: "yt", Kind: Kind, Name: "YouTube Music", Enabled: true},
+				source.Env{Secrets: secrets, CacheDir: t.TempDir()}, srv.URL)
+			require.NoError(t, err)
+			t.Cleanup(func() { conns.Delete(srv.URL) })
+			for range 2 {
+				_, err = s.Ping(coreCtx(t))
+				require.NoError(t, err)
+			}
+			stored, _ := secrets.Get("yt", source.SecretCookies)
+			require.Equal(t, "SID=s; SAPISID=abc; __Secure-1PSIDTS=v1", stored, "the second rotation waits for its minute")
+			if tc.signIn != "" {
+				require.NoError(t, secrets.Set("yt", source.SecretCookies, tc.signIn))
+			}
+			require.NoError(t, s.Close())
+			stored, _ = secrets.Get("yt", source.SecretCookies)
+			assert.Equal(t, tc.want, stored)
+		})
+	}
 }
 
 func TestPingWithALoggedOutReplyNeedsASignIn(t *testing.T) {

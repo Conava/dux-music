@@ -77,16 +77,54 @@ ShellRoot {
         }
     }
 
+    readonly property bool settingsInline: SettingsData.settingsWindow === "inline"
+    readonly property MainWindow mainWindow: windowLoader.item as MainWindow
+    readonly property SettingsWindow settingsWindow: settingsLoader.item as SettingsWindow
+
+    // Inline settings need the main window, which is up only while the UI runs.
+    function openSettings(page) {
+        if (settingsInline && mainWindow) {
+            mainWindow.openSettings(page);
+            return;
+        }
+        settingsLoader.active = true;
+        settingsWindow.open(page);
+    }
+
+    function moveSettings() {
+        if (settingsInline && settingsWindow?.visible) {
+            const page = settingsWindow.view.currentPage;
+            settingsWindow.visible = false;
+            mainWindow?.openSettings(page);
+        } else if (!settingsInline && mainWindow?.inlineSettingsOpen) {
+            const page = mainWindow.inlineSettings.currentPage;
+            mainWindow.closeSettings();
+            settingsLoader.active = true;
+            settingsWindow.open(page);
+        }
+    }
+
+    Connections {
+        target: SettingsData
+        // Deferred: the switch that changed it belongs to the settings being moved.
+        function onSettingsWindowChanged() {
+            Qt.callLater(root.moveSettings);
+        }
+    }
+
     Connections {
         target: Router
         function onSettingsRequested(page) {
-            settingsLoader.active = true;
-            (settingsLoader.item as SettingsWindow).open(page);
+            root.openSettings(page);
         }
 
         function onSettingsAtRequested(entry) {
+            if (root.settingsInline && root.mainWindow) {
+                root.mainWindow.openSettingsAt(entry);
+                return;
+            }
             settingsLoader.active = true;
-            (settingsLoader.item as SettingsWindow).openAt(entry);
+            root.settingsWindow.openAt(entry);
         }
 
         function onRaiseRequested() {
@@ -97,7 +135,7 @@ ShellRoot {
     // built once the main window is up and the event loop is idle, so the first open doesn't pay for it
     Timer {
         interval: 1
-        running: windowLoader.item !== null
+        running: windowLoader.item !== null && !root.settingsInline
         onTriggered: settingsLoader.active = true
     }
 

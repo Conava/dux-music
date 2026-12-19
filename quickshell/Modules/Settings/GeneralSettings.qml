@@ -5,6 +5,7 @@ import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 import qs.DCommon.FileBrowser
+import qs.DCommon.Settings as DSettings
 import qs.Modules
 import qs.Widgets
 
@@ -116,6 +117,18 @@ SettingsPage {
 
     SettingsCard {
         title: I18n.tr("Windows", "general settings section label")
+
+        DSettings.SettingsWindowModeRow {
+            id: settingsPlace
+            readonly property SettingsGroup group: parent as SettingsGroup
+            size: "small"
+            // the shared row outside a shared group: color and corners come from this page's group
+            rowColor: SettingsMetrics.rowColor
+            topRadius: group?.firstRow === settingsPlace ? Theme.groupedListOuterRadius : Theme.groupedListInnerRadius
+            bottomRadius: group?.lastRow === settingsPlace ? Theme.groupedListOuterRadius : Theme.groupedListInnerRadius
+            value: SettingsData.settingsWindow
+            onValueSelected: value => SettingsData.settingsWindow = value
+        }
 
         SettingsToggleRow {
             visible: WindowRuleService.viaShell

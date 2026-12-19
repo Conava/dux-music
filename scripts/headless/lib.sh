@@ -14,6 +14,9 @@
 #   Writing milliseconds (at most 10000) to "$W/ytm/slow" holds every stream lookup that long; deleting the file ends that.
 #   Writing MS to "$W/ytm/slowmedia" makes every media response wait that long (10 s at most); deleting the file ends that.
 #   Writing video ids (one per line) to "$W/ytm/aged" makes those answer with the age gate; deleting the file ends that.
+#   Writing "SID HANDLE NAME" lines to "$W/ytm/accounts" signs in only those SIDs, each as its account.
+#   Writing a value to "$W/ytm/rotate" makes the next signed-in reply set __Secure-3PSIDTS to it and refuses older values
+#   from then on; ytstate 'd["session"]' says what was handed out and seen. Deleting the file ends that.
 #   Creating "$W/ytm/more" before the library is added makes the account a bigger one: 13 more followed artists with a
 #   new release, 10 more mixes and a Discover Mix of every song in pages of 10 (the three Home shelves hold more than a
 #   row shows).

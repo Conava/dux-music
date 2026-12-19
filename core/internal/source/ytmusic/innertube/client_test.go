@@ -222,6 +222,53 @@ func TestSetCookieRotationNotifiesOncePerMinute(t *testing.T) {
 	assert.False(t, called, "an unchanged jar is never reported")
 }
 
+// A rotation held back by the once-a-minute limit is reported when the minute is up, or by Flush.
+func TestAHeldBackRotationIsReportedLater(t *testing.T) {
+	for name, tc := range map[string]struct {
+		wait    time.Duration // left of the minute at the second reply
+		flush   bool
+		absorb  string
+		reports []string
+	}{
+		"when the minute is up": {wait: 20 * time.Millisecond,
+			reports: []string{"SID=s; SAPISID=abc; __Secure-1PSIDTS=v1", "SID=s; SAPISID=abc; __Secure-1PSIDTS=v2"}},
+		"at flush": {wait: time.Hour, flush: true,
+			reports: []string{"SID=s; SAPISID=abc; __Secure-1PSIDTS=v1", "SID=s; SAPISID=abc; __Secure-1PSIDTS=v2"}},
+		"absorbed from a helper": {wait: time.Hour, flush: true, absorb: "__Secure-1PSIDTS=v9; SID=s; NEW=x",
+			reports: []string{"SID=s; SAPISID=abc; __Secure-1PSIDTS=v1", "SID=s; SAPISID=abc; __Secure-1PSIDTS=v9"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var n atomic.Int32
+			c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				http.SetCookie(w, &http.Cookie{Name: "__Secure-1PSIDTS", Value: "v" + string(rune('0'+n.Add(1))), Domain: ".youtube.com"})
+				_, _ = w.Write([]byte(loggedIn))
+			}), Options{})
+			var mu sync.Mutex
+			var reports []string
+			c.opts.OnCookies = func(h string) { mu.Lock(); reports = append(reports, h); mu.Unlock() }
+			got := func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), reports...) }
+			start := time.Unix(1700000000, 0)
+			c.now = func() time.Time { return start }
+			_, err := c.Post(context.Background(), "browse", nil, AuthRequired)
+			require.NoError(t, err)
+			c.now = func() time.Time { return start.Add(cookieNotifyEvery - tc.wait) }
+			_, err = c.Post(context.Background(), "browse", nil, AuthRequired)
+			require.NoError(t, err)
+			if tc.absorb != "" {
+				c.Absorb(tc.absorb)
+			}
+			if tc.flush {
+				assert.Len(t, got(), 1, "held back")
+				c.Flush()
+			}
+			assert.Eventually(t, func() bool { return len(got()) == len(tc.reports) }, 2*time.Second, 5*time.Millisecond)
+			assert.Equal(t, tc.reports, got())
+			c.Flush()
+			assert.Equal(t, tc.reports, got(), "an unchanged jar isn't reported again")
+		})
+	}
+}
+
 func TestAccount(t *testing.T) {
 	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/youtubei/v1/account/account_menu", r.URL.Path)
