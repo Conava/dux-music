@@ -61,6 +61,7 @@ lyrics||^quickshell/Modules/Lyrics[A-Za-z]*\.qml$|^quickshell/Services/LyricsCon
 pressplay||^quickshell/Modules/NowPlaying[A-Za-z]*\.qml$|^quickshell/Common/(Theme|PlayerMetrics)\.qml$|^quickshell/Widgets/D(Button|IconButton|ActionButton|Fab|ListItem|PressFeedback)\.qml$|^dux-qml-common$
 reorder||^quickshell/Modules/Settings/(PagesSettings|NavStyleCards|PictureCards|PictureChoiceRow|MenuEntryPicture|RowsMenusPage|TypeButtons)\.qml$|^quickshell/Modules/RowsMenusEditor\.qml$|^quickshell/Common/NavLayout\.js$|^quickshell/Widgets/D(InstanceRow|ListItem|PressFeedback)\.qml$|^dux-qml-common$
 slimdown||^quickshell/Common/(SettingsData|StyleSource|UiConfig)\.qml$|^quickshell/Common/(Layouts|NavLayout)\.js$|^quickshell/Modules/(Router|Snackbar)\.qml$|^core/internal/settings/
+restart||^core/cmd/dmusic/(restart|daemon|commands)\.go$|^core/internal/window/window\.go$|^core/internal/ipc/server\.go$
 smoke||^core/internal/window/window\.go$|^core/cmd/dmusic/qs\.go$|^core/internal/qtruntimeembed/|^core/Makefile$|^dux-qt-runtime$
 '
 # the scenarios with a "# headless-alone" line measure frame gaps and click timing, which a loaded machine fails: they

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -49,11 +50,14 @@ DMUSIC_MPV_ARGS=--ao=null. They come last and override the daemon's own,
 TLS verification included. DMUSIC_BACKEND=builtin plays with the built-in
 player even when mpv is installed.`,
 	RunE: func(_ *cobra.Command, _ []string) error {
-		err := runDaemon()
+		next, err := runDaemon()
 		if err != nil && !errors.Is(err, errDaemonRunning) {
 			notifyStartFailure(err)
 		}
-		return err
+		if err != nil || next == nil {
+			return err
+		}
+		return next.start()
 	},
 }
 
@@ -80,38 +84,40 @@ func lockDaemon(path string) (*os.File, error) {
 
 // runDaemon opens the socket before anything that can be slow (the keyring
 // may prompt), so a CLI waiting for it never gives up and starts a second
-// daemon; requests wait until startup is done.
-func runDaemon() error {
+// daemon; requests wait until startup is done. It returns the relaunch a
+// restart asked for, or nil.
+func runDaemon() (*relaunch, error) {
 	log.GetLogger().SetReportTimestamp(true)
+	restore := takeRestore()
 	if err := requireRuntimeDir(); err != nil {
-		return err
+		return nil, err
 	}
 	lock, err := lockDaemon(filepath.Join(appPaths.SocketDir(), ipc.AppName+".daemon.lock"))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer lock.Close()
 	if err := migrateLegacyDirs(); err != nil {
-		return err
+		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
 	configDir, err := appPaths.ConfigDir()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	dataDir, err := appPaths.DataDir()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	cacheDir, err := appPaths.CacheDir()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	stateDir, err := appPaths.StateDir()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// Earlier versions made these 0755; history and server addresses live there.
 	for _, dir := range []string{configDir, dataDir, cacheDir, stateDir} {
@@ -122,11 +128,11 @@ func runDaemon() error {
 	go watchDaemonLog(ctx, stateDir)
 	prefs, err := settings.Open(configDir)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	store, err := library.Open(ctx, filepath.Join(dataDir, "library.db"))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer store.Close()
 
@@ -152,7 +158,7 @@ func runDaemon() error {
 	// which dials every dmusic-*.sock, never mistakes it for ours.
 	mpvDir := filepath.Join(appPaths.SocketDir(), ipc.AppName)
 	if err := os.MkdirAll(mpvDir, 0o700); err != nil {
-		return err
+		return nil, err
 	}
 	bus := ipc.NewBus()
 	mixer := sysvol.Find()
@@ -203,10 +209,11 @@ func runDaemon() error {
 		},
 	})
 	defer ui.Stop()
+	var next atomic.Pointer[relaunch]
 
 	d := &daemon{
 		Deps: ipc.Deps{Bus: bus, Player: pl, Libraries: libs, Settings: prefs, Window: ui, FFmpeg: meter.Available(),
-			Version: Version, Commit: Commit, Ctx: ctx, Quit: cancel, CacheDir: cacheDir,
+			Version: Version, Commit: Commit, Ctx: ctx, Quit: cancel, Restart: restartRequest(ctx, pl, ui, &next, cancel), CacheDir: cacheDir,
 			Marks: pendingmarks.Open(filepath.Join(stateDir, pendingmarks.FileName))},
 		ConfigDir: configDir, DataDir: dataDir, StateDir: stateDir, Secrets: secrets, Mixer: mixer, Meter: meter,
 		PipeWire: devices.PipeWireAvailable(),
@@ -215,21 +222,21 @@ func runDaemon() error {
 	srv := ipc.NewServer(newRegistry(d), bus)
 	srv.Ready = ready
 	if err := srv.Listen(); err != nil {
-		return err
+		return nil, err
 	}
 	defer srv.Close()
 	srvErr := make(chan error, 1)
 	go func() { srvErr <- srv.Serve(ctx) }()
 
 	if err := libs.Load(ctx); err != nil {
-		return err
+		return nil, err
 	}
 	for _, f := range features {
 		if f.start == nil {
 			continue
 		}
 		if err := f.start(d); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	go library.WatchNetwork(ctx, func() {
@@ -239,6 +246,7 @@ func runDaemon() error {
 	})
 	close(ready)
 	log.Infof("dmusic daemon ready (ipc=%s)", srv.SocketPath())
+	restore.apply(ctx, pl, ui)
 	go func() {
 		version, err := player.CheckMPV(ctx, "mpv")
 		if err != nil {
@@ -254,7 +262,11 @@ func runDaemon() error {
 	case sig := <-sigs:
 		log.Infof("received %s, shutting down", sig)
 	case <-ctx.Done():
-		log.Infof("quit requested, shutting down")
+		if next.Load() != nil {
+			log.Infof("restart requested, shutting down")
+		} else {
+			log.Infof("quit requested, shutting down")
+		}
 	case err := <-srvErr:
 		if err != nil {
 			log.Errorf("ipc server: %v", err)
@@ -268,7 +280,7 @@ func runDaemon() error {
 			f.stop()
 		}
 	}
-	return nil
+	return next.Load(), nil
 }
 
 // continueTracks is how many tracks one continue adds.

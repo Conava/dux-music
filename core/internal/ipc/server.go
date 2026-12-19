@@ -52,6 +52,8 @@ type Deps struct {
 	// Ctx outlives single requests; library scans run on it.
 	Ctx  context.Context
 	Quit func()
+	// Restart stops the daemon like Quit; the new one starts from the binary.
+	Restart func()
 }
 
 // RegisterCore adds the methods every client needs. ping, subscribe and
@@ -75,11 +77,15 @@ func RegisterCore(r *Registry, d *Deps) {
 		case "daemon.quit":
 			w.Respond(req.ID, map[string]bool{"ok": true})
 			d.Quit()
+		case "daemon.restart":
+			w.Respond(req.ID, map[string]bool{"ok": true})
+			d.Restart()
 		}
 	},
 		MethodSpec{Name: "version", Desc: "Daemon version, its commit and the API version", Read: true},
 		MethodSpec{Name: "describe", Desc: "List all IPC methods and their params", Read: true},
 		MethodSpec{Name: "daemon.quit", Desc: "Stop the daemon and playback"},
+		MethodSpec{Name: "daemon.restart", Desc: "Restart the daemon from its binary, keeping the window and playback"},
 	)
 }
 
