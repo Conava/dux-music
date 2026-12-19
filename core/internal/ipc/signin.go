@@ -37,10 +37,11 @@ const (
 
 // sessionTicket is a browser session read by the daemon. Only its ticket id
 // leaves the daemon; the cookies stay here until a library takes them.
+// profile is the browser profile they came from, "" for pasted ones.
 type sessionTicket struct {
-	kind, cookies, account, accountID string
-	created                           time.Time
-	expiry                            *time.Timer
+	kind, cookies, account, accountID, profile string
+	created                                    time.Time
+	expiry                                     *time.Timer
 }
 
 // tickets holds imported sessions in memory for a short time. A ticket is
@@ -59,7 +60,7 @@ func newTickets(ttl time.Duration) *tickets {
 // methods that add or update a library.
 var sessions = newTickets(ticketTTL)
 
-func (t *tickets) put(kind, cookies, account, accountID string) string {
+func (t *tickets) put(kind, cookies, account, accountID, profile string) string {
 	buf := make([]byte, 24)
 	if _, err := rand.Read(buf); err != nil {
 		// The system's random source failing is not recoverable here.
@@ -77,7 +78,7 @@ func (t *tickets) put(kind, cookies, account, accountID string) string {
 		}
 		t.dropLocked(oldest)
 	}
-	t.m[id] = &sessionTicket{kind: kind, cookies: cookies, account: account, accountID: accountID, created: time.Now(),
+	t.m[id] = &sessionTicket{kind: kind, cookies: cookies, account: account, accountID: accountID, profile: profile, created: time.Now(),
 		expiry: time.AfterFunc(t.ttl, func() { t.drop(id) })}
 	return id
 }
@@ -224,7 +225,7 @@ func browserSignIn(ctx context.Context, deps Deps, env browsersession.Env, kind 
 	if refused.has(key, header) {
 		return waiting, nil
 	}
-	ticket, account, err := checkSession(ctx, deps, kind, header)
+	ticket, account, err := checkSession(ctx, deps, kind, header, prof.ID)
 	var reason library.Reason
 	switch {
 	case errors.As(err, &reason) && reason.Code == library.CodeSignInRefused:
@@ -259,12 +260,12 @@ func importSession(ctx context.Context, deps Deps, env browsersession.Env, kind 
 	if !hasAll(cookies, spec.Required) {
 		return "", "", library.Reason{Code: codeSessionNotFound, Message: "Not signed in there"}
 	}
-	return checkSession(ctx, deps, kind, browsersession.Header(cookies))
+	return checkSession(ctx, deps, kind, browsersession.Header(cookies), profile)
 }
 
 // checkSession asks the service whose session the Cookie header holds and
 // keeps it under a new ticket.
-func checkSession(ctx context.Context, deps Deps, kind, header string) (ticket, account string, err error) {
+func checkSession(ctx context.Context, deps Deps, kind, header, profile string) (ticket, account string, err error) {
 	info, err := deps.Libraries.Test(ctx, kind, map[string]any{}, map[string]string{source.SecretCookies: header})
 	if err != nil {
 		return "", "", err
@@ -272,7 +273,7 @@ func checkSession(ctx context.Context, deps Deps, kind, header string) (ticket, 
 	if info.Account == "" {
 		return "", "", library.Reason{Code: library.CodeSignInRefused, Message: "The service didn't name the account"}
 	}
-	return sessions.put(kind, header, info.Account, info.AccountID), info.Account, nil
+	return sessions.put(kind, header, info.Account, info.AccountID, profile), info.Account, nil
 }
 
 func profileCookies(ctx context.Context, env browsersession.Env, id string, spec source.SessionSpec) ([]browsersession.Cookie, error) {
@@ -285,6 +286,20 @@ func profileCookies(ctx context.Context, env browsersession.Env, id string, spec
 		return nil, library.Reason{Code: codeSessionNotFound, Message: "That browser profile wasn't found"}
 	}
 	return readProfile(ctx, env, profiles[i], spec)
+}
+
+// ReadSession reads a browser profile's session for a kind, as a Cookie header.
+func ReadSession(env func() browsersession.Env) library.SessionReader {
+	return func(ctx context.Context, profile string, spec source.SessionSpec) (string, error) {
+		cookies, err := profileCookies(ctx, env(), profile, spec)
+		if err != nil {
+			return "", err
+		}
+		if !hasAll(cookies, spec.Required) {
+			return "", library.Reason{Code: codeSessionNotFound, Message: "Not signed in there"}
+		}
+		return browsersession.Header(cookies), nil
+	}
 }
 
 func readProfile(ctx context.Context, env browsersession.Env, prof browsersession.Profile, spec source.SessionSpec) ([]browsersession.Cookie, error) {
@@ -307,13 +322,19 @@ func hasAll(cookies []browsersession.Cookie, names []string) bool {
 	})
 }
 
-// sessionConfig is what a ticket sets on a library: the service's address
-// (the origin of its sign-in page) for a new one, and the account. The
-// username is the account's stable identity, so a renamed account stays the
-// same library; the name is only shown at sign-in.
+// sessionConfig is what a ticket sets on a library: the service's address for a
+// new one, the account and the browser profile. The username, not the name, is
+// the identity, so a renamed account stays the same library.
 func sessionConfig(spec source.SessionSpec, s sessionTicket, withURL bool) map[string]any {
 	// username is the identity that tells accounts apart; account is the name shown.
 	config := map[string]any{"username": cmp.Or(s.accountID, s.account), "account": s.account}
+	switch {
+	case s.profile != "":
+		config[source.ConfigBrowserProfile] = s.profile
+	case !withURL:
+		// Pasted cookies: an update forgets the browser of an earlier sign-in.
+		config[source.ConfigBrowserProfile] = nil
+	}
 	if u, err := url.Parse(spec.SignInURL); withURL && err == nil && u.Host != "" {
 		config["url"] = u.Scheme + "://" + u.Host
 	}

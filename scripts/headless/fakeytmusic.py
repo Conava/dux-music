@@ -22,6 +22,11 @@ Range header with 403 and a "&range=a-b" query with that slice, as googlevideo d
 "block" exists, it refuses every video with the bot check instead; the sibling file "aged" lists video ids (one per
 line) that answer with the age gate. The sibling files "slow" and "slowmedia" hold milliseconds (at most 10000) that
 the player endpoint and every media response wait before they answer.
+While the sibling file "accounts" exists, a request is signed in only with a SID it lists, one "SID HANDLE NAME" per
+line, and the account menu names that account. While the sibling file "rotate" holds a value, the next signed-in request
+is answered with Set-Cookie __Secure-3PSIDTS of that value, and from then on only that value is signed in. GET /state
+also reports "session": the value handed out last ("psidts") and the signed-in requests per __Secure-3PSIDTS value
+("seen") and per SID ("sids").
 """
 import base64
 import hashlib
@@ -95,12 +100,15 @@ MORE = ""
 ANONYMOUS = ""
 HOLD = ""
 NOFOLLOW = ""
+ROTATE = ""
+ACCOUNTS = ""
 more_added = [False]
 tracks = {}  # video id -> dict
 albums = {}  # album id -> dict
 artists = {}  # artist id -> dict
 state = {}
 calls = {}
+session = {"psidts": None, "seen": {}, "sids": {}}
 misreads = []  # "<kind read>:<browse id>" of every browse that read an id as a page of another kind
 counter = [0]
 
@@ -719,9 +727,9 @@ def search_page(query):
         "sectionListRenderer": {"contents": sections}}}}]}}}
 
 
-def account_page():
+def account_page(handle, name):
     return {"actions": [{"openPopupAction": {"popup": {"multiPageMenuRenderer": {"header": {"activeAccountHeaderRenderer": {
-        "accountName": {"runs": [{"text": ACCOUNT}]}, "channelHandle": {"runs": [{"text": "@headless"}]}}}}}}}]}
+        "accountName": {"runs": [{"text": name}]}, "channelHandle": {"runs": [{"text": handle}]}}}}}}}]}
 
 
 def aged(vid):
@@ -973,15 +981,42 @@ def carries_session(headers):
     return False
 
 
-def signed_in(headers):
-    """The cookie header holds the headless session and the Authorization hash matches it, as the web app signs."""
-    if os.path.exists(REFUSE):
-        return False
+def cookie_pairs(headers):
     cookies = {}
     for part in headers.get("Cookie", "").split(";"):
         k, _, v = part.strip().partition("=")
         cookies[k] = v
-    if cookies.get("SAPISID") != SECRET:
+    return cookies
+
+
+def read_sibling(path):
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def account_of(sid):
+    """(handle, name) of the account the "accounts" file gives a SID, None for one it doesn't list."""
+    listed = read_sibling(ACCOUNTS)
+    if listed is None:
+        return "@headless", ACCOUNT
+    for line in listed.splitlines():
+        parts = line.split(" ", 2)
+        if len(parts) == 3 and parts[0] == sid:
+            return parts[1], parts[2]
+    return None
+
+
+def signed_in(headers):
+    """The cookie header holds the headless session and the Authorization hash matches it, as the web app signs."""
+    if os.path.exists(REFUSE):
+        return False
+    cookies = cookie_pairs(headers)
+    if cookies.get("SAPISID") != SECRET or account_of(cookies.get("SID", "")) is None:
+        return False
+    if session["psidts"] is not None and cookies.get("__Secure-3PSIDTS") != session["psidts"]:
         return False
     auth = headers.get("Authorization", "")
     scheme, _, rest = auth.partition(" ")
@@ -1028,7 +1063,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, text.encode(), "text/plain")
         if url.path == "/state":
             with lock:
-                snap = json.dumps(dict(state, calls=dict(calls), misreads=list(misreads))).encode()
+                snap = json.dumps(dict(state, calls=dict(calls), misreads=list(misreads), session=session)).encode()
             return self.send(200, snap)
         if url.path.startswith("/cover/"):
             key = url.path[len("/cover/"):].rsplit("=", 1)[0]
@@ -1094,15 +1129,26 @@ class Handler(BaseHTTPRequestHandler):
         with lock:
             calls[name] = calls.get(name, 0) + 1
             reply, status = self.answer(name, body)
-        self.send(status, reply)
+        rotated = {"Set-Cookie": f"__Secure-3PSIDTS={self.rotated}; Domain=.youtube.com; Path=/; Secure; HttpOnly"} if self.rotated else None
+        self.send(status, reply, extra=rotated)
 
     def answer(self, name, body):
+        self.rotated = None
         if os.path.exists(ANONYMOUS) and carries_session(self.headers):
             calls["sessionInAnonymous"] = calls.get("sessionInAnonymous", 0) + 1
             return {"error": {"code": 401}}, 401
         if name == "player":
             return player_page(str(body.get("videoId", ""))), 200
+        rotate = (read_sibling(ROTATE) or "").strip()
+        if not rotate:
+            session["psidts"] = None
         signed = signed_in(self.headers)
+        if signed:
+            cookies = cookie_pairs(self.headers)
+            for key, value in (("seen", cookies.get("__Secure-3PSIDTS", "")), ("sids", cookies.get("SID", ""))):
+                session[key][value] = session[key].get(value, 0) + 1
+            if rotate and rotate != session["psidts"]:
+                session["psidts"] = self.rotated = rotate
         out = None
         if name in WRITES:
             if not signed:
@@ -1111,7 +1157,7 @@ class Handler(BaseHTTPRequestHandler):
             if out is None:
                 return {"error": {"code": 400, "message": "refused"}}, 400
         elif name == "account/account_menu":
-            out = account_page()
+            out = account_page(*(account_of(cookie_pairs(self.headers).get("SID", "")) or ("@headless", ACCOUNT)))
         elif name == "browse":
             if os.path.exists(MORE) and not more_added[0]:
                 add_more()
@@ -1154,7 +1200,7 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(directory, portfile, cert, key):
-    global DIR, BASE, REFUSE, MORE, ANONYMOUS, HOLD, BLOCK, NOFOLLOW, SLOW, AGED
+    global DIR, BASE, REFUSE, MORE, ANONYMOUS, HOLD, BLOCK, NOFOLLOW, SLOW, AGED, ROTATE, ACCOUNTS
     DIR = directory
     REFUSE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "refuse")
     BLOCK = os.path.join(os.path.dirname(os.path.abspath(portfile)), "block")
@@ -1164,6 +1210,8 @@ def serve(directory, portfile, cert, key):
     NOFOLLOW = os.path.join(os.path.dirname(os.path.abspath(portfile)), "nofollow")
     HOLD = os.path.join(os.path.dirname(os.path.abspath(portfile)), "hold")
     MORE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "more")
+    ROTATE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "rotate")
+    ACCOUNTS = os.path.join(os.path.dirname(os.path.abspath(portfile)), "accounts")
     build_catalog()
     for vid in tracks:
         for ext in ("webm", "m4a"):

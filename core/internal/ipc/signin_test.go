@@ -102,6 +102,7 @@ func newSignInRig(t *testing.T) *signInRig {
 	tmp := t.TempDir()
 	env := browsersession.Env{Home: home, ConfigHome: filepath.Join(home, ".config"), DataHome: filepath.Join(home, ".local", "share"), TempDir: tmp}
 
+	libs.SetSessionReader(ReadSession(func() browsersession.Env { return env }))
 	deps := &Deps{Bus: NewBus(), Libraries: libs, Ctx: ctx}
 	r := NewRegistry()
 	RegisterLibraries(r, deps)
@@ -178,6 +179,43 @@ func TestSessionSignInKeepsCookiesInTheDaemon(t *testing.T) {
 	}
 }
 
+// A refused browser session is taken again from its profile; pasted cookies have none.
+func TestARefusedSessionIsTakenAgainFromItsBrowser(t *testing.T) {
+	rig := newSignInRig(t)
+	status := func(id string) library.Info {
+		t.Helper()
+		for _, info := range result[[]library.Info](t, call(t, rig.r, "libraries.list", nil)) {
+			if info.ID == id {
+				return info
+			}
+		}
+		t.Fatalf("library %s not listed", id)
+		return library.Info{}
+	}
+	refuse := func(id string) {
+		t.Helper()
+		require.NoError(t, rig.secrets.Set(id, source.SecretCookies, "SID=bad; SAPISID=stale"))
+		result[map[string]any](t, call(t, rig.r, "libraries.setEnabled", map[string]any{"library": id, "enabled": true}))
+	}
+
+	imp := result[map[string]string](t, call(t, rig.r, "libraries.importSession", map[string]any{"kind": "fake", "browser": "firefox:in.default"}))
+	added := result[source.Library](t, call(t, rig.r, "libraries.add", map[string]any{"kind": "fake", "name": "", "session": imp["ticket"]}))
+	assert.Equal(t, "firefox:in.default", added.Config[source.ConfigBrowserProfile])
+
+	refuse(added.ID)
+	info := status(added.ID)
+	assert.True(t, info.Available, info.Error)
+	assert.Contains(t, rig.secrets.m[added.ID][source.SecretCookies], "SID=sid-secret-1", "the browser's session is stored")
+
+	pasted := result[map[string]string](t, call(t, rig.r, "libraries.importSession", map[string]any{"kind": "fake", "cookies": "SID=sid-secret-1; SAPISID=sapi-secret-1"}))
+	updated := result[source.Library](t, call(t, rig.r, "libraries.update", map[string]any{"library": added.ID, "session": pasted["ticket"]}))
+	assert.NotContains(t, updated.Config, source.ConfigBrowserProfile, "pasted cookies forget the browser")
+
+	refuse(added.ID)
+	assert.Equal(t, library.CodeSignInExpired, status(added.ID).ErrorCode)
+	assert.Equal(t, "SID=bad; SAPISID=stale", rig.secrets.m[added.ID][source.SecretCookies])
+}
+
 // A library added without an account holds no session, keeps its hearts in the
 // app, and is signed in later with a ticket: the same library, no anonymous.
 func TestAddWithoutAnAccountThenSignIn(t *testing.T) {
@@ -244,7 +282,7 @@ func TestSessionConfigIdentity(t *testing.T) {
 
 func TestTicketsExpireAndAreSingleUse(t *testing.T) {
 	ts := newTickets(20 * time.Millisecond)
-	t1 := ts.put("fake", "SID=a", "acct", "")
+	t1 := ts.put("fake", "SID=a", "acct", "", "")
 	got, ok := ts.peek(t1, "fake")
 	require.True(t, ok)
 	assert.Equal(t, "acct", got.account)
@@ -254,7 +292,7 @@ func TestTicketsExpireAndAreSingleUse(t *testing.T) {
 	_, ok = ts.peek(t1, "fake")
 	assert.False(t, ok)
 
-	t2 := ts.put("fake", "SID=a", "acct", "")
+	t2 := ts.put("fake", "SID=a", "acct", "", "")
 	assert.Eventually(t, func() bool { _, ok := ts.peek(t2, "fake"); return !ok }, time.Second, 5*time.Millisecond)
 	ts.mu.Lock()
 	defer ts.mu.Unlock()

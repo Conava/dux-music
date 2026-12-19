@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -40,6 +41,59 @@ func netscapeCookies(header string, now time.Time) (string, bool) {
 		n++
 	}
 	return b.String(), n > 0
+}
+
+// maxCookieFile caps what is read back of a cookies file yt-dlp rewrote.
+const maxCookieFile = 64 << 10
+
+// rotatedCookies returns a Cookie header of the cookies in sent that the file at path
+// holds with another value, in sent's order; "" when none changed or it can't be read.
+func rotatedCookies(sent, path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxCookieFile+1))
+	if err != nil || len(data) > maxCookieFile || !bytes.HasSuffix(data, []byte("\n")) {
+		return ""
+	}
+	now := sessionPairs(string(data))
+	var out []string
+	for _, p := range sessionPairs(sent) {
+		if v, ok := lookupPair(now, p[0]); ok && v != "" && v != p[1] {
+			out = append(out, p[0]+"="+v)
+		}
+	}
+	return strings.Join(out, "; ")
+}
+
+// sessionPairs reads the name and value of each .youtube.com cookie in cookies.txt text,
+// skipping values that can't go in a Cookie header.
+func sessionPairs(text string) [][2]string {
+	var out [][2]string
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimPrefix(strings.TrimRight(line, "\r"), "#HttpOnly_")
+		f := strings.Split(line, "\t")
+		if len(f) != 7 || f[0] != ".youtube.com" {
+			continue
+		}
+		name, value := f[5], f[6]
+		if name == "" || strings.ContainsAny(name, "=; ") || strings.Contains(value, ";") || strings.IndexFunc(name+value, unicode.IsControl) >= 0 {
+			continue
+		}
+		out = append(out, [2]string{name, value})
+	}
+	return out
+}
+
+func lookupPair(pairs [][2]string, name string) (string, bool) {
+	for _, p := range pairs {
+		if p[0] == name {
+			return p[1], true
+		}
+	}
+	return "", false
 }
 
 // A cookie directory is named after the process that made it: its id and, as
