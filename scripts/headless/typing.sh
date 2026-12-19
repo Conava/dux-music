@@ -15,49 +15,12 @@ keys() {
         settle 0.7 150
     done
 }
-stored_rule() {
-    python3 -I -c 'import json, sys
-d = json.load(open(sys.argv[1]))["layout"]
-print(d["lists"]["overrides"][sys.argv[2]]["rules"]["list"][0].get("value", ""))' "$XDG_CONFIG_HOME/dmusic/ui-settings.json" "$1"
-}
 search_text() { qs ipc -p "$W/tree" call headless searchText; }
 
 # Before anything is clicked: a closed dialog holding the focus takes every key.
 for page in home tracks albums history; do
     go "$page"
     expect "no closed dialog focused on $page" "$(ask closedDialogFocus | tr -d '\n')" ""
-done
-
-# The focus goes when rows are rebuilt with some left, so each case has to pass through that: all to one for tracks
-# ("Track 2"), none back to one for the only album. Going straight to no rows proves nothing.
-for page in tracks:998,468 albums:998,534; do
-    name=${page%%:*}
-    at=${page##*:}
-    go "$name"
-    ui pageOptions "$name" '{"rules":{"match":"all","list":[{"field":"title","op":"startsWith"}]}}'
-    settle 1
-    ui edit "$name"
-    settle 3
-    click "${at%,*}" "${at#*,}"
-    settle 1
-    if [ "$name" = tracks ]; then
-        want="Track 2xy"
-        keys "$want"
-    else
-        want=Te
-        keys x
-        wtype -k BackSpace
-        settle 0.7 150
-        keys "$want"
-    fi
-    sleep 1
-    shot "typing-$name"
-    wtype -k Escape
-    settle 2
-    expect "rule on $name" "$(stored_rule "$name")" "$want"
-    sleep 1
-    ui pageOptions "$name" '{"rules":{"match":"all","list":[]}}'
-    settle 1
 done
 
 go tracks

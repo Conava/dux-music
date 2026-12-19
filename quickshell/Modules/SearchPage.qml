@@ -18,7 +18,6 @@ Item {
     id: root
 
     readonly property var options: UiConfig.pageOptions("search", "")
-    readonly property bool editing: Router.editing
     readonly property var shownSections: (options.sections ?? []).filter(s => !s.hidden).map(s => s.type)
     readonly property string query: PlayerService.searchQuery.trim()
     readonly property bool queryLong: query.length >= PlayerMetrics.searchMinLength
@@ -492,15 +491,12 @@ Item {
         anchors.right: parent.right
         anchors.leftMargin: PlayerMetrics.pagePadding
         anchors.rightMargin: PlayerMetrics.pagePadding
-        title: root.full ? root.groupLabel(root.group) : root.editing ? UiConfig.pageKindLabel("search") : UiConfig.pageLabel("search")
+        title: root.full ? root.groupLabel(root.group) : UiConfig.pageLabel("search")
         subtitle: root.full && root.query !== "" ? I18n.tr("Results for \"%1\"", "search group page subtitle, %1 is the query").arg(root.query) : ""
         // the summary is a top-level destination, like the navigation pages
         showBack: root.full
         editable: !root.full
-        editing: root.editing
         onEditRequested: Router.editing = true
-        onDone: Router.editing = false
-        onResetRequested: (editorLoader.item as PageEditor)?.reset()
     }
 
     // the shell's launcher search: a pill on the chip surface, large text, the search icon and a clear button
@@ -538,26 +534,12 @@ Item {
         }
     }
 
-    // built only while editing
-    Loader {
-        id: editorLoader
-        anchors.top: field.bottom
-        anchors.topMargin: active ? Theme.spacingL : 0
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.leftMargin: PlayerMetrics.pagePadding
-        anchors.rightMargin: PlayerMetrics.pagePadding
-        // a Loader keeps its last size after unloading
-        height: (item as PageEditor)?.implicitHeight ?? 0
-        active: root.editing
-
-        sourceComponent: PageEditor {
-            id: editor
-            sheetHost: root
-            kind: "search"
-            type: "tracks"
-            itemType: "track"
-        }
+    PageEditor {
+        shown: Router.editing
+        kind: "search"
+        sectionsKind: "search"
+        sectionsTitle: I18n.tr("Results", "page options: the result groups of the search page")
+        linesEditable: false
     }
 
     DFlickable {
@@ -567,7 +549,7 @@ Item {
         }
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.top: editorLoader.bottom
+        anchors.top: field.bottom
         anchors.bottom: parent.bottom
         anchors.topMargin: Theme.spacingL
         contentHeight: column.height + PlayerMetrics.pagePadding + Router.pageEndInset + (root.selecting ? selectionBar.height + Theme.spacingL : 0)

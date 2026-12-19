@@ -9,7 +9,7 @@ import "../Common/Format.js" as Format
 import "../Services/Catalog.js" as Catalog
 
 // The play queue: drag the handle to reorder, click to jump; Ctrl/Shift-click or the art's checkbox selects.
-// Rows and menus are the queue type's, edited in place from the header's ⋮ ("Edit queue rows").
+// Its columns are edited in a sheet from the header's ⋮ ("Edit queue rows").
 Item {
     id: root
 
@@ -21,7 +21,7 @@ Item {
     // an ad hoc queue (CLI, Open with) has no page to open
     readonly property bool sourceLinked: PlayerService.playContext?.type !== "adhoc"
     readonly property int upNext: Math.max(0, items.length - 1 - PlayerService.queueIndex)
-    readonly property bool headerShown: !selecting && !editing
+    readonly property bool headerShown: !selecting
     // the full view's tabs, loaded at the start of the heading row in place of the title
     property Component leading: null
     readonly property bool hasLeading: leading !== null
@@ -37,7 +37,6 @@ Item {
     property real dragShift: 0
     // the marker is folded away during a drag: its extra height would make rows swap back and forth under the pointer
     readonly property real stopMarkerHeight: Theme.spacingXL + Theme.spacingS
-    property bool editing: false
     // by qid, so the selection survives reorders
     property var selectedQids: []
     property var anchorQid: null
@@ -207,12 +206,6 @@ Item {
         onEscaped: root.clearSelection()
     }
 
-    readonly property EscapeLayer _editLayer: EscapeLayer {
-        owner: root
-        active: root.editing
-        onEscaped: root.editing = false
-    }
-
     DMenu {
         id: queueMenu
         model: [
@@ -230,7 +223,7 @@ Item {
         ]
         onTriggered: id => {
             if (id === "edit")
-                root.editing = true;
+                Router.editing = true;
             else if (id === "add")
                 Router.pickPlaylist(root.items.map(i => PlayerService.track(i)).filter(t => t));
         }
@@ -382,7 +375,7 @@ Item {
 
             DButton {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: !root.selecting && !root.editing && !root.headerShown
+                visible: !root.selecting && !root.headerShown
                 objectName: "queueClear"
                 text: I18n.tr("Clear", "button that empties a list")
                 buttonHeight: Theme.buttonHeightXS
@@ -395,7 +388,7 @@ Item {
             DActionButton {
                 id: queueMenuButton
                 anchors.verticalCenter: parent.verticalCenter
-                visible: !root.selecting && !root.editing
+                visible: !root.selecting
                 iconName: "more_vert"
                 tooltipText: I18n.tr("More", "track row menu button")
                 Accessible.name: tooltipText
@@ -430,47 +423,13 @@ Item {
                 Accessible.name: tooltipText
                 onClicked: root.clearSelection()
             }
-
-            DButton {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: root.editing && !root.selecting
-                text: I18n.tr("Reset", "button that restores the defaults")
-                buttonHeight: Theme.buttonHeightXS
-                backgroundColor: "transparent"
-                textColor: Theme.primary
-                onClicked: (editor.item as PageEditor)?.reset()
-            }
-
-            DButton {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: root.editing && !root.selecting
-                text: I18n.tr("Done", "edit mode finish button")
-                iconName: "check"
-                buttonHeight: Theme.buttonHeightXS
-                onClicked: root.editing = false
-            }
         }
     }
 
-    // Edit queue rows: the queue's info lines and its rows and menus
-    Loader {
-        id: editor
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: heading.bottom
-        anchors.topMargin: Theme.spacingM
-        anchors.leftMargin: Theme.spacingM
-        anchors.rightMargin: Theme.spacingM
-        // a Loader keeps its last size after unloading, which would leave the list pushed down
-        height: (item as PageEditor)?.implicitHeight ?? 0
-        active: root.editing
-
-        sourceComponent: PageEditor {
-            sheetHost: root
-            kind: "queue"
-            type: "tracks"
-            itemType: "queue"
-        }
+    PageEditor {
+        shown: Router.editing
+        kind: "queue"
+        type: "tracks"
     }
 
     // near an edge during a drag the list keeps scrolling while the pointer rests
@@ -492,7 +451,7 @@ Item {
         id: queueList
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.top: editor.bottom
+        anchors.top: heading.bottom
         anchors.bottom: parent.bottom
         anchors.topMargin: Theme.spacingM
         // rows are square, so they stop above the card's rounded corners

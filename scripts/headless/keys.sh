@@ -1,4 +1,4 @@
-# Player keys: Space, Left, Right, Ctrl+Left, Ctrl+Right and F, with focus on a clicked button, a Tab-focused button, a text field, a dialog, Bento's Play on sheet, the volume panel, a menu, a dropdown and a search result while the window widens, then the arrows through search tiles, a group page and a long group.
+# Player keys: Space, Left, Right, Ctrl+Left, Ctrl+Right and F, with focus on a clicked button, a Tab-focused button, a text field, a dialog, Bento's Play on sheet, the volume panel, a menu and a search result while the window widens, then the arrows through search tiles, a group page and a long group.
 # Real keys through wtype. Fails when a key goes to the wrong place.
 failed=0
 expect() {
@@ -248,27 +248,6 @@ expect "f under the volume panel" "$(view)" "false"
 key -k Escape
 
 dp pause >/dev/null
-go tracks
-ui edit tracks
-settle 2
-# Sort by, at 1093,333 (left column of the two-column edit block); a click anywhere closes it
-click 1093 333
-settle 1
-shot keys-dropdown
-covered "a dropdown"
-key -k Down
-key -k Return
-settle 1
-shot keys-dropdown-picked
-
-# the Artist column's row, at 1787,301, opens its options dialog; Escape closes it
-click 1787 301
-settle 1
-shot keys-column-dialog
-covered "a column's options dialog"
-key -k Escape
-settle 0.5 150
-shot keys-column-closed
 go tracks
 
 # the Settings entry at the foot of each rail, and the header's button beside a bar, is a Tab stop and Enter opens

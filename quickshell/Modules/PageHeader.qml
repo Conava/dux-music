@@ -12,7 +12,8 @@ Item {
     // the page's own search field; "" for none. searchEdited reports what the user types.
     property string searchPlaceholder: ""
     property string searchText: ""
-    // Edit page: the page owns `editing` and sets it from editRequested and done; Cancel goes to Router itself
+    // The pen button emits editRequested: most pages open their options sheet, Home starts its edit mode and owns
+    // `editing`, which it sets from editRequested and done; Cancel goes to Router itself
     property bool editable: false
     property bool editing: false
     // the page's tabs, [{value, text}]; fewer than two show none
@@ -180,14 +181,14 @@ Item {
                 spacing: Theme.spacingS
             }
 
-            DButton {
+            DIconButton {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root.editable && !root.editing
                 opacity: root.searchOver ? 1 - root.searchReveal : 1
-                text: I18n.tr("Edit page", "page header button that opens the page's edit mode")
+                variant: "tonal"
                 iconName: "edit"
-                backgroundColor: Theme.secondaryContainer
-                textColor: Theme.onSecondaryContainer
+                tooltipText: I18n.tr("Page options", "tooltip of the pen button in a page header")
+                Accessible.name: I18n.tr("Page options", "tooltip of the pen button in a page header")
                 onClicked: root.editRequested()
             }
 

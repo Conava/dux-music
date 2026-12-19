@@ -2,7 +2,7 @@
 # and albums and lists the artists, a live artist shows its subscribers and top-song plays, Popular reorders its albums
 # and Subscribe reaches the service, All songs lists every song once in both sorts and Play queues them all, a page
 # that is leaving never reads the next route's id as its own kind, a pinned library page starts with the default
-# sections and keeps a removed, moved and added section across a window restart, and Sync favorites off drops the
+# sections (Playlists and Favorites hidden) and keeps a hidden and a shown section across a window restart, and Sync favorites off drops the
 # library's likes from Favorites at once and keeps a new heart off the service until it is on again, and each service
 # shelf's title on Home opens its page with everything the service offers (Discover reads the rest of its mix through
 # the continuation), Back returns to Home at the offset it was left at, and the page leaves with its library, and a mix opens
@@ -158,7 +158,7 @@ dp pause >/dev/null 2>&1
 
 # 3a. the Artists page leads with the artists followed on the service: a Subscriptions section above the list, every
 # followed artist once, also those without an album in the library. Its title opens all of them, a tile opens the
-# artist and Back returns, Subscribe and Unsubscribe change the section at once, filtering and editing the page step it
+# artist and Back returns, Subscribe and Unsubscribe change the section at once, filtering the page steps it
 # aside, its edit switch hides it for good, and a library that is off has none.
 followed="['Amber Quay', 'Aurora Vale', 'Birch Row', 'Cinder Park', 'Dusk Harbor', 'Ember Pier', 'Fern Gate', 'Gold Basin', 'Harbor Moss', 'Ivory Cove', 'Jade Orchard', 'Kiln Fern', 'Lunar Moth', 'Moss Garden']"
 without_birch=${followed/\'Birch Row\', /}
@@ -262,23 +262,24 @@ fact "no heading for the list while filtering" "$(ask mainShown "All artists")" 
 shot artists-filtering
 wtype -k BackSpace -k BackSpace -k BackSpace
 wait_until "the section after the filter is cleared" 10 subs_are "$followed"
-# edit mode: the section steps aside there, and its switch hides it for good
-clicknamed "Edit page"
-wait_until "edit mode" 10 ask_is "[true]" props BrowsePage editing
-fact "no section in edit mode" "$(subs)" "[]"
-settle 1
-shot artists-edit
-clicknamed Subscriptions
-settle 1
-clicknamed Done
-wait_until "edit mode to end" 10 ask_is "[false]" props BrowsePage editing
+# the page's options sheet: its switch hides the section for good
+sheet_toggle() { # the sheet's row stands lowest of the rows named like a section heading
+    local tx ty tw th
+    read -r tx ty tw th < <(ask namedAll "$1" | sort -n -k2 | tail -1)
+    wclick "$((tx + tw / 2))" "$((ty + th / 2))"
+    settle 1
+}
+clicknamed "Page options"
+settle 1.5
+shot artists-options
+sheet_toggle Subscriptions
+wtype -k Escape
 settle 1
 fact "the switch hides the section" "$(subs)" "[]"
-clicknamed "Edit page"
-wait_until "edit mode again" 10 ask_is "[true]" props BrowsePage editing
-clicknamed Subscriptions
-settle 1
-clicknamed Done
+clicknamed "Page options"
+settle 1.5
+sheet_toggle Subscriptions
+wtype -k Escape
 wait_until "the section after the switch is on again" 10 subs_are "$followed"
 # a library that is off has no section
 rpc libraries.setEnabled "{\"library\":\"$lib\",\"enabled\":false}" >/dev/null
@@ -457,44 +458,16 @@ settle 1
 clicknamed "YouTube Music"
 wait_until "the library page" 10 ask_is "library/$lib" route
 settle 2
-fact "the default sections" "$(sections)" "['discover', 'albums', 'artists', 'tracks', 'playlists', 'favorites']"
+fact "the default sections" "$(sections)" "['discover', 'albums', 'artists', 'tracks']"
 shot library-page
-clicknamed "Edit page"
-wait_until "edit mode" 10 ask_is "[true]" props LibraryHomePage editing
-settle 1
-clicknamed "Remove Albums"
-wait_until "Albums to leave the page" 10 sections_are "['discover', 'artists', 'tracks', 'playlists', 'favorites']"
-settle 1
-# the drag handles: the narrow items named after a row, right of the navigation rail's entries
-handle() { ask namedAll "$1" | awk '$1 > 100 && $3 < 60' | head -1; }
-read -r wx wy < <(winat)
-read -r _ ay _ _ < <(handle Artists)
-read -r tx ty tw th < <(handle Tracks)
-cx=$((wx + tx + tw / 2))
-cy=$((wy + ty + th / 2))
-pitch=$((ty - ay))
-pointer m "$((cx - 3))" "$cy"
-sleep 0.2
-pointer m "$cx" "$cy"
-sleep 0.3
-pointer d
-sleep 0.2
-for f in 10 25 45 70 90 100; do
-    pointer m "$cx" "$((cy - pitch * f / 100))"
-    sleep 0.08
-done
-sleep 0.3
-pointer u
-wait_until "Tracks moved above Artists" 10 sections_are "['discover', 'tracks', 'artists', 'playlists', 'favorites']"
-settle 1
-clicknamed "Add section"
-settle 1
-fact "Add section offers Albums" "$(ask pickMain Albums)" true
-wait_until "Albums added after the last section" 10 sections_are "['discover', 'tracks', 'artists', 'playlists', 'favorites', 'albums']"
-settle 1
+clicknamed "Page options"
+settle 1.5
+sheet_toggle Albums
+wait_until "Albums to leave the page" 10 sections_are "['discover', 'artists', 'tracks']"
+sheet_toggle Playlists
+wait_until "Playlists to join the page in its place" 10 sections_are "['discover', 'artists', 'tracks', 'playlists']"
 shot library-edited
-clicknamed Done
-wait_until "edit mode to end" 10 ask_is "[false]" props LibraryHomePage editing
+wtype -k Escape
 settle 1
 fact "no Couldn't load toast before the restart" "$(load_toasts)" 0
 # a mix opened right after the start loads even while the service leaves the library's own playlists unanswered
@@ -509,7 +482,7 @@ rm "$W/ytm/hold"
 ui open library "$lib"
 wait_until "the library page after the restart" 10 ask_is "library/$lib" route
 settle 2
-fact "the sections after a window restart" "$(sections)" "['discover', 'tracks', 'artists', 'playlists', 'favorites', 'albums']"
+fact "the sections after a window restart" "$(sections)" "['discover', 'artists', 'tracks', 'playlists']"
 shot library-restarted
 
 # 5. Sync favorites off: Favorites drops the library's likes at once, a new heart stays in the app; on sends it

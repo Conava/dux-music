@@ -607,15 +607,12 @@ Singleton {
         SettingsData.layout = Layouts.resetPageOptions(SettingsData.layout, kind, itemId ?? "");
     }
 
-    // a column drag on a page: one write, so one undo. A custom page writes into itself, a page in edit mode with
-    // "all" picked into the kind's default, any other into its own change.
-    function setColumnSizes(sizes, kind, itemId, savedView, all) {
+    // a column drag on a page: one write, so one undo. A custom page writes into itself, any other into its own change.
+    function setColumnSizes(sizes, kind, itemId, savedView) {
         if (savedView)
             updateSavedView(savedView.id, {
                 "options": Layouts.withColumnSizes(savedViewOptions(savedView), sizes)
             });
-        else if (all)
-            setKindDefault(kind, Layouts.withColumnSizes(kindDefault(kind), sizes));
         else
             setPageOptions(kind, itemId, Layouts.withColumnSizes(pageOptions(kind, itemId), sizes));
     }
@@ -688,7 +685,7 @@ Singleton {
 
     // Home
 
-    readonly property var shelfSourceTypes: ["search", "continue", "favoriteTracks", "playlists", "recentTracks", "mostPlayed", "recentlyPlayed", "recentlyAdded", "randomAlbums", "favoriteAlbums", "speedDial", "genreChips", "statistics"]
+    readonly property var shelfSourceTypes: ["search", "continue", "favoriteTracks", "playlists", "recentTracks", "mostPlayed", "recentlyAdded", "favoriteAlbums", "speedDial", "genreChips", "statistics"]
     // the shelves an online library offers for Home, the `shelf` option of a serviceShelf
     readonly property var serviceShelfIds: Layouts.serviceShelves
 
@@ -771,14 +768,10 @@ Singleton {
             return pageLabel("history");
         case "statistics":
             return pageLabel("stats");
-        case "recentlyPlayed":
-            return I18n.tr("Recently played albums", "home shelf of recently played albums");
         case "recentlyAdded":
             return I18n.tr("Recently added", "home shelf of newly indexed albums");
         case "mostPlayed":
             return I18n.tr("Most played", "home shelf and page of the most played tracks");
-        case "randomAlbums":
-            return I18n.tr("Random albums", "home shelf");
         case "favoriteAlbums":
             return I18n.tr("Favorite albums", "home shelf");
         case "speedDial":
@@ -789,8 +782,6 @@ Singleton {
             return I18n.tr("Playlists", "playlists: page, section, library feature");
         case "playlist":
             return I18n.tr("Playlist", "home shelf source kind");
-        case "genre":
-            return I18n.tr("Genre", "view info line");
         case "library":
             return I18n.tr("Library", "track list column");
         case "view":
@@ -817,8 +808,6 @@ Singleton {
         switch (shelf.type) {
         case "playlist":
             return PlayerService.playlist(id)?.name ?? shelfSourceLabel("playlist");
-        case "genre":
-            return PlayerService.genre(id)?.name ?? shelfSourceLabel("genre");
         case "library":
             return PlayerService.libraryName(id) || shelfSourceLabel("library");
         case "view":
@@ -841,14 +830,11 @@ Singleton {
         case "favoriteAlbums":
             return "favorite";
         case "recentTracks":
-        case "recentlyPlayed":
             return "history";
         case "recentlyAdded":
             return "new_releases";
         case "mostPlayed":
             return "trending_up";
-        case "randomAlbums":
-            return "shuffle";
         case "playlists":
             return "queue_music";
         case "recommendation":

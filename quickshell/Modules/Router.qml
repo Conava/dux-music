@@ -126,13 +126,7 @@ Singleton {
     property var escapeLayers: []
     // the shown page is in edit mode; set by editPage, cleared by any navigation
     property bool editing: false
-    // what the page editor edits: 0 this page, 1 every page of its kind. Held here because a layout switch
-    // rebuilds the editor; the editor picks it once when edit mode starts, and ending edit mode resets it.
-    property int editScope: 1
-    property bool editScopePicked: false
     onEditingChanged: {
-        editScope = 1;
-        editScopePicked = false;
         _editBefore = editing ? SettingsData.layout : null;
         _editSeen = editing ? _layoutCopy() : null;
         _edited = false;

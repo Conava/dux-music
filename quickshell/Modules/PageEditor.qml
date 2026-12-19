@@ -1,81 +1,62 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Layouts
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 import qs.Widgets
 import qs.Modules.Settings
 import "../Common/Layouts.js" as Layouts
-import "../Services/Rules.js" as Rules
 
-// Edit page: the block at the top of a page in edit mode. It edits this page's change or, for kinds with many
-// pages, the kind's default; the list below reads the same options, so it follows every edit live.
+// What a page shows: a bottom sheet the page's pen button opens. Its columns (info lines for other lists), layout,
+// tabs or sections are toggles over fixed catalogues, so the order never changes. Edits land in this page's own
+// options, which the list reads live. A page puts it among its own children, over the whole page, and sets `shown`
+// from Router.editing, which the pen button sets and any navigation clears.
 Item {
     id: root
+    anchors.fill: parent
 
+    // the page is in its options mode (Router.editing on the page that is shown)
+    property bool shown: false
     property string kind: ""
     // the playlist, album, artist, genre or library for kinds with many pages
     property string itemId: ""
-    // the browse type whose info lines and sorts apply
+    // the browse type whose lines and layouts apply
     property string type: "tracks"
-    // "This playlist" and "All playlists"; empty for kinds with one page
-    property string scopeThis: ""
-    property string scopeAll: ""
     // layout values offered; fewer than two means the layout is fixed
     property var layouts: []
-    // sort keys offered; none means the page keeps its own order
-    property var sorts: []
     property bool linesEditable: true
+    // lines the page always shows (Plays on Most played), which the list doesn't offer
+    property var fixedLines: []
     // offers the cover above or beside the tracks; coverRoom is whether the page is wide enough for beside
     property bool coverChoice: false
     property bool coverRoom: true
     readonly property var coverLayouts: ["stacked", "sideBySide"]
-    // the media type whose rows and menus every page of it shares; "" for none
-    property string itemType: ""
-    // the kind whose sections show here: the Favorites tabs live on "favorites", each tab's options on its own
-    property string sectionsKind: kind
-    // the sections that pick which list is edited below them (the Favorites tabs), and the one picked
-    property var tabs: []
-    property string currentTab: ""
+    // the options kind whose sections (tabs) can be shown or hidden; empty for a page without
+    property string sectionsKind: ""
+    property string sectionsItemId: ""
+    property string sectionsTitle: I18n.tr("Tabs", "page options: the list's tabs that can be shown")
+    // which sections this page can show right now; null offers all
+    property var sectionsAvailable: null
     // a custom page's record: edits go into it, and it can be renamed and deleted here
     property var savedView: null
-    // where the add pickers open: the page
-    property Item sheetHost: null
-    // the block takes at most this share of the page and scrolls on its own, so the list stays in view
-    readonly property real maxShare: 0.6
-    property real pageHeight: sheetHost?.height ?? Infinity
-    default property alias extra: listGroup.data
+    // the page's own rows, after the layout
+    default property alias extra: extraGroup.data
 
-    readonly property int scope: Router.editScope
-    readonly property bool allScope: scopeThis !== "" && scope === 1
-    readonly property var options: {
-        if (savedView)
-            return UiConfig.savedViewOptions(savedView);
-        return (allScope ? UiConfig.kindDefault(kind) : UiConfig.pageOptions(kind, itemId)) ?? {};
-    }
-    readonly property var sectionsOptions: sectionsKind === kind ? options : UiConfig.pageOptions(sectionsKind, "") ?? {}
-    readonly property var sections: sectionsOptions.sections ?? []
-    readonly property var layoutChoices: UiConfig.layoutChoices(type).filter(l => layouts.indexOf(l.value) >= 0)
-    readonly property var libraries: PlayerService.libraries.filter(l => l.enabled)
-    readonly property var lineChoices: UiConfig.lineChoices(type).filter(l => type !== "tracks" || ["duration", "library"].indexOf(l) < 0)
-
-    // whether the page applies filter rules; only the browse pages do
-    property bool filterable: false
-
-    signal tabPicked(string tab)
     signal renameRequested
     signal duplicateRequested
     signal deleteRequested
 
-    // a page that already has its own options opens on its own scope, so the defaults it ignores aren't edited
-    function pickScope() {
-        if (Router.editScopePicked || scopeThis === "" || itemId === "")
-            return;
-        Router.editScopePicked = true;
-        Router.editScope = Object.keys(Layouts.diff(UiConfig.kindDefault(kind), UiConfig.pageOptions(kind, itemId))).length > 0 ? 0 : 1;
-    }
+    readonly property var options: (savedView ? UiConfig.savedViewOptions(savedView) : UiConfig.pageOptions(kind, itemId)) ?? ({})
+    readonly property var sectionsOptions: sectionsKind === kind ? options : UiConfig.pageOptions(sectionsKind, sectionsItemId) ?? ({})
+    readonly property var allSections: sectionsKind !== "" ? sectionsOptions.sections ?? [] : []
+    readonly property var sections: sectionsAvailable ? allSections.filter(s => sectionsAvailable(s.type)) : allSections
+    readonly property int shownSections: sections.filter(s => !s.hidden).length
+    readonly property var layoutChoices: UiConfig.layoutChoices(type).filter(l => layouts.indexOf(l.value) >= 0)
+    readonly property bool columnsList: type === "tracks"
+    // the lines on offer, once each and in the catalogue's order; a custom one stays as it is
+    readonly property var lineChoices: UiConfig.lineChoices(type).filter(l => l !== "custom" && !(columnsList && (l === "duration" || l === "library")) && fixedLines.indexOf(l) < 0)
+    readonly property var lines: options.lines ?? []
 
     function apply(patch) {
         const next = Object.assign({}, options, patch);
@@ -83,163 +64,233 @@ Item {
             UiConfig.updateSavedView(savedView.id, {
                 "options": next
             });
-        else if (allScope)
-            UiConfig.setKindDefault(kind, next);
         else
             UiConfig.setPageOptions(kind, itemId, next);
     }
 
-    function applyFilters(patch) {
+    function setLine(line, on) {
+        const keep = line2 => line2 === line ? on : lines.indexOf(line2) >= 0;
+        const next = UiConfig.lineChoices(type).filter(l => l !== "custom" && (fixedLines.indexOf(l) >= 0 || keep(l)));
         apply({
-            "filters": Object.assign({}, options.filters, patch)
+            "lines": next.concat(lines.filter(Layouts.isCustomLine))
         });
     }
 
-    function applySections(list) {
+    // a toggle of a section in `sections`, written into the full list
+    function toggleSection(type, hidden) {
+        setSections(allSections.map(s => s.type === type ? Object.assign({}, s, {
+                "hidden": hidden
+            }) : s));
+    }
+
+    function setSections(list) {
         if (sectionsKind === kind)
             apply({
                 "sections": list
             });
         else
-            UiConfig.setPageOptions(sectionsKind, "", Object.assign({}, sectionsOptions, {
+            UiConfig.setPageOptions(sectionsKind, sectionsItemId, Object.assign({}, sectionsOptions, {
                 "sections": list
             }));
     }
 
-    // clears what the scope shows: this page's change, or the kind's default
+    // gives the page back its defaults
     function reset() {
-        ruleEditor.discard();
         if (savedView) {
             const id = savedView.id;
-            // the options are the view's whole definition
             Router.confirm(I18n.tr("Reset %1?", "settings pages: reset confirmation title, %1 is the page").arg(savedView.name), I18n.tr("Filters, sort and display options are reset.", "reset custom page confirmation"), I18n.tr("Reset", "button that restores the defaults"), () => UiConfig.updateSavedView(id, {
                     "options": {}
                 }));
             return;
         }
-        if (allScope)
-            UiConfig.resetKindDefault(kind);
-        else
-            UiConfig.resetPageOptions(kind, itemId);
-        if (sectionsKind !== kind)
-            UiConfig.resetPageOptions(sectionsKind, "");
+        UiConfig.resetPageOptions(kind, itemId);
+        if (sectionsKind !== "" && sectionsKind !== kind)
+            UiConfig.resetPageOptions(sectionsKind, sectionsItemId);
     }
 
-    // a custom column is a sort only while it is shown
-    readonly property var sortList: (type === "tracks" && sorts.length > 0 ? sorts.concat((options.lines ?? []).filter(Layouts.isCustomLine)) : sorts).concat(savedView && sorts.length > 0 ? ["random"] : [])
-    readonly property var groupList: savedView ? UiConfig.groupChoices(type) : []
-    readonly property bool tracksView: savedView !== null && type === "tracks"
-    readonly property var iconChoice: UiConfig.pageIcons.find(i => i.value === (savedView?.icon ?? "bookmark")) ?? UiConfig.pageIcons[0]
-    // track pages edit their info lines as the list's columns, between the fixed Title and Length
-    readonly property bool columnsEditor: type === "tracks"
-    readonly property var lineOptions: options.lineOptions ?? ({})
-    readonly property var columnKeys: columnsEditor ? ["title"].concat(options.lines ?? [], ["duration"]) : options.lines ?? []
-    // the column whose options dialog is open
-    property string openColumn: ""
-    readonly property bool columnOpen: columnsEditor && openColumn !== "" && columnKeys.indexOf(openColumn) >= 0
-    // two columns on a wide block: settings on the left, the lists on the right
-    readonly property bool twoColumns: width + PlayerMetrics.pagePadding * 2 >= SettingsMetrics.pageEditorTwoColumnWidth && (linesEditable || sectionsLoader.active)
-    readonly property real columnWidth: twoColumns ? Math.min(SettingsMetrics.contentMaxWidth, (flick.width - Theme.spacingM) / 2) : flick.width
-    readonly property bool openIsCustom: Layouts.isCustomLine(openColumn)
-    readonly property string linesTitle: columnsEditor ? I18n.tr("Columns", "page edit mode section: the columns of a track list") : I18n.tr("Info lines", "page edit mode section: the facts shown under an item")
-    readonly property string addColumnText: I18n.tr("Add column", "button under the columns in a page's edit mode")
-    readonly property var columnSortChoices: (openIsCustom ? [openColumn] : []).concat(UiConfig.sortChoices("tracks"))
+    DBottomSheet {
+        id: sheet
+        opened: root.shown
+        title: I18n.tr("Page options", "title of the sheet the pen button opens")
+        z: Theme.zSheet
+        // the list stays as it is behind the sheet; a scrim would also square off the window's corners
+        scrimVisible: false
+        topMargin: Math.round(root.height * 0.3)
+        scrimRadius: PlayerMetrics.paneRadius
+        readonly property var hostWindow: Window.window
+        onDismissRequested: Router.editing = false
+        onActiveChanged: Router.showSheet(sheet, active)
+        Component.onDestruction: Router.showSheet(sheet, false)
 
-    function sortText(key) {
-        return UiConfig.sortLabel(key, lineOptions);
-    }
-
-    // one column's options: undefined removes a key, an empty record removes the column's entry
-    function applyColumn(key, patch) {
-        const next = Object.assign({}, lineOptions);
-        const entry = Object.assign({}, next[key], patch);
-        for (const k of Object.keys(entry)) {
-            if (entry[k] === undefined)
-                delete entry[k];
+        readonly property EscapeLayer _escapeLayer: EscapeLayer {
+            owner: sheet
+            active: sheet.opened
+            handlesKey: true
         }
-        if (Object.keys(entry).length > 0)
-            next[key] = entry;
-        else
-            delete next[key];
-        apply({
-            "lineOptions": next
-        });
-    }
 
-    function sizeText(name) {
-        return {
-            "s": I18n.tr("Small", "size option"),
-            "m": I18n.tr("Medium", "size option"),
-            "l": I18n.tr("Large", "size option")
-        }[name] ?? I18n.tr("Custom", "Custom");
-    }
+        Column {
+            width: parent.width
+            spacing: Theme.spacingM
 
-    function columnSummary(key) {
-        const parts = [];
-        if (Layouts.isCustomLine(key))
-            parts.push(lineOptions[key]?.template ?? "");
-        const sort = Layouts.columnSort(options, key);
-        if (key !== "duration" && sort !== key)
-            parts.push(I18n.tr("Sorts by %1", "page edit mode: what a click on the column header sorts by").arg(sortText(sort)));
-        parts.push(sizeText(Layouts.sizeName(Layouts.columnSize(options, key))));
-        return parts.filter(p => p !== "").join(" · ");
-    }
-
-    function columnRow(key) {
-        const fixed = key === "title" || key === "duration";
-        return {
-            "title": UiConfig.sortLabel(key, lineOptions),
-            "subtitle": columnSummary(key),
-            "hideable": false,
-            "hasOptions": true,
-            "movable": !fixed,
-            "removable": !fixed
-        };
-    }
-
-    // the zone editor counts the fixed Title row; lines don't
-    function lineIndex(index) {
-        return index - (columnsEditor ? 1 : 0);
-    }
-
-    function removeLine(index) {
-        const key = options.lines[index];
-        const next = Object.assign({}, lineOptions);
-        delete next[key];
-        apply({
-            "lines": options.lines.filter((_, i) => i !== index),
-            "lineOptions": next
-        });
-    }
-
-    function moved(list, fromIndex, toIndex) {
-        const next = list.slice();
-        const moving = next.splice(fromIndex, 1);
-        next.splice(toIndex, 0, moving[0]);
-        return next;
-    }
-
-    function pickLine() {
-        addSheet.target = "line";
-        addSheet.title = columnsEditor ? addColumnText : I18n.tr("Add line", "button under the info lines in a page's edit mode");
-        addSheet.sections = [
-            {
-                "title": linesTitle,
-                "items": lineChoices.map(l => ({
-                            "label": UiConfig.lineLabel(l),
-                            "value": l,
-                            "icon": "add",
-                            "done": l === "custom" ? !Layouts.canAddCustom(root.options.lines) : root.options.lines.indexOf(l) >= 0
-                        }))
+            SectionLabel {
+                visible: root.sections.length > 1
+                text: root.sectionsTitle
             }
-        ];
-        addSheet.opened = true;
+
+            SettingsGroup {
+                visible: root.sections.length > 1
+
+                Repeater {
+                    model: root.sections
+
+                    SettingsToggleRow {
+                        id: sectionRow
+                        required property var modelData
+                        required property int index
+                        readonly property bool last: !modelData.hidden && root.shownSections === 1
+                        text: UiConfig.sectionLabel(modelData.type)
+                        description: last ? I18n.tr("One stays shown", "page options: why the last shown tab can't be hidden") : ""
+                        enabled: !last
+                        checked: !modelData.hidden
+                        onToggled: value => root.toggleSection(sectionRow.modelData.type, !value)
+                    }
+                }
+            }
+
+            SectionLabel {
+                visible: root.linesEditable && root.lineChoices.length > 0
+                text: root.columnsList ? I18n.tr("Columns", "page options section: the columns of a track list") : I18n.tr("Info lines", "page options section: the facts shown under an item")
+            }
+
+            SettingsGroup {
+                visible: root.linesEditable && root.lineChoices.length > 0
+
+                Repeater {
+                    model: root.linesEditable ? root.lineChoices : []
+
+                    SettingsToggleRow {
+                        id: lineRow
+                        required property string modelData
+                        text: UiConfig.lineLabel(modelData)
+                        checked: root.lines.indexOf(modelData) >= 0
+                        onToggled: value => root.setLine(lineRow.modelData, value)
+                    }
+                }
+            }
+
+            SectionLabel {
+                visible: layoutGroup.firstRow !== null
+                text: I18n.tr("Layout", "page options section")
+            }
+
+            SettingsGroup {
+                id: layoutGroup
+
+                SettingsButtonGroupRow {
+                    visible: root.coverChoice
+                    text: I18n.tr("Cover and tracks", "page options: where the cover of an album or playlist page stands")
+                    description: root.coverRoom ? "" : I18n.tr("Side by side needs a wider window.", "page options: why the cover still stands above the tracks")
+                    model: [I18n.tr("Stacked", "page options: the cover above the tracks"), I18n.tr("Side by side", "page options: the cover beside the tracks")]
+                    currentIndex: root.coverLayouts.indexOf(root.options.detailLayout)
+                    onSelectionChanged: (index, selected) => {
+                        if (selected)
+                            root.apply({
+                                "detailLayout": root.coverLayouts[index]
+                            });
+                    }
+                }
+
+                SettingsButtonGroupRow {
+                    visible: root.layoutChoices.length > 1
+                    text: I18n.tr("Layout", "page options section")
+                    model: root.layoutChoices
+                    currentIndex: root.layoutChoices.findIndex(l => l.value === root.options.layout)
+                    onSelectionChanged: (index, selected) => {
+                        if (selected)
+                            root.apply({
+                                "layout": root.layoutChoices[index].value
+                            });
+                    }
+                }
+
+                SettingsButtonGroupRow {
+                    visible: root.options.layout === "grid" && root.layouts.indexOf("grid") >= 0
+                    text: I18n.tr("Tile size", "page options section")
+                    model: [I18n.tr("Small", "size option"), I18n.tr("Medium", "size option"), I18n.tr("Large", "size option")]
+                    currentIndex: ["s", "m", "l"].indexOf(root.options.tileSize)
+                    onSelectionChanged: (index, selected) => {
+                        if (selected)
+                            root.apply({
+                                "tileSize": ["s", "m", "l"][index]
+                            });
+                    }
+                }
+            }
+
+            SettingsGroup {
+                id: extraGroup
+            }
+
+            SectionLabel {
+                visible: root.savedView !== null
+                text: I18n.tr("Custom page", "a custom page: page label, playback context")
+            }
+
+            SettingsGroup {
+                visible: root.savedView !== null
+
+                SettingsRow {
+                    title: I18n.tr("Icon", "custom page option: the icon in the navigation")
+                    iconName: root.savedView ? (UiConfig.pageIcons.find(i => i.value === (root.savedView.icon ?? "bookmark")) ?? UiConfig.pageIcons[0]).value : ""
+                    clickable: true
+                    showChevron: true
+                    onClicked: iconSheet.opened = true
+                }
+
+                SettingsRow {
+                    title: I18n.tr("Rename page", "custom page action")
+                    iconName: "edit"
+                    clickable: true
+                    onClicked: {
+                        Router.editing = false;
+                        root.renameRequested();
+                    }
+                }
+
+                SettingsRow {
+                    title: I18n.tr("Duplicate", "playlist menu action")
+                    iconName: "content_copy"
+                    clickable: true
+                    onClicked: {
+                        Router.editing = false;
+                        root.duplicateRequested();
+                    }
+                }
+
+                SettingsRow {
+                    title: I18n.tr("Delete page", "custom page action")
+                    iconName: "delete"
+                    clickable: true
+                    onClicked: {
+                        Router.editing = false;
+                        deleteDialog.ask();
+                    }
+                }
+            }
+
+            DButton {
+                text: I18n.tr("Reset", "button that restores the defaults")
+                backgroundColor: "transparent"
+                textColor: Theme.primary
+                onClicked: root.reset()
+            }
+        }
     }
 
-    function pickIcon() {
-        addSheet.target = "icon";
-        addSheet.title = I18n.tr("Icon", "custom page option: the icon in the navigation");
-        addSheet.sections = [
+    PickerSheet {
+        id: iconSheet
+        parent: root
+        sections: [
             {
                 "title": "",
                 "items": UiConfig.pageIcons.map(i => ({
@@ -249,613 +300,15 @@ Item {
                             "done": false
                         }))
             }
-        ];
-        addSheet.opened = true;
-    }
-
-    function picked(value) {
-        if (addSheet.target === "icon") {
-            UiConfig.updateSavedView(savedView.id, {
-                "icon": value
-            });
-            return;
-        }
-        if (value !== "custom") {
-            apply({
-                "lines": options.lines.concat([value])
-            });
-            return;
-        }
-        const line = Layouts.newCustomLine(options.lines, options);
-        apply({
-            "lines": options.lines.concat([line]),
-            "lineOptions": Object.assign({}, lineOptions, {
-                [line]: {
-                    "template": UiConfig.defaultTemplate
-                }
-            })
-        });
-        openColumn = line;
-    }
-
-    // the rule editor saves a value still being typed when it goes, which would come after the undo
-    Connections {
-        target: Router
-
-        function onEditCancelled() {
-            ruleEditor.discard();
-        }
-    }
-
-    Component.onCompleted: pickScope()
-    onItemIdChanged: pickScope()
-
-    implicitWidth: parent?.width ?? 0
-    width: implicitWidth
-    // the card plus the gap before the page's list
-    implicitHeight: card.height + Theme.spacingL
-    height: implicitHeight
-
-    Rectangle {
-        id: card
-        width: parent.width
-        height: Math.min(column.height + Theme.spacingL * 2, root.pageHeight * root.maxShare)
-        radius: Theme.groupedListOuterRadius
-        color: Theme.surfaceContainerLow
-        border.width: Theme.layerOutlineWidth
-        border.color: Theme.outlineMedium
-
-        DFlickable {
-            id: flick
-            anchors.fill: parent
-            anchors.margins: Theme.spacingL
-            contentWidth: width
-            contentHeight: column.height
-            interactive: contentHeight > height
-            // with nothing to scroll here the wheel scrolls the page
-            wheelEnabled: interactive
-            clip: true
-
-            Column {
-                id: column
-                width: flick.width
-                spacing: Theme.spacingM
-
-                SettingsGroup {
-                    visible: root.scopeThis !== ""
-
-                    SettingsButtonGroupRow {
-                        text: I18n.tr("Editing", "page edit mode: whether this page or every page of its kind is edited")
-                        model: [root.scopeThis, root.scopeAll]
-                        currentIndex: root.scope
-                        onSelectionChanged: (index, selected) => {
-                            if (selected)
-                                Router.editScope = index;
-                        }
-                    }
-                }
-
-                Loader {
-                    width: parent.width
-                    active: root.tabs.length > 0
-                    visible: active
-                    sourceComponent: sectionsBlock
-                }
-
-                DButtonGroup {
-                    visible: root.tabs.length > 1
-                    size: "small"
-                    model: root.tabs.map(t => UiConfig.sectionLabel(t))
-                    currentIndex: root.tabs.indexOf(root.currentTab)
-                    onSelectionChanged: (index, selected) => {
-                        if (selected)
-                            root.tabPicked(root.tabs[index]);
-                    }
-                }
-
-                Item {
-                    width: parent.width
-                    height: columns.height
-
-                    Flow {
-                        id: columns
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: root.twoColumns ? root.columnWidth * 2 + spacing : parent.width
-                        spacing: Theme.spacingM
-
-                        Column {
-                            width: root.columnWidth
-                            spacing: Theme.spacingM
-
-                            SectionLabel {
-                                visible: listGroup.firstRow !== null
-                                text: I18n.tr("Layout and sort", "page edit mode section")
-                            }
-
-                            SettingsGroup {
-                                id: listGroup
-
-                                SettingsButtonGroupRow {
-                                    visible: root.coverChoice
-                                    text: I18n.tr("Cover and tracks", "page edit mode: where the cover of an album or playlist page stands")
-                                    description: root.coverRoom ? "" : I18n.tr("Side by side needs a wider window.", "page edit mode: why the cover still stands above the tracks")
-                                    model: [I18n.tr("Stacked", "page edit mode: the cover above the tracks"), I18n.tr("Side by side", "page edit mode: the cover beside the tracks")]
-                                    currentIndex: root.coverLayouts.indexOf(root.options.detailLayout)
-                                    onSelectionChanged: (index, selected) => {
-                                        if (selected)
-                                            root.apply({
-                                                "detailLayout": root.coverLayouts[index]
-                                            });
-                                    }
-                                }
-
-                                SettingsButtonGroupRow {
-                                    visible: root.layoutChoices.length > 1
-                                    text: I18n.tr("Layout", "view options section")
-                                    model: root.layoutChoices
-                                    currentIndex: root.layoutChoices.findIndex(l => l.value === root.options.layout)
-                                    onSelectionChanged: (index, selected) => {
-                                        if (selected)
-                                            root.apply({
-                                                "layout": root.layoutChoices[index].value
-                                            });
-                                    }
-                                }
-
-                                SettingsButtonGroupRow {
-                                    visible: root.options.layout === "grid" && root.layouts.indexOf("grid") >= 0
-                                    text: I18n.tr("Tile size", "view options section")
-                                    model: [I18n.tr("Small", "size option"), I18n.tr("Medium", "size option"), I18n.tr("Large", "size option")]
-                                    currentIndex: ["s", "m", "l"].indexOf(root.options.tileSize)
-                                    onSelectionChanged: (index, selected) => {
-                                        if (selected)
-                                            root.apply({
-                                                "tileSize": ["s", "m", "l"][index]
-                                            });
-                                    }
-                                }
-
-                                SettingsRow {
-                                    visible: root.sorts.length > 0
-                                    title: I18n.tr("Sort by", "view options section")
-
-                                    DDropdown {
-                                        id: sortDropdown
-                                        anchors.verticalCenter: parent?.verticalCenter
-                                        dropdownWidth: SettingsMetrics.dropdownWidth
-                                        options: root.sortList.map(k => root.sortText(k))
-                                        optionValues: root.sortList
-                                        onValueChanged: value => root.apply({
-                                                "sort": value
-                                            })
-                                    }
-
-                                    Binding {
-                                        target: sortDropdown
-                                        property: "currentValue"
-                                        value: root.options.sort ?? ""
-                                    }
-
-                                    DButtonGroup {
-                                        anchors.verticalCenter: parent?.verticalCenter
-                                        size: "small"
-                                        iconOnly: true
-                                        model: [
-                                            {
-                                                "text": I18n.tr("Ascending", "sort direction"),
-                                                "icon": "arrow_upward"
-                                            },
-                                            {
-                                                "text": I18n.tr("Descending", "sort direction"),
-                                                "icon": "arrow_downward"
-                                            }
-                                        ]
-                                        currentIndex: root.options.descending ? 1 : 0
-                                        onSelectionChanged: (index, selected) => {
-                                            if (selected)
-                                                root.apply({
-                                                    "descending": index === 1
-                                                });
-                                        }
-                                    }
-                                }
-                            }
-
-                            SectionLabel {
-                                visible: pageGroup.firstRow !== null
-                                text: I18n.tr("Custom page", "a custom page: page label, playback context")
-                            }
-
-                            SettingsGroup {
-                                id: pageGroup
-
-                                SettingsRow {
-                                    visible: root.savedView !== null
-                                    title: I18n.tr("Icon", "custom page option: the icon in the navigation")
-                                    iconName: root.iconChoice.value
-                                    trailingBadge: root.iconChoice.label
-                                    clickable: true
-                                    showChevron: true
-                                    onClicked: root.pickIcon()
-                                }
-
-                                SettingsRow {
-                                    visible: root.savedView !== null
-                                    title: I18n.tr("Limit", "custom page option: how many items the page keeps")
-
-                                    DDropdown {
-                                        id: limitDropdown
-                                        anchors.verticalCenter: parent?.verticalCenter
-                                        dropdownWidth: SettingsMetrics.dropdownWidth
-                                        options: [0].concat(UiConfig.pageLimits).map(n => UiConfig.limitLabel(n))
-                                        optionValues: [0].concat(UiConfig.pageLimits).map(n => String(n))
-                                        onValueChanged: value => root.apply({
-                                                "limit": Number(value) > 0 ? Number(value) : undefined
-                                            })
-                                    }
-
-                                    Binding {
-                                        target: limitDropdown
-                                        property: "currentValue"
-                                        value: String(root.options.limit ?? 0)
-                                    }
-                                }
-
-                                SettingsRow {
-                                    visible: root.groupList.length > 1 && root.options.layout !== "grid"
-                                    title: I18n.tr("Group by", "custom page option: section headers in the list")
-
-                                    DDropdown {
-                                        id: groupDropdown
-                                        anchors.verticalCenter: parent?.verticalCenter
-                                        dropdownWidth: SettingsMetrics.dropdownWidth
-                                        emptyText: UiConfig.groupLabel("")
-                                        options: root.groupList.map(g => UiConfig.groupLabel(g))
-                                        optionValues: root.groupList
-                                        onValueChanged: value => root.apply({
-                                                "group": value === "" ? undefined : value
-                                            })
-                                    }
-
-                                    Binding {
-                                        target: groupDropdown
-                                        property: "currentValue"
-                                        value: root.groupList.indexOf(root.options.group ?? "") >= 0 ? root.options.group ?? "" : ""
-                                    }
-                                }
-
-                                SettingsButtonGroupRow {
-                                    visible: root.tracksView
-                                    text: I18n.tr("Click plays", "custom page option: what a click on a track plays")
-                                    model: [I18n.tr("The list", "custom page option: a click plays the whole list from the track"), I18n.tr("Only the track", "custom page option: a click plays just that track")]
-                                    currentIndex: root.options.click === "one" ? 1 : 0
-                                    onSelectionChanged: (index, selected) => {
-                                        if (selected)
-                                            root.apply({
-                                                "click": index === 1 ? "one" : undefined
-                                            });
-                                    }
-                                }
-
-                                SettingsToggleRow {
-                                    visible: root.tracksView
-                                    text: I18n.tr("Number the rows", "custom page option: rank numbers in place of covers")
-                                    checked: root.options.ranked === true
-                                    onToggled: value => root.apply({
-                                            "ranked": value ? true : undefined
-                                        })
-                                }
-
-                                SettingsToggleRow {
-                                    visible: root.tracksView
-                                    text: I18n.tr("Shuffle button", "custom page option: the Shuffle all button above the list")
-                                    checked: root.options.shuffleButton !== false
-                                    onToggled: value => root.apply({
-                                            "shuffleButton": value ? undefined : false
-                                        })
-                                }
-                            }
-
-                            SectionLabel {
-                                visible: filterGroup.firstRow !== null || ruleEditor.visible
-                                text: I18n.tr("Filter", "view options section")
-                            }
-
-                            RuleEditor {
-                                id: ruleEditor
-                                visible: root.filterable && Rules.fields(root.type).length > 0
-                                target: JSON.stringify({
-                                    "kind": root.kind,
-                                    "itemId": root.itemId,
-                                    "allScope": root.allScope,
-                                    "view": root.savedView?.id ?? ""
-                                })
-                                width: parent.width
-                                type: root.type
-                                rules: root.options.rules ?? ({})
-                                sheetHost: root.sheetHost ?? root
-                                apply: rules => root.apply({
-                                        "rules": rules
-                                    })
-                            }
-
-                            SettingsGroup {
-                                id: filterGroup
-
-                                SettingsRow {
-                                    visible: root.type === "playlists" && root.libraries.length > 1
-                                    title: I18n.tr("Library", "track list column")
-
-                                    DDropdown {
-                                        id: libraryDropdown
-                                        anchors.verticalCenter: parent?.verticalCenter
-                                        dropdownWidth: SettingsMetrics.dropdownWidth
-                                        // the "" value shows emptyText, not its option label
-                                        emptyText: I18n.tr("All libraries", "library filter chip")
-                                        options: [I18n.tr("All libraries", "library filter chip")].concat(root.libraries.map(l => l.name))
-                                        optionValues: [""].concat(root.libraries.map(l => l.id))
-                                        onValueChanged: value => root.applyFilters({
-                                                "library": value
-                                            })
-                                    }
-
-                                    Binding {
-                                        target: libraryDropdown
-                                        property: "currentValue"
-                                        value: root.options.filters?.library ?? ""
-                                    }
-                                }
-                            }
-                        }
-
-                        Column {
-                            width: root.columnWidth
-                            spacing: Theme.spacingM
-
-                            Loader {
-                                id: sectionsLoader
-                                width: parent.width
-                                active: root.tabs.length === 0 && root.sections.length > 0
-                                visible: active
-                                sourceComponent: sectionsBlock
-                            }
-
-                            DZoneEditor {
-                                visible: root.linesEditable
-                                flickable: flick
-                                rowColor: SettingsMetrics.rowColor
-                                addText: root.columnsEditor ? root.addColumnText : I18n.tr("Add line", "button under the info lines in a page's edit mode")
-                                emptyText: I18n.tr("No info lines", "page edit mode: the info lines zone is empty")
-                                zones: [
-                                    {
-                                        "id": "lines",
-                                        "label": root.linesTitle,
-                                        "addable": root.lineChoices.some(l => l === "custom" ? Layouts.canAddCustom(root.options.lines ?? []) : (root.options.lines ?? []).indexOf(l) < 0),
-                                        "rows": root.columnKeys.map(k => root.columnsEditor ? root.columnRow(k) : ({
-                                                    "title": UiConfig.lineLabel(k),
-                                                    "hideable": false
-                                                }))
-                                    }
-                                ]
-                                onMoved: (fromZone, fromIndex, toZone, toIndex) => {
-                                    const from = root.lineIndex(fromIndex);
-                                    const to = Math.max(0, Math.min(root.options.lines.length - 1, root.lineIndex(toIndex)));
-                                    if (from >= 0 && from < root.options.lines.length)
-                                        root.apply({
-                                            "lines": root.moved(root.options.lines, from, to)
-                                        });
-                                }
-                                onRemoved: (zone, index) => {
-                                    if (root.options.lines[root.lineIndex(index)] === root.openColumn)
-                                        root.openColumn = "";
-                                    root.removeLine(root.lineIndex(index));
-                                }
-                                onOptionsRequested: (zone, index) => {
-                                    root.openColumn = root.columnKeys[index];
-                                }
-                                onAddRequested: root.pickLine()
-                            }
-                        }
-                    }
-                }
-
-                // lines up with the columns above
-                Item {
-                    visible: root.savedView !== null
-                    width: parent.width
-                    height: pageActions.height
-
-                    Item {
-                        width: columns.width
-                        height: parent.height
-                        anchors.horizontalCenter: parent.horizontalCenter
-
-                        Row {
-                            id: pageActions
-                            spacing: Theme.spacingS
-
-                            DButton {
-                                text: I18n.tr("Rename page", "custom page action")
-                                iconName: "edit"
-                                backgroundColor: Theme.secondaryContainer
-                                textColor: Theme.onSecondaryContainer
-                                onClicked: root.renameRequested()
-                            }
-
-                            DButton {
-                                text: I18n.tr("Duplicate", "playlist menu action")
-                                iconName: "content_copy"
-                                backgroundColor: Theme.secondaryContainer
-                                textColor: Theme.onSecondaryContainer
-                                onClicked: root.duplicateRequested()
-                            }
-
-                            DButton {
-                                text: I18n.tr("Delete page", "custom page action")
-                                iconName: "delete"
-                                backgroundColor: "transparent"
-                                textColor: Theme.error
-                                onClicked: deleteDialog.ask()
-                            }
-                        }
-                    }
-                }
-
-                DCollapsibleSection {
-                    id: itemSection
-                    width: parent.width
-                    visible: rowsMenus.item !== null
-                    title: rowsMenus.title
-                    description: I18n.tr("Shared by all pages.", "page edit mode: rows and menus are the same on every page of the type")
-
-                    RowsMenusEditor {
-                        id: rowsMenus
-                        Layout.fillWidth: true
-                        itemType: root.itemType
-                        flickable: flick
-                        sheetHost: root.sheetHost ?? root
-                    }
-                }
-            }
-        }
-    }
-
-    Component {
-        id: sectionsBlock
-
-        DZoneEditor {
-            readonly property int visibleCount: root.sections.filter(s => !s.hidden).length
-            flickable: flick
-            rowColor: SettingsMetrics.rowColor
-            zones: [
-                {
-                    "id": "sections",
-                    "label": I18n.tr("Sections", "page edit mode section: the page's own parts, ordered and hidden"),
-                    "note": root.sectionsKind === "artist" ? I18n.tr("The page opens on the first one shown.", "page edit mode: the artist page's sections") : "",
-                    "addable": false,
-                    "rows": root.sections.map(s => {
-                        const last = !s.hidden && visibleCount === 1;
-                        return {
-                            "title": UiConfig.sectionLabel(s.type),
-                            "icon": UiConfig.sectionIcon(s.type),
-                            "hidden": s.hidden,
-                            "removable": false,
-                            "hideEnabled": !last,
-                            "subtitle": last ? I18n.tr("One section stays shown", "page edit mode: why the last shown section can't be hidden") : ""
-                        };
-                    })
-                }
-            ]
-            onMoved: (fromZone, fromIndex, toZone, toIndex) => root.applySections(root.moved(root.sections, fromIndex, toIndex))
-            onHiddenToggled: (zone, index, hidden) => root.applySections(root.sections.map((s, i) => i === index ? Object.assign({}, s, {
-                        "hidden": hidden
-                    }) : s))
-        }
-    }
-
-    WindowDialog {
-        id: columnDialog
-        host: root.sheetHost ?? root
-        title: root.openColumn !== "" ? UiConfig.sortLabel(root.openColumn, root.lineOptions) : ""
-        acceptEnabled: false
-        onRejected: root.openColumn = ""
-
-        SettingsGroup {
-            SettingsFieldRow {
-                id: lineTitleRow
-                visible: root.openIsCustom
-                title: I18n.tr("Column title", "page edit mode: the header of the custom text column")
-                field.placeholderText: UiConfig.lineLabel("custom")
-                field.maximumLength: 64
-                field.onTextEdited: {
-                    if (field.text !== (root.lineOptions[root.openColumn]?.title ?? ""))
-                        root.applyColumn(root.openColumn, {
-                            "title": field.text === "" ? undefined : field.text
-                        });
-                }
-
-                Binding {
-                    target: lineTitleRow.field
-                    property: "text"
-                    value: root.lineOptions[root.openColumn]?.title ?? ""
-                    when: !lineTitleRow.field.inputFocused
-                    restoreMode: Binding.RestoreNone
-                }
-            }
-
-            TemplateRow {
-                visible: root.openIsCustom
-                template: root.lineOptions[root.openColumn]?.template ?? ""
-                onEdited: value => root.applyColumn(root.openColumn, {
-                        "template": value
-                    })
-            }
-
-            SettingsRow {
-                visible: root.openColumn !== "duration"
-                title: I18n.tr("Sort by", "view options section")
-
-                DDropdown {
-                    id: columnSortDropdown
-                    anchors.verticalCenter: parent?.verticalCenter
-                    dropdownWidth: SettingsMetrics.dropdownWidth
-                    options: root.columnSortChoices.map(k => root.openIsCustom && k === root.openColumn ? I18n.tr("Its text", "page edit mode: a custom column sorts by what it shows") : root.sortText(k))
-                    optionValues: root.columnSortChoices
-                    onValueChanged: value => root.applyColumn(root.openColumn, {
-                            "sort": value === root.openColumn ? undefined : value
-                        })
-                }
-
-                Binding {
-                    target: columnSortDropdown
-                    property: "currentValue"
-                    value: Layouts.columnSort(root.options, root.openColumn)
-                }
-            }
-
-            SettingsButtonGroupRow {
-                text: I18n.tr("Width", "element option: how wide the track info is")
-                model: [root.sizeText("s"), root.sizeText("m"), root.sizeText("l")]
-                currentIndex: ["s", "m", "l"].indexOf(Layouts.sizeName(Layouts.columnSize(root.options, root.openColumn)))
-                onSelectionChanged: (index, selected) => {
-                    if (!selected)
-                        return;
-                    const size = Layouts.sizeValue(["s", "m", "l"][index]);
-                    root.applyColumn(root.openColumn, {
-                        "size": size === 1 ? undefined : size
-                    });
-                }
-            }
-        }
-
-        actions: [
-            DButton {
-                text: I18n.tr("Close", "dialog dismiss button")
-                backgroundColor: "transparent"
-                textColor: Theme.primary
-                onClicked: root.openColumn = ""
-            }
         ]
-    }
-
-    // a dialog that closes itself drops a plain binding of opened
-    Binding {
-        target: columnDialog
-        property: "opened"
-        value: root.columnOpen
-    }
-
-    PickerSheet {
-        id: addSheet
-        property string target: ""
-        parent: root.sheetHost ?? root
-        doneFormat: I18n.tr("%1 (added)", "picker entry already in place, %1 is its name")
-        onPicked: value => root.picked(value)
+        onPicked: value => UiConfig.updateSavedView(root.savedView.id, {
+                "icon": value
+            })
     }
 
     ConfirmDialog {
         id: deleteDialog
-        host: root.sheetHost ?? root
+        host: root
         title: I18n.tr("Delete this page?", "delete custom page confirmation title")
         supportingText: I18n.tr("Also removes its navigation entry and home shelf. No music is deleted.", "delete custom page confirmation")
         confirmText: I18n.tr("Delete", "confirm button that deletes an item")

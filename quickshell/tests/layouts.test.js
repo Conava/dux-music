@@ -1394,7 +1394,7 @@ for (const [raw, want] of [
 {
     const shelves = L.effective({}).surfaces.home.zones.shelves;
     const name = s => s.type === "serviceShelf" ? s.options.shelf : s.type;
-    assert.deepStrictEqual(shelves.map(name), ["search", "continue", "favoriteTracks", "recentlyAdded", "new-from-artists", "recentlyPlayed", "mostPlayed", "mixes", "playlists", "discover", "randomAlbums"]);
+    assert.deepStrictEqual(shelves.map(name), ["search", "continue", "favoriteTracks", "recentlyAdded", "new-from-artists", "mostPlayed", "mixes", "playlists", "discover"]);
     assert.strictEqual(new Set(shelves.map(s => s.id)).size, shelves.length, "ids stay unique");
     const stored = { "version": 2, "surfaces": { "home": { "zones": { "shelves": [{ "id": "continue", "type": "continue" }] } } } };
     assert.deepStrictEqual(types(L.effective(stored).surfaces.home.zones.shelves), ["continue"]);
@@ -1411,11 +1411,9 @@ for (const [raw, want] of [
         "service-new": "carousel m -",
         "added": "list s auto",
         "service-mixes": "carousel m -",
-        "played": "list s auto",
         "mostplayed": "ranked m -",
         "service-discover": "lead m -",
         "playlists": "carousel m -",
-        "random": "grid m -"
     });
     const old = { "version": 2, "surfaces": { "home": { "zones": { "shelves": [{ "id": "added", "type": "recentlyAdded", "options": { "layout": "carousel", "size": "s" } }, { "id": "mostplayed", "type": "mostPlayed", "options": { "layout": "list", "size": "s" } }] } } } };
     assert.deepStrictEqual(L.effective(old).surfaces.home.zones.shelves.map(look), ["carousel s -", "list s -"]);
@@ -1444,7 +1442,6 @@ for (const [raw, want] of [
     assert.deepStrictEqual(L.defaultShelfLook("mostPlayed"), { "layout": "ranked", "size": "m" });
     assert.deepStrictEqual(L.defaultShelfLook("serviceShelf", "discover"), { "layout": "lead", "size": "m" });
     assert.deepStrictEqual(L.defaultShelfLook("favoriteTracks"), { "layout": "list", "size": "m" });
-    assert.deepStrictEqual(L.defaultShelfLook("randomAlbums"), { "layout": "grid", "size": "m" });
     assert.strictEqual(L.defaultShelfLook("favoriteAlbums"), null);
     assert.strictEqual(L.defaultShelfLook("serviceShelf", "bogus"), null);
 }
@@ -1504,10 +1501,10 @@ for (const [raw, want] of [
     assert.ok(L.typesFor("home", "shelves").indexOf("serviceShelf") >= 0);
 }
 
-// a library page's sections: all six by default, a page's own order and hidden ones kept
+// a library page's sections: all six, the ones the navigation rail has hidden by default; a page's own order and hidden ones kept
 {
     const eff = L.effective({});
-    assert.deepStrictEqual(types(L.pageOptions(eff, "libraryPage", "lib1").sections), ["discover", "albums", "artists", "tracks", "playlists", "favorites"]);
+    assert.deepStrictEqual(L.pageOptions(eff, "libraryPage", "lib1").sections.map(s => [s.type, s.hidden]), [["discover", false], ["albums", false], ["artists", false], ["tracks", false], ["playlists", true], ["favorites", true]]);
     const written = L.setPageOptions({}, "libraryPage", "lib1", { "sections": [{ "type": "artists" }, { "type": "albums", "hidden": true }] });
     const mine = L.pageOptions(L.effective(written), "libraryPage", "lib1").sections;
     assert.deepStrictEqual(mine.map(s => [s.type, s.hidden]), [["artists", false], ["albums", true], ["discover", false], ["tracks", false], ["playlists", false], ["favorites", false]]);
@@ -1527,8 +1524,8 @@ for (const [raw, want] of [
     const out = L.withServiceShelves(edited, ["new-from-artists", "mixes"]);
     assert.deepStrictEqual(services(out), [["new-from-artists", false], ["mixes", false]], "removed one back, hidden one shown in place");
     assert.deepStrictEqual(out.slice(0, 5).map(s => s.type), ["search", "continue", "favoriteTracks", "recentlyAdded", "serviceShelf"], "the removed one is back behind Recently added");
-    const bare = L.withServiceShelves(home.filter(s => s.type === "randomAlbums" || s.type === "search"), ["new-from-artists", "mixes", "discover"]);
-    assert.deepStrictEqual(bare.map(s => s.options.shelf ?? s.type), ["search", "new-from-artists", "mixes", "discover", "randomAlbums"], "behind the nearest shelf that is there");
+    const bare = L.withServiceShelves(home.filter(s => s.type === "search"), ["new-from-artists", "mixes", "discover"]);
+    assert.deepStrictEqual(bare.map(s => s.options.shelf ?? s.type), ["search", "new-from-artists", "mixes", "discover"], "behind the nearest shelf that is there");
     assert.strictEqual(out.length, edited.length, "the discover shelf left, the removed one came back");
     assert.deepStrictEqual(L.withServiceShelves(home, ["new-from-artists", "mixes", "discover"]), home, "unchanged when all chosen and shown");
 }
@@ -1548,27 +1545,27 @@ for (const [raw, want] of [
     const added = cleaned.find(s => s.type === "speedDial");
     assert.ok(added.id && added.options.layout, "the cleaner gives the added shelf an id and options");
 
-    const off = L.withShelf(shelves(), "randomAlbums", false);
-    assert.strictEqual(count(off, "randomAlbums"), 0);
+    const off = L.withShelf(shelves(), "playlists", false);
+    assert.strictEqual(count(off, "playlists"), 0);
     assert.strictEqual(off.length, shelves().length - 1);
-    assert.deepStrictEqual(L.withShelf(off, "randomAlbums", false), off, "off twice changes nothing");
+    assert.deepStrictEqual(L.withShelf(off, "playlists", false), off, "off twice changes nothing");
 
-    const hidden = shelves().map(s => s.type === "randomAlbums" ? Object.assign({}, s, { "hidden": true }) : s);
-    const shown = L.withShelf(hidden, "randomAlbums", true);
+    const hidden = shelves().map(s => s.type === "playlists" ? Object.assign({}, s, { "hidden": true }) : s);
+    const shown = L.withShelf(hidden, "playlists", true);
     assert.strictEqual(shown.length, hidden.length, "a hidden instance is unhidden, not duplicated");
-    assert.strictEqual(shown.find(s => s.type === "randomAlbums").hidden, false);
-    assert.strictEqual(shown.findIndex(s => s.type === "randomAlbums"), hidden.findIndex(s => s.type === "randomAlbums"));
+    assert.strictEqual(shown.find(s => s.type === "playlists").hidden, false);
+    assert.strictEqual(shown.findIndex(s => s.type === "playlists"), hidden.findIndex(s => s.type === "playlists"));
 
-    const withSource = shelves().concat([{ "id": "r2", "type": "randomAlbums", "hidden": false, "placement": "auto", "options": { "source": "lib1" } }]);
-    assert.strictEqual(count(L.withShelf(withSource, "randomAlbums", false), "randomAlbums"), 1, "an instance with a source stays");
+    const withSource = shelves().concat([{ "id": "r2", "type": "playlists", "hidden": false, "placement": "auto", "options": { "source": "lib1" } }]);
+    assert.strictEqual(count(L.withShelf(withSource, "playlists", false), "playlists"), 1, "an instance with a source stays");
 }
 
 // the already-shown guard: a hidden instance in front of a shown one leaves the list as it is
 {
-    const base = L.effective({}).surfaces.home.zones.shelves.filter(s => s.type !== "randomAlbums");
-    const mk = (id, hidden) => ({ "id": id, "type": "randomAlbums", "hidden": hidden, "placement": "auto", "options": {} });
+    const base = L.effective({}).surfaces.home.zones.shelves.filter(s => s.type !== "playlists");
+    const mk = (id, hidden) => ({ "id": id, "type": "playlists", "hidden": hidden, "placement": "auto", "options": {} });
     const list = base.concat([mk("r1", true), mk("r2", false)]);
-    assert.deepStrictEqual(L.withShelf(list, "randomAlbums", true), list);
+    assert.deepStrictEqual(L.withShelf(list, "playlists", true), list);
 }
 
 // switching one service shelf keeps the other shown ones; an unknown shelf id is dropped by the function, but a cleaned list has none
@@ -1594,7 +1591,7 @@ for (const [raw, want] of [
 // the setup's Home list: Home's order with hidden shelves in place, missing ones hidden at the end; writing it back
 // keeps that order and leaves shelves with a source where they are
 {
-    const types = ["search", "randomAlbums", "speedDial", "genreChips"];
+    const types = ["search", "playlists", "speedDial", "genreChips"];
     const home = () => L.effective({}).surfaces.home.zones.shelves;
     const key = s => s.type === "serviceShelf" ? s.options.shelf : s.type;
     const list = L.setupShelves(home(), types);
@@ -1602,8 +1599,8 @@ for (const [raw, want] of [
     assert.deepStrictEqual(list.slice(home().length).map(key), ["speedDial", "genreChips"], "missing shelves last");
     assert.ok(list.slice(home().length).every(s => s.hidden), "and hidden");
 
-    const hiddenRandom = home().map(s => s.type === "randomAlbums" ? Object.assign({}, s, { "hidden": true }) : s);
-    assert.strictEqual(L.setupShelves(hiddenRandom, types).findIndex(s => s.type === "randomAlbums"), home().findIndex(s => s.type === "randomAlbums"), "a hidden shelf keeps its place");
+    const hiddenRandom = home().map(s => s.type === "playlists" ? Object.assign({}, s, { "hidden": true }) : s);
+    assert.strictEqual(L.setupShelves(hiddenRandom, types).findIndex(s => s.type === "playlists"), home().findIndex(s => s.type === "playlists"), "a hidden shelf keeps its place");
 
     const sourced = { "id": "pl", "type": "playlist", "hidden": false, "placement": "auto", "options": { "source": "p1" } };
     const withSourced = home();

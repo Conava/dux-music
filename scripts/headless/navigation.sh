@@ -1,8 +1,7 @@
 # headless-alone: measures frame gaps and click timing, which a loaded machine fails; takes every session slot
 # Back and forward from the keyboard and the mouse side buttons, with and without the full view open, the navigation
-# entry a page without its own lights up, Cancel in Edit page, and adding, removing and dragging in its rows and menus.
-# Real keys through wtype and a virtual pointer. Fails when a route or an entry is wrong, Cancel leaves a change behind
-# or an element lands in the wrong zone.
+# entry a page without its own lights up.
+# Real keys through wtype and a virtual pointer. Fails when a route or an entry is wrong.
 failed=0
 expect() {
     if [ "$2" = "$3" ]; then
@@ -38,14 +37,16 @@ sleep 2
 # a playing track redraws the window every frame, which settle can't tell from motion
 dp pause >/dev/null
 
-# the first entry deleted with no history to go back to, by Delete page at 753,760 and the dialog's Delete at 1498,768
+# the first entry deleted with no history to go back to, by Delete page in the options sheet and the dialog's Delete
 ui editFirstView
 settle 2
-pointer w 30
+# the custom page rows end the sheet
+pointer m 1280 1000
+pointer w 40
+sleep 0.5
+clicknamed "Delete page"
 settle 1.5
-click 753 760
-settle 1.5
-click 1498 768
+clicknamed "Delete"
 settle 1.5
 shot deleted-first
 expect_route "deleting the first entry opens the next" "home/"
@@ -264,7 +265,7 @@ go playlists
 settle 1.5
 read -r mx my mw mh < <(ask namedAll More | awk '$2 < 1000 { print; exit }')
 # the playlist arrives after the page's empty state, whose taller header must leave no gap behind
-read -r _ ey _ eh _ < <(ask namedAll "Edit page" | head -1)
+read -r _ ey _ eh _ < <(ask namedAll "Page options" | head -1)
 gap=$((my - ey - eh))
 expect "a list that fills late starts under the page's header" "$([ "$gap" -lt 130 ] && echo yes || echo "no, $gap px below")" yes
 wclick "$((mx + mw / 2))" "$((my + mh / 2))"
@@ -327,157 +328,5 @@ expect "forward lights Home for the album opened from Statistics" "$(lit)" "page
 alt Right
 alt Right
 expect "forward lights Albums for the album opened from Albums" "$(lit)" "page:albums"
-
-# Cancel puts Edit page's changes back, also a filter value still being typed. Keys are sorted: the order is no setting.
-layout() { ask prefValue layout | python3 -I -c 'import json, sys; print(json.dumps(json.load(sys.stdin), sort_keys=True))'; }
-unchanged() { [ "$(layout)" = "$before" ] && echo yes || echo no; }
-centre() { ask namedAll "$1" | awk -v n="${2:-1}" 'NR == n { print int($1 + $3 / 2), int($2 + $4 / 2) }'; }
-read -r wx wy < <(winat)
-ui pageOptions tracks '{"layout":"list"}'
-ui nowPlayingPatch '{"background":"plain"}'
-settle 1
-before=$(layout)
-ui edit tracks
-settle 2
-clicknamed Compact
-settle 1
-clicknamed "Add rule"
-settle 1
-read -r rx ry < <(centre Remove)
-shot cancel-edited
-click $((wx + rx - 120)) $((wy + ry))
-settle 0.5
-read -r cx cy < <(centre Cancel)
-# the pointer waits on Cancel, so the click lands before the value is applied
-pointer m $((wx + cx)) $((wy + cy))
-sleep 0.2
-wtype Track
-pointer c
-wait_until "edit mode to end" 5 ask_is 0 mainShown Done
-shot cancel-done
-expect "cancel puts the layout back" "$(unchanged)" "yes"
-expect "cancel says so" "$(ask mainShown "Changes undone" | tr -d '\n')" "1"
-sleep 2
-expect "the layout is still back 2 s later" "$(unchanged)" "yes"
-
-# an Undo offered in Edit page can't bring its change back after Cancel, a setting changed meanwhile stays
-ui edit tracks
-settle 2
-clicknamed Compact
-settle 1
-clicknamed "Add rule"
-settle 1
-clicknamed Remove
-settle 1
-expect "removing a rule offers Undo" "$(ask mainShown Undo | tr -d '\n')" "1"
-ui nowPlayingPatch '{"background":"blur"}'
-part() { python3 -I -c 'import json, sys; print(json.load(sys.stdin).get(sys.argv[1]))' "$1"; }
-clicknamed Cancel
-settle 1
-expect "cancel replaces the Undo" "$(ask mainShown Undo | tr -d '\n')" "0"
-expect "cancel puts the lists back" "$(layout | part lists)" "$(echo "$before" | part lists)"
-expect "a Now playing setting changed meanwhile stays" "$(layout | part nowPlaying | python3 -I -c 'import ast, sys; print(ast.literal_eval(sys.stdin.read()).get("background"))')" blur
-
-# nothing changed: Cancel only leaves, and an Undo for a change taken back by hand goes
-wait_until "the notice to go" 8 ask_is 0 mainShown "Changes undone"
-said=$(ask notices | grep -c "Changes undone")
-ui edit tracks
-settle 2
-clicknamed Cancel
-settle 1
-expect "cancel with nothing changed says nothing" "$(ask notices | grep -c "Changes undone")" "$said"
-ui edit tracks
-settle 2
-clicknamed "Add rule"
-settle 1
-clicknamed Remove
-settle 1
-clicknamed Cancel
-settle 1
-expect "cancel after a change taken back says nothing" "$(ask notices | grep -c "Changes undone")" "$said"
-expect "cancel after a change taken back drops its Undo" "$(ask mainShown Undo | tr -d '\n')" "0"
-expect "cancel ends edit mode" "$(ask mainShown Done | tr -d '\n')" "0"
-
-# a settings file read again from disk is no change: an Undo that has nothing to do with the page stays after Cancel
-dp play "$W/music" >/dev/null
-sleep 2
-dp pause >/dev/null
-ui edit tracks
-settle 2
-config="$XDG_CONFIG_HOME/dmusic/ui-settings.json"
-python3 -I -c 'import json, os, sys
-d = json.load(open(sys.argv[1]))
-d["navLabelMode"] = "labels"
-json.dump(d, open(sys.argv[1] + ".new", "w"))
-os.replace(sys.argv[1] + ".new", sys.argv[1])' "$config"
-wait_until "the settings file to be read again" 5 ask_is '"labels"' prefValue navLabelMode
-ui removeFromQueue 2
-settle 1
-clicknamed Cancel
-settle 1
-expect "cancel keeps the Undo of a removed queue entry" "$(ask mainShown Undo | tr -d '\n')" "1"
-wait_until "the notice to go" 8 ask_is 0 mainShown Undo
-
-# Rows and menus in Edit page: add, remove with Undo, and a move a zone refuses
-titles() { ask props DInstanceRow title; }
-has() { titles | python3 -I -c 'import json, sys; print(json.load(sys.stdin).count(sys.argv[1]))' "$1"; }
-row() { ask namedAll "$1" | awk -v n="${2:-1}" '$3 > 300 && ++i == n { print int($1), int($2), int($3), int($4) }'; }
-last_notice() { ask notices | tail -1; }
-before=$(layout)
-ui edit tracks
-settle 2
-clicknamed "Track buttons and menus"
-settle 1.5
-# wheel over the edit block until End of row is in its upper part
-pointer m 1280 500
-sleep 0.2
-for _ in $(seq 1 12); do
-    read -r _ y _ < <(ask namedAll "End of row")
-    [ "${y:-9999}" -lt 260 ] && break
-    pointer w 1
-    settle 0.6 150
-done
-shot rows-menus
-rows=$(titles)
-expect "End of row has no Rating" "$(has Rating)" "0"
-clicknamed "Add element"
-settle 1.5
-shot rows-menus-add
-clicknamed Rating
-settle 1.5
-expect "Add element adds a row" "$(has Rating)" "1"
-expect "to the zone it was asked under" "$(layout | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["items"]["track"]["zones"]["trailing"][-1]["type"])')" "rating"
-read -r x y w h < <(row Rating)
-click $((wx + x + w - 24)) $((wy + y + h / 2))
-settle 1
-expect "Remove takes the row out" "$(titles)" "$rows"
-expect "Remove says so" "$(last_notice)" "Removed Rating"
-clicknamed Undo
-settle 1
-expect "Undo brings the row back" "$(has Rating)" "1"
-rows=$(titles)
-read -r x y w h < <(row "Play next")
-read -r _ ty _ < <(row Library)
-x=$((wx + x + 28)) y=$((wy + y + h / 2)) ty=$((wy + ty + h / 2))
-pointer m $((x - 3)) "$y"
-sleep 0.2
-pointer m "$x" "$y"
-sleep 0.3
-pointer d
-sleep 0.2
-for i in 1 2 3 4 5 6 7 8; do
-    pointer m "$x" $((y + (ty - y) * i / 8))
-    sleep 0.08
-done
-sleep 0.5
-shot rows-menus-held
-pointer u
-settle 1
-shot rows-menus-refused
-expect "a zone refuses what it doesn't take" "$(last_notice)" "Play next can't go in End of row"
-expect "the refused row stays in its zone" "$(titles)" "$rows"
-clicknamed Cancel
-settle 1
-expect "cancel puts rows and menus back" "$(unchanged)" "yes"
 
 [ "$failed" = 0 ]

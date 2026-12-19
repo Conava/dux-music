@@ -12,13 +12,6 @@ Item {
     property real pending: -1
     property bool ready: false
     property bool placing: false
-    // The editor of Edit page stands above the list, which stays at the top while it is built. Its growth moves the
-    // view's origin, so a move that came with another origin than the last placement's isn't the user's.
-    readonly property bool editing: Router.editing
-    property real placedOrigin: 0
-    // the editor is going: the view may be left outside the shorter content
-    property bool clamping: false
-
     readonly property string route: Router.route
     readonly property real viewY: view?.contentY ?? 0
     readonly property real viewOrigin: view?.originY ?? 0
@@ -62,28 +55,16 @@ Item {
     // the user scrolls: the view goes nowhere on its own
     function release() {
         pending = -1;
-        clamping = false;
     }
 
     function apply() {
         // a page on its way out still sees the route change
-        if (Router.pageScroll !== scroll || pending < 0 && !clamping)
+        if (Router.pageScroll !== scroll || pending < 0)
             return;
         const at = pending < 0 ? view.contentY - view.originY : pending;
         placing = true;
-        placedOrigin = view.originY;
         view.contentY = view.originY + Math.max(0, Math.min(at, room()));
         placing = false;
-    }
-
-    // a hidden kept page is never the one Router saves offsets from
-    onEditingChanged: {
-        if (!ready || Router.pageScroll !== scroll)
-            return;
-        clamping = !editing;
-        if (editing)
-            pending = 0;
-        Qt.callLater(apply);
     }
 
     onRouteChanged: {
@@ -114,8 +95,6 @@ Item {
     onViewYChanged: {
         if (!ready || placing)
             return;
-        if (editing && pending === 0 && view.originY !== placedOrigin)
-            return;
         const y = view.contentY - view.originY;
         if (y > 1 && y < room() - 1)
             pending = -1;
@@ -133,7 +112,7 @@ Item {
         }
         Router.pageScroll = scroll;
         // a kept page builds asynchronously, after the route change has cleared restoreOffset
-        pending = editing ? 0 : kept !== "" ? Router.arrivalOffset : Router.restoreOffset;
+        pending = kept !== "" ? Router.arrivalOffset : Router.restoreOffset;
         ready = true;
         Qt.callLater(apply);
     }

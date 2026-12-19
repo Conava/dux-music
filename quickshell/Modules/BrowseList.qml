@@ -9,9 +9,9 @@ import qs.Modules.Settings
 import "../Services/Catalog.js" as Catalog
 import "../Services/Rules.js" as Rules
 
-// The list of a BrowsePage, one per tab on Library and Favorites, with what scrolls above it: the page editor, Shuffle
-// all, the Subscriptions, the empty state. Display options come from UiConfig (or the saved view) and change in the
-// page's edit mode.
+// The list of a BrowsePage, one per tab on Library and Favorites, with what scrolls above it: Shuffle all, the
+// Subscriptions, the empty state. Display options come from UiConfig (or the saved view) and change in the page's
+// options sheet.
 Item {
     id: root
 
@@ -19,18 +19,12 @@ Item {
     required property string itemId
     // the Library or Favorites tab this list shows; "" on every other page
     property string tab: ""
-    // the page's tabs with the hidden ones, for the editor
-    property var tabSections: []
-    property bool editing: false
     property string filterText: ""
     // a custom page's random order holds until it is opened again
     property int shuffleSeed: 0
     // room kept free at the end of a playlists list, for the New playlist button over it
     property real fabRoom: 0
-    // where the editor's pickers and dialogs open: the page
-    property Item sheetHost: null
 
-    signal tabPicked(string tab)
     signal filterCleared
 
     // the content slides in from the side of a newly picked tab
@@ -48,10 +42,6 @@ Item {
         scroll.view.contentY = scroll.view.originY;
         if (routed)
             Router.pageScroll = scroll;
-    }
-
-    function resetOptions(): void {
-        listTop.editor?.reset();
     }
 
     readonly property var savedView: root.page === "view" ? UiConfig.effective.savedViews.find(v => v.id === root.itemId) ?? null : null
@@ -80,14 +70,9 @@ Item {
                 "type": "albums",
                 "kind": "genre",
                 "itemId": id,
-                "scope": [I18n.tr("This genre", "page edit scope"), I18n.tr("All genres", "page edit scope")],
                 "title": PlayerService.genre(id)?.name ?? "",
                 "locked": {
                     "genre": id
-                },
-                "shelf": {
-                    "type": "genre",
-                    "id": id
                 }
             };
         case "libraryList":
@@ -186,7 +171,6 @@ Item {
             "type": "albums",
             "kind": "library",
             "itemId": library,
-            "scope": [I18n.tr("This library", "page edit scope"), I18n.tr("All libraries", "page edit scope")],
             "shelf": whole
         });
     }
@@ -197,10 +181,20 @@ Item {
             "id": root.itemId
         })
     readonly property string kind: UiConfig.kindOf(type)
+    // Most played and the fixed-order pages start at their own sort each time: a click on a header lasts until the page goes
+    property var rankSort: null
+    readonly property bool mostPlayed: context.kind === "mostPlayed"
+    readonly property bool sessionSorted: mostPlayed || context.sort !== undefined
     readonly property var options: {
         if (savedView)
             return UiConfig.savedViewOptions(savedView);
-        return Object.assign({}, UiConfig.pageOptions(context.kind, pageItem), context.sort ?? {});
+        const stored = UiConfig.pageOptions(context.kind, pageItem);
+        const ranked = mostPlayed ? {
+            "sort": "playCount",
+            "descending": true,
+            "lines": (stored.lines ?? []).indexOf("playCount") >= 0 ? stored.lines : (stored.lines ?? []).concat(["playCount"])
+        } : {};
+        return Object.assign({}, stored, context.sort ?? {}, ranked, rankSort ?? {});
     }
     readonly property var queryOptions: Object.assign({}, options, {
         "filters": Object.assign({}, options.filters, context.locked ?? {}),
@@ -294,10 +288,10 @@ Item {
     readonly property bool isPlaylists: type === "playlists" && (root.page === "playlists" || root.page === "collection")
     // Import stands beside the heading of the local playlists, or on a line above the list when there is none
     readonly property bool deviceHeaded: grouped && allItems.some(p => p.kind !== "server")
-    readonly property bool collectionTiles: isPlaylists && options.collectionTiles === true && !editing
+    readonly property bool collectionTiles: isPlaylists && options.collectionTiles === true
     readonly property bool isArtists: type === "artists" && (page === "collection" || page === "artists" && itemId === "")
-    // the artists followed on a service lead the list of all artists, until it is narrowed or edited
-    readonly property bool subscriptionsOn: isArtists && options.subscriptions !== false && !editing && !narrowed
+    // the artists followed on a service lead the list of all artists, until it is narrowed
+    readonly property bool subscriptionsOn: isArtists && options.subscriptions !== false && !narrowed
     readonly property bool hasServer: CatalogService.libraries.some(l => CatalogService.isRemote(l.id))
     readonly property var homeShelves: UiConfig.surface("home")?.zones.shelves ?? []
     readonly property bool onHome: context.shelf !== undefined && homeShelves.some(s => s.type === context.shelf.type && (s.options.source ?? "") === context.shelf.id)
@@ -380,12 +374,18 @@ Item {
     }
 
     function sortBy(key) {
-        setOptions(Object.assign({}, options, key === options.sort ? {
+        const next = key === options.sort ? {
+            "sort": key,
             "descending": !options.descending
         } : {
             "sort": key,
             "descending": false
-        }));
+        };
+        if (sessionSorted) {
+            rankSort = next;
+            return;
+        }
+        setOptions(Object.assign({}, options, next));
     }
 
     function clearFilters() {
@@ -516,10 +516,9 @@ Item {
     // what stands above the list and scrolls away with it
     component Header: Column {
         id: pageHeader
-        readonly property PageEditor editor: editorLoader.item as PageEditor
         // the list under this header, for its sort button; none on pages without one
         readonly property TrackList sortList: root.shown as TrackList
-        readonly property bool shuffleShown: root.type === "tracks" && root.items.length > 0 && !root.editing && root.options.shuffleButton !== false
+        readonly property bool shuffleShown: root.type === "tracks" && root.items.length > 0 && root.options.shuffleButton !== false
         width: parent?.width ?? 0
         spacing: Theme.spacingS
         bottomPadding: Theme.spacingM
@@ -527,80 +526,6 @@ Item {
         // Always there, so that it shows again with the page: a Column lays out again only when a child's visibility
         // changes, and misses one that was turned off while the page was hidden. The room of an empty state would stay.
         Item {}
-
-        // built only while editing: a hidden editor still re-evaluated on every tab switch
-        Loader {
-            id: editorLoader
-            width: parent.width
-            active: root.editing
-            visible: active
-
-            sourceComponent: PageEditor {
-                id: editor
-                sheetHost: root.sheetHost
-                pageHeight: root.height
-                kind: root.context.kind
-                itemId: root.pageItem
-                filterable: true
-                type: root.type
-                scopeThis: root.context.scope?.[0] ?? ""
-                scopeAll: root.context.scope?.[1] ?? ""
-                layouts: root.type === "tracks" ? ["list", "compact"] : ["list", "grid", "compact"]
-                sorts: root.context.sort ? [] : (root.numbered ? ["order"] : []).concat(UiConfig.sortChoices(root.type))
-                itemType: root.kind
-                savedView: root.savedView
-                sectionsKind: root.tab !== "" ? root.page : root.context.kind
-                tabs: root.tabSections.map(s => s.type)
-                currentTab: root.tab
-                onTabPicked: tab => root.tabPicked(tab)
-                onRenameRequested: Router.prompt(I18n.tr("Rename page", "custom page action"), root.savedView.name, I18n.tr("Save", "dialog confirm button"), name => UiConfig.updateSavedView(root.savedView.id, {
-                        "name": name
-                    }))
-                onDuplicateRequested: {
-                    const view = root.savedView;
-                    const id = UiConfig.saveView(I18n.tr("%1 (copy)", "name of a duplicated custom page").arg(view.name), view.type, UiConfig.savedViewOptions(view));
-                    if (view.icon)
-                        UiConfig.updateSavedView(id, {
-                            "icon": view.icon
-                        });
-                    UiConfig.pin("view", id);
-                    Router.editPage("view", id);
-                }
-                onDeleteRequested: {
-                    const id = root.savedView.id;
-                    Router.forget("view", id);
-                    UiConfig.deleteSavedView(id);
-                    Router.leave();
-                }
-
-                SettingsToggleRow {
-                    visible: root.type === "playlists"
-                    text: I18n.tr("Group by location", "page edit mode: playlists under On this device and On <server>")
-                    checked: editor.options.group === "location"
-                    onToggled: value => editor.apply({
-                            "group": value ? "location" : ""
-                        })
-                }
-
-                SettingsToggleRow {
-                    visible: root.isArtists
-                    text: I18n.tr("Subscriptions", "artists page section and page: the artists followed on a service")
-                    checked: editor.options.subscriptions !== false
-                    onToggled: value => editor.apply({
-                            "subscriptions": value
-                        })
-                }
-
-                SettingsToggleRow {
-                    visible: root.isPlaylists
-                    text: I18n.tr("Collection tiles", "page edit mode: Favorites, Most played, History and Downloads as tiles above the playlists")
-                    checked: editor.options.collectionTiles === true
-                    onToggled: value => editor.apply({
-                            "collectionTiles": value
-                        })
-                }
-            }
-        }
 
         Flow {
             width: parent.width
@@ -637,7 +562,7 @@ Item {
         Item {
             width: parent.width
             height: importButton.height
-            visible: root.isPlaylists && !root.editing && !root.deviceHeaded
+            visible: root.isPlaylists && !root.deviceHeaded
 
             ImportButton {
                 id: importButton
@@ -807,7 +732,7 @@ Item {
                 }
             }
             onSortRequested: key => root.sortBy(key)
-            onColumnsResized: sizes => UiConfig.setColumnSizes(sizes, root.context.kind, root.pageItem, root.savedView, root.editing && Router.editScope === 1 && (root.context.scope?.[0] ?? "") !== "")
+            onColumnsResized: sizes => UiConfig.setColumnSizes(sizes, root.context.kind, root.pageItem, root.savedView)
         }
     }
 
@@ -886,7 +811,7 @@ Item {
                         anchors.right: parent.right
                         anchors.verticalCenter: headingText.verticalCenter
                         anchors.verticalCenterOffset: (headingText.topPadding - headingText.bottomPadding) / 2
-                        active: root.isPlaylists && !root.editing && heading.section === root.deviceHeading
+                        active: root.isPlaylists && heading.section === root.deviceHeading
                         sourceComponent: ImportButton {}
                     }
                 }

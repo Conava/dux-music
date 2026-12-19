@@ -31,8 +31,6 @@ Item {
 
     readonly property var options: UiConfig.pageOptions("history", "")
     readonly property bool editing: Router.editing
-    // the page editor while editing; it stands in the list's header, the header's Reset reaches it from here
-    property PageEditor editorItem: null
 
     Component.onCompleted: PlayerService.loadHistory(false)
 
@@ -46,10 +44,7 @@ Item {
         title: I18n.tr("History", "navigation destination")
         subtitle: PlayerService.historyEnd ? Phrases.plays(root.entries.length) : ""
         editable: true
-        editing: root.editing
         onEditRequested: Router.editing = true
-        onDone: Router.editing = false
-        onResetRequested: root.editorItem?.reset()
 
         DButton {
             anchors.verticalCenter: parent.verticalCenter
@@ -80,28 +75,6 @@ Item {
         header: Component {
             Column {
                 width: parent?.width ?? 0
-                spacing: Theme.spacingS
-                bottomPadding: root.editing ? Theme.spacingM : 0
-
-                // built only while editing
-                Loader {
-                    width: parent.width
-                    active: root.editing
-                    visible: active
-
-                    sourceComponent: PageEditor {
-                        id: editor
-                        sheetHost: root
-                        kind: "history"
-                        type: "tracks"
-                        itemType: "track"
-                        Component.onCompleted: root.editorItem = editor
-                        Component.onDestruction: {
-                            if (root.editorItem === editor)
-                                root.editorItem = null;
-                        }
-                    }
-                }
 
                 EmptyState {
                     width: parent.width
@@ -111,5 +84,11 @@ Item {
                 }
             }
         }
+    }
+
+    PageEditor {
+        shown: root.editing
+        kind: "history"
+        type: "tracks"
     }
 }

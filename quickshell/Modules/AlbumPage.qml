@@ -69,18 +69,12 @@ Item {
         anchors.fill: parent
         view: list.view
         sideBySide: root.sideBySide
-        editing: root.editing
         heroShown: !root.notFound
         tint: root.notFound ? "" : PlayerService.coverColor(root.album)
-        rowCount: root.shownTracks.length
 
         pageTop: PageHeader {
-            title: root.editing ? root.album?.title ?? "" : ""
             editable: true
-            editing: root.editing
             onEditRequested: Router.editing = true
-            onDone: Router.editing = false
-            onResetRequested: (detail.editorItem as PageEditor)?.reset()
 
             DIconButton {
                 id: moreButton
@@ -90,28 +84,6 @@ Item {
                 tooltipText: I18n.tr("More", "track row menu button")
                 Accessible.name: tooltipText
                 onClicked: albumMenu.open(moreButton)
-            }
-        }
-
-        editor: PageEditor {
-            id: editor
-            sheetHost: root
-            kind: "album"
-            itemId: root.album?.id ?? ""
-            type: "tracks"
-            scopeThis: I18n.tr("This album", "page edit scope")
-            scopeAll: I18n.tr("All albums", "page edit scope")
-            layouts: ["list", "compact"]
-            itemType: "track"
-            coverChoice: true
-            coverRoom: detail.wide
-
-            SettingsToggleRow {
-                text: I18n.tr("Group by disc", "page edit mode: a header per disc on an album page")
-                checked: editor.options.group === "disc"
-                onToggled: value => editor.apply({
-                        "group": value ? "disc" : ""
-                    })
             }
         }
 
@@ -228,11 +200,25 @@ Item {
                     }
                 }
             }
-            footer: Component {
-                Item {
-                    height: detail.tail
-                }
-            }
+        }
+    }
+
+    PageEditor {
+        id: editor
+        shown: root.editing
+        kind: "album"
+        itemId: root.album?.id ?? ""
+        type: "tracks"
+        layouts: ["list", "compact"]
+        coverChoice: true
+        coverRoom: detail.wide
+
+        SettingsToggleRow {
+            text: I18n.tr("Group by disc", "page edit mode: a header per disc on an album page")
+            checked: editor.options.group === "disc"
+            onToggled: value => editor.apply({
+                    "group": value ? "disc" : ""
+                })
         }
     }
 

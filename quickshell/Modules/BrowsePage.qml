@@ -5,6 +5,7 @@ import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 import qs.Widgets
+import qs.Modules.Settings
 
 // Every browse view: Library and Favorites with their tabs, albums, artists, tracks, playlists, genres, most played, a
 // genre, a library's lists, recently added albums and saved views. The page top stays above the list; a tab's list
@@ -24,12 +25,8 @@ Item {
     readonly property var tabs: tabList === "" ? [] : tabList.split(",")
     readonly property string listKeys: tabSections.map(s => s.type).sort().join(",")
     property string pickedFavorites: ""
-    readonly property string lastTab: page === "collection" ? UiConfig.libraryTab : tabs.indexOf(pickedFavorites) >= 0 ? pickedFavorites : tabs[0] ?? ""
-    // Edit page shows every tab it edits in the list it began on, so its editor stays. That tab may be a hidden one.
-    property string editedTab: ""
-    property string editingList: ""
-    readonly property string tab: editing && editedTab !== "" ? editedTab : lastTab
-    readonly property string wantedList: editing && editingList !== "" ? editingList : lastTab
+    readonly property string picked: page === "collection" ? UiConfig.libraryTab : pickedFavorites
+    readonly property string tab: tabs.indexOf(picked) >= 0 ? picked : tabs[0] ?? ""
     // the list on screen: the wanted one once it is built
     property string shownList: ""
     property BrowseList list: null
@@ -38,16 +35,6 @@ Item {
     readonly property bool offersShelf: list !== null && list.context.shelf !== undefined
 
     readonly property bool editing: Router.editing && current
-    onEditingChanged: {
-        if (editing) {
-            editingList = lastTab;
-            editedTab = lastTab;
-            return;
-        }
-        rememberTab(editedTab);
-        editedTab = "";
-        editingList = "";
-    }
 
     // what the header's search field holds; a new page starts unfiltered
     property string filterText: ""
@@ -75,9 +62,7 @@ Item {
 
     // waits for the tab's list, and for the picked tab where the list stays
     function slideTab(): void {
-        // not wantedList, which can still name the old tab when tab changes
-        const wanted = editing && editingList !== "" ? editingList : tab;
-        if (shownList !== wanted || slidFrom === tab)
+        if (shownList !== tab || slidFrom === tab)
             return;
         const order = tabSections.map(s => s.type);
         const was = order.indexOf(slidFrom);
@@ -88,26 +73,15 @@ Item {
         list.slide((now > was ? 1 : -1) * (I18n.isRtl ? -1 : 1) * Theme.spacingXL);
     }
 
-    // a hidden tab shows only while it is edited
-    function rememberTab(picked: string): void {
-        if (tabs.indexOf(picked) < 0)
+    // a tab is the same route: no history step, an empty field and the list from the top
+    function pickTab(picked: string): void {
+        if (picked === tab || tabs.indexOf(picked) < 0)
             return;
+        filterText = "";
         if (page === "collection")
             SettingsData.libraryTab = picked;
         else
             pickedFavorites = picked;
-    }
-
-    // a tab is the same route: no history step, an empty field and the list from the top
-    function pickTab(picked: string): void {
-        if (picked === tab)
-            return;
-        filterText = "";
-        if (editing) {
-            editedTab = picked;
-            list.startAtTop(true);
-        }
-        rememberTab(picked);
     }
 
     PageHeader {
@@ -125,10 +99,7 @@ Item {
         searchText: root.filterText
         onSearchEdited: text => root.filterText = text
         editable: true
-        editing: root.editing
         onEditRequested: Router.editing = true
-        onDone: Router.editing = false
-        onResetRequested: root.list?.resetOptions()
         subtitle: {
             const list = root.list;
             if (!list)
@@ -162,7 +133,7 @@ Item {
             Loader {
                 id: loader
                 required property string modelData
-                readonly property bool wanted: modelData === root.wantedList
+                readonly property bool wanted: modelData === root.tab
                 readonly property bool shown: modelData === root.shownList
                 // PageScroll leaves the list of another tab alone by it
                 objectName: shown || root.list === null ? "" : "hiddenTab"
@@ -198,14 +169,10 @@ Item {
                 sourceComponent: BrowseList {
                     page: root.page
                     itemId: root.itemId
-                    tab: loader.shown && root.editing && root.editedTab !== "" ? root.editedTab : loader.modelData
-                    tabSections: root.tabSections
-                    editing: root.editing && loader.shown
+                    tab: loader.modelData
                     filterText: loader.shown ? root.filterText : ""
                     shuffleSeed: root.shuffleSeed
                     fabRoom: fab.height + Theme.spacingL
-                    sheetHost: root
-                    onTabPicked: tab => root.pickTab(tab)
                     onFilterCleared: root.filterText = ""
                 }
             }
@@ -215,7 +182,7 @@ Item {
     DFab {
         id: fab
         objectName: "newPlaylist"
-        visible: (root.list?.isPlaylists ?? false) && !root.editing
+        visible: root.list?.isPlaylists ?? false
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Theme.spacingL + Router.pageEndInset
@@ -227,5 +194,143 @@ Item {
     NewPlaylistDialog {
         id: newPlaylist
         host: root
+    }
+
+    PageEditor {
+        id: sheet
+        readonly property BrowseList viewed: root.list
+        readonly property var groupChoices: viewed?.savedView ? UiConfig.groupChoices(viewed.type) : []
+        readonly property bool tracksView: viewed?.savedView != null && viewed.type === "tracks"
+
+        shown: root.editing
+        kind: viewed?.context.kind ?? ""
+        itemId: viewed?.pageItem ?? ""
+        type: viewed?.type ?? "tracks"
+        layouts: type === "tracks" ? ["list", "compact"] : ["list", "grid", "compact"]
+        fixedLines: viewed?.mostPlayed ? ["playCount"] : []
+        savedView: viewed?.savedView ?? null
+        sectionsKind: !viewed ? "" : viewed.tab !== "" ? root.page : viewed.context.kind
+        onRenameRequested: Router.prompt(I18n.tr("Rename page", "custom page action"), savedView.name, I18n.tr("Save", "dialog confirm button"), name => UiConfig.updateSavedView(savedView.id, {
+                "name": name
+            }))
+        onDuplicateRequested: {
+            const view = savedView;
+            const id = UiConfig.saveView(I18n.tr("%1 (copy)", "name of a duplicated custom page").arg(view.name), view.type, UiConfig.savedViewOptions(view));
+            if (view.icon)
+                UiConfig.updateSavedView(id, {
+                    "icon": view.icon
+                });
+            UiConfig.pin("view", id);
+            Router.editPage("view", id);
+        }
+        onDeleteRequested: {
+            const id = savedView.id;
+            Router.forget("view", id);
+            UiConfig.deleteSavedView(id);
+            Router.leave();
+        }
+
+        SettingsToggleRow {
+            visible: sheet.type === "playlists"
+            text: I18n.tr("Group by location", "page options: playlists under On this device and On <server>")
+            checked: sheet.options.group === "location"
+            onToggled: value => sheet.apply({
+                    "group": value ? "location" : ""
+                })
+        }
+
+        SettingsToggleRow {
+            visible: root.list?.isArtists ?? false
+            text: I18n.tr("Subscriptions", "artists page section and page: the artists followed on a service")
+            checked: sheet.options.subscriptions !== false
+            onToggled: value => sheet.apply({
+                    "subscriptions": value
+                })
+        }
+
+        SettingsToggleRow {
+            visible: root.list?.isPlaylists ?? false
+            text: I18n.tr("Collection tiles", "page options: Favorites, Most played, History and Downloads as tiles above the playlists")
+            checked: sheet.options.collectionTiles === true
+            onToggled: value => sheet.apply({
+                    "collectionTiles": value
+                })
+        }
+
+        SettingsRow {
+            visible: sheet.savedView !== null
+            title: I18n.tr("Limit", "custom page option: how many items the page keeps")
+
+            DDropdown {
+                id: limitDropdown
+                anchors.verticalCenter: parent?.verticalCenter
+                dropdownWidth: SettingsMetrics.dropdownWidth
+                options: [0].concat(UiConfig.pageLimits).map(n => UiConfig.limitLabel(n))
+                optionValues: [0].concat(UiConfig.pageLimits).map(n => String(n))
+                onValueChanged: value => sheet.apply({
+                        "limit": Number(value) > 0 ? Number(value) : undefined
+                    })
+            }
+
+            Binding {
+                target: limitDropdown
+                property: "currentValue"
+                value: String(sheet.options.limit ?? 0)
+            }
+        }
+
+        SettingsRow {
+            visible: sheet.groupChoices.length > 1 && sheet.options.layout !== "grid"
+            title: I18n.tr("Group by", "custom page option: section headers in the list")
+
+            DDropdown {
+                id: groupDropdown
+                anchors.verticalCenter: parent?.verticalCenter
+                dropdownWidth: SettingsMetrics.dropdownWidth
+                emptyText: UiConfig.groupLabel("")
+                options: sheet.groupChoices.map(g => UiConfig.groupLabel(g))
+                optionValues: sheet.groupChoices
+                onValueChanged: value => sheet.apply({
+                        "group": value === "" ? undefined : value
+                    })
+            }
+
+            Binding {
+                target: groupDropdown
+                property: "currentValue"
+                value: sheet.groupChoices.indexOf(sheet.options.group ?? "") >= 0 ? sheet.options.group ?? "" : ""
+            }
+        }
+
+        SettingsButtonGroupRow {
+            visible: sheet.tracksView
+            text: I18n.tr("Click plays", "custom page option: what a click on a track plays")
+            model: [I18n.tr("The list", "custom page option: a click plays the whole list from the track"), I18n.tr("Only the track", "custom page option: a click plays just that track")]
+            currentIndex: sheet.options.click === "one" ? 1 : 0
+            onSelectionChanged: (index, selected) => {
+                if (selected)
+                    sheet.apply({
+                        "click": index === 1 ? "one" : undefined
+                    });
+            }
+        }
+
+        SettingsToggleRow {
+            visible: sheet.tracksView
+            text: I18n.tr("Number the rows", "custom page option: rank numbers in place of covers")
+            checked: sheet.options.ranked === true
+            onToggled: value => sheet.apply({
+                    "ranked": value ? true : undefined
+                })
+        }
+
+        SettingsToggleRow {
+            visible: sheet.tracksView
+            text: I18n.tr("Shuffle button", "custom page option: the Shuffle all button above the list")
+            checked: sheet.options.shuffleButton !== false
+            onToggled: value => sheet.apply({
+                    "shuffleButton": value ? undefined : false
+                })
+        }
     }
 }

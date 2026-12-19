@@ -185,9 +185,6 @@ Item {
             return;
         }
         edit(entry.kind, firstOf(entry.kind).id);
-        // a page with options of its own would open on those
-        Router.editScope = 1;
-        Router.editScopePicked = true;
     }
 
     function hasKeys(o) {

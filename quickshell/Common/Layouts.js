@@ -40,7 +40,7 @@ function dict(o) {
     return Object.assign(Object.create(null), o);
 }
 
-const shelfTypes = ["search", "continue", "favoriteTracks", "playlists", "recentTracks", "mostPlayed", "recentlyPlayed", "recentlyAdded", "randomAlbums", "favoriteAlbums", "speedDial", "genreChips", "statistics", "playlist", "genre", "library", "view", "artist", "recommendation", "serviceShelf"];
+const shelfTypes = ["search", "continue", "favoriteTracks", "playlists", "recentTracks", "mostPlayed", "recentlyAdded", "favoriteAlbums", "speedDial", "genreChips", "statistics", "playlist", "library", "view", "artist", "recommendation", "serviceShelf"];
 // the Home shelves an online library offers; a serviceShelf names one, with its library as source ("" for the first that offers them)
 const serviceShelves = ["new-from-artists", "mixes", "discover"];
 
@@ -101,10 +101,10 @@ const itemCatalog = dict({
     },
     "genre": {
         "trailing": ["more"],
-        "menu": ["shuffle", "pin", "addToHome"],
+        "menu": ["shuffle", "pin"],
         "trailingDefault": ["more"],
         "hoverDefault": [],
-        "menuDefault": ["shuffle", "pin", "addToHome"]
+        "menuDefault": ["shuffle", "pin"]
     },
     "queue": {
         "trailing": ["addedByYou", "duration", "addToPlaylist", "remove", "more"],
@@ -205,7 +205,9 @@ const kinds = dict({
         "type": "",
         "multi": true,
         "emptyAllowed": true,
-        "sections": ["discover", "albums", "artists", "tracks", "playlists", "favorites"]
+        "sections": ["discover", "albums", "artists", "tracks", "playlists", "favorites"],
+        // the navigation rail already has these pages
+        "hiddenSections": ["playlists", "favorites"]
     },
     "playlist": {
         "type": "tracks",
@@ -688,9 +690,7 @@ function defaultSurface(id) {
             "zones": {
                 "shelves": [inst("search"), shelf("continue", "continue", "carousel", "m"), shelf("favorites", "favoriteTracks", "list", "m"), shelf("added", "recentlyAdded", "list", "s", {
                         "columns": "auto"
-                    }), serviceShelf("service-new", "new-from-artists"), shelf("played", "recentlyPlayed", "list", "s", {
-                        "columns": "auto"
-                    }), shelf("mostplayed", "mostPlayed", "ranked", "m"), serviceShelf("service-mixes", "mixes"), shelf("playlists", "playlists", "carousel", "m"), serviceShelf("service-discover", "discover"), shelf("random", "randomAlbums", "grid", "m")]
+                    }), serviceShelf("service-new", "new-from-artists"), shelf("mostplayed", "mostPlayed", "ranked", "m"), serviceShelf("service-mixes", "mixes"), shelf("playlists", "playlists", "carousel", "m"), serviceShelf("service-discover", "discover")]
             }
         };
     }
@@ -1342,7 +1342,9 @@ function builtinOptions(kind) {
         }
     }, typeDefaults[k.type] ?? {}), k.defaults ?? {});
     if (k.sections)
-        out.sections = k.sections.map(s => inst(s));
+        out.sections = k.sections.map(s => inst(s, (k.hiddenSections ?? []).indexOf(s) >= 0 ? {
+                "hidden": true
+            } : {}));
     return out;
 }
 

@@ -402,8 +402,7 @@ Item {
         id: detail
         anchors.fill: parent
         view: list.view
-        editing: root.editing
-        heroShown: !root.editing && !root.notFound
+        heroShown: !root.notFound
         tint: {
             if (root.notFound)
                 return "";
@@ -416,13 +415,9 @@ Item {
         }
 
         pageTop: PageHeader {
-            title: root.editing ? root.artist?.name ?? "" : ""
             // the live layout has no layout or sort to edit
             editable: !root.liveOnly
-            editing: root.editing
             onEditRequested: Router.editing = true
-            onDone: Router.editing = false
-            onResetRequested: (detail.editorItem as PageEditor)?.reset()
             searchPlaceholder: I18n.tr("Search in %1", "a page's own search field, %1 is the page, playlist or artist").arg(root.artist?.name ?? "")
             searchText: root.filterText
             onSearchEdited: text => root.filterText = text
@@ -436,20 +431,6 @@ Item {
                 Accessible.name: tooltipText
                 onClicked: artistMenu.open(moreButton)
             }
-        }
-
-        editor: PageEditor {
-            sheetHost: root
-            kind: "artist"
-            itemId: root.artistId
-            type: "albums"
-            scopeThis: I18n.tr("This artist", "page edit scope")
-            scopeAll: I18n.tr("All artists", "page edit scope")
-            // layout, sort and lines are the albums'; the tracks follow the Tracks page
-            layouts: root.view === "albums" ? ["grid", "list", "compact"] : []
-            sorts: root.view === "albums" ? UiConfig.sortChoices("albums") : []
-            linesEditable: root.view === "albums"
-            itemType: root.view === "albums" ? "album" : "track"
         }
 
         hero: DetailHero {
@@ -598,7 +579,7 @@ Item {
 
                     // the live sections: a row of albums each, with Show all for the rest
                     Repeater {
-                        model: root.releaseSections && !root.editing ? root.liveSections : []
+                        model: root.releaseSections ? root.liveSections : []
 
                         Column {
                             id: liveSection
@@ -651,7 +632,7 @@ Item {
 
                     Column {
                         width: parent.width
-                        visible: root.settled && root.similar.length > 0 && !root.editing && !root.filtering
+                        visible: root.settled && root.similar.length > 0 && !root.filtering
                         spacing: root.liveOnly ? Theme.spacingS : PlayerMetrics.sectionSpacing
 
                         SectionTitle {
@@ -836,6 +817,19 @@ Item {
                 }
             }
         }
+    }
+
+    // layout and lines are the albums'; the tracks follow the Tracks page
+    PageEditor {
+        shown: root.editing
+        kind: "artist"
+        itemId: root.artistId
+        type: "albums"
+        layouts: root.view === "albums" ? ["grid", "list", "compact"] : []
+        linesEditable: root.view === "albums"
+        sectionsKind: "artist"
+        sectionsItemId: root.artistId
+        sectionsTitle: I18n.tr("Sections", "page options: the artist page's sections that can be shown")
     }
 
     MediaMenu {

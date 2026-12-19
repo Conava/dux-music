@@ -239,6 +239,13 @@ wait_until "the track to play" 20 is_playing
 fact "libraries with recommendations and Explore" "$(ask onlineLibraries)" "{\"catalog\":[\"$lib\"],\"recommendations\":[\"$lib\"],\"explore\":[\"$lib\"]}"
 ui edit home
 settle 2
+# the Add shelf tile ends the page
+pointer m 1280 900
+for _ in 1 2 3 4 5 6; do
+    pointer w 40
+    sleep 0.2
+done
+settle 1
 clicknamed "Add shelf"
 settle 1
 wait_until "the Quick picks row of Add shelf" 30 pick_main "Quick picks"

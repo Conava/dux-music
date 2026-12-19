@@ -240,23 +240,16 @@ Item {
         anchors.fill: parent
         view: (reorderLoader.item as DFlickable) ?? trackList.view
         sideBySide: root.sideBySide
-        editing: root.editing
         heroShown: root.playlist !== null
         tint: root.tintItem ? PlayerService.coverColor(root.tintItem) : ""
-        rowCount: root.shownTracks.length
 
         pageTop: PageHeader {
-            title: root.editing ? root.playlist?.name ?? "" : ""
-            subtitle: root.editing ? Phrases.tracks(root.tracks.length) : ""
             // reordering edits the whole list
             searchPlaceholder: root.reordering || !root.playlist ? "" : I18n.tr("Search in %1", "a page's own search field, %1 is the page, playlist or artist").arg(root.playlist?.name ?? "")
             searchText: root.filterText
             onSearchEdited: text => root.filterText = text
             editable: !root.reordering
-            editing: root.editing
             onEditRequested: Router.editing = true
-            onDone: Router.editing = false
-            onResetRequested: (detail.editorItem as PageEditor)?.reset()
 
             DIconButton {
                 id: moreButton
@@ -267,20 +260,6 @@ Item {
                 Accessible.name: tooltipText
                 onClicked: menu.open(moreButton)
             }
-        }
-
-        editor: PageEditor {
-            sheetHost: root
-            kind: "playlist"
-            itemId: root.playlistId
-            type: "tracks"
-            scopeThis: I18n.tr("This playlist", "page edit scope")
-            scopeAll: I18n.tr("All playlists", "page edit scope")
-            layouts: ["list", "compact"]
-            sorts: ["position"].concat(UiConfig.sortChoices("tracks"))
-            itemType: "track"
-            coverChoice: true
-            coverRoom: detail.wide
         }
 
         hero: DetailHero {
@@ -355,7 +334,7 @@ Item {
             sortKey: root.sortKey
             descending: root.sortDescending
             onSortRequested: key => root.sortBy(key)
-            onColumnsResized: sizes => UiConfig.setColumnSizes(sizes, "playlist", root.playlistId, null, root.editing && Router.editScope === 1)
+            onColumnsResized: sizes => UiConfig.setColumnSizes(sizes, "playlist", root.playlistId, null)
             header: Component {
                 Top {
                     view: trackList.view
@@ -364,11 +343,6 @@ Item {
                         visible: detail.beside && trackList.sortMenu
                         list: trackList
                     }
-                }
-            }
-            footer: Component {
-                Item {
-                    height: detail.tail
                 }
             }
         }
@@ -381,6 +355,16 @@ Item {
             visible: active
             sourceComponent: reorderView
         }
+    }
+
+    PageEditor {
+        shown: root.editing
+        kind: "playlist"
+        itemId: root.playlistId
+        type: "tracks"
+        layouts: ["list", "compact"]
+        coverChoice: true
+        coverRoom: detail.wide
     }
 
     Component {
