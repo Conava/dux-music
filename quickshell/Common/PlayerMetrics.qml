@@ -173,7 +173,8 @@ Singleton {
     readonly property real expandedArtMaxSmall: 200
     readonly property real expandedArtMax: 480
     readonly property real columnNumberWidth: Theme.iconButtonSize
-    readonly property real columnTimeWidth: Theme.buttonMinWidth + Theme.spacingXL
+    // a row's length slot outside the columns: wide enough for an hour-long track, so the rows' ends line up
+    readonly property real columnTimeWidth: Math.ceil(longestLength.advanceWidth) + Theme.spacingS
     readonly property real columnLibraryWidth: 140
     // the most of a narrow row's title line the sort value takes
     readonly property real sortValueShare: 0.4
@@ -352,4 +353,10 @@ Singleton {
     readonly property real welcomeRingStartScale: 0.8
     readonly property real welcomeRingAlpha: 0.7
     readonly property real welcomeRingWidth: 2
+
+    TextMetrics {
+        id: longestLength
+        font.pixelSize: Theme.fontSizeSmall
+        text: "0:00:00"
+    }
 }
