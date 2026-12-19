@@ -25,8 +25,6 @@ Column {
             "id": shelf.options.source ?? ""
         })
     readonly property var savedView: source.type === "view" ? UiConfig.effective.savedViews.find(v => v.id === source.id) ?? null : null
-    // fixed per shelf so the row doesn't reshuffle on every change
-    property var randomOrder: []
     // a recommendation or service shelf: [{type, item}] of its feed, mixed kinds, filled once the library answers
     property var feedItems: []
     property bool feedLoaded: false
@@ -89,12 +87,8 @@ Column {
             return PlayerService.recentTracks.map(t => PlayerService.track(t)).filter(t => PlayerService.enabledLibrary(t.library));
         case "mostPlayed":
             return PlayerService.mostPlayed();
-        case "recentlyPlayed":
-            return PlayerService.recentAlbums.map(a => PlayerService.album(a.id) ?? a).filter(a => PlayerService.enabledLibrary(a.library));
         case "recentlyAdded":
             return PlayerService.visibleAlbums().sort((a, b) => b.added - a.added);
-        case "randomAlbums":
-            return randomOrder.map(id => PlayerService.album(id)).filter(a => a && PlayerService.enabledLibrary(a.library));
         case "favoriteAlbums":
             return PlayerService.visibleAlbums().filter(a => a.favorite);
         case "playlists":
@@ -106,13 +100,6 @@ Column {
             }
         case "playlist":
             return PlayerService.playlistTracks(source.id);
-        case "genre":
-            return PlayerService.query("albums", {
-                "sort": "title",
-                "filters": {
-                    "genre": source.id
-                }
-            });
         case "library":
             return PlayerService.query("albums", {
                 "sort": "title",
@@ -390,7 +377,6 @@ Column {
         case "subscriptions":
             return ["artists", "subscribed"];
         case "playlist":
-        case "genre":
         case "library":
         case "view":
             return [source.type, source.id];
@@ -405,7 +391,6 @@ Column {
                 "type": "favorites"
             };
         case "playlist":
-        case "genre":
         case "library":
         case "view":
             return {
@@ -473,16 +458,6 @@ Column {
     spacing: Theme.spacingS
     readonly property bool hasContent: source.type === "continue" || items.length > 0 || waiting
     visible: hasContent
-    // albums arrive after the window opens and with every scan; new ones go in at random places, the rest keep theirs
-    readonly property int albumsRevision: source.type === "randomAlbums" ? CatalogService.albumsRevision : 0
-    onAlbumsRevisionChanged: {
-        const known = new Set(randomOrder);
-        const order = randomOrder.filter(id => CatalogService.album(id));
-        for (const a of CatalogService.albums)
-            if (!known.has(a.id))
-                order.splice(Math.floor(Math.random() * (order.length + 1)), 0, a.id);
-        randomOrder = order;
-    }
 
     // the header and tiles bleed into the page padding so their labels and art line up with the page title
     ShelfHeader {

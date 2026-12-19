@@ -140,7 +140,7 @@ Item {
                 "iconFilled": !pinned
             });
         case "addToHome":
-            if (kind !== "playlist" && kind !== "genre")
+            if (kind !== "playlist")
                 return null;
             return entry(id, plain.text, plain.icon, onHome ? I18n.tr("Already on home", "an item that is already a home shelf") : "");
         case "rename":

@@ -6,8 +6,8 @@ import qs.Services
 import qs.DCommon.Widgets
 import qs.Widgets
 
-// Home: the user's shelves, the large search field among them. Edit page turns them into a list to reorder,
-// hide, remove and set each shelf's layout and size.
+// Home: the user's shelves, the large search field among them. Edit mode frames each shelf with a bar to drag it,
+// change what it is, set its layout and size, hide or remove it, and ends with a tile that adds one.
 Item {
     id: root
 
@@ -86,6 +86,46 @@ Item {
         Router.offerUndo(I18n.tr("Removed \"%1\" from home", "toast after removing a home shelf").arg(name), () => UiConfig.setSurface("home", before));
     }
 
+    // the shelf being dragged and how far it has moved, scrolling included
+    property int dragIndex: -1
+    property real dragTranslation: 0
+    property real dragSceneY: 0
+    property real dragStartContent: 0
+    readonly property real dragDy: dragIndex < 0 ? 0 : dragTranslation + flick.contentY - dragStartContent
+
+    function moveShelf(from, to) {
+        if (to < 0 || to >= shelves.length || to === from)
+            return;
+        const next = shelves.slice();
+        next.splice(to, 0, next.splice(from, 1)[0]);
+        setShelves(next);
+    }
+
+    function dragMove(index, translation, sceneY) {
+        if (dragIndex !== index) {
+            dragIndex = index;
+            dragStartContent = flick.contentY;
+        }
+        dragTranslation = translation;
+        dragSceneY = sceneY;
+    }
+
+    // the shelf goes where its middle now is among the others' middles
+    function dragEnd(index) {
+        if (dragIndex !== index)
+            return;
+        const me = shelfFrames.itemAt(index);
+        const middle = me.y + me.height / 2 + dragDy;
+        let to = 0;
+        for (let i = 0; i < shelves.length; i++) {
+            const other = shelfFrames.itemAt(i);
+            if (i !== index && other && other.y + other.height / 2 < middle)
+                to++;
+        }
+        dragIndex = -1;
+        moveShelf(index, to);
+    }
+
     PageHeader {
         id: header
         anchors.top: parent.top
@@ -131,81 +171,123 @@ Item {
             spacing: PlayerMetrics.shelfSpacing
 
             Repeater {
-                model: root.editing ? [] : root.shown
+                id: shelfFrames
+                model: root.editing ? root.shelves : root.shown
 
-                Loader {
-                    id: shelfLoader
+                ShelfEditFrame {
+                    id: cell
                     required property var modelData
-                    // untyped: the three shelf components share hasContent, not a type
-                    readonly property var shelfItem: item
-                    readonly property bool unserved: root.unserved(modelData)
+                    required property int index
+                    readonly property string sourceLabel: modelData.type === "serviceShelf" ? root.serviceName(modelData) : UiConfig.shelfSourceLabel(modelData.type)
                     width: parent?.width ?? 0
-                    // an empty shelf takes no spacing; the setup card shows before any library exists
-                    visible: {
-                        // a bar at the top has Search as an entry, so no field here
-                        if (modelData.type === "search")
-                            return !Router.headerSearchField && !(UiConfig.navStyle === "bar" && UiConfig.navBarPosition === "top");
-                        if (unserved)
-                            return modelData.id === root.cardShelf;
-                        return root.hasLibraries && (shelfItem?.hasContent ?? false);
+                    visible: root.editing || shelfLoader.wanted
+                    editing: root.editing
+                    known: UiConfig.isKnown(modelData.type)
+                    title: UiConfig.shelfTitle(modelData)
+                    subtitle: {
+                        const source = sourceLabel !== title ? sourceLabel : "";
+                        if (!root.hasOptions(modelData))
+                            return source;
+                        return Phrases.joinAll([source, root.hasLayout(modelData) ? UiConfig.optionLabel(modelData.options.layout) : "", UiConfig.shelfHasSize(modelData) ? UiConfig.optionLabel(modelData.options.size) : ""]);
                     }
-                    sourceComponent: {
-                        if (unserved)
-                            return modelData.id === root.cardShelf ? setupCard : null;
-                        switch (modelData.type) {
-                        case "search":
-                            return searchBox;
-                        case "speedDial":
-                            return speedDial;
-                        case "genreChips":
-                            return genreChips;
-                        case "statistics":
-                            return statistics;
+                    hidden: modelData.hidden
+                    hasStyle: root.hasOptions(modelData)
+                    bodyHeight: shelfLoader.wanted ? shelfLoader.height : 0
+                    dragOffset: root.dragIndex === index ? root.dragDy : 0
+                    onTypeRequested: {
+                        typeSheet.index = index;
+                        typeSheet.opened = true;
+                    }
+                    onStyleRequested: optionsDialog.show(index)
+                    onHideToggled: hidden => root.patchShelf(index, {
+                            "hidden": hidden
+                        })
+                    onRemoveRequested: root.removeShelf(index)
+                    onDragMoved: (translation, sceneY) => root.dragMove(index, translation, sceneY)
+                    onDragEnded: root.dragEnd(index)
+                    onStepRequested: delta => root.moveShelf(index, index + delta)
+
+                    Loader {
+                        id: shelfLoader
+                        // untyped: the three shelf components share hasContent, not a type
+                        readonly property var shelfItem: item
+                        readonly property var modelData: cell.modelData
+                        readonly property bool unserved: root.unserved(modelData)
+                        width: parent?.width ?? 0
+                        active: !(root.editing && modelData.hidden)
+                        // an empty shelf takes no spacing; the setup card shows before any library exists. Kept apart from
+                        // `visible`, which a hidden frame would pin to false.
+                        readonly property bool wanted: {
+                            if (root.editing)
+                                return cell.known && !modelData.hidden;
+                            // a bar at the top has Search as an entry, so no field here
+                            if (modelData.type === "search")
+                                return !Router.headerSearchField && !(UiConfig.navStyle === "bar" && UiConfig.navBarPosition === "top");
+                            if (unserved)
+                                return modelData.id === root.cardShelf;
+                            return root.hasLibraries && (shelfItem?.hasContent ?? false);
                         }
-                        return shelf;
-                    }
-
-                    Component {
-                        id: searchBox
-                        SearchBox {}
-                    }
-
-                    Component {
-                        id: setupCard
-                        ServiceSetupCard {
-                            sessionKind: root.sessionKind
-                            onRemoveRequested: root.removeUnserved()
+                        visible: wanted
+                        sourceComponent: {
+                            if (!cell.known)
+                                return null;
+                            if (unserved)
+                                return modelData.id === root.cardShelf ? setupCard : null;
+                            switch (modelData.type) {
+                            case "search":
+                                return searchBox;
+                            case "speedDial":
+                                return speedDial;
+                            case "genreChips":
+                                return genreChips;
+                            case "statistics":
+                                return statistics;
+                            }
+                            return shelf;
                         }
-                    }
 
-                    Component {
-                        id: speedDial
-                        SpeedDialShelf {
-                            shelf: shelfLoader.modelData
-                            title: UiConfig.shelfTitle(shelfLoader.modelData)
+                        Component {
+                            id: searchBox
+                            SearchBox {}
                         }
-                    }
 
-                    Component {
-                        id: genreChips
-                        GenreChipsShelf {
-                            title: UiConfig.shelfTitle(shelfLoader.modelData)
+                        Component {
+                            id: setupCard
+                            ServiceSetupCard {
+                                sessionKind: root.sessionKind
+                                onRemoveRequested: root.removeUnserved()
+                            }
                         }
-                    }
 
-                    Component {
-                        id: statistics
-                        StatisticsShelf {
-                            title: UiConfig.shelfTitle(shelfLoader.modelData)
-                            pageShown: root.onScreen
+                        Component {
+                            id: speedDial
+                            SpeedDialShelf {
+                                shelf: shelfLoader.modelData
+                                title: UiConfig.shelfTitle(shelfLoader.modelData)
+                            }
                         }
-                    }
 
-                    Component {
-                        id: shelf
-                        Shelf {
-                            shelf: shelfLoader.modelData
-                            title: UiConfig.shelfTitle(shelfLoader.modelData)
+                        Component {
+                            id: genreChips
+                            GenreChipsShelf {
+                                title: UiConfig.shelfTitle(shelfLoader.modelData)
+                            }
+                        }
+
+                        Component {
+                            id: statistics
+                            StatisticsShelf {
+                                title: UiConfig.shelfTitle(shelfLoader.modelData)
+                                pageShown: root.onScreen
+                            }
+                        }
+
+                        Component {
+                            id: shelf
+                            Shelf {
+                                shelf: shelfLoader.modelData
+                                title: UiConfig.shelfTitle(shelfLoader.modelData)
+                            }
                         }
                     }
                 }
@@ -226,57 +308,67 @@ Item {
             StyledText {
                 width: parent.width
                 visible: !root.editing && root.hasLibraries && !root.shown.some(s => s.type !== "search" && !root.drawsNothing(s))
-                text: I18n.tr("Home is empty. Use Edit page to add shelves.", "home empty state")
+                text: I18n.tr("Home is empty. Use the pen button to add shelves.", "home empty state")
                 font.pixelSize: Theme.fontSizeMedium
                 color: Theme.surfaceVariantText
             }
 
-            DReorderList {
-                id: reorder
-                width: parent.width
+            Rectangle {
                 visible: root.editing
-                flickable: flick
-                model: root.editing ? root.shelves : []
-                onReordered: indices => root.setShelves(indices.map(i => root.shelves[i]))
+                width: parent.width
+                height: Theme.buttonHeightM
+                radius: height / 2
+                color: addTileArea.containsMouse ? Theme.surfaceContainerLow : "transparent"
+                border.width: Theme.layerOutlineWidth
+                border.color: Theme.primary
+                Accessible.role: Accessible.Button
+                Accessible.name: addText.text
 
-                delegate: DInstanceRow {
-                    required property var modelData
-                    readonly property bool known: UiConfig.isKnown(modelData.type)
-                    readonly property string name: UiConfig.shelfTitle(modelData)
-                    readonly property string sourceLabel: modelData.type === "serviceShelf" ? root.serviceName(modelData) : UiConfig.shelfSourceLabel(modelData.type)
+                Row {
+                    anchors.centerIn: parent
+                    spacing: Theme.spacingS
 
-                    view: reorder
-                    iconName: UiConfig.shelfIcon(modelData)
-                    surfaceColor: Theme.chipSurface
-                    title: known ? name : modelData.type
-                    subtitle: {
-                        if (!known)
-                            return I18n.tr("Not available in this version", "editor row of an element saved by a newer version");
-                        const source = sourceLabel !== name ? sourceLabel : "";
-                        if (!root.hasOptions(modelData))
-                            return source;
-                        return Phrases.joinAll([source, root.hasLayout(modelData) ? UiConfig.optionLabel(modelData.options.layout) : "", UiConfig.shelfHasSize(modelData) ? UiConfig.optionLabel(modelData.options.size) : ""]);
+                    DIcon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: "add"
+                        size: Theme.iconSize
+                        color: Theme.primary
                     }
-                    hidden: modelData.hidden
-                    dimmed: hidden || !known
-                    hideable: known
-                    hasOptions: root.hasOptions(modelData)
-                    onOptionsRequested: optionsDialog.show(index)
-                    onHiddenToggled: hidden => root.patchShelf(index, {
-                            "hidden": hidden
-                        })
-                    onRemoveRequested: root.removeShelf(index)
+
+                    StyledText {
+                        id: addText
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: I18n.tr("Add shelf", "home edit action")
+                        font.pixelSize: Theme.fontSizeMedium
+                        color: Theme.primary
+                    }
+                }
+
+                MouseArea {
+                    id: addTileArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: addSheet.opened = true
                 }
             }
+        }
+    }
 
-            DButton {
-                visible: root.editing
-                text: I18n.tr("Add shelf", "home edit action")
-                iconName: "add"
-                backgroundColor: Theme.secondaryContainer
-                textColor: Theme.onSecondaryContainer
-                onClicked: addSheet.opened = true
-            }
+    // scrolls while a shelf is dragged near the top or bottom of the page
+    Timer {
+        interval: 16
+        repeat: true
+        running: root.dragIndex >= 0
+        onTriggered: {
+            const y = flick.mapFromGlobal(0, 0).y;
+            const edge = Theme.spacingXL * 2;
+            const inside = root.dragSceneY + y;
+            const step = Theme.spacingM;
+            if (inside < edge)
+                flick.contentY = Math.max(0, flick.contentY - step);
+            else if (inside > flick.height - edge)
+                flick.contentY = Math.min(Math.max(0, flick.contentHeight - flick.height), flick.contentY + step);
         }
     }
 
@@ -284,6 +376,13 @@ Item {
         id: addSheet
         shelves: root.shelves
         onAdd: shelf => root.setShelves(root.shelves.concat([shelf]))
+    }
+
+    AddShelfSheet {
+        id: typeSheet
+        property int index: -1
+        shelves: root.shelves
+        onAdd: shelf => root.setShelves(root.shelves.map((s, i) => i === index ? shelf : s))
     }
 
     WindowDialog {
