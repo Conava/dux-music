@@ -370,7 +370,7 @@ Item {
                                         readonly property var entry: root.model[index] ?? ({})
 
                                         width: items.width
-                                        height: entry.divider ? Style.spacingS * 2 + Style.dividerWidth : entry.slider ? sliderLoader.implicitHeight : (entry.description ?? "") !== "" ? Style.listItemTwoLineHeight : Style.menuItemHeight
+                                        height: entry.divider ? Style.spacingS * 2 + Style.dividerWidth : entry.slider ? sliderLoader.implicitHeight : (entry.description ?? "") !== "" ? Math.max(Style.menuItemHeight, content.implicitHeight + Style.spacingS * 2) : Style.menuItemHeight
 
                                         Rectangle {
                                             visible: row.entry.divider === true
@@ -532,11 +532,12 @@ Item {
                                             Accessible.checked: row.entry.checked === true || row.entry.active === true
                                             onHoveredChanged: {
                                                 if (hovered)
-                                                    root.highlightIndex = row.index;
+                                                    root.highlightIndex = enabled ? row.index : -1;
                                             }
                                             onClicked: root.trigger(row.index)
 
                                             StateLayer {
+                                                visible: action.enabled
                                                 control: action
                                                 stateColor: Style.onSurface
                                             }
