@@ -16,10 +16,6 @@ Item {
     // one frame at 60 Hz
     readonly property int autoScrollInterval: 16
     readonly property var items: PlayerService.queue
-    // where the queue plays from, a link while the header shows
-    readonly property string sourceLabel: PlayerService.playContext?.type ? UiConfig.contextLabel(PlayerService.playContext) : ""
-    // an ad hoc queue (CLI, Open with) has no page to open
-    readonly property bool sourceLinked: PlayerService.playContext?.type !== "adhoc"
     readonly property int upNext: Math.max(0, items.length - 1 - PlayerService.queueIndex)
     readonly property bool headerShown: !selecting
     // the full view's tabs, loaded at the start of the heading row in place of the title
@@ -286,51 +282,6 @@ Item {
 
                 // the actions share this row with the tabs, else the count line's
                 readonly property bool actionsInTitleRow: !root.headerShown || root.hasLeading
-            }
-
-            Column {
-                width: parent.width
-                visible: root.headerShown && root.sourceLabel !== ""
-
-                StyledText {
-                    width: parent.width
-                    text: I18n.tr("Playing from", "now playing: label before where the queue came from")
-                    font.pixelSize: Theme.fontSizeSmall
-                    color: Theme.surfaceVariantText
-                    elide: Text.ElideRight
-                    horizontalAlignment: Text.AlignLeft
-                }
-
-                LinkText {
-                    width: parent.width
-                    text: root.sourceLabel
-                    Accessible.name: I18n.tr("Playing from", "now playing: label before where the queue came from") + " " + text
-                    onActivated: Router.openContext(PlayerService.playContext)
-                    linked: root.sourceLinked
-                    color: Theme.surfaceText
-                    font.pixelSize: Theme.fontSizeMedium
-                    font.weight: Theme.fontWeightMedium
-                    horizontalAlignment: Text.AlignLeft
-                }
-            }
-
-            // the switch keeps its own inset; reaching out by it lines its label up with the header text
-            Item {
-                width: parent.width
-                visible: root.headerShown && PlayerService.continueKnown
-                height: continueSwitch.height
-
-                DToggle {
-                    id: continueSwitch
-                    objectName: "continueSwitch"
-                    anchors.left: parent.left
-                    anchors.leftMargin: -Theme.spacingM
-                    anchors.right: parent.right
-                    text: I18n.tr("Continue playing", "queue end button that keeps filling the queue")
-                    checked: PlayerService.continuing
-                    enabled: root.items.length > 0
-                    onToggled: value => PlayerService.setContinuing(value)
-                }
             }
 
             Item {

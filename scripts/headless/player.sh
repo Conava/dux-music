@@ -362,17 +362,9 @@ holds "label: the play button has a width" "$([ -n "$paused" ] && [ "$paused" -g
 expect "label: width is the same playing and paused" "$playing" "$paused"
 ui resetSurface bar
 
-# 4. Queue header: the switch turns continuing on and off, Clear empties the queue but the current track
-rpc queue.continue '{"mode":"off"}' >/dev/null
+# 4. Queue header: Clear empties the queue but the current track
 openpane queue
 cap queue-header
-expect "queue: continuing starts off" "$(status continuing)" False
-clickrect continueSwitch
-settle 1
-expect "queue: the switch turns continuing on" "$(status continuing)" True
-clickrect continueSwitch
-settle 1
-expect "queue: the switch turns it off again" "$(status continuing)" False
 holds "queue: the header shows Clear" "$([ -n "$(rectw queueClear)" ] && echo 1)" "queueClear"
 # order: the current index and the queue's track ids
 order() { rpc queue.list '{}' | python3 -I -c 'import json, sys; r = json.load(sys.stdin)["result"]; print(r["index"], [i["track"]["id"] for i in r["items"]])'; }

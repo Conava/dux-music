@@ -24,7 +24,7 @@ Singleton {
                 "bands": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
             },
             // "off" | "random" | "similar"
-            "autoContinue": "off",
+            "autoContinue": "similar",
             "crossfade": {
                 "enabled": false,
                 "seconds": 5
@@ -602,7 +602,7 @@ Singleton {
             "keepRunning": s.keepPlayingOnClose !== false,
             "speed": s.speed ?? 1,
             "equalizer": s.equalizer ?? settings.equalizer,
-            "autoContinue": s.autoContinue ?? "off",
+            "autoContinue": s.autoContinue ?? "similar",
             "crossfade": s.crossfade ?? settings.crossfade,
             "discordPresence": s.discordPresence === true,
             "discordDetails": s.discordDetails ?? settings.discordDetails,

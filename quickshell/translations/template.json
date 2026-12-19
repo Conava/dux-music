@@ -1764,6 +1764,13 @@
     "comment": ""
   },
   {
+    "term": "Close settings",
+    "translation": "",
+    "context": "tooltip of the back button leaving inline settings",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Collection tiles",
     "translation": "",
     "context": "page options: Favorites, Most played, History and Downloads as tiles above the playlists",
@@ -1879,13 +1886,6 @@
     "term": "Continue listening",
     "translation": "",
     "context": "home shelf with the last queue",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Continue playing",
-    "translation": "",
-    "context": "queue end button that keeps filling the queue",
     "reference": "",
     "comment": ""
   },
@@ -2075,13 +2075,6 @@
     "term": "Couldn't connect to this server",
     "translation": "",
     "context": "why a server connection test failed",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Couldn't continue the queue",
-    "translation": "",
-    "context": "toast when the daemon refuses to keep filling the queue",
     "reference": "",
     "comment": ""
   },
@@ -2586,13 +2579,6 @@
     "term": "Couldn't switch the playback device",
     "translation": "",
     "context": "toast when switching the playback device fails",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Couldn't turn off Continue playing",
-    "translation": "",
-    "context": "toast when the daemon refuses to stop filling the queue",
     "reference": "",
     "comment": ""
   },

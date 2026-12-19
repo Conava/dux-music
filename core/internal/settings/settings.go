@@ -130,7 +130,7 @@ func Defaults() Settings {
 		Speed:              1,
 		Equalizer:          Equalizer{Preset: "flat"},
 		Crossfade:          Crossfade{Seconds: 5},
-		AutoContinue:       player.ContinueOff,
+		AutoContinue:       player.ContinueSimilar,
 		MpvIdleExit:        defaultMpvIdleExit,
 		ArtistInfoOnline:   true,
 		ShowTrayIcon:       true,

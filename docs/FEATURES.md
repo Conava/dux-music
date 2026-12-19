@@ -47,8 +47,8 @@ The full list of what Dux Music does. The [README](../README.md) has the short v
 
 - Gapless playback, crossfade, volume normalization, skipping leading and trailing silence, an equalizer and several outputs at once.
 - Stop after a chosen queue entry. Shuffle mixes the tracks of a list of tracks (a playlist, favorites, the tracks page, history, one album on its own, Shuffle all) and orders the albums of a list of albums (an Albums list or shelf, a genre's or library's albums) while each album stays in track order. It holds for the shuffle buttons, the shuffle switch on a running queue, a restored queue and `dmusic shuffle`. An artist's page shuffles tracks.
-- When the queue ends it stops or continues with random or similar tracks, 5 tracks at a time. Similar picks by the artists, genres and playlists of the whole session and the server's similar tracks.
-- The queue header shows Playing from and the Continue playing switch, which uses the random or similar mode from Settings (similar when that is off). Switching it off stops continuing for the current queue only (IPC `queue.continue` with mode `off`). Clear in the queue header offers Undo.
+- When the queue ends it continues with similar tracks by default, or random ones, or stops (Settings, Playback). 5 tracks at a time. Similar picks by the artists, genres and playlists of the whole session and the server's similar tracks.
+- Clear in the queue header offers Undo.
 - The queue marks tracks you added and tracks it added by itself. Play next lines tracks up in the order you add them.
 - Save the queue as a new local playlist from the queue menu (Add to playlist…), or with `dmusic queue save <name>`.
 - Local playlists mix tracks from any library, next to the servers' own playlists. Add a track to several at once and see which ones hold it.

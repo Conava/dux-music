@@ -52,9 +52,6 @@ Singleton {
     property bool shuffle: false
     // "off" | "all" | "one"
     property string repeat: "off"
-    // the queue refills itself with similar songs at its end; continueKnown: the daemon reports it at all
-    property bool continuing: false
-    property bool continueKnown: false
     // the queue played out to its end and nothing plays; the queue keeps its origin
     property bool ended: false
     // no queue was ever loaded, so an empty queue is a new install's and not an emptied one
@@ -345,16 +342,6 @@ Singleton {
         DaemonBridge.request("player.repeat", {
             "mode": mode
         }, I18n.tr("Couldn't change repeat", "toast when the repeat command fails"), null, () => root._refreshStatus());
-    }
-
-    // endless continue for the queue playing now, in the mode Settings chose for new queues (similar when that is off)
-    function setContinuing(on) {
-        const before = continuing;
-        const chosen = SettingsService.settings.autoContinue;
-        continuing = on;
-        DaemonBridge.request("queue.continue", {
-            "mode": on ? (chosen === "random" ? "random" : "similar") : "off"
-        }, on ? I18n.tr("Couldn't continue the queue", "toast when the daemon refuses to keep filling the queue") : I18n.tr("Couldn't turn off Continue playing", "toast when the daemon refuses to stop filling the queue"), null, () => root.continuing = before);
     }
 
     function cycleRepeat() {
@@ -949,7 +936,6 @@ Singleton {
         repeat = s.repeat ?? "off";
         ended = s.ended === true;
         fresh = s.fresh === true;
-        _applyContinuing(s);
         if (s.systemVolume !== undefined)
             SettingsService.systemVolume = s.systemVolume === true;
         if (s.canCrossfade !== undefined)
@@ -1019,14 +1005,6 @@ Singleton {
         if (q.shuffle !== undefined)
             shuffle = _shuffleOn(q.shuffle);
         repeat = q.repeat ?? repeat;
-        _applyContinuing(q);
-    }
-
-    function _applyContinuing(e) {
-        if (e.continuing === undefined)
-            return;
-        continueKnown = true;
-        continuing = e.continuing === true;
     }
 
     function _lyricsMessage(state) {
