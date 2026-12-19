@@ -72,6 +72,7 @@ dmusic volume +5
 dmusic shuffle favorites
 dmusic sleep 30           # stop in 30 minutes
 dmusic quit               # stop playback and the player
+dmusic restart            # restart after an update; the window and playback carry on
 ```
 
 That makes compositor keybinds one line each, in Hyprland for example:

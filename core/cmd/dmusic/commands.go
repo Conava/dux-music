@@ -14,7 +14,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/playlists"
 )
@@ -508,18 +507,9 @@ var quitCmd = &cobra.Command{
 	Short: "Stop the daemon and playback",
 	Args:  cobra.NoArgs,
 	RunE: func(_ *cobra.Command, _ []string) error {
-		if err := call(false, "daemon.quit", nil, nil); err != nil {
+		if err := quitDaemon(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
-			return nil
 		}
-		// The daemon replies before it shuts down; wait for its socket to go,
-		// so a window started right after can't attach to the old one.
-		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
-			if _, err := ipc.FindRunningSocket(); err != nil {
-				return nil
-			}
-		}
-		fmt.Fprintln(os.Stderr, "the daemon is still shutting down")
 		return nil
 	},
 }

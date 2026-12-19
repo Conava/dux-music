@@ -45,6 +45,7 @@ type Launcher struct {
 	mu       sync.Mutex
 	proc     *os.Process
 	starting bool // a Start is between its check and having a process
+	dir      string
 }
 
 func New(cfg Config) *Launcher { return &Launcher{cfg: cfg} }
@@ -53,6 +54,13 @@ func (l *Launcher) Running() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.proc != nil
+}
+
+// Dir is the tree the last UI ran from when it wasn't the embedded one.
+func (l *Launcher) Dir() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.dir
 }
 
 // ResolveDir picks the UI tree: an explicit dir, then DMUSIC_SHELL_DIR, then
@@ -127,6 +135,10 @@ func (l *Launcher) Start(dir string) (bool, error) {
 	}
 	l.mu.Lock()
 	l.proc = cmd.Process
+	l.dir = ""
+	if !embedded {
+		l.dir = dir
+	}
 	l.mu.Unlock()
 	log.Infof("UI started (pid=%d, dir=%s)", cmd.Process.Pid, dir)
 	go func() {
@@ -235,9 +247,13 @@ func (l *Launcher) Stop() {
 		time.Sleep(10 * time.Millisecond)
 	}
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	if l.proc != nil {
 		_ = l.proc.Signal(syscall.SIGTERM)
+	}
+	l.mu.Unlock()
+	// A daemon started right after must not meet this UI still writing its settings.
+	for deadline := time.Now().Add(waitDelay); l.Running() && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
