@@ -78,13 +78,23 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function idleFrame() {
             idleCount++;
         }
+        // the open settings: inline in the main window, else the settings window's
+        function settingsView() {
+            return windowLoader.item?.inlineSettings ?? settingsLoader.item?.view ?? null;
+        }
+        // "settings" is the main window while the settings show inline there
         function windowOf(name) {
-            return name === "settings" ? settingsLoader.item?.contentItem?.Window.window ?? null : window();
+            return name === "settings" ? settingsView()?.Window.window ?? null : window();
+        }
+        // the settings window when it is apart from the main window
+        function ownSettingsWindow() {
+            const settings = windowOf("settings");
+            return settings !== window() ? settings : null;
         }
         // the main window, the settings window and the open menus' popups
         function roots() {
             const out = [window().contentItem];
-            const settings = windowOf("settings");
+            const settings = ownSettingsWindow();
             if (settings?.visible)
                 out.push(settings.contentItem);
             for (const menu of allMenus()) {
@@ -105,7 +115,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
                     walk(child);
             };
             walk(window().contentItem);
-            walk(windowOf("settings")?.contentItem);
+            walk(ownSettingsWindow()?.contentItem);
             return out;
         }
         // a menu built on its first open takes the focus as it opens
@@ -662,7 +672,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 }
                 return null;
             };
-            find(settingsLoader.item?.contentItem).optionsId = id;
+            find(frameProbe.windowOf("settings")?.contentItem).optionsId = id;
         }
         // every row that shows: in a group, and rounded by where it sits on screen. One line per fault.
         function cornerFaults(): string {
@@ -685,7 +695,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
                     walk(child);
             };
             // from the window's root item: dialogs move there, next to the content item
-            walk(settingsLoader.item?.contentItem?.Window.window?.contentItem);
+            walk(frameProbe.windowOf("settings")?.contentItem);
             return faults.join("\n");
         }
         // one line per home shelf: type, shown or hidden, item count and the item ids
@@ -1442,7 +1452,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
             let root = main;
             let hit = frameProbe.firstIn(main, wanted);
             if (!hit) {
-                root = settingsLoader.item?.contentItem?.Window.window?.contentItem;
+                root = frameProbe.windowOf("settings")?.contentItem;
                 hit = root ? frameProbe.firstIn(root, wanted) : null;
             }
             if (!hit)
@@ -1583,7 +1593,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         // whether the settings window's switch labelled `label` is on: 1, 0, or -1 when none shows
         function toggleOn(label: string): int {
-            const row = frameProbe.firstIn(settingsLoader.item?.contentItem?.Window.window?.contentItem, i => i.visible && i.text === label && i.checked !== undefined);
+            const row = frameProbe.firstIn(frameProbe.windowOf("settings")?.contentItem, i => i.visible && i.text === label && i.checked !== undefined);
             return row ? (row.checked ? 1 : 0) : -1;
         }
         function customize(surface: string): void {
@@ -1594,7 +1604,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         // the open settings sub-page's title in the header, "" on a page's main view
         function settingsSub(): string {
-            return settingsLoader.item?.subTitle ?? "";
+            return frameProbe.settingsView()?.subTitle ?? "";
         }
         // "X Y": the centre of the nth visible item of the settings window labelled `label`, in window coordinates
         function settingsPoint(label: string, n: int): string {
@@ -1607,7 +1617,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 for (const child of item.children)
                     walk(child);
             };
-            const root = settingsLoader.item?.contentItem?.Window.window?.contentItem;
+            const root = frameProbe.windowOf("settings")?.contentItem;
             walk(root);
             const hit = hits[n];
             const p = hit ? hit.mapToItem(root, hit.width / 2, hit.height / 2) : null;
@@ -1615,7 +1625,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         // the settings window's focused item: the accessible name of it or the nearest item around it that has one
         function settingsFocus(): string {
-            for (let item = settingsLoader.item?.focusedItem ?? null; item; item = item.parent) {
+            for (let item = frameProbe.settingsView()?.focusedItem ?? null; item; item = item.parent) {
                 if (item.Accessible.name)
                     return item.Accessible.name;
             }
@@ -1639,7 +1649,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 }
             };
             // from the window's root item: dialogs move there, next to the content item
-            walk(settingsLoader.item?.contentItem?.Window.window?.contentItem);
+            walk(frameProbe.windowOf("settings")?.contentItem);
             const hit = hits[n < 0 ? hits.length + n : n];
             hit?.clicked();
             return hit ? hits.length : 0;
@@ -1658,7 +1668,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 for (const child of item.children)
                     walk(child);
             };
-            walk(settingsLoader.item?.contentItem?.Window.window?.contentItem);
+            walk(frameProbe.windowOf("settings")?.contentItem);
             return n;
         }
         // clicks the row labelled `label` of an open picker sheet in the settings window; true when one was pressed
@@ -1674,7 +1684,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 for (const child of item.children)
                     walk(child);
             };
-            walk(settingsLoader.item?.contentItem?.Window.window?.contentItem);
+            walk(frameProbe.windowOf("settings")?.contentItem);
             hit?.clicked();
             return hit !== null;
         }
@@ -1691,7 +1701,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 for (const child of item.children)
                     walk(child);
             };
-            walk(settingsLoader.item?.contentItem?.Window.window?.contentItem);
+            walk(frameProbe.windowOf("settings")?.contentItem);
             const hit = hits[n < 0 ? hits.length + n : n];
             hit?.clicked();
             return hit !== undefined;
@@ -1908,7 +1918,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
         // one line "X Y W H chosen" per visible Base color swatch of the settings window, in window coordinates
         function swatches(): string {
             const out = [];
-            const root = settingsLoader.item?.contentItem?.Window.window?.contentItem;
+            const root = frameProbe.windowOf("settings")?.contentItem;
             const walk = item => {
                 if (!item || !item.visible)
                     return;
@@ -1924,23 +1934,23 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         // moves the focus into the settings window's search field
         function settingsFocusSearch(): void {
-            settingsLoader.item?.focusSearch();
+            frameProbe.settingsView()?.focusSearch();
         }
         function closeSettings(): void {
-            if (settingsLoader.item)
-                settingsLoader.item.visible = false;
+            frameProbe.settingsView()?.closeRequested();
         }
         // one line "page title" per result of the settings search
         function settingsResults(): string {
-            return (settingsLoader.item?.searchResults ?? []).map(e => e.page + " " + e.title).join("\n");
+            return (frameProbe.settingsView()?.searchResults ?? []).map(e => e.page + " " + e.title).join("\n");
         }
         // the page the settings window shows, "" while it is closed
         function settingsPage(): string {
-            return settingsLoader.item?.visible ? settingsLoader.item.currentPage : "";
+            const view = frameProbe.settingsView();
+            return view?.shown ? view.currentPage : "";
         }
         // the title of the settings row highlighted by a search result, "" when none is
         function settingsHighlight(): string {
-            const row = settingsLoader.item?.highlightedRow ?? null;
+            const row = frameProbe.settingsView()?.highlightedRow ?? null;
             return row?.highlighted ? row.title : "";
         }
         // "page title" of the first settings result in app search, "" when none shows

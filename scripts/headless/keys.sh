@@ -407,4 +407,19 @@ expect "down far into a group scrolls the page" "$(awk -v o="$(ask offset | tr -
 expect "the focused row is in view" "$(ask focusInView | tr -d '\n')" true
 shot keys-scrolled
 
+# inline settings take the keys: Space types in their search field, Escape clears it, then closes them
+dp play "$W/music" >/dev/null
+settle 1
+ui pref settingsWindow '"inline"'
+ui settings general
+settle 1.5
+s=$(state)
+key -k space
+expect "space in inline settings stays in their search field" "$(state)" "$s"
+key -k Escape
+expect "the first Escape clears the field" "$(ask settingsPage | tr -d '\n')" general
+key -k Escape
+expect "the second Escape closes inline settings" "$(ask settingsPage | tr -d '\n')" ""
+ui pref settingsWindow '"window"'
+
 [ "$failed" = 0 ]
