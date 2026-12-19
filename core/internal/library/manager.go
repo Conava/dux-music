@@ -1032,6 +1032,18 @@ func (m *Manager) StreamsDue(refs []source.Ref) {
 	}
 }
 
+// StreamFailure implements player.FailureTeller.
+func (m *Manager) StreamFailure(ref source.Ref) error {
+	src, err := m.get(ref.Library)
+	if err != nil {
+		return nil
+	}
+	if f, ok := src.(source.FailedStreams); ok {
+		return f.StreamFailure(ref.ID)
+	}
+	return nil
+}
+
 // Gated says whether a library's service can refuse streams for a while, so
 // that downloads from it are to be spaced out.
 func (m *Manager) Gated(id string) bool {

@@ -133,6 +133,12 @@ type DueTeller interface {
 	StreamsDue(refs []source.Ref)
 }
 
+// FailureTeller is optional on a Resolver: it knows why mpv couldn't open a
+// track it had resolved. It must not block.
+type FailureTeller interface {
+	StreamFailure(ref source.Ref) error
+}
+
 type Config struct {
 	Binary    string
 	Socket    string
@@ -1051,13 +1057,25 @@ func (p *Player) onEndFile(m message) {
 			}
 			break
 		}
-		msg := fmt.Sprintf("couldn't play %q: %s", p.currentTitle(), m.FileError)
-		log.Warnf("playback: %s", msg)
-		p.cfg.Publish(TopicError, map[string]string{"message": msg, "code": CodeTrackFailed})
-		if a, ok := p.cfg.Resolver.(Availability); ok {
-			if it, ok := p.queue.Current(); ok {
-				a.Failed(it.Track.Ref(), func() { _ = p.do(p.runCtx, p.recheck) })
+		why, code := m.FileError, CodeTrackFailed
+		it, cur := p.queue.Current()
+		if t, ok := p.cfg.Resolver.(FailureTeller); ok && cur {
+			if err := t.StreamFailure(it.Track.Ref()); err != nil {
+				why = err.Error()
+				// The UI words these two itself; others keep the generic skip.
+				switch {
+				case errors.Is(err, source.ErrNoConnection):
+					code = source.ErrNoConnection.Code
+				case errors.Is(err, source.ErrTimedOut):
+					code = source.ErrTimedOut.Code
+				}
 			}
+		}
+		msg := fmt.Sprintf("couldn't play %q: %s", p.currentTitle(), why)
+		log.Warnf("playback: %s", msg)
+		p.cfg.Publish(TopicError, map[string]string{"message": msg, "code": code})
+		if a, ok := p.cfg.Resolver.(Availability); ok && cur {
+			a.Failed(it.Track.Ref(), func() { _ = p.do(p.runCtx, p.recheck) })
 		}
 	case "eof":
 		if p.xf != nil && p.xf.in != nil {

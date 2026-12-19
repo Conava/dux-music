@@ -593,6 +593,13 @@ type DueStreams interface {
 	StreamsDue(ids []string)
 }
 
+// FailedStreams is a source that knows why a stream it handed out broke.
+type FailedStreams interface {
+	// StreamFailure is why the track's last stream broke, nil if it didn't. It
+	// must not block.
+	StreamFailure(id string) error
+}
+
 // CatalogResult is a search over an online catalog, not the saved library.
 type CatalogResult struct {
 	Artists   []Artist   `json:"artists"`

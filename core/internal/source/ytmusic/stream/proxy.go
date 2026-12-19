@@ -11,6 +11,7 @@ import (
 	stdlog "log"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -47,7 +48,9 @@ type Proxy struct {
 	token  string
 	closed bool
 	// due are the videos that play now or very soon.
-	due    []string
+	due []string
+	// failed is why the last request of a video broke, until one works.
+	failed map[string]error
 	wg     sync.WaitGroup
 	cancel context.CancelFunc
 }
@@ -83,6 +86,30 @@ const (
 	forPlayer   = "player"
 	forDownload = "download"
 )
+
+// maxFailures bounds the videos whose failure is remembered.
+const maxFailures = 64
+
+// note remembers why a video's request broke, or with nil that it worked.
+func (p *Proxy) note(videoID string, err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err == nil {
+		delete(p.failed, videoID)
+		return
+	}
+	if p.failed == nil || len(p.failed) >= maxFailures {
+		p.failed = map[string]error{}
+	}
+	p.failed[videoID] = err
+}
+
+// Failure is why the last request for a video broke, nil if it didn't.
+func (p *Proxy) Failure(videoID string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.failed[videoID]
+}
 
 // SetDue names the videos that play now or very soon.
 func (p *Proxy) SetDue(videoIDs []string) {
@@ -174,6 +201,7 @@ func (p *Proxy) handle(w http.ResponseWriter, req *http.Request) {
 	if err != nil {
 		if ctx.Err() == nil {
 			log.Warnf("youtube music: couldn't resolve the stream of %s: %v", id, err)
+			p.note(id, err)
 		}
 		http.Error(w, "couldn't resolve the stream", http.StatusBadGateway)
 		return
@@ -278,12 +306,14 @@ func parseRange(h string, size int64) (lo, hi int64, partial, ok bool) {
 
 // stream copies bytes lo to hi from upstream in chunks. A chunk that is
 // refused, because the URL expired or the network changed, or that breaks off
-// is asked for again, once without progress. After the headers are out a
-// failure aborts the connection, so the client sees a short body instead of a
-// wrong one.
+// is asked for again, once without progress. A node that can't be reached is
+// replaced by the next one the URL lists, for this and later requests. After
+// the headers are out a failure aborts the connection, so the client sees a
+// short body instead of a wrong one.
 func (p *Proxy) stream(w http.ResponseWriter, ctx context.Context, id string, prefer Prefer, whom string, f Format, lo, hi int64, status int) {
 	client := &clientWriter{w: w, rc: http.NewResponseController(w), status: status}
 	again := false
+	var dead []string
 	for pos := lo; pos <= hi; {
 		n, err := p.chunk(ctx, f, pos, min(pos+chunkSize-1, hi), client)
 		if pos += n; n > 0 {
@@ -294,6 +324,15 @@ func (p *Proxy) stream(w http.ResponseWriter, ctx context.Context, id string, pr
 		}
 		if client.gone {
 			panic(http.ErrAbortHandler)
+		}
+		if errors.Is(err, errDial) && ctx.Err() == nil {
+			if nf, from, ok := otherNode(f, dead); ok {
+				log.Infof("youtube music: media node %s can't be reached, using another: %v", from, err)
+				dead = append(dead, from)
+				p.r.rehost(id, prefer, f.URL, nf.URL)
+				f = nf
+				continue
+			}
 		}
 		var nf Format
 		retry := !again && ctx.Err() == nil && !errors.Is(err, errUpstream)
@@ -313,11 +352,13 @@ func (p *Proxy) stream(w http.ResponseWriter, ctx context.Context, id string, pr
 		default:
 			if ctx.Err() == nil {
 				log.Warnf("youtube music: the media server refused the stream of %s: %v", id, err)
+				p.note(id, err)
 			}
 			http.Error(w, "upstream refused the stream", http.StatusBadGateway)
 			return
 		}
 	}
+	p.note(id, nil)
 }
 
 // Failed chunks that aren't the connection's fault.
@@ -325,6 +366,24 @@ var (
 	errExpired  = errors.New("the media URL no longer works")
 	errUpstream = errors.New("the media server's answer doesn't fit")
 )
+
+// errDial is a request that got no answer from the media server.
+var errDial = errors.New("couldn't reach the media server")
+
+// unreachable words a failed request: the service's code, errDial, and the
+// cause without the request URL, which carries tokens.
+func unreachable(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err
+	}
+	var code error = source.ErrNoConnection
+	var nerr net.Error
+	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &nerr) && nerr.Timeout()) {
+		code = source.ErrTimedOut
+	}
+	return fmt.Errorf("%w (%w: %w)", code, errDial, err)
+}
 
 // chunk copies bytes lo to hi to the client and returns how many it got.
 func (p *Proxy) chunk(ctx context.Context, f Format, lo, hi int64, client *clientWriter) (int64, error) {
@@ -390,7 +449,7 @@ func (p *Proxy) fetch(ctx context.Context, f Format, lo, hi int64) (*http.Respon
 	resp, err := p.up.Do(req)
 	if err != nil {
 		release()
-		return nil, nil, errors.New("couldn't reach the media server")
+		return nil, nil, unreachable(err)
 	}
 	return resp, func() {
 		resp.Body.Close()

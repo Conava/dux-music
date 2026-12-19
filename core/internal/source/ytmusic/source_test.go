@@ -314,6 +314,7 @@ func (c *coreStreams) URL(_ context.Context, id string, p stream.Prefer) (string
 }
 
 func (c *coreStreams) SetDue([]string)                {}
+func (c *coreStreams) Failure(string) error           { return nil }
 func (c *coreStreams) SessionAccepted()               {}
 func (c *coreStreams) StreamsWait(bool) time.Duration { return 0 }
 func (c *coreStreams) Close() error                   { return nil }

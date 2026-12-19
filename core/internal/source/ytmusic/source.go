@@ -58,6 +58,7 @@ func checkBrowseID(id string) bool { return browseIDPattern.MatchString(id) }
 type streamer interface {
 	URL(ctx context.Context, videoID string, prefer stream.Prefer) (string, error)
 	SetDue(videoIDs []string)
+	Failure(videoID string) error
 	Close() error
 }
 
@@ -259,6 +260,9 @@ func (s *Source) StreamsWait(ageRestricted bool) time.Duration {
 
 // StreamsDue implements source.DueStreams.
 func (s *Source) StreamsDue(ids []string) { s.streams.SetDue(ids) }
+
+// StreamFailure implements source.FailedStreams.
+func (s *Source) StreamFailure(id string) error { return s.streams.Failure(id) }
 
 // Close stops the stream proxy and the lookups in progress, a yt-dlp run with
 // the session included, then flushes a held-back rotation.
