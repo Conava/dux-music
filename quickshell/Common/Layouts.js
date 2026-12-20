@@ -1385,10 +1385,6 @@ function diff(base, o) {
     return out;
 }
 
-function changedPages(eff, kind) {
-    return Object.keys(eff.lists.overrides).filter(key => overrideKind(key) === kind && Object.keys(eff.lists.overrides[key]).length > 0).length;
-}
-
 // Writing: each returns a new stored layout
 
 function base(stored) {
@@ -1531,22 +1527,6 @@ function resetAll(stored) {
     // a reset player look is Floating, not something to migrate again
     if (given.looksFormat >= looksFormat)
         out.looksFormat = looksFormat;
-    return out;
-}
-
-// drops the kind's default and every page change of that kind
-function resetKind(stored, kind) {
-    const out = base(stored);
-    if (!isObject(out.lists))
-        return out;
-    if (isObject(out.lists.defaults))
-        delete out.lists.defaults[kind];
-    if (isObject(out.lists.overrides)) {
-        for (const key of Object.keys(out.lists.overrides)) {
-            if (overrideKind(key) === kind)
-                delete out.lists.overrides[key];
-        }
-    }
     return out;
 }
 

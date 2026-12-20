@@ -535,28 +535,8 @@ Singleton {
 
     // List options: a default per page kind, and a change per page (per item for kinds with many pages)
 
-    readonly property var pageKinds: ["tracks", "albums", "artists", "playlists", "genres", "collection", "favorites", "mostPlayed", "history", "playlist", "album", "artist", "genre", "library", "search", "queue"].map(kind => ({
-                "kind": kind,
-                "label": pageKindLabel(kind),
-                "icon": pageKindIcon(kind),
-                "multi": ["playlist", "album", "artist", "genre", "library"].indexOf(kind) >= 0,
-                "route": kind === "queue" || ["playlist", "album", "artist", "genre", "library"].indexOf(kind) >= 0 ? "" : kind
-            }))
-
     function pageKindLabel(kind) {
         switch (kind) {
-        case "playlist":
-            return I18n.tr("Each playlist", "settings: pages of a kind with many instances");
-        case "album":
-            return I18n.tr("Each album page", "settings: pages of a kind with many instances");
-        case "artist":
-            return I18n.tr("Each artist page", "settings: pages of a kind with many instances");
-        case "genre":
-            return I18n.tr("Each genre page", "settings: pages of a kind with many instances");
-        case "library":
-            return I18n.tr("Each library page", "settings: pages of a kind with many instances");
-        case "search":
-            return I18n.tr("Search results", "playback context label");
         case "queue":
             return I18n.tr("Queue", "the play queue: panel, toggle");
         }
@@ -565,18 +545,6 @@ Singleton {
 
     function pageKindIcon(kind) {
         switch (kind) {
-        case "playlist":
-            return "queue_music";
-        case "album":
-            return "album";
-        case "artist":
-            return "artist";
-        case "genre":
-            return "category";
-        case "library":
-            return "library_music";
-        case "search":
-            return "search";
         case "queue":
             return "queue_music";
         }
@@ -617,10 +585,6 @@ Singleton {
         return Layouts.savedViewOptions(effective, view);
     }
 
-    function kindDefault(kind) {
-        return Layouts.kindDefault(effective, kind);
-    }
-
     function setKindDefault(kind, options) {
         SettingsData.layout = Layouts.setKindDefault(SettingsData.layout, kind, options);
     }
@@ -628,15 +592,6 @@ Singleton {
     // the kind's default only; each page keeps its own change
     function resetKindDefault(kind) {
         SettingsData.layout = Layouts.resetKindDefault(SettingsData.layout, kind);
-    }
-
-    // the kind's default and every page's change
-    function resetKind(kind) {
-        SettingsData.layout = Layouts.resetKind(SettingsData.layout, kind);
-    }
-
-    function changedPages(kind) {
-        return Layouts.changedPages(effective, kind);
     }
 
     // Saved media views
@@ -1064,12 +1019,6 @@ Singleton {
         const kept = navigation.filter(e => !(e.kind === kind && e.target === target));
         if (kept.length !== navigation.length)
             setNavigation(kept);
-    }
-
-    function renameEntry(key, label) {
-        setNavigation(navigation.map(e => e.key === key ? Object.assign({}, e, {
-                "label": label
-            }) : e));
     }
 
     // Now playing: surfaces (bar, fullBento, fullM3e, home) of zones of element instances, and the media

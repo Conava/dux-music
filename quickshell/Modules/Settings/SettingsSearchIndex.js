@@ -74,7 +74,6 @@ var entries = [
     {"page": "pages", "title": ["Cover color on pages", "pages setting: colors the page top with the cover's color"], "section": ["All pages", "settings section: options every page shares"], "text": [["Album, artist and playlist pages.", "cover color on pages setting description"]], "keywords": "page header tint gradient"},
     {"page": "pages", "title": ["Entries", "pages settings section: the navigation entries"]},
     {"page": "pages", "title": ["Add entry", "navigation settings action"]},
-    {"page": "pages", "title": ["Other pages", "settings pages section: pages without a navigation entry"]},
     {"page": "pages", "title": ["Buttons and menus", "settings pages section: the row buttons and menus per media type"], "keywords": "rows and menus quick actions context menu"},
     {"page": "pages", "title": ["Reset navigation", "navigation settings action"], "text": [["Restores the default entries, names and order.", "navigation reset description"]], "keywords": "defaults"},
     {"page": "nowplaying", "title": ["Player look", "now playing setting"], "text": [["Floating", "player look option"], ["Card", "player look option"]], "keywords": "bar bottom side panel lyrics queue pane flat background floating pill mini progress"},

@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Common/Layouts.js"), "utf8").replace(".pragma library", "");
-const L = new Function(source + "; return { typesFor, migrate, needsMigration, effective, problems, setSurface, setItem, setPageOptions, setKindDefault, resetKind, pageOptions, savedViewOptions, kindDefault, changedPages, parseImport, cleanSurface, resetAll, resetKindDefault, accepts, keepUnchanged, setNowPlaying, migrateLooks, floatingUse, floatingParts, sidePanelView, sideViews, extraTop, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, artColorMode, canAddCustom, sortTemplate, newCustomLine, setOptionsAt, withServiceShelves, withShelf, withServiceShelf, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema };")();
+const L = new Function(source + "; return { typesFor, migrate, needsMigration, effective, problems, setSurface, setItem, setPageOptions, setKindDefault, pageOptions, savedViewOptions, kindDefault, parseImport, cleanSurface, resetAll, resetKindDefault, accepts, keepUnchanged, setNowPlaying, migrateLooks, floatingUse, floatingParts, sidePanelView, sideViews, extraTop, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, artColorMode, canAddCustom, sortTemplate, newCustomLine, setOptionsAt, withServiceShelves, withShelf, withServiceShelf, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema };")();
 
 const types = (list) => list.filter(i => !i.hidden).map(i => i.type);
 const zoneTypes = (eff, id, zone) => types(eff.surfaces[id].zones[zone]);
@@ -817,10 +817,6 @@ for (const [name, run, expected] of protoCases)
     const eff = L.effective(layout);
     assert.strictEqual(L.pageOptions(eff, "playlist", "p1").layout, "compact", "a change keeps following the default");
     assert.strictEqual(L.pageOptions(eff, "playlist", "p2").sort, "position");
-    assert.strictEqual(L.changedPages(eff, "playlist"), 1);
-    layout = L.resetKind(layout, "playlist");
-    assert.strictEqual(L.changedPages(L.effective(layout), "playlist"), 0);
-    assert.strictEqual(L.pageOptions(L.effective(layout), "playlist", "p1").layout, "list");
 }
 
 // Resets: all of it keeps only the saved views; a kind's default keeps the pages' own changes

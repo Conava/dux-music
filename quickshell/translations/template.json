@@ -161,13 +161,6 @@
     "comment": ""
   },
   {
-    "term": "%1 changed",
-    "translation": "",
-    "context": "settings pages: how many pages of a kind have their own options, %1 is the count",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "%1 dB",
     "translation": "",
     "context": "ReplayGain value",
@@ -378,13 +371,6 @@
     "comment": ""
   },
   {
-    "term": "%1 shelves",
-    "translation": "",
-    "context": "settings pages: the home page's shelf count",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "%1 skipped: their library doesn't support this",
     "translation": "",
     "context": "snackbar after acting on a mixed selection, %1 is a count",
@@ -458,13 +444,6 @@
     "term": "%1, loading more…",
     "translation": "",
     "context": "browse page item count while tracks still load",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "%1, renamed from %2",
-    "translation": "",
-    "context": "navigation entry subtitle: kind, original name",
     "reference": "",
     "comment": ""
   },
@@ -1298,13 +1277,6 @@
     "term": "At least",
     "translation": "",
     "context": "filter rule condition",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "At least one entry must stay visible",
-    "translation": "",
-    "context": "why the last shown navigation entry can't be turned off",
     "reference": "",
     "comment": ""
   },
@@ -3033,7 +3005,7 @@
   {
     "term": "Drag to reorder.",
     "translation": "",
-    "context": "home edit mode hint | playlist reorder hint",
+    "context": "home edit mode hint | playlist reorder hint | settings pages intro",
     "reference": "",
     "comment": ""
   },
@@ -3041,13 +3013,6 @@
     "term": "Drag to reorder. Saved to %1.",
     "translation": "",
     "context": "playlist reorder hint for a server playlist",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Drag to reorder. Use the pencil to rename an entry.",
-    "translation": "",
-    "context": "settings pages intro",
     "reference": "",
     "comment": ""
   },
@@ -3101,51 +3066,9 @@
     "comment": ""
   },
   {
-    "term": "Each album page",
-    "translation": "",
-    "context": "settings: pages of a kind with many instances",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Each artist page",
-    "translation": "",
-    "context": "settings: pages of a kind with many instances",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Each genre page",
-    "translation": "",
-    "context": "settings: pages of a kind with many instances",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Each library page",
-    "translation": "",
-    "context": "settings: pages of a kind with many instances",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Each playlist",
-    "translation": "",
-    "context": "settings: pages of a kind with many instances",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Edit",
     "translation": "",
-    "context": "offline rule action: change its scope or limit | settings pages: opens the page in edit mode in the main window",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Edit %1",
-    "translation": "",
-    "context": "settings pages: opens a page in edit mode, %1 is its name",
+    "context": "offline rule action: change its scope or limit",
     "reference": "",
     "comment": ""
   },
@@ -4161,13 +4084,6 @@
     "term": "It wasn't approved in time.",
     "translation": "",
     "context": "Quick Connect state",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Its options and page changes are reset.",
-    "translation": "",
-    "context": "settings pages: reset confirmation",
     "reference": "",
     "comment": ""
   },
@@ -5761,13 +5677,6 @@
     "comment": ""
   },
   {
-    "term": "Other pages",
-    "translation": "",
-    "context": "settings pages section: pages without a navigation entry",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Other style settings come from Dux Shell.",
     "translation": "",
     "context": "setup note under Style while following the shell, next to the cover colors",
@@ -5799,13 +5708,6 @@
     "term": "Owned by another user",
     "translation": "",
     "context": "why ratings weren't written to a file",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Page",
-    "translation": "",
-    "context": "navigation entry kind",
     "reference": "",
     "comment": ""
   },
@@ -6624,21 +6526,7 @@
   {
     "term": "Rename",
     "translation": "",
-    "context": "menu action that renames an item | settings pages: renames a navigation entry",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Rename %1",
-    "translation": "",
-    "context": "settings pages: renames a navigation entry, %1 is its name",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Rename entry",
-    "translation": "",
-    "context": "navigation rename dialog title",
+    "context": "menu action that renames an item",
     "reference": "",
     "comment": ""
   },
@@ -6821,13 +6709,6 @@
     "term": "Reset",
     "translation": "",
     "context": "button that restores the defaults",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Reset %1",
-    "translation": "",
-    "context": "settings pages: resets one page or type, %1 is its name",
     "reference": "",
     "comment": ""
   },
@@ -7590,7 +7471,7 @@
   {
     "term": "Shown without a header field",
     "translation": "",
-    "context": "why the Search navigation entry can't be hidden",
+    "context": "why the Search navigation entry can't be removed",
     "reference": "",
     "comment": ""
   },
@@ -7660,7 +7541,7 @@
   {
     "term": "Side by side",
     "translation": "",
-    "context": "album page layout option | page options: the cover beside the tracks",
+    "context": "page options: the cover beside the tracks",
     "reference": "",
     "comment": ""
   },
