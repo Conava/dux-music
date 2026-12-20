@@ -29,4 +29,8 @@
 - [ ] `make check` passes
 - [ ] I tested the change by hand, and used the rest of the app to check nothing else broke
 - [ ] The README and other docs match the change
-- [ ] I understand every line of this change, including any written with AI
+- [ ] I own this change: I tested it thoroughly by hand and understand what it does and why
+
+## AIDR
+
+<!-- Optional, last. Context an AI tool gathered that you couldn't get yourself, for example an analysis of code you don't know well. It never replaces the description above. Delete this section if unused. -->

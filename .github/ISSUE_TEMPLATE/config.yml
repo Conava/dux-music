@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ideas and big features
+    url: https://github.com/Conava/dux-music/discussions/new?category=ideas
+    about: Discuss larger features, rewrites and design before they become an issue or a PR
+  - name: Questions
+    url: https://github.com/Conava/dux-music/discussions/new?category=q-a
+    about: Ask how something works or get help with a setup

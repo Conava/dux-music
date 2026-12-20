@@ -1,0 +1,30 @@
+title: ""
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What do you want to know or get working?
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you tried
+      description: Commands, settings or docs you have already tried
+    validations:
+      required: false
+  - type: textarea
+    id: version
+    attributes:
+      label: dmusic version and distribution
+      description: Output of `dmusic version` and your distribution
+    validations:
+      required: false
+  - type: textarea
+    id: aidr
+    attributes:
+      label: AIDR
+      description: Optional, last. Context an AI tool gathered that you couldn't get yourself. It never replaces the description above.
+    validations:
+      required: false
