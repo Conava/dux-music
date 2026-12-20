@@ -609,23 +609,33 @@ func TestACastGoesOnWithTheNextTrackOnceItIsDue(t *testing.T) {
 	pl.items = []player.Item{{UID: 1, Track: source.Track{Library: "srv", ID: "a"}}, {UID: 2, Track: source.Track{Library: "srv", ID: "b"}}}
 	require.NoError(t, b.Play(context.Background(), "tv1"))
 	require.Equal(t, "a", within(t, libs.began))
-	require.Eventually(t, func() bool { return len(cmdsOf(commands, "queue")) == 1 }, 5*time.Second, 10*time.Millisecond)
-	require.Len(t, cmdsOf(commands, "queue")[0]["items"], 1)
-	// the command is out a moment before the bridge notes what it sent
+	// The fake helper answers a queue with a session at index 1. It must be in
+	// before the session below, or it would move the receiver on after it.
 	require.Eventually(t, func() bool {
 		b.mu.Lock()
 		defer b.mu.Unlock()
-		return len(b.sent) == 1
+		return b.sess != nil && b.at == 1
 	}, 5*time.Second, 10*time.Millisecond)
+	require.Len(t, cmdsOf(commands, "queue"), 1)
+	require.Len(t, cmdsOf(commands, "queue")[0]["items"], 1)
 	b.mu.Lock()
 	p := b.proc
 	b.mu.Unlock()
+	// Starting the last entry it has refills the receiver, still without b.
 	b.onEvent(p, event{Event: "state", Session: &session{Device: "tv1", Owner: &owner{ID: clientID}, Index: 0, PlayerState: "PLAYING",
 		Phase: "casting", Queue: []queueEntry{{Status: "ready", Source: "https://server/a"}}}})
+	require.Eventually(t, func() bool { return len(cmdsOf(commands, "edit")) == 1 }, 5*time.Second, 10*time.Millisecond)
+	require.Len(t, cmdsOf(commands, "edit")[0]["items"], 1)
 	b.NextDue(2)
 	require.Equal(t, "b", within(t, libs.began))
-	require.Eventually(t, func() bool { return len(cmdsOf(commands, "edit")) == 1 }, 5*time.Second, 10*time.Millisecond)
-	assert.Len(t, cmdsOf(commands, "edit")[0]["items"], 2)
+	require.Eventually(t, func() bool { return len(cmdsOf(commands, "edit")) == 2 }, 5*time.Second, 10*time.Millisecond)
+	assert.Len(t, cmdsOf(commands, "edit")[1]["items"], 2)
+	b.mu.Lock()
+	gen := b.gen
+	b.mu.Unlock()
 	b.NextDue(2)
-	assert.Empty(t, libs.began, "the receiver has it now")
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	assert.Equal(t, gen, b.gen, "the receiver has it now: no new lookup")
+	assert.Empty(t, libs.began)
 }
