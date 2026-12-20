@@ -23,13 +23,14 @@ func shapeServer(t *testing.T, routes map[string]string) *Source {
 }
 
 func TestTheMixesShapeNamesEachCardsMixKindAndWhatTheParserTakes(t *testing.T) {
+	t.Setenv("LC_ALL", "de_DE.UTF-8")
 	s := shapeServer(t, map[string]string{mixedForYou: "mixed-for-you.json"})
 	out, err := s.PageShape(t.Context(), "mixes")
 	require.NoError(t, err)
 
 	assert.Contains(t, out, "page: mixes (FEmusic_mixed_for_you)")
 	assert.Contains(t, out, "logged_in: 1")
-	assert.Contains(t, out, "hl: en  auth_user: 0  brand_page: no")
+	assert.Contains(t, out, "hl: de  auth_user: 0  brand_page: no")
 	assert.Contains(t, out, "top-level keys: contents, header, maxAgeStoreSeconds, responseContext")
 	assert.Contains(t, out, "gridRenderer header=- items=12 continuation=no")
 	assert.Contains(t, out, "musicTwoRowItemRenderer nav=browseEndpoint{id=VLRDTM")

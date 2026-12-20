@@ -477,3 +477,26 @@ func TestTrackOfAnUnseenVideoComesFromItsUpNextListOnce(t *testing.T) {
 	_, err = src.Track(coreCtx(t), "not an id")
 	assert.ErrorIs(t, err, source.ErrNotFound)
 }
+
+func TestTheClientAsksInTheLanguageOfTheLocale(t *testing.T) {
+	tests := []struct {
+		name, all, messages, lang, want string
+	}{
+		{"nothing set", "", "", "", "en"},
+		{"lang", "", "", "de_DE.UTF-8", "de"},
+		{"messages over lang", "", "fr_FR.UTF-8", "de_DE.UTF-8", "fr"},
+		{"all over the rest", "pt_BR.UTF-8", "fr_FR.UTF-8", "de_DE.UTF-8", "pt"},
+		{"C", "", "", "C", "en"},
+		{"C with a codeset", "", "", "C.UTF-8", "en"},
+		{"POSIX", "", "", "POSIX", "en"},
+		{"C all leaves lang", "C.UTF-8", "", "de_DE.UTF-8", "de"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("LC_ALL", tc.all)
+			t.Setenv("LC_MESSAGES", tc.messages)
+			t.Setenv("LANG", tc.lang)
+			assert.Equal(t, tc.want, coreSource(t, newCoreServer(t)).client.Lang())
+		})
+	}
+}
