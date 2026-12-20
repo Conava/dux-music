@@ -2,7 +2,7 @@
 
 A standalone music player for Linux in the look and feel of [Dux Shell](https://github.com/duxlabs-dev/dux-shell). It plays local libraries and streams from (Open-)Subsonic, Jellyfin and YouTube Music. Go daemon and CLI plus a QML UI that runs on dux-qt-runtime (`libdux-qt-runtime.so.0`, loaded by `dmusic qs`), built on [dux-qml-common](https://github.com/duxlabs-dev/dux-qml-common) and [dux-go](https://github.com/duxlabs-dev/dux-go).
 
-Names: binary and XDG dirs `dmusic`, app id `io.github.conava.DuxMusic`, MPRIS `org.mpris.MediaPlayer2.dmusic`.
+Names: binary and XDG dirs `dmusic`, app id `io.github.conava.DuxMusic`, icon `dev.duxlabs.music` (Dux Icons themes only `dev.duxlabs.*` icons; the launcher name is just "Music"), MPRIS `org.mpris.MediaPlayer2.dmusic`.
 
 ## Repo structure
 

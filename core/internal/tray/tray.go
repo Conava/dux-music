@@ -27,6 +27,7 @@ import (
 
 const (
 	AppID       = "io.github.conava.DuxMusic"
+	iconName    = "dev.duxlabs.music"
 	watcherName = "org.kde.StatusNotifierWatcher"
 	itemPath    = dbus.ObjectPath("/StatusNotifierItem")
 	ifaceItem   = "org.kde.StatusNotifierItem"
@@ -38,7 +39,7 @@ const (
 // icon.png is the app icon rendered for hosts that can't find it in the
 // icon theme (a build run from the source tree).
 //
-//go:generate rsvg-convert -w 64 -h 64 -o icon.png ../../../assets/io.github.conava.DuxMusic.svg
+//go:generate rsvg-convert -w 64 -h 64 -o icon.png ../../../assets/dev.duxlabs.music.svg
 //go:embed icon.png
 var iconPNG []byte
 
@@ -88,9 +89,9 @@ func Start(ctx context.Context, conn *dbus.Conn, cfg Config) (*Tray, error) {
 	t := &Tray{conn: conn, cfg: cfg, ctx: ctx,
 		name: fmt.Sprintf("org.kde.StatusNotifierItem-%d-1", os.Getpid())}
 	// A host prefers IconName, so name the icon only when the theme has it.
-	iconName := ""
+	name := ""
 	if themeHasIcon() {
-		iconName = AppID
+		name = iconName
 	}
 	icon, err := argb(iconPNG)
 	if err != nil {
@@ -103,7 +104,7 @@ func Start(ctx context.Context, conn *dbus.Conn, cfg Config) (*Tray, error) {
 		"Title":      ro("Dux Music"),
 		"Status":     ro("Active"),
 		"WindowId":   ro(int32(0)),
-		"IconName":   ro(iconName),
+		"IconName":   ro(name),
 		"IconPixmap": ro([]pixmap{icon}),
 		// The shell keys hidden and ordered items by Id and tooltip title,
 		// so the title stays fixed and the track goes in the text.
@@ -284,7 +285,7 @@ func themeHasIcon() bool {
 		dirs = append(dirs, "/usr/local/share", "/usr/share")
 	}
 	for _, d := range dirs {
-		if m, _ := filepath.Glob(filepath.Join(d, "icons", "hicolor", "*", "apps", AppID+".*")); len(m) > 0 {
+		if m, _ := filepath.Glob(filepath.Join(d, "icons", "hicolor", "*", "apps", iconName+".*")); len(m) > 0 {
 			return true
 		}
 	}

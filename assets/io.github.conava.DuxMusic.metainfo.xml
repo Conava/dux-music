@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>io.github.conava.DuxMusic</id>
   <launchable type="desktop-id">io.github.conava.DuxMusic.desktop</launchable>
-  <name>Dux Music</name>
+  <name>Music</name>
   <summary>Music player for the Dux desktop</summary>
 
   <description>

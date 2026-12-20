@@ -3,6 +3,7 @@
 BINARY_NAME=dmusic
 DEV_BINARY=dmusic-dev
 APP_ID=io.github.conava.DuxMusic
+ICON_ID=dev.duxlabs.music
 CORE_DIR=core
 BUILD_DIR=$(CORE_DIR)/bin
 SHELL_DIR=quickshell
@@ -135,7 +136,7 @@ install:
 	@test -f $(BUILD_DIR)/$(BINARY_NAME) || { echo "$(BUILD_DIR)/$(BINARY_NAME) not found; run 'make build' first"; exit 1; }
 	install -Dm755 $(BUILD_DIR)/$(BINARY_NAME) $(DESTDIR)$(BIN_DIR)/$(BINARY_NAME)
 	install -Dm644 $(ASSETS_DIR)/$(APP_ID).desktop $(DESTDIR)$(DATA_DIR)/applications/$(APP_ID).desktop
-	install -Dm644 $(ASSETS_DIR)/$(APP_ID).svg $(DESTDIR)$(DATA_DIR)/icons/hicolor/scalable/apps/$(APP_ID).svg
+	install -Dm644 $(ASSETS_DIR)/$(ICON_ID).svg $(DESTDIR)$(DATA_DIR)/icons/hicolor/scalable/apps/$(ICON_ID).svg
 	install -Dm644 $(ASSETS_DIR)/$(APP_ID).metainfo.xml $(DESTDIR)$(DATA_DIR)/metainfo/$(APP_ID).metainfo.xml
 	install -Dm644 LICENSE $(DESTDIR)$(LICENSE_DIR)/LICENSE
 	scripts/third-party-licenses.sh > $(DESTDIR)$(LICENSE_DIR)/THIRD_PARTY_LICENSES
@@ -145,7 +146,7 @@ install:
 uninstall:
 	rm -f $(DESTDIR)$(BIN_DIR)/$(BINARY_NAME) \
 		$(DESTDIR)$(DATA_DIR)/applications/$(APP_ID).desktop \
-		$(DESTDIR)$(DATA_DIR)/icons/hicolor/scalable/apps/$(APP_ID).svg \
+		$(DESTDIR)$(DATA_DIR)/icons/hicolor/scalable/apps/$(ICON_ID).svg \
 		$(DESTDIR)$(DATA_DIR)/metainfo/$(APP_ID).metainfo.xml \
 		$(DESTDIR)$(LICENSE_DIR)/LICENSE $(DESTDIR)$(LICENSE_DIR)/THIRD_PARTY_LICENSES
 	-rmdir $(DESTDIR)$(LICENSE_DIR) 2>/dev/null

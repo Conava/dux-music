@@ -1,4 +1,9 @@
+<div align="center">
+  <img src="assets/dev.duxlabs.music.svg" alt="Dux Music" width="160">
+
 # Dux Music
+
+</div>
 
 Dux Music is a music player for Linux with the look and feel of [Dux Shell](https://github.com/duxlabs-dev/dux-shell). 
 It brings the music on your disk, on your Navidrome, Subsonic or Jellyfin server and in your YouTube Music account together in one place, so a single playlist can hold tracks from all of them.
