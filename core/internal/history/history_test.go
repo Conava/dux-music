@@ -566,20 +566,19 @@ func TestForgetServerDropsAReadInFlight(t *testing.T) {
 	s, err := Open(ctx, filepath.Join(t.TempDir(), "history.db"))
 	require.NoError(t, err)
 	defer s.Close()
+	reading := make(chan struct{})
 	forgotten := make(chan struct{})
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		s.refresh(ctx, "srv", refreshFull, time.Hour, time.Minute, time.Minute, func(ctx context.Context) error {
+			// the read has its account by now; a forget before this point starts the read for the new account
+			close(reading)
 			<-forgotten
 			return s.store(ctx, "srv", []source.Track{{ID: "old", PlayCount: 3}}, true)
 		})
 	}()
-	require.Eventually(t, func() bool {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		return len(s.fetching) == 1
-	}, time.Second, time.Millisecond)
+	<-reading
 
 	require.NoError(t, s.ForgetServer(ctx, "srv"))
 	close(forgotten)
