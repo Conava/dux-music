@@ -15,13 +15,9 @@ Names: binary and XDG dirs `dmusic`, app id `io.github.conava.DuxMusic`, icon `d
 
 ## Working on this project
 
-- **Questions get answers, not edits.** "Could we…", "how would…" means explain and recommend.
 - **Build what was asked.** No unrequested features, settings or UI. If a request needs something extra or has a glaring problem, say so first.
-- **Show anything new-looking before building it:** a sketch or preview for a new screen or control. Scope and look are the maintainer's decisions.
-- **Never commit or push unless asked.** Never use `sudo`; hand root commands to the maintainer.
-- **Never create an issue, discussion, PR or comment yourself.** Draft the text in a file the developer can edit.
-- **Parallel agents only write files;** the main session commits after every agent has stopped. Give each agent the files it owns and name those that belong to others.
-- **Investigate every defect you come across.** Offer to fix it if it is small, else raise it for a separate PR or upstream issue.
+- **Never use `sudo`;** hand root commands to the developer.
+- **Never create or post an issue, discussion, PR or comment.** Those are written by the human (see CONTRIBUTING.md). Leave the posting to them; AI-gathered context they want to add goes in the AIDR section at the very bottom.
 
 ### Definition of done
 
@@ -29,7 +25,6 @@ Names: binary and XDG dirs `dmusic`, app id `io.github.conava.DuxMusic`, icon `d
 2. The headless scenarios covering the change pass and you have read their screenshots.
 3. No dead code, no leftover old path. README, `docs/FEATURES.md` and other docs match the change.
 4. `make run` exercises the change end to end with no extra env vars, flags or wrappers.
-5. **The developer has tried it by hand.** Hand over one command, what to look at and what working looks like.
 
 ### Commands
 
@@ -50,7 +45,7 @@ The developer's desktop session keeps running while you work. Never restart sess
 - `lib.sh` lists the helpers for scenarios; add to the `headless` IPC target in `run.sh` what they lack. Wait for a state (`settle`, `wait_until`), not a time. Pointer feel goes through `pointer`/`click`, since QtTest events hide lag.
 - What the table can't know: a new settings page joins `corners.sh`; a new navigation style or player look `navstyles.sh`; a new field, popup or overlay `keys.sh`; anything new that covers the window `cursors.sh`; a new page's scrolling view declares a `PageScroll` and joins `scroll.sh`. After changing a motion, run `feel.sh` (`FEEL_LEGS="queue press"` for some legs) and report `gaps.txt` before and after. `readme.sh` regenerates `docs/screenshots/` when the look changes.
 - All sessions on the machine share `JOBS_MAX` (4) slots, and a sweep can take them all: run single scenarios while others work.
-- Agents run each scenario in the foreground, one per call, with a call timeout above the scenario's own (`# headless-timeout`, default 420 s), never as a background job. For sweeps and limits above 590 s, start detached and wait in the foreground: `setsid make headless SCENARIO=… > "$log" 2>&1 & echo $!`, then repeat `timeout 590 tail --pid=PID -f /dev/null; tail -5 "$log"` until it ends.
+- A scenario's call timeout must exceed its own (`# headless-timeout`, default 420 s). Past 590 s, start it detached: `setsid make headless SCENARIO=… > "$log" 2>&1 & echo $!`, then check on the PID with `timeout 590 tail --pid=PID -f /dev/null; tail -5 "$log"`.
 
 ## Architecture rules
 
