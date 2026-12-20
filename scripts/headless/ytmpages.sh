@@ -1,8 +1,8 @@
 # YouTube Music's pages against the fake server (fakeytmusic.py): the full search page loads page after page of songs
 # and albums and lists the artists, a live artist shows its subscribers and top-song plays, Popular reorders its albums
 # and Subscribe reaches the service, All songs lists every song once in both sorts and Play queues them all, a page
-# that is leaving never reads the next route's id as its own kind, a pinned library page starts with the default
-# sections (Playlists and Favorites hidden; Explore and Moods and genres show what the service offers, and a route to a mood opens it) and keeps a hidden and a shown section across a window restart, and Sync favorites off drops the
+# that is leaving never reads the next route's id as its own kind, a pinned library page is the fixed YouTube Music page (the
+# library row, then the mixes, new releases, trending, Discover mix and moods and genres, in that order, without a pen button; a route to a mood opens it) across a window restart, and Sync favorites off drops the
 # library's likes from Favorites at once and keeps a new heart off the service until it is on again, and each service
 # shelf's title on Home opens its page with everything the service offers (Discover reads the rest of its mix through
 # the continuation), Back returns to Home at the offset it was left at, and the page leaves with its library, and a mix opens
@@ -443,9 +443,8 @@ clicknamed "Try again"
 own_loaded() { propq_is 3 PlaylistPage tracks 'len(d[0])'; }
 wait_until "the own playlist after Try again" 12 own_loaded
 
-# 4. the library page pinned: default sections; a removed, moved and added section survive a window restart
+# 4. the library page pinned: the fixed sections, also after a window restart
 sections() { propq LibraryHomePage listed '[s["type"] for s in d[0]]'; }
-sections_are() { [ "$(sections)" = "$1" ]; }
 ui settings pages
 settle 2
 ask press "Add entry" 0 >/dev/null
@@ -455,27 +454,51 @@ pinned() { ask navEntries | tr ' ' '\n' | grep -qx "library:$lib"; }
 wait_until "the library's navigation entry" 10 pinned
 ui closeSettings
 settle 1
-clicknamed "YouTube Music"
+# the rail calls the library by the service's short name; the page keeps the full one
+clicknamed "YT Music"
 wait_until "the library page" 10 ask_is "library/$lib" route
+fact "the page's title" "$(propq PageHeader title '[t for t in d if "YouTube Music" in t]')" "['YouTube Music']"
 settle 2
-fact "the default sections" "$(sections)" "['discover', 'explore', 'moods', 'albums', 'artists', 'tracks']"
+curated="['library', 'mixes', 'new-from-artists', 'new-releases', 'trending', 'discover', 'moods']"
+fact "the fixed sections" "$(sections)" "$curated"
+fact "the shelves have their titles" "$(propq ShelfHeader title '[t for t in ["Your library", "Mixed for you", "New from artists you follow", "New releases", "Trending", "Discover mix", "Moods and genres"] if t in d]')" "['Your library', 'Mixed for you', 'New from artists you follow', 'New releases', 'Trending', 'Discover mix', 'Moods and genres']"
+fact "the library row's buttons" "$(propq LibraryRow tiles '[t["kind"] for t in d[0]]')" "['favorites', 'albums', 'playlists', 'artists']"
+fact "the library row's buttons say their counts" "$(propq LibraryRow tiles 'all(t["count"] > 0 for t in d[0])')" True
+fact "Artists counts the followed artists" "$(propq LibraryRow tiles '[t["count"] for t in d[0] if t["kind"] == "artists"]')" "[$(ytstate 'len(d["subscriptions"])')]"
+fact "New releases leads and Trending is ranked" "$(propq Shelf shelf 'sorted(set((o.get("shelf"), o.get("layout")) for o in [(s or {}).get("options") or {} for s in d] if o.get("shelf") in ("new-releases", "trending")))')" "[('new-releases', 'lead'), ('trending', 'ranked')]"
 shot library-page
-# the library page's Explore sections: a mood chip opens that mood on the Explore page
+# the Artists button opens the followed artists, and the All filter adds the library's others without a duplicate
+clicknamed "Artists, 14 artists"
+wait_until "the library's artists list" 15 ask_is "libraryList/$lib/artists" route
+wait_until "the followed artists" 15 page_items_are "$followed"
+settle 1.5
+shot library-artists-followed
+clickunder artistScope All
+all_artists="$(python3 -I -c 'import sys; print(sorted(eval(sys.argv[1]) + ["Copper Lane"]))' "$followed")"
+wait_until "all the library's artists" 15 page_items_are "$all_artists"
+fact "All lists the followed artists and the library's others once each" "$(page_items)" "$all_artists"
+settle 1.5
+shot library-artists-all
+ui back
+wait_until "the library page after the artists list" 10 ask_is "library/$lib" route
+settle 1
+# a wide window: the row's buttons keep their width
+hyprctl dispatch 'hl.dsp.window.resize({x=2400,y=1300})' >/dev/null
+settle 1.5
+shot library-page-wide
+hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
+settle 1.5
+# Moods and genres closes the page: two rows of bubbles at most
+ui scrollToEnd
+settle 1.5
+shot library-moods
+# a mood chip opens that mood on the Explore page
 ui open explore "$lib/params_chill"
 wait_until "the mood the route names" 15 propq_is Chill ExplorePage category 'd[0]["name"]'
 shot explore-mood
 ui open library "$lib"
 wait_until "the library page again" 10 ask_is "library/$lib" route
 settle 2
-clicknamed "Page options"
-settle 1.5
-sheet_toggle Albums
-wait_until "Albums to leave the page" 10 sections_are "['discover', 'explore', 'moods', 'artists', 'tracks']"
-sheet_toggle Playlists
-wait_until "Playlists to join the page in its place" 10 sections_are "['discover', 'explore', 'moods', 'artists', 'tracks', 'playlists']"
-shot library-edited
-wtype -k Escape
-settle 1
 fact "no Couldn't load toast before the restart" "$(load_toasts)" 0
 # a mix opened right after the start loads even while the service leaves the library's own playlists unanswered
 echo FEmusic_liked_playlists >"$W/ytm/hold"
@@ -489,7 +512,7 @@ rm "$W/ytm/hold"
 ui open library "$lib"
 wait_until "the library page after the restart" 10 ask_is "library/$lib" route
 settle 2
-fact "the sections after a window restart" "$(sections)" "['discover', 'explore', 'moods', 'artists', 'tracks', 'playlists']"
+fact "the sections after a window restart" "$(sections)" "$curated"
 shot library-restarted
 
 # 5. Sync favorites off: Favorites drops the library's likes at once, a new heart stays in the app; on sends it

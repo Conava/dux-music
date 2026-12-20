@@ -1444,8 +1444,8 @@ Singleton {
     function openedLibrary(id) {
         CatalogService.openedLibrary(id);
     }
-    function rescanLibrary(id) {
-        CatalogService.rescanLibrary(id);
+    function rescanLibrary(id, confirmed) {
+        CatalogService.rescanLibrary(id, confirmed);
     }
     function removeLibrary(id) {
         CatalogService.removeLibrary(id);

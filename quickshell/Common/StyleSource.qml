@@ -8,6 +8,7 @@ import qs.Services
 import "../DCommon/Common/Shape.js" as Shape
 import "CustomTheme.js" as CustomTheme
 import "Scheme.js" as Scheme
+import "WindowChrome.js" as WindowChrome
 
 // The one place that resolves every style value; Theme and DCommon (as DC.Style.settings) read only from here.
 // "Follow Dux Shell" takes every group from the shell. Otherwise each group (colors, mode, font, transparency,
@@ -71,9 +72,20 @@ Singleton {
     readonly property real floatingWindowForegroundTransparency: fromShell.transparency && !shellWindowSync ? shell.value("floatingWindowForegroundTransparency", 1) : foregroundLayerTransparency
     readonly property bool floatingWindowForegroundLayers: fromShell.transparency && !shellWindowSync ? shell.value("floatingWindowForegroundLayers", true) : foregroundLayers
 
-    // the shell's floating-window title bars, with the window opacity's group. A navigation bar at the
-    // top stands in the title bar, so it keeps it on, whatever is stored.
-    readonly property bool windowTitleBars: SettingsData.navStyle === "bar" && SettingsData.navBarPosition === "top" || (fromShell.transparency ? shell.value("floatingWindowTitleBars", true) : SettingsData.windowTitleBars)
+    // The shell's title bars and window layout, with the window opacity's group. A navigation bar at the
+    // top stands in the title bar, so it keeps the integrated header on, whatever is stored (WindowChrome.js).
+    readonly property var windowChrome: WindowChrome.resolve(fromShell.transparency ? {
+        "titleBars": shell.value("floatingWindowTitleBars", true),
+        "layout": shell.value("settingsWindowLayout", "integrated")
+    } : {
+        "titleBars": SettingsData.windowTitleBars,
+        "layout": SettingsData.windowLayout
+    }, SettingsData.navStyle === "bar" && SettingsData.navBarPosition === "top")
+    readonly property bool windowTitleBars: windowChrome.titleBars
+    // "integrated" | "handle" | "hidden"; "integrated" without title bars
+    readonly property string windowLayout: windowChrome.layout
+    // the window draws its own title row
+    readonly property bool windowHeader: windowChrome.header
     readonly property real radiusStrength: detected ? shell.value("radiusStrength", 50) : (SettingsService.compositorRadius >= 0 ? Shape.strengthFromRadius(SettingsService.compositorRadius) : 50)
     readonly property real fixedRadius: detected && shell.value("radiusMode", "scale") === "fixed" ? shell.value("fixedRadius", 12) : -1
     readonly property string density: SettingsData.density

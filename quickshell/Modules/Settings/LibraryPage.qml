@@ -29,6 +29,30 @@ Column {
         onConfirmed: PlayerService.removeLibrary(root.libraryId)
     }
 
+    // a sync of this library waits for the user's say before it clears much of the copy
+    readonly property bool asked: CatalogService.clearAsks[libraryId] !== undefined
+    // what the dialog shows, kept while it fades out
+    property var clearAsk: null
+    readonly property ConfirmDialog clearDialog: ConfirmDialog {
+        host: root
+        title: !root.clearAsk ? "" : root.clearAsk.empty ? I18n.tr("Library is empty on the server", "dialog title: a sync would remove every track") : root.clearAsk.shrunk ? I18n.tr("Library shrank on the server", "dialog title: a sync would remove most tracks") : I18n.tr("Favorites shrank on the server", "dialog title: a sync would take most favorites off")
+        supportingText: !root.clearAsk ? "" : root.clearAsk.downloads && root.clearAsk.favorites > 0 ? I18n.tr("Removes %1 from this device. Downloads of those favorites are deleted too.", "dialog text: what a sync clears, %1 is a count such as 20 tracks").arg(Phrases.clearWhat(root.clearAsk)) : I18n.tr("Removes %1 from this device.", "dialog text: what a sync clears, %1 is a count such as 20 tracks").arg(Phrases.clearWhat(root.clearAsk))
+        confirmText: !root.clearAsk ? "" : root.clearAsk.empty ? I18n.tr("Clear library", "button that confirms a sync clearing the library") : root.clearAsk.shrunk ? I18n.tr("Remove tracks", "button that confirms a sync removing most tracks") : I18n.tr("Clear favorites", "button that confirms a sync clearing favorites")
+        onRejected: {
+            opened = false;
+            CatalogService.dropClearAsk(root.libraryId);
+        }
+        onConfirmed: PlayerService.rescanLibrary(root.libraryId, root.clearAsk)
+    }
+    onAskedChanged: {
+        if (!asked)
+            return;
+        clearAsk = Object.assign({
+            "downloads": (usage.count ?? 0) > 0
+        }, CatalogService.clearAsks[libraryId]);
+        clearDialog.ask();
+    }
+
     readonly property var library: PlayerService.library(libraryId)
     readonly property bool server: (library?.kind ?? "local") !== "local"
     // signs in with a browser session, not an address and password
@@ -55,6 +79,13 @@ Column {
     readonly property bool lastfm: PlayerService.scrobble.lastfm?.connected === true && PlayerService.scrobble.lastfm?.enabled === true
     // signed in to an account, switched on or not
     readonly property bool signedInAccount: PlayerService.scrobble.listenbrainz?.connected === true || PlayerService.scrobble.lastfm?.connected === true
+
+    AccountChoices {
+        id: accountChoices
+        kind: root.library?.kind ?? ""
+        libraryId: root.session && !root.anonymous && !root.signInExpired ? root.libraryId : ""
+        active: root.session && !root.anonymous && !root.signInExpired
+    }
 
     function status() {
         if (!library)
@@ -137,7 +168,7 @@ Column {
         SettingsRow {
             visible: root.session
             title: I18n.tr("Account", "library page: the signed-in account of a session library")
-            subtitle: root.anonymous ? I18n.tr("Without account", "state of an online library that isn't signed in") : root.signInExpired ? Phrases.reason("signInExpired") : root.library?.user ? I18n.tr("Signed in as %1", "scrobbling account state, %1 is the user name").arg(root.library.user) : ""
+            subtitle: root.anonymous ? I18n.tr("Without account", "state of an online library that isn't signed in") : root.signInExpired ? Phrases.reason("signInExpired") : accountChoices.current ? I18n.tr("Signed in as %1", "scrobbling account state, %1 is the user name").arg(accountChoices.label(accountChoices.current)) : root.library?.user ? I18n.tr("Signed in as %1", "scrobbling account state, %1 is the user name").arg(root.library.user) : ""
             subtitleColor: root.signInExpired ? Theme.error : Theme.surfaceVariantText
             trailingBadge: root.anonymous ? I18n.tr("Log in", "button that starts adding an online library by signing in") : root.signInExpired ? I18n.tr("Sign in again", "library action that signs in to an expired library") : ""
             searchable: false
@@ -154,6 +185,26 @@ Column {
                 wrapMode: Text.WordWrap
                 horizontalAlignment: Text.AlignLeft
             }
+        }
+
+        Repeater {
+            model: accountChoices.list
+
+            AccountRow {
+                required property var modelData
+
+                choice: modelData
+                libraryId: root.libraryId
+                enabled: !accountChoices.switching
+                onClicked: accountChoices.choose(modelData, reply => {
+                    if (reply.error)
+                        DaemonBridge.notice(I18n.tr("Couldn't change the account", "toast when switching the signed-in account of a library fails"));
+                })
+            }
+        }
+
+        AccountsFailed {
+            choices: accountChoices
         }
 
         SettingsRow {

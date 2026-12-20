@@ -91,6 +91,13 @@
     "comment": ""
   },
   {
+    "term": "%1 accounts found",
+    "translation": "",
+    "context": "sign-in step, how many accounts the session holds",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "%1 albums",
     "translation": "",
     "context": "album count, plural",
@@ -101,6 +108,13 @@
     "term": "%1 already has this rule.",
     "translation": "",
     "context": "offline rule dialog, why save is disabled, %1 is a server library",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "%1 and %2",
+    "translation": "",
+    "context": "two counts joined",
     "reference": "",
     "comment": ""
   },
@@ -154,13 +168,6 @@
     "comment": ""
   },
   {
-    "term": "%1 changed",
-    "translation": "",
-    "context": "settings pages: how many pages of a kind have their own options, %1 is the count",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "%1 dB",
     "translation": "",
     "context": "ReplayGain value",
@@ -206,6 +213,13 @@
     "term": "%1 elements",
     "translation": "",
     "context": "now playing surface summary, plural",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "%1 favorites",
+    "translation": "",
+    "context": "favorite count, plural",
     "reference": "",
     "comment": ""
   },
@@ -371,13 +385,6 @@
     "comment": ""
   },
   {
-    "term": "%1 shelves",
-    "translation": "",
-    "context": "settings pages: the home page's shelf count",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "%1 skipped: their library doesn't support this",
     "translation": "",
     "context": "snackbar after acting on a mixed selection, %1 is a count",
@@ -451,13 +458,6 @@
     "term": "%1, loading more…",
     "translation": "",
     "context": "browse page item count while tracks still load",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "%1, renamed from %2",
-    "translation": "",
-    "context": "navigation entry subtitle: kind, original name",
     "reference": "",
     "comment": ""
   },
@@ -539,6 +539,13 @@
     "comment": ""
   },
   {
+    "term": "1 favorite",
+    "translation": "",
+    "context": "favorite count, singular",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "1 genre",
     "translation": "",
     "context": "genre count, singular",
@@ -598,6 +605,13 @@
     "term": "1 up next",
     "translation": "",
     "context": "queue: one track after the current one",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "A bar at the top needs the integrated layout.",
+    "translation": "",
+    "context": "why the window layout can't be changed with the navigation at the top",
     "reference": "",
     "comment": ""
   },
@@ -924,6 +938,13 @@
     "comment": ""
   },
   {
+    "term": "Adds your library and mixes.",
+    "translation": "",
+    "context": "library page card that offers to log in to an online library",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Adjust the delay of each output",
     "translation": "",
     "context": "playback device sync row",
@@ -990,6 +1011,13 @@
     "term": "Album…",
     "translation": "",
     "context": "offline rule kind that asks which album",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "All",
+    "translation": "",
+    "context": "library artists list filter: every artist of the library",
     "reference": "",
     "comment": ""
   },
@@ -1270,13 +1298,6 @@
     "term": "At least",
     "translation": "",
     "context": "filter rule condition",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "At least one entry must stay visible",
-    "translation": "",
-    "context": "why the last shown navigation entry can't be turned off",
     "reference": "",
     "comment": ""
   },
@@ -1659,6 +1680,13 @@
     "comment": ""
   },
   {
+    "term": "Choose an account to continue.",
+    "translation": "",
+    "context": "sign-in step, why Add is disabled while the session holds several accounts",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Choose an album.",
     "translation": "",
     "context": "save rule dialog, why add is disabled",
@@ -1736,9 +1764,23 @@
     "comment": ""
   },
   {
+    "term": "Clear favorites",
+    "translation": "",
+    "context": "button that confirms a sync clearing favorites",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Clear filters",
     "translation": "",
     "context": "browse empty state action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Clear library",
+    "translation": "",
+    "context": "button that confirms a sync clearing the library",
     "reference": "",
     "comment": ""
   },
@@ -2002,6 +2044,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't change the account",
+    "translation": "",
+    "context": "toast when switching the signed-in account of a library fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't change the file format",
     "translation": "",
     "context": "toast when the format of saved files can't be changed",
@@ -2194,6 +2243,13 @@
     "term": "Couldn't load %1",
     "translation": "",
     "context": "toast when a library's albums or tracks can't be loaded, %1 is the library",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't load accounts",
+    "translation": "",
+    "context": "sign-in step, listing the session's accounts failed",
     "reference": "",
     "comment": ""
   },
@@ -2926,6 +2982,13 @@
     "comment": ""
   },
   {
+    "term": "Discover mix",
+    "translation": "",
+    "context": "library page shelf of an online library: a mix of new music",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Display",
     "translation": "",
     "context": "lyrics settings section label | title style option: the display caps face",
@@ -2977,7 +3040,7 @@
   {
     "term": "Drag to reorder.",
     "translation": "",
-    "context": "home edit mode hint | playlist reorder hint",
+    "context": "home edit mode hint | playlist reorder hint | settings pages intro",
     "reference": "",
     "comment": ""
   },
@@ -2985,13 +3048,6 @@
     "term": "Drag to reorder. Saved to %1.",
     "translation": "",
     "context": "playlist reorder hint for a server playlist",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Drag to reorder. Use the pencil to rename an entry.",
-    "translation": "",
-    "context": "settings pages intro",
     "reference": "",
     "comment": ""
   },
@@ -3045,51 +3101,9 @@
     "comment": ""
   },
   {
-    "term": "Each album page",
-    "translation": "",
-    "context": "settings: pages of a kind with many instances",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Each artist page",
-    "translation": "",
-    "context": "settings: pages of a kind with many instances",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Each genre page",
-    "translation": "",
-    "context": "settings: pages of a kind with many instances",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Each library page",
-    "translation": "",
-    "context": "settings: pages of a kind with many instances",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Each playlist",
-    "translation": "",
-    "context": "settings: pages of a kind with many instances",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Edit",
     "translation": "",
-    "context": "offline rule action: change its scope or limit | settings pages: opens the page in edit mode in the main window",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Edit %1",
-    "translation": "",
-    "context": "settings pages: opens a page in edit mode, %1 is its name",
+    "context": "offline rule action: change its scope or limit",
     "reference": "",
     "comment": ""
   },
@@ -3360,6 +3374,13 @@
     "comment": ""
   },
   {
+    "term": "Favorites shrank on the server",
+    "translation": "",
+    "context": "dialog title: a sync would take most favorites off",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "File",
     "translation": "",
     "context": "details field: the path on disk",
@@ -3531,6 +3552,13 @@
     "term": "Follow playback",
     "translation": "",
     "context": "resume automatic scrolling of lyrics",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Followed",
+    "translation": "",
+    "context": "library artists list filter: only the artists followed on the service",
     "reference": "",
     "comment": ""
   },
@@ -4102,13 +4130,6 @@
     "comment": ""
   },
   {
-    "term": "Its options and page changes are reset.",
-    "translation": "",
-    "context": "settings pages: reset confirmation",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Jazz",
     "translation": "",
     "context": "equalizer preset",
@@ -4424,9 +4445,23 @@
     "comment": ""
   },
   {
+    "term": "Library is empty on the server",
+    "translation": "",
+    "context": "dialog title: a sync would remove every track",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Library page",
     "translation": "",
     "context": "add pages step: the navigation entry that opens the online library's own page",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Library shrank on the server",
+    "translation": "",
+    "context": "dialog title: a sync would remove most tracks",
     "reference": "",
     "comment": ""
   },
@@ -4539,6 +4574,13 @@
     "term": "Log in",
     "translation": "",
     "context": "button that starts adding an online library by signing in | title of the sign-in step for an account library",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Log in to %1",
+    "translation": "",
+    "context": "library page card that offers to log in to an online library, %1 is the service",
     "reference": "",
     "comment": ""
   },
@@ -4718,6 +4760,13 @@
     "comment": ""
   },
   {
+    "term": "Mixed for you",
+    "translation": "",
+    "context": "library page shelf of an online library: personal mixes",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Mixes for you",
     "translation": "",
     "context": "home shelf of an online library: personal mixes",
@@ -4734,7 +4783,7 @@
   {
     "term": "Moods and genres",
     "translation": "",
-    "context": "library page section: chips of the moods and genres to explore",
+    "context": "library page shelf: chips of the moods and genres to explore",
     "reference": "",
     "comment": ""
   },
@@ -4805,13 +4854,6 @@
     "term": "Move up",
     "translation": "",
     "context": "editor row menu",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Move window",
-    "translation": "",
-    "context": "drag handle of the full view",
     "reference": "",
     "comment": ""
   },
@@ -4949,6 +4991,13 @@
     "comment": ""
   },
   {
+    "term": "New from artists you follow",
+    "translation": "",
+    "context": "library page shelf of an online library: new releases of followed artists",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "New from followed artists",
     "translation": "",
     "context": "home shelf of an online library: new releases of followed artists",
@@ -4965,7 +5014,7 @@
   {
     "term": "New releases",
     "translation": "",
-    "context": "explore section of recently released albums",
+    "context": "explore section of recently released albums | library page shelf of an online library: recently released albums",
     "reference": "",
     "comment": ""
   },
@@ -5120,6 +5169,13 @@
     "term": "No music",
     "translation": "",
     "context": "home empty state title when no library is set up",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "No new sign-in found.",
+    "translation": "",
+    "context": "sign-in step, the browser's session didn't change",
     "reference": "",
     "comment": ""
   },
@@ -5677,13 +5733,6 @@
     "comment": ""
   },
   {
-    "term": "Other pages",
-    "translation": "",
-    "context": "settings pages section: pages without a navigation entry",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Other style settings come from Dux Shell.",
     "translation": "",
     "context": "setup note under Style while following the shell, next to the cover colors",
@@ -5715,13 +5764,6 @@
     "term": "Owned by another user",
     "translation": "",
     "context": "why ratings weren't written to a file",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Page",
-    "translation": "",
-    "context": "navigation entry kind",
     "reference": "",
     "comment": ""
   },
@@ -6489,6 +6531,13 @@
     "comment": ""
   },
   {
+    "term": "Remove tracks",
+    "translation": "",
+    "context": "button that confirms a sync removing most tracks",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Removed \"%1\" from home",
     "translation": "",
     "context": "toast after removing a home shelf",
@@ -6531,6 +6580,20 @@
     "comment": ""
   },
   {
+    "term": "Removes %1 from this device.",
+    "translation": "",
+    "context": "dialog text: what a sync clears, %1 is a count such as 20 tracks",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Removes %1 from this device. Downloads of those favorites are deleted too.",
+    "translation": "",
+    "context": "dialog text: what a sync clears, %1 is a count such as 20 tracks",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Removes the folders and the favorites and ratings of their tracks. No files are deleted.",
     "translation": "",
     "context": "remove local library confirmation",
@@ -6540,21 +6603,7 @@
   {
     "term": "Rename",
     "translation": "",
-    "context": "menu action that renames an item | settings pages: renames a navigation entry",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Rename %1",
-    "translation": "",
-    "context": "settings pages: renames a navigation entry, %1 is its name",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Rename entry",
-    "translation": "",
-    "context": "navigation rename dialog title",
+    "context": "menu action that renames an item",
     "reference": "",
     "comment": ""
   },
@@ -6737,13 +6786,6 @@
     "term": "Reset",
     "translation": "",
     "context": "button that restores the defaults",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Reset %1",
-    "translation": "",
-    "context": "settings pages: resets one page or type, %1 is its name",
     "reference": "",
     "comment": ""
   },
@@ -7506,7 +7548,7 @@
   {
     "term": "Shown without a header field",
     "translation": "",
-    "context": "why the Search navigation entry can't be hidden",
+    "context": "why the Search navigation entry can't be removed",
     "reference": "",
     "comment": ""
   },
@@ -7576,7 +7618,7 @@
   {
     "term": "Side by side",
     "translation": "",
-    "context": "album page layout option | page options: the cover beside the tracks",
+    "context": "page options: the cover beside the tracks",
     "reference": "",
     "comment": ""
   },
@@ -7597,7 +7639,7 @@
   {
     "term": "Sign in again",
     "translation": "",
-    "context": "library action that signs in to an expired library",
+    "context": "library action that signs in to an expired library | sign-in option that opens the sign-in page although the browser holds a session",
     "reference": "",
     "comment": ""
   },
@@ -8633,7 +8675,7 @@
   {
     "term": "Trending",
     "translation": "",
-    "context": "custom page icon choice",
+    "context": "custom page icon choice | library page shelf of an online library: the songs on the rise",
     "reference": "",
     "comment": ""
   },
@@ -8774,6 +8816,13 @@
     "term": "Use the equalizer",
     "translation": "",
     "context": "equalizer switch",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Use this session",
+    "translation": "",
+    "context": "sign-in option that takes the session the browser already holds",
     "reference": "",
     "comment": ""
   },
@@ -8953,6 +9002,13 @@
     "comment": ""
   },
   {
+    "term": "Window layout",
+    "translation": "",
+    "context": "appearance setting for how the window's top is drawn",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Windows",
     "translation": "",
     "context": "general settings section label",
@@ -9068,6 +9124,13 @@
     "term": "YouTube refused this connection. Try again later or without a VPN.",
     "translation": "",
     "context": "why a track can't play",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Your library",
+    "translation": "",
+    "context": "library page row of the lists saved in an online library",
     "reference": "",
     "comment": ""
   },

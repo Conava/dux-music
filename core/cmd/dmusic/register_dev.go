@@ -1,0 +1,110 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/Conava/dux-music/core/internal/source"
+)
+
+var devCmd = &cobra.Command{
+	Use:   "dev",
+	Short: "Diagnostics for developers",
+	Args:  cobra.NoArgs,
+}
+
+var pageShapeCmd = &cobra.Command{
+	Use:   "pageshape <library> <page>",
+	Short: "Print the structure of a YouTube Music page as the library's session receives it",
+	Long: `Reads one page with the request the app makes and prints its structure: renderer and endpoint names, counts, six-character id prefixes and what the app's parser takes from it.
+No title, name, URL, full id or other text of the reply is printed, so the output can be shared.
+
+Pages: songs, liked, albums, artists, subscriptions, mixes, home, explore, moods.
+The library is an id from 'dmusic ipc libraries.list'.`,
+	Args: cobra.ExactArgs(2),
+	RunE: func(_ *cobra.Command, args []string) error {
+		var out struct {
+			Report string `json:"report"`
+		}
+		if err := call(true, "dev.pageShape", map[string]any{"library": args[0], "page": args[1]}, &out); err != nil {
+			return err
+		}
+		if jsonOutput {
+			return printJSON(out)
+		}
+		fmt.Print(out.Report)
+		return nil
+	},
+}
+
+var accountShapeCmd = &cobra.Command{
+	Use:   "accountshape <library>",
+	Short: "Print the structure of a library's account list, without any name, email or id",
+	Args:  cobra.ExactArgs(1),
+	RunE: func(_ *cobra.Command, args []string) error {
+		var out struct {
+			Shape string `json:"shape"`
+		}
+		if err := call(true, "dev.accountShape", map[string]any{"library": args[0]}, &out); err != nil {
+			return err
+		}
+		fmt.Print(out.Shape)
+		return nil
+	},
+}
+
+// Diagnostics that exist only in a dev build (no version set at build time).
+func isDevBuild() bool { return Version == "dev" }
+
+// Developer diagnostics that read a service's pages through the daemon's own
+// signed-in session; the account shape only in a dev build.
+func init() {
+	devCmd.AddCommand(pageShapeCmd)
+	rootCmd.AddCommand(devCmd)
+	addFeature(feature{
+		register: func(r *ipc.Registry, d *daemon) { ipc.RegisterDev(r, &d.Deps) },
+	})
+	if !isDevBuild() {
+		return
+	}
+	devCmd.AddCommand(accountShapeCmd)
+	var d *daemon
+	addFeature(feature{
+		register: func(r *ipc.Registry, dm *daemon) {
+			d = dm
+			r.Group("dev", func(ctx context.Context, w *ipc.ConnWriter, req ipc.Request) {
+				id, err := libraryID(ctx, d, ipc.Str(req.Params, "library"))
+				if err != nil {
+					w.RespondError(req.ID, err.Error())
+					return
+				}
+				shaper, err := ipc.Capability[source.AccountShaper](d.Libraries, id, "an account shape")
+				if err != nil {
+					w.RespondError(req.ID, err.Error())
+					return
+				}
+				w.Respond(req.ID, map[string]string{"shape": shaper.AccountShape(ctx)})
+			},
+				ipc.MethodSpec{Name: "dev.accountShape", Desc: "Dev build: the structure of a library's account list with every string reduced to its kind and length", Params: []ipc.ParamSpec{ipc.Req("library", "id or name")}, Read: true},
+			)
+		},
+	})
+}
+
+// libraryID resolves a library given by id or by name.
+func libraryID(ctx context.Context, d *daemon, key string) (string, error) {
+	infos, err := d.Libraries.List(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, in := range infos {
+		if in.ID == key || strings.EqualFold(in.Name, key) {
+			return in.ID, nil
+		}
+	}
+	return "", fmt.Errorf("no library %q", key)
+}

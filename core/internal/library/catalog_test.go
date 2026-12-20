@@ -67,6 +67,9 @@ type catalogServer struct {
 	albumMissing bool
 	// moreAlbums are listed besides "al".
 	moreAlbums []source.Album
+	// favHold, when set, keeps Favorites waiting until it closes; favEntered
+	// closes as it starts waiting.
+	favHold, favEntered chan struct{}
 }
 
 func newCatalogServer(n int) *catalogServer {
@@ -184,9 +187,25 @@ func (s *catalogServer) CatalogBusy(context.Context) bool {
 
 func (s *catalogServer) Favorites(context.Context) (source.SearchResult, error) {
 	s.mu.Lock()
+	hold, entered := s.favHold, s.favEntered
+	s.mu.Unlock()
+	if hold != nil {
+		close(entered)
+		<-hold
+	}
+	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.favCalls++
 	return s.favorite, s.favErr
+}
+
+// pickerServer is a catalogServer whose session holds several accounts,
+// told apart by the accountIndex key alone.
+type pickerServer struct{ *catalogServer }
+
+func (pickerServer) Accounts(context.Context) ([]source.AccountChoice, error) { return nil, nil }
+func (pickerServer) SameAccount(a, b map[string]any) bool {
+	return fmt.Sprint(a["accountIndex"]) == fmt.Sprint(b["accountIndex"])
 }
 func (s *catalogServer) SignInRefused() bool                                     { return s.reported.Load() }
 func (s *catalogServer) SetFavorite(context.Context, string, string, bool) error { return nil }
@@ -314,19 +333,106 @@ func TestWalkDoesNotSweepWithoutProof(t *testing.T) {
 	}
 }
 
-// Rescan is the way out of the guard against an unmounted disk, and of no
-// other: a list that can't be trusted to be whole removes nothing by hand
-// either.
-func TestRescanByHand(t *testing.T) {
+// Sync now may empty the app's copy, but only once the user has confirmed
+// it: without the confirmation the sync reports what it would remove and
+// removes nothing. A list that can't be trusted to be whole removes nothing
+// either way.
+func TestSyncNowAsksBeforeRemoving(t *testing.T) {
+	ids := func(n int) []string {
+		var out []string
+		for i := range n {
+			out = append(out, fmt.Sprintf("t%d", i))
+		}
+		return out
+	}
+	for _, tt := range []struct {
+		name      string
+		breakIt   func(s *catalogServer)
+		confirmed bool
+		told      ClearPending
+		left      int
+		pending   *ClearPending
+		fails     bool
+	}{
+		{"empty list asks", func(s *catalogServer) { s.tracks = nil; s.favorite = source.SearchResult{} }, false, ClearPending{}, 6, &ClearPending{Tracks: 6, Favorites: 4, Empty: true}, false},
+		{"empty list, confirmed, empties", func(s *catalogServer) { s.tracks = nil; s.favorite = source.SearchResult{} }, true, ClearPending{Tracks: 6, Favorites: 4}, 0, nil, false},
+		{"under half asks", func(s *catalogServer) { s.tracks = s.tracks[:2] }, false, ClearPending{}, 6, &ClearPending{Tracks: 4, Shrunk: true}, false},
+		{"under half, confirmed, is taken", func(s *catalogServer) { s.tracks = s.tracks[:2] }, true, ClearPending{Tracks: 4}, 2, nil, false},
+		{"shorter favorites ask", func(s *catalogServer) { s.favorite = source.SearchResult{Tracks: []source.Track{{ID: "t0"}}} }, false, ClearPending{}, 6, &ClearPending{Favorites: 3}, false},
+		{"the server lost more after the question asks again", func(s *catalogServer) { s.tracks = nil; s.favorite = source.SearchResult{} }, true, ClearPending{Tracks: 4}, 6, &ClearPending{Tracks: 6, Favorites: 4, Empty: true}, false},
+		{"one short of the total fails even when confirmed", func(s *catalogServer) { s.tracks = s.tracks[:2]; s.total = 3 }, true, ClearPending{Tracks: 9, Favorites: 9}, 6, nil, true},
+		{"a scanning server fails even when confirmed", func(s *catalogServer) { s.tracks = nil; s.busy = true }, true, ClearPending{Tracks: 9, Favorites: 9}, 6, nil, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			server := newCatalogServer(6)
+			liked := source.SearchResult{}
+			for i := range 4 {
+				server.tracks[i].Favorite = true
+				liked.Tracks = append(liked.Tracks, source.Track{ID: server.tracks[i].ID})
+			}
+			server.favorite = liked
+			m, store := catalogManager(t, server)
+			_, err := m.Scan(ctx, "srv", nil)
+			require.NoError(t, err)
+			server.set(func() {
+				server.stamp = "s2"
+				server.favorite = liked
+				tt.breakIt(server)
+			})
+			scan := m.Scan
+			if tt.confirmed {
+				scan = func(ctx context.Context, id string, progress func(done, total int)) (source.ScanStats, error) {
+					return m.ScanConfirmed(ctx, id, tt.told, progress)
+				}
+			}
+			_, err = scan(ctx, "srv", nil)
+			var pending *ClearPending
+			switch {
+			case tt.pending != nil:
+				require.ErrorAs(t, err, &pending)
+				assert.Equal(t, *tt.pending, *pending)
+			case tt.fails:
+				require.Error(t, err)
+				assert.NotErrorAs(t, err, &pending)
+			default:
+				require.NoError(t, err)
+			}
+			assert.Equal(t, tt.left, stored(t, store))
+			marked, err := store.FavoriteMarks(ctx, "srv", source.ItemTrack, ids(6))
+			require.NoError(t, err)
+			if tt.pending != nil || tt.fails {
+				assert.Len(t, marked, 4, "a refused sync leaves the favorites")
+				stamp, _, err := store.CatalogState(ctx, "srv")
+				require.NoError(t, err)
+				assert.Equal(t, "s1", stamp, "the next check walks again")
+			}
+			if tt.name == "empty list, confirmed, empties" {
+				assert.Empty(t, marked, "the favorites go with the tracks")
+			}
+		})
+	}
+}
+
+// A library that was never read and lists nothing is no sync to finish.
+func TestFirstSyncOfAnEmptyServerRefuses(t *testing.T) {
+	server := newCatalogServer(0)
+	m, store := catalogManager(t, server)
+	_, err := m.Scan(context.Background(), "srv", nil)
+	require.Error(t, err)
+	assert.NotErrorAs(t, err, new(*ClearPending))
+	assert.False(t, store.Synced(context.Background(), "srv"))
+}
+
+// A sync nobody asked for never reports a removal to confirm: it keeps what
+// it has.
+func TestBackgroundSyncKeepsWhatItHas(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
 		breakIt func(s *catalogServer)
-		left    int
 	}{
-		{"takes a list under half of what is stored", func(s *catalogServer) { s.tracks = s.tracks[:2] }, 2},
-		{"not one short of the server's total", func(s *catalogServer) { s.tracks = s.tracks[:2]; s.total = 3 }, 6},
-		{"not while the server scans", func(s *catalogServer) { s.tracks = s.tracks[:2]; s.busy = true }, 6},
-		{"not an empty list", func(s *catalogServer) { s.tracks = nil }, 6},
+		{"an empty list", func(s *catalogServer) { s.tracks = nil }},
+		{"under half", func(s *catalogServer) { s.tracks = s.tracks[:2] }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -334,9 +440,10 @@ func TestRescanByHand(t *testing.T) {
 			m, store := catalogManager(t, server)
 			_, err := m.Scan(ctx, "srv", nil)
 			require.NoError(t, err)
-			server.set(func() { tt.breakIt(server) })
-			_, _ = m.Scan(ctx, "srv", nil)
-			assert.Equal(t, tt.left, stored(t, store))
+			server.set(func() { server.stamp = "s2"; tt.breakIt(server) })
+			_, err = m.Sync(ctx, "srv", nil)
+			assert.NotErrorAs(t, err, new(*ClearPending))
+			assert.Equal(t, 6, stored(t, store))
 		})
 	}
 }
@@ -409,7 +516,7 @@ func TestWalkKeepsNewerMarks(t *testing.T) {
 	server.tracks[1].Favorite = true
 	server.tracks[2].Favorite = true
 	m, store := catalogManager(t, server)
-	_, err := m.Scan(ctx, "srv", nil)
+	_, err := m.Sync(ctx, "srv", nil)
 	require.NoError(t, err)
 
 	off := false
@@ -423,7 +530,7 @@ func TestWalkKeepsNewerMarks(t *testing.T) {
 		}
 		server.tracks[2].Favorite = false
 	})
-	_, err = m.Scan(ctx, "srv", nil)
+	_, err = m.Sync(ctx, "srv", nil)
 	require.NoError(t, err)
 	t1, err := store.Track(ctx, "srv", "t1")
 	require.NoError(t, err)
@@ -457,7 +564,7 @@ func TestWalkKeepsAHeartSentWhileItReads(t *testing.T) {
 			server.onPage = nil
 		}
 	})
-	_, err = m.Scan(ctx, "srv", nil)
+	_, err = m.Sync(ctx, "srv", nil)
 	require.NoError(t, err)
 	t3, err := store.Track(ctx, "srv", "t3")
 	require.NoError(t, err)
@@ -483,7 +590,7 @@ func TestAccountChangeClearsTheCatalog(t *testing.T) {
 	<-entered
 	updated := make(chan error, 1)
 	go func() {
-		_, err := m.Update(ctx, "srv", "", map[string]any{"username": "marlon"}, nil)
+		_, err := m.Update(ctx, "srv", "", map[string]any{"username": "robin"}, nil)
 		updated <- err
 	}()
 	require.NoError(t, <-updated)
@@ -503,20 +610,28 @@ func TestChangedAccountForgetsRowsAndQueuedMarks(t *testing.T) {
 		cleared bool
 		// the stored library's own config keys, replacing the username
 		stored map[string]any
+		// the session holds several accounts
+		picker bool
 	}{
-		{"a trailing slash", map[string]any{"url": "http://a/"}, true, false, nil},
-		{"https on the same host", map[string]any{"url": "https://a"}, true, false, nil},
-		{"the username in other case", map[string]any{"username": "Dani"}, true, false, nil},
-		{"another path on the host", map[string]any{"url": "http://a/b"}, false, true, nil},
-		{"another host", map[string]any{"url": "http://b"}, false, true, nil},
-		{"another user", map[string]any{"username": "marlon"}, false, false, nil},
-		{"an account where none was stored", map[string]any{"username": "marlon"}, false, false, map[string]any{"url": "http://a"}},
-		{"an account for a library without one", map[string]any{"username": "marlon"}, true, false, map[string]any{"url": "http://a", "anonymous": true}},
+		{"a trailing slash", map[string]any{"url": "http://a/"}, true, false, nil, false},
+		{"https on the same host", map[string]any{"url": "https://a"}, true, false, nil, false},
+		{"the username in other case", map[string]any{"username": "Dani"}, true, false, nil, false},
+		{"another path on the host", map[string]any{"url": "http://a/b"}, false, true, nil, false},
+		{"another host", map[string]any{"url": "http://b"}, false, true, nil, false},
+		{"another user", map[string]any{"username": "robin"}, false, false, nil, false},
+		{"an account where none was stored", map[string]any{"username": "robin"}, false, false, map[string]any{"url": "http://a"}, false},
+		{"an account for a library without one", map[string]any{"username": "robin"}, true, false, map[string]any{"url": "http://a", "anonymous": true}, false},
+		{"another account of the session with the same name", map[string]any{"accountIndex": 1}, false, false, nil, true},
+		{"the session's account chosen again", map[string]any{"accountIndex": nil}, true, false, nil, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
 			server := newCatalogServer(2)
-			m, store := catalogManager(t, server)
+			var src source.Source = server
+			if tt.picker {
+				src = pickerServer{server}
+			}
+			m, store := catalogManagerOf(t, server, src)
 			_, err := m.Scan(ctx, "srv", nil)
 			require.NoError(t, err)
 			if tt.stored != nil {
@@ -545,6 +660,179 @@ func TestChangedAccountForgetsRowsAndQueuedMarks(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Likes read from the old account while the account changes never land
+// after the change.
+func TestAccountChangeDropsWhatTheOldAccountRead(t *testing.T) {
+	ctx := context.Background()
+	server := newCatalogServer(2)
+	m, store := catalogManager(t, server)
+	_, err := m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+	hold, entered := make(chan struct{}), make(chan struct{})
+	server.set(func() {
+		server.favorite = source.SearchResult{Tracks: []source.Track{{ID: "t1"}}}
+		server.favHold, server.favEntered = hold, entered
+	})
+	read := make(chan error, 1)
+	go func() { read <- m.refreshMarks(ctx, "srv", server, CatalogHooks{}) }()
+	<-entered
+	server.set(func() { server.favHold = nil })
+	_, err = m.Update(ctx, "srv", "", map[string]any{"username": "robin"}, nil)
+	require.NoError(t, err)
+	close(hold)
+	require.NoError(t, <-read)
+	fav, err := store.Favorites(ctx, "srv")
+	require.NoError(t, err)
+	assert.Empty(t, fav.Tracks)
+	var marks int
+	require.NoError(t, store.db.QueryRowContext(ctx, "SELECT count(*) FROM marks").Scan(&marks))
+	assert.Zero(t, marks, "the old account's likes came in after the change")
+}
+
+// A switch whose request gives up while the old walk winds down still
+// clears the old account's rows, and no walk starts until it has.
+func TestAccountChangeClearsPastTheRequestsDeadline(t *testing.T) {
+	ctx := context.Background()
+	server := newCatalogServer(4)
+	m, store := catalogManager(t, server)
+	_, err := m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+	entered := make(chan struct{})
+	server.set(func() {
+		server.stamp = "s2"
+		server.onPage = func() {
+			server.onPage = nil
+			close(entered)
+			server.mu.Unlock()
+			time.Sleep(300 * time.Millisecond)
+			server.mu.Lock()
+		}
+	})
+	walked := make(chan error, 1)
+	go func() { _, err := m.Scan(ctx, "srv", nil); walked <- err }()
+	<-entered
+	short, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+	defer cancel()
+	_, err = m.Update(short, "srv", "", map[string]any{"username": "robin"}, nil)
+	require.NoError(t, err)
+	<-walked
+	assert.False(t, store.Synced(ctx, "srv"))
+	assert.Zero(t, stored(t, store))
+}
+
+// While an old account's rows wait to be cleared, no walk starts.
+func TestNoWalkWhileTheOldAccountIsCleared(t *testing.T) {
+	ctx := context.Background()
+	server := newCatalogServer(2)
+	m, _ := catalogManager(t, server)
+	m.mu.Lock()
+	m.forgetting["srv"] = false
+	m.mu.Unlock()
+	_, err := m.Scan(ctx, "srv", nil)
+	require.ErrorIs(t, err, errAccountChanging)
+}
+
+// An old account's rows still to clear when the app stops are cleared after
+// the next start, and no walk runs on them meanwhile.
+func TestAPendingClearOutlivesARestart(t *testing.T) {
+	ctx := context.Background()
+	server := newCatalogServer(2)
+	m, store := catalogManager(t, server)
+	_, err := m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+	lib, err := m.library(ctx, "srv")
+	require.NoError(t, err)
+	forget := false
+	require.NoError(t, store.UpdateLibraryAccount(ctx, lib, &forget))
+	assert.False(t, store.Synced(ctx, "srv"))
+
+	restarted := NewManager(store, m.registry, source.Env{Secrets: noSecrets{}})
+	t.Cleanup(restarted.Close)
+	require.NoError(t, restarted.Load(ctx))
+	restarted.awaitAll(ctx)
+	_, err = restarted.Scan(ctx, "srv", nil)
+	require.ErrorIs(t, err, errAccountChanging)
+	lib, err = restarted.library(ctx, "srv")
+	require.NoError(t, err)
+	require.NoError(t, restarted.forgetAccount(ctx, lib))
+	assert.Zero(t, stored(t, store))
+	pending, err := store.PendingForgets(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, pending)
+}
+
+// An account change whose config can't be stored leaves no mark that a
+// later start would act on.
+func TestAnUnstoredAccountChangeLeavesNoMark(t *testing.T) {
+	ctx := context.Background()
+	server := newCatalogServer(2)
+	m, store := catalogManager(t, server)
+	_, err := m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+	_, err = m.Update(ctx, "srv", "", map[string]any{"username": "robin", "unstorable": make(chan int)}, nil)
+	require.Error(t, err)
+	pending, err := store.PendingForgets(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, pending)
+	assert.True(t, store.Synced(ctx, "srv"))
+}
+
+// The app's own catalog marks never reach a server as its stamp.
+func TestTheAppsStampsNeverReachTheServer(t *testing.T) {
+	ctx := context.Background()
+	server := newCatalogServer(2)
+	m, store := catalogManager(t, server)
+	require.NoError(t, store.SetCatalogStamp(ctx, "srv", stampForget))
+	_, err := m.walkDue(ctx, "srv", server)
+	require.NoError(t, err)
+	_, err = m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+	server.set(func() {
+		require.NotEmpty(t, server.stamps)
+		for _, s := range server.stamps {
+			assert.NotContains(t, s, "dmusic:")
+		}
+	})
+}
+
+// What was queued for the old account is dropped before the new account's
+// source exists, so no flush can send it through that source.
+func TestQueuedMarksGoBeforeTheNewAccountsSource(t *testing.T) {
+	ctx := context.Background()
+	server := newCatalogServer(2)
+	m, _ := catalogManager(t, server)
+	_, err := m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+	var builds atomic.Int32
+	build := m.registry["fake"]
+	m.registry["fake"] = func(l source.Library, e source.Env) (source.Source, error) {
+		builds.Add(1)
+		return build(l, e)
+	}
+	atDrop := int32(-1)
+	m.StartCatalogs(t.Context(), CatalogHooks{DropPending: func(string) { atDrop = builds.Load() }})
+	_, err = m.Update(ctx, "srv", "", map[string]any{"username": "robin"}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), atDrop, "dropped after the library's own build, not only the edit's probe")
+	assert.Equal(t, int32(2), builds.Load())
+}
+
+// Likes read by a source an edit has since replaced never land.
+func TestAReplacedSourcesLikesDontLand(t *testing.T) {
+	ctx := context.Background()
+	server := newCatalogServer(2)
+	m, store := catalogManager(t, server)
+	_, err := m.Scan(ctx, "srv", nil)
+	require.NoError(t, err)
+	old := newCatalogServer(2)
+	old.favorite = source.SearchResult{Tracks: []source.Track{{ID: "t1"}}}
+	old.recent = []source.Track{{ID: "t1", PlayCount: 9}}
+	require.NoError(t, m.refreshMarks(ctx, "srv", old, CatalogHooks{}))
+	var marks int
+	require.NoError(t, store.db.QueryRowContext(ctx, "SELECT count(*) FROM marks").Scan(&marks))
+	assert.Zero(t, marks)
 }
 
 // Removing a library stops its walk before the rows go.
@@ -1069,7 +1357,7 @@ func TestFavoriteOutsideTheIndexShows(t *testing.T) {
 	server.set(func() {
 		server.tracks = append(server.tracks, source.Track{ID: "new", Title: "New", Favorite: true})
 	})
-	_, err = m.Scan(ctx, "srv", nil)
+	_, err = m.Sync(ctx, "srv", nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"new"}, favorites())
 }
@@ -1479,7 +1767,7 @@ func TestFollowedArtistShowsAndSurvivesAWalk(t *testing.T) {
 	m.MarkChanged(ctx, "srv", source.ItemArtist, "new", &on, nil)
 	require.Eventually(t, func() bool { _, artists := favoriteItemIDs(t, m); return slices.Contains(artists, "new") }, time.Second, time.Millisecond)
 	server.set(func() { server.stamp = "s2" })
-	_, err = m.Scan(ctx, "srv", nil)
+	_, err = m.Sync(ctx, "srv", nil)
 	require.NoError(t, err)
 	_, artists := favoriteItemIDs(t, m)
 	assert.Equal(t, []string{"new"}, artists)

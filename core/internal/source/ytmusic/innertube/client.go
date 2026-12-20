@@ -75,6 +75,8 @@ type Options struct {
 	Cookies string
 	// Lang is the interface language (hl), e.g. "en".
 	Lang string
+	// Identity is the account of the session requests act as.
+	Identity Identity
 	// Base replaces https://music.youtube.com for tests and the harness.
 	Base string
 	// OnCookies gets the full header after Set-Cookie changed the jar, at
@@ -297,6 +299,11 @@ func (c *Client) Post(ctx context.Context, endpoint string, body map[string]any,
 }
 
 func (c *Client) post(ctx context.Context, endpoint string, body map[string]any, auth Auth, lang string) (Node, error) {
+	return c.postAs(ctx, endpoint, body, auth, lang, c.opts.Identity)
+}
+
+// postAs is post acting as id instead of the client's own account.
+func (c *Client) postAs(ctx context.Context, endpoint string, body map[string]any, auth Auth, lang string, id Identity) (Node, error) {
 	signed := false
 	if auth != AuthNever {
 		signed = c.SignedIn()
@@ -304,12 +311,12 @@ func (c *Client) post(ctx context.Context, endpoint string, body map[string]any,
 	if auth == AuthRequired && !signed {
 		return Node{}, ErrSignedOut
 	}
-	payload, err := json.Marshal(c.withContext(body, signed, lang))
+	payload, err := json.Marshal(c.withContext(body, signed, lang, id))
 	if err != nil {
 		return Node{}, errors.New("couldn't build the request")
 	}
 	for attempt := 0; ; attempt++ {
-		n, retryAfter, err := c.once(ctx, endpoint, payload, signed, auth)
+		n, retryAfter, err := c.once(ctx, endpoint, payload, signed, auth, id)
 		if err == nil || !errors.Is(err, ErrRateLimited) {
 			return n, err
 		}
@@ -326,10 +333,14 @@ func (c *Client) post(ctx context.Context, endpoint string, body map[string]any,
 	}
 }
 
-func (c *Client) withContext(body map[string]any, signed bool, lang string) map[string]any {
+func (c *Client) withContext(body map[string]any, signed bool, lang string, id Identity) map[string]any {
 	out := make(map[string]any, len(body)+1)
 	for k, v := range body {
 		out[k] = v
+	}
+	user := map[string]any{"lockedSafetyMode": false}
+	if signed && id.PageID != "" {
+		user["onBehalfOfUser"] = id.PageID
 	}
 	out["context"] = map[string]any{
 		"client": map[string]any{
@@ -340,13 +351,13 @@ func (c *Client) withContext(body map[string]any, signed bool, lang string) map[
 			"userAgent":     c.opts.UserAgent,
 			"originalUrl":   origin + "/",
 		},
-		"user":    map[string]any{"lockedSafetyMode": false},
+		"user":    user,
 		"request": map[string]any{"useSsl": true},
 	}
 	return out
 }
 
-func (c *Client) once(ctx context.Context, endpoint string, payload []byte, signed bool, auth Auth) (Node, time.Duration, error) {
+func (c *Client) once(ctx context.Context, endpoint string, payload []byte, signed bool, auth Auth, id Identity) (Node, time.Duration, error) {
 	release, err := c.lim.acquire(ctx)
 	if err != nil {
 		return Node{}, 0, err
@@ -375,7 +386,10 @@ func (c *Client) once(ctx context.Context, endpoint string, payload []byte, sign
 		c.mu.Unlock()
 		cookie = jar.Header() + "; " + consentCookie
 		h.Set("Authorization", jar.authorization(c.now().Unix()))
-		h.Set("X-Goog-AuthUser", "0")
+		h.Set("X-Goog-AuthUser", strconv.Itoa(id.AuthUser))
+		if id.PageID != "" {
+			h.Set("X-Goog-PageId", id.PageID)
+		}
 	}
 	h.Set("Cookie", cookie)
 

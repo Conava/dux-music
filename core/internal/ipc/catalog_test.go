@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -116,9 +118,10 @@ func ask(t *testing.T, handle func(w *ConnWriter, req Request), method string, p
 	}
 }
 
-// Only a scan someone asked for may remove most of a server's rows: a walk by
-// itself can't tell a deletion from an unmounted disk.
-func TestOnlyARescanTakesAMuchSmallerList(t *testing.T) {
+// Only a scan someone asked for and confirmed may remove most of a server's
+// rows: a walk by itself can't tell a deletion from an unmounted disk. The
+// ask is an event with what would go, and no failure toast.
+func TestOnlyAConfirmedScanTakesAMuchSmallerList(t *testing.T) {
 	ctx := context.Background()
 	store, err := library.Open(ctx, dbPath(t))
 	require.NoError(t, err)
@@ -129,6 +132,18 @@ func TestOnlyARescanTakesAMuchSmallerList(t *testing.T) {
 	t.Cleanup(libs.Close)
 	require.NoError(t, libs.Load(ctx))
 	deps := Deps{Bus: NewBus(), Libraries: libs, Ctx: ctx}
+	var mu sync.Mutex
+	var events []map[string]any
+	deps.Bus.On(ctx, func(_ string, data any) {
+		mu.Lock()
+		defer mu.Unlock()
+		events = append(events, data.(map[string]any))
+	}, library.TopicLibraries)
+	seen := func() []map[string]any {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(events)
+	}
 	count := func() int {
 		n, err := store.TrackCount(ctx, "srv")
 		require.NoError(t, err)
@@ -141,6 +156,15 @@ func TestOnlyARescanTakesAMuchSmallerList(t *testing.T) {
 	SyncCatalog(deps, "srv")
 	assert.Equal(t, 4, count())
 	scan(deps, "srv", false)
+	assert.Equal(t, 4, count(), "nothing goes before the confirmation")
+	want := map[string]any{"type": "scanConfirm", "library": "srv", "tracks": 3, "favorites": 0, "empty": false, "shrunk": true}
+	require.Eventually(t, func() bool {
+		return slices.ContainsFunc(seen(), func(ev map[string]any) bool { return maps.Equal(ev, want) })
+	}, time.Second, time.Millisecond)
+	for _, ev := range seen() {
+		assert.NotEqual(t, "scanFailed", ev["type"])
+	}
+	scanAs(deps, "srv", false, &library.ClearPending{Tracks: 3})
 	assert.Equal(t, 1, count())
 }
 

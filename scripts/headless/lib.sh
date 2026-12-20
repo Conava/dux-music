@@ -3,7 +3,8 @@
 # SERVER=1 make headless also adds the (Open)Subsonic library "Server" from a fake server (fakesubsonic.py) with two
 #   artists, three albums, 21 tracks and the playlist "Server Mix"; its password sits in a fresh keyring on the private
 #   bus. The session waits for its catalog sync. Needs gnome-keyring-daemon. Writing MS to "$W/server/delay" makes it
-#   answer every call after MS milliseconds; deleting the file stops that.
+#   answer every call after MS milliseconds; deleting the file stops that. Creating "$W/server/empty" makes it list no
+#   artists, albums, tracks or favorites; deleting the file ends that.
 # YTM=1 make headless starts a fake YouTube Music (fakeytmusic.py) over https, with the audio of its 12 songs, and points
 #   the daemon at it; no library is added, the scenario signs in through the dialog. It knows 3 artists, 4 albums (2
 #   saved, one only in the catalog), one own playlist and writes (likes, playlist edits) into memory. Creating

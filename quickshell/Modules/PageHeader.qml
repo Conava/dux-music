@@ -72,6 +72,13 @@ Item {
         width: parent.width
         height: Math.max(PlayerMetrics.pageHeaderHeight, textColumn.implicitHeight + Theme.spacingM * 2)
 
+        DWindowDragZone {
+            anchors.fill: parent
+            visible: controls !== null
+            controls: Router.windowDragControls
+            doubleClickMaximizes: StyleSource.windowLayout !== "hidden"
+        }
+
         DIconButton {
             id: backButton
             anchors.left: parent.left

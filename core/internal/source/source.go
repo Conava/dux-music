@@ -700,11 +700,13 @@ const (
 	// ShelfNewReleases is the service's own list of new releases, which Home
 	// weighs against the artists the libraries hold.
 	ShelfNewReleases = "new-releases"
+	// ShelfTrending is the first chart of songs on the service's explore page.
+	ShelfTrending = "trending"
 )
 
 func ValidHomeShelf(id string) bool {
 	switch id {
-	case ShelfNewFromArtists, ShelfMixes, ShelfDiscover, ShelfNewReleases:
+	case ShelfNewFromArtists, ShelfMixes, ShelfDiscover, ShelfNewReleases, ShelfTrending:
 		return true
 	}
 	return false
@@ -738,6 +740,43 @@ const ConfigBrowserProfile = "browserProfile"
 // ConfigSubfolders is a local library's config key (bool, true when absent):
 // off, only the files directly in each folder are tracks.
 const ConfigSubfolders = "subfolders"
+
+// AccountChoice is one account a session can act as, such as an entry of
+// YouTube Music's account switcher.
+type AccountChoice struct {
+	// ID names the choice to Libraries.SetAccount; it means nothing to the caller.
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Handle string `json:"handle,omitempty"`
+	// Email is empty when the service doesn't give one.
+	Email string `json:"email,omitempty"`
+	// Photo is an https image address without its size suffix, which Cover takes as an id.
+	Photo string `json:"photo,omitempty"`
+	// Brand is an account that isn't the person's own Google account.
+	Brand bool `json:"brand"`
+	// Selected marks the account the library acts as now.
+	Selected bool `json:"selected"`
+	// Config is what the library stores when this choice is picked; a nil value removes the key.
+	Config map[string]any `json:"-"`
+	// Key is the account's own id, the same whatever its position in the session's list.
+	Key string `json:"-"`
+}
+
+// AccountPicker is a session-based source whose session holds several
+// accounts. Which one a library acts as is kept in its config.
+type AccountPicker interface {
+	Accounts(ctx context.Context) ([]AccountChoice, error)
+	// SameAccount says whether two library configs act as the same account,
+	// so two accounts that share a name still differ.
+	SameAccount(a, b map[string]any) bool
+}
+
+// AccountShaper describes what the service answers when it lists the
+// session's accounts, with every name, email, id and address left out. It is
+// a diagnostic for dev builds.
+type AccountShaper interface {
+	AccountShape(ctx context.Context) string
+}
 
 // Shelf is a titled row of mixed items. Cursor, when set, asks for the next
 // page of a shelf that has more (see HomeShelfPager).
@@ -819,14 +858,23 @@ type SessionSpec struct {
 	Domains []string
 	// Required are the cookie names a signed-in profile holds.
 	Required []string
+	// Login are the cookie names that tell one sign-in from another. The
+	// others rotate while the browser is used; when empty, Required.
+	Login []string
 	// DefaultName is the library name when none is given.
 	DefaultName string
+	// ShortName labels a library that keeps DefaultName where space is
+	// short, like the navigation rail; empty uses DefaultName.
+	ShortName string
 	// SingleLibrary refuses a second library of the kind: the session is the
 	// whole account, so another library would show the same music.
 	SingleLibrary bool
 	// Anonymous says a library of the kind can be used without a session
 	// (ConfigAnonymous), with only what needs no account.
 	Anonymous bool
+	// AccountKeys are the config keys that pick one of a session's
+	// accounts (see AccountPicker); a sign-in that names none clears them.
+	AccountKeys []string
 }
 
 // SessionSignIn is a source that signs in with a browser session instead of

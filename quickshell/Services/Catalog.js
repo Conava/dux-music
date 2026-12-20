@@ -798,8 +798,19 @@ function unmarkFavorites(marks, library) {
 // The artists the user follows on a service. A library that takes the service's hearts and can subscribe sends an
 // artist's heart as a subscription and reads its subscriptions as hearts; any other heart stays in the app.
 function subscribedArtists(artists, libraries) {
-    const follows = new Set(libraries.filter(l => l.enabled && l.syncFavorites !== false && (l.capabilities ?? []).indexOf("subscribe") >= 0).map(l => l.id));
+    const follows = new Set(followingLibraries(libraries));
     return artists.filter(a => a.favorite && follows.has(a.library));
+}
+
+// `listed` with the followed artists it lacks added, each artist (library and id) once; a listed row wins
+function withFollowed(listed, followed) {
+    const seen = new Set(listed.map(a => a.library + "\n" + a.id));
+    return listed.concat(followed.filter(a => !seen.has(a.library + "\n" + a.id)));
+}
+
+// the ids of the libraries whose artist hearts are the service's follows; their artists list is what is followed
+function followingLibraries(libraries) {
+    return libraries.filter(l => l.enabled && l.syncFavorites !== false && (l.capabilities ?? []).indexOf("subscribe") >= 0).map(l => l.id);
 }
 
 // search results with the library's albums, artists and tracks unfavorited; a list the results lack stays absent
@@ -965,4 +976,36 @@ function liveSearchPage(reply, library) {
         "cursor": reply.cursor ?? "",
         "items": toItem ? (reply.items ?? []).map(i => toItem(i, library)) : []
     };
+}
+
+// The sections of an online library's own page, in order. Signed out leaves what needs an account: the library row,
+// the mixes and the artists' releases.
+function curatedSections(signedOut) {
+    return signedOut ? ["signIn", "new-releases", "trending", "moods"] : ["library", "mixes", "new-from-artists", "new-releases", "trending", "discover", "moods"];
+}
+
+// the lists of the library row that hold something; counts: {favorites, albums, playlists, artists}
+function libraryTiles(counts) {
+    return ["favorites", "albums", "playlists", "artists"].filter(k => (counts[k] ?? 0) > 0);
+}
+
+// a service shelf's entries from an Explore answer, for a library without Home shelves: its new releases, or as
+// Trending the first chart of only songs; null for a shelf Explore doesn't hold
+function exploreEntries(shelf, page) {
+    switch (shelf) {
+    case "new-releases":
+        return (page?.newReleases ?? []).map(a => ({
+                    "type": "album",
+                    "item": a
+                }));
+    case "trending":
+        {
+            const chart = (page?.charts ?? []).find(c => c.items.length > 0 && c.items.every(i => i.type === "track"));
+            return (chart?.items ?? []).map(i => ({
+                        "type": i.type,
+                        "item": i[i.type]
+                    }));
+        }
+    }
+    return null;
 }

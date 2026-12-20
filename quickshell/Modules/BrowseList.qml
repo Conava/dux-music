@@ -196,7 +196,10 @@ Item {
         } : {};
         return Object.assign({}, stored, context.sort ?? {}, ranked, rankSort ?? {});
     }
+    // a library list of followed artists can show all of the library's artists instead
+    readonly property bool scopeChoice: page === "libraryList" && type === "artists" && Catalog.followingLibraries(CatalogService.libraries).indexOf(libraryShown) >= 0
     readonly property var queryOptions: Object.assign({}, options, {
+        "allArtists": scopeChoice && options.allArtists === true,
         "filters": Object.assign({}, options.filters, context.locked ?? {}),
         "base": context.kind === "mostPlayed" ? "mostPlayed" : options.base ?? ""
     }, savedView && options.sort === "random" ? {
@@ -594,6 +597,24 @@ Item {
             font.pixelSize: Theme.fontSizeMedium
             font.weight: Theme.fontWeightMedium
             color: Theme.primary
+        }
+
+        Loader {
+            active: root.scopeChoice
+            visible: active
+
+            sourceComponent: DButtonGroup {
+                objectName: "artistScope"
+                size: "small"
+                model: [I18n.tr("Followed", "library artists list filter: only the artists followed on the service"), I18n.tr("All", "library artists list filter: every artist of the library")]
+                currentIndex: root.options.allArtists === true ? 1 : 0
+                onSelectionChanged: (index, selected) => {
+                    if (selected)
+                        root.setOptions(Object.assign({}, root.options, {
+                            "allArtists": index === 1
+                        }));
+                }
+            }
         }
 
         TrackListHeaderRow {

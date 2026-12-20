@@ -92,6 +92,15 @@ func (n Node) Bool() bool {
 	return b
 }
 
+// Keys is the sorted keys of an object, nil for any other value.
+func (n Node) Keys() []string {
+	m, ok := n.v.(map[string]any)
+	if !ok {
+		return nil
+	}
+	return slices.Sorted(maps.Keys(m))
+}
+
 // Arr is the elements of an array, or nil.
 func (n Node) Arr() []Node {
 	a, ok := n.v.([]any)

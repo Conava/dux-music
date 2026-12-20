@@ -108,7 +108,9 @@ const (
 
 // Codes of a failed libraries.test (and serverUnreachable).
 const (
-	CodeSignInRefused        = "signInRefused"
+	CodeSignInRefused = "signInRefused"
+	// CodeNoAccounts is the answer of a kind whose session is one account.
+	CodeNoAccounts           = "noAccounts"
 	CodePasswordNeedsHTTPS   = "passwordNeedsHttps"
 	CodeCertificateInvalid   = "certificateInvalid"
 	CodeBadAddress           = "badAddress"
@@ -280,7 +282,13 @@ type Manager struct {
 	checked map[string]time.Time
 	// syncOff holds the libraries with Sync favorites off.
 	syncOff map[string]bool
-	optMu   sync.Mutex // serializes SetOptions
+	// accounts counts each library's account changes, so what was read
+	// from the old account before one is dropped.
+	accounts map[string]int
+	// forgetting holds the libraries whose old account's rows are still to
+	// clear, with whether the app's own hearts stay; no walk starts meanwhile.
+	forgetting map[string]bool
+	optMu      sync.Mutex // serializes SetOptions and account changes
 
 	qcMu sync.Mutex
 	qc   *quickConnectSession
@@ -321,6 +329,9 @@ func NewManager(store *Store, registry source.Registry, env source.Env, builtin 
 		checks:   make(map[string]bool),
 		checked:  make(map[string]time.Time),
 		syncOff:  make(map[string]bool),
+		accounts: make(map[string]int),
+
+		forgetting: make(map[string]bool),
 
 		qcEvery:    quickConnectEvery,
 		qcLifetime: quickConnectLifetime,
@@ -448,8 +459,13 @@ func (m *Manager) Load(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	forgets, err := m.store.PendingForgets(ctx)
+	if err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	maps.Copy(m.forgetting, forgets)
 	for _, lib := range libs {
 		m.noteOptionsLocked(lib)
 		if !lib.Enabled {
@@ -1699,12 +1715,26 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	_, catalog := probe.(source.CatalogSync)
 	newURL, _ := lib.Config["url"].(string)
 	newUser, _ := lib.Config["username"].(string)
+	// A library that had no account has nothing of another account to forget.
+	wasAnonymous, _ := before[source.ConfigAnonymous].(bool)
+	otherAccount := !wasAnonymous && !strings.EqualFold(oldUser, newUser)
+	if p, ok := probe.(source.AccountPicker); ok && !wasAnonymous && !p.SameAccount(before, lib.Config) {
+		otherAccount = true
+	}
+	forget := catalog && (otherServer(oldURL, newURL) || otherAccount)
 	for k, v := range secrets {
 		if err := m.env.Secrets.Set(id, k, v); err != nil {
 			return lib, fmt.Errorf("store %s: %w", k, err)
 		}
 	}
-	if err := m.store.UpdateLibrary(ctx, lib); err != nil {
+	keepHearts := !otherServer(oldURL, newURL) && !m.SyncFavorites(id)
+	// The mark goes with the new config, so a restart before the clear still
+	// clears, and a config that isn't stored leaves no mark.
+	var markForget *bool
+	if forget {
+		markForget = &keepHearts
+	}
+	if err := m.store.UpdateLibraryAccount(ctx, lib, markForget); err != nil {
 		return lib, err
 	}
 	// Cached copies are named by the old server's ids; a new account on the
@@ -1714,21 +1744,6 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 			log.Warnf("library %s: can't forget the old server's downloads: %v", lib.Name, err)
 		}
 	}
-	// A library that had no account has nothing of another account to forget.
-	wasAnonymous, _ := before[source.ConfigAnonymous].(bool)
-	if catalog && (otherServer(oldURL, newURL) || !wasAnonymous && !strings.EqualFold(oldUser, newUser)) {
-		m.stopWalk(ctx, id)
-		if err := m.store.ClearCatalog(ctx, id); err != nil {
-			log.Warnf("library %s: can't forget the old server's catalog: %v", lib.Name, err)
-		}
-		if run := m.catalog.Load(); run != nil && run.hooks.DropPending != nil {
-			run.hooks.DropPending(id)
-		}
-		m.mu.Lock()
-		delete(m.checked, id)
-		delete(m.nextWalk, id)
-		m.mu.Unlock()
-	}
 	// A library that signs in with a code keeps no password.
 	if auth, _ := lib.Config["auth"].(string); auth == authQuickConnect {
 		if kd, ok := m.env.Secrets.(source.KeyDeleter); ok {
@@ -1737,11 +1752,97 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 			}
 		}
 	}
+	if forget {
+		// Before the build, so nothing queued for the old account goes out
+		// through the new one's source, and no walk starts until the clear.
+		m.mu.Lock()
+		m.accounts[id]++
+		m.forgetting[id] = keepHearts
+		delete(m.checked, id)
+		delete(m.nextWalk, id)
+		m.mu.Unlock()
+		if run := m.catalog.Load(); run != nil && run.hooks.DropPending != nil {
+			run.hooks.DropPending(id)
+		}
+	}
 	m.build(lib)
+	// The account did change; a clear that failed is retried by the next
+	// catalog check, and after a restart.
+	if forget {
+		_ = m.forgetAccount(ctx, lib)
+	}
 	m.check(ctx, lib)
 	m.sessionAccepted(id, secrets)
 	m.PublishChanges(ctx)
 	return lib, nil
+}
+
+// forgetTimeout bounds clearing an old account's rows, which goes on when
+// the request that changed the account gives up.
+const forgetTimeout = time.Minute
+
+// errAccountChanging refuses a walk while an old account's rows are cleared.
+var errAccountChanging = errors.New("its account is changing")
+
+// forgetAccount clears the rows a library read from its old account or
+// server, once its walk stopped. A failure leaves it for the next catalog
+// check, which tries again before anything else.
+func (m *Manager) forgetAccount(ctx context.Context, lib source.Library) error {
+	m.mu.RLock()
+	keepHearts, pending := m.forgetting[lib.ID]
+	m.mu.RUnlock()
+	if !pending {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), forgetTimeout)
+	defer cancel()
+	m.stopWalk(ctx, lib.ID)
+	err := m.awaitScan(ctx, lib.ID)
+	if err == nil {
+		m.optMu.Lock()
+		err = m.store.ClearCatalog(ctx, lib.ID, keepHearts)
+		if err == nil {
+			m.mu.Lock()
+			delete(m.forgetting, lib.ID)
+			m.mu.Unlock()
+		}
+		m.optMu.Unlock()
+	}
+	if err != nil {
+		log.Warnf("library %s: can't forget the old account's catalog: %v", lib.Name, err)
+		return err
+	}
+	m.emit(TopicLibraries, map[string]any{"type": "accountChanged", "library": lib.ID})
+	return nil
+}
+
+// awaitScan waits until no scan of the library runs; a walk that was about
+// to register when stopWalk looked ends with the scan.
+func (m *Manager) awaitScan(ctx context.Context, id string) error {
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		m.mu.RLock()
+		busy := m.scanning[id]
+		m.mu.RUnlock()
+		if !busy {
+			return nil
+		}
+		m.stopWalk(ctx, id)
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("the old account's sync didn't stop: %w", ctx.Err())
+		case <-tick.C:
+		}
+	}
+}
+
+// account is the count of a library's account changes, to tell whether one
+// came while something was read.
+func (m *Manager) account(id string) int {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.accounts[id]
 }
 
 func otherHost(a, b string) bool {
@@ -1782,21 +1883,11 @@ func serverPath(address string) string {
 // Test builds a library that isn't stored and pings its server, for
 // "Test connection" before adding. Nothing reaches the keyring or the index.
 func (m *Manager) Test(ctx context.Context, kind string, config map[string]any, secrets map[string]string) (source.ServerInfo, error) {
-	if _, ok := m.registry[kind]; !ok {
-		return source.ServerInfo{}, fmt.Errorf("unknown library kind %q (known: %s)", kind, strings.Join(m.Kinds(), ", "))
-	}
-	dir, err := os.MkdirTemp("", "dmusic-test-")
+	src, done, err := m.buildUnstored(kind, config, secrets)
 	if err != nil {
 		return source.ServerInfo{}, err
 	}
-	defer os.RemoveAll(dir)
-	lib := source.Library{ID: "test-" + source.NewID(), Kind: kind, Name: "test", Enabled: true, Config: config}
-	src, err := m.registry.Build(lib, source.Env{Secrets: overlay{nil, secrets}, CacheDir: dir, Version: m.env.Version})
-	if err != nil {
-		log.Infof("test %s server: %v", kind, err)
-		return source.ServerInfo{}, testFailure(err)
-	}
-	defer src.Close()
+	defer done()
 	p, ok := src.(source.Pinger)
 	if !ok {
 		return source.ServerInfo{}, fmt.Errorf("a %s library has no server to test", kind)
@@ -1809,6 +1900,47 @@ func (m *Manager) Test(ctx context.Context, kind string, config map[string]any, 
 		return info, testFailure(err)
 	}
 	return info, nil
+}
+
+// Accounts lists the accounts a session holds, for a library that isn't
+// stored yet. config picks the account marked as current.
+func (m *Manager) Accounts(ctx context.Context, kind string, config map[string]any, secrets map[string]string) ([]source.AccountChoice, error) {
+	src, done, err := m.buildUnstored(kind, config, secrets)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	p, ok := src.(source.AccountPicker)
+	if !ok {
+		return nil, Reason{Code: CodeNoAccounts, Message: fmt.Sprintf("a %s library has no accounts to choose from", kind)}
+	}
+	pctx, cancel := context.WithTimeout(ctx, pingTimeout)
+	defer cancel()
+	list, err := p.Accounts(pctx)
+	if err != nil {
+		log.Infof("list %s accounts: %v", kind, err)
+		return nil, testFailure(err)
+	}
+	return list, nil
+}
+
+// buildUnstored builds a source that has no library behind it; done removes its scratch directory.
+func (m *Manager) buildUnstored(kind string, config map[string]any, secrets map[string]string) (source.Source, func(), error) {
+	if _, ok := m.registry[kind]; !ok {
+		return nil, nil, fmt.Errorf("unknown library kind %q (known: %s)", kind, strings.Join(m.Kinds(), ", "))
+	}
+	dir, err := os.MkdirTemp("", "dmusic-test-")
+	if err != nil {
+		return nil, nil, err
+	}
+	lib := source.Library{ID: "test-" + source.NewID(), Kind: kind, Name: "test", Enabled: true, Config: config}
+	src, err := m.registry.Build(lib, source.Env{Secrets: overlay{nil, secrets}, CacheDir: dir, Version: m.env.Version})
+	if err != nil {
+		_ = os.RemoveAll(dir)
+		log.Infof("test %s server: %v", kind, err)
+		return nil, nil, testFailure(err)
+	}
+	return src, func() { _ = src.Close(); _ = os.RemoveAll(dir) }, nil
 }
 
 // AddressProbe is what ProbeAddress learned, with the address that answered
@@ -2227,16 +2359,23 @@ func scannable(src source.Source) bool {
 // Scan rescans a library or reads its server's catalog; a second scan of the
 // same library is refused while one runs.
 func (m *Manager) Scan(ctx context.Context, id string, progress func(done, total int)) (source.ScanStats, error) {
-	return m.scan(ctx, id, true, progress)
+	return m.scan(ctx, id, syncAsked, ClearPending{}, progress)
+}
+
+// ScanConfirmed is Scan after the user confirmed what a *ClearPending said:
+// a server that lists no tracks, or far fewer, empties the app's copy, as far
+// as told. If the server lists less by now, it returns the new *ClearPending.
+func (m *Manager) ScanConfirmed(ctx context.Context, id string, told ClearPending, progress func(done, total int)) (source.ScanStats, error) {
+	return m.scan(ctx, id, syncConfirmed, told, progress)
 }
 
 // Sync is Scan when nobody asked for it: a server that lists under half of
 // what is stored keeps its rows, since nobody is there to judge the list.
 func (m *Manager) Sync(ctx context.Context, id string, progress func(done, total int)) (source.ScanStats, error) {
-	return m.scan(ctx, id, false, progress)
+	return m.scan(ctx, id, syncAuto, ClearPending{}, progress)
 }
 
-func (m *Manager) scan(ctx context.Context, id string, manual bool, progress func(done, total int)) (source.ScanStats, error) {
+func (m *Manager) scan(ctx context.Context, id string, mode scanMode, told ClearPending, progress func(done, total int)) (source.ScanStats, error) {
 	src, err := m.Get(id)
 	if err != nil {
 		return source.ScanStats{}, err
@@ -2261,6 +2400,10 @@ func (m *Manager) scan(ctx context.Context, id string, manual bool, progress fun
 		m.mu.Unlock()
 		return source.ScanStats{}, fmt.Errorf("library %s: %w", id, ErrScanning)
 	}
+	if _, changing := m.forgetting[id]; changing {
+		m.mu.Unlock()
+		return source.ScanStats{}, fmt.Errorf("library %s: %w", id, errAccountChanging)
+	}
 	m.scanning[id] = true
 	m.mu.Unlock()
 	defer func() {
@@ -2269,7 +2412,7 @@ func (m *Manager) scan(ctx context.Context, id string, manual bool, progress fun
 		m.mu.Unlock()
 	}()
 	if cs, ok := src.(source.CatalogSync); ok {
-		stats, err := m.runWalk(ctx, id, src, cs, manual, progress)
+		stats, err := m.runWalk(ctx, id, src, cs, mode, told, progress)
 		switch {
 		case errors.Is(err, source.ErrSignInRefused):
 			// The ping makes it a refused library, which nothing asks again.

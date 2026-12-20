@@ -2,7 +2,7 @@
 # for songs, albums and artists, an artist's subscribers and plays, its songs playlist, all its songs by cursor (newest
 # first and by plays, read once for both and for Popular), its releases newest first and Popular, the three Home shelves, Explore
 # without artist shelves, Sync favorites off and on (the like reaches the service only when it is on), and a library
-# Albums list that holds the saved albums only. Needs YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
+# Albums list that holds the saved albums only, and the page shape diagnostic. Needs YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
 # headless-timeout: 300
 failed=0
 fact() { # fact NAME ACTUAL WANTED
@@ -122,7 +122,11 @@ discover=$(shelf discover)
 fact "Discover is the Discover Mix's songs" "$(jsonq '[i["track"]["id"] for i in d["items"]]' <<<"$discover")" "['headless401', 'headless402', 'headless403', 'headless103', 'headless203']"
 fact "Discover has the mix's title" "$(jsonq 'd["title"]' <<<"$discover")" "Discover Mix"
 fresh=$(shelf new-from-artists)
-fact "New from followed artists lists their recent releases" "$(jsonq '[i["album"]["name"] for i in d["items"]]' <<<"$fresh")" "['Fresh Air', 'Morning Tide']"
+# Morning Tide is from last year, which counts only through April
+if [ "$(date +%-m)" -le 4 ]; then recent="['Fresh Air', 'Morning Tide']"; else recent="['Fresh Air']"; fi
+fact "New from followed artists lists their recent releases" "$(jsonq '[i["album"]["name"] for i in d["items"]]' <<<"$fresh")" "$recent"
+trending=$(shelf trending)
+fact "Trending is the explore page's chart of songs" "$(jsonq '[d["title"], [i["track"]["id"] for i in d["items"]]]' <<<"$trending")" "['Trending', ['headless401', 'headless301', 'headless102', 'headless501']]"
 fact "a Home shelf that doesn't exist is refused" "$(rpc catalog.homeShelf "{\"library\":\"$lib\",\"id\":\"listen-again\"}" | grep -c '"error"')" 1
 fact "the mixes were read with the session" "$(ytstate 'd["calls"].get("FEmusic_mixed_for_you:signed", 0) > 0 and d["calls"].get("FEmusic_mixed_for_you:anon", 0) == 0')" True
 
@@ -168,6 +172,12 @@ fact "the library and liked songs and the saved albums' songs are tracks" "$(jso
 album_id=$(jsonq '[t["albumId"] for t in d["tracks"] if t["id"] == "headless201"][0]' <<<"$tracks")
 fact "a liked song of an unsaved album keeps its album link" "$album_id" MPREb_headlessSecondWind
 fact "that album opens with the song" "$(rpc browse.album "{\"library\":\"$lib\",\"id\":\"$album_id\"}" | jsonq '[d["name"], "headless201" in [t["id"] for t in d["tracks"]]]')" "['Second Wind', True]"
+
+# 7. the page shape diagnostic reads a page through the session and prints its structure without any text
+shape=$(rpc dev.pageShape "{\"library\":\"$lib\",\"page\":\"mixes\"}" | jsonq 'd["report"]')
+fact "the mixes shape names the grid and the parser's mixes" "$(grep -c -e 'gridRenderer header=' -e '^parser: [0-9]* mixes' <<<"$shape")" 2
+fact "the mixes shape holds no title of the page" "$(grep -c -e 'My Mix' -e 'Discover' <<<"$shape")" 0
+fact "a page it doesn't know is refused" "$(rpc dev.pageShape "{\"library\":\"$lib\",\"page\":\"nope\"}" | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("error", ""))' | grep -c 'unknown page')" 1
 
 ui go home
 settle 2

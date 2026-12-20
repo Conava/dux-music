@@ -25,6 +25,9 @@ Singleton {
     property bool librariesFailed: false
     // library id -> {done, total} while it scans; apart from libraries so progress doesn't re-run everything
     property var scanProgress: ({})
+    // library id -> a sync the user asked for that would clear much of the library, waiting for their say:
+    // {library, tracks, favorites, empty, shrunk}
+    property var clearAsks: ({})
     // kinds the daemon can add: local, subsonic, jellyfin
     property var libraryKinds: []
     property var albums: []
@@ -94,6 +97,8 @@ Singleton {
     // a library's catalog was (re)loaded, or went away (disabled, removed)
     signal libraryLoaded(string id)
     signal libraryDropped(string id)
+    // a library acts as another account now: nothing read from the old one holds
+    signal accountChanged(string id)
     // a library's index of which playlists hold which artists changed
     signal artistPlaylistsChanged(string library)
 
@@ -335,19 +340,21 @@ Singleton {
             break;
         case "artists":
             {
-                // a followed artist needs no album of its own to show
-                if (options.filters?.subscribed) {
+                // a followed artist needs no album of its own to show; a library that follows artists lists only
+                // those, unless the list asks for all of them
+                const follows = lib !== "" && Catalog.followingLibraries(libraries).indexOf(lib) >= 0;
+                const wantGenres = Rules.uses(options.rules, type, "genre");
+                if (options.filters?.subscribed || follows && !options.allArtists) {
                     list = Catalog.subscribedArtists(artists, libraries);
                     if (lib !== "")
                         list = list.filter(a => a.library === lib);
-                    if (Rules.uses(options.rules, type, "genre"))
+                    if (wantGenres)
                         list = list.map(a => Object.assign({}, a, {
                                 "genres": (albumsByArtist[a.id] ?? []).map(al => al.genre)
                             }));
                     break;
                 }
                 const on = _enabledSet();
-                const wantGenres = Rules.uses(options.rules, type, "genre");
                 list = [];
                 for (const a of artists) {
                     const own = (albumsByArtist[a.id] ?? []).filter(al => on[al.library]);
@@ -360,6 +367,10 @@ Singleton {
                 }
                 if (lib !== "")
                     list = list.filter(a => a.libraries.indexOf(lib) >= 0);
+                if (follows)
+                    list = Catalog.withFollowed(list, Catalog.subscribedArtists(artists, libraries).filter(a => a.library === lib).map(a => wantGenres ? Object.assign({}, a, {
+                            "genres": (albumsByArtist[a.id] ?? []).map(al => al.genre)
+                        }) : a));
                 break;
             }
         case "tracks":
@@ -826,14 +837,25 @@ Singleton {
     }
 
     // Local libraries rescan their folders; a server that keeps no catalog is fetched again.
-    function rescanLibrary(id) {
+    function dropClearAsk(id) {
+        const next = Object.assign({}, clearAsks);
+        delete next[id];
+        clearAsks = next;
+    }
+
+    // confirmed is the clearAsks entry the user agreed to: the sync may clear that much and no more
+    function rescanLibrary(id, confirmed) {
         if (!hasCapability(id, "scan")) {
             _loadLibrary(id);
             return;
         }
+        dropClearAsk(id);
         _setScanning(id, true);
         DaemonBridge.request("libraries.scan", {
-            "library": id
+            "library": id,
+            "confirm": confirmed !== undefined,
+            "tracks": confirmed?.tracks ?? 0,
+            "favorites": confirmed?.favorites ?? 0
         }, I18n.tr("Couldn't start the scan", "toast when a library scan can't start"), null, () => root._setScanning(id, false));
     }
 
@@ -1211,6 +1233,15 @@ Singleton {
         case "changed":
             refreshLibraries(false);
             return;
+        case "accountChanged":
+            if (library(e.library)?.enabled) {
+                _dropLibrary(e.library);
+                _loadLibrary(e.library);
+            }
+            favoriteTrackList = favoriteTrackList.filter(t => t.library !== e.library);
+            _fetchFavorites();
+            accountChanged(e.library);
+            return;
         case "removed":
             // ahead of the libraries.list that "changed" started, so no more requests go out for it
             _removedLibraries[e.library] = true;
@@ -1257,6 +1288,20 @@ Singleton {
             // a server's sync brings its likes; several libraries' scans ask once
             Qt.callLater(root._fetchFavorites);
             return;
+        case "scanConfirm":
+            _setScanning(e.library, false);
+            {
+                const next = Object.assign({}, clearAsks);
+                next[e.library] = {
+                    "library": e.library,
+                    "tracks": e.tracks ?? 0,
+                    "favorites": e.favorites ?? 0,
+                    "empty": e.empty === true,
+                    "shrunk": e.shrunk === true
+                };
+                clearAsks = next;
+                return;
+            }
         case "scanFailed":
             _setScanning(e.library, false);
             // a sync the daemon started by itself tries again later

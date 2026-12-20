@@ -8,14 +8,14 @@ import (
 )
 
 // PATH holds only failing stand-ins for the tools that watch or query the
-// host's audio and sleep, so no test reaches the real PipeWire or PulseAudio. A test
+// host's audio and sleep, so no test reaches the real PipeWire. A test
 // that needs other tools sets its own PATH.
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "dmusic-devices-bin")
 	if err != nil {
 		panic(err)
 	}
-	for _, tool := range []string{"pw-metadata", "pw-dump", "wpctl", "pactl"} {
+	for _, tool := range []string{"pw-metadata", "pw-dump", "wpctl"} {
 		if err := os.WriteFile(filepath.Join(dir, tool), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
 			panic(err)
 		}

@@ -276,7 +276,7 @@ settle 1
 # ---- the top bar needs title bars
 ui titleBars false
 settle 1
-expect "a rail without title bars" "$(shows windowHeader) $(shows windowHandle)" "no yes"
+expect "a rail without title bars" "$(shows windowHeader) $(shows windowHandle)" "no no"
 places "a rail without title bars"
 style top
 settle 1
@@ -284,7 +284,7 @@ expect "the top bar brings them back" "$(shows windowHeader) $(shows windowHandl
 places "the top bar with title bars set off"
 style bottom
 settle 1
-expect "another style goes by the setting again" "$(shows windowHeader) $(shows windowHandle)" "no yes"
+expect "another style goes by the setting again" "$(shows windowHeader) $(shows windowHandle)" "no no"
 places "the bottom bar without title bars"
 shot bottom-no-title-bars
 # one Tab stop; the arrows select, skip Settings and go around; End reaches it and Enter opens it

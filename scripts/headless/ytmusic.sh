@@ -85,7 +85,7 @@ shot ytm-paste-step
 wtype "SAPISID=headless; SID=x"
 settle 0.5 150
 fact "Import found" "$([ "$(ask press Import -1)" -ge 1 ] && echo 1)" 1
-wait_until "Signed in as Headless" 30 in_settings "Signed in as Headless"
+wait_until "Signed in as Headless" 30 in_settings "Signed in as Headless, headless@example.com"
 shot ytm-signin-done
 ask press Add -1 >/dev/null
 wait_until "the library to be added" 30 has_library

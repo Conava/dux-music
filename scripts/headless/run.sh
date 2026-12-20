@@ -793,6 +793,20 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 "explore": ids(OnlineCatalogService.exploreLibraries)
             });
         }
+        // what the UI holds of a library's account: {favorites: track ids, albums and songs: the counts of the library
+        // page's subtitle, albumIds, playlists: names, mixes: names in the last Mixes for you shelf}
+        function accountView(library: string): string {
+            const mine = list => list.filter(i => i.library === library);
+            const mixes = OnlineCatalogService.knownHomeShelf(library, "mixes");
+            return JSON.stringify({
+                "favorites": mine(CatalogService.favoriteTrackList).map(t => t.id).sort(),
+                "albums": mine(PlayerService.albums).length,
+                "albumIds": mine(PlayerService.albums).map(a => a.id).sort(),
+                "songs": Phrases.libraryTrackCount(library),
+                "playlists": mine(PlayerService.playlists).map(p => p.name).sort(),
+                "mixes": (mixes?.items ?? []).map(i => i.playlist?.name ?? "")
+            });
+        }
         // what the track menu's Start radio entry does
         function startRadio(library: string, id: string, title: string): void {
             OnlineCatalogService.startRadio({

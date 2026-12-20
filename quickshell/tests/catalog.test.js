@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, albumSample };")();
+const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
 
 function apply(list, edit) {
     const out = list.slice();
@@ -355,6 +355,15 @@ assert.deepStrictEqual(C.contextOf({ "kind": "radio", "id": "v1", "name": "Song"
     assert.deepStrictEqual(C.subscribedArtists(artists, []).map(a => a.id), []);
 }
 
+// all artists of a following library: the listed ones, then the followed ones the list lacks
+{
+    const listed = [{ "library": "yt", "id": "a", "albumCount": 2 }, { "library": "yt", "id": "b", "albumCount": 1 }];
+    const followed = [{ "library": "yt", "id": "b" }, { "library": "yt", "id": "c" }, { "library": "yt2", "id": "a" }];
+    assert.deepStrictEqual(C.withFollowed(listed, followed).map(a => a.library + ":" + a.id), ["yt:a", "yt:b", "yt:c", "yt2:a"]);
+    assert.strictEqual(C.withFollowed(listed, followed)[1].albumCount, 1, "the listed row wins over the followed one");
+    assert.deepStrictEqual(C.withFollowed([], followed).length, 3);
+}
+
 // playlists grouped by place: each library once, in the libraries' order, names keeping their order inside
 {
     const list = [["Rock", "server", "nav"], ["Mine", "local", ""], ["Liked", "server", "yt"], ["Old", "server", "gone"], ["Party", "server", "nav"]]
@@ -443,4 +452,31 @@ assert.deepStrictEqual(C.notIn([{ "library": "a", "id": "1" }, { "library": "b",
     ];
     for (const [shelf, want, why] of cases)
         assert.strictEqual(C.suggestedFeed(shelf), want, why);
+}
+
+// an online library's own page: fixed sections in a fixed order, signed out only what needs no account
+{
+    assert.deepStrictEqual(C.curatedSections(false), ["library", "mixes", "new-from-artists", "new-releases", "trending", "discover", "moods"]);
+    assert.deepStrictEqual(C.curatedSections(true), ["signIn", "new-releases", "trending", "moods"]);
+}
+
+// the library row shows the lists that hold something, in a fixed order
+{
+    assert.deepStrictEqual(C.libraryTiles({ "favorites": 3, "albums": 2, "playlists": 1, "artists": 4 }), ["favorites", "albums", "playlists", "artists"]);
+    assert.deepStrictEqual(C.libraryTiles({ "favorites": 0, "albums": 0, "playlists": 1, "artists": 0 }), ["playlists"], "a single playlist still has its tile");
+    assert.deepStrictEqual(C.libraryTiles({ "favorites": 0, "albums": 2, "playlists": 0, "artists": 0 }), ["albums"]);
+    assert.deepStrictEqual(C.libraryTiles({}), [], "nothing saved, no row");
+}
+
+// a library without Home shelves takes New releases and Trending from its Explore answer
+{
+    const song = id => ({ "type": "track", "track": { "id": id } });
+    const page = {
+        "newReleases": [{ "id": "a1" }],
+        "charts": [{ "title": "Videos", "items": [song("v1"), { "type": "playlist", "playlist": { "id": "p" } }] }, { "title": "Trending", "items": [song("t1"), song("t2")] }]
+    };
+    assert.deepStrictEqual(C.exploreEntries("new-releases", page), [{ "type": "album", "item": { "id": "a1" } }]);
+    assert.deepStrictEqual(C.exploreEntries("trending", page).map(e => e.item.id), ["t1", "t2"], "the first chart of only songs");
+    assert.deepStrictEqual(C.exploreEntries("trending", { "charts": [] }), []);
+    assert.strictEqual(C.exploreEntries("mixes", page), null);
 }

@@ -3,6 +3,7 @@ package history
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
@@ -163,13 +164,20 @@ func (s *Store) refresh(ctx context.Context, lib, col string, every, retry, time
 	// Not only the request's context: a closed request still fills the store.
 	fctx, cancel := context.WithTimeout(s.bg, timeout)
 	defer cancel()
+	fctx = context.WithValue(fctx, epochKey{}, s.epoch(lib))
 	at := s.now()
-	if err := fn(fctx); err != nil {
+	if err := fn(fctx); errors.Is(err, errForgotten) {
+		return
+	} else if err != nil {
 		log.Infof("play counts of library %s: %v", lib, err)
 		at = at.Add(retry - every)
 	}
-	if _, err := s.db.ExecContext(s.bg, `INSERT INTO server_refresh (library, `+col+`) VALUES (?, ?)
-		ON CONFLICT (library) DO UPDATE SET `+col+` = excluded.`+col, lib, at.Unix()); err != nil {
+	err := s.current(fctx, lib, func() error {
+		_, err := s.db.ExecContext(s.bg, `INSERT INTO server_refresh (library, `+col+`) VALUES (?, ?)
+			ON CONFLICT (library) DO UPDATE SET `+col+` = excluded.`+col, lib, at.Unix())
+		return err
+	})
+	if err != nil && !errors.Is(err, errForgotten) {
 		log.Warnf("history: %v", err)
 	}
 }
@@ -196,8 +204,10 @@ func (s *Store) readAll(ctx context.Context, lib string, tp source.TrackPager) e
 			return ctx.Err()
 		}
 	}
-	_, err := s.db.ExecContext(ctx, "DELETE FROM server_counts WHERE library = ? AND gen < ?", lib, gen)
-	return err
+	return s.current(ctx, lib, func() error {
+		_, err := s.db.ExecContext(ctx, "DELETE FROM server_counts WHERE library = ? AND gen < ?", lib, gen)
+		return err
+	})
 }
 
 // store writes a refresh; whole replaces the library's counts (the server
@@ -207,11 +217,17 @@ func (s *Store) store(ctx context.Context, lib string, tracks []source.Track, wh
 	if err := s.write(ctx, lib, tracks, gen); err != nil || !whole {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, "DELETE FROM server_counts WHERE library = ? AND gen < ?", lib, gen)
-	return err
+	return s.current(ctx, lib, func() error {
+		_, err := s.db.ExecContext(ctx, "DELETE FROM server_counts WHERE library = ? AND gen < ?", lib, gen)
+		return err
+	})
 }
 
 func (s *Store) write(ctx context.Context, lib string, tracks []source.Track, gen int64) error {
+	return s.current(ctx, lib, func() error { return s.writeRows(ctx, lib, tracks, gen) })
+}
+
+func (s *Store) writeRows(ctx context.Context, lib string, tracks []source.Track, gen int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -235,4 +251,44 @@ func (s *Store) write(ctx context.Context, lib string, tracks []source.Track, ge
 		}
 	}
 	return tx.Commit()
+}
+
+// errForgotten ends a read that began before its library's account changed.
+var errForgotten = errors.New("the library's account changed during the read")
+
+type epochKey struct{}
+
+func (s *Store) epoch(lib string) int {
+	s.forgetMu.RLock()
+	defer s.forgetMu.RUnlock()
+	return s.epochs[lib]
+}
+
+// current runs write only while the read ctx belongs to the library's present account; a ctx
+// without an epoch is not a read and always passes.
+func (s *Store) current(ctx context.Context, lib string, write func() error) error {
+	s.forgetMu.RLock()
+	defer s.forgetMu.RUnlock()
+	if e, ok := ctx.Value(epochKey{}).(int); ok && e != s.epochs[lib] {
+		return errForgotten
+	}
+	return write()
+}
+
+// ForgetServer drops a library's server play counts when it acts as another
+// account, and with them the reads still running for the old one; the plays
+// counted here stay.
+func (s *Store) ForgetServer(ctx context.Context, lib string) error {
+	s.forgetMu.Lock()
+	defer s.forgetMu.Unlock()
+	if s.epochs == nil {
+		s.epochs = map[string]int{}
+	}
+	s.epochs[lib]++
+	for _, table := range []string{"server_counts", "server_refresh"} {
+		if _, err := s.db.ExecContext(ctx, "DELETE FROM "+table+" WHERE library = ?", lib); err != nil {
+			return err
+		}
+	}
+	return nil
 }

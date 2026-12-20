@@ -239,6 +239,33 @@ func TestExploreReadsTheEnglishReferenceOnce(t *testing.T) {
 	assert.Len(t, unsigned, 1)
 }
 
+func TestExploreAndTrendingAskedTogetherReadThePagesOnce(t *testing.T) {
+	t.Setenv("LC_ALL", "en")
+	routes := map[string]string{"browse FEmusic_explore": "explore-signed.json", "browse FEmusic_moods_and_genres": "moods.json"}
+	release := make(chan struct{})
+	s, f := newShelfSource(t, routes, func(string) { <-release })
+	var once sync.Once
+	open := func() { once.Do(func() { close(release) }) }
+	t.Cleanup(open)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		_, err := s.Explore(t.Context())
+		assert.NoError(t, err)
+	})
+	require.Eventually(t, func() bool { all, _ := f.requests(); return len(all) > 0 }, 5*time.Second, 5*time.Millisecond)
+	wg.Go(func() {
+		_, err := s.HomeShelf(t.Context(), source.ShelfTrending)
+		assert.NoError(t, err)
+	})
+	// trending asks while the first read is held; a read of its own would show up in the count
+	time.Sleep(100 * time.Millisecond)
+	open()
+	wg.Wait()
+	all, unsigned := f.requests()
+	assert.Len(t, all, 3)
+	assert.Len(t, unsigned, 1, "the English reference is read once")
+}
+
 func TestExploreMixedGridIsNeitherMoodsNorGenres(t *testing.T) {
 	t.Setenv("LC_ALL", "en")
 	mixed := []string{"Top picks", "Chill", "Focus", "Sleep", "Rock", "Jazz", "Classical"}
@@ -731,6 +758,20 @@ func TestHomeShelfRefusesAnUnknownID(t *testing.T) {
 	}
 	all, _ := f.requests()
 	assert.Empty(t, all)
+}
+
+func TestHomeShelfTrendingIsTheExploreChartOfSongs(t *testing.T) {
+	s, _ := newShelfSource(t, map[string]string{"browse FEmusic_explore": "explore-signed.json", "browse FEmusic_moods_and_genres": "moods.json"}, nil)
+
+	shelf, err := s.HomeShelf(t.Context(), source.ShelfTrending)
+	require.NoError(t, err)
+
+	assert.Equal(t, source.ShelfTrending, shelf.ID)
+	assert.Equal(t, "Trending", shelf.Title)
+	assert.NotEmpty(t, shelf.Items)
+	for _, it := range shelf.Items {
+		assert.Equal(t, "track", it.Type)
+	}
 }
 
 func TestExploreNewReleasesMarkSingles(t *testing.T) {

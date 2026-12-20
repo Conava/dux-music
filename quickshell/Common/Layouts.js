@@ -200,12 +200,12 @@ const kinds = dict({
         "multi": true
     },
     // a library's own page; its Albums list keeps the options of kind library. With every section hidden it shows
-    // its empty state.
+    // its empty state. A library with Home shelves and Explore has a fixed page without sections.
     "libraryPage": {
         "type": "",
         "multi": true,
         "emptyAllowed": true,
-        "sections": ["discover", "explore", "moods", "albums", "artists", "tracks", "playlists", "favorites"],
+        "sections": ["albums", "artists", "tracks", "playlists", "favorites"],
         // the navigation rail already has these pages
         "hiddenSections": ["playlists", "favorites"]
     },
@@ -1120,6 +1120,7 @@ function cleanListOptions(kind, stored) {
         case "ranked":
         case "collectionTiles":
         case "subscriptions":
+        case "allArtists":
             if (typeof v === "boolean")
                 out[key] = v;
             break;
@@ -1384,10 +1385,6 @@ function diff(base, o) {
     return out;
 }
 
-function changedPages(eff, kind) {
-    return Object.keys(eff.lists.overrides).filter(key => overrideKind(key) === kind && Object.keys(eff.lists.overrides[key]).length > 0).length;
-}
-
 // Writing: each returns a new stored layout
 
 function base(stored) {
@@ -1530,22 +1527,6 @@ function resetAll(stored) {
     // a reset player look is Floating, not something to migrate again
     if (given.looksFormat >= looksFormat)
         out.looksFormat = looksFormat;
-    return out;
-}
-
-// drops the kind's default and every page change of that kind
-function resetKind(stored, kind) {
-    const out = base(stored);
-    if (!isObject(out.lists))
-        return out;
-    if (isObject(out.lists.defaults))
-        delete out.lists.defaults[kind];
-    if (isObject(out.lists.overrides)) {
-        for (const key of Object.keys(out.lists.overrides)) {
-            if (overrideKind(key) === kind)
-                delete out.lists.overrides[key];
-        }
-    }
     return out;
 }
 

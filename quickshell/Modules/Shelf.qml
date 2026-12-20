@@ -32,6 +32,8 @@ Column {
     readonly property bool service: source.type === "serviceShelf"
     readonly property bool mixed: recommended || service
     readonly property string serviceLibrary: service ? OnlineCatalogService.homeShelfLibrary(source.id) : ""
+    // New releases and Trending of a library without Home shelves (signed out) come from its Explore answer
+    readonly property string exploreLibrary: service && serviceLibrary === "" && Catalog.exploreEntries(shelf.options.shelf ?? "", null) !== null && OnlineCatalogService.exploreLibraries.some(l => l.id === source.id) ? source.id : ""
     readonly property string feed: shelf.options.feed ?? ""
     readonly property bool feedCapable: recommended && OnlineCatalogService.recommendationLibraries.some(l => l.id === source.id)
     // the order of a custom page set to Random, fixed per shelf
@@ -202,6 +204,8 @@ Column {
     }
 
     function loadFeed() {
+        feedAsked = feedAccount;
+        feedAskedOf = source.id;
         const library = source.id;
         const wanted = feed;
         feedWaiting = !SettingsData.shelfKnownEmpty(library, "feed:" + wanted);
@@ -224,7 +228,19 @@ Column {
             loadFeed();
     }
 
+    // another account's recommendations replace the old one's, also while the old ones are on their way; -1 until
+    // the first ask
+    readonly property int feedAccount: recommended ? OnlineCatalogService.accountRevision(source.id) : 0
+    property int feedAsked: -1
+    property string feedAskedOf: ""
+    onFeedAccountChanged: {
+        if (feedCapable && feedAskedOf === source.id && feedAsked >= 0 && feedAsked !== feedAccount)
+            loadFeed();
+    }
+
     function loadService() {
+        serviceAsked = serviceAccount;
+        serviceAskedOf = serviceLibrary;
         const library = serviceLibrary;
         const wanted = shelf.options.shelf ?? "";
         feedItems = [];
@@ -264,6 +280,45 @@ Column {
     }
 
     onServiceLibraryChanged: loadService()
+    readonly property int serviceAccount: OnlineCatalogService.accountRevision(serviceLibrary)
+    property int serviceAsked: -1
+    property string serviceAskedOf: ""
+    onServiceAccountChanged: {
+        if (serviceAskedOf === serviceLibrary && serviceAsked >= 0 && serviceAsked !== serviceAccount)
+            loadService();
+    }
+
+    function loadExplore() {
+        exploreAsked = exploreAccount;
+        exploreAskedOf = exploreLibrary;
+        const library = exploreLibrary;
+        const wanted = shelf.options.shelf ?? "";
+        feedItems = [];
+        feedWaiting = false;
+        if (library === "")
+            return;
+        feedWaiting = !SettingsData.shelfKnownEmpty(library, wanted);
+        OnlineCatalogService.explore(library, page => {
+            if (root?.exploreLibrary !== library)
+                return;
+            if (page.error !== undefined) {
+                root.feedWaiting = false;
+                return;
+            }
+            const entries = Catalog.exploreEntries(wanted, page);
+            SettingsData.setShelfEmpty(library, wanted, entries.length === 0);
+            root.arrive(entries);
+        }, "shelf:" + wanted);
+    }
+
+    onExploreLibraryChanged: loadExplore()
+    readonly property int exploreAccount: OnlineCatalogService.accountRevision(exploreLibrary)
+    property int exploreAsked: -1
+    property string exploreAskedOf: ""
+    onExploreAccountChanged: {
+        if (exploreAskedOf === exploreLibrary && exploreAsked >= 0 && exploreAsked !== exploreAccount)
+            loadExplore();
+    }
 
     NumberAnimation {
         id: revealIn
@@ -286,7 +341,7 @@ Column {
     readonly property string widestCount: {
         let widest = "";
         for (let i = 0; i < listCount; i++) {
-            const text = Phrases.plays(items[i]?.playCount ?? 0);
+            const text = service ? Phrases.compactPlays(items[i]?.plays ?? 0) : Phrases.plays(items[i]?.playCount ?? 0);
             if (text.length > widest.length)
                 widest = text;
         }
@@ -300,7 +355,8 @@ Column {
     }
     readonly property var rankedCells: [
         {
-            "line": "playCount",
+            // a service's chart ranks by the service's own count, which is unknown (and shows nothing) for some songs
+            "line": service ? "plays" : "playCount",
             "width": Math.ceil(countProbe.implicitWidth),
             "alignEnd": true
         }
@@ -371,7 +427,12 @@ Column {
         case "recommendation":
             return null;
         case "serviceShelf":
-            return serviceLibrary !== "" && library === "" ? ["serviceShelf", serviceLibrary + "/" + (shelf.options.shelf ?? "")] : null;
+            if (exploreLibrary !== "")
+                return ["explore", exploreLibrary];
+            if (serviceLibrary === "")
+                return null;
+            // these two come from Explore, which has no shelf page of its own
+            return ["new-releases", "trending"].indexOf(shelf.options.shelf) >= 0 ? ["explore", serviceLibrary] : ["serviceShelf", serviceLibrary + "/" + (shelf.options.shelf ?? "")];
         case "recentlyAdded":
             return ["albums", "recent"];
         case "subscriptions":

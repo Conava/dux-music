@@ -263,7 +263,7 @@ func catalogArtistSongs(ctx context.Context, w *ConnWriter, req Request, deps De
 
 func catalogHomeShelf(ctx context.Context, w *ConnWriter, req Request, deps Deps, lib, id string) {
 	if !source.ValidHomeShelf(id) {
-		w.RespondError(req.ID, "id must be new-from-artists, mixes, discover or new-releases")
+		w.RespondError(req.ID, "id must be new-from-artists, mixes, discover, new-releases or trending")
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, homeShelfTimeout)

@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -264,6 +265,73 @@ func (s *Store) CatalogState(ctx context.Context, libID string) (stamp string, l
 	return stamp, lastScan, err
 }
 
+// The stamps that mark a catalog whose old account's rows are still to clear,
+// with or without the app's own hearts; no server sends them.
+const (
+	stampForget     = "dmusic:forget"
+	stampForgetKeep = "dmusic:forget-keep"
+)
+
+// UpdateLibraryAccount is UpdateLibrary that, with forget set, also records
+// in the same transaction that the library's rows belong to an old account
+// (keeping the app's own hearts when *forget) and makes it unsynced, so a
+// restart before the clear still clears them.
+func (s *Store) UpdateLibraryAccount(ctx context.Context, lib source.Library, forget *bool) error {
+	if forget == nil {
+		return s.UpdateLibrary(ctx, lib)
+	}
+	cfg, err := json.Marshal(lib.Config)
+	if err != nil {
+		return err
+	}
+	stamp := stampForget
+	if *forget {
+		stamp = stampForgetKeep
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, "UPDATE libraries SET name = ?, enabled = ?, config = ?, last_scan = 0, catalog_stamp = ? WHERE id = ?",
+		lib.Name, lib.Enabled, string(cfg), stamp, lib.ID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("library %s: %w", lib.ID, source.ErrNotFound)
+	}
+	return tx.Commit()
+}
+
+// syncStamp is a stored stamp as a server may see it: a mark of the app's
+// own is no server's stamp.
+func syncStamp(stamp string) string {
+	if strings.HasPrefix(stamp, "dmusic:") {
+		return ""
+	}
+	return stamp
+}
+
+// PendingForgets lists the libraries UpdateLibraryAccount marked and ClearCatalog
+// hasn't cleared yet, with whether their hearts stay.
+func (s *Store) PendingForgets(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT id, catalog_stamp FROM libraries WHERE catalog_stamp IN (?, ?)", stampForget, stampForgetKeep)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id, stamp string
+		if err := rows.Scan(&id, &stamp); err != nil {
+			return nil, err
+		}
+		out[id] = stamp == stampForgetKeep
+	}
+	return out, rows.Err()
+}
+
 // SetCatalogStamp keeps a newer stamp for a catalog that hasn't changed.
 func (s *Store) SetCatalogStamp(ctx context.Context, libID, stamp string) error {
 	_, err := s.db.ExecContext(ctx, "UPDATE libraries SET catalog_stamp = ? WHERE id = ?", stamp, libID)
@@ -277,15 +345,38 @@ func (s *Store) SetCatalogSynced(ctx context.Context, libID, stamp string) error
 }
 
 // ClearCatalog forgets a library's rows and sync: ids and favorites belong
-// to the account they were read with.
-func (s *Store) ClearCatalog(ctx context.Context, libID string) error {
+// to the account they were read with. keepHearts keeps the favorites set in
+// the app with Sync favorites off, and the rows they need to list.
+func (s *Store) ClearCatalog(ctx context.Context, libID string, keepHearts bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	for _, table := range []string{"tracks", "albums", "artists", "item_artists", "marks"} {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE library_id = ?", libID); err != nil {
+	clear := []string{
+		"DELETE FROM tracks WHERE library_id = ?1",
+		"DELETE FROM albums WHERE library_id = ?1",
+		"DELETE FROM artists WHERE library_id = ?1",
+		"DELETE FROM item_artists WHERE library_id = ?1",
+		"DELETE FROM marks WHERE library_id = ?1",
+	}
+	if keepHearts {
+		hearted := func(kind, col string) string {
+			return " AND " + col + " NOT IN (SELECT id FROM marks WHERE library_id = ?1 AND kind = '" + kind + "' AND favorite = 1)"
+		}
+		clear = []string{
+			"DELETE FROM tracks WHERE library_id = ?1" + hearted(source.ItemTrack, "id") + hearted(source.ItemAlbum, "album_id"),
+			"DELETE FROM albums WHERE library_id = ?1 AND id NOT IN (SELECT album_id FROM tracks WHERE library_id = ?1)" + hearted(source.ItemAlbum, "id"),
+			"DELETE FROM item_artists WHERE library_id = ?1 AND kind = 'track' AND item_id NOT IN (SELECT id FROM tracks WHERE library_id = ?1)",
+			"DELETE FROM item_artists WHERE library_id = ?1 AND kind = 'album' AND item_id NOT IN (SELECT id FROM albums WHERE library_id = ?1)",
+			`DELETE FROM artists WHERE library_id = ?1 AND id NOT IN (SELECT artist_id FROM tracks WHERE library_id = ?1)
+				AND id NOT IN (SELECT artist_id FROM albums WHERE library_id = ?1)
+				AND id NOT IN (SELECT artist_id FROM item_artists WHERE library_id = ?1)` + hearted(source.ItemArtist, "id"),
+			"DELETE FROM marks WHERE library_id = ?1 AND favorite = 0",
+		}
+	}
+	for _, q := range clear {
+		if _, err := tx.ExecContext(ctx, q, libID); err != nil {
 			return err
 		}
 	}
@@ -301,50 +392,88 @@ type MarkChange struct {
 	Favorite bool
 }
 
-// ApplyFavorites makes the index's favorites what the server listed, except
-// for items keep names and marks changed on this device at or after since.
-// It returns what changed, and an error for a list too short to believe.
-func (s *Store) ApplyFavorites(ctx context.Context, libID string, listed source.SearchResult, since int64, keep func(kind, id string) bool) ([]MarkChange, error) {
-	type item struct{ kind, id string }
-	want := map[item]bool{}
+// favoriteItem is a kind and id, as the favorites list names an item.
+type favoriteItem struct{ kind, id string }
+
+func listedItems(listed source.SearchResult) map[favoriteItem]bool {
+	want := map[favoriteItem]bool{}
 	for _, a := range listed.Artists {
-		want[item{source.ItemArtist, a.ID}] = true
+		want[favoriteItem{source.ItemArtist, a.ID}] = true
 	}
 	for _, a := range listed.Albums {
-		want[item{source.ItemAlbum, a.ID}] = true
+		want[favoriteItem{source.ItemAlbum, a.ID}] = true
 	}
 	for _, t := range listed.Tracks {
-		want[item{source.ItemTrack, t.ID}] = true
+		want[favoriteItem{source.ItemTrack, t.ID}] = true
 	}
+	return want
+}
+
+type queryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func storedFavorites(ctx context.Context, q queryer, libID string) (map[favoriteItem]bool, error) {
+	rows, err := q.QueryContext(ctx, "SELECT kind, id FROM marks WHERE library_id = ? AND favorite = 1", libID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	have := map[favoriteItem]bool{}
+	for rows.Next() {
+		var it favoriteItem
+		if err := rows.Scan(&it.kind, &it.id); err != nil {
+			return nil, err
+		}
+		have[it] = true
+	}
+	return have, rows.Err()
+}
+
+// shortFavorites says how many stored favorites a listing would take off, and
+// whether that is a list too short to believe: under half of what is stored.
+func shortFavorites(want, have map[favoriteItem]bool) (dropped int, short bool) {
+	for it := range have {
+		if !want[it] {
+			dropped++
+		}
+	}
+	return dropped, len(want)*2 < len(have)
+}
+
+// FavoritesShort is shortFavorites for what the index holds: how many
+// favorites the listing would take off, and whether it is too short to apply
+// without asking.
+func (s *Store) FavoritesShort(ctx context.Context, libID string, listed source.SearchResult) (dropped int, short bool, err error) {
+	have, err := storedFavorites(ctx, s.db, libID)
+	if err != nil {
+		return 0, false, err
+	}
+	dropped, short = shortFavorites(listedItems(listed), have)
+	return dropped, short, nil
+}
+
+// ApplyFavorites makes the index's favorites what the server listed, except
+// for items keep names and marks changed on this device at or after since.
+// A list too short to believe is an error unless force is set.
+func (s *Store) ApplyFavorites(ctx context.Context, libID string, listed source.SearchResult, since int64, keep func(kind, id string) bool, force bool) ([]MarkChange, error) {
+	want := listedItems(listed)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, "SELECT kind, id FROM marks WHERE library_id = ? AND favorite = 1", libID)
+	have, err := storedFavorites(ctx, tx, libID)
 	if err != nil {
-		return nil, err
-	}
-	have := map[item]bool{}
-	for rows.Next() {
-		var it item
-		if err := rows.Scan(&it.kind, &it.id); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		have[it] = true
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	// Acting on a short list deletes offline copies, so it gets the walk's
 	// rule: a real change arrives with the next walk, item by item.
-	if len(want)*2 < len(have) {
+	if _, short := shortFavorites(want, have); short && !force {
 		return nil, fmt.Errorf("the server lists %d favorites, %d are stored; nothing changed", len(want), len(have))
 	}
 	var changes []MarkChange
-	apply := func(it item, on bool) error {
+	apply := func(it favoriteItem, on bool) error {
 		if !validID(it.id) || keep != nil && keep(it.kind, it.id) {
 			return nil
 		}
