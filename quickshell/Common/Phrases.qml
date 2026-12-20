@@ -62,6 +62,17 @@ Singleton {
         return n === 1 ? I18n.tr("1 track", "track count, singular") : I18n.tr("%1 tracks", "track count, plural").arg(n);
     }
 
+    function favorites(n) {
+        return n === 1 ? I18n.tr("1 favorite", "favorite count, singular") : I18n.tr("%1 favorites", "favorite count, plural").arg(n);
+    }
+
+    // what a confirmed sync would clear, {tracks, favorites}
+    function clearWhat(ask) {
+        if (ask.tracks > 0 && ask.favorites > 0)
+            return I18n.tr("%1 and %2", "two counts joined").arg(tracks(ask.tracks)).arg(favorites(ask.favorites));
+        return ask.tracks > 0 ? tracks(ask.tracks) : favorites(ask.favorites);
+    }
+
     function upNext(n) {
         return n === 1 ? I18n.tr("1 up next", "queue: one track after the current one") : I18n.tr("%1 up next", "queue: tracks after the current one").arg(n);
     }

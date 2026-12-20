@@ -25,6 +25,9 @@ Singleton {
     property bool librariesFailed: false
     // library id -> {done, total} while it scans; apart from libraries so progress doesn't re-run everything
     property var scanProgress: ({})
+    // library id -> a sync the user asked for that would clear much of the library, waiting for their say:
+    // {library, tracks, favorites, empty, shrunk}
+    property var clearAsks: ({})
     // kinds the daemon can add: local, subsonic, jellyfin
     property var libraryKinds: []
     property var albums: []
@@ -834,14 +837,25 @@ Singleton {
     }
 
     // Local libraries rescan their folders; a server that keeps no catalog is fetched again.
-    function rescanLibrary(id) {
+    function dropClearAsk(id) {
+        const next = Object.assign({}, clearAsks);
+        delete next[id];
+        clearAsks = next;
+    }
+
+    // confirmed is the clearAsks entry the user agreed to: the sync may clear that much and no more
+    function rescanLibrary(id, confirmed) {
         if (!hasCapability(id, "scan")) {
             _loadLibrary(id);
             return;
         }
+        dropClearAsk(id);
         _setScanning(id, true);
         DaemonBridge.request("libraries.scan", {
-            "library": id
+            "library": id,
+            "confirm": confirmed !== undefined,
+            "tracks": confirmed?.tracks ?? 0,
+            "favorites": confirmed?.favorites ?? 0
         }, I18n.tr("Couldn't start the scan", "toast when a library scan can't start"), null, () => root._setScanning(id, false));
     }
 
@@ -1274,6 +1288,20 @@ Singleton {
             // a server's sync brings its likes; several libraries' scans ask once
             Qt.callLater(root._fetchFavorites);
             return;
+        case "scanConfirm":
+            _setScanning(e.library, false);
+            {
+                const next = Object.assign({}, clearAsks);
+                next[e.library] = {
+                    "library": e.library,
+                    "tracks": e.tracks ?? 0,
+                    "favorites": e.favorites ?? 0,
+                    "empty": e.empty === true,
+                    "shrunk": e.shrunk === true
+                };
+                clearAsks = next;
+                return;
+            }
         case "scanFailed":
             _setScanning(e.library, false);
             // a sync the daemon started by itself tries again later

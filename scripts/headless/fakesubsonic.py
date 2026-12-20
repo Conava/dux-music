@@ -267,6 +267,17 @@ METHODS = {
 }
 
 
+# What the catalog calls answer while the "empty" file exists next to the port file: a server that lists nothing.
+EMPTY = {
+    "getScanStatus": {"scanStatus": {"scanning": False, "count": 0}},
+    "getArtists": {"artists": {"ignoredArticles": "", "index": []}},
+    "getIndexes": {"indexes": {"lastModified": STARTED, "ignoredArticles": "", "index": []}},
+    "getAlbumList2": {"albumList2": {}},
+    "search3": {"searchResult3": {}},
+    "getStarred2": {"starred2": {}},
+}
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.handle_rest(urlsplit(self.path).query)
@@ -296,7 +307,7 @@ class Handler(BaseHTTPRequestHandler):
             if method not in METHODS:
                 raise Fail(0, f"{method} is not implemented")
             with lock:
-                payload = METHODS[method](q)
+                payload = EMPTY[method] if method in EMPTY and os.path.exists(EMPTY_FILE) else METHODS[method](q)
             self.reply(dict(status="ok", **payload))
         except Fail as e:
             self.reply({"status": "failed", "error": {"code": e.code, "message": e.message}})
@@ -364,9 +375,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    global DELAY_FILE
+    global DELAY_FILE, EMPTY_FILE
     manifest, portfile = sys.argv[1], sys.argv[2]
     DELAY_FILE = os.path.join(os.path.dirname(portfile), "delay")
+    EMPTY_FILE = os.path.join(os.path.dirname(portfile), "empty")
     load(manifest)
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     server.daemon_threads = True

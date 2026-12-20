@@ -333,19 +333,106 @@ func TestWalkDoesNotSweepWithoutProof(t *testing.T) {
 	}
 }
 
-// Rescan is the way out of the guard against an unmounted disk, and of no
-// other: a list that can't be trusted to be whole removes nothing by hand
-// either.
-func TestRescanByHand(t *testing.T) {
+// Sync now may empty the app's copy, but only once the user has confirmed
+// it: without the confirmation the sync reports what it would remove and
+// removes nothing. A list that can't be trusted to be whole removes nothing
+// either way.
+func TestSyncNowAsksBeforeRemoving(t *testing.T) {
+	ids := func(n int) []string {
+		var out []string
+		for i := range n {
+			out = append(out, fmt.Sprintf("t%d", i))
+		}
+		return out
+	}
+	for _, tt := range []struct {
+		name      string
+		breakIt   func(s *catalogServer)
+		confirmed bool
+		told      ClearPending
+		left      int
+		pending   *ClearPending
+		fails     bool
+	}{
+		{"empty list asks", func(s *catalogServer) { s.tracks = nil; s.favorite = source.SearchResult{} }, false, ClearPending{}, 6, &ClearPending{Tracks: 6, Favorites: 4, Empty: true}, false},
+		{"empty list, confirmed, empties", func(s *catalogServer) { s.tracks = nil; s.favorite = source.SearchResult{} }, true, ClearPending{Tracks: 6, Favorites: 4}, 0, nil, false},
+		{"under half asks", func(s *catalogServer) { s.tracks = s.tracks[:2] }, false, ClearPending{}, 6, &ClearPending{Tracks: 4, Shrunk: true}, false},
+		{"under half, confirmed, is taken", func(s *catalogServer) { s.tracks = s.tracks[:2] }, true, ClearPending{Tracks: 4}, 2, nil, false},
+		{"shorter favorites ask", func(s *catalogServer) { s.favorite = source.SearchResult{Tracks: []source.Track{{ID: "t0"}}} }, false, ClearPending{}, 6, &ClearPending{Favorites: 3}, false},
+		{"the server lost more after the question asks again", func(s *catalogServer) { s.tracks = nil; s.favorite = source.SearchResult{} }, true, ClearPending{Tracks: 4}, 6, &ClearPending{Tracks: 6, Favorites: 4, Empty: true}, false},
+		{"one short of the total fails even when confirmed", func(s *catalogServer) { s.tracks = s.tracks[:2]; s.total = 3 }, true, ClearPending{Tracks: 9, Favorites: 9}, 6, nil, true},
+		{"a scanning server fails even when confirmed", func(s *catalogServer) { s.tracks = nil; s.busy = true }, true, ClearPending{Tracks: 9, Favorites: 9}, 6, nil, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			server := newCatalogServer(6)
+			liked := source.SearchResult{}
+			for i := range 4 {
+				server.tracks[i].Favorite = true
+				liked.Tracks = append(liked.Tracks, source.Track{ID: server.tracks[i].ID})
+			}
+			server.favorite = liked
+			m, store := catalogManager(t, server)
+			_, err := m.Scan(ctx, "srv", nil)
+			require.NoError(t, err)
+			server.set(func() {
+				server.stamp = "s2"
+				server.favorite = liked
+				tt.breakIt(server)
+			})
+			scan := m.Scan
+			if tt.confirmed {
+				scan = func(ctx context.Context, id string, progress func(done, total int)) (source.ScanStats, error) {
+					return m.ScanConfirmed(ctx, id, tt.told, progress)
+				}
+			}
+			_, err = scan(ctx, "srv", nil)
+			var pending *ClearPending
+			switch {
+			case tt.pending != nil:
+				require.ErrorAs(t, err, &pending)
+				assert.Equal(t, *tt.pending, *pending)
+			case tt.fails:
+				require.Error(t, err)
+				assert.NotErrorAs(t, err, &pending)
+			default:
+				require.NoError(t, err)
+			}
+			assert.Equal(t, tt.left, stored(t, store))
+			marked, err := store.FavoriteMarks(ctx, "srv", source.ItemTrack, ids(6))
+			require.NoError(t, err)
+			if tt.pending != nil || tt.fails {
+				assert.Len(t, marked, 4, "a refused sync leaves the favorites")
+				stamp, _, err := store.CatalogState(ctx, "srv")
+				require.NoError(t, err)
+				assert.Equal(t, "s1", stamp, "the next check walks again")
+			}
+			if tt.name == "empty list, confirmed, empties" {
+				assert.Empty(t, marked, "the favorites go with the tracks")
+			}
+		})
+	}
+}
+
+// A library that was never read and lists nothing is no sync to finish.
+func TestFirstSyncOfAnEmptyServerRefuses(t *testing.T) {
+	server := newCatalogServer(0)
+	m, store := catalogManager(t, server)
+	_, err := m.Scan(context.Background(), "srv", nil)
+	require.Error(t, err)
+	assert.NotErrorAs(t, err, new(*ClearPending))
+	assert.False(t, store.Synced(context.Background(), "srv"))
+}
+
+// A sync nobody asked for never reports a removal to confirm: it keeps what
+// it has.
+func TestBackgroundSyncKeepsWhatItHas(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
 		breakIt func(s *catalogServer)
-		left    int
 	}{
-		{"takes a list under half of what is stored", func(s *catalogServer) { s.tracks = s.tracks[:2] }, 2},
-		{"not one short of the server's total", func(s *catalogServer) { s.tracks = s.tracks[:2]; s.total = 3 }, 6},
-		{"not while the server scans", func(s *catalogServer) { s.tracks = s.tracks[:2]; s.busy = true }, 6},
-		{"not an empty list", func(s *catalogServer) { s.tracks = nil }, 6},
+		{"an empty list", func(s *catalogServer) { s.tracks = nil }},
+		{"under half", func(s *catalogServer) { s.tracks = s.tracks[:2] }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -353,9 +440,10 @@ func TestRescanByHand(t *testing.T) {
 			m, store := catalogManager(t, server)
 			_, err := m.Scan(ctx, "srv", nil)
 			require.NoError(t, err)
-			server.set(func() { tt.breakIt(server) })
-			_, _ = m.Scan(ctx, "srv", nil)
-			assert.Equal(t, tt.left, stored(t, store))
+			server.set(func() { server.stamp = "s2"; tt.breakIt(server) })
+			_, err = m.Sync(ctx, "srv", nil)
+			assert.NotErrorAs(t, err, new(*ClearPending))
+			assert.Equal(t, 6, stored(t, store))
 		})
 	}
 }
@@ -428,7 +516,7 @@ func TestWalkKeepsNewerMarks(t *testing.T) {
 	server.tracks[1].Favorite = true
 	server.tracks[2].Favorite = true
 	m, store := catalogManager(t, server)
-	_, err := m.Scan(ctx, "srv", nil)
+	_, err := m.Sync(ctx, "srv", nil)
 	require.NoError(t, err)
 
 	off := false
@@ -442,7 +530,7 @@ func TestWalkKeepsNewerMarks(t *testing.T) {
 		}
 		server.tracks[2].Favorite = false
 	})
-	_, err = m.Scan(ctx, "srv", nil)
+	_, err = m.Sync(ctx, "srv", nil)
 	require.NoError(t, err)
 	t1, err := store.Track(ctx, "srv", "t1")
 	require.NoError(t, err)
@@ -476,7 +564,7 @@ func TestWalkKeepsAHeartSentWhileItReads(t *testing.T) {
 			server.onPage = nil
 		}
 	})
-	_, err = m.Scan(ctx, "srv", nil)
+	_, err = m.Sync(ctx, "srv", nil)
 	require.NoError(t, err)
 	t3, err := store.Track(ctx, "srv", "t3")
 	require.NoError(t, err)
@@ -1269,7 +1357,7 @@ func TestFavoriteOutsideTheIndexShows(t *testing.T) {
 	server.set(func() {
 		server.tracks = append(server.tracks, source.Track{ID: "new", Title: "New", Favorite: true})
 	})
-	_, err = m.Scan(ctx, "srv", nil)
+	_, err = m.Sync(ctx, "srv", nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"new"}, favorites())
 }
@@ -1679,7 +1767,7 @@ func TestFollowedArtistShowsAndSurvivesAWalk(t *testing.T) {
 	m.MarkChanged(ctx, "srv", source.ItemArtist, "new", &on, nil)
 	require.Eventually(t, func() bool { _, artists := favoriteItemIDs(t, m); return slices.Contains(artists, "new") }, time.Second, time.Millisecond)
 	server.set(func() { server.stamp = "s2" })
-	_, err = m.Scan(ctx, "srv", nil)
+	_, err = m.Sync(ctx, "srv", nil)
 	require.NoError(t, err)
 	_, artists := favoriteItemIDs(t, m)
 	assert.Equal(t, []string{"new"}, artists)

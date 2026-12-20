@@ -867,6 +867,32 @@ func (b *Batch) Finish(ctx context.Context, scope ...string) (int, error) {
 	return removed, nil
 }
 
+// spared is the condition that keeps a sweep from tracks the app holds the
+// only record of: with favorites left to the app, a heart is the only record
+// of an item the service doesn't hold, such as a search result.
+func (b *Batch) spared() string {
+	if !b.leaveFavorites {
+		return ""
+	}
+	return ` AND NOT EXISTS (SELECT 1 FROM marks m WHERE m.library_id = tracks.library_id AND m.kind = 'track'
+			AND m.id = tracks.id AND m.favorite = 1)
+		AND NOT EXISTS (SELECT 1 FROM marks m WHERE m.library_id = tracks.library_id AND m.kind = 'album'
+			AND m.id = tracks.album_id AND m.favorite = 1)`
+}
+
+// Unseen counts the tracks a Sweep of the whole library would drop.
+func (b *Batch) Unseen(ctx context.Context) (n int, err error) {
+	rows, err := b.query(ctx, "SELECT count(*) FROM tracks WHERE library_id = ? AND scan_gen <> ?"+b.spared(), b.libID, b.gen)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	if rows.Next() {
+		err = rows.Scan(&n)
+	}
+	return n, err
+}
+
 // Sweep drops the tracks the scan didn't see, scoped as in Finish, and
 // marks the folders they leave for RegroupFolder.
 func (b *Batch) Sweep(ctx context.Context, scope ...string) error {
@@ -887,15 +913,7 @@ func (b *Batch) Sweep(ctx context.Context, scope ...string) error {
 		}
 		return rows.Err()
 	}
-	// With favorites left to the app, a heart is the only record of an item
-	// the service doesn't hold, such as a search result.
-	spare := ""
-	if b.leaveFavorites {
-		spare = ` AND NOT EXISTS (SELECT 1 FROM marks m WHERE m.library_id = tracks.library_id AND m.kind = 'track'
-				AND m.id = tracks.id AND m.favorite = 1)
-			AND NOT EXISTS (SELECT 1 FROM marks m WHERE m.library_id = tracks.library_id AND m.kind = 'album'
-				AND m.id = tracks.album_id AND m.favorite = 1)`
-	}
+	spare := b.spared()
 	return b.atomically(ctx, func() error {
 		if len(scope) == 0 {
 			if err := del("library_id = ? AND scan_gen <> ?"+spare, b.libID, b.gen); err != nil {

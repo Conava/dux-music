@@ -245,7 +245,7 @@ func TestApplyFavoritesKeepsNewerMarks(t *testing.T) {
 	require.NoError(t, s.SetMark(ctx, "srv", source.ItemTrack, "a", &on, nil))
 
 	listed := source.SearchResult{Tracks: []source.Track{{ID: "b"}}}
-	changes, err := s.ApplyFavorites(ctx, "srv", listed, 1, nil)
+	changes, err := s.ApplyFavorites(ctx, "srv", listed, 1, nil, false)
 	require.NoError(t, err)
 	assert.Equal(t, []MarkChange{{source.ItemTrack, "b", true}}, changes)
 	got, err := s.Track(ctx, "srv", "a")

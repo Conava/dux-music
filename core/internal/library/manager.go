@@ -2359,16 +2359,23 @@ func scannable(src source.Source) bool {
 // Scan rescans a library or reads its server's catalog; a second scan of the
 // same library is refused while one runs.
 func (m *Manager) Scan(ctx context.Context, id string, progress func(done, total int)) (source.ScanStats, error) {
-	return m.scan(ctx, id, true, progress)
+	return m.scan(ctx, id, syncAsked, ClearPending{}, progress)
+}
+
+// ScanConfirmed is Scan after the user confirmed what a *ClearPending said:
+// a server that lists no tracks, or far fewer, empties the app's copy, as far
+// as told. If the server lists less by now, it returns the new *ClearPending.
+func (m *Manager) ScanConfirmed(ctx context.Context, id string, told ClearPending, progress func(done, total int)) (source.ScanStats, error) {
+	return m.scan(ctx, id, syncConfirmed, told, progress)
 }
 
 // Sync is Scan when nobody asked for it: a server that lists under half of
 // what is stored keeps its rows, since nobody is there to judge the list.
 func (m *Manager) Sync(ctx context.Context, id string, progress func(done, total int)) (source.ScanStats, error) {
-	return m.scan(ctx, id, false, progress)
+	return m.scan(ctx, id, syncAuto, ClearPending{}, progress)
 }
 
-func (m *Manager) scan(ctx context.Context, id string, manual bool, progress func(done, total int)) (source.ScanStats, error) {
+func (m *Manager) scan(ctx context.Context, id string, mode scanMode, told ClearPending, progress func(done, total int)) (source.ScanStats, error) {
 	src, err := m.Get(id)
 	if err != nil {
 		return source.ScanStats{}, err
@@ -2405,7 +2412,7 @@ func (m *Manager) scan(ctx context.Context, id string, manual bool, progress fun
 		m.mu.Unlock()
 	}()
 	if cs, ok := src.(source.CatalogSync); ok {
-		stats, err := m.runWalk(ctx, id, src, cs, manual, progress)
+		stats, err := m.runWalk(ctx, id, src, cs, mode, told, progress)
 		switch {
 		case errors.Is(err, source.ErrSignInRefused):
 			// The ping makes it a refused library, which nothing asks again.

@@ -62,7 +62,7 @@
   {
     "term": "%1 GB",
     "context": "%1 GB",
-    "reference": "Common/Phrases.qml:146, Modules/DetailsDialog.qml:54",
+    "reference": "Common/Phrases.qml:157, Modules/DetailsDialog.qml:54",
     "comment": "file size"
   },
   {
@@ -74,7 +74,7 @@
   {
     "term": "%1 MB",
     "context": "%1 MB",
-    "reference": "Common/Phrases.qml:146, Modules/DetailsDialog.qml:54",
+    "reference": "Common/Phrases.qml:157, Modules/DetailsDialog.qml:54",
     "comment": "file size"
   },
   {
@@ -86,7 +86,7 @@
   {
     "term": "%1 albums",
     "context": "%1 albums",
-    "reference": "Common/Phrases.qml:70",
+    "reference": "Common/Phrases.qml:81",
     "comment": "album count, plural"
   },
   {
@@ -96,15 +96,21 @@
     "comment": "offline rule dialog, why save is disabled, %1 is a server library"
   },
   {
+    "term": "%1 and %2",
+    "context": "%1 and %2",
+    "reference": "Common/Phrases.qml:72",
+    "comment": "two counts joined"
+  },
+  {
     "term": "%1 artists",
     "context": "%1 artists",
-    "reference": "Common/Phrases.qml:74",
+    "reference": "Common/Phrases.qml:85",
     "comment": "artist count, plural"
   },
   {
     "term": "%1 at %2",
     "context": "%1 at %2",
-    "reference": "Common/Phrases.qml:226",
+    "reference": "Common/Phrases.qml:237",
     "comment": "server account: user at address"
   },
   {
@@ -116,7 +122,7 @@
   {
     "term": "%1 can't delete playlists",
     "context": "%1 can't delete playlists",
-    "reference": "Services/CatalogService.qml:268",
+    "reference": "Services/CatalogService.qml:271",
     "comment": "why deleting is disabled, %1 is the server library"
   },
   {
@@ -128,7 +134,7 @@
   {
     "term": "%1 can't reorder playlists",
     "context": "%1 can't reorder playlists",
-    "reference": "Services/CatalogService.qml:272",
+    "reference": "Services/CatalogService.qml:275",
     "comment": "why reordering is disabled, %1 is the server library"
   },
   {
@@ -152,19 +158,19 @@
   {
     "term": "%1 doesn't support editing playlists",
     "context": "%1 doesn't support editing playlists",
-    "reference": "Services/CatalogService.qml:270",
+    "reference": "Services/CatalogService.qml:273",
     "comment": "why playlist editing is disabled, %1 is the server library"
   },
   {
     "term": "%1 doesn't support favorites",
     "context": "%1 doesn't support favorites",
-    "reference": "Services/CatalogService.qml:238",
+    "reference": "Services/CatalogService.qml:241",
     "comment": "why the heart is disabled, %1 is the library"
   },
   {
     "term": "%1 doesn't support star ratings",
     "context": "%1 doesn't support star ratings",
-    "reference": "Services/CatalogService.qml:242",
+    "reference": "Services/CatalogService.qml:245",
     "comment": "why the stars are disabled, %1 is the library"
   },
   {
@@ -180,6 +186,12 @@
     "comment": "now playing surface summary, plural"
   },
   {
+    "term": "%1 favorites",
+    "context": "%1 favorites",
+    "reference": "Common/Phrases.qml:66",
+    "comment": "favorite count, plural"
+  },
+  {
     "term": "%1 features",
     "context": "%1 features",
     "reference": "Modules/Settings/PagesOffer.qml:95, Modules/Setup/PagesStep.qml:302",
@@ -188,19 +200,19 @@
   {
     "term": "%1 files written",
     "context": "%1 files written",
-    "reference": "Modules/Settings/LibraryPage.qml:313",
+    "reference": "Modules/Settings/LibraryPage.qml:337",
     "comment": "ratings written to files"
   },
   {
     "term": "%1 files written, %2 failed",
     "context": "%1 files written, %2 failed",
-    "reference": "Modules/Settings/LibraryPage.qml:313",
+    "reference": "Modules/Settings/LibraryPage.qml:337",
     "comment": "ratings written to files"
   },
   {
     "term": "%1 genres",
     "context": "%1 genres",
-    "reference": "Common/Phrases.qml:82",
+    "reference": "Common/Phrases.qml:93",
     "comment": "genre count, plural"
   },
   {
@@ -218,13 +230,13 @@
   {
     "term": "%1 is still unavailable",
     "context": "%1 is still unavailable",
-    "reference": "Services/CatalogService.qml:819",
+    "reference": "Services/CatalogService.qml:822",
     "comment": "snackbar after a retry, %1 is the library"
   },
   {
     "term": "%1 is unavailable",
     "context": "%1 is unavailable",
-    "reference": "Services/CatalogService.qml:225",
+    "reference": "Services/CatalogService.qml:228",
     "comment": "why a track can't play, %1 is its library"
   },
   {
@@ -248,7 +260,7 @@
   {
     "term": "%1 manages this playlist's cover.",
     "context": "%1 manages this playlist's cover.",
-    "reference": "Services/CatalogService.qml:264",
+    "reference": "Services/CatalogService.qml:267",
     "comment": "cover dialog note for server playlists without custom covers"
   },
   {
@@ -260,7 +272,7 @@
   {
     "term": "%1 more tracks",
     "context": "%1 more tracks",
-    "reference": "Common/Phrases.qml:137",
+    "reference": "Common/Phrases.qml:148",
     "comment": "list overflow, plural"
   },
   {
@@ -284,13 +296,13 @@
   {
     "term": "%1 playlists",
     "context": "%1 playlists",
-    "reference": "Common/Phrases.qml:78",
+    "reference": "Common/Phrases.qml:89",
     "comment": "playlist count, plural"
   },
   {
     "term": "%1 plays",
     "context": "%1 plays",
-    "reference": "Common/Phrases.qml:101, Common/Phrases.qml:133",
+    "reference": "Common/Phrases.qml:112, Common/Phrases.qml:144",
     "comment": "play count, plural"
   },
   {
@@ -314,19 +326,19 @@
   {
     "term": "%1 selected",
     "context": "%1 selected",
-    "reference": "Common/Phrases.qml:141",
+    "reference": "Common/Phrases.qml:152",
     "comment": "selection count, plural"
   },
   {
     "term": "%1 skipped: their library doesn't support this",
     "context": "%1 skipped: their library doesn't support this",
-    "reference": "Services/CatalogService.qml:291",
+    "reference": "Services/CatalogService.qml:294",
     "comment": "snackbar after acting on a mixed selection, %1 is a count"
   },
   {
     "term": "%1 subscribers",
     "context": "%1 subscribers",
-    "reference": "Common/Phrases.qml:125",
+    "reference": "Common/Phrases.qml:136",
     "comment": "subscriber count of an artist, plural, %1 is a rounded count"
   },
   {
@@ -338,7 +350,7 @@
   {
     "term": "%1 up next",
     "context": "%1 up next",
-    "reference": "Common/Phrases.qml:66",
+    "reference": "Common/Phrases.qml:77",
     "comment": "queue: tracks after the current one"
   },
   {
@@ -404,19 +416,19 @@
   {
     "term": "%1B",
     "context": "%1B",
-    "reference": "Common/Phrases.qml:116",
+    "reference": "Common/Phrases.qml:127",
     "comment": "compact count: billions, as in 1.2B"
   },
   {
     "term": "%1K",
     "context": "%1K",
-    "reference": "Common/Phrases.qml:112",
+    "reference": "Common/Phrases.qml:123",
     "comment": "compact count: thousands, as in 1.2K"
   },
   {
     "term": "%1M",
     "context": "%1M",
-    "reference": "Common/Phrases.qml:114",
+    "reference": "Common/Phrases.qml:125",
     "comment": "compact count: millions, as in 7.2M"
   },
   {
@@ -434,13 +446,13 @@
   {
     "term": "1 album",
     "context": "1 album",
-    "reference": "Common/Phrases.qml:70",
+    "reference": "Common/Phrases.qml:81",
     "comment": "album count, singular"
   },
   {
     "term": "1 artist",
     "context": "1 artist",
-    "reference": "Common/Phrases.qml:74",
+    "reference": "Common/Phrases.qml:85",
     "comment": "artist count, singular"
   },
   {
@@ -450,27 +462,33 @@
     "comment": "now playing surface summary, singular"
   },
   {
+    "term": "1 favorite",
+    "context": "1 favorite",
+    "reference": "Common/Phrases.qml:66",
+    "comment": "favorite count, singular"
+  },
+  {
     "term": "1 genre",
     "context": "1 genre",
-    "reference": "Common/Phrases.qml:82",
+    "reference": "Common/Phrases.qml:93",
     "comment": "genre count, singular"
   },
   {
     "term": "1 more track",
     "context": "1 more track",
-    "reference": "Common/Phrases.qml:137",
+    "reference": "Common/Phrases.qml:148",
     "comment": "list overflow, singular"
   },
   {
     "term": "1 play",
     "context": "1 play",
-    "reference": "Common/Phrases.qml:101",
+    "reference": "Common/Phrases.qml:112",
     "comment": "play count, singular"
   },
   {
     "term": "1 playlist",
     "context": "1 playlist",
-    "reference": "Common/Phrases.qml:78",
+    "reference": "Common/Phrases.qml:89",
     "comment": "playlist count, singular"
   },
   {
@@ -482,13 +500,13 @@
   {
     "term": "1 selected",
     "context": "1 selected",
-    "reference": "Common/Phrases.qml:141",
+    "reference": "Common/Phrases.qml:152",
     "comment": "selection count, singular"
   },
   {
     "term": "1 subscriber",
     "context": "1 subscriber",
-    "reference": "Common/Phrases.qml:123",
+    "reference": "Common/Phrases.qml:134",
     "comment": "subscriber count of an artist, singular"
   },
   {
@@ -500,7 +518,7 @@
   {
     "term": "1 up next",
     "context": "1 up next",
-    "reference": "Common/Phrases.qml:66",
+    "reference": "Common/Phrases.qml:77",
     "comment": "queue: one track after the current one"
   },
   {
@@ -560,7 +578,7 @@
   {
     "term": "Account",
     "context": "Account",
-    "reference": "Modules/Settings/LibraryPage.qml:146, Modules/Settings/ScrobbleSettings.qml:55, Modules/Settings/ScrobbleSettings.qml:124",
+    "reference": "Modules/Settings/LibraryPage.qml:170, Modules/Settings/ScrobbleSettings.qml:55, Modules/Settings/ScrobbleSettings.qml:124",
     "comment": "library page: the signed-in account of a session library | scrobbling settings row"
   },
   {
@@ -650,7 +668,7 @@
   {
     "term": "Add folder",
     "context": "Add folder",
-    "reference": "Modules/Settings/LibraryPage.qml:247",
+    "reference": "Modules/Settings/LibraryPage.qml:271",
     "comment": "library dialog folder action"
   },
   {
@@ -806,7 +824,7 @@
   {
     "term": "Album",
     "context": "Album",
-    "reference": "Common/Phrases.qml:54, Common/Phrases.qml:164, Common/UiConfig.qml:93, Common/UiConfig.qml:401, Common/UiConfig.qml:821, Common/UiConfig.qml:1275, Modules/AlbumPage.qml:91, Modules/DetailsDialog.qml:73, Modules/SearchPage.qml:206, Modules/Settings/DownloadsSettings.qml:485, Modules/Settings/PlaybackSettings.qml:72, Modules/Settings/SaveRuleDialog.qml:110, Modules/Setup/PlaybackStep.qml:28",
+    "reference": "Common/Phrases.qml:54, Common/Phrases.qml:175, Common/UiConfig.qml:93, Common/UiConfig.qml:401, Common/UiConfig.qml:821, Common/UiConfig.qml:1275, Modules/AlbumPage.qml:91, Modules/DetailsDialog.qml:73, Modules/SearchPage.qml:206, Modules/Settings/DownloadsSettings.qml:485, Modules/Settings/PlaybackSettings.qml:72, Modules/Settings/SaveRuleDialog.qml:110, Modules/Setup/PlaybackStep.qml:28",
     "comment": "an album: page label, list column, ReplayGain mode | kind of item, in an accessible name | kind of the top search result"
   },
   {
@@ -920,7 +938,7 @@
   {
     "term": "Already added as %1",
     "context": "Already added as %1",
-    "reference": "Common/Phrases.qml:404",
+    "reference": "Common/Phrases.qml:415",
     "comment": "why a server can't be added, %1 is the library for the same account"
   },
   {
@@ -932,7 +950,7 @@
   {
     "term": "Already in %1",
     "context": "Already in %1",
-    "reference": "Common/Phrases.qml:399",
+    "reference": "Common/Phrases.qml:410",
     "comment": "why a folder can't be added, %1 is the library that holds it"
   },
   {
@@ -1034,7 +1052,7 @@
   {
     "term": "Artist",
     "context": "Artist",
-    "reference": "Common/Phrases.qml:166, Common/UiConfig.qml:91, Common/UiConfig.qml:399, Common/UiConfig.qml:742, Common/UiConfig.qml:825, Modules/ArtistPage.qml:437, Modules/DetailsDialog.qml:69, Modules/SearchPage.qml:204, Modules/Settings/DownloadsSettings.qml:487, Modules/Settings/SaveRuleDialog.qml:110, Modules/StatisticsPage.qml:259",
+    "reference": "Common/Phrases.qml:177, Common/UiConfig.qml:91, Common/UiConfig.qml:399, Common/UiConfig.qml:742, Common/UiConfig.qml:825, Modules/ArtistPage.qml:437, Modules/DetailsDialog.qml:69, Modules/SearchPage.qml:204, Modules/Settings/DownloadsSettings.qml:487, Modules/Settings/SaveRuleDialog.qml:110, Modules/StatisticsPage.qml:259",
     "comment": "kind of the top search result | track list column"
   },
   {
@@ -1106,7 +1124,7 @@
   {
     "term": "Audio playback",
     "context": "Audio playback",
-    "reference": "Common/Phrases.qml:200, Modules/Settings/AboutSettings.qml:124",
+    "reference": "Common/Phrases.qml:211, Modules/Settings/AboutSettings.qml:124",
     "comment": "about page credit"
   },
   {
@@ -1208,7 +1226,7 @@
   {
     "term": "Bass boost",
     "context": "Bass boost",
-    "reference": "Common/Phrases.qml:245",
+    "reference": "Common/Phrases.qml:256",
     "comment": "equalizer preset"
   },
   {
@@ -1340,7 +1358,7 @@
   {
     "term": "Casting",
     "context": "Casting",
-    "reference": "Common/Phrases.qml:210",
+    "reference": "Common/Phrases.qml:221",
     "comment": "about page: what cast-helper is used for"
   },
   {
@@ -1388,7 +1406,7 @@
   {
     "term": "Changes on disk show only after a rescan",
     "context": "Changes on disk show only after a rescan",
-    "reference": "Common/Phrases.qml:441",
+    "reference": "Common/Phrases.qml:452",
     "comment": "library notice"
   },
   {
@@ -1424,7 +1442,7 @@
   {
     "term": "Choose an account to continue.",
     "context": "Choose an account to continue.",
-    "reference": "Common/Phrases.qml:358, Modules/Settings/SessionSignIn.qml:680",
+    "reference": "Common/Phrases.qml:369, Modules/Settings/SessionSignIn.qml:680",
     "comment": "sign-in step, why Add is disabled while the session holds several accounts"
   },
   {
@@ -1448,7 +1466,7 @@
   {
     "term": "Choose folder",
     "context": "Choose folder",
-    "reference": "Modules/SavePicker.qml:29, Modules/Settings/DownloadsSettings.qml:174, Modules/Settings/LibraryDialog.qml:530, Modules/Settings/LibraryPage.qml:444, Modules/Settings/SaveRuleDialog.qml:226, Modules/Settings/SaveRuleDialog.qml:245",
+    "reference": "Modules/SavePicker.qml:29, Modules/Settings/DownloadsSettings.qml:174, Modules/Settings/LibraryDialog.qml:530, Modules/Settings/LibraryPage.qml:468, Modules/Settings/SaveRuleDialog.qml:226, Modules/Settings/SaveRuleDialog.qml:245",
     "comment": "library dialog folder action"
   },
   {
@@ -1472,7 +1490,7 @@
   {
     "term": "Chromecast",
     "context": "Chromecast",
-    "reference": "Common/Phrases.qml:306",
+    "reference": "Common/Phrases.qml:317",
     "comment": "playback device note"
   },
   {
@@ -1484,7 +1502,7 @@
   {
     "term": "Classical",
     "context": "Classical",
-    "reference": "Common/Phrases.qml:255",
+    "reference": "Common/Phrases.qml:266",
     "comment": "equalizer preset"
   },
   {
@@ -1494,10 +1512,22 @@
     "comment": "button that empties a list"
   },
   {
+    "term": "Clear favorites",
+    "context": "Clear favorites",
+    "reference": "Modules/Settings/LibraryPage.qml:40",
+    "comment": "button that confirms a sync clearing favorites"
+  },
+  {
     "term": "Clear filters",
     "context": "Clear filters",
     "reference": "Modules/BrowseList.qml:662",
     "comment": "browse empty state action"
+  },
+  {
+    "term": "Clear library",
+    "context": "Clear library",
+    "reference": "Modules/Settings/LibraryPage.qml:40",
+    "comment": "button that confirms a sync clearing the library"
   },
   {
     "term": "Clear selection",
@@ -1568,7 +1598,7 @@
   {
     "term": "Colors and style",
     "context": "Colors and style",
-    "reference": "Common/Phrases.qml:214",
+    "reference": "Common/Phrases.qml:225",
     "comment": "about page: what Dux Shell is used for"
   },
   {
@@ -1694,7 +1724,7 @@
   {
     "term": "Couldn't add to the queue",
     "context": "Couldn't add to the queue",
-    "reference": "Modules/Router.qml:646, Services/CatalogService.qml:859, Services/PlayerService.qml:611, Services/PlayerService.qml:712, Services/PlaylistService.qml:311",
+    "reference": "Modules/Router.qml:646, Services/CatalogService.qml:873, Services/PlayerService.qml:611, Services/PlayerService.qml:712, Services/PlaylistService.qml:311",
     "comment": "toast when adding tracks to the play queue fails"
   },
   {
@@ -1724,7 +1754,7 @@
   {
     "term": "Couldn't change the account",
     "context": "Couldn't change the account",
-    "reference": "Modules/Settings/LibraryPage.qml:177, Modules/Settings/SessionSignIn.qml:665",
+    "reference": "Modules/Settings/LibraryPage.qml:201, Modules/Settings/SessionSignIn.qml:665",
     "comment": "toast when switching the signed-in account of a library fails"
   },
   {
@@ -1736,7 +1766,7 @@
   {
     "term": "Couldn't change the library",
     "context": "Couldn't change the library",
-    "reference": "Modules/Settings/LibraryPage.qml:105, Services/CatalogService.qml:792",
+    "reference": "Modules/Settings/LibraryPage.qml:129, Services/CatalogService.qml:795",
     "comment": "toast when turning a library on or off fails"
   },
   {
@@ -1802,7 +1832,7 @@
   {
     "term": "Couldn't connect to this server",
     "context": "Couldn't connect to this server",
-    "reference": "Common/Phrases.qml:463",
+    "reference": "Common/Phrases.qml:474",
     "comment": "why a server connection test failed"
   },
   {
@@ -1880,7 +1910,7 @@
   {
     "term": "Couldn't keep the file",
     "context": "Couldn't keep the file",
-    "reference": "Common/Phrases.qml:374",
+    "reference": "Common/Phrases.qml:385",
     "comment": "why a track couldn't be kept on this device"
   },
   {
@@ -1892,7 +1922,7 @@
   {
     "term": "Couldn't load %1",
     "context": "Couldn't load %1",
-    "reference": "Modules/ExplorePage.qml:134, Modules/ServiceShelfPage.qml:176, Modules/ServiceShelfPage.qml:211, Services/CatalogService.qml:170",
+    "reference": "Modules/ExplorePage.qml:134, Modules/ServiceShelfPage.qml:176, Modules/ServiceShelfPage.qml:211, Services/CatalogService.qml:173",
     "comment": "toast when a library's albums or tracks can't be loaded, %1 is the library"
   },
   {
@@ -1922,7 +1952,7 @@
   {
     "term": "Couldn't load the library",
     "context": "Couldn't load the library",
-    "reference": "Services/CatalogService.qml:170",
+    "reference": "Services/CatalogService.qml:173",
     "comment": "toast when a library that no longer exists can't be loaded"
   },
   {
@@ -1970,7 +2000,7 @@
   {
     "term": "Couldn't open the library",
     "context": "Couldn't open the library",
-    "reference": "Common/Phrases.qml:388",
+    "reference": "Common/Phrases.qml:399",
     "comment": "library error"
   },
   {
@@ -1982,19 +2012,19 @@
   {
     "term": "Couldn't play this age-restricted track. Installing Deno may help.",
     "context": "Couldn't play this age-restricted track. Installing Deno may help.",
-    "reference": "Common/Phrases.qml:343",
+    "reference": "Common/Phrases.qml:354",
     "comment": "why a track can't play"
   },
   {
     "term": "Couldn't play this track",
     "context": "Couldn't play this track",
-    "reference": "Common/Phrases.qml:335",
+    "reference": "Common/Phrases.qml:346",
     "comment": "why a track can't play"
   },
   {
     "term": "Couldn't play this track. Installing yt-dlp may help.",
     "context": "Couldn't play this track. Installing yt-dlp may help.",
-    "reference": "Common/Phrases.qml:337",
+    "reference": "Common/Phrases.qml:348",
     "comment": "why a track can't play"
   },
   {
@@ -2006,7 +2036,7 @@
   {
     "term": "Couldn't reach %1",
     "context": "Couldn't reach %1",
-    "reference": "Services/CatalogService.qml:817",
+    "reference": "Services/CatalogService.qml:820",
     "comment": "toast when retrying an unavailable library fails, %1 is the library"
   },
   {
@@ -2024,13 +2054,13 @@
   {
     "term": "Couldn't read the browser's cookies",
     "context": "Couldn't read the browser's cookies",
-    "reference": "Common/Phrases.qml:364",
+    "reference": "Common/Phrases.qml:375",
     "comment": "why a browser sign-in can't be used"
   },
   {
     "term": "Couldn't read the browser's key",
     "context": "Couldn't read the browser's key",
-    "reference": "Common/Phrases.qml:362",
+    "reference": "Common/Phrases.qml:373",
     "comment": "why a browser sign-in can't be used"
   },
   {
@@ -2042,7 +2072,7 @@
   {
     "term": "Couldn't read the library's marked tracks",
     "context": "Couldn't read the library's marked tracks",
-    "reference": "Common/Phrases.qml:435",
+    "reference": "Common/Phrases.qml:446",
     "comment": "why writing ratings to files couldn't start"
   },
   {
@@ -2072,7 +2102,7 @@
   {
     "term": "Couldn't remove the library",
     "context": "Couldn't remove the library",
-    "reference": "Services/CatalogService.qml:851",
+    "reference": "Services/CatalogService.qml:865",
     "comment": "toast when removing a library fails"
   },
   {
@@ -2108,19 +2138,19 @@
   {
     "term": "Couldn't save the favorite",
     "context": "Couldn't save the favorite",
-    "reference": "Services/CatalogService.qml:489",
+    "reference": "Services/CatalogService.qml:492",
     "comment": "toast when setting or clearing a favorite fails"
   },
   {
     "term": "Couldn't save the file",
     "context": "Couldn't save the file",
-    "reference": "Common/Phrases.qml:372",
+    "reference": "Common/Phrases.qml:383",
     "comment": "why saving a track to a folder failed"
   },
   {
     "term": "Couldn't save the library",
     "context": "Couldn't save the library",
-    "reference": "Services/CatalogService.qml:763",
+    "reference": "Services/CatalogService.qml:766",
     "comment": "toast when editing a library's name, folders or server fails"
   },
   {
@@ -2132,7 +2162,7 @@
   {
     "term": "Couldn't save the rating",
     "context": "Couldn't save the rating",
-    "reference": "Services/CatalogService.qml:531",
+    "reference": "Services/CatalogService.qml:534",
     "comment": "toast when setting a star rating fails"
   },
   {
@@ -2150,19 +2180,19 @@
   {
     "term": "Couldn't scan %1",
     "context": "Couldn't scan %1",
-    "reference": "Services/CatalogService.qml:1286",
+    "reference": "Services/CatalogService.qml:1314",
     "comment": "toast when a library scan fails, %1 is the library"
   },
   {
     "term": "Couldn't scan the library",
     "context": "Couldn't scan the library",
-    "reference": "Common/Phrases.qml:437",
+    "reference": "Common/Phrases.qml:448",
     "comment": "library error"
   },
   {
     "term": "Couldn't search %1",
     "context": "Couldn't search %1",
-    "reference": "Modules/CatalogSearchPage.qml:143, Modules/SearchPage.qml:305, Services/CatalogService.qml:587",
+    "reference": "Modules/CatalogSearchPage.qml:143, Modules/SearchPage.qml:305, Services/CatalogService.qml:590",
     "comment": "toast when searching a library fails, %1 is the library"
   },
   {
@@ -2174,7 +2204,7 @@
   {
     "term": "Couldn't search the library",
     "context": "Couldn't search the library",
-    "reference": "Services/CatalogService.qml:587",
+    "reference": "Services/CatalogService.qml:590",
     "comment": "toast when searching a library that no longer exists fails"
   },
   {
@@ -2222,7 +2252,7 @@
   {
     "term": "Couldn't start the scan",
     "context": "Couldn't start the scan",
-    "reference": "Services/CatalogService.qml:845",
+    "reference": "Services/CatalogService.qml:859",
     "comment": "toast when a library scan can't start"
   },
   {
@@ -2234,7 +2264,7 @@
   {
     "term": "Couldn't switch outputs",
     "context": "Couldn't switch outputs",
-    "reference": "Common/Phrases.qml:415",
+    "reference": "Common/Phrases.qml:426",
     "comment": "playback device error"
   },
   {
@@ -2252,7 +2282,7 @@
   {
     "term": "Couldn't write the file",
     "context": "Couldn't write the file",
-    "reference": "Common/Phrases.qml:433",
+    "reference": "Common/Phrases.qml:444",
     "comment": "why ratings weren't written to a file"
   },
   {
@@ -2564,7 +2594,7 @@
   {
     "term": "Downloads",
     "context": "Downloads",
-    "reference": "Modules/BrowseList.qml:560, Modules/Settings/LibraryPage.qml:390, Modules/Settings/SettingsTabs.qml:22",
+    "reference": "Modules/BrowseList.qml:560, Modules/Settings/LibraryPage.qml:414, Modules/Settings/SettingsTabs.qml:22",
     "comment": "the offline downloads: page, settings tab"
   },
   {
@@ -2648,13 +2678,13 @@
   {
     "term": "Electronic",
     "context": "Electronic",
-    "reference": "Common/Phrases.qml:257",
+    "reference": "Common/Phrases.qml:268",
     "comment": "equalizer preset"
   },
   {
     "term": "Enabled",
     "context": "Enabled",
-    "reference": "Modules/Settings/LibrariesSettings.qml:114, Modules/Settings/LibraryPage.qml:128",
+    "reference": "Modules/Settings/LibrariesSettings.qml:114, Modules/Settings/LibraryPage.qml:152",
     "comment": "library row switch"
   },
   {
@@ -2678,7 +2708,7 @@
   {
     "term": "Enter a path",
     "context": "Enter a path",
-    "reference": "Modules/Settings/LibraryPage.qml:255",
+    "reference": "Modules/Settings/LibraryPage.qml:279",
     "comment": "library dialog action that shows a folder path field"
   },
   {
@@ -2720,7 +2750,7 @@
   {
     "term": "Enter the user name and password in their own fields, not in the server address",
     "context": "Enter the user name and password in their own fields, not in the server address",
-    "reference": "Common/Phrases.qml:457",
+    "reference": "Common/Phrases.qml:468",
     "comment": "why a server connection test failed"
   },
   {
@@ -2750,7 +2780,7 @@
   {
     "term": "Everything",
     "context": "Everything",
-    "reference": "Common/Phrases.qml:154, Modules/Settings/OfflineRuleDialog.qml:51",
+    "reference": "Common/Phrases.qml:165, Modules/Settings/OfflineRuleDialog.qml:51",
     "comment": "offline rule: the whole library"
   },
   {
@@ -2828,13 +2858,13 @@
   {
     "term": "Failed",
     "context": "Failed",
-    "reference": "Modules/Settings/LibraryPage.qml:326",
+    "reference": "Modules/Settings/LibraryPage.qml:350",
     "comment": "a file that couldn't be written"
   },
   {
     "term": "Fallback for online streams",
     "context": "Fallback for online streams",
-    "reference": "Common/Phrases.qml:212",
+    "reference": "Common/Phrases.qml:223",
     "comment": "about page: what yt-dlp is used for"
   },
   {
@@ -2858,8 +2888,14 @@
   {
     "term": "Favorites",
     "context": "Favorites",
-    "reference": "Common/Phrases.qml:156, Common/UiConfig.qml:718, Common/UiConfig.qml:868, Modules/Settings/DownloadsSettings.qml:479, Modules/Settings/OfflineRuleDialog.qml:49, Modules/Settings/SaveRuleDialog.qml:110, Services/CatalogService.qml:201",
+    "reference": "Common/Phrases.qml:167, Common/UiConfig.qml:718, Common/UiConfig.qml:868, Modules/Settings/DownloadsSettings.qml:479, Modules/Settings/OfflineRuleDialog.qml:49, Modules/Settings/SaveRuleDialog.qml:110, Services/CatalogService.qml:204",
     "comment": "favorite tracks: page, cache mode, library feature"
+  },
+  {
+    "term": "Favorites shrank on the server",
+    "context": "Favorites shrank on the server",
+    "reference": "Modules/Settings/LibraryPage.qml:38",
+    "comment": "dialog title: a sync would take most favorites off"
   },
   {
     "term": "File",
@@ -2936,7 +2972,7 @@
   {
     "term": "Flat",
     "context": "Flat",
-    "reference": "Common/Phrases.qml:243",
+    "reference": "Common/Phrases.qml:254",
     "comment": "equalizer preset"
   },
   {
@@ -2954,31 +2990,31 @@
   {
     "term": "Folder",
     "context": "Folder",
-    "reference": "Modules/Settings/DownloadsSettings.qml:213, Modules/Settings/LibraryDialog.qml:326, Modules/Settings/LibraryPage.qml:268, Modules/Settings/SaveRuleDialog.qml:219",
+    "reference": "Modules/Settings/DownloadsSettings.qml:213, Modules/Settings/LibraryDialog.qml:326, Modules/Settings/LibraryPage.qml:292, Modules/Settings/SaveRuleDialog.qml:219",
     "comment": "library dialog folder field"
   },
   {
     "term": "Folder not found. It was removed or its drive isn't mounted.",
     "context": "Folder not found. It was removed or its drive isn't mounted.",
-    "reference": "Common/Phrases.qml:409",
+    "reference": "Common/Phrases.qml:420",
     "comment": "why a track can't play"
   },
   {
     "term": "Folder not found: %1",
     "context": "Folder not found: %1",
-    "reference": "Common/Phrases.qml:395",
+    "reference": "Common/Phrases.qml:406",
     "comment": "why a library can't be added, %1 is the folder"
   },
   {
     "term": "Folder not found: %1. It was removed or its drive isn't mounted.",
     "context": "Folder not found: %1. It was removed or its drive isn't mounted.",
-    "reference": "Common/Phrases.qml:391",
+    "reference": "Common/Phrases.qml:402",
     "comment": "library error, %1 is the folder"
   },
   {
     "term": "Folders",
     "context": "Folders",
-    "reference": "Modules/Settings/LibraryPage.qml:219, Services/CatalogService.qml:185",
+    "reference": "Modules/Settings/LibraryPage.qml:243, Services/CatalogService.qml:188",
     "comment": "library kind option"
   },
   {
@@ -2996,7 +3032,7 @@
   {
     "term": "Folders not found. They were removed or their drive isn't mounted.",
     "context": "Folders not found. They were removed or their drive isn't mounted.",
-    "reference": "Common/Phrases.qml:407",
+    "reference": "Common/Phrases.qml:418",
     "comment": "library error"
   },
   {
@@ -3026,7 +3062,7 @@
   {
     "term": "Follows the system setting",
     "context": "Follows the system setting",
-    "reference": "Common/Phrases.qml:302",
+    "reference": "Common/Phrases.qml:313",
     "comment": "playback device note"
   },
   {
@@ -3194,7 +3230,7 @@
   {
     "term": "Has other hard links",
     "context": "Has other hard links",
-    "reference": "Common/Phrases.qml:427",
+    "reference": "Common/Phrases.qml:438",
     "comment": "why ratings weren't written to a file"
   },
   {
@@ -3236,7 +3272,7 @@
   {
     "term": "Hidden songs",
     "context": "Hidden songs",
-    "reference": "Modules/Settings/LibraryPage.qml:337",
+    "reference": "Modules/Settings/LibraryPage.qml:361",
     "comment": "library page section"
   },
   {
@@ -3392,13 +3428,13 @@
   {
     "term": "Includes subfolders. Changes are detected automatically.",
     "context": "Includes subfolders. Changes are detected automatically.",
-    "reference": "Modules/Settings/LibraryPage.qml:220",
+    "reference": "Modules/Settings/LibraryPage.qml:244",
     "comment": "library dialog folders hint"
   },
   {
     "term": "Incorrect user name or password",
     "context": "Incorrect user name or password",
-    "reference": "Common/Phrases.qml:449",
+    "reference": "Common/Phrases.qml:460",
     "comment": "why a server connection test failed"
   },
   {
@@ -3434,13 +3470,13 @@
   {
     "term": "Installed, but doesn't start. The built-in player is used, with fewer formats.",
     "context": "Installed, but doesn't start. The built-in player is used, with fewer formats.",
-    "reference": "Common/Phrases.qml:199",
+    "reference": "Common/Phrases.qml:210",
     "comment": "about page: mpv is installed but broken"
   },
   {
     "term": "Installed. Restart Dux Music to use it.",
     "context": "Installed. Restart Dux Music to use it.",
-    "reference": "Common/Phrases.qml:193",
+    "reference": "Common/Phrases.qml:204",
     "comment": "about page: a component was installed after the player started"
   },
   {
@@ -3506,13 +3542,13 @@
   {
     "term": "Jazz",
     "context": "Jazz",
-    "reference": "Common/Phrases.qml:253",
+    "reference": "Common/Phrases.qml:264",
     "comment": "equalizer preset"
   },
   {
     "term": "Jellyfin",
     "context": "Jellyfin",
-    "reference": "Services/CatalogService.qml:189",
+    "reference": "Services/CatalogService.qml:192",
     "comment": "library kind option"
   },
   {
@@ -3698,7 +3734,7 @@
   {
     "term": "Last scanned %1",
     "context": "Last scanned %1",
-    "reference": "Modules/Settings/LibraryPage.qml:75",
+    "reference": "Modules/Settings/LibraryPage.qml:99",
     "comment": "library row status, %1 is a date and time"
   },
   {
@@ -3774,15 +3810,27 @@
     "comment": "now playing element"
   },
   {
+    "term": "Library is empty on the server",
+    "context": "Library is empty on the server",
+    "reference": "Modules/Settings/LibraryPage.qml:38",
+    "comment": "dialog title: a sync would remove every track"
+  },
+  {
     "term": "Library page",
     "context": "Library page",
     "reference": "Modules/Settings/PagesOffer.qml:69",
     "comment": "add pages step: the navigation entry that opens the online library's own page"
   },
   {
+    "term": "Library shrank on the server",
+    "context": "Library shrank on the server",
+    "reference": "Modules/Settings/LibraryPage.qml:38",
+    "comment": "dialog title: a sync would remove most tracks"
+  },
+  {
     "term": "Library turned off or removed",
     "context": "Library turned off or removed",
-    "reference": "Common/Phrases.qml:413",
+    "reference": "Common/Phrases.qml:424",
     "comment": "why a track can't play"
   },
   {
@@ -3872,7 +3920,7 @@
   {
     "term": "Log in",
     "context": "Log in",
-    "reference": "Modules/ServiceSetupCard.qml:86, Modules/Settings/LibraryPage.qml:149, Modules/Settings/SessionSignIn.qml:75",
+    "reference": "Modules/ServiceSetupCard.qml:86, Modules/Settings/LibraryPage.qml:173, Modules/Settings/SessionSignIn.qml:75",
     "comment": "button that starts adding an online library by signing in | title of the sign-in step for an account library"
   },
   {
@@ -3890,13 +3938,13 @@
   {
     "term": "Log in to play age-restricted tracks.",
     "context": "Log in to play age-restricted tracks.",
-    "reference": "Common/Phrases.qml:339",
+    "reference": "Common/Phrases.qml:350",
     "comment": "why a track can't play"
   },
   {
     "term": "Log in to subscribe.",
     "context": "Log in to subscribe.",
-    "reference": "Services/CatalogService.qml:240",
+    "reference": "Services/CatalogService.qml:243",
     "comment": "why Subscribe to an artist is disabled in a library without an account"
   },
   {
@@ -3914,13 +3962,13 @@
   {
     "term": "Lost the connection to the player",
     "context": "Lost the connection to the player",
-    "reference": "Common/Phrases.qml:465",
+    "reference": "Common/Phrases.qml:476",
     "comment": "why a request to the player daemon failed"
   },
   {
     "term": "Loudness and silence measurement",
     "context": "Loudness and silence measurement",
-    "reference": "Common/Phrases.qml:202",
+    "reference": "Common/Phrases.qml:213",
     "comment": "about page: what ffmpeg is used for"
   },
   {
@@ -4076,7 +4124,7 @@
   {
     "term": "Most played",
     "context": "Most played",
-    "reference": "Common/Phrases.qml:160, Common/UiConfig.qml:726, Common/UiConfig.qml:870, Modules/ArtistSongsPage.qml:29",
+    "reference": "Common/Phrases.qml:171, Common/UiConfig.qml:726, Common/UiConfig.qml:870, Modules/ArtistSongsPage.qml:29",
     "comment": "home shelf and page of the most played tracks | sort of an artist's songs"
   },
   {
@@ -4124,7 +4172,7 @@
   {
     "term": "Multiple outputs and the equalizer",
     "context": "Multiple outputs and the equalizer",
-    "reference": "Common/Phrases.qml:204",
+    "reference": "Common/Phrases.qml:215",
     "comment": "about page: what the PipeWire tools are used for"
   },
   {
@@ -4190,7 +4238,7 @@
   {
     "term": "Name",
     "context": "Name",
-    "reference": "Common/UiConfig.qml:397, Modules/NewPageDialog.qml:39, Modules/NewPlaylistDialog.qml:58, Modules/Settings/LibraryPage.qml:135, Modules/TextPromptDialog.qml:17",
+    "reference": "Common/UiConfig.qml:397, Modules/NewPageDialog.qml:39, Modules/NewPlaylistDialog.qml:58, Modules/Settings/LibraryPage.qml:159, Modules/TextPromptDialog.qml:17",
     "comment": "a name: field label, sort key"
   },
   {
@@ -4304,7 +4352,7 @@
   {
     "term": "No connection to YouTube",
     "context": "No connection to YouTube",
-    "reference": "Common/Phrases.qml:354",
+    "reference": "Common/Phrases.qml:365",
     "comment": "why a track can't play"
   },
   {
@@ -4328,7 +4376,7 @@
   {
     "term": "No favorites",
     "context": "No favorites",
-    "reference": "Services/CatalogService.qml:201",
+    "reference": "Services/CatalogService.qml:204",
     "comment": "library feature missing"
   },
   {
@@ -4400,7 +4448,7 @@
   {
     "term": "No playlists",
     "context": "No playlists",
-    "reference": "Modules/BrowseList.qml:424, Services/CatalogService.qml:201",
+    "reference": "Modules/BrowseList.qml:424, Services/CatalogService.qml:204",
     "comment": "browse page empty state | library feature missing"
   },
   {
@@ -4412,7 +4460,7 @@
   {
     "term": "No scrobbling",
     "context": "No scrobbling",
-    "reference": "Services/CatalogService.qml:201",
+    "reference": "Services/CatalogService.qml:204",
     "comment": "library feature missing"
   },
   {
@@ -4424,7 +4472,7 @@
   {
     "term": "No signed-in session found",
     "context": "No signed-in session found",
-    "reference": "Common/Phrases.qml:360",
+    "reference": "Common/Phrases.qml:371",
     "comment": "why a browser sign-in can't be used"
   },
   {
@@ -4436,13 +4484,13 @@
   {
     "term": "No star ratings",
     "context": "No star ratings",
-    "reference": "Services/CatalogService.qml:201",
+    "reference": "Services/CatalogService.qml:204",
     "comment": "library feature missing"
   },
   {
     "term": "No system keyring is running",
     "context": "No system keyring is running",
-    "reference": "Common/Phrases.qml:386",
+    "reference": "Common/Phrases.qml:397",
     "comment": "why a server library can't sign in"
   },
   {
@@ -4484,7 +4532,7 @@
   {
     "term": "Not a regular file",
     "context": "Not a regular file",
-    "reference": "Common/Phrases.qml:423",
+    "reference": "Common/Phrases.qml:434",
     "comment": "why ratings weren't written to a file"
   },
   {
@@ -4514,25 +4562,25 @@
   {
     "term": "Not connected",
     "context": "Not connected",
-    "reference": "Common/Phrases.qml:300, Modules/Settings/DevicesSettings.qml:167",
+    "reference": "Common/Phrases.qml:311, Modules/Settings/DevicesSettings.qml:167",
     "comment": "playback device state"
   },
   {
     "term": "Not connected to the player",
     "context": "Not connected to the player",
-    "reference": "Common/Phrases.qml:469, Modules/MainWindow.qml:1434",
+    "reference": "Common/Phrases.qml:480, Modules/MainWindow.qml:1434",
     "comment": "main window state when the daemon is unreachable | why a request to the player daemon failed"
   },
   {
     "term": "Not enough free space",
     "context": "Not enough free space",
-    "reference": "Common/Phrases.qml:368",
+    "reference": "Common/Phrases.qml:379",
     "comment": "why tracks can't be saved to a folder"
   },
   {
     "term": "Not found",
     "context": "Not found",
-    "reference": "Common/Phrases.qml:378, Modules/AlbumPage.qml:199, Modules/ArtistPage.qml:678, Modules/PlaylistPage.qml:177",
+    "reference": "Common/Phrases.qml:389, Modules/AlbumPage.qml:199, Modules/ArtistPage.qml:678, Modules/PlaylistPage.qml:177",
     "comment": "page title when an album, artist or playlist doesn't exist | why an album, playlist or artist can't be kept or saved"
   },
   {
@@ -4544,43 +4592,43 @@
   {
     "term": "Not installed",
     "context": "Not installed",
-    "reference": "Common/Phrases.qml:214, Common/Phrases.qml:216, Modules/Settings/ComponentRow.qml:22",
+    "reference": "Common/Phrases.qml:225, Common/Phrases.qml:227, Modules/Settings/ComponentRow.qml:22",
     "comment": "about page: a component is missing"
   },
   {
     "term": "Not installed. Casting is unavailable.",
     "context": "Not installed. Casting is unavailable.",
-    "reference": "Common/Phrases.qml:210",
+    "reference": "Common/Phrases.qml:221",
     "comment": "about page: cast-helper is missing"
   },
   {
     "term": "Not installed. Loudness and silence aren't measured.",
     "context": "Not installed. Loudness and silence aren't measured.",
-    "reference": "Common/Phrases.qml:202",
+    "reference": "Common/Phrases.qml:213",
     "comment": "about page: ffmpeg is missing"
   },
   {
     "term": "Not installed. Multiple outputs and the equalizer are unavailable.",
     "context": "Not installed. Multiple outputs and the equalizer are unavailable.",
-    "reference": "Common/Phrases.qml:204",
+    "reference": "Common/Phrases.qml:215",
     "comment": "about page: the PipeWire tools are missing"
   },
   {
     "term": "Not installed. Some online tracks may not play.",
     "context": "Not installed. Some online tracks may not play.",
-    "reference": "Common/Phrases.qml:212",
+    "reference": "Common/Phrases.qml:223",
     "comment": "about page: yt-dlp is missing"
   },
   {
     "term": "Not installed. System volume is unavailable.",
     "context": "Not installed. System volume is unavailable.",
-    "reference": "Common/Phrases.qml:206",
+    "reference": "Common/Phrases.qml:217",
     "comment": "about page: wpctl is missing"
   },
   {
     "term": "Not installed. The built-in player is used, with fewer formats.",
     "context": "Not installed. The built-in player is used, with fewer formats.",
-    "reference": "Common/Phrases.qml:200",
+    "reference": "Common/Phrases.qml:211",
     "comment": "about page: mpv is missing"
   },
   {
@@ -4598,7 +4646,7 @@
   {
     "term": "Not running. Passwords and keys can't be saved.",
     "context": "Not running. Passwords and keys can't be saved.",
-    "reference": "Common/Phrases.qml:208",
+    "reference": "Common/Phrases.qml:219",
     "comment": "about page: no Secret Service is running"
   },
   {
@@ -4688,13 +4736,13 @@
   {
     "term": "Off. Its tracks are hidden and skipped in playlists.",
     "context": "Off. Its tracks are hidden and skipped in playlists.",
-    "reference": "Modules/Settings/LibraryPage.qml:129",
+    "reference": "Modules/Settings/LibraryPage.qml:153",
     "comment": "disabled library status"
   },
   {
     "term": "Offline storage is full",
     "context": "Offline storage is full",
-    "reference": "Common/Phrases.qml:376, Modules/Settings/DownloadsSettings.qml:333",
+    "reference": "Common/Phrases.qml:387, Modules/Settings/DownloadsSettings.qml:333",
     "comment": "offline warning title | why tracks can't be kept on this device"
   },
   {
@@ -4766,7 +4814,7 @@
   {
     "term": "Only files directly in these folders. Changes are detected automatically.",
     "context": "Only files directly in these folders. Changes are detected automatically.",
-    "reference": "Modules/Settings/LibraryPage.qml:220",
+    "reference": "Modules/Settings/LibraryPage.qml:244",
     "comment": "library page folders hint when subfolders are off"
   },
   {
@@ -4796,7 +4844,7 @@
   {
     "term": "Only tracks from %1 can be added",
     "context": "Only tracks from %1 can be added",
-    "reference": "Modules/AddToPlaylistDialog.qml:202, Services/CatalogService.qml:247",
+    "reference": "Modules/AddToPlaylistDialog.qml:202, Services/CatalogService.qml:250",
     "comment": "why a server playlist cannot take the picked tracks, %1 is the server library"
   },
   {
@@ -4892,7 +4940,7 @@
   {
     "term": "Owned by another user",
     "context": "Owned by another user",
-    "reference": "Common/Phrases.qml:425",
+    "reference": "Common/Phrases.qml:436",
     "comment": "why ratings weren't written to a file"
   },
   {
@@ -4988,13 +5036,13 @@
   {
     "term": "PipeWire filter failed to start",
     "context": "PipeWire filter failed to start",
-    "reference": "Common/Phrases.qml:421",
+    "reference": "Common/Phrases.qml:432",
     "comment": "why the equalizer can't start"
   },
   {
     "term": "PipeWire isn't running",
     "context": "PipeWire isn't running",
-    "reference": "Common/Phrases.qml:419",
+    "reference": "Common/Phrases.qml:430",
     "comment": "why the equalizer can't start"
   },
   {
@@ -5132,7 +5180,7 @@
   {
     "term": "Playing now",
     "context": "Playing now",
-    "reference": "Common/Phrases.qml:304",
+    "reference": "Common/Phrases.qml:315",
     "comment": "playback device note for the device being cast to"
   },
   {
@@ -5162,7 +5210,7 @@
   {
     "term": "Playlist",
     "context": "Playlist",
-    "reference": "Common/Phrases.qml:56, Common/Phrases.qml:162, Common/UiConfig.qml:736, Common/UiConfig.qml:823, Modules/SearchPage.qml:208, Modules/Settings/DownloadsSettings.qml:483, Modules/Settings/SaveRuleDialog.qml:110",
+    "reference": "Common/Phrases.qml:56, Common/Phrases.qml:173, Common/UiConfig.qml:736, Common/UiConfig.qml:823, Modules/SearchPage.qml:208, Modules/Settings/DownloadsSettings.qml:483, Modules/Settings/SaveRuleDialog.qml:110",
     "comment": "home shelf source kind | kind of item, in an accessible name | kind of the top search result"
   },
   {
@@ -5192,7 +5240,7 @@
   {
     "term": "Playlists",
     "context": "Playlists",
-    "reference": "Common/UiConfig.qml:61, Common/UiConfig.qml:734, Modules/PinTargetSheet.qml:31, Services/CatalogService.qml:201",
+    "reference": "Common/UiConfig.qml:61, Common/UiConfig.qml:734, Modules/PinTargetSheet.qml:31, Services/CatalogService.qml:204",
     "comment": "playlists: page, section, library feature"
   },
   {
@@ -5234,7 +5282,7 @@
   {
     "term": "Plays may count twice if the server also scrobbles.",
     "context": "Plays may count twice if the server also scrobbles.",
-    "reference": "Modules/Settings/LibraryPage.qml:378",
+    "reference": "Modules/Settings/LibraryPage.qml:402",
     "comment": "scrobbling server library row"
   },
   {
@@ -5246,7 +5294,7 @@
   {
     "term": "Pop",
     "context": "Pop",
-    "reference": "Common/Phrases.qml:259",
+    "reference": "Common/Phrases.qml:270",
     "comment": "equalizer preset"
   },
   {
@@ -5270,7 +5318,7 @@
   {
     "term": "Press Enter to add the folder.",
     "context": "Press Enter to add the folder.",
-    "reference": "Modules/Settings/LibraryPage.qml:270",
+    "reference": "Modules/Settings/LibraryPage.qml:294",
     "comment": "library dialog folder field hint"
   },
   {
@@ -5354,7 +5402,7 @@
   {
     "term": "Quick Connect is turned off on this server",
     "context": "Quick Connect is turned off on this server",
-    "reference": "Common/Phrases.qml:382",
+    "reference": "Common/Phrases.qml:393",
     "comment": "why Quick Connect can't sign in"
   },
   {
@@ -5402,19 +5450,19 @@
   {
     "term": "Ratings in files",
     "context": "Ratings in files",
-    "reference": "Modules/Settings/LibraryPage.qml:292",
+    "reference": "Modules/Settings/LibraryPage.qml:316",
     "comment": "library page section"
   },
   {
     "term": "Read-only file",
     "context": "Read-only file",
-    "reference": "Common/Phrases.qml:429",
+    "reference": "Common/Phrases.qml:440",
     "comment": "why ratings weren't written to a file"
   },
   {
     "term": "Read-only folder",
     "context": "Read-only folder",
-    "reference": "Common/Phrases.qml:431",
+    "reference": "Common/Phrases.qml:442",
     "comment": "why ratings weren't written to a file"
   },
   {
@@ -5426,7 +5474,7 @@
   {
     "term": "Recently played",
     "context": "Recently played",
-    "reference": "Common/Phrases.qml:158",
+    "reference": "Common/Phrases.qml:169",
     "comment": "offline rule: the tracks you played last"
   },
   {
@@ -5468,7 +5516,7 @@
   {
     "term": "Remove",
     "context": "Remove",
-    "reference": "Modules/KeepButton.qml:100, Modules/QueueList.qml:362, Modules/RuleEditor.qml:478, Modules/ServiceSetupCard.qml:98, Modules/Settings/DownloadedTracks.qml:197, Modules/Settings/DownloadsSettings.qml:381, Modules/Settings/DownloadsSettings.qml:535, Modules/Settings/DownloadsSettings.qml:565, Modules/Settings/LibraryPage.qml:28, Modules/Settings/LibraryPage.qml:433, Modules/Setup/LibrariesStep.qml:21, Modules/Setup/LibrariesStep.qml:81, Modules/ShelfEditFrame.qml:172, Widgets/DInstanceRow.qml:242, Widgets/DZoneEditor.qml:74",
+    "reference": "Modules/KeepButton.qml:100, Modules/QueueList.qml:362, Modules/RuleEditor.qml:478, Modules/ServiceSetupCard.qml:98, Modules/Settings/DownloadedTracks.qml:197, Modules/Settings/DownloadsSettings.qml:381, Modules/Settings/DownloadsSettings.qml:535, Modules/Settings/DownloadsSettings.qml:565, Modules/Settings/LibraryPage.qml:28, Modules/Settings/LibraryPage.qml:457, Modules/Setup/LibrariesStep.qml:21, Modules/Setup/LibrariesStep.qml:81, Modules/ShelfEditFrame.qml:172, Widgets/DInstanceRow.qml:242, Widgets/DZoneEditor.qml:74",
     "comment": "button that removes an item | home edit mode: remove a shelf"
   },
   {
@@ -5492,7 +5540,7 @@
   {
     "term": "Remove folder",
     "context": "Remove folder",
-    "reference": "Modules/Settings/LibraryDialog.qml:408, Modules/Settings/LibraryPage.qml:238",
+    "reference": "Modules/Settings/LibraryDialog.qml:408, Modules/Settings/LibraryPage.qml:262",
     "comment": "library dialog folder action"
   },
   {
@@ -5540,7 +5588,7 @@
   {
     "term": "Remove library",
     "context": "Remove library",
-    "reference": "Modules/Settings/LibraryPage.qml:427",
+    "reference": "Modules/Settings/LibraryPage.qml:451",
     "comment": "library page action"
   },
   {
@@ -5548,6 +5596,12 @@
     "context": "Remove rating",
     "reference": "Modules/TrackMenu.qml:490",
     "comment": "menu action that clears a track's star rating"
+  },
+  {
+    "term": "Remove tracks",
+    "context": "Remove tracks",
+    "reference": "Modules/Settings/LibraryPage.qml:40",
+    "comment": "button that confirms a sync removing most tracks"
   },
   {
     "term": "Removed \"%1\" from home",
@@ -5586,6 +5640,18 @@
     "comment": "navigation entry whose target was deleted"
   },
   {
+    "term": "Removes %1 from this device.",
+    "context": "Removes %1 from this device.",
+    "reference": "Modules/Settings/LibraryPage.qml:39",
+    "comment": "dialog text: what a sync clears, %1 is a count such as 20 tracks"
+  },
+  {
+    "term": "Removes %1 from this device. Downloads of those favorites are deleted too.",
+    "context": "Removes %1 from this device. Downloads of those favorites are deleted too.",
+    "reference": "Modules/Settings/LibraryPage.qml:39",
+    "comment": "dialog text: what a sync clears, %1 is a count such as 20 tracks"
+  },
+  {
     "term": "Removes the folders and the favorites and ratings of their tracks. No files are deleted.",
     "context": "Removes the folders and the favorites and ratings of their tracks. No files are deleted.",
     "reference": "Modules/Settings/LibraryPage.qml:27, Modules/Setup/LibrariesStep.qml:20",
@@ -5600,7 +5666,7 @@
   {
     "term": "Rename library",
     "context": "Rename library",
-    "reference": "Modules/Settings/LibraryPage.qml:139",
+    "reference": "Modules/Settings/LibraryPage.qml:163",
     "comment": "library page: the rename dialog title"
   },
   {
@@ -5684,7 +5750,7 @@
   {
     "term": "Report plays to %1",
     "context": "Report plays to %1",
-    "reference": "Modules/Settings/LibraryPage.qml:368",
+    "reference": "Modules/Settings/LibraryPage.qml:392",
     "comment": "library setting, %1 is the server library"
   },
   {
@@ -5702,13 +5768,13 @@
   {
     "term": "Requires PipeWire (pipewire and pw-cli)",
     "context": "Requires PipeWire (pipewire and pw-cli)",
-    "reference": "Common/Phrases.qml:417",
+    "reference": "Common/Phrases.qml:428",
     "comment": "why the equalizer can't start"
   },
   {
     "term": "Requires PipeWire (pipewire, pw-cli and pw-play)",
     "context": "Requires PipeWire (pipewire, pw-cli and pw-play)",
-    "reference": "Common/Phrases.qml:270, Modules/DeviceList.qml:58, Modules/Settings/DevicesSettings.qml:167",
+    "reference": "Common/Phrases.qml:281, Modules/DeviceList.qml:58, Modules/Settings/DevicesSettings.qml:167",
     "comment": "why several outputs and the equalizer are unavailable"
   },
   {
@@ -5726,7 +5792,7 @@
   {
     "term": "Requires mpv to play this format",
     "context": "Requires mpv to play this format",
-    "reference": "Common/Phrases.qml:411",
+    "reference": "Common/Phrases.qml:422",
     "comment": "why a track can't play"
   },
   {
@@ -5744,7 +5810,7 @@
   {
     "term": "Rescan",
     "context": "Rescan",
-    "reference": "Modules/Settings/LibraryPage.qml:401, Modules/Settings/LibraryPage.qml:417",
+    "reference": "Modules/Settings/LibraryPage.qml:425, Modules/Settings/LibraryPage.qml:441",
     "comment": "library row action"
   },
   {
@@ -5876,7 +5942,7 @@
   {
     "term": "Rock",
     "context": "Rock",
-    "reference": "Common/Phrases.qml:251",
+    "reference": "Common/Phrases.qml:262",
     "comment": "equalizer preset"
   },
   {
@@ -5912,7 +5978,7 @@
   {
     "term": "Save",
     "context": "Save",
-    "reference": "Modules/BrowsePage.qml:213, Modules/MediaMenu.qml:279, Modules/Settings/LibraryPage.qml:139, Modules/Settings/LibraryServerDialog.qml:127, Modules/Settings/OfflineRuleDialog.qml:169, Modules/Settings/SaveRuleDialog.qml:109, Modules/TextPromptDialog.qml:11",
+    "reference": "Modules/BrowsePage.qml:213, Modules/MediaMenu.qml:279, Modules/Settings/LibraryPage.qml:163, Modules/Settings/LibraryServerDialog.qml:127, Modules/Settings/OfflineRuleDialog.qml:169, Modules/Settings/SaveRuleDialog.qml:109, Modules/TextPromptDialog.qml:11",
     "comment": "dialog confirm button | save rule dialog: which tracks the rule writes"
   },
   {
@@ -6014,13 +6080,13 @@
   {
     "term": "Scanning…",
     "context": "Scanning…",
-    "reference": "Common/Phrases.qml:290",
+    "reference": "Common/Phrases.qml:301",
     "comment": "library status while folders are read"
   },
   {
     "term": "Scanning… %1 of %2",
     "context": "Scanning… %1 of %2",
-    "reference": "Common/Phrases.qml:289",
+    "reference": "Common/Phrases.qml:300",
     "comment": "library row status while scanning"
   },
   {
@@ -6032,25 +6098,25 @@
   {
     "term": "Scrobble to Last.fm",
     "context": "Scrobble to Last.fm",
-    "reference": "Modules/Settings/LibraryPage.qml:376, Modules/Settings/ScrobbleSettings.qml:115",
+    "reference": "Modules/Settings/LibraryPage.qml:400, Modules/Settings/ScrobbleSettings.qml:115",
     "comment": "scrobbling setting"
   },
   {
     "term": "Scrobble to ListenBrainz",
     "context": "Scrobble to ListenBrainz",
-    "reference": "Modules/Settings/LibraryPage.qml:376, Modules/Settings/ScrobbleSettings.qml:46",
+    "reference": "Modules/Settings/LibraryPage.qml:400, Modules/Settings/ScrobbleSettings.qml:46",
     "comment": "scrobbling setting"
   },
   {
     "term": "Scrobble to ListenBrainz and Last.fm",
     "context": "Scrobble to ListenBrainz and Last.fm",
-    "reference": "Modules/Settings/LibraryPage.qml:376",
+    "reference": "Modules/Settings/LibraryPage.qml:400",
     "comment": "library setting"
   },
   {
     "term": "Scrobbling",
     "context": "Scrobbling",
-    "reference": "Modules/Settings/LibraryPage.qml:364, Modules/Settings/SettingsTabs.qml:78, Services/CatalogService.qml:201",
+    "reference": "Modules/Settings/LibraryPage.qml:388, Modules/Settings/SettingsTabs.qml:78, Services/CatalogService.qml:204",
     "comment": "scrobbling: feature and settings tab"
   },
   {
@@ -6254,7 +6320,7 @@
   {
     "term": "Server",
     "context": "Server",
-    "reference": "Modules/DetailsDialog.qml:76, Modules/Settings/LibraryKindCards.qml:36, Modules/Settings/LibraryPage.qml:188, Modules/Settings/LibraryServerDialog.qml:54",
+    "reference": "Modules/DetailsDialog.qml:76, Modules/Settings/LibraryKindCards.qml:36, Modules/Settings/LibraryPage.qml:212, Modules/Settings/LibraryServerDialog.qml:54",
     "comment": "add library dialog, kind card for a music server | details field: the server address"
   },
   {
@@ -6272,7 +6338,7 @@
   {
     "term": "Server passwords and service keys",
     "context": "Server passwords and service keys",
-    "reference": "Common/Phrases.qml:208",
+    "reference": "Common/Phrases.qml:219",
     "comment": "about page: what the keyring is used for"
   },
   {
@@ -6284,7 +6350,7 @@
   {
     "term": "Server unreachable",
     "context": "Server unreachable",
-    "reference": "Common/Phrases.qml:329, Modules/RowEnd.qml:342",
+    "reference": "Common/Phrases.qml:340, Modules/RowEnd.qml:342",
     "comment": "track row cloud icon while the server is down | why a server library or its tracks can't be used"
   },
   {
@@ -6482,13 +6548,13 @@
   {
     "term": "Sign in again",
     "context": "Sign in again",
-    "reference": "Modules/Settings/LibraryPage.qml:149, Modules/Settings/SessionSignIn.qml:552",
+    "reference": "Modules/Settings/LibraryPage.qml:173, Modules/Settings/SessionSignIn.qml:552",
     "comment": "library action that signs in to an expired library | sign-in option that opens the sign-in page although the browser holds a session"
   },
   {
     "term": "Sign in on the Scrobbling page first.",
     "context": "Sign in on the Scrobbling page first.",
-    "reference": "Modules/Settings/LibraryPage.qml:378",
+    "reference": "Modules/Settings/LibraryPage.qml:402",
     "comment": "why a library's scrobbling setting is unavailable"
   },
   {
@@ -6506,7 +6572,7 @@
   {
     "term": "Sign-in expired. Sign in again.",
     "context": "Sign-in expired. Sign in again.",
-    "reference": "Common/Phrases.qml:380",
+    "reference": "Common/Phrases.qml:391",
     "comment": "why a server library can't be used"
   },
   {
@@ -6518,7 +6584,7 @@
   {
     "term": "Signed in as %1",
     "context": "Signed in as %1",
-    "reference": "Common/Phrases.qml:223, Modules/Settings/LibraryPage.qml:147, Modules/Settings/LibraryPage.qml:147, Modules/Settings/LibraryPage.qml:189, Modules/Settings/ScrobbleSettings.qml:21, Modules/Settings/SessionSignIn.qml:541, Modules/Settings/SessionSignIn.qml:638, Services/SettingsService.qml:259",
+    "reference": "Common/Phrases.qml:234, Modules/Settings/LibraryPage.qml:171, Modules/Settings/LibraryPage.qml:171, Modules/Settings/LibraryPage.qml:213, Modules/Settings/ScrobbleSettings.qml:21, Modules/Settings/SessionSignIn.qml:541, Modules/Settings/SessionSignIn.qml:638, Services/SettingsService.qml:259",
     "comment": "scrobbling account state, %1 is the user name"
   },
   {
@@ -6530,13 +6596,13 @@
   {
     "term": "Signing in with the password requires an https server address",
     "context": "Signing in with the password requires an https server address",
-    "reference": "Common/Phrases.qml:451",
+    "reference": "Common/Phrases.qml:462",
     "comment": "why a server connection test failed"
   },
   {
     "term": "Signs in with the password because this server doesn't accept token sign-in.",
     "context": "Signs in with the password because this server doesn't accept token sign-in.",
-    "reference": "Common/Phrases.qml:447",
+    "reference": "Common/Phrases.qml:458",
     "comment": "library notice"
   },
   {
@@ -6602,7 +6668,7 @@
   {
     "term": "Skipped",
     "context": "Skipped",
-    "reference": "Modules/Settings/LibraryPage.qml:326",
+    "reference": "Modules/Settings/LibraryPage.qml:350",
     "comment": "a file left alone when writing ratings"
   },
   {
@@ -6752,7 +6818,7 @@
   {
     "term": "Star ratings",
     "context": "Star ratings",
-    "reference": "Services/CatalogService.qml:201",
+    "reference": "Services/CatalogService.qml:204",
     "comment": "library feature"
   },
   {
@@ -6830,7 +6896,7 @@
   {
     "term": "Stores ratings and favorites in the tags of the music files.",
     "context": "Stores ratings and favorites in the tags of the music files.",
-    "reference": "Modules/Settings/LibraryPage.qml:296",
+    "reference": "Modules/Settings/LibraryPage.qml:320",
     "comment": "local library setting description"
   },
   {
@@ -6860,7 +6926,7 @@
   {
     "term": "Subsonic",
     "context": "Subsonic",
-    "reference": "Services/CatalogService.qml:187",
+    "reference": "Services/CatalogService.qml:190",
     "comment": "library kind option"
   },
   {
@@ -6878,19 +6944,19 @@
   {
     "term": "Sync favorites",
     "context": "Sync favorites",
-    "reference": "Modules/Settings/LibraryPage.qml:210",
+    "reference": "Modules/Settings/LibraryPage.qml:234",
     "comment": "library setting"
   },
   {
     "term": "Sync now",
     "context": "Sync now",
-    "reference": "Modules/Settings/LibraryPage.qml:401, Modules/Settings/LibraryPage.qml:417",
+    "reference": "Modules/Settings/LibraryPage.qml:425, Modules/Settings/LibraryPage.qml:441",
     "comment": "library row action"
   },
   {
     "term": "Syncing…",
     "context": "Syncing…",
-    "reference": "Common/Phrases.qml:290",
+    "reference": "Common/Phrases.qml:301",
     "comment": "library status while a server library syncs"
   },
   {
@@ -6914,13 +6980,13 @@
   {
     "term": "System keyring",
     "context": "System keyring",
-    "reference": "Common/Phrases.qml:184",
+    "reference": "Common/Phrases.qml:195",
     "comment": "about page component: the Secret Service that stores passwords"
   },
   {
     "term": "System volume",
     "context": "System volume",
-    "reference": "Common/Phrases.qml:206, Modules/Settings/PlaybackSettings.qml:85",
+    "reference": "Common/Phrases.qml:217, Modules/Settings/PlaybackSettings.qml:85",
     "comment": "volume controls option"
   },
   {
@@ -6992,13 +7058,13 @@
   {
     "term": "That address isn't a server of this type",
     "context": "That address isn't a server of this type",
-    "reference": "Common/Phrases.qml:461",
+    "reference": "Common/Phrases.qml:472",
     "comment": "why a server address check failed"
   },
   {
     "term": "That isn't an http(s) server address",
     "context": "That isn't an http(s) server address",
-    "reference": "Common/Phrases.qml:455",
+    "reference": "Common/Phrases.qml:466",
     "comment": "why a server connection test failed"
   },
   {
@@ -7040,31 +7106,31 @@
   {
     "term": "The connection is metered",
     "context": "The connection is metered",
-    "reference": "Common/Phrases.qml:319",
+    "reference": "Common/Phrases.qml:330",
     "comment": "why downloads are paused"
   },
   {
     "term": "The connection isn't encrypted. Sign-in tokens and playback can be read on the network. Use an https address.",
     "context": "The connection isn't encrypted. Sign-in tokens and playback can be read on the network. Use an https address.",
-    "reference": "Common/Phrases.qml:445",
+    "reference": "Common/Phrases.qml:456",
     "comment": "library notice"
   },
   {
     "term": "The current track is written when the next one starts",
     "context": "The current track is written when the next one starts",
-    "reference": "Modules/Settings/LibraryPage.qml:316",
+    "reference": "Modules/Settings/LibraryPage.qml:340",
     "comment": "why writing ratings to files waits"
   },
   {
     "term": "The equalizer couldn't start: %1",
     "context": "The equalizer couldn't start: %1",
-    "reference": "Common/Phrases.qml:270",
+    "reference": "Common/Phrases.qml:281",
     "comment": "equalizer state, %1 is the daemon's reason"
   },
   {
     "term": "The equalizer doesn't apply while casting",
     "context": "The equalizer doesn't apply while casting",
-    "reference": "Common/Phrases.qml:268",
+    "reference": "Common/Phrases.qml:279",
     "comment": "equalizer state"
   },
   {
@@ -7088,13 +7154,13 @@
   {
     "term": "The folder is read-only",
     "context": "The folder is read-only",
-    "reference": "Common/Phrases.qml:370",
+    "reference": "Common/Phrases.qml:381",
     "comment": "why tracks can't be saved to a folder"
   },
   {
     "term": "The folder isn't available",
     "context": "The folder isn't available",
-    "reference": "Common/Phrases.qml:366",
+    "reference": "Common/Phrases.qml:377",
     "comment": "why tracks can't be saved to a folder: it was removed or its drive isn't mounted"
   },
   {
@@ -7106,7 +7172,7 @@
   {
     "term": "The player didn't answer in time",
     "context": "The player didn't answer in time",
-    "reference": "Common/Phrases.qml:467",
+    "reference": "Common/Phrases.qml:478",
     "comment": "why a request to the player daemon failed"
   },
   {
@@ -7124,31 +7190,31 @@
   {
     "term": "The server redirected to another address. Use that address instead.",
     "context": "The server redirected to another address. Use that address instead.",
-    "reference": "Common/Phrases.qml:459",
+    "reference": "Common/Phrases.qml:470",
     "comment": "why a server connection test failed"
   },
   {
     "term": "The server took too long to answer",
     "context": "The server took too long to answer",
-    "reference": "Common/Phrases.qml:356",
+    "reference": "Common/Phrases.qml:367",
     "comment": "why a track can't play"
   },
   {
     "term": "The server's certificate isn't trusted",
     "context": "The server's certificate isn't trusted",
-    "reference": "Common/Phrases.qml:453",
+    "reference": "Common/Phrases.qml:464",
     "comment": "why a server connection test failed"
   },
   {
     "term": "The service is limiting requests. Try again later.",
     "context": "The service is limiting requests. Try again later.",
-    "reference": "Common/Phrases.qml:331",
+    "reference": "Common/Phrases.qml:342",
     "comment": "why an online library's page can't load"
   },
   {
     "term": "The service sent no tracks",
     "context": "The service sent no tracks",
-    "reference": "Common/Phrases.qml:333",
+    "reference": "Common/Phrases.qml:344",
     "comment": "why a playlist of an online library can't load"
   },
   {
@@ -7160,7 +7226,7 @@
   {
     "term": "The system keyring is locked",
     "context": "The system keyring is locked",
-    "reference": "Common/Phrases.qml:384",
+    "reference": "Common/Phrases.qml:395",
     "comment": "why a server library can't sign in"
   },
   {
@@ -7196,7 +7262,7 @@
   {
     "term": "This playlist belongs to another user on %1",
     "context": "This playlist belongs to another user on %1",
-    "reference": "Services/CatalogService.qml:266",
+    "reference": "Services/CatalogService.qml:269",
     "comment": "why a server playlist cannot be edited, %1 is the server library"
   },
   {
@@ -7226,7 +7292,7 @@
   {
     "term": "This track is unavailable",
     "context": "This track is unavailable",
-    "reference": "Common/Phrases.qml:352",
+    "reference": "Common/Phrases.qml:363",
     "comment": "why a track can't play"
   },
   {
@@ -7262,7 +7328,7 @@
   {
     "term": "Too many folders to watch (fs.inotify.max_user_watches); some changes show only after a rescan",
     "context": "Too many folders to watch (fs.inotify.max_user_watches); some changes show only after a rescan",
-    "reference": "Common/Phrases.qml:443",
+    "reference": "Common/Phrases.qml:454",
     "comment": "library notice"
   },
   {
@@ -7364,7 +7430,7 @@
   {
     "term": "Treble boost",
     "context": "Treble boost",
-    "reference": "Common/Phrases.qml:247",
+    "reference": "Common/Phrases.qml:258",
     "comment": "equalizer preset"
   },
   {
@@ -7376,7 +7442,7 @@
   {
     "term": "Try again",
     "context": "Try again",
-    "reference": "Modules/ArtistReleasesPage.qml:157, Modules/ArtistSongsPage.qml:229, Modules/CatalogSearchPage.qml:144, Modules/ExplorePage.qml:135, Modules/PlaylistPage.qml:186, Modules/ServiceShelfPage.qml:177, Modules/ServiceShelfPage.qml:212, Modules/Settings/AccountsFailed.qml:21, Modules/Settings/LibraryDialog.qml:583, Modules/Settings/LibraryDialog.qml:586, Modules/Settings/LibraryPage.qml:409, Modules/Settings/ServerSignIn.qml:340",
+    "reference": "Modules/ArtistReleasesPage.qml:157, Modules/ArtistSongsPage.qml:229, Modules/CatalogSearchPage.qml:144, Modules/ExplorePage.qml:135, Modules/PlaylistPage.qml:186, Modules/ServiceShelfPage.qml:177, Modules/ServiceShelfPage.qml:212, Modules/Settings/AccountsFailed.qml:21, Modules/Settings/LibraryDialog.qml:583, Modules/Settings/LibraryDialog.qml:586, Modules/Settings/LibraryPage.qml:433, Modules/Settings/ServerSignIn.qml:340",
     "comment": "library action that checks an unavailable library again"
   },
   {
@@ -7406,7 +7472,7 @@
   {
     "term": "Turn on an account on the Scrobbling page first.",
     "context": "Turn on an account on the Scrobbling page first.",
-    "reference": "Modules/Settings/LibraryPage.qml:378",
+    "reference": "Modules/Settings/LibraryPage.qml:402",
     "comment": "why a library's scrobbling setting is unavailable"
   },
   {
@@ -7448,7 +7514,7 @@
   {
     "term": "Unhide",
     "context": "Unhide",
-    "reference": "Modules/Settings/LibraryPage.qml:353",
+    "reference": "Modules/Settings/LibraryPage.qml:377",
     "comment": "button that shows a hidden song again"
   },
   {
@@ -7550,7 +7616,7 @@
   {
     "term": "Version %1 is too old. Requires %2 or newer.",
     "context": "Version %1 is too old. Requires %2 or newer.",
-    "reference": "Common/Phrases.qml:197",
+    "reference": "Common/Phrases.qml:208",
     "comment": "about page: the installed mpv can't be used"
   },
   {
@@ -7562,7 +7628,7 @@
   {
     "term": "Vocal",
     "context": "Vocal",
-    "reference": "Common/Phrases.qml:249",
+    "reference": "Common/Phrases.qml:260",
     "comment": "equalizer preset"
   },
   {
@@ -7664,7 +7730,7 @@
   {
     "term": "Without account",
     "context": "Without account",
-    "reference": "Common/Phrases.qml:222, Modules/Settings/LibraryPage.qml:147, Modules/Settings/SessionSignIn.qml:528",
+    "reference": "Common/Phrases.qml:233, Modules/Settings/LibraryPage.qml:171, Modules/Settings/SessionSignIn.qml:528",
     "comment": "sign-in option that adds the library without signing in | state of an online library that isn't signed in"
   },
   {
@@ -7676,19 +7742,19 @@
   {
     "term": "Write ratings and favorites to files",
     "context": "Write ratings and favorites to files",
-    "reference": "Modules/Settings/LibraryPage.qml:295",
+    "reference": "Modules/Settings/LibraryPage.qml:319",
     "comment": "local library setting"
   },
   {
     "term": "Writing…",
     "context": "Writing…",
-    "reference": "Modules/Settings/LibraryPage.qml:307",
+    "reference": "Modules/Settings/LibraryPage.qml:331",
     "comment": "writing ratings to files, before the file count is known"
   },
   {
     "term": "Writing… %1 of %2",
     "context": "Writing… %1 of %2",
-    "reference": "Modules/Settings/LibraryPage.qml:309",
+    "reference": "Modules/Settings/LibraryPage.qml:333",
     "comment": "progress of writing ratings to files"
   },
   {
@@ -7718,7 +7784,7 @@
   {
     "term": "YouTube Music",
     "context": "YouTube Music",
-    "reference": "Services/CatalogService.qml:191",
+    "reference": "Services/CatalogService.qml:194",
     "comment": "library kind option"
   },
   {
@@ -7730,31 +7796,31 @@
   {
     "term": "YouTube hasn't confirmed this account's age",
     "context": "YouTube hasn't confirmed this account's age",
-    "reference": "Common/Phrases.qml:341",
+    "reference": "Common/Phrases.qml:352",
     "comment": "why an age-restricted track can't play or be downloaded"
   },
   {
     "term": "YouTube refused this connection",
     "context": "YouTube refused this connection",
-    "reference": "Common/Phrases.qml:317",
+    "reference": "Common/Phrases.qml:328",
     "comment": "why downloads are paused"
   },
   {
     "term": "YouTube refused this connection. Installing Deno may help.",
     "context": "YouTube refused this connection. Installing Deno may help.",
-    "reference": "Common/Phrases.qml:350",
+    "reference": "Common/Phrases.qml:361",
     "comment": "why a track can't play"
   },
   {
     "term": "YouTube refused this connection. Installing yt-dlp may help.",
     "context": "YouTube refused this connection. Installing yt-dlp may help.",
-    "reference": "Common/Phrases.qml:348",
+    "reference": "Common/Phrases.qml:359",
     "comment": "why a track can't play"
   },
   {
     "term": "YouTube refused this connection. Try again later or without a VPN.",
     "context": "YouTube refused this connection. Try again later or without a VPN.",
-    "reference": "Common/Phrases.qml:346",
+    "reference": "Common/Phrases.qml:357",
     "comment": "why a track can't play"
   },
   {
@@ -7778,7 +7844,7 @@
   {
     "term": "ffmpeg is not installed. Tracks without ReplayGain tags play without loudness correction.",
     "context": "ffmpeg is not installed. Tracks without ReplayGain tags play without loudness correction.",
-    "reference": "Common/Phrases.qml:439",
+    "reference": "Common/Phrases.qml:450",
     "comment": "library notice"
   },
   {
@@ -7814,7 +7880,7 @@
   {
     "term": "~/Music",
     "context": "~/Music",
-    "reference": "Modules/Settings/LibraryDialog.qml:327, Modules/Settings/LibraryPage.qml:271, Modules/Settings/SaveRuleDialog.qml:220",
+    "reference": "Modules/Settings/LibraryDialog.qml:327, Modules/Settings/LibraryPage.qml:295, Modules/Settings/SaveRuleDialog.qml:220",
     "comment": "example folder path in the library dialog"
   },
   {

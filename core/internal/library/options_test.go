@@ -25,7 +25,7 @@ func syncedFavorites(t *testing.T) (*Manager, *Store, *catalogServer, func() []m
 	_, err := m.Scan(t.Context(), "srv", nil)
 	require.NoError(t, err)
 	_, err = store.ApplyFavorites(t.Context(), "srv", source.SearchResult{Tracks: []source.Track{{ID: "t1"}},
-		Albums: []source.Album{{ID: "al"}}}, time.Now().Unix(), func(string, string) bool { return false })
+		Albums: []source.Album{{ID: "al"}}}, time.Now().Unix(), func(string, string) bool { return false }, false)
 	require.NoError(t, err)
 	three := 3
 	require.NoError(t, store.SetMark(t.Context(), "srv", source.ItemTrack, "t2", nil, &three))

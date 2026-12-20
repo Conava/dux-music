@@ -112,6 +112,13 @@
     "comment": ""
   },
   {
+    "term": "%1 and %2",
+    "translation": "",
+    "context": "two counts joined",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "%1 artists",
     "translation": "",
     "context": "artist count, plural",
@@ -206,6 +213,13 @@
     "term": "%1 elements",
     "translation": "",
     "context": "now playing surface summary, plural",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "%1 favorites",
+    "translation": "",
+    "context": "favorite count, plural",
     "reference": "",
     "comment": ""
   },
@@ -521,6 +535,13 @@
     "term": "1 element",
     "translation": "",
     "context": "now playing surface summary, singular",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "1 favorite",
+    "translation": "",
+    "context": "favorite count, singular",
     "reference": "",
     "comment": ""
   },
@@ -1743,9 +1764,23 @@
     "comment": ""
   },
   {
+    "term": "Clear favorites",
+    "translation": "",
+    "context": "button that confirms a sync clearing favorites",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Clear filters",
     "translation": "",
     "context": "browse empty state action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Clear library",
+    "translation": "",
+    "context": "button that confirms a sync clearing the library",
     "reference": "",
     "comment": ""
   },
@@ -3339,6 +3374,13 @@
     "comment": ""
   },
   {
+    "term": "Favorites shrank on the server",
+    "translation": "",
+    "context": "dialog title: a sync would take most favorites off",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "File",
     "translation": "",
     "context": "details field: the path on disk",
@@ -4403,9 +4445,23 @@
     "comment": ""
   },
   {
+    "term": "Library is empty on the server",
+    "translation": "",
+    "context": "dialog title: a sync would remove every track",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Library page",
     "translation": "",
     "context": "add pages step: the navigation entry that opens the online library's own page",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Library shrank on the server",
+    "translation": "",
+    "context": "dialog title: a sync would remove most tracks",
     "reference": "",
     "comment": ""
   },
@@ -6475,6 +6531,13 @@
     "comment": ""
   },
   {
+    "term": "Remove tracks",
+    "translation": "",
+    "context": "button that confirms a sync removing most tracks",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Removed \"%1\" from home",
     "translation": "",
     "context": "toast after removing a home shelf",
@@ -6513,6 +6576,20 @@
     "term": "Removed item",
     "translation": "",
     "context": "navigation entry whose target was deleted",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Removes %1 from this device.",
+    "translation": "",
+    "context": "dialog text: what a sync clears, %1 is a count such as 20 tracks",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Removes %1 from this device. Downloads of those favorites are deleted too.",
+    "translation": "",
+    "context": "dialog text: what a sync clears, %1 is a count such as 20 tracks",
     "reference": "",
     "comment": ""
   },

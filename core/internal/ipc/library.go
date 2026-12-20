@@ -31,7 +31,7 @@ func RegisterLibraries(r *Registry, d *Deps) {
 		MethodSpec{Name: "libraries.quickConnectKinds", Desc: "The kinds that sign in with Quick Connect", Read: true},
 		MethodSpec{Name: "libraries.add", Desc: "Add a library; a local one is scanned right away", Params: []ParamSpec{Req("kind", "one of libraries.kinds"), Req("name", ""), Opt("folders", "local: absolute folders"), Opt("subfolders", "local: true|false, read folders below each folder; default true"), Opt("url", "server address"), Opt("username", "server account"), Opt("password", "server password; stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in: a ticket from libraries.importSession, instead of url, username and password; name defaults to the kind's"), Opt("anonymous", "true|false: a browser sign-in kind without an account (libraries.sessionKinds says which); no session is stored, hearts stay in the app; instead of session")}},
 		MethodSpec{Name: "libraries.remove", Desc: "Remove a library and its index", Params: []ParamSpec{Req("library", "")}},
-		MethodSpec{Name: "libraries.scan", Desc: "Rescan a library; progress on the libraries topic", Params: []ParamSpec{Req("library", "")}},
+		MethodSpec{Name: "libraries.scan", Desc: "Rescan a library or sync a server's catalog; progress on the libraries topic. A sync that would remove much of the app's copy (the server lists no tracks, under half of them, or under half of the favorites) removes nothing and sends a scanConfirm event with tracks and favorites to remove; confirm=true runs it again and lets it through", Params: []ParamSpec{Req("library", ""), Opt("confirm", "true|false: let a sync remove what scanConfirm reported; default false"), Opt("tracks", "with confirm: the tracks scanConfirm reported; a sync that would remove more asks again"), Opt("favorites", "with confirm: the favorites scanConfirm reported; a sync that would remove more asks again")}},
 		MethodSpec{Name: "libraries.ping", Desc: "Check a remote library's server", Params: []ParamSpec{Req("library", "")}, Read: true},
 		MethodSpec{Name: "libraries.update", Desc: "Rename a library or change its folders, server, password or browser session", Params: []ParamSpec{Req("library", ""), Opt("name", ""), Opt("folders", "local: absolute folders, replacing the old ones"), Opt("subfolders", "local: true|false, read folders below each folder"), Opt("url", ""), Opt("username", ""), Opt("password", "stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in again: a ticket from libraries.importSession; also signs in a library added without an account")}},
 		MethodSpec{Name: "libraries.setEnabled", Desc: "Turn a library on or off", Params: []ParamSpec{Req("library", ""), Req("enabled", "true|false")}},
@@ -124,7 +124,13 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 			w.RespondError(req.ID, err.Error())
 			return
 		}
-		go scan(deps, lib, false)
+		var told *library.ClearPending
+		if confirm, _ := Bool(p, "confirm"); confirm {
+			tracks, _ := Int(p, "tracks", 0)
+			favorites, _ := Int(p, "favorites", 0)
+			told = &library.ClearPending{Tracks: tracks, Favorites: favorites}
+		}
+		go scanAs(deps, lib, false, told)
 		w.Respond(req.ID, map[string]bool{"started": true})
 	case "libraries.ping":
 		pinger, err := Capability[source.Pinger](deps.Libraries, lib, "ping")
@@ -356,16 +362,37 @@ func RescanStale(deps Deps) {
 // SyncCatalog reads a server's catalog by itself, so a failure shows no toast.
 func SyncCatalog(deps Deps, lib string) { scan(deps, lib, true) }
 
-func scan(deps Deps, lib string, background bool) {
+func scan(deps Deps, lib string, background bool) { scanAs(deps, lib, background, nil) }
+
+// scanAs runs a scan; told lets it remove as much as a *library.ClearPending
+// reported, no more.
+func scanAs(deps Deps, lib string, background bool, told *library.ClearPending) {
 	progress := func(done, total int) {
 		deps.Bus.Publish(library.TopicLibraries, map[string]any{"type": "scanProgress", "library": lib, "done": done, "total": total})
 	}
 	run := deps.Libraries.Scan
-	if background {
+	switch {
+	case background:
 		run = deps.Libraries.Sync
+	case told != nil:
+		run = func(ctx context.Context, id string, progress func(done, total int)) (source.ScanStats, error) {
+			return deps.Libraries.ScanConfirmed(ctx, id, *told, progress)
+		}
 	}
 	stats, err := run(deps.Ctx, lib, progress)
 	if errors.Is(err, library.ErrScanning) {
+		// Another scan runs; a confirmed one must not vanish without a word.
+		if told != nil {
+			deps.Bus.Publish(library.TopicLibraries, map[string]any{"type": "scanFailed", "library": lib,
+				"code": library.CodeScanFailed, "error": "Couldn't scan the library", "background": false})
+		}
+		return
+	}
+	var pending *library.ClearPending
+	if errors.As(err, &pending) {
+		log.Infof("scan %s: waiting for a confirmation: %v", lib, pending)
+		deps.Bus.Publish(library.TopicLibraries, map[string]any{"type": "scanConfirm", "library": lib,
+			"tracks": pending.Tracks, "favorites": pending.Favorites, "empty": pending.Empty, "shrunk": pending.Shrunk})
 		return
 	}
 	if err != nil {

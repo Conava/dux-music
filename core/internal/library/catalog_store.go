@@ -392,50 +392,88 @@ type MarkChange struct {
 	Favorite bool
 }
 
-// ApplyFavorites makes the index's favorites what the server listed, except
-// for items keep names and marks changed on this device at or after since.
-// It returns what changed, and an error for a list too short to believe.
-func (s *Store) ApplyFavorites(ctx context.Context, libID string, listed source.SearchResult, since int64, keep func(kind, id string) bool) ([]MarkChange, error) {
-	type item struct{ kind, id string }
-	want := map[item]bool{}
+// favoriteItem is a kind and id, as the favorites list names an item.
+type favoriteItem struct{ kind, id string }
+
+func listedItems(listed source.SearchResult) map[favoriteItem]bool {
+	want := map[favoriteItem]bool{}
 	for _, a := range listed.Artists {
-		want[item{source.ItemArtist, a.ID}] = true
+		want[favoriteItem{source.ItemArtist, a.ID}] = true
 	}
 	for _, a := range listed.Albums {
-		want[item{source.ItemAlbum, a.ID}] = true
+		want[favoriteItem{source.ItemAlbum, a.ID}] = true
 	}
 	for _, t := range listed.Tracks {
-		want[item{source.ItemTrack, t.ID}] = true
+		want[favoriteItem{source.ItemTrack, t.ID}] = true
 	}
+	return want
+}
+
+type queryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func storedFavorites(ctx context.Context, q queryer, libID string) (map[favoriteItem]bool, error) {
+	rows, err := q.QueryContext(ctx, "SELECT kind, id FROM marks WHERE library_id = ? AND favorite = 1", libID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	have := map[favoriteItem]bool{}
+	for rows.Next() {
+		var it favoriteItem
+		if err := rows.Scan(&it.kind, &it.id); err != nil {
+			return nil, err
+		}
+		have[it] = true
+	}
+	return have, rows.Err()
+}
+
+// shortFavorites says how many stored favorites a listing would take off, and
+// whether that is a list too short to believe: under half of what is stored.
+func shortFavorites(want, have map[favoriteItem]bool) (dropped int, short bool) {
+	for it := range have {
+		if !want[it] {
+			dropped++
+		}
+	}
+	return dropped, len(want)*2 < len(have)
+}
+
+// FavoritesShort is shortFavorites for what the index holds: how many
+// favorites the listing would take off, and whether it is too short to apply
+// without asking.
+func (s *Store) FavoritesShort(ctx context.Context, libID string, listed source.SearchResult) (dropped int, short bool, err error) {
+	have, err := storedFavorites(ctx, s.db, libID)
+	if err != nil {
+		return 0, false, err
+	}
+	dropped, short = shortFavorites(listedItems(listed), have)
+	return dropped, short, nil
+}
+
+// ApplyFavorites makes the index's favorites what the server listed, except
+// for items keep names and marks changed on this device at or after since.
+// A list too short to believe is an error unless force is set.
+func (s *Store) ApplyFavorites(ctx context.Context, libID string, listed source.SearchResult, since int64, keep func(kind, id string) bool, force bool) ([]MarkChange, error) {
+	want := listedItems(listed)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, "SELECT kind, id FROM marks WHERE library_id = ? AND favorite = 1", libID)
+	have, err := storedFavorites(ctx, tx, libID)
 	if err != nil {
-		return nil, err
-	}
-	have := map[item]bool{}
-	for rows.Next() {
-		var it item
-		if err := rows.Scan(&it.kind, &it.id); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		have[it] = true
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	// Acting on a short list deletes offline copies, so it gets the walk's
 	// rule: a real change arrives with the next walk, item by item.
-	if len(want)*2 < len(have) {
+	if _, short := shortFavorites(want, have); short && !force {
 		return nil, fmt.Errorf("the server lists %d favorites, %d are stored; nothing changed", len(want), len(have))
 	}
 	var changes []MarkChange
-	apply := func(it item, on bool) error {
+	apply := func(it favoriteItem, on bool) error {
 		if !validID(it.id) || keep != nil && keep(it.kind, it.id) {
 			return nil
 		}

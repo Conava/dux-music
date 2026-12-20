@@ -29,6 +29,30 @@ Column {
         onConfirmed: PlayerService.removeLibrary(root.libraryId)
     }
 
+    // a sync of this library waits for the user's say before it clears much of the copy
+    readonly property bool asked: CatalogService.clearAsks[libraryId] !== undefined
+    // what the dialog shows, kept while it fades out
+    property var clearAsk: null
+    readonly property ConfirmDialog clearDialog: ConfirmDialog {
+        host: root
+        title: !root.clearAsk ? "" : root.clearAsk.empty ? I18n.tr("Library is empty on the server", "dialog title: a sync would remove every track") : root.clearAsk.shrunk ? I18n.tr("Library shrank on the server", "dialog title: a sync would remove most tracks") : I18n.tr("Favorites shrank on the server", "dialog title: a sync would take most favorites off")
+        supportingText: !root.clearAsk ? "" : root.clearAsk.downloads && root.clearAsk.favorites > 0 ? I18n.tr("Removes %1 from this device. Downloads of those favorites are deleted too.", "dialog text: what a sync clears, %1 is a count such as 20 tracks").arg(Phrases.clearWhat(root.clearAsk)) : I18n.tr("Removes %1 from this device.", "dialog text: what a sync clears, %1 is a count such as 20 tracks").arg(Phrases.clearWhat(root.clearAsk))
+        confirmText: !root.clearAsk ? "" : root.clearAsk.empty ? I18n.tr("Clear library", "button that confirms a sync clearing the library") : root.clearAsk.shrunk ? I18n.tr("Remove tracks", "button that confirms a sync removing most tracks") : I18n.tr("Clear favorites", "button that confirms a sync clearing favorites")
+        onRejected: {
+            opened = false;
+            CatalogService.dropClearAsk(root.libraryId);
+        }
+        onConfirmed: PlayerService.rescanLibrary(root.libraryId, root.clearAsk)
+    }
+    onAskedChanged: {
+        if (!asked)
+            return;
+        clearAsk = Object.assign({
+            "downloads": (usage.count ?? 0) > 0
+        }, CatalogService.clearAsks[libraryId]);
+        clearDialog.ask();
+    }
+
     readonly property var library: PlayerService.library(libraryId)
     readonly property bool server: (library?.kind ?? "local") !== "local"
     // signs in with a browser session, not an address and password

@@ -31,13 +31,41 @@ var pagePause = 250 * time.Millisecond
 
 const maxCatalog = 200_000
 
+// ClearPending is a sync that would remove much of what the app holds, which
+// only a sync the user confirmed may do. Nothing was removed.
+type ClearPending struct {
+	// Tracks and Favorites are what the sync would remove.
+	Tracks, Favorites int
+	// Empty is a server that lists no tracks at all, Shrunk one that lists
+	// under half of them; with neither, the favorites are what shrank.
+	Empty, Shrunk bool
+}
+
+func (c *ClearPending) Error() string {
+	return fmt.Sprintf("the sync would remove %d tracks and %d favorites; waiting for a confirmation", c.Tracks, c.Favorites)
+}
+
+// scanMode says who asked for a sync, which decides what it may remove.
+type scanMode int
+
+const (
+	// syncAuto is a sync nobody asked for: a list under half of what is
+	// stored keeps every row.
+	syncAuto scanMode = iota
+	// syncAsked is Sync now: it takes such a list only after a confirmation.
+	syncAsked
+	// syncConfirmed is a Sync now the user confirmed for what they were told
+	// would go: more than that asks again.
+	syncConfirmed
+)
+
 type walkRun struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 }
 
 // runWalk makes a walk stoppable by stopWalk.
-func (m *Manager) runWalk(ctx context.Context, id string, src source.Source, cs source.CatalogSync, manual bool, progress func(done, total int)) (source.ScanStats, error) {
+func (m *Manager) runWalk(ctx context.Context, id string, src source.Source, cs source.CatalogSync, mode scanMode, told ClearPending, progress func(done, total int)) (source.ScanStats, error) {
 	ctx, cancel := context.WithTimeout(ctx, walkTimeout)
 	defer cancel()
 	run := walkRun{cancel, make(chan struct{})}
@@ -50,7 +78,7 @@ func (m *Manager) runWalk(ctx context.Context, id string, src source.Source, cs 
 		m.mu.Unlock()
 		close(run.done)
 	}()
-	stats, err := m.walk(ctx, id, src, cs, manual, progress)
+	stats, err := m.walk(ctx, id, src, cs, mode, told, progress)
 	gap := walkGap
 	if errors.Is(err, errCatalogTooLarge) {
 		gap = walkEvery
@@ -82,9 +110,12 @@ func (m *Manager) stopWalk(ctx context.Context, id string) {
 // walk reads a server's whole catalog into the index: there is no change
 // feed, so this is the only write path. Nothing is removed unless the walk is
 // known to have seen everything; an error means it doesn't count as a sync,
-// and the stamp stays so a later check walks again. manual is a walk the user
-// asked for, which may remove over half of what is stored.
-func (m *Manager) walk(ctx context.Context, id string, src source.Source, cs source.CatalogSync, manual bool, progress func(done, total int)) (stats source.ScanStats, err error) {
+// and the stamp stays so a later check walks again. A walk the user asked for
+// may remove over half of what is stored, or take over half of the favorites
+// off, once they confirmed it: before, it returns a *ClearPending. A confirmed
+// walk goes only as far as told, the counts the user saw; if the server lost
+// more since, it returns the new *ClearPending.
+func (m *Manager) walk(ctx context.Context, id string, src source.Source, cs source.CatalogSync, mode scanMode, told ClearPending, progress func(done, total int)) (stats source.ScanStats, err error) {
 	browser, ok := src.(source.Browser)
 	pager, paged := src.(source.TrackPager)
 	if !ok || !paged {
@@ -180,12 +211,22 @@ func (m *Manager) walk(ctx context.Context, id string, src source.Source, cs sou
 	if offset >= m.maxCatalog {
 		return stats, fmt.Errorf("library %s: %w", id, errCatalogTooLarge)
 	}
-	if len(seen) == 0 || len(seen) < total || cs.CatalogBusy(ctx) {
+	if len(seen) < total || cs.CatalogBusy(ctx) || len(seen) == 0 && (mode == syncAuto || mode == syncAsked && stored == 0) {
 		return stats, fmt.Errorf("library %s: the walk saw %d of %d tracks or the server is scanning; nothing removed", id, len(seen), total)
 	}
 	// A server whose disk is unmounted lists little, and answers as if all
 	// were well.
-	if len(seen)*2 < stored && !manual {
+	shrunk := len(seen)*2 < stored
+	if mode != syncAuto {
+		pending, err := m.pendingClear(ctx, id, src, batch, shrunk, len(seen) == 0, old == "")
+		if err != nil {
+			return stats, err
+		}
+		if pending != nil && (mode == syncAsked || pending.Tracks > told.Tracks || pending.Favorites > told.Favorites) {
+			return stats, pending
+		}
+	}
+	if mode == syncAuto && shrunk {
 		log.Warnf("library %s: the server lists %d tracks, %d are stored; nothing removed", id, len(seen), stored)
 		if err := batch.Commit(); err != nil {
 			return stats, err
@@ -193,7 +234,45 @@ func (m *Manager) walk(ctx context.Context, id string, src source.Source, cs sou
 	} else if stats.Removed, err = batch.Finish(ctx); err != nil {
 		return stats, err
 	}
+	if mode == syncConfirmed {
+		if err := m.takeFavorites(ctx, id, src, m.catalogHooks(), true); err != nil {
+			return stats, err
+		}
+	}
 	return stats, m.store.SetCatalogSynced(ctx, id, stamp)
+}
+
+// pendingClear says what a sync the user asked for would remove that needs
+// their say first, or nil. A first sync has no favorites of the app's to
+// take off.
+func (m *Manager) pendingClear(ctx context.Context, id string, src source.Source, batch *Batch, shrunk, empty, first bool) (*ClearPending, error) {
+	p := &ClearPending{Empty: empty, Shrunk: shrunk && !empty}
+	if f, ok := src.(source.Favorites); ok && m.SyncFavorites(id) && !first {
+		listed, err := f.Favorites(ctx)
+		if errors.Is(err, source.ErrSignInRefused) {
+			return nil, err
+		}
+		// Without the list the sync goes on: it decides nothing about favorites.
+		if err != nil {
+			log.Infof("library %s: favorites: %s", id, logtext.Clean(err.Error()))
+		} else if dropped, short, err := m.store.FavoritesShort(ctx, id, listed); err != nil {
+			return nil, err
+		} else if short {
+			p.Favorites = dropped
+		}
+	}
+	if !shrunk && p.Favorites == 0 {
+		return nil, nil
+	}
+	n, err := batch.Unseen(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p.Tracks = n
+	if p.Tracks == 0 && p.Favorites == 0 {
+		return nil, nil
+	}
+	return p, nil
 }
 
 // pendingMarks says which items have a change queued for the server, which
@@ -425,19 +504,9 @@ func (m *Manager) catalogCheck(id string, src source.Source, force bool) {
 // the server refused ends it, and is what it returns: the next one would be
 // one more failed sign-in.
 func (m *Manager) refreshMarks(ctx context.Context, id string, src source.Source, hooks CatalogHooks) error {
-	since := time.Now().Unix()
 	account := m.account(id)
-	if f, ok := src.(source.Favorites); ok && m.SyncFavorites(id) {
-		waiting := m.waitingMarks(ctx, id)
-		listed, err := f.Favorites(ctx)
-		if errors.Is(err, source.ErrSignInRefused) {
-			return err
-		}
-		if err != nil {
-			log.Infof("library %s: favorites: %s", id, logtext.Clean(err.Error()))
-		} else {
-			m.marked(ctx, id, m.applyFavorites(ctx, id, src, account, listed, since, waiting), hooks)
-		}
+	if err := m.takeFavorites(ctx, id, src, hooks, false); errors.Is(err, source.ErrSignInRefused) {
+		return err
 	}
 	if r, ok := src.(source.RecentPlays); ok {
 		tracks, err := r.RecentPlays(ctx)
@@ -457,6 +526,40 @@ func (m *Manager) refreshMarks(ctx context.Context, id string, src source.Source
 			log.Warnf("library %s: store play counts: %v", id, err)
 		}
 	}
+	return nil
+}
+
+// catalogHooks are the hooks the catalogs run with, none before they start.
+func (m *Manager) catalogHooks() CatalogHooks {
+	if run := m.catalog.Load(); run != nil {
+		return run.hooks
+	}
+	return CatalogHooks{}
+}
+
+// takeFavorites stores the service's likes. Only a forced one takes a list
+// too short to believe. An error other than a refusal is logged, and is what
+// a forced one returns.
+func (m *Manager) takeFavorites(ctx context.Context, id string, src source.Source, hooks CatalogHooks, force bool) error {
+	f, ok := src.(source.Favorites)
+	if !ok || !m.SyncFavorites(id) {
+		return nil
+	}
+	since := time.Now().Unix()
+	account := m.account(id)
+	waiting := m.waitingMarks(ctx, id)
+	listed, err := f.Favorites(ctx)
+	if errors.Is(err, source.ErrSignInRefused) {
+		return err
+	}
+	if err != nil {
+		log.Infof("library %s: favorites: %s", id, logtext.Clean(err.Error()))
+		if force {
+			return err
+		}
+		return nil
+	}
+	m.marked(ctx, id, m.applyFavorites(ctx, id, src, account, listed, since, waiting, force), hooks)
 	return nil
 }
 
@@ -500,14 +603,15 @@ func (m *Manager) current(id string, src source.Source, account int) bool {
 
 // applyFavorites stores the service's likes unless Sync favorites went off
 // or the account changed while they were read; neither can happen in between.
-// An item that was waiting when the read began keeps its mark.
-func (m *Manager) applyFavorites(ctx context.Context, id string, src source.Source, account int, listed source.SearchResult, since int64, waiting map[MarkRef]bool) []MarkChange {
+// An item that was waiting when the read began keeps its mark. Only a forced
+// one takes a list too short to believe.
+func (m *Manager) applyFavorites(ctx context.Context, id string, src source.Source, account int, listed source.SearchResult, since int64, waiting map[MarkRef]bool, force bool) []MarkChange {
 	m.optMu.Lock()
 	defer m.optMu.Unlock()
 	if !m.SyncFavorites(id) || !m.current(id, src, account) {
 		return nil
 	}
-	changes, err := m.store.ApplyFavorites(ctx, id, listed, since, m.keptMarks(id, waiting))
+	changes, err := m.store.ApplyFavorites(ctx, id, listed, since, m.keptMarks(id, waiting), force)
 	if err != nil {
 		log.Warnf("library %s: store favorites: %v", id, err)
 	}
