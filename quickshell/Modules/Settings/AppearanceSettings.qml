@@ -5,10 +5,10 @@ import Quickshell
 import Quickshell.Io
 import qs.Common
 import qs.Services
+import qs.Modules
 import qs.DCommon.Widgets
 import qs.DCommon.Settings as DSettings
 import qs.Widgets
-import qs.DCommon.FileBrowser
 import "../../Common/CustomTheme.js" as CustomTheme
 import "../../Common/StockTheme.js" as StockTheme
 
@@ -332,7 +332,7 @@ SettingsPage {
         }
     }
 
-    FileBrowserModal {
+    PathPicker {
         id: importPicker
         parentModal: root.QsWindow.window
         browserTitle: I18n.tr("Import theme", "file picker title")
@@ -341,7 +341,7 @@ SettingsPage {
         onFileSelected: path => root.importTheme(path)
     }
 
-    FileBrowserModal {
+    PathPicker {
         id: exportPicker
         parentModal: root.QsWindow.window
         browserTitle: I18n.tr("Export theme", "file picker title")

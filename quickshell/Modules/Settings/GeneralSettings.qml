@@ -4,7 +4,6 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.DCommon.FileBrowser
 import qs.DCommon.Settings as DSettings
 import qs.Modules
 import qs.Widgets
@@ -390,7 +389,7 @@ SettingsPage {
         }
     }
 
-    FileBrowserModal {
+    PathPicker {
         id: importPicker
         parentModal: root.QsWindow.window
         browserTitle: I18n.tr("Import layout", "file picker title")
@@ -402,7 +401,7 @@ SettingsPage {
         }
     }
 
-    FileBrowserModal {
+    PathPicker {
         id: exportPicker
         parentModal: root.QsWindow.window
         browserTitle: I18n.tr("Export layout", "file picker title")

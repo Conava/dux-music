@@ -555,8 +555,16 @@ type IndexedTrack struct {
 // files on rescan. Missing tracks get a zero stamp, so they are reread and
 // lose the mark once their file is back.
 func (s *Store) FileStamps(ctx context.Context, libID string) (map[string][2]int64, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT path, CASE missing WHEN 0 THEN size ELSE -1 END, mtime FROM tracks
-		WHERE library_id = ?`, libID)
+	return s.fileStamps(ctx, "library_id = ?2", "", libID)
+}
+
+// FileStampsUnder is FileStamps for the tracks at or below dir.
+func (s *Store) FileStampsUnder(ctx context.Context, libID, dir string) (map[string][2]int64, error) {
+	return s.fileStamps(ctx, under+" AND library_id = ?2", dir, libID)
+}
+
+func (s *Store) fileStamps(ctx context.Context, where, dir, libID string) (map[string][2]int64, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT path, CASE missing WHEN 0 THEN size ELSE -1 END, mtime FROM tracks WHERE "+where, dir, libID)
 	if err != nil {
 		return nil, err
 	}

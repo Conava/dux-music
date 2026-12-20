@@ -6,7 +6,6 @@ import qs.Services
 import qs.Modules
 import qs.DCommon.Widgets
 import qs.Widgets
-import qs.DCommon.FileBrowser
 import Quickshell
 
 // One library's settings, shown inside the Libraries page. Everything applies at once.
@@ -43,6 +42,8 @@ Column {
     readonly property bool signedInWithCode: library?.auth === "quickConnect" && library?.errorCode !== "signInExpired"
     readonly property var usage: SettingsService.cacheLibrary(libraryId)
     property bool typingPath: false
+    // folders the sandbox gets no change events for are checked on a timer, which the notice row says
+    readonly property bool polled: (library?.noticeCodes ?? []).some(n => n.code === "folderPolled")
 
     readonly property var marksJob: SettingsService.markFiles.job?.library === libraryId ? SettingsService.markFiles.job : null
     readonly property var marksDone: SettingsService.markFilesDone?.library === libraryId ? SettingsService.markFilesDone : null
@@ -190,7 +191,7 @@ Column {
         SettingsRow {
             visible: !root.server
             title: I18n.tr("Folders", "library kind option")
-            subtitle: root.library?.subfolders === false ? I18n.tr("Only files directly in these folders. Changes are detected automatically.", "library page folders hint when subfolders are off") : I18n.tr("Includes subfolders. Changes are detected automatically.", "library dialog folders hint")
+            subtitle: root.library?.subfolders === false ? (root.polled ? I18n.tr("Only files directly in these folders.", "library page folders hint when subfolders are off and changes are checked on a timer") : I18n.tr("Only files directly in these folders. Changes are detected automatically.", "library page folders hint when subfolders are off")) : root.polled ? I18n.tr("Includes subfolders.", "library page folders hint when changes are checked on a timer") : I18n.tr("Includes subfolders. Changes are detected automatically.", "library dialog folders hint")
         }
 
         Repeater {
@@ -199,7 +200,7 @@ Column {
             SettingsRow {
                 id: folder
                 required property string modelData
-                title: modelData
+                title: FilesService.label(modelData)
                 searchable: false
                 iconName: "folder"
 
@@ -209,7 +210,7 @@ Column {
                     visible: root.folders.length > 1
                     iconName: "close"
                     tooltipText: I18n.tr("Remove folder", "library dialog folder action")
-                    Accessible.name: Phrases.named(tooltipText, folder.modelData)
+                    Accessible.name: Phrases.named(tooltipText, folder.title)
                     onClicked: root.setFolders(root.folders.filter(f => f !== folder.modelData))
                 }
             }
@@ -224,7 +225,8 @@ Column {
 
             DButton {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: !root.typingPath
+                // the sandbox sees only folders picked in the portal's dialog
+                visible: !root.typingPath && !FilesService.sandboxed
                 text: I18n.tr("Enter a path", "library dialog action that shows a folder path field")
                 backgroundColor: "transparent"
                 textColor: Theme.primary
@@ -237,7 +239,7 @@ Column {
 
         SettingsFieldRow {
             id: folderRow
-            visible: !root.server && root.typingPath
+            visible: !root.server && root.typingPath && !FilesService.sandboxed
             title: I18n.tr("Folder", "library dialog folder field")
             searchable: false
             subtitle: I18n.tr("Press Enter to add the folder.", "library dialog folder field hint")
@@ -411,7 +413,7 @@ Column {
         }
     }
 
-    FileBrowserModal {
+    PathPicker {
         id: folderPicker
         parentModal: root.QsWindow.window
         browserTitle: I18n.tr("Choose folder", "library dialog folder action")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/sandbox"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -25,6 +27,20 @@ var (
 	debounce = 2 * time.Second
 	maxDelay = 30 * time.Second
 )
+
+// pollEvery is the pause between two checks of the folders without inotify
+// events against the index. A variable so tests can shorten it.
+var pollEvery = 10 * time.Minute
+
+// pollTimeout bounds one check; a share that answers that slowly is checked
+// again next time.
+const pollTimeout = 5 * time.Minute
+
+// isPolled says whether a library folder must be polled: the document
+// portal, which shares folders picked in a Flatpak, sends no inotify events
+// for changes made outside the sandbox. A variable so tests can poll any
+// folder.
+var isPolled = sandbox.IsDocumentPath
 
 // More changed paths than this in one burst turn into a full rescan.
 const maxPending = 4096
@@ -43,10 +59,19 @@ func (s *Source) watch() {
 	defer w.Close()
 	dirs := map[string]bool{}
 	for _, root := range Folders(s.lib) {
-		s.addWatches(w, dirs, root)
+		s.watchRoot(w, dirs, root)
 	}
 	close(s.watching)
 	mounts := s.mountChanges()
+	// A nil channel never fires: no timer runs without a polled folder.
+	var poll <-chan time.Time
+	var pollTimer *time.Timer
+	polled := make(chan []string, 1)
+	if len(s.polled) > 0 {
+		pollTimer = time.NewTimer(pollEvery)
+		defer pollTimer.Stop()
+		poll = pollTimer.C
+	}
 
 	pending := map[string]bool{}
 	full := false
@@ -90,11 +115,123 @@ func (s *Source) watch() {
 			touch()
 		case <-mounts:
 			touch()
+		case <-poll:
+			// Off the loop, so a slow share doesn't hold up the watched folders.
+			s.spawn(func() {
+				ctx, cancel := context.WithTimeout(s.ctx, pollTimeout)
+				defer cancel()
+				polled <- s.pollChanges(ctx)
+			})
+		case changes := <-polled:
+			// The pause counts from the end of a check, so slow checks never run back to back.
+			pollTimer.Reset(pollEvery)
+			if len(changes) == 0 {
+				continue
+			}
+			// The check read a settled folder, so it skips the debounce.
+			for _, p := range changes {
+				if len(pending) < maxPending {
+					pending[p] = true
+				} else {
+					full = true
+				}
+			}
+			timer.Stop()
+			s.flush(w, dirs, pending, full)
+			pending, full, first = map[string]bool{}, false, time.Time{}
 		case <-timer.C:
 			s.flush(w, dirs, pending, full)
 			pending, full, first = map[string]bool{}, false, time.Time{}
 		}
 	}
+}
+
+// watchRoot watches a library folder unless it is polled.
+func (s *Source) watchRoot(w *fsnotify.Watcher, dirs map[string]bool, root string) {
+	if !s.polled[root] {
+		s.addWatches(w, dirs, root)
+	}
+}
+
+// pollChanges compares the polled folders with the index and returns the
+// files added, changed or removed since, and each folder that went or came
+// back, for flush to apply like watcher events. Checks never overlap, so
+// s.unread needs no lock.
+func (s *Source) pollChanges(ctx context.Context) []string {
+	var out []string
+	unread := map[string][2]int64{}
+	for _, root := range Folders(s.lib) {
+		if !s.polled[root] {
+			continue
+		}
+		if gone := s.looksGone(ctx, root); gone || s.isGone(root) {
+			if gone != s.isGone(root) {
+				out = append(out, root)
+			}
+			continue
+		}
+		stamps, err := s.store.FileStampsUnder(ctx, s.lib.ID, root)
+		if err != nil {
+			log.Warnf("library %s: check for changes: %v", s.lib.Name, err)
+			maps.Copy(unread, unreadUnder(s.unread, root))
+			continue
+		}
+		changes, left, _ := diffRoot(ctx, root, s.deep, stamps, s.unread)
+		out = append(out, changes...)
+		maps.Copy(unread, left)
+	}
+	s.unread = unread
+	return out
+}
+
+// diffRoot returns the files below root that were added, changed or removed
+// compared with stamps, the index's tracks below root. A file the index
+// lacks is offered once per version: unread holds those offered last time,
+// and while one stays the same and out of the index it failed to read and
+// is left out. left is the next call's unread, also when the walk fails.
+func diffRoot(ctx context.Context, root string, deep bool, stamps, unread map[string][2]int64) (changes []string, left map[string][2]int64, err error) {
+	left = map[string][2]int64{}
+	seen := map[string]bool{}
+	unreadable, err := walkAudio(ctx, root, deep, func(p string, d fs.DirEntry) {
+		seen[p] = true
+		info, err := d.Info()
+		if err != nil {
+			return
+		}
+		stamp := [2]int64{info.Size(), info.ModTime().UnixNano()}
+		old, known := stamps[p]
+		if known && old == stamp {
+			return
+		}
+		if !known {
+			left[p] = stamp
+			if last, ok := unread[p]; ok && last == stamp {
+				return
+			}
+		}
+		changes = append(changes, p)
+	})
+	if err != nil {
+		return nil, unreadUnder(unread, root), err
+	}
+	// A negative size marks a track already known to be missing.
+	for p, stamp := range stamps {
+		if !seen[p] && stamp[0] >= 0 && !underAny(unreadable, p) {
+			changes = append(changes, p)
+		}
+	}
+	return changes, left, nil
+}
+
+// unreadUnder returns the entries of unread at or below root.
+func unreadUnder(unread map[string][2]int64, root string) map[string][2]int64 {
+	out := map[string][2]int64{}
+	for p, stamp := range unread {
+		if underAny([]string{root}, p) {
+			out[p] = stamp
+		}
+	}
+	return out
 }
 
 // addWatches watches dir and every folder below it that a scan would read;
@@ -143,7 +280,7 @@ func (s *Source) flush(w *fsnotify.Watcher, dirs map[string]bool, pending map[st
 	ctx := s.ctx
 	changed, back := s.checkRoots(ctx)
 	for _, root := range back {
-		s.addWatches(w, dirs, root)
+		s.watchRoot(w, dirs, root)
 	}
 	if full || len(back) > 0 {
 		if _, err := s.Scan(ctx, nil); err != nil {

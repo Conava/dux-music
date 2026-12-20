@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -75,6 +76,8 @@ func refusal(err error) Detailed {
 
 // A typo'd, doubled or nested folder would become a broken or duplicate
 // library; a parent of a library's folder or an unrelated one is fine.
+// Folders shared through the document portal compare by their host paths,
+// since each pick gets its own document folder, also within one library.
 func TestAddRefusesMissingAndTakenFolders(t *testing.T) {
 	dir := t.TempDir()
 	music := filepath.Join(dir, "music")
@@ -82,31 +85,64 @@ func TestAddRefusesMissingAndTakenFolders(t *testing.T) {
 	require.NoError(t, os.Mkdir(filepath.Join(dir, "other"), 0o755))
 	file := filepath.Join(dir, "song.flac")
 	require.NoError(t, os.WriteFile(file, nil, 0o644))
+	docMusic, docRock, docOther := filepath.Join(dir, "doc", "a1", "music"), filepath.Join(dir, "doc", "b2", "rock"), filepath.Join(dir, "doc", "c3", "other")
+	for _, d := range []string{docMusic, docRock, docOther} {
+		require.NoError(t, os.MkdirAll(d, 0o755))
+	}
+	hosts := map[string]string{docMusic: music, docRock: filepath.Join(music, "rock"), docOther: filepath.Join(dir, "other")}
 
 	tests := []struct {
-		name, folder string
-		code, detail string
+		name, existing string
+		folders        []string
+		edit           bool // added to the existing library instead of a new one
+		code, detail   string
 	}{
-		{"missing folder", filepath.Join(dir, "nope"), CodeFolderNotFound, filepath.Join(dir, "nope")},
-		{"a file", file, CodeFolderNotFound, file},
-		{"same folder", music, CodeFolderInLibrary, "Music"},
-		{"same folder spelled with a slash", music + "/", CodeFolderInLibrary, "Music"},
-		{"subfolder", filepath.Join(music, "rock"), CodeFolderInLibrary, "Music"},
-		{"parent folder", dir, "", ""},
-		{"unrelated folder", filepath.Join(dir, "other"), "", ""},
+		{"missing folder", "", []string{filepath.Join(dir, "nope")}, false, CodeFolderNotFound, filepath.Join(dir, "nope")},
+		{"a file", "", []string{file}, false, CodeFolderNotFound, file},
+		{"same folder", "", []string{music}, false, CodeFolderInLibrary, "Music"},
+		{"same folder spelled with a slash", "", []string{music + "/"}, false, CodeFolderInLibrary, "Music"},
+		{"subfolder", "", []string{filepath.Join(music, "rock")}, false, CodeFolderInLibrary, "Music"},
+		{"parent folder", "", []string{dir}, false, "", ""},
+		{"unrelated folder", "", []string{filepath.Join(dir, "other")}, false, "", ""},
+		{"shared subfolder of a shared library folder", docMusic, []string{docRock}, false, CodeFolderInLibrary, "Music"},
+		{"shared subfolder", "", []string{docRock}, false, CodeFolderInLibrary, "Music"},
+		{"shared unrelated folder", docMusic, []string{docOther}, false, "", ""},
+		{"shared folder and its shared subfolder", docOther, []string{docMusic, docRock}, false, CodeFolderInLibrary, "New"},
+		{"shared subfolder of the library's own folder", docMusic, []string{docRock}, true, CodeFolderInLibrary, "Music"},
+		{"subfolder of the library's own folder", "", []string{filepath.Join(music, "rock")}, true, "", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			m, store, _ := checkedManager(t, source.Library{ID: "music", Name: "Music", Config: folderConfig(music)})
-			_, err := m.Add(t.Context(), "fake", "New", folderConfig(tt.folder), nil)
+			existing := cmp.Or(tt.existing, music)
+			m, store, _ := checkedManager(t, source.Library{ID: "music", Name: "Music", Config: folderConfig(existing)})
+			m.SetHostPaths(func(_ context.Context, paths []string) map[string]string {
+				out := make(map[string]string, len(paths))
+				for _, p := range paths {
+					out[p] = cmp.Or(hosts[p], p)
+				}
+				return out
+			})
+			var err error
+			if tt.edit {
+				_, err = m.Update(t.Context(), "music", "", folderConfig(append([]string{existing}, tt.folders...)...), nil)
+			} else {
+				_, err = m.Add(t.Context(), "fake", "New", folderConfig(tt.folders...), nil)
+			}
+			stored, lerr := m.Library(t.Context(), "music")
+			require.NoError(t, lerr)
 			if tt.code == "" {
 				require.NoError(t, err)
-				assert.Equal(t, 2, libraryCount(t, store))
+				if tt.edit {
+					assert.Len(t, source.ConfigFolders(stored.Config), 1+len(tt.folders))
+				} else {
+					assert.Equal(t, 2, libraryCount(t, store))
+				}
 				return
 			}
 			assert.Equal(t, tt.code, refusal(err).Code)
 			assert.Equal(t, tt.detail, refusal(err).Detail)
 			assert.Equal(t, 1, libraryCount(t, store), "nothing is stored")
+			assert.Equal(t, []string{existing}, source.ConfigFolders(stored.Config), "the folders are kept")
 		})
 	}
 }

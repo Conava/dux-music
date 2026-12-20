@@ -109,7 +109,10 @@ Column {
     function focusFirst() {
         switch (step) {
         case "options":
-            copyRow.forceActiveFocus();
+            if (FilesService.sandboxed)
+                pasteRow.forceActiveFocus();
+            else
+                copyRow.forceActiveFocus();
             return;
         case "profiles":
             for (let i = 0; i < profileRows.count; i++) {
@@ -430,8 +433,10 @@ Column {
     SettingsGroup {
         visible: root.step === "options"
 
+        // the Flatpak sandbox can't read browser profiles
         OptionRow {
             id: copyRow
+            visible: !FilesService.sandboxed
             subtitle: root.rowStatus("copy", "")
             subtitleColor: root.errorRow === "copy" ? Theme.error : Theme.surfaceVariantText
             badgeIcon: "content_copy"
@@ -446,7 +451,7 @@ Column {
             subtitleColor: root.errorRow === "open" ? Theme.error : Theme.surfaceVariantText
             badgeIcon: "open_in_new"
             spinning: root.importing === "open" || root.watching
-            visible: root.signInUrl !== ""
+            visible: root.signInUrl !== "" && !FilesService.sandboxed
             title: I18n.tr("Open sign-in in the browser", "sign-in option that opens the service's sign-in page")
             onClicked: root.openSignIn()
 
@@ -461,6 +466,7 @@ Column {
         }
 
         OptionRow {
+            id: pasteRow
             subtitle: root.rowStatus("paste", "")
             badgeIcon: "content_paste"
             spinning: root.importing === "paste"

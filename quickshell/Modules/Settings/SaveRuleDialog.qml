@@ -7,7 +7,6 @@ import qs.Services
 import qs.Modules
 import qs.DCommon.Widgets
 import qs.Widgets
-import qs.DCommon.FileBrowser
 
 // Adds a save rule: which tracks of a library are written to a folder as files after every sync.
 WindowDialog {
@@ -212,14 +211,26 @@ WindowDialog {
         wrapMode: Text.WordWrap
     }
 
+    // the sandbox sees only folders picked in the portal's dialog: the field then only holds the pick
     DTextField {
         id: folderField
         width: parent.width
+        visible: !FilesService.sandboxed
         outlined: true
         labelText: I18n.tr("Folder", "library dialog folder field")
         placeholderText: I18n.tr("~/Music", "example folder path in the library dialog")
         leftIconName: "create_new_folder"
         onAccepted: root.save()
+    }
+
+    StyledText {
+        width: parent.width
+        visible: FilesService.sandboxed && root.folder !== ""
+        text: FilesService.label(root.folder)
+        font.pixelSize: Theme.fontSizeMedium
+        color: Theme.surfaceText
+        elide: Text.ElideMiddle
+        wrapMode: Text.NoWrap
     }
 
     DButton {
@@ -239,7 +250,7 @@ WindowDialog {
         wrapMode: Text.WordWrap
     }
 
-    FileBrowserModal {
+    PathPicker {
         id: folderPicker
         parentModal: root.QsWindow.window
         browserTitle: I18n.tr("Choose folder", "library dialog folder action")

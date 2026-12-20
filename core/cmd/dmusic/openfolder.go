@@ -12,6 +12,8 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/godbus/dbus/v5"
+
+	"github.com/Conava/dux-music/core/internal/sandbox"
 )
 
 // openWait is how long xdg-open gets to fail. On a desktop it doesn't know it
@@ -61,6 +63,15 @@ func showItems(ctx context.Context, path string) error {
 		return err
 	}
 	defer conn.Close()
+	// The host's file manager knows the host path of a document portal file;
+	// an unresolved one is still worth a try.
+	if sandbox.IsDocumentPath(path) {
+		hosts, err := sandbox.HostPaths(ctx, conn, []string{path})
+		if err != nil {
+			log.Infof("show a file: %v", err)
+		}
+		path = hosts[path]
+	}
 	uri := (&url.URL{Scheme: "file", Path: path}).String()
 	return conn.Object("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1").
 		CallWithContext(ctx, "org.freedesktop.FileManager1.ShowItems", 0, []string{uri}, "").Err

@@ -3,9 +3,11 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import qs.Common
 
 // DCommon's file browser backend (DC.Host.files) over the daemon's files.* group. Browsing only: the daemon
-// offers no mkdir, rename or trash, so the picker hides them.
+// offers no mkdir, rename or trash, so the picker hides them. Inside Flatpak the desktop portal's dialogs
+// pick instead, and folders shared through the document portal are shown by their host path.
 Singleton {
     id: root
 
@@ -14,6 +16,16 @@ Singleton {
     property var userDirs: []
     // watchId -> topic
     property var _topics: ({})
+
+    readonly property bool sandboxed: (Quickshell.env("FLATPAK_ID") ?? "") !== ""
+    // The portal dialog stays open until the user answers, up to the daemon's own limit.
+    readonly property int pickTimeout: 30 * 60 * 1000
+    readonly property int maxLabelRequest: 256
+    readonly property string _documentRoot: (Quickshell.env("XDG_RUNTIME_DIR") ?? "") + "/doc/"
+    // path -> host path; replaced, never changed in place, so bindings that call label() update
+    property var _labels: ({})
+    property var _asked: ({})
+    property var _queued: []
 
     signal watchEvent(var data)
 
@@ -97,6 +109,99 @@ Singleton {
         if (watchId)
             params.watchId = watchId;
         _send("files.thumbnail", params, callback);
+    }
+
+    // callback(path) runs only for a picked path; a cancelled dialog does nothing.
+    function pickFolder(title, callback) {
+        _pick("files.pickFolder", {
+            "title": title
+        }, callback);
+    }
+
+    // filters: glob patterns such as "*.json"; empty shows all files.
+    function pickFile(title, filters, callback) {
+        const params = {
+            "title": title
+        };
+        if ((filters ?? []).length > 0)
+            params.filters = filters;
+        _pick("files.pickFile", params, callback);
+    }
+
+    function saveFile(title, name, callback) {
+        const params = {
+            "title": title
+        };
+        if (name)
+            params.name = name;
+        _pick("files.saveFile", params, callback);
+    }
+
+    // The path as the user knows it: a document portal path becomes its host path once the daemon has looked
+    // it up. Only for display; stored values and comparisons keep the path itself.
+    function label(path: string): string {
+        if (!sandboxed || !path.startsWith(_documentRoot))
+            return path;
+        const known = _labels[path];
+        if (known !== undefined)
+            return known;
+        if (!_asked[path]) {
+            _asked[path] = true;
+            _queued.push(path);
+            Qt.callLater(_requestLabels);
+        }
+        return path;
+    }
+
+    // False while label(path) still waits for the daemon's answer.
+    function labelKnown(path: string): bool {
+        label(path);
+        return !sandboxed || !path.startsWith(_documentRoot) || _labels[path] !== undefined;
+    }
+
+    function _requestLabels() {
+        if (_queued.length === 0)
+            return;
+        const paths = _queued.splice(0, maxLabelRequest);
+        DaemonBridge.call("files.hostPaths", {
+            "paths": paths
+        }, result => {
+            if (result.labels)
+                root._addLabels(result.labels);
+            // Asked again by the next label() call that needs one.
+            for (const path of paths) {
+                if (typeof result.labels?.[path] !== "string")
+                    delete root._asked[path];
+            }
+        });
+        if (_queued.length > 0)
+            Qt.callLater(_requestLabels);
+    }
+
+    function _addLabels(labels) {
+        const next = Object.assign({}, _labels);
+        for (const path in labels) {
+            if (typeof labels[path] === "string")
+                next[path] = labels[path];
+        }
+        _labels = next;
+    }
+
+    function _pick(method, params, callback) {
+        DaemonBridge.call(method, params, result => {
+            if (result.error) {
+                DaemonBridge.notice(I18n.tr("Couldn't open the file chooser", "toast when the system file dialog fails to open"));
+                return;
+            }
+            if (!result.path)
+                return;
+            if (result.label) {
+                const labels = {};
+                labels[result.path] = result.label;
+                root._addLabels(labels);
+            }
+            callback(result.path);
+        }, pickTimeout, true);
     }
 
     function _options(options) {

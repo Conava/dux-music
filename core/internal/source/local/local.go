@@ -42,7 +42,12 @@ type Source struct {
 	workMu sync.Mutex // keeps spawn from racing Close's wait
 	work   sync.WaitGroup
 	// gone holds the library folders that are missing right now.
-	gone        atomic.Pointer[map[string]bool]
+	gone atomic.Pointer[map[string]bool]
+	// polled holds the library folders checked on a timer instead of watched.
+	polled map[string]bool
+	// unread holds the files of polled folders the last check offered that
+	// weren't in the index, with their size and mtime.
+	unread      map[string][2]int64
 	watchNotice atomic.Value
 	// watching closes once the folders are watched or watching them failed.
 	// Only tests wait on it, so they don't have to sleep until the watcher is ready.
@@ -76,7 +81,12 @@ func Factory(store *library.Store) source.Factory {
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		s := &Source{lib: lib, deep: deep, store: store, coverDir: filepath.Join(env.CacheDir, "covers", lib.ID),
-			meter: env.Meter, ctx: ctx, cancel: cancel, watching: make(chan struct{})}
+			meter: env.Meter, ctx: ctx, cancel: cancel, watching: make(chan struct{}), polled: map[string]bool{}}
+		for _, root := range Folders(lib) {
+			if isPolled(root) {
+				s.polled[root] = true
+			}
+		}
 		s.measure = &loudness.Loop{Meter: env.Meter, Pending: s.pendingMeasure, Save: s.saveMeasure, Spawn: s.spawn}
 		s.checkRoots(ctx)
 		s.spawn(s.watch)
@@ -389,6 +399,9 @@ func (s *Source) Notices() []source.Notice {
 	if n, ok := s.watchNotice.Load().(source.Notice); ok {
 		out = append(out, n)
 	}
+	if len(s.polled) > 0 {
+		out = append(out, source.Notice{Code: source.NoticeFolderPolled, Message: "Checked for changes from time to time"})
+	}
 	if gone := s.goneRoots(); len(gone) > 0 && len(gone) < len(Folders(s.lib)) {
 		for _, root := range Folders(s.lib) {
 			if gone[root] {
@@ -526,15 +539,27 @@ func Collect(ctx context.Context, root string) ([]string, error) {
 // collect also returns the folders it couldn't read. Without deep it stops
 // at the files directly in root.
 func collect(ctx context.Context, root string, deep bool) (files, unreadable []string, err error) {
-	info, err := os.Stat(root)
+	unreadable, err = walkAudio(ctx, root, deep, func(p string, _ fs.DirEntry) { files = append(files, p) })
 	if err != nil {
 		return nil, nil, err
 	}
+	slices.Sort(files)
+	return files, unreadable, nil
+}
+
+// walkAudio calls visit for each audio file collect would return, and
+// returns the folders it couldn't read.
+func walkAudio(ctx context.Context, root string, deep bool, visit func(path string, d fs.DirEntry)) (unreadable []string, err error) {
+	info, err := os.Stat(root)
+	if err != nil {
+		return nil, err
+	}
 	if !info.IsDir() {
 		if !IsAudio(root) {
-			return nil, nil, fmt.Errorf("%s is not an audio file", root)
+			return nil, fmt.Errorf("%s is not an audio file", root)
 		}
-		return []string{root}, nil, nil
+		visit(root, fs.FileInfoToDirEntry(info))
+		return nil, nil
 	}
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -557,12 +582,11 @@ func collect(ctx context.Context, root string, deep bool) (files, unreadable []s
 			return filepath.SkipDir
 		}
 		if d.Type().IsRegular() && IsAudio(p) {
-			files = append(files, p)
+			visit(p, d)
 		}
 		return nil
 	})
-	slices.Sort(files)
-	return files, unreadable, err
+	return unreadable, err
 }
 
 func underAny(dirs []string, path string) bool {

@@ -385,6 +385,7 @@ const (
 	NoticeWatchFailed    = "watchFailed"
 	NoticeTooManyFolders = "tooManyFolders"
 	NoticeFolderMissing  = "folderMissing"
+	NoticeFolderPolled   = "folderPolled"
 	NoticePlainHTTP      = "plainHttp"
 	NoticePasswordSignIn = "passwordSignIn"
 )

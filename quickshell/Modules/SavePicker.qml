@@ -2,7 +2,6 @@ import QtQuick
 import Quickshell
 import qs.Common
 import qs.Services
-import qs.DCommon.FileBrowser
 
 // The folder picker of Save to folder. The window holds one, so a pick saves what was clicked even when the row or
 // page of the menu is gone by then; asking again while it is open closes it first, as an open one sits behind the
@@ -23,7 +22,7 @@ Item {
         Qt.callLater(() => picker.open());
     }
 
-    FileBrowserModal {
+    PathPicker {
         id: picker
         parentModal: root.QsWindow.window
         browserTitle: I18n.tr("Choose folder", "library dialog folder action")

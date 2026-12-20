@@ -1652,6 +1652,13 @@
     "comment": ""
   },
   {
+    "term": "Checked for changes every 10 minutes.",
+    "translation": "",
+    "context": "library notice for folders shared from outside the Flatpak sandbox",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Choose a folder.",
     "translation": "",
     "context": "save rule dialog, why add is disabled",
@@ -2271,6 +2278,13 @@
     "term": "Couldn't move the track",
     "translation": "",
     "context": "toast when moving a queue entry fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't open the file chooser",
+    "translation": "",
+    "context": "toast when the system file dialog fails to open",
     "reference": "",
     "comment": ""
   },
@@ -3976,6 +3990,13 @@
     "comment": ""
   },
   {
+    "term": "Includes subfolders.",
+    "translation": "",
+    "context": "library page folders hint when changes are checked on a timer",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Includes subfolders. Changes are detected automatically.",
     "translation": "",
     "context": "library dialog folders hint",
@@ -5554,6 +5575,13 @@
     "term": "Online services",
     "translation": "",
     "context": "about page section",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Only files directly in these folders.",
+    "translation": "",
+    "context": "library page folders hint when subfolders are off and changes are checked on a timer",
     "reference": "",
     "comment": ""
   },

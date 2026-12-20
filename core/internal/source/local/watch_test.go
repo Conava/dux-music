@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,7 +17,7 @@ import (
 )
 
 // Set once: watchers of earlier tests may still be reading them.
-func init() { debounce, maxDelay = 50*time.Millisecond, time.Second }
+func init() { debounce, maxDelay, pollEvery = 50*time.Millisecond, time.Second, 30*time.Millisecond }
 
 // state is title → unavailable reason for every indexed track. It asserts
 // rather than requires, so it can run inside Eventually.
@@ -145,4 +146,114 @@ func TestWatcherIgnoresSubfoldersWhenOff(t *testing.T) {
 	require.Eventually(t, func() bool { return state(t, s)["B1"] == "" && len(state(t, s)) == 2 }, 5*time.Second, 20*time.Millisecond)
 	time.Sleep(4 * debounce)
 	assert.NotContains(t, state(t, s), "Deep", "a file below the library folder stays out")
+}
+
+// newPolledLibrary opens root as if it were a document portal folder, which
+// gets no inotify events. It is indexed before the polled source opens, so
+// a first check can't race the initial scan and reread its files.
+func newPolledLibrary(t *testing.T, root string) (*Source, *library.Store) {
+	t.Helper()
+	scanned, store := newLibrary(t, root, nil)
+	_, err := scanned.Scan(context.Background(), nil)
+	require.NoError(t, err)
+	require.NoError(t, scanned.Close())
+	old := isPolled
+	isPolled = func(string) bool { return true }
+	defer func() { isPolled = old }()
+	src, err := Factory(store)(scanned.lib, source.Env{CacheDir: t.TempDir()})
+	require.NoError(t, err)
+	t.Cleanup(func() { src.Close() })
+	s := src.(*Source)
+	<-s.watching
+	return s, store
+}
+
+func TestPolledFolderPicksUpAnAddedFileWithoutTheWatcher(t *testing.T) {
+	root := t.TempDir()
+	writeWAV(t, filepath.Join(root, "A/a.wav"), tags("A1", "Ann", "Ex", "1"))
+	s, _ := newPolledLibrary(t, root)
+
+	writeWAV(t, filepath.Join(root, "B/b.wav"), tags("B1", "Bo", "Bee", "1"))
+	require.Eventually(t, func() bool { return assert.ObjectsAreEqual(map[string]string{"A1": "", "B1": ""}, state(t, s)) },
+		5*time.Second, 20*time.Millisecond)
+}
+
+func TestPolledFolderDropsARemovedFileAndRereadsAChangedOne(t *testing.T) {
+	root := t.TempDir()
+	a, b := filepath.Join(root, "A/a.wav"), filepath.Join(root, "A/b.wav")
+	writeWAV(t, a, tags("A1", "Ann", "Ex", "1"))
+	writeWAV(t, b, tags("A2", "Ann", "Ex", "2"))
+	s, _ := newPolledLibrary(t, root)
+
+	require.NoError(t, os.Remove(b))
+	writeWAV(t, a, tags("A1 (live)", "Ann", "Ex", "1"))
+	// A rewrite within the same mtime tick and size would look unchanged.
+	later := time.Now().Add(time.Minute)
+	require.NoError(t, os.Chtimes(a, later, later))
+	require.Eventually(t, func() bool { return assert.ObjectsAreEqual(map[string]string{"A1 (live)": ""}, state(t, s)) },
+		5*time.Second, 20*time.Millisecond)
+}
+
+func TestUnchangedPolledFolderWritesNothing(t *testing.T) {
+	root := t.TempDir()
+	writeWAV(t, filepath.Join(root, "A/a.wav"), tags("A1", "Ann", "Ex", "1"))
+	s, store := newPolledLibrary(t, root)
+	var changes atomic.Int32
+	store.OnChange(func(string, *library.Delta) { changes.Add(1) })
+
+	time.Sleep(10 * pollEvery)
+	assert.Zero(t, changes.Load(), "a check that finds nothing new leaves the index alone")
+	assert.Equal(t, map[string]string{"A1": ""}, state(t, s))
+}
+
+func TestOnlyALibraryWithAPolledFolderReportsIt(t *testing.T) {
+	polled, _ := newPolledLibrary(t, t.TempDir())
+	watched, _ := newLibrary(t, t.TempDir(), nil)
+	code := func(s *Source) []string {
+		var out []string
+		for _, n := range s.Notices() {
+			if n.Code != source.NoticeNoFFmpeg {
+				out = append(out, n.Code)
+			}
+		}
+		return out
+	}
+	assert.Equal(t, []string{source.NoticeFolderPolled}, code(polled))
+	assert.Empty(t, code(watched))
+}
+
+func TestPolledRootReportsAFileThatFailsToReadOnlyOnce(t *testing.T) {
+	root := t.TempDir()
+	broken, kept, gone := filepath.Join(root, "broken.wav"), filepath.Join(root, "kept.wav"), filepath.Join(root, "gone.wav")
+	require.NoError(t, os.WriteFile(broken, []byte("not audio"), 0o644))
+	writeWAV(t, kept, tags("K", "Ann", "Ex", "1"))
+	info, err := os.Stat(kept)
+	require.NoError(t, err)
+	stamps := map[string][2]int64{kept: {info.Size(), info.ModTime().UnixNano()}, gone: {1, 1}}
+
+	changes, unread, err := diffRoot(context.Background(), root, true, stamps, nil)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{broken, gone}, changes)
+
+	changes, _, err = diffRoot(context.Background(), root, true, stamps, unread)
+	require.NoError(t, err)
+	assert.Equal(t, []string{gone}, changes, "a file that stayed out of the index unchanged isn't offered again")
+
+	later := time.Now().Add(time.Minute)
+	require.NoError(t, os.Chtimes(broken, later, later))
+	changes, _, err = diffRoot(context.Background(), root, true, stamps, unread)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{broken, gone}, changes, "once it changes it is tried again")
+}
+
+func TestPolledRootThatFailsToReadKeepsItsUnreadFiles(t *testing.T) {
+	root := t.TempDir()
+	broken, other := filepath.Join(root, "broken.wav"), filepath.Join(root+"2", "x.wav")
+	unread := map[string][2]int64{broken: {9, 9}, other: {9, 9}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, left, err := diffRoot(ctx, root, true, nil, unread)
+	require.Error(t, err)
+	assert.Equal(t, map[string][2]int64{broken: {9, 9}}, left, "a failed check doesn't offer its broken files again next time")
 }

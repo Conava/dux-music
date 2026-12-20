@@ -7,7 +7,6 @@ import qs.Services
 import qs.Modules
 import qs.DCommon.Widgets
 import qs.Widgets
-import qs.DCommon.FileBrowser
 
 Item {
     id: root
@@ -168,7 +167,7 @@ Item {
         revealLastY = y;
     }
 
-    FileBrowserModal {
+    PathPicker {
         id: folderPicker
         parentModal: root.QsWindow.window
         browserTitle: I18n.tr("Choose folder", "library dialog folder action")
@@ -212,7 +211,7 @@ Item {
                 readonly property bool fixed: SaveService.location.mode === "folder"
                 title: I18n.tr("Folder", "library dialog folder field")
                 keywords: "download change"
-                subtitle: fixed ? SaveService.location.folder : I18n.tr("Turn on Always the same folder first.", "why the Folder setting is disabled")
+                subtitle: fixed ? FilesService.label(SaveService.location.folder) : I18n.tr("Turn on Always the same folder first.", "why the Folder setting is disabled")
                 iconName: "folder"
                 opacity: fixed ? 1 : Theme.disabledOpacity
 
@@ -525,7 +524,7 @@ Item {
         required property var modelData
 
         title: root.saveRuleLabel(modelData)
-        subtitle: root.saveLibraryCount > 1 ? Phrases.join(CatalogService.libraryName(modelData.library), modelData.folder) : modelData.folder
+        subtitle: root.saveLibraryCount > 1 ? Phrases.join(CatalogService.libraryName(modelData.library), FilesService.label(modelData.folder)) : FilesService.label(modelData.folder)
         searchable: false
         iconName: root.saveRuleIcon(modelData.kind)
 

@@ -2,7 +2,7 @@
   {
     "term": " GB",
     "context": " GB",
-    "reference": "Modules/Settings/DownloadsSettings.qml:361",
+    "reference": "Modules/Settings/DownloadsSettings.qml:360",
     "comment": "unit suffix for gigabytes with a space"
   },
   {
@@ -188,13 +188,13 @@
   {
     "term": "%1 files written",
     "context": "%1 files written",
-    "reference": "Modules/Settings/LibraryPage.qml:286",
+    "reference": "Modules/Settings/LibraryPage.qml:288",
     "comment": "ratings written to files"
   },
   {
     "term": "%1 files written, %2 failed",
     "context": "%1 files written, %2 failed",
-    "reference": "Modules/Settings/LibraryPage.qml:286",
+    "reference": "Modules/Settings/LibraryPage.qml:288",
     "comment": "ratings written to files"
   },
   {
@@ -266,7 +266,7 @@
   {
     "term": "%1 of %2",
     "context": "%1 of %2",
-    "reference": "Modules/BrowsePage.qml:107, Modules/FloatingPlayer.qml:72, Modules/KeepButton.qml:44, Modules/Settings/DownloadsSettings.qml:104, Modules/Settings/DownloadsSettings.qml:263, Modules/Settings/DownloadsSettings.qml:310",
+    "reference": "Modules/BrowsePage.qml:107, Modules/FloatingPlayer.qml:72, Modules/KeepButton.qml:44, Modules/Settings/DownloadsSettings.qml:103, Modules/Settings/DownloadsSettings.qml:262, Modules/Settings/DownloadsSettings.qml:309",
     "comment": "browse page count on a filtered page, %2 is the whole count with its noun: 312 of 1105 tracks | offline rule progress: cached of all, %2 is a track count | playback position: elapsed time of the track's length | storage usage: used of limit"
   },
   {
@@ -542,19 +542,19 @@
   {
     "term": "AAC",
     "context": "AAC",
-    "reference": "Modules/Settings/DownloadsSettings.qml:250",
+    "reference": "Modules/Settings/DownloadsSettings.qml:249",
     "comment": "audio file format"
   },
   {
     "term": "API key",
     "context": "API key",
-    "reference": "Modules/Settings/GeneralSettings.qml:98, Modules/Settings/ScrobbleSettings.qml:163",
+    "reference": "Modules/Settings/GeneralSettings.qml:97, Modules/Settings/ScrobbleSettings.qml:163",
     "comment": "API key field"
   },
   {
     "term": "API keys",
     "context": "API keys",
-    "reference": "Modules/Settings/GeneralSettings.qml:70",
+    "reference": "Modules/Settings/GeneralSettings.qml:69",
     "comment": "general setting: keys for online artist info services"
   },
   {
@@ -572,7 +572,7 @@
   {
     "term": "Account",
     "context": "Account",
-    "reference": "Modules/Settings/LibraryPage.qml:139, Modules/Settings/ScrobbleSettings.qml:55, Modules/Settings/ScrobbleSettings.qml:124",
+    "reference": "Modules/Settings/LibraryPage.qml:140, Modules/Settings/ScrobbleSettings.qml:55, Modules/Settings/ScrobbleSettings.qml:124",
     "comment": "library page: the signed-in account of a session library | scrobbling settings row"
   },
   {
@@ -596,7 +596,7 @@
   {
     "term": "Add",
     "context": "Add",
-    "reference": "Modules/Settings/DownloadsSettings.qml:292, Modules/Settings/DownloadsSettings.qml:416, Modules/Settings/LibraryDialog.qml:583, Modules/Settings/OfflineRuleDialog.qml:169, Modules/Settings/SaveRuleDialog.qml:259",
+    "reference": "Modules/Settings/DownloadsSettings.qml:291, Modules/Settings/DownloadsSettings.qml:415, Modules/Settings/LibraryDialog.qml:599, Modules/Settings/OfflineRuleDialog.qml:169, Modules/Settings/SaveRuleDialog.qml:270",
     "comment": "dialog confirm button"
   },
   {
@@ -620,13 +620,13 @@
   {
     "term": "Add a server or YouTube Music library first.",
     "context": "Add a server or YouTube Music library first.",
-    "reference": "Modules/Settings/DownloadsSettings.qml:22, Modules/Settings/DownloadsSettings.qml:270",
+    "reference": "Modules/Settings/DownloadsSettings.qml:21, Modules/Settings/DownloadsSettings.qml:269",
     "comment": "why the offline settings are hidden"
   },
   {
     "term": "Add a server or YouTube Music library to keep or save its tracks.",
     "context": "Add a server or YouTube Music library to keep or save its tracks.",
-    "reference": "Modules/Settings/DownloadsSettings.qml:188",
+    "reference": "Modules/Settings/DownloadsSettings.qml:187",
     "comment": "downloads settings page without a server library"
   },
   {
@@ -644,7 +644,7 @@
   {
     "term": "Add at least one folder.",
     "context": "Add at least one folder.",
-    "reference": "Modules/Settings/LibraryDialog.qml:65",
+    "reference": "Modules/Settings/LibraryDialog.qml:64",
     "comment": "add local library dialog, why add is disabled"
   },
   {
@@ -662,25 +662,25 @@
   {
     "term": "Add folder",
     "context": "Add folder",
-    "reference": "Modules/Settings/LibraryPage.qml:220",
+    "reference": "Modules/Settings/LibraryDialog.qml:349, Modules/Settings/LibraryPage.qml:221",
     "comment": "library dialog folder action"
   },
   {
     "term": "Add library",
     "context": "Add library",
-    "reference": "Modules/BrowseList.qml:642, Modules/HomePage.qml:303, Modules/Settings/LibrariesSettings.qml:145, Modules/Settings/LibraryDialog.qml:278",
+    "reference": "Modules/BrowseList.qml:642, Modules/HomePage.qml:303, Modules/Settings/LibrariesSettings.qml:145, Modules/Settings/LibraryDialog.qml:284",
     "comment": "libraries settings primary action"
   },
   {
     "term": "Add music folder",
     "context": "Add music folder",
-    "reference": "Modules/Settings/LibraryDialog.qml:270",
+    "reference": "Modules/Settings/LibraryDialog.qml:276",
     "comment": "add library dialog title for a folder library"
   },
   {
     "term": "Add pages",
     "context": "Add pages",
-    "reference": "Modules/Settings/LibraryDialog.qml:276",
+    "reference": "Modules/Settings/LibraryDialog.qml:282",
     "comment": "add library dialog title of the step that offers pages for the new library"
   },
   {
@@ -692,13 +692,13 @@
   {
     "term": "Add rule",
     "context": "Add rule",
-    "reference": "Modules/RuleEditor.qml:512, Modules/Settings/DownloadsSettings.qml:286, Modules/Settings/DownloadsSettings.qml:410, Modules/Settings/DownloadsSettings.qml:586",
+    "reference": "Modules/RuleEditor.qml:512, Modules/Settings/DownloadsSettings.qml:285, Modules/Settings/DownloadsSettings.qml:409, Modules/Settings/DownloadsSettings.qml:585",
     "comment": "button under the filter rules in a page's edit mode | offline action that keeps more of a library on this device"
   },
   {
     "term": "Add server",
     "context": "Add server",
-    "reference": "Modules/Settings/LibraryDialog.qml:272",
+    "reference": "Modules/Settings/LibraryDialog.qml:278",
     "comment": "add library dialog title for a server library"
   },
   {
@@ -710,13 +710,13 @@
   {
     "term": "Add this folder",
     "context": "Add this folder",
-    "reference": "Modules/Settings/LibraryDialog.qml:341",
+    "reference": "Modules/Settings/LibraryDialog.qml:349",
     "comment": "library dialog button that adds the typed folder to the list"
   },
   {
     "term": "Add this rule to the %1 config to open windows floating:",
     "context": "Add this rule to the %1 config to open windows floating:",
-    "reference": "Modules/Settings/GeneralSettings.qml:145",
+    "reference": "Modules/Settings/GeneralSettings.qml:144",
     "comment": "open floating snippet intro, %1 is the compositor"
   },
   {
@@ -788,7 +788,7 @@
   {
     "term": "Adds a window rule through Dux Shell.",
     "context": "Adds a window rule through Dux Shell.",
-    "reference": "Modules/Settings/GeneralSettings.qml:137",
+    "reference": "Modules/Settings/GeneralSettings.qml:136",
     "comment": "general setting description"
   },
   {
@@ -812,7 +812,7 @@
   {
     "term": "Album",
     "context": "Album",
-    "reference": "Common/Phrases.qml:54, Common/Phrases.qml:164, Common/UiConfig.qml:103, Common/UiConfig.qml:411, Common/UiConfig.qml:876, Common/UiConfig.qml:1328, Modules/AlbumPage.qml:91, Modules/DetailsDialog.qml:73, Modules/SearchPage.qml:206, Modules/Settings/DownloadsSettings.qml:485, Modules/Settings/PlaybackSettings.qml:72, Modules/Settings/SaveRuleDialog.qml:110, Modules/Setup/PlaybackStep.qml:28",
+    "reference": "Common/Phrases.qml:54, Common/Phrases.qml:164, Common/UiConfig.qml:103, Common/UiConfig.qml:411, Common/UiConfig.qml:876, Common/UiConfig.qml:1328, Modules/AlbumPage.qml:91, Modules/DetailsDialog.qml:73, Modules/SearchPage.qml:206, Modules/Settings/DownloadsSettings.qml:484, Modules/Settings/PlaybackSettings.qml:72, Modules/Settings/SaveRuleDialog.qml:109, Modules/Setup/PlaybackStep.qml:28",
     "comment": "an album: page label, list column, ReplayGain mode | kind of item, in an accessible name | kind of the top search result"
   },
   {
@@ -854,7 +854,7 @@
   {
     "term": "Album…",
     "context": "Album…",
-    "reference": "Modules/Settings/DownloadsSettings.qml:59",
+    "reference": "Modules/Settings/DownloadsSettings.qml:58",
     "comment": "offline rule kind that asks which album"
   },
   {
@@ -890,7 +890,7 @@
   {
     "term": "All servers",
     "context": "All servers",
-    "reference": "Modules/Settings/DownloadsSettings.qml:94, Modules/Settings/DownloadsSettings.qml:589, Modules/Settings/OfflineRuleDialog.qml:107, Modules/Settings/OfflineRuleDialog.qml:109",
+    "reference": "Modules/Settings/DownloadsSettings.qml:93, Modules/Settings/DownloadsSettings.qml:588, Modules/Settings/OfflineRuleDialog.qml:107, Modules/Settings/OfflineRuleDialog.qml:109",
     "comment": "offline rule scope: every server library"
   },
   {
@@ -980,7 +980,7 @@
   {
     "term": "Always the same folder",
     "context": "Always the same folder",
-    "reference": "Modules/Settings/DownloadsSettings.qml:200",
+    "reference": "Modules/Settings/DownloadsSettings.qml:199",
     "comment": "Save location option"
   },
   {
@@ -1034,7 +1034,7 @@
   {
     "term": "Artist",
     "context": "Artist",
-    "reference": "Common/Phrases.qml:166, Common/UiConfig.qml:101, Common/UiConfig.qml:409, Common/UiConfig.qml:797, Common/UiConfig.qml:880, Modules/ArtistPage.qml:437, Modules/DetailsDialog.qml:69, Modules/SearchPage.qml:204, Modules/Settings/DownloadsSettings.qml:487, Modules/Settings/SaveRuleDialog.qml:110, Modules/StatisticsPage.qml:259",
+    "reference": "Common/Phrases.qml:166, Common/UiConfig.qml:101, Common/UiConfig.qml:409, Common/UiConfig.qml:797, Common/UiConfig.qml:880, Modules/ArtistPage.qml:437, Modules/DetailsDialog.qml:69, Modules/SearchPage.qml:204, Modules/Settings/DownloadsSettings.qml:486, Modules/Settings/SaveRuleDialog.qml:109, Modules/StatisticsPage.qml:259",
     "comment": "kind of the top search result | track list column"
   },
   {
@@ -1070,13 +1070,13 @@
   {
     "term": "Artists",
     "context": "Artists",
-    "reference": "Common/UiConfig.qml:67, Common/UiConfig.qml:1326, Modules/Settings/GeneralSettings.qml:55, Modules/StatisticsPage.qml:259",
+    "reference": "Common/UiConfig.qml:67, Common/UiConfig.qml:1326, Modules/Settings/GeneralSettings.qml:54, Modules/StatisticsPage.qml:259",
     "comment": "navigation destination"
   },
   {
     "term": "Artist…",
     "context": "Artist…",
-    "reference": "Modules/Settings/DownloadsSettings.qml:61",
+    "reference": "Modules/Settings/DownloadsSettings.qml:60",
     "comment": "offline rule kind that asks which artist"
   },
   {
@@ -1088,7 +1088,7 @@
   {
     "term": "Ask every time",
     "context": "Ask every time",
-    "reference": "Modules/Settings/DownloadsSettings.qml:200",
+    "reference": "Modules/Settings/DownloadsSettings.qml:199",
     "comment": "Save location option"
   },
   {
@@ -1166,19 +1166,19 @@
   {
     "term": "Back",
     "context": "Back",
-    "reference": "Modules/ExplorePage.qml:142, Modules/PageHeader.qml:90, Modules/PlayOnSheet.qml:142, Modules/Settings/LibraryDialog.qml:541, Modules/Settings/LibraryServerDialog.qml:105, Modules/Settings/SettingsView.qml:870, Modules/Setup/SetupView.qml:236",
+    "reference": "Modules/ExplorePage.qml:142, Modules/PageHeader.qml:90, Modules/PlayOnSheet.qml:142, Modules/Settings/LibraryDialog.qml:557, Modules/Settings/LibraryServerDialog.qml:105, Modules/Settings/SettingsView.qml:870, Modules/Setup/SetupView.qml:236",
     "comment": "dialog button that returns to the previous step | page header back button"
   },
   {
     "term": "Back or forward",
     "context": "Back or forward",
-    "reference": "Modules/Settings/GeneralSettings.qml:306",
+    "reference": "Modules/Settings/GeneralSettings.qml:305",
     "comment": "fixed keyboard shortcut"
   },
   {
     "term": "Background",
     "context": "Background",
-    "reference": "Modules/Settings/AppearanceSettings.qml:200, Modules/Settings/GeneralSettings.qml:34",
+    "reference": "Modules/Settings/AppearanceSettings.qml:200, Modules/Settings/GeneralSettings.qml:33",
     "comment": "general settings section label | opacity slider"
   },
   {
@@ -1280,13 +1280,13 @@
   {
     "term": "Browse…",
     "context": "Browse…",
-    "reference": "Modules/Settings/LibraryDialog.qml:313",
+    "reference": "Modules/Settings/LibraryDialog.qml:320",
     "comment": "library dialog button that opens the folder picker"
   },
   {
     "term": "Built-in key in use",
     "context": "Built-in key in use",
-    "reference": "Modules/Settings/GeneralSettings.qml:95",
+    "reference": "Modules/Settings/GeneralSettings.qml:94",
     "comment": "artist info API key state"
   },
   {
@@ -1328,7 +1328,7 @@
   {
     "term": "Cancel",
     "context": "Cancel",
-    "reference": "Modules/ConfirmDialog.qml:26, Modules/NewPageDialog.qml:65, Modules/NewPlaylistDialog.qml:90, Modules/PageHeader.qml:205, Modules/Settings/LibraryDialog.qml:556, Modules/Settings/LibraryServerDialog.qml:113, Modules/Settings/OfflineItemPicker.qml:119, Modules/Settings/OfflineRuleDialog.qml:163, Modules/Settings/SaveRuleDialog.qml:253, Modules/Settings/SessionSignIn.qml:456, Modules/TextPromptDialog.qml:47",
+    "reference": "Modules/ConfirmDialog.qml:26, Modules/NewPageDialog.qml:65, Modules/NewPlaylistDialog.qml:90, Modules/PageHeader.qml:205, Modules/Settings/LibraryDialog.qml:572, Modules/Settings/LibraryServerDialog.qml:113, Modules/Settings/OfflineItemPicker.qml:119, Modules/Settings/OfflineRuleDialog.qml:163, Modules/Settings/SaveRuleDialog.qml:264, Modules/Settings/SessionSignIn.qml:461, Modules/TextPromptDialog.qml:47",
     "comment": "dialog dismiss button"
   },
   {
@@ -1376,7 +1376,7 @@
   {
     "term": "Change",
     "context": "Change",
-    "reference": "Modules/Settings/DownloadsSettings.qml:231, Modules/Settings/SessionSignIn.qml:562",
+    "reference": "Modules/Settings/DownloadsSettings.qml:230, Modules/Settings/SessionSignIn.qml:568",
     "comment": "button that changes a setting's folder | sign-in step, goes back to the sign-in options"
   },
   {
@@ -1416,39 +1416,45 @@
     "comment": "about page action that checks the installed components again"
   },
   {
+    "term": "Checked for changes every 10 minutes.",
+    "context": "Checked for changes every 10 minutes.",
+    "reference": "Common/Phrases.qml:443",
+    "comment": "library notice for folders shared from outside the Flatpak sandbox"
+  },
+  {
     "term": "Choose a folder.",
     "context": "Choose a folder.",
-    "reference": "Modules/Settings/SaveRuleDialog.qml:40",
+    "reference": "Modules/Settings/SaveRuleDialog.qml:39",
     "comment": "save rule dialog, why add is disabled"
   },
   {
     "term": "Choose a playlist.",
     "context": "Choose a playlist.",
-    "reference": "Modules/Settings/SaveRuleDialog.qml:38",
+    "reference": "Modules/Settings/SaveRuleDialog.qml:37",
     "comment": "save rule dialog, why add is disabled"
   },
   {
     "term": "Choose an album.",
     "context": "Choose an album.",
-    "reference": "Modules/Settings/SaveRuleDialog.qml:38",
+    "reference": "Modules/Settings/SaveRuleDialog.qml:37",
     "comment": "save rule dialog, why add is disabled"
   },
   {
     "term": "Choose an artist.",
     "context": "Choose an artist.",
-    "reference": "Modules/Settings/SaveRuleDialog.qml:38",
+    "reference": "Modules/Settings/SaveRuleDialog.qml:37",
     "comment": "save rule dialog, why add is disabled"
   },
   {
     "term": "Choose another",
     "context": "Choose another",
-    "reference": "Modules/Settings/SaveRuleDialog.qml:133",
+    "reference": "Modules/Settings/SaveRuleDialog.qml:132",
     "comment": "save rule dialog button that clears the picked item"
   },
   {
     "term": "Choose folder",
     "context": "Choose folder",
-    "reference": "Modules/SavePicker.qml:29, Modules/Settings/DownloadsSettings.qml:174, Modules/Settings/LibraryDialog.qml:530, Modules/Settings/LibraryPage.qml:417, Modules/Settings/SaveRuleDialog.qml:226, Modules/Settings/SaveRuleDialog.qml:245",
+    "reference": "Modules/SavePicker.qml:28, Modules/Settings/DownloadsSettings.qml:173, Modules/Settings/LibraryDialog.qml:542, Modules/Settings/LibraryPage.qml:419, Modules/Settings/SaveRuleDialog.qml:237, Modules/Settings/SaveRuleDialog.qml:256",
     "comment": "library dialog folder action"
   },
   {
@@ -1622,13 +1628,13 @@
   {
     "term": "Continue",
     "context": "Continue",
-    "reference": "Modules/Settings/LibraryDialog.qml:582",
+    "reference": "Modules/Settings/LibraryDialog.qml:598",
     "comment": "add server dialog, checks the address"
   },
   {
     "term": "Continue anyway",
     "context": "Continue anyway",
-    "reference": "Modules/Settings/LibraryDialog.qml:563",
+    "reference": "Modules/Settings/LibraryDialog.qml:579",
     "comment": "add server dialog, goes on without a successful address check"
   },
   {
@@ -1640,7 +1646,7 @@
   {
     "term": "Control playback from the system tray.",
     "context": "Control playback from the system tray.",
-    "reference": "Modules/Settings/GeneralSettings.qml:47",
+    "reference": "Modules/Settings/GeneralSettings.qml:46",
     "comment": "general setting description"
   },
   {
@@ -1652,31 +1658,31 @@
   {
     "term": "Cookie header from a signed-in browser request.",
     "context": "Cookie header from a signed-in browser request.",
-    "reference": "Modules/Settings/SessionSignIn.qml:524",
+    "reference": "Modules/Settings/SessionSignIn.qml:530",
     "comment": "supporting text of the pasted cookies field"
   },
   {
     "term": "Cookies",
     "context": "Cookies",
-    "reference": "Modules/Settings/SessionSignIn.qml:523",
+    "reference": "Modules/Settings/SessionSignIn.qml:529",
     "comment": "add library dialog field for pasted cookies"
   },
   {
     "term": "Copied",
     "context": "Copied",
-    "reference": "Modules/DetailsDialog.qml:144, Modules/Settings/GeneralSettings.qml:177, Modules/Settings/ServerSignIn.qml:311",
+    "reference": "Modules/DetailsDialog.qml:144, Modules/Settings/GeneralSettings.qml:176, Modules/Settings/ServerSignIn.qml:311",
     "comment": "toast after text was copied to the clipboard"
   },
   {
     "term": "Copy",
     "context": "Copy",
-    "reference": "Modules/DetailsDialog.qml:140, Modules/Settings/GeneralSettings.qml:171, Modules/Settings/ServerSignIn.qml:307",
+    "reference": "Modules/DetailsDialog.qml:140, Modules/Settings/GeneralSettings.qml:170, Modules/Settings/ServerSignIn.qml:307",
     "comment": "copy a config snippet"
   },
   {
     "term": "Copy login from a browser",
     "context": "Copy login from a browser",
-    "reference": "Modules/Settings/SessionSignIn.qml:65, Modules/Settings/SessionSignIn.qml:439",
+    "reference": "Modules/Settings/SessionSignIn.qml:65, Modules/Settings/SessionSignIn.qml:444",
     "comment": "sign-in option that imports a browser profile's session"
   },
   {
@@ -1730,7 +1736,7 @@
   {
     "term": "Couldn't change the library",
     "context": "Couldn't change the library",
-    "reference": "Modules/Settings/LibraryPage.qml:98, Services/CatalogService.qml:784",
+    "reference": "Modules/Settings/LibraryPage.qml:99, Services/CatalogService.qml:784",
     "comment": "toast when turning a library on or off fails"
   },
   {
@@ -1796,7 +1802,7 @@
   {
     "term": "Couldn't connect to this server",
     "context": "Couldn't connect to this server",
-    "reference": "Common/Phrases.qml:461",
+    "reference": "Common/Phrases.qml:463",
     "comment": "why a server connection test failed"
   },
   {
@@ -1826,7 +1832,7 @@
   {
     "term": "Couldn't export to %1",
     "context": "Couldn't export to %1",
-    "reference": "Modules/Settings/AppearanceSettings.qml:331, Modules/Settings/GeneralSettings.qml:389",
+    "reference": "Modules/Settings/AppearanceSettings.qml:331, Modules/Settings/GeneralSettings.qml:388",
     "comment": "export failed status"
   },
   {
@@ -1838,7 +1844,7 @@
   {
     "term": "Couldn't import the layout: %1",
     "context": "Couldn't import the layout: %1",
-    "reference": "Modules/Settings/GeneralSettings.qml:428",
+    "reference": "Modules/Settings/GeneralSettings.qml:427",
     "comment": "layout import failed, %1 is the reason"
   },
   {
@@ -1950,6 +1956,12 @@
     "comment": "toast when moving a queue entry fails"
   },
   {
+    "term": "Couldn't open the file chooser",
+    "context": "Couldn't open the file chooser",
+    "reference": "Services/FilesService.qml:178",
+    "comment": "toast when the system file dialog fails to open"
+  },
+  {
     "term": "Couldn't open the folder",
     "context": "Couldn't open the folder",
     "reference": "Modules/TrackMenu.qml:362, Services/SaveService.qml:183",
@@ -1988,7 +2000,7 @@
   {
     "term": "Couldn't quit the player",
     "context": "Couldn't quit the player",
-    "reference": "Modules/Settings/GeneralSettings.qml:321",
+    "reference": "Modules/Settings/GeneralSettings.qml:320",
     "comment": "toast when quitting the player fails"
   },
   {
@@ -2024,7 +2036,7 @@
   {
     "term": "Couldn't read the layout file",
     "context": "Couldn't read the layout file",
-    "reference": "Modules/Settings/GeneralSettings.qml:379",
+    "reference": "Modules/Settings/GeneralSettings.qml:378",
     "comment": "layout import failed"
   },
   {
@@ -2324,7 +2336,7 @@
   {
     "term": "Custom pages are kept.",
     "context": "Custom pages are kept.",
-    "reference": "Modules/Settings/GeneralSettings.qml:236",
+    "reference": "Modules/Settings/GeneralSettings.qml:235",
     "comment": "general setting description"
   },
   {
@@ -2342,7 +2354,7 @@
   {
     "term": "Customization",
     "context": "Customization",
-    "reference": "Modules/Settings/GeneralSettings.qml:191",
+    "reference": "Modules/Settings/GeneralSettings.qml:190",
     "comment": "general settings section label"
   },
   {
@@ -2540,13 +2552,13 @@
   {
     "term": "Done",
     "context": "Done",
-    "reference": "Modules/AddToPlaylistDialog.qml:235, Modules/PageHeader.qml:223, Modules/PlaylistPage.qml:230, Modules/Settings/LibraryDialog.qml:580",
+    "reference": "Modules/AddToPlaylistDialog.qml:235, Modules/PageHeader.qml:223, Modules/PlaylistPage.qml:230, Modules/Settings/LibraryDialog.qml:596",
     "comment": "add pages step, adds the pages switched on | edit mode finish button"
   },
   {
     "term": "Downloads",
     "context": "Downloads",
-    "reference": "Modules/BrowseList.qml:557, Modules/Settings/LibraryPage.qml:363, Modules/Settings/SettingsTabs.qml:22",
+    "reference": "Modules/BrowseList.qml:557, Modules/Settings/LibraryPage.qml:365, Modules/Settings/SettingsTabs.qml:22",
     "comment": "the offline downloads: page, settings tab"
   },
   {
@@ -2648,7 +2660,7 @@
   {
     "term": "Edit",
     "context": "Edit",
-    "reference": "Modules/Settings/DownloadsSettings.qml:557, Modules/Settings/PagesSettings.qml:309",
+    "reference": "Modules/Settings/DownloadsSettings.qml:556, Modules/Settings/PagesSettings.qml:309",
     "comment": "offline rule action: change its scope or limit | settings pages: opens the page in edit mode in the main window"
   },
   {
@@ -2678,7 +2690,7 @@
   {
     "term": "Enabled",
     "context": "Enabled",
-    "reference": "Modules/Settings/LibrariesSettings.qml:114, Modules/Settings/LibraryPage.qml:121",
+    "reference": "Modules/Settings/LibrariesSettings.qml:114, Modules/Settings/LibraryPage.qml:122",
     "comment": "library row switch"
   },
   {
@@ -2702,7 +2714,7 @@
   {
     "term": "Enter a path",
     "context": "Enter a path",
-    "reference": "Modules/Settings/LibraryPage.qml:228",
+    "reference": "Modules/Settings/LibraryPage.qml:230",
     "comment": "library dialog action that shows a folder path field"
   },
   {
@@ -2744,7 +2756,7 @@
   {
     "term": "Enter the user name and password in their own fields, not in the server address",
     "context": "Enter the user name and password in their own fields, not in the server address",
-    "reference": "Common/Phrases.qml:455",
+    "reference": "Common/Phrases.qml:457",
     "comment": "why a server connection test failed"
   },
   {
@@ -2786,7 +2798,7 @@
   {
     "term": "Excluded tracks",
     "context": "Excluded tracks",
-    "reference": "Modules/Settings/DownloadedTracks.qml:187, Modules/Settings/DownloadsSettings.qml:30, Modules/Settings/DownloadsSettings.qml:454, Modules/Settings/DownloadsSettings.qml:454",
+    "reference": "Modules/Settings/DownloadedTracks.qml:187, Modules/Settings/DownloadsSettings.qml:29, Modules/Settings/DownloadsSettings.qml:453, Modules/Settings/DownloadsSettings.qml:453",
     "comment": "offline tracks no rule may download"
   },
   {
@@ -2804,7 +2816,7 @@
   {
     "term": "Export layout",
     "context": "Export layout",
-    "reference": "Modules/Settings/GeneralSettings.qml:408",
+    "reference": "Modules/Settings/GeneralSettings.qml:407",
     "comment": "file picker title"
   },
   {
@@ -2834,13 +2846,13 @@
   {
     "term": "Exported to %1",
     "context": "Exported to %1",
-    "reference": "Modules/Settings/AppearanceSettings.qml:326, Modules/Settings/GeneralSettings.qml:386",
+    "reference": "Modules/Settings/AppearanceSettings.qml:326, Modules/Settings/GeneralSettings.qml:385",
     "comment": "custom theme export status"
   },
   {
     "term": "Export…",
     "context": "Export…",
-    "reference": "Common/UiConfig.qml:1505, Modules/Settings/AppearanceSettings.qml:137, Modules/Settings/GeneralSettings.qml:206",
+    "reference": "Common/UiConfig.qml:1505, Modules/Settings/AppearanceSettings.qml:137, Modules/Settings/GeneralSettings.qml:205",
     "comment": "button that saves a file to export | playlist menu action"
   },
   {
@@ -2852,7 +2864,7 @@
   {
     "term": "Failed",
     "context": "Failed",
-    "reference": "Modules/Settings/LibraryPage.qml:299",
+    "reference": "Modules/Settings/LibraryPage.qml:301",
     "comment": "a file that couldn't be written"
   },
   {
@@ -2882,7 +2894,7 @@
   {
     "term": "Favorites",
     "context": "Favorites",
-    "reference": "Common/Phrases.qml:156, Common/UiConfig.qml:773, Common/UiConfig.qml:923, Modules/Settings/DownloadsSettings.qml:479, Modules/Settings/OfflineRuleDialog.qml:49, Modules/Settings/SaveRuleDialog.qml:110, Services/CatalogService.qml:199",
+    "reference": "Common/Phrases.qml:156, Common/UiConfig.qml:773, Common/UiConfig.qml:923, Modules/Settings/DownloadsSettings.qml:478, Modules/Settings/OfflineRuleDialog.qml:49, Modules/Settings/SaveRuleDialog.qml:109, Services/CatalogService.qml:199",
     "comment": "favorite tracks: page, cache mode, library feature"
   },
   {
@@ -2972,13 +2984,13 @@
   {
     "term": "Floating windows",
     "context": "Floating windows",
-    "reference": "Modules/Settings/GeneralSettings.qml:135, Modules/Settings/GeneralSettings.qml:144, Modules/Settings/GeneralSettings.qml:185",
+    "reference": "Modules/Settings/GeneralSettings.qml:134, Modules/Settings/GeneralSettings.qml:143, Modules/Settings/GeneralSettings.qml:184",
     "comment": "general setting"
   },
   {
     "term": "Folder",
     "context": "Folder",
-    "reference": "Modules/Settings/DownloadsSettings.qml:213, Modules/Settings/LibraryDialog.qml:326, Modules/Settings/LibraryPage.qml:241, Modules/Settings/SaveRuleDialog.qml:219",
+    "reference": "Modules/Settings/DownloadsSettings.qml:212, Modules/Settings/LibraryDialog.qml:333, Modules/Settings/LibraryPage.qml:243, Modules/Settings/SaveRuleDialog.qml:220",
     "comment": "library dialog folder field"
   },
   {
@@ -3002,7 +3014,7 @@
   {
     "term": "Folders",
     "context": "Folders",
-    "reference": "Modules/Settings/LibraryPage.qml:192, Services/CatalogService.qml:183",
+    "reference": "Modules/Settings/LibraryPage.qml:193, Services/CatalogService.qml:183",
     "comment": "library kind option"
   },
   {
@@ -3014,7 +3026,7 @@
   {
     "term": "Folders in this library",
     "context": "Folders in this library",
-    "reference": "Modules/Settings/LibraryDialog.qml:360",
+    "reference": "Modules/Settings/LibraryDialog.qml:372",
     "comment": "library dialog heading of the folder list, which becomes one library"
   },
   {
@@ -3254,7 +3266,7 @@
   {
     "term": "Hidden songs",
     "context": "Hidden songs",
-    "reference": "Modules/Settings/LibraryPage.qml:310",
+    "reference": "Modules/Settings/LibraryPage.qml:312",
     "comment": "library page section"
   },
   {
@@ -3350,13 +3362,13 @@
   {
     "term": "Import",
     "context": "Import",
-    "reference": "Modules/BrowseList.qml:508, Modules/BrowseList.qml:513, Modules/Settings/LibraryDialog.qml:570, Modules/Settings/LibraryServerDialog.qml:119",
+    "reference": "Modules/BrowseList.qml:508, Modules/BrowseList.qml:513, Modules/Settings/LibraryDialog.qml:586, Modules/Settings/LibraryServerDialog.qml:119",
     "comment": "button that imports a file | button that imports a file or text"
   },
   {
     "term": "Import layout",
     "context": "Import layout",
-    "reference": "Modules/Settings/GeneralSettings.qml:396",
+    "reference": "Modules/Settings/GeneralSettings.qml:395",
     "comment": "file picker title"
   },
   {
@@ -3386,7 +3398,7 @@
   {
     "term": "Import…",
     "context": "Import…",
-    "reference": "Modules/Settings/AppearanceSettings.qml:129, Modules/Settings/GeneralSettings.qml:214",
+    "reference": "Modules/Settings/AppearanceSettings.qml:129, Modules/Settings/GeneralSettings.qml:213",
     "comment": "button that opens a file to import"
   },
   {
@@ -3404,19 +3416,25 @@
   {
     "term": "Include subfolders",
     "context": "Include subfolders",
-    "reference": "Modules/Settings/LibraryDialog.qml:435",
+    "reference": "Modules/Settings/LibraryDialog.qml:447",
     "comment": "library dialog switch for reading the folders below each folder"
+  },
+  {
+    "term": "Includes subfolders.",
+    "context": "Includes subfolders.",
+    "reference": "Modules/Settings/LibraryPage.qml:194",
+    "comment": "library page folders hint when changes are checked on a timer"
   },
   {
     "term": "Includes subfolders. Changes are detected automatically.",
     "context": "Includes subfolders. Changes are detected automatically.",
-    "reference": "Modules/Settings/LibraryPage.qml:193",
+    "reference": "Modules/Settings/LibraryPage.qml:194",
     "comment": "library dialog folders hint"
   },
   {
     "term": "Incorrect user name or password",
     "context": "Incorrect user name or password",
-    "reference": "Common/Phrases.qml:447",
+    "reference": "Common/Phrases.qml:449",
     "comment": "why a server connection test failed"
   },
   {
@@ -3554,19 +3572,19 @@
   {
     "term": "Keep automatically",
     "context": "Keep automatically",
-    "reference": "Modules/Settings/DownloadsSettings.qml:397",
+    "reference": "Modules/Settings/DownloadsSettings.qml:396",
     "comment": "downloads settings section: rules that keep tracks on this device"
   },
   {
     "term": "Keep on metered connections",
     "context": "Keep on metered connections",
-    "reference": "Modules/Settings/DownloadsSettings.qml:367",
+    "reference": "Modules/Settings/DownloadsSettings.qml:366",
     "comment": "offline setting: keep tracks on this device on a metered connection"
   },
   {
     "term": "Keep on this device",
     "context": "Keep on this device",
-    "reference": "Common/UiConfig.qml:1497, Modules/KeepButton.qml:48, Modules/Settings/DownloadsSettings.qml:304",
+    "reference": "Common/UiConfig.qml:1497, Modules/KeepButton.qml:48, Modules/Settings/DownloadsSettings.qml:303",
     "comment": "button that keeps an item's tracks for offline play | downloads settings section: copies stored in the app | toggle that caches an item's tracks for offline play"
   },
   {
@@ -3578,7 +3596,7 @@
   {
     "term": "Keep running in the background",
     "context": "Keep running in the background",
-    "reference": "Modules/Settings/GeneralSettings.qml:37",
+    "reference": "Modules/Settings/GeneralSettings.qml:36",
     "comment": "general setting"
   },
   {
@@ -3596,13 +3614,13 @@
   {
     "term": "Keeping is paused. Raise the size limit or remove a rule.",
     "context": "Keeping is paused. Raise the size limit or remove a rule.",
-    "reference": "Modules/Settings/DownloadsSettings.qml:334",
+    "reference": "Modules/Settings/DownloadsSettings.qml:333",
     "comment": "offline warning: the cache is full"
   },
   {
     "term": "Keeping paused",
     "context": "Keeping paused",
-    "reference": "Modules/Settings/DownloadsSettings.qml:343, Services/TransferService.qml:152",
+    "reference": "Modules/Settings/DownloadsSettings.qml:342, Services/TransferService.qml:152",
     "comment": "state of keeping tracks on this device"
   },
   {
@@ -3650,19 +3668,19 @@
   {
     "term": "Kept tracks",
     "context": "Kept tracks",
-    "reference": "Modules/Settings/DownloadsSettings.qml:30, Modules/Settings/DownloadsSettings.qml:438, Modules/Settings/DownloadsSettings.qml:438",
+    "reference": "Modules/Settings/DownloadsSettings.qml:29, Modules/Settings/DownloadsSettings.qml:437, Modules/Settings/DownloadsSettings.qml:437",
     "comment": "library offline overview section"
   },
   {
     "term": "Kept tracks exceed the size limit",
     "context": "Kept tracks exceed the size limit",
-    "reference": "Modules/Settings/DownloadsSettings.qml:333",
+    "reference": "Modules/Settings/DownloadsSettings.qml:332",
     "comment": "offline warning title"
   },
   {
     "term": "Kept tracks use %1, over the %2 limit. Keeping is paused.",
     "context": "Kept tracks use %1, over the %2 limit. Keeping is paused.",
-    "reference": "Modules/Settings/DownloadsSettings.qml:334",
+    "reference": "Modules/Settings/DownloadsSettings.qml:333",
     "comment": "offline warning: pinned songs exceed the size limit"
   },
   {
@@ -3686,13 +3704,13 @@
   {
     "term": "Key stored in the system keyring",
     "context": "Key stored in the system keyring",
-    "reference": "Modules/Settings/GeneralSettings.qml:95",
+    "reference": "Modules/Settings/GeneralSettings.qml:94",
     "comment": "artist info API key state"
   },
   {
     "term": "Keyboard shortcuts",
     "context": "Keyboard shortcuts",
-    "reference": "Modules/Settings/GeneralSettings.qml:249",
+    "reference": "Modules/Settings/GeneralSettings.qml:248",
     "comment": "general settings section label"
   },
   {
@@ -3722,13 +3740,13 @@
   {
     "term": "Last scanned %1",
     "context": "Last scanned %1",
-    "reference": "Modules/Settings/LibraryPage.qml:68",
+    "reference": "Modules/Settings/LibraryPage.qml:69",
     "comment": "library row status, %1 is a date and time"
   },
   {
     "term": "Layout",
     "context": "Layout",
-    "reference": "Modules/HomePage.qml:410, Modules/PageEditor.qml:183, Modules/PageEditor.qml:205, Modules/Settings/AppearanceSettings.qml:260, Modules/Settings/GeneralSettings.qml:194, Modules/Settings/SurfaceEditor.qml:200",
+    "reference": "Modules/HomePage.qml:410, Modules/PageEditor.qml:183, Modules/PageEditor.qml:205, Modules/Settings/AppearanceSettings.qml:260, Modules/Settings/GeneralSettings.qml:193, Modules/Settings/SurfaceEditor.qml:200",
     "comment": "appearance settings section label | element picker group: spacer and divider | general setting: every customization as one file | page options section | view options section"
   },
   {
@@ -3740,7 +3758,7 @@
   {
     "term": "Layout imported",
     "context": "Layout imported",
-    "reference": "Modules/Settings/GeneralSettings.qml:426",
+    "reference": "Modules/Settings/GeneralSettings.qml:425",
     "comment": "layout import status"
   },
   {
@@ -3788,7 +3806,7 @@
   {
     "term": "Library",
     "context": "Library",
-    "reference": "Common/UiConfig.qml:115, Common/UiConfig.qml:419, Common/UiConfig.qml:793, Common/UiConfig.qml:884, Common/UiConfig.qml:931, Common/UiConfig.qml:1513, Modules/DetailsDialog.qml:76, Modules/Settings/SaveRuleDialog.qml:90",
+    "reference": "Common/UiConfig.qml:115, Common/UiConfig.qml:419, Common/UiConfig.qml:793, Common/UiConfig.qml:884, Common/UiConfig.qml:931, Common/UiConfig.qml:1513, Modules/DetailsDialog.qml:76, Modules/Settings/SaveRuleDialog.qml:89",
     "comment": "navigation destination: tracks, albums, artists and playlists in tabs | save rule dialog: which library the rule covers | track list column"
   },
   {
@@ -3842,7 +3860,7 @@
   {
     "term": "Limit %1",
     "context": "Limit %1",
-    "reference": "Modules/Settings/DownloadsSettings.qml:107",
+    "reference": "Modules/Settings/DownloadsSettings.qml:106",
     "comment": "dynamic offline rule, %1 is its limit"
   },
   {
@@ -3890,13 +3908,13 @@
   {
     "term": "Local playlist",
     "context": "Local playlist",
-    "reference": "Modules/AddToPlaylistDialog.qml:200, Modules/PlaylistPage.qml:266, Modules/Settings/DownloadsSettings.qml:92",
+    "reference": "Modules/AddToPlaylistDialog.qml:200, Modules/PlaylistPage.qml:266, Modules/Settings/DownloadsSettings.qml:91",
     "comment": "playlist kind label"
   },
   {
     "term": "Log in",
     "context": "Log in",
-    "reference": "Modules/ServiceSetupCard.qml:78, Modules/Settings/LibraryPage.qml:142, Modules/Settings/SessionSignIn.qml:69",
+    "reference": "Modules/ServiceSetupCard.qml:78, Modules/Settings/LibraryPage.qml:143, Modules/Settings/SessionSignIn.qml:69",
     "comment": "button that starts adding an online library by signing in | title of the sign-in step for an account library"
   },
   {
@@ -3920,7 +3938,7 @@
   {
     "term": "Look up artist info online",
     "context": "Look up artist info online",
-    "reference": "Modules/Settings/GeneralSettings.qml:58",
+    "reference": "Modules/Settings/GeneralSettings.qml:57",
     "comment": "general setting"
   },
   {
@@ -3932,7 +3950,7 @@
   {
     "term": "Lost the connection to the player",
     "context": "Lost the connection to the player",
-    "reference": "Common/Phrases.qml:463",
+    "reference": "Common/Phrases.qml:465",
     "comment": "why a request to the player daemon failed"
   },
   {
@@ -4142,7 +4160,7 @@
   {
     "term": "Music files for any app or device.",
     "context": "Music files for any app or device.",
-    "reference": "Modules/Settings/DownloadsSettings.qml:195",
+    "reference": "Modules/Settings/DownloadsSettings.qml:194",
     "comment": "downloads settings section: what Save to folder does"
   },
   {
@@ -4202,13 +4220,13 @@
   {
     "term": "Name",
     "context": "Name",
-    "reference": "Common/UiConfig.qml:407, Modules/NewPageDialog.qml:39, Modules/NewPlaylistDialog.qml:58, Modules/Settings/LibraryPage.qml:128, Modules/TextPromptDialog.qml:17",
+    "reference": "Common/UiConfig.qml:407, Modules/NewPageDialog.qml:39, Modules/NewPlaylistDialog.qml:58, Modules/Settings/LibraryPage.qml:129, Modules/TextPromptDialog.qml:17",
     "comment": "a name: field label, sort key"
   },
   {
     "term": "Name (optional)",
     "context": "Name (optional)",
-    "reference": "Modules/Settings/LibraryDialog.qml:426",
+    "reference": "Modules/Settings/LibraryDialog.qml:438",
     "comment": "library dialog field"
   },
   {
@@ -4358,13 +4376,13 @@
   {
     "term": "No kept tracks",
     "context": "No kept tracks",
-    "reference": "Modules/Settings/DownloadedTracks.qml:192, Modules/Settings/DownloadedTracks.qml:217, Modules/Settings/DownloadsSettings.qml:376",
+    "reference": "Modules/Settings/DownloadedTracks.qml:192, Modules/Settings/DownloadedTracks.qml:217, Modules/Settings/DownloadsSettings.qml:375",
     "comment": "why clearing the cache is disabled"
   },
   {
     "term": "No key set",
     "context": "No key set",
-    "reference": "Modules/Settings/GeneralSettings.qml:95",
+    "reference": "Modules/Settings/GeneralSettings.qml:94",
     "comment": "artist info API key state"
   },
   {
@@ -4418,7 +4436,7 @@
   {
     "term": "No signed-in browser profile found.",
     "context": "No signed-in browser profile found.",
-    "reference": "Modules/Settings/SessionSignIn.qml:273, Modules/Settings/SessionSignIn.qml:492",
+    "reference": "Modules/Settings/SessionSignIn.qml:276, Modules/Settings/SessionSignIn.qml:498",
     "comment": "sign-in step, no browser profile holds a session"
   },
   {
@@ -4520,7 +4538,7 @@
   {
     "term": "Not connected to the player",
     "context": "Not connected to the player",
-    "reference": "Common/Phrases.qml:467, Modules/MainWindow.qml:1434",
+    "reference": "Common/Phrases.qml:469, Modules/MainWindow.qml:1434",
     "comment": "main window state when the daemon is unreachable | why a request to the player daemon failed"
   },
   {
@@ -4610,7 +4628,7 @@
   {
     "term": "Not signed in to this account",
     "context": "Not signed in to this account",
-    "reference": "Modules/Settings/SessionSignIn.qml:184",
+    "reference": "Modules/Settings/SessionSignIn.qml:187",
     "comment": "why a browser sign-in can't be used"
   },
   {
@@ -4634,7 +4652,7 @@
   {
     "term": "Nothing matches.",
     "context": "Nothing matches.",
-    "reference": "Modules/Settings/OfflineItemPicker.qml:111, Modules/Settings/SaveRuleDialog.qml:209, Modules/Settings/SettingsView.qml:763",
+    "reference": "Modules/Settings/OfflineItemPicker.qml:111, Modules/Settings/SaveRuleDialog.qml:208, Modules/Settings/SettingsView.qml:763",
     "comment": "offline rule picker empty result | settings search empty result"
   },
   {
@@ -4658,7 +4676,7 @@
   {
     "term": "Now playing, pages, rows and menus, home and navigation in one file.",
     "context": "Now playing, pages, rows and menus, home and navigation in one file.",
-    "reference": "Modules/Settings/GeneralSettings.qml:196",
+    "reference": "Modules/Settings/GeneralSettings.qml:195",
     "comment": "general setting description"
   },
   {
@@ -4688,13 +4706,13 @@
   {
     "term": "Off. Its tracks are hidden and skipped in playlists.",
     "context": "Off. Its tracks are hidden and skipped in playlists.",
-    "reference": "Modules/Settings/LibraryPage.qml:122",
+    "reference": "Modules/Settings/LibraryPage.qml:123",
     "comment": "disabled library status"
   },
   {
     "term": "Offline storage is full",
     "context": "Offline storage is full",
-    "reference": "Common/Phrases.qml:374, Modules/Settings/DownloadsSettings.qml:333",
+    "reference": "Common/Phrases.qml:374, Modules/Settings/DownloadsSettings.qml:332",
     "comment": "offline warning title | why tracks can't be kept on this device"
   },
   {
@@ -4764,9 +4782,15 @@
     "comment": "about page section"
   },
   {
+    "term": "Only files directly in these folders.",
+    "context": "Only files directly in these folders.",
+    "reference": "Modules/Settings/LibraryPage.qml:194",
+    "comment": "library page folders hint when subfolders are off and changes are checked on a timer"
+  },
+  {
     "term": "Only files directly in these folders. Changes are detected automatically.",
     "context": "Only files directly in these folders. Changes are detected automatically.",
-    "reference": "Modules/Settings/LibraryPage.qml:193",
+    "reference": "Modules/Settings/LibraryPage.qml:194",
     "comment": "library page folders hint when subfolders are off"
   },
   {
@@ -4820,7 +4844,7 @@
   {
     "term": "Open folder",
     "context": "Open folder",
-    "reference": "Modules/SaveActions.qml:72, Modules/Settings/DownloadsSettings.qml:223, Services/SaveService.qml:213",
+    "reference": "Modules/SaveActions.qml:72, Modules/Settings/DownloadsSettings.qml:222, Services/SaveService.qml:213",
     "comment": "button that shows a folder in the file manager"
   },
   {
@@ -4832,13 +4856,13 @@
   {
     "term": "Open or close full view",
     "context": "Open or close full view",
-    "reference": "Modules/Settings/GeneralSettings.qml:302",
+    "reference": "Modules/Settings/GeneralSettings.qml:301",
     "comment": "fixed keyboard shortcut"
   },
   {
     "term": "Open sign-in in the browser",
     "context": "Open sign-in in the browser",
-    "reference": "Modules/Settings/SessionSignIn.qml:450",
+    "reference": "Modules/Settings/SessionSignIn.qml:455",
     "comment": "sign-in option that opens the service's sign-in page"
   },
   {
@@ -4850,7 +4874,7 @@
   {
     "term": "Opus",
     "context": "Opus",
-    "reference": "Modules/Settings/DownloadsSettings.qml:250",
+    "reference": "Modules/Settings/DownloadsSettings.qml:249",
     "comment": "audio file format"
   },
   {
@@ -4934,13 +4958,13 @@
   {
     "term": "Paste",
     "context": "Paste",
-    "reference": "Modules/Settings/SessionSignIn.qml:530",
+    "reference": "Modules/Settings/SessionSignIn.qml:536",
     "comment": "button that fills a field from the clipboard"
   },
   {
     "term": "Paste cookies",
     "context": "Paste cookies",
-    "reference": "Modules/Settings/SessionSignIn.qml:67, Modules/Settings/SessionSignIn.qml:467",
+    "reference": "Modules/Settings/SessionSignIn.qml:67, Modules/Settings/SessionSignIn.qml:473",
     "comment": "add library dialog action that shows a field for pasted cookies"
   },
   {
@@ -5072,7 +5096,7 @@
   {
     "term": "Play or pause",
     "context": "Play or pause",
-    "reference": "Modules/Settings/GeneralSettings.qml:290",
+    "reference": "Modules/Settings/GeneralSettings.qml:289",
     "comment": "fixed keyboard shortcut"
   },
   {
@@ -5090,7 +5114,7 @@
   {
     "term": "Playback continues after the window is closed.",
     "context": "Playback continues after the window is closed.",
-    "reference": "Modules/Settings/GeneralSettings.qml:39",
+    "reference": "Modules/Settings/GeneralSettings.qml:38",
     "comment": "general setting description"
   },
   {
@@ -5174,7 +5198,7 @@
   {
     "term": "Playlist",
     "context": "Playlist",
-    "reference": "Common/Phrases.qml:56, Common/Phrases.qml:162, Common/UiConfig.qml:791, Common/UiConfig.qml:878, Modules/SearchPage.qml:208, Modules/Settings/DownloadsSettings.qml:483, Modules/Settings/SaveRuleDialog.qml:110",
+    "reference": "Common/Phrases.qml:56, Common/Phrases.qml:162, Common/UiConfig.qml:791, Common/UiConfig.qml:878, Modules/SearchPage.qml:208, Modules/Settings/DownloadsSettings.qml:482, Modules/Settings/SaveRuleDialog.qml:109",
     "comment": "home shelf source kind | kind of item, in an accessible name | kind of the top search result"
   },
   {
@@ -5228,7 +5252,7 @@
   {
     "term": "Playlist…",
     "context": "Playlist…",
-    "reference": "Modules/Settings/DownloadsSettings.qml:57",
+    "reference": "Modules/Settings/DownloadsSettings.qml:56",
     "comment": "offline rule kind that asks which playlist"
   },
   {
@@ -5246,7 +5270,7 @@
   {
     "term": "Plays may count twice if the server also scrobbles.",
     "context": "Plays may count twice if the server also scrobbles.",
-    "reference": "Modules/Settings/LibraryPage.qml:351",
+    "reference": "Modules/Settings/LibraryPage.qml:353",
     "comment": "scrobbling server library row"
   },
   {
@@ -5282,7 +5306,7 @@
   {
     "term": "Press Enter to add the folder.",
     "context": "Press Enter to add the folder.",
-    "reference": "Modules/Settings/LibraryPage.qml:243",
+    "reference": "Modules/Settings/LibraryPage.qml:245",
     "comment": "library dialog folder field hint"
   },
   {
@@ -5312,7 +5336,7 @@
   {
     "term": "Previous or next track",
     "context": "Previous or next track",
-    "reference": "Modules/Settings/GeneralSettings.qml:298",
+    "reference": "Modules/Settings/GeneralSettings.qml:297",
     "comment": "fixed keyboard shortcut"
   },
   {
@@ -5372,7 +5396,7 @@
   {
     "term": "Quit Dux Music",
     "context": "Quit Dux Music",
-    "reference": "Modules/Settings/GeneralSettings.qml:317",
+    "reference": "Modules/Settings/GeneralSettings.qml:316",
     "comment": "window menu action that stops playback and the player"
   },
   {
@@ -5414,7 +5438,7 @@
   {
     "term": "Ratings in files",
     "context": "Ratings in files",
-    "reference": "Modules/Settings/LibraryPage.qml:265",
+    "reference": "Modules/Settings/LibraryPage.qml:267",
     "comment": "library page section"
   },
   {
@@ -5444,7 +5468,7 @@
   {
     "term": "Recently played and Most played tracks are removed first.",
     "context": "Recently played and Most played tracks are removed first.",
-    "reference": "Modules/Settings/DownloadsSettings.qml:351",
+    "reference": "Modules/Settings/DownloadsSettings.qml:350",
     "comment": "offline storage limit description"
   },
   {
@@ -5480,13 +5504,13 @@
   {
     "term": "Remove",
     "context": "Remove",
-    "reference": "Modules/KeepButton.qml:100, Modules/QueueList.qml:362, Modules/RuleEditor.qml:478, Modules/ServiceSetupCard.qml:89, Modules/Settings/DownloadedTracks.qml:197, Modules/Settings/DownloadsSettings.qml:381, Modules/Settings/DownloadsSettings.qml:535, Modules/Settings/DownloadsSettings.qml:565, Modules/Settings/LibraryPage.qml:28, Modules/Settings/LibraryPage.qml:406, Modules/Setup/LibrariesStep.qml:21, Modules/Setup/LibrariesStep.qml:81, Modules/ShelfEditFrame.qml:172, Widgets/DInstanceRow.qml:242, Widgets/DZoneEditor.qml:74",
+    "reference": "Modules/KeepButton.qml:100, Modules/QueueList.qml:362, Modules/RuleEditor.qml:478, Modules/ServiceSetupCard.qml:89, Modules/Settings/DownloadedTracks.qml:197, Modules/Settings/DownloadsSettings.qml:380, Modules/Settings/DownloadsSettings.qml:534, Modules/Settings/DownloadsSettings.qml:564, Modules/Settings/LibraryPage.qml:27, Modules/Settings/LibraryPage.qml:408, Modules/Setup/LibrariesStep.qml:21, Modules/Setup/LibrariesStep.qml:81, Modules/ShelfEditFrame.qml:172, Widgets/DInstanceRow.qml:242, Widgets/DZoneEditor.qml:74",
     "comment": "button that removes an item | home edit mode: remove a shelf"
   },
   {
     "term": "Remove \"%1\"?",
     "context": "Remove \"%1\"?",
-    "reference": "Modules/Settings/LibraryPage.qml:26, Modules/Setup/LibrariesStep.qml:21",
+    "reference": "Modules/Settings/LibraryPage.qml:25, Modules/Setup/LibrariesStep.qml:21",
     "comment": "remove library confirmation title"
   },
   {
@@ -5498,13 +5522,13 @@
   {
     "term": "Remove all kept tracks",
     "context": "Remove all kept tracks",
-    "reference": "Modules/Settings/DownloadedTracks.qml:191, Modules/Settings/DownloadsSettings.qml:374",
+    "reference": "Modules/Settings/DownloadedTracks.qml:191, Modules/Settings/DownloadsSettings.qml:373",
     "comment": "offline action | offline action for one library"
   },
   {
     "term": "Remove folder",
     "context": "Remove folder",
-    "reference": "Modules/Settings/LibraryDialog.qml:408, Modules/Settings/LibraryPage.qml:211",
+    "reference": "Modules/Settings/LibraryDialog.qml:420, Modules/Settings/LibraryPage.qml:212",
     "comment": "library dialog folder action"
   },
   {
@@ -5546,13 +5570,13 @@
   {
     "term": "Remove key",
     "context": "Remove key",
-    "reference": "Modules/Settings/GeneralSettings.qml:110",
+    "reference": "Modules/Settings/GeneralSettings.qml:109",
     "comment": "artist info API key action"
   },
   {
     "term": "Remove library",
     "context": "Remove library",
-    "reference": "Modules/Settings/LibraryPage.qml:400",
+    "reference": "Modules/Settings/LibraryPage.qml:402",
     "comment": "library page action"
   },
   {
@@ -5576,7 +5600,7 @@
   {
     "term": "Removed %1",
     "context": "Removed %1",
-    "reference": "Modules/RowsMenusEditor.qml:94, Modules/RuleEditor.qml:190, Modules/Settings/DownloadsSettings.qml:135, Modules/Settings/DownloadsSettings.qml:516, Modules/Settings/SurfaceEditor.qml:195",
+    "reference": "Modules/RowsMenusEditor.qml:94, Modules/RuleEditor.qml:190, Modules/Settings/DownloadsSettings.qml:134, Modules/Settings/DownloadsSettings.qml:515, Modules/Settings/SurfaceEditor.qml:195",
     "comment": "toast after removing an element from a now-playing surface, %1 is the element | toast after removing an offline rule, %1 is the rule"
   },
   {
@@ -5600,7 +5624,7 @@
   {
     "term": "Removes the folders and the favorites and ratings of their tracks. No files are deleted.",
     "context": "Removes the folders and the favorites and ratings of their tracks. No files are deleted.",
-    "reference": "Modules/Settings/LibraryPage.qml:27, Modules/Setup/LibrariesStep.qml:20",
+    "reference": "Modules/Settings/LibraryPage.qml:26, Modules/Setup/LibrariesStep.qml:20",
     "comment": "remove local library confirmation"
   },
   {
@@ -5624,7 +5648,7 @@
   {
     "term": "Rename library",
     "context": "Rename library",
-    "reference": "Modules/Settings/LibraryPage.qml:132",
+    "reference": "Modules/Settings/LibraryPage.qml:133",
     "comment": "library page: the rename dialog title"
   },
   {
@@ -5672,19 +5696,19 @@
   {
     "term": "Replace",
     "context": "Replace",
-    "reference": "Modules/Settings/GeneralSettings.qml:421",
+    "reference": "Modules/Settings/GeneralSettings.qml:420",
     "comment": "layout import confirm button"
   },
   {
     "term": "Replace the layout?",
     "context": "Replace the layout?",
-    "reference": "Modules/Settings/GeneralSettings.qml:419",
+    "reference": "Modules/Settings/GeneralSettings.qml:418",
     "comment": "layout import confirmation title"
   },
   {
     "term": "Replaces all customization with the file's layout.",
     "context": "Replaces all customization with the file's layout.",
-    "reference": "Modules/Settings/GeneralSettings.qml:420",
+    "reference": "Modules/Settings/GeneralSettings.qml:419",
     "comment": "layout import confirmation"
   },
   {
@@ -5708,13 +5732,13 @@
   {
     "term": "Report plays to %1",
     "context": "Report plays to %1",
-    "reference": "Modules/Settings/LibraryPage.qml:341",
+    "reference": "Modules/Settings/LibraryPage.qml:343",
     "comment": "library setting, %1 is the server library"
   },
   {
     "term": "Required by some services.",
     "context": "Required by some services.",
-    "reference": "Modules/Settings/GeneralSettings.qml:72",
+    "reference": "Modules/Settings/GeneralSettings.qml:71",
     "comment": "general setting description"
   },
   {
@@ -5768,13 +5792,13 @@
   {
     "term": "Rescan",
     "context": "Rescan",
-    "reference": "Modules/Settings/LibraryPage.qml:374, Modules/Settings/LibraryPage.qml:390",
+    "reference": "Modules/Settings/LibraryPage.qml:376, Modules/Settings/LibraryPage.qml:392",
     "comment": "library row action"
   },
   {
     "term": "Reset",
     "context": "Reset",
-    "reference": "Modules/HomePage.qml:479, Modules/PageEditor.qml:101, Modules/PageEditor.qml:282, Modules/PageHeader.qml:214, Modules/Settings/GeneralSettings.qml:240, Modules/Settings/GeneralSettings.qml:438, Modules/Settings/NowPlayingSettings.qml:162, Modules/Settings/PagesSettings.qml:620, Modules/Settings/PagesSettings.qml:633, Modules/Settings/SurfaceEditor.qml:288, Modules/Settings/SurfaceEditor.qml:309, Widgets/DMenu.qml:459",
+    "reference": "Modules/HomePage.qml:479, Modules/PageEditor.qml:101, Modules/PageEditor.qml:282, Modules/PageHeader.qml:214, Modules/Settings/GeneralSettings.qml:239, Modules/Settings/GeneralSettings.qml:437, Modules/Settings/NowPlayingSettings.qml:162, Modules/Settings/PagesSettings.qml:620, Modules/Settings/PagesSettings.qml:633, Modules/Settings/SurfaceEditor.qml:288, Modules/Settings/SurfaceEditor.qml:309, Widgets/DMenu.qml:459",
     "comment": "button that restores the defaults"
   },
   {
@@ -5792,13 +5816,13 @@
   {
     "term": "Reset all customization",
     "context": "Reset all customization",
-    "reference": "Modules/Settings/GeneralSettings.qml:234",
+    "reference": "Modules/Settings/GeneralSettings.qml:233",
     "comment": "general setting"
   },
   {
     "term": "Reset all customization?",
     "context": "Reset all customization?",
-    "reference": "Modules/Settings/GeneralSettings.qml:436",
+    "reference": "Modules/Settings/GeneralSettings.qml:435",
     "comment": "reset all customization confirmation title"
   },
   {
@@ -5840,7 +5864,7 @@
   {
     "term": "Reset to %1",
     "context": "Reset to %1",
-    "reference": "Modules/Settings/GeneralSettings.qml:281",
+    "reference": "Modules/Settings/GeneralSettings.qml:280",
     "comment": "keyboard shortcut reset button, %1 is the default combination"
   },
   {
@@ -5852,7 +5876,7 @@
   {
     "term": "Resets now playing, pages, rows and menus, home and navigation. Custom pages are kept.",
     "context": "Resets now playing, pages, rows and menus, home and navigation. Custom pages are kept.",
-    "reference": "Modules/Settings/GeneralSettings.qml:437",
+    "reference": "Modules/Settings/GeneralSettings.qml:436",
     "comment": "reset all customization confirmation"
   },
   {
@@ -5930,7 +5954,7 @@
   {
     "term": "Rules and saved files stay.",
     "context": "Rules and saved files stay.",
-    "reference": "Modules/Settings/DownloadedTracks.qml:192, Modules/Settings/DownloadsSettings.qml:376",
+    "reference": "Modules/Settings/DownloadedTracks.qml:192, Modules/Settings/DownloadsSettings.qml:375",
     "comment": "offline clear action description"
   },
   {
@@ -5942,19 +5966,19 @@
   {
     "term": "Save",
     "context": "Save",
-    "reference": "Modules/BrowsePage.qml:213, Modules/MediaMenu.qml:279, Modules/Settings/LibraryPage.qml:132, Modules/Settings/LibraryServerDialog.qml:127, Modules/Settings/OfflineRuleDialog.qml:169, Modules/Settings/PagesSettings.qml:102, Modules/Settings/SaveRuleDialog.qml:109, Modules/TextPromptDialog.qml:11",
+    "reference": "Modules/BrowsePage.qml:213, Modules/MediaMenu.qml:279, Modules/Settings/LibraryPage.qml:133, Modules/Settings/LibraryServerDialog.qml:127, Modules/Settings/OfflineRuleDialog.qml:169, Modules/Settings/PagesSettings.qml:102, Modules/Settings/SaveRuleDialog.qml:108, Modules/TextPromptDialog.qml:11",
     "comment": "dialog confirm button | save rule dialog: which tracks the rule writes"
   },
   {
     "term": "Save automatically",
     "context": "Save automatically",
-    "reference": "Modules/Settings/DownloadsSettings.qml:275, Modules/Settings/SaveRuleDialog.qml:79",
+    "reference": "Modules/Settings/DownloadsSettings.qml:274, Modules/Settings/SaveRuleDialog.qml:78",
     "comment": "downloads settings section: rules that save tracks to folders | save rule dialog title"
   },
   {
     "term": "Save location",
     "context": "Save location",
-    "reference": "Modules/Settings/DownloadsSettings.qml:198",
+    "reference": "Modules/Settings/DownloadsSettings.qml:197",
     "comment": "Save to folder setting: where saved tracks go"
   },
   {
@@ -5978,7 +6002,7 @@
   {
     "term": "Save to folder",
     "context": "Save to folder",
-    "reference": "Modules/Settings/DownloadsSettings.qml:194",
+    "reference": "Modules/Settings/DownloadsSettings.qml:193",
     "comment": "downloads settings section: tracks written as files"
   },
   {
@@ -6026,7 +6050,7 @@
   {
     "term": "Saving paused",
     "context": "Saving paused",
-    "reference": "Modules/SaveActions.qml:53, Modules/Settings/DownloadsSettings.qml:262, Services/SaveService.qml:237",
+    "reference": "Modules/SaveActions.qml:53, Modules/Settings/DownloadsSettings.qml:261, Services/SaveService.qml:237",
     "comment": "state of saving tracks to a folder"
   },
   {
@@ -6038,7 +6062,7 @@
   {
     "term": "Saving tracks",
     "context": "Saving tracks",
-    "reference": "Modules/Settings/DownloadsSettings.qml:262",
+    "reference": "Modules/Settings/DownloadsSettings.qml:261",
     "comment": "state of saving tracks to a folder"
   },
   {
@@ -6062,25 +6086,25 @@
   {
     "term": "Scrobble to Last.fm",
     "context": "Scrobble to Last.fm",
-    "reference": "Modules/Settings/LibraryPage.qml:349, Modules/Settings/ScrobbleSettings.qml:115",
+    "reference": "Modules/Settings/LibraryPage.qml:351, Modules/Settings/ScrobbleSettings.qml:115",
     "comment": "scrobbling setting"
   },
   {
     "term": "Scrobble to ListenBrainz",
     "context": "Scrobble to ListenBrainz",
-    "reference": "Modules/Settings/LibraryPage.qml:349, Modules/Settings/ScrobbleSettings.qml:46",
+    "reference": "Modules/Settings/LibraryPage.qml:351, Modules/Settings/ScrobbleSettings.qml:46",
     "comment": "scrobbling setting"
   },
   {
     "term": "Scrobble to ListenBrainz and Last.fm",
     "context": "Scrobble to ListenBrainz and Last.fm",
-    "reference": "Modules/Settings/LibraryPage.qml:349",
+    "reference": "Modules/Settings/LibraryPage.qml:351",
     "comment": "library setting"
   },
   {
     "term": "Scrobbling",
     "context": "Scrobbling",
-    "reference": "Modules/Settings/LibraryPage.qml:337, Modules/Settings/SettingsTabs.qml:78, Services/CatalogService.qml:199",
+    "reference": "Modules/Settings/LibraryPage.qml:339, Modules/Settings/SettingsTabs.qml:78, Services/CatalogService.qml:199",
     "comment": "scrobbling: feature and settings tab"
   },
   {
@@ -6092,7 +6116,7 @@
   {
     "term": "Search",
     "context": "Search",
-    "reference": "Common/UiConfig.qml:927, Modules/MainWindow.qml:446, Modules/Settings/OfflineItemPicker.qml:54, Modules/Settings/SaveRuleDialog.qml:165",
+    "reference": "Common/UiConfig.qml:927, Modules/MainWindow.qml:446, Modules/Settings/OfflineItemPicker.qml:54, Modules/Settings/SaveRuleDialog.qml:164",
     "comment": "header button | navigation destination | offline rule picker search field"
   },
   {
@@ -6218,7 +6242,7 @@
   {
     "term": "Seek 5 seconds",
     "context": "Seek 5 seconds",
-    "reference": "Modules/Settings/GeneralSettings.qml:294",
+    "reference": "Modules/Settings/GeneralSettings.qml:293",
     "comment": "fixed keyboard shortcut"
   },
   {
@@ -6266,7 +6290,7 @@
   {
     "term": "Sends artist names to %1 for images and biographies.",
     "context": "Sends artist names to %1 for images and biographies.",
-    "reference": "Modules/Settings/GeneralSettings.qml:60",
+    "reference": "Modules/Settings/GeneralSettings.qml:59",
     "comment": "general setting description, %1 lists online services"
   },
   {
@@ -6284,7 +6308,7 @@
   {
     "term": "Server",
     "context": "Server",
-    "reference": "Modules/DetailsDialog.qml:76, Modules/Settings/LibraryKindCards.qml:36, Modules/Settings/LibraryPage.qml:161, Modules/Settings/LibraryServerDialog.qml:54",
+    "reference": "Modules/DetailsDialog.qml:76, Modules/Settings/LibraryKindCards.qml:36, Modules/Settings/LibraryPage.qml:162, Modules/Settings/LibraryServerDialog.qml:54",
     "comment": "add library dialog, kind card for a music server | details field: the server address"
   },
   {
@@ -6320,7 +6344,7 @@
   {
     "term": "Set a floating rule for the app id %1 in the compositor.",
     "context": "Set a floating rule for the app id %1 in the compositor.",
-    "reference": "Modules/Settings/GeneralSettings.qml:186",
+    "reference": "Modules/Settings/GeneralSettings.qml:185",
     "comment": "open floating note for compositors without known rules"
   },
   {
@@ -6338,7 +6362,7 @@
   {
     "term": "Settings",
     "context": "Settings",
-    "reference": "Common/UiConfig.qml:983, Modules/MainWindow.qml:552, Modules/MainWindow.qml:734, Modules/SearchPage.qml:158, Modules/Settings/GeneralSettings.qml:310, Modules/Settings/SettingsView.qml:462, Modules/Settings/SettingsView.qml:558, Modules/Settings/SettingsView.qml:964, Modules/Setup/InterfacePreview.qml:292",
+    "reference": "Common/UiConfig.qml:983, Modules/MainWindow.qml:552, Modules/MainWindow.qml:734, Modules/SearchPage.qml:158, Modules/Settings/GeneralSettings.qml:309, Modules/Settings/SettingsView.qml:462, Modules/Settings/SettingsView.qml:558, Modules/Settings/SettingsView.qml:964, Modules/Setup/InterfacePreview.qml:292",
     "comment": "fixed keyboard shortcut | the settings window"
   },
   {
@@ -6422,13 +6446,13 @@
   {
     "term": "Show tray icon",
     "context": "Show tray icon",
-    "reference": "Modules/Settings/GeneralSettings.qml:45",
+    "reference": "Modules/Settings/GeneralSettings.qml:44",
     "comment": "general setting"
   },
   {
     "term": "Showing %1 of %2 matches",
     "context": "Showing %1 of %2 matches",
-    "reference": "Modules/Settings/OfflineItemPicker.qml:111, Modules/Settings/SaveRuleDialog.qml:209",
+    "reference": "Modules/Settings/OfflineItemPicker.qml:111, Modules/Settings/SaveRuleDialog.qml:208",
     "comment": "offline rule picker overflow"
   },
   {
@@ -6512,13 +6536,13 @@
   {
     "term": "Sign in again",
     "context": "Sign in again",
-    "reference": "Modules/Settings/LibraryPage.qml:142",
+    "reference": "Modules/Settings/LibraryPage.qml:143",
     "comment": "library action that signs in to an expired library"
   },
   {
     "term": "Sign in on the Scrobbling page first.",
     "context": "Sign in on the Scrobbling page first.",
-    "reference": "Modules/Settings/LibraryPage.qml:351",
+    "reference": "Modules/Settings/LibraryPage.qml:353",
     "comment": "why a library's scrobbling setting is unavailable"
   },
   {
@@ -6548,25 +6572,25 @@
   {
     "term": "Signed in as %1",
     "context": "Signed in as %1",
-    "reference": "Common/Phrases.qml:223, Modules/Settings/LibraryPage.qml:140, Modules/Settings/LibraryPage.qml:162, Modules/Settings/ScrobbleSettings.qml:21, Modules/Settings/SessionSignIn.qml:552, Services/SettingsService.qml:259",
+    "reference": "Common/Phrases.qml:223, Modules/Settings/LibraryPage.qml:141, Modules/Settings/LibraryPage.qml:163, Modules/Settings/ScrobbleSettings.qml:21, Modules/Settings/SessionSignIn.qml:558, Services/SettingsService.qml:259",
     "comment": "scrobbling account state, %1 is the user name"
   },
   {
     "term": "Signing in",
     "context": "Signing in",
-    "reference": "Modules/Settings/SessionSignIn.qml:179",
+    "reference": "Modules/Settings/SessionSignIn.qml:182",
     "comment": "a sign-in option while its import runs"
   },
   {
     "term": "Signing in with the password requires an https server address",
     "context": "Signing in with the password requires an https server address",
-    "reference": "Common/Phrases.qml:449",
+    "reference": "Common/Phrases.qml:451",
     "comment": "why a server connection test failed"
   },
   {
     "term": "Signs in with the password because this server doesn't accept token sign-in.",
     "context": "Signs in with the password because this server doesn't accept token sign-in.",
-    "reference": "Common/Phrases.qml:445",
+    "reference": "Common/Phrases.qml:447",
     "comment": "library notice"
   },
   {
@@ -6614,13 +6638,13 @@
   {
     "term": "Size limit",
     "context": "Size limit",
-    "reference": "Modules/Settings/DownloadsSettings.qml:349",
+    "reference": "Modules/Settings/DownloadsSettings.qml:348",
     "comment": "offline storage limit slider"
   },
   {
     "term": "Skip",
     "context": "Skip",
-    "reference": "Modules/Settings/LibraryDialog.qml:549",
+    "reference": "Modules/Settings/LibraryDialog.qml:565",
     "comment": "add pages step, closes without adding pages"
   },
   {
@@ -6632,7 +6656,7 @@
   {
     "term": "Skipped",
     "context": "Skipped",
-    "reference": "Modules/Settings/LibraryPage.qml:299",
+    "reference": "Modules/Settings/LibraryPage.qml:301",
     "comment": "a file left alone when writing ratings"
   },
   {
@@ -6734,7 +6758,7 @@
   {
     "term": "Space used",
     "context": "Space used",
-    "reference": "Modules/Settings/DownloadsSettings.qml:308, Modules/Settings/DownloadsSettings.qml:319",
+    "reference": "Modules/Settings/DownloadsSettings.qml:307, Modules/Settings/DownloadsSettings.qml:318",
     "comment": "offline storage usage row"
   },
   {
@@ -6854,13 +6878,13 @@
   {
     "term": "Stored in the app for offline playback.",
     "context": "Stored in the app for offline playback.",
-    "reference": "Modules/Settings/DownloadsSettings.qml:305",
+    "reference": "Modules/Settings/DownloadsSettings.qml:304",
     "comment": "downloads settings section: what Keep on this device does"
   },
   {
     "term": "Stores ratings and favorites in the tags of the music files.",
     "context": "Stores ratings and favorites in the tags of the music files.",
-    "reference": "Modules/Settings/LibraryPage.qml:269",
+    "reference": "Modules/Settings/LibraryPage.qml:271",
     "comment": "local library setting description"
   },
   {
@@ -6908,13 +6932,13 @@
   {
     "term": "Sync favorites",
     "context": "Sync favorites",
-    "reference": "Modules/Settings/LibraryPage.qml:183",
+    "reference": "Modules/Settings/LibraryPage.qml:184",
     "comment": "library setting"
   },
   {
     "term": "Sync now",
     "context": "Sync now",
-    "reference": "Modules/Settings/LibraryPage.qml:374, Modules/Settings/LibraryPage.qml:390",
+    "reference": "Modules/Settings/LibraryPage.qml:376, Modules/Settings/LibraryPage.qml:392",
     "comment": "library row action"
   },
   {
@@ -7022,13 +7046,13 @@
   {
     "term": "That address isn't a server of this type",
     "context": "That address isn't a server of this type",
-    "reference": "Common/Phrases.qml:459",
+    "reference": "Common/Phrases.qml:461",
     "comment": "why a server address check failed"
   },
   {
     "term": "That isn't an http(s) server address",
     "context": "That isn't an http(s) server address",
-    "reference": "Common/Phrases.qml:453",
+    "reference": "Common/Phrases.qml:455",
     "comment": "why a server connection test failed"
   },
   {
@@ -7076,13 +7100,13 @@
   {
     "term": "The connection isn't encrypted. Sign-in tokens and playback can be read on the network. Use an https address.",
     "context": "The connection isn't encrypted. Sign-in tokens and playback can be read on the network. Use an https address.",
-    "reference": "Common/Phrases.qml:443",
+    "reference": "Common/Phrases.qml:445",
     "comment": "library notice"
   },
   {
     "term": "The current track is written when the next one starts",
     "context": "The current track is written when the next one starts",
-    "reference": "Modules/Settings/LibraryPage.qml:289",
+    "reference": "Modules/Settings/LibraryPage.qml:291",
     "comment": "why writing ratings to files waits"
   },
   {
@@ -7136,7 +7160,7 @@
   {
     "term": "The player didn't answer in time",
     "context": "The player didn't answer in time",
-    "reference": "Common/Phrases.qml:465",
+    "reference": "Common/Phrases.qml:467",
     "comment": "why a request to the player daemon failed"
   },
   {
@@ -7148,13 +7172,13 @@
   {
     "term": "The server and its saved password are removed from Dux Music. Nothing is deleted on the server.",
     "context": "The server and its saved password are removed from Dux Music. Nothing is deleted on the server.",
-    "reference": "Modules/Settings/LibraryPage.qml:27, Modules/Setup/LibrariesStep.qml:20",
+    "reference": "Modules/Settings/LibraryPage.qml:26, Modules/Setup/LibrariesStep.qml:20",
     "comment": "remove server library confirmation"
   },
   {
     "term": "The server redirected to another address. Use that address instead.",
     "context": "The server redirected to another address. Use that address instead.",
-    "reference": "Common/Phrases.qml:457",
+    "reference": "Common/Phrases.qml:459",
     "comment": "why a server connection test failed"
   },
   {
@@ -7166,7 +7190,7 @@
   {
     "term": "The server's certificate isn't trusted",
     "context": "The server's certificate isn't trusted",
-    "reference": "Common/Phrases.qml:451",
+    "reference": "Common/Phrases.qml:453",
     "comment": "why a server connection test failed"
   },
   {
@@ -7238,7 +7262,7 @@
   {
     "term": "This rule already exists.",
     "context": "This rule already exists.",
-    "reference": "Modules/Settings/OfflineRuleDialog.qml:31, Modules/Settings/SaveRuleDialog.qml:42",
+    "reference": "Modules/Settings/OfflineRuleDialog.qml:31, Modules/Settings/SaveRuleDialog.qml:41",
     "comment": "offline rule dialog, why save is disabled | save rule dialog, why add is disabled"
   },
   {
@@ -7406,7 +7430,7 @@
   {
     "term": "Try again",
     "context": "Try again",
-    "reference": "Modules/ArtistReleasesPage.qml:157, Modules/ArtistSongsPage.qml:229, Modules/CatalogSearchPage.qml:144, Modules/ExplorePage.qml:124, Modules/PlaylistPage.qml:186, Modules/ServiceShelfPage.qml:167, Modules/ServiceShelfPage.qml:202, Modules/Settings/LibraryDialog.qml:582, Modules/Settings/LibraryDialog.qml:585, Modules/Settings/LibraryPage.qml:382, Modules/Settings/ServerSignIn.qml:340",
+    "reference": "Modules/ArtistReleasesPage.qml:157, Modules/ArtistSongsPage.qml:229, Modules/CatalogSearchPage.qml:144, Modules/ExplorePage.qml:124, Modules/PlaylistPage.qml:186, Modules/ServiceShelfPage.qml:167, Modules/ServiceShelfPage.qml:202, Modules/Settings/LibraryDialog.qml:598, Modules/Settings/LibraryDialog.qml:601, Modules/Settings/LibraryPage.qml:384, Modules/Settings/ServerSignIn.qml:340",
     "comment": "library action that checks an unavailable library again"
   },
   {
@@ -7424,7 +7448,7 @@
   {
     "term": "Turn on Always the same folder first.",
     "context": "Turn on Always the same folder first.",
-    "reference": "Modules/Settings/DownloadsSettings.qml:215",
+    "reference": "Modules/Settings/DownloadsSettings.qml:214",
     "comment": "why the Folder setting is disabled"
   },
   {
@@ -7436,7 +7460,7 @@
   {
     "term": "Turn on an account on the Scrobbling page first.",
     "context": "Turn on an account on the Scrobbling page first.",
-    "reference": "Modules/Settings/LibraryPage.qml:351",
+    "reference": "Modules/Settings/LibraryPage.qml:353",
     "comment": "why a library's scrobbling setting is unavailable"
   },
   {
@@ -7448,7 +7472,7 @@
   {
     "term": "Turned off in settings",
     "context": "Turned off in settings",
-    "reference": "Modules/Settings/DownloadsSettings.qml:440",
+    "reference": "Modules/Settings/DownloadsSettings.qml:439",
     "comment": "library card status"
   },
   {
@@ -7460,7 +7484,7 @@
   {
     "term": "Type",
     "context": "Type",
-    "reference": "Modules/NewPageDialog.qml:45, Modules/Settings/LibraryDialog.qml:451, Modules/ShelfEditFrame.qml:146",
+    "reference": "Modules/NewPageDialog.qml:45, Modules/Settings/LibraryDialog.qml:463, Modules/ShelfEditFrame.qml:146",
     "comment": "add server dialog: the kind of server | custom page dialog: what the page lists | home edit mode: change what a shelf shows"
   },
   {
@@ -7478,7 +7502,7 @@
   {
     "term": "Unhide",
     "context": "Unhide",
-    "reference": "Modules/Settings/LibraryPage.qml:326",
+    "reference": "Modules/Settings/LibraryPage.qml:328",
     "comment": "button that shows a hidden song again"
   },
   {
@@ -7550,13 +7574,13 @@
   {
     "term": "Uses the folder name",
     "context": "Uses the folder name",
-    "reference": "Modules/Settings/LibraryDialog.qml:427",
+    "reference": "Modules/Settings/LibraryDialog.qml:439",
     "comment": "library dialog name placeholder for a local library"
   },
   {
     "term": "Uses the server address",
     "context": "Uses the server address",
-    "reference": "Modules/Settings/LibraryDialog.qml:427",
+    "reference": "Modules/Settings/LibraryDialog.qml:439",
     "comment": "library dialog name placeholder for a server"
   },
   {
@@ -7664,7 +7688,7 @@
   {
     "term": "Whole library",
     "context": "Whole library",
-    "reference": "Modules/Settings/DownloadsSettings.qml:481, Modules/Settings/SaveRuleDialog.qml:110",
+    "reference": "Modules/Settings/DownloadsSettings.qml:480, Modules/Settings/SaveRuleDialog.qml:109",
     "comment": "save rule: every saved track of a library"
   },
   {
@@ -7682,13 +7706,13 @@
   {
     "term": "Windows",
     "context": "Windows",
-    "reference": "Modules/Settings/GeneralSettings.qml:119",
+    "reference": "Modules/Settings/GeneralSettings.qml:118",
     "comment": "general settings section label"
   },
   {
     "term": "Without account",
     "context": "Without account",
-    "reference": "Common/Phrases.qml:222, Modules/Settings/LibraryPage.qml:140, Modules/Settings/SessionSignIn.qml:479",
+    "reference": "Common/Phrases.qml:222, Modules/Settings/LibraryPage.qml:141, Modules/Settings/SessionSignIn.qml:485",
     "comment": "sign-in option that adds the library without signing in | state of an online library that isn't signed in"
   },
   {
@@ -7700,19 +7724,19 @@
   {
     "term": "Write ratings and favorites to files",
     "context": "Write ratings and favorites to files",
-    "reference": "Modules/Settings/LibraryPage.qml:268",
+    "reference": "Modules/Settings/LibraryPage.qml:270",
     "comment": "local library setting"
   },
   {
     "term": "Writing…",
     "context": "Writing…",
-    "reference": "Modules/Settings/LibraryPage.qml:280",
+    "reference": "Modules/Settings/LibraryPage.qml:282",
     "comment": "writing ratings to files, before the file count is known"
   },
   {
     "term": "Writing… %1 of %2",
     "context": "Writing… %1 of %2",
-    "reference": "Modules/Settings/LibraryPage.qml:282",
+    "reference": "Modules/Settings/LibraryPage.qml:284",
     "comment": "progress of writing ratings to files"
   },
   {
@@ -7748,7 +7772,7 @@
   {
     "term": "YouTube Music file format",
     "context": "YouTube Music file format",
-    "reference": "Modules/Settings/DownloadsSettings.qml:248",
+    "reference": "Modules/Settings/DownloadsSettings.qml:247",
     "comment": "Save to folder setting: the codec of saved YouTube Music files"
   },
   {
@@ -7832,7 +7856,7 @@
   {
     "term": "~/Music",
     "context": "~/Music",
-    "reference": "Modules/Settings/LibraryDialog.qml:327, Modules/Settings/LibraryPage.qml:244, Modules/Settings/SaveRuleDialog.qml:220",
+    "reference": "Modules/Settings/LibraryDialog.qml:334, Modules/Settings/LibraryPage.qml:246, Modules/Settings/SaveRuleDialog.qml:221",
     "comment": "example folder path in the library dialog"
   },
   {

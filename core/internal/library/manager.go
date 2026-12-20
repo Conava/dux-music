@@ -233,6 +233,8 @@ type Manager struct {
 	metered atomic.Bool
 	// readSession takes a refused sign-in again from its browser; nil without one.
 	readSession atomic.Pointer[SessionReader]
+	// hostPaths resolves sandboxed folder paths; nil outside a sandbox.
+	hostPaths atomic.Pointer[HostPaths]
 
 	mu       sync.RWMutex
 	sources  map[string]source.Source
@@ -674,7 +676,7 @@ func (m *Manager) AddWithID(ctx context.Context, id, kind, name string, config m
 	if config["auth"] == authQuickConnect && secrets["token"] == "" {
 		return source.Library{}, errNoQuickConnectSession
 	}
-	if err := m.checkConflicts(ctx, id, nil, config); err != nil {
+	if err := m.checkConflicts(ctx, id, name, nil, config); err != nil {
 		return source.Library{}, err
 	}
 	for k, v := range secrets {
@@ -745,27 +747,50 @@ func (m *Manager) checkSingleLibrary(ctx context.Context, kind string) error {
 	return nil
 }
 
+// HostPaths maps each path to the host path it stands for, or to itself.
+// In a Flatpak every picked folder is its own document portal path, so a
+// folder and its subfolder share no prefix until resolved.
+type HostPaths func(ctx context.Context, paths []string) map[string]string
+
+// SetHostPaths sets how folder paths are resolved before they are compared.
+func (m *Manager) SetHostPaths(f HostPaths) { m.hostPaths.Store(&f) }
+
 // checkConflicts refuses a library config whose new folders don't exist or
 // lie in another library's folder, or whose server account another library
 // already has. before is the config being edited, nil for a new library;
-// what it already had isn't checked again.
-func (m *Manager) checkConflicts(ctx context.Context, id string, before, config map[string]any) error {
+// what it already had isn't checked again. name is the library's own name.
+func (m *Manager) checkConflicts(ctx context.Context, id, name string, before, config map[string]any) error {
 	libs, err := m.store.Libraries(ctx)
 	if err != nil {
 		return err
 	}
 	libs = slices.DeleteFunc(libs, func(l source.Library) bool { return l.ID == id })
-	had := source.ConfigFolders(before)
-	for _, folder := range source.ConfigFolders(config) {
+	had, folders := source.ConfigFolders(before), source.ConfigFolders(config)
+	var added []string
+	for _, folder := range folders {
 		if slices.Contains(had, folder) {
 			continue
 		}
 		if st, err := os.Stat(folder); err != nil || !st.IsDir() {
 			return Detailed{Reason{CodeFolderNotFound, "Folder not found: " + folder}, folder}
 		}
+		added = append(added, folder)
+	}
+	host := m.resolveFolders(ctx, libs, added, folders)
+	for _, folder := range added {
+		for _, other := range folders {
+			// Nested plain folders in one library are allowed; nested portal
+			// folders are two documents over the same files.
+			if other == folder || (host(folder) == folder && host(other) == other) {
+				continue
+			}
+			if source.InFolder(host(folder), host(other)) || source.InFolder(host(other), host(folder)) {
+				return Detailed{Reason{CodeFolderInLibrary, "Already in " + name}, name}
+			}
+		}
 		for _, lib := range libs {
 			for _, root := range source.ConfigFolders(lib.Config) {
-				if source.InFolder(folder, root) {
+				if source.InFolder(host(folder), host(root)) {
 					return Detailed{Reason{CodeFolderInLibrary, "Already in " + lib.Name}, lib.Name}
 				}
 			}
@@ -784,6 +809,26 @@ func (m *Manager) checkConflicts(ctx context.Context, id string, before, config 
 		}
 	}
 	return nil
+}
+
+// resolveFolders looks up the host paths of added, own and every library's
+// folders in one call; without a resolver each path stands for itself.
+func (m *Manager) resolveFolders(ctx context.Context, libs []source.Library, added, own []string) func(string) string {
+	f := m.hostPaths.Load()
+	if f == nil || len(added) == 0 {
+		return func(p string) string { return p }
+	}
+	paths := slices.Concat(added, own)
+	for _, lib := range libs {
+		paths = append(paths, source.ConfigFolders(lib.Config)...)
+	}
+	hosts := (*f)(ctx, paths)
+	return func(p string) string {
+		if h, ok := hosts[p]; ok && filepath.IsAbs(h) {
+			return filepath.Clean(h)
+		}
+		return p
+	}
 }
 
 // serverAccount is a config's server, as ServerKey, and user name.
@@ -1673,7 +1718,7 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 		}
 		lib.Config[k] = v
 	}
-	if err := m.checkConflicts(ctx, id, before, lib.Config); err != nil {
+	if err := m.checkConflicts(ctx, id, lib.Name, before, lib.Config); err != nil {
 		return lib, err
 	}
 	// The stored password must not follow the library to another server. One

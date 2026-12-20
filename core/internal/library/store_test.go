@@ -399,3 +399,34 @@ func TestTracksByGenreMatchesEachGenreFolded(t *testing.T) {
 		assert.ElementsMatch(t, tt.want, ids, tt.genre)
 	}
 }
+
+// A polled folder compares its files against its own tracks only, without
+// those of a folder that merely shares its name prefix or another library.
+func TestFileStampsUnderCoverOneFolder(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	require.NoError(t, err)
+	defer s.Close()
+	for _, id := range []string{"l", "m"} {
+		require.NoError(t, s.AddLibrary(ctx, source.Library{ID: id, Kind: "local", Name: id, Enabled: true}))
+	}
+	put := func(lib string, paths ...string) {
+		b, err := s.Begin(ctx, lib, 1)
+		require.NoError(t, err)
+		for i, p := range paths {
+			tr := IndexedTrack{Path: p, Size: int64(10 + i), MTime: int64(100 + i)}
+			tr.Library, tr.ID, tr.AlbumID, tr.ArtistID = lib, p, "al", "ar"
+			require.NoError(t, b.PutTrack(ctx, tr, ""))
+		}
+		_, err = b.Finish(ctx)
+		require.NoError(t, err)
+	}
+	put("l", "/m/a.flac", "/m/sub/b.flac", "/m2/c.flac", "/m")
+	put("m", "/m/d.flac")
+	_, err = s.MarkMissing(ctx, "l", "/m/sub")
+	require.NoError(t, err)
+
+	got, err := s.FileStampsUnder(ctx, "l", "/m")
+	require.NoError(t, err)
+	assert.Equal(t, map[string][2]int64{"/m": {13, 103}, "/m/a.flac": {10, 100}, "/m/sub/b.flac": {-1, 101}}, got)
+}

@@ -386,11 +386,11 @@ Singleton {
             return I18n.tr("Couldn't open the library", "library error");
         case "folderMissing":
             if (detail)
-                return I18n.tr("Folder not found: %1. It was removed or its drive isn't mounted.", "library error, %1 is the folder").arg(detail);
+                return I18n.tr("Folder not found: %1. It was removed or its drive isn't mounted.", "library error, %1 is the folder").arg(FilesService.label(detail));
             break;
         case "folderNotFound":
             if (detail)
-                return I18n.tr("Folder not found: %1", "why a library can't be added, %1 is the folder").arg(detail);
+                return I18n.tr("Folder not found: %1", "why a library can't be added, %1 is the folder").arg(FilesService.label(detail));
             break;
         case "folderInLibrary":
             if (detail)
@@ -439,6 +439,8 @@ Singleton {
             return I18n.tr("Changes on disk show only after a rescan", "library notice");
         case "tooManyFolders":
             return I18n.tr("Too many folders to watch (fs.inotify.max_user_watches); some changes show only after a rescan", "library notice");
+        case "folderPolled":
+            return I18n.tr("Checked for changes every 10 minutes.", "library notice for folders shared from outside the Flatpak sandbox");
         case "plainHttp":
             return I18n.tr("The connection isn't encrypted. Sign-in tokens and playback can be read on the network. Use an https address.", "library notice");
         case "passwordSignIn":

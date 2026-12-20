@@ -6,7 +6,6 @@ import qs.Services
 import qs.Modules
 import qs.DCommon.Widgets
 import qs.Widgets
-import qs.DCommon.FileBrowser
 import Quickshell
 
 // Adds a library in steps that replace the content: a kind card, then folders (all of them make one library), one account on an (Open)Subsonic or
@@ -29,6 +28,9 @@ WindowDialog {
     property string musicCandidate: ""
     readonly property bool listed: CatalogService.librariesLoaded
     onListedChanged: trySeed()
+    // in the sandbox a library folder can be a document portal path, compared by its host path once known
+    readonly property bool foldersKnown: CatalogService.libraries.every(lib => (lib.folders ?? []).every(folder => FilesService.labelKnown(folder)))
+    onFoldersKnownChanged: trySeed()
     // why the daemon refused the library, shown until the next edit
     property string refusal: ""
     // false inside the first-run setup: a session sign-in applies the offer's defaults and closes
@@ -50,7 +52,7 @@ WindowDialog {
             return false;
         switch (step) {
         case "folder":
-            return folders.length > 0 || folderField.text.trim() !== "";
+            return folders.length > 0 || !FilesService.sandboxed && folderField.text.trim() !== "";
         case "server":
             return signIn.valid && signIn.testState !== "testing" && !signIn.checking;
         case "login":
@@ -98,7 +100,10 @@ WindowDialog {
             folders = [];
             subfolders = true;
             folderField.text = "";
-            folderField.forceActiveFocus();
+            if (FilesService.sandboxed)
+                addFolderButton.forceActiveFocus();
+            else
+                folderField.forceActiveFocus();
             seedMusicFolder();
             return;
         case "server":
@@ -127,15 +132,23 @@ WindowDialog {
     }
 
     function trySeed() {
-        if (!seedable || musicCandidate === "" || !listed || inLibrary(musicCandidate))
+        if (!seedable || musicCandidate === "" || !listed || !foldersKnown || inLibrary(musicCandidate))
             return;
         seedable = false;
-        folderField.text = musicCandidate;
+        // the sandbox has no path field; the music folder is shared with it, so it goes straight to the list
+        if (FilesService.sandboxed && folders.length === 0)
+            folders = [musicCandidate];
+        else if (!FilesService.sandboxed)
+            folderField.text = musicCandidate;
     }
 
     // inside a library's folder, or holding one
-    function inLibrary(path) {
-        return CatalogService.libraries.some(lib => (lib.folders ?? []).some(folder => path === folder || path.startsWith(folder + "/") || folder.startsWith(path + "/")));
+    function inLibrary(typed) {
+        const path = FilesService.label(typed);
+        return CatalogService.libraries.some(lib => (lib.folders ?? []).some(known => {
+                const folder = FilesService.label(known);
+                return path === folder || path.startsWith(folder + "/") || folder.startsWith(path + "/");
+            }));
     }
 
     function back() {
@@ -180,7 +193,7 @@ WindowDialog {
             return;
         switch (step) {
         case "folder":
-            if (folderField.text.trim() !== "")
+            if (!FilesService.sandboxed && folderField.text.trim() !== "")
                 addFolder(folderField.text);
             commit();
             return;
@@ -298,10 +311,11 @@ WindowDialog {
         onChosen: choice => root.choose(choice, choice.kind)
     }
 
+    // the sandbox sees only folders picked in the portal's dialog, so it has no path field
     Item {
         width: parent.width
         height: folderField.height
-        visible: root.step === "folder"
+        visible: root.step === "folder" && !FilesService.sandboxed
 
         DButton {
             id: browseFolder
@@ -337,13 +351,18 @@ WindowDialog {
     }
 
     DButton {
+        id: addFolderButton
         visible: root.step === "folder"
-        text: I18n.tr("Add this folder", "library dialog button that adds the typed folder to the list")
+        text: FilesService.sandboxed ? I18n.tr("Add folder", "library dialog folder action") : I18n.tr("Add this folder", "library dialog button that adds the typed folder to the list")
         iconName: "add"
-        enabled: folderField.text.trim() !== ""
+        enabled: FilesService.sandboxed || folderField.text.trim() !== ""
         backgroundColor: Theme.secondaryContainer
         textColor: Theme.onSecondaryContainer
         onClicked: {
+            if (FilesService.sandboxed) {
+                folderPicker.open();
+                return;
+            }
             root.addFolder(folderField.text);
             folderField.forceActiveFocus();
         }
@@ -391,7 +410,7 @@ WindowDialog {
                         anchors.right: removeFolder.left
                         anchors.rightMargin: Theme.spacingS
                         anchors.verticalCenter: parent.verticalCenter
-                        text: folderRow.modelData
+                        text: FilesService.label(folderRow.modelData)
                         font.pixelSize: Theme.fontSizeMedium
                         color: folderRow.contentColor
                         elide: Text.ElideMiddle
@@ -524,13 +543,17 @@ WindowDialog {
         wrapMode: Text.WordWrap
     }
 
-    FileBrowserModal {
+    PathPicker {
         id: folderPicker
         parentModal: root.QsWindow.window
         browserTitle: I18n.tr("Choose folder", "library dialog folder action")
         bucket: "library"
         folderMode: true
         onFileSelected: path => {
+            if (FilesService.sandboxed) {
+                root.addFolder(path);
+                return;
+            }
             folderField.text = path;
             folderField.forceActiveFocus();
         }

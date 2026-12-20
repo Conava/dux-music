@@ -23,6 +23,7 @@ import (
 	"github.com/godbus/dbus/v5/prop"
 
 	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/sandbox"
 )
 
 const (
@@ -63,6 +64,9 @@ type Tray struct {
 	cfg   Config
 	ctx   context.Context
 	name  string
+	// sandboxed items go by the connection's unique name: a Flatpak may not
+	// own the usual org.kde.StatusNotifierItem-<pid>-1.
+	sandboxed bool
 
 	mu      sync.Mutex
 	on      bool
@@ -88,6 +92,9 @@ type toolTip struct {
 func Start(ctx context.Context, conn *dbus.Conn, cfg Config) (*Tray, error) {
 	t := &Tray{conn: conn, cfg: cfg, ctx: ctx,
 		name: fmt.Sprintf("org.kde.StatusNotifierItem-%d-1", os.Getpid())}
+	if sandbox.InFlatpak() && len(conn.Names()) > 0 {
+		t.name, t.sandboxed = conn.Names()[0], true
+	}
 	// A host prefers IconName, so name the icon only when the theme has it.
 	name := ""
 	if themeHasIcon() {
@@ -162,7 +169,8 @@ func (t *Tray) watch(ch chan *dbus.Signal) {
 }
 
 // SetEnabled shows or removes the icon. Releasing the name is what makes
-// the watcher drop the item.
+// the watcher drop the item. A sandboxed item can't release its unique name,
+// so it turns Passive instead, which hosts hide.
 func (t *Tray) SetEnabled(on bool) {
 	t.mu.Lock()
 	if on == t.on {
@@ -172,20 +180,37 @@ func (t *Tray) SetEnabled(on bool) {
 	if !on {
 		t.on = false
 		t.mu.Unlock()
+		if t.sandboxed {
+			t.setStatus("Passive")
+			return
+		}
 		if _, err := t.conn.ReleaseName(t.name); err != nil {
 			log.Debugf("tray: release name: %v", err)
 		}
 		return
 	}
-	reply, err := t.conn.RequestName(t.name, dbus.NameFlagDoNotQueue)
-	if err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
-		t.mu.Unlock()
-		log.Warnf("tray: can't own %s: %v", t.name, err)
-		return
+	if !t.sandboxed {
+		reply, err := t.conn.RequestName(t.name, dbus.NameFlagDoNotQueue)
+		if err != nil || reply != dbus.RequestNameReplyPrimaryOwner {
+			t.mu.Unlock()
+			log.Warnf("tray: can't own %s: %v", t.name, err)
+			return
+		}
 	}
 	t.on = true
 	t.mu.Unlock()
+	if t.sandboxed {
+		t.setStatus("Active")
+	}
 	t.register()
+}
+
+func (t *Tray) setStatus(status string) {
+	if v, err := t.props.Get(ifaceItem, "Status"); err == nil && v.Value() == status {
+		return
+	}
+	t.props.SetMust(ifaceItem, "Status", status)
+	t.emit(itemPath, ifaceItem+".NewStatus", status)
 }
 
 // register tells the watcher about the item. No watcher means no tray
