@@ -73,8 +73,6 @@
         pkgs: qtPkgs:
         pkgs.lib.concatStringsSep ":" (map (o: "${o}/${pkgs.qt6.qtbase.qtPluginPrefix}") qtPkgs);
 
-      # QtQuick, Controls and the labs models come from qtdeclarative; qtsvg draws the
-      # icons, qtimageformats decodes webp covers, qtwayland provides the Wayland platform plugin.
       qmlPkgs =
         pkgs: with pkgs.kdePackages; [
           qtdeclarative
@@ -83,8 +81,6 @@
           qtwayland
         ];
 
-      # Allows downstream modules to provide their own 'pkgs' (with overlays)
-      # instead of being forced to use the flake's locked nixpkgs.
       mkDuxMusic =
         pkgs:
         let
@@ -95,7 +91,6 @@
               (builtins.substring 4 2 longDate)
               (builtins.substring 6 2 longDate)
             ];
-          # Bump with each release tag; a flake source has no git history to describe.
           baseVersion = "0.1.0-beta1";
           version =
             let
@@ -106,10 +101,7 @@
         in
         pkgs.lib.makeOverridable (
           {
-            extraQtPackages ? [ ],
             duxQtRuntime ? duxQtRuntimeFor pkgs,
-            # Programs dmusic starts when it finds them. They go on PATH last,
-            # so the ones a user has installed take precedence.
             withMpv ? true,
             withFfmpeg ? true,
             withYtDlp ? true,
@@ -118,7 +110,7 @@
           }:
           (pkgs.buildGoModule.override { go = goForPkgs pkgs; }) (
             let
-              qtPackages = (qmlPkgs pkgs) ++ extraQtPackages;
+              qtPackages = qmlPkgs pkgs;
               runtimePrograms =
                 pkgs.lib.optional withMpv pkgs.mpv
                 ++ pkgs.lib.optional withFfmpeg pkgs.ffmpeg-headless
@@ -135,6 +127,7 @@
               pname = "dux-music";
               src = ./.;
               modRoot = "core";
+              # TODO: add CI for vendorHash, or it'll break once it changes
               vendorHash = "sha256-8Jv5LadTb527mIB9z+C0N3SpVD1wVWB5uiu+UgbQSbM=";
 
               subPackages = [ "cmd/dmusic" ];
@@ -144,21 +137,8 @@
                 "withqtruntime"
               ];
 
-              # Mirror `make -C core sync-shell`. The flake src excludes submodule
-              # content, so the DCommon symlink is replaced with the pinned input.
-              # The two links stand in for the submodules the license script reads.
               postPatch = ''
-                rm -rf core/internal/shellembed/dist
-                cp -r quickshell core/internal/shellembed/dist
-                rm -f core/internal/shellembed/dist/DCommon
-                cp -r ${dux-qml-common}/DCommon core/internal/shellembed/dist/DCommon
-                chmod -R u+w core/internal/shellembed/dist/DCommon
-                rm -rf core/internal/shellembed/dist/scripts \
-                  core/internal/shellembed/dist/tests \
-                  core/internal/shellembed/dist/.claude
-                rm -f core/internal/shellembed/dist/.qmlls.ini
-
-                rm -rf dux-qml-common dux-qt-runtime
+                rm -r dux-qml-common dux-qt-runtime
                 ln -s ${dux-qml-common} dux-qml-common
                 ln -s ${dux-qt-runtime} dux-qt-runtime
               '';
@@ -168,6 +148,8 @@
               preConfigure = ''
                 install -Dm644 ${duxQtRuntime}/lib/libdux-qt-runtime.so.0 core/internal/qtruntimeembed/lib/libdux-qt-runtime.so.0
                 sha256sum core/internal/qtruntimeembed/lib/libdux-qt-runtime.so.0 | cut -c1-16 > core/internal/qtruntimeembed/lib/.dankrev
+
+                make -C core sync-shell
               '';
 
               ldflags = [
@@ -183,7 +165,6 @@
                 makeWrapper
               ];
 
-              # The script reads the repository layout and the vendored modules.
               postBuild = ''
                 QTRUNTIME=1 bash $NIX_BUILD_TOP/$sourceRoot/scripts/third-party-licenses.sh > $NIX_BUILD_TOP/THIRD_PARTY_LICENSES
               '';
@@ -205,7 +186,6 @@
                   --fish <($out/bin/dmusic completion fish) \
                   --zsh <($out/bin/dmusic completion zsh)
 
-                # suffix, not prefix: a player or yt-dlp the user installed wins over ours
                 wrapProgram $out/bin/dmusic \
                   --prefix NIXPKGS_QT6_QML_IMPORT_PATH : "${mkQmlImportPath pkgs qtPackages}" \
                   --prefix QT_PLUGIN_PATH : "${mkQtPluginPath pkgs qtPackages}" \
@@ -239,16 +219,6 @@
       overlays.default = final: _prev: {
         dux-music = mkDuxMusic final;
       };
-
-      lib = { inherit mkDuxMusic buildDuxPkgs; };
-
-      homeModules.dux-music = mkModuleWithDuxPkgs ./distro/nix/home.nix;
-
-      homeModules.default = self.homeModules.dux-music;
-
-      nixosModules.dux-music = mkModuleWithDuxPkgs ./distro/nix/nixos.nix;
-
-      nixosModules.default = self.nixosModules.dux-music;
 
       devShells = forEachLinuxSystem (
         system: pkgs:
@@ -284,12 +254,5 @@
       );
 
       formatter = forEachLinuxSystem (system: pkgs: pkgs.nixfmt-tree);
-
-      nixosTests = forEachLinuxSystem (
-        system: pkgs:
-        import ./distro/nix/tests {
-          inherit self pkgs;
-        }
-      );
     };
 }

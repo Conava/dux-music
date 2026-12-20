@@ -90,17 +90,16 @@ For NixOS, add the flake as an input:
 }
 ```
 
-Then import its module and enable it in the configuration:
+Then add the package in your configuration:
 
 ```nix
-{ inputs, ... }:
+{ inputs, pkgs, ... }:
 {
-  imports = [ inputs.dux-music.nixosModules.default ];
-  programs.dux-music.enable = true;
+  environment.systemPackages = [
+    inputs.dux-music.packages.${pkgs.stdenv.hostPlatform.system}.default
+  ];
 }
 ```
-
-In a home-manager configuration, import `inputs.dux-music.homeModules.default` instead.
 
 The flake's `nixConfig` offers the duxlabs binary cache, which skips building dux-qt-runtime. The package embeds it and includes mpv, ffmpeg, yt-dlp, Deno and the PipeWire tools. `dux-music.override { withMpv = false; }` drops one, and `withFfmpeg`, `withYtDlp`, `withDeno` and `withPipewireTools` do the same for the others.
 
