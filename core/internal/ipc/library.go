@@ -250,6 +250,9 @@ func applySession(deps Deps, ticket, kind string, config map[string]any, secrets
 	if err != nil {
 		return spec, err
 	}
+	if s.unchosen {
+		return spec, library.Reason{Code: codeAccountNeeded, Message: "Choose an account first"}
+	}
 	for k, v := range sessionConfig(spec, s, withURL) {
 		config[k] = v
 	}

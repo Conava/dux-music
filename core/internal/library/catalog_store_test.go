@@ -191,7 +191,7 @@ func TestClearCatalog(t *testing.T) {
 	require.NoError(t, s.SetCatalogSynced(ctx, "srv", "stamp"))
 	require.True(t, s.Synced(ctx, "srv"))
 
-	require.NoError(t, s.ClearCatalog(ctx, "srv"))
+	require.NoError(t, s.ClearCatalog(ctx, "srv", false))
 	assert.False(t, s.Synced(ctx, "srv"))
 	stamp, last, err := s.CatalogState(ctx, "srv")
 	require.NoError(t, err)
@@ -203,6 +203,36 @@ func TestClearCatalog(t *testing.T) {
 	var marks int
 	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT count(*) FROM marks").Scan(&marks))
 	assert.Zero(t, marks, "another account's hearts must not come back with the same ids")
+}
+
+// With Sync favorites off, the hearts never reached the old account: a new
+// one keeps them and the rows they list with, and nothing else.
+func TestClearCatalogKeepsHearts(t *testing.T) {
+	ctx := context.Background()
+	s := serverStore(t)
+	put(t, s, 1, []source.Artist{{ID: "ar", Name: "Artist"}, {ID: "other", Name: "Other"}},
+		[]source.Album{{ID: "al", Name: "Album", ArtistID: "ar"}, {ID: "gone", Name: "Gone", ArtistID: "other"}},
+		[]source.Track{{ID: "t", Title: "Song", AlbumID: "al", ArtistID: "ar"}, {ID: "u", Title: "Other", AlbumID: "gone", ArtistID: "other"}})
+	on, rating := true, 3
+	require.NoError(t, s.SetMark(ctx, "srv", source.ItemTrack, "t", &on, nil))
+	require.NoError(t, s.SetMark(ctx, "srv", source.ItemTrack, "u", nil, &rating))
+	require.NoError(t, s.SetCatalogSynced(ctx, "srv", "stamp"))
+
+	require.NoError(t, s.ClearCatalog(ctx, "srv", true))
+	assert.False(t, s.Synced(ctx, "srv"))
+	fav, err := s.Favorites(ctx, "srv")
+	require.NoError(t, err)
+	require.Len(t, fav.Tracks, 1)
+	assert.Equal(t, "t", fav.Tracks[0].ID)
+	n, err := s.TrackCount(ctx, "srv")
+	require.NoError(t, err)
+	assert.Equal(t, 1, n)
+	albums, err := s.Albums(ctx, "srv", "")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"al"}, ids(albums))
+	var marks int
+	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT count(*) FROM marks").Scan(&marks))
+	assert.Equal(t, 1, marks, "only the heart stays")
 }
 
 // A heart set here while the server's list was on its way isn't taken back

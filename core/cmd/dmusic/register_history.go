@@ -44,8 +44,15 @@ func init() {
 				switch topic {
 				case library.TopicLibraries:
 					// A scan or a change on disk may have merged albums.
-					if ev, _ := data.(map[string]any); ev["type"] == "scanDone" || ev["type"] == "indexChanged" {
+					ev, _ := data.(map[string]any)
+					switch ev["type"] {
+					case "scanDone", "indexChanged":
 						poke(scanned)
+					case "accountChanged":
+						lib, _ := ev["library"].(string)
+						if err := s.ForgetServer(d.Ctx, lib); err != nil {
+							log.Warnf("history: forget the old account's counts: %v", err)
+						}
 					}
 					return
 				}

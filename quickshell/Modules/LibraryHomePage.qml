@@ -73,6 +73,8 @@ Item {
     }
 
     function loadExplore() {
+        askedAccount = account;
+        askedLibrary = libraryId;
         if (!exploreOn) {
             overview = null;
             return;
@@ -93,6 +95,14 @@ Item {
 
     onCurrentChanged: opened()
     onExploreOnChanged: loadExplore()
+    // another account's Explore replaces the old one's; -1 until the first ask
+    readonly property int account: OnlineCatalogService.accountRevision(libraryId)
+    property int askedAccount: -1
+    property string askedLibrary: ""
+    onAccountChanged: {
+        if (askedLibrary === libraryId && askedAccount >= 0 && askedAccount !== account)
+            loadExplore();
+    }
     Component.onCompleted: opened()
 
     PageHeader {

@@ -25,7 +25,16 @@ the player endpoint and every media response wait before they answer.
 While the sibling file "readme.json" exists (only readme.sh writes it), the first browse replaces the catalog with the
 recorded one it holds, and /cover/KEY and /image/mixart?pic=KEY serve the picture DIR/covers/KEY.jpg.
 While the sibling file "accounts" exists, a request is signed in only with a SID it lists, one "SID HANDLE NAME" per
-line, and the account menu names that account. While the sibling file "rotate" holds a value, the next signed-in request
+line, and the account menu names that account. While the sibling file "switcher" exists, the session holds three
+accounts in the account switcher: Headless (X-Goog-AuthUser 0), its brand account Headless Brand (AuthUser 0 with
+X-Goog-PageId and onBehalfOfUser 104000000000000000001) and Second Account (AuthUser 1). account/accounts_list answers for the one Google account at AuthUser (its email in the
+section list's header, an item for it and its brand accounts) and fails from AuthUser 2; with a requestType in its body it
+lists nothing. The account menu names the one
+a request acts as, and each account has its own likes, saved albums, followed artists, playlists, mixes and Home picks,
+which its requests read and write (the brand account likes headless401, the second headless202). GET /state reports
+each account's library as "accounts" by identity ("AUTHUSER" or "AUTHUSER:PAGEID"), the signed-in requests per identity
+("identities") and the library song lists read per identity ("songReads"). While the sibling file "down" exists, every
+connection is reset before its handshake, as a network that is down. While the sibling file "rotate" holds a value, the next signed-in request
 is answered with Set-Cookie __Secure-3PSIDTS of that value, and from then on only that value is signed in. GET /state
 also reports "session": the value handed out last ("psidts") and the signed-in requests per __Secure-3PSIDTS value
 ("seen") and per SID ("sids").
@@ -35,6 +44,7 @@ import hashlib
 import json
 import os
 import re
+import socket
 import ssl
 import struct
 import subprocess
@@ -106,14 +116,19 @@ HOLD = ""
 NOFOLLOW = ""
 ROTATE = ""
 ACCOUNTS = ""
+SWITCHER = ""
+DOWN = ""
 more_added = [False]
 readme_applied = [False]
 tracks = {}  # video id -> dict
 albums = {}  # album id -> dict
 artists = {}  # artist id -> dict
 state = {}
+# the library of each account of the "switcher" file, by identity ("AUTHUSER" or "AUTHUSER:PAGEID"); a request of one
+# reads and writes its own, which answer() makes `state` for the request's time
+ACCOUNT_STATES = {}
 calls = {}
-session = {"psidts": None, "seen": {}, "sids": {}}
+session = {"psidts": None, "seen": {}, "sids": {}, "identities": {}, "songReads": {}}
 misreads = []  # "<kind read>:<browse id>" of every browse that read an id as a page of another kind
 counter = [0]
 
@@ -145,6 +160,25 @@ def build_catalog():
         },
     })
     counter[0] = 3
+    ACCOUNT_STATES.update({
+        "0": state,
+        "0:" + BRAND_PAGE: {
+            "liked": ["headless401"], "librarySongs": ["headless401"], "albums": [], "subscriptions": [ARTISTS[1][0]],
+            "playlists": {"PLheadlessBrandList001": {"name": "Brand Picks", "own": True, "tracks": [["SETb00001", "headless402"]]}},
+            "mixes": [("RDTMAK5uy_headlessBrandMix", "Brand Mix", 8, ["headless401", "headless402"])],
+            "home": ("Brand picks", ["headless402", "headless403"])},
+        "1": {
+            "liked": ["headless202"], "librarySongs": ["headless202"], "albums": ["MPREb_headlessSecondWind"],
+            "subscriptions": [ARTISTS[2][0]],
+            "playlists": {"PLheadlessSecondList01": {"name": "Second Picks", "own": True, "tracks": [["SETs00001", "headless203"]]}},
+            "mixes": [("RDTMAK5uy_headlessSecondMix", "Second Mix", 8, ["headless202", "headless203"])],
+            "home": ("Picks for Second", ["headless203", "headless201"])},
+    })
+
+
+def all_mixes():
+    """The mixes of every account, which play whoever asks."""
+    return MIXES + [m for s in ACCOUNT_STATES.values() for m in s.get("mixes", [])]
 
 
 # names without the letters "le", which the scenarios search for
@@ -592,7 +626,7 @@ def mixed_for_you_page():
             "thumbnailRenderer": thumb,
         }}
     cards = [card("LM", "Liked Music", thumb_renderer("pl-lm"))]
-    cards += [card(pid, title, mix_cover(kind, pid)) for pid, title, kind, _ in MIXES]
+    cards += [card(pid, title, mix_cover(kind, pid)) for pid, title, kind, _ in state.get("mixes", MIXES)]
     return single_column([{"gridRenderer": {"items": cards}}],
                          {"header": {"musicHeaderRenderer": {"title": {"runs": [{"text": "Mixed for you"}]}}}})
 
@@ -602,7 +636,7 @@ def playlist_of_others(pid):
     aid = next((a for a in artists if artists[a]["songs"] == pid), None)
     if aid is not None:
         return songs_playlist_page(aid, 0)
-    mix = next((m for m in MIXES if m[0] == pid), None)
+    mix = next((m for m in all_mixes() if m[0] == pid), None)
     if mix is None:
         return None
     return mix_page(mix, 0)
@@ -671,9 +705,10 @@ def home_page(offset):
     if offset:
         return {"continuationContents": {"sectionListContinuation": {"contents": [
             carousel("Sunday Sessions", [playlist_card(OTHER_PLAYLIST)])]}}}
-    quick = [track_row(v, "search") for v in ["headless401", "headless302", "headless103", "headless203"]]
+    title, picks = state.get("home", ("Quick picks", ["headless401", "headless302", "headless103", "headless203"]))
+    quick = [track_row(v, "search") for v in picks]
     out = single_column([
-        carousel("Quick picks", quick),
+        carousel(title, quick),
         carousel("Albums for you", [album_card(b) for b in ("MPREb_headlessNightGarden", "MPREb_headlessSecondWind")]),
     ])
     sections = out["contents"]["singleColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]
@@ -866,6 +901,47 @@ def search_page(query):
         "sectionListRenderer": {"contents": sections}}}}]}}}
 
 
+# the accounts of the "switcher" file: (authuser, page id, name, handle, email)
+BRAND_PAGE = "104000000000000000001"
+SWITCH_ACCOUNTS = [
+    ("0", "", "Headless", "@headless", "headless@example.com"),
+    ("0", BRAND_PAGE, "Headless Brand", "@headlessbrand", ""),
+    ("1", "", "Second Account", "@second", "second@example.com"),
+]
+
+
+def identity_of(headers):
+    """(AuthUser, page id) a request acts as."""
+    return headers.get("X-Goog-AuthUser", "0"), headers.get("X-Goog-PageId", "")
+
+
+def switch_account(identity):
+    return next((a for a in SWITCH_ACCOUNTS if (a[0], a[1]) == identity), None)
+
+
+def accounts_list_page(identity, accounts=None):
+    """The account list as the service answers it: for the one Google account at AuthUser, its email in the section
+    list's header, and an item for it and for each brand account it manages."""
+    mine = [a for a in accounts or SWITCH_ACCOUNTS if a[0] == identity[0]]
+    items = []
+    for user, page, name, handle, email in mine:
+        tokens = [{"accountStateToken": {"hasChannel": bool(handle), "isMerged": True, "obfuscatedGaiaId": f"10000000000000000{user}"}},
+                  {"accountSigninToken": {"signinUrl": f"/signin?action_handle_signin=true&authuser={user}&pageid={page or 'none'}"}}]
+        if page:
+            tokens.append({"pageIdToken": {"pageId": page}})
+        item = {"accountName": {"simpleText": name}, "accountByline": {"simpleText": "12 subscribers" if handle else "No channel"},
+                "isSelected": not page, "hasChannel": bool(handle),
+                "accountPhoto": {"thumbnails": [{"url": f"{BASE}/cover/acct{user}{'b' if page else ''}=s48-c-k-c0x00ffffff-no-rj", "width": 48, "height": 48}]},
+                "serviceEndpoint": {"selectActiveIdentityEndpoint": {"supportedTokens": tokens}}}
+        if handle:
+            item["channelHandle"] = {"simpleText": handle}
+        items.append({"accountItem": item})
+    owner = next(a for a in mine if not a[1])
+    return {"actions": [{"getMultiPageMenuAction": {"menu": {"multiPageMenuRenderer": {"sections": [{"accountSectionListRenderer": {
+        "header": {"googleAccountHeaderRenderer": {"name": {"runs": [{"text": owner[2]}]}, "email": {"runs": [{"text": owner[4]}]}}},
+        "contents": [{"accountItemSectionRenderer": {"contents": items}}]}}]}}}}]}
+
+
 def account_page(handle, name):
     return {"actions": [{"openPopupAction": {"popup": {"multiPageMenuRenderer": {"header": {"activeAccountHeaderRenderer": {
         "accountName": {"runs": [{"text": name}]}, "channelHandle": {"runs": [{"text": handle}]}}}}}}}]}
@@ -909,7 +985,7 @@ def browse_page(body):
     bid = body.get("browseId", "")
     if tok and tok.startswith("MIX-"):
         pid, _, off = tok[4:].rpartition("-")
-        mix = next((m for m in MIXES if m[0] == pid), None)
+        mix = next((m for m in all_mixes() if m[0] == pid), None)
         return mix_page(mix, int(off)) if mix and off.isdigit() else None
     if tok:
         _, kind, off = tok.split(":")
@@ -1176,6 +1252,11 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "fakeytmusic"
 
     def setup(self):
+        if os.path.exists(DOWN):
+            # a reset before the handshake reads to the client as a network that is down
+            self.request.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            self.request.close()
+            raise ConnectionResetError("down")
         # The handshake runs here, on the request's own thread, so a stalled client can't block accepting.
         self.request.settimeout(30)
         self.request.do_handshake()
@@ -1202,7 +1283,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, text.encode(), "text/plain")
         if url.path == "/state":
             with lock:
-                snap = json.dumps(dict(state, calls=dict(calls), misreads=list(misreads), session=session)).encode()
+                snap = json.dumps(dict(state, calls=dict(calls), misreads=list(misreads), session=session, accounts=ACCOUNT_STATES)).encode()
             return self.send(200, snap)
         if url.path.startswith("/cover/"):
             key = url.path[len("/cover/"):].rsplit("=", 1)[0]
@@ -1280,6 +1361,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send(status, reply, extra=rotated)
 
     def answer(self, name, body):
+        global state
+        default = state
+        try:
+            return self.answer_as(name, body)
+        finally:
+            state = default
+
+    def answer_as(self, name, body):
+        global state
         self.rotated = None
         if os.path.exists(ANONYMOUS) and carries_session(self.headers):
             calls["sessionInAnonymous"] = calls.get("sessionInAnonymous", 0) + 1
@@ -1294,6 +1384,10 @@ class Handler(BaseHTTPRequestHandler):
             cookies = cookie_pairs(self.headers)
             for key, value in (("seen", cookies.get("__Secure-3PSIDTS", "")), ("sids", cookies.get("SID", ""))):
                 session[key][value] = session[key].get(value, 0) + 1
+            who = ":".join(p for p in identity_of(self.headers) if p)
+            session["identities"][who] = session["identities"].get(who, 0) + 1
+            if os.path.exists(SWITCHER) and who in ACCOUNT_STATES:
+                state = ACCOUNT_STATES[who]
             if rotate and rotate != session["psidts"]:
                 session["psidts"] = self.rotated = rotate
         out = None
@@ -1303,6 +1397,19 @@ class Handler(BaseHTTPRequestHandler):
             out = write(name, body)
             if out is None:
                 return {"error": {"code": 400, "message": "refused"}}, 400
+        elif name == "account/accounts_list" and signed and body.get("requestType"):
+            # the account switcher dialog's own request lists nothing
+            out = {"actions": [{"getMultiPageMenuAction": {"menu": {"multiPageMenuRenderer": {"sections": []}}}}]}
+        elif name == "account/accounts_list" and signed and identity_of(self.headers)[0] not in (("0", "1") if os.path.exists(SWITCHER) else ("0",)):
+            return {"error": {"code": 401}}, 401
+        elif name == "account/accounts_list" and signed and os.path.exists(SWITCHER):
+            out = accounts_list_page(identity_of(self.headers))
+        elif name == "account/accounts_list" and signed:
+            handle, account = account_of(cookie_pairs(self.headers).get("SID", ""))
+            out = accounts_list_page(("0", ""), [("0", "", account, handle, "headless@example.com")])
+        elif name == "account/account_menu" and os.path.exists(SWITCHER):
+            who = switch_account(identity_of(self.headers))
+            out = account_page(who[3], who[2]) if who else None
         elif name == "account/account_menu":
             out = account_page(*(account_of(cookie_pairs(self.headers).get("SID", "")) or ("@headless", ACCOUNT)))
         elif name == "browse":
@@ -1310,6 +1417,9 @@ class Handler(BaseHTTPRequestHandler):
                 add_more()
             if os.path.exists(README) and not readme_applied[0]:
                 apply_readme()
+            if os.path.exists(SWITCHER) and signed and body.get("browseId") == "FEmusic_liked_videos":
+                key = ":".join(p for p in identity_of(self.headers) if p)
+                session["songReads"][key] = session["songReads"].get(key, 0) + 1
             out = browse_page(body)
         elif name == "search" and "continuation" in body:
             out = continued_search(str(body["continuation"]))
@@ -1349,7 +1459,7 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(directory, portfile, cert, key):
-    global DIR, BASE, REFUSE, MORE, README, ANONYMOUS, HOLD, BLOCK, NOFOLLOW, SLOW, AGED, ROTATE, ACCOUNTS
+    global DIR, BASE, REFUSE, MORE, README, ANONYMOUS, HOLD, BLOCK, NOFOLLOW, SLOW, AGED, ROTATE, ACCOUNTS, SWITCHER, DOWN
     DIR = directory
     REFUSE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "refuse")
     BLOCK = os.path.join(os.path.dirname(os.path.abspath(portfile)), "block")
@@ -1362,6 +1472,8 @@ def serve(directory, portfile, cert, key):
     README = os.path.join(os.path.dirname(os.path.abspath(portfile)), "readme.json")
     ROTATE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "rotate")
     ACCOUNTS = os.path.join(os.path.dirname(os.path.abspath(portfile)), "accounts")
+    SWITCHER = os.path.join(os.path.dirname(os.path.abspath(portfile)), "switcher")
+    DOWN = os.path.join(os.path.dirname(os.path.abspath(portfile)), "down")
     build_catalog()
     for vid in tracks:
         for ext in ("webm", "m4a"):

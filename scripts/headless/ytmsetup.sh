@@ -1,10 +1,10 @@
 # YouTube Music set up from Home against the fake server (fakeytmusic.py): the default Home shows one setup card for
 # the three service shelves, its X removes them all with Undo, its Log in opens Add library at Log in, a cookie on the
 # clipboard signs in at once, Change and an empty clipboard open the paste step, Open sign-in with Firefox as the
-# browser that opens links waits for a sign-in there (with Cancel) and signs in at once when Firefox already is, a
-# signed-in Firefox profile in the sandbox HOME signs in at once through Copy login, the shelves fill behind the Add
+# browser that opens links waits for a sign-in there (with Cancel) and offers the session Firefox already holds (Use this
+# session, or Sign in again, which waits for other cookies), a signed-in Firefox profile in the sandbox HOME signs in at once through Copy login, the shelves fill behind the Add
 # pages step, Discover switched off there stays off Home while the library is pinned and Search shows the YouTube Music
-# group, the kind card then says Already added, and no log holds the cookie. Needs YTM=1; run it with both backends
+# group, the kind card then says Already added, the one account of the session shows as a row of its own, and no log holds the cookie. Needs YTM=1; run it with both backends
 # (DMUSIC_BACKEND=builtin).
 failed=0
 fact() { # fact NAME ACTUAL WANTED
@@ -78,8 +78,12 @@ shot login-step
 # 3. a cookie on the clipboard signs in at once
 wl-copy "$cookie"
 ask press "Paste cookies" 0 >/dev/null
-wait_until "Signed in as Headless from the clipboard" 30 in_settings "Signed in as Headless"
+wait_until "Signed in as Headless from the clipboard" 30 in_settings "Signed in as Headless, headless@example.com"
 fact "the clipboard path shows no field" "$(yes_no in_settings "Cookie header from a signed-in browser request.")" no
+wait_until "the single account as a row" 10 in_settings "headless@example.com"
+add_enabled() { [ "$(ask rect addLibraryAdd | cut -d' ' -f5)" = true ]; }
+wait_until "Add to be enabled" 10 add_enabled
+fact "one account asks for no choice" "$(yes_no in_settings "Choose an account to continue.")" no
 shot signed-clipboard
 
 # 4. Change, then an empty clipboard, opens the paste step
@@ -88,7 +92,7 @@ wait_until "the options after Change" 10 in_settings "Copy login from a browser"
 wl-copy --clear
 ask press "Paste cookies" 0 >/dev/null
 wait_until "the paste step" 10 in_settings "Cookie header from a signed-in browser request."
-fact "an empty clipboard doesn't sign in" "$(yes_no in_settings "Signed in as Headless")" no
+fact "an empty clipboard doesn't sign in" "$(yes_no in_settings "Signed in as Headless, headless@example.com")" no
 shot paste-step
 ask press Back -1 >/dev/null
 wait_until "the options after Back" 10 in_settings "Copy login from a browser"
@@ -130,28 +134,43 @@ fact "Cancel keeps the dialog open" "$(yes_no in_settings "Paste cookies")" yes
 ask press "Open sign-in in the browser" 0 >/dev/null
 wait_until "the wait for Firefox again" 10 in_settings "Waiting for sign-in in Firefox"
 sign_in "$sid"
-wait_until "Signed in as Headless once Firefox signs in" 15 in_settings "Signed in as Headless"
+wait_until "Signed in as Headless once Firefox signs in" 15 in_settings "Signed in as Headless, headless@example.com"
 fact "the page opened once per wait" "$(opened)" 2
 ask press Change 0 >/dev/null
 wait_until "the options after Change" 10 in_settings "Copy login from a browser"
-# signed in already: the first answer signs in, so the waiting text must never show while it runs
+# signed in already: the session is offered, not taken; Sign in again opens the page and waits for other cookies
+add_visible() { [ -n "$(ask rect addLibraryAdd)" ]; }
 ask press "Open sign-in in the browser" 0 >/dev/null
-saw_wait=no
-for _ in $(seq 100); do
-    in_settings "Waiting for sign-in in Firefox" && saw_wait=yes
-    in_settings "Signed in as Headless" && break
-    sleep 0.05
-done
-fact "signed in, Open sign-in signs in at once" "$(yes_no in_settings "Signed in as Headless")" yes
-fact "signed in, no wait shows" "$saw_wait" no
-fact "signed in, no page opens" "$(opened)" 2
+wait_until "the found session offered" 15 in_settings "Use this session"
+fact "a found session isn't taken at once" "$(yes_no add_visible)" no
+fact "it offers the sign-in page too" "$(yes_no in_settings "Sign in again")" yes
+fact "no page opens meanwhile" "$(opened)" 2
+shot found-session
+ask press "Sign in again" 0 >/dev/null
+wait_until "the wait for a new sign-in" 10 in_settings "Waiting for sign-in in the browser"
+fact "Sign in again opens the page" "$(opened)" 3
+sleep 5
+fact "the same session isn't taken while waiting" "$(yes_no add_visible)" no
+# the page added an account to the session
+touch "$W/ytm/switcher"
+sign_in "${sid}2"
+wait_until "the new sign-in" 20 add_visible
+fact "a session with another account is taken, and lists it" "$(yes_no in_settings "3 accounts found")" yes
+rm "$W/ytm/switcher"
 shot open-signed
+ask press Change 0 >/dev/null
+wait_until "the options after Change" 10 in_settings "Copy login from a browser"
+ask press "Open sign-in in the browser" 0 >/dev/null
+wait_until "the found session offered again" 15 in_settings "Use this session"
+ask press "Use this session" 0 >/dev/null
+wait_until "Use this session to sign in" 15 add_visible
+fact "Use this session signs in without the page" "$(opened)" 3
 ask press Change 0 >/dev/null
 wait_until "the options after Change" 10 in_settings "Copy login from a browser"
 
 # 6. the signed-in Firefox profile signs in at once through Copy login
 ask press "Copy login from a browser" 0 >/dev/null
-wait_until "Signed in as Headless from the profile" 30 in_settings "Signed in as Headless"
+wait_until "Signed in as Headless from the profile" 30 in_settings "Signed in as Headless, headless@example.com"
 fact "the profile path shows no field" "$(yes_no in_settings "Cookie header from a signed-in browser request.")" no
 shot signed-profile
 

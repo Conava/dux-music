@@ -202,6 +202,8 @@ Column {
     }
 
     function loadFeed() {
+        feedAsked = feedAccount;
+        feedAskedOf = source.id;
         const library = source.id;
         const wanted = feed;
         feedWaiting = !SettingsData.shelfKnownEmpty(library, "feed:" + wanted);
@@ -224,7 +226,19 @@ Column {
             loadFeed();
     }
 
+    // another account's recommendations replace the old one's, also while the old ones are on their way; -1 until
+    // the first ask
+    readonly property int feedAccount: recommended ? OnlineCatalogService.accountRevision(source.id) : 0
+    property int feedAsked: -1
+    property string feedAskedOf: ""
+    onFeedAccountChanged: {
+        if (feedCapable && feedAskedOf === source.id && feedAsked >= 0 && feedAsked !== feedAccount)
+            loadFeed();
+    }
+
     function loadService() {
+        serviceAsked = serviceAccount;
+        serviceAskedOf = serviceLibrary;
         const library = serviceLibrary;
         const wanted = shelf.options.shelf ?? "";
         feedItems = [];
@@ -264,6 +278,13 @@ Column {
     }
 
     onServiceLibraryChanged: loadService()
+    readonly property int serviceAccount: OnlineCatalogService.accountRevision(serviceLibrary)
+    property int serviceAsked: -1
+    property string serviceAskedOf: ""
+    onServiceAccountChanged: {
+        if (serviceAskedOf === serviceLibrary && serviceAsked >= 0 && serviceAsked !== serviceAccount)
+            loadService();
+    }
 
     NumberAnimation {
         id: revealIn

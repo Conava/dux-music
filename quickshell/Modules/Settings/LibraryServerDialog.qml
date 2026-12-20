@@ -52,7 +52,7 @@ WindowDialog {
 
     maximumHeight: parent ? parent.height - Theme.spacingXL * 2 : Infinity
     title: session ? sessionIn.title : I18n.tr("Server", "details field: the server address")
-    acceptEnabled: session ? sessionIn.canImport || sessionIn.ticket !== "" && !sessionIn.busy : signIn.valid && signIn.testState !== "testing"
+    acceptEnabled: session ? sessionIn.canImport || sessionIn.ready && !sessionIn.busy : signIn.valid && signIn.testState !== "testing"
     onAccepted: save()
     onRejected: opened = false
     onOpenedChanged: {
@@ -103,7 +103,7 @@ WindowDialog {
     actions: [
         DButton {
             text: I18n.tr("Back", "dialog button that returns to the previous step")
-            visible: root.session && (sessionIn.step === "profiles" || sessionIn.step === "paste")
+            visible: root.session && (sessionIn.step === "found" || sessionIn.step === "profiles" || sessionIn.step === "paste")
             enabled: !sessionIn.busy
             backgroundColor: "transparent"
             textColor: Theme.primary

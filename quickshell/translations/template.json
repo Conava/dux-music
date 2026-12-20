@@ -91,6 +91,13 @@
     "comment": ""
   },
   {
+    "term": "%1 accounts found",
+    "translation": "",
+    "context": "sign-in step, how many accounts the session holds",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "%1 albums",
     "translation": "",
     "context": "album count, plural",
@@ -1666,6 +1673,13 @@
     "comment": ""
   },
   {
+    "term": "Choose an account to continue.",
+    "translation": "",
+    "context": "sign-in step, why Add is disabled while the session holds several accounts",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Choose an album.",
     "translation": "",
     "context": "save rule dialog, why add is disabled",
@@ -2009,6 +2023,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't change the account",
+    "translation": "",
+    "context": "toast when switching the signed-in account of a library fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't change the file format",
     "translation": "",
     "context": "toast when the format of saved files can't be changed",
@@ -2201,6 +2222,13 @@
     "term": "Couldn't load %1",
     "translation": "",
     "context": "toast when a library's albums or tracks can't be loaded, %1 is the library",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't load accounts",
+    "translation": "",
+    "context": "sign-in step, listing the session's accounts failed",
     "reference": "",
     "comment": ""
   },
@@ -5124,6 +5152,13 @@
     "comment": ""
   },
   {
+    "term": "No new sign-in found.",
+    "translation": "",
+    "context": "sign-in step, the browser's session didn't change",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "No play/pause button. Media keys and the CLI still work.",
     "translation": "",
     "context": "customization warning",
@@ -7597,7 +7632,7 @@
   {
     "term": "Sign in again",
     "translation": "",
-    "context": "library action that signs in to an expired library",
+    "context": "library action that signs in to an expired library | sign-in option that opens the sign-in page although the browser holds a session",
     "reference": "",
     "comment": ""
   },
@@ -8774,6 +8809,13 @@
     "term": "Use the equalizer",
     "translation": "",
     "context": "equalizer switch",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Use this session",
+    "translation": "",
+    "context": "sign-in option that takes the session the browser already holds",
     "reference": "",
     "comment": ""
   },

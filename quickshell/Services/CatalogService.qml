@@ -94,6 +94,8 @@ Singleton {
     // a library's catalog was (re)loaded, or went away (disabled, removed)
     signal libraryLoaded(string id)
     signal libraryDropped(string id)
+    // a library acts as another account now: nothing read from the old one holds
+    signal accountChanged(string id)
     // a library's index of which playlists hold which artists changed
     signal artistPlaylistsChanged(string library)
 
@@ -1210,6 +1212,15 @@ Singleton {
         switch (e.type) {
         case "changed":
             refreshLibraries(false);
+            return;
+        case "accountChanged":
+            if (library(e.library)?.enabled) {
+                _dropLibrary(e.library);
+                _loadLibrary(e.library);
+            }
+            favoriteTrackList = favoriteTrackList.filter(t => t.library !== e.library);
+            _fetchFavorites();
+            accountChanged(e.library);
             return;
         case "removed":
             // ahead of the libraries.list that "changed" started, so no more requests go out for it

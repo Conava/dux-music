@@ -12,7 +12,8 @@ import qs.Widgets
 // opens links (at once when it already holds a session, else on its sign-in page), or paste cookies. The import
 // answers with a ticket that the host's Add or Save sends to the daemon. The host draws the footer: Back and Cancel,
 // Import on the paste step, Add or Save once signed in. A new library of a kind that works without an account also
-// offers that, as a row of its own that the host answers.
+// offers that, as a row of its own that the host answers. A browser that already holds a session isn't taken at once:
+// the "found" step offers it, or the sign-in page to add another account, and then reads the session again.
 Column {
     id: root
 
@@ -22,13 +23,16 @@ Column {
     // the dialog is open on this step; nothing is requested or polled otherwise
     property bool active: false
 
-    // "options", "profiles", "paste" or "signed"
+    // "options", "found", "profiles", "paste" or "signed"
     readonly property string step: currentStep
     property string currentStep: "options"
 
     // from the last import, "" until one succeeded
     property string ticket: ""
     property string account: ""
+    // the session the browser held already, while the found step offers it
+    property string foundTicket: ""
+    property string foundAccount: ""
     // the row whose import runs ("copy", "open", "paste", "import" or a profile id), "" while none does
     property string importing: ""
     property bool listing: false
@@ -54,6 +58,8 @@ Column {
     readonly property bool busy: importing !== "" || listing
     readonly property string waitingText: watchBrowser !== "" ? I18n.tr("Waiting for sign-in in %1", "sign-in option while the sign-in page is open, %1 is a browser").arg(browserLabel(watchBrowser)) : I18n.tr("Waiting for sign-in in the browser", "sign-in option while the sign-in page is open")
     readonly property bool canImport: step === "paste" && !busy
+    // signed in, and the account is chosen when the session holds several
+    readonly property bool ready: step === "signed" && accountChoices.loaded && !accountChoices.failed && !accountChoices.needsChoice && !accountChoices.switching
     readonly property string signInUrl: OnlineCatalogService.sessionKinds.find(k => k.kind === kind)?.signInUrl ?? ""
     readonly property bool signInExpired: libraryId !== "" && PlayerService.library(libraryId)?.errorCode === "signInExpired"
     // a library without an account signs in through the same rows, so it is only offered for a new one
@@ -82,6 +88,8 @@ Column {
         currentStep = "options";
         ticket = "";
         account = "";
+        foundTicket = "";
+        foundAccount = "";
         importing = "";
         listing = false;
         watching = false;
@@ -110,6 +118,9 @@ Column {
         switch (step) {
         case "options":
             copyRow.forceActiveFocus();
+            return;
+        case "found":
+            useRow.forceActiveFocus();
             return;
         case "profiles":
             for (let i = 0; i < profileRows.count; i++) {
@@ -238,7 +249,7 @@ Column {
         const ticket = ++pollTicket;
         polling = true;
         const self = root;
-        OnlineCatalogService.browserSignIn(kind, reply => {
+        OnlineCatalogService.browserSignIn(kind, libraryId, foundTicket, reply => {
             if (ticket !== self.pollTicket || !self.active)
                 return;
             self.polling = false;
@@ -246,12 +257,15 @@ Column {
                 self.importing = "";
             if (reply.error) {
                 self.stopWatching();
-                self.fail("open", reply);
+                self.fail(self.step === "found" ? "again" : "open", reply);
                 return;
             }
             if (reply.ticket) {
                 self.stopWatching();
-                self.finish(reply);
+                if (first)
+                    self.found(reply);
+                else
+                    self.finish(reply);
                 return;
             }
             if (reply.several) {
@@ -269,14 +283,49 @@ Column {
             if (Date.now() < self.watchUntil)
                 return;
             self.stopWatching();
-            self.errorRow = "open";
-            self.errorText = I18n.tr("No signed-in browser profile found.", "sign-in step, no browser profile holds a session");
+            self.errorRow = self.step === "found" ? "again" : "open";
+            self.errorText = self.step === "found" ? I18n.tr("No new sign-in found.", "sign-in step, the browser's session didn't change") : I18n.tr("No signed-in browser profile found.", "sign-in step, no browser profile holds a session");
         });
     }
 
     function cancelWatching() {
         stopWatching();
-        openRow.forceActiveFocus();
+        if (step === "found")
+            useRow.forceActiveFocus();
+        else
+            openRow.forceActiveFocus();
+    }
+
+    function found(reply) {
+        foundTicket = reply.ticket;
+        foundAccount = reply.account;
+        currentStep = "found";
+        focusFirst();
+    }
+
+    // Uses the session the browser held.
+    function useFound() {
+        if (watching)
+            stopWatching();
+        const reply = {
+            "ticket": foundTicket,
+            "account": foundAccount
+        };
+        foundTicket = "";
+        finish(reply);
+    }
+
+    // Opens the sign-in page beyond the found session; the poll takes the session once its cookies change.
+    function signInAgain() {
+        if (watching) {
+            OnlineCatalogService.openSignIn(kind);
+            return;
+        }
+        clearError();
+        watchBrowser = "";
+        watchUntil = Date.now() + watchLimit;
+        watching = true;
+        OnlineCatalogService.openSignIn(kind);
     }
 
     // the clipboard is read here and by the field's paste button only, and its text is never kept
@@ -333,7 +382,7 @@ Column {
         importing = row;
         const ticket = ++importTicket;
         const self = root;
-        OnlineCatalogService.importSession(kind, browserId, cookies, reply => {
+        OnlineCatalogService.importSession(kind, browserId, cookies, libraryId, reply => {
             if (ticket !== self.importTicket || self.importing === "")
                 return;
             self.importing = "";
@@ -485,6 +534,36 @@ Column {
     }
 
     SettingsGroup {
+        visible: root.step === "found"
+
+        OptionRow {
+            id: useRow
+            subtitle: I18n.tr("Signed in as %1", "scrobbling account state, %1 is the user name").arg(root.foundAccount)
+            badgeIcon: "check"
+            title: I18n.tr("Use this session", "sign-in option that takes the session the browser already holds")
+            onClicked: root.useFound()
+        }
+
+        OptionRow {
+            subtitle: root.errorRow === "again" ? root.errorText : root.watching ? root.waitingText : ""
+            subtitleColor: root.errorRow === "again" ? Theme.error : Theme.surfaceVariantText
+            badgeIcon: "open_in_new"
+            spinning: root.watching
+            title: I18n.tr("Sign in again", "sign-in option that opens the sign-in page although the browser holds a session")
+            onClicked: root.signInAgain()
+
+            DButton {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.watching
+                text: I18n.tr("Cancel", "dialog dismiss button")
+                backgroundColor: "transparent"
+                textColor: Theme.primary
+                onClicked: root.cancelWatching()
+            }
+        }
+    }
+
+    SettingsGroup {
         visible: root.step === "profiles"
 
         SettingsRow {
@@ -544,12 +623,19 @@ Column {
         }
     }
 
+    AccountChoices {
+        id: accountChoices
+        kind: root.kind
+        ticket: root.step === "signed" ? root.ticket : ""
+        active: root.active && root.step === "signed"
+    }
+
     SettingsGroup {
         visible: root.step === "signed"
 
         SettingsRow {
             title: PlayerService.kindLabel(root.kind)
-            subtitle: I18n.tr("Signed in as %1", "scrobbling account state, %1 is the user name").arg(root.account)
+            subtitle: accountChoices.needsChoice ? I18n.tr("%1 accounts found", "sign-in step, how many accounts the session holds").arg(accountChoices.list.length) : I18n.tr("Signed in as %1", "scrobbling account state, %1 is the user name").arg(accountChoices.current ? accountChoices.label(accountChoices.current) : root.account)
             searchable: false
 
             leading: Badge {
@@ -565,5 +651,35 @@ Column {
                 onClicked: root.back()
             }
         }
+
+        Repeater {
+            model: accountChoices.list
+
+            AccountRow {
+                required property var modelData
+
+                choice: modelData
+                enabled: !accountChoices.switching
+                onClicked: accountChoices.choose(modelData, reply => {
+                    if (reply.error)
+                        DaemonBridge.notice(I18n.tr("Couldn't change the account", "toast when switching the signed-in account of a library fails"));
+                    else
+                        root.account = modelData.name;
+                })
+            }
+        }
+
+        AccountsFailed {
+            choices: accountChoices
+        }
+    }
+
+    StyledText {
+        width: parent.width
+        visible: root.step === "signed" && accountChoices.needsChoice && !accountChoices.switching
+        text: I18n.tr("Choose an account to continue.", "sign-in step, why Add is disabled while the session holds several accounts")
+        font.pixelSize: Theme.fontSizeSmall
+        color: Theme.surfaceVariantText
+        wrapMode: Text.WordWrap
     }
 }

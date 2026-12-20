@@ -154,7 +154,7 @@ func build(lib source.Library, env source.Env, base string) (*Source, error) {
 		cookies = v
 	}
 	conn := connTo(base, env.StateDir)
-	opts := innertube.Options{Cookies: cookies, Lang: systemLanguage(), Base: base, Transport: conn.Link}
+	opts := innertube.Options{Cookies: cookies, Lang: systemLanguage(), Identity: identityOf(lib.Config), Base: base, Transport: conn.Link}
 	if env.Secrets != nil && !anonymous {
 		// The client never overlaps these calls, so kept needs no lock.
 		kept := cookies
@@ -280,12 +280,15 @@ func (s *Source) FilterCapabilities(caps []string) []string {
 // Session is how the user signs in: the browser's YouTube cookies.
 func (s *Source) Session() source.SessionSpec {
 	return source.SessionSpec{
-		SignInURL:     accountURL,
-		Domains:       []string{"youtube.com"},
-		Required:      []string{"SAPISID"},
+		SignInURL: accountURL,
+		Domains:   []string{"youtube.com"},
+		Required:  []string{"SAPISID"},
+		Login: []string{"SID", "HSID", "SSID", "APISID", "SAPISID", "LSID", "__Secure-1PSID", "__Secure-3PSID",
+			"__Secure-1PAPISID", "__Secure-3PAPISID"},
 		DefaultName:   serverType,
 		SingleLibrary: true,
 		Anonymous:     true,
+		AccountKeys:   []string{configAccountIndex, configAccountPage, configAccountKey},
 	}
 }
 

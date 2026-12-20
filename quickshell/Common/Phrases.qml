@@ -354,6 +354,8 @@ Singleton {
             return I18n.tr("No connection to YouTube", "why a track can't play");
         case "timedOut":
             return I18n.tr("The server took too long to answer", "why a track can't play");
+        case "accountNeeded":
+            return I18n.tr("Choose an account to continue.", "sign-in step, why Add is disabled while the session holds several accounts");
         case "sessionNotFound":
             return I18n.tr("No signed-in session found", "why a browser sign-in can't be used");
         case "browserKeyUnavailable":

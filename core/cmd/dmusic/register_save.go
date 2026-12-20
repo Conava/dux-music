@@ -37,7 +37,7 @@ func init() {
 				lib, _ := ev["library"].(string)
 				switch {
 				case lib == "":
-				case ev["type"] == "scanDone":
+				case ev["type"] == "scanDone", ev["type"] == "accountChanged":
 					opened.LibraryScanned(lib)
 				case ev["type"] == "signedIn":
 					opened.SignedIn(lib)

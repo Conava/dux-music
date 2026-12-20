@@ -240,7 +240,7 @@ shot anon-login-from-card
 rm -f "$W/ytm/anonymous"
 wl-copy "$cookie"
 ask press "Paste cookies" 0 >/dev/null
-wait_until "Signed in as Headless" 30 in_settings "Signed in as Headless"
+wait_until "Signed in as Headless" 30 in_settings "Signed in as Headless, headless@example.com"
 ask press Save -1 >/dev/null
 wait_until "the dialog to close" 10 ask_is 0 shown Change
 wait_until "the library to be the account's" 30 not_anonymous

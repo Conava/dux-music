@@ -96,7 +96,7 @@ func (m *Manager) walk(ctx context.Context, id string, src source.Source, cs sou
 		return stats, err
 	}
 	// Taken first, so what changes during the walk shows at the next check.
-	_, stamp, err := cs.CatalogChanged(ctx, old)
+	_, stamp, err := cs.CatalogChanged(ctx, syncStamp(old))
 	if err != nil {
 		return stats, err
 	}
@@ -397,6 +397,10 @@ func (m *Manager) catalogCheck(id string, src source.Source, force bool) {
 	}
 	ctx, cancel := context.WithTimeout(run.ctx, CheckTimeout)
 	defer cancel()
+	// An old account's rows that an account change couldn't clear go first.
+	if m.forgetAccount(ctx, src.Library()) != nil {
+		return
+	}
 	if m.store.Synced(ctx, id) {
 		// First, so a queued change is on the server before its marks are read.
 		if run.hooks.Flush != nil {
@@ -422,6 +426,7 @@ func (m *Manager) catalogCheck(id string, src source.Source, force bool) {
 // one more failed sign-in.
 func (m *Manager) refreshMarks(ctx context.Context, id string, src source.Source, hooks CatalogHooks) error {
 	since := time.Now().Unix()
+	account := m.account(id)
 	if f, ok := src.(source.Favorites); ok && m.SyncFavorites(id) {
 		waiting := m.waitingMarks(ctx, id)
 		listed, err := f.Favorites(ctx)
@@ -431,7 +436,7 @@ func (m *Manager) refreshMarks(ctx context.Context, id string, src source.Source
 		if err != nil {
 			log.Infof("library %s: favorites: %s", id, logtext.Clean(err.Error()))
 		} else {
-			m.marked(ctx, id, m.applyFavorites(ctx, id, listed, since, waiting), hooks)
+			m.marked(ctx, id, m.applyFavorites(ctx, id, src, account, listed, since, waiting), hooks)
 		}
 	}
 	if r, ok := src.(source.RecentPlays); ok {
@@ -443,7 +448,12 @@ func (m *Manager) refreshMarks(ctx context.Context, id string, src source.Source
 			log.Infof("library %s: recent plays: %s", id, logtext.Clean(err.Error()))
 			return nil
 		}
-		if err := m.store.ApplyPlays(ctx, id, tracks); err != nil {
+		m.optMu.Lock()
+		if m.current(id, src, account) {
+			err = m.store.ApplyPlays(ctx, id, tracks)
+		}
+		m.optMu.Unlock()
+		if err != nil {
 			log.Warnf("library %s: store play counts: %v", id, err)
 		}
 	}
@@ -479,13 +489,22 @@ func (m *Manager) keptMarks(id string, waiting map[MarkRef]bool) func(kind, item
 	return func(kind, itemID string) bool { return waiting[MarkRef{kind, itemID}] || pending(kind, itemID) }
 }
 
+// current says whether what src read since the account count was taken
+// still belongs to the library: no account change came, and src is still
+// the library's source rather than one an edit replaced.
+func (m *Manager) current(id string, src source.Source, account int) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.accounts[id] == account && m.sources[id] == src
+}
+
 // applyFavorites stores the service's likes unless Sync favorites went off
-// while they were read; SetOptions can't switch it in between. An item that
-// was waiting when the read began keeps its mark.
-func (m *Manager) applyFavorites(ctx context.Context, id string, listed source.SearchResult, since int64, waiting map[MarkRef]bool) []MarkChange {
+// or the account changed while they were read; neither can happen in between.
+// An item that was waiting when the read began keeps its mark.
+func (m *Manager) applyFavorites(ctx context.Context, id string, src source.Source, account int, listed source.SearchResult, since int64, waiting map[MarkRef]bool) []MarkChange {
 	m.optMu.Lock()
 	defer m.optMu.Unlock()
-	if !m.SyncFavorites(id) {
+	if !m.SyncFavorites(id) || !m.current(id, src, account) {
 		return nil
 	}
 	changes, err := m.store.ApplyFavorites(ctx, id, listed, since, m.keptMarks(id, waiting))
@@ -528,7 +547,7 @@ func (m *Manager) walkDue(ctx context.Context, id string, cs source.CatalogSync)
 		log.Warnf("library %s: catalog state: %v", id, err)
 		return false, nil
 	}
-	changed, next, err := cs.CatalogChanged(ctx, stamp)
+	changed, next, err := cs.CatalogChanged(ctx, syncStamp(stamp))
 	if err != nil {
 		log.Infof("library %s: catalog check: %s", id, logtext.Clean(err.Error()))
 		return false, err
