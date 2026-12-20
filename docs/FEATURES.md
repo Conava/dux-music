@@ -15,7 +15,7 @@ The full list of what Dux Music does. The [README](../README.md) has the short v
 - Genres are merged across case and accents ("Rock" and "rock" are one genre) and split on ";" and on several GENRE tags. "/" is kept, as in R&B/Soul.
 - Server catalogs are kept on the device once a first sync finishes: browsing and search are instant and work while the server is unreachable, where tracks without a cached copy show that they can't play. The catalog is checked every 15 minutes, read in full when the server reports a change (at most hourly), at least daily, and on Rescan. The sync waits on a metered connection unless started by hand.
 - Album track lists show each track's artist. Server tracks show a cloud only while their server is down.
-- A library has its own page whose sections the pen button in its header shows or hides (Playlists and Favorites start hidden). Pin it as a navigation entry in Settings > Pages. A YouTube Music page also holds Explore (new releases and the charts) and Moods and genres; a title opens Explore and a chip opens that mood or genre there.
+- A library has its own page whose sections the pen button in its header shows or hides (Playlists and Favorites start hidden). Pin it as a navigation entry in Settings > Pages.
 
 ## YouTube Music
 
@@ -26,6 +26,7 @@ The full list of what Dux Music does. The [README](../README.md) has the short v
 - The Artists page leads with a Subscriptions section while a library with an account has subscriptions and Sync favorites is on: the followed artists, also those without an album in the library. Its title opens them all, and the page's edit mode can hide it. Filtering the page puts it aside.
 - Artist pages are live: subscriber count and plays on top songs (shown with an English system language only), Subscribe, All songs, and Albums and Singles sorted Newest first or Popular.
 - Start radio and Explore (trending songs, new releases, music videos, moods and genres from the account) come from the same service. The Albums list holds saved albums.
+- The library's page is fixed, with no pen button. A Your library row of buttons with counts opens Favorites (likes or local favorites, as Sync favorites says), Albums, Playlists and Artists, each only when it holds something. The Artists list shows the followed artists, and its All filter adds the library's others; the button counts the followed ones. In the navigation it is called YT Music unless renamed. Below come Mixed for you, New from artists you follow, New releases, Trending, Discover mix and Moods and genres. A title opens the full list, and a chip opens that mood or genre in Explore. Without an account the page shows a Log in card, New releases, Trending and Moods and genres.
 - Likes and edits to own playlists go to the account, tracks stream through a local proxy, and offline rules keep copies.
 - When the browser is signed in to several Google accounts or a brand account, the Log in step and the library's settings page list them with their photo and email (the handle when there is no email). Picking one switches the library to it: songs, likes, playlists, Home shelves and mixes of the old account leave, likes not yet sent to it are dropped, and hearts kept in the app with Sync favorites off stay, and so do tracks in the queue and downloads. A new sign-in to several accounts asks for a choice before Add or Save is enabled; with one account it asks nothing. Signing in again keeps the account the library acts as. When the browser already holds a session, Open sign-in offers it as Use this session or opens the sign-in page with Sign in again, then lists the accounts including a new one.
 - The Log in step also offers Without account: search, artist, album and playlist pages, Start radio, Explore and playback work, and hearts stay in the app. The saved library with its sync, own playlists, the three Home shelves, Subscribe and Sync favorites wait for a login, which the library's settings page and the Home card offer later. The same library then syncs and keeps its hearts.
@@ -123,6 +124,7 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 - `dmusic play <folder>` skips files it can't read and says how many. `dmusic play` can return before a slow track has started.
 - `dmusic restart` starts the player again from its binary, so an update or a rebuild takes over. The window reopens if it was open, playback carries on if it was playing, and a dev window keeps its tree. With nothing running it opens the window.
 - `dmusic watch` and `dmusic status --format` for status bars and scripts (see below).
+- `dmusic dev pageshape <library> <page>` prints the structure of a YouTube Music page as the library's session receives it (renderer names, counts, id prefixes, what the parser takes) without any title, name or full id, so it can be shared when a page stops loading.
 
 ## Keyboard
 

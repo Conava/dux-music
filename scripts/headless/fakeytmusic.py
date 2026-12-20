@@ -514,7 +514,10 @@ def songs_page(offset):
 
 def albums_page(offset):
     cards = [album_card(b) for b in state["albums"]]
-    return library_list("albums", cards, "gridRenderer", "gridContinuation", offset, "gridRenderer")
+    if offset:
+        return library_list("albums", cards, "gridRenderer", "gridContinuation", offset, "gridRenderer")
+    # the real tab wraps its grid in an item section
+    return single_column([{"itemSectionRenderer": {"contents": [{"gridRenderer": shelf_page("gridRenderer", cards, "albums", 0)}]}}])
 
 
 def library_artist_ids():
@@ -717,9 +720,9 @@ def home_page(offset):
 
 
 def new_releases_page():
-    """The new releases page, with no release by anyone the account follows, so New from followed artists stays as
-    its own artists' releases make it."""
-    return single_column([carousel("New albums & singles", [])])
+    """The new releases page, with no release by an artist the library holds, so New from followed artists stays as
+    its own artists' releases make it, and the library page's New releases has a row."""
+    return single_column([carousel("New albums & singles", [album_card("MPREb_headlessNightGarden")])])
 
 
 def explore_page():

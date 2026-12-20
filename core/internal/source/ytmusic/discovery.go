@@ -53,6 +53,8 @@ type discovery struct {
 	home  homeShelves
 	// catRef is the ids of the moods and genres, read once.
 	catRef *categoryReference
+	// exploring is the explore read in progress, if any.
+	exploring *exploreFlight
 	// songReads are the artist songs lists being read, by artist id.
 	songReads map[string]*songsRead
 }

@@ -5,8 +5,11 @@ import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 import qs.Widgets
+import "../Services/Catalog.js" as Catalog
 
-// A library's own page: its sections as shelves, each title opening that list in full. The pen button shows or hides them.
+// A library's own page: its sections as shelves, each title opening that list in full. The pen button shows or hides
+// them. A library that has Explore and Home shelves, or is signed out (YouTube Music), gets a fixed page instead: its
+// saved lists in a row of buttons, then what it suggests, as the sections of Catalog.curatedSections.
 Item {
     id: root
 
@@ -16,32 +19,101 @@ Item {
     readonly property bool current: page === Router.page && itemId === Router.itemId
     readonly property string libraryId: itemId
     readonly property string name: CatalogService.libraryName(libraryId)
-    readonly property bool editing: Router.editing && current
+    readonly property bool editing: Router.editing && current && !curated
     readonly property var options: UiConfig.pageOptions("libraryPage", libraryId)
     readonly property var sections: options.sections ?? []
-    readonly property var listed: sections.filter(s => !s.hidden)
+    readonly property var listed: curated ? curatedList : sections.filter(s => !s.hidden)
     readonly property bool discoverOn: OnlineCatalogService.homeShelfLibrary(libraryId) === libraryId
     readonly property bool playlistsOn: CatalogService.hasCapability(libraryId, "playlists")
     readonly property bool exploreOn: CatalogService.hasCapability(libraryId, "explore")
-    // the library's Explore overview, which its Explore and Moods and genres sections show
+    readonly property var library: PlayerService.libraries.find(l => l.id === libraryId) ?? null
+    readonly property bool signedOut: library?.anonymous === true
+    // signed out the library has no Home shelves, and the page takes what it shows from Explore
+    readonly property bool curated: exploreOn && (discoverOn || signedOut)
+    readonly property var sessionKind: OnlineCatalogService.sessionKinds.find(k => k.kind === library?.kind) ?? null
+    readonly property var curatedList: Catalog.curatedSections(root.signedOut).map(type => ({
+                "type": type
+            }))
+    // the row's buttons: the lists that hold something, each opening its full page
+    readonly property var libraryTiles: {
+        const filters = {
+            "library": libraryId
+        };
+        const counts = {
+            "favorites": PlayerService.favoriteTracks().filter(t => t.library === libraryId).length,
+            "albums": PlayerService.query("albums", {
+                "sort": "",
+                "filters": filters
+            }).length,
+            "playlists": PlayerService.query("playlists", {
+                "sort": ""
+            }).filter(p => p.kind === "server" && p.library === libraryId).length,
+            "artists": PlayerService.query("artists", {
+                "sort": "",
+                "filters": filters
+            }).length
+        };
+        const look = {
+            "favorites": [UiConfig.pageLabel("favorites"), "favorite"],
+            "albums": [UiConfig.typeLabel("albums"), "album"],
+            "playlists": [UiConfig.typeLabel("playlists"), "queue_music"],
+            "artists": [UiConfig.typeLabel("artists"), "person"]
+        };
+        return Catalog.libraryTiles(counts).map(kind => ({
+                    "kind": kind,
+                    "caption": look[kind][0],
+                    "icon": look[kind][1],
+                    "count": counts[kind],
+                    "route": {
+                        "page": "libraryList",
+                        "itemId": root.libraryId + "/" + kind
+                    }
+                }));
+    }
+    // the library's Explore overview, which its Moods and genres chips show
     property var overview: null
     readonly property var shownRows: listed.filter(s => available(s.type))
 
-    // Discover needs the library's Home shelves, Playlists its server playlists, the two Explore sections its Explore
+    // Playlists needs the library's server playlists
     function available(type) {
-        switch (type) {
-        case "discover":
-            return discoverOn;
-        case "explore":
-        case "moods":
-            return exploreOn;
-        case "playlists":
-            return playlistsOn;
-        }
-        return true;
+        return type !== "playlists" || playlistsOn;
     }
 
+    // a curated section's service shelf, in the style it has on Home
+    function curatedShelf(type) {
+        const layouts = {
+            "new-releases": "lead",
+            "trending": "ranked"
+        };
+        return {
+            "type": "serviceShelf",
+            "options": {
+                "source": libraryId,
+                "shelf": type,
+                "layout": layouts[type] ?? "carousel",
+                "size": "m"
+            }
+        };
+    }
+
+    function curatedTitle(type) {
+        switch (type) {
+        case "mixes":
+            return I18n.tr("Mixed for you", "library page shelf of an online library: personal mixes");
+        case "new-from-artists":
+            return I18n.tr("New from artists you follow", "library page shelf of an online library: new releases of followed artists");
+        case "new-releases":
+            return I18n.tr("New releases", "library page shelf of an online library: recently released albums");
+        case "trending":
+            return I18n.tr("Trending", "library page shelf of an online library: the songs on the rise");
+        }
+        return I18n.tr("Discover mix", "library page shelf of an online library: a mix of new music");
+    }
+
+    // by the section's own type: a section of the other kind of page may still be on its way out
     function shelfOf(type) {
+        if (curatedList.some(c => c.type === type))
+            return curatedShelf(type);
         const options = {
             "source": libraryId,
             "layout": type === "tracks" || type === "favorites" ? "list" : "carousel",
@@ -57,13 +129,6 @@ Item {
             return {
                 "type": "favoriteTracks",
                 "options": options
-            };
-        case "discover":
-            return {
-                "type": "serviceShelf",
-                "options": Object.assign(options, {
-                    "shelf": "discover"
-                })
             };
         }
         return {
@@ -113,8 +178,8 @@ Item {
         anchors.leftMargin: PlayerMetrics.pagePadding
         anchors.rightMargin: PlayerMetrics.pagePadding
         title: root.name
-        subtitle: Phrases.libraryCounts(root.libraryId)
-        editable: true
+        subtitle: root.curated ? "" : Phrases.libraryCounts(root.libraryId)
+        editable: !root.curated
         onEditRequested: Router.editing = true
     }
 
@@ -153,10 +218,12 @@ Item {
 
                     sourceComponent: {
                         switch (modelData.type) {
-                        case "explore":
-                            return exploreTiles;
+                        case "library":
+                            return libraryRow;
+                        case "signIn":
+                            return signInCard;
                         case "moods":
-                            return exploreTags;
+                            return moodChips;
                         }
                         return shelfSection;
                     }
@@ -166,26 +233,39 @@ Item {
 
                         Shelf {
                             shelf: root.shelfOf(sectionLoader.modelData.type)
-                            title: UiConfig.sectionLabel(sectionLoader.modelData.type)
+                            title: root.curatedList.some(c => c.type === sectionLoader.modelData.type) ? root.curatedTitle(sectionLoader.modelData.type) : UiConfig.sectionLabel(sectionLoader.modelData.type)
                             library: root.libraryId
                         }
                     }
 
                     Component {
-                        id: exploreTiles
+                        id: libraryRow
 
-                        ExploreTiles {
-                            libraryId: root.libraryId
-                            overview: root.overview
+                        LibraryRow {
+                            tiles: root.libraryTiles
+                            title: I18n.tr("Your library", "library page row of the lists saved in an online library")
                         }
                     }
 
                     Component {
-                        id: exploreTags
+                        id: signInCard
+
+                        ServiceSetupCard {
+                            sessionKind: root.sessionKind
+                            removable: false
+                            cardName: "librarySignInCard"
+                            heading: I18n.tr("Log in to %1", "library page card that offers to log in to an online library, %1 is the service").arg(root.name)
+                            blurb: I18n.tr("Adds your library and mixes.", "library page card that offers to log in to an online library")
+                        }
+                    }
+
+                    Component {
+                        id: moodChips
 
                         ExploreTags {
                             libraryId: root.libraryId
                             overview: root.overview
+                            title: I18n.tr("Moods and genres", "library page shelf: chips of the moods and genres to explore")
                         }
                     }
                 }

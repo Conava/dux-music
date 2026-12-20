@@ -286,6 +286,7 @@ func (s *Source) Session() source.SessionSpec {
 		Login: []string{"SID", "HSID", "SSID", "APISID", "SAPISID", "LSID", "__Secure-1PSID", "__Secure-3PSID",
 			"__Secure-1PAPISID", "__Secure-3PAPISID"},
 		DefaultName:   serverType,
+		ShortName:     "YT Music",
 		SingleLibrary: true,
 		Anonymous:     true,
 		AccountKeys:   []string{configAccountIndex, configAccountPage, configAccountKey},

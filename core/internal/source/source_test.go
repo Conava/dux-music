@@ -99,7 +99,7 @@ func TestValidCatalogKindAndHomeShelf(t *testing.T) {
 	for _, k := range []string{"", "track", "Albums"} {
 		assert.False(t, ValidCatalogKind(k), k)
 	}
-	for _, id := range []string{ShelfNewFromArtists, ShelfMixes, ShelfDiscover} {
+	for _, id := range []string{ShelfNewFromArtists, ShelfMixes, ShelfDiscover, ShelfNewReleases, ShelfTrending} {
 		assert.True(t, ValidHomeShelf(id), id)
 	}
 	for _, id := range []string{"", "home", "Mixes"} {

@@ -938,6 +938,13 @@
     "comment": ""
   },
   {
+    "term": "Adds your library and mixes.",
+    "translation": "",
+    "context": "library page card that offers to log in to an online library",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Adjust the delay of each output",
     "translation": "",
     "context": "playback device sync row",
@@ -1004,6 +1011,13 @@
     "term": "Album…",
     "translation": "",
     "context": "offline rule kind that asks which album",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "All",
+    "translation": "",
+    "context": "library artists list filter: every artist of the library",
     "reference": "",
     "comment": ""
   },
@@ -2961,6 +2975,13 @@
     "comment": ""
   },
   {
+    "term": "Discover mix",
+    "translation": "",
+    "context": "library page shelf of an online library: a mix of new music",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Display",
     "translation": "",
     "context": "lyrics settings section label | title style option: the display caps face",
@@ -3566,6 +3587,13 @@
     "term": "Follow playback",
     "translation": "",
     "context": "resume automatic scrolling of lyrics",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Followed",
+    "translation": "",
+    "context": "library artists list filter: only the artists followed on the service",
     "reference": "",
     "comment": ""
   },
@@ -4578,6 +4606,13 @@
     "comment": ""
   },
   {
+    "term": "Log in to %1",
+    "translation": "",
+    "context": "library page card that offers to log in to an online library, %1 is the service",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Log in to %1 first.",
     "translation": "",
     "context": "why an online service's setting is disabled, %1 is the service",
@@ -4753,6 +4788,13 @@
     "comment": ""
   },
   {
+    "term": "Mixed for you",
+    "translation": "",
+    "context": "library page shelf of an online library: personal mixes",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Mixes for you",
     "translation": "",
     "context": "home shelf of an online library: personal mixes",
@@ -4769,7 +4811,7 @@
   {
     "term": "Moods and genres",
     "translation": "",
-    "context": "library page section: chips of the moods and genres to explore",
+    "context": "library page shelf: chips of the moods and genres to explore",
     "reference": "",
     "comment": ""
   },
@@ -4977,6 +5019,13 @@
     "comment": ""
   },
   {
+    "term": "New from artists you follow",
+    "translation": "",
+    "context": "library page shelf of an online library: new releases of followed artists",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "New from followed artists",
     "translation": "",
     "context": "home shelf of an online library: new releases of followed artists",
@@ -4993,7 +5042,7 @@
   {
     "term": "New releases",
     "translation": "",
-    "context": "explore section of recently released albums",
+    "context": "explore section of recently released albums | library page shelf of an online library: recently released albums",
     "reference": "",
     "comment": ""
   },
@@ -8668,7 +8717,7 @@
   {
     "term": "Trending",
     "translation": "",
-    "context": "custom page icon choice",
+    "context": "custom page icon choice | library page shelf of an online library: the songs on the rise",
     "reference": "",
     "comment": ""
   },
@@ -9117,6 +9166,13 @@
     "term": "YouTube refused this connection. Try again later or without a VPN.",
     "translation": "",
     "context": "why a track can't play",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Your library",
+    "translation": "",
+    "context": "library page row of the lists saved in an online library",
     "reference": "",
     "comment": ""
   },

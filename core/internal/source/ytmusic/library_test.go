@@ -18,6 +18,7 @@ const coreSavedAlbumID = "MPREbSavedAlbum1"
 
 // coreSavedAlbums is the saved albums grid with one album, built from the
 // card shape of a recorded album: the account that was recorded had none.
+// The grid sits in an item section, like the recorded empty state's message.
 func coreSavedAlbums(t *testing.T) []byte {
 	t.Helper()
 	card := map[string]any{"musicTwoRowItemRenderer": map[string]any{
@@ -37,7 +38,8 @@ func coreSavedAlbums(t *testing.T) []byte {
 	}}
 	page := map[string]any{"contents": map[string]any{"singleColumnBrowseResultsRenderer": map[string]any{"tabs": []any{
 		map[string]any{"tabRenderer": map[string]any{"content": map[string]any{"sectionListRenderer": map[string]any{"contents": []any{
-			map[string]any{"gridRenderer": map[string]any{"items": []any{card}}}}}}}}}}}}
+			map[string]any{"itemSectionRenderer": map[string]any{"contents": []any{
+				map[string]any{"gridRenderer": map[string]any{"items": []any{card}}}}}}}}}}}}}}}
 	data, err := json.Marshal(page)
 	require.NoError(t, err)
 	return coreWithLoggedIn(string(data))

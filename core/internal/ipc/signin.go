@@ -237,7 +237,7 @@ func handleSignIn(ctx context.Context, w *ConnWriter, req Request, deps Deps, en
 		out := []map[string]any{}
 		for _, kind := range deps.Libraries.SessionKinds() {
 			if spec, ok := deps.Libraries.SessionSpec(kind); ok {
-				out = append(out, map[string]any{"kind": kind, "signInUrl": spec.SignInURL, "defaultName": spec.DefaultName, "single": spec.SingleLibrary, "anonymous": spec.Anonymous})
+				out = append(out, map[string]any{"kind": kind, "signInUrl": spec.SignInURL, "defaultName": spec.DefaultName, "shortName": cmp.Or(spec.ShortName, spec.DefaultName), "single": spec.SingleLibrary, "anonymous": spec.Anonymous})
 			}
 		}
 		w.Respond(req.ID, out)

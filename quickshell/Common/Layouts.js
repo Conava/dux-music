@@ -200,12 +200,12 @@ const kinds = dict({
         "multi": true
     },
     // a library's own page; its Albums list keeps the options of kind library. With every section hidden it shows
-    // its empty state.
+    // its empty state. A library with Home shelves and Explore has a fixed page without sections.
     "libraryPage": {
         "type": "",
         "multi": true,
         "emptyAllowed": true,
-        "sections": ["discover", "explore", "moods", "albums", "artists", "tracks", "playlists", "favorites"],
+        "sections": ["albums", "artists", "tracks", "playlists", "favorites"],
         // the navigation rail already has these pages
         "hiddenSections": ["playlists", "favorites"]
     },
@@ -1120,6 +1120,7 @@ function cleanListOptions(kind, stored) {
         case "ranked":
         case "collectionTiles":
         case "subscriptions":
+        case "allArtists":
             if (typeof v === "boolean")
                 out[key] = v;
             break;

@@ -196,8 +196,8 @@ func TestSessionSignInKeepsCookiesInTheDaemon(t *testing.T) {
 	}
 
 	kinds := result[[]map[string]any](t, do("libraries.sessionKinds", nil))
-	assert.Equal(t, []map[string]any{{"kind": "fake", "signInUrl": "https://music.example.com/signin?x=1", "defaultName": "Fake Music", "single": false, "anonymous": true},
-		{"kind": "solo", "signInUrl": "https://music.example.com/signin?x=1", "defaultName": "Fake Music", "single": false, "anonymous": true}}, kinds)
+	assert.Equal(t, []map[string]any{{"kind": "fake", "signInUrl": "https://music.example.com/signin?x=1", "defaultName": "Fake Music", "shortName": "Fake Music", "single": false, "anonymous": true},
+		{"kind": "solo", "signInUrl": "https://music.example.com/signin?x=1", "defaultName": "Fake Music", "shortName": "Fake Music", "single": false, "anonymous": true}}, kinds)
 
 	profiles := result[[]map[string]any](t, do("libraries.browserSessions", map[string]any{"kind": "fake"}))
 	require.Len(t, profiles, 2)

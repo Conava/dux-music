@@ -700,11 +700,13 @@ const (
 	// ShelfNewReleases is the service's own list of new releases, which Home
 	// weighs against the artists the libraries hold.
 	ShelfNewReleases = "new-releases"
+	// ShelfTrending is the first chart of songs on the service's explore page.
+	ShelfTrending = "trending"
 )
 
 func ValidHomeShelf(id string) bool {
 	switch id {
-	case ShelfNewFromArtists, ShelfMixes, ShelfDiscover, ShelfNewReleases:
+	case ShelfNewFromArtists, ShelfMixes, ShelfDiscover, ShelfNewReleases, ShelfTrending:
 		return true
 	}
 	return false
@@ -861,6 +863,9 @@ type SessionSpec struct {
 	Login []string
 	// DefaultName is the library name when none is given.
 	DefaultName string
+	// ShortName labels a library that keeps DefaultName where space is
+	// short, like the navigation rail; empty uses DefaultName.
+	ShortName string
 	// SingleLibrary refuses a second library of the kind: the session is the
 	// whole account, so another library would show the same music.
 	SingleLibrary bool

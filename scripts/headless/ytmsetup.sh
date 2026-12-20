@@ -186,7 +186,7 @@ wait_until "Discover switched off" 5 ask_is 0 toggleOn Discover
 ask press Done -1 >/dev/null
 wait_until "the dialog to close" 10 ask_is 0 shown "Home shelves"
 fact "the library is pinned and shown" "$(ask navEntries | tr ' ' '\n' | grep -c "^library:$(library)\$")" 1
-fact "the library shows in the navigation" "$([ "$(ask namedAll "YouTube Music" | grep -c .)" -ge 1 ] && echo yes)" yes
+fact "the library shows in the navigation" "$([ "$(ask namedAll "YT Music" | grep -c .)" -ge 1 ] && echo yes)" yes
 settle 2
 fact "Home's service shelves" "$(services)" 2
 fact "Home's service shelves by title" "$(tagged_titles)" "['New from followed artists', 'Mixes for you']"

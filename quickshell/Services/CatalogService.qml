@@ -337,19 +337,21 @@ Singleton {
             break;
         case "artists":
             {
-                // a followed artist needs no album of its own to show
-                if (options.filters?.subscribed) {
+                // a followed artist needs no album of its own to show; a library that follows artists lists only
+                // those, unless the list asks for all of them
+                const follows = lib !== "" && Catalog.followingLibraries(libraries).indexOf(lib) >= 0;
+                const wantGenres = Rules.uses(options.rules, type, "genre");
+                if (options.filters?.subscribed || follows && !options.allArtists) {
                     list = Catalog.subscribedArtists(artists, libraries);
                     if (lib !== "")
                         list = list.filter(a => a.library === lib);
-                    if (Rules.uses(options.rules, type, "genre"))
+                    if (wantGenres)
                         list = list.map(a => Object.assign({}, a, {
                                 "genres": (albumsByArtist[a.id] ?? []).map(al => al.genre)
                             }));
                     break;
                 }
                 const on = _enabledSet();
-                const wantGenres = Rules.uses(options.rules, type, "genre");
                 list = [];
                 for (const a of artists) {
                     const own = (albumsByArtist[a.id] ?? []).filter(al => on[al.library]);
@@ -362,6 +364,10 @@ Singleton {
                 }
                 if (lib !== "")
                     list = list.filter(a => a.libraries.indexOf(lib) >= 0);
+                if (follows)
+                    list = Catalog.withFollowed(list, Catalog.subscribedArtists(artists, libraries).filter(a => a.library === lib).map(a => wantGenres ? Object.assign({}, a, {
+                            "genres": (albumsByArtist[a.id] ?? []).map(al => al.genre)
+                        }) : a));
                 break;
             }
         case "tracks":

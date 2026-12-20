@@ -26,13 +26,8 @@ Singleton {
             return I18n.tr("On servers", "playlists section for the playlists of every server");
         case "catalog":
             return onlineName(OnlineCatalogService.catalogLibraries);
-        case "discover":
-            return shelfSourceLabel(type);
-        case "explore":
         case "favorites":
             return pageLabel(type);
-        case "moods":
-            return I18n.tr("Moods and genres", "library page section: chips of the moods and genres to explore");
         }
         return typeLabel(type);
     }
@@ -50,11 +45,6 @@ Singleton {
             return "cloud";
         case "catalog":
             return "travel_explore";
-        case "discover":
-        case "explore":
-            return "explore";
-        case "moods":
-            return "mood";
         }
         return pageIcon(type);
     }
@@ -974,7 +964,7 @@ Singleton {
         case "genre":
             return PlayerService.genre(entry.target)?.name ?? "";
         case "library":
-            return PlayerService.libraryName(entry.target);
+            return libraryEntryName(entry.target);
         case "view":
             return savedView(entry.target)?.name ?? "";
         case "artist":
@@ -983,6 +973,14 @@ Singleton {
             return I18n.tr("Settings", "the settings window");
         }
         return "";
+    }
+
+    // a library that keeps its service's name goes by the service's short name in the navigation
+    function libraryEntryName(id) {
+        const name = PlayerService.libraryName(id);
+        const kind = PlayerService.library(id)?.kind ?? "";
+        const service = OnlineCatalogService.sessionKinds.find(k => k.kind === kind);
+        return service && name === service.defaultName ? service.shortName || name : name;
     }
 
     function entryLabel(entry) {
