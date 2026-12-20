@@ -1,0 +1,1397 @@
+{
+ "recorded": 2026,
+ "library": [
+  {
+   "artist": "AC/DC",
+   "album": "Highway to Hell",
+   "year": 1979,
+   "genre": "Hard Rock",
+   "cover": "https://yt3.googleusercontent.com/PUFomqBydVJyjWf41HjnsoBmEgA2AkCuy3u9x1Xz6jzVjNgpf01SMhUvgz3kgacUQ6rmXnSpc4UVD4tL",
+   "tracks": [
+    {
+     "no": 1,
+     "title": "Highway to Hell",
+     "seconds": 209
+    },
+    {
+     "no": 2,
+     "title": "Girls Got Rhythm",
+     "seconds": 204
+    },
+    {
+     "no": 4,
+     "title": "Touch Too Much",
+     "seconds": 267
+    }
+   ]
+  },
+  {
+   "artist": "Billy Joel",
+   "album": "The Stranger",
+   "year": 1977,
+   "genre": "Pop Rock",
+   "cover": "https://yt3.googleusercontent.com/_dFCvBwPKoof78gcPpg65i1YjM7lddJyHGf0apw7QVJ6t9EHGZjp7tgh6HV5hfOO1pszDikkbIjOvWOw",
+   "tracks": [
+    {
+     "no": 1,
+     "title": "Movin' Out (Anthony's Song)",
+     "seconds": 211
+    },
+    {
+     "no": 3,
+     "title": "Just the Way You Are",
+     "seconds": 291
+    },
+    {
+     "no": 5,
+     "title": "Vienna",
+     "seconds": 215
+    }
+   ]
+  },
+  {
+   "artist": "Bob Seger & The Silver Bullet Band",
+   "album": "Stranger In Town",
+   "year": 1978,
+   "genre": "Rock",
+   "cover": "https://yt3.googleusercontent.com/8LveRHTNKafUmoRKWVNtiw9vjx1kBew9pOar5G7dodDTdIUgIrgD0QYmUUMJxxXq2DwaJSd_cf2rdVONGQ",
+   "tracks": [
+    {
+     "no": 1,
+     "title": "Hollywood Nights",
+     "seconds": 303
+    },
+    {
+     "no": 2,
+     "title": "Still The Same",
+     "seconds": 204
+    },
+    {
+     "no": 3,
+     "title": "Old Time Rock & Roll",
+     "seconds": 195
+    }
+   ]
+  },
+  {
+   "artist": "Creedence Clearwater Revival",
+   "album": "Pendulum",
+   "year": 1970,
+   "genre": "Rock",
+   "cover": "https://yt3.googleusercontent.com/8idZ5vqqC-UO_uSN9VZch3q2sNTEsWkP9JPYEbAPLuIO26Iv2fEXfwK5Ls9x8Cu7ntwSeHqo0JS_hsWe",
+   "tracks": [
+    {
+     "no": 4,
+     "title": "Have You Ever Seen The Rain",
+     "seconds": 161
+    },
+    {
+     "no": 7,
+     "title": "Hey Tonight",
+     "seconds": 163
+    },
+    {
+     "no": 9,
+     "title": "Molina",
+     "seconds": 163
+    }
+   ]
+  },
+  {
+   "artist": "Toto",
+   "album": "Toto",
+   "year": 1978,
+   "genre": "Rock",
+   "cover": "https://yt3.googleusercontent.com/SRlWn7d7cfcqZx4KtnjMnHahg2wlEtb_vOzCzULqw0KUpmtN0zrb4YL8q95F9ZsNsUO-yv9VzKwBSk14og",
+   "tracks": [
+    {
+     "no": 2,
+     "title": "I'll Supply the Love",
+     "seconds": 225
+    },
+    {
+     "no": 3,
+     "title": "Georgy Porgy",
+     "seconds": 248
+    },
+    {
+     "no": 9,
+     "title": "Hold the Line",
+     "seconds": 236
+    }
+   ]
+  },
+  {
+   "artist": "Fleetwood Mac",
+   "album": "Rumours",
+   "year": 1977,
+   "genre": "Soft Rock",
+   "cover": "https://yt3.googleusercontent.com/q9xfDFsJXtmAU8MNFyGCMMHe7upmI6S8eDNrPdbJFRr-jeo_xNy8JDutjP2xdpmtl0xfQJYleYrXQGc",
+   "tracks": [
+    {
+     "no": 2,
+     "title": "Dreams",
+     "seconds": 258
+    },
+    {
+     "no": 5,
+     "title": "Go Your Own Way",
+     "seconds": 224
+    },
+    {
+     "no": 7,
+     "title": "The Chain",
+     "seconds": 270
+    }
+   ]
+  },
+  {
+   "artist": "Michael Jackson",
+   "album": "Bad",
+   "year": 1987,
+   "genre": "Pop",
+   "cover": "https://yt3.googleusercontent.com/LjzTyOPVIWPWb1jNKky5hVKh8pCPcX0WfCqeMpJ93PyPEEgrFuqEF7wHMt-NDXCZYo1T7o8La0pPMxCl",
+   "tracks": [
+    {
+     "no": 1,
+     "title": "Bad",
+     "seconds": 248
+    },
+    {
+     "no": 2,
+     "title": "The Way You Make Me Feel",
+     "seconds": 299
+    },
+    {
+     "no": 10,
+     "title": "Smooth Criminal",
+     "seconds": 258
+    }
+   ]
+  },
+  {
+   "artist": "Taylor Swift",
+   "album": "Midnights",
+   "year": 2022,
+   "genre": "Pop",
+   "cover": "https://yt3.googleusercontent.com/omCs21jqwK4Ss_VZxPFKwQP5z0UY0vi_8gXu4XNxHKDgE-GHYHWkIw80XR1uzFgdyhM3PvVUZeZ8iAfF",
+   "tracks": [
+    {
+     "no": 1,
+     "title": "Lavender Haze",
+     "seconds": 203
+    },
+    {
+     "no": 3,
+     "title": "Anti-Hero",
+     "seconds": 201
+    },
+    {
+     "no": 11,
+     "title": "Karma",
+     "seconds": 205
+    }
+   ]
+  },
+  {
+   "artist": "Charli xcx",
+   "album": "BRAT",
+   "year": 2024,
+   "genre": "Electropop",
+   "cover": "https://yt3.googleusercontent.com/Kg4TDggl5e6Se3FeybP4rm56H94l1FTV2YvowKP7BAuhhGirbHd8H31eprhRJBOR_-hKcIL3ubOpjttCsA",
+   "tracks": [
+    {
+     "no": 1,
+     "title": "360",
+     "seconds": 134
+    },
+    {
+     "no": 6,
+     "title": "Von dutch",
+     "seconds": 165
+    },
+    {
+     "no": 11,
+     "title": "Apple",
+     "seconds": 152
+    }
+   ]
+  },
+  {
+   "artist": "Def Leppard",
+   "album": "Pyromania",
+   "year": 1983,
+   "genre": "Hard Rock",
+   "cover": "https://yt3.googleusercontent.com/PK0i-dKQl3LhcO8VnIUpzu45KS_ibk4xwDPEKumCSJ8ZH4ptN8mUd3otDe8PTbsDaSju6KkIr0lc9nI",
+   "tracks": [
+    {
+     "no": 2,
+     "title": "Photograph",
+     "seconds": 248
+    },
+    {
+     "no": 6,
+     "title": "Foolin'",
+     "seconds": 275
+    },
+    {
+     "no": 7,
+     "title": "Rock Of Ages",
+     "seconds": 248
+    }
+   ]
+  },
+  {
+   "artist": "Kansas",
+   "album": "Leftoverture",
+   "year": 1976,
+   "genre": "Progressive Rock",
+   "cover": "https://yt3.googleusercontent.com/vLP03tHd2zh1EyatJp2SGfhmtNTyQ4_qxn1rPMXw85fjl12arLo-SWm81LjUw-CkI8hcu4eYIdLyIG8Y",
+   "tracks": [
+    {
+     "no": 1,
+     "title": "Carry on Wayward Son",
+     "seconds": 323
+    },
+    {
+     "no": 2,
+     "title": "The Wall",
+     "seconds": 288
+    },
+    {
+     "no": 4,
+     "title": "Miracles out of Nowhere",
+     "seconds": 387
+    }
+   ]
+  },
+  {
+   "artist": "Lynyrd Skynyrd",
+   "album": "Pronounced' Leh-'Nerd 'Skin-'Nerd",
+   "year": 1973,
+   "genre": "Southern Rock",
+   "cover": "https://yt3.googleusercontent.com/3U_kyEsSqSV3mLDRE0BYfnMMaTgmz5M6nI3-kSbkTGnnaZdwl7pJW07KNZmCjpk9hwnFdV6xzwXbsP7KGA",
+   "tracks": [
+    {
+     "no": 2,
+     "title": "Tuesday's Gone",
+     "seconds": 451
+    },
+    {
+     "no": 4,
+     "title": "Simple Man",
+     "seconds": 357
+    },
+    {
+     "no": 8,
+     "title": "Free Bird",
+     "seconds": 548
+    }
+   ]
+  },
+  {
+   "artist": "Steve Miller Band",
+   "album": "Fly Like An Eagle",
+   "year": 1976,
+   "genre": "Rock",
+   "cover": "https://yt3.googleusercontent.com/sKeoQK4K5eobWuJpn6O3Z9GmsEl9kUo9fcgg4warQsb0oa8FnXrcO1so9fgrH05sU-_c11gKyRN6Koje",
+   "tracks": [
+    {
+     "no": 2,
+     "title": "Fly Like An Eagle",
+     "seconds": 283
+    },
+    {
+     "no": 7,
+     "title": "Take The Money And Run",
+     "seconds": 171
+    },
+    {
+     "no": 8,
+     "title": "Rock'n Me",
+     "seconds": 188
+    }
+   ]
+  },
+  {
+   "artist": "Huey Lewis & The News",
+   "album": "Sports",
+   "year": 1983,
+   "genre": "Pop Rock",
+   "cover": "https://yt3.googleusercontent.com/ISzRcTMtYos8VUJK3utlbFFozD2Ic-bJvfGk8zXiUzJ67hLGru8RHJLzfD8BVGo8WF5euhzrkVhMckQj",
+   "tracks": [
+    {
+     "no": 1,
+     "title": "The Heart Of Rock And Roll",
+     "seconds": 305
+    },
+    {
+     "no": 2,
+     "title": "Heart And Soul",
+     "seconds": 254
+    },
+    {
+     "no": 4,
+     "title": "I Want A New Drug",
+     "seconds": 286
+    }
+   ]
+  },
+  {
+   "artist": "The B-52's",
+   "album": "Cosmic Thing",
+   "year": 1989,
+   "genre": "New Wave",
+   "cover": "https://yt3.googleusercontent.com/G3Me_S0EWwG-t6uCwGKfvqJZyYBcvfikePd7-kszcMpUPPnOwPAFYpPXejVIalG-zTAQg5EjtmYj3_Q",
+   "tracks": [
+    {
+     "no": 3,
+     "title": "Deadbeat Club",
+     "seconds": 296
+    },
+    {
+     "no": 4,
+     "title": "Love Shack",
+     "seconds": 321
+    },
+    {
+     "no": 6,
+     "title": "Roam",
+     "seconds": 296
+    }
+   ]
+  },
+  {
+   "artist": "Ariana Grande",
+   "album": "Positions",
+   "year": 2020,
+   "genre": "Pop",
+   "cover": "https://yt3.googleusercontent.com/2-_pSt_yjP16a7YPYGAHO4g9HLcNYdnXCfH-wXxNxXTGG7XWdJ93xLaHK92JrXGuVtjA86nbogM3Kx9l",
+   "tracks": [
+    {
+     "no": 2,
+     "title": "34+35",
+     "seconds": 174
+    },
+    {
+     "no": 12,
+     "title": "positions",
+     "seconds": 173
+    },
+    {
+     "no": 14,
+     "title": "pov",
+     "seconds": 202
+    }
+   ]
+  },
+  {
+   "artist": "Lola Young",
+   "album": "This Wasn't Meant For You Anyway",
+   "year": 2024,
+   "genre": "Pop",
+   "cover": "https://yt3.googleusercontent.com/usFZyQCHDjaMzGbVxe50BItKgM4D-2XtMS90HdS2yAaBYRKeB-GpNXUfaZuxyfRXM6tQoqycmC1EXPWBRg",
+   "tracks": [
+    {
+     "no": 4,
+     "title": "Conceited",
+     "seconds": 240
+    },
+    {
+     "no": 5,
+     "title": "Messy",
+     "seconds": 285
+    },
+    {
+     "no": 6,
+     "title": "Walk On By",
+     "seconds": 215
+    }
+   ]
+  }
+ ],
+ "ytmusic": {
+  "mixes": [
+   {
+    "title": "My Mix 2",
+    "subtitle": "AJR, Sabrina Carpenter, Kenya Grace, Artemas",
+    "kind": 8,
+    "cover": "https://music.youtube.com/image/mixart?r=ENgEGNgEMiIICBACGg0vZy8xMWhkdmxkNnM2Gg0vZy8xMWY3amtseHk0YggKBgoECgJlbg"
+   },
+   {
+    "title": "My Mix 3",
+    "subtitle": "Billy Joel, Dire Straits, sombr, Elton John",
+    "kind": 8,
+    "cover": "https://music.youtube.com/image/mixart?r=ENgEGNgEMh8ICBADGgovbS8wMXZyejQxGg0vZy8xMXJjd3dxNzMwYggKBgoECgJlbg"
+   },
+   {
+    "title": "Feel Good Mix 1",
+    "subtitle": "Kenny Loggins, Starship, George Harrison, Electric Light Orchestra",
+    "kind": 22,
+    "cover": "https://music.youtube.com/image/mixart?r=ENgEGNgEMhsIFhABGgsvbS8wMTE5YzBmYhoIL20vMGJfajJiCAoGCgQKAmVu"
+   },
+   {
+    "title": "Feel Good Mix 3",
+    "subtitle": "Billy Joel, Paul Simon, Cheap Trick, Hall & Oates",
+    "kind": 22,
+    "cover": "https://music.youtube.com/image/mixart?r=ENgEGNgEMhoIFhADGgkvbS8wMTN0MjUaCS9tLzAxN24yMGIICgYKBAoCZW4"
+   },
+   {
+    "title": "Energy Mix 3",
+    "subtitle": "Elton John, Asia, AC/DC, Electric Light Orchestra",
+    "kind": 10,
+    "cover": "https://music.youtube.com/image/mixart?r=ENgEGNgEMhwIChADGgovbS8wMXZyejQxGgovbS8wMWtnOXZrYggKBgoECgJlbg"
+   },
+   {
+    "title": "Chill Mix 1",
+    "subtitle": "Dire Straits, Cat Stevens, Elton John, Billy Joel",
+    "kind": 9,
+    "cover": "https://music.youtube.com/image/mixart?r=ENgEGNgEMhkICRABGgkvbS8wMTMwOXgaCC9tLzBrajM0YggKBgoECgJlbg"
+   },
+   {
+    "title": "Chill Mix 3",
+    "subtitle": "Sabrina Carpenter, Chappell Roan, Madison Beer, Billie Eilish",
+    "kind": 9,
+    "cover": "https://music.youtube.com/image/mixart?r=ENgEGNgEMh8ICRADGgovbS8wbGt6cXIxGg0vZy8xMWM3NXlwZ3dzYggKBgoECgJlbg"
+   },
+   {
+    "title": "Sleep Supermix",
+    "subtitle": "Chicago, Neil Diamond, KUKO, Elton John",
+    "kind": 21,
+    "cover": "https://music.youtube.com/image/mixart?r=ENgEGNgEMiYIFRoJL20vMDE0dnFiGg0vZy8xMWMycHF6YnltGggvbS8wZGRrZmIICgYKBAoCZW4"
+   },
+   {
+    "title": "Sleep Mix 1",
+    "subtitle": "PINK FLOYD, Simon & Garfunkel, The Beatles, Mike Oldfield",
+    "kind": 26,
+    "cover": "https://music.youtube.com/image/mixart?r=ENgEGNgEMhoIGhABGggvbS8wNm5sNhoKL20vMDF3OXBoX2IICgYKBAoCZW4"
+   },
+   {
+    "title": "Sleep Mix 2",
+    "subtitle": "Joost, Kilu, Lana Del Rey, Ethel Cain",
+    "kind": 26,
+    "cover": "https://music.youtube.com/image/mixart?r=ENgEGNgEMh8IGhACGgovbS8waDYydF9zGg0vZy8xMWpnMzNwX3M0YggKBgoECgJlbg"
+   },
+   {
+    "title": "Sleep Mix 3",
+    "subtitle": "Them & I, Searows, Patrick Watson",
+    "kind": 26,
+    "cover": "https://music.youtube.com/image/mixart?r=ENgEGNgEMiIIGhADGg0vZy8xMXQ0Z3k2aGIyGg0vZy8xMXZseTlmcHpwYggKBgoECgJlbg"
+   },
+   {
+    "title": "Romantic Supermix",
+    "subtitle": "Billy Joel, Lolo massalia, James Taylor",
+    "kind": 19,
+    "cover": "https://music.youtube.com/image/mixart?r=ENgEGNgEMioIExoIL20vMGJfajIaDS9nLzExdnI2bjJsY3kaDS9nLzExeGt0Yzh4NDdiCAoGCgQKAmVu"
+   },
+   {
+    "title": "Sad Songs Mix 1",
+    "subtitle": "Electric Light Orchestra, Carly Simon, Billy Joel, Elton John",
+    "kind": 23,
+    "cover": "https://music.youtube.com/image/mixart?r=ENgEGNgEMhkIFxABGgkvbS8wMTgxN2YaCC9tLzAydmdoYggKBgoECgJlbg"
+   },
+   {
+    "title": "Sad Songs Mix 2",
+    "subtitle": "Jeremy Zucker, Olivia Rodrigo, Sabrina Carpenter, Chelsea Cutler",
+    "kind": 23,
+    "cover": "https://music.youtube.com/image/mixart?r=ENgEGNgEMiIIFxACGg0vZy8xMWhkX3psZjZ4Gg0vZy8xMWowXzh5NXh3YggKBgoECgJlbg"
+   },
+   {
+    "title": "Sad Songs Supermix",
+    "subtitle": "Jackson Browne, Billy Joel, Paul McCartney, Simon & Garfunkel",
+    "kind": 18,
+    "cover": "https://music.youtube.com/image/mixart?r=ENgEGNgEMiIIEhoKL20vMDNqMjRrZhoIL20vMG1qbjIaCC9tLzA2bmw2YggKBgoECgJlbg"
+   },
+   {
+    "title": "Romantic Mix 1",
+    "subtitle": "Chelsea Cutler, Jeremy Zucker, Charli XCX, Sabrina Carpenter",
+    "kind": 24,
+    "cover": "https://music.youtube.com/image/mixart?r=ENgEGNgEMh8IGBABGg0vZy8xMWhkNm5tMXo0GgovbS8wbGt6cXIxYggKBgoECgJlbg"
+   },
+   {
+    "title": "Romantic Mix 2",
+    "subtitle": "ABBA, AC/DC, ZZ Top, Billy Joel",
+    "kind": 24,
+    "cover": "https://music.youtube.com/image/mixart?r=ENgEGNgEMhoIGBACGgovbS8wMXZyejQxGggvbS8wODl0bWIICgYKBAoCZW4"
+   },
+   {
+    "title": "Focus Mix 2",
+    "subtitle": "Creedence Clearwater Revival, The Doors, Led Zeppelin, Deep Purple",
+    "kind": 12,
+    "cover": "https://music.youtube.com/image/mixart?r=ENgEGNgEMhkIDBACGgkvbS8wMTJsZnIaCC9tLzBjZmdkYggKBgoECgJlbg"
+   }
+  ],
+  "discover": [
+   {
+    "title": "Temperature",
+    "artist": "EPA DUNK",
+    "seconds": 119,
+    "cover": "https://yt3.googleusercontent.com/-upnqtEoEnnN_TJlYY4q4blGnbQI2nzuVJOaevN4MFFD21Dvn3QEREU4wbuTHsiRNFjtkS-Kjxl5lrFv",
+    "album": "Temperature"
+   },
+   {
+    "title": "Never Say Goodbye",
+    "artist": "Bmberjck",
+    "seconds": 147,
+    "cover": "https://yt3.googleusercontent.com/NcHiyIfbtYeJiaU6KWqvl1Z8GloqAuPldwVptSbKC1BdUZUUy3CHwxEHazfG8P9JdllRTyXDuVVN8Kw",
+    "album": "Never Say Goodbye"
+   },
+   {
+    "title": "Outside World",
+    "artist": "T.M.O., Matt Ardeo",
+    "seconds": 146,
+    "cover": "https://yt3.googleusercontent.com/ve47pnynHUmNKTgfOUoOl3sGmEgPkQAMJXcmUe073S61dE28LMKkZ9g0WDrfbT0JxnqD0zu21EbeKiQ",
+    "album": "Outside World"
+   },
+   {
+    "title": "Lonely",
+    "artist": "Revealer, Juliëx",
+    "seconds": 195,
+    "cover": "https://yt3.googleusercontent.com/iOmyk0VXWYhqNK48_FeEedbm-EcWwWXig3yqHSi6l68v_KvqjAipLuY3-L2EfZcUdGoMKBsJz9Dprk8",
+    "album": "Lonely"
+   },
+   {
+    "title": "Lost On You",
+    "artist": "Adaro",
+    "seconds": 142,
+    "cover": "https://yt3.googleusercontent.com/yvH3g-EnfIYoRp3RO1AjG6RULCz1Nrm3VPV2--QHHkP_JYXRTmPgCxZzkBvdnnyerUmDQvq-kSHxcnIE",
+    "album": "Lost On You"
+   },
+   {
+    "title": "Stop and Wonder",
+    "artist": "Silencee",
+    "seconds": 126,
+    "cover": "https://yt3.googleusercontent.com/jknorsJAxHaYJsCwoxWd-GE5To9gr4KU6ZIE2xsnXHQi6_73KgS75_2COrSpyKrBjhx28ND0WrBlL3a7",
+    "album": "Stop and Wonder"
+   },
+   {
+    "title": "Trapped In The Temple",
+    "artist": "Major Conspiracy",
+    "seconds": 102,
+    "cover": "https://yt3.googleusercontent.com/xWtOAMgCCacuYrtz6Nb4hdPLmYppFgPApqh_f5oI3Voq6Ml_ml5K_qWhv_X0rDCmZhRYw5Xkr2DPSx5Lqg",
+    "album": "Trapped In The Temple"
+   },
+   {
+    "title": "Sandstorm",
+    "artist": "Soulblast",
+    "seconds": 134,
+    "cover": "https://yt3.googleusercontent.com/aLHnfeiWORHAxf1G7feg2QBXzMXx-JFyT9EGhc2DEPxZ5jXlF4JOjOcJFCQbzqXMlU_iAWiC9x1x87m-",
+    "album": "Sandstorm"
+   },
+   {
+    "title": "Around The World",
+    "artist": "The Dope Doctor",
+    "seconds": 142,
+    "cover": "https://yt3.googleusercontent.com/_8N1Fe-Ka2gE_088b91PaqrR1FGgec6_JjjimqmsYO4Tcoh_RbL93NdM0kSavQ6FD8DvpRY4yIkl21M",
+    "album": "Around The World"
+   },
+   {
+    "title": "When The Book Is Closed",
+    "artist": "Devin Wild",
+    "seconds": 184,
+    "cover": "https://yt3.googleusercontent.com/mN5Q-Tcd2oM23uuXEKpA4fDngZwDNkBFOQ9VH7dBil5b1XmBo0kO-sOa3s9-Fxns-rm6epu6KvXYazs",
+    "album": "When The Book Is Closed"
+   },
+   {
+    "title": "Get Me There",
+    "artist": "A-RIZE",
+    "seconds": 171,
+    "cover": "https://yt3.googleusercontent.com/QzI72fGBP3kUZgApNk7sF9AHF9pjLapGQVPiPgWSm7ZJyMRECIlUxhM8nI0ogr084oKowatCPDlqNpM",
+    "album": "Get Me There"
+   },
+   {
+    "title": "Real One",
+    "artist": "Showtek",
+    "seconds": 174,
+    "cover": "https://yt3.googleusercontent.com/jFGg3sEL_Fr_eAKRSQ0WuKtZCtS7-3YvgzGjGyMdt_Bpzeo71cbZsRIhKw-GJz-mPT4LjejqZQZWpnYF",
+    "album": "Real One"
+   }
+  ],
+  "newFromArtists": [
+   {
+    "artist": "Cyber Gunz",
+    "title": "Cyber War",
+    "type": "Album",
+    "cover": "https://yt3.googleusercontent.com/wsEXgRMLGgfBF2EyjpkpP1fRxvMc3Em2srelJ9l8tFiULwA3lu7_swtJY1ADiIUQRV1xP6deHSL0oVY",
+    "year": 2026
+   },
+   {
+    "artist": "Knitter&Fetze",
+    "title": "Welcome to the Water",
+    "type": "Single",
+    "cover": "https://yt3.googleusercontent.com/Y1i1KxgbHw-4zNw6Nesfc3fVwrfNtfyRfr84XJSMSOwz1y_lQAMsoQQvgT4f3-epyiMR1iWw3kOXRulJ",
+    "year": 2026
+   },
+   {
+    "artist": "Vertile",
+    "title": "Awake Me (Official Intents Festival 2026 Anthem)",
+    "type": "Single",
+    "cover": "https://yt3.googleusercontent.com/AXzqxT2WUAOHHD8BsZhXkZC8LF1RdhjLe2ztFrxx8rDedFlHQWVJShI5a9VK6EUvHlIjn-OmRNndifU5gw",
+    "year": 2026
+   },
+   {
+    "artist": "4444 OF A KIND",
+    "title": "WHERE HAVE YOU BEEN",
+    "type": "Single",
+    "cover": "https://yt3.googleusercontent.com/PbbIOqGFCQAT7Fxwz42IDpgb-Lqd6RcpzdcY_xX-4OKb9H4kMftr6OD1rlxorCjKN0VGkbZ3R8Hs3r5YEg",
+    "year": 2026
+   },
+   {
+    "artist": "The Saints",
+    "title": "What Is This Called",
+    "type": "Single",
+    "cover": "https://yt3.googleusercontent.com/xpCz3rwDLZxhK0I7_JYyZNMAr2AIAActk7MUXdyHz5hdr53tX6JBYCxPmjA0vgHSt_i21q6tAT_9TYJI",
+    "year": 2026
+   },
+   {
+    "artist": "Yoshiko",
+    "title": "Lean On",
+    "type": "Single",
+    "cover": "https://yt3.googleusercontent.com/A_I5_DVknbP3oon8AhQBoX5iWsT1bR1OngGZk_od7Ghh0GKz6Ll79Yf47AfrWVzsrBKZ_5OdoAfh8Oww",
+    "year": 2026
+   },
+   {
+    "artist": "Rooler",
+    "title": "HELLO",
+    "type": "Single",
+    "cover": "https://yt3.googleusercontent.com/7Vbo4mfMKUYMpdTd2sDIxHTRq2Z7WnXs4guWfu2iG_fSxLN3fYcPy95HbMsL6bunTmvLCLGkdnGrmlOylw",
+    "year": 2026
+   },
+   {
+    "artist": "Riot Shift",
+    "title": "SCAR SANCTUARY",
+    "type": "Album",
+    "cover": "https://yt3.googleusercontent.com/3YKJleyBC9541GAfb5_5thGw0rewBth_9l8UUNXlwzEn83vIjiUfoWdidnK2uRvr_6p2hOc2ogN1AuQ",
+    "year": 2026
+   },
+   {
+    "artist": "W&W",
+    "title": "Bangkok",
+    "type": "Single",
+    "cover": "https://yt3.googleusercontent.com/b6repu02HKjVDxlHeGuKrmCM7al5c94SVSFOM8PjtQGmf0Yrh_CqUSJGM43iyuVOXEc60APiBx7Jkt50fg",
+    "year": 2026
+   },
+   {
+    "artist": "More Kords",
+    "title": "Don't Worry About Me",
+    "type": "Single",
+    "cover": "https://yt3.googleusercontent.com/K96YUHVMnlwaPIO8CddNzuTr3eZ0CVFPq7qmtASKf3J7Q_sV3M0zDcBpugL7R-WI8PV7pBR1zSkAqm8L",
+    "year": 2026
+   },
+   {
+    "artist": "Dual Damage",
+    "title": "Built 2 Break (Deluxe Album)",
+    "type": "Album",
+    "cover": "https://yt3.googleusercontent.com/flCDHhGsVAKaLVBIPk-6tOCTwQ7LuFACmmw7WQV8a-rlX5v26UehRWfYgT6bXtl4nUQMVeQXtkS3RuVo",
+    "year": 2026
+   },
+   {
+    "artist": "Cyber Gunz",
+    "title": "RUSH",
+    "type": "Single",
+    "cover": "https://yt3.googleusercontent.com/ZqyfWbgnziECZVuugT4FeygONA-lsr4HpXQRfwxG_GC2ZhiaLlKA4wjcC_4srpgTFGcHLeCybfsMn-yq",
+    "year": 2026
+   },
+   {
+    "artist": "4444 OF A KIND",
+    "title": "RE4SON",
+    "type": "Single",
+    "cover": "https://yt3.googleusercontent.com/-eDLP2bN7wbVfXWgzHT8pFYw-yWYZWwvmGq9kpZLQI8vq2FyxLTJUcJzj1ZZDBZ5O30Ak0lKPjf7H3b-",
+    "year": 2026
+   },
+   {
+    "artist": "Dr. Peacock",
+    "title": "Hijo de la Luna",
+    "type": "Single",
+    "cover": "https://yt3.googleusercontent.com/idLvk-8kzld4mBF5bSvKSHCv8ZGV_yo-7RglvFPEpQIldeguu9dHXWDfDftthq-7SLAbxAA7wNZoRL0",
+    "year": 2026
+   },
+   {
+    "artist": "W&W",
+    "title": "Bangkok EP",
+    "type": "Single",
+    "cover": "https://yt3.googleusercontent.com/51B1vTszARWl1mOtDnTEgMAyx3LszmjdmSdFaoaj_Eb3aPe1rUfiiPeNZC2s1EDus3pyYEKuGfS0XL0",
+    "year": 2026
+   },
+   {
+    "artist": "Krowdexx",
+    "title": "IN ANOTHER LIFE",
+    "type": "Single",
+    "cover": "https://yt3.googleusercontent.com/HAVIRkp_7tyngT23aOxP7zqiKkT3tk5nPSRnzFcPf8TDzjiT392xnMMN-efVUe-UAhyUDxrENbHJ-fqW",
+    "year": 2026
+   }
+  ],
+  "newReleases": [
+   {
+    "artist": "Justice, Grand Theft Auto VI",
+    "title": "Grand Theft Auto VI: Original Score",
+    "type": "Album",
+    "cover": "https://yt3.googleusercontent.com/0MQC7Tk9CeDQOLpsSrsEvu7uXeVODCWZHm_8Bp65qLoDUf6NT44rEU0rGuL-WYM1Mj9oBc4xMz4WUqgOlg"
+   },
+   {
+    "artist": "4444 OF A KIND, D-Block & S-te-Fan, Sub Zero Project",
+    "title": "WHERE HAVE YOU BEEN",
+    "type": "Single",
+    "cover": "https://yt3.googleusercontent.com/PbbIOqGFCQAT7Fxwz42IDpgb-Lqd6RcpzdcY_xX-4OKb9H4kMftr6OD1rlxorCjKN0VGkbZ3R8Hs3r5YEg"
+   },
+   {
+    "artist": "Knitter&Fetze, Cyber Gunz",
+    "title": "RUSH",
+    "type": "Single",
+    "cover": "https://yt3.googleusercontent.com/ZqyfWbgnziECZVuugT4FeygONA-lsr4HpXQRfwxG_GC2ZhiaLlKA4wjcC_4srpgTFGcHLeCybfsMn-yq"
+   },
+   {
+    "artist": "More Kords",
+    "title": "Don't Worry About Me",
+    "type": "Single",
+    "cover": "https://yt3.googleusercontent.com/K96YUHVMnlwaPIO8CddNzuTr3eZ0CVFPq7qmtASKf3J7Q_sV3M0zDcBpugL7R-WI8PV7pBR1zSkAqm8L"
+   },
+   {
+    "artist": "Nic Johnston, MerkMine, Dantronix",
+    "title": "Turn It Back",
+    "type": "Single",
+    "cover": "https://yt3.googleusercontent.com/NVZptcVFDZU-Q_kMXrsk3SmbaUeTv-th2yH0YpwUJHR3VKOYDPkCJ0CnikMcXmx1-ckw2qcTQCrHkJcZNg"
+   },
+   {
+    "artist": "FEDX",
+    "title": "Tattoos",
+    "type": "Single",
+    "cover": "https://yt3.googleusercontent.com/bv9oQtA9_vAf0P25UARbIPmO-frjutlVv64YC5AzapFB8AfCYe7-FDMkz-bGTqpMHDSzFCkg2u0PBTc"
+   },
+   {
+    "artist": "Hans Zimmer",
+    "title": "Dune: Part Three (Original Motion Picture Soundtrack)",
+    "type": "Album",
+    "cover": "https://yt3.googleusercontent.com/kOigvMo83CQrM501Ss53T5M-15uUlwptMlhn-Ve8nbqg4ydvtSWWp-mHbpuWxbjjr44jiQsHdYcTJkE"
+   },
+   {
+    "artist": "Alan Silvestri",
+    "title": "Avengers: Doomsday (Original Motion Picture Soundtrack)",
+    "type": "Album",
+    "cover": "https://yt3.googleusercontent.com/VaZiK8wX7p5NDV6vSVtvx3bWokM9S63heEid5RZZMDrnscY-scD4Ix8H8qdavvmBkEQXfc9rNkIxr4o"
+   },
+   {
+    "artist": "RAYE",
+    "title": "THIS SYMPHONY MAY CONTAIN HOPE.",
+    "type": "Album",
+    "cover": "https://yt3.googleusercontent.com/45lcOH3FQoDTgWdGT36wP3OlckuwbyaD8KavWlFYVZxvlp8LZIXz-5rNd35-v8E59g621iiT2DRX2zs"
+   },
+   {
+    "artist": "ROMANCEPLANET, Joost",
+    "title": "SEE THE LIGHT",
+    "type": "Single",
+    "cover": "https://yt3.googleusercontent.com/8JCvfcZXsH3q3zHgRZ5JzlMakFWEfOvO1vGOemyl4JjQQoWpXptxejszlpWTa4U8WjTLZSVRinK0NuA_"
+   }
+  ],
+  "trending": [
+   {
+    "title": "Keine reichen Kinder",
+    "artist": "Samra, Capital Bra",
+    "seconds": 180,
+    "cover": "https://i.ytimg.com/vi/x7rSHS4dL1A/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3k3TXBmzYRrUw3ttumDXkUfU_N3-Q"
+   },
+   {
+    "title": "Eja el Lei",
+    "artist": "Al Shami",
+    "seconds": 180,
+    "cover": "https://i.ytimg.com/vi/bjgcPUIGkes/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3mPcPL8_V-3PBZnPTL_pRssLIwhFg"
+   },
+   {
+    "title": "Ich Liebe Das Leben (Live)",
+    "artist": "Nina Chuba, Vicky Leandros",
+    "seconds": 180,
+    "cover": "https://i.ytimg.com/vi/2vIhaKetumY/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3n7LxNKYKfRtSYWBq_eMpdW_B-2JQ"
+   },
+   {
+    "title": "Helfinator",
+    "artist": "Kool Savas",
+    "seconds": 180,
+    "cover": "https://i.ytimg.com/vi/asUxZZ-lV9s/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3mCNAUDXMv8RDTArsy5sfh0B4bCkg"
+   },
+   {
+    "title": "PRIME TIME",
+    "artist": "2Ton, Fero",
+    "seconds": 180,
+    "cover": "https://i.ytimg.com/vi/lDVElf4-KjA/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3mBXkPUPzkuUMS_wXgNqtUcxRO0bQ"
+   },
+   {
+    "title": "Ya Jereh",
+    "artist": "Al Shami",
+    "seconds": 180,
+    "cover": "https://i.ytimg.com/vi/Ti7j2OFLS_0/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3ngDSCbRw8D5_4qNGmXYC-MTF-Zgg"
+   },
+   {
+    "title": "Wenn du gehst (Live)",
+    "artist": "Matterz, Zate",
+    "seconds": 180,
+    "cover": "https://yt3.googleusercontent.com/HnKvxiSVF-XRW6BxROyavUn5RUJSlAyORKf8OB9vIgIqkfsJ0T4iPjUEkT8SJKABUb1aEPgD8_GA2Gp4oQ",
+    "album": "Wenn du gehst (Live)"
+   },
+   {
+    "title": "Nicht das Gleiche",
+    "artist": "AK AUSSERKONTROLLE",
+    "seconds": 180,
+    "cover": "https://i.ytimg.com/vi/qu9lqSjGWQA/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3mHiiYWtDlPy53RMEKyC07xt1FlWg"
+   },
+   {
+    "title": "BİRTANEM",
+    "artist": "EFO, Gökhan Doğanay",
+    "seconds": 180,
+    "cover": "https://i.ytimg.com/vi/hQ_OfMzaxio/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3kA-eLJV_w4gfYkiU_1AjiFFHDmbg"
+   },
+   {
+    "title": "Bete für mich",
+    "artist": "NGEE, Haftbefehl",
+    "seconds": 180,
+    "cover": "https://i.ytimg.com/vi/HqYKToCd3uI/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3nOmlsB-5AlRgy0YBNwuwfFVI9QgA"
+   }
+  ],
+  "videos": [
+   {
+    "title": "Weihnachten wie damals",
+    "artist": "Bandsalat",
+    "seconds": 180,
+    "cover": "https://i.ytimg.com/vi/fPiMSsHOI8Q/hq720.jpg?sqp=-oaymwEKCKAGEMIDIABIWg&rs=AMzJL3mQ0-ROXe6dzQB-tkwqG_c8wHQggw"
+   },
+   {
+    "title": "Arcade",
+    "artist": "Narvent",
+    "seconds": 180,
+    "cover": "https://i.ytimg.com/vi/ntcyA802F8E/hq720.jpg?sqp=-oaymwEKCKAGEMIDIABIWg&rs=AMzJL3mU_Xv-mskxmgO9aqPqOWCiOcmIEw"
+   },
+   {
+    "title": "i need a little more",
+    "artist": "SCREW, Adi T",
+    "seconds": 180,
+    "cover": "https://i.ytimg.com/vi/bGWDfj5rYFs/hq720.jpg?sqp=-oaymwEKCKAGEMIDIABIWg&rs=AMzJL3l43BNvrEyqM4vtKLTCti_Uvb1Pjw"
+   },
+   {
+    "title": "TelVision (feat. Kianush, Kollegah & PA Sports)",
+    "artist": "KC Rebell",
+    "seconds": 180,
+    "cover": "https://i.ytimg.com/vi/s3If5J7ASU0/hq720.jpg?sqp=-oaymwEKCKAGEMIDIABIWg&rs=AMzJL3m5egLLFQLfQ1yeTkQ__ANJv9yaFg"
+   }
+  ],
+  "moods": [
+   {
+    "name": "Autumn",
+    "color": "#a4c5ff"
+   },
+   {
+    "name": "Chill",
+    "color": "#a4c5ff"
+   },
+   {
+    "name": "Christmas",
+    "color": "#00a513"
+   },
+   {
+    "name": "Commute",
+    "color": "#ffc200"
+   },
+   {
+    "name": "Energize",
+    "color": "#ffe780"
+   },
+   {
+    "name": "Feel good",
+    "color": "#a4ffa4"
+   },
+   {
+    "name": "Focus",
+    "color": "#cccccc"
+   },
+   {
+    "name": "Gaming",
+    "color": "#606060"
+   },
+   {
+    "name": "Party",
+    "color": "#b47bff"
+   },
+   {
+    "name": "Romance",
+    "color": "#cc0000"
+   },
+   {
+    "name": "Sad",
+    "color": "#8c8c8c"
+   },
+   {
+    "name": "Sleep",
+    "color": "#7b3edb"
+   },
+   {
+    "name": "Summer",
+    "color": "#ffe780"
+   },
+   {
+    "name": "Winter",
+    "color": "#4deeff"
+   },
+   {
+    "name": "Workout",
+    "color": "#ff8d40"
+   }
+  ],
+  "genres": [
+   {
+    "name": "Soundtracks & musicals",
+    "color": "#4deeff"
+   },
+   {
+    "name": "Reggae & caribbean",
+    "color": "#ffe780"
+   },
+   {
+    "name": "Classical",
+    "color": "#cccccc"
+   },
+   {
+    "name": "Brazilian hip-hop",
+    "color": "#e24b00"
+   },
+   {
+    "name": "Rock",
+    "color": "#cc0000"
+   },
+   {
+    "name": "K-Pop",
+    "color": "#b47bff"
+   }
+  ],
+  "artists": {
+   "4444 OF A KIND": "https://yt3.googleusercontent.com/PbbIOqGFCQAT7Fxwz42IDpgb-Lqd6RcpzdcY_xX-4OKb9H4kMftr6OD1rlxorCjKN0VGkbZ3R8Hs3r5YEg",
+   "AC/DC": "https://lh3.googleusercontent.com/IlNp_o9GKakp7qtaDAKaDxpW29qtP8sjqQXPcBQ9uAdOUU3AnJdB85xLRiYIGT3FlCmobm6oiMQX4GU",
+   "Act of Rage": "https://yt3.googleusercontent.com/4U473XGVsr054cRoL3rG9vAZxWIrF9HETi6p1C6PwVs5aq3zePetb164MsQ2qm88BXYwiQyg9A",
+   "B-Stork": "https://yt3.googleusercontent.com/jG1zjDqvlglxIVvX3nIS9lb4deKLsBOSCNLLkjO8Fc28OxvwIPAW2ecaYzmTn8reLNs8l3pCgo9yTSBK",
+   "Billy Joel": "https://lh3.googleusercontent.com/AEdNJLPkXqU6U0gyIBHWT1bxBDCreUmT1BDQ5JWO6CSMwLyubc3qPFiFNa6vm6Exq4jEtilDJ4ruWw",
+   "Bob Seger & The Silver Bullet Band": "https://yt3.googleusercontent.com/T0qjB6i-bclgJ4wnI9A0KAKIT0f_IkUUN2YNRyKbRqr0GvErME4EEa1KuhyU2hxfxpczw4LSdwGO3Q",
+   "Chrizens": "https://yt3.googleusercontent.com/SMZN46-EO4DBWjmYqViTIPA_9Jwx8fAo2FPlc-aN79uqKKKHnnq15jnLHNFXLvVLDiLN54-Duhc2kJP_",
+   "Creedence Clearwater Revival": "https://yt3.googleusercontent.com/LDRjj4mFGLcd17MaejW5UD74lrvQ_2v6Oo4NP1SourVmVyItlqxV9NmJooK-TUxYa5t8MP3cbsOlMefp",
+   "Cyber Gunz": "https://yt3.googleusercontent.com/OU2PTcpnQl_ioSdM6aNVPWdLgnZi9Lnj0EDoDA50PX3SttehrbUrCGlfhUZZrIDvCadIE3jz",
+   "D-Block & S-te-Fan": "https://lh3.googleusercontent.com/I43QAGI87A_SKYQNLhUVqNTsrhgn27YPW7tawDIUTCfiPLs8NObzn0IRtjNiATfX_ammUp-yErwFPms",
+   "D-Frek": "https://yt3.googleusercontent.com/B6Bl474GWB2jtLZQIla5ddp7_bXIusvvnZLssCLaVaatlrDDMO7MRiJHGd7xcXrpcFtJL748f5Bn8CBq",
+   "Dimitri K": "https://yt3.googleusercontent.com/hD3Naow7L-_YX762EIa6_AdYSGsCJloGHt4hDsbZVOxg--Oxh-4iKO1ANi_u_VBA_YiyGNRwFdY",
+   "Dr. Peacock": "https://yt3.googleusercontent.com/2qYve2aSdwP5C495RL46EzXf73szFMZHXWFhzwp_6gYVysN-GjGtdIas2kr1IEQqyfWcYgnb",
+   "Dual Damage": "https://yt3.googleusercontent.com/flCDHhGsVAKaLVBIPk-6tOCTwQ7LuFACmmw7WQV8a-rlX5v26UehRWfYgT6bXtl4nUQMVeQXtkS3RuVo",
+   "EQUAL2": "https://yt3.googleusercontent.com/KDzzTZipSO3svE15-RqJGQajr4nLvIbOxaTqHk2Klzc6sQVidwUCg15hB6pgB2PujjkLgV50txmH7S_3",
+   "Jiyagi": "https://yt3.googleusercontent.com/ctSfkIzg-sdQEkWEpYh3LM0-R5pEtvxIj4CeZaaTJ-nUgSBZTJ7U6TD6eqa2RSO5JKovjJYbRA",
+   "Kenai": "https://yt3.googleusercontent.com/ps-74otLKWeI2Uox4G7D8H1VY3Fv43w-JRlpfvYtFk9fEZUJkA7HV3VHQzQEKAortxobsX4vnJ4",
+   "Knitter&Fetze": "https://yt3.googleusercontent.com/h3VC_P-2d1YG8TZeGlHG942XF0XfSql4lnkCkNIQ0ZrtKV4BkEyMIb8QtlsqdIvqoEdEaJKErQ",
+   "Krowdexx": "https://yt3.googleusercontent.com/G9Ehf9_MXHuSIxDqcUsf97v6h78TMSs4xJv9TXpujlyZi8knp57ueI2tU-5TQ0JLTO_ZFxPR6A",
+   "MC Livid": "https://yt3.googleusercontent.com/FqQxdJfR0cwCK1jltLZcoF_49c7TMhtubxMzuQxYkfMn8XyZh2veTvKZfYrrnP_MHyafQbtfIYDIHCI",
+   "Mish": "https://yt3.googleusercontent.com/yTHZ0lBVK_jqjbL-xpTgRRKznZzpTR5yEnaZARhZEofo74QtnoQ2hKuhlJRCWn7Kug6N5SXBUtoLpffM",
+   "Rejecta": "https://yt3.googleusercontent.com/LnpVJqe-NdqgDcqlNHXwnYwBt9l-nGqLVBBeunliRiCayCi3YUJS7BI2TNR6B5UVuXy-ZeCbaPc=w120-h120-l90-rj-dcqTWczZ0J",
+   "Riot Shift": "https://yt3.googleusercontent.com/9RELjpf5JYPO2kOfnQ9uqchwBgwa6_V9mzbEgqXXziq0PrommALa6BcRggbBPGiERYH3-6ofo9k",
+   "Rooler": "https://yt3.googleusercontent.com/dOVT2tuzvXDb-FDvc3_2V97aYCUgadHbHJB2BLvdUGIXX0bfHo3OtHQU-iKWQh8Q2gczjoPAIOc=w120-h120-l90-rj-dcnVSMjaUI",
+   "Septum": "https://lh3.googleusercontent.com/4Shn1QVqXNyAB5G9VBnKeWG4XlpRNPa8Lap_wx8dpxLgYrNiInxf-42MCY39qd9gzhEPBXPbkHMTm8U",
+   "Ski Aggu": "https://lh3.googleusercontent.com/M4THXKtxTCuU0t4yskK8tEdzW3Oc22moceGuLE4ZwPixdnIVw6lMYQx9fXHYtbW45Uf4E8aLk3ipqWh4",
+   "Sparkz": "https://yt3.googleusercontent.com/l2B9SYEjs9DifzgeygLQhVttZHwF9w8Ii5Mn2SpZ0DdPbIPJ70KZ4yufxbVONtpaYVLv8tHMWdM=w120-h120-l90-rj-dcJVWUzaUH",
+   "Sub Zero Project": "https://lh3.googleusercontent.com/KxSlmmOUtjOHFpvxLYHXmOKMFNsIFl0CGudz6CHo04FY55r3LAi97j0dj3a8QFQXTTfQBTbTTVh3QA",
+   "The Animals": "https://yt3.googleusercontent.com/zVF1J7yntv8JdYtrvIomt52fEayc_D1xPQvUTyKLunXYSVPreBgbLXwRaIWmcaX-i4EhOcIRcQLJMzwC",
+   "The Saints": "https://yt3.googleusercontent.com/xpCz3rwDLZxhK0I7_JYyZNMAr2AIAActk7MUXdyHz5hdr53tX6JBYCxPmjA0vgHSt_i21q6tAT_9TYJI",
+   "The Straikerz": "https://yt3.googleusercontent.com/koVIa9sfFLz1lIXFWwpPZ6OqbuhKMiS3wB3SBjZrPWuKgzPwvJAGwduUiz2H4rzxM6HaVaMN8BY=w120-h120-l90-rj-dcmVOUSSUJ",
+   "Toto": "https://yt3.googleusercontent.com/QJflflstOojS4ibS3VW5ub7gp36q5jihSyW6oNIsfIbhE4wMIA_RHJ1Q8cOW3ZzRQ3NI2ZgwH8cTk84",
+   "TOZA": "https://yt3.googleusercontent.com/rvJ7OMV_yrZ557RvJUzrEqOcvtToYfBokXxEQ11AvKmDWan1jvcmqhGPbCG_DQejZu9hue4EByp4f5c",
+   "Vertile": "https://yt3.googleusercontent.com/AXzqxT2WUAOHHD8BsZhXkZC8LF1RdhjLe2ztFrxx8rDedFlHQWVJShI5a9VK6EUvHlIjn-OmRNndifU5gw",
+   "W&W": "https://lh3.googleusercontent.com/WyRbgpGgi-Ii1Ko50dc-CqBLLu3KoIoCL7UepuqxJpe1GgckLYmvcMI7cM9oNfy3XaT_jH09sLn1hxk",
+   "Yoshiko": "https://yt3.googleusercontent.com/tV-y8tbs5qDaaqfp-EcWL9KT9A8MrF0IPtIGYOtm9Bop-t2-rNelemM2Xf5kw12cg7UJEIDlVA=w120-h120-l90-rj-dcMUKCUJ0F"
+  },
+  "liked": [
+   {
+    "title": "Dancefloor Therapy",
+    "artist": "Da Tweekaz, The Straikerz",
+    "seconds": 218,
+    "cover": "https://i.ytimg.com/vi/15nnANILqrQ/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3m32kXEUBeh6KDXmXCxPmkGEz6zmQ"
+   },
+   {
+    "title": "WAITING 4",
+    "artist": "4444 OF A KIND, D-Block & S-te-Fan, Sub Zero Project",
+    "seconds": 225,
+    "cover": "https://yt3.googleusercontent.com/YnVd3Az-WZsXGcGkwd3jfpNRQGWTPch5_WkD7ufFtWMYz6LzwjBTqwbV0gMdXmKZ8kxS4mSSdgUidEI",
+    "album": "WAITING 4"
+   },
+   {
+    "title": "Next Life (Radio Mix)",
+    "artist": "B-Stork",
+    "seconds": 217,
+    "cover": "https://yt3.googleusercontent.com/kACZLz6HoY3qXkTGi-M4HQkquEr5KrMOxZA2be5PYjHeASgsrS4_jmNt_gHILY8thGxJ8gVrgqaSxdg",
+    "album": "Next Life"
+   },
+   {
+    "title": "Tomorrow Can Wait",
+    "artist": "D-Block & S-te-Fan, Dual Damage",
+    "seconds": 192,
+    "cover": "https://yt3.googleusercontent.com/U3CYRtRl4OCPlqSRR6GT1s5XOTupRZsCmuPOu6dccCqHmSMJ1tDybChTz-3c3aiT31ZsxX6fpgIr-ZwcbA",
+    "album": "Tomorrow Can Wait"
+   },
+   {
+    "title": "Viens je t'emmène",
+    "artist": "D-Frek",
+    "seconds": 195,
+    "cover": "https://yt3.googleusercontent.com/2nW3YH1BZYcwsNynIA_M_gdYJTa4ICLGkyz7HvT1hhMwZjuVwduBQLckkdWNljp1Niq2mz7aL6RAOwc",
+    "album": "Viens je t'emmène"
+   },
+   {
+    "title": "Be My Lover",
+    "artist": "Dimitri K",
+    "seconds": 202,
+    "cover": "https://yt3.googleusercontent.com/ZvKas_WfU8iuxtgCjUmkOa5jGH-PmBKzAAHbham2Nv2scqPA2bFw1bR5JC3QUALfwHWdCnRSSatMxj-T",
+    "album": "Be My Lover"
+   },
+   {
+    "title": "This Is The Life",
+    "artist": "Dimitri K",
+    "seconds": 129,
+    "cover": "https://yt3.googleusercontent.com/the8fcZJk-ED_xOnBTvpzF1s-u95r5DtMuJQBn-cpF9XCXsQMd69anyUJkhmuy8_TQJ8OFtVd64DH73g0w",
+    "album": "This Is The Life"
+   },
+   {
+    "title": "Where Have You Been",
+    "artist": "Dimitri K",
+    "seconds": 150,
+    "cover": "https://yt3.googleusercontent.com/amZgRFcfNeH5xb3uvbB8stdS80vP4UDZPBbFvcCzINbp6AlB_Jo0kNfpTj4c-F-6tpkqoq1wjJkz5X4",
+    "album": "Where Have You Been"
+   },
+   {
+    "title": "Trip to USA",
+    "artist": "Dr. Peacock, Lil Texas",
+    "seconds": 154,
+    "cover": "https://yt3.googleusercontent.com/mXWnQYUM7Zy_vF7YRlhV3ZN5Ux3Wrns4sswW_GOr_8lKtlHpgWrmc5wu3_FIH6VCzvS-v72oJqXk8Qgz",
+    "album": "Trip to USA"
+   },
+   {
+    "title": "Rave Mode",
+    "artist": "Dual Damage",
+    "seconds": 142,
+    "cover": "https://yt3.googleusercontent.com/PnAkaMJS1u8xf_Bxj_5-7p0HzSqbmvuU0V7bDcNVO8mF-ZOJ7N7DgUtTnbOeNkGJXD8TJh7-sJG_i6n2Ow",
+    "album": "Rave Mode"
+   },
+   {
+    "title": "Time Is Ticking",
+    "artist": "Jiyagi",
+    "seconds": 122,
+    "cover": "https://yt3.googleusercontent.com/7ycvv8GqKbYBNI-U1yY7J-b5YzYmfdYy4QOt9qeqBbirKBOj9G4MGDcEeeGC3X3hx7fu_WpimaX0GsJR",
+    "album": "Time Is Ticking"
+   },
+   {
+    "title": "IN ANOTHER LIFE",
+    "artist": "Krowdexx",
+    "seconds": 174,
+    "cover": "https://yt3.googleusercontent.com/HAVIRkp_7tyngT23aOxP7zqiKkT3tk5nPSRnzFcPf8TDzjiT392xnMMN-efVUe-UAhyUDxrENbHJ-fqW",
+    "album": "IN ANOTHER LIFE"
+   },
+   {
+    "title": "MOVE IT",
+    "artist": "Krowdexx, Kenai",
+    "seconds": 148,
+    "cover": "https://yt3.googleusercontent.com/C7Bj6AHFQ7NaMNEZXkjDmSSO8dXU-tbEmPkR5ajMLU8Txw7ouYludR_1B-yinL9TMdZXxIHEJDPuTiNj",
+    "album": "MOVE IT"
+   },
+   {
+    "title": "HARDSTYLE IS BACK",
+    "artist": "Krowdexx, TOZA",
+    "seconds": 163,
+    "cover": "https://yt3.googleusercontent.com/lYOdh-ASm1vSWF2xhGaaubHhGTwcrbeyD5YrboJuNUEDPzY7x4TK-cgW7a5II4xtkEMRtzMrNYftuBI",
+    "album": "HARDSTYLE IS BACK"
+   },
+   {
+    "title": "WALK IT OUT",
+    "artist": "Levenkhan, EQUAL2",
+    "seconds": 171,
+    "cover": "https://yt3.googleusercontent.com/DOTk57uXQjtSJw217iCgck4gG3glE5Vulx8-WxUnal7e2EPc2UdEJ6IPbx7PmDYRCVzYcdY6iZPFgeE0",
+    "album": "WALK IT OUT"
+   },
+   {
+    "title": "ETERNAL PULSE (Shutdown Festival 2025 Anthem)",
+    "artist": "Mish, Krowdexx, MC Livid",
+    "seconds": 201,
+    "cover": "https://yt3.googleusercontent.com/uuT_q5sx037IpNYEsRa9dfDd_zZ_fwWVcI885Wq5g2tYna9wBeC2Hbx2QVbVju_2tZNbo2QcUycz0Q5T",
+    "album": "ETERNAL PULSE (Shutdown Festival 2025 Anthem)"
+   },
+   {
+    "title": "Spring",
+    "artist": "Mr. Polska, Ski Aggu, Natte Visstick",
+    "seconds": 156,
+    "cover": "https://yt3.googleusercontent.com/U8fq2IO-gIjSqBhc0HymJHjFJ76H2aVjKyQ2lIeiDt8wELA7aaK8XUhIvKVjBGEi-Jd6237JaeY_TsA",
+    "album": "Spring"
+   },
+   {
+    "title": "Focus Yourself",
+    "artist": "Rayvolt, EQUAL2",
+    "seconds": 227,
+    "cover": "https://yt3.googleusercontent.com/d3ZNOrylMhBzCWl_YnnSFIs2ZiCUwFMBR6ptsa3WoVdJmfvWIs1LzPd9oQFF31abmPEdaGPQClhnI7w",
+    "album": "Break The Silence"
+   },
+   {
+    "title": "Vibrate",
+    "artist": "Rejecta, Act of Rage",
+    "seconds": 173,
+    "cover": "https://yt3.googleusercontent.com/P_O24meOVcyL2dl26iX4D3D_diXLAz86Jj_gTzgNI6jIx7I4qn25WN-oYG60JJflfFrI9DDhbViVKu8",
+    "album": "Vibrate"
+   },
+   {
+    "title": "Run 4 Your Life",
+    "artist": "Remzcore",
+    "seconds": 165,
+    "cover": "https://yt3.googleusercontent.com/Tmv90Ls7RQS-nvnpom0VFOvwTlcsxWAj4Vyawo7_W0V5fgSvM37q-Q0Zz8YeinPQT75fQ6GpOd9g-5Newg",
+    "album": "Run 4 Your Life"
+   },
+   {
+    "title": "Wicked & Wild (feat. M'Dezoen)",
+    "artist": "Remzcore",
+    "seconds": 189,
+    "cover": "https://yt3.googleusercontent.com/X7pNOR3CYImpXE0_vGPXpe-WjumiXaDdwD7Hq6LiuUiBuGNIbn6CJrth7oScZFWA2wnx-GdMxWbNsWqRhQ",
+    "album": "Wicked & Wild"
+   },
+   {
+    "title": "Make A Move",
+    "artist": "Remzcore, Levenkhan",
+    "seconds": 127,
+    "cover": "https://yt3.googleusercontent.com/8h2E25OPTKeOAdCi8oJiwpgs4CIlWYyFogOSE1iqsqKnR1izkCDcbeDtTf788g0lPISS80fpyjFV8BuC",
+    "album": "Make A Move"
+   },
+   {
+    "title": "I Don't Know",
+    "artist": "Septum",
+    "seconds": 124,
+    "cover": "https://yt3.googleusercontent.com/RdMpnsUUJKu4yegMFZmNsPI5tXuI9J-8fVuvMvVSR9HSl7GMI2wK_J7FbFxjCnU1JX9QSVKUPT9YS2jGiw",
+    "album": "I Don't Know"
+   },
+   {
+    "title": "How Low Can You Go",
+    "artist": "Sparkz, Chrizens",
+    "seconds": 124,
+    "cover": "https://yt3.googleusercontent.com/Jznyf4blNKnzuequuLTiwinbjSRuKugqYFWhrgDXS3VtE-zDKPXtOpmqwM5zpHEPnLSO11L2iQDsFb0",
+    "album": "How Low Can You Go"
+   },
+   {
+    "title": "Home",
+    "artist": "The Saints",
+    "seconds": 186,
+    "cover": "https://yt3.googleusercontent.com/xrHZTJFYYioMRVPGajhfjnQU3ab95CaZivhp6yko2VfRanqv0oMh5YBALwwXutFG3Wtv8UfzMNCGZ1-U",
+    "album": "Home"
+   },
+   {
+    "title": "Disturbia",
+    "artist": "Yoshiko",
+    "seconds": 165,
+    "cover": "https://yt3.googleusercontent.com/e7cBquaLXs_a2w2w8h65JTgJffqRQgrO2PmpJcKN8d35qXIKe6G8aoDtVYg9rlw1LwMe8Wv-fAN5AxFEJA",
+    "album": "Disturbia"
+   },
+   {
+    "title": "Lean On",
+    "artist": "Yoshiko",
+    "seconds": 148,
+    "cover": "https://yt3.googleusercontent.com/A_I5_DVknbP3oon8AhQBoX5iWsT1bR1OngGZk_od7Ghh0GKz6Ll79Yf47AfrWVzsrBKZ_5OdoAfh8Oww",
+    "album": "Lean On"
+   }
+  ],
+  "playlists": [
+   {
+    "title": "Download Music",
+    "cover": "https://yt3.googleusercontent.com/Pda4MWzXADWLUoqTQqbi_Fwe8M_vPsb82XS3AsSSTJD5LNPqzAc0Q_bnu3nVUWgTjtCsdQgpVeJk",
+    "tracks": [
+     {
+      "title": "This Feeling",
+      "artist": "Da Tweekaz, Rebelion",
+      "seconds": 230,
+      "cover": "https://i.ytimg.com/vi/iFynMZtBZkU/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3nlpA-zuKTdWRw39I3HdI57TJYyIQ"
+     },
+     {
+      "title": "Kick Obsession",
+      "artist": "The Straikerz",
+      "seconds": 147,
+      "cover": "https://i.ytimg.com/vi/zmNDaYmCSoY/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3nw6OK8q0uv4HV-1dez0YpZ4Z23Jg"
+     },
+     {
+      "title": "REAL INSANITY",
+      "artist": "TOZA, Teal, Lekkerfaces",
+      "seconds": 173,
+      "cover": "https://i.ytimg.com/vi/HmJ2nLQML7Q/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3nZEKJeALHWAXUkJKE1PEufWA9xqQ"
+     },
+     {
+      "title": "Love The Way You Lie",
+      "artist": "Dimitri K, Sickddellz",
+      "seconds": 218,
+      "cover": "https://i.ytimg.com/vi/-Z_MkeIpsw8/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3kiAzqtnmNBSgeY9DLOQ9vhlI6iBw"
+     },
+     {
+      "title": "Pound The Alarm",
+      "artist": "Yosuf",
+      "seconds": 125,
+      "cover": "https://yt3.googleusercontent.com/WOOTeOERI9q8z0E3hhYS_saejsElKqoDZT2tuMp4WizndEol1mjgJ8l7zyLKMzflkypPuq6Phey71TkP",
+      "album": "Pound The Alarm"
+     },
+     {
+      "title": "Feel The Darkness",
+      "artist": "The Dark Horror, Revealer",
+      "seconds": 224,
+      "cover": "https://yt3.googleusercontent.com/-D7XvyuL59-pFMu2_LT4J5MsjwjpylrJrBv0o9TivvBLJSq0zrj5QR501cAo79P6evgdUWW8DRiuERzk",
+      "album": "Feel The Darkness"
+     },
+     {
+      "title": "Gezellige Uptempo - Vamos A La Playa",
+      "artist": "Gezellige Uptempo",
+      "seconds": 171,
+      "cover": "https://i.ytimg.com/vi/UD-qhT43SWI/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3m57nUipTExcFyQQT-rnyFZOPTwhg"
+     },
+     {
+      "title": "Ganjaman (Yosuf Hardcore Remix)",
+      "artist": "Alfons, Yosuf",
+      "seconds": 121,
+      "cover": "https://i.ytimg.com/vi/LmDCbaCBu6w/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3m6nOhxI8TE-n6F__ZcuJSpyL_4AQ"
+     },
+     {
+      "title": "Mon Amour (Harris & Ford Remix)",
+      "artist": "Harris & Ford, Tobee",
+      "seconds": 182,
+      "cover": "https://i.ytimg.com/vi/BjBEMGJJDWc/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3kRdcTDZ2oDEKOD9tHsg20Pcma56g"
+     },
+     {
+      "title": "Lean On",
+      "artist": "yoshiko",
+      "seconds": 148,
+      "cover": "https://i.ytimg.com/vi/K1pM2G3MG4c/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3mODxcCaL0QyJWZFe20WKkmXrlH-Q"
+     },
+     {
+      "title": "HELLO",
+      "artist": "Rooler, Levenkhan",
+      "seconds": 155,
+      "cover": "https://yt3.googleusercontent.com/7Vbo4mfMKUYMpdTd2sDIxHTRq2Z7WnXs4guWfu2iG_fSxLN3fYcPy95HbMsL6bunTmvLCLGkdnGrmlOylw",
+      "album": "HELLO"
+     },
+     {
+      "title": "Sickmode & Krowdexx - FAT BASS SEASON (Official Visualizer)",
+      "artist": "Krowdexx, Sickmode",
+      "seconds": 212,
+      "cover": "https://i.ytimg.com/vi/d1Ua4v11GFU/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3m6W18OWYrjho8vNUqiahK_JGGHjA"
+     },
+     {
+      "title": "HAKKEN",
+      "artist": "LOKIMITDERMASKE, DJ TÖRKE",
+      "seconds": 148,
+      "cover": "https://i.ytimg.com/vi/UMqV-ycSJro/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3mMEFymhRy3s6hFjusa11hymmgyhg"
+     },
+     {
+      "title": "Une Bagga De Keta",
+      "artist": "HET POMPSTATION, Unicorn on K, Opgekonkerd",
+      "seconds": 171,
+      "cover": "https://yt3.googleusercontent.com/zwMHpZbNc57uXs0xuR0NaXO0qgyklqcmN_SHnCSKvrzYxfsP_1sueBid9vwk8gKslf3q2GyA0jrGq1Lt",
+      "album": "Une Bagga De Keta"
+     },
+     {
+      "title": "Danza Kuduro (Remix)",
+      "artist": "The Saints",
+      "seconds": 144,
+      "cover": "https://yt3.googleusercontent.com/RuB2fvzDlFU1rMFQp5cjdGKNbisXm440GuzqaIggKBj61641jkI79fKafmmLRkMvHlidbAuylFZT39xY",
+      "album": "Danza Kuduro (Remix)"
+     },
+     {
+      "title": "What Is This Called",
+      "artist": "The Saints, Resensed",
+      "seconds": 144,
+      "cover": "https://yt3.googleusercontent.com/xpCz3rwDLZxhK0I7_JYyZNMAr2AIAActk7MUXdyHz5hdr53tX6JBYCxPmjA0vgHSt_i21q6tAT_9TYJI",
+      "album": "What Is This Called"
+     },
+     {
+      "title": "Don't Worry About Me",
+      "artist": "More Kords",
+      "seconds": 135,
+      "cover": "https://yt3.googleusercontent.com/K96YUHVMnlwaPIO8CddNzuTr3eZ0CVFPq7qmtASKf3J7Q_sV3M0zDcBpugL7R-WI8PV7pBR1zSkAqm8L",
+      "album": "Don't Worry About Me"
+     },
+     {
+      "title": "Dr Donk, ALBINO, Ricky West - DANCE OF THE PLUM FAIRY | Official Visualizer",
+      "artist": "Zatox, D-Block & S-te-Fan",
+      "seconds": 144,
+      "cover": "https://i.ytimg.com/vi/Grpp8WWOjFI/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3kbOgdXKpwpQhZr-6cE-iHPgkAapw"
+     },
+     {
+      "title": "DRAUF WIE SANTA",
+      "artist": "N/CK, District Red",
+      "seconds": 129,
+      "cover": "https://yt3.googleusercontent.com/50E4Smj19D_2Z2hPnPleTQVC7At2cpVf_BCfgs0_smMgqISLkrWdTO5A2vNltREZNw_3yx01W8Qdcq2e",
+      "album": "DRAUF WIE SANTA"
+     },
+     {
+      "title": "WHERE HAVE YOU BEEN",
+      "artist": "4444 OF A KIND, D-Block & S-te-Fan, Sub Zero Project",
+      "seconds": 188,
+      "cover": "https://yt3.googleusercontent.com/PbbIOqGFCQAT7Fxwz42IDpgb-Lqd6RcpzdcY_xX-4OKb9H4kMftr6OD1rlxorCjKN0VGkbZ3R8Hs3r5YEg",
+      "album": "WHERE HAVE YOU BEEN"
+     },
+     {
+      "title": "RE4SON",
+      "artist": "Hardwell, 4444 OF A KIND, Sub Zero Project, D-Block & S-te-Fan",
+      "seconds": 218,
+      "cover": "https://yt3.googleusercontent.com/-eDLP2bN7wbVfXWgzHT8pFYw-yWYZWwvmGq9kpZLQI8vq2FyxLTJUcJzj1ZZDBZ5O30Ak0lKPjf7H3b-",
+      "album": "RE4SON"
+     },
+     {
+      "title": "DIE YOUNG",
+      "artist": "Levenkhan",
+      "seconds": 157,
+      "cover": "https://yt3.googleusercontent.com/UFLf6VJ--8SLz9l41h90OdenSoGqhVpUKoC0N-L9ldnLRPFsWQ9UGv3LIQtfet-wJr5y0D48IJvr-MLR",
+      "album": "DIE YOUNG"
+     },
+     {
+      "title": "Oye Papi",
+      "artist": "The Straikerz",
+      "seconds": 134,
+      "cover": "https://yt3.googleusercontent.com/UL6W3BbcXwEd_W2EtXc6JrSpO1-afYwggL1fPwOPJYkV60vMTg2vuHy-DkS-YmOtt4ZzNiyE2l574Fpr",
+      "album": "Oye Papi"
+     },
+     {
+      "title": "Rhythm Is a Dancer",
+      "artist": "DJ Gollum, The Straikerz, Triple X",
+      "seconds": 146,
+      "cover": "https://yt3.googleusercontent.com/KP5PLL6YrwZ6KFNzTOTX2jbMxsqsoo9nZ-1BCgvCuz6mS9TwsnBSt-NqAGS8xfha0vUN_7XUA-f8C3c",
+      "album": "Rhythm Is a Dancer"
+     },
+     {
+      "title": "Kick Obsession",
+      "artist": "The Straikerz",
+      "seconds": 141,
+      "cover": "https://yt3.googleusercontent.com/6E5ScM5OKBeFtiwAVo-EPCZaNtSspm_rM1SHc8Wqh8xZwElXRXYmH1f2mq4RYLxbWnG2l_4j-UkiBN4qwg",
+      "album": "Kick Obsession"
+     },
+     {
+      "title": "DITZKICKZ - RING MY BELL (UPTEMPO BOOTLEG)",
+      "artist": "DITZKICKZ",
+      "seconds": 136,
+      "cover": "https://i.ytimg.com/vi/Zgsy_2Tgl1s/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3l9go1ShgdVldQdjAY3XN1is_UfrQ"
+     },
+     {
+      "title": "Easier to Love You (Vertile Remix)",
+      "artist": "Porter Robinson, Vertile",
+      "seconds": 194,
+      "cover": "https://yt3.googleusercontent.com/KifhbwUXHNDSxobvhl91pVn6c-tTQJx9UyjGPECniczQ4UVQrjDeeQt1G3C-N0VB_pJ0pTcBZTkAN-E",
+      "album": "Easier to Love You (Vertile Remix)"
+     },
+     {
+      "title": "Bumble Bee",
+      "artist": "KRACHPILOT, HEroN",
+      "seconds": 123,
+      "cover": "https://yt3.googleusercontent.com/_x1DD1G414hFJtEA2wDqI60o8rPcktKTFceRab6BolcF1tPfqXkTJhoqwtitBMbqXodNeUgoBVQn5NE",
+      "album": "Bumble Bee"
+     },
+     {
+      "title": "Felt The Ghost",
+      "artist": "Ghost Stories, D-Block & S-te-Fan",
+      "seconds": 166,
+      "cover": "https://i.ytimg.com/vi/F2od49ptwC4/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3nS-pfRH_TezzOPN9KQsOqDhRpbFg"
+     },
+     {
+      "title": "ROUND & ROUND",
+      "artist": "illuszion",
+      "seconds": 132,
+      "cover": "https://yt3.googleusercontent.com/99Xjd2hK_-OsgM3iC5a7rcps-MVoobv1juwgtirSPupCSLt0Do7VREln2kHhVTEl3thNrWGSAYy3zhVn",
+      "album": "ROUND & ROUND"
+     }
+    ]
+   }
+  ]
+ }
+}

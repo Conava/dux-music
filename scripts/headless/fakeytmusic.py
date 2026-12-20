@@ -22,6 +22,8 @@ Range header with 403 and a "&range=a-b" query with that slice, as googlevideo d
 "block" exists, it refuses every video with the bot check instead; the sibling file "aged" lists video ids (one per
 line) that answer with the age gate. The sibling files "slow" and "slowmedia" hold milliseconds (at most 10000) that
 the player endpoint and every media response wait before they answer.
+While the sibling file "readme.json" exists (only readme.sh writes it), the first browse replaces the catalog with the
+recorded one it holds, and /cover/KEY and /image/mixart?pic=KEY serve the picture DIR/covers/KEY.jpg.
 While the sibling file "accounts" exists, a request is signed in only with a SID it lists, one "SID HANDLE NAME" per
 line, and the account menu names that account. While the sibling file "rotate" holds a value, the next signed-in request
 is answered with Set-Cookie __Secure-3PSIDTS of that value, and from then on only that value is signed in. GET /state
@@ -32,6 +34,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import ssl
 import struct
 import subprocess
@@ -97,12 +100,14 @@ BASE = ""
 DIR = ""
 REFUSE = ""
 MORE = ""
+README = ""
 ANONYMOUS = ""
 HOLD = ""
 NOFOLLOW = ""
 ROTATE = ""
 ACCOUNTS = ""
 more_added = [False]
+readme_applied = [False]
 tracks = {}  # video id -> dict
 albums = {}  # album id -> dict
 artists = {}  # artist id -> dict
@@ -167,6 +172,125 @@ def add_more():
         MIXES.append((f"RDTMAK5uy_headlessMyMix{n}", f"My Mix {n}", 8, everything[n % 5:n % 5 + 2]))
 
 
+def cover_key(url):
+    """The name readme_music.py saves a fixture picture under, in covers/."""
+    return "c" + hashlib.sha1(url.encode()).hexdigest()[:16]
+
+
+def apply_readme():
+    """Replaces the catalog with the "ytmusic" part of readme.json, the recorded fixture of scripts/headless/readme/:
+    mixes, the Discover Mix, followed artists' releases, explore shelves, moods and genres, liked songs and playlists.
+    Release years move with the calendar, so New from followed artists keeps them. Songs play the first song's audio."""
+    global MIX_PAGE
+    readme_applied[0] = True
+    with open(README) as f:
+        fixture = json.load(f)
+    ytm, shift = fixture["ytmusic"], YEAR - fixture["recorded"]
+    media = sorted(tracks)[0]
+    for table in (artists, albums, tracks, MIXES, READ):
+        table.clear()
+
+    def artist(name):
+        aid = next((a for a in artists if artists[a]["name"] == name), None)
+        if aid is None:
+            n = len(artists) + 1
+            aid = f"UCreadme{n:016d}"
+            pic = ytm["artists"].get(name)
+            artists[aid] = {"id": aid, "name": name, "key": cover_key(pic) if pic else f"ra{n}", "songs": f"OLAK5uy_songsra{n}readme",
+                            "subscribers": SUBSCRIBERS[n % len(SUBSCRIBERS)]}
+        return aid
+
+    def album(a, title, cover, year=None, kind="Album"):
+        aid = artist(a)
+        bid = next((b for b in albums if albums[b]["title"] == title and albums[b]["artist"] == aid), None)
+        if bid is None:
+            n = len(albums) + 1
+            bid = f"MPREb_readme{n:05d}"
+            albums[bid] = {"key": cover_key(cover), "id": bid, "title": title, "artist": aid, "year": year + shift if year else YEAR,
+                           "tracks": [], "audio": f"OLAK5uy_readme{n:05d}", "type": kind}
+            artists[aid].setdefault("pic", cover)
+        return bid
+
+    def song(t):
+        vid = f"readme{len(tracks) + 1:05d}"
+        bid = album(t["artist"], t["album"], t["cover"], kind="Single" if t["album"] == t["title"] else "Album") if t.get("album") else None
+        tracks[vid] = {"id": vid, "title": t["title"], "album": bid, "artist": artist(t["artist"]), "seconds": t["seconds"],
+                       "no": 1, "plays": PLAYS[len(tracks) % len(PLAYS)], "media": media}
+        if bid:
+            albums[bid]["tracks"].append(vid)
+            tracks[vid]["no"] = len(albums[bid]["tracks"])
+        else:
+            tracks[vid]["key"] = cover_key(t["cover"])
+        return vid
+
+    def releases(entries):
+        out = []
+        for r in entries:
+            bid = album(r["artist"], r["title"], r["cover"], r.get("year"), r["type"])
+            if not albums[bid]["tracks"]:
+                song({"title": r["title"], "artist": r["artist"], "album": r["title"], "seconds": 180, "cover": r["cover"]})
+            out.append(bid)
+        return out
+
+    READ["discover"] = [song(t) for t in ytm["discover"]]
+    READ["trending"] = [song(t) for t in ytm["trending"]]
+    READ["videos"] = [song(t) for t in ytm["videos"]]
+    liked = [song(t) for t in ytm["liked"]]
+    READ["followed"] = releases(ytm["newFromArtists"])
+    READ["new"] = releases(ytm["newReleases"])
+    READ["moods"] = [(m["name"], 0xFF000000 | int(m["color"][1:], 16)) for m in ytm["moods"]]
+    READ["genres"] = [(m["name"], 0xFF000000 | int(m["color"][1:], 16)) for m in ytm["genres"]]
+    for a in artists.values():
+        if a["key"].startswith("ra") and "pic" in a:
+            a["key"] = cover_key(a["pic"])
+    playlists = {}
+    for n, p in enumerate(ytm["playlists"], 1):
+        pid = f"PLreadme{n:026d}"
+        playlists[pid] = {"name": p["title"], "own": True, "key": cover_key(p["cover"]),
+                          "tracks": [[f"SETr{n:02d}{k:04d}", song(t)] for k, t in enumerate(p["tracks"])]}
+    everything = list(tracks)
+    for n, m in enumerate(ytm["mixes"]):
+        pid = f"RDTMAK5uy_readme{n:027d}"
+        vids = READ["discover"] if m["kind"] == 6 else [everything[(n * 5 + k) % len(everything)] for k in range(5)]
+        MIXES.append((pid, m["title"], m["kind"], vids))
+        READ["mix:" + pid] = (m["subtitle"], cover_key(m["cover"]))
+    followed = []
+    for bid in READ["followed"]:
+        if albums[bid]["artist"] not in followed:
+            followed.append(albums[bid]["artist"])
+    state.update({"liked": list(liked), "librarySongs": list(liked), "albums": [],
+                  "subscriptions": followed + [artist(name) for name in ytm["artists"] if artist(name) not in followed], "playlists": playlists})
+    MIX_PAGE = 100
+
+
+READ = {}  # the readme mode's shelves, by name; empty otherwise
+
+
+def readme_home(offset):
+    if offset:
+        return {"continuationContents": {"sectionListContinuation": {"contents": []}}}
+    return single_column([carousel("Quick picks", [track_row(v, "search") for v in READ["discover"][:8]]),
+                          carousel("New releases", [album_card(b) for b in READ["new"][:10]])])
+
+
+def readme_explore():
+    def button(name, browse_id):
+        return {"musicNavigationButtonRenderer": {"buttonText": {"runs": [{"text": name}]},
+                                                  "clickCommand": {"browseEndpoint": {"browseId": browse_id}}}}
+    return single_column([
+        {"gridRenderer": {"items": [button("New releases", "FEmusic_new_releases"), button("Charts", "FEmusic_charts"),
+                                    button("Moods & genres", "FEmusic_moods_and_genres")]}},
+        carousel("New albums & singles", [album_card(b) for b in READ["new"]], title_browse="FEmusic_new_releases_albums"),
+        carousel("Trending", [track_row(v, "search") for v in READ["trending"]], title_browse="VL" + TRENDING),
+        carousel("New music videos", [track_card(v) for v in READ["videos"]], title_browse="FEmusic_new_releases_videos"),
+    ])
+
+
+def readme_category(params):
+    name = params.removeprefix("params_").replace("_", " ").capitalize()
+    return single_column([carousel(f"{name} albums", [album_card(b) for b in READ["new"][:8]])])
+
+
 # ---------------------------------------------------------------- shapes
 
 def context(logged_in):
@@ -215,6 +339,15 @@ def text_col(runs):
     return {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": runs}}}
 
 
+def track_key(t):
+    """The cover key of a song: its own (a music video's) or its album's."""
+    return t.get("key") or albums[t["album"]]["key"]
+
+
+def album_title(t):
+    return albums[t["album"]]["title"] if t["album"] else ""
+
+
 def title_run(t):
     return {"text": t["title"], "navigationEndpoint": {"watchEndpoint": {"videoId": t["id"]}}}
 
@@ -224,17 +357,17 @@ def track_row(vid, layout="library", set_id=None):
     artist (title, artist, plays, album, as an artist's songs), album (title only, with the track number),
     search (title and a type, artist, album, duration byline)."""
     t = tracks[vid]
-    al = albums[t["album"]]
+    album = [album_run(t["album"])] if t["album"] else []
     cols = [text_col([title_run(t)])]
     if layout == "library":
-        cols += [text_col([artist_run(t["artist"])]), text_col([album_run(t["album"])])]
+        cols += [text_col([artist_run(t["artist"])]), text_col(album)]
     elif layout == "artist":
-        cols += [text_col([artist_run(t["artist"])]), text_col([{"text": t["plays"] + " plays"}]), text_col([album_run(t["album"])])]
+        cols += [text_col([artist_run(t["artist"])]), text_col([{"text": t["plays"] + " plays"}]), text_col(album)]
     elif layout == "search":
-        cols.append(text_col([{"text": "Song"}, BULLET, artist_run(t["artist"]), BULLET, album_run(t["album"]), BULLET,
+        cols.append(text_col([{"text": "Song"}, BULLET, artist_run(t["artist"]), BULLET, *album, *([BULLET] if album else []),
                               {"text": clock(t["seconds"])}]))
     row = {
-        "thumbnail": thumb_renderer(al["key"]),
+        "thumbnail": thumb_renderer(track_key(t)),
         "flexColumns": cols,
         "menu": menu(vid),
         "playlistItemData": {"videoId": vid},
@@ -280,7 +413,7 @@ def playlist_card(pid):
         "subtitle": {"runs": [{"text": "Playlist"}, BULLET, {"text": playlist_owner(pid)}, BULLET,
                               {"text": f"{len(p['tracks'])} songs"}]},
         "navigationEndpoint": endpoint("VL" + pid, "MUSIC_PAGE_TYPE_PLAYLIST"),
-        "thumbnailRenderer": thumb_renderer("pl-" + pid),
+        "thumbnailRenderer": thumb_renderer(p.get("key", "pl-" + pid)),
     }}
 
 
@@ -288,9 +421,9 @@ def track_card(vid):
     t = tracks[vid]
     return {"musicTwoRowItemRenderer": {
         "title": {"runs": [{"text": t["title"]}]},
-        "subtitle": {"runs": [artist_run(t["artist"]), BULLET, album_run(t["album"])]},
+        "subtitle": {"runs": [artist_run(t["artist"]), *([BULLET, album_run(t["album"])] if t["album"] else [])]},
         "navigationEndpoint": {"watchEndpoint": {"videoId": vid}},
-        "thumbnailRenderer": thumb_renderer(albums[t["album"]]["key"]),
+        "thumbnailRenderer": thumb_renderer(track_key(t)),
     }}
 
 
@@ -415,7 +548,7 @@ def playlist_page(pid):
     rows = [track_row(v, "library", set_id=s) for s, v in p["tracks"]]
     second = f"{len(rows)} songs"
     if p["own"]:
-        inner = header(p["name"], [{"text": "Playlist"}, BULLET, {"text": ACCOUNT}], "pl-" + pid, second=second)
+        inner = header(p["name"], [{"text": "Playlist"}, BULLET, {"text": ACCOUNT}], p.get("key", "pl-" + pid), second=second)
         head = {"musicEditablePlaylistDetailHeaderRenderer": {
             "header": inner, "editHeader": {"musicPlaylistEditHeaderRenderer": {"playlistId": pid}}}}
     else:
@@ -439,24 +572,27 @@ def songs_playlist_page(aid, offset):
     return two_column(head, "musicPlaylistShelfRenderer", dict(shelf_page("musicPlaylistShelfRenderer", rows, kind, 0, SONGS_PAGE), playlistId=artists[aid]["songs"]))
 
 
-def mix_cover(kind):
-    """The cover of a mix: YouTube encodes the mix kind as field 6, sub-field 1 of the r parameter."""
+def mix_cover(kind, pid=""):
+    """The cover of a mix: YouTube encodes the mix kind as field 6, sub-field 1 of the r parameter. In the readme mode
+    "pic" names the recorded picture."""
     raw = b"\x10\xc8\x01\x18\xc8\x01\x32\x02\x08" + bytes([kind])
     r = base64.urlsafe_b64encode(raw).decode().rstrip("=")
+    pic = f"&pic={READ['mix:' + pid][1]}" if "mix:" + pid in READ else ""
     return {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
-        {"url": f"{BASE}/image/mixart?r={r}", "width": 226, "height": 226}]}}}
+        {"url": f"{BASE}/image/mixart?r={r}{pic}", "width": 226, "height": 226}]}}}
 
 
 def mixed_for_you_page():
     def card(pid, title, thumb):
+        by = READ["mix:" + pid][0] if "mix:" + pid in READ else "YouTube Music"
         return {"musicTwoRowItemRenderer": {
             "title": {"runs": [{"text": title}]},
-            "subtitle": {"runs": [{"text": "Playlist"}, BULLET, {"text": "YouTube Music"}]},
+            "subtitle": {"runs": [{"text": "Playlist"}, BULLET, {"text": by}]},
             "navigationEndpoint": endpoint("VL" + pid, "MUSIC_PAGE_TYPE_PLAYLIST"),
             "thumbnailRenderer": thumb,
         }}
     cards = [card("LM", "Liked Music", thumb_renderer("pl-lm"))]
-    cards += [card(pid, title, mix_cover(kind)) for pid, title, kind, _ in MIXES]
+    cards += [card(pid, title, mix_cover(kind, pid)) for pid, title, kind, _ in MIXES]
     return single_column([{"gridRenderer": {"items": cards}}],
                          {"header": {"musicHeaderRenderer": {"title": {"runs": [{"text": "Mixed for you"}]}}}})
 
@@ -487,7 +623,7 @@ def mix_page(mix, offset):
     if offset:
         return {"onResponseReceivedActions": [{"appendContinuationItemsAction": {"continuationItems": rows}}]}
     h = {"title": {"runs": [{"text": title}]}, "subtitle": {"runs": [{"text": "Mix"}, BULLET, {"text": str(YEAR)}]}, "secondSubtitle": {},
-         "facepile": {"avatarStackViewModel": {"text": {"content": "YouTube Music"}}}, "thumbnail": mix_cover(kind)}
+         "facepile": {"avatarStackViewModel": {"text": {"content": "YouTube Music"}}}, "thumbnail": mix_cover(kind, pid)}
     return two_column({"musicResponsiveHeaderRenderer": h}, "musicPlaylistShelfRenderer", {"contents": rows, "playlistId": pid})
 
 
@@ -576,10 +712,11 @@ def moods_page():
     def grid(title, entries):
         items = [{"musicNavigationButtonRenderer": {
             "buttonText": {"runs": [{"text": name}]}, "solid": {"leftStripeColor": color},
-            "clickCommand": {"browseEndpoint": {"browseId": "FEmusic_moods_and_genres_category", "params": "params_" + name.lower()}}}}
+            "clickCommand": {"browseEndpoint": {"browseId": "FEmusic_moods_and_genres_category",
+                                                "params": "params_" + re.sub("[^a-z0-9]+", "_", name.lower())}}}}
             for name, color in entries]
         return {"gridRenderer": {"items": items, "header": {"gridHeaderRenderer": {"title": {"runs": [{"text": title}]}}}}}
-    return single_column([grid("Moods & moments", MOODS), grid("Genres", GENRES)])
+    return single_column([grid("Moods & moments", READ.get("moods", MOODS)), grid("Genres", READ.get("genres", GENRES))])
 
 
 def category_page(params):
@@ -601,10 +738,10 @@ def panel_item(vid):
     t = tracks[vid]
     return {"playlistPanelVideoRenderer": {
         "title": {"runs": [{"text": t["title"]}]},
-        "longBylineText": {"runs": [artist_run(t["artist"]), BULLET, album_run(t["album"]), BULLET,
-                                    {"text": str(albums[t["album"]]["year"])}]},
+        "longBylineText": {"runs": [artist_run(t["artist"]), *([BULLET, album_run(t["album"]), BULLET,
+                                                                 {"text": str(albums[t["album"]]["year"])}] if t["album"] else [])]},
         "shortBylineText": {"runs": [{"text": artists[t["artist"]]["name"]}]},
-        "thumbnail": thumbs(albums[t["album"]]["key"]),
+        "thumbnail": thumbs(track_key(t)),
         "lengthText": {"runs": [{"text": clock(t["seconds"])}]},
         "videoId": vid,
         "menu": menu(vid),
@@ -653,7 +790,7 @@ def search_rows(query, kind):
     hit = lambda *parts: any(q in p.lower() for p in parts)
     if kind == "tracks":
         return [track_row(v, "search") for v, t in tracks.items()
-                if hit(t["title"], artists[t["artist"]]["name"], albums[t["album"]]["title"])]
+                if hit(t["title"], artists[t["artist"]]["name"], album_title(t))]
     if kind == "albums":
         return [list_row(b, "MUSIC_PAGE_TYPE_ALBUM", al["title"],
                          [{"text": al["type"]}, BULLET, artist_run(al["artist"]), BULLET, {"text": str(al["year"])}], al["key"])
@@ -699,7 +836,7 @@ def continued_search(token):
 def search_page(query):
     q = query.lower().strip()
     hit = lambda *parts: any(q in p.lower() for p in parts)
-    song_ids = [v for v, t in tracks.items() if hit(t["title"], artists[t["artist"]]["name"], albums[t["album"]]["title"])]
+    song_ids = [v for v, t in tracks.items() if hit(t["title"], artists[t["artist"]]["name"], album_title(t))]
     album_ids = [b for b, al in albums.items() if hit(al["title"], artists[al["artist"]]["name"])]
     artist_ids = [a for a in artists if hit(artists[a]["name"])]
     playlist_ids = [p for p, pl in state["playlists"].items() if hit(pl["name"])]
@@ -753,9 +890,9 @@ def player_page(vid):
     t = tracks.get(vid)
     if t is None:
         return {"playabilityStatus": {"status": "ERROR", "reason": "This video is unavailable"}}
-    formats = []
+    formats, media = [], t.get("media", vid)
     for itag, mime, ext, rate in ((251, 'audio/webm; codecs="opus"', "webm", 70000), (140, 'audio/mp4; codecs="mp4a.40.2"', "m4a", 64000)):
-        size = os.path.getsize(os.path.join(DIR, f"{vid}.{ext}"))
+        size = os.path.getsize(os.path.join(DIR, f"{media}.{ext}"))
         url = f"{BASE}/videoplayback?id={vid}&itag={itag}&expire={int(time.time()) + 6 * 3600}&clen={size}&dur={t['seconds']}"
         formats.append({"itag": itag, "url": url, "mimeType": mime, "bitrate": rate, "averageBitrate": rate,
                         "contentLength": str(size), "approxDurationMs": str(t["seconds"] * 1000), "audioSampleRate": "48000"})
@@ -777,7 +914,7 @@ def browse_page(body):
         off = int(off)
         if kind.startswith("as_"):
             return songs_playlist_page(kind[3:], off)
-        return {"songs": songs_page, "albums": albums_page, "home": home_page}[kind](off)
+        return {"songs": songs_page, "albums": albums_page, "home": readme_home if READ else home_page}[kind](off)
     params = body.get("params", "")
     if bid == "FEmusic_liked_videos":
         return songs_page(0)
@@ -790,17 +927,17 @@ def browse_page(body):
     if bid == "FEmusic_liked_playlists":
         return playlists_page()
     if bid == "FEmusic_home":
-        return home_page(0)
+        return readme_home(0) if READ else home_page(0)
     if bid == "FEmusic_explore":
-        return explore_page()
+        return readme_explore() if READ else explore_page()
     if bid == "FEmusic_new_releases_albums":
-        return new_releases_page()
+        return single_column([carousel("New albums & singles", [album_card(b) for b in READ["new"]])]) if READ else new_releases_page()
     if bid == "FEmusic_mixed_for_you":
         return mixed_for_you_page()
     if bid == "FEmusic_moods_and_genres":
         return moods_page()
     if bid == "FEmusic_moods_and_genres_category":
-        return category_page(params)
+        return readme_category(params) if READ else category_page(params)
     if bid in albums:
         return album_page(bid)
     if bid in artists:
@@ -1067,10 +1204,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, snap)
         if url.path.startswith("/cover/"):
             key = url.path[len("/cover/"):].rsplit("=", 1)[0]
+            picture = os.path.join(DIR, "covers", os.path.basename(key) + ".jpg")
+            if READ and os.path.exists(picture):
+                with open(picture, "rb") as f:
+                    return self.send(200, f.read(), "image/jpeg")
             with lock:
                 png = covers.setdefault(key, cover_png(key))
             return self.send(200, png, "image/png")
         if url.path == "/image/mixart":
+            picture = os.path.join(DIR, "covers", os.path.basename(parse_qs(url.query).get("pic", ["mixart"])[0]) + ".jpg")
+            if READ and os.path.exists(picture):
+                with open(picture, "rb") as f:
+                    return self.send(200, f.read(), "image/jpeg")
             with lock:
                 png = covers.setdefault("mixart", cover_png("mixart"))
             return self.send(200, png, "image/png")
@@ -1098,7 +1243,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403, b"range header", "text/plain")
         vid, itag = q.get("id", [""])[0], q.get("itag", [""])[0]
         ext, ctype = ("webm", "audio/webm") if itag == "251" else ("m4a", "audio/mp4")
-        path = os.path.join(DIR, f"{vid}.{ext}")
+        path = os.path.join(DIR, f"{tracks[vid].get('media', vid) if vid in tracks else vid}.{ext}")
         if vid not in tracks or itag not in ("251", "140") or not os.path.exists(path):
             return self.send(404, b"no such media", "text/plain")
         with open(path, "rb") as f:
@@ -1161,6 +1306,8 @@ class Handler(BaseHTTPRequestHandler):
         elif name == "browse":
             if os.path.exists(MORE) and not more_added[0]:
                 add_more()
+            if os.path.exists(README) and not readme_applied[0]:
+                apply_readme()
             out = browse_page(body)
         elif name == "search" and "continuation" in body:
             out = continued_search(str(body["continuation"]))
@@ -1200,7 +1347,7 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(directory, portfile, cert, key):
-    global DIR, BASE, REFUSE, MORE, ANONYMOUS, HOLD, BLOCK, NOFOLLOW, SLOW, AGED, ROTATE, ACCOUNTS
+    global DIR, BASE, REFUSE, MORE, README, ANONYMOUS, HOLD, BLOCK, NOFOLLOW, SLOW, AGED, ROTATE, ACCOUNTS
     DIR = directory
     REFUSE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "refuse")
     BLOCK = os.path.join(os.path.dirname(os.path.abspath(portfile)), "block")
@@ -1210,6 +1357,7 @@ def serve(directory, portfile, cert, key):
     NOFOLLOW = os.path.join(os.path.dirname(os.path.abspath(portfile)), "nofollow")
     HOLD = os.path.join(os.path.dirname(os.path.abspath(portfile)), "hold")
     MORE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "more")
+    README = os.path.join(os.path.dirname(os.path.abspath(portfile)), "readme.json")
     ROTATE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "rotate")
     ACCOUNTS = os.path.join(os.path.dirname(os.path.abspath(portfile)), "accounts")
     build_catalog()
