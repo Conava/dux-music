@@ -127,7 +127,6 @@
               pname = "dux-music";
               src = ./.;
               modRoot = "core";
-              # TODO: add CI for vendorHash, or it'll break once it changes
               vendorHash = "sha256-8Jv5LadTb527mIB9z+C0N3SpVD1wVWB5uiu+UgbQSbM=";
 
               subPackages = [ "cmd/dmusic" ];

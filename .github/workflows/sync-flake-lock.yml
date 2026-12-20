@@ -1,0 +1,67 @@
+name: Sync flake.lock to submodules
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "dux-qml-common"
+      - "dux-qt-runtime"
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # An app token, because GITHUB_TOKEN can't bypass the required checks on master
+      # and its pushes don't start CI.
+      - name: Create GitHub App token
+        id: app_token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app_token.outputs.token }}
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+
+      # Flakes don't fetch submodules, so the flake inputs pin the same commits.
+      - name: Point flake inputs at the submodule commits
+        run: |
+          set -euo pipefail
+          sync_input() {
+            local input=$1 submodule=$2 submodule_rev flake_rev
+            submodule_rev=$(git ls-tree HEAD "$submodule" --object-only)
+            flake_rev=$(jq -r --arg input "$input" '.nodes[$input].locked.rev' flake.lock)
+            [ "$submodule_rev" = "$flake_rev" ] && { echo "$input already matches $submodule_rev"; return 0; }
+            nix flake lock --override-input "$input" "github:duxlabs-dev/$submodule/$submodule_rev"
+          }
+          sync_input dux-qml-common dux-qml-common
+          sync_input dux-qt-runtime dux-qt-runtime
+
+      - name: Commit and push flake.lock update
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+          APP_SLUG: ${{ steps.app_token.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet flake.lock; then
+            echo "No changes to flake.lock"
+            exit 0
+          fi
+          bot_id=$(gh api "/users/${APP_SLUG}[bot]" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          git add flake.lock
+          git commit -m "nix: sync flake.lock to submodules"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
