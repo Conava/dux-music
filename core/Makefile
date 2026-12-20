@@ -105,7 +105,7 @@ vet:
 
 lint: vet
 	@out="$$(gofmt -s -l cmd internal)"; [ -z "$$out" ] || { echo "not gofmt -s clean (run make fmt):"; echo "$$out"; exit 1; }
-	@$(GO) mod tidy -diff || { echo "go.mod/go.sum not tidy (run make deps)"; exit 1; }
+	@$(GO) mod tidy -diff || { echo "go.mod/go.sum not tidy (run go mod tidy in core)"; exit 1; }
 	CGO_ENABLED=0 $(GO) run $(GOLANGCI_LINT) run
 
 deps:

@@ -26,13 +26,17 @@ RUNTIME_INSTALLED = $(LDCONFIG) -p 2>/dev/null | grep -qE 'libdux-qt-(runtime|ba
 QTRUNTIME ?= $(if $(shell $(RUNTIME_INSTALLED) && echo yes),0,1)
 export QTRUNTIME
 
-.PHONY: all build dev run run-builtin run-default run-setup headless headless-all headless-affected deps clean check test test-go test-qml test-race test-stress lint lint-go lint-qml lint-qml-format lint-settings-index fmt vet install uninstall quit \
-	dist update-common update-qtruntime clean-qtruntime i18n-extract settings-index help
+LICENSES=$(BUILD_DIR)/THIRD_PARTY_LICENSES
+
+.PHONY: all build dev run run-builtin run-default run-setup headless headless-all headless-affected deps clean check test test-go test-qml test-race test-stress lint lint-go lint-qml lint-qml-format lint-settings-index fmt install uninstall quit \
+	dist update-common update-qtruntime i18n-extract settings-index help
 
 all: build
 
+# The license list is made here rather than in install, which often runs as root without the Go module cache.
 build:
 	@$(MAKE) -C $(CORE_DIR) build
+	@scripts/third-party-licenses.sh > $(LICENSES).tmp && mv $(LICENSES).tmp $(LICENSES)
 
 dev:
 	@$(MAKE) -C $(CORE_DIR) dev
@@ -81,11 +85,8 @@ deps:
 quit:
 	@{ $(BUILD_DIR)/$(DEV_BINARY) quit || dmusic quit; } 2>/dev/null || true
 
-clean: clean-qtruntime
-	@$(MAKE) -C $(CORE_DIR) clean
-
-clean-qtruntime:
-	@$(MAKE) -C $(CORE_DIR) clean-qtruntime
+clean:
+	@$(MAKE) -C $(CORE_DIR) clean clean-qtruntime
 
 # What CI runs.
 check: lint test test-race build
@@ -129,17 +130,14 @@ fmt:
 	@$(MAKE) -C $(CORE_DIR) fmt
 	@$(QMLFORMAT) -i $(QML_FILES)
 
-vet:
-	@$(MAKE) -C $(CORE_DIR) vet
-
 install:
-	@test -f $(BUILD_DIR)/$(BINARY_NAME) || { echo "$(BUILD_DIR)/$(BINARY_NAME) not found; run 'make build' first"; exit 1; }
+	@test -f $(BUILD_DIR)/$(BINARY_NAME) -a -f $(LICENSES) || { echo "$(BUILD_DIR)/$(BINARY_NAME) not built; run 'make' first"; exit 1; }
 	install -Dm755 $(BUILD_DIR)/$(BINARY_NAME) $(DESTDIR)$(BIN_DIR)/$(BINARY_NAME)
 	install -Dm644 $(ASSETS_DIR)/$(APP_ID).desktop $(DESTDIR)$(DATA_DIR)/applications/$(APP_ID).desktop
 	install -Dm644 $(ASSETS_DIR)/$(ICON_ID).svg $(DESTDIR)$(DATA_DIR)/icons/hicolor/scalable/apps/$(ICON_ID).svg
 	install -Dm644 $(ASSETS_DIR)/$(APP_ID).metainfo.xml $(DESTDIR)$(DATA_DIR)/metainfo/$(APP_ID).metainfo.xml
 	install -Dm644 LICENSE $(DESTDIR)$(LICENSE_DIR)/LICENSE
-	scripts/third-party-licenses.sh > $(DESTDIR)$(LICENSE_DIR)/THIRD_PARTY_LICENSES
+	install -Dm644 $(LICENSES) $(DESTDIR)$(LICENSE_DIR)/THIRD_PARTY_LICENSES
 	@test -n "$(DESTDIR)" || $(HAS_RUNTIME_BUILT) || echo "warning: $(RUNTIME_MISSING); dmusic needs it to run"
 	@test -n "$(DESTDIR)" || { gtk-update-icon-cache -q $(DATA_DIR)/icons/hicolor; update-desktop-database -q $(DATA_DIR)/applications; } 2>/dev/null || true
 
@@ -186,40 +184,30 @@ i18n-extract:
 	@python3 $(SHELL_DIR)/translations/extract_translations.py
 
 help:
-	@echo "Develop:"
-	@echo "  run            - Dev build, then open the window from quickshell/ with hot reload"
-	@echo "  run-builtin    - Same, playing with the built-in player instead of mpv"
-	@echo "  run-default    - Same, with a first start's settings and the real libraries"
-	@echo "  run-setup      - Same, with no libraries (first-run setup); secrets added there go to the real keyring"
-	@echo "  headless       - Run the app in a sandboxed nested compositor and take screenshots; SCENARIO=file.sh"
-	@echo "  headless-all   - Run every headless scenario, JOBS= at a time (default 4)"
-	@echo "  headless-affected - Run the headless scenarios that cover the changed files; BASE= picks the base"
-	@echo "  quit           - Stop the running player (daemon, window, mpv)"
-	@echo "  deps           - Check that go and dux-qt-runtime (installed or embedded) are available (run does this first)"
-	@echo "  dev            - Fast build without the embedded UI ($(BUILD_DIR)/$(DEV_BINARY)); embeds dux-qt-runtime like build"
-	@echo "  build          - Release build with the UI embedded; VERSION= overrides git describe"
-	@echo "                   embeds the dux-qt-runtime library when none is installed (QTRUNTIME=0/1 to force)"
-	@echo "  clean"
+	@echo "Build and install (PREFIX=$(PREFIX), DESTDIR= to stage):"
+	@echo "  make                Build $(BUILD_DIR)/$(BINARY_NAME) with the UI embedded; VERSION= overrides git describe"
+	@echo "  make install        Install it (PREFIX=~/.local for one user)"
+	@echo "  make uninstall      Remove what install put there"
+	@echo "  make clean          Remove the build output"
+	@echo "  dux-qt-runtime is built in when none is installed; QTRUNTIME=0 or 1 forces either way."
 	@echo ""
-	@echo "Check:"
-	@echo "  check          - lint, test, test-race and build: what CI runs"
-	@echo "  lint           - lint-go (gofmt -s, go vet, go mod tidy, golangci-lint), lint-qml (qmllint with warnings; needs Quickshell, qs), lint-qml-format (qmlformat) and lint-settings-index"
-	@echo "  test           - test-go (sandboxed Go tests, in a new order each run) and test-qml (node logic tests)"
-	@echo "  test-race      - The Go tests under the race detector (needs gcc)"
-	@echo "  test-stress    - The Go tests COUNT times (default 20), to catch one that fails only sometimes"
-	@echo "  fmt            - gofmt -s the Go code and qmlformat the QML"
-	@echo "  vet"
-	@echo ""
-	@echo "Install (PREFIX=$(PREFIX), DESTDIR for staging):"
-	@echo "  install        - Binary, desktop entry, icon, metainfo, licenses (after make build; PREFIX=~/.local for one user)"
-	@echo "  uninstall"
-	@echo ""
-	@echo "Release:"
-	@echo "  dist           - Release tarballs and checksums in dist/ (VERSION= required)"
-	@echo ""
-	@echo "Other:"
-	@echo "  update-common  - Bump the dux-qml-common submodule"
-	@echo "  update-qtruntime  - Bump the dux-qt-runtime submodule"
-	@echo "  clean-qtruntime   - Remove the dux-qt-runtime build tree"
-	@echo "  i18n-extract   - Regenerate translations/en.json from I18n.tr() calls"
-	@echo "  settings-index - Regenerate the settings search index from the settings pages (run does this too)"
+	@echo "Development (see CONTRIBUTING.md):"
+	@echo "  run                 Open the window from quickshell/ with QML hot reload"
+	@echo "  run-default         Same, with a first start's settings and the real libraries"
+	@echo "  run-setup           Same, with no libraries, so the first-run setup opens"
+	@echo "  run-builtin         Same, playing with the built-in player instead of mpv"
+	@echo "  quit                Stop the running player"
+	@echo "  check               lint, test, test-race and build, as CI runs them"
+	@echo "  lint                lint-go, lint-qml, lint-qml-format and lint-settings-index"
+	@echo "  test                test-go and test-qml"
+	@echo "  test-race           The Go tests under the race detector (needs gcc)"
+	@echo "  test-stress         The Go tests COUNT times (default 20), each in a new order"
+	@echo "  fmt                 Format the Go and QML code"
+	@echo "  headless            The app in a sandboxed nested compositor, with screenshots; SCENARIO= picks one"
+	@echo "  headless-affected   The scenarios covering the changes since BASE="
+	@echo "  headless-all        Every scenario, JOBS= at a time (default 4)"
+	@echo "  settings-index      Regenerate the settings search index"
+	@echo "  i18n-extract        Regenerate translations/en.json from the I18n.tr() calls"
+	@echo "  update-common       Bump the dux-qml-common submodule"
+	@echo "  update-qtruntime    Bump the dux-qt-runtime submodule"
+	@echo "  dist                Release tarballs and checksums in dist/; VERSION= required"
