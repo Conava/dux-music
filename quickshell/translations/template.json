@@ -602,6 +602,13 @@
     "comment": ""
   },
   {
+    "term": "A bar at the top needs the integrated layout.",
+    "translation": "",
+    "context": "why the window layout can't be changed with the navigation at the top",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "A bar at the top needs title bars.",
     "translation": "",
     "context": "why title bars can't be turned off with the navigation at the top",
@@ -4809,13 +4816,6 @@
     "comment": ""
   },
   {
-    "term": "Move window",
-    "translation": "",
-    "context": "drag handle of the full view",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Multiple outputs",
     "translation": "",
     "context": "playback device settings section",
@@ -8949,6 +8949,13 @@
     "term": "Width",
     "translation": "",
     "context": "element option: how wide the track info is",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Window layout",
+    "translation": "",
+    "context": "appearance setting for how the window's top is drawn",
     "reference": "",
     "comment": ""
   },

@@ -6,6 +6,7 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
+import qs.DCommon.Settings as DSettings
 import qs.Widgets
 import qs.DCommon.FileBrowser
 import "../../Common/CustomTheme.js" as CustomTheme
@@ -224,6 +225,23 @@ SettingsPage {
             enabled: !UiConfig.titleBarsNeeded
             checked: UiConfig.titleBarsNeeded || SettingsData.windowTitleBars
             onToggled: value => SettingsData.windowTitleBars = value
+        }
+
+        SettingsRow {
+            objectName: "windowLayoutRow"
+            readonly property bool locked: UiConfig.titleBarsNeeded
+            visible: SettingsData.windowTitleBars || locked
+            title: I18n.tr("Window layout", "appearance setting for how the window's top is drawn")
+            subtitle: locked ? I18n.tr("A bar at the top needs the integrated layout.", "why the window layout can't be changed with the navigation at the top") : ""
+            keywords: "title header handle hidden drag buttons integrated"
+            enabled: !locked
+
+            body: DSettings.SettingsWindowLayoutPicker {
+                value: StyleSource.windowLayout
+                paneColor: SettingsMetrics.paneColor
+                sidebarColor: "transparent"
+                onChosen: value => SettingsData.windowLayout = value
+            }
         }
     }
 

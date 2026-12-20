@@ -4,7 +4,6 @@ import QtQuick
 import Quickshell
 import qs.Common
 import qs.Services
-import qs.DCommon.Common as DC
 import qs.DCommon.Settings as DSettings
 import qs.Modules
 import qs.DCommon.Widgets
@@ -32,13 +31,16 @@ FocusScope {
     property Item navActive: null
     property bool menuVisible: false
     readonly property bool isCompactMode: width < SettingsMetrics.compactBreakpoint
-    readonly property bool titleBarsOff: !StyleSource.windowTitleBars
-    // KWin draws its own bar, so no handle there; inline, the main window has the handle
-    readonly property bool handleShown: titleBarsOff && !inline && DC.Compositor.desktop !== "kde"
-    // without title bars the sidebar's own title row has the close or back button instead
-    readonly property bool backInHeader: inline && !titleBarsOff
+    readonly property bool headerOff: !StyleSource.windowHeader
+    readonly property string chromeLayout: StyleSource.windowLayout
+    // inline, the main window has the handle
+    readonly property bool handleShown: !inline && chromeLayout === "handle"
+    // without the header the sidebar's own title row has the close or back button instead
+    readonly property bool backInHeader: inline && !headerOff
     // narrow window without a header: the page itself returns to the section list
-    readonly property bool listBack: titleBarsOff && isCompactMode && subTitle === ""
+    readonly property bool listBack: headerOff && isCompactMode && subTitle === ""
+    // the sidebar's title row and the page's header move the window where no header does; inline, the main window's strip does
+    readonly property bool dragsWindow: !inline && chromeLayout !== "integrated"
 
     readonly property var tabs: SettingsTabs.tabs
     readonly property var tabGroups: tabs.reduce((all, t) => {
@@ -453,7 +455,7 @@ FocusScope {
             DWindowHeader {
                 id: header
                 width: parent.width
-                visible: !root.titleBarsOff
+                visible: !root.headerOff
                 z: Theme.zHeader
                 controls: root.hostControls
                 // Inline, the back button row carries the title instead.
@@ -473,23 +475,30 @@ FocusScope {
                 id: handleStrip
                 width: parent.width
                 height: root.handleShown ? Theme.windowInset * 2 + Theme.bottomSheetHandleHeight : Theme.windowInset
-                visible: root.titleBarsOff && !root.inline
+                visible: root.headerOff && !root.inline
                 z: Theme.zHeader
 
-                DSheetHandle {
+                DWindowDragZone {
+                    anchors.fill: parent
+                    visible: root.dragsWindow
+                    controls: root.hostControls
+                    doubleClickMaximizes: root.chromeLayout !== "hidden"
+                }
+
+                DWindowHandle {
                     objectName: "settingsHandle"
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.top: parent.top
                     height: parent.height
                     visible: root.handleShown
-                    Accessible.name: I18n.tr("Move window", "drag handle of the full view")
-                    onDragStarted: root.hostControls.tryStartMove()
+                    controls: root.hostControls
+                    onCloseRequested: root.closeRequested()
                 }
             }
 
             Item {
                 width: parent.width
-                height: parent.height - (root.titleBarsOff ? (handleStrip.visible ? handleStrip.height : 0) : header.height)
+                height: parent.height - (root.headerOff ? (handleStrip.visible ? handleStrip.height : 0) : header.height)
                 clip: true
 
                 Item {
@@ -518,8 +527,15 @@ FocusScope {
                         anchors.top: parent.top
                         anchors.leftMargin: SettingsMetrics.paneMargin
                         anchors.rightMargin: SettingsMetrics.paneMargin
-                        height: root.titleBarsOff ? PlayerMetrics.pageHeaderHeight : 0
-                        visible: root.titleBarsOff
+                        height: root.headerOff ? PlayerMetrics.pageHeaderHeight : 0
+                        visible: root.headerOff
+
+                        DWindowDragZone {
+                            anchors.fill: parent
+                            visible: root.dragsWindow
+                            controls: root.hostControls
+                            doubleClickMaximizes: root.chromeLayout !== "hidden"
+                        }
 
                         DActionButton {
                             id: closeButton
@@ -827,6 +843,13 @@ FocusScope {
                         anchors.leftMargin: SettingsMetrics.panePadding
                         anchors.rightMargin: SettingsMetrics.panePadding
                         height: PlayerMetrics.pageHeaderHeight
+
+                        DWindowDragZone {
+                            anchors.fill: parent
+                            visible: root.dragsWindow
+                            controls: root.hostControls
+                            doubleClickMaximizes: root.chromeLayout !== "hidden"
+                        }
 
                         Item {
                             id: backSlot

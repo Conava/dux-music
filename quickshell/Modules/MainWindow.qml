@@ -5,7 +5,6 @@ import QtQuick.Templates as T
 import Quickshell
 import qs.Common
 import qs.Services
-import qs.DCommon.Common as DC
 import qs.DCommon.Widgets
 import qs.Widgets
 import qs.Modules.Settings
@@ -63,11 +62,12 @@ DFloatingWindow {
     // a pick, or any other way to a page
     readonly property string shownRoute: Router.route
     onShownRouteChanged: railOpen = false
-    // Search and Settings are navigation entries while the title bars are off, and the header is gone
-    readonly property bool titleBarsOff: !StyleSource.windowTitleBars
+    // Search and Settings are navigation entries while the header is gone: title bars off, or the handle or hidden layout
+    readonly property bool headerOff: !StyleSource.windowHeader
+    readonly property string chromeLayout: StyleSource.windowLayout
     // The header's search field. Wherever it is missing, Search is a navigation entry. It goes by the window's width and
     // the settings alone, never by what else the header holds, so it can't flip back and forth.
-    readonly property bool headerFieldPlanned: !titleBarsOff && !topNav && !compact
+    readonly property bool headerFieldPlanned: !headerOff && !topNav && !compact
     readonly property bool headerField: headerFieldPlanned && !Router.setupOpen
     // nothing of the app builds or draws before the setup is decided, and not while it stands in for the app
     readonly property bool appShown: Router.setupDecided && !Router.setupOpen
@@ -109,10 +109,12 @@ DFloatingWindow {
             "target": ""
         }
     ])
-    // KWin draws its own title bar when ours are off, so it has nothing to be moved by
-    readonly property bool handleShown: titleBarsOff && DC.Compositor.desktop !== "kde"
+    // with title bars off the compositor decorates, or leaves the window to its own means of moving it
+    readonly property bool handleShown: chromeLayout === "handle"
+    // Hidden has no control to restore a maximized window, nor one to close it: Escape closes
+    readonly property bool closesOnEscape: chromeLayout === "hidden"
     // what the header's place at the top holds: the header, the handle's strip, or just the inset
-    readonly property real topHeight: !titleBarsOff ? header.height : handleShown ? Theme.windowInset * 2 + Theme.bottomSheetHandleHeight : Theme.windowInset
+    readonly property real topHeight: !headerOff ? header.height : handleShown ? Theme.windowInset * 2 + Theme.bottomSheetHandleHeight : Theme.windowInset
     // the bottom bar is the floating pill over the content pane, which then reaches the window's bottom
     readonly property bool floatingBar: UiConfig.floatingLook
     // a bottom sheet of this window covers the floating player's place; the player steps aside for it
@@ -272,6 +274,11 @@ DFloatingWindow {
     surfaceColor: Theme.withAlpha(Theme.blend(Theme.surface, ArtColors.surface, body.fullReveal), Theme.floatingWindowTransparency)
     visible: true
     onClosed: window.closeRequested()
+    // Hidden has no control to restore a maximized window
+    onClosesOnEscapeChanged: {
+        if (closesOnEscape && maximized)
+            maximized = false;
+    }
 
     FocusScope {
         id: focusScope
@@ -369,12 +376,14 @@ DFloatingWindow {
             onActivated: Router.nowPlayingOpen ? Router.nowPlayingOpen = false : Router.openNowPlaying("")
         }
 
-        // the only Escape shortcut: it closes whatever was opened or focused last (EscapeLayer)
+        // the only Escape shortcut: it closes whatever was opened or focused last (EscapeLayer), and with nothing
+        // left to close, the window in the hidden layout
         Shortcut {
             readonly property var layer: Escape.top(Router.escapeLayers, l => l.owner.visible && l.owner.Window.window === focusScope.Window.window)
+            readonly property bool closing: layer === null && window.closesOnEscape && window.appShown && !focusScope.typing && !focusScope.dialogOpen && !focusScope.dropdownOpen
             sequence: "Escape"
-            enabled: layer !== null && !layer.handlesKey
-            onActivated: layer.escaped()
+            enabled: layer !== null && !layer.handlesKey || closing
+            onActivated: layer !== null ? layer.escaped() : window.closeRequested()
         }
 
         readonly property EscapeLayer _viewLayer: EscapeLayer {
@@ -513,7 +522,7 @@ DFloatingWindow {
                 objectName: "windowHeader"
                 width: parent.width
                 z: Theme.zHeader
-                visible: !window.titleBarsOff
+                visible: !window.headerOff
                 controls: windowControls
                 height: Math.max(implicitHeight, window.topNav ? Theme.buttonHeightM : 0)
                 // the entries may need the app name's place
@@ -565,8 +574,8 @@ DFloatingWindow {
             Item {
                 id: topSpace
                 width: parent.width
-                height: window.titleBarsOff ? window.topHeight : 0
-                visible: window.titleBarsOff
+                height: window.headerOff ? window.topHeight : 0
+                visible: window.headerOff
             }
 
             Item {
@@ -1327,8 +1336,8 @@ DFloatingWindow {
                     // never ahead of the surface, or the view would show outside it as it shrinks
                     readonly property real entry: Math.max(0, (body.fullReveal - PlayerMetrics.morphViewCover) / (1 - PlayerMetrics.morphViewCover))
 
-                    // without title bars the view reaches to the window's top, at this size all the time
-                    readonly property real reach: window.titleBarsOff ? window.topHeight : 0
+                    // without the header the view reaches to the window's top, at this size all the time
+                    readonly property real reach: window.headerOff ? window.topHeight : 0
                     // the view fades in once it is built, over the surface that has been growing since the click
                     property real ready: status === Loader.Ready ? 1 : 0
 
@@ -1440,7 +1449,7 @@ DFloatingWindow {
         Loader {
             id: inlineSettingsLoader
             anchors.fill: parent
-            anchors.topMargin: window.titleBarsOff ? window.topHeight : 0
+            anchors.topMargin: window.headerOff ? window.topHeight : 0
             active: window.inlineSettingsOpen
 
             sourceComponent: SettingsView {
@@ -1452,15 +1461,28 @@ DFloatingWindow {
             }
         }
 
-        DSheetHandle {
+        // the top strip moves the window where no header does; the handle sits over it
+        DWindowDragZone {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            height: window.topHeight
+            z: Theme.zHeader
+            visible: window.chromeLayout !== "integrated"
+            controls: windowControls
+            doubleClickMaximizes: !window.closesOnEscape
+        }
+
+        DWindowHandle {
             objectName: "windowHandle"
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
             height: window.topHeight
             z: Theme.zHeader
             visible: window.handleShown
-            Accessible.name: I18n.tr("Move window", "drag handle of the full view")
-            onDragStarted: windowControls.tryStartMove()
+            controls: windowControls
+            doubleClickMaximizes: !window.closesOnEscape
+            onCloseRequested: window.closeRequested()
         }
 
         AddToPlaylistDialog {}
@@ -1523,5 +1545,11 @@ DFloatingWindow {
     FloatingWindowControls {
         id: windowControls
         targetWindow: window
+    }
+
+    Binding {
+        target: Router
+        property: "windowDragControls"
+        value: window.chromeLayout !== "integrated" ? windowControls : null
     }
 }

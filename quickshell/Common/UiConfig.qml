@@ -907,8 +907,8 @@ Singleton {
     // set by the main window: its header holds the search field. Search is an entry exactly while it doesn't.
     property bool searchInHeader: true
     readonly property bool searchEntryShown: !searchInHeader
-    // without title bars no header offers Settings
-    readonly property bool settingsEntryShown: !StyleSource.windowTitleBars
+    // without the header no header button offers Settings
+    readonly property bool settingsEntryShown: !StyleSource.windowHeader
     readonly property var shownNavigation: Catalog.forceNav(navigation, searchEntryShown, settingsEntryShown).filter(e => !e.hidden && entryValid(e))
 
     function pageLabel(page) {
@@ -1647,7 +1647,7 @@ Singleton {
     // the rail shows labels unless told not to, the bars only when told to
     readonly property bool railLabels: navLabelMode !== "icons"
     readonly property bool barLabels: navLabelMode === "labels"
-    // a bar at the top stands in the title bar
+    // a bar at the top stands in the title bar, which then has the integrated layout
     readonly property bool titleBarsNeeded: navStyle === "bar" && navBarPosition === "top"
 
     function navStyleLabel(style) {

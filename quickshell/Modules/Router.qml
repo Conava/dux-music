@@ -107,6 +107,8 @@ Singleton {
     property bool speedPickerOpen: false
     // the shown page's own search field, which Ctrl+F focuses before the global search
     property Item pageSearch: null
+    // the main window's controls while its top moves the window from the pages' headers (handle and hidden layouts), else null
+    property var windowDragControls: null
     // the search page while it shows, which the search fields hand Down and Enter to
     property SearchPage searchResults: null
     // the shown page's scrolling view, through its PageScroll

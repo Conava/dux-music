@@ -61,6 +61,7 @@ var entries = [
     {"page": "appearance", "title": ["Background", "opacity slider"]},
     {"page": "appearance", "title": ["Foreground", "opacity slider"]},
     {"page": "appearance", "title": ["Title bars", "window title bars toggle label"], "text": [["A bar at the top needs title bars.", "why title bars can't be turned off with the navigation at the top"]], "keywords": "decorations csd window header"},
+    {"page": "appearance", "title": ["Window layout", "appearance setting for how the window's top is drawn"], "text": [["A bar at the top needs the integrated layout.", "why the window layout can't be changed with the navigation at the top"]], "keywords": "title header handle hidden drag buttons integrated"},
     {"page": "appearance", "title": ["Reduce motion", "appearance setting"], "keywords": "animation accessibility"},
     {"page": "appearance", "title": ["Layout", "appearance settings section label"]},
     {"page": "appearance", "title": ["Density", "appearance setting for the spacing of lists, tiles, sections and navigation"], "section": ["Layout", "appearance settings section label"], "text": [["Spacing of lists, tiles, sections and navigation.", "appearance density description"], ["Compact", "density option"], ["Default", "density option"], ["Spacious", "density option"]], "keywords": "row height compact spacious spacing size"},

@@ -41,6 +41,8 @@ Singleton {
     property alias focusRingWidth: settingsAdapter.focusRingWidth
     property alias focusRingColor: settingsAdapter.focusRingColor
     property alias windowTitleBars: settingsAdapter.windowTitleBars
+    // "integrated" | "handle" | "hidden": the window's top with title bars on (WindowChrome.js)
+    property alias windowLayout: settingsAdapter.windowLayout
     // "window" or "inline": where Settings open
     property alias settingsWindow: settingsAdapter.settingsWindow
     property alias language: settingsAdapter.language
@@ -311,6 +313,7 @@ Singleton {
             property real focusRingWidth: 1.5
             property string focusRingColor: "primary"
             property bool windowTitleBars: true
+            property string windowLayout: "integrated"
             property string settingsWindow: "inline"
             property string language: ""
             // marked, so a first start is never taken for an older layout

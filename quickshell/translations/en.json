@@ -516,9 +516,15 @@
     "comment": "queue: one track after the current one"
   },
   {
+    "term": "A bar at the top needs the integrated layout.",
+    "context": "A bar at the top needs the integrated layout.",
+    "reference": "Modules/Settings/AppearanceSettings.qml:235",
+    "comment": "why the window layout can't be changed with the navigation at the top"
+  },
+  {
     "term": "A bar at the top needs title bars.",
     "context": "A bar at the top needs title bars.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:223",
+    "reference": "Modules/Settings/AppearanceSettings.qml:224",
     "comment": "why title bars can't be turned off with the navigation at the top"
   },
   {
@@ -896,7 +902,7 @@
   {
     "term": "All style settings come from Dux Shell.",
     "context": "All style settings come from Dux Shell.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:58, Modules/Settings/AppearanceSettings.qml:103",
+    "reference": "Modules/Settings/AppearanceSettings.qml:59, Modules/Settings/AppearanceSettings.qml:104",
     "comment": "appearance note while following the shell"
   },
   {
@@ -1160,7 +1166,7 @@
   {
     "term": "Back",
     "context": "Back",
-    "reference": "Modules/ExplorePage.qml:142, Modules/PageHeader.qml:83, Modules/PlayOnSheet.qml:142, Modules/Settings/LibraryDialog.qml:541, Modules/Settings/LibraryServerDialog.qml:105, Modules/Settings/SettingsView.qml:847, Modules/Setup/SetupView.qml:236",
+    "reference": "Modules/ExplorePage.qml:142, Modules/PageHeader.qml:90, Modules/PlayOnSheet.qml:142, Modules/Settings/LibraryDialog.qml:541, Modules/Settings/LibraryServerDialog.qml:105, Modules/Settings/SettingsView.qml:870, Modules/Setup/SetupView.qml:236",
     "comment": "dialog button that returns to the previous step | page header back button"
   },
   {
@@ -1172,7 +1178,7 @@
   {
     "term": "Background",
     "context": "Background",
-    "reference": "Modules/Settings/AppearanceSettings.qml:199, Modules/Settings/GeneralSettings.qml:34",
+    "reference": "Modules/Settings/AppearanceSettings.qml:200, Modules/Settings/GeneralSettings.qml:34",
     "comment": "general settings section label | opacity slider"
   },
   {
@@ -1322,7 +1328,7 @@
   {
     "term": "Cancel",
     "context": "Cancel",
-    "reference": "Modules/ConfirmDialog.qml:26, Modules/NewPageDialog.qml:65, Modules/NewPlaylistDialog.qml:90, Modules/PageHeader.qml:198, Modules/Settings/LibraryDialog.qml:556, Modules/Settings/LibraryServerDialog.qml:113, Modules/Settings/OfflineItemPicker.qml:119, Modules/Settings/OfflineRuleDialog.qml:163, Modules/Settings/SaveRuleDialog.qml:253, Modules/Settings/SessionSignIn.qml:456, Modules/TextPromptDialog.qml:47",
+    "reference": "Modules/ConfirmDialog.qml:26, Modules/NewPageDialog.qml:65, Modules/NewPlaylistDialog.qml:90, Modules/PageHeader.qml:205, Modules/Settings/LibraryDialog.qml:556, Modules/Settings/LibraryServerDialog.qml:113, Modules/Settings/OfflineItemPicker.qml:119, Modules/Settings/OfflineRuleDialog.qml:163, Modules/Settings/SaveRuleDialog.qml:253, Modules/Settings/SessionSignIn.qml:456, Modules/TextPromptDialog.qml:47",
     "comment": "dialog dismiss button"
   },
   {
@@ -1394,7 +1400,7 @@
   {
     "term": "Changes undone",
     "context": "Changes undone",
-    "reference": "Modules/Router.qml:339",
+    "reference": "Modules/Router.qml:341",
     "comment": "toast after Cancel in a page's edit mode"
   },
   {
@@ -1508,7 +1514,7 @@
   {
     "term": "Close",
     "context": "Close",
-    "reference": "Modules/CoverDialog.qml:167, Modules/DevicePickerDialog.qml:45, Modules/HomePage.qml:466, Modules/Settings/ElementOptionsDialog.qml:171, Modules/Settings/SettingsView.qml:533, Modules/SleepTimerDialog.qml:84, Modules/SpeedDialog.qml:30",
+    "reference": "Modules/CoverDialog.qml:167, Modules/DevicePickerDialog.qml:45, Modules/HomePage.qml:466, Modules/Settings/ElementOptionsDialog.qml:171, Modules/Settings/SettingsView.qml:549, Modules/SleepTimerDialog.qml:84, Modules/SpeedDialog.qml:30",
     "comment": "dialog dismiss button"
   },
   {
@@ -1526,7 +1532,7 @@
   {
     "term": "Close settings",
     "context": "Close settings",
-    "reference": "Modules/Settings/SettingsView.qml:142",
+    "reference": "Modules/Settings/SettingsView.qml:144",
     "comment": "tooltip of the back button leaving inline settings"
   },
   {
@@ -1550,13 +1556,13 @@
   {
     "term": "Color mode",
     "context": "Color mode",
-    "reference": "Modules/Settings/AppearanceSettings.qml:161, Modules/Settings/ThemeModeCards.qml:61",
+    "reference": "Modules/Settings/AppearanceSettings.qml:162, Modules/Settings/ThemeModeCards.qml:61",
     "comment": "appearance setting for light or dark"
   },
   {
     "term": "Colors",
     "context": "Colors",
-    "reference": "Modules/Settings/AppearanceSettings.qml:24",
+    "reference": "Modules/Settings/AppearanceSettings.qml:25",
     "comment": "appearance setting for the color source"
   },
   {
@@ -1586,7 +1592,7 @@
   {
     "term": "Compact",
     "context": "Compact",
-    "reference": "Common/UiConfig.qml:92, Modules/Settings/AppearanceSettings.qml:249",
+    "reference": "Common/UiConfig.qml:92, Modules/Settings/AppearanceSettings.qml:267",
     "comment": "density option | view layout option"
   },
   {
@@ -1688,7 +1694,7 @@
   {
     "term": "Couldn't add to the queue",
     "context": "Couldn't add to the queue",
-    "reference": "Modules/Router.qml:644, Services/CatalogService.qml:851, Services/PlayerService.qml:611, Services/PlayerService.qml:712, Services/PlaylistService.qml:311",
+    "reference": "Modules/Router.qml:646, Services/CatalogService.qml:851, Services/PlayerService.qml:611, Services/PlayerService.qml:712, Services/PlaylistService.qml:311",
     "comment": "toast when adding tracks to the play queue fails"
   },
   {
@@ -1820,7 +1826,7 @@
   {
     "term": "Couldn't export to %1",
     "context": "Couldn't export to %1",
-    "reference": "Modules/Settings/AppearanceSettings.qml:313, Modules/Settings/GeneralSettings.qml:389",
+    "reference": "Modules/Settings/AppearanceSettings.qml:331, Modules/Settings/GeneralSettings.qml:389",
     "comment": "export failed status"
   },
   {
@@ -1844,7 +1850,7 @@
   {
     "term": "Couldn't import the theme: %1",
     "context": "Couldn't import the theme: %1",
-    "reference": "Modules/Settings/AppearanceSettings.qml:288",
+    "reference": "Modules/Settings/AppearanceSettings.qml:306",
     "comment": "custom theme import failed, %1 is the reason"
   },
   {
@@ -2000,7 +2006,7 @@
   {
     "term": "Couldn't read settings",
     "context": "Couldn't read settings",
-    "reference": "Modules/Router.qml:779",
+    "reference": "Modules/Router.qml:781",
     "comment": "toast when the settings file is invalid and a copy was kept"
   },
   {
@@ -2030,7 +2036,7 @@
   {
     "term": "Couldn't read the theme file",
     "context": "Couldn't read the theme file",
-    "reference": "Modules/Settings/AppearanceSettings.qml:298",
+    "reference": "Modules/Settings/AppearanceSettings.qml:316",
     "comment": "custom theme import failed"
   },
   {
@@ -2072,7 +2078,7 @@
   {
     "term": "Couldn't restore the queue order",
     "context": "Couldn't restore the queue order",
-    "reference": "Modules/Router.qml:652",
+    "reference": "Modules/Router.qml:654",
     "comment": "toast when undoing a queue removal can't put a track back in place"
   },
   {
@@ -2258,7 +2264,7 @@
   {
     "term": "Cover colors",
     "context": "Cover colors",
-    "reference": "Modules/Settings/AppearanceSettings.qml:263",
+    "reference": "Modules/Settings/AppearanceSettings.qml:281",
     "comment": "appearance settings section label"
   },
   {
@@ -2300,7 +2306,7 @@
   {
     "term": "Custom",
     "context": "Custom",
-    "reference": "Modules/Settings/AppearanceSettings.qml:62, Modules/Settings/PlaybackSettings.qml:127, Modules/Setup/AppearanceStep.qml:47, Modules/Setup/PlaybackStep.qml:81",
+    "reference": "Modules/Settings/AppearanceSettings.qml:63, Modules/Settings/PlaybackSettings.qml:127, Modules/Setup/AppearanceStep.qml:47, Modules/Setup/PlaybackStep.qml:81",
     "comment": "option for your own values"
   },
   {
@@ -2330,7 +2336,7 @@
   {
     "term": "Custom theme",
     "context": "Custom theme",
-    "reference": "Modules/Settings/AppearanceSettings.qml:116, Modules/Settings/PaletteRows.qml:28",
+    "reference": "Modules/Settings/AppearanceSettings.qml:117, Modules/Settings/PaletteRows.qml:28",
     "comment": "color scheme option"
   },
   {
@@ -2378,7 +2384,7 @@
   {
     "term": "Default",
     "context": "Default",
-    "reference": "Modules/Settings/AppearanceSettings.qml:249, Modules/Settings/PagesSettings.qml:533, Modules/Settings/PagesSettings.qml:573",
+    "reference": "Modules/Settings/AppearanceSettings.qml:267, Modules/Settings/PagesSettings.qml:533, Modules/Settings/PagesSettings.qml:573",
     "comment": "density option | settings pages: a page nobody has changed"
   },
   {
@@ -2432,7 +2438,7 @@
   {
     "term": "Deleted \"%1\"",
     "context": "Deleted \"%1\"",
-    "reference": "Modules/Router.qml:666, Modules/Settings/DownloadedTracks.qml:156",
+    "reference": "Modules/Router.qml:668, Modules/Settings/DownloadedTracks.qml:156",
     "comment": "toast after deleting a playlist"
   },
   {
@@ -2450,7 +2456,7 @@
   {
     "term": "Density",
     "context": "Density",
-    "reference": "Modules/Settings/AppearanceSettings.qml:246",
+    "reference": "Modules/Settings/AppearanceSettings.qml:264",
     "comment": "appearance setting for the spacing of lists, tiles, sections and navigation"
   },
   {
@@ -2534,7 +2540,7 @@
   {
     "term": "Done",
     "context": "Done",
-    "reference": "Modules/AddToPlaylistDialog.qml:235, Modules/PageHeader.qml:216, Modules/PlaylistPage.qml:230, Modules/Settings/LibraryDialog.qml:580",
+    "reference": "Modules/AddToPlaylistDialog.qml:235, Modules/PageHeader.qml:223, Modules/PlaylistPage.qml:230, Modules/Settings/LibraryDialog.qml:580",
     "comment": "add pages step, adds the pages switched on | edit mode finish button"
   },
   {
@@ -2582,7 +2588,7 @@
   {
     "term": "Dux Music",
     "context": "Dux Music",
-    "reference": "Common/UiConfig.qml:1610, Modules/MainWindow.qml:268, Modules/Setup/InterfacePreview.qml:214",
+    "reference": "Common/UiConfig.qml:1610, Modules/MainWindow.qml:270, Modules/Setup/InterfacePreview.qml:214",
     "comment": "app name"
   },
   {
@@ -2594,19 +2600,19 @@
   {
     "term": "Dux Music theme",
     "context": "Dux Music theme",
-    "reference": "Modules/Settings/AppearanceSettings.qml:43",
+    "reference": "Modules/Settings/AppearanceSettings.qml:44",
     "comment": "default name of an exported theme"
   },
   {
     "term": "Dux Shell",
     "context": "Dux Shell",
-    "reference": "Modules/Settings/AppearanceSettings.qml:62, Modules/Settings/AppearanceSettings.qml:90, Modules/Setup/AppearanceStep.qml:47",
+    "reference": "Modules/Settings/AppearanceSettings.qml:63, Modules/Settings/AppearanceSettings.qml:91, Modules/Setup/AppearanceStep.qml:47",
     "comment": "appearance settings section label"
   },
   {
     "term": "Dux Shell theme file with light and dark palettes.",
     "context": "Dux Shell theme file with light and dark palettes.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:118",
+    "reference": "Modules/Settings/AppearanceSettings.qml:119",
     "comment": "custom theme description"
   },
   {
@@ -2810,7 +2816,7 @@
   {
     "term": "Export theme",
     "context": "Export theme",
-    "reference": "Modules/Settings/AppearanceSettings.qml:329",
+    "reference": "Modules/Settings/AppearanceSettings.qml:347",
     "comment": "file picker title"
   },
   {
@@ -2828,13 +2834,13 @@
   {
     "term": "Exported to %1",
     "context": "Exported to %1",
-    "reference": "Modules/Settings/AppearanceSettings.qml:308, Modules/Settings/GeneralSettings.qml:386",
+    "reference": "Modules/Settings/AppearanceSettings.qml:326, Modules/Settings/GeneralSettings.qml:386",
     "comment": "custom theme export status"
   },
   {
     "term": "Export…",
     "context": "Export…",
-    "reference": "Common/UiConfig.qml:1505, Modules/Settings/AppearanceSettings.qml:136, Modules/Settings/GeneralSettings.qml:206",
+    "reference": "Common/UiConfig.qml:1505, Modules/Settings/AppearanceSettings.qml:137, Modules/Settings/GeneralSettings.qml:206",
     "comment": "button that saves a file to export | playlist menu action"
   },
   {
@@ -3020,7 +3026,7 @@
   {
     "term": "Follow Dux Shell",
     "context": "Follow Dux Shell",
-    "reference": "Modules/Settings/AppearanceSettings.qml:93",
+    "reference": "Modules/Settings/AppearanceSettings.qml:94",
     "comment": "appearance setting"
   },
   {
@@ -3044,13 +3050,13 @@
   {
     "term": "Font",
     "context": "Font",
-    "reference": "Modules/Settings/AppearanceSettings.qml:28",
+    "reference": "Modules/Settings/AppearanceSettings.qml:29",
     "comment": "appearance style group"
   },
   {
     "term": "Foreground",
     "context": "Foreground",
-    "reference": "Modules/Settings/AppearanceSettings.qml:211",
+    "reference": "Modules/Settings/AppearanceSettings.qml:212",
     "comment": "opacity slider"
   },
   {
@@ -3068,7 +3074,7 @@
   {
     "term": "From Dux Shell",
     "context": "From Dux Shell",
-    "reference": "Modules/Settings/AppearanceSettings.qml:73",
+    "reference": "Modules/Settings/AppearanceSettings.qml:74",
     "comment": "appearance group following the shell"
   },
   {
@@ -3362,13 +3368,13 @@
   {
     "term": "Import theme",
     "context": "Import theme",
-    "reference": "Modules/Settings/AppearanceSettings.qml:320",
+    "reference": "Modules/Settings/AppearanceSettings.qml:338",
     "comment": "file picker title"
   },
   {
     "term": "Imported %1",
     "context": "Imported %1",
-    "reference": "Modules/Settings/AppearanceSettings.qml:294",
+    "reference": "Modules/Settings/AppearanceSettings.qml:312",
     "comment": "custom theme import status"
   },
   {
@@ -3380,7 +3386,7 @@
   {
     "term": "Import…",
     "context": "Import…",
-    "reference": "Modules/Settings/AppearanceSettings.qml:128, Modules/Settings/GeneralSettings.qml:214",
+    "reference": "Modules/Settings/AppearanceSettings.qml:129, Modules/Settings/GeneralSettings.qml:214",
     "comment": "button that opens a file to import"
   },
   {
@@ -3722,7 +3728,7 @@
   {
     "term": "Layout",
     "context": "Layout",
-    "reference": "Modules/HomePage.qml:410, Modules/PageEditor.qml:183, Modules/PageEditor.qml:205, Modules/Settings/AppearanceSettings.qml:242, Modules/Settings/GeneralSettings.qml:194, Modules/Settings/SurfaceEditor.qml:200",
+    "reference": "Modules/HomePage.qml:410, Modules/PageEditor.qml:183, Modules/PageEditor.qml:205, Modules/Settings/AppearanceSettings.qml:260, Modules/Settings/GeneralSettings.qml:194, Modules/Settings/SurfaceEditor.qml:200",
     "comment": "appearance settings section label | element picker group: spacer and divider | general setting: every customization as one file | page options section | view options section"
   },
   {
@@ -3812,7 +3818,7 @@
   {
     "term": "Light and dark",
     "context": "Light and dark",
-    "reference": "Modules/Settings/AppearanceSettings.qml:26",
+    "reference": "Modules/Settings/AppearanceSettings.qml:27",
     "comment": "appearance style group"
   },
   {
@@ -3950,7 +3956,7 @@
   {
     "term": "Lyrics and queue",
     "context": "Lyrics and queue",
-    "reference": "Modules/MainWindow.qml:557, Modules/NowPlayingZone.qml:240",
+    "reference": "Modules/MainWindow.qml:566, Modules/NowPlayingZone.qml:240",
     "comment": "window header button showing the lyrics and queue beside the pages"
   },
   {
@@ -4034,7 +4040,7 @@
   {
     "term": "Menu",
     "context": "Menu",
-    "reference": "Modules/Settings/SettingsView.qml:467",
+    "reference": "Modules/Settings/SettingsView.qml:469",
     "comment": "settings header button that shows the section list on narrow windows"
   },
   {
@@ -4094,7 +4100,7 @@
   {
     "term": "Motion",
     "context": "Motion",
-    "reference": "Modules/Settings/AppearanceSettings.qml:32",
+    "reference": "Modules/Settings/AppearanceSettings.qml:33",
     "comment": "appearance settings section label"
   },
   {
@@ -4120,12 +4126,6 @@
     "context": "Move up",
     "reference": "Widgets/DZoneEditor.qml:46",
     "comment": "editor row menu"
-  },
-  {
-    "term": "Move window",
-    "context": "Move window",
-    "reference": "Modules/MainWindow.qml:1462, Modules/Settings/SettingsView.qml:485",
-    "comment": "drag handle of the full view"
   },
   {
     "term": "Multiple outputs",
@@ -4322,7 +4322,7 @@
   {
     "term": "No custom theme loaded",
     "context": "No custom theme loaded",
-    "reference": "Modules/Settings/AppearanceSettings.qml:117",
+    "reference": "Modules/Settings/AppearanceSettings.qml:118",
     "comment": "custom theme state"
   },
   {
@@ -4490,7 +4490,7 @@
   {
     "term": "Not a theme file",
     "context": "Not a theme file",
-    "reference": "Modules/Settings/AppearanceSettings.qml:277",
+    "reference": "Modules/Settings/AppearanceSettings.qml:295",
     "comment": "why a theme file can't be imported"
   },
   {
@@ -4520,7 +4520,7 @@
   {
     "term": "Not connected to the player",
     "context": "Not connected to the player",
-    "reference": "Common/Phrases.qml:467, Modules/MainWindow.qml:1425",
+    "reference": "Common/Phrases.qml:467, Modules/MainWindow.qml:1434",
     "comment": "main window state when the daemon is unreachable | why a request to the player daemon failed"
   },
   {
@@ -4634,7 +4634,7 @@
   {
     "term": "Nothing matches.",
     "context": "Nothing matches.",
-    "reference": "Modules/Settings/OfflineItemPicker.qml:111, Modules/Settings/SaveRuleDialog.qml:209, Modules/Settings/SettingsView.qml:747",
+    "reference": "Modules/Settings/OfflineItemPicker.qml:111, Modules/Settings/SaveRuleDialog.qml:209, Modules/Settings/SettingsView.qml:763",
     "comment": "offline rule picker empty result | settings search empty result"
   },
   {
@@ -4808,7 +4808,7 @@
   {
     "term": "Opacity",
     "context": "Opacity",
-    "reference": "Modules/Settings/AppearanceSettings.qml:190",
+    "reference": "Modules/Settings/AppearanceSettings.qml:191",
     "comment": "appearance setting"
   },
   {
@@ -4910,7 +4910,7 @@
   {
     "term": "Page options",
     "context": "Page options",
-    "reference": "Modules/PageEditor.qml:114, Modules/PageHeader.qml:190, Modules/PageHeader.qml:191",
+    "reference": "Modules/PageEditor.qml:114, Modules/PageHeader.qml:197, Modules/PageHeader.qml:198",
     "comment": "title of the sheet the pen button opens | tooltip of the pen button in a page header"
   },
   {
@@ -5474,7 +5474,7 @@
   {
     "term": "Reduce motion",
     "context": "Reduce motion",
-    "reference": "Modules/Settings/AppearanceSettings.qml:234",
+    "reference": "Modules/Settings/AppearanceSettings.qml:252",
     "comment": "appearance setting"
   },
   {
@@ -5582,13 +5582,13 @@
   {
     "term": "Removed from %1",
     "context": "Removed from %1",
-    "reference": "Modules/Router.qml:625",
+    "reference": "Modules/Router.qml:627",
     "comment": "toast after removing tracks from a playlist, %1 is the playlist"
   },
   {
     "term": "Removed from the queue",
     "context": "Removed from the queue",
-    "reference": "Modules/Router.qml:642",
+    "reference": "Modules/Router.qml:644",
     "comment": "toast after removing a track from the queue"
   },
   {
@@ -5720,7 +5720,7 @@
   {
     "term": "Requires Dux Shell.",
     "context": "Requires Dux Shell.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:89",
+    "reference": "Modules/Settings/AppearanceSettings.qml:90",
     "comment": "why the Dux Shell settings are hidden"
   },
   {
@@ -5774,7 +5774,7 @@
   {
     "term": "Reset",
     "context": "Reset",
-    "reference": "Modules/HomePage.qml:479, Modules/PageEditor.qml:101, Modules/PageEditor.qml:282, Modules/PageHeader.qml:207, Modules/Settings/GeneralSettings.qml:240, Modules/Settings/GeneralSettings.qml:438, Modules/Settings/NowPlayingSettings.qml:162, Modules/Settings/PagesSettings.qml:620, Modules/Settings/PagesSettings.qml:633, Modules/Settings/SurfaceEditor.qml:288, Modules/Settings/SurfaceEditor.qml:309, Widgets/DMenu.qml:459",
+    "reference": "Modules/HomePage.qml:479, Modules/PageEditor.qml:101, Modules/PageEditor.qml:282, Modules/PageHeader.qml:214, Modules/Settings/GeneralSettings.qml:240, Modules/Settings/GeneralSettings.qml:438, Modules/Settings/NowPlayingSettings.qml:162, Modules/Settings/PagesSettings.qml:620, Modules/Settings/PagesSettings.qml:633, Modules/Settings/SurfaceEditor.qml:288, Modules/Settings/SurfaceEditor.qml:309, Widgets/DMenu.qml:459",
     "comment": "button that restores the defaults"
   },
   {
@@ -6092,7 +6092,7 @@
   {
     "term": "Search",
     "context": "Search",
-    "reference": "Common/UiConfig.qml:927, Modules/MainWindow.qml:437, Modules/Settings/OfflineItemPicker.qml:54, Modules/Settings/SaveRuleDialog.qml:165",
+    "reference": "Common/UiConfig.qml:927, Modules/MainWindow.qml:446, Modules/Settings/OfflineItemPicker.qml:54, Modules/Settings/SaveRuleDialog.qml:165",
     "comment": "header button | navigation destination | offline rule picker search field"
   },
   {
@@ -6110,7 +6110,7 @@
   {
     "term": "Search albums, artists and tracks",
     "context": "Search albums, artists and tracks",
-    "reference": "Modules/CatalogSearchPage.qml:168, Modules/MainWindow.qml:436, Modules/SearchBox.qml:10, Modules/SearchPage.qml:512",
+    "reference": "Modules/CatalogSearchPage.qml:168, Modules/MainWindow.qml:445, Modules/SearchBox.qml:10, Modules/SearchPage.qml:512",
     "comment": "search field placeholder"
   },
   {
@@ -6182,7 +6182,7 @@
   {
     "term": "Search settings",
     "context": "Search settings",
-    "reference": "Modules/Settings/SettingsView.qml:560",
+    "reference": "Modules/Settings/SettingsView.qml:576",
     "comment": "settings search field placeholder"
   },
   {
@@ -6326,7 +6326,7 @@
   {
     "term": "Set by Dux Shell. Choose Custom to override.",
     "context": "Set by Dux Shell. Choose Custom to override.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:75, Modules/Settings/AppearanceSettings.qml:81",
+    "reference": "Modules/Settings/AppearanceSettings.qml:76, Modules/Settings/AppearanceSettings.qml:82",
     "comment": "appearance group following the shell"
   },
   {
@@ -6338,7 +6338,7 @@
   {
     "term": "Settings",
     "context": "Settings",
-    "reference": "Common/UiConfig.qml:983, Modules/MainWindow.qml:543, Modules/MainWindow.qml:725, Modules/SearchPage.qml:158, Modules/Settings/GeneralSettings.qml:310, Modules/Settings/SettingsView.qml:460, Modules/Settings/SettingsView.qml:542, Modules/Settings/SettingsView.qml:941, Modules/Setup/InterfacePreview.qml:292",
+    "reference": "Common/UiConfig.qml:983, Modules/MainWindow.qml:552, Modules/MainWindow.qml:734, Modules/SearchPage.qml:158, Modules/Settings/GeneralSettings.qml:310, Modules/Settings/SettingsView.qml:462, Modules/Settings/SettingsView.qml:558, Modules/Settings/SettingsView.qml:964, Modules/Setup/InterfacePreview.qml:292",
     "comment": "fixed keyboard shortcut | the settings window"
   },
   {
@@ -6398,7 +6398,7 @@
   {
     "term": "Show labels",
     "context": "Show labels",
-    "reference": "Modules/MainWindow.qml:631",
+    "reference": "Modules/MainWindow.qml:640",
     "comment": "rail menu button"
   },
   {
@@ -6746,13 +6746,13 @@
   {
     "term": "Spacing of lists, tiles, sections and navigation.",
     "context": "Spacing of lists, tiles, sections and navigation.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:247",
+    "reference": "Modules/Settings/AppearanceSettings.qml:265",
     "comment": "appearance density description"
   },
   {
     "term": "Spacious",
     "context": "Spacious",
-    "reference": "Modules/Settings/AppearanceSettings.qml:249",
+    "reference": "Modules/Settings/AppearanceSettings.qml:267",
     "comment": "density option"
   },
   {
@@ -7016,7 +7016,7 @@
   {
     "term": "Text size",
     "context": "Text size",
-    "reference": "Modules/Settings/AppearanceSettings.qml:175, Modules/Settings/LyricsSettings.qml:58",
+    "reference": "Modules/Settings/AppearanceSettings.qml:176, Modules/Settings/LyricsSettings.qml:58",
     "comment": "appearance setting"
   },
   {
@@ -7100,19 +7100,19 @@
   {
     "term": "The file has no colors",
     "context": "The file has no colors",
-    "reference": "Modules/Settings/AppearanceSettings.qml:275",
+    "reference": "Modules/Settings/AppearanceSettings.qml:293",
     "comment": "why a theme file can't be imported"
   },
   {
     "term": "The file is empty",
     "context": "The file is empty",
-    "reference": "Modules/Settings/AppearanceSettings.qml:271",
+    "reference": "Modules/Settings/AppearanceSettings.qml:289",
     "comment": "why a theme file can't be imported"
   },
   {
     "term": "The file is too large",
     "context": "The file is too large",
-    "reference": "Common/UiConfig.qml:1227, Modules/Settings/AppearanceSettings.qml:273",
+    "reference": "Common/UiConfig.qml:1227, Modules/Settings/AppearanceSettings.qml:291",
     "comment": "why a layout file can't be imported | why a theme file can't be imported"
   },
   {
@@ -7202,7 +7202,7 @@
   {
     "term": "Theme: %1",
     "context": "Theme: %1",
-    "reference": "Modules/Settings/AppearanceSettings.qml:117",
+    "reference": "Modules/Settings/AppearanceSettings.qml:118",
     "comment": "loaded custom theme name"
   },
   {
@@ -7250,7 +7250,7 @@
   {
     "term": "This setting isn't available in the current setup.",
     "context": "This setting isn't available in the current setup.",
-    "reference": "Modules/Settings/SettingsView.qml:143",
+    "reference": "Modules/Settings/SettingsView.qml:145",
     "comment": "settings search: the picked setting is hidden by other settings or missing hardware or software"
   },
   {
@@ -7274,7 +7274,7 @@
   {
     "term": "Title bars",
     "context": "Title bars",
-    "reference": "Modules/Settings/AppearanceSettings.qml:221, Modules/Setup/AppearanceStep.qml:95",
+    "reference": "Modules/Settings/AppearanceSettings.qml:222, Modules/Setup/AppearanceStep.qml:95",
     "comment": "window title bars toggle label"
   },
   {
@@ -7382,7 +7382,7 @@
   {
     "term": "Transparency",
     "context": "Transparency",
-    "reference": "Modules/Settings/AppearanceSettings.qml:30",
+    "reference": "Modules/Settings/AppearanceSettings.qml:31",
     "comment": "appearance style group"
   },
   {
@@ -7412,7 +7412,7 @@
   {
     "term": "Trying again…",
     "context": "Trying again…",
-    "reference": "Modules/MainWindow.qml:1433",
+    "reference": "Modules/MainWindow.qml:1442",
     "comment": "main window state when the daemon is unreachable"
   },
   {
@@ -7430,7 +7430,7 @@
   {
     "term": "Turn on Opacity first.",
     "context": "Turn on Opacity first.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:198, Modules/Settings/AppearanceSettings.qml:210",
+    "reference": "Modules/Settings/AppearanceSettings.qml:199, Modules/Settings/AppearanceSettings.qml:211",
     "comment": "why the opacity sliders are hidden"
   },
   {
@@ -7484,7 +7484,7 @@
   {
     "term": "Unnamed",
     "context": "Unnamed",
-    "reference": "Modules/Settings/AppearanceSettings.qml:117",
+    "reference": "Modules/Settings/AppearanceSettings.qml:118",
     "comment": "custom theme without a name"
   },
   {
@@ -7562,7 +7562,7 @@
   {
     "term": "Uses the style settings of Dux Shell.",
     "context": "Uses the style settings of Dux Shell.",
-    "reference": "Modules/Settings/AppearanceSettings.qml:95",
+    "reference": "Modules/Settings/AppearanceSettings.qml:96",
     "comment": "appearance setting description"
   },
   {
@@ -7672,6 +7672,12 @@
     "context": "Width",
     "reference": "Modules/Settings/ElementOptionsDialog.qml:46",
     "comment": "element option: how wide the track info is"
+  },
+  {
+    "term": "Window layout",
+    "context": "Window layout",
+    "reference": "Modules/Settings/AppearanceSettings.qml:234",
+    "comment": "appearance setting for how the window's top is drawn"
   },
   {
     "term": "Windows",

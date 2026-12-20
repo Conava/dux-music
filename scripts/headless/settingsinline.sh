@@ -68,7 +68,7 @@ settle 1.5
 expect "title bars off: no header back button" "$(ask rect settingsBack)" ""
 read -r cx cy _ <<<"$(ask rect settingsClose)"
 if [ -n "$cx" ]; then fact "ok   title bars off: the sidebar has the back button ($cx $cy)"; else fail "title bars off: no back button in the sidebar"; fi
-if [ -n "$(ask rect windowHandle)" ]; then fact "ok   title bars off: the main window keeps its handle"; else fail "title bars off: no handle over inline settings"; fi
+expect "title bars off: the main window draws no handle over inline settings" "$(ask rect windowHandle)" ""
 shot inline-titlebars-off
 clickrect settingsClose
 settle 1.5

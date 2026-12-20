@@ -60,7 +60,7 @@ Item {
     readonly property var shuffleButtons: fitted.shuffle ? parts.buttons.filter(i => i.type === "shuffle") : []
     // the ⋮ menu: a fixed list, with the heart and shuffle while the row has no room for them, and the lyrics and
     // queue while the window has no header to hold their toggle
-    readonly property var menuTypes: [heartOffered && !fitted.heart ? "favorite" : "", shuffleOffered && !fitted.shuffle ? "shuffle" : "", "repeat", "goToArtist", "goToAlbum", "addToPlaylist", "sleep", "speed", "device", "details", !StyleSource.windowTitleBars && UiConfig.sideViews.length > 0 ? "sidePanel" : ""].filter(t => t !== "")
+    readonly property var menuTypes: [heartOffered && !fitted.heart ? "favorite" : "", shuffleOffered && !fitted.shuffle ? "shuffle" : "", "repeat", "goToArtist", "goToAlbum", "addToPlaylist", "sleep", "speed", "device", "details", !StyleSource.windowHeader && UiConfig.sideViews.length > 0 ? "sidePanel" : ""].filter(t => t !== "")
     readonly property var menuInstances: menuTypes.map(type => ({
                 "id": "menu-" + type,
                 "type": type,
