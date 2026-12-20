@@ -1,0 +1,291 @@
+# headless-timeout: 300
+# A playlist's custom order: while the list is sorted by the playlist's own order, unsearched and editable, the number
+# of each row is its drag grip (grab cursor, tooltip) and the rows lay out as in any other sort. Dragging a number moves
+# the row and saves the order (local playlist and the fake server's), Ctrl+Up and Ctrl+Down move the focused row, a
+# search or another sort takes the grips away, and the order holds after the page is opened again. Checkboxes never
+# show on hover: Select in the right-click and the ⋮ menu turns the numbers into checkboxes, and Escape turns them
+# back. Needs SERVER=1.
+failed=0
+fact() { echo "$*" >>"$W/out/facts.txt"; }
+fail() {
+    echo "FAIL $*" | tee -a "$W/out/facts.txt"
+    failed=1
+}
+expect() { # NAME ACTUAL WANTED
+    if [ "$2" = "$3" ]; then fact "ok   $1: $2"; else fail "$1: wanted '$3', got '$2'"; fi
+}
+jsonq() { python3 -I -c 'import json,sys
+d = json.load(sys.stdin).get("result")
+print(eval(sys.argv[1]))' "$1"; }
+# the titles of the showing rows, top to bottom, comma separated
+titles() { ask trackRows | awk -F'|' 'NF { printf "%s%s", sep, $1; sep = "," } END { print "" }'; }
+# FIELD of the nth row: 1 title, 2 "X Y W H", 3 grip (1 when its number moves it), 4 and 5 the number's middle
+row() { ask trackRows | sed -n "$1p" | cut -d'|' -f"$2"; }
+# how many rows have their number as the drag grip
+handles() { ask trackRows | awk -F'|' 'NF && $3 == 1' | wc -l; }
+# the number cells' x and the titles' places: the same in every sort
+numbers() { ask trackRows | awk -F'|' 'NF { printf "%s ", $4 }'; }
+# the pointer on the nth row, coming from the left
+hover() { # N
+    local x y w h wx wy
+    read -r x y w h <<<"$(row "$1" 2)"
+    read -r wx wy < <(winat)
+    pointer m "$((wx + x + w / 2 - 20))" "$((wy + y + h / 2))"
+    sleep 0.1
+    pointer m "$((wx + x + w / 2))" "$((wy + y + h / 2))"
+    settle 0.5
+}
+# drag the number of the nth row to the lower half of the mth row
+drag() { # N M SHOT
+    local hx hy x y w h wx wy ty
+    hover "$1"
+    hx=$(row "$1" 4)
+    hy=$(row "$1" 5)
+    read -r x y w h <<<"$(row "$2" 2)"
+    read -r wx wy < <(winat)
+    ty=$((y + h * 3 / 4))
+    pointer m "$((wx + hx))" "$((wy + hy))"
+    sleep 0.2
+    pointer d
+    sleep 0.2
+    for step in 1 2 3 4 5 6; do
+        pointer m "$((wx + hx))" "$((wy + hy + (ty - hy) * step / 6))"
+        sleep 0.08
+    done
+    sleep 0.4
+    shot "$3"
+    pointer u
+    settle 1.2
+}
+# what the player has loaded, without the position
+playing() { dp status | head -1 | sed 's/ [0-9]*:[0-9][0-9] \/.*//'; }
+queue_size() { rpc queue.list '{}' | jsonq 'len(d["items"])'; }
+stored() { # LOCAL_ID: the stored track ids, in order
+    rpc localPlaylists.get "{\"id\":\"$1\"}" | jsonq '",".join(t["id"] for t in d.get("tracks", d.get("items", [])))'
+}
+
+library=$(dp ipc libraries.list | python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d) if isinstance(d, dict) else d; print([l["id"] for l in d if l.get("kind", "local") == "local"][0])')
+go tracks
+settle 2
+refs=$(rpc browse.tracks "{\"library\":\"$library\"}" | python3 -I -c '
+import json, sys
+t = json.load(sys.stdin)["result"]
+t = t.get("tracks", t) if isinstance(t, dict) else t
+print(json.dumps([{"library": x["library"], "id": x["id"]} for x in t[:6]]))')
+local=$(rpc localPlaylists.create "{\"name\":\"Mix\",\"tracks\":$refs}" | jsonq 'd["id"]')
+fact "local playlist $local"
+ui open playlist ":$local"
+settle 2
+shot rest
+first=$(titles)
+fact "rows: $first"
+expect "the rows at rest" "$first" "Track 1,Track 2,Track 3,Track 4,Track 5,Track 6"
+expect "every number is a grip" "$(handles)" 6
+grid=$(numbers)
+hover 2
+shot number-hover
+# the pointer on the number of the nth row
+on_number() { # N
+    local wx wy
+    read -r wx wy < <(winat)
+    pointer m "$((wx + $(row "$1" 4) - 10))" "$((wy + $(row "$1" 5)))"
+    sleep 0.1
+    pointer m "$((wx + $(row "$1" 4)))" "$((wy + $(row "$1" 5)))"
+    settle 0.5
+}
+layer_round() { # the hover layer on the grip: shown once, as wide as high, fully round
+    local rect radius
+    rect=$(ask rect gripLayer)
+    radius=$(ask objectProp gripLayer radius | tr -d '[:space:]')
+    read -r _ _ gw gh _ <<<"$rect"
+    [ -n "$gw" ] && awk -v w="$gw" -v h="$gh" -v r="$radius" 'BEGIN { exit !(w == h && r * 2 >= w - 0.5) }' && echo round || echo "not round: $rect radius $radius"
+}
+on_number 2
+shot grip-hover
+expect "the hovered grip shows a round hover layer" "$(layer_round)" round
+expect "the hovered row shows the grip icon" "$(ask props DIcon name | python3 -I -c 'import json, sys; print(json.load(sys.stdin).count("drag_indicator"))')" 1
+expect "no checkbox shows on hover" "$(ask props TrackRow selecting | tr -d '[]' | tr ',' '\n' | grep -c true)" 0
+expect "the tooltip says what the number does" "$(ask mainShown "Drag to reorder" | tr -d '\n' | awk '{ print ($1 > 0) ? "shown" : "missing" }')" shown
+
+# a drag of the first row's number to the lower half of the fourth
+ids_before=$(stored "$local")
+playing_before=$(playing)
+drag 1 4 number-held
+expect "a grip drag plays nothing" "$(playing)" "$playing_before"
+expect "the rows show the drop" "$(titles)" "Track 2,Track 3,Track 4,Track 1,Track 5,Track 6"
+shot number-dropped
+after=$(stored "$local")
+expect "the daemon holds the new order" "$after" "$(python3 -I -c 'import sys; a = sys.argv[1].split(","); a.insert(3, a.pop(0)); print(",".join(a))' "$ids_before")"
+
+hover 6
+expect "after a drag, hovering another row shows the icon on that row only" "$(ask props DIcon name | python3 -I -c 'import json, sys; print(json.load(sys.stdin).count("drag_indicator"))')" 1
+shot icon-after-drop
+on_number 5
+expect "after a drag, the hover layer on the next grip is round too" "$(layer_round)" round
+on_number 3
+expect "and on any later hover" "$(layer_round)" round
+# nothing stays in a held state: the numbers are still grips and the cells where they were
+expect "the grips are all there after a drag" "$(handles)" 6
+expect "the number cells stay in place after a drag" "$(numbers)" "$grid"
+
+# the opened page again
+go home
+settle 1
+ui open playlist ":$local"
+settle 2
+expect "the order holds after the page is opened again" "$(titles)" "Track 2,Track 3,Track 4,Track 1,Track 5,Track 6"
+
+# keys: the focused row moves with Ctrl+Up and Ctrl+Down
+read -r x y w h <<<"$(row 4 2)"
+read -r wx wy < <(winat)
+pointer m "$((wx + x + w / 2))" "$((wy + y + h / 2))"
+sleep 0.2
+pointer c
+settle 1
+wtype -M ctrl -k Up -m ctrl
+settle 1
+expect "Ctrl+Up moves the focused row up" "$(titles)" "Track 2,Track 3,Track 1,Track 4,Track 5,Track 6"
+wtype -M ctrl -k Down -m ctrl
+wtype -M ctrl -k Down -m ctrl
+settle 1
+expect "Ctrl+Down twice moves it down two" "$(titles)" "Track 2,Track 3,Track 4,Track 5,Track 1,Track 6"
+shot keys-moved
+expect "the keys save the order too" "$(stored "$local")" "$(python3 -I -c 'import sys; a = sys.argv[1].split(","); print(",".join(a[i] for i in [1, 2, 3, 4, 0, 5]))' "$ids_before")"
+wtype -M ctrl -k Up -m ctrl
+wtype -M ctrl -k Up -m ctrl
+wtype -M ctrl -k Up -m ctrl
+wtype -M ctrl -k Up -m ctrl
+wtype -M ctrl -k Up -m ctrl
+settle 1
+expect "Ctrl+Up stops at the first row" "$(titles)" "Track 1,Track 2,Track 3,Track 4,Track 5,Track 6"
+
+# a search or another sort takes the grips away; going back to the playlist's order brings them back
+clicknamed "Search in Mix"
+settle 0.5
+wtype "Track"
+settle 1.5
+shot searching
+hover 2
+expect "no grip while a search narrows the list" "$(handles)" 0
+wtype -M ctrl -k a -m ctrl
+wtype -k BackSpace
+settle 1.5
+hover 2
+expect "the grips are back once the search is empty" "$(handles)" 6
+clicknamed Title
+settle 1.5
+hover 2
+expect "no grip while sorted by title" "$(handles)" 0
+shot sorted-by-title
+expect "the numbers stand where they do in the playlist's order" "$(numbers)" "$grid"
+clicknamed "#"
+settle 1.5
+hover 2
+expect "the grips are back in the playlist's order" "$(handles)" 6
+
+# Select: from the right-click menu and from the ⋮ menu; the numbers turn into checkboxes, grips go, Escape ends it
+selecting_rows() { ask props TrackRow selecting | tr -d '[]' | tr ',' '\n' | grep -c true; }
+selected_rows() { ask props TrackRow selected | tr -d '[]' | tr ',' '\n' | grep -c true; }
+read -r x y w h <<<"$(row 3 2)"
+read -r wx wy < <(winat)
+rclick "$((wx + x + w / 2))" "$((wy + y + h / 2))"
+settle 1
+fact "right-click menu: $(ask menuEntries | python3 -I -c 'import json, sys; print([e["text"] for e in json.load(sys.stdin)])')"
+shot select-menu
+expect "Select sits right above the entry that removes" "$(ask menuEntries | python3 -I -c 'import json, sys; ids = [e["id"] for e in json.load(sys.stdin)]; print(ids[ids.index("select") + 1] if "select" in ids else "none")')" removeFromPlaylist
+expect "the right-click menu offers Select" "$(ask menuEntries | python3 -I -c 'import json, sys; print(any(e["text"] == "Select" for e in json.load(sys.stdin)))')" True
+ask menuTrigger Select >/dev/null
+settle 1
+shot select-mode
+expect "every row shows a checkbox once Select ran" "$(selecting_rows)" 6
+expect "only the chosen row is selected" "$(selected_rows)" 1
+expect "no grips while selecting" "$(handles)" 0
+expect "the numbers stand where they did" "$(numbers)" "$grid"
+wtype -k Escape
+settle 1
+expect "Escape turns the checkboxes back into numbers" "$(selecting_rows)" 0
+expect "and the grips come back" "$(handles)" 6
+# the ⋮ menu, opened with the Menu key on a focused row
+read -r x y w h <<<"$(row 2 2)"
+pointer m "$((wx + x + w / 2))" "$((wy + y + h / 2))"
+pointer c
+settle 1
+wtype -k Menu
+settle 1
+expect "the ⋮ menu offers Select" "$(ask menuEntries | python3 -I -c 'import json, sys; print(any(e["text"] == "Select" for e in json.load(sys.stdin)))')" True
+ask menuTrigger Select >/dev/null
+settle 1
+expect "Select from the ⋮ menu selects that row" "$(selected_rows)" 1
+expect "and the Select entry is gone while selecting" "$(selecting_rows)" 6
+wtype -k Escape
+settle 1
+
+# the last row is a place to drop on
+drag 1 6 number-last
+expect "a drop on the last row moves the track to the end" "$(titles)" "Track 2,Track 3,Track 4,Track 5,Track 6,Track 1"
+expect "and the daemon holds it" "$(stored "$local")" "$(python3 -I -c 'import sys; a = sys.argv[1].split(","); a.append(a.pop(0)); print(",".join(a))' "$ids_before")"
+
+# the title of a gripped row still drags the track out, onto the queue
+ui act pane queue
+settle 1.5
+read -r qx qy qw qh _ <<<"$(ask rect queueClear)"
+[ -n "$qx" ] || fail "no queue pane to drop on"
+read -r wx wy < <(winat)
+read -r x y w h <<<"$(row 2 2)"
+queued=$(queue_size)
+tx=$((wx + x + 160))
+ty=$((wy + y + h / 2))
+pointer m "$((tx - 5))" "$ty"
+sleep 0.2
+pointer m "$tx" "$ty"
+sleep 0.2
+pointer d
+sleep 0.2
+for step in 1 2 3 4 5 6 7 8; do
+    pointer m "$((tx + (wx + qx + qw / 2 - tx) * step / 8))" "$((ty + (wy + qy + 160 - ty) * step / 8))"
+    sleep 0.08
+done
+sleep 0.4
+shot title-drag-out
+pointer u
+settle 1.5
+expect "dragging a title onto the queue adds the track" "$(queue_size)" "$((queued + 1))"
+expect "and the playlist keeps its order" "$(titles)" "Track 2,Track 3,Track 4,Track 5,Track 6,Track 1"
+
+# a playlist on the fake server
+pl=$(ask playlistId "Server Mix")
+ui open playlist "$pl"
+settle 3
+for _ in $(seq 1 20); do
+    [ -n "$(ask playlistOrder "$pl")" ] && break
+    sleep 0.5
+done
+server_before=$(ask playlistOrder "$pl")
+fact "server playlist: $server_before"
+shot server-rest
+drag 1 4 server-held
+shot server-dropped
+expected=$(python3 -I -c 'import sys; a = sys.argv[1].split(","); a.insert(3, a.pop(0)); print(",".join(a))' "$server_before")
+expect "the server playlist's order is the dropped one" "$(ask playlistOrder "$pl")" "$expected"
+sleep 1
+lib=${pl%%:*}
+raw=${pl#*:}
+expect "the server saved it" "$(rpc playlists.get "{\"library\":\"$lib\",\"id\":\"$raw\"}" | jsonq '",".join(t["id"] for t in d.get("tracks", d.get("items", [])))')" "$expected"
+
+# a narrow window has no columns, and a right-to-left language puts the number at the other end
+ui open playlist ":$local"
+settle 2
+hyprctl dispatch "hl.dsp.window.resize({x=700,y=900})" >/dev/null
+settle 2
+hover 2
+shot number-narrow
+expect "the numbers are grips in a narrow window" "$(handles)" 6
+ui pref language '"ar"'
+settle 2.5
+hover 2
+shot number-rtl
+expect "the numbers are grips right to left" "$(handles)" 6
+read -r x _ w _ <<<"$(row 2 2)"
+expect "right to left puts the number at the right end, where the row starts" "$([ "$(row 2 4)" -gt "$((x + w / 2))" ] && echo right || echo left)" right
+ui pref language '""'
+exit $failed

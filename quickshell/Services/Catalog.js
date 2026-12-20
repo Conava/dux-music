@@ -202,6 +202,19 @@ function diff(from, to) {
     };
 }
 
+// The order, as old indexes, after the entry at `from` moves to index `to`; null when either is out of range or
+// nothing moves.
+function moveOrder(count, from, to) {
+    if (from === to || from < 0 || to < 0 || from >= count || to >= count)
+        return null;
+    const order = Array.from({
+        length: count
+    }, (_, i) => i);
+    order.splice(from, 1);
+    order.splice(to, 0, from);
+    return order;
+}
+
 // The {from, to} of a reorder that moved one entry, from the new order as old indexes; null if none moved.
 function singleMove(order) {
     const moved = order.map((from, to) => from !== to ? to : -1).filter(i => i >= 0);

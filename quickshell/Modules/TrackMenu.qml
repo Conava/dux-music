@@ -20,6 +20,8 @@ Item {
     property var playlistIndexes: []
     // queue entries: their places in the queue
     property var queueIndexes: []
+    // the list can select: the menus offer Select, above the entry that removes
+    property bool selectable: false
     // "menu" (the ⋮ button, the Menu key) | "context" (right-click)
     property string zone: "menu"
     // false until the actions are shown: a list row's entries keep their count and places, without the lookups.
@@ -89,6 +91,7 @@ Item {
 
     // removing queue entries is the list's job (one undo for many)
     signal queueRemoveRequested
+    signal selectRequested
 
     // A submenu opens once the main menu's popup is gone: the popup outlives `opened` while it fades, and a
     // second popup made meanwhile is refused by the compositor, so the submenu would be open but never shown.
@@ -303,6 +306,15 @@ Item {
     function menuModel() {
         const list = entries(zone, false);
         const more = sourceEntries();
+        if (selectable) {
+            // right above the entry that removes, else at the end of the configured entries
+            const at = list.findIndex(e => ["removeFromPlaylist", "hide", "removeFromQueue"].indexOf(e.id) >= 0);
+            list.splice(at < 0 ? list.length : at, 0, {
+                "id": "select",
+                "text": I18n.tr("Select", "track menu action that starts selecting tracks"),
+                "icon": "check_box"
+            });
+        }
         if (more.length > 0)
             return list.concat(list.length > 0 ? [
                 {
@@ -386,6 +398,9 @@ Item {
             break;
         case "removeFromQueue":
             queueRemoveRequested();
+            break;
+        case "select":
+            selectRequested();
             break;
         case "startRadio":
             OnlineCatalogService.startRadio(first);

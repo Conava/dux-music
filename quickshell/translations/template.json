@@ -3031,6 +3031,13 @@
     "comment": ""
   },
   {
+    "term": "Drag to reorder",
+    "translation": "",
+    "context": "track number, the grip of a playlist's own order",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Drag to reorder or move between zones. Select an element for its options.",
     "translation": "",
     "context": "now playing editor hint",
@@ -3040,14 +3047,7 @@
   {
     "term": "Drag to reorder.",
     "translation": "",
-    "context": "home edit mode hint | playlist reorder hint | settings pages intro",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Drag to reorder. Saved to %1.",
-    "translation": "",
-    "context": "playlist reorder hint for a server playlist",
+    "context": "home edit mode hint | settings pages intro",
     "reference": "",
     "comment": ""
   },
@@ -6629,13 +6629,6 @@
     "comment": ""
   },
   {
-    "term": "Reorder tracks",
-    "translation": "",
-    "context": "playlist menu action",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Repeat",
     "translation": "",
     "context": "now playing element",
@@ -7317,7 +7310,7 @@
   {
     "term": "Select",
     "translation": "",
-    "context": "track row checkbox",
+    "context": "track menu action that starts selecting tracks | track row checkbox",
     "reference": "",
     "comment": ""
   },

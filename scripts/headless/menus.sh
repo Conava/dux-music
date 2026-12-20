@@ -25,7 +25,7 @@ key() {
     settle 0.4 120
 }
 # The rows of a menu opened at 900,400; a row looks different from its first shot once the keyboard is on it.
-rows="415 455 495 535 575 632 672 712 752"
+rows="415 455 495 535 575 632 672 712 752 792"
 row_shot() { grim -g "910,$1 170x24" "$2"; }
 lit() {
     local n=0 y
@@ -159,7 +159,7 @@ done
 expect "playback after moved right clicks" "$(status state)" stopped
 
 menu_keys
-for step in Down:1 Down:2 Up:1 Tab:2 End:9 Home:1 Up:9 Down:1; do
+for step in Down:1 Down:2 Up:1 Tab:2 End:10 Home:1 Up:10 Down:1; do
     key -k "${step%:*}"
     # the highlight fades in; poll briefly instead of reading one frame
     for _ in 1 2 3 4 5 6; do
