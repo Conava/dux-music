@@ -50,6 +50,8 @@ func TestDiscoveryRecommendationShelvesKeepTheirIDs(t *testing.T) {
 type shelfTube struct {
 	*discTube
 	hold func(key string)
+	// failAnon answers requests without the session with an error.
+	failAnon bool
 
 	mu       sync.Mutex
 	unsigned []string
@@ -67,6 +69,10 @@ func (s *shelfTube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.unsigned = append(s.unsigned, k)
 	}
 	s.mu.Unlock()
+	if s.failAnon && r.Header.Get("Authorization") == "" {
+		http.Error(w, "down", http.StatusInternalServerError)
+		return
+	}
 	if s.hold != nil {
 		s.hold(k)
 	}
@@ -118,8 +124,8 @@ func TestExploreIsSignedInAndHasNoArtistShelf(t *testing.T) {
 	require.NoError(t, err)
 
 	all, unsigned := f.requests()
-	assert.ElementsMatch(t, []string{"browse FEmusic_explore", "browse FEmusic_moods_and_genres"}, all, "only reads, no charts page")
-	assert.Empty(t, unsigned, "Explore follows the account")
+	assert.ElementsMatch(t, []string{"browse FEmusic_explore", "browse FEmusic_moods_and_genres", "browse FEmusic_moods_and_genres"}, all, "only reads, no charts page")
+	assert.Equal(t, []string{"browse FEmusic_moods_and_genres"}, unsigned, "Explore follows the account; only the English reference page is anonymous")
 	assert.NotEmpty(t, page.NewReleases)
 	for _, a := range page.NewReleases {
 		assert.Equal(t, "yt", a.Library)
@@ -130,6 +136,118 @@ func TestExploreIsSignedInAndHasNoArtistShelf(t *testing.T) {
 	}
 	assert.Len(t, page.Moods, 5)
 	assert.Len(t, page.Genres, 5)
+}
+
+// categoryGridJSON is a moods-and-genres page of grids; each is a title and the
+// names of its items, whose ids derive from the names.
+func categoryGridJSON(grids ...[]string) string {
+	var secs []string
+	for _, g := range grids {
+		var items []string
+		for _, name := range g[1:] {
+			id := "ggMPOg1u" + base64.RawURLEncoding.EncodeToString([]byte(name))
+			items = append(items, fmt.Sprintf(`{"musicNavigationButtonRenderer":{"buttonText":{"runs":[{"text":%q}]},"clickCommand":{"browseEndpoint":{"browseId":"FEmusic_moods_and_genres_category","params":%q}}}}`, name, id))
+		}
+		secs = append(secs, fmt.Sprintf(`{"gridRenderer":{"header":{"gridHeaderRenderer":{"title":{"runs":[{"text":%q}]}}},"items":[%s]}}`, g[0], strings.Join(items, ",")))
+	}
+	return `{"contents":{"singleColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[` + strings.Join(secs, ",") + `]}}}}]}}}`
+}
+
+func categoryNames(cs []source.Category) []string {
+	names := []string{}
+	for _, c := range cs {
+		names = append(names, c.Name)
+	}
+	return names
+}
+
+func TestExploreTellsMoodsFromGenresByTheirIDs(t *testing.T) {
+	moods := []string{"Moods & moments", "Chill", "Focus", "Sleep"}
+	genres := []string{"Genres", "Rock", "Classical", "Jazz"}
+	picks := []string{"Top picks", "Rock", "Chill", "Jazz"}
+	german := strings.NewReplacer("Moods & moments", "Stimmungen", "Genres", "Stile")
+
+	tests := []struct {
+		name     string
+		lang     string
+		page     string
+		wantMood []string
+	}{
+		{"genres grid first", "en", categoryGridJSON(genres, moods), []string{"Chill", "Focus", "Sleep"}},
+		{"an extra grid before both", "en", categoryGridJSON(picks, genres, moods), []string{"Chill", "Focus", "Sleep"}},
+		{"moods grid first", "en", categoryGridJSON(moods, genres), []string{"Chill", "Focus", "Sleep"}},
+		{"translated titles", "de", categoryGridJSON(genres, moods), []string{"Chill", "Focus", "Sleep"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("LC_ALL", tc.lang)
+			s, f := newShelfSource(t, map[string]string{"browse FEmusic_moods_and_genres": tc.page}, nil)
+			f.localize = german
+			page, err := s.Explore(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantMood, categoryNames(page.Moods))
+			assert.Equal(t, []string{"Rock", "Classical", "Jazz"}, categoryNames(page.Genres))
+		})
+	}
+}
+
+// A page that can't be matched against the English reference still lists
+// both kinds, by order, and isn't kept, so the next call tries again.
+func TestExploreCategoriesGuessWithoutAReference(t *testing.T) {
+	moods := []string{"Moods & moments", "Chill", "Focus"}
+	genres := []string{"Genres", "Rock", "Jazz"}
+	german := []string{"Moods & moments", "Stimmungen", "Genres", "Stile"}
+	tests := []struct {
+		name     string
+		failAnon bool
+		localize *strings.Replacer
+		page     string
+	}{
+		{"reference fetch fails", true, strings.NewReplacer(german...), categoryGridJSON(moods, genres)},
+		// The id prefix differs from the English page's, so no id matches.
+		{"reference ids don't match", false, strings.NewReplacer(append(german, "ggMPOg1u", "ggMPOg1v")...), categoryGridJSON(moods, genres)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("LC_ALL", "de")
+			s, f := newShelfSource(t, map[string]string{"browse FEmusic_explore": "explore-signed.json", "browse FEmusic_moods_and_genres": tc.page}, nil)
+			f.failAnon, f.localize = tc.failAnon, tc.localize
+			for range 2 {
+				got, err := s.Explore(t.Context())
+				require.NoError(t, err)
+				assert.Equal(t, []string{"Chill", "Focus"}, categoryNames(got.Moods))
+				assert.Equal(t, []string{"Rock", "Jazz"}, categoryNames(got.Genres))
+			}
+			all, unsigned := f.requests()
+			assert.Equal(t, 2, countOf(all, "browse FEmusic_moods_and_genres")-len(unsigned), "signed page read again: not cached")
+		})
+	}
+}
+
+func TestExploreReadsTheEnglishReferenceOnce(t *testing.T) {
+	t.Setenv("LC_ALL", "en")
+	page := categoryGridJSON([]string{"Genres", "Rock", "Jazz"}, []string{"Moods & moments", "Chill", "Focus"})
+	s, f := newShelfSource(t, map[string]string{"browse FEmusic_moods_and_genres": page}, nil)
+	_, err := s.Explore(t.Context())
+	require.NoError(t, err)
+	s.discovery.mu.Lock()
+	clear(s.discovery.cache)
+	s.discovery.mu.Unlock()
+	_, err = s.Explore(t.Context())
+	require.NoError(t, err)
+	_, unsigned := f.requests()
+	assert.Len(t, unsigned, 1)
+}
+
+func TestExploreMixedGridIsNeitherMoodsNorGenres(t *testing.T) {
+	t.Setenv("LC_ALL", "en")
+	mixed := []string{"Top picks", "Chill", "Focus", "Sleep", "Rock", "Jazz", "Classical"}
+	page := categoryGridJSON(mixed, []string{"Genres", "Rock", "Jazz", "Classical"}, []string{"Moods & moments", "Chill", "Focus", "Sleep"})
+	s, _ := newShelfSource(t, map[string]string{"browse FEmusic_moods_and_genres": page}, nil)
+	got, err := s.Explore(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Chill", "Focus", "Sleep"}, categoryNames(got.Moods))
+	assert.Equal(t, []string{"Rock", "Jazz", "Classical"}, categoryNames(got.Genres))
 }
 
 func TestExploreDropsAShelfOfOnlyArtists(t *testing.T) {
@@ -153,7 +271,7 @@ func TestExploreSurvivesAFailedPart(t *testing.T) {
 	assert.Equal(t, source.Category{ID: "ggMPOg1uX3JBUDJTM2ZUUVJM", Name: "Autumn", Color: "#a4c5ff"}, page.Moods[0])
 	_, err = s.Explore(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, 2, f.count("browse FEmusic_moods_and_genres"), "a page with a failed part isn't cached")
+	assert.Equal(t, 3, f.count("browse FEmusic_moods_and_genres"), "a page with a failed part isn't cached (the English reference is read once)")
 
 	s, _ = newShelfSource(t, nil, nil)
 	_, err = s.Explore(t.Context())
@@ -644,4 +762,14 @@ func TestRecommendationShelvesMarkSingles(t *testing.T) {
 	got := albumTypes(albums)
 	assert.Equal(t, 4, got[source.ReleaseSingle])
 	assert.Zero(t, got[""], "no release without a type")
+}
+
+func countOf(keys []string, key string) int {
+	n := 0
+	for _, k := range keys {
+		if k == key {
+			n++
+		}
+	}
+	return n
 }

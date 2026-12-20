@@ -131,8 +131,9 @@ explore=$(rpc catalog.explore "{\"library\":\"$lib\"}")
 fact "Explore's chart shelves" "$(jsonq '[s["title"] for s in d["charts"]]' <<<"$explore")" "['Trending', 'New music videos']"
 fact "no Explore shelf holds only artists" "$(jsonq 'any(all(i["type"] == "artist" for i in s["items"]) for s in d["charts"])' <<<"$explore")" False
 fact "Explore's new releases" "$(jsonq '[a["name"] for a in d["newReleases"]]' <<<"$explore")" "['Fresh Air', 'Morning Tide', 'Night Garden']"
-fact "Explore still has moods and genres" "$(jsonq '[[c["name"] for c in d["moods"]], [c["name"] for c in d["genres"]]]' <<<"$explore")" "[['Chill', 'Focus'], ['Electronic', 'Ambient']]"
-fact "Explore was read with the session" "$(ytstate 'd["calls"].get("FEmusic_explore:signed", 0) > 0 and d["calls"].get("FEmusic_explore:anon", 0) == 0 and d["calls"].get("FEmusic_moods_and_genres:anon", 0) == 0')" True
+fact "Explore tells moods from genres on a page with genres first and a mixed grid in front" "$(jsonq '[[c["name"] for c in d["moods"]], [c["name"] for c in d["genres"]]]' <<<"$explore")" "[['Chill', 'Focus'], ['Electronic', 'Ambient']]"
+fact "Explore was read with the session" "$(ytstate 'd["calls"].get("FEmusic_explore:signed", 0) > 0 and d["calls"].get("FEmusic_explore:anon", 0) == 0 and d["calls"].get("FEmusic_moods_and_genres:signed", 0) > 0')" True
+fact "only the English reference of the moods page is read anonymously, once" "$(ytstate 'd["calls"].get("FEmusic_moods_and_genres:anon", 0)')" 1
 
 # 5. Sync favorites: off keeps hearts in the app, on sends them
 wait_until "the service's likes in Favorites" 30 favorites_are "['headless201', 'headless301']"

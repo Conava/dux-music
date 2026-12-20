@@ -716,7 +716,9 @@ def moods_page():
                                                 "params": "params_" + re.sub("[^a-z0-9]+", "_", name.lower())}}}}
             for name, color in entries]
         return {"gridRenderer": {"items": items, "header": {"gridHeaderRenderer": {"title": {"runs": [{"text": title}]}}}}}
-    return single_column([grid("Moods & moments", READ.get("moods", MOODS)), grid("Genres", READ.get("genres", GENRES))])
+    moods, genres = READ.get("moods", MOODS), READ.get("genres", GENRES)
+    # the account's page has a mixed grid in front and lists genres before moods
+    return single_column([grid("Top picks", [moods[0], genres[0]]), grid("Genres", genres), grid("Moods & moments", moods)])
 
 
 def category_page(params):

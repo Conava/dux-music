@@ -51,6 +51,8 @@ type discovery struct {
 	mu    sync.Mutex
 	cache map[string]discoveryCached
 	home  homeShelves
+	// catRef is the ids of the moods and genres, read once.
+	catRef *categoryReference
 	// songReads are the artist songs lists being read, by artist id.
 	songReads map[string]*songsRead
 }

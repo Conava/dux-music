@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/duxlabs-dev/dux-go/log"
+
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/ytmusic/innertube"
 )
@@ -200,6 +202,7 @@ func (d *discovery) Explore(ctx context.Context) (source.ExplorePage, error) {
 		}
 	}
 	var explore, moods innertube.Node
+	var ref *categoryReference
 	var errs [2]error
 	var wg sync.WaitGroup
 	for i, job := range []struct {
@@ -210,6 +213,7 @@ func (d *discovery) Explore(ctx context.Context) (source.ExplorePage, error) {
 			*job.dst, errs[i] = d.c.Browse(ctx, job.id, "")
 		})
 	}
+	wg.Go(func() { ref = d.categoryReference(ctx) })
 	wg.Wait()
 	if errs[0] != nil && errs[1] != nil {
 		return source.ExplorePage{}, errs[0]
@@ -221,10 +225,11 @@ func (d *discovery) Explore(ctx context.Context) (source.ExplorePage, error) {
 		page.NewReleases, page.Charts = exploreShelves(b.shelves)
 		d.keep(b.tracks)
 	}
+	resolved := false
 	if errs[1] == nil {
-		page.Moods, page.Genres = exploreCategories(moods)
+		page.Moods, page.Genres, resolved = exploreCategories(moods, ref)
 	}
-	if errs[0] == nil && errs[1] == nil {
+	if errs[0] == nil && errs[1] == nil && resolved {
 		d.store("explore", page)
 	}
 	return page, nil
@@ -254,17 +259,138 @@ func exploreShelves(shelves []source.Shelf) (releases []source.Album, charts []s
 	return releases, charts
 }
 
-// exploreCategories reads the moods grid (first) and the genres grid (second);
-// the grid titles are translated, their order is not.
-func exploreCategories(n innertube.Node) (moods, genres []source.Category) {
+// categoryReference holds the ids of the moods and of the genres, read from
+// the English moods page.
+type categoryReference struct{ moods, genres map[string]bool }
+
+// categoryReference reads the ids once per discovery: they don't change, and
+// the grid titles of the signed page are translated while the ids are not.
+// Nil when the page can't be read or lacks a grid; the failure is logged.
+func (d *discovery) categoryReference(ctx context.Context) *categoryReference {
+	d.mu.Lock()
+	ref := d.catRef
+	d.mu.Unlock()
+	if ref != nil {
+		return ref
+	}
+	n, err := d.c.BrowseAnonEnglish(ctx, exploreMoods, "")
+	if err != nil {
+		log.Warnf("youtube music: couldn't read the English moods page: %v", err)
+		return nil
+	}
+	if ref = referenceFromTitles(n); ref == nil {
+		log.Warnf("youtube music: the English moods page has no moods and genres grids")
+		return nil
+	}
+	d.mu.Lock()
+	d.catRef = ref
+	d.mu.Unlock()
+	return ref
+}
+
+// referenceFromTitles takes the ids of the grids titled "Moods..." and
+// "Genres"; nil unless both exist.
+func referenceFromTitles(n innertube.Node) *categoryReference {
+	ref := &categoryReference{moods: map[string]bool{}, genres: map[string]bool{}}
+	for _, g := range categoryGrids(n) {
+		title := strings.ToLower(g.title)
+		switch {
+		case strings.Contains(title, "mood"):
+			addIDs(ref.moods, g.items)
+		case strings.Contains(title, "genre"):
+			addIDs(ref.genres, g.items)
+		}
+	}
+	if len(ref.moods) == 0 || len(ref.genres) == 0 {
+		return nil
+	}
+	return ref
+}
+
+// exploreCategories tells the moods grid from the genres grid by which
+// reference ids each holds, a grid counting for a kind by its ids of that kind
+// minus the ones of the other. The signed page may carry more than two grids,
+// one of them a mix, so it takes the two different grids that match best.
+// resolved is false when it had to guess (no reference, or no id matched):
+// the first grids that are left then are moods and genres, in that order.
+// Without a reference the page's own titles are tried first.
+func exploreCategories(n innertube.Node, ref *categoryReference) (moods, genres []source.Category, resolved bool) {
+	grids := categoryGrids(n)
+	if ref == nil {
+		ref = referenceFromTitles(n)
+	} else {
+		resolved = true
+	}
+	moodAt, genreAt := -1, -1
+	if ref != nil {
+		score := func(g categoryGrid, ids map[string]bool) int {
+			hits := 0
+			for _, c := range g.items {
+				if ids[c.ID] {
+					hits++
+				}
+			}
+			return hits
+		}
+		most := 0
+		for i, m := range grids {
+			for j, g := range grids {
+				if i == j {
+					continue
+				}
+				sm := score(m, ref.moods) - score(m, ref.genres)
+				sg := score(g, ref.genres) - score(g, ref.moods)
+				if sm > 0 && sg > 0 && sm+sg > most {
+					most, moodAt, genreAt = sm+sg, i, j
+				}
+			}
+		}
+	}
+	if moodAt < 0 || genreAt < 0 {
+		resolved = false
+		moodAt, genreAt = firstTwoOf(len(grids))
+	}
 	moods, genres = []source.Category{}, []source.Category{}
-	grid := 0
+	if moodAt >= 0 {
+		moods = grids[moodAt].items
+	}
+	if genreAt >= 0 {
+		genres = grids[genreAt].items
+	}
+	return moods, genres, resolved
+}
+
+// firstTwoOf is the positions of the first two of n grids, -1 for a missing one.
+func firstTwoOf(n int) (int, int) {
+	switch n {
+	case 0:
+		return -1, -1
+	case 1:
+		return 0, -1
+	}
+	return 0, 1
+}
+
+type categoryGrid struct {
+	title string
+	items []source.Category
+}
+
+func addIDs(set map[string]bool, items []source.Category) {
+	for _, c := range items {
+		set[c.ID] = true
+	}
+}
+
+// categoryGrids reads every grid of the moods-and-genres page.
+func categoryGrids(n innertube.Node) []categoryGrid {
+	var grids []categoryGrid
 	for _, sec := range n.First("sectionListRenderer").Get("contents").Arr() {
 		g := sec.Get("gridRenderer")
 		if !g.Has() {
 			continue
 		}
-		var list []source.Category
+		grid := categoryGrid{title: source.Clean(g.Get("header", "gridHeaderRenderer", "title").Runs())}
 		for _, it := range g.Get("items").Arr() {
 			b := it.Get("musicNavigationButtonRenderer")
 			params := b.Get("clickCommand", "browseEndpoint", "params").Str()
@@ -272,17 +398,11 @@ func exploreCategories(n innertube.Node) (moods, genres []source.Category) {
 			if name == "" || !browseParamsPattern.MatchString(params) {
 				continue
 			}
-			list = append(list, source.Category{ID: params, Name: name, Color: stripeColor(b.Get("solid", "leftStripeColor"))})
+			grid.items = append(grid.items, source.Category{ID: params, Name: name, Color: stripeColor(b.Get("solid", "leftStripeColor"))})
 		}
-		switch grid {
-		case 0:
-			moods = append(moods, list...)
-		case 1:
-			genres = append(genres, list...)
-		}
-		grid++
+		grids = append(grids, grid)
 	}
-	return moods, genres
+	return grids
 }
 
 // stripeColor turns an ARGB number into #rrggbb; empty when absent.
