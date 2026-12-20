@@ -1,15 +1,17 @@
 // Package sysvol is the default audio output's volume and mute, through
 // WirePlumber's wpctl, for the "system" volume target. Changes made
-// elsewhere arrive through `pactl subscribe` while someone watches.
+// elsewhere arrive through `pw-dump --monitor` while someone watches.
 package sysvol
 
 import (
-	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,13 +25,15 @@ const (
 	maxOutput   = 4 << 10
 	// settle merges the burst of events one volume change makes.
 	settle = 50 * time.Millisecond
-	// rewatch is how long a watcher whose pactl ended waits to start it again.
+	// rewatch is how long a watcher whose pw-dump ended waits to start it again.
 	rewatch = 10 * time.Second
+	// maxRecord bounds what pw-dump may print without finishing an object.
+	maxRecord = 4 << 20
 )
 
-// Mixer runs wpctl; pactl, when installed, reports changes.
+// Mixer runs wpctl; pw-dump, which ships with PipeWire, reports changes.
 type Mixer struct {
-	wpctl, pactl string
+	wpctl, pwDump string
 }
 
 // Find returns the mixer, or nil without wpctl.
@@ -38,8 +42,8 @@ func Find() *Mixer {
 	if err != nil {
 		return nil
 	}
-	p, _ := exec.LookPath("pactl")
-	return &Mixer{wpctl: w, pactl: p}
+	p, _ := exec.LookPath("pw-dump")
+	return &Mixer{wpctl: w, pwDump: p}
 }
 
 // capped keeps the first maxOutput bytes written to it.
@@ -104,9 +108,9 @@ func (m *Mixer) SetMute(ctx context.Context, muted bool) error {
 }
 
 // Watch calls changed after the default output or its volume may have
-// changed, until ctx ends. Without pactl it returns at once.
+// changed, until ctx ends. Without pw-dump it returns at once.
 func (m *Mixer) Watch(ctx context.Context, changed func()) {
-	if m.pactl == "" {
+	if m.pwDump == "" {
 		return
 	}
 	for {
@@ -124,7 +128,9 @@ func (m *Mixer) Watch(ctx context.Context, changed func()) {
 }
 
 func (m *Mixer) watchOnce(ctx context.Context, changed func()) error {
-	cmd := exec.CommandContext(ctx, m.pactl, "subscribe")
+	cmd := exec.CommandContext(ctx, m.pwDump, "--monitor")
+	var errOut capped
+	cmd.Stderr = &errOut
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
@@ -133,25 +139,108 @@ func (m *Mixer) watchOnce(ctx context.Context, changed func()) error {
 		return err
 	}
 	var timer *time.Timer
-	sc := bufio.NewScanner(stdout)
-	for sc.Scan() {
-		// "Event 'change' on sink #57"; server events cover a new default.
-		line := sc.Text()
-		if !strings.Contains(line, " on sink #") && !strings.Contains(line, " on server") {
-			continue
-		}
+	err = scan(stdout, func() {
 		if timer == nil {
 			timer = time.AfterFunc(settle, changed)
 		} else {
 			timer.Reset(settle)
 		}
-	}
+	})
 	if timer != nil {
 		timer.Stop()
 	}
-	err = cmd.Wait()
-	if err == nil {
-		err = errors.New("pactl subscribe ended")
+	if err != nil {
+		err = fmt.Errorf("reading pw-dump: %w", err)
+	}
+	cmd.Process.Kill()
+	_ = cmd.Wait()
+	if msg := strings.TrimSpace(errOut.String()); msg != "" && ctx.Err() == nil {
+		return fmt.Errorf("%w: %s", err, msg)
 	}
 	return err
+}
+
+// record is the part of a pw-dump object the filter reads.
+type record struct {
+	Type  string
+	Props struct {
+		Name string `json:"metadata.name"`
+	}
+	Metadata []struct{ Key string }
+	Info     *struct {
+		ChangeMask []string `json:"change-mask"`
+		Props      struct {
+			Class string `json:"media.class"`
+		}
+	}
+}
+
+// relevant reports whether the record is a sink's volume or mute change,
+// or a new default output.
+func (r *record) relevant() bool {
+	switch r.Type {
+	case "PipeWire:Interface:Node":
+		return r.Info != nil && (r.Info.Props.Class == "Audio/Sink" || r.Info.Props.Class == "Audio/Duplex") && slices.Contains(r.Info.ChangeMask, "params")
+	case "PipeWire:Interface:Metadata":
+		return r.Props.Name == "default" && slices.ContainsFunc(r.Metadata, func(e struct{ Key string }) bool {
+			return e.Key == "default.audio.sink"
+		})
+	}
+	return false
+}
+
+// guard fails a read once n bytes arrive without the counter being reset,
+// so one huge record can't grow the decoder's buffer without bound.
+type guard struct {
+	r   io.Reader
+	n   int
+	err error
+}
+
+func (g *guard) Read(p []byte) (int, error) {
+	n, err := g.r.Read(p)
+	g.n += n
+	if g.n > maxRecord {
+		g.err = errors.New("pw-dump record too large")
+		return n, g.err
+	}
+	return n, err
+}
+
+// scan reads pw-dump --monitor output, a dump of every object followed by
+// one JSON array of the changed objects per update, and calls ping for each
+// relevant change. It returns when the stream ends or breaks.
+func scan(r io.Reader, ping func()) error {
+	g := &guard{r: r}
+	dec := json.NewDecoder(g)
+	for initial := true; ; initial = false {
+		g.n = 0
+		if _, err := dec.Token(); err != nil {
+			if err == io.EOF {
+				return errors.New("pw-dump ended")
+			}
+			return err
+		}
+		for dec.More() {
+			g.n = 0
+			var rec record
+			if err := dec.Decode(&rec); err != nil {
+				return err
+			}
+			if !initial && rec.relevant() {
+				ping()
+			}
+		}
+		// A restarted pw-dump has missed changes: its first dump asks for a re-read.
+		if initial && g.err == nil {
+			ping()
+		}
+		// More hides a read error, and the decoder may still hold the closing bracket.
+		if g.err != nil {
+			return g.err
+		}
+		if _, err := dec.Token(); err != nil {
+			return err
+		}
+	}
 }

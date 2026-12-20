@@ -45,6 +45,7 @@ ytmanon|YTM=1|^core/internal/source/ytmusic/|^core/internal/library/(manager|opt
 pick|YTM=1|^quickshell/Services/(PlayerService|OnlineCatalogService|PickGate)\.(qml|js)$|^quickshell/Modules/(MediaTile|FavoriteButton)\.qml$|^core/internal/player/(player|refs|queue)\.go$|^scripts/headless/fakeytmusic\.py$
 ytmusicdata|YTM=1|^core/internal/source/(source\.go$|ytmusic/)|^core/internal/library/(options|favorites|catalog|catalog_store)\.go$|^core/internal/ipc/(catalog|library)\.go$|^core/internal/cache/rules\.go$|^core/internal/saverules/scope\.go$
 builtin|DMUSIC_BACKEND=builtin|^core/internal/player/|^quickshell/Services/OutputService\.qml$|^quickshell/Modules/(Snackbar|DeviceButton|DeviceList|DevicePickerDialog)\.qml$|^quickshell/Modules/Settings/DevicesSettings\.qml$
+sysvol|DMUSIC_BACKEND=builtin|^core/internal/sysvol/|^core/cmd/dmusic/register_volume\.go$
 codecs|DMUSIC_BACKEND=builtin|^core/internal/player/engine/|^core/internal/container/|^core/internal/source/local/(tags|container|details)\.go$
 typing||^quickshell/Modules/(PageHeader|SearchBox|ScopedSearch|TrackList|BrowsePage|BrowseList|SearchPage)\.qml$|^quickshell/Common/RowModel\.qml$
 corners||^quickshell/Modules/Settings/|^quickshell/scripts/settings_index\.py$
