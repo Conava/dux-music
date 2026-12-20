@@ -111,6 +111,15 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 
 - Optional Discord Rich Presence for the playing track, off by default, in Settings > Integrations. It has templates for its three lines, a choice of the app name or one of those lines as the status on the profile, a progress bar for tracks of known length, the album cover from Last.fm or MusicBrainz, or from the library's server when it serves covers without a sign-in, in place of the app logo (off by default) and a preview of the card.
 
+## Flatpak
+
+- Every file and folder chooser is the desktop's portal chooser, and the path fields next to Browse are hidden. A picked folder is listed by its real path on the host.
+- Music and Downloads are open to the app. Any other folder is shared through the picker and stays available after a restart.
+- Folders shared through the picker send no change events. They are checked every 10 minutes, and the library says so instead of "Changes are detected automatically". Rescan in the library's settings checks at once. Folders under Music are watched as usual.
+- YouTube Music has no browser sign-in, since the sandbox can't read browser profiles. Paste cookies and Without account work.
+- Not available: casting to a Chromecast, Hyprland corner rounding, Dux Shell window rules and following the system volume. The settings for them are hidden.
+- Dux Shell's style files are read from the host, so the style follows the shell as usual. Notifications and the color scheme go through portals.
+
 ## Command line
 
 - `dmusic` opens the window. Every action has a command that starts the player hidden if it isn't running: `dmusic toggle`, `dmusic next`, `dmusic previous`, `dmusic seek`, `dmusic volume`, `dmusic shuffle`, `dmusic sleep` and more. `dmusic --help` lists them.

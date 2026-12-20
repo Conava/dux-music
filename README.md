@@ -86,6 +86,18 @@ make && sudo make install
 
 `make install PREFIX=~/.local` installs for your user only, without `sudo`. `sudo make uninstall` (or `make uninstall` with the same `PREFIX`) removes it again.
 
+### Flatpak
+
+Dux Music isn't on Flathub yet. `make flatpak` builds the Flatpak from your working tree, including uncommitted changes, and installs it for your user:
+
+```sh
+flatpak install --user flathub org.flatpak.Builder
+make flatpak
+flatpak run io.github.conava.DuxMusic
+```
+
+The first build also installs the KDE 6.11 runtime and SDK. The package bundles dux-qt-runtime, an audio-only mpv, yt-dlp and Deno. Folders are picked through the desktop's file chooser, and [FEATURES.md](docs/FEATURES.md#flatpak) lists what differs inside the sandbox.
+
 ## Running
 
 `dmusic` opens the window. Every other command talks to the running player and starts it hidden when it isn't running:
