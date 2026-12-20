@@ -21,6 +21,8 @@ Item {
     property string marked: ""
     // without the title and the bar, with smaller rows
     property bool stacked: false
+    // the player floats over the page as a pill; else it sits connected under the page, across its width
+    property bool floatingBar: true
 
     readonly property real unit: stacked ? PlayerMetrics.previewStackedScale : 1
     readonly property real entryHeight: PlayerMetrics.previewEntryHeight * unit
@@ -41,7 +43,7 @@ Item {
     readonly property real lineShort: 0.4
     readonly property real chipWide: 0.9
     readonly property real chipNarrow: 0.6
-    readonly property real playRatio: 1.3
+    readonly property real playRatio: 1.6
     readonly property real fadeHeight: 2 * Theme.spacingXL
     // how many viewport heights of shelves stay built, so reveal finds any
     readonly property real builtAhead: 8
@@ -220,7 +222,7 @@ Item {
             id: main
             anchors.top: windowTitle.bottom
             anchors.topMargin: root.stacked ? root.inset : 0
-            anchors.bottom: bar.visible ? bar.top : parent.bottom
+            anchors.bottom: bar.visible && !root.floatingBar ? bar.top : parent.bottom
             anchors.bottomMargin: root.inset
             anchors.left: parent.left
             anchors.right: parent.right
@@ -762,36 +764,250 @@ Item {
             }
         }
 
+        // the player: a compact pill centered over the pages, or a bar across the window under the rail and pages
         Rectangle {
             id: bar
+
+            readonly property real pane: frame.width - 2 * root.inset - PlayerMetrics.previewRailWidth
+            readonly property real pad: Theme.spacingXS
+            // the cover and the two lines of the playing track, shared by both looks
+            readonly property real coverSize: PlayerMetrics.previewBarHeight - 2 * pad
+
             anchors.bottom: parent.bottom
             anchors.bottomMargin: root.inset
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.leftMargin: root.inset
-            anchors.rightMargin: root.inset
-            height: PlayerMetrics.previewBarHeight
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.horizontalCenterOffset: root.floatingBar ? PlayerMetrics.previewRailWidth / 2 : 0
+            width: root.floatingBar ? pane * PlayerMetrics.previewBarFloatingShare : frame.width - 2 * root.inset
+            height: root.floatingBar ? PlayerMetrics.previewBarHeight : PlayerMetrics.previewBarHeightConnected
             visible: !root.stacked
-            radius: Theme.cornerRadiusS
-            color: Theme.surfaceContainer
+            radius: root.floatingBar ? Theme.cornerRadiusFull : Theme.cornerRadiusS
+            color: root.floatingBar ? Theme.surfaceContainerHigh : Theme.surfaceContainer
+            border.width: root.floatingBar ? Theme.outlineWidth : 0
+            border.color: Theme.outlineVariant
+            LayoutMirroring.enabled: I18n.isRtl
+            LayoutMirroring.childrenInherit: true
 
-            Rectangle {
-                id: barCover
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.left: parent.left
-                anchors.leftMargin: Theme.spacingS
-                width: parent.height - Theme.spacingS
-                height: width
-                radius: Theme.cornerRadiusXS
-                color: root.coverColor(0, 0)
+            Behavior on width {
+                enabled: Theme.animationsEnabled && root.settled
+                NumberAnimation {
+                    duration: Theme.expressiveDurations.expressiveDefaultSpatial
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Theme.expressiveCurves.expressiveDefaultSpatial
+                }
             }
 
-            Rectangle {
-                anchors.centerIn: parent
-                width: parent.height * root.playRatio
-                height: parent.height - 2 * Theme.spacingXS
-                radius: Theme.cornerRadiusFull
-                color: Theme.primary
+            Behavior on height {
+                enabled: Theme.animationsEnabled && root.settled
+                NumberAnimation {
+                    duration: Theme.expressiveDurations.expressiveDefaultSpatial
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Theme.expressiveCurves.expressiveDefaultSpatial
+                }
+            }
+
+            Behavior on anchors.horizontalCenterOffset {
+                enabled: Theme.animationsEnabled && root.settled
+                NumberAnimation {
+                    duration: Theme.expressiveDurations.expressiveDefaultSpatial
+                    easing.type: Easing.BezierSpline
+                    easing.bezierCurve: Theme.expressiveCurves.expressiveDefaultSpatial
+                }
+            }
+
+            Item {
+                id: floatingContent
+                anchors.fill: parent
+                opacity: root.floatingBar ? 1 : 0
+                visible: opacity > 0
+
+                Behavior on opacity {
+                    enabled: Theme.animationsEnabled && root.settled
+                    NumberAnimation {
+                        duration: Theme.expressiveDurations.expressiveEffects
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Theme.expressiveCurves.expressiveEffects
+                    }
+                }
+
+                // the track sits in its own lighter pill at the start
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.leftMargin: bar.pad
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: floatingTrack.width + 2 * bar.pad
+                    height: parent.height - 2 * bar.pad
+                    radius: Theme.cornerRadiusFull
+                    color: Theme.surfaceContainerHighest
+
+                    Track {
+                        id: floatingTrack
+                        x: bar.pad
+                        anchors.verticalCenter: parent.verticalCenter
+                        coverSize: parent.height - 2 * Theme.spacingXXS
+                        linesWidth: bar.width * 0.18
+                    }
+                }
+
+                Row {
+                    anchors.right: parent.right
+                    anchors.rightMargin: Theme.spacingS
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Theme.spacingXS
+
+                    Dot {
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Dot {
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Dot {
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    PlayPill {
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Dot {
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+            }
+
+            Item {
+                id: connectedContent
+                anchors.fill: parent
+                opacity: root.floatingBar ? 0 : 1
+                visible: opacity > 0
+
+                Behavior on opacity {
+                    enabled: Theme.animationsEnabled && root.settled
+                    NumberAnimation {
+                        duration: Theme.expressiveDurations.expressiveEffects
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Theme.expressiveCurves.expressiveEffects
+                    }
+                }
+
+                Track {
+                    anchors.left: parent.left
+                    anchors.leftMargin: Theme.spacingS
+                    anchors.verticalCenter: parent.verticalCenter
+                    linesWidth: bar.width * 0.12
+                }
+
+                // the progress line over the transport
+                Column {
+                    anchors.centerIn: parent
+                    spacing: Theme.spacingXS
+
+                    Line {
+                        id: progress
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: bar.width * 0.4
+
+                        Line {
+                            width: parent.width * 0.35
+                            color: Theme.primary
+                        }
+                    }
+
+                    Row {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: Theme.spacingS
+
+                        Dot {
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Dot {
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        PlayPill {
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Dot {
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Dot {
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+                }
+
+                Row {
+                    anchors.right: parent.right
+                    anchors.rightMargin: Theme.spacingS
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Theme.spacingS
+
+                    Dot {
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Dot {
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Dot {
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+            }
+        }
+    }
+
+    // a control of the transport, a button of the bar
+    component Dot: Rectangle {
+        width: PlayerMetrics.previewBarDot
+        height: width
+        radius: width / 2
+        color: Theme.outlineVariant
+    }
+
+    component PlayPill: Rectangle {
+        height: PlayerMetrics.previewBarPill
+        width: height * root.playRatio
+        radius: height / 2
+        color: Theme.primary
+    }
+
+    component Track: Item {
+        id: track
+
+        property real coverSize: bar.coverSize
+        property real linesWidth: 0
+
+        height: coverSize
+        width: coverSize + Theme.spacingXS + linesWidth
+
+        Rectangle {
+            id: barCover
+            width: track.coverSize
+            height: width
+            radius: Theme.cornerRadiusXS
+            color: root.coverColor(0, 0)
+        }
+
+        Column {
+            anchors.left: barCover.right
+            anchors.leftMargin: Theme.spacingXS
+            anchors.verticalCenter: parent.verticalCenter
+            width: track.linesWidth
+            spacing: Theme.spacingXXS
+
+            Line {
+                width: parent.width * root.lineLong
+                color: Theme.onSurfaceVariant
+            }
+
+            Line {
+                width: parent.width * root.lineShort
             }
         }
     }

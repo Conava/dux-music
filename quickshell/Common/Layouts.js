@@ -367,29 +367,20 @@ function withShelf(shelves, type, on) {
         }) : s);
 }
 
-// The setup's Home list: the shelves it can switch, in Home's order and hidden ones in their place, then a hidden
-// entry for every shelf Home doesn't have yet, so a switch or a drag writes a complete order.
-function setupShelves(shelves, plainTypes) {
-    const mine = shelves.filter(isSetupShelf);
-    const plain = plainTypes.filter(type => !mine.some(s => s.type === type)).map(type => ({
-                "type": type,
-                "hidden": true,
-                "options": {}
-            }));
-    const service = serviceShelves.filter(id => !mine.some(s => s.type === "serviceShelf" && s.options.shelf === id)).map(id => Object.assign(serviceShelf("service-" + id, id), {
-            "hidden": true
-        }));
-    return mine.concat(plain, service);
-}
+// What the setup starts Home with: these shelves, shown and in this order, each reusing the one Home has (or the default
+// look when it has none); shelves it doesn't list follow unchanged. [type, service shelf or ""]
+const setupHome = [["search", ""], ["continue", ""], ["playlists", ""], ["serviceShelf", "new-from-artists"], ["favoriteTracks", ""], ["recentlyAdded", ""], ["serviceShelf", "mixes"], ["mostPlayed", ""], ["serviceShelf", "discover"], ["statistics", ""]];
 
-// Home's shelves with the setup list written back: its entries take the places of the shelves it lists, the
-// shelves it doesn't list (the ones with a source) stay where they are, and entries Home lacked come last.
-function withSetupShelves(shelves, list) {
-    return replaceSlots(shelves, isSetupShelf, list);
-}
-
-function isSetupShelf(s) {
-    return s.type === "serviceShelf" ? serviceShelves.indexOf(s.options?.shelf) >= 0 : !(s.options?.source);
+function setupHomeShelves(shelves) {
+    const isIt = (s, [type, which]) => s.type === type && (type === "serviceShelf" ? s.options?.shelf === which : !s.options?.source);
+    const defaults = defaultSurface("home").zones.shelves;
+    const wanted = setupHome.map(want => {
+        const have = shelves.find(s => isIt(s, want)) ?? defaults.find(s => isIt(s, want)) ?? (want[0] === "serviceShelf" ? serviceShelf("service-" + want[1], want[1]) : inst(want[0]));
+        return have.hidden ? Object.assign({}, have, {
+            "hidden": false
+        }) : have;
+    });
+    return wanted.concat(shelves.filter(s => !setupHome.some(want => isIt(s, want))));
 }
 
 // `list` with the entries `pick` takes replaced, in order, by `next`; the rest of `next` is appended

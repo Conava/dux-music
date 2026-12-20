@@ -882,6 +882,13 @@
     "comment": ""
   },
   {
+    "term": "Add your music",
+    "translation": "",
+    "context": "setup step title: the libraries",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Added automatically",
     "translation": "",
     "context": "queue row: a track the queue continued with",
@@ -1687,6 +1694,13 @@
     "comment": ""
   },
   {
+    "term": "Choose your style",
+    "translation": "",
+    "context": "setup step title: colors and window style",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Choose…",
     "translation": "",
     "context": "filter rule: opens the list of values",
@@ -1857,7 +1871,7 @@
   {
     "term": "Connected",
     "translation": "",
-    "context": "add server dialog, connection test passed",
+    "context": "add server dialog, connection test passed | setup: player look attached to the window",
     "reference": "",
     "comment": ""
   },
@@ -4634,6 +4648,13 @@
     "comment": ""
   },
   {
+    "term": "Make it yours",
+    "translation": "",
+    "context": "setup step title: which pages and Home shelves show and the player look",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Makes the server address public on the profile.",
     "translation": "",
     "context": "discord server cover description",
@@ -5593,6 +5614,13 @@
     "comment": ""
   },
   {
+    "term": "Open advanced settings",
+    "translation": "",
+    "context": "setup welcome page button",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Open folder",
     "translation": "",
     "context": "button that shows a folder in the file manager",
@@ -5659,6 +5687,13 @@
     "term": "Other style settings come from Dux Shell.",
     "translation": "",
     "context": "setup note under Style while following the shell, next to the cover colors",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Output",
+    "translation": "",
+    "context": "playback settings section label",
     "reference": "",
     "comment": ""
   },
@@ -5848,6 +5883,13 @@
     "term": "Play %1",
     "translation": "",
     "context": "play button, %1 is the album or playlist",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Play it your way",
+    "translation": "",
+    "context": "setup step title: playback settings",
     "reference": "",
     "comment": ""
   },
@@ -7458,13 +7500,6 @@
     "term": "Showing %1 of %2 matches",
     "translation": "",
     "context": "offline rule picker overflow",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Shown when the header has no search field",
-    "translation": "",
-    "context": "why the Search navigation entry can't be hidden",
     "reference": "",
     "comment": ""
   },

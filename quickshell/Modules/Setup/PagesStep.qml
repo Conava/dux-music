@@ -10,9 +10,10 @@ import qs.Widgets
 import "../../Common/Layouts.js" as Layouts
 import "../../Common/Setup.js" as Setup
 
-// The navigation's pages and Home's shelves, each in the order they will have, with the Pages editor's handle and
-// eye, beside a miniature of the app that follows them. Every switch and drop writes at once. Only the lists
-// scroll: the step fills the window area, the miniature stays in view.
+// A miniature of the app that follows the choices beside them: the player look, the navigation's shown entries and
+// Home's shelves, each in the order they will have, with the Pages editor's handle, and each list with a button
+// that adds what it doesn't have. Every switch and drop
+// writes at once. Only the choices scroll: the step fills the window area, the miniature stays in view.
 SetupStep {
     id: root
 
@@ -22,15 +23,13 @@ SetupStep {
     readonly property bool split: width >= PlayerMetrics.setupSplitMinWidth
 
     readonly property string serviceName: OnlineCatalogService.sessionKinds[0]?.defaultName ?? ""
-    // the service's library exists but without an account, which has no Home shelves
-    readonly property bool serviceWithoutAccount: CatalogService.libraries.some(l => l.enabled && l.anonymous)
-    // Search comes and goes by itself and always stands last, so it can't be the one that stays
-    readonly property int shownCount: pageEntries.filter(e => !e.hidden && UiConfig.entryValid(e)).length
-    // the navigation's pages in the rail's order, hidden ones in their place
+    // the navigation's shown entries in the rail's order; Search comes and goes by itself
     readonly property var pageEntries: UiConfig.navigation.filter(ordered)
-    readonly property var searchEntries: UiConfig.navigation.filter(e => e.kind === "page" && e.target === "search")
-    // Home's shelves in Home's order, hidden ones in their place, then the ones it doesn't have yet
-    readonly property var shelves: Layouts.setupShelves(UiConfig.homeShelves(), UiConfig.shelfSourceTypes)
+    readonly property int shownCount: pageEntries.length
+    // Home's shown shelves in Home's order; an online service's need a library that offers them
+    readonly property var shelves: UiConfig.homeShelves().filter(listed)
+    readonly property string playerLook: UiConfig.nowPlaying.playerLook
+    readonly property var playerLooks: ["floating", "card"]
     // what the miniature draws: the rail's entries and Home's shelves that are shown, in order
     readonly property var previewPages: UiConfig.shownNavigation.map(e => ({
                 "key": pageKey(e),
@@ -48,7 +47,11 @@ SetupStep {
     property string markedKey: ""
 
     function ordered(entry) {
-        return entry.kind === "page" && entry.target !== "search";
+        return !entry.hidden && !(entry.kind === "page" && entry.target === "search") && UiConfig.entryValid(entry);
+    }
+
+    function listed(shelf) {
+        return !shelf.hidden && (shelf.type !== "serviceShelf" || OnlineCatalogService.homeShelfLibraries.length > 0);
     }
 
     function pageKey(entry) {
@@ -71,45 +74,31 @@ SetupStep {
         (pageList.itemAt(0) as Item)?.forceActiveFocus();
     }
 
-    // entries other than pages keep their places in the navigation
+    // the entries the list doesn't show keep their places in the navigation
     function writePages(next) {
         UiConfig.setNavigation(Layouts.replaceSlots(UiConfig.navigation, ordered, next));
     }
 
     function writeShelves(next) {
-        UiConfig.setHomeShelves(Layouts.withSetupShelves(UiConfig.homeShelves(), next));
+        UiConfig.setHomeShelves(Layouts.replaceSlots(UiConfig.homeShelves(), listed, next));
     }
 
-    // Search keeps no place of its own, so its row has no handle
     component PageRow: SetupRow {
         id: pageRow
 
         required property var modelData
         readonly property string target: modelData.target
-        readonly property bool isSearch: target === "search"
-        readonly property bool lastShown: !isSearch && !modelData.hidden && root.shownCount <= 1
+        readonly property bool lastShown: root.shownCount <= 1
 
-        movable: !isSearch
-        objectName: "page-" + target
+        objectName: modelData.kind === "page" ? "page-" + target : "entry-" + modelData.kind + "-" + target
         markKey: root.pageKey(modelData)
         iconName: UiConfig.entryIcon(modelData)
         brand: UiConfig.entryBrand(modelData)
         title: UiConfig.entryLabel(modelData)
-        // Explore needs a library that offers it and takes the service's name
-        available: target !== "explore" || OnlineCatalogService.exploreLibraries.length > 0
-        on: !modelData.hidden || isSearch
-        fromService: target === "explore"
-        hideEnabled: !lastShown && !isSearch
-        reason: {
-            if (!available)
-                return I18n.tr("Add %1 first.", "why an online service's setting is disabled, %1 is the service").arg(root.serviceName);
-            if (isSearch)
-                return I18n.tr("Shown when the header has no search field", "why the Search navigation entry can't be hidden");
-            if (lastShown)
-                return I18n.tr("At least one entry must stay visible", "why the last shown navigation entry can't be turned off");
-            return "";
-        }
-        onHiddenToggled: hidden => hidden ? UiConfig.unpin("page", target) : UiConfig.pin("page", target)
+        fromService: modelData.kind === "page" && target === "explore"
+        // every entry but Home can go: a page is turned off (Add entry brings it back), an added item is dropped
+        removable: !(modelData.kind === "page" && target === "home") && !lastShown
+        onRemoveRequested: modelData.kind === "page" ? UiConfig.unpin("page", target) : UiConfig.removeEntry(modelData.kind, target)
     }
 
     // a row that needs the online service: off and disabled with the reason while no library offers it
@@ -145,27 +134,17 @@ SetupStep {
         }
     }
 
-    // A row of the Pages editor, with its eye as the switch. `reason` says why the eye is off, `available` is false
-    // while the row needs a library that isn't there (the row then keeps its place but can't be switched).
+    // A row of the Pages editor or the shelves list: handle, icon, title and a remove button where it applies.
     component SetupRow: DInstanceRow {
         id: row
 
-        property bool on: true
-        property bool available: true
-        property string reason: ""
         // what the miniature marks while the row is pointed at or focused
         property string markKey: ""
-        readonly property bool switchedOn: available && on
-        // the eye can be used
-        readonly property bool switchable: available && hideEnabled
         // a row an online service brings carries its name
         property bool fromService: false
 
         surfaceColor: SettingsMetrics.rowColor
-        subtitle: reason
-        hidden: available && !on
-        dimmed: hidden || !available
-        hideable: available
+        hideable: false
         removable: false
         badge: ServiceTag {
             objectName: "serviceBadge"
@@ -186,13 +165,15 @@ SetupStep {
         InterfacePreview {
             id: preview
             anchors.top: parent.top
-            anchors.right: parent.right
+            anchors.topMargin: root.split ? Theme.spacingXL : 0
+            anchors.left: parent.left
             width: root.split ? PlayerMetrics.previewWidth : parent.width
-            height: root.split ? Math.min(implicitHeight, parent.height) : implicitHeight
+            height: root.split ? Math.min(implicitHeight, parent.height - anchors.topMargin) : implicitHeight
             stacked: !root.split
             pages: root.previewPages
             shelves: root.previewShelves
             homeShown: root.homeShown
+            floatingBar: UiConfig.floatingLook
             marked: root.markedKey
         }
 
@@ -201,9 +182,9 @@ SetupStep {
             anchors.top: root.split ? parent.top : preview.bottom
             anchors.topMargin: root.split ? 0 : Theme.spacingM
             anchors.bottom: parent.bottom
-            anchors.left: parent.left
-            anchors.right: root.split ? preview.left : parent.right
-            anchors.rightMargin: root.split ? Theme.spacingXL : 0
+            anchors.right: parent.right
+            anchors.left: root.split ? preview.right : parent.left
+            anchors.leftMargin: root.split ? Theme.spacingXL : 0
 
             DEndFade {
                 id: endFade
@@ -230,11 +211,29 @@ SetupStep {
                     width: listScroll.width
                     spacing: Theme.spacingL
 
+                    SettingsCard {
+                        title: I18n.tr("Player", "now playing surface: the player at the bottom or side")
+
+                        SettingsButtonGroupRow {
+                            objectName: "playerLookRow"
+                            text: I18n.tr("Player look", "now playing setting")
+                            model: [I18n.tr("Floating", "player look option"), I18n.tr("Connected", "setup: player look attached to the window")]
+                            currentIndex: root.playerLooks.indexOf(root.playerLook)
+                            onSelectionChanged: (index, selected) => {
+                                if (selected)
+                                    UiConfig.setNowPlaying({
+                                        "playerLook": root.playerLooks[index]
+                                    });
+                            }
+                        }
+                    }
+
                     Section {
                         title: I18n.tr("Pages", "settings sidebar tab label")
+
                         Column {
                             width: parent.width
-                            spacing: pageList.spacing
+                            spacing: Theme.spacingS
 
                             DReorderList {
                                 id: pageList
@@ -247,14 +246,12 @@ SetupStep {
                                 }
                             }
 
-                            DReorderList {
-                                id: searchList
-                                flickable: listScroll
-                                model: root.searchEntries
-
-                                delegate: PageRow {
-                                    view: searchList
-                                }
+                            DButton {
+                                objectName: "addEntry"
+                                text: I18n.tr("Add entry", "navigation settings action")
+                                iconName: "add"
+                                variant: "tonal"
+                                onClicked: entrySheet.opened = true
                             }
                         }
                     }
@@ -262,37 +259,40 @@ SetupStep {
                     Section {
                         title: I18n.tr("Home page shelves", "setup: section of the switches for the shelves on Home")
 
-                        DReorderList {
-                            id: shelfList
-                            flickable: listScroll
-                            model: root.shelves
-                            onReordered: indices => root.writeShelves(indices.map(i => root.shelves[i]))
+                        Column {
+                            width: parent.width
+                            spacing: Theme.spacingS
 
-                            delegate: SetupRow {
-                                id: shelfRow
+                            DReorderList {
+                                id: shelfList
+                                flickable: listScroll
+                                model: root.shelves
+                                onReordered: indices => root.writeShelves(indices.map(i => root.shelves[i]))
 
-                                required property var modelData
-                                readonly property bool service: modelData.type === "serviceShelf"
-                                readonly property string shelfId: service ? modelData.options.shelf : modelData.type
+                                delegate: SetupRow {
+                                    id: shelfRow
 
-                                objectName: (service ? "serviceShelf-" : "shelf-") + shelfId
-                                markKey: root.shelfKey(modelData)
-                                fromService: service
-                                view: shelfList
-                                iconName: UiConfig.shelfIcon(modelData)
-                                title: UiConfig.shelfTitle(modelData)
-                                available: !service || OnlineCatalogService.homeShelfLibraries.length > 0
-                                on: !modelData.hidden
-                                reason: {
-                                    if (available || root.serviceName === "")
-                                        return "";
-                                    if (root.serviceWithoutAccount)
-                                        return I18n.tr("Log in to %1 first.", "why an online service's setting is disabled, %1 is the service").arg(root.serviceName);
-                                    return I18n.tr("Add %1 first.", "why an online service's setting is disabled, %1 is the service").arg(root.serviceName);
+                                    required property var modelData
+                                    readonly property bool service: modelData.type === "serviceShelf"
+                                    readonly property string shelfId: service ? modelData.options.shelf : modelData.type
+
+                                    objectName: (service ? "serviceShelf-" : "shelf-") + shelfId
+                                    markKey: root.shelfKey(modelData)
+                                    fromService: service
+                                    view: shelfList
+                                    iconName: UiConfig.shelfIcon(modelData)
+                                    title: UiConfig.shelfTitle(modelData)
+                                    removable: true
+                                    onRemoveRequested: root.writeShelves(root.shelves.filter((s, i) => i !== index))
                                 }
-                                onHiddenToggled: hidden => root.writeShelves(root.shelves.map((s, i) => i === index ? Object.assign({}, s, {
-                                            "hidden": hidden
-                                        }) : s))
+                            }
+
+                            DButton {
+                                objectName: "addShelf"
+                                text: I18n.tr("Add shelf", "home edit action")
+                                iconName: "add"
+                                variant: "tonal"
+                                onClicked: shelfSheet.opened = true
                             }
                         }
                     }
@@ -311,6 +311,27 @@ SetupStep {
                     }
                 }
             }
+        }
+
+        // what the lists don't have: pinned playlists, pages and libraries, and the other shelves
+        PinTargetSheet {
+            id: entrySheet
+            title: I18n.tr("Add entry", "navigation settings action")
+            doneFormat: I18n.tr("%1 (already pinned)", "picker item that is already in the navigation")
+            isDone: (kind, id) => UiConfig.isPinned(kind, id)
+            leading: [
+                {
+                    "title": I18n.tr("Pages", "add entry section"),
+                    "items": UiConfig.pageTargets.filter(p => p !== "search").map(p => entrySheet.item("page", p, UiConfig.pageLabel(p)))
+                }
+            ]
+            onPicked: value => UiConfig.pin(value[0], value[1])
+        }
+
+        AddShelfSheet {
+            id: shelfSheet
+            shelves: root.shelves
+            onAdd: shelf => root.writeShelves(root.shelves.concat([shelf]))
         }
     }
 }

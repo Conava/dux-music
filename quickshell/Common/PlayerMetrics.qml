@@ -313,11 +313,13 @@ Singleton {
     // step's miniature and the welcome page's orb, cover tiles and ring growth
     readonly property real setupWidth: 720
     readonly property real setupStepShift: Theme.spacingXL
+    // the title over a step
+    readonly property real setupHeadingSize: Math.round(Theme.fontScale * 40)
     // a step's width from which its list of facts runs in two columns
     readonly property real setupTwoColumnWidth: 640
     readonly property real modeCardWidth: 200
     readonly property real modeCardMinWidth: 140
-    readonly property real modePreviewHeight: 120
+    readonly property real modePreviewHeight: 104
     // the theme cards: the least width of one, its swatch (and shorter ones in the setup's single row), the play pill on it and the strip of key colors
     readonly property real themeCardMinWidth: 132
     readonly property real themeSwatchHeight: 76
@@ -336,6 +338,10 @@ Singleton {
     readonly property real previewStackedScale: 0.8
     readonly property real previewTitleHeight: 18
     readonly property real previewBarHeight: 30
+    readonly property real previewBarHeightConnected: 46
+    readonly property real previewBarFloatingShare: 0.62
+    readonly property real previewBarDot: 7
+    readonly property real previewBarPill: 16
     readonly property real previewRailWidth: 112
     readonly property real previewEntryHeight: 26
     readonly property real previewIconSize: 14
@@ -349,6 +355,7 @@ Singleton {
     readonly property real previewHeadingSize: Math.round(Theme.fontScale * 13)
     readonly property real welcomeOrbSize: 96
     readonly property real welcomeCoverSize: 64
+    readonly property int welcomeCoverCount: 6
     readonly property real welcomeRingScale: 2
     readonly property real welcomeRingStartScale: 0.8
     readonly property real welcomeRingAlpha: 0.7

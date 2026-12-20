@@ -6,6 +6,7 @@ import qs.Services
 import qs.Modules
 import qs.DCommon.Widgets
 import qs.Widgets
+import "../../Common/Layouts.js" as Layouts
 import "../../Common/Setup.js" as Setup
 
 // The first-run setup that stands in for the app while no library exists: a stepper, one step at a time and a
@@ -30,6 +31,8 @@ FocusScope {
     readonly property bool canNext: Setup.reachable(step, step + 1, libraryCount) || last
     readonly property bool blocked: step === 0 && libraryCount === 0
     readonly property var labels: [I18n.tr("Libraries", "the music libraries: page, settings tab, section"), I18n.tr("Interface", "setup step: which pages and Home shelves show"), I18n.tr("Appearance", "settings sidebar tab label"), I18n.tr("Dependencies", "setup step: the programs the player can use"), I18n.tr("Playback", "settings sidebar tab label")]
+    // the friendlier title each step shows over its body; the stepper keeps the plain names
+    readonly property var titles: [I18n.tr("Add your music", "setup step title: the libraries"), I18n.tr("Make it yours", "setup step title: which pages and Home shelves show and the player look"), I18n.tr("Choose your style", "setup step title: colors and window style"), I18n.tr("Dependencies", "setup step: the programs the player can use"), I18n.tr("Play it your way", "setup step title: playback settings")]
     readonly property var parts: [librariesPart, pagesPart, appearancePart, dependenciesPart, playbackPart]
 
     function goTo(index: int): void {
@@ -64,6 +67,20 @@ FocusScope {
         }
         goTo(step + 1);
     }
+
+    // the Interface step starts from the default pages and shelves, once; the user's changes after that stay
+    property bool interfaceStarted: false
+
+    function startInterface(): void {
+        if (interfaceStarted)
+            return;
+        interfaceStarted = true;
+        UiConfig.setNavigation(Setup.startNavigation(UiConfig.navigation));
+        UiConfig.setHomeShelves(Layouts.setupHomeShelves(UiConfig.homeShelves()));
+    }
+
+    onShownChanged: if (shown >= 1)
+        startInterface()
 
     onLastChanged: if (last)
         Router.prepareHome()
@@ -125,12 +142,12 @@ FocusScope {
             id: heading
             objectName: "setupHeading"
             anchors.top: stepper.bottom
-            anchors.topMargin: Theme.spacingL
+            anchors.topMargin: Theme.spacingXL
             anchors.horizontalCenter: parent.horizontalCenter
             width: root.stageWidth
-            text: root.labels[root.shown]
+            text: root.titles[root.shown]
             horizontalAlignment: Text.AlignLeft
-            font.pixelSize: Theme.fontSizeXXLarge
+            font.pixelSize: PlayerMetrics.setupHeadingSize
             font.weight: Font.Medium
             color: Theme.surfaceText
             elide: Text.ElideRight
@@ -189,45 +206,54 @@ FocusScope {
             width: root.columnWidth
             height: Math.max(backButton.height, nextButton.height)
 
-            DButton {
-                id: backButton
-                objectName: "setupBack"
-                anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
-                text: I18n.tr("Back", "dialog button that returns to the previous step")
-                iconName: I18n.isRtl ? "arrow_forward" : "arrow_back"
-                backgroundColor: "transparent"
-                textColor: Theme.primary
-                // the place stays, so the other buttons don't move on the first step
-                opacity: root.step > 0 ? 1 : 0
-                enabled: root.step > 0
-                onClicked: root.goTo(root.step - 1)
-            }
-
             StyledText {
                 objectName: "setupReason"
-                anchors.left: backButton.right
-                anchors.right: nextButton.left
-                anchors.margins: Theme.spacingM
+                anchors.left: parent.left
+                anchors.right: buttons.left
+                anchors.rightMargin: Theme.spacingM
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root.blocked
-                horizontalAlignment: Text.AlignHCenter
+                horizontalAlignment: Text.AlignLeft
                 text: I18n.tr("Add a library to continue.", "setup footer reason while no library is added")
                 color: Theme.surfaceVariantText
                 elide: Text.ElideRight
             }
 
-            DButton {
-                id: nextButton
-                objectName: "setupNext"
+            Row {
+                id: buttons
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                readonly property string next: I18n.tr("Next", "setup button that opens the next step")
-                readonly property string finish: I18n.tr("Finish", "setup button on the last step")
-                text: root.last ? finish : next
-                reserveText: root.last ? next : finish
-                enabled: root.canNext
-                onClicked: root.advance()
+                spacing: Theme.spacingS
+
+                DIconButton {
+                    id: backButton
+                    objectName: "setupBack"
+                    anchors.verticalCenter: parent.verticalCenter
+                    size: "m"
+                    width: buttonSize
+                    variant: "tonal"
+                    iconName: I18n.isRtl ? "arrow_forward" : "arrow_back"
+                    tooltipText: I18n.tr("Back", "dialog button that returns to the previous step")
+                    Accessible.name: tooltipText
+                    // the place stays, so the other button doesn't move on the first step
+                    opacity: root.step > 0 ? 1 : 0
+                    enabled: root.step > 0
+                    onClicked: root.goTo(root.step - 1)
+                }
+
+                DIconButton {
+                    id: nextButton
+                    objectName: "setupNext"
+                    anchors.verticalCenter: parent.verticalCenter
+                    size: "m"
+                    width: buttonSize
+                    variant: "filled"
+                    iconName: root.last ? "check" : I18n.isRtl ? "arrow_back" : "arrow_forward"
+                    tooltipText: root.last ? I18n.tr("Finish", "setup button on the last step") : I18n.tr("Next", "setup button that opens the next step")
+                    Accessible.name: tooltipText
+                    enabled: root.canNext
+                    onClicked: root.advance()
+                }
             }
         }
 
@@ -271,9 +297,16 @@ FocusScope {
         }
     }
 
+    // from the first step on, so the covers are chosen and decoded long before the welcome page opens
+    WelcomeArt {
+        id: welcomeArt
+    }
+
     Loader {
         anchors.fill: parent
         active: root.finished
-        sourceComponent: WelcomePage {}
+        sourceComponent: WelcomePage {
+            arts: welcomeArt.arts
+        }
     }
 }

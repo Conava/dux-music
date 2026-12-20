@@ -311,7 +311,7 @@ Singleton {
             property real focusRingWidth: 1.5
             property string focusRingColor: "primary"
             property bool windowTitleBars: true
-            property string settingsWindow: "window"
+            property string settingsWindow: "inline"
             property string language: ""
             // marked, so a first start is never taken for an older layout
             property var layout: ({

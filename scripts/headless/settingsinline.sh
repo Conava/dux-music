@@ -1,4 +1,5 @@
-# Inline settings cover the main window. The back button sits in the header row above the search and closes them,
+# headless-settings-default
+# Inline settings (the default) cover the main window. The back button sits in the header row above the search and closes them,
 # as does Escape; without title bars the sidebar's title row has it. "Open settings in" moves open settings to the
 # other place on the same page. Shots go to out/; fails when they open in the wrong place, or the back button is
 # missing or doesn't close them.
@@ -18,18 +19,12 @@ hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 hyprctl dispatch 'hl.dsp.window.resize({x=1400,y=900})' >/dev/null
 settle 1
 
-# the default: a window of their own
-expect "default place" "$(ask prefValue settingsWindow | tr -d '\n')" '"window"'
+# the default: inline, over the main window
+expect "default place" "$(ask prefValue settingsWindow | tr -d '\n')" '"inline"'
 ui settings general
-calm settings
-expect "separate: the settings window opens" "$(own_window)" 1
-shot window-general
-
-# switching while they show moves them into the main window, on the same page
-ui pref settingsWindow '"inline"'
 settle 2
-expect "moved inline: the settings window is gone" "$(own_window)" 0
-expect "moved inline: the same page" "$(page)" general
+expect "inline: the settings window is not opened" "$(own_window)" 0
+expect "inline: the page" "$(page)" general
 expect "inline: the pages are hidden" "$(ask rect windowHeader)" ""
 read -r bx by bw bh _ <<<"$(ask rect settingsBack)"
 if [ -n "$bx" ] && [ "$by" -lt 30 ]; then

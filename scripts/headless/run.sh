@@ -1348,6 +1348,20 @@ cat >>"$W/tree/shell.qml" <<'Q'
             const p = item ? item.mapToItem(null, item.width / 2, item.height / 2) : null;
             return p ? Math.round(p.x) + " " + Math.round(p.y) : "";
         }
+        // how many of the welcome page's cover tiles show art
+        function welcomeArts(): int {
+            let n = 0;
+            const walk = item => {
+                if (!item)
+                    return;
+                if (String(item.objectName).startsWith("welcomeCover-") && item.showsArt === true)
+                    n++;
+                for (const child of item.children)
+                    walk(child);
+            };
+            walk(frameProbe.window().contentItem);
+            return n;
+        }
         // one line "caption X Y W H showsArt" per visible Speed dial tile, relative to the window
         function dialTiles(): string {
             const out = [];

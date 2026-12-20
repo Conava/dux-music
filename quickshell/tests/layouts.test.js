@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Common/Layouts.js"), "utf8").replace(".pragma library", "");
-const L = new Function(source + "; return { typesFor, migrate, needsMigration, effective, problems, setSurface, setItem, setPageOptions, setKindDefault, resetKind, pageOptions, savedViewOptions, kindDefault, changedPages, parseImport, cleanSurface, resetAll, resetKindDefault, accepts, keepUnchanged, setNowPlaying, migrateLooks, floatingUse, floatingParts, sidePanelView, sideViews, extraTop, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, artColorMode, canAddCustom, sortTemplate, newCustomLine, setOptionsAt, withServiceShelves, withShelf, withServiceShelf, setupShelves, withSetupShelves, shelfLayouts, defaultShelfLook, optionSchema };")();
+const L = new Function(source + "; return { typesFor, migrate, needsMigration, effective, problems, setSurface, setItem, setPageOptions, setKindDefault, resetKind, pageOptions, savedViewOptions, kindDefault, changedPages, parseImport, cleanSurface, resetAll, resetKindDefault, accepts, keepUnchanged, setNowPlaying, migrateLooks, floatingUse, floatingParts, sidePanelView, sideViews, extraTop, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, artColorMode, canAddCustom, sortTemplate, newCustomLine, setOptionsAt, withServiceShelves, withShelf, withServiceShelf, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema };")();
 
 const types = (list) => list.filter(i => !i.hidden).map(i => i.type);
 const zoneTypes = (eff, id, zone) => types(eff.surfaces[id].zones[zone]);
@@ -1588,29 +1588,24 @@ for (const [raw, want] of [
     assert.ok(shown(L.withServiceShelf(cleaned, "discover", true)).indexOf("mixes") >= 0, "the cleaner maps it to mixes, which is kept");
 }
 
-// the setup's Home list: Home's order with hidden shelves in place, missing ones hidden at the end; writing it back
-// keeps that order and leaves shelves with a source where they are
+// the setup's Home: its shelves shown in its order, the ones Home has reused, the rest following unchanged
 {
-    const types = ["search", "playlists", "speedDial", "genreChips"];
     const home = () => L.effective({}).surfaces.home.zones.shelves;
     const key = s => s.type === "serviceShelf" ? s.options.shelf : s.type;
-    const list = L.setupShelves(home(), types);
-    assert.deepStrictEqual(list.slice(0, home().length).map(s => s.id), home().map(s => s.id), "Home's order first");
-    assert.deepStrictEqual(list.slice(home().length).map(key), ["speedDial", "genreChips"], "missing shelves last");
-    assert.ok(list.slice(home().length).every(s => s.hidden), "and hidden");
-
-    const hiddenRandom = home().map(s => s.type === "playlists" ? Object.assign({}, s, { "hidden": true }) : s);
-    assert.strictEqual(L.setupShelves(hiddenRandom, types).findIndex(s => s.type === "playlists"), home().findIndex(s => s.type === "playlists"), "a hidden shelf keeps its place");
+    const list = L.setupHomeShelves(home());
+    assert.deepStrictEqual(list.map(key), ["search", "continue", "playlists", "new-from-artists", "favoriteTracks", "recentlyAdded", "mixes", "mostPlayed", "discover", "statistics"]);
+    assert.ok(list.every(s => !s.hidden));
+    assert.deepStrictEqual(list.find(s => s.type === "recentlyAdded").options, home().find(s => s.type === "recentlyAdded").options, "a shelf keeps its look");
 
     const sourced = { "id": "pl", "type": "playlist", "hidden": false, "placement": "auto", "options": { "source": "p1" } };
-    const withSourced = home();
-    withSourced.splice(2, 0, sourced);
-    const moved = L.setupShelves(withSourced, types);
-    moved.unshift(moved.pop());
-    const written = L.withSetupShelves(withSourced, moved);
-    assert.strictEqual(written.indexOf(sourced), 2, "a shelf with a source keeps its slot");
-    assert.strictEqual(written.length, withSourced.length + 2, "the missing shelves are stored");
-    assert.deepStrictEqual(written.filter(s => s !== sourced).map(key), moved.map(key), "the rest follows the list");
+    const hiddenMost = home().filter(s => s.type !== "playlists").map(s => s.type === "mostPlayed" ? Object.assign({}, s, { "hidden": true }) : s).concat([sourced]);
+    const again = L.setupHomeShelves(hiddenMost);
+    assert.strictEqual(again.find(s => s.type === "mostPlayed").hidden, false, "a hidden shelf is shown");
+    assert.ok(again.some(s => s.type === "playlists" && !s.options.source), "a missing shelf is made");
+    assert.strictEqual(again[again.length - 1], sourced, "a shelf it doesn't list follows");
+    assert.strictEqual(again.length, 11);
+    const cleaned = L.effective({ "version": 2, "surfaces": { "home": { "zones": { "shelves": list } } } }).surfaces.home.zones.shelves;
+    assert.deepStrictEqual(cleaned.map(key), list.map(key), "the cleaner keeps the order and the statistics shelf");
 }
 
 // Existing setups get the new looks and lose the side player, once

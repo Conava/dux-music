@@ -13,23 +13,41 @@ SetupStep {
     readonly property real cardWidth: wide ? (width - Theme.spacingL) / 2 : width
     readonly property bool eqUsable: SettingsService.canRoute && settings.equalizer.enabled
 
-    SettingsCard {
-        title: I18n.tr("Volume", "audio volume: settings section, slider")
+    Flow {
+        width: root.width
+        spacing: Theme.spacingL
 
-        SettingsButtonGroupRow {
-            objectName: "replayGainRow"
-            text: I18n.tr("Normalize volume", "playback setting: ReplayGain mode")
-            description: I18n.tr("Uses ReplayGain tags.", "playback setting description")
-            model: [I18n.tr("Off", "option that turns something off"), I18n.tr("Track", "replaygain mode"), I18n.tr("Album", "an album: page label, list column, ReplayGain mode")]
-            currentIndex: root.replayGainModes.indexOf(root.settings.replayGain)
-            onSelectionChanged: (index, selected) => {
-                if (selected)
-                    PlayerService.setSetting("replayGain", root.replayGainModes[index]);
+        SettingsCard {
+            width: root.cardWidth
+            title: I18n.tr("Volume", "audio volume: settings section, slider")
+
+            SettingsButtonGroupRow {
+                objectName: "replayGainRow"
+                text: I18n.tr("Normalize volume", "playback setting: ReplayGain mode")
+                description: I18n.tr("Uses ReplayGain tags.", "playback setting description")
+                model: [I18n.tr("Off", "option that turns something off"), I18n.tr("Track", "replaygain mode"), I18n.tr("Album", "an album: page label, list column, ReplayGain mode")]
+                currentIndex: root.replayGainModes.indexOf(root.settings.replayGain)
+                onSelectionChanged: (index, selected) => {
+                    if (selected)
+                        PlayerService.setSetting("replayGain", root.replayGainModes[index]);
+                }
+            }
+        }
+
+        SettingsCard {
+            width: root.cardWidth
+            title: I18n.tr("Output", "playback settings section label")
+
+            SettingsToggleRow {
+                objectName: "pauseOnDisconnectRow"
+                text: I18n.tr("Pause when the output disconnects", "playback device setting")
+                checked: OutputService.pauseOnDisconnect
+                onToggled: value => OutputService.setPauseOnDisconnect(value)
             }
         }
     }
 
-    // the other two cards side by side while the step is wide, so the step fits the default window
+    // two cards side by side while the step is wide, so the step fits the default window
     Flow {
         width: root.width
         spacing: Theme.spacingL

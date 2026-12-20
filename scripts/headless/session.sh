@@ -133,6 +133,8 @@ else
     echo "the UI did not load dux-qt-runtime: $(head -3 "$XDG_STATE_HOME/dmusic/ui.log")"
     exit 1
 fi
+# Settings open inline by default; scenarios expect their own window unless they ask for the default
+grep -q '^# headless-settings-default' "$SCENARIO" || ui pref settingsWindow '"window"'
 rm -f "$W/out/profile.log"
 started=${EPOCHREALTIME/./}
 . "$SCENARIO"

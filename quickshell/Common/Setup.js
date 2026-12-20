@@ -34,8 +34,8 @@ function styleOf(detected, followShell, styleGroups, themeMode) {
 }
 
 // Follow Dux Shell (shell, auto) is today's default and writes only followShell. Every other choice leaves it
-// off and takes font, transparency and motion from the shell.
-function stylePatch(detected, style, mode, colorScheme) {
+// off and takes font and motion from the shell, and transparency too unless the app's own is already chosen.
+function stylePatch(detected, style, mode, colorScheme, transparency) {
     if (!detected)
         return { themeMode: mode };
     if (style === "shell" && mode === "auto")
@@ -43,12 +43,24 @@ function stylePatch(detected, style, mode, colorScheme) {
     const custom = style !== "shell";
     const patch = {
         followShell: false,
-        styleGroups: { colors: custom ? "custom" : "shell", mode: "custom", font: "shell", transparency: "shell", motion: "shell" },
+        styleGroups: { colors: custom ? "custom" : "shell", mode: "custom", font: "shell", transparency: transparency === "custom" ? "custom" : "shell", motion: "shell" },
         themeMode: mode
     };
     if (custom && colorScheme === "")
         patch.colorScheme = "stock";
     return patch;
+}
+
+// The navigation the setup starts with: Home, Library, Favorites, then the library entries, all shown. The other
+// pages stay in the list, off, and the rest keeps its order and state.
+const startPages = ["home", "collection", "favorites"];
+
+function startNavigation(list) {
+    const isPage = (e, target) => e.kind === "page" && e.target === target;
+    const front = startPages.map(target => list.find(e => isPage(e, target)) ?? { key: "page:" + target, kind: "page", target: target, label: "" }).map(e => Object.assign({}, e, { hidden: false }));
+    const libraries = list.filter(e => e.kind === "library" && !e.hidden);
+    const rest = list.filter(e => !front.some(f => f.key === e.key) && libraries.indexOf(e) < 0).map(e => e.kind === "page" && e.target !== "search" ? Object.assign({}, e, { hidden: true }) : e);
+    return front.concat(libraries, rest);
 }
 
 // How a Home shelf draws in the miniature: from its own layout and columns, the type only for the special shelves.

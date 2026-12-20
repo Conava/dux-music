@@ -20,7 +20,7 @@ SetupStep {
     }
 
     function write(style: string, mode: string): void {
-        const patch = Setup.stylePatch(StyleSource.detected, style, mode, SettingsData.colorScheme);
+        const patch = Setup.stylePatch(StyleSource.detected, style, mode, SettingsData.colorScheme, SettingsData.styleGroups.transparency);
         for (const key of Object.keys(patch))
             SettingsData[key] = patch[key];
     }
@@ -81,6 +81,24 @@ SetupStep {
         PaletteRows {
             withCustomTheme: false
             presetsInRow: true
+        }
+    }
+
+    SettingsCard {
+        objectName: "titleBarsCard"
+        visible: root.customShown
+        opacity: custom.opacity
+
+        // title bars share the transparency group, which this turns to the app's own while the shell is detected
+        SettingsToggleRow {
+            objectName: "titleBarsRow"
+            text: I18n.tr("Title bars", "window title bars toggle label")
+            checked: StyleSource.windowTitleBars
+            onToggled: value => {
+                SettingsData.windowTitleBars = value;
+                if (StyleSource.detected)
+                    StyleSource.setGroupSource("transparency", "custom");
+            }
         }
     }
 }

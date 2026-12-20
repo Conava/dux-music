@@ -4,8 +4,8 @@ The full list of what Dux Music does. The [README](../README.md) has the short v
 
 ## First-run setup
 
-- Shown while no library exists, in steps: Libraries (Next waits for the first one), Pages and shelves, Appearance (style, system, light or dark mode, palette and cover color), Optional dependencies with what is installed and its version, and Playback.
-- Finish opens the app. Start playing queues the whole library shuffled and stays paused.
+- Shown while no library exists, in steps: Libraries (Next waits for the first one), Interface (the player look, the navigation's pages and entries and Home's shelves, with a miniature of the app and a button to add more; it starts with Home, Library, Favorites and the library entries, and Home's usual shelves), Appearance (style, system, light or dark mode, palette, cover color and title bars), Optional dependencies with what is installed and its version, and Playback (volume, equalizer, crossfade and pausing when the output disconnects).
+- Finish opens the welcome page: Start playing queues the whole library shuffled and stays paused, and Open advanced settings opens Settings. Its covers come from the library, or from YouTube Music's suggestions when that is the only library.
 
 ## Libraries
 
@@ -99,7 +99,7 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 - Density sets the spacing of lists, tiles, sections and navigation. Settings > Appearance shows Light and Dark as cards with a preview. Color from the cover is off, for now playing only or for the whole app, in Settings > Appearance, and gives neutral colors for grey, black or white covers. The Opacity switch reveals Background and Foreground sliders for the window.
 - Palette in Settings > Appearance and in the first-run setup: a preset theme (Dux, Catppuccin, Gruvbox, Nord, Tokyo Night, Dracula, Rosé Pine, Everforest, Solarized, One Dark, Kanagawa; the color mode picks the light or dark variant), a palette generated from one color, or a Dux Shell theme file. The colors follow Dux Shell when it is running.
 - The header shows the search field on windows 760 px wide or more, with title bars on and no top bar. Elsewhere Search is a navigation entry: in a rail it stands at the bottom above Settings, apart from the pages, and in a bar it is always the last page entry, wherever the saved order puts it. The player's place at the bottom or side is remembered across restarts.
-- Settings open in their own window (the default) or inline over the main window (Settings > General > Open settings in). Inline, a back arrow and the title share the row with the window buttons, above the search. The arrow or Escape leaves them, and changing the place moves open settings over on the same page.
+- Settings open inline over the main window (the default) or in their own window (Settings > General > Open settings in). Inline, a back arrow and the title share the row with the window buttons, above the search. The arrow or Escape leaves them, and changing the place moves open settings over on the same page.
 - Without title bars (Settings > Appearance > Title bars) the settings window has a handle to move it and a close button, inline settings a back arrow above the search, and on narrow windows Back returns to the section list.
 - Settings sits at the bottom of the rail and in the header with a bar. Without title bars it is the bar's last entry. Quit Dux Music is the last row of Settings > General.
 - Back and forward through the pages with Alt+Left and Alt+Right or the mouse side buttons. Each page returns to where you had scrolled.

@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Common/Setup.js"), "utf8").replace(".pragma library", "");
-const S = new Function(source + "; return { steps, wanted, reachable, styleOf, stylePatch, shelfLook, syncList };")();
+const S = new Function(source + "; return { steps, wanted, reachable, styleOf, stylePatch, shelfLook, syncList, startNavigation };")();
 
 assert.deepStrictEqual(S.steps, ["libraries", "pages", "appearance", "dependencies", "playback"]);
 
@@ -43,7 +43,9 @@ for (const [args, want] of [
     [[true, "shell", "auto", "stock"], { followShell: true }],
     [[true, "shell", "dark", ""], { followShell: false, styleGroups: groupsOf("shell"), themeMode: "dark" }],
     [[true, "custom", "light", "seed"], { followShell: false, styleGroups: groupsOf("custom"), themeMode: "light" }],
-    [[true, "custom", "auto", ""], { followShell: false, styleGroups: groupsOf("custom"), themeMode: "auto", colorScheme: "stock" }]
+    [[true, "custom", "auto", ""], { followShell: false, styleGroups: groupsOf("custom"), themeMode: "auto", colorScheme: "stock" }],
+    [[true, "custom", "dark", "stock", "custom"], { followShell: false, styleGroups: Object.assign(groupsOf("custom"), { transparency: "custom" }), themeMode: "dark" }],
+    [[true, "shell", "dark", "stock", "custom"], { followShell: false, styleGroups: Object.assign(groupsOf("shell"), { transparency: "custom" }), themeMode: "dark" }]
 ])
     assert.deepStrictEqual(S.stylePatch(...args), want, JSON.stringify(args));
 
@@ -58,6 +60,17 @@ for (const detected of [true, false])
             const back = S.styleOf(detected, follow, patch.styleGroups || {}, patch.themeMode || "auto");
             assert.deepStrictEqual(back, { style, mode }, JSON.stringify([detected, style, mode]));
         }
+
+// startNavigation: Home, Library, Favorites and the shown library entries first, other pages off, the rest as it was
+{
+    const entry = (kind, target, hidden) => ({ key: kind + ":" + target, kind, target, label: "", hidden: !!hidden });
+    const list = [entry("page", "home"), entry("page", "favorites"), entry("page", "playlists"), entry("page", "collection", true), entry("page", "search"), entry("library", "ytm"), entry("page", "explore", true), entry("playlist", "p1"), entry("library", "off", true)];
+    const got = S.startNavigation(list);
+    assert.deepStrictEqual(got.map(e => e.key), ["page:home", "page:collection", "page:favorites", "library:ytm", "page:playlists", "page:search", "page:explore", "playlist:p1", "library:off"]);
+    assert.deepStrictEqual(got.map(e => !!e.hidden), [false, false, false, false, true, false, true, false, true]);
+    assert.strictEqual(got.length, list.length);
+    assert.deepStrictEqual(S.startNavigation([]).map(e => e.key), ["page:home", "page:collection", "page:favorites"], "missing pages are made");
+}
 
 // how a shelf draws in the miniature: from its layout and columns, the type only for the special shelves
 const shelf = (type, layout, columns) => ({ type, options: { layout, columns } });

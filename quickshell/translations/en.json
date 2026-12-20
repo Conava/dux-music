@@ -50,7 +50,7 @@
   {
     "term": "%1 (already pinned)",
     "context": "%1 (already pinned)",
-    "reference": "Modules/Settings/PagesSettings.qml:642",
+    "reference": "Modules/Settings/PagesSettings.qml:642, Modules/Setup/PagesStep.qml:320",
     "comment": "picker item that is already in the navigation"
   },
   {
@@ -596,13 +596,13 @@
   {
     "term": "Add %1 first.",
     "context": "Add %1 first.",
-    "reference": "Modules/Setup/PagesStep.qml:105, Modules/Setup/PagesStep.qml:121, Modules/Setup/PagesStep.qml:291",
+    "reference": "Modules/Setup/PagesStep.qml:110",
     "comment": "why an online service's setting is disabled, %1 is the service"
   },
   {
     "term": "Add a library to continue.",
     "context": "Add a library to continue.",
-    "reference": "Modules/Setup/SetupView.qml:215",
+    "reference": "Modules/Setup/SetupView.qml:217",
     "comment": "setup footer reason while no library is added"
   },
   {
@@ -650,7 +650,7 @@
   {
     "term": "Add entry",
     "context": "Add entry",
-    "reference": "Modules/Settings/PagesSettings.qml:508, Modules/Settings/PagesSettings.qml:639",
+    "reference": "Modules/Settings/PagesSettings.qml:508, Modules/Settings/PagesSettings.qml:639, Modules/Setup/PagesStep.qml:251, Modules/Setup/PagesStep.qml:319",
     "comment": "navigation settings action"
   },
   {
@@ -698,7 +698,7 @@
   {
     "term": "Add shelf",
     "context": "Add shelf",
-    "reference": "Modules/AddShelfSheet.qml:102, Modules/HomePage.qml:341",
+    "reference": "Modules/AddShelfSheet.qml:102, Modules/HomePage.qml:341, Modules/Setup/PagesStep.qml:292",
     "comment": "home edit action"
   },
   {
@@ -756,6 +756,12 @@
     "comment": "empty playlist hint"
   },
   {
+    "term": "Add your music",
+    "context": "Add your music",
+    "reference": "Modules/Setup/SetupView.qml:35",
+    "comment": "setup step title: the libraries"
+  },
+  {
     "term": "Added automatically",
     "context": "Added automatically",
     "reference": "Modules/QueueList.qml:471, Modules/RowEnd.qml:398",
@@ -800,7 +806,7 @@
   {
     "term": "Album",
     "context": "Album",
-    "reference": "Common/Phrases.qml:54, Common/Phrases.qml:164, Common/UiConfig.qml:103, Common/UiConfig.qml:411, Common/UiConfig.qml:876, Common/UiConfig.qml:1328, Modules/AlbumPage.qml:91, Modules/DetailsDialog.qml:73, Modules/SearchPage.qml:206, Modules/Settings/DownloadsSettings.qml:485, Modules/Settings/PlaybackSettings.qml:72, Modules/Settings/SaveRuleDialog.qml:110, Modules/Setup/PlaybackStep.qml:23",
+    "reference": "Common/Phrases.qml:54, Common/Phrases.qml:164, Common/UiConfig.qml:103, Common/UiConfig.qml:411, Common/UiConfig.qml:876, Common/UiConfig.qml:1328, Modules/AlbumPage.qml:91, Modules/DetailsDialog.qml:73, Modules/SearchPage.qml:206, Modules/Settings/DownloadsSettings.qml:485, Modules/Settings/PlaybackSettings.qml:72, Modules/Settings/SaveRuleDialog.qml:110, Modules/Setup/PlaybackStep.qml:28",
     "comment": "an album: page label, list column, ReplayGain mode | kind of item, in an accessible name | kind of the top search result"
   },
   {
@@ -998,7 +1004,7 @@
   {
     "term": "Appearance",
     "context": "Appearance",
-    "reference": "Modules/Settings/SettingsTabs.qml:38, Modules/Setup/SetupView.qml:32",
+    "reference": "Modules/Settings/SettingsTabs.qml:38, Modules/Setup/SetupView.qml:33",
     "comment": "settings sidebar tab label"
   },
   {
@@ -1088,7 +1094,7 @@
   {
     "term": "At least one entry must stay visible",
     "context": "At least one entry must stay visible",
-    "reference": "Modules/Settings/PagesSettings.qml:58, Modules/Setup/PagesStep.qml:109",
+    "reference": "Modules/Settings/PagesSettings.qml:58",
     "comment": "why the last shown navigation entry can't be turned off"
   },
   {
@@ -1154,7 +1160,7 @@
   {
     "term": "Back",
     "context": "Back",
-    "reference": "Modules/ExplorePage.qml:142, Modules/PageHeader.qml:83, Modules/PlayOnSheet.qml:142, Modules/Settings/LibraryDialog.qml:541, Modules/Settings/LibraryServerDialog.qml:105, Modules/Settings/SettingsView.qml:847, Modules/Setup/SetupView.qml:197",
+    "reference": "Modules/ExplorePage.qml:142, Modules/PageHeader.qml:83, Modules/PlayOnSheet.qml:142, Modules/Settings/LibraryDialog.qml:541, Modules/Settings/LibraryServerDialog.qml:105, Modules/Settings/SettingsView.qml:847, Modules/Setup/SetupView.qml:236",
     "comment": "dialog button that returns to the previous step | page header back button"
   },
   {
@@ -1446,6 +1452,12 @@
     "comment": "playback device setting description"
   },
   {
+    "term": "Choose your style",
+    "context": "Choose your style",
+    "reference": "Modules/Setup/SetupView.qml:35",
+    "comment": "setup step title: colors and window style"
+  },
+  {
     "term": "Choose…",
     "context": "Choose…",
     "reference": "Modules/RuleEditor.qml:430",
@@ -1592,8 +1604,8 @@
   {
     "term": "Connected",
     "context": "Connected",
-    "reference": "Modules/Settings/ServerSignIn.qml:406",
-    "comment": "add server dialog, connection test passed"
+    "reference": "Modules/Settings/ServerSignIn.qml:406, Modules/Setup/PagesStep.qml:220",
+    "comment": "add server dialog, connection test passed | setup: player look attached to the window"
   },
   {
     "term": "Contains",
@@ -2276,19 +2288,19 @@
   {
     "term": "Crossfade",
     "context": "Crossfade",
-    "reference": "Modules/Settings/PlaybackSettings.qml:31, Modules/Setup/PlaybackStep.qml:85",
+    "reference": "Modules/Settings/PlaybackSettings.qml:31, Modules/Setup/PlaybackStep.qml:103",
     "comment": "playback setting"
   },
   {
     "term": "Crossfade duration",
     "context": "Crossfade duration",
-    "reference": "Modules/Settings/PlaybackSettings.qml:42, Modules/Setup/PlaybackStep.qml:95",
+    "reference": "Modules/Settings/PlaybackSettings.qml:42, Modules/Setup/PlaybackStep.qml:113",
     "comment": "playback setting"
   },
   {
     "term": "Custom",
     "context": "Custom",
-    "reference": "Modules/Settings/AppearanceSettings.qml:62, Modules/Settings/PlaybackSettings.qml:127, Modules/Setup/AppearanceStep.qml:47, Modules/Setup/PlaybackStep.qml:63",
+    "reference": "Modules/Settings/AppearanceSettings.qml:62, Modules/Settings/PlaybackSettings.qml:127, Modules/Setup/AppearanceStep.qml:47, Modules/Setup/PlaybackStep.qml:81",
     "comment": "option for your own values"
   },
   {
@@ -2444,7 +2456,7 @@
   {
     "term": "Dependencies",
     "context": "Dependencies",
-    "reference": "Modules/Setup/SetupView.qml:32",
+    "reference": "Modules/Setup/SetupView.qml:33, Modules/Setup/SetupView.qml:35",
     "comment": "setup step: the programs the player can use"
   },
   {
@@ -2570,7 +2582,7 @@
   {
     "term": "Dux Music",
     "context": "Dux Music",
-    "reference": "Common/UiConfig.qml:1610, Modules/MainWindow.qml:268, Modules/Setup/InterfacePreview.qml:212",
+    "reference": "Common/UiConfig.qml:1610, Modules/MainWindow.qml:268, Modules/Setup/InterfacePreview.qml:214",
     "comment": "app name"
   },
   {
@@ -2744,7 +2756,7 @@
   {
     "term": "Equalizer",
     "context": "Equalizer",
-    "reference": "Modules/Settings/PlaybackSettings.qml:103, Modules/Setup/PlaybackStep.qml:39",
+    "reference": "Modules/Settings/PlaybackSettings.qml:103, Modules/Setup/PlaybackStep.qml:57",
     "comment": "playback settings section label"
   },
   {
@@ -2912,7 +2924,7 @@
   {
     "term": "Finish",
     "context": "Finish",
-    "reference": "Modules/Setup/SetupView.qml:226",
+    "reference": "Modules/Setup/SetupView.qml:252",
     "comment": "setup button on the last step"
   },
   {
@@ -2948,7 +2960,7 @@
   {
     "term": "Floating",
     "context": "Floating",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:86",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:86, Modules/Setup/PagesStep.qml:220",
     "comment": "player look option"
   },
   {
@@ -3278,7 +3290,7 @@
   {
     "term": "Home",
     "context": "Home",
-    "reference": "Common/UiConfig.qml:917, Modules/HomePage.qml:136, Modules/Setup/InterfacePreview.qml:351",
+    "reference": "Common/UiConfig.qml:917, Modules/HomePage.qml:136, Modules/Setup/InterfacePreview.qml:353",
     "comment": "navigation destination"
   },
   {
@@ -3290,13 +3302,13 @@
   {
     "term": "Home is hidden",
     "context": "Home is hidden",
-    "reference": "Modules/Setup/InterfacePreview.qml:756",
+    "reference": "Modules/Setup/InterfacePreview.qml:758",
     "comment": "setup: the miniature of the app says its Home page is switched off"
   },
   {
     "term": "Home page shelves",
     "context": "Home page shelves",
-    "reference": "Modules/Setup/PagesStep.qml:263",
+    "reference": "Modules/Setup/PagesStep.qml:260",
     "comment": "setup: section of the switches for the shelves on Home"
   },
   {
@@ -3458,7 +3470,7 @@
   {
     "term": "Interface",
     "context": "Interface",
-    "reference": "Modules/Setup/SetupView.qml:32",
+    "reference": "Modules/Setup/SetupView.qml:33",
     "comment": "setup step: which pages and Home shelves show"
   },
   {
@@ -3758,7 +3770,7 @@
   {
     "term": "Libraries",
     "context": "Libraries",
-    "reference": "Common/UiConfig.qml:117, Modules/PinTargetSheet.qml:39, Modules/Settings/SettingsTabs.qml:14, Modules/Setup/SetupView.qml:32",
+    "reference": "Common/UiConfig.qml:117, Modules/PinTargetSheet.qml:39, Modules/Settings/SettingsTabs.qml:14, Modules/Setup/SetupView.qml:33",
     "comment": "the music libraries: page, settings tab, section"
   },
   {
@@ -3884,7 +3896,7 @@
   {
     "term": "Log in to %1 first.",
     "context": "Log in to %1 first.",
-    "reference": "Modules/ContinueCard.qml:41, Modules/Setup/PagesStep.qml:290",
+    "reference": "Modules/ContinueCard.qml:41",
     "comment": "why an online service's setting is disabled, %1 is the service"
   },
   {
@@ -3970,6 +3982,12 @@
     "context": "MIT License",
     "reference": "Modules/Settings/AboutSettings.qml:71",
     "comment": "about page license footer link"
+  },
+  {
+    "term": "Make it yours",
+    "context": "Make it yours",
+    "reference": "Modules/Setup/SetupView.qml:35",
+    "comment": "setup step title: which pages and Home shelves show and the player look"
   },
   {
     "term": "Makes the server address public on the profile.",
@@ -4250,7 +4268,7 @@
   {
     "term": "Next",
     "context": "Next",
-    "reference": "Common/UiConfig.qml:1352, Modules/Setup/SetupView.qml:225, Modules/ShelfHeader.qml:215",
+    "reference": "Common/UiConfig.qml:1352, Modules/Setup/SetupView.qml:252, Modules/ShelfHeader.qml:215",
     "comment": "home shelf arrow | setup button that opens the next step | transport button"
   },
   {
@@ -4448,7 +4466,7 @@
   {
     "term": "Normalize volume",
     "context": "Normalize volume",
-    "reference": "Modules/Settings/PlaybackSettings.qml:69, Modules/Setup/PlaybackStep.qml:21",
+    "reference": "Modules/Settings/PlaybackSettings.qml:69, Modules/Setup/PlaybackStep.qml:26",
     "comment": "playback setting: ReplayGain mode"
   },
   {
@@ -4664,7 +4682,7 @@
   {
     "term": "Off",
     "context": "Off",
-    "reference": "Modules/Settings/AboutSettings.qml:147, Modules/Settings/CoverColorRow.qml:10, Modules/Settings/PictureChoiceRow.qml:32, Modules/Settings/PlaybackSettings.qml:72, Modules/Setup/PlaybackStep.qml:23",
+    "reference": "Modules/Settings/AboutSettings.qml:147, Modules/Settings/CoverColorRow.qml:10, Modules/Settings/PictureChoiceRow.qml:32, Modules/Settings/PlaybackSettings.qml:72, Modules/Setup/PlaybackStep.qml:28",
     "comment": "option that turns something off"
   },
   {
@@ -4794,6 +4812,12 @@
     "comment": "appearance setting"
   },
   {
+    "term": "Open advanced settings",
+    "context": "Open advanced settings",
+    "reference": "Modules/Setup/WelcomePage.qml:251",
+    "comment": "setup welcome page button"
+  },
+  {
     "term": "Open folder",
     "context": "Open folder",
     "reference": "Modules/SaveActions.qml:72, Modules/Settings/DownloadsSettings.qml:223, Services/SaveService.qml:213",
@@ -4854,6 +4878,12 @@
     "comment": "setup note under Style while following the shell, next to the cover colors"
   },
   {
+    "term": "Output",
+    "context": "Output",
+    "reference": "Modules/Setup/PlaybackStep.qml:39",
+    "comment": "playback settings section label"
+  },
+  {
     "term": "Outputs",
     "context": "Outputs",
     "reference": "Modules/Settings/DevicesSettings.qml:33",
@@ -4886,7 +4916,7 @@
   {
     "term": "Pages",
     "context": "Pages",
-    "reference": "Modules/Settings/PagesSettings.qml:646, Modules/Settings/SettingsTabs.qml:46, Modules/Setup/PagesStep.qml:234",
+    "reference": "Modules/Settings/PagesSettings.qml:646, Modules/Settings/SettingsTabs.qml:46, Modules/Setup/PagesStep.qml:232, Modules/Setup/PagesStep.qml:324",
     "comment": "add entry section | settings sidebar tab label"
   },
   {
@@ -4922,7 +4952,7 @@
   {
     "term": "Pause when the output disconnects",
     "context": "Pause when the output disconnects",
-    "reference": "Modules/Settings/DevicesSettings.qml:124",
+    "reference": "Modules/Settings/DevicesSettings.qml:124, Modules/Setup/PlaybackStep.qml:43",
     "comment": "playback device setting"
   },
   {
@@ -5016,6 +5046,12 @@
     "comment": "play button, %1 is the album or playlist"
   },
   {
+    "term": "Play it your way",
+    "context": "Play it your way",
+    "reference": "Modules/Setup/SetupView.qml:35",
+    "comment": "setup step title: playback settings"
+  },
+  {
     "term": "Play next",
     "context": "Play next",
     "reference": "Common/UiConfig.qml:1467, Common/UiConfig.qml:1469, Modules/SelectionBar.qml:88",
@@ -5048,7 +5084,7 @@
   {
     "term": "Playback",
     "context": "Playback",
-    "reference": "Modules/Settings/SettingsTabs.qml:62, Modules/Settings/SurfaceEditor.qml:200, Modules/Setup/SetupView.qml:32",
+    "reference": "Modules/Settings/SettingsTabs.qml:62, Modules/Settings/SurfaceEditor.qml:200, Modules/Setup/SetupView.qml:33",
     "comment": "element picker group: transport and seek | settings sidebar tab label"
   },
   {
@@ -5084,13 +5120,13 @@
   {
     "term": "Player",
     "context": "Player",
-    "reference": "Modules/Settings/AboutSettings.qml:27, Modules/Settings/NowPlayingSettings.qml:32",
+    "reference": "Modules/Settings/AboutSettings.qml:27, Modules/Settings/NowPlayingSettings.qml:32, Modules/Setup/PagesStep.qml:215",
     "comment": "about page hero: the app's short name | now playing surface: the player at the bottom or side"
   },
   {
     "term": "Player look",
     "context": "Player look",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:84",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:84, Modules/Setup/PagesStep.qml:219",
     "comment": "now playing setting"
   },
   {
@@ -5240,7 +5276,7 @@
   {
     "term": "Preset",
     "context": "Preset",
-    "reference": "Modules/Settings/PaletteRows.qml:28, Modules/Settings/PaletteRows.qml:28, Modules/Settings/PaletteRows.qml:40, Modules/Settings/PaletteRows.qml:41, Modules/Settings/PlaybackSettings.qml:119, Modules/Settings/ThemeCards.qml:106, Modules/Setup/PlaybackStep.qml:56",
+    "reference": "Modules/Settings/PaletteRows.qml:28, Modules/Settings/PaletteRows.qml:28, Modules/Settings/PaletteRows.qml:40, Modules/Settings/PaletteRows.qml:41, Modules/Settings/PlaybackSettings.qml:119, Modules/Settings/ThemeCards.qml:106, Modules/Setup/PlaybackStep.qml:74",
     "comment": "appearance setting | color scheme option | equalizer setting"
   },
   {
@@ -6302,7 +6338,7 @@
   {
     "term": "Settings",
     "context": "Settings",
-    "reference": "Common/UiConfig.qml:983, Modules/MainWindow.qml:543, Modules/MainWindow.qml:725, Modules/SearchPage.qml:158, Modules/Settings/GeneralSettings.qml:310, Modules/Settings/SettingsView.qml:460, Modules/Settings/SettingsView.qml:542, Modules/Settings/SettingsView.qml:941, Modules/Setup/InterfacePreview.qml:290",
+    "reference": "Common/UiConfig.qml:983, Modules/MainWindow.qml:543, Modules/MainWindow.qml:725, Modules/SearchPage.qml:158, Modules/Settings/GeneralSettings.qml:310, Modules/Settings/SettingsView.qml:460, Modules/Settings/SettingsView.qml:542, Modules/Settings/SettingsView.qml:941, Modules/Setup/InterfacePreview.qml:292",
     "comment": "fixed keyboard shortcut | the settings window"
   },
   {
@@ -6394,12 +6430,6 @@
     "context": "Showing %1 of %2 matches",
     "reference": "Modules/Settings/OfflineItemPicker.qml:111, Modules/Settings/SaveRuleDialog.qml:209",
     "comment": "offline rule picker overflow"
-  },
-  {
-    "term": "Shown when the header has no search field",
-    "context": "Shown when the header has no search field",
-    "reference": "Modules/Setup/PagesStep.qml:107",
-    "comment": "why the Search navigation entry can't be hidden"
   },
   {
     "term": "Shown without a header field",
@@ -6758,7 +6788,7 @@
   {
     "term": "Start playing",
     "context": "Start playing",
-    "reference": "Modules/ContinueCard.qml:15, Modules/Setup/WelcomePage.qml:216, Modules/Shelf.qml:464",
+    "reference": "Modules/ContinueCard.qml:15, Modules/Setup/WelcomePage.qml:221, Modules/Shelf.qml:464",
     "comment": "setup welcome page button"
   },
   {
@@ -7244,7 +7274,7 @@
   {
     "term": "Title bars",
     "context": "Title bars",
-    "reference": "Modules/Settings/AppearanceSettings.qml:221",
+    "reference": "Modules/Settings/AppearanceSettings.qml:221, Modules/Setup/AppearanceStep.qml:95",
     "comment": "window title bars toggle label"
   },
   {
@@ -7298,7 +7328,7 @@
   {
     "term": "Track",
     "context": "Track",
-    "reference": "Common/Phrases.qml:50, Modules/DetailsDialog.qml:73, Modules/SearchPage.qml:210, Modules/Settings/PlaybackSettings.qml:72, Modules/Setup/PlaybackStep.qml:23",
+    "reference": "Common/Phrases.qml:50, Modules/DetailsDialog.qml:73, Modules/SearchPage.qml:210, Modules/Settings/PlaybackSettings.qml:72, Modules/Setup/PlaybackStep.qml:28",
     "comment": "details field: track and disc number | kind of item, in an accessible name | kind of the top search result | replaygain mode"
   },
   {
@@ -7346,7 +7376,7 @@
   {
     "term": "Transitions",
     "context": "Transitions",
-    "reference": "Modules/Settings/PlaybackSettings.qml:21, Modules/Setup/PlaybackStep.qml:81",
+    "reference": "Modules/Settings/PlaybackSettings.qml:21, Modules/Setup/PlaybackStep.qml:99",
     "comment": "playback settings section label"
   },
   {
@@ -7490,7 +7520,7 @@
   {
     "term": "Use the equalizer",
     "context": "Use the equalizer",
-    "reference": "Modules/Settings/PlaybackSettings.qml:106, Modules/Setup/PlaybackStep.qml:43",
+    "reference": "Modules/Settings/PlaybackSettings.qml:106, Modules/Setup/PlaybackStep.qml:61",
     "comment": "equalizer switch"
   },
   {
@@ -7514,7 +7544,7 @@
   {
     "term": "Uses ReplayGain tags.",
     "context": "Uses ReplayGain tags.",
-    "reference": "Modules/Settings/PlaybackSettings.qml:71, Modules/Setup/PlaybackStep.qml:22",
+    "reference": "Modules/Settings/PlaybackSettings.qml:71, Modules/Setup/PlaybackStep.qml:27",
     "comment": "playback setting description"
   },
   {
@@ -7562,7 +7592,7 @@
   {
     "term": "Volume",
     "context": "Volume",
-    "reference": "Common/UiConfig.qml:1362, Modules/MediaVolumeSlider.qml:14, Modules/NowPlayingElement.qml:544, Modules/NowPlayingElement.qml:582, Modules/Settings/DevicesSettings.qml:92, Modules/Settings/PlaybackSettings.qml:66, Modules/Setup/PlaybackStep.qml:17, Modules/VolumePanel.qml:61",
+    "reference": "Common/UiConfig.qml:1362, Modules/MediaVolumeSlider.qml:14, Modules/NowPlayingElement.qml:544, Modules/NowPlayingElement.qml:582, Modules/Settings/DevicesSettings.qml:92, Modules/Settings/PlaybackSettings.qml:66, Modules/Setup/PlaybackStep.qml:22, Modules/VolumePanel.qml:61",
     "comment": "audio volume: settings section, slider"
   },
   {
@@ -7598,7 +7628,7 @@
   {
     "term": "Welcome to Dux Music",
     "context": "Welcome to Dux Music",
-    "reference": "Modules/Setup/WelcomePage.qml:185",
+    "reference": "Modules/Setup/WelcomePage.qml:193",
     "comment": "setup welcome page heading"
   },
   {
@@ -7790,7 +7820,7 @@
   {
     "term": "s",
     "context": "s",
-    "reference": "Modules/LyricsView.qml:530, Modules/Settings/PlaybackSettings.qml:48, Modules/Setup/PlaybackStep.qml:100",
+    "reference": "Modules/LyricsView.qml:530, Modules/Settings/PlaybackSettings.qml:48, Modules/Setup/PlaybackStep.qml:118",
     "comment": "unit suffix for seconds"
   },
   {
