@@ -29,7 +29,7 @@ export QTRUNTIME
 LICENSES=$(BUILD_DIR)/THIRD_PARTY_LICENSES
 
 .PHONY: all build dev run run-builtin run-default run-setup headless headless-all headless-affected deps clean check test test-go test-qml test-race test-stress lint lint-go lint-qml lint-qml-format lint-settings-index fmt install uninstall quit \
-	dist update-common update-qtruntime i18n-extract settings-index help
+	dist flatpak update-common update-qtruntime i18n-extract settings-index help
 
 all: build
 
@@ -163,11 +163,26 @@ dist:
 		$(MAKE) install QTRUNTIME=0 DESTDIR="$(CURDIR)/stage-$${arch##*:}" PREFIX=/usr || exit 1; \
 		tar -C "stage-$${arch##*:}" -czf "dist/dmusic-$(VERSION)-$${arch##*:}.tar.gz" usr || exit 1; \
 	done
-	cd $(CORE_DIR) && go mod vendor
-	{ git ls-files --recurse-submodules; find $(CORE_DIR)/vendor -type f; } | \
-		tar -czf "dist/dux-music-$(VERSION).tar.gz" --transform "s,^,dux-music-$(VERSION)/,S" -T -
-	@rm -rf $(CORE_DIR)/vendor stage-*
+	scripts/source-tarball.sh "dist/dux-music-$(VERSION).tar.gz" "dux-music-$(VERSION)" "$(VERSION)" $(COMMIT)
+	@rm -rf stage-*
 	cd dist && sha256sum * > SHA256SUMS
+
+# Builds the Flatpak from the working tree, untracked files included, the way Flathub builds a release, and installs
+# it for this user. VERSION and COMMIT are read from core/Makefile, so they match what `make build` stamps.
+FLATPAK_DIR = build/flatpak
+FLATPAK_TARBALL = $(FLATPAK_DIR)/dux-music-local.tar.gz
+FLATPAK_MANIFEST = $(FLATPAK_DIR)/$(APP_ID).json
+CORE_VAR = $(MAKE) -s --no-print-directory -C $(CORE_DIR) --eval 'print-%: ; @echo $$($$*)'
+flatpak:
+	@if command -v flatpak-builder >/dev/null; then builder=flatpak-builder; \
+	elif flatpak info org.flatpak.Builder >/dev/null 2>&1; then builder="flatpak run org.flatpak.Builder"; \
+	else echo "flatpak-builder not found; install it with: flatpak install --user flathub org.flatpak.Builder"; exit 1; fi; \
+	mkdir -p $(FLATPAK_DIR) && \
+	scripts/source-tarball.sh --untracked $(FLATPAK_TARBALL) dux-music-local \
+		"$$($(CORE_VAR) print-VERSION)" "$$($(CORE_VAR) print-COMMIT)" && \
+	python3 distro/flatpak/local-manifest.py $(FLATPAK_TARBALL) $(FLATPAK_MANIFEST) && \
+	$$builder --user --install --install-deps-from=flathub --force-clean --state-dir=$(FLATPAK_DIR)/state \
+		$(FLATPAK_DIR)/build $(FLATPAK_MANIFEST)
 
 update-common:
 	git submodule update --remote --merge dux-qml-common
@@ -211,3 +226,4 @@ help:
 	@echo "  update-common       Bump the dux-qml-common submodule"
 	@echo "  update-qtruntime    Bump the dux-qt-runtime submodule"
 	@echo "  dist                Release tarballs and checksums in dist/; VERSION= required"
+	@echo "  flatpak             Build and install the Flatpak for this user"

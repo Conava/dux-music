@@ -16,3 +16,5 @@ core/build/
 # release artifacts from make dist
 /dist/
 /stage-*/
+# make flatpak: source tarball, generated manifest and build state
+/build/

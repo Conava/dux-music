@@ -22,6 +22,39 @@
 
   <content_rating type="oars-1.1" />
 
+  <provides>
+    <binary>dmusic</binary>
+  </provides>
+
+  <recommends>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </recommends>
+
+  <requires>
+    <display_length compare="ge">480</display_length>
+  </requires>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#6750a4</color>
+    <color type="primary" scheme_preference="dark">#4f378b</color>
+  </branding>
+
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/Conava/dux-music/master/docs/screenshots/home.png</image>
+      <caption>Home with recently added albums and favorites</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/Conava/dux-music/master/docs/screenshots/now-playing.png</image>
+      <caption>Now playing</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/Conava/dux-music/master/docs/screenshots/playlist.png</image>
+      <caption>A playlist</caption>
+    </screenshot>
+  </screenshots>
+
   <releases>
     <release version="0.1.0-beta1" date="2026-12-22" type="development" />
     <release version="0.0.1-alpha" date="2026-10-25" type="development" />

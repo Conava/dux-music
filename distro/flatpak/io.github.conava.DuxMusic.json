@@ -1,0 +1,451 @@
+{
+  "id": "io.github.conava.DuxMusic",
+  "runtime": "org.kde.Platform",
+  "runtime-version": "6.11",
+  "sdk": "org.kde.Sdk",
+  "sdk-extensions": [
+    "org.freedesktop.Sdk.Extension.golang"
+  ],
+  "command": "dmusic",
+  "rename-icon": "dev.duxlabs.music",
+  "finish-args": [
+    "--share=network",
+    "--share=ipc",
+    "--socket=wayland",
+    "--socket=fallback-x11",
+    "--device=dri",
+    "--socket=pulseaudio",
+    "--filesystem=xdg-music",
+    "--filesystem=xdg-download",
+    "--filesystem=xdg-run/pipewire-0:ro",
+    "--filesystem=xdg-config/dms:ro",
+    "--filesystem=xdg-cache/dms:ro",
+    "--filesystem=xdg-cache/DankMaterialShell:ro",
+    "--filesystem=~/.local/state/DankMaterialShell:ro",
+    "--filesystem=xdg-run/discord-ipc-0:ro",
+    "--filesystem=xdg-run/app/com.discordapp.Discord:ro",
+    "--own-name=org.mpris.MediaPlayer2.dmusic",
+    "--talk-name=org.freedesktop.secrets",
+    "--talk-name=org.kde.StatusNotifierWatcher",
+    "--talk-name=org.freedesktop.FileManager1",
+    "--system-talk-name=org.freedesktop.NetworkManager"
+  ],
+  "x-finish-args-reasons": {
+    "--share=network": "Streams from Subsonic, Jellyfin and YouTube Music, and fetches lyrics and cover art.",
+    "--share=ipc": "Shared memory for the X11 fallback.",
+    "--socket=wayland": "The window.",
+    "--socket=fallback-x11": "The window on X11 sessions.",
+    "--device=dri": "Qt Quick renders with the GPU.",
+    "--socket=pulseaudio": "Audio output.",
+    "--filesystem=xdg-music": "The default library folder. Read-write because tag edits and saved tracks are written to the library.",
+    "--filesystem=xdg-download": "The default folder for saved tracks. Other folders come through the file chooser portal.",
+    "--filesystem=xdg-run/pipewire-0:ro": "The equalizer and several outputs at once run their own PipeWire client (pipewire -c), which connects to the PipeWire server.",
+    "--filesystem=xdg-config/dms:ro": "Follows the colors and style settings of Dux Shell, read only.",
+    "--filesystem=xdg-cache/dms:ro": "Follows the colors of Dux Shell, read only.",
+    "--filesystem=xdg-cache/DankMaterialShell:ro": "Follows the colors of Dux Shell under its former name, read only.",
+    "--filesystem=~/.local/state/DankMaterialShell:ro": "Follows the style settings of Dux Shell, read only. Flatpak has no xdg-state prefix.",
+    "--filesystem=xdg-run/discord-ipc-0:ro": "Discord Rich Presence with a natively installed Discord.",
+    "--filesystem=xdg-run/app/com.discordapp.Discord:ro": "Discord Rich Presence with the Discord Flatpak.",
+    "--own-name=org.mpris.MediaPlayer2.dmusic": "MPRIS media controls.",
+    "--talk-name=org.freedesktop.secrets": "Server passwords and YouTube Music cookies are kept in the keyring.",
+    "--talk-name=org.kde.StatusNotifierWatcher": "The tray icon.",
+    "--talk-name=org.freedesktop.FileManager1": "Show in folder selects the track's file in the file manager.",
+    "--system-talk-name=org.freedesktop.NetworkManager": "Reconnects server libraries when the network comes back."
+  },
+  "cleanup": [
+    "/include",
+    "/lib/pkgconfig",
+    "*.a",
+    "*.la",
+    "/share/man"
+  ],
+  "modules": [
+    {
+      "name": "cli11",
+      "buildsystem": "cmake-ninja",
+      "config-opts": [
+        "-DCLI11_BUILD_TESTS=OFF",
+        "-DCLI11_BUILD_EXAMPLES=OFF",
+        "-DCLI11_BUILD_DOCS=OFF"
+      ],
+      "cleanup": [
+        "*"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://github.com/CLIUtils/CLI11/archive/refs/tags/v2.7.2.tar.gz",
+          "sha256": "46eef3101da70852ec7af026e09d485ccee81813331c8c6052d39344443b83da",
+          "x-checker-data": {
+            "type": "json",
+            "url": "https://api.github.com/repos/CLIUtils/CLI11/releases/latest",
+            "version-query": ".tag_name | sub(\"^v\"; \"\")",
+            "url-query": "\"https://github.com/CLIUtils/CLI11/archive/refs/tags/v\" + $version + \".tar.gz\""
+          }
+        }
+      ]
+    },
+    {
+      "name": "dux-qt-runtime",
+      "buildsystem": "cmake-ninja",
+      "subdir": "dux-qt-runtime",
+      "config-opts": [
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DCMAKE_INSTALL_LIBDIR=lib",
+        "-DDISTRIBUTOR=Flathub (io.github.conava.DuxMusic)",
+        "-C/run/build/dux-qt-runtime/dux-qt-runtime-revision.cmake",
+        "-DCRASH_HANDLER=OFF",
+        "-DDUX_QT_BASE_COMPAT=OFF",
+        "-DSERVICE_PAM=OFF",
+        "-DSERVICE_POLKIT=OFF",
+        "-DSERVICE_GREETD=OFF",
+        "-DSERVICE_PIPEWIRE=OFF",
+        "-DSERVICE_MPRIS=OFF",
+        "-DSERVICE_NOTIFICATIONS=OFF",
+        "-DSERVICE_STATUS_NOTIFIER=OFF",
+        "-DSERVICE_UPOWER=OFF",
+        "-DBLUETOOTH=OFF",
+        "-DNETWORK=OFF",
+        "-DSCREENCOPY=OFF",
+        "-DHYPRLAND=OFF",
+        "-DI3=OFF"
+      ],
+      "cleanup": [
+        "/include",
+        "/lib/pkgconfig",
+        "/lib/libdux-qt-runtime.so",
+        "/share/dux-qt-runtime"
+      ],
+      "license-files": [
+        "dux-qt-runtime/LICENSE",
+        "dux-qt-runtime/LICENSE-GPL"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://github.com/Conava/dux-music/releases/download/v0.1.0-beta1/dux-music-0.1.0-beta1.tar.gz",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "x-checker-data": {
+            "type": "json",
+            "url": "https://api.github.com/repos/Conava/dux-music/releases",
+            "version-query": ".[0].tag_name | sub(\"^v\"; \"\")",
+            "url-query": ".[0].assets[] | select(.name == \"dux-music-\" + $version + \".tar.gz\") | .browser_download_url",
+            "timestamp-query": ".[0].published_at"
+          }
+        }
+      ]
+    },
+    {
+      "name": "libass",
+      "config-opts": [
+        "--disable-static",
+        "--enable-asm",
+        "--enable-harfbuzz",
+        "--enable-fontconfig"
+      ],
+      "cleanup": [
+        "/include",
+        "/lib/pkgconfig"
+      ],
+      "license-files": [
+        "COPYING"
+      ],
+      "sources": [
+        {
+          "type": "git",
+          "url": "https://github.com/libass/libass.git",
+          "tag": "0.17.5",
+          "commit": "4a05d8127f525943ebf45fdc6497c9e665947f0d",
+          "x-checker-data": {
+            "type": "git",
+            "tag-pattern": "^([\\d.]+)$"
+          }
+        }
+      ]
+    },
+    {
+      "name": "libplacebo",
+      "buildsystem": "meson",
+      "config-opts": [
+        "-Dvulkan=disabled",
+        "-Dopengl=disabled",
+        "-Dd3d11=disabled",
+        "-Dglslang=disabled",
+        "-Dshaderc=disabled",
+        "-Dlcms=disabled",
+        "-Ddovi=disabled",
+        "-Dlibdovi=disabled",
+        "-Ddemos=false"
+      ],
+      "cleanup": [
+        "/include",
+        "/lib/pkgconfig"
+      ],
+      "license-files": [
+        "LICENSE"
+      ],
+      "sources": [
+        {
+          "type": "git",
+          "url": "https://code.videolan.org/videolan/libplacebo.git",
+          "tag": "v7.387.0",
+          "commit": "275f7dea27924cdd34ab2e6c20e448b6bc4fab65",
+          "x-checker-data": {
+            "type": "json",
+            "url": "https://code.videolan.org/api/v4/projects/videolan%2Flibplacebo/repository/tags",
+            "tag-query": ".[0].name",
+            "version-query": "$tag | sub(\"^v\"; \"\")",
+            "timestamp-query": ".[0].commit.created_at"
+          }
+        }
+      ]
+    },
+    {
+      "name": "mpv",
+      "buildsystem": "meson",
+      "config-opts": [
+        "-Dwerror=false",
+        "-Dcplayer=true",
+        "-Dlibmpv=false",
+        "-Dbuild-date=false",
+        "-Dmanpage-build=disabled",
+        "-Dhtml-build=disabled",
+        "-Dpdf-build=disabled",
+        "-Dalsa=enabled",
+        "-Dpipewire=enabled",
+        "-Dpulse=enabled",
+        "-Djack=disabled",
+        "-Dopenal=disabled",
+        "-Doss-audio=disabled",
+        "-Dsndio=disabled",
+        "-Dcdda=disabled",
+        "-Dcplugins=disabled",
+        "-Ddvbin=disabled",
+        "-Ddvda=disabled",
+        "-Ddvdnav=disabled",
+        "-Dlibbluray=disabled",
+        "-Dlibarchive=disabled",
+        "-Dlibavdevice=disabled",
+        "-Djavascript=disabled",
+        "-Dlua=disabled",
+        "-Djpeg=disabled",
+        "-Dlcms2=disabled",
+        "-Drubberband=disabled",
+        "-Duchardet=disabled",
+        "-Dvapoursynth=disabled",
+        "-Dzimg=disabled",
+        "-Dsubrandr=disabled",
+        "-Dx11-clipboard=disabled",
+        "-Dcaca=disabled",
+        "-Dsixel=disabled",
+        "-Ddmabuf-wayland=disabled",
+        "-Ddrm=disabled",
+        "-Degl=disabled",
+        "-Dgbm=disabled",
+        "-Dgl=disabled",
+        "-Dplain-gl=disabled",
+        "-Dshaderc=disabled",
+        "-Dspirv-cross=disabled",
+        "-Dvaapi=disabled",
+        "-Dvdpau=disabled",
+        "-Dvulkan=disabled",
+        "-Dwayland=disabled",
+        "-Dx11=disabled",
+        "-Dxv=disabled",
+        "-Dcuda-hwaccel=disabled",
+        "-Dcuda-interop=disabled"
+      ],
+      "cleanup": [
+        "/etc/mpv",
+        "/share/applications",
+        "/share/bash-completion",
+        "/share/doc",
+        "/share/fish",
+        "/share/icons",
+        "/share/metainfo",
+        "/share/zsh"
+      ],
+      "license-files": [
+        "Copyright",
+        "LICENSE.GPL",
+        "LICENSE.LGPL"
+      ],
+      "sources": [
+        {
+          "type": "git",
+          "url": "https://github.com/mpv-player/mpv.git",
+          "tag": "v0.42.0",
+          "commit": "b0841e8c4d156b8403dc1876c4cbd9011eb583f3",
+          "x-checker-data": {
+            "type": "git",
+            "tag-pattern": "^v([\\d.]+)$"
+          }
+        }
+      ]
+    },
+    {
+      "name": "yt-dlp",
+      "no-autogen": true,
+      "no-make-install": true,
+      "make-args": [
+        "yt-dlp",
+        "PYTHON=/usr/bin/python3"
+      ],
+      "post-install": [
+        "install -Dm755 yt-dlp /app/bin/yt-dlp"
+      ],
+      "license-files": [
+        "LICENSE"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.tar.gz",
+          "sha256": "8376e3b29d340851a8e17fe1d061dc78c9e9ff137f0e3bc21581105039acec25",
+          "x-checker-data": {
+            "is-important": true,
+            "type": "json",
+            "url": "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest",
+            "version-query": ".tag_name",
+            "url-query": ".assets[] | select(.name == \"yt-dlp.tar.gz\") | .browser_download_url"
+          }
+        }
+      ],
+      "modules": [
+        {
+          "name": "yt-dlp-ejs",
+          "buildsystem": "simple",
+          "build-commands": [
+            "pip3 install --no-index --no-deps --prefix=/app yt_dlp_ejs-*.whl"
+          ],
+          "sources": [
+            {
+              "type": "file",
+              "url": "https://files.pythonhosted.org/packages/96/5b/283da7401a1450e3da44781dc95c6877ffb66769094e4cccf2a3f5443a66/yt_dlp_ejs-0.9.0-py3-none-any.whl",
+              "sha256": "26645e3c6ef8cf9fe1ecd99fbbc56c4e2571ee00d0e405bf042b8ceeed55659b",
+              "x-checker-data": {
+                "is-important": true,
+                "type": "pypi",
+                "name": "yt-dlp-ejs",
+                "packagetype": "bdist_wheel"
+              }
+            }
+          ]
+        },
+        {
+          "name": "deno",
+          "buildsystem": "simple",
+          "build-commands": [
+            "unzip -o deno.zip",
+            "install -Dm755 deno /app/bin/deno"
+          ],
+          "license-files": [
+            "LICENSE.md"
+          ],
+          "sources": [
+            {
+              "type": "file",
+              "only-arches": [
+                "x86_64"
+              ],
+              "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-unknown-linux-gnu.zip",
+              "sha256": "96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909",
+              "dest-filename": "deno.zip",
+              "x-checker-data": {
+                "type": "json",
+                "url": "https://api.github.com/repos/denoland/deno/releases/latest",
+                "version-query": ".tag_name | sub(\"^v\"; \"\")",
+                "url-query": ".assets[] | select(.name == \"deno-x86_64-unknown-linux-gnu.zip\") | .browser_download_url"
+              }
+            },
+            {
+              "type": "file",
+              "only-arches": [
+                "aarch64"
+              ],
+              "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-unknown-linux-gnu.zip",
+              "sha256": "038787cef2029b4c8260abfea17bbfd7b7af2d62e023d4d629d0006848c36df1",
+              "dest-filename": "deno.zip",
+              "x-checker-data": {
+                "type": "json",
+                "url": "https://api.github.com/repos/denoland/deno/releases/latest",
+                "version-query": ".tag_name | sub(\"^v\"; \"\")",
+                "url-query": ".assets[] | select(.name == \"deno-aarch64-unknown-linux-gnu.zip\") | .browser_download_url"
+              }
+            },
+            {
+              "type": "file",
+              "url": "https://raw.githubusercontent.com/denoland/deno/v2.9.9/LICENSE.md",
+              "sha256": "f62497fffecc0852960c8d3e6934b9db86d16396e9b604072e923892cae3a588"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "pipewire",
+      "buildsystem": "simple",
+      "x-note": "Pinned to the runtime's libpipewire (pkg-config --modversion libpipewire-0.3 in the Sdk). The runtime leaves out the pipewire daemon binary, the filter-chain module and the filter-graph plugins, which the equalizer and several outputs need. Everything else comes from the runtime, so a wrapper adds only these directories to the search paths.",
+      "build-commands": [
+        "meson setup _build --prefix=/app --libdir=lib --buildtype=release -Dsession-managers='[]' -Dexamples=disabled -Dtests=disabled -Ddocs=disabled -Dman=disabled -Dgstreamer=disabled -Dgstreamer-device-provider=disabled -Dsystemd=disabled -Dlogind=disabled -Dsystemd-user-service=disabled -Dselinux=disabled -Dpipewire-alsa=disabled -Dpipewire-jack=disabled -Dpipewire-v4l2=disabled -Dalsa=disabled -Dbluez5=disabled -Djack=disabled -Dv4l2=disabled -Dlibcamera=disabled -Dvideoconvert=disabled -Dvideotestsrc=disabled -Daudiotestsrc=disabled -Dpw-cat=disabled -Dudev=disabled -Dsdl2=disabled -Dsndfile=disabled -Dlibmysofa=disabled -Dlibpulse=disabled -Droc=disabled -Davahi=disabled -Decho-cancel-webrtc=disabled -Dlibusb=disabled -Draop=disabled -Dlv2=disabled -Dx11=disabled -Dx11-xfixes=disabled -Dlibcanberra=disabled -Davb=disabled -Dflatpak=disabled -Dreadline=disabled -Dgsettings=disabled -Dgsettings-pulse-schema=disabled -Dcompress-offload=disabled -Dopus=disabled -Dlibffado=disabled -Dsnap=disabled -Debur128=disabled -Drlimits-install=false",
+        "meson compile -C _build",
+        "DESTDIR=\"$PWD/_stage\" meson install -C _build --no-rebuild",
+        "install -Dm755 _stage/app/bin/pipewire /app/libexec/pipewire",
+        "install -Dm755 -t /app/lib/pipewire-0.3 _stage/app/lib/pipewire-0.3/libpipewire-module-filter-chain.so",
+        "install -Dm755 -t /app/lib/spa-0.2/filter-graph _stage/app/lib/spa-0.2/filter-graph/libspa-filter-graph.so _stage/app/lib/spa-0.2/filter-graph/libspa-filter-graph-plugin-builtin.so",
+        "printf '#!/bin/sh\\nPIPEWIRE_MODULE_DIR=%s:/app/lib/pipewire-0.3 SPA_PLUGIN_DIR=%s:/app/lib/spa-0.2 exec /app/libexec/pipewire \"$@\"\\n' \"$(pkg-config --variable=moduledir libpipewire-0.3)\" \"$(pkg-config --variable=plugindir libspa-0.2)\" > pipewire.sh",
+        "install -Dm755 pipewire.sh /app/bin/pipewire"
+      ],
+      "license-files": [
+        "COPYING",
+        "LICENSE"
+      ],
+      "sources": [
+        {
+          "type": "git",
+          "url": "https://gitlab.freedesktop.org/pipewire/pipewire.git",
+          "tag": "1.4.9",
+          "commit": "fd60e04525f3a04d90bf50085222e0cc9139b4a4"
+        }
+      ]
+    },
+    {
+      "name": "dux-music",
+      "buildsystem": "simple",
+      "build-options": {
+        "append-path": "/usr/lib/sdk/golang/bin",
+        "no-debuginfo": true,
+        "env": {
+          "CGO_ENABLED": "0",
+          "GOFLAGS": "-mod=vendor -trimpath -buildmode=pie",
+          "GOTOOLCHAIN": "local",
+          "GOPROXY": "off",
+          "GOCACHE": "/run/build/dux-music/.cache/go-build",
+          "GOPATH": "/run/build/dux-music/.cache/go"
+        }
+      },
+      "build-commands": [
+        "make build QTRUNTIME=0",
+        "make install QTRUNTIME=0 PREFIX=/app"
+      ],
+      "license-files": [
+        "LICENSE"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://github.com/Conava/dux-music/releases/download/v0.1.0-beta1/dux-music-0.1.0-beta1.tar.gz",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "x-checker-data": {
+            "is-main-source": true,
+            "type": "json",
+            "url": "https://api.github.com/repos/Conava/dux-music/releases",
+            "version-query": ".[0].tag_name | sub(\"^v\"; \"\")",
+            "url-query": ".[0].assets[] | select(.name == \"dux-music-\" + $version + \".tar.gz\") | .browser_download_url",
+            "timestamp-query": ".[0].published_at"
+          }
+        }
+      ]
+    }
+  ]
+}
