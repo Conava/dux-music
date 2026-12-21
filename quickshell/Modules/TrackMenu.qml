@@ -212,12 +212,12 @@ Item {
             entry.inert = tracks.length !== 1;
             return entry;
         case "rate":
-            if (!rates)
+            if (!rates && !preview)
                 return null;
             entry.inert = tracks.length !== 1;
             return entry;
         case "showInFolder":
-            if (!inFolder)
+            if (!inFolder && !preview)
                 return null;
             entry.inert = tracks.length !== 1;
             return entry;
@@ -235,7 +235,7 @@ Item {
                 "description": keepState.kept > 0 ? "" : heldText()
             });
         case "hide":
-            return tracks.length > 0 && tracks.every(t => OnlineCatalogService.hideable(t)) ? entry : null;
+            return preview || tracks.length > 0 && tracks.every(t => OnlineCatalogService.hideable(t)) ? entry : null;
         case "removeFromPlaylist":
             if (playlistId === "" && !preview)
                 return null;
