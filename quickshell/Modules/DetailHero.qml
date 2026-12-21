@@ -9,6 +9,11 @@ Item {
 
     property string eyebrow: ""
     property string title: ""
+    // the page's data is on its way: until the title is known the text column is a stand-in for it
+    property bool waiting: false
+    readonly property bool pending: waiting && title === ""
+    // the stand-in's width as a share of the text column's
+    readonly property real standInShare: 0.5
     // the art; it fills a square of coverSize
     property alias cover: coverBox.data
     default property alias details: detailColumn.data
@@ -42,6 +47,17 @@ Item {
         // centered on the cover while it fits; a taller column grows downwards, never past the page's top
         y: root.stacked ? coverBox.height + root.spacing : Math.max(0, (coverBox.height - height) / 2)
         spacing: Theme.spacingS
+        // the text comes in once the title is known
+        opacity: root.pending ? 0 : 1
+
+        Behavior on opacity {
+            enabled: Theme.animationsEnabled
+            NumberAnimation {
+                duration: Theme.expressiveDurations.expressiveEffects
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Theme.expressiveCurves.expressiveEffects
+            }
+        }
 
         StyledText {
             width: parent.width
@@ -53,6 +69,7 @@ Item {
         }
 
         StyledText {
+            id: titleText
             width: parent.width
             text: root.title
             font.pixelSize: Theme.fontSizeDisplay
@@ -60,6 +77,31 @@ Item {
             color: Theme.surfaceText
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignLeft
+        }
+    }
+
+    // stands where the title will, at its height, and leaves as the text comes in
+    Item {
+        x: detailColumn.x
+        y: detailColumn.y + titleText.y
+        width: detailColumn.width
+        height: titleText.height
+        opacity: root.pending ? 1 : 0
+        visible: opacity > 0
+
+        Behavior on opacity {
+            enabled: Theme.animationsEnabled
+            NumberAnimation {
+                duration: Theme.expressiveDurations.expressiveEffects
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Theme.expressiveCurves.expressiveEffects
+            }
+        }
+
+        SkeletonBlock {
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width * root.standInShare
+            height: Theme.fontSizeDisplay
         }
     }
 }

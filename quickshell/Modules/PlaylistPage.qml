@@ -293,7 +293,7 @@ Item {
         anchors.fill: parent
         view: trackList.view
         sideBySide: root.sideBySide
-        heroShown: root.shown !== null
+        heroShown: root.shown !== null || root.loading
         tint: root.tintItem ? PlayerService.coverColor(root.tintItem) : ""
 
         pageTop: PageHeader {
@@ -314,8 +314,9 @@ Item {
         }
 
         hero: DetailHero {
-            eyebrow: root.server ? I18n.tr("Playlist on %1", "playlist kind label for a server playlist, %1 is the library").arg(root.serverName) : I18n.tr("Local playlist", "playlist kind label")
+            eyebrow: !root.shown ? "" : root.server ? I18n.tr("Playlist on %1", "playlist kind label for a server playlist, %1 is the library").arg(root.serverName) : I18n.tr("Local playlist", "playlist kind label")
             title: root.shown?.name ?? ""
+            waiting: root.loading
             cover: PlaylistCover {
                 anchors.fill: parent
                 radius: Theme.cornerRadiusXL

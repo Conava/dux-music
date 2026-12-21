@@ -454,6 +454,7 @@ Item {
         hero: DetailHero {
             eyebrow: I18n.tr("Artist", "track list column")
             title: root.shown?.name ?? ""
+            waiting: root.waiting
             cover: AlbumArt {
                 anchors.fill: parent
                 radius: Theme.fullRadius(width, height)
@@ -476,7 +477,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: text !== ""
                     // a live artist's counts would only be what was loaded
-                    text: root.liveOnly ? Phrases.subscribers(root.artist?.subscribers ?? 0) : Phrases.join(Phrases.albums(root.albums.length), Phrases.tracks(root.trackCount))
+                    text: root.liveOnly ? Phrases.subscribers(root.artist?.subscribers ?? 0) : Phrases.joinAll([Phrases.albums(root.albums.length), root.trackCount > 0 ? Phrases.tracks(root.trackCount) : ""])
                     font.pixelSize: Theme.fontSizeMedium
                     color: Theme.surfaceVariantText
                 }

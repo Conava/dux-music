@@ -99,6 +99,7 @@ Item {
         hero: DetailHero {
             eyebrow: I18n.tr("Album", "an album: page label, list column, ReplayGain mode")
             title: root.shown?.title ?? ""
+            waiting: root.loading
             cover: AlbumArt {
                 anchors.fill: parent
                 radius: Theme.cornerRadiusXL
@@ -131,7 +132,7 @@ Item {
                     width: Math.min(implicitWidth, facts.width - (factsBadge.visible ? factsBadge.width + facts.spacing : 0))
                     elide: Text.ElideRight
                     wrapMode: Text.NoWrap
-                    text: Phrases.joinAll([root.shown?.year || "", root.album?.genre ?? "", root.loading ? "" : Phrases.tracks(root.tracks.length), Format.duration(root.album?.duration ?? 0)])
+                    text: Phrases.joinAll([root.shown?.year || "", root.album?.genre ?? "", root.loading ? "" : Phrases.tracks(root.tracks.length), (root.album?.duration ?? 0) > 0 ? Format.duration(root.album.duration) : ""])
                     font.pixelSize: Theme.fontSizeMedium
                     color: Theme.surfaceVariantText
                 }

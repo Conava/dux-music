@@ -805,10 +805,9 @@ DFloatingWindow {
                             property string transientId: ""
                             // the transient pages that take the route's id
                             readonly property var idPages: ["AlbumPage.qml", "ArtistPage.qml", "PlaylistPage.qml", "ArtistSongsPage.qml", "ArtistReleasesPage.qml", "ServiceShelfPage.qml", "ExplorePage.qml"]
-                            // the loader for the route, the one showing, the one fading out under it and the one entering
+                            // the loader for the route, the one showing and the one entering
                             property Loader wanted: null
                             property Loader shown: null
-                            property Loader leaving: null
                             property Loader entering: null
                             property string enteredRoute: ""
                             // how many page enter animations ran, for the headless checks
@@ -957,7 +956,7 @@ DFloatingWindow {
 
                             // drops the least recently shown kept pages beyond keptMax, never one in use
                             function evict() {
-                                const busy = [wanted, shown, leaving];
+                                const busy = [wanted, shown];
                                 let order = keptOrder;
                                 while (order.length > keptMax) {
                                     const route = order.find(r => busy.indexOf(kept[r]) < 0);
@@ -981,7 +980,6 @@ DFloatingWindow {
                                 shown = loader;
                                 const animate = !first && Theme.animationsEnabled;
                                 if (previous && previous !== loader) {
-                                    pageExit.stop();
                                     if (previous === pageLoader) {
                                         transientSource = "";
                                         transientId = "";
@@ -991,8 +989,8 @@ DFloatingWindow {
                                             pageEnter.stop();
                                             previous.scale = 1;
                                         }
-                                        leaving = previous;
-                                        pageExit.start();
+                                        // the old page goes in the frame the new one starts, so their texts never share a frame
+                                        previous.opacity = 1;
                                     }
                                 }
                                 if (!animate)
@@ -1015,7 +1013,7 @@ DFloatingWindow {
                                     required property string route
                                     // PageScroll finds a kept page and its route by it
                                     objectName: "kept:" + route
-                                    visible: contentPane.shown === keptLoader || contentPane.leaving === keptLoader
+                                    visible: contentPane.shown === keptLoader
                                     enabled: contentPane.shown === keptLoader
                                     anchors.left: parent?.left
                                     anchors.top: parent?.top
@@ -1048,43 +1046,37 @@ DFloatingWindow {
                                 onStatusChanged: contentPane.settle()
                             }
 
-                            ParallelAnimation {
+                            SequentialAnimation {
                                 id: pageEnter
-                                NumberAnimation {
+                                PropertyAction {
                                     target: contentPane.entering
                                     property: "opacity"
-                                    from: 0
-                                    to: 1
-                                    duration: Theme.expressiveDurations.normal
-                                    easing.type: Easing.BezierSpline
-                                    easing.bezierCurve: Theme.expressiveCurves.emphasizedDecel
+                                    value: 0
                                 }
-                                NumberAnimation {
+                                PropertyAction {
                                     target: contentPane.entering
                                     property: "scale"
-                                    from: contentPane.enterScale
-                                    to: 1
-                                    duration: Theme.expressiveDurations.normal
-                                    easing.type: Easing.BezierSpline
-                                    easing.bezierCurve: Theme.expressiveCurves.emphasizedDecel
+                                    value: contentPane.enterScale
                                 }
-                            }
-
-                            NumberAnimation {
-                                id: pageExit
-                                target: contentPane.leaving
-                                property: "opacity"
-                                from: 1
-                                to: 0
-                                duration: Theme.expressiveDurations.expressiveEffects
-                                easing.type: Easing.BezierSpline
-                                easing.bezierCurve: Theme.expressiveCurves.expressiveEffects
-                                // the hidden page starts over at full opacity
-                                onStopped: {
-                                    if (!contentPane.leaving)
-                                        return;
-                                    contentPane.leaving.opacity = 1;
-                                    contentPane.leaving = null;
+                                ParallelAnimation {
+                                    NumberAnimation {
+                                        target: contentPane.entering
+                                        property: "opacity"
+                                        from: 0
+                                        to: 1
+                                        duration: Theme.expressiveDurations.normal
+                                        easing.type: Easing.BezierSpline
+                                        easing.bezierCurve: Theme.expressiveCurves.emphasizedDecel
+                                    }
+                                    NumberAnimation {
+                                        target: contentPane.entering
+                                        property: "scale"
+                                        from: contentPane.enterScale
+                                        to: 1
+                                        duration: Theme.expressiveDurations.normal
+                                        easing.type: Easing.BezierSpline
+                                        easing.bezierCurve: Theme.expressiveCurves.emphasizedDecel
+                                    }
                                 }
                             }
                         }

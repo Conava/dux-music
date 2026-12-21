@@ -3,6 +3,8 @@
 # one enter animation runs.
 # Albums, artists and playlists of the server library (SERVER=1, which delays every answer) and of YouTube Music
 # (YTM=1, whose fake holds the clicked item's browse), then the library page's Artists, Playlists and Albums buttons.
+# No frame after the click reads two pages' titles together, and a page opened without what the click knew (an id
+# only) shows no general word ("Album", "Playlist", "Artist") or a made-up "0:00" before its own text comes.
 # A page reached the same way again, with its data cached, opens as fast. FIRST_MAX (400 ms) is the longest the first
 # frame may take after the route changes.
 failed=0
@@ -42,7 +44,8 @@ probed() {
         fail "$name: the route never changed"
         return
     fi
-    sleep 1
+    sleep 1.8
+    ask clickProbeFrames >"$W/out/frames-${name// /_}.json"
     after=$(ask enterCount)
     python3 -I - "$name" "$route" "$title" "$FIRST_MAX" "$reply" "${FORBID:-}" "$((after - before))" <<'P' >>"$W/out/facts.txt" || failed=1
 import json, sys
@@ -67,6 +70,55 @@ if r["ms"] > int(limit):
     sys.exit(1)
 print(f"ok   {name}: '{title}' drawn {r['ms']} ms after the route changed")
 P
+    python3 -I - "$name" "$W/out/frames-${name// /_}.json" <<'P' >>"$W/out/facts.txt" || failed=1
+import json, sys
+name, path = sys.argv[1:]
+# titles are drawn at 28 px (a list page's) or more; any drawn above 2% of full counts
+TITLE_SIZE, READABLE = 28, 0.02
+for f in json.load(open(path)):
+    titles = {t["text"] for t in f["texts"] if t["size"] >= TITLE_SIZE and t["opacity"] > READABLE}
+    if len(titles) > 1:
+        print(f"FAIL {name}: the frame at {f['ms']} ms reads {sorted(titles)} together")
+        sys.exit(1)
+print(f"ok   {name}: no frame reads two titles together")
+P
+}
+
+# unseeded NAME PAGE ID: opens a page by its id alone, the library holding back its answer; no frame may draw the
+# page's kind as a word ("Album", "Playlist on ...") or a duration before the title is known
+unseeded() {
+    local name=$1 page=$2 id=$3 reply
+    echo "${id#*:}" >"$W/ytm/hold"
+    ui clickProbeStart
+    ui open "$page" "$id"
+    for _ in $(seq 1 50); do
+        reply=$(ask clickProbeResult)
+        [ -n "$reply" ] && break
+        sleep 0.1
+    done
+    sleep 1.8
+    ask clickProbeFrames >"$W/out/frames-${name// /_}.json"
+    shot "instant-$name"
+    rm -f "$W/ytm/hold"
+    python3 -I - "$name" "$W/out/frames-${name// /_}.json" <<'P' >>"$W/out/facts.txt" || failed=1
+import json, re, sys
+name, path = sys.argv[1:]
+READABLE = 0.25
+general = re.compile(r"^(Album|Artist|Playlist on .*|Local playlist|0:00)$")
+frames = json.load(open(path))
+for f in frames:
+    for t in f["texts"]:
+        if t["opacity"] > READABLE and general.match(t["text"]):
+            print(f"FAIL {name}: the frame at {f['ms']} ms draws '{t['text']}' before the page knows its title")
+            sys.exit(1)
+if not frames:
+    print(f"FAIL {name}: no frame came")
+    sys.exit(1)
+print(f"ok   {name}: no general word drawn before the title ({len(frames)} frames)")
+P
+    settle 1.5
+    ui back
+    settle 1.5
 }
 
 # tile_click NAME KIND ROUTEPAGE [TITLE]: clicks the first tile of KIND (or the one titled TITLE) on the page shown
@@ -150,6 +202,12 @@ if [ -n "${YTM:-}" ]; then
     ui open library "$lib"
     wait_until "the library page" 10 ask_is "library/$lib" route
     settle 1.5
+    for kind in playlist album; do
+        shown() { [ -n "$(ask tilePoint "$kind" "")" ]; }
+        wait_until "a $kind tile on the library page" 30 shown
+        read -r _ _ id _ < <(ask tilePoint "$kind" "")
+        unseeded "unseeded $kind" "$kind" "$id"
+    done
     for kind in artists playlists albums; do
         read -r x y < <(ask rowButtonPoint "$kind")
         if [ -z "$x" ]; then

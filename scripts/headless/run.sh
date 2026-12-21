@@ -37,6 +37,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
     QtObject {
         id: clickProbe
         property bool armed: false
+        property bool listening: false
         property real routedAt: 0
         property var result: null
         readonly property string route: Router.route
@@ -44,35 +45,70 @@ cat >>"$W/tree/shell.qml" <<'Q'
             if (!armed || routedAt !== 0)
                 return;
             routedAt = Date.now();
-            frameProbe.window().frameSwapped.connect(clickProbe, clickProbe.framed);
+            if (!listening)
+                frameProbe.window().frameSwapped.connect(clickProbe, clickProbe.framed);
+            listening = true;
         }
-        function framed() {
-            frameProbe.window().frameSwapped.disconnect(clickProbe, clickProbe.framed);
+        // every frame for the first 1.5 s: [{ms, texts}] with each text's size, drawn opacity and y in the pane
+        property var frames: []
+        // when set, every frame's window is also written there as NNN.png
+        property string grabDir: ""
+        function pagesState(pane) {
+            return Array.from(pane.children).filter(c => c.objectName.startsWith("kept:") || String(c).startsWith("QQuickLoader")).map(c => ({
+                        "name": c.objectName || "page",
+                        "visible": c.visible,
+                        "opacity": c.opacity,
+                        "scale": c.scale
+                    }));
+        }
+        function snapshot() {
             const pane = frameProbe.firstIn(frameProbe.window().contentItem, i => i.objectName === "pagePane");
             const texts = [];
             const walk = item => {
                 if (!item || !item.visible)
                     return;
-                if (String(item).startsWith("StyledText") && item.text !== "" && item.font.pixelSize >= Theme.fontSizeXXLarge) {
+                if (String(item).startsWith("StyledText") && item.text !== "") {
                     let drawn = 1;
                     for (let i = item; i; i = i.parent)
                         drawn *= i.opacity ?? 1;
                     texts.push({
                         "text": String(item.text),
                         "size": item.font.pixelSize,
-                        "opacity": drawn
+                        "opacity": drawn,
+                        "y": item.mapToItem(pane, 0, 0).y
                     });
                 }
                 for (const child of item.children)
                     walk(child);
             };
             walk(pane);
-            result = {
-                "route": Router.route,
-                "ms": Date.now() - routedAt,
-                "texts": texts
-            };
-            armed = false;
+            return texts;
+        }
+        function framed() {
+            const texts = snapshot();
+            const ms = Date.now() - routedAt;
+            const n = frames.length;
+            const paneItem = frameProbe.firstIn(frameProbe.window().contentItem, i => i.objectName === "pagePane");
+            frames.push({
+                "ms": ms,
+                "texts": texts.filter(t => t.y < 500),
+                "pages": pagesState(paneItem)
+            });
+            if (grabDir !== "") {
+                const path = grabDir + "/" + String(n).padStart(3, "0") + ".png";
+                paneItem.grabToImage(r => r.saveToFile(path));
+            }
+            if (!result)
+                result = {
+                    "route": Router.route,
+                    "ms": ms,
+                    "texts": texts.filter(t => t.size >= Theme.fontSizeXXLarge)
+                };
+            if (ms > 1500) {
+                frameProbe.window().frameSwapped.disconnect(clickProbe, clickProbe.framed);
+                listening = false;
+                armed = false;
+            }
         }
     }
 
@@ -1091,9 +1127,13 @@ cat >>"$W/tree/shell.qml" <<'Q'
             frameProbe.t0 = 0;
             frameProbe.startTiming(frameProbe.windowOf(window));
         }
+        function clickProbeGrab(dir: string): void {
+            clickProbe.grabDir = dir;
+        }
         // clickProbeStart(): the next route change is recorded, whatever causes it (a click)
         function clickProbeStart(): void {
             clickProbe.result = null;
+            clickProbe.frames = [];
             clickProbe.routedAt = 0;
             clickProbe.armed = true;
         }
@@ -1105,6 +1145,10 @@ cat >>"$W/tree/shell.qml" <<'Q'
         // "" before it came
         function clickProbeResult(): string {
             return clickProbe.result ? JSON.stringify(clickProbe.result) : "";
+        }
+        // clickProbeFrames(): JSON [{ms, texts: [{text, size, opacity, y}]}] of every frame from the route change on, for 1.5 s
+        function clickProbeFrames(): string {
+            return JSON.stringify(clickProbe.frames);
         }
         // the ms since the last frame of the recording, or since it started
         function sinceFrame(): int {
