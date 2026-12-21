@@ -81,6 +81,8 @@ ticket=$(rpc libraries.importSession '{"kind":"ytmusic","cookies":"SAPISID=headl
 rpc libraries.add "{\"kind\":\"ytmusic\",\"name\":\"\",\"session\":\"$ticket\"}" >/dev/null
 wait_until "the library to be added" 30 has_library
 wait_until "the first sync" 120 synced
+# the shelf's order is random, so it stands alone as a grid that shows all its releases
+ui surface home '{"zones":{"shelves":[{"id":"new","type":"serviceShelf","hidden":false,"placement":"auto","options":{"source":"","shelf":"new-from-artists","layout":"grid","size":"m"}}]}}'
 go home
 wait_until "the service shelves" 60 shelf_filled
 wait_until "the new releases" 60 tile_shown "New Light 3"
