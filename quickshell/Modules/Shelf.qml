@@ -876,7 +876,7 @@ Column {
                         width: waitColumn.width
                         height: root.waitRowHeight
                         radius: Theme.cornerRadiusM
-                        color: Theme.chipSurface
+                        color: Theme.hostChipSurface
 
                         SkeletonBlock {
                             id: waitThumb

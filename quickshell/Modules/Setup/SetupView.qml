@@ -215,7 +215,7 @@ FocusScope {
                 visible: root.blocked
                 horizontalAlignment: Text.AlignLeft
                 text: I18n.tr("Add a library to continue.", "setup footer reason while no library is added")
-                color: Theme.surfaceVariantText
+                color: Theme.hostTextVariant
                 elide: Text.ElideRight
             }
 

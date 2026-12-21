@@ -28,6 +28,9 @@ FocusScope {
     readonly property real ringRoom: Style.focusRingOffset + Style.focusRingWidth
     // false: collapsed, the icons stand alone, with tooltips
     property bool collapsedLabels: true
+    // what stands on the surface behind the rail; the owner sets them when that surface asks for more contrast
+    property color mutedColor: Style.onSurfaceVariant
+    property color selectedLabelColor: Style.secondary
     // An entry keeps its height and its icon's place while the rail widens. The icon is centred in the first
     // navigationHeight of it, which the expanded pill fills; a label under the icon makes the entry higher.
     readonly property real plainHeight: Style.navigationHeight
@@ -191,7 +194,7 @@ FocusScope {
                             brand: destination.modelData?.brand ?? ""
                             size: Style.iconSize
                             filled: destination.selected
-                            color: destination.selected ? Style.onSelectedContainer : Style.onSurfaceVariant
+                            color: destination.selected ? Style.onSelectedContainer : root.mutedColor
                         }
 
                         // the uncovered part of the label; it clips only while the rail moves
@@ -213,7 +216,7 @@ FocusScope {
                                 text: destination.modelData?.text ?? ""
                                 font.pixelSize: Style.fontSizeMedium
                                 font.weight: Style.fontWeightMedium
-                                color: destination.selected ? Style.onSelectedContainer : Style.onSurfaceVariant
+                                color: destination.selected ? Style.onSelectedContainer : root.mutedColor
                                 elide: Text.ElideRight
                                 wrapMode: Text.NoWrap
                             }
@@ -242,7 +245,7 @@ FocusScope {
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
                             wrapMode: Text.NoWrap
-                            color: destination.selected ? Style.secondary : Style.onSurfaceVariant
+                            color: destination.selected ? root.selectedLabelColor : root.mutedColor
                         }
                     }
                 }

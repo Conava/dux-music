@@ -134,7 +134,7 @@ FocusScope {
         // only the picked card is a Tab stop
         focusPolicy: selected ? Qt.StrongFocus : Qt.ClickFocus
         radius: selected ? Theme.cornerRadiusXL : Theme.cornerRadiusL
-        color: selected ? Theme.primaryContainer : Theme.surfaceContainerHigh
+        color: selected ? Theme.primaryContainer : Theme.hostChipSurface
         border.width: Theme.outlineWidthFocused
         border.color: selected ? Theme.primary : Theme.outlineVariant
         Accessible.role: Accessible.RadioButton

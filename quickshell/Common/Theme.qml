@@ -192,7 +192,7 @@ Singleton {
     property color surfaceVariant: currentThemeData.surfaceVariant
     property color surfaceVariantText: currentThemeData.surfaceVariantText
     property color surfaceTint: currentThemeData.surfaceTint
-    readonly property color backdropColor: surface.hslLightness >= 0.5 ? surfaceDim : scrimColor
+    readonly property color backdropColor: lightSurfaces ? Tonal.dropTone(surfaceLadder.host, Tonal.LIGHT_HOST_DROP) : scrimColor
     property color surfaceBright: currentThemeData.surfaceBright || (isLightMode ? surface : surfaceContainerHighest)
     property color surfaceDim: currentThemeData.surfaceDim || (isLightMode ? surfaceContainer : background)
     property color background: currentThemeData.background
@@ -204,10 +204,22 @@ Singleton {
     property color surfaceContainer: currentThemeData.surfaceContainer
     property color surfaceContainerHigh: currentThemeData.surfaceContainerHigh
     property color surfaceContainerHighest: currentThemeData.surfaceContainerHighest || surfaceContainerHigh
-    readonly property color hostSurface: surface
-    readonly property color cardSurface: surfaceContainer
-    readonly property color chipSurface: surfaceContainerHigh
-    readonly property color chipSurfaceNested: surfaceContainerHighest
+    // Keyed on the surface tone, not isLightMode: a dark-only theme keeps its dark ladder in light mode
+    readonly property bool lightSurfaces: Tonal.isLight(surface)
+    readonly property var surfaceLadder: Tonal.surfaceLadder(surface, surfaceContainerLow, surfaceContainer, surfaceContainerHigh, surfaceContainerHighest)
+    readonly property color hostSurface: surfaceLadder.host
+    readonly property color cardSurface: surfaceLadder.card
+    readonly property color chipSurface: surfaceLadder.chip
+    readonly property color chipSurfaceNested: surfaceLadder.nested
+    // A hovered light chip lands on the dim host tone, so a chip straight on the host takes the card tone there
+    readonly property color hostChipSurface: lightSurfaces ? cardSurface : chipSurface
+    // the light window sits a step below its panes, so their edges show
+    readonly property color hostRecessSurface: lightSurfaces ? Tonal.dropTone(hostSurface, Tonal.LIGHT_RECESS_DROP) : hostSurface
+    // A dark backdrop greys a see-through light window until muted text on it is hard to read
+    readonly property bool lightSeeThrough: lightSurfaces && floatingWindowTransparency < 1
+    readonly property color hostTextVariant: lightSeeThrough ? surfaceText : surfaceVariantText
+    // accent text is too weak on the light window tone, even an opaque one
+    readonly property color hostSelectedText: lightSurfaces ? surfaceText : secondary
     property color inverseSurface: currentThemeData.inverseSurface || surfaceText
     property color inverseOnSurface: currentThemeData.inverseOnSurface || surface
     // presets without it get the closest tone they have
@@ -544,7 +556,7 @@ Singleton {
     readonly property real floatingWindowForegroundAlpha: Surface.foregroundAlpha(floatingWindowForegroundLayers, floatingWindowForegroundTransparency)
     readonly property color floatingWindowSurface: withAlpha(surfaceContainer, floatingWindowTransparency)
     readonly property color floatingWindowNestedSurface: withAlpha(surfaceContainerHigh, floatingWindowForegroundAlpha)
-    readonly property color floatingWindowPaneSurface: withAlpha(surfaceContainer, floatingWindowForegroundAlpha)
+    readonly property color floatingWindowPaneSurface: withAlpha(lightSurfaces ? hostSurface : cardSurface, floatingWindowForegroundAlpha)
     readonly property color floatingWindowFieldColor: floatingWindowNestedSurface
     readonly property color floatingWindowFieldBorderColor: withAlpha(outline, 0.16)
     readonly property color floatingWindowFieldFocusedBorderColor: primary

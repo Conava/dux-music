@@ -41,7 +41,7 @@ Item {
     component Card: Rectangle {
         readonly property alias slot: holder
         implicitHeight: holder.height + Theme.spacingXL * 2
-        color: Theme.surfaceContainerHigh
+        color: Theme.hostChipSurface
         radius: Theme.cornerRadiusXL
 
         DFlickable {

@@ -33,7 +33,9 @@ Rectangle {
 
     implicitHeight: floating ? PlayerMetrics.floatingHeight : Math.max(PlayerMetrics.barHeight, content.implicitHeight + Theme.spacingS * 2)
     radius: floating ? Theme.fullRadius(width, height) : PlayerMetrics.paneRadius
-    color: floating ? artScheme?.surfaceContainerHighest ?? Theme.surfaceContainerHighest : artScheme?.surfaceContainer ?? SettingsMetrics.paneColor
+    // floating over a light pane it is as bright as the rows, or it sinks into the pane
+    readonly property color floatingColor: Theme.lightSurfaces ? artScheme?.surface ?? Theme.cardSurface : artScheme?.surfaceContainerHighest ?? Theme.surfaceContainerHighest
+    color: floating ? floatingColor : artScheme?.surfaceContainer ?? SettingsMetrics.paneColor
     LayoutMirroring.enabled: I18n.isRtl
     LayoutMirroring.childrenInherit: true
 

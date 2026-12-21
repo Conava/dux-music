@@ -465,6 +465,7 @@ FocusScope {
                 DActionButton {
                     visible: root.isCompactMode
                     iconName: "menu"
+                    iconColor: Theme.hostTextVariant
                     buttonSize: Theme.buttonHeightXXS
                     Accessible.name: I18n.tr("Menu", "settings header button that shows the section list on narrow windows")
                     onClicked: root.menuVisible = !root.menuVisible
@@ -762,7 +763,7 @@ FocusScope {
                                     topPadding: Theme.spacingM
                                     text: I18n.tr("Nothing matches.", "settings search empty result")
                                     font.pixelSize: Theme.fontSizeSmall
-                                    color: Theme.surfaceVariantText
+                                    color: Theme.hostTextVariant
                                     horizontalAlignment: Text.AlignHCenter
                                 }
                             }

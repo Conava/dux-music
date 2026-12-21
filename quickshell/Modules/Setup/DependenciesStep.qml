@@ -56,7 +56,7 @@ SetupStep {
             anchors.centerIn: parent
             visible: root.failed
             text: I18n.tr("Couldn't check the dependencies", "setup step, when the list of installed programs can't be read")
-            color: Theme.surfaceVariantText
+            color: Theme.hostTextVariant
         }
     }
 

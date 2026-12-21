@@ -28,6 +28,9 @@ FocusScope {
     property real pillHeight: Style.buttonHeightS
     // at least this high, whatever the form
     property real minHeight: 0
+    // what stands on the surface behind the bar; the owner sets them when that surface asks for more contrast
+    property color mutedColor: Style.onSurfaceVariant
+    property color selectedLabelColor: Style.secondary
 
     signal activated(int index)
 
@@ -205,7 +208,7 @@ FocusScope {
                     required property var modelData
                     required property int index
                     readonly property bool selected: root.currentIndex === index
-                    readonly property color contentColor: selected ? Style.onSelectedContainer : Style.onSurfaceVariant
+                    readonly property color contentColor: selected ? Style.onSelectedContainer : root.mutedColor
 
                     width: root.stacked ? root.stackedWidth : root.labelled ? root.itemWidths[index] ?? 0 : root.iconEntryWidth
                     height: row.height
@@ -281,7 +284,7 @@ FocusScope {
                         font.weight: Style.fontWeightMedium
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.NoWrap
-                        color: entry.selected ? Style.secondary : Style.onSurfaceVariant
+                        color: entry.selected ? root.selectedLabelColor : root.mutedColor
                     }
                 }
             }

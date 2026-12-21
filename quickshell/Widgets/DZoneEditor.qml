@@ -17,7 +17,7 @@ Column {
     property var flickable: null
     property string addText: I18n.tr("Add element", "button under a zone in a layout editor")
     property string emptyText: I18n.tr("Drop elements here", "now playing zone empty state")
-    property color rowColor: Style.foregroundColor(Style.chipSurface, Style.isFloatingWindow(root))
+    property color rowColor: Style.foregroundColor(Style.hostChipSurface, Style.isFloatingWindow(root))
 
     // toIndex is the position in toZone after the element left fromZone
     signal moved(string fromZone, int fromIndex, string toZone, int toIndex)

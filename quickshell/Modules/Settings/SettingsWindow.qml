@@ -24,7 +24,7 @@ DFloatingWindow {
     minimumSize: Qt.size(SettingsMetrics.windowMinWidth, SettingsMetrics.windowMinHeight)
     implicitWidth: SettingsMetrics.windowWidth
     implicitHeight: screen ? Math.min(SettingsMetrics.windowHeight, screen.height - PlayerMetrics.screenMargin) : SettingsMetrics.windowHeight
-    surfaceColor: Theme.withAlpha(Theme.surface, Theme.floatingWindowTransparency)
+    surfaceColor: Theme.withAlpha(Theme.hostRecessSurface, Theme.floatingWindowTransparency)
     visible: false
     onClosed: visible = false
 

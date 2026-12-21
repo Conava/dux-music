@@ -271,7 +271,7 @@ DFloatingWindow {
     minimumSize: Qt.size(PlayerMetrics.windowMinWidth, PlayerMetrics.windowMinHeight)
     implicitWidth: PlayerMetrics.windowWidth
     implicitHeight: screen ? Math.min(PlayerMetrics.windowHeight, screen.height - PlayerMetrics.screenMargin) : PlayerMetrics.windowHeight
-    surfaceColor: Theme.withAlpha(Theme.blend(Theme.surface, ArtColors.surface, body.fullReveal), Theme.floatingWindowTransparency)
+    surfaceColor: Theme.withAlpha(Theme.blend(Theme.hostRecessSurface, ArtColors.surface, body.fullReveal), Theme.floatingWindowTransparency)
     visible: true
     onClosed: window.closeRequested()
     // Hidden has no control to restore a maximized window
@@ -500,6 +500,7 @@ DFloatingWindow {
             width: fit.width + ringRoom * 2
             height: header.height
             form: fit.labels ? "inline" : "inlineIcons"
+            mutedColor: Theme.hostTextVariant
             model: window.navModel
             currentIndex: Router.navIndex
             onActivated: index => Router.openEntry(Router.navEntries[index])
@@ -549,6 +550,7 @@ DFloatingWindow {
                         buttonSize: Theme.buttonHeightXS
                         iconSize: Theme.iconSizeSmall
                         iconName: "settings"
+                        iconColor: Theme.hostTextVariant
                         tooltipText: I18n.tr("Settings", "the settings window")
                         Accessible.role: Accessible.Button
                         Accessible.name: tooltipText
@@ -561,6 +563,7 @@ DFloatingWindow {
                         buttonSize: Theme.buttonHeightXS
                         iconSize: Theme.iconSizeSmall
                         iconName: I18n.isRtl ? "left_panel_open" : "right_panel_open"
+                        iconColor: filled ? contentColor : Theme.hostTextVariant
                         checkable: true
                         checked: Router.panel !== ""
                         tooltipText: I18n.tr("Lyrics and queue", "window header button showing the lyrics and queue beside the pages")
@@ -635,6 +638,7 @@ DFloatingWindow {
                             readonly property real start: (Theme.navigationRailWidth - width) / 2
                             x: I18n.isRtl ? railTop.width - start - width : start
                             iconName: window.labelsChosen ? "menu_open" : "menu"
+                            iconColor: Theme.hostTextVariant
                             rotation: I18n.isRtl ? 180 : 0
                             Accessible.role: Accessible.Button
                             Accessible.name: I18n.tr("Show labels", "rail menu button")
@@ -662,6 +666,8 @@ DFloatingWindow {
                         anchors.bottom: labelSearch.top
                         anchors.bottomMargin: window.railSearchShown ? Theme.spacingL : 0
                         width: implicitWidth
+                        mutedColor: Theme.hostTextVariant
+                        selectedLabelColor: Theme.hostSelectedText
                         expansion: window.railMix
                         expanded: window.labelsChosen
                         model: window.railModel
@@ -686,6 +692,8 @@ DFloatingWindow {
                         width: implicitWidth
                         height: window.railSearchShown ? (collapsedLabels ? labelledHeight : plainHeight) + ringRoom * 2 : 0
                         collapsedLabels: labelRail.fit.labels
+                        mutedColor: Theme.hostTextVariant
+                        selectedLabelColor: Theme.hostSelectedText
                         expansion: window.railMix
                         expanded: window.labelsChosen
                         model: window.searchModel
@@ -713,6 +721,8 @@ DFloatingWindow {
                         width: implicitWidth
                         height: Theme.navigationHeight + ringRoom * 2
                         collapsedLabels: false
+                        mutedColor: Theme.hostTextVariant
+                        selectedLabelColor: Theme.hostSelectedText
                         expansion: window.railMix
                         expanded: window.labelsChosen
                         model: window.settingsModel
@@ -731,6 +741,7 @@ DFloatingWindow {
                         Accessible.name: tooltipText
                         anchors.verticalCenter: labelSettings.verticalCenter
                         iconName: "settings"
+                        iconColor: Theme.hostTextVariant
                         tooltipText: I18n.tr("Settings", "the settings window")
                         tooltipSide: I18n.isRtl ? "left" : "right"
                         onClicked: Router.openSettings("")
@@ -1223,7 +1234,7 @@ DFloatingWindow {
                         bottomLeftRadius: topLeftRadius
                         topRightRadius: I18n.isRtl ? 0 : PlayerMetrics.paneRadius
                         bottomRightRadius: topRightRadius
-                        color: Theme.surfaceContainerHigh
+                        color: Theme.hostChipSurface
                         opacity: Math.min(1, window.railMix / PlayerMetrics.railSurfaceShare)
 
                         // the page under it gets no clicks, hovers or wheel turns
@@ -1258,6 +1269,8 @@ DFloatingWindow {
                             "icon": iconEntryWidth
                         })
                         form: fit.form
+                        mutedColor: Theme.hostTextVariant
+                        selectedLabelColor: Theme.hostSelectedText
                         spacing: Theme.spacingS
                         tooltipSide: "top"
                         model: window.navModel
@@ -1425,7 +1438,7 @@ DFloatingWindow {
                         anchors.horizontalCenter: parent.horizontalCenter
                         name: "link_off"
                         size: Theme.iconSizeLarge
-                        color: Theme.surfaceVariantText
+                        color: Theme.hostTextVariant
                     }
 
                     StyledText {
@@ -1440,7 +1453,7 @@ DFloatingWindow {
                         width: parent.width
                         horizontalAlignment: Text.AlignHCenter
                         text: I18n.tr("Trying again…", "main window state when the daemon is unreachable")
-                        color: Theme.surfaceVariantText
+                        color: Theme.hostTextVariant
                     }
                 }
             }

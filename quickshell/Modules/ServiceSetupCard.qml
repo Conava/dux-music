@@ -26,7 +26,7 @@ Rectangle {
     width: parent?.width ?? 0
     implicitHeight: Math.max(badge.height, lines.height, logIn.height) + Theme.spacingM * 2
     radius: Theme.cornerRadiusXL
-    color: Theme.chipSurface
+    color: Theme.hostChipSurface
     Accessible.role: Accessible.Grouping
     Accessible.name: title.text
 

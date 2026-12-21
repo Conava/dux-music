@@ -46,7 +46,7 @@ Singleton {
     readonly property real usageBarHeight: 4
     readonly property real highlightBlend: 0.2
     readonly property color paneColor: Theme.floatingWindowPaneSurface
-    readonly property color sidebarRowColor: Theme.floatingWindowPaneSurface
-    readonly property color rowColor: Theme.foregroundColor(Theme.chipSurface, true)
+    readonly property color sidebarRowColor: Theme.lightSurfaces ? rowColor : Theme.floatingWindowPaneSurface
+    readonly property color rowColor: Theme.foregroundColor(Theme.hostChipSurface, true)
     readonly property int fadeDuration: Theme.expressiveDurations.expressiveEffects
 }
