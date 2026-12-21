@@ -50,12 +50,14 @@ Item {
     readonly property var options: (savedView ? UiConfig.savedViewOptions(savedView) : UiConfig.pageOptions(kind, itemId)) ?? ({})
     readonly property var sectionsOptions: sectionsKind === kind ? options : UiConfig.pageOptions(sectionsKind, sectionsItemId) ?? ({})
     readonly property var allSections: sectionsKind !== "" ? sectionsOptions.sections ?? [] : []
-    readonly property var sections: sectionsAvailable ? allSections.filter(s => sectionsAvailable(s.type)) : allSections
+    // no rows while the sheet is closed: a tab switch changes `type` and would rebuild them all in one frame
+    readonly property bool built: sheet.active
+    readonly property var sections: !built ? [] : sectionsAvailable ? allSections.filter(s => sectionsAvailable(s.type)) : allSections
     readonly property int shownSections: sections.filter(s => !s.hidden).length
-    readonly property var layoutChoices: UiConfig.layoutChoices(type).filter(l => layouts.indexOf(l.value) >= 0)
+    readonly property var layoutChoices: !built ? [] : UiConfig.layoutChoices(type).filter(l => layouts.indexOf(l.value) >= 0)
     readonly property bool columnsList: type === "tracks"
     // the lines on offer, once each and in the catalogue's order; a custom one stays as it is
-    readonly property var lineChoices: UiConfig.lineChoices(type).filter(l => l !== "custom" && !(columnsList && (l === "duration" || l === "library")) && fixedLines.indexOf(l) < 0)
+    readonly property var lineChoices: !built ? [] : UiConfig.lineChoices(type).filter(l => l !== "custom" && !(columnsList && (l === "duration" || l === "library")) && fixedLines.indexOf(l) < 0)
     readonly property var lines: options.lines ?? []
 
     function apply(patch) {
