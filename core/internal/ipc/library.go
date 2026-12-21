@@ -55,7 +55,7 @@ func RegisterLibraries(r *Registry, d *Deps) {
 	)
 	r.Group("playlists", func(ctx context.Context, w *ConnWriter, req Request) { handlePlaylists(ctx, w, req, *d) },
 		MethodSpec{Name: "playlists.list", Desc: "Server playlists of a library", Params: []ParamSpec{Req("library", "")}, Read: true},
-		MethodSpec{Name: "playlists.get", Desc: "A server playlist with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", "")}, Read: true},
+		MethodSpec{Name: "playlists.get", Desc: "A server playlist with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", ""), Opt("first", firstDesc)}, Read: true},
 		MethodSpec{Name: "playlists.create", Desc: "Create a server playlist", Params: []ParamSpec{Req("library", ""), Req("name", ""), Opt("tracks", "track ids in that library")}},
 		MethodSpec{Name: "playlists.update", Desc: "Rename or edit a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", ""), Opt("name", ""), Opt("add", "track ids to append"), Opt("remove", "positions to remove")}},
 		MethodSpec{Name: "playlists.move", Desc: "Move a track within a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", ""), Req("from", "position"), Req("to", "position")}},
@@ -606,9 +606,9 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 			Reply(w, req.ID)(pls.Playlists(ctx))
 			return
 		}
-		pl, err := pls.Playlist(ctx, Str(p, "id"))
-		annotate(deps, &pl)
-		respond(w, req.ID, pl, err)
+		id := Str(p, "id")
+		pl, err := readPlaylist(ctx, deps, pls, lib, id, false, first(p), func() (source.Playlist, error) { return pls.Playlist(ctx, id) })
+		respond(w, req.ID, playlistReply(deps, pl), err)
 	case "playlists.create", "playlists.update":
 		ed, err := Capability[source.PlaylistEditor](deps.Libraries, lib, "editing playlists")
 		if err != nil {

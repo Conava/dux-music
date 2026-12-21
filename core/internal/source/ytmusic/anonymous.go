@@ -29,6 +29,8 @@ type accountFree interface {
 	source.PlaylistReader
 	CatalogAlbum(ctx context.Context, id string) (source.Album, error)
 	CatalogPlaylist(ctx context.Context, id string) (source.Playlist, error)
+	ReadPlaylist(ctx context.Context, id string, catalog bool) (source.Playlist, error)
+	PlaylistFirst(ctx context.Context, id string, catalog bool, done func(source.Playlist, error)) (source.Playlist, error)
 }
 
 // anonymous is a YouTube Music library used without an account: search,
@@ -44,6 +46,7 @@ var (
 	_ source.Pinger           = (*anonymous)(nil)
 	_ source.CapabilityFilter = (*anonymous)(nil)
 	_ source.OnlineCatalog    = (*anonymous)(nil)
+	_ source.PlaylistPager    = (*anonymous)(nil)
 )
 
 func newAnonymous(s *Source) *anonymous {

@@ -3,7 +3,11 @@ package ipc
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
+	"strings"
+
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 type ParamSpec struct {
@@ -53,6 +57,9 @@ func (r *Registry) Group(group string, h Handler, specs ...MethodSpec) {
 			panic(fmt.Sprintf("ipc method %s registered twice", s.Name))
 		}
 		s.Group = group
+		if s.Read {
+			s.Params = append(slices.Clone(s.Params), Opt("prefetch", "true: lowest priority, for a page that may be opened next"))
+		}
 		r.byName[s.Name] = len(r.specs)
 		r.specs = append(r.specs, s)
 		r.handlers[s.Name] = h
@@ -114,5 +121,33 @@ func (r *Registry) route(ctx context.Context, w *ConnWriter, req Request) {
 		w.RespondError(req.ID, "unknown method: "+req.Method)
 		return
 	}
+	ctx = source.WithPriority(ctx, r.priority(req))
 	h(ctx, w, req)
+}
+
+// priority is where a request waits when a service limits its rate: a read
+// that says prefetch goes last, a change the user made goes first, so do the
+// reads behind a page the user opened, and the rest (home shelves, lists)
+// come between.
+func (r *Registry) priority(req Request) source.Priority {
+	read := r.isRead(req.Method)
+	if v, _ := Bool(req.Params, "prefetch"); v && read {
+		return source.PriorityPrefetch
+	}
+	switch {
+	case !read:
+		return source.PriorityForeground
+	case req.Method == "playlists.get":
+		return source.PriorityForeground
+	case req.Method == "catalog.homeShelf":
+		if v, _ := Bool(req.Params, "page"); v {
+			return source.PriorityForeground
+		}
+		return source.PriorityBackground
+	case req.Method == "catalog.recommendations":
+		return source.PriorityBackground
+	case strings.HasPrefix(req.Method, "catalog."):
+		return source.PriorityForeground
+	}
+	return source.PriorityBackground
 }

@@ -40,6 +40,7 @@ type coreServer struct {
 	assets  map[string][]byte // plain files by path, such as covers
 	moved   map[string]string // redirects by path
 	stall   string            // a continuation token that gets no answer
+	gate    chan struct{}     // when set, continuation requests wait until it is closed
 	rotate  int               // when set, each reply rotates a session cookie to the next value
 	hits    []string
 }
@@ -61,6 +62,13 @@ func (s *coreServer) serve(w http.ResponseWriter, r *http.Request) {
 	if s.stall != "" && str("continuation") == s.stall {
 		<-r.Context().Done()
 		return
+	}
+	if s.gate != nil && str("continuation") != "" {
+		select {
+		case <-s.gate:
+		case <-r.Context().Done():
+			return
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -94,7 +102,7 @@ func (s *coreServer) serve(w http.ResponseWriter, r *http.Request) {
 	case "next":
 		s.hits = append(s.hits, "next:"+str("videoId"))
 		out = s.next[str("videoId")]
-	case "like/like", "like/removelike":
+	case "like/like", "like/removelike", "browse/edit_playlist":
 		out = coreWithLoggedIn(`{"status":"STATUS_SUCCEEDED"}`)
 	case "account/account_menu":
 		s.hits = append(s.hits, "account")

@@ -157,7 +157,8 @@ type Playlist struct {
 	ReadOnly   bool    `json:"readOnly"`
 	CoverID    string  `json:"coverId,omitempty"`
 	Tracks     []Track `json:"tracks,omitempty"`
-	// Partial says the service stopped answering before the last page.
+	// Partial says the tracks are not all there: the service stopped answering
+	// before the last page, or the rest is still loading (PlaylistPager).
 	Partial bool `json:"partial,omitempty"`
 }
 
@@ -276,6 +277,19 @@ type ScanStats struct {
 type Playlists interface {
 	Playlists(ctx context.Context) ([]Playlist, error)
 	Playlist(ctx context.Context, id string) (Playlist, error)
+}
+
+// PlaylistPager is a source that can answer a playlist with its first page
+// and read the rest afterwards. A Partial reply is followed by exactly one
+// call of done, from another goroutine and after the request ended, with the
+// whole playlist or with the error that stopped the read. catalog says the
+// caller opens a catalog page and wants the page's wording of a failure.
+type PlaylistPager interface {
+	// ReadPlaylist reads the whole playlist for a reply to a client, from a
+	// kept copy when there is one. Internal readers use Playlists and
+	// OnlineCatalog, which always read fresh.
+	ReadPlaylist(ctx context.Context, id string, catalog bool) (Playlist, error)
+	PlaylistFirst(ctx context.Context, id string, catalog bool, done func(Playlist, error)) (Playlist, error)
 }
 
 // PlaylistEditor creates and edits server playlists.

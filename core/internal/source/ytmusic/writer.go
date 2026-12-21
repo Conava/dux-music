@@ -31,6 +31,8 @@ type writer struct {
 	remember func([]source.Track)
 	// onLike runs after a like or subscription changed the library lists.
 	onLike func()
+	// onEdit runs after an own playlist was changed or deleted.
+	onEdit func()
 	// library stamps the results' Library field.
 	library string
 	now     func() time.Time
@@ -141,6 +143,7 @@ func (w *writer) DeletePlaylist(ctx context.Context, id string) error {
 		return errors.New("couldn't delete the playlist: YouTube Music refused it")
 	}
 	w.dropFavorites()
+	w.edited()
 	return nil
 }
 
@@ -188,7 +191,14 @@ func (w *writer) edit(ctx context.Context, id string, actions []map[string]any, 
 	if n.Get("status").Str() != statusSucceeded {
 		return fmt.Errorf("couldn't %s in the playlist: YouTube Music refused it", what)
 	}
+	w.edited()
 	return nil
+}
+
+func (w *writer) edited() {
+	if w.onEdit != nil {
+		w.onEdit()
+	}
 }
 
 // readPlaylist lists the playlist's rows in order, following continuations.

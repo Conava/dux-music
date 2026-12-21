@@ -93,6 +93,10 @@ type Source struct {
 	snapGen int
 	flight  *snapshotFlight
 	albums  map[string]albumEntry
+	// playlistReads are the playlists being read page by page, by id;
+	// restSlots holds the ones whose later pages are being read.
+	playlistReads map[string]*playlistFlight
+	restSlots     chan struct{}
 }
 
 var (
@@ -122,6 +126,7 @@ var (
 	_ source.Radio             = (*Source)(nil)
 	_ source.SimilarTracks     = (*Source)(nil)
 	_ source.PlaylistEditor    = (*Source)(nil)
+	_ source.PlaylistPager     = (*Source)(nil)
 	_ source.PlaylistDeleter   = (*Source)(nil)
 	_ source.PlaylistReorderer = (*Source)(nil)
 	_ source.Favorites         = (*Source)(nil)
@@ -209,9 +214,13 @@ func build(lib source.Library, env source.Env, base string) (*Source, error) {
 	s.streams, s.formats = stream.NewProxy(resolver), resolver
 	s.writer = newWriter(client, s.remember)
 	s.writer.library = lib.ID
-	s.onLike = s.dropSnapshot
 	s.discovery = newDiscovery(client, s.remember)
 	s.discovery.library = lib.ID
+	s.onLike = func() {
+		s.dropSnapshot()
+		s.dropPages()
+	}
+	s.onEdit = s.dropPages
 	if unreadable {
 		s.refused.Store(true)
 	}

@@ -88,6 +88,12 @@ func Bool(p map[string]any, key string) (v, ok bool) {
 	return false, false
 }
 
+// first says whether the request asked for a playlist's first page.
+func first(p map[string]any) bool {
+	v, _ := Bool(p, "first")
+	return v
+}
+
 // Refs reads track references given as {"library","id"} objects or as
 // "library:id" strings.
 func Refs(p map[string]any, key string) ([]source.Ref, error) {

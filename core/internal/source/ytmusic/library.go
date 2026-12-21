@@ -108,6 +108,13 @@ func shelfRows(n innertube.Node) (rows []innertube.Node, next string) {
 // each row to visit, so a long list is never held as raw JSON. It returns the
 // first page, for the header.
 func (s *Source) walkRows(ctx context.Context, browseID string, auth innertube.Auth, limit int, visit func(row innertube.Node)) (innertube.Node, error) {
+	return s.walkPages(ctx, browseID, auth, limit, visit, nil)
+}
+
+// walkPages is walkRows that also calls onFirst once the first page's rows
+// are visited, with that page and whether another page follows. onFirst
+// returns the context for the pages after it, or nil to end the walk there.
+func (s *Source) walkPages(ctx context.Context, browseID string, auth innertube.Auth, limit int, visit func(row innertube.Node), onFirst func(first innertube.Node, more bool) context.Context) (innertube.Node, error) {
 	var first innertube.Node
 	body := innertube.BrowseBody(browseID, "")
 	seen := map[string]bool{}
@@ -123,12 +130,20 @@ func (s *Source) walkRows(ctx context.Context, browseID string, auth innertube.A
 		rows, next := shelfRows(n)
 		for _, r := range rows {
 			if count >= limit {
-				return first, nil
+				break
 			}
 			count++
 			visit(r)
 		}
-		if next == "" || seen[next] || count >= limit {
+		more := next != "" && !seen[next] && count < limit && page+1 < maxListPages
+		if page == 0 && onFirst != nil {
+			next := onFirst(first, more)
+			if next == nil {
+				return first, nil
+			}
+			ctx = next
+		}
+		if !more {
 			return first, nil
 		}
 		seen[next] = true
@@ -674,9 +689,12 @@ func (s *Source) Album(ctx context.Context, id string) (source.Album, error) {
 	return a, nil
 }
 
-// CatalogAlbum is any album of the catalog, saved or not.
+// CatalogAlbum is any album of the catalog, saved or not. The page is kept for
+// a few minutes; callers must not change what they get.
 func (s *Source) CatalogAlbum(ctx context.Context, id string) (source.Album, error) {
-	return s.albumPage(ctx, id)
+	a, err := keptPage(s.discovery, albumKeyPrefix+id, func() (source.Album, error) { return s.albumPage(ctx, id) })
+	a.Tracks = slices.Clone(a.Tracks)
+	return a, err
 }
 
 func (s *Source) albumPage(ctx context.Context, id string) (source.Album, error) {

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -583,39 +584,114 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// limiter is a token bucket plus a cap on requests in flight.
+// limiter is a token bucket plus a cap on requests in flight. Waiting
+// requests are served by priority, then in arrival order, so a page the user
+// opened never queues behind a background load.
 type limiter struct {
-	mu     sync.Mutex
-	tokens float64
-	last   time.Time
-	sem    chan struct{}
+	mu       sync.Mutex
+	tokens   float64
+	last     time.Time
+	inflight int
+	queue    []*waiter
+	seq      uint64
+	timer    *time.Timer
+}
+
+type waiter struct {
+	ctx     context.Context
+	prio    source.Priority
+	seq     uint64
+	granted bool
+	ready   chan struct{}
+}
+
+// before says whether a is served ahead of b: foreground, then background,
+// then prefetch.
+func (a *waiter) before(b *waiter) bool {
+	if a.prio != b.prio {
+		return rank(a.prio) < rank(b.prio)
+	}
+	return a.seq < b.seq
+}
+
+func rank(p source.Priority) int {
+	switch p {
+	case source.PriorityForeground:
+		return 0
+	case source.PriorityPrefetch:
+		return 2
+	}
+	return 1
 }
 
 func newLimiter() *limiter {
-	return &limiter{tokens: rateBurst, last: time.Now(), sem: make(chan struct{}, maxInFlight)}
+	return &limiter{tokens: rateBurst, last: time.Now()}
 }
 
 func (l *limiter) acquire(ctx context.Context) (release func(), err error) {
-	for {
-		l.mu.Lock()
-		now := time.Now()
-		l.tokens = min(rateBurst, l.tokens+now.Sub(l.last).Seconds()*rateLimit)
-		l.last = now
-		if l.tokens >= 1 {
-			l.tokens--
-			l.mu.Unlock()
-			break
-		}
-		wait := time.Duration((1 - l.tokens) / rateLimit * float64(time.Second))
-		l.mu.Unlock()
-		if err := sleepCtx(ctx, wait); err != nil {
-			return nil, err
-		}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
+	w := &waiter{ctx: ctx, prio: source.PriorityOf(ctx), ready: make(chan struct{})}
+	l.mu.Lock()
+	l.seq++
+	w.seq = l.seq
+	l.queue = append(l.queue, w)
+	l.dispatch()
+	l.mu.Unlock()
 	select {
-	case l.sem <- struct{}{}:
-		return func() { <-l.sem }, nil
+	case <-w.ready:
+		return l.release, nil
 	case <-ctx.Done():
+		l.mu.Lock()
+		if w.granted {
+			l.inflight--
+			l.dispatch()
+		} else {
+			l.queue = slices.DeleteFunc(l.queue, func(o *waiter) bool { return o == w })
+		}
+		l.mu.Unlock()
 		return nil, ctx.Err()
 	}
+}
+
+func (l *limiter) release() {
+	l.mu.Lock()
+	l.inflight--
+	l.dispatch()
+	l.mu.Unlock()
+}
+
+// dispatch hands out slots to the best waiters while a token and a slot are
+// free, else arms a timer for the next token. The caller holds l.mu.
+func (l *limiter) dispatch() {
+	now := time.Now()
+	l.tokens = min(rateBurst, l.tokens+now.Sub(l.last).Seconds()*rateLimit)
+	l.last = now
+	for len(l.queue) > 0 && l.inflight < maxInFlight && l.tokens >= 1 {
+		best := 0
+		for i, w := range l.queue {
+			// a read can have become more urgent since it queued
+			w.prio = source.PriorityOf(w.ctx)
+			if w.before(l.queue[best]) {
+				best = i
+			}
+		}
+		w := l.queue[best]
+		l.queue = slices.Delete(l.queue, best, best+1)
+		l.tokens--
+		l.inflight++
+		w.granted = true
+		close(w.ready)
+	}
+	if len(l.queue) == 0 || l.inflight >= maxInFlight || l.timer != nil {
+		return
+	}
+	wait := time.Duration((1 - l.tokens) / rateLimit * float64(time.Second))
+	l.timer = time.AfterFunc(wait, func() {
+		l.mu.Lock()
+		l.timer = nil
+		l.dispatch()
+		l.mu.Unlock()
+	})
 }

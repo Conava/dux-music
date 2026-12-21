@@ -12,6 +12,9 @@ const (
 
 	// TopicPlaylists says a server playlist changed through this player.
 	TopicPlaylists = "playlists"
+	// TopicPlaylistLoad says the rest of a playlist that came as a first page
+	// has loaded (playlistComplete) or could not (playlistFailed).
+	TopicPlaylistLoad = "playlistLoad"
 )
 
 type (

@@ -36,19 +36,23 @@ const (
 	defaultRadioTracks   = 50
 )
 
+// firstDesc describes the first param of the playlist reads.
+const firstDesc = "true: answer with the first page when more follows (partial), then publish playlistComplete or playlistFailed on topic playlistLoad"
+
 // RegisterCatalog adds the methods that open a source's online catalog,
 // recommendations, explore pages and radio.
 func RegisterCatalog(r *Registry, d *Deps) {
+	r.Topics(TopicPlaylistLoad)
 	r.Group("catalog", func(ctx context.Context, w *ConnWriter, req Request) { handleCatalog(ctx, w, req, *d) },
 		MethodSpec{Name: "catalog.search", Desc: "Search the whole catalog of every library that has one", Params: []ParamSpec{Req("query", ""), Opt("limit", "per kind, 1-50, default 10")}, Read: true},
 		MethodSpec{Name: "catalog.searchPage", Desc: "One page of a library's catalog search for one kind", Params: []ParamSpec{Req("library", ""), Req("query", ""), Req("type", "tracks, albums, artists or playlists"), Opt("cursor", "cursor of the previous page, empty for the first")}, Read: true},
 		MethodSpec{Name: "catalog.artistReleases", Desc: "Every album, single and EP of an online artist", Params: []ParamSpec{Req("library", ""), Req("id", "artist id"), Opt("sort", "newest (default) or popular")}, Read: true},
 		MethodSpec{Name: "catalog.artistSongs", Desc: "One page of all songs of an online artist", Params: []ParamSpec{Req("library", ""), Req("id", "artist id"), Opt("sort", "newest (default) or plays"), Opt("cursor", "cursor of the previous page, empty for the first")}, Read: true},
-		MethodSpec{Name: "catalog.homeShelf", Desc: "One of Home's shelves for a library's account; empty when the account has none", Params: []ParamSpec{Req("library", ""), Req("id", "new-from-artists, mixes, discover or new-releases"), Opt("cursor", "cursor of the previous page of a shelf that has more; empty for the first page")}, Read: true},
+		MethodSpec{Name: "catalog.homeShelf", Desc: "One of Home's shelves for a library's account; empty when the account has none", Params: []ParamSpec{Req("library", ""), Req("id", "new-from-artists, mixes, discover or new-releases"), Opt("cursor", "cursor of the previous page of a shelf that has more; empty for the first page"), Opt("page", "true: the shelf's own page is open, so it is read ahead of background loads")}, Read: true},
 		MethodSpec{Name: "catalog.album", Desc: "An album of a library's online catalog with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", "album id")}, Read: true},
 		MethodSpec{Name: "catalog.artist", Desc: "An artist of a library's online catalog: top tracks, album sections, related artists", Params: []ParamSpec{Req("library", ""), Req("id", "artist id")}, Read: true},
 		MethodSpec{Name: "catalog.artistAlbums", Desc: "The whole album section of an online artist", Params: []ParamSpec{Req("library", ""), Req("id", "artist id"), Req("section", "section id from catalog.artist")}, Read: true},
-		MethodSpec{Name: "catalog.playlist", Desc: "A playlist of a library's online catalog with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", "playlist id")}, Read: true},
+		MethodSpec{Name: "catalog.playlist", Desc: "A playlist of a library's online catalog with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", "playlist id"), Opt("first", firstDesc)}, Read: true},
 		MethodSpec{Name: "catalog.recommendations", Desc: "Suggested shelves for a library's account", Params: []ParamSpec{Req("library", "")}, Read: true},
 		MethodSpec{Name: "catalog.explore", Desc: "A library's explore page: charts, new releases, moods, genres", Params: []ParamSpec{Req("library", "")}, Read: true},
 		MethodSpec{Name: "catalog.category", Desc: "The shelves of one mood or genre of the explore page", Params: []ParamSpec{Req("library", ""), Req("id", "mood or genre id from catalog.explore")}, Read: true},
@@ -133,7 +137,7 @@ func handleCatalog(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			respondErr(w, req.ID, err)
 			return
 		}
-		pl, err := c.CatalogPlaylist(ctx, id)
+		pl, err := readPlaylist(ctx, deps, c, lib, id, true, first(p), func() (source.Playlist, error) { return c.CatalogPlaylist(ctx, id) })
 		respond(w, req.ID, playlistReply(deps, pl), err)
 	case "catalog.recommendations":
 		rec, err := Capability[source.Recommendations](deps.Libraries, lib, "recommendations")
@@ -374,6 +378,27 @@ func albumReply(deps Deps, a source.Album) source.Album {
 	a.Tracks = slices.Clone(a.Tracks)
 	annotate(deps, &a)
 	return a
+}
+
+// readPlaylist reads a playlist whole. With first set, a source that can
+// (source.PlaylistPager) answers with the first page at once and reports the
+// rest on TopicPlaylistLoad as playlistComplete, or playlistFailed when the
+// rest could not be read.
+func readPlaylist(ctx context.Context, deps Deps, src any, lib, id string, catalog, first bool, full func() (source.Playlist, error)) (source.Playlist, error) {
+	pager, ok := src.(source.PlaylistPager)
+	switch {
+	case !ok:
+		return full()
+	case !first:
+		return pager.ReadPlaylist(ctx, id, catalog)
+	}
+	return pager.PlaylistFirst(ctx, id, catalog, func(_ source.Playlist, err error) {
+		event := "playlistComplete"
+		if err != nil {
+			event = "playlistFailed"
+		}
+		deps.Bus.Publish(TopicPlaylistLoad, map[string]string{"type": event, "library": lib, "id": id})
+	})
 }
 
 func playlistReply(deps Deps, pl source.Playlist) source.Playlist {

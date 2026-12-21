@@ -313,6 +313,8 @@ type onlineSource struct {
 	askedID string
 	askedN  int
 	shelf   source.Shelf
+	// prio is the priority the last album or recommendations call ran at.
+	prio source.Priority
 }
 
 func (s *onlineSource) CatalogSearch(_ context.Context, q string, limit int) (source.CatalogResult, error) {
@@ -322,8 +324,8 @@ func (s *onlineSource) CatalogSearch(_ context.Context, q string, limit int) (so
 	}
 	return source.CatalogResult{Albums: []source.Album{{ID: "al", Name: "Found " + q}}}, nil
 }
-func (s *onlineSource) CatalogAlbum(_ context.Context, id string) (source.Album, error) {
-	s.askedID = id
+func (s *onlineSource) CatalogAlbum(ctx context.Context, id string) (source.Album, error) {
+	s.askedID, s.prio = id, source.PriorityOf(ctx)
 	return source.Album{ID: id, Name: "Live", Tracks: []source.Track{{ID: "t1", Title: "One"}}}, s.fail
 }
 func (s *onlineSource) CatalogArtist(_ context.Context, id string) (source.ArtistPage, error) {
@@ -336,7 +338,8 @@ func (s *onlineSource) CatalogArtistAlbums(_ context.Context, id, section string
 func (s *onlineSource) CatalogPlaylist(_ context.Context, id string) (source.Playlist, error) {
 	return source.Playlist{ID: id}, s.fail
 }
-func (s *onlineSource) Recommendations(context.Context) ([]source.Shelf, error) {
+func (s *onlineSource) Recommendations(ctx context.Context) ([]source.Shelf, error) {
+	s.prio = source.PriorityOf(ctx)
 	return []source.Shelf{{ID: "f", Title: "Feed", Items: []source.ShelfItem{{Type: "album", Album: &source.Album{ID: "a"}}}}}, s.fail
 }
 func (s *onlineSource) Explore(context.Context) (source.ExplorePage, error) {
@@ -783,5 +786,59 @@ func TestBrowseErrorsCarryTheirCode(t *testing.T) {
 			assert.NotEmpty(t, got.Error, got.raw)
 			assert.Equal(t, tc.code, got.Code, got.raw)
 		})
+	}
+}
+
+// A page the user opened goes ahead of background loads at the service's rate
+// limit, a request marked prefetch goes behind everything.
+func TestRequestsRunAtThePriorityOfTheirKind(t *testing.T) {
+	rig := newCatalogRig(t)
+	for _, tc := range []struct {
+		method   string
+		params   map[string]any
+		want     source.Priority
+		wantName string
+	}{
+		{"catalog.album", map[string]any{"library": "a", "id": "x"}, source.PriorityForeground, "an opened album"},
+		{"catalog.album", map[string]any{"library": "a", "id": "x", "prefetch": true}, source.PriorityPrefetch, "a prefetched album"},
+		{"catalog.album", map[string]any{"library": "a", "id": "x", "prefetch": "true"}, source.PriorityPrefetch, "a prefetch from the CLI"},
+		{"catalog.album", map[string]any{"library": "a", "id": "x", "prefetch": false}, source.PriorityForeground, "prefetch off"},
+		{"catalog.recommendations", map[string]any{"library": "a"}, source.PriorityBackground, "home shelves"},
+		{"catalog.recommendations", map[string]any{"library": "a", "prefetch": true}, source.PriorityPrefetch, "prefetched home shelves"},
+	} {
+		got := call(t, rig.r, tc.method, tc.params)
+		require.Empty(t, got.Error, got.raw)
+		assert.Equal(t, tc.want, rig.a.prio, tc.wantName)
+	}
+}
+
+func TestRequestPriorityByMethod(t *testing.T) {
+	r, _, _ := newPagedRig(t)
+	for _, tc := range []struct {
+		method string
+		params map[string]any
+		want   source.Priority
+	}{
+		{"catalog.search", nil, source.PriorityForeground},
+		{"catalog.searchPage", nil, source.PriorityForeground},
+		{"catalog.artist", nil, source.PriorityForeground},
+		{"catalog.artistSongs", nil, source.PriorityForeground},
+		{"catalog.artistReleases", nil, source.PriorityForeground},
+		{"catalog.artistAlbums", nil, source.PriorityForeground},
+		{"catalog.playlist", nil, source.PriorityForeground},
+		{"catalog.explore", nil, source.PriorityForeground},
+		{"catalog.category", nil, source.PriorityForeground},
+		{"catalog.radio", nil, source.PriorityForeground},
+		{"playlists.get", nil, source.PriorityForeground},
+		{"catalog.homeShelf", nil, source.PriorityBackground},
+		{"catalog.homeShelf", map[string]any{"page": true}, source.PriorityForeground},
+		{"catalog.homeShelf", map[string]any{"page": true, "prefetch": true}, source.PriorityPrefetch},
+		{"catalog.recommendations", nil, source.PriorityBackground},
+		{"playlists.list", nil, source.PriorityBackground},
+		{"playlists.update", nil, source.PriorityForeground},
+		{"playlists.update", map[string]any{"prefetch": true}, source.PriorityForeground},
+		{"libraries.list", nil, source.PriorityBackground},
+	} {
+		assert.Equal(t, tc.want, r.priority(Request{Method: tc.method, Params: tc.params}), tc.method, tc.params)
 	}
 }

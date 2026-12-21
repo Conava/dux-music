@@ -55,6 +55,11 @@ type discovery struct {
 	catRef *categoryReference
 	// exploring is the explore read in progress, if any.
 	exploring *exploreFlight
+	// pagesGen counts the times kept album and playlist pages were dropped, so
+	// a read that began before cannot store its result after.
+	pagesGen uint64
+	// prefetched are the first pages of playlists a prefetch read, by id.
+	prefetched map[string]discoveryCached
 	// songReads are the artist songs lists being read, by artist id.
 	songReads map[string]*songsRead
 }
@@ -90,6 +95,10 @@ func cachedLoad[T any](d *discovery, key string, load func() (T, error)) (T, err
 func (d *discovery) store(key string, v any) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.storeLocked(key, v)
+}
+
+func (d *discovery) storeLocked(key string, v any) {
 	now := d.now()
 	for k, e := range d.cache {
 		if now.Sub(e.at) >= discoveryTTL {
@@ -107,6 +116,155 @@ func (d *discovery) store(key string, v any) {
 		delete(d.cache, oldest)
 	}
 	d.cache[key] = discoveryCached{val: v, at: now}
+}
+
+// Keys of kept album and playlist pages.
+const (
+	albumKeyPrefix    = "album|"
+	playlistKeyPrefix = "playlist|"
+
+	// What kept pages may hold, albums and playlists each. A list longer than
+	// the track limit is kept alone, so the read that just finished answers the
+	// next request, and leaves first.
+	maxKeptAlbums         = 30
+	maxKeptAlbumTracks    = 1000
+	maxKeptPlaylists      = 20
+	maxKeptPlaylistTracks = 5000
+)
+
+// dropPages forgets every kept album and playlist page, after a like or an
+// edit changed what they show.
+func (d *discovery) dropPages() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.pagesGen++
+	clear(d.prefetched)
+	for k := range d.cache {
+		if strings.HasPrefix(k, albumKeyPrefix) || strings.HasPrefix(k, playlistKeyPrefix) {
+			delete(d.cache, k)
+		}
+	}
+}
+
+// keptPage is cachedLoad for album and playlist pages: a result that began
+// before dropPages is returned but not kept.
+func keptPage[T any](d *discovery, key string, load func() (T, error)) (T, error) {
+	if v, ok := d.fresh(key); ok {
+		if t, isT := v.(T); isT {
+			return t, nil
+		}
+	}
+	gen := d.pagesGeneration()
+	v, err := load()
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	d.storePage(key, v, gen)
+	return v, nil
+}
+
+// pagesGeneration is read before a page, then given to storePage.
+func (d *discovery) pagesGeneration() uint64 {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.pagesGen
+}
+
+// storePage keeps v unless the pages were dropped since gen was read.
+func (d *discovery) storePage(key string, v any, gen uint64) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.pagesGen != gen {
+		return
+	}
+	prefix, maxEntries, maxTracks := albumKeyPrefix, maxKeptAlbums, maxKeptAlbumTracks
+	if strings.HasPrefix(key, playlistKeyPrefix) {
+		prefix, maxEntries, maxTracks = playlistKeyPrefix, maxKeptPlaylists, maxKeptPlaylistTracks
+	}
+	n := pageTracks(v)
+	// Pages are kept apart from the rest of the cache, so hovering over many
+	// of them can't push its other entries out, nor a long list fill it.
+	for {
+		entries, tracks, oldest := 0, 0, ""
+		var at time.Time
+		oversize := false
+		for k, e := range d.cache {
+			if !strings.HasPrefix(k, prefix) || k == key {
+				continue
+			}
+			entries++
+			size := pageTracks(e.val)
+			tracks += size
+			// a list over the limit stays only until the next page is kept
+			big := size > maxTracks
+			if oldest == "" || (big && !oversize) || (big == oversize && e.at.Before(at)) {
+				oldest, at, oversize = k, e.at, big
+			}
+		}
+		if oldest == "" || (entries < maxEntries && tracks+n <= maxTracks) {
+			break
+		}
+		delete(d.cache, oldest)
+	}
+	d.storeLocked(key, v)
+}
+
+const (
+	prefetchedTTL      = time.Minute
+	maxPrefetchedLists = 10
+)
+
+// storePrefetched keeps the first page of a playlist for a minute, in a small
+// store of its own, unless the pages were dropped since gen was read.
+func (d *discovery) storePrefetched(id string, p source.Playlist, gen uint64) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.pagesGen != gen {
+		return
+	}
+	now := d.now()
+	if d.prefetched == nil {
+		d.prefetched = map[string]discoveryCached{}
+	}
+	for k, e := range d.prefetched {
+		if now.Sub(e.at) >= prefetchedTTL {
+			delete(d.prefetched, k)
+		}
+	}
+	for len(d.prefetched) >= maxPrefetchedLists {
+		oldest, at := "", time.Time{}
+		for k, e := range d.prefetched {
+			if oldest == "" || e.at.Before(at) {
+				oldest, at = k, e.at
+			}
+		}
+		delete(d.prefetched, oldest)
+	}
+	d.prefetched[id] = discoveryCached{val: p, at: now}
+}
+
+// prefetchedPlaylist is the first page a prefetch read of id, if it is fresh,
+// with a track list of its own.
+func (d *discovery) prefetchedPlaylist(id string) (source.Playlist, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	e, ok := d.prefetched[id]
+	if !ok || d.now().Sub(e.at) >= prefetchedTTL {
+		return source.Playlist{}, false
+	}
+	return withOwnTracks(e.val.(source.Playlist)), true
+}
+
+// pageTracks is how many tracks a kept album or playlist holds.
+func pageTracks(v any) int {
+	switch p := v.(type) {
+	case source.Playlist:
+		return len(p.Tracks)
+	case source.Album:
+		return len(p.Tracks)
+	}
+	return 0
 }
 
 func (d *discovery) fresh(key string) (any, bool) {
