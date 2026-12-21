@@ -32,7 +32,7 @@ cross_gap() {
 }
 check_all() {
     blank
-    hover 2253 116
+    hover "$fieldx" "$fieldy"
     expect "$1 text field" "$from" 9
     blank
     cross_gap
@@ -53,10 +53,15 @@ sleep 5
 
 go tracks
 settle 2
+read -r wx wy < <(winat)
+read -r sx sy sw sh _ < <(ask rect scopedSearch)
+# the middle is over the text; the strip with the icon keeps the arrow
+fieldx=$((wx + sx + sw / 2))
+fieldy=$((wy + sy + sh / 2))
 check_all "unfocused"
 
 # A focused search field puts a press catcher over the whole window, which must leave the cursors alone
-click 2253 116
+click "$fieldx" "$fieldy"
 settle 1
 check_all "focused"
 
