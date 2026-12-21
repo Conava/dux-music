@@ -5,9 +5,12 @@ Usage: local-manifest.py TARBALL OUT
 
 The modules built from the release tarball get TARBALL as their only source,
 and relative paths become absolute, since OUT lives elsewhere. The version and
-commits come with the tarball (scripts/source-tarball.sh).
+commits come with the tarball (scripts/source-tarball.sh). The source carries
+the tarball's sha256: flatpak-builder keys its module cache on that field, not
+on the file, so without it every rebuild reinstalls the first build's modules.
 """
 
+import hashlib
 import json
 import os
 import sys
@@ -54,8 +57,10 @@ def main(argv):
     for name in LOCAL_MODULES:
         if name not in found:
             fail(f"module {name} not found in {MANIFEST}")
+    with open(tarball, "rb") as f:
+        sha256 = hashlib.file_digest(f, "sha256").hexdigest()
     for mod in found.values():
-        mod["sources"] = [{"type": "archive", "path": os.path.abspath(tarball)}]
+        mod["sources"] = [{"type": "archive", "path": os.path.abspath(tarball), "sha256": sha256}]
 
     tmp = out + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
