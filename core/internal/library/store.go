@@ -457,6 +457,48 @@ func (s *Store) SetScanned(ctx context.Context, id string) error {
 	return err
 }
 
+// ClearScanned marks a library as not scanned since its config last changed.
+func (s *Store) ClearScanned(ctx context.Context, id string) error {
+	_, err := s.db.ExecContext(ctx, "UPDATE libraries SET last_scan = 0 WHERE id = ?", id)
+	return err
+}
+
+// UpdateLibraryIndexed is UpdateLibrary for a config the index follows: the
+// same statement resets the last scan, so the change can't outlive its mark.
+func (s *Store) UpdateLibraryIndexed(ctx context.Context, lib source.Library) error {
+	cfg, err := json.Marshal(lib.Config)
+	if err != nil {
+		return err
+	}
+	res, err := s.db.ExecContext(ctx, "UPDATE libraries SET name = ?, enabled = ?, config = ?, last_scan = 0 WHERE id = ?",
+		lib.Name, lib.Enabled, string(cfg), lib.ID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("library %s: %w", lib.ID, source.ErrNotFound)
+	}
+	return nil
+}
+
+// Unscanned lists the turned-on libraries with no finished scan.
+func (s *Store) Unscanned(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT id FROM libraries WHERE enabled = 1 AND last_scan = 0")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
 // LastScans returns library id → unix time of the last full scan.
 func (s *Store) LastScans(ctx context.Context) (map[string]int64, error) {
 	rows, err := s.db.QueryContext(ctx, "SELECT id, last_scan FROM libraries WHERE last_scan > 0")

@@ -242,6 +242,9 @@ type Manager struct {
 	sources  map[string]source.Source
 	errs     map[string]error
 	scanning map[string]bool
+	// indexGen counts a library's changes of config its index follows.
+	indexGen map[string]int
+	rescan   atomic.Pointer[func(id string)]
 	// down holds the libraries whose server didn't answer the last ping.
 	down map[string]bool
 	// refused holds the libraries whose server refused the sign-in at the
@@ -315,6 +318,7 @@ func NewManager(store *Store, registry source.Registry, env source.Env, builtin 
 		sources:  make(map[string]source.Source),
 		errs:     make(map[string]error),
 		scanning: make(map[string]bool),
+		indexGen: make(map[string]int),
 		down:     make(map[string]bool),
 		refused:  make(map[string]bool),
 		suspect:  make(map[string]bool),
@@ -1700,6 +1704,9 @@ func (m *Manager) SetEnabled(ctx context.Context, id string, enabled bool) error
 	m.build(lib)
 	if enabled {
 		m.check(ctx, lib)
+		if m.IndexOutdated(ctx, id) {
+			m.kick(id)
+		}
 	}
 	m.PublishChanges(ctx)
 	return nil
@@ -1756,6 +1763,8 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	if err != nil {
 		return lib, err
 	}
+	ic, _ := probe.(source.IndexConfig)
+	reindex := ic != nil && ic.IndexChanged(before, lib.Config)
 	_ = probe.Close()
 	_, catalog := probe.(source.CatalogSync)
 	newURL, _ := lib.Config["url"].(string)
@@ -1779,7 +1788,23 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	if forget {
 		markForget = &keepHearts
 	}
-	if err := m.store.UpdateLibraryAccount(ctx, lib, markForget); err != nil {
+	// The first bump comes before the write: a scan that ends from here on
+	// doesn't mark the library scanned over the reset. The second, after the
+	// build, covers a scan that registered before the new source was in. A
+	// failed write leaves one spurious rescan, never a lost one.
+	if reindex {
+		m.mu.Lock()
+		m.indexGen[id]++
+		m.mu.Unlock()
+	}
+	// A config the index follows also resets the last scan, so a restart or
+	// turning the library on before its rescan still scans.
+	if reindex && markForget == nil {
+		err = m.store.UpdateLibraryIndexed(ctx, lib)
+	} else {
+		err = m.store.UpdateLibraryAccount(ctx, lib, markForget)
+	}
+	if err != nil {
 		return lib, err
 	}
 	// Cached copies are named by the old server's ids; a new account on the
@@ -1811,6 +1836,14 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 		}
 	}
 	m.build(lib)
+	if reindex {
+		m.mu.Lock()
+		m.indexGen[id]++
+		m.mu.Unlock()
+		if lib.Enabled {
+			m.kick(id)
+		}
+	}
 	// The account did change; a clear that failed is retried by the next
 	// catalog check, and after a restart.
 	if forget {
@@ -2420,7 +2453,7 @@ func (m *Manager) Sync(ctx context.Context, id string, progress func(done, total
 	return m.scan(ctx, id, syncAuto, ClearPending{}, progress)
 }
 
-func (m *Manager) scan(ctx context.Context, id string, mode scanMode, told ClearPending, progress func(done, total int)) (source.ScanStats, error) {
+func (m *Manager) scan(ctx context.Context, id string, mode scanMode, told ClearPending, progress func(done, total int)) (stats source.ScanStats, err error) {
 	src, err := m.Get(id)
 	if err != nil {
 		return source.ScanStats{}, err
@@ -2449,12 +2482,23 @@ func (m *Manager) scan(ctx context.Context, id string, mode scanMode, told Clear
 		m.mu.Unlock()
 		return source.ScanStats{}, fmt.Errorf("library %s: %w", id, errAccountChanging)
 	}
+	// An update may have rebuilt the library since Get.
+	if cur, ok := m.sources[id]; ok {
+		src = cur
+	}
 	m.scanning[id] = true
+	gen := m.indexGen[id]
 	m.mu.Unlock()
 	defer func() {
 		m.mu.Lock()
 		delete(m.scanning, id)
 		m.mu.Unlock()
+		// The config moved while this scan read the old one, failed or not.
+		// A plain failure doesn't, so it doesn't loop.
+		if m.indexMoved(id, gen) {
+			_ = m.store.ClearScanned(context.WithoutCancel(ctx), id)
+			m.kick(id)
+		}
 	}()
 	if cs, ok := src.(source.CatalogSync); ok {
 		stats, err := m.runWalk(ctx, id, src, cs, mode, told, progress)
@@ -2474,8 +2518,8 @@ func (m *Manager) scan(ctx context.Context, id string, mode scanMode, told Clear
 		}
 		return stats, err
 	}
-	stats, err := src.(source.Scanner).Scan(ctx, progress)
-	if err == nil {
+	stats, err = src.(source.Scanner).Scan(ctx, progress)
+	if err == nil && !m.indexMoved(id, gen) {
 		err = m.store.SetScanned(ctx, id)
 	}
 	return stats, err

@@ -447,6 +447,13 @@ type Pinger interface {
 	Ping(ctx context.Context) (ServerInfo, error)
 }
 
+// IndexConfig is a source whose index depends on config keys, such as a local
+// library's folders. A change the stored index no longer matches makes the
+// manager scan again.
+type IndexConfig interface {
+	IndexChanged(before, after map[string]any) bool
+}
+
 // ProbeTimeout bounds an address check, which runs while the user waits.
 const ProbeTimeout = 5 * time.Second
 

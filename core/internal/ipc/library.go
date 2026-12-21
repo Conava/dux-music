@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/duxlabs-dev/dux-go/log"
@@ -344,8 +345,16 @@ func localOnlyParams(p, config map[string]any, kind string) error {
 	return nil
 }
 
-// RescanStale scans the libraries whose index has files to reread or
-// folders left ungrouped by a scan that stopped.
+// Rescan scans a library the manager found out of date with its config,
+// reporting like a scan the user asked for.
+func Rescan(deps Deps, lib string) {
+	// Tells the window a scan runs before its first file is read.
+	deps.Bus.Publish(library.TopicLibraries, map[string]any{"type": "scanProgress", "library": lib, "done": 0, "total": 0})
+	scan(deps, lib, false)
+}
+
+// RescanStale scans the libraries whose index has files to reread, folders
+// left ungrouped by a scan that stopped, or a config it doesn't follow yet.
 func RescanStale(deps Deps) {
 	ids, err := deps.Libraries.Store().Stale(deps.Ctx)
 	if err != nil {
@@ -354,6 +363,18 @@ func RescanStale(deps Deps) {
 	}
 	for _, id := range ids {
 		if deps.Libraries.CanScan(id) == nil {
+			scan(deps, id, false)
+		}
+	}
+	// One at a time: checking a library waits for its build, which a server
+	// may hold up, and nothing before it should wait for that.
+	unscanned, err := deps.Libraries.Store().Unscanned(deps.Ctx)
+	if err != nil {
+		log.Warnf("libraries to rescan: %v", err)
+		return
+	}
+	for _, id := range unscanned {
+		if !slices.Contains(ids, id) && deps.Libraries.IndexOutdated(deps.Ctx, id) && deps.Libraries.CanScan(id) == nil {
 			scan(deps, id, false)
 		}
 	}

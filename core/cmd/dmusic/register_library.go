@@ -35,6 +35,7 @@ func init() {
 				},
 				WatchMetered: library.WatchMetered,
 			})
+			d.Libraries.SetRescan(func(id string) { ipc.Rescan(d.Deps, id) })
 			go d.Libraries.Recheck(d.Ctx)
 			go ipc.RescanStale(d.Deps)
 			d.onNetwork = append(d.onNetwork, func() { d.Libraries.RecheckNetwork(d.Ctx) })

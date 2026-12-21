@@ -121,6 +121,14 @@ func subfolders(lib source.Library) (bool, error) {
 	return on, nil
 }
 
+// IndexChanged says whether the folders or the subfolders option differ.
+func (s *Source) IndexChanged(before, after map[string]any) bool {
+	b, a := source.Library{Config: before}, source.Library{Config: after}
+	bDeep, _ := subfolders(b)
+	aDeep, _ := subfolders(a)
+	return bDeep != aDeep || !slices.Equal(Folders(b), Folders(a))
+}
+
 func (s *Source) Library() source.Library { return s.lib }
 
 // spawn runs f in the background for Close to wait on, and reports false

@@ -775,11 +775,8 @@ Singleton {
             }
             // a rename or a new url doesn't change what the daemon's libraries event compares
             root.refreshLibraries(false);
-            // the daemon applies the option to the next scan only
-            if (patch.folders !== undefined || patch.subfolders !== undefined)
-                root.rescanLibrary(id);
-            else
-                root._loadLibrary(id);
+            // a changed folder list or subfolders switch makes the daemon scan by itself and report it
+            root._loadLibrary(id);
         });
     }
 
