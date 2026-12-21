@@ -9,7 +9,7 @@ The full list of what Dux Music does. The [README](../README.md) has the short v
 
 ## Libraries
 
-- Local libraries (several folders in one library, each with or without its subfolders, indexed and watched) and any number of server libraries. Jellyfin also signs in with Quick Connect, so no password is stored.
+- Local libraries (several folders in one library, with or without subfolders, a switch on the library page, indexed and watched) and any number of server libraries. Jellyfin also signs in with Quick Connect, so no password is stored.
 - A folder is added by path or with Browse. Adding a library refuses a folder that doesn't exist or is already in a library, and a server account that is already added. A server address without `https://` or `http://` is tried with both, and a server that can't be reached during a sync shows Server unreachable with Try again.
 - Files without an ALBUMARTIST tag are grouped by album title within their folder: one artist on every track is the album's artist, a lead artist with guests ("feat.", "&") keeps the album under the lead, and mixed artists or a COMPILATION tag make it a Various Artists album. Files without an ALBUM tag form an album named after their folder. Favorites, ratings and plays follow a regrouped album.
 - Genres are merged across case and accents ("Rock" and "rock" are one genre) and split on ";" and on several GENRE tags. "/" is kept, as in R&B/Soul.

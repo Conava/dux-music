@@ -10,6 +10,7 @@ var entries = [
     {"page": "libraries", "title": ["Server", "details field: the server address"], "text": [["Signed in as %1", "scrobbling account state, %1 is the user name"]]},
     {"page": "libraries", "title": ["Sync favorites", "library setting"], "keywords": "likes hearts"},
     {"page": "libraries", "title": ["Folders", "library kind option"], "keywords": "add folder music path enter a path"},
+    {"page": "libraries", "title": ["Include subfolders", "library dialog switch for reading the folders below each folder"], "section": ["Folders", "library kind option"], "keywords": "nested recursive"},
     {"page": "libraries", "title": ["Ratings in files", "library page section"]},
     {"page": "libraries", "title": ["Write ratings and favorites to files", "local library setting"], "section": ["Ratings in files", "library page section"], "text": [["Stores ratings and favorites in the tags of the music files.", "local library setting description"]]},
     {"page": "libraries", "title": ["Hidden songs", "library page section"]},

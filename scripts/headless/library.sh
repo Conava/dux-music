@@ -1,4 +1,4 @@
-# A library's page: its local and server rows, a rename through the Name dialog (also drawn on the window's first page), a scrobbling switch, the Server dialog, Downloads opened with that library's card open, and leaving the page by the header's Back, Alt+Left, Backspace and the mouse back button.
+# A library's page: its local and server rows, a rename through the Name dialog (also drawn on the window's first page), a scrobbling switch, the Include subfolders switch of a local library, the Server dialog, Downloads opened with that library's card open, and leaving the page by the header's Back, Alt+Left, Backspace and the mouse back button.
 # The folder step starts with the XDG music folder or ~/Music, never home or a folder of a library. Needs SERVER=1.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
@@ -314,5 +314,34 @@ fact "a music folder holding a library's folder isn't offered" "$(ask shown "$mu
 wtype -k Escape
 settle 1
 rm -f "$XDG_CONFIG_HOME/user-dirs.dirs"
+
+# the library page's Include subfolders switch: it shows a library added without subfolders, and toggling it
+# reaches the daemon and takes the nested tracks out and back
+nested="$W/nested"
+mkdir -p "$nested/Deep"
+for f in "$nested/Top.flac" "$nested/Deep/Low.flac"; do
+    ffmpeg -loglevel error -f lavfi -i "sine=frequency=330:duration=5" -metadata title="$(basename "$f" .flac)" -metadata artist="Nested" -metadata album="Nested" "$f" || exit 1
+done
+nid=$(rpc libraries.add "{\"kind\":\"local\",\"name\":\"Nested\",\"folders\":[\"$nested\"],\"subfolders\":false}" | jsonq 'd["id"]')
+tracks_of() { rpc browse.tracks "{\"library\":\"$nid\",\"limit\":1}" | jsonq 'd["total"]'; }
+tracks_are() { [ "$(tracks_of)" = "$1" ] && echo 1; }
+until_one tracks_are 1
+fact "a library added without subfolders reads the top folder only" "$(tracks_of)" 1
+ui settings "libraries/$nid"
+settle 2
+fact "the switch shows a library added without subfolders" "$(ask toggleOn "Include subfolders")" 0
+shot library-subfolders-switch
+fact "Include subfolders found" "$([ "$(ask press "Include subfolders" 0)" -ge 1 ] && echo 1)" 1
+until_one tracks_are 2
+fact "switching on reaches the daemon" "$(subfolders_of Nested)" True
+fact "switching on brings the nested tracks in" "$(tracks_of)" 2
+settle 1
+fact "the switch stays on" "$(ask toggleOn "Include subfolders")" 1
+ask press "Include subfolders" 0 >/dev/null
+until_one tracks_are 1
+fact "switching off reaches the daemon" "$(subfolders_of Nested)" False
+fact "switching off takes the nested tracks out" "$(tracks_of)" 1
+settle 1
+fact "the switch stays off" "$(ask toggleOn "Include subfolders")" 0
 
 [ "$failed" = 0 ]

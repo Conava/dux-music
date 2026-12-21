@@ -1432,8 +1432,8 @@ Singleton {
     function probeServer(kind, url, done) {
         CatalogService.probeServer(kind, url, done);
     }
-    function updateLibrary(id, patch) {
-        CatalogService.updateLibrary(id, patch);
+    function updateLibrary(id, patch, done) {
+        CatalogService.updateLibrary(id, patch, done);
     }
     function setLibraryEnabled(id, enabled) {
         CatalogService.setLibraryEnabled(id, enabled);

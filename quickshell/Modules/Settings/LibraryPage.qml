@@ -129,6 +129,19 @@ Column {
         });
     }
 
+    property var pendingSubfolders: null
+
+    function setSubfolders(value) {
+        const id = libraryId;
+        pendingSubfolders = value;
+        PlayerService.updateLibrary(id, {
+            "subfolders": value
+        }, () => {
+            if (libraryId === id)
+                pendingSubfolders = null;
+        });
+    }
+
     function addFolder(typed) {
         const path = Paths.expandTilde(typed.trim()).replace(/(.)\/+$/, "$1");
         if (path === "" || folders.indexOf(path) >= 0)
@@ -140,6 +153,7 @@ Column {
     onLibraryIdChanged: {
         typingPath = false;
         pendingSync = null;
+        pendingSubfolders = null;
     }
     // the settings search's section for this page's rows: the page header shows the name
     readonly property string searchSection: library?.name ?? ""
@@ -307,6 +321,14 @@ Column {
             field.placeholderText: I18n.tr("~/Music", "example folder path in the library dialog")
             field.leftIconName: "create_new_folder"
             onAccepted: root.addFolder(field.text)
+        }
+
+        SettingsToggleRow {
+            text: I18n.tr("Include subfolders", "library dialog switch for reading the folders below each folder")
+            keywords: "nested recursive"
+            toggling: root.pendingSubfolders !== null
+            checked: root.pendingSubfolders ?? root.library?.subfolders ?? true
+            onToggled: value => root.setSubfolders(value)
         }
     }
 

@@ -729,15 +729,18 @@ Singleton {
             });
     }
 
-    // patch: name, folders (local), url, user, password (servers; left out keeps the saved one, empty clears it),
+    // patch: name, folders and subfolders (local), url, user, password (servers; left out keeps the saved one, empty clears it),
     // auth ("" signs in with the password again)
-    function updateLibrary(id, patch) {
+    // done, when given, gets the daemon's reply
+    function updateLibrary(id, patch, done) {
         const params = {
             "library": id,
             "name": patch.name
         };
         if (patch.folders !== undefined)
             params.folders = patch.folders;
+        if (patch.subfolders !== undefined)
+            params.subfolders = patch.subfolders;
         if (patch.url !== undefined)
             params.url = patch.url;
         if (patch.user !== undefined)
@@ -752,7 +755,7 @@ Singleton {
         // a sign-in again sends no name, and an undefined one would blank the shown name until the reply
         const shown = {};
         const undo = {};
-        for (const k of ["name", "folders", "url", "user"]) {
+        for (const k of ["name", "folders", "subfolders", "url", "user"]) {
             if (patch[k] === undefined)
                 continue;
             shown[k] = patch[k];
@@ -761,6 +764,8 @@ Singleton {
         if (old)
             _patchLibrary(id, shown);
         DaemonBridge.call("libraries.update", params, r => {
+            if (done)
+                done(r);
             if (r.error) {
                 // a refusal names the folder or the library that already holds it
                 DaemonBridge.notice(Phrases.reason(r.code, "", r.detail) || I18n.tr("Couldn't save the library", "toast when editing a library's name, folders or server fails"));
@@ -770,7 +775,8 @@ Singleton {
             }
             // a rename or a new url doesn't change what the daemon's libraries event compares
             root.refreshLibraries(false);
-            if (patch.folders !== undefined)
+            // the daemon applies the option to the next scan only
+            if (patch.folders !== undefined || patch.subfolders !== undefined)
                 root.rescanLibrary(id);
             else
                 root._loadLibrary(id);
