@@ -698,6 +698,11 @@ func (p *Player) ensureProc(ctx context.Context) error {
 	p.applyOptions(ctx)
 	p.applyRepeat(ctx)
 	p.setProp(ctx, "mute", p.mpvMuted())
+	// A new mpv isn't paused, and a load without play leaves the pause as it
+	// finds it, also one whose stream was still being looked up.
+	if p.paused && p.remote == nil {
+		p.setProp(ctx, "pause", true)
+	}
 	if p.audioDevice != "" {
 		p.setProp(ctx, "audio-device", p.audioDevice)
 	}

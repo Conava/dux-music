@@ -28,8 +28,6 @@ func (p *Player) restart(ctx context.Context) error {
 	if !p.active || p.remote != nil {
 		return nil
 	}
-	// pause is global in mpv, so setting it first keeps a paused track silent.
-	p.setProp(ctx, "pause", p.paused)
 	if err := p.loadCurrent(ctx, p.pos, false); err != nil && !errors.Is(err, errLoading) {
 		p.active = false
 		return err

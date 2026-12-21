@@ -1,6 +1,7 @@
 # dmusic restart: the daemon restarts cleanly on a new socket, the window returns from the same tree with the queue
 # and track, and a hidden player restarts without a window. Playback carries on when the player can play, a paused
 # player stays paused, and quit leaves no socket. Legs the player can't run (no mpv or sound server) are skipped and noted in facts.txt.
+# With YTM=1 also a paused track whose stream takes 2 s to look up, with the equalizer on: that starts a new mpv while the lookup runs.
 failed=0
 expect() {
     if [ "$2" = "$3" ]; then
@@ -60,6 +61,44 @@ sleep 2
 expect "no window when none was open" "$(window)" "False"
 expect "the queue and track survive a hidden restart" "$(queue)" "$queue"
 [ "$can_play" = 1 ] && expect "paused stays paused" "$(status state)" "paused"
+
+if [ -z "${YTM:-}" ]; then
+    skip "a slow stream with the equalizer" "needs YTM=1"
+else
+    result() { python3 -I -c 'import json, sys; d = json.load(sys.stdin).get("result"); print(eval(sys.argv[1]))' "$1"; }
+    synced() { [ "$(rpc libraries.list '{}' | result '[l.get("synced") for l in d if l["kind"] == "ytmusic"]')" = "[True]" ]; }
+    ready() { [ "$(status loading)" != True ] && is_state "$1"; }
+    equalizer() { [ "$(rpc devices.list '{}' | result 'd["equalizer"]')" = "$1" ]; }
+    # the equalizer runs in PipeWire; the built-in player has the private one already
+    want=needsMpv
+    [ "${DMUSIC_BACKEND:-}" = builtin ] || { want=on; . "$(dirname "$LIB")/audio.sh"; }
+    ticket=$(rpc libraries.importSession '{"kind":"ytmusic","cookies":"SAPISID=headless; SID=x"}' | result 'd["ticket"]')
+    library=$(rpc libraries.add "{\"kind\":\"ytmusic\",\"name\":\"\",\"session\":\"$ticket\"}" | result 'd["id"]')
+    wait_until "the first sync" 60 synced
+    rpc settings.set '{"equalizer":{"enabled":true}}' >/dev/null
+    dp restart >>"$W/out/restart.log" 2>&1
+    wait_until "the equalizer" 20 equalizer "$want"
+    rpc player.play "{\"album\":\"$library:MPREb_headlessFirstLight\"}" >/dev/null
+    wait_until "the stream to play" 30 ready playing
+    rpc player.seek '{"position":5}' >/dev/null
+    sleep 1.5
+    dp pause >/dev/null
+    echo 2000 >"$W/ytm/slow"
+    dp restart >>"$W/out/restart.log" 2>&1
+    wait_until "the equalizer after the restart" 20 equalizer "$want"
+    loaded() { [ "$(status loading)" != True ]; }
+    wait_until "the slow stream" 20 loaded
+    rm -f "$W/ytm/slow"
+    sleep 1
+    second() { printf '%.1f' "$(status position)"; }
+    at=$(second)
+    sleep 2
+    expect "a slow stream stays paused with the equalizer on" "$(status state)" "paused"
+    expect "it doesn't move" "$(second)" "$at"
+    expect "it is where it was paused" "$(python3 -I -c 'import sys; print(5 <= float(sys.argv[1]) <= 8)' "$at")" "True"
+    dp resume >/dev/null
+    wait_until "the slow stream to play on" 20 ready playing
+fi
 
 dp quit >/dev/null 2>&1
 wait_until "the socket to go after quit" 15 no_socket

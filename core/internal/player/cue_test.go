@@ -4,6 +4,7 @@ import (
 	"context"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -95,5 +96,51 @@ func TestCueNeverMovesTheQueue(t *testing.T) {
 				assert.Empty(t, errs)
 			})
 		}
+	}
+}
+
+// A new backend (another output, the equalizer) that replaces the one Cue used
+// while the stream is still looked up loads the track paused as well.
+func TestCueStaysPausedOnANewBackend(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "a.wav")
+	writeWAV(t, file, 30)
+	for _, backend := range []string{BackendMPV, BackendBuiltin} {
+		t.Run(backend, func(t *testing.T) {
+			bin, err := exec.LookPath("mpv")
+			if backend == BackendMPV && err != nil {
+				t.Skip("mpv not installed")
+			}
+			useNull(t)
+			res := waitingResolver{pathResolver{"a": file}, make(chan struct{}), make(chan string, 4)}
+			cfg := Config{Binary: bin, ExtraArgs: []string{"--ao=null"}, Socket: filepath.Join(t.TempDir(), "mpv.sock"),
+				Resolver: res, Options: DefaultOptions()}
+			if backend == BackendBuiltin {
+				cfg.Backend = BackendBuiltin
+			}
+			p := New(cfg)
+			p.queue.Replace(tracks("a"), 0, Origin{})
+			p.pos = 12
+			ctx := run(t, context.Background(), p)
+			require.NoError(t, p.Cue(ctx))
+			require.NoError(t, p.SetAudioOutput(ctx, "auto", []string{"PIPEWIRE_PROPS={}"}))
+			close(res.release)
+
+			prop := func(name string) string {
+				var out string
+				require.NoError(t, p.do(ctx, func(ctx context.Context) error {
+					data, _ := p.cmd(ctx, "get_property", name)
+					out = string(data)
+					return nil
+				}))
+				return out
+			}
+			require.Eventually(t, func() bool { return strings.HasPrefix(prop("time-pos"), "12") }, 10*time.Second, 20*time.Millisecond)
+			assert.Equal(t, "true", prop("pause"))
+			st, err := p.Status(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, StatePaused, st.State)
+			require.NoError(t, p.Resume(ctx))
+			assert.Equal(t, "false", prop("pause"))
+		})
 	}
 }
