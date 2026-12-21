@@ -32,6 +32,50 @@ done
 sed -e '0,/^import Quickshell$/s//import Quickshell\nimport Quickshell.Io/' -e '$d' "$repo/quickshell/shell.qml" >"$W/tree/shell.qml"
 cat >>"$W/tree/shell.qml" <<'Q'
 
+    // The first frame after the route changes, for clickProbe(): how long it took and which large texts the page pane
+    // draws in it (a page's title is the largest), with the opacity they are drawn with.
+    QtObject {
+        id: clickProbe
+        property bool armed: false
+        property real routedAt: 0
+        property var result: null
+        readonly property string route: Router.route
+        onRouteChanged: {
+            if (!armed || routedAt !== 0)
+                return;
+            routedAt = Date.now();
+            frameProbe.window().frameSwapped.connect(clickProbe, clickProbe.framed);
+        }
+        function framed() {
+            frameProbe.window().frameSwapped.disconnect(clickProbe, clickProbe.framed);
+            const pane = frameProbe.firstIn(frameProbe.window().contentItem, i => i.objectName === "pagePane");
+            const texts = [];
+            const walk = item => {
+                if (!item || !item.visible)
+                    return;
+                if (String(item).startsWith("StyledText") && item.text !== "" && item.font.pixelSize >= Theme.fontSizeXXLarge) {
+                    let drawn = 1;
+                    for (let i = item; i; i = i.parent)
+                        drawn *= i.opacity ?? 1;
+                    texts.push({
+                        "text": String(item.text),
+                        "size": item.font.pixelSize,
+                        "opacity": drawn
+                    });
+                }
+                for (const child of item.children)
+                    walk(child);
+            };
+            walk(pane);
+            result = {
+                "route": Router.route,
+                "ms": Date.now() - routedAt,
+                "texts": texts
+            };
+            armed = false;
+        }
+    }
+
     // ms between frames the window really presented: a stall shows as one long gap
     QtObject {
         id: frameProbe
@@ -1047,6 +1091,21 @@ cat >>"$W/tree/shell.qml" <<'Q'
             frameProbe.t0 = 0;
             frameProbe.startTiming(frameProbe.windowOf(window));
         }
+        // clickProbeStart(): the next route change is recorded, whatever causes it (a click)
+        function clickProbeStart(): void {
+            clickProbe.result = null;
+            clickProbe.routedAt = 0;
+            clickProbe.armed = true;
+        }
+        // enterCount(): how many page enter animations the window has started
+        function enterCount(): int {
+            return frameProbe.firstIn(frameProbe.window().contentItem, i => i.objectName === "pagePane").enterCount;
+        }
+        // clickProbeResult(): JSON {route, ms, texts: [{text, size, opacity}]} of the first frame after the route changed,
+        // "" before it came
+        function clickProbeResult(): string {
+            return clickProbe.result ? JSON.stringify(clickProbe.result) : "";
+        }
         // the ms since the last frame of the recording, or since it started
         function sinceFrame(): int {
             const last = frameProbe.times.length ? Math.max(...frameProbe.times) : frameProbe.t0 || frameProbe.started;
@@ -1285,6 +1344,28 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 // the popup went with its menu
             }
             return frameProbe.popupSamples.map(s => JSON.stringify(s)).join("\n");
+        }
+        // the first showing tile of `kind` (album, artist, playlist) titled `title`, any when `title` is empty: "X Y ID
+        // TITLE" with the centre of its art in window coordinates, "" when none shows
+        function tilePoint(kind: string, title: string): string {
+            const root = frameProbe.window().contentItem;
+            const pane = frameProbe.firstIn(root, i => i.objectName === "pagePane");
+            const area = pane.mapToItem(null, 0, 0, pane.width, pane.height - Router.pageEndInset);
+            const at = i => i.mapToItem(null, i.width / 2, i.artSize !== undefined ? i.artSize / 2 : i.height / 2);
+            const tile = frameProbe.firstIn(root, i => {
+                if (!i.visible || i.width <= 0 || !(String(i).startsWith("MediaTile") || String(i).startsWith("MediaRow")) || i.kind !== kind || !i.item?.id || (title !== "" && (i.item.title ?? i.item.name) !== title))
+                    return false;
+                const c = at(i);
+                return c.x > area.x && c.x < area.x + area.width && c.y > area.y && c.y < area.y + area.height;
+            });
+            const p = tile ? at(tile) : null;
+            return p ? Math.round(p.x) + " " + Math.round(p.y) + " " + tile.item.id + " " + (tile.item.title ?? tile.item.name) : "";
+        }
+        // the same for the library row's button of a list (albums, artists, playlists, tracks, favorites)
+        function rowButtonPoint(kind: string): string {
+            const button = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.width > 0 && i.objectName === "libraryRowButton" && i.modelData?.kind === kind);
+            const p = button ? button.mapToItem(null, button.width / 2, button.height / 2) : null;
+            return p ? Math.round(p.x) + " " + Math.round(p.y) : "";
         }
         // the centre of the first showing track row in window coordinates: "X Y", "" when none
         function trackPoint(): string {

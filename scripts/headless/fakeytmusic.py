@@ -13,7 +13,7 @@ A request counts as signed in when its Cookie header holds SAPISID=headless and 
 matching SAPISIDHASH. While PORTFILE's sibling file "refuse" exists, every call answers logged out (an expired
 session). While its sibling file "anonymous" exists, the library is one without an account: a request that carries any
 session (a SID or SAPISID cookie, or an Authorization header) is counted as "sessionInAnonymous" and answers 401. While
-its sibling file "nofollow" exists, the account follows no artists (an empty New from followed artists). While its sibling file "hold" names part of a browse id or continuation token, those browses get no answer. The writes (likes, saved albums, subscriptions, playlist edits) change in-memory state, which
+its sibling file "nofollow" exists, the account follows no artists (an empty New from followed artists). While its sibling file "hold" names part of a browse id or continuation token, those browses get no answer. While its sibling file "ownpage" holds a number of rows (1 to 100), the own playlist (Road Mix) grows to eight songs and answers that many rows a page (its continuations carry "CONT:own_" tokens). While its sibling file "playlistpage" holds a number of rows (1 to 100), the Discover Mix answers that many rows a page, so a playlist takes several pages (its continuations carry "MIX-" tokens). The writes (likes, saved albums, subscriptions, playlist edits) change in-memory state, which
 GET /state reports for scenarios (with a count per endpoint, per browse page that only a signed-in
 request may read, and per first page of an artist's songs playlist as "songs:<artist id>", and as "misreads" every
 browse that asked for a page with another kind's id). Filtered searches answer in pages of SEARCH_PAGE rows with continuation tokens. The player
@@ -113,12 +113,15 @@ MORE = ""
 README = ""
 ANONYMOUS = ""
 HOLD = ""
+OWN_PAGE = ""
+PLAYLIST_PAGE = ""
 NOFOLLOW = ""
 ROTATE = ""
 ACCOUNTS = ""
 SWITCHER = ""
 DOWN = ""
 more_added = [False]
+own_extended = [False]
 readme_applied = [False]
 tracks = {}  # video id -> dict
 albums = {}  # album id -> dict
@@ -584,13 +587,25 @@ def playlist_page(pid):
         return playlist_of_others(pid)
     rows = [track_row(v, "library", set_id=s) for s, v in p["tracks"]]
     second = f"{len(rows)} songs"
+    size = own_rows_per_page() if pid == OWN_PLAYLIST else None
     if p["own"]:
         inner = header(p["name"], [{"text": "Playlist"}, BULLET, {"text": ACCOUNT}], p.get("key", "pl-" + pid), second=second)
         head = {"musicEditablePlaylistDetailHeaderRenderer": {
             "header": inner, "editHeader": {"musicPlaylistEditHeaderRenderer": {"playlistId": pid}}}}
     else:
         head = header(p["name"], [{"text": "Playlist"}], "pl-" + pid, strapline=[{"text": p["owner"]}], second=second)
+    if size:
+        return two_column(head, "musicPlaylistShelfRenderer", dict(shelf_page("musicPlaylistShelfRenderer", rows, "own_" + pid, 0, size), playlistId=pid))
     return two_column(head, "musicPlaylistShelfRenderer", {"contents": rows, "playlistId": pid})
+
+
+def own_playlist_page(pid, offset):
+    """A later page of the paged own playlist."""
+    p = state["playlists"].get(pid)
+    if p is None:
+        return None
+    rows = [track_row(v, "library", set_id=s) for s, v in p["tracks"]]
+    return {"continuationContents": {"musicPlaylistShelfContinuation": shelf_page("musicPlaylistShelfRenderer", rows, "own_" + pid, offset, own_rows_per_page() or len(rows))}}
 
 
 def artist_songs(aid):
@@ -650,8 +665,9 @@ def mix_page(mix, offset):
     The Discover Mix ends after its songs. Every other mix repeats its songs without an end, so a client has to stop."""
     pid, title, kind, vids = mix
     if kind == 6:
-        rows = [track_row(v) for v in vids[offset:offset + MIX_PAGE]]
-        after = offset + MIX_PAGE if offset + MIX_PAGE < len(vids) else 0
+        size = mix_rows_per_page()
+        rows = [track_row(v) for v in vids[offset:offset + size]]
+        after = offset + size if offset + size < len(vids) else 0
     else:
         rows = [track_row(vids[i % len(vids)]) for i in range(offset, offset + ENDLESS_PAGE)]
         after = offset + ENDLESS_PAGE
@@ -995,6 +1011,8 @@ def browse_page(body):
         off = int(off)
         if kind.startswith("as_"):
             return songs_playlist_page(kind[3:], off)
+        if kind.startswith("own_"):
+            return own_playlist_page(kind[4:], off)
         return {"songs": songs_page, "albums": albums_page, "home": readme_home if READ else home_page}[kind](off)
     params = body.get("params", "")
     if bid == "FEmusic_liked_videos":
@@ -1187,6 +1205,35 @@ def hold(wanted):
         if not part or part not in wanted:
             return
         time.sleep(0.1)
+
+
+def own_rows_per_page():
+    """Rows a page of the own playlist answers while the "ownpage" file holds a number (1 to 100), else None."""
+    try:
+        with open(OWN_PAGE) as f:
+            n = f.read().strip()
+    except OSError:
+        return None
+    return min(max(int(n), 1), 100) if n.isdigit() else None
+
+
+def extend_own():
+    """The own playlist grows to eight songs the first time the "ownpage" file exists, so it takes several pages."""
+    own_extended[0] = True
+    p = state["playlists"].get(OWN_PLAYLIST)
+    if p is not None:
+        for vid in ("headless401", "headless402", "headless403", "headless101", "headless103"):
+            p["tracks"].append([new_set_id(), vid])
+
+
+def mix_rows_per_page():
+    """MIX_PAGE, or what the "playlistpage" file holds."""
+    try:
+        with open(PLAYLIST_PAGE) as f:
+            n = f.read().strip()
+    except OSError:
+        return MIX_PAGE
+    return min(max(int(n), 1), 100) if n.isdigit() else MIX_PAGE
 
 
 def carries_session(headers):
@@ -1418,6 +1465,8 @@ class Handler(BaseHTTPRequestHandler):
         elif name == "browse":
             if os.path.exists(MORE) and not more_added[0]:
                 add_more()
+            if os.path.exists(OWN_PAGE) and not own_extended[0]:
+                extend_own()
             if os.path.exists(README) and not readme_applied[0]:
                 apply_readme()
             if os.path.exists(SWITCHER) and signed and body.get("browseId") == "FEmusic_liked_videos":
@@ -1462,7 +1511,7 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(directory, portfile, cert, key):
-    global DIR, BASE, REFUSE, MORE, README, ANONYMOUS, HOLD, BLOCK, NOFOLLOW, SLOW, AGED, ROTATE, ACCOUNTS, SWITCHER, DOWN
+    global DIR, BASE, REFUSE, MORE, README, ANONYMOUS, HOLD, OWN_PAGE, PLAYLIST_PAGE, BLOCK, NOFOLLOW, SLOW, AGED, ROTATE, ACCOUNTS, SWITCHER, DOWN
     DIR = directory
     REFUSE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "refuse")
     BLOCK = os.path.join(os.path.dirname(os.path.abspath(portfile)), "block")
@@ -1471,6 +1520,8 @@ def serve(directory, portfile, cert, key):
     ANONYMOUS = os.path.join(os.path.dirname(os.path.abspath(portfile)), "anonymous")
     NOFOLLOW = os.path.join(os.path.dirname(os.path.abspath(portfile)), "nofollow")
     HOLD = os.path.join(os.path.dirname(os.path.abspath(portfile)), "hold")
+    OWN_PAGE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "ownpage")
+    PLAYLIST_PAGE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "playlistpage")
     MORE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "more")
     README = os.path.join(os.path.dirname(os.path.abspath(portfile)), "readme.json")
     ROTATE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "rotate")

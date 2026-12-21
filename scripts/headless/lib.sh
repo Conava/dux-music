@@ -11,6 +11,9 @@
 #   "$W/ytm/refuse" makes it answer logged out (an expired session); deleting the file ends that.
 #   Writing part of a browse id or continuation token to "$W/ytm/hold" leaves those browses without an answer until the
 #   file is deleted.
+#   Writing a row count to "$W/ytm/playlistpage" makes the Discover Mix of the "more" account answer that many rows a
+#   page; deleting the file ends that. Writing a row count to "$W/ytm/ownpage" does the same for the own playlist
+#   (Road Mix), which then holds eight songs; its continuation tokens hold "CONT:own_".
 #   "$W/ytm/block" makes it refuse every stream with the bot check; deleting the file ends that.
 #   Writing milliseconds (at most 10000) to "$W/ytm/slow" holds every stream lookup that long; deleting the file ends that.
 #   Writing MS to "$W/ytm/slowmedia" makes every media response wait that long (10 s at most); deleting the file ends that.

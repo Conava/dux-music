@@ -163,7 +163,8 @@ dp pause >/dev/null 2>&1
 followed="['Amber Quay', 'Aurora Vale', 'Birch Row', 'Cinder Park', 'Dusk Harbor', 'Ember Pier', 'Fern Gate', 'Gold Basin', 'Harbor Moss', 'Ivory Cove', 'Jade Orchard', 'Kiln Fern', 'Lunar Moth', 'Moss Garden']"
 without_birch=${followed/\'Birch Row\', /}
 birch=UCheadlessMore02
-subs() { propq Shelf items 'sorted(a["name"] for a in d[0]) if d else []'; }
+# the first of the Shelf-named items (ShelfHeader and the like have no items) that holds some
+subs() { propq Shelf items 'sorted(a["name"] for a in next((x for x in d if x), []))'; }
 subs_are() { [ "$(subs)" = "$1" ]; }
 page_items() { propq BrowsePage items 'sorted(a["name"] for a in d[0]) if d else []'; }
 page_items_are() { [ "$(page_items)" = "$1" ]; }
@@ -205,6 +206,7 @@ wait_until "the artist page of a followed artist with no album" 15 ask_is "artis
 wait_until "the Subscribed button" 30 named Subscribed
 ui back
 wait_until "the Artists page after the artist" 15 ask_is "artists/" route
+settle 1
 wait_until "the section after the artist" 15 subs_are "$followed"
 # Unsubscribe on the artist's page: the section has changed by the time Back shows the page
 ui open artist "$lib:$birch"
@@ -372,7 +374,8 @@ ui resetSurface home
 # and Try again; none of these ever reads "Local playlist".
 shown() { ask mainShown "$1" | tr -d '\n'; }
 visible_now() { [ "$(shown "$1")" -ge 1 ]; }
-on_service() { visible_now "Playlist on YouTube Music"; }
+# the page shows the header from the click, so its data is in when it stops loading
+on_service() { visible_now "Playlist on YouTube Music" && [ "$(propq PlaylistPage loading 'd[0]')" = False ]; }
 # tile NAME: the middle of the mix's tile in the list, relative to the window
 tile() { ask namedAll "$1" | head -1; }
 tile_shown() { [ -n "$(tile "$1")" ]; }
@@ -411,7 +414,7 @@ clicknamed "My Mix 2, Playlist"
 wait_until "the held mix's page" 10 ask_is "playlist/$lib:RDTMAK5uy_headlessMyMix2" route
 settle 1
 fact "a mix without an answer yet isn't called local" "$(shown "Local playlist")" 0
-fact "it shows that it is loading" "$(shown Loading)" 1
+fact "it shows that it is loading" "$(propq PlaylistPage loading 'd[0]')" True
 shot mix-loading
 wait_until "the reason the mix didn't load" 45 visible_now "Couldn't load the playlist"
 fact "the failed mix isn't called local" "$(shown "Local playlist")" 0
@@ -423,13 +426,12 @@ wait_until "the mix after Try again" 12 on_service
 fact "Try again loads the mix" "$(propq PlaylistPage tracks 'len(d[0])')" 100
 cut_toasts() { ask notices | grep -c "Some tracks couldn't be loaded"; }
 fact "a mix that reached its hundred songs isn't called cut" "$(cut_toasts)" 0
-# the Discover Mix's second page never comes: what loaded shows, with one toast
-echo MIX-RDTMAK5uy_headlessDiscover >"$W/ytm/hold"
+# the Discover Mix opens with its songs and no toast (its pages are the other scenario's)
 ui open playlist "$lib:RDTMAK5uy_headlessDiscover"
-wait_until "the mix cut short" 25 on_service
+wait_until "the Discover Mix" 25 on_service
 settle 1
-fact "a mix cut short shows what loaded" "$(propq PlaylistPage tracks 'len(d[0])')" 10
-fact "one toast says so" "$(cut_toasts)" 1
+fact "the Discover Mix lists its songs" "$(propq PlaylistPage tracks 'len(d[0]) > 0')" True
+fact "no toast for a mix that loaded" "$(cut_toasts)" 0
 # an own playlist the service doesn't answer for: the page says so, without a toast on top
 echo VLPLheadlessRoadMix >"$W/ytm/hold"
 ui open playlist "$lib:PLheadlessRoadMix00001"
