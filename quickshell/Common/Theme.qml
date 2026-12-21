@@ -215,10 +215,8 @@ Singleton {
     readonly property color hostChipSurface: lightSurfaces ? cardSurface : chipSurface
     // the light window sits a step below its panes, so their edges show
     readonly property color hostRecessSurface: lightSurfaces ? Tonal.dropTone(hostSurface, Tonal.LIGHT_RECESS_DROP) : hostSurface
-    // A dark backdrop greys a see-through light window until muted text on it is hard to read
-    readonly property bool lightSeeThrough: lightSurfaces && floatingWindowTransparency < 1
-    readonly property color hostTextVariant: lightSeeThrough ? surfaceText : surfaceVariantText
-    // accent text is too weak on the light window tone, even an opaque one
+    // muted and accent text are too weak on the light window tone, more so when a dark backdrop shows through
+    readonly property color hostTextVariant: lightSurfaces ? surfaceText : surfaceVariantText
     readonly property color hostSelectedText: lightSurfaces ? surfaceText : secondary
     property color inverseSurface: currentThemeData.inverseSurface || surfaceText
     property color inverseOnSurface: currentThemeData.inverseOnSurface || surface
