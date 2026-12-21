@@ -124,6 +124,7 @@ WindowDialog {
         },
         DButton {
             id: saveButton
+            objectName: "librarySignInSave"
             text: I18n.tr("Save", "dialog confirm button")
             visible: root.session ? sessionIn.step === "signed" : !signIn.quickMode
             enabled: root.acceptEnabled

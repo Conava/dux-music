@@ -195,6 +195,7 @@ Column {
                 required property var modelData
 
                 choice: modelData
+                selected: accountChoices.current?.id === modelData.id
                 libraryId: root.libraryId
                 enabled: !accountChoices.switching
                 onClicked: accountChoices.choose(modelData, reply => {

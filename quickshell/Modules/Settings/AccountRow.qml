@@ -15,7 +15,7 @@ SettingsRow {
     // the stored library whose cover loader serves the photo, "" for a sign-in that has no library yet
     property string libraryId: ""
 
-    readonly property bool selected: choice.selected === true
+    required property bool selected
 
     title: choice.name
     subtitle: choice.email || choice.handle || ""

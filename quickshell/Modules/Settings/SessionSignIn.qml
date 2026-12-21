@@ -719,6 +719,7 @@ Column {
                 required property var modelData
 
                 choice: modelData
+                selected: accountChoices.current?.id === modelData.id
                 enabled: !accountChoices.switching
                 onClicked: accountChoices.choose(modelData, reply => {
                     if (reply.error)

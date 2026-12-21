@@ -7,7 +7,8 @@
 # and picks); the library's page lists the accounts too; a like made while the service is unreachable waits in the
 # queue, and choosing the brand account then sends its page id, never sends that like as the brand account, and
 # replaces everything of the second account with the brand account's; choosing the first account again brings its
-# own back; signing the library in again keeps the account it acts as, and no log holds the cookie. Needs YTM=1.
+# own back; signing the library in again keeps the account it acts as, or takes
+# another one chosen there, which its page then names, and no log holds the cookie. Needs YTM=1.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -185,7 +186,10 @@ wait_until "the accounts on the library page" 20 in_settings "Second Account"
 settle 1
 ask press "Second Account" 0 >/dev/null
 wait_until "the second account stored" 60 config_is "[1, None]"
+fact "the page names the chosen account while the switch still runs" "$(yes_no in_settings "Signed in as Second Account, second@example.com")" yes
 try_until 90 daemon_is "$want_second"
+# before the first sync ends lastScan is empty, and its end would look like a cleared library below
+wait_until "the second account's sync" 120 synced
 synced_before=$(libfield 'l.get("lastScan", 0)')
 ask press Account 0 >/dev/null
 wait_until "the library's sign-in" 15 in_settings "Paste cookies"
@@ -200,6 +204,24 @@ wait_until "the dialog to close" 10 ask_is 0 shown Change
 fact "the library still acts as the second account" "$(libfield "[l['config'].get('accountIndex'), l['config'].get('accountPage'), l['config'].get('username')]")" "[1, None, '@second']"
 fact "nothing of it was cleared" "$(libfield 'l.get("lastScan", 0)')" "$synced_before"
 fact "the daemon still holds the second account's things" "$(daemon_view)" "$want_second"
+
+# another account chosen in the sign-in reaches the library's page behind it
+ask press Account 0 >/dev/null
+wait_until "the library's sign-in" 15 in_settings "Paste cookies"
+ask press "Paste cookies" 0 >/dev/null
+wait_until "the signed-in step" 30 in_settings Change
+settle 1
+ask press "Headless Brand" -1 >/dev/null
+wait_until "the brand account chosen" 15 in_settings "Signed in as Headless Brand"
+save_enabled() { [ "$(ask rect librarySignInSave | cut -d' ' -f5)" = true ]; }
+wait_until "Save to be enabled" 15 save_enabled
+ask press Save -1 >/dev/null
+wait_until "the dialog to close" 30 ask_is 0 shown Change
+wait_until "the brand account stored" 30 config_is "[0, '$brand']"
+try_until 20 in_settings "Signed in as Headless Brand"
+fact "the page follows an account chosen in the sign-in" "$(yes_no in_settings "Signed in as Headless Brand")" yes
+settle 1
+shot resignin-brand
 
 # 6. the cookie stays out of every log
 save_ui_log
