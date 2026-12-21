@@ -111,7 +111,8 @@ func (t *tickets) dropLocked(id string) {
 // request, since registering also runs where there is no daemon.
 func RegisterSignIn(r *Registry, d *Deps, env func() browsersession.Env) {
 	r.Group("libraries", func(ctx context.Context, w *ConnWriter, req Request) { handleSignIn(ctx, w, req, *d, env()) },
-		MethodSpec{Name: "libraries.sessionKinds", Desc: "Library kinds that sign in with a browser session, with the address to sign in at", Read: true},
+		MethodSpec{Name: "libraries.sessionKinds", Desc: "Library kinds that sign in with a browser session, with the address to sign in at and whether browser profiles can be read (always outside Flatpak)", Read: true},
+		MethodSpec{Name: "libraries.browserFolders", Desc: "Where each supported browser keeps its profiles, per install source (system, flathub, snap), as Flatpak --filesystem folders", Read: true},
 		MethodSpec{Name: "libraries.browserSessions", Desc: "Browser profiles found on this machine, and whether each holds a session of the kind", Params: []ParamSpec{Req("kind", "from libraries.sessionKinds")}, Read: true},
 		MethodSpec{Name: "libraries.browserSignIn", Desc: "Sign in from the browser that opens links, as libraries.importSession does, when it holds a session of the kind; otherwise answers waiting with that browser (\"\" when unknown), or several when more than one profile of an unknown browser holds one. Asked again while its sign-in page is open", Params: []ParamSpec{Req("kind", "from libraries.sessionKinds")}, Read: true},
 		MethodSpec{Name: "libraries.importSession", Desc: "Read a session from a browser profile or pasted cookies and check it; answers a ticket for libraries.add or libraries.update, valid 10 minutes, once", Params: []ParamSpec{Req("kind", "from libraries.sessionKinds"), Opt("browser", "profile id from libraries.browserSessions"), Opt("cookies", "a pasted Cookie header or cookies.txt; give this or browser")}, Read: true},
@@ -121,11 +122,25 @@ func RegisterSignIn(r *Registry, d *Deps, env func() browsersession.Env) {
 func handleSignIn(ctx context.Context, w *ConnWriter, req Request, deps Deps, env browsersession.Env) {
 	p := req.Params
 	if req.Method == "libraries.sessionKinds" {
+		// A Flatpak reads browser profiles only where the user granted access.
+		browsers := true
+		if env.Flatpak {
+			profiles, _ := browsersession.Profiles(env)
+			browsers = len(profiles) > 0
+		}
 		out := []map[string]any{}
 		for _, kind := range deps.Libraries.SessionKinds() {
 			if spec, ok := deps.Libraries.SessionSpec(kind); ok {
-				out = append(out, map[string]any{"kind": kind, "signInUrl": spec.SignInURL, "defaultName": spec.DefaultName, "single": spec.SingleLibrary, "anonymous": spec.Anonymous})
+				out = append(out, map[string]any{"kind": kind, "signInUrl": spec.SignInURL, "defaultName": spec.DefaultName, "single": spec.SingleLibrary, "anonymous": spec.Anonymous, "browsers": browsers})
 			}
+		}
+		w.Respond(req.ID, out)
+		return
+	}
+	if req.Method == "libraries.browserFolders" {
+		out := []map[string]any{}
+		for _, in := range browsersession.Installs() {
+			out = append(out, map[string]any{"browser": in.Browser, "source": in.Source, "folders": in.Folders})
 		}
 		w.Respond(req.ID, out)
 		return

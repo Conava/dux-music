@@ -317,7 +317,7 @@ SettingsPage {
             keywords: "exit close stop"
             iconName: "power_settings_new"
             clickable: true
-            onClicked: Router.flushUndo(() => DaemonBridge.request("daemon.quit", null, I18n.tr("Couldn't quit the player", "toast when quitting the player fails")))
+            onClicked: Router.quitPlayer()
         }
     }
 

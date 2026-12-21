@@ -2,7 +2,6 @@ package browsersession
 
 import (
 	"bufio"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,25 +20,71 @@ type Profile struct {
 	Default bool
 }
 
-type firefoxRoot struct {
-	browser string
-	dirs    []string // relative to the home directory, or ConfigHome when prefixed with "~config/"
+// Install is where one browser, installed one way, keeps its profiles.
+type Install struct {
+	Browser string
+	// Source is "system", "flathub" or "snap".
+	Source string
+	// Folders are the profile roots in Flatpak's --filesystem syntax: "~/" is
+	// the home directory and "xdg-config/" the config directory.
+	Folders []string
+	family  string
 }
 
-var firefoxRoots = []firefoxRoot{
-	{"firefox", []string{".mozilla/firefox", ".var/app/org.mozilla.firefox/.mozilla/firefox", "snap/firefox/common/.mozilla/firefox"}},
-	{"zen", []string{".zen", ".var/app/app.zen_browser.zen/.zen", "~config/zen", ".var/app/app.zen_browser.zen/.config/zen"}},
-	{"librewolf", []string{".librewolf", ".var/app/io.gitlab.librewolf-community/.librewolf"}},
-	{"floorp", []string{".floorp", ".var/app/one.ablaze.floorp/.floorp"}},
-	{"waterfox", []string{".waterfox", ".var/app/net.waterfox.waterfox/.waterfox"}},
+func firefoxInstall(browser, source string, folders ...string) Install {
+	return Install{Browser: browser, Source: source, Folders: folders, family: "firefox"}
 }
 
-var chromiumRoots = []struct{ browser, dir string }{
-	{"chromium", "chromium"},
-	{"chrome", "google-chrome"},
-	{"brave", "BraveSoftware/Brave-Browser"},
-	{"edge", "microsoft-edge"},
-	{"vivaldi", "vivaldi"},
+func chromiumInstall(browser, source string, folders ...string) Install {
+	return Install{Browser: browser, Source: source, Folders: folders, family: "chromium"}
+}
+
+// Firefox 147 and its forks moved new profiles to the XDG config directory; a
+// Flatpak's config directory is ~/.var/app/<id>/config.
+var installs = []Install{
+	firefoxInstall("firefox", "system", "~/.mozilla/firefox", "xdg-config/mozilla/firefox"),
+	firefoxInstall("firefox", "flathub", "~/.var/app/org.mozilla.firefox/.mozilla/firefox", "~/.var/app/org.mozilla.firefox/config/mozilla/firefox"),
+	firefoxInstall("firefox", "snap", "~/snap/firefox/common/.mozilla/firefox"),
+	firefoxInstall("zen", "system", "~/.zen", "xdg-config/zen"),
+	firefoxInstall("zen", "flathub", "~/.var/app/app.zen_browser.zen/.zen", "~/.var/app/app.zen_browser.zen/config/zen", "~/.var/app/app.zen_browser.zen/.config/zen"),
+	firefoxInstall("librewolf", "system", "~/.librewolf", "xdg-config/librewolf"),
+	firefoxInstall("librewolf", "flathub", "~/.var/app/io.gitlab.librewolf-community/.librewolf", "~/.var/app/io.gitlab.librewolf-community/config/librewolf"),
+	firefoxInstall("floorp", "system", "~/.floorp", "xdg-config/floorp"),
+	firefoxInstall("floorp", "flathub", "~/.var/app/one.ablaze.floorp/.floorp", "~/.var/app/one.ablaze.floorp/config/floorp"),
+	firefoxInstall("waterfox", "system", "~/.waterfox", "xdg-config/waterfox"),
+	firefoxInstall("waterfox", "flathub", "~/.var/app/net.waterfox.waterfox/.waterfox", "~/.var/app/net.waterfox.waterfox/config/waterfox"),
+	chromiumInstall("chromium", "system", "xdg-config/chromium"),
+	chromiumInstall("chromium", "flathub", "~/.var/app/org.chromium.Chromium/config/chromium"),
+	chromiumInstall("chrome", "system", "xdg-config/google-chrome"),
+	chromiumInstall("chrome", "flathub", "~/.var/app/com.google.Chrome/config/google-chrome"),
+	chromiumInstall("brave", "system", "xdg-config/BraveSoftware/Brave-Browser"),
+	chromiumInstall("brave", "flathub", "~/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser"),
+	chromiumInstall("edge", "system", "xdg-config/microsoft-edge"),
+	chromiumInstall("edge", "flathub", "~/.var/app/com.microsoft.Edge/config/microsoft-edge"),
+	chromiumInstall("vivaldi", "system", "xdg-config/vivaldi"),
+	chromiumInstall("vivaldi", "flathub", "~/.var/app/com.vivaldi.Vivaldi/config/vivaldi"),
+	chromiumInstall("opera", "system", "xdg-config/opera"),
+	chromiumInstall("opera", "flathub", "~/.var/app/com.opera.Opera/config/opera"),
+}
+
+// Installs lists every place a supported browser keeps its profiles: the
+// Firefox family, then Chromium, Chrome, Brave, Edge, Vivaldi and Opera, each
+// browser's distribution build first.
+func Installs() []Install {
+	out := make([]Install, len(installs))
+	for i, in := range installs {
+		out[i] = in
+		out[i].Folders = slices.Clone(in.Folders)
+	}
+	return out
+}
+
+// resolveFolder turns a folder of an Install into a path.
+func resolveFolder(env Env, folder string) string {
+	if rest, ok := strings.CutPrefix(folder, "xdg-config/"); ok {
+		return filepath.Join(env.ConfigHome, rest)
+	}
+	return filepath.Join(env.Home, strings.TrimPrefix(folder, "~/"))
 }
 
 // Profiles lists the profiles found for the supported browsers, the default
@@ -50,17 +95,20 @@ func Profiles(env Env) ([]Profile, error) {
 
 func profilesFor(env Env, def string) []Profile {
 	var out []Profile
-	for _, r := range firefoxRoots {
-		for _, d := range r.dirs {
-			root := filepath.Join(env.Home, d)
-			if rest, ok := strings.CutPrefix(d, "~config/"); ok {
-				root = filepath.Join(env.ConfigHome, rest)
+	for _, in := range installs {
+		for _, folder := range in.Folders {
+			root := resolveFolder(env, folder)
+			if in.family == "firefox" {
+				out = append(out, firefoxProfiles(in.Browser, root)...)
+				continue
 			}
-			out = append(out, firefoxProfiles(r.browser, root)...)
+			// Profile ids are kept with a library, so the system install's stay as they were.
+			prefix := in.Browser
+			if in.Source != "system" {
+				prefix += "@" + in.Source
+			}
+			out = append(out, chromiumProfiles(in.Browser, prefix, root)...)
 		}
-	}
-	for _, r := range chromiumRoots {
-		out = append(out, chromiumProfiles(r.browser, filepath.Join(env.ConfigHome, r.dir))...)
 	}
 	for i := range out {
 		out[i].Default = def != "" && out[i].Browser == def
@@ -169,7 +217,12 @@ func firefoxProfiles(browser, root string) []Profile {
 	return append(defaults, out...)
 }
 
-func chromiumProfiles(browser, root string) []Profile {
+// chromiumProfiles lists root's Default and "Profile N" folders, or root
+// itself for a browser that keeps one profile there, as Opera does.
+func chromiumProfiles(browser, idPrefix, root string) []Profile {
+	if hasChromiumCookies(root) {
+		return []Profile{{ID: idPrefix + ":Default", Browser: browser, Name: "Default", Path: root, Family: "chromium"}}
+	}
 	dirs, err := os.ReadDir(root)
 	if err != nil {
 		return nil
@@ -181,12 +234,16 @@ func chromiumProfiles(browser, root string) []Profile {
 			continue
 		}
 		dir := filepath.Join(root, name)
-		if !fileExists(filepath.Join(dir, "Network", "Cookies")) && !fileExists(filepath.Join(dir, "Cookies")) {
+		if !hasChromiumCookies(dir) {
 			continue
 		}
-		out = append(out, Profile{ID: fmt.Sprintf("%s:%s", browser, name), Browser: browser, Name: name, Path: dir, Family: "chromium"})
+		out = append(out, Profile{ID: idPrefix + ":" + name, Browser: browser, Name: name, Path: dir, Family: "chromium"})
 	}
 	return out
+}
+
+func hasChromiumCookies(dir string) bool {
+	return fileExists(filepath.Join(dir, "Network", "Cookies")) || fileExists(filepath.Join(dir, "Cookies"))
 }
 
 func isProfileN(name string) bool {

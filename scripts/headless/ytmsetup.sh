@@ -1,11 +1,12 @@
-# YouTube Music set up from Home against the fake server (fakeytmusic.py): the default Home shows one setup card for
-# the three service shelves, its X removes them all with Undo, its Log in opens Add library at Log in, a cookie on the
-# clipboard signs in at once, Change and an empty clipboard open the paste step, Open sign-in with Firefox as the
-# browser that opens links waits for a sign-in there (with Cancel) and signs in at once when Firefox already is, a
-# signed-in Firefox profile in the sandbox HOME signs in at once through Copy login, the shelves fill behind the Add
-# pages step, Discover switched off there stays off Home while the library is pinned and Search shows the YouTube Music
-# group, the kind card then says Already added, and no log holds the cookie. Needs YTM=1; run it with both backends
-# (DMUSIC_BACKEND=builtin).
+# YouTube Music set up from Home against the fake server (fakeytmusic.py): the default Home shows one setup card for the
+# three service shelves, its X removes them all with Undo, its Log in opens Add library at Log in, a cookie on the
+# clipboard signs in at once, Change and an empty clipboard open the paste step with its cookie guide collapsed,
+# expanding and collapsing on a click, Open sign-in with Firefox as the browser that opens links waits for a sign-in
+# there (with Cancel) and signs in at once when Firefox already is, a signed-in Firefox profile in the sandbox HOME
+# signs in at once through Copy login, the Flatpak guide to browser access stays hidden while the daemon names its
+# folders, the shelves fill behind the Add pages step, Discover switched off there stays off
+# Home while the library is pinned and Search shows the YouTube Music group, the kind card then says Already added, and
+# no log holds the cookie. Needs YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -72,6 +73,8 @@ clickrect serviceSetupLogIn
 wait_until "the Log in step" 15 in_settings "Paste cookies"
 fact "Log in skips the kind cards" "$(yes_no in_settings "Music folder")" no
 fact "the Log in step offers a browser profile" "$(yes_no in_settings "Copy login from a browser")" yes
+fact "the Flatpak guide to browser access stays hidden outside Flatpak" "$(yes_no in_settings "One-time setup to read a browser profile.")" no
+fact "the guide's folders for Firefox" "$(rpc libraries.browserFolders '{}' | jsonq '" ".join(next(i["folders"] for i in d if i["browser"] == "firefox" and i["source"] == "system"))')" "~/.mozilla/firefox xdg-config/mozilla/firefox"
 calm settings
 shot login-step
 
@@ -89,7 +92,17 @@ wl-copy --clear
 ask press "Paste cookies" 0 >/dev/null
 wait_until "the paste step" 10 in_settings "Cookie header from a signed-in browser request."
 fact "an empty clipboard doesn't sign in" "$(yes_no in_settings "Signed in as Headless")" no
+guide_step="Press F12 and open the Network tab."
+fact "the cookie guide starts collapsed outside Flatpak" "$(yes_no in_settings "$guide_step")" no
 shot paste-step
+ask press "How to get the cookies" 0 >/dev/null
+wait_until "the cookie guide's steps" 5 in_settings "$guide_step"
+fact "the cookie guide names the site" "$(yes_no in_settings "Sign in at music.youtube.com in a browser.")" yes
+calm settings
+shot paste-guide
+ask press "How to get the cookies" 0 >/dev/null
+guide_gone() { ! in_settings "$guide_step"; }
+wait_until "the cookie guide's steps to leave" 5 guide_gone
 ask press Back -1 >/dev/null
 wait_until "the options after Back" 10 in_settings "Copy login from a browser"
 

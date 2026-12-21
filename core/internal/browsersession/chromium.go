@@ -21,14 +21,17 @@ const windowsEpochMicros = 11644473600 * 1_000_000
 // put in front of every value.
 const hostHashLen = 32
 
-// chromiumApplications maps a browser to the application attribute of its
-// "Safe Storage" item.
-var chromiumApplications = map[string]string{
-	"chromium": "chromium",
-	"chrome":   "chrome",
-	"brave":    "brave",
-	"edge":     "microsoft-edge",
-	"vivaldi":  "vivaldi",
+// chromiumApplications maps a browser to the application attributes its
+// "Safe Storage" item may carry, its own first. The others are a guess for
+// builds that use a shared name: Opera and some Edge builds have been seen
+// with Chromium's, Vivaldi with Chrome's.
+var chromiumApplications = map[string][]string{
+	"chromium": {"chromium"},
+	"chrome":   {"chrome"},
+	"brave":    {"brave"},
+	"edge":     {"microsoft-edge", "chromium"},
+	"vivaldi":  {"vivaldi", "chrome"},
+	"opera":    {"opera", "chromium"},
 }
 
 // chromiumCookies reads and decrypts a Chromium profile's cookies. Values
@@ -50,7 +53,7 @@ func chromiumCookies(ctx context.Context, p Profile, domains []string, env Env) 
 	}
 	defer rows.Close()
 
-	keys := &safeStorage{app: chromiumApplications[p.Browser], secret: env.Secret}
+	keys := &safeStorage{apps: chromiumApplications[p.Browser], secret: env.Secret}
 	now := time.Now()
 	var out []Cookie
 	for rows.Next() {
@@ -132,7 +135,7 @@ func chromiumPresent(ctx context.Context, file string, domains []string, env Env
 
 // safeStorage holds the keys of one browser for one read.
 type safeStorage struct {
-	app    string
+	apps   []string
 	secret func(map[string]string) (string, bool, error)
 	loaded bool
 	keys   [][]byte
@@ -147,24 +150,31 @@ func deriveKey(password string) []byte {
 }
 
 // v11Keys asks the Secret Service once. Chromium stores the password under
-// two libsecret schemas; the newer one comes first.
+// two libsecret schemas; the newer one comes first. A fallback name is asked
+// only when the ones before it yield nothing, so another browser's secret
+// stays unread.
 func (s *safeStorage) v11Keys() ([][]byte, error) {
 	if s.loaded {
 		return s.keys, s.err
 	}
 	s.loaded = true
-	if s.app == "" || s.secret == nil {
+	if len(s.apps) == 0 || s.secret == nil {
 		s.err = fmt.Errorf("%w: no keyring to ask", ErrKeyUnavailable)
 		return nil, s.err
 	}
-	for _, schema := range []string{"chrome_libsecret_os_crypt_password_v2", "chrome_libsecret_os_crypt_password"} {
-		v, ok, err := s.secret(map[string]string{"xdg:schema": schema, "application": s.app})
-		if err != nil {
-			s.keys, s.err = nil, fmt.Errorf("%w: %v", ErrKeyUnavailable, err)
-			return nil, s.err
+	for _, app := range s.apps {
+		for _, schema := range []string{"chrome_libsecret_os_crypt_password_v2", "chrome_libsecret_os_crypt_password"} {
+			v, ok, err := s.secret(map[string]string{"xdg:schema": schema, "application": app})
+			if err != nil {
+				s.keys, s.err = nil, fmt.Errorf("%w: %v", ErrKeyUnavailable, err)
+				return nil, s.err
+			}
+			if ok && v != "" {
+				s.keys = append(s.keys, deriveKey(v))
+			}
 		}
-		if ok && v != "" {
-			s.keys = append(s.keys, deriveKey(v))
+		if len(s.keys) > 0 {
+			break
 		}
 	}
 	if len(s.keys) == 0 {

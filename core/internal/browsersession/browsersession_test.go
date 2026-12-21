@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -411,4 +412,196 @@ func TestParseText(t *testing.T) {
 	got, _ := ParseText("SID=a=b==", domains)
 	assert.Equal(t, "a=b==", got[0].Value)
 	assert.Equal(t, "SID=a=b==", Header(got))
+}
+
+// Inside Flatpak XDG_CONFIG_HOME points into the app's own folder; browsers
+// keep their profiles in the host's, which HOST_XDG_CONFIG_HOME names when the
+// host sets one.
+func TestSystemEnvFindsHostDirsInFlatpak(t *testing.T) {
+	home := t.TempDir()
+	tests := []struct {
+		name         string
+		flatpak      bool
+		hostConfig   string
+		config, data string
+	}{
+		{"outside", false, "/host/config", "/own/config", "/own/data"},
+		{"flatpak with host dirs", true, "/host/config", "/host/config", "/host/data"},
+		{"flatpak with default host dirs", true, "", filepath.Join(home, ".config"), filepath.Join(home, ".local", "share")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("HOME", home)
+			t.Setenv("XDG_CONFIG_HOME", "/own/config")
+			t.Setenv("XDG_DATA_HOME", "/own/data")
+			t.Setenv("HOST_XDG_CONFIG_HOME", tt.hostConfig)
+			t.Setenv("HOST_XDG_DATA_HOME", strings.Replace(tt.hostConfig, "config", "data", 1))
+			env := systemEnv(tt.flatpak)
+			assert.Equal(t, home, env.Home)
+			assert.Equal(t, tt.config, env.ConfigHome)
+			assert.Equal(t, tt.data, env.DataHome)
+			assert.Equal(t, tt.flatpak, env.Flatpak)
+		})
+	}
+}
+
+// Every place a supported browser keeps its profiles, installed from the
+// distribution, from Flathub or as a Snap, with the XDG locations newer
+// Firefox releases and their forks use.
+func TestProfilesInEveryInstallLocation(t *testing.T) {
+	future := time.Now().Add(time.Hour)
+	for _, tc := range []struct{ browser, root, id string }{
+		{"firefox", "xdg-config/mozilla/firefox", "firefox:abc.Default"},
+		{"firefox", "~/.var/app/org.mozilla.firefox/config/mozilla/firefox", "firefox:abc.Default"},
+		{"firefox", "~/snap/firefox/common/.mozilla/firefox", "firefox:abc.Default"},
+		{"zen", "~/.var/app/app.zen_browser.zen/config/zen", "zen:abc.Default"},
+		{"librewolf", "xdg-config/librewolf", "librewolf:abc.Default"},
+		{"librewolf", "~/.var/app/io.gitlab.librewolf-community/config/librewolf", "librewolf:abc.Default"},
+		{"floorp", "xdg-config/floorp", "floorp:abc.Default"},
+		{"floorp", "~/.var/app/one.ablaze.floorp/config/floorp", "floorp:abc.Default"},
+		{"waterfox", "xdg-config/waterfox", "waterfox:abc.Default"},
+		{"waterfox", "~/.var/app/net.waterfox.waterfox/config/waterfox", "waterfox:abc.Default"},
+		{"chrome", "~/.var/app/com.google.Chrome/config/google-chrome", "chrome@flathub:Default"},
+		{"chromium", "~/.var/app/org.chromium.Chromium/config/chromium", "chromium@flathub:Default"},
+		{"brave", "~/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser", "brave@flathub:Default"},
+		{"edge", "~/.var/app/com.microsoft.Edge/config/microsoft-edge", "edge@flathub:Default"},
+		{"vivaldi", "~/.var/app/com.vivaldi.Vivaldi/config/vivaldi", "vivaldi@flathub:Default"},
+		{"opera", "xdg-config/opera", "opera:Default"},
+		{"opera", "~/.var/app/com.opera.Opera/config/opera", "opera@flathub:Default"},
+	} {
+		t.Run(tc.root, func(t *testing.T) {
+			env := testEnv(t)
+			root := resolveFolder(env, tc.root)
+			family := "chromium"
+			switch {
+			case strings.HasPrefix(tc.id, tc.browser+":abc"):
+				family = "firefox"
+				profilesIni(t, root, "abc.Default")
+				firefoxDB(t, filepath.Join(root, "abc.Default"), []ffCookie{{".youtube.com", "SID", "s1", "", future.Unix()}})
+			case tc.browser == "opera":
+				// Opera keeps its one profile in the root itself.
+				chromiumDB(t, filepath.Join(root, "Network", "Cookies"), 24, func(insert func(string, string, []byte, int64)) {
+					insert(".youtube.com", "SID", encrypt(t, "v10", "peanuts", "s1", true), chromeTime(future))
+				})
+			default:
+				chromiumDB(t, filepath.Join(root, "Default", "Network", "Cookies"), 24, func(insert func(string, string, []byte, int64)) {
+					insert(".youtube.com", "SID", encrypt(t, "v10", "peanuts", "s1", true), chromeTime(future))
+				})
+			}
+
+			ps, err := Profiles(env)
+			require.NoError(t, err)
+			require.Len(t, ps, 1)
+			assert.Equal(t, tc.id, ps[0].ID)
+			assert.Equal(t, tc.browser, ps[0].Browser)
+			assert.Equal(t, family, ps[0].Family)
+			got, err := Cookies(context.Background(), ps[0], []string{"youtube.com"}, env)
+			require.NoError(t, err)
+			assert.Equal(t, "SID=s1", Header(got))
+		})
+	}
+}
+
+// The same browser from the distribution and from Flathub keeps profiles
+// with the same folder names; both are listed under their own ids.
+func TestFlathubAndSystemProfilesKeepApartIDs(t *testing.T) {
+	env := testEnv(t)
+	for _, root := range []string{"xdg-config/google-chrome", "~/.var/app/com.google.Chrome/config/google-chrome"} {
+		chromiumDB(t, filepath.Join(resolveFolder(env, root), "Default", "Cookies"), 23, func(func(string, string, []byte, int64)) {})
+	}
+	ps, err := Profiles(env)
+	require.NoError(t, err)
+	var ids []string
+	for _, p := range ps {
+		ids = append(ids, p.ID)
+	}
+	assert.ElementsMatch(t, []string{"chrome:Default", "chrome@flathub:Default"}, ids)
+}
+
+// Opera, some Edge builds and Vivaldi may keep their key under another
+// browser's name. The own name is asked first, and another browser's secret
+// only when the own name yields nothing.
+func TestChromiumKeyFallbacks(t *testing.T) {
+	for _, tc := range []struct {
+		name, folder, keyApp string
+		asked                []string
+	}{
+		{"opera under chromium", "opera", "chromium", []string{"opera", "opera", "chromium", "chromium"}},
+		{"edge under chromium", "microsoft-edge/Default", "chromium", []string{"microsoft-edge", "microsoft-edge", "chromium", "chromium"}},
+		{"vivaldi under chrome", "vivaldi/Default", "chrome", []string{"vivaldi", "vivaldi", "chrome", "chrome"}},
+		{"edge own key", "microsoft-edge/Default", "microsoft-edge", []string{"microsoft-edge", "microsoft-edge"}},
+		{"vivaldi own key", "vivaldi/Default", "vivaldi", []string{"vivaldi", "vivaldi"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := testEnv(t)
+			var asked []string
+			env.Secret = func(attrs map[string]string) (string, bool, error) {
+				asked = append(asked, attrs["application"])
+				if attrs["application"] == tc.keyApp && attrs["xdg:schema"] == "chrome_libsecret_os_crypt_password_v2" {
+					return "browser-secret", true, nil
+				}
+				return "", false, nil
+			}
+			chromiumDB(t, filepath.Join(env.ConfigHome, tc.folder, "Cookies"), 24, func(insert func(string, string, []byte, int64)) {
+				insert(".youtube.com", "SID", encrypt(t, "v11", "browser-secret", "s1", true), chromeTime(time.Now().Add(time.Hour)))
+			})
+			ps, err := Profiles(env)
+			require.NoError(t, err)
+			require.Len(t, ps, 1)
+			got, err := Cookies(context.Background(), ps[0], []string{"youtube.com"}, env)
+			require.NoError(t, err)
+			assert.Equal(t, "SID=s1", Header(got))
+			assert.Equal(t, tc.asked, asked)
+		})
+	}
+}
+
+// The folders the Flatpak sign-in guide asks access for are exactly the ones
+// the profiles are read from: a profile in any of them is found.
+func TestInstallsNameTheFoldersProfilesAreReadFrom(t *testing.T) {
+	installs := Installs()
+	var order []string
+	for _, in := range installs {
+		order = append(order, in.Browser+" "+in.Source)
+		require.NotEmpty(t, in.Folders, in.Browser)
+		for _, folder := range in.Folders {
+			assert.True(t, strings.HasPrefix(folder, "~/") || strings.HasPrefix(folder, "xdg-config/"), folder)
+			assert.NotContains(t, folder, "..")
+			t.Run(folder, func(t *testing.T) {
+				env := testEnv(t)
+				root := resolveFolder(env, folder)
+				if strings.Contains("firefox zen librewolf floorp waterfox", in.Browser) {
+					profilesIni(t, root, "p")
+					firefoxDB(t, filepath.Join(root, "p"), nil)
+				} else {
+					chromiumDB(t, filepath.Join(root, "Default", "Cookies"), 23, func(func(string, string, []byte, int64)) {})
+				}
+				ps, err := Profiles(env)
+				require.NoError(t, err)
+				require.Len(t, ps, 1)
+				assert.Equal(t, in.Browser, ps[0].Browser)
+			})
+		}
+	}
+	assert.Equal(t, []string{
+		"firefox system", "firefox flathub", "firefox snap",
+		"zen system", "zen flathub",
+		"librewolf system", "librewolf flathub",
+		"floorp system", "floorp flathub",
+		"waterfox system", "waterfox flathub",
+		"chromium system", "chromium flathub",
+		"chrome system", "chrome flathub",
+		"brave system", "brave flathub",
+		"edge system", "edge flathub",
+		"vivaldi system", "vivaldi flathub",
+		"opera system", "opera flathub",
+	}, order)
+}
+
+func TestDefaultBrowserOpera(t *testing.T) {
+	for _, id := range []string{"opera.desktop", "com.opera.Opera.desktop"} {
+		env := testEnv(t)
+		write(t, filepath.Join(env.ConfigHome, "mimeapps.list"), "[Default Applications]\nx-scheme-handler/https="+id+"\n")
+		assert.Equal(t, "opera", DefaultBrowser(env), id)
+	}
 }

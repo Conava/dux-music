@@ -9,6 +9,24 @@ import "Format.js" as Format
 // Shared wording: joins, counts with their singular form, and the library and device lines several views show.
 // A count has a "1 …" term and a "%1 …" term, like the shell's I18n.duration.
 Singleton {
+    // a browser id from the daemon ("zen", "chrome", ...) as its product name
+    function browserName(id) {
+        const names = {
+            "firefox": "Firefox",
+            "zen": "Zen",
+            "librewolf": "LibreWolf",
+            "floorp": "Floorp",
+            "waterfox": "Waterfox",
+            "chromium": "Chromium",
+            "chrome": "Chrome",
+            "brave": "Brave",
+            "edge": "Edge",
+            "vivaldi": "Vivaldi",
+            "opera": "Opera"
+        };
+        return names[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
+    }
+
     function repeatState(mode) {
         switch (mode) {
         case "all":

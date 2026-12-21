@@ -75,6 +75,8 @@ type signInRig struct {
 	secrets *memSecrets
 	libs    *library.Manager
 	tmp     string
+	// read by every request
+	env *browsersession.Env
 }
 
 func newSignInRig(t *testing.T) *signInRig {
@@ -107,7 +109,52 @@ func newSignInRig(t *testing.T) *signInRig {
 	r := NewRegistry()
 	RegisterLibraries(r, deps)
 	RegisterSignIn(r, deps, func() browsersession.Env { return env })
-	return &signInRig{r: r, secrets: secrets, libs: libs, tmp: tmp}
+	return &signInRig{r: r, secrets: secrets, libs: libs, tmp: tmp, env: &env}
+}
+
+// The sign-in step offers the browser rows only where a profile can be read,
+// which a Flatpak without access to the browser's folder can't. Outside
+// Flatpak the profiles aren't scanned.
+func TestSessionKindsTellWhetherABrowserProfileIsReadable(t *testing.T) {
+	rig := newSignInRig(t)
+	withProfiles := *rig.env
+	home := t.TempDir()
+	noProfiles := browsersession.Env{Home: home, ConfigHome: filepath.Join(home, ".config"), DataHome: filepath.Join(home, ".local", "share"), TempDir: rig.tmp}
+	tests := []struct {
+		name    string
+		env     browsersession.Env
+		flatpak bool
+		want    bool
+	}{
+		{"flatpak with a readable profile", withProfiles, true, true},
+		{"flatpak without one", noProfiles, true, false},
+		{"outside flatpak", noProfiles, false, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			*rig.env = tt.env
+			rig.env.Flatpak = tt.flatpak
+			kinds := result[[]map[string]any](t, call(t, rig.r, "libraries.sessionKinds", nil))
+			require.Len(t, kinds, 1)
+			assert.Equal(t, tt.want, kinds[0]["browsers"])
+		})
+	}
+}
+
+// The Flatpak sign-in guide names the folders to grant from the same list the
+// profiles are read from.
+func TestBrowserFoldersListEveryInstall(t *testing.T) {
+	rig := newSignInRig(t)
+	got := result[[]map[string]any](t, call(t, rig.r, "libraries.browserFolders", nil))
+	installs := browsersession.Installs()
+	require.Len(t, got, len(installs))
+	for i, in := range installs {
+		folders := make([]any, len(in.Folders))
+		for j, f := range in.Folders {
+			folders[j] = f
+		}
+		assert.Equal(t, map[string]any{"browser": in.Browser, "source": in.Source, "folders": folders}, got[i])
+	}
 }
 
 func result[T any](t *testing.T, got reply) T {
@@ -131,7 +178,7 @@ func TestSessionSignInKeepsCookiesInTheDaemon(t *testing.T) {
 	}
 
 	kinds := result[[]map[string]any](t, do("libraries.sessionKinds", nil))
-	assert.Equal(t, []map[string]any{{"kind": "fake", "signInUrl": "https://music.example.com/signin?x=1", "defaultName": "Fake Music", "single": false, "anonymous": true}}, kinds)
+	assert.Equal(t, []map[string]any{{"kind": "fake", "signInUrl": "https://music.example.com/signin?x=1", "defaultName": "Fake Music", "single": false, "anonymous": true, "browsers": true}}, kinds)
 
 	profiles := result[[]map[string]any](t, do("libraries.browserSessions", map[string]any{"kind": "fake"}))
 	require.Len(t, profiles, 2)

@@ -17,7 +17,8 @@ Singleton {
     // watchId -> topic
     property var _topics: ({})
 
-    readonly property bool sandboxed: (Quickshell.env("FLATPAK_ID") ?? "") !== ""
+    readonly property string flatpakId: Quickshell.env("FLATPAK_ID") ?? ""
+    readonly property bool sandboxed: flatpakId !== ""
     // The portal dialog stays open until the user answers, up to the daemon's own limit.
     readonly property int pickTimeout: 30 * 60 * 1000
     readonly property int maxLabelRequest: 256

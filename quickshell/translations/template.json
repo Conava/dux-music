@@ -28,6 +28,20 @@
     "comment": ""
   },
   {
+    "term": "%1 (Flathub)",
+    "translation": "",
+    "context": "browser installed from Flathub, %1 is its name",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "%1 (Snap)",
+    "translation": "",
+    "context": "browser installed as a Snap, %1 is its name",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "%1 (added)",
     "translation": "",
     "context": "picker entry already in place, %1 is its name",
@@ -661,6 +675,13 @@
     "term": "Above the seekbar",
     "translation": "",
     "context": "now playing zone",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Access applies after a full restart.",
+    "translation": "",
+    "context": "browser sign-in guide",
     "reference": "",
     "comment": ""
   },
@@ -1701,6 +1722,13 @@
     "comment": ""
   },
   {
+    "term": "Choose the browser",
+    "translation": "",
+    "context": "browser sign-in guide step",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Choose the outputs to play on at the same time.",
     "translation": "",
     "context": "playback device setting description",
@@ -1963,6 +1991,13 @@
     "term": "Copy login from a browser",
     "translation": "",
     "context": "sign-in option that imports a browser profile's session",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Copy the Cookie request header and paste it here.",
+    "translation": "",
+    "context": "cookie guide step, Cookie is the header's name",
     "reference": "",
     "comment": ""
   },
@@ -3906,6 +3941,13 @@
     "comment": ""
   },
   {
+    "term": "How to get the cookies",
+    "translation": "",
+    "context": "sign-in step, expands the steps that copy cookies from a browser",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Icon",
     "translation": "",
     "context": "custom page option: the icon in the navigation",
@@ -5565,6 +5607,13 @@
     "comment": ""
   },
   {
+    "term": "One-time setup to read a browser profile.",
+    "translation": "",
+    "context": "sign-in option in Flatpak, opens the guide to granting a browser profile's folder",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Online",
     "translation": "",
     "context": "search section and Home shelf source: results from an online library",
@@ -5642,6 +5691,13 @@
     "comment": ""
   },
   {
+    "term": "Open %1",
+    "translation": "",
+    "context": "cookie guide button that opens the service's website, %1 is its address",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Open advanced settings",
     "translation": "",
     "context": "setup welcome page button",
@@ -5687,6 +5743,13 @@
     "term": "Opus",
     "translation": "",
     "context": "audio file format",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Or add these in Flatseal:",
+    "translation": "",
+    "context": "browser sign-in guide, followed by the folders to grant",
     "reference": "",
     "comment": ""
   },
@@ -6195,6 +6258,13 @@
     "comment": ""
   },
   {
+    "term": "Press F12 and open the Network tab.",
+    "translation": "",
+    "context": "cookie guide step, names the browser's developer tools tab",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Press keys…",
     "translation": "",
     "context": "Key combination field while it records",
@@ -6289,6 +6359,13 @@
     "term": "Quick Connect is turned off on this server",
     "translation": "",
     "context": "why Quick Connect can't sign in",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Quit",
+    "translation": "",
+    "context": "browser sign-in guide button that quits the app and its player",
     "reference": "",
     "comment": ""
   },
@@ -6415,6 +6492,13 @@
     "term": "Reduce motion",
     "translation": "",
     "context": "appearance setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Reload, then select a request to %1.",
+    "translation": "",
+    "context": "cookie guide step, %1 is the service's address",
     "reference": "",
     "comment": ""
   },
@@ -6874,6 +6958,13 @@
     "comment": ""
   },
   {
+    "term": "Restart Dux Music",
+    "translation": "",
+    "context": "browser sign-in guide step",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Restores the default entries, names and order.",
     "translation": "",
     "context": "navigation reset description",
@@ -6947,6 +7038,13 @@
     "term": "Rules and saved files stay.",
     "translation": "",
     "context": "offline clear action description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Run this in a terminal",
+    "translation": "",
+    "context": "browser sign-in guide step",
     "reference": "",
     "comment": ""
   },
@@ -7630,9 +7728,23 @@
     "comment": ""
   },
   {
+    "term": "Sign in at %1 in a browser.",
+    "translation": "",
+    "context": "cookie guide step, %1 is the service's address",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Sign in on the Scrobbling page first.",
     "translation": "",
     "context": "why a library's scrobbling setting is unavailable",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Sign in with a browser",
+    "translation": "",
+    "context": "sign-in option and dialog that grant the Flatpak access to a browser profile",
     "reference": "",
     "comment": ""
   },

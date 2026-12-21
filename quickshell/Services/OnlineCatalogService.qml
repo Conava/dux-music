@@ -491,6 +491,11 @@ Singleton {
         }, reply => reply, then);
     }
 
+    // then([{browser, source, folders}]): where each browser keeps its profiles, as Flatpak --filesystem folders
+    function browserFolders(then) {
+        _ask("browserFolders", "libraries.browserFolders", null, reply => reply, then);
+    }
+
     // Reads the cookies of a browser profile (browserId) or a pasted text; then({ticket, account}) or {error, code}.
     // The ticket goes to CatalogService.addSessionLibrary or updateLibrary({session}).
     function importSession(kind, browserId, cookies, then) {

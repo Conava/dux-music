@@ -38,6 +38,8 @@ var desktopBrowsers = map[string]string{
 	"vivaldi-stable.desktop":                "vivaldi",
 	"vivaldi.desktop":                       "vivaldi",
 	"com.vivaldi.Vivaldi.desktop":           "vivaldi",
+	"opera.desktop":                         "opera",
+	"com.opera.Opera.desktop":               "opera",
 }
 
 // DefaultBrowser names the browser mimeapps.list opens https links with

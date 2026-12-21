@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Conava/dux-music/core/internal/keyring"
+	"github.com/Conava/dux-music/core/internal/sandbox"
 	_ "modernc.org/sqlite"
 )
 
@@ -62,25 +63,40 @@ type Env struct {
 	TempDir string
 	// Secret looks up a Secret Service item by attributes.
 	Secret func(attrs map[string]string) (string, bool, error)
+	// Flatpak is set inside the sandbox, where only the browser folders
+	// the user granted access to can be read.
+	Flatpak bool
 }
 
 // SystemEnv describes the current user's session. store may be nil, which
 // leaves Chromium profiles with a protected key unreadable.
 func SystemEnv(store *keyring.Store) Env {
-	home, _ := os.UserHomeDir()
-	e := Env{
-		Home:       home,
-		ConfigHome: xdgDir("XDG_CONFIG_HOME", filepath.Join(home, ".config")),
-		DataHome:   xdgDir("XDG_DATA_HOME", filepath.Join(home, ".local", "share")),
-		ConfigDirs: xdgList("XDG_CONFIG_DIRS", "/etc/xdg"),
-		DataDirs:   xdgList("XDG_DATA_DIRS", "/usr/local/share:/usr/share"),
-		TempDir:    xdgDir("XDG_RUNTIME_DIR", os.TempDir()),
-	}
+	e := systemEnv(sandbox.InFlatpak())
 	staleOnce.Do(func() { removeStale(e.TempDir) })
 	if store != nil {
 		e.Secret = store.Lookup
 	}
 	return e
+}
+
+// Inside Flatpak the XDG variables point into the app's own folder while
+// browsers keep their profiles in the host's: HOST_XDG_* holds the ones the
+// host set, and HOME is the host's home.
+func systemEnv(flatpak bool) Env {
+	home, _ := os.UserHomeDir()
+	host := ""
+	if flatpak {
+		host = "HOST_"
+	}
+	return Env{
+		Home:       home,
+		ConfigHome: xdgDir(host+"XDG_CONFIG_HOME", filepath.Join(home, ".config")),
+		DataHome:   xdgDir(host+"XDG_DATA_HOME", filepath.Join(home, ".local", "share")),
+		ConfigDirs: xdgList("XDG_CONFIG_DIRS", "/etc/xdg"),
+		DataDirs:   xdgList("XDG_DATA_DIRS", "/usr/local/share:/usr/share"),
+		TempDir:    xdgDir("XDG_RUNTIME_DIR", os.TempDir()),
+		Flatpak:    flatpak,
+	}
 }
 
 var staleOnce sync.Once

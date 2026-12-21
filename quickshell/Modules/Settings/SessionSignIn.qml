@@ -9,10 +9,11 @@ import qs.DCommon.Widgets
 import qs.Widgets
 
 // A session library's Log in step: copy the session of a signed-in browser profile, sign in through the browser that
-// opens links (at once when it already holds a session, else on its sign-in page), or paste cookies. The import
-// answers with a ticket that the host's Add or Save sends to the daemon. The host draws the footer: Back and Cancel,
-// Import on the paste step, Add or Save once signed in. A new library of a kind that works without an account also
-// offers that, as a row of its own that the host answers.
+// opens links (at once when it already holds a session, else on its sign-in page), or paste cookies, with a guide to
+// finding them. A Flatpak offers the browser rows only once it was granted a browser profile's folder, and until then a
+// guide to granting it. The import answers with a ticket that the host's Add or Save sends to the daemon. The host draws
+// the footer: Back and Cancel, Import on the paste step, Add or Save once signed in. A new library of a kind that works
+// without an account also offers that, as a row of its own that the host answers.
 Column {
     id: root
 
@@ -52,9 +53,17 @@ Column {
     // a Cookie header that holds the session cookie; anything else on the clipboard is never sent
     readonly property var cookiePattern: /(^|;\s*)(SAPISID|__Secure-3PAPISID)=/
     readonly property bool busy: importing !== "" || listing
-    readonly property string waitingText: watchBrowser !== "" ? I18n.tr("Waiting for sign-in in %1", "sign-in option while the sign-in page is open, %1 is a browser").arg(browserLabel(watchBrowser)) : I18n.tr("Waiting for sign-in in the browser", "sign-in option while the sign-in page is open")
+    readonly property string waitingText: watchBrowser !== "" ? I18n.tr("Waiting for sign-in in %1", "sign-in option while the sign-in page is open, %1 is a browser").arg(Phrases.browserName(watchBrowser)) : I18n.tr("Waiting for sign-in in the browser", "sign-in option while the sign-in page is open")
     readonly property bool canImport: step === "paste" && !busy
     readonly property string signInUrl: OnlineCatalogService.sessionKinds.find(k => k.kind === kind)?.signInUrl ?? ""
+    readonly property string signInHost: signInUrl.replace(/^[a-z]+:\/\//, "").split(/[/?#]/)[0]
+    readonly property bool browsersReadable: !FilesService.sandboxed || OnlineCatalogService.sessionKinds.find(k => k.kind === kind)?.browsers === true
+    // the cookie guide; open from the start where pasting is the usual way in
+    property bool guideOpen: FilesService.sandboxed
+    // rows of the guide fade in only after a click on it, never when the paste step appears
+    property bool guideToggled: false
+    // opacity of the guide's steps while they leave
+    property real guideFade: 1
     readonly property bool signInExpired: libraryId !== "" && PlayerService.library(libraryId)?.errorCode === "signInExpired"
     // a library without an account signs in through the same rows, so it is only offered for a new one
     readonly property bool offersWithoutAccount: libraryId === "" && OnlineCatalogService.sessionKinds.find(k => k.kind === kind)?.anonymous === true
@@ -88,6 +97,8 @@ Column {
         polling = false;
         sessions = [];
         refused = false;
+        guideToggled = false;
+        guideExit.stop();
         clearError();
         clearField();
     }
@@ -109,10 +120,10 @@ Column {
     function focusFirst() {
         switch (step) {
         case "options":
-            if (FilesService.sandboxed)
-                pasteRow.forceActiveFocus();
-            else
+            if (browsersReadable)
                 copyRow.forceActiveFocus();
+            else
+                pasteRow.forceActiveFocus();
             return;
         case "profiles":
             for (let i = 0; i < profileRows.count; i++) {
@@ -149,22 +160,6 @@ Column {
     function fail(row, reply) {
         errorRow = row;
         errorText = failure(reply);
-    }
-
-    function browserLabel(id) {
-        const names = {
-            "firefox": "Firefox",
-            "zen": "Zen",
-            "librewolf": "LibreWolf",
-            "floorp": "Floorp",
-            "waterfox": "Waterfox",
-            "chromium": "Chromium",
-            "chrome": "Chrome",
-            "brave": "Brave",
-            "edge": "Edge",
-            "vivaldi": "Vivaldi"
-        };
-        return names[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
     }
 
     // a refused session isn't a wrong password
@@ -359,8 +354,11 @@ Column {
 
     width: parent?.width ?? 0
     onActiveChanged: {
-        if (!active)
-            reset();
+        if (active)
+            return;
+        reset();
+        guideOpen = FilesService.sandboxed;
+        browserAccess.opened = false;
     }
 
     Timer {
@@ -368,43 +366,6 @@ Column {
         repeat: true
         running: root.active && root.visible && root.watching && !root.polling
         onTriggered: root.askBrowser(false)
-    }
-
-    component Badge: Rectangle {
-        id: badge
-        property string iconName: ""
-        property string letter: ""
-        property bool spinning: false
-
-        anchors.verticalCenter: parent?.verticalCenter
-        width: Theme.iconButtonSize
-        height: Theme.iconButtonSize
-        radius: Theme.fullRadius(width, height)
-        color: Theme.primaryContainer
-
-        DIcon {
-            anchors.centerIn: parent
-            visible: !badge.spinning && badge.iconName !== ""
-            name: badge.iconName
-            size: Theme.iconSizeMedium
-            color: Theme.onPrimaryContainer
-        }
-
-        StyledText {
-            anchors.centerIn: parent
-            visible: !badge.spinning && badge.letter !== ""
-            text: badge.letter
-            font.pixelSize: Theme.fontSizeMedium
-            font.weight: Theme.fontWeightMedium
-            color: Theme.onPrimaryContainer
-        }
-
-        DLoadingIndicator {
-            anchors.centerIn: parent
-            visible: badge.spinning
-            size: badge.width
-            color: Theme.onPrimaryContainer
-        }
     }
 
     component OptionRow: SettingsRow {
@@ -415,7 +376,7 @@ Column {
         clickable: true
         searchable: false
 
-        leading: Badge {
+        leading: SignInBadge {
             iconName: option.badgeIcon
             spinning: option.spinning
         }
@@ -433,10 +394,9 @@ Column {
     SettingsGroup {
         visible: root.step === "options"
 
-        // the Flatpak sandbox can't read browser profiles
         OptionRow {
             id: copyRow
-            visible: !FilesService.sandboxed
+            visible: root.browsersReadable
             subtitle: root.rowStatus("copy", "")
             subtitleColor: root.errorRow === "copy" ? Theme.error : Theme.surfaceVariantText
             badgeIcon: "content_copy"
@@ -451,7 +411,7 @@ Column {
             subtitleColor: root.errorRow === "open" ? Theme.error : Theme.surfaceVariantText
             badgeIcon: "open_in_new"
             spinning: root.importing === "open" || root.watching
-            visible: root.signInUrl !== "" && !FilesService.sandboxed
+            visible: root.signInUrl !== "" && root.browsersReadable
             title: I18n.tr("Open sign-in in the browser", "sign-in option that opens the service's sign-in page")
             onClicked: root.openSignIn()
 
@@ -472,6 +432,17 @@ Column {
             spinning: root.importing === "paste"
             title: I18n.tr("Paste cookies", "add library dialog action that shows a field for pasted cookies")
             onClicked: root.pasteCookies()
+        }
+
+        OptionRow {
+            visible: FilesService.sandboxed && !root.browsersReadable
+            subtitle: I18n.tr("One-time setup to read a browser profile.", "sign-in option in Flatpak, opens the guide to granting a browser profile's folder")
+            badgeIcon: "lock_open"
+            title: I18n.tr("Sign in with a browser", "sign-in option and dialog that grant the Flatpak access to a browser profile")
+            onClicked: {
+                root.stopWatching();
+                browserAccess.show();
+            }
         }
     }
 
@@ -507,14 +478,14 @@ Column {
                 id: profile
                 required property var modelData
 
-                title: root.browserLabel(modelData.browser)
+                title: Phrases.browserName(modelData.browser)
                 subtitle: root.rowStatus(modelData.id, modelData.profile)
                 subtitleColor: root.errorRow === modelData.id ? Theme.error : Theme.surfaceVariantText
                 clickable: true
                 searchable: false
                 onClicked: root.importProfile(modelData)
 
-                leading: Badge {
+                leading: SignInBadge {
                     letter: profile.title.charAt(0)
                     spinning: root.importing === profile.modelData.id
                 }
@@ -551,6 +522,88 @@ Column {
     }
 
     SettingsGroup {
+        id: guide
+        visible: root.step === "paste" && root.signInHost !== ""
+        topPadding: Theme.spacingL
+
+        add: DListMotion.Add {
+            active: root.guideToggled
+        }
+
+        SettingsRow {
+            title: I18n.tr("How to get the cookies", "sign-in step, expands the steps that copy cookies from a browser")
+            clickable: true
+            searchable: false
+            Accessible.checkable: true
+            Accessible.checked: root.guideOpen
+            onClicked: {
+                root.guideToggled = true;
+                root.guideOpen = !root.guideOpen;
+                if (root.guideOpen)
+                    guideExit.stop();
+                else if (Theme.animationsEnabled)
+                    guideExit.restart();
+            }
+
+            DIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                name: "expand_more"
+                size: Theme.iconSize
+                color: Theme.surfaceVariantText
+                rotation: root.guideOpen ? 180 : 0
+
+                Behavior on rotation {
+                    enabled: Theme.animationsEnabled && root.guideToggled
+                    NumberAnimation {
+                        duration: Theme.expressiveDurations.expressiveFastSpatial
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: Theme.expressiveCurves.expressiveFastSpatial
+                    }
+                }
+            }
+        }
+
+        // the steps stay until they have faded out
+        NumberAnimation {
+            id: guideExit
+            target: root
+            property: "guideFade"
+            from: 1
+            to: 0
+            duration: Theme.expressiveDurations.expressiveEffects
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Theme.expressiveCurves.emphasizedAccel
+        }
+
+        Repeater {
+            model: [I18n.tr("Sign in at %1 in a browser.", "cookie guide step, %1 is the service's address").arg(root.signInHost), I18n.tr("Press F12 and open the Network tab.", "cookie guide step, names the browser's developer tools tab"), I18n.tr("Reload, then select a request to %1.", "cookie guide step, %1 is the service's address").arg(root.signInHost), I18n.tr("Copy the Cookie request header and paste it here.", "cookie guide step, Cookie is the header's name")]
+
+            SettingsRow {
+                id: guideStep
+                required property string modelData
+                required property int index
+
+                visible: root.guideOpen || guideExit.running
+                opacity: root.guideOpen ? 1 : root.guideFade
+                title: modelData
+                searchable: false
+
+                leading: SignInBadge {
+                    letter: (guideStep.index + 1).toLocaleString(I18n.locale, "f", 0)
+                }
+
+                DButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: guideStep.index === 0
+                    variant: "tonal"
+                    text: I18n.tr("Open %1", "cookie guide button that opens the service's website, %1 is its address").arg(root.signInHost)
+                    onClicked: OnlineCatalogService.openSignIn(root.kind)
+                }
+            }
+        }
+    }
+
+    SettingsGroup {
         visible: root.step === "signed"
 
         SettingsRow {
@@ -558,7 +611,7 @@ Column {
             subtitle: I18n.tr("Signed in as %1", "scrobbling account state, %1 is the user name").arg(root.account)
             searchable: false
 
-            leading: Badge {
+            leading: SignInBadge {
                 iconName: "cloud"
             }
 
@@ -571,5 +624,10 @@ Column {
                 onClicked: root.back()
             }
         }
+    }
+
+    BrowserAccessDialog {
+        id: browserAccess
+        host: root
     }
 }

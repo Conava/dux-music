@@ -744,6 +744,11 @@ Singleton {
         });
     }
 
+    // stops the player and the window; a held-back removal is saved first
+    function quitPlayer() {
+        flushUndo(() => DaemonBridge.request("daemon.quit", null, I18n.tr("Couldn't quit the player", "toast when quitting the player fails")));
+    }
+
     function _settle(done) {
         const commit = _pendingCommit;
         _pendingCommit = null;
