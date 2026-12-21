@@ -356,58 +356,25 @@ Loader {
     Component {
         id: seekbar
         MediaSeekbar {
-            flat: true
+            styled: true
             thin: root.context !== "view"
         }
     }
 
-    // the volume: a standard button filling up from the bottom with the level; scroll changes it, a click opens the slider
+    // scroll changes the volume, a click opens the slider
     Component {
         id: volume
-        StyledButton {
-            id: levelButton
-            readonly property real level: PlayerService.muted ? 0 : PlayerService.volume / Math.max(0.01, PlayerService.volumeMax)
-            width: root.buttonSize
-            height: root.buttonSize
-            radius: Theme.fullRadius(width, height)
-            color: "transparent"
+        TransportButton {
+            id: volumeButton
+            objectName: "volumeButton"
+            size: root.size
+            buttonSize: root.buttonSize
+            iconSize: Theme.iconSize
+            iconColor: ArtColors.textVariant
+            iconName: PlayerService.muted || PlayerService.volume === 0 ? "volume_off" : PlayerService.volume < 0.5 ? "volume_down" : "volume_up"
             Accessible.name: I18n.tr("Volume", "audio volume: settings section, slider") + ": " + Math.round(PlayerService.volume * 100) + "%"
+            tooltipText: Accessible.name
             onClicked: levelPanel.show()
-
-            // the level: the same circle, cut off at its height
-            Item {
-                anchors.bottom: parent.bottom
-                width: parent.width
-                height: parent.height * levelButton.level
-                clip: true
-
-                Behavior on height {
-                    enabled: Theme.animationsEnabled
-                    NumberAnimation {
-                        duration: Theme.shortDuration
-                    }
-                }
-
-                Rectangle {
-                    anchors.bottom: parent.bottom
-                    width: levelButton.width
-                    height: levelButton.height
-                    radius: levelButton.radius
-                    color: ArtColors.accentContainer
-                }
-            }
-
-            StateLayer {
-                control: levelButton
-                stateColor: ArtColors.onAccentContainer
-            }
-
-            DIcon {
-                anchors.centerIn: parent
-                name: PlayerService.muted || PlayerService.volume === 0 ? "volume_off" : PlayerService.volume < 0.5 ? "volume_down" : "volume_up"
-                size: Theme.iconSize
-                color: levelButton.level > 0.5 ? ArtColors.onAccentContainer : ArtColors.textVariant
-            }
 
             MouseArea {
                 anchors.fill: parent
@@ -422,7 +389,7 @@ Loader {
 
             VolumePanel {
                 id: levelPanel
-                anchorItem: levelButton
+                anchorItem: volumeButton
             }
         }
     }

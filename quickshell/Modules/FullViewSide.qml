@@ -125,7 +125,7 @@ FullViewLayout {
                         width: parent.width
                         // it redraws every frame while playing, unseen under the bottom sheet
                         visible: root.shown
-                        flat: true
+                        styled: true
                     }
 
                     NowPlayingZone {

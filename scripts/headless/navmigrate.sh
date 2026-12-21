@@ -101,7 +101,7 @@ check_maintained() { # WHEN
     expect "$1: albums are side by side" "$(jq "$UI" 'd["layout"]["lists"]["defaults"]["album"].get("detailLayout")')" sideBySide
     expect "$1: the old file's keys and parts are kept" "$(kept)" "[] True True True True"
     expect "$1: the side player's and the full view's surfaces are gone, the others stay" "$(jq "$UI" '"side" not in d["layout"]["surfaces"] and "fullM3e" not in d["layout"]["surfaces"] and "home" in d["layout"]["surfaces"]')" True
-    expect "$1: the full view's settings" "$(ask nowPlayingState | tr -d '\n')" '{"playerLook":"card","layout":"side","sidePanes":"tabs","ambient":true,"controls":"card"}'
+    expect "$1: the full view's settings" "$(ask nowPlayingState | tr -d '\n')" '{"playerLook":"card","layout":"side","sidePanes":"tabs","ambient":true,"controls":"card","seekbar":"slider","seekHandle":"bar","seekWavy":true}'
     expect "$1: the rest of the window state is kept" "$(jq "$STATE" '[d["lastPane"], d["sideTab"], d["dock"], d["statsDays"]]')" "['lyrics', 'queue', 'bar', 30]"
 }
 start_on maintained

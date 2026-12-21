@@ -147,8 +147,6 @@ RowLayout {
     function elementWidth(inst, buttonSize = size) {
         const button = buttonSize === "m" ? Theme.buttonHeightM : Theme.buttonHeightS;
         switch (inst.type) {
-        case "volume":
-            return button;
         case "rating":
             return Theme.buttonHeightXXS * 5;
         case "cover":

@@ -28,6 +28,9 @@ const viewLayouts = ["side", "bar"];
 const sidePaneForms = ["tabs", "buttons"];
 // the bottom bar layout's controls: a raised card or a bar flush with the view
 const controlForms = ["card", "integrated"];
+// the seekbar of the full view and the docked bar, and the slider's handle
+const seekbarStyles = ["slider", "bar"];
+const seekHandles = ["bar", "dot"];
 
 const groups = dict({
     "trackInfo": ["cover", "title", "artists", "album", "text", "lyricLine", "libraryBadge", "playingFrom", "castTarget"],
@@ -761,7 +764,10 @@ function cleanNowPlaying(stored) {
         "layout": viewLayouts.indexOf(given.layout) >= 0 ? given.layout : "side",
         "sidePanes": sidePaneForms.indexOf(given.sidePanes) >= 0 ? given.sidePanes : "tabs",
         "ambient": given.ambient === true,
-        "controls": controlForms.indexOf(given.controls) >= 0 ? given.controls : "card"
+        "controls": controlForms.indexOf(given.controls) >= 0 ? given.controls : "card",
+        "seekbar": seekbarStyles.indexOf(given.seekbar) >= 0 ? given.seekbar : "slider",
+        "seekHandle": seekHandles.indexOf(given.seekHandle) >= 0 ? given.seekHandle : "bar",
+        "seekWavy": given.seekWavy !== false
     };
 }
 
@@ -1454,7 +1460,10 @@ function setNowPlaying(stored, patch) {
         "layout": viewLayouts,
         "sidePanes": sidePaneForms,
         "ambient": [true, false],
-        "controls": controlForms
+        "controls": controlForms,
+        "seekbar": seekbarStyles,
+        "seekHandle": seekHandles,
+        "seekWavy": [true, false]
     };
     for (const key of Object.keys(allowed)) {
         if (allowed[key].indexOf(given[key]) >= 0)

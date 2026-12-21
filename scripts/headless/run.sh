@@ -1981,7 +1981,8 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function nowPlayingPatch(json: string): void {
             UiConfig.setNowPlaying(JSON.parse(json));
         }
-        // the effective Now playing settings as JSON: {playerLook, layout, sidePanes, ambient, controls}
+        // the effective Now playing settings as JSON: {playerLook, layout, sidePanes, ambient, controls,
+        // seekbar, seekHandle, seekWavy}
         function nowPlayingState(): string {
             return JSON.stringify(UiConfig.nowPlaying);
         }

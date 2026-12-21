@@ -113,6 +113,15 @@ Singleton {
     // the shell's media chrome metrics
     readonly property real mediaCardMargin: Theme.spacingL
     readonly property real mediaSeekbarHeight: 22
+    // the styled seekbar: the slider's line, wave and handles, and the bar's thickness
+    readonly property real seekLineWidth: 4
+    readonly property real seekWaveAmplitude: 3
+    readonly property real seekWavelength: 40
+    // in radians a second; negative moves it with the playback
+    readonly property real seekWaveSpeed: -Math.PI * 2 / 1.6
+    readonly property real seekHandleHeight: 28
+    readonly property real seekDotSize: 16
+    readonly property real seekBarThickness: 12
     // a now-playing line that doesn't fit runs round at this speed (px/s) and step (ms), after the hold (ms) at its start, with
     // the gap before its copy comes round
     readonly property real mediaTextScrollSpeed: 40
@@ -120,7 +129,6 @@ Singleton {
     readonly property int mediaTextScrollHold: 2000
     readonly property real mediaTextScrollGap: Theme.spacingXL * 2
     readonly property real accentTrackAlpha: 0.28
-    readonly property real accentSubtleAlpha: 0.55
     readonly property real volumePanelWidth: 280
     readonly property real queueWidth: 380
     // M3 modal side sheet: the page strip left uncovered when the panel overlays a compact window

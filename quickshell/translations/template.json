@@ -1451,7 +1451,7 @@
   {
     "term": "Bar",
     "translation": "",
-    "context": "navigation style option",
+    "context": "navigation style option | seekbar handle option: an upright bar | seekbar style option: a thick bar that fills up",
     "reference": "",
     "comment": ""
   },
@@ -3080,6 +3080,13 @@
     "comment": ""
   },
   {
+    "term": "Dot",
+    "translation": "",
+    "context": "seekbar handle option: a round handle",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Downloads",
     "translation": "",
     "context": "the offline downloads: page, settings tab",
@@ -3797,6 +3804,13 @@
     "term": "Group by location",
     "translation": "",
     "context": "page options: playlists under On this device and On <server>",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Handle",
+    "translation": "",
+    "context": "now playing setting: the shape of the seekbar's handle",
     "reference": "",
     "comment": ""
   },
@@ -7917,6 +7931,13 @@
     "comment": ""
   },
   {
+    "term": "Slider",
+    "translation": "",
+    "context": "seekbar style option: a thin line with a handle",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Small",
     "translation": "",
     "context": "size option",
@@ -9026,6 +9047,13 @@
     "term": "Waiting for sign-in in the browser",
     "translation": "",
     "context": "sign-in option while the sign-in page is open",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Wavy",
+    "translation": "",
+    "context": "now playing setting: the seekbar's played part is a wave",
     "reference": "",
     "comment": ""
   },

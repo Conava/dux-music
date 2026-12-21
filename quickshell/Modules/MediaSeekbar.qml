@@ -7,24 +7,30 @@ import qs.DCommon.Common as DC
 import qs.DCommon.Widgets
 import "../Common/SeekTrack.js" as SeekTrack
 
-// The shell's wavy seekbar on the player's position clock: the wave moves only while shown and playing, and lies
-// flat while paused. Flat: the M3 slider, thin in the bar.
+// The seekbar on the player's position clock. Its wave moves only while shown and playing, and lies flat while paused.
+// Styled (the full view and the docked bar): the look picked in Settings > Now playing. Otherwise the shell's wavy line.
 Item {
     id: root
 
     readonly property real length: PlayerService.duration
     // false: a progress bar only (no seeking, no focus)
     property bool interactive: true
-    property bool flat: false
+    property bool styled: false
+    // the docked bar's height
     property bool thin: false
+    readonly property bool slider: styled && UiConfig.seekSlider
+    readonly property bool solid: styled && !slider
+    readonly property bool dot: slider && UiConfig.seekDot
+    readonly property bool wavy: !styled || slider && UiConfig.seekWavy
     // the wave still has amplitude left to ease out
     property bool waveMoving: false
     property color fillColor: ArtColors.accent
     property color trackColor: ArtColors.accentTrack
     // the handle keeps half its width from the ends, so the track maps onto the span between them
-    readonly property real handleInset: flat ? Theme.sliderHandleWidth / 2 : 0
-    property real handleWidth: isSeeking ? Theme.sliderHandleWidthPressed : Theme.sliderHandleWidth
-    property real handleHeight: thin ? PlayerMetrics.mediaSeekbarHeight : Theme.sliderHandleHeight
+    readonly property real handleInset: !slider ? 0 : (dot ? PlayerMetrics.seekDotSize : Theme.sliderHandleWidth) / 2
+    readonly property real handleGap: dot ? Theme.spacingXS : Theme.sliderHandleGap
+    property real handleWidth: dot ? PlayerMetrics.seekDotSize : isSeeking ? Theme.sliderHandleWidthPressed : Theme.sliderHandleWidth
+    property real handleHeight: dot ? PlayerMetrics.seekDotSize : PlayerMetrics.seekHandleHeight
     readonly property bool usable: interactive && enabled && length > 0 && PlayerService.active
     readonly property bool canSeek: usable && PlayerService.seekable
     // a track that can't seek dims the bar and says why when it is used
@@ -32,8 +38,12 @@ Item {
     // a minimized window still counts as visible to its items
     readonly property bool shown: visible && Window.visibility !== Window.Minimized && Window.visibility !== Window.Hidden
     readonly property bool playing: PlayerService.playing && !PlayerService.loading
-    // M3WaveProgress's own default amplitude
-    readonly property real waveAmplitude: 1.6
+    readonly property bool waving: playing && wavy
+    // unstyled: M3WaveProgress's own defaults
+    readonly property real waveAmplitude: styled ? PlayerMetrics.seekWaveAmplitude : 1.6
+    readonly property real wavelength: styled ? PlayerMetrics.seekWavelength : 20
+    readonly property real waveSpeed: styled ? PlayerMetrics.seekWaveSpeed : 1.8
+    readonly property real lineWidth: styled ? PlayerMetrics.seekLineWidth : 2
     property real playerValue: 0
     property real seekPreviewRatio: -1
     // 0–1, the preview while seeking
@@ -44,11 +54,6 @@ Item {
 
     function clampRatio(ratio) {
         return Math.max(0, Math.min(1, ratio));
-    }
-
-    // a 0–1 ratio as a position along the drawn track
-    function trackValue(ratio) {
-        return width > 0 ? SeekTrack.handleCenter(ratio, width, handleInset) / width : ratio;
     }
 
     function ratioOf(seconds) {
@@ -75,7 +80,8 @@ Item {
             seekPreviewRatio = -1;
     }
 
-    implicitHeight: flat ? handleHeight : PlayerMetrics.mediaSeekbarHeight
+    objectName: "mediaSeekbar"
+    implicitHeight: styled && !thin ? Theme.sliderHandleHeight : PlayerMetrics.mediaSeekbarHeight
     activeFocusOnTab: usable
     LayoutMirroring.enabled: false
     LayoutMirroring.childrenInherit: true
@@ -145,6 +151,10 @@ Item {
     }
 
     FocusRing {
+        readonly property real clearance: -Theme.focusRingOffset - (root.slider ? Math.max(0, root.handleHeight - root.height) / 2 : 0)
+        // around the handle where that is taller than the seekbar
+        anchors.topMargin: clearance
+        anchors.bottomMargin: clearance
         radius: Theme.cornerRadiusXS + Theme.focusRingOffset
         visible: root.activeFocus
     }
@@ -168,48 +178,35 @@ Item {
     M3WaveProgress {
         id: wave
         anchors.fill: parent
-        visible: !root.flat && root.length > 0
+        // the slider's played part ends at the handle's gap; shorter than its own round ends it isn't drawn
+        readonly property real playedEnd: handle.x - root.handleGap
+        visible: root.length > 0 && !root.solid && (!root.slider || playedEnd >= lineWidth)
         opacity: root.explains ? Theme.disabledOpacity : 1
-        value: root.trackValue(root.value)
-        actualValue: root.trackValue(root.playerValue)
-        showActualPlaybackState: root.isSeeking
+        value: root.slider ? playedEnd / Math.max(1, width) : root.value
         fillColor: root.fillColor
         playheadColor: root.fillColor
-        trackColor: root.trackColor
-        actualProgressColor: ArtColors.accentSubtle
-        // M3WaveProgress eases its amplitude itself; on pause the wave keeps moving until it is flat. currentAmp
+        trackColor: root.slider ? "transparent" : root.trackColor
+        lineWidth: root.lineWidth
+        wavelength: root.wavelength
+        phaseSpeed: root.waveSpeed
+        roundEnds: root.slider
+        showPlayhead: !root.slider
+        // M3WaveProgress eases its amplitude itself; when the wave ends it keeps moving until it is flat. currentAmp
         // depends on isPlaying, so it is read later: set at once, it loops when the amplitude doesn't animate
-        isPlaying: root.shown && (root.playing || root.waveMoving)
+        isPlaying: root.shown && (root.waving || root.waveMoving)
         // the seekbar can be gone by then, with its page
         onCurrentAmpChanged: Qt.callLater(() => {
             if (wave)
                 root.waveMoving = wave.currentAmp > 0;
         })
-        amp: root.playing ? root.waveAmplitude : 0
+        amp: root.waving ? root.waveAmplitude : 0
     }
 
-    // the M3 slider: active track, handle, a gap either side, the inactive track with a stop at its end
+    // the slider's handle and unplayed part; the wave draws the played one
     Item {
-        id: flatTrack
-        readonly property real trackHeight: root.thin ? Theme.sliderHandleWidth : Theme.sliderTrackHeight
-        readonly property real outsideCorner: Theme.scaledRadius(DC.Style.sliderTrackCornerRadius, trackHeight / 2)
-        readonly property real insideCorner: Theme.scaledRadius(DC.Style.sliderTrackInsideCornerRadius, trackHeight / 2)
         anchors.fill: parent
-        visible: root.flat && root.length > 0
+        visible: root.slider && root.length > 0
         opacity: root.explains ? Theme.disabledOpacity : 1
-
-        Rectangle {
-            anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(0, handle.x - Theme.sliderHandleGap)
-            height: flatTrack.trackHeight
-            // no hairline at the start
-            visible: width >= flatTrack.outsideCorner
-            topLeftRadius: flatTrack.outsideCorner
-            bottomLeftRadius: flatTrack.outsideCorner
-            topRightRadius: flatTrack.insideCorner
-            bottomRightRadius: flatTrack.insideCorner
-            color: root.fillColor
-        }
 
         Rectangle {
             id: handle
@@ -222,27 +219,32 @@ Item {
         }
 
         Rectangle {
-            x: handle.x + handle.width + Theme.sliderHandleGap
+            x: handle.x + handle.width + root.handleGap
             anchors.verticalCenter: parent.verticalCenter
             width: Math.max(0, parent.width - x)
-            height: flatTrack.trackHeight
-            visible: width > 0
-            topLeftRadius: flatTrack.insideCorner
-            bottomLeftRadius: flatTrack.insideCorner
-            topRightRadius: flatTrack.outsideCorner
-            bottomRightRadius: flatTrack.outsideCorner
+            height: root.lineWidth
+            visible: width >= height
+            radius: Theme.fullRadius(width, height)
             color: root.trackColor
+        }
+    }
 
-            Rectangle {
-                anchors.right: parent.right
-                anchors.rightMargin: (flatTrack.trackHeight - width) / 2
-                anchors.verticalCenter: parent.verticalCenter
-                width: Theme.sliderStopSize
-                height: width
-                radius: Theme.fullRadius(width, height)
-                visible: parent.width > Theme.sliderHandleGap * 2 + width
-                color: root.fillColor
-            }
+    // the bar: the played part is at least as long as it is thick, so its ends stay round
+    Rectangle {
+        anchors.verticalCenter: parent.verticalCenter
+        width: parent.width
+        height: PlayerMetrics.seekBarThickness
+        visible: root.solid && root.length > 0
+        opacity: root.explains ? Theme.disabledOpacity : 1
+        radius: Theme.fullRadius(width, height)
+        color: root.trackColor
+
+        Rectangle {
+            width: Math.max(height, parent.width * root.value)
+            height: parent.height
+            visible: root.value > 0
+            radius: parent.radius
+            color: root.fillColor
         }
     }
 

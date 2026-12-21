@@ -733,10 +733,23 @@ expect "settings: Left picks One panel" "$(state sidePanes)" tabs
 patch '{"layout":"bar"}'
 holds "settings: the bottom bar's option shows" "$([ "$(setting "Lyrics and queue")" = 0 ] && [ "$(setting "Full view controls")" != 0 ] && echo 1)" "panels $(setting "Lyrics and queue"), controls $(setting "Full view controls")"
 shot settings-bar
+holds "settings: the slider's options show" "$([ "$(setting Handle)" != 0 ] && [ "$(setting Wavy)" != 0 ] && echo 1)" "handle $(setting Handle), wavy $(setting Wavy)"
+patch '{"seekbar":"bar"}'
+holds "settings: Bar has no options" "$([ "$(setting Seekbar)" != 0 ] && [ "$(setting Handle)" = 0 ] && [ "$(setting Wavy)" = 0 ] && echo 1)" "seekbar $(setting Seekbar), handle $(setting Handle), wavy $(setting Wavy)"
+shot settings-seekbar-bar
+patch '{"seekbar":"slider"}'
 ui look light
 settle 2
 shot settings-light
 ui look dark
+for pair in seekbar:Seekbar wavy:Wavy knob:Handle; do
+    word=${pair%:*}
+    ui settingsFocusSearch
+    wtype -M ctrl -k a -m ctrl
+    wtype "$word"
+    settle 2
+    holds "settings: searching for \"$word\" finds ${pair#*:}" "$(ask settingsResults | grep -qx "nowplaying ${pair#*:}" && echo 1)" "$(ask settingsResults | tr '\n' ';')"
+done
 for word in tabs buttons; do
     ui settingsFocusSearch
     wtype -M ctrl -k a -m ctrl

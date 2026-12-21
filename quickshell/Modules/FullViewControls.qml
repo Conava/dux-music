@@ -123,7 +123,7 @@ Item {
                     id: seekbar
                     width: parent.width
                     visible: root.shown
-                    flat: true
+                    styled: true
                 }
             }
 

@@ -1,8 +1,9 @@
-# headless-timeout: 600
+# headless-timeout: 900
 # The player's looks and options end to end: the floating player (size, place, page ends, fill, open area), the seekbar across
-# the bar, the labelled play button, the queue's ⋮ with Clear and Undo, and the full view's bottom bar layout: the lyrics and queue
-# toggles and the area, Ambient mode and Card or Integrated controls from Settings and from ⋮ > Customize, the narrow layout,
-# lyrics with nothing to show, right to left, and long title, artist and album lines that run round.
+# the bar, the seekbar's styles in the docked bar and the full view, the labelled play button, the queue's ⋮ with Clear and
+# Undo, and the full view's bottom bar layout: the lyrics and queue toggles and the area, Ambient mode and Card or Integrated
+# controls from Settings and from ⋮ > Customize, the narrow layout, lyrics with nothing to show, right to left, and long
+# title, artist and album lines that run round.
 # GAP_MAX (default 80 ms) is the longest frame gap allowed while the full view morphs; the worst gaps go to
 # facts.txt. Screenshots land in the output folder.
 failed=0
@@ -356,6 +357,82 @@ settle 1
 fraction=$(python3 -I -c 'import sys; print(1 if 0.6 <= float(sys.argv[1]) / float(sys.argv[2]) <= 0.85 else 0)' "$(status position)" "$(status duration)")
 holds "across: a click at 75% seeks" "$fraction" "position $(status position) of $(status duration)"
 ui resetSurface bar
+
+# 2b. The seekbar's styles, in the docked bar and the full view: a click and a drag seek in each, the size is the same in
+# each, and only the wavy slider moves, while playing and without reduce motion. The floating player keeps its look.
+seekdrag() { # FROM TO: a drag along the seekbar, in percent of its width
+    local wx wy x y w h i
+    read -r wx wy < <(winat)
+    read -r x y w h < <(rectw mediaSeekbar)
+    pointer m "$((wx + x + w * $1 / 100))" "$((wy + y + h / 2))"
+    sleep 0.1
+    pointer d
+    for i in $(seq 1 8); do
+        pointer m "$((wx + x + w * ($1 * (8 - i) + $2 * i) / 800))" "$((wy + y + h / 2))"
+        sleep 0.03
+    done
+    pointer u
+    settle 1
+}
+seekat() { # PERCENT: 1 when the position is there, within 2 percent of the track
+    python3 -I -c 'import sys; at, of, want = map(float, sys.argv[1:]); print(1 if abs(at / of * 100 - want) <= 2 else 0)' "$(status position)" "$(status duration)" "$1"
+}
+wavemoves() { # 1 when the wave drifts, 0 when it lies still or isn't there
+    local before
+    before=$(ask props M3WaveProgress phase | tr -d ' \n')
+    sleep 0.5
+    [ "$(ask props M3WaveProgress phase | tr -d ' \n')" != "$before" ] && echo 1 || echo 0
+}
+go tracks
+for place in docked full; do
+    [ "$place" = full ] && ui expand true && settle 1.5
+    sizes=""
+    for style in bar-wavy dot-wavy bar-straight dot-straight solid; do
+        case $style in
+        solid) ui nowPlayingPatch '{"seekbar":"bar"}' ;;
+        *) ui nowPlayingPatch "{\"seekbar\":\"slider\",\"seekHandle\":\"${style%-*}\",\"seekWavy\":$([ "${style#*-}" = wavy ] && echo true || echo false)}" ;;
+        esac
+        settle 1
+        sizes+="$(rectw mediaSeekbar)|$(ask barRect | tr -d '\n')|$(rectw fullControls)"$'\n'
+        read -r x y w h < <(rectw mediaSeekbar)
+        wclick "$((x + w / 4))" "$((y + h / 2))"
+        settle 1
+        holds "seekbar $place $style: a click at 25% seeks" "$(seekat 25)" "position $(status position)"
+        seekdrag 25 60
+        holds "seekbar $place $style: a drag to 60% seeks" "$(seekat 60)" "position $(status position)"
+        expect "seekbar $place $style: paused, nothing moves" "$(wavemoves)" 0
+        cap "seek-$place-$style-paused"
+        dp resume >/dev/null
+        sleep 1
+        expect "seekbar $place $style: the wave while playing" "$(wavemoves)" "$([ "${style#*-}" = wavy ] && echo 1 || echo 0)"
+        cap "seek-$place-$style"
+        dp pause >/dev/null
+        settle 1
+    done
+    expect "seekbar $place: one size in every style" "$(sort -u <<<"${sizes%$'\n'}" | wc -l)" 1
+done
+ui nowPlayingPatch '{"seekbar":"slider","seekHandle":"bar","seekWavy":true}'
+dp resume >/dev/null
+ui reduceMotion true
+sleep 1
+expect "seekbar: with reduce motion the wave lies still" "$(wavemoves)" 0
+ui reduceMotion false
+dp pause >/dev/null
+ui expand false
+ui playerLook floating
+settle 1.5
+expect "floating: no seekbar of its own" "$(rectw mediaSeekbar)" ""
+read -r bx by bw bh < <(ask barRect)
+cap seek-floating-slider
+fillbox seek-pill-slider seek-floating-slider
+ui nowPlayingPatch '{"seekbar":"bar"}'
+settle 1
+cap seek-floating-bar
+fillbox seek-pill-bar seek-floating-bar
+if cmp -s "$W/out/seek-pill-slider.png" "$W/out/seek-pill-bar.png"; then fact "ok   floating: the seekbar's style changes nothing"; else fail "floating: the pill looks different with another seekbar style"; fi
+ui nowPlayingPatch '{"seekbar":"slider"}'
+ui playerLook card
+settle 1.5
 
 # 3. Labelled play: its width holds across play and pause
 ui surface bar "{\"zones\":{\"controls\":[$(elem previous),{\"type\":\"playPause\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"label\":true}},$(elem next)]}}"

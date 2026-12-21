@@ -125,7 +125,10 @@ const edited = {
         "layout": "side",
         "sidePanes": "tabs",
         "ambient": false,
-        "controls": "card"
+        "controls": "card",
+        "seekbar": "slider",
+        "seekHandle": "bar",
+        "seekWavy": true
     });
     // the old full view's style stays for migrateLooks to pick the player's look; its zones are gone
     assert.deepStrictEqual(layout.nowPlaying, {
@@ -187,7 +190,10 @@ const migrations = [
                 "layout": "side",
                 "sidePanes": "tabs",
                 "ambient": false,
-                "controls": "card"
+                "controls": "card",
+                "seekbar": "slider",
+                "seekHandle": "bar",
+                "seekWavy": true
             });
             assert.deepStrictEqual(eff.panes, ["lyrics", "queue"]);
         }],
@@ -268,7 +274,10 @@ const migrations = [
                 "layout": "side",
                 "sidePanes": "tabs",
                 "ambient": false,
-                "controls": "card"
+                "controls": "card",
+                "seekbar": "slider",
+                "seekHandle": "bar",
+                "seekWavy": true
             });
         }],
     ["the oldest bar without its seekbar", {
@@ -820,14 +829,20 @@ assert.deepStrictEqual(zoneTypes(L.effective({}), "bar", "controls"), ["shuffle"
             "ambient": "yes",
             "controls": "dock",
             "layout": "top",
-            "sidePanes": "both"
+            "sidePanes": "both",
+            "seekbar": "waveform",
+            "seekHandle": "round",
+            "seekWavy": "off"
         }
     }).nowPlaying, {
         "playerLook": "floating",
         "layout": "side",
         "sidePanes": "tabs",
         "ambient": false,
-        "controls": "card"
+        "controls": "card",
+        "seekbar": "slider",
+        "seekHandle": "bar",
+        "seekWavy": true
     }, "unknown values read as the defaults");
 }
 
@@ -1602,7 +1617,7 @@ for (const [raw, want] of [
         const out = L.migrateLooks(JSON.parse(JSON.stringify(stored)));
         const eff = L.effective(out);
         assert.deepStrictEqual([out.nowPlaying, out.surfaces === undefined ? undefined : Object.keys(out.surfaces), out.looksFormat, out.version, out.future], [np, kept, 3, 2, [1]], name);
-        assert.deepStrictEqual(eff.nowPlaying, { "playerLook": np?.playerLook ?? "floating", "layout": "side", "sidePanes": "tabs", "ambient": ambient, "controls": "card" }, name);
+        assert.deepStrictEqual(eff.nowPlaying, { "playerLook": np?.playerLook ?? "floating", "layout": "side", "sidePanes": "tabs", "ambient": ambient, "controls": "card", "seekbar": "slider", "seekHandle": "bar", "seekWavy": true }, name);
     }
     assert.deepStrictEqual(zoneTypes(L.effective(L.migrateLooks(two({ "surfaces": { "bar": edits("right") } }))), "bar", "right"), ["volume"], "the bar layout stays");
 
@@ -1618,12 +1633,12 @@ for (const [raw, want] of [
     // an old export imports through the migration: blur becomes Ambient there too, and it isn't migrated again
     const exported = { "version": 2, "looksFormat": 2, "nowPlaying": { "style": "m3e", "background": "blur" }, "surfaces": { "fullM3e": edits("end") } };
     const imported = L.parseImport(JSON.stringify(exported), raw => L.migrateLooks(raw)).layout;
-    assert.deepStrictEqual([imported.nowPlaying, imported.surfaces, imported.looksFormat], [{ "playerLook": "floating", "layout": "side", "sidePanes": "tabs", "ambient": true, "controls": "card" }, undefined, 3]);
+    assert.deepStrictEqual([imported.nowPlaying, imported.surfaces, imported.looksFormat], [{ "playerLook": "floating", "layout": "side", "sidePanes": "tabs", "ambient": true, "controls": "card", "seekbar": "slider", "seekHandle": "bar", "seekWavy": true }, undefined, 3]);
     assert.strictEqual(L.migrateLooks(imported), imported);
 
     // a hand-edited layout marked 3 still reads as the new model
     const handEdited = L.effective({ "version": 2, "looksFormat": 3, "nowPlaying": { "style": "m3e", "background": "blur", "playerLook": "card" }, "surfaces": { "fullBento": edits("bottom"), "fullM3e": edits("end") } });
-    assert.deepStrictEqual(handEdited.nowPlaying, { "playerLook": "card", "layout": "side", "sidePanes": "tabs", "ambient": false, "controls": "card" });
+    assert.deepStrictEqual(handEdited.nowPlaying, { "playerLook": "card", "layout": "side", "sidePanes": "tabs", "ambient": false, "controls": "card", "seekbar": "slider", "seekHandle": "bar", "seekWavy": true });
     assert.deepStrictEqual(Object.keys(handEdited.surfaces), ["bar", "home"]);
 }
 
@@ -1640,11 +1655,25 @@ for (const [raw, want] of [
         [{ "layout": "bar" }, { "layout": "bar" }],
         [{ "layout": "side", "sidePanes": "buttons" }, { "layout": "side", "sidePanes": "buttons" }],
         [{ "layout": "top", "sidePanes": "both" }, {}],
+        [{ "seekbar": "bar" }, { "seekbar": "bar" }],
+        [{ "seekbar": "slider", "seekHandle": "dot", "seekWavy": false }, { "seekbar": "slider", "seekHandle": "dot", "seekWavy": false }],
+        [{ "seekHandle": "bar", "seekWavy": true }, { "seekHandle": "bar", "seekWavy": true }],
+        [{ "seekbar": "waveform", "seekHandle": "round", "seekWavy": 0 }, {}],
         [{ "style": "m3e", "background": "blur" }, {}]
     ];
     for (const [patch, want] of cases)
         assert.deepStrictEqual(L.setNowPlaying({}, patch).nowPlaying, want, JSON.stringify(patch));
-    assert.deepStrictEqual(L.effective(L.setNowPlaying({}, { "layout": "bar", "sidePanes": "buttons", "controls": "integrated", "ambient": true })).nowPlaying, { "playerLook": "floating", "layout": "bar", "sidePanes": "buttons", "ambient": true, "controls": "integrated" });
+    assert.deepStrictEqual(L.effective(L.setNowPlaying({}, { "layout": "bar", "sidePanes": "buttons", "controls": "integrated", "ambient": true })).nowPlaying, { "playerLook": "floating", "layout": "bar", "sidePanes": "buttons", "ambient": true, "controls": "integrated", "seekbar": "slider", "seekHandle": "bar", "seekWavy": true });
+}
+
+// The seekbar's style: the slider's options outlive Bar, an import keeps them, and other settings are left alone
+{
+    const seek = np => [np.seekbar, np.seekHandle, np.seekWavy];
+    const dot = L.setNowPlaying({ "nowPlaying": { "playerLook": "card", "future": 1 } }, { "seekHandle": "dot", "seekWavy": false });
+    const bar = L.setNowPlaying(dot, { "seekbar": "bar" });
+    assert.deepStrictEqual(bar.nowPlaying, { "playerLook": "card", "future": 1, "seekHandle": "dot", "seekWavy": false, "seekbar": "bar" });
+    assert.deepStrictEqual(seek(L.effective(bar).nowPlaying), ["bar", "dot", false]);
+    assert.deepStrictEqual(seek(L.parseImport(JSON.stringify(bar), raw => raw).layout.nowPlaying), ["bar", "dot", false]);
 }
 
 // What the floating player draws, whichever zone an element sits in

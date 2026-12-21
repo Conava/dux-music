@@ -222,12 +222,13 @@ clickrect viewPanel
 settle 1
 key -k Escape
 
-# the bar's volume button, at 2445,1352: the slider takes the focus and the page stays put
+# the bar's volume button: the slider takes the focus and the page stays put
 go albums
 go tracks
-click 2445 1352
+clickrect volumeButton
 settle 1
 shot keys-volume
+expect "the volume button opens the slider" "$(ask focusName | tr -d '\n')" "Volume"
 wtype -M alt -k Left -m alt
 settle 0.8 150
 expect "alt+left under the volume panel" "$(ask route | tr -d '\n')" "tracks/"

@@ -215,7 +215,7 @@ Rectangle {
                     MediaSeekbar {
                         Layout.fillWidth: true
                         interactive: false
-                        flat: true
+                        styled: true
                         thin: true
                     }
 

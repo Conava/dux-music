@@ -17,6 +17,8 @@ Item {
     readonly property string subTitle: (editor.item as SurfaceEditor)?.title ?? ""
     readonly property var playerLooks: ["floating", "card"]
     readonly property var viewLayouts: ["side", "bar"]
+    readonly property var seekbarStyles: ["slider", "bar"]
+    readonly property var seekHandles: ["bar", "dot"]
     readonly property string playerTitle: I18n.tr("Player", "now playing surface: the player at the bottom or side")
     // the width the player has in the window; height 0 = its own
     readonly property size previewSize: Qt.size(UiConfig.floatingLook ? PlayerMetrics.floatingMaxWidth : PlayerMetrics.compactBreakpoint, 0)
@@ -43,7 +45,10 @@ Item {
             "layout": "side",
             "sidePanes": "tabs",
             "ambient": false,
-            "controls": "card"
+            "controls": "card",
+            "seekbar": "slider",
+            "seekHandle": "bar",
+            "seekWavy": true
         });
     }
 
@@ -103,6 +108,43 @@ Item {
                 checked: UiConfig.ambientMode
                 onToggled: value => UiConfig.setNowPlaying({
                         "ambient": value
+                    })
+            }
+
+            SettingsButtonGroupRow {
+                text: I18n.tr("Seekbar", "bar setting")
+                keywords: "progress position slider bar style full view"
+                model: [I18n.tr("Slider", "seekbar style option: a thin line with a handle"), I18n.tr("Bar", "seekbar style option: a thick bar that fills up")]
+                currentIndex: root.seekbarStyles.indexOf(UiConfig.nowPlaying.seekbar)
+                onSelectionChanged: (index, selected) => {
+                    if (selected)
+                        UiConfig.setNowPlaying({
+                            "seekbar": root.seekbarStyles[index]
+                        });
+                }
+            }
+
+            SettingsButtonGroupRow {
+                visible: UiConfig.seekSlider
+                text: I18n.tr("Handle", "now playing setting: the shape of the seekbar's handle")
+                keywords: "seekbar slider thumb knob round"
+                model: [I18n.tr("Bar", "seekbar handle option: an upright bar"), I18n.tr("Dot", "seekbar handle option: a round handle")]
+                currentIndex: root.seekHandles.indexOf(UiConfig.nowPlaying.seekHandle)
+                onSelectionChanged: (index, selected) => {
+                    if (selected)
+                        UiConfig.setNowPlaying({
+                            "seekHandle": root.seekHandles[index]
+                        });
+                }
+            }
+
+            SettingsToggleRow {
+                visible: UiConfig.seekSlider
+                text: I18n.tr("Wavy", "now playing setting: the seekbar's played part is a wave")
+                keywords: "seekbar slider wave squiggly animated"
+                checked: UiConfig.seekWavy
+                onToggled: value => UiConfig.setNowPlaying({
+                        "seekWavy": value
                     })
             }
         }

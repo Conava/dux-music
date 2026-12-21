@@ -118,7 +118,6 @@ Singleton {
     readonly property color accentTrack: Theme.withAlpha(accent, PlayerMetrics.accentTrackAlpha)
     // the title's colour: the art's accent, or tertiary without art colours
     property color highlight: nowPlaying?.primary ?? (available ? Theme.primary : Theme.tertiary)
-    readonly property color accentSubtle: Theme.withAlpha(accent, PlayerMetrics.accentSubtleAlpha)
     property color cardColor: nowPlaying ? Theme.withAlpha(nowPlaying.surfaceContainer, Theme.floatingWindowForegroundAlpha) : Theme.foregroundColor(Theme.cardSurface, true)
     // a card on a pane (the side panel)
     property color chipColor: nowPlaying ? Theme.withAlpha(nowPlaying.surfaceContainerHigh, Theme.floatingWindowForegroundAlpha) : Theme.foregroundColor(Theme.chipSurface, true)

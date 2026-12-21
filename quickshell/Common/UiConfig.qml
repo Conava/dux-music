@@ -1027,7 +1027,7 @@ Singleton {
     // (track, album, artist, playlist, genre, queue).
 
     // {playerLook: "floating" | "card", layout: "side" | "bar", sidePanes: "tabs" | "buttons", ambient: bool,
-    // controls: "card" | "integrated"}
+    // controls: "card" | "integrated", seekbar: "slider" | "bar", seekHandle: "bar" | "dot", seekWavy: bool}
     readonly property var nowPlaying: effective.nowPlaying
     // the panes the full view opens with, [] for the player alone
     readonly property var startPanes: Layouts.viewPanes(SettingsData.lastPane, lyricsOn)
@@ -1044,6 +1044,10 @@ Singleton {
     readonly property bool ambientMode: nowPlaying.ambient === true
     // the bottom bar layout: its controls in a raised card rather than a flush bar
     readonly property bool cardControls: nowPlaying.controls !== "integrated"
+    // the seekbar of the full view and the docked bar: a slider rather than a thick bar, its handle and its wave
+    readonly property bool seekSlider: nowPlaying.seekbar !== "bar"
+    readonly property bool seekDot: nowPlaying.seekHandle === "dot"
+    readonly property bool seekWavy: nowPlaying.seekWavy !== false
 
     // what the floating player draws from the player's zones, wherever its elements sit
     function floatingParts(zones) {
