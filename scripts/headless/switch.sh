@@ -1,10 +1,12 @@
 # Page switches on a library of a real size: 1000 albums by 700 artists. Clicks every navigation entry on the rail
 # with the real pointer, three rounds, and records the frames from the click on. The first round may build a page
 # (the entries' pages are built ahead once the window shows its first page); later rounds must only show it. Fails on
-# a gap over FIRST_MAX (80 ms) in the first round or WARM_MAX (40 ms) after it. gaps.txt lists "round entry worst".
+# any gap over GAP_MAX (80 ms), and on an entry whose faster later round is over WARM_MAX (28 ms). The faster one,
+# because a garbage collection of this library holds a frame for about 40 ms and lands in a random round, while work a
+# switch does itself shows in all of them. gaps.txt lists "round entry worst".
 failed=0
-FIRST_MAX=${FIRST_MAX:-80}
-WARM_MAX=${WARM_MAX:-40}
+GAP_MAX=${GAP_MAX:-80}
+WARM_MAX=${WARM_MAX:-28}
 fact() { echo "$*" >>"$W/out/facts.txt"; }
 fail() {
     echo "FAIL $*" | tee -a "$W/out/facts.txt"
@@ -77,11 +79,10 @@ for round in 1 2 3; do
         frames=$(ask timedStop)
         worst=$(tr ' ' '\n' <<<"$frames" | sort -n | tail -1)
         echo "$round $label ${worst:--}" >>"$W/out/gaps.txt"
-        max=$([ "$round" = 1 ] && echo "$FIRST_MAX" || echo "$WARM_MAX")
         if [ -z "$worst" ]; then
             fail "round $round $label: no frames"
-        elif [ "$worst" -gt "$max" ]; then
-            fail "round $round $label: worst gap $worst ms over $max ms ($frames)"
+        elif [ "$worst" -gt "$GAP_MAX" ]; then
+            fail "round $round $label: worst gap $worst ms over $GAP_MAX ms ($frames)"
         else
             fact "ok   round $round $label: worst gap $worst ms"
         fi
@@ -109,11 +110,17 @@ for round in 1 2 3; do
         sleep 1.2
         worst=$(ask timedStop | tr ' ' '\n' | sort -n | tail -1)
         echo "$round tab-$tab ${worst:--}" >>"$W/out/gaps.txt"
-        max=$([ "$round" = 1 ] && echo "$FIRST_MAX" || echo "$WARM_MAX")
         fact "library tab now $(ask prefValue libraryTab)"
-        [ "${worst:-999}" -le "$max" ] || fail "round $round tab $tab: worst gap $worst ms over $max ms"
+        [ "${worst:-999}" -le "$GAP_MAX" ] || fail "round $round tab $tab: worst gap $worst ms over $GAP_MAX ms"
     done
 done
+while read -r entry best; do
+    if [ "$best" -gt "$WARM_MAX" ]; then
+        fail "$entry: $best ms in its faster later round, over $WARM_MAX ms"
+    else
+        fact "ok   $entry: $best ms in its faster later round"
+    fi
+done < <(awk '$1 > 1 && $3 != "-" && (!($2 in best) || $3 + 0 < best[$2]) { best[$2] = $3 + 0 } END { for (e in best) print e, best[e] }' "$W/out/gaps.txt" | sort)
 shot end
 
 [ "$failed" = 0 ]
