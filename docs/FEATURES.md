@@ -131,7 +131,7 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 - `dmusic continue similar|random|off` sets how the current queue continues when it runs out, like the queue header's switch.
 - `dmusic sleep after <number>` stops when a queue entry ends, numbered as `dmusic queue` lists it. A rule behind the current track is dropped unless repeat all is on, and while casting the receiver gets the queue only up to that entry.
 - `dmusic play <folder>` skips files it can't read and says how many. `dmusic play` can return before a slow track has started.
-- `dmusic restart` starts the player again from its binary, so an update or a rebuild takes over. The window reopens if it was open, playback carries on if it was playing, and a dev window keeps its tree. With nothing running it opens the window.
+- `dmusic restart` starts the player again from its binary, so an update or a rebuild takes over. The window reopens if it was open, playback carries on if it was playing, a paused track stays paused at its position, and a dev window keeps its tree. With nothing running it opens the window.
 - `dmusic watch` and `dmusic status --format` for status bars and scripts (see below).
 - `dmusic dev pageshape <library> <page>` prints the structure of a YouTube Music page as the library's session receives it (renderer names, counts, id prefixes, what the parser takes) without any title, name or full id, so it can be shared when a page stops loading.
 

@@ -453,8 +453,11 @@ type Player struct {
 	passPause, passWait time.Duration
 	resolving           map[uint64]bool
 	loading             *load
-	publishedQueue      QueueSnapshot
-	idleTimer           <-chan time.Time
+	// cueing says Cue's track is not loaded yet and nobody asked to play it:
+	// a failure stops there, without an error and without moving the queue.
+	cueing         bool
+	publishedQueue QueueSnapshot
+	idleTimer      <-chan time.Time
 	// deviceList is mpv's last audio-device-list, kept while mpv is down.
 	deviceList json.RawMessage
 	// backend is what plays (Backend*); noSeek is set while the current
@@ -890,7 +893,7 @@ func (p *Player) handle(m message) {
 		log.Warnf("playback: %s", msg)
 		p.cfg.Publish(TopicError, map[string]string{"message": msg, "code": CodeNoOutput})
 	case "file-loaded":
-		p.loaded = true
+		p.loaded, p.cueing = true, false
 		p.applyEnd(context.Background())
 		if p.pendingSeek >= 0 {
 			if err := p.sendSeek(context.Background()); err != nil {
@@ -1045,6 +1048,12 @@ func (p *Player) finishAtStop() {
 
 func (p *Player) onEndFile(m message) {
 	if m.EntryID != p.curEntry {
+		return
+	}
+	if p.cueing && m.Reason == "error" {
+		log.Warnf("load the paused track %q: %s", p.currentTitle(), m.FileError)
+		p.stop(context.Background())
+		p.publishStatus()
 		return
 	}
 	switch m.Reason {
@@ -1334,6 +1343,7 @@ func (p *Player) loadCurrent(ctx context.Context, start float64, play bool) erro
 	p.clearEnded()
 	p.stopFade()
 	p.cancelLoad()
+	p.cueing = false
 	if p.remote != nil {
 		p.tellDue(it)
 		p.loadRemote(start)
@@ -1422,10 +1432,13 @@ func (p *Player) finishLoad(ctx context.Context, l *load, it Item, st Stream, er
 		return
 	}
 	p.loading = nil
+	cueing := p.cueing
 	if err == nil {
 		p.streamWorked(it)
 		p.keepStream(it, st)
 		err = p.open(ctx, it, st, l.start, l.play)
+	} else if cueing {
+		p.cueing = false
 	} else if h, ok := p.cfg.Resolver.(StreamHolder); ok && h.StreamFailed(it.Track.Ref(), err) {
 		if l.goesOn && !p.stopsAtEnd() && p.queue.PassHeld() {
 			p.tellHeld(it, err)
@@ -1444,7 +1457,7 @@ func (p *Player) finishLoad(ctx context.Context, l *load, it Item, st Stream, er
 	}
 	if err != nil {
 		p.publishStatus()
-		if p.toldPassed && !l.waited {
+		if cueing || p.toldPassed && !l.waited {
 			log.Warnf("playback: %v", err)
 		} else if !l.waited || l.settled.Swap(true) {
 			p.publishFailure(err)
@@ -1813,7 +1826,7 @@ func (p *Player) stop(ctx context.Context) {
 			log.Warnf("mpv stop: %v", err)
 		}
 	}
-	p.active = false
+	p.active, p.cueing = false, false
 	p.curEntry, p.nextEntry, p.nextUID, p.endedInto = 0, 0, 0, 0
 	p.lastPos = 0
 	p.loaded = false
@@ -2088,6 +2101,7 @@ func (p *Player) Resume(ctx context.Context) error {
 }
 
 func (p *Player) resume(ctx context.Context) error {
+	p.cueing = false
 	if l := p.loading; l != nil {
 		l.play = true
 		p.publishStatus()
@@ -2098,6 +2112,31 @@ func (p *Player) resume(ctx context.Context) error {
 		return p.loadCurrent(ctx, p.pos, true)
 	}
 	return p.trySetProp(ctx, "pause", false)
+}
+
+// Cue loads the current item paused at the saved position, for a restart that
+// brings back a paused player. It does nothing when something is loaded, and
+// doesn't wait for the stream: a track that can't load stays stopped there.
+func (p *Player) Cue(ctx context.Context) error {
+	return p.do(ctx, func(ctx context.Context) error {
+		it, ok := p.queue.Current()
+		if !ok || p.active || p.loading != nil {
+			return nil
+		}
+		if p.queue.skip != nil && p.queue.skip(it) {
+			return fmt.Errorf("%q can't play right now", it.Track.Title)
+		}
+		if err := p.trySetProp(ctx, "pause", true); err != nil {
+			return err
+		}
+		p.pick()
+		err := p.loadCurrent(ctx, p.pos, false)
+		if err != nil && !errors.Is(err, errLoading) {
+			return err
+		}
+		p.cueing = true
+		return nil
+	})
 }
 
 func (p *Player) Pause(ctx context.Context) error {

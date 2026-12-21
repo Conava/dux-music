@@ -73,6 +73,7 @@ func stateDirHint() string {
 type relaunch struct {
 	window bool
 	play   bool
+	pause  bool
 	// Dev UI tree; the new daemon opens the same window from it.
 	shellDir string
 }
@@ -83,6 +84,7 @@ func restartRequest(ctx context.Context, pl *player.Player, ui *window.Launcher,
 		r := &relaunch{window: ui.Running(), shellDir: ui.Dir()}
 		if st, err := pl.Status(ctx); err == nil {
 			r.play = st.State == player.StatePlaying
+			r.pause = st.State == player.StatePaused
 		}
 		next.Store(r)
 		stop()
@@ -122,6 +124,9 @@ func (r *relaunch) restore() string {
 	if r.play {
 		parts = append(parts, "play")
 	}
+	if r.pause {
+		parts = append(parts, "pause")
+	}
 	return strings.Join(parts, ",")
 }
 
@@ -129,7 +134,11 @@ func (r *relaunch) restore() string {
 func takeRestore() relaunch {
 	parts := strings.Split(os.Getenv(restoreEnv), ",")
 	_ = os.Unsetenv(restoreEnv)
-	return relaunch{window: slices.Contains(parts, "window"), play: slices.Contains(parts, "play")}
+	return relaunch{
+		window: slices.Contains(parts, "window"),
+		play:   slices.Contains(parts, "play"),
+		pause:  slices.Contains(parts, "pause"),
+	}
 }
 
 func (r relaunch) apply(ctx context.Context, pl *player.Player, ui *window.Launcher) {
@@ -141,6 +150,11 @@ func (r relaunch) apply(ctx context.Context, pl *player.Player, ui *window.Launc
 	if r.play {
 		if err := pl.Resume(ctx); err != nil {
 			log.Warnf("resume after the restart: %v", err)
+		}
+	}
+	if r.pause {
+		if err := pl.Cue(ctx); err != nil {
+			log.Warnf("load the paused track after the restart: %v", err)
 		}
 	}
 }
