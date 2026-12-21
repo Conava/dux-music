@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -24,6 +25,10 @@ import (
 // its --input-ipc-server socket, observe_property at once and everything
 // else only after the stall, like an mpv whose core is busy starting.
 func TestMain(m *testing.M) {
+	if slices.Contains(os.Args[1:], "--version") {
+		fakeOptionParser(strings.Fields(os.Getenv("FAKE_MPV_REJECT")))
+		return
+	}
 	if os.Getenv("FAKE_MPV_PLAY") != "" {
 		fakePlayingMPV()
 		return
@@ -38,6 +43,22 @@ func TestMain(m *testing.M) {
 	os.Setenv("PIPEWIRE_REMOTE", filepath.Join(os.TempDir(), "dmusic-test-no-pipewire"))
 	os.Setenv("PULSE_SERVER", filepath.Join(os.TempDir(), "dmusic-test-no-pulse"))
 	os.Exit(m.Run())
+}
+
+// fakeOptionParser exits like mpv --version: 1 when an option in reject is
+// there, as for one its build lacks, 0 otherwise. FAKE_MPV_REJECT_CODE
+// replaces the 1.
+func fakeOptionParser(reject []string) {
+	code, err := strconv.Atoi(os.Getenv("FAKE_MPV_REJECT_CODE"))
+	if err != nil {
+		code = 1
+	}
+	for _, a := range os.Args[1:] {
+		if slices.Contains(reject, a) {
+			os.Exit(code)
+		}
+	}
+	os.Exit(0)
 }
 
 func fakeMPV(stallMS string) {

@@ -340,9 +340,9 @@ func (p *Player) crossfade() {
 	if p.proc.socket == socket {
 		socket = p.cfg.Socket
 	}
-	ctx, env := p.runCtx, p.audioEnv
+	ctx, env, args := p.runCtx, p.audioEnv, p.mpvArgs
 	go func() {
-		proc, err := startProcess(ctx, p.cfg.Binary, socket, p.cfg.ExtraArgs, env)
+		proc, err := startProcess(ctx, p.cfg.Binary, socket, args, env)
 		if p.do(ctx, func(ctx context.Context) error { p.fadeReady(ctx, xf, proc, err); return nil }) != nil && proc != nil {
 			proc.kill()
 		}

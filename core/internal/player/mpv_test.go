@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -150,4 +152,50 @@ func TestLogTextHidesStreamTokens(t *testing.T) {
 			assert.Equal(t, tt.want, logtext.Clean(tt.in))
 		})
 	}
+}
+
+// An mpv built without scripting refuses --load-scripts and --ytdl and
+// won't start with them.
+func TestScriptArgsFollowWhatMPVAccepts(t *testing.T) {
+	both := []string{"--load-scripts=no", "--ytdl=no"}
+	tests := []struct {
+		name   string
+		binary string
+		reject string
+		code   string
+		want   []string
+	}{
+		{"full build", os.Args[0], "", "", both},
+		{"no lua", os.Args[0], "--ytdl=no", "", []string{"--load-scripts=no"}},
+		{"no scripting", os.Args[0], "--load-scripts=no --ytdl=no", "", nil},
+		{"probe exits otherwise", os.Args[0], "--load-scripts=no --ytdl=no", "2", both},
+		{"probe fails otherwise", filepath.Join(t.TempDir(), "no-mpv"), "", "", both},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("FAKE_MPV_REJECT", tt.reject)
+			t.Setenv("FAKE_MPV_REJECT_CODE", tt.code)
+			assert.Equal(t, tt.want, scriptArgs(context.Background(), tt.binary))
+		})
+	}
+}
+
+// A backend restart reuses what the binary accepted, and probes again once
+// the binary at that path changes.
+func TestScriptProbeRunsOncePerBinary(t *testing.T) {
+	self, err := os.ReadFile(os.Args[0])
+	require.NoError(t, err)
+	bin := filepath.Join(t.TempDir(), "mpv")
+	require.NoError(t, os.WriteFile(bin, self, 0o755))
+	var probe scriptProbe
+
+	t.Setenv("FAKE_MPV_REJECT", "--ytdl=no")
+	assert.Equal(t, []string{"--load-scripts=no"}, probe.args(context.Background(), bin))
+
+	t.Setenv("FAKE_MPV_REJECT", "")
+	assert.Equal(t, []string{"--load-scripts=no"}, probe.args(context.Background(), bin), "same binary, no new probe")
+
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(bin, later, later))
+	assert.Equal(t, []string{"--load-scripts=no", "--ytdl=no"}, probe.args(context.Background(), bin), "changed binary")
 }

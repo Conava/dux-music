@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -275,8 +276,6 @@ func baseArgs(socket string) []string {
 		"--audio-display=no",
 		"--no-terminal",
 		"--no-config",
-		"--load-scripts=no",
-		"--ytdl=no",
 		"--input-default-bindings=no",
 		"--prefetch-playlist=yes",
 		"--network-timeout=20",
@@ -288,6 +287,65 @@ func baseArgs(socket string) []string {
 		"--audio-client-name=dmusic",
 		"--input-ipc-server=" + socket,
 	}
+}
+
+// scriptArgs turns off mpv's built-in scripts and youtube-dl hook. An mpv
+// built without scripting lacks these options and won't start with them;
+// it can't run scripts anyway.
+func scriptArgs(ctx context.Context, binary string) []string {
+	var args []string
+	for _, a := range []string{"--load-scripts=no", "--ytdl=no"} {
+		if !rejectsOption(ctx, binary, a) {
+			args = append(args, a)
+		}
+	}
+	return args
+}
+
+// scriptProbe keeps scriptArgs for one mpv binary, so a backend restart
+// doesn't probe again until the file at that path changes.
+type scriptProbe struct {
+	key    scriptProbeKey
+	result []string
+}
+
+type scriptProbeKey struct {
+	path string
+	mod  time.Time
+	size int64
+}
+
+// args is scriptArgs for binary, probed again only when its resolved path,
+// modification time or size differs from the last probe.
+func (c *scriptProbe) args(ctx context.Context, binary string) []string {
+	path, err := exec.LookPath(binary)
+	if err != nil {
+		return scriptArgs(ctx, binary)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return scriptArgs(ctx, path)
+	}
+	key := scriptProbeKey{path: path, mod: info.ModTime(), size: info.Size()}
+	if c.key == key {
+		return slices.Clip(c.result)
+	}
+	result := scriptArgs(ctx, path)
+	if ctx.Err() == nil {
+		c.key, c.result = key, result
+	}
+	return slices.Clip(result)
+}
+
+// rejectsOption says whether mpv refuses arg. mpv parses every option
+// before it handles --version and exits with 1 on an unknown one; any other
+// outcome keeps the option.
+func rejectsOption(ctx context.Context, binary, arg string) bool {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	var exitErr *exec.ExitError
+	err := exec.CommandContext(ctx, binary, "--no-config", arg, "--version").Run()
+	return errors.As(err, &exitErr) && exitErr.ExitCode() == 1 && ctx.Err() == nil
 }
 
 func startProcess(ctx context.Context, binary, socket string, extra, env []string) (*process, error) {

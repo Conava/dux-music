@@ -462,6 +462,10 @@ type Player struct {
 	backend   string
 	onBuiltin atomic.Bool
 	noSeek    bool
+	// mpvArgs are the options mpv was started with after the base ones; a
+	// crossfade starts its second mpv with them too.
+	mpvArgs     []string
+	scriptProbe scriptProbe
 }
 
 // load is a current-track load waiting for its stream URL.
@@ -713,10 +717,11 @@ func (p *Player) preferred() string {
 // start, so installing or removing mpv takes effect at the next one.
 func (p *Player) startBackend(ctx context.Context) (*process, error) {
 	if p.preferred() == BackendMPV {
-		proc, err := startProcess(ctx, p.cfg.Binary, p.cfg.Socket, p.cfg.ExtraArgs, p.audioEnv)
+		p.mpvArgs = append(p.scriptProbe.args(ctx, p.cfg.Binary), p.cfg.ExtraArgs...)
+		proc, err := startProcess(ctx, p.cfg.Binary, p.cfg.Socket, p.mpvArgs, p.audioEnv)
 		if err != nil && ctx.Err() == nil {
 			log.Warnf("mpv: %v; starting it again", err)
-			proc, err = startProcess(ctx, p.cfg.Binary, p.cfg.Socket, p.cfg.ExtraArgs, p.audioEnv)
+			proc, err = startProcess(ctx, p.cfg.Binary, p.cfg.Socket, p.mpvArgs, p.audioEnv)
 		}
 		if err == nil || ctx.Err() != nil {
 			return proc, err
