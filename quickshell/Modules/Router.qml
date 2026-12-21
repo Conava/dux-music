@@ -261,7 +261,35 @@ Singleton {
             go("search");
     }
 
-    function go(target, id) {
+    // What the click knows of a page it opens, by route, newest last: the page shows it as its header until the
+    // data arrives. Bounded, so a long session doesn't hold every tile it clicked.
+    property var _seeds: ({})
+    property var _seedOrder: []
+    readonly property int seedMax: 24
+
+    // the item the route was opened from, null when it was opened without one
+    function seedOf(target, id) {
+        const seed = _seeds[target + "/" + id] ?? null;
+        // only the item the route names: a seed that doesn't match exactly is another page's
+        return seed?.id === id ? seed : null;
+    }
+
+    function _plant(target, id, seed) {
+        const key = target + "/" + id;
+        const order = _seedOrder.filter(k => k !== key).concat([key]);
+        const next = Object.assign({}, _seeds, {
+            [key]: seed
+        });
+        for (const old of order.splice(0, Math.max(0, order.length - seedMax)))
+            delete next[old];
+        _seeds = next;
+        _seedOrder = order;
+    }
+
+    // seed: the item the click came from (a tile's), shown as the page's header while its data loads
+    function go(target, id, seed) {
+        if (seed && id)
+            _plant(target, id, seed);
         if (target === page && (id ?? "") === itemId)
             return;
         const from = _ownIndex < 0 ? navFrom : {
@@ -360,15 +388,54 @@ Singleton {
     }
 
     function openItem(kind, item) {
-        go(kind, item.id);
+        go(kind, item.id, item);
+    }
+
+    // the album of a track, opened with its title: the one fact the page repeats as it is
+    function openAlbumOf(track) {
+        go("album", track.albumId, {
+            "id": track.albumId,
+            "library": track.library,
+            "title": track.album,
+            "name": track.album
+        });
+    }
+
+    // an artist named by a link: ref is {id, name}, library the one it belongs to. A name that isn't one artist's
+    // (a track's joined "A & B") stays out of ref.
+    function openArtist(ref, library) {
+        go("artist", ref.id, {
+            "id": ref.id,
+            "library": library ?? ref.library ?? _libraryOf(ref.id),
+            "name": ref.name ?? "",
+            "coverId": ref.coverId ?? ""
+        });
+    }
+
+    function _libraryOf(id) {
+        return id.slice(0, Math.max(0, id.indexOf(":")));
     }
 
     // the page a play context (what the queue plays from) stands for; closes the full view like any page change
     function openContext(context) {
         switch (context?.type) {
         case "album":
-        case "playlist":
+            go("album", context.id, (context.name ?? "") === "" ? null : {
+                "id": context.id,
+                "library": _libraryOf(context.id),
+                "title": context.name,
+                "name": context.name
+            });
+            return;
         case "artist":
+            go("artist", context.id, (context.name ?? "") === "" ? null : {
+                "id": context.id,
+                "library": _libraryOf(context.id),
+                "name": context.name,
+                "coverId": ""
+            });
+            return;
+        case "playlist":
         case "genre":
         case "library":
         case "view":
@@ -581,13 +648,18 @@ Singleton {
             return;
         case "goToAlbum":
             if (track?.albumId)
-                go("album", track.albumId);
+                openAlbumOf(track);
             return;
         case "goToArtist":
             {
-                const artist = (track?.artists ?? []).find(a => a.id !== "")?.id ?? track?.artistId ?? "";
-                if (artist !== "")
-                    go("artist", artist);
+                const linked = (track?.artists ?? []).find(a => a.id !== "");
+                if (linked)
+                    openArtist(linked);
+                else if ((track?.artistId ?? "") !== "")
+                    openArtist({
+                        "id": track.artistId,
+                        "name": ""
+                    });
                 return;
             }
         case "details":
@@ -634,7 +706,7 @@ Singleton {
     function removeFromPlaylist(id, positions) {
         const p = PlaylistService.playlist(id);
         const entries = PlaylistService.entriesAt(id, positions);
-        if (!p || entries.length === 0)
+        if (!p || entries.length === 0 || !PlayerService.allows("playlistRemove", p))
             return;
         const lengthAfter = p.items.length - entries.length;
         PlaylistService.removeFromPlaylist(id, entries.map(e => e.position));

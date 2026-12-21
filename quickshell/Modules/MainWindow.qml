@@ -795,7 +795,7 @@ DFloatingWindow {
 
                             // Home, library pages and the browse pages (albums, artists, tracks, playlists, favorites, custom pages, …)
                             // stay built while hidden, the last keptMax of them, so going back to one only shows it; other pages are
-                            // rebuilt on each visit. A kept page is built asynchronously, so the window keeps drawing while it builds.
+                            // rebuilt on each visit. A page built ahead is asynchronous, so the window keeps drawing while it builds.
                             readonly property int keptMax: 8
                             // route -> its kept Loader, and the kept routes from the least recently shown on
                             property var kept: ({})
@@ -811,6 +811,8 @@ DFloatingWindow {
                             property Loader leaving: null
                             property Loader entering: null
                             property string enteredRoute: ""
+                            // how many page enter animations ran, for the headless checks
+                            property int enterCount: 0
                             // Back and Forward settle in from slightly larger, a new visit from slightly smaller
                             property real enterScale: PlayerMetrics.pageEnterScale
                             // the page follows the pane's width while the rail or the side panel moves; finalWidth is where it lands
@@ -873,8 +875,13 @@ DFloatingWindow {
                                 const source = sourceOf(page);
                                 if (keeps(source)) {
                                     const route = Router.route;
-                                    // the first page of the window is built at once
-                                    const loader = (kept[route] as Loader) ?? build(route, page, Router.itemId, source, shown !== null);
+                                    // a page still building ahead is replaced by one built whole in this frame, so the click
+                                    // never shows the old page; the page itself opens on the click, with one enter
+                                    if (kept[route]?.status === Loader.Loading) {
+                                        kept[route].destroy();
+                                        delete kept[route];
+                                    }
+                                    const loader = (kept[route] as Loader) ?? build(route, page, Router.itemId, source, false);
                                     keptOrder = keptOrder.filter(r => r !== route).concat([route]);
                                     wanted = loader;
                                     evict();
@@ -996,6 +1003,7 @@ DFloatingWindow {
                                 }
                                 entering = loader;
                                 enterScale = Router.historyStep ? PlayerMetrics.pageBackScale : PlayerMetrics.pageEnterScale;
+                                enterCount++;
                                 pageEnter.restart();
                             }
 

@@ -19,14 +19,20 @@ Rectangle {
     readonly property var favorable: PlayerService.partition("favorite", tracks)
     readonly property bool allFavorite: favorable.ok.length > 0 && favorable.ok.every(t => CatalogService.withMarks(t).favorite)
     readonly property bool canRemove: playlistId !== "" && PlayerService.allows("playlistEdit", PlayerService.playlist(playlistId))
+    // why removing waits: the playlist's tracks are still coming in
+    readonly property string removeBlocker: canRemove ? PlayerService.whyNot("playlistRemove", PlayerService.playlist(playlistId)) : ""
 
     signal removeRequested
     signal done
     signal selectAllRequested
 
+    // a reason stands on its own line above the buttons, in the bar's width
+    readonly property bool explained: removeBlocker !== ""
+
     implicitWidth: row.implicitWidth + Theme.spacingM * 2
-    implicitHeight: Theme.buttonHeightM
-    radius: Theme.fullRadius(width, height)
+    implicitHeight: explained ? note.implicitHeight + row.implicitHeight + Theme.spacingXS + Theme.spacingS * 2 : Theme.buttonHeightM
+    // a pill with one line of buttons, a rounded card once it has two
+    radius: explained ? Math.min(Theme.cornerRadiusXL, height / 2) : Theme.fullRadius(width, height)
     color: Theme.secondaryContainer
     z: Theme.zBar
     Accessible.role: Accessible.ToolBar
@@ -37,9 +43,23 @@ Rectangle {
         anchors.fill: parent
     }
 
+    StyledText {
+        id: note
+        x: Theme.spacingM
+        y: Theme.spacingS
+        width: root.width - Theme.spacingM * 2
+        visible: root.explained
+        text: root.removeBlocker
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+        font.pixelSize: Theme.fontSizeSmall
+        color: Theme.onSecondaryContainer
+    }
+
     Row {
         id: row
-        anchors.centerIn: parent
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: root.explained ? root.height - height - Theme.spacingS : (root.height - height) / 2
         spacing: Theme.spacingXS
 
         DActionButton {
@@ -134,9 +154,10 @@ Rectangle {
         DActionButton {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.canRemove
+            enabled: root.removeBlocker === ""
             iconName: "playlist_remove"
             iconColor: Theme.onSecondaryContainer
-            tooltipText: I18n.tr("Remove from playlist", "playlist track action")
+            tooltipText: root.removeBlocker !== "" ? root.removeBlocker : I18n.tr("Remove from playlist", "playlist track action")
             Accessible.name: tooltipText
             onClicked: root.removeRequested()
         }

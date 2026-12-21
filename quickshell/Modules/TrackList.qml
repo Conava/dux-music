@@ -50,6 +50,9 @@ Item {
     property bool ranked: false
     // a click plays that track alone, not the list from there
     property bool playsOne: false
+    // the tracks are the first of a longer list: a row asks the page to play the whole list from it
+    property bool partial: false
+    signal playWholeRequested(var track)
     property real bottomInset: Router.pageEndInset
     // the rows carry a handle that moves them; moveRequested says where, as indexes in `tracks`
     property bool reorderable: false
@@ -758,7 +761,14 @@ Item {
             // sections (discs, days) each start a group of their own
             firstInGroup: index === 0 || ListView.section !== ListView.previousSection
             lastInGroup: index === root.tracks.length - 1 || ListView.section !== ListView.nextSection
-            onActivated: root.playsOne ? PlayerService.playTracks([modelData], 0, root.context) : PlayerService.playTracks(root.tracks, index, root.context)
+            onActivated: {
+                if (root.playsOne)
+                    PlayerService.playTracks([modelData], 0, root.context);
+                else if (root.partial)
+                    root.playWholeRequested(modelData);
+                else
+                    PlayerService.playTracks(root.tracks, index, root.context);
+            }
             selectable: true
             onSelectRequested: modifiers => root.select(index, modifiers)
             onSelectModeRequested: root.select(index, Qt.ControlModifier)

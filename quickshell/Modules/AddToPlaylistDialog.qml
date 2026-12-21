@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import "../Services/Catalog.js" as Catalog
 import QtQuick
 import qs.Common
 import qs.Services
@@ -49,7 +50,7 @@ WindowDialog {
         pending = {};
         unreadable = {};
         for (const p of choices) {
-            if (p.loaded !== true)
+            if (!Catalog.holdsWhole(p))
                 load(p.id);
         }
     }
@@ -102,7 +103,7 @@ WindowDialog {
                 required property string modelData
                 required property int index
                 readonly property var playlist: PlaylistService.playlist(modelData)
-                readonly property bool loaded: playlist?.loaded === true
+                readonly property bool loaded: Catalog.holdsWhole(playlist)
                 readonly property var missing: root.tracks.filter(t => PlaylistService.trackPositions(modelData, [t]).length === 0)
                 readonly property bool holdsAll: loaded && missing.length === 0
                 readonly property bool holdsSome: loaded && missing.length < root.tracks.length

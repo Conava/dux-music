@@ -96,7 +96,7 @@ Item {
         linked: (root.track?.albumId ?? "") !== ""
         font.pixelSize: root.fontSize
         color: ArtColors.textVariant
-        onActivated: Router.go("album", root.track.albumId)
+        onActivated: Router.openAlbumOf(root.track)
     }
 
     // the copy that follows the line round: it links like the line but stays out of the Tab chain

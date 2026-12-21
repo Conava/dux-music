@@ -47,6 +47,51 @@ Singleton {
         return (playlist(id)?.items ?? []).map(ref => CatalogService.track(ref)).filter(t => t !== null);
     }
 
+    // The tracks as a view shows them: view is plain data ({filter, sortKey, descending, lines, lineOptions}) so a start
+    // that waits for the whole list needs nothing of the page that asked. Rows without a position get their index.
+    function arrangeView(list, view) {
+        const rows = list.map((t, i) => t.position !== undefined ? t : Object.assign({}, t, {
+                "position": i
+            }));
+        const found = Catalog.filterText(rows, view.filter);
+        if (view.sortKey === "position")
+            return view.descending ? found.slice().reverse() : found;
+        return CatalogService.refine(found, "tracks", {
+            "sort": view.sortKey,
+            "descending": view.descending,
+            "lines": view.lines,
+            "lineOptions": view.lineOptions
+        });
+    }
+
+    // {tracks, at}: the whole list as the view shows it, and the row to start from (view.position and view.id name the
+    // clicked row; the first row without them)
+    function viewPlan(list, view) {
+        const shown = arrangeView(list, view);
+        return {
+            "tracks": shown,
+            "at": Catalog.viewStart(shown, view)
+        };
+    }
+
+    // playlistTracks, each with its item position (unresolved items count)
+    function positionedTracks(id) {
+        const out = [];
+        (playlist(id)?.items ?? []).forEach((ref, i) => {
+            const t = CatalogService.track(ref);
+            if (t !== null)
+                out.push(Object.assign({}, t, {
+                    "position": i
+                }));
+        });
+        return out;
+    }
+
+    // the index in playlistTracks(id) of the item at position, which skips items that don't resolve
+    function resolvedIndex(id, position) {
+        return (playlist(id)?.items ?? []).slice(0, position).filter(ref => CatalogService.track(ref) !== null).length;
+    }
+
     // the playlists to browse, with counts and libraries from their loaded tracks; filter and sort with
     // CatalogService.refine
     function listed(libraryId) {
@@ -356,20 +401,26 @@ Singleton {
     }
 
     // then() runs once the playlist's tracks are in, failed({error, code}) if they can't be read; quiet leaves
-    // telling the user to failed()
-    function loadPlaylist(id, then, failed, quiet) {
+    // telling the user to failed(). first: a long server playlist may answer with its first page only (partial),
+    // for a page that shows it at once; everything else gets the whole list.
+    function loadPlaylist(id, then, failed, quiet, first) {
         const p = playlist(id);
         if (!p) {
             then?.();
             return;
         }
         const local = p.kind === "local";
-        DaemonBridge.call(local ? "localPlaylists.get" : "playlists.get", local ? {
+        const params = local ? {
             "id": p.rawId
         } : {
             "library": p.library,
             "id": p.rawId
-        }, result => {
+        };
+        if (first === true && !local)
+            params.first = true;
+        if (first === true && !local)
+            forgetEnd(p.library, p.rawId);
+        DaemonBridge.call(local ? "localPlaylists.get" : "playlists.get", params, result => {
             if (result.error) {
                 root.log.warn("playlist", id, result.error);
                 if (!quiet)
@@ -378,10 +429,27 @@ Singleton {
                 return;
             }
             const old = root.playlist(id);
+            // a reply in part to a request for the whole list means the service cut it short; and a copy that
+            // holds everything is never replaced by the first page of it
+            const cut = result.partial === true && first !== true;
+            const partial = result.partial === true && first === true;
+            if (partial && Catalog.holdsWhole(old)) {
+                then?.();
+                return;
+            }
             root._patchPlaylist(id, Object.assign(local ? Catalog.localPlaylist(result, old) : Catalog.playlist(result, old), {
                 "loaded": true,
+                "partial": partial,
+                "cut": cut,
                 "items": (result.tracks ?? []).map(t => Catalog.track(t))
             }));
+            if (cut)
+                DaemonBridge.notice(I18n.tr("Some tracks couldn't be loaded", "toast when a playlist of an online library loaded only in part"));
+            if (partial) {
+                const ended = endOf(p.library, p.rawId);
+                if (ended)
+                    _finishPartial(id, ended.ok);
+            }
             then?.();
         });
     }
@@ -433,12 +501,63 @@ Singleton {
         });
     }
 
-    // a server playlist changed, here or on another device
+    // the rest of a playlist that came in part is loaded (ok) or couldn't be
+    signal playlistEnded(string library, string id, bool ok)
+
+    // a server playlist changed, here or on another device; or the daemon has the rest of one it first answered in part
     function _onPlaylistsEvent(e) {
         _listServer(e.library, () => {
             if (root.playlist(e.library + ":" + e.id)?.loaded)
                 root.loadPlaylist(e.library + ":" + e.id);
         });
+    }
+
+    // The end of a playlist's load can come before the reply it ends, so it is remembered for a while
+    property var _ends: []
+    property var _reloading: ({})
+    readonly property int endsMaxAge: 30000
+    readonly property int endsMax: 16
+
+    // {ok} when the daemon recently said the load of this playlist ended, else undefined
+    function endOf(library, rawId) {
+        return Catalog.endsFind(_ends, library + ":" + rawId, Date.now(), endsMaxAge);
+    }
+
+    // a new request starts without the end of an earlier load
+    function forgetEnd(library, rawId) {
+        _ends = _ends.filter(e => e.key !== library + ":" + rawId);
+    }
+
+    function _onLoadEvent(e) {
+        if (e.type !== "playlistComplete" && e.type !== "playlistFailed")
+            return;
+        const ok = e.type === "playlistComplete";
+        _ends = Catalog.endsRemember(_ends, e.library + ":" + e.id, ok, Date.now(), endsMaxAge, endsMax);
+        _finishPartial(e.library + ":" + e.id, ok);
+        playlistEnded(e.library, e.id, ok);
+    }
+
+    // a copy that came in part takes the rest (reloaded whole) or is marked whole with a toast when it couldn't
+    function _finishPartial(id, ok) {
+        if (playlist(id)?.partial !== true)
+            return;
+        if (ok) {
+            // several readers each get an end event
+            if (_reloading[id])
+                return;
+            _reloading[id] = true;
+            loadPlaylist(id, () => delete root._reloading[id], () => {
+                delete root._reloading[id];
+                root._finishPartial(id, false);
+            }, true);
+            return;
+        }
+        // cut: what loaded stays, and the next open reads the playlist again
+        _patchPlaylist(id, {
+            "partial": false,
+            "cut": true
+        });
+        DaemonBridge.notice(I18n.tr("Some tracks couldn't be loaded", "toast when a playlist of an online library loaded only in part"));
     }
 
     // changedId: the local playlist an edit touched, reloaded when it is open
@@ -481,6 +600,7 @@ Singleton {
     Component.onCompleted: {
         DaemonBridge.subscribeTopic("localPlaylists", e => root._refreshLocal(e.id));
         DaemonBridge.subscribeTopic("playlists", e => root._onPlaylistsEvent(e));
+        DaemonBridge.subscribeTopic("playlistLoad", e => root._onLoadEvent(e));
         if (DaemonBridge.subscribed)
             _refreshLocal();
     }

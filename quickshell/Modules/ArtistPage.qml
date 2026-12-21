@@ -29,6 +29,8 @@ Item {
     // catalog.artist's answer ({artist, topTracks, sections, related}); null until it arrives or when it fails
     property var live: null
     property bool liveDone: false
+    // the failed answer ({error, code}) of the library, null while it is fine
+    property var liveFailure: null
     // the first page of All songs, most played first
     property var songs: []
     // "newest" or "popular", picked in either releases carousel; runtime only
@@ -65,7 +67,9 @@ Item {
     // a library that can browse online shows its artists from its live answer, whether or not the catalog holds them
     readonly property bool liveOnly: liveCapable && artistId.indexOf(":") > 0
     readonly property bool settled: infoDone && playlistsDone
-    readonly property bool notFound: infoDone && artist === null && (!liveCapable || liveDone)
+    readonly property bool notFound: infoDone && artist === null && (!liveCapable || liveDone && (liveFailure === null || liveFailure.code === "notFound"))
+    // the library couldn't answer: offline, unreachable, limited
+    readonly property bool failed: infoDone && artist === null && liveCapable && liveFailure !== null && !notFound
     property string imageUrl: ""
     readonly property var options: UiConfig.pageOptions("artist", artistId)
     readonly property bool editing: Router.editing
@@ -100,6 +104,11 @@ Item {
             "albums": Catalog.filterText(whole ?? s.albums, filterText)
         };
     }).filter(s => s.albums.length > 0)
+    // what the click knew of the artist: its header until the answers arrive
+    readonly property var seed: Router.seedOf("artist", artistId)
+    readonly property var shown: artist ?? seed
+    // the answers are on their way: the shelves are stand-ins
+    readonly property bool waiting: !notFound && !failed && (liveOnly ? !liveDone : !settled)
     readonly property var similar: (info?.similar ?? []).length > 0 ? info.similar : live?.related ?? []
 
     readonly property var artist: {
@@ -141,6 +150,7 @@ Item {
         pickedView = "";
         live = null;
         liveDone = false;
+        liveFailure = null;
         fullSections = ({});
         loadingSection = "";
         liveFor = "";
@@ -200,6 +210,13 @@ Item {
         return CatalogService.enabledLibrary(library) && PlayerService.hasCapability(library, "onlineCatalog");
     }
 
+    function retryLive() {
+        liveFor = "";
+        liveDone = false;
+        liveFailure = null;
+        loadLive();
+    }
+
     function loadLive() {
         const id = artistId;
         const cut = id.indexOf(":");
@@ -212,6 +229,7 @@ Item {
             if (root?.artistId !== id)
                 return;
             root.liveDone = true;
+            root.liveFailure = reply.error ? reply : null;
             if (!reply.error && reply.artist)
                 root.live = reply;
         };
@@ -435,11 +453,11 @@ Item {
 
         hero: DetailHero {
             eyebrow: I18n.tr("Artist", "track list column")
-            title: root.artist?.name ?? ""
+            title: root.shown?.name ?? ""
             cover: AlbumArt {
                 anchors.fill: parent
                 radius: Theme.fullRadius(width, height)
-                item: root.artist
+                item: root.shown
                 imageUrl: root.imageUrl
                 placeholderIcon: "person"
             }
@@ -451,7 +469,7 @@ Item {
                 LibraryBadge {
                     named: true
                     anchors.verticalCenter: parent.verticalCenter
-                    libraryId: root.artist?.library ?? ""
+                    libraryId: root.shown?.library ?? ""
                 }
 
                 StyledText {
@@ -671,11 +689,31 @@ Item {
                     layout: detail
                     view: list.view
 
+                    SkeletonShelf {
+                        visible: root.waiting && !root.editing
+                    }
+
                     EmptyState {
                         width: parent.width
                         visible: root.notFound
                         iconName: "search_off"
                         title: I18n.tr("Not found", "page title when an album, artist or playlist doesn't exist")
+                    }
+
+                    // built only when needed, so the click's frame doesn't pay for it
+                    Loader {
+                        width: parent.width
+                        active: root.failed
+                        visible: active
+                        sourceComponent: EmptyState {
+                            width: parent.width
+                            iconName: "cloud_off"
+                            title: I18n.tr("Couldn't load the artist", "page title when an artist of an online library can't load")
+                            text: Phrases.reason(root.liveFailure?.code, root.liveFailure?.error)
+                            actionText: I18n.tr("Try again", "library action that checks an unavailable library again")
+                            actionIcon: "refresh"
+                            onActionClicked: root.retryLive()
+                        }
                     }
 
                     Column {

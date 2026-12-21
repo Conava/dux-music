@@ -17,18 +17,27 @@ Item {
     readonly property var catalogAlbum: PlayerService.album(albumId)
     // the answer of catalog.album for an album outside the library; null until it arrives or when it fails
     property var liveAlbum: null
-    property bool liveFailed: false
+    // the failed answer ({error, code}) of the library, null while it is fine
+    property var liveFailure: null
+    readonly property bool liveFailed: liveFailure !== null
     readonly property string libraryId: albumId.slice(0, Math.max(0, albumId.indexOf(":")))
     readonly property bool liveCapable: CatalogService.enabledLibrary(libraryId) && PlayerService.hasCapability(libraryId, "onlineCatalog")
     readonly property bool missing: PlayerService.albumMissing(albumId)
     // the id to ask the library for: only once the catalog is known not to hold it
     readonly property string liveKey: !catalogAlbum && liveCapable && missing ? albumId : ""
     readonly property var album: catalogAlbum ?? (liveAlbum?.id === albumId ? liveAlbum : null)
+    // what the click knew of the album: its header until the answer arrives
+    readonly property var seed: Router.seedOf("album", albumId)
+    readonly property var shown: album ?? seed
+    // the answer is on its way: the rows are stand-ins
+    readonly property bool loading: album === null && !notFound && !failed
     readonly property bool live: !catalogAlbum && album !== null
     readonly property var tracks: catalogAlbum ? PlayerService.albumTracks(catalogAlbum.id) : album?.tracks ?? []
-    readonly property var options: UiConfig.pageOptions("album", album?.id ?? "")
+    readonly property var options: UiConfig.pageOptions("album", albumId)
     readonly property bool editing: Router.editing
-    readonly property bool notFound: missing && (!liveCapable || liveFailed)
+    readonly property bool notFound: missing && (!liveCapable || liveFailure?.code === "notFound")
+    // the library couldn't answer: offline, unreachable, limited
+    readonly property bool failed: missing && liveCapable && liveFailed && !notFound
     readonly property var context: ({
             "type": "album",
             "id": root.album?.id ?? "",
@@ -50,7 +59,7 @@ Item {
     function loadLive() {
         const key = liveKey;
         liveAlbum = null;
-        liveFailed = false;
+        liveFailure = null;
         if (key === "")
             return;
         const cut = key.indexOf(":");
@@ -58,7 +67,7 @@ Item {
             if (root?.liveKey !== key)
                 return;
             if (reply.error)
-                root.liveFailed = true;
+                root.liveFailure = reply;
             else if (reply.live)
                 root.liveAlbum = reply;
         });
@@ -70,7 +79,7 @@ Item {
         view: list.view
         sideBySide: root.sideBySide
         heroShown: !root.notFound
-        tint: root.notFound ? "" : PlayerService.coverColor(root.album)
+        tint: root.notFound ? "" : PlayerService.coverColor(root.shown)
 
         pageTop: PageHeader {
             editable: true
@@ -89,17 +98,17 @@ Item {
 
         hero: DetailHero {
             eyebrow: I18n.tr("Album", "an album: page label, list column, ReplayGain mode")
-            title: root.album?.title ?? ""
+            title: root.shown?.title ?? ""
             cover: AlbumArt {
                 anchors.fill: parent
                 radius: Theme.cornerRadiusXL
-                item: root.album
+                item: root.shown
             }
 
             ArtistLinks {
                 anchors.left: parent.left
                 width: Math.min(implicitWidth, parent.width)
-                artists: root.album?.artists ?? []
+                artists: root.shown?.artists ?? []
                 fontSize: Theme.fontSizeLarge
                 fontWeight: Theme.fontWeightMedium
                 color: Theme.primary
@@ -114,7 +123,7 @@ Item {
                     id: factsBadge
                     named: true
                     anchors.verticalCenter: parent.verticalCenter
-                    libraryId: root.album?.library ?? ""
+                    libraryId: root.shown?.library ?? ""
                 }
 
                 StyledText {
@@ -122,7 +131,7 @@ Item {
                     width: Math.min(implicitWidth, facts.width - (factsBadge.visible ? factsBadge.width + facts.spacing : 0))
                     elide: Text.ElideRight
                     wrapMode: Text.NoWrap
-                    text: Phrases.joinAll([root.album?.year || "", root.album?.genre ?? "", Phrases.tracks(root.tracks.length), Format.duration(root.album?.duration ?? 0)])
+                    text: Phrases.joinAll([root.shown?.year || "", root.album?.genre ?? "", root.loading ? "" : Phrases.tracks(root.tracks.length), Format.duration(root.album?.duration ?? 0)])
                     font.pixelSize: Theme.fontSizeMedium
                     color: Theme.surfaceVariantText
                 }
@@ -149,6 +158,7 @@ Item {
                 anchors.left: parent.left
                 topPadding: Theme.spacingS
                 note: keep.blocker
+                enabled: root.album !== null
                 onPlay: shuffle => {
                     if (!root.live)
                         PlayerService.playAlbum(root.album.id, shuffle);
@@ -192,11 +202,31 @@ Item {
                     layout: detail
                     view: list.view
 
+                    SkeletonRows {
+                        visible: root.loading
+                    }
+
                     EmptyState {
                         width: parent.width
                         visible: root.notFound
                         iconName: "search_off"
                         title: I18n.tr("Not found", "page title when an album, artist or playlist doesn't exist")
+                    }
+
+                    // built only when needed, so the click's frame doesn't pay for it
+                    Loader {
+                        width: parent.width
+                        active: root.failed
+                        visible: active
+                        sourceComponent: EmptyState {
+                            width: parent.width
+                            iconName: "cloud_off"
+                            title: I18n.tr("Couldn't load the album", "page title when an album of an online library can't load")
+                            text: Phrases.reason(root.liveFailure?.code, root.liveFailure?.error)
+                            actionText: I18n.tr("Try again", "library action that checks an unavailable library again")
+                            actionIcon: "refresh"
+                            onActionClicked: root.loadLive()
+                        }
                     }
                 }
             }

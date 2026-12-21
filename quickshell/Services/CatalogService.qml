@@ -229,7 +229,7 @@ Singleton {
     }
 
     // One answer to "can this item do X", for tracks, albums, artists and playlists. Returns "" when it can,
-    // else the reason to show. action: favorite | subscribe | rate | playlistEdit | playlistReorder | playlistCover |
+    // else the reason to show. action: favorite | subscribe | rate | playlistEdit | playlistRemove | playlistReorder | playlistCover |
     // playlistDelete | playlistAdd (target: the playlist the item would go into)
     function whyNot(action, item, target) {
         if (!item)
@@ -250,6 +250,7 @@ Singleton {
                 return I18n.tr("Only tracks from %1 can be added", "why a server playlist cannot take the picked tracks, %1 is the server library").arg(libraryName(target.library));
             return whyNot("playlistEdit", target);
         case "playlistEdit":
+        case "playlistRemove":
         case "playlistReorder":
         case "playlistCover":
         case "playlistDelete":
@@ -273,6 +274,12 @@ Singleton {
             return I18n.tr("%1 doesn't support editing playlists", "why playlist editing is disabled, %1 is the server library").arg(name);
         if (action === "playlistReorder" && !hasCapability(playlist.library, "playlistReorder"))
             return I18n.tr("%1 can't reorder playlists", "why reordering is disabled, %1 is the server library").arg(name);
+        // removing, undoing and moving count from the end of the whole list
+        if ((action === "playlistRemove" || action === "playlistReorder") && playlist.loaded === true && !Catalog.holdsWhole(playlist)) {
+            if (playlist.cut === true)
+                return I18n.tr("Open the playlist again to load the rest.", "why a playlist can't be edited after some of its tracks couldn't be loaded");
+            return I18n.tr("Wait until the playlist has loaded.", "why a playlist can't be edited while its tracks are still coming in");
+        }
         return "";
     }
 

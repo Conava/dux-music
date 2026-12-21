@@ -30,7 +30,7 @@ Singleton {
     // the shelf titles of the last recommendations per "library\nfeed", for Home shelves that name the feed
     property var recommendationTitles: ({})
 
-    readonly property int cacheSize: 20
+    readonly property int cacheSize: 40
 
     // Hidden songs never come back from a service. Answers are cut when they arrive, and the held ones are dropped
     // when the list changes so the next ask applies it.
@@ -39,6 +39,7 @@ Singleton {
         _recommended = ({});
         _homeShelves = ({});
         _searches = [];
+        _answers = ({});
     }
 
     // library id -> how often its account changed this session; views that show what an account has ask again when
@@ -70,6 +71,7 @@ Singleton {
         _owned = without(_owned, k => k === libraryId);
         recommendationTitles = without(recommendationTitles, k => k.startsWith(prefix));
         _searches = [];
+        _answers = without(_answers, k => k.startsWith(prefix));
         forgetPages();
         // last, as the views ask again at once
         accountRevisions = Object.assign({}, accountRevisions, {
@@ -185,25 +187,35 @@ Singleton {
     }
 
     // the cached answer or a fresh one, asked once while a page and a play button wait for it; kind is "album",
-    // "artist" or "playlist". A list the service cut short isn't cached.
-    function _page(kind, libraryId, rawId, convert, then) {
-        const key = kind + "\n" + libraryId + "\n" + rawId;
-        const hit = Catalog.lruGet(_pages, key);
+    // "artist" or "playlist". A list the service cut short isn't cached. first: a playlist page may answer with its
+    // first page only; the whole one is asked again when it ends.
+    function _page(kind, libraryId, rawId, convert, then, prefetch, first) {
+        const cacheKey = kind + "\n" + libraryId + "\n" + rawId;
+        const hit = Catalog.lruGet(_pages, cacheKey);
         if (hit !== undefined) {
-            _pages = Catalog.lruTouch(_pages, key);
+            _pages = Catalog.lruTouch(_pages, cacheKey);
             then?.(hit);
             return;
         }
-        if (_paging[key]) {
-            _paging[key].push(then);
+        const key = first === true ? cacheKey + "\nfirst" : cacheKey;
+        // a page the user opened doesn't wait on a request asked ahead, which the daemon serves last
+        const flying = _paging[key];
+        if (flying && (prefetch === true || flying.prefetch !== true)) {
+            flying.push(then);
             return;
         }
         const waiters = [then];
+        waiters.prefetch = prefetch === true;
         _paging[key] = waiters;
-        DaemonBridge.call("catalog." + kind, {
+        const params = {
             "library": libraryId,
             "id": rawId
-        }, reply => {
+        };
+        if (prefetch === true)
+            params.prefetch = true;
+        if (first === true)
+            params.first = true;
+        DaemonBridge.call("catalog." + kind, params, reply => {
             // forgetPages may have made room for a newer request
             const current = root._paging[key] === waiters;
             if (current)
@@ -215,9 +227,18 @@ Singleton {
                     }));
                 return;
             }
-            const live = convert(reply, libraryId);
+            let live = convert(reply, libraryId);
+            // a reply in part to a request for the whole list: the service cut it short, so nothing more follows
+            if (reply.partial === true && first !== true) {
+                live = Object.assign({}, live, {
+                    "partial": false,
+                    "cut": true
+                });
+                if (prefetch !== true)
+                    DaemonBridge.notice(I18n.tr("Some tracks couldn't be loaded", "toast when a playlist of an online library loaded only in part"));
+            }
             if (current && reply.partial !== true)
-                root._pages = Catalog.lruPut(root._pages, key, live, root.cacheSize);
+                root._pages = Catalog.lruPut(root._pages, cacheKey, live, root.cacheSize);
             waiters.forEach(w => w?.(live));
         });
     }
@@ -253,20 +274,21 @@ Singleton {
         _page("artist", libraryId, rawId, Catalog.liveArtist, then);
     }
 
-    function playlist(libraryId, rawId, then) {
+    // first: a page asks for the first tracks only when the playlist is long
+    function playlist(libraryId, rawId, then, first) {
         const synced = PlaylistService.playlist(libraryId + ":" + rawId);
         if (synced) {
             then?.(synced);
             return;
         }
-        _page("playlist", libraryId, rawId, Catalog.livePlaylist, then);
+        _page("playlist", libraryId, rawId, Catalog.livePlaylist, then, false, first);
     }
 
     // then(tracks) with the tracks of a live album or playlist: its own when it holds them (a page's copy), else
     // what its library answers. A failure toasts and skips then; failed() runs after the toast.
     function itemTracks(kind, item, then, failed) {
         const own = kind === "album" ? item.tracks : item.items;
-        if ((own ?? []).length > 0) {
+        if ((own ?? []).length > 0 && item.partial !== true) {
             then(own);
             return;
         }
@@ -284,9 +306,68 @@ Singleton {
             playlist(item.library, item.rawId, answer);
     }
 
+    // Fetches the page of an album, artist or playlist tile ahead, at the daemon's lowest priority, into the cache the
+    // page reads. Nothing for what the catalog holds or a library without an online catalog.
+    function prefetchPage(kind, item) {
+        const library = item?.library ?? "";
+        const id = item?.id ?? "";
+        if (library === "" || !id.startsWith(library + ":") || !_usable(library, "onlineCatalog"))
+            return;
+        const raw = id.slice(library.length + 1);
+        switch (kind) {
+        case "album":
+            if (!CatalogService.album(id))
+                _page("album", library, raw, Catalog.liveAlbum, null, true);
+            return;
+        case "artist":
+            _page("artist", library, raw, Catalog.liveArtist, null, true);
+            return;
+        case "playlist":
+            if (!PlaylistService.playlist(id))
+                _page("playlist", library, raw, Catalog.livePlaylist, null, true, true);
+            return;
+        }
+    }
+
+    // The answers of the lists a page asks for, by "library\n…" key, for Back and for a page opened again: {value, at},
+    // reused for recommendationsMaxAge and dropped with the account.
+    property var _answers: ({})
+    property var _answerOrder: []
+    readonly property int answerMax: 40
+
+    function _known(key) {
+        const hit = _answers[key];
+        return hit && Date.now() - hit.at < recommendationsMaxAge ? hit.value : undefined;
+    }
+
+    // _ask for an answer worth keeping: a hit answers at once, a failure isn't kept
+    function _askKept(key, channel, method, params, convert, then) {
+        const hit = _known(key);
+        if (hit !== undefined) {
+            then?.(hit);
+            return;
+        }
+        _ask(channel, method, params, convert, reply => {
+            if (!reply?.error) {
+                const order = root._answerOrder.filter(k => k !== key).concat([key]);
+                const next = Object.assign({}, root._answers, {
+                    [key]: {
+                        "value": reply,
+                        "at": Date.now()
+                    }
+                });
+                for (const old of order.splice(0, Math.max(0, order.length - root.answerMax)))
+                    delete next[old];
+                root._answers = next;
+                root._answerOrder = order;
+            }
+            then?.(reply);
+        });
+    }
+
     // then([albums]): the whole section
     function artistAlbums(libraryId, rawId, section, then) {
-        _ask("artistAlbums\n" + libraryId + "\n" + rawId + "\n" + section, "catalog.artistAlbums", {
+        _askKept(libraryId + "\nartistAlbums\n" + rawId + "\n" + section, "artistAlbums\n" + libraryId + "\n" + rawId + "\n" + section, "catalog.artistAlbums", {
             "library": libraryId,
             "id": rawId,
             "section": section
@@ -337,7 +418,7 @@ Singleton {
 
     // then([album]) with every release of an artist; sort is "newest" or "popular"
     function artistReleases(libraryId, rawId, sort, then) {
-        _ask("artistReleases\n" + libraryId + "\n" + rawId, "catalog.artistReleases", {
+        _askKept(libraryId + "\nartistReleases\n" + rawId + "\n" + sort, "artistReleases\n" + libraryId + "\n" + rawId, "catalog.artistReleases", {
             "library": libraryId,
             "id": rawId,
             "sort": sort
@@ -354,10 +435,16 @@ Singleton {
         };
         if (cursor)
             params.cursor = cursor;
-        _ask("artistSongs\n" + libraryId + "\n" + rawId, "catalog.artistSongs", params, reply => ({
+        const convert = reply => ({
                     "cursor": reply.cursor ?? "",
                     "items": (reply.items ?? []).map(t => Catalog.liveTrack(t, libraryId))
-                }), then);
+                });
+        const channel = "artistSongs\n" + libraryId + "\n" + rawId;
+        // only the first page is kept; the later ones follow a cursor
+        if (cursor)
+            _ask(channel, "catalog.artistSongs", params, convert, then);
+        else
+            _askKept(libraryId + "\nartistSongs\n" + rawId + "\n" + sort, channel, "catalog.artistSongs", params, convert, then);
     }
 
     // How long a library's recommendations are reused: Home shelves and the Add shelf sheet ask for the same feeds.
@@ -424,14 +511,16 @@ Singleton {
     }
 
     // then({id, title, library, items: [{type, track|album|playlist|artist}]}) with one of Home's shelves for a
-    // library's account; asks once while several shelves wait for the same answer.
-    function homeShelf(libraryId, shelfId, then) {
-        const key = libraryId + "\n" + shelfId;
-        const hit = _homeShelves[key];
+    // library's account; asks once while several shelves wait for the same answer. page: the shelf is the page the
+    // user opened, which the daemon serves before the Home shelves it fills in the background.
+    function homeShelf(libraryId, shelfId, then, page) {
+        const cacheKey = libraryId + "\n" + shelfId;
+        const hit = _homeShelves[cacheKey];
         if (hit && Date.now() - hit.at < recommendationsMaxAge) {
             then?.(hit.shelf);
             return;
         }
+        const key = page === true ? cacheKey + "\npage" : cacheKey;
         const waiting = _homeShelving[key];
         if (waiting) {
             waiting.push(then);
@@ -439,10 +528,13 @@ Singleton {
         }
         _homeShelving[key] = [then];
         const account = accountRevision(libraryId);
-        DaemonBridge.call("catalog.homeShelf", {
+        const params = {
             "library": libraryId,
             "id": shelfId
-        }, reply => {
+        };
+        if (page === true)
+            params.page = true;
+        DaemonBridge.call("catalog.homeShelf", params, reply => {
             if (root.accountRevision(libraryId) !== account)
                 return;
             const waiters = root._homeShelving[key] ?? [];
@@ -456,7 +548,7 @@ Singleton {
                 return;
             }
             const shelf = Hidden.shelves(root.hidden, Catalog.liveShelves([reply], libraryId))[0];
-            root._homeShelves[key] = {
+            root._homeShelves[cacheKey] = {
                 "shelf": shelf,
                 "at": Date.now()
             };
@@ -477,7 +569,7 @@ Singleton {
     // then({library, charts: [shelf], newReleases: [album], moods: [{id, name, color}], genres: [...]})
     // `asker` keeps a request of the Explore page and one of a library page from replacing each other
     function explore(libraryId, then, asker) {
-        _ask("explore\n" + (asker ?? "") + "\n" + libraryId, "catalog.explore", {
+        _askKept(libraryId + "\nexplore", "explore\n" + (asker ?? "") + "\n" + libraryId, "catalog.explore", {
             "library": libraryId
         }, reply => {
             const page = Catalog.liveExplore(reply, libraryId);
@@ -489,7 +581,7 @@ Singleton {
 
     // then([shelf]) for a mood or genre of Explore
     function category(libraryId, id, then) {
-        _ask("category\n" + libraryId + "\n" + id, "catalog.category", {
+        _askKept(libraryId + "\ncategory\n" + id, "category\n" + libraryId + "\n" + id, "catalog.category", {
             "library": libraryId,
             "id": id
         }, reply => Hidden.shelves(root.hidden, Catalog.liveShelves(reply, libraryId)), then);
@@ -497,6 +589,7 @@ Singleton {
 
     // Forgets the cached live pages, e.g. after an edit that changes what a page shows.
     function forgetPages() {
+        _answers = ({});
         _pages = [];
         _paging = {};
     }

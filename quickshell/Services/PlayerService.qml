@@ -536,8 +536,9 @@ Singleton {
         });
     }
 
-    // plays a live album or playlist (one the catalog doesn't hold) with the tracks its library lists
-    function playLive(kind, item, shuffleFirst) {
+    // plays a live album or playlist (one the catalog doesn't hold) with the tracks its library lists; startAt is the
+    // row to start from; view (plain data, see PlaylistService.arrangeView) plays the whole list as that view shows it
+    function playLive(kind, item, shuffleFirst, startAt, view, startId) {
         const ctx = {
             "type": kind,
             "id": item.id,
@@ -547,11 +548,11 @@ Singleton {
         const id = _beginPick(ctx, null, null, 0, item, true);
         if (id === 0)
             return;
-        OnlineCatalogService.itemTracks(kind, item, tracks => root._startTracks(id, tracks, ctx, shuffleFirst, I18n.tr("Couldn't load the tracks", "toast when the tracks of an album or playlist can't be loaded")), () => root._endPick(id, true));
+        OnlineCatalogService.itemTracks(kind, item, tracks => root._startTracks(id, tracks, ctx, shuffleFirst, I18n.tr("Couldn't load the tracks", "toast when the tracks of an album or playlist can't be loaded"), startAt, view, startId), () => root._endPick(id, true));
     }
 
     // The tracks of a start that waited for them are in: a newer start meanwhile ends this one quietly.
-    function _startTracks(id, tracks, ctx, shuffleFirst, emptyText) {
+    function _startTracks(id, tracks, ctx, shuffleFirst, emptyText, startAt, view, startId) {
         if (!PickGate.isCurrent(_gate, id)) {
             _endPick(id, false);
             return;
@@ -561,19 +562,25 @@ Singleton {
             _endPick(id, true);
             return;
         }
+        const plan = view ? PlaylistService.viewPlan(tracks, view) : {
+            "tracks": tracks,
+            "at": Catalog.nearestWithId(tracks, startAt ?? 0, startId)
+        };
         if (shuffleFirst)
-            shuffleTracks(tracks, ctx, true);
+            shuffleTracks(plan.tracks, ctx, true);
         else
-            playTracks(tracks, 0, ctx);
+            playTracks(plan.tracks, plan.at, ctx);
         // nothing newer started: playTracks refused it
         _endPick(id, PickGate.isCurrent(_gate, id));
     }
 
-    function playPlaylist(id, shuffleFirst) {
+    // startAt: the row to start from, startId the track it should hold (the nearest one with that id if the list changed); view (plain data, see PlaylistService.arrangeView) plays the whole list as that view shows it
+    // (each track carries its item position)
+    function playPlaylist(id, shuffleFirst, startAt, view, startId) {
         const p = PlaylistService.playlist(id);
         if (!p)
             return;
-        if (shuffleFirst) {
+        if (shuffleFirst && !view) {
             shuffleTracks([], {
                 "type": "playlist",
                 "id": id
@@ -581,7 +588,7 @@ Singleton {
             return;
         }
         if (p.kind === "local") {
-            _playLocalPlaylist(p, 0, false);
+            _playLocalPlaylist(p, startAt ?? 0, false);
             return;
         }
         const ctx = {
@@ -591,7 +598,7 @@ Singleton {
         const pick = _beginPick(ctx, null, null, 0, p, true);
         if (pick === 0)
             return;
-        PlaylistService.loadPlaylist(id, () => root._startTracks(pick, PlaylistService.playlistTracks(id), ctx, false, I18n.tr("This playlist is empty", "toast when playing a playlist with no tracks")), () => root._endPick(pick, true));
+        PlaylistService.loadPlaylist(id, () => root._startTracks(pick, view ? PlaylistService.positionedTracks(id) : PlaylistService.playlistTracks(id), ctx, false, I18n.tr("This playlist is empty", "toast when playing a playlist with no tracks"), startAt === undefined ? undefined : PlaylistService.resolvedIndex(id, startAt), view, startId), () => root._endPick(pick, true));
     }
 
     function enqueue(refs, playNext) {

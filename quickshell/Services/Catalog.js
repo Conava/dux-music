@@ -602,6 +602,9 @@ function playlist(p, old) {
         "duration": p.duration ?? 0,
         "items": old?.items ?? [],
         "loaded": old?.loaded ?? false,
+        // only the first page of the tracks is in; the daemon says when the rest is
+        "partial": old?.partial === true,
+        "cut": old?.cut === true,
         "mosaic": [],
         "cover": {
             "type": "auto"
@@ -918,6 +921,55 @@ function suggestedFeed(shelf) {
         return false;
     const items = shelf.items ?? [];
     return !(items.length > 0 && items.every(i => i.type === "playlist" && (i.playlist.owner ?? "") !== "" && i.playlist.owner !== "YouTube Music"));
+}
+
+// Playlist end events that came before the reply they end: [{key, ok, at}], newest last, each kept for maxAge ms
+// and at most max of them.
+function endsRemember(ends, key, ok, now, maxAge, max) {
+    return (ends ?? []).filter(e => e.key !== key && now - e.at <= maxAge).concat([{
+            "key": key,
+            "ok": ok,
+            "at": now
+        }]).slice(-max);
+}
+
+// Whether a playlist copy holds all its tracks: loaded, not in part and not cut short
+function holdsWhole(p) {
+    return p?.loaded === true && p.partial !== true && p.cut !== true;
+}
+
+// The index of the track with this id nearest to want; want itself when the track at want has that id or none has
+function nearestWithId(list, want, id) {
+    if (id === undefined || list[want]?.id === id)
+        return want;
+    let best = want, gap = Infinity;
+    list.forEach((t, i) => {
+        if (t.id === id && Math.abs(i - want) < gap) {
+            best = i;
+            gap = Math.abs(i - want);
+        }
+    });
+    return best;
+}
+
+// The index in a view's shown tracks to start from: the clicked row (view.id at item position view.position), else the
+// nearest shown row with that id (the playlist may have changed meanwhile), else the first row
+function viewStart(shown, view) {
+    if (view.id === undefined)
+        return 0;
+    let best = 0, gap = Infinity;
+    shown.forEach((t, i) => {
+        if (t.id === view.id && Math.abs(t.position - view.position) < gap) {
+            best = i;
+            gap = Math.abs(t.position - view.position);
+        }
+    });
+    return best;
+}
+
+// The remembered end of key, or undefined when none is fresh
+function endsFind(ends, key, now, maxAge) {
+    return (ends ?? []).find(e => e.key === key && now - e.at <= maxAge);
 }
 
 // A small least-recently-used list: [{key, value}], oldest first, never above max entries.

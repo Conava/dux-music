@@ -2289,9 +2289,23 @@
     "comment": ""
   },
   {
+    "term": "Couldn't load the album",
+    "translation": "",
+    "context": "page title when an album of an online library can't load",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't load the albums",
     "translation": "",
     "context": "toast when an artist's album list can't be loaded",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't load the artist",
+    "translation": "",
+    "context": "page title when an artist of an online library can't load",
     "reference": "",
     "comment": ""
   },
@@ -5719,6 +5733,13 @@
     "comment": ""
   },
   {
+    "term": "Open the playlist again to load the rest.",
+    "translation": "",
+    "context": "why a playlist can't be edited after some of its tracks couldn't be loaded",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Optional dependencies",
     "translation": "",
     "context": "setup step: the external programs the player can use",
@@ -8935,6 +8956,13 @@
     "term": "Volume controls",
     "translation": "",
     "context": "playback setting: what the volume slider changes",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Wait until the playlist has loaded.",
+    "translation": "",
+    "context": "why a playlist can't be edited while its tracks are still coming in",
     "reference": "",
     "comment": ""
   },

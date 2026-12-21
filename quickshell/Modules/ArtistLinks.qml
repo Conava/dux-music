@@ -135,7 +135,7 @@ Item {
                     onActivated: {
                         if (root.preview)
                             return;
-                        Router.go("artist", entry.modelData.id);
+                        Router.openArtist(entry.modelData);
                         root.activated();
                     }
                 }

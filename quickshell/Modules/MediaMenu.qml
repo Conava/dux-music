@@ -267,7 +267,10 @@ Item {
                         m.open(root._anchor);
                 });
             else
-                Router.go("artist", root.linkedArtists[0]?.id ?? it.artistId);
+                Router.openArtist(root.linkedArtists[0] ?? {
+                    "id": it.artistId,
+                    "name": ""
+                });
             return;
         case "details":
             Router.showDetails(kind, it);
@@ -415,7 +418,9 @@ Item {
                     }))
             onTriggered: id => {
                 if (!root.preview)
-                    Router.go("artist", id);
+                    Router.openArtist(root.linkedArtists.find(a => a.id === id) ?? {
+                        "id": id
+                    });
             }
         }
     }

@@ -38,7 +38,7 @@ Item {
             "id": root.playlist?.id ?? "",
             "name": root.playlist?.name ?? ""
         })
-    readonly property bool server: playlist?.kind === "server"
+    readonly property bool server: (playlist ?? seed)?.kind === "server"
     // in playlist order, each with its `position`, so a sorted view still edits the right entries
     readonly property var tracks: {
         const items = playlist?.items ?? [];
@@ -52,19 +52,17 @@ Item {
         }
         return out;
     }
-    readonly property var shownTracks: {
-        const tracks = Catalog.filterText(root.tracks, filterText);
-        if (sortKey === "position")
-            return sortDescending ? tracks.slice().reverse() : tracks;
-        return CatalogService.refine(tracks, "tracks", {
-            "sort": sortKey,
+    readonly property var shownTracks: PlaylistService.arrangeView(tracks, viewSpec)
+    // the filter and sort as plain data
+    readonly property var viewSpec: ({
+            "filter": filterText,
+            "sortKey": sortKey,
             "descending": sortDescending,
             "lines": options.lines,
             "lineOptions": options.lineOptions
-        });
-    }
+        })
     readonly property int libraryCount: tracks.map(t => t.library).filter((id, i, all) => all.indexOf(id) === i).length
-    readonly property string serverName: PlayerService.libraryName(playlist?.library ?? "")
+    readonly property string serverName: PlayerService.libraryName((playlist ?? seed)?.library ?? "")
     // each playlist remembers its own sort and view
     readonly property var options: UiConfig.pageOptions("playlist", playlistId)
     readonly property string sortKey: options.sort
@@ -76,8 +74,17 @@ Item {
     readonly property bool failed: failure !== null && !notFound
     readonly property bool loading: !loaded && !failed && !notFound
     readonly property bool sideBySide: options.detailLayout === "sideBySide" && !notFound
-    // the rows have a handle only where a move lands in the stored order: sorted by it, nothing hidden by a search
-    readonly property bool reorderable: loaded && !live && PlayerService.allows("playlistReorder", playlist) && sortKey === "position" && !sortDescending && !filtering
+    // the rows have a handle only where a move lands in the stored order: the whole list is in, sorted by it, nothing
+    // hidden by a search
+    readonly property bool reorderable: loaded && !loadingMore && playlist.cut !== true && !live && PlayerService.allows("playlistReorder", playlist) && sortKey === "position" && !sortDescending && !filtering
+
+    // what the click knew of the playlist: its header until the answer arrives. It holds no tracks, whatever the tile
+    // it came from did.
+    readonly property var seed: Router.seedOf("playlist", playlistId)
+    readonly property var shown: playlist ?? (seed ? Object.assign({}, seed, {
+            "items": [],
+            "loaded": false
+        }) : null)
 
     // the cover the collage starts with, as PlaylistCover picks it
     readonly property var tintItem: {
@@ -92,46 +99,126 @@ Item {
     }
 
     // a listed playlist fetches its tracks when opened, or once the playlists arrive after the page; a loaded one is
-    // kept current by the playlists events
+    // kept current by the playlists events, except one a failed read cut short
     readonly property string loadKey: catalogPlaylist && !catalogPlaylist.loaded ? playlistId : ""
     onLoadKeyChanged: loadTracks()
 
     onPlaylistIdChanged: filterText = ""
 
-    function loadTracks() {
-        const key = loadKey;
+    // opening a playlist an earlier read cut short reads it again
+    Component.onCompleted: {
+        if (catalogPlaylist?.cut === true)
+            loadTracks(playlistId);
+    }
+
+    function loadTracks(again) {
+        const key = again ?? loadKey;
         tracksFailure = null;
         if (key === "")
             return;
         PlaylistService.loadPlaylist(key, null, reply => {
             if (root?.loadKey === key)
                 root.tracksFailure = reply;
-        }, true);
+        }, true, true);
     }
 
     // also runs once at creation: the key differs from the default then
     onLiveKeyChanged: loadLive()
 
-    function loadLive() {
+    // keep: the playlist shown stays until the whole one replaces it
+    function loadLive(keep) {
         const key = liveKey;
-        livePlaylist = null;
+        if (keep !== true)
+            livePlaylist = null;
         liveFailure = null;
         if (key === "")
             return;
         const cut = key.indexOf(":");
+        PlaylistService.forgetEnd(key.slice(0, cut), key.slice(cut + 1));
         OnlineCatalogService.playlist(key.slice(0, cut), key.slice(cut + 1), reply => {
             if (root?.liveKey !== key)
                 return;
             if (reply.error) {
-                root.liveFailure = reply;
+                // the follow-up read of a list that came in part failed: what loaded stays, cut short
+                if (keep === true)
+                    root.markCut();
+                else
+                    root.liveFailure = reply;
                 return;
             }
             if (!reply.live)
                 return;
             root.livePlaylist = reply;
-            if (reply.partial)
-                DaemonBridge.notice(I18n.tr("Some tracks couldn't be loaded", "toast when a playlist of an online library loaded only in part"));
+            const ended = reply.partial === true ? PlaylistService.endOf(key.slice(0, cut), key.slice(cut + 1)) : undefined;
+            if (ended)
+                root.onEnded(key.slice(0, cut), key.slice(cut + 1), ended.ok);
+        }, keep !== true);
+    }
+
+    // only the first page of the tracks is in; the rest follows
+    readonly property bool loadingMore: playlist?.partial === true
+
+    // whether the rows show in playlist order, unfiltered
+    readonly property bool plainView: sortKey === "position" && !sortDescending && !filtering
+
+    // A row of the loading list plays like a row of the loaded one: the whole list in the view's filter and sort, from
+    // the clicked row (matched by position). The list is read through the player's pick, and the view is copied now:
+    // the page may be gone or changed when the list arrives.
+    function playRow(track) {
+        if (plainView) {
+            playWhole(track, false);
+            return;
+        }
+        playView(track, false);
+    }
+
+    // the whole list as the view shows it, from track (the first row when null)
+    function playView(track, shuffle) {
+        const view = Object.assign({}, viewSpec, track ? {
+            "position": track.position,
+            "id": track.id
+        } : {});
+        if (live)
+            PlayerService.playLive("playlist", livePlaylist, shuffle, undefined, view);
+        else
+            PlayerService.playPlaylist(playlist.id, shuffle, undefined, view);
+    }
+
+    // A list still coming in plays whole: its rest is read first, through the player's pick, then play starts at the
+    // clicked row (the first when track is null). The row's position, not its id, tells which copy of a repeated track.
+    function playWhole(track, shuffle) {
+        if (live)
+            PlayerService.playLive("playlist", livePlaylist, shuffle, track?.position, undefined, track?.id);
+        else
+            PlayerService.playPlaylist(playlist.id, shuffle, track?.position, undefined, track?.id);
+    }
+
+    // the daemon has the rest of a playlist that answered in part: a live one asks again, a listed one reloads itself
+    function onEnded(library, rawId, ok) {
+        const mine = library + ":" + rawId === playlistId;
+        if (!mine || liveKey === "" || livePlaylist?.partial !== true)
+            return;
+        if (ok) {
+            loadLive(true);
+            return;
+        }
+        markCut();
+    }
+
+    function markCut() {
+        livePlaylist = Object.assign({}, livePlaylist, {
+            "partial": false,
+            "cut": true
         });
+        DaemonBridge.notice(I18n.tr("Some tracks couldn't be loaded", "toast when a playlist of an online library loaded only in part"));
+    }
+
+    readonly property Connections _ended: Connections {
+        target: PlaylistService
+
+        function onPlaylistEnded(library, id, ok) {
+            root.onEnded(library, id, ok);
+        }
     }
 
     function retry() {
@@ -187,22 +274,8 @@ Item {
             onActionClicked: root.retry()
         }
 
-        Row {
+        SkeletonRows {
             visible: root.loading
-            spacing: Theme.spacingM
-            topPadding: Theme.spacingL
-
-            DLoadingIndicator {
-                anchors.verticalCenter: parent.verticalCenter
-                size: Theme.iconSizeLarge
-            }
-
-            StyledText {
-                anchors.verticalCenter: parent.verticalCenter
-                text: I18n.tr("Loading", "something still waiting for data: the play button, a list")
-                font.pixelSize: Theme.fontSizeMedium
-                color: Theme.surfaceVariantText
-            }
         }
 
         StyledText {
@@ -220,7 +293,7 @@ Item {
         anchors.fill: parent
         view: trackList.view
         sideBySide: root.sideBySide
-        heroShown: root.playlist !== null
+        heroShown: root.shown !== null
         tint: root.tintItem ? PlayerService.coverColor(root.tintItem) : ""
 
         pageTop: PageHeader {
@@ -242,16 +315,16 @@ Item {
 
         hero: DetailHero {
             eyebrow: root.server ? I18n.tr("Playlist on %1", "playlist kind label for a server playlist, %1 is the library").arg(root.serverName) : I18n.tr("Local playlist", "playlist kind label")
-            title: root.playlist?.name ?? ""
+            title: root.shown?.name ?? ""
             cover: PlaylistCover {
                 anchors.fill: parent
                 radius: Theme.cornerRadiusXL
-                playlist: root.playlist
+                playlist: root.shown
             }
 
             StyledText {
                 width: parent.width
-                visible: root.loaded
+                visible: root.loaded && !root.loadingMore
                 text: {
                     const facts = Phrases.join(Phrases.tracks(root.tracks.length), Format.duration(root.tracks.reduce((sum, t) => sum + t.duration, 0)));
                     if (!root.server && root.libraryCount > 1)
@@ -276,6 +349,14 @@ Item {
                     note: keep.blocker
                     enabled: root.tracks.length > 0
                     onPlay: shuffle => {
+                        if (root.loadingMore) {
+                            // what the same press queues once loaded: the playlist's order, or what a search found
+                            if (root.filtering)
+                                root.playView(null, shuffle);
+                            else
+                                root.playWhole(null, shuffle);
+                            return;
+                        }
                         // a search plays what it found; a live playlist plays its tracks as refs
                         const list = root.filtering ? root.shownTracks : root.tracks;
                         if ((root.filtering || root.live) && shuffle)
@@ -304,6 +385,8 @@ Item {
             layout: root.options.layout
             playlistId: root.live ? "" : root.playlist?.id ?? ""
             context: root.context
+            partial: root.loadingMore
+            onPlayWholeRequested: track => root.playRow(track)
             showArt: false
             numbered: true
             sortable: true
@@ -314,6 +397,12 @@ Item {
             onColumnsResized: sizes => UiConfig.setColumnSizes(sizes, "playlist", root.playlistId, null)
             reorderable: root.reorderable
             onMoveRequested: (from, to) => root.moveTrack(from, to)
+            footer: Component {
+                SkeletonRows {
+                    width: trackList.width
+                    count: root.loadingMore ? 2 : 0
+                }
+            }
             header: Component {
                 Top {
                     view: trackList.view

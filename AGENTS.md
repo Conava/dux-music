@@ -74,6 +74,7 @@ The developer's desktop session keeps running while you work. Never restart sess
 - **One filled button per section.** Secondary actions are tonal, dialog dismiss is a text button, a page's primary action is a FAB at the bottom center.
 - **Forms and detail panes** are contained lists: every field or fact is a row in one connected group, like the Settings pages, with one label and one field style. Collapsible sections show as one card.
 - **Content never outgrows its window.** Clamp popups and sheets and scroll instead.
+- **Navigation never waits for data:** a page opens on the click and fills in as its content arrives. Its header comes from what the click knows (`Router.openItem` plants the clicked item), placeholders stand at their final size, and the page is built in the click's frame and enters once. A seed holds only what the page itself shows unchanged.
 - **Interaction:** a row click does the row's main action, its switch only toggles. A disabled action says why in visible text. Backspace acts like Delete; removing something takes more than a plain right-click. Enter submits, Escape closes.
 - **Controls never resize when their state changes:** set `reserveText` to a button's other label.
 - **Accessibility and RTL:** custom controls set role, name and checked state; use `Row` or mirrored anchors, never a left-only chain; flip literal arrows.

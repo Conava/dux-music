@@ -37,7 +37,7 @@ Column {
             lastInGroup: index === root.list.length - 1
             Accessible.role: linked ? Accessible.Link : Accessible.ListItem
             Accessible.name: Phrases.named(modelData.name, Phrases.plays(modelData.count))
-            onClicked: Router.go("artist", modelData.id)
+            onClicked: Router.openArtist(modelData)
 
             Row {
                 anchors.fill: parent

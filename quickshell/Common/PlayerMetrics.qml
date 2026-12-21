@@ -18,6 +18,8 @@ Singleton {
     readonly property real pageBackScale: 1.04
     // ms after the first page shows before the navigation entries' pages are built ahead
     readonly property int prebuildDelay: 1500
+    // how long the pointer rests on a tile or row before its page is fetched ahead
+    readonly property int prefetchDwell: 250
     // list rows enter staggered by this step, up to the cap
     readonly property real listStaggerStep: Theme.currentAnimationBaseDuration * 0.1
     readonly property real listStaggerMax: Theme.currentAnimationBaseDuration * 1.28

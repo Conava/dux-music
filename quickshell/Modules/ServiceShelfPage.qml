@@ -60,16 +60,24 @@ Item {
         if (!loading)
             return;
         const asked = generation;
+        // the last answer, however old, shows until the fresh one replaces it
+        const stale = OnlineCatalogService.knownHomeShelf(libraryId, shelfId);
+        const seeded = stale?.items !== undefined;
+        if (seeded)
+            take(stale);
         OnlineCatalogService.homeShelf(libraryId, shelfId, shelf => {
             if (root?.generation !== asked)
                 return;
             root.loading = false;
             if (!shelf || shelf.error !== undefined) {
-                root.failed = true;
+                // a stale list stays when the refresh fails
+                root.failed = !seeded;
                 return;
             }
+            if (seeded)
+                root.entries = [];
             root.take(shelf);
-        });
+        }, true);
     }
 
     function take(shelf) {

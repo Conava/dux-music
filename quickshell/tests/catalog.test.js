@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
+const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
 
 function apply(list, edit) {
     const out = list.slice();
@@ -493,4 +493,42 @@ assert.deepStrictEqual(C.notIn([{ "library": "a", "id": "1" }, { "library": "b",
     assert.deepStrictEqual(C.exploreEntries("trending", page).map(e => e.item.id), ["t1", "t2"], "the first chart of only songs");
     assert.deepStrictEqual(C.exploreEntries("trending", { "charts": [] }), []);
     assert.strictEqual(C.exploreEntries("mixes", page), null);
+}
+
+{
+    const ends = C.endsRemember(C.endsRemember([], "yt:a", true, 1000, 5000, 2), "yt:b", false, 2000, 5000, 2);
+    assert.strictEqual(C.endsFind(ends, "yt:a", 3000, 5000)?.ok, true, "an end that came first is found");
+    assert.strictEqual(C.endsFind(ends, "yt:b", 3000, 5000)?.ok, false, "a failed end keeps its outcome");
+    assert.strictEqual(C.endsFind(ends, "yt:a", 7000, 5000), undefined, "an old end no longer counts");
+    assert.strictEqual(C.endsFind(ends, "yt:c", 3000, 5000), undefined, "another playlist is unaffected");
+    const more = C.endsRemember(ends, "yt:c", true, 3000, 5000, 2);
+    assert.deepStrictEqual(more.map(e => e.key), ["yt:b", "yt:c"], "only the newest few stay");
+    assert.strictEqual(C.endsRemember(ends, "yt:a", false, 3000, 5000, 5).filter(e => e.key === "yt:a").length, 1, "one entry per playlist");
+}
+
+assert.strictEqual(C.holdsWhole({ loaded: true }), true, "a loaded copy is whole");
+assert.strictEqual(C.holdsWhole({ loaded: true, partial: true }), false, "the first page is not whole");
+assert.strictEqual(C.holdsWhole({ loaded: true, cut: true }), false, "a cut copy is not whole");
+assert.strictEqual(C.holdsWhole({ loaded: false }), false, "an unloaded copy is not whole");
+assert.strictEqual(C.holdsWhole(null), false, "no copy is not whole");
+
+{
+    const old = { loaded: true, partial: false, cut: true, items: [1, 2] };
+    const fresh = C.playlist({ id: "p", library: "yt", name: "Mix" }, old);
+    assert.strictEqual(fresh.cut, true, "a playlist refresh keeps a cut-short copy cut");
+    assert.strictEqual(C.holdsWhole(fresh), false, "a refreshed cut copy is still not whole");
+    assert.strictEqual(C.playlist({ id: "p", library: "yt" }, undefined).cut, false, "a new copy is not cut");
+}
+
+{
+    const list = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "b" }];
+    assert.strictEqual(C.nearestWithId(list, 1, "b"), 1, "the row at the position keeps the start when it holds the track");
+    assert.strictEqual(C.nearestWithId(list, 2, "b"), 1, "a changed list starts at the nearest row of the clicked track");
+    assert.strictEqual(C.nearestWithId(list, 0, "z"), 0, "a track that is gone keeps the position");
+    assert.strictEqual(C.nearestWithId(list, 2, undefined), 2, "no clicked track keeps the position");
+    const shown = [{ id: "c", position: 2 }, { id: "a", position: 0 }, { id: "b", position: 3 }];
+    assert.strictEqual(C.viewStart(shown, { id: "a", position: 0 }), 1, "the clicked row of a sorted view");
+    assert.strictEqual(C.viewStart(shown, { id: "b", position: 1 }), 2, "a row that moved starts at the clicked track");
+    assert.strictEqual(C.viewStart(shown, { id: "z", position: 1 }), 0, "a row that is gone starts at the first");
+    assert.strictEqual(C.viewStart(shown, {}), 0, "no clicked row starts at the first");
 }

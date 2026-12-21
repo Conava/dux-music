@@ -42,7 +42,7 @@ Item {
             "skipped": []
         })
     readonly property bool allFavorite: favorable.ok.length > 0 && favorable.ok.every(t => CatalogService.withMarks(t).favorite)
-    readonly property string removeBlocker: looksUp && playlistId !== "" ? PlayerService.whyNot("playlistEdit", PlayerService.playlist(playlistId)) : ""
+    readonly property string removeBlocker: looksUp && playlistId !== "" ? PlayerService.whyNot("playlistRemove", PlayerService.playlist(playlistId)) : ""
     readonly property bool stopsHere: looksUp && queueIndexes.length === 1 && (PlayerService.sleepMode === "afterEntry" && PlayerService.queue[queueIndexes[0]]?.qid === PlayerService.sleepEntry || PlayerService.sleepMode === "endOfTrack" && queueIndexes[0] === PlayerService.queueIndex)
     readonly property var linkedArtists: (first?.artists ?? []).filter(a => a.id !== "")
     // Nothing below is computed before the menu is first opened (`opening`): a list holds one TrackMenu per row.
@@ -353,13 +353,16 @@ Item {
                 break;
             }
         case "goToAlbum":
-            Router.go("album", first.albumId);
+            Router.openAlbumOf(first);
             break;
         case "goToArtist":
             if (linkedArtists.length > 1)
                 openSubmenu("artist", anchor);
             else
-                Router.go("artist", linkedArtists[0]?.id ?? first.artistId);
+                Router.openArtist(linkedArtists[0] ?? {
+                    "id": first.artistId,
+                    "name": ""
+                });
             break;
         case "details":
             Router.showDetails("track", first);
@@ -486,7 +489,9 @@ Item {
                     }))
             onTriggered: id => {
                 if (!root.preview)
-                    Router.go("artist", id);
+                    Router.openArtist(root.linkedArtists.find(a => a.id === id) ?? {
+                        "id": id
+                    });
             }
         }
     }

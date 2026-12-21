@@ -35,6 +35,13 @@ DListItem {
         event.accepted = true;
     }
 
+    // the pointer resting here fetches the page behind it ahead
+    Timer {
+        interval: PlayerMetrics.prefetchDwell
+        running: root.hovered && !root.preview && root.kind !== "track" && root.kind !== "genre"
+        onTriggered: OnlineCatalogService.prefetchPage(root.kind, root.item)
+    }
+
     MediaMenu {
         id: menu
         preview: root.preview

@@ -86,6 +86,13 @@ StyledButton {
             activated();
     }
 
+    // the pointer resting here fetches the page behind it ahead
+    Timer {
+        interval: PlayerMetrics.prefetchDwell
+        running: root.hovered && root.kind !== "track" && root.kind !== "genre"
+        onTriggered: OnlineCatalogService.prefetchPage(root.kind, root.item)
+    }
+
     StateLayer {
         anchors.margins: feedback.inset
         anchors.topMargin: root.stackGap + feedback.inset
