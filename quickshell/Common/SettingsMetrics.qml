@@ -28,7 +28,12 @@ Singleton {
     readonly property real navGroupGap: Theme.spacingM
     readonly property real buttonGroupCompactThreshold: Theme.spacingXL * 8
     readonly property real navCardMinWidth: 120
-    readonly property real navPictureHeight: 76
+    // a picture is as high as this share of its width, as in the window layout tiles
+    readonly property real navPictureRatio: 0.4
+    // the rail's share of a window in a picture, the bar's height in it
+    readonly property real navPictureRailShare: 0.24
+    readonly property real navPictureNarrowShare: 0.3
+    readonly property real navPictureBarHeight: Theme.spacingL
     readonly property real choiceCardWidth: 104
     readonly property real choicePictureHeight: 60
     // below this page width a media type's row leaves out the hover buttons

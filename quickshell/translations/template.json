@@ -1169,6 +1169,20 @@
     "comment": ""
   },
   {
+    "term": "Always a side rail",
+    "translation": "",
+    "context": "navigation style description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Always a slim bar",
+    "translation": "",
+    "context": "navigation style description",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Always in ⋮",
     "translation": "",
     "context": "element placement: always in the ⋮ menu",
@@ -6429,6 +6443,13 @@
     "term": "Rail",
     "translation": "",
     "context": "navigation style option",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Rail when wide, bar when narrow",
+    "translation": "",
+    "context": "navigation style description",
     "reference": "",
     "comment": ""
   },

@@ -3,26 +3,33 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 
-// The navigation styles as cards with a small window each; Automatic shows a wide and a narrow one, Bar the chosen
-// position.
+// The navigation styles as tiles with a window in miniature each. Automatic shows a wide window with the rail beside a
+// narrow one with the bar; Bar shows the chosen position.
 PictureCards {
     id: root
 
     width: parent?.width ?? 0
-    columns: width >= SettingsMetrics.navCardMinWidth * choices.length + spacing * (choices.length - 1) ? choices.length : 2
-    spacing: Theme.spacingM
+    columns: Math.max(1, Math.min(choices.length, Math.floor((width + spacing) / (SettingsMetrics.navCardMinWidth + spacing))))
+    spacing: Theme.spacingS
     cardWidth: (width - spacing * (columns - 1)) / columns
-    cardRadius: Theme.cornerRadiusL
-    cardColor: SettingsMetrics.rowColor
-    labelSize: Theme.fontSizeMedium
-    pictureHeight: SettingsMetrics.navPictureHeight
     current: UiConfig.navStyle
     choices: UiConfig.navStyles.map(style => ({
                 "value": style,
                 "label": UiConfig.navStyleLabel(style),
+                "description": describe(style),
                 "picture": pictureOf(style)
             }))
     onPicked: value => SettingsData.navStyle = value
+
+    function describe(style: string): string {
+        switch (style) {
+        case "rail":
+            return I18n.tr("Always a side rail", "navigation style description");
+        case "bar":
+            return I18n.tr("Always a slim bar", "navigation style description");
+        }
+        return I18n.tr("Rail when wide, bar when narrow", "navigation style description");
+    }
 
     function pictureOf(style: string): Component {
         switch (style) {
@@ -34,52 +41,59 @@ PictureCards {
         return autoPicture;
     }
 
-    // a window in miniature: its navigation at `place` ("rail", "top" or "bottom"), the first entry lit, and the page
+    // a window in miniature: its navigation at `place` ("rail", "top" or "bottom") and the page
     component Window: Rectangle {
         id: win
 
         property string place: "rail"
-        property real barEntryWidth: Theme.spacingM
+        property real markWidth: Theme.spacingM
         readonly property bool rail: place === "rail"
-        readonly property int entries: 3
+        readonly property real inset: Theme.spacingXS
 
-        color: Theme.surface
+        color: Theme.hostSurface
         radius: Theme.cornerRadiusS
 
-        Item {
-            id: area
-            anchors.fill: parent
-            anchors.margins: Theme.spacingXS + Theme.spacingXXS
-
-            Rectangle {
-                id: pageArea
-                x: win.rail && !I18n.isRtl ? nav.width + Theme.spacingXS : 0
-                y: win.place === "top" ? nav.height + Theme.spacingXS : 0
-                width: area.width - (win.rail ? nav.width + Theme.spacingXS : 0)
-                height: area.height - (win.rail ? 0 : nav.height + Theme.spacingXS)
-                radius: Theme.cornerRadiusXS
-                color: Theme.surfaceContainerHighest
-            }
+        Rectangle {
+            id: nav
+            anchors.left: parent.left
+            anchors.leftMargin: win.inset
+            y: win.place === "bottom" ? win.height - height - win.inset : win.inset
+            width: win.rail ? Math.round(win.width * SettingsMetrics.navPictureRailShare) : win.width - win.inset * 2
+            height: win.rail ? win.height - win.inset * 2 : SettingsMetrics.navPictureBarHeight
+            radius: Theme.cornerRadiusXS
+            color: SettingsMetrics.rowColor
 
             Grid {
-                id: nav
-                x: win.rail ? (I18n.isRtl ? area.width - width : 0) : (area.width - width) / 2
-                y: win.place === "bottom" ? area.height - height : 0
-                columns: win.rail ? 1 : win.entries
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: win.rail ? parent.top : undefined
+                anchors.verticalCenter: win.rail ? undefined : parent.verticalCenter
+                anchors.topMargin: win.inset
+                columns: win.rail ? 1 : 3
                 spacing: Theme.spacingXS
 
                 Repeater {
-                    model: win.entries
+                    model: 3
 
                     Rectangle {
                         required property int index
-                        width: win.rail ? Theme.spacingS : win.barEntryWidth
+                        width: win.rail ? nav.width - win.inset * 2 : win.markWidth
                         height: Theme.spacingXS
                         radius: Theme.fullRadius(width, height)
-                        color: index === 0 ? Theme.primary : Theme.outline
+                        color: index === 0 ? Theme.primary : Theme.outlineVariant
                     }
                 }
             }
+        }
+
+        Rectangle {
+            anchors.left: win.rail ? nav.right : parent.left
+            anchors.leftMargin: win.inset
+            anchors.right: parent.right
+            anchors.rightMargin: win.inset
+            y: win.place === "top" ? nav.y + nav.height + win.inset : win.inset
+            height: win.rail ? win.height - win.inset * 2 : win.height - nav.height - win.inset * 3
+            radius: Theme.cornerRadiusXS
+            color: SettingsMetrics.rowColor
         }
     }
 
@@ -97,10 +111,10 @@ PictureCards {
             Window {
                 id: narrow
                 anchors.right: parent.right
-                width: parent.width / 3
+                width: Math.round(parent.width * SettingsMetrics.navPictureNarrowShare)
                 height: parent.height
                 place: "bottom"
-                barEntryWidth: Theme.spacingXS
+                markWidth: Theme.spacingXS
             }
         }
     }

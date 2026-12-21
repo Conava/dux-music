@@ -1002,6 +1002,18 @@
     "comment": "delete custom page confirmation"
   },
   {
+    "term": "Always a side rail",
+    "context": "Always a side rail",
+    "reference": "Modules/Settings/NavStyleCards.qml:27",
+    "comment": "navigation style description"
+  },
+  {
+    "term": "Always a slim bar",
+    "context": "Always a slim bar",
+    "reference": "Modules/Settings/NavStyleCards.qml:29",
+    "comment": "navigation style description"
+  },
+  {
     "term": "Always in ⋮",
     "context": "Always in ⋮",
     "reference": "Modules/Settings/ElementOptionsDialog.qml:28",
@@ -4784,7 +4796,7 @@
   {
     "term": "Off",
     "context": "Off",
-    "reference": "Modules/Settings/AboutSettings.qml:147, Modules/Settings/CoverColorRow.qml:10, Modules/Settings/PictureChoiceRow.qml:32, Modules/Settings/PlaybackSettings.qml:72, Modules/Setup/PlaybackStep.qml:28",
+    "reference": "Modules/Settings/AboutSettings.qml:147, Modules/Settings/CoverColorRow.qml:10, Modules/Settings/PictureChoiceRow.qml:35, Modules/Settings/PlaybackSettings.qml:72, Modules/Setup/PlaybackStep.qml:28",
     "comment": "option that turns something off"
   },
   {
@@ -4802,7 +4814,7 @@
   {
     "term": "On",
     "context": "On",
-    "reference": "Modules/Settings/PictureChoiceRow.qml:37",
+    "reference": "Modules/Settings/PictureChoiceRow.qml:40",
     "comment": "option that turns something on"
   },
   {
@@ -5512,6 +5524,12 @@
     "context": "Rail",
     "reference": "Common/UiConfig.qml:1605",
     "comment": "navigation style option"
+  },
+  {
+    "term": "Rail when wide, bar when narrow",
+    "context": "Rail when wide, bar when narrow",
+    "reference": "Modules/Settings/NavStyleCards.qml:31",
+    "comment": "navigation style description"
   },
   {
     "term": "Random",

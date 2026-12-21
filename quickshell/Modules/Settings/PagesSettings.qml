@@ -198,7 +198,7 @@ Item {
                 searchable: false
                 rowColor: "transparent"
                 paddingH: 0
-                paddingV: 0
+                paddingV: Theme.spacingS
 
                 body: NavStyleCards {
                     objectName: "navStyle"

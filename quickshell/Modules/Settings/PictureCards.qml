@@ -5,20 +5,34 @@ import qs.Common
 import qs.DCommon.Widgets
 import qs.Widgets
 
-// Cards with a small picture and a label, one of them picked. A radio group with one Tab stop: the arrows move and
-// pick. Cards are found as "<objectName>-<value>".
+// Tiles with a small picture, a label and an optional description, one of them picked, in the look of the window layout tiles of the other Dux apps.
+// A radio group with one Tab stop: the arrows move and pick. Cards are found as "<objectName>-<value>".
 Grid {
     id: root
 
-    // [{value, label, picture: Component}]
+    // [{value, label, description (optional), picture: Component}]
     property var choices: []
     property string current: ""
     property string name: ""
+    // 0 takes the height from the picture's width and `pictureRatio`
     property real pictureHeight: 0
+    property real pictureRatio: SettingsMetrics.navPictureRatio
     property real cardWidth: 0
-    property real cardRadius: Theme.cornerRadiusM
-    property real labelSize: Theme.fontSizeSmall
-    property color cardColor: Theme.surfaceContainerHighest
+    // a group on a row of its own color needs a surface of its own
+    property color cardColor: SettingsMetrics.rowColor
+    property color cardOutline: Theme.outlineMedium
+    property real cardOutlineWidth: Theme.layerOutlineWidth
+    // the tallest card, so that the cards of a row are as high as each other
+    readonly property real cardHeight: {
+        // itemAt() isn't observable, so the Repeater's arrivals and departures bump this
+        const count = cardsChanged >= 0 ? cards.count : 0;
+        let tallest = 0;
+        for (let i = 0; i < count; i++)
+            tallest = Math.max(tallest, (cards.itemAt(i) as Card)?.naturalHeight ?? 0);
+        return tallest;
+    }
+
+    property int cardsChanged: 0
 
     signal picked(string value)
 
@@ -54,15 +68,20 @@ Grid {
 
         objectName: root.objectName + "-" + modelData.value
         width: root.cardWidth
-        implicitHeight: label.y + label.height + picture.y
+        readonly property real pad: Theme.spacingS
+        readonly property real naturalHeight: content.implicitHeight + pad * 2
+
+        height: Math.max(root.cardHeight, naturalHeight)
+        implicitHeight: naturalHeight
         // only the picked card is a Tab stop
         focusPolicy: selected ? Qt.StrongFocus : Qt.ClickFocus
-        radius: root.cardRadius
+        radius: Theme.cornerRadiusM
         color: root.cardColor
-        border.width: selected ? Theme.outlineWidthFocused : Theme.outlineWidth
-        border.color: selected ? Theme.primary : Theme.outlineVariant
+        border.width: selected ? Theme.outlineWidthFocused : root.cardOutlineWidth
+        border.color: selected ? Theme.primary : root.cardOutline
         Accessible.role: Accessible.RadioButton
         Accessible.name: modelData.label
+        Accessible.description: modelData.description ?? ""
         Accessible.checked: selected
         onClicked: root.picked(modelData.value)
 
@@ -75,28 +94,41 @@ Grid {
             }
         }
 
-        Loader {
-            id: picture
-            x: Theme.spacingXS + Theme.outlineWidthFocused
-            y: x
-            width: card.width - x * 2
-            height: root.pictureHeight
-            sourceComponent: card.modelData.picture
-        }
+        Column {
+            id: content
+            x: card.pad
+            y: card.pad
+            width: card.width - card.pad * 2
+            spacing: Theme.spacingXS
 
-        StyledText {
-            id: label
-            anchors.top: picture.bottom
-            anchors.topMargin: Theme.spacingXS
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: picture.width
-            text: card.modelData.label
-            font.pixelSize: root.labelSize
-            font.weight: Theme.fontWeightMedium
-            color: card.selected ? Theme.primary : Theme.surfaceText
-            elide: Text.ElideRight
-            wrapMode: Text.NoWrap
-            horizontalAlignment: Text.AlignHCenter
+            Loader {
+                id: picture
+                width: parent.width
+                height: root.pictureHeight > 0 ? root.pictureHeight : Math.round(width * root.pictureRatio)
+                sourceComponent: card.modelData.picture
+            }
+
+            StyledText {
+                width: parent.width
+                topPadding: Theme.spacingXS
+                text: card.modelData.label
+                font.pixelSize: Theme.fontSizeMedium
+                font.weight: Theme.fontWeightMedium
+                color: card.selected ? Theme.primary : Theme.surfaceText
+                elide: Text.ElideRight
+                wrapMode: Text.NoWrap
+                horizontalAlignment: Text.AlignLeft
+            }
+
+            StyledText {
+                width: parent.width
+                visible: text !== ""
+                text: card.modelData.description ?? ""
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.surfaceVariantText
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignLeft
+            }
         }
 
         DPressFeedback {
@@ -105,7 +137,7 @@ Grid {
 
         StateLayer {
             control: card
-            stateColor: Theme.onSurface
+            stateColor: Theme.primary
         }
 
         FocusRing {
@@ -116,6 +148,8 @@ Grid {
     Repeater {
         id: cards
         model: root.choices
+        onItemAdded: root.cardsChanged++
+        onItemRemoved: root.cardsChanged++
 
         Card {}
     }

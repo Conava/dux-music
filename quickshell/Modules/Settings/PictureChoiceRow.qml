@@ -24,6 +24,9 @@ SettingsRow {
         columns: 2
         spacing: Theme.spacingS
         cardWidth: SettingsMetrics.choiceCardWidth
+        cardColor: Theme.surfaceContainerHighest
+        cardOutline: Theme.outlineVariant
+        cardOutlineWidth: Theme.outlineWidth
         pictureHeight: SettingsMetrics.choicePictureHeight
         current: root.on ? "on" : "off"
         choices: [
