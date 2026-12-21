@@ -66,8 +66,6 @@ Column {
     readonly property bool signedInWithCode: library?.auth === "quickConnect" && library?.errorCode !== "signInExpired"
     readonly property var usage: SettingsService.cacheLibrary(libraryId)
     property bool typingPath: false
-    // folders the sandbox gets no change events for are checked on a timer, which the notice row says
-    readonly property bool polled: (library?.noticeCodes ?? []).some(n => n.code === "folderPolled")
 
     readonly property var marksJob: SettingsService.markFiles.job?.library === libraryId ? SettingsService.markFiles.job : null
     readonly property var marksDone: SettingsService.markFilesDone?.library === libraryId ? SettingsService.markFilesDone : null
@@ -240,14 +238,46 @@ Column {
             onToggled: value => root.setSyncFavorites(value)
         }
 
-        SettingsRow {
-            visible: !root.server
-            title: I18n.tr("Folders", "library kind option")
-            subtitle: root.library?.subfolders === false ? (root.polled ? I18n.tr("Only files directly in these folders.", "library page folders hint when subfolders are off and changes are checked on a timer") : I18n.tr("Only files directly in these folders. Changes are detected automatically.", "library page folders hint when subfolders are off")) : root.polled ? I18n.tr("Includes subfolders.", "library page folders hint when changes are checked on a timer") : I18n.tr("Includes subfolders. Changes are detected automatically.", "library dialog folders hint")
+        Repeater {
+            model: root.library?.noticeCodes ?? []
+
+            SettingsRow {
+                // {code, message, detail}
+                required property var modelData
+                title: Phrases.reason(modelData.code, modelData.message, modelData.detail)
+                searchable: false
+                iconName: "info"
+            }
+        }
+    }
+
+    SettingsCard {
+        visible: !root.server
+        title: I18n.tr("Folders", "library kind option")
+        keywords: "add folder music path enter a path"
+        headerActions: Row {
+            spacing: Theme.spacingXS
+
+            DButton {
+                // the sandbox sees only folders picked in the portal's dialog
+                visible: !root.typingPath && !FilesService.sandboxed
+                text: I18n.tr("Enter a path", "library dialog action that shows a folder path field")
+                variant: "text"
+                buttonHeight: Theme.buttonHeightXS
+                onClicked: {
+                    root.typingPath = true;
+                    folderRow.field.forceActiveFocus();
+                }
+            }
+
+            SectionAddButton {
+                accessibleName: I18n.tr("Add folder", "library dialog folder action")
+                onClicked: folderPicker.open()
+            }
         }
 
         Repeater {
-            model: root.server ? [] : root.folders
+            model: root.folders
 
             SettingsRow {
                 id: folder
@@ -268,48 +298,15 @@ Column {
             }
         }
 
-        SettingsRow {
-            visible: !root.server
-            title: I18n.tr("Add folder", "library dialog folder action")
-            iconName: "add"
-            clickable: true
-            onClicked: folderPicker.open()
-
-            DButton {
-                anchors.verticalCenter: parent.verticalCenter
-                // the sandbox sees only folders picked in the portal's dialog
-                visible: !root.typingPath && !FilesService.sandboxed
-                text: I18n.tr("Enter a path", "library dialog action that shows a folder path field")
-                backgroundColor: "transparent"
-                textColor: Theme.primary
-                onClicked: {
-                    root.typingPath = true;
-                    folderRow.field.forceActiveFocus();
-                }
-            }
-        }
-
         SettingsFieldRow {
             id: folderRow
-            visible: !root.server && root.typingPath && !FilesService.sandboxed
+            visible: root.typingPath && !FilesService.sandboxed
             title: I18n.tr("Folder", "library dialog folder field")
             searchable: false
             subtitle: I18n.tr("Press Enter to add the folder.", "library dialog folder field hint")
             field.placeholderText: I18n.tr("~/Music", "example folder path in the library dialog")
             field.leftIconName: "create_new_folder"
             onAccepted: root.addFolder(field.text)
-        }
-
-        Repeater {
-            model: root.library?.noticeCodes ?? []
-
-            SettingsRow {
-                // {code, message, detail}
-                required property var modelData
-                title: Phrases.reason(modelData.code, modelData.message, modelData.detail)
-                searchable: false
-                iconName: "info"
-            }
         }
     }
 

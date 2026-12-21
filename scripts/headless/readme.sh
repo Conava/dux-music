@@ -103,7 +103,7 @@ wait_until "the first sync" 120 ytm_synced
 ytm=$(ytm_library)
 ui settings pages
 settle 2
-ask press "Add entry" 0 >/dev/null
+ask press "Add" 0 >/dev/null
 settle 1
 ask pick "YouTube Music" >/dev/null
 pinned() { ask navEntries | tr ' ' '\n' | grep -qx "library:$ytm"; }

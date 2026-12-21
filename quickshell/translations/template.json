@@ -3110,7 +3110,7 @@
   {
     "term": "Drag to reorder.",
     "translation": "",
-    "context": "home edit mode hint | settings pages intro",
+    "context": "home edit mode hint",
     "reference": "",
     "comment": ""
   },
@@ -4063,20 +4063,6 @@
     "term": "Include subfolders",
     "translation": "",
     "context": "library dialog switch for reading the folders below each folder",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Includes subfolders.",
-    "translation": "",
-    "context": "library page folders hint when changes are checked on a timer",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Includes subfolders. Changes are detected automatically.",
-    "translation": "",
-    "context": "library dialog folders hint",
     "reference": "",
     "comment": ""
   },
@@ -5278,9 +5264,23 @@
     "comment": ""
   },
   {
+    "term": "No rules",
+    "translation": "",
+    "context": "empty list of offline rules",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "No scrobbling",
     "translation": "",
     "context": "library feature missing",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "No shelves",
+    "translation": "",
+    "context": "empty list of the shelves on Home",
     "reference": "",
     "comment": ""
   },
@@ -5694,20 +5694,6 @@
     "term": "Online services",
     "translation": "",
     "context": "about page section",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Only files directly in these folders.",
-    "translation": "",
-    "context": "library page folders hint when subfolders are off and changes are checked on a timer",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Only files directly in these folders. Changes are detected automatically.",
-    "translation": "",
-    "context": "library page folders hint when subfolders are off",
     "reference": "",
     "comment": ""
   },

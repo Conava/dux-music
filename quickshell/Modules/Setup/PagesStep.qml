@@ -230,34 +230,31 @@ SetupStep {
 
                     Section {
                         title: I18n.tr("Pages", "settings sidebar tab label")
+                        actions: SectionAddButton {
+                            objectName: "addEntry"
+                            accessibleName: I18n.tr("Add entry", "navigation settings action")
+                            onClicked: entrySheet.opened = true
+                        }
 
-                        Column {
-                            width: parent.width
-                            spacing: Theme.spacingS
+                        DReorderList {
+                            id: pageList
+                            flickable: listScroll
+                            model: root.pageEntries
+                            onReordered: indices => root.writePages(indices.map(i => root.pageEntries[i]))
 
-                            DReorderList {
-                                id: pageList
-                                flickable: listScroll
-                                model: root.pageEntries
-                                onReordered: indices => root.writePages(indices.map(i => root.pageEntries[i]))
-
-                                delegate: PageRow {
-                                    view: pageList
-                                }
-                            }
-
-                            DButton {
-                                objectName: "addEntry"
-                                text: I18n.tr("Add entry", "navigation settings action")
-                                iconName: "add"
-                                variant: "tonal"
-                                onClicked: entrySheet.opened = true
+                            delegate: PageRow {
+                                view: pageList
                             }
                         }
                     }
 
                     Section {
                         title: I18n.tr("Home page shelves", "setup: section of the switches for the shelves on Home")
+                        actions: SectionAddButton {
+                            objectName: "addShelf"
+                            accessibleName: I18n.tr("Add shelf", "home edit action")
+                            onClicked: shelfSheet.opened = true
+                        }
 
                         Column {
                             width: parent.width
@@ -287,12 +284,12 @@ SetupStep {
                                 }
                             }
 
-                            DButton {
-                                objectName: "addShelf"
-                                text: I18n.tr("Add shelf", "home edit action")
-                                iconName: "add"
-                                variant: "tonal"
-                                onClicked: shelfSheet.opened = true
+                            SettingsGroup {
+                                visible: root.shelves.length === 0
+
+                                SettingsEmptyRow {
+                                    title: I18n.tr("No shelves", "empty list of the shelves on Home")
+                                }
                             }
                         }
                     }

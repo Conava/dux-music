@@ -447,7 +447,7 @@ wait_until "the own playlist after Try again" 12 own_loaded
 sections() { propq LibraryHomePage listed '[s["type"] for s in d[0]]'; }
 ui settings pages
 settle 2
-ask press "Add entry" 0 >/dev/null
+ask press "Add" 0 >/dev/null
 settle 1
 fact "the Add entry sheet lists the library" "$(ask pick "YouTube Music")" true
 pinned() { ask navEntries | tr ' ' '\n' | grep -qx "library:$lib"; }

@@ -189,7 +189,7 @@ Column {
         SettingsRow {
             visible: !root.excludedOnly
             title: I18n.tr("Remove all kept tracks", "offline action for one library")
-            subtitle: (root.library.count ?? 0) > 0 ? I18n.tr("Rules and saved files stay.", "offline clear action description") : I18n.tr("No kept tracks", "why clearing the cache is disabled")
+            subtitle: I18n.tr("Rules and saved files stay.", "offline clear action description")
             iconName: "delete_sweep"
 
             DButton {
@@ -212,10 +212,9 @@ Column {
             }
         }
 
-        SettingsRow {
+        SettingsEmptyRow {
             visible: root.loaded && root.total === 0
             title: root.excludedOnly ? I18n.tr("No excluded tracks", "the offline tracks list filtered to exclusions, empty") : I18n.tr("No kept tracks", "why clearing the cache is disabled")
-            searchable: false
         }
     }
 

@@ -38,6 +38,8 @@ Item {
     readonly property int saveLibraryCount: CatalogService.libraries.filter(l => l.enabled && OnlineCatalogService.saveCapable(l.id)).length
     // save rules removed with an Undo toast pending, by id
     property var hiddenSaveRules: ({})
+    readonly property var saveRules: SaveService.rules.filter(r => !hiddenSaveRules[r.id])
+    readonly property var keepRules: subPage === "" ? SettingsService.cacheRules() : []
 
     function supports(libraryId, kind) {
         const cap = SettingsService.ruleCapability(kind);
@@ -271,28 +273,25 @@ Item {
             visible: root.subPage === "" && SaveService.available
 
             SectionLabel {
+                id: saveLabel
                 text: I18n.tr("Save automatically", "downloads settings section: rules that save tracks to folders")
+                keywords: "add rule"
+                actions: SectionAddButton {
+                    accessibleName: Phrases.named(I18n.tr("Add rule", "offline action that keeps more of a library on this device"), saveLabel.text)
+                    onClicked: saveRuleDialog.add()
+                }
             }
 
             SettingsGroup {
                 Repeater {
-                    model: SaveService.rules.filter(r => !root.hiddenSaveRules[r.id])
+                    model: root.saveRules
 
                     SaveRuleRow {}
                 }
 
-                SettingsRow {
-                    title: I18n.tr("Add rule", "offline action that keeps more of a library on this device")
-                    searchable: false
-                    iconName: "add"
-
-                    DButton {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: I18n.tr("Add", "dialog confirm button")
-                        backgroundColor: Theme.secondaryContainer
-                        textColor: Theme.onSecondaryContainer
-                        onClicked: saveRuleDialog.add()
-                    }
+                SettingsEmptyRow {
+                    visible: root.saveRules.length === 0
+                    title: I18n.tr("No rules", "empty list of offline rules")
                 }
             }
         }
@@ -393,30 +392,27 @@ Item {
             visible: root.subPage === "" && root.servers.length > 0
 
             SectionLabel {
+                id: keepLabel
                 text: I18n.tr("Keep automatically", "downloads settings section: rules that keep tracks on this device")
+                keywords: "add rule"
+                actions: SectionAddButton {
+                    accessibleName: Phrases.named(I18n.tr("Add rule", "offline action that keeps more of a library on this device"), keepLabel.text)
+                    onClicked: addSheet.opened = true
+                }
             }
 
             SettingsGroup {
                 Repeater {
-                    model: root.subPage === "" ? SettingsService.cacheRules() : []
+                    model: root.keepRules
 
                     RuleRow {
                         subtitle: Phrases.joinAll([root.ruleScope(modelData), root.ruleFacts(modelData)])
                     }
                 }
 
-                SettingsRow {
-                    title: I18n.tr("Add rule", "offline action that keeps more of a library on this device")
-                    searchable: false
-                    iconName: "add"
-
-                    DButton {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: I18n.tr("Add", "dialog confirm button")
-                        backgroundColor: Theme.secondaryContainer
-                        textColor: Theme.onSecondaryContainer
-                        onClicked: addSheet.opened = true
-                    }
+                SettingsEmptyRow {
+                    visible: root.keepRules.length === 0
+                    title: I18n.tr("No rules", "empty list of offline rules")
                 }
             }
 

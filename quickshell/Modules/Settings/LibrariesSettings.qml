@@ -117,15 +117,11 @@ Item {
                         }
                     }
                 }
-            }
 
-            StyledText {
-                width: parent.width
-                visible: PlayerService.libraries.length === 0
-                text: I18n.tr("No libraries", "libraries settings empty state")
-                font.pixelSize: Theme.fontSizeMedium
-                color: Theme.surfaceVariantText
-                horizontalAlignment: Text.AlignLeft
+                SettingsEmptyRow {
+                    visible: PlayerService.libraries.length === 0
+                    title: I18n.tr("No libraries", "libraries settings empty state")
+                }
             }
         }
 

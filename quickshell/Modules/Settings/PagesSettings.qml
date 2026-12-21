@@ -253,7 +253,11 @@ Item {
 
         SettingsCard {
             title: I18n.tr("Entries", "pages settings section: the navigation entries")
-            description: I18n.tr("Drag to reorder.", "settings pages intro")
+            keywords: "add entry pin page"
+            headerActions: SectionAddButton {
+                accessibleName: I18n.tr("Add entry", "navigation settings action")
+                onClicked: addSheet.opened = true
+            }
 
             DReorderList {
                 id: list
@@ -277,15 +281,6 @@ Item {
                     view: searchList
                 }
             }
-        }
-
-        DButton {
-            anchors.left: parent.left
-            text: I18n.tr("Add entry", "navigation settings action")
-            iconName: "add"
-            backgroundColor: Theme.secondaryContainer
-            textColor: Theme.onSecondaryContainer
-            onClicked: addSheet.opened = true
         }
 
         SettingsCard {

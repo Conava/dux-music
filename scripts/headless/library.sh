@@ -33,7 +33,7 @@ ui settings "libraries/$local"
 settle 2
 shot library-local
 # shown and press count the settings search's unseen copy of the page too: only presence is checked
-fact "local page shows its folders" "$(ask shown "Add folder")" 1
+fact "local page shows its folders" "$(ask shown "Folders") $(ask shown "Add")" "1 1"
 # a dialog of a sub-page on the settings window's first page
 fact "Name row found on the first page" "$(ask press Name 0)" 1
 settle 1
@@ -314,15 +314,5 @@ fact "a music folder holding a library's folder isn't offered" "$(ask shown "$mu
 wtype -k Escape
 settle 1
 rm -f "$XDG_CONFIG_HOME/user-dirs.dirs"
-
-# the library page words the option
-fresh=$(rpc libraries.list '{}' | jsonq "[l['id'] for l in d if l['name'] == 'Fresh Folder'][0]")
-ui settings "libraries/$fresh"
-settle 2
-shot library-subfolders-off-page
-fact "a library without subfolders says so" "$(ask shown "Only files directly in these folders. Changes are detected automatically.")" 1
-ui settings "libraries/$local"
-settle 2
-fact "a library with subfolders says so" "$(ask shown "Includes subfolders. Changes are detected automatically.")" 1
 
 [ "$failed" = 0 ]
