@@ -1286,6 +1286,29 @@ cat >>"$W/tree/shell.qml" <<'Q'
             const p = row ? row.mapToItem(null, row.width / 2, row.height / 2) : null;
             return p ? Math.round(p.x) + " " + Math.round(p.y) : "";
         }
+        // one line "TITLE|X Y W H|GRIP|LX|LY" per showing track row, top to bottom, in window points: the row, 1 when its
+        // number is a drag grip, and the middle of its number cell
+        function trackRows(): string {
+            const out = [];
+            const walk = item => {
+                if (!item || !item.visible)
+                    return;
+                if (String(item).startsWith("TrackRow") && item.width > 0) {
+                    const p = item.mapToItem(null, 0, 0);
+                    const lead = frameProbe.firstIn(item, i => i.objectName === "rowLead");
+                    const l = lead ? lead.mapToItem(null, lead.width / 2, lead.height / 2) : null;
+                    out.push({
+                        "y": p.y,
+                        "line": (item.track?.title ?? "") + "|" + [p.x, p.y, item.width, item.height].map(Math.round).join(" ") + "|" + (item.gripped ? 1 : 0) + "|" + (l ? Math.round(l.x) : "-") + "|" + (l ? Math.round(l.y) : "-")
+                    });
+                    return;
+                }
+                for (const child of item.children)
+                    walk(child);
+            };
+            walk(frameProbe.window().contentItem);
+            return out.sort((u, v) => u.y - v.y).map(r => r.line).join("\n");
+        }
         // the same for the lowest track row shown whole in the page's scrolling view
         function lowestTrackPoint(): string {
             const win = frameProbe.window();

@@ -7,9 +7,10 @@ import qs.Services
 import qs.DCommon.Widgets
 import qs.Widgets
 
-// One track. Click plays; Ctrl/Shift-click or the leading checkbox selects; dragging the art moves the track
-// (or the selection) onto the queue or a playlist. The end of the row, the hover buttons and both menus are the
-// track type's (Edit page → Rows and menus); the Menu key opens the ⋮ menu.
+// One track. Click plays; Ctrl/Shift-click or Select in its menus starts a selection, and then the leading cell is a
+// checkbox; dragging the art moves the track (or the selection) onto the queue or a playlist; in a playlist's own
+// order the number is a grip that moves the row within the list. The end of the row, the hover buttons and both
+// menus are the track type's (Edit page → Rows and menus); the Menu key opens the ⋮ menu.
 DListItem {
     id: root
 
@@ -46,7 +47,17 @@ DListItem {
     property var actionTracks: track ? [track] : []
     property string playlistId: ""
     property var playlistIndexes: []
+    // the playlist's own order: the number moves the row
+    property bool reorderable: false
+    // this row is the one being dragged
+    property bool reordering: false
+    property bool canMoveUp: true
+    property bool canMoveDown: true
+    // the list can select: the menus offer Select
+    property bool selectable: false
 
+    // the number is the grip while nothing is selected
+    readonly property bool gripped: reorderable && !selecting && !preview
     readonly property bool isCurrent: track !== null && PlayerService.currentKey === PlayerService.key(track)
     readonly property bool hovering: root.hovered || leadHover.hovered || rowEnd.pointerInside || menu.opened
     // the end of the row shows duration and library
@@ -83,13 +94,21 @@ DListItem {
     signal activated
     // modifiers: Qt.ControlModifier toggles, Qt.ShiftModifier extends, Qt.NoModifier toggles from the checkbox
     signal selectRequested(int modifiers)
+    // Select in a menu: the list starts selecting with this row
+    signal selectModeRequested
+    signal reorderStarted(point position)
+    signal reorderMoved(point position)
+    signal reorderFinished
+    signal reorderCanceled
+    // one row up (-1) or down (1)
+    signal moveRequested(int delta)
 
     implicitHeight: compact || subtitle === "" || (columns && unavailable === "") ? PlayerMetrics.listRowHeight : PlayerMetrics.listRowTwoLineHeight
     surfaceColor: PlayerMetrics.listRowColor
     isSelected: selected
     // stays highlighted while its menu is open
     isHovered: hovered || menu.opened
-    pressCancelled: dragHandler.active
+    pressCancelled: dragHandler.active || gripDrag.active
     Accessible.name: Phrases.named(track?.title ?? "", track?.artist ?? "")
     onClicked: {
         if (preview)
@@ -106,6 +125,13 @@ DListItem {
     }
     onContextMenuRequested: (x, y) => menu.open(root, x, y)
     Keys.onPressed: event => {
+        if (reorderable && event.modifiers & Qt.ControlModifier && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
+            const delta = event.key === Qt.Key_Up ? -1 : 1;
+            if (delta < 0 ? canMoveUp : canMoveDown)
+                moveRequested(delta);
+            event.accepted = true;
+            return;
+        }
         if (event.key !== Qt.Key_Menu)
             return;
         menu.open(rowEnd.moreButton ?? root);
@@ -127,6 +153,8 @@ DListItem {
         live: rowEnd.built
         playlistId: root.playlistId
         playlistIndexes: root.playlistIndexes
+        selectable: root.selectable && !root.selecting && !root.preview
+        onSelectRequested: root.selectModeRequested()
     }
 
     RowLayout {
@@ -151,24 +179,85 @@ DListItem {
 
         Item {
             id: lead
+            objectName: "rowLead"
             Layout.preferredWidth: root.showArt && !root.compact ? PlayerMetrics.rowArtSize : PlayerMetrics.columnNumberWidth
             Layout.preferredHeight: root.compact ? Theme.iconSize : PlayerMetrics.rowArtSize
             Layout.alignment: Qt.AlignVCenter
 
-            readonly property bool checkbox: root.selecting || leadHover.hovered
+            readonly property bool checkbox: root.selecting
+            // the number gives way to the grip icon while the pointer or the keys are on the row
+            readonly property bool grip: root.gripped && (root.hovering || root.reordering || root.visualFocus)
+
+            Accessible.ignored: !root.gripped
+            Accessible.role: Accessible.Grip
+            Accessible.name: root.track?.title ?? ""
+            Accessible.description: I18n.tr("Drag to reorder", "track number, the grip of a playlist's own order")
+            Accessible.onIncreaseAction: {
+                if (root.canMoveDown)
+                    root.moveRequested(1);
+            }
+            Accessible.onDecreaseAction: {
+                if (root.canMoveUp)
+                    root.moveRequested(-1);
+            }
 
             HoverHandler {
                 id: leadHover
-                cursorShape: Qt.PointingHandCursor
+                cursorShape: root.gripped ? (root.reordering ? Qt.ClosedHandCursor : Qt.OpenHandCursor) : Qt.PointingHandCursor
             }
 
+            DTooltipHost {
+                text: root.gripped && !root.reordering ? I18n.tr("Drag to reorder", "track number, the grip of a playlist's own order") : null
+                target: lead
+                hoverArea: gripHover
+            }
+
+            MouseArea {
+                id: gripHover
+                anchors.fill: parent
+                hoverEnabled: true
+                acceptedButtons: Qt.NoButton
+            }
+
+            // a click on a checkbox toggles it; outside a selection the number is part of the row
             TapHandler {
-                enabled: !root.preview
+                enabled: !root.preview && root.selecting
                 onTapped: root.selectRequested(Qt.NoModifier)
             }
 
             DragHandler {
+                id: gripDrag
+                enabled: root.gripped
+                target: null
+                xAxis.enabled: false
+                onGrabChanged: (transition, point) => {
+                    const list = root.listView?.contentItem ?? root;
+                    switch (transition) {
+                    case PointerDevice.GrabExclusive:
+                        root.forceActiveFocus(Qt.MouseFocusReason);
+                        root.reorderStarted(list.mapFromItem(null, point.scenePressPosition.x, point.scenePressPosition.y));
+                        root.reorderMoved(list.mapFromItem(null, point.scenePosition.x, point.scenePosition.y));
+                        return;
+                    case PointerDevice.UngrabExclusive:
+                        if (root.reordering)
+                            root.reorderFinished();
+                        return;
+                    case PointerDevice.CancelGrabExclusive:
+                        root.reorderCanceled();
+                        return;
+                    }
+                }
+                onCentroidChanged: {
+                    if (!active || !root.reordering)
+                        return;
+                    root.reorderMoved((root.listView?.contentItem ?? root).mapFromItem(null, centroid.scenePosition.x, centroid.scenePosition.y));
+                }
+            }
+
+            DragHandler {
                 id: dragHandler
+                // in a playlist's own order the number reorders, so the title takes over the drag-out
+                parent: root.gripped ? titleColumn : lead
                 enabled: !root.preview
                 target: null
                 onActiveChanged: {
@@ -196,7 +285,7 @@ DListItem {
 
             StyledText {
                 anchors.centerIn: parent
-                visible: !root.showArt && !root.isCurrent && !lead.checkbox
+                visible: !root.showArt && !root.isCurrent && !lead.checkbox && !lead.grip
                 text: root.number > 0 ? root.number : ""
                 font.pixelSize: Theme.fontSizeMedium
                 color: root.supportingContentColor
@@ -204,13 +293,32 @@ DListItem {
 
             Loader {
                 anchors.centerIn: parent
-                active: root.isCurrent && !lead.checkbox && !(root.showArt && !root.compact)
+                active: root.isCurrent && !lead.checkbox && !lead.grip && !(root.showArt && !root.compact)
 
                 sourceComponent: DPlayingBars {
                     size: Theme.iconSize
                     color: PlayerService.playing ? Theme.primary : Theme.surfaceVariantText
                     playing: PlayerService.playing && !PlayerService.loading
                 }
+            }
+
+            // a fixed round layer under the icon: hover while the pointer is on the number, pressed while it drags
+            Rectangle {
+                objectName: "gripLayer"
+                anchors.centerIn: parent
+                width: Theme.buttonHeightXS
+                height: width
+                radius: Theme.fullRadius(width, height)
+                visible: root.gripped && (leadHover.hovered || root.reordering)
+                color: Theme.withAlpha(Theme.onSurface, root.reordering ? Theme.stateLayerPressed : Theme.stateLayerHover)
+            }
+
+            DIcon {
+                anchors.centerIn: parent
+                visible: lead.grip
+                name: "drag_indicator"
+                size: Theme.iconSize
+                color: root.supportingContentColor
             }
 
             Loader {
@@ -237,8 +345,8 @@ DListItem {
 
                 // positioned itself: Drag follows its own item's geometry, not the loader's
                 sourceComponent: Rectangle {
-                    x: dragHandler.active ? lead.mapToItem(ghost, dragHandler.centroid.position.x, dragHandler.centroid.position.y).x : 0
-                    y: dragHandler.active ? lead.mapToItem(ghost, dragHandler.centroid.position.x, dragHandler.centroid.position.y).y : 0
+                    x: dragHandler.active ? dragHandler.parent.mapToItem(ghost, dragHandler.centroid.position.x, dragHandler.centroid.position.y).x : 0
+                    y: dragHandler.active ? dragHandler.parent.mapToItem(ghost, dragHandler.centroid.position.x, dragHandler.centroid.position.y).y : 0
                     width: ghostText.implicitWidth + Theme.spacingL * 2
                     height: Theme.buttonHeightXS
                     radius: Theme.fullRadius(width, height)

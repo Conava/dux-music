@@ -720,7 +720,9 @@ Item {
                     firstInGroup: index === 0
                     lastInGroup: index === root.listedTracks.length - 1
                     onActivated: root.playTrack(modelData)
+                    selectable: true
                     onSelectRequested: modifiers => root.select(index, modifiers)
+                    onSelectModeRequested: root.select(index, Qt.ControlModifier)
                 }
             }
 

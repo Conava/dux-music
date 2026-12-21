@@ -53,7 +53,7 @@ The full list of what Dux Music does. The [README](../README.md) has the short v
 - Clear in the queue header offers Undo.
 - The queue marks tracks you added and tracks it added by itself. Play next lines tracks up in the order you add them.
 - Save the queue as a new local playlist from the queue menu (Add to playlist…), or with `dmusic queue save <name>`.
-- Local playlists mix tracks from any library, next to the servers' own playlists. Add a track to several at once and see which ones hold it.
+- Local playlists mix tracks from any library, next to the servers' own playlists. Add a track to several at once and see which ones hold it. While a playlist is sorted by its own order (with no search), the track number moves the row by drag, or with Ctrl+Up and Ctrl+Down; a server playlist saves the move to the server. Select in a track's right-click or ⋮ menu (or Ctrl/Shift-click) turns the numbers into checkboxes; Escape turns them back.
 - Play history is kept without limit. Delete local data on the Statistics page clears this device's plays, history and play counts; favorites, ratings and the servers' own play counts stay.
 - Keeps playing with the window closed, with MPRIS and a tray icon.
 - MPRIS shows the playback speed as Rate and sets it from 0.5 to 2 when the player can change speed (mpv). The speed set there is saved like the one in the app.

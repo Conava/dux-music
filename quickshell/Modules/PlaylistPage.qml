@@ -11,10 +11,6 @@ import "../Services/Catalog.js" as Catalog
 Item {
     id: root
 
-    property bool reordering: false
-    // after "Reorder tracks" the list shows the playlist's order until the user sorts or leaves; the saved sort
-    // stays
-    property bool playlistOrder: false
     property string filterText: ""
     readonly property bool filtering: filterText.trim() !== ""
 
@@ -71,17 +67,17 @@ Item {
     readonly property string serverName: PlayerService.libraryName(playlist?.library ?? "")
     // each playlist remembers its own sort and view
     readonly property var options: UiConfig.pageOptions("playlist", playlistId)
-    readonly property string sortKey: playlistOrder ? "position" : options.sort
-    readonly property bool sortDescending: !playlistOrder && options.descending
+    readonly property string sortKey: options.sort
+    readonly property bool sortDescending: options.descending
     readonly property bool editing: Router.editing
     readonly property bool loaded: playlist !== null && playlist.loaded !== false
     readonly property var failure: loaded ? null : playlist ? tracksFailure : liveCapable ? liveFailure : listFailure
     readonly property bool notFound: !playlist && (failure?.code === "notFound" || missing && !liveCapable)
     readonly property bool failed: failure !== null && !notFound
     readonly property bool loading: !loaded && !failed && !notFound
-    // reordering edits the whole list at its full width
-    readonly property bool sideBySide: options.detailLayout === "sideBySide" && !notFound && !reordering
-    readonly property string reorderBlocker: PlayerService.whyNot("playlistReorder", playlist)
+    readonly property bool sideBySide: options.detailLayout === "sideBySide" && !notFound
+    // the rows have a handle only where a move lands in the stored order: sorted by it, nothing hidden by a search
+    readonly property bool reorderable: loaded && !live && PlayerService.allows("playlistReorder", playlist) && sortKey === "position" && !sortDescending && !filtering
 
     // the cover the collage starts with, as PlaylistCover picks it
     readonly property var tintItem: {
@@ -100,10 +96,7 @@ Item {
     readonly property string loadKey: catalogPlaylist && !catalogPlaylist.loaded ? playlistId : ""
     onLoadKeyChanged: loadTracks()
 
-    onPlaylistIdChanged: {
-        filterText = "";
-        playlistOrder = false;
-    }
+    onPlaylistIdChanged: filterText = ""
 
     function loadTracks() {
         const key = loadKey;
@@ -152,7 +145,6 @@ Item {
 
     function sortBy(key) {
         const descending = key === sortKey && !sortDescending;
-        playlistOrder = false;
         UiConfig.setPageOptions("playlist", playlistId, Object.assign({}, options, {
             "sort": key,
             "descending": descending
@@ -166,7 +158,14 @@ Item {
         onDropped: PlayerService.reportSkipped(PlayerService.addToPlaylist(root.playlist.id, Router.dragTracks))
     }
 
-    // under the hero in both views: the playlist's, and the one that reorders it
+    // `to` is an index in the shown list, which here is the stored order, minus tracks the catalog doesn't know
+    function moveTrack(from, to) {
+        const order = Catalog.moveOrder(playlist.items.length, shownTracks[from]?.position ?? -1, shownTracks[to]?.position ?? -1);
+        if (order)
+            PlayerService.reorderPlaylist(playlist.id, order);
+    }
+
+    // under the hero
     component Top: DetailTop {
         layout: detail
 
@@ -214,41 +213,20 @@ Item {
             color: Theme.surfaceVariantText
             wrapMode: Text.WordWrap
         }
-
-        Row {
-            visible: root.reordering
-            spacing: Theme.spacingM
-
-            StyledText {
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.server ? I18n.tr("Drag to reorder. Saved to %1.", "playlist reorder hint for a server playlist").arg(root.serverName) : I18n.tr("Drag to reorder.", "playlist reorder hint")
-                font.pixelSize: Theme.fontSizeMedium
-                color: Theme.surfaceVariantText
-            }
-
-            DButton {
-                text: I18n.tr("Done", "edit mode finish button")
-                iconName: "check"
-                buttonHeight: Theme.buttonHeightXS
-                onClicked: root.reordering = false
-            }
-        }
     }
 
     DetailLayout {
         id: detail
         anchors.fill: parent
-        view: (reorderLoader.item as DFlickable) ?? trackList.view
+        view: trackList.view
         sideBySide: root.sideBySide
         heroShown: root.playlist !== null
         tint: root.tintItem ? PlayerService.coverColor(root.tintItem) : ""
 
         pageTop: PageHeader {
-            // reordering edits the whole list
-            searchPlaceholder: root.reordering || !root.playlist ? "" : I18n.tr("Search in %1", "a page's own search field, %1 is the page, playlist or artist").arg(root.playlist?.name ?? "")
+            searchPlaceholder: !root.playlist ? "" : I18n.tr("Search in %1", "a page's own search field, %1 is the page, playlist or artist").arg(root.playlist?.name ?? "")
             searchText: root.filterText
             onSearchEdited: text => root.filterText = text
-            editable: !root.reordering
             onEditRequested: Router.editing = true
 
             DIconButton {
@@ -287,7 +265,7 @@ Item {
 
             TrackListHeaderRow {
                 // beside the cover there is no room for it; it stands over the tracks instead
-                list: detail.beside || root.reordering ? null : trackList
+                list: detail.beside ? null : trackList
                 anchors.left: parent.left
                 // as wide as its buttons without the sort button, so they stand at the start in RTL
                 width: list?.sortMenu ? parent.width : Math.min(lead?.implicitWidth ?? 0, parent.width)
@@ -320,7 +298,6 @@ Item {
         TrackList {
             id: trackList
             anchors.fill: parent
-            visible: !root.reordering
             tracks: root.shownTracks
             lines: root.options.lines
             lineOptions: root.options.lineOptions ?? ({})
@@ -335,6 +312,8 @@ Item {
             descending: root.sortDescending
             onSortRequested: key => root.sortBy(key)
             onColumnsResized: sizes => UiConfig.setColumnSizes(sizes, "playlist", root.playlistId, null)
+            reorderable: root.reorderable
+            onMoveRequested: (from, to) => root.moveTrack(from, to)
             header: Component {
                 Top {
                     view: trackList.view
@@ -345,15 +324,6 @@ Item {
                     }
                 }
             }
-        }
-
-        // built only while reordering
-        Loader {
-            id: reorderLoader
-            anchors.fill: parent
-            active: root.reordering
-            visible: active
-            sourceComponent: reorderView
         }
     }
 
@@ -367,68 +337,15 @@ Item {
         coverRoom: detail.wide
     }
 
-    Component {
-        id: reorderView
-
-        DFlickable {
-            id: reorderFlick
-            contentWidth: width
-            contentHeight: reorderColumn.height + PlayerMetrics.pagePadding + Router.pageEndInset
-            clip: true
-
-            Column {
-                id: reorderColumn
-                width: reorderFlick.width
-
-                Top {
-                    view: reorderFlick
-                }
-
-                DReorderList {
-                    id: reorder
-                    width: parent.width
-                    flickable: reorderFlick
-                    model: root.tracks
-                    onReordered: indices => PlayerService.reorderPlaylist(root.playlist.id, indices)
-
-                    delegate: ReorderRow {
-                        id: entry
-                        required property var modelData
-                        view: reorder
-                        label: modelData.title
-
-                        StyledText {
-                            anchors.left: entry.handle.right
-                            anchors.leftMargin: Theme.spacingS
-                            anchors.right: parent.right
-                            anchors.rightMargin: Theme.spacingL
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: Phrases.join(entry.modelData.title, entry.modelData.artist)
-                            font.pixelSize: Theme.fontSizeMedium
-                            color: entry.contentColor
-                            elide: Text.ElideRight
-                            wrapMode: Text.NoWrap
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     MediaMenu {
         id: menu
         kind: "playlist"
         item: root.playlist
-        extra: root.live ? [] : [menu.entry("cover", I18n.tr("Change cover", "playlist menu action"), "image"), menu.entry("reorder", I18n.tr("Reorder tracks", "playlist menu action"), "swap_vert", root.reorderBlocker)]
+        extra: root.live ? [] : [menu.entry("cover", I18n.tr("Change cover", "playlist menu action"), "image")]
         onExtraTriggered: id => {
             if (id === "cover") {
                 coverDialog.active = true;
                 (coverDialog.item as CoverDialog).opened = true;
-            } else if (id === "reorder") {
-                Router.editing = false;
-                root.playlistOrder = true;
-                root.filterText = "";
-                root.reordering = true;
             }
         }
     }

@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
+const C = new Function(source + "; return { trackPositions, sortBy, suffixDurations, diff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
 
 function apply(list, edit) {
     const out = list.slice();
@@ -61,6 +61,20 @@ assert.deepStrictEqual(C.singleMove([0, 2, 3, 1]), {
     "from": 1,
     "to": 3
 });
+// moveOrder: the order a move of one entry sends, as old indexes; singleMove reads the same move back
+for (const [count, from, to] of [[5, 0, 4], [5, 4, 0], [5, 1, 2], [5, 3, 1], [2, 0, 1], [2, 1, 0]]) {
+    const order = C.moveOrder(count, from, to);
+    assert.deepStrictEqual(order.slice().sort((a, b) => a - b), [0, 1, 2, 3, 4].slice(0, count));
+    assert.strictEqual(order[to], from);
+    const back = C.singleMove(order);
+    const items = ["a", "b", "c", "d", "e"].slice(0, count);
+    const moved = items.slice();
+    moved.splice(back.to, 0, moved.splice(back.from, 1)[0]);
+    assert.deepStrictEqual(order.map(i => items[i]), moved);
+}
+assert.strictEqual(C.moveOrder(5, 2, 2), null);
+assert.strictEqual(C.moveOrder(5, -1, 2), null);
+assert.strictEqual(C.moveOrder(5, 2, 5), null);
 // navigation: every page gets a place; unpin and pin again keeps the entry's place
 const nav = C.navEntries([], ["home", "albums", "genres"], ["home", "albums"]);
 assert.deepStrictEqual(nav.map(e => e.target + (e.hidden ? "-" : "")), ["home", "albums", "genres-"]);

@@ -20,7 +20,7 @@
   {
     "term": "#",
     "context": "#",
-    "reference": "Modules/TrackList.qml:503",
+    "reference": "Modules/TrackList.qml:579",
     "comment": "track list column: the position in a playlist"
   },
   {
@@ -746,7 +746,7 @@
   {
     "term": "Add to favorites",
     "context": "Add to favorites",
-    "reference": "Modules/FavoriteButton.qml:43, Modules/MediaMenu.qml:124, Modules/SelectionBar.qml:124, Modules/TrackMenu.qml:201",
+    "reference": "Modules/FavoriteButton.qml:43, Modules/MediaMenu.qml:124, Modules/SelectionBar.qml:124, Modules/TrackMenu.qml:204",
     "comment": "track menu action"
   },
   {
@@ -782,7 +782,7 @@
   {
     "term": "Add tracks from the track menu or drag them here.",
     "context": "Add tracks from the track menu or drag them here.",
-    "reference": "Modules/PlaylistPage.qml:212",
+    "reference": "Modules/PlaylistPage.qml:211",
     "comment": "empty playlist hint"
   },
   {
@@ -980,7 +980,7 @@
   {
     "term": "Already played",
     "context": "Already played",
-    "reference": "Modules/TrackMenu.qml:255",
+    "reference": "Modules/TrackMenu.qml:258",
     "comment": "why stop after this track is unavailable for a track before the current one"
   },
   {
@@ -1412,7 +1412,7 @@
   {
     "term": "Change cover",
     "context": "Change cover",
-    "reference": "Modules/PlaylistPage.qml:422",
+    "reference": "Modules/PlaylistPage.qml:344",
     "comment": "playlist menu action"
   },
   {
@@ -2000,7 +2000,7 @@
   {
     "term": "Couldn't load the playlist",
     "context": "Couldn't load the playlist",
-    "reference": "Modules/AddToPlaylistDialog.qml:194, Modules/PlaylistPage.qml:184, Services/PlaylistService.qml:376",
+    "reference": "Modules/AddToPlaylistDialog.qml:194, Modules/PlaylistPage.qml:183, Services/PlaylistService.qml:376",
     "comment": "toast when a playlist's tracks can't be loaded"
   },
   {
@@ -2036,7 +2036,7 @@
   {
     "term": "Couldn't open the folder",
     "context": "Couldn't open the folder",
-    "reference": "Modules/TrackMenu.qml:362, Services/SaveService.qml:183",
+    "reference": "Modules/TrackMenu.qml:374, Services/SaveService.qml:183",
     "comment": "toast when the file manager can't be started"
   },
   {
@@ -2624,13 +2624,13 @@
   {
     "term": "Don't stop",
     "context": "Don't stop",
-    "reference": "Modules/QueueList.qml:664, Modules/TrackMenu.qml:258",
+    "reference": "Modules/QueueList.qml:664, Modules/TrackMenu.qml:261",
     "comment": "queue row action that clears stop after this track"
   },
   {
     "term": "Done",
     "context": "Done",
-    "reference": "Modules/AddToPlaylistDialog.qml:235, Modules/PageHeader.qml:223, Modules/PlaylistPage.qml:230, Modules/Settings/LibraryDialog.qml:604",
+    "reference": "Modules/AddToPlaylistDialog.qml:235, Modules/PageHeader.qml:223, Modules/Settings/LibraryDialog.qml:604",
     "comment": "add pages step, adds the pages switched on | edit mode finish button"
   },
   {
@@ -2638,6 +2638,12 @@
     "context": "Downloads",
     "reference": "Modules/BrowseList.qml:560, Modules/Settings/LibraryPage.qml:416, Modules/Settings/SettingsTabs.qml:22",
     "comment": "the offline downloads: page, settings tab"
+  },
+  {
+    "term": "Drag to reorder",
+    "context": "Drag to reorder",
+    "reference": "Modules/TrackRow.qml:194, Modules/TrackRow.qml:210",
+    "comment": "track number, the grip of a playlist's own order"
   },
   {
     "term": "Drag to reorder or move between zones. Select an element for its options.",
@@ -2648,14 +2654,8 @@
   {
     "term": "Drag to reorder.",
     "context": "Drag to reorder.",
-    "reference": "Modules/HomePage.qml:137, Modules/PlaylistPage.qml:224, Modules/Settings/PagesSettings.qml:256",
-    "comment": "home edit mode hint | playlist reorder hint | settings pages intro"
-  },
-  {
-    "term": "Drag to reorder. Saved to %1.",
-    "context": "Drag to reorder. Saved to %1.",
-    "reference": "Modules/PlaylistPage.qml:224",
-    "comment": "playlist reorder hint for a server playlist"
+    "reference": "Modules/HomePage.qml:137, Modules/Settings/PagesSettings.qml:256",
+    "comment": "home edit mode hint | settings pages intro"
   },
   {
     "term": "Drop elements here",
@@ -3308,7 +3308,7 @@
   {
     "term": "Hidden",
     "context": "Hidden",
-    "reference": "Modules/ShelfEditFrame.qml:131, Modules/TrackMenu.qml:369, Widgets/DInstanceRow.qml:42",
+    "reference": "Modules/ShelfEditFrame.qml:131, Modules/TrackMenu.qml:381, Widgets/DInstanceRow.qml:42",
     "comment": "element in an editor, hidden but kept in its place | home shelf in edit mode: not shown on Home | toast after an online song is hidden"
   },
   {
@@ -3704,7 +3704,7 @@
   {
     "term": "Kept by an offline rule",
     "context": "Kept by an offline rule",
-    "reference": "Modules/TrackMenu.qml:87",
+    "reference": "Modules/TrackMenu.qml:89",
     "comment": "why a track can't be removed from this device"
   },
   {
@@ -3734,19 +3734,19 @@
   {
     "term": "Kept with the album",
     "context": "Kept with the album",
-    "reference": "Modules/TrackMenu.qml:81",
+    "reference": "Modules/TrackMenu.qml:83",
     "comment": "why a track can't be removed from this device"
   },
   {
     "term": "Kept with the artist",
     "context": "Kept with the artist",
-    "reference": "Modules/TrackMenu.qml:85",
+    "reference": "Modules/TrackMenu.qml:87",
     "comment": "why a track can't be removed from this device"
   },
   {
     "term": "Kept with the playlist",
     "context": "Kept with the playlist",
-    "reference": "Modules/TrackMenu.qml:83",
+    "reference": "Modules/TrackMenu.qml:85",
     "comment": "why a track can't be removed from this device"
   },
   {
@@ -3950,7 +3950,7 @@
   {
     "term": "Loading",
     "context": "Loading",
-    "reference": "Modules/AddToPlaylistDialog.qml:196, Modules/ArtistReleasesPage.qml:146, Modules/ArtistSongsPage.qml:217, Modules/ExplorePage.qml:126, Modules/NowPlayingElement.qml:720, Modules/PlaylistPage.qml:203, Modules/SearchPage.qml:601, Modules/ServiceShelfPage.qml:166, Modules/ServiceShelfPage.qml:201, Modules/Settings/DownloadedTracks.qml:207",
+    "reference": "Modules/AddToPlaylistDialog.qml:196, Modules/ArtistReleasesPage.qml:146, Modules/ArtistSongsPage.qml:217, Modules/ExplorePage.qml:126, Modules/NowPlayingElement.qml:720, Modules/PlaylistPage.qml:202, Modules/SearchPage.qml:601, Modules/ServiceShelfPage.qml:166, Modules/ServiceShelfPage.qml:201, Modules/Settings/DownloadedTracks.qml:207",
     "comment": "something still waiting for data: the play button, a list"
   },
   {
@@ -3968,7 +3968,7 @@
   {
     "term": "Local playlist",
     "context": "Local playlist",
-    "reference": "Modules/AddToPlaylistDialog.qml:200, Modules/PlaylistPage.qml:266, Modules/Settings/DownloadsSettings.qml:91",
+    "reference": "Modules/AddToPlaylistDialog.qml:200, Modules/PlaylistPage.qml:244, Modules/Settings/DownloadsSettings.qml:91",
     "comment": "playlist kind label"
   },
   {
@@ -4166,7 +4166,7 @@
   {
     "term": "More",
     "context": "More",
-    "reference": "Common/UiConfig.qml:1468, Modules/AlbumPage.qml:84, Modules/ArtistPage.qml:430, Modules/MediaTile.qml:242, Modules/NowPlayingZone.qml:499, Modules/PlaylistPage.qml:259, Modules/QueueList.qml:344, Modules/RowEnd.qml:435",
+    "reference": "Common/UiConfig.qml:1468, Modules/AlbumPage.qml:84, Modules/ArtistPage.qml:430, Modules/MediaTile.qml:242, Modules/NowPlayingZone.qml:499, Modules/PlaylistPage.qml:237, Modules/QueueList.qml:344, Modules/RowEnd.qml:435",
     "comment": "track row menu button"
   },
   {
@@ -4388,7 +4388,7 @@
   {
     "term": "No actions. Use Edit page to add some.",
     "context": "No actions. Use Edit page to add some.",
-    "reference": "Modules/MediaMenu.qml:386, Modules/Settings/RowsMenusPage.qml:125, Modules/Settings/RowsMenusPage.qml:135, Modules/TrackMenu.qml:315",
+    "reference": "Modules/MediaMenu.qml:386, Modules/Settings/RowsMenusPage.qml:125, Modules/Settings/RowsMenusPage.qml:135, Modules/TrackMenu.qml:327",
     "comment": "an item menu with every action removed"
   },
   {
@@ -4550,7 +4550,7 @@
   {
     "term": "No tracks",
     "context": "No tracks",
-    "reference": "Modules/BrowseList.qml:428, Modules/ContinueCard.qml:42, Modules/PlaylistPage.qml:212",
+    "reference": "Modules/BrowseList.qml:428, Modules/ContinueCard.qml:42, Modules/PlaylistPage.qml:211",
     "comment": "browse page empty state"
   },
   {
@@ -4634,7 +4634,7 @@
   {
     "term": "Not found",
     "context": "Not found",
-    "reference": "Common/Phrases.qml:407, Modules/AlbumPage.qml:199, Modules/ArtistPage.qml:678, Modules/PlaylistPage.qml:177",
+    "reference": "Common/Phrases.qml:407, Modules/AlbumPage.qml:199, Modules/ArtistPage.qml:678, Modules/PlaylistPage.qml:176",
     "comment": "page title when an album, artist or playlist doesn't exist | why an album, playlist or artist can't be kept or saved"
   },
   {
@@ -4724,7 +4724,7 @@
   {
     "term": "Nothing matches \"%1\".",
     "context": "Nothing matches \"%1\".",
-    "reference": "Modules/ArtistPage.qml:766, Modules/CatalogSearchPage.qml:153, Modules/PlaylistPage.qml:212, Modules/SearchPage.qml:568",
+    "reference": "Modules/ArtistPage.qml:766, Modules/CatalogSearchPage.qml:153, Modules/PlaylistPage.qml:211, Modules/SearchPage.qml:568",
     "comment": "search page empty result"
   },
   {
@@ -5150,7 +5150,7 @@
   {
     "term": "Play",
     "context": "Play",
-    "reference": "Common/UiConfig.qml:1410, Modules/ArtistSongsPage.qml:177, Modules/ContinueCard.qml:271, Modules/ContinueCard.qml:273, Modules/NowPlayingElement.qml:720, Modules/NowPlayingElement.qml:727, Modules/NowPlayingElement.qml:782, Modules/PlayButtons.qml:40, Modules/SearchPage.qml:897, Modules/SelectionBar.qml:76, Modules/Settings/DevicesSettings.qml:229, Modules/Settings/DevicesSettings.qml:231",
+    "reference": "Common/UiConfig.qml:1410, Modules/ArtistSongsPage.qml:177, Modules/ContinueCard.qml:271, Modules/ContinueCard.qml:273, Modules/NowPlayingElement.qml:720, Modules/NowPlayingElement.qml:727, Modules/NowPlayingElement.qml:782, Modules/PlayButtons.qml:40, Modules/SearchPage.qml:899, Modules/SelectionBar.qml:76, Modules/Settings/DevicesSettings.qml:229, Modules/Settings/DevicesSettings.qml:231",
     "comment": "button that starts playback"
   },
   {
@@ -5306,7 +5306,7 @@
   {
     "term": "Playlist on %1",
     "context": "Playlist on %1",
-    "reference": "Modules/AddToPlaylistDialog.qml:203, Modules/PlaylistPage.qml:266",
+    "reference": "Modules/AddToPlaylistDialog.qml:203, Modules/PlaylistPage.qml:244",
     "comment": "playlist kind label for a server playlist, %1 is the library"
   },
   {
@@ -5642,7 +5642,7 @@
   {
     "term": "Remove from favorites",
     "context": "Remove from favorites",
-    "reference": "Modules/FavoriteButton.qml:43, Modules/MediaMenu.qml:124, Modules/SelectionBar.qml:124, Modules/TrackMenu.qml:201",
+    "reference": "Modules/FavoriteButton.qml:43, Modules/MediaMenu.qml:124, Modules/SelectionBar.qml:124, Modules/TrackMenu.qml:204",
     "comment": "track menu action"
   },
   {
@@ -5666,7 +5666,7 @@
   {
     "term": "Remove from this device",
     "context": "Remove from this device",
-    "reference": "Modules/MediaMenu.qml:132, Modules/TrackMenu.qml:230",
+    "reference": "Modules/MediaMenu.qml:132, Modules/TrackMenu.qml:233",
     "comment": "menu action that stops keeping an item offline | track menu action that lets go of a kept copy"
   },
   {
@@ -5690,7 +5690,7 @@
   {
     "term": "Remove rating",
     "context": "Remove rating",
-    "reference": "Modules/TrackMenu.qml:490",
+    "reference": "Modules/TrackMenu.qml:505",
     "comment": "menu action that clears a track's star rating"
   },
   {
@@ -5775,12 +5775,6 @@
     "term": "Rename playlist",
     "context": "Rename playlist",
     "reference": "Modules/MediaMenu.qml:279",
-    "comment": "playlist menu action"
-  },
-  {
-    "term": "Reorder tracks",
-    "context": "Reorder tracks",
-    "reference": "Modules/PlaylistPage.qml:422",
     "comment": "playlist menu action"
   },
   {
@@ -5996,7 +5990,7 @@
   {
     "term": "Resize column",
     "context": "Resize column",
-    "reference": "Modules/TrackList.qml:325",
+    "reference": "Modules/TrackList.qml:401",
     "comment": "track list column border handle"
   },
   {
@@ -6308,7 +6302,7 @@
   {
     "term": "Search in %1",
     "context": "Search in %1",
-    "reference": "Modules/ArtistPage.qml:421, Modules/BrowseList.qml:234, Modules/PlaylistPage.qml:248, Modules/SearchPage.qml:780",
+    "reference": "Modules/ArtistPage.qml:421, Modules/BrowseList.qml:234, Modules/PlaylistPage.qml:227, Modules/SearchPage.qml:782",
     "comment": "a page's own search field, %1 is the page, playlist or artist"
   },
   {
@@ -6380,8 +6374,8 @@
   {
     "term": "Select",
     "context": "Select",
-    "reference": "Modules/QueueList.qml:560, Modules/TrackRow.qml:226",
-    "comment": "track row checkbox"
+    "reference": "Modules/QueueList.qml:560, Modules/TrackMenu.qml:314, Modules/TrackRow.qml:334",
+    "comment": "track menu action that starts selecting tracks | track row checkbox"
   },
   {
     "term": "Select all",
@@ -6848,7 +6842,7 @@
   {
     "term": "Some tracks couldn't be loaded",
     "context": "Some tracks couldn't be loaded",
-    "reference": "Modules/PlaylistPage.qml:140",
+    "reference": "Modules/PlaylistPage.qml:133",
     "comment": "toast when a playlist of an online library loaded only in part"
   },
   {
@@ -6950,7 +6944,7 @@
   {
     "term": "Start radio",
     "context": "Start radio",
-    "reference": "Modules/TrackMenu.qml:296",
+    "reference": "Modules/TrackMenu.qml:299",
     "comment": "track menu action that plays songs similar to the track"
   },
   {
@@ -7562,7 +7556,7 @@
   {
     "term": "Try again",
     "context": "Try again",
-    "reference": "Modules/ArtistReleasesPage.qml:157, Modules/ArtistSongsPage.qml:229, Modules/CatalogSearchPage.qml:144, Modules/ExplorePage.qml:135, Modules/PlaylistPage.qml:186, Modules/ServiceShelfPage.qml:177, Modules/ServiceShelfPage.qml:212, Modules/Settings/AccountsFailed.qml:21, Modules/Settings/LibraryDialog.qml:606, Modules/Settings/LibraryDialog.qml:609, Modules/Settings/LibraryPage.qml:435, Modules/Settings/ServerSignIn.qml:340",
+    "reference": "Modules/ArtistReleasesPage.qml:157, Modules/ArtistSongsPage.qml:229, Modules/CatalogSearchPage.qml:144, Modules/ExplorePage.qml:135, Modules/PlaylistPage.qml:185, Modules/ServiceShelfPage.qml:177, Modules/ServiceShelfPage.qml:212, Modules/Settings/AccountsFailed.qml:21, Modules/Settings/LibraryDialog.qml:606, Modules/Settings/LibraryDialog.qml:609, Modules/Settings/LibraryPage.qml:435, Modules/Settings/ServerSignIn.qml:340",
     "comment": "library action that checks an unavailable library again"
   },
   {
@@ -7970,7 +7964,7 @@
   {
     "term": "from %1 libraries",
     "context": "from %1 libraries",
-    "reference": "Common/UiConfig.qml:289, Modules/PlaylistPage.qml:280",
+    "reference": "Common/UiConfig.qml:289, Modules/PlaylistPage.qml:258",
     "comment": "playlist info line"
   },
   {

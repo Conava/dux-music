@@ -51,6 +51,16 @@ Item {
     // a click plays that track alone, not the list from there
     property bool playsOne: false
     property real bottomInset: Router.pageEndInset
+    // the rows carry a handle that moves them; moveRequested says where, as indexes in `tracks`
+    property bool reorderable: false
+    // one frame at 60 Hz
+    readonly property int autoScrollInterval: 16
+    // the row being dragged and the index it holds now; the rows move ahead of `tracks` meanwhile
+    property int dragFrom: -1
+    property int dragAt: -1
+    // where the pointer holds the dragged row, in the list's content
+    property real dragY: 0
+    property real dragGrab: 0
 
     property var selectedIndexes: []
     property int anchorIndex: -1
@@ -197,10 +207,15 @@ Item {
     signal columnsResized(var sizes)
     // scrolled to the last row, for lists that load more on demand
     signal endReached
+    // the track at index `from` goes to index `to`
+    signal moveRequested(int from, int to)
 
     // A removal, insertion or move within the shown list goes to the rows as that edit, so they slide; anything else,
     // or a list that starts or ends empty, replaces the rows at once.
     function applyTracks() {
+        // the edit the drag is making shows already; the list catches up once it ends
+        if (dragFrom >= 0)
+            return;
         const edit = rowsReady && shownTracks.length > 0 && tracks.length > 0 ? Catalog.diff(shownTracks.map(t => CatalogService.key(t)), tracks.map(t => CatalogService.key(t))) : null;
         if (!edit || !(edit.move || edit.remove === 0 || edit.insert.length === 0)) {
             shownTracks = tracks;
@@ -242,6 +257,48 @@ Item {
         draft = {};
     }
 
+    function edgeDirection() {
+        const edge = PlayerMetrics.listRowTwoLineHeight;
+        if (dragY - list.contentY < edge && list.contentY > list.originY)
+            return -1;
+        if (list.contentY + list.height - dragY < edge && list.contentY < list.maximumContentY)
+            return 1;
+        return 0;
+    }
+
+    // the row under the pointer; one beyond the list counts as at its edge, so the dragged row stays built
+    function dragIndex() {
+        const y = Math.max(list.contentY, Math.min(list.contentY + list.height - 1, dragY));
+        return list.indexAt(list.width / 2, y);
+    }
+
+    function previewMove(to) {
+        if (to < 0 || to === dragAt)
+            return;
+        rowEdit = true;
+        rowModel.move(dragAt, to, 1);
+        const next = shownTracks.slice();
+        next.splice(to, 0, next.splice(dragAt, 1)[0]);
+        shownTracks = next;
+        list.forceLayout();
+        rowEdit = false;
+        dragAt = to;
+    }
+
+    function endReorder(apply) {
+        const from = dragFrom;
+        const to = dragAt;
+        if (from < 0)
+            return;
+        if (!apply)
+            previewMove(from);
+        dragFrom = -1;
+        dragAt = -1;
+        if (apply && from !== to)
+            moveRequested(from, to);
+        applyTracks();
+    }
+
     function clearSelection() {
         selectedIndexes = [];
         anchorIndex = -1;
@@ -272,7 +329,12 @@ Item {
     // a reloaded list keeps the selection; a different one (other length or ends) clears it
     readonly property string signature: tracks.length === 0 ? "" : tracks.length + "|" + CatalogService.key(tracks[0]) + "|" + CatalogService.key(tracks[tracks.length - 1])
     onSignatureChanged: clearSelection()
-    onTracksChanged: applyTracks()
+    onTracksChanged: {
+        // an edit from elsewhere makes the drag's indexes stale
+        endReorder(false);
+        applyTracks();
+    }
+    onReorderableChanged: endReorder(false)
     Component.onCompleted: applyTracks()
 
     FrameAnimation {
@@ -280,6 +342,20 @@ Item {
         onTriggered: {
             if (currentFrame >= 2)
                 root.rowsReady = true;
+        }
+    }
+
+    // near an edge during a drag the list keeps scrolling while the pointer rests
+    Timer {
+        interval: root.autoScrollInterval
+        repeat: true
+        running: root.dragFrom >= 0 && root.edgeDirection() !== 0
+        onTriggered: {
+            const before = list.contentY;
+            list.contentY = Math.max(list.originY, Math.min(list.maximumContentY, before + PlayerMetrics.listRowTwoLineHeight / 8 * root.edgeDirection()));
+            // the pointer stays where it is on screen, so it moves along in the content
+            root.dragY += list.contentY - before;
+            root.previewMove(root.dragIndex());
         }
     }
 
@@ -621,6 +697,9 @@ Item {
             ListView.onPooled: {
                 leaving = false;
                 visible = false;
+                // the view can release a far scrolled row, which would strand the drag
+                if (reordering)
+                    root.endReorder(false);
             }
             // the remove transition left it at the end edge
             ListView.onReused: x = 0
@@ -634,6 +713,28 @@ Item {
             }
             readonly property bool inSelection: root.selectedSet[index] === true
             width: list.width
+            z: reordering ? 2 : 1
+            // the model only moves a row between slots; this keeps it under the pointer on the way
+            transform: Translate {
+                y: row.reordering ? root.dragY - root.dragGrab - row.y : 0
+            }
+            reorderable: root.reorderable
+            reordering: root.dragFrom >= 0 && root.dragAt === index
+            canMoveUp: index > 0
+            canMoveDown: index < root.tracks.length - 1
+            onReorderStarted: position => {
+                root.dragY = position.y;
+                root.dragGrab = position.y - row.y;
+                root.dragFrom = index;
+                root.dragAt = index;
+            }
+            onReorderMoved: position => {
+                root.dragY = position.y;
+                root.previewMove(root.dragIndex());
+            }
+            onReorderFinished: root.endReorder(true)
+            onReorderCanceled: root.endReorder(false)
+            onMoveRequested: delta => root.moveRequested(index, index + delta)
             track: CatalogService.withMarks(modelData)
             rank: root.orderKey !== "" && root.showArt ? (modelData.position ?? index) + 1 : 0
             plainRank: true
@@ -658,7 +759,9 @@ Item {
             firstInGroup: index === 0 || ListView.section !== ListView.previousSection
             lastInGroup: index === root.tracks.length - 1 || ListView.section !== ListView.nextSection
             onActivated: root.playsOne ? PlayerService.playTracks([modelData], 0, root.context) : PlayerService.playTracks(root.tracks, index, root.context)
+            selectable: true
             onSelectRequested: modifiers => root.select(index, modifiers)
+            onSelectModeRequested: root.select(index, Qt.ControlModifier)
         }
     }
 
