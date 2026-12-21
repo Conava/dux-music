@@ -528,3 +528,65 @@ func TestClearDeletesLocalPlaysOnly(t *testing.T) {
 	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM server_counts").Scan(&kept))
 	assert.Equal(t, 1, kept)
 }
+
+// Another account's play counts replace the old one's; the plays this device
+// counted stay.
+func TestForgetServerKeepsLocalPlays(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(ctx, filepath.Join(t.TempDir(), "history.db"))
+	require.NoError(t, err)
+	defer s.Close()
+	now := time.Unix(1_800_000_000, 0)
+	s.now = func() time.Time { return now }
+	require.NoError(t, s.Add(ctx, source.Track{Library: "srv", ID: "a", AlbumID: "A", Artist: "X"}, now))
+	for _, lib := range []string{"srv", "other"} {
+		_, err = s.db.ExecContext(ctx, `INSERT INTO server_counts VALUES (?, 'b', 4, 10, 10, 1, '{}')`, lib)
+		require.NoError(t, err)
+		_, err = s.db.ExecContext(ctx, `INSERT INTO server_refresh VALUES (?, 5, 5)`, lib)
+		require.NoError(t, err)
+	}
+
+	require.NoError(t, s.ForgetServer(ctx, "srv"))
+
+	var counts, refreshes, plays int
+	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM server_counts WHERE library = 'srv'").Scan(&counts))
+	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM server_refresh WHERE library = 'srv'").Scan(&refreshes))
+	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM plays").Scan(&plays))
+	assert.Zero(t, counts)
+	assert.Zero(t, refreshes)
+	assert.Equal(t, 1, plays)
+	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM server_counts WHERE library = 'other'").Scan(&counts))
+	assert.Equal(t, 1, counts)
+}
+
+// A read that began before the account changed must not bring the old
+// account's counts or its refresh stamp back.
+func TestForgetServerDropsAReadInFlight(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(ctx, filepath.Join(t.TempDir(), "history.db"))
+	require.NoError(t, err)
+	defer s.Close()
+	reading := make(chan struct{})
+	forgotten := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.refresh(ctx, "srv", refreshFull, time.Hour, time.Minute, time.Minute, func(ctx context.Context) error {
+			// the read has its account by now; a forget before this point starts the read for the new account
+			close(reading)
+			<-forgotten
+			return s.store(ctx, "srv", []source.Track{{ID: "old", PlayCount: 3}}, true)
+		})
+	}()
+	<-reading
+
+	require.NoError(t, s.ForgetServer(ctx, "srv"))
+	close(forgotten)
+	<-done
+
+	var counts, stamps int
+	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM server_counts").Scan(&counts))
+	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM server_refresh").Scan(&stamps))
+	assert.Zero(t, counts)
+	assert.Zero(t, stamps)
+}

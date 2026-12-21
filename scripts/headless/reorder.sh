@@ -1,8 +1,8 @@
 # The Pages settings. A held row's handle: the row keeps its size, the drop lands where the pointer is, the navigation
-# follows, and Explore, left out of the list while no library offers it, keeps its place. The three navigation style cards,
+# follows, and Explore, left out of the list while no library offers it, keeps its place. Remove takes every entry
+# but Home off the list, the last one stays. The three navigation style cards,
 # the Bar position and Labels rows and the cover color picture change their setting by click and by arrow key, and
-# Bar position waits for the Bar style. Edit under Other pages opens a page of the kind
-# with all of them picked, also when that page has options of its own, and each type under Buttons and menus opens its
+# Bar position waits for the Bar style. Each type under Buttons and menus opens its
 # editor, which Back leaves. The settings search finds the settings by their earlier names. Shots go to out/.
 failed=0
 fact() { echo "$*" >>"$W/out/facts.txt"; }
@@ -154,29 +154,26 @@ expect "Labels says what Automatic does" "$(ask shown "Automatic shows them on t
 clickset navStyle-auto
 settle 0.5
 
-# every page but Search off, one after the other: the last one stays
+# every page but Home removed, one after the other: its row goes, Home has no Remove button
 for page in favorites playlists collection; do
-    read -r ex ey < <(ask settingsPoint Hide 0)
+    read -r ex ey < <(ask settingsPoint Remove 0)
     wclick "$ex" "$ey" "$S"
     settle 0.6
+    expect "$page has no row once removed" "$(ask rect entry-$page)" ""
 done
 expect "only Home is left" "$(ask navEntries)" "page:home"
-expect "and it says why it stays" "$(ask shown "At least one entry must stay visible" | tr -d '\n')" 1
-read -r ex ey < <(ask settingsPoint Hide 0)
-wclick "$ex" "$ey" "$S"
-settle 0.6
-expect "its eye turns nothing" "$(ask navEntries)" "page:home"
+expect "Home and Search have no Remove button" "$(ask shown Remove | tr -d '\n')" 0
 settings_shot pages-last-entry 960 1400
-# a pinned entry in that place can't be removed either
+# a pinned entry can be removed while another is shown
 ui pinFirst view ""
 settle 0.5
-expect "a pinned entry has a Remove button while another is shown" "$(ask shown Remove | tr -d '\n')" 1
-read -r rx ry rw rh _ < <(ask rect entry-home)
-wclick "$((rx + rw - 60))" "$((ry + rh / 2))" "$S"
+settings_shot pages-pinned 960 1400
+read -r ex ey < <(ask settingsPoint Remove 0)
+[ -n "$ey" ] && fact "ok   a pinned entry has a Remove button while another is shown" || fail "a pinned entry has no Remove button"
+wclick "$ex" "$ey" "$S"
 settle 0.6
-fact "navigation: $(ask navEntries)"
+expect "removing it leaves Home" "$(ask navEntries)" "page:home"
 settings_shot pages-last-pinned 960 1400
-expect "the last shown pinned entry has none" "$(ask shown Remove | tr -d '\n')" 0
 
 # Buttons and menus: a type opens its editor, Back leaves it
 bring itemType-queue
@@ -315,28 +312,6 @@ settings_shot search-subpage 960 1400
 ui settingsFocusSearch
 wtype -k Escape
 settle 0.5
-
-# Edit of a kind: a page with options of its own still opens on all of them, and its own stay
-ui settings pages
-settle 1
-clickset editKind-album
-settle 2
-route=$(ask route | tr -d '\n')
-album=${route#album/}
-[ "${route%%/*}" = album ] && fact "ok   Edit opens an album: $route" || fail "Edit of Each album page opened $route"
-ui pref layout "$(ask prefValue layout | python3 -I -c 'import json, sys
-d = json.load(sys.stdin)
-d.setdefault("lists", {}).setdefault("overrides", {})["album:" + sys.argv[1]] = {"lines": ["artist", "year"]}
-print(json.dumps(d))' "$album")"
-go home
-ui settings pages
-settle 1.5
-clickset editKind-album
-settle 2
-expect "Edit opens the same album" "$(ask route | tr -d '\n')" "$route"
-expect "with All albums picked" "$(ask props SettingsButtonGroupRow currentIndex | python3 -I -c 'import json, sys; print(json.load(sys.stdin)[0])')" 1
-shot edit-all-albums
-go home
 
 # the Bottom bar's zone editor: Cover's handle dropped between Title and Artists
 ui settings nowplaying/bar

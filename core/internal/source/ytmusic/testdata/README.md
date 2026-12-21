@@ -66,3 +66,14 @@ A second session, 16 read-only requests at least 4 seconds apart, 8 signed in (`
 | `search-playlists.json` | the Community playlists filter |
 | `artist-singles.json` | `browse` of the artist's Singles & EPs (`MPAD` page with params), newest first |
 | `artist-songs.json` | `browse` of the artist's songs playlist from the Top songs title (`VLOLAK5uy_…`), with a `continuationItemRenderer` |
+
+## Account list
+
+`account/accounts_list` with an empty body, which is what the web app's "Switch account" sends. The service answers for the one Google account at `X-Goog-AuthUser`: a section list whose header (`googleAccountHeaderRenderer`) holds that account's name and email, and one `accountItem` (name, a byline that is a subscriber count or "No channel", an optional `channelHandle`, `isSelected`, and `supportedTokens` with the gaia id, the sign-in URL carrying `authuser` and, for a brand account, a `pageIdToken`). With the `requestType` and `callCircumstance` of the switcher dialog it answers with no accounts at all. A signed-out index fails.
+
+The files are built by hand in the shape a dev build's `dev accountshape` printed for a real session, with fake names, emails, ids and image addresses.
+
+| File | Content |
+|---|---|
+| `accounts-list-user0.json`, `accounts-list-user1.json` | two Google accounts with the same name: no channel and no handle, then a channel with a handle |
+| `accounts-list.json` | one account with a channel and a brand account it manages |

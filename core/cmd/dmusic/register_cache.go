@@ -114,8 +114,9 @@ func init() {
 						if lib, _ := ev["library"].(string); lib != "" {
 							c.SignedIn(d.Ctx, lib)
 						}
-					case "scanDone":
-						// A walk takes favorites in without a marks event.
+					case "scanDone", "accountChanged":
+						// A walk takes favorites in without a marks event, and
+						// another account has other favorites.
 						if lib, _ := ev["library"].(string); d.Libraries.Server(lib) {
 							favorites.Trigger(d.Ctx, lib)
 						}

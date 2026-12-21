@@ -40,8 +40,18 @@ Item {
 
     // also runs once at creation: the id differs from the default then
     onItemIdChanged: restart()
+    // another account's shelf replaces the old one's; -1 until the first ask
+    readonly property int account: OnlineCatalogService.accountRevision(libraryId)
+    property int askedAccount: -1
+    property string askedLibrary: ""
+    onAccountChanged: {
+        if (askedLibrary === libraryId && askedAccount >= 0 && askedAccount !== account)
+            restart();
+    }
 
     function restart() {
+        askedAccount = account;
+        askedLibrary = libraryId;
         generation++;
         entries = [];
         cursor = "";

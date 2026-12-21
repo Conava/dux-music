@@ -8,8 +8,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,6 +35,7 @@ const (
 	codeSessionNotFound       = "sessionNotFound"
 	codeBrowserKeyUnavailable = "browserKeyUnavailable"
 	codeBrowserUnreadable     = "browserUnreadable"
+	codeAccountNeeded         = "accountNeeded"
 )
 
 // sessionTicket is a browser session read by the daemon. Only its ticket id
@@ -40,8 +43,18 @@ const (
 // profile is the browser profile they came from, "" for pasted ones.
 type sessionTicket struct {
 	kind, cookies, account, accountID, profile string
-	created                                    time.Time
-	expiry                                     *time.Timer
+	// identity is the library config that makes requests act as the account
+	// the ticket names, when its session holds several.
+	identity map[string]any
+	// unchosen is set while the session holds several accounts and none was
+	// picked: no library takes the ticket until one is.
+	unchosen bool
+	// login digests the cookies that tell this sign-in from another, and
+	// keys are the accounts the session held, to see a new sign-in later.
+	login   string
+	keys    []string
+	created time.Time
+	expiry  *time.Timer
 }
 
 // tickets holds imported sessions in memory for a short time. A ticket is
@@ -94,6 +107,37 @@ func (t *tickets) peek(id, kind string) (sessionTicket, bool) {
 	return *s, true
 }
 
+// choose sets the account a ticket's library acts as; false when the ticket is gone.
+func (t *tickets) choose(id, kind string, identity map[string]any) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	s, ok := t.m[id]
+	if !ok || s.kind != kind {
+		return false
+	}
+	s.identity = maps.Clone(identity)
+	s.unchosen = false
+	return true
+}
+
+// describe notes what a ticket's session looked like when it was made.
+func (t *tickets) describe(id, kind, login string, keys []string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if s, ok := t.m[id]; ok && s.kind == kind {
+		s.login, s.keys = login, keys
+	}
+}
+
+// require makes a ticket wait for a choice of account.
+func (t *tickets) require(id, kind string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if s, ok := t.m[id]; ok && s.kind == kind {
+		s.unchosen = true
+	}
+}
+
 func (t *tickets) drop(id string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -110,13 +154,82 @@ func (t *tickets) dropLocked(id string) {
 // RegisterSignIn adds the methods of the browser sign-in. env is read per
 // request, since registering also runs where there is no daemon.
 func RegisterSignIn(r *Registry, d *Deps, env func() browsersession.Env) {
+	registerAccounts(r, d)
 	r.Group("libraries", func(ctx context.Context, w *ConnWriter, req Request) { handleSignIn(ctx, w, req, *d, env()) },
 		MethodSpec{Name: "libraries.sessionKinds", Desc: "Library kinds that sign in with a browser session, with the address to sign in at and whether browser profiles can be read (always outside Flatpak)", Read: true},
 		MethodSpec{Name: "libraries.browserFolders", Desc: "Where each supported browser keeps its profiles, per install source (system, flathub, snap), as Flatpak --filesystem folders", Read: true},
 		MethodSpec{Name: "libraries.browserSessions", Desc: "Browser profiles found on this machine, and whether each holds a session of the kind", Params: []ParamSpec{Req("kind", "from libraries.sessionKinds")}, Read: true},
-		MethodSpec{Name: "libraries.browserSignIn", Desc: "Sign in from the browser that opens links, as libraries.importSession does, when it holds a session of the kind; otherwise answers waiting with that browser (\"\" when unknown), or several when more than one profile of an unknown browser holds one. Asked again while its sign-in page is open", Params: []ParamSpec{Req("kind", "from libraries.sessionKinds")}, Read: true},
-		MethodSpec{Name: "libraries.importSession", Desc: "Read a session from a browser profile or pasted cookies and check it; answers a ticket for libraries.add or libraries.update, valid 10 minutes, once", Params: []ParamSpec{Req("kind", "from libraries.sessionKinds"), Opt("browser", "profile id from libraries.browserSessions"), Opt("cookies", "a pasted Cookie header or cookies.txt; give this or browser")}, Read: true},
+		MethodSpec{Name: "libraries.browserSignIn", Desc: "Sign in from the browser that opens links, as libraries.importSession does, when it holds a session of the kind; otherwise answers waiting with that browser (\"\" when unknown), or several when more than one profile of an unknown browser holds one. Asked again while its sign-in page is open", Params: []ParamSpec{Req("kind", "from libraries.sessionKinds"), Opt("library", "the library signing in again, whose account the ticket keeps while the session holds it"), Opt("after", "a ticket this call already answered: waits until the browser's cookies differ from its")}, Read: true},
+		MethodSpec{Name: "libraries.importSession", Desc: "Read a session from a browser profile or pasted cookies and check it; answers a ticket for libraries.add or libraries.update, valid 10 minutes, once", Params: []ParamSpec{Req("kind", "from libraries.sessionKinds"), Opt("browser", "profile id from libraries.browserSessions"), Opt("cookies", "a pasted Cookie header or cookies.txt; give this or browser"), Opt("library", "the library signing in again, whose account the ticket keeps while the session holds it")}, Read: true},
 	)
+}
+
+// accountsTimeout bounds listing a session's accounts, which runs while the user waits.
+const accountsTimeout = 15 * time.Second
+
+// registerAccounts adds the methods that list and choose the account a
+// session-based library acts as, for a stored library or a sign-in ticket.
+func registerAccounts(r *Registry, d *Deps) {
+	r.Group("libraries", func(ctx context.Context, w *ConnWriter, req Request) { handleAccounts(ctx, w, req, *d) },
+		MethodSpec{Name: "libraries.accounts", Desc: "Accounts a signed-in library or a sign-in ticket can act as, with the current one marked", Params: []ParamSpec{Opt("library", "a stored library; give this or session"), Opt("session", "a ticket from libraries.importSession"), Opt("kind", "of the ticket, with session")}, Read: true},
+		MethodSpec{Name: "libraries.setAccount", Desc: "Make a library, or a sign-in ticket for libraries.add and libraries.update, act as one of its accounts; a library's old account is forgotten", Params: []ParamSpec{Req("account", "an id from libraries.accounts"), Opt("library", "a stored library; give this or session"), Opt("session", "a ticket from libraries.importSession"), Opt("kind", "of the ticket, with session")}},
+	)
+}
+
+func handleAccounts(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
+	p := req.Params
+	lib, ticket, kind := Str(p, "library"), Str(p, "session"), Str(p, "kind")
+	if (lib == "") == (ticket == "") {
+		w.RespondError(req.ID, "give either library or session")
+		return
+	}
+	// Only the listing is bounded here; a switch runs on the request's own
+	// context, as a half-done one is worse than a slow one.
+	lctx, cancel := context.WithTimeout(ctx, accountsTimeout)
+	defer cancel()
+	var list []source.AccountChoice
+	var err error
+	if lib != "" {
+		var picker source.AccountPicker
+		if picker, err = Capability[source.AccountPicker](deps.Libraries, lib, "accounts"); err == nil {
+			list, err = picker.Accounts(lctx)
+		}
+	} else {
+		var s sessionTicket
+		if s, err = ticketFor(ticket, kind); err == nil {
+			list, err = deps.Libraries.Accounts(lctx, kind, maps.Clone(s.identity), map[string]string{source.SecretCookies: s.cookies})
+		}
+	}
+	if err != nil {
+		respondErr(w, req.ID, err)
+		return
+	}
+	if req.Method == "libraries.accounts" {
+		if list == nil {
+			list = []source.AccountChoice{}
+		}
+		if s, ok := sessions.peek(ticket, kind); ok && s.unchosen {
+			for i := range list {
+				list[i].Selected = false
+			}
+		}
+		w.Respond(req.ID, list)
+		return
+	}
+	i := slices.IndexFunc(list, func(a source.AccountChoice) bool { return a.ID == Str(p, "account") })
+	if i < 0 {
+		w.RespondError(req.ID, "that account isn't in the session any more")
+		return
+	}
+	if lib != "" {
+		Reply(w, req.ID)(deps.Libraries.Update(ctx, lib, "", list[i].Config, nil))
+		return
+	}
+	if !sessions.choose(ticket, kind, list[i].Config) {
+		respondErr(w, req.ID, library.Reason{Code: codeSessionNotFound, Message: "The sign-in expired; sign in again"})
+		return
+	}
+	w.Respond(req.ID, map[string]bool{"ok": true})
 }
 
 func handleSignIn(ctx context.Context, w *ConnWriter, req Request, deps Deps, env browsersession.Env) {
@@ -131,7 +244,7 @@ func handleSignIn(ctx context.Context, w *ConnWriter, req Request, deps Deps, en
 		out := []map[string]any{}
 		for _, kind := range deps.Libraries.SessionKinds() {
 			if spec, ok := deps.Libraries.SessionSpec(kind); ok {
-				out = append(out, map[string]any{"kind": kind, "signInUrl": spec.SignInURL, "defaultName": spec.DefaultName, "single": spec.SingleLibrary, "anonymous": spec.Anonymous, "browsers": browsers})
+				out = append(out, map[string]any{"kind": kind, "signInUrl": spec.SignInURL, "defaultName": spec.DefaultName, "shortName": cmp.Or(spec.ShortName, spec.DefaultName), "single": spec.SingleLibrary, "anonymous": spec.Anonymous, "browsers": browsers})
 			}
 		}
 		w.Respond(req.ID, out)
@@ -171,10 +284,10 @@ func handleSignIn(ctx context.Context, w *ConnWriter, req Request, deps Deps, en
 		wg.Wait()
 		w.Respond(req.ID, out)
 	case "libraries.importSession":
-		ticket, account, err := importSession(ctx, deps, env, kind, spec, Str(p, "browser"), Str(p, "cookies"))
+		ticket, account, err := importSession(ctx, deps, env, kind, spec, Str(p, "browser"), Str(p, "cookies"), Str(p, "library"))
 		respond(w, req.ID, map[string]string{"ticket": ticket, "account": account}, err)
 	case "libraries.browserSignIn":
-		out, err := browserSignIn(ctx, deps, env, kind, spec)
+		out, err := browserSignIn(ctx, deps, env, kind, spec, Str(p, "library"), Str(p, "after"))
 		respond(w, req.ID, out, err)
 	}
 }
@@ -209,7 +322,7 @@ func (r *refusals) clear(key string) {
 
 // browserSignIn signs in from the profile a sign-in page opened through the
 // system lands in, once that profile holds a session the service accepts.
-func browserSignIn(ctx context.Context, deps Deps, env browsersession.Env, kind string, spec source.SessionSpec) (map[string]any, error) {
+func browserSignIn(ctx context.Context, deps Deps, env browsersession.Env, kind string, spec source.SessionSpec, lib, after string) (map[string]any, error) {
 	browser, profiles := browsersession.SignInProfiles(env)
 	waiting := map[string]any{"waiting": true, "browser": browser}
 	var signed []browsersession.Profile
@@ -236,11 +349,16 @@ func browserSignIn(ctx context.Context, deps Deps, env browsersession.Env, kind 
 		return waiting, nil
 	}
 	header := browsersession.Header(cookies)
+	// The sign-in page was opened beyond a session found already: the same
+	// sign-in means nothing was signed in there yet.
+	if prev, ok := sessions.peek(after, kind); ok && sameSignIn(ctx, deps, kind, spec, prev, header) {
+		return waiting, nil
+	}
 	key := kind + "\x00" + prof.ID
 	if refused.has(key, header) {
 		return waiting, nil
 	}
-	ticket, account, err := checkSession(ctx, deps, kind, header, prof.ID)
+	ticket, account, err := checkSession(ctx, deps, kind, header, prof.ID, lib)
 	var reason library.Reason
 	switch {
 	case errors.As(err, &reason) && reason.Code == library.CodeSignInRefused:
@@ -259,7 +377,7 @@ func browserSignIn(ctx context.Context, deps Deps, env browsersession.Env, kind 
 // importSession reads the cookies of a profile or a pasted text, checks that
 // they hold the kind's required cookies and that the service accepts them,
 // and keeps them under a new ticket.
-func importSession(ctx context.Context, deps Deps, env browsersession.Env, kind string, spec source.SessionSpec, profile, text string) (ticket, account string, err error) {
+func importSession(ctx context.Context, deps Deps, env browsersession.Env, kind string, spec source.SessionSpec, profile, text, lib string) (ticket, account string, err error) {
 	if (profile == "") == (text == "") {
 		return "", "", errors.New("give either browser or cookies")
 	}
@@ -275,12 +393,14 @@ func importSession(ctx context.Context, deps Deps, env browsersession.Env, kind 
 	if !hasAll(cookies, spec.Required) {
 		return "", "", library.Reason{Code: codeSessionNotFound, Message: "Not signed in there"}
 	}
-	return checkSession(ctx, deps, kind, browsersession.Header(cookies), profile)
+	return checkSession(ctx, deps, kind, browsersession.Header(cookies), profile, lib)
 }
 
 // checkSession asks the service whose session the Cookie header holds and
-// keeps it under a new ticket.
-func checkSession(ctx context.Context, deps Deps, kind, header, profile string) (ticket, account string, err error) {
+// keeps it under a new ticket. Signing a library in again (lib), the ticket
+// acts as the account that library acts as while the session still holds it,
+// and names that account; otherwise as the session's default.
+func checkSession(ctx context.Context, deps Deps, kind, header, profile, lib string) (ticket, account string, err error) {
 	info, err := deps.Libraries.Test(ctx, kind, map[string]any{}, map[string]string{source.SecretCookies: header})
 	if err != nil {
 		return "", "", err
@@ -288,7 +408,102 @@ func checkSession(ctx context.Context, deps Deps, kind, header, profile string) 
 	if info.Account == "" {
 		return "", "", library.Reason{Code: library.CodeSignInRefused, Message: "The service didn't name the account"}
 	}
-	return sessions.put(kind, header, info.Account, info.AccountID, profile), info.Account, nil
+	var existing map[string]any
+	if lib != "" {
+		if e, err := deps.Libraries.Library(ctx, lib); err == nil && e.Kind == kind {
+			existing = e.Config
+		}
+	}
+	spec, _ := deps.Libraries.SessionSpec(kind)
+	list, listErr := listAccounts(ctx, deps, kind, header, existing)
+	login := loginDigest(header, spec.Login, spec.Required)
+	keys := accountKeys(list)
+	for _, a := range list {
+		if a.Selected && existing != nil {
+			name, _ := a.Config["account"].(string)
+			name = cmp.Or(name, info.Account)
+			id := sessions.put(kind, header, name, info.AccountID, profile)
+			sessions.choose(id, kind, a.Config)
+			sessions.describe(id, kind, login, keys)
+			return id, name, nil
+		}
+	}
+	id := sessions.put(kind, header, info.Account, info.AccountID, profile)
+	identity, several := initialChoice(list, listErr)
+	sessions.choose(id, kind, identity)
+	if several {
+		sessions.require(id, kind)
+	}
+	sessions.describe(id, kind, login, keys)
+	return id, info.Account, nil
+}
+
+// listAccounts lists the accounts a session holds, the ones of config marked.
+func listAccounts(ctx context.Context, deps Deps, kind, header string, config map[string]any) ([]source.AccountChoice, error) {
+	ctx, cancel := context.WithTimeout(ctx, accountsTimeout)
+	defer cancel()
+	return deps.Libraries.Accounts(ctx, kind, maps.Clone(config), map[string]string{source.SecretCookies: header})
+}
+
+// accountKeys are the sorted ids of the listed accounts, which stay the same
+// while the browser's cookies rotate.
+func accountKeys(list []source.AccountChoice) []string {
+	keys := make([]string, len(list))
+	for i, a := range list {
+		keys[i] = cmp.Or(a.Key, a.ID)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// initialChoice is the identity keys of the account a fresh sign-in acts as,
+// so signing in again resets what an earlier choice stored, and whether the
+// user has to pick. One account needs no pick, and a kind with one account
+// per session has none to list; several accounts, or a listing that failed,
+// leave it open.
+func initialChoice(list []source.AccountChoice, err error) (identity map[string]any, pick bool) {
+	var reason library.Reason
+	switch {
+	case errors.As(err, &reason) && reason.Code == library.CodeNoAccounts:
+		return nil, false
+	case err != nil, len(list) > 1:
+		return nil, true
+	case len(list) == 1:
+		identity = maps.Clone(list[0].Config)
+		// The name and handle come from the sign-in check itself.
+		delete(identity, "username")
+		delete(identity, "account")
+		return identity, false
+	}
+	return nil, false
+}
+
+// loginDigest identifies a session by the cookies that name its sign-in; the
+// others rotate while the browser is used.
+func loginDigest(header string, login, required []string) string {
+	names := login
+	if len(names) == 0 {
+		names = required
+	}
+	var parts []string
+	for _, part := range strings.Split(header, "; ") {
+		if name, _, ok := strings.Cut(part, "="); ok && slices.Contains(names, name) {
+			parts = append(parts, part)
+		}
+	}
+	slices.Sort(parts)
+	sum := sha256.Sum256([]byte(strings.Join(parts, "; ")))
+	return hex.EncodeToString(sum[:])
+}
+
+// sameSignIn says whether header holds the sign-in that ticket prev was made from.
+func sameSignIn(ctx context.Context, deps Deps, kind string, spec source.SessionSpec, prev sessionTicket, header string) bool {
+	if loginDigest(header, spec.Login, spec.Required) == prev.login {
+		return true
+	}
+	// The login cookies changed; the session is still the same when it holds the same accounts.
+	list, err := listAccounts(ctx, deps, kind, header, nil)
+	return err == nil && len(prev.keys) > 0 && slices.Equal(accountKeys(list), prev.keys)
 }
 
 func profileCookies(ctx context.Context, env browsersession.Env, id string, spec source.SessionSpec) ([]browsersession.Cookie, error) {
@@ -350,6 +565,11 @@ func sessionConfig(spec source.SessionSpec, s sessionTicket, withURL bool) map[s
 		// Pasted cookies: an update forgets the browser of an earlier sign-in.
 		config[source.ConfigBrowserProfile] = nil
 	}
+	// Keys a choice doesn't set go, so they never pair with another account's name.
+	for _, k := range spec.AccountKeys {
+		config[k] = nil
+	}
+	maps.Copy(config, s.identity)
 	if u, err := url.Parse(spec.SignInURL); withURL && err == nil && u.Host != "" {
 		config["url"] = u.Scheme + "://" + u.Host
 	}

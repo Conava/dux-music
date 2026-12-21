@@ -56,7 +56,7 @@ WindowDialog {
         case "server":
             return signIn.valid && signIn.testState !== "testing" && !signIn.checking;
         case "login":
-            return sessionIn.step === "signed" || sessionIn.canImport;
+            return sessionIn.ready || sessionIn.canImport;
         case "offer":
             return offer.ready;
         }
@@ -598,6 +598,7 @@ WindowDialog {
         },
         DButton {
             id: addButton
+            objectName: "addLibraryAdd"
             text: {
                 if (root.step === "offer")
                     return I18n.tr("Done", "add pages step, adds the pages switched on");

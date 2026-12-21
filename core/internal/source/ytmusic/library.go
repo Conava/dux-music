@@ -71,9 +71,12 @@ func libraryShelf(n innertube.Node) innertube.Node {
 		sections = n.Get("contents", "singleColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer", "content", "sectionListRenderer", "contents")
 	}
 	for _, section := range sections.Arr() {
-		for _, k := range shelfKeys {
-			if sh := section.Get(k); sh.Has() {
-				return sh
+		// The saved albums tab wraps its grid in an item section.
+		for _, part := range append([]innertube.Node{section}, section.Get("itemSectionRenderer", "contents").Arr()...) {
+			for _, k := range shelfKeys {
+				if sh := part.Get(k); sh.Has() {
+					return sh
+				}
 			}
 		}
 	}

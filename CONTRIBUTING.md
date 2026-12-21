@@ -22,6 +22,8 @@ cd dux-music
 make run
 ```
 
+With Nix, `nix develop` provides the toolchain.
+
 `make run` builds a development binary and opens the window straight from `quickshell/`, so QML edits reload live. It stops a running `dmusic` first. Variants:
 
 | Target | Starts with |

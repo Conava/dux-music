@@ -111,6 +111,10 @@ type Store struct {
 	albums map[string]stat
 	// fetching has a channel per running refresh (library and kind).
 	fetching map[string]chan struct{}
+	// epochs counts each library's account changes; a read that began under
+	// an older count is dropped. forgetMu orders a write against the change.
+	forgetMu sync.RWMutex
+	epochs   map[string]int
 }
 
 func key(lib, id string) string { return lib + "\x00" + id }

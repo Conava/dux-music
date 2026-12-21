@@ -41,6 +41,42 @@ Singleton {
         _searches = [];
     }
 
+    // library id -> how often its account changed this session; views that show what an account has ask again when
+    // theirs moves, and an answer asked for before a change is dropped
+    property var accountRevisions: ({})
+
+    function accountRevision(libraryId) {
+        return accountRevisions[libraryId] ?? 0;
+    }
+
+    // Forgets everything held of a library's old account.
+    function forgetAccount(libraryId) {
+        const prefix = libraryId + "\n";
+        const without = (map, match) => {
+            const out = {};
+            for (const k in map)
+                if (!match(k))
+                    out[k] = map[k];
+            return out;
+        };
+        const tickets = _tickets;
+        for (const channel in tickets)
+            if (channel.split("\n").indexOf(libraryId) >= 0)
+                tickets[channel]++;
+        _recommended = without(_recommended, k => k === libraryId);
+        _recommending = without(_recommending, k => k === libraryId);
+        _homeShelves = without(_homeShelves, k => k.startsWith(prefix));
+        _homeShelving = without(_homeShelving, k => k.startsWith(prefix));
+        _owned = without(_owned, k => k === libraryId);
+        recommendationTitles = without(recommendationTitles, k => k.startsWith(prefix));
+        _searches = [];
+        forgetPages();
+        // last, as the views ask again at once
+        accountRevisions = Object.assign({}, accountRevisions, {
+            [libraryId]: accountRevision(libraryId) + 1
+        });
+    }
+
     function hideable(item) {
         return (item?.id ?? "") !== "" && CatalogService.library(item.library ?? "")?.kind === "ytmusic";
     }
@@ -345,9 +381,12 @@ Singleton {
             return;
         }
         _recommending[libraryId] = [then];
+        const account = accountRevision(libraryId);
         DaemonBridge.call("catalog.recommendations", {
             "library": libraryId
         }, reply => {
+            if (root.accountRevision(libraryId) !== account)
+                return;
             const waiters = root._recommending[libraryId] ?? [];
             delete root._recommending[libraryId];
             if (reply.error) {
@@ -399,10 +438,13 @@ Singleton {
             return;
         }
         _homeShelving[key] = [then];
+        const account = accountRevision(libraryId);
         DaemonBridge.call("catalog.homeShelf", {
             "library": libraryId,
             "id": shelfId
         }, reply => {
+            if (root.accountRevision(libraryId) !== account)
+                return;
             const waiters = root._homeShelving[key] ?? [];
             delete root._homeShelving[key];
             if (reply.error) {
@@ -497,11 +539,14 @@ Singleton {
     }
 
     // Reads the cookies of a browser profile (browserId) or a pasted text; then({ticket, account}) or {error, code}.
-    // The ticket goes to CatalogService.addSessionLibrary or updateLibrary({session}).
-    function importSession(kind, browserId, cookies, then) {
+    // The ticket goes to CatalogService.addSessionLibrary or updateLibrary({session}). Signing libraryId in again, the
+    // ticket keeps the account that library acts as while the session holds it.
+    function importSession(kind, browserId, cookies, libraryId, then) {
         const params = {
             "kind": kind
         };
+        if (libraryId)
+            params.library = libraryId;
         if (browserId)
             params.browser = browserId;
         else
@@ -511,10 +556,42 @@ Singleton {
 
     // Signs in from the browser that opens links once it holds a session; then({ticket, account}), {waiting, browser},
     // {several} or {error, code}.
-    function browserSignIn(kind, then) {
-        _ask("browserSignIn", "libraries.browserSignIn", {
+    // after: a ticket an earlier ask answered; the session counts only once the browser's cookies differ from its.
+    function browserSignIn(kind, libraryId, after, then) {
+        const params = {
             "kind": kind
-        }, reply => reply, then);
+        };
+        if (libraryId)
+            params.library = libraryId;
+        if (after)
+            params.after = after;
+        _ask("browserSignIn", "libraries.browserSignIn", params, reply => reply, then);
+    }
+
+    // The accounts a stored library (libraryId) or a sign-in ticket can act as, then([{id, name, handle, email,
+    // photo, brand, selected}]) or {error, code}. Each caller guards against stale replies itself.
+    function accounts(kind, libraryId, ticket, then) {
+        DaemonBridge.call("libraries.accounts", libraryId !== "" ? {
+            "library": libraryId
+        } : {
+            "kind": kind,
+            "session": ticket
+        }, reply => then(reply.error ? {
+                "error": reply.error,
+                "code": reply.code ?? ""
+            } : reply));
+    }
+
+    // Makes the library or the ticket act as the account `id` from accounts(); then(reply) with {error, code} on failure.
+    function setAccount(kind, libraryId, ticket, id, then) {
+        DaemonBridge.call("libraries.setAccount", libraryId !== "" ? {
+            "library": libraryId,
+            "account": id
+        } : {
+            "kind": kind,
+            "session": ticket,
+            "account": id
+        }, then);
     }
 
     function openSignIn(kind) {
@@ -540,6 +617,14 @@ Singleton {
 
         function onResubscribed() {
             root._loadKinds();
+        }
+    }
+
+    Connections {
+        target: CatalogService
+
+        function onAccountChanged(id) {
+            root.forgetAccount(id);
         }
     }
 }

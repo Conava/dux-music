@@ -192,15 +192,59 @@ func (d *discovery) shelfItem(it innertube.Item) (source.ShelfItem, bool) {
 	return source.ShelfItem{}, false
 }
 
+// exploreFlight is a read of the explore page that later callers join.
+type exploreFlight struct {
+	done chan struct{}
+	page source.ExplorePage
+	err  error
+}
+
 // Explore reads the account's explore page and the mood and genre grids
 // together. A part that fails comes back empty; the call fails only when
-// both do.
+// both do. Concurrent calls share one read, so the page and its trending
+// shelf don't read the English reference twice.
 func (d *discovery) Explore(ctx context.Context) (source.ExplorePage, error) {
-	if e, ok := d.fresh("explore"); ok {
-		if v, isPage := e.(source.ExplorePage); isPage {
-			return v, nil
+	for {
+		if e, ok := d.fresh("explore"); ok {
+			if v, isPage := e.(source.ExplorePage); isPage {
+				return v, nil
+			}
 		}
+		d.mu.Lock()
+		if f := d.exploring; f != nil {
+			d.mu.Unlock()
+			select {
+			case <-f.done:
+			case <-ctx.Done():
+				return source.ExplorePage{}, ctx.Err()
+			}
+			// The reader gave up because its own caller did; try again.
+			if errors.Is(f.err, context.Canceled) && ctx.Err() == nil {
+				continue
+			}
+			return f.page, f.err
+		}
+		f := &exploreFlight{done: make(chan struct{})}
+		d.exploring = f
+		d.mu.Unlock()
+		return d.runExplore(ctx, f)
 	}
+}
+
+// runExplore reads for a flight and always ends it, so a panic leaves no
+// caller waiting.
+func (d *discovery) runExplore(ctx context.Context, f *exploreFlight) (source.ExplorePage, error) {
+	defer func() {
+		d.mu.Lock()
+		d.exploring = nil
+		d.mu.Unlock()
+		close(f.done)
+	}()
+	f.page, f.err = d.readExplore(ctx)
+	return f.page, f.err
+}
+
+func (d *discovery) readExplore(ctx context.Context) (source.ExplorePage, error) {
 	var explore, moods innertube.Node
 	var ref *categoryReference
 	var errs [2]error
@@ -448,6 +492,8 @@ func (s *Source) HomeShelf(ctx context.Context, id string) (source.Shelf, error)
 		build, ttl = s.newReleasesShelf, newFromTTL
 	case source.ShelfNewFromArtists:
 		build, ttl = s.newFromArtistsShelf, newFromTTL
+	case source.ShelfTrending:
+		build = s.trendingShelf
 	default:
 		return source.Shelf{}, errors.New("unknown home shelf")
 	}
@@ -555,6 +601,10 @@ func (s *Source) readMixes(ctx context.Context) (mixesPage, error) {
 	if err != nil {
 		return mixesPage{}, err
 	}
+	return s.parseMixes(n), nil
+}
+
+func (s *Source) parseMixes(n innertube.Node) mixesPage {
 	var cards []mixCard
 	for _, r := range n.First("gridRenderer").Get("items").Arr() {
 		r = r.Get("musicTwoRowItemRenderer")
@@ -574,7 +624,7 @@ func (s *Source) readMixes(ctx context.Context) (mixesPage, error) {
 		}
 		cards = append(cards, card)
 	}
-	return mixesPage{title: source.Clean(n.Get("header", "musicHeaderRenderer", "title").Runs()), cards: cards}, nil
+	return mixesPage{title: source.Clean(n.Get("header", "musicHeaderRenderer", "title").Runs()), cards: cards}
 }
 
 func (s *Source) mixesShelf(ctx context.Context) (source.Shelf, error) {
@@ -690,6 +740,24 @@ func (s *Source) newReleasesShelf(ctx context.Context) (source.Shelf, error) {
 			seen[it.Album.ID] = true
 			shelf.Items = append(shelf.Items, it)
 		}
+	}
+	return shelf, nil
+}
+
+// trendingShelf is the first explore chart that holds only songs, which
+// is Trending; a page without one gives an empty shelf.
+func (s *Source) trendingShelf(ctx context.Context) (source.Shelf, error) {
+	page, err := s.discovery.Explore(ctx)
+	if err != nil {
+		return source.Shelf{}, s.fail(err)
+	}
+	shelf := source.Shelf{ID: source.ShelfTrending, Items: []source.ShelfItem{}}
+	for _, chart := range page.Charts {
+		if slices.ContainsFunc(chart.Items, func(it source.ShelfItem) bool { return it.Type != "track" }) {
+			continue
+		}
+		shelf.Title, shelf.Items = chart.Title, chart.Items
+		break
 	}
 	return shelf, nil
 }

@@ -161,10 +161,10 @@ sign_in_ytm() {
     wait_until "the paste option" 10 main_has "Paste cookies"
     settle 0.5
     clicknamed "Paste cookies"
-    wait_until "Signed in as Headless" 30 main_has "Signed in as Headless"
+    wait_until "Signed in as Headless" 30 main_has "Signed in as Headless, headless@example.com"
     clicknamed Add
     wait_until "the library to be added" 30 has ytm_library
-    wait_until "the dialog to close" 15 is 0 ask mainShown "Signed in as Headless"
+    wait_until "the dialog to close" 15 is 0 ask mainShown "Signed in as Headless, headless@example.com"
 }
 nav_pair() { ask navEntries | cut -d' ' -f1-2; }
 shelf_head() { ask homeShelves | cut -d' ' -f1-3; }

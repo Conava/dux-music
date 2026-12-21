@@ -222,6 +222,15 @@ for item in "album $album" "playlist PLheadlessSunday000001" "artist $aurora"; d
     fact "the $kind is saved: $(state_of save "$kind" "$id")" "$(find "$W/items/$kind" -name '*.opus' | wc -l)" "$(state_of save "$kind" "$id" | cut -d' ' -f2)"
 done
 
+# 5c. the library's own page without an account: the log in card, new releases, trending and moods and genres; no
+# library row, mixes or followed artists' releases
+ui open library "$lib"
+wait_until "the library page" 10 ask_is "library/$lib" route
+settle 2
+fact "the signed out sections" "$(propq LibraryHomePage listed '[s["type"] for s in d[0]]')" "['signIn', 'new-releases', 'trending', 'moods']"
+fact "the page's log in card shows" "$(ask countObjects librarySignInCard)" 1
+shot anon-library-home
+
 # 6. Home: no service shelf draws, the setup card stays and its Log in opens the library's sign-in
 go home
 settle 2
@@ -240,7 +249,7 @@ shot anon-login-from-card
 rm -f "$W/ytm/anonymous"
 wl-copy "$cookie"
 ask press "Paste cookies" 0 >/dev/null
-wait_until "Signed in as Headless" 30 in_settings "Signed in as Headless"
+wait_until "Signed in as Headless" 30 in_settings "Signed in as Headless, headless@example.com"
 ask press Save -1 >/dev/null
 wait_until "the dialog to close" 10 ask_is 0 shown Change
 wait_until "the library to be the account's" 30 not_anonymous

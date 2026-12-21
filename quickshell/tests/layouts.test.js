@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Common/Layouts.js"), "utf8").replace(".pragma library", "");
-const L = new Function(source + "; return { typesFor, migrate, needsMigration, effective, problems, setSurface, setItem, setPageOptions, setKindDefault, resetKind, pageOptions, savedViewOptions, kindDefault, changedPages, parseImport, cleanSurface, resetAll, resetKindDefault, accepts, keepUnchanged, setNowPlaying, migrateLooks, floatingUse, floatingParts, sidePanelView, sideViews, extraTop, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, artColorMode, canAddCustom, sortTemplate, newCustomLine, setOptionsAt, withServiceShelves, withShelf, withServiceShelf, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema };")();
+const L = new Function(source + "; return { typesFor, migrate, needsMigration, effective, problems, setSurface, setItem, setPageOptions, setKindDefault, pageOptions, savedViewOptions, kindDefault, parseImport, cleanSurface, resetAll, resetKindDefault, accepts, keepUnchanged, setNowPlaying, migrateLooks, floatingUse, floatingParts, sidePanelView, sideViews, extraTop, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, artColorMode, canAddCustom, sortTemplate, newCustomLine, setOptionsAt, withServiceShelves, withShelf, withServiceShelf, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema };")();
 
 const types = (list) => list.filter(i => !i.hidden).map(i => i.type);
 const zoneTypes = (eff, id, zone) => types(eff.surfaces[id].zones[zone]);
@@ -817,10 +817,6 @@ for (const [name, run, expected] of protoCases)
     const eff = L.effective(layout);
     assert.strictEqual(L.pageOptions(eff, "playlist", "p1").layout, "compact", "a change keeps following the default");
     assert.strictEqual(L.pageOptions(eff, "playlist", "p2").sort, "position");
-    assert.strictEqual(L.changedPages(eff, "playlist"), 1);
-    layout = L.resetKind(layout, "playlist");
-    assert.strictEqual(L.changedPages(L.effective(layout), "playlist"), 0);
-    assert.strictEqual(L.pageOptions(L.effective(layout), "playlist", "p1").layout, "list");
 }
 
 // Resets: all of it keeps only the saved views; a kind's default keeps the pages' own changes
@@ -1313,6 +1309,13 @@ assert.deepStrictEqual(L.extraTop("junk"), {});
     assert.strictEqual(L.pageOptions(L.effective({}), "artists", "").subscriptions, undefined);
 }
 
+// a followed-artists list's All choice is kept only as a boolean
+{
+    const read = v => L.pageOptions(L.effective({ "lists": { "overrides": { "artists": { "allArtists": v } } } }), "artists", "").allArtists;
+    assert.strictEqual(read(true), true);
+    assert.strictEqual(read("all"), undefined);
+}
+
 // a custom page's own options are checked on load: a bad value is dropped, a good one survives
 {
     const view = (options, icon) => ({ "savedViews": [{ "id": "v1", "name": "V", "type": "tracks", "options": options, "icon": icon }] });
@@ -1501,13 +1504,13 @@ for (const [raw, want] of [
     assert.ok(L.typesFor("home", "shelves").indexOf("serviceShelf") >= 0);
 }
 
-// a library page's sections: all six, the ones the navigation rail has hidden by default; a page's own order and hidden ones kept
+// a library page's sections: all five, the ones the navigation rail has hidden by default; a page's own order and hidden ones kept
 {
     const eff = L.effective({});
-    assert.deepStrictEqual(L.pageOptions(eff, "libraryPage", "lib1").sections.map(s => [s.type, s.hidden]), [["discover", false], ["explore", false], ["moods", false], ["albums", false], ["artists", false], ["tracks", false], ["playlists", true], ["favorites", true]]);
+    assert.deepStrictEqual(L.pageOptions(eff, "libraryPage", "lib1").sections.map(s => [s.type, s.hidden]), [["albums", false], ["artists", false], ["tracks", false], ["playlists", true], ["favorites", true]]);
     const written = L.setPageOptions({}, "libraryPage", "lib1", { "sections": [{ "type": "artists" }, { "type": "albums", "hidden": true }] });
     const mine = L.pageOptions(L.effective(written), "libraryPage", "lib1").sections;
-    assert.deepStrictEqual(mine.map(s => [s.type, s.hidden]), [["artists", false], ["albums", true], ["discover", false], ["explore", false], ["moods", false], ["tracks", false], ["playlists", false], ["favorites", false]]);
+    assert.deepStrictEqual(mine.map(s => [s.type, s.hidden]), [["artists", false], ["albums", true], ["tracks", false], ["playlists", false], ["favorites", false]]);
     assert.deepStrictEqual(types(L.pageOptions(L.effective(written), "libraryPage", "lib2").sections), types(L.pageOptions(eff, "libraryPage", "lib1").sections), "each library has its own");
     const none = L.setPageOptions({}, "libraryPage", "lib1", { "sections": L.pageOptions(eff, "libraryPage", "lib1").sections.map(x => ({ "type": x.type, "hidden": true })) });
     assert.ok(L.pageOptions(L.effective(none), "libraryPage", "lib1").sections.every(x => x.hidden), "a library page with every section removed stays empty");

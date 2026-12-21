@@ -34,10 +34,21 @@ Item {
     // the library the last request was made for, so a repeat of the same one asks nothing
     property string _requested: ""
 
+    // another account's Explore replaces the old one's; -1 until the first ask
+    readonly property int account: OnlineCatalogService.accountRevision(libraryId)
+    property int askedAccount: -1
+    property string askedLibrary: ""
+    onAccountChanged: {
+        if (askedLibrary === libraryId && askedAccount >= 0 && askedAccount !== account)
+            load(true);
+    }
+
     function load(force) {
         if (!force && _requested === libraryId)
             return;
         _requested = libraryId;
+        askedAccount = account;
+        askedLibrary = libraryId;
         category = null;
         overview = null;
         failed = false;

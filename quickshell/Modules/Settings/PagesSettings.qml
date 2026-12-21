@@ -8,9 +8,8 @@ import qs.DCommon.Widgets
 import qs.Widgets
 import "../../Common/Layouts.js" as Layouts
 
-// The navigation's style and entries (shown or hidden, renamed, pinned items), the pages that have no entry, and the
-// buttons and menus of each media type, which open on a page of their own. Edit opens a page in its edit mode in the
-// main window; reset clears its changes.
+// The navigation's style and entries (reordered, removed or added back), and the buttons and menus of each
+// media type, which open on a page of their own.
 Item {
     id: root
 
@@ -21,88 +20,37 @@ Item {
     // the settings search reads the sub-pages from a copy, which loads nothing
     property bool quiet: false
 
-    // a page no library offers has no row; it keeps its place in the navigation
+    // a page no library offers or that is turned off has no row; it keeps its place in the navigation
     readonly property var entries: UiConfig.navigation.filter(listed)
     // Search comes and goes by itself and always stands last, so it has its own row and can't be the one that stays
     readonly property var searchEntries: UiConfig.navigation.filter(e => e.key === searchKey)
-    readonly property int shownCount: entries.filter(e => !e.hidden && UiConfig.entryValid(e)).length
+    readonly property int shownCount: entries.filter(e => UiConfig.entryValid(e)).length
     readonly property string searchKey: "page:search"
-    readonly property var lists: UiConfig.effective.lists
     readonly property var itemTypes: ["track", "album", "artist", "playlist", "genre", "queue"]
-    // the page kinds a navigation entry can't reach: one page per item, search results, the queue
-    readonly property var otherKinds: UiConfig.pageKinds.filter(p => p.multi || p.route === "search" || p.kind === "queue")
-    // the reset the confirm dialog runs
-    property var pendingReset: null
     // on a narrow page the types' rows leave out the hover buttons, so their names keep the width
     readonly property bool narrow: page.width < SettingsMetrics.compactTypeRowWidth
     readonly property var firstAlbum: CatalogService.albums.find(a => CatalogService.enabledLibrary(a.library)) ?? null
     readonly property bool trackWanted: !quiet && (subPage === "track" || subPage === "queue")
 
-    // a navigation entry's row; Search keeps no place of its own, so its row has no handle
+    // a navigation entry's row: handle, icon, title and remove. Search keeps no place of its own, so its row has no handle
     component EntryRow: DInstanceRow {
         id: entryRow
         required property var modelData
         readonly property bool valid: UiConfig.entryValid(modelData)
         readonly property bool isSearch: modelData.key === root.searchKey
-        readonly property bool lastShown: !isSearch && !modelData.hidden && root.shownCount <= 1
-        readonly property var target: valid ? root.pageOf(modelData) : null
+        readonly property bool lastShown: valid && root.shownCount <= 1
         objectName: "entry-" + modelData.target
         surfaceColor: SettingsMetrics.rowColor
         iconName: UiConfig.entryIcon(modelData)
         brand: UiConfig.entryBrand(modelData)
         title: valid ? UiConfig.entryLabel(modelData) : I18n.tr("Removed item", "navigation entry whose target was deleted")
-        subtitle: {
-            if (isSearch)
-                return I18n.tr("Shown without a header field", "why the Search navigation entry can't be hidden");
-            if (lastShown)
-                return I18n.tr("At least one entry must stay visible", "why the last shown navigation entry can't be turned off");
-            const kind = modelData.kind === "page" ? I18n.tr("Page", "navigation entry kind") : UiConfig.shelfSourceLabel(modelData.kind);
-            const name = modelData.label ? I18n.tr("%1, renamed from %2", "navigation entry subtitle: kind, original name").arg(kind).arg(UiConfig.defaultEntryLabel(modelData)) : kind;
-            return target?.changed ? Phrases.join(name, target.summary) : name;
-        }
+        subtitle: isSearch ? I18n.tr("Shown without a header field", "why the Search navigation entry can't be removed") : ""
         movable: !isSearch
-        hidden: modelData.hidden === true && !isSearch
-        dimmed: hidden || !valid
-        hideEnabled: !lastShown && valid && !isSearch
-        // pages always have a place; pinned items can go
-        removable: modelData.kind !== "page" && !lastShown
-        onHiddenToggled: hidden => root.setShown(modelData, !hidden)
+        hideable: false
+        dimmed: !valid
+        // every entry but Home and Search can go: a page is turned off (Add entry brings it back), an added item is dropped
+        removable: !isSearch && !lastShown && !(modelData.kind === "page" && modelData.target === "home")
         onRemoveRequested: root.remove(modelData)
-        actions: [
-            EditSlot {
-                shown: entryRow.target !== null
-                label: I18n.tr("Edit %1", "settings pages: opens a page in edit mode, %1 is its name").arg(entryRow.title)
-                onClicked: root.edit(entryRow.target.route, entryRow.target.itemId)
-            },
-            // kept when there is nothing to reset, so the buttons line up
-            Item {
-                anchors.verticalCenter: parent?.verticalCenter
-                width: entryReset.width
-                height: entryReset.height
-
-                ResetButton {
-                    id: entryReset
-                    visible: entryRow.target?.reset ? true : false
-                    enabled: entryRow.target?.changed ?? false
-                    label: entryRow.title
-                    onReset: root.ask(I18n.tr("Reset %1?", "settings pages: reset confirmation title, %1 is the page").arg(label), entryRow.target.reset)
-                }
-            },
-            Item {
-                anchors.verticalCenter: parent?.verticalCenter
-                width: rename.width
-                height: rename.height
-
-                DActionButton {
-                    id: rename
-                    visible: entryRow.valid
-                    iconName: "edit"
-                    tooltipText: I18n.tr("Rename", "settings pages: renames a navigation entry")
-                    Accessible.name: I18n.tr("Rename %1", "settings pages: renames a navigation entry, %1 is its name").arg(entryRow.title)
-                    onClicked: prompt.ask(I18n.tr("Rename entry", "navigation rename dialog title"), UiConfig.entryLabel(entryRow.modelData), I18n.tr("Save", "dialog confirm button"), name => UiConfig.renameEntry(entryRow.modelData.key, name === UiConfig.defaultEntryLabel(entryRow.modelData) ? "" : name))
-                }
-            }
-        ]
     }
 
     signal closeRequested
@@ -126,10 +74,10 @@ Item {
     }
 
     function listed(entry) {
-        return entry.key !== searchKey && (entry.kind !== "page" || UiConfig.pageAvailable(entry.target));
+        return entry.key !== searchKey && !entry.hidden && (entry.kind !== "page" || UiConfig.pageAvailable(entry.target));
     }
 
-    // the first item of a kind, null without one: the sample on a type's page, and what Edit opens for all of them
+    // the first item of a kind, null without one: the sample on a type's page
     function firstOf(kind) {
         switch (kind) {
         case "track":
@@ -143,8 +91,6 @@ Item {
             return PlayerService.playlists[0] ?? null;
         case "genre":
             return CatalogService.genres.find(g => g.albumCount > 0) ?? null;
-        case "library":
-            return PlayerService.libraries.find(l => l.enabled) ?? null;
         }
         return null;
     }
@@ -161,124 +107,8 @@ Item {
         }) : null;
     }
 
-    // why Edit has nothing to open
-    function missingText(kind) {
-        switch (kind) {
-        case "album":
-            return I18n.tr("No albums", "browse page empty state");
-        case "artist":
-            return I18n.tr("No artists", "browse page empty state");
-        case "playlist":
-            return I18n.tr("No playlists", "browse page empty state");
-        case "genre":
-            return I18n.tr("No genres", "browse page empty state");
-        }
-        return I18n.tr("No libraries", "libraries settings empty state");
-    }
-
-    function editKind(entry) {
-        if (entry.kind === "queue") {
-            openSubView("queue", false);
-            return;
-        }
-        if (!entry.multi) {
-            edit(entry.route, "");
-            return;
-        }
-        edit(entry.kind, firstOf(entry.kind).id);
-    }
-
-    function hasKeys(o) {
-        return Object.keys(o ?? {}).length > 0;
-    }
-
-    // the Favorites page keeps its tabs' options under kinds of their own, a library's page its sections
-    function kindsOf(kind) {
-        switch (kind) {
-        case "favorites":
-            return ["favorites", "favorites-tracks", "favorites-albums", "favorites-artists"];
-        case "library":
-            return ["library", "libraryPage"];
-        }
-        return [kind];
-    }
-
-    // the queue's Edit opens its buttons and menus, so they count with its info lines
-    function kindChanged(kind) {
-        return kindsOf(kind).some(k => hasKeys(lists.defaults[k]) || UiConfig.changedPages(k) > 0) || kind === "queue" && itemEdited(kind);
-    }
-
-    function resetKind(kind) {
-        kindsOf(kind).forEach(k => UiConfig.resetKind(k));
-        if (kind === "queue")
-            UiConfig.resetItem(kind);
-    }
-
     function itemEdited(type) {
         return SettingsData.layout?.items?.[type] !== undefined;
-    }
-
-    // how many items of the kind have options of their own
-    function changedItems(kind) {
-        const kinds = kindsOf(kind);
-        const ids = Object.keys(lists.overrides).filter(key => hasKeys(lists.overrides[key]) && kinds.indexOf(key.split(":")[0]) >= 0).map(key => key.slice(key.indexOf(":") + 1));
-        return new Set(ids).size;
-    }
-
-    function summary(entry) {
-        const o = entry.multi ? UiConfig.kindDefault(entry.kind) : UiConfig.pageOptions(entry.kind, "");
-        const parts = [];
-        if (o.detailLayout === "sideBySide")
-            parts.push(I18n.tr("Side by side", "album page layout option"));
-        if (o.sections)
-            parts.push(o.sections.filter(s => !s.hidden).map(s => UiConfig.sectionLabel(s.type)).join(", "));
-        else
-            parts.push(UiConfig.layoutChoices().find(l => l.value === o.layout)?.text ?? "");
-        if (["history", "album", "search", "queue", "favorites"].indexOf(entry.kind) < 0)
-            parts.push(UiConfig.sortLabel(o.sort, o.lineOptions) + (o.descending ? " ↓" : " ↑"));
-        const pages = entry.multi ? changedItems(entry.kind) : 0;
-        if (pages > 0)
-            parts.push(I18n.tr("%1 changed", "settings pages: how many pages of a kind have their own options, %1 is the count").arg(pages));
-        return parts.filter(p => p !== "").join(" · ");
-    }
-
-    // what Edit and reset act on for a navigation entry: {route, itemId, changed, reset}; null without a page editor
-    function pageOf(entry) {
-        if (entry.kind === "page") {
-            if (entry.target === "home")
-                return {
-                    "route": "home",
-                    "itemId": "",
-                    "changed": SettingsData.layout?.surfaces?.home !== undefined,
-                    "summary": I18n.tr("%1 shelves", "settings pages: the home page's shelf count").arg((UiConfig.surface("home")?.zones.shelves ?? []).length),
-                    "reset": () => UiConfig.resetSurface("home")
-                };
-            const kind = UiConfig.pageKinds.find(p => p.kind === entry.target && !p.multi);
-            if (!kind)
-                return null;
-            return {
-                "route": kind.route,
-                "itemId": "",
-                "changed": kindChanged(kind.kind),
-                "summary": summary(kind),
-                "reset": () => resetKind(kind.kind)
-            };
-        }
-        if (entry.kind === "view")
-            return {
-                "route": "view",
-                "itemId": entry.target,
-                "changed": false,
-                "summary": "",
-                "reset": null
-            };
-        return {
-            "route": entry.kind,
-            "itemId": entry.target,
-            "changed": hasKeys(lists.overrides[entry.kind + ":" + entry.target]),
-            "summary": I18n.tr("Changed", "settings pages: a page or type with changes"),
-            "reset": () => UiConfig.resetPageOptions(entry.kind, entry.target)
-        };
     }
 
     function edit(route, itemId) {
@@ -286,67 +116,13 @@ Item {
         root.closeRequested();
     }
 
-    function ask(title, run) {
-        resetDialog.title = title;
-        pendingReset = run;
-        resetDialog.ask();
-    }
-
-    function setShown(entry, on) {
-        UiConfig.setNavigation(UiConfig.navigation.map(e => e.key === entry.key ? Object.assign({}, e, {
-                "hidden": !on
-            }) : e));
-    }
-
     function remove(entry) {
         const before = UiConfig.navigation;
-        UiConfig.removeEntry(entry.kind, entry.target);
+        if (entry.kind === "page")
+            UiConfig.unpin("page", entry.target);
+        else
+            UiConfig.removeEntry(entry.kind, entry.target);
         Router.offerUndo(I18n.tr("Removed \"%1\" from the navigation", "toast after removing a navigation entry").arg(UiConfig.entryLabel(entry)), () => UiConfig.setNavigation(before));
-    }
-
-    component EditButton: DButton {
-        anchors.verticalCenter: parent?.verticalCenter
-        text: I18n.tr("Edit", "settings pages: opens the page in edit mode in the main window")
-        backgroundColor: Theme.secondaryContainer
-        textColor: Theme.onSecondaryContainer
-    }
-
-    // keeps its width while hidden, so the Edit buttons of all rows line up
-    component EditSlot: Item {
-        id: editSlot
-        property alias shown: editButton.visible
-        property string label: ""
-        signal clicked
-        anchors.verticalCenter: parent?.verticalCenter
-        width: editButton.width
-        height: editButton.height
-
-        EditButton {
-            id: editButton
-            Accessible.name: editSlot.label
-            onClicked: editSlot.clicked()
-        }
-    }
-
-    // Edit and reset of a plain settings row, in the columns of the navigation rows above (DInstanceRow: actions,
-    // eye and remove, spacingXS apart, spacingS from the edge; the rename pencil is the last action)
-    component TrailingColumns: Row {
-        readonly property real endGap: Theme.buttonHeightXS * 3 + Theme.spacingXS * 3 + Theme.spacingS - SettingsMetrics.rowPaddingH
-
-        anchors.verticalCenter: parent?.verticalCenter
-        spacing: Theme.spacingXS
-        rightPadding: I18n.isRtl ? 0 : endGap
-        leftPadding: I18n.isRtl ? endGap : 0
-    }
-
-    component ResetButton: DActionButton {
-        property string label: ""
-        signal reset
-        anchors.verticalCenter: parent?.verticalCenter
-        iconName: "restart_alt"
-        tooltipText: I18n.tr("Reset %1", "settings pages: resets one page or type, %1 is its name").arg(label)
-        Accessible.name: tooltipText
-        onClicked: reset()
     }
 
     // the covers' color at the top of the page, or a plain page
@@ -477,7 +253,7 @@ Item {
 
         SettingsCard {
             title: I18n.tr("Entries", "pages settings section: the navigation entries")
-            description: I18n.tr("Drag to reorder. Use the pencil to rename an entry.", "settings pages intro")
+            description: I18n.tr("Drag to reorder.", "settings pages intro")
 
             DReorderList {
                 id: list
@@ -510,45 +286,6 @@ Item {
             backgroundColor: Theme.secondaryContainer
             textColor: Theme.onSecondaryContainer
             onClicked: addSheet.opened = true
-        }
-
-        SettingsCard {
-            width: parent.width
-            title: I18n.tr("Other pages", "settings pages section: pages without a navigation entry")
-
-            Repeater {
-                model: root.otherKinds
-
-                SettingsRow {
-                    id: pageRow
-                    required property var modelData
-                    readonly property bool edited: root.kindChanged(modelData.kind)
-                    readonly property bool openable: !modelData.multi || root.firstOf(modelData.kind) !== null
-                    width: parent?.width ?? 0
-                    iconName: modelData.icon
-                    title: modelData.label
-                    subtitle: {
-                        if (!openable)
-                            return root.missingText(modelData.kind);
-                        return edited ? root.summary(modelData) : I18n.tr("Default", "settings pages: a page nobody has changed");
-                    }
-
-                    TrailingColumns {
-                        EditSlot {
-                            objectName: "editKind-" + pageRow.modelData.kind
-                            enabled: pageRow.openable
-                            label: I18n.tr("Edit %1", "settings pages: opens a page in edit mode, %1 is its name").arg(pageRow.modelData.label)
-                            onClicked: root.editKind(pageRow.modelData)
-                        }
-
-                        ResetButton {
-                            enabled: pageRow.edited
-                            label: pageRow.modelData.label
-                            onReset: root.ask(I18n.tr("Reset %1?", "settings pages: reset confirmation title, %1 is the page").arg(label), () => root.resetKind(pageRow.modelData.kind))
-                        }
-                    }
-                }
-            }
         }
 
         SettingsCard {
@@ -606,23 +343,6 @@ Item {
             itemType: root.subPage
             sample: root.quiet ? null : root.firstOf(root.subPage)
         }
-    }
-
-    TextPromptDialog {
-        id: prompt
-        host: root
-    }
-
-    ConfirmDialog {
-        id: resetDialog
-        host: root
-        supportingText: I18n.tr("Its options and page changes are reset.", "settings pages: reset confirmation")
-        confirmText: I18n.tr("Reset", "button that restores the defaults")
-        onConfirmed: {
-            root.pendingReset?.();
-            root.pendingReset = null;
-        }
-        onRejected: root.pendingReset = null
     }
 
     ConfirmDialog {

@@ -120,8 +120,8 @@ go home
 settle 4 1000
 cap home
 
-# 2. The pair shown side by side, both at one smaller size: the YouTube Music library page with Discover, Explore and
-# moods, and a playlist tinted by its cover above the docked player
+# 2. The pair shown side by side, both at one smaller size: the YouTube Music library page with its library row, new releases,
+# trending and moods, and a playlist tinted by its cover above the docked player
 hyprctl dispatch 'hl.dsp.window.resize({x=1280,y=900})' >/dev/null
 ui open library "$ytm"
 wait_until "the library page" 10 ask_is "library/$ytm" route
