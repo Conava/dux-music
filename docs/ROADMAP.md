@@ -1,27 +1,13 @@
 # Roadmap
 
-Where Dux Music is heading. The order can change, and nothing here has a date. What the app does today is in the [feature list](FEATURES.md).
+The goals for Dux Music. If one of them appeals to you, you are welcome to build it and open a pull request. [CONTRIBUTING.md](../CONTRIBUTING.md) explains how to start. What the app does today is in the [feature list](FEATURES.md).
 
-## Next
-
-- **Karaoke view:** full-screen synced lyrics, with two singers on their own sides in their own colors.
-- **Fewer, clearer player options:** a simpler settings page for the small player.
-- **Flathub:** the Flatpak that builds from this repository today, published for one-click installs.
-
-## Later
-
-- **More sources:** internet radio, podcasts and Plex.
-- **Sound page:** saved equalizer presets, headphone correction from AutoEQ, an equalizer per output and a smarter crossfade.
-- **Smart playlists:** playlists that fill themselves by rules.
-- **Library:** a folder browser, and one page for an album that is in several libraries.
-- **Customization:** style presets to save and share, a visualizer and a full shortcut map.
-- **Desktop:** a mini player and track notifications.
-- **Waveform seekbar:** a seekbar shaped by the track.
-
-## Ideas
-
-Not decided yet.
-
-- **Remote control:** the player from a phone or browser on the same network.
-- **Playlist import:** playlists from other streaming services, matched against the libraries.
-- **Lyrics:** translation, romanization and an editor for text and timing.
+- **Simple settings.** Good, opinionated defaults shaped by community feedback, and customization only where it matters.
+- **Better lyrics.** A karaoke view, more accurate timing, translations and an editor.
+- **More sources.** Internet radio, podcasts and more media servers.
+- **Better sound.** Equalizer presets, headphone correction and settings per output device.
+- **A smarter library.** Smart playlists, folder browsing and albums that span several libraries.
+- **Playlist import.** Bring playlists along from other streaming services.
+- **Remote control.** Control the player from a phone or browser.
+- **At home on the desktop.** A mini player and notifications.
+- **Easy to install.** Available on Flathub.
