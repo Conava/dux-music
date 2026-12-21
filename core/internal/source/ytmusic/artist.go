@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source/ytmusic/aifilter"
 	"github.com/Conava/dux-music/core/internal/source/ytmusic/innertube"
 )
 
@@ -47,6 +48,11 @@ func releaseType(k innertube.ItemKind) string {
 // CatalogArtist reads an artist page: its top songs, the album sections
 // (More says the whole discography is longer) and related artists.
 func (d *discovery) CatalogArtist(ctx context.Context, id string) (source.ArtistPage, error) {
+	page, err := d.catalogArtist(ctx, id)
+	return d.hide.artistPage(ctx, page), err
+}
+
+func (d *discovery) catalogArtist(ctx context.Context, id string) (source.ArtistPage, error) {
 	if !catalogID(id) {
 		return source.ArtistPage{}, errors.New("invalid artist id")
 	}
@@ -155,6 +161,14 @@ func (d *discovery) parseArtist(id string, n innertube.Node) (source.ArtistPage,
 // section is the id CatalogArtist gave it. A failed continuation page fails
 // the call, so a cut-short list never passes for the whole section.
 func (d *discovery) CatalogArtistAlbums(ctx context.Context, artistID, section string) ([]source.Album, error) {
+	albums, err := d.catalogArtistAlbums(ctx, artistID, section)
+	if !d.hide.onFor(ctx, artistID) {
+		return albums, err
+	}
+	return d.hide.albums(albums), err
+}
+
+func (d *discovery) catalogArtistAlbums(ctx context.Context, artistID, section string) ([]source.Album, error) {
 	if !catalogID(artistID) || !browseParamsPattern.MatchString(section) {
 		return nil, errors.New("invalid artist section")
 	}
@@ -235,6 +249,14 @@ func isBy(a source.Album, artistID string) bool {
 // CatalogArtistReleases lists every album, single and EP of an artist,
 // newest first or popular.
 func (d *discovery) CatalogArtistReleases(ctx context.Context, artistID, sort string) ([]source.Album, error) {
+	albums, err := d.catalogArtistReleases(ctx, artistID, sort)
+	if !d.hide.onFor(ctx, artistID) {
+		return albums, err
+	}
+	return d.hide.albums(albums), err
+}
+
+func (d *discovery) catalogArtistReleases(ctx context.Context, artistID, sort string) ([]source.Album, error) {
 	if !catalogID(artistID) {
 		return nil, errors.New("invalid artist id")
 	}
@@ -251,7 +273,7 @@ func (d *discovery) CatalogArtistReleases(ctx context.Context, artistID, sort st
 // fails the call, so a partial discography never passes for the whole one.
 func (d *discovery) releases(ctx context.Context, artistID string) ([]source.Album, error) {
 	return cachedLoad(d, "releases|"+artistID, func() ([]source.Album, error) {
-		page, err := d.CatalogArtist(ctx, artistID)
+		page, err := d.catalogArtist(ctx, artistID)
 		if err != nil {
 			return nil, err
 		}
@@ -260,7 +282,7 @@ func (d *discovery) releases(ctx context.Context, artistID string) ([]source.Alb
 		for _, sec := range page.Sections {
 			albums := sec.Albums
 			if sec.More {
-				if albums, err = d.CatalogArtistAlbums(ctx, artistID, sec.ID); err != nil {
+				if albums, err = d.catalogArtistAlbums(ctx, artistID, sec.ID); err != nil {
 					return nil, err
 				}
 			}
@@ -333,6 +355,12 @@ func (d *discovery) CatalogArtistSongs(ctx context.Context, artistID, sort strin
 	}
 	end := offset + min(limit, len(songs)-offset)
 	page := slices.Clone(songs[offset:end])
+	// Pages are cut from the whole list and filtered after, so a verdict
+	// that comes between two pages never moves the offsets.
+	if d.hide.onFor(ctx, artistID) {
+		d.hide.verify(ctx, page, aifilter.Display)
+		page = d.hide.tracks(page)
+	}
 	d.keep(page)
 	if end == len(songs) {
 		return page, -1, nil
@@ -435,7 +463,7 @@ func (d *discovery) ArtistSongsLimited(artistID string) bool {
 // maxArtistSongs songs in songPages requests. A failed continuation fails
 // the read, so a cut-short list never passes for the whole one.
 func (d *discovery) readArtistSongs(ctx context.Context, artistID string) ([]source.Track, error) {
-	artist, err := d.CatalogArtist(ctx, artistID)
+	artist, err := d.catalogArtist(ctx, artistID)
 	if err != nil {
 		return nil, err
 	}

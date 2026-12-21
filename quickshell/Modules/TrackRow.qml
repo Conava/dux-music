@@ -377,7 +377,7 @@ DListItem {
 
             StyledText {
                 id: titleText
-                width: parent.width
+                width: parent.width - aiBadge.room
                 text: root.compact && root.subtitle !== "" ? Phrases.join(root.track?.title ?? "", root.subtitle) : root.track?.title ?? ""
                 font.pixelSize: Theme.fontSizeMedium
                 font.weight: Theme.fontWeightMedium
@@ -385,6 +385,17 @@ DListItem {
                 elide: Text.ElideRight
                 wrapMode: Text.NoWrap
                 horizontalAlignment: Text.AlignLeft
+
+                AIBadge {
+                    id: aiBadge
+                    after: titleText
+                    x: trail
+                    anchors.verticalCenter: parent.verticalCenter
+                    libraryId: root.track?.library ?? ""
+                    itemId: root.track?.id ?? ""
+                    artistId: root.track?.artistId ?? ""
+                    albumId: root.track?.albumId ?? ""
+                }
             }
 
             Row {

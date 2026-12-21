@@ -299,6 +299,7 @@ assert.deepStrictEqual(C.contextOf({ "kind": "adhoc", "name": "Picked" }), { "ty
     assert.strictEqual(shelves[0].items[0].album.id, "yt:a");
     assert.strictEqual(shelves[0].library, "yt");
     assert.deepStrictEqual([shelves[0].cursor, C.liveShelves([{ "id": "d", "cursor": "next", "items": [] }], "yt")[0].cursor], ["", "next"], "a shelf that has more pages keeps its cursor");
+    assert.deepStrictEqual([C.liveShelves([{ "id": "d", "unchecked": true, "items": [] }], "yt")[0].unchecked, shelves[0].unchecked], [true, false], "a shelf that left with unchecked tracks says so");
 }
 
 // a track's play count and an album's release type survive the live converters; absent ones read as 0 and ""

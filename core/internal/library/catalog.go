@@ -402,6 +402,7 @@ func (m *Manager) StartCatalogs(ctx context.Context, hooks CatalogHooks) {
 		m.pending.Store(&hooks.Pending)
 	}
 	m.catalog.Store(run)
+	m.upOnce.Do(func() { close(m.catalogUp) })
 	m.spawn(func() {
 		defer close(run.known)
 		if hooks.WatchMetered != nil {
@@ -729,7 +730,7 @@ func (m *Manager) indexFavorite(ctx context.Context, lib, kind, id string) {
 		ctx, cancel = context.WithTimeout(ctx, source.CallTimeout)
 		defer cancel()
 		var page source.ArtistPage
-		if page, err = c.CatalogArtist(ctx, id); err == nil {
+		if page, err = c.CatalogArtist(source.WithWhole(ctx), id); err == nil {
 			page.Artist.Favorite = true
 			err = m.store.AddServerArtist(ctx, lib, page.Artist)
 		}

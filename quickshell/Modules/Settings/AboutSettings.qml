@@ -148,6 +148,12 @@ SettingsPage {
         }
 
         SettingsLinkRow {
+            title: "AiSList"
+            subtitle: I18n.tr("Blocklist of AI-generated music (CC BY-NC 4.0)", "about page credit")
+            url: "https://github.com/Override92/AiSList"
+        }
+
+        SettingsLinkRow {
             title: "MusicBrainz"
             subtitle: I18n.tr("Artist identification", "about page credit")
             url: "https://musicbrainz.org"

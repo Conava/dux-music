@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source/ytmusic/aifilter"
 	"github.com/Conava/dux-music/core/internal/source/ytmusic/innertube"
 )
 
@@ -30,32 +33,39 @@ func (d *discovery) CatalogSearch(ctx context.Context, query string, limit int) 
 		limit = defaultSearchLimit
 	}
 	limit = min(limit, maxSearchLimit)
+	d.hide.open()
 	n, err := d.c.Search(ctx, query, "")
 	if err != nil {
 		return source.CatalogResult{}, err
 	}
 	res := source.CatalogResult{Artists: []source.Artist{}, Albums: []source.Album{}, Tracks: []source.Track{}, Playlists: []source.Playlist{}}
+	// What the answer holds, before the filter: the labels of the tracks decide
+	// about the albums and artists too, so everything is read first and cut to
+	// the limit afterwards. Tracks past the limit still serve as evidence.
+	var tracks []source.Track
+	var albums []source.Album
+	var artists []source.Artist
 	seen := map[string]bool{}
 	add := func(it innertube.Item) {
 		switch it.Kind {
 		case innertube.ItemTrack:
 			t := d.track(it.Track)
-			if !d.validTrack(t, it.Track.Greyed) || seen["t"+t.ID] || len(res.Tracks) >= limit {
+			if !d.validTrack(t, it.Track.Greyed) || seen["t"+t.ID] || len(tracks) >= maxSearchCandidates {
 				return
 			}
 			seen["t"+t.ID] = true
-			res.Tracks = append(res.Tracks, t)
+			tracks = append(tracks, t)
 		case innertube.ItemAlbum, innertube.ItemSingle:
 			a := d.album(it.Album)
-			if catalogID(a.ID) && a.Name != "" && !seen["a"+a.ID] && len(res.Albums) < limit {
+			if catalogID(a.ID) && a.Name != "" && !seen["a"+a.ID] {
 				seen["a"+a.ID] = true
-				res.Albums = append(res.Albums, a)
+				albums = append(albums, a)
 			}
 		case innertube.ItemArtist:
 			a := d.artist(it.Artist)
-			if catalogID(a.ID) && a.Name != "" && !seen["r"+a.ID] && len(res.Artists) < limit {
+			if catalogID(a.ID) && a.Name != "" && !seen["r"+a.ID] {
 				seen["r"+a.ID] = true
-				res.Artists = append(res.Artists, a)
+				artists = append(artists, a)
 			}
 		case innertube.ItemPlaylist:
 			p := d.playlist(it.Playlist)
@@ -87,9 +97,34 @@ func (d *discovery) CatalogSearch(ctx context.Context, query string, limit int) 
 			add(it)
 		}
 	}
-	d.fillDurations(ctx, res.Tracks)
+	if !d.hide.active() {
+		tracks, albums, artists = cut(tracks, limit), cut(albums, limit), cut(artists, limit)
+	}
+	// The labels are asked while the durations are.
+	var checked sync.WaitGroup
+	checked.Add(1)
+	asked := slices.Clone(tracks)
+	go func() {
+		defer checked.Done()
+		d.hide.verify(ctx, asked, aifilter.Search)
+	}()
+	d.fillDurations(ctx, tracks)
+	checked.Wait()
+	res.Tracks = cut(d.hide.tracks(tracks), limit)
+	res.Albums = cut(d.hide.albums(albums), limit)
+	res.Artists = cut(d.hide.artists(artists), limit)
 	d.keep(res.Tracks)
 	return res, nil
+}
+
+// maxSearchCandidates bounds the songs of one search answer that are read.
+const maxSearchCandidates = 100
+
+func cut[T any](in []T, n int) []T {
+	if in == nil {
+		return []T{}
+	}
+	return in[:min(n, len(in))]
 }
 
 // fillDurations gives the tracks a search listed without a length theirs, from
@@ -196,10 +231,10 @@ func validCursor(s string) bool {
 	return len(s) > 0 && len(s) <= 4096 && searchCursorChars.MatchString(s)
 }
 
-// CatalogSearchPage lists one page of a single kind. The cursor is YouTube's
+// catalogPage reads one page of a single kind. The cursor is YouTube's
 // continuation token; it is checked on the way in and out, and a page that
 // repeats the one asked for ends the list.
-func (d *discovery) CatalogSearchPage(ctx context.Context, query, kind, cursor string) (source.CatalogPage, error) {
+func (d *discovery) catalogPage(ctx context.Context, query, kind, cursor string, prio aifilter.Priority) (source.CatalogPage, error) {
 	query = source.Clean(query)
 	if query == "" {
 		return source.CatalogPage{}, errors.New("empty search")
@@ -226,7 +261,6 @@ func (d *discovery) CatalogSearchPage(ctx context.Context, query, kind, cursor s
 	sh := shelf()
 	page := source.CatalogPage{}
 	seen := map[string]bool{}
-	var tracks []source.Track
 	for _, r := range sh.Get("contents").Arr() {
 		it, ok := searchRow(r.Get("musicResponsiveListItemRenderer"))
 		if !ok {
@@ -235,20 +269,19 @@ func (d *discovery) CatalogSearchPage(ctx context.Context, query, kind, cursor s
 		switch {
 		case kind == source.CatalogTracks && it.Kind == innertube.ItemTrack:
 			t := d.track(it.Track)
-			if d.validTrack(t, it.Track.Greyed) && !seen[t.ID] {
+			if d.validTrack(t, it.Track.Greyed) && !seen[t.ID] && !d.hidesTrack(t) {
 				seen[t.ID] = true
 				page.Tracks = append(page.Tracks, t)
-				tracks = append(tracks, t)
 			}
 		case kind == source.CatalogAlbums && (it.Kind == innertube.ItemAlbum || it.Kind == innertube.ItemSingle):
 			a := d.album(it.Album)
-			if catalogID(a.ID) && a.Name != "" && !seen[a.ID] {
+			if catalogID(a.ID) && a.Name != "" && !seen[a.ID] && !d.hidesAlbum(a) {
 				seen[a.ID] = true
 				page.Albums = append(page.Albums, a)
 			}
 		case kind == source.CatalogArtists && it.Kind == innertube.ItemArtist:
 			a := d.artist(it.Artist)
-			if catalogID(a.ID) && a.Name != "" && !seen[a.ID] {
+			if catalogID(a.ID) && a.Name != "" && !seen[a.ID] && !d.hidesArtist(a) {
 				seen[a.ID] = true
 				page.Artists = append(page.Artists, a)
 			}
@@ -260,7 +293,9 @@ func (d *discovery) CatalogSearchPage(ctx context.Context, query, kind, cursor s
 			}
 		}
 	}
-	d.keep(tracks)
+	d.hide.verify(ctx, page.Tracks, prio)
+	page.Tracks = d.hide.tracks(page.Tracks)
+	d.keep(page.Tracks)
 	next := sh.Get("continuations").Arr()
 	if len(next) > 0 {
 		token := next[0].Get("nextContinuationData", "continuation").Str()

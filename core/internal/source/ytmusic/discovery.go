@@ -62,6 +62,10 @@ type discovery struct {
 	prefetched map[string]discoveryCached
 	// songReads are the artist songs lists being read, by artist id.
 	songReads map[string]*songsRead
+	// hide takes AI-generated music out of what the service suggests.
+	hide *hider
+	// ahead is the next page of a track search, read in advance.
+	ahead pageAhead
 }
 
 type discoveryCached struct {
@@ -277,6 +281,12 @@ func (d *discovery) fresh(key string) (any, bool) {
 // Radio returns the radio of a track, the seed first, up to n tracks
 // (default 50, at most source.MaxRadioTracks).
 func (d *discovery) Radio(ctx context.Context, seedID string, n int) ([]source.Track, error) {
+	return d.radio(ctx, seedID, n, d.hide.radioPage(ctx, seedID))
+}
+
+// radio reads the radio's pages until it has n tracks that keep passes: a
+// page that loses tracks to the filter is followed by the next.
+func (d *discovery) radio(ctx context.Context, seedID string, n int, keep func([]source.Track) []source.Track) ([]source.Track, error) {
 	if !catalogID(seedID) {
 		return nil, errors.New("invalid track id")
 	}
@@ -295,6 +305,7 @@ func (d *discovery) Radio(ctx context.Context, seedID string, n int) ([]source.T
 		if !panel.Has() {
 			panel = page.First("playlistPanelContinuation")
 		}
+		var got []source.Track
 		for _, el := range panel.Get("contents").Arr() {
 			lt, ok := innertube.TrackFromPlaylistPanel(el)
 			if !ok || isPodcastRow(el) {
@@ -302,9 +313,13 @@ func (d *discovery) Radio(ctx context.Context, seedID string, n int) ([]source.T
 			}
 			if t := d.track(lt); d.validTrack(t, lt.Greyed) && !seen[t.ID] {
 				seen[t.ID] = true
-				out = append(out, t)
+				got = append(got, t)
 			}
 		}
+		if keep != nil {
+			got = keep(got)
+		}
+		out = append(out, got...)
 		token := panel.First("nextRadioContinuationData").Get("continuation").Str()
 		if len(out) >= n || token == "" || i >= radioPages {
 			break
@@ -335,7 +350,9 @@ func (d *discovery) SimilarTracks(ctx context.Context, seed source.Track, n int)
 		return nil, nil
 	}
 	n = min(n, source.MaxSimilarTracks)
-	tracks, err := d.Radio(ctx, seed.ID, n+1)
+	// Only what is known is left out here: the caller picks a few of these
+	// and checks just those (LeaveOutAI).
+	tracks, err := d.radio(ctx, seed.ID, n+1, d.hide.cheapPage(ctx, seed.ID))
 	if err != nil {
 		return nil, err
 	}

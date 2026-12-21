@@ -824,6 +824,17 @@ Singleton {
         });
     }
 
+    // Switches Hide AI-generated music for libraries; a refusal says so.
+    function setHideAI(libraryIds, value) {
+        for (const id of libraryIds)
+            setLibraryOptions(id, {
+                "hideAI": value
+            }, reply => {
+                if (reply.error)
+                    DaemonBridge.notice(I18n.tr("Couldn't change the library", "toast when turning a library on or off fails"));
+            });
+    }
+
     function retryLibrary(id) {
         DaemonBridge.request("libraries.retry", {
             "library": id

@@ -345,7 +345,42 @@ func pickSimilar(ctx context.Context, libs *library.Manager, lists *playlistInde
 		ServerTimeout: similarServerTimeout,
 		Recent:        recentPlays(ctx),
 	}
-	return similar.Pick(ctx, in, continueTracks)
+	picks := similar.Pick(ctx, in, continueTracks)
+	store := libs.Store()
+	return leaveOutAI(ctx, picks, func(lib string) source.Source {
+		src, _ := libs.Get(lib)
+		return src
+	}, func(t source.Track) bool {
+		_, err := store.Track(ctx, t.Library, t.ID)
+		return err == nil
+	})
+}
+
+// leaveOutAI checks the picks of a continue against each service that labels
+// AI-generated music and drops what it hides. Only the picks are asked about,
+// not the hundred candidates they came from, and saved music is never hidden.
+func leaveOutAI(ctx context.Context, picks []source.Track, get func(lib string) source.Source, saved func(source.Track) bool) []source.Track {
+	byLib := map[string][]source.Track{}
+	for _, t := range picks {
+		if !saved(t) {
+			byLib[t.Library] = append(byLib[t.Library], t)
+		}
+	}
+	hidden := map[source.Ref]bool{}
+	for lib, ts := range byLib {
+		f, ok := get(lib).(source.AIFilter)
+		if !ok {
+			continue
+		}
+		kept := map[source.Ref]bool{}
+		for _, t := range f.LeaveOutAI(ctx, ts) {
+			kept[t.Ref()] = true
+		}
+		for _, t := range ts {
+			hidden[t.Ref()] = !kept[t.Ref()]
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(picks), func(t source.Track) bool { return hidden[t.Ref()] })
 }
 
 func serverSimilar(libs *library.Manager) similar.Server {

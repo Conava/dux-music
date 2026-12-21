@@ -11,7 +11,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -315,6 +317,11 @@ type onlineSource struct {
 	shelf   source.Shelf
 	// prio is the priority the last album or recommendations call ran at.
 	prio source.Priority
+	// seeAll records whether the last shelf read came from a "See all" page.
+	seeAll atomic.Bool
+	// checks counts CheckMarkedAI calls; checked says a late verdict came in.
+	checks  atomic.Int32
+	checked atomic.Bool
 }
 
 func (s *onlineSource) CatalogSearch(_ context.Context, q string, limit int) (source.CatalogResult, error) {
@@ -396,7 +403,8 @@ func (s *onlineSource) CatalogArtistSongs(_ context.Context, id, sort string, of
 
 // HomeShelf answers a mix shelf with an artist and nothing for the others.
 // The shared shelf is what the real source caches.
-func (s *onlineSource) HomeShelf(_ context.Context, id string) (source.Shelf, error) {
+func (s *onlineSource) HomeShelf(ctx context.Context, id string) (source.Shelf, error) {
+	s.seeAll.Store(source.IsSeeAll(ctx))
 	if id != source.ShelfMixes {
 		return source.Shelf{ID: id}, s.fail
 	}
@@ -627,6 +635,14 @@ func TestCatalogHomeShelf(t *testing.T) {
 	}
 }
 
+func TestCatalogHomeShelfTellsTheSourceWhenItIsASeeAllPage(t *testing.T) {
+	rig := newCatalogRig(t)
+	call(t, rig.r, "catalog.homeShelf", map[string]any{"library": "a", "id": source.ShelfMixes})
+	assert.False(t, rig.a.seeAll.Load())
+	call(t, rig.r, "catalog.homeShelf", map[string]any{"library": "a", "id": source.ShelfMixes, "all": true})
+	assert.True(t, rig.a.seeAll.Load())
+}
+
 func TestCatalogHomeShelfPagesByCursor(t *testing.T) {
 	rig := newCatalogRig(t)
 	got := call(t, rig.r, "catalog.homeShelf", map[string]any{"library": "a", "id": source.ShelfDiscover, "cursor": "p1"})
@@ -834,6 +850,7 @@ func TestRequestPriorityByMethod(t *testing.T) {
 		{"catalog.homeShelf", map[string]any{"page": true}, source.PriorityForeground},
 		{"catalog.homeShelf", map[string]any{"page": true, "prefetch": true}, source.PriorityPrefetch},
 		{"catalog.recommendations", nil, source.PriorityBackground},
+		{"catalog.aiMarks", nil, source.PriorityBackground},
 		{"playlists.list", nil, source.PriorityBackground},
 		{"playlists.update", nil, source.PriorityForeground},
 		{"playlists.update", map[string]any{"prefetch": true}, source.PriorityForeground},
@@ -841,4 +858,59 @@ func TestRequestPriorityByMethod(t *testing.T) {
 	} {
 		assert.Equal(t, tc.want, r.priority(Request{Method: tc.method, Params: tc.params}), tc.method, tc.params)
 	}
+}
+
+// MarkedAI says "ai-" tracks are AI at once and "late-" ones unknown until
+// CheckMarkedAI has run for them.
+func (s *onlineSource) MarkedAI(_ context.Context, q source.AIQuery) source.AIVerdicts {
+	var out source.AIVerdicts
+	for _, t := range q.Tracks {
+		switch {
+		case strings.HasPrefix(t.ID, "ai-") || s.checked.Load() && strings.HasPrefix(t.ID, "late-"):
+			out.Tracks = append(out.Tracks, t.ID)
+		case strings.HasPrefix(t.ID, "late-"):
+			out.Unknown = append(out.Unknown, t.ID)
+		}
+	}
+	return out
+}
+
+func (s *onlineSource) CheckMarkedAI(ctx context.Context, q source.AIQuery) source.AIVerdicts {
+	s.checks.Add(1)
+	s.checked.Store(true)
+	return s.MarkedAI(ctx, q)
+}
+
+func TestAIMarksAnswerAtOnceAndTheLateOnesComeAsAnEvent(t *testing.T) {
+	rig := newCatalogRig(t)
+	events := make(chan map[string]any, 4)
+	rig.deps.Bus.On(t.Context(), func(_ string, data any) { events <- data.(map[string]any) }, TopicCatalogAI)
+
+	got := call(t, rig.r, "catalog.aiMarks", map[string]any{"library": "a", "tracks": []any{
+		map[string]any{"id": "ai-1", "artist": "UCx"}, map[string]any{"id": "late-1"}, map[string]any{"id": "clean-1"}}})
+	require.Empty(t, got.Error)
+	assert.JSONEq(t, `{"tracks":["ai-1"],"artists":[],"pending":true}`, string(got.Result))
+
+	select {
+	case ev := <-events:
+		assert.Equal(t, "a", ev["library"])
+		assert.ElementsMatch(t, []string{"ai-1", "late-1"}, ev["tracks"])
+	case <-time.After(3 * time.Second):
+		require.FailNow(t, "no event for the late verdict")
+	}
+
+	got = call(t, rig.r, "catalog.aiMarks", map[string]any{"library": "a", "tracks": []any{map[string]any{"id": "ai-2"}}})
+	assert.JSONEq(t, `{"tracks":["ai-2"],"artists":[],"pending":false}`, string(got.Result))
+	select {
+	case ev := <-events:
+		require.FailNow(t, "an answer with nothing unknown sends no event", "%v", ev)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func TestAIMarksRefuseWhatIsNotAMarkerOrBadParams(t *testing.T) {
+	rig := newCatalogRig(t)
+	assert.NotEmpty(t, call(t, rig.r, "catalog.aiMarks", map[string]any{"library": "c", "tracks": []any{}}).Error)
+	assert.NotEmpty(t, call(t, rig.r, "catalog.aiMarks", map[string]any{"library": "a", "tracks": "x"}).Error)
+	assert.NotEmpty(t, call(t, rig.r, "catalog.aiMarks", map[string]any{"tracks": []any{}}).Error)
 }

@@ -138,6 +138,7 @@ var entries = [
     {"page": "about", "title": ["TagLib", ""], "section": ["Credits", "about page section: the projects the player is made from"], "text": [["Tag reading and writing (LGPL-2.1)", "about page credit"]]},
     {"page": "about", "title": ["Online services", "about page section"], "keywords": "privacy network"},
     {"page": "about", "title": ["Lyrics", "song lyrics: page, toggle, settings tab"], "section": ["Online services", "about page section"], "text": [["Off", "option that turns something off"]]},
+    {"page": "about", "title": ["AiSList", ""], "section": ["Online services", "about page section"], "text": [["Blocklist of AI-generated music (CC BY-NC 4.0)", "about page credit"]]},
     {"page": "about", "title": ["MusicBrainz", ""], "section": ["Online services", "about page section"], "text": [["Artist identification", "about page credit"]]},
     {"page": "about", "title": ["Wikidata / Wikipedia", ""], "section": ["Online services", "about page section"], "text": [["Artist biographies (CC BY-SA)", "about page credit"]]},
     {"page": "about", "title": ["fanart.tv / Last.fm", ""], "section": ["Online services", "about page section"], "text": [["Artist images (requires an API key)", "about page credit"]]},

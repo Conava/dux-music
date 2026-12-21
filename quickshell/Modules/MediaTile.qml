@@ -148,6 +148,17 @@ StyledButton {
             radius: Theme.cornerRadiusL
         }
 
+        AIBadge {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.margins: PlayerMetrics.tileInset
+            kind: root.kind === "artist" ? "artist" : "track"
+            libraryId: root.item?.library ?? ""
+            itemId: root.kind === "track" || root.kind === "artist" ? root.item?.id ?? "" : ""
+            artistId: root.item?.artistId ?? ""
+            albumId: root.item?.albumId ?? ""
+        }
+
         Loader {
             anchors.left: root.kind === "artist" ? undefined : parent.left
             anchors.horizontalCenter: root.kind === "artist" ? parent.horizontalCenter : undefined

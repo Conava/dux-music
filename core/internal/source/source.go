@@ -751,6 +751,75 @@ type HomeShelfPager interface {
 // that lets a sync write the server's favorites into the library.
 const ConfigSyncFavorites = "syncFavorites"
 
+// ConfigHideAI is the library config key (bool, true when absent) that hides
+// AI-generated music from what the service suggests or finds.
+const ConfigHideAI = "hideAI"
+
+// AIFilter is a source whose service labels AI-generated music, or that
+// knows where it comes from. While hiding is on, what the service suggests or
+// finds leaves out the artists and tracks it knows, each checked before it is
+// returned; saved items, likes, playlists and pages opened directly stay whole.
+type AIFilter interface {
+	// SetHideAI turns hiding on or off. It takes effect with the next answer
+	// and never blocks.
+	SetHideAI(on bool)
+	// LeaveOutAI checks tracks that are about to be shown or queued and
+	// returns those it doesn't hide, waiting a moment at most.
+	LeaveOutAI(ctx context.Context, tracks []Track) []Track
+}
+
+// AIMarker is an AIFilter that also says what it knows about the items a
+// client shows while hiding is off, so the client can mark them. Neither call
+// is part of an answer: nothing a user waits for runs through them.
+type AIMarker interface {
+	// MarkedAI answers from what is known, at once and without a request.
+	// Unknown lists the track ids nobody has checked yet.
+	MarkedAI(ctx context.Context, q AIQuery) AIVerdicts
+	// CheckMarkedAI asks about the unknown tracks behind everything else,
+	// waits for the answers (ctx bounds it) and returns what MarkedAI then says.
+	CheckMarkedAI(ctx context.Context, q AIQuery) AIVerdicts
+}
+
+// AIQuery names tracks (with the artist and album they belong to) and artists
+// a client shows.
+type AIQuery struct {
+	Tracks  []AITrack
+	Artists []string
+}
+
+// AITrack is a track of an AIQuery.
+type AITrack struct{ ID, ArtistID, AlbumID string }
+
+// AIVerdicts are the ids of an AIQuery known as AI-generated, and the tracks
+// still unchecked. All are empty while hiding is on: the items are left out
+// of the answers then.
+type AIVerdicts struct {
+	Tracks, Artists, Unknown []string
+}
+
+type wholeKey struct{}
+
+// WithWhole marks reads that must see everything the service lists: rules,
+// downloads, saves and indexing, which act on an artist's songs whatever the
+// option hides from the screen.
+func WithWhole(ctx context.Context) context.Context {
+	return context.WithValue(ctx, wholeKey{}, true)
+}
+
+// IsWhole says whether ctx comes from WithWhole.
+func IsWhole(ctx context.Context) bool { return ctx.Value(wholeKey{}) != nil }
+
+type seeAllKey struct{}
+
+// WithSeeAll marks a Home shelf read that opens the shelf as a list of its
+// own, "See all": a source that filters checks every track before answering.
+func WithSeeAll(ctx context.Context) context.Context {
+	return context.WithValue(ctx, seeAllKey{}, true)
+}
+
+// IsSeeAll says whether ctx comes from WithSeeAll.
+func IsSeeAll(ctx context.Context) bool { return ctx.Value(seeAllKey{}) != nil }
+
 // ConfigAnonymous is the library config key (bool, false when absent) of a
 // session-based library used without an account: it makes no request with a
 // session, has no sync, and keeps its favorites in the app.
@@ -807,6 +876,9 @@ type Shelf struct {
 	Title  string      `json:"title"`
 	Items  []ShelfItem `json:"items"`
 	Cursor string      `json:"cursor,omitempty"`
+	// Unchecked says tracks were left in unchecked for AI labels; a client
+	// doesn't keep such an answer to show again.
+	Unchecked bool `json:"unchecked,omitempty"`
 }
 
 // ShelfItem holds one of its pointers, named by Type
@@ -1015,6 +1087,9 @@ type Env struct {
 	Meter *loudness.Meter
 	// Version is the app version, for servers that want to know the client.
 	Version string
+	// Metered says whether the connection is metered; background downloads
+	// wait then. Nil means never.
+	Metered func() bool
 }
 
 type Factory func(lib Library, env Env) (Source, error)

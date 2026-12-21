@@ -19,28 +19,32 @@ Column {
     property bool entryOn: true
     property var shelvesOn: UiConfig.serviceShelfIds.slice()
     property bool searchOn: true
+    property bool hideAIOn: true
 
     // the library is in the list, so its capabilities are known
     readonly property bool ready: CatalogService.library(libraryId) !== null
     readonly property bool exploreOffered: CatalogService.hasCapability(libraryId, "explore")
     readonly property bool shelvesOffered: CatalogService.hasCapability(libraryId, "homeShelves")
     readonly property bool searchOffered: CatalogService.hasCapability(libraryId, "onlineCatalog")
-    readonly property bool anyOffered: exploreOffered || shelvesOffered || searchOffered
+    readonly property bool hideAIOffered: CatalogService.library(libraryId)?.hideAI !== undefined
+    readonly property bool anyOffered: exploreOffered || shelvesOffered || searchOffered || hideAIOffered
     readonly property var choices: ({
             "library": libraryId,
             "entry": exploreOffered ? entryOn : null,
             "shelves": shelvesOffered ? UiConfig.serviceShelfIds.filter(id => shelvesOn.indexOf(id) >= 0) : null,
-            "search": searchOffered ? searchOn : null
+            "search": searchOffered ? searchOn : null,
+            "hideAI": hideAIOffered ? hideAIOn : null
         })
 
     function reset() {
         entryOn = true;
         shelvesOn = UiConfig.serviceShelfIds.slice();
         searchOn = true;
+        hideAIOn = true;
     }
 
     function focusFirst() {
-        const first = exploreOffered ? entryRow : shelvesOffered ? shelfRows.itemAt(0) : searchRow;
+        const first = exploreOffered ? entryRow : shelvesOffered ? shelfRows.itemAt(0) : searchOffered ? searchRow : hideAIRow;
         first?.forceActiveFocus();
     }
 
@@ -91,15 +95,23 @@ Column {
     }
 
     SettingsCard {
-        visible: root.searchOffered
+        visible: root.searchOffered || root.hideAIOffered
         title: I18n.tr("%1 features", "add pages step: group of an online service's features, %1 is the service").arg(root.serviceName)
 
         SettingsToggleRow {
             id: searchRow
+            visible: root.searchOffered
             searchable: false
             text: I18n.tr("Search %1", "add pages step: show the online service's results in search, %1 is the service").arg(root.serviceName)
             checked: root.searchOn
             onToggled: value => root.searchOn = value
+        }
+
+        HideAIRow {
+            id: hideAIRow
+            visible: root.hideAIOffered
+            checked: root.hideAIOn
+            onToggled: value => root.hideAIOn = value
         }
     }
 }

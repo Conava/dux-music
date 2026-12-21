@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -162,4 +163,46 @@ func TestOnlyATrackOutOfReachNeedsAnAccount(t *testing.T) {
 	assert.False(t, NeedsAccount(waits{ErrAgeRestricted}), "its turn hasn't come")
 	assert.False(t, NeedsAccount(fmt.Errorf("%w (%w)", ErrNeedsYtDlp, ErrAgeRestricted)), "a tool is missing")
 	assert.False(t, NeedsAccount(ErrTrackUnavailable))
+}
+
+// wholeSpy notes whether each catalog read of an artist asked for the whole list.
+type wholeSpy struct {
+	online
+	mu    *sync.Mutex
+	reads map[string]bool
+}
+
+func (w wholeSpy) note(ctx context.Context, read string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.reads[read] = IsWhole(ctx)
+}
+
+func (w wholeSpy) CatalogArtist(ctx context.Context, id string) (ArtistPage, error) {
+	w.note(ctx, "page")
+	return w.online.CatalogArtist(ctx, id)
+}
+
+func (w wholeSpy) CatalogArtistSongs(ctx context.Context, id, sort string, offset, limit int) ([]Track, int, error) {
+	w.note(ctx, "songs")
+	return w.online.CatalogArtistSongs(ctx, id, sort, offset, limit)
+}
+
+func (w wholeSpy) CatalogArtistReleases(ctx context.Context, _, _ string) ([]Album, error) {
+	w.note(ctx, "releases")
+	return []Album{{ID: "X"}}, nil
+}
+
+func TestListerReadsAnArtistWholeSoNoFilterShortensARuleOrADownload(t *testing.T) {
+	for name, src := range map[string]online{"with a list of songs": {songs: []Track{{ID: "a"}}}, "without one": {noList: true}} {
+		t.Run(name, func(t *testing.T) {
+			spy := wholeSpy{online: src, mu: &sync.Mutex{}, reads: map[string]bool{}}
+			_, err := Lister{Src: spy}.Item(t.Context(), ItemArtist, "R")
+			require.NoError(t, err)
+			require.NotEmpty(t, spy.reads)
+			for read, whole := range spy.reads {
+				assert.True(t, whole, "the %s read", read)
+			}
+		})
+	}
 }

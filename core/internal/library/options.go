@@ -15,13 +15,24 @@ type Options struct {
 	// SyncFavorites lets the service's likes into Favorites and sends hearts
 	// to it; off, hearts stay in the app.
 	SyncFavorites *bool
+	// HideAI keeps what a service labels as AI-generated, and the artists
+	// on a public list of them, out of what it suggests or finds.
+	HideAI *bool
 }
 
 var (
 	errNoOptions    = errors.New("no option given")
 	errOwnFavorites = errors.New("this library keeps its favorites itself")
 	errUnavailable  = errors.New("library isn't available")
+	errNoAIFilter   = errors.New("this library can't hide AI-generated music")
 )
+
+// configHideAI reads the key; anything but false is on, so no library needs
+// a migration.
+func configHideAI(config map[string]any) bool {
+	v, ok := config[source.ConfigHideAI].(bool)
+	return !ok || v
+}
 
 // configSyncFavorites reads the key; anything but false is on, so libraries
 // stored before it existed keep syncing.
@@ -65,9 +76,9 @@ func hasServerFavorites(src source.Source) bool {
 // Sync favorites off clears the library's favorites, and asking for off again
 // finishes a clear that failed; switching it on returns the hearts set here
 // while it was off, for the caller to send. The service's likes come with
-// RefreshFavorites.
+// RefreshFavorites. Every option asked for is checked before one is applied.
 func (m *Manager) SetOptions(ctx context.Context, id string, o Options) (send []MarkRef, err error) {
-	if o.SyncFavorites == nil {
+	if o.SyncFavorites == nil && o.HideAI == nil {
 		return nil, errNoOptions
 	}
 	m.await(ctx, id)
@@ -78,9 +89,48 @@ func (m *Manager) SetOptions(ctx context.Context, id string, o Options) (send []
 	if err != nil {
 		return nil, errUnavailable
 	}
-	if !hasServerFavorites(src) {
+	if o.SyncFavorites != nil && !hasServerFavorites(src) {
 		return nil, errOwnFavorites
 	}
+	filter, canFilter := src.(source.AIFilter)
+	if o.HideAI != nil && !canFilter {
+		return nil, errNoAIFilter
+	}
+	if o.HideAI != nil {
+		if err := m.setHideAI(ctx, id, filter, *o.HideAI); err != nil {
+			return nil, err
+		}
+	}
+	if o.SyncFavorites == nil {
+		return nil, nil
+	}
+	return m.setSyncFavorites(ctx, id, *o.SyncFavorites)
+}
+
+// setHideAI stores the option and tells the built source.
+func (m *Manager) setHideAI(ctx context.Context, id string, filter source.AIFilter, on bool) error {
+	m.optMu.Lock()
+	defer m.optMu.Unlock()
+	lib, err := m.library(ctx, id)
+	if err != nil {
+		return err
+	}
+	if configHideAI(lib.Config) != on || lib.Config[source.ConfigHideAI] == nil {
+		lib.Config = maps.Clone(lib.Config)
+		if lib.Config == nil {
+			lib.Config = map[string]any{}
+		}
+		lib.Config[source.ConfigHideAI] = on
+		if err := m.store.UpdateLibrary(ctx, lib); err != nil {
+			return err
+		}
+	}
+	filter.SetHideAI(on)
+	m.PublishChanges(ctx)
+	return nil
+}
+
+func (m *Manager) setSyncFavorites(ctx context.Context, id string, on bool) (send []MarkRef, err error) {
 	m.optMu.Lock()
 	defer m.optMu.Unlock()
 	lib, err := m.library(ctx, id)
@@ -88,7 +138,7 @@ func (m *Manager) SetOptions(ctx context.Context, id string, o Options) (send []
 		return nil, err
 	}
 	was := configSyncFavorites(lib.Config)
-	if !*o.SyncFavorites {
+	if !on {
 		return nil, m.syncOffFavorites(ctx, lib, was)
 	}
 	if was {

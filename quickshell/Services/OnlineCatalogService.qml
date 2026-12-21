@@ -79,6 +79,21 @@ Singleton {
         });
     }
 
+    // Switching Hide AI-generated music makes every answer of the library stale: what is held goes, and views that
+    // follow the account's revision ask again.
+    property var _hideAI: ({})
+    readonly property string hideAIStates: CatalogService.libraries.filter(l => l.hideAI !== undefined).map(l => l.id + "\n" + l.hideAI).join("\n\n")
+    onHideAIStatesChanged: {
+        const next = {};
+        for (const l of CatalogService.libraries)
+            if (l.hideAI !== undefined)
+                next[l.id] = l.hideAI;
+        for (const id in next)
+            if (id in _hideAI && _hideAI[id] !== next[id])
+                forgetAccount(id);
+        _hideAI = next;
+    }
+
     function hideable(item) {
         return (item?.id ?? "") !== "" && CatalogService.library(item.library ?? "")?.kind === "ytmusic";
     }
@@ -505,9 +520,16 @@ Singleton {
     // callbacks of the request in flight by "library\nshelf"
     property var _homeShelving: ({})
 
-    // the last answer for a Home shelf this session, however old; null before the first
+    // the last answer for a Home shelf this session, however old; null before the first, and for one that left with
+    // tracks unchecked for AI labels: showing it first would put rows in that the next answer takes out
     function knownHomeShelf(libraryId, shelfId) {
-        return _homeShelves[libraryId + "\n" + shelfId]?.shelf ?? null;
+        const shelf = _homeShelves[libraryId + "\n" + shelfId]?.shelf;
+        return shelf && shelf.unchecked !== true ? shelf : null;
+    }
+
+    // whether the library hides AI-generated music
+    function hidesAI(libraryId) {
+        return CatalogService.library(libraryId)?.hideAI === true;
     }
 
     // then({id, title, library, items: [{type, track|album|playlist|artist}]}) with one of Home's shelves for a
@@ -516,7 +538,7 @@ Singleton {
     function homeShelf(libraryId, shelfId, then, page) {
         const cacheKey = libraryId + "\n" + shelfId;
         const hit = _homeShelves[cacheKey];
-        if (hit && Date.now() - hit.at < recommendationsMaxAge) {
+        if (hit && hit.shelf.unchecked !== true && Date.now() - hit.at < recommendationsMaxAge) {
             then?.(hit.shelf);
             return;
         }
@@ -553,6 +575,45 @@ Singleton {
                 "at": Date.now()
             };
             waiters.forEach(w => w?.(shelf));
+        }, homeShelfTimeout);
+    }
+
+    // then(shelf) like homeShelf for a shelf opened as a list of its own. A held answer that left nothing unchecked
+    // is used as it is; else the daemon checks every track before it answers, so the list is shown once and never
+    // changes, and the answer is kept for Home.
+    function homeShelfAll(libraryId, shelfId, then, page) {
+        const key = libraryId + "\n" + shelfId;
+        const hit = _homeShelves[key];
+        if (hit && hit.shelf.unchecked !== true && Date.now() - hit.at < recommendationsMaxAge) {
+            then?.(hit.shelf);
+            return;
+        }
+        const channel = "homeShelfAll\n" + key;
+        const ticket = _issue(channel);
+        const account = accountRevision(libraryId);
+        const params = {
+            "library": libraryId,
+            "id": shelfId,
+            "all": true
+        };
+        if (page === true)
+            params.page = true;
+        DaemonBridge.call("catalog.homeShelf", params, reply => {
+            if (!root._current(channel, ticket) || root.accountRevision(libraryId) !== account)
+                return;
+            if (reply.error) {
+                then?.({
+                    "error": reply.error,
+                    "code": reply.code ?? ""
+                });
+                return;
+            }
+            const shelf = Hidden.shelves(root.hidden, Catalog.liveShelves([reply], libraryId))[0];
+            root._homeShelves[key] = {
+                "shelf": shelf,
+                "at": Date.now()
+            };
+            then?.(shelf);
         }, homeShelfTimeout);
     }
 

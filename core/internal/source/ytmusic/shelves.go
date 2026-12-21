@@ -53,6 +53,11 @@ var _ source.HomeShelves = (*Source)(nil)
 // Recommendations reads the home feed: every shelf with items, ids stable
 // between calls (the shelf's own browse id, else its title).
 func (d *discovery) Recommendations(ctx context.Context) ([]source.Shelf, error) {
+	shelves, err := d.recommendations(ctx)
+	return d.hide.shelves(ctx, shelves), err
+}
+
+func (d *discovery) recommendations(ctx context.Context) ([]source.Shelf, error) {
 	return cachedLoad(d, "home", func() ([]source.Shelf, error) {
 		n, err := d.c.Browse(ctx, homeBrowse, "")
 		if err != nil {
@@ -204,6 +209,15 @@ type exploreFlight struct {
 // both do. Concurrent calls share one read, so the page and its trending
 // shelf don't read the English reference twice.
 func (d *discovery) Explore(ctx context.Context) (source.ExplorePage, error) {
+	page, err := d.explorePage(ctx)
+	if d.hide.on(ctx) {
+		page.Charts = d.hide.shelves(ctx, page.Charts)
+		page.NewReleases = d.hide.albums(page.NewReleases)
+	}
+	return page, err
+}
+
+func (d *discovery) explorePage(ctx context.Context) (source.ExplorePage, error) {
 	for {
 		if e, ok := d.fresh("explore"); ok {
 			if v, isPage := e.(source.ExplorePage); isPage {
@@ -463,6 +477,11 @@ func stripeColor(n innertube.Node) string {
 
 // ExploreCategory reads one mood or genre page; id is a Category id.
 func (d *discovery) ExploreCategory(ctx context.Context, id string) ([]source.Shelf, error) {
+	shelves, err := d.categoryShelves(ctx, id)
+	return d.hide.shelves(ctx, shelves), err
+}
+
+func (d *discovery) categoryShelves(ctx context.Context, id string) ([]source.Shelf, error) {
 	if !browseParamsPattern.MatchString(id) {
 		return nil, errors.New("invalid category id")
 	}
@@ -497,8 +516,19 @@ func (s *Source) HomeShelf(ctx context.Context, id string) (source.Shelf, error)
 	default:
 		return source.Shelf{}, errors.New("unknown home shelf")
 	}
+	built := build
+	build = func(ctx context.Context) (source.Shelf, error) {
+		shelf, err := built(ctx)
+		if err == nil {
+			s.hide.prefetch(shelf)
+		}
+		return shelf, err
+	}
 	shelf, err := s.home.get(ctx, id, ttl, s.discovery.now, build)
-	return shelf, s.fail(err)
+	if source.IsSeeAll(ctx) {
+		return s.hide.page(ctx, shelf), s.fail(err)
+	}
+	return s.hide.shelf(ctx, shelf), s.fail(err)
 }
 
 // Explore reads the account's explore page; a dead session asks for sign-in.
@@ -718,7 +748,7 @@ func (s *Source) HomeShelfPage(ctx context.Context, id, cursor string) (source.S
 	if next != cursor && validCursor(next) {
 		shelf.Cursor = next
 	}
-	return shelf, nil
+	return s.hide.page(ctx, shelf), nil
 }
 
 // newReleasesShelf lists the albums and singles of YouTube Music's new
@@ -747,7 +777,7 @@ func (s *Source) newReleasesShelf(ctx context.Context) (source.Shelf, error) {
 // trendingShelf is the first explore chart that holds only songs, which
 // is Trending; a page without one gives an empty shelf.
 func (s *Source) trendingShelf(ctx context.Context) (source.Shelf, error) {
-	page, err := s.discovery.Explore(ctx)
+	page, err := s.explorePage(ctx)
 	if err != nil {
 		return source.Shelf{}, s.fail(err)
 	}
@@ -782,7 +812,7 @@ func (s *Source) newFromArtistsShelf(ctx context.Context) (source.Shelf, error) 
 	failed := 0
 	var lastErr error
 	for i, a := range artists {
-		page, err := s.CatalogArtist(ctx, a.ID)
+		page, err := s.catalogArtist(ctx, a.ID)
 		if err != nil {
 			failed, lastErr = failed+1, err
 			continue

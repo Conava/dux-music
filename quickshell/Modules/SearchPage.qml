@@ -91,6 +91,12 @@ Item {
     readonly property bool catalogActive: catalogLibraries.length > 0 && queryLong && shownSections.indexOf("catalog") >= 0
     property var catalogResults: []
     property bool catalogLoading: false
+    // an account change or the AI filter switched makes the online results ask again
+    readonly property var catalogRevisions: OnlineCatalogService.accountRevisions
+    onCatalogRevisionsChanged: {
+        if (catalogActive)
+            scheduleCatalog();
+    }
     // a reply for text typed since is dropped
     property int _catalogTicket: 0
     readonly property var catalogFailed: catalogActive ? catalogResults.filter(r => r.error !== undefined) : []
@@ -291,7 +297,7 @@ Item {
     function askCatalog() {
         const ticket = _catalogTicket;
         OnlineCatalogService.search(query, reply => {
-            if (ticket !== root._catalogTicket)
+            if (ticket !== root?._catalogTicket)
                 return;
             root.catalogLoading = false;
             root.catalogResults = reply.error !== undefined ? root.catalogLibraries.map(l => ({
@@ -868,8 +874,9 @@ Item {
             }
 
             StyledText {
+                id: topTitle
                 objectName: "searchTopTitle"
-                width: parent.width
+                width: parent.width - aiBadge.room
                 text: topCard.title
                 font.pixelSize: root.compact ? Theme.fontSizeXLarge : Theme.fontSizeXXLarge
                 font.weight: Theme.fontWeightMedium
@@ -877,6 +884,18 @@ Item {
                 elide: Text.ElideRight
                 wrapMode: Text.NoWrap
                 horizontalAlignment: Text.AlignLeft
+
+                AIBadge {
+                    id: aiBadge
+                    after: topTitle
+                    x: trail
+                    anchors.verticalCenter: parent.verticalCenter
+                    kind: topCard.kind === "artists" ? "artist" : "track"
+                    libraryId: topCard.item?.library ?? ""
+                    itemId: topCard.kind === "tracks" || topCard.kind === "artists" ? topCard.item?.id ?? "" : ""
+                    artistId: topCard.item?.artistId ?? ""
+                    albumId: topCard.item?.albumId ?? ""
+                }
             }
 
             StyledText {

@@ -41,6 +41,12 @@ Item {
     // an answer for an older query or type is dropped
     property int _ticket: 0
     property bool _ready: false
+    // the account changed or the AI filter was switched: the list is asked for again
+    readonly property int revision: OnlineCatalogService.accountRevision(libraryId)
+    onRevisionChanged: {
+        if (_ready)
+            restart();
+    }
 
     readonly property Flickable view: content.item as Flickable
     // within a screen of the end
@@ -90,7 +96,7 @@ Item {
         loading = true;
         failed = false;
         OnlineCatalogService.searchPage(libraryId, query, type, cursor, reply => {
-            if (ticket !== root._ticket)
+            if (ticket !== root?._ticket)
                 return;
             root.loading = false;
             if (reply.error !== undefined) {

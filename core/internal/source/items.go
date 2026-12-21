@@ -144,6 +144,9 @@ func (l Lister) playlist(ctx context.Context, id string) (Playlist, error) {
 
 // artist lists the tracks of the saved albums, then the artist's other songs.
 func (l Lister) artist(ctx context.Context, id string) (Listing, error) {
+	// Rules, downloads and saves act on everything the artist has, whatever
+	// a filter hides from the screen.
+	ctx = WithWhole(ctx)
 	c, online := l.Src.(OnlineCatalog)
 	var out []Track
 	name := ""

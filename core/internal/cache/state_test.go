@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,6 +28,9 @@ type remote interface {
 type online struct {
 	remote
 	s *server
+	// hidden is what a filter leaves out of an artist's songs unless the
+	// reader asks for the whole list.
+	hidden atomic.Value
 }
 
 func (o *online) CatalogSearch(context.Context, string, int) (source.CatalogResult, error) {
@@ -46,10 +50,14 @@ func (o *online) CatalogArtistAlbums(context.Context, string, string) ([]source.
 func (o *online) CatalogPlaylist(ctx context.Context, id string) (source.Playlist, error) {
 	return o.s.Playlist(ctx, id)
 }
-func (o *online) CatalogArtistSongs(context.Context, string, string, int, int) ([]source.Track, int, error) {
+func (o *online) CatalogArtistSongs(ctx context.Context, _, _ string, _, _ int) ([]source.Track, int, error) {
 	o.s.mu.Lock()
 	defer o.s.mu.Unlock()
-	return o.s.tracks([]string{"a", "c", "x"}), -1, o.s.err()
+	ids := []string{"a", "c", "x"}
+	if h, _ := o.hidden.Load().(string); h != "" && !source.IsWhole(ctx) {
+		ids = slices.DeleteFunc(ids, func(id string) bool { return id == h })
+	}
+	return o.s.tracks(ids), -1, o.s.err()
 }
 
 // ArtistSongsLimited says so of every artist.
@@ -543,4 +551,23 @@ func TestARemovedRuleLeavesNothingBehind(t *testing.T) {
 	e.c.tally.Failed(e.lib, ref, up)
 	e.c.drop(e.lib, false)
 	assert.Equal(t, 1, e.c.tally.Failed(e.lib, ref, up).Count)
+}
+
+// A filter that leaves songs out of the screen must not make the rules read a
+// shorter list: the copies of the left-out songs would be pruned.
+func TestAFilterOnTheScreenPrunesNoOfflineCopyOfAnArtist(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, "", nil, nil)
+	lib := e.addOnline(t)
+	e.setRules(t, Rule{Kind: KindArtist, ID: "R", Library: lib})
+	e.c.Sync(ctx, lib, all)
+	e.drain(t)
+	require.ElementsMatch(t, []string{"a", "c", "x"}, cached(t, e.c))
+
+	src, err := e.m.Get(lib)
+	require.NoError(t, err)
+	src.(*online).hidden.Store("c")
+	e.c.recheck(ctx, time.Now().Add(recheckEvery+time.Minute))
+	e.drain(t)
+	assert.ElementsMatch(t, []string{"a", "c", "x"}, cached(t, e.c), "the rule read the whole list")
 }

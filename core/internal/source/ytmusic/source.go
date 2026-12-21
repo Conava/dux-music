@@ -131,6 +131,7 @@ var (
 	_ source.PlaylistReorderer = (*Source)(nil)
 	_ source.Favorites         = (*Source)(nil)
 	_ source.CapabilityFilter  = (*Source)(nil)
+	_ source.AIFilter          = (*Source)(nil)
 )
 
 // Factory builds a library. It needs neither config nor secrets, so the
@@ -221,6 +222,7 @@ func build(lib source.Library, env source.Env, base string) (*Source, error) {
 		s.dropPages()
 	}
 	s.onEdit = s.dropPages
+	s.hide = &hider{sharedFilter: filterFor(env, base)}
 	if unreadable {
 		s.refused.Store(true)
 	}

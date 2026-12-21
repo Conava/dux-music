@@ -52,6 +52,9 @@ type Info struct {
 	// SyncFavorites is the Sync favorites option, set only for a server
 	// that keeps favorites.
 	SyncFavorites *bool `json:"syncFavorites,omitempty"`
+	// HideAI is the Hide AI-generated music option, set only for a source
+	// that can filter.
+	HideAI *bool `json:"hideAI,omitempty"`
 }
 
 // Reason says why a library or track can't play: a stable Code the UI
@@ -233,6 +236,9 @@ type Manager struct {
 	pending atomic.Pointer[func(lib, kind, id string) bool]
 	catalog atomic.Pointer[catalogRun]
 	metered atomic.Bool
+	// catalogUp closes when StartCatalogs has run.
+	catalogUp chan struct{}
+	upOnce    sync.Once
 	// readSession takes a refused sign-in again from its browser; nil without one.
 	readSession atomic.Pointer[SessionReader]
 	// hostPaths resolves sandboxed folder paths; nil outside a sandbox.
@@ -343,7 +349,11 @@ func NewManager(store *Store, registry source.Registry, env source.Env, builtin 
 		qcLifetime: quickConnectLifetime,
 		maxCatalog: maxCatalog,
 	}
+	m.catalogUp = make(chan struct{})
 	m.ctx, m.stop = context.WithCancel(context.Background())
+	if m.env.Metered == nil {
+		m.env.Metered = m.meteredKnown
+	}
 	for _, b := range builtin {
 		m.builtin[b.Library().ID] = b
 	}
@@ -529,6 +539,9 @@ func (m *Manager) build(lib source.Library) {
 	if lib.Enabled {
 		src, err = m.registry.Build(lib, m.env)
 	}
+	if f, ok := src.(source.AIFilter); ok && err == nil {
+		f.SetHideAI(configHideAI(lib.Config))
+	}
 	// Closing a source waits for its background work, so it runs unlocked.
 	var closing []source.Source
 	m.mu.Lock()
@@ -615,6 +628,10 @@ func (m *Manager) List(ctx context.Context) ([]Info, error) {
 		if built && hasServerFavorites(src) {
 			on := configSyncFavorites(lib.Config)
 			info.SyncFavorites = &on
+		}
+		if _, ok := src.(source.AIFilter); built && ok {
+			on := configHideAI(lib.Config)
+			info.HideAI = &on
 		}
 		out = append(out, info)
 	}
@@ -1526,7 +1543,11 @@ func (m *Manager) PublishChanges(ctx context.Context) {
 		if info.SyncFavorites != nil {
 			fav = fmt.Sprint(*info.SyncFavorites)
 		}
-		now[info.ID] = fmt.Sprint(info.Enabled, info.Available, info.Error, info.Capabilities, info.Notices, info.Synced, fav)
+		hide := ""
+		if info.HideAI != nil {
+			hide = fmt.Sprint(*info.HideAI)
+		}
+		now[info.ID] = fmt.Sprint(info.Enabled, info.Available, info.Error, info.Capabilities, info.Notices, info.Synced, fav, hide)
 	}
 	m.mu.Lock()
 	changed := len(now) != len(m.reported)
@@ -1719,6 +1740,9 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	if _, ok := config[source.ConfigSyncFavorites]; ok {
 		return source.Library{}, errors.New("sync favorites is changed with the library's options")
 	}
+	if _, ok := config[source.ConfigHideAI]; ok {
+		return source.Library{}, errors.New("hiding AI-generated music is changed with the library's options")
+	}
 	m.await(ctx, id)
 	lib, err := m.library(ctx, id)
 	if err != nil {
@@ -1759,7 +1783,7 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	}
 	// Built with the new values first, so a bad edit changes nothing.
 	probe, err := m.registry.Build(lib, source.Env{Secrets: overlay{m.env.Secrets, secrets}, CacheDir: m.env.CacheDir,
-		Version: m.env.Version})
+		Version: m.env.Version, Metered: m.env.Metered})
 	if err != nil {
 		return lib, err
 	}
@@ -2523,4 +2547,33 @@ func (m *Manager) scan(ctx context.Context, id string, mode scanMode, told Clear
 		err = m.store.SetScanned(ctx, id)
 	}
 	return stats, err
+}
+
+// meteredWait is how long a background download waits for the connection's
+// state before it counts as metered.
+const meteredWait = 30 * time.Second
+
+// meteredKnown says whether the connection is metered, waiting for the state
+// to be known first: guessing "not metered" at startup would download on a
+// metered link. Only background work calls it. Unknown after meteredWait
+// counts as metered, so the download waits for its next try.
+func (m *Manager) meteredKnown() bool {
+	timeout := time.NewTimer(meteredWait)
+	defer timeout.Stop()
+	select {
+	case <-m.catalogUp:
+	case <-timeout.C:
+		return true
+	case <-m.ctx.Done():
+		return true
+	}
+	run := m.catalog.Load()
+	select {
+	case <-run.known:
+		return m.metered.Load()
+	case <-timeout.C:
+		return true
+	case <-m.ctx.Done():
+		return true
+	}
 }

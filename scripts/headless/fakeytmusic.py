@@ -38,6 +38,13 @@ connection is reset before its handshake, as a network that is down. While the s
 is answered with Set-Cookie __Secure-3PSIDTS of that value, and from then on only that value is signed in. GET /state
 also reports "session": the value handed out last ("psidts") and the signed-in requests per __Secure-3PSIDTS value
 ("seen") and per SID ("sids").
+While the sibling file "ai" exists, the catalog also holds the "Quartz" songs the AI filter is tested with, found by searching
+"quartz": Quartz Bloom (AI_LABELLED) and Quartz Echo by Aurora Vale, and Glow Saved (AI_LABELLED, a saved song), Quartz Haze and the album Quartz
+Skies by the artist Quartz Static, whose id the list holds (AI_LISTED). Searching "velvet" finds the artist Velvet Static (AI_LEARNED, on no
+list), its album Velvet Skies and its three songs, all AI_LABELLED: the labels alone show the artist as AI. A POST to next with a "fields" query is the AI label
+check: it answers the masked reply of the ANDROID_MUSIC client, with the badge on AI_LABELLED videos, after the milliseconds
+of the sibling file "aidelay"; Marsh Drift and Reed Drift (AI_LABELLED) close the Discover Mix, after more than a dozen others, and Cobalt Rune (AI_LABELLED) is on no page; GET /aislist/blocklist.txt is the blocklist (AI_LISTED and made-up ids). GET /state counts
+"aiLabel" (checks), "aiLabelWithSession" (checks that carried a session) and "aiList" (list downloads).
 """
 import base64
 import hashlib
@@ -68,6 +75,24 @@ YEAR = time.localtime().tm_year
 # Compact counts as YouTube Music writes them: subscribers per artist, plays picked per song.
 SUBSCRIBERS = ["17.4K", "2.1M", "865"]
 PLAYS = ["1.2B", "865M", "42M", "7.3M", "512K", "98K", "12,345", "870"]
+
+AI_LISTED = "UCheadlessQuartzStatic01"
+AI_LEARNED = "UCheadlessVelvet0001"
+AI_LABELLED = {"headlessAI1", "headlessAI4", "headlessAI5", "headlessAI6", "headlessAI7", "headlessAI8", "headlessAI9",
+               "headlessAIA", "headlessAIB"}
+AI_LABEL_URL = "//support.google.com/youtube/answer/15447836?hl=en"
+# (id, title, artist id, album, seconds)
+AI_TRACKS = [("headlessAI1", "Quartz Bloom", "UCheadlessAurora0001", "MPREb_headlessQuartzGlass", 41),
+             ("headlessAI2", "Quartz Echo", "UCheadlessAurora0001", "MPREb_headlessQuartzGlass", 43),
+             ("headlessAI3", "Quartz Haze", AI_LISTED, "MPREb_headlessQuartzSkies", 45),
+             ("headlessAI4", "Glow Saved", "UCheadlessAurora0001", "MPREb_headlessQuartzGlass", 47),
+             ("headlessAI5", "Zephyr Bloom", "UCheadlessAurora0001", "MPREb_headlessNightGarden", 49),
+             ("headlessAI6", "Marsh Drift", "UCheadlessAurora0001", "MPREb_headlessNightGarden", 51),
+             ("headlessAI7", "Reed Drift", "UCheadlessAurora0001", "MPREb_headlessNightGarden", 53),
+             ("headlessAI8", "Cobalt Rune", "UCheadlessAurora0001", "MPREb_headlessNightGarden", 55),
+             ("headlessAI9", "Velvet Hour", AI_LEARNED, "MPREb_headlessVelvet", 57),
+             ("headlessAIA", "Velvet Tide", AI_LEARNED, "MPREb_headlessVelvet", 59),
+             ("headlessAIB", "Velvet Veil", AI_LEARNED, "MPREb_headlessVelvet", 61)]
 
 # (id, name)
 ARTISTS = [
@@ -118,10 +143,13 @@ PLAYLIST_PAGE = ""
 NOFOLLOW = ""
 ROTATE = ""
 ACCOUNTS = ""
+AI = ""
+AIDELAY = ""
 SWITCHER = ""
 DOWN = ""
 more_added = [False]
 own_extended = [False]
+ai_added = [False]
 readme_applied = [False]
 tracks = {}  # video id -> dict
 albums = {}  # album id -> dict
@@ -177,6 +205,46 @@ def build_catalog():
             "mixes": [("RDTMAK5uy_headlessSecondMix", "Second Mix", 8, ["headless202", "headless203"])],
             "home": ("Picks for Second", ["headless203", "headless201"])},
     })
+
+
+def add_ai():
+    """The songs, album and artist of the "ai" file; the saved song joins the library's songs."""
+    ai_added[0] = True
+    artists[AI_LISTED] = {"id": AI_LISTED, "name": "Quartz Static", "key": "ai1", "songs": "OLAK5uy_songsai1headless",
+                          "subscribers": "9.9K"}
+    artists[AI_LEARNED] = {"id": AI_LEARNED, "name": "Velvet Static", "key": "ai2", "songs": "OLAK5uy_songsai2headless",
+                           "subscribers": "1.2K"}
+    for bid, title, aid, key in (("MPREb_headlessQuartzGlass", "Quartz Glass", ARTISTS[0][0], "aq1"),
+                                 ("MPREb_headlessQuartzSkies", "Quartz Skies", AI_LISTED, "aq2"),
+                                 ("MPREb_headlessVelvet", "Velvet Skies", AI_LEARNED, "aq3")):
+        albums[bid] = {"key": key, "id": bid, "title": title, "artist": aid, "year": 2025, "tracks": [],
+                       "audio": "OLAK5uy_" + key + "headless", "type": "Album"}
+    for n, (vid, title, aid, bid, secs) in enumerate(AI_TRACKS, 1):
+        tracks[vid] = {"id": vid, "title": title, "album": bid, "artist": aid, "seconds": secs, "no": n,
+                       "freq": 300 + 11 * n, "plays": PLAYS[n % len(PLAYS)]}
+        albums[bid]["tracks"].append(vid)
+    state["librarySongs"].append("headlessAI4")
+    state["home"] = ("Quick picks", ["headlessAI5", "headless401", "headless302", "headless103"])
+    # the Discover Mix: every other song, then two labelled ones past the first dozen a Home row checks
+    rest = [v for v in tracks if not v.startswith("headlessAI")] + ["headlessAI6", "headlessAI7"]
+    for i, (pid, title, kind, vids) in enumerate(MIXES):
+        if kind == 6:
+            MIXES[i] = (pid, title, kind, rest)
+
+
+def label_page(vid):
+    """The masked answer of the next endpoint for the AI label check."""
+    overlay = {}
+    if vid in AI_LABELLED:
+        overlay["subtitleBadges"] = [{"musicInlineBadgeRenderer": {"onTap": {"elementsCommand": {"showActionSheetCommand": {
+            "listOption": [{"type": {"componentType": {"model": {"musicInfoPanelDetailsModel": {"infoPanelDetailsViewModel": {
+                "bodyText": {"commandRuns": [{"onTap": {"innertubeCommand": {"urlEndpoint": {"url": AI_LABEL_URL}}}}]}}}}}}}]}}}}}]
+    return {"currentVideoEndpoint": {"watchEndpoint": {"videoId": vid}}, "playerOverlays": {"playerOverlayRenderer": overlay}}
+
+
+def ai_list():
+    ids = [f"UC{n:022d}" for n in range(1500)] + [AI_LISTED]
+    return ("! made-up list for the headless runs\n" + "\n".join(ids) + "\n").encode()
 
 
 def all_mixes():
@@ -609,7 +677,8 @@ def own_playlist_page(pid, offset):
 
 
 def artist_songs(aid):
-    return [v for al in albums.values() if al["artist"] == aid for v in al["tracks"]]
+    songs = [v for al in albums.values() if al["artist"] == aid for v in al["tracks"]]
+    return sorted(songs, key=lambda v: v not in AI_LABELLED) if ai_added[0] else songs
 
 
 def songs_playlist_page(aid, offset):
@@ -665,7 +734,7 @@ def mix_page(mix, offset):
     The Discover Mix ends after its songs. Every other mix repeats its songs without an end, so a client has to stop."""
     pid, title, kind, vids = mix
     if kind == 6:
-        size = mix_rows_per_page()
+        size = 30 if ai_added[0] else mix_rows_per_page()  # the "ai" file's mix fits one page, like a real first page of up to 100
         rows = [track_row(v) for v in vids[offset:offset + size]]
         after = offset + size if offset + size < len(vids) else 0
     else:
@@ -1331,6 +1400,10 @@ class Handler(BaseHTTPRequestHandler):
             visitor = "CgtuTERhbWhxeElkWSizjPHYBjIKCgJVUxIEGgAgbEgB%3D%3D"
             text = ")]}'\n" + json.dumps([["yt.sw.adr", None, [[["en", "US", None, "1.2.3.4"] + [None] * 9 + [visitor, None]]]]])
             return self.send(200, text.encode(), "text/plain")
+        if url.path == "/aislist/blocklist.txt":
+            with lock:
+                calls["aiList"] = calls.get("aiList", 0) + 1
+            return self.send(200, ai_list(), "text/plain")
         if url.path == "/state":
             with lock:
                 snap = json.dumps(dict(state, calls=dict(calls), misreads=list(misreads), session=session, accounts=ACCOUNT_STATES)).encode()
@@ -1404,11 +1477,27 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {"error": "bad request"})
         if name == "browse":
             hold(str(body.get("continuation") or body.get("browseId", "")))
+        if name == "next" and "fields" in parse_qs(url.query):
+            return self.label(body)
         with lock:
             calls[name] = calls.get(name, 0) + 1
             reply, status = self.answer(name, body)
         rotated = {"Set-Cookie": f"__Secure-3PSIDTS={self.rotated}; Domain=.youtube.com; Path=/; Secure; HttpOnly"} if self.rotated else None
         self.send(status, reply, extra=rotated)
+
+    def label(self, body):
+        client = (body.get("context") or {}).get("client") or {}
+        vid = str(body.get("videoId", ""))
+        with lock:
+            calls["aiLabel"] = calls.get("aiLabel", 0) + 1
+            if carries_session(self.headers):
+                calls["aiLabelWithSession"] = calls.get("aiLabelWithSession", 0) + 1
+        if client.get("clientName") != "ANDROID_MUSIC" or not re.fullmatch(r"[A-Za-z0-9_-]{11}", vid):
+            return self.send(400, {"error": "bad request"})
+        delay = (read_sibling(AIDELAY) or "").strip()
+        if delay.isdigit():
+            time.sleep(min(int(delay), 10000) / 1000)
+        self.send(200, label_page(vid))
 
     def answer(self, name, body):
         global state
@@ -1421,6 +1510,8 @@ class Handler(BaseHTTPRequestHandler):
     def answer_as(self, name, body):
         global state
         self.rotated = None
+        if os.path.exists(AI) and not ai_added[0]:
+            add_ai()
         if os.path.exists(ANONYMOUS) and carries_session(self.headers):
             calls["sessionInAnonymous"] = calls.get("sessionInAnonymous", 0) + 1
             return {"error": {"code": 401}}, 401
@@ -1511,7 +1602,7 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(directory, portfile, cert, key):
-    global DIR, BASE, REFUSE, MORE, README, ANONYMOUS, HOLD, OWN_PAGE, PLAYLIST_PAGE, BLOCK, NOFOLLOW, SLOW, AGED, ROTATE, ACCOUNTS, SWITCHER, DOWN
+    global AI, AIDELAY, DIR, BASE, REFUSE, MORE, README, ANONYMOUS, HOLD, OWN_PAGE, PLAYLIST_PAGE, BLOCK, NOFOLLOW, SLOW, AGED, ROTATE, ACCOUNTS, SWITCHER, DOWN
     DIR = directory
     REFUSE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "refuse")
     BLOCK = os.path.join(os.path.dirname(os.path.abspath(portfile)), "block")
@@ -1528,6 +1619,8 @@ def serve(directory, portfile, cert, key):
     ACCOUNTS = os.path.join(os.path.dirname(os.path.abspath(portfile)), "accounts")
     SWITCHER = os.path.join(os.path.dirname(os.path.abspath(portfile)), "switcher")
     DOWN = os.path.join(os.path.dirname(os.path.abspath(portfile)), "down")
+    AI = os.path.join(os.path.dirname(os.path.abspath(portfile)), "ai")
+    AIDELAY = os.path.join(os.path.dirname(os.path.abspath(portfile)), "aidelay")
     build_catalog()
     for vid in tracks:
         for ext in ("webm", "m4a"):

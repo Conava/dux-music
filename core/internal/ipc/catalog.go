@@ -56,6 +56,7 @@ func RegisterCatalog(r *Registry, d *Deps) {
 		MethodSpec{Name: "catalog.recommendations", Desc: "Suggested shelves for a library's account", Params: []ParamSpec{Req("library", "")}, Read: true},
 		MethodSpec{Name: "catalog.explore", Desc: "A library's explore page: charts, new releases, moods, genres", Params: []ParamSpec{Req("library", "")}, Read: true},
 		MethodSpec{Name: "catalog.category", Desc: "The shelves of one mood or genre of the explore page", Params: []ParamSpec{Req("library", ""), Req("id", "mood or genre id from catalog.explore")}, Read: true},
+		MethodSpec{Name: "catalog.aiMarks", Desc: "Which of the shown tracks and artists are known as AI-generated, answered at once from what is known; the others are checked in the background and a catalog.ai event follows with what is found. Empty while the library hides AI-generated music", Params: []ParamSpec{Req("library", ""), Opt("tracks", "[{id, artist, album}], up to 100"), Opt("artists", "artist ids, up to 100")}, Read: true},
 		MethodSpec{Name: "catalog.radio", Desc: "A mix of tracks like a seed track, the seed first", Params: []ParamSpec{Req("library", ""), Req("id", "seed track id"), Opt("limit", "1-100, default 50")}, Read: true},
 	)
 }
@@ -69,6 +70,10 @@ func handleCatalog(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	lib := Str(p, "library")
 	if lib == "" {
 		w.RespondError(req.ID, "library is required")
+		return
+	}
+	if req.Method == "catalog.aiMarks" {
+		catalogAIMarks(w, req, deps, lib)
 		return
 	}
 	if req.Method == "catalog.searchPage" {
@@ -282,6 +287,9 @@ func catalogHomeShelf(ctx context.Context, w *ConnWriter, req Request, deps Deps
 		}
 		shelf, err = c.HomeShelfPage(ctx, id, cursor)
 	} else {
+		if all, _ := Bool(req.Params, "all"); all {
+			ctx = source.WithSeeAll(ctx)
+		}
 		var c source.HomeShelves
 		if c, err = Capability[source.HomeShelves](deps.Libraries, lib, "home shelves"); err != nil {
 			respondErr(w, req.ID, err)
@@ -294,6 +302,80 @@ func catalogHomeShelf(ctx context.Context, w *ConnWriter, req Request, deps Deps
 		return
 	}
 	w.Respond(req.ID, shelvesReply(deps, []source.Shelf{shelf})[0])
+}
+
+// TopicCatalogAI carries the verdicts a catalog.aiMarks asked for that came in
+// after its answer: {library, tracks, artists}, the ids known as AI-generated.
+const TopicCatalogAI = "catalog.ai"
+
+const (
+	maxAIMarks = 100
+	// aiChecks bounds the background checks running at once; a request over
+	// it is answered from what is known and starts none.
+	aiChecks   = 4
+	aiCheckFor = 30 * time.Second
+)
+
+var aiCheckSlots = make(chan struct{}, aiChecks)
+
+func aiQuery(p map[string]any) (source.AIQuery, bool) {
+	var q source.AIQuery
+	tracks, ok := p["tracks"].([]any)
+	if _, given := p["tracks"]; given && !ok {
+		return q, false
+	}
+	for _, v := range tracks {
+		m, ok := v.(map[string]any)
+		if !ok || len(q.Tracks) >= maxAIMarks {
+			continue
+		}
+		if t := (source.AITrack{ID: source.Clean(Str(m, "id")), ArtistID: source.Clean(Str(m, "artist")), AlbumID: source.Clean(Str(m, "album"))}); t.ID != "" {
+			q.Tracks = append(q.Tracks, t)
+		}
+	}
+	artists, ok := p["artists"].([]any)
+	if _, given := p["artists"]; given && !ok {
+		return q, false
+	}
+	for _, v := range artists {
+		if id, ok := v.(string); ok && source.Clean(id) != "" && len(q.Artists) < maxAIMarks {
+			q.Artists = append(q.Artists, source.Clean(id))
+		}
+	}
+	return q, true
+}
+
+// catalogAIMarks answers from what is known and never waits for a check; the
+// tracks still unknown are checked behind everything else, and what they
+// show comes as a TopicCatalogAI event.
+func catalogAIMarks(w *ConnWriter, req Request, deps Deps, lib string) {
+	c, err := Capability[source.AIMarker](deps.Libraries, lib, "AI marks")
+	if err != nil {
+		respondErr(w, req.ID, err)
+		return
+	}
+	q, ok := aiQuery(req.Params)
+	if !ok {
+		w.RespondError(req.ID, "tracks and artists must be lists")
+		return
+	}
+	known := c.MarkedAI(deps.Ctx, q)
+	pending := false
+	if len(known.Unknown) > 0 {
+		select {
+		case aiCheckSlots <- struct{}{}:
+			pending = true
+			go func() {
+				defer func() { <-aiCheckSlots }()
+				ctx, cancel := context.WithTimeout(deps.Ctx, aiCheckFor)
+				defer cancel()
+				found := c.CheckMarkedAI(ctx, q)
+				deps.Bus.Publish(TopicCatalogAI, map[string]any{"library": lib, "tracks": orEmpty(found.Tracks), "artists": orEmpty(found.Artists)})
+			}()
+		default:
+		}
+	}
+	w.Respond(req.ID, map[string]any{"tracks": orEmpty(known.Tracks), "artists": orEmpty(known.Artists), "pending": pending})
 }
 
 // searchEntry is one library's part of a catalog search. A failure carries

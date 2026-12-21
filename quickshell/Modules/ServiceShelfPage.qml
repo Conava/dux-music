@@ -65,7 +65,7 @@ Item {
         const seeded = stale?.items !== undefined;
         if (seeded)
             take(stale);
-        OnlineCatalogService.homeShelf(libraryId, shelfId, shelf => {
+        const answer = shelf => {
             if (root?.generation !== asked)
                 return;
             root.loading = false;
@@ -77,7 +77,12 @@ Item {
             if (seeded)
                 root.entries = [];
             root.take(shelf);
-        }, true);
+        };
+        // with the filter on, the list is asked for again past Home's answer, which checked only what its tiles show
+        if (OnlineCatalogService.hidesAI(libraryId))
+            OnlineCatalogService.homeShelfAll(libraryId, shelfId, answer, true);
+        else
+            OnlineCatalogService.homeShelf(libraryId, shelfId, answer, true);
     }
 
     function take(shelf) {

@@ -136,6 +136,10 @@ Item {
     // also runs once at creation: the id differs from the default then
     onArtistIdChanged: load()
 
+    // an account change or the AI filter switched: the artist is asked for again
+    readonly property int account: OnlineCatalogService.accountRevision(libraryId)
+    onAccountChanged: load()
+
     function load() {
         const id = artistId;
         info = null;
@@ -471,6 +475,13 @@ Item {
                     named: true
                     anchors.verticalCenter: parent.verticalCenter
                     libraryId: root.shown?.library ?? ""
+                }
+
+                AIBadge {
+                    anchors.verticalCenter: parent.verticalCenter
+                    kind: "artist"
+                    libraryId: root.artist?.library ?? ""
+                    itemId: root.artist?.id ?? ""
                 }
 
                 StyledText {

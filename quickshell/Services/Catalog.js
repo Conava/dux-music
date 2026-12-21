@@ -660,7 +660,9 @@ function library(l, old) {
         "trackCount": l.trackCount ?? 0,
         "writeMarks": config.writeMarks === true,
         // only a server that keeps favorites reports it
-        "syncFavorites": l.syncFavorites
+        "syncFavorites": l.syncFavorites,
+        // only a source that can filter reports it
+        "hideAI": l.hideAI
     };
 }
 
@@ -907,6 +909,7 @@ function liveShelves(shelves, library) {
                 "title": s.title ?? "",
                 "library": library,
                 "cursor": s.cursor ?? "",
+                "unchecked": s.unchecked === true,
                 "items": (s.items ?? []).filter(i => Object.prototype.hasOwnProperty.call(convert, i.type) && i[i.type]).map(i => ({
                             "type": i.type,
                             [i.type]: convert[i.type](i[i.type], library)

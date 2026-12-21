@@ -150,10 +150,26 @@ Column {
         folderRow.field.text = "";
     }
 
+    property var pendingHideAI: null
+
+    function setHideAI(value) {
+        const id = libraryId;
+        pendingHideAI = value;
+        CatalogService.setLibraryOptions(id, {
+            "hideAI": value
+        }, reply => {
+            if (root?.libraryId === id)
+                root.pendingHideAI = null;
+            if (reply.error)
+                DaemonBridge.notice(I18n.tr("Couldn't change the library", "toast when turning a library on or off fails"));
+        });
+    }
+
     onLibraryIdChanged: {
         typingPath = false;
         pendingSync = null;
         pendingSubfolders = null;
+        pendingHideAI = null;
     }
     // the settings search's section for this page's rows: the page header shows the name
     readonly property string searchSection: library?.name ?? ""
@@ -250,6 +266,14 @@ Column {
             toggling: root.pendingSync !== null
             checked: root.pendingSync ?? root.library?.syncFavorites ?? true
             onToggled: value => root.setSyncFavorites(value)
+        }
+
+        HideAIRow {
+            // the daemon reports the option only for a source that can filter
+            visible: root.library?.hideAI !== undefined
+            toggling: root.pendingHideAI !== null
+            checked: root.pendingHideAI ?? root.library?.hideAI ?? true
+            onToggled: value => root.setHideAI(value)
         }
 
         Repeater {

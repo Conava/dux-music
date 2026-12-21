@@ -144,7 +144,7 @@ func (r *Registry) priority(req Request) source.Priority {
 			return source.PriorityForeground
 		}
 		return source.PriorityBackground
-	case req.Method == "catalog.recommendations":
+	case req.Method == "catalog.recommendations", req.Method == "catalog.aiMarks":
 		return source.PriorityBackground
 	case strings.HasPrefix(req.Method, "catalog."):
 		return source.PriorityForeground

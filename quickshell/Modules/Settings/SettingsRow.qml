@@ -25,6 +25,8 @@ T.Control {
     // why the row is hidden in this setup, for the settings search; set next to the visible binding
     property string unavailableReason: ""
     property color subtitleColor: Theme.surfaceVariantText
+    // Text.StyledText turns <a href> in the subtitle into links, which open through subtitleLinkActivated
+    property int subtitleFormat: Text.PlainText
     property string iconName: ""
     property bool clickable: false
     property bool showChevron: false
@@ -56,6 +58,7 @@ T.Control {
     readonly property bool down: clickControl.down
 
     signal clicked
+    signal subtitleLinkActivated(string link)
 
     focusPolicy: clickable ? Qt.StrongFocus : Qt.NoFocus
     Accessible.role: clickable ? Accessible.Button : Accessible.NoRole
@@ -239,11 +242,20 @@ T.Control {
                 StyledText {
                     width: parent.width
                     text: root.subtitle
+                    textFormat: root.subtitleFormat
+                    linkColor: Theme.primary
+                    onLinkActivated: link => root.subtitleLinkActivated(link)
                     font.pixelSize: Theme.fontSizeSmall
                     color: root.subtitleColor
                     wrapMode: Text.WordWrap
                     visible: root.subtitle !== ""
                     horizontalAlignment: Text.AlignLeft
+
+                    // only over a link: elsewhere the row's own cursor shows
+                    HoverHandler {
+                        enabled: parent.hoveredLink !== ""
+                        cursorShape: Qt.PointingHandCursor
+                    }
                 }
 
                 Item {

@@ -23,7 +23,7 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 ## Why Dux Music
 
 - **One library from everywhere.** Folders on disk, Navidrome, Subsonic, Jellyfin and YouTube Music side by side, bringing together all your music in one app.
-- **YouTube Music.** Your saved library, Discover, New from followed artists, live artist pages, radio and lyrics, with an account or without one.
+- **YouTube Music.** Your saved library, Discover, New from followed artists, live artist pages, radio and lyrics, with an account or without one. AI-generated music is hidden unless you turn that off.
 - **Music you keep.** Keep servers and YouTube Music offline, or save any album, playlist or artist as tagged files into your own folders.
 - **Plays without the window.** A background daemon keeps the music going, under MPRIS, the tray icon or a keybind.
 - **Yours to arrange.** Home shelves, page columns, navigation, player layout and palette all change to fit how you listen.

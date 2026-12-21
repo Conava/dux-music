@@ -36,7 +36,7 @@ func RegisterLibraries(r *Registry, d *Deps) {
 		MethodSpec{Name: "libraries.ping", Desc: "Check a remote library's server", Params: []ParamSpec{Req("library", "")}, Read: true},
 		MethodSpec{Name: "libraries.update", Desc: "Rename a library or change its folders, server, password or browser session", Params: []ParamSpec{Req("library", ""), Opt("name", ""), Opt("folders", "local: absolute folders, replacing the old ones"), Opt("subfolders", "local: true|false, read folders below each folder"), Opt("url", ""), Opt("username", ""), Opt("password", "stored in the keyring"), Opt("auth", "(Open)Subsonic: auto|token|password|apiKey"), Opt("session", "browser sign-in again: a ticket from libraries.importSession; also signs in a library added without an account")}},
 		MethodSpec{Name: "libraries.setEnabled", Desc: "Turn a library on or off", Params: []ParamSpec{Req("library", ""), Req("enabled", "true|false")}},
-		MethodSpec{Name: "libraries.setOptions", Desc: "Change a library's options; answers the library", Params: []ParamSpec{Req("library", ""), Req("syncFavorites", "true|false: take the service's likes and send hearts to it; off keeps hearts in the app")}},
+		MethodSpec{Name: "libraries.setOptions", Desc: "Change a library's options; answers the library", Params: []ParamSpec{Req("library", ""), Opt("syncFavorites", "true|false: take the service's likes and send hearts to it; off keeps hearts in the app"), Opt("hideAI", "true|false: hide AI-generated music from what the service suggests or finds (YouTube Music); default true")}},
 		MethodSpec{Name: "libraries.retry", Desc: "Check an unavailable library again now", Params: []ParamSpec{Req("library", "")}},
 		MethodSpec{Name: "libraries.quickConnect", Desc: "Request a Quick Connect code for a new library (kind, url, name) or to sign in again to one (library); the library is added or updated once the code is approved, reported by a quickConnect event", Params: []ParamSpec{Opt("library", "sign in again to this library"), Opt("kind", "a server kind from libraries.kinds"), Opt("url", ""), Opt("name", "")}},
 		MethodSpec{Name: "libraries.quickConnectCancel", Desc: "Stop waiting for a Quick Connect approval", Params: []ParamSpec{Req("session", "from libraries.quickConnect")}},
@@ -194,16 +194,28 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 	}
 }
 
-// setOptions changes Sync favorites. Switching it on queues the hearts set
-// while it was off, sends them, and then reads the service's likes.
+// setOptions changes the options a library has: Sync favorites, and hiding
+// AI-generated music. Switching Sync favorites on queues the hearts set while
+// it was off, sends them, and then reads the service's likes.
 func setOptions(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	lib := Str(req.Params, "library")
-	on, ok := Bool(req.Params, "syncFavorites")
-	if !ok {
-		w.RespondError(req.ID, "syncFavorites must be true or false")
+	var o library.Options
+	for key, dst := range map[string]**bool{"syncFavorites": &o.SyncFavorites, "hideAI": &o.HideAI} {
+		if _, given := req.Params[key]; !given {
+			continue
+		}
+		v, ok := Bool(req.Params, key)
+		if !ok {
+			w.RespondError(req.ID, key+" must be true or false")
+			return
+		}
+		*dst = &v
+	}
+	if o.SyncFavorites == nil && o.HideAI == nil {
+		w.RespondError(req.ID, "syncFavorites or hideAI is required")
 		return
 	}
-	send, err := deps.Libraries.SetOptions(ctx, lib, library.Options{SyncFavorites: &on})
+	send, err := deps.Libraries.SetOptions(ctx, lib, o)
 	if err != nil {
 		respondErr(w, req.ID, err)
 		return
@@ -220,7 +232,7 @@ func setOptions(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		}
 		queued = true
 	}
-	if on {
+	if o.SyncFavorites != nil && *o.SyncFavorites {
 		go func() {
 			ctx, cancel := context.WithTimeout(deps.Ctx, library.CheckTimeout)
 			defer cancel()

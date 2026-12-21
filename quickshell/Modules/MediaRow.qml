@@ -71,7 +71,8 @@ DListItem {
         spacing: Theme.spacingXXS
 
         StyledText {
-            width: parent.width
+            id: titleText
+            width: parent.width - aiBadge.room
             text: root.compact && root.info !== "" ? Phrases.join(root.item?.title ?? root.item?.name ?? "", root.info) : root.item?.title ?? root.item?.name ?? ""
             font.pixelSize: Theme.fontSizeMedium
             font.weight: Theme.fontWeightMedium
@@ -79,6 +80,18 @@ DListItem {
             elide: Text.ElideRight
             wrapMode: Text.NoWrap
             horizontalAlignment: Text.AlignLeft
+
+            AIBadge {
+                id: aiBadge
+                after: titleText
+                x: trail
+                anchors.verticalCenter: parent.verticalCenter
+                kind: root.kind === "artist" ? "artist" : "track"
+                libraryId: root.item?.library ?? ""
+                itemId: root.kind === "track" || root.kind === "artist" ? root.item?.id ?? "" : ""
+                artistId: root.item?.artistId ?? ""
+                albumId: root.item?.albumId ?? ""
+            }
         }
 
         StyledText {

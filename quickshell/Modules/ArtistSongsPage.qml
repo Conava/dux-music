@@ -56,7 +56,8 @@ Item {
     }
 
     // also runs once at creation: the ids differ from the default then
-    readonly property string listKey: artistId + "\n" + sort
+    // an account change or the AI filter switched asks again
+    readonly property string listKey: artistId + "\n" + sort + "\n" + OnlineCatalogService.accountRevision(libraryId)
     onListKeyChanged: restart()
     onArtistIdChanged: loadName()
 

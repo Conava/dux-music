@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -32,4 +34,30 @@ func TestPlaylistSetMatchesPastTheSample(t *testing.T) {
 	assert.Equal(t, 400, pl.Len)
 	assert.Equal(t, []source.Ref{seed.Ref()}, pl.Seeds)
 	assert.Len(t, pl.Tracks, 100)
+}
+
+type aiSource struct {
+	source.Source
+	hide  map[string]bool
+	asked int
+}
+
+func (a *aiSource) SetHideAI(bool) {}
+func (a *aiSource) LeaveOutAI(_ context.Context, ts []source.Track) []source.Track {
+	a.asked += len(ts)
+	return slices.DeleteFunc(slices.Clone(ts), func(t source.Track) bool { return a.hide[t.ID] })
+}
+
+func TestAContinueChecksOnlyItsPicksAndDropsWhatAServiceHides(t *testing.T) {
+	yt := &aiSource{hide: map[string]bool{"b": true, "s": true}}
+	picks := []source.Track{{Library: "yt", ID: "a"}, {Library: "yt", ID: "b"}, {Library: "local", ID: "b"}, {Library: "yt", ID: "c"}, {Library: "yt", ID: "s"}}
+	got := leaveOutAI(t.Context(), picks, func(lib string) source.Source {
+		if lib == "yt" {
+			return yt
+		}
+		return nil
+	}, func(t source.Track) bool { return t.ID == "s" })
+	assert.Equal(t, []source.Track{picks[0], picks[2], picks[3], picks[4]}, got,
+		"a track of a source that can't filter stays, and so does a saved one the service labels")
+	assert.Equal(t, 3, yt.asked, "saved picks aren't asked about")
 }
