@@ -397,6 +397,8 @@ type Player struct {
 	// found nothing after.
 	contMode  string
 	contTried uint64
+	// cleared is set while Clear keeps continuing off for this queue.
+	cleared *cleared
 	// session is every track that has been in the queue since the last new
 	// play, newest last; sessionUID is the newest queue item already in it.
 	session    []source.Track
@@ -1848,7 +1850,7 @@ func (p *Player) newQueue() {
 	p.queueGen++
 	p.feed, p.refeed = nil, false
 	p.feedDropped = nil
-	p.contMode = ""
+	p.contMode, p.cleared = "", nil
 	p.session, p.sessionUID = nil, 0
 	clear(p.passed)
 	p.toldPassed, p.toldAge = false, false
@@ -2213,7 +2215,7 @@ func (p *Player) Next(ctx context.Context) error {
 			return errors.New("end of queue")
 		}
 		if p.continueMode() == "" {
-			p.contMode = ContinueSimilar
+			p.contMode, p.cleared = ContinueSimilar, nil
 		}
 		done = make(chan error, 1)
 		p.startContinue(true, done)
@@ -2241,7 +2243,7 @@ func (p *Player) Continue(ctx context.Context, mode string) error {
 	}
 	return p.do(ctx, func(context.Context) error {
 		if mode == ContinueOff {
-			p.contMode = mode
+			p.contMode, p.cleared = mode, nil
 			p.markDirty()
 			p.publishStatus()
 			return nil
@@ -2252,7 +2254,7 @@ func (p *Player) Continue(ctx context.Context, mode string) error {
 		if p.queue.Len() == 0 {
 			return errors.New("the queue is empty")
 		}
-		p.contMode = mode
+		p.contMode, p.cleared = mode, nil
 		p.markDirty()
 		p.startContinue(p.ended, nil)
 		p.publishStatus()
@@ -2408,6 +2410,9 @@ func (p *Player) SetVolume(ctx context.Context, v float64, relative bool) error 
 // Enqueue adds tracks to the end, or after the current track with next.
 func (p *Player) Enqueue(ctx context.Context, tracks []source.Track, next bool) error {
 	return p.do(ctx, func(ctx context.Context) error {
+		if p.queue.Len() == 0 {
+			p.endCleared()
+		}
 		p.queue.Add(tracks, next)
 		p.syncNext(ctx)
 		p.publishQueue()
@@ -2420,6 +2425,9 @@ func (p *Player) Enqueue(ctx context.Context, tracks []source.Track, next bool) 
 // playing.
 func (p *Player) Insert(ctx context.Context, tracks []source.Track, at int) error {
 	return p.do(ctx, func(ctx context.Context) error {
+		if p.queue.Len() == 0 || p.undoesClear(tracks, at) {
+			p.endCleared()
+		}
 		p.queue.Insert(tracks, at)
 		p.syncNext(ctx)
 		p.publishQueue()
@@ -2516,11 +2524,24 @@ func (p *Player) Jump(ctx context.Context, index int) error {
 	})
 }
 
+// cleared is a queue's contMode before Clear (none for an emptied queue: the
+// next one follows autoContinue) and the tracks Clear removed before and after
+// the item kept.
+type cleared struct {
+	contMode      string
+	kept          uint64
+	before, after []source.Ref
+}
+
 // Clear empties the queue; with keepCurrent the current track stays and
-// keeps playing.
+// keeps playing. Either way it turns continuing off for this queue.
 func (p *Player) Clear(ctx context.Context, keepCurrent bool) error {
 	return p.do(ctx, func(ctx context.Context) error {
 		if cur, ok := p.queue.Current(); ok && keepCurrent {
+			p.noteCleared(cur.UID)
+			p.contMode = ContinueOff
+			// A refill or the rest of a list still being fetched is for the old queue.
+			p.queueGen++
 			p.feed, p.refeed = nil, false
 			p.queue.KeepOnly(cur.UID)
 			p.syncNext(ctx)
@@ -2531,11 +2552,67 @@ func (p *Player) Clear(ctx context.Context, keepCurrent bool) error {
 		p.stop(ctx)
 		p.pos = 0
 		p.newQueue()
+		p.contMode, p.cleared = ContinueOff, &cleared{}
 		p.queue.Clear()
 		p.publishQueue()
 		p.publishStatus()
 		return nil
 	})
+}
+
+// noteCleared remembers what a Clear that keeps uid is about to remove. A
+// second Clear with nothing to remove leaves the first one's Undo working.
+func (p *Player) noteCleared(uid uint64) {
+	if p.queue.Len() < 2 && p.cleared != nil {
+		return
+	}
+	c := &cleared{contMode: p.contMode, kept: uid}
+	at := p.queue.Index()
+	for i, it := range p.queue.items {
+		switch {
+		case i < at:
+			c.before = append(c.before, it.Track.Ref())
+		case i > at:
+			c.after = append(c.after, it.Track.Ref())
+		}
+	}
+	p.cleared = c
+}
+
+// undoesClear says that inserting tracks at at completes the Undo of Clear:
+// everything it removed is back around the item kept. Undo puts back those
+// before it first; continuing then would find the queue at its end and refill
+// it, so that waits for the ones after.
+func (p *Player) undoesClear(tracks []source.Track, at int) bool {
+	c := p.cleared
+	if c == nil {
+		return false
+	}
+	kept := slices.IndexFunc(p.queue.items, func(it Item) bool { return it.UID == c.kept })
+	if kept < 0 {
+		return false
+	}
+	refs := make([]source.Ref, len(tracks))
+	for i, t := range tracks {
+		refs[i] = t.Ref()
+	}
+	switch {
+	case at == 0 && len(c.before) > 0 && slices.Equal(refs, c.before):
+		c.before = nil
+		return len(c.after) == 0
+	case at == kept+1 && len(c.after) > 0 && slices.Equal(refs, c.after):
+		c.after = nil
+		return len(c.before) == 0
+	}
+	return false
+}
+
+// endCleared has the queue continue as before Clear turned that off: when it is
+// undone, or when something is added to the empty queue.
+func (p *Player) endCleared() {
+	if p.cleared != nil {
+		p.contMode, p.cleared = p.cleared.contMode, nil
+	}
 }
 
 // Configure applies new playback options, live.

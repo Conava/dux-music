@@ -376,6 +376,7 @@ holds "queue: the queue to clear has several entries" "$([ "$count" -gt 3 ] && e
 clickrect queueClear
 settle 1
 expect "queue: Clear keeps only the current track" "$(status length)" 1
+expect "queue: Clear stops continuing" "$(status continuing)" False
 holds "queue: Clear offers Undo" "$([ -n "$(ask namedAll Undo)" ] && echo 1)" "no Undo button"
 cap queue-cleared
 clicknamed Undo
@@ -383,6 +384,7 @@ settle 1
 queue_is() { [ "$(status length)" = "$1" ]; }
 wait_until "queue: Undo brings the entries back" 5 queue_is "$count"
 expect "queue: Undo restores the order and the current track" "$(order | sed 's/^[0-9]* //')" "${whole#* }"
+expect "queue: Undo has it continue again" "$(status continuing)" True
 expect "queue: Undo keeps the playing entry" "$(status index)" "${whole%% *}"
 clickrect queueClear
 settle 1
@@ -390,6 +392,7 @@ expect "queue: Clear again keeps only the current track" "$(status length)" 1
 ui expand false
 dp play "$W/music" >/dev/null
 sleep 1
+expect "queue: a new queue continues as the setting says" "$(status continuing)" True
 
 # 5. Tabs and background: the Queue tab, Last used, blur. The tabs need a track with lyrics.
 dp play "$W/music/Lyric Test" >/dev/null

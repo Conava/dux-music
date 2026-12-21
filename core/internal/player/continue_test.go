@@ -3,6 +3,7 @@ package player
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os/exec"
 	"path/filepath"
 	"sync/atomic"
@@ -269,4 +270,142 @@ func TestContinueSkipsALibraryRemovedMeanwhile(t *testing.T) {
 	close(release)
 	require.Eventually(t, func() bool { return queued(ctx, p) == 2 }, 2*time.Second, 10*time.Millisecond)
 	assert.Equal(t, []string{"a", "y"}, queueIDs(t, ctx, p))
+}
+
+// Clear leaves the queue empty and turns continuing off for it, whatever was
+// being fetched; Undo brings both back, and a new queue follows the setting.
+func TestClearStopsContinuing(t *testing.T) {
+	setup := func(t *testing.T, mode string, continues func() []source.Track) (*Player, context.Context) {
+		opts := DefaultOptions()
+		opts.AutoContinue = mode
+		p, ctx := castPlayer(t, Config{Options: opts,
+			Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
+				return continues(), nil
+			}})
+		return p, ctx
+	}
+	x := func() []source.Track { return tracks("x") }
+	continuing := func(t *testing.T, ctx context.Context, p *Player) bool {
+		st, err := p.Status(ctx)
+		require.NoError(t, err)
+		return st.Continuing
+	}
+	for _, keep := range []bool{true, false} {
+		t.Run(fmt.Sprintf("keepCurrent %v", keep), func(t *testing.T) {
+			p, ctx := setup(t, ContinueSimilar, x)
+			require.NoError(t, p.Play(ctx, tracks("a", "b", "c"), 1, Origin{}))
+			require.NoError(t, p.Clear(ctx, keep))
+			time.Sleep(50 * time.Millisecond)
+			want := []string{}
+			if keep {
+				want = []string{"b"}
+			}
+			assert.Equal(t, want, queueIDs(t, ctx, p))
+			assert.False(t, continuing(t, ctx, p))
+			// emptying the queue ended the cast
+			require.NoError(t, p.SetRemote(ctx, &fakeRemote{}, false))
+			require.NoError(t, p.Play(ctx, tracks("d", "e"), 0, Origin{}))
+			assert.True(t, continuing(t, ctx, p))
+		})
+	}
+	t.Run("adding to the emptied queue", func(t *testing.T) {
+		p, ctx := setup(t, ContinueSimilar, x)
+		require.NoError(t, p.Play(ctx, tracks("a", "b"), 0, Origin{}))
+		require.NoError(t, p.Clear(ctx, false))
+		require.NoError(t, p.Enqueue(ctx, tracks("d"), false))
+		assert.True(t, continuing(t, ctx, p))
+	})
+	t.Run("adding after the kept track went too", func(t *testing.T) {
+		p, ctx := setup(t, ContinueSimilar, func() []source.Track { return nil })
+		require.NoError(t, p.Play(ctx, tracks("a"), 0, Origin{}))
+		require.NoError(t, p.Clear(ctx, true))
+		require.NoError(t, p.Remove(ctx, 0))
+		assert.False(t, continuing(t, ctx, p))
+		require.NoError(t, p.Enqueue(ctx, tracks("d"), false))
+		assert.True(t, continuing(t, ctx, p))
+	})
+	t.Run("adding to the kept track", func(t *testing.T) {
+		p, ctx := setup(t, ContinueSimilar, x)
+		require.NoError(t, p.Play(ctx, tracks("a", "b"), 0, Origin{}))
+		require.NoError(t, p.Clear(ctx, true))
+		require.NoError(t, p.Enqueue(ctx, tracks("b"), false))
+		assert.False(t, continuing(t, ctx, p))
+	})
+	t.Run("one cleared track put back by hand", func(t *testing.T) {
+		p, ctx := setup(t, ContinueSimilar, x)
+		require.NoError(t, p.Play(ctx, tracks("a", "b", "c", "b"), 0, Origin{}))
+		require.NoError(t, p.Clear(ctx, true))
+		require.NoError(t, p.Insert(ctx, tracks("b"), 1))
+		time.Sleep(20 * time.Millisecond)
+		assert.False(t, continuing(t, ctx, p))
+		assert.Equal(t, []string{"a", "b"}, queueIDs(t, ctx, p))
+		// Undo still works after that
+		require.NoError(t, p.Insert(ctx, tracks("b", "c", "b"), 1))
+		assert.True(t, continuing(t, ctx, p))
+	})
+	t.Run("tracks put back after Next continued the queue", func(t *testing.T) {
+		p, ctx := setup(t, ContinueOff, x)
+		require.NoError(t, p.Play(ctx, tracks("a", "b"), 0, Origin{}))
+		require.NoError(t, p.Clear(ctx, true))
+		require.NoError(t, p.Next(ctx))
+		require.True(t, continuing(t, ctx, p))
+		require.NoError(t, p.Insert(ctx, tracks("b"), 1))
+		assert.True(t, continuing(t, ctx, p))
+	})
+	for name, start := range map[string]func(context.Context, *Player) error{
+		"an automatic fetch": func(ctx context.Context, p *Player) error { return p.Play(ctx, tracks("a"), 0, Origin{}) },
+		"a Next's fetch": func(ctx context.Context, p *Player) error {
+			if err := p.Play(ctx, tracks("a"), 0, Origin{}); err != nil {
+				return err
+			}
+			go func() { _ = p.Next(ctx) }()
+			return nil
+		},
+	} {
+		t.Run(name+" finishing after it", func(t *testing.T) {
+			asked, release := make(chan struct{}, 4), make(chan struct{})
+			mode := ContinueSimilar
+			if name == "a Next's fetch" {
+				mode = ContinueOff
+			}
+			p, ctx := setup(t, mode, func() []source.Track { asked <- struct{}{}; <-release; return tracks("x") })
+			require.NoError(t, start(ctx, p))
+			<-asked
+			require.NoError(t, p.Clear(ctx, true))
+			close(release)
+			time.Sleep(50 * time.Millisecond)
+			assert.Equal(t, []string{"a"}, queueIDs(t, ctx, p))
+			assert.False(t, continuing(t, ctx, p))
+		})
+	}
+	for _, tt := range []struct {
+		name          string
+		mode          string
+		index         int
+		before, after []source.Track
+		want          bool
+	}{
+		{"undo around the current track", "", 1, tracks("a"), tracks("c"), true},
+		{"undo after it only", "", 0, nil, tracks("b", "c"), true},
+		{"undo with continuing off before", ContinueOff, 1, tracks("a"), tracks("c"), false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var asked atomic.Int32
+			p, ctx := setup(t, ContinueSimilar, func() []source.Track { asked.Add(1); return tracks("x") })
+			require.NoError(t, p.Play(ctx, tracks("a", "b", "c"), tt.index, Origin{}))
+			if tt.mode != "" {
+				require.NoError(t, p.Continue(ctx, tt.mode))
+			}
+			require.NoError(t, p.Clear(ctx, true))
+			if tt.before != nil {
+				require.NoError(t, p.Insert(ctx, tt.before, 0))
+				time.Sleep(20 * time.Millisecond)
+			}
+			require.NoError(t, p.Insert(ctx, tt.after, tt.index+1))
+			time.Sleep(20 * time.Millisecond)
+			assert.Equal(t, []string{"a", "b", "c"}, queueIDs(t, ctx, p))
+			assert.Equal(t, tt.want, continuing(t, ctx, p))
+			assert.Zero(t, asked.Load())
+		})
+	}
 }

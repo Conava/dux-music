@@ -84,6 +84,9 @@ func (p *Player) restore() {
 	if st.Continue == ContinueRandom || st.Continue == ContinueSimilar || st.Continue == ContinueOff {
 		p.contMode = st.Continue
 	}
+	if p.contMode == ContinueOff && p.queue.Len() == 0 {
+		p.cleared = &cleared{}
+	}
 }
 
 func (p *Player) markDirty() {
