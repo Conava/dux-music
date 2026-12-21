@@ -16,3 +16,6 @@ core/build/
 # release artifacts from make dist
 /dist/
 /stage-*/
+# nix build output
+/result
+/result-*

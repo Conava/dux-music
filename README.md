@@ -76,6 +76,33 @@ On Arch Linux, install one of the AUR packages with an AUR helper, for example `
 | `dux-music-bin` | The latest release, prebuilt |
 | `dux-music-git` | Builds the latest `master` |
 
+On Nix, try it without installing:
+
+```sh
+nix run github:Conava/dux-music
+```
+
+For NixOS, add the flake as an input:
+
+```nix
+{
+  inputs.dux-music.url = "github:Conava/dux-music";
+}
+```
+
+Then add the package in your configuration:
+
+```nix
+{ inputs, pkgs, ... }:
+{
+  environment.systemPackages = [
+    inputs.dux-music.packages.${pkgs.stdenv.hostPlatform.system}.default
+  ];
+}
+```
+
+The flake's `nixConfig` offers the duxlabs binary cache, which skips building dux-qt-runtime. The package embeds it and includes mpv, ffmpeg, yt-dlp, Deno and the PipeWire tools. `dux-music.override { withMpv = false; }` drops one, and `withFfmpeg`, `withYtDlp`, `withDeno` and `withPipewireTools` do the same for the others.
+
 From source:
 
 ```sh
