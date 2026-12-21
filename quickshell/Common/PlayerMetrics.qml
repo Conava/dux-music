@@ -278,6 +278,9 @@ Singleton {
     readonly property real fullInfoMinWidth: 320
     // the full view's layouts from this width on; below it the player stands alone with the rest in a bottom sheet
     readonly property real fullWideBreakpoint: 900
+    // the window the settings' preview of the full view pictures
+    readonly property real fullPreviewWidth: 1440
+    readonly property real fullPreviewHeight: 900
     // the side layout's player column: its share of the view's width and its bounds
     readonly property real sidePlayerShare: 0.34
     readonly property real sidePlayerMinWidth: 360

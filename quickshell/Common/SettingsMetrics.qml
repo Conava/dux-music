@@ -12,6 +12,8 @@ Singleton {
     readonly property real sidebarWidth: 260
     readonly property real compactBreakpoint: 860
     readonly property real contentMaxWidth: 920
+    // Now playing: the two previews stack below this
+    readonly property real previewsSideBySideMinWidth: 560
     // a page's edit block lays out in two columns from this page width
     readonly property real pageEditorTwoColumnWidth: 900
     readonly property real pagePaddingV: Theme.spacingXL

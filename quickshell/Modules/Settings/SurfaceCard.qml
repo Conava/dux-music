@@ -75,12 +75,16 @@ DListItem {
         }
     }
 
-    // a live, non-interactive, scaled-down copy of a component laid out at previewSize; the editor uses it too
+    // A live, scaled-down picture of a component laid out at previewSize; the editor uses it too. The component has no
+    // parent item: it gets its window from the ShaderEffectSource, and no pointer, Tab stop or screen reader finds it.
     component Preview: Rectangle {
         id: area
 
         property Component preview: null
         property size previewSize: Qt.size(1, 1)
+
+        // without a parent the component doesn't notice a hidden page
+        readonly property bool showing: visible && Window.visibility !== Window.Minimized && Window.visibility !== Window.Hidden
 
         implicitHeight: width * previewLoader.height / previewLoader.width
         radius: Theme.cornerRadiusS
@@ -88,30 +92,21 @@ DListItem {
         clip: true
         Accessible.ignored: true
 
-        // a clipped zero-size parent keeps the real component out of the pointer's reach
-        Item {
-            width: 0
-            height: 0
-            clip: true
-
-            Loader {
-                id: previewLoader
-                width: area.previewSize.width
-                // height 0: the component's own height
-                height: area.previewSize.height > 0 ? area.previewSize.height : Math.max(1, (item as Item)?.implicitHeight ?? 1)
-                sourceComponent: area.preview
-            }
-        }
-
         ShaderEffectSource {
             readonly property real fit: Math.min(area.width / previewLoader.width, area.height / previewLoader.height)
             anchors.centerIn: parent
             width: previewLoader.width * fit
             height: previewLoader.height * fit
-            sourceItem: previewLoader
-            hideSource: true
             mipmap: true
             smooth: true
+            sourceItem: Loader {
+                id: previewLoader
+                width: area.previewSize.width
+                // height 0: the component's own height
+                height: area.previewSize.height > 0 ? area.previewSize.height : Math.max(1, (item as Item)?.implicitHeight ?? 1)
+                visible: area.showing
+                sourceComponent: area.preview
+            }
         }
     }
 }

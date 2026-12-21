@@ -9,7 +9,8 @@ import qs.Services
 FullViewLayout {
     id: root
 
-    readonly property bool areaOpen: Router.viewPane !== ""
+    readonly property string openPane: openPanes[0] ?? ""
+    readonly property bool areaOpen: openPane !== ""
     readonly property real gap: PlayerMetrics.fullStageGap
 
     // 1 with the area open; the title block moves by it, so only opening and closing the area animate its place
@@ -123,7 +124,7 @@ FullViewLayout {
                     height: Math.max(0, parent.height - y)
                     animated: root.animated
                     open: root.areaOpen
-                    current: Router.viewPane
+                    current: root.openPane
                 }
             }
         }
@@ -138,5 +139,6 @@ FullViewLayout {
         card: UiConfig.cardControls
         narrow: !root.wide
         shown: root.shown
+        viewPanes: root.openPanes
     }
 }

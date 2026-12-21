@@ -13,6 +13,12 @@ Item {
     property PlayerArt artItem: null
     // what the controls take at the bottom; the window's snackbar sits above it
     property real controlsHeight: 0
+    // the panes asked for, in the order they were opened, and the last one shown; the settings' preview passes its own
+    property var viewPanes: Router.viewPanes
+    property string lastPane: Router.lastViewPane
+    // the panes that show. From the layout's own room: Router's say arrives after the first frame, and a panel would
+    // slide in with the view
+    readonly property var openPanes: singlePane ? viewPanes.slice(-1) : viewPanes
     // there is room for one open pane, so only the last opened shows
     property bool singlePane: true
 

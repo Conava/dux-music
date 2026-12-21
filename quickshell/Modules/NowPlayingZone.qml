@@ -45,7 +45,9 @@ RowLayout {
     property bool line: false
     // a line the surface has no height for
     property bool fits: true
-    readonly property bool lyricsPaneOpen: context === "view" ? Router.shownViewPanes.indexOf("lyrics") >= 0 : Router.panel === "lyrics"
+    // the full view's panes that show
+    property var viewPanes: Router.shownViewPanes
+    readonly property bool lyricsPaneOpen: context === "view" ? viewPanes.indexOf("lyrics") >= 0 : Router.panel === "lyrics"
 
     readonly property var textTypes: ["title", "artists", "album", "text", "libraryBadge", "playingFrom", "castTarget"]
     readonly property var track: PlayerService.current
@@ -205,7 +207,7 @@ RowLayout {
             break;
         case "lyrics":
         case "queue":
-            entry.active = context === "bar" ? Router.panel === type : Router.shownViewPanes.indexOf(type) >= 0;
+            entry.active = context === "bar" ? Router.panel === type : viewPanes.indexOf(type) >= 0;
             break;
         case "sleep":
             entry.active = PlayerService.sleepMode !== "off";
@@ -296,6 +298,7 @@ RowLayout {
         lyricBlank: root.lyricBlank(options)
         playWidth: root.playWidth
         playHeight: root.playHeight
+        viewPanes: root.viewPanes
         shown: root.shows(elementId, options)
     }
 

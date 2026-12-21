@@ -296,7 +296,7 @@
   {
     "term": "%1 of %2 stars",
     "context": "%1 of %2 stars",
-    "reference": "Modules/NowPlayingZone.qml:455, Widgets/DRatingBar.qml:27, Widgets/DRatingBar.qml:48",
+    "reference": "Modules/NowPlayingZone.qml:458, Widgets/DRatingBar.qml:27, Widgets/DRatingBar.qml:48",
     "comment": "Value of a star rating control"
   },
   {
@@ -1034,7 +1034,7 @@
   {
     "term": "Ambient mode",
     "context": "Ambient mode",
-    "reference": "Modules/NowPlayingView.qml:214, Modules/Settings/NowPlayingSettings.qml:105",
+    "reference": "Modules/NowPlayingView.qml:214, Modules/Settings/NowPlayingSettings.qml:214",
     "comment": "now playing setting: the blurred cover behind the full view"
   },
   {
@@ -1244,7 +1244,7 @@
   {
     "term": "Bar",
     "context": "Bar",
-    "reference": "Common/UiConfig.qml:1586, Modules/Settings/NowPlayingSettings.qml:117, Modules/Settings/NowPlayingSettings.qml:131",
+    "reference": "Common/UiConfig.qml:1586, Modules/Settings/NowPlayingSettings.qml:76, Modules/Settings/NowPlayingSettings.qml:90",
     "comment": "navigation style option | seekbar handle option: an upright bar | seekbar style option: a thick bar that fills up"
   },
   {
@@ -1304,7 +1304,7 @@
   {
     "term": "Blurs the cover behind the full view.",
     "context": "Blurs the cover behind the full view.",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:106",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:215",
     "comment": "now playing setting description"
   },
   {
@@ -1322,7 +1322,7 @@
   {
     "term": "Bottom bar",
     "context": "Bottom bar",
-    "reference": "Modules/NowPlayingView.qml:196, Modules/Settings/NowPlayingSettings.qml:76",
+    "reference": "Modules/NowPlayingView.qml:196, Modules/Settings/NowPlayingSettings.qml:185",
     "comment": "full view layout: every control in a bar at the bottom"
   },
   {
@@ -2642,7 +2642,7 @@
   {
     "term": "Dot",
     "context": "Dot",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:131",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:90",
     "comment": "seekbar handle option: a round handle"
   },
   {
@@ -3156,15 +3156,21 @@
     "comment": "cover dialog section"
   },
   {
+    "term": "Full view",
+    "context": "Full view",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:170",
+    "comment": "now playing settings: name of the full view's preview"
+  },
+  {
     "term": "Full view controls",
     "context": "Full view controls",
-    "reference": "Modules/NowPlayingView.qml:206, Modules/Settings/FullViewCards.qml:14, Modules/Settings/NowPlayingSettings.qml:96",
+    "reference": "Modules/NowPlayingView.qml:206, Modules/Settings/FullViewCards.qml:14, Modules/Settings/NowPlayingSettings.qml:205",
     "comment": "now playing setting"
   },
   {
     "term": "Full view layout",
     "context": "Full view layout",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:74",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:183",
     "comment": "now playing setting"
   },
   {
@@ -3266,7 +3272,7 @@
   {
     "term": "Handle",
     "context": "Handle",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:129",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:88",
     "comment": "now playing setting: the shape of the seekbar's handle"
   },
   {
@@ -3944,7 +3950,7 @@
   {
     "term": "Loading",
     "context": "Loading",
-    "reference": "Modules/AddToPlaylistDialog.qml:197, Modules/ArtistReleasesPage.qml:147, Modules/ArtistSongsPage.qml:218, Modules/ExplorePage.qml:126, Modules/NowPlayingElement.qml:439, Modules/SearchPage.qml:607, Modules/ServiceShelfPage.qml:179, Modules/ServiceShelfPage.qml:214, Modules/Settings/DownloadedTracks.qml:207",
+    "reference": "Modules/AddToPlaylistDialog.qml:197, Modules/ArtistReleasesPage.qml:147, Modules/ArtistSongsPage.qml:218, Modules/ExplorePage.qml:126, Modules/NowPlayingElement.qml:441, Modules/SearchPage.qml:607, Modules/ServiceShelfPage.qml:179, Modules/ServiceShelfPage.qml:214, Modules/Settings/DownloadedTracks.qml:207",
     "comment": "something still waiting for data: the play button, a list"
   },
   {
@@ -4034,7 +4040,7 @@
   {
     "term": "Lyrics and queue",
     "context": "Lyrics and queue",
-    "reference": "Modules/FullViewSheet.qml:48, Modules/MainWindow.qml:581, Modules/NowPlayingView.qml:131, Modules/NowPlayingView.qml:206, Modules/NowPlayingZone.qml:202, Modules/Settings/FullViewCards.qml:14, Modules/Settings/NowPlayingSettings.qml:88",
+    "reference": "Modules/FullViewSheet.qml:48, Modules/MainWindow.qml:581, Modules/NowPlayingView.qml:131, Modules/NowPlayingView.qml:206, Modules/NowPlayingZone.qml:204, Modules/Settings/FullViewCards.qml:14, Modules/Settings/NowPlayingSettings.qml:197",
     "comment": "now playing setting: how the full view's side panels are opened | window header button showing the lyrics and queue beside the pages"
   },
   {
@@ -4154,7 +4160,7 @@
   {
     "term": "More",
     "context": "More",
-    "reference": "Common/UiConfig.qml:1447, Modules/AlbumPage.qml:93, Modules/ArtistPage.qml:452, Modules/MediaTile.qml:260, Modules/NowPlayingView.qml:147, Modules/NowPlayingZone.qml:428, Modules/PlaylistPage.qml:310, Modules/QueueList.qml:322, Modules/RowEnd.qml:435",
+    "reference": "Common/UiConfig.qml:1447, Modules/AlbumPage.qml:93, Modules/ArtistPage.qml:452, Modules/MediaTile.qml:260, Modules/NowPlayingView.qml:147, Modules/NowPlayingZone.qml:431, Modules/PlaylistPage.qml:310, Modules/QueueList.qml:322, Modules/RowEnd.qml:435",
     "comment": "track row menu button"
   },
   {
@@ -4934,7 +4940,7 @@
   {
     "term": "Open now playing",
     "context": "Open now playing",
-    "reference": "Common/UiConfig.qml:1266, Modules/FloatingPlayer.qml:113, Modules/NowPlayingElement.qml:149, Modules/NowPlayingZone.qml:334",
+    "reference": "Common/UiConfig.qml:1266, Modules/FloatingPlayer.qml:113, Modules/NowPlayingElement.qml:151, Modules/NowPlayingZone.qml:337",
     "comment": "now playing bar button"
   },
   {
@@ -5054,7 +5060,7 @@
   {
     "term": "Pause",
     "context": "Pause",
-    "reference": "Modules/ContinueCard.qml:271, Modules/ContinueCard.qml:273, Modules/NowPlayingElement.qml:439, Modules/NowPlayingElement.qml:455, Modules/NowPlayingElement.qml:508, Modules/Settings/DevicesSettings.qml:144",
+    "reference": "Modules/ContinueCard.qml:271, Modules/ContinueCard.qml:273, Modules/NowPlayingElement.qml:441, Modules/NowPlayingElement.qml:457, Modules/NowPlayingElement.qml:510, Modules/Settings/DevicesSettings.qml:144",
     "comment": "transport button"
   },
   {
@@ -5132,7 +5138,7 @@
   {
     "term": "Play",
     "context": "Play",
-    "reference": "Common/UiConfig.qml:1389, Modules/ArtistSongsPage.qml:178, Modules/ContinueCard.qml:271, Modules/ContinueCard.qml:273, Modules/NowPlayingElement.qml:439, Modules/NowPlayingElement.qml:446, Modules/NowPlayingElement.qml:501, Modules/PlayButtons.qml:40, Modules/SearchPage.qml:918, Modules/SelectionBar.qml:96, Modules/Settings/DevicesSettings.qml:229, Modules/Settings/DevicesSettings.qml:231",
+    "reference": "Common/UiConfig.qml:1389, Modules/ArtistSongsPage.qml:178, Modules/ContinueCard.qml:271, Modules/ContinueCard.qml:273, Modules/NowPlayingElement.qml:441, Modules/NowPlayingElement.qml:448, Modules/NowPlayingElement.qml:503, Modules/PlayButtons.qml:40, Modules/SearchPage.qml:918, Modules/SelectionBar.qml:96, Modules/Settings/DevicesSettings.qml:229, Modules/Settings/DevicesSettings.qml:231",
     "comment": "button that starts playback"
   },
   {
@@ -5198,7 +5204,7 @@
   {
     "term": "Playback speed %1×",
     "context": "Playback speed %1×",
-    "reference": "Modules/NowPlayingElement.qml:580",
+    "reference": "Modules/NowPlayingElement.qml:582",
     "comment": "speed button tooltip"
   },
   {
@@ -5228,7 +5234,7 @@
   {
     "term": "Playing from",
     "context": "Playing from",
-    "reference": "Common/UiConfig.qml:1262, Modules/NowPlayingElement.qml:249",
+    "reference": "Common/UiConfig.qml:1262, Modules/NowPlayingElement.qml:251",
     "comment": "now playing: label before where the queue came from"
   },
   {
@@ -5246,7 +5252,7 @@
   {
     "term": "Playing on %1",
     "context": "Playing on %1",
-    "reference": "Modules/DeviceButton.qml:19, Modules/NowPlayingElement.qml:283",
+    "reference": "Modules/DeviceButton.qml:19, Modules/NowPlayingElement.qml:285",
     "comment": "playback device button tooltip"
   },
   {
@@ -5888,7 +5894,7 @@
   {
     "term": "Reset",
     "context": "Reset",
-    "reference": "Modules/HomePage.qml:479, Modules/PageEditor.qml:103, Modules/PageEditor.qml:284, Modules/PageHeader.qml:214, Modules/Settings/GeneralSettings.qml:239, Modules/Settings/GeneralSettings.qml:437, Modules/Settings/NowPlayingSettings.qml:178, Modules/Settings/PagesSettings.qml:348, Modules/Settings/SurfaceEditor.qml:261, Modules/Settings/SurfaceEditor.qml:282, Widgets/DMenu.qml:475",
+    "reference": "Modules/HomePage.qml:479, Modules/PageEditor.qml:103, Modules/PageEditor.qml:284, Modules/PageHeader.qml:214, Modules/Settings/GeneralSettings.qml:239, Modules/Settings/GeneralSettings.qml:437, Modules/Settings/NowPlayingSettings.qml:240, Modules/Settings/PagesSettings.qml:348, Modules/Settings/SurfaceEditor.qml:261, Modules/Settings/SurfaceEditor.qml:282, Widgets/DMenu.qml:475",
     "comment": "button that restores the defaults"
   },
   {
@@ -5912,7 +5918,7 @@
   {
     "term": "Reset all now playing",
     "context": "Reset all now playing",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:164",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:226",
     "comment": "now playing settings action"
   },
   {
@@ -5942,7 +5948,7 @@
   {
     "term": "Reset now playing?",
     "context": "Reset now playing?",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:176",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:238",
     "comment": "reset now playing confirmation title"
   },
   {
@@ -5966,7 +5972,7 @@
   {
     "term": "Resets the player and the full view.",
     "context": "Resets the player and the full view.",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:177",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:239",
     "comment": "reset now playing confirmation"
   },
   {
@@ -6332,7 +6338,7 @@
   {
     "term": "Seekbar",
     "context": "Seekbar",
-    "reference": "Common/UiConfig.qml:1284, Modules/Settings/NowPlayingSettings.qml:115",
+    "reference": "Common/UiConfig.qml:1284, Modules/Settings/NowPlayingSettings.qml:74",
     "comment": "bar setting"
   },
   {
@@ -6608,7 +6614,7 @@
   {
     "term": "Side panel",
     "context": "Side panel",
-    "reference": "Modules/NowPlayingView.qml:189, Modules/Settings/NowPlayingSettings.qml:76",
+    "reference": "Modules/NowPlayingView.qml:189, Modules/Settings/NowPlayingSettings.qml:185",
     "comment": "full view layout: lyrics and queue in panels beside the player"
   },
   {
@@ -6782,13 +6788,13 @@
   {
     "term": "Sleep after this track",
     "context": "Sleep after this track",
-    "reference": "Modules/NowPlayingElement.qml:578",
+    "reference": "Modules/NowPlayingElement.qml:580",
     "comment": "sleep timer button tooltip"
   },
   {
     "term": "Sleep in %1",
     "context": "Sleep in %1",
-    "reference": "Modules/NowPlayingElement.qml:574",
+    "reference": "Modules/NowPlayingElement.qml:576",
     "comment": "sleep timer button tooltip, %1 is the remaining time"
   },
   {
@@ -6800,7 +6806,7 @@
   {
     "term": "Slider",
     "context": "Slider",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:117",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:76",
     "comment": "seekbar style option: a thin line with a handle"
   },
   {
@@ -6956,7 +6962,7 @@
   {
     "term": "Stops after %1",
     "context": "Stops after %1",
-    "reference": "Modules/NowPlayingElement.qml:576, Modules/SleepTimerDialog.qml:31",
+    "reference": "Modules/NowPlayingElement.qml:578, Modules/SleepTimerDialog.qml:31",
     "comment": "sleep timer status, %1 is a track title"
   },
   {
@@ -7718,7 +7724,7 @@
   {
     "term": "Volume",
     "context": "Volume",
-    "reference": "Common/UiConfig.qml:1288, Modules/MediaVolumeSlider.qml:13, Modules/NowPlayingElement.qml:375, Modules/Settings/DevicesSettings.qml:92, Modules/Settings/PlaybackSettings.qml:66, Modules/Setup/PlaybackStep.qml:22, Modules/VolumePanel.qml:61",
+    "reference": "Common/UiConfig.qml:1288, Modules/MediaVolumeSlider.qml:13, Modules/NowPlayingElement.qml:377, Modules/Settings/DevicesSettings.qml:92, Modules/Settings/PlaybackSettings.qml:66, Modules/Setup/PlaybackStep.qml:22, Modules/VolumePanel.qml:61",
     "comment": "audio volume: settings section, slider"
   },
   {
@@ -7760,7 +7766,7 @@
   {
     "term": "Wavy",
     "context": "Wavy",
-    "reference": "Modules/Settings/NowPlayingSettings.qml:143",
+    "reference": "Modules/Settings/NowPlayingSettings.qml:102",
     "comment": "now playing setting: the seekbar's played part is a wave"
   },
   {

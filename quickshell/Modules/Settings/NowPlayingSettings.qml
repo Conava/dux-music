@@ -5,7 +5,7 @@ import qs.Common
 import qs.Modules
 import qs.DCommon.Widgets
 
-// Now playing: the player look, the full view's options, and the player's card that opens its editor.
+// Now playing: the player look and seekbar, previews of the player and the full view, the full view's options.
 Item {
     id: root
 
@@ -71,6 +71,115 @@ Item {
             }
 
             SettingsButtonGroupRow {
+                text: I18n.tr("Seekbar", "bar setting")
+                keywords: "progress position slider bar style full view"
+                model: [I18n.tr("Slider", "seekbar style option: a thin line with a handle"), I18n.tr("Bar", "seekbar style option: a thick bar that fills up")]
+                currentIndex: root.seekbarStyles.indexOf(UiConfig.nowPlaying.seekbar)
+                onSelectionChanged: (index, selected) => {
+                    if (selected)
+                        UiConfig.setNowPlaying({
+                            "seekbar": root.seekbarStyles[index]
+                        });
+                }
+            }
+
+            SettingsButtonGroupRow {
+                visible: UiConfig.seekSlider
+                text: I18n.tr("Handle", "now playing setting: the shape of the seekbar's handle")
+                keywords: "seekbar slider thumb knob round"
+                model: [I18n.tr("Bar", "seekbar handle option: an upright bar"), I18n.tr("Dot", "seekbar handle option: a round handle")]
+                currentIndex: root.seekHandles.indexOf(UiConfig.nowPlaying.seekHandle)
+                onSelectionChanged: (index, selected) => {
+                    if (selected)
+                        UiConfig.setNowPlaying({
+                            "seekHandle": root.seekHandles[index]
+                        });
+                }
+            }
+
+            SettingsToggleRow {
+                visible: UiConfig.seekSlider
+                text: I18n.tr("Wavy", "now playing setting: the seekbar's played part is a wave")
+                keywords: "seekbar slider wave squiggly animated"
+                checked: UiConfig.seekWavy
+                onToggled: value => UiConfig.setNowPlaying({
+                        "seekWavy": value
+                    })
+            }
+        }
+
+        // both in sight while the options above change
+        Grid {
+            id: previews
+            readonly property bool stacked: width < SettingsMetrics.previewsSideBySideMinWidth
+            readonly property real cardWidth: stacked ? width : (width - columnSpacing) / 2
+            width: parent.width
+            columns: stacked ? 1 : 2
+            columnSpacing: Theme.spacingS
+            rowSpacing: Theme.spacingS
+
+            SurfaceCard {
+                id: playerCard
+                width: previews.cardWidth
+                title: root.playerTitle
+                summary: root.summary()
+                warning: UiConfig.problems("bar")[0] ?? ""
+                preview: barPreview
+                previewSize: root.previewSize
+                onClicked: root.subPage = "bar"
+            }
+
+            Rectangle {
+                id: viewCard
+                width: previews.cardWidth
+                height: previews.stacked ? viewContent.height + SettingsMetrics.rowPaddingV * 2 : playerCard.height
+                radius: playerCard.topLeftRadius
+                color: SettingsMetrics.rowColor
+                Accessible.role: Accessible.Graphic
+                Accessible.name: viewTitle.text
+
+                Column {
+                    id: viewContent
+                    x: SettingsMetrics.rowPaddingH
+                    y: SettingsMetrics.rowPaddingV
+                    width: parent.width - SettingsMetrics.rowPaddingH * 2
+                    spacing: Theme.spacingM
+
+                    SurfaceCard.Preview {
+                        id: viewPreview
+                        objectName: "fullViewPreview"
+                        width: parent.width
+                        height: playerCard.previewHeight
+                        // built after the page's first frame, so the page opens no slower for it
+                        property bool ready: false
+                        preview: ready ? fullPreview : null
+                        previewSize: Qt.size(PlayerMetrics.fullPreviewWidth, PlayerMetrics.fullPreviewHeight)
+
+                        FrameAnimation {
+                            running: viewPreview.showing && !viewPreview.ready
+                            onTriggered: {
+                                if (currentFrame > 1)
+                                    viewPreview.ready = true;
+                            }
+                        }
+                    }
+
+                    StyledText {
+                        id: viewTitle
+                        width: parent.width
+                        text: I18n.tr("Full view", "now playing settings: name of the full view's preview")
+                        font.pixelSize: Theme.fontSizeMedium
+                        font.weight: Theme.fontWeightMedium
+                        elide: Text.ElideRight
+                        horizontalAlignment: Text.AlignLeft
+                        Accessible.ignored: true
+                    }
+                }
+            }
+        }
+
+        SettingsCard {
+            SettingsButtonGroupRow {
                 text: I18n.tr("Full view layout", "now playing setting")
                 keywords: "expanded player side bar"
                 model: [I18n.tr("Side panel", "full view layout: lyrics and queue in panels beside the player"), I18n.tr("Bottom bar", "full view layout: every control in a bar at the bottom")]
@@ -110,53 +219,6 @@ Item {
                         "ambient": value
                     })
             }
-
-            SettingsButtonGroupRow {
-                text: I18n.tr("Seekbar", "bar setting")
-                keywords: "progress position slider bar style full view"
-                model: [I18n.tr("Slider", "seekbar style option: a thin line with a handle"), I18n.tr("Bar", "seekbar style option: a thick bar that fills up")]
-                currentIndex: root.seekbarStyles.indexOf(UiConfig.nowPlaying.seekbar)
-                onSelectionChanged: (index, selected) => {
-                    if (selected)
-                        UiConfig.setNowPlaying({
-                            "seekbar": root.seekbarStyles[index]
-                        });
-                }
-            }
-
-            SettingsButtonGroupRow {
-                visible: UiConfig.seekSlider
-                text: I18n.tr("Handle", "now playing setting: the shape of the seekbar's handle")
-                keywords: "seekbar slider thumb knob round"
-                model: [I18n.tr("Bar", "seekbar handle option: an upright bar"), I18n.tr("Dot", "seekbar handle option: a round handle")]
-                currentIndex: root.seekHandles.indexOf(UiConfig.nowPlaying.seekHandle)
-                onSelectionChanged: (index, selected) => {
-                    if (selected)
-                        UiConfig.setNowPlaying({
-                            "seekHandle": root.seekHandles[index]
-                        });
-                }
-            }
-
-            SettingsToggleRow {
-                visible: UiConfig.seekSlider
-                text: I18n.tr("Wavy", "now playing setting: the seekbar's played part is a wave")
-                keywords: "seekbar slider wave squiggly animated"
-                checked: UiConfig.seekWavy
-                onToggled: value => UiConfig.setNowPlaying({
-                        "seekWavy": value
-                    })
-            }
-        }
-
-        SurfaceCard {
-            width: parent.width
-            title: root.playerTitle
-            summary: root.summary()
-            warning: UiConfig.problems("bar")[0] ?? ""
-            preview: barPreview
-            previewSize: root.previewSize
-            onClicked: root.subPage = "bar"
         }
 
         SettingsCard {
@@ -196,5 +258,10 @@ Item {
         NowPlayingBar {
             floating: UiConfig.floatingLook
         }
+    }
+
+    Component {
+        id: fullPreview
+        FullViewPreview {}
     }
 }

@@ -2156,6 +2156,11 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function settingsFocusSearch(): void {
             frameProbe.settingsView()?.focusSearch();
         }
+        // the settings window's item with the keyboard focus: its accessible name, else its type
+        function settingsFocusName(): string {
+            const item = frameProbe.settingsView()?.Window.activeFocusItem ?? null;
+            return item ? item.Accessible.name || String(item).replace(/[_(].*/, "") : "";
+        }
         function closeSettings(): void {
             frameProbe.settingsView()?.closeRequested();
         }

@@ -17,6 +17,8 @@ Loader {
     property var options: ({})
     // "bar" | "view": where lyrics and the queue open (Router.runElement)
     property string context: "bar"
+    // the full view's panes that show
+    property var viewPanes: Router.shownViewPanes
     property string size: "s"
     // track info: "bar" | "header" (the full view's "Playing from" link)
     property string textLook: "bar"
@@ -541,7 +543,7 @@ Loader {
                     return PlayerService.repeat !== "off";
                 case "lyrics":
                 case "queue":
-                    return root.context === "bar" ? Router.panel === id_ : Router.shownViewPanes.indexOf(id_) >= 0;
+                    return root.context === "bar" ? Router.panel === id_ : root.viewPanes.indexOf(id_) >= 0;
                 case "sleep":
                     return PlayerService.sleepMode !== "off";
                 case "speed":

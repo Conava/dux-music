@@ -719,8 +719,14 @@ expand false
 
 # 13. Settings: the layout and only its own option
 setting() { ask shown "$1" | tr -d '\n'; }
-ui settings nowplaying
-settle 2
+settings_page() { # Settings > Now playing in a window tall enough for all of it
+    ui settings nowplaying
+    settle 2
+    hyprctl dispatch 'hl.dsp.window.resize({x=1100,y=1300})' >/dev/null
+    hyprctl dispatch 'hl.dsp.window.center({})' >/dev/null
+    settle 1
+}
+settings_page
 holds "settings: the side panel's option shows" "$([ "$(setting "Full view layout")" != 0 ] && [ "$(setting "Lyrics and queue")" != 0 ] && [ "$(setting "Full view controls")" = 0 ] && echo 1)" "layout $(setting "Full view layout"), panels $(setting "Lyrics and queue"), controls $(setting "Full view controls")"
 shot settings-side
 read -r x y w h _ < <(ask rect fullViewCards-buttons)
@@ -733,6 +739,52 @@ expect "settings: Left picks One panel" "$(state sidePanes)" tabs
 patch '{"layout":"bar"}'
 holds "settings: the bottom bar's option shows" "$([ "$(setting "Lyrics and queue")" = 0 ] && [ "$(setting "Full view controls")" != 0 ] && echo 1)" "panels $(setting "Lyrics and queue"), controls $(setting "Full view controls")"
 shot settings-bar
+# the full view's preview: every option changes the picture, and the pointer and Tab pass it by
+preview() { # NAME: a shot of the preview alone
+    local wx wy x y w h
+    read -r wx wy < <(winat "Dux Music Settings")
+    read -r x y w h < <(rectw fullViewPreview)
+    grim -g "$((wx + x)),$((wy + y)) ${w}x$h" "$W/out/$1.png"
+}
+patch '{"layout":"side","sidePanes":"tabs","ambient":false,"seekbar":"slider","seekHandle":"bar","seekWavy":true}'
+settle 2
+preview preview-0
+step=0
+for option in '{"seekHandle":"dot"}' '{"seekbar":"bar"}' '{"sidePanes":"buttons"}' '{"ambient":true}' '{"layout":"bar"}' '{"controls":"integrated"}'; do
+    patch "$option"
+    settle 1.5
+    step=$((step + 1))
+    preview "preview-$step"
+    if cmp -s "$W/out/preview-$((step - 1)).png" "$W/out/preview-$step.png"; then fail "settings: the preview ignores $option"; else fact "ok   settings: the preview follows $option"; fi
+done
+was="$(panes)|$(view)|$(ask nowPlayingState | tr -d '\n')"
+read -r x y w h _ < <(ask rect fullViewPreview)
+for at in 25 50 75; do
+    wclick "$((x + w * at / 100))" "$((y + h * 3 / 4))" "Dux Music Settings"
+done
+settle
+expect "settings: clicks on the preview do nothing" "$(panes)|$(view)|$(ask nowPlayingState | tr -d '\n')" "$was"
+# Tab goes from the player's card on to the options below the previews
+patch '{"layout":"side","sidePanes":"buttons","ambient":false,"seekbar":"slider","seekHandle":"bar","seekWavy":true}'
+ui settingsFocusSearch
+stops=""
+for _ in $(seq 1 45); do
+    wtype -k Tab
+    sleep 0.08
+    stops="$stops$(ask settingsFocusName | tr -d '\n')|"
+done
+holds "settings: Tab reaches the player's card and the options after it, nothing of the preview" "$(grep -q "|Player|" <<<"$stops" && ! grep -qE "Pause|Next|Previous|Shuffle|Position|Volume" <<<"$stops" && echo 1)" "$stops"
+# the preview's open panels are its own
+Q_before=$(panes)
+ui closeSettings
+expand true
+settle
+expect "after the preview the full view opens with its own panels" "$(panes)" "$Q_before"
+holds "after the preview the full view's controls and cover show" "$([ -n "$(rectw fullControls)" ] && [ -n "$(art)" ] && echo 1)" "controls $(rectw fullControls), cover $(art)"
+cap after-preview
+expand false
+settings_page
+patch '{"layout":"bar","sidePanes":"tabs","ambient":false,"controls":"card","seekbar":"slider","seekHandle":"bar","seekWavy":true}'
 holds "settings: the slider's options show" "$([ "$(setting Handle)" != 0 ] && [ "$(setting Wavy)" != 0 ] && echo 1)" "handle $(setting Handle), wavy $(setting Wavy)"
 patch '{"seekbar":"bar"}'
 holds "settings: Bar has no options" "$([ "$(setting Seekbar)" != 0 ] && [ "$(setting Handle)" = 0 ] && [ "$(setting Wavy)" = 0 ] && echo 1)" "seekbar $(setting Seekbar), handle $(setting Handle), wavy $(setting Wavy)"

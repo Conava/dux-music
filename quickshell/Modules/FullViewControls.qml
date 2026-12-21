@@ -19,6 +19,9 @@ Item {
     // the seekbar redraws every frame while playing, so it rests while nothing of this shows
     property bool shown: true
 
+    // the panes that show, for the lyrics and queue toggles
+    property var viewPanes: Router.shownViewPanes
+
     readonly property var artScheme: ArtColors.nowPlaying
     // the card's distance from the window's sides and bottom, then the padding inside the container; the integrated bar
     // pads from the edge only, to line up with the stage above
@@ -168,6 +171,7 @@ Item {
                 x: root.endX(parent.width, width)
                 anchors.verticalCenter: parent.verticalCenter
                 context: "view"
+                viewPanes: root.viewPanes
                 types: root.endItems
             }
         }
@@ -212,6 +216,7 @@ Item {
                     x: root.endX(parent.width, width)
                     anchors.verticalCenter: parent.verticalCenter
                     context: "view"
+                    viewPanes: root.viewPanes
                     types: root.endItems
                 }
             }

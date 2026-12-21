@@ -12,8 +12,6 @@ FullViewLayout {
 
     readonly property bool buttons: UiConfig.sideButtons
     readonly property var tabs: UiConfig.lyricsOn ? ["lyrics", "queue"] : ["queue"]
-    // from its own room: Router's say arrives after the first frame, and a panel would slide in with the view
-    readonly property var openPanes: singlePane ? Router.viewPanes.slice(-1) : Router.viewPanes
     readonly property bool tabsOpen: !buttons && openPanes.length > 0
     readonly property bool lyricsOpen: buttons && openPanes.indexOf("lyrics") >= 0
     readonly property bool queueOpen: buttons && openPanes.indexOf("queue") >= 0
@@ -189,6 +187,7 @@ FullViewLayout {
                         id: lists
                         x: I18n.isRtl ? 0 : parent.width - width
                         context: "view"
+                        viewPanes: root.openPanes
                         types: root.buttons || !root.wide ? ["addToPlaylist", "lyrics", "queue"] : ["addToPlaylist"]
                     }
                 }
@@ -261,7 +260,7 @@ FullViewLayout {
                 surfaceColor: ArtColors.cardColor
                 open: root.tabsOpen
                 // the closed one stays selected while the panel leaves
-                current: Router.lastViewPane
+                current: root.lastPane
             }
         }
     }
