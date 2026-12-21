@@ -883,6 +883,11 @@ func (p *Player) onCrash(ctx context.Context) {
 func (p *Player) handle(m message) {
 	switch m.Event {
 	case "property-change":
+		// The value is already known, but trySetProp leaves the status to the event.
+		if m.Name == "pause" && (p.remote != nil || p.proc != nil && p.proc.conn.outdated(m)) {
+			p.publishStatus()
+			return
+		}
 		p.onProperty(m.Name, m.Data)
 	case "start-file":
 		p.onStartFile(m.EntryID)

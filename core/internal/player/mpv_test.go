@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -198,4 +199,51 @@ func TestScriptProbeRunsOncePerBinary(t *testing.T) {
 	later := time.Now().Add(time.Hour)
 	require.NoError(t, os.Chtimes(bin, later, later))
 	assert.Equal(t, []string{"--load-scripts=no", "--ytdl=no"}, probe.args(context.Background(), bin), "changed binary")
+}
+
+// A pause event from before the reply to a pause set tells the state before
+// it, such as the one observe_property sends first; it must not undo the set.
+func TestAnOlderPauseEventDoesNotUndoASet(t *testing.T) {
+	const event = `{"event":"property-change","id":1,"name":"pause","data":false}`
+	const reply = `{"request_id":1,"error":"success"}`
+	tests := []struct {
+		name    string
+		lines   []string
+		casting bool
+		want    bool
+	}{
+		{name: "before the reply", lines: []string{event, reply}, want: true},
+		{name: "after the reply", lines: []string{reply, event}, want: false},
+		{name: "after the reply, while casting", lines: []string{reply, event}, casting: true, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client, server := net.Pipe()
+			go func() {
+				_, _ = bufio.NewReader(server).ReadBytes('\n')
+				_, _ = server.Write([]byte(strings.Join(tt.lines, "\n") + "\n"))
+			}()
+			rec := &recorder{}
+			p := New(Config{Publish: rec.publish})
+			p.queue.Replace(tracks("a"), 0, Origin{})
+			p.active = true
+			p.proc = &process{conn: newConn(client, "mpv")}
+			defer p.proc.conn.close()
+
+			require.NoError(t, p.trySetProp(context.Background(), "pause", true))
+			if tt.casting {
+				p.remote = &fakeRemote{}
+			}
+			select {
+			case <-p.proc.conn.notify:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the event never came")
+			}
+			p.drainEvents()
+			assert.Equal(t, tt.want, p.paused)
+			want := map[bool]State{true: StatePaused, false: StatePlaying}[tt.want]
+			assert.True(t, rec.saw(func(s Status) bool { return s.State == want }), "the status was not published")
+			assert.False(t, rec.saw(func(s Status) bool { return s.State != want }))
+		})
+	}
 }

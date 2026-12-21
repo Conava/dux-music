@@ -60,6 +60,9 @@ type message struct {
 	Prefix string `json:"prefix"`
 	Level  string `json:"level"`
 	Text   string `json:"text"`
+
+	// read counts the messages of its connection, in the order they came.
+	read int64
 }
 
 func parseMessage(line []byte) (message, error) {
@@ -99,9 +102,11 @@ type conn struct {
 	// Events queue without bound: a blocked reader would starve replies,
 	// and a dropped start-file would desync the queue.
 	events []message
-	notify chan struct{}
-	done   chan struct{}
-	err    error
+	// pauseSet is the read of the reply to the last pause set through command.
+	pauseSet int64
+	notify   chan struct{}
+	done     chan struct{}
+	err      error
 }
 
 func newConn(nc net.Conn, backend string) *conn {
@@ -119,11 +124,12 @@ func newConn(nc net.Conn, backend string) *conn {
 func (c *conn) readLoop() {
 	sc := bufio.NewScanner(c.nc)
 	sc.Buffer(make([]byte, 64<<10), maxLine)
-	for sc.Scan() {
+	for read := int64(1); sc.Scan(); read++ {
 		m, err := parseMessage(sc.Bytes())
 		if err != nil {
 			continue
 		}
+		m.read = read
 		if m.isReply() {
 			c.deliver(m)
 			continue
@@ -151,6 +157,14 @@ func (c *conn) deliver(m message) {
 	if ok {
 		ch <- m
 	}
+}
+
+// outdated says m reports the pause state from before the last pause set: mpv
+// sends events and replies in order, so what came before the reply is older.
+func (c *conn) outdated(m message) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return m.read < c.pauseSet
 }
 
 // takeEvents returns and clears the queued events.
@@ -221,7 +235,13 @@ func (c *conn) commandWithin(ctx context.Context, timeout time.Duration, args ..
 
 	select {
 	case m := <-ch:
-		return m.Data, m.replyError()
+		err := m.replyError()
+		if err == nil && len(args) > 1 && args[0] == "set_property" && args[1] == "pause" {
+			c.mu.Lock()
+			c.pauseSet = m.read
+			c.mu.Unlock()
+		}
+		return m.Data, err
 	case <-c.done:
 		return nil, fmt.Errorf("mpv %v: %w", args[0], c.err)
 	case <-ctx.Done():
