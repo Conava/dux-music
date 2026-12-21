@@ -1021,24 +1021,27 @@ Singleton {
             setNavigation(kept);
     }
 
-    // Now playing: surfaces (bar, fullBento, fullM3e, home) of zones of element instances, and the media
-    // types' row and menu actions (track, album, artist, playlist, genre, queue).
+    // Now playing: surfaces (bar, home) of zones of element instances, and the media types' row and menu actions
+    // (track, album, artist, playlist, genre, queue).
 
-    // {style, playerLook, background}
+    // {playerLook: "floating" | "card", layout: "side" | "bar", sidePanes: "tabs" | "buttons", ambient: bool,
+    // controls: "card" | "integrated"}
     readonly property var nowPlaying: effective.nowPlaying
-    readonly property var playerStyles: ["bento", "m3e"]
-    // the pane the full view opens with: "lyrics" | "queue" | "" (the cover alone)
-    readonly property string startPane: {
-        const pane = SettingsData.lastPane;
-        return pane === "lyrics" && lyricsOn || pane === "queue" ? pane : "";
-    }
+    // the panes the full view opens with, [] for the player alone
+    readonly property var startPanes: Layouts.viewPanes(SettingsData.lastPane, lyricsOn)
     readonly property bool lyricsOn: SettingsService.settings.lyrics !== false
     // the side panel's tabs: "lyrics" | "queue", in order
     readonly property var panes: effective.panes.filter(p => lyricsOn || p !== "lyrics")
 
     readonly property bool floatingLook: nowPlaying.playerLook === "floating"
-    readonly property bool fullBackgroundBlur: nowPlaying.background === "blur"
-    readonly property bool m3eStyle: nowPlaying.style === "m3e"
+    // the full view: lyrics and queue in panels beside the player rather than every control in a bar at the bottom
+    readonly property bool sideLayout: nowPlaying.layout !== "bar"
+    // the side layout: a panel each for lyrics and queue, toggled in the player, rather than one with tabs
+    readonly property bool sideButtons: nowPlaying.sidePanes === "buttons"
+    // the blurred cover behind all of the full view
+    readonly property bool ambientMode: nowPlaying.ambient === true
+    // the bottom bar layout: its controls in a raised card rather than a flush bar
+    readonly property bool cardControls: nowPlaying.controls !== "integrated"
 
     // what the floating player draws from the player's zones, wherever its elements sit
     function floatingParts(zones) {
@@ -1061,10 +1064,6 @@ Singleton {
 
     function surface(id) {
         return effective.surfaces[id] ?? null;
-    }
-
-    function titleCentered(id) {
-        return surface(id)?.centerTitle ?? id === "fullBento";
     }
 
     // the looks a Home shelf of this type offers
@@ -1106,7 +1105,7 @@ Singleton {
     function zonesOf(id) {
         return Layouts.zonesOf(id).map(z => ({
                     "id": z.id,
-                    "label": zoneText(id, z.id),
+                    "label": zoneText(z.id),
                     "row": z.kind !== "column",
                     "overflows": z.overflows,
                     "kind": z.kind
@@ -1176,7 +1175,7 @@ Singleton {
         return I18n.tr("Not a layout file", "why a layout file can't be imported");
     }
 
-    function zoneText(id, zone) {
+    function zoneText(zone) {
         switch (zone) {
         case "across":
             return I18n.tr("Across the top", "now playing zone: a line the bar's full width above its row");
@@ -1192,20 +1191,6 @@ Singleton {
             return I18n.tr("Below the seekbar", "now playing zone");
         case "seek":
             return I18n.tr("Seekbar row", "now playing zone");
-        case "top":
-            return I18n.tr("Top row", "now playing zone");
-        case "bottom":
-            return id === "fullBento" ? I18n.tr("Button group", "now playing zone") : I18n.tr("Bottom row", "now playing zone");
-        case "title":
-            return I18n.tr("Title", "now playing zone");
-        case "cover":
-            return I18n.tr("Cover", "now playing element");
-        case "header":
-            return id === "fullM3e" ? I18n.tr("Header start", "now playing zone") : I18n.tr("Header", "now playing zone");
-        case "buttons":
-            return I18n.tr("Button group", "now playing zone");
-        case "end":
-            return I18n.tr("Far end", "now playing zone");
         case "shelves":
             return I18n.tr("Shelves", "home zone");
         case "trailing":
@@ -1220,21 +1205,9 @@ Singleton {
         return zone;
     }
 
-    // an element option's value: sizes, shelf layouts, art shapes and title styles
+    // an element option's value: sizes, shelf layouts and columns
     function optionLabel(value) {
         switch (value) {
-        case "cookie":
-            return I18n.tr("Cookie", "artwork shape option");
-        case "circle":
-            return I18n.tr("Circle", "artwork shape option");
-        case "rounded":
-            return I18n.tr("Rounded", "artwork shape option");
-        case "square":
-            return I18n.tr("Square", "artwork shape option");
-        case "expressive":
-            return I18n.tr("Expressive", "title style option: the rounded condensed sans in the accent colour");
-        case "display":
-            return I18n.tr("Display", "title style option: the display caps face");
         case "xl":
             return I18n.tr("Largest", "size option");
         case "s":

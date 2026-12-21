@@ -16,14 +16,14 @@ dp play "$W/music" >/dev/null 2>&1
 sleep 2
 
 # First, on a page built for the first time: its rows then arrive in the order that swapped the corners
-ui customize fullBento
+ui customize bar
 settle 2
 ui elementOptions title
 audit "element options"
 shot element-options
 ui elementOptions ""
 
-for page in libraries downloads general appearance pages pages/track pages/queue nowplaying nowplaying/bar nowplaying/fullBento nowplaying/fullM3e playback lyrics scrobble devices integrations about; do
+for page in libraries downloads general appearance pages pages/track pages/queue nowplaying nowplaying/bar playback lyrics scrobble devices integrations about; do
     ui settings "$page"
     audit "$page"
     [ "$page" = downloads ] && shot downloads

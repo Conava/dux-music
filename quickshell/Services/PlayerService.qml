@@ -63,13 +63,6 @@ Singleton {
     readonly property string lyricsState: _lyricsKey === "" || _lyricsKey === currentKey || _lyricsState === "idle" ? _lyricsState : "loading"
     // why the current track shows no lyrics; "" with lyrics, and while they load
     readonly property string lyricsMessage: _lyricsMessage(lyricsState)
-    // lyricsMessage held while the next track loads, so a view doesn't flash on a track change
-    property string lyricsHeldMessage: ""
-    // from the state itself: lyricsMessage may not have followed yet when this runs
-    onLyricsStateChanged: {
-        if (lyricsState !== "loading")
-            lyricsHeldMessage = _lyricsMessage(lyricsState);
-    }
     // dux-go lyrics Result JSON for the current track, or null
     readonly property var lyrics: _lyricsKey === "" || _lyricsKey === currentKey ? _lyrics : null
     // the user picked these lyrics for this track
@@ -814,7 +807,6 @@ Singleton {
     // the lyrics view holds this while it shows; the daemon looks lyrics up only then
     function watchLyrics(on) {
         if (on && (DaemonBridge.watchers.lyrics ?? 0) === 0) {
-            lyricsHeldMessage = "";
             _lyrics = null;
             _lyricsKey = "";
             _lyricsState = current ? "loading" : "idle";

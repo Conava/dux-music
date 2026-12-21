@@ -228,7 +228,7 @@ expect "and the daemon holds it" "$(stored "$local")" "$(python3 -I -c 'import s
 # the title of a gripped row still drags the track out, onto the queue
 ui act pane queue
 settle 1.5
-read -r qx qy qw qh _ <<<"$(ask rect queueClear)"
+read -r qx qy qw qh _ <<<"$(ask rect queueMore)"
 [ -n "$qx" ] || fail "no queue pane to drop on"
 read -r wx wy < <(winat)
 read -r x y w h <<<"$(row 2 2)"

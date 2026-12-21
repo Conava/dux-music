@@ -33,11 +33,12 @@
 #   shot NAME        screenshot to out/NAME.png
 #   go PAGE          show a page: home, albums, history, search, ...
 #   expand true|false  open or close the full now playing view
-#   look MODE STYLE  theme and player style: look dark m3e
+#   look MODE        theme: look dark
 #   element TYPE CONTEXT  run a player element: element queue view
 #   ui NAME ARGS     any function of the headless IPC target in run.sh: ui open album ID, ui settings PAGE, ui playerLook card,
-#                    ui pageOptions tracks '{"lines":["format"]}', ui addElement fullBento title '{"type":"text"}',
-#                    ui nowPlayingPatch '{"background":"blur"}' sets any Now playing key, ui pageEndInset 80 pads the page ends
+#                    ui pageOptions tracks '{"lines":["format"]}', ui addElement bar right '{"type":"shuffle"}',
+#                    ui nowPlayingPatch '{"ambient":true}' sets any Now playing key (ask nowPlayingState reads them),
+#                    ui pageEndInset 80 pads the page ends
 #   dp ARGS          the dmusic CLI against this sandbox: dp play "$W/music", dp pause
 #   rpc METHOD JSON  one daemon IPC call; prints the whole reply
 #   pointer m X Y | c | r | d | u | D | U | s MS | w NOTCHES | h NOTCHES   through a real virtual pointer: move, click, right click,
@@ -257,7 +258,7 @@ expand() {
     settle "" 200
 }
 look() {
-    ui look "$1" "$2"
+    ui look "$1"
     settle "" 200
 }
 element() { ui element "$1" "$2"; }

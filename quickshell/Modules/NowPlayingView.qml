@@ -3,46 +3,78 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.Services
+import qs.Modules.Settings
 import qs.DCommon.Widgets
 import qs.Widgets
 
-// Expanded now playing in the user's player style (Router.openNowPlaying picks the starting pane). Lyrics and the
-// queue take the art's place in Bento; in Material they sit in their own pane beside the player when wide, or take
-// the art's place when narrow.
+// Expanded now playing: the header and its menus over one of the two layouts, and in a narrow window the bottom sheet
+// with the lyrics and the queue over them. Router.openNowPlaying picks which panes it opens with.
 Rectangle {
     id: root
 
-    readonly property bool m3e: UiConfig.m3eStyle
-    readonly property bool wide: width >= PlayerMetrics.compactBreakpoint
-    // what the second pane shows: "lyrics" | "queue" | ""
-    readonly property string pane: Router.viewPane
-    readonly property bool beside: m3e && wide && pane !== ""
-    readonly property bool inPlace: pane !== "" && !beside
-    // lyrics in place of the art hand the place back when there are none; the pane stays, and with it the lookup
-    readonly property string artNote: inPlace && pane === "lyrics" ? PlayerService.lyricsHeldMessage : ""
-    // Material's pane in place sits inside the player's card, so it takes the art's corners and no fill of its own
-    readonly property bool bare: m3e && inPlace
-    // the player's cover, and whether the travelling one stands in for it
-    readonly property PlayerArt artItem: m3e ? (player.item as M3EPlayer)?.artItem ?? null : (player.item as BentoPlayer)?.artItem ?? null
+    // how far the window's header sits above the view: the ambient backdrop runs up under it
+    property real ambientReach: 0
+    // the view's cover, and whether the travelling one stands in for it
+    readonly property PlayerArt artItem: layout?.artItem ?? null
     property bool artHeld: false
-    readonly property color paneColor: bare ? "transparent" : ArtColors.cardColor
-    readonly property real paneRadius: bare ? PlayerMetrics.mediaInnerRadius : Theme.cornerRadiusXL
+    readonly property bool shown: visible && Window.visibility !== Window.Minimized && Window.visibility !== Window.Hidden
+    readonly property FullViewLayout layout: layoutLoader.item as FullViewLayout
+    readonly property bool wide: width >= PlayerMetrics.fullWideBreakpoint
+    // what the controls take at the bottom, 0 under the sheet; the window's snackbar sits above it
+    readonly property real controlsHeight: sheet.visible ? 0 : layout?.controlsHeight ?? 0
+    readonly property bool singlePane: layout?.singlePane ?? true
+    // the sheet covers the player: Escape closes that first
+    readonly property bool panesCover: sheet.open
+    // beside the player, the side layout's one panel is opened and closed from the header
+    readonly property bool panelToggle: wide && UiConfig.sideLayout && !UiConfig.sideButtons
+
+    // The compositor refuses a second popup while the first fades, so the next menu opens once the last one is gone.
+    property DMenu nextMenu: null
+    readonly property bool menusGone: !viewMenu.opened && viewMenu.t === 0 && !customizeMenu.opened && customizeMenu.t === 0
+    onMenusGoneChanged: Qt.callLater(openNextMenu)
+
+    function switchMenu(next: DMenu) {
+        nextMenu = next;
+        Qt.callLater(openNextMenu);
+    }
+
+    function openNextMenu() {
+        if (!nextMenu || !menusGone)
+            return;
+        const next = nextMenu;
+        nextMenu = null;
+        next.openLike(next === viewMenu ? customizeMenu : viewMenu);
+    }
+
+    Connections {
+        target: UiConfig
+        function onSideLayoutChanged() {
+            if (root.shown && Theme.animationsEnabled)
+                layoutFade.restart();
+        }
+    }
 
     // the window paints the background, so the view has the same transparency as every other page
     color: "transparent"
     focus: true
+    LayoutMirroring.enabled: I18n.isRtl
+    LayoutMirroring.childrenInherit: true
     // the tab chain would leave for the window's controls before reaching the view's own
     Keys.onTabPressed: event => {
-        if (activeFocus)
+        if (activeFocus && sheet.open)
+            sheet.takeFocus(Qt.TabFocusReason);
+        else if (activeFocus)
             closeButton.forceActiveFocus(Qt.TabFocusReason);
         else
             event.accepted = false;
     }
 
-    // the blurred cover at the back, only while Full view background is on
+    // the blurred cover behind everything, up under the window's header
     Loader {
-        anchors.fill: parent
-        active: UiConfig.fullBackgroundBlur
+        y: -root.ambientReach
+        width: parent.width
+        height: parent.height + root.ambientReach
+        active: UiConfig.ambientMode
         sourceComponent: FullViewBackground {}
     }
 
@@ -60,160 +92,207 @@ Rectangle {
         variant: "tonal"
         containerColor: ArtColors.accentSecondaryContainer
         contentColor: ArtColors.onAccentSecondaryContainer
+        // no Tab stop under the sheet, once the focus has moved into it
+        focusPolicy: activeFocus || !sheet.covers ? Qt.StrongFocus : Qt.NoFocus
         Accessible.name: I18n.tr("Close now playing", "expanded now playing close button")
         tooltipText: Accessible.name
         onClicked: Router.nowPlayingOpen = false
     }
 
+    NowPlayingZone {
+        id: playingFrom
+        anchors.left: closeButton.right
+        anchors.right: panelButton.visible ? panelButton.left : moreButton.left
+        anchors.leftMargin: Theme.spacingM
+        anchors.rightMargin: Theme.spacingM
+        anchors.verticalCenter: closeButton.verticalCenter
+        // a zone turns mirroring off for its transport; this one is a line of text between the header's buttons
+        LayoutMirroring.enabled: I18n.isRtl
+        context: "view"
+        textLook: "header"
+        types: ["playingFrom"]
+        enabled: !sheet.open
+    }
+
+    // the side layout's panel, the toggle in the look of the player's own
     DIconButton {
-        id: customizeButton
+        id: panelButton
+        objectName: "viewPanel"
+        anchors.right: moreButton.left
+        anchors.rightMargin: Theme.spacingS
+        anchors.verticalCenter: moreButton.verticalCenter
+        visible: root.panelToggle
+        iconName: I18n.isRtl ? "left_panel_open" : "right_panel_open"
+        iconColor: checked ? contentColor : ArtColors.textVariant
+        checkable: true
+        checked: Router.viewPane !== ""
+        containerColor: ArtColors.accentContainer
+        contentColor: ArtColors.onAccentContainer
+        Accessible.name: I18n.tr("Lyrics and queue", "window header button showing the lyrics and queue beside the pages")
+        tooltipText: Accessible.name
+        onClicked: Router.toggleViewPanel()
+    }
+
+    DIconButton {
+        id: moreButton
+        objectName: "viewMore"
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.margins: Theme.spacingL
-        iconName: "tune"
+        iconName: "more_vert"
         variant: "tonal"
         containerColor: ArtColors.accentSecondaryContainer
         contentColor: ArtColors.onAccentSecondaryContainer
-        Accessible.name: I18n.tr("Customize now playing", "now playing button opening its settings")
+        focusPolicy: activeFocus || !sheet.covers ? Qt.StrongFocus : Qt.NoFocus
+        Accessible.name: I18n.tr("More", "track row menu button")
         tooltipText: Accessible.name
-        onClicked: customizeMenu.open(customizeButton)
+        onClicked: viewMenu.open(moreButton)
 
         DMenu {
-            id: customizeMenu
-            model: [
-                {
-                    "id": "bento",
-                    "text": I18n.tr("Bento", "now playing player style"),
-                    "checked": !root.m3e
-                },
-                {
-                    "id": "m3e",
-                    "text": I18n.tr("Material", "now playing player style"),
-                    "checked": root.m3e
-                },
+            id: viewMenu
+            // the zone's entries, so they are enabled and lit by the same rules as in the player's ⋮
+            model: ["goToArtist", "goToAlbum", "sleep", "speed"].concat(UiConfig.sideLayout ? ["device"] : [], "details").map(type => Object.assign(playingFrom.menuEntry(type), type === "details" ? {
+                    "text": I18n.tr("Track details", "now playing full view menu: opens the track's details")
+                } : {})).concat([
                 {
                     "divider": true
                 },
                 {
                     "id": "customize",
-                    "text": I18n.tr("Customize this view…", "now playing full view menu"),
+                    "text": I18n.tr("Customize", "now playing full view menu: its options"),
                     "icon": "tune"
+                }
+            ])
+            onTriggered: id => {
+                if (id === "customize")
+                    root.switchMenu(customizeMenu);
+                else
+                    Router.runElement(id, "view");
+            }
+        }
+
+        DMenu {
+            id: customizeMenu
+            minimumWidth: SettingsMetrics.choiceCardWidth * 2 + Theme.spacingL * 4
+            // the layout's own choice changes in place, both as large as each other
+            model: [
+                {
+                    "id": "back",
+                    "text": I18n.tr("Back", "menu entry that returns to the previous menu"),
+                    "icon": I18n.isRtl ? "arrow_forward" : "arrow_back"
+                },
+                {
+                    "divider": true
+                },
+                {
+                    "id": "side",
+                    "text": I18n.tr("Side panel", "full view layout: lyrics and queue in panels beside the player"),
+                    "icon": I18n.isRtl ? "dock_to_right" : "dock_to_left",
+                    "checked": UiConfig.sideLayout,
+                    "keepOpen": true
+                },
+                {
+                    "id": "bar",
+                    "text": I18n.tr("Bottom bar", "full view layout: every control in a bar at the bottom"),
+                    "icon": "bottom_navigation",
+                    "checked": !UiConfig.sideLayout,
+                    "keepOpen": true
+                },
+                {
+                    "divider": true
+                },
+                {
+                    "id": "form",
+                    "text": UiConfig.sideLayout ? I18n.tr("Lyrics and queue", "now playing setting: how the full view's side panels are opened") : I18n.tr("Full view controls", "now playing setting"),
+                    "content": formCards
+                },
+                {
+                    "divider": true
+                },
+                {
+                    "id": "ambient",
+                    "text": I18n.tr("Ambient mode", "now playing setting: the blurred cover behind the full view"),
+                    "icon": "blur_on",
+                    "active": UiConfig.ambientMode,
+                    "keepOpen": true
                 }
             ]
             onTriggered: id => {
-                if (id === "customize")
-                    Router.customize(root.m3e ? "fullM3e" : "fullBento");
-                else
+                switch (id) {
+                case "back":
+                    root.switchMenu(viewMenu);
+                    return;
+                case "side":
+                case "bar":
                     UiConfig.setNowPlaying({
-                        "style": id
+                        "layout": id
                     });
+                    return;
+                case "ambient":
+                    UiConfig.setNowPlaying({
+                        "ambient": !UiConfig.ambientMode
+                    });
+                    return;
+                }
+            }
+
+            Component {
+                id: formCards
+                FullViewCards {
+                    controls: !UiConfig.sideLayout
+                    takesFocus: false
+                    cardWidth: (width - spacing) / 2
+                }
             }
         }
     }
 
     Loader {
-        id: player
-        // over the pane beside it, which it covers as it widens on close
-        z: 1
+        id: layoutLoader
         anchors.left: parent.left
-        anchors.top: closeButton.bottom
-        anchors.bottom: parent.bottom
-        anchors.margins: Theme.spacingXL
-        anchors.topMargin: Theme.spacingL
-        width: (root.beside ? parent.width / 2 : parent.width) - Theme.spacingXL * 2
-        sourceComponent: root.m3e ? m3ePlayer : bentoPlayer
-
-        // the card makes room for the pane beside it and takes the room back as the pane fades
-        Behavior on width {
-            enabled: Theme.animationsEnabled && root.visible
-            NumberAnimation {
-                duration: Theme.expressiveDurations.normal
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Theme.expressiveCurves.emphasized
-            }
-        }
+        anchors.right: parent.right
+        y: closeButton.y + closeButton.height + Theme.spacingL
+        height: root.height - y
+        sourceComponent: UiConfig.sideLayout ? sideLayout : barLayout
     }
 
     Component {
-        id: bentoPlayer
-        BentoPlayer {
-            inPlace: root.inPlace ? paneSwap : null
-            artNote: root.artNote
+        id: sideLayout
+        FullViewSide {
             artHeld: root.artHeld
+            shown: root.shown && !sheet.covers
+            enabled: !sheet.covers
         }
     }
 
     Component {
-        id: m3ePlayer
-        M3EPlayer {
-            inPlace: root.inPlace ? paneSwap : null
-            artNote: root.artNote
-            beside: root.beside
+        id: barLayout
+        FullViewBar {
             artHeld: root.artHeld
+            shown: root.shown && !sheet.covers
+            enabled: !sheet.covers
         }
     }
 
-    // the right half, where the card's half width leaves room
-    Loader {
-        x: I18n.isRtl ? Theme.spacingXL : parent.width / 2
-        width: parent.width / 2 - Theme.spacingXL
-        anchors.top: player.top
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: Theme.spacingXL
-        active: root.beside || opacity > 0
-        opacity: root.beside ? 1 : 0
-        sourceComponent: paneSwap
-
-        Behavior on opacity {
-            enabled: Theme.animationsEnabled && root.visible
-            NumberAnimation {
-                duration: Theme.expressiveDurations.expressiveEffects
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Theme.expressiveCurves.expressiveEffects
-            }
-        }
+    FullViewSheet {
+        id: sheet
+        anchors.fill: parent
+        open: !root.wide && Router.viewPane !== ""
+        wide: root.wide
+        animated: Theme.animationsEnabled && root.visible
+        home: root
+        onDismissed: Router.setViewPanes([])
     }
 
-    // the tabs ride in the pane's top row; without lyrics there is only the queue to show
-    readonly property Component tabs: UiConfig.lyricsOn ? paneTabs : null
-
-    Component {
-        id: paneTabs
-        PaneTabs {}
-    }
-
-    Component {
-        id: paneSwap
-        PaneSwap {
-            current: root.pane
-            order: ["lyrics", "queue"]
-            sources: ({
-                    "lyrics": lyricsPane,
-                    "queue": queuePane
-                })
-        }
-    }
-
-    Component {
-        id: lyricsPane
-        LyricsView {
-            leading: root.tabs
-            radius: root.paneRadius
-            cardColor: root.paneColor
-            artScheme: ArtColors.nowPlaying
-        }
-    }
-
-    Component {
-        id: queuePane
-        Rectangle {
-            radius: root.paneRadius
-            color: root.paneColor
-
-            QueueList {
-                anchors.fill: parent
-                leading: root.tabs
-            }
-        }
+    // the layout picked in the view's own menu fades in in place of the other
+    NumberAnimation {
+        id: layoutFade
+        target: layoutLoader
+        property: "opacity"
+        from: 0
+        to: 1
+        duration: Theme.expressiveDurations.normal
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: Theme.expressiveCurves.emphasizedDecel
     }
 }

@@ -141,10 +141,10 @@ expect "most played: rank 6 is level with rank 1" "$y6" "$y1"
 expect "most played: the first rank's plays" "$(rank 1 | awk '{print $8}')" 12_plays
 expect "most played: the tenth rank's plays" "$(rank 10 | awk '{print $8}')" 3_plays
 
-look light m3e
+look light
 settle 1
 shot default-shelves-light
-look dark m3e
+look dark
 # right to left: the first column and the lead tile are on the right
 ui pref language '"ar"'
 settle 2
@@ -305,10 +305,10 @@ if [ -n "${YTM:-}" ]; then
     fact "waiting: $(echo "$before" | tr '\n' '|')"
     expect "waiting: every online shelf is there, in its place" "$(echo "$before" | grep -c ' waiting$')" 5
     shot waiting-dark
-    look light m3e
+    look light
     settle 1
     shot waiting-light
-    look dark m3e
+    look dark
     rm -f "$W/ytm/hold"
     all_filled() { [ -z "$(ask shelfGeometry | grep ' waiting$')" ] && [ "$(ask shelfGeometry | wc -l)" -ge 5 ]; }
     wait_until "the online shelves to fill" 30 all_filled

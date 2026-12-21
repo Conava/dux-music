@@ -34,14 +34,8 @@ WindowDialog {
         switch (key) {
         case "size":
             return I18n.tr("Size", "element option: how big the element is");
-        case "shape":
-            return I18n.tr("Shape", "element option: the artwork's outline");
-        case "rotate":
-            return I18n.tr("Rotate artwork", "element option: the cookie-shaped artwork turns while playing");
         case "favorite":
             return UiConfig.elementLabel("favorite");
-        case "face":
-            return I18n.tr("Title style", "element option: the title's typeface");
         case "width":
             return I18n.tr("Width", "element option: how wide the track info is");
         case "smooth":
@@ -63,8 +57,6 @@ WindowDialog {
 
     // why an option does nothing with the element's other options, or ""
     function blocker(key, options) {
-        if (key === "rotate" && options?.shape !== "cookie")
-            return I18n.tr("Only for the cookie shape", "why the rotate artwork option is unavailable");
         if (key === "smooth" && !UiConfig.lyricsWordSync)
             return I18n.tr("Turn on word by word in the lyrics settings", "why the smooth highlight option is unavailable");
         return "";

@@ -8,25 +8,23 @@ import qs.DCommon.Widgets
 import "../Common/SeekTrack.js" as SeekTrack
 
 // The shell's wavy seekbar on the player's position clock: the wave moves only while shown and playing, and lies
-// flat while paused. Expressive (Bento): a thicker wave and a round handle on an opaque rail. Flat (Material): the
-// M3 slider, thin in the bar.
+// flat while paused. Flat: the M3 slider, thin in the bar.
 Item {
     id: root
 
     readonly property real length: PlayerService.duration
     // false: a progress bar only (no seeking, no focus)
     property bool interactive: true
-    property bool expressive: false
     property bool flat: false
     property bool thin: false
     // the wave still has amplitude left to ease out
     property bool waveMoving: false
     property color fillColor: ArtColors.accent
-    property color trackColor: expressive ? ArtColors.accentRail : ArtColors.accentTrack
+    property color trackColor: ArtColors.accentTrack
     // the handle keeps half its width from the ends, so the track maps onto the span between them
-    readonly property real handleInset: flat ? Theme.sliderHandleWidth / 2 : expressive ? handleWidth / 2 : 0
-    property real handleWidth: flat ? (isSeeking ? Theme.sliderHandleWidthPressed : Theme.sliderHandleWidth) : isSeeking ? PlayerMetrics.mediaSeekbarHandleDragWidth : PlayerMetrics.mediaSeekbarHandleSize
-    property real handleHeight: flat ? (thin ? PlayerMetrics.mediaSeekbarHeight : Theme.sliderHandleHeight) : isSeeking ? PlayerMetrics.mediaSeekbarHandleDragHeight : PlayerMetrics.mediaSeekbarHandleSize
+    readonly property real handleInset: flat ? Theme.sliderHandleWidth / 2 : 0
+    property real handleWidth: isSeeking ? Theme.sliderHandleWidthPressed : Theme.sliderHandleWidth
+    property real handleHeight: thin ? PlayerMetrics.mediaSeekbarHeight : Theme.sliderHandleHeight
     readonly property bool usable: interactive && enabled && length > 0 && PlayerService.active
     readonly property bool canSeek: usable && PlayerService.seekable
     // a track that can't seek dims the bar and says why when it is used
@@ -35,7 +33,7 @@ Item {
     readonly property bool shown: visible && Window.visibility !== Window.Minimized && Window.visibility !== Window.Hidden
     readonly property bool playing: PlayerService.playing && !PlayerService.loading
     // M3WaveProgress's own default amplitude
-    readonly property real flatBarAmplitude: 1.6
+    readonly property real waveAmplitude: 1.6
     property real playerValue: 0
     property real seekPreviewRatio: -1
     // 0–1, the preview while seeking
@@ -77,7 +75,7 @@ Item {
             seekPreviewRatio = -1;
     }
 
-    implicitHeight: flat ? handleHeight : expressive ? PlayerMetrics.mediaSeekbarExpressiveHeight : PlayerMetrics.mediaSeekbarHeight
+    implicitHeight: flat ? handleHeight : PlayerMetrics.mediaSeekbarHeight
     activeFocusOnTab: usable
     LayoutMirroring.enabled: false
     LayoutMirroring.childrenInherit: true
@@ -174,13 +172,7 @@ Item {
         opacity: root.explains ? Theme.disabledOpacity : 1
         value: root.trackValue(root.value)
         actualValue: root.trackValue(root.playerValue)
-        // the handle carries the played wave along, so a drag shows no separate preview
-        showActualPlaybackState: root.isSeeking && !root.expressive
-        showHandle: root.expressive
-        handleWidth: root.handleWidth
-        handleHeight: root.handleHeight
-        handleGap: PlayerMetrics.mediaSeekbarHandleGap
-        handleColor: root.fillColor
+        showActualPlaybackState: root.isSeeking
         fillColor: root.fillColor
         playheadColor: root.fillColor
         trackColor: root.trackColor
@@ -193,17 +185,7 @@ Item {
             if (wave)
                 root.waveMoving = wave.currentAmp > 0;
         })
-        amp: root.playing ? (root.expressive ? PlayerMetrics.mediaSeekbarExpressiveAmplitude : root.flatBarAmplitude) : 0
-
-        Binding on lineWidth {
-            when: root.expressive
-            value: PlayerMetrics.mediaSeekbarExpressiveLineWidth
-        }
-
-        Binding on wavelength {
-            when: root.expressive
-            value: PlayerMetrics.mediaSeekbarExpressiveWavelength
-        }
+        amp: root.playing ? root.waveAmplitude : 0
     }
 
     // the M3 slider: active track, handle, a gap either side, the inactive track with a stop at its end

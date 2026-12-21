@@ -1,4 +1,4 @@
-# Player keys: Space, Left, Right, Ctrl+Left, Ctrl+Right and F, with focus on a clicked button, a Tab-focused button, a text field, a dialog, Bento's Play on sheet, the volume panel, a menu and a search result while the window widens, then the arrows through search tiles, a group page and a long group.
+# Player keys: Space, Left, Right, Ctrl+Left, Ctrl+Right and F, with focus on a clicked button, a Tab-focused button, a text field, a dialog, the full view, the volume panel, a menu and a search result while the window widens, then the arrows through search tiles, a group page and a long group.
 # Real keys through wtype. Fails when a key goes to the wrong place.
 failed=0
 expect() {
@@ -200,39 +200,27 @@ for s in Ctrl+Left Ctrl+Right Ctrl+Space Alt+Left Alt+Right; do
     expect "$s can't be a search shortcut" "$(ask shortcutFree "$s" | tr -d '\n')" "false"
 done
 
-# Bento's Play on sheet over the full view. Space goes last: the sheet's focused back button takes it and closes the sheet.
-sheet() { ask playOnOpen | tr -d '\n'; }
-look dark bento
+# the full view: the arrows still seek, Escape closes it
 go tracks
 expand true
-element device view
-settle 1.5
-shot keys-sheet
-expect "the sheet opens" "$(sheet)" "true"
 dp pause >/dev/null
 sleep 0.5
 p=$(pos)
 key -k Right
-expect "right under the sheet" "$(pos)" "$p"
-key -k Left
-expect "left under the sheet" "$(pos)" "$p"
-key -k f
-expect "f under the sheet" "$(view)" "true"
-wtype -M alt -k Left -m alt
-settle 0.8 150
-expect "alt+left under the sheet" "$(view)" "true"
-pointer b
-sleep 0.8
-expect "side button under the sheet" "$(view)" "true"
-s=$(state)
-key -k space
-expect "space under the sheet" "$(state)" "$s"
-element device view
+expect "right in the full view" "$(pos)" "$((p + 5))"
+key -k Escape
+expect "escape closes the full view" "$(view)" "false"
+# beside the player an open panel is part of the view, so Escape closes the view and the panel is back with it
+expand true
+clickrect viewPanel
+settle 1
+expect "the header button opens the panel" "$(ask viewPane | tr -d '\n')" "lyrics"
+key -k Escape
+expect "escape with the panel beside the player closes the full view" "$(view)" "false"
+expand true
+clickrect viewPanel
 settle 1
 key -k Escape
-expect "escape closes the sheet" "$(sheet)" "false"
-expect "escape keeps the view" "$(view)" "true"
-expand false
 
 # the bar's volume button, at 2445,1352: the slider takes the focus and the page stays put
 go albums

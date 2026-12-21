@@ -34,7 +34,7 @@ for _ in $(seq 1 60); do
 done
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 resize 1600 1000
-look dark m3e
+look dark
 dp play "$dir" >/dev/null
 for _ in $(seq 1 40); do
     [ "$(plays 7)" -ge 1 ] && break
@@ -127,13 +127,13 @@ read -r rx ry rw rh _ < <(ask rect statsRange)
 wclick "$((rx + rw * 5 / 6))" "$((ry + rh / 2))"
 settle 2
 shot stats-30
-look light m3e
+look light
 settle 1
 shot stats-light
 resize 700 900
 shot stats-compact
 resize 1600 1000
-look dark m3e
+look dark
 
 # the first top artist is a link
 clickunder statsTopArtists "Stats Artist"
@@ -153,10 +153,10 @@ expect "the shelf shows the week's plays" "$(ask objectText statsShelfPlays)" "$
 expect "the shelf draws a bar per day of the week" "$(ask countObjects statsBar)" 7
 expect "the shelf lists the one artist" "$(ask countObjects statsArtist)" 1
 shot stats-shelf-few
-look light m3e
+look light
 settle 1
 shot stats-shelf-few-light
-look dark m3e
+look dark
 
 # a wide card with several genres: the percent stays by its name and the colours differ; then a large history
 python3 -I - "$XDG_DATA_HOME/dmusic/history.db" <<'P'
@@ -194,10 +194,10 @@ fact "large history: the UI answers in $((($(date +%s%N) - ping) / 1000000)) ms"
 resize 2200 1000
 settle 1.5
 shot stats-big-wide
-look light m3e
+look light
 settle 1
 shot stats-big-wide-light
-look dark m3e
+look dark
 resize 1600 1000
 
 # Home's Statistics shelf with a large history: still the week and three artists, however many plays and artists there are
@@ -212,7 +212,7 @@ for w in 1180 860 640; do
     resize $w 900
     shot stats-shelf-$w
 done
-look light m3e
+look light
 settle 1
 shot stats-shelf-640-light
 ui pref language '"ar"'
@@ -221,7 +221,7 @@ shot stats-shelf-640-rtl
 ui pref language '""'
 settle 2
 resize 1180 900
-look dark m3e
+look dark
 clicknamed "Statistics, see all"
 wait_until "the shelf's title to open the page" 10 ask_is "stats/" route
 resize 1600 1000
@@ -233,10 +233,10 @@ expect "the delete button shows" "$([ -n "$(ask rect statsDelete)" ] && echo sho
 clickrect statsDelete
 settle 1
 shot stats-delete-dialog
-look light m3e
+look light
 settle 1
 shot stats-delete-dialog-light
-look dark m3e
+look dark
 settle 1
 
 clicknamed Delete

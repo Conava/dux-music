@@ -116,8 +116,6 @@ Singleton {
         }
     ]
     readonly property color accentTrack: Theme.withAlpha(accent, PlayerMetrics.accentTrackAlpha)
-    // an opaque rail that reads on any surface, unlike the faint accentTrack
-    readonly property color accentRail: Theme.blend(Theme.outline, accent, PlayerMetrics.accentRailMix)
     // the title's colour: the art's accent, or tertiary without art colours
     property color highlight: nowPlaying?.primary ?? (available ? Theme.primary : Theme.tertiary)
     readonly property color accentSubtle: Theme.withAlpha(accent, PlayerMetrics.accentSubtleAlpha)

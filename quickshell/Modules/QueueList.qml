@@ -18,9 +18,6 @@ Item {
     readonly property var items: PlayerService.queue
     readonly property int upNext: Math.max(0, items.length - 1 - PlayerService.queueIndex)
     readonly property bool headerShown: !selecting
-    // the full view's tabs, loaded at the start of the heading row in place of the title
-    property Component leading: null
-    readonly property bool hasLeading: leading !== null
     readonly property real remaining: Math.max(0, PlayerService.queueLeft - PlayerService.position)
     // the qids in the rows' order; during a drag the rows move ahead of the daemon's queue
     property var shown: []
@@ -204,24 +201,37 @@ Item {
 
     DMenu {
         id: queueMenu
-        model: [
-            {
-                "id": "edit",
-                "text": I18n.tr("Edit queue rows", "queue menu action that opens the queue's edit mode"),
-                "icon": "edit"
-            },
-            {
-                "id": "add",
-                "text": I18n.tr("Add to playlist…", "track menu action"),
-                "icon": "playlist_add",
-                "enabled": root.items.length > 0
-            }
-        ]
+        model: {
+            const entries = [
+                {
+                    "id": "edit",
+                    "text": I18n.tr("Edit queue rows", "queue menu action that opens the queue's edit mode"),
+                    "icon": "edit"
+                },
+                {
+                    "id": "add",
+                    "text": I18n.tr("Add to playlist…", "track menu action"),
+                    "icon": "playlist_add",
+                    "enabled": root.items.length > 0
+                }
+            ];
+            if (root.items.length > 1)
+                entries.push({
+                    "divider": true
+                }, {
+                    "id": "clear",
+                    "text": I18n.tr("Clear queue", "queue menu action that empties the queue"),
+                    "icon": "clear_all"
+                });
+            return entries;
+        }
         onTriggered: id => {
             if (id === "edit")
                 Router.editing = true;
             else if (id === "add")
                 Router.pickPlaylist(root.items.map(i => PlayerService.track(i)).filter(t => t));
+            else if (id === "clear")
+                root.clearQueue();
         }
     }
 
@@ -241,7 +251,7 @@ Item {
             Item {
                 id: titleRow
                 width: parent.width
-                visible: !root.headerShown || root.hasLeading
+                visible: !root.headerShown
                 height: Math.max(titleColumn.implicitHeight, actionsInTitleRow ? actions.implicitHeight : 0)
 
                 Column {
@@ -252,17 +262,9 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Theme.spacingXXS
 
-                    Loader {
-                        width: parent.width
-                        active: root.hasLeading && !root.selecting
-                        visible: active
-                        sourceComponent: root.leading
-                    }
-
                     StyledText {
                         width: parent.width
-                        visible: !root.hasLeading || root.selecting
-                        text: root.selecting ? Phrases.selected(root.selectedIndexes.length) : I18n.tr("Queue", "the play queue: panel, toggle")
+                        text: Phrases.selected(root.selectedIndexes.length)
                         font.pixelSize: Theme.fontSizeXLarge
                         color: Theme.surfaceText
                         elide: Text.ElideRight
@@ -271,7 +273,6 @@ Item {
 
                     StyledText {
                         width: parent.width
-                        visible: !root.headerShown
                         text: Phrases.join(Phrases.tracks(root.items.length), I18n.tr("%1 left", "time left in the queue, %1 is a duration").arg(Format.duration(root.remaining)))
                         font.pixelSize: Theme.fontSizeSmall
                         color: Theme.surfaceVariantText
@@ -280,40 +281,28 @@ Item {
                     }
                 }
 
-                // the actions share this row with the tabs, else the count line's
-                readonly property bool actionsInTitleRow: !root.headerShown || root.hasLeading
+                // selecting, the actions sit in the title row, else in the count line's
+                readonly property bool actionsInTitleRow: !root.headerShown
             }
 
             Item {
                 id: countRow
                 width: parent.width
                 visible: root.headerShown
-                height: Math.max(countText.implicitHeight, clearText.implicitHeight, titleRow.actionsInTitleRow ? 0 : actions.implicitHeight)
+                height: Theme.spacingXS + Math.max(countText.implicitHeight, titleRow.actionsInTitleRow ? 0 : actions.implicitHeight) + Theme.spacingS
 
                 StyledText {
                     id: countText
                     anchors.left: parent.left
-                    anchors.right: clearText.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: Phrases.join(Phrases.upNext(root.upNext), I18n.tr("%1 left", "time left in the queue, %1 is a duration").arg(Format.duration(root.remaining)))
-                    font.pixelSize: Theme.fontSizeSmall
-                    color: Theme.surfaceVariantText
-                    elide: Text.ElideRight
-                    horizontalAlignment: Text.AlignLeft
-                }
-
-                DButton {
-                    id: clearText
-                    objectName: "queueClear"
                     anchors.right: parent.right
                     anchors.rightMargin: titleRow.actionsInTitleRow ? 0 : actions.width + Theme.spacingXS
                     anchors.verticalCenter: parent.verticalCenter
-                    text: I18n.tr("Clear", "button that empties a list")
-                    buttonHeight: Theme.buttonHeightXS
-                    backgroundColor: "transparent"
-                    textColor: Theme.primary
-                    enabled: root.items.length > 1
-                    onClicked: root.clearQueue()
+                    anchors.verticalCenterOffset: (Theme.spacingXS - Theme.spacingS) / 2
+                    text: Phrases.join(Phrases.upNext(root.upNext), I18n.tr("%1 left", "time left in the queue, %1 is a duration").arg(Format.duration(root.remaining)))
+                    font.pixelSize: Theme.fontSizeMedium
+                    color: Theme.surfaceVariantText
+                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignLeft
                 }
             }
         }
@@ -321,23 +310,12 @@ Item {
         Row {
             id: actions
             anchors.right: parent.right
-            y: titleRow.actionsInTitleRow ? titleRow.y + (titleRow.height - height) / 2 : body.y + countRow.y + (countRow.height - height) / 2
+            y: titleRow.actionsInTitleRow ? titleRow.y + (titleRow.height - height) / 2 : body.y + countRow.y + Theme.spacingXS + (countRow.height - Theme.spacingXS - Theme.spacingS - height) / 2
             spacing: Theme.spacingXS
-
-            DButton {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: !root.selecting && !root.headerShown
-                objectName: "queueClear"
-                text: I18n.tr("Clear", "button that empties a list")
-                buttonHeight: Theme.buttonHeightXS
-                backgroundColor: Theme.secondaryContainer
-                textColor: Theme.onSecondaryContainer
-                enabled: root.items.length > 1
-                onClicked: root.clearQueue()
-            }
 
             DActionButton {
                 id: queueMenuButton
+                objectName: "queueMore"
                 anchors.verticalCenter: parent.verticalCenter
                 visible: !root.selecting
                 iconName: "more_vert"

@@ -108,51 +108,17 @@ Singleton {
             "xl": 440
         })
     readonly property real barSeekMinWidth: 120
-    // the shell's media chrome metrics (Bento and M3E players)
+    // the shell's media chrome metrics
     readonly property real mediaCardMargin: Theme.spacingL
-    readonly property real mediaInnerRadius: Math.max(Theme.cornerRadiusXS, Theme.cornerRadiusXL - mediaCardMargin - Theme.layerOutlineWidth)
     readonly property real mediaSeekbarHeight: 22
-    // the Bento seekbar: a thicker wave with a round handle that turns into a pill while dragged
-    readonly property real mediaSeekbarExpressiveHeight: 30
-    readonly property real mediaSeekbarExpressiveLineWidth: 4
-    readonly property real mediaSeekbarExpressiveAmplitude: 1.8
-    readonly property real mediaSeekbarExpressiveWavelength: 22
-    readonly property real mediaSeekbarHandleSize: 16
-    readonly property real mediaSeekbarHandleDragWidth: 5
-    readonly property real mediaSeekbarHandleDragHeight: 28
-    readonly property real mediaSeekbarHandleGap: 7
-    // Bento's art column takes this share of the width (the cover's size option), the deck the rest
-    readonly property real mediaArtColumnRatioS: 0.4
-    readonly property real mediaArtColumnRatioM: 0.5
-    readonly property real mediaArtColumnRatioL: 0.6
-    // the deck's cap grows with the window past this much width (680 is 0.4 of 1700)
-    readonly property real mediaDeckMaxWidth: 680
-    readonly property real mediaDeckMaxRatio: 0.4
-    // narrower than this, the deck goes below the art
-    readonly property real mediaDeckMinWidth: 320
-    // the stacked layout needs at least this much art; with less, art and deck stay side by side
-    readonly property real mediaArtMinSize: 160
-    readonly property real mediaTransportMaxHeight: 70
-    readonly property real mediaArtLyricsScale: 0.88
-    readonly property int mediaArtRotationDuration: 30000
-    // Material's shared axis for the Play on sheet: 30 dp of travel, the outgoing side gone by 35 % of it
-    readonly property real mediaSheetSlideDistance: 30
-    readonly property real mediaSheetFadeThreshold: 0.35
-    readonly property real mediaSheetSettleProgress: 0.002
-    // Google Sans Flex, condensed and rounded (the shell's expressive media title)
-    readonly property var mediaTitleFontAxes: ({
-            "wght": 700,
-            "wdth": 25,
-            "ROND": 100,
-            "GRAD": 100
-        })
-    readonly property real mediaPlayWidthRatio: 2
-    readonly property real mediaDeviceNameWidthRatio: 0.42
+    // a now-playing line that doesn't fit runs round at this speed (px/s) and step (ms), after the hold (ms) at its start, with
+    // the gap before its copy comes round
     readonly property real mediaTextScrollSpeed: 40
     readonly property int mediaTextScrollStep: 30
+    readonly property int mediaTextScrollHold: 2000
+    readonly property real mediaTextScrollGap: Theme.spacingXL * 2
     readonly property real accentTrackAlpha: 0.28
     readonly property real accentSubtleAlpha: 0.55
-    readonly property real accentRailMix: 0.3
     readonly property real volumePanelWidth: 280
     readonly property real queueWidth: 380
     // M3 modal side sheet: the page strip left uncovered when the panel overlays a compact window
@@ -170,8 +136,6 @@ Singleton {
     // a page's own search field in its header
     readonly property real scopedSearchWidth: 240
     readonly property real artShapeRatio: 0.46
-    readonly property real expandedArtMaxSmall: 200
-    readonly property real expandedArtMax: 480
     readonly property real columnNumberWidth: Theme.iconButtonSize
     // a row's length slot outside the columns: wide enough for an hour-long track, so the rows' ends line up
     readonly property real columnTimeWidth: Math.ceil(longestLength.advanceWidth) + Theme.spacingS
@@ -192,11 +156,6 @@ Singleton {
     readonly property real tileSizeL: 232
     readonly property real lyricsScaleS: 0.8
     readonly property real lyricsScaleL: 1.25
-    readonly property real expandedArtMaxLarge: 640
-    // the Material card's art grows with the window from these floors, in the same proportion as the floors (200, 480, 640)
-    readonly property real expandedArtRatioS: 0.25
-    readonly property real expandedArtRatioM: 0.6
-    readonly property real expandedArtRatioL: 0.8
     readonly property real lyricsLeadHeightDivisor: 12
     readonly property real lyricsLeadWidthDivisor: 11
     readonly property real lyricsLineInactiveScale: 0.8
@@ -304,6 +263,22 @@ Singleton {
     // how much of the accent the filled part takes over the pill's surface
     readonly property real floatingFillMixDark: 0.29
     readonly property real floatingFillMixLight: 0.34
+    // the full view: the gap between the cover and the title column, and the least the column keeps beside the cover
+    readonly property real fullStageGap: Theme.spacingXL * 2
+    readonly property real fullInfoMinWidth: 320
+    // the full view's layouts from this width on; below it the player stands alone with the rest in a bottom sheet
+    readonly property real fullWideBreakpoint: 900
+    // the side layout's player column: its share of the view's width and its bounds
+    readonly property real sidePlayerShare: 0.34
+    readonly property real sidePlayerMinWidth: 360
+    readonly property real sidePlayerMaxWidth: 720
+    // a panel beside the player; with less than the lone minimum left beside a centred player, one panel moves it aside
+    readonly property real sidePaneMinWidth: 280
+    readonly property real sidePaneLoneMinWidth: 320
+    readonly property real sidePaneMaxWidth: 600
+    // the bottom sheet's share of the view's height, and how far down a drag closes it as a share of the sheet
+    readonly property real fullSheetShare: 0.74
+    readonly property real fullSheetDismissShare: 1 / 3
     // the blurred cover behind the full view: decode size, MultiEffect blurMax and the surface scrim's opacity, which
     // rises from the first to the second as the cover's lightness departs from the surface's (text reads on the surface)
     readonly property int fullBlurSourceSize: 128

@@ -38,7 +38,7 @@ print(*c["at"], *c["size"])' "$S")
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
 settle 1
-look dark m3e
+look dark
 ui pref colorScheme '"seed"'
 ui pref seedColor '"#6750a4"'
 settle 1
@@ -65,12 +65,12 @@ if [ -n "$pick" ]; then
 else
     fail "no unpicked swatch"
 fi
-look light m3e
+look light
 ui settings appearance
 settle 2
 settings_shot appearance-light
 
-look dark m3e
+look dark
 ui settings appearance
 settle 2
 # a swatch reached by Shift+Tab shows its focus ring: the still differs from the same page with the keyboard elsewhere
@@ -83,7 +83,7 @@ settle 0.4 150
 settings_shot swatch-tab
 
 # Color mode: the cards write the mode, the window follows, the arrows and Enter pick, a narrow window wraps them
-look dark m3e
+look dark
 ui settings appearance
 settle 2
 sw='window="title:^(Dux Music Settings)$"'
@@ -158,7 +158,7 @@ hyprctl dispatch "hl.dsp.window.resize({x=1600, y=1000, $sw})" >/dev/null
 settle 1.5
 ui pref colorScheme '"stock"'
 ui pref presetTheme '"dux"'
-look dark m3e
+look dark
 # a page opens at its top: leave the one the search scrolled
 ui settings general
 settle 1
@@ -341,7 +341,7 @@ done
 ui pref colorScheme '""'
 ui pref artColorMode '"off"'
 ui pref followShell true
-look dark m3e
+look dark
 # the shell's files are read when the window starts
 qs kill -p "$W/tree" >/dev/null
 wait_until "the window to quit" 20 not_ask route
@@ -378,5 +378,5 @@ dp pause >/dev/null
 settle 1
 
 ui pref colorScheme '""'
-look dark m3e
+look dark
 exit $failed

@@ -79,6 +79,9 @@ Item {
     layer.effect: MultiEffect {
         maskEnabled: true
         maskSource: edgeMask.item as Item
+        // the defaults cut at any alpha above zero; these follow the mask's gradient
+        maskThresholdMin: 0.5
+        maskSpreadAtMin: 1
     }
 
     StyledText {
@@ -130,25 +133,29 @@ Item {
         sourceComponent: Rectangle {
             id: mask
             readonly property real edge: Math.min(0.5, Style.spacingL / Math.max(1, root.width))
+            // the start fades in as the text leaves its resting place, so a line at rest starts crisp
+            readonly property real startEdge: Math.min(edge, root.scrollOffset / Math.max(1, root.width))
+            readonly property real leftEdge: root.rightToLeft ? edge : startEdge
+            readonly property real rightEdge: root.rightToLeft ? startEdge : edge
             visible: false
             layer.enabled: true
             gradient: Gradient {
                 orientation: Gradient.Horizontal
                 GradientStop {
                     position: 0
-                    color: "transparent"
+                    color: mask.leftEdge > 0 ? "transparent" : "white"
                 }
                 GradientStop {
-                    position: mask.edge
+                    position: mask.leftEdge
                     color: "white"
                 }
                 GradientStop {
-                    position: 1 - mask.edge
+                    position: 1 - mask.rightEdge
                     color: "white"
                 }
                 GradientStop {
                     position: 1
-                    color: "transparent"
+                    color: mask.rightEdge > 0 ? "transparent" : "white"
                 }
             }
         }

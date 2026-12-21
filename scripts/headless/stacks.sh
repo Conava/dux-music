@@ -190,7 +190,7 @@ home_shelves() { # home_shelves LAYOUT SIZE TYPE...
 }
 
 for mode in dark light; do
-    look "$mode" m3e
+    look "$mode"
     for size in s m l; do
         home_shelves carousel "$size" recentlyAdded favoriteTracks playlists
         name="home-$mode-$size"
@@ -224,7 +224,7 @@ done
 for density in compact spacious; do
     ui pref density "\"$density\""
     for mode in dark light; do
-        look "$mode" m3e
+        look "$mode"
         home_shelves carousel s recentlyAdded favoriteTracks playlists
         name="density-$density-$mode"
         shot "$name"

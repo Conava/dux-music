@@ -243,8 +243,6 @@ Item {
                 Layout.alignment: Qt.AlignVCenter
                 instances: root.menuInstances
                 size: "s"
-                look: UiConfig.m3eStyle ? "m3e" : "transport"
-                transportOnly: true
                 room: Number.POSITIVE_INFINITY
                 dropOrder: root.menuTypes
             }
@@ -265,9 +263,6 @@ Item {
                 Layout.alignment: Qt.AlignVCenter
                 instances: root.shuffleButtons
                 size: "s"
-                look: UiConfig.m3eStyle ? "m3e" : "transport"
-                transportOnly: true
-                plainToggles: true
             }
 
             NowPlayingZone {
@@ -277,9 +272,6 @@ Item {
                 instances: root.transportButtons
                 size: "s"
                 spacing: Theme.spacingXS
-                look: UiConfig.m3eStyle ? "m3e" : "transport"
-                transportOnly: true
-                plainToggles: true
                 playWidth: PlayerMetrics.floatingPlayWidth
                 playHeight: PlayerMetrics.floatingPlayHeight
             }

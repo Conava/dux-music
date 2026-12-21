@@ -79,7 +79,7 @@ settles() { # NAME WANTED CMD...: the value is still right once the server has a
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
 settle 1
-look dark bento
+look dark
 dp play "$W/music" >/dev/null
 sleep 3
 dp pause >/dev/null

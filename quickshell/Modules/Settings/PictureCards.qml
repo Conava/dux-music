@@ -22,6 +22,8 @@ Grid {
     property color cardColor: SettingsMetrics.rowColor
     property color cardOutline: Theme.outlineMedium
     property real cardOutlineWidth: Theme.layerOutlineWidth
+    // off where the owner keeps the keyboard and calls step() itself, as in a menu
+    property bool takesFocus: true
     // the tallest card, so that the cards of a row are as high as each other
     readonly property real cardHeight: {
         // itemAt() isn't observable, so the Repeater's arrivals and departures bump this
@@ -40,7 +42,8 @@ Grid {
         const at = Math.max(0, choices.findIndex(c => c.value === current));
         const next = (at + delta + choices.length) % choices.length;
         // the focus moves first: a card that stops being a Tab stop can't keep it
-        (cards.itemAt(next) as Card)?.forceActiveFocus();
+        if (takesFocus)
+            (cards.itemAt(next) as Card)?.forceActiveFocus();
         picked(choices[next].value);
     }
 
@@ -48,6 +51,9 @@ Grid {
     LayoutMirroring.childrenInherit: true
     Accessible.role: Accessible.Grouping
     Accessible.name: name
+
+    // the main window's seek shortcuts fire for the settings window's keys too
+    Keys.onShortcutOverride: event => event.accepted = [Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].includes(event.key) && event.modifiers === Qt.NoModifier
 
     // Right and Left mean the screen side, so RTL flips the logical step.
     Keys.onPressed: event => {
@@ -74,7 +80,7 @@ Grid {
         height: Math.max(root.cardHeight, naturalHeight)
         implicitHeight: naturalHeight
         // only the picked card is a Tab stop
-        focusPolicy: selected ? Qt.StrongFocus : Qt.ClickFocus
+        focusPolicy: !root.takesFocus ? Qt.NoFocus : selected ? Qt.StrongFocus : Qt.ClickFocus
         radius: Theme.cornerRadiusM
         color: root.cardColor
         border.width: selected ? Theme.outlineWidthFocused : root.cardOutlineWidth

@@ -258,7 +258,7 @@ hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
 settle 1
 ui animationDuration "$SPEED"
-look dark bento
+look dark
 # the bar legs start from the Card look
 ui playerLook card
 go home
@@ -279,12 +279,9 @@ fresh() {
 leg_trackchange() {
     local where
     fresh
-    for where in bento m3e bar floating; do
+    for where in full bar floating; do
         case $where in
-        bento | m3e)
-            look dark $where
-            expand true
-            ;;
+        full) expand true ;;
         bar) expand false ;;
         floating) ui playerLook floating ;;
         esac
@@ -293,7 +290,6 @@ leg_trackchange() {
         timed "trackchange-$where-prev" prev
     done
     ui playerLook card
-    look dark bento
     expand true
     # three skips within 300 ms end on the third one's cover and title
     local at want
@@ -557,20 +553,15 @@ leg_queue() {
 }
 
 leg_tabs() {
-    local style
-    for style in bento m3e; do
-        look dark $style
-        expand true
-        ui act pane lyrics
-        settle 1
-        timed "tabs-$style-queue" pane queue
-        timed "tabs-$style-lyrics" pane lyrics
-        # closing the pane fades it out in both styles
-        slow "tabs-$style-close" "ui act pane ''" "ui act pane lyrics"
-        timed "tabs-$style-pane-close" pane ""
-        timed "tabs-$style-pane-open" pane lyrics
-    done
-    look dark bento
+    expand true
+    ui act pane lyrics
+    settle 1
+    timed tabs-full-queue pane queue
+    timed tabs-full-lyrics pane lyrics
+    # closing the area fades it out
+    slow tabs-full-close "ui act pane ''" "ui act pane lyrics"
+    timed tabs-full-pane-close pane ""
+    timed tabs-full-pane-open pane lyrics
     settle 0.5 150
     slow tabs "ui act pane queue" "ui act pane lyrics"
     snap tabs-reduce "ui act pane queue" "ui act pane lyrics"
@@ -863,7 +854,7 @@ leg_press() {
     settle 1
     local before during after scheme
     for scheme in dark light; do
-        look "$scheme" bento
+        look "$scheme"
         ui pref statsDays 7
         settle 0.5 150
         read -r x y w h < <(named "30 days")
@@ -879,7 +870,7 @@ leg_press() {
         check "press group acts ($scheme)" "$(truth [ "$(ask prefValue statsDays)" = 30 ])" "range $(ask prefValue statsDays)"
         park
     done
-    look dark bento
+    look dark
     # Space held on the focused segment leaves the group's widths alone, with the pointer away
     read -r x y w h < <(named "30 days")
     before=$w
@@ -911,17 +902,13 @@ leg_idle() {
     settle 1.5
     still idle-album
     go home
-    for style in bento m3e; do
-        look dark $style
-        expand true
-        for pane in lyrics queue; do
-            ui act pane $pane
-            settle 1
-            still "idle-$style-$pane"
-        done
-        expand false
+    expand true
+    for pane in "" lyrics queue; do
+        ui act pane "$pane"
+        settle 1
+        still "idle-full-${pane:-empty}"
     done
-    look dark bento
+    expand false
     ui settings general
     settle 2
     still idle-settings-general settings
@@ -940,7 +927,7 @@ leg_idle() {
 leg_hidden() {
     local ws n want
     fresh
-    look dark bento
+    look dark
     expand true
     dp toggle >/dev/null
     sleep 1
@@ -1004,7 +991,7 @@ print("spread per bar", [round(max(c) - min(c), 1) for c in zip(*rows)])' "$h")"
     # stills of the bars at several phases, dark and light: out/bars-MODE.png, 4x, one phase per row
     local mode k box
     for mode in dark light; do
-        look $mode bento
+        look $mode
         read -r bx by bw bh _ < <(ask rect playingBars)
         for k in 1 2 3 4 5; do
             cap "bars-$mode-$k"
@@ -1013,7 +1000,7 @@ print("spread per bar", [round(max(c) - min(c), 1) for c in zip(*rows)])' "$h")"
         done
         magick "$W/out/bars-$mode-"?.crop.png -append "$W/out/bars-$mode.png"
     done
-    look dark bento
+    look dark
     check "bars are the only ones moving" "$(truth [ "$(ask props DPlayingBars moving)" = '[true]' ])" "moving $(ask props DPlayingBars moving)"
     fact "bars: $(idleframes 3000) frames in 3 s of playback with the bars"
     # on pause they settle to the resting shape, and the window then draws nothing

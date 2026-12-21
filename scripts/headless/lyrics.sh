@@ -1,4 +1,5 @@
-# Synced lyrics: word fill, line-timed lines, instrumental breaks, follow, reduce motion, in both styles.
+# Synced lyrics: word fill, line-timed lines, instrumental breaks, follow, reduce motion and the timing menu by pointer
+# and keys, in the full view's area and the side panel.
 # The first line starts after a long intro and a blank LRC line opens a gap at 0:21.
 music=$W/music
 dir="$music/Lyric Test/Fixture"
@@ -86,33 +87,34 @@ menu_click() { # a menu row by id, or the menu button
 dp play "$dir" >/dev/null
 sleep 2
 dp pause >/dev/null
-look dark bento
+look dark
 expand true
 element lyrics view
 settle 2
 
-at 4 bento-intro-ring
-at 8.1 bento-word-fill
-at 16 bento-line-timed
-at 19 bento-rtl-fill
-at 25 bento-gap-ring
+at 4 intro-ring
+at 8.1 word-fill
+at 16 line-timed
+at 19 rtl-fill
+at 25 gap-ring
 
-look light bento
-at 8.1 bento-light-fill
-look dark bento
+look light
+at 8.1 light-fill
+look dark
 
-# scrolling away floats the follow button; clicking it comes back
-at 12 bento-before-scroll
+# scrolling away floats the follow button; clicking it comes back. The wheel turns over the area's middle.
+at 12 before-scroll
 read -r x y w h <<<"$(geometry '%d %d %d %d')"
-pointer m $((x + w / 4 - 2)) $((y + h / 2))
+read -r ax ay aw ah _ <<<"$(qs ipc -p "$W/tree" call headless rect fullArea)"
+pointer m $((x + ax + aw / 2 - 2)) $((y + ay + ah / 2))
 sleep 0.1
-pointer m $((x + w / 4)) $((y + h / 2))
+pointer m $((x + ax + aw / 2)) $((y + ay + ah / 2))
 sleep 0.3
 pointer w 3
-cap bento-follow-button
+cap follow-button
 read -r fx fy <<<"$(lyrics_menu '"%d %d" % tuple(d["follow"])')"
 click $((x + fx)) $((y + fy))
-cap bento-followed-again
+cap followed-again
 fact "follow button resumes following" "$(lyrics_menu 'd["follow"]')" None
 pointer m $((x + w - 20)) $((y + h / 2))
 
@@ -127,7 +129,7 @@ sleep 1.5
 fact "centred line" "$(centre)" "33.0 Verse line at second 33 of the fixture"
 menu_click button
 fact "menu opens with its sources" "$(lyrics_menu '"" in d["rows"] and "sidecar" in d["rows"]')" True
-cap bento-lyrics-menu
+cap lyrics-menu
 width=$(lyrics_menu 'd["width"]')
 fact "no reset button at 0" "$(lyrics_menu 'd["reset"]')" None
 wtype -k Home
@@ -137,7 +139,7 @@ wtype -k Right
 settle 1
 fact "Right steps later" "$(lyrics_menu 'd["offset"]')" 0.5
 fact "menu width at +0.5" "$(lyrics_menu 'd["width"]')" "$width"
-cap bento-lyrics-menu-half
+cap lyrics-menu-half
 wtype -k Right
 settle 1
 fact "menu open after two steps" "$(lyrics_menu 'd["open"]')" True
@@ -147,7 +149,7 @@ wtype -k Return
 settle 0.5 150
 fact "Enter on the slider keeps the menu" "$(lyrics_menu 'd["open"]')" True
 fact "Enter on the slider keeps the timing" "$(lyrics_menu 'd["offset"]')" 1
-cap bento-lyrics-menu-nudged
+cap lyrics-menu-nudged
 # a real drag from the handle to a quarter, held while the daemon answers, then past the start
 read -r px py <<<"$(slider_at 0.55)"
 pointer m $((px - 2)) "$py"
@@ -177,7 +179,7 @@ fact "offset after a drag" "$(lyrics_menu 'd["offset"]')" -10
 fact "slider after a drag" "$(lyrics_menu 'd["slider"]["value"]')" -20
 fact "menu width at -10" "$(lyrics_menu 'd["width"]')" "$width"
 fact "centred line 10 s earlier" "$(centre)" "31.0 Verse line at second 41 of the fixture"
-cap bento-lyrics-menu-min10
+cap lyrics-menu-min10
 fact "cli clamps" "$(dp lyrics offset -100)" "Lyrics timing -10.0 s"
 read -r x y w h <<<"$(geometry '%d %d %d %d')"
 read -r mx my <<<"$(lyrics_menu '"%d %d" % tuple(d["reset"])')"
@@ -205,7 +207,7 @@ info_hover() {
 fact "lyrics file status" "$(lyrics_menu 'd["infos"]["sidecar"]["text"]')" "Lyrics file · not changed"
 fact "status is the row's description" "$(lyrics_menu 'd["infos"]["sidecar"]["description"]')" "Lyrics file · not changed"
 info_hover
-cap bento-lyrics-info
+cap lyrics-info
 click $((x + ix)) $((y + iy))
 settle 0.5 150
 # a click that picked the row would close the menu
@@ -249,15 +251,15 @@ pointer m $((x + w - 20)) $((y + h / 2))
 # playing: the line change and a far seek, a few frames apart
 dp seek 28.2 >/dev/null
 dp toggle >/dev/null
-SETTLE=0 cap bento-playing-a
+SETTLE=0 cap playing-a
 sleep 0.5
-SETTLE=0 cap bento-playing-b
+SETTLE=0 cap playing-b
 sleep 0.3
-SETTLE=0 cap bento-playing-c
+SETTLE=0 cap playing-c
 dp seek 90 >/dev/null
 sleep 0.15
-SETTLE=0 cap bento-far-seek-mid
-cap bento-far-seek-end
+SETTLE=0 cap far-seek-mid
+cap far-seek-end
 
 # a line change moves the list as one: at every instant the rows keep their spacing (the verse lines are all one height)
 dp seek 91 >/dev/null
@@ -266,10 +268,12 @@ for _ in $(seq 1 80); do
     qs ipc -p "$W/tree" call headless lyricsRows
 done >"$W/out/rows.txt"
 dp pause >/dev/null
-python3 -I - "$W/out/rows.txt" >>"$W/out/facts.txt" <<'P'
+read -r _ area_top _ <<<"$(qs ipc -p "$W/tree" call headless rect fullArea)"
+python3 -I - "$W/out/rows.txt" "${area_top:-0}" >>"$W/out/facts.txt" <<'P'
 import sys
-# above the window an instrumental gap spaces the rows differently, and pooled rows linger on top of live ones
-samples = [sorted({round(y, 1) for y in map(float, line.split()[1:]) if y > 0}) for line in open(sys.argv[1])]
+# above the area an instrumental gap spaces the rows differently, and pooled rows linger on top of live ones
+top = float(sys.argv[2])
+samples = [sorted({round(y, 1) for y in map(float, line.split()[1:]) if y > top}) for line in open(sys.argv[1])]
 spread = lambda rows: max(b - a for a, b in zip(rows, rows[1:])) - min(b - a for a, b in zip(rows, rows[1:]))
 rest = samples[0]
 moving = [s for s in samples if s != rest and s != samples[-1]]
@@ -286,9 +290,7 @@ dp pause >/dev/null
 cap reduced-after-playing
 ui reduceMotion false
 
-look dark m3e
-at 8.1 material-word-fill
-at 25 material-gap-ring
+# the same menu by keys
 dp seek 33.5 >/dev/null
 sleep 1.5
 menu_click button
@@ -299,8 +301,8 @@ sleep 0.3
 wtype -k Home
 wtype -k Right
 settle 1
-fact "material: Right steps later" "$(lyrics_menu 'd["offset"]')" 0.5
-cap material-lyrics-menu
+fact "keys: Right steps later" "$(lyrics_menu 'd["offset"]')" 0.5
+cap lyrics-menu-keys
 wtype -k Up
 settle 0.4 150
 fact "Up leaves the slider" "$(lyrics_menu 'd["highlight"] != "timing"')" True
@@ -314,9 +316,9 @@ fact "Left steps earlier" "$(lyrics_menu 'd["offset"]')" 0
 wtype -k Left
 settle 1
 fact "Left below zero" "$(lyrics_menu 'd["offset"]')" -0.5
-cap material-lyrics-menu-earlier
+cap lyrics-menu-keys-earlier
 info_hover
-cap material-lyrics-info
+cap lyrics-info-keys
 wtype -k Escape
 settle 0.5 150
 fact "Escape closes the menu" "$(lyrics_menu 'd["open"]')" False
@@ -324,11 +326,10 @@ dp lyrics offset 0 >/dev/null
 pointer m $((x + w - 20)) $((y + h / 2))
 
 ui lyricsDisplay wordSync false
-at 9 material-no-word-sync
+at 9 no-word-sync
 ui lyricsDisplay wordSync true
 
 expand false
-look dark bento
 element lyrics bar
 at 9 side-panel
 read -r x y w h <<<"$(geometry '%d %d %d %d')"
@@ -348,5 +349,5 @@ dp next >/dev/null
 sleep 2
 dp pause >/dev/null
 expand true
-at 3 bento-duet
+at 3 duet
 ! grep -q FAIL "$W/out/facts.txt"

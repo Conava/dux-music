@@ -35,11 +35,9 @@ hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
 settle 1
 dp play "$W/music" >/dev/null
 sleep 2
-for style in bento m3e; do
-    look dark "$style"
-    expand true
-    shot "topbar-$style"
-done
+look dark
+expand true
+shot topbar
 
 # drag FROM_Y NAME [DX]: press at the window's top centre, DX px aside (the header's search field fills the centre),
 # move down-right in steps, release; prints nothing, sets x1 y1

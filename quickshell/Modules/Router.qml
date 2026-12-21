@@ -75,24 +75,28 @@ Singleton {
     // the main window's side panel beside the pages: "" | "queue" | "lyrics"
     property string panel: ""
     property bool nowPlayingOpen: false
-    // the pane beside (or in place of) the full view's art: "" | "lyrics" | "queue"
-    property string viewPane: ""
+    // the full view's open panes ("lyrics" | "queue"), the last opened last
+    property var viewPanes: []
+    // set by the main window: the full view has room for one open pane, so only the last opened shows
+    property bool viewPaneSingle: true
+    // set by the main window while an open pane covers the full view's player: Escape closes that first
+    property bool viewPaneCovers: false
+    readonly property var shownViewPanes: viewPaneSingle ? viewPanes.slice(-1) : viewPanes
+    // the shown pane opened last, "" with none
+    readonly property string viewPane: shownViewPanes[shownViewPanes.length - 1] ?? ""
+    // the pane of the full view that showed last, which its panel button opens again
+    property string lastViewPane: "lyrics"
+    onViewPaneChanged: {
+        if (viewPane !== "")
+            lastViewPane = viewPane;
+    }
     property bool devicePickerOpen: false
     // set by the window while the floating player covers the end of the page: pages pad their scrolling views by it
     property real pageEndInset: 0
     // set by the window while the rail or side panel moves: how much wider the page gets once it settles. Column and tile
     // counts read it through CountWidth, so they change once when the motion starts while sizes follow the width
     property real pageWidthAhead: 0
-    // Bento's full view shows the devices in a sheet over its deck; focus goes back to playOnFrom when it closes
-    property bool playOnOpen: false
-    // set first, so the sheet exists before playOnOpen turns on and sees its opening as a change
-    property bool playOnBuilt: false
-    property Item playOnFrom: null
     onNowPlayingOpenChanged: {
-        playOnOpen = playOnOpen && nowPlayingOpen;
-        // kept through the view's fade-out, so a sheet still sliding shut doesn't vanish
-        if (nowPlayingOpen)
-            playOnBuilt = false;
         // opened by other means: the step that would reopen it is spent
         if (nowPlayingOpen && forwardHistory[forwardHistory.length - 1]?.view === true)
             forwardHistory = forwardHistory.slice(0, -1);
@@ -453,20 +457,36 @@ Singleton {
             return;
         if (panel === "lyrics")
             panel = "";
-        if (viewPane === "lyrics")
-            viewPane = "";
+        viewPanes = viewPanes.filter(p => p !== "lyrics");
     }
 
-    // pane: "lyrics" | "queue" | "", else the last used pane
+    // pane: "lyrics" | "queue", or "" for what was open last
     function openNowPlaying(pane) {
-        viewPane = pane || UiConfig.startPane;
+        viewPanes = pane ? [pane] : UiConfig.startPanes;
         nowPlayingOpen = true;
     }
 
-    // shows pane beside the full view's art, or hides it when it already shows; remembered for the next opening
+    // remembered for the next opening
+    function setViewPanes(panes) {
+        viewPanes = panes;
+        SettingsData.lastPane = panes.join(" ");
+    }
+
+    // shows pane in the full view, or hides it when it already shows
     function toggleViewPane(pane) {
-        viewPane = viewPane === pane ? "" : pane;
-        SettingsData.lastPane = viewPane;
+        setViewPanes(Layouts.toggleViewPane(viewPanes, pane, viewPaneSingle));
+    }
+
+    // the full view's one panel: closes it, or opens it on the pane it last showed
+    function toggleViewPanel() {
+        setViewPanes(viewPane !== "" ? [] : [UiConfig.lyricsOn ? lastViewPane : "queue"]);
+    }
+
+    function escapeNowPlaying() {
+        if (viewPaneCovers)
+            setViewPanes([]);
+        else
+            nowPlayingOpen = false;
     }
 
     // opens the side panel on view, or closes it when it already shows view
@@ -497,14 +517,14 @@ Singleton {
         _panelOpening = false;
     }
 
-    // Settings → Now playing on a surface's editor: "bar", "fullBento" or "fullM3e"
+    // Settings → Now playing on a surface's editor ("bar")
     function customize(surface) {
         openSettings("nowplaying/" + surface);
     }
 
     // a now-playing button's action. context: "bar" (lyrics and the queue open the main window's panel) or "view"
-    // (the full view's pane); from: the button, if one was pressed
-    function runElement(type, context, from) {
+    // (the full view's pane)
+    function runElement(type, context) {
         // the item a start shows while its track isn't known is no track to act on
         const track = PlayerService.current?.pending === true ? null : PlayerService.current;
         switch (type) {
@@ -537,13 +557,7 @@ Singleton {
             return;
         case "device":
         case "castTarget":
-            if (context === "view" && !UiConfig.m3eStyle) {
-                playOnFrom = from ?? null;
-                playOnBuilt = true;
-                playOnOpen = true;
-            } else {
-                devicePickerOpen = true;
-            }
+            devicePickerOpen = true;
             return;
         case "favorite":
             PlayerService.setFavorite("track", track, CatalogService.withMarks(track)?.favorite !== true);

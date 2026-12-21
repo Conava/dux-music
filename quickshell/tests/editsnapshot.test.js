@@ -36,7 +36,7 @@ full = L.setKindDefault(full, "tracks", options(full, "tracks", { "layout": "com
 full = L.setItem(full, "track", { "contextSameAsMenu": false });
 full = L.setList(full, "savedViews", view("Mine"));
 full = L.setList(full, "navigation", entry("home"));
-full = L.setNowPlaying(full, { "background": "blur" });
+full = L.setNowPlaying(full, { "ambient": true });
 full.ownKey = { "kept": true };
 
 // Cancel puts back only what Edit page changes
@@ -63,7 +63,7 @@ for (const [name, before] of [["a full layout", full], ["a fresh layout", {}]]) 
 
 // what was set meanwhile elsewhere stays
 let mixed = L.setKindDefault(full, "tracks", options(full, "tracks", { "layout": "list" }));
-mixed = L.setNowPlaying(mixed, { "background": "plain", "style": "m3e" });
+mixed = L.setNowPlaying(mixed, { "ambient": false, "controls": "integrated" });
 mixed = L.setSurface(mixed, "bar", { "zones": { "right": [] } });
 mixed.newKey = 1;
 const back = S.restore(mixed, full);
@@ -76,7 +76,7 @@ assert.deepStrictEqual(S.restore(L.setSurface(L.setSurface({}, "home", home), "b
 
 // nothing to undo hands back the same object: untouched, or only things Edit page doesn't change
 assert.strictEqual(S.restore(full, full), full);
-const playing = L.setNowPlaying(full, { "background": "plain" });
+const playing = L.setNowPlaying(full, { "ambient": false });
 assert.strictEqual(S.restore(playing, full), playing);
 // an equal layout read again from the file is no change, whatever the order of its keys
 const reversed = v => Array.isArray(v) ? v.map(reversed) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, reversed(x)])) : v;

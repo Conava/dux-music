@@ -101,26 +101,12 @@ Item {
         };
     }
 
-    // these draw the seek zone in a fixed arrangement, so only showing or hiding its parts means anything
-    function fixedSeek(zoneId) {
-        return zoneId === "seek" && surfaceId.startsWith("full");
-    }
-
     function zoneModel(zone) {
         const types = accepted(zone.id);
-        const fixed = fixedSeek(zone.id);
         return {
             "id": zone.id,
             "label": zone.label,
-            "note": fixed ? I18n.tr("Placed by the style. They can be shown or hidden.", "layout editor note on the seekbar row") : "",
-            "disabled": false,
-            "addable": !fixed,
-            "closed": fixed,
-            // anything else in that row, from an older layout, can still leave it
-            "rows": (surface.zones[zone.id] ?? []).map(inst => Object.assign(rowOf(zone, types, inst), fixed && ["elapsed", "seekbar", "duration"].indexOf(inst.type) >= 0 ? {
-                    "removable": false,
-                    "movable": false
-                } : {}))
+            "rows": (surface.zones[zone.id] ?? []).map(inst => rowOf(zone, types, inst))
         };
     }
 
@@ -252,19 +238,6 @@ Item {
                     iconName: "warning"
                     iconColor: Theme.error
                 }
-            }
-        }
-
-        SettingsCard {
-            visible: root.surfaceId !== "bar"
-
-            SettingsToggleRow {
-                text: I18n.tr("Center title and artist", "now playing editor setting")
-                checked: UiConfig.titleCentered(root.surfaceId)
-                onToggled: value => UiConfig.setSurface(root.surfaceId, {
-                        "zones": root.zonesCopy(),
-                        "centerTitle": value
-                    })
             }
         }
 

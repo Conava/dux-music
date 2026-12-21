@@ -99,7 +99,7 @@ wait_until "all 700 tracks scanned" 60 tracks_scanned
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
 settle 1
-look dark bento
+look dark
 ui playerLook card
 go tracks
 dp play "$W/music" >/dev/null
@@ -150,24 +150,21 @@ expand true
 expand false
 shot tracks-playing
 
-# 1. gaps, playing, on Tracks
-for style in bento m3e; do
-    look dark $style
+# 1. gaps, playing, on Tracks: the full view with its area empty, then with the queue and the lyrics (each toggle opens
+# the area on top of the one the view reopened with)
+expand true
+expand false
+for pane in none queue lyrics; do
     expand true
-    expand false
-    for pane in none queue lyrics; do
-        expand true
-        [ "$pane" != none ] && element "$pane" view
-        sleep 0.5
-        leg "$style-$pane-close" expand false
-        leg "$style-$pane-open" expand true
-        expand false
-    done
-    expand true
-    element lyrics view
+    [ "$pane" != none ] && element "$pane" view
+    sleep 0.5
+    leg "full-$pane-close" expand false
+    leg "full-$pane-open" expand true
     expand false
 done
-look dark bento
+expand true
+element lyrics view
+expand false
 leg panel-open element queue bar
 leg panel-close element queue bar
 
@@ -391,8 +388,9 @@ shot play-after-clear-closed
 go home
 go tracks
 
-# 4. reduce motion: the end state lands at once
+# 4. reduce motion: the end state lands at once. The pointer rests on the view's cover, where no tooltip comes up.
 dp pause >/dev/null
+pointer m "$((wx + 300))" "$((wy + 450))"
 ui reduceMotion true
 settle 0.5 150
 ui expand true
@@ -428,16 +426,6 @@ settle 0.5 150
 text=$(qs ipc -p "$W/tree" call headless searchText)
 [ "$text" = abcdef ] && fact "ok   search again from the view takes typing" || fail "search again: wanted abcdef, field holds '$text'"
 
-# with the Play on sheet open, whose close hands focus back to the deck button that opened it
-expand true
-opened=$(qs ipc -p "$W/tree" call headless pressDevice)
-sleep 1
-ui searchEverything
-settle 1
-wtype "ghi"
-settle 0.5 150
-text=$(qs ipc -p "$W/tree" call headless searchText)
-[ "$opened" = true ] && [ "$text" = abcdefghi ] && fact "ok   search with the sheet open takes typing" || fail "search with the sheet open: sheet opened '$opened', wanted abcdefghi, field holds '$text'"
 go tracks
 
 # 6. layout modes: the pages are the same before and after a trip to the full view

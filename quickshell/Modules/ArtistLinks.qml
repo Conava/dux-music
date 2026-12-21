@@ -18,6 +18,8 @@ Item {
     property int horizontalAlignment: Text.AlignLeft
     // a settings preview: the names look live and go nowhere
     property bool preview: false
+    // off for a copy that only repeats the line (a marquee's): the links stay out of the Tab chain
+    property bool focusable: true
 
     readonly property string separator: I18n.tr(", ", "between artist names")
     readonly property bool fits: metrics.advanceWidth <= width
@@ -126,6 +128,7 @@ Item {
                     width: Math.min(implicitWidth, entry.slot.width)
                     text: entry.modelData.name
                     linked: entry.modelData.id !== ""
+                    activeFocusOnTab: linked && root.focusable
                     font.pixelSize: root.fontSize
                     font.weight: root.fontWeight
                     color: root.color

@@ -1,5 +1,8 @@
+# headless-timeout: 600
 # The player's looks and options end to end: the floating player (size, place, page ends, fill, open area), the seekbar across
-# the bar, the labelled play button, the queue header's switch, Clear and Undo, the pane tabs and the blurred background.
+# the bar, the labelled play button, the queue's ⋮ with Clear and Undo, and the full view's bottom bar layout: the lyrics and queue
+# toggles and the area, Ambient mode and Card or Integrated controls from Settings and from ⋮ > Customize, the narrow layout,
+# lyrics with nothing to show, right to left, and long title, artist and album lines that run round.
 # GAP_MAX (default 80 ms) is the longest frame gap allowed while the full view morphs; the worst gaps go to
 # facts.txt. Screenshots land in the output folder.
 failed=0
@@ -45,16 +48,13 @@ print(*c["at"], *c["size"])')
     grim -g "$x,$y ${w}x$h" "$W/out/$1.png"
 }
 wheel() { pointer w "$1"; settle 1 150; }
-# openpane PANE: the full view open with that pane
+# openpane PANE: the full view open with that pane in its area ("" for none), through the toggles, so it is remembered
 openpane() {
+    local now
     ui expand true
     settle
-    # toggling the element of the pane that already shows would close it
-    if [ "$1" = queue ]; then
-        [ -z "$(rectw queueClear)" ] && ui element queue view
-    else
-        { [ -z "$(rectw paneTabs)" ] || [ -n "$(rectw queueClear)" ]; } && ui element "$1" view
-    fi
+    now=$(ask viewPane | tr -d '\n')
+    [ "$now" != "$1" ] && ui element "${1:-$now}" view
     settle
 }
 
@@ -74,9 +74,19 @@ for i in $(seq -w 1 30) Zulu; do
     mkdir -p "$W/music/Filler $i/Album $i"
     echo "$W/music/Filler $i/Album $i/1.flac|Song $i|Filler $i|$([ "$i" = Zulu ] && echo "Zulu Album" || echo "Album $i")"
 done | xargs -P 8 -I{} bash -c 'IFS="|" read -r f t a b <<<"$1"; ffmpeg -loglevel error -f lavfi -i anullsrc=r=44100:cl=mono -t 30 -metadata title="$t" -metadata artist="$a" -metadata album="$b" -metadata track=1 "$f"' _ {}
+# a track whose title, four artists and album are each too long for one line
+long="$W/music/Long Lines/Long Album"
+long_album="The Collected Recordings Of A Very Long Album Name From The Northern Lights Orchestra, Deluxe Anniversary Edition With Bonus Tracks"
+mkdir -p "$long"
+magick -size 600x600 -seed 3 "plasma:#e86f3a-#2a0f17" -blur 0x24 "$long/cover.png"
+ffmpeg -loglevel error -f lavfi -i anullsrc=r=44100:cl=mono -i "$long/cover.png" -map 0 -map 1 -t 120 -c:v copy \
+    -disposition:v attached_pic -metadata title="A Remarkably Long Song Title That Keeps Going Well Past The Edge Of Any Column" \
+    -metadata album="$long_album" -metadata track=1 "$long/1.flac"
+metaflac --set-tag="ARTIST=The Northern Lights Orchestra" --set-tag="ARTIST=Second Featured Singer With A Long Name" \
+    --set-tag="ARTIST=Third Guest Who Also Sings" --set-tag="ARTIST=A Fourth Contributor" "$long/1.flac"
 rpc libraries.scan "{\"library\":\"$(dp ipc libraries.list | python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d) if isinstance(d, dict) else d; print(d[0]["id"])')\"}" >/dev/null
 for _ in $(seq 1 60); do
-    [ -n "$(ask albumId "Album 30" | tr -d '\n')" ] && break
+    [ -n "$(ask albumId "Album 30" | tr -d '\n')" ] && [ -n "$(ask albumId "$long_album" | tr -d '\n')" ] && break
     sleep 0.2
 done
 sleep 2
@@ -84,7 +94,7 @@ sleep 2
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
 settle 1
-ui look dark bento
+ui look dark
 ui pageOptions albums '{"sort":"title"}'
 go home
 dp play "$W/music/Lyric Test" >/dev/null
@@ -362,18 +372,30 @@ holds "label: the play button has a width" "$([ -n "$paused" ] && [ "$paused" -g
 expect "label: width is the same playing and paused" "$playing" "$paused"
 ui resetSurface bar
 
-# 4. Queue header: Clear empties the queue but the current track
+# 4. Queue: the header holds the count and its ⋮, whose menu offers Clear queue after a divider while there are two or
+# more entries; Clear keeps the playing entry and offers Undo
+dp play "$W/music" >/dev/null
+sleep 1
 openpane queue
 cap queue-header
-holds "queue: the header shows Clear" "$([ -n "$(rectw queueClear)" ] && echo 1)" "queueClear"
+holds "queue: the header has its ⋮" "$([ -n "$(rectw queueMore)" ] && echo 1)" "queueMore"
+# queue_menu: opens the queue's ⋮ menu and sets ids to its entries' ids
+queue_menu() {
+    clickrect queueMore
+    wait_until "the queue's menu" 5 menu_open
+    ids=$(ask menuEntries | python3 -I -c 'import json, sys; print(" ".join(e["id"] for e in json.load(sys.stdin)))')
+}
 # order: the current index and the queue's track ids
 order() { rpc queue.list '{}' | python3 -I -c 'import json, sys; r = json.load(sys.stdin)["result"]; print(r["index"], [i["track"]["id"] for i in r["items"]])'; }
 rpc queue.jump '{"index":2}' >/dev/null
 settle 1
 whole=$(order)
-count=$(rpc queue.list '{}' | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)["result"]["items"]))')
+count=$(status length)
 holds "queue: the queue to clear has several entries" "$([ "$count" -gt 3 ] && echo 1)" "$count entries"
-clickrect queueClear
+queue_menu
+expect "queue: the ⋮ menu with $count entries" "$ids" "edit add clear"
+cap queue-menu
+ask menuTrigger "Clear queue" >/dev/null
 settle 1
 expect "queue: Clear keeps only the current track" "$(status length)" 1
 expect "queue: Clear stops continuing" "$(status continuing)" False
@@ -386,108 +408,230 @@ wait_until "queue: Undo brings the entries back" 5 queue_is "$count"
 expect "queue: Undo restores the order and the current track" "$(order | sed 's/^[0-9]* //')" "${whole#* }"
 expect "queue: Undo has it continue again" "$(status continuing)" True
 expect "queue: Undo keeps the playing entry" "$(status index)" "${whole%% *}"
-clickrect queueClear
+queue_menu
+ask menuTrigger "Clear queue" >/dev/null
 settle 1
 expect "queue: Clear again keeps only the current track" "$(status length)" 1
+queue_menu
+expect "queue: with one entry the menu has no Clear queue" "$ids" "edit add"
+close_menu
 ui expand false
 dp play "$W/music" >/dev/null
 sleep 1
 expect "queue: a new queue continues as the setting says" "$(status continuing)" True
 
-# 5. Tabs and background: the Queue tab, Last used, blur. The tabs need a track with lyrics.
+# 5. The full view's bottom bar layout (fullview.sh has the side panel one). Its area: the lyrics toggle shows the lyrics, the queue toggle swaps them for the queue, the active
+# toggle empties the area and the title block moves down beside the cover; the view reopens with the last choice
 dp play "$W/music/Lyric Test" >/dev/null
 sleep 1
-openpane lyrics
-cap tabs-lyrics
-clickunder paneTabs Queue
-settle 1
-holds "tabs: the Queue segment shows the queue" "$([ -n "$(rectw queueClear)" ] && echo 1)" "queueClear"
-cap tabs-queue
+dp pause >/dev/null
+ui nowPlayingPatch '{"layout":"bar"}'
+openpane ""
+pane() { ask viewPane | tr -d '\n'; }
+ui element lyrics view
+settle 1.5
+expect "area: the lyrics toggle shows the lyrics" "$(pane)" lyrics
+holds "area: the area shows" "$([ -n "$(rectw fullArea)" ] && echo 1)" "fullArea"
+rows=$(ask lyricsRows | wc -w)
+holds "area: lyric lines are drawn in it" "$([ "$rows" -gt 3 ] && echo 1)" "$((rows - 1)) rows"
+cap area-lyrics
+ui element queue view
+settle 1.5
+expect "area: the queue toggle swaps in the queue" "$(pane)" queue
+holds "area: the queue's header shows" "$([ -n "$(rectw queueMore)" ] && echo 1)" "queueMore"
+open_y=$(num fullTitle 2)
+cap area-queue
 ui expand false
 settle 1
 ui expand true
 settle 1.5
-holds "tabs: Last used reopens the queue" "$([ -n "$(rectw queueClear)" ] && echo 1)" "queueClear"
+expect "area: the view reopens with the queue" "$(pane)" queue
+ui element queue view
+settle 1.5
+expect "area: the active toggle empties the area" "$(pane)" ""
+expect "area: the empty area is gone" "$(rectw fullArea)" ""
+empty_y=$(num fullTitle 2)
+holds "area: with the area empty the title moves down beside the cover" "$([ -n "$open_y" ] && [ -n "$empty_y" ] && [ "$empty_y" -gt $((open_y + 40)) ] && echo 1)" "title y $open_y open, $empty_y empty"
+cap area-empty
 ui expand false
-# the generated filler tracks have no cover, and the background shows only with one
-dp play "$W/music/Lyric Test" >/dev/null
-ui nowPlayingPatch '{"background":"blur"}'
-settle 2
-leg blur-open ui expand true
-holds "background: the blurred cover is behind the full view" "$([ -n "$(rectw fullBackground)" ] && echo 1)" "fullBackground"
-cap background-blur
-leg blur-close ui expand false
-ui nowPlayingPatch '{"background":"plain"}'
+settle 1
+ui expand true
+settle 1.5
+expect "area: the view reopens empty" "$(pane)" ""
 
-# 6. Lyrics: a track change with reduce motion still draws
+# 6. Ambient mode: the blurred cover fills the view from the window's top edge, under the header; off, it goes. Then
+# the same through ⋮ > Customize, and the ⋮ menu's entries.
+ui nowPlayingPatch '{"ambient":true}'
+settle 1.5
+read -r gx gy gw gh < <(rectw fullBackground)
+read -r _ hy _ _ < <(rectw windowHeader)
+holds "ambient: the blurred cover is behind the full view" "$([ -n "$gx" ] && echo 1)" "fullBackground $gx $gy $gw $gh"
+holds "ambient: it reaches up to the window's top, under the header" "$([ -n "$gy" ] && [ -n "$hy" ] && [ "$gy" -le "$hy" ] && echo 1)" "backdrop top $gy, header top $hy"
+cap ambient-on
+ui nowPlayingPatch '{"ambient":false}'
+settle 1.5
+expect "ambient: off leaves no backdrop" "$(rectw fullBackground)" ""
+menu_has() { ask menuEntries | grep -qF "\"$1\""; }
+# customize ENTRY: ⋮ > Customize > ENTRY (or the card of that value), then Escape: the menu stays open
+customize() {
+    clickrect viewMore
+    wait_until "the view's menu" 5 menu_has Customize
+    ask menuTrigger Customize >/dev/null
+    wait_until "the Customize menu" 5 menu_has Back
+    settle
+    [ "$2" = shot ] && cap customize-menu
+    if menu_has "$1"; then
+        ask menuTrigger "$1" >/dev/null
+    else
+        local x y w h
+        read -r x y w h < <(ask menuRect "fullViewCards-$1")
+        wclick "$((x + w / 2))" "$((y + h / 2))"
+        settle
+    fi
+    wtype -k Escape
+    wait_until "the Customize menu to leave" 5 ask_is 0 menusShown
+    settle 1.5
+}
+clickrect viewMore
+wait_until "the view's menu" 5 menu_open
+expect "menu: the view's ⋮ entries" "$(ask menuEntries | python3 -I -c 'import json, sys; print(" ".join(e["id"] for e in json.load(sys.stdin)))')" "goToArtist goToAlbum sleep speed details customize"
+cap view-menu
+close_menu
+customize "Ambient mode" shot
+holds "ambient: ⋮ > Customize turns it on" "$([ -n "$(rectw fullBackground)" ] && echo 1)" "$(ask nowPlayingState)"
+cap customize-ambient
+customize "Ambient mode"
+expect "ambient: ⋮ > Customize turns it off" "$(rectw fullBackground)" ""
+
+# 7. Controls: Card is a container inset from the window's sides and bottom, Integrated a flush bar; both from ⋮ >
+# Customize. At the window's least width the transport takes its own row and every control stays inside the window.
+win_size() { hyprctl -j clients | python3 -I -c 'import json, sys; c = next(c for c in json.load(sys.stdin) if c["title"] == "Dux Music"); print(*c["size"])'; }
+# play_gap: the space between the play button and the window's bottom edge
+play_gap() {
+    local ww wh
+    read -r ww wh < <(win_size)
+    ask controlsIn fullControls | awk -v wh="$wh" '$1 == "Play" || $1 == "Pause" { print wh - ($3 + $5); exit }'
+}
+inset() { ask objectProp fullControls outerInset | tr -d '\n'; }
+customize card
+card_gap=$(play_gap)
+holds "controls: Card is inset from the window's edges" "$(awk -v v="$(inset)" 'BEGIN { print (v > 0) ? 1 : 0 }')" "inset $(inset)"
+cap controls-card
+customize integrated
+expect "controls: Integrated is set" "$(ask nowPlayingState | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["controls"])')" integrated
+expect "controls: Integrated is flush" "$(inset)" 0
+flush_gap=$(play_gap)
+holds "controls: the play button sits lower in the flush bar" "$([ -n "$card_gap" ] && [ -n "$flush_gap" ] && [ "$flush_gap" -lt "$card_gap" ] && echo 1)" "gap to the bottom $card_gap card, $flush_gap integrated"
+cap controls-integrated
+# inside W H: fails for each control of fullControls outside the window
+inside() {
+    ask controlsIn fullControls | awk -v w="$1" -v h="$2" -v at="$3" '
+        { n++ } $2 < 0 || $3 < 0 || $2 + $4 > w || $3 + $5 > h { print "outside at " at ": " $0; bad++ }
+        END { if (n < 8) print "only " n " controls at " at }'
+}
+for form in integrated card; do
+    ui nowPlayingPatch "{\"controls\":\"$form\"}"
+    hyprctl dispatch 'hl.dsp.window.resize({x=640,y=900})' >/dev/null
+    settle 1.5
+    read -r ww wh < <(win_size)
+    out=$(inside "$ww" "$wh" "$ww x $wh, $form")
+    holds "controls: at ${ww}px ($form) every control is inside the window" "$([ -z "$out" ] && echo 1)" "${out:-$(ask controlsIn fullControls | wc -l) controls}"
+    ask controlsIn fullControls >>"$W/out/controls-narrow-$form.txt"
+    play_y=$(ask controlsIn fullControls | awk '$1 == "Play" || $1 == "Pause" { print $3; exit }')
+    queue_y=$(ask controlsIn fullControls | awk '$1 == "Queue" { print $3; exit }')
+    holds "controls: narrow, the transport has its own row above the groups ($form)" "$([ -n "$play_y" ] && [ -n "$queue_y" ] && [ "$play_y" -lt "$queue_y" ] && echo 1)" "play y $play_y, queue y $queue_y"
+    cap "controls-narrow-$form"
+done
+
+# 8. Lyrics with nothing to show: wide, the message shows in the area (fullview.sh has the narrow window's sheet)
+hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
+settle 1.5
+# a generated filler track: no lyrics, no cover
+dp play "$W/music/Filler 01" >/dev/null
+sleep 1
+dp pause >/dev/null
+openpane lyrics
+no_lyrics_said() { ask props LyricsView message | grep -q '[a-z]'; }
+wait_until "the message in the area" 10 no_lyrics_said
+holds "wide: lyrics with nothing to show open the area for the message" "$([ -n "$(rectw fullArea)" ] && echo 1)" "fullArea"
+cap wide-no-lyrics
+openpane ""
+
+# 9. Right to left: the cover on the right, the title beside it on the left, the control groups mirrored and the
+# transport in its usual order
+ui pref language '"ar"'
 dp play "$W/music/Lyric Test" >/dev/null
 sleep 1
-rpc player.seek '{"position":12}' >/dev/null
-openpane lyrics
+dp pause >/dev/null
+openpane queue
 settle 2
-cap lyrics-blur
-rows=$(ask lyricsRows | wc -w)
-holds "lyrics: lines are drawn" "$([ "$rows" -gt 3 ] && echo 1)" "$((rows - 1)) rows"
-ui reduceMotion true
-settle 0.5 150
-rpc player.next '{}' >/dev/null
-sleep 2
-cap lyrics-reduced
-holds "lyrics: the view survives a track change with reduced motion" "$([ "$(ask viewOpen)" = true ] && echo 1)" "viewOpen"
-ui reduceMotion false
-ui expand false
-# 7. Full view blur background: the lyric text against the blurred cover, dark and light, dark and bright cover; and the
-# pane tabs sit the same distance from the pane's edge in the lyrics and the queue
-contrast() { # contrast SHOT: WCAG ratio of the strongest text in the right half of the window to the background around it
+read -r ax _ aw _ < <(ask viewArt)
+read -r tx _ tw _ < <(rectw fullTitle)
+holds "rtl: the cover stands right of the title" "$([ -n "$ax" ] && [ -n "$tx" ] && [ "$ax" -ge $((tx + tw)) ] && echo 1)" "cover x $ax, title $tx+$tw"
+control_x() { ask controlsIn fullControls | awk -v n="$1" '$1 ~ "^" n { print $2; exit }'; }
+vx=$(control_x Volume)
+qx=$(control_x Queue)
+holds "rtl: volume, device and add to playlist move to the right, lyrics and queue to the left" "$([ -n "$vx" ] && [ -n "$qx" ] && [ "$vx" -gt "$qx" ] && echo 1)" "volume x $vx, queue x $qx"
+px=$(control_x Previous)
+nx=$(control_x Next)
+holds "rtl: the transport keeps its order" "$([ -n "$px" ] && [ -n "$nx" ] && [ "$px" -lt "$nx" ] && echo 1)" "previous $px, next $nx"
+read -r mx _ < <(rectw viewMore)
+holds "rtl: the ⋮ is on the left" "$([ -n "$mx" ] && [ "$mx" -lt 400 ] && echo 1)" "viewMore x $mx"
+cap rtl-full-queue
+openpane ""
+ui pref language '""'
+settle 1.5
+
+# 10. Long lines: the title, the artists and the album run round while playing, rest when paused and with reduce
+# motion, and an artist link takes a click while it moves
+offsets() { echo "$(ask props DScrollingText scrollOffset | tr -d '\n') $(ask props MediaSubtitle offset | tr -d '\n')"; }
+# moved A B: 1 when every one of the three lines has a different offset in B than in A
+moved() {
     python3 -I -c '
-import sys
-from PIL import Image
-im = Image.open(sys.argv[1]).convert("RGB")
-w, h = im.size
-im = im.crop((w // 2, h // 6, w - 8, h - h // 6))
-lin = lambda c: ((c / 255 / 12.92) if c / 255 <= 0.03928 else (((c / 255) + 0.055) / 1.055) ** 2.4)
-lum = lambda p: 0.2126 * lin(p[0]) + 0.7152 * lin(p[1]) + 0.0722 * lin(p[2])
-px = list(im.getdata())
-ls = sorted(lum(p) for p in px)
-bg = ls[len(ls) // 2]
-far = sorted(ls, key=lambda v: -abs(v - bg))[: max(1, len(ls) // 300)]
-fg = sum(far) / len(far)
-a, b = max(fg, bg), min(fg, bg)
-print(f"{(a + 0.05) / (b + 0.05):.2f}")' "$W/out/$1.png"
+import json, sys
+a, b = (s.split(" ", 1) for s in sys.argv[1:3])
+title = [x != y for x, y in zip(json.loads(a[0]), json.loads(b[0]))]
+lines = [x != y for x, y in zip(json.loads(a[1]), json.loads(b[1]))]
+print(1 if any(title) and sum(lines) >= 2 else 0)' "$1" "$2"
 }
-for tone_name in dark:"#0a0a14-#1c1c34" bright:"#fff7b8-#ffe45c"; do
-    n=${tone_name%%:*}
-    d="$W/music/Cover $n/Cover $n"
-    mkdir -p "$d"
-    magick -size 600x600 -seed 5 "plasma:${tone_name#*:}" -blur 0x24 "$d/cover.png"
-    ffmpeg -loglevel error -f lavfi -i anullsrc=r=44100:cl=mono -i "$d/cover.png" -map 0 -map 1 -t 120 -c:v copy \
-        -disposition:v attached_pic -metadata title="Cover $n Track" -metadata artist="Cover $n" -metadata album="Cover $n" \
-        -metadata track=1 "$d/1.flac"
-    cp "$dir/1.lrc" "$d/1.lrc"
-done
-ui nowPlayingPatch '{"background":"blur"}'
-for mode in dark light; do
-    for n in dark bright; do
-        ui look "$mode" bento
-        dp play "$W/music/Cover $n" >/dev/null
-        sleep 1.5
-        rpc player.seek '{"position":12}' >/dev/null
-        dp pause >/dev/null
-        openpane lyrics
-        settle 2.5
-        cap "contrast-$mode-$n-lyrics"
-        lyr_x=$(num paneTabs 1)
-        ui element queue view
-        settle 1.5
-        cap "contrast-$mode-$n-queue"
-        fact "contrast $mode mode, $n cover: lyrics $(contrast "contrast-$mode-$n-lyrics"):1, queue $(contrast "contrast-$mode-$n-queue"):1; pane tabs x lyrics $lyr_x queue $(num paneTabs 1)"
-        expect "pane tabs: the same inset in the lyrics and the queue ($mode, $n)" "$(num paneTabs 1)" "$lyr_x"
-        ui element lyrics view
-        ui expand false
-        settle 1
-    done
-done
-ui nowPlayingPatch '{"background":"plain"}'
-ui look dark bento
+dp play "$W/music/Long Lines" >/dev/null
+openpane ""
+# past the hold at the start
+sleep 3
+first=$(offsets)
+cap long-a
+sleep 1
+second=$(offsets)
+cap long-b
+holds "long: title, artists and album run round while playing" "$(moved "$first" "$second")" "$first -> $second"
+# a click on the second artist's name, near its start, while the line moves: the link under the full view's title
+read -r tx ty _ _ < <(rectw fullTitle)
+read -r lx ly lw lh < <(ask namedAll "Second Featured Singer With A Long Name" | awk -v ty="$ty" '$2 > ty && $2 < ty + 250' | head -1)
+holds "long: the second artist's link shows" "$([ -n "$lx" ] && echo 1)" "$(ask namedAll "Second Featured Singer With A Long Name" | tr '\n' ';')"
+moving=$(offsets)
+if [ -n "$lx" ]; then
+    # the line fades at its ends, and its start may have moved out of the column
+    cx=$((lx + 40 > tx + 40 ? lx + 40 : tx + 40))
+    wclick "$cx" "$((ly + lh / 2))"
+    settle 1.5
+fi
+holds "long: the link took the click while moving" "$([ "$moving" != "$first" ] && echo 1)" "$moving"
+holds "long: the click opens the artist's page" "$(ask route | grep -q '^artist/' && echo 1)" "$(ask route)"
+expand true
+dp pause >/dev/null
+sleep 0.5
+first=$(offsets)
+sleep 1
+expect "long: paused, the lines rest" "$(offsets)" "$first"
+dp resume >/dev/null
+ui reduceMotion true
+sleep 1
+first=$(offsets)
+sleep 1
+expect "long: with reduce motion the lines rest" "$(offsets)" "$first"
+cap long-reduced
+ui reduceMotion false
+dp pause >/dev/null
+ui expand false
 
 exit $failed

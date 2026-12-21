@@ -8,15 +8,19 @@ import qs.DCommon.Widgets
 import qs.Widgets
 
 // An action menu: icons, labels, a checked state, dividers and sliders, opened under a button or at the pointer.
-// model: [{id, text, description, info, icon, iconFilled, active, checked, enabled, divider}]; a divider entry only
+// model: [{id, text, description, info, icon, iconFilled, active, checked, enabled, keepOpen, divider}]; a divider entry only
 // needs `divider: true`. description is a second line, e.g. why a disabled entry is disabled. info shows an info icon
 // at the entry's end with info as its tooltip and the entry's accessible description. A toggle entry shows
 // the state after its action as the icon (filled or outlined) instead of a check mark. active is a toggle that is
-// on: a filled icon in the accent colour. checked marks the current pick of a list of choices.
+// on: a filled icon in the accent colour. checked marks the current pick of a list of choices. keepOpen leaves the menu
+// open after a pick, for its owner to show the change in the model.
 // A slider entry is {id, text, slider: true, value, from, to, stepSize, unit, resetValue}: the value shows beside
 // text, signed when from is below 0, and a reset button shows while it isn't resetValue (optional). It keeps the
 // menu open and takes Left and Right while highlighted; valueMoved reports every change, valueSet the value the
 // user let go at, and the owner passes it back as value. While dragged it follows the pointer and ignores value.
+// A content entry is {id, text, content: Component}: the component shows under text, as wide as the menu. It keeps the
+// menu open and must not take the focus; while highlighted, Left and Right call its step(delta), 1 for the next choice in
+// the reading direction.
 Item {
     id: root
 
@@ -37,6 +41,7 @@ Item {
     signal triggered(string id)
     signal valueMoved(string id, real value)
     signal valueSet(string id, real value)
+    signal _contentStepped(int index, int delta)
 
     // one slot per entry, grown and shrunk at the end: a row keeps its index and stays alive while entries are
     // appended or changed, so a slider being dragged survives them; entries inserted before it still rebuild it
@@ -106,9 +111,10 @@ Item {
 
     function trigger(index) {
         const entry = model[index];
-        if (!entry || entry.divider || entry.slider || entry.enabled === false)
+        if (!entry || entry.divider || entry.slider || entry.content || entry.enabled === false)
             return;
-        close();
+        if (entry.keepOpen !== true)
+            close();
         triggered(entry.id);
     }
 
@@ -139,6 +145,10 @@ Item {
 
     function sliderWidth(entry) {
         return labelMetrics.advanceWidth(entry.text ?? "") + descriptionMetrics.advanceWidth(widestValue(entry).replace(/\d/g, "8")) + Style.buttonHeightXS + Style.spacingXS + Style.spacingM * 3;
+    }
+
+    function entryWidth(entry) {
+        return Math.max(labelMetrics.advanceWidth(entry.text ?? ""), descriptionMetrics.advanceWidth(entry.description ?? "")) + Style.iconSizeMedium * 2 + Style.spacingM * 4 + (entry.info ? Style.buttonHeightXS + Style.spacingXS : 0);
     }
 
     function step(delta) {
@@ -224,7 +234,7 @@ Item {
         sourceComponent: PopupWindow {
             id: popup
 
-            readonly property real menuWidth: Math.min(root.maximumWidth, Math.max(root.minimumWidth, items.widest + root.padding * 2))
+            readonly property real menuWidth: Math.min(root.maximumWidth, width - Style.menuScreenMargin * 2, Math.max(root.minimumWidth, items.widest + root.padding * 2))
             readonly property real menuHeight: Math.min(implicitHeight, items.implicitHeight + root.padding * 2)
             readonly property bool upwards: root.anchorPoint.y + menuHeight > height && root.anchorPoint.y - root.anchorHeight - menuHeight >= 0
 
@@ -266,9 +276,14 @@ Item {
                         break;
                     case Qt.Key_Left:
                     case Qt.Key_Right:
-                        if (root.model[root.highlightIndex]?.slider !== true)
+                        const lit = root.model[root.highlightIndex];
+                        const forward = (event.key === Qt.Key_Right) !== I18n.isRtl ? 1 : -1;
+                        if (lit?.slider)
+                            root.stepSlider(root.highlightIndex, forward);
+                        else if (lit?.content)
+                            root._contentStepped(root.highlightIndex, forward);
+                        else
                             return;
-                        root.stepSlider(root.highlightIndex, (event.key === Qt.Key_Right) !== I18n.isRtl ? 1 : -1);
                         break;
                     case Qt.Key_Home:
                         root.highlightIndex = root.actionIndexes[0] ?? -1;
@@ -290,7 +305,8 @@ Item {
 
             Item {
                 id: surface
-                x: Math.max(0, Math.min(popup.width - width, I18n.isRtl ? root.anchorPoint.x - width : root.anchorPoint.x))
+                objectName: "menuCard"
+                x: Math.max(Style.menuScreenMargin, Math.min(popup.width - width - Style.menuScreenMargin, I18n.isRtl ? root.anchorPoint.x - width : root.anchorPoint.x))
                 y: Math.max(0, popup.upwards ? root.anchorPoint.y - root.anchorHeight - height : Math.min(popup.height - height, root.anchorPoint.y))
                 width: popup.menuWidth
                 height: popup.menuHeight
@@ -356,7 +372,7 @@ Item {
                                 id: items
 
                                 // the longest label decides the menu's width
-                                readonly property real widest: root.model.reduce((max, entry) => entry.divider ? max : Math.max(max, entry.slider ? root.sliderWidth(entry) : Math.max(labelMetrics.advanceWidth(entry.text ?? ""), descriptionMetrics.advanceWidth(entry.description ?? "")) + Style.iconSizeMedium * 2 + Style.spacingM * 4 + (entry.info ? Style.buttonHeightXS + Style.spacingXS : 0)), 0)
+                                readonly property real widest: root.model.reduce((max, entry) => entry.divider ? max : Math.max(max, entry.slider ? root.sliderWidth(entry) : root.entryWidth(entry)), 0)
 
                                 width: parent.width
 
@@ -370,7 +386,7 @@ Item {
                                         readonly property var entry: root.model[index] ?? ({})
 
                                         width: items.width
-                                        height: entry.divider ? Style.spacingS * 2 + Style.dividerWidth : entry.slider ? sliderLoader.implicitHeight : (entry.description ?? "") !== "" ? Math.max(Style.menuItemHeight, content.implicitHeight + Style.spacingS * 2) : Style.menuItemHeight
+                                        height: entry.divider ? Style.spacingS * 2 + Style.dividerWidth : entry.slider ? sliderLoader.implicitHeight : entry.content ? contentLoader.implicitHeight : (entry.description ?? "") !== "" ? Math.max(Style.menuItemHeight, content.implicitHeight + Style.spacingS * 2) : Style.menuItemHeight
 
                                         Rectangle {
                                             visible: row.entry.divider === true
@@ -517,9 +533,69 @@ Item {
                                             }
                                         }
 
+                                        Loader {
+                                            id: contentLoader
+                                            active: !!row.entry.content
+                                            width: parent.width
+
+                                            sourceComponent: Item {
+                                                implicitHeight: contentColumn.implicitHeight + Style.spacingS * 2
+
+                                                Rectangle {
+                                                    anchors.fill: parent
+                                                    radius: root.itemRadius
+                                                    color: root.highlightIndex === row.index ? Style.withAlpha(Style.onSurface, Style.stateLayerHover) : "transparent"
+                                                }
+
+                                                HoverHandler {
+                                                    // a move, not only entering: the arrows may have left the entry under the pointer
+                                                    readonly property point at: point.scenePosition
+                                                    onAtChanged: {
+                                                        if (hovered)
+                                                            root.highlightIndex = row.index;
+                                                    }
+                                                }
+
+                                                Column {
+                                                    id: contentColumn
+                                                    anchors.left: parent.left
+                                                    anchors.right: parent.right
+                                                    anchors.leftMargin: Style.spacingM
+                                                    anchors.rightMargin: Style.spacingM
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    spacing: Style.spacingS
+
+                                                    StyledText {
+                                                        width: parent.width
+                                                        text: row.entry.text ?? ""
+                                                        font.pixelSize: Style.fontSizeMedium
+                                                        color: Style.onSurface
+                                                        elide: Text.ElideRight
+                                                        wrapMode: Text.NoWrap
+                                                        horizontalAlignment: Text.AlignLeft
+                                                    }
+
+                                                    Loader {
+                                                        id: contentItem
+                                                        readonly property var control: item
+                                                        width: parent.width
+                                                        sourceComponent: row.entry.content ?? null
+
+                                                        Connections {
+                                                            target: root
+                                                            function on_ContentStepped(index, delta) {
+                                                                if (index === row.index)
+                                                                    contentItem.control?.step(delta);
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
                                         StyledButton {
                                             id: action
-                                            visible: row.entry.divider !== true && row.entry.slider !== true
+                                            visible: row.entry.divider !== true && row.entry.slider !== true && !row.entry.content
                                             anchors.fill: parent
                                             enabled: row.entry.enabled !== false
                                             focusPolicy: Qt.NoFocus

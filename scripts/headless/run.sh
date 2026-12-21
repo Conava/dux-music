@@ -174,7 +174,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 return true;
             case "pane":
                 if (Router.nowPlayingOpen)
-                    Router.viewPane = arg;
+                    Router.viewPanes = arg ? [arg] : [];
                 else
                     Router.panel = arg;
                 return true;
@@ -518,6 +518,32 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function nowPlaying(): bool {
             return Router.nowPlayingOpen;
         }
+        // the pane the full view shows, the last opened of two: "lyrics", "queue" or ""
+        function viewPane(): string {
+            return Router.viewPane;
+        }
+        // every pane the full view shows, the last opened last: "queue lyrics"
+        function viewPanes(): string {
+            return Router.shownViewPanes.join(" ");
+        }
+        // whether an open pane covers the full view's player, so Escape closes it first
+        function viewCovers(): bool {
+            return Router.viewPaneCovers;
+        }
+        // which of the lyrics and queue toggles inside the item with that objectName are on: "Lyrics Queue"
+        function togglesOn(objectName: string): string {
+            const host = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.objectName === objectName);
+            return !host ? "" : ["lyrics", "queue"].map(id => frameProbe.firstIn(host, i => i.visible && i.id_ === id && i.checked === true)).filter(b => b).map(b => b.Accessible.name).join(" ");
+        }
+        // "X Y W H" of the full view's cover in window coordinates, "" while it is hidden or the view is closed
+        function viewArt(): string {
+            const view = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.artItem !== undefined && i.ambientReach !== undefined);
+            const art = view?.artItem;
+            if (!art || !art.visible || art.opacity < 1)
+                return "";
+            const p = art.mapToItem(frameProbe.window().contentItem, 0, 0);
+            return [p.x, p.y, art.width, art.height].map(Math.round).join(" ");
+        }
         function entry(index: int): void {
             Router.openEntry(Router.navEntries[index]);
         }
@@ -529,23 +555,6 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         function searchEverything(): void {
             Router.searchEverything();
-        }
-        // the full view's device button, pressed as a click does; true when the sheet opened knowing its button
-        function pressDevice(): bool {
-            const find = item => {
-                if (!item || !item.visible)
-                    return null;
-                if (String(item).startsWith("DeviceButton") && item.context === "view")
-                    return item;
-                for (const child of item.children) {
-                    const found = find(child);
-                    if (found)
-                        return found;
-                }
-                return null;
-            };
-            find(frameProbe.window().contentItem)?.clicked();
-            return Router.playOnOpen && Router.playOnFrom !== null;
         }
         function focused(): string {
             return String(frameProbe.window()?.activeFocusItem ?? "");
@@ -572,9 +581,6 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         function deletePlaylist(id: string): void {
             Router.deletePlaylist(id);
-        }
-        function playOnOpen(): bool {
-            return Router.playOnOpen;
         }
         // a new custom page as the first navigation entry, open in edit mode with no history
         function editFirstView(): void {
@@ -1535,15 +1541,30 @@ cat >>"$W/tree/shell.qml" <<'Q'
             const p = item ? item.mapToItem(null, item.width / 2, item.height / 2) : null;
             return p ? Math.round(p.x) + " " + Math.round(p.y) : "";
         }
-        // the open menu's entries as JSON [{id, text, enabled, description}], "[]" when none is open
+        // the open menu's entries as JSON [{id, text, enabled, on, description}], on for a checked or active one, "[]" when none is open
         function menuEntries(): string {
             const menu = frameProbe.allMenus().find(m => m.opened);
             return JSON.stringify((menu?.model ?? []).filter(e => !e.divider).map(e => ({
                         id: e.id ?? "",
                         text: e.text ?? "",
                         enabled: e.enabled !== false,
+                        on: e.checked === true || e.active === true,
                         description: e.description ?? ""
                     })));
+        }
+        // "X Y W H" of the open menu's card in window points, "" when none is open
+        function menuBox(): string {
+            const menu = frameProbe.allMenus().find(m => m.opened);
+            const popup = menu?.children.find(c => c.item)?.item;
+            const card = popup ? frameProbe.firstIn(popup.contentItem, i => i.objectName === "menuCard") : null;
+            return card ? [card.x, card.y, card.width, card.height].map(Math.round).join(" ") : "";
+        }
+        // "X Y W H" in window points of the first visible item with that objectName in the open menu, "" when none
+        function menuRect(objectName: string): string {
+            const popup = frameProbe.allMenus().find(m => m.opened)?.children.find(c => c.item)?.item;
+            const hit = popup ? frameProbe.firstIn(popup.contentItem, i => i.visible && i.objectName === objectName) : null;
+            const p = hit?.mapToItem(popup.contentItem, 0, 0);
+            return p ? [p.x, p.y, hit.width, hit.height].map(Math.round).join(" ") : "";
         }
         // menus on screen, closing ones included: a closing menu's window covers the app and takes the next click
         function menusShown(): int {
@@ -1757,21 +1778,13 @@ cat >>"$W/tree/shell.qml" <<'Q'
             hit?.clicked();
             return hit !== undefined;
         }
-        function look(mode: string, style: string): void {
+        function look(mode: string): void {
             SettingsData.themeMode = mode;
-            UiConfig.setNowPlaying({
-                style: style
-            });
         }
         function playerLook(look: string): void {
             UiConfig.setNowPlaying({
                 playerLook: look
             });
-        }
-        function setStyle(key: string, style: string): void {
-            const patch = {};
-            patch[key] = style;
-            UiConfig.setNowPlaying(patch);
         }
         function barTitle(width: string, adaptive: bool): void {
             const surface = JSON.parse(JSON.stringify(UiConfig.surface("bar")));
@@ -1780,16 +1793,20 @@ cat >>"$W/tree/shell.qml" <<'Q'
             title.options.adaptive = adaptive;
             UiConfig.setSurface("bar", surface);
         }
-        function coverShape(id: string, shape: string): void {
-            const surface = JSON.parse(JSON.stringify(UiConfig.surface(id)));
-            (surface.zones.cover ?? surface.zones.left).find(i => i.type === "cover").options.shape = shape;
-            UiConfig.setSurface(id, surface);
-        }
         function artColorMode(mode: string): void {
             SettingsData.artColorMode = mode;
         }
         function element(type: string, context: string): void {
             Router.runElement(type, context);
+        }
+        // the current track without its album, as online tracks can come; the scanner gives every local one the folder's name
+        function dropAlbum(): void {
+            PlayerService._statusTrack = Object.assign({}, PlayerService.current, {
+                // unknown to the catalog, which would answer with its own copy
+                id: "no-album",
+                album: "",
+                albumId: ""
+            });
         }
         function reduceMotion(on: bool): void {
             SettingsData.reduceMotion = on;
@@ -1838,6 +1855,10 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         function nowPlayingPatch(json: string): void {
             UiConfig.setNowPlaying(JSON.parse(json));
+        }
+        // the effective Now playing settings as JSON: {playerLook, layout, sidePanes, ambient, controls}
+        function nowPlayingState(): string {
+            return JSON.stringify(UiConfig.nowPlaying);
         }
         function pageEndInset(px: real): void {
             Router.pageEndInset = px;
@@ -1951,6 +1972,28 @@ cat >>"$W/tree/shell.qml" <<'Q'
             const l = label.mapToItem(root, inkLeft + label.contentWidth / 2, 0);
             const b = button.mapToItem(root, button.width / 2, 0);
             return l.x.toFixed(2) + " " + b.x.toFixed(2);
+        }
+        // one line "NAME X Y W H" per visible clickable control inside the first visible item with that objectName, in
+        // window coordinates; NAME is its accessible name or tooltip with spaces taken out, "-" when it has neither
+        function controlsIn(objectName: string): string {
+            const root = frameProbe.window().contentItem;
+            const host = frameProbe.firstIn(root, i => i.visible && i.objectName === objectName);
+            const out = [];
+            const walk = item => {
+                if (!item || !item.visible)
+                    return;
+                if (item.width > 0 && typeof item.clicked === "function") {
+                    const p = item.mapToItem(root, 0, 0);
+                    const name = String(item.Accessible.name || item.tooltipText || "-").replace(/\s+/g, "");
+                    out.push([name].concat([p.x, p.y, item.width, item.height].map(Math.round)).join(" "));
+                    return;
+                }
+                for (const child of item.children)
+                    walk(child);
+            };
+            if (host)
+                walk(host);
+            return out.join("\n");
         }
         // how many visible items of the main window have that objectName
         function countObjects(objectName: string): int {

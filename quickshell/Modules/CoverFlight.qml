@@ -4,7 +4,7 @@ import qs.Services
 import qs.Widgets
 
 // The cover in transit between the player's cover and the full view's, standing in for both while the surface
-// moves. progress 0 is on `from`, 1 on `to`; its shape turns from a circle into the target's.
+// moves. progress 0 is on `from`, 1 on `to`; its shape turns from a circle into the target's rounded square.
 Item {
     id: root
 
@@ -43,9 +43,7 @@ Item {
         y: root.start.y + (root.end.y - root.start.y) * root.k
         width: root.start.width + (root.end.width - root.start.width) * root.k
         height: width
-        shape: root.to?.shape ?? "rounded"
         morph: root.k * (root.to?.morph ?? 1)
-        spin: root.to?.spin ?? 0
         radius: root.end.width > 0 ? (root.to?.radius ?? 0) / root.end.width * width : 0
         // a view with no cover to land on lets it go with the pill
         opacity: root.to === null || (root.to.visible && root.to.width > 0) ? 1 : 0

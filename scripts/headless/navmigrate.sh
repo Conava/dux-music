@@ -5,6 +5,7 @@
 # Fails when Library doesn't take the four pages' place (or takes it although one was turned off), History doesn't
 # close Home, the style, the rail's state, the bar's position, the album page or the title bars come out wrong, a key of
 # the old files is lost, a second start changes anything or a picked bar position or labels setting doesn't stay.
+# The full view's Material style and blurred background become Ambient mode, and the migrated view opens.
 # Then the older version's style in an upgraded file, its Library tab without a settings file, and the order in which
 # the two files are written.
 failed=0
@@ -60,9 +61,10 @@ json.dump({
     "navStyle": style, "windowTitleBars": bars == "true", "albumLayout": "sideBySide" if style == "railLabels" else "stacked",
     "pageHeader": "plain", "letterIndex": False, "someFutureKey": {"a": [1, 2]}, "headerSearch": "off",
     "layout": {"version": 2, "futurePart": {"b": 1}, "navigation": [entry(t) for t in pages] + off,
-               "nowPlaying": {"style": "m3e", "openPane": "queue"},
+               "nowPlaying": {"style": "m3e", "background": "blur", "openPane": "queue"},
                "lists": {"defaults": {"album": {"lines": ["year"]}}, "overrides": {"albums": {"layout": "list"}}},
-               "surfaces": {"home": {"zones": {"shelves": shelves}}, "side": {"zones": {"buttons": []}, "panesFollowBar": False}}}}, open(ui, "w"))
+               "surfaces": {"home": {"zones": {"shelves": shelves}}, "side": {"zones": {"buttons": []}, "panesFollowBar": False},
+                            "fullM3e": {"zones": {"cover": [], "title": []}, "centerTitle": True}}}}, open(ui, "w"))
 json.dump({"lastPane": "lyrics", "sideTab": "queue", "dock": "bar", "statsDays": 30, "autoRailLabels": style == "bar", "libraryTab": "albums", "emptyShelves": {}}, open(state, "w"))
 P
     cp "$UI" "$W/out/old-ui.json"
@@ -76,8 +78,9 @@ a, b = (json.load(open(f)) for f in sys.argv[1:])
 gone = sorted(set(a) - set(b))
 top = all(a[k] == b.get(k) for k in a if k not in ("navStyle", "layout"))
 inner = all(a["layout"][k] == b["layout"].get(k) for k in ("version", "futurePart"))
-# the player looks' own upgrade adds one key
-inner = inner and b["layout"]["nowPlaying"] == dict(a["layout"]["nowPlaying"], playerLook="card")
+# the player looks' upgrade adds the look, turns the blurred background into Ambient mode and drops the full view's style
+old = {k: v for k, v in a["layout"]["nowPlaying"].items() if k not in ("style", "background")}
+inner = inner and b["layout"]["nowPlaying"] == dict(old, playerLook="card", ambient=True) and b["layout"]["looksFormat"] == 3
 lists = a["layout"]["lists"]["overrides"] == b["layout"]["lists"]["overrides"] and b["layout"]["lists"]["defaults"]["album"]["lines"] == ["year"]
 home = a["layout"]["surfaces"]["home"]["zones"]["shelves"] == b["layout"]["surfaces"]["home"]["zones"]["shelves"][:3]
 print(gone, top, inner, lists, home)
@@ -97,7 +100,8 @@ check_maintained() { # WHEN
     expect "$1: no Library tab is remembered" "$(pref libraryTab)" '""'
     expect "$1: albums are side by side" "$(jq "$UI" 'd["layout"]["lists"]["defaults"]["album"].get("detailLayout")')" sideBySide
     expect "$1: the old file's keys and parts are kept" "$(kept)" "[] True True True True"
-    expect "$1: the side player's surface is gone, the others stay" "$(jq "$UI" '"side" not in d["layout"]["surfaces"] and "home" in d["layout"]["surfaces"]')" True
+    expect "$1: the side player's and the full view's surfaces are gone, the others stay" "$(jq "$UI" '"side" not in d["layout"]["surfaces"] and "fullM3e" not in d["layout"]["surfaces"] and "home" in d["layout"]["surfaces"]')" True
+    expect "$1: the full view's settings" "$(ask nowPlayingState | tr -d '\n')" '{"playerLook":"card","layout":"side","sidePanes":"tabs","ambient":true,"controls":"card"}'
     expect "$1: the rest of the window state is kept" "$(jq "$STATE" '[d["lastPane"], d["sideTab"], d["dock"], d["statsDays"]]')" "['lyrics', 'queue', 'bar', 30]"
 }
 start_on maintained
@@ -105,6 +109,11 @@ marked
 wait_until "the rail's state in the file" 10 file_has "$STATE" 'd["autoRailLabels"]' True
 check_maintained "first start"
 shot rail-expanded
+expand true
+# the generated tracks have no cover, so Ambient mode has nothing to blur; the view opens on the remembered lyrics
+expect "the migrated full view opens on the remembered pane" "$(shows fullControls) $(ask viewPane | tr -d '\n')" "yes lyrics"
+shot full-view-migrated
+expand false
 go collection
 settle 1
 expect "Library opens on Tracks" "$(ask objectProp pageTabs currentIndex)" 0

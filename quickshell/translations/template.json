@@ -350,13 +350,6 @@
     "comment": ""
   },
   {
-    "term": "%1 outputs",
-    "translation": "",
-    "context": "playback device chip, %1 is 2 or more",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "%1 playlists",
     "translation": "",
     "context": "playlist count, plural",
@@ -1204,6 +1197,13 @@
     "comment": ""
   },
   {
+    "term": "Ambient mode",
+    "translation": "",
+    "context": "now playing setting: the blurred cover behind the full view",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Another app is already casting",
     "translation": "",
     "context": "cast error",
@@ -1409,7 +1409,7 @@
   {
     "term": "Back",
     "translation": "",
-    "context": "dialog button that returns to the previous step | page header back button",
+    "context": "dialog button that returns to the previous step | menu entry that returns to the previous menu | page header back button",
     "reference": "",
     "comment": ""
   },
@@ -1477,13 +1477,6 @@
     "comment": ""
   },
   {
-    "term": "Bento",
-    "translation": "",
-    "context": "now playing player style",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Between",
     "translation": "",
     "context": "filter rule condition",
@@ -1512,9 +1505,9 @@
     "comment": ""
   },
   {
-    "term": "Blurred cover",
+    "term": "Blurs the cover behind the full view.",
     "translation": "",
-    "context": "full view background option",
+    "context": "now playing setting description",
     "reference": "",
     "comment": ""
   },
@@ -1533,9 +1526,9 @@
     "comment": ""
   },
   {
-    "term": "Bottom row",
+    "term": "Bottom bar",
     "translation": "",
-    "context": "now playing zone",
+    "context": "full view layout: every control in a bar at the bottom",
     "reference": "",
     "comment": ""
   },
@@ -1557,13 +1550,6 @@
     "term": "Built-in player",
     "translation": "",
     "context": "about page credit: the playback used when mpv is missing",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Button group",
-    "translation": "",
-    "context": "now playing zone",
     "reference": "",
     "comment": ""
   },
@@ -1605,7 +1591,7 @@
   {
     "term": "Card",
     "translation": "",
-    "context": "player look option",
+    "context": "full view controls option: a raised card | player look option",
     "reference": "",
     "comment": ""
   },
@@ -1641,13 +1627,6 @@
     "term": "Casting was stopped on the device",
     "translation": "",
     "context": "cast error",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Center title and artist",
-    "translation": "",
-    "context": "now playing editor setting",
     "reference": "",
     "comment": ""
   },
@@ -1792,23 +1771,9 @@
     "comment": ""
   },
   {
-    "term": "Circle",
-    "translation": "",
-    "context": "artwork shape option",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Classical",
     "translation": "",
     "context": "equalizer preset",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Clear",
-    "translation": "",
-    "context": "button that empties a list",
     "reference": "",
     "comment": ""
   },
@@ -1834,6 +1799,13 @@
     "comment": ""
   },
   {
+    "term": "Clear queue",
+    "translation": "",
+    "context": "queue menu action that empties the queue",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Clear selection",
     "translation": "",
     "context": "selection bar action",
@@ -1851,6 +1823,13 @@
     "term": "Close",
     "translation": "",
     "context": "dialog dismiss button",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Close lyrics and queue",
+    "translation": "",
+    "context": "full view: the bottom sheet's handle",
     "reference": "",
     "comment": ""
   },
@@ -1998,13 +1977,6 @@
     "term": "Control playback from the system tray.",
     "translation": "",
     "context": "general setting description",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Cookie",
-    "translation": "",
-    "context": "artwork shape option",
     "reference": "",
     "comment": ""
   },
@@ -2849,9 +2821,9 @@
     "comment": ""
   },
   {
-    "term": "Customize now playing",
+    "term": "Customize",
     "translation": "",
-    "context": "now playing button opening its settings",
+    "context": "now playing full view menu: its options",
     "reference": "",
     "comment": ""
   },
@@ -2859,13 +2831,6 @@
     "term": "Customize player…",
     "translation": "",
     "context": "now playing player context menu",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Customize this view…",
-    "translation": "",
-    "context": "now playing full view menu",
     "reference": "",
     "comment": ""
   },
@@ -3054,7 +3019,7 @@
   {
     "term": "Display",
     "translation": "",
-    "context": "lyrics settings section label | title style option: the display caps face",
+    "context": "lyrics settings section label",
     "reference": "",
     "comment": ""
   },
@@ -3388,13 +3353,6 @@
     "comment": ""
   },
   {
-    "term": "Expressive",
-    "translation": "",
-    "context": "title style option: the rounded condensed sans in the accent colour",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Failed",
     "translation": "",
     "context": "a file that couldn't be written",
@@ -3405,13 +3363,6 @@
     "term": "Fallback for online streams",
     "translation": "",
     "context": "about page: what yt-dlp is used for",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Far end",
-    "translation": "",
-    "context": "now playing zone",
     "reference": "",
     "comment": ""
   },
@@ -3696,23 +3647,16 @@
     "comment": ""
   },
   {
-    "term": "Full view background",
+    "term": "Full view controls",
     "translation": "",
     "context": "now playing setting",
     "reference": "",
     "comment": ""
   },
   {
-    "term": "Full view · Bento",
+    "term": "Full view layout",
     "translation": "",
-    "context": "now playing surface: the full view in the Bento style",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Full view · Material",
-    "translation": "",
-    "context": "now playing surface: the full view in the Material style",
+    "context": "now playing setting",
     "reference": "",
     "comment": ""
   },
@@ -3832,20 +3776,6 @@
     "term": "Has other hard links",
     "translation": "",
     "context": "why ratings weren't written to a file",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Header",
-    "translation": "",
-    "context": "now playing zone",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Header start",
-    "translation": "",
-    "context": "now playing zone",
     "reference": "",
     "comment": ""
   },
@@ -4126,6 +4056,13 @@
     "term": "Instrumental",
     "translation": "",
     "context": "track has no lyrics because it is instrumental",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Integrated",
+    "translation": "",
+    "context": "full view controls option: a bar flush with the view",
     "reference": "",
     "comment": ""
   },
@@ -4706,14 +4643,14 @@
   {
     "term": "Lyrics",
     "translation": "",
-    "context": "Lyrics | song lyrics: page, toggle, settings tab",
+    "context": "song lyrics: page, toggle, settings tab",
     "reference": "",
     "comment": ""
   },
   {
     "term": "Lyrics and queue",
     "translation": "",
-    "context": "window header button showing the lyrics and queue beside the pages",
+    "context": "now playing setting: how the full view's side panels are opened | window header button showing the lyrics and queue beside the pages",
     "reference": "",
     "comment": ""
   },
@@ -4784,13 +4721,6 @@
     "term": "Match timing to the audio",
     "translation": "",
     "context": "lyrics setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Material",
-    "translation": "",
-    "context": "now playing player style",
     "reference": "",
     "comment": ""
   },
@@ -5670,6 +5600,13 @@
     "comment": ""
   },
   {
+    "term": "One panel",
+    "translation": "",
+    "context": "full view option: lyrics and queue as tabs of one panel",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "One stays shown",
     "translation": "",
     "context": "page options: why the last shown tab can't be hidden",
@@ -5694,13 +5631,6 @@
     "term": "Online services",
     "translation": "",
     "context": "about page section",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Only for the cookie shape",
-    "translation": "",
-    "context": "why the rotate artwork option is unavailable",
     "reference": "",
     "comment": ""
   },
@@ -5985,23 +5915,9 @@
     "comment": ""
   },
   {
-    "term": "Placed by the style. They can be shown or hidden.",
-    "translation": "",
-    "context": "layout editor note on the seekbar row",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Placement",
     "translation": "",
     "context": "element option: where an element goes when its row runs short",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Plain",
-    "translation": "",
-    "context": "full view background option",
     "reference": "",
     "comment": ""
   },
@@ -6030,13 +5946,6 @@
     "term": "Play next",
     "translation": "",
     "context": "track row action",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Play on",
-    "translation": "",
-    "context": "now playing sheet choosing the playback device",
     "reference": "",
     "comment": ""
   },
@@ -6372,7 +6281,7 @@
   {
     "term": "Queue",
     "translation": "",
-    "context": "Queue | playback settings section label | the play queue: panel, toggle",
+    "context": "playback settings section label | the play queue: panel, toggle",
     "reference": "",
     "comment": ""
   },
@@ -6986,7 +6895,7 @@
     "comment": ""
   },
   {
-    "term": "Resets the player and both full views.",
+    "term": "Resets the player and the full view.",
     "translation": "",
     "context": "reset now playing confirmation",
     "reference": "",
@@ -7052,20 +6961,6 @@
     "term": "Rock",
     "translation": "",
     "context": "equalizer preset",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Rotate artwork",
-    "translation": "",
-    "context": "element option: the cookie-shaped artwork turns while playing",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Rounded",
-    "translation": "",
-    "context": "artwork shape option",
     "reference": "",
     "comment": ""
   },
@@ -7567,13 +7462,6 @@
     "comment": ""
   },
   {
-    "term": "Shape",
-    "translation": "",
-    "context": "element option: the artwork's outline",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Shared secret",
     "translation": "",
     "context": "Last.fm sign-in field",
@@ -7752,6 +7640,13 @@
     "term": "Side by side needs a wider window.",
     "translation": "",
     "context": "page options: why the cover still stands above the tracks",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Side panel",
+    "translation": "",
+    "context": "full view layout: lyrics and queue in panels beside the player",
     "reference": "",
     "comment": ""
   },
@@ -8071,13 +7966,6 @@
     "comment": ""
   },
   {
-    "term": "Square",
-    "translation": "",
-    "context": "artwork shape option",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Stacked",
     "translation": "",
     "context": "page options: the cover above the tracks",
@@ -8192,7 +8080,7 @@
   {
     "term": "Style",
     "translation": "",
-    "context": "home edit mode: a shelf's layout and size | navigation settings section | now playing setting",
+    "context": "home edit mode: a shelf's layout and size | navigation settings section",
     "reference": "",
     "comment": ""
   },
@@ -8661,7 +8549,7 @@
   {
     "term": "Title",
     "translation": "",
-    "context": "now playing zone | track list column",
+    "context": "track list column",
     "reference": "",
     "comment": ""
   },
@@ -8669,13 +8557,6 @@
     "term": "Title bars",
     "translation": "",
     "context": "window title bars toggle label",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Title style",
-    "translation": "",
-    "context": "element option: the title's typeface",
     "reference": "",
     "comment": ""
   },
@@ -8704,13 +8585,6 @@
     "term": "Top artists",
     "translation": "",
     "context": "statistics card: the most played artists",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Top row",
-    "translation": "",
-    "context": "now playing zone",
     "reference": "",
     "comment": ""
   },
@@ -8759,7 +8633,7 @@
   {
     "term": "Track details",
     "translation": "",
-    "context": "details dialog title",
+    "context": "details dialog title | now playing full view menu: opens the track's details",
     "reference": "",
     "comment": ""
   },
@@ -8879,6 +8753,13 @@
     "term": "Turning a library off hides its music without removing it.",
     "translation": "",
     "context": "libraries settings page intro",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Two panels",
+    "translation": "",
+    "context": "full view option: lyrics and queue in a panel each",
     "reference": "",
     "comment": ""
   },

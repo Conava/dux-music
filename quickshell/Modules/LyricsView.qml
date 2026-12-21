@@ -12,16 +12,12 @@ import "../Common/LyricsModel.js" as LyricsModel
 FocusScope {
     id: root
 
-    property color cardColor: "transparent"
     property var artScheme: null
-    property real radius: 0
     property bool following: true
     property real now: 0
     property bool animateFollow: false
     property var heightCache: ({})
     property int centreItem: -1
-    // loaded at the start of the top row, beside the source button
-    property Component leading: null
     property real centreTime: -Infinity
     // a text measures 0 until its component is complete, so rows created with the view would stay 0 wide
     property bool canMeasure: false
@@ -235,12 +231,6 @@ FocusScope {
         onRunningChanged: root.now = root.controller.currentTime()
     }
 
-    Rectangle {
-        anchors.fill: parent
-        radius: root.radius
-        color: root.cardColor
-    }
-
     LineMeasure {
         id: leadFontMetrics
         font.pixelSize: root.leadFontSize
@@ -277,26 +267,9 @@ FocusScope {
         }
     }
 
-    // the row of the leading item and the source button; the transcript starts below it only with a leading item
-    Item {
-        id: topRow
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
-        height: root.leading ? Math.max(leadingLoader.height, sourceButton.height) + Theme.spacingS * 2 : 0
-    }
-
-    Loader {
-        id: leadingLoader
-        anchors.left: parent.left
-        anchors.leftMargin: Theme.spacingL
-        anchors.verticalCenter: sourceButton.verticalCenter
-        sourceComponent: root.leading
-    }
-
     StyledText {
         id: heading
-        anchors.top: topRow.bottom
+        anchors.top: parent.top
         anchors.topMargin: Theme.spacingM
         anchors.horizontalCenter: parent.horizontalCenter
         width: parent.width - Theme.spacingM * 2
@@ -314,7 +287,7 @@ FocusScope {
         showScrollBar: false
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.top: heading.visible ? heading.bottom : topRow.bottom
+        anchors.top: heading.visible ? heading.bottom : parent.top
         anchors.bottom: parent.bottom
         anchors.margins: Theme.spacingL
         clip: true

@@ -120,14 +120,14 @@ Item {
 
                 MenuPicture {
                     width: menus.menuWidth
-                    title: UiConfig.zoneText(root.itemType, "menu")
+                    title: UiConfig.zoneText("menu")
                     entries: root.menuEntries("menu")
                     note: entries.length === 0 ? I18n.tr("No actions. Use Edit page to add some.", "an item menu with every action removed") : ""
                 }
 
                 MenuPicture {
                     width: menus.menuWidth
-                    title: UiConfig.zoneText(root.itemType, "context")
+                    title: UiConfig.zoneText("context")
                     entries: root.menuEntries("context")
                     note: {
                         if (root.item?.contextSameAsMenu)

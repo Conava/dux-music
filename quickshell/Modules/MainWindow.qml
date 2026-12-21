@@ -314,7 +314,7 @@ DFloatingWindow {
         }
 
         // a dialog, sheet or volume panel is open in this window: it owns the keys and the mouse buttons
-        readonly property bool dialogOpen: Router.playOnOpen || window.railOpen || Escape.top(Router.escapeLayers, l => (l.handlesKey || (l.owner as VolumePanel) !== null) && l.owner.visible && l.owner.Window.window === focusScope.Window.window) !== null
+        readonly property bool dialogOpen: window.railOpen || Escape.top(Router.escapeLayers, l => (l.handlesKey || (l.owner as VolumePanel) !== null) && l.owner.visible && l.owner.Window.window === focusScope.Window.window) !== null
 
         // Player keys: a Shortcut fires before the focused item, so `enabled` is what leaves a key to a field or to a control reached by Tab
         readonly property Item keyItem: Window.activeFocusItem
@@ -389,7 +389,7 @@ DFloatingWindow {
         readonly property EscapeLayer _viewLayer: EscapeLayer {
             owner: focusScope
             active: Router.nowPlayingOpen && window.appShown
-            onEscaped: Router.nowPlayingOpen = false
+            onEscaped: Router.escapeNowPlaying()
         }
 
         readonly property EscapeLayer _railLayer: EscapeLayer {
@@ -566,6 +566,18 @@ DFloatingWindow {
                         iconColor: filled ? contentColor : Theme.hostTextVariant
                         checkable: true
                         checked: Router.panel !== ""
+                        // the full view has its own and covers the panel; the room stays, so nothing beside it moves
+                        enabled: !Router.nowPlayingOpen
+                        opacity: enabled ? 1 : 0
+                        Behavior on opacity {
+                            enabled: Theme.animationsEnabled
+                            NumberAnimation {
+                                duration: Theme.expressiveDurations.expressiveEffects
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Theme.expressiveCurves.expressiveEffects
+                            }
+                        }
+                        Accessible.ignored: !enabled
                         tooltipText: I18n.tr("Lyrics and queue", "window header button showing the lyrics and queue beside the pages")
                         Accessible.role: Accessible.Button
                         Accessible.name: tooltipText
@@ -1374,6 +1386,8 @@ DFloatingWindow {
                     visible: body.fullWanted || body.fullReveal > 0
                     sourceComponent: NowPlayingView {
                         artHeld: flight.active
+                        // the header is transparent and drawn over the view, so the backdrop can run up under it
+                        ambientReach: window.headerOff ? 0 : window.topHeight
                     }
                     // only here is the view in the scene, so Tab starts in it and not at the window's controls
                     onLoaded: {
@@ -1387,6 +1401,18 @@ DFloatingWindow {
                         xScale: 1 - (1 - PlayerMetrics.pageEnterScale) * Math.pow(1 - viewLoader.entry, 2)
                         yScale: xScale
                     }
+                }
+
+                // here and not in the view, so they fall back once it or its layout is gone
+                Binding {
+                    target: Router
+                    property: "viewPaneSingle"
+                    value: (viewLoader.item as NowPlayingView)?.singlePane ?? true
+                }
+                Binding {
+                    target: Router
+                    property: "viewPaneCovers"
+                    value: (viewLoader.item as NowPlayingView)?.panesCover ?? false
                 }
 
                 // the cover travelling between the floating player's and the view's while the surface moves
@@ -1508,7 +1534,13 @@ DFloatingWindow {
 
         Snackbar {
             z: Theme.zToast
-            bottomInset: DaemonBridge.connected && !Router.nowPlayingOpen ? window.bottomNavHeight + (bottomBar.reach - window.bottomNavHeight) * bottomBar.barReveal : 0
+            bottomInset: {
+                if (!DaemonBridge.connected)
+                    return 0;
+                if (body.fullWanted)
+                    return (viewLoader.item as NowPlayingView)?.controlsHeight ?? 0;
+                return Router.nowPlayingOpen ? 0 : window.bottomNavHeight + (bottomBar.reach - window.bottomNavHeight) * bottomBar.barReveal;
+            }
         }
 
         TextPromptDialog {

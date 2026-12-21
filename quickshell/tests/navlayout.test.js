@@ -125,7 +125,7 @@ test("the upgrade keeps what it doesn't understand", () => {
     const layout = {
         "version": 2,
         "futureKey": { "deep": [1, { "a": null }] },
-        "nowPlaying": { "style": "m3e", "openPane": "queue" },
+        "nowPlaying": { "ambient": true, "openPane": "queue" },
         "surfaces": {
             "bar": { "zones": { "left": [{ "type": "cover" }] }, "extra": true },
             "home": { "tint": "x", "zones": { "shelves": [{ "id": "w", "type": "weather", "city": "Bonn" }, 7], "footer": [{ "type": "clock" }] } }
@@ -156,7 +156,7 @@ test("the upgrade runs once", () => {
     assert.strictEqual(up(again, { "albumLayout": "sideBySide" }), again);
     same(shownOf(again), ["home", "collection", "tracks", "albums", "artists", "playlists"]);
     // every writer keeps the mark, the one that starts over included
-    for (const layout of [L.setNowPlaying(once, { "style": "m3e" }), L.resetAll(once), L.sanitize(once)])
+    for (const layout of [L.setNowPlaying(once, { "ambient": true }), L.resetAll(once), L.sanitize(once)])
         assert.strictEqual(up(layout), layout);
     // a newer version's mark isn't lowered, except in an export, which is in this version's form
     const newer = Object.assign({}, once, { "navigationFormat": 5 });

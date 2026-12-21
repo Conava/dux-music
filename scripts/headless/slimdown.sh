@@ -1,10 +1,11 @@
 # headless-timeout: 300
 # Files from an older version on a new build. The daemon and the window start on a settings.json with the retired
 # playback keys and a ui-settings.json with the retired UI keys, a saved opacity of 80% and an old Now playing layout
-# that starts on the side panel. Fails when skipSilenceStart/End don't become skipSilence, a retired daemon key stays
-# after the next write, a retired UI key is lost or warns, the saved opacity doesn't turn Opacity on, the old side start
-# or a saved side dock opens anything but the bottom bar, the window opens in the full view, the Undo toast
-# doesn't show in the main window after Settings closed, or the retired Libraries navigation entry between two others
+# that seeds the old style, background and full view surfaces (migrated to Ambient mode). Fails when skipSilenceStart/End
+# don't become skipSilence, a retired daemon key stays after the next write, a retired UI key is lost or warns, the
+# saved opacity doesn't turn Opacity on, the old side start or a saved side dock opens anything but the bottom bar,
+# the blurred background doesn't become Ambient mode, the window opens in the full view, the Undo toast doesn't
+# show in the main window after Settings closed, or the retired Libraries navigation entry between two others
 # shows or stays in the file after the next layout write.
 failed=0
 fact() { echo "$*" >>"$W/out/facts.txt"; }
@@ -112,7 +113,8 @@ J
   "trackTileOpensAlbum": true,
   "letterIndex": false,
   "lyricsDisplay": {"textSize": "l", "alignment": "start", "backgroundVocals": false, "blurLines": true},
-  "layout": {"version": 2, "nowPlaying": {"start": "side", "openPane": "queue", "paneTabs": false, "queueHeader": false},
+  "layout": {"version": 2, "nowPlaying": {"start": "side", "openPane": "queue", "paneTabs": false, "queueHeader": false, "style": "bento", "background": "blur"},
+             "surfaces": {"fullBento": {"zones": {"cover": []}}},
              "navigation": [{"key": "page:home", "kind": "page", "target": "home", "label": ""},
                             {"key": "page:libraries", "kind": "page", "target": "libraries", "label": ""},
                             {"key": "page:albums", "kind": "page", "target": "albums", "label": ""}]}
@@ -159,7 +161,8 @@ shot start-side
 # the player was at the side and never got a look: with the side player gone and the bar untouched it gets Floating,
 # written once with a mark
 wait_until "the Floating look to be saved" 10 file_has "$UI" 'd["layout"]["nowPlaying"].get("playerLook")' floating
-expect "the look migration leaves its mark" "$(jq "$UI" 'd["layout"].get("looksFormat")')" 2
+expect "the look migration leaves its mark" "$(jq "$UI" 'd["layout"].get("looksFormat")')" 3
+expect "the blurred background becomes Ambient mode, the style and the full view's surface go" "$(jq "$UI" '[d["layout"]["nowPlaying"].get(k) for k in ("ambient", "style", "background")] + ["fullBento" in d["layout"].get("surfaces", {})]')" "[True, None, None, False]"
 # --- the retired Libraries page between two navigation entries
 nav_in_file() { jq "$UI" '[e["target"] for e in d["layout"]["navigation"]]'; }
 expect "the old file holds the Libraries entry before any write" "$(nav_in_file)" "['home', 'libraries', 'albums']"
@@ -175,8 +178,9 @@ expect "the full view keeps the top bar" "$([ -n "$(ask rect headerSearchField)"
 expect "the full view has no handle with title bars on" "$(ask rect windowHandle)" ""
 ui act pane queue
 settle 1.5
-expect "the queue header shows" "$([ -n "$(ask rect queueClear)" ] && echo header)" header
-expect "the pane tabs show" "$([ -n "$(ask rect paneTabs)" ] && echo tabs)" tabs
+expect "the queue header shows" "$([ -n "$(ask rect queueMore)" ] && echo header)" header
+expect "the area shows the queue" "$([ -n "$(ask rect fullArea)" ] && echo area)" area
+expect "the full view has Ambient mode on" "$(ask nowPlayingState | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["ambient"])')" True
 shot full-queue
 count=$(rpc queue.list '{}' | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)["result"]["items"]))')
 ui removeFromQueue 2

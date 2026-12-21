@@ -18,47 +18,22 @@ Loader {
     // "bar" | "view": where lyrics and the queue open (Router.runElement)
     property string context: "bar"
     property string size: "s"
-    // "plain" | "transport" (Bento's tonal buttons) | "m3e" (Material's standard buttons) | "row" (Bento's device
-    // row: volume as a ring, the device as a chip) | "group" (one connected button group, Bento's option row)
-    property string look: "plain"
-    // in the group look: where this button sits in its run, "start" | "middle" | "end" | "only" (left to right)
-    property string groupPosition: "only"
-    // in the group look: the width of a wide icon button, which every member takes
-    property real groupWidth: buttonSize
-    // overrides size's button height (Bento's transport fills the deck's height)
-    property real buttonHeight: 0
-    // track info: "bar" | "bento" | "m3e"
+    // track info: "bar" | "header" (the full view's "Playing from" link)
     property string textLook: "bar"
     property bool centered: false
     // a lyric line without a synced line shows the title and artist
     property bool lyricFallback: true
     // a lyric line that keeps its place but shows nothing
     property bool lyricBlank: false
-    // in a column (a title card): dividers run across, spacers go down
-    property bool inColumn: false
-    // the transport fills its row, the play button wider (Bento)
-    property bool fill: false
-    property real weight: 1
-    // shuffle and repeat have a background only while on
-    property bool plainToggles: false
     // the play button's own size when it isn't the buttons', 0 for theirs
     property real playWidth: 0
     property real playHeight: 0
-    // previous / play / next outside a filled row, at their own width
-    readonly property bool ownWidth: ["previous", "playPause", "next"].indexOf(elementId) >= 0 && !fills && !grouped
+    // previous / play / next at their own width
+    readonly property bool ownWidth: ["previous", "playPause", "next"].indexOf(elementId) >= 0
     readonly property TransportButton transport: item as TransportButton
 
     readonly property var track: PlayerService.current
-    readonly property bool transportId: ["shuffle", "previous", "playPause", "next", "repeat"].indexOf(elementId) >= 0
-    readonly property real sizeHeight: size === "m" ? Theme.buttonHeightM : Theme.buttonHeightS
-    readonly property real buttonSize: buttonHeight > 0 ? buttonHeight : sizeHeight
-    // icons grow with a button made taller than its size
-    readonly property real iconScale: buttonSize / sizeHeight
-    readonly property bool grouped: look === "group"
-    readonly property bool groupStart: groupPosition === "start" || groupPosition === "only"
-    readonly property bool groupEnd: groupPosition === "end" || groupPosition === "only"
-    // the volume is a button showing the level (Bento's ring, M3E's fill); scroll changes it, a click opens the slider
-    readonly property Component volumeComponent: UiConfig.m3eStyle || grouped ? volumeLevel : volumeRing
+    readonly property real buttonSize: size === "m" ? Theme.buttonHeightM : Theme.buttonHeightS
     readonly property real spacerSize: {
         switch (options.size ?? "m") {
         case "s":
@@ -75,25 +50,13 @@ Loader {
         return LayoutMirroring.enabled ? total - itemWidth : 0;
     }
 
-    // a group member's corner: the run's outer ends fully round, the rest as the button's own radius
-    function corner(item, outer) {
-        return grouped && outer ? Theme.fullRadius(item.width, item.height) : item.radius;
-    }
-
-    function groupRadius(item, pressed, checked) {
-        return pressed ? Theme.cornerRadiusXS : checked ? Theme.fullRadius(item.width, item.height) : Theme.cornerRadiusS;
-    }
-
     // what the zone lays out by: a row's layout reads these, since the element sits in a wrapper
-    readonly property bool fills: fill && (sourceComponent === button || sourceComponent === playPause)
-    readonly property bool fillsWidth: elementId === "seekbar" || elementId === "lyricLine" || fills || elementId === "spacer" && options.size === "fill"
+    readonly property bool fillsWidth: elementId === "seekbar" || elementId === "lyricLine" || elementId === "spacer" && options.size === "fill"
     // a sliding transport button asks its row for its width, since a Loader overwrites the item's own
-    readonly property real preferredWidth: elementId === "lyricLine" ? PlayerMetrics.barInfoWidths[options.width ?? "m"] : fills ? Theme.minimumTouchTargetSize * weight : ownWidth && transport ? transport.baseWidth : -1
-    readonly property real minimumWidth: elementId === "seekbar" ? PlayerMetrics.barSeekMinWidth : elementId === "lyricLine" ? 0 : fills ? Math.max(Theme.iconSizeMedium + Theme.spacingXS * 2, transport?.contentMinWidth ?? 0) : -1
+    readonly property real preferredWidth: elementId === "lyricLine" ? PlayerMetrics.barInfoWidths[options.width ?? "m"] : ownWidth && transport ? transport.baseWidth : -1
+    readonly property real minimumWidth: elementId === "seekbar" ? PlayerMetrics.barSeekMinWidth : elementId === "lyricLine" ? 0 : -1
     // the zone decides (NowPlayingZone.shows): a cast target only while casting, an album only when there is one
     property bool shown: true
-    // the row's width, for the device chip's share of it
-    property real rowWidth: 0
 
     visible: shown
 
@@ -113,7 +76,7 @@ Loader {
         case "libraryBadge":
             return badge;
         case "playingFrom":
-            return textLook === "bento" ? playingFromChip : playingFromText;
+            return playingFrom;
         case "castTarget":
             return castTarget;
         case "spacer":
@@ -130,9 +93,9 @@ Loader {
         case "seekbar":
             return seekbar;
         case "volume":
-            return volumeComponent;
+            return volume;
         case "device":
-            return look === "row" ? deviceChip : device;
+            return device;
         case "playPause":
             return playPause;
         }
@@ -145,15 +108,10 @@ Loader {
         property real contentWidth: iconSize
         property bool labelled: false
         readonly property real contentMinWidth: labelled ? contentWidth + horizontalInset * 2 : 0
-        readonly property real baseWidth: root.elementId === "playPause" && root.playWidth > 0 ? root.playWidth : Math.max(contentMinWidth, root.grouped ? root.groupWidth : root.look === "transport" && !root.fills ? Math.round(buttonSize * root.weight) : iconSize + horizontalInset * 2)
-        // Bento's buttons outside a filled row: round, play wider
+        readonly property real baseWidth: root.elementId === "playPause" && root.playWidth > 0 ? root.playWidth : Math.max(contentMinWidth, iconSize + horizontalInset * 2)
         width: baseWidth
         // Qt takes a quick second click as a double-click and sends no clicked for it; skipping fast needs both
         onDoubleClicked: click()
-        topLeftRadius: root.corner(transport, root.groupStart)
-        bottomLeftRadius: root.corner(transport, root.groupStart)
-        topRightRadius: root.corner(transport, root.groupEnd)
-        bottomRightRadius: root.corner(transport, root.groupEnd)
     }
 
     // both play button labels stay laid out and trade opacity, so the width never changes
@@ -208,119 +166,50 @@ Loader {
             // the track's heart sits right after the text, wherever that ends
             readonly property bool hasHeart: root.options.favorite === true
             readonly property real heartSpace: hasHeart ? heart.width + Theme.spacingXS : 0
-            // one of the title components below, which share no type
-            readonly property var titleText: titleLoader.item
-            readonly property real textWidth: titleText?.fullTextWidth ?? titleText?.implicitTextWidth ?? 0
+            readonly property real textWidth: titleText.implicitTextWidth
             readonly property real drawnWidth: textWidth + heartSpace
 
-            implicitWidth: titleLoader.implicitWidth + heartSpace
-            implicitHeight: titleLoader.implicitHeight
+            implicitWidth: titleText.implicitWidth + heartSpace
+            implicitHeight: titleText.implicitHeight
 
             FavoriteButton {
                 id: heart
-                x: titleLoader.x + titleLoader.width + Theme.spacingXS
-                anchors.verticalCenter: titleLoader.verticalCenter
+                x: titleText.x + titleText.width + Theme.spacingXS
+                anchors.verticalCenter: titleText.verticalCenter
                 visible: titleBox.hasHeart
                 kind: "track"
                 item: root.track
-                buttonSize: root.textLook === "bar" ? Theme.buttonHeightXS : Theme.buttonHeightS
+                buttonSize: Theme.buttonHeightXS
                 activeColor: ArtColors.accent
                 inactiveColor: ArtColors.textVariant
             }
 
-            Loader {
-                id: titleLoader
+            DScrollingText {
+                id: titleText
                 x: root.centered && titleBox.hasHeart ? Math.round(Math.min((parent.width - width) / 2, parent.width - width - titleBox.heartSpace)) : 0
                 width: titleBox.hasHeart ? Math.min(parent.width - titleBox.heartSpace, titleBox.textWidth) : parent.width
-                sourceComponent: {
-                    switch (root.textLook) {
-                    case "bento":
-                        return bentoTitle;
-                    case "m3e":
-                        return m3eTitle;
-                    }
-                    return barTitle;
+                text: root.track?.title ?? ""
+                font.pixelSize: Theme.fontSizeMedium
+                font.weight: Theme.fontWeightMedium
+                color: ArtColors.text
+                horizontalAlignment: root.centered ? Text.AlignHCenter : Text.AlignLeft
+                active: PlayerService.playing
+                fadeEdges: true
+                loop: true
+                pxPerMs: PlayerMetrics.mediaTextScrollSpeed / 1000
+                stepInterval: PlayerMetrics.mediaTextScrollStep
+                opacity: titleSlide.fade
+                transform: Translate {
+                    x: titleSlide.shift
                 }
-            }
 
-            Component {
-                id: barTitle
-                DScrollingText {
-                    id: barText
-                    text: root.track?.title ?? ""
-                    font.pixelSize: Theme.fontSizeMedium
-                    font.weight: Theme.fontWeightMedium
-                    color: ArtColors.text
-                    horizontalAlignment: root.centered ? Text.AlignHCenter : Text.AlignLeft
-                    active: PlayerService.playing
-                    fadeEdges: true
-                    loop: true
-                    pxPerMs: PlayerMetrics.mediaTextScrollSpeed / 1000
-                    stepInterval: PlayerMetrics.mediaTextScrollStep
-                    opacity: barSlide.fade
-                    transform: Translate {
-                        x: barSlide.shift
-                    }
-
-                    TextSlide {
-                        id: barSlide
-                        owner: barText
-                        text: barText.text
-                        font: barText.font
-                        color: barText.color
-                        horizontalAlignment: barText.horizontalAlignment
-                    }
-                }
-            }
-
-            Component {
-                id: bentoTitle
-                MediaTitle {
-                    expressive: root.options.face !== "display"
-                    text: root.track?.title ?? ""
-                    horizontalAlignment: root.centered ? Text.AlignHCenter : Text.AlignLeft
-                    active: PlayerService.playing && root.visible
-                }
-            }
-
-            Component {
-                id: m3eTitle
-                StyledText {
-                    id: m3eText
-                    // on one line: a wrapped text's own width depends on the room it is given
-                    readonly property real fullTextWidth: oneLine.implicitWidth
-                    text: root.track?.title ?? ""
-                    color: ArtColors.text
-                    font.pixelSize: Theme.fontSizeXXLarge
-                    font.weight: Font.Normal
-                    elide: Text.ElideRight
-                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                    maximumLineCount: 2
-                    horizontalAlignment: root.centered ? Text.AlignHCenter : Text.AlignLeft
-                    opacity: m3eSlide.fade
-                    transform: Translate {
-                        x: m3eSlide.shift
-                    }
-
-                    TextSlide {
-                        id: m3eSlide
-                        owner: m3eText
-                        text: m3eText.text
-                        font: m3eText.font
-                        color: m3eText.color
-                        horizontalAlignment: m3eText.horizontalAlignment
-                    }
-
-                    // not TextMetrics: its width can fall a pixel short of the drawn text, which then wraps
-                    StyledText {
-                        id: oneLine
-                        visible: false
-                        text: m3eText.text
-                        font.pixelSize: m3eText.font.pixelSize
-                        font.weight: m3eText.font.weight
-                        wrapMode: Text.NoWrap
-                        elide: Text.ElideNone
-                    }
+                TextSlide {
+                    id: titleSlide
+                    owner: titleText
+                    text: titleText.text
+                    font: titleText.font
+                    color: titleText.color
+                    horizontalAlignment: titleText.horizontalAlignment
                 }
             }
         }
@@ -332,7 +221,7 @@ Loader {
             track: root.track
             line: root.elementId
             centered: root.centered
-            fontSize: root.textLook === "m3e" && root.elementId === "artists" ? Theme.fontSizeMedium : Theme.fontSizeSmall
+            fontSize: Theme.fontSizeSmall
         }
     }
 
@@ -351,56 +240,17 @@ Loader {
         }
     }
 
-    // Bento's "Playing from" chip, which toggles the queue
+    // the queue's source; in the full view's header a link that opens the queue
     Component {
-        id: playingFromChip
-        Item {
-            implicitWidth: chipRow.implicitWidth
-            implicitHeight: Theme.buttonHeightXS
-
-            Row {
-                id: chipRow
-                x: root.alignedX(Math.min(implicitWidth, parent.width), parent.width)
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Theme.spacingM
-
-                StyledText {
-                    id: sourceLabel
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, chipRow.parent.width / 2)
-                    text: I18n.tr("Playing from", "now playing: label before where the queue came from")
-                    color: ArtColors.textVariant
-                    font.pixelSize: Theme.fontSizeMedium
-                    wrapMode: Text.NoWrap
-                    elide: Text.ElideRight
-                }
-
-                DButton {
-                    maximumWidth: Math.max(0, chipRow.parent.width - sourceLabel.width - chipRow.spacing)
-                    buttonHeight: Theme.buttonHeightXS
-                    horizontalPadding: Theme.spacingL
-                    text: UiConfig.contextLabel(PlayerService.playContext)
-                    backgroundColor: ArtColors.accentSecondaryContainer
-                    textColor: ArtColors.onAccentSecondaryContainer
-                    tooltipText: I18n.tr("Queue", "the play queue: panel, toggle")
-                    Accessible.name: I18n.tr("Playing from", "now playing: label before where the queue came from") + " " + text
-                    onClicked: Router.runElement("playingFrom", root.context)
-                }
-            }
-        }
-    }
-
-    // Material's overline, which opens the queue like Bento's chip
-    Component {
-        id: playingFromText
+        id: playingFrom
         LinkText {
-            linked: root.textLook === "m3e"
+            linked: root.textLook === "header"
             text: UiConfig.contextLabel(PlayerService.playContext)
             Accessible.name: linked ? I18n.tr("Playing from", "now playing: label before where the queue came from") + " " + text : text
             onActivated: Router.runElement("playingFrom", root.context)
             color: ArtColors.textVariant
-            font.pixelSize: root.textLook === "m3e" ? Theme.fontSizeMedium : Theme.fontSizeSmall
-            font.weight: root.textLook === "m3e" ? Theme.fontWeightMedium : Font.Normal
+            font.pixelSize: root.textLook === "header" ? Theme.fontSizeMedium : Theme.fontSizeSmall
+            font.weight: root.textLook === "header" ? Theme.fontWeightMedium : Font.Normal
             horizontalAlignment: root.centered ? Text.AlignHCenter : Text.AlignLeft
         }
     }
@@ -442,21 +292,20 @@ Loader {
     Component {
         id: spacer
         Item {
-            implicitWidth: root.inColumn ? 0 : root.spacerSize
-            implicitHeight: root.inColumn ? root.spacerSize : 0
+            implicitWidth: root.spacerSize
         }
     }
 
     Component {
         id: divider
         Item {
-            implicitWidth: root.inColumn ? 0 : Theme.dividerWidth + Theme.spacingS * 2
-            implicitHeight: root.inColumn ? Theme.dividerWidth + Theme.spacingS * 2 : Theme.iconSize
+            implicitWidth: Theme.dividerWidth + Theme.spacingS * 2
+            implicitHeight: Theme.iconSize
 
             Rectangle {
                 anchors.centerIn: parent
-                width: root.inColumn ? parent.width : Theme.dividerWidth
-                height: root.inColumn ? Theme.dividerWidth : parent.height
+                width: Theme.dividerWidth
+                height: parent.height
                 color: Theme.outlineMedium
             }
         }
@@ -465,19 +314,14 @@ Loader {
     Component {
         id: favorite
         FavoriteButton {
-            id: favoriteButton
             kind: "track"
             item: root.track
             buttonSize: root.buttonSize
-            width: root.grouped ? root.groupWidth : buttonSize
-            radius: root.grouped ? root.groupRadius(favoriteButton, pressed, favoriteButton.favorite) : Theme.buttonRadius(width, height, buttonSize, pressed, circular)
-            topLeftRadius: root.corner(favoriteButton, root.groupStart)
-            bottomLeftRadius: root.corner(favoriteButton, root.groupStart)
-            topRightRadius: root.corner(favoriteButton, root.groupEnd)
-            bottomRightRadius: root.corner(favoriteButton, root.groupEnd)
-            backgroundColor: !root.grouped ? "transparent" : favoriteButton.favorite ? ArtColors.accent : ArtColors.accentContainer
-            activeColor: root.grouped ? ArtColors.onAccent : ArtColors.accent
-            inactiveColor: root.grouped ? ArtColors.onAccentContainer : ArtColors.textVariant
+            width: buttonSize
+            radius: Theme.buttonRadius(width, height, buttonSize, pressed, circular)
+            backgroundColor: "transparent"
+            activeColor: ArtColors.accent
+            inactiveColor: ArtColors.textVariant
         }
     }
 
@@ -512,85 +356,23 @@ Loader {
     Component {
         id: seekbar
         MediaSeekbar {
-            flat: UiConfig.m3eStyle
-            expressive: !flat
+            flat: true
             thin: root.context !== "view"
         }
     }
 
-    // Bento's volume: a ring showing the level around a button opening the volume panel
+    // the volume: a standard button filling up from the bottom with the level; scroll changes it, a click opens the slider
     Component {
-        id: volumeRing
-        DRingGauge {
-            id: ring
-            width: ringButton.buttonSize + (strokeWidth + trackGap) * 2
-            height: width
-            value: PlayerService.muted ? 0 : PlayerService.volume / Math.max(0.01, PlayerService.volumeMax)
-            startAngle: 135
-            spanAngle: 270
-            strokeWidth: Theme.outlineWidthFocused + Theme.dividerWidth
-            trackGap: Theme.spacingXXS
-            ringColor: ArtColors.accent
-            trackColor: ArtColors.accentTrack
-            animated: ring.visible
-
-            DActionButton {
-                id: ringButton
-                anchors.centerIn: parent
-                buttonSize: Theme.buttonHeightXS
-                radius: Theme.fullRadius(width, height)
-                iconName: PlayerService.muted || PlayerService.volume === 0 ? "volume_off" : PlayerService.volume < 0.5 ? "volume_down" : "volume_up"
-                iconColor: PlayerService.muted ? ArtColors.textVariant : ArtColors.text
-                readonly property string volumeName: I18n.tr("Volume", "audio volume: settings section, slider") + ": " + Math.round(PlayerService.volume * 100) + "%"
-                tooltipText: panel.visible ? "" : volumeName
-                Accessible.name: volumeName
-                onClicked: panel.show()
-
-                MouseArea {
-                    anchors.fill: parent
-                    acceptedButtons: Qt.NoButton
-                    onWheel: wheel => {
-                        if (wheel.angleDelta.y === 0)
-                            return;
-                        wheel.accepted = true;
-                        PlayerService.setVolume(PlayerService.volume + (wheel.angleDelta.y > 0 ? 0.05 : -0.05));
-                    }
-                }
-
-                VolumePanel {
-                    id: panel
-                    anchorItem: ringButton
-                }
-            }
-        }
-    }
-
-    // Material's volume: a standard button filling up from the bottom with the level (tonal in a group)
-    Component {
-        id: volumeLevel
+        id: volume
         StyledButton {
             id: levelButton
             readonly property real level: PlayerService.muted ? 0 : PlayerService.volume / Math.max(0.01, PlayerService.volumeMax)
-            width: root.grouped ? root.groupWidth : root.buttonSize
+            width: root.buttonSize
             height: root.buttonSize
-            radius: root.grouped ? root.groupRadius(levelButton, pressed, false) : Theme.fullRadius(width, height)
-            topLeftRadius: root.corner(levelButton, root.groupStart)
-            bottomLeftRadius: root.corner(levelButton, root.groupStart)
-            topRightRadius: root.corner(levelButton, root.groupEnd)
-            bottomRightRadius: root.corner(levelButton, root.groupEnd)
+            radius: Theme.fullRadius(width, height)
             color: "transparent"
             Accessible.name: I18n.tr("Volume", "audio volume: settings section, slider") + ": " + Math.round(PlayerService.volume * 100) + "%"
             onClicked: levelPanel.show()
-
-            Rectangle {
-                anchors.fill: parent
-                radius: parent.radius
-                topLeftRadius: parent.topLeftRadius
-                bottomLeftRadius: parent.bottomLeftRadius
-                topRightRadius: parent.topRightRadius
-                bottomRightRadius: parent.bottomRightRadius
-                color: root.grouped ? ArtColors.accentSecondaryContainer : "transparent"
-            }
 
             // the level: the same circle, cut off at its height
             Item {
@@ -611,10 +393,6 @@ Loader {
                     width: levelButton.width
                     height: levelButton.height
                     radius: levelButton.radius
-                    topLeftRadius: levelButton.topLeftRadius
-                    bottomLeftRadius: levelButton.bottomLeftRadius
-                    topRightRadius: levelButton.topRightRadius
-                    bottomRightRadius: levelButton.bottomRightRadius
                     color: ArtColors.accentContainer
                 }
             }
@@ -628,7 +406,7 @@ Loader {
                 anchors.centerIn: parent
                 name: PlayerService.muted || PlayerService.volume === 0 ? "volume_off" : PlayerService.volume < 0.5 ? "volume_down" : "volume_up"
                 size: Theme.iconSize
-                color: levelButton.level > 0.5 ? ArtColors.onAccentContainer : root.grouped ? ArtColors.onAccentSecondaryContainer : ArtColors.textVariant
+                color: levelButton.level > 0.5 ? ArtColors.onAccentContainer : ArtColors.textVariant
             }
 
             MouseArea {
@@ -649,41 +427,16 @@ Loader {
         }
     }
 
-    // Bento's output chip: the device's icon and name
-    Component {
-        id: deviceChip
-        DButton {
-            readonly property string deviceName: PlayerService.multiOutput ? I18n.tr("%1 outputs", "playback device chip, %1 is 2 or more").arg(PlayerService.selectedOutputs.length) : PlayerService.castDeviceName || (PlayerService.currentOutput?.name ?? "")
-            maximumWidth: Math.round(root.rowWidth * PlayerMetrics.mediaDeviceNameWidthRatio)
-            text: deviceName
-            iconName: PlayerService.multiOutput ? "speaker_group" : UiConfig.deviceIcon(PlayerService.currentOutput?.kind ?? "default")
-            tooltipText: I18n.tr("Playback device", "playback device: settings tab, button, dialog") + ": " + deviceName
-            Accessible.name: tooltipText
-            buttonHeight: Theme.buttonHeightXS
-            backgroundColor: ArtColors.accentSecondaryContainer
-            textColor: ArtColors.onAccentSecondaryContainer
-            horizontalPadding: Theme.spacingM
-            onClicked: Router.devicePickerOpen = true
-        }
-    }
-
     Component {
         id: device
         DeviceButton {
-            id: deviceButton
             context: root.context
             size: root.size
             buttonSize: root.buttonSize
-            widthMode: root.grouped ? "wide" : "default"
-            width: root.grouped ? root.groupWidth : iconSize + horizontalInset * 2
-            variant: root.grouped ? "tonal" : "standard"
-            radius: root.grouped ? root.groupRadius(deviceButton, pressed, checked) : pressed ? Theme.buttonRadius(width, height, buttonSize, true, false) : round !== checked ? roundRadius : squareRadius
-            topLeftRadius: root.corner(deviceButton, root.groupStart)
-            bottomLeftRadius: root.corner(deviceButton, root.groupStart)
-            topRightRadius: root.corner(deviceButton, root.groupEnd)
-            bottomRightRadius: root.corner(deviceButton, root.groupEnd)
-            containerColor: root.grouped && checked ? ArtColors.accent : ArtColors.accentContainer
-            contentColor: root.grouped && checked ? ArtColors.onAccent : ArtColors.onAccentContainer
+            width: iconSize + horizontalInset * 2
+            radius: pressed ? Theme.buttonRadius(width, height, buttonSize, true, false) : round !== checked ? roundRadius : squareRadius
+            containerColor: ArtColors.accentContainer
+            contentColor: ArtColors.onAccentContainer
             iconColor: filled ? contentColor : ArtColors.textVariant
         }
     }
@@ -693,7 +446,6 @@ Loader {
         TransportButton {
             id: playButton
             objectName: "playPause"
-            readonly property bool bento: root.look === "transport"
             readonly property bool withLabel: root.options.label === true
             readonly property real labelSize: buttonSize >= Theme.buttonHeightM ? Theme.fontSizeLarge : Theme.fontSizeMedium
             // the wider of the two labels, so the button keeps its width on play and pause
@@ -715,7 +467,7 @@ Loader {
             // a stream still being looked up shows the loading indicator instead of a position that stands still
             iconName: PlayerService.loading || withLabel ? "" : PlayerService.playing ? "pause" : "play_arrow"
             iconFilled: true
-            iconSize: Math.round((root.size === "m" ? Theme.iconSizeLarge : Theme.iconSize) * root.iconScale)
+            iconSize: root.size === "m" ? Theme.iconSizeLarge : Theme.iconSize
             enabled: PlayerService.current !== null
             Accessible.name: PlayerService.loading ? I18n.tr("Loading", "something still waiting for data: the play button, a list") : PlayerService.playing ? I18n.tr("Pause", "transport button") : I18n.tr("Play", "button that starts playback")
             tooltipText: Accessible.name
@@ -796,24 +548,16 @@ Loader {
     Component {
         id: button
         TransportButton {
-            id: elementButton
             readonly property string id_: root.elementId
-            readonly property bool bento: root.look === "transport"
-            readonly property bool toggle: id_ === "shuffle" || id_ === "repeat"
-            readonly property bool skip: id_ === "previous" || id_ === "next"
             size: root.size
-            round: !bento
             buttonSize: root.buttonSize
-            iconSize: Math.round(Theme.iconSize * root.iconScale)
-            widthMode: root.grouped ? "wide" : "default"
-            radius: root.grouped ? root.groupRadius(elementButton, pressed, checked) : bento ? Theme.buttonRadius(width, height, buttonSize, pressed, true) : (pressed ? Theme.buttonRadius(width, height, buttonSize, true, false) : round !== checked ? roundRadius : squareRadius)
-            variant: (bento && !(root.plainToggles && toggle)) || root.grouped ? "tonal" : "standard"
-            // M3 toggles: a Bento mode that is on fills with the accent, off stays tonal; M3E's standard buttons
-            // fill with the container when on. Previous and next take the accent container beside the filled play.
-            containerColor: root.grouped ? (checked ? ArtColors.accent : ArtColors.accentContainer) : !bento || skip ? ArtColors.accentContainer : checked ? ArtColors.accent : ArtColors.accentSecondaryContainer
-            contentColor: root.grouped ? (checked ? ArtColors.onAccent : ArtColors.onAccentContainer) : !bento || skip ? ArtColors.onAccentContainer : checked ? ArtColors.onAccent : ArtColors.onAccentSecondaryContainer
+            iconSize: Theme.iconSize
+            radius: pressed ? Theme.buttonRadius(width, height, buttonSize, true, false) : round !== checked ? roundRadius : squareRadius
+            // M3 toggles: standard buttons that fill with the container when on
+            containerColor: ArtColors.accentContainer
+            contentColor: ArtColors.onAccentContainer
             iconColor: filled ? contentColor : ArtColors.textVariant
-            iconFilled: bento && root.transportId || root.grouped && checked
+            iconFilled: false
             iconName: {
                 switch (id_) {
                 case "repeat":
@@ -830,7 +574,7 @@ Loader {
                     return PlayerService.repeat !== "off";
                 case "lyrics":
                 case "queue":
-                    return root.context === "bar" ? Router.panel === id_ : Router.viewPane === id_;
+                    return root.context === "bar" ? Router.panel === id_ : Router.shownViewPanes.indexOf(id_) >= 0;
                 case "sleep":
                     return PlayerService.sleepMode !== "off";
                 case "speed":

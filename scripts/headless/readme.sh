@@ -111,8 +111,8 @@ wait_until "the library's navigation entry" 10 pinned
 ui closeSettings
 settle 1
 
-# 1. Home, Bento, dark, the floating player, with YouTube Music's shelves
-look dark bento
+# 1. Home, dark, the floating player, with YouTube Music's shelves
+look dark
 ui navStyle railLabels
 ui playerLook floating
 ui surface home '{"zones":{"shelves":[{"id":"continue","type":"continue","hidden":false,"placement":"auto","options":{"layout":"carousel","size":"m"}},{"id":"service-new","type":"serviceShelf","hidden":false,"placement":"auto","options":{"source":"","shelf":"new-from-artists","layout":"carousel","size":"m"}},{"id":"service-mixes","type":"serviceShelf","hidden":false,"placement":"auto","options":{"source":"","shelf":"mixes","layout":"carousel","size":"m"}},{"id":"favorites","type":"favoriteTracks","hidden":false,"placement":"auto","options":{"layout":"list","size":"s"}}]}}'
@@ -154,31 +154,27 @@ cap navigation-settings settings
 ui closeSettings
 go home
 
-# Player look captures, left out of the run until the unified now playing look ships: call it after step 4 to bring back player-styles and home-light
+# 5. The two player looks side by side, then the full view with the queue and Ambient mode
 player_shots() {
-    tmp=$W/out/shots
-    look dark bento
-    cap bar-bento main "$tmp"
-    ui playerLook card
-    look dark m3e
-    cap bar-material main "$tmp"
-    sidebyside "$final/player-styles.png" 'Bento, floating player' "$tmp/bar-bento.png" 'Material, card player' "$tmp/bar-material.png"
-    ui playerLook floating
-
-    look light m3e
-    ui pref navBarPosition '"bottom"'
-    ui navStyle bar
-    ui surface home '{"zones":{"shelves":[{"id":"added","type":"recentlyAdded","hidden":false,"placement":"auto","options":{"layout":"grid","size":"m"}},{"id":"mostplayed","type":"mostPlayed","hidden":false,"placement":"auto","options":{"layout":"list","size":"s"}}]}}'
+    local tmp=$W/out/shots
+    look dark
     go home
-    cap home-light
-    ui navStyle railLabels
-    ui pref navBarPosition '"top"'
-    look dark bento
-    ui surface home '{"zones":{"shelves":[{"id":"continue","type":"continue","hidden":false,"placement":"auto","options":{"layout":"carousel","size":"m"}},{"id":"added","type":"recentlyAdded","hidden":false,"placement":"auto","options":{"layout":"carousel","size":"m"}},{"id":"favorites","type":"favoriteTracks","hidden":false,"placement":"auto","options":{"layout":"list","size":"s"}}]}}'
-
+    ui playerLook floating
+    cap bar-floating main "$tmp"
+    ui playerLook card
+    cap bar-card main "$tmp"
+    sidebyside "$final/bars.png" 'Floating player' "$tmp/bar-floating.png" 'Card player' "$tmp/bar-card.png"
+    ui playerLook floating
+    ui nowPlayingPatch '{"ambient":true}'
+    expand true
+    ui act pane queue
+    cap now-playing
+    ui act pane ""
+    expand false
+    ui nowPlayingPatch '{"ambient":false}'
 }
 
-# The lyrics capture, left out the same way; call it last
+# 6. The full view with synced lyrics, from an invented track
 lyrics_shot() {
     dir="$music/Sundial Club/Harbor Lights"
     mkdir -p "$dir"
@@ -209,15 +205,17 @@ lyrics_shot() {
     dp play "$dir" >/dev/null
     sleep 2
     dp seek 30 >/dev/null
-    look dark m3e
+    look dark
     go home
     expand true
     element lyrics view
     cap lyrics
     element lyrics view
     expand false
-
 }
+
+player_shots
+lyrics_shot
 
 # the shots replace the old ones; the busy ones drop to 256 colors, which keeps each under 400 KB
 for f in "$final"/*.png; do

@@ -7,60 +7,47 @@ import qs.Services
 import qs.DCommon.Widgets
 import qs.Widgets
 import "../Common/Overflow.js" as Overflow
-import "../DCommon/Common/FocusNavigation.js" as FocusNavigation
 
 // One zone of a now-playing surface: its shown element instances in a row, runs of track info stacked into one
-// block (a column zone is a single block). With `room` set, what doesn't fit moves into a ⋮ menu at the end. With
-// `fill` the transport shares the width (play wider). The group look joins the buttons (and ⋮) into connected runs,
-// broken by spacers and dividers.
+// block. With `room` set, what doesn't fit moves into a ⋮ menu at the end.
 RowLayout {
     id: root
 
+    // the elements to show with their default options, or instances for their own
+    property var types: []
     // [{id, type, hidden, placement, options}]
-    property var instances: []
+    property var instances: types.map(type => ({
+                "id": type.toLowerCase(),
+                "type": type,
+                "hidden": false,
+                "placement": placements[type] ?? "auto",
+                "options": {}
+            }))
+    // placement by type, for types
+    property var placements: ({})
     property string context: "bar"
     property string size: "s"
-    property string look: "plain"
-    // the transport's button height when it isn't the size's (Bento's deck)
-    property real buttonHeight: 0
-    // a filled row never makes a button taller than wide: one share of the width each, play two
-    readonly property real fillShare: {
-        if (!fill)
-            return 0;
-        const shown = instances.filter(i => !i.hidden && shows(i.type, i.options));
-        const shares = shown.reduce((n, i) => n + (i.type === "playPause" ? playRatio : 1), 0);
-        return shares > 0 ? Math.floor((width - spacing * (shown.length - 1)) / shares) : 0;
-    }
-    // per element: the plain look for everything but the transport
-    property bool transportOnly: false
-    property bool fill: false
+    // "bar" | "header" (the full view's header)
     property string textLook: "bar"
     property bool centered: false
-    property bool column: false
     // the track info block opens the full view (bar)
     property bool opensView: false
     // the width this zone may take before elements move into its ⋮ menu; below 0 it never overflows
     property real room: -1
     // kept elements may move into the menu too, after the others, so the zone never outgrows its room
     property bool keepMoves: false
-    // shuffle and repeat have a background only while on
-    property bool plainToggles: false
     // the play button's own size when it isn't the buttons', 0 for theirs
     property real playWidth: 0
     property real playHeight: 0
-    // the play button's width in buttons, for the transport look
-    property real playRatio: PlayerMetrics.mediaPlayWidthRatio
     // which elements leave first for the menu, least important first
     property var dropOrder: Overflow.dropOrder
     // a line of its own (NowPlayingLine): a lyric line fills it, and it takes no height with nothing to show
     property bool line: false
     // a line the surface has no height for
     property bool fits: true
-    readonly property bool lyricsPaneOpen: context === "view" ? Router.viewPane === "lyrics" : Router.panel === "lyrics"
+    readonly property bool lyricsPaneOpen: context === "view" ? Router.shownViewPanes.indexOf("lyrics") >= 0 : Router.panel === "lyrics"
 
     readonly property var textTypes: ["title", "artists", "album", "text", "libraryBadge", "playingFrom", "castTarget"]
-    // what takes a column's whole width; anything else keeps its own size
-    readonly property var columnWide: textTypes.concat(["cover", "lyricLine", "seekbar", "spacer", "divider"])
     readonly property var track: PlayerService.current
     readonly property var shown: instances.filter(i => !i.hidden && (UiConfig.isKnown(i.type) || i.type === "sidePanel"))
     // a string, so a resize that moves nothing doesn't rebuild the row
@@ -92,7 +79,7 @@ RowLayout {
     readonly property var segments: {
         const out = [];
         for (const inst of inRow) {
-            const text = column || textTypes.indexOf(inst.type) >= 0;
+            const text = textTypes.indexOf(inst.type) >= 0;
             const last = out[out.length - 1];
             if (text && last?.stack)
                 last.items.push(inst);
@@ -105,42 +92,25 @@ RowLayout {
         }
         return out;
     }
-    // the group look: each shown segment's place in its run of buttons, by key; "more" is the ⋮ button
-    readonly property var groupPositions: {
-        if (look !== "group")
-            return ({});
-        const out = {};
-        const runs = [[]];
-        const keys = segments.filter(s => s.items.some(i => shows(i.type, i.options))).map(s => s.items[0].type === "spacer" || s.items[0].type === "divider" ? "" : s.key);
-        for (const key of keys.concat(menuTypes.length > 0 ? ["more"] : [])) {
-            if (key === "")
-                runs.push([]);
-            else
-                runs[runs.length - 1].push(key);
-        }
-        for (const run of runs)
-            run.forEach((key, i) => out[key] = run.length === 1 ? "only" : i === 0 ? "start" : i === run.length - 1 ? "end" : "middle");
-        return out;
-    }
     // the bar's track info block: the title's size option, or with adaptive width as much of it as the text needs
     readonly property var titleOptions: instances.find(i => i.type === "title")?.options ?? {}
     readonly property real infoMaxWidth: PlayerMetrics.barInfoWidths[titleOptions.width ?? "m"]
     readonly property real infoTextWidth: Math.max(titleSize.implicitWidth + (titleOptions.favorite ? Theme.buttonHeightXS + Theme.spacingXS : 0), artistSize.implicitWidth)
     readonly property real infoWidth: titleOptions.adaptive === true ? Math.max(PlayerMetrics.barInfoMinWidth, Math.min(infoMaxWidth, infoTextWidth)) : infoMaxWidth
     // how much narrower the bar's track info blocks get before anything moves into the menu
-    readonly property real shrinkable: textLook === "bar" && !column ? stackCount * (infoWidth - PlayerMetrics.barInfoMinWidth) + lyricShrinkable : 0
+    readonly property real shrinkable: textLook === "bar" ? stackCount * (infoWidth - PlayerMetrics.barInfoMinWidth) + lyricShrinkable : 0
     readonly property int stackCount: segments.filter(s => s.stack).length
     // the lyric lines give way too, each from its width option down to nothing
     readonly property real lyricShrinkable: inRow.filter(i => i.type === "lyricLine" && shows(i.type, i.options)).reduce((sum, i) => sum + PlayerMetrics.barInfoWidths[i.options?.width ?? "m"], 0)
     // How far the bar's flexible blocks are cut, from this zone's own width: the lyric lines first, the track info
     // only once they are gone. Their minimums follow these numbers, never a sibling's size, so the layout settles.
-    readonly property real cut: textLook === "bar" && !column ? Math.min(shrinkable, Math.max(0, implicitWidth - width)) : 0
+    readonly property real cut: textLook === "bar" ? Math.min(shrinkable, Math.max(0, implicitWidth - width)) : 0
     readonly property real lyricCut: Math.min(cut, lyricShrinkable)
     readonly property real infoCut: cut - lyricCut
 
     // the least a lyric line of this preferred width may take right now
     function lyricMinimum(preferred) {
-        return lyricShrinkable > 0 && textLook === "bar" && !column ? preferred * (1 - lyricCut / lyricShrinkable) : 0;
+        return lyricShrinkable > 0 && textLook === "bar" ? preferred * (1 - lyricCut / lyricShrinkable) : 0;
     }
 
     // a lyric line with nothing to add keeps its place, so nothing around it moves
@@ -178,13 +148,11 @@ RowLayout {
         const button = buttonSize === "m" ? Theme.buttonHeightM : Theme.buttonHeightS;
         switch (inst.type) {
         case "volume":
-            return UiConfig.m3eStyle ? button : Theme.buttonHeightXS + (Theme.outlineWidthFocused + Theme.dividerWidth + Theme.spacingXXS) * 2;
+            return button;
         case "rating":
             return Theme.buttonHeightXXS * 5;
         case "cover":
             return PlayerMetrics.barArtSize;
-        case "device":
-            return look === "row" ? Math.round(room * PlayerMetrics.mediaDeviceNameWidthRatio) : button;
         case "seekbar":
             return PlayerMetrics.barSeekMinWidth;
         case "title":
@@ -201,14 +169,10 @@ RowLayout {
         }
         if (textTypes.indexOf(inst.type) >= 0)
             return 0;
-        if (fill)
-            return Theme.iconSizeMedium + Theme.spacingXS * 2;
-        if (look === "group")
-            return groupProbe.width;
         if (inst.type === "playPause" && playWidth > 0)
             return playWidth;
         if (inst.type === "playPause")
-            return look === "transport" ? Math.round(button * playRatio) : (buttonSize === "m" ? playProbeM : playProbeS).width;
+            return (buttonSize === "m" ? playProbeM : playProbeS).width;
         return button;
     }
 
@@ -243,7 +207,7 @@ RowLayout {
             break;
         case "lyrics":
         case "queue":
-            entry.active = context === "bar" ? Router.panel === type : Router.viewPane === type;
+            entry.active = context === "bar" ? Router.panel === type : Router.shownViewPanes.indexOf(type) >= 0;
             break;
         case "sleep":
             entry.active = PlayerService.sleepMode !== "off";
@@ -273,46 +237,39 @@ RowLayout {
         return entry;
     }
 
+    // The rating menu opens once the ⋮ menu's popup is gone: the popup outlives `opened` while it fades, and a second
+    // popup made meanwhile is refused by the compositor, so the rating menu would be open but never shown.
+    property bool ratingPending: false
+    readonly property bool menuGone: !moreMenu.opened && moreMenu.t === 0
+    onMenuGoneChanged: Qt.callLater(openRating)
+
+    function openRating() {
+        if (!ratingPending || !menuGone)
+            return;
+        ratingPending = false;
+        ratingMenu.openLike(moreMenu);
+    }
+
     // has something to show; read this rather than visible, which also follows the parents
     readonly property bool populated: fits && hasContent
     readonly property bool hasContent: menuTypes.length > 0 || (line ? inRow.some(i => shows(i.type, i.options)) : segments.length > 0)
 
-    spacing: look === "group" ? Theme.groupedListGap : Theme.spacingS
+    spacing: Theme.spacingS
     visible: populated
     LayoutMirroring.enabled: false
     LayoutMirroring.childrenInherit: true
-
-    // Left and Right move along a button group; Tab leaves it
-    Keys.enabled: look === "group"
-    Keys.onPressed: event => {
-        const buttons = Array.from(children).filter(c => c.visible && (c === moreButton || c.element && c.element.elementId !== "lyricLine")).sort((a, b) => a.x - b.x);
-        event.accepted = FocusNavigation.handleHorizontalKey(event, buttons.map(c => c === moreButton ? c : c.element.item), false);
-    }
-
-    // a wide icon button, the width every group member takes
-    DIconButton {
-        id: groupProbe
-        visible: false
-        size: root.size
-        buttonSize: root.buttonHeight > 0 ? root.buttonHeight : (root.size === "m" ? Theme.buttonHeightM : Theme.buttonHeightS)
-        widthMode: "wide"
-    }
 
     // the ⋮ at each size, so measuring a size doesn't read the button at the current one
     DIconButton {
         id: moreProbeM
         visible: false
         size: "m"
-        buttonSize: root.buttonHeight > 0 ? root.buttonHeight : Theme.buttonHeightM
-        widthMode: root.look === "group" ? "wide" : "default"
     }
 
     DIconButton {
         id: moreProbeS
         visible: false
         size: "s"
-        buttonSize: root.buttonHeight > 0 ? root.buttonHeight : Theme.buttonHeightS
-        widthMode: root.look === "group" ? "wide" : "default"
     }
 
     // the wide play button at each size, which the transport's other buttons are narrower than
@@ -334,21 +291,14 @@ RowLayout {
     component Element: NowPlayingElement {
         context: root.context
         size: root.size
-        buttonHeight: root.fillShare > 0 ? Math.min(root.buttonHeight > 0 ? root.buttonHeight : root.size === "m" ? Theme.buttonHeightM : Theme.buttonHeightS, root.fillShare) : root.buttonHeight
-        groupWidth: groupProbe.width
-        look: root.transportOnly && !transportId ? "plain" : root.look
         textLook: root.textLook
         centered: root.centered
-        fill: root.fill
-        // the line over or under the seekbar, and a title block, sit by a title already: an empty lyric stays empty
-        lyricFallback: !root.line && !(root.column && root.shown.some(i => i.type === "title"))
+        // the line over or under the seekbar sits by a title already: an empty lyric stays empty
+        lyricFallback: !root.line
         lyricBlank: root.lyricBlank(options)
-        weight: elementId === "playPause" ? root.playRatio : 1
-        plainToggles: root.plainToggles
         playWidth: root.playWidth
         playHeight: root.playHeight
         shown: root.shows(elementId, options)
-        rowWidth: root.width
     }
 
     // track info, one line each; the bar's block shrinks before buttons move into the menu
@@ -356,7 +306,7 @@ RowLayout {
         id: stack
 
         property var items: []
-        readonly property bool bar: root.textLook === "bar" && !root.column
+        readonly property bool bar: root.textLook === "bar"
         readonly property bool shown: items.some(i => root.shows(i.type, i.options))
         readonly property real preferredWidth: bar ? root.infoWidth : -1
         readonly property real minimumWidth: bar ? root.infoWidth - root.infoCut / Math.max(1, root.stackCount) : -1
@@ -403,19 +353,10 @@ RowLayout {
                 model: stack.items
 
                 Element {
-                    id: stacked
                     required property var modelData
-                    readonly property bool wide: root.columnWide.indexOf(modelData.type) >= 0
-                    x: wide || !root.centered ? 0 : Math.round((lines.width - width) / 2)
+                    width: lines.width
                     elementId: modelData.type
                     options: modelData.options ?? {}
-                    inColumn: true
-
-                    // a width given to a Loader sizes its item, which would stretch a button across the column
-                    Binding on width {
-                        when: stacked.wide
-                        value: lines.width
-                    }
                 }
             }
         }
@@ -470,7 +411,6 @@ RowLayout {
             Component {
                 id: elementComponent
                 Element {
-                    groupPosition: root.groupPositions[segment.modelData.key] ?? "only"
                     elementId: segment.modelData.items[0].type
                     options: segment.modelData.items[0].options ?? {}
                 }
@@ -480,22 +420,13 @@ RowLayout {
 
     DIconButton {
         id: moreButton
-        readonly property bool grouped: root.look === "group"
-        readonly property string groupPosition: root.groupPositions.more ?? "only"
         visible: root.menuTypes.length > 0
         size: root.size
-        buttonSize: groupProbe.buttonSize
-        widthMode: grouped ? "wide" : "default"
-        variant: grouped ? "tonal" : "standard"
         containerColor: ArtColors.accentContainer
         contentColor: ArtColors.onAccentContainer
-        radius: grouped ? (pressed ? Theme.cornerRadiusXS : Theme.cornerRadiusS) : pressed ? Theme.buttonRadius(width, height, buttonSize, true, false) : roundRadius
-        topLeftRadius: grouped && (groupPosition === "start" || groupPosition === "only") ? roundRadius : radius
-        bottomLeftRadius: topLeftRadius
-        topRightRadius: grouped && (groupPosition === "end" || groupPosition === "only") ? roundRadius : radius
-        bottomRightRadius: topRightRadius
+        radius: pressed ? Theme.buttonRadius(width, height, buttonSize, true, false) : roundRadius
         iconName: "more_vert"
-        iconColor: grouped ? contentColor : ArtColors.textVariant
+        iconColor: ArtColors.textVariant
         tooltipText: I18n.tr("More", "track row menu button")
         Accessible.name: tooltipText
         onClicked: moreMenu.open(moreButton)
@@ -510,8 +441,8 @@ RowLayout {
                     volumePanel.show();
                     return;
                 case "rating":
-                    // after this menu's popup is gone, so the next one can take the grab
-                    Qt.callLater(() => ratingMenu.openLike(moreMenu));
+                    root.ratingPending = true;
+                    Qt.callLater(root.openRating);
                     return;
                 }
                 Router.runElement(id, root.context);

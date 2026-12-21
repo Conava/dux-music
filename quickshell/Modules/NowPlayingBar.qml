@@ -24,7 +24,6 @@ Rectangle {
     readonly property Item cover: floating && (content.item as FloatingPlayer)?.hasCover ? (content.item as FloatingPlayer).art : null
     // the pointer is on the floating pill
     readonly property bool aimedAt: floating && pointer.hovered
-    readonly property string transportLook: UiConfig.m3eStyle ? "m3e" : "transport"
 
     HoverHandler {
         id: pointer
@@ -203,8 +202,6 @@ Rectangle {
                         Layout.minimumWidth: implicitWidth - shrinkable
                         instances: root.zones.controls
                         size: "m"
-                        look: root.transportLook
-                        transportOnly: true
                     }
                 }
 
@@ -218,8 +215,7 @@ Rectangle {
                     MediaSeekbar {
                         Layout.fillWidth: true
                         interactive: false
-                        flat: root.transportLook === "m3e"
-                        expressive: !flat
+                        flat: true
                         thin: true
                     }
 
@@ -233,7 +229,6 @@ Rectangle {
                                     "options": {}
                                 }))
                         size: "m"
-                        look: root.transportLook
                     }
                 }
 
