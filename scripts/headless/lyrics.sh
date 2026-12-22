@@ -105,7 +105,7 @@ look dark
 # scrolling away floats the follow button; clicking it comes back. The wheel turns over the area's middle.
 at 12 before-scroll
 read -r x y w h <<<"$(geometry '%d %d %d %d')"
-read -r ax ay aw ah _ <<<"$(qs ipc -p "$W/tree" call headless rect fullArea)"
+read -r ax ay aw ah _ <<<"$(qs ipc -p "$W/tree" call headless rect fullLyrics)"
 pointer m $((x + ax + aw / 2 - 2)) $((y + ay + ah / 2))
 sleep 0.1
 pointer m $((x + ax + aw / 2)) $((y + ay + ah / 2))
@@ -268,7 +268,7 @@ for _ in $(seq 1 80); do
     qs ipc -p "$W/tree" call headless lyricsRows
 done >"$W/out/rows.txt"
 dp pause >/dev/null
-read -r _ area_top _ <<<"$(qs ipc -p "$W/tree" call headless rect fullArea)"
+read -r _ area_top _ <<<"$(qs ipc -p "$W/tree" call headless rect fullLyrics)"
 python3 -I - "$W/out/rows.txt" "${area_top:-0}" >>"$W/out/facts.txt" <<'P'
 import sys
 # above the area an instrumental gap spaces the rows differently, and pooled rows linger on top of live ones

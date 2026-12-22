@@ -1,8 +1,9 @@
 # headless-timeout: 1500
 # The full view's side panel layout, the default, and the bottom sheet every layout has in a narrow window. The player's
-# toggles open the lyrics before it and the queue after it, both remembered over a close. At 2400, 1920, 1440 and 1180 px
-# the player with no, one and both panels is centred as one block and keeps its size; at 1000 px one panel takes the
-# other's place. The title opens the album in both layouts. Narrow, for the side panel and both forms of the bottom bar:
+# toggles open the lyrics or the queue after it, and with both open the lyrics before it, remembered over a close. At 2400,
+# 1920, 1440 and 1180 px the player with no, one and both panels is centred as one block and keeps its size; one panel is
+# wider than each of two and never narrows as the window grows; at 1000 px one panel takes the other's place. The lyrics
+# change sides without crossing the player and keep their line and their scroll position. The title opens the album in both layouts. Narrow, for the side panel and both forms of the bottom bar:
 # the sheet from the player's toggles, closed by the lit toggle, the dimmed player, the handle, a drag and Escape, its
 # focus, and the queue's wheel and row drag in it; a resize between the forms moves nothing. Then lyrics with nothing to
 # show, a track without an album, right to left, light and Ambient mode, the Customize menu with its cards by mouse and
@@ -139,17 +140,24 @@ sleep 1
 dp seek 30 >/dev/null
 dp pause >/dev/null
 
-# 1. Nothing open at first; the player's toggles open the lyrics before it and the queue after it, and close them again
+# 1. Nothing open at first; the player's toggles open one panel after it, both around it, and close them again
 expand true
 settle
 expect "a fresh profile has the side panel layout with nothing open" "$(state layout) [$(panes)] $(shows fullLyrics) $(shows fullQueue)" "side [] no no"
 holds "the player has both toggles" "$([ -n "$(control Lyrics)" ] && [ -n "$(control Queue)" ] && echo 1)" "lyrics $(control Lyrics), queue $(control Queue)"
+# groups: the second row's controls from the left, "|" where two are further apart than a control is wide
+groups() {
+    ask controlsIn fullControls | sort -k3,3n -k2,2n | awk '$1 ~ /^(Volume|Sleep|Addtoplaylist|Lyrics|Queue)/ { sub(/[^A-Za-z].*/, "", $1); print $2, $4, $1 }' |
+        sort -n | awk '{ printf "%s%s", (NR == 1 ? "" : (($1 - end > $2) ? " | " : " ")), $3; end = $1 + $2 }'
+}
+buttons="Volume Sleeptimer Addtoplaylist | Lyrics Queue"
+expect "the second row groups the lyrics and queue on their own" "$(groups)" "$buttons"
 click_control Lyrics
 expect "the lyrics toggle opens the lyrics" "$(panes) lit $(lit)" "lyrics lit Lyrics"
-holds "the lyrics are before the player" "$(beside "$(rectw fullLyrics)" "$(rectw fullPlayer)")" "lyrics $(rectw fullLyrics), player $(rectw fullPlayer)"
+holds "the lyrics alone are after the player" "$(beside "$(rectw fullPlayer)" "$(rectw fullLyrics)")" "player $(rectw fullPlayer), lyrics $(rectw fullLyrics)"
 click_control Queue
 expect "the queue toggle opens the queue beside them" "$(panes) lit $(lit)" "lyrics queue lit Lyrics Queue"
-holds "the queue is after the player" "$(beside "$(rectw fullPlayer)" "$(rectw fullQueue)")" "player $(rectw fullPlayer), queue $(rectw fullQueue)"
+holds "the queue is after the player, the lyrics before it" "$([ "$(beside "$(rectw fullLyrics)" "$(rectw fullPlayer)")$(beside "$(rectw fullPlayer)" "$(rectw fullQueue)")" = 11 ] && echo 1)" "lyrics $(rectw fullLyrics), player $(rectw fullPlayer), queue $(rectw fullQueue)"
 holds "the queue's header shows" "$([ -n "$(rectw queueMore)" ] && echo 1)" "queueMore"
 expand false
 settle
@@ -158,10 +166,15 @@ settle
 expect "the view reopens with both" "$(panes)" "lyrics queue"
 click_control Lyrics
 expect "a lit toggle closes its own panel" "$(panes) $(shows fullLyrics) $(shows fullQueue)" "queue no yes"
+click_control Lyrics
 click_control Queue
-expect "the last one leaves the player alone" "[$(panes)] $(shows fullQueue)" "[] no"
+holds "the lyrics are after the player again once the queue closes" "$(balanced 1440 fullPlayer fullLyrics)" "$(block 1440 fullPlayer fullLyrics)"
+click_control Lyrics
+expect "the last one leaves the player alone" "[$(panes)] $(shows fullLyrics) $(shows fullQueue)" "[] no no"
 
 # 2. The composition: the player and the open panels are one centred block, and only its place changes with them
+# on_line: 1 when the current line stands in the middle of the lyrics
+on_line() { ask lyricsPlace | awk '{ print ($1 == $2 && $3 >= -4 && $3 <= 4) ? 1 : 0 }'; }
 form() { echo "$(rectw fullPlayer | cut -d' ' -f2-4), cover $(art | cut -d' ' -f2-4)"; }
 for wh in "2400 1200" "1920 1080" "1440 900" "1180 820"; do
     read -r ww hh <<<"$wh"
@@ -170,21 +183,24 @@ for wh in "2400 1200" "1920 1080" "1440 900" "1180 820"; do
     holds "$ww: the player alone is centred" "$(balanced "$ww" fullPlayer)" "$(block "$ww")"
     cap "wide-$ww-none"
     toggle lyrics
-    lyrics=$(rectw fullLyrics)
-    holds "$ww: player and lyrics are centred together" "$(balanced "$ww" fullLyrics fullPlayer)" "$(block "$ww")"
+    lone=$(rectw fullLyrics | cut -d' ' -f3)
+    holds "$ww: player and lyrics are centred together" "$(balanced "$ww" fullPlayer fullLyrics)" "$(block "$ww" fullPlayer fullLyrics)"
     expect "$ww: the lyrics leave the player's size" "$(form)" "$alone"
+    holds "$ww: the lyrics are on their line" "$(on_line)" "$(ask lyricsPlace)"
     cap "wide-$ww-lyrics"
     toggle lyrics
     toggle queue
-    queue=$(rectw fullQueue)
     holds "$ww: player and queue are centred together" "$(balanced "$ww" fullPlayer fullQueue)" "$(block "$ww")"
     expect "$ww: the queue leaves the player's size" "$(form)" "$alone"
+    expect "$ww: the queue alone is as wide as the lyrics alone" "$(rectw fullQueue | cut -d' ' -f3)" "$lone"
     cap "wide-$ww-queue"
     toggle lyrics
-    holds "$ww: all three are centred" "$(balanced "$ww" fullLyrics fullPlayer fullQueue)" "$(block "$ww")"
+    pair=$(rectw fullLyrics | cut -d' ' -f3)
+    holds "$ww: all three are centred, the lyrics first" "$(balanced "$ww" fullLyrics fullPlayer fullQueue)" "$(block "$ww")"
     expect "$ww: both leave the player's size" "$(form)" "$alone"
-    expect "$ww: a second panel resizes neither" "$(rectw fullLyrics | cut -d' ' -f3) $(rectw fullQueue | cut -d' ' -f3)" "$(cut -d' ' -f3 <<<"$lyrics") $(cut -d' ' -f3 <<<"$queue")"
-    [ "$ww" = 2400 ] && expect "2400: a panel stops at 600 px" "$(rectw fullQueue | cut -d' ' -f3)" 600
+    expect "$ww: both panels are as wide" "$(rectw fullQueue | cut -d' ' -f3)" "$pair"
+    holds "$ww: one alone is at least as wide as the player, and as one of two" "$([ "$lone" -ge "$(rectw fullPlayer | cut -d' ' -f3)" ] && [ "$lone" -ge "$pair" ] && echo 1)" "alone $lone, of two $pair, player $(rectw fullPlayer | cut -d' ' -f3)"
+    holds "$ww: the lyrics beside both are on their line" "$(on_line)" "$(ask lyricsPlace)"
     cap "wide-$ww-both"
     toggle queue
     toggle lyrics
@@ -197,8 +213,19 @@ holds "1080: both panels show, all three centred" "$(balanced 1080 fullLyrics fu
 cap wide-1080-both
 size 1000 800
 expect "1000: only the last opened shows" "$(panes) lit $(lit)" "lyrics lit Lyrics"
-holds "1000: it is centred with the player" "$(balanced 1000 fullLyrics fullPlayer)" "$(block 1000)"
+holds "1000: it is centred with the player" "$(balanced 1000 fullPlayer fullLyrics)" "$(block 1000 fullPlayer fullLyrics)"
 cap wide-1000-lyrics
+# one panel gets no narrower as the window grows
+toggle lyrics
+toggle lyrics
+widths=
+for ww in 1000 1020 1031 1032 1033 1040 1070 1100 1180 1300 1440 1700 1920; do
+    size "$ww" 1080
+    [ "$(panes)" = lyrics ] || fail "$ww: wanted the lyrics alone, got $(panes)"
+    widths+="$ww:$(rectw fullLyrics | cut -d' ' -f3) "
+done
+holds "one panel never narrows from 1000 to 1920" "$(tr ' ' '\n' <<<"$widths" | awk -F: 'NF > 1 { if ($2 < last) bad = 1; last = $2 } END { print bad ? 0 : 1 }')" "$widths"
+size 1000 800
 toggle queue
 expect "1000: the other toggle switches" "$(panes) $(shows fullLyrics) lit $(lit)" "queue no lit Queue"
 holds "1000: the queue is centred with the player" "$(balanced 1000 fullPlayer fullQueue)" "$(block 1000)"
@@ -225,11 +252,94 @@ steps = [(b - a) * (1 if way > 0 else -1) for a, b in zip(p, p[1:])]
 between = {v for v in p if min(p[0], p[-1]) < v < max(p[0], p[-1])}
 print(1 if way and min(steps) >= -0.01 and abs(p[1] - p[0]) < abs(way) / 2 and len(between) >= 3 else 0)' "$1"
 }
+was=$(rectw fullPlayer)
 moves=$(glide lyrics)
-holds "1000: the player glides over as one panel takes the other's place" "$(smooth "$moves")" "$moves"
+expect "1000: the player stays as one panel takes the other's place" "$(tr ' ' '\n' <<<"$moves" | awk 'NF' | sort -u | wc -l) $(rectw fullPlayer)" "1 $was"
 size 1440 900
 moves=$(glide queue)
-holds "1440: the player glides back as the second panel opens" "$(smooth "$moves")" "$moves"
+holds "1440: the player glides to the middle as the second panel opens" "$(smooth "$moves")" "$moves"
+# landed: the slowed change is over; its last, slow part moves less than a pixel, which settle takes for rest
+at_rest() { ask props FullViewSide startOpenness | grep -qE '^\[[01]\]'; }
+landed() {
+    settle 4
+    wait_until "the panels to rest" 10 at_rest
+}
+# crossing NAME: watches the lyrics while they change sides, ten times slower. They must be gone where they jump and
+# keep one width on each side; "ok" or what went wrong
+crossing() {
+    ui animationDuration 2500
+    ui trackLyrics true
+    ui element queue view
+    landed
+    ui trackLyrics false
+    ui animationDuration 250
+    ask lyricsTrack >"$W/out/$1.json"
+    python3 -I - "$W/out/$1.json" <<'E'
+import json, sys
+s = json.load(open(sys.argv[1]))
+wrong = []
+if len(s) < 20: wrong.append(f"{len(s)} samples")
+sides = [f["side"] for f in s]
+if sum(a != b for a, b in zip(sides, sides[1:])) != 1: wrong.append("side changes: " + str(sides))
+for side in set(sides):
+    widths = {f["width"] for f in s if f["side"] == side}
+    if len(widths) != 1: wrong.append(f"widths at {side}: {widths}")
+for a, b in zip(s, s[1:]):
+    if a["side"] != b["side"] and max(a["opacity"], b["opacity"]) > 0.35: wrong.append(f"jumps at opacity {a['opacity']}, {b['opacity']}")
+if any(f["overlap"] > 0 and f["opacity"] > 0 for f in s): wrong.append("over the player")
+print("; ".join(wrong) or "ok")
+E
+}
+expect "1440: the lyrics fade over to the end as the queue closes" "$(crossing to-end)" ok
+holds "1440: on their line" "$(on_line)" "$(ask lyricsPlace)"
+expect "1440: and to the start as it opens" "$(crossing to-start)" ok
+holds "1440: still on their line" "$(on_line)" "$(ask lyricsPlace)"
+# a second toggle halfway goes back, and lands where it began
+for step in 0.3 0.9; do
+    ui animationDuration 2500
+    was="$(rectw fullLyrics), $(rectw fullQueue), $(rectw fullPlayer)"
+    ui element queue view
+    sleep "$step"
+    cap "turn-$step"
+    ui element queue view
+    landed
+    ui animationDuration 250
+    settle
+    expect "1440: turned back after $step s, both are where they were" "$(rectw fullLyrics), $(rectw fullQueue), $(rectw fullPlayer)" "$was"
+    holds "1440: and seen" "$([ "$(ask objectProp fullLyrics shownOpacity | tr -d '\n')" = 1 ] && [ "$(ask objectProp fullQueue shownOpacity | tr -d '\n')" = 1 ] && echo 1)" "lyrics $(ask objectProp fullLyrics shownOpacity), queue $(ask objectProp fullQueue shownOpacity)"
+done
+# scrolled away by hand, the line in the middle stays there
+read -r x y w h < <(rectw fullLyrics)
+read -r wx wy < <(winat)
+pointer m "$((wx + x + w / 2))" "$((wy + y + h / 2))"
+sleep 0.2
+pointer w 6
+settle
+row() { ask lyricsPlace | cut -d' ' -f2; }
+kept=$(row)
+holds "1440: the wheel scrolls the lyrics away from their line" "$([ "$(on_line)" = 0 ] && echo 1)" "$(ask lyricsPlace)"
+toggle queue
+expect "1440: they keep their scroll position at the end" "$(row)" "$kept"
+toggle queue
+expect "1440: and back at the start" "$(row)" "$kept"
+ui animationDuration 0
+toggle queue
+holds "no animations: the lyrics are at the end at once" "$(balanced 1440 fullPlayer fullLyrics)" "$(block 1440 fullPlayer fullLyrics)"
+toggle queue
+holds "no animations: and at the start" "$(balanced 1440 fullLyrics fullPlayer fullQueue)" "$(block 1440)"
+ui animationDuration 250
+settle
+# stills of the change, for the eye
+for way in end start; do
+    ui animationDuration 2500
+    ui element queue view
+    for at in 1 2 3 4 5; do
+        sleep 0.15
+        cap "side-$way-$at"
+    done
+    landed
+    ui animationDuration 250
+done
 # from room for two to room for one: the player is in place at once, as nothing animates in a resize
 ui animationDuration 2500
 hyprctl dispatch 'hl.dsp.window.resize({x=1000,y=800})' >/dev/null
@@ -563,8 +673,10 @@ ui pref language '"ar"'
 settle 2
 [ "$(panes)" = lyrics ] || toggle lyrics
 [ "$(panes)" = lyrics ] || toggle queue
-holds "rtl: the lyrics are right of the player, centred with it" "$(balanced 1440 fullPlayer fullLyrics)" "$(block 1440 fullPlayer fullLyrics)"
+holds "rtl: the lyrics alone are left of the player, centred with it" "$(balanced 1440 fullLyrics fullPlayer)" "$(block 1440 fullLyrics fullPlayer)"
 cap rtl-lyrics
+read -r vx _ < <(ask controlsIn fullControls | awk '$1 ~ /[^ ]/ { print $2, $3 }' | sort -k2,2n -k1,1n | tail -1)
+holds "rtl: volume and its group are on the right" "$([ "$vx" -gt "$(rectw fullPlayer | awk '{ print $1 + $3 / 2 }' | cut -d. -f1)" ] && echo 1)" "last control at $vx, player $(rectw fullPlayer)"
 toggle queue
 holds "rtl: queue, player, lyrics from the left" "$(balanced 1440 fullQueue fullPlayer fullLyrics)" "$(block 1440 fullQueue fullPlayer fullLyrics)"
 cap rtl-both

@@ -22,6 +22,8 @@ FocusScope {
     property var heightCache: ({})
     property int centreItem: -1
     property real centreTime: -Infinity
+    // the row in the middle while a new width wraps the lines anew, -1 when nothing holds the view there
+    property int heldRow: -1
     // a text measures 0 until its component is complete, so rows created with the view would stay 0 wide
     property bool canMeasure: false
 
@@ -81,7 +83,10 @@ FocusScope {
         requestFollow(false);
     }
     onReadyChanged: requestFollow(false)
-    onWidthChanged: requestFollow(false)
+    onWidthChanged: {
+        holdRow();
+        requestFollow(false);
+    }
     onHeightChanged: requestFollow(false)
     onLeadFontSizeChanged: requestFollow(false)
     onSampleTimeChanged: {
@@ -105,6 +110,17 @@ FocusScope {
         scrollSpring.snapTo(transcript.contentY);
     }
 
+    // for lyrics that follow no line: the rows still stand where the old width put them
+    function holdRow() {
+        if (heldRow >= 0 || !ready || controller.synced && following || transcript.atYBeginning)
+            return;
+        const middle = transcript.contentY + transcript.height / 2;
+        for (let i = 0; i < transcript.count; i++) {
+            if (transcript.itemAtIndex(i)?.y <= middle)
+                heldRow = i;
+        }
+    }
+
     function resume() {
         following = true;
         forceActiveFocus(Qt.OtherFocusReason);
@@ -119,6 +135,14 @@ FocusScope {
     function followCurrent() {
         const animate = animateFollow && animationsEnabled;
         animateFollow = false;
+        const held = heldRow;
+        heldRow = -1;
+        if (held >= 0 && held < transcript.count && !(controller.synced && following)) {
+            transcript.stopMomentum();
+            transcript.forceLayout();
+            transcript.positionViewAtIndex(held, ListView.Center);
+            return;
+        }
         if (!ready || !controller.synced || !following || transcript.count === 0)
             return;
         const centre = Math.max(0, centreItem);

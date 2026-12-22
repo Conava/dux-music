@@ -314,13 +314,13 @@
   {
     "term": "%1 s early",
     "context": "%1 s early",
-    "reference": "Modules/LyricsView.qml:480",
+    "reference": "Modules/LyricsView.qml:504",
     "comment": "lyrics source status: timing measured this many seconds early"
   },
   {
     "term": "%1 s late",
     "context": "%1 s late",
-    "reference": "Modules/LyricsView.qml:478",
+    "reference": "Modules/LyricsView.qml:502",
     "comment": "lyrics source status: timing measured this many seconds late"
   },
   {
@@ -362,7 +362,7 @@
   {
     "term": "%1 · %2",
     "context": "%1 · %2",
-    "reference": "Common/Phrases.qml:50, Modules/LyricsView.qml:448",
+    "reference": "Common/Phrases.qml:50, Modules/LyricsView.qml:472",
     "comment": "lyrics source and its timing | two facts joined by a dot"
   },
   {
@@ -1178,7 +1178,7 @@
   {
     "term": "Automatic",
     "context": "Automatic",
-    "reference": "Common/UiConfig.qml:1580, Modules/CoverDialog.qml:68, Modules/LyricsView.qml:443",
+    "reference": "Common/UiConfig.qml:1580, Modules/CoverDialog.qml:68, Modules/LyricsView.qml:467",
     "comment": "Automatic | option picked automatically"
   },
   {
@@ -3074,7 +3074,7 @@
   {
     "term": "Follow playback",
     "context": "Follow playback",
-    "reference": "Modules/LyricsView.qml:549",
+    "reference": "Modules/LyricsView.qml:573",
     "comment": "resume automatic scrolling of lyrics"
   },
   {
@@ -3914,7 +3914,7 @@
   {
     "term": "Line by line",
     "context": "Line by line",
-    "reference": "Modules/LyricsView.qml:448",
+    "reference": "Modules/LyricsView.qml:472",
     "comment": "lyrics timing of a source"
   },
   {
@@ -3944,7 +3944,7 @@
   {
     "term": "Loading lyrics",
     "context": "Loading lyrics",
-    "reference": "Modules/LyricsView.qml:570",
+    "reference": "Modules/LyricsView.qml:594",
     "comment": "lyrics loading indicator"
   },
   {
@@ -4022,7 +4022,7 @@
   {
     "term": "Lyrics",
     "context": "Lyrics",
-    "reference": "Common/UiConfig.qml:1290, Modules/LyricsView.qml:63, Modules/Settings/AboutSettings.qml:146, Modules/Settings/SettingsTabs.qml:70, Modules/SidePanel.qml:21",
+    "reference": "Common/UiConfig.qml:1290, Modules/LyricsView.qml:65, Modules/Settings/AboutSettings.qml:146, Modules/Settings/SettingsTabs.qml:70, Modules/SidePanel.qml:21",
     "comment": "song lyrics: page, toggle, settings tab"
   },
   {
@@ -4034,19 +4034,19 @@
   {
     "term": "Lyrics file",
     "context": "Lyrics file",
-    "reference": "Modules/LyricsView.qml:454",
+    "reference": "Modules/LyricsView.qml:478",
     "comment": "lyrics source: a file next to the track"
   },
   {
     "term": "Lyrics file · not changed",
     "context": "Lyrics file · not changed",
-    "reference": "Modules/LyricsView.qml:482",
+    "reference": "Modules/LyricsView.qml:506",
     "comment": "lyrics source status: the user's lyrics file, never moved"
   },
   {
     "term": "Lyrics source",
     "context": "Lyrics source",
-    "reference": "Modules/LyricsView.qml:394",
+    "reference": "Modules/LyricsView.qml:418",
     "comment": "button choosing which provider's lyrics a track uses"
   },
   {
@@ -4076,7 +4076,7 @@
   {
     "term": "Manual adjustment",
     "context": "Manual adjustment",
-    "reference": "Modules/LyricsView.qml:507",
+    "reference": "Modules/LyricsView.qml:531",
     "comment": "lyrics menu slider moving a track's lyrics earlier or later by hand"
   },
   {
@@ -4688,7 +4688,7 @@
   {
     "term": "Not measured",
     "context": "Not measured",
-    "reference": "Modules/LyricsView.qml:484",
+    "reference": "Modules/LyricsView.qml:508",
     "comment": "lyrics source status: timing not measured against the audio"
   },
   {
@@ -4712,7 +4712,7 @@
   {
     "term": "Not synced",
     "context": "Not synced",
-    "reference": "Modules/LyricsView.qml:448",
+    "reference": "Modules/LyricsView.qml:472",
     "comment": "lyrics timing of a source"
   },
   {
@@ -4832,7 +4832,7 @@
   {
     "term": "On time (%1 s)",
     "context": "On time (%1 s)",
-    "reference": "Modules/LyricsView.qml:476",
+    "reference": "Modules/LyricsView.qml:500",
     "comment": "lyrics source status: timing measured on time by this shift"
   },
   {
@@ -6524,25 +6524,25 @@
   {
     "term": "Shown · auto-moved %1 s",
     "context": "Shown · auto-moved %1 s",
-    "reference": "Modules/LyricsView.qml:470",
+    "reference": "Modules/LyricsView.qml:494",
     "comment": "lyrics source status: shown, timing moved automatically by this shift"
   },
   {
     "term": "Shown · not changed",
     "context": "Shown · not changed",
-    "reference": "Modules/LyricsView.qml:474",
+    "reference": "Modules/LyricsView.qml:498",
     "comment": "lyrics source status: shown as the source sent it"
   },
   {
     "term": "Shown · on time (%1 s)",
     "context": "Shown · on time (%1 s)",
-    "reference": "Modules/LyricsView.qml:468",
+    "reference": "Modules/LyricsView.qml:492",
     "comment": "lyrics source status: shown, its timing measured on time by this shift"
   },
   {
     "term": "Shown · timing aligned to %1",
     "context": "Shown · timing aligned to %1",
-    "reference": "Modules/LyricsView.qml:472",
+    "reference": "Modules/LyricsView.qml:496",
     "comment": "lyrics source status: shown, its words placed on the line timing of the named source"
   },
   {
@@ -7592,7 +7592,7 @@
   {
     "term": "Unsynced",
     "context": "Unsynced",
-    "reference": "Modules/LyricsView.qml:279",
+    "reference": "Modules/LyricsView.qml:303",
     "comment": "lyrics have no timestamps"
   },
   {
@@ -7832,7 +7832,7 @@
   {
     "term": "Word by word",
     "context": "Word by word",
-    "reference": "Modules/LyricsView.qml:448, Modules/Settings/LyricsSettings.qml:71",
+    "reference": "Modules/LyricsView.qml:472, Modules/Settings/LyricsSettings.qml:71",
     "comment": "Word by word | lyrics setting"
   },
   {
@@ -7970,7 +7970,7 @@
   {
     "term": "s",
     "context": "s",
-    "reference": "Modules/LyricsView.qml:512, Modules/Settings/PlaybackSettings.qml:48, Modules/Setup/PlaybackStep.qml:118",
+    "reference": "Modules/LyricsView.qml:536, Modules/Settings/PlaybackSettings.qml:48, Modules/Setup/PlaybackStep.qml:118",
     "comment": "unit suffix for seconds"
   },
   {

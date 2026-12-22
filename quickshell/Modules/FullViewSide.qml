@@ -5,8 +5,8 @@ import qs.Common
 import qs.Services
 import qs.Widgets
 
-// The full view's side panel layout: the player with the lyrics before it and the queue after it, each in a panel its
-// toggle opens. The player and the open panels are centred together, one panel at a time without room for two.
+// The full view's side panel layout: the player with the lyrics or the queue in a panel after it, or with both, the lyrics
+// before it and the queue after it. The player and the open panels are centred together, one at a time without room for two.
 FullViewLayout {
     id: root
 
@@ -21,18 +21,34 @@ FullViewLayout {
     readonly property real playerWidth: wide ? centredIn(width, Math.max(PlayerMetrics.sidePlayerMinWidth, Math.min(PlayerMetrics.sidePlayerMaxWidth, artRoom, width * PlayerMetrics.sidePlayerShare))) : Math.min(PlayerMetrics.sidePlayerMaxWidth, width - margin * 2)
     readonly property real artSize: Math.round(Math.min(playerWidth, artRoom))
 
-    // what two panels, or one alone, can take beside the player
+    // what each of two panels, or one alone, can take beside the player
     readonly property real pairRoom: Math.floor((width - margin * 2 - playerWidth) / 2 - gap)
     readonly property real loneRoom: width - margin * 2 - playerWidth - gap
     readonly property bool roomForTwo: wide && pairRoom >= PlayerMetrics.sidePaneMinWidth
     readonly property int form: !wide ? 0 : roomForTwo ? 2 : 1
-    // with room for two, one is as wide as each of them, so opening the second resizes nothing
-    readonly property real paneWidth: centredIn(width - playerWidth - gap, Math.min(PlayerMetrics.sidePaneMaxWidth, roomForTwo ? pairRoom : loneRoom))
+    readonly property real pairWidth: centredIn(width - playerWidth - gap, Math.min(PlayerMetrics.sidePaneMaxWidth, pairRoom))
+    // one alone isn't narrower than a wide player, so it never looks like the lesser of the two
+    readonly property real loneWidth: centredIn(width - playerWidth - gap, Math.min(Math.max(PlayerMetrics.sidePaneMaxWidth, playerWidth), loneRoom))
 
-    // 1 with the panel open at that side of the player; the open ones push the player half their way aside
+    // 1 with a panel at that side of the player: one at the end whatever is open, one at the start only with both
     readonly property real startOpenness: startSide.value
     readonly property real endOpenness: endSide.value
-    readonly property real playerOffset: (width - playerWidth + (startOpenness - endOpenness) * (paneWidth + gap)) / 2
+    // the panels move and resize all the way, what is in them takes its new width and side once, unseen, halfway
+    readonly property bool paired: startOpenness >= 0.5
+    // 0 around halfway, wide enough that a slow frame can't step over it with the content in sight
+    readonly property real clarity: Math.max(0, 1 - (1 - Math.abs(startOpenness * 2 - 1)) / (1 - PlayerMetrics.sidePaneSwapShare))
+    readonly property real endWidth: Math.round(loneWidth + (pairWidth - loneWidth) * startOpenness)
+    readonly property real startShift: startOpenness * (pairWidth + gap)
+    readonly property real playerOffset: (width - playerWidth + startShift - endOpenness * (endWidth + gap)) / 2
+    readonly property real startPaneX: startX(playerOffset - gap - pairWidth, pairWidth)
+    readonly property real endPaneX: startX(playerOffset + playerWidth + gap, endWidth)
+
+    // the one open alone, or the last that was
+    property bool queueAlone: false
+    onOpenPanesChanged: {
+        if (openPanes.length === 1)
+            queueAlone = openPanes[0] === "queue";
+    }
 
     // the largest width up to `size` that leaves the same whole margin on both sides of `room`
     function centredIn(room: real, size: real): real {
@@ -50,16 +66,26 @@ FullViewLayout {
 
     FullViewOpenness {
         id: startSide
-        open: root.wide && root.lyricsOpen
+        open: root.wide && root.lyricsOpen && root.queueOpen
         form: root.form
         animated: root.animated
     }
 
     FullViewOpenness {
         id: endSide
-        open: root.wide && root.queueOpen
+        open: root.wide && root.openPanes.length > 0
         form: root.form
         animated: root.animated
+    }
+
+    // 1 with the queue as the one alone; unseen it changes at once
+    FullViewOpenness {
+        id: queueShare
+        open: root.queueAlone
+        form: root.form
+        animated: root.animated && !root.paired && root.endOpenness > 0
+        duration: Theme.expressiveDurations.expressiveEffects
+        curve: Theme.expressiveCurves.expressiveEffects
     }
 
     Item {
@@ -166,7 +192,7 @@ FullViewLayout {
                         id: sound
                         x: I18n.isRtl ? parent.width - width : 0
                         context: "view"
-                        types: ["volume", "sleep"]
+                        types: ["volume", "sleep", "addToPlaylist"]
                     }
 
                     NowPlayingZone {
@@ -174,41 +200,81 @@ FullViewLayout {
                         x: I18n.isRtl ? 0 : parent.width - width
                         context: "view"
                         viewPanes: root.openPanes
-                        types: ["addToPlaylist", "lyrics", "queue"]
+                        types: ["lyrics", "queue"]
                     }
                 }
             }
         }
     }
 
-    // a panel keeps its place beside the player and fades with its openness, which its base would animate on its own
-    component SidePane: FullViewPanes {
-        required property real openness
-
-        width: root.paneWidth
+    component PaneCard: Rectangle {
         height: root.stageHeight
-        opacity: openness
-        surfaceColor: ArtColors.cardColor
+        visible: opacity > 0
+        radius: Theme.cornerRadiusXL
+        color: ArtColors.cardColor
+    }
+
+    // the lyrics or the queue in the panel they belong to. They fade out to halfway of a change between one and two
+    // panels and in again from there
+    component SidePane: Item {
+        id: pane
+
+        required property string type
+        // how much of the one alone this is
+        required property real share
+        property bool open: false
+
+        readonly property bool atStart: root.paired && type === "lyrics"
+        readonly property real shownOpacity: root.endOpenness * root.clarity * (root.paired ? 1 : share)
+
+        x: atStart ? root.startPaneX : root.endPaneX
+        width: atStart ? root.pairWidth : root.endWidth
+        height: root.stageHeight
+        visible: open || shownOpacity > 0
+        clip: content.width > width
+
+        FullViewPanes {
+            id: content
+            x: I18n.isRtl ? parent.width - width : 0
+            width: root.paired ? root.pairWidth : root.loneWidth
+            height: parent.height
+            open: pane.open
+            // until it is the one that shows, it would take the clicks of the other under it
+            enabled: pane.open && (root.paired || pane.share > 0)
+            opacity: pane.shownOpacity
+            current: pane.type
+            moving: root.startOpenness > 0 && root.startOpenness < 1
+        }
     }
 
     Item {
         anchors.fill: parent
         visible: root.wide
 
+        PaneCard {
+            x: root.startPaneX
+            width: root.pairWidth
+            opacity: root.startOpenness
+        }
+
+        PaneCard {
+            x: root.endPaneX
+            width: root.endWidth
+            opacity: root.endOpenness
+        }
+
         SidePane {
             objectName: "fullLyrics"
-            x: root.startX(root.playerOffset - root.gap - width, width)
-            openness: root.startOpenness
+            type: "lyrics"
+            share: 1 - queueShare.value
             open: root.lyricsOpen
-            current: "lyrics"
         }
 
         SidePane {
             objectName: "fullQueue"
-            x: root.startX(root.playerOffset + root.playerWidth + root.gap, width)
-            openness: root.endOpenness
+            type: "queue"
+            share: queueShare.value
             open: root.queueOpen
-            current: "queue"
         }
     }
 }

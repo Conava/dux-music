@@ -112,6 +112,36 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
     }
 
+    // the full view's lyrics at every presented frame, for trackLyrics()
+    QtObject {
+        id: lyricsProbe
+        property var samples: []
+        property bool running: false
+        onRunningChanged: {
+            const swapped = frameProbe.window().frameSwapped;
+            if (running)
+                swapped.connect(lyricsProbe, lyricsProbe.sample);
+            else
+                swapped.disconnect(lyricsProbe, lyricsProbe.sample);
+        }
+        function sample() {
+            const root = frameProbe.window().contentItem;
+            const pane = frameProbe.firstIn(root, i => i.visible && i.objectName === "fullLyrics");
+            const player = frameProbe.firstIn(root, i => i.visible && i.objectName === "fullPlayer");
+            const view = pane ? frameProbe.firstIn(pane, i => i.trackedCentre !== undefined) : null;
+            if (!view || !player)
+                return;
+            const x = pane.mapToItem(root, 0, 0).x;
+            const at = player.mapToItem(root, 0, 0).x;
+            samples.push({
+                "side": x < at ? "left" : "right",
+                "width": view.width,
+                "opacity": pane.shownOpacity,
+                "overlap": Math.min(x + pane.width, at + player.width) - Math.max(x, at)
+            });
+        }
+    }
+
     // ms between frames the window really presented: a stall shows as one long gap
     QtObject {
         id: frameProbe
@@ -999,6 +1029,28 @@ cat >>"$W/tree/shell.qml" <<'Q'
             };
             walk(windowLoader.item?.contentItem);
             return Date.now() + " " + rows.sort((a, b) => a - b).join(" ");
+        }
+        // "CURRENT MIDDLE OFFSET WIDTH" of the lyrics that show: the current line's row, the row in the middle of the list,
+        // how far below the middle that row's own middle is, and the list's width
+        function lyricsPlace(): string {
+            const view = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.trackedCentre !== undefined);
+            const list = view ? frameProbe.firstIn(view, i => i.itemAtIndex !== undefined && i.visible) : null;
+            if (!list)
+                return "";
+            const middle = list.contentY + list.height / 2;
+            const row = list.indexAt(list.width / 2, middle);
+            const item = list.itemAtIndex(row);
+            return [view.centreItem, row, item ? Math.round(item.y + item.height / 2 - middle) : 9999, Math.round(list.width)].join(" ");
+        }
+        // records the full view's lyrics once a frame until stopped; lyricsTrack gives the samples: the side of the player
+        // they are on, their width, the opacity they are drawn with and how far they reach over the player
+        function trackLyrics(on: bool): void {
+            if (on)
+                lyricsProbe.samples = [];
+            lyricsProbe.running = on;
+        }
+        function lyricsTrack(): string {
+            return JSON.stringify(lyricsProbe.samples);
         }
         // the lyrics view's centred line and its source menu, as JSON; points are in window coordinates
         function lyricsMenu(): string {

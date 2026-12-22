@@ -11,8 +11,8 @@ Item {
     property bool open: false
     property string current: ""
     property bool animated: false
-    // a card behind the pane, transparent for none
-    property color surfaceColor: "transparent"
+    // the owner is still moving: what has faded out stays built until it rests, as taking it apart costs a frame
+    property bool moving: false
 
     enabled: open
     opacity: open ? 1 : 0
@@ -27,16 +27,9 @@ Item {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        visible: color.a > 0
-        radius: Theme.cornerRadiusXL
-        color: root.surfaceColor
-    }
-
     Loader {
         anchors.fill: parent
-        active: root.visible
+        active: root.visible || root.moving
         sourceComponent: PaneSwap {
             current: root.current
             order: ["lyrics", "queue"]

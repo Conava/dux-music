@@ -289,6 +289,8 @@ Singleton {
     readonly property real sidePaneGap: Theme.spacingXL + Theme.spacingS
     readonly property real sidePaneMinWidth: 280
     readonly property real sidePaneMaxWidth: 600
+    // how much of a change between one and two panels passes with nothing in them
+    readonly property real sidePaneSwapShare: 0.4
     // the bottom sheet's share of the view's height, and how far down a drag closes it as a share of the sheet
     readonly property real fullSheetShare: 0.74
     readonly property real fullSheetDismissShare: 1 / 3
