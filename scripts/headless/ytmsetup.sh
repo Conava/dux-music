@@ -1,13 +1,14 @@
 # YouTube Music set up from Home against the fake server (fakeytmusic.py): the default Home shows one setup card for
 # the three service shelves, its X removes them all with Undo, its Log in opens Add library at Log in, a cookie on the
 # clipboard signs in at once, Change and an empty clipboard open the paste step with its cookie guide collapsed,
-# expanding and collapsing on a click, Open sign-in with Firefox as the browser that opens links waits for a sign-in
-# there (with Cancel) and offers the session Firefox already holds (Use this session, or Sign in again, which waits for
-# other cookies), a signed-in Firefox profile in the sandbox HOME signs in at once through Copy login, the Flatpak guide
-# to browser access stays hidden while the daemon names its folders, the shelves fill behind the Add pages step,
-# Discover switched off there stays off Home while the library is pinned and Search shows the YouTube Music group, the
-# kind card then says Already added, the one account of the session shows as a row of its own, and no log holds the
-# cookie. Needs YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
+# expanding and collapsing on a click. Sign in to YouTube Music opens the sign-in window (fakebrowser.py): the row waits
+# and says extensions are missing there, Cancel closes the window and deletes its profile, a window closed without a
+# sign-in offers Try again, a sign-in there finishes on its own and asks to close the window until it is closed. A
+# signed-in Firefox profile in the sandbox HOME signs in at once through Share a browser's login, the Flatpak guide to
+# browser access stays hidden while the daemon names its folders, the shelves fill behind the Add pages step, Discover
+# switched off there stays off Home while the library is pinned and Search shows the YouTube Music group, the kind card
+# then says Already added, the one account of the session shows as a row of its own, and no log holds the cookie.
+# Needs YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -73,8 +74,9 @@ fact "Undo brings one card back" "$(cards)" 1
 clickrect serviceSetupLogIn
 wait_until "the Log in step" 15 in_settings "Paste cookies"
 fact "Log in skips the kind cards" "$(yes_no in_settings "Music folder")" no
-fact "the Log in step offers a browser profile" "$(yes_no in_settings "Copy login from a browser")" yes
-fact "the Flatpak guide to browser access stays hidden outside Flatpak" "$(yes_no in_settings "One-time setup to read a browser profile.")" no
+fact "the Log in step offers the sign-in window" "$(yes_no in_settings "Sign in to YouTube Music")" yes
+fact "and sharing a browser's login, with what follows from it" "$(yes_no in_settings "Logging out there also signs out here.")" yes
+fact "the Flatpak guide to browser access stays hidden outside Flatpak" "$(yes_no in_settings "Restart Dux Music")" no
 fact "the guide's folders for Firefox" "$(rpc libraries.browserFolders '{}' | jsonq '" ".join(next(i["folders"] for i in d if i["browser"] == "firefox" and i["source"] == "system"))')" "~/.mozilla/firefox xdg-config/mozilla/firefox"
 calm settings
 shot login-step
@@ -92,7 +94,7 @@ shot signed-clipboard
 
 # 4. Change, then an empty clipboard, opens the paste step
 ask press Change 0 >/dev/null
-wait_until "the options after Change" 10 in_settings "Copy login from a browser"
+wait_until "the options after Change" 10 in_settings "Share a browser's login"
 wl-copy --clear
 ask press "Paste cookies" 0 >/dev/null
 wait_until "the paste step" 10 in_settings "Cookie header from a signed-in browser request."
@@ -109,83 +111,64 @@ ask press "How to get the cookies" 0 >/dev/null
 guide_gone() { ! in_settings "$guide_step"; }
 wait_until "the cookie guide's steps to leave" 5 guide_gone
 ask press Back -1 >/dev/null
-wait_until "the options after Back" 10 in_settings "Copy login from a browser"
+wait_until "the options after Back" 10 in_settings "Share a browser's login"
 
-# 5. Open sign-in with Firefox as the browser that opens links: signed out, it opens the page and waits, Cancel stops
-#    that, a sign-in there finishes on its own; signed in, it signs in at once without opening the page
-ff="$HOME/.mozilla/firefox"
-mkdir -p "$ff/abc.default" "$XDG_CONFIG_HOME"
-printf '[Profile0]\nName=default\nIsRelative=1\nPath=abc.default\nDefault=1\n' >"$ff/profiles.ini"
-printf '[Default Applications]\nx-scheme-handler/https=firefox.desktop\n' >"$XDG_CONFIG_HOME/mimeapps.list"
-# the window opens links through the first xdg-open on its PATH; this one only notes the address
-printf '#!/bin/sh\necho "$1" >>"%s"\n' "$W/out/opened.txt" >"$W/bin/xdg-open"
-chmod +x "$W/bin/xdg-open"
-# sign_in [SID]: the profile's cookie database, signed out without SID
-sign_in() {
-    python3 -I -c '
-import sqlite3, sys, time
-db = sqlite3.connect(sys.argv[1])
-db.execute("CREATE TABLE IF NOT EXISTS moz_cookies (id INTEGER PRIMARY KEY, originAttributes TEXT NOT NULL DEFAULT \"\", name TEXT, value TEXT, host TEXT, path TEXT, expiry INTEGER, lastAccessed INTEGER, creationTime INTEGER, isSecure INTEGER, isHttpOnly INTEGER)")
-db.execute("DELETE FROM moz_cookies")
-exp = int(time.time()) + 86400
-for n, v in (("SAPISID", "headless"), ("SID", sys.argv[2])) if sys.argv[2] else ():
-    db.execute("INSERT INTO moz_cookies (originAttributes, name, value, host, path, expiry, isSecure, isHttpOnly) VALUES (\"\", ?, ?, \".youtube.com\", \"/\", ?, 1, 0)", (n, v, exp))
-db.commit()
-' "$ff/abc.default/cookies.sqlite" "${1:-}"
+# 5. the sign-in window
+waiting_text="Waiting for sign-in in Firefox"
+note="Browser extensions aren't available in the sign-in window."
+add_visible() { [ -n "$(ask rect addLibraryAdd)" ]; }
+no_profile() { [ "$(signin_profiles)" = 0 ]; }
+open_window() {
+    ask press "$1" 0 >/dev/null
+    wait_until "the sign-in window" 15 signin_window
+    wait_until "the row to wait for it" 10 in_settings "$waiting_text"
 }
-opened() { cat "$W/out/opened.txt" 2>/dev/null | wc -l; }
 cancels=$(ask shown Cancel)
-sign_in
-ask press "Open sign-in in the browser" 0 >/dev/null
-wait_until "the wait for Firefox" 10 in_settings "Waiting for sign-in in Firefox"
-fact "signed out, the sign-in page opens" "$(opened)" 1
+open_window "Sign in to YouTube Music"
+wait_until "the note on extensions" 5 in_settings "$note"
 fact "the wait offers Cancel" "$(ask shown Cancel)" "$((cancels + 1))"
 calm settings
-shot open-waiting
+shot window-waiting
 ask press Cancel 0 >/dev/null
-wait_until "Cancel to end the wait" 5 ask_is 0 shown "Waiting for sign-in in Firefox"
+wait_until "Cancel to end the wait" 5 ask_is 0 shown "$waiting_text"
+wait_until "the cancelled window's profile to go" 15 no_profile
 fact "Cancel keeps the dialog open" "$(yes_no in_settings "Paste cookies")" yes
-ask press "Open sign-in in the browser" 0 >/dev/null
-wait_until "the wait for Firefox again" 10 in_settings "Waiting for sign-in in Firefox"
-sign_in "$sid"
-wait_until "Signed in as Headless once Firefox signs in" 15 in_settings "Signed in as Headless, headless@example.com"
-fact "the page opened once per wait" "$(opened)" 2
+open_window "Sign in to YouTube Music"
+window_close
+wait_until "the closed window reported" 15 in_settings "Sign-in window closed"
+fact "a closed window offers another try" "$(yes_no in_settings "Try again")" yes
+fact "and its profile is gone" "$(signin_profiles)" 0
+shot window-closed
+open_window "Try again"
+window_signin "$cookie"
+wait_until "Signed in as Headless from the window" 30 in_settings "Signed in as Headless, headless@example.com"
+fact "the window still open is to be closed" "$(yes_no in_settings "Close the sign-in window")" yes
+wait_until "Add to be enabled after the window" 10 add_enabled
+calm settings
+shot window-signed
+window_close
+wait_until "the hint to leave with the window" 15 ask_is 0 shown "Close the sign-in window"
+wait_until "the signed-in window's profile to go" 15 no_profile
+fact "the sign-in stays" "$(yes_no add_visible)" yes
 ask press Change 0 >/dev/null
-wait_until "the options after Change" 10 in_settings "Copy login from a browser"
-# signed in already: the session is offered, not taken; Sign in again opens the page and waits for other cookies
-add_visible() { [ -n "$(ask rect addLibraryAdd)" ]; }
-ask press "Open sign-in in the browser" 0 >/dev/null
-wait_until "the found session offered" 15 in_settings "Use this session"
-fact "a found session isn't taken at once" "$(yes_no add_visible)" no
-fact "it offers the sign-in page too" "$(yes_no in_settings "Sign in again")" yes
-fact "no page opens meanwhile" "$(opened)" 2
-shot found-session
-ask press "Sign in again" 0 >/dev/null
-wait_until "the wait for a new sign-in" 10 in_settings "Waiting for sign-in in the browser"
-fact "Sign in again opens the page" "$(opened)" 3
-sleep 5
-fact "the same session isn't taken while waiting" "$(yes_no add_visible)" no
-# the page added an account to the session
-touch "$W/ytm/switcher"
-sign_in "${sid}2"
-wait_until "the new sign-in" 20 add_visible
-fact "a session with another account is taken, and lists it" "$(yes_no in_settings "3 accounts found")" yes
-rm "$W/ytm/switcher"
-shot open-signed
-ask press Change 0 >/dev/null
-wait_until "the options after Change" 10 in_settings "Copy login from a browser"
-ask press "Open sign-in in the browser" 0 >/dev/null
-wait_until "the found session offered again" 15 in_settings "Use this session"
-ask press "Use this session" 0 >/dev/null
-wait_until "Use this session to sign in" 15 add_visible
-fact "Use this session signs in without the page" "$(opened)" 3
-ask press Change 0 >/dev/null
-wait_until "the options after Change" 10 in_settings "Copy login from a browser"
+wait_until "the options after Change" 10 in_settings "Share a browser's login"
 
-# 6. the signed-in Firefox profile signs in at once through Copy login
-ask press "Copy login from a browser" 0 >/dev/null
+# 6. a signed-in Firefox profile signs in at once through Share a browser's login
+ff="$HOME/.mozilla/firefox"
+mkdir -p "$ff/abc.default"
+printf '[Profile0]\nName=default\nIsRelative=1\nPath=abc.default\nDefault=1\n' >"$ff/profiles.ini"
+python3 -I -c '
+import sqlite3, sys, time
+db = sqlite3.connect(sys.argv[1])
+db.execute("CREATE TABLE moz_cookies (id INTEGER PRIMARY KEY, originAttributes TEXT NOT NULL DEFAULT \"\", name TEXT, value TEXT, host TEXT, path TEXT, expiry INTEGER, lastAccessed INTEGER, creationTime INTEGER, isSecure INTEGER, isHttpOnly INTEGER)")
+for n, v in (("SAPISID", "headless"), ("SID", sys.argv[2])):
+    db.execute("INSERT INTO moz_cookies (originAttributes, name, value, host, path, expiry, isSecure, isHttpOnly) VALUES (\"\", ?, ?, \".youtube.com\", \"/\", ?, 1, 0)", (n, v, int(time.time()) + 86400))
+db.commit()
+' "$ff/abc.default/cookies.sqlite" "$sid"
+ask press "Share a browser's login" 0 >/dev/null
 wait_until "Signed in as Headless from the profile" 30 in_settings "Signed in as Headless, headless@example.com"
 fact "the profile path shows no field" "$(yes_no in_settings "Cookie header from a signed-in browser request.")" no
+fact "and no window to close" "$(yes_no in_settings "Close the sign-in window")" no
 shot signed-profile
 
 # 7. Add: the shelves fill behind the Add pages step; Discover off leaves it off Home

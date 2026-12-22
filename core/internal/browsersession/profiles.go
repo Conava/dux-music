@@ -90,10 +90,7 @@ func resolveFolder(env Env, folder string) string {
 // Profiles lists the profiles found for the supported browsers, the default
 // browser's first. Browsers that aren't installed are skipped silently.
 func Profiles(env Env) ([]Profile, error) {
-	return profilesFor(env, DefaultBrowser(env)), nil
-}
-
-func profilesFor(env Env, def string) []Profile {
+	def := DefaultBrowser(env)
 	var out []Profile
 	for _, in := range installs {
 		for _, folder := range in.Folders {
@@ -122,19 +119,7 @@ func profilesFor(env Env, def string) []Profile {
 		}
 		return 0
 	})
-	return out
-}
-
-// SignInProfiles are the profiles a sign-in page opened through the system
-// lands in: the default browser's, or every profile when the default browser
-// is unknown, in which case browser is "".
-func SignInProfiles(env Env) (browser string, profiles []Profile) {
-	browser = DefaultBrowser(env)
-	all := profilesFor(env, browser)
-	if browser == "" {
-		return "", all
-	}
-	return browser, slices.DeleteFunc(all, func(p Profile) bool { return !p.Default })
+	return out, nil
 }
 
 // firefoxProfiles reads root/profiles.ini. A profile counts when it has a

@@ -76,7 +76,7 @@ settle 1
 ask press "YouTube Music" -1 >/dev/null
 wait_until "the Log in step" 10 in_settings "Paste cookies"
 wait_until "Without account" 10 in_settings "Without account"
-fact "the Log in step still offers the three ways in" "$(in_settings "Copy login from a browser" && in_settings "Open sign-in in the browser" && echo yes || echo no)" yes
+fact "the Log in step still offers the three ways in" "$(in_settings "Sign in to YouTube Music" && in_settings "Share a browser's login" && echo yes || echo no)" yes
 settle 1
 shot anon-login-step
 ask press "Without account" -1 >/dev/null

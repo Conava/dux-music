@@ -947,6 +947,9 @@ const SecretCookies = "cookies"
 type SessionSpec struct {
 	// SignInURL is opened in the user's browser.
 	SignInURL string
+	// LoginURL opens the login itself and ends on the service, for a browser
+	// with no session yet; "" when SignInURL does.
+	LoginURL string
 	// Domains are the cookie domains to read from a browser profile.
 	Domains []string
 	// Required are the cookie names a signed-in profile holds.

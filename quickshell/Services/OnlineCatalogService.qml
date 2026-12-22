@@ -708,18 +708,35 @@ Singleton {
         _ask("importSession", "libraries.importSession", params, reply => reply, then);
     }
 
-    // Signs in from the browser that opens links once it holds a session; then({ticket, account}), {waiting, browser},
-    // {several} or {error, code}.
-    // after: a ticket an earlier ask answered; the session counts only once the browser's cookies differ from its.
-    function browserSignIn(kind, libraryId, after, then) {
+    // The sign-in window: a browser with a profile of the app's own. then({browser, flatpak}), browser "" when no
+    // supported one is installed.
+    function windowSignInBrowser(then) {
+        _ask("windowSignInBrowser", "libraries.windowSignInBrowser", null, reply => reply, then);
+    }
+
+    // then({session, browser, source, commands}) or {error, code}; commands, in a Flatpak only, are what the user runs.
+    // Every reply is delivered, so a caller that left can cancel the window it opened.
+    function windowSignIn(kind, libraryId, then) {
         const params = {
             "kind": kind
         };
         if (libraryId)
             params.library = libraryId;
-        if (after)
-            params.after = after;
-        _ask("browserSignIn", "libraries.browserSignIn", params, reply => reply, then);
+        DaemonBridge.call("libraries.windowSignIn", params, then);
+    }
+
+    // then() gets the daemon's state reply; SignIn.js reads it
+    function windowSignInState(session, then) {
+        DaemonBridge.call("libraries.windowSignInState", {
+            "session": session
+        }, then, 0, true);
+    }
+
+    // closes the window and forgets its ticket; not after a library took the ticket
+    function windowSignInCancel(session) {
+        DaemonBridge.call("libraries.windowSignInCancel", {
+            "session": session
+        }, null, 0, true);
     }
 
     // The accounts a stored library (libraryId) or a sign-in ticket can act as, then([{id, name, handle, email,

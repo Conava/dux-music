@@ -5,17 +5,16 @@ import Quickshell
 import qs.Common
 import qs.Services
 import qs.Modules
+import "../../Common/SignIn.js" as SignIn
 import qs.DCommon.Widgets
 import qs.Widgets
 
-// A session library's Log in step: copy the session of a signed-in browser profile, sign in through the browser that
-// opens links (at once when it already holds a session, else on its sign-in page), or paste cookies, with a guide to
-// finding them. A Flatpak offers the browser rows only once it was granted a browser profile's folder, and until then a
-// guide to granting it. The import answers with a ticket that the host's Add or Save sends to the daemon. The host draws
-// the footer: Back and Cancel, Import on the paste step, Add or Save once signed in. A new library of a kind that works
-// without an account also offers that, as a row of its own that the host answers. A browser that already holds a session
-// isn't taken at once: the "found" step offers it, or the sign-in page to add another account, and then reads the session
-// again.
+// A session library's Log in step: sign in through a browser window with a profile of the app's own, share the session
+// of a browser profile, or paste cookies, with a guide to finding them. In a Flatpak the user starts that window from a
+// command shown here, and sharing needs a one-time grant of the browser's folder. Each way answers with a ticket that
+// the host's Add or Save sends to the daemon; a host that used it calls taken(). The host draws the footer: Back and
+// Cancel, Import on the paste step, Add or Save once signed in. A new library of a kind that works without an account
+// also offers that, as a row of its own that the host answers.
 Column {
     id: root
 
@@ -25,40 +24,57 @@ Column {
     // the dialog is open on this step; nothing is requested or polled otherwise
     property bool active: false
 
-    // "options", "found", "profiles", "paste" or "signed"
+    // "options", "window" (Flatpak), "profiles", "paste" or "signed"
     readonly property string step: currentStep
     property string currentStep: "options"
 
-    // from the last import, "" until one succeeded
+    // from the last sign-in, "" until one succeeded
     property string ticket: ""
     property string account: ""
-    // the session the browser held already, while the found step offers it
-    property string foundTicket: ""
-    property string foundAccount: ""
-    // the row whose import runs ("copy", "open", "paste", "import" or a profile id), "" while none does
+    // the row whose import runs ("copy", "paste", "import" or a profile id), "" while none does
     property string importing: ""
     property bool listing: false
     // the row a failure belongs to, with its text; on the paste step the field shows it
     property string errorRow: ""
     property string errorText: ""
-    // the sign-in page is open and its browser is asked until it holds a session
-    property bool watching: false
-    // the browser the page opened in, "" when the system's default browser is unknown
-    property string watchBrowser: ""
-    property double watchUntil: 0
+    // the sign-in window: null without one, else what SignIn.next made of the daemon's last answer
+    property var attempt: null
+    // its daemon session, "" until the daemon answered
+    property string session: ""
+    property string windowBrowser: ""
+    // in a Flatpak, what to run per browser; the choice is kept across attempts
+    property var commands: []
+    property string commandChoice: ""
+    // the browser the window would open in: null until answered, "" when none is supported
+    property var installed: null
     property bool polling: false
     property var sessions: []
     property bool refused: false
     property int listTicket: 0
     property int importTicket: 0
-    property int pollTicket: 0
+    property int attemptTicket: 0
 
-    readonly property int pollInterval: 2000
-    readonly property int watchLimit: 300000
+    readonly property int pollInterval: 1000
     // a Cookie header that holds the session cookie; anything else on the clipboard is never sent
     readonly property var cookiePattern: /(^|;\s*)(SAPISID|__Secure-3PAPISID)=/
     readonly property bool busy: importing !== "" || listing
-    readonly property string waitingText: watchBrowser !== "" ? I18n.tr("Waiting for sign-in in %1", "sign-in option while the sign-in page is open, %1 is a browser").arg(Phrases.browserName(watchBrowser)) : I18n.tr("Waiting for sign-in in the browser", "sign-in option while the sign-in page is open")
+    readonly property bool waiting: attempt?.phase === "waiting"
+    readonly property bool noBrowser: !FilesService.sandboxed && installed === ""
+    readonly property string signInTitle: I18n.tr("Sign in to %1", "highlighted sign-in option and its step, %1 is the service").arg(PlayerService.kindLabel(kind))
+    // why the sign-in window gave no session, "" while it can
+    readonly property string windowError: {
+        switch (attempt?.phase) {
+        case "closed":
+            return I18n.tr("Sign-in window closed", "why the sign-in window gave no session");
+        case "timedOut":
+            return I18n.tr("Sign-in timed out", "why the sign-in window gave no session");
+        case "failed":
+            return Phrases.reason(attempt.code, attempt.error);
+        }
+        return "";
+    }
+    readonly property string extensionsNote: I18n.tr("Browser extensions aren't available in the sign-in window.", "shown with the sign-in window or its command")
+    readonly property var chosenCommand: SignIn.command(commands, commandChoice)
     readonly property bool canImport: step === "paste" && !busy
     // signed in, and the account is chosen when the session holds several
     readonly property bool ready: step === "signed" && accountChoices.loaded && !accountChoices.failed && !accountChoices.needsChoice && !accountChoices.switching
@@ -77,8 +93,10 @@ Column {
     readonly property var signedSessions: sessions.filter(s => s.signedIn)
     readonly property string title: {
         switch (step) {
+        case "window":
+            return signInTitle;
         case "profiles":
-            return I18n.tr("Copy login from a browser", "sign-in option that imports a browser profile's session");
+            return I18n.tr("Share a browser's login", "sign-in option that copies the session of a browser profile");
         case "paste":
             return I18n.tr("Paste cookies", "add library dialog action that shows a field for pasted cookies");
         }
@@ -90,26 +108,41 @@ Column {
     signal signedIn
     signal withoutAccount
 
-    // Every exit comes through here: the pasted text, the ticket and any reply still on its way are dropped.
+    // Every exit comes through here: the pasted text, the ticket, the sign-in window and any reply still on its way
+    // are dropped.
     function reset() {
+        dropWindow();
+        commandChoice = "";
         listTicket++;
         importTicket++;
-        pollTicket++;
         currentStep = "options";
         ticket = "";
         account = "";
-        foundTicket = "";
-        foundAccount = "";
         importing = "";
         listing = false;
-        watching = false;
-        polling = false;
         sessions = [];
         refused = false;
         guideToggled = false;
         guideExit.stop();
         clearError();
         clearField();
+    }
+
+    // closes the sign-in window and forgets its ticket
+    function dropWindow() {
+        if (session !== "")
+            OnlineCatalogService.windowSignInCancel(session);
+        taken();
+    }
+
+    // a library has the ticket: the window stays open for the user to close
+    function taken() {
+        attemptTicket++;
+        session = "";
+        attempt = null;
+        windowBrowser = "";
+        commands = [];
+        polling = false;
     }
 
     function clearField() {
@@ -129,13 +162,13 @@ Column {
     function focusFirst() {
         switch (step) {
         case "options":
-            if (browsersReadable)
-                copyRow.forceActiveFocus();
+            if (noBrowser)
+                shareRow.forceActiveFocus();
             else
-                pasteRow.forceActiveFocus();
+                mainRow.forceActiveFocus();
             return;
-        case "found":
-            useRow.forceActiveFocus();
+        case "window":
+            browserRow.forceActiveFocus();
             return;
         case "profiles":
             for (let i = 0; i < profileRows.count; i++) {
@@ -153,15 +186,6 @@ Column {
             changeButton.forceActiveFocus();
             return;
         }
-    }
-
-    // drops a poll still on its way
-    function stopWatching() {
-        if (!watching)
-            return;
-        watching = false;
-        pollTicket++;
-        polling = false;
     }
 
     function clearError() {
@@ -213,11 +237,66 @@ Column {
         });
     }
 
+    function startWindow() {
+        // an open window is left alone; a running import would answer over the window's sign-in
+        if (busy || waiting && !FilesService.sandboxed)
+            return;
+        clearError();
+        dropWindow();
+        attempt = SignIn.waiting();
+        if (FilesService.sandboxed)
+            currentStep = "window";
+        // the pressed Try again is gone now
+        focusFirst();
+        const ticket = attemptTicket;
+        const self = root;
+        const service = OnlineCatalogService;
+        service.windowSignIn(kind, libraryId, reply => {
+            // the step was left meanwhile; ids throw once this is destroyed
+            if (ticket !== self.attemptTicket) {
+                if (!reply.error)
+                    service.windowSignInCancel(reply.session);
+                return;
+            }
+            if (reply.error) {
+                self.attempt = Object.assign(SignIn.waiting(), {
+                    "phase": "failed",
+                    "code": reply.code,
+                    "error": reply.error
+                });
+                return;
+            }
+            self.session = reply.session;
+            self.windowBrowser = reply.browser;
+            self.commands = reply.commands ?? [];
+        });
+    }
+
+    function cancelWindow() {
+        dropWindow();
+        mainRow.forceActiveFocus();
+    }
+
+    function askWindow() {
+        const ticket = attemptTicket;
+        polling = true;
+        const self = root;
+        OnlineCatalogService.windowSignInState(session, reply => {
+            if (ticket !== self.attemptTicket)
+                return;
+            self.polling = false;
+            const before = self.attempt.phase;
+            self.attempt = SignIn.next(self.attempt, reply);
+            if (before !== "signedIn" && self.attempt.phase === "signedIn")
+                self.finish(self.attempt);
+        });
+    }
+
     function copyLogin() {
         if (busy)
             return;
         clearError();
-        stopWatching();
+        dropWindow();
         listSessions("copy", found => {
             const signed = found.filter(s => s.signedIn);
             if (signed.length === 1) {
@@ -229,110 +308,12 @@ Column {
         });
     }
 
-    // again while waiting, it opens the page once more and keeps waiting
-    function openSignIn() {
-        if (watching) {
-            OnlineCatalogService.openSignIn(kind);
-            return;
-        }
-        if (busy)
-            return;
-        clearError();
-        importing = "open";
-        askBrowser(true);
-    }
-
-    // The first ask signs in from a browser that already holds a session or opens the sign-in page; later asks
-    // come from the poll while that page is open.
-    function askBrowser(first) {
-        const ticket = ++pollTicket;
-        polling = true;
-        const self = root;
-        OnlineCatalogService.browserSignIn(kind, libraryId, foundTicket, reply => {
-            if (ticket !== self.pollTicket || !self.active)
-                return;
-            self.polling = false;
-            if (first)
-                self.importing = "";
-            if (reply.error) {
-                self.stopWatching();
-                self.fail(self.step === "found" ? "again" : "open", reply);
-                return;
-            }
-            if (reply.ticket) {
-                self.stopWatching();
-                if (first)
-                    self.found(reply);
-                else
-                    self.finish(reply);
-                return;
-            }
-            if (reply.several) {
-                self.stopWatching();
-                self.copyLogin();
-                return;
-            }
-            if (first) {
-                self.watchBrowser = reply.browser ?? "";
-                self.watchUntil = Date.now() + self.watchLimit;
-                self.watching = true;
-                OnlineCatalogService.openSignIn(self.kind);
-                return;
-            }
-            if (Date.now() < self.watchUntil)
-                return;
-            self.stopWatching();
-            self.errorRow = self.step === "found" ? "again" : "open";
-            self.errorText = self.step === "found" ? I18n.tr("No new sign-in found.", "sign-in step, the browser's session didn't change") : I18n.tr("No signed-in browser profile found.", "sign-in step, no browser profile holds a session");
-        });
-    }
-
-    function cancelWatching() {
-        stopWatching();
-        if (step === "found")
-            useRow.forceActiveFocus();
-        else
-            openRow.forceActiveFocus();
-    }
-
-    function found(reply) {
-        foundTicket = reply.ticket;
-        foundAccount = reply.account;
-        currentStep = "found";
-        focusFirst();
-    }
-
-    // Uses the session the browser held.
-    function useFound() {
-        if (watching)
-            stopWatching();
-        const reply = {
-            "ticket": foundTicket,
-            "account": foundAccount
-        };
-        foundTicket = "";
-        finish(reply);
-    }
-
-    // Opens the sign-in page beyond the found session; the poll takes the session once its cookies change.
-    function signInAgain() {
-        if (watching) {
-            OnlineCatalogService.openSignIn(kind);
-            return;
-        }
-        clearError();
-        watchBrowser = "";
-        watchUntil = Date.now() + watchLimit;
-        watching = true;
-        OnlineCatalogService.openSignIn(kind);
-    }
-
     // the clipboard is read here and by the field's paste button only, and its text is never kept
     function pasteCookies() {
         if (busy)
             return;
         clearError();
-        stopWatching();
+        dropWindow();
         const text = (Quickshell.clipboardText ?? "").trim();
         if (!cookiePattern.test(text)) {
             showPaste();
@@ -404,24 +385,39 @@ Column {
 
     width: parent?.width ?? 0
     onActiveChanged: {
-        if (active)
+        if (active) {
+            const self = root;
+            OnlineCatalogService.windowSignInBrowser(reply => {
+                if (!reply.error)
+                    self.installed = reply.browser;
+            });
             return;
+        }
         reset();
         guideOpen = FilesService.sandboxed;
         browserAccess.opened = false;
     }
+    Component.onDestruction: dropWindow()
 
     Timer {
         interval: root.pollInterval
         repeat: true
-        running: root.active && root.visible && root.watching && !root.polling
-        onTriggered: root.askBrowser(false)
+        running: root.active && root.visible && root.session !== "" && !root.polling && root.attempt !== null && SignIn.polls(root.attempt)
+        onTriggered: root.askWindow()
+    }
+
+    // the answer can come after the main row took the focus, which a disabled row can't use
+    onNoBrowserChanged: {
+        if (noBrowser && mainRow.activeFocus)
+            shareRow.forceActiveFocus();
     }
 
     component OptionRow: SettingsRow {
         id: option
         property string badgeIcon: ""
         property bool spinning: false
+        property color badgeColor: Theme.primaryContainer
+        property color badgeContentColor: Theme.onPrimaryContainer
 
         clickable: true
         searchable: false
@@ -429,6 +425,8 @@ Column {
         leading: SignInBadge {
             iconName: option.badgeIcon
             spinning: option.spinning
+            color: option.badgeColor
+            contentColor: option.badgeContentColor
         }
     }
 
@@ -445,33 +443,77 @@ Column {
         visible: root.step === "options"
 
         OptionRow {
-            id: copyRow
-            visible: root.browsersReadable
-            subtitle: root.rowStatus("copy", "")
-            subtitleColor: root.errorRow === "copy" ? Theme.error : Theme.surfaceVariantText
-            badgeIcon: "content_copy"
-            spinning: root.importing === "copy" || root.listing
-            title: I18n.tr("Copy login from a browser", "sign-in option that imports a browser profile's session")
-            onClicked: root.copyLogin()
-        }
-
-        OptionRow {
-            id: openRow
-            subtitle: root.rowStatus("open", root.watching ? root.waitingText : "")
-            subtitleColor: root.errorRow === "open" ? Theme.error : Theme.surfaceVariantText
-            badgeIcon: "open_in_new"
-            spinning: root.importing === "open" || root.watching
-            visible: root.signInUrl !== "" && root.browsersReadable
-            title: I18n.tr("Open sign-in in the browser", "sign-in option that opens the service's sign-in page")
-            onClicked: root.openSignIn()
+            id: mainRow
+            objectName: "ownSignIn"
+            clickable: !root.noBrowser
+            paddingV: Theme.spacingL
+            titleSize: Theme.fontSizeLarge
+            rowColor: root.noBrowser ? SettingsMetrics.rowColor : Theme.primaryContainer
+            titleColor: root.noBrowser ? Theme.onSurface_38 : Theme.onPrimaryContainer
+            subtitle: {
+                if (root.noBrowser)
+                    return Phrases.reason("noBrowser");
+                if (root.waiting) {
+                    const browser = root.windowBrowser || root.installed;
+                    return browser ? I18n.tr("Waiting for sign-in in %1", "sign-in option while the sign-in window is open, %1 is a browser").arg(Phrases.browserName(browser)) : I18n.tr("Waiting for sign-in", "a sign-in while its window or command is awaited");
+                }
+                return root.windowError || I18n.tr("Stays signed in after browser logouts.", "highlighted sign-in option, what sets it apart from sharing a browser's login");
+            }
+            subtitleColor: root.windowError !== "" ? Theme.error : root.noBrowser ? Theme.surfaceVariantText : Theme.onPrimaryContainer
+            badgeIcon: "login"
+            badgeColor: root.noBrowser ? Theme.surfaceContainerHighest : Theme.primary
+            badgeContentColor: root.noBrowser ? Theme.onSurface_38 : Theme.onPrimary
+            spinning: root.waiting
+            title: root.signInTitle
+            onClicked: root.startWindow()
 
             DButton {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: root.watching
+                visible: root.waiting
                 text: I18n.tr("Cancel", "dialog dismiss button")
-                backgroundColor: "transparent"
-                textColor: Theme.primary
-                onClicked: root.cancelWatching()
+                variant: "text"
+                textColor: Theme.onPrimaryContainer
+                onClicked: root.cancelWindow()
+            }
+
+            DButton {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.windowError !== ""
+                text: I18n.tr("Try again", "library action that checks an unavailable library again")
+                variant: "text"
+                textColor: Theme.onPrimaryContainer
+                onClicked: root.startWindow()
+            }
+
+            body: StyledText {
+                width: parent.width
+                visible: root.waiting && root.attempt?.open === true
+                text: root.extensionsNote
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.onPrimaryContainer
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignLeft
+            }
+        }
+    }
+
+    SettingsGroup {
+        visible: root.step === "options"
+
+        OptionRow {
+            id: shareRow
+            subtitle: root.rowStatus("copy", I18n.tr("Logging out there also signs out here.", "sign-in option that shares a browser's login, what follows from it"))
+            subtitleColor: root.errorRow === "copy" ? Theme.error : Theme.surfaceVariantText
+            badgeIcon: "link"
+            spinning: root.importing === "copy" || root.listing
+            title: I18n.tr("Share a browser's login", "sign-in option that copies the session of a browser profile")
+            onClicked: {
+                if (root.browsersReadable) {
+                    root.copyLogin();
+                    return;
+                }
+                root.dropWindow();
+                browserAccess.show();
             }
         }
 
@@ -482,17 +524,6 @@ Column {
             spinning: root.importing === "paste"
             title: I18n.tr("Paste cookies", "add library dialog action that shows a field for pasted cookies")
             onClicked: root.pasteCookies()
-        }
-
-        OptionRow {
-            visible: FilesService.sandboxed && !root.browsersReadable
-            subtitle: I18n.tr("One-time setup to read a browser profile.", "sign-in option in Flatpak, opens the guide to granting a browser profile's folder")
-            badgeIcon: "lock_open"
-            title: I18n.tr("Sign in with a browser", "sign-in option and dialog that grant the Flatpak access to a browser profile")
-            onClicked: {
-                root.stopWatching();
-                browserAccess.show();
-            }
         }
     }
 
@@ -505,38 +536,74 @@ Column {
             enabled: !root.busy
             title: I18n.tr("Without account", "sign-in option that adds the library without signing in")
             onClicked: {
-                root.stopWatching();
+                root.dropWindow();
                 root.withoutAccount();
             }
         }
     }
 
     SettingsGroup {
-        visible: root.step === "found"
+        visible: root.step === "window"
 
-        OptionRow {
-            id: useRow
-            subtitle: I18n.tr("Signed in as %1", "scrobbling account state, %1 is the user name").arg(root.foundAccount)
-            badgeIcon: "check"
-            title: I18n.tr("Use this session", "sign-in option that takes the session the browser already holds")
-            onClicked: root.useFound()
+        SettingsRow {
+            id: browserRow
+            title: I18n.tr("Choose the browser", "browser sign-in guide step")
+            searchable: false
+
+            leading: SignInBadge {
+                letter: (1).toLocaleString(I18n.locale, "f", 0)
+            }
+
+            DDropdown {
+                id: commandDropdown
+                objectName: "signInBrowser"
+                anchors.verticalCenter: parent.verticalCenter
+                dropdownWidth: SettingsMetrics.dropdownWidth
+                options: root.commands.map(c => Phrases.browserInstall(c.browser, c.source))
+                optionValues: root.commands.map(c => c.browser + "\n" + c.source)
+                onValueChanged: value => root.commandChoice = value
+            }
+
+            Binding {
+                target: commandDropdown
+                property: "currentValue"
+                value: root.chosenCommand === null ? "" : root.chosenCommand.browser + "\n" + root.chosenCommand.source
+            }
         }
 
-        OptionRow {
-            subtitle: root.errorRow === "again" ? root.errorText : root.watching ? root.waitingText : ""
-            subtitleColor: root.errorRow === "again" ? Theme.error : Theme.surfaceVariantText
-            badgeIcon: "open_in_new"
-            spinning: root.watching
-            title: I18n.tr("Sign in again", "sign-in option that opens the sign-in page although the browser holds a session")
-            onClicked: root.signInAgain()
+        SettingsRow {
+            title: I18n.tr("Run this in a terminal", "browser sign-in guide step")
+            searchable: false
+
+            leading: SignInBadge {
+                letter: (2).toLocaleString(I18n.locale, "f", 0)
+            }
+
+            body: CommandBox {
+                command: root.chosenCommand?.command ?? ""
+                words: SignIn.words(command)
+                // an ended sign-in's command no longer works
+                copyable: command !== "" && root.windowError === ""
+            }
+        }
+
+        SettingsRow {
+            title: root.windowError || I18n.tr("Waiting for sign-in", "a sign-in while its window or command is awaited")
+            titleColor: root.windowError !== "" ? Theme.error : Theme.surfaceText
+            subtitle: root.windowError === "" ? root.extensionsNote : ""
+            searchable: false
+
+            leading: SignInBadge {
+                letter: root.windowError !== "" ? (3).toLocaleString(I18n.locale, "f", 0) : ""
+                spinning: root.waiting
+            }
 
             DButton {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: root.watching
-                text: I18n.tr("Cancel", "dialog dismiss button")
-                backgroundColor: "transparent"
-                textColor: Theme.primary
-                onClicked: root.cancelWatching()
+                visible: root.windowError !== ""
+                variant: "tonal"
+                text: I18n.tr("Try again", "library action that checks an unavailable library again")
+                onClicked: root.startWindow()
             }
         }
     }
@@ -732,6 +799,20 @@ Column {
 
         AccountsFailed {
             choices: accountChoices
+        }
+    }
+
+    SettingsGroup {
+        visible: root.step === "signed" && root.attempt?.open === true
+
+        SettingsRow {
+            title: I18n.tr("Close the sign-in window", "sign-in step after signing in through the sign-in window")
+            subtitle: I18n.tr("Without logging out there.", "sign-in step, how to close the sign-in window")
+            searchable: false
+
+            leading: SignInBadge {
+                iconName: "info"
+            }
         }
     }
 

@@ -184,7 +184,7 @@ Dux Music talks to the servers you add and, for the features below, to a few ser
 | ListenBrainz, Last.fm | Once you connect an account | The tracks you play | Scrobbling |
 | Discord (on this device) | When turned on and Discord runs | The playing track's title, artist and album | Rich Presence |
 
-Passwords and sign-in tokens stay in the system keyring. Signing in to YouTube Music from a browser keeps only that account's cookies. The [privacy details](docs/PRIVACY.md) list every address and case.
+Passwords and sign-in tokens stay in the system keyring. Sign in to YouTube Music uses a browser window with a temporary profile, so that login survives a logout in the everyday browser. A login shared from a browser ends with a logout there. Only the account's cookies are kept. The [privacy details](docs/PRIVACY.md) list every address and case.
 
 > [!WARNING]
 > YouTube Music support uses the same private interface as its web app. Google's terms don't allow other clients, so an account could be restricted. Use it at your own risk.

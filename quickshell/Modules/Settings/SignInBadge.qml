@@ -8,6 +8,7 @@ Rectangle {
     property string iconName: ""
     property string letter: ""
     property bool spinning: false
+    property color contentColor: Theme.onPrimaryContainer
 
     anchors.verticalCenter: parent?.verticalCenter
     width: Theme.iconButtonSize
@@ -20,7 +21,7 @@ Rectangle {
         visible: !root.spinning && root.iconName !== ""
         name: root.iconName
         size: Theme.iconSizeMedium
-        color: Theme.onPrimaryContainer
+        color: root.contentColor
     }
 
     StyledText {
@@ -29,13 +30,13 @@ Rectangle {
         text: root.letter
         font.pixelSize: Theme.fontSizeMedium
         font.weight: Theme.fontWeightMedium
-        color: Theme.onPrimaryContainer
+        color: root.contentColor
     }
 
     DLoadingIndicator {
         anchors.centerIn: parent
         visible: root.spinning
         size: root.width
-        color: Theme.onPrimaryContainer
+        color: root.contentColor
     }
 }

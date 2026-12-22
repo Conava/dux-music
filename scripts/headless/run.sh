@@ -14,6 +14,8 @@ take_slots "$scenario"
 W=$(mktemp -d /tmp/dph.XXXXXX)
 mkdir -p "$W"/{bin,home,out,rt,music,tree,config/qtengine,state,cache,data}
 chmod 700 "$W/rt"
+# Flatpak makes this folder for an app, and the daemon's socket goes into it.
+[ -n "${FLATPAK_ID:-}" ] && mkdir -p "$W/rt/app/$FLATPAK_ID"
 
 # Null audio on top of the private runtime dir, which already keeps mpv away from the real PipeWire.
 real_mpv=$(command -v mpv)
@@ -2303,6 +2305,14 @@ if [ -n "${YTM:-}" ]; then
     python3 -I "$here/fakeytmusic.py" prepare "$W/ytm" || exit 1
     openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=127.0.0.1 \
         -addext subjectAltName=IP:127.0.0.1 -keyout "$W/ytm/key.pem" -out "$W/ytm/cert.pem" 2>/dev/null || exit 1
+    # The sign-in window must never open an installed browser, which would reach the real service: the fake comes first
+    # on the PATH and opens the https links of the sandbox.
+    for b in firefox chromium; do
+        printf '#!/bin/sh\nexec python3 -I %q "$@"\n' "$here/fakebrowser.py" >"$W/bin/$b"
+        chmod +x "$W/bin/$b"
+    done
+    mkdir -p "$W/home/.config"
+    printf '[Default Applications]\nx-scheme-handler/https=firefox.desktop\n' | tee "$W/config/mimeapps.list" >"$W/home/.config/mimeapps.list"
 fi
 
 # Icon lookups only cost what they cost on a real desktop with a real theme.
@@ -2324,7 +2334,7 @@ nolib=${line:+1}
 # The dead proxy keeps lyrics providers and artist lookups off the network (localhost, the fake server, bypasses it). Switching the lyrics setting off instead would drop the menu rows the lyrics scenario checks.
 env -i LANG=C.UTF-8 USER="$USER" HOME="$W/home" PATH="$W/bin:$repo/core/bin:/usr/bin:/bin" XDG_RUNTIME_DIR="$W/rt" \
     XDG_CONFIG_HOME="$W/config" XDG_STATE_HOME="$W/state" XDG_CACHE_HOME="$W/cache" XDG_DATA_HOME="$W/data" \
-    HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 \
+    HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 ${FLATPAK_ID:+FLATPAK_ID="$FLATPAK_ID"} \
     XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/share}" QT_QPA_PLATFORMTHEME=qtengine DMUSIC_WINRULES=off DMUSIC_CAST=off DMUSIC_BACKEND="${DMUSIC_BACKEND:-}" \
     DMUSIC_DISABLE_HOT_RELOAD=1 HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_CRASHREPORTER=1 \
     W="$W" LIB="$here/lib.sh" SCENARIO="$scenario" HEADLESS_NOLIB="$nolib" SERVER="${SERVER:-}" YTM="${YTM:-}" GAP_MAX="${GAP_MAX:-}" SEEN_MAX="${SEEN_MAX:-}" DELAY="${DELAY:-}" SETTLE="${SETTLE:-}" FEEL_LEGS="${FEEL_LEGS:-}" FEEL_SPEED="${FEEL_SPEED:-}" FEEL_COST="${FEEL_COST:-}" HEADLESS_PROFILE="${HEADLESS_PROFILE:-}" HEADLESS_SCALE="${HEADLESS_SCALE:-}" \

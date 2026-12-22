@@ -46,6 +46,7 @@ WindowDialog {
         PlayerService.updateLibrary(libraryId, {
             "session": sessionIn.ticket
         });
+        sessionIn.taken();
         sessionIn.reset();
         opened = false;
     }
@@ -103,7 +104,7 @@ WindowDialog {
     actions: [
         DButton {
             text: I18n.tr("Back", "dialog button that returns to the previous step")
-            visible: root.session && (sessionIn.step === "found" || sessionIn.step === "profiles" || sessionIn.step === "paste")
+            visible: root.session && (sessionIn.step === "window" || sessionIn.step === "profiles" || sessionIn.step === "paste")
             enabled: !sessionIn.busy
             backgroundColor: "transparent"
             textColor: Theme.primary

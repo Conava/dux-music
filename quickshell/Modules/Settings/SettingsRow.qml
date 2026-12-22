@@ -39,6 +39,7 @@ T.Control {
     property color rowColor: SettingsMetrics.rowColor
     property color iconColor: Theme.primary
     property color titleColor: Theme.surfaceText
+    property real titleSize: Theme.fontSizeMedium
 
     default property alias trailing: trailingSlot.data
     property alias leading: leadingSlot.data
@@ -231,7 +232,7 @@ T.Control {
                 StyledText {
                     width: parent.width
                     text: root.title
-                    font.pixelSize: Theme.fontSizeMedium
+                    font.pixelSize: root.titleSize
                     font.weight: Theme.fontWeightMedium
                     color: root.titleColor
                     wrapMode: Text.WordWrap

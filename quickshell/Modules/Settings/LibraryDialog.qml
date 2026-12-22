@@ -230,6 +230,8 @@ WindowDialog {
                 return;
             }
             if (self.step === "login") {
+                // before the step changes, which would cancel the sign-in window
+                sessionIn.taken();
                 self.offerPending = true;
                 self.addedLibrary = reply.id ?? "";
                 offerTimer.restart();

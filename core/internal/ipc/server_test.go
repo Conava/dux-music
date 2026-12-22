@@ -7,6 +7,7 @@ import (
 	"math"
 	"net"
 	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -19,6 +20,11 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	// signinwindow_test.go starts the test binary under a browser's name.
+	if name := filepath.Base(os.Args[0]); name == fakeBrowserName || name == fakeChromiumName {
+		runFakeBrowser(os.Args[1:])
+		return
+	}
 	testenv.ShortTempDir()
 	os.Exit(m.Run())
 }

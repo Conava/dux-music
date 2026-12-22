@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
 import qs.Common
 import qs.Services
 import qs.Modules
@@ -27,17 +26,6 @@ WindowDialog {
         return install.browser + "\n" + install.source;
     }
 
-    function label(install) {
-        const name = Phrases.browserName(install.browser);
-        switch (install.source) {
-        case "flathub":
-            return I18n.tr("%1 (Flathub)", "browser installed from Flathub, %1 is its name").arg(name);
-        case "snap":
-            return I18n.tr("%1 (Snap)", "browser installed as a Snap, %1 is its name").arg(name);
-        }
-        return name;
-    }
-
     function show() {
         opened = true;
         const ticket = ++askTicket;
@@ -48,7 +36,7 @@ WindowDialog {
         });
     }
 
-    title: I18n.tr("Sign in with a browser", "sign-in option and dialog that grant the Flatpak access to a browser profile")
+    title: I18n.tr("Share a browser's login", "sign-in option that copies the session of a browser profile")
     acceptEnabled: false
     onRejected: opened = false
 
@@ -65,7 +53,7 @@ WindowDialog {
                 id: browserDropdown
                 anchors.verticalCenter: parent.verticalCenter
                 dropdownWidth: SettingsMetrics.dropdownWidth
-                options: root.installs.map(i => root.label(i))
+                options: root.installs.map(i => Phrases.browserInstall(i.browser, i.source))
                 optionValues: root.installs.map(i => root.key(i))
                 onValueChanged: value => root.choice = value
             }
@@ -89,36 +77,9 @@ WindowDialog {
                 width: parent.width
                 spacing: Theme.spacingS
 
-                Rectangle {
-                    width: parent.width
-                    height: commandText.implicitHeight + Theme.spacingM * 2
-                    radius: Theme.cornerRadiusS
-                    color: Theme.surfaceContainerHighest
-
-                    // one argument per line with shell continuations, so a line only breaks between arguments
-                    StyledText {
-                        id: commandText
-                        x: Theme.spacingM
-                        y: Theme.spacingM
-                        width: parent.width - Theme.spacingM * 2
-                        isMonospace: true
-                        text: root.commandLines.join(" \\\n    ")
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.onSurface
-                        wrapMode: Text.Wrap
-                        Accessible.name: root.command
-                    }
-                }
-
-                DButton {
-                    text: I18n.tr("Copy", "copy a config snippet")
-                    iconName: "content_copy"
-                    variant: "tonal"
-                    enabled: root.command !== ""
-                    onClicked: {
-                        Quickshell.clipboardText = root.command;
-                        Router.notify(I18n.tr("Copied", "toast after text was copied to the clipboard"));
-                    }
+                CommandBox {
+                    command: root.command
+                    words: root.commandLines
                 }
 
                 StyledText {

@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -66,6 +68,12 @@ type Env struct {
 	// Flatpak is set inside the sandbox, where only the browser folders
 	// the user granted access to can be read.
 	Flatpak bool
+	// LookPath, FlatpakSystemDir and SnapDirs find the installed browsers.
+	LookPath         func(string) (string, error)
+	FlatpakSystemDir string
+	SnapDirs         []string
+	// Hostname and BootID tell whether a browser's lock can still be held.
+	Hostname, BootID string
 }
 
 // SystemEnv describes the current user's session. store may be nil, which
@@ -96,7 +104,23 @@ func systemEnv(flatpak bool) Env {
 		DataDirs:   xdgList("XDG_DATA_DIRS", "/usr/local/share:/usr/share"),
 		TempDir:    xdgDir("XDG_RUNTIME_DIR", os.TempDir()),
 		Flatpak:    flatpak,
+
+		LookPath:         exec.LookPath,
+		FlatpakSystemDir: "/var/lib/flatpak",
+		SnapDirs:         []string{"/snap", "/var/lib/snapd/snap"},
+		Hostname:         hostname(),
+		BootID:           bootID(),
 	}
+}
+
+func hostname() string {
+	name, _ := os.Hostname()
+	return name
+}
+
+func bootID() string {
+	data, _ := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	return strings.TrimSpace(string(data))
 }
 
 var staleOnce sync.Once
@@ -158,16 +182,23 @@ func Cookies(ctx context.Context, p Profile, domains []string, env Env) ([]Cooki
 // It reads names, hosts and expiry only, never values, so it needs no keyring
 // access. The answer is kept until the profile's cookie files change.
 func HasSession(ctx context.Context, p Profile, domains, required []string, env Env) bool {
+	present, err := SessionPresent(ctx, p, domains, required, env)
+	return err == nil && present
+}
+
+// SessionPresent is HasSession that tells an unreadable profile from one
+// without a session.
+func SessionPresent(ctx context.Context, p Profile, domains, required []string, env Env) (bool, error) {
 	cookies, err := presentCookies(ctx, p, domains, env)
 	if err != nil {
-		return false
+		return false, err
 	}
 	for _, name := range required {
 		if !slices.ContainsFunc(cookies, func(c Cookie) bool { return c.Name == name }) {
-			return false
+			return false, nil
 		}
 	}
-	return true
+	return true, nil
 }
 
 // Header builds a Cookie request header; longer paths come first.
@@ -341,6 +372,16 @@ var (
 	presenceMu    sync.Mutex
 	presenceCache = map[string]presence{}
 )
+
+// Forget drops what was read from the profiles in dir, once it is deleted.
+func Forget(dir string) {
+	presenceMu.Lock()
+	defer presenceMu.Unlock()
+	maps.DeleteFunc(presenceCache, func(key string, _ presence) bool {
+		path, _, _ := strings.Cut(key, "\x00")
+		return path == dir || strings.HasPrefix(path, dir+string(filepath.Separator))
+	})
+}
 
 // presentCookies lists the unexpired cookies of the domains with name, host
 // and expiry set. A profile whose files haven't changed since the last call

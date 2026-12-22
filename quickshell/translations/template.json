@@ -1547,6 +1547,13 @@
     "comment": ""
   },
   {
+    "term": "Browser extensions aren't available in the sign-in window.",
+    "translation": "",
+    "context": "shown with the sign-in window or its command",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Browse…",
     "translation": "",
     "context": "library dialog button that opens the folder picker",
@@ -1862,6 +1869,13 @@
     "comment": ""
   },
   {
+    "term": "Close the sign-in window",
+    "translation": "",
+    "context": "sign-in step after signing in through the sign-in window",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Collection tiles",
     "translation": "",
     "context": "page options: Favorites, Most played, History and Downloads as tiles above the playlists",
@@ -2012,13 +2026,6 @@
     "term": "Copy",
     "translation": "",
     "context": "copy a config snippet",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Copy login from a browser",
-    "translation": "",
-    "context": "sign-in option that imports a browser profile's session",
     "reference": "",
     "comment": ""
   },
@@ -2369,6 +2376,13 @@
     "term": "Couldn't move the track",
     "translation": "",
     "context": "toast when moving a queue entry fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't open a sign-in window",
+    "translation": "",
+    "context": "why a browser sign-in can't be used",
     "reference": "",
     "comment": ""
   },
@@ -4067,6 +4081,13 @@
     "comment": ""
   },
   {
+    "term": "Install Firefox, Chrome or another supported browser.",
+    "translation": "",
+    "context": "why the sign-in window can't open",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Installed",
     "translation": "",
     "context": "about page: a component is installed",
@@ -4655,6 +4676,13 @@
     "comment": ""
   },
   {
+    "term": "Logging out there also signs out here.",
+    "translation": "",
+    "context": "sign-in option that shares a browser's login, what follows from it",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Look up artist info online",
     "translation": "",
     "context": "general setting",
@@ -5215,13 +5243,6 @@
     "comment": ""
   },
   {
-    "term": "No new sign-in found.",
-    "translation": "",
-    "context": "sign-in step, the browser's session didn't change",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "No play/pause button. Media keys and the CLI still work.",
     "translation": "",
     "context": "customization warning",
@@ -5656,13 +5677,6 @@
     "comment": ""
   },
   {
-    "term": "One-time setup to read a browser profile.",
-    "translation": "",
-    "context": "sign-in option in Flatpak, opens the guide to granting a browser profile's folder",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Online",
     "translation": "",
     "context": "search section and Home shelf source: results from an online library",
@@ -5750,13 +5764,6 @@
     "term": "Open or close full view",
     "translation": "",
     "context": "fixed keyboard shortcut",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Open sign-in in the browser",
-    "translation": "",
-    "context": "sign-in option that opens the service's sign-in page",
     "reference": "",
     "comment": ""
   },
@@ -7504,6 +7511,13 @@
     "comment": ""
   },
   {
+    "term": "Share a browser's login",
+    "translation": "",
+    "context": "sign-in option that copies the session of a browser profile",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Shared secret",
     "translation": "",
     "context": "Last.fm sign-in field",
@@ -7702,7 +7716,7 @@
   {
     "term": "Sign in again",
     "translation": "",
-    "context": "library action that signs in to an expired library | sign-in option that opens the sign-in page although the browser holds a session",
+    "context": "library action that signs in to an expired library",
     "reference": "",
     "comment": ""
   },
@@ -7721,9 +7735,9 @@
     "comment": ""
   },
   {
-    "term": "Sign in with a browser",
+    "term": "Sign in to %1",
     "translation": "",
-    "context": "sign-in option and dialog that grant the Flatpak access to a browser profile",
+    "context": "highlighted sign-in option and its step, %1 is the service",
     "reference": "",
     "comment": ""
   },
@@ -7745,6 +7759,20 @@
     "term": "Sign-in expired. Sign in again.",
     "translation": "",
     "context": "why a server library can't be used",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Sign-in timed out",
+    "translation": "",
+    "context": "why the sign-in window gave no session",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Sign-in window closed",
+    "translation": "",
+    "context": "why the sign-in window gave no session",
     "reference": "",
     "comment": ""
   },
@@ -8060,6 +8088,13 @@
     "term": "Statistics",
     "translation": "",
     "context": "navigation destination: plays per day, top artists and genres",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Stays signed in after browser logouts.",
+    "translation": "",
+    "context": "highlighted sign-in option, what sets it apart from sharing a browser's login",
     "reference": "",
     "comment": ""
   },
@@ -8911,13 +8946,6 @@
     "comment": ""
   },
   {
-    "term": "Use this session",
-    "translation": "",
-    "context": "sign-in option that takes the session the browser already holds",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "User name",
     "translation": "",
     "context": "add server dialog field",
@@ -9037,16 +9065,16 @@
     "comment": ""
   },
   {
-    "term": "Waiting for sign-in in %1",
+    "term": "Waiting for sign-in",
     "translation": "",
-    "context": "sign-in option while the sign-in page is open, %1 is a browser",
+    "context": "a sign-in while its window or command is awaited",
     "reference": "",
     "comment": ""
   },
   {
-    "term": "Waiting for sign-in in the browser",
+    "term": "Waiting for sign-in in %1",
     "translation": "",
-    "context": "sign-in option while the sign-in page is open",
+    "context": "sign-in option while the sign-in window is open, %1 is a browser",
     "reference": "",
     "comment": ""
   },
@@ -9131,6 +9159,13 @@
     "term": "Without account",
     "translation": "",
     "context": "sign-in option that adds the library without signing in | state of an online library that isn't signed in",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Without logging out there.",
+    "translation": "",
+    "context": "sign-in step, how to close the sign-in window",
     "reference": "",
     "comment": ""
   },

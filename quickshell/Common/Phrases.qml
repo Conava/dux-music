@@ -27,6 +27,18 @@ Singleton {
         return names[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
     }
 
+    // a browser as installed from "system", "flathub" or "snap"
+    function browserInstall(id, source) {
+        const name = browserName(id);
+        switch (source) {
+        case "flathub":
+            return I18n.tr("%1 (Flathub)", "browser installed from Flathub, %1 is its name").arg(name);
+        case "snap":
+            return I18n.tr("%1 (Snap)", "browser installed as a Snap, %1 is its name").arg(name);
+        }
+        return name;
+    }
+
     function repeatState(mode) {
         switch (mode) {
         case "all":
@@ -391,6 +403,10 @@ Singleton {
             return I18n.tr("Couldn't read the browser's key", "why a browser sign-in can't be used");
         case "browserUnreadable":
             return I18n.tr("Couldn't read the browser's cookies", "why a browser sign-in can't be used");
+        case "noBrowser":
+            return I18n.tr("Install Firefox, Chrome or another supported browser.", "why the sign-in window can't open");
+        case "browserFailed":
+            return I18n.tr("Couldn't open a sign-in window", "why a browser sign-in can't be used");
         case "saveFolderGone":
             return I18n.tr("The folder isn't available", "why tracks can't be saved to a folder: it was removed or its drive isn't mounted");
         case "saveFolderFull":

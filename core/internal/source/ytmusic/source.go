@@ -41,6 +41,9 @@ const (
 
 	// accountURL is where the browser signs in and what a library's url is.
 	accountURL = "https://music.youtube.com"
+	// loginURL is Google's sign-in, which goes on to YouTube's sign-in handler
+	// and from there to accountURL.
+	loginURL = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F"
 
 	serverType = "YouTube Music"
 )
@@ -293,6 +296,7 @@ func (s *Source) FilterCapabilities(caps []string) []string {
 func (s *Source) Session() source.SessionSpec {
 	return source.SessionSpec{
 		SignInURL: accountURL,
+		LoginURL:  loginURL,
 		Domains:   []string{"youtube.com"},
 		Required:  []string{"SAPISID"},
 		Login: []string{"SID", "HSID", "SSID", "APISID", "SAPISID", "LSID", "__Secure-1PSID", "__Secure-3PSID",

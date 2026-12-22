@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,20 +27,20 @@ import (
 type sessionSource struct {
 	plainSource
 	cookies string
-	pings   *atomic.Int32 // counts Ping calls when set
 }
 
 func (s *sessionSource) Session() source.SessionSpec {
-	return source.SessionSpec{SignInURL: "https://music.example.com/signin?x=1", Domains: []string{"example.com"},
+	return source.SessionSpec{SignInURL: "https://music.example.com/signin?x=1", LoginURL: fakeLoginURL, Domains: []string{"example.com"},
 		Required: []string{"SID", "SAPISID"}, Login: []string{"SID", "SAPISID"}, DefaultName: "Fake Music", Anonymous: true, AccountKeys: []string{"accountIndex", "accountKey"}}
 }
 
 func (s *sessionSource) Ping(context.Context) (source.ServerInfo, error) {
-	if s.pings != nil {
-		s.pings.Add(1)
-	}
 	for _, part := range strings.Split(s.cookies, "; ") {
 		if v, ok := strings.CutPrefix(part, "SID="); ok {
+			service.asks.Add(1)
+			if err := service.failure.Load(); err != nil {
+				return source.ServerInfo{}, *err
+			}
 			if v == "down" {
 				return source.ServerInfo{}, &net.OpError{Op: "dial", Err: errors.New("network unreachable")}
 			}
@@ -61,9 +60,7 @@ func (s *sessionSource) Accounts(context.Context) ([]source.AccountChoice, error
 	if strings.Contains(s.cookies, "SID=down") || strings.Contains(s.cookies, "nolist") {
 		return nil, source.ErrSignInRefused
 	}
-	quiet := *s
-	quiet.pings = nil
-	info, _ := quiet.Ping(context.Background())
+	info, _ := s.Ping(context.Background())
 	first := strings.TrimPrefix(info.Account, "acct-")
 	person := first
 	if _, v, ok := strings.Cut(s.cookies, "PERSON="); ok {
@@ -137,7 +134,8 @@ type signInRig struct {
 	libs    *library.Manager
 	tmp     string
 	// read by every request
-	env *browsersession.Env
+	env  *browsersession.Env
+	deps *Deps
 }
 
 func newSignInRig(t *testing.T) *signInRig {
@@ -174,7 +172,7 @@ func newSignInRig(t *testing.T) *signInRig {
 	r := NewRegistry()
 	RegisterLibraries(r, deps)
 	RegisterSignIn(r, deps, func() browsersession.Env { return env })
-	return &signInRig{r: r, secrets: secrets, libs: libs, tmp: tmp, env: &env}
+	return &signInRig{r: r, secrets: secrets, libs: libs, tmp: tmp, env: &env, deps: deps}
 }
 
 // The sign-in step offers the browser rows only where a profile can be read,
@@ -414,150 +412,6 @@ func TestTicketsExpireAndAreSingleUse(t *testing.T) {
 	assert.Empty(t, ts.m, "an expired ticket is cleared from memory")
 }
 
-// addCookies writes cookies into an existing profile, as a browser does when
-// it signs in, and moves the file's time on so a cached look sees the change.
-func addCookies(t *testing.T, root, dir string, cookies map[string]string) {
-	t.Helper()
-	file := filepath.Join(root, dir, "cookies.sqlite")
-	db, err := sql.Open("sqlite", "file:"+file)
-	require.NoError(t, err)
-	for name, value := range cookies {
-		_, err = db.Exec(`INSERT INTO moz_cookies (host, name, value, path, expiry, isSecure, isHttpOnly) VALUES ('.example.com', ?, ?, '/', ?, 1, 0)`,
-			name, value, time.Now().Add(time.Hour).Unix())
-		require.NoError(t, err)
-	}
-	require.NoError(t, db.Close())
-	later := time.Now().Add(time.Minute)
-	require.NoError(t, os.Chtimes(file, later, later))
-}
-
-// The sign-in through the browser that opens links: a session already there
-// signs in on the first ask, one that appears later on the next ask, and none
-// keeps it waiting. Only the default browser's profiles count, and a session
-// the service refused is asked about again only once its cookies change.
-func TestBrowserSignIn(t *testing.T) {
-	signed := map[string]string{"SID": "sid-secret-1", "SAPISID": "sapi-secret-1"}
-	type ask struct {
-		before map[string]string // cookies the "main" profile gains before this ask
-		after  bool              // asks to sign in again beyond the ticket the last ask answered
-		want   map[string]any
-	}
-	for name, tc := range map[string]struct {
-		defaultApp string            // the https handler in mimeapps.list, "" for none
-		main       map[string]string // the main Firefox profile's cookies at the start
-		other      map[string]string // a second Firefox profile's
-		chrome     bool              // a Chrome profile exists, without a session
-		asks       []ask
-		pings      int
-	}{
-		"already signed in": {defaultApp: "firefox.desktop", main: signed,
-			asks:  []ask{{want: map[string]any{"account": "acct-1"}}},
-			pings: 1},
-		"signed in later": {defaultApp: "firefox.desktop", main: map[string]string{"UNRELATED": "x"},
-			asks: []ask{
-				{want: map[string]any{"waiting": true, "browser": "firefox"}},
-				{want: map[string]any{"waiting": true, "browser": "firefox"}},
-				{before: signed, want: map[string]any{"account": "acct-1"}},
-			},
-			pings: 1},
-		"never": {defaultApp: "firefox.desktop", main: map[string]string{"UNRELATED": "x"},
-			asks: []ask{
-				{want: map[string]any{"waiting": true, "browser": "firefox"}},
-				{want: map[string]any{"waiting": true, "browser": "firefox"}},
-				{want: map[string]any{"waiting": true, "browser": "firefox"}},
-			}},
-		"another browser's session doesn't count": {defaultApp: "google-chrome.desktop", main: signed, chrome: true,
-			asks: []ask{{want: map[string]any{"waiting": true, "browser": "chrome"}}}},
-		"a refused session is asked about once": {defaultApp: "firefox.desktop", main: map[string]string{"SID": "bad", "SAPISID": "sapi-secret-1"},
-			asks: []ask{
-				{want: map[string]any{"waiting": true, "browser": "firefox"}},
-				{want: map[string]any{"waiting": true, "browser": "firefox"}},
-				{before: map[string]string{"SID": "sid-secret-2"}, want: map[string]any{"account": "acct-2"}},
-			},
-			pings: 2},
-		"an unreachable service keeps waiting and is asked again": {defaultApp: "firefox.desktop", main: map[string]string{"SID": "down", "SAPISID": "sapi-secret-1"},
-			asks: []ask{
-				{want: map[string]any{"waiting": true, "browser": "firefox"}},
-				{want: map[string]any{"waiting": true, "browser": "firefox"}},
-				{before: map[string]string{"SID": "sid-secret-2"}, want: map[string]any{"account": "acct-2"}},
-			},
-			pings: 3},
-		"signing in again waits for other cookies": {defaultApp: "firefox.desktop", main: signed,
-			asks: []ask{
-				{want: map[string]any{"account": "acct-1"}},
-				{after: true, want: map[string]any{"waiting": true, "browser": "firefox"}},
-				{after: true, before: map[string]string{"SID": "sid-secret-2"}, want: map[string]any{"account": "acct-2"}},
-			},
-			pings: 2},
-		"a rotating cookie isn't a sign-in": {defaultApp: "firefox.desktop", main: signed,
-			asks: []ask{
-				{want: map[string]any{"account": "acct-1"}},
-				{after: true, before: map[string]string{"SID": "sid-secret-1", "SIDCC": "rotated"}, want: map[string]any{"waiting": true, "browser": "firefox"}},
-			},
-			pings: 1},
-		"other login cookies of the same accounts aren't a sign-in": {defaultApp: "firefox.desktop", main: map[string]string{"SID": "sid-secret-1", "SAPISID": "sapi-secret-1", "PERSON": "p"},
-			asks: []ask{
-				{want: map[string]any{"account": "acct-1"}},
-				{after: true, before: map[string]string{"SID": "sid-secret-2", "PERSON": "p"}, want: map[string]any{"waiting": true, "browser": "firefox"}},
-			},
-			pings: 1},
-		"unknown default browser with one session": {main: map[string]string{"UNRELATED": "x"}, other: signed,
-			asks:  []ask{{want: map[string]any{"account": "acct-1"}}},
-			pings: 1},
-		"unknown default browser with two sessions": {main: signed, other: signed,
-			asks: []ask{{want: map[string]any{"several": true}}}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			var pings atomic.Int32
-			rig := newBrowserRig(t, &pings)
-			root := filepath.Join(rig.home, ".mozilla", "firefox")
-			ini := "[Profile0]\nName=main\nIsRelative=1\nPath=main.default\nDefault=1\n"
-			firefoxProfile(t, root, "main.default", tc.main)
-			if tc.other != nil {
-				ini += "\n[Profile1]\nName=other\nIsRelative=1\nPath=other.second\n"
-				firefoxProfile(t, root, "other.second", tc.other)
-			}
-			require.NoError(t, os.WriteFile(filepath.Join(root, "profiles.ini"), []byte(ini), 0o644))
-			if tc.chrome {
-				dir := filepath.Join(rig.home, ".config", "google-chrome", "Default")
-				require.NoError(t, os.MkdirAll(dir, 0o755))
-				require.NoError(t, os.WriteFile(filepath.Join(dir, "Cookies"), nil, 0o644))
-			}
-			if tc.defaultApp != "" {
-				require.NoError(t, os.WriteFile(filepath.Join(rig.home, ".config", "mimeapps.list"),
-					[]byte("[Default Applications]\nx-scheme-handler/https="+tc.defaultApp+"\n"), 0o644))
-			}
-			var last any
-			for i, a := range tc.asks {
-				if a.before != nil {
-					// the browser replaces its cookies on sign-in
-					_, err := sqlExec(filepath.Join(root, "main.default", "cookies.sqlite"), `DELETE FROM moz_cookies`)
-					require.NoError(t, err)
-					merged := map[string]string{"SAPISID": "sapi-secret-1"}
-					for k, v := range a.before {
-						merged[k] = v
-					}
-					addCookies(t, root, "main.default", merged)
-				}
-				params := map[string]any{"kind": "fake"}
-				if a.after {
-					params["after"] = last
-				}
-				got := call(t, rig.r, "libraries.browserSignIn", params)
-				assert.NotContains(t, got.raw, "secret", "no reply carries a cookie")
-				out := result[map[string]any](t, got)
-				if ticket, ok := out["ticket"]; ok {
-					assert.NotEmpty(t, ticket)
-					last = ticket
-					delete(out, "ticket")
-				}
-				assert.Equal(t, a.want, out, "ask %d", i+1)
-			}
-			assert.Equal(t, tc.pings, int(pings.Load()), "times the service was asked")
-		})
-	}
-}
-
 func sqlExec(file, query string) (sql.Result, error) {
 	db, err := sql.Open("sqlite", "file:"+file)
 	if err != nil {
@@ -565,35 +419,6 @@ func sqlExec(file, query string) (sql.Result, error) {
 	}
 	defer db.Close()
 	return db.Exec(query)
-}
-
-type browserRig struct {
-	r    *Registry
-	home string
-}
-
-// newBrowserRig is a sign-in registry over an empty home; pings counts the
-// sessions the service was asked about.
-func newBrowserRig(t *testing.T, pings *atomic.Int32) browserRig {
-	t.Helper()
-	ctx := context.Background()
-	store, err := library.Open(ctx, dbPath(t))
-	require.NoError(t, err)
-	t.Cleanup(func() { store.Close() })
-	factory := func(lib source.Library, env source.Env) (source.Source, error) {
-		cookies, _ := env.Secrets.Get(lib.ID, source.SecretCookies)
-		return &sessionSource{plainSource: plainSource{lib: lib}, cookies: cookies, pings: pings}, nil
-	}
-	libs := library.NewManager(store, source.Registry{"fake": factory}, source.Env{Secrets: &memSecrets{}})
-	t.Cleanup(libs.Close)
-	require.NoError(t, libs.Load(ctx))
-	home := t.TempDir()
-	require.NoError(t, os.MkdirAll(filepath.Join(home, ".config"), 0o755))
-	env := browsersession.Env{Home: home, ConfigHome: filepath.Join(home, ".config"), DataHome: filepath.Join(home, ".local", "share"), TempDir: t.TempDir()}
-	deps := &Deps{Bus: NewBus(), Libraries: libs, Ctx: ctx}
-	r := NewRegistry()
-	RegisterSignIn(r, deps, func() browsersession.Env { return env })
-	return browserRig{r: r, home: home}
 }
 
 func TestChoosingAnAccountBeforeAddingSetsTheLibrarysIdentity(t *testing.T) {

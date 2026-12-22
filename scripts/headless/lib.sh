@@ -173,19 +173,22 @@ save_ui_log() {
     done >"$W/out/ui.log" 2>&1
 }
 
+# where the daemon puts its socket
+socket_dir="$XDG_RUNTIME_DIR${FLATPAK_ID:+/app/$FLATPAK_ID}"
+
 wait_for_daemon() {
     for _ in $(seq 1 60); do
-        ls "$XDG_RUNTIME_DIR"/dmusic*.sock >/dev/null 2>&1 && return 0
+        ls "$socket_dir"/dmusic*.sock >/dev/null 2>&1 && return 0
         sleep 0.5
     done
     return 1
 }
 
 rpc() {
-    python3 -I - "$1" "$2" <<'P'
+    python3 -I - "$1" "$2" "$socket_dir" <<'P'
 import glob, json, os, socket, sys
 s = socket.socket(socket.AF_UNIX)
-s.connect(sorted(glob.glob(os.environ["XDG_RUNTIME_DIR"] + "/dmusic*.sock"))[-1])
+s.connect(sorted(glob.glob(sys.argv[3] + "/dmusic*.sock"))[-1])
 f = s.makefile("rwb")
 f.readline()
 f.write(json.dumps({"id": 1, "method": sys.argv[1], "params": json.loads(sys.argv[2])}).encode() + b"\n")
@@ -355,4 +358,25 @@ ytstate() {
     curl -s --noproxy "*" --max-time 10 --cacert "$W/ytm/cert.pem" "https://127.0.0.1:$(cat "$W/ytm/port")/state" | python3 -I -c 'import json, sys
 d = json.load(sys.stdin)
 print(json.dumps(d) if len(sys.argv) < 2 else eval(sys.argv[1]))' "$@"
+}
+
+# The sign-in window's fake browser (fakebrowser.py, YTM=1). signin_window: its profile, once it runs; fails without one.
+signin_window() {
+    local marker
+    for marker in "$XDG_DATA_HOME"/dmusic/signin/profile-*/running; do
+        [ -e "$marker" ] && echo "${marker%/running}" && return 0
+    done
+    return 1
+}
+# the sign-in profiles on disk
+signin_profiles() { find "$XDG_DATA_HOME/dmusic/signin" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l; }
+# window_signin COOKIE_HEADER: someone signs in there; window_close: the window is closed
+window_signin() {
+    local dir
+    dir=$(signin_window) || return 1
+    printf '%s' "$1" >"$dir/signin.tmp" && mv "$dir/signin.tmp" "$dir/do-signin"
+}
+window_close() {
+    local dir
+    dir=$(signin_window) && touch "$dir/do-close"
 }

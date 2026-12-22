@@ -11,6 +11,7 @@ import (
 var desktopBrowsers = map[string]string{
 	"firefox.desktop":                       "firefox",
 	"firefox-esr.desktop":                   "firefox",
+	"firefox_firefox.desktop":               "firefox",
 	"org.mozilla.firefox.desktop":           "firefox",
 	"zen.desktop":                           "zen",
 	"zen-browser.desktop":                   "zen",
@@ -26,12 +27,14 @@ var desktopBrowsers = map[string]string{
 	"net.waterfox.waterfox.desktop":         "waterfox",
 	"chromium.desktop":                      "chromium",
 	"chromium-browser.desktop":              "chromium",
+	"chromium_chromium.desktop":             "chromium",
 	"org.chromium.Chromium.desktop":         "chromium",
 	"google-chrome.desktop":                 "chrome",
 	"google-chrome-stable.desktop":          "chrome",
 	"com.google.Chrome.desktop":             "chrome",
 	"brave-browser.desktop":                 "brave",
 	"brave.desktop":                         "brave",
+	"brave_brave.desktop":                   "brave",
 	"com.brave.Browser.desktop":             "brave",
 	"microsoft-edge.desktop":                "edge",
 	"com.microsoft.Edge.desktop":            "edge",
@@ -40,12 +43,34 @@ var desktopBrowsers = map[string]string{
 	"com.vivaldi.Vivaldi.desktop":           "vivaldi",
 	"opera.desktop":                         "opera",
 	"com.opera.Opera.desktop":               "opera",
+	"opera_opera.desktop":                   "opera",
 }
 
 // DefaultBrowser names the browser mimeapps.list opens https links with
 // ("zen", "chrome", ...), or "" when it is unset or not a supported one.
 // The user's file wins over the system ones.
 func DefaultBrowser(env Env) string {
+	browser, _ := defaultDesktop(env)
+	return browser
+}
+
+// defaultBuild is the default browser and how it is installed, as far as its
+// desktop file id tells: "system", "flathub" or "snap".
+func defaultBuild(env Env) (browser, source string) {
+	browser, id := defaultDesktop(env)
+	app := flathubApp(browser)
+	switch {
+	case browser == "":
+		return "", ""
+	case id == app+".desktop":
+		return browser, "flathub"
+	case strings.Contains(id, "_") && strings.HasPrefix(id, browser+"_"):
+		return browser, "snap"
+	}
+	return browser, "system"
+}
+
+func defaultDesktop(env Env) (browser, id string) {
 	files := []string{filepath.Join(env.ConfigHome, "mimeapps.list")}
 	for _, d := range env.ConfigDirs {
 		files = append(files, filepath.Join(d, "mimeapps.list"))
@@ -61,12 +86,12 @@ func DefaultBrowser(env Env) string {
 		}
 		for _, id := range ids {
 			if b := desktopBrowsers[id]; b != "" {
-				return b
+				return b, id
 			}
 		}
-		return ""
+		return "", ""
 	}
-	return ""
+	return "", ""
 }
 
 // httpsHandlers returns the desktop ids listed for https links under

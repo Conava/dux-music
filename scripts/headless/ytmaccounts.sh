@@ -7,8 +7,9 @@
 # and picks); the library's page lists the accounts too; a like made while the service is unreachable waits in the
 # queue, and choosing the brand account then sends its page id, never sends that like as the brand account, and
 # replaces everything of the second account with the brand account's; choosing the first account again brings its
-# own back; signing the library in again keeps the account it acts as, or takes
-# another one chosen there, which its page then names, and no log holds the cookie. Needs YTM=1.
+# own back; signing the library in again, through the sign-in window (fakebrowser.py) or a pasted cookie, keeps the
+# account it acts as, or takes another one chosen there, which its page then names, and no log holds the cookie. Needs
+# YTM=1.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -192,15 +193,22 @@ try_until 90 daemon_is "$want_second"
 wait_until "the second account's sync" 120 synced
 synced_before=$(libfield 'l.get("lastScan", 0)')
 ask press Account 0 >/dev/null
-wait_until "the library's sign-in" 15 in_settings "Paste cookies"
-wl-copy "$cookie"
-ask press "Paste cookies" 0 >/dev/null
+wait_until "the library's sign-in" 15 in_settings "Sign in to YouTube Music"
+ask press "Sign in to YouTube Music" 0 >/dev/null
+wait_until "the sign-in window" 15 signin_window
+window_signin "$cookie"
 wait_until "the signed-in step" 30 in_settings Change
+fact "the window still open is to be closed" "$(yes_no in_settings "Close the sign-in window")" yes
 settle 1
 fact "signing in again names the library's account, not the session's first" "$(ask shown "Signed in as Headless, headless@example.com")" 0
 shot resignin-second
 ask press Save -1 >/dev/null
 wait_until "the dialog to close" 10 ask_is 0 shown Change
+# saving leaves the window to the user; its profile goes once it is closed
+fact "saving leaves the sign-in window open" "$(yes_no signin_window | tail -1)" yes
+window_close
+no_profile() { [ "$(signin_profiles)" = 0 ]; }
+wait_until "the closed window's profile to go" 15 no_profile
 fact "the library still acts as the second account" "$(libfield "[l['config'].get('accountIndex'), l['config'].get('accountPage'), l['config'].get('username')]")" "[1, None, '@second']"
 fact "nothing of it was cleared" "$(libfield 'l.get("lastScan", 0)')" "$synced_before"
 fact "the daemon still holds the second account's things" "$(daemon_view)" "$want_second"
@@ -208,6 +216,7 @@ fact "the daemon still holds the second account's things" "$(daemon_view)" "$wan
 # another account chosen in the sign-in reaches the library's page behind it
 ask press Account 0 >/dev/null
 wait_until "the library's sign-in" 15 in_settings "Paste cookies"
+wl-copy "$cookie"
 ask press "Paste cookies" 0 >/dev/null
 wait_until "the signed-in step" 30 in_settings Change
 settle 1

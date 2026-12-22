@@ -21,7 +21,7 @@ cleanup() {
     declare -F save_ui_log >/dev/null && save_ui_log
     [ -n "${started:-}" ] && declare -F profile_report >/dev/null && profile_report $((${EPOCHREALTIME/./} - started))
     local sock daemon=
-    sock=$(ls "$XDG_RUNTIME_DIR"/dmusic-*.sock 2>/dev/null | head -1)
+    sock=$(ls "${socket_dir:-$XDG_RUNTIME_DIR}"/dmusic-*.sock 2>/dev/null | head -1)
     sock=${sock##*dmusic-}
     daemon=${sock%.sock}
     declare -F keys_drop >/dev/null && keys_drop
