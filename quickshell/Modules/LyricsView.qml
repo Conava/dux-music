@@ -13,6 +13,9 @@ FocusScope {
     id: root
 
     property var artScheme: null
+    // a button of the owner's in the top end corner: the width it takes and its middle from the top
+    property real cornerWidth: 0
+    property real cornerCentre: 0
     property bool following: true
     property real now: 0
     property bool animateFollow: false
@@ -270,9 +273,9 @@ FocusScope {
     StyledText {
         id: heading
         anchors.top: parent.top
-        anchors.topMargin: Theme.spacingM
+        anchors.topMargin: root.cornerWidth > 0 ? root.cornerCentre - height / 2 : Theme.spacingM
         anchors.horizontalCenter: parent.horizontalCenter
-        width: parent.width - Theme.spacingM * 2
+        width: parent.width - (root.cornerWidth > 0 ? (root.cornerWidth + sourceButton.width) * 2 : Theme.spacingM * 2)
         text: I18n.tr("Unsynced", "lyrics have no timestamps")
         color: Theme.onSurfaceVariant
         font.pixelSize: Theme.fontSizeSmall
@@ -290,6 +293,8 @@ FocusScope {
         anchors.top: heading.visible ? heading.bottom : parent.top
         anchors.bottom: parent.bottom
         anchors.margins: Theme.spacingL
+        // rows don't scroll under the corner's buttons
+        anchors.topMargin: root.cornerWidth > 0 && !heading.visible ? root.cornerCentre + sourceButton.height / 2 : Theme.spacingL
         clip: true
         visible: root.ready
         reuseItems: true
@@ -377,9 +382,13 @@ FocusScope {
 
     DIconButton {
         id: sourceButton
+        objectName: "lyricsSource"
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.margins: Theme.spacingS
+        anchors.topMargin: root.cornerWidth > 0 ? root.cornerCentre - height / 2 : Theme.spacingS
+        // centred where a smaller button would sit beside the corner's, as the queue's does
+        anchors.rightMargin: root.cornerWidth > 0 ? root.cornerWidth + Theme.spacingXS - (width - Theme.buttonHeightXS) / 2 : Theme.spacingS
         visible: root.ready
         iconName: "more_vert"
         Accessible.name: I18n.tr("Lyrics source", "button choosing which provider's lyrics a track uses")

@@ -25,6 +25,9 @@ Item {
 
     // off while the player's bar has both buttons
     property bool switchable: true
+    // without it the close button shares the pane's first row
+    readonly property real cornerWidth: switchable ? 0 : close.width + close.anchors.rightMargin
+    readonly property real cornerCentre: switcher.y + switcher.height / 2
 
     // keeps the closed pane on screen while the panel slides away
     readonly property string routed: Router.panel
@@ -65,6 +68,8 @@ Item {
     DActionButton {
         id: close
         objectName: "panelClose"
+        // above the panes, which reach up beside it without the switcher
+        z: 1
         anchors.right: parent.right
         anchors.rightMargin: Theme.spacingM
         anchors.verticalCenter: switcher.verticalCenter
@@ -77,9 +82,9 @@ Item {
     PaneSwap {
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.top: switcher.bottom
+        anchors.top: root.switchable ? switcher.bottom : parent.top
         anchors.bottom: parent.bottom
-        anchors.topMargin: Theme.spacingS
+        anchors.topMargin: root.switchable ? Theme.spacingS : 0
         current: root.shown
         order: root.views
         sources: ({
@@ -90,11 +95,17 @@ Item {
 
     Component {
         id: queue
-        QueueList {}
+        QueueList {
+            cornerWidth: root.cornerWidth
+            cornerCentre: root.cornerCentre
+        }
     }
 
     Component {
         id: lyrics
-        LyricsView {}
+        LyricsView {
+            cornerWidth: root.cornerWidth
+            cornerCentre: root.cornerCentre
+        }
     }
 }

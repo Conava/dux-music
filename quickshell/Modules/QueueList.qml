@@ -15,6 +15,9 @@ Item {
 
     // one frame at 60 Hz
     readonly property int autoScrollInterval: 16
+    // a button of the owner's in the first row's end corner: the width it takes and its middle from the top
+    property real cornerWidth: 0
+    property real cornerCentre: 0
     readonly property var items: PlayerService.queue
     readonly property int upNext: Math.max(0, items.length - 1 - PlayerService.queueIndex)
     readonly property bool headerShown: !selecting
@@ -241,6 +244,8 @@ Item {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.margins: Theme.spacingL
+        anchors.topMargin: root.cornerWidth > 0 ? root.cornerCentre - actions.y - actions.height / 2 : Theme.spacingL
+        anchors.rightMargin: root.cornerWidth > 0 ? root.cornerWidth + Theme.spacingXS : Theme.spacingL
         height: body.implicitHeight
 
         Column {

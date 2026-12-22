@@ -364,9 +364,55 @@ wait_until "the bar's button to swap to the lyrics" 10 ask_is lyrics panel
 settle 1
 expect "card: the lyrics panel has no switcher either" "$(panel_controls)" "0 0 1"
 cap card-panel-lyrics
+# the ⋮ of either view shares the close button's row, at the same place
+midx() { echo $(($(num "$1" 1) + $(num "$1" 3) / 2)); }
+midy() { echo $(($(num "$1" 2) + $(num "$1" 4) / 2)); }
+ends_before_close() { [ "$(($(num "$1" 1) + $(num "$1" 3)))" -le "$(num panelClose 1)" ] && echo 1; }
+close_at=$(rectw panelClose)
+more_at="$(midx lyricsSource) $(midy lyricsSource)"
+expect "card: the lyrics ⋮ is level with the close button" "$(midy lyricsSource)" "$(midy panelClose)"
+on_bar Queue
+wait_until "the bar's button to swap to the queue" 10 ask_is queue panel
+settle 1
+expect "card: the close button stays put between the views" "$(rectw panelClose)" "$close_at"
+expect "card: the queue's ⋮ is where the lyrics' one is" "$(midx queueMore) $(midy queueMore)" "$more_at"
+holds "card: the queue's ⋮ ends before the close button" "$(ends_before_close queueMore)" "$(rectw queueMore) | $close_at"
+# selecting: a row's cover is its checkbox; the second row's, down from the ⋮
+read -r px _ < <(rectw sidePanel)
+wclick "$((px + 80))" "$(($(midy queueMore) + 146))"
+settle 1
+read -r sx sy sw sh < <(ask namedAll "Clear selection")
+holds "card, selecting: the actions end before the close button, in its row" "$([ -n "$sx" ] && [ "$((${sx%.*} + ${sw%.*}))" -le "$(num panelClose 1)" ] && [ "$((${sy%.*} + ${sh%.*} / 2))" = "$(midy panelClose)" ] && echo 1)" "$sx $sy $sw $sh | $(rectw panelClose)"
+cap card-panel-selecting
+wtype -k Escape
+settle 1
+# the keyboard: from the close button Tab goes on into the queue
+ui focusItem panelClose
+wtype -k Tab
+settle 0.5
+expect "card: Tab from the close button stays in the panel" "$(ask focusWithin sidePanel) $(ask focusWithin panelClose)" "true false"
+clickrect queueMore
+wait_until "the queue's menu" 5 menu_open
+ask menuTrigger "Edit queue rows" >/dev/null
+settle 1.5
+cap card-panel-edit
+wtype -k Escape
+settle 1.5
+ui pref language '"ar"'
+settle 1.5
+holds "card, rtl: the close button is at the left, the ⋮ right of it" "$([ "$(($(num panelClose 1) + $(num panelClose 3)))" -le "$(num queueMore 1)" ] && [ "$(midy queueMore)" = "$(midy panelClose)" ] && echo 1)" "close $(rectw panelClose), more $(rectw queueMore)"
+cap card-panel-rtl
+ui pref language '""'
+settle 1.5
+clickrect panelClose
+wait_until "a click on the close button to close the panel" 10 ask_is "" panel
+on_bar Lyrics
+wait_until "the lyrics again" 10 ask_is lyrics panel
+settle 1
 ui playerLook floating
 settle 1.5
 expect "floating, panel open: the header button and the switcher are back" "$(panel_controls)" "1 1 1"
+holds "floating: the lyrics ⋮ is below the switcher" "$([ "$(num lyricsSource 2)" -ge "$(($(num panelSwitcher 2) + $(num panelSwitcher 4)))" ] && echo 1)" "$(rectw lyricsSource) | $(rectw panelSwitcher)"
 ui playerLook card
 settle 1.5
 expect "card, panel open: both are gone again" "$(panel_controls)" "0 0 1"
