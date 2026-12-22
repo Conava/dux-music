@@ -3,7 +3,6 @@ package artists
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -11,9 +10,6 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
 )
-
-// lastfmNoCover is the star Last.fm serves for an album without art.
-const lastfmNoCover = "2a96cbd8b46e442fc41c2b86b821562f"
 
 // maxCoverURL keeps a found URL within what Discord takes for an image.
 const maxCoverURL = 256
@@ -24,7 +20,7 @@ type coverEntry struct {
 }
 
 // CoverURL is a public https URL of the album's front cover, "" when none matches. It sends artist and album to
-// Last.fm, then MusicBrainz and the Cover Art Archive; answers are cached like the artist lookups.
+// MusicBrainz and the Cover Art Archive; answers are cached like the artist lookups.
 func (s *Service) CoverURL(ctx context.Context, artist, album string) (string, error) {
 	artist, album = strings.TrimSpace(artist), strings.TrimSpace(album)
 	if artist == "" || album == "" {
@@ -48,16 +44,9 @@ func (o *online) cover(ctx context.Context, artist, album string) (string, error
 		return "", ctx.Err()
 	}
 	defer func() { <-o.sem }()
-	// Last.fm answers album lookups only for keys of Pro accounts, so its failure must not end the lookup
-	u, lastfmErr := o.lastfmCover(ctx, artist, album)
-	if u == "" {
-		var err error
-		if u, err = o.coverArtArchive(ctx, artist, album); err != nil {
-			return "", err
-		}
-	}
-	if u == "" && lastfmErr != nil && !errors.Is(lastfmErr, errRefused) {
-		return "", lastfmErr
+	u, err := o.coverArtArchive(ctx, artist, album)
+	if err != nil {
+		return "", err
 	}
 	if !strings.HasPrefix(u, "https://") || len(u) > maxCoverURL {
 		u = ""
@@ -67,37 +56,6 @@ func (o *online) cover(ctx context.Context, artist, album string) (string, error
 		return "", err
 	}
 	return u, atomicfile.WriteFile(file, data, 0o600)
-}
-
-func (o *online) lastfmCover(ctx context.Context, artist, album string) (string, error) {
-	key := o.keys(ProviderLastFM)
-	if key == "" {
-		return "", nil
-	}
-	q := url.Values{"method": {"album.getinfo"}, "artist": {artist}, "album": {album}, "api_key": {key}, "format": {"json"}}
-	var r struct {
-		Album struct {
-			Name   string `json:"name"`
-			Artist string `json:"artist"`
-			Image  []struct {
-				URL  string `json:"#text"`
-				Size string `json:"size"`
-			} `json:"image"`
-		} `json:"album"`
-	}
-	if err := o.getJSON(ctx, o.ep.LastFM+"/2.0/?"+q.Encode(), &r); err != nil {
-		return "", err
-	}
-	// a wrong cover is worse than the logo
-	if !strings.EqualFold(r.Album.Name, album) || !strings.EqualFold(r.Album.Artist, artist) {
-		return "", nil
-	}
-	for _, img := range r.Album.Image {
-		if img.Size == "extralarge" && img.URL != "" && !strings.Contains(img.URL, lastfmNoCover) {
-			return img.URL, nil
-		}
-	}
-	return "", nil
 }
 
 func (o *online) coverArtArchive(ctx context.Context, artist, album string) (string, error) {

@@ -67,7 +67,7 @@ SettingsPage {
             unavailableReason: SettingsService.artistInfoKnown ? "" : PlayerService.unavailableText
             enabled: SettingsService.settings.artistInfoOnline
             title: I18n.tr("API keys", "general setting: keys for online artist info services")
-            keywords: "fanart lastfm"
+            keywords: "fanart"
             subtitle: I18n.tr("Required by some services.", "general setting description")
             clickable: true
             Accessible.checkable: true
@@ -91,7 +91,7 @@ SettingsPage {
                 width: parent?.width ?? 0
                 enabled: SettingsService.settings.artistInfoOnline
                 title: modelData.name
-                subtitle: modelData.hasKey ? I18n.tr("Key stored in the system keyring", "artist info API key state") : modelData.id === "lastfm" && PlayerService.scrobble.lastfmBuiltIn === true ? I18n.tr("Built-in key in use", "artist info API key state") : I18n.tr("No key set", "artist info API key state")
+                subtitle: modelData.hasKey ? I18n.tr("Key stored in the system keyring", "artist info API key state") : I18n.tr("No key set", "artist info API key state")
                 field.echoMode: TextInput.Password
                 field.showPasswordToggle: true
                 field.placeholderText: I18n.tr("API key", "API key field")

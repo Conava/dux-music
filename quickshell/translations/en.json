@@ -1332,12 +1332,6 @@
     "comment": "library dialog button that opens the folder picker"
   },
   {
-    "term": "Built-in key in use",
-    "context": "Built-in key in use",
-    "reference": "Modules/Settings/GeneralSettings.qml:94",
-    "comment": "artist info API key state"
-  },
-  {
     "term": "Built-in player",
     "context": "Built-in player",
     "reference": "Modules/Settings/AboutSettings.qml:129",
@@ -6372,8 +6366,8 @@
     "comment": "selection bar action"
   },
   {
-    "term": "Sends artist and album to Last.fm, then MusicBrainz.",
-    "context": "Sends artist and album to Last.fm, then MusicBrainz.",
+    "term": "Sends artist and album to MusicBrainz.",
+    "context": "Sends artist and album to MusicBrainz.",
     "reference": "Modules/Settings/IntegrationsSettings.qml:113",
     "comment": "discord album cover description"
   },

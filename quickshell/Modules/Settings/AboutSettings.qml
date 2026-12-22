@@ -166,7 +166,7 @@ SettingsPage {
         }
 
         SettingsRow {
-            title: "fanart.tv / Last.fm"
+            title: "fanart.tv"
             subtitle: I18n.tr("Artist images (requires an API key)", "about page credit")
         }
 

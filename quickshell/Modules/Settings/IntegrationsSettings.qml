@@ -110,7 +110,7 @@ SettingsPage {
             visible: root.discordOpen
             searchable: false
             text: I18n.tr("Show album cover", "discord presence setting")
-            description: root.discordFromServer ? I18n.tr("Libraries without public covers show the logo.", "discord album cover description with covers from the server") : I18n.tr("Sends artist and album to Last.fm, then MusicBrainz.", "discord album cover description")
+            description: root.discordFromServer ? I18n.tr("Libraries without public covers show the logo.", "discord album cover description with covers from the server") : I18n.tr("Sends artist and album to MusicBrainz.", "discord album cover description")
             checked: SettingsService.settings.discordCover
             onToggled: value => SettingsService.setSetting("discordCover", value)
         }

@@ -104,7 +104,7 @@ Singleton {
     property var components: []
     property bool componentsChecking: false
 
-    // provider: "fanarttv" | "lastfm"; "" clears the key
+    // provider: "fanarttv"; "" clears the key
     function setArtistInfoKey(provider, key) {
         DaemonBridge.request("artistInfo.setKey", {
             "provider": provider,

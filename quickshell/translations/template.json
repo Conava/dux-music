@@ -1554,13 +1554,6 @@
     "comment": ""
   },
   {
-    "term": "Built-in key in use",
-    "translation": "",
-    "context": "artist info API key state",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Built-in player",
     "translation": "",
     "context": "about page credit: the playback used when mpv is missing",
@@ -7434,7 +7427,7 @@
     "comment": ""
   },
   {
-    "term": "Sends artist and album to Last.fm, then MusicBrainz.",
+    "term": "Sends artist and album to MusicBrainz.",
     "translation": "",
     "context": "discord album cover description",
     "reference": "",

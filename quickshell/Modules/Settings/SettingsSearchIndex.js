@@ -35,7 +35,7 @@ var entries = [
     {"page": "general", "title": ["Show tray icon", "general setting"], "section": ["Background", "general settings section label"], "text": [["Control playback from the system tray.", "general setting description"]], "keywords": "system tray"},
     {"page": "general", "title": ["Artists", "navigation destination"]},
     {"page": "general", "title": ["Look up artist info online", "general setting"], "section": ["Artists", "navigation destination"], "text": [["Sends artist names to %1 for images and biographies.", "general setting description, %1 lists online services"]], "keywords": "biography image"},
-    {"page": "general", "title": ["API keys", "general setting: keys for online artist info services"], "section": ["Artists", "navigation destination"], "text": [["Required by some services.", "general setting description"]], "keywords": "fanart lastfm"},
+    {"page": "general", "title": ["API keys", "general setting: keys for online artist info services"], "section": ["Artists", "navigation destination"], "text": [["Required by some services.", "general setting description"]], "keywords": "fanart"},
     {"page": "general", "title": ["Windows", "general settings section label"]},
     {"page": "general", "title": ["Open settings in", "setting label choosing whether settings open inside the app window or in their own window"], "section": ["Windows", "general settings section label"], "text": [["Inline", "settings location option showing settings inside the app window"], ["Separate window", "settings location option opening settings in their own window"]], "keywords": "inline popout separate window"},
     {"page": "general", "title": ["Floating windows", "general setting"], "section": ["Windows", "general settings section label"], "text": [["Adds a window rule through Dux Shell.", "general setting description"], ["Add this rule to the %1 config to open windows floating:", "open floating snippet intro, %1 is the compositor"], ["Copy", "copy a config snippet"], ["Set a floating rule for the app id %1 in the compositor.", "open floating note for compositors without known rules"]], "keywords": "tiling window rules compositor"},
@@ -144,6 +144,6 @@ var entries = [
     {"page": "about", "title": ["AiSList", ""], "section": ["Online services", "about page section"], "text": [["Blocklist of AI-generated music (CC BY-NC 4.0)", "about page credit"]]},
     {"page": "about", "title": ["MusicBrainz", ""], "section": ["Online services", "about page section"], "text": [["Artist identification", "about page credit"]]},
     {"page": "about", "title": ["Wikidata / Wikipedia", ""], "section": ["Online services", "about page section"], "text": [["Artist biographies (CC BY-SA)", "about page credit"]]},
-    {"page": "about", "title": ["fanart.tv / Last.fm", ""], "section": ["Online services", "about page section"], "text": [["Artist images (requires an API key)", "about page credit"]]},
+    {"page": "about", "title": ["fanart.tv", ""], "section": ["Online services", "about page section"], "text": [["Artist images (requires an API key)", "about page credit"]]},
     {"page": "about", "title": ["ListenBrainz / Last.fm", ""], "section": ["Online services", "about page section"], "text": [["Scrobbling (requires sign-in)", "about page credit"]]}
 ];

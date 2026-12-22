@@ -296,7 +296,7 @@ func init() {
 				w.Respond(req.ID, map[string]string{"image": url})
 			}, ipc.MethodSpec{Name: "discord.cover", Desc: "The public cover URL the Discord card would show for an album, empty for the logo",
 				Params: []ipc.ParamSpec{ipc.Opt("albumArtist", ""), ipc.Opt("artist", ""), ipc.Req("album", ""),
-					ipc.Opt("fromServer", "true|false: ask the track's library instead of Last.fm and MusicBrainz"),
+					ipc.Opt("fromServer", "true|false: ask the track's library instead of MusicBrainz"),
 					ipc.Opt("library", "the track's library, with fromServer"), ipc.Opt("albumId", ""), ipc.Opt("coverId", "")}, Read: true})
 		},
 		start: func(d *daemon) error {

@@ -38,7 +38,6 @@ type Endpoints struct {
 	Wikipedia func(lang string) string
 	Commons   string
 	FanartTV  string
-	LastFM    string
 	CoverArt  string
 }
 
@@ -48,7 +47,6 @@ var DefaultEndpoints = Endpoints{
 	Wikipedia:   func(lang string) string { return "https://" + lang + ".wikipedia.org" },
 	Commons:     "https://commons.wikimedia.org",
 	FanartTV:    "https://webservice.fanart.tv",
-	LastFM:      "https://ws.audioscrobbler.com",
 	CoverArt:    "https://coverartarchive.org",
 }
 
@@ -179,7 +177,7 @@ func (o *online) fetch(ctx context.Context, key, name, mbid string, e entry, ima
 	if image {
 		err = o.findImage(ctx, key, name, &e)
 	} else {
-		err = o.findBio(ctx, name, &e)
+		err = o.findBio(ctx, &e)
 	}
 	if err != nil {
 		return e, err
@@ -219,16 +217,11 @@ func (o *online) findImage(ctx context.Context, key, name string, e *entry) erro
 	return nil
 }
 
-func (o *online) findBio(ctx context.Context, name string, e *entry) error {
+func (o *online) findBio(ctx context.Context, e *entry) error {
 	e.Bio, e.BioSource = "", nil
 	text, link, err := o.wikipediaBio(ctx, e.Wikidata)
 	if err != nil {
 		return err
-	}
-	if text == "" {
-		if text, link, err = o.lastfmBio(ctx, name, e.MBID); err != nil {
-			return err
-		}
 	}
 	e.Bio, e.BioSource, e.BioAt = text, link, o.now().Unix()
 	return nil
@@ -237,9 +230,6 @@ func (o *online) findBio(ctx context.Context, name string, e *entry) error {
 // errTransient marks a failure worth retrying later (offline, rate limit,
 // server error), which is not cached as "not found".
 var errTransient = errors.New("try again later")
-
-// errRefused marks a request the service won't answer for this API key, so asking again doesn't help.
-var errRefused = errors.New("request refused")
 
 // getJSON fetches u into out; a 404 leaves out empty and is no error.
 func (o *online) getJSON(ctx context.Context, u string, out any) error {
@@ -268,8 +258,6 @@ func (o *online) get(ctx context.Context, u string, limit int) ([]byte, error) {
 	switch {
 	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusBadRequest:
 		return nil, source.ErrNotFound
-	case resp.StatusCode == http.StatusForbidden:
-		return nil, fmt.Errorf("%w: %s answered HTTP %d", errRefused, req.URL.Host, resp.StatusCode)
 	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("%w: %s answered HTTP %d", errTransient, req.URL.Host, resp.StatusCode)
 	}
@@ -460,41 +448,4 @@ func (o *online) fanartImage(ctx context.Context, mbid string) (string, error) {
 		return "", nil
 	}
 	return r.Thumbs[0].URL, nil
-}
-
-// lastfmBio is Last.fm's artist summary. Last.fm serves only a placeholder
-// as artist image since 2019, so it is asked for the biography alone.
-func (o *online) lastfmBio(ctx context.Context, name, mbid string) (string, *source.Link, error) {
-	key := o.keys(ProviderLastFM)
-	if key == "" {
-		return "", nil, nil
-	}
-	q := url.Values{"method": {"artist.getinfo"}, "artist": {name}, "api_key": {key}, "format": {"json"}, "autocorrect": {"1"}}
-	if mbid != "" {
-		q.Set("mbid", mbid)
-	}
-	if o.lang != "" {
-		q.Set("lang", o.lang)
-	}
-	var r struct {
-		Artist struct {
-			URL string `json:"url"`
-			Bio struct {
-				Summary string `json:"summary"`
-			} `json:"bio"`
-		} `json:"artist"`
-	}
-	if err := o.getJSON(ctx, o.ep.LastFM+"/2.0/?"+q.Encode(), &r); err != nil {
-		return "", nil, err
-	}
-	// The summary ends in a "Read more on Last.fm" link; the source link
-	// carries it instead.
-	text := r.Artist.Bio.Summary
-	if i := strings.Index(text, "<a href"); i >= 0 {
-		text = text[:i]
-	}
-	if text = source.PlainText(text); text == "" {
-		return "", nil, nil
-	}
-	return text, &source.Link{Name: "Last.fm", URL: r.Artist.URL}, nil
 }

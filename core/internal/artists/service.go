@@ -16,16 +16,12 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/keyring"
-	"github.com/Conava/dux-music/core/internal/lastfm"
 	"github.com/Conava/dux-music/core/internal/playlists"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
-// Providers that need the user's API key.
-const (
-	ProviderFanartTV = "fanarttv"
-	ProviderLastFM   = "lastfm"
-)
+// ProviderFanartTV needs the user's API key.
+const ProviderFanartTV = "fanarttv"
 
 const (
 	// onlineWait bounds the online part of one request.
@@ -60,7 +56,7 @@ type Service struct {
 
 func New(cfg Config) *Service {
 	s := &Service{cfg: cfg, keys: map[string]string{}, index: map[string]*plIndex{}}
-	s.online = newOnline(filepath.Join(cfg.CacheDir, "artists"), cfg.Version, cfg.Lang, s.requestKey)
+	s.online = newOnline(filepath.Join(cfg.CacheDir, "artists"), cfg.Version, cfg.Lang, s.key)
 	return s
 }
 
@@ -84,17 +80,9 @@ func (s *Service) key(provider string) string {
 	return k
 }
 
-// requestKey is the key a request uses: the user's own, else Last.fm's built-in one.
-func (s *Service) requestKey(provider string) string {
-	if k := s.key(provider); k != "" || provider != ProviderLastFM {
-		return k
-	}
-	return lastfm.APIKey
-}
-
 func (s *Service) SetKey(provider, key string) error {
-	if provider != ProviderFanartTV && provider != ProviderLastFM {
-		return fmt.Errorf("provider must be %s or %s", ProviderFanartTV, ProviderLastFM)
+	if provider != ProviderFanartTV {
+		return fmt.Errorf("provider must be %s", ProviderFanartTV)
 	}
 	key = strings.TrimSpace(key)
 	if len(key) > 128 || strings.ContainsFunc(key, func(r rune) bool { return r <= ' ' }) {
@@ -133,7 +121,6 @@ func (s *Service) Status() Status {
 		{ID: "musicbrainz", Name: "MusicBrainz", Uses: []string{"ids"}},
 		{ID: "wikimedia", Name: "Wikidata, Wikipedia and Wikimedia Commons", Uses: []string{"image", "biography"}},
 		{ID: ProviderFanartTV, Name: "fanart.tv", Uses: []string{"image"}, NeedsKey: true, HasKey: s.key(ProviderFanartTV) != ""},
-		{ID: ProviderLastFM, Name: "Last.fm", Uses: []string{"biography"}, NeedsKey: true, HasKey: s.key(ProviderLastFM) != ""},
 	}}
 }
 

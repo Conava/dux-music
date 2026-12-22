@@ -51,6 +51,6 @@ func Register(r *ipc.Registry, svc func() *Service) {
 	)
 	r.Group("artistInfo", handler,
 		ipc.MethodSpec{Name: "artistInfo.status", Desc: "Online artist info: on or off, providers and their keys", Read: true},
-		ipc.MethodSpec{Name: "artistInfo.setKey", Desc: "Set or clear a provider's API key (kept in the keyring)", Params: []ipc.ParamSpec{ipc.Req("provider", ProviderFanartTV+"|"+ProviderLastFM), ipc.Req("key", "empty clears")}},
+		ipc.MethodSpec{Name: "artistInfo.setKey", Desc: "Set or clear a provider's API key (kept in the keyring)", Params: []ipc.ParamSpec{ipc.Req("provider", ProviderFanartTV), ipc.Req("key", "empty clears")}},
 	)
 }
