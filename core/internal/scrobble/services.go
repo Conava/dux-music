@@ -172,6 +172,16 @@ func sign(params url.Values, secret string) string {
 // offline or temporarily unavailable, rate limit.
 var lastFMTemporary = map[int]bool{8: true, 11: true, 16: true, 29: true}
 
+const lastFMInvalidParams = 6
+
+// lastFMError is an error reply from the API.
+type lastFMError struct {
+	code    int
+	message string
+}
+
+func (e lastFMError) Error() string { return fmt.Sprintf("Last.fm: %s (%d)", e.message, e.code) }
+
 func (f lastFM) call(ctx context.Context, post bool, k lastFMKeys, params url.Values, out any) error {
 	params.Set("api_key", k.key)
 	if k.session != "" {
@@ -201,7 +211,7 @@ func (f lastFM) call(ctx context.Context, post bool, k lastFMKeys, params url.Va
 		Message string `json:"message"`
 	}
 	if json.Unmarshal(reply, &e) == nil && e.Error != 0 {
-		err := fmt.Errorf("Last.fm: %s (%d)", e.Message, e.Error)
+		err := lastFMError{e.Error, e.Message}
 		if lastFMTemporary[e.Error] {
 			return err
 		}
@@ -249,17 +259,15 @@ func (f lastFM) session(ctx context.Context, k lastFMKeys, token string) (user, 
 	return out.Session.Name, out.Session.Key, nil
 }
 
-// user checks the session by asking whose it is.
-func (f lastFM) user(ctx context.Context, k lastFMKeys) (string, error) {
-	var out struct {
-		User struct {
-			Name string `json:"name"`
-		} `json:"user"`
+// check asks whether the session still works with a scrobble without a track, which records nothing: Last.fm looks
+// at the session first, so "invalid parameters" means it was accepted. user.getInfo needs a Pro API account.
+func (f lastFM) check(ctx context.Context, k lastFMKeys) error {
+	err := f.call(ctx, true, k, url.Values{"method": {"track.scrobble"}}, nil)
+	var fe lastFMError
+	if errors.As(err, &fe) && fe.code == lastFMInvalidParams {
+		return nil
 	}
-	if err := f.call(ctx, false, k, url.Values{"method": {"user.getInfo"}}, &out); err != nil {
-		return "", err
-	}
-	return out.User.Name, nil
+	return err
 }
 
 func (f lastFM) submit(ctx context.Context, k lastFMKeys, li Listen, nowPlaying bool) error {

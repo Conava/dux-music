@@ -133,7 +133,12 @@ func (s *Service) Test(ctx context.Context, service string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return s.fm.user(ctx, k)
+		if err := s.fm.check(ctx, k); err != nil {
+			return "", err
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.settings.LastFM.User, nil
 	}
 	return "", errService
 }

@@ -146,6 +146,10 @@ func (f *fakeServices) handler(t *testing.T) http.Handler {
 				_ = json.NewEncoder(w).Encode(map[string]any{"error": 9, "message": "Invalid session key"})
 				return
 			}
+			if p.Get("method") == "track.scrobble" && p.Get("track") == "" {
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": 6, "message": "Invalid parameters"})
+				return
+			}
 			f.mu.Lock()
 			f.fm = append(f.fm, p.Get("method")+" "+p.Get("track"))
 			f.artists = append(f.artists, "fm "+p.Get("method")+" "+p.Get("artist"))
@@ -489,4 +493,25 @@ func TestServicesGetTheRightArtist(t *testing.T) {
 			assert.ElementsMatch(t, c.want, f.artists)
 		})
 	}
+}
+
+func TestLastFMSessionCheck(t *testing.T) {
+	ctx := context.Background()
+	f := &fakeServices{}
+	dir := t.TempDir()
+	s := newTestService(t, libs{}, f, dir)
+	_, err := s.StartLastFM(ctx, "key", "shh")
+	require.NoError(t, err)
+	require.NoError(t, s.FinishLastFM(ctx))
+
+	user, err := s.Test(ctx, LastFM)
+	require.NoError(t, err)
+	assert.Equal(t, "bob", user)
+
+	secrets(t, dir)[secretsFM+"/session"] = "revoked"
+	_, err = s.Test(ctx, LastFM)
+	assert.EqualError(t, err, "Last.fm: Invalid session key (9)")
+
+	_, fm := f.take()
+	assert.Empty(t, fm, "a check records nothing")
 }
