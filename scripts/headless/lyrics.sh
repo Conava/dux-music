@@ -350,4 +350,17 @@ sleep 2
 dp pause >/dev/null
 expand true
 at 3 duet
+
+# stopped, a click on the centred line moves the position there and starts nothing
+dp seek 10.5 >/dev/null
+dp stop >/dev/null
+settle
+before=$(rpc player.status '{}' | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["result"]["position"])')
+read -r x y w h <<<"$(geometry '%d %d %d %d')"
+click $((x + 380)) $((y + 551))
+settle
+after=$(rpc player.status '{}' | python3 -I -c 'import json, sys; d = json.load(sys.stdin)["result"]; print(d["position"], d["state"])')
+cap lyric-click-stopped
+fact "stopped: a lyric line click keeps the player stopped" "${after#* }" stopped
+fact "stopped: a lyric line click moves the position" "$([ "${after% *}" != "$before" ] && echo moved || echo "stayed at $before")" moved
 ! grep -q FAIL "$W/out/facts.txt"

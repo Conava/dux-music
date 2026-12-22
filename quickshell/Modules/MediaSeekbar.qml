@@ -31,7 +31,7 @@ Item {
     readonly property real handleGap: dot ? Theme.spacingXS : Theme.sliderHandleGap
     property real handleWidth: dot ? PlayerMetrics.seekDotSize : isSeeking ? Theme.sliderHandleWidthPressed : Theme.sliderHandleWidth
     property real handleHeight: dot ? PlayerMetrics.seekDotSize : PlayerMetrics.seekHandleHeight
-    readonly property bool usable: interactive && enabled && length > 0 && PlayerService.active
+    readonly property bool usable: interactive && enabled && length > 0
     readonly property bool canSeek: usable && PlayerService.seekable
     // a track that can't seek dims the bar and says why when it is used
     readonly property bool explains: usable && !PlayerService.seekable

@@ -32,7 +32,7 @@ Singleton {
     // seconds left in the queue from the current track's start; subtract position for what's left
     readonly property real queueLeft: _queueSums[Math.max(0, queueIndex)] ?? 0
     property bool playing: false
-    // a track is loaded, playing or paused: a stopped player keeps its current track but refuses seeks
+    // a track is loaded, playing or paused: a stopped player keeps its current track and takes seeks, which play then starts from
     readonly property bool active: _state !== "stopped"
     // a stream URL is still being looked up; the position stands until it plays
     property bool loading: false

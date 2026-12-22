@@ -72,6 +72,10 @@ const playReplyAfter = 20 * time.Second
 // tests can shorten it.
 var seekLost = 5 * time.Second
 
+// stoppedSeekEnd is the share of a track's length a seek while stopped can
+// reach, so play doesn't end the track at once. The seekbar caps at the same.
+const stoppedSeekEnd = 0.99
+
 type State string
 
 const (
@@ -2285,7 +2289,22 @@ func (p *Player) seek(ctx context.Context, pos float64, relative bool) error {
 		return nil
 	}
 	if !p.active {
-		return errors.New("nothing is playing")
+		// Stopped with a current track (a restored queue): keep the position
+		// for play to start from, without starting anything.
+		it, ok := p.queue.Current()
+		if !ok {
+			return errors.New("nothing is playing")
+		}
+		if relative {
+			pos += p.pos
+		}
+		pos = max(pos, 0)
+		if d := it.Track.Duration; d > 0 {
+			pos = min(pos, d*stoppedSeekEnd)
+		}
+		p.pos = pos
+		p.publishStatus()
+		return nil
 	}
 	p.stopFade()
 	if !p.loaded {

@@ -537,6 +537,19 @@ sleep 1
 expect "seekbar: with reduce motion the wave lies still" "$(wavemoves)" 0
 ui reduceMotion false
 dp pause >/dev/null
+
+# 2c. Stopped with a current track (as after a start), the full view's seekbar takes a drag and play starts there
+dp stop >/dev/null
+settle 1
+expect "stopped: nothing plays" "$(status state)" stopped
+seekdrag 10 70
+holds "stopped: a drag to 70% seeks" "$(seekat 70)" "position $(status position)"
+expect "stopped: a seek starts nothing" "$(status state)" stopped
+cap seek-stopped
+dp resume >/dev/null
+wait_until "play to start" 10 test "$(status state)" = playing
+holds "stopped: play starts at the seek" "$(python3 -I -c 'import sys; print(1 if float(sys.argv[1]) / float(sys.argv[2]) >= 0.68 else 0)' "$(status position)" "$(status duration)")" "position $(status position) of $(status duration)"
+dp pause >/dev/null
 ui expand false
 ui playerLook floating
 settle 1.5
