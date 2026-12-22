@@ -157,6 +157,26 @@ DListItem {
         onSelectRequested: root.selectModeRequested()
     }
 
+    // Where a drag of the number (or art) and of the title starts. An item with a drag handler keeps the press from the
+    // row under it, and the click is lost; behind the row the press reaches both.
+    Item {
+        id: leadGrab
+        z: -1
+        x: rowLayout.x + lead.x
+        y: rowLayout.y + lead.y
+        width: lead.width
+        height: lead.height
+    }
+
+    Item {
+        id: titleGrab
+        z: -1
+        x: rowLayout.x + titleColumn.x
+        y: rowLayout.y + titleColumn.y
+        width: titleColumn.width
+        height: titleColumn.height
+    }
+
     RowLayout {
         id: rowLayout
         anchors.fill: parent
@@ -227,6 +247,7 @@ DListItem {
 
             DragHandler {
                 id: gripDrag
+                parent: leadGrab
                 enabled: root.gripped
                 target: null
                 xAxis.enabled: false
@@ -257,7 +278,7 @@ DListItem {
             DragHandler {
                 id: dragHandler
                 // in a playlist's own order the number reorders, so the title takes over the drag-out
-                parent: root.gripped ? titleColumn : lead
+                parent: root.gripped ? titleGrab : leadGrab
                 enabled: !root.preview
                 target: null
                 onActiveChanged: {

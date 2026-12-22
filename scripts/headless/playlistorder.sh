@@ -2,7 +2,8 @@
 # A playlist's custom order: while the list is sorted by the playlist's own order, unsearched and editable, the number
 # of each row is its drag grip (grab cursor, tooltip) and the rows lay out as in any other sort. Dragging a number moves
 # the row and saves the order (local playlist and the fake server's), Ctrl+Up and Ctrl+Down move the focused row, a
-# search or another sort takes the grips away, and the order holds after the page is opened again. Checkboxes never
+# search or another sort takes the grips away, and the order holds after the page is opened again. A click on a number or
+# a title plays the track. Checkboxes never
 # show on hover: Select in the right-click and the ⋮ menu turns the numbers into checkboxes, and Escape turns them
 # back. Needs SERVER=1.
 failed=0
@@ -106,6 +107,22 @@ expect "the hovered grip shows a round hover layer" "$(layer_round)" round
 expect "the hovered row shows the grip icon" "$(ask props DIcon name | python3 -I -c 'import json, sys; print(json.load(sys.stdin).count("drag_indicator"))')" 1
 expect "no checkbox shows on hover" "$(ask props TrackRow selecting | tr -d '[]' | tr ',' '\n' | grep -c true)" 0
 expect "the tooltip says what the number does" "$(ask mainShown "Drag to reorder" | tr -d '\n' | awk '{ print ($1 > 0) ? "shown" : "missing" }')" shown
+
+# a plain click plays the row, on its number as on its title
+plays() { [ "$(rpc player.status '{}' | jsonq 'd["state"] + " " + (d.get("track") or {}).get("title", "")')" = "playing $1" ]; }
+clicked_plays() { # NAME TITLE: whether the click just made starts the track
+    for _ in $(seq 1 60); do
+        plays "$2" && break
+        sleep 0.05
+    done
+    expect "$1" "$(plays "$2" && echo plays || echo nothing)" plays
+}
+wclick "$(row 3 4)" "$(row 3 5)"
+clicked_plays "a click on a number plays its track" "Track 3"
+wclick "$(($(row 5 4) + 50))" "$(row 5 5)"
+clicked_plays "a click on a title plays its track" "Track 5"
+rpc player.stop '{}' >/dev/null
+settle 1
 
 # a drag of the first row's number to the lower half of the fourth
 ids_before=$(stored "$local")
