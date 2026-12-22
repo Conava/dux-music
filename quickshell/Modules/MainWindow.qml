@@ -117,6 +117,8 @@ DFloatingWindow {
     readonly property real topHeight: !headerOff ? header.height : handleShown ? Theme.windowInset * 2 + Theme.bottomSheetHandleHeight : Theme.windowInset
     // the bottom bar is the floating pill over the content pane, which then reaches the window's bottom
     readonly property bool floatingBar: UiConfig.floatingLook
+    // the card bar opens the side panel itself, but has no such buttons compact and isn't there with nothing playing
+    readonly property bool barOpensPanes: !floatingBar && !compact && bottomBar.placed && UiConfig.sideViews.length === UiConfig.panes.length
     // a bottom sheet of this window covers the floating player's place; the player steps aside for it
     readonly property bool sheetOpen: Router.sheets.some(sheet => sheet.hostWindow === window.contentItem.Window.window)
     readonly property var navModel: entriesModel(Router.navEntries)
@@ -559,7 +561,7 @@ DFloatingWindow {
 
                     DIconButton {
                         objectName: "headerPanel"
-                        visible: window.appShown && UiConfig.sideViews.length > 0
+                        visible: window.appShown && UiConfig.sideViews.length > 0 && !window.barOpensPanes
                         buttonSize: Theme.buttonHeightXS
                         iconSize: Theme.iconSizeSmall
                         iconName: I18n.isRtl ? "left_panel_open" : "right_panel_open"
@@ -1138,11 +1140,31 @@ DFloatingWindow {
                             onCoveringChanged: {
                                 if (covering) {
                                     returnFocus = Window.activeFocusItem;
-                                    (panelLoader.item as SidePanel)?.takeFocus();
+                                    // turning compact shows the panel's switcher in the same turn
+                                    Qt.callLater(sideHost.focusPanel);
+                                } else if (Router.panel !== "") {
+                                    // widened: that hides the header's panel button in the same turn
+                                    Qt.callLater(sideHost.keepFocus);
                                 } else if (returnFocus) {
+                                    // at once: a page field focused right after closing keeps the focus
                                     returnFocus.forceActiveFocus();
                                     returnFocus = null;
                                 }
+                            }
+
+                            function focusPanel() {
+                                if (covering)
+                                    (panelLoader.item as SidePanel)?.takeFocus();
+                            }
+
+                            function keepFocus() {
+                                if (covering)
+                                    return;
+                                if (returnFocus?.visible)
+                                    returnFocus.forceActiveFocus();
+                                else
+                                    (panelLoader.item as SidePanel)?.takeFocus();
+                                returnFocus = null;
                             }
 
                             readonly property EscapeLayer _escapeLayer: EscapeLayer {
@@ -1584,7 +1606,10 @@ DFloatingWindow {
 
     Component {
         id: panelComponent
-        SidePanel {}
+        SidePanel {
+            objectName: "sidePanel"
+            switchable: !window.barOpensPanes
+        }
     }
 
     FloatingWindowControls {

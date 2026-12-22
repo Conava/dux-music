@@ -642,6 +642,16 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function focusObject(): string {
             return frameProbe.window()?.activeFocusItem?.objectName ?? "";
         }
+        // whether the focus is on the item with that objectName or inside it
+        function focusWithin(objectName: string): bool {
+            let item = frameProbe.window()?.activeFocusItem ?? null;
+            while (item && item.objectName !== objectName)
+                item = item.parent;
+            return item !== null;
+        }
+        function focusItem(objectName: string): void {
+            frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.objectName === objectName)?.forceActiveFocus(Qt.TabFocusReason);
+        }
         function focusSearch(): void {
             Router.pageSearch?.forceActiveFocus();
         }

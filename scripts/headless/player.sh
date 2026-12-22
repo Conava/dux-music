@@ -342,6 +342,79 @@ ui expand false
 ui playerLook card
 settle 1.5
 
+# 1b. Card: its bar opens lyrics and queue, so the header has no panel button and the panel no switcher. Where the bar
+# lacks a button for one (nothing playing, a compact window, a removed element) both stay.
+shows_() { [ -n "$(rectw "$1")" ] && echo 1 || echo 0; }
+panel_controls() { echo "$(shows_ headerPanel) $(shows_ panelSwitcher) $(shows_ panelClose)"; }
+on_bar() { # LABEL: a real click on the bar's button
+    local x y w h wx wy by
+    read -r _ by _ _ < <(ask barRect)
+    read -r x y w h < <(ask namedAll "$1" | awk -v y="$by" '$2 >= y' | head -1)
+    read -r wx wy < <(winat)
+    click "$((wx + ${x%.*} + ${w%.*} / 2))" "$((wy + ${y%.*} + ${h%.*} / 2))"
+}
+expect "card: no panel button in the header" "$(shows_ headerPanel)" 0
+on_bar Queue
+wait_until "the bar's button to open the queue" 10 ask_is queue panel
+settle 1
+expect "card: the panel has its close button, no switcher" "$(panel_controls)" "0 0 1"
+cap card-panel-queue
+on_bar Lyrics
+wait_until "the bar's button to swap to the lyrics" 10 ask_is lyrics panel
+settle 1
+expect "card: the lyrics panel has no switcher either" "$(panel_controls)" "0 0 1"
+cap card-panel-lyrics
+ui playerLook floating
+settle 1.5
+expect "floating, panel open: the header button and the switcher are back" "$(panel_controls)" "1 1 1"
+ui playerLook card
+settle 1.5
+expect "card, panel open: both are gone again" "$(panel_controls)" "0 0 1"
+ui surface bar "{\"zones\":{\"right\":[{\"type\":\"queue\",\"hidden\":false,\"placement\":\"auto\",\"options\":{}}]}}"
+settle 1.5
+expect "card without a lyrics button: the header button and the switcher stay" "$(panel_controls)" "1 1 1"
+ui resetSurface bar
+narrow() { hyprctl dispatch 'hl.dsp.window.resize({x=700,y=1000})' >/dev/null && settle 1.5; }
+widen() { hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null && settle 1.5; }
+before=$(ask focused)
+narrow
+expect "card, compact: the bar has no buttons, so both stay" "$(panel_controls)" "1 1 1"
+expect "card, turning compact: the focus is on the switcher" "$(ask focusWithin panelSwitcher)" true
+cap card-panel-compact
+widen
+expect "card, widening: the focus is back where it was" "$(ask focused)" "$before"
+ui reduceMotion true
+before=$(ask focused)
+narrow
+expect "card, turning compact with reduce motion: the focus is on the switcher" "$(ask focusWithin panelSwitcher)" true
+widen
+expect "card, widening with reduce motion: the focus is back where it was" "$(ask focused)" "$before"
+ui reduceMotion false
+# the header button that opened the panel is gone once the window widens
+ui act pane ""
+narrow
+ui focusItem headerPanel
+wtype -k Return
+wait_until "Enter on the header button to open the panel" 10 ask_is lyrics panel
+settle 1
+widen
+expect "card, widening a panel the header opened: the focus is in the panel" "$(ask focusWithin sidePanel)" true
+ui act pane ""
+# nothing playing: no bar, so the header button is the way to the queue
+rpc queue.clear '{}' >/dev/null
+settle 1.5
+expect "card, nothing playing: the header has the panel button" "$(shows_ headerPanel)" 1
+clickrect headerPanel
+wait_until "the header button to open the panel" 10 ask_is lyrics panel
+settle 1
+expect "card, nothing playing: the panel has the switcher" "$(panel_controls)" "1 1 1"
+cap card-panel-idle
+dp play "$W/music/Lyric Test" >/dev/null
+settle 1.5
+expect "card, playing again: both are gone" "$(panel_controls)" "0 0 1"
+ui act pane ""
+settle 1
+
 # 2. Seekbar across: the zone spans the bar and a click in it seeks
 dp pause >/dev/null
 rpc player.seek '{"position":0}' >/dev/null

@@ -23,6 +23,9 @@ Item {
             }
         })
 
+    // off while the player's bar has both buttons
+    property bool switchable: true
+
     // keeps the closed pane on screen while the panel slides away
     readonly property string routed: Router.panel
     property string shown: routed !== "" ? routed : "queue"
@@ -33,7 +36,10 @@ Item {
     }
 
     function takeFocus() {
-        switcher.requestFocus(false);
+        if (switcher.visible)
+            switcher.requestFocus(false);
+        else
+            close.forceActiveFocus(Qt.TabFocusReason);
     }
 
     LayoutMirroring.enabled: I18n.isRtl
@@ -41,6 +47,8 @@ Item {
 
     DButtonGroup {
         id: switcher
+        objectName: "panelSwitcher"
+        visible: root.switchable
         anchors.top: parent.top
         anchors.topMargin: Theme.spacingL
         anchors.horizontalCenter: parent.horizontalCenter
@@ -55,6 +63,8 @@ Item {
     }
 
     DActionButton {
+        id: close
+        objectName: "panelClose"
         anchors.right: parent.right
         anchors.rightMargin: Theme.spacingM
         anchors.verticalCenter: switcher.verticalCenter
