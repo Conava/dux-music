@@ -630,7 +630,7 @@
     "comment": ""
   },
   {
-    "term": "A play is scrobbled after half the track or four minutes, whichever comes first. Each library chooses where its plays go.",
+    "term": "A play is scrobbled after half the track or four minutes, whichever comes first.",
     "translation": "",
     "context": "scrobbling settings intro",
     "reference": "",
@@ -1052,7 +1052,7 @@
   {
     "term": "All libraries",
     "translation": "",
-    "context": "library filter chip",
+    "context": "library filter chip | which libraries are scrobbled: option",
     "reference": "",
     "comment": ""
   },
@@ -1739,6 +1739,13 @@
     "term": "Choose folder",
     "translation": "",
     "context": "library dialog folder action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Choose per library",
+    "translation": "",
+    "context": "which libraries are scrobbled: option",
     "reference": "",
     "comment": ""
   },
@@ -3269,13 +3276,6 @@
     "comment": ""
   },
   {
-    "term": "Enter the user token first.",
-    "translation": "",
-    "context": "why ListenBrainz sign-in is disabled",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Entries",
     "translation": "",
     "context": "pages settings section: the navigation entries",
@@ -3661,13 +3661,6 @@
     "comment": ""
   },
   {
-    "term": "From the ListenBrainz profile settings, kept in the keyring.",
-    "translation": "",
-    "context": "ListenBrainz sign-in hint",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "From the playlist",
     "translation": "",
     "context": "cover dialog section",
@@ -3741,6 +3734,13 @@
     "term": "Get a new code",
     "translation": "",
     "context": "Quick Connect action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Get token",
+    "translation": "",
+    "context": "button that opens the page with the ListenBrainz user token",
     "reference": "",
     "comment": ""
   },
@@ -5726,6 +5726,13 @@
     "comment": ""
   },
   {
+    "term": "Only without a server",
+    "translation": "",
+    "context": "which libraries are scrobbled: option",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Opacity",
     "translation": "",
     "context": "appearance setting",
@@ -6223,9 +6230,9 @@
     "comment": ""
   },
   {
-    "term": "Plays may count twice if the server also scrobbles.",
+    "term": "Plays may count twice.",
     "translation": "",
-    "context": "scrobbling server library row",
+    "context": "scrobbling setting note",
     "reference": "",
     "comment": ""
   },
@@ -6790,13 +6797,6 @@
     "comment": ""
   },
   {
-    "term": "Report plays to %1",
-    "translation": "",
-    "context": "library setting, %1 is the server library",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Required by some services.",
     "translation": "",
     "context": "general setting description",
@@ -7196,6 +7196,13 @@
     "comment": ""
   },
   {
+    "term": "Scrobble from this app",
+    "translation": "",
+    "context": "scrobbling settings section",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Scrobble to Last.fm",
     "translation": "",
     "context": "scrobbling setting",
@@ -7507,6 +7514,20 @@
     "term": "Set by Dux Shell. Choose Custom to override.",
     "translation": "",
     "context": "appearance group following the shell",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Set on each library's page.",
+    "translation": "",
+    "context": "which libraries are scrobbled: option description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Set on the Scrobbling page.",
+    "translation": "",
+    "context": "why a library's scrobbling setting is unavailable",
     "reference": "",
     "comment": ""
   },
@@ -7910,6 +7931,13 @@
     "comment": ""
   },
   {
+    "term": "Skips libraries that report to a server.",
+    "translation": "",
+    "context": "which libraries are scrobbled: option description",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Sleep after this track",
     "translation": "",
     "context": "sleep timer button tooltip",
@@ -8137,6 +8165,13 @@
     "term": "Stored in the app for offline playback.",
     "translation": "",
     "context": "downloads settings section: what Keep on this device does",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Stored in the system keyring.",
+    "translation": "",
+    "context": "ListenBrainz sign-in hint",
     "reference": "",
     "comment": ""
   },
@@ -8480,6 +8515,13 @@
     "term": "The server and its saved password are removed from Dux Music. Nothing is deleted on the server.",
     "translation": "",
     "context": "remove server library confirmation",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "The server may also scrobble.",
+    "translation": "",
+    "context": "library setting description",
     "reference": "",
     "comment": ""
   },
@@ -8886,6 +8928,13 @@
     "term": "Up to 130%. Loud tracks may distort.",
     "translation": "",
     "context": "playback setting description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Update play counts on %1",
+    "translation": "",
+    "context": "library setting, %1 is the server library",
     "reference": "",
     "comment": ""
   },

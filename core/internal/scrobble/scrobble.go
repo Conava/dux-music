@@ -1,7 +1,8 @@
 // Package scrobble reports plays to a server track's own server and to the
 // ListenBrainz and Last.fm accounts set up here. Each library turns either
 // destination off on its own, so a server that forwards plays to the same
-// accounts doesn't count them twice.
+// accounts doesn't count them twice. The accounts mode can override the
+// libraries' account switches.
 package scrobble
 
 import (
@@ -36,6 +37,13 @@ const (
 	secretsFM = "scrobble-lastfm"
 )
 
+// Which plays the accounts get.
+const (
+	accountsPerLibrary = "library"    // as each library's switch says
+	accountsAll        = "all"        // every library's
+	accountsServerless = "serverless" // those no server is told of
+)
+
 type Libraries interface {
 	Get(id string) (source.Source, error)
 }
@@ -66,6 +74,8 @@ type Settings struct {
 	LastFM              Account  `json:"lastfm"`
 	NoServerLibraries   []string `json:"noServerLibraries"`
 	NoAccountsLibraries []string `json:"noAccountsLibraries"`
+	// AccountsMode is kept as read, so a mode this version doesn't know survives a save.
+	AccountsMode string `json:"accountsMode,omitempty"`
 }
 
 type Status struct {
@@ -166,6 +176,7 @@ func (s *Service) Status() Status {
 	st.NoServerLibraries = slices.Clone(s.settings.NoServerLibraries)
 	st.NoAccountsLibraries = slices.Clone(s.settings.NoAccountsLibraries)
 	st.LastFM.AwaitingApproval = s.fmToken != ""
+	st.AccountsMode = st.accountsMode()
 	s.mu.Unlock()
 	if st.NoServerLibraries == nil {
 		st.NoServerLibraries = []string{}
@@ -281,17 +292,45 @@ func listenOf(t source.Track, at time.Time) Listen {
 	return l
 }
 
-// targets says where a track's plays go: its server when it scrobbles, and
-// the enabled accounts, each unless the library turned it off.
+func (st *Settings) accountsMode() string {
+	switch st.AccountsMode {
+	case accountsAll, accountsServerless:
+		return st.AccountsMode
+	}
+	return accountsPerLibrary
+}
+
+func (st *Settings) serverOn(library string) bool {
+	return !slices.Contains(st.NoServerLibraries, library)
+}
+
+// accountsOn says whether the accounts get a library's plays; reports is
+// whether its source can tell a server of them.
+func (st *Settings) accountsOn(library string, reports bool) bool {
+	switch st.accountsMode() {
+	case accountsAll:
+		return true
+	case accountsServerless:
+		return !reports || !st.serverOn(library)
+	}
+	return !slices.Contains(st.NoAccountsLibraries, library)
+}
+
+func canScrobble(src source.Source) bool {
+	return slices.Contains(source.Capabilities(src), source.CapScrobble)
+}
+
+// targets says where a track's plays go: its server when it scrobbles and
+// the library leaves that on, and the enabled accounts as the mode says.
 func (s *Service) targets(src source.Source, library string) []string {
 	var out []string
-	scrobbles := slices.Contains(source.Capabilities(src), source.CapScrobble)
+	reports := canScrobble(src)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if scrobbles && !slices.Contains(s.settings.NoServerLibraries, library) {
+	if reports && s.settings.serverOn(library) {
 		out = append(out, targetLibrary)
 	}
-	if slices.Contains(s.settings.NoAccountsLibraries, library) {
+	if !s.settings.accountsOn(library, reports) {
 		return out
 	}
 	if a := s.settings.ListenBrainz; a.Connected && a.Enabled {
@@ -303,22 +342,24 @@ func (s *Service) targets(src source.Source, library string) []string {
 	return out
 }
 
-// silent: the library has both destinations off, so its plays aren't even queued.
-func (s *Service) silent(id string) bool {
+// silent: nothing takes the library's plays whatever its source can do, so
+// they aren't even queued.
+func (s *Service) silent(library string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.Contains(s.settings.NoServerLibraries, id) && slices.Contains(s.settings.NoAccountsLibraries, id)
+	return !s.settings.serverOn(library) && !s.settings.accountsOn(library, false)
 }
 
-// switchedOff: the library turned this destination off since the play was queued.
-func (s *Service) switchedOff(library, target string) bool {
+// switchedOff: this destination is off now for a queued play. reports is
+// false while the library is down, so serverless keeps the play until then.
+func (s *Service) switchedOff(library, target string, reports bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch target {
 	case targetLibrary:
-		return slices.Contains(s.settings.NoServerLibraries, library)
+		return !s.settings.serverOn(library)
 	case ListenBrainz, LastFM:
-		return slices.Contains(s.settings.NoAccountsLibraries, library)
+		return !s.settings.accountsOn(library, reports)
 	}
 	return false
 }
@@ -433,15 +474,16 @@ func (s *Service) Flush() {
 	var done []pending
 	sent := false
 	for _, p := range s.queue.snapshot() {
-		if s.switchedOff(p.Library, p.Target) {
+		src, err := s.cfg.Libraries.Get(p.Library)
+		reports := err == nil && canScrobble(src)
+		if s.switchedOff(p.Library, p.Target, reports) {
 			done = append(done, p)
 			continue
 		}
-		src, err := s.cfg.Libraries.Get(p.Library)
 		if err != nil {
 			continue
 		}
-		if p.Target == targetUnknown || p.Target == targetLibrary && !slices.Contains(source.Capabilities(src), source.CapScrobble) {
+		if p.Target == targetUnknown || p.Target == targetLibrary && !reports {
 			// Queued while its library was down, so where it goes is decided now.
 			done = append(done, p)
 			s.deliver(src, p.Listen, false)

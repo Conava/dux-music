@@ -212,13 +212,13 @@
   {
     "term": "%1 files written",
     "context": "%1 files written",
-    "reference": "Modules/Settings/LibraryPage.qml:383",
+    "reference": "Modules/Settings/LibraryPage.qml:385",
     "comment": "ratings written to files"
   },
   {
     "term": "%1 files written, %2 failed",
     "context": "%1 files written, %2 failed",
-    "reference": "Modules/Settings/LibraryPage.qml:383",
+    "reference": "Modules/Settings/LibraryPage.qml:385",
     "comment": "ratings written to files"
   },
   {
@@ -326,7 +326,7 @@
   {
     "term": "%1 scrobbles pending",
     "context": "%1 scrobbles pending",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:33",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:74",
     "comment": "scrobbling queue state, plural"
   },
   {
@@ -500,7 +500,7 @@
   {
     "term": "1 scrobble pending",
     "context": "1 scrobble pending",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:33",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:74",
     "comment": "scrobbling queue state, singular"
   },
   {
@@ -540,9 +540,9 @@
     "comment": "why title bars can't be turned off with the navigation at the top"
   },
   {
-    "term": "A play is scrobbled after half the track or four minutes, whichever comes first. Each library chooses where its plays go.",
-    "context": "A play is scrobbled after half the track or four minutes, whichever comes first. Each library chooses where its plays go.",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:25",
+    "term": "A play is scrobbled after half the track or four minutes, whichever comes first.",
+    "context": "A play is scrobbled after half the track or four minutes, whichever comes first.",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:44",
     "comment": "scrobbling settings intro"
   },
   {
@@ -566,7 +566,7 @@
   {
     "term": "API key",
     "context": "API key",
-    "reference": "Modules/Settings/GeneralSettings.qml:97, Modules/Settings/ScrobbleSettings.qml:163",
+    "reference": "Modules/Settings/GeneralSettings.qml:97, Modules/Settings/ScrobbleSettings.qml:217",
     "comment": "API key field"
   },
   {
@@ -596,7 +596,7 @@
   {
     "term": "Account",
     "context": "Account",
-    "reference": "Modules/Settings/LibraryPage.qml:199, Modules/Settings/ScrobbleSettings.qml:55, Modules/Settings/ScrobbleSettings.qml:124",
+    "reference": "Modules/Settings/LibraryPage.qml:201, Modules/Settings/ScrobbleSettings.qml:96, Modules/Settings/ScrobbleSettings.qml:178",
     "comment": "library page: the signed-in account of a session library | scrobbling settings row"
   },
   {
@@ -686,7 +686,7 @@
   {
     "term": "Add folder",
     "context": "Add folder",
-    "reference": "Modules/Settings/LibraryDialog.qml:356, Modules/Settings/LibraryPage.qml:312",
+    "reference": "Modules/Settings/LibraryDialog.qml:356, Modules/Settings/LibraryPage.qml:314",
     "comment": "library dialog folder action"
   },
   {
@@ -902,13 +902,13 @@
   {
     "term": "All libraries",
     "context": "All libraries",
-    "reference": "Modules/ContinueCard.qml:201",
-    "comment": "library filter chip"
+    "reference": "Modules/ContinueCard.qml:201, Modules/Settings/ScrobbleSettings.qml:58",
+    "comment": "library filter chip | which libraries are scrobbled: option"
   },
   {
     "term": "All of %1 is kept on this device",
     "context": "All of %1 is kept on this device",
-    "reference": "Services/SettingsService.qml:447",
+    "reference": "Services/SettingsService.qml:457",
     "comment": "why Keep on this device is locked on, %1 is the library"
   },
   {
@@ -1070,13 +1070,13 @@
   {
     "term": "Approve Dux Music on Last.fm",
     "context": "Approve Dux Music on Last.fm",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:149",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:203",
     "comment": "Last.fm sign-in step"
   },
   {
     "term": "Approve access in the browser, then select Finish sign-in.",
     "context": "Approve access in the browser, then select Finish sign-in.",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:150",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:204",
     "comment": "Last.fm sign-in step description"
   },
   {
@@ -1190,7 +1190,7 @@
   {
     "term": "Available after signing in.",
     "context": "Available after signing in.",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:18",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:19",
     "comment": "why a scrobbling setting is hidden"
   },
   {
@@ -1490,8 +1490,14 @@
   {
     "term": "Choose folder",
     "context": "Choose folder",
-    "reference": "Modules/SavePicker.qml:28, Modules/Settings/DownloadsSettings.qml:175, Modules/Settings/LibraryDialog.qml:549, Modules/Settings/LibraryPage.qml:514, Modules/Settings/SaveRuleDialog.qml:237, Modules/Settings/SaveRuleDialog.qml:256",
+    "reference": "Modules/SavePicker.qml:28, Modules/Settings/DownloadsSettings.qml:175, Modules/Settings/LibraryDialog.qml:549, Modules/Settings/LibraryPage.qml:517, Modules/Settings/SaveRuleDialog.qml:237, Modules/Settings/SaveRuleDialog.qml:256",
     "comment": "library dialog folder action"
+  },
+  {
+    "term": "Choose per library",
+    "context": "Choose per library",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:52",
+    "comment": "which libraries are scrobbled: option"
   },
   {
     "term": "Choose the browser",
@@ -1664,7 +1670,7 @@
   {
     "term": "Connect",
     "context": "Connect",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:203, Modules/Settings/ScrobbleSettings.qml:204",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:257, Modules/Settings/ScrobbleSettings.qml:258",
     "comment": "Last.fm sign-in action"
   },
   {
@@ -1784,7 +1790,7 @@
   {
     "term": "Couldn't change the account",
     "context": "Couldn't change the account",
-    "reference": "Modules/Settings/LibraryPage.qml:231, Modules/Settings/SessionSignIn.qml:726",
+    "reference": "Modules/Settings/LibraryPage.qml:233, Modules/Settings/SessionSignIn.qml:726",
     "comment": "toast when switching the signed-in account of a library fails"
   },
   {
@@ -1796,7 +1802,7 @@
   {
     "term": "Couldn't change the library",
     "context": "Couldn't change the library",
-    "reference": "Modules/Settings/LibraryPage.qml:128, Modules/Settings/LibraryPage.qml:164, Services/CatalogService.qml:805, Services/CatalogService.qml:834",
+    "reference": "Modules/Settings/LibraryPage.qml:130, Modules/Settings/LibraryPage.qml:166, Services/CatalogService.qml:805, Services/CatalogService.qml:834",
     "comment": "toast when turning a library on or off fails"
   },
   {
@@ -1898,7 +1904,7 @@
   {
     "term": "Couldn't finish the sign-in",
     "context": "Couldn't finish the sign-in",
-    "reference": "Services/SettingsService.qml:243",
+    "reference": "Services/SettingsService.qml:245",
     "comment": "snackbar when finishing the Last.fm sign-in fails"
   },
   {
@@ -1928,13 +1934,13 @@
   {
     "term": "Couldn't keep it again",
     "context": "Couldn't keep it again",
-    "reference": "Services/SettingsService.qml:539",
+    "reference": "Services/SettingsService.qml:549",
     "comment": "toast when lifting a track's exclusion fails"
   },
   {
     "term": "Couldn't keep it on this device",
     "context": "Couldn't keep it on this device",
-    "reference": "Services/SettingsService.qml:359, Services/SettingsService.qml:409",
+    "reference": "Services/SettingsService.qml:369, Services/SettingsService.qml:419",
     "comment": "toast when adding an offline rule fails"
   },
   {
@@ -1964,7 +1970,7 @@
   {
     "term": "Couldn't load kept tracks",
     "context": "Couldn't load kept tracks",
-    "reference": "Services/SettingsService.qml:521",
+    "reference": "Services/SettingsService.qml:531",
     "comment": "toast when the offline cache's track list can't be read"
   },
   {
@@ -2090,7 +2096,7 @@
   {
     "term": "Couldn't reach the account",
     "context": "Couldn't reach the account",
-    "reference": "Services/SettingsService.qml:259",
+    "reference": "Services/SettingsService.qml:261",
     "comment": "snackbar after a failed scrobbling account test"
   },
   {
@@ -2138,13 +2144,13 @@
   {
     "term": "Couldn't remove it from this device",
     "context": "Couldn't remove it from this device",
-    "reference": "Services/SettingsService.qml:399, Services/SettingsService.qml:409",
+    "reference": "Services/SettingsService.qml:409, Services/SettingsService.qml:419",
     "comment": "toast when removing an offline rule fails"
   },
   {
     "term": "Couldn't remove the kept tracks",
     "context": "Couldn't remove the kept tracks",
-    "reference": "Services/SettingsService.qml:545",
+    "reference": "Services/SettingsService.qml:555",
     "comment": "toast when emptying the offline cache fails"
   },
   {
@@ -2162,7 +2168,7 @@
   {
     "term": "Couldn't remove the track",
     "context": "Couldn't remove the track",
-    "reference": "Services/SettingsService.qml:533",
+    "reference": "Services/SettingsService.qml:543",
     "comment": "toast when deleting one downloaded track fails"
   },
   {
@@ -2174,7 +2180,7 @@
   {
     "term": "Couldn't save the API key",
     "context": "Couldn't save the API key",
-    "reference": "Services/SettingsService.qml:112",
+    "reference": "Services/SettingsService.qml:114",
     "comment": "toast when storing an artist info API key fails"
   },
   {
@@ -2204,7 +2210,7 @@
   {
     "term": "Couldn't save the offline setting",
     "context": "Couldn't save the offline setting",
-    "reference": "Services/SettingsService.qml:390, Services/SettingsService.qml:510",
+    "reference": "Services/SettingsService.qml:400, Services/SettingsService.qml:520",
     "comment": "toast when an offline cache setting is refused"
   },
   {
@@ -2216,7 +2222,7 @@
   {
     "term": "Couldn't save the setting",
     "context": "Couldn't save the setting",
-    "reference": "Services/OutputService.qml:75, Services/OutputService.qml:86, Services/SettingsService.qml:179, Services/SettingsService.qml:299, Services/SettingsService.qml:479, Services/SettingsService.qml:572, Services/SettingsService.qml:591",
+    "reference": "Services/OutputService.qml:75, Services/OutputService.qml:86, Services/SettingsService.qml:181, Services/SettingsService.qml:309, Services/SettingsService.qml:489, Services/SettingsService.qml:582, Services/SettingsService.qml:601",
     "comment": "toast when the daemon refuses a settings change"
   },
   {
@@ -2270,7 +2276,7 @@
   {
     "term": "Couldn't sign in",
     "context": "Couldn't sign in",
-    "reference": "Services/SettingsService.qml:229",
+    "reference": "Services/SettingsService.qml:231",
     "comment": "toast when connecting a scrobbling account fails"
   },
   {
@@ -2282,7 +2288,7 @@
   {
     "term": "Couldn't sign out",
     "context": "Couldn't sign out",
-    "reference": "Services/SettingsService.qml:253",
+    "reference": "Services/SettingsService.qml:255",
     "comment": "toast when disconnecting a scrobbling account fails"
   },
   {
@@ -2372,7 +2378,7 @@
   {
     "term": "Create an API account at last.fm/api. The key and secret are stored in the system keyring.",
     "context": "Create an API account at last.fm/api. The key and secret are stored in the system keyring.",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:164",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:218",
     "comment": "Last.fm sign-in hint"
   },
   {
@@ -2642,7 +2648,7 @@
   {
     "term": "Downloads",
     "context": "Downloads",
-    "reference": "Modules/BrowseList.qml:560, Modules/Settings/LibraryPage.qml:460, Modules/Settings/SettingsTabs.qml:22",
+    "reference": "Modules/BrowseList.qml:560, Modules/Settings/LibraryPage.qml:463, Modules/Settings/SettingsTabs.qml:22",
     "comment": "the offline downloads: page, settings tab"
   },
   {
@@ -2732,7 +2738,7 @@
   {
     "term": "Enabled",
     "context": "Enabled",
-    "reference": "Modules/Settings/LibrariesSettings.qml:114, Modules/Settings/LibraryPage.qml:181",
+    "reference": "Modules/Settings/LibrariesSettings.qml:114, Modules/Settings/LibraryPage.qml:183",
     "comment": "library row switch"
   },
   {
@@ -2756,7 +2762,7 @@
   {
     "term": "Enter a path",
     "context": "Enter a path",
-    "reference": "Modules/Settings/LibraryPage.qml:302",
+    "reference": "Modules/Settings/LibraryPage.qml:304",
     "comment": "library dialog action that shows a folder path field"
   },
   {
@@ -2768,7 +2774,7 @@
   {
     "term": "Enter the API key and shared secret first.",
     "context": "Enter the API key and shared secret first.",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:179",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:233",
     "comment": "why Last.fm sign-in is disabled"
   },
   {
@@ -2800,12 +2806,6 @@
     "context": "Enter the user name and password in their own fields, not in the server address",
     "reference": "Common/Phrases.qml:488",
     "comment": "why a server connection test failed"
-  },
-  {
-    "term": "Enter the user token first.",
-    "context": "Enter the user token first.",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:90",
-    "comment": "why ListenBrainz sign-in is disabled"
   },
   {
     "term": "Entries",
@@ -2900,7 +2900,7 @@
   {
     "term": "Failed",
     "context": "Failed",
-    "reference": "Modules/Settings/LibraryPage.qml:396",
+    "reference": "Modules/Settings/LibraryPage.qml:398",
     "comment": "a file that couldn't be written"
   },
   {
@@ -2984,7 +2984,7 @@
   {
     "term": "Finish sign-in",
     "context": "Finish sign-in",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:154",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:208",
     "comment": "Last.fm sign-in action"
   },
   {
@@ -3026,7 +3026,7 @@
   {
     "term": "Folder",
     "context": "Folder",
-    "reference": "Modules/Settings/DownloadsSettings.qml:214, Modules/Settings/LibraryDialog.qml:340, Modules/Settings/LibraryPage.qml:342, Modules/Settings/SaveRuleDialog.qml:220",
+    "reference": "Modules/Settings/DownloadsSettings.qml:214, Modules/Settings/LibraryDialog.qml:340, Modules/Settings/LibraryPage.qml:344, Modules/Settings/SaveRuleDialog.qml:220",
     "comment": "library dialog folder field"
   },
   {
@@ -3050,7 +3050,7 @@
   {
     "term": "Folders",
     "context": "Folders",
-    "reference": "Modules/Settings/LibraryPage.qml:294, Services/CatalogService.qml:188",
+    "reference": "Modules/Settings/LibraryPage.qml:296, Services/CatalogService.qml:188",
     "comment": "library kind option"
   },
   {
@@ -3138,12 +3138,6 @@
     "comment": "color scheme option"
   },
   {
-    "term": "From the ListenBrainz profile settings, kept in the keyring.",
-    "context": "From the ListenBrainz profile settings, kept in the keyring.",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:82",
-    "comment": "ListenBrainz sign-in hint"
-  },
-  {
     "term": "From the playlist",
     "context": "From the playlist",
     "reference": "Modules/CoverDialog.qml:56",
@@ -3208,6 +3202,12 @@
     "context": "Get a new code",
     "reference": "Modules/Settings/ServerSignIn.qml:340",
     "comment": "Quick Connect action"
+  },
+  {
+    "term": "Get token",
+    "context": "Get token",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:138",
+    "comment": "button that opens the page with the ListenBrainz user token"
   },
   {
     "term": "Getting a code…",
@@ -3302,7 +3302,7 @@
   {
     "term": "Hidden songs",
     "context": "Hidden songs",
-    "reference": "Modules/Settings/LibraryPage.qml:407",
+    "reference": "Modules/Settings/LibraryPage.qml:409",
     "comment": "library page section"
   },
   {
@@ -3464,7 +3464,7 @@
   {
     "term": "Include subfolders",
     "context": "Include subfolders",
-    "reference": "Modules/Settings/LibraryDialog.qml:454, Modules/Settings/LibraryPage.qml:351",
+    "reference": "Modules/Settings/LibraryDialog.qml:454, Modules/Settings/LibraryPage.qml:353",
     "comment": "library dialog switch for reading the folders below each folder"
   },
   {
@@ -3782,7 +3782,7 @@
   {
     "term": "Last scanned %1",
     "context": "Last scanned %1",
-    "reference": "Modules/Settings/LibraryPage.qml:98",
+    "reference": "Modules/Settings/LibraryPage.qml:100",
     "comment": "library row status, %1 is a date and time"
   },
   {
@@ -3968,7 +3968,7 @@
   {
     "term": "Log in",
     "context": "Log in",
-    "reference": "Modules/ServiceSetupCard.qml:86, Modules/Settings/LibraryPage.qml:202, Modules/Settings/SessionSignIn.qml:85",
+    "reference": "Modules/ServiceSetupCard.qml:86, Modules/Settings/LibraryPage.qml:204, Modules/Settings/SessionSignIn.qml:85",
     "comment": "button that starts adding an online library by signing in | title of the sign-in step for an account library"
   },
   {
@@ -4280,7 +4280,7 @@
   {
     "term": "Name",
     "context": "Name",
-    "reference": "Common/UiConfig.qml:397, Modules/NewPageDialog.qml:39, Modules/NewPlaylistDialog.qml:58, Modules/Settings/LibraryPage.qml:188, Modules/TextPromptDialog.qml:17",
+    "reference": "Common/UiConfig.qml:397, Modules/NewPageDialog.qml:39, Modules/NewPlaylistDialog.qml:58, Modules/Settings/LibraryPage.qml:190, Modules/TextPromptDialog.qml:17",
     "comment": "a name: field label, sort key"
   },
   {
@@ -4598,7 +4598,7 @@
   {
     "term": "Not approved on Last.fm yet",
     "context": "Not approved on Last.fm yet",
-    "reference": "Services/SettingsService.qml:243",
+    "reference": "Services/SettingsService.qml:245",
     "comment": "snackbar when the Last.fm sign-in isn't approved"
   },
   {
@@ -4790,7 +4790,7 @@
   {
     "term": "Off. Its tracks are hidden and skipped in playlists.",
     "context": "Off. Its tracks are hidden and skipped in playlists.",
-    "reference": "Modules/Settings/LibraryPage.qml:182",
+    "reference": "Modules/Settings/LibraryPage.qml:184",
     "comment": "disabled library status"
   },
   {
@@ -4906,6 +4906,12 @@
     "context": "Only with the Bar style.",
     "reference": "Modules/Settings/PagesSettings.qml:212",
     "comment": "why the bar position can't be changed"
+  },
+  {
+    "term": "Only without a server",
+    "context": "Only without a server",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:64",
+    "comment": "which libraries are scrobbled: option"
   },
   {
     "term": "Opacity",
@@ -5334,10 +5340,10 @@
     "comment": "playback device sync action description"
   },
   {
-    "term": "Plays may count twice if the server also scrobbles.",
-    "context": "Plays may count twice if the server also scrobbles.",
-    "reference": "Modules/Settings/LibraryPage.qml:448",
-    "comment": "scrobbling server library row"
+    "term": "Plays may count twice.",
+    "context": "Plays may count twice.",
+    "reference": "Modules/Settings/LibraryPage.qml:451, Modules/Settings/ScrobbleSettings.qml:59",
+    "comment": "scrobbling setting note"
   },
   {
     "term": "Plays per day",
@@ -5372,7 +5378,7 @@
   {
     "term": "Press Enter to add the folder.",
     "context": "Press Enter to add the folder.",
-    "reference": "Modules/Settings/LibraryPage.qml:344",
+    "reference": "Modules/Settings/LibraryPage.qml:346",
     "comment": "library dialog folder field hint"
   },
   {
@@ -5522,7 +5528,7 @@
   {
     "term": "Ratings in files",
     "context": "Ratings in files",
-    "reference": "Modules/Settings/LibraryPage.qml:362",
+    "reference": "Modules/Settings/LibraryPage.qml:364",
     "comment": "library page section"
   },
   {
@@ -5594,7 +5600,7 @@
   {
     "term": "Remove",
     "context": "Remove",
-    "reference": "Modules/KeepButton.qml:100, Modules/QueueList.qml:340, Modules/RuleEditor.qml:478, Modules/ServiceSetupCard.qml:98, Modules/Settings/DownloadedTracks.qml:197, Modules/Settings/DownloadsSettings.qml:379, Modules/Settings/DownloadsSettings.qml:530, Modules/Settings/DownloadsSettings.qml:560, Modules/Settings/LibraryPage.qml:27, Modules/Settings/LibraryPage.qml:503, Modules/Setup/LibrariesStep.qml:21, Modules/Setup/LibrariesStep.qml:81, Modules/ShelfEditFrame.qml:172, Widgets/DInstanceRow.qml:242, Widgets/DZoneEditor.qml:74",
+    "reference": "Modules/KeepButton.qml:100, Modules/QueueList.qml:340, Modules/RuleEditor.qml:478, Modules/ServiceSetupCard.qml:98, Modules/Settings/DownloadedTracks.qml:197, Modules/Settings/DownloadsSettings.qml:379, Modules/Settings/DownloadsSettings.qml:530, Modules/Settings/DownloadsSettings.qml:560, Modules/Settings/LibraryPage.qml:27, Modules/Settings/LibraryPage.qml:506, Modules/Setup/LibrariesStep.qml:21, Modules/Setup/LibrariesStep.qml:81, Modules/ShelfEditFrame.qml:172, Widgets/DInstanceRow.qml:242, Widgets/DZoneEditor.qml:74",
     "comment": "button that removes an item | home edit mode: remove a shelf"
   },
   {
@@ -5618,7 +5624,7 @@
   {
     "term": "Remove folder",
     "context": "Remove folder",
-    "reference": "Modules/Settings/LibraryDialog.qml:427, Modules/Settings/LibraryPage.qml:332",
+    "reference": "Modules/Settings/LibraryDialog.qml:427, Modules/Settings/LibraryPage.qml:334",
     "comment": "library dialog folder action"
   },
   {
@@ -5666,7 +5672,7 @@
   {
     "term": "Remove library",
     "context": "Remove library",
-    "reference": "Modules/Settings/LibraryPage.qml:497",
+    "reference": "Modules/Settings/LibraryPage.qml:500",
     "comment": "library page action"
   },
   {
@@ -5744,7 +5750,7 @@
   {
     "term": "Rename library",
     "context": "Rename library",
-    "reference": "Modules/Settings/LibraryPage.qml:192",
+    "reference": "Modules/Settings/LibraryPage.qml:194",
     "comment": "library page: the rename dialog title"
   },
   {
@@ -5820,12 +5826,6 @@
     "comment": "about page link to the issue tracker"
   },
   {
-    "term": "Report plays to %1",
-    "context": "Report plays to %1",
-    "reference": "Modules/Settings/LibraryPage.qml:438",
-    "comment": "library setting, %1 is the server library"
-  },
-  {
     "term": "Required by some services.",
     "context": "Required by some services.",
     "reference": "Modules/Settings/GeneralSettings.qml:71",
@@ -5882,7 +5882,7 @@
   {
     "term": "Rescan",
     "context": "Rescan",
-    "reference": "Modules/Settings/LibraryPage.qml:471, Modules/Settings/LibraryPage.qml:487",
+    "reference": "Modules/Settings/LibraryPage.qml:474, Modules/Settings/LibraryPage.qml:490",
     "comment": "library row action"
   },
   {
@@ -6050,7 +6050,7 @@
   {
     "term": "Save",
     "context": "Save",
-    "reference": "Modules/BrowsePage.qml:213, Modules/MediaMenu.qml:282, Modules/Settings/LibraryPage.qml:192, Modules/Settings/LibraryServerDialog.qml:128, Modules/Settings/OfflineRuleDialog.qml:169, Modules/Settings/SaveRuleDialog.qml:108, Modules/TextPromptDialog.qml:11",
+    "reference": "Modules/BrowsePage.qml:213, Modules/MediaMenu.qml:282, Modules/Settings/LibraryPage.qml:194, Modules/Settings/LibraryServerDialog.qml:128, Modules/Settings/OfflineRuleDialog.qml:169, Modules/Settings/SaveRuleDialog.qml:108, Modules/TextPromptDialog.qml:11",
     "comment": "dialog confirm button | save rule dialog: which tracks the rule writes"
   },
   {
@@ -6168,27 +6168,33 @@
     "comment": "offline rule dialog: which servers a rule covers"
   },
   {
+    "term": "Scrobble from this app",
+    "context": "Scrobble from this app",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:48",
+    "comment": "scrobbling settings section"
+  },
+  {
     "term": "Scrobble to Last.fm",
     "context": "Scrobble to Last.fm",
-    "reference": "Modules/Settings/LibraryPage.qml:446, Modules/Settings/ScrobbleSettings.qml:115",
+    "reference": "Modules/Settings/LibraryPage.qml:449, Modules/Settings/ScrobbleSettings.qml:169",
     "comment": "scrobbling setting"
   },
   {
     "term": "Scrobble to ListenBrainz",
     "context": "Scrobble to ListenBrainz",
-    "reference": "Modules/Settings/LibraryPage.qml:446, Modules/Settings/ScrobbleSettings.qml:46",
+    "reference": "Modules/Settings/LibraryPage.qml:449, Modules/Settings/ScrobbleSettings.qml:87",
     "comment": "scrobbling setting"
   },
   {
     "term": "Scrobble to ListenBrainz and Last.fm",
     "context": "Scrobble to ListenBrainz and Last.fm",
-    "reference": "Modules/Settings/LibraryPage.qml:446",
+    "reference": "Modules/Settings/LibraryPage.qml:449",
     "comment": "library setting"
   },
   {
     "term": "Scrobbling",
     "context": "Scrobbling",
-    "reference": "Modules/Settings/LibraryPage.qml:434, Modules/Settings/SettingsTabs.qml:78, Services/CatalogService.qml:204",
+    "reference": "Modules/Settings/LibraryPage.qml:436, Modules/Settings/SettingsTabs.qml:78, Services/CatalogService.qml:204",
     "comment": "scrobbling: feature and settings tab"
   },
   {
@@ -6386,13 +6392,13 @@
   {
     "term": "Sent automatically when the connection is restored.",
     "context": "Sent automatically when the connection is restored.",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:34",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:75",
     "comment": "scrobbling queue state description"
   },
   {
     "term": "Server",
     "context": "Server",
-    "reference": "Modules/DetailsDialog.qml:76, Modules/Settings/LibraryKindCards.qml:36, Modules/Settings/LibraryPage.qml:242, Modules/Settings/LibraryServerDialog.qml:54",
+    "reference": "Modules/DetailsDialog.qml:76, Modules/Settings/LibraryKindCards.qml:36, Modules/Settings/LibraryPage.qml:244, Modules/Settings/LibraryServerDialog.qml:54",
     "comment": "add library dialog, kind card for a music server | details field: the server address"
   },
   {
@@ -6438,6 +6444,18 @@
     "comment": "appearance group following the shell"
   },
   {
+    "term": "Set on each library's page.",
+    "context": "Set on each library's page.",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:53",
+    "comment": "which libraries are scrobbled: option description"
+  },
+  {
+    "term": "Set on the Scrobbling page.",
+    "context": "Set on the Scrobbling page.",
+    "reference": "Modules/Settings/LibraryPage.qml:451",
+    "comment": "why a library's scrobbling setting is unavailable"
+  },
+  {
     "term": "Set up %1",
     "context": "Set up %1",
     "reference": "Modules/ServiceSetupCard.qml:17",
@@ -6452,7 +6470,7 @@
   {
     "term": "Shared secret",
     "context": "Shared secret",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:171",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:225",
     "comment": "Last.fm sign-in field"
   },
   {
@@ -6614,13 +6632,13 @@
   {
     "term": "Sign in",
     "context": "Sign in",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:95, Modules/Settings/ScrobbleSettings.qml:203, Modules/Settings/ScrobbleSettings.qml:204",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:139, Modules/Settings/ScrobbleSettings.qml:257, Modules/Settings/ScrobbleSettings.qml:258",
     "comment": "scrobbling account action"
   },
   {
     "term": "Sign in again",
     "context": "Sign in again",
-    "reference": "Modules/Settings/LibraryPage.qml:202, Modules/Settings/SessionSignIn.qml:530",
+    "reference": "Modules/Settings/LibraryPage.qml:204, Modules/Settings/SessionSignIn.qml:530",
     "comment": "library action that signs in to an expired library | sign-in option that opens the sign-in page although the browser holds a session"
   },
   {
@@ -6632,7 +6650,7 @@
   {
     "term": "Sign in on the Scrobbling page first.",
     "context": "Sign in on the Scrobbling page first.",
-    "reference": "Modules/Settings/LibraryPage.qml:448",
+    "reference": "Modules/Settings/LibraryPage.qml:451",
     "comment": "why a library's scrobbling setting is unavailable"
   },
   {
@@ -6650,7 +6668,7 @@
   {
     "term": "Sign out",
     "context": "Sign out",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:69, Modules/Settings/ScrobbleSettings.qml:138",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:110, Modules/Settings/ScrobbleSettings.qml:192",
     "comment": "scrobbling account action"
   },
   {
@@ -6662,13 +6680,13 @@
   {
     "term": "Signed in",
     "context": "Signed in",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:21",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:22",
     "comment": "scrobbling account state"
   },
   {
     "term": "Signed in as %1",
     "context": "Signed in as %1",
-    "reference": "Common/Phrases.qml:252, Modules/Settings/LibraryPage.qml:200, Modules/Settings/LibraryPage.qml:200, Modules/Settings/LibraryPage.qml:243, Modules/Settings/ScrobbleSettings.qml:21, Modules/Settings/SessionSignIn.qml:519, Modules/Settings/SessionSignIn.qml:698, Services/SettingsService.qml:259",
+    "reference": "Common/Phrases.qml:252, Modules/Settings/LibraryPage.qml:202, Modules/Settings/LibraryPage.qml:202, Modules/Settings/LibraryPage.qml:245, Modules/Settings/ScrobbleSettings.qml:22, Modules/Settings/SessionSignIn.qml:519, Modules/Settings/SessionSignIn.qml:698, Services/SettingsService.qml:261",
     "comment": "scrobbling account state, %1 is the user name"
   },
   {
@@ -6752,7 +6770,7 @@
   {
     "term": "Skipped",
     "context": "Skipped",
-    "reference": "Modules/Settings/LibraryPage.qml:396",
+    "reference": "Modules/Settings/LibraryPage.qml:398",
     "comment": "a file left alone when writing ratings"
   },
   {
@@ -6778,6 +6796,12 @@
     "context": "Skipped tracks that require mpv",
     "reference": "Services/PlayerService.qml:1109",
     "comment": "snackbar when the queue passes over tracks the built-in player can't play"
+  },
+  {
+    "term": "Skips libraries that report to a server.",
+    "context": "Skips libraries that report to a server.",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:65",
+    "comment": "which libraries are scrobbled: option description"
   },
   {
     "term": "Sleep after this track",
@@ -6978,9 +7002,15 @@
     "comment": "downloads settings section: what Keep on this device does"
   },
   {
+    "term": "Stored in the system keyring.",
+    "context": "Stored in the system keyring.",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:123",
+    "comment": "ListenBrainz sign-in hint"
+  },
+  {
     "term": "Stores ratings and favorites in the tags of the music files.",
     "context": "Stores ratings and favorites in the tags of the music files.",
-    "reference": "Modules/Settings/LibraryPage.qml:366",
+    "reference": "Modules/Settings/LibraryPage.qml:368",
     "comment": "local library setting description"
   },
   {
@@ -7028,13 +7058,13 @@
   {
     "term": "Sync favorites",
     "context": "Sync favorites",
-    "reference": "Modules/Settings/LibraryPage.qml:264",
+    "reference": "Modules/Settings/LibraryPage.qml:266",
     "comment": "library setting"
   },
   {
     "term": "Sync now",
     "context": "Sync now",
-    "reference": "Modules/Settings/LibraryPage.qml:471, Modules/Settings/LibraryPage.qml:487",
+    "reference": "Modules/Settings/LibraryPage.qml:474, Modules/Settings/LibraryPage.qml:490",
     "comment": "library row action"
   },
   {
@@ -7112,7 +7142,7 @@
   {
     "term": "Test",
     "context": "Test",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:62, Modules/Settings/ScrobbleSettings.qml:131",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:103, Modules/Settings/ScrobbleSettings.qml:185",
     "comment": "scrobbling account action"
   },
   {
@@ -7202,7 +7232,7 @@
   {
     "term": "The current track is written when the next one starts",
     "context": "The current track is written when the next one starts",
-    "reference": "Modules/Settings/LibraryPage.qml:386",
+    "reference": "Modules/Settings/LibraryPage.qml:388",
     "comment": "why writing ratings to files waits"
   },
   {
@@ -7270,6 +7300,12 @@
     "context": "The server and its saved password are removed from Dux Music. Nothing is deleted on the server.",
     "reference": "Modules/Settings/LibraryPage.qml:26, Modules/Setup/LibrariesStep.qml:20",
     "comment": "remove server library confirmation"
+  },
+  {
+    "term": "The server may also scrobble.",
+    "context": "The server may also scrobble.",
+    "reference": "Modules/Settings/LibraryPage.qml:441",
+    "comment": "library setting description"
   },
   {
     "term": "The server redirected to another address. Use that address instead.",
@@ -7514,7 +7550,7 @@
   {
     "term": "Try again",
     "context": "Try again",
-    "reference": "Modules/AlbumPage.qml:227, Modules/ArtistPage.qml:725, Modules/ArtistReleasesPage.qml:158, Modules/ArtistSongsPage.qml:230, Modules/CatalogSearchPage.qml:150, Modules/ExplorePage.qml:135, Modules/PlaylistPage.qml:272, Modules/ServiceShelfPage.qml:190, Modules/ServiceShelfPage.qml:225, Modules/Settings/AccountsFailed.qml:21, Modules/Settings/LibraryDialog.qml:606, Modules/Settings/LibraryDialog.qml:609, Modules/Settings/LibraryPage.qml:479, Modules/Settings/ServerSignIn.qml:340",
+    "reference": "Modules/AlbumPage.qml:227, Modules/ArtistPage.qml:725, Modules/ArtistReleasesPage.qml:158, Modules/ArtistSongsPage.qml:230, Modules/CatalogSearchPage.qml:150, Modules/ExplorePage.qml:135, Modules/PlaylistPage.qml:272, Modules/ServiceShelfPage.qml:190, Modules/ServiceShelfPage.qml:225, Modules/Settings/AccountsFailed.qml:21, Modules/Settings/LibraryDialog.qml:606, Modules/Settings/LibraryDialog.qml:609, Modules/Settings/LibraryPage.qml:482, Modules/Settings/ServerSignIn.qml:340",
     "comment": "library action that checks an unavailable library again"
   },
   {
@@ -7544,7 +7580,7 @@
   {
     "term": "Turn on an account on the Scrobbling page first.",
     "context": "Turn on an account on the Scrobbling page first.",
-    "reference": "Modules/Settings/LibraryPage.qml:448",
+    "reference": "Modules/Settings/LibraryPage.qml:451",
     "comment": "why a library's scrobbling setting is unavailable"
   },
   {
@@ -7592,7 +7628,7 @@
   {
     "term": "Unhide",
     "context": "Unhide",
-    "reference": "Modules/Settings/LibraryPage.qml:423",
+    "reference": "Modules/Settings/LibraryPage.qml:425",
     "comment": "button that shows a hidden song again"
   },
   {
@@ -7620,15 +7656,21 @@
     "comment": "playback setting description"
   },
   {
+    "term": "Update play counts on %1",
+    "context": "Update play counts on %1",
+    "reference": "Modules/Settings/LibraryPage.qml:440",
+    "comment": "library setting, %1 is the server library"
+  },
+  {
     "term": "Use a custom API key",
     "context": "Use a custom API key",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:187",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:241",
     "comment": "Last.fm sign-in action"
   },
   {
     "term": "Use built-in key",
     "context": "Use built-in key",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:195",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:249",
     "comment": "Last.fm sign-in action"
   },
   {
@@ -7652,7 +7694,7 @@
   {
     "term": "User token",
     "context": "User token",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:81",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:122",
     "comment": "ListenBrainz sign-in field"
   },
   {
@@ -7826,7 +7868,7 @@
   {
     "term": "Without account",
     "context": "Without account",
-    "reference": "Common/Phrases.qml:251, Modules/Settings/LibraryPage.qml:200, Modules/Settings/SessionSignIn.qml:506",
+    "reference": "Common/Phrases.qml:251, Modules/Settings/LibraryPage.qml:202, Modules/Settings/SessionSignIn.qml:506",
     "comment": "sign-in option that adds the library without signing in | state of an online library that isn't signed in"
   },
   {
@@ -7838,19 +7880,19 @@
   {
     "term": "Write ratings and favorites to files",
     "context": "Write ratings and favorites to files",
-    "reference": "Modules/Settings/LibraryPage.qml:365",
+    "reference": "Modules/Settings/LibraryPage.qml:367",
     "comment": "local library setting"
   },
   {
     "term": "Writing…",
     "context": "Writing…",
-    "reference": "Modules/Settings/LibraryPage.qml:377",
+    "reference": "Modules/Settings/LibraryPage.qml:379",
     "comment": "writing ratings to files, before the file count is known"
   },
   {
     "term": "Writing… %1 of %2",
     "context": "Writing… %1 of %2",
-    "reference": "Modules/Settings/LibraryPage.qml:379",
+    "reference": "Modules/Settings/LibraryPage.qml:381",
     "comment": "progress of writing ratings to files"
   },
   {
@@ -7976,7 +8018,7 @@
   {
     "term": "~/Music",
     "context": "~/Music",
-    "reference": "Modules/Settings/LibraryDialog.qml:341, Modules/Settings/LibraryPage.qml:345, Modules/Settings/SaveRuleDialog.qml:221",
+    "reference": "Modules/Settings/LibraryDialog.qml:341, Modules/Settings/LibraryPage.qml:347, Modules/Settings/SaveRuleDialog.qml:221",
     "comment": "example folder path in the library dialog"
   },
   {

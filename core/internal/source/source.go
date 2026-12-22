@@ -442,8 +442,7 @@ type RecentPlays interface {
 }
 
 // Scrobbler reports plays to the library's server, which counts them and
-// may forward them (Navidrome to Last.fm/ListenBrainz). A track of such a
-// library is never scrobbled anywhere else, so nothing counts twice.
+// may forward them (Navidrome to Last.fm/ListenBrainz).
 type Scrobbler interface {
 	NowPlaying(ctx context.Context, id string) error
 	Scrobble(ctx context.Context, id string, playedAt time.Time) error

@@ -1518,6 +1518,10 @@ Singleton {
     function moveLyricsProviders(order) {
         SettingsService.moveLyricsProviders(order);
     }
+    function setScrobbleAccountsMode(mode) {
+        SettingsService.setScrobbleAccountsMode(mode);
+    }
+
     function scrobbleConnect(service, params, done) {
         SettingsService.scrobbleConnect(service, params, done);
     }

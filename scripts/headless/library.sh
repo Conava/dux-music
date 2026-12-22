@@ -65,7 +65,7 @@ fact "renamed through the Name dialog" "$(rpc libraries.list '{}' | jsonq "[l['n
 off() { rpc scrobble.status '{}' | jsonq "int('$lib' in (d.get('noServerLibraries') or []))"; }
 fact "plays reported to the server" "$(off)" 0
 sleep 1
-fact "scrobble switch found" "$([ "$(ask press "Report plays to Renamed" 0)" -ge 1 ] && echo 1)" 1
+fact "scrobble switch found" "$([ "$(ask press "Update play counts on Renamed" 0)" -ge 1 ] && echo 1)" 1
 until_one off
 fact "plays no longer reported to the server" "$(off)" 1
 shot library-scrobble-off

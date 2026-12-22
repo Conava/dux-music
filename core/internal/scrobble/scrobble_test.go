@@ -515,3 +515,155 @@ func TestLastFMSessionCheck(t *testing.T) {
 	_, fm := f.take()
 	assert.Empty(t, fm, "a check records nothing")
 }
+
+// connected signs both accounts in without their sign-in flows.
+func connected(t *testing.T, s *Service) {
+	require.NoError(t, s.update(func(st *Settings) {
+		st.ListenBrainz = Account{Connected: true, Enabled: true}
+		st.LastFM = Account{Connected: true, Enabled: true}
+	}))
+}
+
+func TestAccountsModeDecidesTheTargets(t *testing.T) {
+	sources := libs{
+		"loc":  localSource{"loc"},
+		"srv":  &serverSource{localSource: localSource{"srv"}},
+		"off":  &serverSource{localSource: localSource{"off"}},
+		"mute": mutedServer{localSource{"mute"}},
+	}
+	accounts := []string{ListenBrainz, LastFM}
+	server := []string{targetLibrary}
+	both := []string{targetLibrary, ListenBrainz, LastFM}
+	var none []string
+	cases := []struct {
+		name, mode, library string
+		on, off             []string // with the library's account switch on and off
+	}{
+		{"per library, local", "library", "loc", accounts, none},
+		{"per library, reporting server", "library", "srv", both, server},
+		{"per library, server reporting switched off", "library", "off", accounts, none},
+		{"per library, server without scrobbling", "library", "mute", accounts, none},
+		{"all, local", "all", "loc", accounts, accounts},
+		{"all, reporting server", "all", "srv", both, both},
+		{"all, server reporting switched off", "all", "off", accounts, accounts},
+		{"all, server without scrobbling", "all", "mute", accounts, accounts},
+		{"serverless, local", "serverless", "loc", accounts, accounts},
+		{"serverless, reporting server", "serverless", "srv", server, server},
+		{"serverless, server reporting switched off", "serverless", "off", accounts, accounts},
+		{"serverless, server without scrobbling", "serverless", "mute", accounts, accounts},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := newTestService(t, sources, &fakeServices{}, t.TempDir())
+			connected(t, s)
+			require.NoError(t, s.SetLibraryServer("off", false))
+			require.NoError(t, s.SetAccountsMode(c.mode))
+			assert.Equal(t, c.on, s.targets(sources[c.library], c.library), "account switch on")
+			require.NoError(t, s.SetLibraryAccounts(c.library, false))
+			assert.Equal(t, c.off, s.targets(sources[c.library], c.library), "account switch off")
+		})
+	}
+}
+
+// A play waits either for ListenBrainz (queued with its library up) or, its
+// library down, for whatever then takes it.
+func TestQueuedPlaysFollowTheModeInForce(t *testing.T) {
+	cases := []struct {
+		name          string
+		before, after string // the mode when the play happens and when it is retried
+		serverOff     bool
+		accountsOff   bool // the library's account switch
+		downAtPlay    bool
+		downAtRetry   bool // down for a first retry, then back
+		reporting     bool // the server can scrobble
+		sent          []string
+		serverPlays   []string
+	}{
+		{name: "serverless drops a reporting server's play", after: "serverless", reporting: true},
+		{name: "serverless sends the play of a server without scrobbling", after: "serverless", sent: []string{"single song"}},
+		{name: "serverless sends the play of a server that isn't told", after: "serverless", reporting: true, serverOff: true,
+			sent: []string{"single song"}},
+		{name: "serverless waits for a down library to say what it reports", after: "serverless", reporting: true, downAtRetry: true},
+		{name: "per library drops what the switch turns off", after: "library", accountsOff: true, reporting: true},
+		{name: "all ignores the switch", after: "all", accountsOff: true, reporting: true, sent: []string{"single song"}},
+		{name: "queued while down, serverless, reporting server", before: "serverless", after: "serverless", downAtPlay: true,
+			reporting: true, serverPlays: []string{"song"}},
+		{name: "queued while down, serverless, server without scrobbling", before: "serverless", after: "serverless", downAtPlay: true,
+			sent: []string{"single song"}},
+		{name: "queued while down with both switches off, all", before: "all", after: "all", serverOff: true, accountsOff: true,
+			downAtPlay: true, reporting: true, sent: []string{"single song"}},
+		{name: "queued while down with both switches off, serverless", before: "serverless", after: "serverless", serverOff: true,
+			accountsOff: true, downAtPlay: true, reporting: true, sent: []string{"single song"}},
+		{name: "nothing takes it, so it isn't queued", before: "library", after: "all", serverOff: true, accountsOff: true,
+			downAtPlay: true, reporting: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := &fakeServices{}
+			server := &serverSource{localSource: localSource{"srv"}}
+			var src source.Source = server
+			if !c.reporting {
+				src = mutedServer{localSource{"srv"}}
+			}
+			l := libs{}
+			s := newTestService(t, l, f, t.TempDir())
+			require.NoError(t, s.ConnectListenBrainz(context.Background(), "good"))
+			require.NoError(t, s.SetLibraryServer("srv", !c.serverOff))
+			require.NoError(t, s.SetLibraryAccounts("srv", !c.accountsOff))
+			if c.downAtPlay {
+				require.NoError(t, s.SetAccountsMode(c.before))
+				s.report(track("srv", "song"), false, time.Now())
+			} else {
+				s.queue.add(pending{Target: ListenBrainz, Listen: listenOf(track("srv", "song"), time.Now())})
+			}
+
+			require.NoError(t, s.SetAccountsMode(c.after))
+			if c.downAtRetry {
+				s.Flush()
+				require.Equal(t, 1, s.Status().Queued, "kept while the library is down")
+			}
+			l["srv"] = src
+			s.Flush()
+			lb, _ := f.take()
+			assert.Equal(t, c.sent, lb)
+			assert.Equal(t, c.serverPlays, server.plays)
+			assert.Zero(t, s.Status().Queued)
+		})
+	}
+}
+
+func TestAccountsModeIsSaved(t *testing.T) {
+	cases := []struct {
+		name, file, set, want, saved string
+		refused                      bool
+	}{
+		{name: "absent", file: `{}`, want: "library"},
+		{name: "empty", file: `{"accountsMode":""}`, want: "library"},
+		{name: "unknown stays in the file", file: `{"accountsMode":"weekly"}`, want: "library", saved: "weekly"},
+		{name: "all", file: `{}`, set: "all", want: "all", saved: "all"},
+		{name: "serverless", file: `{}`, set: "serverless", want: "serverless", saved: "serverless"},
+		{name: "back to per library", file: `{"accountsMode":"all"}`, set: "library", want: "library", saved: "library"},
+		{name: "invalid", file: `{"accountsMode":"all"}`, set: "none", want: "all", saved: "all", refused: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			file := filepath.Join(dir, settingsFile)
+			require.NoError(t, os.WriteFile(file, []byte(c.file), 0o600))
+			s := newTestService(t, libs{}, &fakeServices{}, dir)
+			if c.set != "" {
+				assert.Equal(t, c.refused, s.SetAccountsMode(c.set) != nil)
+			}
+			require.NoError(t, s.SetLibraryServer("other", true)) // any save
+
+			data, err := os.ReadFile(file)
+			require.NoError(t, err)
+			var saved struct {
+				Mode string `json:"accountsMode"`
+			}
+			require.NoError(t, json.Unmarshal(data, &saved))
+			assert.Equal(t, c.saved, saved.Mode)
+			assert.Equal(t, c.want, newTestService(t, libs{}, &fakeServices{}, dir).Status().AccountsMode)
+		})
+	}
+}

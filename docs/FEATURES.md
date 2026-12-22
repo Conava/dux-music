@@ -70,7 +70,7 @@ The full list of what Dux Music does. The [README](../README.md) has the short v
 - MPRIS shows the playback speed as Rate and sets it from 0.5 to 2 when the player can change speed (mpv). The speed set there is saved like the one in the app.
 - Phones can control the player over the network through KDE Connect or GSConnect (through MPRIS), until a LAN remote exists.
 - Casting to a Chromecast through [dux-cast](https://github.com/Conava/dux-cast).
-- Scrobbling to ListenBrainz, Last.fm and the server.
+- Scrobbling to ListenBrainz, Last.fm and the server. Each library turns either off on its own, or the accounts take every library's plays, or only those not reported to a server.
 
 ### Without mpv
 
