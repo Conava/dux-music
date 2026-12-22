@@ -6,24 +6,32 @@ import qs.Services
 import qs.DCommon.Widgets
 import qs.Widgets
 
-// The full view's track: the title with its heart right after it, then the artists and the album, each on one line
-// that runs round while it doesn't fit and `active` is set.
+// The full view's track: the title, a link to the album, with its heart right after it, then the artists. Each line runs
+// round while it doesn't fit and `active` is set.
 Column {
     id: root
 
     property real titleSize: Theme.fontSizeXXLarge
     property real artistSize: Theme.fontSizeLarge
-    property real albumSize: Theme.fontSizeMedium
-    property bool showAlbum: true
-    // a track without an album keeps the line's room, so nothing sized by this block changes with the track
-    property bool reserveAlbum: false
     // shown, playing and not minimized: the owner's say on whether the lines may move
     property bool active: false
+    // takes the focus back when the title stops being a link
+    property Item home: null
     // the title text's objectName, for the scenarios to find the one that shows
     property string titleName: ""
 
     readonly property var track: PlayerService.current
-    readonly property bool hasAlbum: (track?.album ?? "") !== ""
+    readonly property bool hasAlbum: (track?.albumId ?? "") !== ""
+
+    // a focused plain title would keep the player's keys off. Without a track the window closes the view and moves the focus
+    onHasAlbumChanged: {
+        if (!hasAlbum && track !== null && title.activeFocus)
+            home?.forceActiveFocus();
+    }
+
+    function openAlbum(): void {
+        Router.runElement("goToAlbum", "view");
+    }
 
     spacing: Theme.spacingXS
 
@@ -40,6 +48,7 @@ Column {
             text: root.track?.title ?? ""
             font.pixelSize: root.titleSize
             font.weight: Theme.fontWeightMedium
+            font.underline: root.hasAlbum && (titleMouse.containsMouse || activeFocus)
             color: ArtColors.text
             active: root.active
             fadeEdges: true
@@ -48,6 +57,17 @@ Column {
             loopGap: PlayerMetrics.mediaTextScrollGap
             pxPerMs: PlayerMetrics.mediaTextScrollSpeed / 1000
             stepInterval: PlayerMetrics.mediaTextScrollStep
+            // the focused item can't stop being a Tab stop, so it stays one until the focus has moved
+            activeFocusOnTab: root.hasAlbum || activeFocus
+            Accessible.role: root.hasAlbum ? Accessible.Link : Accessible.StaticText
+            Accessible.description: root.hasAlbum ? UiConfig.elementLabel("goToAlbum") : ""
+            Accessible.onPressAction: root.openAlbum()
+            Keys.onPressed: event => {
+                if (!root.hasAlbum || ![Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space].includes(event.key))
+                    return;
+                root.openAlbum();
+                event.accepted = true;
+            }
             opacity: titleSlide.fade
             transform: Translate {
                 x: titleSlide.shift
@@ -60,6 +80,22 @@ Column {
                 font: title.font
                 color: title.color
             }
+
+            MouseArea {
+                id: titleMouse
+                anchors.fill: parent
+                enabled: root.hasAlbum
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.openAlbum()
+            }
+        }
+
+        // beside the title, which clips what reaches over its edges
+        FocusRing {
+            anchors.fill: title
+            radius: Theme.cornerRadiusXS
+            visible: root.hasAlbum && title.activeFocus
         }
 
         FavoriteButton {
@@ -80,18 +116,6 @@ Column {
         line: "artists"
         centered: false
         fontSize: root.artistSize
-        scrolls: true
-        active: root.active
-    }
-
-    MediaSubtitle {
-        width: parent.width
-        visible: root.showAlbum && (root.hasAlbum || root.reserveAlbum)
-        enabled: root.hasAlbum
-        track: root.track
-        line: "album"
-        centered: false
-        fontSize: root.albumSize
         scrolls: true
         active: root.active
     }

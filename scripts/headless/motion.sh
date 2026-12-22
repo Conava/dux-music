@@ -150,8 +150,8 @@ expand true
 expand false
 shot tracks-playing
 
-# 1. gaps, playing, on Tracks: the full view with its area empty, then with the queue and the lyrics (each toggle opens
-# the area on top of the one the view reopened with)
+# 1. gaps, playing, on Tracks: the full view with the player alone, then with the queue, then with the lyrics beside it too
+# (each toggle adds a panel to what the view reopened with)
 expand true
 expand false
 for pane in none queue lyrics; do
@@ -164,6 +164,7 @@ for pane in none queue lyrics; do
 done
 expand true
 element lyrics view
+element queue view
 expand false
 leg panel-open element queue bar
 leg panel-close element queue bar

@@ -43,7 +43,6 @@ Item {
         UiConfig.setNowPlaying({
             "playerLook": "floating",
             "layout": "side",
-            "sidePanes": "tabs",
             "ambient": false,
             "controls": "card",
             "seekbar": "slider",
@@ -181,7 +180,7 @@ Item {
         SettingsCard {
             SettingsButtonGroupRow {
                 text: I18n.tr("Full view layout", "now playing setting")
-                keywords: "expanded player side bar"
+                keywords: "expanded player side bar lyrics queue panels"
                 model: [I18n.tr("Side panel", "full view layout: lyrics and queue in panels beside the player"), I18n.tr("Bottom bar", "full view layout: every control in a bar at the bottom")]
                 currentIndex: root.viewLayouts.indexOf(UiConfig.nowPlaying.layout)
                 onSelectionChanged: (index, selected) => {
@@ -193,21 +192,11 @@ Item {
             }
 
             SettingsRow {
-                visible: UiConfig.sideLayout
-                title: I18n.tr("Lyrics and queue", "now playing setting: how the full view's side panels are opened")
-                keywords: "full view side panel one two panels tabs buttons"
-
-                FullViewCards {}
-            }
-
-            SettingsRow {
                 visible: !UiConfig.sideLayout
                 title: I18n.tr("Full view controls", "now playing setting")
                 keywords: "dock bar bottom card integrated flush"
 
-                FullViewCards {
-                    controls: true
-                }
+                FullViewCards {}
             }
 
             SettingsToggleRow {

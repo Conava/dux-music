@@ -9,13 +9,14 @@ Item {
     property bool artHeld: false
     // on screen and not under the bottom sheet, so its lines and the seekbar may move
     property bool shown: false
+    // takes the focus back from a title that stops being a link
+    property Item home: null
     // the cover the flight lands on
     property PlayerArt artItem: null
     // what the controls take at the bottom; the window's snackbar sits above it
     property real controlsHeight: 0
-    // the panes asked for, in the order they were opened, and the last one shown; the settings' preview passes its own
+    // the panes asked for, in the order they were opened; the settings' preview passes its own
     property var viewPanes: Router.viewPanes
-    property string lastPane: Router.lastViewPane
     // the panes that show. From the layout's own room: Router's say arrives after the first frame, and a panel would
     // slide in with the view
     readonly property var openPanes: singlePane ? viewPanes.slice(-1) : viewPanes

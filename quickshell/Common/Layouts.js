@@ -24,8 +24,6 @@ const placements = ["auto", "keep", "overflow"];
 const playerLooks = ["floating", "card"];
 // the full view: lyrics and queue in panels beside the player, or every control in a bar at the bottom
 const viewLayouts = ["side", "bar"];
-// the side panel layout's lyrics and queue: one panel with tabs, or a panel each behind buttons in the player
-const sidePaneForms = ["tabs", "buttons"];
 // the bottom bar layout's controls: a raised card or a bar flush with the view
 const controlForms = ["card", "integrated"];
 // the seekbar of the full view and the docked bar, and the slider's handle
@@ -762,7 +760,6 @@ function cleanNowPlaying(stored) {
     return {
         "playerLook": playerLooks.indexOf(look) >= 0 ? look : "floating",
         "layout": viewLayouts.indexOf(given.layout) >= 0 ? given.layout : "side",
-        "sidePanes": sidePaneForms.indexOf(given.sidePanes) >= 0 ? given.sidePanes : "tabs",
         "ambient": given.ambient === true,
         "controls": controlForms.indexOf(given.controls) >= 0 ? given.controls : "card",
         "seekbar": seekbarStyles.indexOf(given.seekbar) >= 0 ? given.seekbar : "slider",
@@ -1458,7 +1455,6 @@ function setNowPlaying(stored, patch) {
     const allowed = {
         "playerLook": playerLooks,
         "layout": viewLayouts,
-        "sidePanes": sidePaneForms,
         "ambient": [true, false],
         "controls": controlForms,
         "seekbar": seekbarStyles,

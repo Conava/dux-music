@@ -4706,7 +4706,7 @@
   {
     "term": "Lyrics and queue",
     "translation": "",
-    "context": "now playing setting: how the full view's side panels are opened | window header button showing the lyrics and queue beside the pages",
+    "context": "window header button showing the lyrics and queue beside the pages",
     "reference": "",
     "comment": ""
   },
@@ -5652,13 +5652,6 @@
     "term": "One",
     "translation": "",
     "context": "home shelf columns option",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "One panel",
-    "translation": "",
-    "context": "full view option: lyrics and queue as tabs of one panel",
     "reference": "",
     "comment": ""
   },
@@ -8865,13 +8858,6 @@
     "term": "Turning a library off hides its music without removing it.",
     "translation": "",
     "context": "libraries settings page intro",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Two panels",
-    "translation": "",
-    "context": "full view option: lyrics and queue in a panel each",
     "reference": "",
     "comment": ""
   },

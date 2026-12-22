@@ -212,13 +212,13 @@ key -k Escape
 expect "escape closes the full view" "$(view)" "false"
 # beside the player an open panel is part of the view, so Escape closes the view and the panel is back with it
 expand true
-clickrect viewPanel
+clickunder fullControls Lyrics
 settle 1
-expect "the header button opens the panel" "$(ask viewPane | tr -d '\n')" "lyrics"
+expect "the lyrics button opens its panel" "$(ask viewPane | tr -d '\n')" "lyrics"
 key -k Escape
 expect "escape with the panel beside the player closes the full view" "$(view)" "false"
 expand true
-clickrect viewPanel
+clickunder fullControls Lyrics
 settle 1
 key -k Escape
 

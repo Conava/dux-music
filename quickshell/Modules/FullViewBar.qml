@@ -19,7 +19,7 @@ FullViewLayout {
     FullViewOpenness {
         id: area
         open: root.wide && root.areaOpen
-        wide: root.wide
+        form: root.wide ? 1 : 0
         animated: root.animated
     }
 
@@ -71,10 +71,9 @@ FullViewLayout {
                     width: parent.width
                     titleSize: root.wide ? Theme.fontSizeXXLarge : Theme.fontSizeXLarge
                     artistSize: Theme.fontSizeLarge
-                    albumSize: Theme.fontSizeMedium
-                    showAlbum: root.wide
                     opacity: !root.wide || root.areaOpen ? 1 : 0
                     visible: opacity > 0
+                    home: root.home
                     active: root.shown && PlayerService.playing && opacity === 1
                     titleName: opacity === 1 ? "fullTitle" : ""
 
@@ -93,9 +92,9 @@ FullViewLayout {
                     width: parent.width
                     titleSize: Theme.fontSizeDisplay
                     artistSize: Theme.fontSizeXLarge
-                    albumSize: Theme.fontSizeLarge
                     opacity: root.wide && !root.areaOpen ? 1 : 0
                     visible: opacity > 0
+                    home: root.home
                     active: root.shown && PlayerService.playing && opacity === 1
                     titleName: opacity === 1 ? "fullTitle" : ""
 

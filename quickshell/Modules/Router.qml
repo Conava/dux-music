@@ -84,7 +84,7 @@ Singleton {
     readonly property var shownViewPanes: viewPaneSingle ? viewPanes.slice(-1) : viewPanes
     // the shown pane opened last, "" with none
     readonly property string viewPane: shownViewPanes[shownViewPanes.length - 1] ?? ""
-    // the pane of the full view that showed last, which its panel button opens again
+    // the pane of the full view that showed last, which the bottom sheet keeps while it leaves
     property string lastViewPane: "lyrics"
     onViewPaneChanged: {
         if (viewPane !== "")
@@ -542,11 +542,6 @@ Singleton {
     // shows pane in the full view, or hides it when it already shows
     function toggleViewPane(pane) {
         setViewPanes(Layouts.toggleViewPane(viewPanes, pane, viewPaneSingle));
-    }
-
-    // the full view's one panel: closes it, or opens it on the pane it last showed
-    function toggleViewPanel() {
-        setViewPanes(viewPane !== "" ? [] : [UiConfig.lyricsOn ? lastViewPane : "queue"]);
     }
 
     function escapeNowPlaying() {

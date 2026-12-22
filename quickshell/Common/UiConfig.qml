@@ -1026,8 +1026,8 @@ Singleton {
     // Now playing: surfaces (bar, home) of zones of element instances, and the media types' row and menu actions
     // (track, album, artist, playlist, genre, queue).
 
-    // {playerLook: "floating" | "card", layout: "side" | "bar", sidePanes: "tabs" | "buttons", ambient: bool,
-    // controls: "card" | "integrated", seekbar: "slider" | "bar", seekHandle: "bar" | "dot", seekWavy: bool}
+    // {playerLook: "floating" | "card", layout: "side" | "bar", ambient: bool, controls: "card" | "integrated",
+    // seekbar: "slider" | "bar", seekHandle: "bar" | "dot", seekWavy: bool}
     readonly property var nowPlaying: effective.nowPlaying
     // the panes the full view opens with, [] for the player alone
     readonly property var startPanes: Layouts.viewPanes(SettingsData.lastPane, lyricsOn)
@@ -1038,8 +1038,6 @@ Singleton {
     readonly property bool floatingLook: nowPlaying.playerLook === "floating"
     // the full view: lyrics and queue in panels beside the player rather than every control in a bar at the bottom
     readonly property bool sideLayout: nowPlaying.layout !== "bar"
-    // the side layout: a panel each for lyrics and queue, toggled in the player, rather than one with tabs
-    readonly property bool sideButtons: nowPlaying.sidePanes === "buttons"
     // the blurred cover behind all of the full view
     readonly property bool ambientMode: nowPlaying.ambient === true
     // the bottom bar layout: its controls in a raised card rather than a flush bar

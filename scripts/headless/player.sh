@@ -3,7 +3,7 @@
 # the bar, the seekbar's styles in the docked bar and the full view, the labelled play button, the queue's ⋮ with Clear and
 # Undo, and the full view's bottom bar layout: the lyrics and queue toggles and the area, Ambient mode and Card or Integrated
 # controls from Settings and from ⋮ > Customize, the narrow layout, lyrics with nothing to show, right to left, and long
-# title, artist and album lines that run round.
+# title and artist lines that run round.
 # GAP_MAX (default 80 ms) is the longest frame gap allowed while the full view morphs; the worst gaps go to
 # facts.txt. Screenshots land in the output folder.
 failed=0
@@ -659,17 +659,17 @@ openpane ""
 ui pref language '""'
 settle 1.5
 
-# 10. Long lines: the title, the artists and the album run round while playing, rest when paused and with reduce
+# 10. Long lines: the title and the artists run round while playing, rest when paused and with reduce
 # motion, and an artist link takes a click while it moves
 offsets() { echo "$(ask props DScrollingText scrollOffset | tr -d '\n') $(ask props MediaSubtitle offset | tr -d '\n')"; }
-# moved A B: 1 when every one of the three lines has a different offset in B than in A
+# moved A B: 1 when the title and the artists have a different offset in B than in A
 moved() {
     python3 -I -c '
 import json, sys
 a, b = (s.split(" ", 1) for s in sys.argv[1:3])
 title = [x != y for x, y in zip(json.loads(a[0]), json.loads(b[0]))]
 lines = [x != y for x, y in zip(json.loads(a[1]), json.loads(b[1]))]
-print(1 if any(title) and sum(lines) >= 2 else 0)' "$1" "$2"
+print(1 if any(title) and any(lines) else 0)' "$1" "$2"
 }
 dp play "$W/music/Long Lines" >/dev/null
 openpane ""
@@ -680,7 +680,7 @@ cap long-a
 sleep 1
 second=$(offsets)
 cap long-b
-holds "long: title, artists and album run round while playing" "$(moved "$first" "$second")" "$first -> $second"
+holds "long: title and artists run round while playing" "$(moved "$first" "$second")" "$first -> $second"
 # a click on the second artist's name, near its start, while the line moves: the link under the full view's title
 read -r tx ty _ _ < <(rectw fullTitle)
 read -r lx ly lw lh < <(ask namedAll "Second Featured Singer With A Long Name" | awk -v ty="$ty" '$2 > ty && $2 < ty + 250' | head -1)

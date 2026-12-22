@@ -62,7 +62,7 @@ Item {
 
     FullViewOpenness {
         id: slide
-        wide: root.wide
+        form: root.wide ? 1 : 0
         animated: root.animated
         duration: Theme.expressiveDurations.expressiveDefaultSpatial
         curve: Theme.expressiveCurves.expressiveDefaultSpatial

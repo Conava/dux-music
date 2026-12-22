@@ -123,7 +123,6 @@ const edited = {
     assert.deepStrictEqual(eff.nowPlaying, {
         "playerLook": "floating",
         "layout": "side",
-        "sidePanes": "tabs",
         "ambient": false,
         "controls": "card",
         "seekbar": "slider",
@@ -188,7 +187,6 @@ const migrations = [
             assert.deepStrictEqual(eff.nowPlaying, {
                 "playerLook": "floating",
                 "layout": "side",
-                "sidePanes": "tabs",
                 "ambient": false,
                 "controls": "card",
                 "seekbar": "slider",
@@ -272,7 +270,6 @@ const migrations = [
             assert.deepStrictEqual(eff.nowPlaying, {
                 "playerLook": "floating",
                 "layout": "side",
-                "sidePanes": "tabs",
                 "ambient": false,
                 "controls": "card",
                 "seekbar": "slider",
@@ -829,7 +826,6 @@ assert.deepStrictEqual(zoneTypes(L.effective({}), "bar", "controls"), ["shuffle"
             "ambient": "yes",
             "controls": "dock",
             "layout": "top",
-            "sidePanes": "both",
             "seekbar": "waveform",
             "seekHandle": "round",
             "seekWavy": "off"
@@ -837,7 +833,6 @@ assert.deepStrictEqual(zoneTypes(L.effective({}), "bar", "controls"), ["shuffle"
     }).nowPlaying, {
         "playerLook": "floating",
         "layout": "side",
-        "sidePanes": "tabs",
         "ambient": false,
         "controls": "card",
         "seekbar": "slider",
@@ -876,6 +871,19 @@ assert.deepStrictEqual(zoneTypes(L.effective({}), "bar", "controls"), ["shuffle"
             "start": "side"
         }
     }).nowPlaying, undefined, "an old start is not carried over");
+}
+
+// The side panel layout no longer picks One panel ("tabs") or Two panels ("buttons"): a file with either loads without the
+// key, keeps the rest, and the pane that was open last still opens
+{
+    const kept = { "playerLook": "card", "layout": "side", "ambient": true, "controls": "integrated", "seekbar": "bar", "seekHandle": "dot", "seekWavy": false };
+    for (const form of ["tabs", "buttons"]) {
+        const stored = { "version": 2, "looksFormat": 3, "nowPlaying": Object.assign({ "sidePanes": form }, kept) };
+        assert.deepStrictEqual(L.effective(L.migrateLooks(stored)).nowPlaying, kept, form);
+        assert.deepStrictEqual(L.parseImport(JSON.stringify(stored), raw => L.migrateLooks(raw)).layout.nowPlaying, kept, form + " imported");
+    }
+    for (const pane of ["lyrics", "queue"])
+        assert.deepStrictEqual(L.viewPanes(pane, true), [pane]);
 }
 
 // The bar's Across the top line: empty by default, keeps a seekbar
@@ -1617,7 +1625,7 @@ for (const [raw, want] of [
         const out = L.migrateLooks(JSON.parse(JSON.stringify(stored)));
         const eff = L.effective(out);
         assert.deepStrictEqual([out.nowPlaying, out.surfaces === undefined ? undefined : Object.keys(out.surfaces), out.looksFormat, out.version, out.future], [np, kept, 3, 2, [1]], name);
-        assert.deepStrictEqual(eff.nowPlaying, { "playerLook": np?.playerLook ?? "floating", "layout": "side", "sidePanes": "tabs", "ambient": ambient, "controls": "card", "seekbar": "slider", "seekHandle": "bar", "seekWavy": true }, name);
+        assert.deepStrictEqual(eff.nowPlaying, { "playerLook": np?.playerLook ?? "floating", "layout": "side", "ambient": ambient, "controls": "card", "seekbar": "slider", "seekHandle": "bar", "seekWavy": true }, name);
     }
     assert.deepStrictEqual(zoneTypes(L.effective(L.migrateLooks(two({ "surfaces": { "bar": edits("right") } }))), "bar", "right"), ["volume"], "the bar layout stays");
 
@@ -1633,12 +1641,12 @@ for (const [raw, want] of [
     // an old export imports through the migration: blur becomes Ambient there too, and it isn't migrated again
     const exported = { "version": 2, "looksFormat": 2, "nowPlaying": { "style": "m3e", "background": "blur" }, "surfaces": { "fullM3e": edits("end") } };
     const imported = L.parseImport(JSON.stringify(exported), raw => L.migrateLooks(raw)).layout;
-    assert.deepStrictEqual([imported.nowPlaying, imported.surfaces, imported.looksFormat], [{ "playerLook": "floating", "layout": "side", "sidePanes": "tabs", "ambient": true, "controls": "card", "seekbar": "slider", "seekHandle": "bar", "seekWavy": true }, undefined, 3]);
+    assert.deepStrictEqual([imported.nowPlaying, imported.surfaces, imported.looksFormat], [{ "playerLook": "floating", "layout": "side", "ambient": true, "controls": "card", "seekbar": "slider", "seekHandle": "bar", "seekWavy": true }, undefined, 3]);
     assert.strictEqual(L.migrateLooks(imported), imported);
 
     // a hand-edited layout marked 3 still reads as the new model
     const handEdited = L.effective({ "version": 2, "looksFormat": 3, "nowPlaying": { "style": "m3e", "background": "blur", "playerLook": "card" }, "surfaces": { "fullBento": edits("bottom"), "fullM3e": edits("end") } });
-    assert.deepStrictEqual(handEdited.nowPlaying, { "playerLook": "card", "layout": "side", "sidePanes": "tabs", "ambient": false, "controls": "card", "seekbar": "slider", "seekHandle": "bar", "seekWavy": true });
+    assert.deepStrictEqual(handEdited.nowPlaying, { "playerLook": "card", "layout": "side", "ambient": false, "controls": "card", "seekbar": "slider", "seekHandle": "bar", "seekWavy": true });
     assert.deepStrictEqual(Object.keys(handEdited.surfaces), ["bar", "home"]);
 }
 
@@ -1653,8 +1661,9 @@ for (const [raw, want] of [
         [{ "controls": "integrated" }, { "controls": "integrated" }],
         [{ "controls": "dock" }, {}],
         [{ "layout": "bar" }, { "layout": "bar" }],
-        [{ "layout": "side", "sidePanes": "buttons" }, { "layout": "side", "sidePanes": "buttons" }],
-        [{ "layout": "top", "sidePanes": "both" }, {}],
+        [{ "layout": "side" }, { "layout": "side" }],
+        [{ "layout": "top" }, {}],
+        [{ "sidePanes": "buttons" }, {}],
         [{ "seekbar": "bar" }, { "seekbar": "bar" }],
         [{ "seekbar": "slider", "seekHandle": "dot", "seekWavy": false }, { "seekbar": "slider", "seekHandle": "dot", "seekWavy": false }],
         [{ "seekHandle": "bar", "seekWavy": true }, { "seekHandle": "bar", "seekWavy": true }],
@@ -1663,7 +1672,7 @@ for (const [raw, want] of [
     ];
     for (const [patch, want] of cases)
         assert.deepStrictEqual(L.setNowPlaying({}, patch).nowPlaying, want, JSON.stringify(patch));
-    assert.deepStrictEqual(L.effective(L.setNowPlaying({}, { "layout": "bar", "sidePanes": "buttons", "controls": "integrated", "ambient": true })).nowPlaying, { "playerLook": "floating", "layout": "bar", "sidePanes": "buttons", "ambient": true, "controls": "integrated", "seekbar": "slider", "seekHandle": "bar", "seekWavy": true });
+    assert.deepStrictEqual(L.effective(L.setNowPlaying({}, { "layout": "bar", "controls": "integrated", "ambient": true })).nowPlaying, { "playerLook": "floating", "layout": "bar", "ambient": true, "controls": "integrated", "seekbar": "slider", "seekHandle": "bar", "seekWavy": true });
 }
 
 // The seekbar's style: the slider's options outlive Bar, an import keeps them, and other settings are left alone

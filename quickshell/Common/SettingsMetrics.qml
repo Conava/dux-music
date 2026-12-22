@@ -37,8 +37,6 @@ Singleton {
     readonly property real navPictureBarHeight: Theme.spacingL
     readonly property real choiceCardWidth: 104
     readonly property real choicePictureHeight: 60
-    // a panel's share of the width in a picture of the full view
-    readonly property real fullPicturePaneShare: 0.26
     // below this page width a media type's row leaves out the hover buttons
     readonly property real compactTypeRowWidth: 560
     // the editor shows its two menus side by side from this width

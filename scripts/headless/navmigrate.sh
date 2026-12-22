@@ -6,6 +6,7 @@
 # close Home, the style, the rail's state, the bar's position, the album page or the title bars come out wrong, a key of
 # the old files is lost, a second start changes anything or a picked bar position or labels setting doesn't stay.
 # The full view's Material style and blurred background become Ambient mode, and the migrated view opens.
+# A file with the side panel's One panel loads without it and opens on the pane it was left with.
 # Then the older version's style in an upgraded file, its Library tab without a settings file, and the order in which
 # the two files are written.
 failed=0
@@ -101,7 +102,7 @@ check_maintained() { # WHEN
     expect "$1: albums are side by side" "$(jq "$UI" 'd["layout"]["lists"]["defaults"]["album"].get("detailLayout")')" sideBySide
     expect "$1: the old file's keys and parts are kept" "$(kept)" "[] True True True True"
     expect "$1: the side player's and the full view's surfaces are gone, the others stay" "$(jq "$UI" '"side" not in d["layout"]["surfaces"] and "fullM3e" not in d["layout"]["surfaces"] and "home" in d["layout"]["surfaces"]')" True
-    expect "$1: the full view's settings" "$(ask nowPlayingState | tr -d '\n')" '{"playerLook":"card","layout":"side","sidePanes":"tabs","ambient":true,"controls":"card","seekbar":"slider","seekHandle":"bar","seekWavy":true}'
+    expect "$1: the full view's settings" "$(ask nowPlayingState | tr -d '\n')" '{"playerLook":"card","layout":"side","ambient":true,"controls":"card","seekbar":"slider","seekHandle":"bar","seekWavy":true}'
     expect "$1: the rest of the window state is kept" "$(jq "$STATE" '[d["lastPane"], d["sideTab"], d["dock"], d["statsDays"]]')" "['lyrics', 'queue', 'bar', 30]"
 }
 start_on maintained
@@ -222,6 +223,21 @@ clickrect headerPanel
 wait_until "the toggle to open the lyrics again" 10 ask_is lyrics panel
 clickrect headerPanel
 wait_until "the toggle to close it" 10 ask_is "" panel
+
+# --- the side panel's retired choice: a file with One panel loads without it, keeps the rest and opens on its last pane
+one_panel() {
+    echo '{"layout": {"version": 2, "looksFormat": 3, "navigationFormat": 2, "nowPlaying": {"playerLook": "card", "layout": "side", "sidePanes": "tabs", "seekbar": "bar", "seekWavy": false}}}' >"$UI"
+    echo '{"lastPane": "queue"}' >"$STATE"
+}
+start_on one_panel
+expect "a file with One panel keeps its other settings" "$(ask nowPlayingState | tr -d '\n')" '{"playerLook":"card","layout":"side","ambient":false,"controls":"card","seekbar":"bar","seekHandle":"bar","seekWavy":false}'
+dp play "$W/music" >/dev/null
+settle 2
+dp pause >/dev/null
+expand true
+expect "the pane open last under One panel opens in its own" "$(ask viewPanes | tr -d '\n') $(shows fullLyrics) $(shows fullQueue)" "queue no yes"
+shot full-view-one-panel
+expand false
 
 # --- the state is on disk before the settings that go with it
 ui navStyle railLabels

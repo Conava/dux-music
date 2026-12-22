@@ -9,7 +9,7 @@ import qs.Modules
 Rectangle {
     id: root
 
-    readonly property var panes: UiConfig.lyricsOn && UiConfig.sideLayout && UiConfig.sideButtons ? ["lyrics", "queue"] : ["queue"]
+    readonly property var panes: UiConfig.lyricsOn && UiConfig.sideLayout ? ["lyrics", "queue"] : ["queue"]
 
     color: Theme.hostSurface
     LayoutMirroring.enabled: I18n.isRtl
@@ -32,7 +32,6 @@ Rectangle {
         FullViewSide {
             shown: visible
             viewPanes: root.panes
-            lastPane: "queue"
         }
     }
 
@@ -41,7 +40,6 @@ Rectangle {
         FullViewBar {
             shown: visible
             viewPanes: root.panes
-            lastPane: "queue"
         }
     }
 }

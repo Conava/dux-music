@@ -1,12 +1,12 @@
 # headless-timeout: 1500
-# The full view's side panel layout, the default, and the bottom sheet every layout has in a narrow window. Measured at
-# 2400, 1920, 1440 and 1180 px: the player in the window's centre with no, one and two panels, each panel in the middle of its
-# free space; near 950 px one panel and the player share the width; a tall window centres the player's block. One panel: the
-# header button and the selector. Two panels: a toggle each, both remembered over a close. Narrow, for both of them and the
-# bottom bar: the sheet from the player's toggles, closed by the lit toggle, the dimmed player, the handle, a drag and
-# Escape, its focus, and the queue's wheel and row drag in it; a resize between the forms moves nothing. Then lyrics with
-# nothing to show, right to left, light and Ambient mode, the Customize menu with its cards by mouse and keys, lyrics off
-# and the same choices in Settings > Now playing. The measured positions go to measured.txt.
+# The full view's side panel layout, the default, and the bottom sheet every layout has in a narrow window. The player's
+# toggles open the lyrics before it and the queue after it, both remembered over a close. At 2400, 1920, 1440 and 1180 px
+# the player with no, one and both panels is centred as one block and keeps its size; at 1000 px one panel takes the
+# other's place. The title opens the album in both layouts. Narrow, for the side panel and both forms of the bottom bar:
+# the sheet from the player's toggles, closed by the lit toggle, the dimmed player, the handle, a drag and Escape, its
+# focus, and the queue's wheel and row drag in it; a resize between the forms moves nothing. Then lyrics with nothing to
+# show, a track without an album, right to left, light and Ambient mode, the Customize menu with its cards by mouse and
+# keys, lyrics off and the same choices in Settings > Now playing.
 failed=0
 SETTLE=1.2
 fact() { echo "$*" >>"$W/out/facts.txt"; }
@@ -84,18 +84,36 @@ drag() {
     pointer u
     settle
 }
-measured() { echo "$*" >>"$W/out/measured.txt"; }
-# centred W: 1 when the player's margins to a window W wide are the same
-centred() { awk -v w="$1" '{ print ($1 == w - $1 - $3) ? 1 : 0 }' <<<"$(rectw fullPlayer)"; }
-# gaps_of PANEL W: "INNER OUTER", the panel's distance to the player and to the window's edge
-gaps_of() {
-    local px pw x w
-    read -r px _ pw _ < <(rectw fullPlayer)
-    read -r x _ w _ < <(rectw "$1")
-    if [ "$x" -gt "$px" ]; then echo "$((x - px - pw)) $(($2 - x - w))"; else echo "$((px - x - w)) $x"; fi
+# block W [NAME...]: "LEFT RIGHT GAP..." of the player and the open panels in a window W wide, or of the named ones in
+# that order: the outer margins, then the gaps between
+block() {
+    local w=$1 name
+    shift
+    for name in "${@:-fullLyrics fullPlayer fullQueue}"; do
+        for name in $name; do rectw "$name"; done
+    done | awk 'NF' | awk -v w="$w" '{ gaps = NR > 1 ? gaps " " ($1 - end) : ""; if (NR == 1) left = $1; end = $1 + $3 } END { print left, w - end gaps }'
 }
-# mid PANEL W: 1 when the panel is in the middle of its free space, with the least gap on both sides
-mid() { awk '{ print ($1 == $2 && $1 >= 24) ? 1 : 0 }' <<<"$(gaps_of "$1" "$2")"; }
+# balanced W NAME...: 1 when the named ones show alone, in that order from the left, with equal outer margins and the
+# panels' gap of 32 px between them
+balanced() {
+    local w=$1 open
+    shift
+    open=$(for name in fullLyrics fullPlayer fullQueue; do [ -n "$(rectw "$name")" ] && echo "$name"; done | sort | tr '\n' ' ')
+    [ "$open" = "$(printf '%s\n' "$@" | sort | tr '\n' ' ')" ] || return
+    block "$w" "$@" | awk '{ ok = $1 == $2 && $1 >= 24; for (i = 3; i <= NF; i++) ok = ok && $i == 32; print ok ? 1 : 0 }'
+}
+state() { ask nowPlayingState | python3 -I -c 'import json, sys; d = json.load(sys.stdin); print(*(d[k] for k in sys.argv[1:]))' "$@"; }
+# openings: every "START END" openness of the two sides seen in the first reads of the side layout
+openings() {
+    local n=0 start
+    for _ in $(seq 60); do
+        start=$(ask props FullViewSide startOpenness | tr -d '[]\n')
+        [ -z "$start" ] && continue
+        echo "$start $(ask props FullViewSide endOpenness | tr -d '[]\n')"
+        n=$((n + 1))
+        [ "$n" = 6 ] && break
+    done | sort -u | tr '\n' ';'
+}
 
 dir="$W/music/Lyric Test/Fixture"
 mkdir -p "$dir"
@@ -121,97 +139,109 @@ sleep 1
 dp seek 30 >/dev/null
 dp pause >/dev/null
 
-# 1. One panel: nothing open at first, the header button shows the panel at the end side, the selector switches it
+# 1. Nothing open at first; the player's toggles open the lyrics before it and the queue after it, and close them again
 expand true
 settle
-expect "a fresh profile has the side panel layout with one panel" "$(ask nowPlayingState | python3 -I -c 'import json, sys; d = json.load(sys.stdin); print(d["layout"], d["sidePanes"])')" "side tabs"
-expect "one panel: closed at first" "$(panes) $(shows fullPanel)" " no"
-holds "one panel: the player has no lyrics or queue button" "$([ -z "$(control Lyrics)$(control Queue)" ] && echo 1)" "$(ask controlsIn fullControls | wc -l) controls"
-cap one-closed
-clickrect viewPanel
-settle
-expect "one panel: the header button opens the lyrics" "$(panes)" lyrics
-cap one-lyrics
-clickunder fullTabs Queue
-settle
-expect "one panel: the selector switches to the queue" "$(panes)" queue
-holds "one panel: the queue's header shows" "$([ -n "$(rectw queueMore)" ] && echo 1)" "queueMore"
-cap one-queue
-ui focusTab fullTabs
-wtype -k Left
-settle
-expect "one panel: Left selects the lyrics" "$(panes)" lyrics
-clickunder fullTabs Queue
-settle
-clickrect viewPanel
-settle
-expect "one panel: the header button closes the panel" "$(panes) $(shows fullPanel)" " no"
-clickrect viewPanel
-settle
-expect "one panel: and opens it on the last pane" "$(panes)" queue
+expect "a fresh profile has the side panel layout with nothing open" "$(state layout) [$(panes)] $(shows fullLyrics) $(shows fullQueue)" "side [] no no"
+holds "the player has both toggles" "$([ -n "$(control Lyrics)" ] && [ -n "$(control Queue)" ] && echo 1)" "lyrics $(control Lyrics), queue $(control Queue)"
+click_control Lyrics
+expect "the lyrics toggle opens the lyrics" "$(panes) lit $(lit)" "lyrics lit Lyrics"
+holds "the lyrics are before the player" "$(beside "$(rectw fullLyrics)" "$(rectw fullPlayer)")" "lyrics $(rectw fullLyrics), player $(rectw fullPlayer)"
+click_control Queue
+expect "the queue toggle opens the queue beside them" "$(panes) lit $(lit)" "lyrics queue lit Lyrics Queue"
+holds "the queue is after the player" "$(beside "$(rectw fullPlayer)" "$(rectw fullQueue)")" "player $(rectw fullPlayer), queue $(rectw fullQueue)"
+holds "the queue's header shows" "$([ -n "$(rectw queueMore)" ] && echo 1)" "queueMore"
 expand false
 settle
 expand true
 settle
-expect "one panel: the view reopens with it" "$(panes)" queue
+expect "the view reopens with both" "$(panes)" "lyrics queue"
+click_control Lyrics
+expect "a lit toggle closes its own panel" "$(panes) $(shows fullLyrics) $(shows fullQueue)" "queue no yes"
+click_control Queue
+expect "the last one leaves the player alone" "[$(panes)] $(shows fullQueue)" "[] no"
 
-# 2. The composition: a player that stays in the centre whatever is open, each panel in the middle of its free space
-clickrect viewPanel
-settle
+# 2. The composition: the player and the open panels are one centred block, and only its place changes with them
+form() { echo "$(rectw fullPlayer | cut -d' ' -f2-4), cover $(art | cut -d' ' -f2-4)"; }
 for wh in "2400 1200" "1920 1080" "1440 900" "1180 820"; do
     read -r ww hh <<<"$wh"
-    patch '{"sidePanes":"tabs"}'
-    [ -n "$(panes)" ] && clickrect viewPanel
     size "$ww" "$hh"
-    alone="$(rectw fullPlayer) $(art)"
-    measured "$ww closed: player $(rectw fullPlayer), cover $(art)"
-    holds "$ww: the player alone is centred" "$(centred "$ww")" "player $(rectw fullPlayer)"
-    clickrect viewPanel
-    settle
-    measured "$ww one panel: player $(rectw fullPlayer), panel $(rectw fullPanel), gaps $(gaps_of fullPanel "$ww")"
-    expect "$ww: one panel moves nothing of the player" "$(rectw fullPlayer) $(art)" "$alone"
-    holds "$ww: the panel is in the middle of the free space" "$(mid fullPanel "$ww")" "gaps $(gaps_of fullPanel "$ww")"
-    [ "$ww" = 2400 ] && holds "2400: the panel stops at 600 px, the gaps take the rest" "$([ "$(rectw fullPanel | cut -d' ' -f3)" = 600 ] && [ "$(gaps_of fullPanel 2400 | cut -d' ' -f1)" -gt 24 ] && echo 1)" "panel $(rectw fullPanel), gaps $(gaps_of fullPanel 2400)"
-    cap "wide-$ww-one"
-    patch '{"sidePanes":"buttons"}'
-    while [ -n "$(panes)" ]; do toggle "$(panes | awk '{ print $NF }')"; done
-    toggle queue
-    first=$(rectw fullQueue)
+    alone=$(form)
+    holds "$ww: the player alone is centred" "$(balanced "$ww" fullPlayer)" "$(block "$ww")"
+    cap "wide-$ww-none"
     toggle lyrics
-    measured "$ww two panels: lyrics $(rectw fullLyrics), player $(rectw fullPlayer), queue $(rectw fullQueue)"
-    expect "$ww: both panels are open" "$(panes)" "queue lyrics"
-    expect "$ww: two panels move nothing of the player" "$(rectw fullPlayer) $(art)" "$alone"
-    expect "$ww: the second panel changes nothing about the first" "$(rectw fullQueue)" "$first"
-    holds "$ww: each panel is in the middle of its free space" "$([ "$(mid fullLyrics "$ww")$(mid fullQueue "$ww")" = 11 ] && echo 1)" "gaps $(gaps_of fullLyrics "$ww"), $(gaps_of fullQueue "$ww")"
-    cap "wide-$ww-two"
+    lyrics=$(rectw fullLyrics)
+    holds "$ww: player and lyrics are centred together" "$(balanced "$ww" fullLyrics fullPlayer)" "$(block "$ww")"
+    expect "$ww: the lyrics leave the player's size" "$(form)" "$alone"
+    cap "wide-$ww-lyrics"
+    toggle lyrics
+    toggle queue
+    queue=$(rectw fullQueue)
+    holds "$ww: player and queue are centred together" "$(balanced "$ww" fullPlayer fullQueue)" "$(block "$ww")"
+    expect "$ww: the queue leaves the player's size" "$(form)" "$alone"
+    cap "wide-$ww-queue"
+    toggle lyrics
+    holds "$ww: all three are centred" "$(balanced "$ww" fullLyrics fullPlayer fullQueue)" "$(block "$ww")"
+    expect "$ww: both leave the player's size" "$(form)" "$alone"
+    expect "$ww: a second panel resizes neither" "$(rectw fullLyrics | cut -d' ' -f3) $(rectw fullQueue | cut -d' ' -f3)" "$(cut -d' ' -f3 <<<"$lyrics") $(cut -d' ' -f3 <<<"$queue")"
+    [ "$ww" = 2400 ] && expect "2400: a panel stops at 600 px" "$(rectw fullQueue | cut -d' ' -f3)" 600
+    cap "wide-$ww-both"
+    toggle queue
+    toggle lyrics
 done
-# too little room beside a centred player: one panel and the player share the width with the same outer margins
-size 950 800
-expect "950: only the last opened shows" "$(panes)" lyrics
-cap wide-950-lyrics
-patch '{"sidePanes":"tabs"}'
-read -r px _ pw _ < <(rectw fullPlayer)
-read -r x _ w _ < <(rectw fullPanel)
-measured "950 one panel: player $(rectw fullPlayer), panel $(rectw fullPanel)"
-holds "950: the player moves aside, with the panel's own margin" "$([ "$px" -ge 24 ] && [ "$px" = "$((950 - x - w))" ] && [ "$((px + pw + 24))" -le "$x" ] && echo 1)" "player $px+$pw, panel $x+$w"
-cap wide-950-one
-clickrect viewPanel
-settle
-measured "950 closed: player $(rectw fullPlayer)"
-holds "950: the player alone is centred" "$(centred 950)" "player $(rectw fullPlayer)"
-clickrect viewPanel
-settle
-# room for two panels, but not for one beside a centred player: the second one brings the player back to the centre
+# at 1080 there is still room for two, below that one takes the other's place
 size 1080 800
-patch '{"sidePanes":"buttons"}'
-[ "$(panes)" = queue ] && toggle lyrics
-[ "$(panes)" = lyrics ] && toggle queue
-expect "1080: both panels show" "$(shows fullLyrics) $(shows fullQueue)" "yes yes"
-holds "1080: and the player is centred between them" "$([ "$(centred 1080)$(mid fullLyrics 1080)$(mid fullQueue 1080)" = 111 ] && echo 1)" "player $(rectw fullPlayer), gaps $(gaps_of fullLyrics 1080), $(gaps_of fullQueue 1080)"
-cap wide-1080-two
+toggle queue
 toggle lyrics
-holds "1080: one of them moves it aside" "$([ "$(centred 1080)" = 0 ] && [ "$(cut -d' ' -f1 <<<"$(rectw fullPlayer)")" = "$(gaps_of fullQueue 1080 | cut -d' ' -f2)" ] && echo 1)" "player $(rectw fullPlayer), queue $(rectw fullQueue)"
-patch '{"sidePanes":"tabs"}'
+holds "1080: both panels show, all three centred" "$(balanced 1080 fullLyrics fullPlayer fullQueue)" "$(block 1080)"
+cap wide-1080-both
+size 1000 800
+expect "1000: only the last opened shows" "$(panes) lit $(lit)" "lyrics lit Lyrics"
+holds "1000: it is centred with the player" "$(balanced 1000 fullLyrics fullPlayer)" "$(block 1000)"
+cap wide-1000-lyrics
+toggle queue
+expect "1000: the other toggle switches" "$(panes) $(shows fullLyrics) lit $(lit)" "queue no lit Queue"
+holds "1000: the queue is centred with the player" "$(balanced 1000 fullPlayer fullQueue)" "$(block 1000)"
+cap wide-1000-queue
+# glide TYPE: toggles a panel with the animations ten times slower and prints where the player is until it rests
+glide() {
+    ui animationDuration 2500
+    ask props FullViewSide playerOffset | tr -d '[]\n'
+    ui element "$1" view
+    for _ in $(seq 25); do
+        echo " $(ask props FullViewSide playerOffset | tr -d '[]\n')"
+    done | tr -d '\n'
+    ui animationDuration 250
+    settle 4
+    echo " $(ask props FullViewSide playerOffset | tr -d '[]\n')"
+}
+# smooth PLACES: 1 when they go one way, start where the player was and pass places in between
+smooth() {
+    python3 -I -c '
+import sys
+p = [float(v) for v in sys.argv[1].split()]
+way = p[-1] - p[0]
+steps = [(b - a) * (1 if way > 0 else -1) for a, b in zip(p, p[1:])]
+between = {v for v in p if min(p[0], p[-1]) < v < max(p[0], p[-1])}
+print(1 if way and min(steps) >= -0.01 and abs(p[1] - p[0]) < abs(way) / 2 and len(between) >= 3 else 0)' "$1"
+}
+moves=$(glide lyrics)
+holds "1000: the player glides over as one panel takes the other's place" "$(smooth "$moves")" "$moves"
+size 1440 900
+moves=$(glide queue)
+holds "1440: the player glides back as the second panel opens" "$(smooth "$moves")" "$moves"
+# from room for two to room for one: the player is in place at once, as nothing animates in a resize
+ui animationDuration 2500
+hyprctl dispatch 'hl.dsp.window.resize({x=1000,y=800})' >/dev/null
+one_left() { [ "$(panes)" = queue ]; }
+wait_until "room for one panel" 10 one_left
+expect "resize: the one that stays is in place at once" "$(openings)" "0 1;"
+hyprctl dispatch 'hl.dsp.window.resize({x=1440,y=900})' >/dev/null
+two_back() { [ "$(panes)" = "lyrics queue" ]; }
+wait_until "room for both panels" 10 two_back
+expect "resize: and both are, with room for them again" "$(openings)" "1 1;"
+ui animationDuration 250
+settle 4
 size 1000 1300
 read -r _ my _ mh < <(rectw viewMore)
 read -r _ ay _ _ < <(art)
@@ -221,27 +251,28 @@ holds "tall: cover, title and controls are centred as one block" "$([ "$above" -
 cap wide-tall
 size 1440 900
 
-# 3. Two panels: a toggle each in the player, both at once, remembered
-size 1440 900
-patch '{"sidePanes":"buttons"}'
-[ -n "$(panes)" ] && toggle queue
-expect "two panels: the header has no panel button" "$(shows viewPanel)" no
-holds "two panels: the player has both toggles" "$([ -n "$(control Lyrics)" ] && [ -n "$(control Queue)" ] && echo 1)" "lyrics $(control Lyrics), queue $(control Queue)"
-cap two-none
+# 3. The title opens the album, there is no album line
+for form in side bar; do
+    patch "{\"layout\":\"$form\"}"
+    expect "$form: no album line under the title" "$(ask props MediaSubtitle line | tr -d '\n')" '["artists"]'
+    clickrect fullTitle
+    settle
+    expect "$form: a click on the title opens the album" "$(view) $(ask route | tr -d '\n')" "false album/$(ask albumId Fixture | tr -d '\n')"
+    go home
+    expand true
+    settle
+    ui focusTab fullTitle
+    settle
+    cap "title-focus-$form"
+    wtype -k Return
+    settle
+    expect "$form: Enter on the title opens the album" "$(view) $(ask route | tr -d '\n')" "false album/$(ask albumId Fixture | tr -d '\n')"
+    go home
+    expand true
+    settle
+done
+patch '{"layout":"side"}'
 toggle lyrics
-holds "two panels: lyrics open before the player" "$(beside "$(rectw fullLyrics)" "$(art)")" "lyrics $(rectw fullLyrics), cover $(art)"
-cap two-lyrics
-toggle queue
-expect "two panels: the queue opens beside them" "$(panes)" "lyrics queue"
-holds "two panels: the queue is after the player" "$(beside "$(art)" "$(rectw fullQueue)")" "cover $(art), queue $(rectw fullQueue)"
-cap two-both
-expand false
-settle
-expand true
-settle
-expect "two panels: the view reopens with both" "$(panes)" "lyrics queue"
-toggle lyrics
-expect "two panels: lyrics close on their own" "$(panes) $(shows fullLyrics) $(shows fullQueue)" "queue no yes"
 toggle lyrics
 
 # 4. Both panels open when the Bottom bar takes over: its area shows one, only that toggle is lit and it empties the area
@@ -267,32 +298,21 @@ expand true
 settle
 toggle queue
 toggle lyrics
-expect "two panels: both are open again" "$(panes)" "queue lyrics"
+expect "side panel: both are open again" "$(panes)" "queue lyrics"
 
 # Both panels are in place from the first frame, opened with the view and when the Bottom bar gives way. The animations
 # run ten times slower meanwhile, so a panel sliding in is still on its way when it is read.
-# openings: every "START END" openness of the two sides seen in the first reads of the side layout
-openings() {
-    local n=0 start
-    for _ in $(seq 60); do
-        start=$(ask props FullViewSide startOpenness | tr -d '[]\n')
-        [ -z "$start" ] && continue
-        echo "$start $(ask props FullViewSide endOpenness | tr -d '[]\n')"
-        n=$((n + 1))
-        [ "$n" = 6 ] && break
-    done | sort -u | tr '\n' ';'
-}
 expand false
 settle
 ui animationDuration 2500
 ui expand true
-expect "two panels: both panels open with the view without sliding in" "$(openings)" "1 1;"
+expect "side panel: both panels open with the view without sliding in" "$(openings)" "1 1;"
 ui animationDuration 250
 settle 4
 patch '{"layout":"bar"}'
 ui animationDuration 2500
 ui nowPlayingPatch '{"layout":"side"}'
-expect "two panels: both panels are in place when the bottom bar gives way" "$(openings)" "1 1;"
+expect "side panel: both panels are in place when the bottom bar gives way" "$(openings)" "1 1;"
 ui animationDuration 250
 settle 4
 
@@ -301,14 +321,23 @@ settle 4
 sheet_top() { rectw fullSheet | cut -d' ' -f2; }
 focus() { ask focusObject | tr -d '\n'; }
 focus_name() { ask focusName | tr -d '\n'; }
+# in a window wider than the player's widest column too, the sheet leaves the player where it is
+size 880 900
+[ -n "$(panes)" ] && toggle "$(panes)"
+alone=$(rectw fullPlayer)
+for pane in lyrics queue; do
+    toggle "$pane"
+    expect "880: the sheet on the $pane leaves the player in place" "$(panes) $(shows fullSheet) $(rectw fullPlayer)" "$pane yes $alone"
+done
+toggle queue
 size 640 900
 [ -n "$(panes)" ] && toggle "$(panes)"
-for form in tabs buttons card integrated; do
+for form in side card integrated; do
     case $form in
-    tabs | buttons) patch "{\"layout\":\"side\",\"sidePanes\":\"$form\"}" ;;
+    side) patch '{"layout":"side"}' ;;
     *) patch "{\"layout\":\"bar\",\"controls\":\"$form\"}" ;;
     esac
-    expect "narrow $form: the player alone, without a panel button in the header" "[$(panes)] $(shows fullSheet) $(shows viewPanel)" "[] no no"
+    expect "narrow $form: the player alone" "[$(panes)] $(shows fullSheet)" "[] no"
     expect "narrow $form: every control is inside the window" "$(outside 640 900)" ""
     cap "narrow-$form"
     click_control Queue
@@ -347,7 +376,7 @@ for form in tabs buttons card integrated; do
     settle
     expect "narrow $form: Escape closes the sheet, not the view" "[$(panes)] $(view) $(focus_name)" "[] true Queue"
 done
-patch '{"layout":"side","sidePanes":"tabs"}'
+patch '{"layout":"side"}'
 click_control Queue
 toggle queue
 
@@ -423,7 +452,7 @@ cap narrow-queue-dragged
 # a resize across the breakpoint keeps it open in the other form, in place from the first frame
 ui animationDuration 2500
 hyprctl dispatch 'hl.dsp.window.resize({x=1440,y=900})' >/dev/null
-wide_now() { [ -n "$(rectw fullPanel)" ]; }
+wide_now() { [ -n "$(rectw fullQueue)" ]; }
 wait_until "the panel in the wide form" 10 wide_now
 expect "resize: the panel is in place at once" "$(panes) $(openings)" "queue 0 1;"
 hyprctl dispatch 'hl.dsp.window.resize({x=640,y=900})' >/dev/null
@@ -488,26 +517,26 @@ wait_until "the message in the sheet" 10 no_lyrics_said
 holds "narrow: the sheet says there are no lyrics, the cover stays" "$([ "$(shows fullSheet)" = yes ] && [ -n "$(art)" ] && echo 1)" "cover $(art)"
 cap narrow-missing
 size 1440 900
-expect "one panel: no lyrics open it for the message" "$(shows fullPanel)" yes
-cap one-missing
-patch '{"sidePanes":"buttons"}'
-expect "two panels: and theirs" "$(shows fullLyrics)" yes
-cap two-missing
-patch '{"sidePanes":"tabs"}'
+expect "side panel: no lyrics open the panel for the message" "$(shows fullLyrics)" yes
+cap side-missing
 dp play "$dir" >/dev/null
 sleep 1
 dp seek 30 >/dev/null
 dp pause >/dev/null
 
-# 7. A track without an album: the cover and the column keep their size and place
-album_line() { ask props MediaSubtitle text | python3 -I -c 'import json, sys; print(json.load(sys.stdin))'; }
+# 7. A track without an album: a plain title, and the cover and the column keep their size and place
 with_album="$(art) $(rectw fullTitle)"
-lines=$(album_line)
+expect "the title is a link and a Tab stop" "$(ask objectProp fullTitle activeFocusOnTab | tr -d '\n')" true
+ui focusTab fullTitle
 ui dropAlbum
 settle
-holds "without an album its line is empty" "$([ "$(album_line)" != "$lines" ] && echo 1)" "$lines -> $(album_line)"
+expect "without an album the focused title hands the focus to the view" "$(focus_name)" NowPlayingView
+expect "without an album it is neither" "$(ask objectProp fullTitle activeFocusOnTab | tr -d '\n')" false
 expect "and the cover and the title keep their place" "$(art) $(rectw fullTitle)" "$with_album"
-cap one-no-album
+clickrect fullTitle
+settle
+expect "a click on it does nothing" "$(view)" true
+cap side-no-album
 dp play "$dir" >/dev/null
 sleep 1
 
@@ -532,17 +561,17 @@ size 1440 900
 # 9. Right to left: the panels change sides, the transport keeps its order
 ui pref language '"ar"'
 settle 2
-holds "rtl one panel: left of the centred player, in the middle of its space" "$([ "$(beside "$(rectw fullPanel)" "$(art)")$(centred 1440)$(mid fullPanel 1440)" = 111 ] && echo 1)" "panel $(rectw fullPanel), player $(rectw fullPlayer)"
-cap rtl-one
-size 950 800
-holds "rtl at 950: the player moves aside to the right" "$([ "$(beside "$(rectw fullPanel)" "$(art)")" = 1 ] && [ "$(cut -d' ' -f1 <<<"$(rectw fullPanel)")" = "$(awk '{ print 950 - $1 - $3 }' <<<"$(rectw fullPlayer)")" ] && echo 1)" "panel $(rectw fullPanel), player $(rectw fullPlayer)"
-cap rtl-950
+[ "$(panes)" = lyrics ] || toggle lyrics
+[ "$(panes)" = lyrics ] || toggle queue
+holds "rtl: the lyrics are right of the player, centred with it" "$(balanced 1440 fullPlayer fullLyrics)" "$(block 1440 fullPlayer fullLyrics)"
+cap rtl-lyrics
+toggle queue
+holds "rtl: queue, player, lyrics from the left" "$(balanced 1440 fullQueue fullPlayer fullLyrics)" "$(block 1440 fullQueue fullPlayer fullLyrics)"
+cap rtl-both
+size 1000 800
+holds "rtl at 1000: the queue is left of the player, centred with it" "$(balanced 1000 fullQueue fullPlayer)" "$(block 1000 fullQueue fullPlayer)"
+cap rtl-1000
 size 1440 900
-patch '{"sidePanes":"buttons"}'
-[ "$(panes)" = lyrics ] && toggle queue
-[ "$(panes)" = queue ] && toggle lyrics
-holds "rtl two panels: queue, player, lyrics from the left" "$([ "$(beside "$(rectw fullQueue)" "$(art)")$(beside "$(art)" "$(rectw fullLyrics)")" = 11 ] && echo 1)" "queue $(rectw fullQueue), cover $(art), lyrics $(rectw fullLyrics)"
-cap rtl-two
 clickrect viewMore
 settle
 ask menuTrigger "$(ask menuEntries | python3 -I -c 'import json, sys; print(json.load(sys.stdin)[-1]["text"])')" >/dev/null
@@ -568,10 +597,9 @@ expect "ambient: the blurred cover is behind the layout" "$(shows fullBackground
 cap light-ambient
 size 640 900
 cap light-ambient-sheet
-patch '{"sidePanes":"tabs","ambient":false}'
+patch '{"ambient":false}'
 cap light-sheet
 size 1440 900
-cap light-one
 patch '{"ambient":true}'
 ui look dark
 settle
@@ -636,9 +664,8 @@ expand true
 settle
 patch '{"controls":"card"}'
 open_customize
-expect "customize: the side panel's entries" "$(entries)" "back side* bar form ambient"
+expect "customize: the side panel's entries" "$(entries)" "back side* bar ambient"
 cap menu-side
-state() { ask nowPlayingState | python3 -I -c 'import json, sys; d = json.load(sys.stdin); print(*(d[k] for k in sys.argv[1:]))' "$@"; }
 # click_card VALUE: a real click on a card of the open menu
 click_card() {
     local x y w h
@@ -646,41 +673,34 @@ click_card() {
     wclick "$((x + w / 2))" "$((y + h / 2))"
     settle
 }
-menu_size() { ask menuBox | cut -d' ' -f3,4; }
-box=$(menu_size)
-click_card buttons
-expect "customize: a click on Two panels picks it, the menu stays" "$(state sidePanes) $(ask menusShown | tr -d '\n')" "buttons 1"
-expect "customize: the view changed under it" "$(shows viewPanel)" no
-cap menu-side-two
+menu_width() { ask menuBox | cut -d' ' -f3; }
+width=$(menu_width)
 # from the top: Back, Side panel, Bottom bar, the cards
 wtype -k Home
-for _ in 1 2 3; do wtype -k Down; done
-wtype -k Left
-settle
-expect "customize: Down reaches the cards, Left picks One panel" "$(state sidePanes)" tabs
-cap menu-cards-keys
-wtype -k Right
-settle
-expect "customize: Right picks Two panels" "$(state sidePanes)" buttons
-wtype -k Up
+for _ in 1 2; do wtype -k Down; done
 wtype -k Return
 settle
-expect "customize: Up leaves the cards for the layouts" "$(state layout) $(entries)" "bar back side bar* form ambient"
+expect "customize: Enter on Bottom bar picks it, its option joins the open menu" "$(state layout) $(entries) $(ask menusShown | tr -d '\n')" "bar back side bar* controls ambient 1"
 holds "customize: the bottom bar shows" "$([ -n "$(control Playback)" ] && echo 1)" "device button $(control Playback)"
-expect "customize: the menu keeps its size" "$(menu_size)" "$box"
+expect "customize: the menu keeps its width" "$(menu_width)" "$width"
 cap menu-bar
-click_card integrated
-expect "customize: a click on Integrated picks it" "$(state controls) $(ask menusShown | tr -d '\n')" "integrated 1"
-cap menu-bar-integrated
+wtype -k Down
 wtype -k Right
 settle
-expect "customize: the arrows go on from the clicked card" "$(state controls)" card
+expect "customize: Down reaches the cards, Right picks Integrated" "$(state controls)" integrated
+cap menu-cards-keys
+click_card card
+expect "customize: a click on Card picks it" "$(state controls) $(ask menusShown | tr -d '\n')" "card 1"
+wtype -k Right
+settle
+expect "customize: the arrows go on from the clicked card" "$(state controls)" integrated
+cap menu-bar-integrated
 pick "Ambient mode"
-expect "customize: stays open after Ambient mode" "$(entries) $(shows fullBackground)" "back side bar* form ambient* yes"
+expect "customize: stays open after Ambient mode" "$(entries) $(shows fullBackground)" "back side bar* controls ambient* yes"
 pick "Ambient mode"
 pick "Side panel"
-expect "customize: the side panel's own choice is kept" "$(state layout sidePanes) $(menu_size)" "side buttons $box"
-click_card tabs
+expect "customize: Side panel takes the option away again" "$(state layout) $(entries) $(menu_width)" "side back side* bar ambient $width"
+patch '{"controls":"card"}'
 ask menuTrigger Back >/dev/null
 wait_until "the view's menu again" 5 menu_has "Track details"
 settle
@@ -699,22 +719,19 @@ click "$((ox + 200))" "$((oy + 600))"
 wait_until "a click outside to close the menu" 5 ask_is 0 menusShown
 expect "customize: a click outside closes only the menu" "$(view)" true
 
-# 12. Lyrics off: the queue alone, no selector and no lyrics toggle
+# 12. Lyrics off: the queue alone, no lyrics toggle and no tabs
 rpc settings.set '{"lyrics":false}' >/dev/null
 settle
-[ -z "$(panes)" ] && clickrect viewPanel && settle
-expect "lyrics off: the panel shows the queue without a selector" "$(panes) $(shows fullTabs)" "queue no"
-cap lyrics-off-one
-patch '{"sidePanes":"buttons"}'
+[ -z "$(panes)" ] && toggle queue
+expect "lyrics off: the queue's panel stays" "$(panes) $(shows fullLyrics) $(shows fullQueue)" "queue no yes"
 holds "lyrics off: the player has the queue toggle alone" "$([ -z "$(control Lyrics)" ] && [ -n "$(control Queue)" ] && echo 1)" "queue $(control Queue)"
-cap lyrics-off-two
+cap lyrics-off-side
 size 640 900
 [ -z "$(panes)" ] && toggle queue
 expect "lyrics off, narrow: the sheet holds the queue without tabs" "$(panes) $(shows fullSheet) $(shows fullTabs)" "queue yes no"
 cap lyrics-off-sheet
 size 1440 900
 rpc settings.set '{"lyrics":true}' >/dev/null
-patch '{"sidePanes":"tabs"}'
 expand false
 
 # 13. Settings: the layout and only its own option
@@ -727,17 +744,17 @@ settings_page() { # Settings > Now playing in a window tall enough for all of it
     settle 1
 }
 settings_page
-holds "settings: the side panel's option shows" "$([ "$(setting "Full view layout")" != 0 ] && [ "$(setting "Lyrics and queue")" != 0 ] && [ "$(setting "Full view controls")" = 0 ] && echo 1)" "layout $(setting "Full view layout"), panels $(setting "Lyrics and queue"), controls $(setting "Full view controls")"
+holds "settings: the side panel has no option of its own" "$([ "$(setting "Full view layout")" != 0 ] && [ "$(setting "Lyrics and queue")" = 0 ] && [ "$(setting "Full view controls")" = 0 ] && echo 1)" "layout $(setting "Full view layout"), panels $(setting "Lyrics and queue"), controls $(setting "Full view controls")"
 shot settings-side
-read -r x y w h _ < <(ask rect fullViewCards-buttons)
+patch '{"layout":"bar"}'
+holds "settings: the bottom bar's option shows" "$([ "$(setting "Full view controls")" != 0 ] && echo 1)" "controls $(setting "Full view controls")"
+read -r x y w h _ < <(ask rect fullViewCards-integrated)
 wclick "$((x + w / 2))" "$((y + h / 2))" "Dux Music Settings"
 settle
-expect "settings: a click on Two panels picks it" "$(state sidePanes)" buttons
+expect "settings: a click on Integrated picks it" "$(state controls)" integrated
 wtype -k Left
 settle
-expect "settings: Left picks One panel" "$(state sidePanes)" tabs
-patch '{"layout":"bar"}'
-holds "settings: the bottom bar's option shows" "$([ "$(setting "Lyrics and queue")" = 0 ] && [ "$(setting "Full view controls")" != 0 ] && echo 1)" "panels $(setting "Lyrics and queue"), controls $(setting "Full view controls")"
+expect "settings: Left picks Card" "$(state controls)" card
 shot settings-bar
 # the full view's preview: every option changes the picture, and the pointer and Tab pass it by
 preview() { # NAME: a shot of the preview alone
@@ -746,11 +763,11 @@ preview() { # NAME: a shot of the preview alone
     read -r x y w h < <(rectw fullViewPreview)
     grim -g "$((wx + x)),$((wy + y)) ${w}x$h" "$W/out/$1.png"
 }
-patch '{"layout":"side","sidePanes":"tabs","ambient":false,"seekbar":"slider","seekHandle":"bar","seekWavy":true}'
+patch '{"layout":"side","ambient":false,"seekbar":"slider","seekHandle":"bar","seekWavy":true}'
 settle 2
 preview preview-0
 step=0
-for option in '{"seekHandle":"dot"}' '{"seekbar":"bar"}' '{"sidePanes":"buttons"}' '{"ambient":true}' '{"layout":"bar"}' '{"controls":"integrated"}'; do
+for option in '{"seekHandle":"dot"}' '{"seekbar":"bar"}' '{"ambient":true}' '{"layout":"bar"}' '{"controls":"integrated"}'; do
     patch "$option"
     settle 1.5
     step=$((step + 1))
@@ -765,7 +782,7 @@ done
 settle
 expect "settings: clicks on the preview do nothing" "$(panes)|$(view)|$(ask nowPlayingState | tr -d '\n')" "$was"
 # Tab goes from the player's card on to the options below the previews
-patch '{"layout":"side","sidePanes":"buttons","ambient":false,"seekbar":"slider","seekHandle":"bar","seekWavy":true}'
+patch '{"layout":"side","ambient":false,"seekbar":"slider","seekHandle":"bar","seekWavy":true}'
 ui settingsFocusSearch
 stops=""
 for _ in $(seq 1 45); do
@@ -784,7 +801,7 @@ holds "after the preview the full view's controls and cover show" "$([ -n "$(rec
 cap after-preview
 expand false
 settings_page
-patch '{"layout":"bar","sidePanes":"tabs","ambient":false,"controls":"card","seekbar":"slider","seekHandle":"bar","seekWavy":true}'
+patch '{"layout":"bar","ambient":false,"controls":"card","seekbar":"slider","seekHandle":"bar","seekWavy":true}'
 holds "settings: the slider's options show" "$([ "$(setting Handle)" != 0 ] && [ "$(setting Wavy)" != 0 ] && echo 1)" "handle $(setting Handle), wavy $(setting Wavy)"
 patch '{"seekbar":"bar"}'
 holds "settings: Bar has no options" "$([ "$(setting Seekbar)" != 0 ] && [ "$(setting Handle)" = 0 ] && [ "$(setting Wavy)" = 0 ] && echo 1)" "seekbar $(setting Seekbar), handle $(setting Handle), wavy $(setting Wavy)"
@@ -802,12 +819,10 @@ for pair in seekbar:Seekbar wavy:Wavy knob:Handle; do
     settle 2
     holds "settings: searching for \"$word\" finds ${pair#*:}" "$(ask settingsResults | grep -qx "nowplaying ${pair#*:}" && echo 1)" "$(ask settingsResults | tr '\n' ';')"
 done
-for word in tabs buttons; do
-    ui settingsFocusSearch
-    wtype -M ctrl -k a -m ctrl
-    wtype "$word"
-    settle 2
-    holds "settings: searching for \"$word\" finds the option" "$(ask settingsResults | grep -q "Lyrics and queue" && echo 1)" "$(ask settingsResults | tr '\n' ';')"
-done
+ui settingsFocusSearch
+wtype -M ctrl -k a -m ctrl
+wtype "lyrics panels"
+settle 2
+holds "settings: searching for \"lyrics panels\" finds the layout" "$(ask settingsResults | grep -qx "nowplaying Full view layout" && echo 1)" "$(ask settingsResults | tr '\n' ';')"
 
 exit $failed

@@ -7,8 +7,8 @@ import qs.Services
 import qs.DCommon.Widgets
 
 // One line under a title: the track's artists or its album, each name a link. Hidden when the track has none.
-// With `scrolls`, a line too long for its width runs round as a marquee while `active`, at the title's pace, and
-// elides at rest.
+// With `scrolls`, artists too long for the width run round as a marquee while `active`, at the title's pace, and elide
+// at rest.
 Item {
     id: root
 
@@ -26,9 +26,9 @@ Item {
     readonly property Item content: line === "album" ? album : artists
     readonly property string text: line === "album" ? track?.album ?? "" : (track?.artists ?? []).map(a => a.name).join(", ")
     readonly property bool shown: visible && Window.visibility !== Window.Minimized && Window.visibility !== Window.Hidden
-    readonly property bool running: scrolls && active && shown && content.implicitWidth > width && Theme.animationsEnabled
+    readonly property bool running: scrolls && active && shown && artists.implicitWidth > width && Theme.animationsEnabled
     // one lap: the line, then the gap before its copy comes round
-    readonly property real lap: content.implicitWidth + PlayerMetrics.mediaTextScrollGap
+    readonly property real lap: artists.implicitWidth + PlayerMetrics.mediaTextScrollGap
     property real offset: 0
     property real holdMs: 0
     property double lastStepAt: 0
@@ -91,7 +91,7 @@ Item {
         id: album
         x: root.alignedX(width)
         visible: root.line === "album"
-        width: root.running ? implicitWidth : Math.min(implicitWidth, root.width)
+        width: Math.min(implicitWidth, root.width)
         text: root.track?.album ?? ""
         linked: (root.track?.albumId ?? "") !== ""
         font.pixelSize: root.fontSize
@@ -101,9 +101,9 @@ Item {
 
     // the copy that follows the line round: it links like the line but stays out of the Tab chain
     Loader {
-        x: root.content.x + (LayoutMirroring.enabled ? -root.lap : root.lap)
+        x: artists.x + (LayoutMirroring.enabled ? -root.lap : root.lap)
         active: root.running
-        sourceComponent: root.line === "album" ? albumCopy : artistsCopy
+        sourceComponent: artistsCopy
     }
 
     Component {
@@ -114,19 +114,6 @@ Item {
             color: ArtColors.textVariant
             focusable: false
             Accessible.ignored: true
-        }
-    }
-
-    Component {
-        id: albumCopy
-        LinkText {
-            text: root.track?.album ?? ""
-            linked: (root.track?.albumId ?? "") !== ""
-            activeFocusOnTab: false
-            font.pixelSize: root.fontSize
-            color: ArtColors.textVariant
-            Accessible.ignored: true
-            onActivated: Router.go("album", root.track.albumId)
         }
     }
 

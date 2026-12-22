@@ -1,13 +1,13 @@
 import QtQuick
 import qs.Common
 
-// How far a pane of the full view is open, 0 to 1. Opening and closing slide it; the first placement and a resize between
-// the wide and the narrow form put it in place at once.
+// How far a pane of the full view is open, 0 to 1. Opening and closing slide it; the first placement and a resize into
+// another `form` (narrow, wide, wide with room for two) put it in place at once.
 QtObject {
     id: root
 
     property bool open: false
-    property bool wide: false
+    property int form: 0
     property bool animated: false
     property int duration: Theme.expressiveDurations.normal
     property var curve: Theme.expressiveCurves.emphasized
@@ -15,8 +15,8 @@ QtObject {
     property real value: 0
 
     property bool _ready: false
-    // follows `wide` once everything else has: whichever of `open` and `wide` changes first in a resize, they differ
-    property bool _settledWide: false
+    // follows `form` once everything else has: whichever of `open` and `form` changes first in a resize, they differ
+    property int _settledForm: 0
 
     // under a drag
     function hold(at: real): void {
@@ -26,7 +26,7 @@ QtObject {
 
     function settle(): void {
         const to = open ? 1 : 0;
-        if (_ready && animated && wide === _settledWide) {
+        if (_ready && animated && form === _settledForm) {
             _slide.to = to;
             _slide.restart();
         } else {
@@ -35,11 +35,11 @@ QtObject {
     }
 
     function _resized(): void {
-        _settledWide = wide;
+        _settledForm = form;
     }
 
     onOpenChanged: settle()
-    onWideChanged: {
+    onFormChanged: {
         hold(open ? 1 : 0);
         Qt.callLater(_resized);
     }

@@ -179,7 +179,7 @@ expect "the full view has no handle with title bars on" "$(ask rect windowHandle
 ui act pane queue
 settle 1.5
 expect "the queue header shows" "$([ -n "$(ask rect queueMore)" ] && echo header)" header
-expect "the area shows the queue" "$([ -n "$(ask rect fullArea)" ] && echo area)" area
+expect "the queue panel shows" "$([ -n "$(ask rect fullQueue)" ] && echo panel)" panel
 expect "the full view has Ambient mode on" "$(ask nowPlayingState | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["ambient"])')" True
 shot full-queue
 count=$(rpc queue.list '{}' | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)["result"]["items"]))')

@@ -25,8 +25,6 @@ Rectangle {
     readonly property bool singlePane: layout?.singlePane ?? true
     // the sheet covers the player: Escape closes that first
     readonly property bool panesCover: sheet.open
-    // beside the player, the side layout's one panel is opened and closed from the header
-    readonly property bool panelToggle: wide && UiConfig.sideLayout && !UiConfig.sideButtons
 
     // The compositor refuses a second popup while the first fades, so the next menu opens once the last one is gone.
     property DMenu nextMenu: null
@@ -102,7 +100,7 @@ Rectangle {
     NowPlayingZone {
         id: playingFrom
         anchors.left: closeButton.right
-        anchors.right: panelButton.visible ? panelButton.left : moreButton.left
+        anchors.right: moreButton.left
         anchors.leftMargin: Theme.spacingM
         anchors.rightMargin: Theme.spacingM
         anchors.verticalCenter: closeButton.verticalCenter
@@ -112,25 +110,6 @@ Rectangle {
         textLook: "header"
         types: ["playingFrom"]
         enabled: !sheet.open
-    }
-
-    // the side layout's panel, the toggle in the look of the player's own
-    DIconButton {
-        id: panelButton
-        objectName: "viewPanel"
-        anchors.right: moreButton.left
-        anchors.rightMargin: Theme.spacingS
-        anchors.verticalCenter: moreButton.verticalCenter
-        visible: root.panelToggle
-        iconName: I18n.isRtl ? "left_panel_open" : "right_panel_open"
-        iconColor: checked ? contentColor : ArtColors.textVariant
-        checkable: true
-        checked: Router.viewPane !== ""
-        containerColor: ArtColors.accentContainer
-        contentColor: ArtColors.onAccentContainer
-        Accessible.name: I18n.tr("Lyrics and queue", "window header button showing the lyrics and queue beside the pages")
-        tooltipText: Accessible.name
-        onClicked: Router.toggleViewPanel()
     }
 
     DIconButton {
@@ -174,7 +153,6 @@ Rectangle {
         DMenu {
             id: customizeMenu
             minimumWidth: SettingsMetrics.choiceCardWidth * 2 + Theme.spacingL * 4
-            // the layout's own choice changes in place, both as large as each other
             model: [
                 {
                     "id": "back",
@@ -197,15 +175,17 @@ Rectangle {
                     "icon": "bottom_navigation",
                     "checked": !UiConfig.sideLayout,
                     "keepOpen": true
-                },
+                }
+            ].concat(UiConfig.sideLayout ? [] : [
                 {
                     "divider": true
                 },
                 {
-                    "id": "form",
-                    "text": UiConfig.sideLayout ? I18n.tr("Lyrics and queue", "now playing setting: how the full view's side panels are opened") : I18n.tr("Full view controls", "now playing setting"),
-                    "content": formCards
-                },
+                    "id": "controls",
+                    "text": I18n.tr("Full view controls", "now playing setting"),
+                    "content": controlCards
+                }
+            ], [
                 {
                     "divider": true
                 },
@@ -216,7 +196,7 @@ Rectangle {
                     "active": UiConfig.ambientMode,
                     "keepOpen": true
                 }
-            ]
+            ])
             onTriggered: id => {
                 switch (id) {
                 case "back":
@@ -237,9 +217,8 @@ Rectangle {
             }
 
             Component {
-                id: formCards
+                id: controlCards
                 FullViewCards {
-                    controls: !UiConfig.sideLayout
                     takesFocus: false
                     cardWidth: (width - spacing) / 2
                 }
@@ -260,6 +239,7 @@ Rectangle {
         id: sideLayout
         FullViewSide {
             artHeld: root.artHeld
+            home: root
             shown: root.shown && !sheet.covers
             enabled: !sheet.covers
         }
@@ -269,6 +249,7 @@ Rectangle {
         id: barLayout
         FullViewBar {
             artHeld: root.artHeld
+            home: root
             shown: root.shown && !sheet.covers
             enabled: !sheet.covers
         }

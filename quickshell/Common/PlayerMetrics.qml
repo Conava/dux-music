@@ -285,9 +285,9 @@ Singleton {
     readonly property real sidePlayerShare: 0.34
     readonly property real sidePlayerMinWidth: 360
     readonly property real sidePlayerMaxWidth: 720
-    // a panel beside the player; with less than the lone minimum left beside a centred player, one panel moves it aside
+    // a panel beside the player, and the gap between the two; below the minimum for each of two, one shows at a time
+    readonly property real sidePaneGap: Theme.spacingXL + Theme.spacingS
     readonly property real sidePaneMinWidth: 280
-    readonly property real sidePaneLoneMinWidth: 320
     readonly property real sidePaneMaxWidth: 600
     // the bottom sheet's share of the view's height, and how far down a drag closes it as a share of the sheet
     readonly property real fullSheetShare: 0.74
