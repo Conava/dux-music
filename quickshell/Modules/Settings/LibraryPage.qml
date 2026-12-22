@@ -76,8 +76,6 @@ Column {
     // the accounts that take plays: signed in and switched on
     readonly property bool listenbrainz: PlayerService.scrobble.listenbrainz?.connected === true && PlayerService.scrobble.listenbrainz?.enabled === true
     readonly property bool lastfm: PlayerService.scrobble.lastfm?.connected === true && PlayerService.scrobble.lastfm?.enabled === true
-    readonly property string accountsMode: PlayerService.scrobble.accountsMode ?? "library"
-    readonly property bool toAccounts: accountsMode === "all" || (accountsMode === "serverless" ? capabilities.length > 0 && !toServer : (PlayerService.scrobble.noAccountsLibraries ?? []).indexOf(libraryId) < 0)
     // signed in to an account, switched on or not
     readonly property bool signedInAccount: PlayerService.scrobble.listenbrainz?.connected === true || PlayerService.scrobble.lastfm?.connected === true
 
@@ -437,8 +435,7 @@ Column {
 
         SettingsToggleRow {
             visible: root.capabilities.indexOf("scrobble") >= 0
-            text: I18n.tr("Update play counts on %1", "library setting, %1 is the server library").arg(root.library?.name ?? "")
-            description: I18n.tr("The server may also scrobble.", "library setting description")
+            text: I18n.tr("Report plays to %1", "library setting, %1 is the server library").arg(root.library?.name ?? "")
             searchable: false
             checked: root.toServer
             onToggled: value => PlayerService.setScrobbleLibraryServer(root.libraryId, value)
@@ -446,11 +443,11 @@ Column {
 
         SettingsToggleRow {
             // brand names stay untranslated
-            text: root.listenbrainz === root.lastfm ? I18n.tr("Scrobble to ListenBrainz and Last.fm", "library setting") : root.listenbrainz ? I18n.tr("Scrobble to ListenBrainz", "scrobbling setting") : I18n.tr("Scrobble to Last.fm", "scrobbling setting")
+            text: root.listenbrainz === root.lastfm ? I18n.tr("Use the app's ListenBrainz and Last.fm scrobbling", "library setting") : root.listenbrainz ? I18n.tr("Use the app's ListenBrainz scrobbling", "library setting") : I18n.tr("Use the app's Last.fm scrobbling", "library setting")
             searchable: false
-            description: !(root.listenbrainz || root.lastfm) ? (root.signedInAccount ? I18n.tr("Turn on an account on the Scrobbling page first.", "why a library's scrobbling setting is unavailable") : I18n.tr("Sign in on the Scrobbling page first.", "why a library's scrobbling setting is unavailable")) : root.accountsMode !== "library" ? I18n.tr("Set on the Scrobbling page.", "why a library's scrobbling setting is unavailable") : root.toServer && checked ? I18n.tr("Plays may count twice.", "scrobbling setting note") : ""
-            enabled: (root.listenbrainz || root.lastfm) && root.accountsMode === "library"
-            checked: (root.listenbrainz || root.lastfm) && root.toAccounts
+            description: !enabled ? (root.signedInAccount ? I18n.tr("Turn on an account on the Scrobbling page first.", "why a library's scrobbling setting is unavailable") : I18n.tr("Sign in on the Scrobbling page first.", "why a library's scrobbling setting is unavailable")) : root.toServer && checked ? I18n.tr("Plays may count twice if the server also scrobbles.", "scrobbling server library row") : ""
+            enabled: root.listenbrainz || root.lastfm
+            checked: enabled && (PlayerService.scrobble.noAccountsLibraries ?? []).indexOf(root.libraryId) < 0
             onToggled: value => PlayerService.setScrobbleLibraryAccounts(root.libraryId, value)
         }
     }

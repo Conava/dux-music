@@ -6,7 +6,7 @@ import qs.Services
 import qs.DCommon.Widgets
 import qs.Widgets
 
-// ListenBrainz and Last.fm accounts for plays, and which libraries' plays they get.
+// ListenBrainz and Last.fm accounts for plays; each library picks its destinations in its own settings.
 SettingsPage {
     id: root
 
@@ -15,55 +15,15 @@ SettingsPage {
     readonly property bool builtIn: PlayerService.scrobble.lastfmBuiltIn === true
     property bool ownKey: false
     readonly property bool keyFields: !builtIn || ownKey
-    readonly property string accountsMode: PlayerService.scrobble.accountsMode ?? "library"
     readonly property string signInFirst: I18n.tr("Available after signing in.", "why a scrobbling setting is hidden")
 
     function accountLine(account) {
         return account.user ? I18n.tr("Signed in as %1", "scrobbling account state, %1 is the user name").arg(account.user) : I18n.tr("Signed in", "scrobbling account state");
     }
 
-    component ModeRow: SettingsRow {
-        id: modeRow
-        required property string mode
-        readonly property bool selected: root.accountsMode === mode
-        clickable: true
-        Accessible.role: Accessible.RadioButton
-        Accessible.checked: selected
-        onClicked: PlayerService.setScrobbleAccountsMode(mode)
-
-        DIcon {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: modeRow.selected
-            name: "check"
-            size: Theme.iconSize
-            color: Theme.primary
-        }
-    }
-
     SettingsPageIntro {
-        text: I18n.tr("A play is scrobbled after half the track or four minutes, whichever comes first.", "scrobbling settings intro")
-    }
-
-    SettingsCard {
-        title: I18n.tr("Scrobble from this app", "scrobbling settings section")
-
-        ModeRow {
-            mode: "library"
-            title: I18n.tr("Choose per library", "which libraries are scrobbled: option")
-            subtitle: I18n.tr("Set on each library's page.", "which libraries are scrobbled: option description")
-        }
-
-        ModeRow {
-            mode: "all"
-            title: I18n.tr("All libraries", "which libraries are scrobbled: option")
-            subtitle: I18n.tr("Plays may count twice.", "scrobbling setting note")
-        }
-
-        ModeRow {
-            mode: "serverless"
-            title: I18n.tr("Only without a server", "which libraries are scrobbled: option")
-            subtitle: I18n.tr("Skips libraries that report to a server.", "which libraries are scrobbled: option description")
-        }
+        textFormat: Text.StyledText
+        text: I18n.tr("A play is scrobbled after half the track or four minutes, whichever comes first. Scrobbling is toggled %1per library%2.", "scrobbling settings intro, %1 and %2 enclose a link to the libraries").arg("<a href=\"libraries\">").arg("</a>")
     }
 
     SettingsCard {

@@ -171,12 +171,3 @@ func (s *Service) SetLibraryAccounts(id string, on bool) error {
 	}
 	return s.update(func(st *Settings) { st.NoAccountsLibraries = switchOff(st.NoAccountsLibraries, id, !on) })
 }
-
-// SetAccountsMode says which libraries' plays the accounts get.
-func (s *Service) SetAccountsMode(mode string) error {
-	switch mode {
-	case accountsPerLibrary, accountsAll, accountsServerless:
-		return s.update(func(st *Settings) { st.AccountsMode = mode })
-	}
-	return errors.New("mode must be library, all or serverless")
-}

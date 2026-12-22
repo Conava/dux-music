@@ -630,9 +630,9 @@
     "comment": ""
   },
   {
-    "term": "A play is scrobbled after half the track or four minutes, whichever comes first.",
+    "term": "A play is scrobbled after half the track or four minutes, whichever comes first. Scrobbling is toggled %1per library%2.",
     "translation": "",
-    "context": "scrobbling settings intro",
+    "context": "scrobbling settings intro, %1 and %2 enclose a link to the libraries",
     "reference": "",
     "comment": ""
   },
@@ -1052,7 +1052,7 @@
   {
     "term": "All libraries",
     "translation": "",
-    "context": "library filter chip | which libraries are scrobbled: option",
+    "context": "library filter chip",
     "reference": "",
     "comment": ""
   },
@@ -1739,13 +1739,6 @@
     "term": "Choose folder",
     "translation": "",
     "context": "library dialog folder action",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Choose per library",
-    "translation": "",
-    "context": "which libraries are scrobbled: option",
     "reference": "",
     "comment": ""
   },
@@ -5719,13 +5712,6 @@
     "comment": ""
   },
   {
-    "term": "Only without a server",
-    "translation": "",
-    "context": "which libraries are scrobbled: option",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Opacity",
     "translation": "",
     "context": "appearance setting",
@@ -6223,9 +6209,9 @@
     "comment": ""
   },
   {
-    "term": "Plays may count twice.",
+    "term": "Plays may count twice if the server also scrobbles.",
     "translation": "",
-    "context": "scrobbling setting note",
+    "context": "scrobbling server library row",
     "reference": "",
     "comment": ""
   },
@@ -6790,6 +6776,13 @@
     "comment": ""
   },
   {
+    "term": "Report plays to %1",
+    "translation": "",
+    "context": "library setting, %1 is the server library",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Required by some services.",
     "translation": "",
     "context": "general setting description",
@@ -7189,13 +7182,6 @@
     "comment": ""
   },
   {
-    "term": "Scrobble from this app",
-    "translation": "",
-    "context": "scrobbling settings section",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Scrobble to Last.fm",
     "translation": "",
     "context": "scrobbling setting",
@@ -7206,13 +7192,6 @@
     "term": "Scrobble to ListenBrainz",
     "translation": "",
     "context": "scrobbling setting",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Scrobble to ListenBrainz and Last.fm",
-    "translation": "",
-    "context": "library setting",
     "reference": "",
     "comment": ""
   },
@@ -7507,20 +7486,6 @@
     "term": "Set by Dux Shell. Choose Custom to override.",
     "translation": "",
     "context": "appearance group following the shell",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Set on each library's page.",
-    "translation": "",
-    "context": "which libraries are scrobbled: option description",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Set on the Scrobbling page.",
-    "translation": "",
-    "context": "why a library's scrobbling setting is unavailable",
     "reference": "",
     "comment": ""
   },
@@ -7920,13 +7885,6 @@
     "term": "Skipped tracks that require mpv",
     "translation": "",
     "context": "snackbar when the queue passes over tracks the built-in player can't play",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Skips libraries that report to a server.",
-    "translation": "",
-    "context": "which libraries are scrobbled: option description",
     "reference": "",
     "comment": ""
   },
@@ -8512,13 +8470,6 @@
     "comment": ""
   },
   {
-    "term": "The server may also scrobble.",
-    "translation": "",
-    "context": "library setting description",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "The server redirected to another address. Use that address instead.",
     "translation": "",
     "context": "why a server connection test failed",
@@ -8918,13 +8869,6 @@
     "comment": ""
   },
   {
-    "term": "Update play counts on %1",
-    "translation": "",
-    "context": "library setting, %1 is the server library",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Use a custom API key",
     "translation": "",
     "context": "Last.fm sign-in action",
@@ -8935,6 +8879,27 @@
     "term": "Use built-in key",
     "translation": "",
     "context": "Last.fm sign-in action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Use the app's Last.fm scrobbling",
+    "translation": "",
+    "context": "library setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Use the app's ListenBrainz and Last.fm scrobbling",
+    "translation": "",
+    "context": "library setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Use the app's ListenBrainz scrobbling",
+    "translation": "",
+    "context": "library setting",
     "reference": "",
     "comment": ""
   },

@@ -64,14 +64,12 @@ Singleton {
 
     // [{id, name, enabled}] in priority order
     property var lyricsProviders: []
-    // scrobble.status: {listenbrainz, lastfm, lastfmBuiltIn, noServerLibraries, noAccountsLibraries, accountsMode, queued}
-    // accountsMode: "library" (each library's switch), "all" or "serverless"
+    // scrobble.status: {listenbrainz, lastfm, lastfmBuiltIn, noServerLibraries, noAccountsLibraries, queued}
     property var scrobble: ({
             "listenbrainz": {},
             "lastfm": {},
             "noServerLibraries": [],
             "noAccountsLibraries": [],
-            "accountsMode": "library",
             "queued": 0
         })
     // cache.status: {limit, used, count, queued, downloading, full, pinned, pinnedOverLimit,
@@ -287,14 +285,6 @@ Singleton {
             "enabled": enabled
         }, Object.assign({}, scrobble, {
             "noServerLibraries": _withMember(scrobble.noServerLibraries, libraryId, !enabled)
-        }));
-    }
-
-    function setScrobbleAccountsMode(mode) {
-        _scrobbleSwitch("scrobble.setAccountsMode", {
-            "mode": mode
-        }, Object.assign({}, scrobble, {
-            "accountsMode": mode
         }));
     }
 
