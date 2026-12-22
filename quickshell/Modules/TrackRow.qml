@@ -237,6 +237,8 @@ DListItem {
                 anchors.fill: parent
                 hoverEnabled: true
                 acceptedButtons: Qt.NoButton
+                // unset: the default arrow would cover the hand of the handler above
+                cursorShape: undefined
             }
 
             // a click on a checkbox toggles it; outside a selection the number is part of the row
