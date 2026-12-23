@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 import "../Services/Catalog.js" as Catalog
 
 // A library's own page: its sections as shelves, each title opening that list in full. The pen button shows or hides

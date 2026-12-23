@@ -1,7 +1,6 @@
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // A now-playing surface on the overview: a live preview, its name and a summary or its first problem.
 DListItem {

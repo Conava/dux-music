@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // A DReorderList delegate: a drag handle at the start (keys and the a11y actions move the row too); anchor the
 // row's content after `handle`.

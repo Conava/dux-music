@@ -2,7 +2,6 @@ import QtQuick
 import qs.Common
 import qs.Modules
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // The line under a settings page's title that says what the page is for. With textFormat Text.StyledText an <a href>
 // is a link to a settings page.

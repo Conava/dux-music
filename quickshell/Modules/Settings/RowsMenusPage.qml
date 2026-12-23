@@ -5,7 +5,6 @@ import qs.Common
 import qs.Services
 import qs.Modules
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // One media type's buttons and menus: a row and both menus as they will look, then the zones that hold them.
 Item {

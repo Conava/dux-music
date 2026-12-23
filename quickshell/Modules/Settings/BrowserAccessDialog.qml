@@ -5,7 +5,6 @@ import qs.Common
 import qs.Services
 import qs.Modules
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // Inside Flatpak the app can't grant itself a browser's profile folder: three steps walk through choosing the
 // browser, granting read access with flatpak override (or Flatseal) and restarting. The folders come from the daemon,

@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Window
 import qs.Common
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // A shelf's title row: the title (a link to the full page when seeAll is set), the trailing items, the carousel's
 // page arrows and Shuffle. Bleeds into the page padding like the tiles below it.

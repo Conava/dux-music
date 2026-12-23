@@ -5,6 +5,7 @@ import QtQuick.Templates as T
 import Quickshell
 import qs.Common
 import qs.Services
+import qs.DCommon.Common as DC
 import qs.DCommon.Widgets
 import qs.Widgets
 import qs.Modules.Settings
@@ -527,7 +528,10 @@ DFloatingWindow {
                 z: Theme.zHeader
                 visible: !window.headerOff
                 controls: windowControls
+                // a bar at the top is taller than the header's own row, which then stands in its middle
                 height: Math.max(implicitHeight, window.topNav ? Theme.buttonHeightM : 0)
+                verticalPadding: window.topNav ? (Theme.buttonHeightM - DC.Style.windowButtonSize) / 2 : DC.Style.windowChromeInset
+                bottomPadding: verticalPadding
                 // the entries may need the app name's place
                 title: topEntries.visible && !topEntries.fit.title ? "" : window.title
                 titleAlignment: Router.setupOpen ? Text.AlignHCenter : Text.AlignLeft

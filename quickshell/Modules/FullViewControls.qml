@@ -6,7 +6,6 @@ import qs.Common
 import qs.Services
 import qs.DCommon.Common as DC
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // The bottom bar layout's controls, every one in one bar: the seek row, then volume, device and add to playlist at the
 // start, the transport in the centre, the lyrics and queue toggles at the end. Card is a raised rounded container inset

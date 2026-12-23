@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Modules
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // One account of a session: photo, name, and its email (its handle when the service gives none). The current one
 // is checked; another is chosen by clicking it, so a session with one account shows a plain row.

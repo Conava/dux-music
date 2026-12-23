@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // Home shelf: one row of genre chips, the ones with the most albums first, each opening its genre.
 Column {

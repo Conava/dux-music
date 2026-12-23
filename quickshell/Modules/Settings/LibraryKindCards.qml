@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // The kind cards of the add library flow: one per way to add a library, a kind that allows one library greys out once it has one.
 Row {

@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // Tiles with a small picture, a label and an optional description, one of them picked, in the look of the window layout tiles of the other Dux apps.
 // A radio group with one Tab stop: the arrows move and pick. Cards are found as "<objectName>-<value>".

@@ -61,7 +61,7 @@ The developer's desktop session keeps running while you work. Never restart sess
 ## Dux ecosystem
 
 - Never patch or fork a shared widget here. Fix it in dux-qml-common as its own upstream PR, then bump the submodule (`make update-common`).
-- A widget the library lacks is built in `quickshell/Widgets/` in its style (`D` prefix, reads only `DC.Style` and its contract), so it can move upstream unchanged; delete the local copy after the bump that brings it. Some local widgets replace a shared one of the same name (`DButton`, `DIconButton`, `DActionButton`, `DFab`, `DListItem`, `DMenu`): a file that uses one imports `qs.Widgets` after `qs.DCommon.Widgets`.
+- A widget the library lacks is built in `quickshell/Widgets/` in its style (`D` prefix, reads only `DC.Style` and its contract), so it can move upstream unchanged; delete the local copy after the bump that brings it. `DMenu` replaces the shared one of the same name: a file that uses it imports `qs.Widgets` after `qs.DCommon.Widgets`.
 - Use dux-go (`ipc`, `log`, `lyrics`, `paths`, `portal`, …) before writing your own.
 - Before building something a sibling app or the shell already has (settings pages, media controls, about page), read theirs and match it.
 - The app follows the shell's colors and style settings, and must also look right without the shell.

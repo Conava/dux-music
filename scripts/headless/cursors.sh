@@ -25,7 +25,7 @@ hover() {
 # Where the gap is depends on the column widths, so cross the whole stretch it can be in
 cross_gap() {
     for x in $(seq 900 4 1200); do
-        pointer m "$x" 232
+        pointer m "$x" 224
         sleep 0.05
     done
     sleep 0.3

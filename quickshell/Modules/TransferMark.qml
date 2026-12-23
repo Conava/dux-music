@@ -2,7 +2,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // Whether a track is kept on this device: kept, queued, waiting, under way or left out. mark: Transfer.trackMark. The
 // tooltip says the same.

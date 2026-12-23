@@ -2,7 +2,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // Stands in for Home's service shelves until a library of the service exists; on the library's own page it offers
 // the log in of a library without an account.

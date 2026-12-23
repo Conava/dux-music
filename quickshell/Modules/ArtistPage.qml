@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 import "../Services/Catalog.js" as Catalog
 
 // An artist: image, favorite, biography, playlists holding their tracks, similar artists, then their albums

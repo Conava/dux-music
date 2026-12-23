@@ -1,7 +1,6 @@
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // A titled card of the statistics, on the Statistics page and in Home's Statistics shelf.
 Rectangle {

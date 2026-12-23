@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // Every song of an online artist, loaded a page at a time as the list nears its end, to play in order or shuffled.
 Item {

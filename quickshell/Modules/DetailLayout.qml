@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // A detail page: the page top, the hero and the list under them. Stacked, the hero is the top of the list; side by
 // side it is a card beside it. Both layouts share one page top and hero, so a switch keeps what is open and focused

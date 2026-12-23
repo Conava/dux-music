@@ -1,7 +1,6 @@
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // The end of a carousel, where the user is looking: opens the full list.
 StyledButton {

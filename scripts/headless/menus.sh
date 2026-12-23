@@ -25,7 +25,7 @@ key() {
     settle 0.4 120
 }
 # The rows of a menu opened at 900,400; a row looks different from its first shot once the keyboard is on it.
-rows="415 455 495 535 575 632 672 712 752 792"
+rows="413 449 485 521 557 601 637 673 709 745"
 row_shot() { grim -g "910,$1 170x24" "$2"; }
 lit() {
     local n=0 y

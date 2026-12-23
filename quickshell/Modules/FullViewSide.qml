@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.Services
-import qs.Widgets
 
 // The full view's side panel layout: the player with the lyrics or the queue in a panel after it, or with both, the lyrics
 // before it and the queue after it. The player and the open panels are centred together, one at a time without room for two.

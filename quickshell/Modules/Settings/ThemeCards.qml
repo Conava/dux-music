@@ -4,7 +4,6 @@ import QtQuick
 import Quickshell.Widgets
 import qs.Common
 import qs.DCommon.Widgets
-import qs.Widgets
 import "../../DCommon/Common/WheelInput.js" as WheelInput
 
 // One card per named theme, each painted in its own colors for the current color mode: a swatch, a strip of the

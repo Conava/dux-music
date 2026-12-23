@@ -5,7 +5,6 @@ import QtQuick.Templates as T
 import Quickshell
 import qs.DCommon.Common
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // An action menu: icons, labels, a checked state, dividers and sliders, opened under a button or at the pointer.
 // model: [{id, text, description, info, icon, iconFilled, active, checked, enabled, keepOpen, divider}]; a divider entry only
@@ -391,7 +390,7 @@ Item {
                                         readonly property var entry: root.model[index] ?? ({})
 
                                         width: items.width
-                                        height: entry.divider ? Style.spacingS * 2 + Style.dividerWidth : entry.slider ? sliderLoader.implicitHeight : entry.content ? contentLoader.implicitHeight : (entry.description ?? "") !== "" ? Math.max(Style.menuItemHeight, content.implicitHeight + Style.spacingS * 2) : Style.menuItemHeight
+                                        height: entry.divider ? Style.menuDividerHeight : entry.slider ? sliderLoader.implicitHeight : entry.content ? contentLoader.implicitHeight : (entry.description ?? "") !== "" ? Math.max(Style.menuRowHeight, content.implicitHeight + Style.spacingS * 2) : Style.menuRowHeight
 
                                         Rectangle {
                                             visible: row.entry.divider === true
@@ -685,25 +684,27 @@ Item {
                                                 focusPolicy: Qt.NoFocus
                                                 iconName: "info"
                                                 iconSize: Style.iconSizeSmall
-                                                // the keyboard's highlight shows its own, not a second one under a resting pointer
-                                                tooltipText: root.highlightedByKeys ? null : row.entry.info ?? ""
-                                                tooltipMultiline: true
-                                                // the pointer comes from the keyboard's highlight: the tooltip had no text as it entered
-                                                onEntered: {
-                                                    if (!root.highlightedByKeys)
-                                                        return;
-                                                    root.highlightedByKeys = false;
-                                                    showTooltip();
-                                                }
+                                                onEntered: root.highlightedByKeys = false
                                                 Accessible.ignored: true
                                             }
 
                                             DTooltipHost {
-                                                readonly property bool wanted: root.opened && root.highlightedByKeys && root.highlightIndex === row.index
+                                                // the keyboard's highlight shows it at once, and then a resting pointer shows no second one
+                                                readonly property string shownBy: root.highlightedByKeys ? (root.opened && root.highlightIndex === row.index ? "keys" : "") : infoButton.hovered ? "pointer" : ""
                                                 text: row.entry.info || null
                                                 multiline: true
                                                 target: infoButton
-                                                onWantedChanged: wanted ? showNow() : dismiss()
+                                                onShownByChanged: {
+                                                    switch (shownBy) {
+                                                    case "keys":
+                                                        showNow();
+                                                        return;
+                                                    case "pointer":
+                                                        schedule();
+                                                        return;
+                                                    }
+                                                    dismiss();
+                                                }
                                             }
                                         }
                                     }

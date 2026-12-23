@@ -5,7 +5,6 @@ import QtQuick.Layouts
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 import "../Common/Format.js" as Format
 import "../Common/FloatingFit.js" as Fit
 import "../Common/PlayerFill.js" as Fill

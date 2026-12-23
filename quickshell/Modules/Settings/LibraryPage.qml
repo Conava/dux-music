@@ -5,7 +5,6 @@ import qs.Common
 import qs.Services
 import qs.Modules
 import qs.DCommon.Widgets
-import qs.Widgets
 import Quickshell
 
 // One library's settings, shown inside the Libraries page. Everything applies at once.

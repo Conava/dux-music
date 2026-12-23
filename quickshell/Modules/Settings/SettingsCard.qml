@@ -2,7 +2,6 @@ import QtQuick
 import qs.Common
 import qs.Modules
 import qs.DCommon.Widgets
-import qs.Widgets
 
 Column {
     id: root

@@ -2,7 +2,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 import "../Services/Transfer.js" as Transfer
 
 // Add to cache, on a playlist, album or artist page: an icon button like the heart. Its name and state are

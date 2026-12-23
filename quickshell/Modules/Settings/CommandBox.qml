@@ -3,7 +3,6 @@ import Quickshell
 import qs.Common
 import qs.Modules
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // A shell command to run in a terminal, shown one argument per line, with its Copy button.
 Column {
