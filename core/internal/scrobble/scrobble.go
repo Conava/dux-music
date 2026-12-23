@@ -38,6 +38,8 @@ const (
 
 type Libraries interface {
 	Get(id string) (source.Source, error)
+	// Library is the stored library, ErrNotFound once it is removed.
+	Library(ctx context.Context, id string) (source.Library, error)
 }
 
 type Config struct {
@@ -285,7 +287,7 @@ func listenOf(t source.Track, at time.Time) Listen {
 // the enabled accounts, each unless the library turned it off.
 func (s *Service) targets(src source.Source, library string) []string {
 	var out []string
-	scrobbles := slices.Contains(source.Capabilities(src), source.CapScrobble)
+	scrobbles := src != nil && scrobbling(src)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if scrobbles && !slices.Contains(s.settings.NoServerLibraries, library) {
@@ -301,6 +303,16 @@ func (s *Service) targets(src source.Source, library string) []string {
 		out = append(out, LastFM)
 	}
 	return out
+}
+
+func scrobbling(src source.Source) bool {
+	return slices.Contains(source.Capabilities(src), source.CapScrobble)
+}
+
+// removed says the library is gone for good, not just down or turned off.
+func (s *Service) removed(id string) bool {
+	_, err := s.cfg.Libraries.Library(s.ctx, id)
+	return errors.Is(err, source.ErrNotFound)
 }
 
 // silent: the library has both destinations off, so its plays aren't even queued.
@@ -340,9 +352,9 @@ func (s *Service) report(t source.Track, nowPlaying bool, at time.Time) {
 	s.deliver(src, li, nowPlaying, nil)
 }
 
-// deliver sends a play to every target of its library and queues what
-// failed for a reason that may pass. Targets in down already failed this run
-// and are queued without another try.
+// deliver sends a play to every target of its library (without src, to the
+// accounts only) and queues what failed for a reason that may pass. Targets
+// in down already failed this run and are queued without another try.
 func (s *Service) deliver(src source.Source, li Listen, nowPlaying bool, down map[string]bool) {
 	sent, queued := false, false
 	for _, target := range s.targets(src, li.Library) {
@@ -401,6 +413,10 @@ func (s *Service) send(ctx context.Context, src source.Source, target string, li
 			return sc.NowPlaying(ctx, li.ID)
 		}
 		err := sc.Scrobble(ctx, li.ID, li.PlayedAt)
+		if errors.Is(err, source.ErrNotFound) {
+			// The track was deleted on the server, which can never take it.
+			return permanentError{err}
+		}
 		if err == nil && s.cfg.Counted != nil {
 			s.cfg.Counted(ctx, li.Library, li.ID, li.PlayedAt)
 		}
@@ -445,7 +461,8 @@ func (s *Service) apiKeys() (lastFMKeys, error) {
 
 // Flush retries the queued plays, each target's in order. A failure that may
 // pass leaves that target's plays waiting and the others go on; refused plays
-// are dropped. A server play whose library is gone or off stays queued.
+// are dropped. A server play waits while its library is down or turned off and
+// is dropped once the library is removed or its server stops scrobbling.
 func (s *Service) Flush() {
 	if !s.flushing.CompareAndSwap(false, true) {
 		return
@@ -463,14 +480,21 @@ func (s *Service) Flush() {
 		// The accounts need no library.
 		if p.Target == targetLibrary || p.Target == targetUnknown {
 			var err error
-			if src, err = s.cfg.Libraries.Get(p.Library); err != nil {
+			src, err = s.cfg.Libraries.Get(p.Library)
+			if err != nil && !s.removed(p.Library) {
 				continue
 			}
-			if p.Target == targetUnknown || !slices.Contains(source.Capabilities(src), source.CapScrobble) {
-				// Queued while its library was down, so where it goes is decided now.
+			if p.Target == targetUnknown {
+				// Queued while its library was down, so where it goes is
+				// decided now; a removed library leaves only the accounts.
 				s.deliver(src, p.Listen, false, down)
 				s.queue.remove([]pending{p})
 				sent = true
+				continue
+			}
+			// The accounts had this play when it was queued for the server.
+			if err != nil || !scrobbling(src) {
+				done = append(done, p)
 				continue
 			}
 		}

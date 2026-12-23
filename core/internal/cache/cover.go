@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"slices"
+	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
@@ -25,6 +27,110 @@ func (c *Cache) setCover(ctx context.Context, lib, key string, ids []string, sta
 	c.exMu.Lock()
 	defer c.exMu.Unlock()
 	return c.writeCover(ctx, lib, key, ids, static)
+}
+
+// guard says how short a server's list may be before it is doubted.
+type guard int
+
+const (
+	trust      guard = iota // the app's own lists
+	guardEmpty              // no tracks at all
+	guardHalf               // or under half of what the rule holds
+)
+
+// doubtFew is how many tracks can go at once without a doubt: fewer are an edit.
+const doubtFew = 10
+
+// guardOf is the guard of a static rule's list. An online catalog's playlist
+// has its own, doubtEmpty.
+func (c *Cache) guardOf(src source.Source, lib, kind string) guard {
+	_, online := src.(source.OnlineCatalog)
+	switch {
+	case kind == KindFavorites && !c.cfg.Libraries.SyncFavorites(lib), kind == KindPlaylist && online:
+		return trust
+	case kind == KindFavorites, kind == KindEverything:
+		return guardHalf
+	}
+	return guardEmpty
+}
+
+// cover writes what listing n of a static rule found and returns what the rule
+// let go. written is false when a listing that started later got there first.
+func (c *Cache) cover(ctx context.Context, k listKey, n uint64, ids []string, g guard) (lost []string, written bool, err error) {
+	c.exMu.Lock()
+	defer c.exMu.Unlock()
+	c.mu.Lock()
+	newer := c.written[k] > n
+	c.mu.Unlock()
+	if newer {
+		return nil, false, nil
+	}
+	ids, doubted, err := c.doubtShort(ctx, k, ids, g)
+	if err != nil {
+		return nil, false, err
+	}
+	if lost, err = c.writeCover(ctx, k.library, k.key, ids, true); err != nil {
+		return nil, false, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.written[k] = n
+	if l, ok := c.lists[k]; ok {
+		l.doubted = doubted
+		c.lists[k] = l
+	}
+	return lost, true, nil
+}
+
+// doubtFor is how long a server has to keep listing far less than a rule holds
+// before the copies go: an unmounted disk answers as if all were well.
+const doubtFor = 24 * time.Hour
+
+// doubtShort adds what the rule holds to a list that is too short to believe
+// yet, so new tracks come in and none go.
+func (c *Cache) doubtShort(ctx context.Context, k listKey, ids []string, g guard) ([]string, bool, error) {
+	if g == trust {
+		return ids, false, nil
+	}
+	held, err := covered(ctx, c.db, k.library, k.key)
+	if err != nil {
+		return nil, false, err
+	}
+	listed := map[string]bool{}
+	for _, id := range ids {
+		listed[id] = true
+	}
+	lost := 0
+	for id := range held {
+		if !listed[id] {
+			lost++
+		}
+	}
+	var since int64
+	err = c.db.QueryRowContext(ctx, "SELECT since FROM doubts WHERE library_id = ? AND rule = ?", k.library, k.key).Scan(&since)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, false, err
+	}
+	// A doubt stands until the list has everything again: what came in since
+	// would else make the same answer look long enough.
+	short := len(held) > 0 && (len(ids) == 0 || g == guardHalf && lost > doubtFew && lost*2 > len(held))
+	if lost > 0 && (short || since != 0) {
+		if since == 0 {
+			since = time.Now().Unix()
+			if _, err := c.db.ExecContext(ctx, "INSERT INTO doubts (library_id, rule, since) VALUES (?, ?, ?)", k.library, k.key, since); err != nil {
+				return nil, false, err
+			}
+		}
+		if time.Since(time.Unix(since, 0)) < doubtFor {
+			log.Warnf("cache: library %s, rule %s: the server lists %d tracks, %d are held; keeping them for now", k.library, k.key, len(listed), len(held))
+			for id := range held {
+				ids = append(ids, id)
+			}
+			return ids, true, nil
+		}
+	}
+	_, err = c.db.ExecContext(ctx, "DELETE FROM doubts WHERE library_id = ? AND rule = ?", k.library, k.key)
+	return ids, false, err
 }
 
 // writeCover is setCover with exMu held.
@@ -108,21 +214,21 @@ func column(ctx context.Context, q querier, query string, args ...any) ([]string
 
 // dropStale releases the coverage of rules that aren't there, leaving the
 // copies to the size limit: a rule missing from cache.json may as well be lost
-// as removed, and removing one deletes its copies itself (removeCover). It
+// as removed, and removing one deletes its copies itself (releaseRule). It
 // rereads the rules, so a rule added while a sync ran is kept.
 func (c *Cache) dropStale(ctx context.Context, lib string) error {
+	// Held throughout: a rule being removed deletes its copies before this can
+	// release them.
+	c.rulesMu.Lock()
+	defer c.rulesMu.Unlock()
 	// Before the rules: a key that is new since then belongs to a new rule.
 	keys, err := column(ctx, c.db, "SELECT DISTINCT rule FROM covers WHERE library_id = ?", lib)
 	if err != nil {
 		return err
 	}
-	// Waits for an edit under way, as a rule that changes its scope covers under
-	// its new key before it is saved.
-	c.rulesMu.Lock()
 	c.mu.Lock()
 	unread, newer := c.rulesUnread, slices.Clone(c.unknownRules)
 	c.mu.Unlock()
-	c.rulesMu.Unlock()
 	rules, _, ok := c.rules(ctx, lib)
 	local, err := c.readPlaylists()
 	if !ok || unread || err != nil {
@@ -155,28 +261,41 @@ func (c *Cache) dropStale(ctx context.Context, lib string) error {
 	return nil
 }
 
-// removeCover drops a removed rule's coverage, in library scope or with ""
-// in every library, and deletes the copies no other rule holds.
-func (c *Cache) removeCover(ctx context.Context, scope, key string) error {
-	libs, err := column(ctx, c.db, "SELECT DISTINCT library_id FROM covers WHERE rule = ?1 AND (?2 = '' OR library_id = ?2)", key, scope)
+// releaseRule drops a removed rule's coverage, in library scope or with "" in
+// every library, with the rows of the copies no other rule holds, all at once:
+// a sync or a stop in between leaves no row without its rule. unlink then
+// deletes the files and is called with no lock held, as it calls the player.
+func (c *Cache) releaseRule(ctx context.Context, scope, key string) (unlink func() error, err error) {
+	// The rule is saved as removed, so this has to follow.
+	ctx = context.WithoutCancel(ctx)
+	c.exMu.Lock()
+	defer c.exMu.Unlock()
+	tx, err := c.db.BeginTx(ctx, nil)
 	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	const of = "rule = ?1 AND (?2 = '' OR library_id = ?2)"
+	gone, err := refsAndFiles(ctx, tx, `DELETE FROM entries WHERE (library_id, id) IN (SELECT library_id, id FROM covers WHERE `+of+`)
+		AND NOT EXISTS (SELECT 1 FROM covers o WHERE o.library_id = entries.library_id AND o.id = entries.id
+			AND NOT (o.rule = ?1 AND (?2 = '' OR o.library_id = ?2)))
+		RETURNING library_id, id, file`, key, scope)
+	if err != nil {
+		return nil, err
+	}
+	released, err := refsAndFiles(ctx, tx, "DELETE FROM covers WHERE "+of+" RETURNING library_id, id, ''", key, scope)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return func() error {
+		c.changes.Add(1)
+		err := c.unlink(gone)
+		c.touch(released.refs...)
 		return err
-	}
-	for _, lib := range libs {
-		lost, err := c.setCover(ctx, lib, key, nil, false)
-		if err != nil {
-			return err
-		}
-		if err := c.prune(ctx, lib, lost); err != nil {
-			return err
-		}
-		refs := make([]source.Ref, len(lost))
-		for i, id := range lost {
-			refs[i] = source.Ref{Library: lib, ID: id}
-		}
-		c.touch(refs...)
-	}
-	return nil
+	}, nil
 }
 
 // prune deletes the copies among ids that no rule covers any more.

@@ -3,6 +3,7 @@
 package local
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -42,17 +43,23 @@ type Source struct {
 	cancel context.CancelFunc
 	workMu sync.Mutex // keeps spawn from racing Close's wait
 	work   sync.WaitGroup
-	// gone holds the library folders that are missing right now.
-	gone atomic.Pointer[map[string]bool]
+	// gone holds the library folders that are missing right now, unknown
+	// those that haven't answered since Start. Only Start and then the watch
+	// loop write them.
+	gone    atomic.Pointer[map[string]bool]
+	unknown atomic.Pointer[map[string]bool]
 	// polled holds the library folders checked on a timer instead of watched.
 	polled map[string]bool
 	// indexing holds a token while a scan or the watcher writes the index.
 	indexing chan struct{}
+	// open reads the folders looksGone checks; tests make it hang.
+	open func(string) (*os.File, error)
 	// unread holds the files of polled folders the last check offered that
 	// weren't in the index, with their size and mtime.
 	unread      map[string][2]int64
 	watchNotice atomic.Value
-	// watching closes once the folders are watched or watching them failed.
+	// watching closes once every folder has answered and is watched, or
+	// watching failed.
 	// Only tests wait on it, so they don't have to sleep until the watcher is ready.
 	watching chan struct{}
 }
@@ -86,7 +93,7 @@ func Factory(store *library.Store) source.Factory {
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		s := &Source{lib: lib, deep: deep, store: store, coverDir: filepath.Join(env.CacheDir, "covers", lib.ID),
-			meter: env.Meter, ctx: ctx, cancel: cancel, watching: make(chan struct{}), polled: map[string]bool{}}
+			meter: env.Meter, ctx: ctx, cancel: cancel, watching: make(chan struct{}), polled: map[string]bool{}, open: os.Open}
 		lock, _ := locks.LoadOrStore(lib.ID, make(chan struct{}, 1))
 		s.indexing = lock.(chan struct{})
 		for _, root := range Folders(lib) {
@@ -99,11 +106,43 @@ func Factory(store *library.Store) source.Factory {
 	}
 }
 
+// rootState is a folder's answer to Start's check.
+type rootState struct {
+	root string
+	gone bool
+}
+
 // Start notes the folders that are gone, watches the others and picks up
 // measurements an earlier run didn't finish. It implements library.Starter.
+// A folder on a hung share may never answer: Start waits startWait at most,
+// and the watcher takes later answers.
 func (s *Source) Start() {
-	s.checkRoots(s.ctx)
-	s.spawn(s.watch)
+	roots := Folders(s.lib)
+	answers := make(chan rootState, len(roots))
+	unknown := map[string]bool{}
+	for _, root := range roots {
+		unknown[root] = true
+		// Not spawned: Close must not wait for a check that hangs.
+		go func() { answers <- rootState{root, s.looksGone(s.ctx, root)} }()
+	}
+	s.unknown.Store(&unknown)
+	var present []string
+	deadline := time.After(startWait)
+wait:
+	for pending := len(roots); pending > 0; pending-- {
+		select {
+		case a := <-answers:
+			s.answered(a.root)
+			if a.gone {
+				s.markGone(s.ctx, a.root)
+			} else {
+				present = append(present, a.root)
+			}
+		case <-deadline:
+			break wait
+		}
+	}
+	s.spawn(func() { s.watch(present, answers) })
 	s.startMeasuring()
 }
 
@@ -115,6 +154,58 @@ func (s *Source) lockIndex(ctx context.Context) (unlock func(), err error) {
 		return func() { <-s.indexing }, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
+	}
+}
+
+// locked runs f holding the index lock. A hung file system call can't be
+// cancelled, so once ctx ends or the source closes and f gets nowhere for
+// stall, f is left behind: its context is cancelled, which refuses its writes,
+// and the lock is free again. A scan that gets on still finishes, as one must
+// when a rename rebuilds the source.
+func (s *Source) locked(ctx context.Context, f func(context.Context)) error {
+	unlock, err := s.lockIndex(ctx)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	var beats atomic.Int64
+	work, cancel := context.WithCancel(context.WithValue(ctx, beatsKey{}, &beats))
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f(work)
+	}()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+	case <-s.ctx.Done():
+	}
+	tick := time.NewTicker(stall)
+	defer tick.Stop()
+	for last := beats.Load(); ; {
+		select {
+		case <-done:
+			return nil
+		case <-tick.C:
+		}
+		now := beats.Load()
+		if now == last {
+			return cmp.Or(ctx.Err(), errHung)
+		}
+		last = now
+	}
+}
+
+var errHung = errors.New("a folder of the library stopped responding")
+
+type beatsKey struct{}
+
+// beat tells locked that the work under ctx is getting on.
+func beat(ctx context.Context) {
+	if n, ok := ctx.Value(beatsKey{}).(*atomic.Int64); ok {
+		n.Add(1)
 	}
 }
 
@@ -164,6 +255,12 @@ func (s *Source) spawn(f func()) bool {
 	s.work.Go(f)
 	return true
 }
+
+// stall is how long a scan of a closed or cancelled source may get nowhere.
+var stall = time.Second
+
+// startWait is how long Start waits for the folders to answer.
+var startWait = 500 * time.Millisecond
 
 // closeWait bounds Close: the file a rescan is reading doesn't stop when cancelled.
 const closeWait = 3 * time.Second
@@ -228,12 +325,12 @@ func (s *Source) Cover(ctx context.Context, coverID string, _ int) (string, erro
 // and mtime are unchanged are not reread. A folder that looks gone keeps its
 // tracks, marked missing: an unmounted drive must not empty the library.
 func (s *Source) Scan(ctx context.Context, progress func(done, total int)) (source.ScanStats, error) {
-	unlock, err := s.lockIndex(ctx)
-	if err != nil {
+	var stats source.ScanStats
+	var scanErr error
+	if err := s.locked(ctx, func(ctx context.Context) { stats, scanErr = s.scan(ctx, progress) }); err != nil {
 		return source.ScanStats{}, err
 	}
-	defer unlock()
-	return s.scan(ctx, progress)
+	return stats, scanErr
 }
 
 func (s *Source) scan(ctx context.Context, progress func(done, total int)) (source.ScanStats, error) {
@@ -258,7 +355,8 @@ func (s *Source) scan(ctx context.Context, progress func(done, total int)) (sour
 // looksGone is true for a folder that doesn't exist, or that is empty while
 // the index has tracks in it: an unmounted drive leaves its empty mount point.
 func (s *Source) looksGone(ctx context.Context, dir string) bool {
-	f, err := os.Open(dir)
+	defer beat(ctx)
+	f, err := s.open(dir)
 	if err != nil {
 		return true
 	}
@@ -290,6 +388,7 @@ func (s *Source) index(ctx context.Context, files, gone, scope []string, progres
 	covered := make(map[string]bool)
 	kept := make(map[string]bool, len(files))
 	for i, path := range files {
+		beat(ctx)
 		if err := ctx.Err(); err != nil {
 			batch.Abort()
 			return stats, err
@@ -361,7 +460,8 @@ func (s *Source) index(ctx context.Context, files, gone, scope []string, progres
 			}
 		}
 	}
-	if progress != nil {
+	// A scan left behind fails here, and reports nothing more.
+	if progress != nil && err == nil {
 		progress(len(files), len(files))
 	}
 	if err == nil {
@@ -400,6 +500,7 @@ func (s *Source) regroup(ctx context.Context, batch *library.Batch) ([]string, e
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		beat(ctx)
 		tracks, err := batch.FolderTracks(ctx, dir)
 		if err != nil {
 			return nil, err
@@ -624,6 +725,7 @@ func walkAudio(ctx context.Context, root string, deep bool, visit func(path stri
 			}
 			return nil
 		}
+		beat(ctx)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

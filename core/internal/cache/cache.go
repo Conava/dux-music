@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -127,6 +126,13 @@ var migrations = []string{
 		PRIMARY KEY (library_id, id)
 	);
 	INSERT INTO skipped (library_id, id, code) SELECT library_id, id, '` + codeFailed + `' FROM given_up;`,
+	// When a server first listed far less than a rule holds.
+	`CREATE TABLE doubts (
+		library_id TEXT NOT NULL,
+		rule       TEXT NOT NULL,
+		since      INTEGER NOT NULL,
+		PRIMARY KEY (library_id, rule)
+	);`,
 }
 
 type Config struct {
@@ -195,6 +201,11 @@ type Cache struct {
 	// topFailed is when reading the play counts last failed; zero after a
 	// success.
 	topFailed time.Time
+	// listSeq numbers the listings; written and topAt are the numbers of those
+	// last written, per rule and per list of top.
+	listSeq uint64
+	written map[listKey]uint64
+	topAt   map[string]uint64
 	// ruleList holds the offline rules, as saved in cache.json;
 	// unknownRules the saved entries this version can't read.
 	ruleList     []Rule
@@ -202,9 +213,6 @@ type Cache struct {
 	// rulesUnread is set while cache.json couldn't be read at the start:
 	// the rules are unknown, not gone, so nothing is dropped for them.
 	rulesUnread bool
-	// limitUnread likewise: the limit is unknown, not the default, so nothing
-	// is evicted until one is set.
-	limitUnread bool
 	// cancel stops the current download.
 	cancel context.CancelFunc
 	full   bool
@@ -267,7 +275,7 @@ func Open(ctx context.Context, cfg Config) (*Cache, error) {
 	tr.ResponseHeaderTimeout = 30 * time.Second
 	c := &Cache{cfg: cfg, db: db, board: holdoff.New(cfg.Libraries.StreamsWait), poll: holdoff.Poll, pause: holdoff.Pause, client: &http.Client{Transport: tr, CheckRedirect: source.SameOrigin}, stall: transfer.StallTimeout, limit: loadLimit(cfg.ConfigDir),
 		queued: map[source.Ref]bool{}, wanted: map[source.Ref]bool{}, excluded: map[source.Ref]bool{}, givenUp: map[source.Ref]bool{}, online: map[string]bool{}, top: map[string][]source.Track{}, partial: map[string]bool{},
-		lists: map[listKey]listing{}, albums: map[listKey]map[string]albumRead{}, syncs: map[string]int{}, synced: map[string]bool{}, misses: map[source.Ref]miss{}, recheckTick: holdoff.RecheckTick,
+		lists: map[listKey]listing{}, written: map[listKey]uint64{}, topAt: map[string]uint64{}, albums: map[listKey]map[string]albumRead{}, syncs: map[string]int{}, synced: map[string]bool{}, misses: map[source.Ref]miss{}, recheckTick: holdoff.RecheckTick,
 		wake: make(chan struct{}, 1), probing: make(chan struct{}, 1),
 		// Nothing plays until a status says so: a queue change before the first
 		// status fetches nothing.
@@ -278,6 +286,11 @@ func Open(ctx context.Context, cfg Config) (*Cache, error) {
 	c.includes.Run = func(ctx context.Context, lib string) { c.Sync(ctx, lib, all) }
 	c.includes.Spawn = c.Spawn
 	c.loadRules()
+	if err := c.keepEveryCopy(ctx); err != nil {
+		c.stop()
+		db.Close()
+		return nil, fmt.Errorf("size the cache: %w", err)
+	}
 	if err := c.loadExcluded(ctx); err != nil {
 		c.stop()
 		db.Close()
@@ -452,7 +465,6 @@ func (c *Cache) loadRules() {
 	if err != nil {
 		log.Warnf("cache: the rules in cache.json are unreadable: %v", err)
 	}
-	c.limitUnread = err != nil || m[limitUnknownKey] == true
 	if err == nil {
 		if err = wantList(m, "rules"); err != nil {
 			log.Warnf("cache: %v", err)
@@ -515,6 +527,11 @@ func (c *Cache) editRules(edit func([]Rule) ([]Rule, error)) error {
 func (c *Cache) editAll(edit func([]Rule, []any) ([]Rule, []any, error)) error {
 	c.rulesMu.Lock()
 	defer c.rulesMu.Unlock()
+	return c.editLocked(edit)
+}
+
+// editLocked is editAll with rulesMu held.
+func (c *Cache) editLocked(edit func([]Rule, []any) ([]Rule, []any, error)) error {
 	c.mu.Lock()
 	list, unknown := slices.Clone(c.ruleList), slices.Clone(c.unknownRules)
 	c.mu.Unlock()
@@ -627,7 +644,9 @@ func (c *Cache) UpdateRule(ctx context.Context, scope, kind, id string, limit *L
 		}
 	}
 	var r Rule
-	err := c.editRules(func(rules []Rule) ([]Rule, error) {
+	var unlinks []func() error
+	c.rulesMu.Lock()
+	edit := func(rules []Rule) ([]Rule, error) {
 		i := slices.IndexFunc(rules, old.same)
 		if i < 0 {
 			return nil, errors.New("there is no such rule")
@@ -657,25 +676,33 @@ func (c *Cache) UpdateRule(ctx context.Context, scope, kind, id string, limit *L
 		}
 		rules[i] = r
 		return rules, nil
-	})
-	if err != nil {
-		return err
 	}
-	if moved {
+	err := c.editLocked(func(rules []Rule, unknown []any) ([]Rule, []any, error) {
+		rules, err := edit(rules)
+		return rules, unknown, err
+	})
+	if err == nil && moved {
 		// The libraries the rule has left. Its new key has its rows already in
 		// the one both scopes reach.
-		had, err := column(ctx, c.db, "SELECT DISTINCT library_id FROM covers WHERE rule = ?", old.key())
-		if err != nil {
-			return err
-		}
+		var had []string
+		had, err = column(context.WithoutCancel(ctx), c.db, "SELECT DISTINCT library_id FROM covers WHERE rule = ?", old.key())
 		for _, lib := range had {
-			if (scope == "" || lib == scope) && (old.key() != r.key() || (*newScope != "" && lib != *newScope)) {
-				if err := c.removeCover(ctx, lib, old.key()); err != nil {
-					return err
+			if err == nil && (scope == "" || lib == scope) && (old.key() != r.key() || (*newScope != "" && lib != *newScope)) {
+				var unlink func() error
+				if unlink, err = c.releaseRule(ctx, lib, old.key()); err == nil {
+					unlinks = append(unlinks, unlink)
 				}
 			}
 		}
 	}
+	c.rulesMu.Unlock()
+	for _, unlink := range unlinks {
+		err = errors.Join(err, unlink())
+	}
+	if err != nil {
+		return err
+	}
+	ctx = context.WithoutCancel(ctx)
 	libs := c.scopeLibraries(ctx, scope)
 	if moved {
 		libs = c.scopeLibraries(ctx, "")
@@ -704,15 +731,23 @@ func (c *Cache) RemoveRule(ctx context.Context, scope string, r Rule) error {
 		return c.keepLocal(ctx, r, false)
 	}
 	r.Library = scope
-	err := c.editRules(func(rules []Rule) ([]Rule, error) {
-		return slices.DeleteFunc(rules, r.same), nil
+	// No sync releases stale coverage between the save and the copies going.
+	c.rulesMu.Lock()
+	var unlink func() error
+	err := c.editLocked(func(rules []Rule, unknown []any) ([]Rule, []any, error) {
+		return slices.DeleteFunc(rules, r.same), unknown, nil
 	})
+	if err == nil {
+		unlink, err = c.releaseRule(ctx, scope, r.key())
+	}
+	c.rulesMu.Unlock()
 	if err != nil {
 		return err
 	}
-	if err := c.removeCover(ctx, scope, r.key()); err != nil {
+	if err := unlink(); err != nil {
 		return err
 	}
+	ctx = context.WithoutCancel(ctx)
 	for _, lib := range c.scopeLibraries(ctx, scope) {
 		c.Sync(ctx, lib, none)
 	}
@@ -849,46 +884,49 @@ func (c *Cache) Sync(ctx context.Context, libID string, match func(key string) b
 	}
 	var lost []string
 	var fetch []source.Track
-	cover := func(key string, tracks []source.Track, err error) {
+	cover := func(key string, n uint64, tracks []source.Track, g guard, err error) (written bool) {
 		if err != nil {
 			log.Warnf("cache: list %s of %s: %v", key, src.Library().Name, err)
-			return
+			return false
 		}
 		ids := make([]string, 0, len(tracks))
+		var mine []source.Track
 		for _, t := range tracks {
 			if t.Library == libID {
-				ids = append(ids, t.ID)
-				fetch = append(fetch, t)
+				ids, mine = append(ids, t.ID), append(mine, t)
 			}
 		}
-		l, err := c.setCover(ctx, libID, key, ids, true)
+		l, written, err := c.cover(ctx, listKey{libID, key}, n, ids, g)
 		if err != nil {
 			log.Warnf("cache: library %s, rule %s: %v", libID, key, err)
 		}
-		lost = append(lost, l...)
+		if written {
+			lost, fetch = append(lost, l...), append(fetch, mine...)
+		}
+		return written
 	}
 	for _, r := range rules {
 		if !r.dynamic() && match(r.key()) {
 			k := listKey{libID, r.key()}
-			c.listStarts(k)
+			n := c.listStarts(k)
 			list, err := c.scope(ctx, src, favs, r)
 			if err == nil {
 				err = c.doubtEmpty(ctx, src, k, r.Kind, list.Tracks)
 			}
-			c.listEnded(k, list.Limited, err)
+			c.listEnded(k, n, list.Limited, err)
 			if it, ok := itemOf(libID, k.key); ok {
 				items = append(items, it)
 			}
-			cover(r.key(), list.Tracks, err)
-			if err == nil && list.Name != "" {
+			if cover(r.key(), n, list.Tracks, c.guardOf(src, libID, r.Kind), err) && list.Name != "" {
 				c.setName(ctx, libID, r.key(), list.Name)
 			}
 		}
 	}
 	for _, id := range c.localPlaylists() {
 		if c.cfg.LocalPlaylist != nil && match(localPrefix+id) {
+			n := c.nextList()
 			tracks, err := c.cfg.LocalPlaylist(ctx, id)
-			cover(localPrefix+id, tracks, err)
+			cover(localPrefix+id, n, tracks, trust, err)
 		}
 	}
 	if err := c.dropStale(ctx, libID); err != nil {
@@ -974,6 +1012,7 @@ func (c *Cache) topCovers(libs []string) bool {
 // readTop reads the play counts into top: each library's of libs, and when
 // global those of all of them together.
 func (c *Cache) readTop(ctx context.Context, libs []string, global bool) {
+	n := c.nextList()
 	// Asked before the list: counts that land in between only count next time.
 	partial := map[string]bool{}
 	for _, lib := range libs {
@@ -1007,12 +1046,15 @@ func (c *Cache) readTop(ctx context.Context, libs []string, global bool) {
 		}
 	}
 	c.mu.Lock()
-	maps.Copy(c.top, each)
-	maps.Copy(c.partial, partial)
-	if global {
-		c.top[""], c.topOver = every, slices.Clone(libs)
+	defer c.mu.Unlock()
+	for lib, list := range each {
+		if c.topAt[lib] <= n {
+			c.top[lib], c.partial[lib], c.topAt[lib] = list, partial[lib], n
+		}
 	}
-	c.mu.Unlock()
+	if global && c.topAt[""] <= n {
+		c.top[""], c.topOver, c.topAt[""] = every, slices.Clone(libs), n
+	}
 }
 
 func (c *Cache) recompute(ctx context.Context, libID string, rules []Rule, servers []string) {
@@ -1582,9 +1624,9 @@ func (c *Cache) evict(ctx context.Context, keep source.Ref, sync bool) error {
 			return err
 		}
 		c.mu.Lock()
-		limit, unread := c.limit, c.limitUnread
+		limit := c.limit
 		c.mu.Unlock()
-		if unread || used <= limit {
+		if used <= limit {
 			return nil
 		}
 		// Read once for all the copies this run deletes; the sum above catches
@@ -1683,27 +1725,43 @@ func (c *Cache) victim(list []candidate, sync bool) int {
 func (c *Cache) remove(ctx context.Context, where string, args ...any) error {
 	defer c.changes.Add(1)
 	// Not cut short: the files of rows already gone have to follow.
-	rows, err := c.db.QueryContext(context.WithoutCancel(ctx), "DELETE FROM entries WHERE "+where+" RETURNING library_id, id, file", args...)
+	gone, err := refsAndFiles(context.WithoutCancel(ctx), c.db, "DELETE FROM entries WHERE "+where+" RETURNING library_id, id, file", args...)
+	return errors.Join(err, c.unlink(gone))
+}
+
+// rowSet is what a query of library, id and file returned.
+type rowSet struct {
+	refs  []source.Ref
+	files []string
+}
+
+func refsAndFiles(ctx context.Context, q querier, query string, args ...any) (rowSet, error) {
+	var out rowSet
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
-		return err
+		return out, err
 	}
-	var refs []source.Ref
-	var files []string
+	defer rows.Close()
 	for rows.Next() {
 		var ref source.Ref
 		var f string
-		if rows.Scan(&ref.Library, &ref.ID, &f) == nil {
-			refs, files = append(refs, ref), append(files, f)
+		if err := rows.Scan(&ref.Library, &ref.ID, &f); err != nil {
+			return out, err
 		}
+		out.refs, out.files = append(out.refs, ref), append(out.files, f)
 	}
-	rows.Close()
-	err = rows.Err()
-	for _, f := range files {
+	return out, rows.Err()
+}
+
+// unlink deletes the files of copies whose rows are gone and tells the player.
+func (c *Cache) unlink(gone rowSet) error {
+	var err error
+	for _, f := range gone.files {
 		if rerr := os.Remove(f); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
 			err = errors.Join(err, rerr)
 		}
 	}
-	for _, ref := range refs {
+	for _, ref := range gone.refs {
 		c.tellHeld(ref)
 	}
 	return err

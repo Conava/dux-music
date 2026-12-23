@@ -1400,6 +1400,10 @@ var trackCols = `t.library_id, t.id, t.path, t.title, t.artist, t.artist_id, t.a
 	artistsCol(source.ItemTrack, "t") + `, t.composer, t.format, t.bitrate, t.mtime / 1000000000, t.cover_id,
 	t.play_count, t.last_played, t.rg_track_gain, t.rg_album_gain`
 
+const tracksFrom = ` FROM tracks t
+	LEFT JOIN albums a ON a.library_id = t.library_id AND a.id = t.album_id
+	`
+
 func (s *Store) scanTrack(rows interface{ Scan(...any) error }) (IndexedTrack, error) {
 	var t IndexedTrack
 	var cover sql.NullString
@@ -1432,9 +1436,7 @@ func (s *Store) scanTrack(rows interface{ Scan(...any) error }) (IndexedTrack, e
 }
 
 func (s *Store) queryTracks(ctx context.Context, where string, args ...any) ([]source.Track, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT "+trackCols+` FROM tracks t
-		LEFT JOIN albums a ON a.library_id = t.library_id AND a.id = t.album_id
-		WHERE `+where, args...)
+	rows, err := s.db.QueryContext(ctx, "SELECT "+trackCols+tracksFrom+"WHERE "+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -1463,11 +1465,22 @@ func (s *Store) TracksByID(ctx context.Context, libID string, ids []string) (map
 	return out, nil
 }
 
+// Items returns the named rows as the library's lists show them; one that isn't
+// in them, such as an album off the album list, is left out.
+func (s *Store) Items(ctx context.Context, libID string, ids source.Items) (out source.SearchResult, err error) {
+	if out.Artists, err = s.queryArtists(ctx, libID, "AND ar.id IN (SELECT value FROM json_each(?))", jsonIDs(ids.Artists)); err != nil {
+		return out, err
+	}
+	if out.Albums, err = s.queryAlbums(ctx, libID, "AND al.listed = 1 AND al.id IN (SELECT value FROM json_each(?))", 0, jsonIDs(ids.Albums)); err != nil {
+		return out, err
+	}
+	out.Tracks, err = s.queryTracks(ctx, "t.library_id = ? AND t.id IN (SELECT value FROM json_each(?))", libID, jsonIDs(ids.Tracks))
+	return out, err
+}
+
 // Track returns one indexed track with its file path.
 func (s *Store) Track(ctx context.Context, libID, id string) (IndexedTrack, error) {
-	row := s.db.QueryRowContext(ctx, "SELECT "+trackCols+` FROM tracks t
-		LEFT JOIN albums a ON a.library_id = t.library_id AND a.id = t.album_id
-		WHERE t.library_id = ? AND t.id = ?`, libID, id)
+	row := s.db.QueryRowContext(ctx, "SELECT "+trackCols+tracksFrom+"WHERE t.library_id = ? AND t.id = ?", libID, id)
 	t, err := s.scanTrack(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return IndexedTrack{}, fmt.Errorf("track %s: %w", id, source.ErrNotFound)
@@ -1483,8 +1496,10 @@ func (s *Store) Artists(ctx context.Context, libID string) ([]source.Artist, err
 const albumCount = `(SELECT count(*) FROM item_artists ia WHERE ia.library_id = ar.library_id AND ia.kind = 'album'
 	AND ia.artist_id = ar.id)`
 
+var artistCols = "ar.id, ar.name, ar.cover_id, " + albumCount + ", " + markCols(source.ItemArtist, "ar")
+
 func (s *Store) queryArtists(ctx context.Context, libID, having string, args ...any) ([]source.Artist, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT ar.id, ar.name, ar.cover_id, `+albumCount+`, `+markCols(source.ItemArtist, "ar")+` FROM artists ar
+	rows, err := s.db.QueryContext(ctx, "SELECT "+artistCols+` FROM artists ar
 		WHERE ar.library_id = ? `+having+` ORDER BY ar.name COLLATE NOCASE`, append([]any{libID}, args...)...)
 	if err != nil {
 		return nil, err

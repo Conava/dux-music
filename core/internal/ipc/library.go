@@ -61,6 +61,7 @@ func RegisterLibraries(r *Registry, d *Deps) {
 		MethodSpec{Name: "browse.albums", Desc: "Albums of a library or one artist", Params: []ParamSpec{Req("library", ""), Opt("artist", "artist id")}, Read: true},
 		MethodSpec{Name: "browse.album", Desc: "An album with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", "album id")}, Read: true},
 		MethodSpec{Name: "browse.tracks", Desc: "One page of all tracks of a library", Params: []ParamSpec{Req("library", ""), Opt("offset", "default 0"), Opt("limit", "1-500, default 500"), Opt("sort", "title|album|year|added; default album artist, album, track"), Opt("artist", "artist id: only this artist's tracks, album by album")}, Read: true},
+		MethodSpec{Name: "browse.items", Desc: "Tracks, albums and artists of an indexed library by id, as its lists show them; what is gone is left out. moves is browse.albumMoves", Params: []ParamSpec{Req("library", ""), Opt("tracks", "track ids"), Opt("albums", "album ids"), Opt("artists", "artist ids")}, Read: true},
 		MethodSpec{Name: "browse.search", Desc: "Search one library", Params: []ParamSpec{Req("library", ""), Req("query", ""), Opt("limit", "per kind, default 20")}, Read: true},
 		MethodSpec{Name: "browse.details", Desc: "Everything known about a track or album: its fields plus file, format, tags, ReplayGain, cache", Params: []ParamSpec{Req("library", ""), Req("kind", "track|album"), Req("id", "track id or album id")}, Read: true},
 		MethodSpec{Name: "browse.cover", Desc: "Local file path of cover art", Params: []ParamSpec{Req("library", ""), Req("id", "coverId"), Opt("size", "pixels, if the server scales")}, Read: true},
@@ -464,7 +465,11 @@ func scanAs(deps Deps, lib string, background bool, told *library.ClearPending) 
 
 func scanDone(lib string, stats source.ScanStats) map[string]any {
 	changed := stats.Changed == nil || *stats.Changed
-	return map[string]any{"type": "scanDone", "library": lib, "stats": stats, "changed": changed}
+	ev := map[string]any{"type": "scanDone", "library": lib, "stats": stats, "changed": changed}
+	if stats.Items != nil {
+		ev["items"] = stats.Items
+	}
+	return ev
 }
 
 func handleBrowse(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
@@ -523,6 +528,8 @@ func handleBrowse(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		page, err := trackPage(ctx, b, p)
 		annotate(deps, &page)
 		answer(w, req.ID)(page, err)
+	case "browse.items":
+		answer(w, req.ID)(indexedItems(ctx, deps, lib, source.Items{Tracks: Strs(p, "tracks"), Albums: Strs(p, "albums"), Artists: Strs(p, "artists")}))
 	case "browse.search":
 		limit, err := Int(p, "limit", defaultSearchLimit)
 		if err != nil {
@@ -534,6 +541,26 @@ func handleBrowse(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		annotate(deps, &r)
 		answer(w, req.ID)(r, err)
 	}
+}
+
+type itemsReply struct {
+	source.SearchResult
+	Moves map[string]string `json:"moves"`
+}
+
+func indexedItems(ctx context.Context, deps Deps, lib string, ids source.Items) (out itemsReply, err error) {
+	store := deps.Libraries.Store()
+	if store == nil {
+		return out, errors.New("this library has no index")
+	}
+	if out.Moves, err = store.AlbumMoves(ctx, lib); err != nil {
+		return out, err
+	}
+	if out.SearchResult, err = store.Items(ctx, lib, ids); err != nil {
+		return out, err
+	}
+	annotate(deps, &out.SearchResult)
+	return out, nil
 }
 
 // albumMoves answers for any library id, also one that is off or gone:

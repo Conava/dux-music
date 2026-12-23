@@ -72,7 +72,11 @@ func newCatalogServer(n int) *catalogServer {
 	return s
 }
 
-func (s *catalogServer) Library() source.Library { return s.lib }
+func (s *catalogServer) Library() source.Library {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lib
+}
 func (s *catalogServer) Track(_ context.Context, id string) (source.Track, error) {
 	s.live.Add(1)
 	s.mu.Lock()
@@ -232,7 +236,7 @@ func catalogManagerOf(t *testing.T, server *catalogServer, src source.Source) (*
 	require.NoError(t, store.AddLibrary(ctx, lib))
 	server.lib = lib
 	m := NewManager(store, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {
-		server.lib = l
+		server.set(func() { server.lib = l })
 		return src, nil
 	}}, source.Env{Secrets: noSecrets{}})
 	t.Cleanup(m.Close)
@@ -917,7 +921,7 @@ func TestStartupAfterUpgrade(t *testing.T) {
 	built := make(chan struct{})
 	m := NewManager(store, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {
 		<-built
-		server.lib = l
+		server.set(func() { server.lib = l })
 		return server, nil
 	}}, source.Env{})
 	t.Cleanup(m.Close)

@@ -45,6 +45,8 @@ type listing struct {
 	// empty is a playlist that came without tracks although it has copies; asked
 	// says that recheck asks for it again.
 	empty, asked bool
+	// doubted says that the list was too short to believe yet.
+	doubted bool
 }
 
 // errEmpty is a service's first empty answer for a playlist with copies. Only
@@ -137,17 +139,31 @@ func (c *Cache) away(ref source.Ref, err error) (out, ok bool) {
 	return v.Out, ok
 }
 
-func (c *Cache) listStarts(k listKey) {
+// nextList numbers a listing as it starts: one that started earlier never
+// writes over what a later one wrote.
+func (c *Cache) nextList() uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.listSeq++
+	return c.listSeq
+}
+
+func (c *Cache) listStarts(k listKey) uint64 {
+	n := c.nextList()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	l := c.lists[k]
 	l.running = true
 	c.lists[k] = l
+	return n
 }
 
-func (c *Cache) listEnded(k listKey, limited bool, err error) {
+func (c *Cache) listEnded(k listKey, n uint64, limited bool, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.written[k] > n {
+		return
+	}
 	l := listing{at: time.Now(), limited: limited, empty: errors.Is(err, errEmpty)}
 	if err != nil {
 		l.failures, l.limited = c.lists[k].failures+1, c.lists[k].limited
@@ -201,7 +217,8 @@ func (c *Cache) recheck(ctx context.Context, now time.Time) {
 		retry := l.failures > 0 && age >= holdoff.Backoff(l.failures, c.recheckTick, holdoff.RecheckEvery)
 		// Favorites bring their own news, and nothing without a sync lists all.
 		_, isItem := itemOf(k.library, k.key)
-		if !retry && (!isItem || age < holdoff.RecheckEvery || !c.cfg.Libraries.NeverSyncs(k.library)) {
+		again := l.doubted && age >= holdoff.RecheckEvery
+		if !retry && !again && (!isItem || age < holdoff.RecheckEvery || !c.cfg.Libraries.NeverSyncs(k.library)) {
 			continue
 		}
 		if due[k.library] == nil {

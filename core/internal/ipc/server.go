@@ -187,8 +187,10 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) {
 	// waits for earlier ones, which hold slots of their own, so none starves.
 	// reading and covers bound the reads at work, so a pile of slow ones leaves
 	// the loop reading the commands behind them. Covers have their own, so a
-	// grid of them waiting for the decoder holds no page back.
-	slots := make(chan struct{}, maxInFlight)
+	// grid of them waiting for the decoder holds no page back. A client may ask
+	// for any number of covers, so they never stop the loop: past the ones it
+	// holds, they are refused.
+	slots, coverSlots := make(chan struct{}, maxInFlight), make(chan struct{}, maxCovers)
 	reading, covers := make(chan struct{}, maxReads), make(chan struct{}, maxReads)
 	sc := bufio.NewScanner(c)
 	sc.Buffer(make([]byte, 64<<10), maxRequestLine)
@@ -198,19 +200,26 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) {
 			w.RespondError(0, "invalid json: "+err.Error())
 			continue
 		}
-		select {
-		case slots <- struct{}{}:
-		case <-ctx.Done():
-			return
+		held, running := slots, reading
+		if req.Method == "browse.cover" {
+			held, running = coverSlots, covers
+			select {
+			case held <- struct{}{}:
+			default:
+				w.RespondError(req.ID, "too many covers at once")
+				continue
+			}
+		} else {
+			select {
+			case held <- struct{}{}:
+			case <-ctx.Done():
+				return
+			}
 		}
 		read := s.reg.isRead(req.Method)
 		wait, release := pending.enter(req.Method, req.Params, read)
-		running := reading
-		if req.Method == "browse.cover" {
-			running = covers
-		}
 		go func() {
-			defer func() { <-slots }()
+			defer func() { <-held }()
 			defer release()
 			for _, earlier := range wait {
 				<-earlier
@@ -238,6 +247,8 @@ const (
 	// maxReads how many of its reads, or of its covers, run.
 	maxInFlight = 512
 	maxReads    = 64
+	// maxCovers is how many covers of one connection run or wait.
+	maxCovers = 4096
 )
 
 func (s *Server) dispatch(ctx context.Context, q *queuedConn, w *ConnWriter, req Request, sub *Subscriber) {

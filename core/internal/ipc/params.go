@@ -132,7 +132,7 @@ func Refs(p map[string]any, key string) ([]source.Ref, error) {
 // Reply writes v or err, for calls that return both. It is for what stays on
 // this machine; a handler that calls a server answers with replyServer.
 func Reply(w *ConnWriter, id int) func(any, error) {
-	return replyWith(w, id, func(err error) { writeError(w, id, err, errorReply(err)) })
+	return replyWith(w, id, func(err error) { respondLocal(w, id, err) })
 }
 
 func replyServer(w *ConnWriter, id int) func(any, error) {
@@ -186,15 +186,8 @@ func serverReply(err error) codedError {
 // respondErr answers the error of a call to a server.
 func respondErr(w *ConnWriter, id int, err error) { writeError(w, id, err, serverReply(err)) }
 
-// respondPlayer answers the error of a transport or queue command, whose
-// timeouts are the local player's but carry the code they always had.
-func respondPlayer(w *ConnWriter, id int, err error) {
-	reply := serverReply(err)
-	if errors.Is(err, context.DeadlineExceeded) && reply.Code == library.CodeServerUnreachable {
-		reply.Error = errorReply(err).Error
-	}
-	writeError(w, id, err, reply)
-}
+// respondLocal answers the error of what stays on this machine, a timeout too.
+func respondLocal(w *ConnWriter, id int, err error) { writeError(w, id, err, errorReply(err)) }
 
 // writeError sends reply, or for an error without a code its own text.
 func writeError(w *ConnWriter, id int, err error, reply codedError) {

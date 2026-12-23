@@ -356,7 +356,7 @@ func handlePlayer(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		case "player.play", "player.shuffleFrom":
 			respondErr(w, req.ID, err)
 		default:
-			respondPlayer(w, req.ID, err)
+			respondLocal(w, req.ID, err)
 		}
 		return
 	}
@@ -411,7 +411,7 @@ func handleQueue(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		if req.Method == "queue.add" {
 			respondErr(w, req.ID, err)
 		} else {
-			respondPlayer(w, req.ID, err)
+			respondLocal(w, req.ID, err)
 		}
 		return
 	}

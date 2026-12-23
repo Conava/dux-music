@@ -40,6 +40,8 @@ type catalog struct {
 	playlists map[string][]string
 	favs      []string
 	fail      bool
+	// answered runs after the favorites were read, before the answer is sent.
+	answered func()
 	// audio maps a track id to a file served instead of the 40 bytes.
 	audio map[string]string
 	// hits counts the downloads of each track; a track in hold is sent
@@ -133,12 +135,16 @@ func (s *server) SetFavorite(context.Context, string, string, bool) error { retu
 func (s *server) Favorites(context.Context) (source.SearchResult, error) {
 	s.list("favorites")
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	res := source.SearchResult{Tracks: s.tracks(s.favs)}
 	for _, id := range s.favAlbums {
 		res.Albums = append(res.Albums, source.Album{ID: id})
 	}
-	return res, s.err()
+	answered, err := s.answered, s.err()
+	s.mu.Unlock()
+	if answered != nil {
+		answered()
+	}
+	return res, err
 }
 func (s *server) Artists(context.Context) ([]source.Artist, error) { return nil, nil }
 func (s *server) Albums(_ context.Context, artist string) ([]source.Album, error) {

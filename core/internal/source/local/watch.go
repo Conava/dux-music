@@ -48,20 +48,31 @@ const maxPending = 4096
 // watch keeps the index current while the library is open: changed files
 // are reread, deleted ones dropped, vanished folders marked missing, and a
 // drive coming or going is noticed through mount changes.
-func (s *Source) watch() {
+func (s *Source) watch(present []string, answers <-chan rootState) {
 	w, err := fsnotify.NewWatcher()
 	if err != nil {
 		log.Warnf("watch %s: %v", s.lib.Name, err)
 		s.watchNotice.Store(source.Notice{Code: source.NoticeWatchFailed, Message: "Changes on disk show only after a rescan"})
 		close(s.watching)
+		// The folders still to answer can be gone.
+		for len(s.unknownRoots()) > 0 {
+			select {
+			case a := <-answers:
+				s.lateAnswer(a)
+			case <-s.ctx.Done():
+				return
+			}
+		}
 		return
 	}
 	defer w.Close()
 	dirs := map[string]bool{}
-	for _, root := range Folders(s.lib) {
+	for _, root := range present {
 		s.watchRoot(w, dirs, root)
 	}
-	close(s.watching)
+	if len(s.unknownRoots()) == 0 {
+		close(s.watching)
+	}
 	mounts := s.mountChanges()
 	// A nil channel never fires: no timer runs without a polled folder.
 	var poll <-chan time.Time
@@ -115,6 +126,16 @@ func (s *Source) watch() {
 			touch()
 		case <-mounts:
 			touch()
+		case a := <-answers:
+			if !s.lateAnswer(a) {
+				s.watchRoot(w, dirs, a.root)
+				// What changed while it didn't answer is read now.
+				pending[a.root] = true
+				touch()
+			}
+			if len(s.unknownRoots()) == 0 {
+				close(s.watching)
+			}
 		case <-poll:
 			// Off the loop, so a slow share doesn't hold up the watched folders.
 			s.spawn(func() {
@@ -137,10 +158,14 @@ func (s *Source) watch() {
 				}
 			}
 			timer.Stop()
-			s.flush(w, dirs, pending, full)
+			if s.flush(w, dirs, pending, full) != nil {
+				return
+			}
 			pending, full, first = map[string]bool{}, false, time.Time{}
 		case <-timer.C:
-			s.flush(w, dirs, pending, full)
+			if s.flush(w, dirs, pending, full) != nil {
+				return
+			}
 			pending, full, first = map[string]bool{}, false, time.Time{}
 		}
 	}
@@ -161,7 +186,7 @@ func (s *Source) pollChanges(ctx context.Context) []string {
 	var out []string
 	unread := map[string][2]int64{}
 	for _, root := range Folders(s.lib) {
-		if !s.polled[root] {
+		if !s.polled[root] || s.isUnknown(root) {
 			continue
 		}
 		if gone := s.looksGone(ctx, root); gone || s.isGone(root) {
@@ -276,13 +301,13 @@ func (s *Source) addWatches(w *fsnotify.Watcher, dirs map[string]bool, dir strin
 // flush applies a burst of changes. A path that vanished while its folder
 // is still there was deleted; a vanished folder is marked missing, since it
 // may come back (an unmounted drive, a network share).
-func (s *Source) flush(w *fsnotify.Watcher, dirs map[string]bool, pending map[string]bool, full bool) {
-	ctx := s.ctx
-	unlock, err := s.lockIndex(ctx)
-	if err != nil {
-		return // closing
-	}
-	defer unlock()
+// It fails only when the source closes, and may then leave apply behind, so
+// the caller must not use dirs afterwards.
+func (s *Source) flush(w *fsnotify.Watcher, dirs map[string]bool, pending map[string]bool, full bool) error {
+	return s.locked(s.ctx, func(ctx context.Context) { s.apply(ctx, w, dirs, pending, full) })
+}
+
+func (s *Source) apply(ctx context.Context, w *fsnotify.Watcher, dirs map[string]bool, pending map[string]bool, full bool) {
 	changed, back := s.checkRoots(ctx)
 	for _, root := range back {
 		s.watchRoot(w, dirs, root)
@@ -296,7 +321,7 @@ func (s *Source) flush(w *fsnotify.Watcher, dirs map[string]bool, pending map[st
 	}
 	roots := Folders(s.lib)
 	seen := map[string]bool{}
-	var files, scope []string
+	var files, scope, unreadable []string
 	missing := map[string]bool{}
 	addFile := func(p string) {
 		if !seen[p] {
@@ -305,14 +330,16 @@ func (s *Source) flush(w *fsnotify.Watcher, dirs map[string]bool, pending map[st
 		}
 	}
 	for p := range pending {
+		beat(ctx)
 		root := rootOf(roots, p)
-		if root == "" || s.isGone(root) || hidden(root, p) || !s.deep && p != root && filepath.Dir(p) != root {
+		if root == "" || s.isGone(root) || s.isUnknown(root) || hidden(root, p) || !s.deep && p != root && filepath.Dir(p) != root {
 			continue
 		}
 		info, err := os.Lstat(p)
 		switch {
 		case err == nil && info.IsDir() && (s.deep || p == root):
-			found, _, _ := collect(ctx, p, s.deep)
+			found, locked, _ := collect(ctx, p, s.deep)
+			unreadable = append(unreadable, locked...)
 			for _, f := range found {
 				addFile(f)
 			}
@@ -340,7 +367,7 @@ func (s *Source) flush(w *fsnotify.Watcher, dirs map[string]bool, pending map[st
 		d = &library.Delta{}
 	}
 	if len(scope) > 0 {
-		stats, err := s.index(ctx, files, nil, scope, nil, d)
+		stats, err := s.index(ctx, files, unreadable, scope, nil, d)
 		if err != nil {
 			log.Warnf("library %s: apply changes: %v", s.lib.Name, err)
 		}
@@ -366,6 +393,9 @@ func (s *Source) flush(w *fsnotify.Watcher, dirs map[string]bool, pending map[st
 func (s *Source) checkRoots(ctx context.Context) (changed bool, back []string) {
 	gone := map[string]bool{}
 	for _, root := range Folders(s.lib) {
+		if s.isUnknown(root) {
+			continue
+		}
 		if !s.looksGone(ctx, root) {
 			if s.isGone(root) {
 				back = append(back, root)
@@ -385,6 +415,41 @@ func (s *Source) checkRoots(ctx context.Context) (changed bool, back []string) {
 	s.gone.Store(&gone)
 	return changed || len(old) != len(gone), back
 }
+
+// lateAnswer takes a folder's answer that Start didn't wait for, and reports
+// whether the folder is gone.
+func (s *Source) lateAnswer(a rootState) (gone bool) {
+	s.answered(a.root)
+	if a.gone && s.ctx.Err() == nil {
+		s.markGone(s.ctx, a.root)
+		s.store.Changed(s.lib.ID, nil)
+	}
+	return a.gone
+}
+
+func (s *Source) markGone(ctx context.Context, root string) {
+	if _, err := s.store.MarkMissing(ctx, s.lib.ID, root); err != nil {
+		log.Warnf("library %s: mark %s missing: %v", s.lib.Name, root, err)
+	}
+	gone := map[string]bool{root: true}
+	maps.Copy(gone, s.goneRoots())
+	s.gone.Store(&gone)
+}
+
+func (s *Source) answered(root string) {
+	unknown := maps.Clone(s.unknownRoots())
+	delete(unknown, root)
+	s.unknown.Store(&unknown)
+}
+
+func (s *Source) unknownRoots() map[string]bool {
+	if u := s.unknown.Load(); u != nil {
+		return *u
+	}
+	return nil
+}
+
+func (s *Source) isUnknown(root string) bool { return s.unknownRoots()[root] }
 
 func (s *Source) goneRoots() map[string]bool {
 	if g := s.gone.Load(); g != nil {

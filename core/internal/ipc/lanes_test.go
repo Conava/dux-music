@@ -27,7 +27,7 @@ type laneRig struct {
 func newLaneRig(t *testing.T, held []string, methods ...MethodSpec) *laneRig {
 	t.Helper()
 	t.Setenv("XDG_RUNTIME_DIR", testenv.SocketDir(t))
-	rig := &laneRig{replies: make(chan int, 1024), hold: map[string]chan struct{}{}}
+	rig := &laneRig{replies: make(chan int, 8192), hold: map[string]chan struct{}{}}
 	for _, m := range held {
 		rig.hold[m] = make(chan struct{})
 	}
@@ -69,6 +69,8 @@ func (r *laneRig) send(t require.TestingT, method, library string) int {
 	r.sent++
 	line, err := json.Marshal(Request{ID: r.sent, Method: method, Params: map[string]any{"library": library}})
 	require.NoError(t, err)
+	// A server that stopped reading fails the test instead of hanging it.
+	require.NoError(t, r.conn.SetWriteDeadline(time.Now().Add(testenv.Wait)))
 	_, err = r.conn.Write(append(line, '\n'))
 	require.NoError(t, err)
 	return r.sent
@@ -102,7 +104,7 @@ func TestAHangingWriteHoldsUpOnlyWhatDependsOnIt(t *testing.T) {
 	dependent := rig.send(s, "browse.album", "a")
 	free := []int{
 		rig.send(s, "player.pause", ""), rig.send(s, "player.seek", ""),
-		rig.send(s, "catalog.album", "a"), rig.send(s, "playlists.get", "a"),
+		rig.send(s, "catalog.album", "a"), rig.send(s, "playlists.get", "b"),
 		rig.send(s, "browse.album", "b"), rig.send(s, "browse.cover", "a"),
 	}
 	rig.answered(s, free...)
@@ -118,11 +120,79 @@ func TestSlowCoversDoNotDelayACommandOrAPage(t *testing.T) {
 	rig := newLaneRig(t, []string{"browse.cover"},
 		MethodSpec{Name: "browse.cover", Read: true}, MethodSpec{Name: "browse.album", Read: true},
 		MethodSpec{Name: "player.pause"})
-	for range 3 * maxReads {
-		rig.send(t, "browse.cover", "a")
+	var covers []int
+	for range 2000 {
+		covers = append(covers, rig.send(t, "browse.cover", "a"))
 	}
 	rig.answered(t, rig.send(t, "player.pause", ""), rig.send(t, "browse.album", "a"))
 	close(rig.hold["browse.cover"])
+	rig.answered(t, covers...)
+}
+
+func TestCoversPastTheLimitAreRefused(t *testing.T) {
+	rig := newLaneRig(t, []string{"browse.cover"},
+		MethodSpec{Name: "browse.cover", Read: true}, MethodSpec{Name: "player.pause"})
+	for range maxCovers {
+		rig.send(t, "browse.cover", "a")
+	}
+	rig.answered(t, rig.send(t, "browse.cover", "a"), rig.send(t, "player.pause", ""))
+	close(rig.hold["browse.cover"])
+}
+
+// A list being fetched for the queue holds back the queue, not the player.
+func TestAQueueFetchHoldsUpTheQueueNotThePlayer(t *testing.T) {
+	s := testenv.NewSteps(t)
+	rig := newLaneRig(t, []string{"queue.add"},
+		MethodSpec{Name: "queue.add"}, MethodSpec{Name: "queue.clear"}, MethodSpec{Name: "player.pause"},
+		MethodSpec{Name: "player.seek"}, MethodSpec{Name: "player.next"}, MethodSpec{Name: "player.volume"})
+
+	s.Step("pause, seek, next and volume answer while the add hangs")
+	add := rig.send(s, "queue.add", "")
+	emptied := rig.send(s, "queue.clear", "")
+	rig.answered(s, rig.send(s, "player.pause", ""), rig.send(s, "player.seek", ""),
+		rig.send(s, "player.next", ""), rig.send(s, "player.volume", ""))
+
+	s.Step("the clear sent after the add runs after it")
+	close(rig.hold["queue.add"])
+	rig.answered(s, add, emptied)
+}
+
+// Sequences on one connection: each request and which of the earlier ones it
+// waits for, while none of them has finished.
+func TestQueueSequences(t *testing.T) {
+	type sent struct {
+		method string
+		waits  []int
+	}
+	for name, seq := range map[string][]sent{
+		"play next, then add to queue": {{"queue.add", nil}, {"queue.add", []int{0}}},
+		"clear after add":              {{"queue.add", nil}, {"queue.clear", []int{0}}},
+		"transport during a fetch": {{"queue.add", nil}, {"player.pause", nil}, {"player.seek", []int{1}},
+			{"player.toggle", []int{1, 2}}, {"player.next", []int{1, 2, 3}}},
+		"clear does not hold back pause": {{"queue.add", nil}, {"queue.clear", []int{0}}, {"player.pause", nil}},
+		"skip after an edit":             {{"queue.remove", nil}, {"player.next", []int{0}}},
+		"skip past an edit behind a fetch": {{"queue.add", nil}, {"queue.remove", []int{0}},
+			{"player.next", nil}, {"player.pause", []int{2}}},
+		"pause after a play behind a fetch": {{"queue.add", nil}, {"player.play", []int{0}}, {"player.pause", []int{1}}},
+		"add after play":                    {{"player.play", nil}, {"queue.add", []int{0}}},
+		"play after add":                    {{"queue.add", nil}, {"player.play", []int{0}}},
+		"save, then clear":                  {{"localPlaylists.saveQueue", nil}, {"queue.clear", []int{0}}},
+	} {
+		var o order
+		var pending []<-chan struct{}
+		for i, req := range seq {
+			wait, release := o.enter(req.method, nil, false)
+			var want []<-chan struct{}
+			for _, j := range req.waits {
+				want = append(want, pending[j])
+			}
+			assert.ElementsMatch(t, want, wait, "%s: request %d, %s", name, i, req.method)
+			// The write entered last is this request's; keeping release open
+			// leaves it pending.
+			_ = release
+			pending = append(pending, o.pending[len(o.pending)-1].done)
+		}
+	}
 }
 
 // What waits for what: a client relies on the order wherever this says true.
@@ -156,6 +226,28 @@ func TestLaneOrder(t *testing.T) {
 		{"marks.writeFiles", a, "marks.fileStatus", nil, true},
 		{"queue.clear", nil, "queue.add", nil, true},
 		{"queue.add", nil, "queue.list", nil, true},
+		{"queue.add", nil, "player.status", nil, true},
+		{"queue.add", nil, "player.pause", nil, false},
+		{"queue.add", nil, "player.seek", nil, false},
+		{"queue.add", nil, "player.volume", nil, false},
+		{"queue.add", nil, "player.next", nil, false},
+		{"queue.add", nil, "queue.jump", nil, true},
+		{"queue.add", nil, "queue.move", nil, true},
+		{"queue.add", nil, "player.shuffle", nil, true},
+		{"queue.add", nil, "player.shuffleFrom", nil, true},
+		{"queue.add", nil, "localPlaylists.play", nil, true},
+		{"player.pause", nil, "queue.add", nil, true},
+		{"queue.remove", nil, "player.previous", nil, true},
+		{"queue.move", nil, "player.sleep", nil, true},
+		{"queue.remove", nil, "player.next", nil, true},
+		{"marks.setFavorite", a, "player.shuffleFrom", p("from", "favorites"), true},
+		{"marks.setFavorite", a, "player.shuffleFrom", p("from", "tracks"), false},
+		{"marks.setFavorite", a, "player.play", p("favorites", "true"), true},
+		{"marks.setFavorite", a, "queue.add", p("favorites", "true"), true},
+		{"marks.setFavorite", a, "player.play", p("favorites", "false"), false},
+		{"marks.setFavorite", a, "playlists.get", a, true},
+		{"marks.setFavorite", a, "playlists.get", b, false},
+		{"marks.setFavorite", a, "localPlaylists.get", nil, true},
 		{"player.play", nil, "player.status", nil, true},
 		{"player.pause", nil, "player.toggle", nil, true},
 		{"queue.add", nil, "localPlaylists.saveQueue", nil, true},

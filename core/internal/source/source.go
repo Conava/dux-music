@@ -274,6 +274,16 @@ type ScanStats struct {
 	// Changed is false when the scan left the library's content as it was; nil
 	// when the source doesn't say.
 	Changed *bool `json:"changed,omitempty"`
+	// Items is what the library's lists show differently, nil when that isn't
+	// known or too much.
+	Items *Items `json:"-"`
+}
+
+// Items names items of a library by id.
+type Items struct {
+	Tracks  []string `json:"tracks"`
+	Albums  []string `json:"albums"`
+	Artists []string `json:"artists"`
 }
 
 // Playlists lists the playlists the library itself stores (server playlists).

@@ -2,6 +2,7 @@ package ipc
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -118,16 +119,26 @@ func countOf(list []string, s string) int {
 	return n
 }
 
-// The window reloads a library after a scan only when something changed; a
-// scan that doesn't say counts as changed.
-func TestScanDoneSaysWhetherAnythingChanged(t *testing.T) {
+// The window reloads a library after a scan only when something changed, and
+// only the named items when they are; a scan that doesn't say counts as changed.
+func TestScanDoneSaysWhatChanged(t *testing.T) {
 	yes, no := true, false
+	items := &source.Items{Tracks: []string{"t"}, Albums: []string{}, Artists: []string{}}
 	for _, tc := range []struct {
 		name    string
 		changed *bool
-		want    bool
-	}{{"unsaid", nil, true}, {"nothing new", &no, false}, {"something new", &yes, true}} {
-		stats := source.ScanStats{Seen: 1, Changed: tc.changed}
-		assert.Equal(t, map[string]any{"type": "scanDone", "library": "a", "stats": stats, "changed": tc.want}, scanDone("a", stats), tc.name)
+		items   *source.Items
+		want    map[string]any
+	}{
+		{"unsaid", nil, nil, map[string]any{"changed": true}},
+		{"nothing new", &no, nil, map[string]any{"changed": false}},
+		{"something new", &yes, items, map[string]any{"changed": true, "items": items}},
+	} {
+		stats := source.ScanStats{Seen: 1, Changed: tc.changed, Items: tc.items}
+		tc.want["type"], tc.want["library"], tc.want["stats"] = "scanDone", "a", stats
+		assert.Equal(t, tc.want, scanDone("a", stats), tc.name)
+		data, err := json.Marshal(stats)
+		require.NoError(t, err)
+		assert.NotContains(t, string(data), "tracks", "the ids go out once")
 	}
 }
