@@ -190,3 +190,13 @@ func TestServerInputIsChecked(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, tr.Duration)
 }
+
+// A play of a track the server has deleted is told apart from other failures.
+func TestScrobbleOfADeletedTrackIsNotFound(t *testing.T) {
+	f := newFake(t, "demo", map[string]string{
+		"ping":     strings.Replace(okEnvelope, "%s", "", 1),
+		"scrobble": `{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":70,"message":"Song not found"}}}`,
+	})
+	err := newSource(t, f, "demo").Scrobble(context.Background(), "s1", time.Unix(0, 0))
+	assert.ErrorIs(t, err, source.ErrNotFound)
+}

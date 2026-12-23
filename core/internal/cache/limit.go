@@ -61,26 +61,38 @@ func loadLimit(dir string) int64 {
 	return DefaultLimit
 }
 
+// keepEveryCopy raises the limit when cache.json can't be read: the one it held
+// is lost, and the default could evict what the user made room for.
+func (c *Cache) keepEveryCopy(ctx context.Context) error {
+	if _, err := readFile(c.cfg.ConfigDir); err == nil {
+		return nil
+	}
+	var used int64
+	if err := c.db.QueryRowContext(ctx, "SELECT coalesce(sum(size), 0) FROM entries").Scan(&used); err != nil {
+		return err
+	}
+	// Whole gigabytes, as the settings slider has them.
+	c.limit = max(c.limit, (used+1e9-1)/1e9*1e9)
+	log.Warnf("cache: the size limit is lost, using %d GB", c.limit/1e9)
+	return nil
+}
+
 // SetLimit changes the size limit and evicts down to it.
 func (c *Cache) SetLimit(ctx context.Context, bytes int64) error {
 	if bytes < minLimit {
 		return fmt.Errorf("the limit must be at least %d MB", int64(minLimit/1e6))
 	}
-	err := c.editFile(func(m map[string]any) {
-		m["limitBytes"] = bytes
-		delete(m, limitUnknownKey)
-	})
-	if err != nil {
+	if err := c.writeKey("limitBytes", bytes); err != nil {
 		return err
 	}
 	c.mu.Lock()
 	raised := bytes > c.limit
-	c.limit, c.full, c.limitUnread = bytes, false, false
+	c.limit, c.full = bytes, false
 	c.mu.Unlock()
 	if raised {
 		c.Spawn(func() { c.syncAll(c.ctx, all) })
 	}
-	err = c.evict(ctx, source.Ref{}, false)
+	err := c.evict(ctx, source.Ref{}, false)
 	c.changed()
 	return err
 }
@@ -106,10 +118,6 @@ func (c *Cache) writeKey(key string, v any) error {
 	return c.editFile(func(m map[string]any) { m[key] = v })
 }
 
-// limitUnknownKey marks a cache.json written after one that couldn't be read:
-// its limit is lost, not the default, until one is set.
-const limitUnknownKey = "limitUnknown"
-
 // editFile changes cache.json in one read-modify-write. A file that doesn't
 // parse is moved aside to cache.json.bad rather than overwritten.
 func (c *Cache) editFile(edit func(m map[string]any)) error {
@@ -124,11 +132,7 @@ func (c *Cache) editFile(edit func(m map[string]any)) error {
 		}
 		m = map[string]any{}
 		c.mu.Lock()
-		if c.limitUnread {
-			m[limitUnknownKey] = true
-		} else {
-			m["limitBytes"] = c.limit
-		}
+		m["limitBytes"] = c.limit
 		c.mu.Unlock()
 	}
 	edit(m)
@@ -182,6 +186,9 @@ func (c *Cache) keepLocal(ctx context.Context, r Rule, keep bool) error {
 	if r.Kind != KindPlaylist || r.ID == "" {
 		return errors.New("only playlists of this device can be kept without a library")
 	}
+	key := localPrefix + r.ID
+	var unlink func() error
+	c.rulesMu.Lock()
 	err := c.editFile(func(m map[string]any) {
 		list := slices.DeleteFunc(playlistIDs(m), func(x string) bool { return x == r.ID })
 		if keep {
@@ -189,20 +196,23 @@ func (c *Cache) keepLocal(ctx context.Context, r Rule, keep bool) error {
 		}
 		m["localPlaylists"] = list
 	})
+	if err == nil && !keep {
+		unlink, err = c.releaseRule(ctx, "", key)
+	}
+	c.rulesMu.Unlock()
 	if err != nil {
 		return err
 	}
 	c.mu.Lock()
 	c.full = false
 	c.mu.Unlock()
-	key := localPrefix + r.ID
 	if keep {
 		c.Spawn(func() { c.syncAll(c.ctx, func(k string) bool { return k == key }) })
 	} else {
-		if err := c.removeCover(ctx, "", key); err != nil {
+		if err := unlink(); err != nil {
 			return err
 		}
-		c.syncAll(ctx, none)
+		c.syncAll(context.WithoutCancel(ctx), none)
 	}
 	c.changed()
 	return nil

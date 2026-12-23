@@ -26,10 +26,9 @@ func TestErrorRepliesCarryOneCode(t *testing.T) {
 		"local":  func(w *ConnWriter, err error) { Reply(w, 1)(nil, err) },
 		"server": func(w *ConnWriter, err error) { replyServer(w, 1)(nil, err) },
 		"error":  func(w *ConnWriter, err error) { respondErr(w, 1, err) },
-		"player": func(w *ConnWriter, err error) { respondPlayer(w, 1, err) },
 	}
 	same := func(want codedError) map[string]codedError {
-		return map[string]codedError{"local": want, "server": want, "error": want, "player": want}
+		return map[string]codedError{"local": want, "server": want, "error": want}
 	}
 	server := codedError{Error: "the server didn't answer in time", Code: "serverUnreachable"}
 	for _, tc := range []struct {
@@ -46,8 +45,6 @@ func TestErrorRepliesCarryOneCode(t *testing.T) {
 			"local":  {Error: "it took too long"},
 			"server": server,
 			"error":  server,
-			// Keeps its code; the player itself is no server.
-			"player": {Error: "it took too long", Code: "serverUnreachable"},
 		}},
 	} {
 		for way, answer := range ways {

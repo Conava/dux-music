@@ -394,7 +394,7 @@ func TestAnIndexFromBeforeSkippedTracksKeepsTheGivenUp(t *testing.T) {
 		_, err := e.c.db.Exec(q)
 		require.NoError(t, err)
 	}
-	_, err := e.c.db.Exec(migrations[len(migrations)-1])
+	_, err := e.c.db.Exec(migrations[len(migrations)-2])
 	require.NoError(t, err)
 	codes, err := column(ctx, e.c.db, "SELECT code FROM skipped WHERE library_id = 'l' AND id = 'old'")
 	require.NoError(t, err)

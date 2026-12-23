@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -74,12 +75,18 @@ func TestAServerIsCountedOnceAWholeReadOfItsCountsIsStored(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	jf, nd := &statsServer{}, &pagedServer{}
 	var said []string
+	var saidMu sync.Mutex
 	open := func() *Store {
 		s, err := Open(ctx, path)
 		require.NoError(steps, err)
 		s.now = func() time.Time { return now }
 		s.Sources = func(context.Context) ([]source.Source, error) { return []source.Source{jf, nd, plainLib{}}, nil }
-		s.Announce(func(_ string, data any) { said = append(said, data.(map[string]any)["library"].(string)) })
+		// Each server's read announces from its own goroutine.
+		s.Announce(func(_ string, data any) {
+			saidMu.Lock()
+			defer saidMu.Unlock()
+			said = append(said, data.(map[string]any)["library"].(string))
+		})
 		return s
 	}
 	s := open()

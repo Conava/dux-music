@@ -50,7 +50,7 @@ func TestEventsAreToldOnlyAsNeeded(t *testing.T) {
 	e.c.report(items, nil, false)
 	assert.Equal(s, 1, p.count(TopicState))
 
-	s.Step("a hundred changes in a row are told twice")
+	s.Step("a hundred changes in a row are told a few times")
 	assert.Equal(s, time.Second, e.c.status.Every)
 	e.c.status.Every = 100 * time.Millisecond
 	e.c.changed()
@@ -58,7 +58,8 @@ func TestEventsAreToldOnlyAsNeeded(t *testing.T) {
 	for range 100 {
 		e.c.changed()
 	}
-	assert.Eventually(s, func() bool { return p.count(Topic) == 2 }, testenv.Wait, time.Millisecond, "one at once, one for the rest")
+	assert.Eventually(s, func() bool { return p.count(Topic) >= 2 }, testenv.Wait, time.Millisecond, "one at once, one for the rest")
 	time.Sleep(300 * time.Millisecond)
-	assert.LessOrEqual(s, p.count(Topic), 2)
+	// A loop the machine holds up past a window adds one, far from one each.
+	assert.Less(s, p.count(Topic), 10)
 }

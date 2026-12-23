@@ -118,13 +118,14 @@ func TestACacheJSONOfAnotherShapeDeletesNoCopies(t *testing.T) {
 	}
 }
 
-// The limit is in cache.json too: unread, it isn't the default one.
+// The limit is in cache.json too: unread, no copy is evicted for the default.
 func TestAnUnreadableCacheJSONEvictsNothing(t *testing.T) {
 	s := testenv.NewSteps(t)
 	e := setup(t, "", nil, nil)
 	require.NoError(s, os.WriteFile(limitPath(e.cfgDir), []byte("{"), 0o600))
-	e.restart(t, func(*Config) {})
-	e.c.limit = DefaultLimit
+	e.insert(t, "a", 2*DefaultLimit, 0)
+	e.restartAsStarted(t)
+	// insert's file doesn't exist, which the restart takes as gone.
 	e.insert(t, "a", 2*DefaultLimit, 0)
 
 	s.Step("the default limit is not held against the copies")

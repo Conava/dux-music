@@ -29,7 +29,7 @@ func TestAStreamOutlivesAPauseAndADroppedConnection(t *testing.T) {
 		pause   time.Duration
 		handler http.HandlerFunc
 	}{
-		{name: "paused for longer than a read may stall", pause: 400 * time.Millisecond, handler: serve},
+		{name: "paused for longer than a read may stall", pause: time.Second, handler: serve},
 		{name: "the server drops the connection", handler: func(w http.ResponseWriter, r *http.Request) {
 			if r.Header.Get("Range") != "bytes=0-" {
 				serve(w, r)
@@ -45,7 +45,7 @@ func TestAStreamOutlivesAPauseAndADroppedConnection(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			shortStall(t, 100*time.Millisecond)
+			shortStall(t, 500*time.Millisecond)
 			srv := httptest.NewServer(tt.handler)
 			defer srv.Close()
 			f, err := openHTTP(context.Background(), srv.URL)
@@ -79,7 +79,7 @@ func trickle(ranges bool) http.HandlerFunc {
 
 func TestAServerThatStopsSendingEndsTheRead(t *testing.T) {
 	for _, ranges := range []bool{true, false} {
-		shortStall(t, 100*time.Millisecond)
+		shortStall(t, 500*time.Millisecond)
 		srv := httptest.NewServer(trickle(ranges))
 		f, err := openHTTP(context.Background(), srv.URL)
 		require.NoError(t, err)

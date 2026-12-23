@@ -51,16 +51,11 @@ func TestRulesLostWithACorruptCacheJSONDeleteNoCopies(t *testing.T) {
 			e.sync(t)
 			assert.Subset(s, cached(t, e.c), []string{"a", "b", "d"})
 
-			s.Step("no size limit was set, so none is applied")
-			e.c.limit = 1
-			require.NoError(s, e.c.evict(ctx, source.Ref{}, false))
-			assert.Subset(s, cached(t, e.c), []string{"a", "b", "d"})
-
 			s.Step("one that is set applies to them")
 			require.NoError(s, e.c.SetLimit(ctx, minLimit))
 			e.c.limit = 80
 			require.NoError(s, e.c.evict(ctx, source.Ref{}, false))
-			assert.LessOrEqual(s, len(cached(t, e.c)), 3)
+			assert.LessOrEqual(s, len(cached(t, e.c)), 2)
 			var pinned int
 			require.NoError(s, e.c.db.QueryRow(`SELECT count(*) FROM covers WHERE rule IN ('album:A1', 'localPlaylist:mix')`).Scan(&pinned))
 			assert.Zero(s, pinned, "nothing holds them any more")
@@ -81,4 +76,41 @@ func TestRemovingARuleDeletesItsCopies(t *testing.T) {
 	require.NoError(t, e.c.RemoveRule(ctx, e.lib, album("A1")))
 
 	assert.Equal(t, []string{"c"}, cached(t, e.c))
+}
+
+// The lost limit may have been larger than the default, so the one that stands
+// in holds every copy, and the status shows the one that applies.
+func TestTheLimitAfterACorruptCacheJSONHoldsEveryCopy(t *testing.T) {
+	ctx := context.Background()
+	s := testenv.NewSteps(t)
+	e := setup(t, "", nil, nil)
+	e.insert(t, "big", 30e9+1, 1)
+	require.NoError(s, os.WriteFile(limitPath(e.cfgDir), []byte(`{"rules": [`), 0o600))
+
+	s.Step("a start that can't read the file")
+	e.restartAsStarted(t)
+	st, err := e.c.Status(ctx)
+	require.NoError(s, err)
+	assert.EqualValues(s, 31e9, st.Limit)
+
+	s.Step("it is enforced, and saved with the next edit")
+	require.NoError(s, e.c.AddRule(ctx, e.lib, album("A2")))
+	e.settle(t)
+	e.restartAsStarted(t)
+	st, err = e.c.Status(ctx)
+	require.NoError(s, err)
+	assert.EqualValues(s, 31e9, st.Limit)
+}
+
+// restartAsStarted is restart with the limit the start reads.
+func (e *env) restartAsStarted(t *testing.T) {
+	t.Helper()
+	cfg := e.c.cfg
+	require.NoError(t, e.c.Close())
+	c, err := Open(context.Background(), cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() { c.Close() })
+	e.m.SetOffline(c)
+	c.pause = 0
+	e.c = c
 }

@@ -381,7 +381,7 @@ holds "card: the queue's ⋮ ends before the close button" "$(ends_before_close 
 read -r px _ < <(rectw sidePanel)
 wclick "$((px + 80))" "$(($(midy queueMore) + 146))"
 settle 1
-read -r sx sy sw sh < <(ask namedAll "Clear selection")
+read -r sx sy sw sh < <(ask namedAll "Select all")
 holds "card, selecting: the actions end before the close button, in its row" "$([ -n "$sx" ] && [ "$((${sx%.*} + ${sw%.*}))" -le "$(num panelClose 1)" ] && [ "$((${sy%.*} + ${sh%.*} / 2))" = "$(midy panelClose)" ] && echo 1)" "$sx $sy $sw $sh | $(rectw panelClose)"
 cap card-panel-selecting
 wtype -k Escape

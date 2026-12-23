@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -50,6 +51,12 @@ type fake struct {
 	requests []request
 	// entries, when set, is how long the playlist is instead of the recorded one.
 	entries int
+	// playlist, when set, is a playlist that additions and removals change.
+	playlist []entry
+	// sameIDs gives an entry its item's id, as Jellyfin 12 does.
+	sameIDs bool
+	// adds is how many additions go through before one fails.
+	adds, nextEntry int
 }
 
 func newFake(t *testing.T) *fake {
@@ -95,6 +102,10 @@ func newFake(t *testing.T) *fake {
 			_, _ = fmt.Fprintf(w, `{"Items":[%s],"TotalRecordCount":%d}`, strings.Join(items, ","), f.entries)
 			return
 		}
+		if f.playlist != nil && r.URL.Path == "/Playlists/"+playlistID+"/Items" {
+			f.edit(w, r)
+			return
+		}
 		file := routes[r.URL.Path]
 		if r.URL.Path == "/Users/"+userID+"/Items" && r.URL.Query().Get("ParentId") == albumID {
 			file = "album_tracks.json"
@@ -109,6 +120,54 @@ func newFake(t *testing.T) *fake {
 	}))
 	t.Cleanup(f.Close)
 	return f
+}
+
+func (f *fake) edit(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch r.Method {
+	case http.MethodGet:
+		items := []map[string]string{}
+		for _, e := range f.playlist {
+			items = append(items, map[string]string{"Id": e.item, "PlaylistItemId": e.id, "Type": "Audio"})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"Items": items, "TotalRecordCount": len(items)})
+	case http.MethodPost:
+		if f.adds == 0 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		f.adds--
+		for _, item := range strings.Split(r.URL.Query().Get("Ids"), ",") {
+			f.add(item)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	case http.MethodDelete:
+		gone := strings.Split(r.URL.Query().Get("EntryIds"), ",")
+		f.playlist = slices.DeleteFunc(f.playlist, func(e entry) bool { return slices.Contains(gone, e.id) })
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+type entry struct{ id, item string }
+
+func (f *fake) add(item string) {
+	e := entry{item, item}
+	if !f.sameIDs {
+		f.nextEntry++
+		e.id = fmt.Sprintf("entry%d", f.nextEntry)
+	}
+	f.playlist = append(f.playlist, e)
+}
+
+func (f *fake) items() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := []string{}
+	for _, e := range f.playlist {
+		out = append(out, e.item)
+	}
+	return out
 }
 
 func (f *fake) last(path string) request {
@@ -290,6 +349,68 @@ func TestLargePlaylistEditsGoInSeveralRequests(t *testing.T) {
 	}
 	assert.Equal(t, ids, sent[http.MethodDelete])
 	assert.Equal(t, ids, sent[http.MethodPost], "added in order")
+}
+
+// Taking a failed addition back never removes what was there before, also
+// when the addition names one of those tracks again. Where an entry has its
+// item's id, that second copy can't be told apart and stays.
+func TestAHalfAddedSelectionIsTakenBack(t *testing.T) {
+	ids := make([]string, 250)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("%032d", i)
+	}
+	for name, sameIDs := range map[string]bool{"own entry ids": false, "item ids": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.playlist, f.sameIDs, f.adds = []entry{}, sameIDs, 2
+			f.add(ids[7])
+			f.add("old")
+			s := newSource(t, f, memSecrets{"jf/password": ""})
+
+			require.Error(t, s.UpdatePlaylist(context.Background(), playlistID, source.PlaylistEdit{Add: ids}))
+			want := []string{ids[7], "old"}
+			if sameIDs {
+				want = append(want, ids[7])
+			}
+			assert.Equal(t, want, f.items())
+		})
+	}
+}
+
+// A play of a deleted track is told apart from a 404 that says nothing about
+// the track.
+func TestScrobbleOfADeletedTrackIsNotFound(t *testing.T) {
+	for name, c := range map[string]struct {
+		items   string
+		deleted bool
+	}{
+		"deleted":           {`{"Items":[],"TotalRecordCount":0}`, true},
+		"still there":       {`{"Items":[{"Id":"a1","Type":"Audio"}],"TotalRecordCount":1}`, false},
+		"server restarting": {"", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			s := newSource(t, f, memSecrets{"jf/password": ""})
+			_, err := s.Album(context.Background(), albumID) // signs in
+			require.NoError(t, err)
+			inner := f.Config.Handler
+			f.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == "/Users/"+userID+"/PlayedItems/a1":
+					w.WriteHeader(http.StatusNotFound)
+				case r.URL.Path == "/Users/"+userID+"/Items" && c.items != "":
+					_, _ = w.Write([]byte(c.items))
+				case r.URL.Path == "/Users/"+userID+"/Items":
+					w.WriteHeader(http.StatusNotFound)
+				default:
+					inner.ServeHTTP(w, r)
+				}
+			})
+			err = s.Scrobble(context.Background(), "a1", time.Unix(0, 0))
+			require.Error(t, err)
+			assert.Equal(t, c.deleted, errors.Is(err, source.ErrNotFound), "%v", err)
+		})
+	}
 }
 
 // An empty new playlist sends Ids as [], not null.

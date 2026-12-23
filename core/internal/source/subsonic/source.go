@@ -365,7 +365,11 @@ func (s *Source) NowPlaying(ctx context.Context, id string) error {
 }
 
 func (s *Source) Scrobble(ctx context.Context, id string, playedAt time.Time) error {
-	return s.client.Scrobble(ctx, id, playedAt, true)
+	err := s.client.Scrobble(ctx, id, playedAt, true)
+	if apiCode(err) == 70 { // 70: not found
+		return fmt.Errorf("%w: %w", source.ErrNotFound, err)
+	}
+	return err
 }
 
 func (s *Source) DeletePlaylist(ctx context.Context, id string) error {

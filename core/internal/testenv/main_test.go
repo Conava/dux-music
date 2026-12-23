@@ -180,6 +180,9 @@ func TestSweep(t *testing.T) {
 		{name: "another user's", uid: 1, make: mkdir(fmt.Sprintf("dmt-%d-aaaa", dead))},
 		{name: "another name", make: mkdir(fmt.Sprintf("dmx-%d-aaaa", dead))},
 		{name: "no pid in the name", make: mkdir("dmt-notes-aaaa")},
+		{name: "a folder of notes", make: mkdir(fmt.Sprintf("dmt-%d-notes", dead))},
+		{name: "a folder named for a number", make: mkdir(fmt.Sprintf("dmt-%d", dead))},
+		{name: "a longer name", make: mkdir(fmt.Sprintf("dmt-%d-aaaa-old", dead))},
 		{name: "a file", make: func(t *testing.T, base string) string {
 			path := filepath.Join(base, fmt.Sprintf("dmt-%d-aaaa", dead))
 			require.NoError(t, os.WriteFile(path, nil, 0o600))

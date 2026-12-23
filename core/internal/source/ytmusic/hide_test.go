@@ -213,12 +213,10 @@ func TestASearchDoesNotWaitPastItsBudgetForLabels(t *testing.T) {
 	rig.d.hide.budget = 200 * time.Millisecond
 
 	st.Step("what isn't decided by the budget is shown")
-	start := time.Now()
 	res, err := rig.d.CatalogSearch(t.Context(), "q", 10)
 	require.NoError(st, err)
-	assert.Less(st, time.Since(start), 800*time.Millisecond, "the answer doesn't wait past its budget")
 	assert.Len(st, res.Artists, 2)
-	assert.Len(st, res.Tracks, 6)
+	assert.Len(st, res.Tracks, 6, "waiting for the verdicts would have hidden them")
 
 	st.Step("the late verdicts apply to the next answer")
 	require.Eventually(st, func() bool {

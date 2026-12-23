@@ -18,7 +18,10 @@ import (
 )
 
 // Set once: watchers of earlier tests may still be reading them.
-func init() { debounce, maxDelay, pollEvery = 50*time.Millisecond, time.Second, 30*time.Millisecond }
+func init() {
+	debounce, maxDelay, pollEvery = 50*time.Millisecond, time.Second, 30*time.Millisecond
+	stall = 500 * time.Millisecond
+}
 
 // state is title → unavailable reason for every indexed track. It asserts
 // rather than requires, so it can run inside Eventually.

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -152,6 +153,9 @@ func inUse(dir string) bool {
 	return errors.Is(syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB), syscall.EWOULDBLOCK)
 }
 
+// dirName matches the names claim makes and no others: the sweep deletes them.
+var dirName = regexp.MustCompile(`^` + dirPrefix + `(\d+)-[a-z2-7]{4}$`)
+
 // sweep removes the folders in base of uid's runs that are gone: no process has
 // the pid in the name and nothing holds the lock.
 func sweep(base string, uid int) {
@@ -160,12 +164,11 @@ func sweep(base string, uid int) {
 		return
 	}
 	for _, e := range entries {
-		rest, ok := strings.CutPrefix(e.Name(), dirPrefix)
-		if !ok || !e.IsDir() {
+		m := dirName.FindStringSubmatch(e.Name())
+		if m == nil || !e.IsDir() {
 			continue
 		}
-		pidText, _, _ := strings.Cut(rest, "-")
-		pid, err := strconv.Atoi(pidText)
+		pid, err := strconv.Atoi(m[1])
 		if err != nil || pid <= 0 || !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
 			continue
 		}

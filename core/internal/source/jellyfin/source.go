@@ -570,8 +570,11 @@ func (s *Source) CreatePlaylist(ctx context.Context, name string, trackIDs []str
 // accept: these edits take their ids in the address only.
 const idsPerRequest = 100
 
+const undoTimeout = 30 * time.Second
+
 // UpdatePlaylist removes by entry id (Jellyfin's playlist item id), so the
-// positions are looked up first, before anything is added.
+// positions are looked up first, before anything is added. An addition that
+// fails partway is taken back, so that trying again adds nothing twice.
 func (s *Source) UpdatePlaylist(ctx context.Context, id string, edit source.PlaylistEdit) error {
 	path := "/Playlists/" + url.PathEscape(id)
 	if len(edit.RemoveIndexes) > 0 {
@@ -586,21 +589,77 @@ func (s *Source) UpdatePlaylist(ctx context.Context, id string, edit source.Play
 			}
 			entryIDs = append(entryIDs, entryID(list[i]))
 		}
-		for ids := range slices.Chunk(entryIDs, idsPerRequest) {
-			if err := s.client.call(ctx, http.MethodDelete, path+"/Items", url.Values{"EntryIds": {strings.Join(ids, ",")}}, nil, nil); err != nil {
-				return err
-			}
-		}
-	}
-	for ids := range slices.Chunk(edit.Add, idsPerRequest) {
-		q := url.Values{"Ids": {strings.Join(ids, ",")}, "UserId": {userParam}}
-		if err := s.client.call(ctx, http.MethodPost, path+"/Items", q, nil, nil); err != nil {
+		if err := s.removeEntries(ctx, id, entryIDs); err != nil {
 			return err
 		}
+	}
+	if err := s.add(ctx, id, edit.Add); err != nil {
+		return err
 	}
 	if edit.Name != nil {
 		// Jellyfin 10.9+; Emby renames through the item editor instead.
 		if err := s.client.call(ctx, http.MethodPost, path, nil, map[string]string{"Name": *edit.Name}, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Source) add(ctx context.Context, id string, trackIDs []string) error {
+	// The entries there before, which taking a part back must leave alone.
+	var before map[string]bool
+	if len(trackIDs) > idsPerRequest {
+		list, err := s.entries(ctx, id)
+		if err != nil {
+			return err
+		}
+		before = make(map[string]bool, len(list))
+		for _, it := range list {
+			before[entryID(it)] = true
+		}
+	}
+	sent := 0
+	for ids := range slices.Chunk(trackIDs, idsPerRequest) {
+		sent += len(ids)
+		q := url.Values{"Ids": {strings.Join(ids, ",")}, "UserId": {userParam}}
+		if err := s.client.call(ctx, http.MethodPost, "/Playlists/"+url.PathEscape(id)+"/Items", q, nil, nil); err != nil {
+			if before != nil {
+				s.takeBack(ctx, id, before, trackIDs[:sent])
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+// takeBack removes the entries for trackIDs that weren't in the playlist
+// before. It runs even when ctx ended, which may be why the addition failed.
+func (s *Source) takeBack(ctx context.Context, id string, before map[string]bool, trackIDs []string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), undoTimeout)
+	defer cancel()
+	list, err := s.entries(ctx, id)
+	if err != nil {
+		log.Warnf("jellyfin: take back a partial addition: %v", err)
+		return
+	}
+	added := make(map[string]bool, len(trackIDs))
+	for _, t := range trackIDs {
+		added[t] = true
+	}
+	var entryIDs []string
+	for _, it := range list {
+		if added[it.ID] && !before[entryID(it)] {
+			entryIDs = append(entryIDs, entryID(it))
+		}
+	}
+	if err := s.removeEntries(ctx, id, entryIDs); err != nil {
+		log.Warnf("jellyfin: take back a partial addition: %v", err)
+	}
+}
+
+func (s *Source) removeEntries(ctx context.Context, id string, entryIDs []string) error {
+	for ids := range slices.Chunk(entryIDs, idsPerRequest) {
+		if err := s.client.call(ctx, http.MethodDelete, "/Playlists/"+url.PathEscape(id)+"/Items", url.Values{"EntryIds": {strings.Join(ids, ",")}}, nil, nil); err != nil {
 			return err
 		}
 	}
@@ -701,7 +760,20 @@ func (s *Source) Scrobble(ctx context.Context, id string, playedAt time.Time) er
 		log.Warnf("jellyfin: end play session: %v", err)
 	}
 	q := url.Values{"DatePlayed": {playedAt.UTC().Format(time.RFC3339)}}
-	return s.client.call(ctx, http.MethodPost, "/Users/{user}/PlayedItems/"+url.PathEscape(id), q, nil, nil)
+	err := s.client.call(ctx, http.MethodPost, "/Users/{user}/PlayedItems/"+url.PathEscape(id), q, nil, nil)
+	var he *httpError
+	if errors.As(err, &he) && he.code == http.StatusNotFound && s.gone(ctx, id) {
+		return fmt.Errorf("%w: %w", source.ErrNotFound, err)
+	}
+	return err
+}
+
+// gone asks the item list whether an item was deleted: a 404 alone may come
+// from a proxy while the server restarts.
+func (s *Source) gone(ctx context.Context, id string) bool {
+	var r itemsReply
+	err := s.client.get(ctx, "/Users/{user}/Items", url.Values{"Ids": {id}, "Limit": {"1"}}, &r)
+	return err == nil && r.Items != nil && len(r.Items) == 0
 }
 
 var trackSorts = map[string]string{

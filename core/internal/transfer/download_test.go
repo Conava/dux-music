@@ -5,11 +5,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 func TestOpenSaysWhatKindOfFailureItWas(t *testing.T) {
@@ -32,7 +35,12 @@ func TestOpenSaysWhatKindOfFailureItWas(t *testing.T) {
 	}))
 	defer srv.Close()
 	read := func(url string) (string, error) {
-		body, err := Open(context.Background(), srv.Client(), url, 200*time.Millisecond)
+		// Only the stalled download may run into its limit, also on a slow machine.
+		stall := testenv.Wait
+		if strings.HasSuffix(url, "/stall") {
+			stall = 200 * time.Millisecond
+		}
+		body, err := Open(context.Background(), srv.Client(), url, stall)
 		if err != nil {
 			return "", err
 		}
