@@ -15,6 +15,6 @@ QtObject {
         if (on === _held)
             return;
         _held = on;
-        SettingsService.watchCache(on);
+        CacheService.watchCache(on);
     }
 }

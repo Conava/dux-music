@@ -38,14 +38,14 @@ Item {
     // save rules removed with an Undo toast pending, by id
     property var hiddenSaveRules: ({})
     readonly property var saveRules: SaveService.rules.filter(r => !hiddenSaveRules[r.id])
-    readonly property var keepRules: subPage === "" ? SettingsService.cacheRules() : []
+    readonly property var keepRules: subPage === "" ? CacheService.cacheRules() : []
 
     CacheWatch {
         active: root.visible && root.enabled && !root.quiet && (root.Window.window?.visible ?? false)
     }
 
     function supports(libraryId, kind) {
-        const cap = SettingsService.ruleCapability(kind);
+        const cap = CacheService.ruleCapability(kind);
         const online = ["album", "artist", "playlist"].indexOf(kind) >= 0 && CatalogService.hasCapability(libraryId, "onlineCatalog");
         return cap === "" || online || CatalogService.hasCapability(libraryId, cap);
     }
@@ -135,9 +135,9 @@ Item {
     function removeRule(rule) {
         const label = ruleLabel(rule);
         const library = rule.library ?? "";
-        SettingsService.hideRule(library, rule.key, true);
-        Router.offerUndo(I18n.tr("Removed %1", "toast after removing an offline rule, %1 is the rule").arg(label), () => SettingsService.hideRule(library, rule.key, false), done => SettingsService.removeCacheRule(library, rule.kind, rule.id, () => {
-                SettingsService.hideRule(library, rule.key, false);
+        CacheService.hideRule(library, rule.key, true);
+        Router.offerUndo(I18n.tr("Removed %1", "toast after removing an offline rule, %1 is the rule").arg(label), () => CacheService.hideRule(library, rule.key, false), done => CacheService.removeCacheRule(library, rule.kind, rule.id, () => {
+                CacheService.hideRule(library, rule.key, false);
                 done?.();
             }));
     }
@@ -204,7 +204,7 @@ Item {
             SettingsRow {
                 title: I18n.tr("Space used", "offline storage usage row")
                 keywords: "keep on this device offline download storage disk"
-                subtitle: I18n.tr("%1 of %2", "storage usage: used of limit").arg(Phrases.size(SettingsService.cache.used ?? 0)).arg(Phrases.size(SettingsService.cache.limit ?? 0))
+                subtitle: I18n.tr("%1 of %2", "storage usage: used of limit").arg(Phrases.size(CacheService.cache.used ?? 0)).arg(Phrases.size(CacheService.cache.limit ?? 0))
                 iconName: "hard_drive"
 
                 body: Rectangle {
@@ -216,29 +216,29 @@ Item {
                     Accessible.name: I18n.tr("Space used", "offline storage usage row")
 
                     Rectangle {
-                        width: parent.width * Math.min(1, (SettingsService.cache.used ?? 0) / Math.max(1, SettingsService.cache.limit ?? 0))
+                        width: parent.width * Math.min(1, (CacheService.cache.used ?? 0) / Math.max(1, CacheService.cache.limit ?? 0))
                         height: parent.height
                         radius: parent.radius
-                        color: SettingsService.cache.full || SettingsService.cache.pinnedOverLimit ? Theme.error : Theme.primary
+                        color: CacheService.cache.full || CacheService.cache.pinnedOverLimit ? Theme.error : Theme.primary
                     }
                 }
             }
 
             SettingsRow {
-                visible: SettingsService.cache.pinnedOverLimit === true || SettingsService.cache.full === true
+                visible: CacheService.cache.pinnedOverLimit === true || CacheService.cache.full === true
                 searchable: false
-                title: SettingsService.cache.pinnedOverLimit ? I18n.tr("Cached tracks exceed the size limit", "offline warning title") : I18n.tr("Cache is full", "offline warning title")
-                subtitle: SettingsService.cache.pinnedOverLimit ? I18n.tr("Cached tracks use %1, over the %2 limit. Caching is paused.", "offline warning: pinned songs exceed the size limit").arg(Phrases.size(SettingsService.cache.pinned ?? 0)).arg(Phrases.size(SettingsService.cache.limit ?? 0)) : I18n.tr("Caching is paused. Raise the size limit or remove a rule.", "offline warning: the cache is full")
+                title: CacheService.cache.pinnedOverLimit ? I18n.tr("Cached tracks exceed the size limit", "offline warning title") : I18n.tr("Cache is full", "offline warning title")
+                subtitle: CacheService.cache.pinnedOverLimit ? I18n.tr("Cached tracks use %1, over the %2 limit. Caching is paused.", "offline warning: pinned songs exceed the size limit").arg(Phrases.size(CacheService.cache.pinned ?? 0)).arg(Phrases.size(CacheService.cache.limit ?? 0)) : I18n.tr("Caching is paused. Raise the size limit or remove a rule.", "offline warning: the cache is full")
                 subtitleColor: Theme.error
                 iconName: "warning"
                 iconColor: Theme.error
             }
 
             SettingsRow {
-                visible: (SettingsService.cache.waiting ?? "") !== ""
+                visible: (CacheService.cache.waiting ?? "") !== ""
                 searchable: false
                 title: I18n.tr("Caching paused", "state of caching tracks")
-                subtitle: Phrases.waiting(SettingsService.cache.waiting ?? "")
+                subtitle: Phrases.waiting(CacheService.cache.waiting ?? "")
                 iconName: "schedule"
             }
 
@@ -256,8 +256,8 @@ Item {
                 minimum: 0
                 maximum: stops.length - 1
                 unit: I18n.tr(" GB", "unit suffix for gigabytes with a space")
-                value: Math.round((SettingsService.cache.limit ?? 0) / root.gigabyte)
-                onSliderDragFinished: finalValue => SettingsService.setCacheLimit(finalValue * root.gigabyte / 1e6)
+                value: Math.round((CacheService.cache.limit ?? 0) / root.gigabyte)
+                onSliderDragFinished: finalValue => CacheService.setCacheLimit(finalValue * root.gigabyte / 1e6)
             }
 
             SettingsToggleRow {
@@ -270,7 +270,7 @@ Item {
             SettingsRow {
                 title: I18n.tr("Remove all cached tracks", "offline action")
                 keywords: "kept offline delete clear download"
-                subtitle: (SettingsService.cache.count ?? 0) > 0 ? I18n.tr("Rules and downloaded files stay.", "offline clear action description") : I18n.tr("No cached tracks", "why clearing the cache is disabled")
+                subtitle: (CacheService.cache.count ?? 0) > 0 ? I18n.tr("Rules and downloaded files stay.", "offline clear action description") : I18n.tr("No cached tracks", "why clearing the cache is disabled")
                 iconName: "delete_sweep"
 
                 DButton {
@@ -278,8 +278,8 @@ Item {
                     text: I18n.tr("Remove", "button that removes an item")
                     backgroundColor: Theme.secondaryContainer
                     textColor: Theme.onSecondaryContainer
-                    enabled: (SettingsService.cache.count ?? 0) > 0
-                    onClicked: SettingsService.clearCache("")
+                    enabled: (CacheService.cache.count ?? 0) > 0
+                    onClicked: CacheService.clearCache("")
                 }
             }
         }
@@ -328,7 +328,7 @@ Item {
                     SettingsRow {
                         id: keptRow
                         required property var modelData
-                        readonly property var usage: SettingsService.cacheLibrary(modelData.id)
+                        readonly property var usage: CacheService.cacheLibrary(modelData.id)
                         title: root.servers.length > 1 ? Phrases.join(I18n.tr("Cached tracks", "library offline overview section"), modelData.name) : I18n.tr("Cached tracks", "library offline overview section")
                         searchable: false
                         subtitle: modelData.enabled ? Phrases.join(Phrases.tracks(usage.count ?? 0), Phrases.size(usage.used ?? 0)) : I18n.tr("Turned off in settings", "library card status")
@@ -340,14 +340,14 @@ Item {
                 }
 
                 Repeater {
-                    model: root.subPage === "" ? root.servers.filter(l => (SettingsService.cacheLibrary(l.id).excluded ?? 0) > 0) : []
+                    model: root.subPage === "" ? root.servers.filter(l => (CacheService.cacheLibrary(l.id).excluded ?? 0) > 0) : []
 
                     SettingsRow {
                         id: excludedRow
                         required property var modelData
                         title: root.servers.length > 1 ? Phrases.join(I18n.tr("Excluded tracks", "tracks no rule may cache"), modelData.name) : I18n.tr("Excluded tracks", "tracks no rule may cache")
                         searchable: false
-                        subtitle: Phrases.tracks(SettingsService.cacheLibrary(modelData.id).excluded ?? 0)
+                        subtitle: Phrases.tracks(CacheService.cacheLibrary(modelData.id).excluded ?? 0)
                         iconName: "block"
                         showChevron: true
                         clickable: true

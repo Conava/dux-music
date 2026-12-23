@@ -21,7 +21,7 @@ Singleton {
     readonly property var saveMaps: model.save
     // a list in columns keeps room for a mark from the moment anything is kept (or a mark was seen), so its columns don't
     // shift as the first one shows up while scrolling
-    readonly property bool marksExpected: _seenMarks || (SettingsService.cache.count ?? 0) > 0 || SettingsService.cacheRules().length > 0
+    readonly property bool marksExpected: _seenMarks || (CacheService.cache.count ?? 0) > 0 || CacheService.cacheRules().length > 0
     property bool _seenMarks: false
 
     onModelChanged: {
