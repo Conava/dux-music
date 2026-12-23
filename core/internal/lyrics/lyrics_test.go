@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Conava/dux-music/core/internal/lifecycle"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
@@ -321,8 +322,8 @@ func (p *published) all() []string {
 
 func quietService(t *testing.T, dir string, publish func(string, any), on *bool) *Service {
 	t.Helper()
-	ctx, stop := context.WithCancel(context.Background())
-	s := &Service{baseCtx: ctx, stop: stop, providers: openProviders(filepath.Join(dir, providersFile)), cfg: Config{
+	work := lifecycle.New()
+	s := &Service{baseCtx: work.Context(), work: work, providers: openProviders(filepath.Join(dir, providersFile)), cfg: Config{
 		CacheDir: t.TempDir(), DataDir: dir, Libraries: libs{"srv": serverLib{}}, Publish: publish,
 		HasSubscriber: func(string) bool { return true },
 		Enabled:       func() bool { return on == nil || *on }}}

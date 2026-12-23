@@ -24,6 +24,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/holdoff"
 	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/lifecycle"
 	"github.com/Conava/dux-music/core/internal/loudness"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
@@ -251,11 +252,9 @@ type Cache struct {
 	// includes coalesces the syncs Include starts per library.
 	includes Burst
 
-	// ctx ends at Close; work holds the goroutines Close waits for.
-	ctx    context.Context
-	stop   context.CancelFunc
-	workMu sync.Mutex // keeps Spawn from racing Close's wait
-	work   sync.WaitGroup
+	// ctx is the context of work, which holds the goroutines Close waits for.
+	ctx  context.Context
+	work *lifecycle.Group
 }
 
 func Open(ctx context.Context, cfg Config) (*Cache, error) {
@@ -275,29 +274,30 @@ func Open(ctx context.Context, cfg Config) (*Cache, error) {
 		// Nothing plays until a status says so: a queue change before the first
 		// status fetches nothing.
 		pre: prefetch{buf: map[source.Ref]*buffered{}, copying: map[source.Ref]bool{}, leaving: map[source.Ref]chan struct{}{}, wake: make(chan struct{}, 1), status: player.Status{State: player.StateStopped}}}
-	c.ctx, c.stop = context.WithCancel(context.Background())
+	c.work = lifecycle.New()
+	c.ctx = c.work.Context()
 	c.notify.Every, c.notify.Report = transfer.Every, c.report
 	c.status.Every, c.status.Report = statusEvery, c.tellChanged
 	c.includes.Run = func(ctx context.Context, lib string) { c.Sync(ctx, lib, all) }
 	c.includes.Spawn = c.Spawn
 	c.loadRules()
 	if err := c.keepEveryCopy(ctx); err != nil {
-		c.stop()
+		c.work.Cancel()
 		db.Close()
 		return nil, fmt.Errorf("size the cache: %w", err)
 	}
 	if err := c.loadExcluded(ctx); err != nil {
-		c.stop()
+		c.work.Cancel()
 		db.Close()
 		return nil, fmt.Errorf("read the excluded tracks: %w", err)
 	}
 	if err := c.loadGivenUp(ctx); err != nil {
-		c.stop()
+		c.work.Cancel()
 		db.Close()
 		return nil, fmt.Errorf("read the tracks given up: %w", err)
 	}
 	if err := c.migrate(ctx); err != nil {
-		c.stop()
+		c.work.Cancel()
 		db.Close()
 		return nil, fmt.Errorf("move the offline settings to rules: %w", err)
 	}
@@ -307,15 +307,7 @@ func Open(ctx context.Context, cfg Config) (*Cache, error) {
 
 // Spawn runs f in the background for Close to wait on, and reports false
 // without running it once the cache has closed.
-func (c *Cache) Spawn(f func()) bool {
-	c.workMu.Lock()
-	defer c.workMu.Unlock()
-	if c.ctx.Err() != nil {
-		return false
-	}
-	c.work.Go(f)
-	return true
-}
+func (c *Cache) Spawn(f func()) bool { return c.work.Go(f) }
 
 // closeWait bounds Close: a file write or an ffmpeg measurement doesn't stop
 // the moment it is cancelled.
@@ -324,17 +316,7 @@ const closeWait = 3 * time.Second
 // Close stops the downloads, the prefetch and the measuring, waits up to
 // closeWait for them and closes the index.
 func (c *Cache) Close() error {
-	c.workMu.Lock()
-	c.stop()
-	c.workMu.Unlock()
-	done := make(chan struct{})
-	go func() {
-		c.work.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(closeWait):
+	if !c.work.Close(closeWait) {
 		log.Infof("cache: stopped waiting for background work after %s", closeWait)
 	}
 	c.notify.Close()

@@ -193,7 +193,7 @@ func (m *Manager) Failed(ref source.Ref, recheck func()) {
 	if pending {
 		return
 	}
-	m.spawn(func() {
+	m.work.Go(func() {
 		m.retry(m.ctx, ref.Library)
 		m.mu.Lock()
 		delete(m.suspect, ref.Library)
@@ -361,5 +361,5 @@ func (m *Manager) check(ctx context.Context, lib source.Library) {
 		return
 	}
 	m.servers[lib.ID] = srv
-	m.spawn(func() { m.catalogCheck(lib.ID, src, back) })
+	m.work.Go(func() { m.catalogCheck(lib.ID, src, back) })
 }

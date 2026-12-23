@@ -168,7 +168,7 @@ func (m *Manager) Probe(ctx context.Context, ref source.Ref, done func(gain floa
 			return
 		}
 	}
-	m.spawn(func() {
+	m.work.Go(func() {
 		gain, err := (*off).Probe(ctx, ref)
 		if err != nil {
 			log.Debugf("loudness probe: %v", err)

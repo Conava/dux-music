@@ -110,7 +110,7 @@ func (m *Manager) watchCaps() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.capsTimer == nil {
-		m.capsTimer = time.AfterFunc(capsDelay, func() { m.spawn(func() { m.PublishChanges(m.ctx) }) })
+		m.capsTimer = time.AfterFunc(capsDelay, func() { m.work.Go(func() { m.PublishChanges(m.ctx) }) })
 		return
 	}
 	m.capsTimer.Reset(capsDelay)

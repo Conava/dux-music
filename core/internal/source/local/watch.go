@@ -138,7 +138,7 @@ func (s *Source) watch(present []string, answers <-chan rootState) {
 			}
 		case <-poll:
 			// Off the loop, so a slow share doesn't hold up the watched folders.
-			s.spawn(func() {
+			s.work.Go(func() {
 				ctx, cancel := context.WithTimeout(s.ctx, pollTimeout)
 				defer cancel()
 				polled <- s.pollChanges(ctx)
@@ -520,7 +520,7 @@ func (s *Source) mountChanges() <-chan struct{} {
 		return out
 	}
 	context.AfterFunc(ctx, func() { unix.Close(stop[1]) })
-	started := s.spawn(func() {
+	started := s.work.Go(func() {
 		defer f.Close()
 		defer unix.Close(stop[0])
 		fds := []unix.PollFd{{Fd: int32(f.Fd()), Events: unix.POLLPRI}, {Fd: int32(stop[0]), Events: unix.POLLIN}}

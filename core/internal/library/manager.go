@@ -14,6 +14,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/holdoff"
+	"github.com/Conava/dux-music/core/internal/lifecycle"
 	"github.com/Conava/dux-music/core/internal/loudness"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
@@ -157,12 +158,10 @@ type Manager struct {
 	maxCatalog          int
 	gateEvery           time.Duration
 
-	// ctx ends at Close; work holds the goroutines Close waits for.
-	ctx    context.Context
-	stop   context.CancelFunc
-	workMu sync.Mutex // keeps spawn from racing Close's wait
-	addMu  sync.Mutex // makes a single-library kind's check and add one step
-	work   sync.WaitGroup
+	// ctx is the context of work, which holds the goroutines Close waits for.
+	ctx   context.Context
+	work  *lifecycle.Group
+	addMu sync.Mutex // makes a single-library kind's check and add one step
 }
 
 func NewManager(store *Store, registry source.Registry, env source.Env, builtin ...source.Source) *Manager {
@@ -204,7 +203,8 @@ func NewManager(store *Store, registry source.Registry, env source.Env, builtin 
 		lists: make(map[string][sha256.Size]byte),
 	}
 	m.catalogUp = make(chan struct{})
-	m.ctx, m.stop = context.WithCancel(context.Background())
+	m.work = lifecycle.New()
+	m.ctx = m.work.Context()
 	if m.env.Metered == nil {
 		m.env.Metered = m.meteredKnown
 	}
@@ -214,18 +214,6 @@ func NewManager(store *Store, registry source.Registry, env source.Env, builtin 
 	return m
 }
 
-// spawn runs f in the background for Close to wait on, and reports false
-// without running it once the manager has closed.
-func (m *Manager) spawn(f func()) bool {
-	m.workMu.Lock()
-	defer m.workMu.Unlock()
-	if m.ctx.Err() != nil {
-		return false
-	}
-	m.work.Go(f)
-	return true
-}
-
 // closeWait bounds Close: a library build can wait on the keyring, which
 // doesn't stop when cancelled.
 const closeWait = 3 * time.Second
@@ -233,17 +221,7 @@ const closeWait = 3 * time.Second
 // Close cancels the manager's background work and waits up to closeWait for
 // it, then closes the sources, so none of it outlives the store.
 func (m *Manager) Close() {
-	m.workMu.Lock()
-	m.stop()
-	m.workMu.Unlock()
-	done := make(chan struct{})
-	go func() {
-		m.work.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(closeWait):
+	if !m.work.Close(closeWait) {
 		log.Infof("libraries: stopped waiting for background work after %s", closeWait)
 	}
 	m.mu.Lock()
@@ -282,7 +260,7 @@ func (m *Manager) Load(ctx context.Context) error {
 		}
 		done := make(chan struct{})
 		m.starting[lib.ID] = done
-		started := m.spawn(func() {
+		started := m.work.Go(func() {
 			m.build(lib)
 			m.mu.Lock()
 			delete(m.starting, lib.ID)
@@ -456,7 +434,7 @@ func (m *Manager) Get(id string) (source.Source, error) {
 	case due && failed:
 		m.retry(m.ctx, id)
 	case due:
-		m.spawn(func() { m.retry(m.ctx, id) })
+		m.work.Go(func() { m.retry(m.ctx, id) })
 	}
 	if ok {
 		return src, nil
