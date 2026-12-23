@@ -789,7 +789,7 @@ Singleton {
             undo[k] = old?.[k];
         }
         if (old)
-            _patchLibrary(id, shown);
+            patchLibrary(id, shown);
         DaemonBridge.call("libraries.update", params, r => {
             if (done)
                 done(r);
@@ -797,7 +797,7 @@ Singleton {
                 // a refusal names the folder or the library that already holds it
                 DaemonBridge.notice(Phrases.reason(r.code, "", r.detail) || I18n.tr("Couldn't save the library", "toast when editing a library's name, folders or server fails"));
                 if (old)
-                    root._patchLibrary(id, undo);
+                    root.patchLibrary(id, undo);
                 return;
             }
             // a rename or a new url doesn't change what the daemon's libraries event compares
@@ -815,7 +815,7 @@ Singleton {
             // a second toggle while the first is out keeps the state from before the first
             if (!_unsettled[id])
                 _unsettled[id] = old;
-            _patchLibrary(id, {
+            patchLibrary(id, {
                 "enabled": enabled
             });
         }
@@ -826,7 +826,7 @@ Singleton {
             if (!root._unsettled[id])
                 return;
             delete root._unsettled[id];
-            root._patchLibrary(id, {
+            root.patchLibrary(id, {
                 "enabled": old.enabled
             });
         });
@@ -1215,7 +1215,7 @@ Singleton {
     function _setScanning(id, on, patch) {
         const wasScanning = library(id)?.scanning ?? false;
         if (wasScanning !== on || patch)
-            _patchLibrary(id, Object.assign({
+            patchLibrary(id, Object.assign({
                 "scanning": on
             }, patch));
         // a finished scan moved the track counts
@@ -1384,7 +1384,7 @@ Singleton {
             // a sync the daemon started by itself tries again later
             if (e.background)
                 return;
-            _patchLibrary(e.library, {
+            patchLibrary(e.library, {
                 "error": e.error ?? "",
                 "errorCode": e.code ?? ""
             });
@@ -1763,7 +1763,8 @@ Singleton {
     // not confirmed
     property var _unsettled: ({})
 
-    function _patchLibrary(id, patch) {
+    // shows a change of one library at once; the caller sends it, and undoes it here when the daemon refuses
+    function patchLibrary(id, patch) {
         libraries = libraries.map(l => l.id === id ? Object.assign({}, l, patch) : l);
     }
 

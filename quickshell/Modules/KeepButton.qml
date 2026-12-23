@@ -16,7 +16,7 @@ Item {
     // "playlist" | "album" | "artist"
     property string kind: "playlist"
     property var item: null
-    readonly property var rules: SettingsService.keepState(kind, item)
+    readonly property var rules: CacheService.keepState(kind, item)
     readonly property var ref: Transfer.itemRef(kind, item?.id)
     readonly property var progress: TransferService.keepItem(ref)
     // why the button is locked; the page shows it under the buttons
@@ -81,7 +81,7 @@ Item {
         Accessible.checked: root.phase !== "off"
         onClicked: {
             if (root.phase === "off")
-                SettingsService.setKept(root.kind, root.item, true);
+                CacheService.setKept(root.kind, root.item, true);
             else
                 (removeDialog.get() as ConfirmDialog).ask();
         }
@@ -105,7 +105,7 @@ Item {
             title: I18n.tr("Remove from cache?", "remove offline rule confirmation title")
             supportingText: I18n.tr("Tracks another rule covers stay cached. Downloaded files stay.", "remove offline rule confirmation")
             confirmText: I18n.tr("Remove", "button that removes an item")
-            onConfirmed: SettingsService.setKept(root.kind, root.item, false)
+            onConfirmed: CacheService.setKept(root.kind, root.item, false)
         }
     }
 }

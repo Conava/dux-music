@@ -76,7 +76,7 @@ ItemMenu {
             });
         case "keepOffline":
             {
-                const keep = SettingsService.keepState(kind, item);
+                const keep = CacheService.keepState(kind, item);
                 if (kind === "genre" || !keep.shown && !preview)
                     return null;
                 return Object.assign(entry(id, keep.kept ? I18n.tr("Remove from cache", "menu action that takes an item out of the cache") : plain.text, plain.icon, keep.blocker), {
@@ -189,7 +189,7 @@ ItemMenu {
             Router.showDetails(kind, it);
             return;
         case "keepOffline":
-            SettingsService.setKept(kind, it, !SettingsService.keepState(kind, it).kept);
+            CacheService.setKept(kind, it, !CacheService.keepState(kind, it).kept);
             return;
         case "rename":
             Router.prompt(I18n.tr("Rename playlist", "playlist menu action"), it.name, I18n.tr("Save", "dialog confirm button"), name => PlayerService.renamePlaylist(it.id, name));

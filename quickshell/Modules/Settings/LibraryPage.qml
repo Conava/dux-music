@@ -84,7 +84,7 @@ Column {
     readonly property var capabilities: library?.capabilities ?? []
     // a library signed in with a code can't change its address until the sign-in expires
     readonly property bool signedInWithCode: library?.auth === "quickConnect" && library?.errorCode !== "signInExpired"
-    readonly property var usage: SettingsService.cacheLibrary(libraryId)
+    readonly property var usage: CacheService.cacheLibrary(libraryId)
     property bool typingPath: false
 
     readonly property var marksJob: SettingsService.markFiles.job?.library === libraryId ? SettingsService.markFiles.job : null
@@ -474,7 +474,7 @@ Column {
 
     // servers only, and only with a working offline cache: its status then has a limit
     SettingsGroup {
-        visible: PlayerService.isRemote(root.libraryId) && SettingsService.cache.limit !== undefined
+        visible: PlayerService.isRemote(root.libraryId) && CacheService.cache.limit !== undefined
 
         SettingsRow {
             title: I18n.tr("Cached tracks", "library offline overview section")
