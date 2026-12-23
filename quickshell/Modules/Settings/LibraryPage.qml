@@ -60,7 +60,6 @@ Column {
             onConfirmed: PlayerService.rescanLibrary(root.libraryId, root.clearAsk)
         }
     }
-    // later: a page built with the question already open has no dialog to show it in yet
     onAskedChanged: Qt.callLater(askClear)
 
     function askClear() {
@@ -69,7 +68,7 @@ Column {
         clearAsk = Object.assign({
             "downloads": (usage.count ?? 0) > 0
         }, CatalogService.clearAsks[libraryId]);
-        (clearDialog.get() as ConfirmDialog).ask();
+        clearDialog.whenBuilt(dialog => dialog.ask());
     }
 
     readonly property var library: PlayerService.library(libraryId)
@@ -84,7 +83,7 @@ Column {
     readonly property var capabilities: library?.capabilities ?? []
     // a library signed in with a code can't change its address until the sign-in expires
     readonly property bool signedInWithCode: library?.auth === "quickConnect" && library?.errorCode !== "signInExpired"
-    readonly property var usage: SettingsService.cacheLibrary(libraryId)
+    readonly property var usage: CacheService.cacheLibrary(libraryId)
     property bool typingPath: false
 
     readonly property var marksJob: SettingsService.markFiles.job?.library === libraryId ? SettingsService.markFiles.job : null
@@ -119,8 +118,11 @@ Column {
     }
 
     // the sign-in of a library without an account
-    function logIn(id) {
-        (serverDialog.get() as LibraryServerDialog).open(id);
+    function logIn(id: string, opening: var): void {
+        serverDialog.whenBuilt(dialog => {
+            opening();
+            dialog.open(id);
+        });
     }
 
     function address() {
@@ -474,7 +476,7 @@ Column {
 
     // servers only, and only with a working offline cache: its status then has a limit
     SettingsGroup {
-        visible: PlayerService.isRemote(root.libraryId) && SettingsService.cache.limit !== undefined
+        visible: PlayerService.isRemote(root.libraryId) && CacheService.cache.limit !== undefined
 
         SettingsRow {
             title: I18n.tr("Cached tracks", "library offline overview section")

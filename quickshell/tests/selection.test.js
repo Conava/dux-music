@@ -55,6 +55,25 @@ const cases = {
     }
 };
 
+// name, keys before, rows picked, keys after, rows still picked
+const changes = [
+    ["a flipped sort drops a repeated track", ["a", "b", "a", "c"], [0], ["c", "a", "b", "a"], []],
+    ["a flipped sort keeps a track listed once", ["a", "b", "a", "c"], [1, 3], ["c", "a", "b", "a"], [0, 2]],
+    ["a copy dragged past the other drops both marks", ["a", "a", "b"], [0], ["a", "b", "a"], []],
+    ["a sync that reorders drops a repeated track", ["a", "a", "b", "c"], [1, 2], ["b", "a", "c", "a"], [0]],
+    ["a sync that adds a track elsewhere drops a repeated one", ["a", "b", "a"], [0, 1], ["a", "b", "a", "c"], [1]],
+    ["a filter that hides rows drops a repeated track", ["a", "b", "a"], [2], ["a", "a"], []],
+    ["an unchanged order keeps every copy", ["a", "b", "a"], [0, 2], ["a", "b", "a"], [0, 2]]
+];
+for (const [name, before, rows, after, left] of changes)
+    cases[name] = () => assert.deepStrictEqual(at(after, S.kept(pick(before, ...rows), before, after)), left);
+
+// a list that reads the same both ways, flipped: the keys stand still, the playlist places don't
+cases["copies that trade places are dropped"] = () => {
+    const list = ["a", "b", "a"];
+    assert.deepStrictEqual(at(list, S.kept(pick(list, 0, 1), list, list, true)), [1]);
+};
+
 let failed = 0;
 for (const [name, run] of Object.entries(cases)) {
     try {

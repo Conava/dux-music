@@ -22,6 +22,9 @@ DFlickable {
     property bool completed: false
     // sections below the window are still to be built
     property bool building: false
+    // Set while a section loads, which it does inside a page that loads asynchronously. Its height is still 0 then, so
+    // nothing below it can be placed.
+    property Loader loading: null
     Component.onCompleted: {
         completed = true;
         buildSections();
@@ -65,26 +68,41 @@ DFlickable {
         if (!completed)
             return;
         let next = nextSection(column);
-        while (next) {
+        while (next && (buildAll || !loading)) {
             if (!buildAll) {
                 layOut(column);
                 if (sectionTop(next) >= contentY + height)
                     break;
             }
-            next.active = true;
+            build(next);
             next = nextSection(column);
         }
         building = next !== null;
     }
 
+    function build(section) {
+        section.active = true;
+        if (section.status === Loader.Loading)
+            loading = section;
+    }
+
+    Connections {
+        target: root.loading
+
+        function onLoaded() {
+            root.loading = null;
+            root.buildSections();
+        }
+    }
+
     FrameAnimation {
         running: root.building
         onTriggered: {
-            if (currentFrame < 2)
+            if (currentFrame < 2 || root.loading)
                 return;
             const next = root.nextSection(column);
             if (next)
-                next.active = true;
+                root.build(next);
             else
                 root.building = false;
         }

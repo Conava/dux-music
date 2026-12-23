@@ -36,13 +36,16 @@ function extend(picked, rows, anchor, index) {
     return picked.filter(p => range.indexOf(p) < 0).concat(range);
 }
 
-// The picked rows still in the list once its keys changed. Where a key now comes more or less often, its turns may name
-// other copies, so none of them stays picked.
-function kept(picked, before, after) {
+// The picked rows still in the list once it changed. With the keys in the same order every row stays. Otherwise the turns
+// of a key that comes more than once may name other copies, so only keys that come once before and after stay picked.
+// moved: the same keys stand for entries that changed places.
+function kept(picked, before, after, moved) {
+    if (!moved && before.length === after.length && before.every((key, i) => key === after[i]))
+        return picked;
     const was = counts(before);
     const now = counts(after);
     const stays = {};
-    rows(after).forEach((row, i) => stays[row] = was[after[i]] === now[after[i]]);
+    after.forEach(key => stays[key] = was[key] === 1 && now[key] === 1);
     return picked.filter(row => stays[row] === true);
 }
 

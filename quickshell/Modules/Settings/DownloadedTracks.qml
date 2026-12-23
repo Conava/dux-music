@@ -24,11 +24,11 @@ Column {
     readonly property int fetchMax: 500
     // downloads change the status often; the list reloads at most this often
     readonly property int reloadDelay: 1000
-    readonly property var library: SettingsService.cacheLibrary(libraryId)
+    readonly property var library: CacheService.cacheLibrary(libraryId)
     readonly property bool active: visible && !quiet && libraryId !== ""
     // Changes when a copy arrives, goes, is kept or excluded, or a rule comes, goes or covers other tracks. The
     // excluded list only follows exclusions.
-    readonly property string cacheStamp: excludedOnly ? String(library.excluded ?? 0) : JSON.stringify([library, SettingsService.cache.pinned ?? 0, SettingsService.cacheRules().map(r => [r.library ?? "", r.key, r.cached, r.tracks])])
+    readonly property string cacheStamp: excludedOnly ? String(library.excluded ?? 0) : JSON.stringify([library, CacheService.cache.pinned ?? 0, CacheService.cacheRules().map(r => [r.library ?? "", r.key, r.cached, r.tracks])])
     readonly property bool nearEnd: flickable !== null && flickable.contentY + 2 * flickable.height >= flickable.contentHeight
     // the rows on screen: without those an Undo toast holds back
     readonly property var shown: items.filter(i => !hidden[i.track.id])
@@ -55,7 +55,7 @@ Column {
 
     // a rule reference {kind, id, local, global} that holds a track of this library
     function ruleLabel(ref) {
-        const name = ref.local ? "" : SettingsService.cacheRules().find(r => r.library === libraryId && r.key === ref.key)?.name;
+        const name = ref.local ? "" : CacheService.cacheRules().find(r => r.library === libraryId && r.key === ref.key)?.name;
         const label = Phrases.offlineRule(ref.kind, (ref.local ? "" : libraryId) + ":" + ref.id, name || ref.id);
         return ref.global ? I18n.tr("%1 (all servers)", "an offline rule that covers every server library, %1 is the rule").arg(label) : label;
     }
@@ -92,7 +92,7 @@ Column {
         const want = append ? items.length + pageSize : Math.max(pageSize, items.length);
         let offset = got.length;
         loading = true;
-        const step = () => SettingsService.cacheTracks(libraryId, offset, Math.min(fetchMax, want - offset), excludedOnly, page => {
+        const step = () => CacheService.cacheTracks(libraryId, offset, Math.min(fetchMax, want - offset), excludedOnly, page => {
                 if (request !== root._request)
                     return;
                 offset += page.items.length;
@@ -149,12 +149,12 @@ Column {
             return;
         }
         if (item.rules.length === 0) {
-            SettingsService.deleteDownload(item.track, false, () => root.reload());
+            CacheService.deleteDownload(item.track, false, () => root.reload());
             return;
         }
         const id = item.track.id;
         root._hide(id, true);
-        Router.offerUndo(I18n.tr("Deleted \"%1\"", "toast after deleting a playlist").arg(item.track.title), () => root._hide(id, false), done => SettingsService.deleteDownload(item.track, false, () => {
+        Router.offerUndo(I18n.tr("Deleted \"%1\"", "toast after deleting a playlist").arg(item.track.title), () => root._hide(id, false), done => CacheService.deleteDownload(item.track, false, () => {
                 root.items = root.items.filter(i => i.track.id !== id);
                 root.total = Math.max(0, root.total - 1);
                 root._hide(id, false);
@@ -199,7 +199,7 @@ Column {
                 backgroundColor: Theme.secondaryContainer
                 textColor: Theme.onSecondaryContainer
                 enabled: (root.library.count ?? 0) > 0
-                onClicked: SettingsService.clearCache(root.libraryId)
+                onClicked: CacheService.clearCache(root.libraryId)
             }
         }
 
@@ -296,7 +296,7 @@ Column {
                         backgroundColor: Theme.secondaryContainer
                         textColor: Theme.onSecondaryContainer
                         Accessible.name: Phrases.named(text, row.modelData.track.title)
-                        onClicked: SettingsService.includeDownload(row.modelData.track, () => root.reload())
+                        onClicked: CacheService.includeDownload(row.modelData.track, () => root.reload())
                     }
                 }
             }
@@ -323,14 +323,14 @@ Column {
                 textColor: Theme.onSecondaryContainer
                 onClicked: {
                     root.deleteDialog.opened = false;
-                    SettingsService.deleteDownload(root.pendingDelete.track, false, () => root.reload());
+                    CacheService.deleteDownload(root.pendingDelete.track, false, () => root.reload());
                 }
             },
             DButton {
                 text: I18n.tr("Delete and exclude", "dialog button that deletes a cached track and keeps rules from caching it")
                 onClicked: {
                     root.deleteDialog.opened = false;
-                    SettingsService.deleteDownload(root.pendingDelete.track, true, () => root.reload());
+                    CacheService.deleteDownload(root.pendingDelete.track, true, () => root.reload());
                 }
             }
         ]

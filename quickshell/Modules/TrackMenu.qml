@@ -248,7 +248,7 @@ ItemMenu {
             }, I18n.tr("Couldn't open the folder", "toast when the file manager can't be started"));
             break;
         case "keepTrack":
-            SettingsService.keepTracks(keepable, !allKept);
+            CacheService.keepTracks(keepable, !allKept);
             break;
         case "hide":
             tracks.forEach(t => OnlineCatalogService.hideTrack(t));

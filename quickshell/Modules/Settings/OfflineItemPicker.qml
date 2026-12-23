@@ -23,7 +23,7 @@ WindowDialog {
         const needle = filterText.trim().toLowerCase();
         return all.filter(i => i.library === scope && (needle === "" || label(i).toLowerCase().indexOf(needle) >= 0));
     }
-    readonly property var keptRules: !opened ? [] : scope === "" ? SettingsService.cacheRules().filter(r => r.local) : SettingsService.rulesFor(scope)
+    readonly property var keptRules: !opened ? [] : scope === "" ? CacheService.cacheRules().filter(r => r.local) : CacheService.rulesFor(scope)
     readonly property var items: matches.slice(0, PlayerMetrics.offlinePickerLimit).map(i => ({
                 "item": i,
                 "kept": keptRules.some(r => r.kind === kind && r.id === i.rawId)
@@ -72,7 +72,7 @@ WindowDialog {
                 lastInGroup: index === root.items.length - 1
                 Accessible.name: rowLabel.text
                 onClicked: {
-                    SettingsService.addCacheRule(row.modelData.item.library, root.kind, row.modelData.item.rawId);
+                    CacheService.addCacheRule(row.modelData.item.library, root.kind, row.modelData.item.rawId);
                     root.opened = false;
                 }
 
