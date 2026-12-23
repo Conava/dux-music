@@ -193,7 +193,7 @@ func feedShuffles(t *testing.T, albums bool) {
 	t.Cleanup(cancel)
 	run(t, ctx, p)
 
-	require.NoError(t, p.PlayFeed(ctx, &fakeFeed{batches: [][]source.Track{batch}}, Origin{Kind: "tracks", Albums: albums}))
+	require.NoError(t, p.PlayFeed(ctx, &fakeFeed{batches: [][]source.Track{batch}}, Origin{Kind: "tracks", Albums: albums}, StartPlaying))
 	q, err := p.Queue(ctx)
 	require.NoError(t, err)
 	require.Len(t, q.Items, 9)

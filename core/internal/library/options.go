@@ -168,7 +168,7 @@ func (m *Manager) syncOffFavorites(ctx context.Context, lib source.Library, was 
 		m.noteOptionsLocked(lib)
 		m.mu.Unlock()
 		if run := m.catalog.Load(); walking && run != nil && run.hooks.Sync != nil {
-			defer m.spawn(func() { run.hooks.Sync(lib.ID) })
+			defer m.work.Go(func() { run.hooks.Sync(lib.ID) })
 		}
 		m.stopWalk(ctx, lib.ID)
 		err := ctx.Err()

@@ -334,7 +334,7 @@ func (m *Manager) Browser(ctx context.Context, id string) (source.Browser, error
 		m.mu.RUnlock()
 		// Using a broken library is what retries it.
 		if retry {
-			m.spawn(func() { _, _ = m.Get(id) })
+			m.work.Go(func() { _, _ = m.Get(id) })
 		}
 		return storeBrowser{m.store, id}, nil
 	}
@@ -403,13 +403,13 @@ func (m *Manager) StartCatalogs(ctx context.Context, hooks CatalogHooks) {
 	}
 	m.catalog.Store(run)
 	m.upOnce.Do(func() { close(m.catalogUp) })
-	m.spawn(func() {
+	m.work.Go(func() {
 		defer close(run.known)
 		if hooks.WatchMetered != nil {
 			m.metered.Store(hooks.WatchMetered(ctx, m.metered.Store))
 		}
 	})
-	m.spawn(func() {
+	m.work.Go(func() {
 		tick := time.NewTicker(checkEvery)
 		defer tick.Stop()
 		for {
@@ -439,10 +439,10 @@ func (m *Manager) checkCatalogs(ctx context.Context) {
 	}
 	m.mu.RUnlock()
 	for id, src := range up {
-		m.spawn(func() { m.catalogCheck(id, src, true) })
+		m.work.Go(func() { m.catalogCheck(id, src, true) })
 	}
 	for _, id := range down {
-		m.spawn(func() { m.retry(ctx, id) })
+		m.work.Go(func() { m.retry(ctx, id) })
 	}
 }
 
@@ -673,7 +673,7 @@ func (m *Manager) walkDue(ctx context.Context, id string, cs source.CatalogSync)
 // first sync, or to none while its server is down.
 func (m *Manager) startCatalogCheck(lib source.Library) {
 	if run := m.catalog.Load(); run != nil {
-		m.spawn(func() { m.check(run.ctx, lib) })
+		m.work.Go(func() { m.check(run.ctx, lib) })
 	}
 }
 
@@ -687,7 +687,7 @@ func (m *Manager) MarkChanged(ctx context.Context, lib, kind, id string, favorit
 		log.Warnf("library %s: store a mark: %s", lib, logtext.Clean(err.Error()))
 	}
 	if favorite != nil && *favorite {
-		m.spawn(func() { m.indexFavorite(m.ctx, lib, kind, id) })
+		m.work.Go(func() { m.indexFavorite(m.ctx, lib, kind, id) })
 	}
 }
 

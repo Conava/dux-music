@@ -29,7 +29,7 @@ func (m *Manager) kick(id string) {
 	if busy || src == nil || !scannable(src) {
 		return
 	}
-	m.spawn(func() {
+	m.work.Go(func() {
 		if run := m.rescan.Load(); run != nil {
 			(*run)(id)
 			return

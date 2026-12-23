@@ -185,7 +185,7 @@ func followTheBackend(t *testing.T, cfg Config, crash func(*process)) {
 	}, testenv.Wait, 20*time.Millisecond, "resume after stop did not continue from the position")
 
 	feed := &fakeFeed{batches: [][]source.Track{queue, {{Library: "l", ID: "long", Title: "long"}}, queue}}
-	require.NoError(t, p.PlayFeed(ctx, feed, Origin{Kind: "tracks"}))
+	require.NoError(t, p.PlayFeed(ctx, feed, Origin{Kind: "tracks"}, StartPlaying))
 	require.Eventually(t, func() bool {
 		q, _ := p.Queue(ctx)
 		return len(q.Items) == 7

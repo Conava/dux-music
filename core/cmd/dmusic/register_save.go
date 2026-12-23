@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"sync/atomic"
 
 	"github.com/duxlabs-dev/dux-go/log"
@@ -14,18 +13,16 @@ import (
 // Save rules: tracks of a library written as tagged files into folders.
 func init() {
 	var runner atomic.Pointer[saverules.Runner]
-	var metered atomic.Bool
 	addFeature(feature{
 		register: func(r *ipc.Registry, d *daemon) { saverules.Register(r, runner.Load) },
 		start: func(d *daemon) error {
 			opened, err := saverules.Open(d.Ctx, saverules.Config{DataDir: d.DataDir, ConfigDir: d.ConfigDir, Libraries: d.Libraries,
-				Publish: d.Bus.Publish, HasSubscriber: d.Bus.HasSubscriber, Metered: metered.Load, OpenFolder: openFolder})
+				Publish: d.Bus.Publish, HasSubscriber: d.Bus.HasSubscriber, Metered: d.Metered.Metered, OpenFolder: openFolder})
 			if err != nil {
 				log.Warnf("saving files unavailable: %v", err)
 				return nil
 			}
 			opened.Resume()
-			followMetered(d.Ctx, library.WatchMetered, metered.Store)
 			runner.Store(opened)
 			d.Bus.On(d.Ctx, func(topic string, data any) {
 				if topic == library.TopicMarks {
@@ -56,15 +53,4 @@ func init() {
 			}
 		},
 	})
-}
-
-// followMetered keeps store at whether the connection is metered. It doesn't
-// wait for the first answer, as NetworkManager may take seconds.
-func followMetered(ctx context.Context, watch func(context.Context, func(bool)) bool, store func(bool)) {
-	go func() {
-		// Changes report themselves, so only a metered start needs storing.
-		if watch(ctx, store) {
-			store(true)
-		}
-	}()
 }
