@@ -1593,6 +1593,7 @@ Singleton {
                     const artistList = list(artistReply);
                     const libAlbums = list(albumReply).map(a => Catalog.album(a));
                     const own = Catalog.groupBy(libAlbums, a => a.artistId);
+                    root._orders.kept = []; // they hold the lists this load replaces
                     root.albumMoves = root._withMoves(id, moves);
                     root.artists = root.artists.filter(a => a.library !== id).concat(artistList.map(a => Catalog.artist(a, own[a.library + ":" + a.id])));
                     root.albums = root.albums.filter(a => a.library !== id).concat(libAlbums);
@@ -1677,6 +1678,7 @@ Singleton {
                     // a full pass drops tracks the library no longer has
                     root._forget(t => t.library === id && !state.seen[t.id]);
                 state.done = true;
+                root._orders.kept = [];
                 root._publishTracks();
                 root._updateTracksLoading();
             }, 0, true);
@@ -1743,6 +1745,7 @@ Singleton {
         _drops[id] = (_drops[id] ?? 0) + 1;
         _loadGeneration[id] = (_loadGeneration[id] ?? 0) + 1;
         delete _itemsAsked[id];
+        _orders.kept = [];
         artists = artists.filter(a => a.library !== id);
         albums = albums.filter(a => a.library !== id);
         albumMoves = _withMoves(id, null);

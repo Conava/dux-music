@@ -314,7 +314,8 @@ func TestDownloadsWaitForAServerThatIsAway(t *testing.T) {
 func TestAnOutageFailsNoTrackAndABadFileAlone(t *testing.T) {
 	e := setup(t, "", nil, nil)
 	lib, _ := e.addPlain(t)
-	e.c.board.Plain, e.c.tally.First = 2*time.Millisecond, 2*time.Millisecond
+	// The wait doubles with each failure, of which the outage makes a dozen or so.
+	e.c.board.Plain, e.c.tally.First = 2*time.Millisecond, 20*time.Microsecond
 	e.cat.set(func(c *catalog) { c.albums["A1"] = []string{"a", "b", "c", "d"}; c.down = true })
 	e.setRules(t, Rule{Kind: KindAlbum, ID: "A1", Library: lib})
 	e.c.Start()

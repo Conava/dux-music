@@ -78,8 +78,10 @@ func TestIdleMPVStopsAndComesBack(t *testing.T) {
 		t.Skip("mpv not installed")
 	}
 	dir := t.TempDir()
-	res := pathResolver{"a": filepath.Join(dir, "a.wav")}
+	// b still plays when its status is read, however late.
+	res := pathResolver{"a": filepath.Join(dir, "a.wav"), "b": filepath.Join(dir, "b.wav")}
 	writeWAV(t, res["a"], 0.3)
+	writeWAV(t, res["b"], 30)
 	opts := DefaultOptions()
 	opts.IdleExit = 300 * time.Millisecond
 	p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res, Options: opts})
@@ -95,7 +97,7 @@ func TestIdleMPVStopsAndComesBack(t *testing.T) {
 	assert.False(t, running(), "mpv starts with the first play")
 	require.NoError(t, p.Play(ctx, tracks("a"), 0, Origin{}))
 	require.Eventually(t, func() bool { return !running() }, testenv.Wait, 20*time.Millisecond, "idle mpv was kept")
-	require.NoError(t, p.Play(ctx, tracks("a"), 0, Origin{}))
+	require.NoError(t, p.Play(ctx, tracks("b"), 0, Origin{}))
 	st, err := p.Status(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, StatePlaying, st.State)

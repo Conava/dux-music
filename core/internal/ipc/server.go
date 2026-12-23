@@ -182,14 +182,8 @@ func (s *Server) serveConn(ctx context.Context, c net.Conn) {
 	}()
 
 	var pending order
-	// slots bounds the goroutines of a connection; at the limit the loop stops
-	// reading, so a flood waits in the socket buffer. Each slot's request only
-	// waits for earlier ones, which hold slots of their own, so none starves.
-	// reading and covers bound the reads at work, so a pile of slow ones leaves
-	// the loop reading the commands behind them. Covers have their own, so a
-	// grid of them waiting for the decoder holds no page back. A client may ask
-	// for any number of covers, so they never stop the loop: past the ones it
-	// holds, they are refused.
+	// slots bounds the goroutines of a connection; at the limit the loop stops reading.
+	// Covers have their own and are refused past them, so they never stop the loop.
 	slots, coverSlots := make(chan struct{}, maxInFlight), make(chan struct{}, maxCovers)
 	reading, covers := make(chan struct{}, maxReads), make(chan struct{}, maxReads)
 	sc := bufio.NewScanner(c)

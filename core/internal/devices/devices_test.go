@@ -542,6 +542,12 @@ func TestEQChangesGoToTheMutedCopy(t *testing.T) {
 	want <- [10]float64{6}
 	want <- [10]float64{-3}
 	want <- [10]float64{}
+	// A restart before the third change is written would count for that one.
+	require.Eventually(st, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(bandWrites) == 3
+	}, testenv.Wait, time.Millisecond)
 	gen.Add(1)
 	want <- [10]float64{2}
 	close(quit)

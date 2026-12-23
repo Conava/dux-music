@@ -2,6 +2,8 @@ package player
 
 import (
 	"context"
+	"encoding/json"
+	"net"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -107,6 +109,50 @@ func TestCueNeverMovesTheQueue(t *testing.T) {
 			})
 		}
 	}
+}
+
+// A backend goes on to the lined-up track by itself when the cued one won't
+// open. What it reports of that track before it is stopped doesn't count.
+func TestCueKeepsThePositionWhenTheBackendMovesOn(t *testing.T) {
+	p := New(Config{Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), Resolver: pathResolver{"a": "/a.wav", "b": "/b.wav"}})
+	useFake(p, func(c net.Conn) {
+		enc := json.NewEncoder(c)
+		entry := 0
+		for req := range fakeRequests(c) {
+			reply := map[string]any{"request_id": req.RequestID, "error": "success"}
+			if req.Command[0] == "loadfile" {
+				entry++
+				reply["data"] = map[string]int{"playlist_entry_id": entry}
+			}
+			_ = enc.Encode(reply)
+			if entry != 2 || req.Command[0] != "loadfile" {
+				continue
+			}
+			for _, event := range []map[string]any{
+				{"event": "end-file", "playlist_entry_id": 1, "reason": "error", "file_error": "loading failed"},
+				{"event": "start-file", "playlist_entry_id": 2},
+				{"event": "file-loaded"},
+				{"event": "property-change", "name": "time-pos", "data": 0},
+			} {
+				_ = enc.Encode(event)
+			}
+		}
+	})
+	p.queue.Replace(tracks("a", "b"), 0, Origin{})
+	p.pos = 12
+	ctx := run(t, context.Background(), p)
+	require.NoError(t, p.Cue(ctx))
+
+	status := func() Status {
+		st, err := p.Status(ctx)
+		require.NoError(t, err)
+		return st
+	}
+	require.Eventually(t, func() bool { return status().State == StateStopped }, testenv.Wait, time.Millisecond)
+	// The events that came before the stop was answered are read by now.
+	st := status()
+	assert.Equal(t, 0, st.Index)
+	assert.Equal(t, 12.0, st.Position)
 }
 
 // A new backend (another output, the equalizer) that replaces the one Cue used

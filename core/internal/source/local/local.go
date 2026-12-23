@@ -54,6 +54,8 @@ type Source struct {
 	indexing chan struct{}
 	// open reads the folders looksGone checks; tests make it hang.
 	open func(string) (*os.File, error)
+	// read reads a file's tags; tests make it hang.
+	read func(string) (library.IndexedTrack, error)
 	// unread holds the files of polled folders the last check offered that
 	// weren't in the index, with their size and mtime.
 	unread      map[string][2]int64
@@ -93,7 +95,7 @@ func Factory(store *library.Store) source.Factory {
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		s := &Source{lib: lib, deep: deep, store: store, coverDir: filepath.Join(env.CacheDir, "covers", lib.ID),
-			meter: env.Meter, ctx: ctx, cancel: cancel, watching: make(chan struct{}), polled: map[string]bool{}, open: os.Open}
+			meter: env.Meter, ctx: ctx, cancel: cancel, watching: make(chan struct{}), polled: map[string]bool{}, open: os.Open, read: readTrack}
 		lock, _ := locks.LoadOrStore(lib.ID, make(chan struct{}, 1))
 		s.indexing = lock.(chan struct{})
 		for _, root := range Folders(lib) {
@@ -157,11 +159,8 @@ func (s *Source) lockIndex(ctx context.Context) (unlock func(), err error) {
 	}
 }
 
-// locked runs f holding the index lock. A hung file system call can't be
-// cancelled, so once ctx ends or the source closes and f gets nowhere for
-// stall, f is left behind: its context is cancelled, which refuses its writes,
-// and the lock is free again. A scan that gets on still finishes, as one must
-// when a rename rebuilds the source.
+// locked runs f holding the index lock. A hung file system call can't be cancelled, so once ctx ends or the source
+// closes, an f that gets nowhere for stall is left behind with a cancelled context.
 func (s *Source) locked(ctx context.Context, f func(context.Context)) error {
 	unlock, err := s.lockIndex(ctx)
 	if err != nil {
@@ -367,6 +366,19 @@ func (s *Source) looksGone(ctx context.Context, dir string) bool {
 	return s.store.HasTracksUnder(ctx, s.lib.ID, dir)
 }
 
+// A scan writes what it read once it has writeMax files or writeEvery passed.
+const (
+	writeMax   = 500
+	writeEvery = 250 * time.Millisecond
+)
+
+// readFile is a file read and not yet written; track is nil for an unchanged one.
+type readFile struct {
+	path  string
+	track *library.IndexedTrack
+	cover string
+}
+
 // index stores files and drops what's gone below scope; d, when set, gets
 // the ids of the tracks it added, changed and removed.
 func (s *Source) index(ctx context.Context, files, gone, scope []string, progress func(done, total int), d *library.Delta) (source.ScanStats, error) {
@@ -385,13 +397,54 @@ func (s *Source) index(ctx context.Context, files, gone, scope []string, progres
 			return stats, err
 		}
 	}
+	// Files are read with no transaction open, as one on a hung share never returns and every library shares the
+	// database. The last transaction stays open for the regrouping, so readers see the files with their final albums.
+	var read []readFile
+	wrote := time.Now()
+	write := func() error {
+		for _, f := range read {
+			beat(ctx)
+			if f.track == nil {
+				if err := batch.Touch(ctx, f.path); err != nil {
+					return err
+				}
+				continue
+			}
+			if err := batch.PutTrack(ctx, *f.track, f.cover); err != nil {
+				return err
+			}
+			stats.Updated++
+			if d != nil {
+				if _, ok := stamps[f.path]; ok {
+					d.Changed = append(d.Changed, f.track.ID)
+				} else {
+					d.Added = append(d.Added, f.track.ID)
+				}
+			}
+		}
+		read = read[:0]
+		return nil
+	}
+	if err := batch.Commit(); err != nil {
+		return stats, err
+	}
 	covered := make(map[string]bool)
 	kept := make(map[string]bool, len(files))
 	for i, path := range files {
 		beat(ctx)
 		if err := ctx.Err(); err != nil {
-			batch.Abort()
 			return stats, err
+		}
+		if len(read) >= writeMax || len(read) > 0 && time.Since(wrote) >= writeEvery {
+			err := write()
+			if err == nil {
+				err = batch.Commit()
+			}
+			if err != nil {
+				batch.Abort()
+				return stats, err
+			}
+			wrote = time.Now()
 		}
 		if progress != nil && i%50 == 0 {
 			progress(i, len(files))
@@ -404,14 +457,11 @@ func (s *Source) index(ctx context.Context, files, gone, scope []string, progres
 		}
 		stamp := [2]int64{info.Size(), info.ModTime().UnixNano()}
 		if old, ok := stamps[path]; ok && old == stamp {
-			if err := batch.Touch(ctx, path); err != nil {
-				batch.Abort()
-				return stats, err
-			}
+			read = append(read, readFile{path: path})
 			kept[path] = true
 			continue
 		}
-		t, err := readTrack(path)
+		t, err := s.read(path)
 		if err != nil {
 			stats.Failed++
 			continue
@@ -424,19 +474,12 @@ func (s *Source) index(ctx context.Context, files, gone, scope []string, progres
 			covered[t.AlbumID] = cover != ""
 		}
 		t.Size, t.MTime = stamp[0], stamp[1]
-		if err := batch.PutTrack(ctx, t, cover); err != nil {
-			batch.Abort()
-			return stats, err
-		}
+		read = append(read, readFile{path: path, track: &t, cover: cover})
 		kept[path] = true
-		stats.Updated++
-		if d != nil {
-			if _, ok := stamps[path]; ok {
-				d.Changed = append(d.Changed, t.ID)
-			} else {
-				d.Added = append(d.Added, t.ID)
-			}
-		}
+	}
+	if err := write(); err != nil {
+		batch.Abort()
+		return stats, err
 	}
 	if err := batch.Sweep(ctx, scope...); err != nil {
 		batch.Abort()
