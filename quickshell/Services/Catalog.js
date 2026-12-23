@@ -66,21 +66,132 @@ function albumSample(list, max) {
 // Sorts a copy by one value; ties go by label. Strings sort naturally (naturalCompare). Values are read once per
 // item, not once per comparison.
 function sortBy(list, valueOf, labelOf, descending) {
-    const rows = list.map(i => {
-        const v = valueOf(i);
-        const l = labelOf(i);
-        return {
-            "v": typeof v === "number" ? v : naturalKey(String(v ?? "")),
-            "l": naturalKey(l),
-            "i": i
-        };
-    });
+    return mergeSort(list.map(i => sortRow(i, valueOf, labelOf)), rowOrder(descending)).map(r => r.i);
+}
+
+function sortRow(item, valueOf, labelOf) {
+    const v = valueOf(item);
+    return {
+        "v": typeof v === "number" ? v : naturalKey(String(v ?? "")),
+        "l": naturalKey(labelOf(item)),
+        "i": item
+    };
+}
+
+function rowOrder(descending) {
     const dir = descending ? -1 : 1;
-    rows.sort((a, b) => {
+    return (a, b) => {
         const order = typeof a.v === "number" && typeof b.v === "number" ? a.v - b.v : compareKeys(typeof a.v === "number" ? naturalKey(String(a.v)) : a.v, typeof b.v === "number" ? naturalKey(String(b.v)) : b.v);
         return dir * order || compareKeys(a.l, b.l);
-    });
-    return rows.map(r => r.i);
+    };
+}
+
+// Stable. Qt's Array.sort needs n² comparisons for a sorted list with an item added at its end.
+function mergeSort(list, compare) {
+    let from = list;
+    for (let width = 1; width < list.length; width *= 2) {
+        const to = [];
+        for (let start = 0; start < from.length; start += 2 * width) {
+            const mid = Math.min(start + width, from.length);
+            const end = Math.min(mid + width, from.length);
+            let i = start;
+            let j = mid;
+            // halves already in order are copied without another comparison
+            if (mid < end && compare(from[mid - 1], from[mid]) > 0) {
+                while (i < mid && j < end)
+                    to.push(compare(from[i], from[j]) <= 0 ? from[i++] : from[j++]);
+            }
+            while (i < mid)
+                to.push(from[i++]);
+            while (j < end)
+                to.push(from[j++]);
+        }
+        from = to;
+    }
+    return from === list ? list.slice() : from;
+}
+
+// past this many changes sorting anew is about as fast
+const resortMax = 64;
+
+// sortBy for a list that is asked for again after small changes. `memo` ({} at first) holds the last list and its
+// order; items that came or went since move in that order, told by identity. An unchanged list gets the same array
+// again, which a binding doesn't signal, so callers must not edit the result.
+function resort(memo, list, valueOf, labelOf, descending) {
+    const edit = memo.list ? changedItems(memo.list, list, resortMax) : null;
+    if (!edit) {
+        memo.sorted = sortBy(list, valueOf, labelOf, descending);
+    } else if (edit.gone.length > 0 || edit.fresh.length > 0) {
+        // once per entry, as a list can hold an item twice
+        const gone = edit.gone.slice();
+        const next = memo.sorted.filter(i => {
+            const at = gone.indexOf(i);
+            if (at >= 0)
+                gone.splice(at, 1);
+            return at < 0;
+        });
+        const order = rowOrder(descending);
+        for (const item of edit.fresh) {
+            const row = sortRow(item, valueOf, labelOf);
+            let low = 0;
+            let high = next.length;
+            while (low < high) {
+                const mid = (low + high) >> 1;
+                if (order(sortRow(next[mid], valueOf, labelOf), row) <= 0)
+                    low = mid + 1;
+                else
+                    high = mid;
+            }
+            next.splice(low, 0, item);
+        }
+        memo.sorted = next;
+    }
+    memo.list = list;
+    return memo.sorted;
+}
+
+// How many items of each list to skip to where both go on together (their ends count), at most max of either; null when
+// they don't
+function nextShared(from, i, to, j, max) {
+    const same = (a, b) => i + a <= from.length && j + b <= to.length && from[i + a] === to[j + b];
+    for (let far = 1; far <= max; far++) {
+        for (let near = far; near >= 0; near--) {
+            if (same(far, near))
+                return [far, near];
+            if (same(near, far))
+                return [near, far];
+        }
+    }
+    return null;
+}
+
+// {gone, fresh}: the items only `from` has and those only `to` has; null when too many differ to follow
+function changedItems(from, to, max) {
+    const gone = [];
+    const fresh = [];
+    let i = 0;
+    let j = 0;
+    while (i < from.length || j < to.length) {
+        if (i < from.length && from[i] === to[j]) {
+            i++;
+            j++;
+            continue;
+        }
+        const skip = nextShared(from, i, to, j, max);
+        if (!skip)
+            return null;
+        const [removed, added] = skip;
+        gone.push(...from.slice(i, i + removed));
+        fresh.push(...to.slice(j, j + added));
+        if (gone.length + fresh.length > 2 * max)
+            return null;
+        i += removed;
+        j += added;
+    }
+    return {
+        "gone": gone,
+        "fresh": fresh
+    };
 }
 
 // What the daemon's search and genres compare: NFKD with the Latin accents dropped, lower case, trimmed.
@@ -458,9 +569,10 @@ function genreList(albums, tracks, enabled) {
             add(g, a.library, 1, a.trackCount);
     }
     for (const t of tracks) {
-        if (t.genres.length === 0 || !enabled(t.library))
-            continue;
         const own = albumGenres[t.albumId] ?? [];
+        // genresOf shares one array per field, so most tracks end here
+        if (t.genres === own || t.genres.length === 0 || !enabled(t.library))
+            continue;
         for (const g of t.genres) {
             if (!own.some(o => o.id === g.id))
                 add(g, t.library, 0, 1);
@@ -570,21 +682,103 @@ function mergeRanked(current, incoming, kind, query, libraryIndex) {
 
 // own: the artist's albums when known, for the counts and a fallback cover
 function artist(a, own) {
-    const albums = own ?? [];
-    return {
+    return withAlbums({
         "library": a.library,
         "id": a.library + ":" + a.id,
         "rawId": a.id,
         "name": a.name ?? "",
-        "albumCount": a.albumCount ?? albums.length,
-        // 0 is unknown: some of the artist's albums belong to another one
-        "trackCount": albums.length < (a.albumCount ?? 0) ? 0 : albums.reduce((sum, al) => sum + al.trackCount, 0),
-        "coverId": a.coverId || (albums.find(al => al.coverId)?.coverId ?? ""),
+        "albumCount": a.albumCount ?? (own ?? []).length,
+        "trackCount": 0,
+        // the artist's own; coverId may stand in for it
+        "ownCoverId": a.coverId ?? "",
+        "coverId": "",
         "libraries": [a.library],
         "favorite": a.favorite === true,
         "rating": a.rating ?? 0,
         "subscribers": a.subscribers ?? 0
-    };
+    }, own ?? []);
+}
+
+function withAlbums(artist, albums) {
+    return Object.assign({}, artist, {
+        // 0 is unknown: some of the artist's albums belong to another one
+        "trackCount": albums.length < artist.albumCount ? 0 : albums.reduce((sum, al) => sum + al.trackCount, 0),
+        "coverId": artist.ownCoverId || (albums.find(al => al.coverId)?.coverId ?? "")
+    });
+}
+
+// Small changes to a loaded library. The daemon names the items its lists show differently, {tracks, albums, artists} with its
+// ids, and browse.items answers with the rows of those that are left.
+
+// more than this is loaded anew
+const itemsMax = 1000;
+
+// What two events name together. undefined is nothing yet; null, from an event that names nothing or from too many, is unknown.
+function mergeItems(a, b) {
+    if (a === null || !b || !["tracks", "albums", "artists"].every(k => Array.isArray(b[k])))
+        return null;
+    const out = {};
+    let count = 0;
+    for (const k of ["tracks", "albums", "artists"]) {
+        out[k] = Object.keys(idSet((a?.[k] ?? []).concat(b[k])));
+        count += out[k].length;
+    }
+    return count > itemsMax ? null : out;
+}
+
+// Qt's Set searches its entries one by one, so many ids go into an object
+function idSet(ids) {
+    const out = {};
+    for (const id of ids)
+        out[id] = true;
+    return out;
+}
+
+// The list with the library's rows of these ids replaced by the ones given: in place, dropped when none is given, new ones at the
+// end. The other rows stay the same objects, and the list the same array when nothing changes.
+function patchRows(list, library, ids, rows) {
+    const named = idSet(ids);
+    const fresh = {};
+    for (const r of rows)
+        fresh[r.rawId] = r;
+    let changed = false;
+    const out = [];
+    for (const row of list) {
+        if (row.library !== library || named[row.rawId] !== true) {
+            out.push(row);
+            continue;
+        }
+        changed = true;
+        if (fresh[row.rawId])
+            out.push(fresh[row.rawId]);
+        delete fresh[row.rawId];
+    }
+    const added = rows.filter(r => fresh[r.rawId] === r);
+    return changed || added.length > 0 ? out.concat(added) : list;
+}
+
+// patchRows for artists, from the daemon's rows. The counts and covers that come from their albums change with those, so the artists
+// of the named albums, before and after, are worked out again too.
+function patchArtists(artists, library, named, rows, oldAlbums, albums) {
+    const ids = idSet(named.albums);
+    const moved = {};
+    for (const al of oldAlbums.concat(albums)) {
+        if (al.library === library && ids[al.rawId] === true)
+            moved[al.artistId] = true;
+    }
+    for (const r of rows)
+        moved[library + ":" + r.id] = true;
+    const own = groupBy(albums.filter(al => moved[al.artistId] === true), al => al.artistId);
+    const patched = patchRows(artists, library, named.artists, rows.map(r => artist(r, own[library + ":" + r.id])));
+    const read = idSet(named.artists);
+    let changed = false;
+    const out = patched.map(a => {
+        if (a.library !== library || moved[a.id] !== true || read[a.rawId] === true)
+            return a;
+        changed = true;
+        return withAlbums(a, own[a.id] ?? []);
+    });
+    return changed ? out : patched;
 }
 
 // old: the UI's earlier copy, whose loaded tracks are kept
@@ -666,6 +860,17 @@ function library(l, old) {
     };
 }
 
+// What lists and covers ask of the libraries, without the fields a scan moves
+function libraryFacts(libraries) {
+    return libraries.map(l => ({
+                "id": l.id,
+                "name": l.name,
+                "enabled": l.enabled,
+                "capabilities": l.capabilities,
+                "syncFavorites": l.syncFavorites
+            }));
+}
+
 // a library the daemon can list right now: a server with a complete sync can while it is unreachable, and
 // one still being built can't until its capabilities arrive
 function browsable(l) {
@@ -713,9 +918,10 @@ function contextOf(origin) {
     };
 }
 
-// What the sorted-tracks memo depends on. Sorting by library orders by name, so a rename invalidates it.
-function sortSignature(count, options, sortKey, template, libraries) {
-    return JSON.stringify([count, options.filters, sortKey, options.descending === true, template, sortKey === "library" ? libraries.map(l => [l.id, l.name]) : null]);
+// What a kept order (resort) depends on besides its items. A sort by library or by a custom column can show a
+// library's name, so a rename invalidates it.
+function sortSignature(type, options, sortKey, template, libraries) {
+    return JSON.stringify([type, options.filters, options.rules, sortKey, options.descending === true, template, sortKey === "library" || template !== null ? libraries.map(l => [l.id, l.name]) : null]);
 }
 
 // The group an item falls in for a custom page's Group by; "" when it has none
@@ -759,13 +965,11 @@ function shape(list, options, seed, group) {
         out = out.slice(0, options.limit);
     if (group === "" || group === undefined)
         return out;
-    const rows = out.map((item, i) => ({
+    const rows = out.map(item => ({
                 "g": groupLabel(group, item),
-                "i": i,
                 "item": item
             }));
-    rows.sort((a, b) => (a.g === "") - (b.g === "") || (a.g !== "" ? a.g.localeCompare(b.g) : 0) || a.i - b.i);
-    return rows.map(r => r.item);
+    return mergeSort(rows, (a, b) => (a.g === "") - (b.g === "") || (a.g !== "" ? a.g.localeCompare(b.g) : 0)).map(r => r.item);
 }
 
 // the items holding every word of `text` in their names (title, name, artists, album, genre), accents and case
@@ -790,10 +994,10 @@ function markIds(m) {
 
 // a copy of list with patch applied to the library's items among ids, or null when none is there
 function patchMarked(list, library, ids, patch) {
-    const wanted = new Set(ids);
+    const wanted = idSet(ids);
     let hit = false;
     const next = list.map(a => {
-        if (a.library !== library || !wanted.has(a.rawId))
+        if (a.library !== library || wanted[a.rawId] !== true)
             return a;
         hit = true;
         return Object.assign({}, a, patch);
@@ -822,8 +1026,8 @@ function subscribedArtists(artists, libraries) {
 
 // `listed` with the followed artists it lacks added, each artist (library and id) once; a listed row wins
 function withFollowed(listed, followed) {
-    const seen = new Set(listed.map(a => a.library + "\n" + a.id));
-    return listed.concat(followed.filter(a => !seen.has(a.library + "\n" + a.id)));
+    const seen = idSet(listed.map(a => a.library + "\n" + a.id));
+    return listed.concat(followed.filter(a => seen[a.library + "\n" + a.id] !== true));
 }
 
 // the ids of the libraries whose artist hearts are the service's follows; their artists list is what is followed

@@ -213,6 +213,18 @@ func TestSyncedServerOverIPC(t *testing.T) {
 	require.NoError(t, json.Unmarshal(data, &page))
 	require.Len(t, page.Tracks, 1)
 
+	// Items by id, as an event names them: what is gone is left out.
+	data = ask(t, browse, "browse.items", map[string]any{"library": "srv", "tracks": []any{page.Tracks[0].ID, "gone"}, "albums": []any{"al"}})
+	var items struct {
+		source.SearchResult
+		Moves map[string]string `json:"moves"`
+	}
+	require.NoError(t, json.Unmarshal(data, &items))
+	assert.Equal(t, page.Tracks, items.Tracks)
+	assert.Equal(t, albums, items.Albums)
+	assert.Contains(t, string(data), `"artists":[]`)
+	assert.Contains(t, string(data), `"moves":{}`)
+
 	// A failed sync says whether anyone asked for it: only then a toast.
 	failed := make(chan bool, 2)
 	deps.Bus.On(ctx, func(_ string, data any) {

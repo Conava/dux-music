@@ -5,12 +5,19 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/duxlabs-dev/dux-go/ipc/params"
 )
 
 // The requests of one connection take effect by lane. A method that writes a
 // lane runs after the earlier writes of the lanes it writes or reads; one that
 // only reads runs after the earlier writes of the lanes it reads. Nothing else
 // waits, so a write stuck on a server holds up only what depends on it.
+//
+// queue.add may ask a server for its list, so the transport commands pass it,
+// and pass whatever waits behind it except what loads tracks: pause and skip
+// act on what plays now, while the queue keeps the order it was sent in (a
+// clear sent after an add empties what it added).
 const (
 	lanePlay      = "play"      // the player and its queue
 	laneMarks     = "marks"     // favorites and ratings, per library
@@ -50,6 +57,18 @@ func writes(lane string, reads ...string) access {
 
 func reads(lanes ...string) access { return access{reads: lanes} }
 
+var transport = map[string]bool{
+	"player.pause": true, "player.resume": true, "player.toggle": true, "player.stop": true,
+	"player.next": true, "player.previous": true, "player.seek": true, "player.mute": true,
+	"player.volume": true, "player.repeat": true, "player.sleep": true,
+}
+
+// loads are the methods that replace what plays. A transport command sent
+// after one is meant for the new tracks, so it waits for it.
+var loads = map[string]bool{
+	"player.play": true, "player.shuffleFrom": true, "queue.jump": true, "localPlaylists.play": true,
+}
+
 // lanes has a row for every method but daemon.quit and daemon.restart. A
 // method without one is strict: a write runs after every write sent before it
 // and holds back everything sent after, a read waits for every earlier write.
@@ -86,6 +105,7 @@ var lanes = map[string]access{
 	"browse.albums":          reads(laneLibs, laneMarks, laneHistory),
 	"browse.album":           reads(laneLibs, laneMarks, laneHistory),
 	"browse.tracks":          reads(laneLibs, laneMarks, laneHistory),
+	"browse.items":           reads(laneLibs, laneMarks, laneHistory),
 	"browse.search":          reads(laneLibs, laneMarks, laneHistory),
 	"browse.details":         reads(laneLibs, laneMarks, laneHistory),
 	"browse.artist":          reads(laneLibs, laneMarks, laneHistory, laneArtists, laneSettings),
@@ -105,18 +125,19 @@ var lanes = map[string]access{
 
 	// Playlists are read after the edits sent before.
 	"playlists.list":   reads(lanePlaylists, laneLibs),
-	"playlists.get":    reads(lanePlaylists, laneLibs),
+	"playlists.get":    reads(lanePlaylists, laneLibs, laneMarks),
 	"playlists.create": writes(lanePlaylists, laneLibs), "playlists.update": writes(lanePlaylists, laneLibs),
 	"playlists.move": writes(lanePlaylists, laneLibs), "playlists.delete": writes(lanePlaylists, laneLibs),
 	"localPlaylists.list":   reads(laneLocal, laneLibs),
-	"localPlaylists.get":    reads(laneLocal, laneLibs),
+	"localPlaylists.get":    reads(laneLocal, laneLibs, laneMarks),
 	"localPlaylists.create": writes(laneLocal, laneLibs), "localPlaylists.rename": writes(laneLocal),
 	"localPlaylists.delete": writes(laneLocal), "localPlaylists.add": writes(laneLocal, laneLibs),
 	"localPlaylists.remove": writes(laneLocal), "localPlaylists.move": writes(laneLocal),
 	"localPlaylists.setCover": writes(laneLocal), "localPlaylists.import": writes(laneLocal, laneLibs),
 	"localPlaylists.export":    writes(laneLocal, laneLibs),
 	"localPlaylists.duplicate": writes(laneLocal, lanePlaylists, laneLibs),
-	"localPlaylists.saveQueue": writes(laneLocal, lanePlay),
+	// A later edit of the queue must not change what is being saved.
+	"localPlaylists.saveQueue": {writes: []string{laneLocal, lanePlay}},
 	"localPlaylists.play":      writes(lanePlay, laneLocal, laneLibs),
 
 	// A change to a library is seen by what reads that library. A retry only
@@ -190,11 +211,14 @@ var lanes = map[string]access{
 // accessOf adds what only the params tell to the method's row.
 func accessOf(method string, p map[string]any) (access, bool) {
 	a, ok := lanes[method]
-	// Playing a playlist must see the edits sent before it.
-	switch {
-	case (method == "player.play" || method == "queue.add") && p["playlist"] != nil,
-		method == "player.shuffleFrom" && Str(p, "from") == "playlist":
+	// Playing a playlist or the favorites must see the changes sent before.
+	lists := method == "player.play" || method == "queue.add"
+	shuffle := method == "player.shuffleFrom"
+	if lists && p["playlist"] != nil || shuffle && Str(p, "from") == "playlist" {
 		a.reads = append(slices.Clip(a.reads), lanePlaylists, laneLocal)
+	}
+	if lists && params.BoolLoose(p, "favorites") || shuffle && Str(p, "from") == "favorites" {
+		a.reads = append(slices.Clip(a.reads), laneMarks)
 	}
 	return a, ok
 }
@@ -228,7 +252,9 @@ type pendingWrite struct {
 	lanes []lane
 	// strict: a write without a row, which everything waits for.
 	strict bool
-	done   chan struct{}
+	// fetch: a queue.add or a write behind one, which transport commands pass.
+	fetch bool
+	done  chan struct{}
 }
 
 // enter returns what a request must wait for, and for a write the function
@@ -252,9 +278,14 @@ func (o *order) enter(method string, p map[string]any, read bool) (wait []<-chan
 			return false
 		}
 	})
+	fetch := method == "queue.add"
 	for _, w := range o.pending {
+		if w.fetch && transport[method] {
+			continue
+		}
 		if w.strict || !listed || slices.ContainsFunc(w.lanes, func(l lane) bool { return slices.ContainsFunc(need, l.overlaps) }) {
 			wait = append(wait, w.done)
+			fetch = fetch || w.fetch && !loads[method]
 		}
 	}
 	strict := !listed && !read
@@ -262,7 +293,7 @@ func (o *order) enter(method string, p map[string]any, read bool) (wait []<-chan
 		return wait, func() {}
 	}
 	done := make(chan struct{})
-	o.pending = append(o.pending, pendingWrite{lanes: own, strict: strict, done: done})
+	o.pending = append(o.pending, pendingWrite{lanes: own, strict: strict, fetch: fetch, done: done})
 	return wait, sync.OnceFunc(func() { close(done) })
 }
 

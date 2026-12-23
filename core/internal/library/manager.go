@@ -306,10 +306,10 @@ type Manager struct {
 	// cfgMu serializes the writes of a library's stored row, each a read of it
 	// followed by a write of the whole.
 	cfgMu sync.Mutex
-	// unsure holds the libraries whose last scan failed and may have stored a
-	// part; lists sums up the server playlists each had at its last scan.
-	unsure map[string]bool
-	lists  map[string][sha256.Size]byte
+	// lists sums up the server playlists each library had at its last scan,
+	// shown the rows its lists showed at its last change.
+	lists map[string][sha256.Size]byte
+	shown map[string]*shownRows
 
 	qcMu sync.Mutex
 	qc   *quickConnectSession
@@ -361,8 +361,8 @@ func NewManager(store *Store, registry source.Registry, env source.Env, builtin 
 		maxCatalog: maxCatalog,
 		gateEvery:  gateEvery,
 
-		unsure: make(map[string]bool),
-		lists:  make(map[string][sha256.Size]byte),
+		shown: make(map[string]*shownRows),
+		lists: make(map[string][sha256.Size]byte),
 	}
 	m.catalogUp = make(chan struct{})
 	m.ctx, m.stop = context.WithCancel(context.Background())
@@ -920,7 +920,7 @@ func (m *Manager) Remove(ctx context.Context, id string) error {
 	delete(m.pacers, id)
 	m.changes.Add(1)
 	delete(m.syncOff, id)
-	delete(m.unsure, id)
+	delete(m.shown, id)
 	delete(m.lists, id)
 	// The user removed it: the queue passes over its tracks without a notice
 	// until the player drops them.
@@ -1572,8 +1572,6 @@ func (m *Manager) Failed(ref source.Ref, recheck func()) {
 	})
 }
 
-const maxDelta = 1000
-
 // SetPublish connects the manager to the event bus: library status changes
 // and index changes from the folder watcher are published from then on.
 func (m *Manager) SetPublish(publish func(topic string, data any)) {
@@ -1581,9 +1579,11 @@ func (m *Manager) SetPublish(publish func(topic string, data any)) {
 	m.store.OnChange(func(libID string, d *Delta) {
 		m.changes.Add(1)
 		ev := map[string]any{"type": "indexChanged", "library": libID}
-		// Past maxDelta ids the client reloads anyway.
-		if d != nil && len(d.Added)+len(d.Changed)+len(d.Removed) <= maxDelta {
+		if d != nil && len(d.Added)+len(d.Changed)+len(d.Removed) <= maxNamed {
 			ev["added"], ev["changed"], ev["removed"] = d.Added, d.Changed, d.Removed
+		}
+		if items := nameable(m.touched(m.ctx, libID)); items != nil {
+			ev["items"] = items
 		}
 		m.emit(TopicLibraries, ev)
 		m.PublishChanges(context.Background())
@@ -2690,8 +2690,8 @@ func (m *Manager) scan(ctx context.Context, id string, mode scanMode, told Clear
 	// Deferred last, so it compares before the next scan can start.
 	changes := m.watchChanges(ctx, id)
 	defer func() {
-		if changed := changes(ctx, src, err); err == nil {
-			stats.Changed = changed
+		if err == nil {
+			changes(ctx, src, &stats)
 		}
 	}()
 	if cs, ok := src.(source.CatalogSync); ok {
