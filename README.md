@@ -13,6 +13,8 @@
 
 <a href="#installation">Install</a> &nbsp;|&nbsp; <a href="docs/FEATURES.md">All features</a> &nbsp;|&nbsp; <a href="CONTRIBUTING.md">Contributing</a>
 
+<img src="docs/screenshots/hero-dark.png" alt="Dux Music, public beta: the full view with synced lyrics, the YouTube Music page and a playlist in a narrow window">
+
 </div>
 
 Dux Music is a music player for Linux in the look and feel of [Dux Shell](https://github.com/duxlabs-dev/dux-shell). It takes the shell's colors, corners and motion when the shell runs, and looks just as good on Hyprland, Niri, KDE Plasma or GNOME without it.
@@ -32,8 +34,6 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 
 ![Home with its shelves](docs/screenshots/home.png)
 
-![Full view with synced lyrics](docs/screenshots/lyrics.png)
-
 <p>
 <img src="docs/screenshots/youtube-music.png" alt="YouTube Music with Discover and New from followed artists" width="49%">
 <img src="docs/screenshots/playlist.png" alt="Playlist page tinted by its cover, with the player docked at the bottom" width="49%">
@@ -41,6 +41,8 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 
 <details>
 <summary><b>More screenshots</b></summary>
+
+![The same windows with light and dark swapped](docs/screenshots/hero-light.png)
 
 ![New from followed artists](docs/screenshots/youtube-music-new-releases.png)
 

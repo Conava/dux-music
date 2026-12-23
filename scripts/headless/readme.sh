@@ -2,8 +2,7 @@
 # The README's screenshots: YTM=1 make headless SCENARIO=scripts/headless/readme.sh
 # The music is recorded once from a real YouTube Music account into readme/music.json: its "library" becomes silent
 # files with the real tags and covers, its "ytmusic" part is what the fake server's readme mode shows. Covers are
-# downloaded on the first run into ~/.cache/dmusic-readme. Only the lyrics shot uses an invented track, because real
-# lyrics are not ours to show.
+# downloaded on the first run into ~/.cache/dmusic-readme. The hero-dark and hero-light images are not made here.
 docs=$(dirname "$LIB")/../../docs/screenshots
 fixture=$(dirname "$LIB")/readme/music.json
 final=$W/out/final
@@ -174,48 +173,7 @@ player_shots() {
     ui nowPlayingPatch '{"ambient":false}'
 }
 
-# 6. The full view with synced lyrics, from an invented track
-lyrics_shot() {
-    dir="$music/Sundial Club/Harbor Lights"
-    mkdir -p "$dir"
-    magick -size 800x800 -seed 11 "plasma:#f59e0b-#7c2d12" -blur 0x30 -swirl 140 -modulate 100,95 \
-        -gravity south -font Adwaita-Sans -fill '#fff7ed' -pointsize 72 -annotate +0+90 'HARBOR LIGHTS' "$dir/cover.jpg"
-    n=0
-    for title in "Harbor Lights" "Salt on the Dial" "Long Way to Noon"; do
-        n=$((n + 1))
-        ffmpeg -loglevel error -f lavfi -i anullsrc=r=44100:cl=mono -i "$dir/cover.jpg" -map 0 -map 1 -t $((190 + n * 23)) \
-            -c:v copy -disposition:v attached_pic -metadata title="$title" -metadata artist="Sundial Club" -metadata album="Harbor Lights" \
-            -metadata track="$n" -metadata date=2024 -metadata genre=Indie "$dir/$n.flac"
-    done
-    printf '%s\n' \
-        '[00:00.00]The tide keeps time along the pier' \
-        '[00:08.00]A row of lamps comes on one by one' \
-        '[00:16.00]Somebody hums a song I almost know' \
-        '[00:24.00]And the harbor lights are leading me home' \
-        '[00:32.00]Salt in the wind, a slow bell ringing' \
-        '[00:40.00]Every boat a small and steady star' \
-        '[00:48.00]I count them till the water turns to silver' \
-        '[00:56.00]And the harbor lights are never far' \
-        '[01:04.00]Hold the line and let the evening in' \
-        '[01:12.00]There is room for one more on the shore' >"$dir/1.lrc"
-    rpc libraries.scan "{\"library\":\"$library\"}" >/dev/null
-    harbor() { dp ipc browse.tracks library="$library" | grep -q 'Harbor Lights'; }
-    wait_until "the invented album" 60 harbor
-    sleep 3
-    dp play "$dir" >/dev/null
-    sleep 2
-    dp seek 30 >/dev/null
-    look dark
-    go home
-    expand true
-    element lyrics view
-    cap lyrics
-    element lyrics view
-    expand false
-}
-
 player_shots
-lyrics_shot
 
 # the shots replace the old ones; the busy ones drop to 256 colors, which keeps each under 400 KB
 for f in "$final"/*.png; do
