@@ -160,3 +160,39 @@ func TestAPlaylistEmptiedHereLosesItsCopies(t *testing.T) {
 		})
 	}
 }
+
+// Hearted on the server since the app last read its favorites, a track has no
+// heart in the index, and rating it there is not taking one off.
+func TestARatingCostsNoCopyOfAShortList(t *testing.T) {
+	ctx := context.Background()
+	songs := []string{"m01", "m02", "m03", "m04", "m05", "m06", "m07", "m08", "m09", "m10", "m11", "m12", "m13", "m14"}
+	four, none := 4, 0
+	for name, ratings := range map[string][]*int{
+		"rated":             {&four},
+		"rated and unrated": {&four, &none},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := setup(t, "", nil, nil)
+			lib, err := e.m.Add(ctx, "syncing", "Syncing", map[string]any{}, nil)
+			require.NoError(t, err)
+			e.lib, e.c.limit = lib.ID, 1<<20
+			e.cat.set(func(c *catalog) { c.albums["M"], c.favs = songs, songs[:11] })
+			e.setRules(t, Rule{Kind: KindFavorites})
+			_, err = e.m.Sync(ctx, e.lib, nil)
+			require.NoError(t, err)
+			e.cat.set(func(c *catalog) { c.favs = songs })
+			e.sync(t)
+			require.ElementsMatch(t, songs, cached(t, e.c))
+
+			for _, rating := range ratings {
+				for _, id := range songs[11:] {
+					e.m.MarkChanged(ctx, e.lib, source.ItemTrack, id, nil, rating)
+				}
+			}
+			e.cat.set(func(c *catalog) { c.albums, c.favs, c.favAlbums = map[string][]string{}, nil, nil })
+			e.c.Favorited(ctx, e.lib)
+
+			assert.ElementsMatch(t, songs, cached(t, e.c))
+		})
+	}
+}

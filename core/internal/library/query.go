@@ -348,6 +348,11 @@ func (s *Store) SetMark(ctx context.Context, libID, kind, id string, favorite *b
 	if rating != nil && (*rating < 0 || *rating > 5) {
 		return errors.New("rating must be 0 to 5")
 	}
+	if favorite != nil && !*favorite {
+		if _, err := s.db.ExecContext(ctx, noteHeartOff, libID, kind, id); err != nil {
+			return err
+		}
+	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO marks (library_id, kind, id, favorite, rating, changed_at)
 		VALUES (?1, ?2, ?3, coalesce(?4, 0), coalesce(?5, 0), unixepoch())
 		ON CONFLICT (library_id, kind, id) DO UPDATE SET favorite = coalesce(?4, favorite),
