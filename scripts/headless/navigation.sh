@@ -1,4 +1,4 @@
-# headless-alone: measures frame gaps and click timing, which a loaded machine fails; takes every session slot
+# headless-timing: click timing, which a loaded machine fails; runs alone
 # Back and forward from the keyboard and the mouse side buttons, with and without the full view open, the navigation
 # entry a page without its own lights up.
 # Real keys through wtype and a virtual pointer. Fails when a route or an entry is wrong.

@@ -1,3 +1,4 @@
+# headless-timing: measures frame gaps or click timing, which a loaded machine fails; runs alone, a missed limit is measured again
 # headless-timeout: 900
 # Every motion of the app, timed: track changes, pages, menus, a dialog, queue edits, tabs, the rail, the floating
 # pill, a shelf, presses, then the idle window, a hidden window and speed 0. Each leg records the frame gaps of its
@@ -71,10 +72,8 @@ gaps() {
         check "gap $1" 1 "no frames at speed 0"
     elif [ "$SPEED" = 0 ] && [ "${CLICKED:-}" = 1 ]; then
         check "gap $1" 1 "click frames at speed 0, worst $worst ms not checked"
-    elif [ -z "$worst" ]; then
-        check "gap $1" 0 "no frames"
     else
-        check "gap $1" "$(truth [ "$worst" -le "$GAP_MAX" ])" "worst $worst ms of $n frames"
+        within "gap $1" "$worst" "$GAP_MAX"
     fi
 }
 # timed NAME ACTION [ARG]: an action of the headless target's timed, counted from the call

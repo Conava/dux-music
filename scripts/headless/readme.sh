@@ -3,7 +3,7 @@
 # The music is recorded once from a real YouTube Music account into readme/music.json: its "library" becomes silent
 # files with the real tags and covers, its "ytmusic" part is what the fake server's readme mode shows. Covers are
 # downloaded on the first run into ~/.cache/dmusic-readme. The hero-dark and hero-light images are not made here.
-docs=$(dirname "$LIB")/../../docs/screenshots
+docs=$HEADLESS_REPO/docs/screenshots
 fixture=$(dirname "$LIB")/readme/music.json
 final=$W/out/final
 music=$W/music

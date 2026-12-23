@@ -38,14 +38,20 @@ Names: binary and XDG dirs `dmusic`, app id `io.github.conava.DuxMusic`, icon `d
 
 The developer's desktop session keeps running while you work. Never restart session services, never `make install`, never use `make run` or `make quit` for tests (`quit` can stop the real player), never write to the real config, and read a script before running it if it touches system state. Don't pick PIDs with `pgrep -f` (it matches your own shell); start test processes yourself and use `$!`.
 
-`make headless` runs the real daemon, window and player in an invisible nested Hyprland with private `HOME`, XDG dirs, session bus and a generated library. It writes screenshots and `ui.log` to a temp folder, prints the path and fails on QML errors. A clean run says nothing about the look: read the screenshots.
+`make headless` runs the real daemon, window and player in an invisible nested Hyprland with private `HOME`, XDG dirs, session bus and a generated library. It writes screenshots and `ui.log` to a folder, prints the path and fails on QML errors. A clean run says nothing about the look: read the screenshots.
 
-- `make headless-affected` runs the scenarios covering the files changed since `BASE=` (default: merge-base with `origin/master`) with the environment each needs; `DRY=1` only prints the pick. The file-to-scenario table is in `scripts/headless/sweep.sh`: a new scenario needs a row, and a scenario that covers new files an update.
+- Three levels:
+  - `make headless-quick`, about two minutes: every change.
+  - `make headless-affected`, the scenarios covering the files changed since `BASE=` (default: merge-base with `origin/master`) with the environment each needs: before a handover. `DRY=1` only prints the pick.
+  - `make headless-all`, every scenario: before a release or a large merge.
+- The file-to-scenario table is in `scripts/headless/sweep.sh`: a new scenario needs a row, and a scenario that covers new files an update. `make lint` fails on a UI file no row covers.
 - `make headless SCENARIO=scripts/headless/NAME.sh` runs one. The script's header says what it checks. Set the environment its row in `sweep.sh` lists: `SERVER=1` (fake Subsonic server), `YTM=1` (fake YouTube Music), `DMUSIC_BACKEND=builtin` (built-in player on a private PipeWire). Run `YTM=1` scenarios with both backends when their header says so.
 - `HEADLESS_SCALE=1.5` tests a fractional scale like the developer's screen. Use it for anything about sharpness, edges or covers (`stacks.sh`).
 - `lib.sh` lists the helpers for scenarios; add to the `headless` IPC target in `run.sh` what they lack. Wait for a state (`settle`, `wait_until`), not a time. Pointer feel goes through `pointer`/`click`, since QtTest events hide lag.
 - What the table can't know: a new settings page joins `corners.sh`; a new navigation style or player look `navstyles.sh`; a new field, popup or overlay `keys.sh`; anything new that covers the window `cursors.sh`; a new page's scrolling view declares a `PageScroll` and joins `scroll.sh`. After changing a motion, run `feel.sh` (`FEEL_LEGS="queue press"` for some legs) and report `gaps.txt` before and after. `readme.sh` regenerates `docs/screenshots/` when the look changes.
-- All sessions on the machine share `JOBS_MAX` (4) slots, and a sweep can take them all: run single scenarios while others work.
+- All sessions on the machine share `JOBS_MAX` slots (default: a third of the CPU threads, at least 4). A timing run that waits for all of them lets others in between tries and gives up after `SLOT_WAIT` seconds (default 3600), naming the holders.
+- A scenario marked `# headless-timing` measures frame gaps or click timing. It takes every slot and runs apart from the rest. A check of a time goes through `within`; a run that fails only on such limits is run again, and only a limit missed twice fails.
+- Output goes to `~/.cache/dmusic-headless/<worktree>/<scenario>/`, `latest` pointing at the newest. The last 3 runs and the last failed one stay, nothing older than 14 days; a file named `keep` protects a run.
 - A scenario's call timeout must exceed its own (`# headless-timeout`, default 420 s). Past 590 s, start it detached: `setsid make headless SCENARIO=… > "$log" 2>&1 & echo $!`, then check on the PID with `timeout 590 tail --pid=PID -f /dev/null; tail -5 "$log"`.
 
 ## Architecture rules

@@ -2,7 +2,6 @@ package testenv
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -36,16 +35,21 @@ func build[C io.Closer](open func(path string) (C, error)) (data []byte, err err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
 	path := filepath.Join(dir, "db")
-	db, err := open(path)
-	if err != nil {
-		return nil, err
+	// Only the main file is copied. Pooled connections that close at the same
+	// moment can each leave the -wal file to the other; opening the database
+	// again takes it in.
+	for range 10 {
+		db, err := open(path)
+		if err != nil {
+			return nil, err
+		}
+		if err := db.Close(); err != nil {
+			return nil, err
+		}
+		fi, err := os.Stat(path + "-wal")
+		if err != nil || fi.Size() == 0 {
+			return os.ReadFile(path)
+		}
 	}
-	if err := db.Close(); err != nil {
-		return nil, err
-	}
-	// Only the main file is copied.
-	if fi, err := os.Stat(path + "-wal"); err == nil && fi.Size() > 0 {
-		return nil, fmt.Errorf("closing left %d bytes in the -wal file", fi.Size())
-	}
-	return os.ReadFile(path)
+	return nil, errors.New("closing keeps leaving a -wal file")
 }

@@ -5,20 +5,61 @@
 # then adds no Test and no server library before the window opens, so the window starts with an empty library list.
 # The session has no offline rule, as an install from before the default one; "# headless-new-install" keeps that rule.
 set -u
+# The whole script is one group, so bash reads all of it before running any: editing it doesn't disturb a run.
+{
 here=$(cd "$(dirname "$0")" && pwd)
-repo=$(cd "$here/../.." && pwd)
+repo=${HEADLESS_REPO:-$(cd "$here/../.." && pwd)}
 scenario=$(realpath "${1:-$here/smoke.sh}")
+. "$here/outputs.sh"
+# A scenario marked "# headless-timing" measures the machine as much as the app: a missed limit is measured again.
+if [ -z "${HEADLESS_ONCE:-}" ] && head -n 10 "$scenario" | grep -q '^# headless-timing'; then
+    . "$here/timing.sh"
+    measure_twice "$scenario"
+    exit
+fi
 # Held until this script ends: at most JOBS_MAX sessions run on the machine at once, whichever sweep they belong to.
 . "$here/slots.sh"
-take_slots "$scenario"
+take_slots "$scenario" || exit 1
 # Short on purpose: Hyprland's socket path below it has to fit in 108 bytes.
+links="$repo/core/bin/.runs"
+remove_dead_runs "$links"
 W=$(mktemp -d /tmp/dph.XXXXXX)
-# Only the screenshots and logs stay: the rest, mostly generated music, is up to 230 MB a run in a /tmp that is often
-# RAM. The document portal may still be mounted below rt.
-trap 'find "$W" -xdev -mindepth 1 -maxdepth 1 ! -name out -exec rm -rf --one-file-system {} +' EXIT
-trap 'exit 130' INT TERM HUP
+# Only the screenshots and logs stay, moved out of /tmp: the rest, mostly generated music, is up to 230 MB a run in a
+# /tmp that is often RAM.
+name=$(basename "$scenario" .sh)
+runs="$(output_root)/$(basename "$repo")/$name"
+out="$runs/$(date +%Y%m%d-%H%M%S)-$$"
+status=1
+saved=
+finish() {
+    [ -n "$saved" ] && return
+    saved=1
+    stop_sandbox "$W"
+    mkdir -p "$out" && proc_id $$ >"$out/$MARK" && cp -a "$W/out/." "$out/" 2>/dev/null
+    [ "$status" = 0 ] || touch "$out/failed"
+    ln -sfn "$out" "$runs/latest"
+    remove_tree "$W"
+    rm -rf "$links/$$"
+    prune_runs "$runs"
+    prune_old
+}
+trap finish EXIT
+# timeout passes the signal to its group, so the session's own cleanup stops the daemon, mpv and the window
+stop_session() {
+    [ -n "${session:-}" ] && kill -TERM "$session" 2>/dev/null && wait "$session" 2>/dev/null
+    exit 130
+}
+trap stop_session INT TERM HUP
+proc_id $$ >"$W/$MARK"
 mkdir -p "$W"/{bin,home,out,rt,music,tree,config/qtengine,state,cache,data}
 chmod 700 "$W/rt"
+# The run keeps its own scripts and binary: an edit or a rebuild meanwhile doesn't change what it runs.
+mkdir -p "$W/scripts" "$links/$$"
+cp -a "$here/." "$W/scripts/"
+case $scenario in "$here"/*) scenario="$W/scripts/${scenario#"$here"/}" ;; esac
+here="$W/scripts"
+proc_id $$ >"$links/$$/$MARK"
+ln "$repo/core/bin/dmusic-dev" "$links/$$/dmusic-dev" || exit 1
 # Flatpak makes this folder for an app, and the daemon's socket goes into it.
 [ -n "${FLATPAK_ID:-}" ] && mkdir -p "$W/rt/app/$FLATPAK_ID"
 
@@ -2642,20 +2683,33 @@ if ! head -n 10 "$scenario" | grep -q '^# headless-new-install[[:space:]]*$'; th
     echo '{"rules":[]}' >"$W/config/dmusic/cache.json"
 fi
 
+# The bus socket goes into the run's runtime dir: the default config leaves it in /tmp when the run is killed.
+sed "s|<listen>[^<]*</listen>|<listen>unix:dir=$W/rt</listen>|" /usr/share/dbus-1/session.conf >"$W/dbus.conf"
+# includedir is relative to the config file
+sed -i 's|<includedir>session.d</includedir>|<includedir>/usr/share/dbus-1/session.d</includedir>|' "$W/dbus.conf"
+
 # The dead proxy keeps lyrics providers and artist lookups off the network (localhost, the fake server, bypasses it). Switching the lyrics setting off instead would drop the menu rows the lyrics scenario checks.
-env -i LANG=C.UTF-8 USER="$USER" HOME="$W/home" PATH="$W/bin:$repo/core/bin:/usr/bin:/bin" XDG_RUNTIME_DIR="$W/rt" \
+# In the background and waited for, so a signal reaches the trap at once; the session holds no slot.
+(
+drop_slots
+exec env -i LANG=C.UTF-8 USER="$USER" HOME="$W/home" PATH="$W/bin:$links/$$:/usr/bin:/bin" XDG_RUNTIME_DIR="$W/rt" \
     XDG_CONFIG_HOME="$W/config" XDG_STATE_HOME="$W/state" XDG_CACHE_HOME="$W/cache" XDG_DATA_HOME="$W/data" \
     HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 ${FLATPAK_ID:+FLATPAK_ID="$FLATPAK_ID"} \
     XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/share}" QT_QPA_PLATFORMTHEME=qtengine DMUSIC_WINRULES=off DMUSIC_CAST=off DMUSIC_BACKEND="${DMUSIC_BACKEND:-}" \
     DMUSIC_DISABLE_HOT_RELOAD=1 HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_CRASHREPORTER=1 \
-    W="$W" LIB="$here/lib.sh" SCENARIO="$scenario" HEADLESS_NOLIB="$nolib" SERVER="${SERVER:-}" YTM="${YTM:-}" GAP_MAX="${GAP_MAX:-}" SEEN_MAX="${SEEN_MAX:-}" DELAY="${DELAY:-}" SETTLE="${SETTLE:-}" FEEL_LEGS="${FEEL_LEGS:-}" FEEL_SPEED="${FEEL_SPEED:-}" FEEL_COST="${FEEL_COST:-}" HEADLESS_PROFILE="${HEADLESS_PROFILE:-}" HEADLESS_SCALE="${HEADLESS_SCALE:-}" \
-    timeout -k 30 "${HEADLESS_TIMEOUT:-$limit}" dbus-run-session -- bash "$here/session.sh"
+    W="$W" LIB="$here/lib.sh" HEADLESS_REPO="$repo" SCENARIO="$scenario" HEADLESS_NOLIB="$nolib" SERVER="${SERVER:-}" YTM="${YTM:-}" GAP_MAX="${GAP_MAX:-}" SEEN_MAX="${SEEN_MAX:-}" DELAY="${DELAY:-}" SETTLE="${SETTLE:-}" FEEL_LEGS="${FEEL_LEGS:-}" FEEL_SPEED="${FEEL_SPEED:-}" FEEL_COST="${FEEL_COST:-}" HEADLESS_PROFILE="${HEADLESS_PROFILE:-}" HEADLESS_SCALE="${HEADLESS_SCALE:-}" \
+    timeout -k 30 "${HEADLESS_TIMEOUT:-$limit}" dbus-run-session --config-file="$W/dbus.conf" -- bash "$here/session.sh"
+) &
+session=$!
+wait "$session"
 status=$?
 
 log="$W/out/ui.log"
 # without the lines of a window that closes, whose bindings go one by one
 errors=$(sed '/Exiting due to IPC request/,/Launching config/d' "$log" 2>/dev/null | grep -hE 'TypeError|ReferenceError|Cannot assign|is not a function|Cannot instantiate|Cannot specify anchors for items inside|\.qml[:[][0-9]+.*(rror|nable)' | sort -u)
 [ -n "$errors" ] && { echo "QML errors:"; echo "$errors" | cut -c1-200 | head -20; status=1; }
-echo "output: $W/out"
-ls "$W/out"
+finish
+echo "output: $out"
+ls "$out"
 exit "$status"
+}

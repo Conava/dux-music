@@ -453,7 +453,6 @@ DFloatingWindow {
                             anchors.rightMargin: (sideHost.paneWidth + Theme.windowInset * sideHost.reveal) * (1 - sideHost.overlayMix)
                             anchors.top: parent.top
                             anchors.bottom: parent.bottom
-                            objectName: "pagePane"
                             appShown: window.appShown
                             appBuilt: window.appBuilt
                             finalWidth: Math.max(0, main.finalWidth - (sideHost.overlay || !sideHost.shown ? 0 : sideHost.dockedFull + Theme.windowInset))

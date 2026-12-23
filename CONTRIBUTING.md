@@ -49,7 +49,7 @@ Other targets (`make help` lists them all):
 - `make check` runs lint, tests, the race detector and the build. CI runs the same as parallel jobs, with the Go tests shuffled and uncached.
 - `make test` and `make test-race` skip Go packages that haven't changed since they passed; `TESTFLAGS=-count=1` runs them all.
 - `make test-stress` repeats the Go tests `COUNT` times (default 20) in a new order each round, to bring out one that fails only sometimes.
-- `make headless` runs the real app in an invisible nested Hyprland with its own home, session bus and a generated library, and saves screenshots. `SCENARIO=scripts/headless/NAME.sh` picks a scenario, `make headless-affected` runs the ones covering your changes.
+- `make headless` runs the real app in an invisible nested Hyprland with its own home, session bus and a generated library, and saves screenshots. `SCENARIO=scripts/headless/NAME.sh` picks a scenario, `make headless-quick` runs a short set, `make headless-affected` the ones covering your changes, `make headless-all` every one.
 - `make fmt` formats Go and QML, and `make settings-index` regenerates the settings search index after a settings page changes.
 
 ## Making a change

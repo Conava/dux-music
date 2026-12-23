@@ -2,6 +2,7 @@ package cache
 
 import (
 	"context"
+	"math"
 	"slices"
 	"time"
 
@@ -19,11 +20,12 @@ func none(string) bool { return false }
 // rules, deletes the copies that lost their last rule and queues what is
 // missing.
 func (c *Cache) Sync(ctx context.Context, libID string, match func(key string) bool) {
-	c.sync(ctx, libID, match, false)
+	c.sync(ctx, libID, match, 0)
 }
 
-// sync is Sync; with sure set it believes a list however short.
-func (c *Cache) sync(ctx context.Context, libID string, match func(key string) bool, sure bool) {
+// sync is Sync; it believes a list that lost no more than the given-up tracks,
+// however short it is.
+func (c *Cache) sync(ctx context.Context, libID string, match func(key string) bool, givenUp int) {
 	rules, src, ok := c.rules(ctx, libID)
 	if !ok {
 		c.setWanted(libID, nil)
@@ -81,7 +83,7 @@ func (c *Cache) sync(ctx context.Context, libID string, match func(key string) b
 				items = append(items, it)
 			}
 			g := c.guardOf(src, libID, r.Kind)
-			if sure {
+			if givenUp > 0 && c.lost(ctx, k, list.Tracks) <= givenUp {
 				g = trust
 			}
 			if cover(r.key(), n, list.Tracks, g, err) && list.Name != "" {
@@ -109,6 +111,18 @@ func (c *Cache) sync(ctx context.Context, libID string, match func(key string) b
 		gone[i] = source.Ref{Library: libID, ID: id}
 	}
 	c.touch(gone...)
+}
+
+// lost counts the tracks a rule holds that its list no longer has.
+func (c *Cache) lost(ctx context.Context, k listKey, list []source.Track) int {
+	held, err := covered(ctx, c.db, k.library, k.key)
+	if err != nil {
+		return math.MaxInt
+	}
+	for _, t := range list {
+		delete(held, t.ID)
+	}
+	return len(held)
 }
 
 // refresh recomputes a library's dynamic rules (reading the play counts

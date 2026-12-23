@@ -140,11 +140,12 @@ func TestFavoritesTheUserGaveUpLoseTheirCopies(t *testing.T) {
 func TestAPlaylistEmptiedHereLosesItsCopies(t *testing.T) {
 	ctx := context.Background()
 	for name, tt := range map[string]struct {
-		removed bool
+		removed int
 		left    []string
 	}{
-		"emptied here":             {true, []string{}},
-		"an edit that didn't work": {false, []string{"b", "d"}},
+		"emptied here":             {2, []string{}},
+		"an edit that didn't work": {0, []string{"b", "d"}},
+		"one removed here while the server lists nothing": {1, []string{"b", "d"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := setup(t, "", nil, nil)

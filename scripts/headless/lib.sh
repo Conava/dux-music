@@ -26,6 +26,7 @@
 #   row shows).
 #   ytstate [EXPR]   the fake's /state (liked, librarySongs, albums, subscriptions, playlists, calls), or a Python
 #                    expression on it as `d`: ytstate 'd["liked"]'
+#   within NAME VALUE LIMIT   a limit on a time in ms; every timing check goes through it (see timing.sh)
 #   settle [SECONDS] [MS]  the pause after an action: returns once the main window (and its menus) drew nothing for MS ms
 #                    (250), after SECONDS (1.5, or SETTLE) at the latest. A window that draws every frame, like one with a
 #                    playing track, waits the whole SECONDS: pause first when the scenario allows it
@@ -218,6 +219,17 @@ wait_until() {
         fi
         command sleep 0.05
     done
+}
+# within NAME VALUE LIMIT: a timing check, VALUE and LIMIT in ms; an empty VALUE (nothing measured) misses. timing.sh
+# reads these lines, so every limit on time goes through here. Returns 1 on a miss and sets failed.
+within() {
+    if [ -n "$2" ] && [ "$2" -le "$3" ]; then
+        echo "ok   timing $1: $2 ms, limit $3" >>"$W/out/facts.txt"
+        return 0
+    fi
+    echo "FAIL timing $1: ${2:-nothing measured} ms, over $3" | tee -a "$W/out/facts.txt"
+    failed=1
+    return 1
 }
 # quiet_ms WINDOW: ms since the window last presented a frame, -1 when it isn't there. Not through qs, so a profile
 # counts a calm as one step.

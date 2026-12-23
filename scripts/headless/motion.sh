@@ -1,4 +1,4 @@
-# headless-alone: measures frame gaps and click timing, which a loaded machine fails; takes every session slot
+# headless-timing: measures frame gaps or click timing, which a loaded machine fails; runs alone, a missed limit is measured again
 # Full view, bar and lyrics and queue panel motion: frame gaps while they move, every frame's positions and mid-motion stills, what
 # a click on the bar opens, a track that disappears, reduce motion and the layout modes. GAP_MAX (default 80 ms) is the
 # longest gap allowed inside a move; the worst gap of every leg goes to facts.txt. The page text switches to grayscale
@@ -38,7 +38,7 @@ gaps() {
     local worst
     worst=$(tr ' ' '\n' <"$W/out/$1.frames" | sort -n | tail -1)
     fact "gap $1: worst ${worst:--} ms of $(wc -w <"$W/out/$1.frames") frames"
-    if [ -z "$worst" ]; then fail "gap $1: no frames"; elif [ "$worst" -gt "$GAP_MAX" ]; then fail "gap $1: $worst ms over $GAP_MAX"; fi
+    within "gap $1" "$worst" "$GAP_MAX"
 }
 leg() { # NAME CMD...: frames around CMD, then the check
     local name=$1
