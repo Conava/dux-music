@@ -371,7 +371,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 SettingsData.libraryTab = arg;
                 return true;
             case "railLabels":
-                windowLoader.item.toggleRailLabels();
+                frameProbe.firstIn(frameProbe.window().contentItem, i => i.objectName === "navRail").toggleRailLabels();
                 return true;
             case "prompt":
                 Router.prompt(arg, "", arg, () => {});
