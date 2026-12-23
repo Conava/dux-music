@@ -1071,7 +1071,8 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function nav(): string {
             const w = windowLoader.item;
             const bar = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && (i.objectName === "topNavigation" || i.objectName === "bottomNavigation"));
-            const rail = !w.railNav ? "-" : w.railMix === 0 ? "narrow" : w.railMix < 1 ? "moving" : w.railOver ? "over" : "wide";
+            const r = frameProbe.firstIn(frameProbe.window().contentItem, i => i.objectName === "navRail");
+            const rail = !w.railNav ? "-" : r.mix === 0 ? "narrow" : r.mix < 1 ? "moving" : r.over ? "over" : "wide";
             return [w.navMode, bar?.form ?? "-", rail].join(" ");
         }
         // "X Y" of the middle of each entry of the shown rail or bar, in the navigation's order

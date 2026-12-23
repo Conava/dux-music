@@ -11,6 +11,7 @@ import "../Common/NavFit.js" as NavFit
 // page. It fills the area the page stands in.
 Item {
     id: rail
+    objectName: "navRail"
 
     required property bool railNav
     required property bool compact
