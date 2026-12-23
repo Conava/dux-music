@@ -11,7 +11,8 @@ import (
 type Head struct {
 	Max int
 
-	mu  sync.Mutex
+	mu sync.Mutex
+	// Not embedded: its ReadFrom would let io.Copy bypass Max.
 	buf bytes.Buffer
 }
 

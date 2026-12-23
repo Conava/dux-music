@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -11,6 +10,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/Conava/dux-music/core/internal/capture"
 	"github.com/Conava/dux-music/core/internal/cast"
 	"github.com/Conava/dux-music/core/internal/devices"
 	"github.com/Conava/dux-music/core/internal/ipc"
@@ -141,20 +141,6 @@ func withVersion(ctx context.Context, c component, bin string, args []string, pa
 	return c
 }
 
-// discard keeps the first versionMaxOut bytes and swallows the rest, so a
-// chatty program neither grows memory nor dies of a broken pipe. It does
-// not embed bytes.Buffer, whose ReadFrom would let io.Copy bypass the cap.
-type discard struct{ buf bytes.Buffer }
-
-func (d *discard) Write(b []byte) (int, error) {
-	if room := versionMaxOut - d.buf.Len(); room > 0 {
-		d.buf.Write(b[:min(len(b), room)])
-	}
-	return len(b), nil
-}
-
-func (d *discard) String() string { return d.buf.String() }
-
 // readVersion runs bin with argv under a short timeout and returns what
 // parse finds in its output, or "" when anything goes wrong.
 func readVersion(ctx context.Context, bin string, args []string, parse func(string) string) string {
@@ -165,7 +151,7 @@ func readVersion(ctx context.Context, bin string, args []string, parse func(stri
 	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, args...)
-	var out discard
+	out := capture.Head{Max: versionMaxOut}
 	cmd.Stdout, cmd.Stderr = &out, &out
 	cmd.WaitDelay = versionWaitDelay
 	if err := cmd.Run(); err != nil {

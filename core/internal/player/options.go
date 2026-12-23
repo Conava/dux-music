@@ -6,8 +6,6 @@ import (
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
-
-	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // Configure applies new playback options, live.
@@ -85,18 +83,6 @@ func (p *Player) SetRepeat(ctx context.Context, mode string) error {
 		p.syncNext(ctx)
 		p.publishQueue()
 		p.publishStatus()
-		return nil
-	})
-}
-
-// Mark follows a favorite or rating set on a track, so the playing track and
-// the saved queue don't keep the value they were queued with.
-func (p *Player) Mark(ctx context.Context, ref source.Ref, favorite *bool, rating *int) error {
-	return p.do(ctx, func(context.Context) error {
-		if p.queue.Mark(ref, favorite, rating) {
-			p.publishQueue()
-			p.publishStatus()
-		}
 		return nil
 	})
 }

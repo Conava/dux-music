@@ -57,6 +57,15 @@ func TestMeteredWatchServesEveryFollower(t *testing.T) {
 	assert.Empty(t, late, "a follower that ended isn't called")
 }
 
+// A change can overtake the first answer, which is older then.
+func TestAMeteredChangeOutlivesTheFirstAnswer(t *testing.T) {
+	w := NewMeteredWatch(t.Context(), func(_ context.Context, onChange func(bool)) bool {
+		onChange(true)
+		return false
+	})
+	assert.True(t, w.Watch(t.Context(), func(bool) {}))
+}
+
 func TestNoMeteredWatchIsNeverMetered(t *testing.T) {
 	var w *MeteredWatch
 	assert.False(t, w.Metered())
