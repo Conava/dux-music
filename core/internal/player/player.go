@@ -956,6 +956,11 @@ func (p *Player) handle(m message) {
 		log.Warnf("playback: %s", msg)
 		p.cfg.Publish(TopicError, map[string]string{"message": msg, "code": CodeNoOutput})
 	case "file-loaded":
+		// The backend can move on to the lined-up track before a stop reaches
+		// it. That track's position must not replace the one the stop kept.
+		if !p.active {
+			return
+		}
 		p.loaded, p.cueing = true, false
 		p.endGlide(context.Background())
 		p.applyEnd(context.Background())

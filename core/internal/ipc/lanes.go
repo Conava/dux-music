@@ -14,10 +14,8 @@ import (
 // only reads runs after the earlier writes of the lanes it reads. Nothing else
 // waits, so a write stuck on a server holds up only what depends on it.
 //
-// queue.add may ask a server for its list, so the transport commands pass it,
-// and pass whatever waits behind it except what loads tracks: pause and skip
-// act on what plays now, while the queue keeps the order it was sent in (a
-// clear sent after an add empties what it added).
+// queue.add may wait for a server, so transport commands pass it and what waits
+// behind it, except what loads tracks: pause and skip act on what plays now.
 const (
 	lanePlay      = "play"      // the player and its queue
 	laneMarks     = "marks"     // favorites and ratings, per library

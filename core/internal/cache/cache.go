@@ -279,7 +279,7 @@ func Open(ctx context.Context, cfg Config) (*Cache, error) {
 		wake: make(chan struct{}, 1), probing: make(chan struct{}, 1),
 		// Nothing plays until a status says so: a queue change before the first
 		// status fetches nothing.
-		pre: prefetch{buf: map[source.Ref]*buffered{}, copying: map[source.Ref]bool{}, wake: make(chan struct{}, 1), status: player.Status{State: player.StateStopped}}}
+		pre: prefetch{buf: map[source.Ref]*buffered{}, copying: map[source.Ref]bool{}, leaving: map[source.Ref]chan struct{}{}, wake: make(chan struct{}, 1), status: player.Status{State: player.StateStopped}}}
 	c.ctx, c.stop = context.WithCancel(context.Background())
 	c.notify.Every, c.notify.Report = transfer.Every, c.report
 	c.status.Every, c.status.Report = statusEvery, c.tellChanged
@@ -1362,6 +1362,13 @@ func (c *Cache) fetch(ctx context.Context, j job) error {
 	}
 	file := filepath.Join(dir, fileName(ref))
 	size, m, ok := c.adopt(j, file)
+	if !ok && j.from == nil {
+		// A copy that left the buffer since is on its way into the cache.
+		c.awaitRelease(ctx, ref)
+		if _, taken := c.Cached(ctx, ref); taken {
+			return nil
+		}
+	}
 	if !ok {
 		if c.cfg.Libraries.Unavailable(ctx, ref).Code != "" {
 			return nil

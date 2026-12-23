@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -349,7 +350,12 @@ func TestRefreshAsksALibraryOnce(t *testing.T) {
 	m := NewManager(store, source.Registry{"fake": func(source.Library, source.Env) (source.Source, error) { return src, nil }}, source.Env{})
 	t.Cleanup(m.Close)
 	require.NoError(t, m.Load(ctx))
-	m.awaitAll(ctx)
+	// Publishing the finished start asks the library too.
+	require.Eventually(t, func() bool {
+		m.mu.RLock()
+		defer m.mu.RUnlock()
+		return m.reported["lib"] != ""
+	}, testenv.Wait, time.Millisecond)
 	require.NoError(t, store.AddServerTrack(ctx, "lib", source.Track{ID: "a", Title: "Fresh"}))
 	src.library.Store(0)
 

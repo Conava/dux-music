@@ -261,10 +261,8 @@ func (c *Cache) dropStale(ctx context.Context, lib string) error {
 	return nil
 }
 
-// releaseRule drops a removed rule's coverage, in library scope or with "" in
-// every library, with the rows of the copies no other rule holds, all at once:
-// a sync or a stop in between leaves no row without its rule. unlink then
-// deletes the files and is called with no lock held, as it calls the player.
+// releaseRule drops a removed rule's coverage (scope "" is every library) and the rows no other rule holds in one
+// transaction. Call unlink with no lock held: it calls the player.
 func (c *Cache) releaseRule(ctx context.Context, scope, key string) (unlink func() error, err error) {
 	// The rule is saved as removed, so this has to follow.
 	ctx = context.WithoutCancel(ctx)

@@ -251,3 +251,77 @@ func TestAFolderThatAnswersLateIsPickedUp(t *testing.T) {
 		})
 	}
 }
+
+// Every library writes to one database, so a file on a hung share must not be
+// read inside a write transaction.
+func TestAHungFileDoesNotHoldUpOtherLibraries(t *testing.T) {
+	for name, byWatcher := range map[string]bool{"a scan hangs": false, "the watcher hangs": true} {
+		t.Run(name, func(t *testing.T) {
+			s := testenv.NewSteps(t)
+			ctx := context.Background()
+			share, other, staged := t.TempDir(), t.TempDir(), t.TempDir()
+			// Read in this order: the first is written before the second hangs.
+			writeWAV(t, filepath.Join(staged, "New/1.wav"), tags("N1", "Net", "Far", "1"))
+			writeWAV(t, filepath.Join(staged, "New/2.wav"), tags("N2", "Net", "Far", "2"))
+			writeWAV(t, filepath.Join(other, "o.wav"), tags("O1", "Ann", "Ex", "1"))
+			store := newStore(t)
+			factory := Factory(store)
+			build := func(id, root string) *Source {
+				lib := source.Library{ID: id, Kind: Kind, Name: id, Enabled: true, Config: map[string]any{"folders": []any{root}}}
+				require.NoError(t, store.AddLibrary(ctx, lib))
+				src, err := factory(lib, source.Env{CacheDir: t.TempDir()})
+				require.NoError(t, err)
+				t.Cleanup(func() { src.Close() })
+				return src.(*Source)
+			}
+			hung, release := make(chan struct{}, 1), make(chan struct{})
+			t.Cleanup(func() { close(release) })
+			net := build("net", share)
+			net.read = func(path string) (library.IndexedTrack, error) {
+				switch filepath.Base(path) {
+				case "1.wav": // long enough for the scan to write it before the next file
+					time.Sleep(2 * writeEvery)
+				case "2.wav":
+					hung <- struct{}{}
+					<-release
+				}
+				return readTrack(path)
+			}
+			writeWAV(t, filepath.Join(share, "old.wav"), tags("N0", "Net", "Far", "3"))
+			net.Start()
+			<-net.watching
+			_, err := net.Scan(ctx, nil)
+			require.NoError(t, err)
+
+			s.Step("a file stops answering")
+			require.NoError(s, os.Rename(filepath.Join(staged, "New"), filepath.Join(share, "New")))
+			if !byWatcher {
+				go func() { _, _ = net.Scan(ctx, nil) }()
+			}
+			select {
+			case <-hung:
+			case <-time.After(testenv.Wait):
+				s.Fatal("the file was never read")
+			}
+
+			s.Step("another library is written")
+			local := build("local", other)
+			local.Start()
+			bounded, cancel := context.WithTimeout(ctx, testenv.Wait)
+			defer cancel()
+			_, err = local.Scan(bounded, nil)
+			require.NoError(s, err)
+			assert.Equal(s, map[string]string{"O1": ""}, state(t, local))
+
+			s.Step("the next scan repairs what the stopped one left")
+			require.NoError(s, net.Close())
+			again, err := factory(net.lib, source.Env{CacheDir: t.TempDir()})
+			require.NoError(s, err)
+			t.Cleanup(func() { again.Close() })
+			assert.Equal(s, map[string]string{"N0": "", "N1": ""}, state(t, again.(*Source)), "the stopped scan removed or lost a track")
+			_, err = again.(*Source).Scan(bounded, nil)
+			require.NoError(s, err)
+			assert.Equal(s, map[string]string{"N0": "", "N1": "", "N2": ""}, state(t, again.(*Source)))
+		})
+	}
+}
