@@ -63,8 +63,8 @@ func (c *Cache) Favorited(ctx context.Context, libID string) {
 	c.Sync(ctx, libID, func(k string) bool { return k == KindFavorites || k == allPrefix+KindFavorites })
 }
 
-// PlaylistChanged resyncs a server playlist's rule after it was edited. removed
-// says that the server took tracks off it for the user, who may have emptied it.
-func (c *Cache) PlaylistChanged(ctx context.Context, libID, id string, removed bool) {
+// PlaylistChanged resyncs a server playlist's rule after it was edited. removed is
+// how many tracks the server took off it for the user.
+func (c *Cache) PlaylistChanged(ctx context.Context, libID, id string, removed int) {
 	c.sync(ctx, libID, func(k string) bool { return k == KindPlaylist+":"+id }, removed)
 }

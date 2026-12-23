@@ -89,7 +89,9 @@ DFlickable {
     Connections {
         target: root.loading
 
-        function onLoaded() {
+        function onStatusChanged() {
+            if (root.loading.status === Loader.Loading)
+                return;
             root.loading = null;
             root.buildSections();
         }

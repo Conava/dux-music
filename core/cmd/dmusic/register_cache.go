@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
@@ -93,7 +94,8 @@ func cacheFeature() (feature, func() *cache.Cache) {
 					}
 				case ipc.TopicPlaylists:
 					m := data.(map[string]string)
-					c.Spawn(func() { c.PlaylistChanged(d.Ctx, m["library"], m["id"], m["removed"] != "") })
+					removed, _ := strconv.Atoi(m["removed"])
+					c.Spawn(func() { c.PlaylistChanged(d.Ctx, m["library"], m["id"], removed) })
 				case history.Topic:
 					if lib := countedIn(data); lib != "" {
 						c.Spawn(func() { c.HistoryChanged(d.Ctx, lib) })
