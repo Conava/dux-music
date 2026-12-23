@@ -356,7 +356,7 @@ func TestAMixedQueueGoesOnWhileOneServiceRefuses(t *testing.T) {
 		r.set(true, true)
 		asked := len(r.lookups())
 		for i := range 6 {
-			require.NoError(s, p.PlayShuffled(ctx, mixed("y1", "y2", "y3", "y4", "a"), Origin{}))
+			require.NoError(s, p.PlayShuffled(ctx, mixed("y1", "y2", "y3", "y4", "a"), Origin{}, StartPlaying))
 			q, err := p.Queue(ctx)
 			require.NoError(s, err)
 			require.Equal(s, "a", q.Items[q.Index].Track.ID, "start %d", i)
@@ -406,7 +406,7 @@ func TestStopAfterThisTrackHoldsForARefusedOne(t *testing.T) {
 		r := newRefusing(s.T)
 		r.set(true, false)
 		p, h, ctx := startHeld(s.T, r)
-		require.NoError(s, p.PlayShuffled(ctx, mixed("a"), Origin{}))
+		require.NoError(s, p.PlayShuffled(ctx, mixed("a"), Origin{}, StartPlaying))
 		// not picked by the user, as after a track ends
 		ends := func(first string) Status {
 			s.Helper()
@@ -464,7 +464,7 @@ func TestRestrictedTracksArePassedOver(t *testing.T) {
 				p.passPause = 50 * time.Millisecond
 				require.NoError(t, p.SetRepeat(ctx, repeat))
 				start := time.Now()
-				_ = p.PlayShuffled(ctx, mixed("yr1", "yr2", "yr3", "yr4"), Origin{})
+				_ = p.PlayShuffled(ctx, mixed("yr1", "yr2", "yr3", "yr4"), Origin{}, StartPlaying)
 				st := idle(t, p, ctx)
 				assert.Equal(t, StateStopped, st.State)
 				assert.ElementsMatch(t, []string{"yr1", "yr2", "yr3", "yr4"}, r.lookups())

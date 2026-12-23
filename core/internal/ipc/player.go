@@ -271,7 +271,7 @@ func handlePlayer(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			break
 		}
 		if params.BoolLoose(p, "shuffle") {
-			err = pl.PlayShuffled(ctx, tracks, origin)
+			err = pl.PlayShuffled(ctx, tracks, origin, player.StartPlaying)
 			break
 		}
 		err = pl.Play(ctx, tracks, index-skip, origin)
@@ -491,20 +491,15 @@ func resolveEach(ctx context.Context, deps Deps, refs []source.Ref) ([]source.Tr
 // startShuffle plays a shuffle source, or with "play": false only queues it
 // and leaves the first track paused.
 func startShuffle(ctx context.Context, pl *player.Player, sh library.Shuffle, p map[string]any) error {
-	play, given := Bool(p, "play")
-	play = play || !given
-	stage := params.BoolLoose(p, "stage")
-	switch {
-	case sh.Feed != nil && stage:
-		return pl.StageFeed(ctx, sh.Feed, sh.Origin)
-	case stage:
-		return pl.StageShuffled(ctx, sh.Tracks, sh.Origin)
-	case sh.Feed != nil && play:
-		return pl.PlayFeed(ctx, sh.Feed, sh.Origin)
-	case sh.Feed != nil:
-		return pl.QueueFeed(ctx, sh.Feed, sh.Origin)
-	case play:
-		return pl.PlayShuffled(ctx, sh.Tracks, sh.Origin)
+	mode := player.StartPlaying
+	if play, given := Bool(p, "play"); given && !play {
+		mode = player.StartPaused
 	}
-	return pl.QueueShuffled(ctx, sh.Tracks, sh.Origin)
+	if params.BoolLoose(p, "stage") {
+		mode = player.StartStaged
+	}
+	if sh.Feed != nil {
+		return pl.PlayFeed(ctx, sh.Feed, sh.Origin, mode)
+	}
+	return pl.PlayShuffled(ctx, sh.Tracks, sh.Origin, mode)
 }

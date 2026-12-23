@@ -74,7 +74,7 @@ func TestPlayTurnsShuffleOff(t *testing.T) {
 			require.NoError(t, p.SetRemote(ctx, &fakeRemote{}, false))
 			require.NoError(t, p.SetShuffle(ctx, tt.before))
 			if tt.shuffled {
-				require.NoError(t, p.PlayShuffled(ctx, tracks("a", "b", "c"), Origin{}))
+				require.NoError(t, p.PlayShuffled(ctx, tracks("a", "b", "c"), Origin{}, StartPlaying))
 			} else {
 				require.NoError(t, p.Play(ctx, tracks("a", "b", "c"), 1, Origin{}))
 			}
@@ -241,7 +241,7 @@ func TestAPlayThatCannotStartChangesNothing(t *testing.T) {
 	s.Step("a play of tracks that can't play now is refused")
 	require.Error(s, p.Play(ctx, tracks("x", "y"), 0, Origin{}))
 	unchanged("play")
-	require.Error(s, p.PlayShuffled(ctx, tracks("x", "y"), Origin{}))
+	require.Error(s, p.PlayShuffled(ctx, tracks("x", "y"), Origin{}, StartPlaying))
 	unchanged("shuffled")
 
 	s.Step("so is a start outside the list")
@@ -321,7 +321,7 @@ func TestARemovedLibraryAddsNothingMore(t *testing.T) {
 	}
 
 	s.Step("a shuffle refill already fetching adds none of its tracks")
-	require.NoError(s, p.PlayFeed(ctx, feed, Origin{Kind: "tracks"}))
+	require.NoError(s, p.PlayFeed(ctx, feed, Origin{Kind: "tracks"}, StartPlaying))
 	n := queued(ctx, p)
 	armed.Store(true)
 	require.NoError(s, p.Jump(ctx, n-1))

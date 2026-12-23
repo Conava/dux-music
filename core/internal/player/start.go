@@ -72,23 +72,19 @@ func (p *Player) Play(ctx context.Context, tracks []source.Track, start int, ori
 	})
 }
 
-// PlayShuffled replaces the queue with tracks in shuffled order and plays.
-func (p *Player) PlayShuffled(ctx context.Context, tracks []source.Track, origin Origin) error {
-	return p.shuffled(ctx, tracks, origin, true, false)
-}
+// StartMode is how far a new shuffled or fed queue is started.
+type StartMode int
 
-// QueueShuffled is PlayShuffled that leaves the first track loaded and paused.
-func (p *Player) QueueShuffled(ctx context.Context, tracks []source.Track, origin Origin) error {
-	return p.shuffled(ctx, tracks, origin, false, false)
-}
+const (
+	StartPlaying StartMode = iota
+	// StartPaused loads the first track and leaves it paused.
+	StartPaused
+	// StartStaged loads nothing: no stream is looked up until the first Play.
+	StartStaged
+)
 
-// StageShuffled fills the queue like QueueShuffled but loads nothing: no
-// stream is looked up until the first Play.
-func (p *Player) StageShuffled(ctx context.Context, tracks []source.Track, origin Origin) error {
-	return p.shuffled(ctx, tracks, origin, false, true)
-}
-
-func (p *Player) shuffled(ctx context.Context, tracks []source.Track, origin Origin, play, stage bool) error {
+// PlayShuffled replaces the queue with tracks in shuffled order.
+func (p *Player) PlayShuffled(ctx context.Context, tracks []source.Track, origin Origin, mode StartMode) error {
 	if len(tracks) == 0 {
 		return errors.New("nothing to play")
 	}
@@ -99,57 +95,12 @@ func (p *Player) shuffled(ctx context.Context, tracks []source.Track, origin Ori
 		p.queue.SetShuffle(true)
 		p.newQueue()
 		p.queue.Replace(tracks, -1, origin)
-		if stage {
-			return p.stageQueue(ctx)
-		}
-		return p.startQueue(ctx, play)
+		return p.startQueue(ctx, mode)
 	})
 }
 
-// startQueue loads the queue's current item. open() only unpauses, never
-// pauses, so without play the pause comes first, before a cached stream can
-// start; Pause does the same while loading.
-func (p *Player) startQueue(ctx context.Context, play bool) error {
-	if !play {
-		p.setProp(ctx, "pause", true)
-	}
-	return p.loadCurrent(ctx, 0, play)
-}
-
-// stageQueue leaves the queue's current item selected and stopped, as a
-// restored queue is: Play loads it.
-func (p *Player) stageQueue(ctx context.Context) error {
-	p.stop(ctx)
-	p.pos = 0
-	p.publishQueue()
-	p.publishStatus()
-	p.markDirty()
-	return nil
-}
-
-// everQueued says a queue was loaded at some point, now or earlier.
-func (p *Player) everQueued() bool {
-	p.started = p.started || p.queue.Len() > 0
-	return p.started
-}
-
-// PlayFeed starts a queue from feed and keeps topping it up.
-func (p *Player) PlayFeed(ctx context.Context, feed Feed, origin Origin) error {
-	return p.fed(ctx, feed, origin, true, false)
-}
-
-// QueueFeed is PlayFeed that leaves the first track loaded and paused.
-func (p *Player) QueueFeed(ctx context.Context, feed Feed, origin Origin) error {
-	return p.fed(ctx, feed, origin, false, false)
-}
-
-// StageFeed is QueueFeed that loads nothing: no stream is looked up until the
-// first Play.
-func (p *Player) StageFeed(ctx context.Context, feed Feed, origin Origin) error {
-	return p.fed(ctx, feed, origin, false, true)
-}
-
-func (p *Player) fed(ctx context.Context, feed Feed, origin Origin, play, stage bool) error {
+// PlayFeed starts a shuffled queue from feed and keeps topping it up.
+func (p *Player) PlayFeed(ctx context.Context, feed Feed, origin Origin, mode StartMode) error {
 	first, err := feed.Next(ctx, feedBatch)
 	if err != nil {
 		return err
@@ -166,9 +117,31 @@ func (p *Player) fed(ctx context.Context, feed Feed, origin Origin, play, stage 
 		p.queue.Replace(first, -1, origin)
 		p.queue.SetShuffle(true)
 		p.feed = feed
-		if stage {
-			return p.stageQueue(ctx)
-		}
-		return p.startQueue(ctx, play)
+		return p.startQueue(ctx, mode)
 	})
+}
+
+// startQueue starts the queue's current item. A staged one is left selected and
+// stopped, as a restored queue is: Play loads it. open() only unpauses, never
+// pauses, so a paused start pauses first, before a cached stream can start;
+// Pause does the same while loading.
+func (p *Player) startQueue(ctx context.Context, mode StartMode) error {
+	switch mode {
+	case StartStaged:
+		p.stop(ctx)
+		p.pos = 0
+		p.publishQueue()
+		p.publishStatus()
+		p.markDirty()
+		return nil
+	case StartPaused:
+		p.setProp(ctx, "pause", true)
+	}
+	return p.loadCurrent(ctx, 0, mode == StartPlaying)
+}
+
+// everQueued says a queue was loaded at some point, now or earlier.
+func (p *Player) everQueued() bool {
+	p.started = p.started || p.queue.Len() > 0
+	return p.started
 }

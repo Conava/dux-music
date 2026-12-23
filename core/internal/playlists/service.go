@@ -158,7 +158,7 @@ func (s *Service) Play(ctx context.Context, id string, index int, shuffle bool) 
 	}
 	origin := player.Origin{Kind: "playlist", ID: p.ID, Name: p.Name}
 	if shuffle {
-		return s.Player.PlayShuffled(ctx, p.Tracks, origin)
+		return s.Player.PlayShuffled(ctx, p.Tracks, origin, player.StartPlaying)
 	}
 	return s.Player.Play(ctx, p.Tracks, index, origin)
 }
