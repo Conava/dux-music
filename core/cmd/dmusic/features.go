@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/keyring"
+	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/loudness"
 	"github.com/Conava/dux-music/core/internal/sysvol"
 )
@@ -17,6 +18,8 @@ type daemon struct {
 	Mixer *sysvol.Mixer
 	// Meter reads audio through ffmpeg; unavailable without it.
 	Meter *loudness.Meter
+	// Metered watches whether the connection is metered.
+	Metered *library.MeteredWatch
 	// PipeWire says whether the PipeWire tools were found at startup.
 	PipeWire bool
 	// ready closes once every start has returned; it may never, when one hangs.
