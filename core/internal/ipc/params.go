@@ -77,6 +77,33 @@ func Ints(p map[string]any, key string) ([]int, error) {
 	return out, nil
 }
 
+// playlistRows reads the rows a playlist edit expects, each written
+// "position:track id". A malformed one is an error: dropping it would drop the
+// protection it asks for.
+func playlistRows(p map[string]any, key string) (source.PlaylistRows, error) {
+	raw, ok := p[key].([]any)
+	switch {
+	case p[key] == nil:
+		return nil, nil
+	case !ok:
+		raw = []any{p[key]}
+	}
+	rows := make(source.PlaylistRows, len(raw))
+	for _, x := range raw {
+		s, _ := x.(string)
+		pos, id, ok := strings.Cut(s, ":")
+		at, err := strconv.Atoi(pos)
+		if !ok || err != nil || at < 0 {
+			return nil, fmt.Errorf("%s: %v is not position:track id", key, x)
+		}
+		if old, twice := rows[at]; twice && old != id {
+			return nil, fmt.Errorf("%s: position %d has two ids", key, at)
+		}
+		rows[at] = id
+	}
+	return rows, nil
+}
+
 // Bool reads true/false; ok is false when the key is absent or not a bool.
 func Bool(p map[string]any, key string) (v, ok bool) {
 	switch b := p[key].(type) {

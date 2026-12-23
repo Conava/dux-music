@@ -3,10 +3,12 @@ package ytmusic
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -185,14 +187,14 @@ func TestWriterEditingAnOwnPlaylistChangesItOnYouTubeMusic(t *testing.T) {
 	t.Run("move puts the track before its successor", func(t *testing.T) {
 		f := ownPlaylist(t)
 		w := newTestWriter(t, f)
-		require.NoError(t, w.MovePlaylistTrack(ctx, ownID, 0, 2))
+		require.NoError(t, w.MovePlaylistTrack(ctx, ownID, 0, 2, nil))
 		acts := actionsOf(t, f.writes()[0])
 		// After the move the order is 1, 2, 0, 3, 4: the successor is item 3.
 		assert.Equal(t, map[string]any{"action": "ACTION_MOVE_VIDEO_BEFORE", "setVideoId": sets[0], "movedSetVideoIdSuccessor": sets[3]}, acts[0])
 
 		f = ownPlaylist(t)
 		w = newTestWriter(t, f)
-		require.NoError(t, w.MovePlaylistTrack(ctx, ownID, 1, 4))
+		require.NoError(t, w.MovePlaylistTrack(ctx, ownID, 1, 4, nil))
 		acts = actionsOf(t, f.writes()[0])
 		assert.Equal(t, sets[1], acts[0]["setVideoId"])
 		assert.NotContains(t, acts[0], "movedSetVideoIdSuccessor", "moved to the end has no successor")
@@ -248,15 +250,12 @@ func TestWriterFindsATrackBeyondTheFirstPageAndOneThatAppearsTwice(t *testing.T)
 	st := testenv.NewSteps(t)
 	ctx := context.Background()
 	videos, sets := ownIDs(t)
-	row := func(video, set string) string {
-		return `{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"` + video + `","playlistSetVideoId":"` + set + `"},` +
-			`"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"T"}]}}}]}}`
-	}
 	// Positions 5 and 6 are on the second page; 5 repeats the video at 1.
 	f := ownPlaylist(t)
 	f.page["VL"+ownID] = longOwnPlaylist(t, "CONT-playlist-own-1")
 	f.page["CONT-playlist-own-1"] = `{"onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":[` +
-		row(videos[1], "SDUP") + `,` + row("vLast", "SLAST") + `]}}]}`
+		listRow(videos[1], "SDUP") + `,` + listRow("vLast", "SLAST") + `]}}]}`
+	all := append(slices.Clone(videos), videos[1], "vLast")
 	w := newTestWriter(t, f)
 	sent := func() []map[string]any {
 		got := f.writes()
@@ -264,11 +263,11 @@ func TestWriterFindsATrackBeyondTheFirstPageAndOneThatAppearsTwice(t *testing.T)
 		return actionsOf(t, got[len(got)-1])
 	}
 	remove := func(at int, set, video string) {
-		require.NoError(st, w.UpdatePlaylist(ctx, ownID, source.PlaylistEdit{RemoveIndexes: []int{at}}))
+		require.NoError(st, w.UpdatePlaylist(ctx, ownID, source.PlaylistEdit{RemoveIndexes: []int{at}, Expect: source.PlaylistRows{at: video}}))
 		assert.Equal(st, []map[string]any{{"action": "ACTION_REMOVE_VIDEO", "setVideoId": set, "removedVideoId": video}}, sent(), "remove %d", at)
 	}
 	move := func(from, to int, set, successor string) {
-		require.NoError(st, w.MovePlaylistTrack(ctx, ownID, from, to))
+		require.NoError(st, w.MovePlaylistTrack(ctx, ownID, from, to, source.PlaylistRows{from: all[from], to: all[to]}))
 		want := map[string]any{"action": "ACTION_MOVE_VIDEO_BEFORE", "setVideoId": set}
 		if successor != "" {
 			want["movedSetVideoIdSuccessor"] = successor
@@ -286,6 +285,70 @@ func TestWriterFindsATrackBeyondTheFirstPageAndOneThatAppearsTwice(t *testing.T)
 	move(6, 5, "SLAST", "SDUP")
 	move(1, 5, sets[1], "SLAST")
 	move(0, 6, sets[0], "")
+
+	st.Step("only the pages up to the last row that counts are read")
+	before := f.count()
+	remove(1, sets[1], videos[1])
+	assert.Equal(st, 2, f.count()-before, "one page and the edit")
+}
+
+func listRow(video, set string) string {
+	return `{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"` + video + `","playlistSetVideoId":"` + set + `"},` +
+		`"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"T"}]}}}]}}`
+}
+
+// The client saw a b c d a. Whatever another device did to a row the edit
+// names, nothing of the edit is sent and the pages kept for a reload go.
+func TestAnEditForAnOlderPlaylistIsRefused(t *testing.T) {
+	ctx := context.Background()
+	name := "New"
+	removeC := func(w *writer) error {
+		return w.UpdatePlaylist(ctx, ownID, source.PlaylistEdit{Name: &name, Add: []string{"x"}, RemoveIndexes: []int{2}, Expect: source.PlaylistRows{2: "c"}})
+	}
+	removeFirstA := func(w *writer) error {
+		return w.UpdatePlaylist(ctx, ownID, source.PlaylistEdit{RemoveIndexes: []int{0}, Expect: source.PlaylistRows{0: "a", 4: "a"}})
+	}
+	moveCUp := func(w *writer) error {
+		return w.MovePlaylistTrack(ctx, ownID, 2, 0, source.PlaylistRows{2: "c", 0: "a"})
+	}
+	for _, tc := range []struct {
+		name, now string
+		edit      func(*writer) error
+		refused   bool
+	}{
+		{"nothing changed, remove", "abcda", removeC, false},
+		{"nothing changed, move", "abcda", moveCUp, false},
+		{"only later rows changed", "abcdna", removeC, false},
+		{"track inserted before, remove", "nabcda", removeC, true},
+		{"track inserted before, move", "nabcda", moveCUp, true},
+		{"track removed before, remove", "bcda", removeC, true},
+		{"track removed before, move", "bcda", moveCUp, true},
+		{"track moved, remove", "abdca", removeC, true},
+		{"track moved, move", "abdca", moveCUp, true},
+		{"other neighbour at the target", "bacda", moveCUp, true},
+		{"one of two copies gone", "abcd", removeFirstA, true},
+		{"emptied", "", removeC, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var rows []string
+			for i, v := range tc.now {
+				rows = append(rows, listRow(string(v), fmt.Sprintf("S%d", i)))
+			}
+			f := &fakeYT{page: map[string]string{"VL" + ownID: onePage(strings.Join(rows, ","))}}
+			w := newTestWriter(t, f)
+			dropped := 0
+			w.onEdit = func() { dropped++ }
+			err := tc.edit(w)
+			assert.Equal(t, 1, dropped, "a reload reads the service again")
+			if !tc.refused {
+				require.NoError(t, err)
+				assert.Len(t, f.writes(), 1)
+				return
+			}
+			assert.ErrorIs(t, err, source.ErrPlaylistChanged)
+			assert.Empty(t, f.writes())
+		})
+	}
 }
 
 func TestWriterRefusesBadPositionsAndStalePlaylists(t *testing.T) {
@@ -294,16 +357,16 @@ func TestWriterRefusesBadPositionsAndStalePlaylists(t *testing.T) {
 		f := ownPlaylist(t)
 		w := newTestWriter(t, f)
 		assert.Error(t, w.UpdatePlaylist(ctx, ownID, source.PlaylistEdit{RemoveIndexes: []int{-1}}))
-		assert.Error(t, w.MovePlaylistTrack(ctx, ownID, -1, 0))
-		assert.Error(t, w.MovePlaylistTrack(ctx, ownID, 0, -2))
+		assert.Error(t, w.MovePlaylistTrack(ctx, ownID, -1, 0, nil))
+		assert.Error(t, w.MovePlaylistTrack(ctx, ownID, 0, -2, nil))
 		assert.Zero(t, f.count())
 	})
 	t.Run("positions past the end send no write", func(t *testing.T) {
 		f := ownPlaylist(t)
 		w := newTestWriter(t, f)
 		assert.ErrorContains(t, w.UpdatePlaylist(ctx, ownID, source.PlaylistEdit{RemoveIndexes: []int{0, 5}}), "position")
-		assert.Error(t, w.MovePlaylistTrack(ctx, ownID, 0, 5))
-		assert.Error(t, w.MovePlaylistTrack(ctx, ownID, 5, 0))
+		assert.Error(t, w.MovePlaylistTrack(ctx, ownID, 0, 5, nil))
+		assert.Error(t, w.MovePlaylistTrack(ctx, ownID, 5, 0, nil))
 		assert.Empty(t, f.writes())
 	})
 	t.Run("a row without a setVideoId means the playlist changed", func(t *testing.T) {
@@ -317,7 +380,7 @@ func TestWriterRefusesBadPositionsAndStalePlaylists(t *testing.T) {
 		f := ownPlaylist(t)
 		w := newTestWriter(t, f)
 		require.NoError(t, w.UpdatePlaylist(ctx, ownID, source.PlaylistEdit{}))
-		require.NoError(t, w.MovePlaylistTrack(ctx, ownID, 2, 2))
+		require.NoError(t, w.MovePlaylistTrack(ctx, ownID, 2, 2, nil))
 		assert.Zero(t, f.count())
 		assert.Empty(t, f.writes())
 	})
@@ -336,7 +399,7 @@ func TestWriterRepliesWithoutSuccessAreErrorsNamingTheAction(t *testing.T) {
 	assert.ErrorContains(t, w.UpdatePlaylist(ctx, ownID, source.PlaylistEdit{Name: &n}), "rename")
 	assert.ErrorContains(t, w.UpdatePlaylist(ctx, ownID, source.PlaylistEdit{Add: []string{"a"}}), "add")
 	assert.ErrorContains(t, w.UpdatePlaylist(ctx, ownID, source.PlaylistEdit{RemoveIndexes: []int{0}}), "remove")
-	assert.ErrorContains(t, w.MovePlaylistTrack(ctx, ownID, 0, 1), "move")
+	assert.ErrorContains(t, w.MovePlaylistTrack(ctx, ownID, 0, 1, nil), "move")
 
 	f = failing("playlist/delete")
 	w = newTestWriter(t, f)

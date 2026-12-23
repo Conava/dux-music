@@ -340,16 +340,26 @@ func (s *Source) CreatePlaylist(ctx context.Context, name string, trackIDs []str
 	return s.playlist(p), err
 }
 
-// MovePlaylistTrack rewrites the playlist in the new order: Subsonic has
-// no move call, but createPlaylist with a playlistId replaces the songs.
-func (s *Source) MovePlaylistTrack(ctx context.Context, id string, from, to int) error {
+// expected reads the playlist's track ids and checks the rows an edit expects.
+func (s *Source) expected(ctx context.Context, id string, rows source.PlaylistRows) ([]string, error) {
 	p, err := s.client.Playlist(ctx, id)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	ids := make([]string, len(p.Entry))
 	for i, e := range p.Entry {
 		ids[i] = string(e.ID)
+	}
+	return ids, rows.Check(ids)
+}
+
+// MovePlaylistTrack rewrites the playlist in the new order: Subsonic has no
+// move call, but createPlaylist with a playlistId replaces the songs. A change
+// on another device between the read and the rewrite is lost.
+func (s *Source) MovePlaylistTrack(ctx context.Context, id string, from, to int, expect source.PlaylistRows) error {
+	ids, err := s.expected(ctx, id, expect)
+	if err != nil {
+		return err
 	}
 	if from < 0 || from >= len(ids) || to < 0 || to >= len(ids) {
 		return fmt.Errorf("positions must be 0 to %d", len(ids)-1)
@@ -377,7 +387,14 @@ func (s *Source) DeletePlaylist(ctx context.Context, id string) error {
 	return err
 }
 
+// UpdatePlaylist sends positions, the only way Subsonic removes: between the
+// check and the edit another device can still shift them.
 func (s *Source) UpdatePlaylist(ctx context.Context, id string, edit source.PlaylistEdit) error {
+	if len(edit.Expect) > 0 {
+		if _, err := s.expected(ctx, id, edit.Expect); err != nil {
+			return err
+		}
+	}
 	return s.client.UpdatePlaylist(ctx, id, edit.Name, edit.Add, edit.RemoveIndexes)
 }
 

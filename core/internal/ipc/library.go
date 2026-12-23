@@ -71,8 +71,8 @@ func RegisterLibraries(r *Registry, d *Deps) {
 		MethodSpec{Name: "playlists.list", Desc: "Server playlists of a library", Params: []ParamSpec{Req("library", "")}, Read: true},
 		MethodSpec{Name: "playlists.get", Desc: "A server playlist with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", ""), Opt("first", firstDesc)}, Read: true},
 		MethodSpec{Name: "playlists.create", Desc: "Create a server playlist", Params: []ParamSpec{Req("library", ""), Req("name", ""), Opt("tracks", "track ids in that library")}},
-		MethodSpec{Name: "playlists.update", Desc: "Rename or edit a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", ""), Opt("name", ""), Opt("add", "track ids to append"), Opt("remove", "positions to remove")}},
-		MethodSpec{Name: "playlists.move", Desc: "Move a track within a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", ""), Req("from", "position"), Req("to", "position")}},
+		MethodSpec{Name: "playlists.update", Desc: "Rename or edit a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", ""), Opt("name", ""), Opt("add", "track ids to append"), Opt("remove", "positions to remove"), Opt("expect", expectDesc)}},
+		MethodSpec{Name: "playlists.move", Desc: "Move a track within a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", ""), Req("from", "position"), Req("to", "position"), Opt("expect", expectDesc)}},
 		MethodSpec{Name: "playlists.delete", Desc: "Delete a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", "")}},
 	)
 }
@@ -648,6 +648,8 @@ func mergeJSON(m map[string]any, v any) error {
 	return json.Unmarshal(data, &m)
 }
 
+const expectDesc = "position:track id of rows in the playlist before the edit; without an id, the playlist ends there. The edit is refused (playlistChanged) if a row differs"
+
 // PlaylistChanged publishes a server playlist edit, so every window reloads it.
 func PlaylistChanged(bus *Bus, lib, id string) {
 	bus.Publish(TopicPlaylists, map[string]string{"library": lib, "id": id})
@@ -657,9 +659,9 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 	p := req.Params
 	lib := Str(p, "library")
 	done := func(err error) {
-		if err == nil {
-			PlaylistChanged(deps.Bus, lib, Str(p, "id"))
-		}
+		// A failed edit may have changed a part, or failed because the
+		// playlist isn't what the windows show.
+		PlaylistChanged(deps.Bus, lib, Str(p, "id"))
 		replyServer(w, req.ID)(map[string]bool{"ok": err == nil}, err)
 	}
 	switch req.Method {
@@ -705,6 +707,10 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 			return
 		}
 		edit.RemoveIndexes = remove
+		if edit.Expect, err = playlistRows(p, "expect"); err != nil {
+			w.RespondError(req.ID, err.Error())
+			return
+		}
 		done(ed.UpdatePlaylist(ctx, Str(p, "id"), edit))
 	case "playlists.move":
 		mv, err := Capability[source.PlaylistReorderer](deps.Libraries, lib, "reordering playlists")
@@ -714,11 +720,12 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 		}
 		from, ferr := Int(p, "from", -1)
 		to, terr := Int(p, "to", -1)
-		if err := errors.Join(ferr, terr); err != nil {
+		expect, eerr := playlistRows(p, "expect")
+		if err := errors.Join(ferr, terr, eerr); err != nil {
 			w.RespondError(req.ID, err.Error())
 			return
 		}
-		done(mv.MovePlaylistTrack(ctx, Str(p, "id"), from, to))
+		done(mv.MovePlaylistTrack(ctx, Str(p, "id"), from, to, expect))
 	case "playlists.delete":
 		del, err := Capability[source.PlaylistDeleter](deps.Libraries, lib, "deleting playlists")
 		if err != nil {

@@ -255,7 +255,7 @@ ItemMenu {
             DaemonBridge.notice(I18n.tr("Hidden", "toast after an online song is hidden"));
             break;
         case "removeFromPlaylist":
-            Router.removeFromPlaylist(playlistId, playlistIndexes);
+            Router.removeFromPlaylist(playlistId, playlistIndexes, tracks);
             break;
         case "playAfter":
             {

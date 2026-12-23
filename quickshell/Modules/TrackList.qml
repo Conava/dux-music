@@ -774,7 +774,7 @@ Item {
         playlistId: root.playlistId
         context: root.context
         onRemoveRequested: {
-            Router.removeFromPlaylist(root.playlistId, root.selectedPositions);
+            Router.removeFromPlaylist(root.playlistId, root.selectedPositions, root.selectedTracks);
             root.clearSelection();
         }
         onDone: root.clearSelection()

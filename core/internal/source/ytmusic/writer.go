@@ -20,7 +20,8 @@ type writer struct {
 	c *innertube.Client
 	// onLike runs after a like or subscription changed the library lists.
 	onLike func()
-	// onEdit runs after an own playlist was changed or deleted.
+	// onEdit runs after an edit was sent, whatever came of it, and when a
+	// playlist isn't what an edit expected: a kept copy may be out of date.
 	onEdit func()
 	// library stamps the results' Library field.
 	library string
@@ -53,7 +54,8 @@ func (w *writer) CreatePlaylist(ctx context.Context, name string, trackIDs []str
 }
 
 // UpdatePlaylist applies the rename, the removals and the additions in one
-// request. Positions are checked against the playlist as it is now.
+// request. A removal names its row by setVideoId, so a change on another
+// device after the read can't make it hit another row.
 func (w *writer) UpdatePlaylist(ctx context.Context, id string, edit source.PlaylistEdit) error {
 	id = innertube.PlaylistID(strings.TrimSpace(id))
 	if id == "" {
@@ -72,8 +74,12 @@ func (w *writer) UpdatePlaylist(ctx context.Context, id string, edit source.Play
 		actions = append(actions, map[string]any{"action": "ACTION_SET_PLAYLIST_NAME", "playlistName": name})
 		names = append(names, "rename")
 	}
-	if len(edit.RemoveIndexes) > 0 {
-		list, err := w.readPlaylist(ctx, id)
+	if len(edit.RemoveIndexes)+len(edit.Expect) > 0 {
+		rows := 0
+		for _, i := range edit.RemoveIndexes {
+			rows = max(rows, i+1)
+		}
+		list, err := w.readRows(ctx, id, rows, edit.Expect)
 		if err != nil {
 			return err
 		}
@@ -82,11 +88,13 @@ func (w *writer) UpdatePlaylist(ctx context.Context, id string, edit source.Play
 				return fmt.Errorf("position %d is past the end of the playlist (%d tracks)", i, len(list))
 			}
 			if list[i].setID == "" {
-				return errChanged
+				return w.changed()
 			}
 			actions = append(actions, map[string]any{"action": "ACTION_REMOVE_VIDEO", "setVideoId": list[i].setID, "removedVideoId": list[i].videoID})
 		}
-		names = append(names, "remove")
+		if len(edit.RemoveIndexes) > 0 {
+			names = append(names, "remove")
+		}
 	}
 	if len(edit.Add) > 0 {
 		for _, v := range edit.Add {
@@ -102,8 +110,6 @@ func (w *writer) UpdatePlaylist(ctx context.Context, id string, edit source.Play
 	}
 	return w.edit(ctx, id, actions, strings.Join(names, ", "))
 }
-
-var errChanged = errors.New("the playlist changed on YouTube Music, reload it and try again")
 
 // DeletePlaylist deletes an own playlist.
 func (w *writer) DeletePlaylist(ctx context.Context, id string) error {
@@ -124,7 +130,7 @@ func (w *writer) DeletePlaylist(ctx context.Context, id string) error {
 
 // MovePlaylistTrack moves the track at position from so that it ends up at
 // position to.
-func (w *writer) MovePlaylistTrack(ctx context.Context, id string, from, to int) error {
+func (w *writer) MovePlaylistTrack(ctx context.Context, id string, from, to int, expect source.PlaylistRows) error {
 	id = innertube.PlaylistID(strings.TrimSpace(id))
 	if id == "" {
 		return errors.New("no playlist given")
@@ -135,23 +141,24 @@ func (w *writer) MovePlaylistTrack(ctx context.Context, id string, from, to int)
 	if from == to {
 		return nil
 	}
-	list, err := w.readPlaylist(ctx, id)
+	// one row more: the track goes before it
+	list, err := w.readRows(ctx, id, max(from, to)+2, expect)
 	if err != nil {
 		return err
 	}
 	if from >= len(list) || to >= len(list) {
-		return fmt.Errorf("positions must be 0 to %d", len(list)-1)
+		return errors.New("a position is past the end of the playlist")
 	}
 	moved := list[from]
 	if moved.setID == "" {
-		return errChanged
+		return w.changed()
 	}
 	order := slices.Insert(slices.Delete(slices.Clone(list), from, from+1), to, moved)
 	act := map[string]any{"action": "ACTION_MOVE_VIDEO_BEFORE", "setVideoId": moved.setID}
 	if to+1 < len(order) {
 		next := order[to+1].setID
 		if next == "" {
-			return errChanged
+			return w.changed()
 		}
 		act["movedSetVideoIdSuccessor"] = next
 	}
@@ -159,6 +166,7 @@ func (w *writer) MovePlaylistTrack(ctx context.Context, id string, from, to int)
 }
 
 func (w *writer) edit(ctx context.Context, id string, actions []map[string]any, what string) error {
+	defer w.edited()
 	n, err := w.c.Post(ctx, "browse/edit_playlist", map[string]any{"playlistId": id, "actions": actions}, innertube.AuthRequired)
 	if err != nil {
 		return err
@@ -166,7 +174,6 @@ func (w *writer) edit(ctx context.Context, id string, actions []map[string]any, 
 	if n.Get("status").Str() != statusSucceeded {
 		return fmt.Errorf("couldn't %s in the playlist: YouTube Music refused it", what)
 	}
-	w.edited()
 	return nil
 }
 
@@ -176,15 +183,36 @@ func (w *writer) edited() {
 	}
 }
 
-// readPlaylist lists the playlist's rows in order, following continuations.
-func (w *writer) readPlaylist(ctx context.Context, id string) ([]listEntry, error) {
+func (w *writer) changed() error {
+	w.edited()
+	return source.ErrPlaylistChanged
+}
+
+// readRows lists the playlist's rows from the service, at least the first n if
+// it has them, and checks the ones the edit expects.
+func (w *writer) readRows(ctx context.Context, id string, n int, expect source.PlaylistRows) ([]listEntry, error) {
+	n = max(n, expect.Reach())
 	var out []listEntry
+	var ids []string
+	// Pages the edit doesn't need would only give the playlist time to change.
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
 	_, err := walkPages(ctx, w.c, "VL"+id, innertube.AuthRequired, maxListItems, func(row innertube.Node) {
 		if lt, ok := innertube.TrackFromListItem(row.Get("musicResponsiveListItemRenderer")); ok {
 			out = append(out, listEntry{lt.Track.ID, lt.SetVideoID})
+			ids = append(ids, lt.Track.ID)
+		}
+		if len(out) >= n {
+			stop()
 		}
 	}, nil)
-	return out, err
+	if err != nil && (len(out) < n || !errors.Is(err, context.Canceled)) {
+		return nil, err
+	}
+	if expect.Check(ids) != nil {
+		return nil, w.changed()
+	}
+	return out, nil
 }
 
 // SetFavorite likes a track, likes an album (through its audio playlist) or

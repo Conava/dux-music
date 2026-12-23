@@ -572,22 +572,36 @@ const idsPerRequest = 100
 
 const undoTimeout = 30 * time.Second
 
+// errSameEntry: from Jellyfin 10.10.7 on an entry has its item's id. The server removes
+// every copy of a track at once and always moves the first.
+var errSameEntry = errors.New("the server can't tell the copies of this track in the playlist apart")
+
 // UpdatePlaylist removes by entry id (Jellyfin's playlist item id), so the
-// positions are looked up first, before anything is added. An addition that
-// fails partway is taken back, so that trying again adds nothing twice.
+// positions are looked up first, before anything is changed, and a change on
+// another device after that can't make it remove another track. An addition
+// that fails partway is taken back, so that trying again adds nothing twice.
 func (s *Source) UpdatePlaylist(ctx context.Context, id string, edit source.PlaylistEdit) error {
 	path := "/Playlists/" + url.PathEscape(id)
-	if len(edit.RemoveIndexes) > 0 {
-		list, err := s.entries(ctx, id)
+	if len(edit.RemoveIndexes)+len(edit.Expect) > 0 {
+		list, err := s.expected(ctx, id, edit.Expect)
 		if err != nil {
 			return err
 		}
 		var entryIDs []string
+		kept := slices.Clone(list)
 		for _, i := range edit.RemoveIndexes {
 			if i < 0 || i >= len(list) {
 				return fmt.Errorf("position %d is not in the playlist", i)
 			}
 			entryIDs = append(entryIDs, entryID(list[i]))
+			kept[i] = item{}
+		}
+		stays := make(map[string]bool, len(kept))
+		for _, it := range kept {
+			stays[entryID(it)] = true
+		}
+		if slices.ContainsFunc(entryIDs, func(e string) bool { return stays[e] }) {
+			return errSameEntry
 		}
 		if err := s.removeEntries(ctx, id, entryIDs); err != nil {
 			return err
@@ -603,6 +617,19 @@ func (s *Source) UpdatePlaylist(ctx context.Context, id string, edit source.Play
 		}
 	}
 	return nil
+}
+
+// expected reads the playlist's entries and checks the rows an edit expects.
+func (s *Source) expected(ctx context.Context, id string, rows source.PlaylistRows) ([]item, error) {
+	list, err := s.entries(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(list))
+	for i, it := range list {
+		ids[i] = it.ID
+	}
+	return list, rows.Check(ids)
 }
 
 func (s *Source) add(ctx context.Context, id string, trackIDs []string) error {
@@ -678,15 +705,19 @@ func (s *Source) DeletePlaylist(ctx context.Context, id string) error {
 	return s.client.call(ctx, http.MethodDelete, "/Items/"+url.PathEscape(id), nil, nil, nil)
 }
 
-func (s *Source) MovePlaylistTrack(ctx context.Context, id string, from, to int) error {
-	list, err := s.entries(ctx, id)
+func (s *Source) MovePlaylistTrack(ctx context.Context, id string, from, to int, expect source.PlaylistRows) error {
+	list, err := s.expected(ctx, id, expect)
 	if err != nil {
 		return err
 	}
 	if from < 0 || from >= len(list) || to < 0 || to >= len(list) {
 		return fmt.Errorf("positions must be 0 to %d", len(list)-1)
 	}
-	path := fmt.Sprintf("/Playlists/%s/Items/%s/Move/%d", url.PathEscape(id), url.PathEscape(entryID(list[from])), to)
+	entry := entryID(list[from])
+	if slices.IndexFunc(list, func(it item) bool { return entryID(it) == entry }) != from {
+		return errSameEntry
+	}
+	path := fmt.Sprintf("/Playlists/%s/Items/%s/Move/%d", url.PathEscape(id), url.PathEscape(entry), to)
 	return s.client.call(ctx, http.MethodPost, path, nil, nil, nil)
 }
 

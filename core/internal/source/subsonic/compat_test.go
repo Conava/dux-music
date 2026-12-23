@@ -168,12 +168,71 @@ func TestMovePlaylistTrackRewritesTheOrder(t *testing.T) {
 		"createPlaylist": strings.Replace(okEnvelope, "%s", "", 1),
 	})
 	s := newSource(t, f, "demo")
-	require.NoError(t, s.MovePlaylistTrack(context.Background(), "p1", 0, 2))
+	require.NoError(t, s.MovePlaylistTrack(context.Background(), "p1", 0, 2, nil))
 	q := f.query("createPlaylist")
 	assert.Equal(t, "p1", q.Get("playlistId"))
 	assert.Empty(t, q.Get("name"))
 	assert.Equal(t, []string{"b", "c", "a"}, q["songId"])
-	assert.Error(t, s.MovePlaylistTrack(context.Background(), "p1", 0, 3))
+	assert.Error(t, s.MovePlaylistTrack(context.Background(), "p1", 0, 3, nil))
+}
+
+// The client saw a b c d a. Whatever another device did to a row the edit
+// names, nothing of the edit is sent.
+func TestAnEditForAnOlderPlaylistIsRefused(t *testing.T) {
+	ctx := context.Background()
+	name := "New"
+	removeC := func(s *Source) error {
+		return s.UpdatePlaylist(ctx, "p1", source.PlaylistEdit{Name: &name, Add: []string{"x"}, RemoveIndexes: []int{2}, Expect: source.PlaylistRows{2: "c"}})
+	}
+	removeFirstA := func(s *Source) error {
+		return s.UpdatePlaylist(ctx, "p1", source.PlaylistEdit{RemoveIndexes: []int{0}, Expect: source.PlaylistRows{0: "a", 4: "a"}})
+	}
+	moveCUp := func(s *Source) error {
+		return s.MovePlaylistTrack(ctx, "p1", 2, 0, source.PlaylistRows{2: "c", 0: "a"})
+	}
+	addAtEnd := func(s *Source) error {
+		return s.UpdatePlaylist(ctx, "p1", source.PlaylistEdit{Add: []string{"x"}, Expect: source.PlaylistRows{4: "a", 5: ""}})
+	}
+	for _, tc := range []struct {
+		name, now string
+		edit      func(*Source) error
+		refused   bool
+	}{
+		{"nothing changed, remove", "abcda", removeC, false},
+		{"nothing changed, move", "abcda", moveCUp, false},
+		{"nothing changed, add", "abcda", addAtEnd, false},
+		{"only later rows changed", "abcdna", removeC, false},
+		{"track inserted before, remove", "nabcda", removeC, true},
+		{"track inserted before, move", "nabcda", moveCUp, true},
+		{"track removed before, remove", "bcda", removeC, true},
+		{"track removed before, move", "bcda", moveCUp, true},
+		{"track moved, remove", "abdca", removeC, true},
+		{"track moved, move", "abdca", moveCUp, true},
+		{"other neighbour at the target", "bacda", moveCUp, true},
+		{"one of two copies gone", "abcd", removeFirstA, true},
+		{"track added after the end", "abcdan", addAtEnd, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var entries []string
+			for _, id := range tc.now {
+				entries = append(entries, `{"id":"`+string(id)+`"}`)
+			}
+			ok := strings.Replace(okEnvelope, "%s", "", 1)
+			f := newFake(t, "demo", map[string]string{
+				"getPlaylist":    strings.Replace(okEnvelope, "%s", `,"playlist":{"id":"p1","entry":[`+strings.Join(entries, ",")+`]}`, 1),
+				"createPlaylist": ok, "updatePlaylist": ok,
+			})
+			err := tc.edit(newSource(t, f, "demo"))
+			writes := f.hits["createPlaylist"] + f.hits["updatePlaylist"]
+			if tc.refused {
+				assert.ErrorIs(t, err, source.ErrPlaylistChanged)
+				assert.Zero(t, writes)
+				return
+			}
+			assert.NoError(t, err)
+			assert.Equal(t, 1, writes)
+		})
+	}
 }
 
 func TestServerInputIsChecked(t *testing.T) {

@@ -317,10 +317,97 @@ func TestPlaylistEditsUseEntryIDs(t *testing.T) {
 	}
 	assert.Equal(t, "entry1", removed.query.Get("EntryIds"))
 
-	require.NoError(t, s.MovePlaylistTrack(ctx, playlistID, 0, 2))
+	require.NoError(t, s.MovePlaylistTrack(ctx, playlistID, 0, 2, nil))
 	assert.Equal(t, http.MethodPost, f.last("/Playlists/"+playlistID+"/Items/entry0/Move/2").method)
-	assert.Error(t, s.MovePlaylistTrack(ctx, playlistID, 0, 3))
+	assert.Error(t, s.MovePlaylistTrack(ctx, playlistID, 0, 3, nil))
 	assert.Error(t, s.UpdatePlaylist(ctx, playlistID, source.PlaylistEdit{RemoveIndexes: []int{5}}))
+}
+
+// writes are the requests that change a playlist.
+func (f *fake) writes() []request {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.DeleteFunc(slices.Clone(f.requests), func(r request) bool {
+		return r.method == http.MethodGet || !strings.HasPrefix(r.path, "/Playlists/")
+	})
+}
+
+// The client saw a b c d a. Whatever another device did to a row the edit
+// names, nothing of the edit is sent.
+func TestAnEditForAnOlderPlaylistIsRefused(t *testing.T) {
+	ctx := context.Background()
+	name := "New"
+	removeC := func(s *Source) error {
+		return s.UpdatePlaylist(ctx, playlistID, source.PlaylistEdit{Name: &name, Add: []string{"x"}, RemoveIndexes: []int{2}, Expect: source.PlaylistRows{2: "c"}})
+	}
+	removeFirstA := func(s *Source) error {
+		return s.UpdatePlaylist(ctx, playlistID, source.PlaylistEdit{RemoveIndexes: []int{0}, Expect: source.PlaylistRows{0: "a", 4: "a"}})
+	}
+	moveCUp := func(s *Source) error {
+		return s.MovePlaylistTrack(ctx, playlistID, 2, 0, source.PlaylistRows{2: "c", 0: "a"})
+	}
+	addAtEnd := func(s *Source) error {
+		return s.UpdatePlaylist(ctx, playlistID, source.PlaylistEdit{Add: []string{"x"}, Expect: source.PlaylistRows{4: "a", 5: ""}})
+	}
+	for _, tc := range []struct {
+		name, now string
+		edit      func(*Source) error
+		writes    []string // methods; none when the edit is refused
+	}{
+		{"nothing changed, remove", "abcda", removeC, []string{"DELETE", "POST", "POST"}},
+		{"nothing changed, move", "abcda", moveCUp, []string{"POST"}},
+		{"nothing changed, a twice-listed track", "abcda", removeFirstA, []string{"DELETE"}},
+		{"nothing changed, add", "abcda", addAtEnd, []string{"POST"}},
+		{"only later rows changed", "abcdna", removeC, []string{"DELETE", "POST", "POST"}},
+		{"track inserted before, remove", "nabcda", removeC, nil},
+		{"track inserted before, move", "nabcda", moveCUp, nil},
+		{"track removed before, remove", "bcda", removeC, nil},
+		{"track removed before, move", "bcda", moveCUp, nil},
+		{"track moved, remove", "abdca", removeC, nil},
+		{"track moved, move", "abdca", moveCUp, nil},
+		{"other neighbour at the target", "bacda", moveCUp, nil},
+		{"one of two copies gone", "abcd", removeFirstA, nil},
+		{"track added after the end", "abcdan", addAtEnd, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t)
+			f.adds = 1
+			for _, item := range tc.now {
+				f.add(string(item))
+			}
+			s := newSource(t, f, memSecrets{"jf/password": ""})
+			err := tc.edit(s)
+			var methods []string
+			for _, r := range f.writes() {
+				methods = append(methods, r.method)
+			}
+			assert.Equal(t, tc.writes, methods)
+			if tc.writes == nil {
+				assert.ErrorIs(t, err, source.ErrPlaylistChanged)
+				return
+			}
+			assert.NoError(t, err)
+		})
+	}
+}
+
+// Where an entry has its item's id, the server would remove every copy of a
+// track and always move the first one.
+func TestACopyTheServerCantTellApartIsLeftAlone(t *testing.T) {
+	ctx := context.Background()
+	f := newFake(t)
+	f.sameIDs = true
+	for _, item := range []string{"a", "b", "a"} {
+		f.add(item)
+	}
+	s := newSource(t, f, memSecrets{"jf/password": ""})
+	assert.ErrorIs(t, s.UpdatePlaylist(ctx, playlistID, source.PlaylistEdit{RemoveIndexes: []int{2}}), errSameEntry)
+	assert.ErrorIs(t, s.MovePlaylistTrack(ctx, playlistID, 2, 0, nil), errSameEntry)
+	assert.Empty(t, f.writes())
+
+	assert.NoError(t, s.MovePlaylistTrack(ctx, playlistID, 0, 1, nil))
+	assert.NoError(t, s.UpdatePlaylist(ctx, playlistID, source.PlaylistEdit{RemoveIndexes: []int{0, 2}}))
+	assert.Equal(t, []string{"b"}, f.items())
 }
 
 // Jellyfin takes the ids of a playlist edit in the address only, which a
