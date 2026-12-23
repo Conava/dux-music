@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
 import qs.Services
 import qs.DCommon.FileBrowser
 
@@ -23,7 +22,7 @@ QtObject {
 
     function open() {
         if (!FilesService.sandboxed) {
-            (loader.item as FileBrowserModal)?.open();
+            (loader.get() as FileBrowserModal).open();
             return;
         }
         const picked = path => root.fileSelected(path);
@@ -39,9 +38,8 @@ QtObject {
         (loader.item as FileBrowserModal)?.close();
     }
 
-    readonly property LazyLoader loader: LazyLoader {
-        active: !FilesService.sandboxed
-
+    // not with the page: a page can be gone again before the loader's turn comes
+    readonly property OnDemand loader: OnDemand {
         FileBrowserModal {
             parentModal: root.parentModal
             browserTitle: root.browserTitle
