@@ -4,7 +4,6 @@ import QtQuick
 import QtQuick.Templates as T
 import qs.Common
 import qs.DCommon.Widgets
-import qs.Widgets
 
 T.Control {
     id: root

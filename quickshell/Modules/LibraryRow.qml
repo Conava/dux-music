@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // A library page's row of its saved lists: one tonal button per list with its icon, name and count, at most as wide
 // as a large tile and lined up from the start; two to a line where four don't fit.

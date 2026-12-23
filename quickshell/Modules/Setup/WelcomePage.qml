@@ -6,7 +6,6 @@ import qs.Common
 import qs.Services
 import qs.Modules
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // Shown once after the setup's last step: an orb with rings and covers, the welcome line and the two ways out.
 FocusScope {

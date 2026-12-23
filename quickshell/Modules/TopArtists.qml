@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // The most played artists as one connected group of rows: rank, a ring filled by the share of the first, name and
 // plays. A row opens the artist's page while that library is on.

@@ -2,7 +2,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 import "../Common/Format.js" as Format
 
 // The last queue, as it was left: where it came from, the current track, progress, resume. With nothing to resume

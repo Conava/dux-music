@@ -6,7 +6,6 @@ import qs.Common
 import qs.Services
 import qs.Modules
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // Adds a save rule: which tracks of a library are written to a folder as files after every sync.
 WindowDialog {

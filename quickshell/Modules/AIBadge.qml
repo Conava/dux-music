@@ -2,7 +2,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // "AI" on a track or artist known as AI-generated, while the library's Hide AI-generated music switch is off. It
 // asks the daemon about its item once and fades in when the answer is known, so it never moves what is around it.

@@ -5,7 +5,6 @@ import Quickshell
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 import qs.Modules.Settings
 import "../Services/Catalog.js" as Catalog
 import "Settings/SettingsSearch.js" as SettingsSearch

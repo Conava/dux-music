@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // Home: the user's shelves, the large search field among them. Edit mode frames each shelf with a bar to drag it,
 // change what it is, set its layout and size, hide or remove it, and ends with a tile that adds one.

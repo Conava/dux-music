@@ -4,7 +4,6 @@ import QtQuick
 import QtQml
 import qs.Common
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // The sort control of a track list that has no column header: the direction flips on a click, the key comes from
 // the menu. Both go through the list's sortRequested, like the header cells. Hidden while the list shows its header.

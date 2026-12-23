@@ -1,7 +1,6 @@
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // The Add button at the end of a section title's line (SectionLabel `actions`, SettingsCard `headerActions`).
 DButton {

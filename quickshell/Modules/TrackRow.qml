@@ -254,7 +254,7 @@ DListItem {
                 target: null
                 xAxis.enabled: false
                 onGrabChanged: (transition, point) => {
-                    const list = root.listView?.contentItem ?? root;
+                    const list = (root.listView as ListView)?.contentItem ?? root;
                     switch (transition) {
                     case PointerDevice.GrabExclusive:
                         root.forceActiveFocus(Qt.MouseFocusReason);
@@ -273,7 +273,7 @@ DListItem {
                 onCentroidChanged: {
                     if (!active || !root.reordering)
                         return;
-                    root.reorderMoved((root.listView?.contentItem ?? root).mapFromItem(null, centroid.scenePosition.x, centroid.scenePosition.y));
+                    root.reorderMoved(((root.listView as ListView)?.contentItem ?? root).mapFromItem(null, centroid.scenePosition.x, centroid.scenePosition.y));
                 }
             }
 

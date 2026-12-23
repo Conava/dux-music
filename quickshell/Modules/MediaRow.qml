@@ -2,7 +2,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // A list row for an album, artist, playlist or genre; tracks use TrackRow. Its end, hover buttons and menus are
 // the type's (Settings → Pages → Buttons and menus).

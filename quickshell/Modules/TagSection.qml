@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // Titled chips of moods or genres in a wrapping row; list is [{id, name, color}].
 Column {

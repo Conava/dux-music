@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // What an online library offers to browse: charts, new releases, moods and genres. A mood or genre opens its
 // shelves in place; Back or Escape returns to the overview. The route's id is "" for the first library that offers

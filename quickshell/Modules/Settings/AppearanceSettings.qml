@@ -8,7 +8,6 @@ import qs.Services
 import qs.Modules
 import qs.DCommon.Widgets
 import qs.DCommon.Settings as DSettings
-import qs.Widgets
 import "../../Common/CustomTheme.js" as CustomTheme
 import "../../Common/StockTheme.js" as StockTheme
 

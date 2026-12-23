@@ -5,7 +5,6 @@ import qs.Common
 import qs.Services
 import qs.Modules
 import qs.DCommon.Widgets
-import qs.Widgets
 import Quickshell
 
 // Adds a library in steps that replace the content: a kind card, then folders (all of them make one library), one account on an (Open)Subsonic or

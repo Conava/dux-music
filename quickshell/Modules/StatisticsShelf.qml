@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Widgets
 
 // Home shelf: the last week's plays per day and the three most played artists, side by side or one under the other.
 // The title opens the Statistics page. Without a play in that time there is no shelf.
