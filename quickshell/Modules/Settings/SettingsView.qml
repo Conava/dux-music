@@ -1056,7 +1056,7 @@ FocusScope {
     }
 
     Connections {
-        target: SettingsService
+        target: CacheService
 
         function onCacheChanged() {
             root.markStale("downloads");
