@@ -63,11 +63,11 @@ Column {
     // "track" is a track kept from its menu, not a rule
     function reason(item) {
         if (item.excluded)
-            return I18n.tr("Excluded", "a downloaded track no offline rule may keep");
+            return I18n.tr("Excluded", "a downloaded track no rule may cache");
         const named = item.rules.filter(r => r.kind !== "track");
         if (named.length > 0)
-            return I18n.tr("Kept by %1", "offline song row, %1 lists the rules holding it").arg(named.map(r => ruleLabel(r)).join(", "));
-        return item.rules.length > 0 ? I18n.tr("Kept on this device", "offline song row for a song kept on its own") : I18n.tr("Not kept by a rule", "offline song row for a song no rule holds");
+            return I18n.tr("Cached by %1", "offline song row, %1 lists the rules holding it").arg(named.map(r => ruleLabel(r)).join(", "));
+        return item.rules.length > 0 ? I18n.tr("Cached by hand", "offline song row for a song cached from its menu") : I18n.tr("Not covered by a rule", "offline song row for a song no rule holds");
     }
 
     // the loaded rows again, read in pages the daemon accepts
@@ -184,12 +184,12 @@ Column {
 
     SettingsCard {
         width: parent.width
-        title: root.excludedOnly ? Phrases.join(I18n.tr("Excluded tracks", "offline tracks no rule may download"), CatalogService.libraryName(root.libraryId)) : Phrases.join(CatalogService.libraryName(root.libraryId), Phrases.join(Phrases.tracks(root.library.count ?? 0), Phrases.size(root.library.used ?? 0)))
+        title: root.excludedOnly ? Phrases.join(I18n.tr("Excluded tracks", "tracks no rule may cache"), CatalogService.libraryName(root.libraryId)) : Phrases.join(CatalogService.libraryName(root.libraryId), Phrases.join(Phrases.tracks(root.library.count ?? 0), Phrases.size(root.library.used ?? 0)))
 
         SettingsRow {
             visible: !root.excludedOnly
-            title: I18n.tr("Remove all kept tracks", "offline action for one library")
-            subtitle: I18n.tr("Rules and saved files stay.", "offline clear action description")
+            title: I18n.tr("Remove all cached tracks", "offline action for one library")
+            subtitle: I18n.tr("Rules and downloaded files stay.", "offline clear action description")
             iconName: "delete_sweep"
 
             DButton {
@@ -214,7 +214,7 @@ Column {
 
         SettingsEmptyRow {
             visible: root.loaded && root.total === 0
-            title: root.excludedOnly ? I18n.tr("No excluded tracks", "the offline tracks list filtered to exclusions, empty") : I18n.tr("No kept tracks", "why clearing the cache is disabled")
+            title: root.excludedOnly ? I18n.tr("No excluded tracks", "the offline tracks list filtered to exclusions, empty") : I18n.tr("No cached tracks", "why clearing the cache is disabled")
         }
     }
 
@@ -291,7 +291,7 @@ Column {
                         id: again
                         anchors.centerIn: parent
                         visible: row.modelData.excluded
-                        text: I18n.tr("Keep again", "button that lets offline rules keep an excluded track again")
+                        text: I18n.tr("Cache again", "button that lets rules cache an excluded track again")
                         backgroundColor: Theme.secondaryContainer
                         textColor: Theme.onSecondaryContainer
                         Accessible.name: Phrases.named(text, row.modelData.track.title)
@@ -306,18 +306,18 @@ Column {
     readonly property WindowDialog deleteDialog: WindowDialog {
         host: root
         title: root.pendingDelete?.track.title ?? ""
-        supportingText: I18n.tr("A rule keeps this track and may keep it again. Exclude creates an exception for this track from all rules.", "asks how to delete a downloaded track an offline rule keeps")
+        supportingText: I18n.tr("A rule may cache this track again. Exclude leaves it out of all rules.", "asks how to delete a cached track a rule covers")
         onRejected: opened = false
 
         actions: [
             DButton {
-                text: I18n.tr("Keep", "dialog button that keeps a downloaded track")
+                text: I18n.tr("Keep", "dialog button that keeps a cached track")
                 backgroundColor: "transparent"
                 textColor: Theme.primary
                 onClicked: root.deleteDialog.rejected()
             },
             DButton {
-                text: I18n.tr("Delete now", "dialog button that deletes a downloaded track a rule may download again")
+                text: I18n.tr("Delete now", "dialog button that deletes a cached track a rule may cache again")
                 backgroundColor: Theme.secondaryContainer
                 textColor: Theme.onSecondaryContainer
                 onClicked: {
@@ -326,7 +326,7 @@ Column {
                 }
             },
             DButton {
-                text: I18n.tr("Delete and exclude", "dialog button that deletes a downloaded track and keeps rules from downloading it")
+                text: I18n.tr("Delete and exclude", "dialog button that deletes a cached track and keeps rules from caching it")
                 onClicked: {
                     root.deleteDialog.opened = false;
                     SettingsService.deleteDownload(root.pendingDelete.track, true, () => root.reload());

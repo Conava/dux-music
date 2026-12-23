@@ -39,7 +39,7 @@ WindowDialog {
         case "width":
             return I18n.tr("Width", "element option: how wide the track info is");
         case "smooth":
-            return I18n.tr("Smooth highlight", "element option: the sung lyric fills gradually instead of word by word");
+            return I18n.tr("Smooth highlight", "element option: the sung lyric fills gradually instead of in steps");
         case "hideInLyrics":
             return I18n.tr("Hide while lyrics are open", "element option: the lyric line goes while the lyrics pane shows");
         case "label":
@@ -58,14 +58,14 @@ WindowDialog {
     // why an option does nothing with the element's other options, or ""
     function blocker(key, options) {
         if (key === "smooth" && !UiConfig.lyricsWordSync)
-            return I18n.tr("Turn on word by word in the lyrics settings", "why the smooth highlight option is unavailable");
+            return I18n.tr("Turn on word and syllable sync in the lyrics settings", "why the smooth highlight option is unavailable");
         return "";
     }
 
     // what an option does, when its name doesn't say
     function hint(key) {
         if (key === "smooth")
-            return I18n.tr("The sung line fills gradually instead of word by word.", "lyric line option description");
+            return I18n.tr("The sung line fills gradually instead of in steps.", "lyric line option description");
         return "";
     }
 

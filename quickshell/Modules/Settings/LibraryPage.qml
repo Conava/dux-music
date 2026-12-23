@@ -35,7 +35,7 @@ Column {
     readonly property ConfirmDialog clearDialog: ConfirmDialog {
         host: root
         title: !root.clearAsk ? "" : root.clearAsk.empty ? I18n.tr("Library is empty on the server", "dialog title: a sync would remove every track") : root.clearAsk.shrunk ? I18n.tr("Library shrank on the server", "dialog title: a sync would remove most tracks") : I18n.tr("Favorites shrank on the server", "dialog title: a sync would take most favorites off")
-        supportingText: !root.clearAsk ? "" : root.clearAsk.downloads && root.clearAsk.favorites > 0 ? I18n.tr("Removes %1 from this device. Downloads of those favorites are deleted too.", "dialog text: what a sync clears, %1 is a count such as 20 tracks").arg(Phrases.clearWhat(root.clearAsk)) : I18n.tr("Removes %1 from this device.", "dialog text: what a sync clears, %1 is a count such as 20 tracks").arg(Phrases.clearWhat(root.clearAsk))
+        supportingText: !root.clearAsk ? "" : root.clearAsk.downloads && root.clearAsk.favorites > 0 ? I18n.tr("Removes %1 from this device. Cached tracks of those favorites are deleted too.", "dialog text: what a sync clears, %1 is a count such as 20 tracks").arg(Phrases.clearWhat(root.clearAsk)) : I18n.tr("Removes %1 from this device.", "dialog text: what a sync clears, %1 is a count such as 20 tracks").arg(Phrases.clearWhat(root.clearAsk))
         confirmText: !root.clearAsk ? "" : root.clearAsk.empty ? I18n.tr("Clear library", "button that confirms a sync clearing the library") : root.clearAsk.shrunk ? I18n.tr("Remove tracks", "button that confirms a sync removing most tracks") : I18n.tr("Clear favorites", "button that confirms a sync clearing favorites")
         onRejected: {
             opened = false;
@@ -457,8 +457,8 @@ Column {
         visible: PlayerService.isRemote(root.libraryId) && SettingsService.cache.limit !== undefined
 
         SettingsRow {
-            title: I18n.tr("Downloads", "the offline downloads: page, settings tab")
-            iconName: "download"
+            title: I18n.tr("Cached tracks", "library offline overview section")
+            iconName: "offline_pin"
             trailingBadge: Phrases.join(Phrases.tracks(root.usage.count ?? 0), Phrases.size(root.usage.used ?? 0))
             showChevron: true
             clickable: true

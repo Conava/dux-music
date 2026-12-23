@@ -356,7 +356,7 @@ Singleton {
                 "size": 0
             }
         ]));
-        DaemonBridge.request("cache.addRule", params, I18n.tr("Couldn't keep it on this device", "toast when adding an offline rule fails"), null, () => root._refreshCache());
+        DaemonBridge.request("cache.addRule", params, I18n.tr("Couldn't add it to the cache", "toast when adding an offline rule fails"), null, () => root._refreshCache());
     }
 
     // the rules as shown until the next cache status replaces them
@@ -387,7 +387,7 @@ Singleton {
                 "library": scope,
                 "limit": changes.limit ?? r.limit
             }) : r));
-        DaemonBridge.request("cache.updateRule", params, I18n.tr("Couldn't save the offline setting", "toast when an offline cache setting is refused"), null, () => root._refreshCache());
+        DaemonBridge.request("cache.updateRule", params, I18n.tr("Couldn't save the cache setting", "toast when an offline cache setting is refused"), null, () => root._refreshCache());
     }
 
     // done() once the status without the rule is in, or the removal failed
@@ -396,7 +396,7 @@ Singleton {
             "library": libraryId,
             "kind": kind,
             "id": id ?? ""
-        }, I18n.tr("Couldn't remove it from this device", "toast when removing an offline rule fails"), () => DaemonBridge.request("cache.status", null, null, st => {
+        }, I18n.tr("Couldn't remove it from the cache", "toast when removing an offline rule fails"), () => DaemonBridge.request("cache.status", null, null, st => {
                 root.cache = st;
                 done?.();
             }, () => done?.()), () => done?.());
@@ -406,7 +406,7 @@ Singleton {
         DaemonBridge.request("cache.keep", {
             "tracks": Catalog.refsOf(tracks),
             "keep": keep
-        }, keep ? I18n.tr("Couldn't keep it on this device", "toast when adding an offline rule fails") : I18n.tr("Couldn't remove it from this device", "toast when removing an offline rule fails"), then);
+        }, keep ? I18n.tr("Couldn't add it to the cache", "toast when adding an offline rule fails") : I18n.tr("Couldn't remove it from the cache", "toast when removing an offline rule fails"), then);
     }
 
     // hidden while an Undo toast holds the removal back
@@ -419,7 +419,7 @@ Singleton {
         hiddenRules = next;
     }
 
-    // "Keep on this device" of a playlist, album or artist: {shown, kept, blocker}. Ids are "library:id",
+    // "Add to cache" of a playlist, album or artist: {shown, kept, blocker}. Ids are "library:id",
     // local playlists ":id".
     function keepState(kind, item) {
         const id = item?.id ?? "";
@@ -444,7 +444,7 @@ Singleton {
         return {
             "shown": CatalogService.isRemote(lib) && (CatalogService.hasCapability(lib, ruleCapability(kind)) || CatalogService.hasCapability(lib, "onlineCatalog")),
             "kept": kept || everything,
-            "blocker": everything ? I18n.tr("All of %1 is kept on this device", "why Keep on this device is locked on, %1 is the library").arg(CatalogService.libraryName(lib)) : ""
+            "blocker": everything ? I18n.tr("All of %1 is cached", "why Add to cache is locked on, %1 is the library").arg(CatalogService.libraryName(lib)) : ""
         };
     }
 
@@ -507,7 +507,7 @@ Singleton {
         });
         DaemonBridge.request("cache.setLimit", {
             "mb": limit
-        }, I18n.tr("Couldn't save the offline setting", "toast when an offline cache setting is refused"), null, () => root._refreshCache());
+        }, I18n.tr("Couldn't save the cache setting", "toast when an offline cache setting is refused"), null, () => root._refreshCache());
     }
 
     // failed() on an error; done({total, items}); items are {track, size, added, used, played, rules, excluded}, the excluded tracks
@@ -518,7 +518,7 @@ Singleton {
             "offset": offset,
             "limit": limit,
             "excluded": excludedOnly
-        }, I18n.tr("Couldn't load kept tracks", "toast when the offline cache's track list can't be read"), r => done({
+        }, I18n.tr("Couldn't load cached tracks", "toast when the offline cache's track list can't be read"), r => done({
                 "total": r.total,
                 "items": (r.items ?? []).map(c => Object.assign({}, c, {
                         "track": Catalog.track(c.track)
@@ -536,13 +536,13 @@ Singleton {
     function includeDownload(track, then, failed) {
         DaemonBridge.request("cache.include", {
             "track": Catalog.refsOf([track])[0]
-        }, I18n.tr("Couldn't keep it again", "toast when lifting a track's exclusion fails"), then, failed);
+        }, I18n.tr("Couldn't cache it again", "toast when lifting a track's exclusion fails"), then, failed);
     }
 
     function clearCache(libraryId) {
         DaemonBridge.request("cache.clear", libraryId ? {
             "library": libraryId
-        } : null, I18n.tr("Couldn't remove the kept tracks", "toast when emptying the offline cache fails"));
+        } : null, I18n.tr("Couldn't remove the cached tracks", "toast when emptying the offline cache fails"));
     }
 
     // the last gapless mode other than "no"

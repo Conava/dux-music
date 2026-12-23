@@ -55,7 +55,7 @@ Singleton {
         root.format = format;
         DaemonBridge.request("save.setFormat", {
             "format": format
-        }, I18n.tr("Couldn't change the file format", "toast when the format of saved files can't be changed"), null, () => root.format = old);
+        }, I18n.tr("Couldn't change the file format", "toast when the format of downloaded files can't be changed"), null, () => root.format = old);
     }
 
     // kind: favorites | playlist | album | artist | everything; id: the item's raw id for the last three
@@ -69,7 +69,7 @@ Singleton {
             params.id = id;
         DaemonBridge.call("save.addRule", params, r => {
             if (r.error)
-                DaemonBridge.notice(Phrases.reason(r.code, "", r.detail) || I18n.tr("Couldn't add the rule", "toast when a save rule can't be added"));
+                DaemonBridge.notice(Phrases.reason(r.code, "", r.detail) || I18n.tr("Couldn't add the rule", "toast when a download rule can't be added"));
             else
                 root.refresh();
             done?.(r);
@@ -81,13 +81,13 @@ Singleton {
         rules = rules.filter(r => r.id !== id);
         DaemonBridge.request("save.removeRule", {
             "id": id
-        }, I18n.tr("Couldn't remove the rule", "toast when a save rule can't be removed"), null, () => root.rules = old);
+        }, I18n.tr("Couldn't remove the rule", "toast when a download rule can't be removed"), null, () => root.rules = old);
     }
 
     // mode: "ask" | "folder"; folder: an absolute path, "" for the downloads folder; either may be left out
     function setLocation(params) {
         const old = root.location;
-        DaemonBridge.request("save.setLocation", params, I18n.tr("Couldn't change the save location", "toast when the folder tracks are saved to can't be changed"), r => root.location = r, () => root.location = old);
+        DaemonBridge.request("save.setLocation", params, I18n.tr("Couldn't change the download location", "toast when the folder tracks are downloaded to can't be changed"), r => root.location = r, () => root.location = old);
     }
 
     // Saves an album, playlist, artist or track once: ref {library, kind, id}; folder "" for the fixed one. done
@@ -99,12 +99,12 @@ Singleton {
         DaemonBridge.call("save.item", params, r => {
             if (r.error) {
                 if (r.code !== "saveNeedsFolder")
-                    DaemonBridge.notice(Phrases.reason(r.code, "", r.detail) || I18n.tr("Couldn't save the tracks", "toast when saving tracks to a folder fails"));
+                    DaemonBridge.notice(Phrases.reason(r.code, "", r.detail) || I18n.tr("Couldn't download the tracks", "toast when downloading tracks to a folder fails"));
                 done?.(r);
                 return;
             }
             if (r.state === "done") {
-                root._noticeOpen(I18n.tr("Already saved to %1", "toast when saving an item that is already in the folder, %1 is the folder").arg(Transfer.baseName(r.folder)), ref);
+                root._noticeOpen(I18n.tr("Already downloaded to %1", "toast when downloading an item that is already in the folder, %1 is the folder").arg(Transfer.baseName(r.folder)), ref);
             } else {
                 root._began(ref);
                 DaemonBridge.notice(root._startText(r.folder ?? ""));
@@ -139,7 +139,7 @@ Singleton {
         }, r => {
             if (r.error) {
                 if (r.code !== "saveNeedsFolder")
-                    DaemonBridge.notice(Phrases.reason(r.code, "", r.detail) || I18n.tr("Couldn't save the tracks", "toast when saving tracks to a folder fails"));
+                    DaemonBridge.notice(Phrases.reason(r.code, "", r.detail) || I18n.tr("Couldn't download the tracks", "toast when downloading tracks to a folder fails"));
                 done?.(r);
                 return;
             }
@@ -163,19 +163,19 @@ Singleton {
             const folder = Transfer.baseName(where);
             switch (Transfer.alreadyKind(r.error ? [] : r.tracks ?? [])) {
             case "saved":
-                root._noticeOpen(I18n.tr("Already saved to %1", "toast when saving an item that is already in the folder, %1 is the folder").arg(folder), open);
+                root._noticeOpen(I18n.tr("Already downloaded to %1", "toast when downloading an item that is already in the folder, %1 is the folder").arg(folder), open);
                 break;
             case "saving":
-                DaemonBridge.notice(I18n.tr("Already being saved", "toast when saving tracks that are already waiting or being saved"));
+                DaemonBridge.notice(I18n.tr("Already downloading", "toast when downloading tracks that are already waiting or on their way"));
                 break;
             default:
-                DaemonBridge.notice(I18n.tr("Nothing new to save", "toast when saving tracks that can't or need not be saved"));
+                DaemonBridge.notice(I18n.tr("Nothing new to download", "toast when downloading tracks that can't or need not be"));
             }
         });
     }
 
     function stopItem(ref) {
-        DaemonBridge.request("save.cancel", ref, I18n.tr("Couldn't stop saving", "toast when saving tracks to a folder can't be stopped"), () => DaemonBridge.notice(I18n.tr("Stopped saving", "toast after saving tracks to a folder was stopped")));
+        DaemonBridge.request("save.cancel", ref, I18n.tr("Couldn't stop downloading", "toast when downloading tracks to a folder can't be stopped"), () => DaemonBridge.notice(I18n.tr("Stopped downloading", "toast after downloading tracks to a folder was stopped")));
     }
 
     // Shows a saved item's folder, or without a ref the save location, in the file manager.
@@ -184,7 +184,7 @@ Singleton {
     }
 
     function _startText(folder) {
-        return I18n.tr("Saving to %1", "toast when saving tracks to a folder starts, %1 is the folder's name").arg(Transfer.baseName(folder));
+        return I18n.tr("Downloading to %1", "toast when downloading tracks to a folder starts, %1 is the folder's name").arg(Transfer.baseName(folder));
     }
 
     // What Open folder in the finish toast could open: each save since the last finish adds its own (an item's folder,
@@ -218,10 +218,10 @@ Singleton {
         const saved = e.saved ?? 0;
         const left = (e.failed ?? 0) + (e.skipped ?? 0);
         if (saved === 0)
-            return left > 0 ? I18n.tr("Couldn't save the tracks", "toast when saving tracks to a folder fails") : "";
+            return left > 0 ? I18n.tr("Couldn't download the tracks", "toast when downloading tracks to a folder fails") : "";
         if (left > 0)
-            return I18n.tr("Saved %1 of %2 tracks", "toast when saving finished and some tracks were left out, %1 is how many were saved, %2 all").arg(saved).arg(saved + left);
-        return saved === 1 ? I18n.tr("Saved 1 track", "toast when saving one track to a folder finished") : I18n.tr("Saved %1 tracks", "toast when saving tracks to a folder finished").arg(saved);
+            return I18n.tr("Downloaded %1 of %2 tracks", "toast when downloading finished and some tracks were left out, %1 is how many are there, %2 all").arg(saved).arg(saved + left);
+        return saved === 1 ? I18n.tr("Downloaded 1 track", "toast when downloading one track to a folder finished") : I18n.tr("Downloaded %1 tracks", "toast when downloading tracks to a folder finished").arg(saved);
     }
 
     function _onEvent(e) {
@@ -234,7 +234,7 @@ Singleton {
             };
             if (running.waiting !== "" && !_toldWaiting) {
                 _toldWaiting = true;
-                DaemonBridge.notice(Phrases.join(I18n.tr("Saving paused", "state of saving tracks to a folder"), Phrases.waiting(running.waiting)));
+                DaemonBridge.notice(Phrases.join(I18n.tr("Downloading paused", "state of downloading tracks to a folder"), Phrases.waiting(running.waiting)));
             }
             return;
         case "done":

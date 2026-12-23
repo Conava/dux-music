@@ -60,63 +60,6 @@ type Event struct {
 	Offset float64 `json:"offset,omitempty"`
 }
 
-// Choice is one source's lyrics for a track, for the user to pick from.
-type Choice struct {
-	Source string `json:"source"`
-	Name   string `json:"name"`
-	Timing string `json:"timing"` // word, line, plain
-	Status Status `json:"status"`
-}
-
-// Status is what the last automatic pick did with a source's lyrics. Seconds
-// is the signed shift for shown-on-time, moved and on-time, and how far off
-// for late and early. Source is, for aligned, the source whose line timing
-// the shown words were laid on.
-type Status struct {
-	Kind    string  `json:"kind"` // shown-on-time, moved, aligned, shown, on-time, late, early, not-measured, file
-	Seconds float64 `json:"seconds,omitempty"`
-	Source  string  `json:"source,omitempty"`
-}
-
-// statusOf tells src's status from the notes of the last decision. A source
-// the user chose is shown as it is.
-func statusOf(notes []note, src, chosen duxlyrics.Provider) Status {
-	switch src {
-	case duxlyrics.Sidecar:
-		return Status{Kind: "file"}
-	case chosen:
-		return Status{Kind: "shown"}
-	}
-	i := slices.IndexFunc(notes, func(n note) bool { return n.source == src && n.shown })
-	if i < 0 {
-		i = slices.IndexFunc(notes, func(n note) bool { return n.source == src })
-	}
-	if i < 0 {
-		return Status{Kind: "not-measured"}
-	}
-	n := notes[i]
-	n.shown = n.shown && chosen == ""
-	shift := n.fit.Shift
-	near := math.Abs(shift) <= onTimeSlack
-	switch {
-	case n.shown && n.lines != "":
-		return Status{Kind: "aligned", Source: string(n.lines)}
-	case n.shown && n.moved != 0:
-		return Status{Kind: "moved", Seconds: n.moved}
-	case n.shown && n.measured && near:
-		return Status{Kind: "shown-on-time", Seconds: shift}
-	case n.shown:
-		return Status{Kind: "shown"}
-	case !n.measured:
-		return Status{Kind: "not-measured"}
-	case near:
-		return Status{Kind: "on-time", Seconds: shift}
-	case shift > 0:
-		return Status{Kind: "early", Seconds: shift}
-	}
-	return Status{Kind: "late", Seconds: -shift}
-}
-
 type Config struct {
 	CacheDir, ConfigDir, DataDir, Version string
 	Libraries                             Libraries
@@ -153,7 +96,10 @@ type Service struct {
 	warm       []warmed // newest last
 	warming    string   // key of the track being prefetched
 	warmCancel context.CancelFunc
-	decided    []decision // newest last
+	decided    []decision           // newest last
+	picking    map[string]int       // by track, how many picks are running
+	arrived    map[string]bool      // tracks whose audio came during one
+	unheard    map[string]time.Time // by fit, when the audio couldn't be read
 
 	offsetMu sync.Mutex // one nudge reads and writes the file at a time
 
@@ -163,11 +109,13 @@ type Service struct {
 }
 
 // decision is what the last automatic pick for a track weighed: the answers
-// the user can pick from, and a note per answer.
+// the user can pick from, and what it made of them.
 type decision struct {
 	key     string
-	choices []Choice // without Status
-	notes   []note
+	choices []Choice
+	auto    *Auto
+	// measurable says the track's audio was there for it.
+	measurable bool
 }
 
 // maxDecided keeps the decisions of the current track and the prefetched ones.
@@ -351,13 +299,18 @@ func (s *Service) refresh() {
 	}
 	ctx, cancel := context.WithCancel(s.baseCtx)
 	s.cancel = cancel
-	if res := s.chosen(key(t)); res != nil {
+	if res, raw := s.chosen(key(t)); res != nil {
 		ev := Event{Library: t.Library, ID: t.ID, State: "ready", Result: res, Chosen: true}
 		s.last = ev
 		s.mu.Unlock()
-		cancel()
 		s.publish(ev)
-		s.prefetch()
+		s.spawn(func() {
+			defer cancel()
+			if !raw {
+				s.completeChoice(ctx, *t, res.Source)
+			}
+			s.prefetch()
+		})
 		return
 	}
 	if w := s.warmedLocked(key(t)); w != nil {
@@ -372,8 +325,25 @@ func (s *Service) refresh() {
 		s.prefetch()
 		return
 	}
+	if m, ok := s.matchedFor(*t); ok {
+		ev := Event{Library: t.Library, ID: t.ID, State: "ready", Result: m.Result}
+		s.last = ev
+		s.mu.Unlock()
+		s.publish(ev)
+		s.noteDecision(m.decision(key(t)))
+		s.spawn(func() {
+			defer cancel()
+			// the sources may have better by now, but only the audio can tell
+			if s.recording(ctx, *t) != nil {
+				s.repick(ctx, *t)
+			}
+			s.prefetch()
+		})
+		return
+	}
 	ev := Event{Library: t.Library, ID: t.ID, State: "loading"}
 	s.last = ev
+	s.beginLocked(key(t))
 	s.mu.Unlock()
 	s.publish(ev)
 
@@ -381,6 +351,7 @@ func (s *Service) refresh() {
 		defer cancel()
 		res, err := s.Lookup(ctx, *t)
 		if err != nil {
+			s.endPick(key(t))
 			if ctx.Err() != nil {
 				return
 			}
@@ -390,12 +361,10 @@ func (s *Service) refresh() {
 		}
 		s.show(ctx, t, Event{Library: t.Library, ID: t.ID, State: "ready", Result: res})
 		// Shown first so the view isn't held up; the slower sources may still improve it.
-		if best := s.Best(ctx, *t); best != nil && ctx.Err() == nil {
+		s.settle(ctx, s.client, *t, func(best *duxlyrics.Result) {
 			s.remember(warmed{key: key(t), res: best})
-			if retimed(res, best) {
-				s.show(ctx, t, Event{Library: t.Library, ID: t.ID, State: "ready", Result: best})
-			}
-		}
+			s.reshowAs(*t, best)
+		})
 		s.prefetch()
 	})
 }
@@ -404,8 +373,8 @@ func (s *Service) refresh() {
 // without it, so a nudge never compounds and the caches stay valid.
 func (s *Service) publish(ev Event) {
 	if ev.Result != nil && ev.ID != "" {
-		if ev.Offset = s.offset(ev.Library+":"+ev.ID, ev.Result); ev.Offset != 0 {
-			ev.Result = shifted(ev.Result, ev.Offset)
+		if ev.Offset = s.offset(ev.Library+":"+ev.ID, ev); ev.Offset != 0 {
+			ev.Result = moved(ev.Result, timing{Shift: ev.Offset})
 		}
 	}
 	s.cfg.Publish(Topic, ev)
@@ -423,11 +392,15 @@ func (s *Service) show(ctx context.Context, t *source.Track, ev Event) {
 	s.publish(ev)
 }
 
+// retimed says b shows other lyrics than a, or the same at another time.
 func retimed(a, b *duxlyrics.Result) bool {
+	const slack = 0.05 // seconds nobody sees
+	apart := func(a, b duxlyrics.Line) bool { return math.Abs(float64(a.Start-b.Start)) > slack }
 	if a.Source != b.Source || len(a.Synced) != len(b.Synced) || tier(answer{res: a}) != tier(answer{res: b}) {
 		return true
 	}
-	return len(a.Synced) > 0 && a.Synced[0].Start != b.Synced[0].Start
+	last := len(a.Synced) - 1
+	return last >= 0 && (apart(a.Synced[0], b.Synced[0]) || apart(a.Synced[last], b.Synced[last]))
 }
 
 // NextChanged is called with the track that plays after the current one.
@@ -452,7 +425,7 @@ func (s *Service) prefetch() {
 	defer s.mu.Unlock()
 	t := s.next
 	k := key(t)
-	if t == nil || k == key(s.track) || k == s.warming || s.warmedLocked(k) != nil || s.chosen(k) != nil {
+	if t == nil || k == key(s.track) || k == s.warming || s.warmedLocked(k) != nil || s.isChosen(k) {
 		return
 	}
 	if s.warmCancel != nil {
@@ -462,12 +435,22 @@ func (s *Service) prefetch() {
 	s.warming, s.warmCancel = k, cancel
 	s.spawn(func() {
 		defer cancel()
-		dir := filepath.Join(s.aheadDir(), hashed(k))
-		best := s.best(ctx, s.newClient(dir), *t)
-		if best != nil && ctx.Err() == nil {
-			s.remember(warmed{key: k, res: best, dir: dir})
-		} else if err := os.RemoveAll(dir); err != nil {
-			log.Warnf("lyrics: %v", err)
+		if m, ok := s.matchedFor(*t); ok {
+			s.noteDecision(m.decision(k))
+			s.remember(warmed{key: k, res: m.Result})
+		} else {
+			dir := filepath.Join(s.aheadDir(), hashed(k))
+			found := false
+			s.mu.Lock()
+			s.beginLocked(k)
+			s.mu.Unlock()
+			s.settle(ctx, s.newClient(dir), *t, func(best *duxlyrics.Result) {
+				found = true
+				s.remember(warmed{key: k, res: best, dir: dir})
+			})
+			if !found {
+				discard(dir)
+			}
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -475,6 +458,122 @@ func (s *Service) prefetch() {
 			s.warming = ""
 		}
 	})
+}
+
+// beginLocked says k's lyrics are being picked, until settle or endPick ends it.
+func (s *Service) beginLocked(k string) {
+	if s.picking == nil {
+		s.picking, s.arrived = map[string]int{}, map[string]bool{}
+	}
+	s.picking[k]++
+}
+
+func (s *Service) endPick(k string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.endLocked(k)
+}
+
+func (s *Service) endLocked(k string) {
+	if s.picking[k]--; s.picking[k] <= 0 {
+		delete(s.picking, k)
+		delete(s.arrived, k)
+	}
+}
+
+// settle picks t's lyrics and hands them to use, unless nothing was found or
+// ctx ended, and ends the pick the caller began. Audio that arrives before use
+// is done is heard by another pick, so that is never missed and the pick
+// without it isn't shown first.
+func (s *Service) settle(ctx context.Context, client *duxlyrics.Client, t source.Track, use func(*duxlyrics.Result)) {
+	k := key(&t)
+	// again says another pick would hear more, else ends this one if last.
+	again := func(d decision, last bool) bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.arrived[k] && !d.measurable && ctx.Err() == nil {
+			delete(s.arrived, k)
+			return true
+		}
+		if last {
+			s.endLocked(k)
+		}
+		return false
+	}
+	for {
+		best, d := s.weigh(ctx, client, t)
+		if again(d, false) {
+			continue
+		}
+		if best != nil && ctx.Err() == nil {
+			use(best)
+		}
+		if !again(d, true) {
+			return
+		}
+	}
+}
+
+// Buffered follows a track's audio arriving on this device, for the next track
+// or the playing one. Its lyrics are often picked by then, without hearing it.
+func (s *Service) Buffered(ctx context.Context, t source.Track) {
+	if s.enabled() && s.fitting() && !s.isChosen(key(&t)) {
+		s.repick(ctx, t)
+	}
+}
+
+// repick picks the playing or a prefetched track's lyrics again once its audio
+// is here, unless they were picked by it or are being picked right now.
+func (s *Service) repick(ctx context.Context, t source.Track) {
+	k := key(&t)
+	if d, ok := s.lastDecision(k); ok && d.measurable {
+		return
+	}
+	s.mu.Lock()
+	if s.picking[k] > 0 {
+		s.arrived[k] = true
+		s.mu.Unlock()
+		return
+	}
+	w := s.warmedLocked(k)
+	client := s.client
+	if w != nil && w.dir != "" {
+		client = s.newClient(w.dir)
+	}
+	if w == nil && s.shown != k {
+		s.mu.Unlock()
+		return
+	}
+	s.beginLocked(k)
+	s.mu.Unlock()
+	s.settle(ctx, client, t, func(best *duxlyrics.Result) {
+		s.mu.Lock()
+		w := s.warmedLocked(k)
+		if w != nil {
+			w.res = best
+		}
+		s.mu.Unlock()
+		if w == nil {
+			s.remember(warmed{key: k, res: best})
+		}
+		s.reshowAs(t, best)
+	})
+}
+
+// reshowAs shows best for t if t is on screen with other lyrics or timing,
+// but never over what the user chose.
+func (s *Service) reshowAs(t source.Track, best *duxlyrics.Result) {
+	k := key(&t)
+	chosen := s.isChosen(k)
+	s.mu.Lock()
+	if chosen || s.shown != k || s.last.Chosen || s.last.Result != nil && !retimed(s.last.Result, best) {
+		s.mu.Unlock()
+		return
+	}
+	ev := Event{Library: t.Library, ID: t.ID, State: "ready", Result: best}
+	s.last = ev
+	s.mu.Unlock()
+	s.publish(ev)
 }
 
 func (s *Service) warmedLocked(k string) *warmed {
@@ -493,7 +592,9 @@ func (s *Service) remember(w warmed) {
 		if old.key != w.key {
 			return false
 		}
-		dropped = append(dropped, old.dir)
+		if old.dir != w.dir {
+			dropped = append(dropped, old.dir)
+		}
 		return true
 	})
 	s.warm = append(s.warm, w)
@@ -575,32 +676,9 @@ func (s *Service) SettingsChanged() {
 	}
 }
 
-func (s *Service) chosenPath(k string) string {
-	return filepath.Join(s.cfg.DataDir, "lyrics-chosen", hashed(k)+".json")
-}
-
-// chosen is what the user picked for this track, kept apart from the cache
-// so it never expires and works offline.
-func (s *Service) chosen(k string) *duxlyrics.Result {
-	data, err := os.ReadFile(s.chosenPath(k))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		log.Warnf("lyrics: %v", err)
-		return nil
-	}
-	var res duxlyrics.Result
-	if err := json.Unmarshal(data, &res); err != nil {
-		log.Warnf("lyrics: %s is unreadable: %v", s.chosenPath(k), err)
-		return nil
-	}
-	return &res
-}
-
 // The timing nudge: maxNudge bounds it and nudgeStep is what it rounds to, in seconds.
 const (
-	maxNudge  = 10.0
+	maxNudge  = 20.0
 	nudgeStep = 0.5
 )
 
@@ -609,26 +687,33 @@ func (s *Service) offsetPath(k string) string {
 }
 
 // storedOffset is a track's timing nudge and the lyrics it was tuned against,
-// told apart by source and timing tier (a laid copy reports its line source).
+// told apart by source, timing tier and whether they were chosen by hand, as
+// Automatic may have moved the same lyrics. An older file doesn't say.
 type storedOffset struct {
 	Offset float64 `json:"offset"`
 	Source string  `json:"source"`
 	Tier   int     `json:"tier"`
+	Chosen *bool   `json:"chosen,omitempty"`
 }
 
-func offsetFor(v float64, res *duxlyrics.Result) storedOffset {
-	return storedOffset{Offset: v, Source: string(res.Source), Tier: tier(answer{res: res})}
+func offsetFor(v float64, ev Event) storedOffset {
+	return storedOffset{Offset: v, Source: string(ev.Result.Source), Tier: tier(answer{res: ev.Result}), Chosen: &ev.Chosen}
 }
 
-// offset is the timing nudge the user gave a track for res, within maxNudge;
+func (o storedOffset) holdsFor(ev Event) bool {
+	now := offsetFor(o.Offset, ev)
+	return o.Source == now.Source && o.Tier == now.Tier && (o.Chosen == nil || *o.Chosen == ev.Chosen)
+}
+
+// offset is the timing nudge the user gave a track for what ev shows, within maxNudge;
 // 0 without one, when the file is bad or when it was set for other lyrics.
-func (s *Service) offset(k string, res *duxlyrics.Result) float64 {
+func (s *Service) offset(k string, ev Event) float64 {
 	s.offsetMu.Lock()
 	defer s.offsetMu.Unlock()
-	return s.offsetLocked(k, res)
+	return s.offsetLocked(k, ev)
 }
 
-func (s *Service) offsetLocked(k string, res *duxlyrics.Result) float64 {
+func (s *Service) offsetLocked(k string, ev Event) float64 {
 	path := s.offsetPath(k)
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -641,7 +726,7 @@ func (s *Service) offsetLocked(k string, res *duxlyrics.Result) float64 {
 	var o storedOffset
 	if err := json.Unmarshal(data, &o.Offset); err == nil {
 		// An older file holds a bare number: it belongs to what is shown now.
-		o = offsetFor(o.Offset, res)
+		o = offsetFor(o.Offset, ev)
 		if err := writeOffset(path, o); err != nil {
 			log.Warnf("lyrics: %v", err)
 		}
@@ -649,7 +734,7 @@ func (s *Service) offsetLocked(k string, res *duxlyrics.Result) float64 {
 		log.Warnf("lyrics: %s is unreadable, ignoring it", path)
 		return 0
 	}
-	if o != offsetFor(o.Offset, res) {
+	if !o.holdsFor(ev) {
 		return 0
 	}
 	return max(-maxNudge, min(maxNudge, o.Offset))
@@ -687,7 +772,7 @@ func (s *Service) SetOffset(seconds float64, relative bool) (float64, error) {
 		return 0, errors.New("no lyrics are shown")
 	}
 	s.offsetMu.Lock()
-	v, err := s.storeOffset(k, last.Result, seconds, relative)
+	v, err := s.storeOffset(k, last, seconds, relative)
 	s.offsetMu.Unlock()
 	if err != nil {
 		return 0, err
@@ -701,10 +786,10 @@ func (s *Service) SetOffset(seconds float64, relative bool) (float64, error) {
 	return v, nil
 }
 
-func (s *Service) storeOffset(k string, res *duxlyrics.Result, v float64, relative bool) (float64, error) {
+func (s *Service) storeOffset(k string, ev Event, v float64, relative bool) (float64, error) {
 	path := s.offsetPath(k)
 	if relative {
-		v += s.offsetLocked(k, res)
+		v += s.offsetLocked(k, ev)
 	}
 	v = max(-maxNudge, min(maxNudge, math.Round(v/nudgeStep)*nudgeStep))
 	if v == 0 {
@@ -713,89 +798,7 @@ func (s *Service) storeOffset(k string, res *duxlyrics.Result, v float64, relati
 		}
 		return 0, nil
 	}
-	return v, writeOffset(path, offsetFor(v, res))
-}
-
-// Choices lists what the last automatic pick for a track weighed, so the
-// list matches it and asks nobody. Without one it asks every enabled source.
-func (s *Service) Choices(ctx context.Context, ref source.Ref) ([]Choice, error) {
-	t, err := s.trackOf(ctx, ref)
-	if err != nil {
-		return nil, err
-	}
-	var chosen duxlyrics.Provider
-	if res := s.chosen(key(&t)); res != nil {
-		chosen = res.Source
-	}
-	d, ok := s.lastDecision(key(&t))
-	if !ok {
-		_, d = s.weigh(ctx, s.client, t)
-	}
-	out := make([]Choice, len(d.choices))
-	for i, c := range d.choices {
-		c.Status = statusOf(d.notes, duxlyrics.Provider(c.Source), chosen)
-		out[i] = c
-	}
-	return out, nil
-}
-
-// choicesOf is the answers with lyrics, one per source, without Status.
-func choicesOf(all []*duxlyrics.Result) []Choice {
-	out := []Choice{}
-	for _, r := range all {
-		// a lyrics file beside the track answers for every provider
-		seen := slices.ContainsFunc(out, func(c Choice) bool { return c.Source == string(r.Source) })
-		if !r.Found || r.Instrumental || seen {
-			continue
-		}
-		c := Choice{Source: string(r.Source), Name: r.Attribution.Name, Timing: "plain"}
-		if name, ok := providerNames[r.Source]; ok && c.Name == "" {
-			c.Name = name
-		}
-		switch tier(answer{res: r}) {
-		case 2:
-			c.Timing = "word"
-		case 1:
-			c.Timing = "line"
-		}
-		out = append(out, c)
-	}
-	return out
-}
-
-// Choose keeps one source's lyrics for a track from now on; an empty source
-// goes back to automatic.
-func (s *Service) Choose(ctx context.Context, ref source.Ref, src string) error {
-	t, err := s.trackOf(ctx, ref)
-	if err != nil {
-		return err
-	}
-	path := s.chosenPath(key(&t))
-	if src == "" {
-		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		s.reshow(key(&t))
-		return nil
-	}
-	results, loose := s.gather(ctx, s.client, t)
-	results = append(results, loose...)
-	i := slices.IndexFunc(results, func(r *duxlyrics.Result) bool { return string(r.Source) == src && r.Found })
-	if i < 0 {
-		return fmt.Errorf("%s has no lyrics for this track", src)
-	}
-	data, err := json.Marshal(results[i])
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	if err := atomicfile.WriteFile(path, data, 0o600); err != nil {
-		return err
-	}
-	s.reshow(key(&t))
-	return nil
+	return v, writeOffset(path, offsetFor(v, ev))
 }
 
 func (s *Service) reshow(k string) {
@@ -813,6 +816,9 @@ func (s *Service) Get(ctx context.Context, ref source.Ref) (*duxlyrics.Result, e
 	t, err := s.trackOf(ctx, ref)
 	if err != nil {
 		return nil, err
+	}
+	if m, ok := s.matchedFor(t); ok {
+		return m.Result, nil
 	}
 	return s.Lookup(ctx, t)
 }
@@ -863,8 +869,8 @@ func (s *Service) Lookup(ctx context.Context, t source.Track) (*duxlyrics.Result
 		server = ask(func() (*duxlyrics.Result, error) { return s.client.Lookup(ctx, sreq) })
 	}
 	providers := ask(func() (*duxlyrics.Result, error) {
-		res, _, err := find(ctx, s.client, req, t.Album, false)
-		return res, err
+		res, loose, err := find(ctx, s.client, req, t.Album, false)
+		return firstShown(res, loose, req.Duration, s.recording(ctx, t) != nil), err
 	})
 	if server == nil {
 		a := <-providers
@@ -890,6 +896,17 @@ func (s *Service) Lookup(ctx context.Context, t source.Track) (*duxlyrics.Result
 		prov = <-providers
 	}
 	return pick(order, srv, prov)
+}
+
+// firstShown is what the first show takes of find's answers.
+func firstShown(res, loose *duxlyrics.Result, length time.Duration, measurable bool) *duxlyrics.Result {
+	if loose == nil {
+		return res
+	}
+	if as := looseShown(loose, length, measurable); tier(answer{res: as}) > tier(answer{res: res}) {
+		return as
+	}
+	return res
 }
 
 // request is the lookup for t, and the provider id of its server's lyrics
@@ -934,109 +951,100 @@ func (s *Service) best(ctx context.Context, client *duxlyrics.Client, t source.T
 // weigh is best with the decision it made, which it keeps so a later menu
 // open, or a track that found nothing, asks no source again.
 func (s *Service) weigh(ctx context.Context, client *duxlyrics.Client, t source.Track) (*duxlyrics.Result, decision) {
+	rec := s.recording(ctx, t)
 	results, loose := s.gather(ctx, client, t)
+	d := decision{key: key(&t), measurable: rec != nil}
 	if len(results)+len(loose) == 0 {
-		return nil, decision{}
+		return nil, d
 	}
-	res, notes := decide(s.providers.enabled(), results, loose, s.recording(ctx, t))
-	d := decision{key: key(&t), choices: choicesOf(append(results, loose...)), notes: notes}
+	o := decide(s.providers.enabled(), results, loose, time.Duration(t.Duration*float64(time.Second)), rec)
+	res := o.res
+	d.choices, d.auto = choicesOf(results, loose), autoOf(o)
 	if ctx.Err() == nil {
+		res, d = s.settled(t, res, d)
 		s.noteDecision(d)
 	}
 	return res, d
 }
 
-// trackFits measures t's answers against its local copy, decoded at most
-// once, and keeps every measure in the fit cache.
+// trackFits measures t's answers against its local copy and keeps the fits.
 type trackFits struct {
-	s     *Service
-	t     source.Track
-	audio func() ([]float64, bool)
+	ctx context.Context
+	s   *Service
+	t   source.Track
 }
 
-// recording is nil when fitting is off or the audio can't be read.
+// recording is nil when fitting is off or there is no copy of the audio.
 func (s *Service) recording(ctx context.Context, t source.Track) recording {
 	if !s.fitting() || s.cfg.AudioFile == nil || s.cfg.Decode == nil {
 		return nil
 	}
-	return trackFits{s: s, t: t, audio: sync.OnceValues(func() ([]float64, bool) { return s.audioAttacks(ctx, t) })}
+	if _, ok := s.cfg.AudioFile(ctx, t.Ref()); !ok {
+		return nil
+	}
+	return trackFits{ctx, s, t}
 }
 
-func (f trackFits) measure(r *duxlyrics.Result, words bool) (fitResult, bool) {
-	name, starts := fitName(f.t, r, words, "")
-	return f.fitted(r.Source, name, starts, words)
-}
-
-func (f trackFits) measureLaid(words, laid *duxlyrics.Result) (fitResult, bool) {
-	name, starts := fitName(f.t, laid, true, words.Source)
-	return f.fitted(words.Source, name, starts, true)
-}
-
-// fitted is the cached or newly measured fit of starts from src. A lyrics
-// file beside the track is the user's own and never measured, and too few
-// starts fit anywhere.
-func (f trackFits) fitted(src duxlyrics.Provider, name string, starts []float64, words bool) (fitResult, bool) {
-	least := fitMinLines
-	if words {
-		least = fitMinWords
+func (f trackFits) fit(answers []*duxlyrics.Result) []fitResult {
+	if !slices.ContainsFunc(answers, func(r *duxlyrics.Result) bool { return len(startsOf(r)) >= minRelated }) {
+		return nil
 	}
-	if src == duxlyrics.Sidecar || len(starts) < least {
-		return fitResult{}, false
+	name := fitName(f.t, answers)
+	var known []fitResult
+	if f.s.readFit(name, &known) && len(known) == len(answers) {
+		return known
 	}
-	if known, ok := f.s.knownFit(name); ok {
-		return known, true
+	f.s.mu.Lock()
+	failed, tried := f.s.unheard[hashed(name)]
+	f.s.mu.Unlock()
+	if tried && time.Since(failed) < unheardAge {
+		return nil
 	}
-	found, ok := f.audio()
+	found, ok := f.s.listenTo(f.ctx, f.t)
 	if !ok {
-		return fitResult{}, false
+		if f.ctx.Err() == nil {
+			f.s.mu.Lock()
+			if f.s.unheard == nil {
+				f.s.unheard = map[string]time.Time{}
+			}
+			f.s.unheard[hashed(name)] = time.Now()
+			f.s.mu.Unlock()
+		}
+		return nil
 	}
-	var known fitResult
-	if words {
-		shift, confidence := fit(starts, found, fitReach)
-		known = fitResult{Shift: shift, Confident: confidence >= fitConfidence}
-	} else {
-		known.Shift, known.Confident = fitLines(starts, found)
+	fits := fitTogether(answers, found)
+	for i, r := range answers {
+		log.Debugf("lyrics: %q from %s fits the audio at %+.2f s, stretched %+.1f %%, margin %.2f",
+			f.t.Title, r.Source, fits[i].offAt(middleOf(r)), 100*fits[i].Stretch, fits[i].Margin)
 	}
-	log.Debugf("lyrics: %q from %s fits the audio at %+.2f s (words %v): %v", f.t.Title, src, known.Shift, words, known.Confident)
-	f.s.storeFit(name, known)
-	return known, true
+	f.s.writeFit(name, fits)
+	return fits
 }
 
-// fitName names a fit in the cache and returns the starts it fits. The
-// timing is part of the name: a source that changes it is fitted anew. Words
-// laid on r's lines from laidFrom are named apart from both sources' own fits,
-// with all their starts, as a change to either source can move any of them.
-func fitName(t source.Track, r *duxlyrics.Result, words bool, laidFrom duxlyrics.Provider) (string, []float64) {
-	starts, kind := lineStarts(r), "lines/"
-	if words {
-		starts, kind = wordStarts(r), ""
+// unheardAge is how long audio that couldn't be read isn't tried again.
+const unheardAge = 24 * time.Hour
+
+// fitVersion changes with every change to how a fit is measured, so fits
+// stored by an older version are measured again instead of read.
+const fitVersion = 8
+
+// fitName names the fits of a track's answers in the cache. Every start is
+// part of it, as a source that changes its timing can move the others' fits.
+func fitName(t source.Track, answers []*duxlyrics.Result) string {
+	name := fmt.Sprintf("v%d/%s", fitVersion, key(&t))
+	for _, r := range answers {
+		name += fmt.Sprintf("/%s:%.2f", r.Source, startsOf(r))
 	}
-	if len(starts) == 0 {
-		return "", nil
-	}
-	name := fmt.Sprintf("%s%s/%s/%d/%.2f", kind, key(&t), r.Source, len(starts), starts[0])
-	if laidFrom != "" {
-		name = fmt.Sprintf("laid/%s/%s/%.12s", laidFrom, name, hashed(fmt.Sprintf("%.2f", starts)))
-	}
-	return name, starts
+	return name
 }
 
 func (s *Service) fitPath(name string) string {
 	return filepath.Join(s.cfg.CacheDir, "lyrics-fit", hashed(name)+".json")
 }
 
-func (s *Service) knownFit(name string) (fitResult, bool) {
-	var known fitResult
-	data, err := os.ReadFile(s.fitPath(name))
-	if err != nil || json.Unmarshal(data, &known) != nil {
-		return fitResult{}, false
-	}
-	return known, true
-}
-
-func (s *Service) storeFit(name string, known fitResult) {
+func (s *Service) writeFit(name string, kept any) {
 	path := s.fitPath(name)
-	data, err := json.Marshal(known)
+	data, err := json.Marshal(kept)
 	if err == nil {
 		err = os.MkdirAll(filepath.Dir(path), 0o700)
 	}
@@ -1048,21 +1056,21 @@ func (s *Service) storeFit(name string, known fitResult) {
 	}
 }
 
-// audioAttacks decodes the track's local copy, when there is one.
-func (s *Service) audioAttacks(ctx context.Context, t source.Track) ([]float64, bool) {
+// listenTo decodes the track's local copy, when there is one.
+func (s *Service) listenTo(ctx context.Context, t source.Track) (heard, bool) {
 	file, ok := s.cfg.AudioFile(ctx, t.Ref())
 	if !ok {
-		return nil, false
+		return heard{}, false
 	}
-	var found []float64
+	var found heard
 	err := s.cfg.Decode(ctx, file, func(in io.Reader) error {
 		var err error
-		found, err = attacks(in)
+		found, err = listen(in)
 		return err
 	})
 	if err != nil {
 		log.Debugf("lyrics: fitting %q to its audio: %v", t.Title, err)
-		return nil, false
+		return heard{}, false
 	}
 	return found, true
 }
@@ -1144,24 +1152,16 @@ func (s *Service) refreshKept() {
 // so a large download doesn't decode every track.
 func (s *Service) Stored(ctx context.Context, t source.Track) {
 	defer s.keep(t.Ref(), time.Now())
+	if !s.enabled() || s.isChosen(key(&t)) {
+		return
+	}
 	s.mu.Lock()
-	current := key(s.track) == key(&t)
-	shown := s.last.Result
+	onScreen := s.shown == key(&t)
 	s.mu.Unlock()
-	if !s.enabled() || s.chosen(key(&t)) != nil {
-		return
-	}
-	if !current {
+	if onScreen {
+		s.repick(ctx, t)
+	} else {
 		s.gather(ctx, s.client, t)
-		return
-	}
-	best := s.Best(ctx, t)
-	if best == nil || !s.cfg.HasSubscriber(Topic) {
-		return
-	}
-	s.remember(warmed{key: key(&t), res: best})
-	if shown == nil || retimed(shown, best) {
-		s.show(ctx, &t, Event{Library: t.Library, ID: t.ID, State: "ready", Result: best})
 	}
 }
 

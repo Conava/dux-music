@@ -90,6 +90,7 @@ round() { # NAME X Y W H [left], the item's box in window coordinates; left trie
     hover "$((wx + $2 + $4 / 2))" "$((wy + $3 + $5 / 2))"
     expect "$1 centre" "$from" 4
 }
+karaoke_ready() { [ "$(ask rect viewKaraoke | cut -d' ' -f5)" = true ]; }
 wtype -k Escape
 dp play "$W/music" >/dev/null
 ui playerLook floating
@@ -112,6 +113,30 @@ hover "$((wx + bx + bw / 2))" "$((wy + by + bh / 2))"
 expect "inline settings back button" "$from" 4
 ui closeSettings
 ui pref settingsWindow '"window"'
+
+# the karaoke view covers the full view: its button has the hand, and a button of the full view under it no longer does
+printf '[00:01.00]One\n[00:20.00]Two\n' >"$W/lines.lrc"
+song=$(find "$W/music" -name '*.flac' | sort | head -1)
+cp "$W/lines.lrc" "${song%.*}.lrc"
+dp play "$song" >/dev/null
+expand true
+wait_until "the karaoke button" 15 karaoke_ready
+read -r wx wy < <(winat)
+read -r px py pw ph _ < <(ask rect viewMore)
+blank
+hover "$((wx + px + pw / 2))" "$((wy + py + ph / 2))"
+expect "the full view's more button" "$from" 4
+ui karaoke true
+settle 1.5
+blank
+hover "$((wx + px + pw / 2))" "$((wy + py + ph / 2))"
+nohand "the same place under karaoke" "$from"
+read -r bx by bw bh _ < <(ask rect karaokeClose)
+blank
+hover "$((wx + bx + bw / 2))" "$((wy + by + bh / 2))"
+expect "karaoke close button" "$from" 4
+ui karaoke false
+expand false
 
 cp "$L" "$W/out/wl.log"
 [ "$failed" = 0 ]

@@ -32,12 +32,11 @@ var providerNames = map[duxlyrics.Provider]string{
 	duxlyrics.YouTubeMusic: "YouTube Music",
 }
 
-// defaultProviders is the track's own server, then dux-go's order with
-// YouTube Music off, as the shell ships it.
+// defaultProviders is the track's own server, then dux-go's order, all on.
 func defaultProviders() []Provider {
 	out := []Provider{{ID: ServerSource, Name: providerNames[ServerSource], Enabled: true}}
 	for _, id := range duxlyrics.DefaultProviders() {
-		out = append(out, Provider{ID: string(id), Name: providerNames[id], Enabled: id != duxlyrics.YouTubeMusic})
+		out = append(out, Provider{ID: string(id), Name: providerNames[id], Enabled: true})
 	}
 	return out
 }

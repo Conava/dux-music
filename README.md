@@ -24,7 +24,7 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 
 - **One library from everywhere.** Folders on disk, Navidrome, Subsonic, Jellyfin and YouTube Music side by side, bringing together all your music in one app.
 - **YouTube Music.** Your saved library, Discover, New from followed artists, live artist pages, radio and lyrics, with an account or without one. AI-generated music is hidden unless you turn that off.
-- **Music you keep.** Keep servers and YouTube Music offline, or save any album, playlist or artist as tagged files into your own folders.
+- **Music you keep.** Cache servers and YouTube Music for offline playback, or download any album, playlist or artist as tagged files into your own folders.
 - **Plays without the window.** A background daemon keeps the music going, under MPRIS, the tray icon or a keybind.
 - **Yours to arrange.** Home shelves, page columns, navigation, player layout and palette all change to fit how you listen.
 
@@ -57,8 +57,8 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 ## Highlights
 
 - **Every source, one search.** Search ignores case and accents and asks YouTube Music for what the library lacks. Results from every source land in one list, best match first.
-- **Save to folder.** Albums, playlists and artists from a server or YouTube Music become tagged Opus, AAC or original files with covers, filed as `Artist/Album/NN Title`.
-- **Synced lyrics.** Word by word, in the full view or as one line in the player, from several providers, with the timing matched to the audio.
+- **Download to folder.** Albums, playlists and artists from a server or YouTube Music become tagged Opus, AAC or original files with covers, filed as `Artist/Album/NN Title`.
+- **Synced lyrics.** By word or syllable, in the full view, as large karaoke text or as one line in the player, from several providers, with the timing matched to the audio.
 - **Sound.** Gapless playback, crossfade, loudness normalization, an equalizer and several outputs at once.
 - **Discovery.** When the queue ends it goes on with similar tracks. Mixes, Discover, Explore, and moods and genres come from YouTube Music.
 - **Yours to arrange.** Home shelves, columns from text templates, filter rules, custom pages and the navigation all change to fit how you listen.

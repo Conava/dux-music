@@ -21,7 +21,9 @@ Item {
     readonly property bool slider: styled && UiConfig.seekSlider
     readonly property bool solid: styled && !slider
     readonly property bool dot: slider && UiConfig.seekDot
-    readonly property bool wavy: !styled || slider && UiConfig.seekWavy
+    // false: the bar stays straight whatever the style says
+    property bool waves: true
+    readonly property bool wavy: waves && (!styled || slider && UiConfig.seekWavy)
     // the wave still has amplitude left to ease out
     property bool waveMoving: false
     property color fillColor: ArtColors.accent
@@ -125,10 +127,11 @@ Item {
         restoreMode: Binding.RestoreNone
     }
 
-    // follows the running position at the display's frame rate
+    // follows the running position at the display's frame rate where the bar moves far enough between two of the
+    // position's own ticks to show; a frame redraws the whole window
     FrameAnimation {
         id: frames
-        running: root.shown && PlayerService.positionRunning
+        running: root.shown && PlayerService.positionRunning && root.length > 0 && root.width / root.length * PlayerService.positionRate * PlayerMetrics.positionTick / 1000 >= 1
         onTriggered: root.playerValue = root.ratioOf(PlayerService.livePosition())
     }
 

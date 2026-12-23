@@ -72,17 +72,15 @@ Item {
         item: root
     }
     readonly property bool columns: sortable && layout === "list" && countWidth.width >= PlayerMetrics.compactBreakpoint
-    // a row of a server gives every row of the columns room for its marks, or for the cloud of one that is down
-    readonly property int reservedMarks: {
+    // a row of a server gives every row of the columns room for its mark, or for the cloud of one that is down
+    readonly property bool reservesMark: {
         if (!columns)
-            return 0;
+            return false;
         const held = {};
         for (const t of tracks)
             held[t?.library ?? ""] = true;
         const libs = Object.keys(held).filter(id => PlayerService.isRemote(id));
-        if (libs.length === 0)
-            return 0;
-        return Math.max(TransferService.markSlots, libs.some(id => PlayerService.library(id)?.available === false) ? 1 : 0);
+        return libs.length > 0 && (TransferService.marksExpected || libs.some(id => PlayerService.library(id)?.available === false));
     }
     // the widest library badge, so the column takes no more than the names need
     readonly property real libraryWidth: badgeSizes.implicitWidth
@@ -639,7 +637,7 @@ Item {
                         actions: headerActions
                         item: root.tracks[0] ?? null
                         libraryWidth: root.libraryWidth
-                        reservedMarks: root.reservedMarks
+                        reservesMark: root.reservesMark
                         overlayHover: true
                         timeWidth: root.timeWidth
                         timeHeader: Component {
@@ -745,7 +743,7 @@ Item {
             showArt: root.showArt
             columns: root.columns
             libraryWidth: root.libraryWidth
-            reservedMarks: root.reservedMarks
+            reservesMark: root.reservesMark
             compact: root.layout === "compact"
             lines: root.lines
             lineOptions: root.lineOptions

@@ -13,6 +13,10 @@ scenario=$(realpath "${1:-$here/smoke.sh}")
 take_slots "$scenario"
 # Short on purpose: Hyprland's socket path below it has to fit in 108 bytes.
 W=$(mktemp -d /tmp/dph.XXXXXX)
+# Only the screenshots and logs stay: the rest, mostly generated music, is up to 230 MB a run in a /tmp that is often
+# RAM. The document portal may still be mounted below rt.
+trap 'find "$W" -xdev -mindepth 1 -maxdepth 1 ! -name out -exec rm -rf --one-file-system {} +' EXIT
+trap 'exit 130' INT TERM HUP
 mkdir -p "$W"/{bin,home,out,rt,music,tree,config/qtengine,state,cache,data}
 chmod 700 "$W/rt"
 # Flatpak makes this folder for an app, and the daemon's socket goes into it.
@@ -32,7 +36,7 @@ gcc -O1 -o ptr "$here/ptr.c" vp.c -I. -lwayland-client || exit 1
 for f in "$repo"/quickshell/* "$repo"/quickshell/.[a-z]*; do
     [ "$(basename "$f")" = shell.qml ] || ln -s "$f" "$W/tree/"
 done
-sed -e '0,/^import Quickshell$/s//import Quickshell\nimport Quickshell.Io/' -e '$d' "$repo/quickshell/shell.qml" >"$W/tree/shell.qml"
+sed -e '0,/^import Quickshell$/s//import Quickshell\nimport Quickshell.Io\nimport "DCommon\/Common\/Contrast.js" as Contrast/' -e '$d' "$repo/quickshell/shell.qml" >"$W/tree/shell.qml"
 cat >>"$W/tree/shell.qml" <<'Q'
 
     // The first frame after the route changes, for clickProbe(): how long it took and which large texts the page pane
@@ -119,6 +123,11 @@ cat >>"$W/tree/shell.qml" <<'Q'
     QtObject {
         id: lyricsProbe
         property var samples: []
+        property var scrolls: []
+        property var list: null
+        function scrolled() {
+            scrolls.push(Math.round(list.contentY * 10) / 10);
+        }
         property bool running: false
         onRunningChanged: {
             const swapped = frameProbe.window().frameSwapped;
@@ -126,6 +135,31 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 swapped.connect(lyricsProbe, lyricsProbe.sample);
             else
                 swapped.disconnect(lyricsProbe, lyricsProbe.sample);
+        }
+        // how many rows are on the way to another color or size, or still lit after their time
+        function changing(list) {
+            const under = item => [item].concat(...Array.from(item.children).map(under));
+            let count = 0;
+            for (let i = 0; i < list.count; i++) {
+                const line = list.itemAtIndex(i);
+                if (!line)
+                    continue;
+                const parts = under(line).filter(item => item.layout?.part);
+                const moving = parts.some(part => (part.scale !== 1 && part.scale !== PlayerMetrics.lyricsLineInactiveScale) || under(part).some(item => item.restShade !== undefined && String(item.restShade) !== String(part.restColor)));
+                if (line.lingering || moving)
+                    count++;
+            }
+            return count;
+        }
+        // the color each row's text has where no word fill covers it, by row; null for one that isn't laid out
+        function colors(list) {
+            return Array.from({
+                "length": list.count
+            }, (_, i) => {
+                const line = list.itemAtIndex(i);
+                const text = line ? frameProbe.firstIn(line, item => item.unfilledColor !== undefined) : null;
+                return text ? String(text.unfilledColor) : null;
+            });
         }
         function sample() {
             const root = frameProbe.window().contentItem;
@@ -136,7 +170,16 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 return;
             const x = pane.mapToItem(root, 0, 0).x;
             const at = player.mapToItem(root, 0, 0).x;
+            const list = frameProbe.firstIn(view, i => i.itemAtIndex !== undefined && i.visible);
+            const middle = list ? list.contentY + list.height / 2 : 0;
+            const row = list ? list.indexAt(list.width / 2, middle) : -1;
+            const item = row >= 0 ? list.itemAtIndex(row) : null;
             samples.push({
+                "centre": view.centreItem,
+                "row": row,
+                "offset": item ? item.y + item.height / 2 - middle : null,
+                "changing": list ? changing(list) : 0,
+                "colors": list ? colors(list) : [],
                 "side": x < at ? "left" : "right",
                 "width": view.width,
                 "opacity": pane.shownOpacity,
@@ -145,9 +188,39 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
     }
 
+    // the karaoke rows at every presented frame, for trackKaraoke()
+    QtObject {
+        id: karaokeProbe
+        property var samples: []
+        property bool running: false
+        onRunningChanged: {
+            const swapped = frameProbe.window().frameSwapped;
+            if (running)
+                swapped.connect(karaokeProbe, karaokeProbe.sample);
+            else
+                swapped.disconnect(karaokeProbe, karaokeProbe.sample);
+        }
+        function sample() {
+            const lines = frameProbe.firstIn(frameProbe.window().contentItem, i => i.objectName === "karaokeLines");
+            if (!lines)
+                return;
+            const round = n => Math.round(n * 1000) / 1000;
+            samples.push(JSON.stringify({
+                "at": round(lines.controller.currentTime()),
+                "rows": Array.from(lines.children).filter(i => i.place !== undefined && i.visible && i.item.kind === "line").map(i => [i.item.t, round(i.y), round(i.scale), round(i.opacity), i.lit])
+            }));
+        }
+    }
+
     // ms between frames the window really presented: a stall shows as one long gap
     QtObject {
         id: frameProbe
+        // the karaoke lines that glideHook watches, and whether their rows ever moved since the last reset
+        property var glideHook: null
+        property bool glided: false
+        property int placed: 0
+        // see karaokeWatchFade
+        property real fadedAt: -1
         property var times: []
         property var target: null
         function window() {
@@ -1045,8 +1118,31 @@ cat >>"$W/tree/shell.qml" <<'Q'
             const item = list.itemAtIndex(row);
             return [view.centreItem, row, item ? Math.round(item.y + item.height / 2 - middle) : 9999, Math.round(list.width)].join(" ");
         }
+        // "FOLLOWING CENTRE OFFSET ROWS T": whether the lyrics that show follow playback, the row they are to be on, how far
+        // its middle is off the middle of the list (none when it has no row), how many rows there are and when it starts
+        function lyricsOff(): string {
+            const view = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.trackedCentre !== undefined);
+            const list = view ? frameProbe.firstIn(view, i => i.itemAtIndex !== undefined && i.visible) : null;
+            if (!list)
+                return "";
+            const item = list.itemAtIndex(view.trackedCentre);
+            const off = item ? Math.round(item.y + item.height / 2 - list.contentY - list.height / 2) : "none";
+            return [view.following, view.trackedCentre, off, list.count, view.items[view.trackedCentre]?.t ?? -1].join(" ");
+        }
+        // shows that lyrics result (JSON) for the current track as if the daemon had sent it; "" for one still loading
+        function lyricsEvent(json: string): void {
+            const [library, id] = [PlayerService.current.library, PlayerService.current.id];
+            PlayerService._applyLyrics({
+                "library": library,
+                "id": id,
+                "state": json === "" ? "loading" : "ready",
+                "result": json === "" ? null : JSON.parse(json)
+            });
+        }
         // records the full view's lyrics once a frame until stopped; lyricsTrack gives the samples: the side of the player
-        // they are on, their width, the opacity they are drawn with and how far they reach over the player
+        // they are on, their width, the opacity they are drawn with, how far they reach over the player, the current line's
+        // row, the row in the middle and how far that is off it, and how many rows are changing their color or size,
+        // and each row's text color
         function trackLyrics(on: bool): void {
             if (on)
                 lyricsProbe.samples = [];
@@ -1054,6 +1150,66 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         function lyricsTrack(): string {
             return JSON.stringify(lyricsProbe.samples);
+        }
+        // records where the full view's lyrics are scrolled to whenever that changes, until stopped; lyricsScroll gives the
+        // positions
+        function trackScroll(on: bool): void {
+            const pane = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.objectName === "fullLyrics");
+            const list = pane ? frameProbe.firstIn(pane, i => i.itemAtIndex !== undefined && i.visible) : null;
+            if (on) {
+                lyricsProbe.scrolls = [list?.contentY];
+                list?.contentYChanged.connect(lyricsProbe, lyricsProbe.scrolled);
+            } else {
+                list?.contentYChanged.disconnect(lyricsProbe, lyricsProbe.scrolled);
+            }
+            lyricsProbe.list = on ? list : null;
+        }
+        function lyricsScroll(): string {
+            return JSON.stringify(lyricsProbe.scrolls);
+        }
+        // records the karaoke rows once a frame until stopped; karaokeTrack gives a page of the samples as JSON lines: the
+        // position and per line its start, y, scale, opacity and whether it is lit
+        function trackKaraoke(on: bool): void {
+            if (on)
+                karaokeProbe.samples = [];
+            karaokeProbe.running = on;
+        }
+        function karaokeTrack(from: int, count: int): string {
+            return karaokeProbe.samples.slice(from, from + count).join("\n");
+        }
+        // the texts of the lines lit together, and every drawn part's text, scale and whether it is inside the list, as JSON
+        function lyricsSung(): string {
+            let view = null;
+            const find = item => {
+                if (!item || view)
+                    return;
+                if (item.trackedCentre !== undefined && item.visible)
+                    view = item;
+                for (const child of item.children)
+                    find(child);
+            };
+            find(windowLoader.item?.contentItem);
+            if (!view)
+                return "{}";
+            const kids = item => [item].concat(...Array.from(item.children).map(kids));
+            const list = kids(view).find(i => i.itemAtIndex !== undefined);
+            const parts = {};
+            for (const item of kids(list)) {
+                if (!item.layout?.part || !item.visible)
+                    continue;
+                const top = item.mapToItem(list, 0, 0).y;
+                parts[item.layout.part.x] = [Math.round(item.scale * 100) / 100, top >= -0.5 && top + item.height <= list.height + 0.5];
+            }
+            return JSON.stringify({
+                "sung": view.currentRows.map(i => view.items[i].text ?? view.items[i].kind),
+                "parts": parts,
+                "height": Math.round(list.height)
+            });
+        }
+        // gives the lyrics menu that reply of lyrics.choices (JSON) as the daemon's, until the track's lyrics change
+        function lyricsReply(json: string): void {
+            const kids = item => [item].concat(...Array.from(item.children).map(kids));
+            kids(frameProbe.window().contentItem).find(i => i.sources !== undefined && i.fetchKey !== undefined && i.fetchKey !== "")?.take(JSON.parse(json));
         }
         // the lyrics view's centred line and its source menu, as JSON; points are in window coordinates
         function lyricsMenu(): string {
@@ -1099,12 +1255,14 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 if (info)
                     infos[row.entry.id] = {
                         "at": point(info),
-                        "text": info.tooltipText,
+                        "text": row.entry.info,
                         "description": kids(row).find(i => i.Accessible.role === Accessible.MenuItem)?.Accessible.description ?? ""
                     };
             }
+            const tips = inside.filter(i => i.shown === true && i.hoverArea !== undefined && i.text).map(i => i.text);
             return JSON.stringify({
                 "infos": infos,
+                "tips": tips,
                 "centre": centre,
                 "button": button ? point(button) : null,
                 "follow": follow ? point(follow) : null,
@@ -1119,6 +1277,120 @@ cat >>"$W/tree/shell.qml" <<'Q'
                     "end": end(1)
                 } : null,
                 "reset": reset?.visible ? point(reset) : null
+            });
+        }
+        // how many views hold the daemon's lyrics lookup
+        function lyricsWatchers(): int {
+            return DaemonBridge.watchers.lyrics ?? 0;
+        }
+        function karaoke(on: bool): void {
+            if (on) {
+                Router.openKaraoke();
+                watchGlide(40);
+            } else {
+                Router.karaokeOpen = false;
+            }
+        }
+        // notes the position at which the karaoke line starting at T begins its fade to the sung color; karaokeFadedAt
+        // prints it, -1 before that
+        function karaokeWatchFade(t: string): void {
+            frameProbe.fadedAt = -1;
+            const lines = frameProbe.firstIn(frameProbe.window().contentItem, i => i.objectName === "karaokeLines");
+            const line = lines ? Array.from(lines.children).find(i => i.place !== undefined && i.item.t === Number(t)) : null;
+            const text = line ? frameProbe.firstIn(line, i => i.sungAmount !== undefined) : null;
+            const part = text?.parent;
+            part?.sungSoonChanged.connect(() => {
+                if (frameProbe.fadedAt < 0 && part.sungSoon)
+                    frameProbe.fadedAt = lines.controller.currentTime();
+            });
+        }
+        function karaokeFadedAt(): string {
+            return String(frameProbe.fadedAt);
+        }
+        // latches frameProbe.glided when the karaoke lines turn on their row motion, once their view exists
+        function watchGlide(tries: int): void {
+            const main = frameProbe.window().contentItem;
+            const lines = frameProbe.firstIn(main, i => i.objectName === "karaokeLines");
+            if (!lines) {
+                if (tries > 0)
+                    Qt.callLater(() => watchGlide(tries - 1));
+                return;
+            }
+            if (frameProbe.glideHook === lines)
+                return;
+            frameProbe.glideHook = lines;
+            lines.placesChanged.connect(() => frameProbe.placed++);
+            lines.movesChanged.connect(() => {
+                if (lines.moves)
+                    frameProbe.glided = true;
+            });
+        }
+        function karaokeGlideReset(): void {
+            frameProbe.glided = false;
+            frameProbe.placed = 0;
+        }
+        // how many times the karaoke rows were placed again since karaokeGlideReset
+        function karaokePlaced(): int {
+            return frameProbe.placed;
+        }
+        // whether the karaoke rows were set to move since karaokeGlideReset: "true" or "false"
+        function karaokeGlided(): string {
+            return String(frameProbe.glided);
+        }
+        // the karaoke view as JSON, {} while it is closed: whether it covers the full view, its message, the colors of
+        // its background, the least contrast of sung text, of the current line's words to come (ready), of the lines to come
+        // (waiting) and of the lines gone by (past), the voice lighting each side (-1 for none), the
+        // voices' names, the time of each lyric event (cues), the lines' area and per shown line its role (0 the current
+        // one, 1 to 3 the next ones, -1 and -2 the previous), side (-1 start, 1 end, 0 centred), kind, text, start,
+        // whether it is lit as one being sung, its scale, the box its text is drawn in ([x, y, width, height] in window coordinates), how far its first row is filled (0 to
+        // 1) and how far it has turned to its sung color (sungAmount)
+        function karaokeState(): string {
+            const main = frameProbe.window().contentItem;
+            const view = frameProbe.firstIn(main, i => i.objectName === "karaoke" && i.openness !== undefined);
+            const lines = view?.visible ? frameProbe.firstIn(view, i => i.objectName === "karaokeLines") : null;
+            if (!lines)
+                return "{}";
+            const under = item => [item].concat(...Array.from(item.children).map(under));
+            const least = colors => Math.min(...colors.map(c => Contrast.worstRatio(c, lines.colors.grounds)));
+            const rows = Array.from(lines.children).filter(i => i.place !== undefined && i.visible && i.place?.shown).map(row => {
+                const drawn = under(row).filter(i => i.edge !== undefined && i.modelData?.segments !== undefined);
+                const boxes = drawn.map(i => {
+                    const a = i.mapToItem(main, 0, 0);
+                    const b = i.mapToItem(main, i.width, i.height);
+                    return [Math.min(a.x, b.x), a.y, Math.max(a.x, b.x), b.y];
+                });
+                const box = boxes.length === 0 ? null : [Math.min(...boxes.map(b => b[0])), Math.min(...boxes.map(b => b[1])), Math.max(...boxes.map(b => b[2])), Math.max(...boxes.map(b => b[3]))];
+                return {
+                    "role": row.role,
+                    "side": row.side,
+                    "lit": row.lit,
+                    "scale": Math.round(row.scale * 1000) / 1000,
+                    "kind": row.item.kind,
+                    "text": row.item.text ?? "",
+                    "t": row.item.t,
+                    "sungAmount": drawn.length > 0 ? (drawn[0].sungAmount ?? null) : null,
+                    "box": box ? [box[0], box[1], box[2] - box[0], box[3] - box[1]].map(Math.round) : null,
+                    "fill": drawn.length > 0 ? Math.max(0, Math.min(1, drawn[0].edge + drawn[0].feather)) : null
+                };
+            }).sort((a, b) => a.role - b.role);
+            const area = lines.mapToItem(main, 0, 0);
+            const background = frameProbe.firstIn(view, i => i.objectName === "karaokeBackground");
+            return JSON.stringify({
+                "covers": view.covers,
+                "background": background ? [String(background.startColor), String(background.endColor)] : [],
+                "message": view.message,
+                "ready": lines.visible,
+                "contrast": {
+                    "sung": least(lines.colors.sung.concat([lines.colors.together])),
+                    "ready": least([lines.colors.ready]),
+                    "waiting": least([lines.colors.waiting]),
+                    "past": least(lines.colors.past.concat([lines.colors.pastTogether]))
+                },
+                "singing": lines.singing,
+                "voices": lines.voices.map(v => v.name),
+                "cues": lines.controller.cueTimes.map(c => c.t),
+                "area": [area.x, area.y, lines.width, lines.height].map(Math.round),
+                "rows": rows
             });
         }
         // timed(ACTION, ARG): starts recording every presented frame, then does the navigation in the same call, so a
@@ -1774,6 +2046,30 @@ cat >>"$W/tree/shell.qml" <<'Q'
             const item = frameProbe.firstIn(frameProbe.window().contentItem, i => i.visible && i.width > 0 && i.text === label && typeof i.clicked === "function");
             const p = item ? item.mapToItem(null, item.width / 2, item.height / 2) : null;
             return p ? Math.round(p.x) + " " + Math.round(p.y) : "";
+        }
+        // the visible track rows as JSON, top to bottom: title, and in window points the [left, right] of the kept mark (null
+        // for none), the library badge and the duration's text, and the left of every column
+        function rowEnds(): string {
+            const root = frameProbe.window().contentItem;
+            const kids = item => item.visible ? [item].concat(...Array.from(item.children).map(kids)) : [];
+            const span = (item, width) => {
+                const left = item.mapToItem(root, item.effectiveHorizontalAlignment === Text.AlignLeft ? 0 : item.width - width, 0).x;
+                return [left, left + width].map(Math.round);
+            };
+            return JSON.stringify(kids(root).filter(i => i.actionTracks !== undefined && i.track && i.width > 0).map(row => {
+                const all = kids(row);
+                const mark = all.find(i => String(i).startsWith("TransferMark"));
+                const badge = all.find(i => String(i).startsWith("LibraryBadge"));
+                const time = all.find(i => /^[0-9]+:[0-9]{2}$/.test(i.text ?? ""));
+                return {
+                    "title": row.track.title,
+                    "y": row.mapToItem(root, 0, 0).y,
+                    "mark": mark ? span(mark, mark.width) : null,
+                    "badge": badge ? span(badge, badge.width) : null,
+                    "time": time ? span(time, time.implicitWidth) : null,
+                    "columns": all.filter(i => i.modelData?.line !== undefined).map(i => Math.round(i.mapToItem(root, 0, 0).x))
+                };
+            }).sort((a, b) => a.y - b.y));
         }
         // the screen point of the nth visible track row (page, queue or shelf) of that title, "" when none
         function rowPoint(title: string, n: int): string {

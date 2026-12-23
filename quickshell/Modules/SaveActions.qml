@@ -5,7 +5,7 @@ import qs.Common
 import qs.Services
 import "../Services/Transfer.js" as Transfer
 
-// The Save to folder entries of an album, playlist, artist or track menu and what they do. A menu holds one,
+// The Download to folder entries of an album, playlist, artist or track menu and what they do. A menu holds one,
 // asks entries() for its rows and passes the picked id to run(). The folder picker is the window's.
 Item {
     id: root
@@ -50,22 +50,22 @@ Item {
         switch (r.id) {
         case "saveProgress":
             entry.icon = "folder_open";
-            entry.text = Transfer.phase(item) === "waiting" ? I18n.tr("Saving paused", "state of saving tracks to a folder") : (item.total > 0 ? I18n.tr("Saving %1 of %2", "menu line while an item is saved to a folder, %1 tracks done of %2").arg(item.done).arg(item.total) : I18n.tr("Saving", "menu line while the tracks of an item are being listed for saving"));
+            entry.text = Transfer.phase(item) === "waiting" ? I18n.tr("Downloading paused", "state of downloading tracks to a folder") : (item.total > 0 ? I18n.tr("Downloading %1 of %2", "menu line while an item is downloaded to a folder, %1 tracks done of %2").arg(item.done).arg(item.total) : I18n.tr("Downloading", "menu line while the tracks of an item are being listed for downloading"));
             entry.description = Transfer.phase(item) === "waiting" ? Phrases.waiting(item.code ?? "") : Transfer.baseName(item.folder ?? "");
             if (Transfer.limited(item))
                 entry.description = Phrases.join(entry.description, limitedText);
             break;
         case "saveStop":
             entry.icon = "stop";
-            entry.text = I18n.tr("Stop saving", "menu action that stops saving an item to a folder");
+            entry.text = I18n.tr("Stop downloading", "menu action that stops downloading an item to a folder");
             break;
         case "saveHere":
             entry.icon = "folder_open";
-            entry.text = I18n.tr("Save to %1", "menu action that saves into the fixed folder, %1 is its name").arg(Transfer.baseName(location.folder));
+            entry.text = I18n.tr("Download to %1", "menu action that downloads into the fixed folder, %1 is its name").arg(Transfer.baseName(location.folder));
             break;
         case "saveAsk":
             entry.icon = "folder_open";
-            entry.text = r.another ? I18n.tr("Save to another folder…", "menu action that asks for a folder to save to, after one was used") : I18n.tr("Save to folder…", "menu action that asks for a folder to save to");
+            entry.text = r.another ? I18n.tr("Download to another folder…", "menu action that asks for a folder to download to, after one was used") : I18n.tr("Download to folder…", "menu action that asks for a folder to download to");
             break;
         case "openFolder":
             entry.icon = "folder";

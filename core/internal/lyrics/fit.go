@@ -8,14 +8,12 @@ import (
 	"math"
 	"math/cmplx"
 	"slices"
-	"sort"
 
 	duxlyrics "github.com/duxlabs-dev/dux-go/lyrics"
 )
 
-// Word timing is fitted to the recording: the attacks of the vocals are
-// matched against every word start over the whole song. One song's words make
-// a pattern a source's offset can't hide in, where its first line alone would.
+// The first half of fitting lyrics to a recording: what can be heard of its
+// vocals. fitTogether lays the lyrics on that.
 const (
 	// FitRate is the sample rate the fit reads, stereo 32-bit floats.
 	FitRate = 16000
@@ -27,38 +25,23 @@ const (
 	// fitCentre is how alike both channels must be to count as the centre,
 	// where vocals sit; guitars are usually panned away from it.
 	fitCentre = 0.8
-	// fitReach in frames: how far a source can be off, 2.5 s.
-	fitReach = 125
 	// fitSmooth in frames is what an attack must stand out from, 2 s.
 	fitSmooth = 100
-	// fitPulse in frames is how close to a word start an attack counts.
-	fitPulse = 3
-	// fitEarly in seconds: a frame sees an attack before it reaches the
-	// frame's middle, so fits land this much too early.
-	fitEarly = 0.06
-	// fitConfidence is how far the best fit must stand above all other
-	// shifts, in standard deviations. Below it fits on real songs were wrong.
-	fitConfidence = 4.0
-	// fitMinWords: too few words fit anywhere.
-	fitMinWords = 30
-	// fitLineReach in frames: lines are tried further out, 6 s, as a file can
-	// start with silence its lyrics don't know of.
-	fitLineReach = 300
-	// fitLineConfidence and fitLineQuarters guard the line fit, which has fewer
-	// starts to go on: the whole song must stand out and at least this many of
-	// its quarters must land within fitLineAgree seconds of that on their own.
-	fitLineConfidence = 5.0
-	fitLineQuarters   = 3
-	fitLineAgree      = 0.1
-	// fitMinLines: a quarter of fewer lines fits anywhere.
-	fitMinLines = 20
 	// fitMaxFrames caps a decoded track at an hour.
 	fitMaxFrames = 3600 * FitRate / fitHop
+	// fitCoarse frames make one value of heard.level, 0.1 s.
+	fitCoarse = 5
 )
 
-// attacks reads stereo samples and returns where the vocals start something
-// new, one value per frame.
-func attacks(r io.Reader) ([]float64, error) {
+// heard is what a recording's vocals show: attacks, where they start something
+// new, one value per frame, and level, how loud their band is, one per
+// fitCoarse frames.
+type heard struct {
+	attacks, level []float64
+}
+
+// listen reads stereo samples.
+func listen(r io.Reader) (heard, error) {
 	in := bufio.NewReaderSize(r, 1<<16)
 	left, right := make([]float64, fitWindow), make([]float64, fitWindow)
 	read := func(from int) error {
@@ -101,9 +84,13 @@ func attacks(r io.Reader) ([]float64, error) {
 		err = read(fitWindow - fitHop)
 	}
 	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
-		return nil, err
+		return heard{}, err
 	}
-	return onsets(energy), nil
+	level := make([]float64, 0, len(energy)/fitCoarse)
+	for part := range slices.Chunk(energy, fitCoarse) {
+		level = append(level, mean(part))
+	}
+	return heard{onsets(energy), level}, nil
 }
 
 // fft transforms in place; len(x) is a power of two.
@@ -132,7 +119,8 @@ func fft(x []complex128) {
 	}
 }
 
-// onsets keeps each frame's rise, minus the rises around it.
+// onsets keeps each frame's rise, minus the rises around it. The root keeps a
+// few loud drum hits from outweighing many sung words.
 func onsets(energy []float64) []float64 {
 	rise := make([]float64, len(energy))
 	for i := 1; i < len(energy); i++ {
@@ -145,64 +133,10 @@ func onsets(energy []float64) []float64 {
 	out := make([]float64, len(rise))
 	for i, v := range rise {
 		from, to := max(0, i-fitSmooth/2), min(len(rise), i+fitSmooth/2)
-		out[i] = v - (total[to]-total[from])/fitSmooth
+		over := v - (total[to]-total[from])/fitSmooth
+		out[i] = math.Copysign(math.Sqrt(math.Abs(over)), over)
 	}
 	return out
-}
-
-// fit is the shift in seconds, up to reach frames, that lays the starts on the
-// attacks, and how far it stands above all other shifts.
-func fit(starts, attacks []float64, reach int) (float64, float64) {
-	seconds := float64(fitHop) / FitRate
-	var pulses []int
-	for _, at := range starts {
-		frame := int(at / seconds)
-		for i := frame; i < frame+fitPulse && i < len(attacks); i++ {
-			pulses = append(pulses, i)
-		}
-	}
-	slices.Sort(pulses)
-	pulses = slices.Compact(pulses)
-	scores := make([]float64, 2*reach+1)
-	for s := range scores {
-		for _, p := range pulses {
-			if i := p + s - reach; i >= 0 && i < len(attacks) {
-				scores[s] += attacks[i]
-			}
-		}
-	}
-	best, mean := 0, 0.0
-	for s, v := range scores {
-		mean += v / float64(len(scores))
-		if v > scores[best] {
-			best = s
-		}
-	}
-	deviation := 0.0
-	for _, v := range scores {
-		deviation += (v - mean) * (v - mean) / float64(len(scores))
-	}
-	sorted := slices.Clone(scores)
-	sort.Float64s(sorted)
-	spread := math.Sqrt(deviation) + 1e-9
-	return float64(best-reach)*seconds + fitEarly, (scores[best] - sorted[len(sorted)/2]) / spread
-}
-
-// fitLines fits line starts, for songs whose words glide into each other and
-// show no attacks of their own. A line starting is a bigger event.
-func fitLines(starts, attacks []float64) (float64, bool) {
-	shift, confidence := fit(starts, attacks, fitLineReach)
-	if confidence < fitLineConfidence {
-		return shift, false
-	}
-	agree := 0
-	for q := range 4 {
-		part, _ := fit(starts[q*len(starts)/4:(q+1)*len(starts)/4], attacks, fitLineReach)
-		if math.Abs(part-shift) <= fitLineAgree {
-			agree++
-		}
-	}
-	return shift, agree >= fitLineQuarters
 }
 
 func lineStarts(r *duxlyrics.Result) []float64 {

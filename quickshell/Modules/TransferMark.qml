@@ -4,27 +4,23 @@ import qs.Services
 import qs.DCommon.Widgets
 import qs.Widgets
 
-// What became of one track for one action: kept on this device or saved to a folder, queued, waiting, under way or
-// left out. mark: {kind: "keep" | "save", state, code, folder} from Transfer.marks. The tooltip says the same.
+// Whether a track is kept on this device: kept, queued, waiting, under way or left out. mark: Transfer.trackMark. The
+// tooltip says the same.
 Item {
     id: root
 
     property var mark: null
     // the tooltip and accessible name; a left-out track says why
     readonly property string text: {
-        const kept = mark?.kind === "keep";
         switch (mark?.state) {
         case "done":
-            if (kept)
-                return I18n.tr("Kept on this device", "track row mark: the track has a copy in the app");
-            const saved = I18n.tr("Saved to %1", "track row mark: the track is a file in a folder, %1 is the folder").arg(mark.folder);
-            return mark.code !== "" ? Phrases.join(saved, Phrases.reason(mark.code, "")) : saved;
+            return I18n.tr("Cached", "track row mark: the track has a copy in the app");
         case "active":
-            return kept ? I18n.tr("Keeping", "track row mark: the track is being kept on this device") : I18n.tr("Saving", "track row mark: the track is being saved to a folder");
+            return I18n.tr("Caching", "track row mark: the track is being cached");
         case "queued":
-            return kept ? I18n.tr("Next to keep", "track row mark: the track waits for its turn to be kept") : I18n.tr("Next to save", "track row mark: the track waits for its turn to be saved");
+            return I18n.tr("Next to cache", "track row mark: the track waits for its turn to be cached");
         case "waiting":
-            return Phrases.join(I18n.tr("Waiting", "track row mark: keeping or saving is held up"), Phrases.waiting(mark.code));
+            return Phrases.join(I18n.tr("Waiting", "track row mark: caching is held up"), Phrases.waiting(mark.code));
         case "skipped":
             return Phrases.reason(mark.code, "");
         }
@@ -33,7 +29,7 @@ Item {
     readonly property string iconName: {
         switch (mark?.state) {
         case "done":
-            return mark.kind === "keep" ? "offline_pin" : "folder";
+            return "offline_pin";
         case "queued":
         case "waiting":
             return "schedule";

@@ -39,7 +39,7 @@ Item {
     }
 
     function takeFocus() {
-        if (switcher.visible)
+        if (root.switchable)
             switcher.requestFocus(false);
         else
             close.forceActiveFocus(Qt.TabFocusReason);

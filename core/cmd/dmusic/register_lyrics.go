@@ -28,7 +28,7 @@ var lyricsOffsetCmd = &cobra.Command{
 	Short: "Set the playing track's lyrics timing in seconds (0 resets), or move it with +0.5 or -0.5",
 	Long: "Set the playing track's lyrics timing in seconds, later when positive, or move it with a + or - sign.\n" +
 		"A signed number always moves it, so a timing below zero is reached by steps: dmusic lyrics offset 0, then -2.\n" +
-		"The timing is rounded to 0.5 s and stays within ±10 s.",
+		"The timing is rounded to 0.5 s and stays within ±20 s.",
 	DisableFlagParsing: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		args, done, err := signedArgs(cmd, args)
@@ -111,6 +111,9 @@ func init() {
 			d.Bus.On(d.Ctx, func(_ string, data any) {
 				svc.Stored(d.Ctx, data.(source.Track))
 			}, cache.TopicStored)
+			d.Bus.On(d.Ctx, func(_ string, data any) {
+				svc.Buffered(d.Ctx, data.(source.Track))
+			}, cache.TopicBuffered)
 			d.Bus.On(d.Ctx, func(string, any) { svc.SettingsChanged() }, ipc.TopicSettings)
 			return nil
 		},

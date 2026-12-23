@@ -9,6 +9,8 @@ QtObject {
     property var items: []
     property var tracks: []
     property bool active: true
+    // whether the view shows which of the tracks are saved to a folder
+    property bool saves: true
     // the key set the service last saw
     property string signature: ""
 

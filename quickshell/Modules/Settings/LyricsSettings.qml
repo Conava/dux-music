@@ -43,7 +43,7 @@ SettingsPage {
         SettingsToggleRow {
             text: I18n.tr("Match timing to the audio", "lyrics setting")
             keywords: "sync offset delay early late"
-            description: SettingsService.ffmpeg ? I18n.tr("Adjusts word-by-word lyrics to the singing in tracks stored on this device.", "lyrics setting description") : I18n.tr("Requires ffmpeg to read the audio.", "why the lyrics audio timing setting is unavailable")
+            description: SettingsService.ffmpeg ? I18n.tr("Aligns word and syllable timing to the singing in tracks stored on this device.", "lyrics setting description") : I18n.tr("Requires ffmpeg to read the audio.", "why the lyrics audio timing setting is unavailable")
             enabled: SettingsService.settings.lyrics && SettingsService.ffmpeg
             checked: SettingsService.settings.lyricsAudioTiming
             onToggled: value => SettingsService.setSetting("lyricsAudioTiming", value)
@@ -68,9 +68,9 @@ SettingsPage {
         }
 
         SettingsToggleRow {
-            text: I18n.tr("Word by word", "lyrics setting")
-            keywords: "karaoke synced"
-            description: I18n.tr("Highlights each word as it's sung.", "lyrics setting description")
+            text: I18n.tr("Word and syllable sync", "lyrics setting")
+            keywords: "karaoke synced word by word"
+            description: I18n.tr("Highlights each word or syllable as it's sung.", "lyrics setting description")
             checked: UiConfig.lyricsWordSync
             onToggled: value => UiConfig.setLyricsDisplay({
                     "wordSync": value

@@ -180,12 +180,11 @@ stall_off() { rm -f "$W/ytm/slowmedia"; }
 transfer_journey album "$album" 2 1
 rm -f "$W/ytm/aged"
 
-# 5c. marks of several states in one list: kept and saved, being saved, left out
-rpc cache.keep "{\"tracks\":[\"$lib:headless401\"],\"keep\":true}" >/dev/null
+# 5c. marks in one list: a kept track, one that is only being saved, which has none, and one left out
+rpc cache.keep "{\"tracks\":[\"$lib:headless401\",\"$lib:headless403\"],\"keep\":true}" >/dev/null
 wait_until "the kept copy of the first track" 60 eq done track_state headless401
 mkdir -p "$W/marks"
-rpc save.tracks "{\"tracks\":[\"$lib:headless403\"],\"folder\":\"$W/marks\"}" >/dev/null
-wait_until "the age-restricted track to be left out" 60 eq skipped track_save_state headless403
+wait_until "the age-restricted track to be left out" 60 eq skipped track_state headless403
 stall_on
 rpc save.tracks "{\"tracks\":[\"$lib:headless402\"],\"folder\":\"$W/marks\"}" >/dev/null
 back_to_page
@@ -193,8 +192,8 @@ wait_until "the second track to be saved" 30 eq active track_save_state headless
 settle 1
 shot anon-marks
 marks=$(ask props TransferMark text)
-fact "a kept track shows its copy and its file" "$(echo "$marks" | grep -o 'Kept on this device' | wc -l)" 1
-fact "a track under way shows it" "$(echo "$marks" | grep -c '"Saving"')" 1
+fact "a kept track is marked" "$(echo "$marks" | grep -o '"Cached"' | wc -l)" 1
+fact "a track being saved to a folder is not" "$(echo "$marks" | grep -o '"[^"]\+"' | wc -l)" 2
 fact "a left-out track says why" "$(echo "$marks" | grep -c 'age-restricted')" 1
 stall_off
 wait_until "the second file" 60 eq 1 files "$W/marks"

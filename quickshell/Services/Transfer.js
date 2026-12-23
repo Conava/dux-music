@@ -130,48 +130,26 @@ function skipCode(item) {
     return list[0]?.code ?? "";
 }
 
-// What a track shows in a list: one mark per action that has anything to say, keep first.
-// Each is {kind: "keep"|"save", state: "done"|"active"|"queued"|"waiting"|"skipped", code, folder}.
-function marks(keep, save) {
-    const out = [];
-    for (const [kind, t] of [["keep", keep], ["save", save]]) {
-        const mark = trackMark(kind, t);
-        if (mark)
-            out.push(mark);
-    }
-    return out;
-}
-
-function trackMark(kind, t) {
+// What a track shows in a list, from its cache.state: {state: "done"|"active"|"queued"|"waiting"|"skipped", code}, null
+// for nothing. Files saved to a folder show nothing: they may be moved or deleted at any time.
+function trackMark(t) {
+    const code = t?.code ?? "";
     switch (t?.state) {
     case "done":
-        // a code on a done track: the file is there, its folder isn't right now
-        return {
-            "kind": kind,
-            "state": "done",
-            "code": t.code ?? "",
-            "folder": t.folder ?? ""
-        };
     case "active":
         return {
-            "kind": kind,
-            "state": "active",
-            "code": "",
-            "folder": ""
+            "state": t.state,
+            "code": ""
         };
     case "pending":
         return {
-            "kind": kind,
-            "state": (t.code ?? "") === "" ? "queued" : "waiting",
-            "code": t.code ?? "",
-            "folder": ""
+            "state": code === "" ? "queued" : "waiting",
+            "code": code
         };
     case "skipped":
         return {
-            "kind": kind,
             "state": "skipped",
-            "code": t.code ?? "",
-            "folder": ""
+            "code": code
         };
     }
     return null;
@@ -277,23 +255,29 @@ function flags(keys) {
     return out;
 }
 
-// What the watches want: refs and keys of everything in view. Each watch has items and tracks (refs).
+// What the watches want: refs and keys of everything in view. Each watch has items and tracks (refs); one with saves
+// false doesn't show what is saved, so nothing asks for its tracks' files.
 function wanted(watches) {
     const items = {};
     const tracks = {};
+    const saves = {};
     for (const w of watches) {
         for (const ref of w.items ?? []) {
             if (ref && (ref.id ?? "") !== "")
                 items[itemKey(ref)] = ref;
         }
         for (const ref of w.tracks ?? []) {
-            if (hasId(ref))
-                tracks[trackKey(ref)] = true;
+            if (!hasId(ref))
+                continue;
+            tracks[trackKey(ref)] = true;
+            if (w.saves !== false)
+                saves[trackKey(ref)] = true;
         }
     }
     return {
         "items": Object.keys(items).map(k => items[k]),
         "tracks": Object.keys(tracks),
+        "saveTracks": Object.keys(saves),
         "keys": {
             "items": flags(Object.keys(items)),
             "tracks": tracks
@@ -393,22 +377,9 @@ function settleModel(shown, fresh, highlighted) {
     return fresh.map((e, i) => (shown[i].id ?? "") === highlighted ? shown[i] : e);
 }
 
-// How many marks the widest row in view has (0 to 2): every remote row keeps that much room, so the columns line up
-// and a list with no marks gives up none.
-function markSlots(model) {
-    let most = 0;
-    for (const key of Object.keys(model.keep.tracks).concat(Object.keys(model.save.tracks))) {
-        most = Math.max(most, marks(model.keep.tracks[key], model.save.tracks[key]).length);
-        if (most === 2)
-            break;
-    }
-    return most;
-}
-
-// Whether rows keep room for marks, so they don't shift as the first one shows up while scrolling: once something
-// is kept or saved, or a run is going, or a mark was seen. flags: {rules, copies, saveRules, running, seen}.
-function reserveMarks(flags) {
-    return flags.rules > 0 || flags.copies > 0 || flags.saveRules > 0 || flags.running === true || flags.seen === true;
+// Whether any track in view has a mark
+function anyMark(model) {
+    return Object.keys(model.keep.tracks).some(key => trackMark(model.keep.tracks[key]) !== null);
 }
 
 // What to say when a save of tracks queued none: "saved" when all of them are files already, "saving" when some are

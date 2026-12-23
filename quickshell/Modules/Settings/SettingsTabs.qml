@@ -20,7 +20,7 @@ Singleton {
             "group": 0,
             "accent": "green",
             "label": I18n.tr("Downloads", "the offline downloads: page, settings tab"),
-            "hint": I18n.tr("Storage and offline rules", "settings sidebar tab hint"),
+            "hint": I18n.tr("Cache and music files", "settings sidebar tab hint"),
             "icon": "download"
         },
         {

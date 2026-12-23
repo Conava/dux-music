@@ -408,19 +408,19 @@ Singleton {
         case "browserFailed":
             return I18n.tr("Couldn't open a sign-in window", "why a browser sign-in can't be used");
         case "saveFolderGone":
-            return I18n.tr("The folder isn't available", "why tracks can't be saved to a folder: it was removed or its drive isn't mounted");
+            return I18n.tr("The folder isn't available", "why tracks can't be downloaded to a folder: it was removed or its drive isn't mounted");
         case "saveFolderFull":
-            return I18n.tr("Not enough free space", "why tracks can't be saved to a folder");
+            return I18n.tr("Not enough free space", "why tracks can't be downloaded to a folder");
         case "saveFolderReadOnly":
-            return I18n.tr("The folder is read-only", "why tracks can't be saved to a folder");
+            return I18n.tr("The folder is read-only", "why tracks can't be downloaded to a folder");
         case "saveFailed":
-            return I18n.tr("Couldn't save the file", "why saving a track to a folder failed");
+            return I18n.tr("Couldn't download the file", "why downloading a track to a folder failed");
         case "keepFailed":
-            return I18n.tr("Couldn't keep the file", "why a track couldn't be kept on this device");
+            return I18n.tr("Couldn't cache the file", "why a track couldn't be cached");
         case "storageFull":
-            return I18n.tr("Offline storage is full", "why tracks can't be kept on this device");
+            return I18n.tr("Cache is full", "why tracks can't be cached");
         case "notFound":
-            return I18n.tr("Not found", "why an album, playlist or artist can't be kept or saved");
+            return I18n.tr("Not found", "why an album, playlist or artist can't be cached or downloaded");
         case "signInExpired":
             return I18n.tr("Sign-in expired. Sign in again.", "why a server library can't be used");
         case "quickConnectOff":

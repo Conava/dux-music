@@ -129,7 +129,7 @@ Item {
                 const keep = SettingsService.keepState(kind, item);
                 if (kind === "genre" || !keep.shown && !preview)
                     return null;
-                return Object.assign(entry(id, keep.kept ? I18n.tr("Remove from this device", "menu action that stops keeping an item offline") : plain.text, plain.icon, keep.blocker), {
+                return Object.assign(entry(id, keep.kept ? I18n.tr("Remove from cache", "menu action that takes an item out of the cache") : plain.text, plain.icon, keep.blocker), {
                     "iconFilled": !keep.kept
                 });
             }
@@ -177,7 +177,7 @@ Item {
         return out;
     }
 
-    // the item Save to folder acts on; null for a playlist of this device, whose remote tracks it saves one by one
+    // the item Download to folder acts on; null for a playlist of this device, whose remote tracks it saves one by one
     readonly property var saveRef: touched && kind !== "genre" && OnlineCatalogService.saveCapable(item?.library ?? "") && (kind !== "playlist" || server || item?.live === true) ? Transfer.itemRef(kind, item?.id) : null
     readonly property var localSaveTracks: touched && kind === "playlist" && !server && item?.live !== true && item ? PlaylistService.playlistTracks(item.id).filter(t => OnlineCatalogService.saveCapable(t.library)) : []
     readonly property bool saves: saveRef !== null || localSaveTracks.length > 0

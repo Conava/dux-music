@@ -203,11 +203,22 @@ func (c *conn) command(ctx context.Context, args ...any) (json.RawMessage, error
 }
 
 func (c *conn) commandWithin(ctx context.Context, timeout time.Duration, args ...any) (json.RawMessage, error) {
+	return c.send(ctx, timeout, map[string]any{"command": args}, args)
+}
+
+// commandAsync is commandWithin for a command that takes long: mpv answers the
+// others meanwhile.
+func (c *conn) commandAsync(ctx context.Context, timeout time.Duration, args ...any) (json.RawMessage, error) {
+	return c.send(ctx, timeout, map[string]any{"command": args, "async": true}, args)
+}
+
+func (c *conn) send(ctx context.Context, timeout time.Duration, req map[string]any, args []any) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	id := c.nextID.Add(1)
-	line, err := json.Marshal(map[string]any{"command": args, "request_id": id})
+	req["request_id"] = id
+	line, err := json.Marshal(req)
 	if err != nil {
 		return nil, err
 	}

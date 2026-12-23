@@ -40,6 +40,8 @@ const (
 	// TopicPlayed is a play that counts: half the track or 4 minutes heard.
 	// Not in the default subscription; history and scrobbling follow it.
 	TopicPlayed = "played"
+	// TopicLoaded carries a Loaded once a playing stream has loaded.
+	TopicLoaded = "playerLoaded"
 	// TopicAudioDevices carries mpv's audio-device-list on every change.
 	TopicAudioDevices = "mpvAudioDevices"
 	// CodeNeedsMPV is the code of a TopicError for a track in a format only
@@ -296,6 +298,10 @@ type Status struct {
 	VolumeMax float64 `json:"volumeMax"`
 	Seekable  bool    `json:"seekable"`
 	Error     string  `json:"error,omitempty"`
+	// At is when Position was true, in unix ms like Position.At, while the
+	// last time-pos still is the position; 0 when not known, and a client
+	// takes the time it received the status.
+	At int64 `json:"at,omitempty"`
 }
 
 // Played is a TopicPlayed event.
@@ -380,6 +386,7 @@ type Player struct {
 	sentAt    time.Time
 	paused    bool
 	pos       float64
+	timePos   posStamp // the last time-pos and when it arrived, for Status.At
 	dur       float64
 	volume    float64
 	lastPos   float64
@@ -489,6 +496,8 @@ type Player struct {
 	gainWritten    bool
 	glide          *glide
 	glideTick      <-chan time.Time
+	// toldLoaded is the last TopicLoaded.
+	toldLoaded toldLoaded
 }
 
 // load is a current-track load waiting for its stream URL.
@@ -812,6 +821,9 @@ func (p *Player) speed() float64 {
 
 func (p *Player) observe(ctx context.Context, proc *process) {
 	props := []string{"pause", "time-pos", "duration", "volume", "seekable"}
+	if !proc.builtin() {
+		props = append(props, "demuxer-cache-idle")
+	}
 	if p.devices {
 		props = append(props, "audio-device-list")
 	}
@@ -936,6 +948,7 @@ func (p *Player) handle(m message) {
 			}
 		}
 		p.publishStatus()
+		p.checkLoaded(context.Background(), p.builtin())
 	case "seek":
 		// mpv also sends one for seeks of its own, such as looping a file.
 		if p.loaded && p.sentSeek >= 0 {
@@ -943,6 +956,9 @@ func (p *Player) handle(m message) {
 		}
 		p.publishStatus()
 	case "log-message":
+		if m.Prefix == dumpLog {
+			return
+		}
 		log.Warnf("mpv %s: %s", m.Prefix, logtext.Clean(m.Text))
 	}
 }
@@ -952,6 +968,8 @@ func (p *Player) onProperty(name string, data json.RawMessage) {
 	case "pause":
 		was := p.paused
 		_ = json.Unmarshal(data, &p.paused)
+		// the position stood still while paused
+		p.timePos = posStamp{}
 		p.publishStatus()
 		if p.loaded && was != p.paused {
 			p.publishPosition()
@@ -974,6 +992,7 @@ func (p *Player) onProperty(name string, data json.RawMessage) {
 			p.dropSeek()
 		}
 		p.pos = pos
+		p.timePos = posStamp{pos: pos, at: time.Now()}
 		p.countPlay(pos)
 		if math.Abs(pos-p.lastPos) >= 1 {
 			p.publishPosition()
@@ -998,6 +1017,11 @@ func (p *Player) onProperty(name string, data json.RawMessage) {
 	case "audio-device-list":
 		p.deviceList = data
 		p.cfg.Publish(TopicAudioDevices, data)
+	case "demuxer-cache-idle":
+		var idle bool
+		if json.Unmarshal(data, &idle) == nil && idle && p.loaded {
+			p.checkLoaded(context.Background(), true)
+		}
 	case "seekable":
 		var v bool
 		if json.Unmarshal(data, &v) == nil && p.loaded {
@@ -1037,7 +1061,7 @@ func (p *Player) onStartFile(entry int64) {
 	start := p.nextStart
 	p.nextEntry, p.nextUID = 0, 0
 	// -1: the new track's first time-pos is reported at once.
-	p.pos, p.lastPos = start, -1
+	p.placeAt(start, -1)
 	p.startAt, p.endAt = start, 0
 	p.beginPlay(p.queue.currentUID(), 0)
 	p.heardPos = start
@@ -1148,7 +1172,7 @@ func (p *Player) onEndFile(m message) {
 		return
 	}
 	p.active = false
-	p.pos, p.lastPos = 0, 0
+	p.placeAt(0, 0)
 	_, more := p.queue.Peek()
 	p.ended = !more
 	if p.stopsAtEnd() {
@@ -1619,7 +1643,7 @@ func (p *Player) open(ctx context.Context, it Item, st Stream, start float64, pl
 	p.active = true
 	p.loaded, p.noSeek = false, false
 	p.dropSeek()
-	p.pos, p.lastPos = from, -1
+	p.placeAt(from, -1)
 	p.startAt, p.endAt = head, 0
 	p.dur = it.Track.Duration
 	p.beginPlay(it.UID, start)
@@ -2383,7 +2407,7 @@ func (p *Player) seek(ctx context.Context, pos float64, relative bool) error {
 		if relative {
 			pos += p.pos
 		}
-		p.pos, p.lastPos = max(pos, 0), -1
+		p.placeAt(max(pos, 0), -1)
 		p.remote.Seek(p.pos)
 		return nil
 	}
@@ -2406,7 +2430,7 @@ func (p *Player) seek(ctx context.Context, pos float64, relative bool) error {
 			return err
 		}
 	}
-	p.pos, p.lastPos = pos, -1
+	p.placeAt(pos, -1)
 	return nil
 }
 
@@ -2711,6 +2735,9 @@ func (p *Player) Configure(ctx context.Context, o Options) error {
 	return p.do(ctx, func(ctx context.Context) error {
 		wasOff := p.continueMode() == ""
 		regain := o.ReplayGain != p.opts.ReplayGain
+		if o.Speed != p.opts.Speed {
+			p.timePos = posStamp{}
+		}
 		p.opts = o
 		p.idleTimer = nil
 		if sysErr == nil {
@@ -2863,7 +2890,26 @@ func (p *Player) status() Status {
 	if p.dur > 0 {
 		st.Duration = p.dur
 	}
+	if st.State == StatePlaying && !st.Loading && p.remote == nil && p.timePos.pos == p.pos && time.Since(p.timePos.at) < posFresh {
+		st.At = p.timePos.at.UnixMilli()
+	}
 	return st
+}
+
+// placeAt sets where playback starts or stands, which no earlier time-pos dates.
+func (p *Player) placeAt(pos, last float64) {
+	p.pos, p.lastPos = pos, last
+	p.timePos = posStamp{}
+}
+
+// posFresh is how long after its arrival a time-pos still dates the position;
+// both backends report at least four times a second while playing.
+const posFresh = 2 * time.Second
+
+// posStamp is a time-pos and when it arrived. The zero value dates nothing.
+type posStamp struct {
+	pos float64
+	at  time.Time
 }
 
 func (p *Player) queueSnapshot() QueueSnapshot {

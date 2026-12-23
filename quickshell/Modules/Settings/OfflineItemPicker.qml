@@ -94,7 +94,7 @@ WindowDialog {
                     anchors.right: parent.right
                     anchors.rightMargin: Theme.spacingL
                     anchors.verticalCenter: parent.verticalCenter
-                    text: row.modelData.kept ? I18n.tr("%1 (already on this device)", "offline rule picker item that is already kept").arg(root.label(row.modelData.item)) : root.label(row.modelData.item)
+                    text: row.modelData.kept ? I18n.tr("%1 (already cached)", "offline rule picker item that is already cached").arg(root.label(row.modelData.item)) : root.label(row.modelData.item)
                     font.pixelSize: Theme.fontSizeMedium
                     color: row.contentColor
                     elide: Text.ElideRight

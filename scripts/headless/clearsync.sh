@@ -49,7 +49,7 @@ ask press "Sync now" -1 >/dev/null
 wait_until "the question" 20 eval '[ "$(ask shown "Library is empty on the server")" -ge 1 ]'
 settle 1
 shot clearsync-dialog
-fact "the dialog counts what goes and says the favorites' downloads go" "$(ask shown "Removes $full tracks and 2 favorites from this device. Downloads of those favorites are deleted too.")" 1
+fact "the dialog counts what goes and says the favorites' cached tracks go" "$(ask shown "Removes $full tracks and 2 favorites from this device. Cached tracks of those favorites are deleted too.")" 1
 fact "nothing is removed before the answer" "$(tracks) $(hearts) $(copies)" "$full 2 $downloaded"
 fact "Clear library is offered" "$([ "$(ask shown "Clear library")" -ge 1 ] && echo 1)" 1
 

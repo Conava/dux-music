@@ -204,6 +204,8 @@ done
 go tracks
 expand true
 dp pause >/dev/null
+# the tracks are short, and near the end there is nothing to skip
+dp seek 5 >/dev/null
 sleep 0.5
 p=$(pos)
 key -k Right

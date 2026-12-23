@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import qs.Common
+import "../Common/LyricsModel.js" as LyricsModel
 
 // Turns the daemon's lyrics result into timed line groups, timed by PlayerService's position clock.
 // Line preparation follows the shell's LyricsController so both views time and group lines alike.
@@ -20,14 +21,19 @@ QtObject {
     property var lines: []
     property var plainLines: []
     property bool synced: false
-    property string attributionName: ""
-    property string attributionUrl: ""
     property int activeIndex: -1
     // moves to the next line a little before it starts, so the line is centred when it is sung
     property int followIndex: -1
-    // set while a seek or a clock correction moves the clock, so views can tell a jump from playback
+    // the share of a line's move that runs before the line starts
+    property real leadIn: PlayerMetrics.lyricsLineLeadIn
+    onLeadInChanged: resync()
+    // set while a seek, a clock correction or a return from hidden moves the clock, so views can tell a jump from playback
     property bool jumping: false
+    // the jump is a seek or other lyrics arrive, which may take a view back up
+    property bool seeking: false
     property real sampleTime: 0
+    // the position at which something changes next
+    property real _due: Infinity
     property var cueTimes: []
     readonly property string state: serviceState === "ready" && !synced && plainLines.length === 0 ? "none" : serviceState
     readonly property bool pending: serviceState === "loading"
@@ -42,10 +48,11 @@ QtObject {
     onRateChanged: resync()
     onEnabledChanged: {
         hold(enabled);
+        // the clock ran on meanwhile, so views are as far behind as after a seek
         if (enabled)
-            resync();
+            jump();
         else
-            tick.stop();
+            stop();
     }
     Component.onCompleted: {
         hold(enabled);
@@ -63,7 +70,9 @@ QtObject {
     property Connections seekWatch: Connections {
         target: PlayerService
         function onSeeked() {
+            root.seeking = true;
             root.jump();
+            root.seeking = false;
         }
         // the line was scheduled from a clock sample a later report corrected (a track still starting or
         // loading when the lyrics arrived); without this the line stays late until the next cue
@@ -72,17 +81,28 @@ QtObject {
         }
     }
 
+    // what the lines were made from; the daemon sends the same lyrics again on play, pause and seek, and the views build
+    // all their rows anew for a new array
+    property string _loaded: ""
+
     function load() {
-        tick.stop();
         const r = result;
+        const content = r ? JSON.stringify([trackKey, duration, r.synced, r.voices, r.plain]) : "";
+        if (content === _loaded && content !== "") {
+            resync();
+            return;
+        }
+        _loaded = content;
+        // the lines change before the row and the time that belong to them
+        seeking = true;
+        stop();
         lines = r && Array.isArray(r.synced) ? prepareLines(r.synced, r.voices ?? {}) : [];
         synced = lines.length > 0;
         plainLines = r && typeof r.plain === "string" && r.plain.trim() !== "" ? r.plain.trim().split("\n") : [];
-        attributionName = r?.attribution?.name ?? "";
-        attributionUrl = r?.attribution?.url ?? "";
         activeIndex = -1;
         followIndex = -1;
         resync();
+        seeking = false;
     }
 
     function prepareLines(source, voices) {
@@ -102,20 +122,26 @@ QtObject {
             const part = parts[i];
             const lane = part.voice + "\u0000" + part.background;
             const following = nextStarts.get(lane);
-            const next = following?.t === part.t ? following.next : following?.t ?? Infinity;
+            const upcoming = following?.t === part.t ? following.next : following;
+            const next = upcoming?.t ?? Infinity;
             const cues = part.w.slice().sort((a, b) => a.t - b.t);
             const last = cues[cues.length - 1];
+            // an end the source didn't give is only the next start of the same voice or the track's end
+            part.open = false;
             if (part.e <= part.t) {
+                part.open = !(last?.e > last?.t);
                 const trackEnd = duration > part.t ? duration : Infinity;
                 part.e = last?.e > last?.t ? Math.max(...cues.map(word => word.e)) : next > part.t ? Math.min(next, trackEnd) : trackEnd;
             }
-            if (last && part.e <= last.t)
+            if (last && part.e <= last.t) {
+                part.open = true;
                 part.e = next > last.t ? next : Infinity;
-            if (next > part.t)
-                part.e = Math.min(part.e, next);
+            }
+            // a line can run on into the next one of its voice, but an end past the line after that is a wrong one
+            part.e = Math.min(part.e, part.open ? next : upcoming?.next?.t ?? Infinity);
             nextStarts.set(lane, {
                 t: part.t,
-                next
+                next: upcoming
             });
             const voice = voices[part.voice];
             const singerIndex = singers.indexOf(part.voice);
@@ -124,10 +150,17 @@ QtObject {
             part.side = singers.length > 1 && singerIndex >= 0 ? (singerIndex % 2 === 0 ? -1 : 1) : 0;
             part.voiceName = typeof voice?.name === "string" ? voice.name : "";
             events.add(part.t);
+            if (cues.length === 0)
+                events.add(LyricsModel.fadeCue(part.t, Theme.expressiveDurations.expressiveFastEffects / 1000));
             if (Number.isFinite(part.e))
                 events.add(part.e);
             for (const word of cues)
                 events.add(word.t);
+            if (cues.length > 0) {
+                events.add(LyricsModel.sweepStart(part, PlayerMetrics.lyricsSweepWindow));
+                if (Number.isFinite(part.e))
+                    events.add(LyricsModel.sweepEnd(part, PlayerMetrics.lyricsSweepWindow));
+            }
         }
         const groups = new Map();
         for (const part of parts) {
@@ -193,8 +226,14 @@ QtObject {
         jumping = false;
     }
 
-    function resync() {
+    function stop() {
         tick.stop();
+        nearing.stop();
+        _due = Infinity;
+    }
+
+    function resync() {
+        stop();
         if (!enabled || !synced)
             return;
         const at = currentTime();
@@ -202,13 +241,31 @@ QtObject {
         const nextIndex = indexFor(at, lines);
         activeIndex = nextIndex;
         const upcoming = lines[nextIndex + 1];
-        const leadIn = upcoming ? upcoming.t - upcoming.move * PlayerMetrics.lyricsLineLeadIn : Infinity;
+        const leadIn = upcoming ? upcoming.t - upcoming.move * root.leadIn : Infinity;
         followIndex = at >= leadIn ? nextIndex + 1 : nextIndex;
         const next = Math.min(cueTimes[indexFor(at, cueTimes) + 1]?.t ?? Infinity, leadIn > at ? leadIn : Infinity);
-        if (!playing || rate <= 0 || !Number.isFinite(next))
+        _due = playing && rate > 0 ? next : Infinity;
+        schedule();
+    }
+
+    // A timer or an animation started while others run fires about 0.2 s late, more on a busy machine, which shows as a line
+    // that lights after it is sung. So a wait is split, each part measured against the position again, and its last stretch is watched frame by
+    // frame. A view whose own clock runs calls arrive() from it, which needs no start.
+    function schedule() {
+        tick.stop();
+        const wait = (_due - currentTime()) * 1000 / rate;
+        nearing.running = wait <= PlayerMetrics.lyricsWaitNear;
+        if (nearing.running || !Number.isFinite(wait))
             return;
-        tick.interval = Math.max(1, Math.min(2147483647, (next - at) * 1000 / rate));
+        tick.interval = Math.min(2147483647, wait / 3);
         tick.start();
+    }
+
+    function arrive() {
+        if (currentTime() >= _due)
+            resync();
+        else if (!nearing.running && !tick.running)
+            schedule();
     }
 
     function indexFor(at, timeline) {
@@ -228,6 +285,10 @@ QtObject {
     }
 
     property Timer tick: Timer {
-        onTriggered: root.resync()
+        onTriggered: root.arrive()
+    }
+
+    property FrameAnimation nearing: FrameAnimation {
+        onTriggered: root.arrive()
     }
 }

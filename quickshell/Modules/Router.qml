@@ -100,7 +100,11 @@ Singleton {
         // opened by other means: the step that would reopen it is spent
         if (nowPlayingOpen && forwardHistory[forwardHistory.length - 1]?.view === true)
             forwardHistory = forwardHistory.slice(0, -1);
+        if (!nowPlayingOpen)
+            karaokeOpen = false;
     }
+    // the karaoke view over the full view; it closes with it and never opens by itself
+    property bool karaokeOpen: false
     // the full view shows only with a track: an emptied queue closes it, so the window doesn't stay blank
     readonly property bool hasTrack: PlayerService.current !== null
     onHasTrackChanged: {
@@ -522,6 +526,7 @@ Singleton {
     onLyricsOnChanged: {
         if (lyricsOn)
             return;
+        karaokeOpen = false;
         if (panel === "lyrics")
             panel = "";
         viewPanes = viewPanes.filter(p => p !== "lyrics");
@@ -531,6 +536,11 @@ Singleton {
     function openNowPlaying(pane) {
         viewPanes = pane ? [pane] : UiConfig.startPanes;
         nowPlayingOpen = true;
+    }
+
+    function openKaraoke() {
+        if (lyricsOn && nowPlayingOpen)
+            karaokeOpen = true;
     }
 
     // remembered for the next opening
@@ -545,7 +555,9 @@ Singleton {
     }
 
     function escapeNowPlaying() {
-        if (viewPaneCovers)
+        if (karaokeOpen)
+            karaokeOpen = false;
+        else if (viewPaneCovers)
             setViewPanes([]);
         else
             nowPlayingOpen = false;

@@ -1,5 +1,10 @@
 .pragma library
 
+// no words, only space or notes
+function isBlank(text) {
+    return /^[\s♩♪♫♬]*$/.test(text);
+}
+
 // A gap longer than breakGap seconds before a line, also before the first one, is an instrumental break.
 // LRC marks a gap with a blank timed line and no end time, so blank lines only end the line before them. Some sources,
 // YouTube Music among them, write a line of notes there instead.
@@ -9,7 +14,7 @@ function buildItems(lines, breakGap) {
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         const parts = line.parts;
-        if (parts.every(part => /^[\s♩♪♫♬]*$/.test(part.x)))
+        if (parts.every(part => isBlank(part.x)))
             continue;
         if (line.t - previousEnd > breakGap)
             items.push({
@@ -53,6 +58,11 @@ function centreItem(items, at, followIndex) {
             centre = i;
     }
     return centre;
+}
+
+// A corrected clock can step back a moment right after the view moved on.
+function isBackstep(centre, centredAt, tracked, at, slack) {
+    return tracked >= 0 && tracked < centre && at < centredAt && centredAt - at < slack;
 }
 
 // Cues in text order, each with its character range and an end that never runs past the next cue.
@@ -177,19 +187,32 @@ function rowHeight(item, layouts, breakSize, padding, gap) {
 // How far into the row the fill reaches, in pixels from the row's reading start: each started cue
 // sweeps across its own span over its own time, and without the sweep it fills at once.
 function fillEdge(segments, at, sweep, lead) {
-    // the soft lead reaches past the edge, so the edge runs behind the sung position by its length; only the
-    // row's last cue catches up, to light the row's end
+    // the soft lead reaches past the edge, so the edge runs behind the sung position by half its length and the
+    // soft stretch is centred on it; only the row's last cue catches up, to light the row's end
     const end = segments.reduce((far, segment) => Math.max(far, segment.x1), 0);
     let edge = -lead;
     for (const segment of segments) {
         if (segment.t > at)
             continue;
         const progress = sweep && segment.e > segment.t ? Math.min(1, (at - segment.t) / (segment.e - segment.t)) : 1;
-        const from = segment.x0 - lead;
-        const to = segment.x1 < end ? segment.x1 - lead : segment.x1;
+        const from = segment.x0 - lead / 2;
+        const to = segment.x1 < end ? segment.x1 - lead / 2 : segment.x1;
         edge = Math.max(edge, from + (to - from) * progress);
     }
     return edge;
+}
+
+// The times outside which smoothEdge no longer changes for a row.
+function sweepRange(segments, window) {
+    if (segments.length === 0)
+        return {
+            from: 0,
+            to: 0
+        };
+    return {
+        from: Math.min(...segments.map(segment => segment.t)) - window,
+        to: Math.max(...segments.map(segment => Math.max(segment.t, segment.e))) + window
+    };
 }
 
 // The edge jumps across a word sung in a few frames and snaps to the end of one cut short. Averaging
@@ -207,6 +230,16 @@ function smoothEdge(segments, at, lead, window) {
     return edge / total;
 }
 
+// Whether a part without word timing has begun its fade to the sung color, which is centred on its start.
+function fadeBegun(start, fade, at) {
+    return at + fade / 2 >= start;
+}
+
+// When to sample the position so the fade begins on time: just past the threshold, or rounding could miss it.
+function fadeCue(start, fade) {
+    return Math.max(0, start - fade / 2 + 0.001);
+}
+
 // The first strong character decides, so digits and punctuation do not count.
 function isRtl(text) {
     for (let i = 0; i < text.length; i++) {
@@ -217,4 +250,87 @@ function isRtl(text) {
             return false;
     }
     return false;
+}
+
+// when the singing of an item ends, background parts left out
+function leadEnd(item) {
+    if (item.kind !== "line")
+        return item.e;
+    const lead = item.parts.filter(part => !part.background);
+    return Math.max(...(lead.length > 0 ? lead : item.parts).map(part => part.e));
+}
+
+// The end up to which a line stays lit after a later one took the centre. An endless or guessed end would hold it
+// for the rest of the song, and background vocals keep their own size and color anyway.
+function heldEnd(item) {
+    if (item.kind !== "line")
+        return -Infinity;
+    const lead = item.parts.filter(part => !part.background);
+    const end = leadEnd(item);
+    return lead.length > 0 && !lead.some(part => part.open) && Number.isFinite(end) ? end : -Infinity;
+}
+
+// The items lit together: the centre one and the earlier lines it overlaps, as far as they are still sung. When all of
+// them are done, the one that ended last.
+function sungRows(items, centre, at, minOverlap) {
+    const current = items[centre];
+    if (!current)
+        return [];
+    if (current.kind !== "line")
+        return [centre];
+    const rows = [];
+    for (let i = 0; i < centre; i++)
+        if (heldEnd(items[i]) > current.t + minOverlap)
+            rows.push(i);
+    rows.push(centre);
+    const sung = rows.filter(i => leadEnd(items[i]) > at);
+    return sung.length > 0 ? sung : [rows.reduce((last, i) => leadEnd(items[i]) >= leadEnd(items[last]) ? i : last)];
+}
+
+// The rows the view follows, first and last of a block, from the ones lit together and the block before. In playback the
+// block only grows or moves down: when the voice that began last ends first, the one above sings on where it stands.
+// Without a block before, after a seek, it is what is lit.
+function followRows(rows, before) {
+    if (rows.length === 0)
+        return null;
+    return {
+        first: Math.max(rows[0], before?.first ?? 0),
+        last: Math.max(rows[rows.length - 1], before?.last ?? 0)
+    };
+}
+
+// When nothing of an item is sung any more, background vocals included. An end the source didn't give counts up to the
+// next item or its own last word.
+function sungUntil(items, i) {
+    const item = items[i];
+    if (item.kind !== "line")
+        return item.e;
+    const next = items[i + 1]?.t ?? Infinity;
+    return Math.max(...item.parts.map(part => part.open ? Math.max(Math.min(part.e, next), ...(part.w ?? []).map(cue => cue.t)) : part.e));
+}
+
+// Whether an item changes between the controller's samples: a break's ring, or words that fill. The smoothing spreads
+// them half its window to either side.
+function sweeping(item, at, window) {
+    if (item.kind === "break")
+        return true;
+    return item.kind === "line" && item.parts.some(part => part.w.length > 0 && at >= sweepStart(part, window) && at < sweepEnd(part, window));
+}
+
+function sweepStart(part, window) {
+    return Math.max(0, part.t - window / 2);
+}
+
+function sweepEnd(part, window) {
+    return part.e + window / 2;
+}
+
+// The content position that centres the rows from firstTop to lastBottom. When they don't fit, the last one stays
+// clear of the faded edges.
+function followOffset(firstTop, lastTop, lastBottom, height, fade) {
+    const low = lastBottom + fade - height;
+    const high = lastTop - fade;
+    if (low > high)
+        return (lastTop + lastBottom - height) / 2;
+    return Math.max(low, Math.min(high, (firstTop + lastBottom - height) / 2));
 }

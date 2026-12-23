@@ -154,7 +154,7 @@ func (p *Player) RemoteRanOut(ctx context.Context, uid uint64) error {
 		}
 		_, more := p.queue.Peek()
 		p.ended = !more
-		p.pos, p.lastPos = 0, 0
+		p.placeAt(0, 0)
 		p.stop(ctx)
 		p.finishAtStop()
 		p.publishStatus()
@@ -231,7 +231,7 @@ func (p *Player) loadRemote(start float64) {
 	p.active = true
 	p.loaded = true
 	p.dropSeek()
-	p.pos, p.lastPos = start, -1
+	p.placeAt(start, -1)
 	p.beginPlay(p.queue.currentUID(), start)
 	if it, ok := p.queue.Current(); ok {
 		p.dur = it.Track.Duration
@@ -421,7 +421,7 @@ func (p *Player) startFade() {
 	p.nextEntry, p.nextUID = 0, 0
 	p.dropGlide()
 	p.gain, p.gainWritten = xf.gain, false
-	p.pos, p.lastPos = xf.start, -1
+	p.placeAt(xf.start, -1)
 	p.startAt, p.endAt = xf.start, 0
 	p.beginPlay(xf.uid, 0)
 	p.heardPos = xf.start

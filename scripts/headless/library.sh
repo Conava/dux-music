@@ -77,11 +77,11 @@ fact "Server dialog has Test connection" "$(ask shown "Test connection")" 1
 ask press Cancel 0 >/dev/null
 settle 1
 
-# the sidebar tab comes first
-fact "Downloads row found" "$([ "$(ask press Downloads 1)" -ge 2 ] && echo 1)" 1
+# its cached tracks lead to the Downloads page
+fact "Cached tracks row found" "$(ask press "Cached tracks" 0)" 1
 settle 3
 shot downloads-from-library
-fact "the Downloads page shows the renamed library's Kept tracks row" "$(ask shown "Kept tracks · Renamed")" 1
+fact "the Downloads page shows the renamed library's Cached tracks row" "$(ask shown "Cached tracks · Renamed")" 1
 
 # leaving a sub-page: real keys and pointer, so the settings window needs the pointer in it for the keyboard
 sub() { ask settingsSub | tr -d '\n'; }

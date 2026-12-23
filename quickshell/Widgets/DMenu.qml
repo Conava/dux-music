@@ -9,8 +9,9 @@ import qs.Widgets
 
 // An action menu: icons, labels, a checked state, dividers and sliders, opened under a button or at the pointer.
 // model: [{id, text, description, info, icon, iconFilled, active, checked, enabled, keepOpen, divider}]; a divider entry only
-// needs `divider: true`. description is a second line, e.g. why a disabled entry is disabled. info shows an info icon
-// at the entry's end with info as its tooltip and the entry's accessible description. A toggle entry shows
+// needs `divider: true`. description is a second line, e.g. why a disabled entry is disabled. info, one or more lines, shows an
+// info icon at the entry's end with info as its tooltip, which the keyboard's highlight shows too, and the entry's accessible
+// description. A toggle entry shows
 // the state after its action as the icon (filled or outlined) instead of a check mark. active is a toggle that is
 // on: a filled icon in the accent colour. checked marks the current pick of a list of choices. keepOpen leaves the menu
 // open after a pick, for its owner to show the change in the model.
@@ -33,6 +34,8 @@ Item {
     // off only where no input serial exists to grab with (scripted tests)
     property bool grabsFocus: true
     property int highlightIndex: -1
+    // the keyboard moved the highlight there, not the pointer
+    property bool highlightedByKeys: false
 
     readonly property real padding: Style.spacingS
     readonly property real itemRadius: Math.max(0, Style.windowRadius - padding)
@@ -192,6 +195,7 @@ Item {
             focusBack?.forceActiveFocus(focusBackReason);
             return;
         }
+        highlightedByKeys = false;
         focusBack = Window.activeFocusItem;
         focusBackReason = (focusBack as T.Control)?.focusReason ?? Qt.OtherFocusReason;
         forceActiveFocus();
@@ -262,6 +266,7 @@ Item {
                 Component.onCompleted: Qt.callLater(() => menuKeys.forceActiveFocus())
 
                 Keys.onPressed: event => {
+                    root.highlightedByKeys = true;
                     switch (event.key) {
                     case Qt.Key_Escape:
                         root.close();
@@ -418,8 +423,10 @@ Item {
 
                                                 HoverHandler {
                                                     onHoveredChanged: {
-                                                        if (hovered)
-                                                            root.highlightIndex = row.index;
+                                                        if (!hovered)
+                                                            return;
+                                                        root.highlightedByKeys = false;
+                                                        root.highlightIndex = row.index;
                                                     }
                                                 }
 
@@ -551,8 +558,10 @@ Item {
                                                     // a move, not only entering: the arrows may have left the entry under the pointer
                                                     readonly property point at: point.scenePosition
                                                     onAtChanged: {
-                                                        if (hovered)
-                                                            root.highlightIndex = row.index;
+                                                        if (!hovered)
+                                                            return;
+                                                        root.highlightedByKeys = false;
+                                                        root.highlightIndex = row.index;
                                                     }
                                                 }
 
@@ -603,12 +612,14 @@ Item {
                                             color: root.highlightIndex === row.index ? Style.selectedContainer : "transparent"
                                             Accessible.role: Accessible.MenuItem
                                             Accessible.name: row.entry.text ?? ""
-                                            Accessible.description: row.entry.description || row.entry.info || ""
+                                            Accessible.description: row.entry.description || (row.entry.info ?? "").replace(/\n/g, ", ")
                                             Accessible.checkable: row.entry.checked !== undefined || row.entry.active !== undefined
                                             Accessible.checked: row.entry.checked === true || row.entry.active === true
                                             onHoveredChanged: {
-                                                if (hovered)
-                                                    root.highlightIndex = enabled ? row.index : -1;
+                                                if (!hovered)
+                                                    return;
+                                                root.highlightedByKeys = false;
+                                                root.highlightIndex = enabled ? row.index : -1;
                                             }
                                             onClicked: root.trigger(row.index)
 
@@ -666,6 +677,7 @@ Item {
 
                                             // takes the pointer so a click on it doesn't trigger the entry
                                             DActionButton {
+                                                id: infoButton
                                                 anchors.right: parent.right
                                                 anchors.rightMargin: Style.spacingXS
                                                 anchors.verticalCenter: parent.verticalCenter
@@ -673,8 +685,25 @@ Item {
                                                 focusPolicy: Qt.NoFocus
                                                 iconName: "info"
                                                 iconSize: Style.iconSizeSmall
-                                                tooltipText: row.entry.info ?? ""
+                                                // the keyboard's highlight shows its own, not a second one under a resting pointer
+                                                tooltipText: root.highlightedByKeys ? null : row.entry.info ?? ""
+                                                tooltipMultiline: true
+                                                // the pointer comes from the keyboard's highlight: the tooltip had no text as it entered
+                                                onEntered: {
+                                                    if (!root.highlightedByKeys)
+                                                        return;
+                                                    root.highlightedByKeys = false;
+                                                    showTooltip();
+                                                }
                                                 Accessible.ignored: true
+                                            }
+
+                                            DTooltipHost {
+                                                readonly property bool wanted: root.opened && root.highlightedByKeys && root.highlightIndex === row.index
+                                                text: row.entry.info || null
+                                                multiline: true
+                                                target: infoButton
+                                                onWantedChanged: wanted ? showNow() : dismiss()
                                             }
                                         }
                                     }

@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import qs.Common
+import "../Common/LyricsModel.js" as LyricsModel
 import "Catalog.js" as Catalog
 import "PickGate.js" as PickGate
 import "PositionClock.js" as PositionClock
@@ -65,6 +66,8 @@ Singleton {
     readonly property string lyricsMessage: _lyricsMessage(lyricsState)
     // dux-go lyrics Result JSON for the current track, or null
     readonly property var lyrics: _lyricsKey === "" || _lyricsKey === currentKey ? _lyrics : null
+    // some line has both a time and words
+    readonly property bool lyricsSynced: lyricsState === "ready" && Array.isArray(lyrics?.synced) && lyrics.synced.some(line => Number.isFinite(line.t) && typeof line.x === "string" && !LyricsModel.isBlank(line.x))
     // the user picked these lyrics for this track
     readonly property bool lyricsChosen: _lyricsChosen && lyrics !== null
     // the user's timing nudge for this track in seconds, later when positive; lyrics already has it
@@ -811,7 +814,7 @@ Singleton {
         }, I18n.tr("Couldn't cancel the sleep timer", "toast when cancelling the sleep timer fails"));
     }
 
-    // the lyrics view holds this while it shows; the daemon looks lyrics up only then
+    // the views that need lyrics hold this while they show; the daemon looks lyrics up only then
     function watchLyrics(on) {
         if (on && (DaemonBridge.watchers.lyrics ?? 0) === 0) {
             _lyrics = null;
@@ -1041,6 +1044,7 @@ Singleton {
         _lyricsState = "idle";
     }
 
+    // then gets {choices, auto}: what each source has, and what the automatic pick used and did (null without lyrics).
     // quiet: a background prefetch fails without a toast
     function lyricsChoices(then, failed, quiet) {
         if (current)

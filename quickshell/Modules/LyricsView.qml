@@ -19,11 +19,21 @@ FocusScope {
     property bool following: true
     property real now: 0
     property bool animateFollow: false
+    // back from hidden, where the clock ran on: the lines are put in place without motion
+    property bool catchingUp: false
     property var heightCache: ({})
     property int centreItem: -1
     property real centreTime: -Infinity
     // the row in the middle while a new width wraps the lines anew, -1 when nothing holds the view there
     property int heldRow: -1
+    // the rows lit together, more than one while voices overlap
+    property var currentRows: []
+    property int currentCentre: -1
+    property real litTime: -Infinity
+    // LyricsModel.followRows' block of rows the view is on
+    property var followed: null
+    // false while the row to follow isn't built: in a view that is still loading, the list gets its rows only later
+    property bool placed: true
     // a text measures 0 until its component is complete, so rows created with the view would stay 0 wide
     property bool canMeasure: false
 
@@ -32,6 +42,11 @@ FocusScope {
     readonly property LyricsController controller: LyricsController {
         // a minimized window still counts as visible to its items
         enabled: root.visible && root.Window.visibility !== Window.Minimized && root.Window.visibility !== Window.Hidden
+        // already set as it goes off, since the clock may reach the lines before this does
+        onEnabledChanged: {
+            root.catchingUp = true;
+            root.requestFollow(false);
+        }
     }
     readonly property bool ready: controller.state === "ready"
     readonly property bool unsynced: ready && !controller.synced
@@ -43,14 +58,14 @@ FocusScope {
     readonly property var items: controller.synced ? LyricsModel.buildItems(controller.lines, PlayerMetrics.lyricsBreakGap) : LyricsModel.plainItems(controller.plainLines)
     readonly property int trackedCentre: controller.synced ? LyricsModel.centreItem(items, sampleTime, controller.followIndex) : -1
     // only a word sweep or a break moves between the controller's cue ticks
-    readonly property bool needsClock: {
-        const item = items[centreItem];
+    readonly property bool needsClock: currentRows.some(index => {
+        const item = items[index];
         if (!item || item.kind === "plain")
             return false;
         if (item.kind === "break")
             return true;
-        return animationsEnabled && UiConfig.lyricsWordSync && item.parts.some(part => part.w.length > 0);
-    }
+        return animationsEnabled && UiConfig.lyricsWordSync && LyricsModel.sweeping(item, sampleTime, PlayerMetrics.lyricsSweepWindow);
+    })
     readonly property bool userScrolling: transcript.isUserScrolling || transcript.dragging
     readonly property bool compact: width < PlayerMetrics.lyricsFollowLabelMinWidth
     readonly property real breakSize: Math.round(leadFontSize * PlayerMetrics.lyricsBreakIndicatorScale)
@@ -66,20 +81,27 @@ FocusScope {
     // a position correction can set the clock back a moment just after the view moved on, which would scroll
     // back to the previous row and forward again
     onTrackedCentreChanged: {
-        const backstep = controller.synced && trackedCentre >= 0 && trackedCentre === centreItem - 1;
-        if (backstep && sampleTime < centreTime && centreTime - sampleTime < PlayerMetrics.lyricsFollowBackstepSlack)
+        if (controller.synced && !controller.seeking && LyricsModel.isBackstep(centreItem, centreTime, trackedCentre, sampleTime, PlayerMetrics.lyricsFollowBackstepSlack))
             return;
         centreTime = sampleTime;
         centreItem = trackedCentre;
     }
-    onCentreItemChanged: requestFollow(true)
+    onCentreItemChanged: {
+        syncCurrent();
+        requestFollow(true);
+    }
     Component.onCompleted: {
         canMeasure = true;
         centreItem = trackedCentre;
+        syncCurrent();
     }
     onItemsChanged: {
+        refetch.restart();
         centreTime = -Infinity;
         centreItem = trackedCentre;
+        currentCentre = -1;
+        followed = null;
+        syncCurrent();
         requestFollow(false);
     }
     onReadyChanged: requestFollow(false)
@@ -87,11 +109,11 @@ FocusScope {
         holdRow();
         requestFollow(false);
     }
-    onHeightChanged: requestFollow(false)
     onLeadFontSizeChanged: requestFollow(false)
     onSampleTimeChanged: {
         if (!clock.running)
             now = sampleTime;
+        syncCurrent();
     }
     onTrackKeyChanged: {
         following = true;
@@ -103,6 +125,23 @@ FocusScope {
     onUserScrollingChanged: {
         if (userScrolling)
             browse();
+    }
+
+    function syncCurrent() {
+        // only a seek, or a clock set back as far as one, takes the view back up
+        const back = controller.seeking || catchingUp || litTime - sampleTime >= PlayerMetrics.lyricsFollowBackstepSlack;
+        const rows = controller.synced ? LyricsModel.sungRows(items, centreItem, sampleTime, PlayerMetrics.lyricsOverlapMin) : [];
+        if (currentCentre === centreItem && rows.join() === currentRows.join())
+            return;
+        // a clock set back a moment would light a line again that just ended
+        const relit = currentCentre === centreItem && rows.some(index => !currentRows.includes(index));
+        if (relit && !back && sampleTime < litTime)
+            return;
+        litTime = sampleTime;
+        currentCentre = centreItem;
+        currentRows = rows;
+        followed = LyricsModel.followRows(rows, back ? null : followed);
+        requestFollow(true);
     }
 
     function browse() {
@@ -145,12 +184,11 @@ FocusScope {
         }
         if (!ready || !controller.synced || !following || transcript.count === 0)
             return;
-        const centre = Math.max(0, centreItem);
         transcript.stopMomentum();
         transcript.forceLayout();
         heightCache = {};
-        const target = Math.round(centreOffset(centre));
-        if (animate) {
+        let target = currentOffset();
+        if (animate && !isNaN(target)) {
             if (!scrollSpring.running)
                 scrollSpring.snapTo(transcript.contentY);
             scrollSpring.retarget(target);
@@ -160,9 +198,13 @@ FocusScope {
         }
         scrollSpring.snapTo(transcript.contentY);
         // rows far off are only laid out by moving there, so a jump lets the view place them
-        if (Math.abs(target - transcript.contentY) > transcript.height)
-            transcript.positionViewAtIndex(centre, ListView.Center);
-        else
+        if (isNaN(target) || Math.abs(target - transcript.contentY) > transcript.height) {
+            transcript.positionViewAtIndex(newestRow(), ListView.Center);
+            transcript.forceLayout();
+            target = currentOffset();
+        }
+        placed = !isNaN(target) && transcript.itemAtIndex(newestRow()) !== null;
+        if (placed)
             transcript.contentY = target;
     }
 
@@ -175,9 +217,21 @@ FocusScope {
         return LyricsModel.rowHeight(item, layouts, breakSize, Theme.spacingS, Theme.spacingXS);
     }
 
+    function newestRow() {
+        return followed?.last ?? Math.max(0, centreItem);
+    }
+
+    // NaN while no row is built
+    function currentOffset() {
+        const last = newestRow();
+        const lastTop = rowTop(last);
+        const firstTop = rowTop(followed?.first ?? last);
+        return Math.round(LyricsModel.followOffset(firstTop, lastTop, lastTop + cachedHeight(last), transcript.height, edgeFade));
+    }
+
     // counted from the row in the middle of the view, which is always laid out for real: the view keeps far off rows
     // such as the first one at a guessed y, and lines without a row have none
-    function centreOffset(centre) {
+    function rowTop(index) {
         let anchorIndex = transcript.indexAt(transcript.width / 2, transcript.contentY + transcript.height / 2);
         let anchor = transcript.itemAtIndex(anchorIndex);
         if (!anchor) {
@@ -185,16 +239,16 @@ FocusScope {
             anchor = transcript.itemAtIndex(anchorIndex);
         }
         if (!anchor)
-            return transcript.contentY;
+            return NaN;
         let y = anchor.y;
-        if (centre > anchorIndex) {
-            for (let i = anchorIndex; i < centre; i++)
+        if (index > anchorIndex) {
+            for (let i = anchorIndex; i < index; i++)
                 y += cachedHeight(i);
         } else {
-            for (let i = centre; i < anchorIndex; i++)
+            for (let i = index; i < anchorIndex; i++)
                 y -= cachedHeight(i);
         }
-        return y + cachedHeight(centre) / 2 - transcript.height / 2;
+        return y;
     }
 
     function cachedHeight(index) {
@@ -241,57 +295,46 @@ FocusScope {
             if (!running)
                 return;
             transcript.contentY = value;
-            retarget(Math.round(root.centreOffset(Math.max(0, root.centreItem))));
+            const target = root.currentOffset();
+            if (!isNaN(target))
+                retarget(target);
         }
     }
 
     Timer {
         id: followTimer
         interval: 0
-        onTriggered: root.followCurrent()
+        onTriggered: {
+            root.followCurrent();
+            // coming back can look the lyrics up again; their rows are placed the same way
+            if (!root.catchingUp || !root.controller.enabled || root.controller.pending)
+                return;
+            // the rows the view reuses at its new place take their state while nothing animates
+            transcript.forceLayout();
+            root.catchingUp = false;
+        }
     }
 
     FrameAnimation {
         id: clock
         running: root.controller.enabled && root.ready && root.controller.synced && root.playing && root.needsClock
-        onTriggered: root.now = root.controller.currentTime()
+        onTriggered: {
+            root.now = root.controller.currentTime();
+            root.controller.arrive();
+        }
         onRunningChanged: root.now = root.controller.currentTime()
     }
 
-    LineMeasure {
+    LyricsMeasure {
         id: leadFontMetrics
         font.pixelSize: root.leadFontSize
         font.weight: Theme.fontWeightBold
     }
 
-    LineMeasure {
+    LyricsMeasure {
         id: backgroundFontMetrics
         font.pixelSize: Math.round(root.leadFontSize * Theme.fontSizeLarge / Theme.fontSizeXLarge)
         font.weight: Theme.fontWeightMedium
-    }
-
-    // rows are measured by the same text type that draws them, so a row never comes out wider than it was laid out
-    component LineMeasure: Item {
-        property alias font: probe.font
-        readonly property real lineHeight: metrics.height
-
-        visible: false
-
-        function advanceWidth(text) {
-            probe.text = text;
-            return probe.implicitWidth;
-        }
-
-        StyledText {
-            id: probe
-            wrapMode: Text.NoWrap
-            elide: Text.ElideNone
-        }
-
-        FontMetrics {
-            id: metrics
-            font: probe.font
-        }
     }
 
     StyledText {
@@ -334,41 +377,25 @@ FocusScope {
         }
         footer: Item {
             width: transcript.width
-            height: Math.max(root.endPadding, credit.implicitHeight + Theme.spacingM * 2)
-
-            StyledText {
-                id: credit
-                anchors.top: parent.top
-                anchors.topMargin: Theme.spacingM
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: Math.min(implicitWidth, parent.width)
-                text: root.controller.attributionName
-                color: Theme.outline
-                font.pixelSize: Theme.fontSizeSmall
-                elide: Text.ElideRight
-                wrapMode: Text.NoWrap
-            }
-
-            StateLayer {
-                anchors.fill: credit
-                anchors.margins: -Theme.spacingXS
-                cornerRadius: Theme.cornerRadius
-                stateColor: Theme.outline
-                visible: root.controller.attributionUrl !== ""
-                tooltipText: root.controller.attributionUrl
-                onClicked: Qt.openUrlExternally(root.controller.attributionUrl)
-            }
+            height: root.endPadding
         }
         onCountChanged: root.requestFollow(false)
+        onHeightChanged: root.requestFollow(false)
 
         delegate: LyricsLine {
             id: line
 
             required property var modelData
-            readonly property bool live: Math.abs(index - root.centreItem) <= 1
+            readonly property bool current: root.currentRows.indexOf(index) >= 0
+            // a line still sung further back keeps its real fill
+            readonly property bool live: current || Math.abs(index - root.centreItem) <= 1 || (index < root.centreItem && LyricsModel.heldEnd(modelData) > root.sampleTime)
             // from the row's outer edge, so it is gone before the list's clip can cut it
             readonly property real edgeDistance: Math.min(y - transcript.contentY, transcript.contentY + transcript.height - y - height)
 
+            Component.onCompleted: {
+                if (!root.placed)
+                    root.requestFollow(false);
+            }
             width: transcript.width
             opacity: root.edgeFade > 0 ? Math.max(0, Math.min(1, edgeDistance / root.edgeFade)) : 1
             item: modelData
@@ -381,11 +408,12 @@ FocusScope {
                     return root.now;
                 return line.index < root.centreItem ? Infinity : -1;
             }
-            promoted: root.controller.synced && index === root.centreItem
+            promoted: current
             synced: root.controller.synced
             following: root.following
             playing: root.playing
             animationsEnabled: root.animationsEnabled
+            placing: root.catchingUp
             leadFontSize: root.leadFontSize
             leadMetrics: leadFontMetrics
             backgroundMetrics: backgroundFontMetrics
@@ -426,51 +454,63 @@ FocusScope {
             const menu = sourceMenu;
             const anchor = sourceButton;
             const track = menu.track;
-            const show = list => {
+            const show = reply => {
                 if (menu.track !== track)
                     return;
-                menu.choices = list;
-                menu.choicesFor = track;
+                menu.take(reply);
                 menu.open(anchor);
             };
-            PlayerService.lyricsChoices(show, () => show([]));
+            PlayerService.lyricsChoices(show, () => show(null));
         }
     }
 
     DMenu {
         id: sourceMenu
 
+        // wide enough to hit each step of the slider
+        minimumWidth: PlayerMetrics.lyricsMenuWidth
         readonly property string track: PlayerService.current ? PlayerService.current.library + ":" + PlayerService.current.id : ""
         property var choices: []
+        // what the automatic pick uses and did, null when no source has lyrics
+        property var picked: null
         // the track `choices` belong to
         property string choicesFor: ""
         // changes when the track or its lyrics do; fetched while the view shows, so the button opens at once
-        readonly property string fetchKey: root.visible && root.ready && track !== "" ? track + "|" + shown + "|" + PlayerService.lyricsChosen : ""
+        readonly property string fetchKey: root.visible && root.ready && track !== "" ? track + "|" + shown + "|" + PlayerService.lyricsChosen + "|" + revision : ""
+        // counts the lyrics that arrived, since a match to the audio can finish without another source
+        property int revision: 0
         onFetchKeyChanged: {
             if (fetchKey === "")
                 return;
             const key = fetchKey;
             const menu = sourceMenu;
-            PlayerService.lyricsChoices(list => {
+            PlayerService.lyricsChoices(reply => {
                 // an open menu keeps its entries; a reply then only changes their checks and info
-                if (key !== menu.fetchKey || (menu.opened && list.map(c => c.source).join() !== menu.choices.map(c => c.source).join()))
+                if (key !== menu.fetchKey || (menu.opened && reply.choices.map(c => c.source).join() !== menu.choices.map(c => c.source).join()))
                     return;
-                menu.choices = list;
-                menu.choicesFor = menu.track;
+                menu.take(reply);
             }, null, true);
         }
+
+        function take(reply) {
+            choices = reply?.choices ?? [];
+            picked = reply?.auto ?? null;
+            choicesFor = track;
+        }
+
         readonly property bool auto: !PlayerService.lyricsChosen
         readonly property string shown: PlayerService.lyrics?.source ?? ""
         readonly property var sources: [
             {
                 "id": "",
                 "text": I18n.tr("Automatic", "Automatic"),
+                "info": pickedText(picked),
                 "checked": auto
             }
         ].concat(choices.map(c => ({
                     "id": c.source,
-                    "text": I18n.tr("%1 · %2", "lyrics source and its timing").arg(nameOf(c.source)).arg(c.timing === "word" ? I18n.tr("Word by word", "Word by word") : c.timing === "line" ? I18n.tr("Line by line", "lyrics timing of a source") : I18n.tr("Not synced", "lyrics timing of a source")),
-                    "info": statusText(c.status),
+                    "text": nameOf(c.source),
+                    "info": timingText(c.timing),
                     "checked": !auto && c.source === shown
                 })))
         function nameOf(source) {
@@ -484,28 +524,45 @@ FocusScope {
             return (rounded < 0 ? "\u2212" : "+") + Math.abs(rounded).toFixed(1);
         }
 
-        // what the last automatic pick measured and did with a source's lyrics
-        function statusText(status) {
-            const seconds = status?.seconds ?? 0;
-            switch (status?.kind) {
-            case "shown-on-time":
-                return I18n.tr("Shown · on time (%1 s)", "lyrics source status: shown, its timing measured on time by this shift").arg(signed(seconds));
-            case "moved":
-                return I18n.tr("Shown · auto-moved %1 s", "lyrics source status: shown, timing moved automatically by this shift").arg(signed(seconds));
-            case "aligned":
-                return I18n.tr("Shown · timing aligned to %1", "lyrics source status: shown, its words placed on the line timing of the named source").arg(nameOf(status.source ?? ""));
-            case "shown":
-                return I18n.tr("Shown · not changed", "lyrics source status: shown as the source sent it");
-            case "on-time":
-                return I18n.tr("On time (%1 s)", "lyrics source status: timing measured on time by this shift").arg(signed(seconds));
-            case "late":
-                return I18n.tr("%1 s late", "lyrics source status: timing measured this many seconds late").arg(Math.abs(seconds).toFixed(1));
-            case "early":
-                return I18n.tr("%1 s early", "lyrics source status: timing measured this many seconds early").arg(Math.abs(seconds).toFixed(1));
-            case "file":
-                return I18n.tr("Lyrics file · not changed", "lyrics source status: the user's lyrics file, never moved");
+        function timingText(timing) {
+            switch (timing) {
+            case "syllable":
+                return I18n.tr("Syllable-synced", "lyrics timing of a source");
+            case "word":
+                return I18n.tr("Word-synced", "lyrics timing of a source");
+            case "line":
+                return I18n.tr("Line-synced", "lyrics timing of a source");
+            case "plain":
+                return I18n.tr("Unsynced", "lyrics timing of a source");
             }
-            return I18n.tr("Not measured", "lyrics source status: timing not measured against the audio");
+            return "";
+        }
+
+        // the automatic pick's source, its timing and what was done with it, as far as the daemon says
+        function pickedText(pick) {
+            const source = pick?.source ? pick.source === "sidecar" ? nameOf(pick.source) : pick.name || nameOf(pick.source) : "";
+            const others = Array.isArray(pick?.with) ? pick.with.filter(name => typeof name === "string" && name !== "") : [];
+            const sources = source !== "" && others.length > 0 ? I18n.tr("%1 with %2", "lyrics source and the others its lyrics were combined with, %2 can be a list of names").arg(source).arg(others.join(", ")) : source;
+            return [sources, timingText(pick?.timing), matchText(pick)].filter(fact => fact !== "").join("\n");
+        }
+
+        function matchText(pick) {
+            const moved = Math.abs(pick?.seconds ?? 0) >= 0.05;
+            switch (pick?.match) {
+            case "matched":
+                if (pick.stretched === true)
+                    return moved ? I18n.tr("Moved %1 s and stretched to match the audio", "automatic lyrics: what was done to their timing, %1 is signed seconds").arg(signed(pick.seconds)) : I18n.tr("Stretched to match the audio", "automatic lyrics: what was done to their timing");
+                return moved ? I18n.tr("Moved %1 s to match the audio", "automatic lyrics: what was done to their timing, %1 is signed seconds").arg(signed(pick.seconds)) : I18n.tr("Matches the audio, not changed", "automatic lyrics: their timing was right");
+            case "unsure":
+                return I18n.tr("Not changed, no sure match", "automatic lyrics: the audio match was too weak to judge their timing");
+            case "other-version":
+                return I18n.tr("Lyrics of another version", "automatic lyrics: they belong to another recording of the song, so they show without timing");
+            case "not-measured":
+                return I18n.tr("Not changed, not measured", "automatic lyrics: their timing wasn't compared with the audio");
+            case "file":
+                return I18n.tr("Not changed", "automatic lyrics: the user's lyrics file shows as it is");
+            }
+            return "";
         }
 
         // what the user set until the daemon answers it, so an older answer doesn't move the slider back
@@ -560,6 +617,13 @@ FocusScope {
             send();
         }
         onTriggered: id => PlayerService.chooseLyrics(id)
+
+        // the slider's own changes arrive as new lyrics too, several a second
+        Timer {
+            id: refetch
+            interval: PlayerMetrics.lyricsRefetchDelay
+            onTriggered: sourceMenu.revision++
+        }
 
         Timer {
             id: nudgeThrottle

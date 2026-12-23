@@ -21,10 +21,28 @@ Rectangle {
     readonly property FullViewLayout layout: layoutLoader.item as FullViewLayout
     readonly property bool wide: width >= PlayerMetrics.fullWideBreakpoint
     // what the controls take at the bottom, 0 under the sheet; the window's snackbar sits above it
-    readonly property real controlsHeight: sheet.visible ? 0 : layout?.controlsHeight ?? 0
+    readonly property real controlsHeight: karaoke.open ? karaoke.controlsHeight : sheet.visible ? 0 : layout?.controlsHeight ?? 0
     readonly property bool singlePane: layout?.singlePane ?? true
     // the sheet covers the player: Escape closes that first
     readonly property bool panesCover: sheet.open
+
+    // why the track has no karaoke, "" when it has
+    readonly property string karaokeReason: {
+        if (PlayerService.lyricsSynced)
+            return "";
+        switch (PlayerService.lyricsState) {
+        case "ready":
+            return I18n.tr("No synced lyrics", "karaoke: the track's lyrics have no timing");
+        case "idle":
+        case "loading":
+            return I18n.tr("Loading lyrics", "lyrics loading indicator");
+        }
+        return PlayerService.lyricsMessage;
+    }
+
+    LyricsHold {
+        active: root.shown && UiConfig.lyricsOn
+    }
 
     // The compositor refuses a second popup while the first fades, so the next menu opens once the last one is gone.
     property DMenu nextMenu: null
@@ -59,7 +77,9 @@ Rectangle {
     LayoutMirroring.childrenInherit: true
     // the tab chain would leave for the window's controls before reaching the view's own
     Keys.onTabPressed: event => {
-        if (activeFocus && sheet.open)
+        if (activeFocus && karaoke.open)
+            karaoke.takeFocus(Qt.TabFocusReason);
+        else if (activeFocus && sheet.open)
             sheet.takeFocus(Qt.TabFocusReason);
         else if (activeFocus)
             closeButton.forceActiveFocus(Qt.TabFocusReason);
@@ -73,6 +93,7 @@ Rectangle {
         width: parent.width
         height: parent.height + root.ambientReach
         active: UiConfig.ambientMode
+        visible: !karaoke.covers
         sourceComponent: FullViewBackground {}
     }
 
@@ -92,6 +113,7 @@ Rectangle {
         contentColor: ArtColors.onAccentSecondaryContainer
         // no Tab stop under the sheet, once the focus has moved into it
         focusPolicy: activeFocus || !sheet.covers ? Qt.StrongFocus : Qt.NoFocus
+        enabled: !karaoke.covers
         Accessible.name: I18n.tr("Close now playing", "expanded now playing close button")
         tooltipText: Accessible.name
         onClicked: Router.nowPlayingOpen = false
@@ -100,7 +122,7 @@ Rectangle {
     NowPlayingZone {
         id: playingFrom
         anchors.left: closeButton.right
-        anchors.right: moreButton.left
+        anchors.right: karaokeNote.visible ? karaokeNote.left : karaokeButton.visible ? karaokeButton.left : moreButton.left
         anchors.leftMargin: Theme.spacingM
         anchors.rightMargin: Theme.spacingM
         anchors.verticalCenter: closeButton.verticalCenter
@@ -109,7 +131,39 @@ Rectangle {
         context: "view"
         textLook: "header"
         types: ["playingFrom"]
-        enabled: !sheet.open
+        enabled: !sheet.open && !karaoke.covers
+    }
+
+    // a disabled button has no tooltip, so the reason stands beside it
+    StyledText {
+        id: karaokeNote
+        objectName: "karaokeNote"
+        anchors.right: karaokeButton.left
+        anchors.rightMargin: Theme.spacingS
+        anchors.verticalCenter: moreButton.verticalCenter
+        visible: karaokeButton.visible && !sheet.open && root.karaokeReason !== ""
+        text: root.karaokeReason
+        color: ArtColors.textVariant
+        font.pixelSize: Theme.fontSizeSmall
+        wrapMode: Text.NoWrap
+        Accessible.ignored: true
+    }
+
+    DIconButton {
+        id: karaokeButton
+        objectName: "viewKaraoke"
+        anchors.right: moreButton.left
+        anchors.rightMargin: Theme.spacingS
+        anchors.verticalCenter: moreButton.verticalCenter
+        visible: UiConfig.lyricsOn
+        enabled: root.karaokeReason === "" && !karaoke.covers
+        iconName: "mic"
+        iconColor: ArtColors.textVariant
+        focusPolicy: activeFocus || !sheet.covers ? Qt.StrongFocus : Qt.NoFocus
+        Accessible.name: I18n.tr("Karaoke", "full view button and the view it opens: large synced lyrics for singing along")
+        Accessible.description: root.karaokeReason
+        tooltipText: Accessible.name
+        onClicked: Router.openKaraoke()
     }
 
     DIconButton {
@@ -123,6 +177,7 @@ Rectangle {
         containerColor: ArtColors.accentSecondaryContainer
         contentColor: ArtColors.onAccentSecondaryContainer
         focusPolicy: activeFocus || !sheet.covers ? Qt.StrongFocus : Qt.NoFocus
+        enabled: !karaoke.covers
         Accessible.name: I18n.tr("More", "track row menu button")
         tooltipText: Accessible.name
         onClicked: viewMenu.open(moreButton)
@@ -232,6 +287,7 @@ Rectangle {
         anchors.right: parent.right
         y: closeButton.y + closeButton.height + Theme.spacingL
         height: root.height - y
+        visible: !karaoke.covers
         sourceComponent: UiConfig.sideLayout ? sideLayout : barLayout
     }
 
@@ -240,8 +296,8 @@ Rectangle {
         FullViewSide {
             artHeld: root.artHeld
             home: root
-            shown: root.shown && !sheet.covers
-            enabled: !sheet.covers
+            shown: root.shown && !sheet.covers && !karaoke.covers
+            enabled: !sheet.covers && !karaoke.covers
         }
     }
 
@@ -250,19 +306,36 @@ Rectangle {
         FullViewBar {
             artHeld: root.artHeld
             home: root
-            shown: root.shown && !sheet.covers
-            enabled: !sheet.covers
+            shown: root.shown && !sheet.covers && !karaoke.covers
+            enabled: !sheet.covers && !karaoke.covers
         }
     }
 
-    FullViewSheet {
-        id: sheet
+    Item {
         anchors.fill: parent
-        open: !root.wide && Router.viewPane !== ""
-        wide: root.wide
+        visible: !karaoke.covers
+
+        FullViewSheet {
+            id: sheet
+            anchors.fill: parent
+            open: !root.wide && Router.viewPane !== ""
+            wide: root.wide
+            animated: Theme.animationsEnabled && root.visible
+            home: root
+            onDismissed: Router.setViewPanes([])
+        }
+    }
+
+    KaraokeView {
+        id: karaoke
+        objectName: "karaoke"
+        anchors.fill: parent
+        open: Router.karaokeOpen
         animated: Theme.animationsEnabled && root.visible
+        shown: root.shown
+        ambientReach: root.ambientReach
+        message: root.karaokeReason
         home: root
-        onDismissed: Router.setViewPanes([])
     }
 
     // the layout picked in the view's own menu fades in in place of the other

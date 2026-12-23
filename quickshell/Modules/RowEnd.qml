@@ -22,8 +22,9 @@ Row {
     property string origin: ""
     // in columns, the width every row gives the library badge; 0 fits the row's own
     property real libraryWidth: 0
-    // in columns, how many marks every row keeps room for; -1 fits the row's own
-    property int reservedMarks: -1
+    // in columns, every row keeps room for a mark, so the columns line up; a row without one leaves it free before
+    // everything here
+    property bool reservesMark: false
     // the width of the duration slot; a track list's Length width
     property real timeWidth: PlayerMetrics.columnTimeWidth
     // TrackList's header: every slot keeps its width, only this shows, in the duration's place
@@ -58,7 +59,12 @@ Row {
     readonly property var hoverEntries: narrow ? actions.hoverEntries.filter(e => menuTypes.indexOf(e.id) < 0) : actions.hoverEntries
     readonly property bool header: timeHeader !== null
     readonly property bool pointerInside: endHover.hovered
-    readonly property var slots: (UiConfig.item(actions.type)?.zones.trailing ?? []).filter(i => !i.hidden && UiConfig.isKnown(i.type) && dropped.indexOf(i.type) < 0 && !(narrow && (infoSlots.indexOf(i.type) >= 0 || (i.type === "favorite" || i.type === "addToPlaylist") && menuTypes.indexOf(i.type) >= 0)))
+    readonly property var slots: marksOutside((UiConfig.item(actions.type)?.zones.trailing ?? []).filter(i => !i.hidden && UiConfig.isKnown(i.type) && dropped.indexOf(i.type) < 0 && !(narrow && (infoSlots.indexOf(i.type) >= 0 || (i.type === "favorite" || i.type === "addToPlaylist") && menuTypes.indexOf(i.type) >= 0))))
+    readonly property bool showsMarks: slots.some(i => i.type === "cloud")
+    // whether a remote track is kept on this device, or the cloud while its server is down
+    readonly property var mark: remote && !header && showsMarks && !serverDown ? Transfer.trackMark(TransferService.keepTrack(item)) : null
+    readonly property bool marked: mark !== null || showsMarks && serverDown && !header
+    readonly property real markWidth: Theme.iconSizeSmall + Theme.spacingS
     readonly property var infoSlots: ["rating", "library", "cloud", "duration", "addedByYou"]
     readonly property string favoriteKind: actions.type === "queue" ? "track" : actions.type
     readonly property bool remote: PlayerService.isRemote(item?.library ?? "")
@@ -74,12 +80,25 @@ Row {
     // per button keeps its width and Tab stop
     property bool built: false
 
+    // a mark set to follow the library badge stands on its other side: not every row has one, and the badge and the time
+    // stay in line from row to row
+    function marksOutside(list) {
+        const at = list.findIndex((slot, i) => slot.type === "cloud" && list[i - 1]?.type === "library");
+        return at < 0 ? list : list.slice(0, at - 1).concat([list[at], list[at - 1]], list.slice(at + 1));
+    }
+
     onHoveringChanged: if (hovering)
         built = true
     spacing: 0
 
     HoverHandler {
         id: endHover
+    }
+
+    Item {
+        visible: end.reservesMark && end.showsMarks && !end.marked
+        width: end.markWidth
+        height: 1
     }
 
     // the hover buttons: in the row's flow, or with overlayHover over what lies before it (a shelf row's count), taking
@@ -202,7 +221,7 @@ Row {
                     return librarySlot;
                 case "cloud":
                     // a local track never has a mark: nothing is built for it
-                    return end.remote || end.reservedMarks > 0 ? cloudSlot : null;
+                    return end.remote && !end.header ? cloudSlot : null;
                 case "duration":
                     return end.header ? end.timeHeader : durationSlot;
                 case "addToPlaylist":
@@ -295,52 +314,41 @@ Row {
         }
     }
 
-    // the marks of a remote track (kept on this device, saved to a folder), and the cloud while its server is down. A row
-    // builds the marks only when there is one to show.
     Component {
         id: cloudSlot
 
         Item {
-            id: cloud
-            readonly property var marks: end?.remote ? Transfer.marks(TransferService.keepTrack(end.item), TransferService.saveTrack(end.item)) : []
-            // columns keep one width for every row; elsewhere the slot is as wide as its marks
-            readonly property int shown: !end ? 0 : end.reservedMarks >= 0 ? end.reservedMarks : end.serverDown ? 1 : end.remote ? TransferService.markSlots : 0
-            width: shown > 0 ? shown * Theme.iconSizeSmall + (shown - 1) * Theme.spacingXS + Theme.spacingS : 0
+            width: end?.marked ? end.markWidth : 0
             height: Theme.iconSizeSmall
 
             TransferWatch {
-                tracks: end?.remote && !end.header && end.item ? [end.item] : []
+                tracks: end?.item ? [end.item] : []
+                saves: false
             }
 
             Loader {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                active: end?.serverDown || cloud.marks.length > 0
-                sourceComponent: markRow
+                active: end?.marked ?? false
+                sourceComponent: end?.serverDown ? cloudIcon : keptMark
             }
 
             Component {
-                id: markRow
+                id: keptMark
 
-                Row {
-                    spacing: Theme.spacingXS
+                TransferMark {
+                    mark: end?.mark ?? null
+                }
+            }
 
-                    Repeater {
-                        model: end.serverDown ? [] : cloud.marks
+            Component {
+                id: cloudIcon
 
-                        TransferMark {
-                            required property var modelData
-                            mark: modelData
-                        }
-                    }
-
-                    DIcon {
-                        visible: end.serverDown
-                        name: PlayerService.isCached(end.item) ? "cloud_done" : "cloud_off"
-                        size: Theme.iconSizeSmall
-                        color: end.textColor
-                        Accessible.name: PlayerService.isCached(end.item) ? I18n.tr("Available offline", "track row cloud icon while the server is down") : I18n.tr("Server unreachable", "track row cloud icon while the server is down")
-                    }
+                DIcon {
+                    name: PlayerService.isCached(end.item) ? "cloud_done" : "cloud_off"
+                    size: Theme.iconSizeSmall
+                    color: end.textColor
+                    Accessible.name: PlayerService.isCached(end.item) ? I18n.tr("Available offline", "track row cloud icon while the server is down") : I18n.tr("Server unreachable", "track row cloud icon while the server is down")
                 }
             }
         }

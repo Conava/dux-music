@@ -5,7 +5,7 @@ import qs.DCommon.Widgets
 import qs.Widgets
 import "../Services/Transfer.js" as Transfer
 
-// Keep on this device, on a playlist, album or artist page: an icon button like the heart. Its name and state are
+// Add to cache, on a playlist, album or artist page: an icon button like the heart. Its name and state are
 // the tooltip and the accessible name; a ring around the icon counts the tracks and the icon shows the finished
 // state. Adds the item's offline rule, and asks before removing it. Sits in PlayButtons; anchors inside its Flow
 // stop it from laying out, so this centres itself.
@@ -35,17 +35,17 @@ Item {
         const left = Transfer.skipped(progress);
         switch (phase) {
         case "run":
-            return (progress?.total ?? 0) > 0 ? I18n.tr("Keeping %1 of %2", "button state: tracks of an item are being kept on this device, %1 done of %2").arg(progress.done).arg(progress.total) : I18n.tr("Keeping", "button state: the tracks of an item are being listed for keeping on this device");
+            return (progress?.total ?? 0) > 0 ? I18n.tr("Caching %1 of %2", "button state: tracks of an item are being cached, %1 done of %2").arg(progress.done).arg(progress.total) : I18n.tr("Caching", "button state: the tracks of an item are being listed for caching");
         case "waiting":
-            return Phrases.join(I18n.tr("Waiting", "button state: keeping tracks on this device is held up"), Phrases.waiting(progress?.code ?? ""));
+            return Phrases.join(I18n.tr("Waiting", "button state: caching tracks is held up"), Phrases.waiting(progress?.code ?? ""));
         case "done":
             if (blocker !== "")
-                return Phrases.join(I18n.tr("On this device", "button state: the item's tracks are kept on this device"), blocker);
-            return left > 0 ? Phrases.join(I18n.tr("On this device", "button state: the item's tracks are kept on this device"), I18n.tr("%1 of %2", "storage usage: used of limit").arg(progress.done).arg(Phrases.tracks(progress.total))) : I18n.tr("On this device", "button state: the item's tracks are kept on this device");
+                return Phrases.join(I18n.tr("Cached", "button state: the item's tracks are cached"), blocker);
+            return left > 0 ? Phrases.join(I18n.tr("Cached", "button state: the item's tracks are cached"), I18n.tr("%1 of %2", "storage usage: used of limit").arg(progress.done).arg(Phrases.tracks(progress.total))) : I18n.tr("Cached", "button state: the item's tracks are cached");
         case "failed":
-            return Phrases.join(I18n.tr("Couldn't keep", "button state: an item can't be kept on this device"), Phrases.reason(progress?.code ?? "", ""));
+            return Phrases.join(I18n.tr("Couldn't cache", "button state: an item can't be cached"), Phrases.reason(progress?.code ?? "", ""));
         }
-        return I18n.tr("Keep on this device", "button that keeps an item's tracks for offline play");
+        return I18n.tr("Add to cache", "button that caches an item's tracks for offline play");
     }
 
     visible: rules.shown
@@ -95,8 +95,8 @@ Item {
     ConfirmDialog {
         id: removeDialog
         host: root
-        title: I18n.tr("Remove from this device?", "remove offline rule confirmation title")
-        supportingText: I18n.tr("Deletes the copies in the app unless another rule keeps them. Saved files stay.", "remove offline rule confirmation")
+        title: I18n.tr("Remove from cache?", "remove offline rule confirmation title")
+        supportingText: I18n.tr("Tracks another rule covers stay cached. Downloaded files stay.", "remove offline rule confirmation")
         confirmText: I18n.tr("Remove", "button that removes an item")
         onConfirmed: SettingsService.setKept(root.kind, root.item, false)
     }

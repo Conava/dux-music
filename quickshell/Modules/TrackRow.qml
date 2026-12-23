@@ -26,9 +26,9 @@ DListItem {
     property bool showArt: false
     // the wide layout: info lines become columns under a sortable header
     property bool columns: false
-    // in columns: what every row keeps for the library badge and for the marks of server tracks
+    // in columns: what every row keeps for the library badge, and whether for the mark of a server track
     property real libraryWidth: 0
-    property int reservedMarks: 0
+    property bool reservesMark: false
     property bool compact: false
     property var lines: ["artist", "album"]
     // a settings preview: the row, its buttons and menus look live and change nothing
@@ -526,7 +526,7 @@ DListItem {
             readonly property color restColor: root.selected ? root.color : PlayerMetrics.listRowColor
             dropped: root.droppedSlots
             libraryWidth: root.columns ? root.libraryWidth : 0
-            reservedMarks: root.columns ? root.reservedMarks : -1
+            reservesMark: root.reservesMark
             value: root.sortText
             valueMaxWidth: root.width * PlayerMetrics.sortValueShare
             // the value rides the title line, not the middle of a two-line row

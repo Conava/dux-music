@@ -182,8 +182,12 @@ Singleton {
     readonly property real lyricsMoveMax: 1
     // share of its move a line is on its way before it starts, so it is sung in place
     readonly property real lyricsLineLeadIn: 0.4
+    // the karaoke view's lines are in place when they start
+    readonly property real karaokeLineLeadIn: 1
     // a clock that steps back less than this (s) right after the centre advanced keeps the new row
     readonly property real lyricsFollowBackstepSlack: 1.5
+    // lines of two voices that overlap by less don't count as sung together, in seconds
+    readonly property real lyricsOverlapMin: 0.3
     // the list scrolls on a critically damped spring that settles in about ten time constants
     readonly property real lyricsScrollDuration: Theme.currentAnimationBaseDuration * 4
     readonly property real lyricsScrollRate: 10000 / Math.max(1, lyricsScrollDuration)
@@ -201,11 +205,35 @@ Singleton {
     readonly property real lyricsBreakIndicatorScale: 1.2
     // the lyrics timing slider's step and its furthest either way, in seconds, as the daemon rounds and bounds it
     readonly property real lyricsNudgeStep: 0.5
-    readonly property real lyricsNudgeMax: 10
+    readonly property real lyricsNudgeMax: 20
+    // two pixels a step for the slider, its labels and the margins; keys and the wheel hit every step
+    readonly property real lyricsMenuWidth: lyricsNudgeMax * 2 / lyricsNudgeStep * 2 + Theme.spacingXL * 5
+    // ms without new lyrics before the menu asks again what was done with them
+    readonly property int lyricsRefetchDelay: 500
     // how often a drag of the lyrics timing slider sends its value, in ms
     readonly property int lyricsNudgeInterval: 100
     // below this view width the follow button shows only its icon
     readonly property real lyricsFollowLabelMinWidth: 240
+    // the karaoke view: a line's size is a share of the room for the lines, between the bounds; the line after the next one
+    // is drawn at a share of it
+    readonly property real karaokeLeadHeightDivisor: 12
+    readonly property real karaokeLeadWidthDivisor: 27
+    readonly property real karaokeLeadMin: Theme.fontSizeXXLarge
+    readonly property real karaokeLeadMax: Theme.fontSizeDisplayLarge * 2
+    readonly property real karaokeAfterShare: 0.6
+    // the share of the width a duet's lines and the centred ones wrap at, more of it in a narrow view
+    readonly property real karaokeSideShare: 0.7
+    readonly property real karaokeCentreShare: 0.86
+    readonly property real karaokeNarrowSideShare: 0.92
+    // a duet's lines stand side by side, so each takes less than half
+    readonly property real karaokeLaneShare: 0.46
+    readonly property real karaokeNarrowCentreShare: 0.96
+    // where the two sides of the background start to blend, from each edge
+    readonly property real karaokeBlendStart: 0.38
+    readonly property real karaokeMarkWidth: Theme.spacingXL * 4
+    readonly property real karaokeSeekWidth: 560
+    // the most of the view's width the voices' names take
+    readonly property real karaokeLegendShare: 0.45
     readonly property int positionTick: 250
     // a small position correction fades out over about this long (ms) instead of jumping
     readonly property int positionEase: 600
@@ -244,6 +272,8 @@ Singleton {
     readonly property int statsRefreshDelay: 1000
     // a position event this far from the running position means someone seeked
     readonly property real seekDetectThreshold: 1.5
+    // the last stretch (ms) of the wait for the next lyric, watched frame by frame
+    readonly property int lyricsWaitNear: 400
     // seconds a position report may move the clock before the lyrics schedule their next line again
     readonly property real lyricsResyncDrift: 0.15
     readonly property int snackbarDuration: 4000

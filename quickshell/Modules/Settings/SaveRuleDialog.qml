@@ -34,11 +34,11 @@ WindowDialog {
     readonly property var items: matches.slice(0, PlayerMetrics.offlinePickerLimit)
     readonly property string blocker: {
         if (needsItem && !picked)
-            return kind === "playlist" ? I18n.tr("Choose a playlist.", "save rule dialog, why add is disabled") : kind === "album" ? I18n.tr("Choose an album.", "save rule dialog, why add is disabled") : I18n.tr("Choose an artist.", "save rule dialog, why add is disabled");
+            return kind === "playlist" ? I18n.tr("Choose a playlist.", "download rule dialog, why add is disabled") : kind === "album" ? I18n.tr("Choose an album.", "download rule dialog, why add is disabled") : I18n.tr("Choose an artist.", "download rule dialog, why add is disabled");
         if (folder === "")
-            return I18n.tr("Choose a folder.", "save rule dialog, why add is disabled");
+            return I18n.tr("Choose a folder.", "download rule dialog, why add is disabled");
         if (SaveService.rules.some(r => r.library === library && r.kind === kind && (r.itemId ?? "") === (picked?.id ?? "") && r.folder === folder))
-            return I18n.tr("This rule already exists.", "save rule dialog, why add is disabled");
+            return I18n.tr("This rule already exists.", "download rule dialog, why add is disabled");
         return "";
     }
 
@@ -75,7 +75,7 @@ WindowDialog {
         });
     }
 
-    title: I18n.tr("Save automatically", "save rule dialog title")
+    title: I18n.tr("Download automatically", "download rule dialog title")
     maximumHeight: parent ? parent.height - Theme.spacingXL * 2 : Infinity
     acceptEnabled: blocker === "" && !adding
     onAccepted: save()
@@ -86,7 +86,7 @@ WindowDialog {
         visible: root.libraries.length > 1
         width: parent.width
         dropdownWidth: SettingsMetrics.dropdownWidth
-        text: I18n.tr("Library", "save rule dialog: which library the rule covers")
+        text: I18n.tr("Library", "download rule dialog: which library the rule covers")
         options: root.libraries.map(l => l.name)
         optionValues: root.libraries.map(l => l.id)
         onValueChanged: value => {
@@ -105,8 +105,8 @@ WindowDialog {
         id: kindDropdown
         width: parent.width
         dropdownWidth: SettingsMetrics.dropdownWidth
-        text: I18n.tr("Save", "save rule dialog: which tracks the rule writes")
-        options: [I18n.tr("Favorites", "favorite tracks: page, cache mode, library feature"), I18n.tr("Playlist", "home shelf source kind"), I18n.tr("Album", "an album: page label, list column, ReplayGain mode"), I18n.tr("Artist", "track list column"), I18n.tr("Whole library", "save rule: every saved track of a library")]
+        text: I18n.tr("Download", "download rule dialog: which tracks the rule writes")
+        options: [I18n.tr("Favorites", "favorite tracks: page, cache mode, library feature"), I18n.tr("Playlist", "home shelf source kind"), I18n.tr("Album", "an album: page label, list column, ReplayGain mode"), I18n.tr("Artist", "track list column"), I18n.tr("Whole library", "download rule: every track of a library")]
         optionValues: ["favorites", "playlist", "album", "artist", "everything"]
         onValueChanged: value => {
             root.kind = value;
@@ -129,7 +129,7 @@ WindowDialog {
         surfaceColor: SettingsMetrics.rowColor
         firstInGroup: true
         lastInGroup: true
-        Accessible.name: I18n.tr("Choose another", "save rule dialog button that clears the picked item")
+        Accessible.name: I18n.tr("Choose another", "download rule dialog button that clears the picked item")
         onClicked: root.picked = null
 
         StyledText {

@@ -4,7 +4,7 @@ import QtQuick
 import qs.Common
 
 // The full view's lyrics or queue, whichever `current` names, fading with `open`. Built while it shows; the last one
-// stays while it fades out.
+// stays while it fades out, and an open one keeps its place under the karaoke view.
 Item {
     id: root
 
@@ -29,7 +29,7 @@ Item {
 
     Loader {
         anchors.fill: parent
-        active: root.visible || root.moving
+        active: root.visible || root.moving || root.open && Router.nowPlayingOpen
         sourceComponent: PaneSwap {
             current: root.current
             order: ["lyrics", "queue"]

@@ -53,6 +53,7 @@ func init() {
 						log.Debugf("prefetch: %v", err)
 					}
 				},
+				CopyLoaded:   d.Player.CopyLoaded,
 				WatchMetered: library.WatchMetered})
 			if err != nil {
 				log.Warnf("track cache unavailable: %v", err)
@@ -83,6 +84,8 @@ func init() {
 					}
 					last = st.Track.Ref()
 					c.Spawn(func() { c.Played(d.Ctx, *st.Track) })
+				case player.TopicLoaded:
+					c.Loaded(d.Ctx, data.(player.Loaded))
 				case player.TopicQueue:
 					haveQueue = true
 					c.QueueChanged(d.Ctx, data.(player.QueueSnapshot))
@@ -122,7 +125,7 @@ func init() {
 						}
 					}
 				}
-			}, player.TopicStatus, player.TopicQueue, ipc.TopicSettings, ipc.TopicMarks, library.TopicLibraries,
+			}, player.TopicStatus, player.TopicLoaded, player.TopicQueue, ipc.TopicSettings, ipc.TopicMarks, library.TopicLibraries,
 				playlists.Topic, ipc.TopicPlaylists, history.Topic)
 			c.Spawn(func() { c.LibrariesChanged(d.Ctx) })
 			return nil

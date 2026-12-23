@@ -58,7 +58,7 @@ codecs|DMUSIC_BACKEND=builtin|^core/internal/player/engine/|^core/internal/conta
 typing||^quickshell/Modules/(PageHeader|SearchBox|ScopedSearch|TrackList|BrowsePage|BrowseList|SearchPage)\.qml$|^quickshell/Common/RowModel\.qml$
 corners||^quickshell/Modules/Settings/|^quickshell/scripts/settings_index\.py$
 settingsinline||^quickshell/(shell|Modules/(MainWindow|EscapeLayer|Settings/(SettingsView|SettingsWindow|GeneralSettings)))\.qml$
-cursors||^quickshell/Modules/(MainWindow|Settings/SettingsView|Snackbar|SelectionBar|EscapeLayer|FloatingPlayer|FloatingFill)\.qml$|^quickshell/Widgets/DArtShape\.qml$
+cursors||^quickshell/Modules/(MainWindow|KaraokeView|KaraokeStage|Settings/SettingsView|Snackbar|SelectionBar|EscapeLayer|FloatingPlayer|FloatingFill)\.qml$|^quickshell/Widgets/DArtShape\.qml$
 columns||^quickshell/Modules/TrackList\.qml$|^quickshell/Common/(ColumnDrag|Layouts)\.js$
 narrowsort||^quickshell/Modules/(TrackList|TrackRow|TrackSortButton|TrackListHeaderRow|RowEnd|BrowsePage|BrowseList|PlaylistPage)\.qml$|^quickshell/Common/(Layouts\.js|UiConfig\.qml)$
 home|YTM=1|^quickshell/Modules/(HomePage|Shelf|ServiceSetupCard|TrackRow|MediaTile|StatisticsShelf|StatsCard|TopArtists|PlaysChart)\.qml$|^quickshell/Common/Layouts\.js$
@@ -66,7 +66,8 @@ menus||^quickshell/Modules/(MediaTile|MediaMenu|MediaRow)\.qml$|^quickshell/Widg
 startup||^quickshell/Modules/Router\.qml$|^quickshell/Modules/Settings/PagesSettings\.qml$|^quickshell/Common/(UiConfig\.qml|NavLayout\.js)$|^quickshell/Common/SettingsData\.qml$
 stats||^quickshell/Modules/(StatisticsPage|StatisticsShelf|StatsCard|TopArtists|PlaysChart)\.qml$|^quickshell/Services/(StatsService|StatsWatch)\.qml$|^quickshell/Services/StatRanges\.js$|^core/internal/history/
 appearance||^quickshell/(Common/(Scheme\.js|StockTheme\.js|StyleSource\.qml|SettingsData\.qml|ArtColors\.qml)|Modules/Settings/(AppearanceSettings|GeneralSettings|SeedSwatches|ThemeCards)\.qml)$
-lyrics||^quickshell/Modules/(Lyrics[A-Za-z]*|NowPlayingView|FullView[A-Za-z]*|PaneSwap)\.qml$|^quickshell/Services/LyricsController\.qml$
+karaoke||^quickshell/Modules/(Karaoke[A-Za-z]*|Lyrics[A-Za-z]*|FullViewPanes|NowPlayingView|Router)\.qml$|^quickshell/Common/(Karaoke|LyricsModel)\.js$|^quickshell/Services/LyricsController\.qml$|^scripts/headless/lyricsfixture\.sh$
+lyrics||^quickshell/Modules/(Lyrics[A-Za-z]*|NowPlayingView|FullView[A-Za-z]*|PaneSwap)\.qml$|^quickshell/Services/LyricsController\.qml$|^quickshell/Common/LyricsModel\.js$|^scripts/headless/lyricsfixture\.sh$|^core/internal/lyrics/
 pressplay||^quickshell/Modules/(NowPlaying[A-Za-z]*|FullView[A-Za-z]*)\.qml$|^quickshell/Common/(Theme|PlayerMetrics)\.qml$|^quickshell/Widgets/D(Button|IconButton|ActionButton|Fab|ListItem|PressFeedback)\.qml$|^dux-qml-common$
 navcards||^quickshell/Modules/Settings/(NavStyleCards|PictureCards|PagesSettings)\.qml$|^quickshell/Common/SettingsMetrics\.qml$
 reorder||^quickshell/Modules/Settings/(PagesSettings|NavStyleCards|PictureCards|PictureChoiceRow|MenuEntryPicture|RowsMenusPage|TypeButtons)\.qml$|^quickshell/Modules/RowsMenusEditor\.qml$|^quickshell/Common/NavLayout\.js$|^quickshell/Widgets/D(InstanceRow|ListItem|PressFeedback|BrandIcon)\.qml$|^dux-qml-common$

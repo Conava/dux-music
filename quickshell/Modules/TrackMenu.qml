@@ -55,7 +55,7 @@ Item {
     readonly property bool allKept: keepable.length > 0 && keepState.kept + keepState.held >= keepable.length
     // what holds the copies that Remove can't take away
     readonly property string heldBy: Transfer.heldBy(keepable.map(t => TransferService.keepTrack(t)))
-    // the tracks Save to folder acts on: those of libraries that can save files
+    // the tracks Download to folder acts on: those of libraries that can save files
     readonly property bool saves: known.length > 0 && known.every(t => OnlineCatalogService.saveCapable(t.library))
     readonly property var oneRef: known.length === 1 ? {
         "library": known[0].library,
@@ -80,13 +80,13 @@ Item {
     function heldText() {
         switch (heldBy) {
         case "album":
-            return I18n.tr("Kept with the album", "why a track can't be removed from this device");
+            return I18n.tr("Cached with the album", "why a track can't be removed from the cache");
         case "playlist":
-            return I18n.tr("Kept with the playlist", "why a track can't be removed from this device");
+            return I18n.tr("Cached with the playlist", "why a track can't be removed from the cache");
         case "artist":
-            return I18n.tr("Kept with the artist", "why a track can't be removed from this device");
+            return I18n.tr("Cached with the artist", "why a track can't be removed from the cache");
         }
-        return I18n.tr("Kept by an offline rule", "why a track can't be removed from this device");
+        return I18n.tr("Cached by a rule", "why a track can't be removed from the cache");
     }
 
     // removing queue entries is the list's job (one undo for many)
@@ -230,7 +230,7 @@ Item {
                     "description": keepBlocker
                 });
             return Object.assign(entry, {
-                "text": I18n.tr("Remove from this device", "track menu action that lets go of a kept copy"),
+                "text": I18n.tr("Remove from cache", "track menu action that takes a track out of the cache"),
                 "enabled": keepState.kept > 0,
                 "description": keepState.kept > 0 ? "" : heldText()
             });

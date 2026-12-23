@@ -36,6 +36,7 @@
 #   shot NAME        screenshot to out/NAME.png
 #   go PAGE          show a page: home, albums, history, search, ...
 #   expand true|false  open or close the full now playing view
+#   ui karaoke true|false, ask karaokeState   open (over the open full view) or close the karaoke view, and what it shows as JSON
 #   look MODE        theme: look dark
 #   element TYPE CONTEXT  run a player element: element queue view
 #   ui NAME ARGS     any function of the headless IPC target in run.sh: ui open album ID, ui settings PAGE, ui playerLook card,

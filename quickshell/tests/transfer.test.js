@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const read = file => fs.readFileSync(path.join(__dirname, "../Services", file), "utf8").replace(".pragma library", "");
-const T = new Function(read("Transfer.js") + "; return { signature, hasId, reserveMarks, alreadyKind, markSlots, emptyModel, wanted, reply, applyEvent, pruneModel, settleModel, limited, isSkipCode, baseName, itemRef, itemKey, trackKey, asks, merge, prune, phase, skipped, fraction, skipCode, marks, heldBy, keepCounts, saveRows };")();
+const T = new Function(read("Transfer.js") + "; return { signature, hasId, alreadyKind, anyMark, emptyModel, wanted, reply, applyEvent, pruneModel, settleModel, limited, isSkipCode, baseName, itemRef, itemKey, trackKey, asks, merge, prune, phase, skipped, fraction, skipCode, trackMark, heldBy, keepCounts, saveRows };")();
 
 let ran = 0;
 const test = (name, fn) => {
@@ -100,17 +100,15 @@ test("a failure with a code of a skipped track is not told twice", () => {
         assert.strictEqual(T.isSkipCode(code), false, code);
 });
 
-test("a track shows a mark per action, with the keep mark first", () => {
-    const m = T.marks({state: "done", by: ["album"]}, {state: "active"});
-    assert.deepStrictEqual(m.map(x => [x.kind, x.state]), [["keep", "done"], ["save", "active"]]);
-    assert.deepStrictEqual(T.marks({state: "idle"}, {state: "idle"}), []);
-    assert.deepStrictEqual(T.marks(undefined, undefined), []);
-    assert.strictEqual(T.marks({state: "pending", code: ""}, null)[0].state, "queued");
-    const waiting = T.marks({state: "pending", code: "botCheck"}, null)[0];
-    assert.deepStrictEqual([waiting.state, waiting.code], ["waiting", "botCheck"]);
-    const skipped = T.marks(null, {state: "skipped", code: "ageRestricted"})[0];
-    assert.deepStrictEqual([skipped.kind, skipped.state, skipped.code], ["save", "skipped", "ageRestricted"]);
-    assert.strictEqual(T.marks(null, {state: "done", folder: "/m/x"})[0].folder, "/m/x");
+test("a kept track shows its state in a list", () => {
+    const mark = (state, code) => { const m = T.trackMark({state, code}); return m && [m.state, m.code]; };
+    assert.deepStrictEqual(mark("done"), ["done", ""]);
+    assert.deepStrictEqual(mark("active"), ["active", ""]);
+    assert.deepStrictEqual(mark("pending", ""), ["queued", ""]);
+    assert.deepStrictEqual(mark("pending", "botCheck"), ["waiting", "botCheck"]);
+    assert.deepStrictEqual(mark("skipped", "ageRestricted"), ["skipped", "ageRestricted"]);
+    assert.strictEqual(mark("idle"), null);
+    assert.strictEqual(T.trackMark(undefined), null);
 });
 
 test("a copy held by a rule says what holds it", () => {
@@ -162,8 +160,6 @@ test("a saved item whose folder isn't there now can't be opened", () => {
     const item = {state: "done", folder: "/mnt/share/Music", code: "saveFolderGone", done: 3, total: 3};
     const rows = T.saveRows(Object.assign({}, idle, {item}));
     assert.deepStrictEqual(rows.map(r => [r.id, r.enabled]), [["saveAsk", true], ["openFolder", false]]);
-    const track = T.marks(null, {state: "done", folder: "/mnt/share", code: "saveFolderGone"})[0];
-    assert.deepStrictEqual([track.state, track.code], ["done", "saveFolderGone"]);
 });
 
 test("while saving the menu shows the progress and Stop", () => {
@@ -281,11 +277,11 @@ test("a menu's first rows come as they are", () => {
 });
 
 test("a late answer changes the rows the pointer isn't on and keeps the one it is on", () => {
-    const shown = [{id: "play", text: "Play"}, {id: "keepTrack", text: "Keep on this device"}, {id: "saveAsk", text: "Save to folder…"}];
-    const fresh = [{id: "play", text: "Play"}, {id: "keepTrack", text: "Remove from this device"}, {id: "saveAsk", text: "Save to another folder…"}];
+    const shown = [{id: "play", text: "Play"}, {id: "keepTrack", text: "Add to cache"}, {id: "saveAsk", text: "Download to folder…"}];
+    const fresh = [{id: "play", text: "Play"}, {id: "keepTrack", text: "Remove from cache"}, {id: "saveAsk", text: "Download to another folder…"}];
     const out = T.settleModel(shown, fresh, "keepTrack");
-    assert.strictEqual(out[1].text, "Keep on this device");
-    assert.strictEqual(out[2].text, "Save to another folder…");
+    assert.strictEqual(out[1].text, "Add to cache");
+    assert.strictEqual(out[2].text, "Download to another folder…");
     assert.deepStrictEqual(T.settleModel(shown, fresh, ""), fresh);
 });
 
@@ -295,15 +291,22 @@ test("a late answer that adds or moves rows waits while the pointer is in the me
     assert.deepStrictEqual(T.settleModel(shown, rowsOf("b", "a"), "a"), shown);
 });
 
-test("rows keep room for the most marks any row in view has", () => {
+test("a list knows once a track in view has a mark, and a saved file is none", () => {
     let model = T.emptyModel();
-    assert.strictEqual(T.markSlots(model), 0);
+    assert.strictEqual(T.anyMark(model), false);
     model = T.reply(model, "keep", {items: [], tracks: [{library: "l", id: "t1", state: "idle"}]}, 0, watching()).model;
-    assert.strictEqual(T.markSlots(model), 0);
     model = T.reply(model, "save", {items: [], tracks: [{library: "l", id: "t1", state: "done", folder: "/m"}]}, 0, watching()).model;
-    assert.strictEqual(T.markSlots(model), 1);
+    assert.strictEqual(T.anyMark(model), false);
     model = T.reply(model, "keep", {items: [], tracks: [{library: "l", id: "t1", state: "done", by: ["track"]}]}, 0, watching()).model;
-    assert.strictEqual(T.markSlots(model), 2);
+    assert.strictEqual(T.anyMark(model), true);
+});
+
+test("rows ask only what is kept, a menu also what is saved", () => {
+    const row = {tracks: [{library: "l", id: "a"}], saves: false};
+    const menu = {tracks: [{library: "l", id: "b"}], saves: true};
+    const w = T.wanted([row, menu]);
+    assert.deepStrictEqual([w.tracks, w.saveTracks], [["l:a", "l:b"], ["l:b"]]);
+    assert.deepStrictEqual(T.wanted([row, {tracks: row.tracks}]).saveTracks, ["l:a"], "the same track in both");
 });
 
 test("a pending pick or a track without an id never reaches a watch", () => {
@@ -313,13 +316,6 @@ test("a pending pick or a track without an id never reaches a watch", () => {
     assert.strictEqual(T.hasId({library: "l", id: ""}), false);
     assert.strictEqual(T.hasId(null), false);
     assert.strictEqual(T.hasId({library: "l", id: "t"}), true);
-});
-
-test("rows keep room for marks once anything is kept, saved or running, and not before", () => {
-    const none = {rules: 0, copies: 0, saveRules: 0, running: false, seen: false};
-    assert.strictEqual(T.reserveMarks(none), false);
-    for (const k of [{rules: 1}, {copies: 3}, {saveRules: 1}, {running: true}, {seen: true}])
-        assert.strictEqual(T.reserveMarks(Object.assign({}, none, k)), true, JSON.stringify(k));
 });
 
 test("a save that queued nothing says what is true", () => {

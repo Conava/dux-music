@@ -6,7 +6,6 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"math"
 	"math/rand/v2"
@@ -96,8 +95,8 @@ func TestLookupUsesSidecarsAndTheServer(t *testing.T) {
 		assert.Equal(t, tt.text, res.Synced[0].Text)
 		choices, err := s.Choices(context.Background(), tt.ref)
 		require.NoError(t, err)
-		require.Len(t, choices, 1, tt.ref.ID)
-		assert.Equal(t, string(tt.source), choices[0].Source)
+		require.Len(t, choices.Choices, 1, tt.ref.ID)
+		assert.Equal(t, string(tt.source), choices.Choices[0].Source)
 	}
 }
 
@@ -203,52 +202,35 @@ func TestServerLyricsCanBeTurnedOff(t *testing.T) {
 	assert.False(t, res.Found)
 }
 
-func timed(start float64, lines ...string) []duxlyrics.Line {
-	out := make([]duxlyrics.Line, len(lines))
-	for i, text := range lines {
-		at := duxlyrics.Seconds(start + float64(i)*4)
-		out[i] = duxlyrics.Line{Start: at, End: at + 3, Text: text, Words: []duxlyrics.Word{{Start: at, End: at + 3, Text: text}}}
-	}
-	return out
-}
-
-func TestAlignMovesAnOutlierOntoWhatTheOthersAgreeOn(t *testing.T) {
-	song := []string{"one", "two", "three", "four", "five", "six"}
-	result := func(src duxlyrics.Provider, start float64) *duxlyrics.Result {
-		return &duxlyrics.Result{Found: true, Source: src, Lyrics: duxlyrics.Lyrics{Synced: timed(start, song...)}}
-	}
-	lines := func(src duxlyrics.Provider, start float64) *duxlyrics.Result {
-		r := result(src, start)
-		for i := range r.Synced {
-			r.Synced[i].Words = nil
-		}
+// Where the audio doesn't decide, nothing moves, and a source that reports the
+// track's length is trusted over a better timed one that says otherwise.
+func TestTrustedGoesByTheReportedLength(t *testing.T) {
+	random := rand.New(rand.NewPCG(4, 4))
+	starts := wordRhythm(random, 5, 165)
+	lasting := func(r *duxlyrics.Result, seconds int64) *duxlyrics.Result {
+		r.DurationMS = seconds * 1000
 		return r
 	}
-	order := []duxlyrics.Provider{duxlyrics.KuGou, duxlyrics.LRCLIB, duxlyrics.LyricsPlus, duxlyrics.YouTubeMusic, duxlyrics.BetterLyrics}
+	kugou, lrclib, better := duxlyrics.KuGou, duxlyrics.LRCLIB, duxlyrics.BetterLyrics
 	tests := []struct {
 		name    string
 		results []*duxlyrics.Result
-		want    float64
+		want    duxlyrics.Provider
 	}{
-		{"three agree", []*duxlyrics.Result{result(duxlyrics.KuGou, 33), lines(duxlyrics.LRCLIB, 32), lines(duxlyrics.LyricsPlus, 32.1), lines(duxlyrics.YouTubeMusic, 31.9)}, 32},
-		{"good sources spread half a second", []*duxlyrics.Result{result(duxlyrics.KuGou, 33), lines(duxlyrics.LRCLIB, 32.2), lines(duxlyrics.LyricsPlus, 32.3), lines(duxlyrics.YouTubeMusic, 31.8)}, 32.2},
-		{"two voters are enough", []*duxlyrics.Result{result(duxlyrics.KuGou, 33), lines(duxlyrics.LRCLIB, 32), lines(duxlyrics.LyricsPlus, 32)}, 32},
-		{"one voter is too few", []*duxlyrics.Result{result(duxlyrics.KuGou, 33), lines(duxlyrics.LRCLIB, 32)}, 33},
-		{"a majority is enough", []*duxlyrics.Result{result(duxlyrics.KuGou, 33), lines(duxlyrics.LRCLIB, 32), lines(duxlyrics.LyricsPlus, 32), lines(duxlyrics.YouTubeMusic, 36)}, 32},
-		{"exactly half is no majority", []*duxlyrics.Result{result(duxlyrics.KuGou, 33), lines(duxlyrics.LRCLIB, 32), lines(duxlyrics.LyricsPlus, 32), lines(duxlyrics.YouTubeMusic, 36), lines(duxlyrics.BetterLyrics, 30)}, 33},
-		{"close enough stays", []*duxlyrics.Result{result(duxlyrics.KuGou, 32.2), lines(duxlyrics.LRCLIB, 32), lines(duxlyrics.LyricsPlus, 32), lines(duxlyrics.YouTubeMusic, 32)}, 32.2},
-		{"the voters disagree", []*duxlyrics.Result{result(duxlyrics.KuGou, 33), lines(duxlyrics.LRCLIB, 30), lines(duxlyrics.LyricsPlus, 31.5), lines(duxlyrics.YouTubeMusic, 36)}, 33},
-		{"a sidecar is never moved", []*duxlyrics.Result{result(duxlyrics.Sidecar, 33), lines(duxlyrics.LRCLIB, 32), lines(duxlyrics.LyricsPlus, 32), lines(duxlyrics.YouTubeMusic, 32)}, 33},
+		{"word timing of another length that says otherwise", []*duxlyrics.Result{lasting(byWords(kugou, later(starts, 4.5)), 175), lasting(byLines(lrclib, starts), 170)}, lrclib},
+		{"of an unknown length", []*duxlyrics.Result{byWords(kugou, later(starts, -3)), lasting(byLines(lrclib, starts), 171)}, lrclib},
+		{"another length but the same timing", []*duxlyrics.Result{lasting(byWords(kugou, later(starts, 0.6)), 175), lasting(byLines(lrclib, starts), 170)}, kugou},
+		{"both of the track's length", []*duxlyrics.Result{lasting(byWords(kugou, later(starts, 4.5)), 170), lasting(byLines(better, starts), 170)}, kugou},
+		{"none of it", []*duxlyrics.Result{lasting(byWords(kugou, later(starts, 4.5)), 175), lasting(byLines(better, starts), 180)}, kugou},
+		{"a lyrics file", []*duxlyrics.Result{lasting(byLines(duxlyrics.Sidecar, later(starts, 9)), 0), lasting(byLines(lrclib, starts), 170)}, duxlyrics.Sidecar},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			before, wordBefore := float64(tt.results[0].Synced[0].Start), float64(tt.results[0].Synced[0].Words[0].Start)
-			got := align(order, tt.results).res
-			assert.Equal(t, tt.results[0].Source, got.Source, "word timing wins")
-			assert.InDelta(t, tt.want, float64(got.Synced[0].Start), 0.001)
-			assert.InDelta(t, tt.want, float64(got.Synced[0].Words[0].Start), 0.001)
-			assert.InDelta(t, before, float64(tt.results[0].Synced[0].Start), 0.001, "the input stays as it was")
-			assert.InDelta(t, wordBefore, float64(tt.results[0].Synced[0].Words[0].Start), 0.001, "the input's words too")
+			for _, rec := range []recording{nil, fakeRecording{}} {
+				o := decide(allProviders(), tt.results, nil, 170*time.Second, rec)
+				assert.Equal(t, tt.want, o.from.Source)
+				assert.Same(t, o.from, o.res, "shown as its source times it")
+			}
 		})
 	}
 }
@@ -357,13 +339,14 @@ func TestChosenLyricsStayWithTheTrack(t *testing.T) {
 	ref := source.Ref{Library: "srv", ID: "song"}
 	choices, err := s.Choices(context.Background(), ref)
 	require.NoError(t, err)
-	require.Len(t, choices, 1)
-	assert.Equal(t, "line", choices[0].Timing)
-	data, err := json.Marshal(choices[0])
+	require.Len(t, choices.Choices, 1)
+	assert.Equal(t, "line", choices.Choices[0].Timing)
+	data, err := json.Marshal(choices)
 	require.NoError(t, err)
-	assert.Contains(t, string(data), `"status":{"kind":"shown"}`, "asking decided it")
+	assert.JSONEq(t, `{"choices":[{"source":"server","name":"Navidrome","timing":"line"}],
+		"auto":{"source":"server","name":"Navidrome","timing":"line","match":"not-measured","seconds":0,"stretched":false,"with":[]}}`, string(data))
 	require.Error(t, s.Choose(context.Background(), ref, "kugou"), "a source without lyrics can't be picked")
-	require.NoError(t, s.Choose(context.Background(), ref, choices[0].Source))
+	require.NoError(t, s.Choose(context.Background(), ref, choices.Choices[0].Source))
 
 	again := quietService(t, dir, func(_ string, data any) {
 		if ev, ok := data.(Event); ok {
@@ -375,7 +358,7 @@ func TestChosenLyricsStayWithTheTrack(t *testing.T) {
 	assert.Equal(t, "from the server", last.Result.Synced[0].Text)
 
 	require.NoError(t, again.Choose(context.Background(), ref, ""))
-	assert.Nil(t, again.chosen(key(&source.Track{Library: "srv", ID: "song"})))
+	assert.False(t, again.isChosen(key(&source.Track{Library: "srv", ID: "song"})))
 }
 
 // flakyLib's server fails once fail is set.
@@ -402,11 +385,10 @@ func TestChoicesListTheLastDecision(t *testing.T) {
 		decide bool
 		chosen bool
 		asks   bool
-		status string
 	}{
-		{"after a decision, a failing source changes nothing", true, false, false, "shown"},
-		{"no decision yet: asks and decides", false, false, true, "shown"},
-		{"hand-picked, never decided", false, true, true, "shown"},
+		{"after a decision, a failing source changes nothing", true, false, false},
+		{"no decision yet: asks and decides", false, false, true},
+		{"hand-picked, never decided", false, true, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -427,8 +409,10 @@ func TestChoicesListTheLastDecision(t *testing.T) {
 			asked.Store(0)
 			choices, err := s.Choices(context.Background(), ref)
 			require.NoError(t, err)
-			require.Len(t, choices, 1)
-			assert.Equal(t, Choice{Source: ServerSource, Name: "Navidrome", Timing: "line", Status: Status{Kind: tt.status}}, choices[0])
+			require.Len(t, choices.Choices, 1)
+			assert.Equal(t, Choice{Source: ServerSource, Name: "Navidrome", Timing: "line"}, choices.Choices[0])
+			require.NotNil(t, choices.Auto, "what Automatic would do, also with a source chosen")
+			assert.Equal(t, MatchNotMeasured, choices.Auto.Match)
 			assert.Equal(t, tt.asks, asked.Load() > 0, "asked the server")
 			asked.Store(0)
 			_, err = s.Choices(context.Background(), ref)
@@ -472,158 +456,36 @@ func stereo(sung, guitar []float64, seconds float64) []byte {
 	return out
 }
 
-// Word starts that run early are found against vocals in the centre, past a
-// louder guitar on one side; words that match nothing stay below confidence.
-func TestFitFindsTheVocals(t *testing.T) {
-	random := rand.New(rand.NewPCG(1, 2))
-	var words []float64
-	for at := 1.0; at < 40; at += 0.25 + random.Float64()*0.5 {
-		words = append(words, at)
-	}
-	sung, guitar := make([]float64, len(words)), make([]float64, len(words))
-	for i, at := range words {
-		sung[i] = at + 0.9
-		// the same rhythm at another offset: only the centre tells them apart
-		guitar[i] = at - 0.5
-	}
-	found, err := attacks(bytes.NewReader(stereo(sung, guitar, 44)))
-	require.NoError(t, err)
-	shift, confidence := fit(words, found, fitReach)
-	assert.InDelta(t, 0.9, shift, 0.025)
-	assert.GreaterOrEqual(t, confidence, float64(fitConfidence))
-
-	quiet := make([]float64, 2000)
-	for i := range quiet {
-		quiet[i] = random.Float64()
-	}
-	_, confidence = fit(words, quiet, fitReach)
-	assert.Less(t, confidence, float64(fitConfidence), "noise fits nothing")
-}
-
-// A confident fit beats the other sources, is remembered, and leaves a lyrics
-// file of the user's own alone.
-func TestAudioFitMovesWordTiming(t *testing.T) {
-	dir := t.TempDir()
-	s := quietService(t, dir, func(string, any) {}, nil)
-	var words []float64
-	var lines []duxlyrics.Line
+// A track is decoded once and its fits are remembered; a lyrics file of the
+// user's own is left alone, and with the setting off nothing is measured.
+func TestAudioFitIsRemembered(t *testing.T) {
+	s := quietService(t, t.TempDir(), func(string, any) {}, nil)
 	random := rand.New(rand.NewPCG(3, 4))
-	for at := 1.0; at < 40; at += 0.25 + random.Float64()*0.5 {
-		words = append(words, at+0.9)
-		lines = append(lines, duxlyrics.Line{Start: duxlyrics.Seconds(at), Text: "w", Words: []duxlyrics.Word{{Start: duxlyrics.Seconds(at), Text: "w"}}})
-	}
-	audio := stereo(words, nil, 44)
+	words := wordRhythm(random, 1, 40)
 	decodes := 0
-	s.cfg.AudioTiming = func() bool { return true }
+	on := true
+	s.cfg.AudioTiming = func() bool { return on }
 	s.cfg.AudioFile = func(context.Context, source.Ref) (string, bool) { return "/x", true }
 	s.cfg.Decode = func(_ context.Context, _ string, read func(io.Reader) error) error {
 		decodes++
-		return read(bytes.NewReader(audio))
+		return read(bytes.NewReader(stereo(later(words, 0.9), nil, 44)))
 	}
 	track := source.Track{Library: "srv", ID: "song", Title: "t", Artist: "a"}
-	fitted := func(res *duxlyrics.Result) (float64, bool) {
-		known, ok := s.recording(context.Background(), track).measure(res, true)
-		return known.Shift, ok && known.Confident
+	res := byWords(duxlyrics.KuGou, words)
+	fitted := func(r *duxlyrics.Result) float64 {
+		got := decide(allProviders(), []*duxlyrics.Result{r}, nil, 0, s.recording(context.Background(), track)).res
+		return float64(got.Synced[0].Start - r.Synced[0].Start)
 	}
-	res := &duxlyrics.Result{Found: true, Source: duxlyrics.KuGou, Lyrics: duxlyrics.Lyrics{Synced: lines}}
-	shift, ok := fitted(res)
-	require.True(t, ok)
-	assert.InDelta(t, 0.9, shift, 0.025)
-	_, ok = fitted(res)
-	require.True(t, ok)
+	assert.InDelta(t, 0.9, fitted(res), 0.035)
+	assert.InDelta(t, 0.9, fitted(res), 0.035)
 	assert.Equal(t, 1, decodes, "a track is decoded once")
 
-	res.Source = duxlyrics.Sidecar
-	_, ok = fitted(res)
-	assert.False(t, ok)
+	assert.InDelta(t, 0.4, fitted(byWords(duxlyrics.KuGou, later(words, 0.5))), 0.035, "other timing of the same source")
+	assert.Equal(t, 2, decodes, "is measured anew")
 
-	res.Source = duxlyrics.BetterLyrics
-	var other []float64
-	for at := 0.5; at < 40; at += 1.5 + random.Float64() {
-		other = append(other, at)
-	}
-	audio = stereo(other, nil, 44)
-	_, ok = fitted(res)
-	assert.False(t, ok, "audio the words don't fit moves nothing")
-	s.cfg.AudioTiming = func() bool { return false }
+	assert.Zero(t, fitted(byWords(duxlyrics.Sidecar, words)))
+	on = false
 	assert.Nil(t, s.recording(context.Background(), track), "off in settings")
-}
-
-// Lines every few seconds, as sung.
-func lineTimes(random *rand.Rand, count int) []float64 {
-	var out []float64
-	at := 6.0
-	for range count {
-		out = append(out, at)
-		at += 3 + random.Float64()*2
-	}
-	return out
-}
-
-func TestLineFit(t *testing.T) {
-	random := rand.New(rand.NewPCG(5, 6))
-	lines := lineTimes(random, 48)
-	moved := func(by func(i int) float64) []float64 {
-		out := make([]float64, len(lines))
-		for i, at := range lines {
-			out[i] = at + by(i)
-		}
-		return out
-	}
-	noise := make([]float64, 12000)
-	for i := range noise {
-		noise[i] = random.Float64()
-	}
-	onset := func(sung []float64) []float64 {
-		found, err := attacks(bytes.NewReader(stereo(sung, nil, 240)))
-		require.NoError(t, err)
-		return found
-	}
-	shift, ok := fitLines(lines, onset(moved(func(int) float64 { return 3 })))
-	assert.True(t, ok, "past the reach of the word fit")
-	assert.InDelta(t, 3, shift, 0.05)
-
-	_, ok = fitLines(lines, onset(moved(func(i int) float64 {
-		if i < len(lines)/2 {
-			return 3
-		}
-		return -2
-	})))
-	assert.False(t, ok, "a song that doesn't hold one shift moves nothing")
-
-	_, ok = fitLines(lines, noise)
-	assert.False(t, ok, "noise fits nothing")
-}
-
-func TestLineFitCarriesItsShiftToTheShownSource(t *testing.T) {
-	s := quietService(t, t.TempDir(), func(string, any) {}, nil)
-	random := rand.New(rand.NewPCG(7, 8))
-	starts := lineTimes(random, 48)
-	sung := make([]float64, len(starts))
-	reference := make([]duxlyrics.Line, len(starts))
-	var shown []duxlyrics.Line
-	for i, at := range starts {
-		sung[i] = at + 3
-		text := fmt.Sprintf("line %d", i)
-		reference[i] = duxlyrics.Line{Start: duxlyrics.Seconds(at), Text: text}
-		if i < 10 {
-			shown = append(shown, duxlyrics.Line{Start: duxlyrics.Seconds(at - 0.7), Text: text})
-		}
-	}
-	audio := stereo(sung, nil, 240)
-	s.cfg.AudioTiming = func() bool { return true }
-	s.cfg.AudioFile = func(context.Context, source.Ref) (string, bool) { return "/x", true }
-	s.cfg.Decode = func(_ context.Context, _ string, read func(io.Reader) error) error {
-		return read(bytes.NewReader(audio))
-	}
-	track := source.Track{Library: "srv", ID: "song", Title: "t", Artist: "a"}
-	top := &duxlyrics.Result{Found: true, Source: duxlyrics.KuGou, Lyrics: duxlyrics.Lyrics{Synced: shown}}
-	line := &duxlyrics.Result{Found: true, Source: duxlyrics.LRCLIB, Lyrics: duxlyrics.Lyrics{Synced: reference}}
-
-	order := []duxlyrics.Provider{duxlyrics.KuGou, duxlyrics.LRCLIB}
-	got := fallback(order, []*duxlyrics.Result{top, line}, s.recording(context.Background(), track)).res
-	assert.Equal(t, duxlyrics.KuGou, got.Source)
-	assert.InDelta(t, 3.7, float64(got.Synced[0].Start-top.Synced[0].Start), 0.05, "the source that can be measured speaks for the one shown")
 }
 
 func allProviders() []duxlyrics.Provider {
@@ -634,75 +496,22 @@ func allProviders() []duxlyrics.Provider {
 	return out
 }
 
-// fakeRecording measures each source at its fit, for its own timing only,
-// and every laid copy at laid.
+// fakeRecording fits each source by its shift, as clearly as its margin says.
 type fakeRecording struct {
-	fits map[duxlyrics.Provider]fitResult
-	laid *fitResult
+	fits map[duxlyrics.Provider]fake
 }
 
-func (f fakeRecording) measure(r *duxlyrics.Result, words bool) (fitResult, bool) {
-	known, ok := f.fits[r.Source]
-	return known, ok && words == (tier(answer{res: r}) == 2)
-}
+// fake is a fit, one that holds for the whole song from a margin of 2 on.
+type fake struct{ shift, margin float64 }
 
-func (f fakeRecording) measureLaid(_, _ *duxlyrics.Result) (fitResult, bool) {
-	if f.laid == nil {
-		return fitResult{}, false
-	}
-	return *f.laid, true
-}
-
-// With the audio measured, the source that lands on the recording is shown;
-// when none does, the timing tier and the order decide as before.
-func TestDecidePicksTheSourceOnTheRecording(t *testing.T) {
-	result := func(src duxlyrics.Provider, words bool) *duxlyrics.Result {
-		lines := make([]duxlyrics.Line, 40)
-		for i := range lines {
-			at := duxlyrics.Seconds(10 + 4*i)
-			lines[i] = duxlyrics.Line{Start: at, Text: fmt.Sprintf("line %d", i)}
-			if words {
-				lines[i].Words = []duxlyrics.Word{{Start: at, Text: "line"}, {Start: at + 1, Text: fmt.Sprint(i)}}
-			}
+func (f fakeRecording) fit(answers []*duxlyrics.Result) []fitResult {
+	out := make([]fitResult, len(answers))
+	for i, r := range answers {
+		if known, ok := f.fits[r.Source]; ok && tier(answer{res: r}) >= 1 {
+			out[i] = fitResult{timing: timing{Shift: known.shift}, Measured: true, Margin: known.margin, Against: 2 - known.margin}
 		}
-		return &duxlyrics.Result{Found: true, Source: src, Lyrics: duxlyrics.Lyrics{Synced: lines}}
 	}
-	kugou, lrclib, better := duxlyrics.KuGou, duxlyrics.LRCLIB, duxlyrics.BetterLyrics
-	tests := []struct {
-		name  string
-		words []duxlyrics.Provider // word-timed; the others are line-timed
-		fits  map[duxlyrics.Provider]fitResult
-		want  duxlyrics.Provider
-		shift float64
-	}{
-		{"an on-time word source beats an on-time line source", []duxlyrics.Provider{kugou},
-			map[duxlyrics.Provider]fitResult{kugou: {0.1, false}, better: {0, false}}, kugou, 0},
-		{"an on-time line source beats a drifting word source", []duxlyrics.Provider{kugou},
-			map[duxlyrics.Provider]fitResult{kugou: {-1.8, false}, better: {-0.14, false}, lrclib: {-3.08, false}}, better, 0},
-		{"between on-time line sources the order decides", nil,
-			map[duxlyrics.Provider]fitResult{lrclib: {0.06, false}, better: {-0.3, false}}, better, 0},
-		{"a sure on-time fit is applied", nil,
-			map[duxlyrics.Provider]fitResult{better: {-0.9, false}, lrclib: {0.3, true}}, lrclib, 0.3},
-		{"none on time: the word source as before", []duxlyrics.Provider{kugou},
-			map[duxlyrics.Provider]fitResult{kugou: {-1.8, false}, lrclib: {-3.08, false}}, kugou, 0},
-		{"none on time: a sure shift is applied as before", []duxlyrics.Provider{kugou},
-			map[duxlyrics.Provider]fitResult{kugou: {2, true}, lrclib: {-3.08, false}}, kugou, 2},
-		{"an unsure shift is never applied", []duxlyrics.Provider{kugou},
-			map[duxlyrics.Provider]fitResult{kugou: {0.3, false}}, kugou, 0},
-		{"a lyrics file beside the track is never overridden", nil,
-			map[duxlyrics.Provider]fitResult{duxlyrics.Sidecar: {-3, true}, ServerSource: {0, true}}, duxlyrics.Sidecar, 0},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var results []*duxlyrics.Result
-			for src := range tt.fits {
-				results = append(results, result(src, slices.Contains(tt.words, src)))
-			}
-			got, _ := decide(allProviders(), results, nil, fakeRecording{fits: tt.fits})
-			assert.Equal(t, tt.want, got.Source)
-			assert.InDelta(t, 10+tt.shift, float64(got.Synced[0].Start), 0.001)
-		})
-	}
+	return out
 }
 
 // Lookups leave the album out, and a song only found without its length or
@@ -729,7 +538,7 @@ func TestFindRetriesWithoutLengthAndAlbum(t *testing.T) {
 	}{
 		{"found with the length", byLength(synced("with"), none, nil), false, "with", false},
 		{"found only without the length: loose", byLength(none, synced("without"), nil), false, "+without", false},
-		{"the first show takes what is found without the length", byLength(none, synced("without"), nil), false, "without", true},
+		{"the first show asks without the length too, and keeps it loose", byLength(none, synced("without"), nil), false, "+without", true},
 		{"synced without the length beats plain with it: loose", byLength(&duxlyrics.Lyrics{Plain: "plain"}, synced("without"), nil), false, "+without", false},
 		{"synced with the length beats other lyrics without it", byLength(synced("with"), synced("without"), nil), false, "with", false},
 		{"word timing without the length comes beside line timing with it", byLength(synced("with"), &duxlyrics.Lyrics{Synced: []duxlyrics.Line{{Start: 1, Text: "words", Words: []duxlyrics.Word{{Start: 1, Text: "words"}}}}}, nil), false, "with+words", false},
@@ -919,13 +728,13 @@ func TestTimingOffset(t *testing.T) {
 		{name: "back from below 0 keeps the timing", steps: []step{by(-1.5), by(1)}, want: -0.5},
 		{name: "after a fit", fitted: true, steps: []step{by(0.5)}, want: 0.5},
 		{name: "rounds to the step", steps: []step{by(0.3)}, want: 0.5},
-		{name: "clamped", steps: []step{by(100), by(1)}, want: 10},
+		{name: "clamped", steps: []step{by(100), by(1)}, want: 20},
 		{name: "set", steps: []step{by(1), to(-2)}, want: -2},
 		{name: "set rounds to the step", steps: []step{to(3.3)}, want: 3.5},
-		{name: "set clamped", steps: []step{to(-25)}, want: -10},
+		{name: "set clamped", steps: []step{to(-45)}, want: -20},
 		{name: "set to zero resets", steps: []step{by(1.5), to(0)}, want: 0},
 		{name: "moving by zero keeps it", steps: []step{by(1.5), by(0)}, want: 1.5},
-		{name: "a file out of range is clamped", file: "1000", want: 10},
+		{name: "a file out of range is clamped", file: "1000", want: 20},
 		{name: "a corrupt file is replaced", file: "{nope", steps: []step{by(-1)}, want: -1},
 	}
 	for _, tt := range tests {
@@ -1051,241 +860,6 @@ func TestTimingOffsetFollowsSource(t *testing.T) {
 
 // Word timing that drifts against a line source is laid onto that source's
 // lines one by one, keeping the rhythm within each line.
-func TestAnchoredLaysWordsOnTheLineTiming(t *testing.T) {
-	gap := 0.0 // an instrumental before line 20, in seconds
-	lineAt := func(i int) float64 {
-		if i >= 20 {
-			return 10 + 4*float64(i) + gap
-		}
-		return 10 + 4*float64(i)
-	}
-	plain := func(i int) string { return fmt.Sprintf("Line %d!", i) }
-	lines := func(text func(int) string) []duxlyrics.Line {
-		out := make([]duxlyrics.Line, 40)
-		for i := range out {
-			out[i] = duxlyrics.Line{Start: duxlyrics.Seconds(lineAt(i)), Text: text(i)}
-		}
-		return out
-	}
-	// drift: 6 s late at the start, 8 s at the end
-	words := func(text func(int) string, last float64) []duxlyrics.Line {
-		out := make([]duxlyrics.Line, 40)
-		for i := range out {
-			at := duxlyrics.Seconds(lineAt(i) + 6 + 2*float64(i)/float64(len(out)))
-			if i >= 20 && gap > 0 {
-				at-- // its instrumental is a second shorter
-			}
-			out[i] = duxlyrics.Line{Start: at, Text: text(i), Words: []duxlyrics.Word{
-				{Start: at, Text: "line"}, {Start: at + duxlyrics.Seconds(last), Text: fmt.Sprint(i)},
-			}}
-		}
-		return out
-	}
-	same := func(i int) string { return fmt.Sprintf("line %d", i) }
-	tests := []struct {
-		name  string
-		text  func(int) string
-		last  float64 // when the second word starts within its line
-		ok    bool
-		check func(t *testing.T, got []duxlyrics.Line)
-		lines func(int) string // the line source's text, plain when nil
-		gap   float64
-	}{
-		{"each line lands on the line source's start, its rhythm kept", same, 1, true, func(t *testing.T, got []duxlyrics.Line) {
-			for i, l := range got {
-				assert.InDelta(t, lineAt(i), float64(l.Start), 0.001, "line %d", i)
-				assert.InDelta(t, lineAt(i)+1, float64(l.Words[1].Start), 0.001, "line %d", i)
-			}
-		}, nil, 0},
-		{"unmatched lines move as their matched neighbours do", func(i int) string {
-			if i == 0 || i == 20 || i == 39 {
-				return "something else"
-			}
-			return same(i)
-		}, 1, true, func(t *testing.T, got []duxlyrics.Line) {
-			assert.InDelta(t, lineAt(20), float64(got[20].Start), 0.001, "between two matched lines")
-			assert.InDelta(t, lineAt(0), float64(got[0].Start), 0.06, "before the first matched line")
-			assert.InDelta(t, lineAt(39), float64(got[39].Start), 0.06, "after the last matched line")
-		}, nil, 0},
-		{"a word never runs past the next line", same, 5, true, func(t *testing.T, got []duxlyrics.Line) {
-			for i, l := range got[:len(got)-1] {
-				assert.LessOrEqual(t, float64(l.Words[1].Start), float64(got[i+1].Start), "line %d", i)
-			}
-		}, nil, 0},
-		{"too few lines in common: nothing", func(i int) string {
-			if i%5 == 0 {
-				return same(i)
-			}
-			return fmt.Sprintf("other %d", i)
-		}, 1, false, nil, nil, 0},
-		{"a repeated chorus keeps each repeat on its own line", func(i int) string {
-			// the word source sings the chorus once more, one line early
-			if i >= 9 && i <= 13 {
-				return "chorus"
-			}
-			return same(i)
-		}, 1, true, func(t *testing.T, got []duxlyrics.Line) {
-			for i := 10; i <= 13; i++ {
-				assert.InDelta(t, lineAt(i), float64(got[i].Start), 0.001, "line %d", i)
-			}
-		}, func(i int) string {
-			if i >= 10 && i <= 13 {
-				return "Chorus!"
-			}
-			return plain(i)
-		}, 0},
-		{"no word lands in an instrumental", func(i int) string {
-			if i == 20 {
-				return "something else"
-			}
-			return same(i)
-		}, 1, true, func(t *testing.T, got []duxlyrics.Line) {
-			for i, l := range got {
-				for _, w := range l.Words {
-					if i < 20 {
-						assert.LessOrEqual(t, float64(w.Start), lineAt(19)+1.001, "line %d", i)
-					} else {
-						assert.GreaterOrEqual(t, float64(w.Start), lineAt(20)-0.06, "line %d", i)
-					}
-				}
-			}
-		}, nil, 30},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			gap = tt.gap
-			text := tt.lines
-			if text == nil {
-				text = plain
-			}
-			w := &duxlyrics.Result{Found: true, Source: duxlyrics.KuGou, Lyrics: duxlyrics.Lyrics{Synced: words(tt.text, tt.last)}}
-			l := &duxlyrics.Result{Found: true, Source: duxlyrics.LRCLIB, Lyrics: duxlyrics.Lyrics{Synced: lines(text)}}
-			got, ok := anchored(w, l)
-			require.Equal(t, tt.ok, ok)
-			if ok {
-				tt.check(t, got.Synced)
-			}
-		})
-	}
-}
-
-// A line source on the recording takes a word source's words when, laid on
-// its lines, they land on the recording too.
-func TestDecideKeepsWordsLaidOnAnOnTimeLineSource(t *testing.T) {
-	result := func(src duxlyrics.Provider, late float64, words bool) *duxlyrics.Result {
-		lines := make([]duxlyrics.Line, 40)
-		for i := range lines {
-			at := duxlyrics.Seconds(10 + 4*float64(i) + late)
-			lines[i] = duxlyrics.Line{Start: at, Text: fmt.Sprintf("line %d", i)}
-			if words {
-				lines[i].Words = []duxlyrics.Word{{Start: at, Text: "line"}, {Start: at + 1, Text: fmt.Sprint(i)}}
-			}
-		}
-		return &duxlyrics.Result{Found: true, Source: src, Lyrics: duxlyrics.Lyrics{Synced: lines}}
-	}
-	tests := []struct {
-		name     string
-		hasWords bool
-		line     float64 // the line source's measured shift
-		own      float64 // the word source's
-		laid     float64 // the laid copy's measured shift
-		sure     bool    // and whether that fit is sure
-		loose    bool    // the word source was found only without the length
-		words    bool
-		source   duxlyrics.Provider
-		start    float64
-	}{
-		{"laid on time: words on the line timing", true, 0.1, -1.8, -0.2, false, false, true, duxlyrics.LRCLIB, 10},
-		{"a sure laid fit is applied", true, 0.1, -1.8, 0.25, true, false, true, duxlyrics.LRCLIB, 10.25},
-		{"laid but off: the line source as before", true, 0.1, -1.8, -1, false, false, false, duxlyrics.LRCLIB, 10},
-		{"no word source: the line source as before", false, 0.1, -1.8, 0, false, false, false, duxlyrics.LRCLIB, 10},
-		{"no line source on time: as before", true, -3, -1.8, 0, false, false, true, duxlyrics.KuGou, 16},
-		{"loose words are laid on an on-time line source", true, 0.1, -1.8, -0.2, false, true, true, duxlyrics.LRCLIB, 10},
-		{"loose words off the recording are never shown alone", true, -3, -1.8, 0, false, true, false, duxlyrics.LRCLIB, 10},
-		{"loose words on the recording are shown", true, -3, 0.2, 0, false, true, true, duxlyrics.KuGou, 16},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			line := result(duxlyrics.LRCLIB, 0, false)
-			rec := fakeRecording{fits: map[duxlyrics.Provider]fitResult{duxlyrics.LRCLIB: {Shift: tt.line}}}
-			results := []*duxlyrics.Result{line}
-			var loose []*duxlyrics.Result
-			if tt.hasWords {
-				word := result(duxlyrics.KuGou, 6, true)
-				rec.fits[duxlyrics.KuGou] = fitResult{Shift: tt.own}
-				rec.laid = &fitResult{Shift: tt.laid, Confident: tt.sure}
-				if tt.loose {
-					loose = append(loose, word)
-				} else {
-					results = append(results, word)
-				}
-			}
-			got, _ := decide(allProviders(), results, loose, rec)
-			assert.Equal(t, tt.source, got.Source)
-			assert.Equal(t, tt.words, tier(answer{res: got}) == 2)
-			assert.InDelta(t, tt.start, float64(got.Synced[0].Start), 0.001)
-		})
-	}
-}
-
-// The source menu tells per source what the last pick measured and did.
-func TestStatusSaysWhatThePickDidWithEachSource(t *testing.T) {
-	result := func(src duxlyrics.Provider, late float64, timing string) *duxlyrics.Result {
-		if timing == "plain" {
-			return &duxlyrics.Result{Found: true, Source: src, Lyrics: duxlyrics.Lyrics{Plain: "line"}}
-		}
-		lines := make([]duxlyrics.Line, 40)
-		for i := range lines {
-			at := duxlyrics.Seconds(10 + 4*float64(i) + late)
-			lines[i] = duxlyrics.Line{Start: at, Text: fmt.Sprintf("line %d", i)}
-			if timing == "word" {
-				lines[i].Words = []duxlyrics.Word{{Start: at, Text: "line"}, {Start: at + 1, Text: fmt.Sprint(i)}}
-			}
-		}
-		return &duxlyrics.Result{Found: true, Source: src, Lyrics: duxlyrics.Lyrics{Synced: lines}}
-	}
-	kugou, lrclib, better := duxlyrics.KuGou, duxlyrics.LRCLIB, duxlyrics.BetterLyrics
-	type fits = map[duxlyrics.Provider]fitResult
-	words := func() []*duxlyrics.Result {
-		return []*duxlyrics.Result{result(kugou, 0, "word"), result(lrclib, 0, "line")}
-	}
-	tests := []struct {
-		name    string
-		results []*duxlyrics.Result
-		fits    fits // nil: no recording
-		laid    *fitResult
-		src     duxlyrics.Provider
-		chosen  duxlyrics.Provider
-		want    Status
-	}{
-		{"shown on time", words(), fits{kugou: {0.2, false}, lrclib: {-6.6, false}}, nil, kugou, "", Status{Kind: "shown-on-time", Seconds: 0.2}},
-		{"shown, moved by a sure fit", words(), fits{lrclib: {0.3, true}, kugou: {-1.8, false}}, nil, lrclib, "", Status{Kind: "moved", Seconds: 0.3}},
-		{"shown words on another source's line timing", []*duxlyrics.Result{result(kugou, 6, "word"), result(lrclib, 0, "line")},
-			fits{lrclib: {0.1, false}, kugou: {-1.8, false}}, &fitResult{Shift: -0.2}, kugou, "", Status{Kind: "aligned", Source: "lrclib"}},
-		{"the line source that lent its timing", []*duxlyrics.Result{result(kugou, 6, "word"), result(lrclib, 0, "line")},
-			fits{lrclib: {0.1, false}, kugou: {-1.8, false}}, &fitResult{Shift: -0.2}, lrclib, "", Status{Kind: "on-time", Seconds: 0.1}},
-		{"shown off the recording, unchanged", words(), fits{kugou: {-1.8, false}}, nil, kugou, "", Status{Kind: "shown"}},
-		{"on time, not chosen", []*duxlyrics.Result{result(kugou, 0, "word"), result(better, 0, "line")}, fits{kugou: {0.1, false}, better: {-0.1, false}}, nil, better, "", Status{Kind: "on-time", Seconds: -0.1}},
-		{"late, not used", words(), fits{kugou: {0.1, false}, lrclib: {-6.6, false}}, nil, lrclib, "", Status{Kind: "late", Seconds: 6.6}},
-		{"early, not used", words(), fits{kugou: {0.1, false}, lrclib: {1.2, true}}, nil, lrclib, "", Status{Kind: "early", Seconds: 1.2}},
-		{"no recording", words(), nil, nil, lrclib, "", Status{Kind: "not-measured"}},
-		{"too few lines", []*duxlyrics.Result{result(kugou, 0, "word"), result(lrclib, 0, "plain")}, fits{kugou: {0.1, false}}, nil, lrclib, "", Status{Kind: "not-measured"}},
-		{"a lyrics file", []*duxlyrics.Result{result(duxlyrics.Sidecar, 0, "line"), result(lrclib, 0, "line")}, fits{lrclib: {0, false}}, nil, duxlyrics.Sidecar, "", Status{Kind: "file"}},
-		{"chosen by hand", words(), fits{kugou: {0.1, false}, lrclib: {-6.6, false}}, nil, lrclib, lrclib, Status{Kind: "shown"}},
-		{"another source chosen by hand", words(), fits{kugou: {0.1, false}, lrclib: {-6.6, false}}, nil, kugou, lrclib, Status{Kind: "on-time", Seconds: 0.1}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var rec recording
-			if tt.fits != nil {
-				rec = fakeRecording{fits: tt.fits, laid: tt.laid}
-			}
-			_, notes := decide(allProviders(), tt.results, nil, rec)
-			assert.Equal(t, tt.want, statusOf(notes, tt.src, tt.chosen))
-		})
-	}
-}
-
 // A better pick replaces what is shown, also when only its timing tier differs.
 func TestRetimedSeesABetterPick(t *testing.T) {
 	result := func(src duxlyrics.Provider, start duxlyrics.Seconds, words bool) *duxlyrics.Result {
@@ -1295,6 +869,11 @@ func TestRetimedSeesABetterPick(t *testing.T) {
 		}
 		return &duxlyrics.Result{Found: true, Source: src, Lyrics: duxlyrics.Lyrics{Synced: []duxlyrics.Line{line}}}
 	}
+	ending := func(last duxlyrics.Seconds) *duxlyrics.Result {
+		r := result(duxlyrics.LRCLIB, 1, false)
+		r.Synced = append(r.Synced, duxlyrics.Line{Start: last, Text: "last"})
+		return r
+	}
 	tests := []struct {
 		name string
 		a, b *duxlyrics.Result
@@ -1303,6 +882,7 @@ func TestRetimedSeesABetterPick(t *testing.T) {
 		{"the same", result(duxlyrics.LRCLIB, 1, false), result(duxlyrics.LRCLIB, 1, false), false},
 		{"another source", result(duxlyrics.LRCLIB, 1, false), result(duxlyrics.KuGou, 1, false), true},
 		{"moved", result(duxlyrics.LRCLIB, 1, false), result(duxlyrics.LRCLIB, 2, false), true},
+		{"stretched", ending(9), ending(9.5), true},
 		{"word timing on the same lines", result(duxlyrics.LRCLIB, 1, false), result(duxlyrics.LRCLIB, 1, true), true},
 	}
 	for _, tt := range tests {

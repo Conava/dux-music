@@ -3,195 +3,147 @@ package lyrics
 import (
 	"math"
 	"slices"
+	"time"
 
 	duxlyrics "github.com/duxlabs-dev/dux-go/lyrics"
 )
 
 // The lyrics shown for a track, from what the sources answered:
 //
-//  1. A synced answer whose timing lands on the recording, measured within
-//     onTimeSlack, wins: word timing first, then the provider order. An unsure
-//     measure counts here, as a source off by seconds rarely lands near 0 by
-//     chance. An answer found only without the track's length competes here
-//     and nowhere else, unless nothing found with the length is synced.
-//  2. Otherwise the best-timed answer, earliest in the order, is moved by the
-//     first sure measure that speaks for it: its words, its lines, or the lines
-//     of another answer it shares lines with. Without one it moves onto the
-//     timing the other answers agree on.
-//  3. A line-timed winner of step 1 takes the words of a word-timed answer laid
-//     on its lines, when those land on the recording too.
+//  1. The answers are fitted to the recording together. Of those with a sure
+//     fit the best timed is shown, word timing first, then the provider order,
+//     moved onto the recording.
+//  2. Without a sure fit the answer to trust shows as its source times it.
 //
-// Only sure measures move anything. A lyrics file beside the track is never
-// measured or moved, and without a recording only the agreement of step 2
-// moves the pick.
+// Loose answers may be another cut's lyrics: found only without the track's
+// length, or of another length. A sure fit shows them like any other, but
+// only if it holds in both halves of the song: an edit can fit up to its cut.
+// Without one they show as plain text, and only when nothing else is synced.
+// A lyrics file beside the track is never measured or moved.
 
-// onTimeSlack in seconds: an answer measured this close to 0 sits on the
-// recording. Measures of answers that match a song spread about this far.
-const onTimeSlack = 0.35
-
-// fitResult is a measured shift in seconds and whether the measure is sure.
-type fitResult struct {
-	Shift     float64 `json:"shift"`
-	Confident bool    `json:"confident"`
-}
-
-// recording measures answers against the track's audio. Each reports false
-// when the answer can't be measured, always for a lyrics file beside the track.
+// recording measures answers against the track's audio.
 type recording interface {
-	// measure fits r's word starts, or its line starts.
-	measure(r *duxlyrics.Result, words bool) (fitResult, bool)
-	// measureLaid fits the words of laid, which came from words and were laid
-	// on another answer's lines.
-	measureLaid(words, laid *duxlyrics.Result) (fitResult, bool)
+	// fit fits the answers together, one result each; nil when the audio
+	// can't be read.
+	fit(answers []*duxlyrics.Result) []fitResult
 }
 
-// decide picks what to show from the answers found with the track's length
-// and the loose ones found only without it, and notes what it found and did
-// for each answer. rec is nil when the recording can't be measured.
-func decide(order []duxlyrics.Provider, results, loose []*duxlyrics.Result, rec recording) (*duxlyrics.Result, []note) {
-	if !slices.ContainsFunc(results, func(r *duxlyrics.Result) bool { return tier(answer{res: r}) >= 1 }) {
-		results, loose = append(results, loose...), nil
-	}
+// outcome is what deciding shows: res, made from the answer from by moving it
+// by moved. fit is what was measured for from, with the answers that were
+// measured together with it.
+type outcome struct {
+	res, from *duxlyrics.Result
+	moved     timing
+	fit       fitResult
+	with      []*duxlyrics.Result
+}
+
+// decide picks what to show from the answers found for the track and the loose
+// ones. length is the track's, 0 when unknown, and rec is nil when the
+// recording can't be measured.
+func decide(order []duxlyrics.Provider, results, loose []*duxlyrics.Result, length time.Duration, rec recording) outcome {
 	all := append(slices.Clip(results), loose...)
 	fits := map[*duxlyrics.Result]fitResult{}
-	var o outcome
-	if rec == nil || choose(order, results).Source == duxlyrics.Sidecar {
-		o = align(order, results)
-	} else {
-		o = measured(order, results, all, measures{rec, fits})
-	}
-	notes := make([]note, len(all))
-	for i, r := range all {
-		notes[i].source = r.Source
-		notes[i].fit, notes[i].measured = fits[r]
-		if r == o.from {
-			notes[i].shown, notes[i].moved = true, o.moved
-			if o.lines != nil {
-				notes[i].lines = o.lines.Source
+	show := func(res, from *duxlyrics.Result, by timing) outcome {
+		o := outcome{res: res, from: from, moved: by, fit: fits[from]}
+		for _, r := range all {
+			if r != from && o.fit.Measured && fits[r].Measured && fits[r].Group == o.fit.Group {
+				o.with = append(o.with, r)
 			}
 		}
+		return o
 	}
-	return o.res, notes
-}
 
-func measured(order []duxlyrics.Provider, results, all []*duxlyrics.Result, rec recording) outcome {
-	on, ok := onTime(order, all, rec)
-	if !ok {
-		return fallback(order, results, rec)
-	}
-	if laid, ok := lend(order, on.res, all, rec); ok {
-		return laid
-	}
-	return on
-}
-
-// note is what deciding found for one answer and did with it.
-type note struct {
-	source   duxlyrics.Provider
-	fit      fitResult
-	measured bool
-	shown    bool
-	moved    float64            // seconds the shown answer was moved
-	lines    duxlyrics.Provider // whose line timing the shown words were laid on
-}
-
-// outcome is what is shown: res, made from the answer from, moved by moved
-// seconds, with from's words laid on the line timing of lines when set.
-type outcome struct {
-	res, from, lines *duxlyrics.Result
-	moved            float64
-}
-
-func kept(r *duxlyrics.Result) outcome { return outcome{res: r, from: r} }
-
-func moved(r *duxlyrics.Result, by float64) outcome {
-	return outcome{res: shifted(r, by), from: r, moved: by}
-}
-
-// measures keeps the first measure of each answer.
-type measures struct {
-	recording
-	fits map[*duxlyrics.Result]fitResult
-}
-
-func (m measures) measure(r *duxlyrics.Result, words bool) (fitResult, bool) {
-	f, ok := m.recording.measure(r, words)
-	if _, seen := m.fits[r]; ok && !seen {
-		m.fits[r] = f
-	}
-	return f, ok
-}
-
-// onTime is the answer that lands on the recording, with its sure shift applied.
-func onTime(order []duxlyrics.Provider, all []*duxlyrics.Result, rec recording) (outcome, bool) {
-	var on []*duxlyrics.Result
-	fits := map[*duxlyrics.Result]fitResult{}
-	for _, r := range all {
-		if f, ok := rec.measure(r, tier(answer{res: r}) == 2); ok && math.Abs(f.Shift) <= onTimeSlack {
-			on = append(on, r)
-			fits[r] = f
+	if rec != nil && choose(order, all).Source != duxlyrics.Sidecar {
+		var sure []*duxlyrics.Result
+		for i, f := range rec.fit(all) {
+			fits[all[i]] = f
+			if f.sure() && (i < len(results) || f.whole()) {
+				sure = append(sure, all[i])
+			}
+		}
+		if len(sure) > 0 {
+			r := choose(order, sure)
+			by := fits[r].move()
+			return show(within(moved(r, by), length.Seconds()), r, by)
 		}
 	}
-	if len(on) == 0 {
-		return outcome{}, false
+
+	synced := slices.ContainsFunc(results, func(r *duxlyrics.Result) bool { return tier(answer{res: r}) >= 1 })
+	if len(loose) > 0 && !synced {
+		shown := slices.Clip(results)
+		from := map[*duxlyrics.Result]*duxlyrics.Result{}
+		for _, r := range loose {
+			as := looseShown(r, length, rec != nil)
+			from[as] = r
+			shown = append(shown, as)
+		}
+		r := choose(order, shown)
+		if orig, ok := from[r]; ok {
+			return show(r, orig, timing{})
+		}
 	}
-	r := choose(order, on)
-	return applied(r, fits[r]), true
+	r := trusted(order, results, length)
+	return show(r, r, timing{})
 }
 
-// fallback is the best-timed answer, moved by the first sure measure that
-// speaks for it, else onto what the others agree on.
-func fallback(order []duxlyrics.Provider, results []*duxlyrics.Result, rec recording) outcome {
-	top := choose(order, results)
-	if f, ok := rec.measure(top, true); ok && f.Confident {
-		return moved(top, f.Shift)
+const (
+	// sameLength in seconds: lyrics that report a length this close to the
+	// track's were nearly always timed for this very recording, others every
+	// second time.
+	sameLength = 1.2
+	// otherTiming in seconds between two answers means one of them is wrong.
+	otherTiming = 1.5
+)
+
+// trusted is the answer to show as its source times it, when the audio doesn't
+// decide: the best timed, unless one that reports the track's length says
+// otherwise.
+func trusted(order []duxlyrics.Provider, results []*duxlyrics.Result, length time.Duration) *duxlyrics.Result {
+	seconds := length.Seconds()
+	fits := func(r *duxlyrics.Result) bool {
+		return len(r.Synced) > 0 && r.DurationMS > 0 && math.Abs(float64(r.DurationMS)/1000-seconds) <= sameLength
 	}
-	// A line-timed answer can be measured where a word-timed top can't, and
-	// offset carries its shift over.
-	others := slices.DeleteFunc(slices.Clone(results), func(r *duxlyrics.Result) bool { return r == top })
-	for _, r := range append([]*duxlyrics.Result{top}, others...) {
-		f, ok := rec.measure(r, false)
-		if !ok || !f.Confident {
-			continue
-		}
-		d, ok := 0.0, true
-		if r != top {
-			d, ok = offset(top.Synced, r.Synced)
-		}
-		if ok {
-			return moved(top, d+f.Shift)
-		}
+	best := choose(order, results)
+	if best.Source == duxlyrics.Sidecar || length <= 0 || fits(best) {
+		return best
 	}
-	return align(order, results)
+	others := slices.DeleteFunc(slices.Clone(results), func(r *duxlyrics.Result) bool { return !fits(r) })
+	if len(others) == 0 {
+		return best
+	}
+	other := choose(order, others)
+	between, _, ok := relation(sungWords(best), sungWords(other))
+	if ok && math.Abs(between.offAt(seconds/2)) <= otherTiming {
+		return best
+	}
+	return other
 }
 
-// lend lays the words of a word-timed answer, in provider order, on a
-// line-timed pick and keeps the first copy that lands on the recording.
-// Line starts often sit a little before the singing, so a sure shift of the
-// copy is applied.
-func lend(order []duxlyrics.Provider, lines *duxlyrics.Result, all []*duxlyrics.Result, rec recording) (outcome, bool) {
-	if tier(answer{res: lines}) != 1 {
-		return outcome{}, false
+// looseShown is a loose answer without a fit behind it. Where the audio can be
+// measured only its text shows, as the fit may still time it. Elsewhere
+// nothing ever could, so it shows as found unless its length says it is wrong.
+func looseShown(r *duxlyrics.Result, length time.Duration, measurable bool) *duxlyrics.Result {
+	if measurable {
+		return unsynced(r)
 	}
-	words := slices.DeleteFunc(slices.Clone(all), func(r *duxlyrics.Result) bool { return tier(answer{res: r}) != 2 })
-	slices.SortStableFunc(words, func(a, b *duxlyrics.Result) int { return rank(order, a.Source) - rank(order, b.Source) })
-	for _, w := range words {
-		laid, ok := anchored(w, lines)
-		if !ok {
-			continue
-		}
-		if f, ok := rec.measureLaid(w, laid); ok && math.Abs(f.Shift) <= onTimeSlack {
-			o := applied(laid, f)
-			o.from, o.lines = w, lines
-			return o, true
-		}
-	}
-	return outcome{}, false
+	return vetted(r, length)
 }
 
-func applied(r *duxlyrics.Result, f fitResult) outcome {
-	if !f.Confident {
-		return kept(r)
+func middleOf(r *duxlyrics.Result) float64 {
+	if len(r.Synced) == 0 {
+		return 0
 	}
-	return moved(r, f.Shift)
+	return float64(r.Synced[0].Start+r.Synced[len(r.Synced)-1].Start) / 2
+}
+
+// within drops the lines a recording of the given length ends before: one that
+// fades early still fits the lyrics of the whole song.
+func within(r *duxlyrics.Result, length float64) *duxlyrics.Result {
+	if length <= 0 {
+		return r
+	}
+	out := *r
+	out.Synced = slices.DeleteFunc(slices.Clone(r.Synced), func(l duxlyrics.Line) bool { return float64(l.Start) > length })
+	return &out
 }

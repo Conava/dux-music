@@ -21,11 +21,23 @@ Item {
     property bool following: true
     property bool playing: false
     property bool animationsEnabled: true
+    // the line takes its new state at once
+    property bool placing: false
     property real leadFontSize: Theme.fontSizeXLarge
     property var leadMetrics: null
     property var backgroundMetrics: null
     property real breakSize: Theme.iconSizeLarge
     property color dimColor: Theme.onSurfaceVariant
+    // the width the text wraps at; the parts still align to the row's own edges
+    property real wrapWidth: width
+    // whether the singers' sides are swapped; null follows each part's own script
+    property var mirrored: null
+    // what a line sung together fills with
+    property color togetherColor: accents[0]
+    // one colour for all text still to be sung, null for the lyrics view's own
+    property var unsungColor: null
+    // a click seeks to the line
+    property bool interactive: true
     // a line that playback moves on from keeps its highlight a moment before it dims
     property bool lingering: false
     // a line left by a seek turns inactive at once and stays unsung until the dimming hides its real fill
@@ -36,6 +48,7 @@ Item {
     readonly property bool isPlain: item.kind === "plain"
     readonly property int moveDuration: Math.round((item.move ?? PlayerMetrics.lyricsMoveMin) * 1000)
     readonly property bool lit: promoted || lingering
+    readonly property bool animates: animationsEnabled && !placing
     readonly property real shownClock: holding ? -1 : clock
     readonly property real breakProgress: isBreak ? Math.max(0, Math.min(1, (clock - item.t) / (item.e - item.t))) : 0
     // lines that wait or are done rest in one translucent colour; while browsing every line stays fully visible
@@ -54,12 +67,17 @@ Item {
 
     signal activated
 
+    // the handlers below all run as the row is created, and every new layout builds the texts again
+    property bool complete: false
+
     function relayout() {
-        if (item.kind !== "line" || width <= 0 || !leadMetrics || !backgroundMetrics) {
+        if (!complete)
+            return;
+        if (item.kind !== "line" || wrapWidth <= 0 || !leadMetrics || !backgroundMetrics) {
             layouts = [];
             return;
         }
-        layouts = LyricsModel.partLayouts(item.parts, width, leadMetrics, backgroundMetrics, Theme.spacingXS);
+        layouts = LyricsModel.partLayouts(item.parts, wrapWidth, leadMetrics, backgroundMetrics, Theme.spacingXS);
     }
 
     function alignedX(alignment, childWidth) {
@@ -70,18 +88,21 @@ Item {
         return alignment === Text.AlignLeft ? Item.Left : alignment === Text.AlignRight ? Item.Right : Item.Center;
     }
 
-    onWidthChanged: relayout()
+    onWrapWidthChanged: relayout()
     onItemChanged: relayout()
     onLeadFontChanged: relayout()
     onBackgroundFontChanged: relayout()
     onLeadLineHeightChanged: relayout()
     onBackgroundLineHeightChanged: relayout()
-    Component.onCompleted: relayout()
+    Component.onCompleted: {
+        complete = true;
+        relayout();
+    }
     onPromotedChanged: {
         lingerTimer.stop();
         fadeTimer.stop();
         lingering = !promoted && !controller.jumping;
-        holding = !promoted && controller.jumping;
+        holding = !promoted && controller.jumping && unsungColor === null;
         if (holding) {
             ringProgress = 0;
             fadeTimer.start();
@@ -151,7 +172,7 @@ Item {
         transformOrigin: root.originFor(root.leadAlignment)
 
         Behavior on scale {
-            enabled: root.animationsEnabled
+            enabled: root.animates
             NumberAnimation {
                 duration: root.moveDuration
                 easing.type: Easing.BezierSpline
@@ -168,14 +189,14 @@ Item {
             waveSpeed: root.promoted && root.playing && root.animationsEnabled ? wavelength : 0
 
             Behavior on color {
-                enabled: root.animationsEnabled
+                enabled: root.animates
                 ColorAnimation {
                     duration: root.moveDuration
                 }
             }
 
             Behavior on trackColor {
-                enabled: root.animationsEnabled
+                enabled: root.animates
                 ColorAnimation {
                     duration: root.moveDuration
                 }
@@ -203,7 +224,7 @@ Item {
 
     StateLayer {
         anchors.fill: parent
-        enabled: root.controller.canSeekLines
+        enabled: root.interactive && root.controller.canSeekLines
         stateColor: Theme.onSurfaceVariant
         cornerRadius: Theme.cornerRadius
         onClicked: root.activated()
@@ -217,14 +238,17 @@ Item {
         readonly property var part: layout.part
         readonly property bool timed: UiConfig.lyricsWordSync && part.w.length > 0
         readonly property bool rtl: LyricsModel.isRtl(part.x)
-        readonly property int alignment: part.side === 0 ? root.leadAlignment : (part.side < 0) !== rtl ? Text.AlignLeft : Text.AlignRight
+        readonly property int alignment: part.side === 0 ? root.leadAlignment : (part.side < 0) !== (root.mirrored ?? rtl) ? Text.AlignLeft : Text.AlignRight
         readonly property bool sung: root.shownClock >= part.t
+        // the quick fade of a line-timed part to its sung colour is centred on the cue
+        readonly property real switchTime: root.animationsEnabled ? Theme.expressiveDurations.expressiveFastEffects / 1000 : 0
+        readonly property bool sungSoon: LyricsModel.fadeBegun(part.t, switchTime, root.shownClock)
         // a background part can still be sung after its line left the centre
         readonly property bool lit: root.lit || (sung && root.shownClock < part.e)
-        readonly property color accent: part.chorus ? root.accents[0] : root.accents[(part.voiceIndex ?? 0) % root.accents.length]
+        readonly property color accent: part.chorus ? root.togetherColor : root.accents[(part.voiceIndex ?? 0) % root.accents.length]
         // while browsing every line rests in the same colour, so the playing one reads by its fill alone
-        readonly property color restColor: lit && root.following ? Theme.withAlpha(accent, PlayerMetrics.lyricsRestAlpha) : root.restingColor
-        readonly property color fillColor: lit ? accent : root.restingColor
+        readonly property color restColor: root.unsungColor ?? (lit && root.following ? Theme.withAlpha(accent, PlayerMetrics.lyricsRestAlpha) : root.restingColor)
+        readonly property color fillColor: lit || root.unsungColor !== null ? accent : root.restingColor
 
         height: layout.rows.length * layout.rowHeight
         // a background part still being sung keeps its size while the rest of its line shrinks
@@ -232,7 +256,7 @@ Item {
         transformOrigin: root.originFor(alignment)
 
         Behavior on scale {
-            enabled: root.animationsEnabled
+            enabled: root.animates
             NumberAnimation {
                 duration: root.moveDuration
                 easing.type: Easing.BezierSpline
@@ -251,14 +275,43 @@ Item {
                 // smoothstep is undefined for an edge with no width, so reduced motion keeps one pixel of it
                 readonly property real lead: root.animationsEnabled ? lyricsPart.layout.rowHeight * PlayerMetrics.lyricsSweepLead : 1
                 readonly property real feather: width > 0 ? lead / width : 0
+                // held at both ends of the row's own cues, so the fill is worked out only for the row it runs through
+                readonly property var ends: LyricsModel.sweepRange(modelData.segments, PlayerMetrics.lyricsSweepWindow)
+                readonly property real clock: Math.max(ends.from, Math.min(ends.to, root.shownClock))
                 // line-timed parts have no cues, so the whole line changes colour when it starts
                 readonly property real edge: {
                     if (!lyricsPart.timed || width <= 0)
                         return -feather;
-                    const reached = root.animationsEnabled ? LyricsModel.smoothEdge(modelData.segments, root.shownClock, lead, PlayerMetrics.lyricsSweepWindow) : LyricsModel.fillEdge(modelData.segments, root.shownClock, false, lead);
+                    const reached = root.animationsEnabled ? LyricsModel.smoothEdge(modelData.segments, clock, lead, PlayerMetrics.lyricsSweepWindow) : LyricsModel.fillEdge(modelData.segments, clock, false, lead);
                     return Math.min(1, reached / width);
                 }
-                readonly property color unfilledColor: !lyricsPart.timed && lyricsPart.sung ? lyricsPart.fillColor : lyricsPart.restColor
+                property color restShade: lyricsPart.restColor
+                property color sungShade: lyricsPart.fillColor
+                property real sungAmount: !lyricsPart.timed && lyricsPart.sungSoon ? 1 : 0
+                readonly property color unfilledColor: sungAmount > 0 ? Theme.blend(restShade, sungShade, sungAmount) : restShade
+
+                // a line is torn down before the rows in it, whose colors can still change then
+                Behavior on restShade {
+                    enabled: root?.animates ?? false
+                    ColorAnimation {
+                        duration: root.moveDuration
+                    }
+                }
+
+                // while nothing of it shows it is set at once, so the fade on the cue goes to the full color
+                Behavior on sungShade {
+                    enabled: (root?.animates ?? false) && row.sungAmount > 0
+                    ColorAnimation {
+                        duration: root.moveDuration
+                    }
+                }
+
+                Behavior on sungAmount {
+                    enabled: root?.animates ?? false
+                    NumberAnimation {
+                        duration: Theme.expressiveDurations.expressiveFastEffects
+                    }
+                }
 
                 x: root.alignedX(lyricsPart.alignment, width)
                 y: index * lyricsPart.layout.rowHeight
@@ -296,15 +349,8 @@ Item {
                     anchors.fill: parent
                     fragmentShader: Qt.resolvedUrl("../Shaders/qsb/lyrics_fill.frag.qsb")
 
-                    Behavior on restColor {
-                        enabled: root.animationsEnabled
-                        ColorAnimation {
-                            duration: root.moveDuration
-                        }
-                    }
-
                     Behavior on fillColor {
-                        enabled: root.animationsEnabled
+                        enabled: root?.animates ?? false
                         ColorAnimation {
                             duration: root.moveDuration
                         }

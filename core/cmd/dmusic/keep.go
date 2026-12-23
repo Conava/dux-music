@@ -26,7 +26,7 @@ func keepCommand(use, short string, keep bool, done string) *cobra.Command {
 
 func init() {
 	rootCmd.AddCommand(
-		keepCommand("keep", "Keep server tracks on this device for offline play", true, "Keeping"),
-		keepCommand("unkeep", "Let go of tracks kept by hand", false, "Released"),
+		keepCommand("keep", "Add server tracks to the cache for offline play", true, "Caching"),
+		keepCommand("unkeep", "Release tracks added to the cache by hand", false, "Released"),
 	)
 }

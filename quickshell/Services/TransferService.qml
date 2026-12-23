@@ -19,19 +19,13 @@ Singleton {
     property var model: Transfer.emptyModel()
     readonly property var keepMaps: model.keep
     readonly property var saveMaps: model.save
-    // rows keep room for two marks from the moment anything is kept, saved or running (or a mark was seen), so the row
-    // ends don't shift as the first mark shows up while scrolling
-    readonly property int markSlots: Transfer.reserveMarks({
-        "rules": SettingsService.cacheRules().length,
-        "copies": SettingsService.cache.count ?? 0,
-        "saveRules": SaveService.rules.length,
-        "running": SaveService.running !== null,
-        "seen": _seenMarks
-    }) ? 2 : 0
+    // a list in columns keeps room for a mark from the moment anything is kept (or a mark was seen), so its columns don't
+    // shift as the first one shows up while scrolling
+    readonly property bool marksExpected: _seenMarks || (SettingsService.cache.count ?? 0) > 0 || SettingsService.cacheRules().length > 0
     property bool _seenMarks: false
 
     onModelChanged: {
-        if (!_seenMarks && Transfer.markSlots(model) > 0)
+        if (!_seenMarks && Transfer.anyMark(model))
             _seenMarks = true;
     }
 
@@ -88,12 +82,13 @@ Singleton {
     function _ask() {
         const want = Transfer.wanted(_watches);
         model = Transfer.pruneModel(model, want);
-        ask(want.items, want.tracks, null);
+        ask(want.items, want.tracks, null, want.saveTracks);
     }
 
     // Asks for items (refs) and tracks ("library:id"); what isn't watched is dropped on arrival. then() runs once the
-    // answers are in or have failed, for a menu that wants to open with them.
-    function ask(items, tracks, then) {
+    // answers are in or have failed, for a menu that wants to open with them. saveTracks: the ones to ask about saved
+    // files too, all of them when omitted.
+    function ask(items, tracks, then, saveTracks) {
         if (!DaemonBridge.connected) {
             then?.();
             return;
@@ -106,16 +101,11 @@ Singleton {
         // the save location may have been changed from the command line
         if (then && SaveService.available)
             SaveService.refresh();
-        for (const a of Transfer.asks(items, tracks)) {
+        for (const a of Transfer.asks(items, tracks))
             requests.push(["keep", "cache.state", a]);
-            if (SaveService.available)
-                requests.push(["save", "save.state",
-                    {
-                        "items": a.items.filter(i => i.library !== ""),
-                        "tracks": a.tracks
-                    }
-                ]);
-        }
+        if (SaveService.available)
+            for (const a of Transfer.asks(items.filter(i => i.library !== ""), saveTracks ?? tracks))
+                requests.push(["save", "save.state", a]);
         let waiting = requests.length;
         if (waiting === 0) {
             then?.();
@@ -139,7 +129,7 @@ Singleton {
     }
 
     function _onEvent(which, e) {
-        const out = Transfer.applyEvent(model, which, e, Transfer.wanted(_watches), _watches.some(w => (w.tracks ?? []).length > 0));
+        const out = Transfer.applyEvent(model, which, e, Transfer.wanted(_watches), _watches.some(w => (w.tracks ?? []).length > 0 && (which === "keep" || w.saves)));
         model = out.model;
         for (const t of out.toasts)
             root._toast(t);
@@ -149,9 +139,9 @@ Singleton {
 
     function _toast(t) {
         if (t.type === "waiting")
-            DaemonBridge.notice(Phrases.join(I18n.tr("Keeping paused", "state of keeping tracks on this device"), Phrases.waiting(t.code)));
+            DaemonBridge.notice(Phrases.join(I18n.tr("Caching paused", "state of caching tracks"), Phrases.waiting(t.code)));
         else
-            DaemonBridge.notice(t.count === 1 ? I18n.tr("Kept 1 track", "toast when one track was kept on this device") : I18n.tr("Kept %1 tracks", "toast when tracks were kept on this device").arg(t.count));
+            DaemonBridge.notice(t.count === 1 ? I18n.tr("Cached 1 track", "toast when one track was cached") : I18n.tr("Cached %1 tracks", "toast when tracks were cached").arg(t.count));
     }
 
     function _follow(on) {

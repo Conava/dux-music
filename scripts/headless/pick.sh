@@ -71,6 +71,8 @@ later() {
     if [ "$got" = True ]; then fact "ok   $1"; else fail "$1 ($2 is $got in $(window_state))"; fi
 }
 playing() { [ "$(status 'd["state"]')" = playing ] && [ "$(status 'd["loading"]')" = False ]; }
+# the daemon keeps playing the old track until the new start's tracks are known
+playing_album() { playing && [ "$(ask pickState | jsonq "d['key'] != '' and d['context'].endswith('$1')")" = True ]; }
 stopped() { [ "$(status 'd["state"]')" = stopped ]; }
 
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
@@ -129,6 +131,8 @@ rm -f "$W/ytm/slow"
 wait_until "the replay to play" 60 playing
 settle 1
 
+# off the tiles: one the pointer rests on is read ahead, and New Light 6 must be unknown in 7b
+pointer m 1280 1000
 go home
 settle 2
 # 2. a start while the stream lookup is held back
@@ -147,7 +151,7 @@ shown_track() { [ "$(ask pickState | jsonq "d['key'] not in ('$second', '') and 
 wait_until "the second start's track to show, loading" 10 shown_track
 third=$(ask pickState | jsonq 'd["key"]')
 rm -f "$W/ytm/slow"
-wait_until "the third album to play" 60 playing
+wait_until "the third album to play" 60 playing_album NewLight03
 settle 1
 later "the first start's late answer changes nothing" "d['plates'] == ['New Light 3'] and d['key'] == '$third' and not d['loading']"
 [ "$(status 'd["track"]["id"]')" = "${third#*:}" ] || fail "the daemon plays another track than the window shows"
@@ -157,7 +161,7 @@ echo NewLight04 >"$W/ytm/hold"
 press_play "New Light 4"
 command sleep 0.5
 press_play "New Light 5"
-wait_until "the newer start to play" 60 playing
+wait_until "the newer start to play" 60 playing_album NewLight05
 settle 1
 fifth=$(ask pickState | jsonq 'd["key"]')
 rm -f "$W/ytm/hold"

@@ -1418,7 +1418,7 @@ Singleton {
             return I18n.tr("Remove from queue", "queue row action");
         case "keepOffline":
         case "keepTrack":
-            return I18n.tr("Keep on this device", "toggle that caches an item's tracks for offline play");
+            return I18n.tr("Add to cache", "toggle that caches an item's tracks for offline play");
         case "hide":
             return I18n.tr("Hide", "track menu action that keeps an online song out of recommendations and searches");
         case "rename":

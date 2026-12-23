@@ -44,6 +44,8 @@ const (
 	TopicState = "cacheState"
 	// TopicStored carries each source.Track that was just kept on this device.
 	TopicStored = "cacheStored"
+	// TopicBuffered carries each source.Track whose prefetched copy is complete.
+	TopicBuffered = "cacheBuffered"
 
 	// configKey held a library's offline rules in its library config, before
 	// they moved to cache.json.
@@ -146,6 +148,9 @@ type Config struct {
 	// Prefetched is told that the copy of a track ahead is ready, or that a
 	// held track's file is gone.
 	Prefetched func(ref source.Ref)
+	// CopyLoaded has the player write the playing track, once it has loaded all
+	// of it, to a file named base plus an extension; nil if nothing plays here.
+	CopyLoaded func(ctx context.Context, ref source.Ref, base string) (string, error)
 	// WatchMetered says whether the connection is metered and calls
 	// onChange on every change after; nil is never metered.
 	WatchMetered func(ctx context.Context, onChange func(bool)) bool
@@ -255,7 +260,7 @@ func Open(ctx context.Context, cfg Config) (*Cache, error) {
 		wake: make(chan struct{}, 1), probing: make(chan struct{}, 1),
 		// Nothing plays until a status says so: a queue change before the first
 		// status fetches nothing.
-		pre: prefetch{buf: map[source.Ref]*buffered{}, wake: make(chan struct{}, 1), status: player.Status{State: player.StateStopped}}}
+		pre: prefetch{buf: map[source.Ref]*buffered{}, copying: map[source.Ref]bool{}, wake: make(chan struct{}, 1), status: player.Status{State: player.StateStopped}}}
 	c.ctx, c.stop = context.WithCancel(context.Background())
 	c.notify.Every, c.notify.Report = transfer.Every, c.report
 	c.includes.Run = func(ctx context.Context, lib string) { c.Sync(ctx, lib, all) }
@@ -1041,10 +1046,7 @@ func (c *Cache) enqueue(tracks []source.Track, sync bool) {
 	c.mu.Unlock()
 	c.touch(added...)
 	if len(added) > 0 {
-		select {
-		case c.wake <- struct{}{}:
-		default:
-		}
+		c.wakeDownloads()
 	}
 }
 
@@ -1154,7 +1156,7 @@ func (c *Cache) take(ctx context.Context, cancel context.CancelFunc) (job, bool)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for i, j := range c.queue {
-		if _, waits := c.board.Waits(j.track.Ref()); waits || metered(j) {
+		if _, waits := c.board.Waits(j.track.Ref()); waits || metered(j) || c.awaitsCopy(j.track.Ref()) {
 			continue
 		}
 		c.queue = slices.Delete(c.queue, i, i+1)
@@ -1228,10 +1230,7 @@ func (c *Cache) poke() {
 		c.cancel()
 	}
 	c.mu.Unlock()
-	select {
-	case c.wake <- struct{}{}:
-	default:
-	}
+	c.wakeDownloads()
 }
 
 // waitingLocked is why downloads wait, "" when none does.

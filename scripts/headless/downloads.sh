@@ -1,4 +1,4 @@
-# Offline rules end to end against the fake server: the Save to folder and Keep on this device cards, the save location (ask, a fixed folder, Open folder, Change picked and cancelled), copies by rule, Add rule for all servers and for a library, delete (after the Undo toast), delete and exclude, Keep again and a second library. A server album saved as files.
+# Offline rules end to end against the fake server: the Cache and Download to folder cards, the save location (ask, a fixed folder, Open folder, Change picked and cancelled), copies by rule, Add rule for all servers and for a library, delete (after the Undo toast), delete and exclude, Cache again and a second library. A server album saved as files.
 # Needs SERVER=1.
 # headless-new-install
 failed=0
@@ -80,14 +80,14 @@ ui settings downloads
 settle 2
 shot downloads-rules
 # one card per action; the rules of both sit in their own groups
-fact "Save to folder card" "$(ask shown "Save to folder")" 1
-fact "Keep on this device card" "$(ask shown "Keep on this device")" 1
-fact "Kept tracks row" "$(ask shown "Kept tracks")" 1
-fact "rule in Keep automatically" "$(ask shown "Album · Second Wind")" 1
+fact "Download to folder card" "$(ask shown "Download to folder")" 1
+fact "Cache card" "$(ask shown "Cache")" 1
+fact "Cached tracks row" "$(ask shown "Cached tracks")" 1
+fact "rule in Cache automatically" "$(ask shown "Album · Second Wind")" 1
 fact "the YouTube Music file format is hidden for a server" "$(ask shown "YouTube Music file format")" 0
-fact "the old words are gone" "$(( $(ask shown "Clear all downloads") + $(ask shown "Downloaded tracks") + $(ask shown "Download on metered connections") ))" 0
+fact "the old words are gone" "$(( $(ask shown "Clear all downloads") + $(ask shown "Downloaded tracks") + $(ask shown "Download on metered connections") + $(ask shown "Keep automatically") + $(ask shown "Save automatically") ))" 0
 
-# Save location: asking first, a fixed folder after
+# Download location: asking first, a fixed folder after
 mode() { rpc save.status '{}' | jsonq 'd["location"]["mode"]'; }
 fact "the location asks by default" "$(mode)" ask
 fact "Always the same folder found" "$(ask press "Always the same folder" 0)" 1
@@ -131,7 +131,7 @@ fact "the folder stays while asking" "$(folder_of)" "$W/chosen"
 rules() { rpc cache.status '{}' | jsonq 'len(d["rules"])'; }
 fact "rules before Add" "$(rules)" 2
 # the save card's group has an Add of its own, before this one
-fact "Add rule found in both groups" "$(ask press "Add" 1)" 2
+fact "Add rule found in both groups" "$(ask press "Add" 0)" 2
 settle 1
 shot downloads-add-sheet
 fact "Favorites picked in the sheet" "$(ask pickNth Favorites 0)" true
@@ -147,7 +147,7 @@ fact "rule dialog still open" "$(ask press Cancel 0)" 1
 settle 1
 
 # from the library's section the scope is implied; editing a rule offers it
-ask press "Add" 1 >/dev/null
+ask press "Add" 0 >/dev/null
 settle 1
 shot downloads-library-add-sheet
 fact "Recently played picked in the library section" "$(ask pickNth "Recently played" -1)" true
@@ -168,9 +168,9 @@ settle 1
 # Recently played would keep tracks once something plays; the counts below are about the other rules
 rpc cache.removeRule "{\"library\":\"$lib\",\"kind\":\"played\",\"id\":\"\"}" >/dev/null
 
-fact "Kept tracks opens its page" "$(ask press "Kept tracks" 0)" 1
+fact "Cached tracks opens its page" "$(ask press "Cached tracks" 0)" 1
 settle 2
-fact "library page open" "$(ask shown "Remove all kept tracks")" 1
+fact "library page open" "$(ask shown "Remove all cached tracks")" 1
 shot downloads-library
 
 # no rule holds it: deleted without a question, once the Undo toast is gone
@@ -204,9 +204,9 @@ shot downloads-rules-excluded
 fact "Excluded tracks row opens its page" "$(ask press "Excluded tracks" 0)" 1
 settle 2
 shot downloads-excluded
-fact "Keep again found" "$(ask press "Keep again" 0)" 1
+fact "Cache again found" "$(ask press "Cache again" 0)" 1
 until_one copies 8
-fact "copy back after Keep again" "$(count)" 8
+fact "copy back after Cache again" "$(count)" 8
 fact "no exclusion left" "$(excluded)" 0
 
 # a second server library: its rows are named by it
@@ -214,7 +214,7 @@ rpc libraries.add "{\"kind\":\"subsonic\",\"name\":\"Server Two\",\"url\":\"http
 ui settings downloads
 settle 4
 shot downloads-two-servers
-fact "each library has its Kept tracks row" "$(ask shown "Kept tracks · Server Two")" 1
+fact "each library has its Cached tracks row" "$(ask shown "Cached tracks · Server Two")" 1
 
 # a turned-off library with a rule keeps its row and says it is off
 two=$(rpc libraries.list '{}' | jsonq '[l["id"] for l in d if l["name"] == "Server Two"][0]')

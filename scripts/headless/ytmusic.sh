@@ -3,7 +3,7 @@
 # loopback proxy, a like shows in Favorites at once and reaches the service, a playlist edit reaches it, Start radio,
 # streams refused with the bot check (the reason on screen, few requests, playback back by itself), a recommendation
 # shelf and Explore, the live album kept and saved through the window (the icon button, the page menu, the picked,
-# cancelled and fixed folders, Stop saving, Open folder), an offline rule and a save rule give copies and tagged files, and an expired
+# cancelled and fixed folders, Stop downloading, Open folder), an offline rule and a save rule give copies and tagged files, and an expired
 # session asks to sign in again. Needs YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
 # headless-timeout: 900
 failed=0
@@ -266,7 +266,7 @@ rpc cache.addRule "{\"library\":\"$lib\",\"kind\":\"playlist\",\"id\":\"$own\"}"
 wait_until "the copies of the playlist" 120 copies 4
 fact "copies by the playlist rule" "$(rpc cache.list "{\"library\":\"$lib\"}" | jsonq 'len(d)')" 4
 
-# 8b. Keep on this device and Save to folder on the live album, through the window: a held listing stands for a
+# 8b. Add to cache and Download to folder on the live album, through the window: a held listing stands for a
 # service that doesn't answer
 source "$(dirname "$SCENARIO")/transfer.sh"
 slow_on() { echo "$album" >"$W/ytm/hold"; }
@@ -309,7 +309,7 @@ calls_before=$(player_calls)
 rpc save.tracks "{\"tracks\":[\"$lib:headless203\",\"$lib:headless303\",\"$lib:headless202\"],\"folder\":\"$W/once\"}" >/dev/null
 wait_until "the save to wait" 30 save_waits
 ui settings downloads
-wait_until "the reason in Downloads" 30 in_settings "Saving paused"
+wait_until "the reason in Downloads" 30 in_settings "Downloading paused"
 settle 1
 pointer m 1398 720
 pointer m 1400 720

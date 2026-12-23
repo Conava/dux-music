@@ -91,7 +91,7 @@ WindowDialog {
     }
 
     title: kindTitle()
-    supportingText: kind === "played" ? I18n.tr("Keeps the most recently played tracks up to this limit.", "offline rule limit dialog text") : kind === "mostPlayed" ? I18n.tr("Keeps the most played tracks up to this limit.", "offline rule limit dialog text") : ""
+    supportingText: kind === "played" ? I18n.tr("Caches the most recently played tracks up to this limit.", "offline rule limit dialog text") : kind === "mostPlayed" ? I18n.tr("Caches the most played tracks up to this limit.", "offline rule limit dialog text") : ""
     acceptEnabled: blocker === ""
     onAccepted: save()
     onRejected: opened = false

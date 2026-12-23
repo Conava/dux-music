@@ -24,6 +24,7 @@ StyledButton {
     property int buttonSize: Style.buttonHeightXS
     property int cursorShape: Qt.PointingHandCursor
     property var tooltipText: null
+    property bool tooltipMultiline: false
     property string tooltipSide: "bottom"
     property int shapeDuration: Style.expressiveDurations.expressiveEffects
     property var shapeCurve: Style.expressiveCurves.expressiveEffects
@@ -85,6 +86,7 @@ StyledButton {
         onEntered: root.entered()
         onExited: root.exited()
         tooltipText: root.tooltipText
+        tooltipMultiline: root.tooltipMultiline
         tooltipSide: root.tooltipSide
     }
 
