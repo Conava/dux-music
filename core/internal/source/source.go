@@ -316,7 +316,41 @@ type PlaylistEdit struct {
 	Add  []string
 	// RemoveIndexes are positions in the playlist before this edit.
 	RemoveIndexes []int
+	Expect        PlaylistRows
 }
+
+// PlaylistRows are rows an edit relies on, track ids by position in the
+// playlist before the edit. An empty id says the playlist ends before that
+// position. The editor reads the playlist and refuses the whole edit with
+// ErrPlaylistChanged when a row differs; without rows it trusts positions.
+type PlaylistRows map[int]string
+
+// Check compares the rows with the playlist's track ids, at least the first
+// Reach of them.
+func (r PlaylistRows) Check(ids []string) error {
+	for at, want := range r {
+		got := ""
+		if at < len(ids) {
+			got = ids[at]
+		}
+		if got != want {
+			return ErrPlaylistChanged
+		}
+	}
+	return nil
+}
+
+// Reach is how many rows of the playlist Check needs.
+func (r PlaylistRows) Reach() int {
+	n := 0
+	for at := range r {
+		n = max(n, at+1)
+	}
+	return n
+}
+
+// ErrPlaylistChanged refuses an edit made for an older state of a playlist.
+var ErrPlaylistChanged = CodeError{"playlistChanged", "the playlist has changed on the server, reload it and try again"}
 
 // PlaylistDeleter deletes a server playlist.
 type PlaylistDeleter interface {
@@ -326,7 +360,7 @@ type PlaylistDeleter interface {
 // PlaylistReorderer moves one track within a server playlist; from and to
 // are positions.
 type PlaylistReorderer interface {
-	MovePlaylistTrack(ctx context.Context, id string, from, to int) error
+	MovePlaylistTrack(ctx context.Context, id string, from, to int, expect PlaylistRows) error
 }
 
 // RandomTracks feeds a shuffle over the whole library. TrackCount weighs

@@ -675,15 +675,15 @@ Singleton {
         };
     }
 
-    // Removes playlist entries (positions in the playlist) and offers Undo, which puts them back.
-    function removeFromPlaylist(id, positions) {
+    // Removes playlist entries (positions in the playlist and the tracks shown there) and offers Undo, which puts them
+    // back.
+    function removeFromPlaylist(id, positions, tracks) {
         const p = PlaylistService.playlist(id);
-        const entries = PlaylistService.entriesAt(id, positions);
+        const entries = PlaylistService.entriesAt(id, positions, tracks);
         if (!p || entries.length === 0 || !PlayerService.allows("playlistRemove", p))
             return;
-        const lengthAfter = p.items.length - entries.length;
-        PlaylistService.removeFromPlaylist(id, entries.map(e => e.position));
-        offerUndo(I18n.tr("Removed from %1", "toast after removing tracks from a playlist, %1 is the playlist").arg(p.name), () => PlaylistService.restoreEntries(id, entries, lengthAfter));
+        const removal = PlaylistService.removeEntries(id, entries);
+        offerUndo(I18n.tr("Removed from %1", "toast after removing tracks from a playlist, %1 is the playlist").arg(p.name), () => PlaylistService.restoreRemoval(removal));
     }
 
     // Removes a queue entry and offers Undo, which puts the track back at its place.

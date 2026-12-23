@@ -1,11 +1,13 @@
-# headless-timeout: 300
+# headless-timeout: 360
 # A playlist's custom order: while the list is sorted by the playlist's own order, unsearched and editable, the number
 # of each row is its drag grip (grab cursor, tooltip) and the rows lay out as in any other sort. Dragging a number moves
 # the row and saves the order (local playlist and the fake server's), Ctrl+Up and Ctrl+Down move the focused row, a
 # search or another sort takes the grips away, and the order holds after the page is opened again. A click on a number or
 # a title plays the track. Checkboxes never
 # show on hover: Select in the right-click and the ⋮ menu turns the numbers into checkboxes, and Escape turns them
-# back. Needs SERVER=1.
+# back. When the server's playlist changed on another device since the window read it, a drag and a removal leave it
+# alone, say so and show what the server has. An Undo whose place can't be told any more, after such a change or a move
+# of one's own, brings the track back at the end. Needs SERVER=1.
 failed=0
 fact() { echo "$*" >>"$W/out/facts.txt"; }
 fail() {
@@ -288,6 +290,84 @@ sleep 1
 lib=${pl%%:*}
 raw=${pl#*:}
 expect "the server saved it" "$(rpc playlists.get "{\"library\":\"$lib\",\"id\":\"$raw\"}" | jsonq '",".join(t["id"] for t in d.get("tracks", d.get("items", [])))')" "$expected"
+
+# another device changes the playlist: straight on the server, so neither the daemon nor the window hears of it
+server_rows() {
+    curl -s --noproxy "*" --max-time 10 "http://127.0.0.1:$(cat "$W/server/port")/rest/getPlaylist?id=$raw" |
+        python3 -I -c 'import json, sys; print(",".join(s["id"] for s in json.load(sys.stdin)["subsonic-response"]["playlist"]["entry"]))'
+}
+elsewhere() { # IDS, comma separated
+    curl -s --noproxy "*" --max-time 10 "http://127.0.0.1:$(cat "$W/server/port")/rest/createPlaylist?playlistId=$raw&songId=${1//,/"&songId="}" >/dev/null
+    expect "another device changed the playlist" "$(server_rows)" "$1"
+}
+says_so() { [ "$(ask mainShown "Couldn't change the playlist" | tr -d '\n')" -gt 0 ]; }
+offers_undo() { [ -n "$(ask buttonPoint Undo | tr -d '\n')" ]; }
+undo() {
+    wait_until "the Undo button" 5 offers_undo
+    clicknamed Undo
+}
+refused() { # WHAT WANTED: the message shows, the server keeps its rows and the window shows them
+    wait_until "the message after $1" 8 says_so
+    wait_until "the server's rows after $1" 8 ask_is "$2" playlistOrder "$pl"
+    settle 1
+    shot "refused-${1// /-}"
+    expect "the page shows them all after $1" "$(ask trackRows | awk 'NF' | wc -l)" "$(tr , '\n' <<<"$2" | wc -l)"
+    expect "$1 left the server's playlist alone" "$(server_rows)" "$2"
+}
+remove_row() { # N
+    local x y w h wx wy
+    read -r x y w h <<<"$(row "$1" 2)"
+    read -r wx wy < <(winat)
+    rclick "$((wx + x + w / 2))" "$((wy + y + h / 2))"
+    settle 1
+    ask menuTrigger "Remove from playlist" >/dev/null
+}
+other=$(rpc browse.tracks "{\"library\":\"$lib\"}" | python3 -I -c '
+import json, sys
+have = sys.argv[1].split(",")
+print([t["id"] for t in json.load(sys.stdin)["result"]["tracks"] if t["id"] not in have][-1])' "$expected")
+second=$(cut -d, -f2 <<<"$expected")
+without_second=$(cut -d, -f1,3- <<<"$expected")
+
+elsewhere "$other,$expected"
+remove_row 2
+refused "a removal" "$other,$expected"
+expect "a refused removal offers no Undo" "$(offers_undo && echo offered || echo none)" none
+
+elsewhere "$expected"
+drag 1 4 server-stale-held
+refused "a move" "$expected"
+
+remove_row 2
+wait_until "the removal" 8 ask_is "$without_second" playlistOrder "$pl"
+undo
+wait_until "the track back in its place" 8 ask_is "$expected" playlistOrder "$pl"
+expect "Undo put $second back on the server" "$(server_rows)" "$expected"
+
+settle 1
+remove_row 2
+wait_until "the second removal" 8 ask_is "$without_second" playlistOrder "$pl"
+elsewhere "$other,$without_second"
+undo
+wait_until "the track at the end of the changed playlist" 8 ask_is "$other,$without_second,$second" playlistOrder "$pl"
+settle 1
+shot undo-after-elsewhere
+expect "Undo only appended to the changed playlist" "$(server_rows)" "$other,$without_second,$second"
+expect "and reports no failure" "$(says_so && echo said || echo quiet)" quiet
+
+now=$(server_rows)
+gone=$(cut -d, -f2 <<<"$now")
+left=$(cut -d, -f1,3- <<<"$now")
+remove_row 2
+wait_until "the removal before a move" 8 ask_is "$left" playlistOrder "$pl"
+drag 1 4 own-move-held
+moved=$(python3 -I -c 'import sys; a = sys.argv[1].split(","); a.insert(3, a.pop(0)); print(",".join(a))' "$left")
+expect "the move after a removal" "$(ask playlistOrder "$pl")" "$moved"
+undo
+wait_until "the track back at the end" 8 ask_is "$moved,$gone" playlistOrder "$pl"
+settle 1
+shot undo-after-move
+expect "Undo after a move of one's own appends the track" "$(server_rows)" "$moved,$gone"
 
 # a narrow window has no columns, and a right-to-left language puts the number at the other end
 ui open playlist ":$local"
