@@ -617,6 +617,18 @@ wait_until "queue: Undo brings the entries back" 5 queue_is "$count"
 expect "queue: Undo restores the order and the current track" "$(order | sed 's/^[0-9]* //')" "${whole#* }"
 expect "queue: Undo has it continue again" "$(status continuing)" True
 expect "queue: Undo keeps the playing entry" "$(status index)" "${whole%% *}"
+# the toasts move to the Settings window while it has the focus, and back once it is closed
+ui settings appearance
+wait_until "Settings to take the focus" 10 ask_is true settingsFocused
+ui closeSettings
+wait_until "Settings to close" 10 ask_is "" settingsPage
+settle
+ui removeFromQueue 3
+wait_until "the entry to leave after Settings" 5 queue_is $((count - 1))
+settle
+holds "the Undo toast shows in the main window after Settings closed" "$([ -n "$(ask namedAll Undo)" ] && echo 1)" "no Undo button"
+clicknamed Undo
+wait_until "Undo to bring it back" 5 queue_is "$count"
 queue_menu
 ask menuTrigger "Clear queue" >/dev/null
 settle 1

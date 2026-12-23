@@ -486,6 +486,7 @@ type Player struct {
 	glideTick      <-chan time.Time
 	// toldLoaded is the last TopicLoaded.
 	toldLoaded toldLoaded
+	loadedTick <-chan time.Time
 }
 
 func New(cfg Config) *Player {
@@ -563,6 +564,10 @@ func (p *Player) Run(ctx context.Context) {
 			p.glideTick = nil
 			p.drainEvents()
 			p.stepGlide(ctx)
+		case <-p.loadedTick:
+			p.loadedTick = nil
+			p.drainEvents()
+			p.stepLoaded(ctx)
 		case <-p.saveTimer:
 			p.save()
 		case <-p.sleepTimer:

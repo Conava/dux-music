@@ -38,6 +38,8 @@ const (
 	dumpLog = "recorder"
 	// dumpTimeout bounds writing the loaded audio to a file.
 	dumpTimeout = time.Minute
+	// loadedEvery is the time between two looks at whether mpv still loads.
+	loadedEvery = time.Second
 	// A library's durations are often whole seconds and rounded, those of a
 	// container are exact up to its last packet.
 	libraryLengthSlack = 2.0
@@ -83,6 +85,10 @@ type loadedAudio struct {
 	length float64
 	whole  bool
 }
+
+// end is where the audio of a whole track ends. mpv estimates the length of
+// some formats, such as AAC, and may not have corrected it yet.
+func (a loadedAudio) end() float64 { return max(a.length, a.Ranges[0].End) }
 
 // playingStream is the current item while it plays from a stream.
 func (p *Player) playingStream() (Item, bool) {
@@ -135,6 +141,30 @@ func (p *Player) checkLoaded(ctx context.Context, settled bool) {
 	p.cfg.Publish(TopicLoaded, Loaded{Track: it.Track, Whole: told.whole})
 }
 
+// watchLoaded looks at the stream again in a while. mpv reports that it stopped
+// loading only if it was seen loading, so a quick load passes unnoticed.
+func (p *Player) watchLoaded() {
+	_, ok := p.playingStream()
+	if ok && !p.builtin() && p.toldLoaded != (toldLoaded{proc: p.proc, entry: p.curEntry, whole: true}) {
+		p.loadedTick = time.After(loadedEvery)
+	}
+}
+
+func (p *Player) stepLoaded(ctx context.Context) {
+	if _, ok := p.playingStream(); !ok {
+		return
+	}
+	var idle bool
+	if data, err := p.cmd(ctx, "get_property", "demuxer-cache-idle"); err == nil {
+		_ = json.Unmarshal(data, &idle)
+	}
+	if !idle {
+		p.watchLoaded()
+		return
+	}
+	p.checkLoaded(ctx, true)
+}
+
 // CopyLoaded writes the audio of the playing track, once a Loaded said it is
 // whole, to a file named base plus an extension, and returns its path. It
 // downloads nothing and playback goes on. A copy that isn't complete is an
@@ -173,7 +203,7 @@ func (p *Player) CopyLoaded(ctx context.Context, ref source.Ref, base string) (s
 		return "", err
 	}
 	// Not cut off by ctx: mpv would still create the file, after its removal.
-	_, err = c.commandAsync(context.WithoutCancel(ctx), dumpTimeout, "dump-cache", 0, a.length+fileLengthSlack, path)
+	_, err = c.commandAsync(context.WithoutCancel(ctx), dumpTimeout, "dump-cache", 0, a.end()+fileLengthSlack, path)
 	if err == nil {
 		// mpv may have moved on to the next file before it got to the command.
 		err = p.do(ctx, func(context.Context) error {
@@ -199,8 +229,8 @@ func finishCopy(ctx context.Context, path string, a loadedAudio) error {
 	if err != nil {
 		return fmt.Errorf("check the copy: %w", err)
 	}
-	if length.Seconds() < a.length-fileLengthSlack {
-		return fmt.Errorf("the copy holds %.1f of %.1f seconds", length.Seconds(), a.length)
+	if length.Seconds() < a.end()-fileLengthSlack {
+		return fmt.Errorf("the copy holds %.1f of %.1f seconds", length.Seconds(), a.end())
 	}
 	if !strings.HasSuffix(path, ".m4a") {
 		return nil

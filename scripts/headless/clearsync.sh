@@ -1,4 +1,4 @@
-# Sync now on a server library that suddenly lists nothing: the sync removes nothing and asks first ("Library is empty on the server", what it clears, including that the favorites' downloads go), Cancel keeps everything and shows no failure toast, Clear library empties the library, its favorites and the downloads kept for its favorites, and a library that is back syncs again with no question. Needs SERVER=1.
+# Sync now on a server library that suddenly lists nothing: the sync removes nothing and asks first ("Library is empty on the server", what it clears, including that the favorites' downloads go), Cancel keeps everything and shows no failure toast, Clear library empties the library, its favorites and the downloads kept for its favorites (the Cached tracks row then shows 0), and a library that is back syncs again with no question. Needs SERVER=1.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -29,6 +29,8 @@ for id in $ids; do
     rpc marks.setFavorite "{\"library\":\"$lib\",\"kind\":\"track\",\"id\":\"$id\",\"favorite\":true}" >/dev/null
 done
 wait_until "two favorites" 20 eq 2 hearts
+# the badge of the page's "Cached tracks" row once nothing is cached
+no_cached() { ask shown "0 tracks · 0 MB"; }
 copies() { rpc cache.list "{\"library\":\"$lib\"}" 100000 | jsonq 'len(d)'; }
 rpc cache.addRule '{"kind":"favorites"}' >/dev/null
 downloaded=2
@@ -49,6 +51,7 @@ ask press "Sync now" -1 >/dev/null
 wait_until "the question" 20 eval '[ "$(ask shown "Library is empty on the server")" -ge 1 ]'
 settle 1
 shot clearsync-dialog
+fact "Cached tracks counts the copies before the clear" "$(no_cached)" 0
 fact "the dialog counts what goes and says the favorites' cached tracks go" "$(ask shown "Removes $full tracks and 2 favorites from this device. Cached tracks of those favorites are deleted too.")" 1
 fact "nothing is removed before the answer" "$(tracks) $(hearts) $(copies)" "$full 2 $downloaded"
 fact "Clear library is offered" "$([ "$(ask shown "Clear library")" -ge 1 ] && echo 1)" 1
@@ -69,6 +72,8 @@ settle 1.5
 fact "the favorites go with it" "$(hearts)" 0
 wait_until "the favorites' downloads gone" 30 eq 0 copies
 fact "no question after the answer" "$(ask shown "Cancel")" 0
+wait_until "Cached tracks to show 0" 10 eq 1 no_cached
+fact "Cached tracks shows 0 after Clear library" "$(ask shown "Cached tracks") $(no_cached)" "1 1"
 shot clearsync-cleared
 
 # the server is back: the next sync fills the library again, with no question
