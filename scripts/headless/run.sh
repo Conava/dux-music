@@ -92,6 +92,9 @@ cat >>"$W/tree/shell.qml" <<'Q'
             return texts;
         }
         function framed() {
+            // still listening from the last click: this frame comes before the new route
+            if (routedAt === 0)
+                return;
             const texts = snapshot();
             const ms = Date.now() - routedAt;
             const n = frames.length;

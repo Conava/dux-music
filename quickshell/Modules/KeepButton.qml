@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import qs.Common
 import qs.Services
@@ -81,7 +83,7 @@ Item {
             if (root.phase === "off")
                 SettingsService.setKept(root.kind, root.item, true);
             else
-                removeDialog.ask();
+                (removeDialog.get() as ConfirmDialog).ask();
         }
 
         DRingGauge {
@@ -95,12 +97,15 @@ Item {
         }
     }
 
-    ConfirmDialog {
+    OnDemand {
         id: removeDialog
-        host: root
-        title: I18n.tr("Remove from cache?", "remove offline rule confirmation title")
-        supportingText: I18n.tr("Tracks another rule covers stay cached. Downloaded files stay.", "remove offline rule confirmation")
-        confirmText: I18n.tr("Remove", "button that removes an item")
-        onConfirmed: SettingsService.setKept(root.kind, root.item, false)
+
+        ConfirmDialog {
+            host: root
+            title: I18n.tr("Remove from cache?", "remove offline rule confirmation title")
+            supportingText: I18n.tr("Tracks another rule covers stay cached. Downloaded files stay.", "remove offline rule confirmation")
+            confirmText: I18n.tr("Remove", "button that removes an item")
+            onConfirmed: SettingsService.setKept(root.kind, root.item, false)
+        }
     }
 }

@@ -136,7 +136,7 @@ Item {
             height: Theme.listItemHeight
             visible: root.loading
 
-            DLoadingIndicator {
+            LoadingIndicator {
                 anchors.centerIn: parent
                 size: Theme.iconSizeLarge
             }

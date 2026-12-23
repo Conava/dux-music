@@ -395,7 +395,9 @@ Column {
         }
         reset();
         guideOpen = FilesService.sandboxed;
-        browserAccess.opened = false;
+        const access = browserAccess.item as BrowserAccessDialog;
+        if (access)
+            access.opened = false;
     }
     Component.onDestruction: dropWindow()
 
@@ -513,7 +515,7 @@ Column {
                     return;
                 }
                 root.dropWindow();
-                browserAccess.show();
+                (browserAccess.get() as BrowserAccessDialog).show();
             }
         }
 
@@ -825,8 +827,11 @@ Column {
         wrapMode: Text.WordWrap
     }
 
-    BrowserAccessDialog {
+    OnDemand {
         id: browserAccess
-        host: root
+
+        BrowserAccessDialog {
+            host: root
+        }
     }
 }

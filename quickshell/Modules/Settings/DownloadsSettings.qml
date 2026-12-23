@@ -125,10 +125,10 @@ Item {
         case "playlist":
         case "album":
         case "artist":
-            itemPicker.open(kind, addScope);
+            (itemPicker.get() as OfflineItemPicker).open(kind, addScope);
             return;
         }
-        ruleDialog.open(null, kind, addScope);
+        (ruleDialog.get() as OfflineRuleDialog).open(null, kind, addScope);
     }
 
     // The removal waits for the Undo toast; meanwhile the rule is hidden.
@@ -153,6 +153,14 @@ Item {
         revealTries = 0;
         revealLastY = -1;
         revealTimer.restart();
+    }
+
+    // the settings search reads and opens the rows of the cached tracks' page
+    property bool buildAll: false
+    onBuildAllChanged: downloadedTracks.active = true
+    onSubPageChanged: {
+        if (subPage !== "")
+            downloadedTracks.active = true;
     }
 
     function goBack() {
@@ -443,7 +451,7 @@ Item {
                 keywords: "add rule save"
                 actions: SectionAddButton {
                     accessibleName: Phrases.named(I18n.tr("Add rule", "offline action that caches more of a library"), saveLabel.text)
-                    onClicked: saveRuleDialog.add()
+                    onClicked: (saveRuleDialog.get() as SaveRuleDialog).add()
                 }
             }
 
@@ -461,13 +469,18 @@ Item {
             }
         }
 
-        DownloadedTracks {
+        // built for the first list opened, then kept
+        Loader {
+            id: downloadedTracks
             width: parent.width
             visible: root.subPage !== ""
-            excludedOnly: root.subPage.startsWith(root.excludedPrefix)
-            libraryId: excludedOnly ? root.subPage.substring(root.excludedPrefix.length) : root.subPage
-            flickable: page
-            quiet: root.quiet
+            active: false
+            sourceComponent: DownloadedTracks {
+                excludedOnly: root.subPage.startsWith(root.excludedPrefix)
+                libraryId: excludedOnly ? root.subPage.substring(root.excludedPrefix.length) : root.subPage
+                flickable: page
+                quiet: root.quiet
+            }
         }
     }
 
@@ -546,7 +559,7 @@ Item {
         searchable: false
         iconName: root.ruleIcon(modelData.kind)
         clickable: editable
-        onClicked: ruleDialog.open(modelData, modelData.kind, "")
+        onClicked: (ruleDialog.get() as OfflineRuleDialog).open(modelData, modelData.kind, "")
 
         DActionButton {
             anchors.verticalCenter: parent.verticalCenter
@@ -573,9 +586,12 @@ Item {
         onTriggered: root.revealCard()
     }
 
-    SaveRuleDialog {
+    OnDemand {
         id: saveRuleDialog
-        host: root
+
+        SaveRuleDialog {
+            host: root
+        }
     }
 
     // one section for all servers and one per library, each with the kinds it supports; a value is "scope|kind"
@@ -598,13 +614,19 @@ Item {
         }
     }
 
-    OfflineRuleDialog {
+    OnDemand {
         id: ruleDialog
-        host: root
+
+        OfflineRuleDialog {
+            host: root
+        }
     }
 
-    OfflineItemPicker {
+    OnDemand {
         id: itemPicker
-        host: root
+
+        OfflineItemPicker {
+            host: root
+        }
     }
 }

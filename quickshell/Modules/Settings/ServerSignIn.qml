@@ -280,7 +280,7 @@ Column {
             title: root.quickState === "approved" ? I18n.tr("Approved. Signing in…", "Quick Connect state") : I18n.tr("Getting a code…", "Quick Connect state")
             searchable: false
 
-            DLoadingIndicator {
+            LoadingIndicator {
                 anchors.verticalCenter: parent.verticalCenter
                 size: Theme.iconSizeMedium
             }
@@ -318,7 +318,7 @@ Column {
             subtitle: I18n.tr("The code expires after 10 minutes.", "Quick Connect hint")
             searchable: false
 
-            DLoadingIndicator {
+            LoadingIndicator {
                 anchors.verticalCenter: parent.verticalCenter
                 size: Theme.iconSizeMedium
             }

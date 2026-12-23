@@ -164,7 +164,7 @@ StyledButton {
             anchors.horizontalCenter: root.kind === "artist" ? parent.horizontalCenter : undefined
             anchors.bottom: parent.bottom
             anchors.margins: PlayerMetrics.tileInset
-            active: root.showLibrary && CatalogService.libraries.filter(l => l.enabled).length > 1 && (root.item?.library ?? "") !== ""
+            active: root.showLibrary && CatalogService.manyLibraries && (root.item?.library ?? "") !== ""
 
             sourceComponent: LibraryBadge {
                 plate: true

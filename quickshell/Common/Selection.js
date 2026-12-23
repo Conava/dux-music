@@ -35,3 +35,20 @@ function extend(picked, rows, anchor, index) {
     const range = rows.slice(Math.min(from, index), Math.max(from, index) + 1);
     return picked.filter(p => range.indexOf(p) < 0).concat(range);
 }
+
+// The picked rows still in the list once its keys changed. Where a key now comes more or less often, its turns may name
+// other copies, so none of them stays picked.
+function kept(picked, before, after) {
+    const was = counts(before);
+    const now = counts(after);
+    const stays = {};
+    rows(after).forEach((row, i) => stays[row] = was[after[i]] === now[after[i]]);
+    return picked.filter(row => stays[row] === true);
+}
+
+function counts(keys) {
+    const out = {};
+    for (const key of keys)
+        out[key] = (out[key] ?? 0) + 1;
+    return out;
+}

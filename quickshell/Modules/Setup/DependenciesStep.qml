@@ -46,7 +46,7 @@ SetupStep {
         height: (root.wide ? 4 : 8) * (probe.height + Theme.groupedListGap)
         visible: root.pending || root.failed
 
-        DLoadingIndicator {
+        LoadingIndicator {
             anchors.centerIn: parent
             size: Theme.iconSizeLarge
             visible: root.pending

@@ -65,9 +65,15 @@ Item {
         Qt.callLater(showCurrent);
     }
 
+    // the current track's row isn't built yet, as while the panel loads: the list can only centre it once it is
+    property bool centring: false
+
     function showCurrent() {
-        if (PlayerService.queueIndex >= 0 && PlayerService.queueIndex < queueList.count)
-            queueList.positionViewAtIndex(PlayerService.queueIndex, ListView.Center);
+        const index = PlayerService.queueIndex;
+        if (index < 0 || index >= queueList.count)
+            return;
+        queueList.positionViewAtIndex(index, ListView.Center);
+        centring = queueList.itemAtIndex(index) === null;
     }
 
     // Applies the queue's change to the rows as one move, insert or remove, so the list keeps its scroll
@@ -415,6 +421,10 @@ Item {
             onVisibleChanged: {
                 if (leaving && !visible && opacity > 0)
                     visible = true;
+            }
+            Component.onCompleted: {
+                if (root.centring && index === PlayerService.queueIndex)
+                    Qt.callLater(root.showCurrent);
             }
             // the view can release a far scrolled delegate, which would strand the drag
             Component.onDestruction: {

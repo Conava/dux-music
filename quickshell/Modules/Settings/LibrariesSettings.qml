@@ -30,16 +30,25 @@ Item {
             const bare = PlayerService.libraries.find(l => l.kind === wanted && l.anonymous);
             if (bare) {
                 openSubView(bare.id, false);
-                libraryPage.logIn(bare.id);
+                (libraryPage.item as LibraryPage).logIn(bare.id);
                 return;
             }
-            dialog.add(wanted === "any" ? "" : wanted);
+            (dialog.get() as LibraryDialog).add(wanted === "any" ? "" : wanted);
         });
     }
 
     // quiet is the settings search reading a library's page; it fetches nothing either way
     function openSubView(id, quiet) {
         subPage = id;
+    }
+
+    // the settings search reads and opens the rows of a library's page
+    property bool buildAll: false
+    onBuildAllChanged: libraryPage.active = true
+
+    onShowingLibraryChanged: {
+        if (showingLibrary)
+            libraryPage.active = true;
     }
 
     function goBack() {
@@ -125,10 +134,15 @@ Item {
             }
         }
 
-        LibraryPage {
+        // built for the first library shown, then kept for the dialogs that fade out over the list
+        Loader {
             id: libraryPage
+            width: parent.width
             visible: root.showingLibrary
-            libraryId: root.showingLibrary ? root.subPage : ""
+            active: false
+            sourceComponent: LibraryPage {
+                libraryId: root.showingLibrary ? root.subPage : ""
+            }
         }
     }
 
@@ -140,11 +154,14 @@ Item {
         visible: !root.showingLibrary
         text: I18n.tr("Add library", "libraries settings primary action")
         iconName: "add"
-        onClicked: dialog.add("")
+        onClicked: (dialog.get() as LibraryDialog).add("")
     }
 
-    LibraryDialog {
+    OnDemand {
         id: dialog
-        host: root
+
+        LibraryDialog {
+            host: root
+        }
     }
 }

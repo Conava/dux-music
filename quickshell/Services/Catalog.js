@@ -865,6 +865,7 @@ function libraryFacts(libraries) {
     return libraries.map(l => ({
                 "id": l.id,
                 "name": l.name,
+                "kind": l.kind,
                 "enabled": l.enabled,
                 "capabilities": l.capabilities,
                 "syncFavorites": l.syncFavorites

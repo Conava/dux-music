@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Common
+import qs.Modules
 import qs.DCommon.Widgets
 
 // The round badge that leads a sign-in option or a numbered guide step: an icon, a letter or a spinner.
@@ -33,7 +34,7 @@ Rectangle {
         color: root.contentColor
     }
 
-    DLoadingIndicator {
+    LoadingIndicator {
         anchors.centerIn: parent
         visible: root.spinning
         size: root.width

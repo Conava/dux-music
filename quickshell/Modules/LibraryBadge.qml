@@ -19,10 +19,7 @@ Item {
     readonly property string kind: PlayerService.library(libraryId)?.kind ?? ""
     readonly property string name: PlayerService.libraryName(libraryId)
     // another enabled library shows the same logo, so only the name tells them apart
-    readonly property bool shared: CatalogService.libraries.filter(l => l.enabled && iconOf(l.kind) === iconOf(kind)).length > 1
-    function iconOf(of: string): string {
-        return of === "jellyfin" || of === "ytmusic" || of === "local" ? of : "cloud";
-    }
+    readonly property bool shared: CatalogService.sharesLogo(kind)
 
     implicitWidth: Math.min(maximumWidth, content.implicitWidth + (plate ? Theme.spacingS * 2 : 0))
     implicitHeight: size + Theme.spacingXS * 2

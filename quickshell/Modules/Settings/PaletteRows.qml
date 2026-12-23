@@ -42,48 +42,56 @@ SettingsGroup {
         titleShown: !root.presetsInRow
         keywords: "theme dux catppuccin gruvbox nord tokyo night dracula rose pine rosepine everforest solarized one dark kanagawa"
 
-        body: ThemeCards {
+        body: Loader {
             width: parent.width
-            singleRow: root.presetsInRow
-            preset: SettingsData.presetTheme
-            onPicked: id => {
-                SettingsData.colorScheme = "stock";
-                SettingsData.presetTheme = id;
+            active: presetRow.visible
+            sourceComponent: ThemeCards {
+                singleRow: root.presetsInRow
+                preset: SettingsData.presetTheme
+                onPicked: id => {
+                    SettingsData.colorScheme = "stock";
+                    SettingsData.presetTheme = id;
+                }
             }
         }
     }
 
     SettingsRow {
+        id: seedRow
         visible: SettingsData.colorScheme === "seed"
         unavailableReason: root.paletteReason(I18n.tr("From a color", "color scheme option"))
         title: I18n.tr("Base color", "appearance setting")
         keywords: "theme seed accent"
         subtitle: I18n.tr("Light and dark palettes are generated from this color.", "appearance setting description")
 
-        body: Column {
+        body: Loader {
             width: parent.width
-            spacing: Theme.spacingS
-
-            SeedSwatches {
+            active: seedRow.visible
+            sourceComponent: Column {
                 width: parent.width
-            }
+                spacing: Theme.spacingS
 
-            DTextField {
-                width: Math.min(parent.width, SettingsMetrics.fieldWidth)
-                outlined: true
-                labelText: I18n.tr("Hex color", "appearance seed color field")
-                text: SettingsData.seedColor
-                leftIconName: "palette"
-                transform: DShake {
-                    id: hexShake
-                    distance: PlayerMetrics.shakeDistance
-                    cycles: PlayerMetrics.shakeCycles
+                SeedSwatches {
+                    width: parent.width
                 }
-                onAccepted: {
-                    if (/^#[0-9a-fA-F]{6}$/.test(text.trim()))
-                        SettingsData.seedColor = text.trim();
-                    else
-                        hexShake.shake();
+
+                DTextField {
+                    width: Math.min(parent.width, SettingsMetrics.fieldWidth)
+                    outlined: true
+                    labelText: I18n.tr("Hex color", "appearance seed color field")
+                    text: SettingsData.seedColor
+                    leftIconName: "palette"
+                    transform: DShake {
+                        id: hexShake
+                        distance: PlayerMetrics.shakeDistance
+                        cycles: PlayerMetrics.shakeCycles
+                    }
+                    onAccepted: {
+                        if (/^#[0-9a-fA-F]{6}$/.test(text.trim()))
+                            SettingsData.seedColor = text.trim();
+                        else
+                            hexShake.shake();
+                    }
                 }
             }
         }

@@ -338,7 +338,7 @@ Item {
             return;
         }
         const to = items.map(itemKey);
-        const edit = new Set(to).size === to.length ? Catalog.diff(shownItems.map(itemKey), to) : null;
+        const edit = Object.keys(Catalog.idSet(to)).length === to.length ? Catalog.diff(shownItems.map(itemKey), to) : null;
         if (!edit || !(edit.move || edit.remove === 0 || edit.insert.length === 0)) {
             showItems();
             return;

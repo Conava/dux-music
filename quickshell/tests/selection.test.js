@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Common/Selection.js"), "utf8").replace(".pragma library", "");
-const S = new Function(source + "; return { rows, indexes, toggle, extend };")();
+const S = new Function(source + "; return { rows, indexes, toggle, extend, kept };")();
 
 // the keys picked in `list` by a click on each index of `at`
 const pick = (list, ...at) => at.reduce((picked, i) => S.toggle(picked, S.rows(list)[i]), []);
@@ -36,6 +36,22 @@ const cases = {
     "a range without its anchor in the list is refused": () => {
         const rows = S.rows(["a", "b"]);
         assert.strictEqual(S.extend([], rows, "gone", 1), null);
+    },
+    "tracks that come, go or move leave the other marks alone": () => {
+        const list = ["a", "b", "c", "d"];
+        const picked = pick(list, 1, 3);
+        const next = ["x", "d", "c", "a"];
+        assert.deepStrictEqual(at(next, S.kept(picked, list, next)), [1]);
+    },
+    "a marked track that left and comes back is not marked": () => {
+        const list = ["a", "b"];
+        const without = S.kept(pick(list, 1), list, ["a"]);
+        assert.deepStrictEqual(at(list, S.kept(without, ["a"], list)), []);
+    },
+    "a copy that takes the place of the marked one is not marked": () => {
+        const list = ["a", "b", "a"];
+        assert.deepStrictEqual(at(["b", "a"], S.kept(pick(list, 0, 1), list, ["b", "a"])), [0]);
+        assert.deepStrictEqual(at(["a", "a", "b"], S.kept(pick(["a", "b"], 0, 1), ["a", "b"], ["a", "a", "b"])), [2]);
     }
 };
 

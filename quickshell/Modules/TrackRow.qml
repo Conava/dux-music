@@ -73,7 +73,7 @@ DListItem {
     property int pressModifiers: Qt.NoModifier
     // what the row holds besides the title, the length and the badge, in the widths the layout gives them
     readonly property real fixedWidth: Theme.spacingL + Theme.spacingS + Theme.spacingM * (columnSpecs.length + 2) + (rank > 0 ? PlayerMetrics.columnNumberWidth + Theme.spacingM : 0) + PlayerMetrics.rowArtSize + columnSpecs.reduce((w, c) => w + (c.width ?? 0), 0) + (Theme.buttonHeightXS + Theme.spacingS) * 2
-    readonly property bool manyLibraries: CatalogService.libraries.filter(l => l.enabled).length > 1
+    readonly property bool manyLibraries: CatalogService.manyLibraries
     readonly property TextMetrics badgeText: TextMetrics {
         font.pixelSize: Theme.fontSizeSmall
         font.weight: Theme.fontWeightMedium

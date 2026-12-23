@@ -650,7 +650,7 @@ FocusScope {
         onClicked: root.resume()
     }
 
-    DLoadingIndicator {
+    LoadingIndicator {
         anchors.centerIn: parent
         visible: root.controller.pending
         contained: true

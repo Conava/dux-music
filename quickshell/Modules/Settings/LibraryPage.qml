@@ -15,43 +15,61 @@ Column {
     readonly property CacheWatch cacheWatch: CacheWatch {
         active: root.visible && root.enabled && (root.Window.window?.visible ?? false)
     }
-    // held in properties: as Column children the Column would position them and drop their anchors
-    readonly property TextPromptDialog namePrompt: TextPromptDialog {
-        host: root
+    OnDemand {
+        id: namePrompt
+
+        TextPromptDialog {
+            host: root
+        }
     }
-    readonly property LibraryServerDialog serverDialog: LibraryServerDialog {
-        host: root
+    OnDemand {
+        id: serverDialog
+
+        LibraryServerDialog {
+            host: root
+        }
     }
-    readonly property ConfirmDialog removeDialog: ConfirmDialog {
-        host: root
-        title: I18n.tr("Remove \"%1\"?", "remove library confirmation title").arg(root.library?.name ?? "")
-        supportingText: root.server ? I18n.tr("The server and its saved password are removed from Dux Music. Nothing is deleted on the server.", "remove server library confirmation") : I18n.tr("Removes the folders and the favorites and ratings of their tracks. No files are deleted.", "remove local library confirmation")
-        confirmText: I18n.tr("Remove", "button that removes an item")
-        onConfirmed: PlayerService.removeLibrary(root.libraryId)
+    OnDemand {
+        id: removeDialog
+
+        ConfirmDialog {
+            host: root
+            title: I18n.tr("Remove \"%1\"?", "remove library confirmation title").arg(root.library?.name ?? "")
+            supportingText: root.server ? I18n.tr("The server and its saved password are removed from Dux Music. Nothing is deleted on the server.", "remove server library confirmation") : I18n.tr("Removes the folders and the favorites and ratings of their tracks. No files are deleted.", "remove local library confirmation")
+            confirmText: I18n.tr("Remove", "button that removes an item")
+            onConfirmed: PlayerService.removeLibrary(root.libraryId)
+        }
     }
 
     // a sync of this library waits for the user's say before it clears much of the copy
     readonly property bool asked: CatalogService.clearAsks[libraryId] !== undefined
     // what the dialog shows, kept while it fades out
     property var clearAsk: null
-    readonly property ConfirmDialog clearDialog: ConfirmDialog {
-        host: root
-        title: !root.clearAsk ? "" : root.clearAsk.empty ? I18n.tr("Library is empty on the server", "dialog title: a sync would remove every track") : root.clearAsk.shrunk ? I18n.tr("Library shrank on the server", "dialog title: a sync would remove most tracks") : I18n.tr("Favorites shrank on the server", "dialog title: a sync would take most favorites off")
-        supportingText: !root.clearAsk ? "" : root.clearAsk.downloads && root.clearAsk.favorites > 0 ? I18n.tr("Removes %1 from this device. Cached tracks of those favorites are deleted too.", "dialog text: what a sync clears, %1 is a count such as 20 tracks").arg(Phrases.clearWhat(root.clearAsk)) : I18n.tr("Removes %1 from this device.", "dialog text: what a sync clears, %1 is a count such as 20 tracks").arg(Phrases.clearWhat(root.clearAsk))
-        confirmText: !root.clearAsk ? "" : root.clearAsk.empty ? I18n.tr("Clear library", "button that confirms a sync clearing the library") : root.clearAsk.shrunk ? I18n.tr("Remove tracks", "button that confirms a sync removing most tracks") : I18n.tr("Clear favorites", "button that confirms a sync clearing favorites")
-        onRejected: {
-            opened = false;
-            CatalogService.dropClearAsk(root.libraryId);
+    OnDemand {
+        id: clearDialog
+
+        ConfirmDialog {
+            host: root
+            title: !root.clearAsk ? "" : root.clearAsk.empty ? I18n.tr("Library is empty on the server", "dialog title: a sync would remove every track") : root.clearAsk.shrunk ? I18n.tr("Library shrank on the server", "dialog title: a sync would remove most tracks") : I18n.tr("Favorites shrank on the server", "dialog title: a sync would take most favorites off")
+            supportingText: !root.clearAsk ? "" : root.clearAsk.downloads && root.clearAsk.favorites > 0 ? I18n.tr("Removes %1 from this device. Cached tracks of those favorites are deleted too.", "dialog text: what a sync clears, %1 is a count such as 20 tracks").arg(Phrases.clearWhat(root.clearAsk)) : I18n.tr("Removes %1 from this device.", "dialog text: what a sync clears, %1 is a count such as 20 tracks").arg(Phrases.clearWhat(root.clearAsk))
+            confirmText: !root.clearAsk ? "" : root.clearAsk.empty ? I18n.tr("Clear library", "button that confirms a sync clearing the library") : root.clearAsk.shrunk ? I18n.tr("Remove tracks", "button that confirms a sync removing most tracks") : I18n.tr("Clear favorites", "button that confirms a sync clearing favorites")
+            onRejected: {
+                opened = false;
+                CatalogService.dropClearAsk(root.libraryId);
+            }
+            onConfirmed: PlayerService.rescanLibrary(root.libraryId, root.clearAsk)
         }
-        onConfirmed: PlayerService.rescanLibrary(root.libraryId, root.clearAsk)
     }
-    onAskedChanged: {
+    // later: a page built with the question already open has no dialog to show it in yet
+    onAskedChanged: Qt.callLater(askClear)
+
+    function askClear() {
         if (!asked)
             return;
         clearAsk = Object.assign({
             "downloads": (usage.count ?? 0) > 0
         }, CatalogService.clearAsks[libraryId]);
-        clearDialog.ask();
+        (clearDialog.get() as ConfirmDialog).ask();
     }
 
     readonly property var library: PlayerService.library(libraryId)
@@ -102,7 +120,7 @@ Column {
 
     // the sign-in of a library without an account
     function logIn(id) {
-        serverDialog.open(id);
+        (serverDialog.get() as LibraryServerDialog).open(id);
     }
 
     function address() {
@@ -191,7 +209,7 @@ Column {
             trailingBadge: root.library?.name ?? ""
             showChevron: true
             clickable: true
-            onClicked: root.namePrompt.ask(I18n.tr("Rename library", "library page: the rename dialog title"), root.library?.name ?? "", I18n.tr("Save", "dialog confirm button"), name => PlayerService.updateLibrary(root.libraryId, {
+            onClicked: (namePrompt.get() as TextPromptDialog).ask(I18n.tr("Rename library", "library page: the rename dialog title"), root.library?.name ?? "", I18n.tr("Save", "dialog confirm button"), name => PlayerService.updateLibrary(root.libraryId, {
                     "name": name
                 }))
         }
@@ -205,7 +223,7 @@ Column {
             searchable: false
             showChevron: true
             clickable: true
-            onClicked: root.serverDialog.open(root.libraryId)
+            onClicked: (serverDialog.get() as LibraryServerDialog).open(root.libraryId)
 
             body: StyledText {
                 width: parent.width
@@ -247,7 +265,7 @@ Column {
             trailingBadge: root.address()
             showChevron: !root.signedInWithCode
             clickable: !root.signedInWithCode
-            onClicked: root.serverDialog.open(root.libraryId)
+            onClicked: (serverDialog.get() as LibraryServerDialog).open(root.libraryId)
 
             body: StyledText {
                 width: parent.width
@@ -505,7 +523,7 @@ Column {
                 text: I18n.tr("Remove", "button that removes an item")
                 backgroundColor: Theme.secondaryContainer
                 textColor: Theme.onSecondaryContainer
-                onClicked: root.removeDialog.ask()
+                onClicked: (removeDialog.get() as ConfirmDialog).ask()
             }
         }
     }

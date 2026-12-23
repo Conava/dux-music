@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -239,75 +241,77 @@ SettingsPage {
                 text: I18n.tr("Reset", "button that restores the defaults")
                 backgroundColor: "transparent"
                 textColor: Theme.error
-                onClicked: resetAllDialog.ask()
+                onClicked: (resetAllDialog.get() as ConfirmDialog).ask()
             }
         }
     }
 
-    SettingsCard {
-        title: I18n.tr("Keyboard shortcuts", "general settings section label")
-        keywords: "keybinds hotkeys keys"
+    SettingsSection {
+        SettingsCard {
+            title: I18n.tr("Keyboard shortcuts", "general settings section label")
+            keywords: "keybinds hotkeys keys"
 
-        Repeater {
-            model: ["searchPage", "searchAll"]
+            Repeater {
+                model: ["searchPage", "searchAll"]
 
-            SettingsRow {
-                id: shortcutRow
-                required property string modelData
-                // why the last combination was refused; cleared by the next try
-                property string problem: ""
-                title: UiConfig.shortcutLabel(modelData)
-                keywords: UiConfig.shortcut(modelData)
-                subtitle: problem
-                subtitleColor: Theme.error
+                SettingsRow {
+                    id: shortcutRow
+                    required property string modelData
+                    // why the last combination was refused; cleared by the next try
+                    property string problem: ""
+                    title: UiConfig.shortcutLabel(modelData)
+                    keywords: UiConfig.shortcut(modelData)
+                    subtitle: problem
+                    subtitleColor: Theme.error
 
-                DKeySequenceField {
-                    id: keyField
-                    anchors.verticalCenter: parent.verticalCenter
-                    sequence: UiConfig.shortcut(shortcutRow.modelData)
-                    Accessible.description: shortcutRow.title
-                    onCaptured: sequence => {
-                        shortcutRow.problem = UiConfig.setShortcut(shortcutRow.modelData, sequence);
-                        if (shortcutRow.problem !== "")
-                            keyField.shake();
+                    DKeySequenceField {
+                        id: keyField
+                        anchors.verticalCenter: parent.verticalCenter
+                        sequence: UiConfig.shortcut(shortcutRow.modelData)
+                        Accessible.description: shortcutRow.title
+                        onCaptured: sequence => {
+                            shortcutRow.problem = UiConfig.setShortcut(shortcutRow.modelData, sequence);
+                            if (shortcutRow.problem !== "")
+                                keyField.shake();
+                        }
+                    }
+
+                    DActionButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        iconName: "restart_alt"
+                        visible: UiConfig.shortcut(shortcutRow.modelData) !== UiConfig.shortcutDefaults[shortcutRow.modelData]
+                        tooltipText: I18n.tr("Reset to %1", "keyboard shortcut reset button, %1 is the default combination").arg(UiConfig.shortcutDefaults[shortcutRow.modelData])
+                        Accessible.name: tooltipText
+                        onClicked: shortcutRow.problem = UiConfig.setShortcut(shortcutRow.modelData, UiConfig.shortcutDefaults[shortcutRow.modelData])
                     }
                 }
-
-                DActionButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    iconName: "restart_alt"
-                    visible: UiConfig.shortcut(shortcutRow.modelData) !== UiConfig.shortcutDefaults[shortcutRow.modelData]
-                    tooltipText: I18n.tr("Reset to %1", "keyboard shortcut reset button, %1 is the default combination").arg(UiConfig.shortcutDefaults[shortcutRow.modelData])
-                    Accessible.name: tooltipText
-                    onClicked: shortcutRow.problem = UiConfig.setShortcut(shortcutRow.modelData, UiConfig.shortcutDefaults[shortcutRow.modelData])
-                }
             }
-        }
 
-        // the fixed keys; MainWindow.qml's Shortcuts are the source of truth
-        FixedKeyRow {
-            title: I18n.tr("Play or pause", "fixed keyboard shortcut")
-            keys: ["Space", "Ctrl+Space"]
-        }
-        FixedKeyRow {
-            title: I18n.tr("Seek 5 seconds", "fixed keyboard shortcut")
-            keys: ["Left", "Right"]
-        }
-        FixedKeyRow {
-            title: I18n.tr("Previous or next track", "fixed keyboard shortcut")
-            keys: ["Ctrl+Left", "Ctrl+Right"]
-        }
-        FixedKeyRow {
-            title: I18n.tr("Open or close full view", "fixed keyboard shortcut")
-            keys: ["F"]
-        }
-        FixedKeyRow {
-            title: I18n.tr("Back or forward", "fixed keyboard shortcut")
-            keys: ["Alt+Left", "Alt+Right"]
-        }
-        FixedKeyRow {
-            title: I18n.tr("Settings", "fixed keyboard shortcut")
-            keys: ["Ctrl+,"]
+            // the fixed keys; MainWindow.qml's Shortcuts are the source of truth
+            FixedKeyRow {
+                title: I18n.tr("Play or pause", "fixed keyboard shortcut")
+                keys: ["Space", "Ctrl+Space"]
+            }
+            FixedKeyRow {
+                title: I18n.tr("Seek 5 seconds", "fixed keyboard shortcut")
+                keys: ["Left", "Right"]
+            }
+            FixedKeyRow {
+                title: I18n.tr("Previous or next track", "fixed keyboard shortcut")
+                keys: ["Ctrl+Left", "Ctrl+Right"]
+            }
+            FixedKeyRow {
+                title: I18n.tr("Open or close full view", "fixed keyboard shortcut")
+                keys: ["F"]
+            }
+            FixedKeyRow {
+                title: I18n.tr("Back or forward", "fixed keyboard shortcut")
+                keys: ["Alt+Left", "Alt+Right"]
+            }
+            FixedKeyRow {
+                title: I18n.tr("Settings", "fixed keyboard shortcut")
+                keys: ["Ctrl+,"]
+            }
         }
     }
 
@@ -373,7 +377,7 @@ SettingsPage {
         blockLoading: false
         onLoaded: {
             root.pendingLayout = text();
-            importDialog.ask();
+            (importDialog.get() as ConfirmDialog).ask();
         }
         onLoadFailed: root.setStatus(I18n.tr("Couldn't read the layout file", "layout import failed"), true)
     }
@@ -412,32 +416,38 @@ SettingsPage {
         onFileSelected: path => root.exportLayout(path)
     }
 
-    ConfirmDialog {
+    OnDemand {
         id: importDialog
-        host: root
-        title: I18n.tr("Replace the layout?", "layout import confirmation title")
-        supportingText: I18n.tr("Replaces all customization with the file's layout.", "layout import confirmation")
-        confirmText: I18n.tr("Replace", "layout import confirm button")
-        onConfirmed: {
-            const problem = UiConfig.importLayout(root.pendingLayout);
-            root.pendingLayout = "";
-            if (problem === "")
-                root.setStatus(I18n.tr("Layout imported", "layout import status"), false);
-            else
-                root.setStatus(I18n.tr("Couldn't import the layout: %1", "layout import failed, %1 is the reason").arg(problem), true);
+
+        ConfirmDialog {
+            host: root
+            title: I18n.tr("Replace the layout?", "layout import confirmation title")
+            supportingText: I18n.tr("Replaces all customization with the file's layout.", "layout import confirmation")
+            confirmText: I18n.tr("Replace", "layout import confirm button")
+            onConfirmed: {
+                const problem = UiConfig.importLayout(root.pendingLayout);
+                root.pendingLayout = "";
+                if (problem === "")
+                    root.setStatus(I18n.tr("Layout imported", "layout import status"), false);
+                else
+                    root.setStatus(I18n.tr("Couldn't import the layout: %1", "layout import failed, %1 is the reason").arg(problem), true);
+            }
+            onRejected: root.pendingLayout = ""
         }
-        onRejected: root.pendingLayout = ""
     }
 
-    ConfirmDialog {
+    OnDemand {
         id: resetAllDialog
-        host: root
-        title: I18n.tr("Reset all customization?", "reset all customization confirmation title")
-        supportingText: I18n.tr("Resets now playing, pages, rows and menus, home and navigation. Custom pages are kept.", "reset all customization confirmation")
-        confirmText: I18n.tr("Reset", "button that restores the defaults")
-        onConfirmed: {
-            UiConfig.resetAll();
-            root.setStatus("", false);
+
+        ConfirmDialog {
+            host: root
+            title: I18n.tr("Reset all customization?", "reset all customization confirmation title")
+            supportingText: I18n.tr("Resets now playing, pages, rows and menus, home and navigation. Custom pages are kept.", "reset all customization confirmation")
+            confirmText: I18n.tr("Reset", "button that restores the defaults")
+            onConfirmed: {
+                UiConfig.resetAll();
+                root.setStatus("", false);
+            }
         }
     }
 }

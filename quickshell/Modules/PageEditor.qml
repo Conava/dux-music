@@ -44,7 +44,15 @@ Item {
     // a custom page's record: edits go into it, and it can be renamed and deleted here
     property var savedView: null
     // the page's own rows, after the layout
-    default property alias extra: extraGroup.data
+    default property list<QtObject> extra
+
+    // follows shown once the sheet stands, so it slides in on its first opening too
+    property bool opened: false
+    onShownChanged: {
+        if (shown)
+            sheetLoader.active = true;
+        opened = shown;
+    }
 
     signal dismissed
     signal renameRequested
@@ -55,7 +63,7 @@ Item {
     readonly property var sectionsOptions: sectionsKind === kind ? options : UiConfig.pageOptions(sectionsKind, sectionsItemId) ?? ({})
     readonly property var allSections: sectionsKind !== "" ? sectionsOptions.sections ?? [] : []
     // no rows while the sheet is closed: a tab switch changes `type` and would rebuild them all in one frame
-    readonly property bool built: sheet.active
+    readonly property bool built: (sheetLoader.item as DBottomSheet)?.active ?? false
     readonly property var sections: !built ? [] : sectionsAvailable ? allSections.filter(s => sectionsAvailable(s.type)) : allSections
     readonly property int shownSections: sections.filter(s => !s.hidden).length
     readonly property var layoutChoices: !built ? [] : UiConfig.layoutChoices(type).filter(l => layouts.indexOf(l.value) >= 0)
@@ -114,185 +122,191 @@ Item {
             UiConfig.resetPageOptions(sectionsKind, sectionsItemId);
     }
 
-    DBottomSheet {
-        id: sheet
-        opened: root.shown
-        title: I18n.tr("Page options", "title of the sheet the pen button opens")
-        // the list stays as it is behind the sheet; a scrim would also square off the window's corners
-        scrimVisible: false
-        topMargin: Math.round(root.height * 0.3)
-        scrimRadius: PlayerMetrics.paneRadius
-        readonly property var hostWindow: Window.window
-        onDismissRequested: {
-            if (root.standalone)
-                root.dismissed();
-            else
-                Router.editing = false;
-        }
-        onActiveChanged: Router.showSheet(sheet, active)
-        Component.onDestruction: Router.showSheet(sheet, false)
+    // built the first time the options open, then kept: it takes about as long to build as the page itself
+    Loader {
+        id: sheetLoader
+        anchors.fill: parent
+        active: false
+        sourceComponent: DBottomSheet {
+            id: sheet
+            opened: root.opened
+            title: I18n.tr("Page options", "title of the sheet the pen button opens")
+            // the list stays as it is behind the sheet; a scrim would also square off the window's corners
+            scrimVisible: false
+            topMargin: Math.round(root.height * 0.3)
+            scrimRadius: PlayerMetrics.paneRadius
+            readonly property var hostWindow: Window.window
+            onDismissRequested: {
+                if (root.standalone)
+                    root.dismissed();
+                else
+                    Router.editing = false;
+            }
+            onActiveChanged: Router.showSheet(sheet, active)
+            Component.onDestruction: Router.showSheet(sheet, false)
 
-        readonly property EscapeLayer _escapeLayer: EscapeLayer {
-            owner: sheet
-            active: sheet.opened
-            handlesKey: true
-        }
-
-        Column {
-            width: parent.width
-            spacing: Theme.spacingM
-
-            SectionLabel {
-                visible: root.sections.length > 1
-                text: root.sectionsTitle
+            readonly property EscapeLayer _escapeLayer: EscapeLayer {
+                owner: sheet
+                active: sheet.opened
+                handlesKey: true
             }
 
-            SettingsGroup {
-                visible: root.sections.length > 1
+            Column {
+                width: parent.width
+                spacing: Theme.spacingM
 
-                Repeater {
-                    model: root.sections
-
-                    SettingsToggleRow {
-                        id: sectionRow
-                        required property var modelData
-                        required property int index
-                        readonly property bool last: !modelData.hidden && root.shownSections === 1
-                        text: UiConfig.sectionLabel(modelData.type)
-                        description: last ? I18n.tr("One stays shown", "page options: why the last shown tab can't be hidden") : ""
-                        enabled: !last
-                        checked: !modelData.hidden
-                        onToggled: value => root.toggleSection(sectionRow.modelData.type, !value)
-                    }
+                SectionLabel {
+                    visible: root.sections.length > 1
+                    text: root.sectionsTitle
                 }
-            }
 
-            SectionLabel {
-                visible: root.linesEditable && root.lineChoices.length > 0
-                text: root.columnsList ? I18n.tr("Columns", "page options section: the columns of a track list") : I18n.tr("Info lines", "page options section: the facts shown under an item")
-            }
+                SettingsGroup {
+                    visible: root.sections.length > 1
 
-            SettingsGroup {
-                visible: root.linesEditable && root.lineChoices.length > 0
+                    Repeater {
+                        model: root.sections
 
-                Repeater {
-                    model: root.linesEditable ? root.lineChoices : []
-
-                    SettingsToggleRow {
-                        id: lineRow
-                        required property string modelData
-                        text: UiConfig.lineLabel(modelData)
-                        checked: root.lines.indexOf(modelData) >= 0
-                        onToggled: value => root.setLine(lineRow.modelData, value)
-                    }
-                }
-            }
-
-            SectionLabel {
-                visible: layoutGroup.firstRow !== null
-                text: I18n.tr("Layout", "page options section")
-            }
-
-            SettingsGroup {
-                id: layoutGroup
-
-                SettingsButtonGroupRow {
-                    visible: root.coverChoice
-                    text: I18n.tr("Cover and tracks", "page options: where the cover of an album or playlist page stands")
-                    description: root.coverRoom ? "" : I18n.tr("Side by side needs a wider window.", "page options: why the cover still stands above the tracks")
-                    model: [I18n.tr("Stacked", "page options: the cover above the tracks"), I18n.tr("Side by side", "page options: the cover beside the tracks")]
-                    currentIndex: root.coverLayouts.indexOf(root.options.detailLayout)
-                    onSelectionChanged: (index, selected) => {
-                        if (selected)
-                            root.apply({
-                                "detailLayout": root.coverLayouts[index]
-                            });
+                        SettingsToggleRow {
+                            id: sectionRow
+                            required property var modelData
+                            required property int index
+                            readonly property bool last: !modelData.hidden && root.shownSections === 1
+                            text: UiConfig.sectionLabel(modelData.type)
+                            description: last ? I18n.tr("One stays shown", "page options: why the last shown tab can't be hidden") : ""
+                            enabled: !last
+                            checked: !modelData.hidden
+                            onToggled: value => root.toggleSection(sectionRow.modelData.type, !value)
+                        }
                     }
                 }
 
-                SettingsButtonGroupRow {
-                    visible: root.layoutChoices.length > 1
+                SectionLabel {
+                    visible: root.linesEditable && root.lineChoices.length > 0
+                    text: root.columnsList ? I18n.tr("Columns", "page options section: the columns of a track list") : I18n.tr("Info lines", "page options section: the facts shown under an item")
+                }
+
+                SettingsGroup {
+                    visible: root.linesEditable && root.lineChoices.length > 0
+
+                    Repeater {
+                        model: root.linesEditable ? root.lineChoices : []
+
+                        SettingsToggleRow {
+                            id: lineRow
+                            required property string modelData
+                            text: UiConfig.lineLabel(modelData)
+                            checked: root.lines.indexOf(modelData) >= 0
+                            onToggled: value => root.setLine(lineRow.modelData, value)
+                        }
+                    }
+                }
+
+                SectionLabel {
+                    visible: layoutGroup.firstRow !== null
                     text: I18n.tr("Layout", "page options section")
-                    model: root.layoutChoices
-                    currentIndex: root.layoutChoices.findIndex(l => l.value === root.options.layout)
-                    onSelectionChanged: (index, selected) => {
-                        if (selected)
-                            root.apply({
-                                "layout": root.layoutChoices[index].value
-                            });
+                }
+
+                SettingsGroup {
+                    id: layoutGroup
+
+                    SettingsButtonGroupRow {
+                        visible: root.coverChoice
+                        text: I18n.tr("Cover and tracks", "page options: where the cover of an album or playlist page stands")
+                        description: root.coverRoom ? "" : I18n.tr("Side by side needs a wider window.", "page options: why the cover still stands above the tracks")
+                        model: [I18n.tr("Stacked", "page options: the cover above the tracks"), I18n.tr("Side by side", "page options: the cover beside the tracks")]
+                        currentIndex: root.coverLayouts.indexOf(root.options.detailLayout)
+                        onSelectionChanged: (index, selected) => {
+                            if (selected)
+                                root.apply({
+                                    "detailLayout": root.coverLayouts[index]
+                                });
+                        }
+                    }
+
+                    SettingsButtonGroupRow {
+                        visible: root.layoutChoices.length > 1
+                        text: I18n.tr("Layout", "page options section")
+                        model: root.layoutChoices
+                        currentIndex: root.layoutChoices.findIndex(l => l.value === root.options.layout)
+                        onSelectionChanged: (index, selected) => {
+                            if (selected)
+                                root.apply({
+                                    "layout": root.layoutChoices[index].value
+                                });
+                        }
+                    }
+
+                    SettingsButtonGroupRow {
+                        visible: root.options.layout === "grid" && root.layouts.indexOf("grid") >= 0
+                        text: I18n.tr("Tile size", "page options section")
+                        model: [I18n.tr("Small", "size option"), I18n.tr("Medium", "size option"), I18n.tr("Large", "size option")]
+                        currentIndex: ["s", "m", "l"].indexOf(root.options.tileSize)
+                        onSelectionChanged: (index, selected) => {
+                            if (selected)
+                                root.apply({
+                                    "tileSize": ["s", "m", "l"][index]
+                                });
+                        }
                     }
                 }
 
-                SettingsButtonGroupRow {
-                    visible: root.options.layout === "grid" && root.layouts.indexOf("grid") >= 0
-                    text: I18n.tr("Tile size", "page options section")
-                    model: [I18n.tr("Small", "size option"), I18n.tr("Medium", "size option"), I18n.tr("Large", "size option")]
-                    currentIndex: ["s", "m", "l"].indexOf(root.options.tileSize)
-                    onSelectionChanged: (index, selected) => {
-                        if (selected)
-                            root.apply({
-                                "tileSize": ["s", "m", "l"][index]
-                            });
+                SettingsGroup {
+                    data: root.extra
+                }
+
+                SectionLabel {
+                    visible: root.savedView !== null
+                    text: I18n.tr("Custom page", "a custom page: page label, playback context")
+                }
+
+                SettingsGroup {
+                    visible: root.savedView !== null
+
+                    SettingsRow {
+                        title: I18n.tr("Icon", "custom page option: the icon in the navigation")
+                        iconName: root.savedView ? (UiConfig.pageIcons.find(i => i.value === (root.savedView.icon ?? "bookmark")) ?? UiConfig.pageIcons[0]).value : ""
+                        clickable: true
+                        showChevron: true
+                        onClicked: iconSheet.opened = true
                     }
-                }
-            }
 
-            SettingsGroup {
-                id: extraGroup
-            }
-
-            SectionLabel {
-                visible: root.savedView !== null
-                text: I18n.tr("Custom page", "a custom page: page label, playback context")
-            }
-
-            SettingsGroup {
-                visible: root.savedView !== null
-
-                SettingsRow {
-                    title: I18n.tr("Icon", "custom page option: the icon in the navigation")
-                    iconName: root.savedView ? (UiConfig.pageIcons.find(i => i.value === (root.savedView.icon ?? "bookmark")) ?? UiConfig.pageIcons[0]).value : ""
-                    clickable: true
-                    showChevron: true
-                    onClicked: iconSheet.opened = true
-                }
-
-                SettingsRow {
-                    title: I18n.tr("Rename page", "custom page action")
-                    iconName: "edit"
-                    clickable: true
-                    onClicked: {
-                        Router.editing = false;
-                        root.renameRequested();
+                    SettingsRow {
+                        title: I18n.tr("Rename page", "custom page action")
+                        iconName: "edit"
+                        clickable: true
+                        onClicked: {
+                            Router.editing = false;
+                            root.renameRequested();
+                        }
                     }
-                }
 
-                SettingsRow {
-                    title: I18n.tr("Duplicate", "playlist menu action")
-                    iconName: "content_copy"
-                    clickable: true
-                    onClicked: {
-                        Router.editing = false;
-                        root.duplicateRequested();
+                    SettingsRow {
+                        title: I18n.tr("Duplicate", "playlist menu action")
+                        iconName: "content_copy"
+                        clickable: true
+                        onClicked: {
+                            Router.editing = false;
+                            root.duplicateRequested();
+                        }
+                    }
+
+                    SettingsRow {
+                        title: I18n.tr("Delete page", "custom page action")
+                        iconName: "delete"
+                        clickable: true
+                        onClicked: {
+                            Router.editing = false;
+                            (deleteDialog.get() as ConfirmDialog).ask();
+                        }
                     }
                 }
 
-                SettingsRow {
-                    title: I18n.tr("Delete page", "custom page action")
-                    iconName: "delete"
-                    clickable: true
-                    onClicked: {
-                        Router.editing = false;
-                        deleteDialog.ask();
-                    }
+                DButton {
+                    text: I18n.tr("Reset", "button that restores the defaults")
+                    backgroundColor: "transparent"
+                    textColor: Theme.primary
+                    onClicked: root.reset()
                 }
-            }
-
-            DButton {
-                text: I18n.tr("Reset", "button that restores the defaults")
-                backgroundColor: "transparent"
-                textColor: Theme.primary
-                onClicked: root.reset()
             }
         }
     }
@@ -316,12 +330,15 @@ Item {
             })
     }
 
-    ConfirmDialog {
+    OnDemand {
         id: deleteDialog
-        host: root
-        title: I18n.tr("Delete this page?", "delete custom page confirmation title")
-        supportingText: I18n.tr("Also removes its navigation entry and home shelf. No music is deleted.", "delete custom page confirmation")
-        confirmText: I18n.tr("Delete", "confirm button that deletes an item")
-        onConfirmed: root.deleteRequested()
+
+        ConfirmDialog {
+            host: root
+            title: I18n.tr("Delete this page?", "delete custom page confirmation title")
+            supportingText: I18n.tr("Also removes its navigation entry and home shelf. No music is deleted.", "delete custom page confirmation")
+            confirmText: I18n.tr("Delete", "confirm button that deletes an item")
+            onConfirmed: root.deleteRequested()
+        }
     }
 }

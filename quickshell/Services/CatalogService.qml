@@ -83,6 +83,13 @@ Singleton {
     // again for it.
     readonly property string _factsKey: JSON.stringify(Catalog.libraryFacts(libraries))
     readonly property var _facts: JSON.parse(_factsKey)
+    // lists that mix libraries name each item's
+    readonly property bool manyLibraries: _facts.filter(l => l.enabled).length > 1
+    // logo -> how many enabled libraries show it
+    readonly property var _logoCounts: _facts.filter(l => l.enabled).reduce((out, l) => {
+        out[logoOf(l.kind)] = (out[logoOf(l.kind)] ?? 0) + 1;
+        return out;
+    }, {})
 
     readonly property var genres: {
         const on = _enabledSet();
@@ -178,6 +185,16 @@ Singleton {
 
     function _fact(id) {
         return _facts.find(l => l.id === id) ?? null;
+    }
+
+    // the kinds with a logo of their own; every other one shows the cloud
+    function logoOf(kind) {
+        return ["jellyfin", "ytmusic", "local"].indexOf(kind) >= 0 ? kind : "cloud";
+    }
+
+    // several enabled libraries show this kind's logo, so only the name tells them apart
+    function sharesLogo(kind) {
+        return (_logoCounts[logoOf(kind)] ?? 0) > 1;
     }
 
     function libraryName(id) {

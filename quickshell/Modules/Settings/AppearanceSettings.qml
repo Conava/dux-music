@@ -46,42 +46,46 @@ SettingsPage {
     }
 
     // One card per style group: the source in its header, its own controls only while it is "Custom".
-    component Group: SettingsCard {
+    component Group: SettingsSection {
         id: group
 
         property string key: ""
         readonly property bool shellOwned: StyleSource.fromShell[key] === true
-        default property alias controls: body.data
+        default property Component controls: null
 
-        title: root.groupTitle(key)
-        visible: !StyleSource.following
-        unavailableReason: I18n.tr("All style settings come from Dux Shell.", "appearance note while following the shell")
-        headerActions: DButtonGroup {
-            visible: StyleSource.detected
-            size: "small"
-            model: [I18n.tr("Dux Shell", "appearance settings section label"), I18n.tr("Custom", "option for your own values")]
-            currentIndex: group.shellOwned ? 0 : 1
-            onSelectionChanged: (index, selected) => {
-                if (selected)
-                    StyleSource.setGroupSource(group.key, index === 0 ? "shell" : "custom");
+        wanted: !StyleSource.following
+        section: SettingsCard {
+            title: root.groupTitle(group.key)
+            unavailableReason: I18n.tr("All style settings come from Dux Shell.", "appearance note while following the shell")
+            headerActions: DButtonGroup {
+                visible: StyleSource.detected
+                size: "small"
+                model: [I18n.tr("Dux Shell", "appearance settings section label"), I18n.tr("Custom", "option for your own values")]
+                currentIndex: group.shellOwned ? 0 : 1
+                onSelectionChanged: (index, selected) => {
+                    if (selected)
+                        StyleSource.setGroupSource(group.key, index === 0 ? "shell" : "custom");
+                }
             }
+
+            content: [
+                SettingsRow {
+                    visible: group.shellOwned
+                    title: I18n.tr("From Dux Shell", "appearance group following the shell")
+                    searchable: false
+                    subtitle: I18n.tr("Set by Dux Shell. Choose Custom to override.", "appearance group following the shell")
+                    iconName: "link"
+                },
+                Loader {
+                    // the settings search reads it
+                    property string unavailableReason: I18n.tr("Set by Dux Shell. Choose Custom to override.", "appearance group following the shell")
+                    width: parent?.width ?? 0
+                    visible: !group.shellOwned
+                    active: !group.shellOwned || root.buildAll
+                    sourceComponent: group.controls
+                }
+            ]
         }
-
-        content: [
-            SettingsRow {
-                visible: group.shellOwned
-                title: I18n.tr("From Dux Shell", "appearance group following the shell")
-                searchable: false
-                subtitle: I18n.tr("Set by Dux Shell. Choose Custom to override.", "appearance group following the shell")
-                iconName: "link"
-            },
-            SettingsGroup {
-                id: body
-                // the settings search reads it
-                property string unavailableReason: I18n.tr("Set by Dux Shell. Choose Custom to override.", "appearance group following the shell")
-                visible: !group.shellOwned
-            }
-        ]
     }
 
     SettingsCard {
@@ -157,13 +161,15 @@ SettingsPage {
     Group {
         key: "mode"
 
-        SettingsRow {
-            title: I18n.tr("Color mode", "appearance setting for light or dark")
-            keywords: "theme dark light"
-            body: ThemeModeCards {
-                width: parent.width
-                mode: SettingsData.themeMode
-                onPicked: picked => SettingsData.themeMode = picked
+        SettingsGroup {
+            SettingsRow {
+                title: I18n.tr("Color mode", "appearance setting for light or dark")
+                keywords: "theme dark light"
+                body: ThemeModeCards {
+                    width: parent.width
+                    mode: SettingsData.themeMode
+                    onPicked: picked => SettingsData.themeMode = picked
+                }
             }
         }
     }
@@ -171,75 +177,79 @@ SettingsPage {
     Group {
         key: "font"
 
-        SettingsSliderRow {
-            text: I18n.tr("Text size", "appearance setting")
-            keywords: "font scale"
-            minimum: 80
-            maximum: 140
-            step: 5
-            unit: "%"
-            value: Math.round(SettingsData.fontScale * 100)
-            onSliderDragFinished: finalValue => SettingsData.fontScale = finalValue / 100
+        SettingsGroup {
+            SettingsSliderRow {
+                text: I18n.tr("Text size", "appearance setting")
+                keywords: "font scale"
+                minimum: 80
+                maximum: 140
+                step: 5
+                unit: "%"
+                value: Math.round(SettingsData.fontScale * 100)
+                onSliderDragFinished: finalValue => SettingsData.fontScale = finalValue / 100
+            }
         }
     }
 
     Group {
         key: "transparency"
 
-        SettingsToggleRow {
-            text: I18n.tr("Opacity", "appearance setting")
-            keywords: "transparent transparency"
-            checked: SettingsData.opacityEnabled
-            onToggled: value => SettingsData.opacityOn = value
-        }
+        SettingsGroup {
+            SettingsToggleRow {
+                text: I18n.tr("Opacity", "appearance setting")
+                keywords: "transparent transparency"
+                checked: SettingsData.opacityEnabled
+                onToggled: value => SettingsData.opacityOn = value
+            }
 
-        SettingsSliderRow {
-            visible: SettingsData.opacityEnabled
-            unavailableReason: I18n.tr("Turn on Opacity first.", "why the opacity sliders are hidden")
-            text: I18n.tr("Background", "opacity slider")
-            minimum: Math.round(StyleSource.minWindowOpacity * 100)
-            maximum: 100
-            step: 5
-            unit: "%"
-            value: Math.round(StyleSource.ownWindowOpacity * 100)
-            onSliderDragFinished: finalValue => SettingsData.windowTransparency = finalValue / 100
-        }
+            SettingsSliderRow {
+                visible: SettingsData.opacityEnabled
+                unavailableReason: I18n.tr("Turn on Opacity first.", "why the opacity sliders are hidden")
+                text: I18n.tr("Background", "opacity slider")
+                minimum: Math.round(StyleSource.minWindowOpacity * 100)
+                maximum: 100
+                step: 5
+                unit: "%"
+                value: Math.round(StyleSource.ownWindowOpacity * 100)
+                onSliderDragFinished: finalValue => SettingsData.windowTransparency = finalValue / 100
+            }
 
-        SettingsSliderRow {
-            visible: SettingsData.opacityEnabled
-            unavailableReason: I18n.tr("Turn on Opacity first.", "why the opacity sliders are hidden")
-            text: I18n.tr("Foreground", "opacity slider")
-            minimum: 0
-            maximum: 100
-            step: 5
-            unit: "%"
-            value: Math.round(StyleSource.ownForegroundOpacity * 100)
-            onSliderDragFinished: finalValue => SettingsData.foregroundOpacity = finalValue / 100
-        }
+            SettingsSliderRow {
+                visible: SettingsData.opacityEnabled
+                unavailableReason: I18n.tr("Turn on Opacity first.", "why the opacity sliders are hidden")
+                text: I18n.tr("Foreground", "opacity slider")
+                minimum: 0
+                maximum: 100
+                step: 5
+                unit: "%"
+                value: Math.round(StyleSource.ownForegroundOpacity * 100)
+                onSliderDragFinished: finalValue => SettingsData.foregroundOpacity = finalValue / 100
+            }
 
-        SettingsToggleRow {
-            text: I18n.tr("Title bars", "window title bars toggle label")
-            keywords: "decorations csd window header"
-            description: UiConfig.titleBarsNeeded ? I18n.tr("A bar at the top needs title bars.", "why title bars can't be turned off with the navigation at the top") : ""
-            enabled: !UiConfig.titleBarsNeeded
-            checked: UiConfig.titleBarsNeeded || SettingsData.windowTitleBars
-            onToggled: value => SettingsData.windowTitleBars = value
-        }
+            SettingsToggleRow {
+                text: I18n.tr("Title bars", "window title bars toggle label")
+                keywords: "decorations csd window header"
+                description: UiConfig.titleBarsNeeded ? I18n.tr("A bar at the top needs title bars.", "why title bars can't be turned off with the navigation at the top") : ""
+                enabled: !UiConfig.titleBarsNeeded
+                checked: UiConfig.titleBarsNeeded || SettingsData.windowTitleBars
+                onToggled: value => SettingsData.windowTitleBars = value
+            }
 
-        SettingsRow {
-            objectName: "windowLayoutRow"
-            readonly property bool locked: UiConfig.titleBarsNeeded
-            visible: SettingsData.windowTitleBars || locked
-            title: I18n.tr("Window layout", "appearance setting for how the window's top is drawn")
-            subtitle: locked ? I18n.tr("A bar at the top needs the integrated layout.", "why the window layout can't be changed with the navigation at the top") : ""
-            keywords: "title header handle hidden drag buttons integrated"
-            enabled: !locked
+            SettingsRow {
+                objectName: "windowLayoutRow"
+                readonly property bool locked: UiConfig.titleBarsNeeded
+                visible: SettingsData.windowTitleBars || locked
+                title: I18n.tr("Window layout", "appearance setting for how the window's top is drawn")
+                subtitle: locked ? I18n.tr("A bar at the top needs the integrated layout.", "why the window layout can't be changed with the navigation at the top") : ""
+                keywords: "title header handle hidden drag buttons integrated"
+                enabled: !locked
 
-            body: DSettings.SettingsWindowLayoutPicker {
-                value: StyleSource.windowLayout
-                paneColor: SettingsMetrics.paneColor
-                sidebarColor: "transparent"
-                onChosen: value => SettingsData.windowLayout = value
+                body: DSettings.SettingsWindowLayoutPicker {
+                    value: StyleSource.windowLayout
+                    paneColor: SettingsMetrics.paneColor
+                    sidebarColor: "transparent"
+                    onChosen: value => SettingsData.windowLayout = value
+                }
             }
         }
     }
@@ -247,39 +257,45 @@ SettingsPage {
     Group {
         key: "motion"
 
-        SettingsToggleRow {
-            text: I18n.tr("Reduce motion", "appearance setting")
-            keywords: "animation accessibility"
-            checked: SettingsData.reduceMotion
-            onToggled: value => SettingsData.reduceMotion = value
-        }
-    }
-
-    SettingsCard {
-        title: I18n.tr("Layout", "appearance settings section label")
-
-        SettingsButtonGroupRow {
-            readonly property var densities: ["compact", "comfortable", "spacious"]
-            text: I18n.tr("Density", "appearance setting for the spacing of lists, tiles, sections and navigation")
-            description: I18n.tr("Spacing of lists, tiles, sections and navigation.", "appearance density description")
-            keywords: "row height compact spacious spacing size"
-            model: [I18n.tr("Compact", "density option"), I18n.tr("Default", "density option"), I18n.tr("Spacious", "density option")]
-            // an unknown stored value counts as the default, as in Theme.densityLevel
-            currentIndex: {
-                const i = densities.indexOf(SettingsData.density);
-                return i < 0 ? 1 : i;
-            }
-            onSelectionChanged: (index, selected) => {
-                if (selected)
-                    SettingsData.density = densities[index];
+        SettingsGroup {
+            SettingsToggleRow {
+                text: I18n.tr("Reduce motion", "appearance setting")
+                keywords: "animation accessibility"
+                checked: SettingsData.reduceMotion
+                onToggled: value => SettingsData.reduceMotion = value
             }
         }
     }
 
-    SettingsCard {
-        title: I18n.tr("Cover colors", "appearance settings section label")
+    SettingsSection {
+        SettingsCard {
+            title: I18n.tr("Layout", "appearance settings section label")
 
-        CoverColorRow {}
+            SettingsButtonGroupRow {
+                readonly property var densities: ["compact", "comfortable", "spacious"]
+                text: I18n.tr("Density", "appearance setting for the spacing of lists, tiles, sections and navigation")
+                description: I18n.tr("Spacing of lists, tiles, sections and navigation.", "appearance density description")
+                keywords: "row height compact spacious spacing size"
+                model: [I18n.tr("Compact", "density option"), I18n.tr("Default", "density option"), I18n.tr("Spacious", "density option")]
+                // an unknown stored value counts as the default, as in Theme.densityLevel
+                currentIndex: {
+                    const i = densities.indexOf(SettingsData.density);
+                    return i < 0 ? 1 : i;
+                }
+                onSelectionChanged: (index, selected) => {
+                    if (selected)
+                        SettingsData.density = densities[index];
+                }
+            }
+        }
+    }
+
+    SettingsSection {
+        SettingsCard {
+            title: I18n.tr("Cover colors", "appearance settings section label")
+
+            CoverColorRow {}
+        }
     }
 
     function importProblem(code) {

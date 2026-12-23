@@ -136,7 +136,7 @@ Item {
                 spacing: Theme.spacingM
                 topPadding: Theme.spacingL
 
-                DLoadingIndicator {
+                LoadingIndicator {
                     anchors.verticalCenter: parent.verticalCenter
                     size: Theme.iconSizeLarge
                 }
