@@ -7,7 +7,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
+	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
@@ -19,25 +21,30 @@ import (
 const (
 	prefetchDir = "prefetch"
 	// prefetchTracks is how many upcoming tracks are downloaded ahead.
-	prefetchTracks = 1
+	prefetchTracks = 3
 	// prefetchCap bounds the buffer; a lower cache limit lowers it.
 	prefetchCap = 2 << 30
 )
 
 // prefetch is the buffer of upcoming server tracks, apart from the offline
 // rules: the current track's copy and the next ones', downloaded in full
-// while something plays. Guarded by Cache.mu.
+// while something plays. A played rule keeps the copies (keeps). Guarded by
+// Cache.mu.
 type prefetch struct {
 	buf map[source.Ref]*buffered
 	// ahead are the next tracks in play order, the ones downloaded.
-	ahead     []source.Ref
+	ahead []source.Ref
+	// held are the playing track and the next ones, whose copies no eviction
+	// deletes, as the player may have their files lined up.
+	held      map[source.Ref]bool
 	onMetered bool
 	metered   bool
-	watching  bool
-	status    player.Status
-	queue     *player.QueueSnapshot
-	seq       int
-	wake      chan struct{}
+	// watch starts the metered watch once, when something first depends on it.
+	watch  sync.Once
+	status player.Status
+	queue  *player.QueueSnapshot
+	seq    int
+	wake   chan struct{}
 	// probe is the track a probe is downloading; probeCancel stops it when
 	// the prefetch takes the track over.
 	probe       source.Ref
@@ -55,9 +62,11 @@ type buffered struct {
 	m              measured
 	started, ready bool
 	// failed is a download that didn't make it; the probe covers the track.
-	failed bool
-	cancel context.CancelFunc
-	done   chan struct{}
+	// far is one started while the track wasn't the next one, and kept one
+	// whose copy the cache has taken.
+	failed, far, kept bool
+	cancel            context.CancelFunc
+	done              chan struct{}
 }
 
 // prefetchCount is how many tracks to prefetch: none on a metered connection
@@ -74,6 +83,8 @@ func (c *Cache) SetPrefetch(ctx context.Context, onMetered bool) {
 	c.mu.Lock()
 	c.pre.onMetered = onMetered
 	c.mu.Unlock()
+	c.poke()
+	c.changed()
 	c.replan(ctx)
 }
 
@@ -109,6 +120,13 @@ func (c *Cache) replan(ctx context.Context) {
 	c.mu.Unlock()
 	var cur *source.Track
 	var next []source.Track
+	held := map[source.Ref]bool{}
+	if st.State != player.StateStopped && st.Track != nil && q != nil {
+		held[st.Track.Ref()] = true
+		for _, t := range q.Upcoming(st.Index, prefetchTracks) {
+			held[t.Ref()] = true
+		}
+	}
 	if st.State != player.StateStopped && !st.Casting && st.Track != nil && q != nil {
 		if c.cfg.Libraries.Server(st.Track.Library) && !c.isExcluded(st.Track.Ref()) {
 			cur = st.Track
@@ -122,38 +140,56 @@ func (c *Cache) replan(ctx context.Context) {
 	if len(next) > 0 {
 		next = next[:min(len(next), c.allowedCount(ctx))]
 	}
-	c.setWindow(ctx, cur, next)
+	c.setWindow(ctx, cur, next, held)
 }
 
-// allowedCount applies the metered rule, watching the connection from the
-// first time it matters.
+// allowedCount applies the metered rule to the prefetch.
 func (c *Cache) allowedCount(ctx context.Context) int {
+	c.watchMetered(ctx)
 	c.mu.Lock()
-	start := !c.pre.watching && c.cfg.WatchMetered != nil
-	c.pre.watching = true
-	c.mu.Unlock()
-	if start {
-		m := c.cfg.WatchMetered(ctx, func(m bool) {
-			c.mu.Lock()
-			c.pre.metered = m
-			c.mu.Unlock()
+	defer c.mu.Unlock()
+	return prefetchCount(c.pre.onMetered, c.pre.metered)
+}
+
+// watchMetered reads whether the connection is metered and follows changes.
+// The first call can take seconds.
+func (c *Cache) watchMetered(ctx context.Context) {
+	c.pre.watch.Do(func() {
+		if c.cfg.WatchMetered == nil {
+			return
+		}
+		m := c.cfg.WatchMetered(c.ctx, func(m bool) {
+			c.setMetered(m)
 			c.replan(ctx)
 		})
 		c.mu.Lock()
 		c.pre.metered = m
 		c.mu.Unlock()
-	}
+	})
+}
+
+func (c *Cache) setMetered(m bool) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	return prefetchCount(c.pre.onMetered, c.pre.metered)
+	c.pre.metered = m
+	c.mu.Unlock()
+	c.poke()
+	c.changed()
 }
 
 // setWindow keeps the buffer to cur and next and cancels the rest. The
 // current track keeps only a finished copy: one still downloading would be
 // fetched twice, as mpv streams the track by now. mpv can't play a file
 // that is still growing (it ends the track at the file's end so far).
-func (c *Cache) setWindow(ctx context.Context, cur *source.Track, next []source.Track) {
+func (c *Cache) setWindow(ctx context.Context, cur *source.Track, next []source.Track, held map[source.Ref]bool) {
 	c.mu.Lock()
+	// The libraries with a track that is no longer held.
+	past := map[string]bool{}
+	for ref := range c.pre.held {
+		if !held[ref] {
+			past[ref.Library] = true
+		}
+	}
+	c.pre.held = held
 	keep := map[source.Ref]bool{}
 	ahead := []source.Ref{}
 	for _, t := range next {
@@ -163,11 +199,22 @@ func (c *Cache) setWindow(ctx context.Context, cur *source.Track, next []source.
 		}
 		keep[ref] = true
 		ahead = append(ahead, ref)
-		if c.pre.buf[ref] == nil {
+		// A track that failed further off gets another try as the next one.
+		if b := c.pre.buf[ref]; b == nil || len(ahead) == 1 && b.far && b.failed {
 			c.pre.buf[ref] = &buffered{track: t, done: make(chan struct{})}
 		}
 	}
 	var gone []*buffered
+	// The next track doesn't wait behind the download of one further off.
+	if len(ahead) > 0 && !c.pre.buf[ahead[0]].started {
+		for _, ref := range ahead[1:] {
+			if b := c.pre.buf[ref]; b.started && !b.ready && !b.failed {
+				b.cancel()
+				gone = append(gone, b)
+				c.pre.buf[ref] = &buffered{track: b.track, done: make(chan struct{})}
+			}
+		}
+	}
 	for ref, b := range c.pre.buf {
 		if keep[ref] || (cur != nil && ref == cur.Ref() && b.ready) {
 			continue
@@ -188,26 +235,64 @@ func (c *Cache) setWindow(ctx context.Context, cur *source.Track, next []source.
 	for _, b := range gone {
 		c.Spawn(func() { c.release(ctx, b) })
 	}
+	if len(past) > 0 {
+		c.Spawn(func() { c.settle(c.ctx, past) })
+	}
+	c.wakePrefetch()
+}
+
+func (c *Cache) wakePrefetch() {
 	select {
 	case c.pre.wake <- struct{}{}:
 	default:
 	}
 }
 
-// release deletes a copy that left the window, after an offline rule that
-// wants the track has taken it into the cache.
+// settle applies the rules' limits and the size limit to the copies that were
+// spared while their tracks were held.
+func (c *Cache) settle(ctx context.Context, libs map[string]bool) {
+	for lib := range libs {
+		c.refresh(ctx, lib, false)
+	}
+	if err := c.evict(ctx, source.Ref{}, false); err != nil {
+		log.Warnf("cache: %v", err)
+	}
+}
+
+// release deletes a copy that left the window, after a rule that wants the
+// track has taken it into the cache.
 func (c *Cache) release(ctx context.Context, b *buffered) {
 	<-b.done
-	defer os.Remove(b.file)
 	ref := b.track.Ref()
 	c.mu.Lock()
-	wanted, queued := c.wanted[ref], c.queued[ref]
+	ready, kept, wanted, queued := b.ready, b.kept, c.wanted[ref], c.queued[ref]
 	c.mu.Unlock()
-	if !b.ready || (!wanted && !queued) {
+	// Last, so the player resolves to the cache's copy if one was taken.
+	defer func() {
+		os.Remove(b.file)
+		if ready {
+			c.tellHeld(ref)
+		}
+	}()
+	if !ready || (!wanted && !queued && (kept || !c.keeps(ctx, ref.Library))) {
 		return
 	}
-	if err := c.fetch(ctx, job{track: b.track, sync: wanted, from: b}); err != nil {
+	c.takeIn(ctx, b, wanted)
+}
+
+// keeps says whether every copy of a library's tracks is kept, as recently
+// played ones are.
+func (c *Cache) keeps(ctx context.Context, libID string) bool {
+	rules, _, ok := c.rules(ctx, libID)
+	return ok && hasKind(rules, KindPlayed)
+}
+
+// takeIn makes a complete prefetched copy a cached one. A copy no rule
+// fetches counts as played now, so a played rule ranks it by its download.
+func (c *Cache) takeIn(ctx context.Context, b *buffered, sync bool) {
+	if err := c.fetch(ctx, job{track: b.track, sync: sync, from: b}); err != nil {
 		log.Warnf("cache %q: %v", b.track.Title, err)
+		return
 	}
 	c.changed()
 }
@@ -275,44 +360,102 @@ func (c *Cache) adopt(j job, file string) (int64, measured, bool) {
 // order, until ctx ends.
 func (c *Cache) runPrefetch(ctx context.Context) {
 	for {
-		b, bctx := c.nextPrefetch(ctx)
-		if b == nil {
-			select {
-			case <-ctx.Done():
-				return
-			case <-c.pre.wake:
-				continue
-			}
+		b, bctx, wait := c.nextPrefetch(ctx)
+		if b != nil {
+			c.prefetchOne(bctx, b)
+			continue
 		}
-		c.prefetchOne(bctx, b)
+		var again <-chan time.Time
+		if wait > 0 {
+			again = time.After(wait)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-c.pre.wake:
+		case <-again:
+		}
 	}
 }
 
-func (c *Cache) nextPrefetch(ctx context.Context) (*buffered, context.Context) {
+// nextPrefetch starts the next download. A service that can refuse streams is
+// asked for a track that isn't the next one only in its turn among the
+// downloads, and not while it refuses; wait is when to look again then.
+func (c *Cache) nextPrefetch(ctx context.Context) (next *buffered, bctx context.Context, wait time.Duration) {
+	c.mu.Lock()
+	ahead := slices.Clone(c.pre.ahead)
+	c.mu.Unlock()
+	// Asked without the lock, as the library manager calls in here too.
+	held := map[string]time.Duration{}
+	for _, ref := range ahead[min(1, len(ahead)):] {
+		lib := c.cfg.Libraries
+		switch {
+		case !lib.Gated(ref.Library):
+		case lib.StreamsWait(ref.Library, false) > 0:
+			held[ref.Library] = c.poll
+		default:
+			held[ref.Library] = lib.Pacer(ref.Library).In()
+		}
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	budget := min(prefetchCap, c.limit)
 	var used int64
 	for _, b := range c.pre.buf {
 		used += b.size
 	}
-	if used >= min(prefetchCap, c.limit) {
-		return nil, nil
+	// The next track goes before copies further off: the furthest of them go.
+	if len(c.pre.ahead) > 0 && !c.pre.buf[c.pre.ahead[0]].started {
+		for i := len(c.pre.ahead) - 1; i > 0 && used >= budget; i-- {
+			b := c.pre.buf[c.pre.ahead[i]]
+			if !b.ready {
+				continue
+			}
+			used -= b.size
+			c.pre.buf[c.pre.ahead[i]] = &buffered{track: b.track, done: make(chan struct{})}
+			c.changes.Add(1)
+			c.Spawn(func() { c.release(c.ctx, b) })
+		}
 	}
-	for _, ref := range c.pre.ahead {
+	if used >= budget {
+		return nil, nil, 0
+	}
+	for i, ref := range c.pre.ahead {
 		b := c.pre.buf[ref]
 		if b.started {
 			continue
 		}
+		if i > 0 && held[ref.Library] > 0 {
+			return nil, nil, held[ref.Library]
+		}
 		bctx, cancel := context.WithCancel(ctx)
-		b.started, b.cancel = true, cancel
+		b.started, b.far, b.cancel = true, i > 0, cancel
 		if c.pre.probe == ref && c.pre.probeCancel != nil {
 			c.pre.probeCancel()
 		}
 		c.pre.seq++
 		b.file = filepath.Join(c.cfg.Dir, prefetchDir, fmt.Sprintf("%s-%d", fileName(ref), c.pre.seq))
-		return b, bctx
+		return b, bctx, 0
 	}
-	return nil, nil
+	return nil, nil, 0
+}
+
+// prefetchDownload fetches a buffered track. A gated service counts it among
+// its downloads, but the next track doesn't wait for a turn.
+func (c *Cache) prefetchDownload(ctx context.Context, src source.Source, b *buffered) (int64, error) {
+	ref := b.track.Ref()
+	if !c.cfg.Libraries.Gated(ref.Library) {
+		return c.download(ctx, src, ref.ID, b.file, 0)
+	}
+	pacer := c.cfg.Libraries.Pacer(ref.Library)
+	if b.far {
+		if err := pacer.Wait(ctx, c.pause); err != nil {
+			return 0, err
+		}
+	}
+	size, err := c.download(ctx, src, ref.ID, b.file, 0)
+	pacer.Done(c.pause, err)
+	return size, err
 }
 
 func (c *Cache) prefetchOne(ctx context.Context, b *buffered) {
@@ -330,7 +473,7 @@ func (c *Cache) prefetchOne(ctx context.Context, b *buffered) {
 		log.Warnf("prefetch %q: no folder for the copy: %v", b.track.Title, err)
 		return
 	}
-	size, err := c.download(ctx, src, ref.ID, b.file, 0)
+	size, err := c.prefetchDownload(ctx, src, b)
 	if err != nil {
 		if ctx.Err() == nil {
 			log.Warnf("prefetch %q: %v", b.track.Title, err)
@@ -356,5 +499,13 @@ func (c *Cache) prefetchOne(ctx context.Context, b *buffered) {
 	c.changes.Add(1)
 	if c.cfg.Prefetched != nil {
 		c.cfg.Prefetched(ref)
+	}
+	// At once, not only when it leaves the buffer, which quitting would skip.
+	// Not under ctx: a skip must not cut it off half way.
+	if c.keeps(c.ctx, ref.Library) {
+		c.takeIn(c.ctx, b, false)
+		c.mu.Lock()
+		b.kept = true
+		c.mu.Unlock()
 	}
 }

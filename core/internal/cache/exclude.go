@@ -78,6 +78,7 @@ func (c *Cache) Delete(ctx context.Context, ref source.Ref, exclude bool) error 
 	c.queue = slices.DeleteFunc(c.queue, func(j job) bool { return j.track.Ref() == ref })
 	delete(c.queued, ref)
 	if c.current != nil && c.current.track.Ref() == ref {
+		c.stopped = false
 		c.cancel()
 	}
 	c.mu.Unlock()
@@ -89,6 +90,10 @@ func (c *Cache) Delete(ctx context.Context, ref source.Ref, exclude bool) error 
 	if exclude {
 		c.refresh(ctx, ref.Library, false)
 		c.replan(ctx)
+	}
+	// After the replan, which drops an excluded track's copy ahead.
+	if file != "" {
+		c.tellHeld(ref)
 	}
 	c.touch(ref)
 	c.changed()

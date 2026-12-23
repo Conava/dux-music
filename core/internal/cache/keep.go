@@ -65,6 +65,8 @@ func (c *Cache) Keep(ctx context.Context, refs []source.Ref, keep bool) error {
 			c.enqueue(c.missingKept(ctx, lib), true)
 		}
 	}
+	// A queued download may not have to wait for the connection any more.
+	c.poke()
 	c.touch(refs...)
 	if wasFull && !keep {
 		c.Spawn(func() { c.syncAll(c.ctx, all) })

@@ -319,6 +319,7 @@ func (c *Cache) queueState(ctx context.Context) queueState {
 	if err != nil {
 		log.Warnf("cache: %v", err)
 	}
+	metered := c.meteredHold(ctx)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, info := range infos {
@@ -335,6 +336,9 @@ func (c *Cache) queueState(ctx context.Context) queueState {
 	for _, j := range c.queue {
 		ref := j.track.Ref()
 		q.queued[ref], _ = c.board.Waits(ref)
+		if metered(j) {
+			q.queued[ref] = codeMetered
+		}
 	}
 	return q
 }

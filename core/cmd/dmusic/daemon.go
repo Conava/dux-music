@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math/rand/v2"
 	"os"
 	"os/signal"
@@ -20,6 +21,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Conava/dux-music/core/internal/browsersession"
+	"github.com/Conava/dux-music/core/internal/cache"
 	"github.com/Conava/dux-music/core/internal/devices"
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/keyring"
@@ -48,7 +50,8 @@ Every playback command starts it in the background when it isn't running.
 For development only: DMUSIC_MPV_ARGS adds mpv options, e.g.
 DMUSIC_MPV_ARGS=--ao=null. They come last and override the daemon's own,
 TLS verification included. DMUSIC_BACKEND=builtin plays with the built-in
-player even when mpv is installed.`,
+player even when mpv is installed. DMUSIC_NEW_INSTALL=1 adds the download
+rule of a first start.`,
 	RunE: func(_ *cobra.Command, _ []string) error {
 		next, err := runDaemon()
 		if err != nil && !errors.Is(err, errDaemonRunning) {
@@ -125,6 +128,8 @@ func runDaemon() (*relaunch, error) {
 			log.Warnf("make %s private: %v", dir, err)
 		}
 	}
+	// Before anything writes a file that would count as an earlier start.
+	seedNewInstall(configDir, dataDir, stateDir)
 	go watchDaemonLog(ctx, stateDir)
 	prefs, err := settings.Open(configDir)
 	if err != nil {
@@ -281,6 +286,31 @@ func runDaemon() (*relaunch, error) {
 		}
 	}
 	return next.Load(), nil
+}
+
+// seedNewInstall gives a first start its default rule. DMUSIC_NEW_INSTALL
+// asks for it in a development run that has its libraries already.
+func seedNewInstall(configDir, dataDir, stateDir string) {
+	if os.Getenv("DMUSIC_NEW_INSTALL") == "" && !newInstall(configDir, dataDir, stateDir) {
+		return
+	}
+	if err := cache.SeedRules(configDir); err != nil {
+		log.Warnf("can't save the default rule for downloads: %v", err)
+	}
+}
+
+// newInstall says nothing of an earlier start is there. A missing library
+// index alone doesn't: the data folder may have been deleted.
+func newInstall(configDir, dataDir, stateDir string) bool {
+	if files, err := os.ReadDir(configDir); err != nil || len(files) > 0 {
+		return false
+	}
+	for _, path := range []string{filepath.Join(dataDir, "library.db"), filepath.Join(stateDir, "player-state.json")} {
+		if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+	}
+	return true
 }
 
 // continueTracks is how many tracks one continue adds.

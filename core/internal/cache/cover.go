@@ -168,6 +168,10 @@ func (c *Cache) dynamic(ctx context.Context, lib string, rules []Rule, servers [
 				}
 			}
 		}
+		ids, err := c.withHeld(ctx, lib, r.key(), ids)
+		if err != nil {
+			return lost, nil, err
+		}
 		l, err := c.setCover(ctx, lib, r.key(), ids, false)
 		if err != nil {
 			return lost, nil, err
@@ -177,10 +181,25 @@ func (c *Cache) dynamic(ctx context.Context, lib string, rules []Rule, servers [
 	return lost, fetch, nil
 }
 
+// withHeld adds to ids the held tracks the rule covers already, so its limit
+// lets them go only once they are past.
+func (c *Cache) withHeld(ctx context.Context, lib, key string, ids []string) ([]string, error) {
+	had, err := column(ctx, c.db, "SELECT id FROM covers WHERE library_id = ? AND rule = ?", lib, key)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range had {
+		if c.isHeld(source.Ref{Library: lib, ID: id}) && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
 // recentlyPlayed cuts the played copies of libs, most recent first, to the
 // limit.
 func (c *Cache) recentlyPlayed(ctx context.Context, libs []string, l Limit) ([]source.Ref, error) {
-	rows, err := c.db.QueryContext(ctx, "SELECT library_id, id, size FROM entries WHERE played > 0 ORDER BY played DESC, library_id, id")
+	rows, err := c.db.QueryContext(ctx, "SELECT library_id, id, size FROM entries WHERE played > 0 ORDER BY played DESC, rowid DESC")
 	if err != nil {
 		return nil, err
 	}

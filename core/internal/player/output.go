@@ -37,6 +37,7 @@ func (p *Player) restart(ctx context.Context) error {
 
 func (p *Player) dropProc() {
 	p.stopFade()
+	p.dropGlide()
 	if p.proc != nil {
 		p.proc.kill()
 	}
@@ -257,6 +258,8 @@ type fade struct {
 	// at is where in the old track the fade starts; length is its duration.
 	// start is where the next track starts.
 	at, length, start float64
+	// gain is the next track's fallback, as appliedGain.
+	gain float64
 	// in is the mpv lined up with the next track (entry), until it takes
 	// over; out is the old one playing out the fade after that.
 	in, out *process
@@ -385,7 +388,7 @@ func (p *Player) lineUp(ctx context.Context, xf *fade, proc *process, next Item)
 			return fmt.Errorf("set %s: %w", pr.name, err)
 		}
 	}
-	st, ok := p.streams[next.UID]
+	st, ok := p.stream(next.UID)
 	if !ok {
 		return errors.New("the next track isn't resolved yet")
 	}
@@ -403,7 +406,7 @@ func (p *Player) lineUp(ctx context.Context, xf *fade, proc *process, next Item)
 		}
 		p.nextEntry, p.nextUID = 0, 0
 	}
-	xf.entry = entry
+	xf.entry, xf.gain = entry, p.appliedGain(next.Track, st)
 	p.setProp(ctx, "af", fmt.Sprintf("lavfi=[afade=t=out:curve=qsin:st=%.3f:d=%.3f]", xf.at, xf.length))
 	return nil
 }
@@ -416,6 +419,8 @@ func (p *Player) startFade() {
 	p.queue.selectUID(xf.uid)
 	p.curEntry = xf.entry
 	p.nextEntry, p.nextUID = 0, 0
+	p.dropGlide()
+	p.gain, p.gainWritten = xf.gain, false
 	p.pos, p.lastPos = xf.start, -1
 	p.startAt, p.endAt = xf.start, 0
 	p.beginPlay(xf.uid, 0)

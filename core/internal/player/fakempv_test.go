@@ -154,6 +154,12 @@ func fakePlayingMPV() {
 	if err != nil {
 		os.Exit(2)
 	}
+	var log *os.File
+	if path := os.Getenv("FAKE_MPV_LOG"); path != "" {
+		if log, err = os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err != nil {
+			os.Exit(2)
+		}
+	}
 	type request struct {
 		Command   []any `json:"command"`
 		RequestID int64 `json:"request_id"`
@@ -228,6 +234,10 @@ func fakePlayingMPV() {
 			prop("time-pos", pos())
 			continue
 		case req := <-reqs:
+			if log != nil {
+				data, _ := json.Marshal(req.Command)
+				_, _ = log.Write(append(data, '\n'))
+			}
 			reply := map[string]any{"request_id": req.RequestID, "error": "success"}
 			var after func()
 			switch req.Command[0] {

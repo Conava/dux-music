@@ -143,7 +143,8 @@ type Config struct {
 	LocalPlaylist func(ctx context.Context, id string) ([]source.Track, error)
 	// MostPlayed lists the tracks of every library by all-time play count.
 	MostPlayed func(ctx context.Context) ([]source.Track, error)
-	// Prefetched is told that the next track's copy is ready.
+	// Prefetched is told that the copy of a track ahead is ready, or that a
+	// held track's file is gone.
 	Prefetched func(ref source.Ref)
 	// WatchMetered says whether the connection is metered and calls
 	// onChange on every change after; nil is never metered.
@@ -175,6 +176,9 @@ type Cache struct {
 	// givenUp mirrors the given_up table.
 	givenUp map[source.Ref]bool
 	current *job
+	// stopped is set when the current download was cancelled to wait for a
+	// connection that isn't metered.
+	stopped bool
 	// top is each library's tracks by play count, for mostPlayed rules; ""
 	// holds those of every server library.
 	top map[string][]source.Track
@@ -994,6 +998,7 @@ func (c *Cache) drop(libID string, played bool) {
 		return false
 	})
 	if c.current != nil && unwanted(*c.current) {
+		c.stopped = false
 		c.cancel()
 	}
 }
@@ -1058,8 +1063,8 @@ func (c *Cache) Start() {
 func (c *Cache) run(ctx context.Context) {
 	for {
 		jctx, cancel := context.WithCancel(source.WithUrgency(ctx, source.Download))
-		j, ok := c.take(cancel)
-		c.noteWaiting()
+		j, ok := c.take(ctx, cancel)
+		c.noteWaiting(ctx)
 		if !ok {
 			cancel()
 			if !c.await(ctx) {
@@ -1095,6 +1100,8 @@ func (c *Cache) run(ctx context.Context) {
 		c.mu.Lock()
 		if later && jctx.Err() == nil {
 			c.queue = append(c.queue, j)
+		} else if c.stopped && err != nil && c.queued[j.track.Ref()] && (!j.sync || c.wanted[j.track.Ref()]) {
+			c.queue = slices.Insert(c.queue, 0, j)
 		} else {
 			delete(c.queued, j.track.Ref())
 			c.board.Forget(j.track.Ref())
@@ -1103,7 +1110,7 @@ func (c *Cache) run(ctx context.Context) {
 		if err == nil {
 			delete(c.misses, j.track.Ref())
 		}
-		c.current, c.cancel = nil, nil
+		c.current, c.cancel, c.stopped = nil, nil, false
 		c.mu.Unlock()
 		cancel()
 		c.touch(j.track.Ref())
@@ -1115,27 +1122,39 @@ func (c *Cache) run(ctx context.Context) {
 }
 
 // noteWaiting reports the queue when what holds it up changed.
-func (c *Cache) noteWaiting() {
+func (c *Cache) noteWaiting(ctx context.Context) {
+	metered := c.meteredHold(ctx)
 	c.mu.Lock()
-	code := c.waitingLocked()
+	code := c.waitingLocked(metered)
 	var refs []source.Ref
 	if code != c.waiting {
 		for _, j := range c.queue {
 			refs = append(refs, j.track.Ref())
 		}
 	}
+	changed := code != c.waiting
 	c.waiting = code
 	c.mu.Unlock()
 	c.touch(refs...)
+	if changed {
+		c.changed()
+	}
 }
 
 // take makes the first track that needn't wait the current one.
-func (c *Cache) take(cancel context.CancelFunc) (job, bool) {
+func (c *Cache) take(ctx context.Context, cancel context.CancelFunc) (job, bool) {
 	c.board.Look()
+	c.mu.Lock()
+	idle := len(c.queue) == 0
+	c.mu.Unlock()
+	if !idle {
+		c.watchMetered(c.ctx)
+	}
+	metered := c.meteredHold(ctx)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for i, j := range c.queue {
-		if _, waits := c.board.Waits(j.track.Ref()); waits {
+		if _, waits := c.board.Waits(j.track.Ref()); waits || metered(j) {
 			continue
 		}
 		c.queue = slices.Delete(c.queue, i, i+1)
@@ -1165,9 +1184,62 @@ func (c *Cache) await(ctx context.Context) bool {
 	return true
 }
 
+// codeMetered is a metered connection holding up the rules' downloads.
+const codeMetered = "metered"
+
+// meteredHold says which jobs wait for a connection that isn't metered: those
+// of rules that would download, unless the setting allows it. Tracks kept by
+// hand one by one don't wait. The returned func needs mu.
+func (c *Cache) meteredHold(ctx context.Context) func(job) bool {
+	c.mu.Lock()
+	on := c.pre.metered && !c.pre.onMetered
+	c.mu.Unlock()
+	if !on {
+		return func(job) bool { return false }
+	}
+	hand := map[source.Ref]bool{}
+	rows, err := c.db.QueryContext(ctx, "SELECT library_id, id FROM covers WHERE rule = ?", keptKey)
+	if err != nil {
+		log.Warnf("cache: read the tracks kept by hand: %v", err)
+	} else {
+		defer rows.Close()
+		for rows.Next() {
+			var ref source.Ref
+			if rows.Scan(&ref.Library, &ref.ID) == nil {
+				hand[ref] = true
+			}
+		}
+	}
+	return func(j job) bool {
+		ref := j.track.Ref()
+		// A copy downloaded ahead costs nothing to take.
+		b := c.pre.buf[ref]
+		return !hand[ref] && j.from == nil && (b == nil || !b.ready)
+	}
+}
+
+// poke has the download loop look at its queue again, and stops a download
+// that has to wait now.
+func (c *Cache) poke() {
+	metered := c.meteredHold(c.ctx)
+	c.mu.Lock()
+	if c.current != nil && metered(*c.current) {
+		c.stopped = true
+		c.cancel()
+	}
+	c.mu.Unlock()
+	select {
+	case c.wake <- struct{}{}:
+	default:
+	}
+}
+
 // waitingLocked is why downloads wait, "" when none does.
-func (c *Cache) waitingLocked() string {
+func (c *Cache) waitingLocked(metered func(job) bool) string {
 	for _, j := range c.queue {
+		if metered(j) {
+			return codeMetered
+		}
 		if code, _ := c.board.Waits(j.track.Ref()); code != "" {
 			return code
 		}
@@ -1512,6 +1584,9 @@ func (c *Cache) evict(ctx context.Context, keep source.Ref, sync bool) error {
 		if err != nil {
 			return err
 		}
+		if victim == keep && !sync && c.isHeld(keep) {
+			return nil
+		}
 		if victim == keep && !sync && c.pinned(ctx, keep) {
 			// A played download a rule holds is a pinned copy now: it stays
 			// over the limit like the others.
@@ -1538,6 +1613,12 @@ func (c *Cache) evict(ctx context.Context, keep source.Ref, sync bool) error {
 			return nil
 		}
 	}
+}
+
+func (c *Cache) isHeld(ref source.Ref) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.pre.held[ref]
 }
 
 func (c *Cache) pinned(ctx context.Context, ref source.Ref) bool {
@@ -1571,25 +1652,28 @@ func (c *Cache) victim(ctx context.Context, keep source.Ref, sync bool) (source.
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, ref := range refs {
-		if ref != keep && (!sync || !c.wanted[ref]) {
+		if ref != keep && !c.pre.held[ref] && (!sync || !c.wanted[ref]) {
 			return ref, nil
 		}
 	}
 	return keep, nil
 }
 
-// remove deletes the copies matching where, files first.
+// remove deletes the copies matching where, files first, and tells the player
+// of those it may have lined up.
 func (c *Cache) remove(ctx context.Context, where string, args ...any) error {
 	defer c.changes.Add(1)
-	rows, err := c.db.QueryContext(ctx, "SELECT file FROM entries WHERE "+where, args...)
+	rows, err := c.db.QueryContext(ctx, "SELECT library_id, id, file FROM entries WHERE "+where, args...)
 	if err != nil {
 		return err
 	}
+	var refs []source.Ref
 	var files []string
 	for rows.Next() {
+		var ref source.Ref
 		var f string
-		if rows.Scan(&f) == nil {
-			files = append(files, f)
+		if rows.Scan(&ref.Library, &ref.ID, &f) == nil {
+			refs, files = append(refs, ref), append(files, f)
 		}
 	}
 	rows.Close()
@@ -1598,8 +1682,21 @@ func (c *Cache) remove(ctx context.Context, where string, args ...any) error {
 			return err
 		}
 	}
-	_, err = c.db.ExecContext(ctx, "DELETE FROM entries WHERE "+where, args...)
-	return err
+	if _, err := c.db.ExecContext(ctx, "DELETE FROM entries WHERE "+where, args...); err != nil {
+		return err
+	}
+	for _, ref := range refs {
+		c.tellHeld(ref)
+	}
+	return nil
+}
+
+// tellHeld has the player resolve a held track again after its copy went. It
+// calls into the player, so no lock may be held.
+func (c *Cache) tellHeld(ref source.Ref) {
+	if c.cfg.Prefetched != nil && c.isHeld(ref) {
+		c.cfg.Prefetched(ref)
+	}
 }
 
 // Clear removes every copy, or those of one library, with what the rules
@@ -1616,6 +1713,7 @@ func (c *Cache) Clear(ctx context.Context, libID string) error {
 		return drop
 	})
 	if c.current != nil && (libID == "" || c.current.track.Library == libID) {
+		c.stopped = false
 		c.cancel()
 	}
 	c.full = false
@@ -1650,7 +1748,8 @@ type Entry struct {
 	Size  int64        `json:"size"`
 	Added int64        `json:"added"`
 	Used  int64        `json:"used"`
-	// Played is when the track last started playing; 0 for never.
+	// Played is when the track last started playing, or was downloaded ahead;
+	// 0 for never.
 	Played int64 `json:"played"`
 	// Rules hold the copy; empty for a copy only the size limit decides on.
 	Rules []RuleRef `json:"rules"`
@@ -1841,8 +1940,9 @@ func (c *Cache) Status(ctx context.Context) (Status, error) {
 		rs.Key, rs.Local = localPrefix+id, true
 		st.Rules = append(st.Rules, rs)
 	}
+	metered := c.meteredHold(ctx)
 	c.mu.Lock()
-	st.Limit, st.Queued, st.Full, st.Waiting = c.limit, len(c.queue), c.full, c.waitingLocked()
+	st.Limit, st.Queued, st.Full, st.Waiting = c.limit, len(c.queue), c.full, c.waitingLocked(metered)
 	if c.current != nil {
 		t := c.current.track
 		st.Downloading = &t

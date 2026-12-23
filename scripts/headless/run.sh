@@ -3,6 +3,7 @@
 # developer's session, config or audio. usage: run.sh [scenario.sh]  (default: smoke.sh; see lib.sh for its helpers)
 # A scenario's first lines may carry "# headless-timeout: SECONDS" (default 420) and "# headless-nolib": the session
 # then adds no Test and no server library before the window opens, so the window starts with an empty library list.
+# The session has no offline rule, as an install from before the default one; "# headless-new-install" keeps that rule.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
@@ -2330,6 +2331,12 @@ esac
 
 line=$(head -n 10 "$scenario" | grep -m1 '^# headless-nolib[[:space:]]*$' || true)
 nolib=${line:+1}
+
+# So that playing doesn't fill the downloads that scenarios count.
+if ! head -n 10 "$scenario" | grep -q '^# headless-new-install[[:space:]]*$'; then
+    mkdir -p "$W/config/dmusic"
+    echo '{"rules":[]}' >"$W/config/dmusic/cache.json"
+fi
 
 # The dead proxy keeps lyrics providers and artist lookups off the network (localhost, the fake server, bypasses it). Switching the lyrics setting off instead would drop the menu rows the lyrics scenario checks.
 env -i LANG=C.UTF-8 USER="$USER" HOME="$W/home" PATH="$W/bin:$repo/core/bin:/usr/bin:/bin" XDG_RUNTIME_DIR="$W/rt" \

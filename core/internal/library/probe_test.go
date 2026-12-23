@@ -115,3 +115,75 @@ func TestStreamCarriesTheSourceGain(t *testing.T) {
 	require.NotNil(t, st.GainDB)
 	assert.Equal(t, -5.5, *st.GainDB)
 }
+
+// guessOffline has a copy without a gain when cached is set, and may have
+// probed one.
+type guessOffline struct {
+	probeOffline
+	cached bool
+	probed *float64
+}
+
+func (o guessOffline) Cached(context.Context, source.Ref) (player.Stream, bool) {
+	return player.Stream{URL: "/copy"}, o.cached
+}
+func (o guessOffline) ProbedGain(context.Context, source.Ref) (float64, bool) {
+	if o.probed == nil {
+		return 0, false
+	}
+	return *o.probed, true
+}
+func (o guessOffline) TypicalGain(context.Context, string) float64 { return -11 }
+
+// A server track with no gain that a measurement can reach comes with the
+// library's typical gain as an estimate, kept apart from a known one.
+func TestStreamEstimatesAMissingGain(t *testing.T) {
+	meter := loudness.Find(false)
+	if !meter.Available() {
+		t.Skip("ffmpeg not installed")
+	}
+	server := func(has bool) func(l source.Library) source.Source {
+		return func(l source.Library) source.Source {
+			s := newCatalogServer(1)
+			s.lib = l
+			return loudServer{catalogServer: s, gain: -5, has: has}
+		}
+	}
+	local := func(l source.Library) source.Source { return fakeServerless{fakeServer{lib: l}} }
+	remote := map[string]any{"url": "http://a"}
+	for name, tc := range map[string]struct {
+		src          func(l source.Library) source.Source
+		config       map[string]any
+		off          guessOffline
+		meter        *loudness.Meter
+		known, guess *float64
+	}{
+		"server without a gain":      {server(false), remote, guessOffline{}, meter, nil, new(-11.0)},
+		"server with a gain":         {server(true), remote, guessOffline{}, meter, new(-5.0), nil},
+		"probed before":              {server(false), remote, guessOffline{probed: new(-7.0)}, meter, new(-7.0), nil},
+		"copy without a gain":        {server(false), remote, guessOffline{cached: true}, meter, nil, new(-11.0)},
+		"copy probed before":         {server(false), remote, guessOffline{cached: true, probed: new(-7.0)}, meter, new(-7.0), nil},
+		"local library":              {local, map[string]any{}, guessOffline{}, meter, nil, nil},
+		"nothing to measure it with": {server(false), remote, guessOffline{}, nil, nil, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := loudManager(t, tc.src, tc.config)
+			m.env.Meter = tc.meter
+			m.SetOffline(tc.off)
+			st, err := m.Stream(context.Background(), source.Ref{Library: "lib", ID: "t0"})
+			require.NoError(t, err)
+			assert.Equal(t, tc.known, st.GainDB)
+			assert.Equal(t, tc.guess, st.GuessDB)
+		})
+	}
+}
+
+// fakeServerless is a source without a server.
+type fakeServerless struct{ s fakeServer }
+
+func (f fakeServerless) Library() source.Library { return f.s.lib }
+func (f fakeServerless) Track(ctx context.Context, id string) (source.Track, error) {
+	return f.s.Track(ctx, id)
+}
+func (f fakeServerless) StreamURL(context.Context, string) (string, error) { return "/music/x", nil }
+func (f fakeServerless) Close() error                                      { return nil }

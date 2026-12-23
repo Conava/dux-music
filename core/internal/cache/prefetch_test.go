@@ -2,11 +2,15 @@ package cache
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -68,13 +72,13 @@ func TestPrefetchCountOnMeteredConnections(t *testing.T) {
 		nm        uint32
 		want      int
 	}{
-		{false, 0, 1},
+		{false, 0, 3},
 		{false, 1, 0},
-		{false, 2, 1},
+		{false, 2, 3},
 		{false, 3, 0},
-		{false, 4, 1},
-		{true, 1, 1},
-		{true, 3, 1},
+		{false, 4, 3},
+		{true, 1, 3},
+		{true, 3, 3},
 	}
 	for _, tt := range tests {
 		assert.Equal(t, tt.want, prefetchCount(tt.onMetered, library.Metered(tt.nm)), "%+v", tt)
@@ -141,37 +145,34 @@ func (e *env) hits(id string) int {
 	return e.cat.hits[id]
 }
 
-// The buffer follows the queue: the next track is downloaded, the current
-// one keeps its copy, and whatever leaves the window is deleted.
+// The buffer follows the queue: the next three tracks are downloaded, the
+// current one keeps its copy, and whatever leaves the window is deleted.
 func TestPrefetchFollowsTheQueue(t *testing.T) {
 	e, ctx := pf(t)
 	e.c.SetPrefetch(ctx, false)
-	q := queueOf(e.lib, player.RepeatOff, "a", "b", "c", "d")
+	q := queueOf(e.lib, player.RepeatOff, "a", "b", "c", "d", "f")
 
 	e.at(ctx, player.StateStopped, 0, q)
 	assert.Empty(t, e.ahead(), "nothing is fetched while nothing plays")
 
 	e.at(ctx, player.StatePlaying, 0, q)
-	assert.Equal(t, []string{"b"}, e.ahead())
-	e.buffer(t, "b")
-	st, err := e.m.Stream(ctx, source.Ref{Library: e.lib, ID: "b"})
+	assert.Equal(t, []string{"b", "c", "d"}, e.ahead())
+	e.buffer(t, "b", "c", "d")
+	st, err := e.m.Stream(ctx, source.Ref{Library: e.lib, ID: "c"})
 	require.NoError(t, err)
-	assert.True(t, strings.HasPrefix(st.URL, filepath.Join(e.c.cfg.Dir, prefetchDir)), "the next track plays from its copy")
+	assert.True(t, strings.HasPrefix(st.URL, filepath.Join(e.c.cfg.Dir, prefetchDir)), "a track ahead plays from its copy")
 
 	e.at(ctx, player.StatePlaying, 1, q)
-	e.buffer(t, "b", "c")
+	e.buffer(t, "b", "c", "d", "f")
 
 	assert.Zero(t, e.hits("a"), "the track playing first streams")
 
 	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "d", "c", "a"))
-	e.buffer(t, "c")
-
-	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "c", "b"))
-	e.buffer(t, "c", "b")
+	e.buffer(t, "d", "c", "a")
 
 	e.at(ctx, player.StateStopped, 0, q)
 	e.buffer(t)
-	assert.Equal(t, 2, e.hits("b"), "b left the window and came back")
+	assert.Equal(t, 1, e.hits("b"))
 	assert.Equal(t, 1, e.hits("c"))
 }
 
@@ -194,7 +195,7 @@ func TestPrefetchCancelsWhatLeavesTheWindow(t *testing.T) {
 	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "slow", "c"))
 	require.Eventually(t, func() bool { return e.hits("slow") == 1 }, 10*time.Second, 5*time.Millisecond)
 
-	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "c", "slow"))
+	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "c"))
 	e.buffer(t, "c")
 	assert.Nil(t, e.c.buffered(source.Ref{Library: e.lib, ID: "slow"}))
 }
@@ -216,6 +217,25 @@ func TestPrefetchOnMetered(t *testing.T) {
 	e.buffer(t, "b")
 }
 
+// The next track, lined up from its copy, is told of once the copy is gone.
+func TestPrefetchTellsOfADroppedCopy(t *testing.T) {
+	e, ctx := pf(t)
+	var onChange func(bool)
+	e.c.cfg.WatchMetered = func(_ context.Context, f func(bool)) bool { onChange = f; return false }
+	e.c.SetPrefetch(ctx, false)
+	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "b"))
+	e.buffer(t, "b")
+	file := e.lined(t, "b")
+	var gone atomic.Bool
+	e.c.cfg.Prefetched = func(ref source.Ref) {
+		if _, err := os.Stat(file); ref == e.ref("b") && errors.Is(err, fs.ErrNotExist) {
+			gone.Store(true)
+		}
+	}
+	onChange(true)
+	assert.Eventually(t, gone.Load, 5*time.Second, 5*time.Millisecond)
+}
+
 // A copy that leaves the buffer while an offline rule wants its track
 // becomes a cached copy, without a second download.
 func TestPrefetchedCopyGoesToTheCache(t *testing.T) {
@@ -223,10 +243,9 @@ func TestPrefetchedCopyGoesToTheCache(t *testing.T) {
 	e.setRules(t, album("A1"))
 	e.c.Sync(ctx, e.lib, all)
 	e.c.SetPrefetch(ctx, false)
-	q := queueOf(e.lib, player.RepeatOff, "x", "a", "y")
-	e.at(ctx, player.StatePlaying, 0, q)
+	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "x", "a"))
 	e.buffer(t, "a")
-	e.at(ctx, player.StatePlaying, 2, q)
+	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "x"))
 	e.buffer(t)
 	require.Eventually(t, func() bool { return assert.ObjectsAreEqual([]string{"a"}, cached(t, e.c)) },
 		10*time.Second, 5*time.Millisecond)
@@ -336,4 +355,152 @@ func TestProbeAfterAFailedPrefetch(t *testing.T) {
 	_, err := e.c.Probe(ctx, source.Ref{Library: e.lib, ID: "b"})
 	require.NoError(t, err)
 	assert.Equal(t, 2, e.hits("b"))
+}
+
+func (e *env) entries(t *testing.T, want ...string) {
+	t.Helper()
+	slices.Sort(want)
+	var got []string
+	require.Eventually(t, func() bool {
+		got = cached(t, e.c)
+		slices.Sort(got)
+		return slices.Equal(want, got)
+	}, 10*time.Second, 5*time.Millisecond, "kept %v, want %v", &got, want)
+}
+
+// The tracks ahead come one at a time, in play order, and a new next track
+// doesn't wait for one further off.
+func TestPrefetchOneAtATimeNextFirst(t *testing.T) {
+	e, ctx := pf(t)
+	e.c.SetPrefetch(ctx, false)
+	e.cat.set(func(c *catalog) { c.hold["b"], c.hold["slow"] = make(chan struct{}), make(chan struct{}) })
+	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "b", "slow", "d"))
+	require.Eventually(t, func() bool { return e.hits("b") == 1 }, 10*time.Second, 5*time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
+	assert.Zero(t, e.hits("slow")+e.hits("d"))
+	e.cat.set(func(c *catalog) { close(c.hold["b"]) })
+	require.Eventually(t, func() bool { return e.hits("slow") == 1 }, 10*time.Second, 5*time.Millisecond)
+	assert.Zero(t, e.hits("d"))
+
+	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "x", "slow", "d"))
+	require.Eventually(t, func() bool { return e.hits("x") == 1 }, 10*time.Second, 5*time.Millisecond)
+}
+
+// A service that can refuse streams is asked for the tracks further off in
+// turns, and not at all while it refuses; the next track waits for neither.
+func TestPrefetchPacesTheTracksFurtherOff(t *testing.T) {
+	const pause = 300 * time.Millisecond
+	e, ctx := pf(t)
+	e.c.pause, e.c.poll = pause, 10*time.Millisecond
+	e.c.SetPrefetch(ctx, false)
+	start := time.Now()
+	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "b", "c", "d"))
+	e.buffer(t, "b", "c", "d")
+	assert.GreaterOrEqual(t, time.Since(start), pause, "the third waits its turn after the second")
+
+	e.cat.set(func(c *catalog) { c.wait = time.Hour })
+	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "x", "y", "z"))
+	require.Eventually(t, func() bool { return e.hits("x") == 1 }, pause, 5*time.Millisecond, "the next is asked at once")
+	time.Sleep(2 * pause)
+	assert.Zero(t, e.hits("y")+e.hits("z"))
+
+	e.cat.set(func(c *catalog) { c.wait = 0 })
+	e.buffer(t, "x", "y", "z")
+}
+
+// A refused track isn't asked for again while it stays further off.
+func TestPrefetchDoesNotLoopOnARefusal(t *testing.T) {
+	e, ctx := pf(t)
+	e.c.SetPrefetch(ctx, false)
+	e.cat.set(func(c *catalog) { c.later = map[string]error{"c": source.ErrTooManyRequests} })
+	q := queueOf(e.lib, player.RepeatOff, "a", "b", "c", "d")
+	e.at(ctx, player.StatePlaying, 0, q)
+	e.buffer(t, "b", "d")
+	for range 3 {
+		e.at(ctx, player.StatePlaying, 0, q)
+	}
+	time.Sleep(50 * time.Millisecond)
+	lookups := func() (n int) { e.cat.set(func(c *catalog) { n = c.lookups }); return n }
+	assert.Equal(t, 3, lookups())
+
+	// As the next track it gets one more try.
+	e.cat.set(func(c *catalog) { c.later = nil })
+	e.at(ctx, player.StatePlaying, 1, q)
+	e.buffer(t, "b", "c", "d")
+}
+
+// While a played rule covers the library, every complete prefetched copy is
+// kept, played or not, and its lyrics are asked for; an excluded track stays
+// out, and without the rule the copy goes.
+func TestPrefetchedCopiesStayUnderAPlayedRule(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		rules []Rule
+		want  []string
+	}{
+		{"played rule", []Rule{{Kind: KindPlayed, Limit: &Limit{Songs: 10}}}, []string{"b", "d"}},
+		{"no rule", nil, []string{}},
+		{"another dynamic rule", []Rule{{Kind: KindMostPlayed, Limit: &Limit{Songs: 10}}}, []string{}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			e, ctx := pf(t)
+			var mu sync.Mutex
+			stored := map[string]bool{}
+			e.c.cfg.Publish = func(topic string, data any) {
+				if topic == TopicStored {
+					mu.Lock()
+					defer mu.Unlock()
+					stored[data.(source.Track).ID] = true
+				}
+			}
+			e.setRules(t, tt.rules...)
+			e.exclude(t, "c")
+			e.c.SetPrefetch(ctx, false)
+			e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "b", "c", "d"))
+			e.buffer(t, "b", "d")
+			e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a"))
+			e.buffer(t)
+			e.entries(t, tt.want...)
+			mu.Lock()
+			defer mu.Unlock()
+			assert.Len(t, stored, len(tt.want))
+			for _, id := range tt.want {
+				assert.True(t, stored[id], id)
+				has, _ := e.c.Has(ctx, source.Ref{Library: e.lib, ID: id})
+				assert.True(t, has, id)
+			}
+		})
+	}
+}
+
+// A rule that comes while the copy is buffered takes it in as it leaves.
+func TestARuleAddedLaterTakesTheBufferIn(t *testing.T) {
+	e, ctx := pf(t)
+	e.c.SetPrefetch(ctx, false)
+	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "b"))
+	e.buffer(t, "b")
+	e.setRules(t, Rule{Kind: KindPlayed, Limit: &Limit{Songs: 10}})
+	e.at(ctx, player.StateStopped, 0, queueOf(e.lib, player.RepeatOff, "a", "b"))
+	e.entries(t, "b")
+	assert.Equal(t, 1, e.hits("b"))
+}
+
+// Kept unplayed copies count in the rule's limit, the download as their last
+// use.
+func TestKeptPrefetchesCountInTheLimit(t *testing.T) {
+	e, ctx := pf(t)
+	e.setRules(t, Rule{Kind: KindPlayed, Limit: &Limit{Songs: 2}})
+	e.play(t, "old")
+	_, err := e.c.db.ExecContext(ctx, "UPDATE entries SET played = 1, used = 1")
+	require.NoError(t, err)
+	e.c.SetPrefetch(ctx, false)
+	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "b", "c"))
+	e.entries(t, "b", "c")
+}
+
+func (e *env) exclude(t *testing.T, id string) {
+	t.Helper()
+	e.c.mu.Lock()
+	defer e.c.mu.Unlock()
+	e.c.excluded[source.Ref{Library: e.lib, ID: id}] = true
 }

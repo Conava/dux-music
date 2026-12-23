@@ -150,6 +150,8 @@ wait_until "the album's tracks" 30 rows_are 3
 settle 1
 shot anon-album
 origin='{"kind":"album","library":"'"$lib"'","id":"'"$album"'","name":"Night Garden"}'
+# before the playback, which downloads the next tracks ahead: a copy from before the restriction would be kept
+echo headless403 >"$W/ytm/aged"
 rpc player.play "{\"tracks\":[{\"library\":\"$lib\",\"id\":\"headless401\"},{\"library\":\"$lib\",\"id\":\"headless402\"},{\"library\":\"$lib\",\"id\":\"headless403\"}],\"index\":0,\"origin\":$origin}" >/dev/null
 wait_until "playback" 30 is_playing
 wait_until "the position to advance" 30 position_over 1.5
@@ -175,7 +177,6 @@ slow_on() { echo "$album" >"$W/ytm/hold"; }
 slow_off() { rm -f "$W/ytm/hold"; }
 stall_on() { echo 4000 >"$W/ytm/slowmedia"; }
 stall_off() { rm -f "$W/ytm/slowmedia"; }
-echo headless403 >"$W/ytm/aged"
 transfer_journey album "$album" 2 1
 rm -f "$W/ytm/aged"
 

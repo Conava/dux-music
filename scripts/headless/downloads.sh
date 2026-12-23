@@ -1,5 +1,6 @@
 # Offline rules end to end against the fake server: the Save to folder and Keep on this device cards, the save location (ask, a fixed folder, Open folder, Change picked and cancelled), copies by rule, Add rule for all servers and for a library, delete (after the Undo toast), delete and exclude, Keep again and a second library. A server album saved as files.
 # Needs SERVER=1.
+# headless-new-install
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -36,6 +37,16 @@ if [ -z "$lib" ]; then
     exit 1
 fi
 
+# a new install keeps what was played; the counts below are about the rules added here
+fact "the rule of a new install" "$(rpc cache.status '{}' | jsonq '[(r["kind"], r["library"] if "library" in r else "", r["limit"]["bytes"]) for r in d["rules"]]')" "[('played', '', 10000000000)]"
+ui settings downloads
+settle 2
+# the settings window opens small: maximize it so the whole rules list shows
+hyprctl dispatch 'hl.dsp.window.fullscreen({mode="maximized"})' >/dev/null
+settle 2
+shot downloads-new-install
+rpc cache.removeRule '{"kind":"played"}' >/dev/null
+
 # two favorites and an album, kept by rules; one track kept by hand
 for t in tr-1-1-1 tr-2-1-1; do
     rpc marks.setFavorite "{\"library\":\"$lib\",\"kind\":\"track\",\"id\":\"$t\",\"favorite\":true}" >/dev/null
@@ -66,9 +77,6 @@ wait_until "the deleted file" 60 saved_all
 fact "the deleted file is back" "$([ -s "$first" ] && echo yes || echo no)" yes
 
 ui settings downloads
-settle 2
-# the settings window opens small: maximize it so the whole rules list shows
-hyprctl dispatch 'hl.dsp.window.fullscreen({mode="maximized"})' >/dev/null
 settle 2
 shot downloads-rules
 # one card per action; the rules of both sit in their own groups

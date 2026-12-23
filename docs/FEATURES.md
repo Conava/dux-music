@@ -52,7 +52,8 @@ The full list of what Dux Music does. The [README](../README.md) has the short v
 
 ## Offline and saving
 
-- Keep on this device (Settings > Downloads) keeps copies of server and YouTube Music tracks in the app. The icon button on an album, playlist or artist page keeps it, and its tooltip tells how far it is. Rules for favorites, recently or most played tracks and everything cover all servers or one, and rules for an album, artist or playlist cover that one. There is a size limit, and the next song preloads.
+- Keep on this device (Settings > Downloads) keeps copies of server and YouTube Music tracks in the app. The icon button on an album, playlist or artist page keeps it, and its tooltip tells how far it is. Rules for favorites, recently or most played tracks and everything cover all servers or one, and rules for an album, artist or playlist cover that one. There is a size limit. The next three songs of the queue are downloaded ahead, one at a time. On a metered connection nothing is downloaded ahead and rules wait, unless Keep on metered connections is on; single songs kept from their menu download anyway. The playing and the next songs keep their copies when a rule or the size limit makes room, and go once they are past.
+- A new install starts with one rule, which keeps recently played songs of all servers with their lyrics, up to 10 GB. While a recently played rule covers a library, songs downloaded ahead are kept too, played or not. The rule can be changed or removed like any other.
 - Favorites and ratings set while a server is unreachable are sent once it is back.
 - The track menu has Rate… (stars; for libraries that store ratings) and Show in folder (local files, selected in the file manager where it supports that). A menu saved before they existed adds them in Settings > Pages.
 - Each server library's kept tracks are listed in Downloads, where a track can be deleted, or deleted and excluded so no rule keeps it again until Keep again.
@@ -62,6 +63,7 @@ The full list of what Dux Music does. The [README](../README.md) has the short v
 ## Playback
 
 - Gapless playback, crossfade, volume normalization, skipping leading and trailing silence, an equalizer and several outputs at once.
+- With volume normalization on and ffmpeg installed, a server or YouTube Music song that has no loudness value yet starts at the typical level of its library and, once measured, eases to its own at about 1 dB a second.
 - Stop after a chosen queue entry. Shuffle mixes the tracks of a list of tracks (a playlist, favorites, the tracks page, history, one album on its own, Shuffle all) and orders the albums of a list of albums (an Albums list or shelf, a genre's or library's albums) while each album stays in track order. It holds for the shuffle buttons, the shuffle switch on a running queue, a restored queue and `dmusic shuffle`. An artist's page shuffles tracks.
 - When the queue ends it continues with similar tracks by default, or random ones, or stops (Settings, Playback). 5 tracks at a time. Similar picks by the artists, genres and playlists of the whole session and the server's similar tracks.
 - Clear queue, in the queue's ⋮ menu, removes everything but the current track, which plays on, and stops the queue from continuing. The setting stays, and the next queue follows it again. Undo brings back the tracks and the continuing.

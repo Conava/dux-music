@@ -41,5 +41,6 @@ if [ -n "$libraries" ]; then
     done
 fi
 
-XDG_CONFIG_HOME=$root/config XDG_DATA_HOME=$root/data XDG_STATE_HOME=$root/state XDG_CACHE_HOME=$root/cache \
+# the copied library.db would otherwise mark the start as a used install, without the default download rule
+DMUSIC_NEW_INSTALL=1 XDG_CONFIG_HOME=$root/config XDG_DATA_HOME=$root/data XDG_STATE_HOME=$root/state XDG_CACHE_HOME=$root/cache \
     exec "$binary" show -c "$shell_dir"

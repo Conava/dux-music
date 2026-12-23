@@ -9,8 +9,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -85,12 +88,17 @@ const (
 )
 
 // Stream is what mpv opens for a track. GainDB is a measured loudness
-// correction, used only when the file has no ReplayGain tags; Silence is
+// correction, used only when the file has no ReplayGain tags; GuessDB is an
+// estimate to play at while there is none, which is never stored; Silence is
 // the file's measured leading and trailing silence.
 type Stream struct {
 	URL     string
 	GainDB  *float64
+	GuessDB *float64
 	Silence loudness.Silence
+	// gone marks an entry that keeps the playing track's gain and silence but
+	// can't be opened any more.
+	gone bool
 }
 
 // errNoSound is a start that found neither mpv nor a sound server.
@@ -475,6 +483,12 @@ type Player struct {
 	// crossfade starts its second mpv with them too.
 	mpvArgs     []string
 	scriptProbe scriptProbe
+	// gain is the fallback the open file plays with (0: none) and nextGain
+	// the lined-up one's; gainWritten is set once it was changed while open.
+	gain, nextGain float64
+	gainWritten    bool
+	glide          *glide
+	glideTick      <-chan time.Time
 }
 
 // load is a current-track load waiting for its stream URL.
@@ -571,6 +585,10 @@ func (p *Player) Run(ctx context.Context) {
 			p.onFadeEvents()
 		case <-fadeExited:
 			p.endFade()
+		case <-p.glideTick:
+			p.glideTick = nil
+			p.drainEvents()
+			p.stepGlide(ctx)
 		case <-p.saveTimer:
 			p.save()
 		case <-p.sleepTimer:
@@ -910,6 +928,7 @@ func (p *Player) handle(m message) {
 		p.cfg.Publish(TopicError, map[string]string{"message": msg, "code": CodeNoOutput})
 	case "file-loaded":
 		p.loaded, p.cueing = true, false
+		p.endGlide(context.Background())
 		p.applyEnd(context.Background())
 		if p.pendingSeek >= 0 {
 			if err := p.sendSeek(context.Background()); err != nil {
@@ -1007,6 +1026,14 @@ func (p *Player) onStartFile(entry int64) {
 	p.stopFade()
 	p.queue.selectUID(p.nextUID)
 	p.curEntry = entry
+	p.dropGlide()
+	// mpv is on the new file before this event is read, so a change made for
+	// the old one may have landed on it.
+	rewrite := p.gainWritten
+	p.gain, p.gainWritten = p.nextGain, false
+	if rewrite {
+		p.writeGain(context.Background(), p.gain)
+	}
 	start := p.nextStart
 	p.nextEntry, p.nextUID = 0, 0
 	// -1: the new track's first time-pos is reported at once.
@@ -1222,9 +1249,8 @@ func (p *Player) loadfile(ctx context.Context, proc *process, it Item, st Stream
 	if start > 0 {
 		opts = append(opts, "start="+strconv.FormatFloat(start, 'f', 3, 64))
 	}
-	if gain := p.fallbackGain(it.Track, st.GainDB); gain != nil {
-		// Per-file option: mpv uses it only when the file has no ReplayGain
-		// tags and ReplayGain is on.
+	if gain := p.loadGain(it.Track, st); gain != nil {
+		// Per-file option: mpv uses it when the file has no ReplayGain tags.
 		opts = append(opts, "replaygain-fallback="+strconv.FormatFloat(*gain, 'f', 2, 64))
 	}
 	if len(opts) > 0 {
@@ -1248,9 +1274,18 @@ func (p *Player) loadfile(ctx context.Context, proc *process, it Item, st Stream
 	return reply.EntryID, nil
 }
 
+// stream is the kept stream of an item that can still be opened.
+func (p *Player) stream(uid uint64) (Stream, bool) {
+	st, ok := p.streams[uid]
+	return st, ok && !st.gone
+}
+
 // keepStream keeps a resolved stream; one without any gain is probed, and
 // the gain applies once it is in.
 func (p *Player) keepStream(it Item, st Stream) {
+	if old := p.streams[it.UID]; old.gone && st.GainDB == nil {
+		st.GainDB = old.GainDB
+	}
 	p.streams[it.UID] = st
 	pr, ok := p.cfg.Resolver.(Prober)
 	if !ok || p.opts.ReplayGain == "no" || p.fallbackGain(it.Track, st.GainDB) != nil {
@@ -1267,10 +1302,19 @@ func (p *Player) keepStream(it Item, st Stream) {
 	})
 }
 
-// StreamReady resolves the next track again once a local copy of ref is
-// ready, so it plays from that instead of the stream lined up before.
+// StreamReady resolves the next track again once ref's local copy changed:
+// ready, so it plays from that instead of the stream lined up before, or
+// deleted.
 func (p *Player) StreamReady(ctx context.Context, ref source.Ref) error {
 	return p.do(ctx, func(ctx context.Context) error {
+		// The playing track keeps its entry for the gain and silence.
+		cur, playing := p.queue.Current()
+		if playing && cur.Track.Ref() == ref {
+			if st, ok := p.streams[cur.UID]; ok && fileGone(st.URL) {
+				st.gone = true
+				p.streams[cur.UID] = st
+			}
+		}
 		next, ok := p.queue.Peek()
 		if !ok || next.Track.Ref() != ref || !p.active || p.remote != nil {
 			return nil
@@ -1278,7 +1322,13 @@ func (p *Player) StreamReady(ctx context.Context, ref source.Ref) error {
 		if _, resolved := p.streams[next.UID]; !resolved {
 			return nil
 		}
-		delete(p.streams, next.UID)
+		// With repeat all and one track the next one is the playing one.
+		if st := p.streams[next.UID]; playing && next.UID == cur.UID {
+			st.gone = true
+			p.streams[next.UID] = st
+		} else {
+			delete(p.streams, next.UID)
+		}
 		if p.nextUID == next.UID {
 			if _, err := p.cmd(ctx, "playlist-clear"); err != nil {
 				log.Warnf("mpv playlist-clear: %v", err)
@@ -1290,8 +1340,16 @@ func (p *Player) StreamReady(ctx context.Context, ref source.Ref) error {
 	})
 }
 
+func fileGone(path string) bool {
+	if !filepath.IsAbs(path) {
+		return false
+	}
+	_, err := os.Stat(path)
+	return errors.Is(err, fs.ErrNotExist)
+}
+
 // gainProbed gives the current or next track its probed gain: the playing
-// one at once, a lined-up one by lining it up again.
+// one glides to it, a lined-up one is lined up again.
 func (p *Player) gainProbed(ctx context.Context, ref source.Ref, gain float64) {
 	cur, _ := p.queue.Current()
 	next, _ := p.queue.Peek()
@@ -1304,14 +1362,12 @@ func (p *Player) gainProbed(ctx context.Context, ref source.Ref, gain float64) {
 		p.streams[it.UID] = st
 		switch {
 		case it.UID == cur.UID:
-			if p.active && p.remote == nil && p.proc != nil {
-				p.setProp(ctx, "file-local-options/replaygain-fallback", gain)
-			}
+			p.startGlide(ctx, gain)
+		case p.fadeLinedUp() && p.xf.uid == it.UID && p.xf.in != nil:
+			p.stopFade()
+			p.syncNext(ctx)
 		case p.nextUID == it.UID:
-			if _, err := p.cmd(ctx, "playlist-clear"); err != nil {
-				log.Warnf("mpv playlist-clear: %v", err)
-			}
-			p.nextEntry, p.nextUID = 0, 0
+			p.dropNext(ctx)
 			p.syncNext(ctx)
 		}
 	}
@@ -1368,7 +1424,7 @@ func (p *Player) loadCurrent(ctx context.Context, start float64, play bool) erro
 		}
 		return nil
 	}
-	if st, ok := p.streams[it.UID]; ok {
+	if st, ok := p.stream(it.UID); ok {
 		p.tellDue(it)
 		return p.open(ctx, it, st, start, play)
 	}
@@ -1556,6 +1612,8 @@ func (p *Player) open(ctx context.Context, it Item, st Stream, start float64, pl
 	}
 	p.curEntry, p.endedInto = id, 0
 	p.nextEntry, p.nextUID = 0, 0
+	p.dropGlide()
+	p.gain, p.gainWritten = p.appliedGain(it.Track, st), false
 	clear(p.passed)
 	p.toldPassed = false
 	p.active = true
@@ -1628,7 +1686,7 @@ func (p *Player) syncNext(ctx context.Context) {
 	if !ok {
 		return
 	}
-	st, resolved := p.streams[want.UID]
+	st, resolved := p.stream(want.UID)
 	if !resolved {
 		p.prefetch(want)
 		return
@@ -1641,6 +1699,7 @@ func (p *Player) syncNext(ctx context.Context) {
 		return
 	}
 	p.nextEntry, p.nextUID, p.nextStart = id, want.UID, start
+	p.nextGain = p.appliedGain(want.Track, st)
 }
 
 // joins says the change from a to b stays gapless: neither a crossfade nor
@@ -1730,7 +1789,7 @@ func (p *Player) lastCall() {
 	if p.remote != nil {
 		return
 	}
-	if _, resolved := p.streams[next.UID]; resolved || p.calledFor == cur.UID || p.resolving[next.UID] || p.isHeld(next) {
+	if _, resolved := p.stream(next.UID); resolved || p.calledFor == cur.UID || p.resolving[next.UID] || p.isHeld(next) {
 		return
 	}
 	p.calledFor = cur.UID
@@ -1823,6 +1882,7 @@ func (p *Player) lookup(it Item, urgency source.Urgency) {
 // it; callers that end the track for good reset pos themselves.
 func (p *Player) stop(ctx context.Context) {
 	p.stopFade()
+	p.dropGlide()
 	p.cancelLoad()
 	p.dropAhead()
 	p.tellDue()
@@ -2307,6 +2367,9 @@ func (p *Player) seek(ctx context.Context, pos float64, relative bool) error {
 		return nil
 	}
 	p.stopFade()
+	if p.loaded {
+		p.endGlide(ctx)
+	}
 	if !p.loaded {
 		if relative {
 			pos += max(p.pos, 0)
@@ -2647,6 +2710,7 @@ func (p *Player) Configure(ctx context.Context, o Options) error {
 	}
 	return p.do(ctx, func(ctx context.Context) error {
 		wasOff := p.continueMode() == ""
+		regain := o.ReplayGain != p.opts.ReplayGain
 		p.opts = o
 		p.idleTimer = nil
 		if sysErr == nil {
@@ -2655,6 +2719,9 @@ func (p *Player) Configure(ctx context.Context, o Options) error {
 		if p.proc != nil {
 			p.applyOptions(ctx)
 			p.setProp(ctx, "mute", p.mpvMuted())
+		}
+		if regain {
+			p.regain(ctx)
 		}
 		p.syncNext(ctx)
 		switch {

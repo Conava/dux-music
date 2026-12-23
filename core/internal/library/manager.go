@@ -197,6 +197,8 @@ type Offline interface {
 	Buffered(ctx context.Context, ref source.Ref) (player.Stream, bool)
 	// ProbedGain is the gain Probe measured for a track that isn't cached.
 	ProbedGain(ctx context.Context, ref source.Ref) (float64, bool)
+	// TypicalGain is what an unmeasured track of a library is likely to need.
+	TypicalGain(ctx context.Context, libID string) float64
 	// Probe measures a track's gain from the start of its stream.
 	Probe(ctx context.Context, ref source.Ref) (float64, error)
 	// Changes counts the copies, prefetched ones included, that came or went.
@@ -1052,8 +1054,24 @@ func (m *Manager) storedTrack(ctx context.Context, ref source.Ref) (source.Track
 }
 
 // Stream implements player.Resolver. A cached or prefetched copy wins over
-// the server.
+// the server. A server track without a gain comes with an estimate, as long
+// as a measurement can follow.
 func (m *Manager) Stream(ctx context.Context, ref source.Ref) (player.Stream, error) {
+	st, err := m.stream(ctx, ref)
+	off := m.offline.Load()
+	if err != nil || st.GainDB != nil || off == nil || !m.Server(ref.Library) {
+		return st, err
+	}
+	if gain, ok := (*off).ProbedGain(ctx, ref); ok {
+		st.GainDB = &gain
+	} else if m.env.Meter.Available() {
+		gain = (*off).TypicalGain(ctx, ref.Library)
+		st.GuessDB = &gain
+	}
+	return st, nil
+}
+
+func (m *Manager) stream(ctx context.Context, ref source.Ref) (player.Stream, error) {
 	if off := m.offline.Load(); off != nil {
 		if st, ok := (*off).Cached(ctx, ref); ok {
 			return st, nil
@@ -1085,11 +1103,6 @@ func (m *Manager) Stream(ctx context.Context, ref source.Ref) (player.Stream, er
 			st.GainDB = &gain
 		}
 		st.Silence = l.Silence(ctx, ref.ID)
-	}
-	if off := m.offline.Load(); off != nil && st.GainDB == nil {
-		if gain, ok := (*off).ProbedGain(ctx, ref); ok {
-			st.GainDB = &gain
-		}
 	}
 	return st, nil
 }

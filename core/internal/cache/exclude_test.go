@@ -173,7 +173,7 @@ func TestPrefetchSkipsExcluded(t *testing.T) {
 	e.c.SetPrefetch(ctx, false)
 	q := queueOf(e.lib, player.RepeatOff, "a", "b", "c")
 	e.at(ctx, player.StatePlaying, 0, q)
-	assert.Empty(t, e.ahead())
+	assert.Equal(t, []string{"c"}, e.ahead())
 	e.at(ctx, player.StatePlaying, 1, q)
 	assert.Equal(t, []string{"c"}, e.ahead())
 }

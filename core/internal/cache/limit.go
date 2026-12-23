@@ -22,6 +22,21 @@ import (
 
 func limitPath(dir string) string { return filepath.Join(dir, "cache.json") }
 
+// SeedRules gives a new install its rule, before the cache opens: what was
+// played is kept on this device. It is saved once, so removing it lasts. A
+// cache.json that is already there, readable or not, is left alone.
+func SeedRules(configDir string) error {
+	if _, err := os.Stat(limitPath(configDir)); !errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	rule := Rule{Kind: KindPlayed, Limit: &Limit{Bytes: DefaultLimit}}
+	data, err := json.MarshalIndent(map[string]any{"rules": []any{rule.saved()}}, "", "  ")
+	if err != nil {
+		return err
+	}
+	return atomicfile.WriteFile(limitPath(configDir), data, 0o600)
+}
+
 // readFile reads cache.json; a missing file is empty.
 func readFile(dir string) (map[string]any, error) {
 	m := map[string]any{}

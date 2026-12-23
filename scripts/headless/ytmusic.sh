@@ -335,10 +335,15 @@ settle 2
 shot ytm-save-waits-rows
 ui settings downloads
 settle 1
+# only a play that asks the service ends the refusal, so it needs a song that nothing looked up ahead: one that joins the
+# catalog now
+for ext in webm m4a; do ln "$W/ytm/headless601.$ext" "$W/ytm/headlessAI2.$ext"; done
+touch "$W/ytm/ai"
+calls_before=$(player_calls)
 rm "$W/ytm/block"
-# a track whose address isn't known yet, so that the service is asked
-new_track_plays() { [ "$(rpc player.play "{\"tracks\":[{\"library\":\"$lib\",\"id\":\"headless601\"}],\"index\":0}" | python3 -I -c 'import json, sys; print(json.load(sys.stdin).get("code", "plays"))')" = plays ]; }
+new_track_plays() { [ "$(rpc player.play "{\"tracks\":[{\"library\":\"$lib\",\"id\":\"headlessAI2\"}],\"index\":0}" | python3 -I -c 'import json, sys; print(json.load(sys.stdin).get("code", "plays"))')" = plays ]; }
 wait_until "playback once the service answers again" 30 new_track_plays
+fact "the play asked the service" "$([ "$(player_calls)" -gt "$calls_before" ] && echo yes || echo no)" yes
 wait_until "the three files of the one-time save" 90 saved_once
 fact "no hidden file is left" "$(find "$W/once" -name '.*' -type f | wc -l)" 0
 if command -v ffprobe >/dev/null; then
