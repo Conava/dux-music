@@ -1,0 +1,205 @@
+package player
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/duxlabs-dev/dux-go/log"
+)
+
+// stop unloads the track but keeps the position, so resume continues from
+// it; callers that end the track for good reset pos themselves.
+func (p *Player) stop(ctx context.Context) {
+	p.stopFade()
+	p.dropGlide()
+	p.cancelLoad()
+	p.dropAhead()
+	p.tellDue()
+	// A stream URL may carry a session token that expires; resolve again.
+	clear(p.streams)
+	for _, cancel := range p.probes {
+		cancel()
+	}
+	clear(p.probes)
+	if p.remote != nil {
+		p.remote.Stop()
+		p.remote = nil
+		p.volume = p.localVolume
+	}
+	if p.proc != nil {
+		if _, err := p.cmd(ctx, "stop"); err != nil {
+			log.Warnf("mpv stop: %v", err)
+		}
+	}
+	p.active, p.cueing = false, false
+	p.curEntry, p.nextEntry, p.nextUID, p.endedInto = 0, 0, 0, 0
+	p.lastPos = 0
+	p.loaded = false
+	p.dropSeek()
+}
+
+// Resume plays from where playback is, or restarts the current item once the
+// queue has finished.
+func (p *Player) Resume(ctx context.Context) error {
+	return p.doPlay(ctx, p.resume)
+}
+
+func (p *Player) resume(ctx context.Context) error {
+	p.cueing = false
+	if l := p.loading; l != nil {
+		l.play = true
+		p.publishStatus()
+		return nil
+	}
+	if !p.active {
+		p.pick()
+		return p.loadCurrent(ctx, p.pos, true)
+	}
+	return p.trySetProp(ctx, "pause", false)
+}
+
+// Cue loads the current item paused at the saved position, for a restart that
+// brings back a paused player. It does nothing when something is loaded, and
+// doesn't wait for the stream: a track that can't load stays stopped there.
+func (p *Player) Cue(ctx context.Context) error {
+	return p.do(ctx, func(ctx context.Context) error {
+		it, ok := p.queue.Current()
+		if !ok || p.active || p.loading != nil {
+			return nil
+		}
+		if p.queue.skip != nil && p.queue.skip(it) {
+			return fmt.Errorf("%q can't play right now", it.Track.Title)
+		}
+		if err := p.trySetProp(ctx, "pause", true); err != nil {
+			return err
+		}
+		p.pick()
+		err := p.loadCurrent(ctx, p.pos, false)
+		if err != nil && !errors.Is(err, errLoading) {
+			return err
+		}
+		p.cueing = true
+		return nil
+	})
+}
+
+func (p *Player) Pause(ctx context.Context) error {
+	return p.do(ctx, func(ctx context.Context) error {
+		if l := p.loading; l != nil {
+			l.play = false
+			defer p.publishStatus()
+		}
+		if p.active || p.loading != nil {
+			return p.trySetProp(ctx, "pause", true)
+		}
+		return nil
+	})
+}
+
+// PauseDisconnected pauses because the output went away, and says so when it
+// stopped anything.
+func (p *Player) PauseDisconnected(ctx context.Context) error {
+	return p.do(ctx, func(ctx context.Context) error {
+		if !p.active || p.paused {
+			return nil
+		}
+		log.Infof("paused: the output disconnected")
+		p.cfg.Publish(TopicError, map[string]string{"message": "paused: the output disconnected", "code": CodeOutputGone})
+		return p.trySetProp(ctx, "pause", true)
+	})
+}
+
+// halted says playback is paused, and stays so once a loading track is in.
+func (p *Player) halted() bool {
+	return p.paused && (p.loading == nil || !p.loading.play)
+}
+
+func (p *Player) Toggle(ctx context.Context) error {
+	return p.doPlay(ctx, func(ctx context.Context) error {
+		if !p.active && p.loading == nil || p.halted() {
+			return p.resume(ctx)
+		}
+		if l := p.loading; l != nil {
+			l.play = false
+			defer p.publishStatus()
+		}
+		return p.trySetProp(ctx, "pause", true)
+	})
+}
+
+func (p *Player) Stop(ctx context.Context) error {
+	return p.do(ctx, func(ctx context.Context) error {
+		p.stop(ctx)
+		p.publishStatus()
+		return nil
+	})
+}
+
+// Next plays the next track. At the end of the queue it turns continuing
+// on for the queue and plays the first track that continues it.
+func (p *Player) Next(ctx context.Context) error {
+	var done chan error
+	err := p.doPlay(ctx, func(ctx context.Context) error {
+		if p.queue.Advance() {
+			return p.loadCurrentOrStop(ctx, p.startPending())
+		}
+		if p.cfg.Continue == nil || p.queue.Len() == 0 {
+			return errors.New("end of queue")
+		}
+		if p.continueMode() == "" {
+			p.contMode, p.cleared = ContinueSimilar, nil
+		}
+		done = make(chan error, 1)
+		p.startContinue(true, done)
+		return nil
+	})
+	if err != nil || done == nil {
+		return err
+	}
+	Applied(ctx)
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// Continue turns continuing on for the current queue with mode (random or
+// similar) and extends it now, in the background; a queue that has ended
+// plays on with the first new track. Off stops continuing for this queue
+// even when autoContinue is on; tracks already added stay.
+func (p *Player) Continue(ctx context.Context, mode string) error {
+	if mode != ContinueRandom && mode != ContinueSimilar && mode != ContinueOff {
+		return fmt.Errorf("mode must be %s, %s or %s", ContinueSimilar, ContinueRandom, ContinueOff)
+	}
+	return p.do(ctx, func(context.Context) error {
+		if mode == ContinueOff {
+			p.contMode, p.cleared = mode, nil
+			p.markDirty()
+			p.publishStatus()
+			return nil
+		}
+		if p.cfg.Continue == nil {
+			return errors.New("continuing is not available")
+		}
+		if p.queue.Len() == 0 {
+			return errors.New("the queue is empty")
+		}
+		p.contMode, p.cleared = mode, nil
+		p.markDirty()
+		p.startContinue(p.ended, nil)
+		p.publishStatus()
+		return nil
+	})
+}
+
+func (p *Player) Previous(ctx context.Context) error {
+	return p.doPlay(ctx, func(ctx context.Context) error {
+		if p.active && p.pos > previousThreshold || !p.queue.Back() {
+			return p.seek(ctx, p.startAt, false)
+		}
+		return p.loadCurrentOrStop(ctx, p.startPending())
+	})
+}

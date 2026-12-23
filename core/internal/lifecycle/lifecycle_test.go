@@ -67,3 +67,31 @@ func TestCloseGivesUpOnWorkThatDoesNotStop(t *testing.T) {
 		close(release)
 	})
 }
+
+func TestCloseWaitsForACallerThatJoined(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g := lifecycle.New()
+		done, ok := g.Join()
+		require.True(t, ok)
+		left := false
+		go func() {
+			<-g.Context().Done()
+			time.Sleep(time.Second)
+			left = true
+			done()
+		}()
+		assert.True(t, g.Close(time.Minute))
+		assert.True(t, left)
+		_, ok = g.Join()
+		assert.False(t, ok, "a closed group takes no more callers")
+	})
+}
+
+func TestAGroupUnderAParentEndsWithIt(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	g := lifecycle.Under(ctx)
+	require.True(t, g.Go(func() { <-g.Context().Done() }))
+	cancel()
+	g.Wait()
+	assert.False(t, g.Go(func() {}))
+}

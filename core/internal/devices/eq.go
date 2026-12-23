@@ -12,6 +12,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
+	"github.com/Conava/dux-music/core/internal/capture"
 	"github.com/Conava/dux-music/core/internal/settings"
 )
 
@@ -240,7 +241,7 @@ func (e *eqChild) apply(id *string, bands string, fade []string) error {
 			return fmt.Errorf("sink %s: %w", e.sink, err)
 		}
 	}
-	var out limited
+	out := capture.Head{Max: maxOutput}
 	cmd := exec.CommandContext(ctx, "pw-cli")
 	cmd.Stdout, cmd.Stderr = &out, &out
 	cmd.WaitDelay = time.Second

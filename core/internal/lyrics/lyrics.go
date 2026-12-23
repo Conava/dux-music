@@ -26,6 +26,7 @@ import (
 	duxlyrics "github.com/duxlabs-dev/dux-go/lyrics"
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/lifecycle"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -88,7 +89,7 @@ type Service struct {
 	shown   string // key of the track the last event belongs to
 	last    Event
 	cancel  context.CancelFunc
-	baseCtx context.Context
+	baseCtx context.Context // the context of work
 
 	wasOn      bool
 	wasFitting bool
@@ -104,9 +105,7 @@ type Service struct {
 
 	offsetMu sync.Mutex // one nudge reads and writes the file at a time
 
-	stop   context.CancelFunc
-	workMu sync.Mutex // keeps spawn from racing Close's wait
-	work   sync.WaitGroup
+	work *lifecycle.Group
 }
 
 // decision is what the last automatic pick for a track weighed: the answers
@@ -154,28 +153,16 @@ type warmed struct {
 }
 
 func New(ctx context.Context, cfg Config) *Service {
-	ctx, stop := context.WithCancel(ctx)
-	s := &Service{cfg: cfg, baseCtx: ctx, stop: stop, providers: openProviders(filepath.Join(cfg.ConfigDir, providersFile))}
+	work := lifecycle.Under(ctx)
+	s := &Service{cfg: cfg, baseCtx: work.Context(), work: work, providers: openProviders(filepath.Join(cfg.ConfigDir, providersFile))}
 	s.client = s.newClient(s.cacheDir())
 	s.wasOn, s.wasFitting = s.enabled(), s.fitting()
-	s.spawn(func() { s.refreshKept(); s.client.Prune() })
-	s.spawn(func() { pruneFits(filepath.Join(cfg.CacheDir, "lyrics-fit")) })
+	s.work.Go(func() { s.refreshKept(); s.client.Prune() })
+	s.work.Go(func() { pruneFits(filepath.Join(cfg.CacheDir, "lyrics-fit")) })
 	if err := os.RemoveAll(s.aheadDir()); err != nil {
 		log.Warnf("lyrics: %v", err)
 	}
 	return s
-}
-
-// spawn runs f in the background for Close to wait on, and reports false
-// without running it once the service has stopped.
-func (s *Service) spawn(f func()) bool {
-	s.workMu.Lock()
-	defer s.workMu.Unlock()
-	if s.baseCtx.Err() != nil {
-		return false
-	}
-	s.work.Go(f)
-	return true
 }
 
 // closeWait bounds Close: the cache walks and the prune don't stop when
@@ -186,17 +173,7 @@ const closeWait = 3 * time.Second
 // goroutines. A dux-go lookup that was already running isn't cancelled and
 // may still write its cache entry after Close returns.
 func (s *Service) Close() {
-	s.workMu.Lock()
-	s.stop()
-	s.workMu.Unlock()
-	done := make(chan struct{})
-	go func() {
-		s.work.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(closeWait):
+	if !s.work.Close(closeWait) {
 		log.Infof("lyrics: stopped waiting for background work after %s", closeWait)
 	}
 }
@@ -312,7 +289,7 @@ func (s *Service) refresh() {
 		s.last = ev
 		s.mu.Unlock()
 		s.publish(ev)
-		s.spawn(func() {
+		s.work.Go(func() {
 			defer cancel()
 			if !raw {
 				s.completeChoice(ctx, *t, res.Source)
@@ -339,7 +316,7 @@ func (s *Service) refresh() {
 		s.mu.Unlock()
 		s.publish(ev)
 		s.noteDecision(m.decision(key(t)))
-		s.spawn(func() {
+		s.work.Go(func() {
 			defer cancel()
 			// the sources may have better by now, but only the audio can tell
 			if s.recording(ctx, *t) != nil {
@@ -355,7 +332,7 @@ func (s *Service) refresh() {
 	s.mu.Unlock()
 	s.publish(ev)
 
-	s.spawn(func() {
+	s.work.Go(func() {
 		defer cancel()
 		res, err := s.Lookup(ctx, *t)
 		if err != nil {
@@ -441,7 +418,7 @@ func (s *Service) prefetch() {
 	}
 	ctx, cancel := context.WithCancel(s.baseCtx)
 	s.warming, s.warmCancel = k, cancel
-	s.spawn(func() {
+	s.work.Go(func() {
 		defer cancel()
 		if m, ok := s.matchedFor(*t); ok {
 			s.noteDecision(m.decision(k))
@@ -887,7 +864,7 @@ func (s *Service) Lookup(ctx context.Context, t source.Track) (*duxlyrics.Result
 	req, serverID := s.request(ctx, t, order)
 	ask := func(look func() (*duxlyrics.Result, error)) chan answer {
 		out := make(chan answer, 1)
-		ran := s.spawn(func() {
+		ran := s.work.Go(func() {
 			res, err := look()
 			out <- answer{res, err}
 		})

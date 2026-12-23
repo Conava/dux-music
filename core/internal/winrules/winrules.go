@@ -5,7 +5,6 @@ package winrules
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,6 +24,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/capture"
 )
 
 const (
@@ -244,9 +244,9 @@ func (s *Service) finish(on bool, err error) (Status, error) {
 func runCmd(ctx context.Context, argv []string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	var out, errOut bytes.Buffer
+	out, errOut := capture.Head{Max: maxOut}, capture.Head{Max: maxOut}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	cmd.Stdout, cmd.Stderr = capped{&out}, capped{&errOut}
+	cmd.Stdout, cmd.Stderr = &out, &errOut
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("%s: %v: %s", strings.Join(argv[:min(len(argv), 4)], " "), err, strings.TrimSpace(out.String()+errOut.String()))
 	}
@@ -292,16 +292,6 @@ func mangoReload(socket string) error {
 		return fmt.Errorf("mango refused reload_config: %s", strings.TrimSpace(line))
 	}
 	return nil
-}
-
-// capped keeps the first maxOut bytes of a command's output.
-type capped struct{ *bytes.Buffer }
-
-func (c capped) Write(p []byte) (int, error) {
-	if room := maxOut - c.Len(); room > 0 {
-		c.Buffer.Write(p[:min(len(p), room)])
-	}
-	return len(p), nil
 }
 
 type saved struct {

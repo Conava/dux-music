@@ -380,7 +380,7 @@ func TestContinueSeeds(t *testing.T) {
 	mu.Unlock()
 
 	s.Step("shuffled, the newest seeds are the tracks played last")
-	require.NoError(s, p.PlayShuffled(ctx, tracks("a", "b", "c", "d", "e", "f", "g", "h"), Origin{}))
+	require.NoError(s, p.PlayShuffled(ctx, tracks("a", "b", "c", "d", "e", "f", "g", "h"), Origin{}, StartPlaying))
 	played := []string{playing(s, ctx, p)}
 	for len(played) < 8 {
 		require.NoError(s, p.Next(ctx))

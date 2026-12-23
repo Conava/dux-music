@@ -1,0 +1,313 @@
+package player
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"time"
+
+	"github.com/duxlabs-dev/dux-go/log"
+
+	"github.com/Conava/dux-music/core/internal/logtext"
+	"github.com/Conava/dux-music/core/internal/player/engine"
+	"github.com/Conava/dux-music/core/internal/source"
+)
+
+func (p *Player) handle(m message) {
+	switch m.Event {
+	case "property-change":
+		// The value is already known, but trySetProp leaves the status to the event.
+		if m.Name == "pause" && (p.remote != nil || p.proc != nil && p.proc.conn.outdated(m)) {
+			p.publishStatus()
+			return
+		}
+		p.onProperty(m.Name, m.Data)
+	case "start-file":
+		p.onStartFile(m.EntryID)
+	case "end-file":
+		p.onEndFile(m)
+	case engine.OutputError:
+		msg := "audio output failed: " + m.FileError
+		log.Warnf("playback: %s", msg)
+		p.cfg.Publish(TopicError, map[string]string{"message": msg, "code": CodeNoOutput})
+	case "file-loaded":
+		// The backend can move on to the lined-up track before a stop reaches
+		// it. That track's position must not replace the one the stop kept.
+		if !p.active {
+			return
+		}
+		p.loaded, p.cueing = true, false
+		p.endGlide(context.Background())
+		p.applyEnd(context.Background())
+		if p.pendingSeek >= 0 {
+			if err := p.sendSeek(context.Background()); err != nil {
+				log.Warnf("%s seek: %v", p.backendName(), err)
+			}
+		}
+		p.publishStatus()
+		p.checkLoaded(context.Background(), p.builtin())
+	case "seek":
+		// mpv also sends one for seeks of its own, such as looping a file.
+		if p.loaded && p.sentSeek >= 0 {
+			p.seekLanded()
+		}
+		p.publishStatus()
+	case "log-message":
+		if m.Prefix == dumpLog {
+			return
+		}
+		log.Warnf("mpv %s: %s", m.Prefix, logtext.Clean(m.Text))
+	}
+}
+
+func (p *Player) onProperty(name string, data json.RawMessage) {
+	switch name {
+	case "pause":
+		was := p.paused
+		_ = json.Unmarshal(data, &p.paused)
+		// the position stood still while paused
+		p.timePos = posStamp{}
+		p.publishStatus()
+		if p.loaded && was != p.paused {
+			p.publishPosition()
+		}
+	case "time-pos":
+		var pos float64
+		// Until a pending seek lands, mpv reports where it was before, which
+		// would overwrite the position the user asked for. Before the new
+		// file is loaded, a time-pos is still the old track's.
+		if json.Unmarshal(data, &pos) != nil || !p.loaded {
+			return
+		}
+		if p.pendingSeek >= 0 {
+			if p.sentSeek >= 0 && time.Since(p.sentAt) < seekLost {
+				return
+			}
+			// A seek that got lost is likely followed by more, so the
+			// position counts again without sending the waiting one.
+			log.Warnf("%s didn't report the seek to %.1f s", p.backendName(), p.sentSeek)
+			p.dropSeek()
+		}
+		p.pos = pos
+		p.timePos = posStamp{pos: pos, at: time.Now()}
+		p.countPlay(pos)
+		if math.Abs(pos-p.lastPos) >= 1 {
+			p.publishPosition()
+		}
+		if math.Abs(pos-p.savedPos) >= positionSaveEvery {
+			p.markDirty()
+		}
+		p.lastCall()
+		p.crossfade()
+	case "duration":
+		var d float64
+		if json.Unmarshal(data, &d) == nil {
+			p.dur = d
+			p.publishStatus()
+		}
+	case "volume":
+		if p.system() {
+			return
+		}
+		_ = json.Unmarshal(data, &p.volume)
+		p.publishStatus()
+	case "audio-device-list":
+		p.deviceList = data
+		p.cfg.Publish(TopicAudioDevices, data)
+	case "demuxer-cache-idle":
+		var idle bool
+		if json.Unmarshal(data, &idle) == nil && idle && p.loaded {
+			p.checkLoaded(context.Background(), true)
+		}
+	case "seekable":
+		var v bool
+		if json.Unmarshal(data, &v) == nil && p.loaded {
+			p.noSeek = !v
+			// mpv drops a seek in a stream it can't seek, with no seek event.
+			if p.noSeek {
+				p.dropSeek()
+			}
+			p.publishStatus()
+		}
+	}
+}
+
+// A start-file for the prefetched entry is mpv moving on by itself: the
+// gapless transition. Advance the queue and line up the next track.
+func (p *Player) onStartFile(entry int64) {
+	into := p.endedInto
+	p.endedInto = 0
+	if entry != 0 && entry == into && entry != p.nextEntry {
+		p.enterDropped(context.Background())
+		return
+	}
+	if entry == 0 || entry != p.nextEntry {
+		return
+	}
+	p.stopFade()
+	p.queue.selectUID(p.nextUID)
+	p.curEntry = entry
+	p.dropGlide()
+	// mpv is on the new file before this event is read, so a change made for
+	// the old one may have landed on it.
+	rewrite := p.gainWritten
+	p.gain, p.gainWritten = p.nextGain, false
+	if rewrite {
+		p.writeGain(context.Background(), p.gain)
+	}
+	start := p.nextStart
+	p.nextEntry, p.nextUID = 0, 0
+	// -1: the new track's first time-pos is reported at once.
+	p.placeAt(start, -1)
+	p.startAt, p.endAt = start, 0
+	p.beginPlay(p.queue.currentUID(), 0)
+	p.heardPos = start
+	if it, ok := p.queue.Current(); ok {
+		p.tellDue(it)
+		// mpv sends no duration change when both tracks are equally long.
+		p.dur = it.Track.Duration
+	}
+	p.loaded, p.noSeek = false, false
+	p.dropSeek()
+	ctx := context.Background()
+	if _, err := p.cmd(ctx, "playlist-clear"); err != nil {
+		log.Warnf("mpv playlist-clear: %v", err)
+	}
+	p.syncNext(ctx)
+	p.publishQueue()
+	p.publishStatus()
+}
+
+// enterDropped follows mpv into a next entry the queue removed or moved after
+// the current file ended: the queue moves on to what it now says is next.
+func (p *Player) enterDropped(ctx context.Context) {
+	_, more := p.queue.Peek()
+	if more && !p.stopsAtEnd() && p.queue.Advance() {
+		if err := p.loadCurrent(ctx, 0, false); err != nil && !errors.Is(err, errLoading) {
+			p.publishFailure(err)
+		}
+		p.publishQueue()
+		p.publishStatus()
+		return
+	}
+	p.stop(ctx)
+	p.pos = 0
+	p.ended = !more
+	if p.stopsAtEnd() {
+		p.finishAtStop()
+	}
+	p.publishStatus()
+}
+
+// finishAtStop ends a stop rule that fired: the next track is lined up, which
+// resume then plays, and the rule clears.
+func (p *Player) finishAtStop() {
+	p.queue.Advance()
+	p.setSleep(Sleep{Mode: SleepOff})
+	if p.proc != nil {
+		p.applyRepeat(context.Background())
+	}
+	p.publishQueue()
+}
+
+func (p *Player) onEndFile(m message) {
+	if m.EntryID != p.curEntry {
+		return
+	}
+	if p.cueing && m.Reason == "error" {
+		log.Warnf("load the paused track %q: %s", p.currentTitle(), m.FileError)
+		p.stop(context.Background())
+		p.publishStatus()
+		return
+	}
+	switch m.Reason {
+	case "error":
+		if m.FileError == engine.NeedsMPV {
+			msg := fmt.Sprintf("couldn't play %q: its format requires mpv", p.currentTitle())
+			log.Warnf("playback: %s", msg)
+			p.cfg.Publish(TopicError, map[string]string{"message": msg, "code": CodeNeedsMPV})
+			// The queue passes over it even when the next track isn't lined up yet.
+			if !p.stopsAtEnd() && p.nextEntry == 0 && p.queue.Advance() {
+				if err := p.loadCurrent(context.Background(), 0, false); err != nil && !errors.Is(err, errLoading) {
+					p.publishFailure(err)
+				}
+				return
+			}
+			break
+		}
+		why, code := m.FileError, CodeTrackFailed
+		it, cur := p.queue.Current()
+		if t, ok := p.cfg.Resolver.(FailureTeller); ok && cur {
+			if err := t.StreamFailure(it.Track.Ref()); err != nil {
+				why = err.Error()
+				// The UI words these two itself; others keep the generic skip.
+				switch {
+				case errors.Is(err, source.ErrNoConnection):
+					code = source.ErrNoConnection.Code
+				case errors.Is(err, source.ErrTimedOut):
+					code = source.ErrTimedOut.Code
+				}
+			}
+		}
+		msg := fmt.Sprintf("couldn't play %q: %s", p.currentTitle(), why)
+		log.Warnf("playback: %s", msg)
+		p.cfg.Publish(TopicError, map[string]string{"message": msg, "code": code})
+		if a, ok := p.cfg.Resolver.(Availability); ok && cur {
+			a.Failed(it.Track.Ref(), func() { _ = p.do(p.runCtx, p.recheck) })
+		}
+	case "eof":
+		if p.xf != nil && p.xf.in != nil {
+			// Ended before a position update reached the fade's start.
+			p.startFade()
+			return
+		}
+	default:
+		return
+	}
+	if p.nextEntry != 0 {
+		p.endedInto = p.nextEntry
+		return
+	}
+	p.active = false
+	p.placeAt(0, 0)
+	_, more := p.queue.Peek()
+	p.ended = !more
+	if p.stopsAtEnd() {
+		p.finishAtStop()
+	} else if more && p.queue.Advance() {
+		// The next track never lined up: it was still resolving, or failed.
+		if err := p.loadCurrent(context.Background(), 0, true); err != nil && !errors.Is(err, errLoading) {
+			p.publishFailure(err)
+		}
+		p.publishQueue()
+	}
+	p.publishStatus()
+}
+
+// recheck follows a change in what can play: a current track that can't
+// any more is passed over, and the prefetched one is lined up again.
+func (p *Player) recheck(ctx context.Context) error {
+	if !p.active {
+		return nil
+	}
+	if it, ok := p.queue.Current(); ok && p.queue.skip != nil && p.queue.skip(it) {
+		if err := p.loadCurrent(ctx, 0, false); err != nil && !errors.Is(err, errLoading) {
+			p.stop(ctx)
+			p.publishFailure(err)
+			p.publishStatus()
+		}
+		return nil
+	}
+	p.syncNext(ctx)
+	return nil
+}
+
+func (p *Player) currentTitle() string {
+	it, ok := p.queue.Current()
+	if !ok {
+		return ""
+	}
+	return it.Track.Title
+}

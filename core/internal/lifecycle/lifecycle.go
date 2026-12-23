@@ -18,9 +18,12 @@ type Group struct {
 }
 
 // New returns an open group.
-func New() *Group {
+func New() *Group { return Under(context.Background()) }
+
+// Under returns a group that also ends with parent.
+func Under(parent context.Context) *Group {
 	g := &Group{}
-	g.ctx, g.cancel = context.WithCancel(context.Background())
+	g.ctx, g.cancel = context.WithCancel(parent)
 	return g
 }
 
@@ -38,6 +41,21 @@ func (g *Group) Go(f func()) bool {
 	g.work.Go(f)
 	return true
 }
+
+// Join makes Close wait for work on the caller's own goroutine, which calls
+// done when it ends. ok is false once the group is closed.
+func (g *Group) Join() (done func(), ok bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.ctx.Err() != nil {
+		return nil, false
+	}
+	g.work.Add(1)
+	return g.work.Done, true
+}
+
+// Wait waits for the work without ending it.
+func (g *Group) Wait() { g.work.Wait() }
 
 // Detach is for work that outlives the request which started it: the context
 // keeps ctx's values but not its cancellation, and ends at Close. The caller

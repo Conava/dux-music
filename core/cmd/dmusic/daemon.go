@@ -224,6 +224,7 @@ func runDaemon() (*relaunch, error) {
 			Marks: pendingmarks.Open(filepath.Join(stateDir, pendingmarks.FileName))},
 		ConfigDir: configDir, DataDir: dataDir, StateDir: stateDir, Secrets: secrets, Mixer: mixer, Meter: meter,
 		PipeWire: devices.PipeWireAvailable(),
+		Metered:  library.NewMeteredWatch(ctx, library.WatchMetered),
 		ready:    ready,
 	}
 	srv := ipc.NewServer(newRegistry(d), bus)

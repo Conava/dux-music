@@ -45,7 +45,7 @@ func cacheFeature() (feature, func() *cache.Cache) {
 					}
 				},
 				CopyLoaded:   d.Player.CopyLoaded,
-				WatchMetered: library.WatchMetered})
+				WatchMetered: d.Metered.Watch})
 			if err != nil {
 				log.Warnf("track cache unavailable: %v", err)
 				return nil

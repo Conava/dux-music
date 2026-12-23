@@ -390,7 +390,7 @@ func TestAQueueStartedPausedStaysPaused(t *testing.T) {
 	}
 
 	s.Step("a shuffled queue loads its first track paused")
-	require.NoError(s, p.QueueShuffled(ctx, two, Origin{Kind: "tracks"}))
+	require.NoError(s, p.PlayShuffled(ctx, two, Origin{Kind: "tracks"}, StartPaused))
 	paused("shuffled")
 	q, err := p.Queue(ctx)
 	require.NoError(s, err)
@@ -398,9 +398,9 @@ func TestAQueueStartedPausedStaysPaused(t *testing.T) {
 
 	s.Step("over a playing track it pauses, from a list or a feed")
 	for name, queue := range map[string]func() error{
-		"shuffled": func() error { return p.QueueShuffled(ctx, two, Origin{Kind: "tracks"}) },
+		"shuffled": func() error { return p.PlayShuffled(ctx, two, Origin{Kind: "tracks"}, StartPaused) },
 		"feed": func() error {
-			return p.QueueFeed(ctx, &fakeFeed{batches: [][]source.Track{two}}, Origin{Kind: "tracks"})
+			return p.PlayFeed(ctx, &fakeFeed{batches: [][]source.Track{two}}, Origin{Kind: "tracks"}, StartPaused)
 		},
 	} {
 		require.NoError(s, p.Play(ctx, two, 0, Origin{Kind: "track"}))

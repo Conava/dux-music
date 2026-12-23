@@ -50,7 +50,7 @@ func TestStagedQueueResolvesNoStream(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, st.Fresh)
 
-	require.NoError(t, p.StageShuffled(ctx, tracks("a", "b"), Origin{Kind: "tracks"}))
+	require.NoError(t, p.PlayShuffled(ctx, tracks("a", "b"), Origin{Kind: "tracks"}, StartStaged))
 	st, err = p.Status(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, StateStopped, st.State)

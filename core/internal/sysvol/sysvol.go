@@ -4,7 +4,6 @@
 package sysvol
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,6 +16,8 @@ import (
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
+
+	"github.com/Conava/dux-music/core/internal/capture"
 )
 
 const (
@@ -46,20 +47,10 @@ func Find() *Mixer {
 	return &Mixer{wpctl: w, pwDump: p}
 }
 
-// capped keeps the first maxOutput bytes written to it.
-type capped struct{ bytes.Buffer }
-
-func (c *capped) Write(b []byte) (int, error) {
-	if room := maxOutput - c.Len(); room > 0 {
-		c.Buffer.Write(b[:min(len(b), room)])
-	}
-	return len(b), nil
-}
-
 func (m *Mixer) run(ctx context.Context, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	var out, errOut capped
+	out, errOut := capture.Head{Max: maxOutput}, capture.Head{Max: maxOutput}
 	cmd := exec.CommandContext(ctx, m.wpctl, args...)
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	if err := cmd.Run(); err != nil {
@@ -129,7 +120,7 @@ func (m *Mixer) Watch(ctx context.Context, changed func()) {
 
 func (m *Mixer) watchOnce(ctx context.Context, changed func()) error {
 	cmd := exec.CommandContext(ctx, m.pwDump, "--monitor")
-	var errOut capped
+	errOut := capture.Head{Max: maxOutput}
 	cmd.Stderr = &errOut
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

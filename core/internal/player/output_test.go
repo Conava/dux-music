@@ -304,7 +304,7 @@ func TestARemoteTakesOverPlayback(t *testing.T) {
 	require.NoError(s, p.Play(ctx, tracks("x", "y"), 0, Origin{}))
 	require.Equal(s, StatePlaying, status().State)
 	r.take()
-	require.NoError(s, p.QueueShuffled(ctx, tracks("a", "b", "c"), Origin{}))
+	require.NoError(s, p.PlayShuffled(ctx, tracks("a", "b", "c"), Origin{}, StartPaused))
 	assert.Equal(s, StatePaused, status().State)
 	after := r.take()
 	require.NotEmpty(s, after)

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,6 +13,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/godbus/dbus/v5"
 
+	"github.com/Conava/dux-music/core/internal/capture"
 	"github.com/Conava/dux-music/core/internal/ipc"
 )
 
@@ -179,20 +179,10 @@ func parseRounding(out []byte) (int, error) {
 	return min(max(*reply.Int, 0), maxRadius), nil
 }
 
-// limited keeps at most hyprctlMaxOut bytes and drops the rest.
-type limited struct{ bytes.Buffer }
-
-func (l *limited) Write(b []byte) (int, error) {
-	if room := hyprctlMaxOut - l.Len(); room > 0 {
-		l.Buffer.Write(b[:min(len(b), room)])
-	}
-	return len(b), nil
-}
-
 func runHyprctl(ctx context.Context, argv []string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, hyprctlTimeout)
 	defer cancel()
-	var out limited
+	out := capture.Head{Max: hyprctlMaxOut}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Stdout = &out
 	cmd.WaitDelay = time.Second

@@ -22,6 +22,7 @@ import (
 	"go.senan.xyz/taglib"
 
 	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/lifecycle"
 	"github.com/Conava/dux-music/core/internal/loudness"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/tagwrite"
@@ -38,11 +39,9 @@ type Source struct {
 	coverDir string
 	meter    *loudness.Meter
 	measure  *loudness.Loop
-	// ctx ends at Close; work holds the goroutines Close waits for.
-	ctx    context.Context
-	cancel context.CancelFunc
-	workMu sync.Mutex // keeps spawn from racing Close's wait
-	work   sync.WaitGroup
+	// ctx is the context of work, which holds the goroutines Close waits for.
+	ctx  context.Context
+	work *lifecycle.Group
 	// gone holds the library folders that are missing right now, unknown
 	// those that haven't answered since Start. Only Start and then the watch
 	// loop write them.
@@ -93,9 +92,9 @@ func Factory(store *library.Store) source.Factory {
 		if err != nil {
 			return nil, err
 		}
-		ctx, cancel := context.WithCancel(context.Background())
+		work := lifecycle.New()
 		s := &Source{lib: lib, deep: deep, store: store, coverDir: filepath.Join(env.CacheDir, "covers", lib.ID),
-			meter: env.Meter, ctx: ctx, cancel: cancel, watching: make(chan struct{}), polled: map[string]bool{}, open: os.Open, read: readTrack}
+			meter: env.Meter, ctx: work.Context(), work: work, watching: make(chan struct{}), polled: map[string]bool{}, open: os.Open, read: readTrack}
 		lock, _ := locks.LoadOrStore(lib.ID, make(chan struct{}, 1))
 		s.indexing = lock.(chan struct{})
 		for _, root := range Folders(lib) {
@@ -103,7 +102,7 @@ func Factory(store *library.Store) source.Factory {
 				s.polled[root] = true
 			}
 		}
-		s.measure = &loudness.Loop{Meter: env.Meter, Pending: s.pendingMeasure, Save: s.saveMeasure, Spawn: s.spawn}
+		s.measure = &loudness.Loop{Meter: env.Meter, Pending: s.pendingMeasure, Save: s.saveMeasure, Spawn: s.work.Go}
 		return s, nil
 	}
 }
@@ -144,7 +143,7 @@ wait:
 			break wait
 		}
 	}
-	s.spawn(func() { s.watch(present, answers) })
+	s.work.Go(func() { s.watch(present, answers) })
 	s.startMeasuring()
 }
 
@@ -243,18 +242,6 @@ func (s *Source) IndexChanged(before, after map[string]any) bool {
 
 func (s *Source) Library() source.Library { return s.lib }
 
-// spawn runs f in the background for Close to wait on, and reports false
-// without running it once the source has closed.
-func (s *Source) spawn(f func()) bool {
-	s.workMu.Lock()
-	defer s.workMu.Unlock()
-	if s.ctx.Err() != nil {
-		return false
-	}
-	s.work.Go(f)
-	return true
-}
-
 // stall is how long a scan of a closed or cancelled source may get nowhere.
 var stall = time.Second
 
@@ -267,17 +254,7 @@ const closeWait = 3 * time.Second
 // Close stops the watcher and the measuring and waits up to closeWait for
 // them, so neither writes to the store after it.
 func (s *Source) Close() error {
-	s.workMu.Lock()
-	s.cancel()
-	s.workMu.Unlock()
-	done := make(chan struct{})
-	go func() {
-		s.work.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(closeWait):
+	if !s.work.Close(closeWait) {
 		log.Infof("library %s: stopped waiting for background work after %s", s.lib.Name, closeWait)
 	}
 	return nil

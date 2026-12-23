@@ -33,7 +33,7 @@ func init() {
 						log.Warnf("queue marks: %v", err)
 					}
 				},
-				WatchMetered: library.WatchMetered,
+				WatchMetered: d.Metered.Watch,
 			})
 			d.Libraries.SetRescan(func(id string) { ipc.Rescan(d.Deps, id) })
 			go d.Libraries.Recheck(d.Ctx)
