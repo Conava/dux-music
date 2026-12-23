@@ -651,17 +651,23 @@ func mergeJSON(m map[string]any, v any) error {
 const expectDesc = "position:track id of rows in the playlist before the edit; without an id, the playlist ends there. The edit is refused (playlistChanged) if a row differs"
 
 // PlaylistChanged publishes a server playlist edit, so every window reloads it.
-func PlaylistChanged(bus *Bus, lib, id string) {
-	bus.Publish(TopicPlaylists, map[string]string{"library": lib, "id": id})
+// removed says that the server took tracks off it.
+func PlaylistChanged(bus *Bus, lib, id string, removed bool) {
+	ev := map[string]string{"library": lib, "id": id}
+	if removed {
+		ev["removed"] = "true"
+	}
+	bus.Publish(TopicPlaylists, ev)
 }
 
 func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	p := req.Params
 	lib := Str(p, "library")
+	removes := false
 	done := func(err error) {
 		// A failed edit may have changed a part, or failed because the
 		// playlist isn't what the windows show.
-		PlaylistChanged(deps.Bus, lib, Str(p, "id"))
+		PlaylistChanged(deps.Bus, lib, Str(p, "id"), removes && err == nil)
 		replyServer(w, req.ID)(map[string]bool{"ok": err == nil}, err)
 	}
 	switch req.Method {
@@ -692,7 +698,7 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 			}
 			pl, err := ed.CreatePlaylist(ctx, name, Strs(p, "tracks"))
 			if err == nil {
-				PlaylistChanged(deps.Bus, lib, pl.ID)
+				PlaylistChanged(deps.Bus, lib, pl.ID, false)
 			}
 			replyServer(w, req.ID)(pl, err)
 			return
@@ -706,7 +712,7 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 			w.RespondError(req.ID, err.Error())
 			return
 		}
-		edit.RemoveIndexes = remove
+		edit.RemoveIndexes, removes = remove, len(remove) > 0
 		if edit.Expect, err = playlistRows(p, "expect"); err != nil {
 			w.RespondError(req.ID, err.Error())
 			return

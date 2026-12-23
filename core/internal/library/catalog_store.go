@@ -605,6 +605,36 @@ func (s *Store) favoriteMarks(ctx context.Context, libID, kind string, ids []str
 	return rows.Err()
 }
 
+// Unfavorited lists which of the tracks lost their heart, and their album's:
+// taken off in the app, or on the server by a list the app believed. albums has
+// each track's album, for those the index no longer holds. A track the app never
+// had a mark for is left out.
+func (s *Store) Unfavorited(ctx context.Context, libID string, albums map[string]string) ([]string, error) {
+	asked, err := json.Marshal(albums)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT q.key FROM json_each(?2) q
+		LEFT JOIN tracks t ON t.library_id = ?1 AND t.id = q.key
+		LEFT JOIN marks own ON own.library_id = ?1 AND own.kind = 'track' AND own.id = q.key
+		LEFT JOIN marks al ON al.library_id = ?1 AND al.kind = 'album' AND al.id = coalesce(t.album_id, q.value)
+		WHERE coalesce(own.favorite, al.favorite) IS NOT NULL AND coalesce(own.favorite, 0) = 0 AND coalesce(al.favorite, 0) = 0`,
+		libID, string(asked))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
 // ApplyPlays stores the server's play counts of tracks.
 func (s *Store) ApplyPlays(ctx context.Context, libID string, tracks []source.Track) error {
 	tx, err := s.db.BeginTx(ctx, nil)

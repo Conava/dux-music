@@ -93,7 +93,7 @@ func cacheFeature() (feature, func() *cache.Cache) {
 					}
 				case ipc.TopicPlaylists:
 					m := data.(map[string]string)
-					c.Spawn(func() { c.PlaylistChanged(d.Ctx, m["library"], m["id"]) })
+					c.Spawn(func() { c.PlaylistChanged(d.Ctx, m["library"], m["id"], m["removed"] != "") })
 				case history.Topic:
 					if lib := countedIn(data); lib != "" {
 						c.Spawn(func() { c.HistoryChanged(d.Ctx, lib) })
