@@ -5,6 +5,7 @@ import QtQuick
 import qs.Common
 import qs.Services
 import "Format.js" as Format
+import "LayoutMigrations.js" as Migrations
 import "Layouts.js" as Layouts
 import "NavLayout.js" as NavLayout
 import "Template.js" as Template
@@ -768,7 +769,7 @@ UiLabels {
 
     // "" when imported, else why not
     function importLayout(text) {
-        const result = Layouts.parseImport(text, raw => Layouts.migrateLooks(NavLayout.upgrade(raw, null, Layouts.defaultSurface("home").zones.shelves)));
+        const result = Layouts.parseImport(text, raw => Migrations.migrateLooks(NavLayout.upgrade(raw, null, Layouts.defaultSurface("home").zones.shelves)));
         switch (result.problem) {
         case "":
             // a file without navigation or saved views keeps the local ones

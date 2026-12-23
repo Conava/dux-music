@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Common
+import "LayoutMigrations.js" as Migrations
 import "Layouts.js" as Layouts
 import "NavLayout.js" as NavLayout
 import "StockTheme.js" as StockTheme
@@ -146,14 +147,14 @@ Singleton {
             return;
         }
         fileBroken = false;
-        settingsFile._extra = Layouts.extraTop(raw);
+        settingsFile._extra = Migrations.extraTop(raw);
         // the old artColors keys stay in the file as unknown keys, so an older version still reads them
-        const mode = Layouts.artColorMode(raw);
+        const mode = Migrations.artColorMode(raw);
         if (raw.artColorMode !== mode)
             root.artColorMode = mode;
         if (typeof raw.presetTheme === "string" && StockTheme.migratedPreset(raw.presetTheme) !== raw.presetTheme)
             root.presetTheme = StockTheme.migratedPreset(raw.presetTheme);
-        const layout = NavLayout.upgrade(Layouts.needsMigration(raw) ? Layouts.migrate(raw) : raw.layout, raw, Layouts.defaultSurface("home").zones.shelves);
+        const layout = NavLayout.upgrade(Migrations.needsMigration(raw) ? Migrations.migrate(raw) : raw.layout, raw, Layouts.defaultSurface("home").zones.shelves);
         const nav = NavLayout.navState(raw);
         if (nav.navStyle !== raw.navStyle)
             root.navStyle = nav.navStyle;
@@ -221,7 +222,7 @@ Singleton {
         if (!settingsFile._loaded)
             return;
         const stored = JSON.parse(JSON.stringify(root.layout ?? {}));
-        const next = Layouts.migrateLooks(stored);
+        const next = Migrations.migrateLooks(stored);
         if (next !== stored)
             root.layout = next;
     }

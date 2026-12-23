@@ -260,7 +260,7 @@
   {
     "term": "%1 kbps",
     "context": "%1 kbps",
-    "reference": "Common/UiConfig.qml:106, Modules/DetailsDialog.qml:75",
+    "reference": "Common/UiConfig.qml:107, Modules/DetailsDialog.qml:75",
     "comment": "bitrate"
   },
   {
@@ -824,7 +824,7 @@
   {
     "term": "Album",
     "context": "Album",
-    "reference": "Common/Phrases.qml:84, Common/Phrases.qml:201, Common/UiConfig.qml:477, Common/UiLabels.qml:72, Common/UiLabels.qml:450, Modules/AlbumPage.qml:99, Modules/DetailsDialog.qml:72, Modules/SearchPage.qml:208, Modules/Settings/DownloadsSettings.qml:496, Modules/Settings/PlaybackSettings.qml:71, Modules/Settings/SaveRuleDialog.qml:108, Modules/Setup/PlaybackStep.qml:28",
+    "reference": "Common/Phrases.qml:84, Common/Phrases.qml:201, Common/UiConfig.qml:478, Common/UiLabels.qml:72, Common/UiLabels.qml:450, Modules/AlbumPage.qml:99, Modules/DetailsDialog.qml:72, Modules/SearchPage.qml:208, Modules/Settings/DownloadsSettings.qml:496, Modules/Settings/PlaybackSettings.qml:71, Modules/Settings/SaveRuleDialog.qml:108, Modules/Setup/PlaybackStep.qml:28",
     "comment": "an album: page label, list column, ReplayGain mode | kind of item, in an accessible name | kind of the top search result"
   },
   {
@@ -980,7 +980,7 @@
   {
     "term": "Already used by %1",
     "context": "Already used by %1",
-    "reference": "Common/UiConfig.qml:813, Common/UiConfig.qml:815",
+    "reference": "Common/UiConfig.qml:814, Common/UiConfig.qml:816",
     "comment": "why a keyboard shortcut can't be used, %1 is the other shortcut"
   },
   {
@@ -1076,7 +1076,7 @@
   {
     "term": "Artist",
     "context": "Artist",
-    "reference": "Common/Phrases.qml:203, Common/UiConfig.qml:481, Common/UiLabels.qml:70, Common/UiLabels.qml:278, Modules/ArtistPage.qml:464, Modules/DetailsDialog.qml:68, Modules/SearchPage.qml:206, Modules/Settings/DownloadsSettings.qml:498, Modules/Settings/SaveRuleDialog.qml:108, Modules/StatisticsPage.qml:258",
+    "reference": "Common/Phrases.qml:203, Common/UiConfig.qml:482, Common/UiLabels.qml:70, Common/UiLabels.qml:278, Modules/ArtistPage.qml:464, Modules/DetailsDialog.qml:68, Modules/SearchPage.qml:206, Modules/Settings/DownloadsSettings.qml:498, Modules/Settings/SaveRuleDialog.qml:108, Modules/StatisticsPage.qml:258",
     "comment": "kind of the top search result | track list column"
   },
   {
@@ -2552,7 +2552,7 @@
   {
     "term": "Custom page",
     "context": "Custom page",
-    "reference": "Common/UiConfig.qml:487, Common/UiLabels.qml:276, Modules/PageEditor.qml:259",
+    "reference": "Common/UiConfig.qml:488, Common/UiLabels.qml:276, Modules/PageEditor.qml:259",
     "comment": "a custom page: page label, playback context"
   },
   {
@@ -2912,7 +2912,7 @@
   {
     "term": "Dux Music",
     "context": "Dux Music",
-    "reference": "Common/UiConfig.qml:813, Modules/MainWindow.qml:141, Modules/Setup/InterfacePreview.qml:214",
+    "reference": "Common/UiConfig.qml:814, Modules/MainWindow.qml:141, Modules/Setup/InterfacePreview.qml:214",
     "comment": "app name"
   },
   {
@@ -3404,7 +3404,7 @@
   {
     "term": "Genre",
     "context": "Genre",
-    "reference": "Common/UiConfig.qml:483, Common/UiLabels.qml:76, Modules/DetailsDialog.qml:75",
+    "reference": "Common/UiConfig.qml:484, Common/UiLabels.qml:76, Modules/DetailsDialog.qml:75",
     "comment": "view info line"
   },
   {
@@ -3686,7 +3686,7 @@
   {
     "term": "Include Ctrl, Alt or Super",
     "context": "Include Ctrl, Alt or Super",
-    "reference": "Common/UiConfig.qml:810",
+    "reference": "Common/UiConfig.qml:811",
     "comment": "why a keyboard shortcut can't be used"
   },
   {
@@ -3962,7 +3962,7 @@
   {
     "term": "Library",
     "context": "Library",
-    "reference": "Common/UiConfig.qml:485, Common/UiLabels.qml:84, Common/UiLabels.qml:274, Common/UiLabels.qml:310, Common/UiLabels.qml:635, Modules/DetailsDialog.qml:75, Modules/Settings/SaveRuleDialog.qml:88",
+    "reference": "Common/UiConfig.qml:486, Common/UiLabels.qml:84, Common/UiLabels.qml:274, Common/UiLabels.qml:310, Common/UiLabels.qml:635, Modules/DetailsDialog.qml:75, Modules/Settings/SaveRuleDialog.qml:88",
     "comment": "download rule dialog: which library the rule covers | navigation destination: tracks, albums, artists and playlists in tabs | track list column"
   },
   {
@@ -4544,7 +4544,7 @@
   {
     "term": "No cover, title or open button. The full view can't be opened from the bar.",
     "context": "No cover, title or open button. The full view can't be opened from the bar.",
-    "reference": "Common/UiConfig.qml:752",
+    "reference": "Common/UiConfig.qml:753",
     "comment": "customization warning"
   },
   {
@@ -4616,7 +4616,7 @@
   {
     "term": "No play/pause button. Media keys and the CLI still work.",
     "context": "No play/pause button. Media keys and the CLI still work.",
-    "reference": "Common/UiConfig.qml:750",
+    "reference": "Common/UiConfig.qml:751",
     "comment": "customization warning"
   },
   {
@@ -4694,7 +4694,7 @@
   {
     "term": "No ⋮ button. Right-click and the Menu key still open the menu.",
     "context": "No ⋮ button. Right-click and the Menu key still open the menu.",
-    "reference": "Common/UiConfig.qml:754",
+    "reference": "Common/UiConfig.qml:755",
     "comment": "customization warning"
   },
   {
@@ -4712,13 +4712,13 @@
   {
     "term": "Not a key combination",
     "context": "Not a key combination",
-    "reference": "Common/UiConfig.qml:802, Common/UiConfig.qml:807",
+    "reference": "Common/UiConfig.qml:803, Common/UiConfig.qml:808",
     "comment": "why a keyboard shortcut can't be used"
   },
   {
     "term": "Not a layout file",
     "context": "Not a layout file",
-    "reference": "Common/UiConfig.qml:784",
+    "reference": "Common/UiConfig.qml:785",
     "comment": "why a layout file can't be imported"
   },
   {
@@ -5378,7 +5378,7 @@
   {
     "term": "Playlist",
     "context": "Playlist",
-    "reference": "Common/Phrases.qml:86, Common/Phrases.qml:199, Common/UiConfig.qml:479, Common/UiLabels.qml:272, Modules/SearchPage.qml:210, Modules/Settings/DownloadsSettings.qml:494, Modules/Settings/SaveRuleDialog.qml:108",
+    "reference": "Common/Phrases.qml:86, Common/Phrases.qml:199, Common/UiConfig.qml:480, Common/UiLabels.qml:272, Modules/SearchPage.qml:210, Modules/Settings/DownloadsSettings.qml:494, Modules/Settings/SaveRuleDialog.qml:108",
     "comment": "home shelf source kind | kind of item, in an accessible name | kind of the top search result"
   },
   {
@@ -5594,7 +5594,7 @@
   {
     "term": "Radio",
     "context": "Radio",
-    "reference": "Common/UiConfig.qml:495",
+    "reference": "Common/UiConfig.qml:496",
     "comment": "playback context: tracks similar to a song"
   },
   {
@@ -6254,7 +6254,7 @@
   {
     "term": "Search everything",
     "context": "Search everything",
-    "reference": "Common/UiConfig.qml:820",
+    "reference": "Common/UiConfig.qml:821",
     "comment": "keyboard shortcut name"
   },
   {
@@ -6302,7 +6302,7 @@
   {
     "term": "Search results",
     "context": "Search results",
-    "reference": "Common/UiConfig.qml:493",
+    "reference": "Common/UiConfig.qml:494",
     "comment": "playback context label"
   },
   {
@@ -6314,7 +6314,7 @@
   {
     "term": "Search this page",
     "context": "Search this page",
-    "reference": "Common/UiConfig.qml:820",
+    "reference": "Common/UiConfig.qml:821",
     "comment": "keyboard shortcut name"
   },
   {
@@ -6464,7 +6464,7 @@
   {
     "term": "Settings",
     "context": "Settings",
-    "reference": "Common/UiConfig.qml:530, Modules/MainWindow.qml:332, Modules/NavRail.qml:249, Modules/SearchPage.qml:160, Modules/Settings/GeneralSettings.qml:312, Modules/Settings/SettingsView.qml:492, Modules/Settings/SettingsView.qml:589, Modules/Settings/SettingsView.qml:995, Modules/Setup/InterfacePreview.qml:292",
+    "reference": "Common/UiConfig.qml:531, Modules/MainWindow.qml:332, Modules/NavRail.qml:249, Modules/SearchPage.qml:160, Modules/Settings/GeneralSettings.qml:312, Modules/Settings/SettingsView.qml:492, Modules/Settings/SettingsView.qml:589, Modules/Settings/SettingsView.qml:995, Modules/Setup/InterfacePreview.qml:292",
     "comment": "fixed keyboard shortcut | the settings window"
   },
   {
@@ -7262,7 +7262,7 @@
   {
     "term": "The file is too large",
     "context": "The file is too large",
-    "reference": "Common/UiConfig.qml:782, Modules/Settings/AppearanceSettings.qml:306",
+    "reference": "Common/UiConfig.qml:783, Modules/Settings/AppearanceSettings.qml:306",
     "comment": "why a layout file can't be imported | why a theme file can't be imported"
   },
   {
@@ -8006,7 +8006,7 @@
   {
     "term": "from %1 libraries",
     "context": "from %1 libraries",
-    "reference": "Common/UiConfig.qml:135, Modules/PlaylistPage.qml:331",
+    "reference": "Common/UiConfig.qml:136, Modules/PlaylistPage.qml:331",
     "comment": "playlist info line"
   },
   {
