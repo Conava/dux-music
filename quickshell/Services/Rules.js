@@ -217,9 +217,10 @@ function pickTest(key, field, op, value) {
     const lower = genre ? Catalog.fold : v => String(v).toLowerCase();
     const wanted = op === "contains" ? null : new Set(value.map(lower));
     const needle = op === "contains" ? lower(value.trim()) : "";
-    const judged = new Map();
+    // an object: Qt's Map searches its entries one by one
+    const judged = Object.create(null);
     const hit = s => {
-        let known = judged.get(s);
+        let known = judged[s];
         if (known === undefined) {
             if (!wanted)
                 known = lower(s).indexOf(needle) >= 0;
@@ -227,7 +228,7 @@ function pickTest(key, field, op, value) {
                 known = Catalog.genreKeys(s).some(k => wanted.has(k));
             else
                 known = wanted.has(lower(s));
-            judged.set(s, known);
+            judged[s] = known;
         }
         return known;
     };

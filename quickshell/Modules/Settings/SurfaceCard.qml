@@ -81,6 +81,8 @@ DListItem {
 
         property Component preview: null
         property size previewSize: Qt.size(1, 1)
+        // builds a heavy preview over several frames
+        property alias asynchronous: previewLoader.asynchronous
 
         // without a parent the component doesn't notice a hidden page
         readonly property bool showing: visible && Window.visibility !== Window.Minimized && Window.visibility !== Window.Hidden

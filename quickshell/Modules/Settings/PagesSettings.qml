@@ -19,6 +19,8 @@ Item {
     readonly property string subTitle: (editor.item as RowsMenusPage)?.title ?? ""
     // the settings search reads the sub-pages from a copy, which loads nothing
     property bool quiet: false
+    // the settings search needs the rows that aren't built yet too
+    property alias buildAll: page.buildAll
 
     // a page no library offers or that is turned off has no row; it keeps its place in the navigation
     readonly property var entries: UiConfig.navigation.filter(listed)
@@ -283,34 +285,36 @@ Item {
             }
         }
 
-        SettingsCard {
-            title: I18n.tr("Buttons and menus", "settings pages section: the row buttons and menus per media type")
-            description: I18n.tr("Row buttons, the ⋮ menu and the right-click menu, shared by all pages.", "buttons and menus settings description")
-            keywords: "rows and menus quick actions context menu"
+        SettingsSection {
+            SettingsCard {
+                title: I18n.tr("Buttons and menus", "settings pages section: the row buttons and menus per media type")
+                description: I18n.tr("Row buttons, the ⋮ menu and the right-click menu, shared by all pages.", "buttons and menus settings description")
+                keywords: "rows and menus quick actions context menu"
 
-            Repeater {
-                model: root.itemTypes
+                Repeater {
+                    model: root.itemTypes
 
-                SettingsRow {
-                    id: itemRow
-                    required property string modelData
-                    readonly property bool edited: root.itemEdited(modelData)
-                    readonly property string problem: UiConfig.problems(modelData)[0] ?? ""
-                    readonly property int menuCount: (UiConfig.item(modelData)?.zones.menu ?? []).filter(i => !i.hidden && i.type !== "divider" && UiConfig.isKnown(i.type)).length
-                    objectName: "itemType-" + modelData
-                    keywords: modelData + " rows and menus"
-                    width: parent?.width ?? 0
-                    iconName: UiConfig.pageKindIcon(modelData === "queue" ? "queue" : modelData + "s")
-                    title: modelData === "queue" ? UiConfig.pageKindLabel("queue") : UiConfig.typeLabel(modelData + "s")
-                    subtitle: problem !== "" ? problem : Phrases.join(edited ? I18n.tr("Changed", "settings pages: a page or type with changes") : I18n.tr("Default", "settings pages: a page nobody has changed"), I18n.tr("%1 in the ⋮ menu", "buttons and menus settings: how many entries a type's menu has, %1 is the count").arg(menuCount))
-                    subtitleColor: problem !== "" ? Theme.error : Theme.surfaceVariantText
-                    clickable: true
-                    showChevron: true
-                    onClicked: root.openSubView(modelData, false)
+                    SettingsRow {
+                        id: itemRow
+                        required property string modelData
+                        readonly property bool edited: root.itemEdited(modelData)
+                        readonly property string problem: UiConfig.problems(modelData)[0] ?? ""
+                        readonly property int menuCount: (UiConfig.item(modelData)?.zones.menu ?? []).filter(i => !i.hidden && i.type !== "divider" && UiConfig.isKnown(i.type)).length
+                        objectName: "itemType-" + modelData
+                        keywords: modelData + " rows and menus"
+                        width: parent?.width ?? 0
+                        iconName: UiConfig.pageKindIcon(modelData === "queue" ? "queue" : modelData + "s")
+                        title: modelData === "queue" ? UiConfig.pageKindLabel("queue") : UiConfig.typeLabel(modelData + "s")
+                        subtitle: problem !== "" ? problem : Phrases.join(edited ? I18n.tr("Changed", "settings pages: a page or type with changes") : I18n.tr("Default", "settings pages: a page nobody has changed"), I18n.tr("%1 in the ⋮ menu", "buttons and menus settings: how many entries a type's menu has, %1 is the count").arg(menuCount))
+                        subtitleColor: problem !== "" ? Theme.error : Theme.surfaceVariantText
+                        clickable: true
+                        showChevron: true
+                        onClicked: root.openSubView(modelData, false)
 
-                    TypeButtons {
-                        itemType: itemRow.modelData
-                        hoverShown: !root.narrow
+                        TypeButtons {
+                            itemType: itemRow.modelData
+                            hoverShown: !root.narrow
+                        }
                     }
                 }
             }
@@ -325,7 +329,7 @@ Item {
                 subtitle: I18n.tr("Restores the default entries, names and order.", "navigation reset description")
                 iconName: "restart_alt"
                 clickable: true
-                onClicked: navResetDialog.ask()
+                onClicked: (navResetDialog.get() as ConfirmDialog).ask()
             }
         }
     }
@@ -340,20 +344,24 @@ Item {
         }
     }
 
-    ConfirmDialog {
+    OnDemand {
         id: navResetDialog
-        host: root
-        title: I18n.tr("Reset navigation?", "reset navigation confirmation title")
-        supportingText: I18n.tr("Pinned entries and custom names are removed.", "reset navigation confirmation")
-        confirmText: I18n.tr("Reset", "button that restores the defaults")
-        onConfirmed: UiConfig.setNavigation([])
+
+        ConfirmDialog {
+            host: root
+            title: I18n.tr("Reset navigation?", "reset navigation confirmation title")
+            supportingText: I18n.tr("Pinned entries and custom names are removed.", "reset navigation confirmation")
+            confirmText: I18n.tr("Reset", "button that restores the defaults")
+            onConfirmed: UiConfig.setNavigation([])
+        }
     }
 
     PinTargetSheet {
         id: addSheet
         title: I18n.tr("Add entry", "navigation settings action")
         // closing, the sheet hands focus back; with the dialog open that would take it from the name field
-        returnFocusItem: newPageDialog.opened ? newPageDialog.field : null
+        readonly property NewPageDialog nameDialog: newPageDialog.item as NewPageDialog
+        returnFocusItem: nameDialog?.opened ? nameDialog.field : null
         doneFormat: I18n.tr("%1 (already pinned)", "picker item that is already in the navigation")
         isDone: (kind, id) => UiConfig.isPinned(kind, id)
         leading: [
@@ -371,19 +379,22 @@ Item {
         ]
         onPicked: value => {
             if (value[0] === "new")
-                newPageDialog.show();
+                (newPageDialog.get() as NewPageDialog).show();
             else
                 UiConfig.pin(value[0], value[1]);
         }
     }
 
-    NewPageDialog {
+    OnDemand {
         id: newPageDialog
-        host: root
-        onCreated: (name, type) => {
-            const id = UiConfig.saveView(name, type, {});
-            UiConfig.pin("view", id);
-            root.edit("view", id);
+
+        NewPageDialog {
+            host: root
+            onCreated: (name, type) => {
+                const id = UiConfig.saveView(name, type, {});
+                UiConfig.pin("view", id);
+                root.edit("view", id);
+            }
         }
     }
 }

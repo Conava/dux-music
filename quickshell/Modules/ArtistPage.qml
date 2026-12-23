@@ -358,9 +358,11 @@ Item {
 
     // A carousel of the live layout: the title and the end tile open the full list, a track tile plays from
     // there, and sort set shows the releases' sort menu before the page arrows.
-    component LiveShelf: Column {
+    component LiveShelf: Loader {
         id: shelf
 
+        // built when it has something to show: most artists have none of these
+        property bool shown: false
         property string title
         property var seeAll: null
         property string kind: "album"
@@ -374,47 +376,51 @@ Item {
         signal sortPicked(string sort)
 
         width: parent?.width ?? 0
-        spacing: Theme.spacingS
+        visible: shown
+        active: shown
+        sourceComponent: Column {
+            spacing: Theme.spacingS
 
-        ShelfHeader {
-            title: shelf.title
-            seeAll: shelf.seeAll
-            carousel: tileList
-            tileStep: shelf.tileWidth + PlayerMetrics.tileInset * 2 + tileList.spacing
-            trailing: ArtistSortButton {
-                visible: shelf.sort !== ""
-                buttonHeight: Theme.buttonHeightXS
-                sorts: root.releaseSorts
-                sort: shelf.sort
-                onPicked: id => shelf.sortPicked(id)
-            }
-        }
-
-        DHorizontalList {
-            id: tileList
-            x: -PlayerMetrics.tileInset
-            width: parent.width + PlayerMetrics.tileInset * 2
-            height: shelf.tileWidth + PlayerMetrics.tileInset * 2 + PlayerMetrics.gridCaptionHeight
-            spacing: Theme.spacingXS
-            model: shelf.items
-
-            // ends the row where the user is looking
-            footer: SeeAllTile {
-                width: shelf.tileWidth + PlayerMetrics.tileInset * 2
-                height: tileList.height
-                target: shelf.seeAll
-                captionHeight: PlayerMetrics.gridCaptionHeight
+            ShelfHeader {
+                title: shelf.title
+                seeAll: shelf.seeAll
+                carousel: tileList
+                tileStep: shelf.tileWidth + PlayerMetrics.tileInset * 2 + tileList.spacing
+                trailing: ArtistSortButton {
+                    visible: shelf.sort !== ""
+                    buttonHeight: Theme.buttonHeightXS
+                    sorts: root.releaseSorts
+                    sort: shelf.sort
+                    onPicked: id => shelf.sortPicked(id)
+                }
             }
 
-            delegate: MediaTile {
-                required property var modelData
-                required property int index
-                width: shelf.tileWidth + PlayerMetrics.tileInset * 2
-                kind: shelf.kind
-                item: modelData
-                lines: shelf.options.lines
-                lineOptions: shelf.options.lineOptions ?? ({})
-                onActivated: shelf.trackActivated(index)
+            DHorizontalList {
+                id: tileList
+                x: -PlayerMetrics.tileInset
+                width: parent.width + PlayerMetrics.tileInset * 2
+                height: shelf.tileWidth + PlayerMetrics.tileInset * 2 + PlayerMetrics.gridCaptionHeight
+                spacing: Theme.spacingXS
+                model: shelf.items
+
+                // ends the row where the user is looking
+                footer: SeeAllTile {
+                    width: shelf.tileWidth + PlayerMetrics.tileInset * 2
+                    height: tileList.height
+                    target: shelf.seeAll
+                    captionHeight: PlayerMetrics.gridCaptionHeight
+                }
+
+                delegate: MediaTile {
+                    required property var modelData
+                    required property int index
+                    width: shelf.tileWidth + PlayerMetrics.tileInset * 2
+                    kind: shelf.kind
+                    item: modelData
+                    lines: shelf.options.lines
+                    lineOptions: shelf.options.lineOptions ?? ({})
+                    onActivated: shelf.trackActivated(index)
+                }
             }
         }
     }
@@ -580,7 +586,7 @@ Item {
                     topPadding: visibleChildren.length > 0 ? PlayerMetrics.sectionSpacing : 0
 
                     LiveShelf {
-                        visible: root.hasSongs && root.shownSongs.length > 0
+                        shown: root.hasSongs && root.shownSongs.length > 0
                         title: I18n.tr("All songs", "page and section of every song of an artist")
                         seeAll: ["artistSongs", root.artistId]
                         kind: "track"
@@ -589,7 +595,7 @@ Item {
                     }
 
                     LiveShelf {
-                        visible: !root.releaseSections && root.shownReleaseAlbums.length > 0
+                        shown: !root.releaseSections && root.shownReleaseAlbums.length > 0
                         title: I18n.tr("Albums", "navigation destination")
                         seeAll: ["artistReleases", root.artistId + "/albums"]
                         items: root.shownReleaseAlbums
@@ -598,7 +604,7 @@ Item {
                     }
 
                     LiveShelf {
-                        visible: !root.releaseSections && root.shownSingles.length > 0
+                        shown: !root.releaseSections && root.shownSingles.length > 0
                         title: I18n.tr("Singles", "an artist's singles and EPs")
                         seeAll: ["artistReleases", root.artistId + "/singles"]
                         items: root.shownSingles

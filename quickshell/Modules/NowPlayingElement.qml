@@ -376,7 +376,7 @@ Loader {
             iconName: PlayerService.muted || PlayerService.volume === 0 ? "volume_off" : PlayerService.volume < 0.5 ? "volume_down" : "volume_up"
             Accessible.name: I18n.tr("Volume", "audio volume: settings section, slider") + ": " + Math.round(PlayerService.volume * 100) + "%"
             tooltipText: Accessible.name
-            onClicked: levelPanel.show()
+            onClicked: (levelPanel.get() as VolumePanel).show()
 
             MouseArea {
                 anchors.fill: parent
@@ -389,9 +389,12 @@ Loader {
                 }
             }
 
-            VolumePanel {
+            OnDemand {
                 id: levelPanel
-                anchorItem: volumeButton
+
+                VolumePanel {
+                    anchorItem: volumeButton
+                }
             }
         }
     }
@@ -460,7 +463,7 @@ Loader {
                 wrapMode: Text.NoWrap
             }
 
-            DLoadingIndicator {
+            LoadingIndicator {
                 anchors.centerIn: parent
                 visible: PlayerService.loading && !playButton.withLabel
                 size: parent.iconSize
@@ -483,7 +486,7 @@ Loader {
                         filled: true
                         color: playButton.enabled ? playButton.contentColor : Theme.onSurface_38
                     }
-                    DLoadingIndicator {
+                    LoadingIndicator {
                         anchors.centerIn: parent
                         visible: PlayerService.loading
                         size: playButton.iconSize

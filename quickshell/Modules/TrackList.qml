@@ -313,10 +313,13 @@ Item {
         selectionLayer.raise();
     }
 
-    // a reloaded list keeps the selection; a different one (other length or ends) clears it
-    readonly property string signature: tracks.length === 0 ? "" : tracks.length + "|" + CatalogService.key(tracks[0]) + "|" + CatalogService.key(tracks[tracks.length - 1])
-    onSignatureChanged: clearSelection()
+    // the same list keeps its selection while tracks come and go; another one starts without
+    readonly property string listKey: JSON.stringify([context.type, context.id ?? "", playlistId])
+    onListKeyChanged: clearSelection()
+    property var followedTracks: []
     onTracksChanged: {
+        selection.follow(followedTracks, tracks);
+        followedTracks = tracks;
         // an edit from elsewhere makes the drag's indexes stale
         endReorder(false);
         applyTracks();

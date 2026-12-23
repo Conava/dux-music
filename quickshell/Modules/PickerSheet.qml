@@ -33,7 +33,8 @@ DBottomSheet {
     }
 
     Repeater {
-        model: root.sections
+        // no rows while the sheet is closed, or the page it waits on would build them all
+        model: root.active ? root.sections : []
 
         Column {
             id: section

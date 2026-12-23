@@ -188,8 +188,15 @@ FocusScope {
         liveEntries = [];
     }
 
+    // the parts a page leaves out until they show are needed too
+    function buildAll(page) {
+        if (page?.buildAll === false)
+            page.buildAll = true;
+    }
+
     function recordProbe(page) {
         const id = probePage;
+        buildAll(page);
         const views = [""].concat(page.subViews ?? []);
         let rows = [];
         for (let i = 0; i < views.length; i++) {
@@ -306,6 +313,10 @@ FocusScope {
         if (pageLoader.status !== Loader.Ready)
             return;
         let target = findOnPage(pageLoader.item, revealTitle, false);
+        if (!target) {
+            buildAll(pageLoader.item);
+            target = findOnPage(pageLoader.item, revealTitle, false);
+        }
         if (!target && findOnPage(pageLoader.item, revealTitle, true)) {
             revealTimer.stop();
             revealHidden = true;

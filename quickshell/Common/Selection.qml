@@ -51,6 +51,16 @@ QtObject {
         picked = picked.filter(row => gone.indexOf(row) < 0);
     }
 
+    // the list went from one set of items to another: only rows that are still there stay picked
+    function follow(before: var, after: var): void {
+        if (picked.length === 0)
+            return;
+        const was = before.map(keyOf);
+        const now = after.map(keyOf);
+        picked = Rows.kept(picked, was, now);
+        anchor = Rows.kept([anchor], was, now)[0] ?? null;
+    }
+
     function clear(): void {
         picked = [];
         anchor = null;

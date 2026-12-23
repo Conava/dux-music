@@ -70,7 +70,7 @@ Row {
     readonly property bool remote: PlayerService.isRemote(item?.library ?? "")
     readonly property bool serverDown: remote && PlayerService.library(item?.library ?? "")?.available === false
     // with one library the badge has nothing to tell
-    readonly property bool manyLibraries: CatalogService.libraries.filter(l => l.enabled).length > 1
+    readonly property bool manyLibraries: CatalogService.manyLibraries
     readonly property string autoIcon: "auto_awesome"
     readonly property color originColor: Theme.success
     // the heart shows at rest only when set; it is built with the hover buttons otherwise

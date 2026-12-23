@@ -53,7 +53,8 @@ named() { # LABEL [N]: "X Y W H" of the Nth item ask namedAll LABEL finds
 }
 # gaps NAME: ends the recording once no frame came for 400 ms, writes NAME.frames and checks the worst gap. At speed 0
 # nothing animates: no frames is fine, and a click's own press and release frames (80 ms apart) are no gap to check
-# (CLICKED=1, set by from)
+# (CLICKED=1, set by from). SPAN=MS leaves out gaps that start later than that: an answer that repaints the resting
+# window is no slow frame
 gaps() {
     local worst n since
     for _ in $(seq 1 60); do
@@ -63,7 +64,7 @@ gaps() {
     done
     ask timedStop >"$W/out/$1.frames"
     LAYOUTS=$(ask timedLayouts)
-    worst=$(tr ' ' '\n' <"$W/out/$1.frames" | sort -n | tail -1)
+    worst=$(tr ' ' '\n' <"$W/out/$1.frames" | awk -v span="${SPAN:-0}" 'span && at > span { exit } NF { print; at += $1 }' | sort -n | tail -1)
     n=$(wc -w <"$W/out/$1.frames")
     echo "$1 ${worst:--} $n" >>"$W/out/gaps.txt"
     if [ "$SPEED" = 0 ] && [ -z "$worst" ]; then
@@ -581,20 +582,18 @@ leg_tabs() {
     # the search field has the focus when the window opens, and its caret blinking would count as frames
     wtype -k Tab
     calm settings
-    local x y
-    # the first visit builds the page
-    read -r x y < <(ask settingsPoint Appearance 0)
-    hover "$x" "$y" settings
-    from tabs-settings-appearance-first settings pointer c
-    read -r x y < <(ask settingsPoint General 0)
-    hover "$x" "$y" settings
-    from tabs-settings-general settings pointer c
-    read -r x y < <(ask settingsPoint Appearance 0)
-    hover "$x" "$y" settings
-    from tabs-settings-appearance settings pointer c
-    read -r x y < <(ask settingsPoint General 0)
-    hover "$x" "$y" settings
-    pointer c
+    local x y page visit
+    # the first visit also loads the page's code
+    for visit in -first ""; do
+        for page in Appearance Libraries Downloads Pages "Now playing" Playback Lyrics Scrobbling "Playback device" Integrations About General; do
+            # the last one is below the window's end
+            [ "$page" = About ] && pointer w 5 && settle 0.5
+            [ "$page" = General ] && pointer w -5 && settle 0.5
+            read -r x y < <(ask settingsPoint "$page" 0)
+            hover "$x" "$y" settings
+            SPAN=250 from "tabs-settings-$(tr 'A-Z ' 'a-z-' <<<"$page")$visit" settings pointer c
+        done
+    done
     slow tabs-settings "ui settings appearance" "ui settings general" settings
     still tabs-settings settings
     # a refused value shakes its field: an invalid hex color in Appearance

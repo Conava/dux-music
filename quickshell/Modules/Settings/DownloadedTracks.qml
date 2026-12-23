@@ -5,6 +5,7 @@ import qs.Common
 import qs.Services
 import qs.Modules
 import qs.DCommon.Widgets
+import "../../Services/Catalog.js" as Catalog
 
 // One server library's downloaded tracks, or only its excluded ones, with why each is kept. Shown inside the
 // Downloads page, which scrolls it.
@@ -86,7 +87,8 @@ Column {
             return;
         const request = ++_request;
         const got = append ? items.slice() : [];
-        const seen = new Set(got.map(i => i.track.id));
+        // Qt's Set searches its entries one by one
+        const seen = Catalog.idSet(got.map(i => i.track.id));
         const want = append ? items.length + pageSize : Math.max(pageSize, items.length);
         let offset = got.length;
         loading = true;
@@ -95,8 +97,8 @@ Column {
                     return;
                 offset += page.items.length;
                 for (const item of page.items) {
-                    if (!seen.has(item.track.id)) {
-                        seen.add(item.track.id);
+                    if (seen[item.track.id] !== true) {
+                        seen[item.track.id] = true;
                         got.push(item);
                     }
                 }
@@ -206,7 +208,7 @@ Column {
             title: I18n.tr("Loading", "something still waiting for data: the play button, a list")
             searchable: false
 
-            DLoadingIndicator {
+            LoadingIndicator {
                 anchors.verticalCenter: parent.verticalCenter
             }
         }

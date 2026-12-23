@@ -207,7 +207,7 @@ Item {
                     visible: root.loading
                     spacing: Theme.spacingM
 
-                    DLoadingIndicator {
+                    LoadingIndicator {
                         anchors.verticalCenter: parent.verticalCenter
                         size: Theme.iconSizeLarge
                     }

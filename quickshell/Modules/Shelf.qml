@@ -90,7 +90,7 @@ Column {
         case "mostPlayed":
             return PlayerService.mostPlayed();
         case "recentlyAdded":
-            return PlayerService.visibleAlbums().sort((a, b) => b.added - a.added);
+            return Catalog.mergeSort(PlayerService.visibleAlbums(), (a, b) => b.added - a.added);
         case "favoriteAlbums":
             return PlayerService.visibleAlbums().filter(a => a.favorite);
         case "playlists":

@@ -407,12 +407,16 @@ fact "and the rail keeps its first entries" "$(nav_order | cut -d' ' -f1-2)" "pa
 # the end fade shows while more follows, scrolling the lists under it keeps its frames short, and the settled step draws nothing
 fact "the end fade can be drawn" "$(prop interfaceEndFade painting)" true
 fact "and shows while more follows" "$(prop interfaceEndFade shown)" true
+read -r x y w h _ < <(ask rect interfaceLists)
+read -r wx wy < <(winat)
+pointer m $((wx + x + w / 2)) $((wy + y + h / 2))
+settle 0.5 150
 ui timedFrom main
-for y in $(seq 0 40 1200); do
-    ui scrollList interfaceLists "$y"
-    sleep 0.03
-done
+# the wheel, whose pace one process keeps: a loop of ui calls has pauses of its own on a busy machine
+pointer "$(for turn in 1 -1; do for _ in $(seq 24); do printf 'w %s\ns 30\n' "$turn"; done; done)"
+sleep 2
 scroll_frames=$(ask timedStop)
+pointer m 5 5
 scroll_worst=$(tr ' ' '\n' <<<"$scroll_frames" | sort -n | tail -1)
 echo "scroll $(wc -w <<<"$scroll_frames") frames, worst ${scroll_worst:--} ms" >>"$W/out/gaps.txt"
 fact "the lists scroll under the end fade with no frame gap over $GAP_MAX ms" "$([ -n "$scroll_worst" ] && [ "$scroll_worst" -le "$GAP_MAX" ] && echo yes || echo "no ${scroll_worst:--}")" yes

@@ -169,7 +169,7 @@ Item {
                 spacing: Theme.spacingM
                 topPadding: Theme.spacingL
 
-                DLoadingIndicator {
+                LoadingIndicator {
                     anchors.verticalCenter: parent.verticalCenter
                     size: Theme.iconSizeLarge
                 }
@@ -204,7 +204,7 @@ Item {
                 topPadding: Theme.spacingL
                 bottomPadding: Theme.spacingL
 
-                DLoadingIndicator {
+                LoadingIndicator {
                     anchors.verticalCenter: parent.verticalCenter
                     size: Theme.iconSizeLarge
                 }

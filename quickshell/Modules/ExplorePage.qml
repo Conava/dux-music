@@ -115,7 +115,7 @@ Item {
     component Loading: Row {
         spacing: Theme.spacingM
 
-        DLoadingIndicator {
+        LoadingIndicator {
             anchors.verticalCenter: parent.verticalCenter
             size: Theme.iconSizeLarge
         }
