@@ -936,6 +936,16 @@ Singleton {
         return entry.kind === "library" ? PlayerService.library(entry.target)?.kind ?? "" : "";
     }
 
+    // entries as the rail and the navigation bars take them
+    function entriesModel(entries) {
+        return entries.map(e => ({
+                    "text": entryLabel(e),
+                    "icon": entryIcon(e),
+                    "brand": entryBrand(e),
+                    "action": e.kind === "settings"
+                }));
+    }
+
     // the item an entry points at may have been deleted
     function pageAvailable(page) {
         return page !== "explore" || OnlineCatalogService.exploreLibraries.length > 0;
