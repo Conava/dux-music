@@ -15,6 +15,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/shuffle"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 type skipper map[string]bool
@@ -93,7 +94,7 @@ func TestFailedTrackRechecksTheQueue(t *testing.T) {
 	assert.Eventually(t, func() bool {
 		st, err := p.Status(ctx)
 		return err == nil && st.Track != nil && st.Track.ID == "c"
-	}, 2*time.Second, 5*time.Millisecond)
+	}, testenv.Wait, 5*time.Millisecond)
 }
 
 // Plain play puts the list in order and turns shuffle off; PlayShuffled turns it on.
@@ -275,7 +276,7 @@ func TestDropLibraryLeavesTheShuffleFeed(t *testing.T) {
 		require.Eventually(t, func() bool {
 			q, _ := p.Queue(ctx)
 			return len(q.Items) > n
-		}, 2*time.Second, 10*time.Millisecond, "the shuffle stopped growing")
+		}, testenv.Wait, 10*time.Millisecond, "the shuffle stopped growing")
 	}
 	q, err := p.Queue(ctx)
 	require.NoError(t, err)
@@ -315,7 +316,7 @@ func TestDropLibraryFiltersARefillInFlight(t *testing.T) {
 	require.NoError(t, p.DropLibrary(ctx, "gone"))
 	m := queued(ctx, p)
 	close(release)
-	require.Eventually(t, func() bool { return queued(ctx, p) > m }, 2*time.Second, 10*time.Millisecond, "the refill was not added")
+	require.Eventually(t, func() bool { return queued(ctx, p) > m }, testenv.Wait, 10*time.Millisecond, "the refill was not added")
 	q, err = p.Queue(ctx)
 	require.NoError(t, err)
 	for _, it := range q.Items {

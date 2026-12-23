@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -164,6 +165,7 @@ func newPolledLibrary(t *testing.T, root string) (*Source, *library.Store) {
 	require.NoError(t, err)
 	t.Cleanup(func() { src.Close() })
 	s := src.(*Source)
+	s.Start()
 	<-s.watching
 	return s, store
 }
@@ -256,4 +258,54 @@ func TestPolledRootThatFailsToReadKeepsItsUnreadFiles(t *testing.T) {
 	_, left, err := diffRoot(ctx, root, true, nil, unread)
 	require.Error(t, err)
 	assert.Equal(t, map[string][2]int64{broken: {9, 9}}, left, "a failed check doesn't offer its broken files again next time")
+}
+
+// The watcher indexes what is added while a scan runs; the scan listed its
+// files before and must not drop them.
+func TestAFileAddedDuringAScanStays(t *testing.T) {
+	root := t.TempDir()
+	writeWAV(t, filepath.Join(root, "A/a.wav"), tags("A1", "Ann", "Ex", "1"))
+	s, store := newLibrary(t, root, nil)
+	<-s.watching
+	var once sync.Once
+	_, err := s.Scan(context.Background(), func(int, int) {
+		once.Do(func() {
+			writeWAV(t, filepath.Join(root, "A/b.wav"), tags("A2", "Ann", "Ex", "2"))
+			// Give the watcher the chance to get in between.
+			for end := time.Now().Add(10 * debounce); time.Now().Before(end) && !store.HasTracksUnder(context.Background(), "lib1", filepath.Join(root, "A/b.wav")); {
+				time.Sleep(5 * time.Millisecond)
+			}
+		})
+	})
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return assert.ObjectsAreEqual(map[string]string{"A1": "", "A2": ""}, state(t, s)) },
+		testenv.Wait, 20*time.Millisecond)
+	time.Sleep(4 * debounce)
+	assert.Equal(t, map[string]string{"A1": "", "A2": ""}, state(t, s))
+}
+
+// The builds that only check a config never start the source.
+func TestOnlyAStartedSourceWatchesAndMarks(t *testing.T) {
+	root := t.TempDir()
+	writeWAV(t, filepath.Join(root, "A/a.wav"), tags("A1", "Ann", "Ex", "1"))
+	scanned, store := newLibrary(t, root, nil)
+	_, err := scanned.Scan(context.Background(), nil)
+	require.NoError(t, err)
+	require.NoError(t, scanned.Close())
+	require.NoError(t, os.RemoveAll(filepath.Join(root, "A")))
+
+	src, err := Factory(store)(scanned.lib, source.Env{CacheDir: t.TempDir()})
+	require.NoError(t, err)
+	t.Cleanup(func() { src.Close() })
+	s := src.(*Source)
+	select {
+	case <-s.watching:
+		t.Fatal("watching")
+	case <-time.After(100 * time.Millisecond):
+	}
+	assert.Equal(t, map[string]string{"A1": ""}, state(t, s))
+
+	s.Start()
+	<-s.watching
+	assert.Equal(t, map[string]string{"A1": library.TrackMissing.Message}, state(t, s))
 }

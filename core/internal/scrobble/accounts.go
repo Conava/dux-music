@@ -94,7 +94,7 @@ func (s *Service) FinishLastFM(ctx context.Context) error {
 	return s.update(func(st *Settings) { st.LastFM = Account{Connected: true, Enabled: true, User: user} })
 }
 
-// Disconnect forgets a service's credentials.
+// Disconnect forgets a service's credentials and drops the plays waiting for it.
 func (s *Service) Disconnect(service string) error {
 	id := secretsLB
 	switch service {
@@ -110,13 +110,19 @@ func (s *Service) Disconnect(service string) error {
 	if err := s.cfg.Secrets.Delete(id); err != nil {
 		return err
 	}
-	return s.update(func(st *Settings) {
+	err := s.update(func(st *Settings) {
 		if service == ListenBrainz {
 			st.ListenBrainz = Account{}
 		} else {
 			st.LastFM = Account{}
 		}
 	})
+	if err != nil {
+		return err
+	}
+	s.queue.drop(service)
+	s.publish()
+	return nil
 }
 
 // Test checks that the stored credentials still work and returns the user.

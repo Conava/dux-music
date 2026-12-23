@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -15,13 +17,12 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 func TestPlaysCountAndAge(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "history.db"))
-	require.NoError(t, err)
-	defer s.Close()
+	s := openStore(t)
 	now := time.Unix(1_800_000_000, 0)
 	s.now = func() time.Time { return now }
 
@@ -73,9 +74,7 @@ func TestPlaysCountAndAge(t *testing.T) {
 
 func TestPlayedAlbumsListsEachAlbumOnce(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "history.db"))
-	require.NoError(t, err)
-	defer s.Close()
+	s := openStore(t)
 	now := time.Unix(1_800_000_000, 0)
 	for i, tr := range []source.Track{
 		{Library: "l", ID: "a1", AlbumID: "A", Album: "Alpha", AlbumArtist: "Ann", Artist: "Ann"},
@@ -94,9 +93,7 @@ func TestPlayedAlbumsListsEachAlbumOnce(t *testing.T) {
 
 func TestAnnotateKeepsServerCounts(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "history.db"))
-	require.NoError(t, err)
-	defer s.Close()
+	s := openStore(t)
 	s.Server = func(lib string) bool { return lib == "srv" }
 	local := source.Track{Library: "loc", ID: "a"}
 	remote := source.Track{Library: "srv", ID: "b", PlayCount: 7, LastPlayed: 100}
@@ -147,9 +144,7 @@ func (f *subsonicLike) TrackPage(_ context.Context, q source.TrackQuery) (source
 func TestTopMergesServerCounts(t *testing.T) {
 	pagePause = 0
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "history.db"))
-	require.NoError(t, err)
-	defer s.Close()
+	s := openStore(t)
 	// atomic: a background full read reads the clock while the test moves it
 	var clock atomic.Int64
 	clock.Store(1_800_000_000)
@@ -195,12 +190,12 @@ func TestTopMergesServerCounts(t *testing.T) {
 		}
 		return out
 	}
+	require.Eventually(t, func() bool { return len(counts(source.ItemTrack)) == 3+12 }, testenv.Wait, 10*time.Millisecond,
+		"the full read stores every played song")
 	tracks := counts(source.ItemTrack)
 	assert.Equal(t, 40, tracks["old"], "a server count as it is")
 	assert.Equal(t, 5, tracks["both"], "the server count already holds the scrobbled local play")
 	assert.Equal(t, 3, tracks["l1"])
-	require.Eventually(t, func() bool { return len(counts(source.ItemTrack)) == 3+12 }, 5*time.Second, 10*time.Millisecond,
-		"the full read stores every played song")
 	assert.Equal(t, map[string]int{"ann": 45, "bob": 5, "cy": 3}, counts(source.ItemArtist), "a track counts for each artist")
 	assert.Equal(t, map[string]int{"X": 40, "Y": 5, "L": 3, "Z": 24}, counts(source.ItemAlbum))
 
@@ -213,7 +208,8 @@ func TestTopMergesServerCounts(t *testing.T) {
 	nd.recent = []source.Track{{Library: "nd", ID: "s5", AlbumID: "Z", PlayCount: 1}}
 	nd.mu.Unlock()
 	clock.Add(int64(20 * time.Minute / time.Second))
-	assert.Equal(t, 1, counts(source.ItemTrack)["s5"], "the recent refresh adds a newly played song")
+	require.Eventually(t, func() bool { return counts(source.ItemTrack)["s5"] == 1 }, testenv.Wait, 10*time.Millisecond,
+		"the recent refresh adds a newly played song")
 	nd.mu.Lock()
 	assert.Equal(t, pages, nd.pages, "no second full read the same day")
 	nd.mu.Unlock()
@@ -221,9 +217,7 @@ func TestTopMergesServerCounts(t *testing.T) {
 
 func TestRefreshRunsOnceWhenAnotherEndsBeforeTheClaim(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "history.db"))
-	require.NoError(t, err)
-	defer s.Close()
+	s := openStore(t)
 	// The first clock read is the late caller's due check: it holds there
 	// until the other caller has run.
 	var reads atomic.Int32
@@ -261,10 +255,9 @@ func TestRefreshRunsOnceWhenAnotherEndsBeforeTheClaim(t *testing.T) {
 func TestStats(t *testing.T) {
 	ctx := context.Background()
 	newStore := func(t *testing.T) (*Store, time.Time) {
-		s, err := Open(ctx, filepath.Join(t.TempDir(), "history.db"))
-		require.NoError(t, err)
-		t.Cleanup(func() { s.Close() })
+		s := openStore(t)
 		// A zone with DST: the week before 2026-03-29 spans the spring change.
+		var err error
 		s.loc, err = time.LoadLocation("Europe/Berlin")
 		require.NoError(t, err)
 		now := time.Date(2026, 3, 30, 15, 0, 0, 0, s.loc)
@@ -396,9 +389,7 @@ func mergedIndex(t *testing.T, fragments map[string]string, merged string) *libr
 
 func TestPlaysRecordedUnderAFragmentCountForTheMergedAlbumAfterAScan(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "history.db"))
-	require.NoError(t, err)
-	defer s.Close()
+	s := openStore(t)
 	fragments := map[string]string{"t1": "frag1", "t2": "frag2"}
 	for i, id := range []string{"t1", "t2", "t1"} {
 		tr := source.Track{Library: "l", ID: id, AlbumID: fragments[id], CoverID: fragments[id], Album: "Mix"}
@@ -447,55 +438,69 @@ func seedPlays(t testing.TB, s *Store, n, tracks int, now time.Time, years int) 
 }
 
 // Plays are kept without limit, so every read the app makes after each play
-// has to stay quick with ten years of them.
-func TestTenYearsOfPlaysStayFast(t *testing.T) {
+// has to go through an index. BenchmarkTenYearsOfPlays times them.
+func TestPlayReadsUseTheirIndexes(t *testing.T) {
+	testenv.NotUnderRace(t, "query plans only; TestPlaysCountAndAge and TestStats run the same reads under -race")
 	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "history.db")
-	s, err := Open(ctx, path)
+	s := openStore(t)
+	now := time.Unix(1_800_000_000, 0)
+	seedPlays(t, s, 20_000, 800, now, 10)
+	_, err := s.db.ExecContext(ctx, "ANALYZE")
 	require.NoError(t, err)
+
+	plan := func(query string, args ...any) string {
+		rows, err := s.db.QueryContext(ctx, "EXPLAIN QUERY PLAN "+query, args...)
+		require.NoError(t, err)
+		defer rows.Close()
+		var lines []string
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			require.NoError(t, rows.Scan(&id, &parent, &unused, &detail))
+			lines = append(lines, detail)
+		}
+		require.NoError(t, rows.Err())
+		return strings.Join(lines, "\n")
+	}
+	wholeTable := regexp.MustCompile(`(?m)^SCAN (plays|p)$`)
+	for _, c := range []struct {
+		name, query, uses string
+		args              []any
+	}{
+		{"history page", listQuery, "USING INDEX plays_time", []any{now.Unix(), 50}},
+		{"statistics", statsQuery, "USING INDEX plays_time", []any{now.Unix()}},
+		{"track counts", countsQuery("track_id"), "USING COVERING INDEX plays_track", nil},
+		{"album counts", countsQuery("album_id"), "USING COVERING INDEX plays_album", nil},
+		{"top tracks", localQuery(source.ItemTrack), "USING COVERING INDEX plays_track", nil},
+		{"top albums", localQuery(source.ItemAlbum), "USING COVERING INDEX plays_track", nil},
+		{"top artists", localQuery(source.ItemArtist), "USING COVERING INDEX plays_track", nil},
+		{"a server's counts", serverQuery(source.ItemTrack), "USING COVERING INDEX plays_track", []any{"l"}},
+	} {
+		got := plan(c.query, c.args...)
+		assert.Contains(t, got, c.uses, c.name)
+		assert.NotRegexp(t, wholeTable, got, c.name)
+	}
+}
+
+func BenchmarkTenYearsOfPlays(b *testing.B) {
+	ctx := context.Background()
+	s, err := Open(ctx, filepath.Join(b.TempDir(), "history.db"))
+	require.NoError(b, err)
+	defer s.Close()
 	now := time.Unix(1_800_000_000, 0)
 	s.now = func() time.Time { return now }
-	seedPlays(t, s, 200_000/map[bool]int{false: 1, true: 10}[raceDetector], 8000, now, 10)
-	require.NoError(t, s.Close())
-
-	timed := func(name string, limit time.Duration, f func()) {
-		start := time.Now()
-		f()
-		took := time.Since(start)
-		t.Logf("%s: %v", name, took)
-		if !raceDetector {
-			assert.Less(t, took, limit, name)
-		}
+	seedPlays(b, s, 200_000, 8000, now, 10)
+	read := func(name string, f func() error) {
+		b.Run(name, func(b *testing.B) {
+			for b.Loop() {
+				require.NoError(b, f())
+			}
+		})
 	}
-	timed("open", time.Second, func() {
-		s, err = Open(ctx, path)
-		require.NoError(t, err)
-	})
-	defer s.Close()
-	s.now = func() time.Time { return now }
-	// the first write after a bulk load pays for the checkpoint
-	require.NoError(t, s.Add(ctx, source.Track{Library: "l", ID: "t1", AlbumID: "al0"}, now))
-	timed("add", 100*time.Millisecond, func() {
-		require.NoError(t, s.Add(ctx, source.Track{Library: "l", ID: "t1", AlbumID: "al0"}, now))
-	})
-	timed("history page", 100*time.Millisecond, func() {
-		got, err := s.List(ctx, 50, 0)
-		require.NoError(t, err)
-		assert.Len(t, got, 50)
-	})
-	timed("statistics of 30 days", 500*time.Millisecond, func() {
-		st, err := s.Stats(ctx, 30)
-		require.NoError(t, err)
-		assert.Positive(t, st.Plays)
-	})
+	read("history page", func() error { _, err := s.List(ctx, 50, 0); return err })
+	read("statistics of 30 days", func() error { _, err := s.Stats(ctx, 30); return err })
 	for _, kind := range []string{source.ItemTrack, source.ItemAlbum, source.ItemArtist} {
-		for _, recent := range []bool{false, true} {
-			timed(fmt.Sprint("top ", kind, " recent ", recent), time.Second, func() {
-				got, err := s.Top(ctx, kind, 50, recent)
-				require.NoError(t, err)
-				assert.NotEmpty(t, got)
-			})
-		}
+		read("top "+kind, func() error { _, err := s.Top(ctx, kind, 50, false); return err })
 	}
 }
 
@@ -503,14 +508,12 @@ func TestTenYearsOfPlaysStayFast(t *testing.T) {
 // leaves the servers' own counts.
 func TestClearDeletesLocalPlaysOnly(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "history.db"))
-	require.NoError(t, err)
-	defer s.Close()
+	s := openStore(t)
 	now := time.Unix(1_800_000_000, 0)
 	s.now = func() time.Time { return now }
 	tr := source.Track{Library: "l", ID: "a", AlbumID: "A", Artist: "X"}
 	require.NoError(t, s.Add(ctx, tr, now))
-	_, err = s.db.ExecContext(ctx, `INSERT INTO server_counts VALUES ('srv', 'b', 4, 10, 10, 1, '{"library":"srv","id":"b"}')`)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO server_counts VALUES ('srv', 'b', 4, 10, 10, 1, '{"library":"srv","id":"b"}')`)
 	require.NoError(t, err)
 
 	require.NoError(t, s.Clear(ctx))
@@ -533,16 +536,14 @@ func TestClearDeletesLocalPlaysOnly(t *testing.T) {
 // counted stay.
 func TestForgetServerKeepsLocalPlays(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "history.db"))
-	require.NoError(t, err)
-	defer s.Close()
+	s := openStore(t)
 	now := time.Unix(1_800_000_000, 0)
 	s.now = func() time.Time { return now }
 	require.NoError(t, s.Add(ctx, source.Track{Library: "srv", ID: "a", AlbumID: "A", Artist: "X"}, now))
 	for _, lib := range []string{"srv", "other"} {
-		_, err = s.db.ExecContext(ctx, `INSERT INTO server_counts VALUES (?, 'b', 4, 10, 10, 1, '{}')`, lib)
+		_, err := s.db.ExecContext(ctx, `INSERT INTO server_counts VALUES (?, 'b', 4, 10, 10, 1, '{}')`, lib)
 		require.NoError(t, err)
-		_, err = s.db.ExecContext(ctx, `INSERT INTO server_refresh VALUES (?, 5, 5)`, lib)
+		_, err = s.db.ExecContext(ctx, `INSERT INTO server_refresh (library, full_at, recent_at) VALUES (?, 5, 5)`, lib)
 		require.NoError(t, err)
 	}
 
@@ -563,9 +564,7 @@ func TestForgetServerKeepsLocalPlays(t *testing.T) {
 // account's counts or its refresh stamp back.
 func TestForgetServerDropsAReadInFlight(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "history.db"))
-	require.NoError(t, err)
-	defer s.Close()
+	s := openStore(t)
 	reading := make(chan struct{})
 	forgotten := make(chan struct{})
 	done := make(chan struct{})

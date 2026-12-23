@@ -13,8 +13,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Conava/dux-music/core/internal/holdoff"
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 	"github.com/Conava/dux-music/core/internal/transfer"
 )
 
@@ -57,7 +59,7 @@ func TestASaveWaitsOutABusyServer(t *testing.T) {
 				require.Eventually(t, func() bool {
 					it := e.state(t, ref)
 					return it.State == transfer.Waiting && it.Code == "noConnection"
-				}, 5*time.Second, time.Millisecond)
+				}, testenv.Wait, time.Millisecond)
 				e.cat.set(func() { set(e.cat, nil) })
 				e.idle(t)
 				assert.Len(t, e.files(t), 3)
@@ -121,7 +123,7 @@ func TestAFailingRuleRunsAloneAndEverLessOften(t *testing.T) {
 	e.idle(t)
 	good, _ := asks()
 	var runs []time.Duration
-	for at := recheckTick; at <= 12*time.Hour-recheckTick; at += recheckTick {
+	for at := holdoff.RecheckTick; at <= 12*time.Hour-holdoff.RecheckTick; at += holdoff.RecheckTick {
 		_, before := asks()
 		// The failure is noted at the time of the test: move it on to the look's.
 		e.r.mu.Lock()
@@ -217,7 +219,7 @@ func TestOthersAreSavedWhileAListWaits(t *testing.T) {
 	_, err = e.r.SaveItem(t.Context(), transfer.Ref{Library: other, Kind: source.ItemAlbum, ID: "A1"}, e.folder)
 	require.NoError(t, err)
 	e.r.work.Go(e.r.run)
-	require.Eventually(t, func() bool { return len(e.files(t)) == 3 }, 5*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return len(e.files(t)) == 3 }, testenv.Wait, 5*time.Millisecond)
 }
 
 func TestTheSaveLocationRemembersItsShare(t *testing.T) {
@@ -335,7 +337,7 @@ func TestABadListHoldsNothingUp(t *testing.T) {
 		_, err := e.r.SaveItem(t.Context(), ref, e.folder)
 		require.NoError(t, err)
 	}
-	require.Eventually(t, func() bool { return e.state(t, good).State == transfer.Done }, 5*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return e.state(t, good).State == transfer.Done }, testenv.Wait, time.Millisecond)
 	assert.Equal(t, 3, e.state(t, good).Done)
 	e.idle(t)
 	it := e.state(t, bad)
@@ -343,7 +345,7 @@ func TestABadListHoldsNothingUp(t *testing.T) {
 
 	// The rule isn't lost: it runs again when the list loads.
 	e.cat.set(func() { e.cat.bad = nil })
-	e.r.recheck(time.Now().Add(recheckTick + time.Minute))
+	e.r.recheck(time.Now().Add(holdoff.RecheckTick + time.Minute))
 	e.idle(t)
 	assert.FileExists(t, filepath.Join(rules, "Band", "Record", "01 One.flac"))
 }
@@ -385,17 +387,17 @@ func TestAnOutageLosesNothing(t *testing.T) {
 	require.NoError(t, err)
 	asked := func(n int) {
 		t.Helper()
-		require.Eventually(t, func() bool { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.albumAsks+len(e.cat.served) >= n }, 10*time.Second, time.Millisecond)
+		require.Eventually(t, func() bool { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.albumAsks+len(e.cat.served) >= n }, testenv.Wait, time.Millisecond)
 	}
 	asked(8)
 	e.reaches(t, transfer.Item{Ref: ref, State: transfer.Waiting, Code: "noConnection", Folder: e.folder})
 	e.cat.set(func() { // the list loads, the files don't yet
 		e.cat.down, e.cat.bad = false, map[string]bool{"k": true, "l": true, "m": true, "n": true, "o": true, "p": true}
 	})
-	require.Eventually(t, func() bool { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return len(e.cat.served) >= 6 }, 10*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return len(e.cat.served) >= 6 }, testenv.Wait, time.Millisecond)
 	// One gets through, and the server is away again for the others.
 	e.cat.set(func() { e.cat.down, e.cat.spared, e.cat.bad = true, "k", nil })
-	require.Eventually(t, func() bool { return e.track(t, lib, "k").State == transfer.Done }, 10*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return e.track(t, lib, "k").State == transfer.Done }, testenv.Wait, time.Millisecond)
 	e.cat.mu.Lock()
 	before := e.cat.albumAsks + len(e.cat.served)
 	e.cat.mu.Unlock()
@@ -420,10 +422,10 @@ func TestARuleThatCantBeListedRunsAgainLater(t *testing.T) {
 	e.idle(t)
 	assert.NotContains(t, e.eventTypes(), "failed", "the server may be away")
 	e.cat.set(func() { e.cat.bad = nil })
-	e.r.recheck(time.Now().Add(recheckTick - time.Minute))
+	e.r.recheck(time.Now().Add(holdoff.RecheckTick - time.Minute))
 	e.idle(t)
 	assert.Empty(t, e.files(t))
-	e.r.recheck(time.Now().Add(recheckTick + time.Minute))
+	e.r.recheck(time.Now().Add(holdoff.RecheckTick + time.Minute))
 	e.idle(t)
 	assert.Len(t, e.files(t), 3)
 }

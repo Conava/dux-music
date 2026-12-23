@@ -15,7 +15,7 @@ import (
 
 func serverStore(t *testing.T) *Store {
 	t.Helper()
-	s, err := Open(context.Background(), filepath.Join(t.TempDir(), "library.db"))
+	s, err := Open(context.Background(), dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
 	require.NoError(t, s.AddLibrary(context.Background(), source.Library{ID: "srv", Kind: "fake", Name: "Server", Enabled: true}))

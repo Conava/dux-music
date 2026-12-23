@@ -69,10 +69,8 @@ func newRescanEnv(t *testing.T, deep bool, hooks map[int]func() error) *rescanEn
 	writeWAV(t, filepath.Join(e.root, "top.wav"), tags("Top", "Ann", "Ex", "1"))
 	writeWAV(t, filepath.Join(e.root, "Deep/low.wav"), tags("Low", "Ann", "Deep", "1"))
 	writeWAV(t, filepath.Join(e.other, "more.wav"), tags("More", "Bob", "Other", "1"))
+	e.store = newStore(t)
 	var err error
-	e.store, err = library.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { e.store.Close() })
 	factory := Factory(e.store)
 	counted := func(lib source.Library, env source.Env) (source.Source, error) {
 		e.scans.mu.Lock()

@@ -212,7 +212,10 @@ func TestAPlaylistThatCannotLoadNamesTheReason(t *testing.T) {
 	defer cancel()
 	_, err = src.CatalogPlaylist(ctx, coreMixID)
 	assert.ErrorIs(t, err, errNoAnswer, "out of time")
-	srv.Close()
-	_, err = src.CatalogPlaylist(coreCtx(t), coreMixID)
+	// A source of its own: a kept connection to a server that has just gone
+	// ends the request another way.
+	down := newCoreServer(t)
+	down.Close()
+	_, err = coreSource(t, down).CatalogPlaylist(coreCtx(t), coreMixID)
 	assert.ErrorIs(t, err, errNoAnswer, "offline")
 }

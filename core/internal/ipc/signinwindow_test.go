@@ -158,7 +158,7 @@ func (rig *windowRig) await(t *testing.T, session, state string, open bool) wind
 	require.Eventually(t, func() bool {
 		got = rig.state(t, session)
 		return got.State == state && got.WindowOpen == open
-	}, 5*time.Second, 10*time.Millisecond, "want %s, open %v", state, open)
+	}, testenv.Wait, 10*time.Millisecond, "want %s, open %v", state, open)
 	return got
 }
 
@@ -174,13 +174,13 @@ func (rig *windowRig) profile(t *testing.T) string {
 			}
 		}
 		return false
-	}, 5*time.Second, 5*time.Millisecond, "no browser runs")
+	}, testenv.Wait, 5*time.Millisecond, "no browser runs")
 	return dir
 }
 
 func (rig *windowRig) noProfiles(t *testing.T) {
 	t.Helper()
-	assert.Eventually(t, func() bool { return len(browsersession.ProfileDirs(rig.dir)) == 0 }, 5*time.Second, 5*time.Millisecond, "the profile holds a login and must go")
+	assert.Eventually(t, func() bool { return len(browsersession.ProfileDirs(rig.dir)) == 0 }, testenv.Wait, 5*time.Millisecond, "the profile holds a login and must go")
 }
 
 func control(t *testing.T, dir, name, content string) {
@@ -207,7 +207,7 @@ func TestAWindowSignInEndsInASessionWithNoBrowserProfile(t *testing.T) {
 
 	const bad = "SID=bad; SAPISID=secret-sapi-1"
 	control(t, dir, "do-signin", bad)
-	require.Eventually(t, func() bool { return refused.has("fake\x00signin:"+filepath.Base(dir), bad) }, 5*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return refused.has("fake\x00signin:"+filepath.Base(dir), bad) }, testenv.Wait, 5*time.Millisecond)
 	assert.Equal(t, "waiting", rig.state(t, session).State, "a session the service refuses is waited out")
 
 	control(t, dir, "do-signin", windowLogin)
@@ -268,7 +268,7 @@ func TestASecondWindowSignInClosesTheFirst(t *testing.T) {
 	rig.start(t, nil)
 	first := rig.profile(t)
 	second := rig.start(t, nil)
-	assert.Eventually(t, func() bool { _, err := os.Stat(first); return os.IsNotExist(err) }, 5*time.Second, 5*time.Millisecond)
+	assert.Eventually(t, func() bool { _, err := os.Stat(first); return os.IsNotExist(err) }, testenv.Wait, 5*time.Millisecond)
 	assert.Equal(t, "waiting", rig.state(t, second).State)
 }
 
@@ -334,7 +334,7 @@ func TestInFlatpakTheUsersCommandOpensTheWindow(t *testing.T) {
 	rig.noProfiles(t)
 
 	// The command stays in the terminal's history; it must not make the profile again.
-	require.Eventually(t, func() bool { st, err := os.Stat(dir); return err == nil && st.Mode().IsRegular() }, 5*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { st, err := os.Stat(dir); return err == nil && st.Mode().IsRegular() }, testenv.Wait, 5*time.Millisecond)
 	again := exec.Command("/bin/sh", "-c", line)
 	again.Env = []string{"PATH=" + rig.bin}
 	assert.Error(t, again.Run())
@@ -354,7 +354,7 @@ func TestInFlatpakALoginInAnotherBrowserIsSeen(t *testing.T) {
 			dir = dirs[0]
 		}
 		return dir != ""
-	}, 5*time.Second, 5*time.Millisecond)
+	}, testenv.Wait, 5*time.Millisecond)
 
 	// A Firefox that was closed signed out, then a Chromium that signed in.
 	writeCookies(dir, "UNRELATED=x")
@@ -375,11 +375,11 @@ func TestADeletedProfileLeavesNoRefusalBehind(t *testing.T) {
 	const bad = "SID=bad; SAPISID=secret-sapi-1"
 	key := "fake\x00signin:" + filepath.Base(dir)
 	control(t, dir, "do-signin", bad)
-	require.Eventually(t, func() bool { return refused.has(key, bad) }, 5*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return refused.has(key, bad) }, testenv.Wait, 5*time.Millisecond)
 
 	result[map[string]bool](t, call(t, rig.r, "libraries.windowSignInCancel", map[string]any{"session": session}))
 	rig.noProfiles(t)
-	assert.Eventually(t, func() bool { return !refused.has(key, bad) }, 5*time.Second, 5*time.Millisecond)
+	assert.Eventually(t, func() bool { return !refused.has(key, bad) }, testenv.Wait, 5*time.Millisecond)
 }
 
 func TestLeftOverProfilesGoAtTheNextStart(t *testing.T) {
@@ -400,7 +400,7 @@ func TestLeftOverProfilesGoAtTheNextStart(t *testing.T) {
 	require.NoError(t, os.Mkdir(other, 0o700))
 
 	rig.windows.Start()
-	assert.Eventually(t, func() bool { return !exists(idle) && !exists(snap) }, 5*time.Second, 5*time.Millisecond)
+	assert.Eventually(t, func() bool { return !exists(idle) && !exists(snap) }, testenv.Wait, 5*time.Millisecond)
 	assert.DirExists(t, open, "its browser still runs")
 	control(t, open, "do-close", "")
 	rig.noProfiles(t)
@@ -463,7 +463,7 @@ func TestAnEmptiedProcessGroupIsNeverSignalled(t *testing.T) {
 	proc := rig.windows.cur.proc
 	rig.windows.mu.Unlock()
 	control(t, dir, "do-close", "")
-	require.Eventually(t, func() bool { return !proc.alive() }, 5*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return !proc.alive() }, testenv.Wait, 5*time.Millisecond)
 
 	// Something else still holds the profile.
 	f, err := os.OpenFile(filepath.Join(dir, ".parentlock"), os.O_RDWR, 0o600)
@@ -476,7 +476,7 @@ func TestAnEmptiedProcessGroupIsNeverSignalled(t *testing.T) {
 		rig.windows.mu.Lock()
 		defer rig.windows.mu.Unlock()
 		return len(rig.windows.leftover) == 1
-	}, 5*time.Second, 5*time.Millisecond)
+	}, testenv.Wait, 5*time.Millisecond)
 	assert.Zero(t, signalled.Load())
 	assert.DirExists(t, dir)
 }

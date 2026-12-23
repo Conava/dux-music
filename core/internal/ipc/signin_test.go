@@ -20,6 +20,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/browsersession"
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // sessionSource is a session-based kind: built without secrets, it names the
@@ -406,7 +407,7 @@ func TestTicketsExpireAndAreSingleUse(t *testing.T) {
 	assert.False(t, ok)
 
 	t2 := ts.put("fake", "SID=a", "acct", "", "")
-	assert.Eventually(t, func() bool { _, ok := ts.peek(t2, "fake"); return !ok }, time.Second, 5*time.Millisecond)
+	assert.Eventually(t, func() bool { _, ok := ts.peek(t2, "fake"); return !ok }, testenv.Wait, 5*time.Millisecond)
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
 	assert.Empty(t, ts.m, "an expired ticket is cleared from memory")

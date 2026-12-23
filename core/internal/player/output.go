@@ -39,10 +39,17 @@ func (p *Player) dropProc() {
 	p.stopFade()
 	p.dropGlide()
 	if p.proc != nil {
-		p.proc.kill()
+		p.retire(p.proc)
 	}
 	p.proc = nil
 	p.curEntry, p.nextEntry, p.nextUID = 0, 0, 0
+}
+
+// retire ends a backend without holding up the loop: an mpv that hangs takes
+// two seconds to kill. Run waits for them before it returns.
+func (p *Player) retire(proc *process) {
+	proc.release()
+	p.retiring.Go(proc.wait)
 }
 
 // AudioDevices returns mpv's audio-device-list; changes arrive as
@@ -341,9 +348,9 @@ func (p *Player) crossfade() {
 	if p.proc.socket == socket {
 		socket = p.cfg.Socket
 	}
-	ctx, env, args := p.runCtx, p.audioEnv, p.mpvArgs
+	ctx, env, args, start := p.runCtx, p.audioEnv, p.mpvArgs, p.start
 	go func() {
-		proc, err := startProcess(ctx, p.cfg.Binary, socket, args, env)
+		proc, err := start(ctx, p.cfg.Binary, socket, args, env)
 		if p.do(ctx, func(ctx context.Context) error { p.fadeReady(ctx, xf, proc, err); return nil }) != nil && proc != nil {
 			proc.kill()
 		}
@@ -353,7 +360,7 @@ func (p *Player) crossfade() {
 func (p *Player) fadeReady(ctx context.Context, xf *fade, proc *process, err error) {
 	if p.xf != xf {
 		if proc != nil {
-			proc.kill()
+			p.retire(proc)
 		}
 		return
 	}
@@ -367,7 +374,7 @@ func (p *Player) fadeReady(ctx context.Context, xf *fade, proc *process, err err
 	if err != nil {
 		log.Warnf("crossfade: %v; playing gapless", err)
 		if proc != nil {
-			proc.kill()
+			p.retire(proc)
 		}
 		xf.skip = true
 		p.syncNext(ctx)
@@ -458,7 +465,7 @@ func (p *Player) onFadeEvents() {
 
 func (p *Player) endFade() {
 	if p.xf != nil && p.xf.out != nil {
-		p.xf.out.kill()
+		p.retire(p.xf.out)
 	}
 	p.xf = nil
 }
@@ -472,13 +479,13 @@ func (p *Player) stopFade() {
 	}
 	p.xf = nil
 	if xf.in != nil {
-		xf.in.kill()
+		p.retire(xf.in)
 		if p.proc != nil {
 			p.setProp(context.Background(), "af", "")
 		}
 	}
 	if xf.out != nil {
-		xf.out.kill()
+		p.retire(xf.out)
 	}
 }
 

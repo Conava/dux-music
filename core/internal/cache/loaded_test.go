@@ -14,6 +14,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // backend stands in for the player: it copies what it plays, unless err is
@@ -183,7 +184,7 @@ func TestThePlayersCopyReplacesADownload(t *testing.T) {
 	q := timed(e.lib, "a")
 	e.start(ctx, 0, q)
 	e.c.Loaded(ctx, player.Loaded{Track: q.Items[0].Track})
-	require.Eventually(t, func() bool { return e.hits("a") == 1 }, 5*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return e.hits("a") == 1 }, testenv.Wait, 5*time.Millisecond)
 	e.c.Loaded(ctx, player.Loaded{Track: q.Items[0].Track, Whole: true})
 	e.buffer(t, "a")
 }
@@ -205,7 +206,7 @@ func TestSkippingWhileTheCopyIsMade(t *testing.T) {
 			q := timed(e.lib, "a", "b")
 			e.start(ctx, 0, q)
 			e.c.Loaded(ctx, player.Loaded{Track: q.Items[0].Track, Whole: true})
-			require.Eventually(t, func() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.copies == 1 }, 5*time.Second, 5*time.Millisecond)
+			require.Eventually(t, func() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.copies == 1 }, testenv.Wait, 5*time.Millisecond)
 			e.at(ctx, player.StatePlaying, 1, q)
 			e.c.Loaded(ctx, player.Loaded{Track: q.Items[0].Track, Whole: true})
 			time.Sleep(50 * time.Millisecond)
@@ -214,10 +215,10 @@ func TestSkippingWhileTheCopyIsMade(t *testing.T) {
 			require.Eventually(t, func() bool {
 				files, _ := filepath.Glob(filepath.Join(e.c.cfg.Dir, prefetchDir, fileName(e.ref("a"))+"*"))
 				return len(files) == 0
-			}, 5*time.Second, 5*time.Millisecond)
+			}, testenv.Wait, 5*time.Millisecond)
 			has := func() bool { ok, _ := e.c.Has(ctx, e.ref("a")); return ok }
 			if len(tt.want) > 0 {
-				assert.Eventually(t, has, 5*time.Second, 5*time.Millisecond)
+				assert.Eventually(t, has, testenv.Wait, 5*time.Millisecond)
 			}
 			assert.Equal(t, len(tt.want) > 0, has())
 			assert.Zero(t, e.hits("a"))
@@ -228,7 +229,7 @@ func TestSkippingWhileTheCopyIsMade(t *testing.T) {
 		q := timed(e.lib, "a", "b")
 		e.start(ctx, 0, q)
 		e.at(ctx, player.StatePlaying, 1, q)
-		require.Eventually(t, func() bool { ok, _ := e.c.Has(ctx, e.ref("a")); return ok }, 5*time.Second, 5*time.Millisecond)
+		require.Eventually(t, func() bool { ok, _ := e.c.Has(ctx, e.ref("a")); return ok }, testenv.Wait, 5*time.Millisecond)
 		assert.Equal(t, 1, e.hits("a"))
 	})
 }

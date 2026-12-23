@@ -61,9 +61,7 @@ func TestScan(t *testing.T) {
 	writeWAV(t, filepath.Join(other, "Y/only.wav"), tags("Solo", "Bob", "Why", "1"))
 	writeWAV(t, filepath.Join(other, "untagged.wav"), nil)
 
-	store, err := library.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { store.Close() })
+	store := newStore(t)
 	lib := source.Library{ID: "lib1", Kind: Kind, Name: "Music", Enabled: true,
 		Config: map[string]any{"folders": []any{root, other, "relative/ignored"}}}
 	require.NoError(t, store.AddLibrary(ctx, lib))
@@ -139,15 +137,14 @@ func newLibrary(t *testing.T, root string, meter *loudness.Meter) (*Source, *lib
 func newLibraryWith(t *testing.T, root string, meter *loudness.Meter, extra map[string]any) (*Source, *library.Store) {
 	t.Helper()
 	ctx := context.Background()
-	store, err := library.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { store.Close() })
+	store := newStore(t)
 	lib := source.Library{ID: "lib1", Kind: Kind, Name: "Music", Enabled: true, Config: map[string]any{"folders": []any{root}}}
 	maps.Copy(lib.Config, extra)
 	require.NoError(t, store.AddLibrary(ctx, lib))
 	src, err := Factory(store)(lib, source.Env{CacheDir: t.TempDir(), Meter: meter})
 	require.NoError(t, err)
 	t.Cleanup(func() { src.Close() })
+	src.(*Source).Start()
 	return src.(*Source), store
 }
 
@@ -328,12 +325,10 @@ func TestScanSubfolders(t *testing.T) {
 }
 
 func TestFactoryRefusesNonBooleanSubfolders(t *testing.T) {
-	store, err := library.Open(context.Background(), filepath.Join(t.TempDir(), "library.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { store.Close() })
+	store := newStore(t)
 	lib := source.Library{ID: "lib1", Kind: Kind, Name: "Music", Enabled: true,
 		Config: map[string]any{"folders": []any{t.TempDir()}, source.ConfigSubfolders: "no"}}
-	_, err = Factory(store)(lib, source.Env{CacheDir: t.TempDir()})
+	_, err := Factory(store)(lib, source.Env{CacheDir: t.TempDir()})
 	require.Error(t, err)
 }
 
@@ -352,9 +347,7 @@ func TestCollectSkipsHiddenFiles(t *testing.T) {
 // One gone folder of several is a notice naming it.
 func TestMissingFolderNotice(t *testing.T) {
 	ctx := context.Background()
-	store, err := library.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { store.Close() })
+	store := newStore(t)
 	gone := filepath.Join(t.TempDir(), "gone")
 	lib := source.Library{ID: "lib1", Kind: Kind, Name: "Music", Enabled: true, Config: map[string]any{"folders": []any{t.TempDir(), gone}}}
 	require.NoError(t, store.AddLibrary(ctx, lib))

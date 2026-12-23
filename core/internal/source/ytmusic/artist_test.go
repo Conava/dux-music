@@ -429,13 +429,16 @@ func TestArtistSongsReadSurvivesTheFirstCallerCancelling(t *testing.T) {
 	assert.Equal(t, 1, f.count(songsBrowse), "the second waiter shares the one read")
 }
 
-// songRow is the first row of the recorded songs playlist with its video id
-// and album id replaced.
-func songRow(t *testing.T, videoID, albumID string) string {
+// songRows makes rows like the first of the recorded songs playlist, with the
+// video id and album id replaced.
+func songRows(t *testing.T) func(videoID, albumID string) string {
 	t.Helper()
 	rows := discJSONAt(t, "artist-songs.json", "contents", "singleColumnBrowseResultsRenderer", "tabs")
 	row := corePath(t, rows, 0, "tabRenderer", "content", "sectionListRenderer", "contents", 0, "musicPlaylistShelfRenderer", "contents", 0)
-	return strings.NewReplacer("khnokW3Mw24", videoID, "MPREb_K8qWMWVqXGi", albumID).Replace(discMarshal(t, row))
+	first := discMarshal(t, row)
+	return func(videoID, albumID string) string {
+		return strings.NewReplacer("khnokW3Mw24", videoID, "MPREb_K8qWMWVqXGi", albumID).Replace(first)
+	}
 }
 
 func TestArtistSongsReadStopsAtItsBounds(t *testing.T) {
@@ -448,10 +451,11 @@ func TestArtistSongsReadStopsAtItsBounds(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			songRow := songRows(t)
 			page := func(n int) string {
 				rows := make([]string, c.perPage)
 				for i := range rows {
-					rows[i] = songRow(t, fmt.Sprintf("v%05d%05d", n, i), "MPREb_K8qWMWVqXGi")
+					rows[i] = songRow(fmt.Sprintf("v%05d%05d", n, i), "MPREb_K8qWMWVqXGi")
 				}
 				return `{"continuationContents":{"musicPlaylistShelfContinuation":{"contents":[` + strings.Join(rows, ",") +
 					`],"continuations":[{"nextContinuationData":{"continuation":"CONT-` + fmt.Sprint(n+1) + `"}}]}}}`

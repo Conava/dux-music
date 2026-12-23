@@ -124,12 +124,6 @@ function isSkipCode(code) {
     return skipCodes.indexOf(code) >= 0;
 }
 
-// the first reason a track was left out, by how many it holds
-function skipCode(item) {
-    const list = (item?.skipped ?? []).slice().sort((a, b) => b.count - a.count);
-    return list[0]?.code ?? "";
-}
-
 // What a track shows in a list, from its cache.state: {state: "done"|"active"|"queued"|"waiting"|"skipped", code}, null
 // for nothing. Files saved to a folder show nothing: they may be moved or deleted at any time.
 function trackMark(t) {

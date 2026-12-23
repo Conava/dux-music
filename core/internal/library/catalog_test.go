@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -18,19 +17,10 @@ import (
 	"github.com/Conava/dux-music/core/internal/keyring"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 func init() { pagePause = 0 }
-
-// dbPath is a database outside t.TempDir: a Manager's goroutines publish
-// after a test ends, and a late write would fail the temp dir's removal.
-func dbPath(t *testing.T) string {
-	t.Helper()
-	dir, err := os.MkdirTemp("", "dmusic-catalog-")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	return filepath.Join(dir, "library.db")
-}
 
 // catalogServer is a server with a catalog, as far as the Manager can tell.
 type catalogServer struct {
@@ -1121,7 +1111,7 @@ func TestBrowsingNoticesARefusal(t *testing.T) {
 	require.Eventually(t, func() bool {
 		infos, err := m.List(ctx)
 		return err == nil && infos[0].ErrorCode == CodeSignInExpired
-	}, 2*time.Second, 5*time.Millisecond)
+	}, testenv.Wait, 5*time.Millisecond)
 }
 
 // The tick pings a server that is down, since nothing else would with no
@@ -1149,7 +1139,7 @@ func TestTickRetriesDownNotRefused(t *testing.T) {
 				require.Eventually(t, func() bool {
 					infos, err := m.List(ctx)
 					return err == nil && infos[0].Available
-				}, 2*time.Second, 5*time.Millisecond)
+				}, testenv.Wait, 5*time.Millisecond)
 				return
 			}
 			time.Sleep(20 * time.Millisecond)
@@ -1175,7 +1165,7 @@ func TestPingStartsTheCheck(t *testing.T) {
 
 	server.set(func() { server.pingErr = nil })
 	m.Recheck(ctx)
-	require.Eventually(t, func() bool { return store.Synced(ctx, "srv") }, time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return store.Synced(ctx, "srv") }, testenv.Wait, time.Millisecond)
 
 	server.set(func() { server.changed = true })
 	m.Recheck(ctx)
@@ -1187,7 +1177,7 @@ func TestPingStartsTheCheck(t *testing.T) {
 	server.set(func() { server.pingErr = nil })
 	w.gapOver()
 	m.Recheck(ctx)
-	require.Eventually(t, func() bool { return w.walks() == 2 }, time.Second, time.Millisecond, "a server that came back")
+	require.Eventually(t, func() bool { return w.walks() == 2 }, testenv.Wait, time.Millisecond, "a server that came back")
 }
 
 // Between walks a check takes other devices' hearts and plays. Differences
@@ -1352,7 +1342,7 @@ func TestFavoriteOutsideTheIndexShows(t *testing.T) {
 		}
 		return ids
 	}
-	require.Eventually(t, func() bool { return slices.Equal(favorites(), []string{"new"}) }, time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return slices.Equal(favorites(), []string{"new"}) }, testenv.Wait, time.Millisecond)
 
 	server.set(func() {
 		server.tracks = append(server.tracks, source.Track{ID: "new", Title: "New", Favorite: true})
@@ -1379,7 +1369,7 @@ func TestAddedServerStartsItsFirstSync(t *testing.T) {
 	m.StartCatalogs(sctx, CatalogHooks{Sync: func(id string) { _, _ = m.Scan(sctx, id, nil) }})
 	lib, err := m.Add(ctx, "fake", "Server", map[string]any{}, nil)
 	require.NoError(t, err)
-	require.Eventually(t, func() bool { return store.Synced(ctx, lib.ID) }, time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return store.Synced(ctx, lib.ID) }, testenv.Wait, time.Millisecond)
 }
 
 // clearRecorder notes which libraries had their downloads cleared.
@@ -1402,6 +1392,10 @@ type fakeOffline struct {
 func (o fakeOffline) Cached(_ context.Context, ref source.Ref) (player.Stream, bool) {
 	return player.Stream{URL: "/cache/x"}, ref.ID == o.cached
 }
+func (o fakeOffline) Has(_ context.Context, ref source.Ref) (bool, bool) {
+	return ref.ID == o.cached, true
+}
+func (o fakeOffline) Changes() uint64 { return 0 }
 func (o fakeOffline) Buffered(context.Context, source.Ref) (player.Stream, bool) {
 	return player.Stream{}, false
 }
@@ -1557,7 +1551,7 @@ func TestServerWithoutASource(t *testing.T) {
 // its first sync starts only once its ping answered.
 func TestStartupAfterUpgrade(t *testing.T) {
 	ctx := context.Background()
-	path := dbPath(t)
+	path := filepath.Join(t.TempDir(), "library.db")
 	old, err := OpenDB(ctx, path, migrations[:7])
 	require.NoError(t, err)
 	_, err = old.ExecContext(ctx, `INSERT INTO libraries (id, kind, name) VALUES ('srv', 'fake', 'Server')`)
@@ -1601,7 +1595,7 @@ func TestStartupAfterUpgrade(t *testing.T) {
 
 	close(server.ping)
 	<-rechecked
-	require.Eventually(t, func() bool { return store.Synced(ctx, "srv") }, time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return store.Synced(ctx, "srv") }, testenv.Wait, time.Millisecond)
 	b, err = m.Browser(ctx, "srv")
 	require.NoError(t, err)
 	assert.IsType(t, storeBrowser{}, b)
@@ -1623,7 +1617,7 @@ func TestRestartBrowsesBeforeTheBuild(t *testing.T) {
 	}}, source.Env{})
 	t.Cleanup(func() { close(built); next.Close() })
 	require.NoError(t, next.Load(ctx))
-	wait, cancel := context.WithTimeout(ctx, time.Second)
+	wait, cancel := context.WithTimeout(ctx, testenv.Wait)
 	defer cancel()
 	b, err := next.Browser(wait, "srv")
 	require.NoError(t, err)
@@ -1729,7 +1723,7 @@ func TestLikedAlbumShowsWithoutASync(t *testing.T) {
 
 	on := true
 	m.MarkChanged(ctx, "srv", source.ItemAlbum, "x", &on, nil)
-	require.Eventually(t, func() bool { albums, _ := favoriteItemIDs(t, m); return slices.Contains(albums, "x") }, time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { albums, _ := favoriteItemIDs(t, m); return slices.Contains(albums, "x") }, testenv.Wait, time.Millisecond)
 	got, err := store.Album(ctx, "srv", "x")
 	require.NoError(t, err)
 	assert.True(t, got.Favorite)
@@ -1751,7 +1745,7 @@ func TestLikedAlbumFallsBackToTheCatalog(t *testing.T) {
 
 	on := true
 	m.MarkChanged(ctx, "srv", source.ItemAlbum, "x", &on, nil)
-	require.Eventually(t, func() bool { albums, _ := favoriteItemIDs(t, m); return slices.Contains(albums, "x") }, time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { albums, _ := favoriteItemIDs(t, m); return slices.Contains(albums, "x") }, testenv.Wait, time.Millisecond)
 }
 
 // A followed artist is in Favorites at once and stays through the next walk.
@@ -1765,7 +1759,7 @@ func TestFollowedArtistShowsAndSurvivesAWalk(t *testing.T) {
 
 	on := true
 	m.MarkChanged(ctx, "srv", source.ItemArtist, "new", &on, nil)
-	require.Eventually(t, func() bool { _, artists := favoriteItemIDs(t, m); return slices.Contains(artists, "new") }, time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { _, artists := favoriteItemIDs(t, m); return slices.Contains(artists, "new") }, testenv.Wait, time.Millisecond)
 	server.set(func() { server.stamp = "s2" })
 	_, err = m.Sync(ctx, "srv", nil)
 	require.NoError(t, err)

@@ -110,16 +110,13 @@ Item {
 
     // the libraries' track rows shown: a few on the summary, all on the Tracks page
     readonly property var listedTracks: full ? (group === "tracks" ? tracks : []) : tracks.slice(0, summaryCount)
-    property var selectedIndexes: []
-    property int anchorIndex: -1
-    readonly property bool selecting: selectedIndexes.length > 0
-    readonly property var selectedSet: {
-        const set = {};
-        for (const i of selectedIndexes)
-            set[i] = true;
-        return set;
+    readonly property Selection selection: Selection {
+        items: root.listedTracks
+        keyOf: t => CatalogService.key(t)
     }
-    readonly property var selectedTracks: selectedIndexes.slice().sort((a, b) => a - b).map(i => listedTracks[i]).filter(t => t !== undefined)
+    readonly property var selectedIndexes: selection.indexes
+    readonly property bool selecting: selection.active
+    readonly property var selectedTracks: selectedIndexes.map(i => listedTracks[i]).filter(t => t !== undefined)
 
     // what Down and Enter in a search field reach, while this page is the one showing
     readonly property bool shown: visible && enabled
@@ -451,29 +448,18 @@ Item {
     onListedTracksChanged: clearSelection()
 
     function clearSelection() {
-        selectedIndexes = [];
-        anchorIndex = -1;
+        selection.clear();
     }
 
     function select(index, modifiers) {
         Router.selectionOwner = root;
         selectionLayer.raise();
-        if (modifiers & Qt.ShiftModifier && anchorIndex >= 0) {
-            const low = Math.min(anchorIndex, index);
-            const high = Math.max(anchorIndex, index);
-            const next = selectedIndexes.filter(i => i < low || i > high);
-            for (let i = low; i <= high; i++)
-                next.push(i);
-            selectedIndexes = next;
-            return;
-        }
-        anchorIndex = index;
-        selectedIndexes = selectedSet[index] ? selectedIndexes.filter(i => i !== index) : selectedIndexes.concat([index]);
+        selection.select(index, modifiers & Qt.ShiftModifier);
     }
 
     function selectAll() {
         Router.selectionOwner = root;
-        selectedIndexes = listedTracks.map((_, i) => i);
+        selection.selectAll();
         selectionLayer.raise();
     }
 
@@ -713,7 +699,7 @@ Item {
                 TrackRow {
                     required property var modelData
                     required property int index
-                    readonly property bool inSelection: root.selectedSet[index] === true
+                    readonly property bool inSelection: root.selection.marked[index] === true
                     objectName: "searchTrackRow"
                     width: resultGroup.width
                     track: modelData

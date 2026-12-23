@@ -15,6 +15,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // client talks to an engine playing to a recording Null output.
@@ -99,7 +101,7 @@ func (c *client) waitFor(pred func(map[string]any) bool) map[string]any {
 			}
 		}
 		return false
-	}, 10*time.Second, 10*time.Millisecond)
+	}, testenv.Wait, 10*time.Millisecond)
 	return found
 }
 
@@ -265,7 +267,7 @@ func TestSeekAndLoop(t *testing.T) {
 	require.Eventually(t, func() bool {
 		frames, _ := c.out.Frames()
 		return len(frames) > 4000
-	}, 5*time.Second, 10*time.Millisecond, "played past the end of the file")
+	}, testenv.Wait, 10*time.Millisecond, "played past the end of the file")
 	assert.Equal(t, []string{"start 1"}, c.files(), "a looped file doesn't end")
 }
 
@@ -317,7 +319,7 @@ func TestLostOutputEndsServeWithoutPausing(t *testing.T) {
 		require.Eventually(t, func() bool {
 			frames, _ := c.out.Frames()
 			return len(frames) > 0
-		}, 10*time.Second, time.Millisecond)
+		}, testenv.Wait, time.Millisecond)
 
 		c.out.Lose()
 

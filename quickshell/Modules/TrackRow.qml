@@ -10,7 +10,7 @@ import qs.Widgets
 // One track. Click plays; Ctrl/Shift-click or Select in its menus starts a selection, and then the leading cell is a
 // checkbox; dragging the art moves the track (or the selection) onto the queue or a playlist; in a playlist's own
 // order the number is a grip that moves the row within the list. The end of the row, the hover buttons and both
-// menus are the track type's (Edit page → Rows and menus); the Menu key opens the ⋮ menu.
+// menus are the track type's (Settings → Pages → Buttons and menus); the Menu key opens the ⋮ menu.
 DListItem {
     id: root
 

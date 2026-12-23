@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // syncedFavorites is a synced server library whose service likes t1 and the
@@ -191,7 +192,7 @@ func TestSwitchingSyncOffStopsARunningWalk(t *testing.T) {
 	require.NoError(t, err)
 	require.ErrorIs(t, <-walked, context.Canceled)
 	assert.Empty(t, favoriteIDs(t, m))
-	require.Eventually(t, func() bool { return syncs.Load() == 1 }, time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return syncs.Load() == 1 }, testenv.Wait, time.Millisecond)
 }
 
 // A clear that fails leaves sync off; asking for off again finishes it.
@@ -347,7 +348,7 @@ func TestSyncOffHeartsOnCatalogOnlyItemsSurviveAWalk(t *testing.T) {
 	m.MarkChanged(ctx, "srv", source.ItemTrack, "new", &on, nil)
 	m.MarkChanged(ctx, "srv", source.ItemAlbum, "x", &on, nil)
 	m.MarkChanged(ctx, "srv", source.ItemAlbum, "empty", &on, nil)
-	require.Eventually(t, func() bool { return len(favoriteIDs(t, m)) == 3 }, time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return len(favoriteIDs(t, m)) == 3 }, testenv.Wait, time.Millisecond)
 	listed, err := store.Albums(ctx, "srv", "")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"al"}, ids(listed))

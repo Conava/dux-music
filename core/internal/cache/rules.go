@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Conava/dux-music/core/internal/holdoff"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -358,7 +359,7 @@ func (c *Cache) albumTracks(ctx context.Context, b source.Browser, k listKey, al
 	var out []source.Track
 	for i, a := range albums {
 		read, ok := known[a.ID]
-		if !ok || time.Since(read.at) >= recheckEvery {
+		if !ok || time.Since(read.at) >= holdoff.RecheckEvery {
 			var full source.Album
 			err := c.cfg.Libraries.Turn(ctx, k.library, c.pause, func() (err error) { full, err = b.Album(ctx, a.ID); return err })
 			if err != nil {

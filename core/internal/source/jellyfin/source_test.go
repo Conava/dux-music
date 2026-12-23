@@ -21,7 +21,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
+
+func TestMain(m *testing.M) { testenv.Main(m) }
 
 const (
 	albumID    = "f7e6d83954e06a0d46724a6068fa21ff"
@@ -45,6 +48,8 @@ type fake struct {
 	token    string
 	logins   int
 	requests []request
+	// entries, when set, is how long the playlist is instead of the recorded one.
+	entries int
 }
 
 func newFake(t *testing.T) *fake {
@@ -80,6 +85,14 @@ func newFake(t *testing.T) *fake {
 		}
 		if r.Method == http.MethodPost && r.URL.Path == "/Playlists" {
 			_, _ = w.Write([]byte(`{"Id":"new1"}`))
+			return
+		}
+		if f.entries > 0 && r.Method == http.MethodGet && r.URL.Path == "/Playlists/"+playlistID+"/Items" {
+			items := make([]string, f.entries)
+			for i := range items {
+				items[i] = fmt.Sprintf(`{"Id":"%032d","PlaylistItemId":"%032d","Type":"Audio"}`, i, i)
+			}
+			_, _ = fmt.Fprintf(w, `{"Items":[%s],"TotalRecordCount":%d}`, strings.Join(items, ","), f.entries)
 			return
 		}
 		file := routes[r.URL.Path]
@@ -249,6 +262,34 @@ func TestPlaylistEditsUseEntryIDs(t *testing.T) {
 	assert.Equal(t, http.MethodPost, f.last("/Playlists/"+playlistID+"/Items/entry0/Move/2").method)
 	assert.Error(t, s.MovePlaylistTrack(ctx, playlistID, 0, 3))
 	assert.Error(t, s.UpdatePlaylist(ctx, playlistID, source.PlaylistEdit{RemoveIndexes: []int{5}}))
+}
+
+// Jellyfin takes the ids of a playlist edit in the address only, which a
+// server or proxy cuts off at 8 KB.
+func TestLargePlaylistEditsGoInSeveralRequests(t *testing.T) {
+	const n = 250
+	f := newFake(t)
+	f.entries = n
+	s := newSource(t, f, memSecrets{"jf/password": ""})
+	var ids []string
+	var positions []int
+	for i := range n {
+		ids = append(ids, fmt.Sprintf("%032d", i))
+		positions = append(positions, i)
+	}
+	require.NoError(t, s.UpdatePlaylist(context.Background(), playlistID, source.PlaylistEdit{RemoveIndexes: positions, Add: ids}))
+
+	sent := map[string][]string{}
+	for _, r := range f.requests {
+		if r.method == http.MethodGet || r.path != "/Playlists/"+playlistID+"/Items" {
+			continue
+		}
+		assert.Less(t, len(r.query.Encode()), 6000, "%s is too long for a request line", r.method)
+		param := map[string]string{http.MethodPost: "Ids", http.MethodDelete: "EntryIds"}[r.method]
+		sent[r.method] = append(sent[r.method], strings.Split(r.query.Get(param), ",")...)
+	}
+	assert.Equal(t, ids, sent[http.MethodDelete])
+	assert.Equal(t, ids, sent[http.MethodPost], "added in order")
 }
 
 // An empty new playlist sends Ids as [], not null.

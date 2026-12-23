@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/player/engine"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // writeWAV writes a silent 16-bit mono WAV of the given length.
@@ -96,17 +98,20 @@ func useNull(t *testing.T) func() *engine.Null {
 // the same track.
 func TestPlayerFollowsTheBackend(t *testing.T) {
 	t.Run("mpv", func(t *testing.T) {
+		t.Parallel()
 		bin, err := exec.LookPath("mpv")
 		if err != nil {
 			t.Skip("mpv not installed")
 		}
 		followTheBackend(t, Config{Binary: bin, ExtraArgs: []string{"--ao=null"}}, func(proc *process) {
-			require.NoError(t, proc.cmd.Process.Kill())
+			require.NoError(t, proc.signal(os.Kill))
 		})
 	})
 	t.Run("builtin", func(t *testing.T) {
-		last := useNull(t)
-		followTheBackend(t, Config{Backend: BackendBuiltin}, func(*process) { last().Lose() })
+		synctest.Test(t, func(t *testing.T) {
+			last := useNull(t)
+			followTheBackend(t, Config{Backend: BackendBuiltin}, func(*process) { last().Lose() })
+		})
 	})
 }
 
@@ -134,11 +139,11 @@ func followTheBackend(t *testing.T, cfg Config, crash func(*process)) {
 	require.NoError(t, p.Play(ctx, queue, 0, Origin{Kind: "adhoc"}))
 	require.Eventually(t, func() bool {
 		return rec.saw(func(s Status) bool { return s.State == StatePlaying && s.Index == 2 })
-	}, 10*time.Second, 20*time.Millisecond, "queue never reached the third track")
+	}, testenv.Wait, 20*time.Millisecond, "queue never reached the third track")
 	require.Eventually(t, func() bool {
 		st, err := p.Status(ctx)
 		return err == nil && st.State == StateStopped
-	}, 10*time.Second, 20*time.Millisecond, "playback did not stop at the end of the queue")
+	}, testenv.Wait, 20*time.Millisecond, "playback did not stop at the end of the queue")
 	st, err := p.Status(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, 2, st.Index)
@@ -155,14 +160,14 @@ func followTheBackend(t *testing.T, cfg Config, crash func(*process)) {
 			return nil
 		})
 		return landed
-	}, 5*time.Second, 20*time.Millisecond)
+	}, testenv.Wait, 20*time.Millisecond)
 	crash(proc)
 
 	require.Eventually(t, func() bool {
 		var restarted bool
 		_ = p.do(ctx, func(context.Context) error { restarted = p.proc != nil && p.proc != proc && p.loaded; return nil })
 		return restarted
-	}, 10*time.Second, 20*time.Millisecond, "mpv was not restarted")
+	}, testenv.Wait, 20*time.Millisecond, "mpv was not restarted")
 	st, err = p.Status(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, StatePlaying, st.State)
@@ -178,14 +183,14 @@ func followTheBackend(t *testing.T, cfg Config, crash func(*process)) {
 	require.Eventually(t, func() bool {
 		st, _ := p.Status(ctx)
 		return st.State == StatePlaying && st.Position >= 12
-	}, 5*time.Second, 20*time.Millisecond, "resume after stop did not continue from the position")
+	}, testenv.Wait, 20*time.Millisecond, "resume after stop did not continue from the position")
 
 	feed := &fakeFeed{batches: [][]source.Track{queue, {{Library: "l", ID: "long", Title: "long"}}, queue}}
 	require.NoError(t, p.PlayFeed(ctx, feed, Origin{Kind: "tracks"}))
 	require.Eventually(t, func() bool {
 		q, _ := p.Queue(ctx)
 		return len(q.Items) == 7
-	}, 5*time.Second, 20*time.Millisecond, "a feed queue running low was not topped up")
+	}, testenv.Wait, 20*time.Millisecond, "a feed queue running low was not topped up")
 	q, err := p.Queue(ctx)
 	require.NoError(t, err)
 	assert.False(t, q.Origin.Modified, "refills are not edits")
@@ -274,9 +279,9 @@ func TestPositionWaitsForTheSeekToLand(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("FAKE_MPV_STALL_MS", "1")
 			dir := t.TempDir()
-			p := New(Config{Binary: os.Args[0], Socket: filepath.Join(dir, "mpv.sock"), Resolver: pathResolver{"a": filepath.Join(dir, "a.wav")}})
+			p := New(Config{Socket: filepath.Join(dir, "mpv.sock"), Resolver: pathResolver{"a": filepath.Join(dir, "a.wav")}})
+			useStalling(p, 0)
 			ctx, cancel := context.WithCancel(context.Background())
 			t.Cleanup(cancel)
 			run(t, ctx, p)
@@ -374,6 +379,7 @@ func stepsTo(end float64) []float64 {
 // Real mpv: the sleep timer's end of track stops before the next track
 // (which resume then plays), and clearing with keepCurrent keeps playing.
 func TestSleepAtEndOfTrackAndClearKeepingCurrent(t *testing.T) {
+	t.Parallel()
 	bin, err := exec.LookPath("mpv")
 	if err != nil {
 		t.Skip("mpv not installed")
@@ -384,7 +390,7 @@ func TestSleepAtEndOfTrackAndClearKeepingCurrent(t *testing.T) {
 		res[id] = filepath.Join(dir, id+".wav")
 		writeWAV(t, res[id], secs)
 	}
-	p := New(Config{Binary: bin, Socket: filepath.Join(dir, "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res})
+	p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res})
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	run(t, ctx, p)
@@ -394,7 +400,7 @@ func TestSleepAtEndOfTrackAndClearKeepingCurrent(t *testing.T) {
 	require.Eventually(t, func() bool {
 		st, _ := p.Status(ctx)
 		return st.State == StateStopped
-	}, 5*time.Second, 20*time.Millisecond, "playback did not stop at the end of the track")
+	}, testenv.Wait, 20*time.Millisecond, "playback did not stop at the end of the track")
 	st, err := p.Status(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, 1, st.Index, "the next track is lined up for resume")
@@ -425,7 +431,7 @@ func TestSleepAfterEntry(t *testing.T) {
 	}
 	for _, backend := range []string{"mpv", "builtin"} {
 		for _, tt := range tests {
-			t.Run(backend+"/"+tt.name, func(t *testing.T) {
+			check := func(t *testing.T) {
 				bin := mpv
 				switch {
 				case backend == "builtin":
@@ -440,7 +446,7 @@ func TestSleepAfterEntry(t *testing.T) {
 					res[id] = filepath.Join(dir, id+".wav")
 					writeWAV(t, res[id], 0.4)
 				}
-				p := New(Config{Binary: bin, Socket: filepath.Join(dir, "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res, Options: DefaultOptions()})
+				p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res, Options: DefaultOptions()})
 				ctx, cancel := context.WithCancel(context.Background())
 				t.Cleanup(cancel)
 				run(t, ctx, p)
@@ -453,7 +459,7 @@ func TestSleepAfterEntry(t *testing.T) {
 				require.Eventually(t, func() bool {
 					st, _ := p.Status(ctx)
 					return st.State == StateStopped
-				}, 5*time.Second, 20*time.Millisecond, "playback did not stop")
+				}, testenv.Wait, 20*time.Millisecond, "playback did not stop")
 				st, err := p.Status(ctx)
 				require.NoError(t, err)
 				assert.Equal(t, SleepOff, st.Sleep.Mode)
@@ -464,6 +470,14 @@ func TestSleepAfterEntry(t *testing.T) {
 				q, err := p.Queue(ctx)
 				require.NoError(t, err)
 				assert.Equal(t, tt.want, q.Items[st.Index-1].Track.ID, "stopped right after the entry, with the next lined up")
+			}
+			t.Run(backend+"/"+tt.name, func(t *testing.T) {
+				if backend == "builtin" {
+					synctest.Test(t, check)
+					return
+				}
+				t.Parallel()
+				check(t)
 			})
 		}
 	}
@@ -472,6 +486,7 @@ func TestSleepAfterEntry(t *testing.T) {
 // Real mpv: with auto-continue on, the last track of the queue gets more
 // tracks behind it and playback goes on.
 func TestAutoContinueExtendsTheQueue(t *testing.T) {
+	t.Parallel()
 	bin, err := exec.LookPath("mpv")
 	if err != nil {
 		t.Skip("mpv not installed")
@@ -484,7 +499,7 @@ func TestAutoContinueExtendsTheQueue(t *testing.T) {
 	}
 	opts := DefaultOptions()
 	opts.AutoContinue = ContinueRandom
-	p := New(Config{Binary: bin, Socket: filepath.Join(dir, "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res,
+	p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res,
 		Options: opts, Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
 			return tracks("b"), nil
 		}})
@@ -496,7 +511,7 @@ func TestAutoContinueExtendsTheQueue(t *testing.T) {
 	require.Eventually(t, func() bool {
 		st, _ := p.Status(ctx)
 		return st.Track != nil && st.Track.ID == "b"
-	}, 5*time.Second, 20*time.Millisecond, "the queue did not continue")
+	}, testenv.Wait, 20*time.Millisecond, "the queue did not continue")
 }
 
 type probeResolver struct {
@@ -551,7 +566,7 @@ func TestGainForATrack(t *testing.T) {
 				return g
 			}
 			if tt.want != nil {
-				require.Eventually(t, func() bool { return gain() != nil }, time.Second, 5*time.Millisecond)
+				require.Eventually(t, func() bool { return gain() != nil }, testenv.Wait, 5*time.Millisecond)
 				assert.Equal(t, *tt.want, *gain())
 			} else {
 				time.Sleep(20 * time.Millisecond)
@@ -567,25 +582,27 @@ func TestGainForATrack(t *testing.T) {
 // A stop rule that can't fire is refused, and the message numbers the entry
 // as the user sees it.
 func TestSleepAfterRefusals(t *testing.T) {
-	useNull(t)
-	dir := t.TempDir()
-	res := pathResolver{}
-	for _, id := range []string{"a", "b", "c"} {
-		res[id] = filepath.Join(dir, id+".wav")
-		writeWAV(t, res[id], 0.4)
-	}
-	p := New(Config{Binary: filepath.Join(dir, "no-mpv"), Socket: filepath.Join(dir, "mpv.sock"), Resolver: res, Options: DefaultOptions()})
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	run(t, ctx, p)
-	require.NoError(t, p.Play(ctx, tracks("a", "b", "c"), 1, Origin{Kind: "adhoc"}))
+	synctest.Test(t, func(t *testing.T) {
+		useNull(t)
+		dir := t.TempDir()
+		res := pathResolver{}
+		for _, id := range []string{"a", "b", "c"} {
+			res[id] = filepath.Join(dir, id+".wav")
+			writeWAV(t, res[id], 0.4)
+		}
+		p := New(Config{Binary: filepath.Join(dir, "no-mpv"), Socket: filepath.Join(dir, "mpv.sock"), Resolver: res, Options: DefaultOptions()})
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		run(t, ctx, p)
+		require.NoError(t, p.Play(ctx, tracks("a", "b", "c"), 1, Origin{Kind: "adhoc"}))
 
-	assert.ErrorContains(t, p.SetSleepAfter(ctx, 4), "queue entry 5 doesn't exist")
-	assert.ErrorContains(t, p.SetSleepAfter(ctx, 0), "queue entry 1 is behind the current track")
-	st, err := p.Status(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, SleepOff, st.Sleep.Mode)
-	assert.NoError(t, p.SetSleepAfter(ctx, 2))
+		assert.ErrorContains(t, p.SetSleepAfter(ctx, 4), "queue entry 5 doesn't exist")
+		assert.ErrorContains(t, p.SetSleepAfter(ctx, 0), "queue entry 1 is behind the current track")
+		st, err := p.Status(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, SleepOff, st.Sleep.Mode)
+		assert.NoError(t, p.SetSleepAfter(ctx, 2))
+	})
 }
 
 // mpv moves into the lined-up next track while the user removes or moves it:
@@ -603,13 +620,13 @@ func TestDroppedNextAfterGaplessMoveOn(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("FAKE_MPV_STALL_MS", "1")
 			dir := t.TempDir()
 			res := pathResolver{}
 			for _, id := range tt.ids {
 				res[id] = filepath.Join(dir, id+".wav")
 			}
-			p := New(Config{Binary: os.Args[0], Socket: filepath.Join(dir, "mpv.sock"), Resolver: res})
+			p := New(Config{Socket: filepath.Join(dir, "mpv.sock"), Resolver: res})
+			useStalling(p, 0)
 			ctx := run(t, context.Background(), p)
 			require.NoError(t, p.Play(ctx, tracks(tt.ids...), 0, Origin{Kind: "adhoc"}))
 
@@ -617,7 +634,7 @@ func TestDroppedNextAfterGaplessMoveOn(t *testing.T) {
 			require.Eventually(t, func() bool {
 				_ = p.do(ctx, func(context.Context) error { dropped = p.nextEntry; return nil })
 				return dropped != 0
-			}, 3*time.Second, 10*time.Millisecond, "the next track was never lined up")
+			}, testenv.Wait, 10*time.Millisecond, "the next track was never lined up")
 			require.NoError(t, p.do(ctx, func(context.Context) error {
 				p.onEndFile(message{Event: "end-file", EntryID: p.curEntry, Reason: "eof"})
 				return nil
@@ -629,7 +646,7 @@ func TestDroppedNextAfterGaplessMoveOn(t *testing.T) {
 				require.Eventually(t, func() bool {
 					st, err := p.Status(ctx)
 					return err == nil && st.Ended && st.State == StateStopped
-				}, 3*time.Second, 10*time.Millisecond, "playback did not end")
+				}, testenv.Wait, 10*time.Millisecond, "playback did not end")
 				return
 			}
 			require.Eventually(t, func() bool {
@@ -637,7 +654,7 @@ func TestDroppedNextAfterGaplessMoveOn(t *testing.T) {
 				_ = p.do(ctx, func(context.Context) error { cur = p.curEntry; return nil })
 				st, err := p.Status(ctx)
 				return err == nil && st.Track != nil && st.Track.ID == tt.want && cur > dropped
-			}, 3*time.Second, 10*time.Millisecond, "the queue did not move on to the track after the dropped one")
+			}, testenv.Wait, 10*time.Millisecond, "the queue did not move on to the track after the dropped one")
 		})
 	}
 }
@@ -666,11 +683,11 @@ func TestContinueSeedsAreTheSession(t *testing.T) {
 		return len(seeds)
 	}
 	require.NoError(t, p.Play(ctx, tracks("a", "b"), 1, Origin{}))
-	require.Eventually(t, func() bool { return queued(ctx, p) == 3 }, 2*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return queued(ctx, p) == 3 }, testenv.Wait, 5*time.Millisecond)
 	require.NoError(t, p.Next(ctx))
-	require.Eventually(t, func() bool { return calls() == 2 }, 2*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return calls() == 2 }, testenv.Wait, 5*time.Millisecond)
 	require.NoError(t, p.Play(ctx, tracks("x"), 0, Origin{}))
-	require.Eventually(t, func() bool { return calls() == 3 }, 2*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return calls() == 3 }, testenv.Wait, 5*time.Millisecond)
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -710,7 +727,7 @@ func TestContinueSeedsFollowPlayOrder(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		return len(seeds) == 8
-	}, 2*time.Second, 5*time.Millisecond)
+	}, testenv.Wait, 5*time.Millisecond)
 	mu.Lock()
 	defer mu.Unlock()
 	assert.Equal(t, played, seeds)
@@ -730,38 +747,40 @@ func (r refusedResolver) Stream(context.Context, source.Ref) (Stream, error) {
 // A stream the service refuses reaches the UI with the error's code, so it
 // can word the hint itself.
 func TestStreamFailureCarriesItsCode(t *testing.T) {
-	useNull(t)
-	dir := t.TempDir()
-	errs := make(chan map[string]string, 8)
-	release := make(chan struct{})
-	p := New(Config{
-		Binary:   filepath.Join(dir, "no-mpv"),
-		Socket:   filepath.Join(dir, "mpv.sock"),
-		Resolver: refusedResolver{fmt.Errorf("stream: %w", source.ErrNeedsYtDlp), release},
-		Options:  DefaultOptions(),
-		Publish: func(topic string, data any) {
-			if topic == TopicError {
-				errs <- data.(map[string]string)
-			}
-		},
-	})
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	run(t, ctx, p)
+	synctest.Test(t, func(t *testing.T) {
+		useNull(t)
+		dir := t.TempDir()
+		errs := make(chan map[string]string, 8)
+		release := make(chan struct{})
+		p := New(Config{
+			Binary:   filepath.Join(dir, "no-mpv"),
+			Socket:   filepath.Join(dir, "mpv.sock"),
+			Resolver: refusedResolver{fmt.Errorf("stream: %w", source.ErrNeedsYtDlp), release},
+			Options:  DefaultOptions(),
+			Publish: func(topic string, data any) {
+				if topic == TopicError {
+					errs <- data.(map[string]string)
+				}
+			},
+		})
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		run(t, ctx, p)
 
-	// The caller leaves before the resolver answers, so nobody hears the
-	// failure but the UI's error topic.
-	playCtx, leave := context.WithCancel(ctx)
-	require.Error(t, func() error {
-		go func() { time.Sleep(50 * time.Millisecond); leave() }()
-		return p.Play(playCtx, []source.Track{{Library: "l", ID: "a", Title: "a"}}, 0, Origin{Kind: "adhoc"})
-	}())
-	close(release)
-	select {
-	case e := <-errs:
-		assert.Equal(t, "needsYtDlp", e["code"])
-		assert.Contains(t, e["message"], "yt-dlp")
-	case <-time.After(10 * time.Second):
-		t.Fatal("no error reached the UI")
-	}
+		// The caller leaves before the resolver answers, so nobody hears the
+		// failure but the UI's error topic.
+		playCtx, leave := context.WithCancel(ctx)
+		require.Error(t, func() error {
+			go func() { time.Sleep(50 * time.Millisecond); leave() }()
+			return p.Play(playCtx, []source.Track{{Library: "l", ID: "a", Title: "a"}}, 0, Origin{Kind: "adhoc"})
+		}())
+		close(release)
+		select {
+		case e := <-errs:
+			assert.Equal(t, "needsYtDlp", e["code"])
+			assert.Contains(t, e["message"], "yt-dlp")
+		case <-time.After(10 * time.Second):
+			t.Fatal("no error reached the UI")
+		}
+	})
 }

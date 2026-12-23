@@ -71,7 +71,7 @@ func (r *priorityRecorder) continuations() (out []source.Priority) {
 func recordPriorities(t *testing.T, src *Source, srv *coreServer) *priorityRecorder {
 	t.Helper()
 	rec := &priorityRecorder{}
-	c, err := innertube.New(innertube.Options{Base: srv.URL, Cookies: "SID=s; SAPISID=abc", Transport: rec})
+	c, err := innertube.New(innertube.Options{Base: srv.URL, Cookies: "SID=s; SAPISID=abc", Transport: rec, Rate: testRate})
 	require.NoError(t, err)
 	src.client = c
 	return rec

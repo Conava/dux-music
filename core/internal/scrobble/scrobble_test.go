@@ -22,6 +22,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/lastfm"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 type memSecrets map[string]string
@@ -54,6 +55,13 @@ type serverSource struct {
 	localSource
 	mu    sync.Mutex
 	plays []string
+	down  bool
+}
+
+func (s *serverSource) setDown(v bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.down = v
 }
 
 func (s *serverSource) Ping(context.Context) (source.ServerInfo, error) {
@@ -62,8 +70,11 @@ func (s *serverSource) Ping(context.Context) (source.ServerInfo, error) {
 func (s *serverSource) NowPlaying(context.Context, string) error { return nil }
 func (s *serverSource) Scrobble(_ context.Context, id string, _ time.Time) error {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.down {
+		return errors.New("server is down")
+	}
 	s.plays = append(s.plays, id)
-	s.mu.Unlock()
 	return nil
 }
 
@@ -87,6 +98,7 @@ type fakeServices struct {
 	lb, fm  []string
 	artists []string
 	offline bool
+	revoked bool // ListenBrainz refuses the token
 }
 
 func (f *fakeServices) handler(t *testing.T) http.Handler {
@@ -108,6 +120,10 @@ func (f *fakeServices) handler(t *testing.T) http.Handler {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if f.revoked {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
 		if f.offline {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
@@ -196,6 +212,8 @@ func secrets(t *testing.T, dir string) memSecrets {
 func track(lib, title string) source.Track {
 	return source.Track{Library: lib, ID: title, Title: title, Artist: "x", Duration: 200}
 }
+
+func TestMain(m *testing.M) { testenv.Main(m) }
 
 func TestPlaysGoToTheRightPlace(t *testing.T) {
 	ctx := context.Background()
@@ -309,7 +327,7 @@ func TestFailedPlaysWaitAndSurviveARestart(t *testing.T) {
 	f.setOffline(false)
 	// A new service retries the saved queue at start.
 	s = newTestService(t, l, f, dir)
-	assert.Eventually(t, func() bool { return s.Status().Queued == 1 }, 5*time.Second, 10*time.Millisecond,
+	assert.Eventually(t, func() bool { return s.Status().Queued == 1 }, testenv.Wait, 10*time.Millisecond,
 		"sent what it could; the down library's play waits for it")
 	lb, _ := f.take()
 	assert.Equal(t, []string{"single one", "single two"}, lb)
@@ -320,12 +338,14 @@ func TestFailedPlaysWaitAndSurviveARestart(t *testing.T) {
 	require.Equal(t, 2, s.Status().Queued)
 	require.NoError(t, s.SetLibraryAccounts("loc", false))
 	f.setOffline(false)
-	assert.Eventually(t, func() bool { s.Flush(); return s.Status().Queued == 1 }, 5*time.Second, 10*time.Millisecond)
+	assert.Eventually(t, func() bool { s.Flush(); return s.Status().Queued == 1 }, testenv.Wait, 10*time.Millisecond)
 	lb, _ = f.take()
 	assert.Empty(t, lb)
 
 	q := openQueue(dir + "/" + queueFile)
-	for range maxQueued + 5 {
+	// filled by hand: a save per play is slow
+	q.items = make([]pending, maxQueued)
+	for range 5 {
 		q.add(pending{Target: ListenBrainz})
 	}
 	assert.Equal(t, maxQueued, q.len())
@@ -353,7 +373,7 @@ func TestNowPlaying(t *testing.T) {
 		lb, _ := f.take()
 		got = append(got, lb...)
 		return len(got) >= 4
-	}, 5*time.Second, 10*time.Millisecond)
+	}, testenv.Wait, 10*time.Millisecond)
 	time.Sleep(100 * time.Millisecond)
 	late, _ := f.take()
 	got = append(got, late...)
@@ -514,4 +534,89 @@ func TestLastFMSessionCheck(t *testing.T) {
 
 	_, fm := f.take()
 	assert.Empty(t, fm, "a check records nothing")
+}
+
+// One target that fails holds back only its own plays, and nothing but
+// disconnecting an account drops what waits for it.
+func TestAFailingTargetHoldsBackOnlyItsOwnPlays(t *testing.T) {
+	ctx := context.Background()
+	steps := testenv.NewSteps(t)
+	f := &fakeServices{}
+	down, up := &serverSource{localSource: localSource{"down"}}, &serverSource{localSource: localSource{"up"}}
+	l := libs{"down": down, "up": up, "loc": localSource{"loc"}}
+	dir := t.TempDir()
+	s := newTestService(t, l, f, dir)
+	require.NoError(steps, s.ConnectListenBrainz(ctx, "good"))
+	_, err := s.StartLastFM(ctx, "key", "shh")
+	require.NoError(steps, err)
+	require.NoError(steps, s.FinishLastFM(ctx))
+
+	steps.Step("plays wait while a server and both accounts fail")
+	down.setDown(true)
+	up.setDown(true)
+	f.setOffline(true)
+	session := secrets(t, dir)[secretsFM+"/session"]
+	delete(secrets(t, dir), secretsFM+"/session")
+	s.report(track("down", "one"), false, time.Now())
+	s.report(track("up", "two"), false, time.Now())
+	s.report(track("loc", "three"), false, time.Now())
+	require.Equal(steps, 8, s.Status().Queued)
+
+	steps.Step("what can be sent goes past what can't")
+	up.setDown(false)
+	f.setOffline(false)
+	s.Flush()
+	lb, fm := f.take()
+	assert.Equal(steps, []string{"single one", "single two", "single three"}, lb)
+	assert.Empty(steps, fm)
+	assert.Equal(steps, []string{"two"}, up.plays)
+	assert.Equal(steps, 4, s.Status().Queued, "one for the down server, three for Last.fm")
+
+	steps.Step("a removed library's plays still reach the accounts")
+	f.setOffline(true)
+	s.report(track("up", "four"), false, time.Now())
+	up.plays = nil
+	delete(l, "up")
+	f.setOffline(false)
+	s.Flush()
+	lb, _ = f.take()
+	assert.Equal(steps, []string{"single four"}, lb)
+	l["up"] = up
+
+	steps.Step("a refused token keeps the plays")
+	f.mu.Lock()
+	f.revoked = true
+	f.mu.Unlock()
+	s.report(track("loc", "five"), false, time.Now())
+	s.Flush()
+	f.mu.Lock()
+	f.revoked = false
+	f.mu.Unlock()
+	f.take()
+	s.Flush()
+	lb, _ = f.take()
+	assert.Equal(steps, []string{"single five"}, lb)
+
+	steps.Step("Last.fm gets its plays once it signs in again, each once")
+	secrets(t, dir)[secretsFM+"/session"] = session
+	s.Flush()
+	_, fm = f.take()
+	assert.Equal(steps, []string{"track.scrobble one", "track.scrobble two", "track.scrobble three", "track.scrobble four", "track.scrobble five"}, fm)
+
+	steps.Step("disconnecting drops that account's plays and no other's")
+	f.setOffline(true)
+	delete(secrets(t, dir), secretsFM+"/session")
+	s.report(track("loc", "six"), false, time.Now())
+	queued := s.Status().Queued
+	require.NoError(steps, s.Disconnect(ListenBrainz))
+	assert.Equal(steps, queued-1, s.Status().Queued)
+	f.setOffline(false)
+	s.Flush()
+	lb, _ = f.take()
+	assert.Empty(steps, lb)
+
+	steps.Step("a dead server's play is still there when it returns")
+	down.setDown(false)
+	s.Flush()
+	assert.Equal(steps, []string{"one"}, down.plays)
 }

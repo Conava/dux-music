@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"maps"
 	"net"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -23,6 +22,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // syncServer lists one track and turns unreachable when down is set.
@@ -81,14 +81,14 @@ func (s *syncServer) err() error {
 	return nil
 }
 
-// dbPath is a database outside t.TempDir: a Manager's goroutines publish
-// after a test ends, and a late write would fail the temp dir's removal.
+// dbPath is a fresh library database, copied from one migrated once.
 func dbPath(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "dmusic-ipc-")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	return filepath.Join(dir, "library.db")
+	path := filepath.Join(t.TempDir(), "library.db")
+	testenv.Template(t, "library", path, func(path string) (*library.Store, error) {
+		return library.Open(context.Background(), path)
+	})
+	return path
 }
 
 // ask sends one request to handle and returns its reply.
@@ -114,7 +114,7 @@ func ask(t *testing.T, handle func(w *ConnWriter, req Request), method string, p
 		require.NoError(t, json.Unmarshal(data, &reply), string(data))
 		require.Empty(t, reply.Error)
 		return reply.Result
-	case <-time.After(5 * time.Second):
+	case <-time.After(testenv.Wait):
 		require.FailNow(t, "no reply to "+method)
 		return nil
 	}
@@ -162,7 +162,7 @@ func TestOnlyAConfirmedScanTakesAMuchSmallerList(t *testing.T) {
 	want := map[string]any{"type": "scanConfirm", "library": "srv", "tracks": 3, "favorites": 0, "empty": false, "shrunk": true}
 	require.Eventually(t, func() bool {
 		return slices.ContainsFunc(seen(), func(ev map[string]any) bool { return maps.Equal(ev, want) })
-	}, time.Second, time.Millisecond)
+	}, testenv.Wait, time.Millisecond)
 	for _, ev := range seen() {
 		assert.NotEqual(t, "scanFailed", ev["type"])
 	}
@@ -196,7 +196,7 @@ func TestSyncedServerOverIPC(t *testing.T) {
 	ask(t, libraries, "libraries.scan", map[string]any{"library": "srv"})
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testenv.Wait):
 		require.FailNow(t, "no scanDone")
 	}
 
@@ -255,7 +255,7 @@ func call(t *testing.T, r *Registry, method string, params map[string]any) reply
 		require.NoError(t, json.Unmarshal(data, &out), string(data))
 		out.raw = string(data)
 		return out
-	case <-time.After(5 * time.Second):
+	case <-time.After(testenv.Wait):
 		require.FailNow(t, "no reply to "+method)
 		return reply{}
 	}
@@ -895,7 +895,7 @@ func TestAIMarksAnswerAtOnceAndTheLateOnesComeAsAnEvent(t *testing.T) {
 	case ev := <-events:
 		assert.Equal(t, "a", ev["library"])
 		assert.ElementsMatch(t, []string{"ai-1", "late-1"}, ev["tracks"])
-	case <-time.After(3 * time.Second):
+	case <-time.After(testenv.Wait):
 		require.FailNow(t, "no event for the late verdict")
 	}
 

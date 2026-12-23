@@ -341,34 +341,6 @@ function withServiceShelves(shelves, chosen) {
     return kept;
 }
 
-// Home's shelves with one service shelf switched on or off, the other shown ones kept. A service shelf whose
-// `shelf` isn't in serviceShelves is dropped here; a cleaned list never holds one, since the cleaner turns an
-// unknown shelf into "mixes".
-function withServiceShelf(shelves, id, on) {
-    const current = shelves.filter(s => s.type === "serviceShelf" && !s.hidden).map(s => s.options.shelf);
-    return withServiceShelves(shelves, serviceShelves.filter(s => s === id ? on : current.indexOf(s) >= 0));
-}
-
-// Home's shelves with the shelf type that takes no source shown or removed. On unhides the first instance
-// or appends one (the cleaner gives it an id and its default options); off removes every instance.
-function withShelf(shelves, type, on) {
-    const plain = s => s.type === type && !s.options?.source;
-    if (!on)
-        return shelves.filter(s => !plain(s));
-    if (shelves.some(s => plain(s) && !s.hidden))
-        return shelves;
-    const at = shelves.findIndex(plain);
-    if (at < 0)
-        return shelves.concat([{
-                "type": type,
-                "hidden": false,
-                "options": {}
-            }]);
-    return shelves.map((s, i) => i === at ? Object.assign({}, s, {
-            "hidden": false
-        }) : s);
-}
-
 // What the setup starts Home with: these shelves, shown and in this order, each reusing the one Home has (or the default
 // look when it has none); shelves it doesn't list follow unchanged. [type, service shelf or ""]
 const setupHome = [["search", ""], ["continue", ""], ["playlists", ""], ["serviceShelf", "new-from-artists"], ["favoriteTracks", ""], ["recentlyAdded", ""], ["serviceShelf", "mixes"], ["mostPlayed", ""], ["serviceShelf", "discover"], ["statistics", ""]];
@@ -1425,14 +1397,6 @@ function setKindDefault(stored, kind, options) {
         delete defaults[kind];
     else
         defaults[kind] = change;
-    return out;
-}
-
-// drops the kind's default; the pages' own changes stay
-function resetKindDefault(stored, kind) {
-    const out = base(stored);
-    if (isObject(out.lists) && isObject(out.lists.defaults))
-        delete out.lists.defaults[kind];
     return out;
 }
 

@@ -20,6 +20,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/pendingmarks"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/local"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 type scanned struct {
@@ -39,7 +40,7 @@ func (s scanned) Scan(context.Context, func(int, int)) (source.ScanStats, error)
 // A library added over IPC or the CLI is scanned without a second request.
 func TestAddedLibraryIsScanned(t *testing.T) {
 	ctx := context.Background()
-	store, err := library.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := library.Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	done := make(chan struct{})
@@ -57,7 +58,7 @@ func TestAddedLibraryIsScanned(t *testing.T) {
 
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testenv.Wait):
 		t.Fatal("the new library wasn't scanned")
 	}
 }
@@ -67,7 +68,7 @@ func TestAddedLibraryIsScanned(t *testing.T) {
 // falls back to the files library.
 func TestPlayedPathsMatchLibraryTracks(t *testing.T) {
 	ctx := context.Background()
-	store, err := library.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := library.Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	for _, l := range []source.Library{{ID: "on", Enabled: true}, {ID: "off"}} {
@@ -156,7 +157,7 @@ func TestSyncFavoritesSwitchSendsTheAppsHearts(t *testing.T) {
 	data = ask(t, libraries, "libraries.setOptions", map[string]any{"library": "srv", "syncFavorites": "true"})
 	require.NoError(t, json.Unmarshal(data, &info))
 	assert.True(t, *info.SyncFavorites)
-	require.Eventually(t, func() bool { return len(server.likes()) == 2 }, 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return len(server.likes()) == 2 }, testenv.Wait, 10*time.Millisecond)
 	assert.ElementsMatch(t, []string{"album:a1:true", "album:a2:true"}, server.likes())
 }
 
@@ -256,19 +257,20 @@ func TestOverlayLeavesCachedValuesAlone(t *testing.T) {
 	assert.False(t, got.Sections[0].Albums[0].Tracks[0].Favorite)
 }
 
-// The subfolders switch is a local library's option: it reaches the config of
-// a local add, and another kind refuses it.
-func TestLocalOnlyParams(t *testing.T) {
+// The subfolders switch is an option of the kinds that declare it: it reaches
+// their config, and another kind refuses it.
+func TestKindOnlyParams(t *testing.T) {
+	kinds := map[string][]string{"files": {source.ConfigSubfolders}}
 	p := map[string]any{"subfolders": false}
 	config := map[string]any{}
-	require.NoError(t, localOnlyParams(p, config, "local"))
+	require.NoError(t, kindOnlyParams(kinds, p, config, "files"))
 	assert.Equal(t, false, config[source.ConfigSubfolders])
 
 	config = map[string]any{}
-	require.Error(t, localOnlyParams(p, config, "subsonic"))
+	require.Error(t, kindOnlyParams(kinds, p, config, "subsonic"))
 	assert.Empty(t, config)
 
-	require.NoError(t, localOnlyParams(map[string]any{}, config, "subsonic"))
+	require.NoError(t, kindOnlyParams(kinds, map[string]any{}, config, "subsonic"))
 	assert.Empty(t, config)
 }
 

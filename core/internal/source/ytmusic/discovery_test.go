@@ -121,7 +121,7 @@ func newTestDiscoveryIn(t *testing.T, routes map[string]string, lang string, loc
 	f := &discTube{routes: routes, localize: localize}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
-	c, err := innertube.New(innertube.Options{Base: srv.URL, Lang: lang})
+	c, err := innertube.New(innertube.Options{Base: srv.URL, Lang: lang, Rate: testRate})
 	require.NoError(t, err)
 	rem := &discRemembered{}
 	d := newDiscovery(c, rem.add)

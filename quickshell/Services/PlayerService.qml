@@ -539,6 +539,39 @@ Singleton {
         });
     }
 
+    // Plays the radio of a track, the track first: it shows at once and a newer start replaces it while the radio loads.
+    function playRadio(track) {
+        const ctx = {
+            "type": "radio",
+            "id": track.id,
+            "name": track.title
+        };
+        const id = _beginPick(ctx, track, null, 0, null, true);
+        if (id === 0)
+            return;
+        OnlineCatalogService.radio(track, tracks => {
+            if (!PickGate.isCurrent(root._gate, id)) {
+                root._endPick(id, false);
+                return;
+            }
+            if (tracks.error || tracks.length === 0) {
+                root.notice(I18n.tr("Couldn't start the radio", "toast when a song's radio can't be played"));
+                root._endPick(id, true);
+                return;
+            }
+            root._sendPick(id, "player.play", {
+                "tracks": Catalog.refsOf(tracks),
+                "index": 0,
+                "origin": {
+                    "kind": "radio",
+                    "library": track.library,
+                    "id": track.id,
+                    "name": track.title
+                }
+            });
+        });
+    }
+
     // plays a live album or playlist (one the catalog doesn't hold) with the tracks its library lists; startAt is the
     // row to start from; view (plain data, see PlaylistService.arrangeView) plays the whole list as that view shows it
     function playLive(kind, item, shuffleFirst, startAt, view, startId) {
@@ -664,13 +697,6 @@ Singleton {
             "from": from,
             "to": to
         }, I18n.tr("Couldn't move the track", "toast when moving a queue entry fails"), failed);
-    }
-
-    // order: the new order as old indexes, from a drag that moved one entry
-    function queueReorder(order) {
-        const move = Catalog.singleMove(order);
-        if (move)
-            queueMove(move.from, move.to);
     }
 
     function queueRemove(index) {
@@ -1059,6 +1085,7 @@ Singleton {
     function chooseLyrics(source) {
         if (!current)
             return;
+        const key = Catalog.key(current);
         const before = {
             "lyrics": _lyrics,
             "chosen": _lyricsChosen
@@ -1073,6 +1100,8 @@ Singleton {
             "id": current.id,
             "source": source
         }, I18n.tr("Couldn't change the lyrics", "toast when a lyrics source can't be kept for a track"), null, () => {
+            if (!root.current || Catalog.key(root.current) !== key)
+                return;
             root._lyrics = before.lyrics;
             root._lyricsChosen = before.chosen;
         });

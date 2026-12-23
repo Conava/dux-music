@@ -10,10 +10,6 @@ function duration(seconds) {
     return m + ":" + s;
 }
 
-function escapeHtml(text) {
-    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-
 // An online service's count rounded for display: {value, unit} with unit 0 to 3 for none, thousands, millions and
 // billions; one decimal below 10. null for a count that isn't positive (the service didn't send one).
 function compactCount(n) {

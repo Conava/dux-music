@@ -41,6 +41,10 @@ Item {
     readonly property var saveRules: SaveService.rules.filter(r => !hiddenSaveRules[r.id])
     readonly property var keepRules: subPage === "" ? SettingsService.cacheRules() : []
 
+    CacheWatch {
+        active: root.visible && root.enabled && !root.quiet && (root.Window.window?.visible ?? false)
+    }
+
     function supports(libraryId, kind) {
         const cap = SettingsService.ruleCapability(kind);
         const online = ["album", "artist", "playlist"].indexOf(kind) >= 0 && CatalogService.hasCapability(libraryId, "onlineCatalog");

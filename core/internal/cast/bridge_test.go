@@ -20,6 +20,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // The test binary doubles as a fake cast-helper: with DMUSIC_FAKE_CAST
@@ -30,7 +31,7 @@ func TestMain(m *testing.M) {
 		fakeHelper(log)
 		return
 	}
-	os.Exit(m.Run())
+	testenv.Main(m)
 }
 
 func fakeHelper(logPath string) {
@@ -308,13 +309,26 @@ func TestCastTicksOnlyWhilePlaying(t *testing.T) {
 func TestDiscoveryRestartsTheHelper(t *testing.T) {
 	b, _, _ := newBridge(t, "3")
 	b.cfg.HasSubscriber = func(string) bool { return true }
+	b.watchEvery = 20 * time.Millisecond
 	b.Subscribed()
 	b.mu.Lock()
 	p := b.proc
 	b.mu.Unlock()
 	require.NotNil(t, p)
 	p.close()
-	require.Eventually(t, func() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.proc != nil && b.proc != p }, 2*watchEvery, 50*time.Millisecond)
+	require.Eventually(t, func() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.proc != nil && b.proc != p }, testenv.Wait, 5*time.Millisecond)
+}
+
+// A helper that answers check twice, a newer one say, must not take the
+// daemon down.
+func TestASecondCheckEventIsTaken(t *testing.T) {
+	b := New(Config{Publish: func(string, any) {}, Find: func() string { return "" }})
+	p := &proc{out: make(chan []byte, 8), done: make(chan struct{})}
+	b.proc, b.ready = p, make(chan struct{})
+	b.onEvent(p, event{Event: "check", Protocol: 3})
+	b.onEvent(p, event{Event: "check", Protocol: 4})
+	b.onEvent(p, event{Event: "exit"})
+	assert.Equal(t, 4, b.protocol)
 }
 
 // Discovery ends with the last device-list subscriber, not on a poll.

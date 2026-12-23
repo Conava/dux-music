@@ -67,12 +67,15 @@ func (d *discovery) readAhead(next string, from aheadKey) {
 	if e == nil {
 		return
 	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), aheadTimeout)
+	if !d.work.Go(func() {
+		ctx, cancel := context.WithTimeout(d.work.Context(), aheadTimeout)
 		defer cancel()
 		e.page, e.err = d.catalogPage(ctx, key.query, key.kind, key.cursor, aifilter.Background)
 		close(e.done)
-	}()
+	}) {
+		e.err = errClosed
+		close(e.done)
+	}
 }
 
 // take removes and returns the entry for the key if it is still fresh.

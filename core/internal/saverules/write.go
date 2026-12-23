@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,60 +20,14 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/remux"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/transfer"
 )
 
 const (
-	maxFileBytes    = 2 << 30
-	maxCoverBytes   = 16 << 20
-	coverSize       = 1000
-	downloadTimeout = 30 * time.Minute
-	// A download that receives nothing for this long gives up.
-	stallTimeout = 30 * time.Second
+	maxFileBytes  = transfer.MaxFileBytes
+	maxCoverBytes = 16 << 20
+	coverSize     = 1000
 )
-
-var (
-	errStalled = errors.New("the server stopped sending the file")
-	// errBroken marks a download that the connection broke off.
-	errBroken = errors.New("the download broke off")
-)
-
-// stallReader moves the stall deadline on with every read that brings data.
-type stallReader struct {
-	r     io.Reader
-	timer *time.Timer
-	after time.Duration
-}
-
-func (s stallReader) Read(p []byte) (int, error) {
-	n, err := s.r.Read(p)
-	if n > 0 {
-		s.timer.Reset(s.after)
-	}
-	return n, err
-}
-
-// statusError is a reply without the file.
-type statusError struct {
-	code   int
-	status string
-}
-
-func (e statusError) Error() string   { return "the server answered " + e.status }
-func (e statusError) HTTPStatus() int { return e.code }
-
-// readError remembers how reading ended, to tell it from a failed write.
-type readError struct {
-	r   io.Reader
-	err error
-}
-
-func (e *readError) Read(p []byte) (int, error) {
-	n, err := e.r.Read(p)
-	if err != nil && err != io.EOF {
-		e.err = err
-	}
-	return n, err
-}
 
 // extension is the file type of a format.
 func extension(format string) string {
@@ -126,7 +78,7 @@ func stream(ctx context.Context, src source.Source, id, format string) (wanted, 
 	case source.OriginalFile:
 		u, suffix, err := s.OriginalFileURL(ctx, id)
 		if err != nil && passes(err) {
-			err = fmt.Errorf("%w: %w", errBroken, err)
+			err = fmt.Errorf("%w: %w", transfer.ErrBroken, err)
 		}
 		err = source.Unreachable(err)
 		return wanted{url: u, suffix: suffix}, err
@@ -552,54 +504,21 @@ func cover(ctx context.Context, src source.Source, t source.Track) []byte {
 	return data
 }
 
-// download copies the stream into dst, with a total timeout, a stall
-// timeout and a size cap.
+// download copies the stream into dst, with transfer's timeouts and a size
+// cap.
 func (r *Runner) download(ctx context.Context, streamURL string, dst *os.File) error {
-	ctx, cancel := context.WithTimeout(ctx, downloadTimeout)
-	defer cancel()
-	ctx, stalled := context.WithCancelCause(ctx)
-	defer stalled(nil)
-	timer := time.AfterFunc(r.stall, func() { stalled(errStalled) })
-	defer timer.Stop()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, streamURL, nil)
+	body, err := transfer.Open(ctx, r.client, streamURL, r.stall)
 	if err != nil {
-		return errors.New("the stream address is not a URL")
-	}
-	if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
-		return errors.New("only streams over http(s) are saved")
-	}
-	resp, err := r.client.Do(req)
-	if err != nil {
-		// The URL carries credentials; keep it out of the error.
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		if errors.Is(context.Cause(ctx), errStalled) {
-			err = errStalled
-		}
-		return fmt.Errorf("%w: %w", errBroken, err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		err := error(statusError{resp.StatusCode, resp.Status})
-		if resp.StatusCode == http.StatusBadGateway || resp.StatusCode == http.StatusServiceUnavailable {
-			return fmt.Errorf("%w: %w", errBroken, err)
-		}
 		return err
 	}
-	if resp.ContentLength > maxFileBytes {
+	defer body.Close()
+	if body.Length > maxFileBytes {
 		return errors.New("the file is too large to save")
 	}
-	body := &readError{r: stallReader{resp.Body, timer, r.stall}}
 	n, err := io.Copy(dst, io.LimitReader(body, maxFileBytes+1))
 	switch {
-	case err != nil && errors.Is(context.Cause(ctx), errStalled):
-		return fmt.Errorf("%w: %w", errBroken, errStalled)
-	case body.err != nil:
-		return fmt.Errorf("%w: %w", errBroken, body.err)
 	case err != nil:
-		return err // of the disk
+		return err
 	case n > maxFileBytes:
 		return errors.New("the file is too large to save")
 	case n == 0:

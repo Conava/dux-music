@@ -20,6 +20,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/lifecycle"
 )
 
 // State is what is known of a track's AI label.
@@ -53,14 +54,17 @@ const (
 
 	// A clean verdict is kept for weeks: a track's label rarely changes, and
 	// asking again costs a request.
-	negativeTTL   = 21 * 24 * time.Hour
-	negativeMax   = 30000
-	failedTTL     = 5 * time.Minute
-	failedMax     = 2048
-	labelledMax   = 20000
-	labelledFile  = "labelled.txt"
-	cleanFile     = "clean.txt"
-	saveDelay     = 2 * time.Second
+	negativeTTL  = 21 * 24 * time.Hour
+	negativeMax  = 30000
+	failedTTL    = 5 * time.Minute
+	failedMax    = 2048
+	labelledMax  = 20000
+	labelledFile = "labelled.txt"
+	cleanFile    = "clean.txt"
+	// The files are rewritten whole, so changes are gathered for a while.
+	saveDelay = 30 * time.Second
+	// closeWait bounds Close.
+	closeWait     = 3 * time.Second
 	backoffFirst  = 30 * time.Second
 	backoffCeil   = 10 * time.Minute
 	flightTimeout = 30 * time.Second
@@ -196,8 +200,12 @@ type flight struct {
 type Checker struct {
 	opt  CheckerOptions
 	load sync.Once
-	// saving orders the writes of the verdicts.
+	// work runs the requests; it is closed under mu.
+	work *lifecycle.Group
+	// saving orders the writes of the verdicts, and guards sealed, which
+	// says that Close has written the last of them.
 	saving sync.Mutex
+	sealed bool
 
 	mu       sync.Mutex
 	labelled map[string]bool
@@ -223,10 +231,13 @@ type Checker struct {
 	opening bool
 	// slowTo is set when a whole budget passed without one answer: nothing
 	// waits until it ends or an answer comes.
-	slowTo   time.Time
-	dirty    bool
+	slowTo time.Time
+	// dirty says which files have changes to write.
+	dirty    verdictFiles
 	saveTick *time.Timer
 }
+
+type verdictFiles struct{ labelled, clean, evidence bool }
 
 // NewChecker returns a checker that has read nothing yet.
 func NewChecker(o CheckerOptions) *Checker {
@@ -251,7 +262,7 @@ func NewChecker(o CheckerOptions) *Checker {
 	if o.Region == "" {
 		o.Region = "US"
 	}
-	return &Checker{opt: o, labelled: map[string]bool{},
+	return &Checker{opt: o, work: lifecycle.New(), labelled: map[string]bool{},
 		clean: map[string]time.Time{}, failed: map[string]time.Time{}, flights: map[string]*flight{},
 		evid: map[string]*evidence{}, owner: map[string][]string{}}
 }
@@ -284,6 +295,8 @@ func (c *Checker) ensureLoaded() {
 			}
 		}
 		c.loadEvidenceLocked()
+		// What was just read needs no writing.
+		c.dirty = verdictFiles{}
 	})
 }
 
@@ -443,13 +456,13 @@ func flightsOf(m map[string]*flight) []*flight {
 func (c *Checker) Open() {
 	c.mu.Lock()
 	now := c.opt.Now()
-	if c.opening || now.Before(c.pausedTo) || now.Sub(c.usedAt) < idleKeep {
+	if c.opening || c.closedLocked() || now.Before(c.pausedTo) || now.Sub(c.usedAt) < idleKeep {
 		c.mu.Unlock()
 		return
 	}
 	c.opening = true
 	c.mu.Unlock()
-	go func() {
+	c.work.Go(func() {
 		defer func() {
 			c.mu.Lock()
 			c.opening = false
@@ -458,7 +471,7 @@ func (c *Checker) Open() {
 		if c.opt.Metered != nil && c.opt.Metered() {
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), c.opt.Timeout)
+		ctx, cancel := context.WithTimeout(c.work.Context(), c.opt.Timeout)
 		defer cancel()
 		req, err := http.NewRequestWithContext(ctx, http.MethodHead, strings.TrimRight(c.opt.Base, "/")+"/", nil)
 		if err != nil {
@@ -473,8 +486,10 @@ func (c *Checker) Open() {
 		}
 		resp.Body.Close()
 		c.touch()
-	}()
+	})
 }
+
+func (c *Checker) closedLocked() bool { return c.work.Context().Err() != nil }
 
 func (c *Checker) touch() {
 	c.mu.Lock()
@@ -539,10 +554,10 @@ func (c *Checker) join(id string, prio Priority, budget time.Duration) (f *fligh
 		}
 		return f, c.hopelessLocked(f, budget)
 	}
-	if now.Before(c.pausedTo) || now.Before(c.failed[id]) {
+	if c.closedLocked() || now.Before(c.pausedTo) || now.Before(c.failed[id]) {
 		return nil, false
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), flightTimeout)
+	ctx, cancel := context.WithTimeout(c.work.Context(), flightTimeout)
 	f = &flight{id: id, prio: prio, done: make(chan struct{}), waiters: 1, cancel: cancel, ctx: ctx, queued: true}
 	c.flights[id] = f
 	c.queue[prio] = append(c.queue[prio], f)
@@ -581,6 +596,39 @@ func (c *Checker) dequeueLocked(f *flight) {
 	}
 }
 
+// Close ends the checks, waiting ones included, waits for the requests in
+// flight and writes the verdicts a last time. A closed checker asks and writes
+// nothing more.
+func (c *Checker) Close() {
+	c.mu.Lock()
+	if c.saveTick != nil {
+		c.saveTick.Stop()
+		c.saveTick = nil
+	}
+	for p := range c.queue {
+		for _, f := range c.queue[p] {
+			f.cancel()
+			if c.flights[f.id] == f {
+				delete(c.flights, f.id)
+			}
+			close(f.done)
+		}
+		c.queue[p] = nil
+	}
+	// Under mu, so no check is queued or started after.
+	c.work.Cancel()
+	c.mu.Unlock()
+	if !c.work.Close(closeWait) {
+		log.Warnf("AI labels: a check didn't end in time")
+	}
+	c.saving.Lock()
+	defer c.saving.Unlock()
+	if !c.sealed {
+		c.writeLocked()
+		c.sealed = true
+	}
+}
+
 // pumpLocked starts queued checks while workers are free, the highest
 // priority first.
 func (c *Checker) pumpLocked() {
@@ -590,7 +638,7 @@ func (c *Checker) pumpLocked() {
 			c.queue[p] = c.queue[p][1:]
 			f.queued = false
 			c.running++
-			go c.run(f)
+			c.work.Go(func() { c.run(f) })
 		}
 	}
 }
@@ -711,6 +759,7 @@ func (c *Checker) record(id string, state State, err error, started time.Time) {
 			clear(c.clean)
 		}
 		c.clean[id] = now.Add(negativeTTL)
+		c.dirty.clean = true
 		c.scheduleSaveLocked()
 	default:
 		if len(c.failed) >= failedMax {
@@ -729,16 +778,16 @@ func (c *Checker) record(id string, state State, err error, started time.Time) {
 		}
 	}
 	if state == AI && err == nil {
+		c.dirty.labelled = true
 		c.scheduleSaveLocked()
 	}
 	c.mu.Unlock()
 }
 
-// scheduleSaveLocked writes the verdicts once things quiet down, not after
-// every answer.
+// scheduleSaveLocked writes what changed after a while, not after every
+// answer.
 func (c *Checker) scheduleSaveLocked() {
-	c.dirty = true
-	if c.opt.Dir == "" || c.saveTick != nil {
+	if c.opt.Dir == "" || c.saveTick != nil || c.closedLocked() {
 		return
 	}
 	c.saveTick = time.AfterFunc(saveDelay, func() {
@@ -749,32 +798,54 @@ func (c *Checker) scheduleSaveLocked() {
 	})
 }
 
-// Flush writes the verdicts now.
+// Flush writes the changed verdicts now.
 func (c *Checker) Flush() {
+	c.saving.Lock()
+	defer c.saving.Unlock()
+	if !c.sealed {
+		c.writeLocked()
+	}
+}
+
+// writeLocked writes the changed files; the caller holds saving.
+func (c *Checker) writeLocked() {
 	if c.opt.Dir == "" {
 		return
 	}
-	c.saving.Lock()
-	defer c.saving.Unlock()
 	c.mu.Lock()
-	if !c.dirty {
-		c.mu.Unlock()
-		return
+	changed := c.dirty
+	c.dirty = verdictFiles{}
+	data := map[string][]byte{}
+	if changed.labelled {
+		data[labelledFile] = []byte(strings.Join(c.order, "\n") + "\n")
 	}
-	c.dirty = false
-	labelled := []byte(strings.Join(c.order, "\n") + "\n")
-	var clean strings.Builder
-	now := c.opt.Now()
-	for id, until := range c.clean {
-		if now.Before(until) {
-			clean.WriteString(id + " " + strconv.FormatInt(until.Unix(), 10) + "\n")
+	if changed.clean {
+		var clean strings.Builder
+		now := c.opt.Now()
+		for id, until := range c.clean {
+			if now.Before(until) {
+				clean.WriteString(id + " " + strconv.FormatInt(until.Unix(), 10) + "\n")
+			}
 		}
+		data[cleanFile] = []byte(clean.String())
 	}
-	evidenceData := c.evidenceTextLocked()
+	if changed.evidence {
+		data[evidenceFile] = c.evidenceTextLocked()
+	}
 	c.mu.Unlock()
-	for name, data := range map[string][]byte{labelledFile: labelled, cleanFile: []byte(clean.String()), evidenceFile: evidenceData} {
-		if err := atomicfile.WriteFile(filepath.Join(c.opt.Dir, name), data, 0o600); err != nil {
+	for name, content := range data {
+		if err := atomicfile.WriteFile(filepath.Join(c.opt.Dir, name), content, 0o600); err != nil {
 			log.Warnf("AI labels: couldn't keep the verdicts: %v", err)
+			c.mu.Lock()
+			switch name {
+			case labelledFile:
+				c.dirty.labelled = true
+			case cleanFile:
+				c.dirty.clean = true
+			case evidenceFile:
+				c.dirty.evidence = true
+			}
+			c.mu.Unlock()
 		}
 	}
 }

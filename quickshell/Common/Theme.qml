@@ -51,9 +51,6 @@ Singleton {
     property var matugenColors: ({})
     property bool colorsLoaded: false
 
-    // True when DMS is actively publishing dynamic colors, so "auto" can prefer them.
-    readonly property bool dmsColorsAvailable: colorsLoaded
-
     function getMatugenColor(path, fallback, light) {
         const colorMode = (light ?? isLightMode) ? "light" : "dark";
         let cur = matugenColors && matugenColors.colors && matugenColors.colors[colorMode];

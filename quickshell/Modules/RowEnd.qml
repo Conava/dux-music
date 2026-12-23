@@ -95,6 +95,10 @@ Row {
         id: endHover
     }
 
+    CacheWatch {
+        active: end.overlayShown && end.hoverEntries.some(e => e.id === "keepOffline")
+    }
+
     Item {
         visible: end.reservesMark && end.showsMarks && !end.marked
         width: end.markWidth

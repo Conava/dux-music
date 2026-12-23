@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
@@ -46,6 +45,9 @@ const (
 	loginURL = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F"
 
 	serverType = "YouTube Music"
+
+	// closeWait bounds how long Close waits for the reads running detached.
+	closeWait = 3 * time.Second
 )
 
 var (
@@ -56,6 +58,9 @@ var (
 
 func checkVideoID(id string) bool  { return videoIDPattern.MatchString(id) }
 func checkBrowseID(id string) bool { return browseIDPattern.MatchString(id) }
+
+// clientRate is innertube.Options.Rate of the sources built; only tests set it.
+var clientRate float64
 
 // streamer hands out loopback URLs for a video; the stream proxy is one.
 type streamer interface {
@@ -100,6 +105,8 @@ type Source struct {
 	// restSlots holds the ones whose later pages are being read.
 	playlistReads map[string]*playlistFlight
 	restSlots     chan struct{}
+
+	closing sync.Once
 }
 
 var (
@@ -163,7 +170,7 @@ func build(lib source.Library, env source.Env, base string) (*Source, error) {
 		cookies = v
 	}
 	conn := connTo(base, env.StateDir)
-	opts := innertube.Options{Cookies: cookies, Lang: systemLanguage(), Identity: identityOf(lib.Config), Base: base, Transport: conn.Link}
+	opts := innertube.Options{Cookies: cookies, Lang: source.SystemLanguage(), Identity: identityOf(lib.Config), Base: base, Transport: conn.Link, Rate: clientRate}
 	if env.Secrets != nil && !anonymous {
 		// The client never overlaps these calls, so kept needs no lock.
 		kept := cookies
@@ -216,7 +223,7 @@ func build(lib source.Library, env source.Env, base string) (*Source, error) {
 	}
 	resolver := stream.New(stream.Options{Base: base, Conn: conn, YtDlp: ytdlp, JSRuntime: deno, Session: client.CookieHeader, Rotated: client.Absorb})
 	s.streams, s.formats = stream.NewProxy(resolver), resolver
-	s.writer = newWriter(client, s.remember)
+	s.writer = newWriter(client)
 	s.writer.library = lib.ID
 	s.discovery = newDiscovery(client, s.remember)
 	s.discovery.library = lib.ID
@@ -250,19 +257,6 @@ func connTo(base, stateDir string) *stream.Conn {
 	return c.(*stream.Conn)
 }
 
-// systemLanguage is the two-letter language of the locale ("de_DE.UTF-8"),
-// empty for the C and POSIX locales, "C.UTF-8" included.
-func systemLanguage() string {
-	for _, v := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
-		l, _, _ := strings.Cut(os.Getenv(v), "_")
-		l, _, _ = strings.Cut(l, ".")
-		if l != "" && l != "C" && l != "POSIX" {
-			return strings.ToLower(l)
-		}
-	}
-	return ""
-}
-
 func (s *Source) Library() source.Library { return s.lib }
 
 // SessionAccepted implements source.SessionAccepter.
@@ -279,11 +273,18 @@ func (s *Source) StreamsDue(ids []string) { s.streams.SetDue(ids) }
 // StreamFailure implements source.FailedStreams.
 func (s *Source) StreamFailure(id string) error { return s.streams.Failure(id) }
 
-// Close stops the stream proxy and the lookups in progress, a yt-dlp run with
-// the session included, then flushes a held-back rotation.
-func (s *Source) Close() error {
-	err := s.streams.Close()
-	s.client.Flush()
+// Close ends the reads running detached, stops the stream proxy and the
+// lookups in progress, a yt-dlp run with the session included, flushes a
+// held-back rotation and gives up the AI filter.
+func (s *Source) Close() (err error) {
+	s.closing.Do(func() {
+		if !s.work.Close(closeWait) {
+			log.Warnf("library %s: a YouTube Music read didn't end in time", s.lib.Name)
+		}
+		err = s.streams.Close()
+		s.client.Flush()
+		s.hide.release()
+	})
 	return err
 }
 

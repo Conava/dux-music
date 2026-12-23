@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/Conava/dux-music/core/internal/lifecycle"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/ytmusic/innertube"
 )
@@ -34,6 +35,8 @@ var (
 	_ source.Radio           = (*discovery)(nil)
 	_ source.SimilarTracks   = (*discovery)(nil)
 
+	errClosed = errors.New("the YouTube Music library is closed")
+
 	catalogIDPattern    = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 	browseParamsPattern = regexp.MustCompile(`^[A-Za-z0-9%_=.-]{1,1000}$`)
 )
@@ -46,6 +49,8 @@ type discovery struct {
 	remember func([]source.Track)
 	// library stamps every result, so IPC and the UI can address them.
 	library string
+	// work runs what outlives the request that started it; Source.Close ends it.
+	work *lifecycle.Group
 
 	now   func() time.Time
 	mu    sync.Mutex
@@ -74,7 +79,8 @@ type discoveryCached struct {
 }
 
 func newDiscovery(c *innertube.Client, remember func([]source.Track)) *discovery {
-	return &discovery{c: c, remember: remember, now: time.Now, cache: map[string]discoveryCached{}}
+	work := lifecycle.New()
+	return &discovery{c: c, remember: remember, now: time.Now, cache: map[string]discoveryCached{}, work: work, home: homeShelves{work: work}}
 }
 
 // cachedLoad returns the value stored under key while it is fresh, else the

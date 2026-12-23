@@ -19,6 +19,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/local"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 func writeWAV(t *testing.T, path string) {
@@ -57,10 +58,6 @@ func TestPlayFolderSkipsUnreadableFiles(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	dir := t.TempDir()
-	// Keeps the built-in player off the host's sound server.
-	t.Setenv("PULSE_SERVER", filepath.Join(dir, "no-pulse"))
-	t.Setenv("PIPEWIRE_REMOTE", filepath.Join(dir, "no-pipewire"))
-	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(dir, "run"))
 	good := filepath.Join(dir, "good")
 	bad := filepath.Join(dir, "bad")
 	require.NoError(t, os.MkdirAll(good, 0o755))
@@ -72,7 +69,7 @@ func TestPlayFolderSkipsUnreadableFiles(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(good, "c.flac"), []byte("not audio"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(bad, "x.flac"), []byte("not audio"), 0o644))
 
-	store, err := library.Open(ctx, filepath.Join(dir, "library.db"))
+	store, err := library.Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	libs := library.NewManager(store, source.Registry{}, source.Env{}, local.Files{})
@@ -160,12 +157,8 @@ func (hangingResolver) Stream(ctx context.Context, _ source.Ref) (player.Stream,
 
 // A pause sent after a play that still waits for its stream is answered at once.
 func TestPauseIsNotHeldUpByAPlayThatResolves(t *testing.T) {
-	dir, err := os.MkdirTemp("", "dpp")
-	require.NoError(t, err)
-	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir := testenv.SocketDir(t)
 	t.Setenv("XDG_RUNTIME_DIR", dir)
-	t.Setenv("PULSE_SERVER", filepath.Join(dir, "no-pulse"))
-	t.Setenv("PIPEWIRE_REMOTE", filepath.Join(dir, "no-pipewire"))
 	ctx, cancel := context.WithCancel(context.Background())
 	pl := player.New(player.Config{Binary: filepath.Join(dir, "no-mpv"), Socket: filepath.Join(dir, "mpv.sock"), Resolver: hangingResolver{}})
 	done := make(chan struct{})
@@ -184,7 +177,7 @@ func TestPauseIsNotHeldUpByAPlayThatResolves(t *testing.T) {
 	c, err := net.Dial("unix", srv.SocketPath())
 	require.NoError(t, err)
 	defer c.Close()
-	require.NoError(t, c.SetDeadline(time.Now().Add(5*time.Second)))
+	require.NoError(t, c.SetDeadline(time.Now().Add(testenv.Wait)))
 	rd := bufio.NewScanner(c)
 	require.True(t, rd.Scan(), "handshake")
 	_, err = c.Write([]byte(`{"id":1,"method":"t.play"}` + "\n" + `{"id":2,"method":"t.pause"}` + "\n"))

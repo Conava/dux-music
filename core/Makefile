@@ -18,9 +18,17 @@ VERSION?=$(BASE_VERSION)+git$(COMMIT_COUNT).$(COMMIT_HASH)
 BUILD_TIME?=$(shell date -u '+%Y-%m-%d_%H:%M:%S')
 COMMIT?=$(COMMIT_HASH)
 
+# Go links in its temp folder, which would otherwise be the RAM-backed /tmp.
+ifneq ($(wildcard /var/tmp),)
+export GOTMPDIR ?= /var/tmp
+endif
+
+# Builds in one worktree share sync-shell's tree, the embedded library and bin/, so they take turns.
+FLOCK := $(if $(shell command -v flock 2>/dev/null),flock $(BUILD_DIR)/.lock)
+
 BUILD_LDFLAGS=-ldflags='-s -w -X main.Version=$(VERSION) -X main.BuildTime=$(BUILD_TIME) -X main.Commit=$(COMMIT)'
 
-.PHONY: all build dev qtruntime clean-qtruntime sync-shell clean test test-race test-stress cover fmt vet lint deps help
+.PHONY: all build _build dev _dev qtruntime clean-qtruntime sync-shell _sync-shell clean test test-race test-stress cover fmt vet lint deps help
 
 all: build
 
@@ -58,6 +66,10 @@ clean-qtruntime:
 # tar -h dereferences the DCommon submodule symlink (go:embed rejects
 # symlinks); .qmlls.ini is a symlink into the quickshell runtime VFS.
 sync-shell:
+	@mkdir -p $(BUILD_DIR)
+	@$(FLOCK) $(MAKE) --no-print-directory _sync-shell
+
+_sync-shell:
 	@test -f $(SHELL_SRC)/DCommon/Widgets/DIcon.qml || { echo "DCommon missing: run git submodule update --init"; exit 1; }
 	@rm -rf $(EMBED_DIR)
 	@mkdir -p $(EMBED_DIR)
@@ -66,21 +78,28 @@ sync-shell:
 
 # Release build: the UI tree is embedded. `dev` builds without it; run the
 # UI from the source tree with `dmusic show -c ../quickshell`.
-build: sync-shell $(QTRUNTIME_DEP)
+build:
 	@mkdir -p $(BUILD_DIR)
+	@$(FLOCK) $(MAKE) --no-print-directory _build
+
+_build: _sync-shell $(QTRUNTIME_DEP)
 	CGO_ENABLED=0 $(GO) build -tags 'withshell $(QTRUNTIME_TAG)' $(BUILD_LDFLAGS) -o $(BUILD_DIR)/$(BINARY_NAME) ./$(SOURCE_DIR)
 	@echo $(QTRUNTIME) > $(BUILD_DIR)/.qtruntime
 	@echo "Build complete: $(BUILD_DIR)/$(BINARY_NAME)"
 
-dev: $(QTRUNTIME_DEP)
+dev:
 	@mkdir -p $(BUILD_DIR)
+	@$(FLOCK) $(MAKE) --no-print-directory _dev
+
+_dev: $(QTRUNTIME_DEP)
 	CGO_ENABLED=0 $(GO) build -tags '$(QTRUNTIME_TAG)' -o $(BUILD_DIR)/$(DEV_NAME) ./$(SOURCE_DIR)
 
 clean:
 	@rm -rf $(BUILD_DIR) $(EMBED_DIR) $(QTRUNTIME_EMBED_DIR)
 
-# A new test order every run; a failure prints the -test.shuffle seed that repeats it.
-TEST=GIT_CONFIG_GLOBAL=/dev/null $(GO) test -shuffle=on
+# No -shuffle by default: it turns off Go's test result cache. TESTFLAGS adds flags,
+# as in `make test TESTFLAGS=-shuffle=on`.
+TEST=GIT_CONFIG_GLOBAL=/dev/null $(GO) test $(TESTFLAGS)
 COUNT?=20
 
 test:
@@ -92,8 +111,9 @@ test-race:
 	CGO_ENABLED=1 $(TEST) -race ./...
 
 # COUNT rounds, each in a new order, to bring out a test that fails only sometimes.
+# A failure prints the -test.shuffle seed that repeats it.
 test-stress:
-	@for i in $$(seq $(COUNT)); do echo "round $$i of $(COUNT)"; CGO_ENABLED=0 $(TEST) ./... || exit 1; done
+	@for i in $$(seq $(COUNT)); do echo "round $$i of $(COUNT)"; CGO_ENABLED=0 $(TEST) -shuffle=on ./... || exit 1; done
 
 cover:
 	CGO_ENABLED=0 GIT_CONFIG_GLOBAL=/dev/null $(GO) test -coverprofile=coverage.out ./...
@@ -108,7 +128,7 @@ vet:
 lint: vet
 	@out="$$(gofmt -s -l cmd internal)"; [ -z "$$out" ] || { echo "not gofmt -s clean (run make fmt):"; echo "$$out"; exit 1; }
 	@$(GO) mod tidy -diff || { echo "go.mod/go.sum not tidy (run go mod tidy in core)"; exit 1; }
-	CGO_ENABLED=0 $(GO) run $(GOLANGCI_LINT) run
+	CGO_ENABLED=0 $(GO) run $(GOLANGCI_LINT) run --allow-parallel-runners
 
 deps:
 	$(GO) mod tidy

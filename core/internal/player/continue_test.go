@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 func queueIDs(t *testing.T, ctx context.Context, p *Player) []string {
@@ -72,7 +73,7 @@ func TestQueueContinues(t *testing.T) {
 				require.NoError(t, tc.act(ctx, p))
 			}
 			if len(tc.want) > 2 {
-				require.Eventually(t, func() bool { return queued(ctx, p) >= len(tc.want) }, 2*time.Second, 5*time.Millisecond)
+				require.Eventually(t, func() bool { return queued(ctx, p) >= len(tc.want) }, testenv.Wait, 5*time.Millisecond)
 			}
 			time.Sleep(50 * time.Millisecond)
 			assert.Equal(t, tc.want, queueIDs(t, ctx, p))
@@ -132,6 +133,7 @@ func TestContinueRejectsAnUnknownMode(t *testing.T) {
 
 // Real mpv: Next after the queue played out continues it and plays.
 func TestNextAfterTheEndContinues(t *testing.T) {
+	t.Parallel()
 	bin, err := exec.LookPath("mpv")
 	if err != nil {
 		t.Skip("mpv not installed")
@@ -142,7 +144,7 @@ func TestNextAfterTheEndContinues(t *testing.T) {
 		res[id] = filepath.Join(dir, id+".wav")
 		writeWAV(t, res[id], 0.4)
 	}
-	p := New(Config{Binary: bin, Socket: filepath.Join(dir, "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res,
+	p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res,
 		Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
 			return tracks("b"), nil
 		}})
@@ -154,7 +156,7 @@ func TestNextAfterTheEndContinues(t *testing.T) {
 	require.Eventually(t, func() bool {
 		st, _ := p.Status(ctx)
 		return st.State == StateStopped
-	}, 5*time.Second, 20*time.Millisecond, "the queue did not end")
+	}, testenv.Wait, 20*time.Millisecond, "the queue did not end")
 	require.NoError(t, p.Next(ctx))
 	st, err := p.Status(ctx)
 	require.NoError(t, err)
@@ -177,7 +179,7 @@ func TestLateContinueLeavesANewQueueAlone(t *testing.T) {
 	require.Eventually(t, func() bool {
 		st, _ := p.Status(ctx)
 		return st.Continuing
-	}, 2*time.Second, 5*time.Millisecond)
+	}, testenv.Wait, 5*time.Millisecond)
 	require.NoError(t, p.Play(ctx, tracks("c", "d", "e"), 0, Origin{}))
 	close(release)
 	require.NoError(t, <-done)
@@ -215,10 +217,10 @@ func TestFailedContinueIsRetried(t *testing.T) {
 				var feeding bool
 				err := p.do(ctx, func(context.Context) error { feeding = p.feeding; return nil })
 				return err == nil && calls.Load() >= 1 && !feeding
-			}, 2*time.Second, 5*time.Millisecond)
+			}, testenv.Wait, 5*time.Millisecond)
 			require.NoError(t, p.SetRepeat(ctx, RepeatOff))
 			if len(tc.want) > 2 {
-				require.Eventually(t, func() bool { return queued(ctx, p) >= len(tc.want) }, 2*time.Second, 5*time.Millisecond)
+				require.Eventually(t, func() bool { return queued(ctx, p) >= len(tc.want) }, testenv.Wait, 5*time.Millisecond)
 			} else {
 				time.Sleep(50 * time.Millisecond)
 			}
@@ -246,7 +248,7 @@ func TestContinueOffDuringAFetchAddsNothing(t *testing.T) {
 	require.NoError(t, p.Play(ctx, tracks("a", "b"), 1, Origin{}))
 	select {
 	case <-started:
-	case <-time.After(2 * time.Second):
+	case <-time.After(testenv.Wait):
 		t.Fatal("the continue never started")
 	}
 	require.NoError(t, p.Continue(ctx, ContinueOff))
@@ -268,7 +270,7 @@ func TestContinueSkipsALibraryRemovedMeanwhile(t *testing.T) {
 	<-started
 	require.NoError(t, p.DropLibrary(ctx, "gone"))
 	close(release)
-	require.Eventually(t, func() bool { return queued(ctx, p) == 2 }, 2*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return queued(ctx, p) == 2 }, testenv.Wait, 10*time.Millisecond)
 	assert.Equal(t, []string{"a", "y"}, queueIDs(t, ctx, p))
 }
 

@@ -10,13 +10,14 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 // Variables so tests can shorten them.
 var (
 	headerTimeout = 10 * time.Second
-	// readStall ends a response that sends nothing for this long.
+	// readStall ends a read that gets nothing for this long.
 	readStall = 20 * time.Second
 )
 
@@ -48,6 +49,9 @@ type httpFile struct {
 	size   int64 // -1: unknown
 	pos    int64
 
+	// mu covers the response: an entry is closed from another goroutine
+	// than the one reading it, which cancels ctx first.
+	mu      sync.Mutex
 	body    io.ReadCloser
 	bodyPos int64
 	cancel  context.CancelFunc
@@ -107,9 +111,10 @@ func (f *httpFile) request(off int64) error {
 		cancel(nil)
 		return fmt.Errorf("server answered %s", resp.Status)
 	}
+	// Armed again around each read only: a paused stream isn't read.
+	stall.Stop()
 	f.body, f.bodyPos, f.stall = resp.Body, off, stall
 	f.cancel = func() { cancel(nil) }
-	stall.Reset(readStall)
 	return nil
 }
 
@@ -117,13 +122,39 @@ func (f *httpFile) drop() {
 	if f.body == nil {
 		return
 	}
-	f.stall.Stop()
 	f.cancel()
 	f.body.Close()
 	f.body = nil
 }
 
+type readFunc func([]byte) (int, error)
+
+func (r readFunc) Read(p []byte) (int, error) { return r(p) }
+
+// readBody is one read of the response, ended if nothing comes.
+func (f *httpFile) readBody(p []byte) (int, error) {
+	f.stall.Reset(readStall)
+	defer f.stall.Stop()
+	return f.body.Read(p)
+}
+
 func (f *httpFile) Read(p []byte) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n, err := f.read(p)
+	if err == nil || err == io.EOF || !f.ranges || f.body == nil || f.ctx.Err() != nil {
+		return n, err
+	}
+	// The response stalled or the server dropped the connection, as it may
+	// with an idle one: ask once for the rest.
+	f.drop()
+	if n > 0 {
+		return n, nil
+	}
+	return f.read(p)
+}
+
+func (f *httpFile) read(p []byte) (int, error) {
 	if f.pos >= maxStream || (f.size >= 0 && f.pos >= f.size) {
 		return 0, io.EOF
 	}
@@ -137,22 +168,21 @@ func (f *httpFile) Read(p []byte) (int, error) {
 	}
 	// Short forward seeks read on.
 	for f.bodyPos < f.pos {
-		n, err := io.CopyN(io.Discard, f.body, f.pos-f.bodyPos)
+		n, err := io.CopyN(io.Discard, readFunc(f.readBody), f.pos-f.bodyPos)
 		f.bodyPos += n
 		if err != nil {
 			return 0, err
 		}
 	}
-	n, err := f.body.Read(p[:min(int64(len(p)), maxStream-f.pos)])
+	n, err := f.readBody(p[:min(int64(len(p)), maxStream-f.pos)])
 	f.pos += int64(n)
 	f.bodyPos = f.pos
-	if n > 0 {
-		f.stall.Reset(readStall)
-	}
 	return n, err
 }
 
 func (f *httpFile) Seek(off int64, whence int) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	switch whence {
 	case io.SeekCurrent:
 		off += f.pos
@@ -173,6 +203,8 @@ func (f *httpFile) Seek(off int64, whence int) (int64, error) {
 }
 
 func (f *httpFile) Close() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.drop()
 	return nil
 }

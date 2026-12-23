@@ -420,40 +420,6 @@ Singleton {
         return id.slice(0, Math.max(0, id.indexOf(":")));
     }
 
-    // the page a play context (what the queue plays from) stands for; closes the full view like any page change
-    function openContext(context) {
-        switch (context?.type) {
-        case "album":
-            go("album", context.id, (context.name ?? "") === "" ? null : {
-                "id": context.id,
-                "library": _libraryOf(context.id),
-                "title": context.name,
-                "name": context.name
-            });
-            return;
-        case "artist":
-            go("artist", context.id, (context.name ?? "") === "" ? null : {
-                "id": context.id,
-                "library": _libraryOf(context.id),
-                "name": context.name,
-                "coverId": ""
-            });
-            return;
-        case "playlist":
-        case "genre":
-        case "library":
-        case "view":
-            go(context.type, context.id);
-            return;
-        case "tracks":
-        case "favorites":
-        case "history":
-        case "search":
-            go(context.type);
-            return;
-        }
-    }
-
     // closes the full view first, then steps back through the pages. Closing it leaves a step in the forward history
     // that opens it again over this page.
     function back() {
@@ -858,10 +824,11 @@ Singleton {
     }
 
     // a daemon that doesn't answer mustn't keep the window open
+    readonly property int quitFallbackDelay: 2000
     readonly property Timer _quitFallback: Timer {
         id: quitFallback
         property var callback: null
-        interval: 2000
+        interval: root.quitFallbackDelay
         onTriggered: callback?.()
     }
 

@@ -260,18 +260,18 @@ func (c *conn) send(ctx context.Context, timeout time.Duration, req map[string]a
 	}
 }
 
-// process is a running mpv with its IPC connection, or the built-in
-// engine (cmd nil) answering the same IPC in-process.
+// process is a running mpv with its IPC connection, or the built-in engine
+// answering the same IPC in-process.
 type process struct {
-	cmd    *exec.Cmd
+	builtin bool
+	// signal reaches mpv's process; nil for the engine, which ends with conn.
+	signal func(os.Signal) error
 	conn   *conn
 	socket string
 	exited chan struct{}
 	// exitErr is how the process ended; read it after exited closes.
 	exitErr error
 }
-
-func (p *process) builtin() bool { return p.cmd == nil }
 
 // builtinOutput is where the built-in engine plays; tests replace it.
 var builtinOutput = func(ctx context.Context) (engine.Output, error) { return engine.Pulse(ctx) }
@@ -284,7 +284,7 @@ func startBuiltin(ctx context.Context, env []string) (*process, error) {
 		return nil, fmt.Errorf("%w: %w", errNoSound, err)
 	}
 	a, b := net.Pipe()
-	p := &process{exited: make(chan struct{})}
+	p := &process{builtin: true, exited: make(chan struct{})}
 	go func() {
 		defer close(p.exited)
 		p.exitErr = engine.Serve(a, out, env)
@@ -390,7 +390,7 @@ func startProcess(ctx context.Context, binary, socket string, extra, env []strin
 	if err := StartLocked(cmd); err != nil {
 		return nil, fmt.Errorf("start mpv: %w", err)
 	}
-	p := &process{cmd: cmd, socket: socket, exited: make(chan struct{})}
+	p := &process{signal: cmd.Process.Signal, socket: socket, exited: make(chan struct{})}
 	go func() {
 		p.exitErr = cmd.Wait()
 		close(p.exited)
@@ -401,12 +401,21 @@ func startProcess(ctx context.Context, binary, socket string, extra, env []strin
 		p.kill()
 		return nil, err
 	}
+	if err := p.attach(ctx, nc); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// attach takes over the connection to a started mpv and waits for its core;
+// it kills an mpv that doesn't answer.
+func (p *process) attach(ctx context.Context, nc net.Conn) error {
 	p.conn = newConn(nc, "mpv")
 	if _, err := p.conn.commandWithin(ctx, readyTimeout, "get_property", "mpv-version"); err != nil {
 		p.kill()
-		return nil, fmt.Errorf("mpv started but did not answer within %s: %w", readyTimeout, err)
+		return fmt.Errorf("mpv started but did not answer within %s: %w", readyTimeout, err)
 	}
-	return p, nil
+	return nil
 }
 
 // pipewireReachable says whether a PipeWire server answers where libpipewire
@@ -467,26 +476,39 @@ func StartLocked(cmd *exec.Cmd) error {
 	return <-errc
 }
 
+// kill ends the backend and returns once it is gone.
 func (p *process) kill() {
+	p.release()
+	p.wait()
+}
+
+// release closes the connection, frees the socket's path for the next mpv
+// and asks the backend to end. It doesn't block.
+func (p *process) release() {
 	if p.conn != nil {
 		p.conn.close()
 	}
-	if p.builtin() {
-		select {
-		case <-p.exited:
-		case <-time.After(2 * time.Second):
-			log.Warnf("built-in player did not stop")
-		}
-		return
+	if p.socket != "" {
+		_ = os.Remove(p.socket)
 	}
-	_ = p.cmd.Process.Signal(syscall.SIGTERM)
+	if p.signal != nil {
+		_ = p.signal(syscall.SIGTERM)
+	}
+}
+
+// wait follows release until the backend is gone, killing an mpv that takes
+// more than two seconds.
+func (p *process) wait() {
 	select {
 	case <-p.exited:
 	case <-time.After(2 * time.Second):
-		_ = p.cmd.Process.Kill()
+		if p.signal == nil {
+			log.Warnf("built-in player did not stop")
+			return
+		}
+		_ = p.signal(os.Kill)
 		<-p.exited
 	}
-	_ = os.Remove(p.socket)
 }
 
 // MinMPV is the oldest mpv the player is tested with.

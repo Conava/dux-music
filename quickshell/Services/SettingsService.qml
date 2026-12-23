@@ -93,9 +93,9 @@ Singleton {
     // the daemon reports these settings (an older core doesn't)
     property bool artistInfoKnown: false
     property bool trayKnown: false
-    // artistInfo.status: {online, providers: [{id, name, uses, needsKey, hasKey}]}
     // the daemon's build: {version, commit}; empty until it answers
     property var daemonBuild: ({})
+    // artistInfo.status: {online, providers: [{id, name, uses, needsKey, hasKey}]}
     property var artistInfo: ({
             "providers": []
         })
@@ -292,14 +292,31 @@ Singleton {
         return (list ?? []).filter(i => i !== id).concat(present ? [id] : []);
     }
 
-    // shows `shown` at once; the reply replaces it, a refusal puts the old status back
-    // a failure reads the status again: a snapshot from before could undo a newer scrobble event
+    // shows `shown` at once; the reply replaces it. A failure reads the status again, since putting the old one back
+    // could undo a newer scrobble event
     function _scrobbleSwitch(method, params, shown) {
         scrobble = shown;
         DaemonBridge.request(method, params, I18n.tr("Couldn't save the setting", "toast when the daemon refuses a settings change"), r => root._applyScrobble(r), () => DaemonBridge.request("scrobble.status", null, null, s => root._applyScrobble(s)));
     }
 
     // Cache for server libraries
+
+    // cache.status is read again on a change only while a view shows it (CacheWatch)
+    property int _cacheWatchers: 0
+    property bool _cacheStale: false
+
+    function watchCache(on) {
+        _cacheWatchers += on ? 1 : -1;
+        if (_cacheWatchers > 0 && _cacheStale)
+            _refreshCache();
+    }
+
+    function _onCacheEvent() {
+        if (_cacheWatchers > 0)
+            _refreshCache();
+        else
+            _cacheStale = true;
+    }
 
     // every offline rule, server and local, without those held back
     function cacheRules() {
@@ -367,6 +384,7 @@ Singleton {
     }
 
     function _refreshCache() {
+        _cacheStale = false;
         DaemonBridge.request("cache.status", null, null, s => root.cache = s);
     }
 
@@ -570,7 +588,12 @@ Singleton {
             if (r.error) {
                 root.log.warn("settings.set equalizer", r.error);
                 DaemonBridge.notice(I18n.tr("Couldn't save the setting", "toast when the daemon refuses a settings change"));
-            } else
+            } else if (root._settingsBusy > 0)
+                // the rest of this reply may predate settings still on their way
+                root.settings = Object.assign({}, root.settings, {
+                    "equalizer": r.settings?.equalizer ?? root.settings.equalizer
+                });
+            else
                 root._applySettings(r);
             const next = root._eqQueued;
             root._eqQueued = null;
@@ -659,7 +682,8 @@ Singleton {
         _refreshSettings();
         DaemonBridge.request("lyrics.providers", null, null, list => root.lyricsProviders = list);
         DaemonBridge.request("scrobble.status", null, null, s => root._applyScrobble(s));
-        DaemonBridge.request("cache.status", null, null, s => root.cache = s);
+        // once without a watcher: lists reserve room for cache marks by it
+        _refreshCache();
         _refreshMarkFiles();
         DaemonBridge.call("version", null, r => {
             if (!r.error)
@@ -689,7 +713,7 @@ Singleton {
         });
         DaemonBridge.subscribeTopic("lyricsProviders", list => root.lyricsProviders = list);
         DaemonBridge.subscribeTopic("scrobble", s => root._applyScrobble(s));
-        DaemonBridge.subscribeTopic("cache", () => DaemonBridge.request("cache.status", null, null, s => root.cache = s));
+        DaemonBridge.subscribeTopic("cache", () => root._onCacheEvent());
         DaemonBridge.subscribeTopic("markFiles", e => {
             if (e.type === "done")
                 root.markFilesDone = e.job;

@@ -4,13 +4,17 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,28 +25,24 @@ import (
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
-// With FAKE_MPV_STALL_MS set, the test binary acts as mpv: it answers on
-// its --input-ipc-server socket, observe_property at once and everything
-// else only after the stall, like an mpv whose core is busy starting.
+// With --version the test binary stands in for mpv's option parser.
 func TestMain(m *testing.M) {
 	if slices.Contains(os.Args[1:], "--version") {
 		fakeOptionParser(strings.Fields(os.Getenv("FAKE_MPV_REJECT")))
 		return
 	}
-	if os.Getenv("FAKE_MPV_PLAY") != "" {
-		fakePlayingMPV()
-		return
+	testenv.Main(m, waitInParallel)
+}
+
+// The tests with a real mpv mostly wait for it to play, so more of them run at
+// once than there are cores, unless -parallel says otherwise.
+func waitInParallel() {
+	flag.Parse()
+	given := false
+	flag.Visit(func(f *flag.Flag) { given = given || f.Name == "test.parallel" })
+	if !given && runtime.GOMAXPROCS(0) < 8 {
+		_ = flag.Set("test.parallel", "8")
 	}
-	if ms := os.Getenv("FAKE_MPV_STALL_MS"); ms != "" {
-		fakeMPV(ms)
-		return
-	}
-	// Keeps the tests, their mpv and the built-in player off the host's
-	// PipeWire and PulseAudio.
-	testenv.ShortTempDir()
-	os.Setenv("PIPEWIRE_REMOTE", filepath.Join(os.TempDir(), "dmusic-test-no-pipewire"))
-	os.Setenv("PULSE_SERVER", filepath.Join(os.TempDir(), "dmusic-test-no-pulse"))
-	os.Exit(m.Run())
 }
 
 // fakeOptionParser exits like mpv --version: 1 when an option in reject is
@@ -61,38 +61,75 @@ func fakeOptionParser(reject []string) {
 	os.Exit(0)
 }
 
-func fakeMPV(stallMS string) {
-	n, _ := strconv.Atoi(stallMS)
-	ready := time.Now().Add(time.Duration(n) * time.Millisecond)
-	var socket string
-	for _, a := range os.Args[1:] {
-		if v, ok := strings.CutPrefix(a, "--input-ipc-server="); ok {
-			socket = v
-		}
+// useFake makes p run serve over a pipe where it would start an mpv.
+func useFake(p *Player, serve func(net.Conn)) {
+	p.cfg.Binary = "true"
+	p.start = func(ctx context.Context, _, _ string, _, _ []string) (*process, error) {
+		ours, theirs := net.Pipe()
+		var once sync.Once
+		end := func() { once.Do(func() { _ = theirs.Close() }) }
+		proc := &process{exited: make(chan struct{}), signal: func(os.Signal) error { end(); return nil }}
+		go func() {
+			defer close(proc.exited)
+			defer end()
+			serve(theirs)
+		}()
+		return proc, proc.attach(ctx, ours)
 	}
-	l, err := net.Listen("unix", socket)
-	if err != nil {
-		os.Exit(2)
-	}
-	c, err := l.Accept()
-	if err != nil {
-		os.Exit(2)
-	}
-	enc := json.NewEncoder(c)
-	sc := bufio.NewScanner(c)
-	entry := 0
-	for sc.Scan() {
-		var req struct {
-			Command   []any `json:"command"`
-			RequestID int64 `json:"request_id"`
-		}
-		if json.Unmarshal(sc.Bytes(), &req) != nil || len(req.Command) == 0 {
-			continue
-		}
-		if file := os.Getenv("FAKE_MPV_HANG"); file != "" {
-			if _, err := os.Stat(file); err == nil {
-				select {}
+}
+
+type fakeRequest struct {
+	Command   []any `json:"command"`
+	RequestID int64 `json:"request_id"`
+}
+
+// fakeRequests reads c as fast as the player writes, as a socket would; it
+// closes once c does.
+func fakeRequests(c net.Conn) <-chan fakeRequest {
+	reqs := make(chan fakeRequest, 1024)
+	go func() {
+		defer close(reqs)
+		sc := bufio.NewScanner(c)
+		for sc.Scan() {
+			var req fakeRequest
+			if json.Unmarshal(sc.Bytes(), &req) == nil && len(req.Command) > 0 {
+				reqs <- req
 			}
+		}
+	}()
+	return reqs
+}
+
+// stallingMPV answers observe_property at once and everything else only after
+// stall, like an mpv whose core is busy starting.
+type stallingMPV struct {
+	stall time.Duration
+	// hang makes it stop answering for good.
+	hang atomic.Bool
+	// slowLoop makes loop-file changes take slowBy; loops keeps the values set
+	// meanwhile.
+	slowLoop atomic.Bool
+	slowBy   time.Duration
+	mu       sync.Mutex
+	loops    []string
+}
+
+func (f *stallingMPV) loopValues() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.loops)
+}
+
+func (f *stallingMPV) serve(c net.Conn) {
+	ready := time.Now().Add(f.stall)
+	enc := json.NewEncoder(c)
+	reqs := fakeRequests(c)
+	entry := 0
+	for req := range reqs {
+		if f.hang.Load() {
+			for range reqs {
+			}
+			return
 		}
 		reply := map[string]any{"request_id": req.RequestID, "error": "success"}
 		switch req.Command[0] {
@@ -102,21 +139,14 @@ func fakeMPV(stallMS string) {
 			entry++
 			reply["data"] = map[string]int{"playlist_entry_id": entry}
 		case "set_property":
-			if len(req.Command) > 1 && req.Command[1] == "loop-file" {
-				if file := os.Getenv("FAKE_MPV_STALL_LOOP_FILE"); file != "" {
-					if _, err := os.Stat(file); err == nil {
-						time.Sleep(300 * time.Millisecond)
-					}
-					if f, err := os.OpenFile(file+".log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
-						fmt.Fprintln(f, req.Command[2])
-						f.Close()
-					}
-				} else {
-					time.Sleep(time.Until(ready))
-				}
-			} else {
-				time.Sleep(time.Until(ready))
+			if len(req.Command) > 2 && req.Command[1] == "loop-file" && f.slowLoop.Load() {
+				time.Sleep(f.slowBy)
+				f.mu.Lock()
+				f.loops = append(f.loops, fmt.Sprint(req.Command[2]))
+				f.mu.Unlock()
+				break
 			}
+			time.Sleep(time.Until(ready))
 		default:
 			time.Sleep(time.Until(ready))
 		}
@@ -124,64 +154,53 @@ func fakeMPV(stallMS string) {
 	}
 }
 
-// fakeDuration is how long every file is to fakePlayingMPV.
+// useStalling is useFake with a stalling mpv.
+func useStalling(p *Player, stall time.Duration) *stallingMPV {
+	f := &stallingMPV{stall: stall}
+	useFake(p, f.serve)
+	return f
+}
+
+// fakeDuration is how long every file is to playingMPV.
 const fakeDuration = 60.0
 
-// fakeSeekDelay is how long fakePlayingMPV's core takes to run a seek, and
+// fakeSeekDelay is how long playingMPV's core takes to run a seek, and
 // fakeLag how late its IPC thread sends replies and events, in order.
 const (
 	fakeSeekDelay = 30 * time.Millisecond
 	fakeLag       = 15 * time.Millisecond
 )
 
-// With FAKE_MPV_PLAY set, the test binary plays like mpv as far as seeks
-// go: a replaced file loads at once and plays in real time, seeks queued
-// before the core runs them merge the way mpv's queue_seek merges them, a
-// seek event comes before the time-pos it leads to, and a seek in a file
-// whose URL says "unseekable" is dropped without one.
-func fakePlayingMPV() {
-	var socket string
-	for _, a := range os.Args[1:] {
-		if v, ok := strings.CutPrefix(a, "--input-ipc-server="); ok {
-			socket = v
-		}
-	}
-	l, err := net.Listen("unix", socket)
-	if err != nil {
-		os.Exit(2)
-	}
-	c, err := l.Accept()
-	if err != nil {
-		os.Exit(2)
-	}
+// playingMPV plays like mpv as far as seeks go: a replaced file loads at once
+// and plays in real time, seeks queued before the core runs them merge the way
+// mpv's queue_seek merges them, a seek event comes before the time-pos it leads
+// to, and a seek in a file whose URL says "unseekable" is dropped without one.
+// Every command is appended to logPath, when one is given.
+func playingMPV(logPath string) func(net.Conn) {
+	return func(c net.Conn) { servePlaying(c, logPath) }
+}
+
+func servePlaying(c net.Conn, logPath string) {
 	var log *os.File
-	if path := os.Getenv("FAKE_MPV_LOG"); path != "" {
-		if log, err = os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err != nil {
-			os.Exit(2)
+	if logPath != "" {
+		var err error
+		if log, err = os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err != nil {
+			return
 		}
+		defer log.Close()
 	}
-	type request struct {
-		Command   []any `json:"command"`
-		RequestID int64 `json:"request_id"`
-	}
-	reqs := make(chan request)
-	go func() {
-		sc := bufio.NewScanner(c)
-		for sc.Scan() {
-			var req request
-			if json.Unmarshal(sc.Bytes(), &req) == nil && len(req.Command) > 0 {
-				reqs <- req
-			}
-		}
-		os.Exit(0)
-	}()
+	reqs := fakeRequests(c)
 
 	type message struct {
 		at   time.Time
 		data map[string]any
 	}
 	out := make(chan message, 1024)
+	written := make(chan struct{})
+	// The goroutine ends with the fake: a synctest bubble waits for all.
+	defer func() { close(out); <-written }()
 	go func() {
+		defer close(written)
 		enc := json.NewEncoder(c)
 		for m := range out {
 			time.Sleep(time.Until(m.at))
@@ -209,13 +228,14 @@ func fakePlayingMPV() {
 			send(map[string]any{"event": "property-change", "id": id, "name": name, "data": data})
 		}
 	}
-	arg := func(req request, i int) any {
+	arg := func(req fakeRequest, i int) any {
 		if i < len(req.Command) {
 			return req.Command[i]
 		}
 		return nil
 	}
 	tick := time.NewTicker(50 * time.Millisecond)
+	defer tick.Stop()
 	for {
 		select {
 		case <-tick.C:
@@ -233,7 +253,10 @@ func fakePlayingMPV() {
 			send(map[string]any{"event": "seek"})
 			prop("time-pos", pos())
 			continue
-		case req := <-reqs:
+		case req, ok := <-reqs:
+			if !ok {
+				return
+			}
 			if log != nil {
 				data, _ := json.Marshal(req.Command)
 				_, _ = log.Write(append(data, '\n'))
@@ -305,17 +328,14 @@ func fakePlayingMPV() {
 // The first play right after mpv starts must wait for a core that is slow
 // to come up instead of failing on the per-command timeout.
 func TestFirstPlayWaitsForSlowMPVStart(t *testing.T) {
-	old := commandTimeout
-	commandTimeout = 200 * time.Millisecond
-	t.Cleanup(func() { commandTimeout = old })
-	t.Setenv("FAKE_MPV_STALL_MS", "2000")
+	shortCommandTimeout(t, 50*time.Millisecond)
 
 	dir := t.TempDir()
 	p := New(Config{
-		Binary:   os.Args[0],
 		Socket:   filepath.Join(dir, "mpv.sock"),
 		Resolver: pathResolver{"a": filepath.Join(dir, "a.wav")},
 	})
+	useStalling(p, 300*time.Millisecond)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	run(t, ctx, p)
@@ -329,63 +349,60 @@ func TestFirstPlayWaitsForSlowMPVStart(t *testing.T) {
 // A repeat change mpv answers too late is refused, and the old value is sent
 // behind it so mpv ends up as the status says.
 func TestSetRepeatTimeoutRevertsTheBackend(t *testing.T) {
-	old := commandTimeout
-	commandTimeout = 200 * time.Millisecond
-	t.Cleanup(func() { commandTimeout = old })
-	t.Setenv("FAKE_MPV_STALL_MS", "1")
-
+	shortCommandTimeout(t, 50*time.Millisecond)
 	dir := t.TempDir()
-	stall := filepath.Join(dir, "stall")
-	t.Setenv("FAKE_MPV_STALL_LOOP_FILE", stall)
-	p := New(Config{Binary: os.Args[0], Socket: filepath.Join(dir, "mpv.sock"), Resolver: pathResolver{"a": filepath.Join(dir, "a.wav")}})
+	p := New(Config{Socket: filepath.Join(dir, "mpv.sock"), Resolver: pathResolver{"a": filepath.Join(dir, "a.wav")}})
+	mpv := useStalling(p, 0)
+	mpv.slowBy = 75 * time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	run(t, ctx, p)
 	require.NoError(t, p.Play(ctx, []source.Track{{Library: "l", ID: "a", Title: "a"}}, 0, Origin{Kind: "track"}))
 
-	require.NoError(t, os.WriteFile(stall, nil, 0o600))
+	mpv.slowLoop.Store(true)
 	require.Error(t, p.SetRepeat(ctx, RepeatOne))
 	st, err := p.Status(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, RepeatOff, st.Repeat)
-	require.Eventually(t, func() bool {
-		log, _ := os.ReadFile(stall + ".log")
-		lines := strings.Fields(string(log))
-		return strings.Join(lines, ",") == "no,inf,no"
-	}, 3*time.Second, 20*time.Millisecond, "mpv was not sent the old value last")
+	require.Eventually(t, func() bool { return strings.Join(mpv.loopValues(), ",") == "inf,no" },
+		testenv.Wait, 5*time.Millisecond, "mpv was not sent the old value last")
 }
 
 // An mpv whose core stalls for good stays alive, so only the unanswered
 // commands show it; playback has to come back without a daemon restart.
 func TestHungMPVIsReplaced(t *testing.T) {
-	old := commandTimeout
-	commandTimeout = 200 * time.Millisecond
-	t.Cleanup(func() { commandTimeout = old })
-	t.Setenv("FAKE_MPV_STALL_MS", "1")
-
+	shortCommandTimeout(t, 50*time.Millisecond)
 	dir := t.TempDir()
-	hang := filepath.Join(dir, "hang")
-	t.Setenv("FAKE_MPV_HANG", hang)
-	p := New(Config{Binary: os.Args[0], Socket: filepath.Join(dir, "mpv.sock"), Resolver: pathResolver{"a": filepath.Join(dir, "a.wav")}})
+	p := New(Config{Socket: filepath.Join(dir, "mpv.sock"), Resolver: pathResolver{"a": filepath.Join(dir, "a.wav")}})
+	var first atomic.Pointer[stallingMPV]
+	useFake(p, func(c net.Conn) {
+		f := &stallingMPV{}
+		first.CompareAndSwap(nil, f)
+		f.serve(c)
+	})
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	run(t, ctx, p)
 	require.NoError(t, p.Play(ctx, []source.Track{{Library: "l", ID: "a", Title: "a"}}, 0, Origin{Kind: "track"}))
 
-	require.NoError(t, os.WriteFile(hang, nil, 0o600))
+	first.Load().hang.Store(true)
 	require.Error(t, p.SetRepeat(ctx, RepeatOne))
-	require.NoError(t, os.Remove(hang))
-	require.Eventually(t, func() bool { return p.SetRepeat(ctx, RepeatOne) == nil }, 3*time.Second, 20*time.Millisecond, "the hung mpv was not replaced")
+	require.Eventually(t, func() bool { return p.SetRepeat(ctx, RepeatOne) == nil }, testenv.Wait, 5*time.Millisecond, "the hung mpv was not replaced")
+}
+
+func shortCommandTimeout(t *testing.T, d time.Duration) {
+	old := commandTimeout
+	commandTimeout = d
+	t.Cleanup(func() { commandTimeout = old })
 }
 
 func TestQueueShuffledLoadsTheFirstTrackPaused(t *testing.T) {
-	t.Setenv("FAKE_MPV_STALL_MS", "1")
 	dir := t.TempDir()
 	p := New(Config{
-		Binary:   os.Args[0],
 		Socket:   filepath.Join(dir, "mpv.sock"),
 		Resolver: pathResolver{"a": filepath.Join(dir, "a.wav"), "b": filepath.Join(dir, "b.wav")},
 	})
+	useStalling(p, 0)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	run(t, ctx, p)
@@ -401,13 +418,12 @@ func TestQueueShuffledLoadsTheFirstTrackPaused(t *testing.T) {
 }
 
 func TestQueueFeedAndQueueShuffledPauseAPlayingTrack(t *testing.T) {
-	t.Setenv("FAKE_MPV_STALL_MS", "1")
 	dir := t.TempDir()
 	p := New(Config{
-		Binary:   os.Args[0],
 		Socket:   filepath.Join(dir, "mpv.sock"),
 		Resolver: pathResolver{"a": filepath.Join(dir, "a.wav"), "b": filepath.Join(dir, "b.wav")},
 	})
+	useStalling(p, 0)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	run(t, ctx, p)

@@ -2,7 +2,6 @@ package ipc
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -12,7 +11,6 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/logtext"
 	"github.com/Conava/dux-music/core/internal/source"
 )
@@ -104,7 +102,7 @@ func handleCatalog(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			return
 		}
 		albums, err := c.CatalogArtistReleases(ctx, id, sort)
-		respond(w, req.ID, albumsReply(deps, albums), err)
+		replyServer(w, req.ID)(albumsReply(deps, albums), err)
 	case "catalog.artistSongs":
 		catalogArtistSongs(ctx, w, req, deps, lib, id)
 	case "catalog.album":
@@ -114,7 +112,7 @@ func handleCatalog(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			return
 		}
 		a, err := c.CatalogAlbum(ctx, id)
-		respond(w, req.ID, albumReply(deps, a), err)
+		replyServer(w, req.ID)(albumReply(deps, a), err)
 	case "catalog.artist":
 		c, err := Capability[source.OnlineCatalog](deps.Libraries, lib, "an online catalog")
 		if err != nil {
@@ -122,7 +120,7 @@ func handleCatalog(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			return
 		}
 		page, err := c.CatalogArtist(ctx, id)
-		respond(w, req.ID, artistReply(deps, page), err)
+		replyServer(w, req.ID)(artistReply(deps, page), err)
 	case "catalog.artistAlbums":
 		section := source.Clean(Str(p, "section"))
 		if section == "" {
@@ -135,7 +133,7 @@ func handleCatalog(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			return
 		}
 		albums, err := c.CatalogArtistAlbums(ctx, id, section)
-		respond(w, req.ID, albumsReply(deps, albums), err)
+		replyServer(w, req.ID)(albumsReply(deps, albums), err)
 	case "catalog.playlist":
 		c, err := Capability[source.OnlineCatalog](deps.Libraries, lib, "an online catalog")
 		if err != nil {
@@ -143,7 +141,7 @@ func handleCatalog(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			return
 		}
 		pl, err := readPlaylist(ctx, deps, c, lib, id, true, first(p), func() (source.Playlist, error) { return c.CatalogPlaylist(ctx, id) })
-		respond(w, req.ID, playlistReply(deps, pl), err)
+		replyServer(w, req.ID)(playlistReply(deps, pl), err)
 	case "catalog.recommendations":
 		rec, err := Capability[source.Recommendations](deps.Libraries, lib, "recommendations")
 		if err != nil {
@@ -151,7 +149,7 @@ func handleCatalog(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			return
 		}
 		shelves, err := rec.Recommendations(ctx)
-		respond(w, req.ID, shelvesReply(deps, shelves), err)
+		replyServer(w, req.ID)(shelvesReply(deps, shelves), err)
 	case "catalog.explore":
 		ex, err := Capability[source.Explorer](deps.Libraries, lib, "an explore page")
 		if err != nil {
@@ -159,7 +157,7 @@ func handleCatalog(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			return
 		}
 		page, err := ex.Explore(ctx)
-		respond(w, req.ID, exploreReply(deps, page), err)
+		replyServer(w, req.ID)(exploreReply(deps, page), err)
 	case "catalog.category":
 		ex, err := Capability[source.Explorer](deps.Libraries, lib, "an explore page")
 		if err != nil {
@@ -167,7 +165,7 @@ func handleCatalog(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			return
 		}
 		shelves, err := ex.ExploreCategory(ctx, id)
-		respond(w, req.ID, shelvesReply(deps, shelves), err)
+		replyServer(w, req.ID)(shelvesReply(deps, shelves), err)
 	case "catalog.radio":
 		limit, err := Int(p, "limit", defaultRadioTracks)
 		if err == nil && (limit < 1 || limit > source.MaxRadioTracks) {
@@ -183,7 +181,7 @@ func handleCatalog(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			return
 		}
 		tracks, err := rd.Radio(ctx, id, limit)
-		respond(w, req.ID, trackList(deps, tracks), err)
+		replyServer(w, req.ID)(trackList(deps, tracks), err)
 	}
 }
 
@@ -423,7 +421,8 @@ func catalogSearch(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 			res, err := src.(source.OnlineCatalog).CatalogSearch(sctx, query, limit)
 			if err != nil {
 				log.Infof("catalog search in %s: %s", id, logtext.Clean(err.Error()))
-				msg, code := errorReason(err)
+				reply := serverReply(err)
+				msg, code := reply.Error, reply.Code
 				entries[i] = searchEntry{Library: id, Error: msg, Code: code}
 				return
 			}
@@ -567,53 +566,4 @@ func orEmpty[T any](s []T) []T {
 		return []T{}
 	}
 	return s
-}
-
-// errorCoder is an error that names itself for the UI, like source.CodeError.
-type errorCoder interface{ ErrorCode() string }
-
-// errorReason is the plain-English message and the code of err, the code
-// empty when the UI has none to word. It names the same codes as Reply and
-// adds the code a source gives its own errors.
-func errorReason(err error) (message, code string) {
-	var c errorCoder
-	var d library.Detailed
-	var r library.Reason
-	switch {
-	case errors.As(err, &c):
-		return source.Clean(err.Error()), c.ErrorCode()
-	case errors.As(err, &d):
-		return d.Message, d.Code
-	case errors.As(err, &r):
-		return r.Message, r.Code
-	case errors.Is(err, source.ErrNotFound):
-		return err.Error(), library.CodeNotFound
-	case errors.Is(err, context.DeadlineExceeded):
-		return "the server didn't answer in time", library.CodeServerUnreachable
-	}
-	return source.Clean(err.Error()), ""
-}
-
-// respond answers v, or err.
-func respond(w *ConnWriter, id int, v any, err error) {
-	if err != nil {
-		respondErr(w, id, err)
-		return
-	}
-	w.Respond(id, v)
-}
-
-// respondErr answers err with its code; a plain error has none.
-func respondErr(w *ConnWriter, id int, err error) {
-	var d library.Detailed
-	if errors.As(err, &d) {
-		Reply(w, id)(nil, err)
-		return
-	}
-	message, code := errorReason(err)
-	if code == "" {
-		w.RespondError(id, err.Error())
-		return
-	}
-	_ = w.WriteResponse(codedError{ID: id, Error: message, Code: code})
 }

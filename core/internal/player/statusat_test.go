@@ -2,7 +2,6 @@ package player
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -60,9 +59,9 @@ func TestStatusCarriesWhenThePositionWasTrue(t *testing.T) {
 // A restart reloads the track at the position it had; the old process's
 // time-pos no longer dates it.
 func TestStatusAtDoesntSurviveARestart(t *testing.T) {
-	t.Setenv("FAKE_MPV_STALL_MS", "1")
 	dir := t.TempDir()
-	p := New(Config{Binary: os.Args[0], Socket: filepath.Join(dir, "mpv.sock"), Resolver: pathResolver{"a": filepath.Join(dir, "a.wav")}})
+	p := New(Config{Socket: filepath.Join(dir, "mpv.sock"), Resolver: pathResolver{"a": filepath.Join(dir, "a.wav")}})
+	useStalling(p, 0)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	run(t, ctx, p)

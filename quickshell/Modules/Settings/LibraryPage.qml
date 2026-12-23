@@ -13,6 +13,9 @@ Column {
     id: root
 
     property string libraryId: ""
+    readonly property CacheWatch cacheWatch: CacheWatch {
+        active: root.visible && root.enabled && (root.Window.window?.visible ?? false)
+    }
     // held in properties: as Column children the Column would position them and drop their anchors
     readonly property TextPromptDialog namePrompt: TextPromptDialog {
         host: root

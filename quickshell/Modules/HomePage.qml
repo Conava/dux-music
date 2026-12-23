@@ -11,7 +11,9 @@ import qs.Widgets
 Item {
     id: root
 
-    readonly property bool editing: Router.editing
+    // a kept page stays built under other pages, whose pen must not rebuild it in edit mode
+    readonly property bool current: Router.page === "home"
+    readonly property bool editing: Router.editing && current
     readonly property var shelves: UiConfig.surface("home").zones.shelves
     readonly property bool hasLibraries: CatalogService.libraries.length > 0
     // the shelves that read from the daemon ask only while Home is on screen; it stays built while hidden

@@ -3,7 +3,6 @@ package library
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"sync/atomic"
 	"testing"
 
@@ -50,7 +49,7 @@ func TestARefusedSessionIsRenewedFromItsBrowser(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
-			store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+			store, err := Open(ctx, dbPath(t))
 			require.NoError(t, err)
 			t.Cleanup(func() { store.Close() })
 			config := map[string]any{"username": "@me"}

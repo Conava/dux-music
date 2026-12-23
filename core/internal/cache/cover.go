@@ -3,6 +3,7 @@ package cache
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"slices"
 
 	"github.com/duxlabs-dev/dux-go/log"
@@ -11,8 +12,9 @@ import (
 )
 
 // The covers table says which rules hold which tracks of a library, cached
-// or not yet. A copy is deleted only when it loses its last row, so copies
-// no rule ever claimed (an older version's) stay until the size limit
+// or not yet. A copy is deleted only when a rule's list lets it go or someone
+// removes the rule, and it has no row left. Copies no rule claims (an older
+// version's, or of rules lost with cache.json) stay until the size limit
 // evicts them.
 
 // setCover replaces what a rule covers, less the excluded tracks, and
@@ -27,11 +29,8 @@ func (c *Cache) setCover(ctx context.Context, lib, key string, ids []string, sta
 		return nil, err
 	}
 	defer tx.Rollback()
-	old, err := column(ctx, tx, "SELECT id FROM covers WHERE library_id = ? AND rule = ?", lib, key)
+	old, err := covered(ctx, tx, lib, key)
 	if err != nil {
-		return nil, err
-	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM covers WHERE library_id = ? AND rule = ?", lib, key); err != nil {
 		return nil, err
 	}
 	now := map[string]bool{}
@@ -41,18 +40,44 @@ func (c *Cache) setCover(ctx context.Context, lib, key string, ids []string, sta
 			continue
 		}
 		now[id] = true
-		if _, err := tx.ExecContext(ctx, "INSERT INTO covers (library_id, id, rule, static) VALUES (?, ?, ?, ?)",
+		if was, ok := old[id]; ok && was == static {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO covers (library_id, id, rule, static) VALUES (?, ?, ?, ?)",
 			lib, id, key, static); err != nil {
 			return nil, err
 		}
 	}
 	var lost []string
-	for _, id := range old {
-		if !now[id] {
-			lost = append(lost, id)
+	for id := range old {
+		if now[id] {
+			continue
 		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM covers WHERE library_id = ? AND rule = ? AND id = ?", lib, key, id); err != nil {
+			return nil, err
+		}
+		lost = append(lost, id)
 	}
 	return lost, tx.Commit()
+}
+
+// covered is what a rule holds of a library, and whether it pins each.
+func covered(ctx context.Context, q querier, lib, key string) (map[string]bool, error) {
+	rows, err := q.QueryContext(ctx, "SELECT id, static FROM covers WHERE library_id = ? AND rule = ?", lib, key)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		var static bool
+		if err := rows.Scan(&id, &static); err != nil {
+			return nil, err
+		}
+		out[id] = static
+	}
+	return out, rows.Err()
 }
 
 type querier interface {
@@ -76,9 +101,11 @@ func column(ctx context.Context, q querier, query string, args ...any) ([]string
 	return out, rows.Err()
 }
 
-// dropStale removes the coverage of a library's rules that are gone. It
+// dropStale releases the coverage of rules that aren't there, leaving the
+// copies to the size limit: a rule missing from cache.json may as well be lost
+// as removed, and removing one deletes its copies itself (removeCover). It
 // rereads the rules, so a rule added while a sync ran is kept.
-func (c *Cache) dropStale(ctx context.Context, lib string) ([]string, error) {
+func (c *Cache) dropStale(ctx context.Context, lib string) error {
 	rules, _, ok := c.rules(ctx, lib)
 	c.mu.Lock()
 	unread := c.rulesUnread
@@ -87,7 +114,7 @@ func (c *Cache) dropStale(ctx context.Context, lib string) ([]string, error) {
 	if !ok || unread || err != nil {
 		// The library went away mid-sync or cache.json is unreadable: the
 		// rules are unknown, not gone.
-		return nil, nil
+		return nil
 	}
 	keep := map[string]bool{keptKey: true}
 	for _, r := range rules {
@@ -96,22 +123,53 @@ func (c *Cache) dropStale(ctx context.Context, lib string) ([]string, error) {
 	for _, id := range local {
 		keep[localPrefix+id] = true
 	}
+	c.mu.Lock()
+	newer := slices.Clone(c.unknownRules)
+	c.mu.Unlock()
+	// A rule this version can't read keeps what a newer one covered for it.
+	for _, v := range newer {
+		var r Rule
+		data, _ := json.Marshal(v)
+		_ = json.Unmarshal(data, &r)
+		keep[r.key()] = true
+	}
 	keys, err := column(ctx, c.db, "SELECT DISTINCT rule FROM covers WHERE library_id = ?", lib)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	var lost []string
 	for _, k := range keys {
 		if keep[k] {
 			continue
 		}
-		l, err := c.setCover(ctx, lib, k, nil, false)
-		if err != nil {
-			return lost, err
+		if _, err := c.setCover(ctx, lib, k, nil, false); err != nil {
+			return err
 		}
-		lost = append(lost, l...)
 	}
-	return lost, nil
+	return nil
+}
+
+// removeCover drops a removed rule's coverage, in library scope or with ""
+// in every library, and deletes the copies no other rule holds.
+func (c *Cache) removeCover(ctx context.Context, scope, key string) error {
+	libs, err := column(ctx, c.db, "SELECT DISTINCT library_id FROM covers WHERE rule = ?1 AND (?2 = '' OR library_id = ?2)", key, scope)
+	if err != nil {
+		return err
+	}
+	for _, lib := range libs {
+		lost, err := c.setCover(ctx, lib, key, nil, false)
+		if err != nil {
+			return err
+		}
+		if err := c.prune(ctx, lib, lost); err != nil {
+			return err
+		}
+		refs := make([]source.Ref, len(lost))
+		for i, id := range lost {
+			refs[i] = source.Ref{Library: lib, ID: id}
+		}
+		c.touch(refs...)
+	}
+	return nil
 }
 
 // prune deletes the copies among ids that no rule covers any more.
@@ -165,6 +223,21 @@ func (c *Cache) dynamic(ctx context.Context, lib string, rules []Rule, servers [
 			for _, t := range top {
 				if t.Library == lib {
 					ids, fetch = append(ids, t.ID), append(fetch, t)
+				}
+			}
+			c.mu.Lock()
+			partial := c.partial[lib]
+			c.mu.Unlock()
+			if partial {
+				// A ranking without the server's counts takes nothing away.
+				had, err := covered(ctx, c.db, lib, r.key())
+				if err != nil {
+					return lost, nil, err
+				}
+				for id := range had {
+					if !slices.Contains(ids, id) {
+						ids = append(ids, id)
+					}
 				}
 			}
 		}
@@ -229,6 +302,9 @@ func (c *Cache) mostPlayed(ctx context.Context, libs []string, lib string, globa
 	}
 	c.mu.Lock()
 	list, known := c.top[lib]
+	if global {
+		known = known && c.topCovers(libs)
+	}
 	if len(c.excluded) > 0 {
 		list = slices.DeleteFunc(slices.Clone(list), func(t source.Track) bool { return c.excluded[t.Ref()] })
 	}

@@ -17,6 +17,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // The combine must create streams only for our output filters. A rule that
@@ -71,11 +73,15 @@ type fakePlayer struct {
 	env     []string
 	pauses  int
 	builtin bool
+	asked   int
 }
 
 const speakerList = `[{"name":"pipewire/speaker","description":"Speaker"}]`
 
 func (f *fakePlayer) AudioDevices(context.Context) (json.RawMessage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked++
 	return json.RawMessage(speakerList), nil
 }
 
@@ -117,8 +123,37 @@ func run(t *testing.T, dir string) (*Service, *fakePlayer) {
 	t.Cleanup(cancel)
 	go s.Run(ctx)
 	// Run publishes the first state only after the output is set.
-	require.Eventually(t, func() bool { return p.last() != "" && len(s.State().Devices) > 0 }, 5*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return p.last() != "" && len(s.State().Devices) > 0 }, testenv.Wait, 5*time.Millisecond)
+	s.List(ctx)
 	return s, p
+}
+
+// Asking for the outputs starts mpv, so a daemon start doesn't: the first list
+// does, unless playback reported them before.
+func TestOutputsAreAskedForWhenFirstListed(t *testing.T) {
+	for _, played := range []bool{false, true} {
+		p := &fakePlayer{}
+		s := New(p, t.TempDir(), t.TempDir(), EQ{}, fakeCast{}, func(State) {})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go s.Run(ctx)
+		require.Eventually(t, func() bool { return p.last() != "" }, testenv.Wait, 5*time.Millisecond)
+		asked := func() int {
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			return p.asked
+		}
+		require.Zero(t, asked(), "at start")
+
+		isSpeaker := func(d Device) bool { return d.ID == "speaker" }
+		if played {
+			s.OnDeviceList(json.RawMessage(speakerList))
+			require.Eventually(t, func() bool { return slices.ContainsFunc(s.State().Devices, isSpeaker) }, testenv.Wait, 5*time.Millisecond)
+		}
+		assert.True(t, slices.ContainsFunc(s.List(ctx).Devices, isSpeaker), "played %t", played)
+		s.List(ctx)
+		assert.Equal(t, map[bool]int{false: 1, true: 0}[played], asked(), "played %t", played)
+	}
 }
 
 // An old file's saved choice and reset switch are ignored: every start plays
@@ -163,10 +198,10 @@ func TestBuiltinPlayerSkipsInternalSinks(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go s.Run(ctx)
-	require.Eventually(t, func() bool { return p.last() != "" }, time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return p.last() != "" }, testenv.Wait, 5*time.Millisecond)
 
 	assert.Equal(t, "auto", p.last())
-	require.Eventually(t, func() bool { return s.State().Equalizer == "needsMpv" }, time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return s.State().Equalizer == "needsMpv" }, testenv.Wait, 5*time.Millisecond)
 	assert.ErrorIs(t, s.Select(ctx, []string{"speaker", "headset"}), errNeedsMPV)
 }
 
@@ -190,7 +225,7 @@ func TestDefaultOutputGoingAwayPauses(t *testing.T) {
 		// The list is latest-wins: the next one must not replace it before the loop has seen the headset.
 		require.Eventually(t, func() bool {
 			return slices.ContainsFunc(s.State().Devices, func(d Device) bool { return d.ID == "headset" })
-		}, time.Second, 5*time.Millisecond, tc.name)
+		}, testenv.Wait, 5*time.Millisecond, tc.name)
 		s.OnDeviceList(json.RawMessage(speakerList))
 		pauses := func() int {
 			p.mu.Lock()
@@ -198,7 +233,7 @@ func TestDefaultOutputGoingAwayPauses(t *testing.T) {
 			return p.pauses
 		}
 		if tc.pauses > 0 {
-			require.Eventually(t, func() bool { return pauses() > 0 }, time.Second, 5*time.Millisecond, tc.name)
+			require.Eventually(t, func() bool { return pauses() > 0 }, testenv.Wait, 5*time.Millisecond, tc.name)
 		} else {
 			time.Sleep(50 * time.Millisecond)
 		}
@@ -221,7 +256,7 @@ func TestMissingChoiceStaysListed(t *testing.T) {
 	s, _ := run(t, t.TempDir())
 	require.NoError(t, s.Select(context.Background(), []string{"bluez_output.gone"}))
 	gone := Device{ID: "bluez_output.gone", Name: "bluez_output.gone", Kind: "bluetooth", OnDisconnect: DisconnectPause}
-	assert.Eventually(t, func() bool { return slices.Contains(s.State().Devices, gone) }, time.Second, 5*time.Millisecond)
+	assert.Eventually(t, func() bool { return slices.Contains(s.State().Devices, gone) }, testenv.Wait, 5*time.Millisecond)
 }
 
 func TestDeviceKey(t *testing.T) {
@@ -258,7 +293,7 @@ func TestDisconnect(t *testing.T) {
 		assert.Equal(t, pause, p.env != nil, "pause=%v: mpv waits instead of falling back", pause)
 
 		s.OnDeviceList(json.RawMessage(`[]`))
-		require.Eventually(t, func() bool { return !s.State().Devices[1].Available }, time.Second, 5*time.Millisecond)
+		require.Eventually(t, func() bool { return !s.State().Devices[1].Available }, testenv.Wait, 5*time.Millisecond)
 		want := 0
 		if pause {
 			want = 1
@@ -300,7 +335,7 @@ func TestCastEndReturnsToLocal(t *testing.T) {
 	p.outputs = nil
 	p.mu.Unlock()
 	s.ExtraEnded()
-	require.Eventually(t, func() bool { return slices.Equal(s.State().Selected, []string{"speaker"}) }, time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return slices.Equal(s.State().Selected, []string{"speaker"}) }, testenv.Wait, 5*time.Millisecond)
 	assert.Equal(t, "pipewire/speaker", p.last())
 }
 
@@ -314,7 +349,7 @@ func TestSelectionFollowsBluetoothDevice(t *testing.T) {
 	s.OnDeviceList(json.RawMessage(`[{"name":"pipewire/bluez_output.AA_BB_CC_DD_EE_FF.2","description":"Speaker"}]`))
 	require.Eventually(t, func() bool {
 		return slices.Equal(s.State().Selected, []string{"bluez_output.AA_BB_CC_DD_EE_FF.2"})
-	}, time.Second, 5*time.Millisecond)
+	}, testenv.Wait, 5*time.Millisecond)
 	assert.Equal(t, "pipewire/bluez_output.AA_BB_CC_DD_EE_FF.2", p.last())
 	assert.True(t, s.State().Devices[1].Available)
 	assert.False(t, slices.ContainsFunc(s.State().Devices, func(d Device) bool { return d.ID == "bluez_output.AA_BB_CC_DD_EE_FF.1" }),
@@ -324,7 +359,7 @@ func TestSelectionFollowsBluetoothDevice(t *testing.T) {
 	p.outputs = nil
 	p.mu.Unlock()
 	s.OnBackend()
-	require.Eventually(t, func() bool { return p.last() == "pipewire/bluez_output.AA_BB_CC_DD_EE_FF.2" }, time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return p.last() == "pipewire/bluez_output.AA_BB_CC_DD_EE_FF.2" }, testenv.Wait, 5*time.Millisecond)
 	assert.Equal(t, []string{"bluez_output.AA_BB_CC_DD_EE_FF.2"}, s.State().Selected)
 }
 
@@ -403,13 +438,13 @@ func TestEQStatus(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go s.Run(ctx)
-	require.Eventually(t, func() bool { return s.State().Equalizer == "unavailable" }, time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return s.State().Equalizer == "unavailable" }, testenv.Wait, 5*time.Millisecond)
 	assert.Equal(t, []Reason{eqNoPipeWire}, s.State().Errors, "the UI shows why")
 	assert.Equal(t, "auto", p.last(), "without PipeWire mpv plays straight to the output")
 	require.NoError(t, s.Select(ctx, []string{"cast:tv"}))
 	assert.Equal(t, "casting", s.State().Equalizer)
 	s.OnEqualizer(EQ{})
-	require.Eventually(t, func() bool { return s.State().Equalizer == "off" }, time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return s.State().Equalizer == "off" }, testenv.Wait, 5*time.Millisecond)
 }
 
 // A restarted equalizer child comes up with copy a heard; the next change
@@ -448,10 +483,10 @@ func TestEQWithoutPipeWireServer(t *testing.T) {
 	s, _ := run(t, t.TempDir())
 	require.True(t, s.canMulti)
 	s.OnEqualizer(EQ{On: true})
-	require.Eventually(t, func() bool { return s.State().Equalizer == "unavailable" }, 2*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return s.State().Equalizer == "unavailable" }, testenv.Wait, 5*time.Millisecond)
 	assert.Equal(t, []Reason{eqNoServer}, s.State().Errors)
 	s.OnEqualizer(EQ{})
-	require.Eventually(t, func() bool { return s.State().Equalizer == "off" }, time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return s.State().Equalizer == "off" }, testenv.Wait, 5*time.Millisecond)
 	assert.Empty(t, s.State().Error)
 }
 
@@ -528,7 +563,7 @@ echo ">> remote 0 is named 'pipewire-0'"
 			select {
 			case err := <-returned:
 				assert.Error(t, err)
-			case <-time.After(time.Second):
+			case <-time.After(testenv.Wait):
 				t.Fatal("apply kept running after quit")
 			}
 			continue
@@ -545,9 +580,9 @@ echo ">> remote 0 is named 'pipewire-0'"
 			return regexp.MustCompile(`(?m)^set-param 42 Props \{ params = \[ "(a|b)pre`).FindAllString(string(data), -1)
 		}
 		want <- [10]float64{6}
-		require.Eventually(t, func() bool { return len(bandsLines()) == 1 }, 2*time.Second, 5*time.Millisecond)
+		require.Eventually(t, func() bool { return len(bandsLines()) == 1 }, testenv.Wait, 5*time.Millisecond)
 		want <- [10]float64{2}
-		require.Eventually(t, func() bool { return len(bandsLines()) == 2 }, 2*time.Second, 5*time.Millisecond)
+		require.Eventually(t, func() bool { return len(bandsLines()) == 2 }, testenv.Wait, 5*time.Millisecond)
 		close(e.quit)
 		<-done
 		for _, l := range bandsLines() {

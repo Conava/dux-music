@@ -21,6 +21,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/loudness"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 func queueOf(lib, repeat string, ids ...string) player.QueueSnapshot {
@@ -97,12 +98,19 @@ func pf(t *testing.T) (*env, context.Context) {
 
 func (e *env) at(ctx context.Context, state player.State, index int, q player.QueueSnapshot) {
 	q.Index = index
-	e.c.QueueChanged(ctx, q)
+	// Stopping is told first: the new queue alone would still count as playing,
+	// and start a download before the stop arrives.
+	if state != player.StateStopped {
+		e.c.QueueChanged(ctx, q)
+	}
 	st := player.Status{State: state, Index: index}
 	if index < len(q.Items) {
 		st.Track = &q.Items[index].Track
 	}
 	e.c.PlayerChanged(ctx, st)
+	if state == player.StateStopped {
+		e.c.QueueChanged(ctx, q)
+	}
 }
 
 // buffer waits until the buffer holds complete copies of want and its
@@ -124,7 +132,7 @@ func (e *env) buffer(t *testing.T, want ...string) {
 		slices.Sort(got)
 		files, _ = filepath.Glob(filepath.Join(e.c.cfg.Dir, prefetchDir, "*"))
 		return slices.Equal(want, got) && len(files) == len(want)
-	}, 10*time.Second, 5*time.Millisecond)
+	}, testenv.Wait, 5*time.Millisecond)
 	require.True(t, ok, "buffer %v, files %v, want %v", got, files, want)
 }
 
@@ -193,7 +201,7 @@ func TestPrefetchCancelsWhatLeavesTheWindow(t *testing.T) {
 	e.cat.mu.Unlock()
 
 	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "slow", "c"))
-	require.Eventually(t, func() bool { return e.hits("slow") == 1 }, 10*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return e.hits("slow") == 1 }, testenv.Wait, 5*time.Millisecond)
 
 	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "c"))
 	e.buffer(t, "c")
@@ -233,7 +241,7 @@ func TestPrefetchTellsOfADroppedCopy(t *testing.T) {
 		}
 	}
 	onChange(true)
-	assert.Eventually(t, gone.Load, 5*time.Second, 5*time.Millisecond)
+	assert.Eventually(t, gone.Load, testenv.Wait, 5*time.Millisecond)
 }
 
 // A copy that leaves the buffer while an offline rule wants its track
@@ -248,7 +256,7 @@ func TestPrefetchedCopyGoesToTheCache(t *testing.T) {
 	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "x"))
 	e.buffer(t)
 	require.Eventually(t, func() bool { return assert.ObjectsAreEqual([]string{"a"}, cached(t, e.c)) },
-		10*time.Second, 5*time.Millisecond)
+		testenv.Wait, 5*time.Millisecond)
 	e.drain(t)
 	assert.Equal(t, 1, e.hits("a"))
 	assert.ElementsMatch(t, []string{"a", "b"}, cached(t, e.c))
@@ -276,7 +284,7 @@ func TestProbeWaitsForThePrefetch(t *testing.T) {
 	e.cat.mu.Unlock()
 	e.c.SetPrefetch(ctx, false)
 	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "b"))
-	require.Eventually(t, func() bool { return e.hits("b") == 1 }, 10*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return e.hits("b") == 1 }, testenv.Wait, 5*time.Millisecond)
 
 	got := make(chan float64, 1)
 	go func() {
@@ -306,7 +314,7 @@ func TestPrefetchStopsWhenItsTrackStarts(t *testing.T) {
 	e.cat.mu.Unlock()
 	q := queueOf(e.lib, player.RepeatOff, "a", "b")
 	e.at(ctx, player.StatePlaying, 0, q)
-	require.Eventually(t, func() bool { return e.hits("b") == 1 }, 10*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return e.hits("b") == 1 }, testenv.Wait, 5*time.Millisecond)
 
 	e.at(ctx, player.StatePlaying, 1, q)
 	assert.Nil(t, e.c.buffered(source.Ref{Library: e.lib, ID: "b"}))
@@ -350,7 +358,7 @@ func TestProbeAfterAFailedPrefetch(t *testing.T) {
 		defer e.c.mu.Unlock()
 		b := e.c.pre.buf[source.Ref{Library: e.lib, ID: "b"}]
 		return b != nil && b.failed
-	}, 10*time.Second, 5*time.Millisecond)
+	}, testenv.Wait, 5*time.Millisecond)
 
 	_, err := e.c.Probe(ctx, source.Ref{Library: e.lib, ID: "b"})
 	require.NoError(t, err)
@@ -375,15 +383,15 @@ func TestPrefetchOneAtATimeNextFirst(t *testing.T) {
 	e.c.SetPrefetch(ctx, false)
 	e.cat.set(func(c *catalog) { c.hold["b"], c.hold["slow"] = make(chan struct{}), make(chan struct{}) })
 	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "b", "slow", "d"))
-	require.Eventually(t, func() bool { return e.hits("b") == 1 }, 10*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return e.hits("b") == 1 }, testenv.Wait, 5*time.Millisecond)
 	time.Sleep(50 * time.Millisecond)
 	assert.Zero(t, e.hits("slow")+e.hits("d"))
 	e.cat.set(func(c *catalog) { close(c.hold["b"]) })
-	require.Eventually(t, func() bool { return e.hits("slow") == 1 }, 10*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return e.hits("slow") == 1 }, testenv.Wait, 5*time.Millisecond)
 	assert.Zero(t, e.hits("d"))
 
 	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "x", "slow", "d"))
-	require.Eventually(t, func() bool { return e.hits("x") == 1 }, 10*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return e.hits("x") == 1 }, testenv.Wait, 5*time.Millisecond)
 }
 
 // A service that can refuse streams is asked for the tracks further off in

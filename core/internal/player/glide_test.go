@@ -10,12 +10,14 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // guessResolver knows no gain, only an estimate, and measures when told to.
@@ -48,7 +50,7 @@ func (r *guessResolver) measured(t *testing.T, id string, gain float64) {
 		defer r.mu.Unlock()
 		done = r.done[id]
 		return done != nil
-	}, 5*time.Second, 5*time.Millisecond, "%s was not probed", id)
+	}, testenv.Wait, 5*time.Millisecond, "%s was not probed", id)
 	done(gain)
 }
 
@@ -67,10 +69,9 @@ func newGlideRig(t *testing.T, step time.Duration) *glideRig {
 	t.Cleanup(func() { glideEvery = old })
 	dir := t.TempDir()
 	r := &glideRig{log: filepath.Join(dir, "mpv.log")}
-	t.Setenv("FAKE_MPV_PLAY", "1")
-	t.Setenv("FAKE_MPV_LOG", r.log)
 	r.res = &guessResolver{pathResolver: pathResolver{"a": "/a", "b": "/b"}, guess: -10, done: map[string]func(float64){}}
-	r.p = New(Config{Binary: os.Args[0], Socket: filepath.Join(dir, "mpv.sock"), Resolver: r.res})
+	r.p = New(Config{Socket: filepath.Join(dir, "mpv.sock"), Resolver: r.res})
+	useFake(r.p, playingMPV(r.log))
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	t.Cleanup(cancel)
 	r.ctx = run(t, ctx, r.p)
@@ -128,7 +129,7 @@ func (r *glideRig) play(t *testing.T, ids ...string) {
 		var ok bool
 		_ = r.p.do(r.ctx, func(context.Context) error { ok = r.p.loaded && !r.p.paused; return nil })
 		return ok
-	}, 5*time.Second, 5*time.Millisecond)
+	}, testenv.Wait, 5*time.Millisecond)
 }
 
 func (r *glideRig) gliding() (on bool) {
@@ -138,35 +139,37 @@ func (r *glideRig) gliding() (on bool) {
 
 func (r *glideRig) waitSets(t *testing.T, n int) {
 	t.Helper()
-	require.Eventually(t, func() bool { return len(r.sets()) >= n }, 5*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return len(r.sets()) >= n }, testenv.Wait, time.Millisecond)
 }
 
 func (r *glideRig) settled(t *testing.T) {
 	t.Helper()
-	require.Eventually(t, func() bool { return !r.gliding() }, 20*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return !r.gliding() }, testenv.Wait, 5*time.Millisecond)
 }
 
 // A measured gain is approached from the estimate in small even steps.
 func TestGlideFromTheEstimate(t *testing.T) {
 	for name, gain := range map[string]float64{"louder": -7.25, "quieter": -12.5} {
 		t.Run(name, func(t *testing.T) {
-			r := newGlideRig(t, time.Millisecond)
-			r.play(t, "a")
-			assert.Equal(t, []*float64{new(-10.0)}, r.loads("/a"), "it starts at the estimate")
-			assert.Empty(t, r.sets())
+			synctest.Test(t, func(t *testing.T) {
+				r := newGlideRig(t, time.Millisecond)
+				r.play(t, "a")
+				assert.Equal(t, []*float64{new(-10.0)}, r.loads("/a"), "it starts at the estimate")
+				assert.Empty(t, r.sets())
 
-			r.res.measured(t, "a", gain)
-			r.settled(t)
-			sets := r.sets()
-			require.NotEmpty(t, sets)
-			assert.InDelta(t, gain, sets[len(sets)-1], 1e-9)
-			assert.Len(t, sets, int(math.Ceil(math.Abs(gain+10)/glideStep-1e-9)))
-			prev := -10.0
-			for _, g := range sets {
-				assert.LessOrEqual(t, math.Abs(g-prev), glideStep+1e-9)
-				assert.LessOrEqual(t, math.Abs(gain-g), math.Abs(gain-prev), "it only approaches")
-				prev = g
-			}
+				r.res.measured(t, "a", gain)
+				r.settled(t)
+				sets := r.sets()
+				require.NotEmpty(t, sets)
+				assert.InDelta(t, gain, sets[len(sets)-1], 1e-9)
+				assert.Len(t, sets, int(math.Ceil(math.Abs(gain+10)/glideStep-1e-9)))
+				prev := -10.0
+				for _, g := range sets {
+					assert.LessOrEqual(t, math.Abs(g-prev), glideStep+1e-9)
+					assert.LessOrEqual(t, math.Abs(gain-g), math.Abs(gain-prev), "it only approaches")
+					prev = g
+				}
+			})
 		})
 	}
 }
@@ -198,21 +201,23 @@ func TestGlideEnds(t *testing.T) {
 		}, new(gain)},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			r := newGlideRig(t, 20*time.Millisecond)
-			r.play(t, "a", "b")
-			r.res.measured(t, "a", gain)
-			r.waitSets(t, 2)
-			require.NoError(t, tt.do(r))
-			r.settled(t)
-			sets := r.sets()
-			last := sets[len(sets)-1]
-			if tt.want != nil {
-				assert.InDelta(t, *tt.want, last, 1e-9)
-			} else {
-				assert.Less(t, last, gain, "stopped short")
-				time.Sleep(60 * time.Millisecond)
-				assert.Len(t, r.sets(), len(sets))
-			}
+			synctest.Test(t, func(t *testing.T) {
+				r := newGlideRig(t, 20*time.Millisecond)
+				r.play(t, "a", "b")
+				r.res.measured(t, "a", gain)
+				r.waitSets(t, 2)
+				require.NoError(t, tt.do(r))
+				r.settled(t)
+				sets := r.sets()
+				last := sets[len(sets)-1]
+				if tt.want != nil {
+					assert.InDelta(t, *tt.want, last, 1e-9)
+				} else {
+					assert.Less(t, last, gain, "stopped short")
+					time.Sleep(60 * time.Millisecond)
+					assert.Len(t, r.sets(), len(sets))
+				}
+			})
 		})
 	}
 }
@@ -229,82 +234,92 @@ func (*silentRemote) Stop()                           {}
 
 // A backend that restarts mid-glide opens the track at the measured gain.
 func TestGlideAcrossARestart(t *testing.T) {
-	r := newGlideRig(t, 20*time.Millisecond)
-	r.play(t, "a")
-	r.res.measured(t, "a", -4)
-	r.waitSets(t, 2)
-	require.NoError(t, r.p.do(r.ctx, func(context.Context) error { return r.p.proc.cmd.Process.Kill() }))
-	require.Eventually(t, func() bool { return len(r.loads("/a")) == 2 }, 5*time.Second, 5*time.Millisecond)
-	assert.Equal(t, []*float64{new(-10.0), new(-4.0)}, r.loads("/a"))
-	r.settled(t)
+	synctest.Test(t, func(t *testing.T) {
+		r := newGlideRig(t, 20*time.Millisecond)
+		r.play(t, "a")
+		r.res.measured(t, "a", -4)
+		r.waitSets(t, 2)
+		require.NoError(t, r.p.do(r.ctx, func(context.Context) error { return r.p.proc.signal(os.Kill) }))
+		require.Eventually(t, func() bool { return len(r.loads("/a")) == 2 }, testenv.Wait, 5*time.Millisecond)
+		assert.Equal(t, []*float64{new(-10.0), new(-4.0)}, r.loads("/a"))
+		r.settled(t)
+	})
 }
 
 // The lined-up next track takes its measured gain as a whole.
 func TestLinedUpNextGetsTheMeasuredGain(t *testing.T) {
-	r := newGlideRig(t, time.Millisecond)
-	r.play(t, "a", "b")
-	require.Eventually(t, func() bool { return len(r.loads("/b")) == 1 }, 5*time.Second, 5*time.Millisecond)
-	r.res.measured(t, "b", -4)
-	require.Eventually(t, func() bool { return len(r.loads("/b")) == 2 }, 5*time.Second, 5*time.Millisecond)
-	assert.Equal(t, []*float64{new(-10.0), new(-4.0)}, r.loads("/b"))
-	assert.Empty(t, r.sets())
+	synctest.Test(t, func(t *testing.T) {
+		r := newGlideRig(t, time.Millisecond)
+		r.play(t, "a", "b")
+		require.Eventually(t, func() bool { return len(r.loads("/b")) == 1 }, testenv.Wait, 5*time.Millisecond)
+		r.res.measured(t, "b", -4)
+		require.Eventually(t, func() bool { return len(r.loads("/b")) == 2 }, testenv.Wait, 5*time.Millisecond)
+		assert.Equal(t, []*float64{new(-10.0), new(-4.0)}, r.loads("/b"))
+		assert.Empty(t, r.sets())
+	})
 }
 
 // A crossfade's second mpv that already holds the next track is replaced, so
 // the track fades in at its measured gain.
 func TestCrossfadeNextGetsTheMeasuredGain(t *testing.T) {
-	r := newGlideRig(t, time.Millisecond)
-	o := DefaultOptions()
-	o.Crossfade = 2
-	require.NoError(t, r.p.Configure(r.ctx, o))
-	r.play(t, "a", "b")
-	require.NoError(t, r.p.Seek(r.ctx, 55, false))
-	lined := func() bool {
-		var ok bool
-		_ = r.p.do(r.ctx, func(context.Context) error { ok = r.p.xf != nil && r.p.xf.in != nil; return nil })
-		return ok
-	}
-	require.Eventually(t, lined, 10*time.Second, 5*time.Millisecond)
-	r.res.measured(t, "b", -4)
-	require.Eventually(t, func() bool {
-		st, _ := r.p.Status(r.ctx)
-		return st.Track != nil && st.Track.ID == "b"
-	}, 15*time.Second, 20*time.Millisecond)
-	loads := r.loads("/b")
-	assert.Equal(t, new(-4.0), loads[len(loads)-1])
-	var gain float64
-	require.NoError(t, r.p.do(r.ctx, func(context.Context) error { gain = r.p.gain; return nil }))
-	assert.Equal(t, -4.0, gain)
+	synctest.Test(t, func(t *testing.T) {
+		r := newGlideRig(t, time.Millisecond)
+		o := DefaultOptions()
+		o.Crossfade = 2
+		require.NoError(t, r.p.Configure(r.ctx, o))
+		r.play(t, "a", "b")
+		require.NoError(t, r.p.Seek(r.ctx, 55, false))
+		lined := func() bool {
+			var ok bool
+			_ = r.p.do(r.ctx, func(context.Context) error { ok = r.p.xf != nil && r.p.xf.in != nil; return nil })
+			return ok
+		}
+		require.Eventually(t, lined, 10*time.Second, 5*time.Millisecond)
+		r.res.measured(t, "b", -4)
+		require.Eventually(t, func() bool {
+			st, _ := r.p.Status(r.ctx)
+			return st.Track != nil && st.Track.ID == "b"
+		}, testenv.Wait, 20*time.Millisecond)
+		loads := r.loads("/b")
+		assert.Equal(t, new(-4.0), loads[len(loads)-1])
+		var gain float64
+		require.NoError(t, r.p.do(r.ctx, func(context.Context) error { gain = r.p.gain; return nil }))
+		assert.Equal(t, -4.0, gain)
+	})
 }
 
 // mpv can move on to the next file before its event is read, so a step of the
 // old track's glide may land on the new one: its own gain is written again.
 func TestGaplessChangeRewritesTheGain(t *testing.T) {
-	r := newGlideRig(t, 20*time.Millisecond)
-	r.play(t, "a", "b")
-	require.Eventually(t, func() bool { return len(r.loads("/b")) == 1 }, 5*time.Second, 5*time.Millisecond)
-	r.res.measured(t, "a", -4)
-	r.waitSets(t, 2)
-	require.NoError(t, r.p.do(r.ctx, func(context.Context) error { r.p.onStartFile(r.p.nextEntry); return nil }))
-	r.settled(t)
-	sets := r.sets()
-	assert.Equal(t, -10.0, sets[len(sets)-1])
+	synctest.Test(t, func(t *testing.T) {
+		r := newGlideRig(t, 20*time.Millisecond)
+		r.play(t, "a", "b")
+		require.Eventually(t, func() bool { return len(r.loads("/b")) == 1 }, testenv.Wait, 5*time.Millisecond)
+		r.res.measured(t, "a", -4)
+		r.waitSets(t, 2)
+		require.NoError(t, r.p.do(r.ctx, func(context.Context) error { r.p.onStartFile(r.p.nextEntry); return nil }))
+		r.settled(t)
+		sets := r.sets()
+		assert.Equal(t, -10.0, sets[len(sets)-1])
+	})
 }
 
 // Switched on mid-track, ReplayGain starts at the estimate and the track is
 // measured.
 func TestReplayGainSwitchedOnMidTrack(t *testing.T) {
-	r := newGlideRig(t, time.Millisecond)
-	o := DefaultOptions()
-	o.ReplayGain = "no"
-	require.NoError(t, r.p.Configure(r.ctx, o))
-	r.play(t, "a")
-	assert.Equal(t, []*float64{nil}, r.loads("/a"))
-	require.NoError(t, r.p.Configure(r.ctx, DefaultOptions()))
-	assert.Equal(t, []float64{-10}, r.sets())
-	r.res.measured(t, "a", -9.8)
-	r.settled(t)
-	assert.InDelta(t, -9.8, r.sets()[len(r.sets())-1], 1e-9)
+	synctest.Test(t, func(t *testing.T) {
+		r := newGlideRig(t, time.Millisecond)
+		o := DefaultOptions()
+		o.ReplayGain = "no"
+		require.NoError(t, r.p.Configure(r.ctx, o))
+		r.play(t, "a")
+		assert.Equal(t, []*float64{nil}, r.loads("/a"))
+		require.NoError(t, r.p.Configure(r.ctx, DefaultOptions()))
+		assert.Equal(t, []float64{-10}, r.sets())
+		r.res.measured(t, "a", -9.8)
+		r.settled(t)
+		assert.InDelta(t, -9.8, r.sets()[len(r.sets())-1], 1e-9)
+	})
 }
 
 // Which fallback a file is opened with: a known gain, else the estimate, and

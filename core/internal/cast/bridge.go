@@ -114,7 +114,8 @@ type ErrorInfo struct {
 }
 
 type Bridge struct {
-	cfg Config
+	cfg        Config
+	watchEvery time.Duration
 
 	mu       sync.Mutex
 	proc     *proc
@@ -155,7 +156,7 @@ func New(cfg Config) *Bridge {
 	if cfg.Find == nil {
 		cfg.Find = FindHelper
 	}
-	return &Bridge{cfg: cfg, pendingSeek: -1}
+	return &Bridge{cfg: cfg, pendingSeek: -1, watchEvery: watchEvery}
 }
 
 // endLocked ends our cast and the stream lookups made for it.
@@ -192,6 +193,15 @@ func (b *Bridge) ensure() error {
 	_ = p.send(map[string]any{"cmd": "hello", "client": clientID, "name": clientName})
 	_ = p.send(map[string]any{"cmd": "check"})
 	return nil
+}
+
+// readyLocked releases what waits for the helper's first check or its exit.
+func (b *Bridge) readyLocked() {
+	select {
+	case <-b.ready:
+	default:
+		close(b.ready)
+	}
 }
 
 // releaseIfIdle ends the attach once nothing needs it. Called with mu held.
@@ -239,7 +249,7 @@ func (b *Bridge) onEvent(p *proc, ev event) {
 	switch ev.Event {
 	case "check":
 		b.protocol, b.version = max(ev.Protocol, 1), ev.Version
-		close(b.ready)
+		b.readyLocked()
 		if b.protocol >= minProtocol && b.discovering {
 			b.send(map[string]any{"cmd": "discover", "on": true})
 		}
@@ -269,13 +279,9 @@ func (b *Bridge) onEvent(p *proc, ev event) {
 		// list is still on screen.
 		b.proc = nil
 		if b.discovering {
-			time.AfterFunc(watchEvery, b.reviveDiscovery)
+			time.AfterFunc(b.watchEvery, b.reviveDiscovery)
 		}
-		select {
-		case <-b.ready:
-		default:
-			close(b.ready)
-		}
+		b.readyLocked()
 		if b.casting {
 			b.endLocked()
 			detach = true

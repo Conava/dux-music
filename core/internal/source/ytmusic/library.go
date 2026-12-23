@@ -115,14 +115,20 @@ func (s *Source) walkRows(ctx context.Context, browseID string, auth innertube.A
 // are visited, with that page and whether another page follows. onFirst
 // returns the context for the pages after it, or nil to end the walk there.
 func (s *Source) walkPages(ctx context.Context, browseID string, auth innertube.Auth, limit int, visit func(row innertube.Node), onFirst func(first innertube.Node, more bool) context.Context) (innertube.Node, error) {
+	first, err := walkPages(ctx, s.client, browseID, auth, limit, visit, onFirst)
+	return first, s.fail(err)
+}
+
+// walkPages is Source.walkPages on a client, its errors as the client has them.
+func walkPages(ctx context.Context, c *innertube.Client, browseID string, auth innertube.Auth, limit int, visit func(row innertube.Node), onFirst func(first innertube.Node, more bool) context.Context) (innertube.Node, error) {
 	var first innertube.Node
 	body := innertube.BrowseBody(browseID, "")
 	seen := map[string]bool{}
 	count := 0
 	for page := 0; page < maxListPages; page++ {
-		n, err := s.client.Post(ctx, "browse", body, auth)
+		n, err := c.Post(ctx, "browse", body, auth)
 		if err != nil {
-			return first, s.fail(err)
+			return first, err
 		}
 		if page == 0 {
 			first = n
@@ -199,6 +205,33 @@ func (s *Source) readArtists(ctx context.Context, browseID string, subscribed bo
 		artists = append(artists, a)
 	})
 	return artists, err
+}
+
+// Favorites lists liked tracks, saved albums and subscribed artists, read as
+// the sync reads them and never from a copy: the manager applies the answer,
+// and an older list would take back a heart a sync has just brought in.
+func (s *Source) Favorites(ctx context.Context) (source.SearchResult, error) {
+	liked, err := s.readTracks(ctx, browseLiked, innertube.AuthRequired)
+	if err != nil {
+		return source.SearchResult{}, err
+	}
+	albums, err := s.readAlbums(ctx)
+	if err != nil {
+		return source.SearchResult{}, err
+	}
+	artists, err := s.readArtists(ctx, browseSubscriptions, true)
+	if err != nil {
+		return source.SearchResult{}, err
+	}
+	for i := range liked {
+		liked[i].Favorite = true
+	}
+	s.remember(liked)
+	return source.SearchResult{
+		Artists: append([]source.Artist{}, artists...),
+		Albums:  append([]source.Album{}, albums...),
+		Tracks:  append([]source.Track{}, liked...),
+	}, nil
 }
 
 // snapshot is the whole saved library at one moment: the walk reads it in

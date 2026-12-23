@@ -20,6 +20,19 @@ import (
 
 const defaultSearchLimit = 20
 
+// remote says a library's calls go to a server.
+func remote(deps Deps, lib string) bool {
+	if lib == "" {
+		return false
+	}
+	src, err := deps.Libraries.Get(lib)
+	if err != nil {
+		return false
+	}
+	_, ok := src.(source.Pinger)
+	return ok
+}
+
 func browser(deps Deps, lib string) (source.Browser, error) {
 	return deps.Libraries.Browser(deps.Ctx, lib)
 }
@@ -66,6 +79,12 @@ func RegisterLibraries(r *Registry, d *Deps) {
 func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	p := req.Params
 	lib := Str(p, "library")
+	// answer words the failures of the methods that reach a server only for
+	// some libraries.
+	answer := Reply
+	if remote(deps, lib) || req.Method == "libraries.add" && p["folders"] == nil {
+		answer = replyServer
+	}
 	switch req.Method {
 	case "libraries.list":
 		Reply(w, req.ID)(deps.Libraries.List(ctx))
@@ -76,7 +95,7 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 	case "libraries.add":
 		config, secrets := libraryParams(p, false)
 		kind, name, ticket := Str(p, "kind"), Str(p, "name"), Str(p, "session")
-		if err := localOnlyParams(p, config, kind); err != nil {
+		if err := kindOnlyParams(deps.KindOptions, p, config, kind); err != nil {
 			respondErr(w, req.ID, err)
 			return
 		}
@@ -106,7 +125,7 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 				go scan(deps, added.ID, false)
 			}
 		}
-		Reply(w, req.ID)(added, err)
+		answer(w, req.ID)(added, err)
 	case "libraries.remove":
 		err := deps.Libraries.Remove(ctx, lib)
 		if err == nil {
@@ -139,14 +158,14 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 			w.RespondError(req.ID, err.Error())
 			return
 		}
-		Reply(w, req.ID)(pinger.Ping(ctx))
+		replyServer(w, req.ID)(pinger.Ping(ctx))
 	case "libraries.update":
 		config, secrets := libraryParams(p, true)
 		ticket := Str(p, "session")
 		if _, ok := p[source.ConfigSubfolders]; ok {
 			existing, err := deps.Libraries.Library(ctx, lib)
 			if err == nil {
-				err = localOnlyParams(p, config, existing.Kind)
+				err = kindOnlyParams(deps.KindOptions, p, config, existing.Kind)
 			}
 			if err != nil {
 				respondErr(w, req.ID, err)
@@ -167,7 +186,7 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 		if err == nil && ticket != "" {
 			sessions.drop(ticket)
 		}
-		Reply(w, req.ID)(updated, err)
+		answer(w, req.ID)(updated, err)
 	case "libraries.setEnabled":
 		enabled, ok := Bool(p, "enabled")
 		if !ok {
@@ -178,19 +197,19 @@ func handleLibraries(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 	case "libraries.setOptions":
 		setOptions(ctx, w, req, deps)
 	case "libraries.retry":
-		Reply(w, req.ID)(deps.Libraries.Retry(ctx, lib))
+		answer(w, req.ID)(deps.Libraries.Retry(ctx, lib))
 	case "libraries.quickConnect":
 		config, _ := libraryParams(p, false)
 		session, code, err := deps.Libraries.QuickConnectStart(ctx, lib, Str(p, "kind"), Str(p, "name"), config)
-		Reply(w, req.ID)(map[string]string{"session": session, "code": code}, err)
+		replyServer(w, req.ID)(map[string]string{"session": session, "code": code}, err)
 	case "libraries.quickConnectCancel":
 		deps.Libraries.QuickConnectCancel(Str(p, "session"))
 		ReplyOK(w, req.ID, nil)
 	case "libraries.probe":
-		Reply(w, req.ID)(deps.Libraries.ProbeAddress(ctx, Str(p, "kind"), Str(p, "url")))
+		replyServer(w, req.ID)(deps.Libraries.ProbeAddress(ctx, Str(p, "kind"), Str(p, "url")))
 	case "libraries.test":
 		config, secrets := libraryParams(p, true)
-		Reply(w, req.ID)(deps.Libraries.Test(ctx, Str(p, "kind"), config, secrets))
+		replyServer(w, req.ID)(deps.Libraries.Test(ctx, Str(p, "kind"), config, secrets))
 	}
 }
 
@@ -343,14 +362,14 @@ func libraryParams(p map[string]any, keepEmpty bool) (map[string]any, map[string
 	return config, secrets
 }
 
-// localOnlyParams copies the options only a local library has into config,
-// and refuses them for another kind. The local factory checks the type.
-func localOnlyParams(p, config map[string]any, kind string) error {
+// kindOnlyParams copies the option only some kinds have into config, and
+// refuses it for a kind that doesn't declare it. The factory checks the type.
+func kindOnlyParams(kinds map[string][]string, p, config map[string]any, kind string) error {
 	v, ok := p[source.ConfigSubfolders]
 	if !ok || v == nil {
 		return nil
 	}
-	if kind != "local" {
+	if !slices.Contains(kinds[kind], source.ConfigSubfolders) {
 		return fmt.Errorf("%s applies to local libraries only", source.ConfigSubfolders)
 	}
 	config[source.ConfigSubfolders] = v
@@ -440,12 +459,21 @@ func scanAs(deps Deps, lib string, background bool, told *library.ClearPending) 
 		return
 	}
 	log.Infof("scan %s: %+v", lib, stats)
-	deps.Bus.Publish(library.TopicLibraries, map[string]any{"type": "scanDone", "library": lib, "stats": stats})
+	deps.Bus.Publish(library.TopicLibraries, scanDone(lib, stats))
+}
+
+func scanDone(lib string, stats source.ScanStats) map[string]any {
+	changed := stats.Changed == nil || *stats.Changed
+	return map[string]any{"type": "scanDone", "library": lib, "stats": stats, "changed": changed}
 }
 
 func handleBrowse(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	p := req.Params
 	lib := Str(p, "library")
+	answer := Reply
+	if remote(deps, lib) {
+		answer = replyServer
+	}
 	if req.Method == "browse.cover" {
 		c, err := Capability[source.CoverArt](deps.Libraries, lib, "cover art")
 		if err != nil {
@@ -470,7 +498,7 @@ func handleBrowse(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		return
 	}
 	if req.Method == "browse.details" {
-		Reply(w, req.ID)(details(ctx, deps, lib, Str(p, "kind"), Str(p, "id")))
+		answer(w, req.ID)(details(ctx, deps, lib, Str(p, "kind"), Str(p, "id")))
 		return
 	}
 	b, err := browser(deps, lib)
@@ -481,20 +509,20 @@ func handleBrowse(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	switch req.Method {
 	case "browse.artists":
 		as, err := b.Artists(ctx)
-		Reply(w, req.ID)(orEmpty(as), err)
+		answer(w, req.ID)(orEmpty(as), err)
 	case "browse.albums":
 		as, err := b.Albums(ctx, Str(p, "artist"))
 		as = orEmpty(as)
 		annotate(deps, as)
-		Reply(w, req.ID)(as, err)
+		answer(w, req.ID)(as, err)
 	case "browse.album":
 		a, err := b.Album(ctx, Str(p, "id"))
 		annotate(deps, &a)
-		Reply(w, req.ID)(a, err)
+		answer(w, req.ID)(a, err)
 	case "browse.tracks":
 		page, err := trackPage(ctx, b, p)
 		annotate(deps, &page)
-		Reply(w, req.ID)(page, err)
+		answer(w, req.ID)(page, err)
 	case "browse.search":
 		limit, err := Int(p, "limit", defaultSearchLimit)
 		if err != nil {
@@ -504,7 +532,7 @@ func handleBrowse(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		r, err := b.Search(ctx, Str(p, "query"), min(max(limit, 1), 500))
 		r.Artists, r.Albums, r.Tracks = orEmpty(r.Artists), orEmpty(r.Albums), orEmpty(r.Tracks)
 		annotate(deps, &r)
-		Reply(w, req.ID)(r, err)
+		answer(w, req.ID)(r, err)
 	}
 }
 
@@ -605,7 +633,7 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 		if err == nil {
 			PlaylistChanged(deps.Bus, lib, Str(p, "id"))
 		}
-		ReplyOK(w, req.ID, err)
+		replyServer(w, req.ID)(map[string]bool{"ok": err == nil}, err)
 	}
 	switch req.Method {
 	case "playlists.list", "playlists.get":
@@ -615,12 +643,12 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 			return
 		}
 		if req.Method == "playlists.list" {
-			Reply(w, req.ID)(pls.Playlists(ctx))
+			replyServer(w, req.ID)(pls.Playlists(ctx))
 			return
 		}
 		id := Str(p, "id")
 		pl, err := readPlaylist(ctx, deps, pls, lib, id, false, first(p), func() (source.Playlist, error) { return pls.Playlist(ctx, id) })
-		respond(w, req.ID, playlistReply(deps, pl), err)
+		replyServer(w, req.ID)(playlistReply(deps, pl), err)
 	case "playlists.create", "playlists.update":
 		ed, err := Capability[source.PlaylistEditor](deps.Libraries, lib, "editing playlists")
 		if err != nil {
@@ -637,7 +665,7 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 			if err == nil {
 				PlaylistChanged(deps.Bus, lib, pl.ID)
 			}
-			Reply(w, req.ID)(pl, err)
+			replyServer(w, req.ID)(pl, err)
 			return
 		}
 		edit := source.PlaylistEdit{Add: Strs(p, "add")}

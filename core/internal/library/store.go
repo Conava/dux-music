@@ -441,6 +441,24 @@ func (s *Store) Libraries(ctx context.Context) ([]source.Library, error) {
 	return out, rows.Err()
 }
 
+// Library returns one stored library.
+func (s *Store) Library(ctx context.Context, id string) (source.Library, error) {
+	lib := source.Library{ID: id}
+	var cfg string
+	err := s.db.QueryRowContext(ctx, "SELECT kind, name, enabled, config FROM libraries WHERE id = ?", id).
+		Scan(&lib.Kind, &lib.Name, &lib.Enabled, &cfg)
+	if errors.Is(err, sql.ErrNoRows) {
+		return source.Library{}, fmt.Errorf("library %s: %w", id, source.ErrNotFound)
+	}
+	if err != nil {
+		return source.Library{}, err
+	}
+	if err := json.Unmarshal([]byte(cfg), &lib.Config); err != nil {
+		return source.Library{}, fmt.Errorf("library %s config: %w", id, err)
+	}
+	return lib, nil
+}
+
 func (s *Store) AddLibrary(ctx context.Context, lib source.Library) error {
 	cfg, err := json.Marshal(lib.Config)
 	if err != nil {
@@ -546,24 +564,6 @@ func (s *Store) SetEnabled(ctx context.Context, id string, enabled bool) error {
 	return nil
 }
 
-// SetConfig changes one key of a library's config, keeping the others.
-func (s *Store) SetConfig(ctx context.Context, id, key string, value any) error {
-	libs, err := s.Libraries(ctx)
-	if err != nil {
-		return err
-	}
-	for _, lib := range libs {
-		if lib.ID == id {
-			if lib.Config == nil {
-				lib.Config = map[string]any{}
-			}
-			lib.Config[key] = value
-			return s.UpdateLibrary(ctx, lib)
-		}
-	}
-	return fmt.Errorf("library %s: %w", id, source.ErrNotFound)
-}
-
 func (s *Store) RemoveLibrary(ctx context.Context, id string) error {
 	res, err := s.db.ExecContext(ctx, "DELETE FROM libraries WHERE id = ?", id)
 	if err != nil {
@@ -623,8 +623,9 @@ func (s *Store) fileStamps(ctx context.Context, where, dir, libID string) (map[s
 	return out, rows.Err()
 }
 
-// under matches a path that is dir itself or lies below it.
-const under = "(path = ?1 OR substr(path, 1, length(?1) + 1) = ?1 || '/')"
+// under matches a path that is dir itself or lies below it. The range, up to
+// the byte after '/', lets the (library_id, path) index find them.
+const under = "(path >= ?1 AND path < ?1 || '0' AND (path = ?1 OR path >= ?1 || '/'))"
 
 // HasTracksUnder says whether the index has tracks at or below dir.
 func (s *Store) HasTracksUnder(ctx context.Context, libID, dir string) bool {
@@ -710,6 +711,42 @@ type Batch struct {
 	removed int
 	// replaced are covers putGroupAlbum took off an album.
 	replaced []string
+	// The albums and artists a local file batch wrote or took a track from,
+	// and the tracks it removed: all a partial scan can have orphaned.
+	albums, artists idSet
+	gone            []string
+}
+
+type idSet map[string]bool
+
+func (s *idSet) add(ids ...string) {
+	if *s == nil {
+		*s = idSet{}
+	}
+	for _, id := range ids {
+		(*s)[id] = true
+	}
+}
+
+// jsonIDs passes any number of ids as one parameter, for json_each.
+func jsonIDs(ids []string) string {
+	data, _ := json.Marshal(ids)
+	return string(data)
+}
+
+// each runs a query inside the batch and calls f for every row.
+func (b *Batch) each(ctx context.Context, f func(*sql.Rows) error, q string, args ...any) error {
+	rows, err := b.query(ctx, q, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if err := f(rows); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
 }
 
 const batchFor = 250 * time.Millisecond
@@ -796,7 +833,19 @@ func (b *Batch) KeepMissing(ctx context.Context, dir string) error {
 const sameAudio = "tracks.duration = excluded.duration AND abs(tracks.size - excluded.size) <= 65536"
 
 func (b *Batch) PutTrack(ctx context.Context, t IndexedTrack, cover string) error {
-	_, err := b.exec(ctx, `INSERT INTO tracks (library_id, id, path, title, artist, artist_id, album, album_id,
+	err := b.each(ctx, func(rows *sql.Rows) error {
+		var album, artist string
+		err := rows.Scan(&album, &artist)
+		b.albums.add(album)
+		b.artists.add(artist)
+		return err
+	}, "SELECT album_id, artist_id FROM tracks WHERE library_id = ? AND id = ?", b.libID, t.ID)
+	if err != nil {
+		return err
+	}
+	b.albums.add(t.AlbumID)
+	b.artists.add(t.ArtistID)
+	_, err = b.exec(ctx, `INSERT INTO tracks (library_id, id, path, title, artist, artist_id, album, album_id,
 			album_artist, track_no, disc_no, year, genre, duration, size, mtime, scan_gen, rg_track_gain, rg_album_gain,
 			composer, format, bitrate, album_artist_tagged, album_tagged, compilation, regroup_from)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
@@ -841,10 +890,11 @@ func (b *Batch) PutTrack(ctx context.Context, t IndexedTrack, cover string) erro
 }
 
 func (b *Batch) putArtists(ctx context.Context, kind, id string, refs []source.ArtistRef) error {
-	if _, err := b.exec(ctx, "DELETE FROM item_artists WHERE library_id = ? AND kind = ? AND item_id = ?", b.libID, kind, id); err != nil {
+	if err := b.dropArtists(ctx, "item_id = ?3", kind, id); err != nil {
 		return err
 	}
 	for i, a := range refs {
+		b.artists.add(a.ID)
 		if _, err := b.exec(ctx, "INSERT INTO artists (library_id, id, name) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", b.libID, a.ID, a.Name); err != nil {
 			return err
 		}
@@ -853,6 +903,16 @@ func (b *Batch) putArtists(ctx context.Context, kind, id string, refs []source.A
 		}
 	}
 	return nil
+}
+
+// dropArtists deletes item_artists rows of one kind and notes their artists.
+func (b *Batch) dropArtists(ctx context.Context, where, kind, arg string) error {
+	return b.each(ctx, func(rows *sql.Rows) error {
+		var artist string
+		err := rows.Scan(&artist)
+		b.artists.add(artist)
+		return err
+	}, "DELETE FROM item_artists WHERE library_id = ?1 AND kind = ?2 AND "+where+" RETURNING artist_id", b.libID, kind, arg)
 }
 
 // Stale lists the libraries with files the next scan must reread (after a
@@ -888,6 +948,25 @@ func (b *Batch) Finish(ctx context.Context, scope ...string) (int, error) {
 		}
 	}
 	removed := b.removed
+	clean := b.clean
+	if !b.catalog && len(scope) > 0 {
+		clean = b.cleanTouched
+	}
+	if err := clean(ctx); err != nil {
+		b.Abort()
+		return 0, err
+	}
+	if err := b.tx.Commit(); err != nil {
+		return 0, err
+	}
+	if removed > 0 {
+		b.db.compactLater()
+	}
+	return removed, nil
+}
+
+// clean drops whatever in the library is left without a track.
+func (b *Batch) clean(ctx context.Context) error {
 	artists := `DELETE FROM artists WHERE library_id = ?1 AND id NOT IN (SELECT artist_id FROM tracks WHERE library_id = ?1)
 		AND id NOT IN (SELECT artist_id FROM item_artists WHERE library_id = ?1)`
 	if b.catalog {
@@ -904,17 +983,39 @@ func (b *Batch) Finish(ctx context.Context, scope ...string) (int, error) {
 		artists,
 	} {
 		if _, err := b.exec(ctx, q, b.libID); err != nil {
-			b.Abort()
-			return 0, err
+			return err
 		}
 	}
-	if err := b.tx.Commit(); err != nil {
-		return 0, err
+	return nil
+}
+
+// cleanTouched is clean for a partial scan of files: it looks only at what
+// the batch touched, so one changed file doesn't cost a pass over the library.
+func (b *Batch) cleanTouched(ctx context.Context) error {
+	if err := b.dropArtists(ctx, "item_id IN (SELECT value FROM json_each(?3))", source.ItemTrack, jsonIDs(b.gone)); err != nil {
+		return err
 	}
-	if removed > 0 {
-		b.db.compactLater()
+	var albums []string
+	err := b.each(ctx, func(rows *sql.Rows) error {
+		var id, artist string
+		err := rows.Scan(&id, &artist)
+		albums = append(albums, id)
+		b.artists.add(artist)
+		return err
+	}, `DELETE FROM albums WHERE library_id = ?1 AND id IN (SELECT value FROM json_each(?2))
+		AND NOT EXISTS (SELECT 1 FROM tracks t WHERE t.library_id = ?1 AND t.album_id = albums.id) RETURNING id, artist_id`,
+		b.libID, jsonIDs(slices.Collect(maps.Keys(b.albums))))
+	if err != nil {
+		return err
 	}
-	return removed, nil
+	if err := b.dropArtists(ctx, "item_id IN (SELECT value FROM json_each(?3))", source.ItemAlbum, jsonIDs(albums)); err != nil {
+		return err
+	}
+	_, err = b.exec(ctx, `DELETE FROM artists WHERE library_id = ?1 AND id IN (SELECT value FROM json_each(?2))
+		AND NOT EXISTS (SELECT 1 FROM tracks t WHERE t.library_id = ?1 AND t.artist_id = artists.id)
+		AND NOT EXISTS (SELECT 1 FROM item_artists ia WHERE ia.library_id = ?1 AND ia.artist_id = artists.id)`,
+		b.libID, jsonIDs(slices.Collect(maps.Keys(b.artists))))
+	return err
 }
 
 // spared is the condition that keeps a sweep from tracks the app holds the
@@ -949,19 +1050,15 @@ func (b *Batch) Sweep(ctx context.Context, scope ...string) error {
 	b.swept = true
 	var paths []string
 	del := func(where string, args ...any) error {
-		rows, err := b.query(ctx, "DELETE FROM tracks WHERE "+where+" RETURNING path", args...)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var p string
-			if err := rows.Scan(&p); err != nil {
-				return err
-			}
+		return b.each(ctx, func(rows *sql.Rows) error {
+			var p, id, album, artist string
+			err := rows.Scan(&p, &id, &album, &artist)
 			paths = append(paths, p)
-		}
-		return rows.Err()
+			b.gone = append(b.gone, id)
+			b.albums.add(album)
+			b.artists.add(artist)
+			return err
+		}, "DELETE FROM tracks WHERE "+where+" RETURNING path, id, album_id, artist_id", args...)
 	}
 	spare := b.spared()
 	return b.atomically(ctx, func() error {
@@ -1085,6 +1182,8 @@ func (b *Batch) RegroupFolder(ctx context.Context, dir string, groups []AlbumGro
 			}
 			var from, fresh []string
 			for _, t := range g.Tracks {
+				b.albums.add(t.AlbumID, t.From, g.ID)
+				b.artists.add(t.ArtistID, g.Artists[0].ID)
 				if t.AlbumID != g.ID || t.AlbumArtist != g.Artist || t.ArtistID != g.Artists[0].ID {
 					if _, err := b.exec(ctx, "UPDATE tracks SET album_id = ?, album_artist = ?, artist_id = ? WHERE library_id = ? AND id = ?",
 						g.ID, g.Artist, g.Artists[0].ID, b.libID, t.ID); err != nil {
@@ -1349,6 +1448,19 @@ func (s *Store) queryTracks(ctx context.Context, where string, args ...any) ([]s
 		out = append(out, t.Track)
 	}
 	return out, rows.Err()
+}
+
+// TracksByID returns the indexed tracks among ids, by id, in one query.
+func (s *Store) TracksByID(ctx context.Context, libID string, ids []string) (map[string]source.Track, error) {
+	list, err := s.queryTracks(ctx, "t.library_id = ?1 AND t.id IN (SELECT value FROM json_each(?2))", libID, jsonIDs(ids))
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]source.Track, len(list))
+	for _, t := range list {
+		out[t.ID] = t
+	}
+	return out, nil
 }
 
 // Track returns one indexed track with its file path.

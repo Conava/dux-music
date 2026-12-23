@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/keyring"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // qcServer is a server source with Quick Connect whose answers the test
@@ -154,7 +154,7 @@ func (f failSecrets) Set(lib, key, v string) error {
 func newQCManagerWith(t *testing.T, keys source.Secrets) (*Manager, *qcScript, *qcEvents) {
 	t.Helper()
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	script := &qcScript{}
@@ -392,7 +392,7 @@ func TestRefusalSeenByACallIsLookedAt(t *testing.T) {
 	require.Eventually(t, func() bool {
 		infos, err := m.List(ctx)
 		return err == nil && len(infos) == 1 && infos[0].ErrorCode == CodeSignInExpired
-	}, 2*time.Second, 10*time.Millisecond)
+	}, testenv.Wait, 10*time.Millisecond)
 
 	old()
 	after := pings()

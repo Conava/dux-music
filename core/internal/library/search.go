@@ -146,21 +146,15 @@ func (s *Store) Search(ctx context.Context, libID, query string, limit int) (sou
 	slices.SortStableFunc(res.Albums, func(x, y source.Album) int {
 		return cmp.Compare(q.rank(y.Name, y.Artist, "", y.Year), q.rank(x.Name, x.Artist, "", x.Year))
 	})
-	artists, err := s.Artists(ctx, libID)
+	// Rank the names first, so only the hits are loaded.
+	res.Artists, err = s.queryArtists(ctx, libID, `AND ar.id IN (SELECT id FROM (SELECT id, name,
+		search_rank(?2, name, '', '', 0) AS r FROM artists WHERE library_id = ?1 LIMIT -1)
+		WHERE r >= 0 ORDER BY r DESC, name COLLATE NOCASE, id LIMIT ?3)`, query, limit)
 	if err != nil {
 		return res, err
 	}
-	ranks := make(map[string]int, len(artists))
-	res.Artists = []source.Artist{}
-	for _, a := range artists {
-		if r := q.rank(a.Name, "", "", 0); r >= 0 {
-			ranks[a.ID] = r
-			res.Artists = append(res.Artists, a)
-		}
-	}
-	slices.SortStableFunc(res.Artists, func(x, y source.Artist) int { return cmp.Compare(ranks[y.ID], ranks[x.ID]) })
-	if len(res.Artists) > limit {
-		res.Artists = res.Artists[:limit]
-	}
+	slices.SortStableFunc(res.Artists, func(x, y source.Artist) int {
+		return cmp.Compare(q.rank(y.Name, "", "", 0), q.rank(x.Name, "", "", 0))
+	})
 	return res, nil
 }

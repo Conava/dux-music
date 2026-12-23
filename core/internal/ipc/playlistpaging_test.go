@@ -13,6 +13,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // pagedSource answers a playlist with its first track and ends the rest when
@@ -104,7 +105,7 @@ func TestAPlaylistReplyCarriesItsFirstPageAndTheRestFollowsAsAnEvent(t *testing.
 			select {
 			case ev := <-events:
 				assert.Equal(t, map[string]string{"type": "playlistComplete", "library": "p", "id": "PL1"}, ev)
-			case <-time.After(5 * time.Second):
+			case <-time.After(testenv.Wait):
 				require.FailNow(t, "no playlistComplete")
 			}
 		})
@@ -119,7 +120,7 @@ func TestAPlaylistWhoseRestFailsPublishesPlaylistFailed(t *testing.T) {
 	select {
 	case ev := <-events:
 		assert.Equal(t, map[string]string{"type": "playlistFailed", "library": "p", "id": "PL1"}, ev)
-	case <-time.After(5 * time.Second):
+	case <-time.After(testenv.Wait):
 		require.FailNow(t, "no playlistFailed")
 	}
 }
@@ -171,7 +172,7 @@ func TestPlaylistEndEventsLeaveThePlaylistsTopicAlone(t *testing.T) {
 	select {
 	case topic := <-seen:
 		assert.Equal(t, TopicPlaylistLoad, topic)
-	case <-time.After(5 * time.Second):
+	case <-time.After(testenv.Wait):
 		require.FailNow(t, "no event")
 	}
 	select {

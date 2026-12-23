@@ -22,11 +22,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // No provider is on in these tests, so nothing reaches the network; offline
 // they'd skip the fake servers too.
 func init() { online = func() bool { return true } }
+
+func TestMain(m *testing.M) { testenv.Main(m) }
 
 type localLib struct{ dir string }
 
@@ -631,16 +634,24 @@ func TestOldMeasuredShiftsArePruned(t *testing.T) {
 	assert.FileExists(t, fresh)
 }
 
+// writeEntry puts an entry in the cache where the track's server answer goes.
+func writeEntry(t *testing.T, s *Service, track source.Track) string {
+	t.Helper()
+	req, serverID := s.request(context.Background(), track, s.providers.enabled())
+	req.Providers = []duxlyrics.Provider{serverID}
+	path := filepath.Join(s.cacheDir(), cacheEntry(serverID, req))
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte("{}"), 0o600))
+	return path
+}
+
 // A kept track's cached lyrics are touched at startup, so the 90-day prune of
 // the lyrics cache spares them even when the entry file was replaced.
 func TestKeptLyricsSurviveTheAgePrune(t *testing.T) {
 	s := quietService(t, t.TempDir(), func(string, any) {}, nil)
-	entry := filepath.Join(s.cacheDir(), "ab", "abc.json")
-	require.NoError(t, os.MkdirAll(filepath.Dir(entry), 0o755))
-	start := time.Now().Add(-time.Minute)
-	require.NoError(t, os.WriteFile(entry, []byte("{}"), 0o600))
-	ref := source.Ref{Library: "srv", ID: "1"}
-	s.keep(ref, start)
+	track := source.Track{Library: "srv", ID: "1", Title: "t", Artist: "a"}
+	entry := writeEntry(t, s, track)
+	s.keep(context.Background(), track)
 
 	// The prune left the old link behind and a refetch wrote a new, old-looking file.
 	longAgo := time.Now().Add(-100 * 24 * time.Hour)
@@ -658,12 +669,10 @@ func TestKeptLyricsSurviveTheAgePrune(t *testing.T) {
 func TestKeptFoldersAreCleaned(t *testing.T) {
 	on := true
 	s := quietService(t, t.TempDir(), func(string, any) {}, &on)
-	ref := source.Ref{Library: "srv", ID: "1"}
+	track := source.Track{Library: "srv", ID: "1", Title: "t", Artist: "a"}
 	link := func() {
-		entry := filepath.Join(s.cacheDir(), "ab", "abc.json")
-		require.NoError(t, os.MkdirAll(filepath.Dir(entry), 0o755))
-		require.NoError(t, os.WriteFile(entry, []byte("{}"), 0o600))
-		s.keep(ref, time.Now().Add(-time.Minute))
+		writeEntry(t, s, track)
+		s.keep(context.Background(), track)
 	}
 	folders := func() int { e, _ := os.ReadDir(s.keptDir()); return len(e) }
 

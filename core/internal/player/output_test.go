@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 type fakeRemote struct {
@@ -138,6 +139,7 @@ func TestRemotePlaysCount(t *testing.T) {
 // before the first track ends; the old one goes away after the fade, and a
 // skip during the fade ends it at once. Tracks of one album stay gapless.
 func TestCrossfade(t *testing.T) {
+	t.Parallel()
 	bin, err := exec.LookPath("mpv")
 	if err != nil {
 		t.Skip("mpv not installed")
@@ -167,9 +169,10 @@ func TestCrossfade(t *testing.T) {
 		{name: "skip ends the fade", albums: [3]string{"x", "y", "z"}, skip: true, wantXF: true, wantEnd: 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			opts := DefaultOptions()
 			opts.Crossfade = 1
-			p := New(Config{Binary: bin, Socket: filepath.Join(dir, "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res, Options: opts})
+			p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res, Options: opts})
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			run(t, ctx, p)
@@ -205,7 +208,7 @@ func TestCrossfade(t *testing.T) {
 			require.Eventually(t, func() bool {
 				st, _ := p.Status(ctx)
 				return st.State == StateStopped
-			}, 20*time.Second, 20*time.Millisecond, "the queue did not play out")
+			}, testenv.Wait, 20*time.Millisecond, "the queue did not play out")
 			st, err := p.Status(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantEnd, st.Index)

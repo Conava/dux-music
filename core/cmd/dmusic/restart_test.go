@@ -14,6 +14,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 	"github.com/Conava/dux-music/core/internal/window"
 )
 
@@ -72,7 +73,7 @@ func TestRestartKeepsThePlaybackState(t *testing.T) {
 			require.Eventually(t, func() bool {
 				st, err := old.Status(ctx)
 				return err == nil && st.Position > 12
-			}, 10*time.Second, 20*time.Millisecond, "the seek never landed")
+			}, testenv.Wait, 20*time.Millisecond, "the seek never landed")
 			require.NoError(t, tt.leave(ctx, old))
 			var next atomic.Pointer[relaunch]
 			restartRequest(ctx, old, ui, &next, stop)()

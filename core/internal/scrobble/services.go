@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,8 +26,9 @@ const (
 	clientName  = "Dux Music"
 )
 
-// permanentError is a refusal that retrying won't fix (bad data, a revoked
-// token); such a play is dropped from the queue instead of retried forever.
+// permanentError is a refusal that retrying won't fix (bad data); such a play
+// is dropped from the queue instead of retried forever. A refused sign-in is
+// not one: the plays wait until the account is connected again.
 type permanentError struct{ err error }
 
 func (e permanentError) Error() string { return e.err.Error() }
@@ -90,7 +92,7 @@ func (l listenBrainz) do(ctx context.Context, method, path, token string, body a
 		}
 		_ = json.Unmarshal(reply, &e)
 		err := fmt.Errorf("ListenBrainz: HTTP %d %s", code, e.Error)
-		if code >= 400 && code < 500 && code != http.StatusTooManyRequests {
+		if code >= 400 && code < 500 && !slices.Contains([]int{http.StatusUnauthorized, http.StatusForbidden, http.StatusTooManyRequests}, code) {
 			return permanentError{err}
 		}
 		return err
@@ -168,9 +170,10 @@ func sign(params url.Values, secret string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// lastFMTemporary are the error codes Last.fm wants retried: service
-// offline or temporarily unavailable, rate limit.
-var lastFMTemporary = map[int]bool{8: true, 11: true, 16: true, 29: true}
+// lastFMTemporary are the error codes a play outlives: service offline or
+// temporarily unavailable and rate limit, which Last.fm wants retried, and
+// refused keys or session (4, 9, 10, 13, 14, 26), which signing in again fixes.
+var lastFMTemporary = map[int]bool{4: true, 8: true, 9: true, 10: true, 11: true, 13: true, 14: true, 16: true, 26: true, 29: true}
 
 const lastFMInvalidParams = 6
 

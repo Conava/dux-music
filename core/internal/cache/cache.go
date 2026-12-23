@@ -17,7 +17,6 @@ import (
 	"io/fs"
 	"maps"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -54,10 +53,7 @@ const (
 	DefaultLimit = 10e9
 	minLimit     = 100e6
 
-	maxFileBytes    = 2 << 30
-	downloadTimeout = 30 * time.Minute
-	// A download that receives nothing for this long gives up.
-	stallTimeout = 30 * time.Second
+	maxFileBytes = transfer.MaxFileBytes
 	// A probe reads about the first minute or two of a lossy file, or 30
 	// seconds of FLAC; that is enough for its loudness.
 	probeBytes   = 4 << 20
@@ -140,11 +136,16 @@ type Config struct {
 	Libraries *library.Manager
 	Meter     *loudness.Meter
 	Publish   func(topic string, data any)
+	// HasSubscriber says whether anyone listens to a topic; nil is someone.
+	HasSubscriber func(topic string) bool
 	// LocalPlaylist returns a local playlist's tracks; the server tracks of
 	// one kept on this device are cached.
 	LocalPlaylist func(ctx context.Context, id string) ([]source.Track, error)
 	// MostPlayed lists the tracks of every library by all-time play count.
 	MostPlayed func(ctx context.Context) ([]source.Track, error)
+	// CountsComplete says whether MostPlayed holds a server library's own play
+	// counts yet; nil is always. Call it before MostPlayed.
+	CountsComplete func(ctx context.Context, library string) bool
 	// Prefetched is told that the copy of a track ahead is ready, or that a
 	// held track's file is gone.
 	Prefetched func(ref source.Ref)
@@ -187,6 +188,10 @@ type Cache struct {
 	// top is each library's tracks by play count, for mostPlayed rules; ""
 	// holds those of every server library.
 	top map[string][]source.Track
+	// topOver are the libraries top[""] was read over, partial those whose
+	// server counts the lists lack.
+	topOver []string
+	partial map[string]bool
 	// topFailed is when reading the play counts last failed; zero after a
 	// success.
 	topFailed time.Time
@@ -197,6 +202,9 @@ type Cache struct {
 	// rulesUnread is set while cache.json couldn't be read at the start:
 	// the rules are unknown, not gone, so nothing is dropped for them.
 	rulesUnread bool
+	// limitUnread likewise: the limit is unknown, not the default, so nothing
+	// is evicted until one is set.
+	limitUnread bool
 	// cancel stops the current download.
 	cancel context.CancelFunc
 	full   bool
@@ -234,6 +242,8 @@ type Cache struct {
 	tally       holdoff.Tally
 	recheckTick time.Duration
 	notify      transfer.Notifier
+	// status coalesces the "changed" events.
+	status transfer.Notifier
 	// includes coalesces the syncs Include starts per library.
 	includes Burst
 
@@ -254,15 +264,16 @@ func Open(ctx context.Context, cfg Config) (*Cache, error) {
 	}
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.ResponseHeaderTimeout = 30 * time.Second
-	c := &Cache{cfg: cfg, db: db, board: holdoff.New(cfg.Libraries.StreamsWait), poll: holdoff.Poll, pause: holdoff.Pause, client: &http.Client{Transport: tr, CheckRedirect: source.SameOrigin}, stall: stallTimeout, limit: loadLimit(cfg.ConfigDir),
-		queued: map[source.Ref]bool{}, wanted: map[source.Ref]bool{}, excluded: map[source.Ref]bool{}, givenUp: map[source.Ref]bool{}, online: map[string]bool{}, top: map[string][]source.Track{},
-		lists: map[listKey]listing{}, albums: map[listKey]map[string]albumRead{}, syncs: map[string]int{}, synced: map[string]bool{}, misses: map[source.Ref]miss{}, recheckTick: recheckTick,
+	c := &Cache{cfg: cfg, db: db, board: holdoff.New(cfg.Libraries.StreamsWait), poll: holdoff.Poll, pause: holdoff.Pause, client: &http.Client{Transport: tr, CheckRedirect: source.SameOrigin}, stall: transfer.StallTimeout, limit: loadLimit(cfg.ConfigDir),
+		queued: map[source.Ref]bool{}, wanted: map[source.Ref]bool{}, excluded: map[source.Ref]bool{}, givenUp: map[source.Ref]bool{}, online: map[string]bool{}, top: map[string][]source.Track{}, partial: map[string]bool{},
+		lists: map[listKey]listing{}, albums: map[listKey]map[string]albumRead{}, syncs: map[string]int{}, synced: map[string]bool{}, misses: map[source.Ref]miss{}, recheckTick: holdoff.RecheckTick,
 		wake: make(chan struct{}, 1), probing: make(chan struct{}, 1),
 		// Nothing plays until a status says so: a queue change before the first
 		// status fetches nothing.
 		pre: prefetch{buf: map[source.Ref]*buffered{}, copying: map[source.Ref]bool{}, wake: make(chan struct{}, 1), status: player.Status{State: player.StateStopped}}}
 	c.ctx, c.stop = context.WithCancel(context.Background())
 	c.notify.Every, c.notify.Report = transfer.Every, c.report
+	c.status.Every, c.status.Report = statusEvery, c.tellChanged
 	c.includes.Run = func(ctx context.Context, lib string) { c.Sync(ctx, lib, all) }
 	c.includes.Spawn = c.Spawn
 	c.loadRules()
@@ -318,6 +329,7 @@ func (c *Cache) Close() error {
 		log.Infof("cache: stopped waiting for background work after %s", closeWait)
 	}
 	c.notify.Close()
+	c.status.Close()
 	return c.db.Close()
 }
 
@@ -338,16 +350,23 @@ func (c *Cache) sweep(ctx context.Context) {
 	for rows.Next() {
 		var ref source.Ref
 		var f string
-		if rows.Scan(&ref.Library, &ref.ID, &f) != nil {
-			continue
+		if err := rows.Scan(&ref.Library, &ref.ID, &f); err != nil {
+			// Its file would be removed as a stray one.
+			rows.Close()
+			log.Warnf("cache: read the stored copies: %v", err)
+			return
 		}
-		if _, err := os.Stat(f); err != nil {
+		if _, err := os.Stat(f); errors.Is(err, fs.ErrNotExist) {
 			gone = append(gone, ref)
 			continue
 		}
 		files[f] = true
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		log.Warnf("cache: read the stored copies: %v", err)
+		return
+	}
 	for _, ref := range gone {
 		c.dropEntry(ctx, ref)
 	}
@@ -383,7 +402,9 @@ func (c *Cache) Cached(ctx context.Context, ref source.Ref) (player.Stream, bool
 		return player.Stream{}, false
 	}
 	if _, err := os.Stat(f); err != nil {
-		c.dropEntry(ctx, ref)
+		if errors.Is(err, fs.ErrNotExist) {
+			c.dropEntry(ctx, ref)
+		}
 		return player.Stream{}, false
 	}
 	if _, err := c.db.ExecContext(ctx, "UPDATE entries SET used = unixepoch() WHERE library_id = ? AND id = ? AND used < unixepoch() - 60",
@@ -429,6 +450,12 @@ func (c *Cache) loadRules() {
 	m, err := readFile(c.cfg.ConfigDir)
 	if err != nil {
 		log.Warnf("cache: the rules in cache.json are unreadable: %v", err)
+	}
+	c.limitUnread = err != nil || m[limitUnknownKey] == true
+	if err == nil {
+		if err = wantList(m, "rules"); err != nil {
+			log.Warnf("cache: %v", err)
+		}
 	}
 	c.ruleList, c.unknownRules = parseRules(m["rules"], "")
 	c.rulesUnread = err != nil
@@ -633,6 +660,21 @@ func (c *Cache) UpdateRule(ctx context.Context, scope, kind, id string, limit *L
 	if err != nil {
 		return err
 	}
+	if moved {
+		// The libraries the rule has left. Its new key has its rows already in
+		// the one both scopes reach.
+		had, err := column(ctx, c.db, "SELECT DISTINCT library_id FROM covers WHERE rule = ?", old.key())
+		if err != nil {
+			return err
+		}
+		for _, lib := range had {
+			if (scope == "" || lib == scope) && (old.key() != r.key() || (*newScope != "" && lib != *newScope)) {
+				if err := c.removeCover(ctx, lib, old.key()); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	libs := c.scopeLibraries(ctx, scope)
 	if moved {
 		libs = c.scopeLibraries(ctx, "")
@@ -665,6 +707,9 @@ func (c *Cache) RemoveRule(ctx context.Context, scope string, r Rule) error {
 		return slices.DeleteFunc(rules, r.same), nil
 	})
 	if err != nil {
+		return err
+	}
+	if err := c.removeCover(ctx, scope, r.key()); err != nil {
 		return err
 	}
 	for _, lib := range c.scopeLibraries(ctx, scope) {
@@ -845,11 +890,9 @@ func (c *Cache) Sync(ctx context.Context, libID string, match func(key string) b
 			cover(localPrefix+id, tracks, err)
 		}
 	}
-	l, err := c.dropStale(ctx, libID)
-	if err != nil {
-		log.Warnf("cache: library %s: drop stale copies: %v", libID, err)
+	if err := c.dropStale(ctx, libID); err != nil {
+		log.Warnf("cache: library %s: release stale coverage: %v", libID, err)
 	}
-	lost = append(lost, l...)
 	if err := c.prune(ctx, libID, lost); err != nil {
 		log.Warnf("cache: library %s: prune: %v", libID, err)
 	}
@@ -913,7 +956,7 @@ func (c *Cache) needTop(libs []string, global bool) bool {
 		return false
 	}
 	_, have := c.top[""]
-	missing := global && !have
+	missing := global && (!have || !c.topCovers(libs))
 	for _, lib := range libs {
 		_, have := c.top[lib]
 		missing = missing || !have
@@ -921,9 +964,20 @@ func (c *Cache) needTop(libs []string, global bool) bool {
 	return missing
 }
 
+// topCovers says whether the list for all libraries was read over every one of
+// libs; mu held.
+func (c *Cache) topCovers(libs []string) bool {
+	return !slices.ContainsFunc(libs, func(lib string) bool { return !slices.Contains(c.topOver, lib) })
+}
+
 // readTop reads the play counts into top: each library's of libs, and when
 // global those of all of them together.
 func (c *Cache) readTop(ctx context.Context, libs []string, global bool) {
+	// Asked before the list: counts that land in between only count next time.
+	partial := map[string]bool{}
+	for _, lib := range libs {
+		partial[lib] = c.cfg.CountsComplete != nil && !c.cfg.CountsComplete(ctx, lib)
+	}
 	list, err := c.cfg.MostPlayed(ctx)
 	c.mu.Lock()
 	first := c.topFailed.IsZero()
@@ -953,8 +1007,9 @@ func (c *Cache) readTop(ctx context.Context, libs []string, global bool) {
 	}
 	c.mu.Lock()
 	maps.Copy(c.top, each)
+	maps.Copy(c.partial, partial)
 	if global {
-		c.top[""] = every
+		c.top[""], c.topOver = every, slices.Clone(libs)
 	}
 	c.mu.Unlock()
 }
@@ -1466,32 +1521,6 @@ func hasReplayGain(t source.Track) bool {
 	return t.ReplayGain != nil && (t.ReplayGain.Track != nil || t.ReplayGain.Album != nil)
 }
 
-// statusError is a reply without the file.
-type statusError struct {
-	code   int
-	status string
-}
-
-func (e statusError) Error() string   { return "server answered " + e.status }
-func (e statusError) HTTPStatus() int { return e.code }
-
-var errStalled = errors.New("the server stopped sending the file")
-
-// stallReader moves the stall deadline on with every read that brings data.
-type stallReader struct {
-	r     io.Reader
-	timer *time.Timer
-	after time.Duration
-}
-
-func (s stallReader) Read(p []byte) (int, error) {
-	n, err := s.r.Read(p)
-	if n > 0 {
-		s.timer.Reset(s.after)
-	}
-	return n, err
-}
-
 // download writes the original file to path: into a .part file first,
 // renamed only once complete. With prefix, only the file's first prefix
 // bytes.
@@ -1500,36 +1529,15 @@ func (c *Cache) download(ctx context.Context, src source.Source, id, path string
 	if err != nil {
 		return 0, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, downloadTimeout)
-	defer cancel()
-	ctx, stalled := context.WithCancelCause(ctx)
-	defer stalled(nil)
-	timer := time.AfterFunc(c.stall, func() { stalled(errStalled) })
-	defer timer.Stop()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, streamURL, nil)
+	body, err := transfer.Open(ctx, c.client, streamURL, c.stall)
 	if err != nil {
-		return 0, errors.New("the server's stream address is not a URL")
-	}
-	if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
-		return 0, errors.New("only streams over http(s) are cached")
-	}
-	resp, err := c.client.Do(req)
-	if err != nil {
-		// The URL carries credentials; keep it out of the error.
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
 		return 0, err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return 0, statusError{resp.StatusCode, resp.Status}
-	}
+	defer body.Close()
 	limit := int64(maxFileBytes)
 	if prefix > 0 {
 		limit = prefix
-	} else if resp.ContentLength > maxFileBytes {
+	} else if body.Length > maxFileBytes {
 		return 0, errors.New("the file is too large to cache")
 	}
 	part := path + ".part"
@@ -1537,10 +1545,7 @@ func (c *Cache) download(ctx context.Context, src source.Source, id, path string
 	if err != nil {
 		return 0, err
 	}
-	n, err := io.Copy(f, io.LimitReader(stallReader{resp.Body, timer, c.stall}, limit+1))
-	if err != nil && errors.Is(context.Cause(ctx), errStalled) {
-		err = errStalled
-	}
+	n, err := io.Copy(f, io.LimitReader(body, limit+1))
 	if prefix > 0 && n > limit {
 		n, err = limit, f.Truncate(limit)
 	}
@@ -1574,44 +1579,57 @@ func (c *Cache) evict(ctx context.Context, keep source.Ref, sync bool) error {
 			return err
 		}
 		c.mu.Lock()
-		limit := c.limit
+		limit, unread := c.limit, c.limitUnread
 		c.mu.Unlock()
-		if used <= limit {
+		if unread || used <= limit {
 			return nil
 		}
-		victim, err := c.victim(ctx, keep, sync)
+		// Read once for all the copies this run deletes; the sum above catches
+		// one that was pinned meanwhile and so stayed.
+		list, err := c.victims(ctx, keep)
 		if err != nil {
 			return err
 		}
-		if victim == keep && !sync && c.isHeld(keep) {
-			return nil
-		}
-		if victim == keep && !sync && c.pinned(ctx, keep) {
-			// A played download a rule holds is a pinned copy now: it stays
-			// over the limit like the others.
-			return nil
-		}
-		if victim == keep && sync {
-			c.mu.Lock()
-			c.full = true
-			out := []source.Ref{victim}
-			c.queue = slices.DeleteFunc(c.queue, func(j job) bool {
-				if j.sync {
-					delete(c.queued, j.track.Ref())
-					out = append(out, j.track.Ref())
-				}
-				return j.sync
-			})
-			c.mu.Unlock()
-			c.touch(out...)
-		}
-		if err := c.remove(ctx, "library_id = ? AND id = ?", victim.Library, victim.ID); err != nil {
-			return err
-		}
-		if victim == keep {
-			return nil
+		for used > limit {
+			i := c.victim(list, sync)
+			if i < 0 {
+				return c.evictKept(ctx, keep, sync)
+			}
+			if err := c.remove(ctx, `library_id = ? AND id = ? AND NOT EXISTS
+				(SELECT 1 FROM covers WHERE covers.library_id = entries.library_id AND covers.id = entries.id AND covers.static)`,
+				list[i].ref.Library, list[i].ref.ID); err != nil {
+				return err
+			}
+			used -= list[i].size
+			list = list[i+1:]
 		}
 	}
+}
+
+// evictKept is evict with only the copy that came in left to delete.
+func (c *Cache) evictKept(ctx context.Context, keep source.Ref, sync bool) error {
+	switch {
+	case !sync && c.isHeld(keep):
+		return nil
+	case !sync && c.pinned(ctx, keep):
+		// A played download a rule holds is a pinned copy now: it stays
+		// over the limit like the others.
+		return nil
+	case sync:
+		c.mu.Lock()
+		c.full = true
+		out := []source.Ref{keep}
+		c.queue = slices.DeleteFunc(c.queue, func(j job) bool {
+			if j.sync {
+				delete(c.queued, j.track.Ref())
+				out = append(out, j.track.Ref())
+			}
+			return j.sync
+		})
+		c.mu.Unlock()
+		c.touch(out...)
+	}
+	return c.remove(ctx, "library_id = ? AND id = ?", keep.Library, keep.ID)
 }
 
 func (c *Cache) isHeld(ref source.Ref) bool {
@@ -1627,35 +1645,38 @@ func (c *Cache) pinned(ctx context.Context, ref source.Ref) bool {
 	return err == nil && ok
 }
 
-// victim is the next copy evict deletes, or keep when there is none.
-func (c *Cache) victim(ctx context.Context, keep source.Ref, sync bool) (source.Ref, error) {
-	rows, err := c.db.QueryContext(ctx, `SELECT library_id, id FROM entries e WHERE NOT EXISTS
+type candidate struct {
+	ref  source.Ref
+	size int64
+}
+
+// victims are the copies evict may delete besides keep, the first first.
+func (c *Cache) victims(ctx context.Context, keep source.Ref) ([]candidate, error) {
+	rows, err := c.db.QueryContext(ctx, `SELECT library_id, id, size FROM entries e WHERE NOT EXISTS
 		(SELECT 1 FROM covers WHERE covers.library_id = e.library_id AND covers.id = e.id AND covers.static)
 		ORDER BY played, used, added`)
 	if err != nil {
-		return keep, err
+		return nil, err
 	}
-	var refs []source.Ref
+	defer rows.Close()
+	var out []candidate
 	for rows.Next() {
-		var ref source.Ref
-		if err := rows.Scan(&ref.Library, &ref.ID); err != nil {
-			rows.Close()
-			return keep, err
+		var v candidate
+		if err := rows.Scan(&v.ref.Library, &v.ref.ID, &v.size); err != nil {
+			return nil, err
 		}
-		refs = append(refs, ref)
+		if v.ref != keep {
+			out = append(out, v)
+		}
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return keep, err
-	}
+	return out, rows.Err()
+}
+
+// victim is the index of the next copy of list to delete, -1 when none may be.
+func (c *Cache) victim(list []candidate, sync bool) int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for _, ref := range refs {
-		if ref != keep && !c.pre.held[ref] && (!sync || !c.wanted[ref]) {
-			return ref, nil
-		}
-	}
-	return keep, nil
+	return slices.IndexFunc(list, func(v candidate) bool { return !c.pre.held[v.ref] && (!sync || !c.wanted[v.ref]) })
 }
 
 // remove deletes the copies matching where, files first, and tells the player
@@ -1951,7 +1972,14 @@ func (c *Cache) Status(ctx context.Context) (Status, error) {
 	return st, nil
 }
 
-func (c *Cache) changed() {
+// statusEvery is the least time between two "changed" events, as each has the
+// app read the whole status.
+const statusEvery = time.Second
+
+// changed tells that the status changed, soon; it doesn't block.
+func (c *Cache) changed() { c.status.Stale(nil) }
+
+func (c *Cache) tellChanged([]transfer.Ref, []source.Ref, bool) {
 	if c.cfg.Publish != nil {
 		c.cfg.Publish(Topic, map[string]any{"type": "changed"})
 	}

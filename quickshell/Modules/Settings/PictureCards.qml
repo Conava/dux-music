@@ -52,9 +52,6 @@ Grid {
     Accessible.role: Accessible.Grouping
     Accessible.name: name
 
-    // the main window's seek shortcuts fire for the settings window's keys too
-    Keys.onShortcutOverride: event => event.accepted = [Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].includes(event.key) && event.modifiers === Qt.NoModifier
-
     // Right and Left mean the screen side, so RTL flips the logical step.
     Keys.onPressed: event => {
         const forward = event.key === Qt.Key_Right || event.key === Qt.Key_Down;

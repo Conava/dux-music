@@ -351,7 +351,13 @@ func handlePlayer(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		}
 	}
 	if err != nil {
-		respondErr(w, req.ID, err)
+		switch req.Method {
+		// These may look their tracks up on a server.
+		case "player.play", "player.shuffleFrom":
+			respondErr(w, req.ID, err)
+		default:
+			respondPlayer(w, req.ID, err)
+		}
 		return
 	}
 	st, err := pl.Status(ctx)
@@ -402,7 +408,11 @@ func handleQueue(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		err = pl.Continue(ctx, cmp.Or(Str(p, "mode"), player.ContinueSimilar))
 	}
 	if err != nil {
-		respondErr(w, req.ID, err)
+		if req.Method == "queue.add" {
+			respondErr(w, req.ID, err)
+		} else {
+			respondPlayer(w, req.ID, err)
+		}
 		return
 	}
 	q, err := pl.Queue(ctx)
@@ -460,26 +470,21 @@ func playRefs(ctx context.Context, p map[string]any, deps Deps, refs []source.Re
 	})
 }
 
-// resolveEach resolves refs together, or one by one when some fail, leaving
-// those out.
+// resolveEach resolves refs, leaving out those that fail.
 func resolveEach(ctx context.Context, deps Deps, refs []source.Ref) ([]source.Track, int) {
-	tracks, err := deps.Libraries.Tracks(ctx, refs)
-	if err == nil {
-		return tracks, 0
-	}
+	tracks, errs := deps.Libraries.Resolve(ctx, refs)
 	out := make([]source.Track, 0, len(refs))
 	var first error
-	for _, r := range refs {
-		t, err := deps.Libraries.Tracks(ctx, []source.Ref{r})
-		if err != nil || len(t) == 0 {
-			if first == nil {
-				first = err
-			}
+	for i, err := range errs {
+		if err != nil {
+			first = cmp.Or(first, err)
 			continue
 		}
-		out = append(out, t[0])
+		out = append(out, tracks[i])
 	}
-	log.Warnf("player: %d of %d tracks couldn't be resolved: %v (first: %v)", len(refs)-len(out), len(refs), err, first)
+	if first != nil {
+		log.Warnf("player: %d of %d tracks couldn't be resolved, first: %v", len(refs)-len(out), len(refs), first)
+	}
 	return out, len(refs) - len(out)
 }
 

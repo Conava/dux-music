@@ -24,6 +24,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 	"github.com/Conava/dux-music/core/internal/transfer"
 )
 
@@ -279,7 +280,9 @@ func setup(t *testing.T) *env {
 	t.Cleanup(srv.Close)
 	cat.url = srv.URL
 
-	store, err := library.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	libraryDB := filepath.Join(t.TempDir(), "library.db")
+	testenv.Template(t, "library", libraryDB, func(path string) (*library.Store, error) { return library.Open(ctx, path) })
+	store, err := library.Open(ctx, libraryDB)
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	reg := source.Registry{
@@ -308,6 +311,9 @@ func setup(t *testing.T) *env {
 	require.NoError(t, err)
 
 	e := &env{cat: cat, lib: lib.ID, plain: other.ID, folder: t.TempDir(), cfgDir: t.TempDir(), dataDir: t.TempDir()}
+	testenv.Template(t, "saved", filepath.Join(e.dataDir, "saved.db"), func(path string) (*library.DB, error) {
+		return library.OpenDB(ctx, path, migrations)
+	})
 	e.r, err = Open(ctx, Config{DataDir: e.dataDir, ConfigDir: e.cfgDir, Libraries: m,
 		Publish: func(topic string, data any) {
 			e.mu.Lock()
@@ -332,7 +338,7 @@ func (e *env) idle(t *testing.T) {
 		e.r.mu.Lock()
 		defer e.r.mu.Unlock()
 		return !e.r.busy
-	}, 20*time.Second, 5*time.Millisecond)
+	}, 20*testenv.Wait, 5*time.Millisecond)
 }
 
 func (e *env) eventTypes() []string {
@@ -564,7 +570,7 @@ func (e *env) waitsFor(t *testing.T, code string) {
 	require.Eventually(t, func() bool {
 		st := e.r.Status()
 		return st.Running != nil && st.Running.Waiting == code
-	}, 10*time.Second, time.Millisecond)
+	}, testenv.Wait, time.Millisecond)
 }
 
 func (e *env) last() map[string]any {
@@ -596,7 +602,7 @@ func TestASaveWaitsOutARefusal(t *testing.T) {
 				assert.Equal(t, 1, e.asked())
 				assert.Equal(t, map[string]any{"type": "progress", "done": 0, "total": 4, "waiting": tt.code}, e.last())
 			} else {
-				require.Eventually(t, func() bool { return e.asked() > 0 }, 5*time.Second, time.Millisecond)
+				require.Eventually(t, func() bool { return e.asked() > 0 }, testenv.Wait, time.Millisecond)
 			}
 			e.refuse(nil, 0)
 			e.idle(t)
@@ -660,7 +666,7 @@ func TestRemovingTheRuleOrTheLibraryEndsWhatWaits(t *testing.T) {
 			}
 		}
 		return false
-	}, 5*time.Second, time.Millisecond)
+	}, testenv.Wait, time.Millisecond)
 	require.NoError(t, e.r.RemoveRule(rule.ID))
 	assert.Equal(t, 1, e.r.Status().Running.Total)
 
@@ -999,7 +1005,7 @@ func TestTracksThatWaitTheirTurnAreAskedForAtThePaceOfOthers(t *testing.T) {
 	start := time.Now()
 	_, err := e.r.SaveTracks(context.Background(), refs, e.folder)
 	require.NoError(t, err)
-	require.Eventually(t, func() bool { return e.asked() == 4 }, 10*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return e.asked() == 4 }, testenv.Wait, time.Millisecond)
 	// 1 + 2 + 4 pauses lie between four lookups
 	assert.GreaterOrEqual(t, time.Since(start), 7*e.r.pause)
 	e.cat.mu.Lock()
@@ -1018,7 +1024,7 @@ func TestAWaitingQueueAsksItsGateOnceALook(t *testing.T) {
 	e.refuse(heldError{source.ErrAgeRestricted}, time.Hour)
 	_, err := e.r.SaveTracks(context.Background(), e.more(9), e.folder)
 	require.NoError(t, err)
-	require.Eventually(t, func() bool { return e.asked() == 9 }, 10*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return e.asked() == 9 }, testenv.Wait, time.Millisecond)
 	time.Sleep(30 * time.Millisecond)
 	gates := func() int { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.gates }
 	before := gates()
@@ -1069,7 +1075,7 @@ func TestRulesWaitWhileTheConnectionIsMetered(t *testing.T) {
 	e.waitsFor(t, codeMetered)
 	_, err = e.r.SaveTracks(ctx, []source.Ref{{Library: e.lib, ID: "b"}}, e.folder)
 	require.NoError(t, err)
-	require.Eventually(t, func() bool { return len(e.files(t)) == 1 }, 5*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return len(e.files(t)) == 1 }, testenv.Wait, time.Millisecond)
 	e.waitsFor(t, codeMetered)
 	time.Sleep(30 * time.Millisecond)
 	assert.Equal(t, []string{"Band/Record/02 Two.opus"}, e.files(t), "only the one picked by hand")
@@ -1102,7 +1108,7 @@ func TestCancelingOneTimeSaves(t *testing.T) {
 			require.NoError(t, err)
 			_, err = e.r.SaveTracks(ctx, refs[:2], two)
 			require.NoError(t, err)
-			require.Eventually(t, func() bool { s := e.r.Status(); return s.Running != nil && s.Running.Total == 7 }, 5*time.Second, time.Millisecond)
+			require.Eventually(t, func() bool { s := e.r.Status(); return s.Running != nil && s.Running.Total == 7 }, testenv.Wait, time.Millisecond)
 
 			folder := one + "/"
 			if tt.all {
@@ -1133,7 +1139,7 @@ func TestAnAlbumThatCantBeReadIsAskedForAgain(t *testing.T) {
 			_, err := e.r.SaveTracks(context.Background(), []source.Ref{{Library: e.lib, ID: "z"}}, e.folder)
 			require.NoError(t, err)
 			asks := func() int { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.albumAsks }
-			require.Eventually(t, func() bool { return asks() == 1 }, 5*time.Second, time.Millisecond)
+			require.Eventually(t, func() bool { return asks() == 1 }, testenv.Wait, time.Millisecond)
 			time.Sleep(30 * time.Millisecond)
 			assert.Equal(t, 1, asks(), "not at once")
 			assert.Empty(t, e.files(t))
@@ -1168,12 +1174,12 @@ func TestTheLastTrySavesWithoutTheAlbum(t *testing.T) {
 			}
 			require.NoError(t, err)
 			for i := range maxAlbumTries + 1 {
-				require.Eventually(t, func() bool { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.albumAsks == i+1 }, 5*time.Second, time.Millisecond)
+				require.Eventually(t, func() bool { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.albumAsks == i+1 }, testenv.Wait, time.Millisecond)
 				require.Eventually(t, func() bool {
 					e.r.mu.Lock()
 					defer e.r.mu.Unlock()
 					return e.r.current == nil
-				}, 5*time.Second, time.Millisecond)
+				}, testenv.Wait, time.Millisecond)
 				if i < maxAlbumTries {
 					assert.Empty(t, e.files(t))
 				}
@@ -1200,7 +1206,7 @@ func TestCancelingKeepsWhatARuleWants(t *testing.T) {
 			var rule Rule
 			total := func(n int) {
 				t.Helper()
-				require.Eventually(t, func() bool { s := e.r.Status(); return s.Running != nil && s.Running.Total == n }, 5*time.Second, time.Millisecond)
+				require.Eventually(t, func() bool { s := e.r.Status(); return s.Running != nil && s.Running.Total == n }, testenv.Wait, time.Millisecond)
 			}
 			steps := []func(){func() {
 				var err error
@@ -1222,7 +1228,7 @@ func TestCancelingKeepsWhatARuleWants(t *testing.T) {
 				e.r.mu.Lock()
 				defer e.r.mu.Unlock()
 				return slices.ContainsFunc(e.r.jobs, func(j job) bool { return j.hand && len(j.rules) == 1 })
-			}, 5*time.Second, time.Millisecond)
+			}, testenv.Wait, time.Millisecond)
 
 			if ruleFirst {
 				n, err := e.r.CancelPending(ctx, "")
@@ -1251,7 +1257,7 @@ func TestLookingUpOneByOneIsPaced(t *testing.T) {
 	start := time.Now()
 	_, err := e.r.SaveTracks(context.Background(), refs, e.folder)
 	require.NoError(t, err)
-	require.Eventually(t, func() bool { return len(e.files(t)) == 1 }, 10*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return len(e.files(t)) == 1 }, testenv.Wait, time.Millisecond)
 	e.cat.mu.Lock()
 	assert.LessOrEqual(t, e.cat.looked, 5+3, "the five at once, the one that is gone and little more")
 	e.cat.mu.Unlock()
@@ -1284,7 +1290,7 @@ func TestATrackPickedAgainWhileItsCanceledSaveEnds(t *testing.T) {
 			refs := []source.Ref{{Library: e.lib, ID: "a"}}
 			_, err := e.r.SaveTracks(ctx, refs, e.folder)
 			require.NoError(t, err)
-			require.Eventually(t, func() bool { return e.asked() == 1 }, 5*time.Second, time.Millisecond)
+			require.Eventually(t, func() bool { return e.asked() == 1 }, testenv.Wait, time.Millisecond)
 			_, err = e.r.CancelPending(ctx, "")
 			require.NoError(t, err)
 			e.cat.mu.Lock()

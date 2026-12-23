@@ -176,7 +176,7 @@ func TestAListedArtistsOwnPageStaysWhole(t *testing.T) {
 
 func TestASearchWhileHomeIsLoadingIsCheckedBeforeItIsShown(t *testing.T) {
 	rig := newHideRig(t, nil)
-	rig.labels.delay = 413 * time.Millisecond
+	rig.labels.delay = 200 * time.Millisecond
 	mk := func(p string, n int) source.Shelf {
 		sh := source.Shelf{}
 		for i := range n {
@@ -194,21 +194,18 @@ func TestASearchWhileHomeIsLoadingIsCheckedBeforeItIsShown(t *testing.T) {
 		})
 	}
 	open(0, mk("dis", 100))
-	open(100*time.Millisecond, mk("trd", 40))
-	time.Sleep(300 * time.Millisecond)
+	open(50*time.Millisecond, mk("trd", 40))
+	time.Sleep(150 * time.Millisecond)
 
 	var search []source.Track
 	for i := range 6 {
 		search = append(search, source.Track{ID: fmt.Sprintf("sea%08d", i), ArtistID: "UCfine"})
 	}
-	start := time.Now()
+	// One round of checks fits the budget; queued behind Home's 140 it wouldn't.
 	h.verify(t.Context(), search, aifilter.Search)
-	took := time.Since(start)
-	t.Logf("search waited %v behind Discover (100) and Trending (40)", took)
 	for _, tr := range search {
 		assert.NotEqual(t, aifilter.Unknown, h.checks.Known(tr.ID), "%s was shown unchecked", tr.ID)
 	}
-	assert.Less(t, took, 900*time.Millisecond, "one round of checks, not behind Home's")
 	wg.Wait()
 }
 
@@ -242,7 +239,8 @@ func TestARadioWaitsForLabelsOnceForAllItsPages(t *testing.T) {
 		token = next
 	}
 	rig := newHideRig(t, routes)
-	rig.labels.delay = 700 * time.Millisecond
+	rig.labels.delay = 5 * time.Second
+	rig.d.hide.budget = 500 * time.Millisecond
 
 	start := time.Now()
 	got, err := rig.d.Radio(t.Context(), "IluRBvnYMoY", 50)

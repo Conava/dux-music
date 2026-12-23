@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 	"github.com/Conava/dux-music/core/internal/transfer"
 )
 
@@ -60,7 +61,7 @@ func TestRuleDownloadsWaitOnMetered(t *testing.T) {
 			} else {
 				e.c.Sync(ctx, e.lib, all)
 			}
-			require.Eventually(t, func() bool { return e.waits(t) == "metered" }, 5*time.Second, 5*time.Millisecond)
+			require.Eventually(t, func() bool { return e.waits(t) == "metered" }, testenv.Wait, 5*time.Millisecond)
 			time.Sleep(100 * time.Millisecond)
 			assert.Zero(t, e.hits("a"))
 			if !tt.rule.dynamic() {
@@ -69,7 +70,7 @@ func TestRuleDownloadsWaitOnMetered(t *testing.T) {
 				assert.Equal(t, transfer.Track{Ref: e.ref("a"), State: transfer.Pending, Code: "metered", By: []string{KindAlbum}}, st.Tracks[0])
 			}
 			tt.on(e, change)
-			assert.Eventually(t, e.has(t, "a"), 5*time.Second, 5*time.Millisecond)
+			assert.Eventually(t, e.has(t, "a"), testenv.Wait, 5*time.Millisecond)
 			assert.Empty(t, e.waits(t))
 		})
 	}
@@ -82,9 +83,9 @@ func TestKeptByHandDownloadsOnMetered(t *testing.T) {
 	e.cat.albums = map[string][]string{"al": {"a"}}
 	e.setRules(t, album("al"))
 	e.c.Sync(ctx, e.lib, all)
-	require.Eventually(t, func() bool { return e.waits(t) == "metered" }, 5*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return e.waits(t) == "metered" }, testenv.Wait, 5*time.Millisecond)
 	require.NoError(t, keep(e, true, "a"))
-	assert.Eventually(t, e.has(t, "a"), 5*time.Second, 5*time.Millisecond)
+	assert.Eventually(t, e.has(t, "a"), testenv.Wait, 5*time.Millisecond)
 }
 
 // A rule's download under way stops when the connection turns metered, and
@@ -95,14 +96,14 @@ func TestRuleDownloadStopsWhenTheConnectionTurnsMetered(t *testing.T) {
 	e.cat.hold = map[string]chan struct{}{"a": release}
 	e.setRules(t, played(Limit{Songs: 5}))
 	e.c.Played(context.Background(), source.Track{Library: e.lib, ID: "a"})
-	require.Eventually(t, func() bool { return e.waits(t) == "metered" }, 5*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return e.waits(t) == "metered" }, testenv.Wait, 5*time.Millisecond)
 	change(false)
-	require.Eventually(t, func() bool { return e.hits("a") == 1 }, 5*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return e.hits("a") == 1 }, testenv.Wait, 5*time.Millisecond)
 	change(true)
-	require.Eventually(t, func() bool { return e.waits(t) == "metered" }, 5*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return e.waits(t) == "metered" }, testenv.Wait, 5*time.Millisecond)
 	close(release)
 	time.Sleep(100 * time.Millisecond)
 	assert.Empty(t, cached(t, e.c))
 	change(false)
-	assert.Eventually(t, e.has(t, "a"), 5*time.Second, 5*time.Millisecond)
+	assert.Eventually(t, e.has(t, "a"), testenv.Wait, 5*time.Millisecond)
 }

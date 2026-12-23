@@ -13,6 +13,7 @@ import (
 	"time"
 
 	duxipc "github.com/duxlabs-dev/dux-go/ipc"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/library"
@@ -41,7 +42,7 @@ func TestUpdateRescansOnceAndReports(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, "top.wav"), wav, 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "Deep", "low.wav"), wav, 0o644))
 
-	store, err := library.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := library.Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	var scans atomic.Int32
@@ -58,7 +59,7 @@ func TestUpdateRescansOnceAndReports(t *testing.T) {
 	conn, peer := net.Pipe()
 	t.Cleanup(func() { conn.Close(); peer.Close() })
 	go func() { _, _ = io.Copy(io.Discard, peer) }()
-	deps := Deps{Bus: NewBus(), Libraries: m, Ctx: ctx}
+	deps := Deps{Bus: NewBus(), Libraries: m, Ctx: ctx, KindOptions: map[string][]string{local.Kind: {source.ConfigSubfolders}}}
 	m.SetRescan(func(id string) { Rescan(deps, id) })
 
 	lib, err := m.Add(ctx, local.Kind, "M", map[string]any{"folders": []any{root}}, nil)
@@ -115,4 +116,18 @@ func countOf(list []string, s string) int {
 		}
 	}
 	return n
+}
+
+// The window reloads a library after a scan only when something changed; a
+// scan that doesn't say counts as changed.
+func TestScanDoneSaysWhetherAnythingChanged(t *testing.T) {
+	yes, no := true, false
+	for _, tc := range []struct {
+		name    string
+		changed *bool
+		want    bool
+	}{{"unsaid", nil, true}, {"nothing new", &no, false}, {"something new", &yes, true}} {
+		stats := source.ScanStats{Seen: 1, Changed: tc.changed}
+		assert.Equal(t, map[string]any{"type": "scanDone", "library": "a", "stats": stats, "changed": tc.want}, scanDone("a", stats), tc.name)
+	}
 }

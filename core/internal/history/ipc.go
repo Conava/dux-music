@@ -34,9 +34,9 @@ func Register(r *ipc.Registry, store func() *Store, publish func(topic string, d
 			before, _ := ipc.Int(p, "before", 0)
 			v, err = s.List(ctx, limit, int64(before))
 		case "history.top":
-			v, err = s.Top(ctx, kind, limit, false)
+			v, err = s.shown(ctx, kind, limit, false)
 		case "history.recent":
-			v, err = s.Top(ctx, kind, limit, true)
+			v, err = s.shown(ctx, kind, limit, true)
 		case "history.albums":
 			v, err = s.PlayedAlbums(ctx)
 		case "history.stats":

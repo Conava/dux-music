@@ -566,6 +566,10 @@ func (s *Source) CreatePlaylist(ctx context.Context, name string, trackIDs []str
 	return source.Playlist{Library: s.lib.ID, ID: res.ID, Name: source.Clean(name), TrackCount: len(trackIDs)}, nil
 }
 
+// idsPerRequest keeps the request line under the 8 KB servers and proxies
+// accept: these edits take their ids in the address only.
+const idsPerRequest = 100
+
 // UpdatePlaylist removes by entry id (Jellyfin's playlist item id), so the
 // positions are looked up first, before anything is added.
 func (s *Source) UpdatePlaylist(ctx context.Context, id string, edit source.PlaylistEdit) error {
@@ -582,12 +586,14 @@ func (s *Source) UpdatePlaylist(ctx context.Context, id string, edit source.Play
 			}
 			entryIDs = append(entryIDs, entryID(list[i]))
 		}
-		if err := s.client.call(ctx, http.MethodDelete, path+"/Items", url.Values{"EntryIds": {strings.Join(entryIDs, ",")}}, nil, nil); err != nil {
-			return err
+		for ids := range slices.Chunk(entryIDs, idsPerRequest) {
+			if err := s.client.call(ctx, http.MethodDelete, path+"/Items", url.Values{"EntryIds": {strings.Join(ids, ",")}}, nil, nil); err != nil {
+				return err
+			}
 		}
 	}
-	if len(edit.Add) > 0 {
-		q := url.Values{"Ids": {strings.Join(edit.Add, ",")}, "UserId": {userParam}}
+	for ids := range slices.Chunk(edit.Add, idsPerRequest) {
+		q := url.Values{"Ids": {strings.Join(ids, ",")}, "UserId": {userParam}}
 		if err := s.client.call(ctx, http.MethodPost, path+"/Items", q, nil, nil); err != nil {
 			return err
 		}

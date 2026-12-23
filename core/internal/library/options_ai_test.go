@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // aiSource is a source with an AI filter and nothing else: no favorites.
@@ -184,7 +185,7 @@ func TestMeteredIsAskedOnlyOnceTheConnectionIsKnown(t *testing.T) {
 	select {
 	case metered := <-answer:
 		assert.True(t, metered)
-	case <-time.After(2 * time.Second):
+	case <-time.After(testenv.Wait):
 		t.Fatal("no answer once the state is known")
 	}
 }

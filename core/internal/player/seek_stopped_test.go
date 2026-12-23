@@ -4,12 +4,14 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // A stopped player that has a current track (a restored queue) takes a seek:
@@ -50,25 +52,27 @@ func TestSeekWhileStopped(t *testing.T) {
 }
 
 func TestPlayStartsWhereAStoppedSeekLanded(t *testing.T) {
-	useNull(t)
-	dir := t.TempDir()
-	wav := filepath.Join(dir, "a.wav")
-	writeWAV(t, wav, 30)
-	rec := &recorder{}
-	p := New(Config{Backend: BackendBuiltin, Socket: filepath.Join(dir, "mpv.sock"), Resolver: pathResolver{"a": wav}, Publish: rec.publish})
-	p.queue.Replace([]source.Track{{Library: "l", ID: "a", Title: "a", Duration: 30}}, 0, Origin{Kind: "adhoc"})
-	ctx := run(t, context.Background(), p)
+	synctest.Test(t, func(t *testing.T) {
+		useNull(t)
+		dir := t.TempDir()
+		wav := filepath.Join(dir, "a.wav")
+		writeWAV(t, wav, 30)
+		rec := &recorder{}
+		p := New(Config{Backend: BackendBuiltin, Socket: filepath.Join(dir, "mpv.sock"), Resolver: pathResolver{"a": wav}, Publish: rec.publish})
+		p.queue.Replace([]source.Track{{Library: "l", ID: "a", Title: "a", Duration: 30}}, 0, Origin{Kind: "adhoc"})
+		ctx := run(t, context.Background(), p)
 
-	require.NoError(t, p.Seek(ctx, 20, false))
-	st, err := p.Status(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, StateStopped, st.State)
-	assert.Equal(t, 20.0, st.Position)
-	assert.True(t, rec.saw(func(s Status) bool { return s.State == StateStopped && s.Position == 20 }), "the seek is published")
+		require.NoError(t, p.Seek(ctx, 20, false))
+		st, err := p.Status(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, StateStopped, st.State)
+		assert.Equal(t, 20.0, st.Position)
+		assert.True(t, rec.saw(func(s Status) bool { return s.State == StateStopped && s.Position == 20 }), "the seek is published")
 
-	require.NoError(t, p.Resume(ctx))
-	require.Eventually(t, func() bool {
-		return rec.saw(func(s Status) bool { return s.State == StatePlaying && !s.Loading && s.Position >= 20 })
-	}, 10*time.Second, 20*time.Millisecond, "play did not start at the seek")
-	assert.False(t, rec.saw(func(s Status) bool { return s.State == StatePlaying && s.Position < 19 }))
+		require.NoError(t, p.Resume(ctx))
+		require.Eventually(t, func() bool {
+			return rec.saw(func(s Status) bool { return s.State == StatePlaying && !s.Loading && s.Position >= 20 })
+		}, testenv.Wait, 20*time.Millisecond, "play did not start at the seek")
+		assert.False(t, rec.saw(func(s Status) bool { return s.State == StatePlaying && s.Position < 19 }))
+	})
 }

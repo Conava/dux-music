@@ -18,6 +18,10 @@ Item {
     // a button of the owner's in the first row's end corner: the width it takes and its middle from the top
     property real cornerWidth: 0
     property real cornerCentre: 0
+    // the options sheet is this list's own: Router.editing belongs to the page beside it
+    property bool editing: false
+    readonly property string route: Router.route
+    onRouteChanged: editing = false
     readonly property var items: PlayerService.queue
     readonly property int upNext: Math.max(0, items.length - 1 - PlayerService.queueIndex)
     readonly property bool headerShown: !selecting
@@ -33,18 +37,20 @@ Item {
     property real dragShift: 0
     // the marker is folded away during a drag: its extra height would make rows swap back and forth under the pointer
     readonly property real stopMarkerHeight: Theme.spacingXL + Theme.spacingS
-    // by qid, so the selection survives reorders
-    property var selectedQids: []
-    property var anchorQid: null
+    readonly property Selection selection: Selection {
+        items: root.items
+        keyOf: e => e.qid
+    }
+    // in queue order
+    readonly property var selectedIndexes: selection.indexes
+    // by qid: during a drag a row's place differs from the queue's
     readonly property var selectedSet: {
         const set = {};
-        for (const q of selectedQids)
-            set[q] = true;
+        for (const i of selectedIndexes)
+            set[items[i]?.qid] = true;
         return set;
     }
-    // in queue order; entries that left the queue drop out
-    readonly property var selectedIndexes: items.map((e, i) => selectedSet[e.qid] ? i : -1).filter(i => i >= 0)
-    readonly property bool selecting: selectedIndexes.length > 0
+    readonly property bool selecting: selection.active
     // the entry playback stops after, 0 for none
     readonly property var stopQid: PlayerService.sleepMode === "afterEntry" ? PlayerService.sleepEntry : PlayerService.sleepMode === "endOfTrack" ? PlayerService.queue[PlayerService.queueIndex]?.qid ?? 0 : 0
     readonly property var lines: UiConfig.pageOptions("queue", "").lines.filter(l => l !== "duration" && l !== "library")
@@ -91,13 +97,12 @@ Item {
     }
 
     function clearSelection() {
-        selectedQids = [];
-        anchorQid = null;
+        selection.clear();
     }
 
     function selectAll() {
         Router.selectionOwner = root;
-        selectedQids = items.map(e => e.qid);
+        selection.selectAll();
         selectionLayer.raise();
     }
 
@@ -109,17 +114,7 @@ Item {
     function select(index, modifiers) {
         Router.selectionOwner = root;
         selectionLayer.raise();
-        const qid = items[index]?.qid;
-        if (qid === undefined)
-            return;
-        const anchor = items.findIndex(e => e.qid === anchorQid);
-        if (modifiers & Qt.ShiftModifier && anchor >= 0) {
-            const range = items.slice(Math.min(anchor, index), Math.max(anchor, index) + 1).map(e => e.qid);
-            selectedQids = selectedQids.filter(q => range.indexOf(q) < 0).concat(range);
-            return;
-        }
-        anchorQid = qid;
-        selectedQids = selectedSet[qid] ? selectedQids.filter(q => q !== qid) : selectedQids.concat([qid]);
+        selection.select(index, modifiers & Qt.ShiftModifier);
     }
 
     // Clear keeps the playing entry; Undo puts the rest back around it.
@@ -134,7 +129,7 @@ Item {
     // Several entries go as one removal with one Undo, which puts each back at its place.
     function removeEntries(indexes) {
         const gone = indexes.map(i => items[i]?.qid);
-        Router.removeFromQueue(indexes, () => root.selectedQids = root.selectedQids.filter(q => gone.indexOf(q) < 0));
+        Router.removeFromQueue(indexes, () => root.selection?.drop(gone));
     }
 
     function edgeDirection() {
@@ -230,7 +225,7 @@ Item {
         }
         onTriggered: id => {
             if (id === "edit")
-                Router.editing = true;
+                root.editing = true;
             else if (id === "add")
                 Router.pickPlaylist(root.items.map(i => PlayerService.track(i)).filter(t => t));
             else if (id === "clear")
@@ -259,9 +254,20 @@ Item {
                 visible: !root.headerShown
                 height: Math.max(titleColumn.implicitHeight, actionsInTitleRow ? actions.implicitHeight : 0)
 
+                DActionButton {
+                    id: clearButton
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "close"
+                    tooltipText: I18n.tr("Clear selection", "selection bar action")
+                    Accessible.name: tooltipText
+                    onClicked: root.clearSelection()
+                }
+
                 Column {
                     id: titleColumn
-                    anchors.left: parent.left
+                    anchors.left: clearButton.right
+                    anchors.leftMargin: Theme.spacingXS
                     anchors.right: parent.right
                     anchors.rightMargin: titleRow.actionsInTitleRow ? actions.width + Theme.spacingXS : 0
                     anchors.verticalCenter: parent.verticalCenter
@@ -348,20 +354,13 @@ Item {
                 textColor: Theme.onSecondaryContainer
                 onClicked: root.removeEntries(root.selectedIndexes)
             }
-
-            DActionButton {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: root.selecting
-                iconName: "close"
-                tooltipText: I18n.tr("Clear selection", "selection bar action")
-                Accessible.name: tooltipText
-                onClicked: root.clearSelection()
-            }
         }
     }
 
     PageEditor {
-        shown: Router.editing
+        shown: root.editing
+        standalone: true
+        onDismissed: root.editing = false
         kind: "queue"
         type: "tracks"
     }

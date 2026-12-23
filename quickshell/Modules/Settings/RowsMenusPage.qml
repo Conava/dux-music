@@ -122,7 +122,7 @@ Item {
                     width: menus.menuWidth
                     title: UiConfig.zoneText("menu")
                     entries: root.menuEntries("menu")
-                    note: entries.length === 0 ? I18n.tr("No actions. Use Edit page to add some.", "an item menu with every action removed") : ""
+                    note: entries.length === 0 ? I18n.tr("No actions", "buttons and menus settings: a menu picture with no entries") : ""
                 }
 
                 MenuPicture {
@@ -132,7 +132,7 @@ Item {
                     note: {
                         if (root.item?.contextSameAsMenu)
                             return I18n.tr("Same as the ⋮ menu", "page edit mode: the right-click menu zone while it follows");
-                        return entries.length === 0 ? I18n.tr("No actions. Use Edit page to add some.", "an item menu with every action removed") : "";
+                        return entries.length === 0 ? I18n.tr("No actions", "buttons and menus settings: a menu picture with no entries") : "";
                     }
                 }
             }

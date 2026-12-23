@@ -2,6 +2,7 @@ package player
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // castPlayer runs a player without mpv, playing on a fake remote.
@@ -151,13 +153,14 @@ func TestSlowResolveDoesNotBlockTheLoop(t *testing.T) {
 	select {
 	case st := <-answered:
 		assert.Equal(t, StatePlaying, st.State, "a loading track shows as playing")
-	case <-time.After(2 * time.Second):
+	case <-time.After(testenv.Wait):
 		t.Fatal("status waited for the stream lookup")
 	}
 }
 
 // Real mpv: mute set during a cast holds once playback is local again.
 func TestMuteDuringACastHoldsAfterIt(t *testing.T) {
+	t.Parallel()
 	bin, err := exec.LookPath("mpv")
 	if err != nil {
 		t.Skip("mpv not installed")
@@ -165,7 +168,7 @@ func TestMuteDuringACastHoldsAfterIt(t *testing.T) {
 	dir := t.TempDir()
 	res := pathResolver{"long": filepath.Join(dir, "long.wav")}
 	writeWAV(t, res["long"], 30)
-	p := New(Config{Binary: bin, Socket: filepath.Join(dir, "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res})
+	p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res})
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	run(t, ctx, p)
@@ -186,6 +189,7 @@ func TestMuteDuringACastHoldsAfterIt(t *testing.T) {
 // Real mpv: with nothing playing, mpv goes after IdleExit; the next play
 // brings it back.
 func TestIdleMPVStopsAndComesBack(t *testing.T) {
+	t.Parallel()
 	bin, err := exec.LookPath("mpv")
 	if err != nil {
 		t.Skip("mpv not installed")
@@ -195,7 +199,7 @@ func TestIdleMPVStopsAndComesBack(t *testing.T) {
 	writeWAV(t, res["a"], 0.3)
 	opts := DefaultOptions()
 	opts.IdleExit = 300 * time.Millisecond
-	p := New(Config{Binary: bin, Socket: filepath.Join(dir, "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res, Options: opts})
+	p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res, Options: opts})
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	run(t, ctx, p)
@@ -207,7 +211,7 @@ func TestIdleMPVStopsAndComesBack(t *testing.T) {
 	}
 	assert.False(t, running(), "mpv starts with the first play")
 	require.NoError(t, p.Play(ctx, tracks("a"), 0, Origin{}))
-	require.Eventually(t, func() bool { return !running() }, 5*time.Second, 20*time.Millisecond, "idle mpv was kept")
+	require.Eventually(t, func() bool { return !running() }, testenv.Wait, 20*time.Millisecond, "idle mpv was kept")
 	require.NoError(t, p.Play(ctx, tracks("a"), 0, Origin{}))
 	st, err := p.Status(ctx)
 	require.NoError(t, err)
@@ -234,7 +238,7 @@ func TestRestoredFeedQueueKeepsGrowing(t *testing.T) {
 	require.Eventually(t, func() bool {
 		q, _ := p.Queue(ctx)
 		return len(q.Items) == 3
-	}, 2*time.Second, 10*time.Millisecond)
+	}, testenv.Wait, 10*time.Millisecond)
 }
 
 func TestMarksReachThePlayingTrackAndTheSavedQueue(t *testing.T) {
@@ -254,6 +258,7 @@ func TestMarksReachThePlayingTrackAndTheSavedQueue(t *testing.T) {
 	assert.False(t, q.Items[1].Track.Favorite)
 
 	require.NoError(t, p.do(ctx, func(context.Context) error { p.dirty = true; p.save(); return nil }))
+	require.Eventually(t, func() bool { _, err := os.Stat(statePath); return err == nil }, testenv.Wait, 5*time.Millisecond)
 	saved, err := loadState(statePath)
 	require.NoError(t, err)
 	assert.True(t, saved.Queue.Items[0].Track.Favorite, "a restart keeps the heart")
@@ -284,6 +289,7 @@ func TestPositionAtTrackStart(t *testing.T) {
 // Real mpv: repeat one goes back to looping the file once a stop rule has
 // ended its track.
 func TestRepeatOneLoopsAgainAfterAStopRule(t *testing.T) {
+	t.Parallel()
 	bin, err := exec.LookPath("mpv")
 	if err != nil {
 		t.Skip("mpv not installed")
@@ -294,7 +300,7 @@ func TestRepeatOneLoopsAgainAfterAStopRule(t *testing.T) {
 		res[id] = filepath.Join(dir, id+".wav")
 		writeWAV(t, res[id], 0.6)
 	}
-	p := New(Config{Binary: bin, Socket: filepath.Join(dir, "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res})
+	p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res})
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	run(t, ctx, p)
@@ -305,7 +311,7 @@ func TestRepeatOneLoopsAgainAfterAStopRule(t *testing.T) {
 	require.Eventually(t, func() bool {
 		st, _ := p.Status(ctx)
 		return st.State == StateStopped
-	}, 5*time.Second, 20*time.Millisecond, "playback did not stop at the end of the track")
+	}, testenv.Wait, 20*time.Millisecond, "playback did not stop at the end of the track")
 
 	var loop string
 	require.NoError(t, p.do(ctx, func(ctx context.Context) error {
@@ -319,6 +325,7 @@ func TestRepeatOneLoopsAgainAfterAStopRule(t *testing.T) {
 // Real mpv: repeat one keeps looping after the queue drops the stop rule of
 // the current track.
 func TestRepeatOneLoopsAfterTheStopRuleLeavesWithTheQueue(t *testing.T) {
+	t.Parallel()
 	bin, err := exec.LookPath("mpv")
 	if err != nil {
 		t.Skip("mpv not installed")
@@ -329,7 +336,7 @@ func TestRepeatOneLoopsAfterTheStopRuleLeavesWithTheQueue(t *testing.T) {
 		res[id] = filepath.Join(dir, id+".wav")
 		writeWAV(t, res[id], 5)
 	}
-	p := New(Config{Binary: bin, Socket: filepath.Join(dir, "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res})
+	p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res})
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	run(t, ctx, p)

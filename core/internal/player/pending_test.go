@@ -6,12 +6,14 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // waitingResolver answers once its track is released or its caller has left.
@@ -45,74 +47,80 @@ func startBuiltinPlayer(t *testing.T, res Resolver, change ...func(*Player)) (*P
 }
 
 func TestPauseAndToggleWorkWhileATrackResolves(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "a.wav")
-	writeWAV(t, file, 5)
-	res := waitingResolver{pathResolver{"a": file}, make(chan struct{}), make(chan string, 4)}
-	p, ctx := startBuiltinPlayer(t, res)
-	taken, played := make(chan struct{}), make(chan error, 1)
-	go func() {
-		played <- p.Play(WithApplied(ctx, func() { close(taken) }), tracks("a"), 0, Origin{})
-	}()
-	select {
-	case <-taken:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the play never took effect")
-	}
-	state := func() State {
-		st, err := p.Status(ctx)
-		require.NoError(t, err)
-		return st.State
-	}
-	assert.Equal(t, StatePlaying, state())
-	require.NoError(t, p.Pause(ctx))
-	assert.Equal(t, StatePaused, state())
-	require.NoError(t, p.Toggle(ctx))
-	assert.Equal(t, StatePlaying, state())
-	require.NoError(t, p.Toggle(ctx))
-	assert.Equal(t, StatePaused, state())
-	close(res.release)
-	require.NoError(t, <-played)
-	assert.Equal(t, StatePaused, state())
+	synctest.Test(t, func(t *testing.T) {
+		file := filepath.Join(t.TempDir(), "a.wav")
+		writeWAV(t, file, 5)
+		res := waitingResolver{pathResolver{"a": file}, make(chan struct{}), make(chan string, 4)}
+		p, ctx := startBuiltinPlayer(t, res)
+		taken, played := make(chan struct{}), make(chan error, 1)
+		go func() {
+			played <- p.Play(WithApplied(ctx, func() { close(taken) }), tracks("a"), 0, Origin{})
+		}()
+		select {
+		case <-taken:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the play never took effect")
+		}
+		state := func() State {
+			st, err := p.Status(ctx)
+			require.NoError(t, err)
+			return st.State
+		}
+		assert.Equal(t, StatePlaying, state())
+		require.NoError(t, p.Pause(ctx))
+		assert.Equal(t, StatePaused, state())
+		require.NoError(t, p.Toggle(ctx))
+		assert.Equal(t, StatePlaying, state())
+		require.NoError(t, p.Toggle(ctx))
+		assert.Equal(t, StatePaused, state())
+		close(res.release)
+		require.NoError(t, <-played)
+		assert.Equal(t, StatePaused, state())
+	})
 }
 
 func TestSkippingOnEndsTheLookup(t *testing.T) {
-	res := waitingResolver{pathResolver{}, make(chan struct{}), make(chan string, 4)}
-	p, ctx := startBuiltinPlayer(t, res)
-	go func() { _ = p.Play(ctx, tracks("a", "b", "c"), 0, Origin{}) }()
-	require.Eventually(t, func() bool { st, _ := p.Status(ctx); return st.Loading }, 5*time.Second, time.Millisecond)
-	go func() { _ = p.Next(ctx) }()
-	select {
-	case id := <-res.left:
-		assert.Equal(t, "a", id)
-	case <-time.After(5 * time.Second):
-		t.Fatal("the lookup of a track nobody waits for went on")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		res := waitingResolver{pathResolver{}, make(chan struct{}), make(chan string, 4)}
+		p, ctx := startBuiltinPlayer(t, res)
+		go func() { _ = p.Play(ctx, tracks("a", "b", "c"), 0, Origin{}) }()
+		require.Eventually(t, func() bool { st, _ := p.Status(ctx); return st.Loading }, testenv.Wait, time.Millisecond)
+		go func() { _ = p.Next(ctx) }()
+		select {
+		case id := <-res.left:
+			assert.Equal(t, "a", id)
+		case <-time.After(5 * time.Second):
+			t.Fatal("the lookup of a track nobody waits for went on")
+		}
+	})
 }
 
 // A play whose stream takes long is answered before its client gives up, and
 // the failure that follows still reaches the user.
 func TestASlowPlayIsAnsweredAndItsFailurePublished(t *testing.T) {
-	res := failingResolver{release: make(chan struct{})}
-	codes := make(chan string, 4)
-	p, ctx := startBuiltinPlayer(t, res, func(p *Player) {
-		p.replyAfter = 50 * time.Millisecond
-		p.cfg.Publish = func(topic string, data any) {
-			if m, ok := data.(map[string]string); ok && topic == TopicError {
-				codes <- m["code"]
+	synctest.Test(t, func(t *testing.T) {
+		res := failingResolver{release: make(chan struct{})}
+		codes := make(chan string, 4)
+		p, ctx := startBuiltinPlayer(t, res, func(p *Player) {
+			p.replyAfter = 50 * time.Millisecond
+			p.cfg.Publish = func(topic string, data any) {
+				if m, ok := data.(map[string]string); ok && topic == TopicError {
+					codes <- m["code"]
+				}
 			}
+		})
+		require.NoError(t, p.Play(ctx, tracks("a"), 0, Origin{}))
+		st, err := p.Status(ctx)
+		require.NoError(t, err)
+		assert.True(t, st.Loading)
+		close(res.release)
+		select {
+		case code := <-codes:
+			assert.Equal(t, source.ErrBotCheck.Code, code)
+		case <-time.After(5 * time.Second):
+			t.Fatal("the failure was never published")
 		}
 	})
-	require.NoError(t, p.Play(ctx, tracks("a"), 0, Origin{}))
-	st, err := p.Status(ctx)
-	require.NoError(t, err)
-	assert.True(t, st.Loading)
-	close(res.release)
-	select {
-	case code := <-codes:
-		assert.Equal(t, source.ErrBotCheck.Code, code)
-	case <-time.After(5 * time.Second):
-		t.Fatal("the failure was never published")
-	}
 }
 
 type failingResolver struct{ release chan struct{} }
@@ -145,20 +153,22 @@ func TestTheNextTrackIsDueInTheLastMinuteOnly(t *testing.T) {
 		want    [][]string
 	}{"long track": {70, [][]string{{"a"}}}, "last minute": {30, [][]string{{"a"}, {"a", "b"}}}} {
 		t.Run(name, func(t *testing.T) {
-			dir := t.TempDir()
-			files := pathResolver{"a": filepath.Join(dir, "a.wav"), "b": filepath.Join(dir, "b.wav")}
-			writeWAV(t, files["a"], tt.seconds)
-			writeWAV(t, files["b"], 5)
-			var mu sync.Mutex
-			var due [][]string
-			p, ctx := startBuiltinPlayer(t, dueResolver{files, &mu, &due})
-			list := tracks("a", "b")
-			list[0].Duration = tt.seconds
-			require.NoError(t, p.Play(ctx, list, 0, Origin{}))
-			require.Eventually(t, func() bool { st, _ := p.Status(ctx); return st.Position > 0.3 }, 5*time.Second, 10*time.Millisecond)
-			mu.Lock()
-			defer mu.Unlock()
-			assert.Equal(t, tt.want, due)
+			synctest.Test(t, func(t *testing.T) {
+				dir := t.TempDir()
+				files := pathResolver{"a": filepath.Join(dir, "a.wav"), "b": filepath.Join(dir, "b.wav")}
+				writeWAV(t, files["a"], tt.seconds)
+				writeWAV(t, files["b"], 5)
+				var mu sync.Mutex
+				var due [][]string
+				p, ctx := startBuiltinPlayer(t, dueResolver{files, &mu, &due})
+				list := tracks("a", "b")
+				list[0].Duration = tt.seconds
+				require.NoError(t, p.Play(ctx, list, 0, Origin{}))
+				require.Eventually(t, func() bool { st, _ := p.Status(ctx); return st.Position > 0.3 }, testenv.Wait, 10*time.Millisecond)
+				mu.Lock()
+				defer mu.Unlock()
+				assert.Equal(t, tt.want, due)
+			})
 		})
 	}
 }
@@ -184,22 +194,24 @@ func (r pickyResolver) Stream(ctx context.Context, ref source.Ref) (Stream, erro
 }
 
 func TestTheNextTrackIsAskedForAgainBeforeItIsDue(t *testing.T) {
-	dir := t.TempDir()
-	files := pathResolver{"a": filepath.Join(dir, "a.wav"), "b": filepath.Join(dir, "b.wav")}
-	writeWAV(t, files["a"], 5)
-	writeWAV(t, files["b"], 5)
-	var mu sync.Mutex
-	var asked []source.Urgency
-	p, ctx := startBuiltinPlayer(t, pickyResolver{files, &mu, &asked})
-	require.NoError(t, p.Play(ctx, tracks("a", "b"), 0, Origin{}))
-	var lined bool
-	require.Eventually(t, func() bool {
-		_ = p.do(ctx, func(context.Context) error { lined = p.nextEntry != 0; return nil })
-		return lined
-	}, 4*time.Second, 10*time.Millisecond, "b must line up while a plays")
-	mu.Lock()
-	defer mu.Unlock()
-	assert.Equal(t, []source.Urgency{source.Queued, source.Due}, asked)
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		files := pathResolver{"a": filepath.Join(dir, "a.wav"), "b": filepath.Join(dir, "b.wav")}
+		writeWAV(t, files["a"], 5)
+		writeWAV(t, files["b"], 5)
+		var mu sync.Mutex
+		var asked []source.Urgency
+		p, ctx := startBuiltinPlayer(t, pickyResolver{files, &mu, &asked})
+		require.NoError(t, p.Play(ctx, tracks("a", "b"), 0, Origin{}))
+		var lined bool
+		require.Eventually(t, func() bool {
+			_ = p.do(ctx, func(context.Context) error { lined = p.nextEntry != 0; return nil })
+			return lined
+		}, testenv.Wait, 10*time.Millisecond, "b must line up while a plays")
+		mu.Lock()
+		defer mu.Unlock()
+		assert.Equal(t, []source.Urgency{source.Queued, source.Due}, asked)
+	})
 }
 
 type refusingResolver struct {
@@ -215,16 +227,18 @@ func (r *refusingResolver) Stream(_ context.Context, ref source.Ref) (Stream, er
 }
 
 func TestARefusedTrackStopsInsteadOfSkippingOn(t *testing.T) {
-	r := &refusingResolver{}
-	p, ctx := startBuiltinPlayer(t, r)
-	require.ErrorIs(t, p.Play(ctx, tracks("a", "b", "c", "d"), 0, Origin{}), source.ErrBotCheck)
-	st, err := p.Status(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, StateStopped, st.State)
-	assert.Equal(t, 0, st.Index)
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	assert.Equal(t, []string{"a"}, r.asked)
+	synctest.Test(t, func(t *testing.T) {
+		r := &refusingResolver{}
+		p, ctx := startBuiltinPlayer(t, r)
+		require.ErrorIs(t, p.Play(ctx, tracks("a", "b", "c", "d"), 0, Origin{}), source.ErrBotCheck)
+		st, err := p.Status(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, StateStopped, st.State)
+		assert.Equal(t, 0, st.Index)
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		assert.Equal(t, []string{"a"}, r.asked)
+	})
 }
 
 // aheadResolver has every track but b, whose due lookup waits until it is ended.
@@ -260,23 +274,25 @@ func TestTheLookupAheadEndsWhenItsTrackIsNotNextAnyMore(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			dir := t.TempDir()
-			res := aheadResolver{pathResolver{"a": filepath.Join(dir, "a.wav"), "c": filepath.Join(dir, "c.wav")}, make(chan string, 4), make(chan string, 4)}
-			writeWAV(t, res.pathResolver["a"], 30)
-			writeWAV(t, res.pathResolver["c"], 30)
-			p, ctx := startBuiltinPlayer(t, res)
-			require.NoError(t, p.Play(ctx, tracks("a", "b", "c"), 0, Origin{}))
-			select {
-			case <-res.began:
-			case <-time.After(5 * time.Second):
-				t.Fatal("b was never looked up")
-			}
-			require.NoError(t, leave(ctx, p))
-			select {
-			case <-res.ended:
-			case <-time.After(5 * time.Second):
-				t.Fatal("the lookup went on")
-			}
+			synctest.Test(t, func(t *testing.T) {
+				dir := t.TempDir()
+				res := aheadResolver{pathResolver{"a": filepath.Join(dir, "a.wav"), "c": filepath.Join(dir, "c.wav")}, make(chan string, 4), make(chan string, 4)}
+				writeWAV(t, res.pathResolver["a"], 30)
+				writeWAV(t, res.pathResolver["c"], 30)
+				p, ctx := startBuiltinPlayer(t, res)
+				require.NoError(t, p.Play(ctx, tracks("a", "b", "c"), 0, Origin{}))
+				select {
+				case <-res.began:
+				case <-time.After(5 * time.Second):
+					t.Fatal("b was never looked up")
+				}
+				require.NoError(t, leave(ctx, p))
+				select {
+				case <-res.ended:
+				case <-time.After(5 * time.Second):
+					t.Fatal("the lookup went on")
+				}
+			})
 		})
 	}
 }

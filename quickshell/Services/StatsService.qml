@@ -34,6 +34,7 @@ Singleton {
         if (_historyBusy || (more && historyEnd))
             return;
         _historyBusy = true;
+        const clears = _historyClears;
         const params = {
             "limit": PlayerMetrics.historyPage
         };
@@ -43,6 +44,9 @@ Singleton {
         if (last > 0)
             params.before = last + 1;
         DaemonBridge.call("history.list", params, result => {
+            // asked before the history was cleared
+            if (clears !== root._historyClears)
+                return;
             root._historyBusy = false;
             if (result.error) {
                 root.log.warn("history.list", result.error);
@@ -80,6 +84,7 @@ Singleton {
     }
 
     property bool _historyBusy: false
+    property int _historyClears: 0
     property int _statsToken: 0
     property var _ranges: Ranges.create()
     property bool _historyLoaded: false
@@ -90,6 +95,10 @@ Singleton {
     // the shelves refetch, the catalog shows new counts on its next load
     function _onHistoryEvent(e) {
         if (e.type === "cleared") {
+            // a load on its way is dropped, so the empty list counts as loaded if one was asked for
+            _historyClears++;
+            _historyLoaded = _historyLoaded || _historyBusy;
+            _historyBusy = false;
             history = [];
             historyEnd = true;
             // local play counts are this device's history

@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const read = file => fs.readFileSync(path.join(__dirname, "../Services", file), "utf8").replace(".pragma library", "");
-const T = new Function(read("Transfer.js") + "; return { signature, hasId, alreadyKind, anyMark, emptyModel, wanted, reply, applyEvent, pruneModel, settleModel, limited, isSkipCode, baseName, itemRef, itemKey, trackKey, asks, merge, prune, phase, skipped, fraction, skipCode, trackMark, heldBy, keepCounts, saveRows };")();
+const T = new Function(read("Transfer.js") + "; return { signature, hasId, alreadyKind, anyMark, emptyModel, wanted, reply, applyEvent, pruneModel, settleModel, limited, isSkipCode, baseName, itemRef, itemKey, trackKey, asks, merge, prune, phase, skipped, fraction, trackMark, heldBy, keepCounts, saveRows };")();
 
 let ran = 0;
 const test = (name, fn) => {
@@ -85,12 +85,10 @@ test("an item the service lists in part says so", () => {
     assert.strictEqual(T.limited(undefined), false);
 });
 
-test("skipped tracks are counted and the main reason is the commonest", () => {
+test("skipped tracks are counted", () => {
     const item = {skipped: [{code: "ageRestricted", count: 1}, {code: "trackUnavailable", count: 3}]};
     assert.strictEqual(T.skipped(item), 4);
-    assert.strictEqual(T.skipCode(item), "trackUnavailable");
     assert.strictEqual(T.skipped({}), 0);
-    assert.strictEqual(T.skipCode({}), "");
 });
 
 test("a failure with a code of a skipped track is not told twice", () => {

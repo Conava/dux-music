@@ -210,7 +210,7 @@ func TestCatalogSearchPageSendsNoCookiesAndTheCursor(t *testing.T) {
 		_, _ = w.Write([]byte(discFixture(t, "search-songs-cont.json")))
 	}))
 	t.Cleanup(srv.Close)
-	c, err := innertube.New(innertube.Options{Base: srv.URL, Cookies: "SAPISID=x; __Secure-3PAPISID=x"})
+	c, err := innertube.New(innertube.Options{Base: srv.URL, Cookies: "SAPISID=x; __Secure-3PAPISID=x", Rate: testRate})
 	require.NoError(t, err)
 	require.True(t, c.SignedIn())
 	d := newDiscovery(c, func([]source.Track) {})

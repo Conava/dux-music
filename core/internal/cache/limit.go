@@ -66,19 +66,29 @@ func (c *Cache) SetLimit(ctx context.Context, bytes int64) error {
 	if bytes < minLimit {
 		return fmt.Errorf("the limit must be at least %d MB", int64(minLimit/1e6))
 	}
-	if err := c.writeKey("limitBytes", bytes); err != nil {
+	err := c.editFile(func(m map[string]any) {
+		m["limitBytes"] = bytes
+		delete(m, limitUnknownKey)
+	})
+	if err != nil {
 		return err
 	}
 	c.mu.Lock()
 	raised := bytes > c.limit
-	c.limit, c.full = bytes, false
+	c.limit, c.full, c.limitUnread = bytes, false, false
 	c.mu.Unlock()
 	if raised {
 		c.Spawn(func() { c.syncAll(c.ctx, all) })
 	}
-	err := c.evict(ctx, source.Ref{}, false)
+	err = c.evict(ctx, source.Ref{}, false)
 	c.changed()
 	return err
+}
+
+// Resync syncs every library again, for lists that weren't there before.
+func (c *Cache) Resync(ctx context.Context) {
+	c.syncAll(ctx, all)
+	c.changed()
 }
 
 // syncAll syncs every library.
@@ -96,6 +106,10 @@ func (c *Cache) writeKey(key string, v any) error {
 	return c.editFile(func(m map[string]any) { m[key] = v })
 }
 
+// limitUnknownKey marks a cache.json written after one that couldn't be read:
+// its limit is lost, not the default, until one is set.
+const limitUnknownKey = "limitUnknown"
+
 // editFile changes cache.json in one read-modify-write. A file that doesn't
 // parse is moved aside to cache.json.bad rather than overwritten.
 func (c *Cache) editFile(edit func(m map[string]any)) error {
@@ -109,6 +123,13 @@ func (c *Cache) editFile(edit func(m map[string]any)) error {
 			return err
 		}
 		m = map[string]any{}
+		c.mu.Lock()
+		if c.limitUnread {
+			m[limitUnknownKey] = true
+		} else {
+			m["limitBytes"] = c.limit
+		}
+		c.mu.Unlock()
 	}
 	edit(m)
 	data, err := json.MarshalIndent(m, "", "  ")
@@ -130,7 +151,19 @@ func (c *Cache) readPlaylists() ([]string, error) {
 	c.fileMu.Lock()
 	defer c.fileMu.Unlock()
 	m, err := readFile(c.cfg.ConfigDir)
+	if err == nil {
+		err = wantList(m, "localPlaylists")
+	}
 	return playlistIDs(m), err
+}
+
+// wantList refuses a value of key that is no list: what it names is unknown
+// then, not nothing.
+func wantList(m map[string]any, key string) error {
+	if _, ok := m[key].([]any); !ok && m[key] != nil {
+		return fmt.Errorf("%s in cache.json is not a list", key)
+	}
+	return nil
 }
 
 func playlistIDs(m map[string]any) []string {
@@ -166,6 +199,9 @@ func (c *Cache) keepLocal(ctx context.Context, r Rule, keep bool) error {
 	if keep {
 		c.Spawn(func() { c.syncAll(c.ctx, func(k string) bool { return k == key }) })
 	} else {
+		if err := c.removeCover(ctx, "", key); err != nil {
+			return err
+		}
 		c.syncAll(ctx, none)
 	}
 	c.changed()

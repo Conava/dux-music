@@ -11,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // slowSeek is a decoder whose seek waits for release, like a range request
@@ -56,7 +58,7 @@ func TestSeekEventComesBeforeASlowSeek(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		return len(events) == 1
-	}, 2*time.Second, 5*time.Millisecond, "no seek event while the seek runs")
+	}, testenv.Wait, 5*time.Millisecond, "no seek event while the seek runs")
 	select {
 	case <-done:
 		t.Fatal("the seek returned before it was released")

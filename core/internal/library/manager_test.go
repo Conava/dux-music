@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -18,6 +17,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/keyring"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 type fakeServer struct {
@@ -46,7 +46,7 @@ func (s fakeServer) Ping(context.Context) (source.ServerInfo, error) {
 func TestFailedTrackChecksItsServer(t *testing.T) {
 	for _, down := range []bool{true, false} {
 		ctx := context.Background()
-		store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+		store, err := Open(ctx, dbPath(t))
 		require.NoError(t, err)
 		t.Cleanup(func() { store.Close() })
 		lib := source.Library{ID: "srv", Kind: "fake", Name: "Server", Enabled: true}
@@ -96,7 +96,7 @@ func TestFailedTrackChecksItsServer(t *testing.T) {
 // until the player drops them, without a notice.
 func TestRemovedLibrarySkipsQuietly(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	ping := make(chan struct{})
@@ -160,7 +160,7 @@ func (m *memSecrets) has(lib string) bool {
 // The stored password must not be sent to a server the user just typed in.
 func TestMovingAServerNeedsThePassword(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	ping := make(chan struct{})
@@ -191,7 +191,7 @@ func TestMovingAServerNeedsThePassword(t *testing.T) {
 // secrets); a bad edit changes nothing; removing takes its secrets along.
 func TestManagerEditsAndSecrets(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	ping := make(chan struct{})
@@ -237,7 +237,7 @@ func TestManagerEditsAndSecrets(t *testing.T) {
 // prompt); using that library waits for it.
 func TestLoadBuildsInTheBackground(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	require.NoError(t, store.AddLibrary(ctx, source.Library{ID: "srv", Kind: "fake", Name: "S", Enabled: true}))
@@ -293,7 +293,7 @@ func TestBuildReason(t *testing.T) {
 
 func TestHasCopyIsUnknownWithoutACache(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	m := NewManager(store, source.Registry{}, source.Env{})
@@ -331,7 +331,7 @@ func (sessionKindSource) Session() source.SessionSpec {
 // Only kinds whose source asks for a browser session are listed, in kind order.
 func TestSessionKindsListOnlySessionSources(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	built := 0
@@ -376,7 +376,7 @@ func (anonymousKindSource) Session() source.SessionSpec {
 // then stay in the app.
 func TestWithoutAnAccountNeedsAKindThatAllowsIt(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	m := NewManager(store, source.Registry{
@@ -411,7 +411,7 @@ func (singleKindSource) Session() source.SessionSpec {
 
 func TestAKindWithOneLibraryRefusesASecond(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	m := NewManager(store, source.Registry{
@@ -441,7 +441,7 @@ func TestAKindWithOneLibraryRefusesASecond(t *testing.T) {
 // Adds that race past the first check still leave one library of a single kind.
 func TestConcurrentAddsOfASingleKindLeaveOne(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	m := NewManager(store, source.Registry{
@@ -462,7 +462,7 @@ func TestConcurrentAddsOfASingleKindLeaveOne(t *testing.T) {
 // A server that limits requests is there: its tracks stay playable.
 func TestARateLimitedServerIsNotDown(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	lib := source.Library{ID: "srv", Kind: "fake", Name: "Server", Enabled: true}
@@ -484,7 +484,7 @@ func TestARateLimitedServerIsNotDown(t *testing.T) {
 // one keeps asking for a new login.
 func TestARateLimitKeepsTheExpiredSignIn(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	lib := source.Library{ID: "srv", Kind: "fake", Name: "Server", Enabled: true}
@@ -522,7 +522,7 @@ func (s dueServer) StreamsDue(ids []string) { *s.due = ids }
 // Each library hears of its own tracks, and when they are over.
 func TestLibrariesHearWhichOfTheirTracksAreDue(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	heard := map[string]*[]string{"one": {}, "two": {}}
@@ -568,7 +568,7 @@ func (s sessionServer) SessionAccepted() { s.accepted.Add(1) }
 // not a session the service refused.
 func TestALibraryHearsOfAnAcceptedSignIn(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	lib := source.Library{ID: "srv", Kind: "fake", Name: "Server", Enabled: true}
@@ -617,7 +617,7 @@ func (s gatedServer) StreamsWait(bool) time.Duration {
 func gatedManager(t *testing.T, wait *atomic.Int64, asked *atomic.Int32) *Manager {
 	t.Helper()
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	require.NoError(t, store.AddLibrary(ctx, source.Library{ID: "srv", Kind: "fake", Name: "Server", Enabled: true}))
@@ -679,14 +679,15 @@ func TestAHoldEndsWhileItIsAskedForAllTheTime(t *testing.T) {
 	var wait atomic.Int64
 	var asked atomic.Int32
 	m := gatedManager(t, &wait, &asked)
+	m.gateEvery = 50 * time.Millisecond
 	ref := source.Ref{Library: "srv", ID: "a"}
 	wait.Store(int64(time.Hour))
 	require.True(t, m.StreamFailed(ref, source.ErrBotCheck))
 	wait.Store(0)
 	start := time.Now()
 	for m.Held(ref) {
-		require.Less(t, time.Since(start), 3*gateEvery)
-		time.Sleep(20 * time.Millisecond)
+		require.Less(t, time.Since(start), testenv.Wait)
+		time.Sleep(5 * time.Millisecond)
 	}
 	before := m.changes.Load()
 	require.True(t, m.StreamFailed(ref, source.ErrNoConnection))
@@ -755,7 +756,7 @@ func (s slowToClose) Close() error {
 // The queue hears of a rebuilt library before its old source has closed.
 func TestARebuiltLibraryCountsAtOnce(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	m := NewManager(store, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {

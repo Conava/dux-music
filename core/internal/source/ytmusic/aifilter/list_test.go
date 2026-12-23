@@ -104,7 +104,7 @@ func (c *clock) Now() time.Time          { return time.Unix(c.now.Load(), 0) }
 func (c *clock) advance(d time.Duration) { c.now.Add(int64(d / time.Second)) }
 
 func newTestList(t *testing.T, srv *listServer, clk *clock, dir string) *List {
-	return NewList(ListOptions{URL: srv.URL, Dir: dir, Client: srv.Client(), Now: clk.Now, MinIDs: 10})
+	return closed(t, NewList(ListOptions{URL: srv.URL, Dir: dir, Client: srv.Client(), Now: clk.Now, MinIDs: 10}))
 }
 
 func TestListRefreshStoresAndReloadsFromDisk(t *testing.T) {
@@ -174,7 +174,7 @@ func TestListKeepsTheOldCopyOnAnyFailure(t *testing.T) {
 
 func TestListRefusesAnOversizedAnswer(t *testing.T) {
 	srv := newListServer(t, listBody(500))
-	l := NewList(ListOptions{URL: srv.URL, Dir: t.TempDir(), Client: srv.Client(), MinIDs: 10, MaxBytes: 1000})
+	l := closed(t, NewList(ListOptions{URL: srv.URL, Dir: t.TempDir(), Client: srv.Client(), MinIDs: 10, MaxBytes: 1000}))
 	require.Error(t, l.Refresh(context.Background()))
 	assert.False(t, l.Listed(channel(3)))
 }
@@ -182,7 +182,7 @@ func TestListRefusesAnOversizedAnswer(t *testing.T) {
 func TestListWaitsOnAMeteredConnection(t *testing.T) {
 	srv := newListServer(t, listBody(50))
 	metered := true
-	l := NewList(ListOptions{URL: srv.URL, Dir: t.TempDir(), Client: srv.Client(), MinIDs: 10, Metered: func() bool { return metered }})
+	l := closed(t, NewList(ListOptions{URL: srv.URL, Dir: t.TempDir(), Client: srv.Client(), MinIDs: 10, Metered: func() bool { return metered }}))
 	require.Error(t, l.Refresh(context.Background()))
 	assert.EqualValues(t, 0, srv.hits.Load())
 	metered = false
@@ -200,7 +200,7 @@ func TestListedNeverWaitsForTheNetwork(t *testing.T) {
 	}))
 	defer srv.Close()
 	defer close(release)
-	l := NewList(ListOptions{URL: srv.URL, Dir: t.TempDir(), Client: srv.Client(), MinIDs: 10})
+	l := closed(t, NewList(ListOptions{URL: srv.URL, Dir: t.TempDir(), Client: srv.Client(), MinIDs: 10}))
 	start := time.Now()
 	assert.False(t, l.Listed(channel(1)))
 	assert.Less(t, time.Since(start), 2*time.Second)
