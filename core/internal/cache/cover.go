@@ -24,6 +24,11 @@ func (c *Cache) setCover(ctx context.Context, lib, key string, ids []string, sta
 	// serialises anyway; per-library locks if that ever shows.
 	c.exMu.Lock()
 	defer c.exMu.Unlock()
+	return c.writeCover(ctx, lib, key, ids, static)
+}
+
+// writeCover is setCover with exMu held.
+func (c *Cache) writeCover(ctx context.Context, lib, key string, ids []string, static bool) ([]string, error) {
 	tx, err := c.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -106,10 +111,19 @@ func column(ctx context.Context, q querier, query string, args ...any) ([]string
 // as removed, and removing one deletes its copies itself (removeCover). It
 // rereads the rules, so a rule added while a sync ran is kept.
 func (c *Cache) dropStale(ctx context.Context, lib string) error {
-	rules, _, ok := c.rules(ctx, lib)
+	// Before the rules: a key that is new since then belongs to a new rule.
+	keys, err := column(ctx, c.db, "SELECT DISTINCT rule FROM covers WHERE library_id = ?", lib)
+	if err != nil {
+		return err
+	}
+	// Waits for an edit under way, as a rule that changes its scope covers under
+	// its new key before it is saved.
+	c.rulesMu.Lock()
 	c.mu.Lock()
-	unread := c.rulesUnread
+	unread, newer := c.rulesUnread, slices.Clone(c.unknownRules)
 	c.mu.Unlock()
+	c.rulesMu.Unlock()
+	rules, _, ok := c.rules(ctx, lib)
 	local, err := c.readPlaylists()
 	if !ok || unread || err != nil {
 		// The library went away mid-sync or cache.json is unreadable: the
@@ -123,19 +137,12 @@ func (c *Cache) dropStale(ctx context.Context, lib string) error {
 	for _, id := range local {
 		keep[localPrefix+id] = true
 	}
-	c.mu.Lock()
-	newer := slices.Clone(c.unknownRules)
-	c.mu.Unlock()
 	// A rule this version can't read keeps what a newer one covered for it.
 	for _, v := range newer {
 		var r Rule
 		data, _ := json.Marshal(v)
 		_ = json.Unmarshal(data, &r)
 		keep[r.key()] = true
-	}
-	keys, err := column(ctx, c.db, "SELECT DISTINCT rule FROM covers WHERE library_id = ?", lib)
-	if err != nil {
-		return err
 	}
 	for _, k := range keys {
 		if keep[k] {
@@ -203,55 +210,72 @@ func (c *Cache) dynamic(ctx context.Context, lib string, rules []Rule, servers [
 			}
 			in = servers
 		}
-		var ids []string
-		if r.Kind == KindPlayed {
-			refs, err := c.recentlyPlayed(ctx, in, *r.Limit)
-			if err != nil {
-				return lost, nil, err
-			}
-			for _, ref := range refs {
-				if ref.Library == lib {
-					ids = append(ids, ref.ID)
-				}
-			}
-		} else {
-			top, known := c.mostPlayed(ctx, in, lib, r.Library == "", *r.Limit)
-			if !known {
-				// Unread play counts are unknown, not empty: keep what it holds.
-				continue
-			}
-			for _, t := range top {
-				if t.Library == lib {
-					ids, fetch = append(ids, t.ID), append(fetch, t)
-				}
-			}
-			c.mu.Lock()
-			partial := c.partial[lib]
-			c.mu.Unlock()
-			if partial {
-				// A ranking without the server's counts takes nothing away.
-				had, err := covered(ctx, c.db, lib, r.key())
-				if err != nil {
-					return lost, nil, err
-				}
-				for id := range had {
-					if !slices.Contains(ids, id) {
-						ids = append(ids, id)
-					}
-				}
-			}
-		}
-		ids, err := c.withHeld(ctx, lib, r.key(), ids)
+		l, top, err := c.rank(ctx, lib, r, in)
+		lost, fetch = append(lost, l...), append(fetch, top...)
 		if err != nil {
 			return lost, nil, err
 		}
-		l, err := c.setCover(ctx, lib, r.key(), ids, false)
-		if err != nil {
-			return lost, nil, err
-		}
-		lost = append(lost, l...)
 	}
 	return lost, fetch, nil
+}
+
+// rank is dynamic for one rule over the libraries in. exMu is held from reading
+// the copies to writing the coverage: written after a newer ranking, an older
+// one would let go of a copy stored in between.
+func (c *Cache) rank(ctx context.Context, lib string, r Rule, in []string) (lost []string, fetch []source.Track, err error) {
+	c.exMu.Lock()
+	defer c.exMu.Unlock()
+	c.mu.Lock()
+	partial := c.partial[lib]
+	// It may have changed or gone since the pass read the rules.
+	i := slices.IndexFunc(c.ruleList, r.same)
+	if i >= 0 {
+		r = c.ruleList[i]
+	}
+	c.mu.Unlock()
+	if i < 0 {
+		return nil, nil, nil
+	}
+	var ids []string
+	if r.Kind == KindPlayed {
+		refs, err := c.recentlyPlayed(ctx, in, *r.Limit)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, ref := range refs {
+			if ref.Library == lib {
+				ids = append(ids, ref.ID)
+			}
+		}
+	} else {
+		top, known := c.mostPlayed(ctx, in, lib, r.Library == "", *r.Limit)
+		if !known {
+			// Unread play counts are unknown, not empty: keep what it holds.
+			return nil, nil, nil
+		}
+		for _, t := range top {
+			if t.Library == lib {
+				ids, fetch = append(ids, t.ID), append(fetch, t)
+			}
+		}
+		if partial {
+			// A ranking without the server's counts takes nothing away.
+			had, err := covered(ctx, c.db, lib, r.key())
+			if err != nil {
+				return nil, nil, err
+			}
+			for id := range had {
+				if !slices.Contains(ids, id) {
+					ids = append(ids, id)
+				}
+			}
+		}
+	}
+	if ids, err = c.withHeld(ctx, lib, r.key(), ids); err != nil {
+		return nil, nil, err
+	}
+	lost, err = c.writeCover(ctx, lib, r.key(), ids, false)
+	return lost, fetch, err
 }
 
 // withHeld adds to ids the held tracks the rule covers already, so its limit
@@ -310,7 +334,11 @@ func (c *Cache) mostPlayed(ctx context.Context, libs []string, lib string, globa
 	}
 	c.mu.Unlock()
 	var sizes []int64
+	var sum int64
 	for _, t := range list {
+		if l.Bytes > 0 && sum > l.Bytes {
+			break
+		}
 		if !slices.Contains(libs, t.Library) {
 			continue
 		}
@@ -318,7 +346,7 @@ func (c *Cache) mostPlayed(ctx context.Context, libs []string, lib string, globa
 		if l.Bytes > 0 {
 			_ = c.db.QueryRowContext(ctx, "SELECT size FROM entries WHERE library_id = ? AND id = ?", t.Library, t.ID).Scan(&size)
 		}
-		top, sizes = append(top, t), append(sizes, size)
+		top, sizes, sum = append(top, t), append(sizes, size), sum+size
 	}
 	return top[:cut(l, sizes)], known
 }

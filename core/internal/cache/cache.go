@@ -216,8 +216,9 @@ type Cache struct {
 	probing chan struct{}
 	// fileMu orders the read-modify-writes of cache.json; rulesMu the rule
 	// edits; exMu the exclusion edits against setCover and store, so no rule
-	// covers and no copy is stored of a track that was just excluded. exMu
-	// goes before mu.
+	// covers and no copy is stored of a track that was just excluded, and what
+	// is worked out from the index (rank, recompute) against newer results.
+	// rulesMu goes before exMu, exMu before mu.
 	fileMu  sync.Mutex
 	rulesMu sync.Mutex
 	exMu    sync.Mutex
@@ -1022,7 +1023,9 @@ func (c *Cache) recompute(ctx context.Context, libID string, rules []Rule, serve
 	if err := c.prune(ctx, libID, lost); err != nil {
 		log.Warnf("cache: library %s: prune: %v", libID, err)
 	}
+	c.exMu.Lock()
 	c.setWanted(libID, c.wantedIDs(ctx, libID))
+	c.exMu.Unlock()
 	c.drop(libID, hasKind(rules, KindPlayed))
 	c.enqueue(fetch, true)
 }
@@ -1595,9 +1598,7 @@ func (c *Cache) evict(ctx context.Context, keep source.Ref, sync bool) error {
 			if i < 0 {
 				return c.evictKept(ctx, keep, sync)
 			}
-			if err := c.remove(ctx, `library_id = ? AND id = ? AND NOT EXISTS
-				(SELECT 1 FROM covers WHERE covers.library_id = entries.library_id AND covers.id = entries.id AND covers.static)`,
-				list[i].ref.Library, list[i].ref.ID); err != nil {
+			if err := c.remove(ctx, unpinned, list[i].ref.Library, list[i].ref.ID); err != nil {
 				return err
 			}
 			used -= list[i].size
@@ -1606,29 +1607,32 @@ func (c *Cache) evict(ctx context.Context, keep source.Ref, sync bool) error {
 	}
 }
 
+// unpinned matches one copy unless a static rule holds it.
+const unpinned = `library_id = ? AND id = ? AND NOT EXISTS
+	(SELECT 1 FROM covers WHERE covers.library_id = entries.library_id AND covers.id = entries.id AND covers.static)`
+
 // evictKept is evict with only the copy that came in left to delete.
 func (c *Cache) evictKept(ctx context.Context, keep source.Ref, sync bool) error {
-	switch {
-	case !sync && c.isHeld(keep):
-		return nil
-	case !sync && c.pinned(ctx, keep):
+	if !sync {
+		if c.isHeld(keep) {
+			return nil
+		}
 		// A played download a rule holds is a pinned copy now: it stays
 		// over the limit like the others.
-		return nil
-	case sync:
-		c.mu.Lock()
-		c.full = true
-		out := []source.Ref{keep}
-		c.queue = slices.DeleteFunc(c.queue, func(j job) bool {
-			if j.sync {
-				delete(c.queued, j.track.Ref())
-				out = append(out, j.track.Ref())
-			}
-			return j.sync
-		})
-		c.mu.Unlock()
-		c.touch(out...)
+		return c.remove(ctx, unpinned, keep.Library, keep.ID)
 	}
+	c.mu.Lock()
+	c.full = true
+	out := []source.Ref{keep}
+	c.queue = slices.DeleteFunc(c.queue, func(j job) bool {
+		if j.sync {
+			delete(c.queued, j.track.Ref())
+			out = append(out, j.track.Ref())
+		}
+		return j.sync
+	})
+	c.mu.Unlock()
+	c.touch(out...)
 	return c.remove(ctx, "library_id = ? AND id = ?", keep.Library, keep.ID)
 }
 
@@ -1636,13 +1640,6 @@ func (c *Cache) isHeld(ref source.Ref) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.pre.held[ref]
-}
-
-func (c *Cache) pinned(ctx context.Context, ref source.Ref) bool {
-	var ok bool
-	err := c.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM covers WHERE library_id = ? AND id = ? AND static)",
-		ref.Library, ref.ID).Scan(&ok)
-	return err == nil && ok
 }
 
 type candidate struct {
@@ -1679,11 +1676,14 @@ func (c *Cache) victim(list []candidate, sync bool) int {
 	return slices.IndexFunc(list, func(v candidate) bool { return !c.pre.held[v.ref] && (!sync || !c.wanted[v.ref]) })
 }
 
-// remove deletes the copies matching where, files first, and tells the player
-// of those it may have lined up.
+// remove deletes the copies matching where and tells the player of those it may
+// have lined up. The rows go first, in one statement, so a rule that covers a
+// copy meanwhile either saves it whole or finds it missing; the next start
+// sweeps a file left without a row.
 func (c *Cache) remove(ctx context.Context, where string, args ...any) error {
 	defer c.changes.Add(1)
-	rows, err := c.db.QueryContext(ctx, "SELECT library_id, id, file FROM entries WHERE "+where, args...)
+	// Not cut short: the files of rows already gone have to follow.
+	rows, err := c.db.QueryContext(context.WithoutCancel(ctx), "DELETE FROM entries WHERE "+where+" RETURNING library_id, id, file", args...)
 	if err != nil {
 		return err
 	}
@@ -1697,18 +1697,16 @@ func (c *Cache) remove(ctx context.Context, where string, args ...any) error {
 		}
 	}
 	rows.Close()
+	err = rows.Err()
 	for _, f := range files {
-		if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
+		if rerr := os.Remove(f); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+			err = errors.Join(err, rerr)
 		}
-	}
-	if _, err := c.db.ExecContext(ctx, "DELETE FROM entries WHERE "+where, args...); err != nil {
-		return err
 	}
 	for _, ref := range refs {
 		c.tellHeld(ref)
 	}
-	return nil
+	return err
 }
 
 // tellHeld has the player resolve a held track again after its copy went. It
