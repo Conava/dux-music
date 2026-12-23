@@ -9,6 +9,7 @@ import "LayoutMigrations.js" as Migrations
 import "Layouts.js" as Layouts
 import "NavLayout.js" as NavLayout
 import "StockTheme.js" as StockTheme
+import "Upgrade.js" as Upgrade
 
 // UI-only settings. Playback, libraries and lyrics settings belong to the daemon (PlayerService.settings).
 // Runtime state that should survive a restart goes to ui-state.json in the state dir, never in here.
@@ -148,22 +149,11 @@ Singleton {
         }
         fileBroken = false;
         settingsFile._extra = Migrations.extraTop(raw);
-        // the old artColors keys stay in the file as unknown keys, so an older version still reads them
-        const mode = Migrations.artColorMode(raw);
-        if (raw.artColorMode !== mode)
-            root.artColorMode = mode;
-        if (typeof raw.presetTheme === "string" && StockTheme.migratedPreset(raw.presetTheme) !== raw.presetTheme)
-            root.presetTheme = StockTheme.migratedPreset(raw.presetTheme);
-        const layout = NavLayout.upgrade(Migrations.needsMigration(raw) ? Migrations.migrate(raw) : raw.layout, raw, Layouts.defaultSurface("home").zones.shelves);
-        const nav = NavLayout.navState(raw);
-        if (nav.navStyle !== raw.navStyle)
-            root.navStyle = nav.navStyle;
-        if (nav.navBarPosition !== null)
-            root.navBarPosition = nav.navBarPosition;
-        const labels = NavLayout.navLabelMode(raw);
-        if (labels !== null)
-            root.navLabelMode = labels;
-        _heldRail = nav.railExpanded;
+        const upgraded = Upgrade.settingsFile(raw);
+        for (const key in upgraded.set)
+            root[key] = upgraded.set[key];
+        const layout = upgraded.layout;
+        _heldRail = upgraded.railExpanded;
         _applyRail();
         if (layout !== raw.layout) {
             root.layout = layout;

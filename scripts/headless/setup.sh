@@ -15,7 +15,6 @@
 # and miniature; no QML warning and no cookie in any log. Needs YTM=1; run it with both backends
 # (DMUSIC_BACKEND=builtin). With YouTube Music as the only library the welcome covers show its art, signed out the tiles still draw, with plates where no cover came.
 failed=0
-GAP_MAX=${GAP_MAX:-80}
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
         echo "ok   $1: $2" >>"$W/out/facts.txt"
@@ -404,22 +403,9 @@ add_entry Favorites
 wait_until "Favorites back in the rail" 10 has_nav page:favorites
 fact "Add entry puts Favorites back in the list and the miniature" "$(yes_no shown page-favorites) $(ask previewKeys previewRail | tr ' ' '\n' | grep -c '^page:favorites$')" "yes 1"
 fact "and the rail keeps its first entries" "$(nav_order | cut -d' ' -f1-2)" "page:collection page:home"
-# the end fade shows while more follows, scrolling the lists under it keeps its frames short, and the settled step draws nothing
+# the end fade shows while more follows and the settled step draws nothing (setupscroll.sh times the scrolling)
 fact "the end fade can be drawn" "$(prop interfaceEndFade painting)" true
 fact "and shows while more follows" "$(prop interfaceEndFade shown)" true
-read -r x y w h _ < <(ask rect interfaceLists)
-read -r wx wy < <(winat)
-pointer m $((wx + x + w / 2)) $((wy + y + h / 2))
-settle 0.5 150
-ui timedFrom main
-# the wheel, whose pace one process keeps: a loop of ui calls has pauses of its own on a busy machine
-pointer "$(for turn in 1 -1; do for _ in $(seq 24); do printf 'w %s\ns 30\n' "$turn"; done; done)"
-sleep 2
-scroll_frames=$(ask timedStop)
-pointer m 5 5
-scroll_worst=$(tr ' ' '\n' <<<"$scroll_frames" | sort -n | tail -1)
-echo "scroll $(wc -w <<<"$scroll_frames") frames, worst ${scroll_worst:--} ms" >>"$W/out/gaps.txt"
-fact "the lists scroll under the end fade with no frame gap over $GAP_MAX ms" "$([ -n "$scroll_worst" ] && [ "$scroll_worst" -le "$GAP_MAX" ] && echo yes || echo "no ${scroll_worst:--}")" yes
 ui scrollList interfaceLists 0
 settle 1
 # a tick of the daemon's player status can repaint two frames now and then (also without the end fade), so the quietest of three seconds counts

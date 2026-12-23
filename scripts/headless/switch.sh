@@ -1,3 +1,4 @@
+# headless-timing: measures frame gaps or click timing, which a loaded machine fails; runs alone, a missed limit is measured again
 # Page switches on a library of a real size: 1000 albums by 700 artists. Clicks every navigation entry on the rail
 # with the real pointer, three rounds, and records the frames from the click on. The first round may build a page
 # (the entries' pages are built ahead once the window shows its first page); later rounds must only show it. Fails on
@@ -79,13 +80,7 @@ for round in 1 2 3; do
         frames=$(ask timedStop)
         worst=$(tr ' ' '\n' <<<"$frames" | sort -n | tail -1)
         echo "$round $label ${worst:--}" >>"$W/out/gaps.txt"
-        if [ -z "$worst" ]; then
-            fail "round $round $label: no frames"
-        elif [ "$worst" -gt "$GAP_MAX" ]; then
-            fail "round $round $label: worst gap $worst ms over $GAP_MAX ms ($frames)"
-        else
-            fact "ok   round $round $label: worst gap $worst ms"
-        fi
+        within "round $round $label" "$worst" "$GAP_MAX" || fact "round $round $label frames: $frames"
     done
 done
 # Library's own tabs: the entry comes back, the lists it holds leave the navigation
@@ -111,15 +106,11 @@ for round in 1 2 3; do
         worst=$(ask timedStop | tr ' ' '\n' | sort -n | tail -1)
         echo "$round tab-$tab ${worst:--}" >>"$W/out/gaps.txt"
         fact "library tab now $(ask prefValue libraryTab)"
-        [ "${worst:-999}" -le "$GAP_MAX" ] || fail "round $round tab $tab: worst gap $worst ms over $GAP_MAX ms"
+        within "round $round tab $tab" "$worst" "$GAP_MAX"
     done
 done
 while read -r entry best; do
-    if [ "$best" -gt "$WARM_MAX" ]; then
-        fail "$entry: $best ms in its faster later round, over $WARM_MAX ms"
-    else
-        fact "ok   $entry: $best ms in its faster later round"
-    fi
+    within "$entry in its faster later round" "$best" "$WARM_MAX"
 done < <(awk '$1 > 1 && $3 != "-" && (!($2 in best) || $3 + 0 < best[$2]) { best[$2] = $3 + 0 } END { for (e in best) print e, best[e] }' "$W/out/gaps.txt" | sort)
 shot end
 

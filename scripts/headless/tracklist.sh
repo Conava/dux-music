@@ -1,14 +1,61 @@
-# Sorting a track list below the compact width: the split button picks the key and flips the direction, and the rows
-# show the sorted value on their title line, off the subtitle. Fails when the order or the value doesn't follow.
+# headless-timeout: 300
+# The track list: every key typed into its search lands while the list changes (real keys through wtype; QtTest's would
+# keep the focus, and no closed dialog may hold it), shrinking the columns assigns no undefined value (run.sh's error
+# grep fails on the warning), and below the compact width the split button sorts, flips the direction and shows the
+# sorted value on the rows' title line.
 failed=0
 fact() { echo "$1" >>"$W/out/facts.txt"; }
 fail() {
     echo "FAIL $1" | tee -a "$W/out/facts.txt"
     failed=1
 }
-expect() {
+expect() { # NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then fact "ok   $1: $2"; else fail "$1: wanted '$3', got '$2'"; fi
 }
+keys() {
+    for ((i = 0; i < ${#1}; i++)); do
+        wtype "${1:i:1}"
+        settle 0.7 150
+    done
+}
+search_text() { qs ipc -p "$W/tree" call headless searchText; }
+
+# Before anything is clicked: a closed dialog holding the focus takes every key.
+for page in home tracks albums history; do
+    go "$page"
+    expect "no closed dialog focused on $page" "$(ask closedDialogFocus | tr -d '\n')" ""
+done
+
+go tracks
+ui focusSearch
+settle 1
+keys "Track 2xy"
+settle 1
+shot typing-search
+expect "page search" "$(search_text)" "Track 2xy"
+# the filter would hide the rows the next legs read
+wtype -M ctrl -k a -m ctrl
+wtype -k BackSpace
+wait_until "the search to clear" 5 eval '[ -z "$(search_text)" ]'
+wtype -k Escape
+
+
+# --- the columns
+go tracks
+settle 1
+ui pageOptions tracks '{"lines":["artist","album","genre"]}'
+settle 1
+ui pageOptions tracks '{"lines":["artist"]}'
+settle 1
+ui pageOptions tracks '{"lines":[]}'
+settle 1
+shot columns-empty
+ui pageOptions tracks '{"lines":["artist","album","genre"]}'
+settle 1
+shot columns-restored
+
+
+# --- sorting below the compact width
 silence() { ffmpeg -loglevel error -f lavfi -i anullsrc=r=44100:cl=mono -t 1 -metadata title="$1" -metadata artist="$2" -metadata album="Odds" -metadata track=1 "$3"; }
 # the rows' field, comma separated, in list order
 rows() { ask props TrackRow "$1" | python3 -I -c 'import json, sys; print(",".join(str(v["title"] if isinstance(v, dict) else v) for v in json.load(sys.stdin)))'; }
@@ -58,4 +105,5 @@ x=$(ask props TrackSortButton x | tr -d '[]' | cut -d, -f1 | cut -d. -f1)
 [ "${x:-0}" -gt 100 ] && side=right || side="left ($x)"
 expect "rtl: the button stays at the right end, opposite Shuffle all" "$side" right
 ui pref language '""'
-exit "$failed"
+
+[ "$failed" = 0 ]

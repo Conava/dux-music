@@ -1,3 +1,4 @@
+# headless-timing: measures frame gaps or click timing, which a loaded machine fails; runs alone, a missed limit is measured again
 # A page opens on the click: with the real pointer on a tile or a library button, the first frame after the route
 # changes holds the page itself with its own title, while the service still holds back the page's data, and exactly
 # one enter animation runs.
@@ -66,9 +67,9 @@ if enters != "1":
     print(f"FAIL {name}: {enters} page enter animations ran, wanted 1")
     sys.exit(1)
 if r["ms"] > int(limit):
-    print(f"FAIL {name}: the first frame came {r['ms']} ms after the route changed, over {limit}")
+    print(f"FAIL timing first frame of {name}: {r['ms']} ms, over {limit}")
     sys.exit(1)
-print(f"ok   {name}: '{title}' drawn {r['ms']} ms after the route changed")
+print(f"ok   timing first frame of {name}: {r['ms']} ms, limit {limit}")
 P
     python3 -I - "$name" "$W/out/frames-${name// /_}.json" <<'P' >>"$W/out/facts.txt" || failed=1
 import json, sys
