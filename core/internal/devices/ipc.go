@@ -27,6 +27,8 @@ func Register(r *ipc.Registry, svc func() *Service) {
 		var err error
 		switch req.Method {
 		case "devices.list":
+			w.Respond(req.ID, s.List(ctx))
+			return
 		case "devices.select":
 			err = s.Select(ctx, ipc.Strs(req.Params, "outputs"))
 		case "devices.setDelay":

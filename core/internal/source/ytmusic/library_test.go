@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 const coreSavedAlbumID = "MPREbSavedAlbum1"
@@ -252,39 +253,35 @@ func TestListThatFailsFailsTheWholeReadSoNothingIsRemoved(t *testing.T) {
 	assert.Error(t, err, "no partial library to page through")
 }
 
-func TestSavedAlbumTracksAreReadOncePerSnapshotLifetime(t *testing.T) {
+func TestASnapshotIsKeptAndALikeMakesTheNextWalkReadAgain(t *testing.T) {
 	t.Parallel()
+	st := testenv.NewSteps(t)
 	srv := coreLibraryServer(t)
 	src := coreSource(t, srv)
 	ctx := coreCtx(t)
 
+	st.Step("an old snapshot is rebuilt from the lists, saved albums are read once")
 	_, err := src.Artists(ctx)
-	require.NoError(t, err)
+	require.NoError(st, err)
 	src.mu.Lock()
 	src.snap.built = src.snap.built.Add(-time.Hour) // the next walk starts a new snapshot
 	src.mu.Unlock()
 	_, err = src.Artists(ctx)
-	require.NoError(t, err)
+	require.NoError(st, err)
 
-	assert.Equal(t, 2, srv.count("browse:"+browseSongs), "lists are read for every snapshot")
-	assert.Equal(t, 1, srv.count("browse:"+coreSavedAlbumID), "an album's tracks are kept")
-}
+	assert.Equal(st, 2, srv.count("browse:"+browseSongs), "lists are read for every snapshot")
+	assert.Equal(st, 1, srv.count("browse:"+coreSavedAlbumID), "an album's tracks are kept")
 
-func TestASyncRightAfterALikeReadsTheListsAgain(t *testing.T) {
-	t.Parallel()
-	srv := coreLibraryServer(t)
-	src := coreSource(t, srv)
-	ctx := coreCtx(t)
-
-	_, err := src.Artists(ctx)
-	require.NoError(t, err)
-	require.NoError(t, src.SetFavorite(ctx, source.ItemTrack, "NEWSONG0001", true))
-	_, err = src.TrackPage(ctx, source.TrackQuery{Offset: 4, Limit: 4})
-	require.NoError(t, err)
-	assert.Equal(t, 1, srv.count("browse:"+browseLiked), "a walk's later pages keep its snapshot")
+	st.Step("a walk under way keeps its snapshot after a like, the next one reads again")
 	_, err = src.Artists(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, 2, srv.count("browse:"+browseLiked), "the next walk reads the liked songs again")
+	require.NoError(st, err)
+	require.NoError(st, src.SetFavorite(ctx, source.ItemTrack, "NEWSONG0001", true))
+	_, err = src.TrackPage(ctx, source.TrackQuery{Offset: 4, Limit: 4})
+	require.NoError(st, err)
+	assert.Equal(st, 2, srv.count("browse:"+browseLiked), "a walk's later pages keep its snapshot")
+	_, err = src.Artists(ctx)
+	require.NoError(st, err)
+	assert.Equal(st, 3, srv.count("browse:"+browseLiked), "the next walk reads the liked songs again")
 }
 
 func TestConcurrentReadsShareOneSnapshotBuild(t *testing.T) {

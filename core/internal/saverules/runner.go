@@ -67,6 +67,8 @@ type Config struct {
 	ConfigDir string
 	Libraries *library.Manager
 	Publish   func(topic string, data any)
+	// HasSubscriber says whether anyone listens to a topic; nil is someone.
+	HasSubscriber func(topic string) bool
 	// Metered says whether the connection is metered: rules wait then, and
 	// tracks picked by hand don't. Nil is never metered.
 	Metered func() bool
@@ -234,9 +236,9 @@ func Open(ctx context.Context, cfg Config) (*Runner, error) {
 	}
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.ResponseHeaderTimeout = 30 * time.Second
-	r := &Runner{cfg: cfg, db: db, stall: stallTimeout, pause: holdoff.Pause, poll: holdoff.Poll, every: progressEvery,
+	r := &Runner{cfg: cfg, db: db, stall: transfer.StallTimeout, pause: holdoff.Pause, poll: holdoff.Poll, every: progressEvery,
 		looking: make(chan struct{}, 1), lookFor: lookTimeout, deleted: deleted, mountAt: comesAndGoes,
-		rechecked: map[string]time.Time{}, failing: map[string]failure{}, expanding: map[any]bool{}, recheckTick: recheckTick, queued: map[jobKey]bool{},
+		rechecked: map[string]time.Time{}, failing: map[string]failure{}, expanding: map[any]bool{}, recheckTick: holdoff.RecheckTick, queued: map[jobKey]bool{},
 		workDir: work, board: holdoff.New(cfg.Libraries.StreamsWait),
 		albums: map[source.Ref]source.Album{}, folders: map[string]folderHold{}, wake: make(chan struct{}, 1),
 		client: &http.Client{Transport: tr, CheckRedirect: source.SameOrigin}}
@@ -1064,15 +1066,10 @@ func (r *Runner) add(j job) bool {
 	return false
 }
 
-// away counts err when it is a server that can't be reached, and holds the
-// library. ok is false for any other err, and for a service with a gate, which
-// tells itself whether it is there.
+// away is holdoff's verdict on err of a library.
 func (r *Runner) away(lib string, key any, err error) (v holdoff.Verdict, ok bool) {
-	if !errors.Is(err, source.ErrNoConnection) || r.cfg.Libraries.Gated(lib) {
-		return v, false
-	}
-	r.board.Later(source.Ref{Library: lib}, err)
-	return r.tally.Failed(lib, key, func() bool { return r.cfg.Libraries.Answers(r.ctx, lib) }), true
+	return r.board.Away(&r.tally, lib, key, err, r.cfg.Libraries.Gated(lib),
+		func() bool { return r.cfg.Libraries.Answers(r.ctx, lib) })
 }
 
 // putOff queues a task whose server was away for later.
@@ -1265,7 +1262,7 @@ func (r *Runner) write(j job) {
 	}
 	switch became {
 	case later:
-		j.broken, j.album = oneMore(j.broken, err, errBroken), oneMore(j.album, err, errAlbum)
+		j.broken, j.album = oneMore(j.broken, err, transfer.ErrBroken), oneMore(j.album, err, errAlbum)
 		r.jobs = append(r.jobs, j)
 	case dropped:
 		delete(r.queued, j.key())
@@ -1377,7 +1374,7 @@ func (r *Runner) waitFor(j job, err error) bool {
 		r.board.HoldTrack(ref, "", brokenWait<<(2*j.album))
 		return true
 	}
-	if !errors.Is(err, errBroken) {
+	if !errors.Is(err, transfer.ErrBroken) {
 		return false
 	}
 	// A refusal can also meet a download on its way.

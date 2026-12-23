@@ -208,7 +208,7 @@ func handleAccounts(ctx context.Context, w *ConnWriter, req Request, deps Deps) 
 		return
 	}
 	if lib != "" {
-		Reply(w, req.ID)(deps.Libraries.Update(ctx, lib, "", list[i].Config, nil))
+		replyServer(w, req.ID)(deps.Libraries.Update(ctx, lib, "", list[i].Config, nil))
 		return
 	}
 	if !sessions.choose(ticket, kind, list[i].Config) {
@@ -271,7 +271,7 @@ func handleSignIn(ctx context.Context, w *ConnWriter, req Request, deps Deps, en
 		w.Respond(req.ID, out)
 	case "libraries.importSession":
 		ticket, account, err := importSession(ctx, deps, env, kind, spec, Str(p, "browser"), Str(p, "cookies"), Str(p, "library"))
-		respond(w, req.ID, map[string]string{"ticket": ticket, "account": account}, err)
+		replyServer(w, req.ID)(map[string]string{"ticket": ticket, "account": account}, err)
 	}
 }
 

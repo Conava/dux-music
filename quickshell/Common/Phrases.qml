@@ -174,10 +174,6 @@ Singleton {
         return count !== "" ? I18n.tr("%1 plays", "play count, plural").arg(count) : "";
     }
 
-    function moreTracks(n) {
-        return n === 1 ? I18n.tr("1 more track", "list overflow, singular") : I18n.tr("%1 more tracks", "list overflow, plural").arg(n);
-    }
-
     function selected(n) {
         return n === 1 ? I18n.tr("1 selected", "selection count, singular") : I18n.tr("%1 selected", "selection count, plural").arg(n);
     }

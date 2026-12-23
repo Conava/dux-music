@@ -136,6 +136,7 @@ func (c *Checker) addEvidenceLocked(subjects []string, id string, ai bool, until
 		}
 		mine[id] = until
 	}
+	c.dirty.evidence = true
 	c.scheduleSaveLocked()
 }
 
@@ -174,7 +175,6 @@ func (c *Checker) loadEvidenceLocked() {
 		}
 		c.addEvidenceLocked([]string{f[0]}, f[1], f[2] == "L", until)
 	}
-	c.dirty = false
 }
 
 func (c *Checker) evidenceTextLocked() []byte {

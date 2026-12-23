@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // A listener gets the published values in order; one that blocks never
@@ -30,7 +32,7 @@ func TestBusListeners(t *testing.T) {
 	}()
 	select {
 	case <-published:
-	case <-time.After(5 * time.Second):
+	case <-time.After(testenv.Wait):
 		t.Fatal("a blocked listener held up Publish")
 	}
 	close(block)
@@ -38,7 +40,7 @@ func TestBusListeners(t *testing.T) {
 		select {
 		case v := <-got:
 			require.Equal(t, i, v)
-		case <-time.After(5 * time.Second):
+		case <-time.After(testenv.Wait):
 			t.Fatal("event missing")
 		}
 	}

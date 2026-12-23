@@ -37,18 +37,6 @@ Singleton {
         return libraries[0]?.name || OnlineCatalogService.sessionKinds[0]?.defaultName || I18n.tr("Online", "search section and Home shelf source: results from an online library");
     }
 
-    function sectionIcon(type) {
-        switch (type) {
-        case "local":
-            return "folder";
-        case "server":
-            return "cloud";
-        case "catalog":
-            return "travel_explore";
-        }
-        return pageIcon(type);
-    }
-
     function typeLabel(type) {
         switch (type) {
         case "albums":
@@ -585,15 +573,6 @@ Singleton {
         return Layouts.savedViewOptions(effective, view);
     }
 
-    function setKindDefault(kind, options) {
-        SettingsData.layout = Layouts.setKindDefault(SettingsData.layout, kind, options);
-    }
-
-    // the kind's default only; each page keeps its own change
-    function resetKindDefault(kind) {
-        SettingsData.layout = Layouts.resetKindDefault(SettingsData.layout, kind);
-    }
-
     // Saved media views
 
     function savedView(id) {
@@ -654,25 +633,8 @@ Singleton {
         });
     }
 
-    // whether Home shows a shelf of this type that takes no source
-    function shelfShown(type) {
-        return homeShelves().some(s => s.type === type && !s.hidden && !(s.options?.source ?? ""));
-    }
-
-    function setShelfShown(type, on) {
-        setHomeShelves(Layouts.withShelf(homeShelves(), type, on));
-    }
-
     function shownServiceShelves() {
         return homeShelves().filter(s => s.type === "serviceShelf" && !s.hidden).map(s => s.options.shelf);
-    }
-
-    function serviceShelfShown(id) {
-        return shownServiceShelves().indexOf(id) >= 0;
-    }
-
-    function setServiceShelfShown(id, on) {
-        setHomeShelves(Layouts.withServiceShelf(homeShelves(), id, on));
     }
 
     // whether Search lists the online catalog section

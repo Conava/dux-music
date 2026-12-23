@@ -271,6 +271,9 @@ type ScanStats struct {
 	Updated int `json:"updated"`
 	Removed int `json:"removed"`
 	Failed  int `json:"failed"`
+	// Changed is false when the scan left the library's content as it was; nil
+	// when the source doesn't say.
+	Changed *bool `json:"changed,omitempty"`
 }
 
 // Playlists lists the playlists the library itself stores (server playlists).

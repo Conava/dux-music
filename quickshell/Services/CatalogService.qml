@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import qs.Common
 import "Catalog.js" as Catalog
+import "Replies.js" as Replies
 import "Rules.js" as Rules
 import "../Common/Layouts.js" as Layouts
 
@@ -96,6 +97,8 @@ Singleton {
     property var quickConnectKinds: []
     // a library's catalog was (re)loaded, or went away (disabled, removed)
     signal libraryLoaded(string id)
+    // a scan left the library as it was, so it isn't loaded again
+    signal libraryUnchanged(string id)
     signal libraryDropped(string id)
     // a library acts as another account now: nothing read from the old one holds
     signal accountChanged(string id)
@@ -467,8 +470,7 @@ Singleton {
         if (id.indexOf(":") < 0)
             return "";
         const url = artistImages[id];
-        if (url === undefined && !_artistImageAsked[id]) {
-            _artistImageAsked[id] = true;
+        if (url === undefined && Replies.ask(_artistImageLookups, id)) {
             _artistImageQueue.push(artist);
             // asked from bindings: the request goes out later, so the binding doesn't depend on the bridge
             Qt.callLater(root._requestArtistImages);
@@ -857,13 +859,13 @@ Singleton {
         }, null, () => root.refreshLibraries(false));
     }
 
-    // Local libraries rescan their folders; a server that keeps no catalog is fetched again.
     function dropClearAsk(id) {
         const next = Object.assign({}, clearAsks);
         delete next[id];
         clearAsks = next;
     }
 
+    // Local libraries rescan their folders; a server that keeps no catalog is fetched again.
     // confirmed is the clearAsks entry the user agreed to: the sync may clear that much and no more
     function rescanLibrary(id, confirmed) {
         if (!hasCapability(id, "scan")) {
@@ -903,10 +905,13 @@ Singleton {
             then(albumTracks(a.id));
             return;
         }
+        const drops = _drops[a.library];
         DaemonBridge.request("browse.album", {
             "library": a.library,
             "id": a.rawId
         }, root.loadFailedText(a.library), result => {
+            if (root._drops[a.library] !== drops)
+                return;
             const list = (result.tracks ?? []).map(t => Catalog.track(t));
             root._ingest(list);
             root._publishTracks();
@@ -932,11 +937,14 @@ Singleton {
         if (!a || _albumLoads[id] || _paging[a.library]?.done)
             return;
         _albumLoads[id] = true;
+        const drops = _drops[a.library];
         DaemonBridge.call("browse.album", {
             "library": a.library,
             "id": a.rawId
         }, result => {
             delete root._albumLoads[id];
+            if (root._drops[a.library] !== drops)
+                return;
             if (result.error) {
                 root.log.warn("album", id, result.error);
                 root._loadFailed(a.library);
@@ -985,7 +993,7 @@ Singleton {
         });
     }
 
-    // then(fileUrl): the library's image, a local artist.jpg, or one found online; "" when none
+    // then(fileUrl, failed): the library's image, a local artist.jpg, or one found online; "" when none
     function artistImage(artist, then) {
         DaemonBridge.call("browse.artistImage", {
             "library": artist.library,
@@ -995,7 +1003,7 @@ Singleton {
         }, r => {
             if (r.error)
                 root._reportUnlessGone(artist.library, r.code, () => root.log.warn("browse.artistImage", r.error));
-            then(r.error || !r.path ? "" : "file://" + r.path.split("/").map(encodeURIComponent).join("/"));
+            then(r.error || !r.path ? "" : "file://" + r.path.split("/").map(encodeURIComponent).join("/"), !!r.error);
         }, 0, true);
     }
 
@@ -1015,14 +1023,20 @@ Singleton {
 
     // The first page (trackPage) of the artist's tracks; paging only if an artist outgrows it
     function artistTracks(id, then) {
+        const library = _splitId(id).library;
+        const drops = _drops[library];
         DaemonBridge.call("browse.tracks", {
-            "library": _splitId(id).library,
+            "library": library,
             "artist": _splitId(id).id,
             "limit": PlayerMetrics.trackPage
         }, r => {
+            if (root._drops[library] !== drops) {
+                then([]);
+                return;
+            }
             if (r.error) {
                 root.log.info("artist tracks", id, r.error);
-                root._loadFailed(root._splitId(id).library);
+                root._loadFailed(library);
                 then([]);
                 return;
             }
@@ -1066,6 +1080,10 @@ Singleton {
     property var _coverFailed: ({})
     // per library, so a reply from an older load is dropped
     property var _loadGeneration: ({})
+    // per library, how often its index was dropped: tracks asked for before that don't go back in
+    property var _drops: ({})
+    // libraries whose latest load is missing something
+    property var _loadFailures: ({})
     // track paging per library: {offset, seen, generation, done}
     property var _paging: ({})
     property var _albumLoads: ({})
@@ -1084,7 +1102,7 @@ Singleton {
         return on;
     }
 
-    property var _artistImageAsked: ({})
+    property var _artistImageLookups: Replies.lookups()
     property var _artistImageQueue: []
     property var _artistImageInbox: ({})
 
@@ -1092,7 +1110,9 @@ Singleton {
         const queue = _artistImageQueue;
         _artistImageQueue = [];
         for (const a of queue.filter(a => !root._removedLibraries[a.library]))
-            artistImage(a, url => {
+            artistImage(a, (url, failed) => {
+                if (!Replies.keep(root._artistImageLookups, a, failed))
+                    return;
                 root._artistImageInbox[a.id] = url;
                 Qt.callLater(root._publishArtistImages);
             });
@@ -1147,7 +1167,13 @@ Singleton {
         }
     }
 
-    function _retryCovers(libraryId) {
+    // the library is back: the covers and artist images that failed are asked for again
+    function _retryImages(libraryId) {
+        const artistsAgain = Replies.retry(_artistImageLookups, libraryId);
+        if (artistsAgain.length > 0) {
+            _artistImageQueue = _artistImageQueue.concat(artistsAgain);
+            _requestArtistImages();
+        }
         let any = false;
         for (const k in _coverFailed) {
             if (_coverFailed[k].library !== libraryId)
@@ -1305,6 +1331,11 @@ Singleton {
                 "error": "",
                 "errorCode": ""
             });
+            // a load that failed or never finished is made up for by any scan
+            if (e.changed === false && albumLibraries[e.library] && !_loadFailures[e.library]) {
+                libraryUnchanged(e.library);
+                return;
+            }
             _loadLibrary(e.library);
             // a server's sync brings its likes; several libraries' scans ask once
             Qt.callLater(root._fetchFavorites);
@@ -1405,9 +1436,9 @@ Singleton {
             for (const id of now) {
                 if (reloadAll || before.indexOf(id) < 0) {
                     root._loadLibrary(id);
-                    root._retryCovers(id);
+                    root._retryImages(id);
                 } else if (online.indexOf(id) < 0 && root.library(id).available) {
-                    root._retryCovers(id);
+                    root._retryImages(id);
                 }
             }
             if (reloadAll)
@@ -1422,6 +1453,7 @@ Singleton {
         const generation = (_loadGeneration[id] ?? 0) + 1;
         _loadGeneration[id] = generation;
         const stale = () => root._loadGeneration[id] !== generation;
+        delete _loadFailures[id];
         libraryLoaded(id);
         if (!hasCapability(id, "browse"))
             return;
@@ -1443,8 +1475,10 @@ Singleton {
                         root.log.warn(method, id, r.error);
                     if (optional)
                         then(r);
-                    else
+                    else {
+                        root._loadFailures[id] = true;
                         DaemonBridge.notice(failText);
+                    }
                 });
             }, 0, true);
         // the moves come first, so an old id never shows as missing between the albums and their moves
@@ -1532,6 +1566,7 @@ Singleton {
                         if (root._paging[id] !== state)
                             return;
                         root.log.warn("browse.tracks", id, result.error);
+                        root._loadFailures[id] = true;
                         root._loadFailed(id);
                     });
                 else
@@ -1601,6 +1636,7 @@ Singleton {
     }
 
     function _dropLibrary(id) {
+        _drops[id] = (_drops[id] ?? 0) + 1;
         _loadGeneration[id] = (_loadGeneration[id] ?? 0) + 1;
         artists = artists.filter(a => a.library !== id);
         albums = albums.filter(a => a.library !== id);

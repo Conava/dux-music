@@ -25,17 +25,13 @@ func TestMain(m *testing.M) {
 		runFakeBrowser(os.Args[1:])
 		return
 	}
-	testenv.ShortTempDir()
-	os.Exit(m.Run())
+	testenv.Main(m)
 }
 
 // Writes on one connection take effect in the order they were sent, a read
 // sees the writes sent before it, and a slow read holds up nothing.
 func TestRequestsOfOneConnectionKeepTheirOrder(t *testing.T) {
-	dir, err := os.MkdirTemp("", "dpo")
-	require.NoError(t, err)
-	t.Cleanup(func() { os.RemoveAll(dir) })
-	t.Setenv("XDG_RUNTIME_DIR", dir)
+	t.Setenv("XDG_RUNTIME_DIR", testenv.SocketDir(t))
 
 	var mu sync.Mutex
 	var log []string
@@ -103,10 +99,7 @@ func TestRequestsOfOneConnectionKeepTheirOrder(t *testing.T) {
 // A client that stops reading must not hold up whoever publishes: the
 // player loop publishes from its own goroutine.
 func TestStalledSubscriberDoesNotBlockPublish(t *testing.T) {
-	dir, err := os.MkdirTemp("", "dps")
-	require.NoError(t, err)
-	t.Cleanup(func() { os.RemoveAll(dir) })
-	t.Setenv("XDG_RUNTIME_DIR", dir)
+	t.Setenv("XDG_RUNTIME_DIR", testenv.SocketDir(t))
 
 	r := NewRegistry()
 	r.Topics("big")
@@ -140,7 +133,7 @@ func TestStalledSubscriberDoesNotBlockPublish(t *testing.T) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(3 * time.Second):
+	case <-time.After(testenv.Wait):
 		t.Fatal("Publish blocked on a client that doesn't read")
 	}
 }
@@ -148,10 +141,7 @@ func TestStalledSubscriberDoesNotBlockPublish(t *testing.T) {
 // A reply that can't be encoded (NaN from a server) still answers the
 // request instead of leaving the client waiting.
 func TestUnencodableReplyIsAnError(t *testing.T) {
-	dir, err := os.MkdirTemp("", "dpn")
-	require.NoError(t, err)
-	t.Cleanup(func() { os.RemoveAll(dir) })
-	t.Setenv("XDG_RUNTIME_DIR", dir)
+	t.Setenv("XDG_RUNTIME_DIR", testenv.SocketDir(t))
 
 	r := NewRegistry()
 	r.Group("t", func(_ context.Context, w *ConnWriter, req Request) { w.Respond(req.ID, math.NaN()) },
@@ -171,13 +161,10 @@ func TestUnencodableReplyIsAnError(t *testing.T) {
 	assert.NotEmpty(t, resp.Error)
 }
 
-// A client that sends more requests than maxInFlight allowed never has more
-// of them running at once, and every one is still answered.
+// A client that sends more reads than maxReads never has more of them
+// running at once, and every one is still answered.
 func TestConnectionRequestsAreBounded(t *testing.T) {
-	dir, err := os.MkdirTemp("", "dpb")
-	require.NoError(t, err)
-	t.Cleanup(func() { os.RemoveAll(dir) })
-	t.Setenv("XDG_RUNTIME_DIR", dir)
+	t.Setenv("XDG_RUNTIME_DIR", testenv.SocketDir(t))
 
 	var running, peak atomic.Int32
 	release := make(chan struct{})
@@ -205,16 +192,16 @@ func TestConnectionRequestsAreBounded(t *testing.T) {
 	defer c.Close()
 	rd := bufio.NewScanner(c)
 	require.True(t, rd.Scan(), "handshake")
-	const total = maxInFlight * 3
+	const total = maxReads * 3
 	go func() {
 		for i := 1; i <= total; i++ {
 			line, _ := json.Marshal(Request{ID: i, Method: "t.read"})
 			_, _ = c.Write(append(line, '\n'))
 		}
 	}()
-	require.Eventually(t, func() bool { return running.Load() == maxInFlight }, 5*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return running.Load() == maxReads }, testenv.Wait, 5*time.Millisecond)
 	time.Sleep(100 * time.Millisecond)
-	assert.EqualValues(t, maxInFlight, peak.Load())
+	assert.EqualValues(t, maxReads, peak.Load())
 	close(release)
 	for range total {
 		require.True(t, rd.Scan())

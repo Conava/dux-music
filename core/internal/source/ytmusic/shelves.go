@@ -16,6 +16,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
+	"github.com/Conava/dux-music/core/internal/lifecycle"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/ytmusic/innertube"
 )
@@ -524,7 +525,7 @@ func (s *Source) HomeShelf(ctx context.Context, id string) (source.Shelf, error)
 		}
 		return shelf, err
 	}
-	shelf, err := s.home.get(ctx, id, ttl, s.discovery.now, build)
+	shelf, err := s.home.get(ctx, id, ttl, s.now, build)
 	if source.IsSeeAll(ctx) {
 		return s.hide.page(ctx, shelf), s.fail(err)
 	}
@@ -539,6 +540,7 @@ func (s *Source) Explore(ctx context.Context) (source.ExplorePage, error) {
 
 // homeShelves holds the Home shelves built last and the builds running.
 type homeShelves struct {
+	work    *lifecycle.Group
 	mu      sync.Mutex
 	built   map[string]builtShelf
 	flights map[string]*shelfFlight
@@ -578,7 +580,11 @@ func (h *homeShelves) get(ctx context.Context, id string, ttl time.Duration, now
 			h.flights, h.built = map[string]*shelfFlight{}, map[string]builtShelf{}
 		}
 		h.flights[id] = f
-		go h.run(ctx, id, f, now, build)
+		if !h.work.Go(func() { h.run(ctx, id, f, now, build) }) {
+			delete(h.flights, id)
+			f.err = errClosed
+			close(f.done)
+		}
 	}
 	if built && age < homeShelfStale {
 		h.mu.Unlock()
@@ -594,7 +600,9 @@ func (h *homeShelves) get(ctx context.Context, id string, ttl time.Duration, now
 }
 
 func (h *homeShelves) run(ctx context.Context, id string, f *shelfFlight, now func() time.Time, build func(context.Context) (source.Shelf, error)) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), homeShelfBudget)
+	ctx, done := h.work.Detach(ctx)
+	defer done()
+	ctx, cancel := context.WithTimeout(ctx, homeShelfBudget)
 	defer cancel()
 	shelf, err := build(ctx)
 	h.mu.Lock()
@@ -804,7 +812,7 @@ func (s *Source) newFromArtistsShelf(ctx context.Context) (source.Shelf, error) 
 	if err != nil {
 		return source.Shelf{}, s.fail(err)
 	}
-	now := s.discovery.now()
+	now := s.now()
 	year := now.Year()
 	lastYearCounts := now.Month() <= time.April
 	var releases []newRelease
@@ -812,7 +820,7 @@ func (s *Source) newFromArtistsShelf(ctx context.Context) (source.Shelf, error) 
 	failed := 0
 	var lastErr error
 	for i, a := range artists {
-		page, err := s.catalogArtist(ctx, a.ID)
+		page, err := s.peekArtist(ctx, a.ID)
 		if err != nil {
 			failed, lastErr = failed+1, err
 			continue

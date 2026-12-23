@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 func switcherSource(t *testing.T, config map[string]any) (*Source, *http.Request) {
@@ -67,48 +68,49 @@ func TestAccountsListTheSwitcherWithTheCurrentOneMarked(t *testing.T) {
 	}
 }
 
-func TestAnAccountChoiceCarriesWhatTheLibraryStores(t *testing.T) {
+func TestAccountChoicesCarryWhatTheLibraryStores(t *testing.T) {
+	st := testenv.NewSteps(t)
 	s, _ := switcherSource(t, nil)
-	got, err := s.Accounts(t.Context())
-	require.NoError(t, err)
 
-	assert.Equal(t, source.AccountChoice{ID: "0", Name: "Test Account", Handle: "@testaccount", Email: "test.account@example.com",
+	st.Step("the person and their brand account can be chosen")
+	got, err := s.Accounts(t.Context())
+	require.NoError(st, err)
+
+	assert.Equal(st, source.AccountChoice{ID: "0", Name: "Test Account", Handle: "@testaccount", Email: "test.account@example.com",
 		Photo: "https://lh3.googleusercontent.com/fixture-c", Selected: true, Key: "g100000000000000000010:",
 		Config: map[string]any{"accountIndex": 0, "accountKey": "g100000000000000000010:", "accountPage": nil, "username": "@testaccount", "account": "Test Account"}}, got[0])
-	assert.Equal(t, source.AccountChoice{ID: "0:100000000000000000099", Name: "Test Brand", Handle: "@testbrand", Brand: true,
+	assert.Equal(st, source.AccountChoice{ID: "0:100000000000000000099", Name: "Test Brand", Handle: "@testbrand", Brand: true,
 		Key: "g100000000000000000010:100000000000000000099", Photo: "https://lh3.googleusercontent.com/fixture-d",
 		Config: map[string]any{"accountIndex": 0, "accountKey": "g100000000000000000010:100000000000000000099", "accountPage": "100000000000000000099", "username": "@testbrand", "account": "Test Brand"}}, got[1])
+
+	st.Step("a second account of the same name shows its own email")
+	got, err = s.Accounts(t.Context())
+	require.NoError(st, err)
+	assert.Equal(st, "1", got[2].ID)
+	assert.Equal(st, "second.person@example.com", got[2].Email)
+	assert.Equal(st, "@samename", got[2].Config["username"])
 }
 
-func TestASecondAccountOfTheSameNameShowsItsOwnEmailAndIdentity(t *testing.T) {
-	s, _ := switcherSource(t, nil)
-	got, err := s.Accounts(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, "1", got[2].ID)
-	assert.Equal(t, "second.person@example.com", got[2].Email)
-	assert.Equal(t, "@samename", got[2].Config["username"])
-}
-
+// A stored account that is out of range falls back to the first.
 func TestRequestsActAsTheStoredAccount(t *testing.T) {
-	s, last := switcherSource(t, map[string]any{"accountIndex": float64(1), "accountPage": "100000000000000000099"})
-	_, err := s.Ping(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, "1", last.Header.Get("X-Goog-AuthUser"))
-	assert.Equal(t, "100000000000000000099", last.Header.Get("X-Goog-PageId"))
-}
-
-func TestAStoredAccountThatIsOutOfRangeFallsBackToTheFirst(t *testing.T) {
-	for _, config := range []map[string]any{
-		{"accountIndex": float64(-1)},
-		{"accountIndex": float64(99)},
-		{"accountIndex": "1"},
-		{"accountPage": "bad id"},
+	for _, tc := range []struct {
+		name       string
+		config     map[string]any
+		user, page string
+	}{
+		{"a stored brand account", map[string]any{"accountIndex": float64(1), "accountPage": "100000000000000000099"}, "1", "100000000000000000099"},
+		{"a negative index", map[string]any{"accountIndex": float64(-1)}, "0", ""},
+		{"an index past the end", map[string]any{"accountIndex": float64(99)}, "0", ""},
+		{"an index of the wrong type", map[string]any{"accountIndex": "1"}, "0", ""},
+		{"a page id that is none", map[string]any{"accountPage": "bad id"}, "0", ""},
 	} {
-		s, last := switcherSource(t, config)
-		_, err := s.Ping(t.Context())
-		require.NoError(t, err)
-		assert.Equal(t, "0", last.Header.Get("X-Goog-AuthUser"), config)
-		assert.Empty(t, last.Header.Get("X-Goog-PageId"), config)
+		t.Run(tc.name, func(t *testing.T) {
+			s, last := switcherSource(t, tc.config)
+			_, err := s.Ping(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, tc.user, last.Header.Get("X-Goog-AuthUser"))
+			assert.Equal(t, tc.page, last.Header.Get("X-Goog-PageId"))
+		})
 	}
 }
 

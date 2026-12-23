@@ -21,8 +21,8 @@ type MethodSpec struct {
 	Group  string      `json:"group"`
 	Desc   string      `json:"desc,omitempty"`
 	Params []ParamSpec `json:"params,omitempty"`
-	// Read marks a method that changes nothing. Reads run in parallel;
-	// everything else runs in the order the client sent it.
+	// Read marks a method that changes nothing: it sets the priority and caps
+	// how many run at once. What waits for what is in the lanes table.
 	Read bool `json:"-"`
 }
 

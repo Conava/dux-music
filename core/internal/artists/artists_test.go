@@ -15,8 +15,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Conava/dux-music/core/internal/keyring"
 	"github.com/Conava/dux-music/core/internal/playlists"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 var png = []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
@@ -116,7 +118,7 @@ func (f *fakeLib) Playlist(_ context.Context, id string) (source.Playlist, error
 
 type noSecrets struct{}
 
-func (noSecrets) Get(string, string) (string, error) { return "", source.ErrNotFound }
+func (noSecrets) Get(string, string) (string, error) { return "", source.ErrNoSecret }
 func (noSecrets) Set(string, string, string) error   { return nil }
 func (noSecrets) Delete(string) error                { return nil }
 
@@ -274,7 +276,7 @@ func TestArtistPlaylistRefreshes(t *testing.T) {
 		s, _ := newService(t, lib, false)
 		lib.hang = make(chan struct{})
 		go func() { _, _ = s.Playlists(ctx, "srv", "bob", "") }()
-		require.Eventually(t, func() bool { return lib.listed.Load() == 1 }, time.Second, time.Millisecond)
+		require.Eventually(t, func() bool { return lib.listed.Load() == 1 }, testenv.Wait, time.Millisecond)
 		s.mu.Lock()
 		running := s.index["srv"].running
 		s.mu.Unlock()
@@ -286,3 +288,27 @@ func TestArtistPlaylistRefreshes(t *testing.T) {
 		s.mu.Unlock()
 	})
 }
+
+type keyOnUnlock struct {
+	noSecrets
+	err error
+}
+
+func (k *keyOnUnlock) Get(string, string) (string, error) {
+	if k.err != nil {
+		return "", k.err
+	}
+	return "key", nil
+}
+
+func TestAKeyringUnlockedLaterGivesTheKey(t *testing.T) {
+	for _, locked := range []error{keyring.ErrLocked, keyring.ErrUnavailable} {
+		secrets := &keyOnUnlock{err: locked}
+		s := New(Config{Secrets: secrets, CacheDir: t.TempDir(), Online: func() bool { return false }})
+		assert.Empty(t, s.key(ProviderFanartTV))
+		secrets.err = nil
+		assert.Equal(t, "key", s.key(ProviderFanartTV), "after %v", locked)
+	}
+}
+
+func TestMain(m *testing.M) { testenv.Main(m) }

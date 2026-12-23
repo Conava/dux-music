@@ -6,12 +6,15 @@ package history
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Conava/dux-music/core/internal/library"
@@ -56,7 +59,12 @@ CREATE TABLE server_refresh (
 	`DROP INDEX plays_track;
 DROP INDEX plays_album;
 CREATE INDEX plays_track ON plays(library, track_id, played_at);
-CREATE INDEX plays_album ON plays(library, album_id, played_at);`}
+CREATE INDEX plays_album ON plays(library, album_id, played_at);`,
+
+	// counted marks a server whose counts were stored from a whole read. The
+	// full read is due again, so one read before the mark existed gets it soon.
+	`ALTER TABLE server_refresh ADD COLUMN counted INTEGER NOT NULL DEFAULT 0;
+UPDATE server_refresh SET full_at = 0;`}
 
 // Play is one counted play; PlayedAt is unix seconds.
 type Play struct {
@@ -111,6 +119,12 @@ type Store struct {
 	albums map[string]stat
 	// fetching has a channel per running refresh (library and kind).
 	fetching map[string]chan struct{}
+	// changed are the libraries whose stored server counts moved since announced.
+	changed  map[string]bool
+	announce atomic.Pointer[func(library string)]
+	// startMu keeps a refresh from starting while Close waits for work.
+	startMu sync.Mutex
+	work    sync.WaitGroup
 	// epochs counts each library's account changes; a read that began under
 	// an older count is dropped. forgetMu orders a write against the change.
 	forgetMu sync.RWMutex
@@ -124,13 +138,16 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{db: db, now: time.Now, fetching: map[string]chan struct{}{}}
+	s := &Store{db: db, now: time.Now, fetching: map[string]chan struct{}{}, changed: map[string]bool{}}
 	s.bg, s.cancel = context.WithCancel(context.Background())
 	return s, s.reload(ctx)
 }
 
 func (s *Store) Close() error {
+	s.startMu.Lock()
 	s.cancel()
+	s.startMu.Unlock()
+	s.work.Wait()
 	return s.db.Close()
 }
 
@@ -149,9 +166,12 @@ func (s *Store) reload(ctx context.Context) error {
 	return nil
 }
 
+func countsQuery(col string) string {
+	return fmt.Sprintf("SELECT library, %[1]s, COUNT(*), MAX(played_at) FROM plays WHERE %[1]s != '' GROUP BY library, %[1]s", col)
+}
+
 func (s *Store) counts(ctx context.Context, col string) (map[string]stat, error) {
-	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(
-		"SELECT library, %[1]s, COUNT(*), MAX(played_at) FROM plays WHERE %[1]s != '' GROUP BY library, %[1]s", col))
+	rows, err := s.db.QueryContext(ctx, countsQuery(col))
 	if err != nil {
 		return nil, err
 	}
@@ -319,13 +339,17 @@ func (s *Store) Clear(ctx context.Context) error {
 	return s.reload(ctx)
 }
 
+const (
+	listQuery  = "SELECT track, played_at FROM plays WHERE played_at < ? ORDER BY played_at DESC, rowid DESC LIMIT ?"
+	statsQuery = "SELECT track, played_at FROM plays WHERE played_at >= ? ORDER BY played_at, rowid"
+)
+
 // List returns plays newest first, before a unix time (0: now).
 func (s *Store) List(ctx context.Context, limit int, before int64) ([]Play, error) {
 	if before <= 0 {
 		before = 1 << 62
 	}
-	rows, err := s.db.QueryContext(ctx,
-		"SELECT track, played_at FROM plays WHERE played_at < ? ORDER BY played_at DESC, rowid DESC LIMIT ?", before, limit)
+	rows, err := s.db.QueryContext(ctx, listQuery, before, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -345,61 +369,107 @@ func (s *Store) List(ctx context.Context, limit int, before int64) ([]Play, erro
 	return out, rows.Err()
 }
 
-// played is one track's merged count.
+// played is one track's merged count. Its snapshot stays in the database
+// until it is one of the rows returned.
 type played struct {
-	track source.Track
-	n     int
-	last  int64
+	library, id string
+	n           int
+	last        int64
+	// play is the row of the newest local play; 0 takes the server's snapshot.
+	play int64
+	// What grouping by album or artist reads, filled for that kind only.
+	album   string
+	artists []source.ArtistRef
+}
+
+// ranked is one item of a top list: a track, or an album or artist made of
+// several; its newest track (from) names it.
+type ranked struct {
+	from played
+	ref  source.ArtistRef
+	n    int
+	last int64
 }
 
 // Top lists tracks, albums or artists (kind) of all time by play count, or
 // by last play when recent is set: this device's plays merged with the
-// servers' own counts (see merge).
+// servers' own counts as last read (see merge). It never waits for a server.
+// With errNoServers the list is there, without the servers' counts.
 func (s *Store) Top(ctx context.Context, kind string, limit int, recent bool) ([]Count, error) {
-	local, err := s.localPlays(ctx)
+	local, err := s.localPlays(ctx, kind)
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.merge(ctx, local)
-	if err != nil {
-		return nil, err
+	all, serversErr := s.merge(ctx, kind, local)
+	if serversErr != nil && !errors.Is(serversErr, errNoServers) {
+		return nil, serversErr
 	}
-	var out []Count
+	var items []ranked
 	switch kind {
 	case source.ItemAlbum:
-		out = group(all, func(t source.Track) []source.ArtistRef {
-			if t.AlbumID == "" {
+		items = group(all, func(p played) []source.ArtistRef {
+			if p.album == "" {
 				return nil
 			}
-			return []source.ArtistRef{{ID: t.AlbumID}}
-		}, func(t source.Track, _ source.ArtistRef, n int, last int64) Count {
-			return Count{Album: &source.Album{Library: t.Library, ID: t.AlbumID, Name: t.Album, Artist: t.AlbumArtist,
-				Year: t.Year, Genre: t.Genre, CoverID: t.CoverID, PlayCount: n, LastPlayed: last}}
+			return []source.ArtistRef{{ID: p.album}}
 		})
 	case source.ItemArtist:
-		out = group(all, artistRefs, func(t source.Track, a source.ArtistRef, _ int, _ int64) Count {
-			return Count{Artist: &Artist{Library: t.Library, ID: a.ID, Name: a.Name}}
-		})
+		items = group(all, func(p played) []source.ArtistRef { return p.artists })
 	default:
-		for _, p := range all {
-			t := p.track
-			t.PlayCount, t.LastPlayed = p.n, p.last
-			out = append(out, Count{Track: &t, Count: p.n, LastPlayed: p.last})
+		items = make([]ranked, len(all))
+		for i, p := range all {
+			items[i] = ranked{from: p, n: p.n, last: p.last}
 		}
 	}
-	slices.SortStableFunc(out, func(a, b Count) int {
-		if !recent && a.Count != b.Count {
-			return cmp.Compare(b.Count, a.Count)
+	slices.SortStableFunc(items, func(a, b ranked) int {
+		if !recent && a.n != b.n {
+			return cmp.Compare(b.n, a.n)
 		}
-		return cmp.Compare(b.LastPlayed, a.LastPlayed)
+		return cmp.Compare(b.last, a.last)
 	})
-	if len(out) > limit {
-		out = out[:limit]
+	out := []Count{}
+	for _, it := range items {
+		if len(out) >= limit {
+			break
+		}
+		t, ok, err := s.snapshot(ctx, it.from)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		c := Count{Count: it.n, LastPlayed: it.last}
+		switch kind {
+		case source.ItemAlbum:
+			c.Album = &source.Album{Library: t.Library, ID: it.ref.ID, Name: t.Album, Artist: t.AlbumArtist,
+				Year: t.Year, Genre: t.Genre, CoverID: t.CoverID, PlayCount: it.n, LastPlayed: it.last}
+		case source.ItemArtist:
+			c.Artist = &Artist{Library: t.Library, ID: it.ref.ID, Name: it.ref.Name}
+		default:
+			t.PlayCount, t.LastPlayed = it.n, it.last
+			c.Track = &t
+		}
+		out = append(out, c)
 	}
-	if out == nil {
-		out = []Count{}
+	return out, serversErr
+}
+
+// snapshot is the track a row was last seen as; false when it can't be read.
+func (s *Store) snapshot(ctx context.Context, p played) (source.Track, bool, error) {
+	var t source.Track
+	var data []byte
+	query, args := "SELECT track FROM server_counts WHERE library = ? AND track_id = ?", []any{p.library, p.id}
+	if p.play != 0 {
+		query, args = "SELECT track FROM plays WHERE rowid = ?", []any{p.play}
 	}
-	return out, nil
+	// A QueryRow holds its connection until it is scanned, so only the one used is made.
+	if err := s.db.QueryRowContext(ctx, query, args...).Scan(&data); errors.Is(err, sql.ErrNoRows) {
+		return t, false, nil
+	} else if err != nil {
+		return t, false, err
+	}
+	return t, json.Unmarshal(data, &t) == nil, nil
 }
 
 // artistRefs are a track's artists: its credits, else its single artist.
@@ -420,65 +490,91 @@ func refKey(lib string, a source.ArtistRef) string {
 
 // group adds up tracks per key (an album, an artist); keys gives a track's
 // keys, an ID or else a Name. The newest track of a key makes its item.
-func group(all []played, keys func(source.Track) []source.ArtistRef, item func(source.Track, source.ArtistRef, int, int64) Count) []Count {
-	type acc struct {
-		newest  played
-		ref     source.ArtistRef
-		n       int
-		last    int64
-		ordinal int
-	}
-	byKey := map[string]*acc{}
-	for i, p := range all {
-		for _, k := range keys(p.track) {
-			kk := refKey(p.track.Library, k)
-			a := byKey[kk]
-			if a == nil {
-				a = &acc{ordinal: i, ref: k}
-				byKey[kk] = a
+func group(all []played, keys func(played) []source.ArtistRef) []ranked {
+	at := map[string]int{}
+	var out []ranked
+	for _, p := range all {
+		for _, k := range keys(p) {
+			kk := refKey(p.library, k)
+			i, ok := at[kk]
+			if !ok {
+				i = len(out)
+				at[kk] = i
+				out = append(out, ranked{ref: k})
 			}
+			a := &out[i]
 			a.n += p.n
 			if p.last >= a.last {
-				a.last, a.newest = p.last, p
+				a.last, a.from = p.last, p
 			}
 		}
-	}
-	accs := make([]*acc, 0, len(byKey))
-	for _, a := range byKey {
-		accs = append(accs, a)
-	}
-	slices.SortFunc(accs, func(a, b *acc) int { return cmp.Compare(a.ordinal, b.ordinal) })
-	out := make([]Count, len(accs))
-	for i, a := range accs {
-		c := item(a.newest.track, a.ref, a.n, a.last)
-		c.Count, c.LastPlayed = a.n, a.last
-		out[i] = c
 	}
 	return out
 }
 
-// localPlays is this device's plays per track, each with its newest track
-// snapshot.
-func (s *Store) localPlays(ctx context.Context) ([]played, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT p.track, g.n, g.last FROM (
-			SELECT library, track_id, COUNT(*) AS n, MAX(played_at) AS last FROM plays GROUP BY library, track_id) g
-		JOIN plays p ON p.rowid = (
-			SELECT rowid FROM plays WHERE library = g.library AND track_id = g.track_id AND played_at = g.last ORDER BY rowid DESC LIMIT 1)
-		ORDER BY g.last DESC`)
+// jsonOf is a field of a stored snapshot, NULL when the snapshot is damaged.
+func jsonOf(column, field string) string {
+	return fmt.Sprintf("CASE WHEN json_valid(CAST(%[1]s AS TEXT)) THEN json_extract(CAST(%[1]s AS TEXT), '$.%[2]s') END", column, field)
+}
+
+// artistColumns reads what artistRefs looks at.
+func artistColumns(column string) string {
+	return jsonOf(column, "artists") + ", " + jsonOf(column, "artist") + ", " + jsonOf(column, "artistId")
+}
+
+type artistScan struct{ artists, artist, artistID sql.NullString }
+
+func (a *artistScan) targets() []any { return []any{&a.artists, &a.artist, &a.artistID} }
+
+func (a *artistScan) refs() []source.ArtistRef {
+	t := source.Track{Artist: a.artist.String, ArtistID: a.artistID.String}
+	if a.artists.Valid {
+		_ = json.Unmarshal([]byte(a.artists.String), &t.Artists)
+	}
+	return artistRefs(t)
+}
+
+// localQuery reads this device's plays per track from the index alone, plus
+// what kind groups by from the newest play's row.
+func localQuery(kind string) string {
+	extra, join := "", ""
+	switch kind {
+	case source.ItemAlbum:
+		extra, join = ", p.album_id", "JOIN plays p ON p.rowid = g.play"
+	case source.ItemArtist:
+		extra, join = ", "+artistColumns("p.track"), "JOIN plays p ON p.rowid = g.play"
+	}
+	return `
+		SELECT g.play, g.library, g.track_id, g.n, g.last` + extra + ` FROM (
+			SELECT library, track_id, COUNT(*) AS n, MAX(played_at) AS last, (SELECT rowid FROM plays q
+				WHERE q.library = o.library AND q.track_id = o.track_id ORDER BY q.played_at DESC, q.rowid DESC LIMIT 1) AS play
+			FROM plays o GROUP BY library, track_id) g ` + join + `
+		ORDER BY g.last DESC`
+}
+
+// localPlays is this device's plays per track.
+func (s *Store) localPlays(ctx context.Context, kind string) ([]played, error) {
+	rows, err := s.db.QueryContext(ctx, localQuery(kind))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []played
 	for rows.Next() {
-		var data []byte
 		var p played
-		if err := rows.Scan(&data, &p.n, &p.last); err != nil {
+		var a artistScan
+		dest := []any{&p.play, &p.library, &p.id, &p.n, &p.last}
+		switch kind {
+		case source.ItemAlbum:
+			dest = append(dest, &p.album)
+		case source.ItemArtist:
+			dest = append(dest, a.targets()...)
+		}
+		if err := rows.Scan(dest...); err != nil {
 			return nil, err
 		}
-		if json.Unmarshal(data, &p.track) != nil {
-			continue
+		if kind == source.ItemArtist {
+			p.artists = a.refs()
 		}
 		out = append(out, p)
 	}
@@ -488,47 +584,68 @@ func (s *Store) localPlays(ctx context.Context) ([]played, error) {
 // Annotate sets PlayCount and LastPlayed on tracks and albums anywhere in
 // a browse reply.
 func (s *Store) Annotate(v any) {
+	// Server may read the library's config, so it is asked before the lock
+	// and once per library.
+	servers := map[string]bool{}
+	note := func(lib string) bool {
+		server, ok := servers[lib]
+		if !ok {
+			server = s.server(lib)
+			servers[lib] = server
+		}
+		return server
+	}
+	// A server's items keep its counts, and an album's tracks are its own.
+	visit(v, func(t *source.Track) { note(t.Library) }, func(a *source.Album) bool { return !note(a.Library) })
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.annotate(v)
+	visit(v, func(t *source.Track) {
+		if !servers[t.Library] {
+			st := s.tracks[key(t.Library, t.ID)]
+			t.PlayCount, t.LastPlayed = st.n, st.last
+		}
+	}, func(a *source.Album) bool {
+		if servers[a.Library] {
+			return false
+		}
+		st := s.albums[key(a.Library, a.ID)]
+		a.PlayCount, a.LastPlayed = st.n, st.last
+		return true
+	})
 }
 
 func (s *Store) server(lib string) bool { return s.Server != nil && s.Server(lib) }
 
-func (s *Store) annotate(v any) {
+// visit calls track and album for every one of them in a browse reply; album
+// says whether to go on into its tracks.
+func visit(v any, track func(*source.Track), album func(*source.Album) bool) {
 	switch x := v.(type) {
 	case *source.Track:
-		if s.server(x.Library) {
-			return
-		}
-		st := s.tracks[key(x.Library, x.ID)]
-		x.PlayCount, x.LastPlayed = st.n, st.last
+		track(x)
 	case []source.Track:
 		for i := range x {
-			s.annotate(&x[i])
+			track(&x[i])
 		}
 	case *source.Album:
-		if s.server(x.Library) {
-			return
+		if album(x) {
+			visit(x.Tracks, track, album)
 		}
-		st := s.albums[key(x.Library, x.ID)]
-		x.PlayCount, x.LastPlayed = st.n, st.last
-		s.annotate(x.Tracks)
 	case []source.Album:
 		for i := range x {
-			s.annotate(&x[i])
+			visit(&x[i], track, album)
 		}
 	case *[]source.Track:
-		s.annotate(*x)
+		visit(*x, track, album)
 	case *[]source.Album:
-		s.annotate(*x)
+		visit(*x, track, album)
 	case *source.SearchResult:
-		s.annotate(x.Albums)
-		s.annotate(x.Tracks)
+		visit(x.Albums, track, album)
+		visit(x.Tracks, track, album)
 	case *source.TrackPage:
-		s.annotate(x.Tracks)
+		visit(x.Tracks, track, album)
 	case *source.Playlist:
-		s.annotate(x.Tracks)
+		visit(x.Tracks, track, album)
 	}
 }
 
@@ -578,7 +695,7 @@ func (s *Store) Stats(ctx context.Context, days int) (Stats, error) {
 	}
 	start := time.Date(y, m, d-(days-1), 0, 0, 0, 0, loc)
 
-	rows, err := s.db.QueryContext(ctx, "SELECT track, played_at FROM plays WHERE played_at >= ? ORDER BY played_at, rowid", start.Unix())
+	rows, err := s.db.QueryContext(ctx, statsQuery, start.Unix())
 	if err != nil {
 		return st, err
 	}

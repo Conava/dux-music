@@ -329,13 +329,6 @@
     "comment": ""
   },
   {
-    "term": "%1 more tracks",
-    "translation": "",
-    "context": "list overflow, plural",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "%1 of %2",
     "translation": "",
     "context": "browse page count on a filtered page, %2 is the whole count with its noun: 312 of 1105 tracks | offline rule progress: cached of all, %2 is a track count | playback position: elapsed time of the track's length | storage usage: used of limit",
@@ -549,13 +542,6 @@
     "term": "1 genre",
     "translation": "",
     "context": "genre count, singular",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "1 more track",
-    "translation": "",
-    "context": "list overflow, singular",
     "reference": "",
     "comment": ""
   },
@@ -5271,7 +5257,14 @@
     "comment": ""
   },
   {
-    "term": "No actions. Use Edit page to add some.",
+    "term": "No actions",
+    "translation": "",
+    "context": "buttons and menus settings: a menu picture with no entries",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "No actions. Set them up in Buttons and menus.",
     "translation": "",
     "context": "an item menu with every action removed",
     "reference": "",

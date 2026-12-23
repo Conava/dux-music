@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import qs.Common
 import "Catalog.js" as Catalog
+import "Replies.js" as Replies
 
 // Server and local playlists. Ids are "library:playlistId", local ones ":playlistId"; their tracks load on
 // first open.
@@ -420,8 +421,14 @@ Singleton {
             params.first = true;
         if (first === true && !local)
             forgetEnd(p.library, p.rawId);
+        const ticket = Replies.issue(_loadTickets, id);
         DaemonBridge.call(local ? "localPlaylists.get" : "playlists.get", params, result => {
             if (result.error) {
+                // a newer request has brought the whole list meanwhile
+                if (!Replies.isLatest(root._loadTickets, id, ticket) && Catalog.holdsWhole(root.playlist(id))) {
+                    then?.();
+                    return;
+                }
                 root.log.warn("playlist", id, result.error);
                 if (!quiet)
                     DaemonBridge.notice(I18n.tr("Couldn't load the playlist", "toast when a playlist's tracks can't be loaded"));
@@ -433,7 +440,8 @@ Singleton {
             // holds everything is never replaced by the first page of it
             const cut = result.partial === true && first !== true;
             const partial = result.partial === true && first === true;
-            if (partial && Catalog.holdsWhole(old)) {
+            const stale = !Replies.apply(root._loadTickets, id, ticket, !partial && !cut, Catalog.holdsWhole(old));
+            if (stale || partial && Catalog.holdsWhole(old)) {
                 then?.();
                 return;
             }
@@ -471,26 +479,23 @@ Singleton {
         listFailures = next;
     }
 
-    // the newest playlists.list request per library, and the newest one that brought a list
-    property var _listTickets: ({})
-    property var _listAnswers: ({})
+    property var _loadTickets: Replies.tickets()
+    property var _listTickets: Replies.tickets()
 
     function _listServer(libraryId, then) {
         if (!CatalogService.hasCapability(libraryId, "playlists"))
             return;
-        const ticket = (_listTickets[libraryId] ?? 0) + 1;
-        _listTickets[libraryId] = ticket;
+        const ticket = Replies.issue(_listTickets, libraryId);
         DaemonBridge.call("playlists.list", {
             "library": libraryId
         }, list => {
             if (list.error) {
-                if (ticket === root._listTickets[libraryId])
+                if (Replies.isLatest(root._listTickets, libraryId, ticket))
                     root._setListFailure(libraryId, list);
                 return;
             }
             // a list older than the one shown changes nothing, but its caller still waits for then
-            if (ticket > (root._listAnswers[libraryId] ?? 0)) {
-                root._listAnswers[libraryId] = ticket;
+            if (Replies.apply(root._listTickets, libraryId, ticket, false, false)) {
                 root._setListFailure(libraryId, undefined);
                 root.playlists = root.playlists.filter(p => p.library !== libraryId).concat(list.map(p => Catalog.playlist(p, root.playlist(p.library + ":" + p.id))));
                 root.listedLibraries = Object.assign({}, root.listedLibraries, {
@@ -618,6 +623,12 @@ Singleton {
 
         function onLibraryLoaded(id) {
             root._listServer(id);
+        }
+
+        // only a list that couldn't be read is asked again
+        function onLibraryUnchanged(id) {
+            if (root.listFailures[id] || !root.listedLibraries[id])
+                root._listServer(id);
         }
 
         function onLibraryDropped(id) {

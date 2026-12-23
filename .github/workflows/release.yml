@@ -20,6 +20,7 @@ jobs:
         with:
           submodules: recursive
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-go@v6
         with:
@@ -27,7 +28,7 @@ jobs:
           cache-dependency-path: core/go.sum
 
       - name: Test
-        run: make test-go
+        run: make test-go TESTFLAGS=-count=1
 
       - name: Build release artifacts
         run: make dist QTRUNTIME=0 VERSION="${GITHUB_REF_NAME#v}" COMMIT="${GITHUB_SHA::8}"

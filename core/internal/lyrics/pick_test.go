@@ -248,15 +248,13 @@ func TestDecideShowsLooseAnswersSyncedOnlyWithASureFit(t *testing.T) {
 		assert.Equal(t, MatchOther, autoOf(o).Match)
 		assert.Equal(t, "line", choicesOf(nil, loose)[0].Timing, "the menu lists what the source has")
 	})
-}
 
-// A recording that ends early still gets the whole song's lyrics, up to where
-// it ends.
-func TestDecideEndsTheLyricsWithTheRecording(t *testing.T) {
-	rec := fakeRecording{fits: map[duxlyrics.Provider]fake{duxlyrics.LRCLIB: {3, 2}}}
-	got := decide(allProviders(), nil, []*duxlyrics.Result{song(duxlyrics.LRCLIB, 0)}, 100*time.Second, rec).res
-	require.Len(t, got.Synced, 22)
-	assert.InDelta(t, 97, float64(got.Synced[21].Start), 0.001)
+	t.Run("a recording that ends early gets the whole song's lyrics up to there", func(t *testing.T) {
+		rec := fakeRecording{fits: fits{lrclib: {3, 2}}}
+		got := decide(allProviders(), nil, []*duxlyrics.Result{song(lrclib, 0)}, 100*time.Second, rec).res
+		require.Len(t, got.Synced, 22)
+		assert.InDelta(t, 97, float64(got.Synced[21].Start), 0.001)
+	})
 }
 
 // A track without a local copy can't be measured, so lyrics found only

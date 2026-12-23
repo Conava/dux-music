@@ -87,4 +87,11 @@ func TestVolumeTarget(t *testing.T) {
 			assert.Equal(t, tc.wantTarget == VolumeSystem, sys.muted)
 		})
 	}
+	t.Run("boost turned off drops the volume to the limit", func(t *testing.T) {
+		p := New(Config{Binary: filepath.Join(t.TempDir(), "no-mpv")})
+		p.volume = 120
+		p.opts.VolumeMax = 100
+		p.applyOptions(context.Background())
+		assert.Equal(t, 100.0, p.status().Volume)
+	})
 }

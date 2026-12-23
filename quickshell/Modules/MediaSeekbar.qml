@@ -139,10 +139,12 @@ Item {
         active: root.shown
     }
 
+    readonly property int settlePollInterval: 80
+
     // after a seek the preview holds until the reported position catches up
     Timer {
         id: settle
-        interval: 80
+        interval: root.settlePollInterval
         repeat: true
         onTriggered: {
             if (root.isSeeking || root.committedSeekRatio < 0 || Math.abs(root.playerValue - root.committedSeekRatio) <= 0.0015 || root.settleChecks <= 0) {

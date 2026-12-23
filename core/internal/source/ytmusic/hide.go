@@ -30,21 +30,69 @@ var (
 	_ source.AIFilter = (*discovery)(nil)
 	_ source.AIMarker = (*discovery)(nil)
 
-	// filters are the blocklist and the label checker by cache directory and
+	// filters are the open blocklists and label checkers by cache directory and
 	// base address; saving a library builds a new Source on the same ones.
-	filters sync.Map
+	filters = struct {
+		sync.Mutex
+		byKey map[string]*sharedFilter
+	}{byKey: map[string]*sharedFilter{}}
 )
 
+// sharedFilter is closed when the last Source using it is.
 type sharedFilter struct {
 	list   *aifilter.List
 	checks *aifilter.Checker
+
+	key string
+	// users and closed are guarded by filters; no users means it is closing,
+	// and closed says when it has.
+	users  int
+	closed chan struct{}
 }
 
+// filterFor gives the filter of the cache directory and base address to one
+// more Source, which calls release when it closes.
 func filterFor(env source.Env, base string) *sharedFilter {
 	key := env.CacheDir + "\n" + base
-	if f, ok := filters.Load(key); ok {
-		return f.(*sharedFilter)
+	for {
+		filters.Lock()
+		f := filters.byKey[key]
+		switch {
+		case f == nil:
+			f = newFilter(env, base)
+			f.key, f.closed = key, make(chan struct{})
+			filters.byKey[key] = f
+		case f.users == 0:
+			filters.Unlock()
+			// Its last verdicts are being written; the next one reads them.
+			<-f.closed
+			continue
+		}
+		f.users++
+		filters.Unlock()
+		return f
 	}
+}
+
+func (f *sharedFilter) release() {
+	filters.Lock()
+	f.users--
+	last := f.users == 0
+	filters.Unlock()
+	if !last {
+		return
+	}
+	var wg sync.WaitGroup
+	wg.Go(f.list.Close)
+	wg.Go(f.checks.Close)
+	wg.Wait()
+	filters.Lock()
+	delete(filters.byKey, f.key)
+	filters.Unlock()
+	close(f.closed)
+}
+
+func newFilter(env source.Env, base string) *sharedFilter {
 	dir := ""
 	if env.CacheDir != "" {
 		dir = filepath.Join(env.CacheDir, "aifilter")
@@ -56,12 +104,11 @@ func filterFor(env source.Env, base string) *sharedFilter {
 	// The filter has a link of its own: a rate limit on its requests must not
 	// hold the search, browse and Home requests, and the reverse.
 	lk := link.New()
-	f, _ := filters.LoadOrStore(key, &sharedFilter{
+	return &sharedFilter{
 		list: aifilter.NewList(aifilter.ListOptions{URL: listURL, Dir: dir, Client: &http.Client{Transport: lk, Timeout: 60 * time.Second}, Metered: env.Metered}),
 		checks: aifilter.NewChecker(aifilter.CheckerOptions{Client: &http.Client{Transport: lk}, Base: origin,
-			Lang: systemLanguage(), Region: systemRegion(), Dir: dir, Metered: env.Metered}),
-	})
-	return f.(*sharedFilter)
+			Lang: source.SystemLanguage(), Region: systemRegion(), Dir: dir, Metered: env.Metered}),
+	}
 }
 
 // systemRegion is the upper-case country of the locale ("de_DE.UTF-8"), empty when it has none.

@@ -28,6 +28,11 @@ SettingsPage {
         syncPage = false;
     }
 
+    // not for the settings search's unseen copy, which is disabled
+    OutputWatch {
+        active: root.visible && root.enabled && (root.Window.window?.visible ?? false)
+    }
+
     SettingsCard {
         visible: !root.syncPage
         title: I18n.tr("Outputs", "playback device settings section")

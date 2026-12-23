@@ -15,7 +15,6 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
-	"github.com/Conava/dux-music/core/internal/keyring"
 	"github.com/Conava/dux-music/core/internal/playlists"
 	"github.com/Conava/dux-music/core/internal/source"
 )
@@ -62,7 +61,8 @@ func New(cfg Config) *Service {
 
 func secretID(provider string) string { return "artistinfo-" + provider }
 
-// key is the user's API key for a provider, read from the keyring once.
+// key is the user's API key for a provider. It is read from the keyring until
+// that succeeds or says there is none, so unlocking it later is enough.
 func (s *Service) key(provider string) string {
 	s.mu.Lock()
 	k, ok := s.keys[provider]
@@ -71,8 +71,9 @@ func (s *Service) key(provider string) string {
 		return k
 	}
 	k, err := s.cfg.Secrets.Get(secretID(provider), "apiKey")
-	if errors.Is(err, keyring.ErrLocked) || errors.Is(err, keyring.ErrUnavailable) {
+	if err != nil && !errors.Is(err, source.ErrNoSecret) {
 		log.Warnf("artists: can't read the %s key: %v", provider, err)
+		return ""
 	}
 	s.mu.Lock()
 	s.keys[provider] = k

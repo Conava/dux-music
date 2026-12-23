@@ -90,11 +90,43 @@ func TestDiscoverySearchReadsPlaylists(t *testing.T) {
 	assert.True(t, p.ReadOnly)
 }
 
-func TestDiscoverySearchRefusesAnEmptyQuery(t *testing.T) {
-	d, f, _ := newTestDiscovery(t, nil)
-	_, err := d.CatalogSearch(t.Context(), " \x00 ", 10)
-	require.Error(t, err)
-	assert.Empty(t, f.hits)
+func TestSearchPageCursorsAreCheckedAndEndTheList(t *testing.T) {
+	t.Run("bad input is refused before any request", func(t *testing.T) {
+		d, f, _ := newTestDiscovery(t, nil)
+		cases := []struct{ name, query, kind, cursor string }{
+			{"too long", "q", source.CatalogTracks, strings.Repeat("a", 4097)},
+			{"control character", "q", source.CatalogTracks, "abc\ndef"},
+			{"quote", "q", source.CatalogTracks, `abc"def`},
+			{"space", "q", source.CatalogTracks, "ab cd"},
+			{"non-ascii", "q", source.CatalogTracks, "é"},
+			{"empty query", " \x00 ", source.CatalogTracks, ""},
+			{"unknown kind", "q", "videos", ""},
+		}
+		for _, c := range cases {
+			_, err := d.CatalogSearchPage(t.Context(), c.query, c.kind, c.cursor)
+			assert.Error(t, err, c.name)
+		}
+		assert.Empty(t, f.hits)
+	})
+	t.Run("an empty query is refused by the whole search too", func(t *testing.T) {
+		d, f, _ := newTestDiscovery(t, nil)
+		_, err := d.CatalogSearch(t.Context(), " \x00 ", 10)
+		require.Error(t, err)
+		assert.Empty(t, f.hits)
+	})
+	t.Run("a cursor at the limit is sent", func(t *testing.T) {
+		d, f, _ := newTestDiscovery(t, map[string]string{"search": "search-songs-cont.json"})
+		_, err := d.CatalogSearchPage(t.Context(), "q", source.CatalogTracks, strings.Repeat("a", 4096))
+		require.NoError(t, err)
+		assert.NotEmpty(t, f.hits)
+	})
+	t.Run("a page that names its own cursor ends the list", func(t *testing.T) {
+		d, _, _ := newTestDiscovery(t, map[string]string{"search": "search-songs-cont.json"})
+		p, err := d.CatalogSearchPage(t.Context(), "q", source.CatalogTracks, "CONT-search-songs-cont-1")
+		require.NoError(t, err)
+		assert.NotEmpty(t, p.Tracks)
+		assert.Empty(t, p.Cursor)
+	})
 }
 
 const (
@@ -105,98 +137,66 @@ const (
 )
 
 // A continuation request has no query or params, so the fake keys it as plain "search".
-func TestCatalogSearchPageContinuesSongs(t *testing.T) {
-	d, f, rem := newTestDiscovery(t, map[string]string{
-		"search daft punk " + songsFilter: "search-songs-page.json",
-		"search":                          "search-songs-cont.json",
-	})
-
-	p1, err := d.CatalogSearchPage(t.Context(), "daft punk", source.CatalogTracks, "")
-	require.NoError(t, err)
-	require.NotEmpty(t, p1.Tracks)
-	require.Equal(t, "CONT-search-songs-page-1", p1.Cursor)
-	assert.Empty(t, p1.Albums)
-
-	p2, err := d.CatalogSearchPage(t.Context(), "daft punk", source.CatalogTracks, p1.Cursor)
-	require.NoError(t, err)
-	require.NotEmpty(t, p2.Tracks)
-	assert.Equal(t, "CONT-search-songs-cont-1", p2.Cursor)
-
-	ids := map[string]bool{}
-	for _, tr := range append(append([]source.Track{}, p1.Tracks...), p2.Tracks...) {
-		assert.False(t, ids[tr.ID], "page two repeats %s", tr.ID)
-		ids[tr.ID] = true
-		assert.Equal(t, "yt", tr.Library)
+func TestCatalogSearchPagesListTheirKindAndContinue(t *testing.T) {
+	filter := map[string]string{source.CatalogTracks: songsFilter, source.CatalogAlbums: albumsFilter,
+		source.CatalogArtists: artistsFilter, source.CatalogPlaylists: playlistsFilter}
+	for _, tc := range []struct {
+		name, kind, query, first, next string
+		check                          func(t *testing.T, d *discovery, p source.CatalogPage, f *discTube, rem *discRemembered)
+	}{
+		{"songs continue without repeats and are remembered", source.CatalogTracks, "daft punk", "search-songs-page.json", "search-songs-cont.json",
+			func(t *testing.T, d *discovery, p1 source.CatalogPage, f *discTube, rem *discRemembered) {
+				require.NotEmpty(t, p1.Tracks)
+				require.Equal(t, "CONT-search-songs-page-1", p1.Cursor)
+				assert.Empty(t, p1.Albums)
+				p2, err := d.CatalogSearchPage(t.Context(), "daft punk", source.CatalogTracks, p1.Cursor)
+				require.NoError(t, err)
+				require.NotEmpty(t, p2.Tracks)
+				assert.Equal(t, "CONT-search-songs-cont-1", p2.Cursor)
+				ids := map[string]bool{}
+				for _, tr := range append(append([]source.Track{}, p1.Tracks...), p2.Tracks...) {
+					assert.False(t, ids[tr.ID], "page two repeats %s", tr.ID)
+					ids[tr.ID] = true
+					assert.Equal(t, "yt", tr.Library)
+				}
+				assert.Len(t, rem.tracks, len(ids), "every listed track is remembered")
+				assert.Equal(t, []string{"search daft punk " + songsFilter, "search"}, f.hits)
+			}},
+		{"albums continue and singles are marked", source.CatalogAlbums, "daft punk", "search-albums.json", "search-albums-cont.json",
+			func(t *testing.T, d *discovery, p1 source.CatalogPage, _ *discTube, _ *discRemembered) {
+				require.NotEmpty(t, p1.Albums)
+				require.NotEmpty(t, p1.Cursor)
+				assert.Equal(t, map[string]int{source.ReleaseAlbum: 4, source.ReleaseSingle: 1}, albumTypes(p1.Albums))
+				p2, err := d.CatalogSearchPage(t.Context(), "daft punk", source.CatalogAlbums, p1.Cursor)
+				require.NoError(t, err)
+				require.NotEmpty(t, p2.Albums)
+				assert.NotEqual(t, p1.Albums[0].ID, p2.Albums[0].ID)
+				assert.Equal(t, "yt", p2.Albums[0].Library)
+			}},
+		{"artists end without a continuation", source.CatalogArtists, "daft punk", "search-artists.json", "",
+			func(t *testing.T, _ *discovery, p source.CatalogPage, _ *discTube, _ *discRemembered) {
+				assert.Len(t, p.Artists, 4)
+				assert.Empty(t, p.Cursor)
+			}},
+		{"playlists are read-only", source.CatalogPlaylists, "mix", "search-playlists.json", "",
+			func(t *testing.T, _ *discovery, p source.CatalogPage, _ *discTube, _ *discRemembered) {
+				require.NotEmpty(t, p.Playlists)
+				assert.True(t, p.Playlists[0].ReadOnly)
+				assert.Equal(t, "yt", p.Playlists[0].Library)
+				assert.NotEmpty(t, p.Cursor)
+			}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			routes := map[string]string{"search " + tc.query + " " + filter[tc.kind]: tc.first}
+			if tc.next != "" {
+				routes["search"] = tc.next
+			}
+			d, f, rem := newTestDiscovery(t, routes)
+			p, err := d.CatalogSearchPage(t.Context(), tc.query, tc.kind, "")
+			require.NoError(t, err)
+			tc.check(t, d, p, f, rem)
+		})
 	}
-	assert.Len(t, rem.tracks, len(ids), "every listed track is remembered")
-	assert.Equal(t, []string{"search daft punk " + songsFilter, "search"}, f.hits)
-}
-
-func TestCatalogSearchPageAlbumsContinue(t *testing.T) {
-	d, _, _ := newTestDiscovery(t, map[string]string{
-		"search daft punk " + albumsFilter: "search-albums.json",
-		"search":                           "search-albums-cont.json",
-	})
-	p1, err := d.CatalogSearchPage(t.Context(), "daft punk", source.CatalogAlbums, "")
-	require.NoError(t, err)
-	require.NotEmpty(t, p1.Albums)
-	require.NotEmpty(t, p1.Cursor)
-	p2, err := d.CatalogSearchPage(t.Context(), "daft punk", source.CatalogAlbums, p1.Cursor)
-	require.NoError(t, err)
-	require.NotEmpty(t, p2.Albums)
-	assert.NotEqual(t, p1.Albums[0].ID, p2.Albums[0].ID)
-	assert.Equal(t, "yt", p2.Albums[0].Library)
-}
-
-func TestCatalogSearchPageArtistsEndWithoutContinuation(t *testing.T) {
-	d, _, _ := newTestDiscovery(t, map[string]string{"search daft punk " + artistsFilter: "search-artists.json"})
-	p, err := d.CatalogSearchPage(t.Context(), "daft punk", source.CatalogArtists, "")
-	require.NoError(t, err)
-	assert.Len(t, p.Artists, 4)
-	assert.Empty(t, p.Cursor)
-}
-
-func TestCatalogSearchPageReadsPlaylists(t *testing.T) {
-	d, _, _ := newTestDiscovery(t, map[string]string{"search mix " + playlistsFilter: "search-playlists.json"})
-	p, err := d.CatalogSearchPage(t.Context(), "mix", source.CatalogPlaylists, "")
-	require.NoError(t, err)
-	require.NotEmpty(t, p.Playlists)
-	assert.True(t, p.Playlists[0].ReadOnly)
-	assert.Equal(t, "yt", p.Playlists[0].Library)
-	assert.NotEmpty(t, p.Cursor)
-}
-
-func TestCatalogSearchPageRefusesBadInputBeforeAnyRequest(t *testing.T) {
-	d, f, _ := newTestDiscovery(t, nil)
-	cases := []struct{ name, query, kind, cursor string }{
-		{"too long", "q", source.CatalogTracks, strings.Repeat("a", 4097)},
-		{"control character", "q", source.CatalogTracks, "abc\ndef"},
-		{"quote", "q", source.CatalogTracks, `abc"def`},
-		{"space", "q", source.CatalogTracks, "ab cd"},
-		{"non-ascii", "q", source.CatalogTracks, "é"},
-		{"empty query", " \x00 ", source.CatalogTracks, ""},
-		{"unknown kind", "q", "videos", ""},
-	}
-	for _, c := range cases {
-		_, err := d.CatalogSearchPage(t.Context(), c.query, c.kind, c.cursor)
-		assert.Error(t, err, c.name)
-	}
-	assert.Empty(t, f.hits)
-}
-
-func TestCatalogSearchPageAcceptsACursorAtTheLimit(t *testing.T) {
-	d, f, _ := newTestDiscovery(t, map[string]string{"search": "search-songs-cont.json"})
-	_, err := d.CatalogSearchPage(t.Context(), "q", source.CatalogTracks, strings.Repeat("a", 4096))
-	require.NoError(t, err)
-	assert.NotEmpty(t, f.hits)
-}
-
-func TestCatalogSearchPageEndsOnTheSameCursor(t *testing.T) {
-	d, _, _ := newTestDiscovery(t, map[string]string{"search": "search-songs-cont.json"})
-	p, err := d.CatalogSearchPage(t.Context(), "q", source.CatalogTracks, "CONT-search-songs-cont-1")
-	require.NoError(t, err)
-	assert.NotEmpty(t, p.Tracks)
-	assert.Empty(t, p.Cursor)
 }
 
 func TestCatalogSearchPageSendsNoCookiesAndTheCursor(t *testing.T) {
@@ -210,7 +210,7 @@ func TestCatalogSearchPageSendsNoCookiesAndTheCursor(t *testing.T) {
 		_, _ = w.Write([]byte(discFixture(t, "search-songs-cont.json")))
 	}))
 	t.Cleanup(srv.Close)
-	c, err := innertube.New(innertube.Options{Base: srv.URL, Cookies: "SAPISID=x; __Secure-3PAPISID=x"})
+	c, err := innertube.New(innertube.Options{Base: srv.URL, Cookies: "SAPISID=x; __Secure-3PAPISID=x", Rate: testRate})
 	require.NoError(t, err)
 	require.True(t, c.SignedIn())
 	d := newDiscovery(c, func([]source.Track) {})
@@ -236,15 +236,6 @@ func albumTypes(albums []source.Album) map[string]int {
 		n[a.ReleaseType]++
 	}
 	return n
-}
-
-func TestCatalogSearchPageMarksSingles(t *testing.T) {
-	d, _, _ := newTestDiscovery(t, map[string]string{"search daft punk " + albumsFilter: "search-albums.json"})
-
-	page, err := d.CatalogSearchPage(t.Context(), "daft punk", source.CatalogAlbums, "")
-	require.NoError(t, err)
-
-	assert.Equal(t, map[string]int{source.ReleaseAlbum: 4, source.ReleaseSingle: 1}, albumTypes(page.Albums))
 }
 
 func TestDiscoverySearchFillsLengthsTheListLeavesOut(t *testing.T) {

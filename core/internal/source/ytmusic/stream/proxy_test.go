@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Conava/dux-music/core/internal/testenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -36,11 +37,13 @@ func fetch(t *testing.T, method, url, rng string) (*http.Response, []byte) {
 	return resp, body
 }
 
-func TestProxyServesRangesByteExactWhileUpstreamRefusesRangeHeaders(t *testing.T) {
+func TestProxyServesTheFileByRangeWhileUpstreamRefusesRangeHeaders(t *testing.T) {
+	st := testenv.NewSteps(t)
 	const size = 9_000_001
 	f := newFakeYT(t, size)
 	_, u := newTestProxy(t, f)
 
+	st.Step("every range is byte exact")
 	tests := []struct {
 		name   string
 		rng    string
@@ -57,71 +60,65 @@ func TestProxyServesRangesByteExactWhileUpstreamRefusesRangeHeaders(t *testing.T
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			resp, body := fetch(t, http.MethodGet, u, tt.rng)
-			assert.Equal(t, tt.status, resp.StatusCode)
-			assert.Equal(t, "bytes", resp.Header.Get("Accept-Ranges"))
-			assert.Equal(t, "audio/webm", resp.Header.Get("Content-Type"))
-			assert.Equal(t, "bytes "+itoa(tt.lo)+"-"+itoa(tt.hi)+"/"+itoa(size), resp.Header.Get("Content-Range"))
-			assert.True(t, bytes.Equal(f.data[tt.lo:tt.hi+1], body), "bytes differ")
+			assert.Equal(st, tt.status, resp.StatusCode)
+			assert.Equal(st, "bytes", resp.Header.Get("Accept-Ranges"))
+			assert.Equal(st, "audio/webm", resp.Header.Get("Content-Type"))
+			assert.Equal(st, "bytes "+itoa(tt.lo)+"-"+itoa(tt.hi)+"/"+itoa(size), resp.Header.Get("Content-Range"))
+			assert.True(st, bytes.Equal(f.data[tt.lo:tt.hi+1], body), "bytes differ")
 		})
 	}
-	assert.Zero(t, f.get(func(f *fakeYT) int { return f.rangeHeader }), "a Range header reached upstream")
-}
+	assert.Zero(st, f.get(func(f *fakeYT) int { return f.rangeHeader }), "a Range header reached upstream")
 
-func TestProxyPlainGetStreamsTheWholeFile(t *testing.T) {
-	f := newFakeYT(t, 5_000_000)
-	_, u := newTestProxy(t, f)
+	st.Step("a plain GET streams the whole file")
 	resp, body := fetch(t, http.MethodGet, u, "")
-	assert.Equal(t, 200, resp.StatusCode)
-	assert.Equal(t, "5000000", resp.Header.Get("Content-Length"))
-	assert.True(t, bytes.Equal(f.data, body))
-}
+	assert.Equal(st, 200, resp.StatusCode)
+	assert.Equal(st, itoa(size), resp.Header.Get("Content-Length"))
+	assert.True(st, bytes.Equal(f.data, body))
 
-func TestProxyHeadAnswersTheLengthWithoutFetching(t *testing.T) {
-	f := newFakeYT(t, 3_000_000)
-	_, u := newTestProxy(t, f)
+	st.Step("HEAD answers the length without fetching")
 	before := f.get(func(f *fakeYT) int { return f.rangeParam })
-	resp, body := fetch(t, http.MethodHead, u, "")
-	assert.Equal(t, 200, resp.StatusCode)
-	assert.Equal(t, "3000000", resp.Header.Get("Content-Length"))
-	assert.Empty(t, body)
-	assert.Equal(t, before, f.get(func(f *fakeYT) int { return f.rangeParam }))
+	resp, body = fetch(t, http.MethodHead, u, "")
+	assert.Equal(st, 200, resp.StatusCode)
+	assert.Equal(st, itoa(size), resp.Header.Get("Content-Length"))
+	assert.Empty(st, body)
+	assert.Equal(st, before, f.get(func(f *fakeYT) int { return f.rangeParam }))
+
+	st.Step("a range beyond the file is refused")
+	resp, _ = fetch(t, http.MethodGet, u, "bytes="+itoa(size)+"-")
+	assert.Equal(st, http.StatusRequestedRangeNotSatisfiable, resp.StatusCode)
+	assert.Equal(st, "bytes */"+itoa(size), resp.Header.Get("Content-Range"))
 }
 
-func TestProxyRangeBeyondTheFileIsRefused(t *testing.T) {
-	f := newFakeYT(t, 2_000_000)
-	_, u := newTestProxy(t, f)
-	resp, _ := fetch(t, http.MethodGet, u, "bytes=2000000-")
-	assert.Equal(t, http.StatusRequestedRangeNotSatisfiable, resp.StatusCode)
-	assert.Equal(t, "bytes */2000000", resp.Header.Get("Content-Range"))
-}
-
-func TestProxyResolvesAgainAfterAnExpiredURL(t *testing.T) {
+func TestProxyResolvesAgainAfterAnExpiredURLButOnlyOnce(t *testing.T) {
+	st := testenv.NewSteps(t)
 	f := newFakeYT(t, 3_000_000)
 	_, u := newTestProxy(t, f)
+
+	st.Step("an expired URL is resolved again behind the request")
 	hits := f.get(func(f *fakeYT) int { return f.playerHits })
 	f.set(func(f *fakeYT) { f.fail403 = 1 })
 	resp, body := fetch(t, http.MethodGet, u, "bytes=1000-2000")
-	assert.Equal(t, 206, resp.StatusCode)
-	assert.True(t, bytes.Equal(f.data[1000:2001], body))
-	assert.Equal(t, hits+1, f.get(func(f *fakeYT) int { return f.playerHits }))
-}
+	assert.Equal(st, 206, resp.StatusCode)
+	assert.True(st, bytes.Equal(f.data[1000:2001], body))
+	assert.Equal(st, hits+1, f.get(func(f *fakeYT) int { return f.playerHits }))
 
-func TestProxyGivesUpAfterASecond403(t *testing.T) {
-	f := newFakeYT(t, 3_000_000)
-	_, u := newTestProxy(t, f)
+	st.Step("a second refusal gives up")
 	f.set(func(f *fakeYT) { f.fail403 = 100 })
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, u, nil)
-	require.NoError(t, err)
+	require.NoError(st, err)
 	req.Header.Set("Range", "bytes=0-9")
-	resp, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
+	resp, err = http.DefaultClient.Do(req)
+	require.NoError(st, err)
 	defer resp.Body.Close()
-	assert.Equal(t, http.StatusBadGateway, resp.StatusCode)
+	assert.Equal(st, http.StatusBadGateway, resp.StatusCode)
 }
 
-func TestProxyRefusesRequestsWithoutTheToken(t *testing.T) {
+func TestProxyServesOnlyItsOwnURLsUntilClosed(t *testing.T) {
+	st := testenv.NewSteps(t)
 	f := newFakeYT(t, 1_500_000)
-	_, u := newTestProxy(t, f)
+	p, u := newTestProxy(t, f)
+
+	st.Step("requests without the token, the host or a read method are refused")
 	parts := strings.SplitN(strings.TrimPrefix(u, "http://"), "/", 3)
 	host, token, rest := parts[0], parts[1], parts[2]
 	tests := map[string]string{
@@ -132,40 +129,38 @@ func TestProxyRefusesRequestsWithoutTheToken(t *testing.T) {
 	for name, target := range tests {
 		t.Run(name, func(t *testing.T) {
 			resp, _ := fetch(t, http.MethodGet, target, "")
-			assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+			assert.Equal(st, http.StatusNotFound, resp.StatusCode)
 		})
 	}
 	t.Run("foreign host header", func(t *testing.T) {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, u, nil)
-		require.NoError(t, err)
+		require.NoError(st, err)
 		req.Host = "evil.example"
 		resp, err := http.DefaultClient.Do(req)
-		require.NoError(t, err)
+		require.NoError(st, err)
 		defer resp.Body.Close()
-		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+		assert.Equal(st, http.StatusNotFound, resp.StatusCode)
 	})
 	t.Run("bad method", func(t *testing.T) {
 		resp, _ := fetch(t, http.MethodPost, u, "")
-		assert.Equal(t, http.StatusMethodNotAllowed, resp.StatusCode)
+		assert.Equal(st, http.StatusMethodNotAllowed, resp.StatusCode)
 	})
-}
 
-func TestProxyStopsServingAfterClose(t *testing.T) {
-	f := newFakeYT(t, 1_500_000)
-	p, u := newTestProxy(t, f)
-	require.NoError(t, p.Close())
-	_, err := http.Get(u) //nolint:noctx // the listener is gone; nothing to cancel
-	assert.Error(t, err)
-	_, err = p.URL(t.Context(), testVideoID, PreferOpus)
-	assert.Error(t, err)
-}
-
-func TestProxyURLSurfacesResolveErrors(t *testing.T) {
-	f := newFakeYT(t, 1_500_000)
-	p := NewProxy(New(Options{Base: f.URL}))
-	t.Cleanup(func() { p.Close() })
+	st.Step("a resolve error reaches the caller")
 	_, err := p.URL(t.Context(), "bad id", PreferOpus)
-	assert.Error(t, err)
+	assert.Error(st, err)
+
+	st.Step("nothing is served after Close")
+	require.NoError(st, p.Close())
+	_, err = http.Get(u) //nolint:noctx // the listener is gone; nothing to cancel
+	assert.Error(st, err)
+	_, err = p.URL(t.Context(), testVideoID, PreferOpus)
+	assert.Error(st, err)
+	// a URL call that resolved before Close must not open a listener after it
+	unused := NewProxy(New(Options{Base: f.URL}))
+	require.NoError(st, unused.Close())
+	_, _, err = unused.listen()
+	assert.Error(st, err)
 }
 
 func TestUpstreamAllowList(t *testing.T) {

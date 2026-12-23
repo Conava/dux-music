@@ -16,6 +16,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/ytmusic/link"
+	"github.com/Conava/dux-music/core/internal/testenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -31,29 +32,30 @@ func newAgeRig(t *testing.T, signed string) *refusedRig {
 
 const unavailableRun = "echo 'ERROR: [youtube] x: Video unavailable' >&2; exit 1"
 
-func TestOnlyPlaybackAndDownloadsSignIn(t *testing.T) {
-	g := newAgeRig(t, "exit 1")
-	for _, u := range []source.Urgency{source.Background, source.Queued} {
-		for range 5 {
-			require.ErrorIs(t, g.resolve(t, u), source.ErrAgeRestricted)
+func TestAgeRestrictedTracksSignInOnlyToPlayAndWithinTheLimits(t *testing.T) {
+	t.Run("only playback and downloads sign in", func(t *testing.T) {
+		g := newAgeRig(t, "exit 1")
+		for _, u := range []source.Urgency{source.Background, source.Queued} {
+			for range 5 {
+				require.ErrorIs(t, g.resolve(t, u), source.ErrAgeRestricted)
+			}
 		}
-	}
-	assert.Zero(t, g.runs("signed"))
-}
+		assert.Zero(t, g.runs("signed"))
+	})
+	t.Run("runs keep their distance, and one that fails is the last", func(t *testing.T) {
+		g := newAgeRig(t, unavailableRun)
+		for range 3 {
+			require.ErrorIs(t, g.resolve(t, source.Due), ErrUnavailable)
+		}
+		assert.Equal(t, 3, g.runs("signed"))
+		assert.Equal(t, []time.Duration{signedGap, signedGap}, g.waits)
 
-func TestAgeRestrictedTracksKeepToTheSameLimits(t *testing.T) {
-	g := newAgeRig(t, unavailableRun)
-	for range 3 {
-		require.ErrorIs(t, g.resolve(t, source.Due), ErrUnavailable)
-	}
-	assert.Equal(t, 3, g.runs("signed"))
-	assert.Equal(t, []time.Duration{signedGap, signedGap}, g.waits)
-
-	g = newAgeRig(t, "exit 1")
-	for range 3 {
-		require.ErrorIs(t, g.resolve(t, source.Due), source.ErrStreamRefused)
-	}
-	assert.Equal(t, 1, g.runs("signed"), "one that fails is the last for a while")
+		g = newAgeRig(t, "exit 1")
+		for range 3 {
+			require.ErrorIs(t, g.resolve(t, source.Due), source.ErrStreamRefused)
+		}
+		assert.Equal(t, 1, g.runs("signed"), "one that fails is the last for a while")
+	})
 }
 
 func TestAnAgeRestrictedTrackRefusedAsABotSaysSo(t *testing.T) {
@@ -151,7 +153,7 @@ func TestPlaybackGoesBeforeADownloadsRun(t *testing.T) {
 	require.Eventually(t, func() bool {
 		_, err := os.Stat(filepath.Join(filepath.Dir(g.r.ytdlp), "started"))
 		return err == nil
-	}, 5*time.Second, time.Millisecond)
+	}, testenv.Wait, time.Millisecond)
 	start := time.Now()
 	require.ErrorIs(t, g.resolve(t, source.Due), ErrUnavailable, "it got its run")
 	assert.Less(t, time.Since(start), 5*time.Second)
@@ -219,7 +221,7 @@ func TestASignedRunThatTakesTooLongHasFailed(t *testing.T) {
 			defer cancel()
 			_, err := g.r.Resolve(source.WithUrgency(ctx, source.Due), testVideoID, PreferOpus)
 			require.Error(t, err)
-			assert.Eventually(t, func() bool { return g.r.conn.refusal.signedRefusal(source.Due) != nil }, 5*time.Second, time.Millisecond)
+			assert.Eventually(t, func() bool { return g.r.conn.refusal.signedRefusal(source.Due) != nil }, testenv.Wait, time.Millisecond)
 		})
 	}
 }
@@ -271,7 +273,7 @@ func TestAHoldIsNoRefusedVisitor(t *testing.T) {
 	require.Eventually(t, func() bool {
 		_, err = r.Resolve(t.Context(), testVideoID, PreferOpus)
 		return err == nil
-	}, 5*time.Second, 50*time.Millisecond)
+	}, testenv.Wait, 50*time.Millisecond)
 	assert.NotEqual(t, []string{"", ""}, f.visitorSeen)
 	assert.NotEmpty(t, f.visitorSeen[len(f.visitorSeen)-1])
 }
@@ -288,7 +290,7 @@ func readPID(t *testing.T, file string) int {
 		b, err := os.ReadFile(file)
 		pid, _ = strconv.Atoi(strings.TrimSpace(string(b)))
 		return err == nil && pid > 0
-	}, 10*time.Second, 5*time.Millisecond)
+	}, testenv.Wait, 5*time.Millisecond)
 	return pid
 }
 
@@ -309,7 +311,7 @@ func TestNothingARunStartedOutlivesIt(t *testing.T) {
 			}
 			<-done
 			g.r.Close()
-			assert.Eventually(t, func() bool { return !alive(pid) }, 2*time.Second, time.Millisecond)
+			assert.Eventually(t, func() bool { return !alive(pid) }, testenv.Wait, time.Millisecond)
 			if alive(pid) {
 				_ = syscall.Kill(pid, syscall.SIGKILL)
 			}
@@ -511,7 +513,7 @@ func TestAPlayThatGetsNoRunLeavesADownloadsAlone(t *testing.T) {
 	require.Eventually(t, func() bool {
 		_, err := os.Stat(filepath.Join(filepath.Dir(g.r.ytdlp), "started"))
 		return err == nil
-	}, 5*time.Second, time.Millisecond)
+	}, testenv.Wait, time.Millisecond)
 	require.Error(t, g.resolve(t, source.Due))
 	<-loaded
 	assert.Error(t, g.r.conn.refusal.signedRefusal(source.Download), "its run went on to its own end")

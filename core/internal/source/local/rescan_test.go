@@ -69,10 +69,8 @@ func newRescanEnv(t *testing.T, deep bool, hooks map[int]func() error) *rescanEn
 	writeWAV(t, filepath.Join(e.root, "top.wav"), tags("Top", "Ann", "Ex", "1"))
 	writeWAV(t, filepath.Join(e.root, "Deep/low.wav"), tags("Low", "Ann", "Deep", "1"))
 	writeWAV(t, filepath.Join(e.other, "more.wav"), tags("More", "Bob", "Other", "1"))
+	e.store = newStore(t)
 	var err error
-	e.store, err = library.Open(ctx, filepath.Join(t.TempDir(), "library.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { e.store.Close() })
 	factory := Factory(e.store)
 	counted := func(lib source.Library, env source.Env) (source.Source, error) {
 		e.scans.mu.Lock()
@@ -182,59 +180,6 @@ func TestIndexFollowsConfigChange(t *testing.T) {
 	}
 }
 
-// A second change that comes in while the rescan of the first runs, and that
-// rescan fails, is still followed by one scan; a failure alone isn't.
-func TestChangeDuringFailedRescanStillScans(t *testing.T) {
-	ctx := context.Background()
-	entered, release := make(chan struct{}), make(chan struct{})
-	e := newRescanEnv(t, true, map[int]func() error{
-		2: func() error { close(entered); <-release; return errors.New("disk error") },
-	})
-	_, err := e.m.Update(ctx, e.lib.ID, "", map[string]any{"subfolders": false}, nil)
-	require.NoError(t, err)
-	<-entered
-	_, err = e.m.Update(ctx, e.lib.ID, "", map[string]any{"subfolders": true}, nil)
-	require.NoError(t, err)
-	_, err = e.m.Update(ctx, e.lib.ID, "", map[string]any{"subfolders": false}, nil)
-	require.NoError(t, err)
-	close(release)
-	e.settle(t, 2)
-	require.Equal(t, 3, e.scans.get(), "the setup scan, the failed one and exactly one more")
-	require.Equal(t, 1, e.tracks(t))
-}
-
-func TestFailedRescanDoesNotLoop(t *testing.T) {
-	ctx := context.Background()
-	e := newRescanEnv(t, true, map[int]func() error{2: func() error { return errors.New("disk error") }})
-	_, err := e.m.Update(ctx, e.lib.ID, "", map[string]any{"subfolders": false}, nil)
-	require.NoError(t, err)
-	e.settle(t, 1)
-	require.Equal(t, 2, e.scans.get())
-	_, last, err := e.store.CatalogState(ctx, e.lib.ID)
-	require.NoError(t, err)
-	require.Zero(t, last, "the next start scans it again")
-}
-
-// A change on an idle library is scanned once; a rename scans nothing.
-func TestConfigChangeScansOnce(t *testing.T) {
-	ctx := context.Background()
-	e := newRescanEnv(t, true, nil)
-	_, err := e.m.Update(ctx, e.lib.ID, "", map[string]any{"subfolders": false}, nil)
-	require.NoError(t, err)
-	e.settle(t, 1)
-	require.Equal(t, 2, e.scans.get())
-	require.Equal(t, 1, e.tracks(t))
-}
-
-func TestRenameScansNothing(t *testing.T) {
-	ctx := context.Background()
-	e := newRescanEnv(t, true, nil)
-	_, err := e.m.Update(ctx, e.lib.ID, "Renamed", nil, nil)
-	require.NoError(t, err)
-	e.settle(t, 0)
-	require.Equal(t, 1, e.scans.get())
-}
-
 // A change the index doesn't follow yet is stored: after a restart the startup
 // scan finds the library, and a finished scan clears the mark.
 func TestConfigChangeSurvivesRestart(t *testing.T) {
@@ -293,4 +238,50 @@ func TestScanEndingInsideUpdateKeepsTheReset(t *testing.T) {
 	close(buildRelease)
 	require.NoError(t, <-updated)
 	e.m.Close()
+}
+
+// A failed rescan isn't repeated on its own, but a change that came in while it
+// ran still gets its one scan.
+func TestAFailedRescan(t *testing.T) {
+	ctx := context.Background()
+	subfolders := func(t *testing.T, e *rescanEnv, on bool) {
+		_, err := e.m.Update(ctx, e.lib.ID, "", map[string]any{"subfolders": on}, nil)
+		require.NoError(t, err)
+	}
+	t.Run("does not loop", func(t *testing.T) {
+		e := newRescanEnv(t, true, map[int]func() error{2: func() error { return errors.New("disk error") }})
+		subfolders(t, e, false)
+		e.settle(t, 1)
+		require.Equal(t, 2, e.scans.get())
+		_, last, err := e.store.CatalogState(ctx, e.lib.ID)
+		require.NoError(t, err)
+		require.Zero(t, last, "the next start scans it again")
+	})
+	t.Run("is followed by one scan for a change made while it ran", func(t *testing.T) {
+		entered, release := make(chan struct{}), make(chan struct{})
+		e := newRescanEnv(t, true, map[int]func() error{
+			2: func() error { close(entered); <-release; return errors.New("disk error") },
+		})
+		subfolders(t, e, false)
+		<-entered
+		subfolders(t, e, true)
+		subfolders(t, e, false)
+		close(release)
+		e.settle(t, 2)
+		require.Equal(t, 3, e.scans.get(), "the setup scan, the failed one and exactly one more")
+		require.Equal(t, 1, e.tracks(t))
+	})
+}
+
+// A change on an idle library is scanned once; a rename scans nothing.
+func TestConfigChangeScansOnce(t *testing.T) {
+	ctx := context.Background()
+	e := newRescanEnv(t, true, nil)
+	_, err := e.m.Update(ctx, e.lib.ID, "Renamed", nil, nil)
+	require.NoError(t, err)
+	_, err = e.m.Update(ctx, e.lib.ID, "", map[string]any{"subfolders": false}, nil)
+	require.NoError(t, err)
+	e.settle(t, 1)
+	require.Equal(t, 2, e.scans.get(), "the setup scan and the change's")
+	require.Equal(t, 1, e.tracks(t))
 }

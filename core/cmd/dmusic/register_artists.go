@@ -1,13 +1,12 @@
 package main
 
 import (
-	"os"
-	"strings"
 	"sync/atomic"
 
 	"github.com/Conava/dux-music/core/internal/artists"
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/playlists"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // artistService is set once the artists feature started.
@@ -30,7 +29,7 @@ func init() {
 				Secrets:  d.Secrets,
 				CacheDir: d.CacheDir,
 				Version:  d.Version,
-				Lang:     systemLanguage(),
+				Lang:     source.SystemLanguage(),
 				Publish:  d.Bus.Publish,
 			})
 			artistService.Store(svc)
@@ -42,17 +41,4 @@ func init() {
 			return nil
 		},
 	})
-}
-
-// systemLanguage is the two-letter language of the locale ("de_DE.UTF-8"),
-// empty for the C and POSIX locales, "C.UTF-8" included.
-func systemLanguage() string {
-	for _, v := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
-		l, _, _ := strings.Cut(os.Getenv(v), "_")
-		l, _, _ = strings.Cut(l, ".")
-		if l != "" && l != "C" && l != "POSIX" {
-			return strings.ToLower(l)
-		}
-	}
-	return ""
 }

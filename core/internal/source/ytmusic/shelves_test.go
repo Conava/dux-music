@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 func TestDiscoveryRecommendationShelvesKeepTheirIDs(t *testing.T) {
@@ -113,29 +114,48 @@ func onlyArtists(s source.Shelf) bool {
 	return len(s.Items) > 0
 }
 
-func TestExploreIsSignedInAndHasNoArtistShelf(t *testing.T) {
-	routes := map[string]string{
-		"browse FEmusic_explore":          "explore-signed.json",
-		"browse FEmusic_moods_and_genres": "moods.json",
-	}
+func TestExploreAndTrendingComeFromTheSignedInPages(t *testing.T) {
+	st := testenv.NewSteps(t)
+	routes := map[string]string{"browse FEmusic_explore": "explore-signed.json", "browse FEmusic_moods_and_genres": "moods.json"}
 	s, f := newShelfSource(t, routes, nil)
 
+	st.Step("Explore follows the account and shows no artist shelf")
 	page, err := s.Explore(t.Context())
-	require.NoError(t, err)
+	require.NoError(st, err)
 
 	all, unsigned := f.requests()
-	assert.ElementsMatch(t, []string{"browse FEmusic_explore", "browse FEmusic_moods_and_genres", "browse FEmusic_moods_and_genres"}, all, "only reads, no charts page")
-	assert.Equal(t, []string{"browse FEmusic_moods_and_genres"}, unsigned, "Explore follows the account; only the English reference page is anonymous")
-	assert.NotEmpty(t, page.NewReleases)
+	assert.ElementsMatch(st, []string{"browse FEmusic_explore", "browse FEmusic_moods_and_genres", "browse FEmusic_moods_and_genres"}, all, "only reads, no charts page")
+	assert.Equal(st, []string{"browse FEmusic_moods_and_genres"}, unsigned, "Explore follows the account; only the English reference page is anonymous")
+	assert.NotEmpty(st, page.NewReleases)
 	for _, a := range page.NewReleases {
-		assert.Equal(t, "yt", a.Library)
+		assert.Equal(st, "yt", a.Library)
 	}
-	assert.Equal(t, []string{"Trending", "New music videos"}, shelfTitles(page.Charts))
+	assert.Equal(st, []string{"Trending", "New music videos"}, shelfTitles(page.Charts))
 	for _, sh := range page.Charts {
-		assert.False(t, onlyArtists(sh), sh.Title)
+		assert.False(st, onlyArtists(sh), sh.Title)
 	}
-	assert.Len(t, page.Moods, 5)
-	assert.Len(t, page.Genres, 5)
+	assert.Len(st, page.Moods, 5)
+	assert.Len(st, page.Genres, 5)
+
+	st.Step("every new release is an album or a single")
+	page, err = s.Explore(t.Context())
+	require.NoError(st, err)
+
+	got := albumTypes(page.NewReleases)
+	assert.Equal(st, 5, got[source.ReleaseSingle])
+	assert.Equal(st, 3, got[source.ReleaseAlbum])
+	assert.Len(st, page.NewReleases, 8, "every release has a type")
+
+	st.Step("the Trending shelf is the chart of songs")
+	shelf, err := s.HomeShelf(t.Context(), source.ShelfTrending)
+	require.NoError(st, err)
+
+	assert.Equal(st, source.ShelfTrending, shelf.ID)
+	assert.Equal(st, "Trending", shelf.Title)
+	assert.NotEmpty(st, shelf.Items)
+	for _, it := range shelf.Items {
+		assert.Equal(st, "track", it.Type)
+	}
 }
 
 // categoryGridJSON is a moods-and-genres page of grids; each is a title and the
@@ -168,15 +188,16 @@ func TestExploreTellsMoodsFromGenresByTheirIDs(t *testing.T) {
 	german := strings.NewReplacer("Moods & moments", "Stimmungen", "Genres", "Stile")
 
 	tests := []struct {
-		name     string
-		lang     string
-		page     string
-		wantMood []string
+		name                 string
+		lang                 string
+		page                 string
+		wantMood, wantGenres []string
 	}{
-		{"genres grid first", "en", categoryGridJSON(genres, moods), []string{"Chill", "Focus", "Sleep"}},
-		{"an extra grid before both", "en", categoryGridJSON(picks, genres, moods), []string{"Chill", "Focus", "Sleep"}},
-		{"moods grid first", "en", categoryGridJSON(moods, genres), []string{"Chill", "Focus", "Sleep"}},
-		{"translated titles", "de", categoryGridJSON(genres, moods), []string{"Chill", "Focus", "Sleep"}},
+		{"genres grid first", "en", categoryGridJSON(genres, moods), []string{"Chill", "Focus", "Sleep"}, []string{"Rock", "Classical", "Jazz"}},
+		{"an extra grid before both", "en", categoryGridJSON(picks, genres, moods), []string{"Chill", "Focus", "Sleep"}, []string{"Rock", "Classical", "Jazz"}},
+		{"moods grid first", "en", categoryGridJSON(moods, genres), []string{"Chill", "Focus", "Sleep"}, []string{"Rock", "Classical", "Jazz"}},
+		{"translated titles", "de", categoryGridJSON(genres, moods), []string{"Chill", "Focus", "Sleep"}, []string{"Rock", "Classical", "Jazz"}},
+		{"a mixed grid is neither", "en", categoryGridJSON([]string{"Top picks", "Chill", "Focus", "Sleep", "Rock", "Jazz", "Classical"}, []string{"Genres", "Rock", "Jazz", "Classical"}, moods), []string{"Chill", "Focus", "Sleep"}, []string{"Rock", "Jazz", "Classical"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -186,7 +207,7 @@ func TestExploreTellsMoodsFromGenresByTheirIDs(t *testing.T) {
 			page, err := s.Explore(t.Context())
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantMood, categoryNames(page.Moods))
-			assert.Equal(t, []string{"Rock", "Classical", "Jazz"}, categoryNames(page.Genres))
+			assert.Equal(t, tc.wantGenres, categoryNames(page.Genres))
 		})
 	}
 }
@@ -252,7 +273,7 @@ func TestExploreAndTrendingAskedTogetherReadThePagesOnce(t *testing.T) {
 		_, err := s.Explore(t.Context())
 		assert.NoError(t, err)
 	})
-	require.Eventually(t, func() bool { all, _ := f.requests(); return len(all) > 0 }, 5*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { all, _ := f.requests(); return len(all) > 0 }, testenv.Wait, 5*time.Millisecond)
 	wg.Go(func() {
 		_, err := s.HomeShelf(t.Context(), source.ShelfTrending)
 		assert.NoError(t, err)
@@ -264,17 +285,6 @@ func TestExploreAndTrendingAskedTogetherReadThePagesOnce(t *testing.T) {
 	all, unsigned := f.requests()
 	assert.Len(t, all, 3)
 	assert.Len(t, unsigned, 1, "the English reference is read once")
-}
-
-func TestExploreMixedGridIsNeitherMoodsNorGenres(t *testing.T) {
-	t.Setenv("LC_ALL", "en")
-	mixed := []string{"Top picks", "Chill", "Focus", "Sleep", "Rock", "Jazz", "Classical"}
-	page := categoryGridJSON(mixed, []string{"Genres", "Rock", "Jazz", "Classical"}, []string{"Moods & moments", "Chill", "Focus", "Sleep"})
-	s, _ := newShelfSource(t, map[string]string{"browse FEmusic_moods_and_genres": page}, nil)
-	got, err := s.Explore(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, []string{"Chill", "Focus", "Sleep"}, categoryNames(got.Moods))
-	assert.Equal(t, []string{"Rock", "Jazz", "Classical"}, categoryNames(got.Genres))
 }
 
 func TestExploreDropsAShelfOfOnlyArtists(t *testing.T) {
@@ -406,24 +416,19 @@ func discoverWithMore(t *testing.T) map[string]string {
 	}
 }
 
-func TestDiscoverPagesThroughTheMixContinuation(t *testing.T) {
+func TestAHomeShelfPagesThroughItsContinuationAndRefusesWhatItCannotPage(t *testing.T) {
+	st := testenv.NewSteps(t)
 	s, f := newShelfSource(t, discoverWithMore(t), nil)
 
-	shelf, err := s.HomeShelf(t.Context(), source.ShelfDiscover)
-	require.NoError(t, err)
-	require.Len(t, shelf.Items, 5)
-	assert.Equal(t, "CONT-discover-mix-1", shelf.Cursor, "the first page names the next one")
+	st.Step("an unknown shelf is refused without a request")
+	for _, id := range []string{"", "listen-again", "Mixes"} {
+		_, err := s.HomeShelf(t.Context(), id)
+		assert.Error(st, err, id)
+	}
+	all, _ := f.requests()
+	assert.Empty(st, all)
 
-	next, err := s.HomeShelfPage(t.Context(), source.ShelfDiscover, shelf.Cursor)
-	require.NoError(t, err)
-	assert.Len(t, next.Items, 5)
-	assert.Equal(t, "track", next.Items[0].Type)
-	assert.Empty(t, next.Cursor, "the last page ends the list")
-	assert.Equal(t, 1, f.count("browse continuation CONT-discover-mix-1"))
-}
-
-func TestHomeShelfPageRefusesWhatItCannotPage(t *testing.T) {
-	s, f := newShelfSource(t, discoverWithMore(t), nil)
+	st.Step("nothing that cannot be paged reaches the service")
 	for name, tc := range map[string]struct{ id, cursor string }{
 		"a shelf that comes whole": {source.ShelfMixes, "CONT-discover-mix-1"},
 		"an unknown shelf":         {"listen-again", "CONT-discover-mix-1"},
@@ -431,9 +436,23 @@ func TestHomeShelfPageRefusesWhatItCannotPage(t *testing.T) {
 		"a made-up cursor":         {source.ShelfDiscover, "x y;z"},
 	} {
 		_, err := s.HomeShelfPage(t.Context(), tc.id, tc.cursor)
-		assert.Error(t, err, name)
+		assert.Error(st, err, name)
 	}
-	assert.Equal(t, 0, f.count("browse continuation CONT-discover-mix-1"), "nothing reached the service")
+	all, _ = f.requests()
+	assert.Empty(st, all, "nothing reached the service")
+
+	st.Step("the Discover shelf names its next page and ends after it")
+	shelf, err := s.HomeShelf(t.Context(), source.ShelfDiscover)
+	require.NoError(st, err)
+	require.Len(st, shelf.Items, 5)
+	assert.Equal(st, "CONT-discover-mix-1", shelf.Cursor, "the first page names the next one")
+
+	next, err := s.HomeShelfPage(t.Context(), source.ShelfDiscover, shelf.Cursor)
+	require.NoError(st, err)
+	assert.Len(st, next.Items, 5)
+	assert.Equal(st, "track", next.Items[0].Type)
+	assert.Empty(st, next.Cursor, "the last page ends the list")
+	assert.Equal(st, 1, f.count("browse continuation CONT-discover-mix-1"))
 }
 
 func TestMixKind(t *testing.T) {
@@ -736,7 +755,7 @@ func TestConcurrentRequestsShareOneNewFromArtistsBuild(t *testing.T) {
 	old, err := s.HomeShelf(t.Context(), source.ShelfNewFromArtists)
 	require.NoError(t, err)
 	assert.Len(t, old.Items, 48, "the old shelf comes back at once")
-	assert.Eventually(t, func() bool { return f.count(subs) == 2 }, 10*time.Second, 10*time.Millisecond, "and is read again behind it")
+	assert.Eventually(t, func() bool { return f.count(subs) == 2 }, testenv.Wait, 10*time.Millisecond, "and is read again behind it")
 }
 
 func waitFor[T any](t *testing.T, ch <-chan T) T {
@@ -748,42 +767,6 @@ func waitFor[T any](t *testing.T, ch <-chan T) T {
 		t.Fatal("nothing arrived")
 		panic("unreachable")
 	}
-}
-
-func TestHomeShelfRefusesAnUnknownID(t *testing.T) {
-	s, f := newShelfSource(t, nil, nil)
-	for _, id := range []string{"", "listen-again", "Mixes"} {
-		_, err := s.HomeShelf(t.Context(), id)
-		assert.Error(t, err, id)
-	}
-	all, _ := f.requests()
-	assert.Empty(t, all)
-}
-
-func TestHomeShelfTrendingIsTheExploreChartOfSongs(t *testing.T) {
-	s, _ := newShelfSource(t, map[string]string{"browse FEmusic_explore": "explore-signed.json", "browse FEmusic_moods_and_genres": "moods.json"}, nil)
-
-	shelf, err := s.HomeShelf(t.Context(), source.ShelfTrending)
-	require.NoError(t, err)
-
-	assert.Equal(t, source.ShelfTrending, shelf.ID)
-	assert.Equal(t, "Trending", shelf.Title)
-	assert.NotEmpty(t, shelf.Items)
-	for _, it := range shelf.Items {
-		assert.Equal(t, "track", it.Type)
-	}
-}
-
-func TestExploreNewReleasesMarkSingles(t *testing.T) {
-	s, _ := newShelfSource(t, map[string]string{"browse FEmusic_explore": "explore-signed.json", "browse FEmusic_moods_and_genres": "moods.json"}, nil)
-
-	page, err := s.Explore(t.Context())
-	require.NoError(t, err)
-
-	got := albumTypes(page.NewReleases)
-	assert.Equal(t, 5, got[source.ReleaseSingle])
-	assert.Equal(t, 3, got[source.ReleaseAlbum])
-	assert.Len(t, page.NewReleases, 8, "every release has a type")
 }
 
 func TestRecommendationShelvesMarkSingles(t *testing.T) {

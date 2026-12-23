@@ -278,12 +278,17 @@ func (s *Source) addWatches(w *fsnotify.Watcher, dirs map[string]bool, dir strin
 // may come back (an unmounted drive, a network share).
 func (s *Source) flush(w *fsnotify.Watcher, dirs map[string]bool, pending map[string]bool, full bool) {
 	ctx := s.ctx
+	unlock, err := s.lockIndex(ctx)
+	if err != nil {
+		return // closing
+	}
+	defer unlock()
 	changed, back := s.checkRoots(ctx)
 	for _, root := range back {
 		s.watchRoot(w, dirs, root)
 	}
 	if full || len(back) > 0 {
-		if _, err := s.Scan(ctx, nil); err != nil {
+		if _, err := s.scan(ctx, nil); err != nil {
 			log.Warnf("library %s: rescan after changes: %v", s.lib.Name, err)
 		}
 		s.store.Changed(s.lib.ID, nil)

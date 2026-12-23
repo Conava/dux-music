@@ -25,6 +25,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/lifecycle"
 )
 
 const (
@@ -178,8 +179,9 @@ type listMeta struct {
 // List is the blocklist: read from the copy on disk, refreshed when it is a
 // day old. A failed refresh keeps what is loaded.
 type List struct {
-	opt ListOptions
-	set atomic.Pointer[Set]
+	opt  ListOptions
+	set  atomic.Pointer[Set]
+	work *lifecycle.Group
 
 	mu       sync.Mutex
 	loaded   chan struct{}
@@ -200,7 +202,7 @@ func NewList(o ListOptions) *List {
 	if o.Client == nil {
 		o.Client = &http.Client{Timeout: listTimeout}
 	}
-	return &List{opt: o, loaded: make(chan struct{})}
+	return &List{opt: o, work: lifecycle.New(), loaded: make(chan struct{})}
 }
 
 func cmpOr(v, def int) int {
@@ -241,13 +243,23 @@ func (l *List) start() {
 	l.mu.Unlock()
 	switch {
 	case first:
-		go func() {
+		if !l.work.Go(func() {
 			l.load()
 			close(l.loaded)
 			l.refreshQuietly()
-		}()
+		}) {
+			close(l.loaded)
+		}
 	case due:
-		go l.refreshQuietly()
+		l.work.Go(l.refreshQuietly)
+	}
+}
+
+// Close ends the download in progress and waits for it. A closed list starts
+// no other.
+func (l *List) Close() {
+	if !l.work.Close(closeWait) {
+		log.Warnf("AI list: the download didn't end in time")
 	}
 }
 
@@ -262,9 +274,9 @@ func (l *List) dueLocked() bool {
 }
 
 func (l *List) refreshQuietly() {
-	ctx, cancel := context.WithTimeout(context.Background(), listTimeout)
+	ctx, cancel := context.WithTimeout(l.work.Context(), listTimeout)
 	defer cancel()
-	if err := l.Refresh(ctx); err != nil && !errors.Is(err, errMetered) {
+	if err := l.Refresh(ctx); err != nil && !errors.Is(err, errMetered) && l.work.Context().Err() == nil {
 		log.Warnf("AI list: %v", err)
 	}
 }

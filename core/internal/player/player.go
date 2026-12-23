@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -473,7 +474,9 @@ type Player struct {
 	toldPassed, toldAge bool
 	passPause, passWait time.Duration
 	resolving           map[uint64]bool
-	loading             *load
+	// outdated marks a lookup under way whose result no longer holds.
+	outdated map[uint64]bool
+	loading  *load
 	// cueing says Cue's track is not loaded yet and nobody asked to play it:
 	// a failure stops there, without an error and without moving the queue.
 	cueing         bool
@@ -490,6 +493,12 @@ type Player struct {
 	// crossfade starts its second mpv with them too.
 	mpvArgs     []string
 	scriptProbe scriptProbe
+	// start starts an mpv process (startProcess).
+	start func(ctx context.Context, binary, socket string, extra, env []string) (*process, error)
+	// retiring are backends that are still ending (retire).
+	retiring sync.WaitGroup
+	// saves holds the latest state the writer hasn't written yet.
+	saves chan savedState
 	// gain is the fallback the open file plays with (0: none) and nextGain
 	// the lined-up one's; gainWritten is set once it was changed while open.
 	gain, nextGain float64
@@ -553,10 +562,13 @@ func New(cfg Config) *Player {
 		streams:     map[uint64]Stream{},
 		probes:      map[uint64]context.CancelFunc{},
 		resolving:   map[uint64]bool{},
+		outdated:    map[uint64]bool{},
 		toldHeld:    map[string]bool{},
 		passed:      map[uint64]bool{},
 		passPause:   holdoff.Pause,
 		replyAfter:  playReplyAfter,
+		start:       startProcess,
+		saves:       make(chan savedState, 1),
 	}
 }
 
@@ -569,6 +581,7 @@ func (p *Player) Run(ctx context.Context) {
 	p.setBackend(p.preferred())
 	p.restore()
 	p.noteSession()
+	written := p.startWriter()
 	for {
 		p.armIdle()
 		var notify <-chan struct{}
@@ -583,6 +596,9 @@ func (p *Player) Run(ctx context.Context) {
 			p.dirty = p.cfg.StatePath != ""
 			p.save()
 			p.dropProc()
+			p.retiring.Wait()
+			close(p.saves)
+			<-written
 			return
 		case <-p.idleTimer:
 			p.idleTimer = nil
@@ -656,7 +672,7 @@ func (p *Player) doPlay(ctx context.Context, fn func(ctx context.Context) error)
 	if err != nil || l == nil {
 		return err
 	}
-	applied(ctx)
+	Applied(ctx)
 	select {
 	case err := <-l.done:
 		return err
@@ -684,7 +700,8 @@ func WithApplied(ctx context.Context, fn func()) context.Context {
 	return context.WithValue(ctx, appliedKey{}, fn)
 }
 
-func applied(ctx context.Context) {
+// Applied runs the function WithApplied put on ctx, if any.
+func Applied(ctx context.Context) {
 	if fn, ok := ctx.Value(appliedKey{}).(func()); ok {
 		fn()
 	}
@@ -722,11 +739,11 @@ func (p *Player) ensureProc(ctx context.Context) error {
 	p.proc = proc
 	p.procErr = nil
 	backend := BackendMPV
-	if proc.builtin() {
+	if proc.builtin {
 		backend = BackendBuiltin
 	}
 	p.setBackend(backend)
-	p.devices = proc.builtin() || pipewireReachable()
+	p.devices = proc.builtin || pipewireReachable()
 	p.observe(ctx, proc)
 	p.applyOptions(ctx)
 	p.applyRepeat(ctx)
@@ -759,10 +776,10 @@ func (p *Player) preferred() string {
 func (p *Player) startBackend(ctx context.Context) (*process, error) {
 	if p.preferred() == BackendMPV {
 		p.mpvArgs = append(p.scriptProbe.args(ctx, p.cfg.Binary), p.cfg.ExtraArgs...)
-		proc, err := startProcess(ctx, p.cfg.Binary, p.cfg.Socket, p.mpvArgs, p.audioEnv)
+		proc, err := p.start(ctx, p.cfg.Binary, p.cfg.Socket, p.mpvArgs, p.audioEnv)
 		if err != nil && ctx.Err() == nil {
 			log.Warnf("mpv: %v; starting it again", err)
-			proc, err = startProcess(ctx, p.cfg.Binary, p.cfg.Socket, p.mpvArgs, p.audioEnv)
+			proc, err = p.start(ctx, p.cfg.Binary, p.cfg.Socket, p.mpvArgs, p.audioEnv)
 		}
 		if err == nil || ctx.Err() != nil {
 			return proc, err
@@ -821,7 +838,7 @@ func (p *Player) speed() float64 {
 
 func (p *Player) observe(ctx context.Context, proc *process) {
 	props := []string{"pause", "time-pos", "duration", "volume", "seekable"}
-	if !proc.builtin() {
+	if !proc.builtin {
 		props = append(props, "demuxer-cache-idle")
 	}
 	if p.devices {
@@ -1228,14 +1245,14 @@ func (p *Player) cmd(ctx context.Context, args ...any) (json.RawMessage, error) 
 // stall for good when the sound server goes away, and only a new process
 // recovers; the exit then takes the crash path, which resumes the track.
 func (p *Player) killIfHung(ctx context.Context) {
-	if p.proc.builtin() {
+	if p.proc.builtin {
 		return
 	}
 	if _, err := p.proc.conn.command(ctx, "get_property", "mpv-version"); !errors.Is(err, context.DeadlineExceeded) {
 		return
 	}
 	log.Warnf("mpv stopped answering; replacing it")
-	_ = p.proc.cmd.Process.Kill()
+	_ = p.proc.signal(os.Kill)
 }
 
 func (p *Player) setProp(ctx context.Context, name string, value any) {
@@ -1344,6 +1361,9 @@ func (p *Player) StreamReady(ctx context.Context, ref source.Ref) error {
 			return nil
 		}
 		if _, resolved := p.streams[next.UID]; !resolved {
+			if p.resolving[next.UID] {
+				p.outdated[next.UID] = true
+			}
 			return nil
 		}
 		// With repeat all and one track the next one is the playing one.
@@ -1878,11 +1898,17 @@ func (p *Player) lookup(it Item, urgency source.Urgency) {
 		st, err := p.resolve(lctx, it)
 		_ = p.do(p.runCtx, func(ctx context.Context) error {
 			delete(p.resolving, it.UID)
+			outdated := p.outdated[it.UID]
+			delete(p.outdated, it.UID)
 			if lctx.Err() != nil {
 				return nil
 			}
 			if urgency == source.Due {
 				p.ahead = dueLookup{}
+			}
+			if outdated {
+				p.lookup(it, urgency)
+				return nil
 			}
 			if err != nil {
 				log.Warnf("prefetch next: %v", err)
@@ -2312,7 +2338,7 @@ func (p *Player) Next(ctx context.Context) error {
 	if err != nil || done == nil {
 		return err
 	}
-	applied(ctx)
+	Applied(ctx)
 	select {
 	case err := <-done:
 		return err

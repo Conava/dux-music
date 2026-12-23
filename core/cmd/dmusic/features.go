@@ -19,6 +19,8 @@ type daemon struct {
 	Meter *loudness.Meter
 	// PipeWire says whether the PipeWire tools were found at startup.
 	PipeWire bool
+	// ready closes once every start has returned; it may never, when one hangs.
+	ready <-chan struct{}
 	// onNetwork runs after the network changed; starts add to it.
 	onNetwork []func()
 }

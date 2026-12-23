@@ -48,7 +48,8 @@ func loadState(path string) (savedState, error) {
 	return st, nil
 }
 
-func writeState(path string, st savedState) error {
+// writeState is a variable so tests can stand in a slow disk.
+var writeState = func(path string, st savedState) error {
 	data, err := json.Marshal(st)
 	if err != nil {
 		return err
@@ -99,6 +100,8 @@ func (p *Player) markDirty() {
 	}
 }
 
+// save hands the state to the writer, in place of an older one still waiting.
+// Only the loop calls it, so it never blocks.
 func (p *Player) save() {
 	p.saveTimer = nil
 	if !p.dirty {
@@ -109,7 +112,24 @@ func (p *Player) save() {
 	started := p.everQueued()
 	st := savedState{Version: stateVersion, Started: &started, Queue: p.queue.State(), Position: p.pos, Volume: p.volume, Muted: p.muted,
 		Feed: p.feed != nil || p.refeed, Continue: p.contMode, SavedAt: time.Now()}
-	if err := writeState(p.cfg.StatePath, st); err != nil {
-		log.Warnf("save player state: %v", err)
+	select {
+	case <-p.saves:
+	default:
 	}
+	p.saves <- st
+}
+
+// startWriter writes what save hands over, so a slow disk holds up no command.
+// The returned channel closes once saves is closed and the last state written.
+func (p *Player) startWriter() <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for st := range p.saves {
+			if err := writeState(p.cfg.StatePath, st); err != nil {
+				log.Warnf("save player state: %v", err)
+			}
+		}
+	}()
+	return done
 }

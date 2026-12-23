@@ -22,8 +22,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	testenv.ShortTempDir()
-	os.Exit(m.Run())
+	testenv.Main(m)
 }
 
 func write(t *testing.T, path, content string) {

@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -302,12 +303,20 @@ type Manager struct {
 	// clear, with whether the app's own hearts stay; no walk starts meanwhile.
 	forgetting map[string]bool
 	optMu      sync.Mutex // serializes SetOptions and account changes
+	// cfgMu serializes the writes of a library's stored row, each a read of it
+	// followed by a write of the whole.
+	cfgMu sync.Mutex
+	// unsure holds the libraries whose last scan failed and may have stored a
+	// part; lists sums up the server playlists each had at its last scan.
+	unsure map[string]bool
+	lists  map[string][sha256.Size]byte
 
 	qcMu sync.Mutex
 	qc   *quickConnectSession
 	// Fields so a test can shorten them without racing other tests.
 	qcEvery, qcLifetime time.Duration
 	maxCatalog          int
+	gateEvery           time.Duration
 
 	// ctx ends at Close; work holds the goroutines Close waits for.
 	ctx    context.Context
@@ -350,6 +359,10 @@ func NewManager(store *Store, registry source.Registry, env source.Env, builtin 
 		qcEvery:    quickConnectEvery,
 		qcLifetime: quickConnectLifetime,
 		maxCatalog: maxCatalog,
+		gateEvery:  gateEvery,
+
+		unsure: make(map[string]bool),
+		lists:  make(map[string][sha256.Size]byte),
 	}
 	m.catalogUp = make(chan struct{})
 	m.ctx, m.stop = context.WithCancel(context.Background())
@@ -533,6 +546,10 @@ func (m *Manager) awaitAll(ctx context.Context) {
 	}
 }
 
+// Starter is a source with background work of its own, begun only for the
+// source a library uses, not for one built to check a config.
+type Starter interface{ Start() }
+
 // build (re)creates a library's source. Building may wait for the keyring,
 // so it runs outside the lock.
 func (m *Manager) build(lib source.Library) {
@@ -543,6 +560,9 @@ func (m *Manager) build(lib source.Library) {
 	}
 	if f, ok := src.(source.AIFilter); ok && err == nil {
 		f.SetHideAI(configHideAI(lib.Config))
+	}
+	if s, ok := src.(Starter); ok && err == nil {
+		s.Start()
 	}
 	// Closing a source waits for its background work, so it runs unlocked.
 	var closing []source.Source
@@ -900,6 +920,8 @@ func (m *Manager) Remove(ctx context.Context, id string) error {
 	delete(m.pacers, id)
 	m.changes.Add(1)
 	delete(m.syncOff, id)
+	delete(m.unsure, id)
+	delete(m.lists, id)
 	// The user removed it: the queue passes over its tracks without a notice
 	// until the player drops them.
 	m.noticed[id] = true
@@ -912,7 +934,19 @@ func (m *Manager) Remove(ctx context.Context, id string) error {
 			log.Warnf("clear the cache of library %s: %v", id, err)
 		}
 	}
+	m.removeCovers(id)
 	return m.env.Secrets.Delete(id)
+}
+
+// removeCovers deletes the covers cached for one library. An id that isn't a
+// plain file name would delete something else.
+func (m *Manager) removeCovers(id string) {
+	if m.env.CacheDir == "" || id == "." || id == ".." || filepath.Base(id) != id {
+		return
+	}
+	if err := os.RemoveAll(filepath.Join(m.env.CacheDir, "covers", id)); err != nil {
+		log.Warnf("library %s: can't remove its covers: %v", id, err)
+	}
 }
 
 // Get returns the working source of a library. Using a broken library is
@@ -982,14 +1016,37 @@ func (m *Manager) Server(id string) bool {
 const trackLookups = 8
 
 // Tracks resolves refs to tracks, in order; the first failing ref's error
-// wins. A remote track resolves from its cached copy, else its synced row,
-// when its library can't answer.
+// wins. See Resolve.
 func (m *Manager) Tracks(ctx context.Context, refs []source.Ref) ([]source.Track, error) {
+	out, errs := m.Resolve(ctx, refs)
+	for _, err := range errs {
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// Resolve looks every ref up, returning its track or its error at the same
+// position. A list takes the tracks of a synced server from the index, the
+// rows the list was browsed from, and asks the server only for those the
+// index lacks; one track alone is read from the server. A track the server
+// has dropped since the last sync fails when it is streamed. A remote track
+// resolves from its cached copy, else its synced row, when its library can't
+// answer.
+func (m *Manager) Resolve(ctx context.Context, refs []source.Ref) ([]source.Track, []error) {
 	out := make([]source.Track, len(refs))
 	errs := make([]error, len(refs))
+	done := make([]bool, len(refs))
+	if len(refs) > 1 {
+		m.resolveSynced(ctx, refs, out, done)
+	}
 	sem := make(chan struct{}, trackLookups)
 	var wg sync.WaitGroup
 	for i, ref := range refs {
+		if done[i] {
+			continue
+		}
 		sem <- struct{}{}
 		wg.Add(1)
 		go func() {
@@ -998,18 +1055,42 @@ func (m *Manager) Tracks(ctx context.Context, refs []source.Ref) ([]source.Track
 		}()
 	}
 	wg.Wait()
-	for _, err := range errs {
-		if err != nil {
-			return nil, err
-		}
-	}
 	for i := range out {
-		if out[i].Library == "" {
+		if errs[i] == nil && out[i].Library == "" {
 			out[i].Library = refs[i].Library
 		}
 	}
 	m.OverlayFavorites(ctx, out)
-	return out, nil
+	return out, errs
+}
+
+// resolveSynced fills in the refs that the index of a synced library holds.
+func (m *Manager) resolveSynced(ctx context.Context, refs []source.Ref, out []source.Track, done []bool) {
+	ids := map[string][]string{}
+	for _, r := range refs {
+		ids[r.Library] = append(ids[r.Library], r.ID)
+	}
+	found := map[string]map[string]source.Track{}
+	for lib, list := range ids {
+		if !m.store.Synced(ctx, lib) {
+			continue
+		}
+		// Using a broken library is what retries it.
+		_, _ = m.Get(lib)
+		// A server that is down has the cached copy's own snapshot come first.
+		if _, reason := m.libraryReason(lib); reason.Code == CodeServerUnreachable {
+			continue
+		}
+		tracks, err := m.store.TracksByID(ctx, lib, list)
+		if err != nil {
+			log.Warnf("library %s: read tracks: %v", lib, err)
+			continue
+		}
+		found[lib] = tracks
+	}
+	for i, r := range refs {
+		out[i], done[i] = found[r.Library][r.ID]
+	}
 }
 
 func (m *Manager) track(ctx context.Context, ref source.Ref) (source.Track, error) {
@@ -1222,36 +1303,74 @@ func (m *Manager) Unavailable(ctx context.Context, ref source.Ref) Reason {
 	if _, ok := m.builtin[ref.Library]; ok {
 		return Reason{}
 	}
-	m.mu.RLock()
-	src, built := m.sources[ref.Library]
-	reason := m.reasonLocked(ref.Library)
-	_, failed := m.errs[ref.Library]
-	_, starting := m.starting[ref.Library]
-	m.mu.RUnlock()
-	if !built && !failed && !starting {
-		reason = libraryOff
+	src, reason := m.libraryReason(ref.Library)
+	if a, ok := src.(Availability); ok && reason.Code == "" {
+		reason = a.TrackUnavailable(ctx, ref.ID)
 	}
-	if reason.Code == "" {
-		if a, ok := src.(Availability); ok {
-			reason = a.TrackUnavailable(ctx, ref.ID)
-		}
-	}
-	if reason.Code == "" || m.cached(ctx, ref) {
+	if reason.Code == "" || m.hasCopy(ref) {
 		return Reason{}
 	}
 	return reason
 }
 
-func (m *Manager) cached(ctx context.Context, ref source.Ref) bool {
-	off := m.offline.Load()
-	if off == nil {
-		return false
+// libraryReason is why none of a library's tracks can play, if so, with the
+// library's source.
+func (m *Manager) libraryReason(id string) (source.Source, Reason) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	src, built := m.sources[id]
+	_, failed := m.errs[id]
+	_, starting := m.starting[id]
+	if !built && !failed && !starting {
+		return nil, libraryOff
 	}
-	if _, ok := (*off).Cached(ctx, ref); ok {
-		return true
+	return src, m.reasonLocked(id)
+}
+
+// Refresh brings stored copies of tracks up to date: those the index holds
+// are replaced by its rows, and each one without a reason yet says whether it
+// can play. Each library is read once.
+func (m *Manager) Refresh(ctx context.Context, tracks []source.Track) {
+	ids := map[string][]string{}
+	for _, t := range tracks {
+		ids[t.Library] = append(ids[t.Library], t.ID)
 	}
-	_, ok := (*off).Buffered(ctx, ref)
-	return ok
+	type state struct {
+		rows   map[string]source.Track
+		src    source.Source
+		reason Reason
+	}
+	libs := make(map[string]state, len(ids))
+	for lib, list := range ids {
+		rows, err := m.store.TracksByID(ctx, lib, list)
+		if err != nil {
+			log.Warnf("library %s: read tracks: %v", lib, err)
+		}
+		st := state{rows: rows}
+		if _, builtin := m.builtin[lib]; !builtin {
+			st.src, st.reason = m.libraryReason(lib)
+		}
+		libs[lib] = st
+	}
+	for i := range tracks {
+		t := &tracks[i]
+		st := libs[t.Library]
+		row, indexed := st.rows[t.ID]
+		if indexed {
+			*t = row
+		}
+		if t.Unavailable != "" {
+			continue
+		}
+		reason := st.reason
+		// A row already says what its track's file does.
+		if a, ok := st.src.(Availability); ok && reason.Code == "" && !indexed {
+			reason = a.TrackUnavailable(ctx, t.ID)
+		}
+		if reason.Code != "" && !m.hasCopy(t.Ref()) {
+			t.Unavailable, t.UnavailableCode = reason.Message, reason.Code
+		}
+	}
 }
 
 // Skip implements player.Availability: the queue passes over tracks that
@@ -1264,7 +1383,7 @@ func (m *Manager) Skip(ref source.Ref) bool {
 		suspect := m.suspect[ref.Library]
 		m.mu.RUnlock()
 		// Quietly: the notice waits for the ping to confirm the server is down.
-		return suspect && !m.cached(ctx, ref)
+		return suspect && !m.hasCopy(ref)
 	}
 	m.mu.Lock()
 	first := !m.noticed[ref.Library]
@@ -1356,7 +1475,7 @@ func (m *Manager) holds(id string) bool {
 		return false
 	}
 	now := time.Now()
-	ask := h.gated && now.Sub(h.looked) >= gateEvery
+	ask := h.gated && now.Sub(h.looked) >= m.gateEvery
 	if ask {
 		h.looked = now
 	}
@@ -1397,7 +1516,8 @@ type copies struct {
 // maxCopies bounds it; a longer queue asks the index again.
 const maxCopies = 50000
 
-// hasCopy is cached without noting a use, for the many tracks of a queue.
+// hasCopy says whether a track has a copy on this device, without noting a
+// use, for the many tracks of a queue or a playlist.
 func (m *Manager) hasCopy(ref source.Ref) bool {
 	p := m.offline.Load()
 	if p == nil {
@@ -1728,7 +1848,10 @@ func (m *Manager) SetEnabled(ctx context.Context, id string, enabled bool) error
 	if !enabled {
 		m.stopWalk(ctx, id)
 	}
-	if err := m.store.SetEnabled(ctx, id, enabled); err != nil {
+	m.cfgMu.Lock()
+	err := m.store.SetEnabled(ctx, id, enabled)
+	m.cfgMu.Unlock()
+	if err != nil {
 		return err
 	}
 	lib, err := m.library(ctx, id)
@@ -1771,13 +1894,7 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	oldURL, _ := lib.Config["url"].(string)
 	oldAuth, _ := lib.Config["auth"].(string)
 	oldUser, _ := lib.Config["username"].(string)
-	for k, v := range config {
-		if v == nil {
-			delete(lib.Config, k)
-			continue
-		}
-		lib.Config[k] = v
-	}
+	applyConfig(lib.Config, config)
 	if err := m.checkConflicts(ctx, id, lib.Name, before, lib.Config); err != nil {
 		return lib, err
 	}
@@ -1836,11 +1953,26 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	}
 	// A config the index follows also resets the last scan, so a restart or
 	// turning the library on before its rescan still scans.
-	if reindex && markForget == nil {
-		err = m.store.UpdateLibraryIndexed(ctx, lib)
-	} else {
-		err = m.store.UpdateLibraryAccount(ctx, lib, markForget)
+	// The probe may have waited long on the keyring, so the changes go onto
+	// the library as it is now: an option set meanwhile stays.
+	m.cfgMu.Lock()
+	fresh, err := m.library(ctx, id)
+	if err == nil {
+		if name != "" {
+			fresh.Name = name
+		}
+		if fresh.Config == nil {
+			fresh.Config = map[string]any{}
+		}
+		applyConfig(fresh.Config, config)
+		lib = fresh
+		if reindex && markForget == nil {
+			err = m.store.UpdateLibraryIndexed(ctx, lib)
+		} else {
+			err = m.store.UpdateLibraryAccount(ctx, lib, markForget)
+		}
 	}
+	m.cfgMu.Unlock()
 	if err != nil {
 		return lib, err
 	}
@@ -1890,6 +2022,32 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	m.sessionAccepted(id, secrets)
 	m.PublishChanges(ctx)
 	return lib, nil
+}
+
+// applyConfig writes changes into config; a nil value removes its key.
+func applyConfig(config, changes map[string]any) {
+	for k, v := range changes {
+		if v == nil {
+			delete(config, k)
+			continue
+		}
+		config[k] = v
+	}
+}
+
+// editConfig changes keys of a library's stored config, keeping the others.
+func (m *Manager) editConfig(ctx context.Context, id string, changes map[string]any) (source.Library, error) {
+	m.cfgMu.Lock()
+	defer m.cfgMu.Unlock()
+	lib, err := m.library(ctx, id)
+	if err != nil {
+		return lib, err
+	}
+	if lib.Config == nil {
+		lib.Config = map[string]any{}
+	}
+	applyConfig(lib.Config, changes)
+	return lib, m.store.UpdateLibrary(ctx, lib)
 }
 
 // forgetTimeout bounds clearing an old account's rows, which goes on when
@@ -2151,7 +2309,8 @@ func (o overlay) Delete(string) error { return nil }
 
 // SetConfig changes one key of a library's config without rebuilding it.
 func (m *Manager) SetConfig(ctx context.Context, id, key string, value any) error {
-	return m.store.SetConfig(ctx, id, key, value)
+	_, err := m.editConfig(ctx, id, map[string]any{key: value})
+	return err
 }
 
 // Cached says whether a track has a copy in the offline cache, with the
@@ -2170,16 +2329,7 @@ func (m *Manager) Library(ctx context.Context, id string) (source.Library, error
 }
 
 func (m *Manager) library(ctx context.Context, id string) (source.Library, error) {
-	libs, err := m.store.Libraries(ctx)
-	if err != nil {
-		return source.Library{}, err
-	}
-	for _, lib := range libs {
-		if lib.ID == id {
-			return lib, nil
-		}
-	}
-	return source.Library{}, fmt.Errorf("library %s: %w", id, source.ErrNotFound)
+	return m.store.Library(ctx, id)
 }
 
 // Meter measures loudness; it may be unavailable.
@@ -2535,6 +2685,13 @@ func (m *Manager) scan(ctx context.Context, id string, mode scanMode, told Clear
 		if m.indexMoved(id, gen) {
 			_ = m.store.ClearScanned(context.WithoutCancel(ctx), id)
 			m.kick(id)
+		}
+	}()
+	// Deferred last, so it compares before the next scan can start.
+	changes := m.watchChanges(ctx, id)
+	defer func() {
+		if changed := changes(ctx, src, err); err == nil {
+			stats.Changed = changed
 		}
 	}()
 	if cs, ok := src.(source.CatalogSync); ok {

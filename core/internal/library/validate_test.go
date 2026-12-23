@@ -54,13 +54,6 @@ func folderConfig(folders ...string) map[string]any {
 	return map[string]any{"folders": out}
 }
 
-func libraryCount(t *testing.T, s *Store) int {
-	t.Helper()
-	libs, err := s.Libraries(t.Context())
-	require.NoError(t, err)
-	return len(libs)
-}
-
 // refusal is the code and detail an error carries; zero when it has none.
 func refusal(err error) Detailed {
 	var d Detailed
@@ -178,17 +171,16 @@ func TestAddRefusesTheSameServerAccount(t *testing.T) {
 			assert.False(t, keys.has(lib.ID), "the password isn't kept")
 		})
 	}
-}
-
-// The audit's duplicate server became "127.0.0.1:44279/".
-func TestServerAddressLosesItsTrailingSlash(t *testing.T) {
-	m, _, _ := checkedManager(t)
-	lib, err := m.Add(t.Context(), "fake", "127.0.0.1:44279/", map[string]any{"url": "http://127.0.0.1:44279/", "username": "dani"}, nil)
-	require.NoError(t, err)
-	stored, err := m.Library(t.Context(), lib.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "http://127.0.0.1:44279", stored.Config["url"])
-	assert.Equal(t, "127.0.0.1:44279", stored.Name)
+	// The audit's duplicate server became "127.0.0.1:44279/".
+	t.Run("the stored address loses its trailing slash", func(t *testing.T) {
+		m, _, _ := checkedManager(t)
+		lib, err := m.Add(t.Context(), "fake", "127.0.0.1:44279/", map[string]any{"url": "http://127.0.0.1:44279/", "username": "dani"}, nil)
+		require.NoError(t, err)
+		stored, err := m.Library(t.Context(), lib.ID)
+		require.NoError(t, err)
+		assert.Equal(t, "http://127.0.0.1:44279", stored.Config["url"])
+		assert.Equal(t, "127.0.0.1:44279", stored.Name)
+	})
 }
 
 // An edit compares against the other libraries only, so a library keeps its
@@ -307,38 +299,42 @@ func TestProbeOfABareAddress(t *testing.T) {
 	}
 }
 
-// A sync that can't reach the server marks the library down, which shows
-// "Server unreachable" with Try again instead of a generic scan error.
-func TestSyncOfAnUnreachableServerMarksItDown(t *testing.T) {
-	ctx := t.Context()
-	server := newCatalogServer(3)
-	m, _ := catalogManager(t, server)
-	_, err := m.Scan(ctx, "srv", nil)
+func libraryCount(t testing.TB, s *Store) int {
+	t.Helper()
+	libs, err := s.Libraries(t.Context())
 	require.NoError(t, err)
-	gone := &url.Error{Op: "Get", URL: "http://a", Err: &net.OpError{Op: "dial", Err: errors.New("connection refused")}}
-	server.set(func() { server.pingErr, server.pageErr = gone, gone })
-
-	_, err = m.Sync(ctx, "srv", nil)
-	assert.Equal(t, CodeServerUnreachable, refusal(err).Code)
-	infos, err := m.List(ctx)
-	require.NoError(t, err)
-	assert.False(t, infos[0].Available)
-	assert.Equal(t, CodeServerUnreachable, infos[0].ErrorCode)
+	return len(libs)
 }
 
-// A failed page on a server that still answers is no reason to call it down.
-func TestSyncFailureOfAReachableServerKeepsItUp(t *testing.T) {
-	ctx := t.Context()
-	server := newCatalogServer(3)
-	m, _ := catalogManager(t, server)
-	_, err := m.Scan(ctx, "srv", nil)
-	require.NoError(t, err)
-	server.set(func() { server.changed, server.pageErr = true, &net.OpError{Op: "read", Err: errors.New("reset")} })
-
-	_, err = m.Sync(ctx, "srv", nil)
-	require.Error(t, err)
-	assert.NotEqual(t, CodeServerUnreachable, refusal(err).Code)
-	infos, err := m.List(ctx)
-	require.NoError(t, err)
-	assert.True(t, infos[0].Available)
+// A sync that can't reach the server marks the library down, which shows
+// "Server unreachable" with Try again instead of a generic scan error. A failed
+// page on a server that still answers is no reason to call it down.
+func TestASyncFailureMarksOnlyAnUnreachableServerDown(t *testing.T) {
+	gone := &url.Error{Op: "Get", URL: "http://a", Err: &net.OpError{Op: "dial", Err: errors.New("connection refused")}}
+	for _, tt := range []struct {
+		name        string
+		ping, page  error
+		unreachable bool
+	}{
+		{"unreachable", gone, gone, true},
+		{"reachable", nil, &net.OpError{Op: "read", Err: errors.New("reset")}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := t.Context()
+			server := newCatalogServer(3)
+			m, _ := catalogManager(t, server)
+			_, err := m.Scan(ctx, "srv", nil)
+			require.NoError(t, err)
+			server.set(func() { server.changed, server.pingErr, server.pageErr = true, tt.ping, tt.page })
+			_, err = m.Sync(ctx, "srv", nil)
+			require.Error(t, err)
+			assert.Equal(t, tt.unreachable, refusal(err).Code == CodeServerUnreachable)
+			infos, err := m.List(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, !tt.unreachable, infos[0].Available)
+			if tt.unreachable {
+				assert.Equal(t, CodeServerUnreachable, infos[0].ErrorCode)
+			}
+		})
+	}
 }

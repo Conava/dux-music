@@ -1,6 +1,7 @@
 package ipc
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strconv"
@@ -128,31 +129,87 @@ func Refs(p map[string]any, key string) ([]source.Ref, error) {
 	return out, nil
 }
 
-// Reply writes v or err, for calls that return both.
+// Reply writes v or err, for calls that return both. It is for what stays on
+// this machine; a handler that calls a server answers with replyServer.
 func Reply(w *ConnWriter, id int) func(any, error) {
+	return replyWith(w, id, func(err error) { writeError(w, id, err, errorReply(err)) })
+}
+
+func replyServer(w *ConnWriter, id int) func(any, error) {
+	return replyWith(w, id, func(err error) { respondErr(w, id, err) })
+}
+
+func replyWith(w *ConnWriter, id int, fail func(error)) func(any, error) {
 	return func(v any, err error) {
-		var d library.Detailed
-		var r library.Reason
-		var c errorCoder
-		switch {
-		case errors.As(err, &d):
-			_ = w.WriteResponse(codedError{ID: id, Error: d.Message, Code: d.Code, Detail: d.Detail})
-		case errors.As(err, &r):
-			_ = w.WriteResponse(codedError{ID: id, Error: r.Message, Code: r.Code})
-		case errors.Is(err, source.ErrNotFound):
-			_ = w.WriteResponse(codedError{ID: id, Error: err.Error(), Code: library.CodeNotFound})
-		case errors.As(err, &c):
-			_ = w.WriteResponse(codedError{ID: id, Error: source.Clean(err.Error()), Code: c.ErrorCode()})
-		case err != nil:
-			w.RespondError(id, err.Error())
-		default:
-			w.Respond(id, v)
+		if err != nil {
+			fail(err)
+			return
 		}
+		w.Respond(id, v)
 	}
 }
 
-// codedError is an error reply with a code the UI words; Error is plain
-// English. Detail names the folder or library a refusal is about.
+// errorCoder is an error that names itself for the UI, like source.CodeError.
+type errorCoder interface{ ErrorCode() string }
+
+// errorReply is the one mapping of errors to the codes the UI words. Error is
+// plain English and Code empty when the UI has none to word; Detail names the
+// folder or library a refusal is about.
+func errorReply(err error) codedError {
+	var d library.Detailed
+	var r library.Reason
+	var c errorCoder
+	switch {
+	case errors.As(err, &d):
+		return codedError{Error: d.Message, Code: d.Code, Detail: d.Detail}
+	case errors.As(err, &r):
+		return codedError{Error: r.Message, Code: r.Code}
+	case errors.As(err, &c):
+		return codedError{Error: source.Clean(err.Error()), Code: c.ErrorCode()}
+	case errors.Is(err, source.ErrNotFound):
+		return codedError{Error: err.Error(), Code: library.CodeNotFound}
+	case errors.Is(err, context.DeadlineExceeded):
+		return codedError{Error: "it took too long"}
+	}
+	return codedError{Error: source.Clean(err.Error())}
+}
+
+// serverReply is errorReply for a call to a server: a timeout is the server's.
+func serverReply(err error) codedError {
+	reply := errorReply(err)
+	if reply.Code == "" && errors.Is(err, context.DeadlineExceeded) {
+		return codedError{Error: "the server didn't answer in time", Code: library.CodeServerUnreachable}
+	}
+	return reply
+}
+
+// respondErr answers the error of a call to a server.
+func respondErr(w *ConnWriter, id int, err error) { writeError(w, id, err, serverReply(err)) }
+
+// respondPlayer answers the error of a transport or queue command, whose
+// timeouts are the local player's but carry the code they always had.
+func respondPlayer(w *ConnWriter, id int, err error) {
+	reply := serverReply(err)
+	if errors.Is(err, context.DeadlineExceeded) && reply.Code == library.CodeServerUnreachable {
+		reply.Error = errorReply(err).Error
+	}
+	writeError(w, id, err, reply)
+}
+
+// writeError sends reply, or for an error without a code its own text.
+func writeError(w *ConnWriter, id int, err error, reply codedError) {
+	if reply.Code == "" {
+		message := err.Error()
+		if errors.Is(err, context.DeadlineExceeded) {
+			message = reply.Error
+		}
+		w.RespondError(id, message)
+		return
+	}
+	reply.ID = id
+	_ = w.WriteResponse(reply)
+}
+
 type codedError struct {
 	ID     int    `json:"id,omitempty"`
 	Error  string `json:"error"`

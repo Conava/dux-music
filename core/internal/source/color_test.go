@@ -1,12 +1,15 @@
 package source
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -43,4 +46,33 @@ func TestCoverColor(t *testing.T) {
 			assert.Equal(t, tt.want, CoverColor(filepath.Join(dir, "colors"), path), "stored value")
 		})
 	}
+}
+
+// A new grid asks for dozens of colors at once, and each decode is large.
+func TestCoverColorDecodesTwoImagesAtATime(t *testing.T) {
+	dir := t.TempDir()
+	started, release := make(chan struct{}, 16), make(chan struct{})
+	decode := decodeColor
+	decodeColor = func(string) string {
+		started <- struct{}{}
+		<-release
+		return "#000000"
+	}
+	t.Cleanup(func() { decodeColor = decode })
+
+	var wg sync.WaitGroup
+	for i := range 8 {
+		path := filepath.Join(dir, fmt.Sprintf("%d.png", i))
+		require.NoError(t, os.WriteFile(path, nil, 0o600))
+		wg.Go(func() { assert.Equal(t, "#000000", CoverColor(filepath.Join(dir, "colors"), path)) })
+	}
+	<-started
+	<-started
+	select {
+	case <-started:
+		t.Error("a third image is being decoded")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	wg.Wait()
 }

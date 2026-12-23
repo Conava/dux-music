@@ -141,6 +141,7 @@ func runDaemon() (*relaunch, error) {
 	}
 	defer store.Close()
 
+	kindOptions := map[string][]string{local.Kind: {source.ConfigSubfolders}}
 	registry := source.Registry{
 		local.Kind:    local.Factory(store),
 		subsonic.Kind: subsonic.Factory,
@@ -216,14 +217,15 @@ func runDaemon() (*relaunch, error) {
 	defer ui.Stop()
 	var next atomic.Pointer[relaunch]
 
+	ready := make(chan struct{})
 	d := &daemon{
-		Deps: ipc.Deps{Bus: bus, Player: pl, Libraries: libs, Settings: prefs, Window: ui, FFmpeg: meter.Available(),
+		Deps: ipc.Deps{Bus: bus, Player: pl, Libraries: libs, Settings: prefs, Window: ui, KindOptions: kindOptions, FFmpeg: meter.Available(),
 			Version: Version, Commit: Commit, Ctx: ctx, Quit: cancel, Restart: restartRequest(ctx, pl, ui, &next, cancel), CacheDir: cacheDir,
 			Marks: pendingmarks.Open(filepath.Join(stateDir, pendingmarks.FileName))},
 		ConfigDir: configDir, DataDir: dataDir, StateDir: stateDir, Secrets: secrets, Mixer: mixer, Meter: meter,
 		PipeWire: devices.PipeWireAvailable(),
+		ready:    ready,
 	}
-	ready := make(chan struct{})
 	srv := ipc.NewServer(newRegistry(d), bus)
 	srv.Ready = ready
 	if err := srv.Listen(); err != nil {

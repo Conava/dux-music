@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/godbus/dbus/v5"
+
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // godbus closes the signal channel when the bus goes away; the watcher must
@@ -20,7 +22,7 @@ func TestNetworkWatchEndsWithTheBus(t *testing.T) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(time.Second):
+	case <-time.After(testenv.Wait):
 		t.Fatal("the watcher kept running on a closed channel")
 	}
 }

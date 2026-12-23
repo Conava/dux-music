@@ -17,6 +17,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/ytmusic/link"
+	"github.com/Conava/dux-music/core/internal/testenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -278,18 +279,12 @@ func TestAnAgeGateStartsNoSignedRunAfterOneFailed(t *testing.T) {
 	assert.Equal(t, 1, g.runs("signed"))
 }
 
-func TestAnUnavailableTrackLeavesSignedRunsOn(t *testing.T) {
-	g := newRefusedRig(t, "echo 'ERROR: [youtube] x: Video unavailable' >&2; exit 1", nil)
-	require.ErrorIs(t, g.resolve(t, source.Due), ErrUnavailable)
-	require.ErrorIs(t, g.resolve(t, source.Due), ErrUnavailable)
-	assert.Equal(t, 2, g.runs("signed"))
-}
-
-func TestSignedRunsKeepTheirDistance(t *testing.T) {
+func TestSignedRunsKeepTheirDistanceAndAnUnavailableTrackLeavesThemOn(t *testing.T) {
 	g := newRefusedRig(t, "echo 'ERROR: [youtube] x: Video unavailable' >&2; exit 1", nil)
 	for range 3 {
-		require.Error(t, g.resolve(t, source.Due))
+		require.ErrorIs(t, g.resolve(t, source.Due), ErrUnavailable)
 	}
+	assert.Equal(t, 3, g.runs("signed"), "an unavailable track stops no runs")
 	assert.Equal(t, []time.Duration{signedGap, signedGap}, g.waits)
 }
 
@@ -306,10 +301,10 @@ func TestSkippingQuicklyStartsNoSignedRuns(t *testing.T) {
 			_, err := g.r.Resolve(ctx, fmt.Sprintf("skipped%04d", i), PreferOpus)
 			done <- err
 		}()
-		require.Eventually(t, func() bool { return len(g.r.conn.signed.slot) == 1 }, 5*time.Second, time.Millisecond)
+		require.Eventually(t, func() bool { return len(g.r.conn.signed.slot) == 1 }, testenv.Wait, time.Millisecond)
 		cancel()
 		require.ErrorIs(t, <-done, context.Canceled)
-		require.Eventually(t, func() bool { return len(g.r.conn.signed.slot) == 0 }, 5*time.Second, time.Millisecond)
+		require.Eventually(t, func() bool { return len(g.r.conn.signed.slot) == 0 }, testenv.Wait, time.Millisecond)
 	}
 	assert.Equal(t, 1, g.runs("signed"))
 	assert.NoError(t, g.r.conn.refusal.signedRefusal(source.Due), "a run given up is no failure")

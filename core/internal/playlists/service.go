@@ -45,16 +45,7 @@ func (s *Service) Get(ctx context.Context, id string) (Playlist, error) {
 	if err != nil {
 		return p, err
 	}
-	idx := s.Libraries.Store()
-	for i, t := range p.Tracks {
-		if fresh, err := idx.Track(ctx, t.Library, t.ID); err == nil {
-			p.Tracks[i] = fresh.Track
-		}
-		if p.Tracks[i].Unavailable == "" {
-			r := s.Libraries.Unavailable(ctx, t.Ref())
-			p.Tracks[i].Unavailable, p.Tracks[i].UnavailableCode = r.Message, r.Code
-		}
-	}
+	s.Libraries.Refresh(ctx, p.Tracks)
 	return p, nil
 }
 

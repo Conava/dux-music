@@ -1,95 +1,45 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
 import qs.Common
 import qs.Services
-import qs.Widgets
 import "../Services/Transfer.js" as Transfer
 
-// The actions of an album, artist, playlist or genre wherever one shows (tiles, rows, its own page), as set up for
-// its type: the ⋮ menu, the right-click menu and the hover buttons. A page adds its own entries with `extra` and
-// handles them in `extraTriggered`.
-Item {
+// The menus of an album, artist, playlist or genre wherever one shows (tiles, rows, its own page). A page adds its
+// own entries with `extra` and handles them in `extraTriggered`.
+ItemMenu {
     id: root
 
     // "album" | "artist" | "playlist" | "genre"
     property string kind: "album"
     property var item: null
     property var extra: []
-    // "menu" (the ⋮ button, the Menu key) | "context" (right-click)
-    property string zone: "menu"
-    // a settings preview: the menus open as set up, and choosing an entry only closes them
-    property bool preview: false
-
-    readonly property string type: kind
-    readonly property bool opened: (_menu?.opened ?? false) || (_artistMenu?.opened ?? false)
+    type: kind
+    hasSubject: !!item
+    followsCache: true
     readonly property var hoverEntries: item ? entries("hover").filter(e => !e.divider) : []
     readonly property bool favorite: (kind === "artist" ? CatalogService.withArtistMarks(item) : CatalogService.withAlbumMarks(item))?.favorite === true
-    readonly property var linkedArtists: (item?.artists ?? []).filter(a => a.id !== "")
+    linkedArtists: (item?.artists ?? []).filter(a => a.id !== "")
     readonly property bool server: kind === "playlist" && item?.kind === "server"
     readonly property bool onHome: (UiConfig.surface("home")?.zones.shelves ?? []).some(s => s.type === kind && s.options.source === (item?.id ?? ""))
     readonly property bool pinned: kind !== "album" && UiConfig.isPinned(kind, item?.id ?? "")
 
-    property Item _anchor: null
-    property real _x: 0
-    property real _y: 0
-    property bool _atPointer: false
-
     signal extraTriggered(string id)
 
-    // without x, y: the ⋮ menu under anchor; with them: the right-click menu at that point. It opens at once with what is
-    // known, or when the daemon has answered about the item if that comes within openWait; later answers fill in.
-    function open(anchor, x, y) {
-        if (_opening)
-            return;
-        _anchor = anchor;
-        _atPointer = x !== undefined;
-        _x = x ?? 0;
-        _y = y ?? 0;
-        zone = _atPointer ? "context" : "menu";
-        touched = true;
-        _opening = true;
-        const token = ++_openToken;
-        const self = root;
-        const go = () => {
-            if (token !== self._openToken)
-                return;
-            self._openToken++;
-            (transferParts.item as TransferParts)?.wait.stop();
-            self.menuBuilt = true;
-            self.shownModel = self.menuModel();
-            if (self._atPointer)
-                self._menu.open(self._anchor, self._x, self._y);
-            else
-                self._menu.open(self._anchor);
-            self._opening = false;
-        };
-        _go = go;
+    function prepare() {
         if (kind === "playlist" && !server && item?.id !== undefined && !(item.live ?? false))
             PlaylistService.loadPlaylist(item.id, () => {});
-        if (saveRef) {
-            (transferParts.item as TransferParts)?.wait.restart();
-            TransferService.ask([saveRef], [], go);
-        } else {
-            go();
-        }
     }
 
-    // set at the first open: nothing of the Save entries is computed or built before (tiles and rows hold one menu each)
-    property bool touched: false
-    property var _go: null
-    property bool _opening: false
-    property int _openToken: 0
-    readonly property int openWaitMs: 120
-
-    // a tile recycled for another item, or gone, has no menu to open any more
-    onItemChanged: {
-        _openToken++;
-        _opening = false;
-        (transferParts.item as TransferParts)?.wait.stop();
+    function request() {
+        return saveRef ? {
+            "items": [saveRef],
+            "tracks": []
+        } : null;
     }
-    Component.onDestruction: _openToken++
+
+    // a tile recycled for another item has no menu to open any more
+    onItemChanged: cancelOpen()
 
     // a page's own entry (extra)
     function entry(id, text, icon, blocker) {
@@ -155,32 +105,11 @@ Item {
         return null;
     }
 
-    // A zone's entries in order, dividers collapsed
-    function entries(zone) {
-        const out = [];
-        for (const i of UiConfig.item(kind)?.zones[zone] ?? []) {
-            if (i.hidden || !UiConfig.isKnown(i.type))
-                continue;
-            if (i.type === "divider") {
-                if (out.length > 0 && !out[out.length - 1].divider)
-                    out.push({
-                        "divider": true
-                    });
-                continue;
-            }
-            const e = action(i.type);
-            if (e)
-                out.push(e);
-        }
-        while (out.length > 0 && out[out.length - 1].divider)
-            out.pop();
-        return out;
-    }
-
     // the item Download to folder acts on; null for a playlist of this device, whose remote tracks it saves one by one
-    readonly property var saveRef: touched && kind !== "genre" && OnlineCatalogService.saveCapable(item?.library ?? "") && (kind !== "playlist" || server || item?.live === true) ? Transfer.itemRef(kind, item?.id) : null
+    saveRef: touched && kind !== "genre" && OnlineCatalogService.saveCapable(item?.library ?? "") && (kind !== "playlist" || server || item?.live === true) ? Transfer.itemRef(kind, item?.id) : null
     readonly property var localSaveTracks: touched && kind === "playlist" && !server && item?.live !== true && item ? PlaylistService.playlistTracks(item.id).filter(t => OnlineCatalogService.saveCapable(t.library)) : []
     readonly property bool saves: saveRef !== null || localSaveTracks.length > 0
+    saveTrackRefs: () => PlayerService.refsOf(localSaveTracks)
 
     // Entries for what a library offers (saving files): not in the page editor, always after the configured ones
     function sourceEntries() {
@@ -200,7 +129,6 @@ Item {
             PlaylistService.loadPlaylist(it.id, () => then(PlaylistService.playlistTracks(it.id)));
     }
 
-    // anchor: the hover button the action ran from, for a menu that follows (several artists)
     function run(id, anchor) {
         if (preview)
             return;
@@ -255,22 +183,7 @@ Item {
             PlayerService.setFavorite(kind, it, !root.favorite);
             return;
         case "goToArtist":
-            if (root.linkedArtists.length > 1)
-                Qt.callLater(() => {
-                    root.artistBuilt = true;
-                    const m = _artistMenu;
-                    if (anchor)
-                        m.open(anchor);
-                    else if (root._atPointer)
-                        m.open(root._anchor, root._x, root._y);
-                    else
-                        m.open(root._anchor);
-                });
-            else
-                Router.openArtist(root.linkedArtists[0] ?? {
-                    "id": it.artistId,
-                    "name": ""
-                });
+            goToArtist(it.artistId, anchor);
             return;
         case "details":
             Router.showDetails(kind, it);
@@ -323,105 +236,7 @@ Item {
         extraTriggered(id);
     }
 
-    component TransferParts: Item {
-        readonly property alias actions: saveActions
-        readonly property alias wait: openWait
-
-        SaveActions {
-            id: saveActions
-            ref: root.saveRef
-            trackRefs: () => PlayerService.refsOf(root.localSaveTracks)
-            watching: root.opened || root._opening
-        }
-
-        Timer {
-            id: openWait
-            interval: root.openWaitMs
-            onTriggered: root._go?.()
-        }
-
-        Connections {
-            target: root._menu
-
-            function onHighlightIndexChanged() {
-                root.settleNow();
-            }
-        }
-    }
-
-    readonly property SaveActions saver: (transferParts.item as TransferParts)?.actions ?? null
-
-    // built when the menu is first opened
-    Loader {
-        id: transferParts
-        active: root.touched
-
-        sourceComponent: TransferParts {}
-    }
-
-    // The menu's rows as the state says now, and as they show: a later answer fills in around the entry the pointer is on
-    readonly property var liveModel: menuBuilt && item && (opened || _opening) ? menuModel() : []
-    property var shownModel: []
-
-    onLiveModelChanged: settleNow()
-
-    function settleNow() {
-        if (menuBuilt && (opened || _opening))
-            shownModel = Transfer.settleModel(shownModel, liveModel, highlightedId());
-    }
-
-    function highlightedId() {
-        const m = _menu;
-        return m && m.opened && m.highlightIndex >= 0 ? (shownModel[m.highlightIndex]?.id ?? "") : "";
-    }
-
-    function menuModel() {
-        const list = entries(zone).concat(sourceEntries());
-        if (extra.length > 0)
-            return list.concat(list.length > 0 ? [
-                {
-                    "divider": true
-                }
-            ] : []).concat(extra);
-        return list.length > 0 ? list : [
-            {
-                "id": "",
-                "text": I18n.tr("No actions. Use Edit page to add some.", "an item menu with every action removed"),
-                "enabled": false
-            }
-        ];
-    }
-
-    // the menus are built on first use: tiles and rows hold one MediaMenu each
-    property bool menuBuilt: false
-    readonly property DMenu _menu: menuLoader.item as DMenu
-    readonly property DMenu _artistMenu: artistLoader.item as DMenu
-    property bool artistBuilt: false
-
-    Loader {
-        id: menuLoader
-        active: root.menuBuilt
-        sourceComponent: DMenu {
-            model: root.shownModel
-            onTriggered: id => root.run(id)
-        }
-    }
-
-    Loader {
-        id: artistLoader
-        active: root.artistBuilt
-        sourceComponent: DMenu {
-            model: root.linkedArtists.map(a => ({
-                        "id": a.id,
-                        "text": a.name,
-                        "icon": "artist"
-                    }))
-            onTriggered: id => {
-                if (!root.preview)
-                    Router.openArtist(root.linkedArtists.find(a => a.id === id) ?? {
-                        "id": id
-                    });
-            }
-        }
+    function sections() {
+        return [entries(zone).concat(sourceEntries()), extra];
     }
 }

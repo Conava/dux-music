@@ -248,10 +248,7 @@ func (q *Queue) Grow(before, after []source.Track) {
 		if q.origin.Albums {
 			q.growAlbums(append(pre, post...), first, end)
 		} else {
-			for _, it := range append(pre, post...) {
-				q.items = insertAt(q.items, first+rand.IntN(max(end-first, 0)+1), it)
-				end++
-			}
+			q.mixIn(append(pre, post...), first, max(end, first))
 		}
 		if q.cur < 0 && len(q.items) > 0 {
 			q.cur = 0
@@ -266,6 +263,22 @@ func (q *Queue) Grow(before, after []source.Track) {
 	}
 	q.insert(after, q.listEnd(), len(q.orig), false, false)
 	q.origin.Modified = modified
+}
+
+// mixIn spreads items at random places within items[first:end] in one pass,
+// keeping the order of what is there.
+func (q *Queue) mixIn(items []Item, first, end int) {
+	rand.Shuffle(len(items), func(i, j int) { items[i], items[j] = items[j], items[i] })
+	old := q.items[first:end]
+	out := append(make([]Item, 0, len(q.items)+len(items)), q.items[:first]...)
+	for len(old)+len(items) > 0 {
+		if rand.IntN(len(old)+len(items)) < len(items) {
+			out, items = append(out, items[0]), items[1:]
+		} else {
+			out, old = append(out, old[0]), old[1:]
+		}
+	}
+	q.items = append(out, q.items[end:]...)
 }
 
 // listEnd is where the played list ends: the tracks the user put behind it

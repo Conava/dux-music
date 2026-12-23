@@ -15,6 +15,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/jellyfin"
 	"github.com/Conava/dux-music/core/internal/source/subsonic"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 type secretsMap map[string]string
@@ -115,7 +116,12 @@ func TestWalkJellyfin(t *testing.T) {
 // too much still finishes.
 func TestWalkSubsonic(t *testing.T) {
 	for _, count := range []int{700, 5000} {
-		t.Run(strconv.Itoa(count), func(t *testing.T) { walkSubsonic(t, count) })
+		t.Run(strconv.Itoa(count), func(t *testing.T) {
+			if count == 5000 {
+				testenv.NotUnderRace(t, "the 700 row runs the same walk")
+			}
+			walkSubsonic(t, count)
+		})
 	}
 }
 

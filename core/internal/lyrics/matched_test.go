@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // player is a service with one server track whose lyrics run 0.9 s early, and
@@ -235,40 +236,40 @@ func TestSecondPlayShowsTheMatchAtOnce(t *testing.T) {
 	}
 }
 
-// What is kept for a track stays as long as it is played, and playing it with
-// another order of sources picks anew.
-func TestTheMatchIsKeptWhileItIsUsed(t *testing.T) {
+func TestWhatIsRememberedAboutATracksAudio(t *testing.T) {
+	s := testenv.NewSteps(t)
 	p := newPlayer(t, t.TempDir(), t.TempDir())
 	p.here = true
 	p.play()
+
+	s.Step("the fit and the pick stay as long as the track is played")
 	dir := filepath.Join(p.cfg.CacheDir, "lyrics-fit")
 	old := time.Now().Add(-fitMaxAge + time.Hour)
 	entries, err := os.ReadDir(dir)
-	require.NoError(t, err)
-	require.Len(t, entries, 2, "the fit and the pick")
+	require.NoError(s, err)
+	require.Len(s, entries, 2, "the fit and the pick")
 	for _, e := range entries {
-		require.NoError(t, os.Chtimes(filepath.Join(dir, e.Name()), old, old))
+		require.NoError(s, os.Chtimes(filepath.Join(dir, e.Name()), old, old))
 	}
 	_, ok := p.matchedFor(p.track)
-	require.True(t, ok)
+	require.True(s, ok)
 	info, err := os.Stat(p.fitPath(p.matchedName(p.track)))
-	require.NoError(t, err)
-	assert.WithinDuration(t, time.Now(), info.ModTime(), time.Minute)
+	require.NoError(s, err)
+	assert.WithinDuration(s, time.Now(), info.ModTime(), time.Minute)
 
+	s.Step("another order of sources picks anew")
 	_, err = p.providers.set([]Provider{{ID: string(duxlyrics.KuGou)}, {ID: ServerSource, Enabled: true}, {ID: string(duxlyrics.LRCLIB), Enabled: true}})
-	require.NoError(t, err)
+	require.NoError(s, err)
 	_, ok = p.matchedFor(p.track)
-	assert.False(t, ok)
-}
+	assert.False(s, ok)
 
-// Audio that can't be read is not read again on every play.
-func TestUnreadableAudioIsNotReadAgain(t *testing.T) {
-	p := newPlayer(t, t.TempDir(), t.TempDir())
-	p.here, p.broken = true, errors.New("no decoder")
-	p.play()
-	p.TrackChanged(nil)
-	p.warm, p.decided = nil, nil
-	p.play()
-	assert.Equal(t, 1, p.decodes)
-	assert.NotContains(t, p.timings(t), "matched")
+	s.Step("audio that can't be read is not read again on the next play")
+	bad := newPlayer(t, t.TempDir(), t.TempDir())
+	bad.here, bad.broken = true, errors.New("no decoder")
+	bad.play()
+	bad.TrackChanged(nil)
+	bad.warm, bad.decided = nil, nil
+	bad.play()
+	assert.Equal(s, 1, bad.decodes)
+	assert.NotContains(s, bad.timings(t), "matched")
 }

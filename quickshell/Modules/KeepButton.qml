@@ -54,6 +54,10 @@ Item {
     width: implicitWidth
     height: implicitHeight
 
+    CacheWatch {
+        active: root.visible
+    }
+
     TransferWatch {
         items: root.rules.shown && root.ref ? [root.ref] : []
     }

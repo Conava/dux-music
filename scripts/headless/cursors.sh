@@ -126,11 +126,13 @@ read -r px py pw ph _ < <(ask rect viewMore)
 blank
 hover "$((wx + px + pw / 2))" "$((wy + py + ph / 2))"
 expect "the full view's more button" "$from" 4
+# the karaoke close button takes the more button's corner, so the karaoke button's place is the one left bare
+read -r px py pw ph _ < <(ask rect viewKaraoke)
 ui karaoke true
 settle 1.5
 blank
 hover "$((wx + px + pw / 2))" "$((wy + py + ph / 2))"
-nohand "the same place under karaoke" "$from"
+nohand "the karaoke button's place under karaoke" "$from"
 read -r bx by bw bh _ < <(ask rect karaokeClose)
 blank
 hover "$((wx + bx + bw / 2))" "$((wy + by + bh / 2))"

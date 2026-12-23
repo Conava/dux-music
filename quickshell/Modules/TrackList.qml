@@ -65,8 +65,11 @@ Item {
     property real dragY: 0
     property real dragGrab: 0
 
-    property var selectedIndexes: []
-    property int anchorIndex: -1
+    readonly property Selection selection: Selection {
+        items: root.tracks
+        keyOf: t => CatalogService.key(t)
+    }
+    readonly property var selectedIndexes: selection.indexes
 
     readonly property CountWidth countWidth: CountWidth {
         item: root
@@ -181,15 +184,9 @@ Item {
                 "key": key,
                 "label": UiConfig.sortLabel(key === titleSort ? "title" : key, sizedLineOptions)
             }))
-    readonly property var selectedSet: {
-        const set = {};
-        for (const i of selectedIndexes)
-            set[i] = true;
-        return set;
-    }
-    readonly property var selectedTracks: selectedIndexes.slice().sort((a, b) => a - b).map(i => tracks[i]).filter(t => t !== undefined)
+    readonly property var selectedTracks: selectedIndexes.map(i => tracks[i]).filter(t => t !== undefined)
     readonly property var selectedPositions: positionsOf(selectedIndexes)
-    readonly property bool selecting: selectedIndexes.length > 0
+    readonly property bool selecting: selection.active
     readonly property var vanishing: ({
             "library": "",
             "id": "",
@@ -301,29 +298,18 @@ Item {
     }
 
     function clearSelection() {
-        selectedIndexes = [];
-        anchorIndex = -1;
+        selection.clear();
     }
 
     function select(index, modifiers) {
         Router.selectionOwner = root;
         selectionLayer.raise();
-        if (modifiers & Qt.ShiftModifier && anchorIndex >= 0) {
-            const low = Math.min(anchorIndex, index);
-            const high = Math.max(anchorIndex, index);
-            const next = selectedIndexes.filter(i => i < low || i > high);
-            for (let i = low; i <= high; i++)
-                next.push(i);
-            selectedIndexes = next;
-            return;
-        }
-        anchorIndex = index;
-        selectedIndexes = selectedSet[index] ? selectedIndexes.filter(i => i !== index) : selectedIndexes.concat([index]);
+        selection.select(index, modifiers & Qt.ShiftModifier);
     }
 
     function selectAll() {
         Router.selectionOwner = root;
-        selectedIndexes = tracks.map((_, i) => i);
+        selection.selectAll();
         selectionLayer.raise();
     }
 
@@ -712,7 +698,7 @@ Item {
                 if (!root.rowEdit)
                     list.fadeIn(row, index);
             }
-            readonly property bool inSelection: root.selectedSet[index] === true
+            readonly property bool inSelection: root.selection.marked[index] === true
             width: list.width
             z: reordering ? 2 : 1
             // the model only moves a row between slots; this keeps it under the pointer on the way

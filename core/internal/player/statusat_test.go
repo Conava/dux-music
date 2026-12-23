@@ -2,7 +2,7 @@ package player
 
 import (
 	"context"
-	"os"
+	"github.com/Conava/dux-music/core/internal/testenv"
 	"path/filepath"
 	"testing"
 	"time"
@@ -57,46 +57,38 @@ func TestStatusCarriesWhenThePositionWasTrue(t *testing.T) {
 	}
 }
 
-// A restart reloads the track at the position it had; the old process's
-// time-pos no longer dates it.
-func TestStatusAtDoesntSurviveARestart(t *testing.T) {
-	t.Setenv("FAKE_MPV_STALL_MS", "1")
+// A restart reloads the track at the position it had, and a new speed changes
+// how the position moves on: the old time-pos dates neither.
+func TestARestartOrNewSpeedDropsTheStamp(t *testing.T) {
+	s := testenv.NewSteps(t)
 	dir := t.TempDir()
-	p := New(Config{Binary: os.Args[0], Socket: filepath.Join(dir, "mpv.sock"), Resolver: pathResolver{"a": filepath.Join(dir, "a.wav")}})
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	run(t, ctx, p)
-	require.NoError(t, p.Play(ctx, []source.Track{{Library: "l", ID: "a", Title: "a", Duration: 30}}, 0, Origin{Kind: "track"}))
-	require.NoError(t, p.do(ctx, func(context.Context) error {
+	p := New(Config{Socket: filepath.Join(dir, "mpv.sock"), Resolver: pathResolver{"a": filepath.Join(dir, "a.wav")}})
+	useStalling(p, 0)
+	ctx := run(t, context.Background(), p)
+	require.NoError(s, p.Play(ctx, []source.Track{{Library: "l", ID: "a", Title: "a", Duration: 30}}, 0, Origin{Kind: "track"}))
+	do := func(f func(context.Context)) {
+		s.Helper()
+		require.NoError(s, p.do(ctx, func(ctx context.Context) error { f(ctx); return nil }))
+	}
+	dated := func(ctx context.Context) {
 		p.handle(message{Event: "file-loaded"})
 		p.onProperty("pause", []byte("false"))
 		p.onProperty("time-pos", []byte("12"))
-		require.NotZero(t, p.status().At, "dated before the restart")
-		require.NoError(t, p.restart(ctx))
-		assert.InDelta(t, 12, p.pos, 0.001, "reloaded where it was")
-		assert.Zero(t, p.status().At)
-		return nil
-	}))
-}
+		require.NotZero(s, p.status().At, "dated by the time-pos")
+	}
 
-// A new speed changes how the position moves on, so the old stamp dates nothing.
-func TestStatusAtDoesntSurviveASpeedChange(t *testing.T) {
-	p := New(Config{Publish: func(string, any) {}})
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	run(t, ctx, p)
-	require.NoError(t, p.do(ctx, func(context.Context) error {
-		p.active = true
-		p.handle(message{Event: "file-loaded"})
-		p.onProperty("time-pos", []byte("12"))
-		require.NotZero(t, p.status().At)
-		return nil
-	}))
+	s.Step("a restart reloads where it was, without the old process's stamp")
+	do(func(ctx context.Context) {
+		dated(ctx)
+		require.NoError(s, p.restart(ctx))
+		assert.InDelta(s, 12, p.pos, 0.001)
+		assert.Zero(s, p.status().At)
+	})
+
+	s.Step("a new speed drops it too")
+	do(dated)
 	o := DefaultOptions()
 	o.Speed = 1.5
-	require.NoError(t, p.Configure(ctx, o))
-	require.NoError(t, p.do(ctx, func(context.Context) error {
-		assert.Zero(t, p.status().At)
-		return nil
-	}))
+	require.NoError(s, p.Configure(ctx, o))
+	do(func(context.Context) { assert.Zero(s, p.status().At) })
 }

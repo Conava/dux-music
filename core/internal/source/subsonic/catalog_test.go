@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 func reply(body string) string { return strings.Replace(okEnvelope, "%s", ","+body, 1) }
@@ -82,6 +83,7 @@ func TestCatalogBusy(t *testing.T) {
 // A sync sweeps what it didn't list, so a listing may not stop short of a
 // large library.
 func TestAlbumsReachPastFiveThousand(t *testing.T) {
+	testenv.NotUnderRace(t, "only row counts, in one request after another; TestCatalogChanged runs the client under -race")
 	var page strings.Builder
 	for i := range 500 {
 		if i > 0 {
@@ -94,4 +96,36 @@ func TestAlbumsReachPastFiveThousand(t *testing.T) {
 	albums, err := newSource(t, f, "demo").Albums(context.Background(), "")
 	require.NoError(t, err)
 	assert.Greater(t, len(albums), 5000)
+}
+
+// Without a search that lists everything, pages come from the album list,
+// which one pass over the pages reads once.
+func TestAlbumPagingListsTheAlbumsOncePerPass(t *testing.T) {
+	ctx := context.Background()
+	f := newFake(t, "demo", map[string]string{"ping": strings.Replace(okEnvelope, "%s", "", 1),
+		"search3":       reply(`"searchResult3":{}`),
+		"getAlbumList2": reply(`"albumList2":{"album":[{"id":"a","name":"A","songCount":3}]}`),
+		"getAlbum":      reply(`"album":{"id":"a","name":"A","song":[{"id":"s1"},{"id":"s2"},{"id":"s3"}]}`)})
+	s := newSource(t, f, "demo")
+	listed := func() int {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return f.hits["getAlbumList2"]
+	}
+	pass := func() (ids []string) {
+		for offset := range 3 {
+			page, err := s.TrackPage(ctx, source.TrackQuery{Offset: offset, Limit: 1})
+			require.NoError(t, err)
+			assert.Equal(t, 3, page.Total)
+			for _, tr := range page.Tracks {
+				ids = append(ids, tr.ID)
+			}
+		}
+		return ids
+	}
+
+	assert.Equal(t, []string{"s1", "s2", "s3"}, pass())
+	assert.Equal(t, 1, listed())
+	assert.Equal(t, []string{"s1", "s2", "s3"}, pass())
+	assert.Equal(t, 2, listed(), "a new pass sees the albums added since")
 }

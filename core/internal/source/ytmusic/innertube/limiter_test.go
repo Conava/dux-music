@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 func (l *limiter) waiting() int {
@@ -57,7 +58,7 @@ func TestLimiterServesForegroundBeforeBackgroundBeforePrefetch(t *testing.T) {
 			mu.Unlock()
 			release()
 		}()
-		require.Eventually(t, func() bool { return l.waiting() == i+1 }, 2*time.Second, time.Millisecond)
+		require.Eventually(t, func() bool { return l.waiting() == i+1 }, testenv.Wait, time.Millisecond)
 	}
 	for _, release := range held {
 		release()
@@ -78,7 +79,7 @@ func TestLimiterWaiterThatGivesUpLeavesTheQueue(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	errc := make(chan error, 1)
 	go func() { _, err := l.acquire(ctx); errc <- err }()
-	require.Eventually(t, func() bool { return l.waiting() == 1 }, 2*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return l.waiting() == 1 }, testenv.Wait, time.Millisecond)
 	cancel()
 	assert.ErrorIs(t, <-errc, context.Canceled)
 	assert.Zero(t, l.waiting())
@@ -120,7 +121,7 @@ func TestLimiterServesAWaiterRaisedWhileQueued(t *testing.T) {
 				release()
 			}
 		}()
-		require.Eventually(t, func() bool { return l.waiting() == i+1 }, 2*time.Second, time.Millisecond)
+		require.Eventually(t, func() bool { return l.waiting() == i+1 }, testenv.Wait, time.Millisecond)
 	}
 	raised.Store(true)
 	held[0]()

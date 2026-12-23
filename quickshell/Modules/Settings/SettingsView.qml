@@ -417,9 +417,28 @@ FocusScope {
             pageLoader.item?.forceActiveFocus();
     }
 
+    // Qt fires the main window's Shortcuts for the keys of its Settings window too, unless the focused item or a
+    // parent claims the key first
+    Keys.onShortcutOverride: event => event.accepted = !inline && claimsKey(event)
+
+    function claimsKey(event) {
+        const mods = event.modifiers & ~Qt.KeypadModifier;
+        if (event.matches(StandardKey.Find) || event.matches(StandardKey.SelectAll))
+            return true;
+        if (mods === Qt.NoModifier)
+            return [Qt.Key_Space, Qt.Key_Left, Qt.Key_Right, Qt.Key_F, Qt.Key_Escape, Qt.Key_Back, Qt.Key_Forward].includes(event.key);
+        return mods === Qt.AltModifier && (event.key === Qt.Key_Left || event.key === Qt.Key_Right);
+    }
+
     Keys.onEscapePressed: root.closeRequested()
     // keys bubble up from the focused item, so a text field keeps its Backspace
     Keys.onPressed: event => {
+        // claimed above, so the Find shortcut below only serves inline
+        if (!inline && event.matches(StandardKey.Find)) {
+            root.focusSearch();
+            event.accepted = true;
+            return;
+        }
         const mods = event.modifiers & ~Qt.KeypadModifier;
         const backKey = I18n.isRtl ? Qt.Key_Right : Qt.Key_Left;
         const typing = (root.focusedItem as TextInput) !== null || (root.focusedItem as TextEdit) !== null;

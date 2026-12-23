@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // catalogSource talks to answer for every /Users/{user}/Items request and
@@ -156,6 +157,7 @@ func TestRecentPlaysIsOneRequest(t *testing.T) {
 // A sync sweeps what it didn't list, so a listing may not stop short of a
 // large library.
 func TestListingReachesPastTenThousand(t *testing.T) {
+	testenv.NotUnderRace(t, "only row counts, in one request after another; TestBrowseRecordedResponses runs the client under -race")
 	const total = 10_500
 	s, _ := catalogSource(t, func(q url.Values) string {
 		start, _ := strconv.Atoi(q.Get("StartIndex"))

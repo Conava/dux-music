@@ -5,12 +5,16 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // PATH holds only failing stand-ins for the tools that watch or query the
 // host's audio and sleep, so no test reaches the real PipeWire. A test
 // that needs other tools sets its own PATH.
-func TestMain(m *testing.M) {
+func TestMain(m *testing.M) { testenv.Main(m, fakeTools) }
+
+func fakeTools() {
 	dir, err := os.MkdirTemp("", "dmusic-devices-bin")
 	if err != nil {
 		panic(err)
@@ -28,7 +32,4 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv("PATH", dir)
-	code := m.Run()
-	os.RemoveAll(dir)
-	os.Exit(code)
 }

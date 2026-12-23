@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -18,6 +17,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/keyring"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 type fakeServer struct {
@@ -46,7 +46,7 @@ func (s fakeServer) Ping(context.Context) (source.ServerInfo, error) {
 func TestFailedTrackChecksItsServer(t *testing.T) {
 	for _, down := range []bool{true, false} {
 		ctx := context.Background()
-		store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+		store, err := Open(ctx, dbPath(t))
 		require.NoError(t, err)
 		t.Cleanup(func() { store.Close() })
 		lib := source.Library{ID: "srv", Kind: "fake", Name: "Server", Enabled: true}
@@ -92,41 +92,6 @@ func TestFailedTrackChecksItsServer(t *testing.T) {
 	}
 }
 
-// Removing a library is the user's own act: the queue passes over its tracks
-// until the player drops them, without a notice.
-func TestRemovedLibrarySkipsQuietly(t *testing.T) {
-	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { store.Close() })
-	ping := make(chan struct{})
-	close(ping)
-	var down atomic.Bool
-	m := NewManager(store, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {
-		return &fakeServer{lib: l, down: &down, ping: ping}, nil
-	}}, source.Env{Secrets: &memSecrets{}})
-	t.Cleanup(m.Close)
-	lib, err := m.Add(ctx, "fake", "S", map[string]any{"url": "https://a.example"}, nil)
-	require.NoError(t, err)
-	var mu sync.Mutex
-	var notices []string
-	m.SetPublish(func(topic string, data any) {
-		if topic == player.TopicError {
-			mu.Lock()
-			notices = append(notices, data.(map[string]string)["code"])
-			mu.Unlock()
-		}
-	})
-	ref := source.Ref{Library: lib.ID, ID: "a"}
-	require.False(t, m.Skip(ref))
-
-	require.NoError(t, m.Remove(ctx, lib.ID))
-	assert.True(t, m.Skip(ref))
-	mu.Lock()
-	assert.Empty(t, notices)
-	mu.Unlock()
-}
-
 type memSecrets struct{ sync.Map }
 
 func (m *memSecrets) Get(lib, key string) (string, error) {
@@ -157,87 +122,11 @@ func (m *memSecrets) has(lib string) bool {
 	return found
 }
 
-// The stored password must not be sent to a server the user just typed in.
-func TestMovingAServerNeedsThePassword(t *testing.T) {
-	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { store.Close() })
-	ping := make(chan struct{})
-	close(ping)
-	var down atomic.Bool
-	secrets := &memSecrets{}
-	m := NewManager(store, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {
-		return &fakeServer{lib: l, down: &down, ping: ping}, nil
-	}}, source.Env{Secrets: secrets})
-	t.Cleanup(m.Close)
-	lib, err := m.Add(ctx, "fake", "S", map[string]any{"url": "https://a.example:4533"}, map[string]string{"password": "pw"})
-	require.NoError(t, err)
-
-	_, err = m.Update(ctx, lib.ID, "", map[string]any{"url": "https://a.example:4533/navidrome"}, nil)
-	require.NoError(t, err, "same server, other path")
-	_, err = m.Update(ctx, lib.ID, "", map[string]any{"url": "https://b.example"}, nil)
-	require.Error(t, err)
-	_, err = m.Update(ctx, lib.ID, "", map[string]any{"url": "https://c.example"}, map[string]string{"password": ""})
-	require.NoError(t, err, "an account without a password can move too")
-	_, err = m.Update(ctx, lib.ID, "", map[string]any{"url": "https://b.example"}, map[string]string{"password": "pw2"})
-	require.NoError(t, err)
-	stored, err := secrets.Get(lib.ID, "password")
-	require.NoError(t, err)
-	assert.Equal(t, "pw2", stored, "the new password replaced the stored one")
-}
-
-// A library that can't be built leaves nothing behind (no stored config, no
-// secrets); a bad edit changes nothing; removing takes its secrets along.
-func TestManagerEditsAndSecrets(t *testing.T) {
-	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { store.Close() })
-	ping := make(chan struct{})
-	close(ping)
-	var down atomic.Bool
-	secrets := &memSecrets{}
-	m := NewManager(store, source.Registry{"fake": func(l source.Library, env source.Env) (source.Source, error) {
-		if pw, _ := env.Secrets.Get(l.ID, "password"); pw == "wrong" {
-			return nil, errors.New("refused")
-		}
-		return &fakeServer{lib: l, down: &down, ping: ping}, nil
-	}}, source.Env{Secrets: secrets})
-	t.Cleanup(m.Close)
-
-	_, err = m.Add(ctx, "fake", "Bad", map[string]any{"url": "https://a.example"}, map[string]string{"password": "wrong"})
-	require.Error(t, err)
-	libs, err := store.Libraries(ctx)
-	require.NoError(t, err)
-	assert.Empty(t, libs)
-	empty := true
-	secrets.Range(func(any, any) bool { empty = false; return false })
-	assert.True(t, empty, "the failed add's secrets are gone")
-
-	lib, err := m.Add(ctx, "fake", "Good", map[string]any{"url": "https://a.example"}, map[string]string{"password": "pw"})
-	require.NoError(t, err)
-	_, err = m.Update(ctx, lib.ID, "Renamed", map[string]any{"url": "https://a.example/x"}, map[string]string{"password": "wrong"})
-	require.Error(t, err)
-	got, err := m.Library(ctx, lib.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "Good", got.Name)
-	assert.Equal(t, "https://a.example", got.Config["url"])
-	pw, err := secrets.Get(lib.ID, "password")
-	require.NoError(t, err)
-	assert.Equal(t, "pw", pw, "a refused edit keeps the stored password")
-
-	require.NoError(t, m.Remove(ctx, lib.ID))
-	assert.False(t, secrets.has(lib.ID))
-	_, err = m.Get(lib.ID)
-	require.ErrorIs(t, err, source.ErrNotFound)
-}
-
 // Startup doesn't wait for a library whose build blocks (a keyring
 // prompt); using that library waits for it.
 func TestLoadBuildsInTheBackground(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	require.NoError(t, store.AddLibrary(ctx, source.Library{ID: "srv", Kind: "fake", Name: "S", Enabled: true}))
@@ -293,7 +182,7 @@ func TestBuildReason(t *testing.T) {
 
 func TestHasCopyIsUnknownWithoutACache(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	m := NewManager(store, source.Registry{}, source.Env{})
@@ -331,7 +220,7 @@ func (sessionKindSource) Session() source.SessionSpec {
 // Only kinds whose source asks for a browser session are listed, in kind order.
 func TestSessionKindsListOnlySessionSources(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	built := 0
@@ -376,7 +265,7 @@ func (anonymousKindSource) Session() source.SessionSpec {
 // then stay in the app.
 func TestWithoutAnAccountNeedsAKindThatAllowsIt(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	m := NewManager(store, source.Registry{
@@ -405,111 +294,20 @@ func TestWithoutAnAccountNeedsAKindThatAllowsIt(t *testing.T) {
 
 type singleKindSource struct{ fakeServer }
 
+// gatedSecrets holds each add at its secrets until all of them got there.
+type gatedSecrets struct {
+	*memSecrets
+	sync.WaitGroup
+}
+
+func (g *gatedSecrets) Set(lib, key, v string) error {
+	g.Done()
+	g.Wait()
+	return g.memSecrets.Set(lib, key, v)
+}
+
 func (singleKindSource) Session() source.SessionSpec {
 	return source.SessionSpec{SignInURL: "https://music.example.com", DefaultName: "Music", SingleLibrary: true}
-}
-
-func TestAKindWithOneLibraryRefusesASecond(t *testing.T) {
-	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { store.Close() })
-	m := NewManager(store, source.Registry{
-		"solo": func(l source.Library, _ source.Env) (source.Source, error) {
-			return &singleKindSource{fakeServer{lib: l}}, nil
-		},
-		"many": func(l source.Library, _ source.Env) (source.Source, error) {
-			return &sessionKindSource{fakeServer{lib: l}}, nil
-		},
-	}, source.Env{Secrets: &memSecrets{}})
-	t.Cleanup(m.Close)
-
-	_, err = m.Add(ctx, "solo", "Music", map[string]any{}, nil)
-	require.NoError(t, err)
-	_, err = m.Add(ctx, "solo", "Again", map[string]any{}, nil)
-	assert.Equal(t, CodeKindAdded, refusal(err).Code)
-	assert.Equal(t, "Music", refusal(err).Detail)
-	assert.Equal(t, 1, libraryCount(t, store))
-
-	_, err = m.Add(ctx, "many", "One", map[string]any{}, nil)
-	require.NoError(t, err)
-	_, err = m.Add(ctx, "many", "Two", map[string]any{}, nil)
-	require.NoError(t, err)
-	assert.Equal(t, 3, libraryCount(t, store))
-}
-
-// Adds that race past the first check still leave one library of a single kind.
-func TestConcurrentAddsOfASingleKindLeaveOne(t *testing.T) {
-	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { store.Close() })
-	m := NewManager(store, source.Registry{
-		"solo": func(l source.Library, _ source.Env) (source.Source, error) {
-			return &singleKindSource{fakeServer{lib: l}}, nil
-		},
-	}, source.Env{Secrets: &memSecrets{}})
-	t.Cleanup(m.Close)
-
-	var wg sync.WaitGroup
-	for range 8 {
-		wg.Go(func() { _, _ = m.Add(ctx, "solo", "Music", map[string]any{}, nil) })
-	}
-	wg.Wait()
-	assert.Equal(t, 1, libraryCount(t, store))
-}
-
-// A server that limits requests is there: its tracks stay playable.
-func TestARateLimitedServerIsNotDown(t *testing.T) {
-	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { store.Close() })
-	lib := source.Library{ID: "srv", Kind: "fake", Name: "Server", Enabled: true}
-	require.NoError(t, store.AddLibrary(ctx, lib))
-	var down atomic.Bool
-	down.Store(true)
-	ping := make(chan struct{})
-	close(ping)
-	m := NewManager(store, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {
-		return &fakeServer{lib: l, down: &down, ping: ping, failure: source.ErrRateLimited}, nil
-	}}, source.Env{})
-	t.Cleanup(m.Close)
-	require.NoError(t, m.Load(ctx))
-	m.Recheck(ctx)
-	assert.Empty(t, m.Unavailable(ctx, source.Ref{Library: "srv", ID: "x"}).Code)
-}
-
-// A check cut short by a rate limit says nothing about the sign-in: an expired
-// one keeps asking for a new login.
-func TestARateLimitKeepsTheExpiredSignIn(t *testing.T) {
-	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { store.Close() })
-	lib := source.Library{ID: "srv", Kind: "fake", Name: "Server", Enabled: true}
-	require.NoError(t, store.AddLibrary(ctx, lib))
-	var down atomic.Bool
-	down.Store(true)
-	ping := make(chan struct{})
-	close(ping)
-	srv := &fakeServer{down: &down, ping: ping, failure: source.ErrSignInNeeded}
-	m := NewManager(store, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {
-		srv.lib = l
-		return srv, nil
-	}}, source.Env{})
-	t.Cleanup(m.Close)
-	require.NoError(t, m.Load(ctx))
-	m.Recheck(ctx)
-	code := func() string {
-		infos, err := m.List(ctx)
-		require.NoError(t, err)
-		return infos[0].ErrorCode
-	}
-	require.Equal(t, CodeSignInExpired, code())
-	srv.failure = source.ErrRateLimited
-	m.Recheck(ctx)
-	assert.Equal(t, CodeSignInExpired, code())
 }
 
 type dueServer struct {
@@ -522,7 +320,7 @@ func (s dueServer) StreamsDue(ids []string) { *s.due = ids }
 // Each library hears of its own tracks, and when they are over.
 func TestLibrariesHearWhichOfTheirTracksAreDue(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	heard := map[string]*[]string{"one": {}, "two": {}}
@@ -544,19 +342,6 @@ func TestLibrariesHearWhichOfTheirTracksAreDue(t *testing.T) {
 	assert.Empty(t, *heard["one"])
 }
 
-func TestWhyASignInFailed(t *testing.T) {
-	for _, tt := range []struct {
-		err  error
-		code string
-	}{
-		{fmt.Errorf("account: %w", source.ErrRateLimited), CodeRateLimited},
-		{fmt.Errorf("couldn't reach it: %w", source.ErrNoConnection), CodeServerUnreachable},
-		{errors.New("something else"), CodeTestFailed},
-	} {
-		assert.Equal(t, tt.code, testFailure(tt.err).Code, tt.err.Error())
-	}
-}
-
 type sessionServer struct {
 	fakeServer
 	accepted *atomic.Int32
@@ -568,7 +353,7 @@ func (s sessionServer) SessionAccepted() { s.accepted.Add(1) }
 // not a session the service refused.
 func TestALibraryHearsOfAnAcceptedSignIn(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	lib := source.Library{ID: "srv", Kind: "fake", Name: "Server", Enabled: true}
@@ -617,7 +402,7 @@ func (s gatedServer) StreamsWait(bool) time.Duration {
 func gatedManager(t *testing.T, wait *atomic.Int64, asked *atomic.Int32) *Manager {
 	t.Helper()
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	require.NoError(t, store.AddLibrary(ctx, source.Library{ID: "srv", Kind: "fake", Name: "Server", Enabled: true}))
@@ -631,69 +416,6 @@ func gatedManager(t *testing.T, wait *atomic.Int64, asked *atomic.Int32) *Manage
 	require.NoError(t, m.Load(ctx))
 	m.awaitAll(ctx)
 	return m
-}
-
-func TestALibraryIsHeldUntilItsServiceGivesStreamsAgain(t *testing.T) {
-	var wait atomic.Int64
-	var asked atomic.Int32
-	m := gatedManager(t, &wait, &asked)
-	ref, other := source.Ref{Library: "srv", ID: "a"}, source.Ref{Library: "srv", ID: "b"}
-
-	assert.False(t, m.StreamFailed(ref, source.ErrTrackUnavailable), "that is the track's own fault")
-	assert.False(t, m.Held(ref))
-
-	wait.Store(int64(time.Hour))
-	require.True(t, m.StreamFailed(ref, fmt.Errorf("x: %w", source.ErrBotCheck)))
-	asked.Store(0)
-	for range 1000 {
-		require.True(t, m.Held(other))
-	}
-	assert.LessOrEqual(t, asked.Load(), int32(2), "a long queue doesn't ask the gate for each track")
-	age := func(d time.Duration) {
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		m.held["srv"].looked = m.held["srv"].looked.Add(-d)
-		m.held["srv"].until = m.held["srv"].until.Add(-d)
-	}
-	age(2 * holdFor)
-	assert.True(t, m.Held(other), "as long as the refusal lasts")
-	wait.Store(0)
-	age(time.Minute)
-	assert.False(t, m.Held(other))
-
-	assert.False(t, m.StreamFailed(ref, fmt.Errorf("%w (%w)", source.ErrBotCheck, source.ErrAgeRestricted)),
-		"only its own way to the stream was refused")
-
-	require.True(t, m.StreamFailed(ref, source.ErrNoConnection))
-	assert.True(t, m.Held(other))
-	age(holdFor)
-	assert.False(t, m.Held(other))
-
-	require.True(t, m.StreamFailed(ref, source.ErrRateLimited))
-	assert.True(t, m.StreamWorked(other))
-	assert.False(t, m.Held(ref))
-}
-
-// The queue asks several times a second while another library plays.
-func TestAHoldEndsWhileItIsAskedForAllTheTime(t *testing.T) {
-	var wait atomic.Int64
-	var asked atomic.Int32
-	m := gatedManager(t, &wait, &asked)
-	ref := source.Ref{Library: "srv", ID: "a"}
-	wait.Store(int64(time.Hour))
-	require.True(t, m.StreamFailed(ref, source.ErrBotCheck))
-	wait.Store(0)
-	start := time.Now()
-	for m.Held(ref) {
-		require.Less(t, time.Since(start), 3*gateEvery)
-		time.Sleep(20 * time.Millisecond)
-	}
-	before := m.changes.Load()
-	require.True(t, m.StreamFailed(ref, source.ErrNoConnection))
-	assert.Greater(t, m.changes.Load(), before)
-	before = m.changes.Load()
-	m.endHold(ref.Library, nil)
-	assert.Greater(t, m.changes.Load(), before, "the queue hears of it")
 }
 
 // copiesIndex counts the questions to the index of the copies.
@@ -755,7 +477,7 @@ func (s slowToClose) Close() error {
 // The queue hears of a rebuilt library before its old source has closed.
 func TestARebuiltLibraryCountsAtOnce(t *testing.T) {
 	ctx := context.Background()
-	store, err := Open(ctx, filepath.Join(t.TempDir(), "library.db"))
+	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
 	m := NewManager(store, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {
@@ -772,4 +494,231 @@ func TestARebuiltLibraryCountsAtOnce(t *testing.T) {
 	assert.Greater(t, m.changes.Load(), before)
 	close(old.closed)
 	<-done
+}
+
+// An edit keeps the stored password from a server the user just typed in, a
+// refused one changes nothing, and removing takes the secrets along.
+func TestEditingAServerKeepsItsSecretsSafe(t *testing.T) {
+	s := testenv.NewSteps(t)
+	ctx := context.Background()
+	store, err := Open(ctx, dbPath(t))
+	require.NoError(s, err)
+	t.Cleanup(func() { store.Close() })
+	ping := make(chan struct{})
+	close(ping)
+	var down atomic.Bool
+	secrets := &memSecrets{}
+	m := NewManager(store, source.Registry{"fake": func(l source.Library, env source.Env) (source.Source, error) {
+		if pw, _ := env.Secrets.Get(l.ID, "password"); pw == "wrong" {
+			return nil, errors.New("refused")
+		}
+		return &fakeServer{lib: l, down: &down, ping: ping}, nil
+	}}, source.Env{Secrets: secrets})
+	t.Cleanup(m.Close)
+	var mu sync.Mutex
+	var notices []string
+	m.SetPublish(func(topic string, data any) {
+		if topic == player.TopicError {
+			mu.Lock()
+			notices = append(notices, data.(map[string]string)["code"])
+			mu.Unlock()
+		}
+	})
+
+	s.Step("a failed add leaves no library and no secrets")
+	_, err = m.Add(ctx, "fake", "Bad", map[string]any{"url": "https://a.example"}, map[string]string{"password": "wrong"})
+	require.Error(s, err)
+	assert.Zero(s, libraryCount(s, store))
+	secrets.Range(func(k, _ any) bool {
+		assert.Fail(s, "the failed add's secrets stayed", "%v", k)
+		return true
+	})
+
+	s.Step("a refused edit changes nothing")
+	lib, err := m.Add(ctx, "fake", "Good", map[string]any{"url": "https://a.example:4533"}, map[string]string{"password": "pw"})
+	require.NoError(s, err)
+	_, err = m.Update(ctx, lib.ID, "Renamed", map[string]any{"url": "https://a.example:4533/x"}, map[string]string{"password": "wrong"})
+	require.Error(s, err)
+	got, err := m.Library(ctx, lib.ID)
+	require.NoError(s, err)
+	assert.Equal(s, "Good", got.Name)
+	assert.Equal(s, "https://a.example:4533", got.Config["url"])
+	stored, err := secrets.Get(lib.ID, "password")
+	require.NoError(s, err)
+	assert.Equal(s, "pw", stored, "a refused edit keeps the stored password")
+
+	s.Step("another server needs the password, another path doesn't")
+	_, err = m.Update(ctx, lib.ID, "", map[string]any{"url": "https://a.example:4533/navidrome"}, nil)
+	require.NoError(s, err, "same server, other path")
+	_, err = m.Update(ctx, lib.ID, "", map[string]any{"url": "https://b.example"}, nil)
+	require.Error(s, err)
+	_, err = m.Update(ctx, lib.ID, "", map[string]any{"url": "https://c.example"}, map[string]string{"password": ""})
+	require.NoError(s, err, "an account without a password can move too")
+	_, err = m.Update(ctx, lib.ID, "", map[string]any{"url": "https://b.example"}, map[string]string{"password": "pw2"})
+	require.NoError(s, err)
+	stored, err = secrets.Get(lib.ID, "password")
+	require.NoError(s, err)
+	assert.Equal(s, "pw2", stored, "the new password replaced the stored one")
+
+	s.Step("removing takes the secrets, and the queue passes over its tracks quietly")
+	ref := source.Ref{Library: lib.ID, ID: "a"}
+	require.False(s, m.Skip(ref))
+	require.NoError(s, m.Remove(ctx, lib.ID))
+	assert.False(s, secrets.has(lib.ID))
+	_, err = m.Get(lib.ID)
+	require.ErrorIs(s, err, source.ErrNotFound)
+	assert.True(s, m.Skip(ref))
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Empty(s, notices)
+}
+
+func TestAKindWithOneLibraryRefusesASecond(t *testing.T) {
+	s := testenv.NewSteps(t)
+	ctx := context.Background()
+	newManager := func(secrets source.Secrets) (*Manager, *Store) {
+		store, err := Open(ctx, dbPath(t))
+		require.NoError(s, err)
+		t.Cleanup(func() { store.Close() })
+		m := NewManager(store, source.Registry{
+			"solo": func(l source.Library, _ source.Env) (source.Source, error) {
+				return &singleKindSource{fakeServer{lib: l}}, nil
+			},
+			"many": func(l source.Library, _ source.Env) (source.Source, error) {
+				return &sessionKindSource{fakeServer{lib: l}}, nil
+			},
+		}, source.Env{Secrets: secrets})
+		t.Cleanup(m.Close)
+		return m, store
+	}
+	m, store := newManager(&memSecrets{})
+
+	s.Step("a second one is refused and names the first")
+	_, err := m.Add(ctx, "solo", "Music", map[string]any{}, nil)
+	require.NoError(s, err)
+	_, err = m.Add(ctx, "solo", "Again", map[string]any{}, nil)
+	assert.Equal(s, CodeKindAdded, refusal(err).Code)
+	assert.Equal(s, "Music", refusal(err).Detail)
+	assert.Equal(s, 1, libraryCount(s, store))
+
+	s.Step("other kinds take as many as wanted")
+	_, err = m.Add(ctx, "many", "One", map[string]any{}, nil)
+	require.NoError(s, err)
+	_, err = m.Add(ctx, "many", "Two", map[string]any{}, nil)
+	require.NoError(s, err)
+	assert.Equal(s, 3, libraryCount(s, store))
+
+	s.Step("adds that race past the first check still leave one")
+	gate := &gatedSecrets{memSecrets: &memSecrets{}}
+	gate.Add(8)
+	m, store = newManager(gate)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() { _, _ = m.Add(ctx, "solo", "Music", map[string]any{}, map[string]string{"password": "p"}) })
+	}
+	wg.Wait()
+	assert.Equal(s, 1, libraryCount(s, store))
+}
+
+// A server that limits requests is there: its tracks stay playable, and an
+// expired sign-in keeps asking for a new login.
+func TestARateLimitSaysNothingAboutTheServer(t *testing.T) {
+	s := testenv.NewSteps(t)
+	ctx := context.Background()
+	store, err := Open(ctx, dbPath(t))
+	require.NoError(s, err)
+	t.Cleanup(func() { store.Close() })
+	require.NoError(s, store.AddLibrary(ctx, source.Library{ID: "srv", Kind: "fake", Name: "Server", Enabled: true}))
+	var down atomic.Bool
+	down.Store(true)
+	ping := make(chan struct{})
+	close(ping)
+	srv := &fakeServer{down: &down, ping: ping, failure: source.ErrRateLimited}
+	m := NewManager(store, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {
+		srv.lib = l
+		return srv, nil
+	}}, source.Env{})
+	t.Cleanup(m.Close)
+	require.NoError(s, m.Load(ctx))
+	code := func() string {
+		infos, err := m.List(ctx)
+		require.NoError(s, err)
+		return infos[0].ErrorCode
+	}
+
+	s.Step("a rate limited server is not down")
+	m.Recheck(ctx)
+	assert.Empty(s, m.Unavailable(ctx, source.Ref{Library: "srv", ID: "x"}).Code)
+
+	s.Step("a check cut short by a rate limit keeps the expired sign-in")
+	srv.failure = source.ErrSignInNeeded
+	m.Recheck(ctx)
+	require.Equal(s, CodeSignInExpired, code())
+	srv.failure = source.ErrRateLimited
+	m.Recheck(ctx)
+	assert.Equal(s, CodeSignInExpired, code())
+}
+
+// A refused stream holds the whole library back until the service's gate, asked
+// now and then, lets streams through again.
+func TestALibraryIsHeldUntilItsServiceGivesStreamsAgain(t *testing.T) {
+	s := testenv.NewSteps(t)
+	var wait atomic.Int64
+	var asked atomic.Int32
+	m := gatedManager(s.T, &wait, &asked)
+	ref, other := source.Ref{Library: "srv", ID: "a"}, source.Ref{Library: "srv", ID: "b"}
+	age := func(d time.Duration) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.held["srv"].looked = m.held["srv"].looked.Add(-d)
+		m.held["srv"].until = m.held["srv"].until.Add(-d)
+	}
+
+	s.Step("a track's own fault holds nothing")
+	assert.False(s, m.StreamFailed(ref, source.ErrTrackUnavailable))
+	assert.False(s, m.Held(ref))
+
+	s.Step("a refusal holds every track, without asking the gate for each")
+	wait.Store(int64(time.Hour))
+	require.True(s, m.StreamFailed(ref, fmt.Errorf("x: %w", source.ErrBotCheck)))
+	asked.Store(0)
+	for range 1000 {
+		require.True(s, m.Held(other))
+	}
+	assert.LessOrEqual(s, asked.Load(), int32(2))
+
+	s.Step("it holds as long as the refusal lasts")
+	age(2 * holdFor)
+	assert.True(s, m.Held(other))
+	wait.Store(0)
+	age(time.Minute)
+	assert.False(s, m.Held(other))
+
+	s.Step("only the refusals of the whole library count")
+	assert.False(s, m.StreamFailed(ref, fmt.Errorf("%w (%w)", source.ErrBotCheck, source.ErrAgeRestricted)),
+		"only its own way to the stream was refused")
+	require.True(s, m.StreamFailed(ref, source.ErrNoConnection))
+	assert.True(s, m.Held(other))
+	age(holdFor)
+	assert.False(s, m.Held(other))
+	require.True(s, m.StreamFailed(ref, source.ErrRateLimited))
+	assert.True(s, m.StreamWorked(other))
+	assert.False(s, m.Held(ref))
+
+	s.Step("it ends while asked all the time, and the queue hears of it")
+	m.gateEvery = 50 * time.Millisecond
+	wait.Store(int64(time.Hour))
+	require.True(s, m.StreamFailed(ref, source.ErrBotCheck))
+	wait.Store(0)
+	start := time.Now()
+	for m.Held(ref) {
+		require.Less(s, time.Since(start), testenv.Wait)
+		time.Sleep(5 * time.Millisecond)
+	}
+	before := m.changes.Load()
+	require.True(s, m.StreamFailed(ref, source.ErrNoConnection))
+	assert.Greater(s, m.changes.Load(), before)
+	before = m.changes.Load()
+	m.endHold(ref.Library, nil)
+	assert.Greater(s, m.changes.Load(), before)
 }

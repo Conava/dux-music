@@ -66,9 +66,7 @@ func TestStoreEditsSurviveReopen(t *testing.T) {
 // Each edit starts from a, b, c, d; a refused edit leaves the list as it was.
 func TestStoreEdits(t *testing.T) {
 	ctx := context.Background()
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "playlists.db"))
-	require.NoError(t, err)
-	defer s.Close()
+	s := testStore(t)
 	x := []source.Track{tr("l", "x")}
 	tests := []struct {
 		name    string

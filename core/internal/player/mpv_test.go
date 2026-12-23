@@ -14,6 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Conava/dux-music/core/internal/testenv"
+
 	"github.com/Conava/dux-music/core/internal/logtext"
 )
 
@@ -113,7 +115,7 @@ func TestConnMatchesRepliesByRequestID(t *testing.T) {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		return len(c.pending) == 1
-	}, time.Second, time.Millisecond)
+	}, testenv.Wait, time.Millisecond)
 	d, err := c.command(context.Background(), "second")
 	require.NoError(t, err)
 	assert.JSONEq(t, `"second"`, string(d))

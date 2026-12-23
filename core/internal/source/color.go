@@ -11,8 +11,6 @@ import (
 	"path/filepath"
 
 	_ "golang.org/x/image/webp"
-
-	"github.com/Conava/dux-music/core/internal/atomicfile"
 )
 
 // maxColorPixels skips images too large to decode for one color (16 Mpx
@@ -32,10 +30,41 @@ func CoverColor(dir, path string) string {
 	if data, err := os.ReadFile(stored); err == nil {
 		return string(data)
 	}
-	c := fileColor(path)
-	_ = atomicfile.WriteFile(stored, []byte(c), 0o600)
+	decoding <- struct{}{}
+	defer func() { <-decoding }()
+	c := decodeColor(path)
+	_ = storeColor(dir, stored, c)
 	return c
 }
+
+// decoding limits the images decoded at once: a new grid asks for dozens of
+// colors, and they would take every core from the window.
+var decoding = make(chan struct{}, 2)
+
+// storeColor renames a whole file into place without syncing it: a color lost
+// in a crash is computed again.
+func storeColor(dir, path, color string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".color.*")
+	if err != nil {
+		return err
+	}
+	_, err = tmp.WriteString(color)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		os.Remove(tmp.Name())
+	}
+	return err
+}
+
+var decodeColor = fileColor
 
 func fileColor(path string) string {
 	f, err := os.Open(path)

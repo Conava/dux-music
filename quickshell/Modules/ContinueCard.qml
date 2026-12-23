@@ -81,9 +81,12 @@ Rectangle {
         }, false);
     }
 
+    // a resume that never starts gives the button back
+    readonly property int startGuardDelay: 2000
+
     Timer {
         id: startGuard
-        interval: 2000
+        interval: root.startGuardDelay
         onTriggered: root.starting = false
     }
 

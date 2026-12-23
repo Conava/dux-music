@@ -658,7 +658,7 @@ func deleted(path string) bool {
 
 // report publishes what changed; see transfer.Notifier.
 func (r *Runner) report(items []transfer.Ref, tracks []source.Ref, stale bool) {
-	if r.cfg.Publish == nil || r.ctx.Err() != nil {
+	if r.cfg.Publish == nil || r.ctx.Err() != nil || !r.listening() {
 		return
 	}
 	st, err := r.State(r.ctx, items, tracks, false)
@@ -671,8 +671,17 @@ func (r *Runner) report(items []transfer.Ref, tracks []source.Ref, stale bool) {
 	r.cfg.Publish(TopicState, transfer.Event{State: st, Stale: stale})
 }
 
+// listening says whether anyone follows the progress; working it out takes
+// several queries.
+func (r *Runner) listening() bool {
+	return r.cfg.HasSubscriber == nil || r.cfg.HasSubscriber(TopicState)
+}
+
 // touchWaiting reports everything being saved: what holds it up changed.
 func (r *Runner) touchWaiting() {
+	if !r.listening() {
+		return
+	}
 	rows, err := r.items(r.ctx, "active")
 	if err != nil {
 		return

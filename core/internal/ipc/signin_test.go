@@ -20,6 +20,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/browsersession"
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // sessionSource is a session-based kind: built without secrets, it names the
@@ -176,14 +177,17 @@ func newSignInRig(t *testing.T) *signInRig {
 }
 
 // The sign-in step offers the browser rows only where a profile can be read,
-// which a Flatpak without access to the browser's folder can't. Outside
-// Flatpak the profiles aren't scanned.
-func TestSessionKindsTellWhetherABrowserProfileIsReadable(t *testing.T) {
+// which a Flatpak without access to the browser's folder can't; its guide names
+// the folders to grant.
+func TestWhatTheSignInStepOffers(t *testing.T) {
+	s := testenv.NewSteps(t)
 	rig := newSignInRig(t)
 	withProfiles := *rig.env
 	home := t.TempDir()
 	noProfiles := browsersession.Env{Home: home, ConfigHome: filepath.Join(home, ".config"), DataHome: filepath.Join(home, ".local", "share"), TempDir: rig.tmp}
-	tests := []struct {
+
+	s.Step("browser rows show where a profile can be read; outside Flatpak none are scanned")
+	for _, tt := range []struct {
 		name    string
 		env     browsersession.Env
 		flatpak bool
@@ -192,37 +196,30 @@ func TestSessionKindsTellWhetherABrowserProfileIsReadable(t *testing.T) {
 		{"flatpak with a readable profile", withProfiles, true, true},
 		{"flatpak without one", noProfiles, true, false},
 		{"outside flatpak", noProfiles, false, true},
+	} {
+		*rig.env = tt.env
+		rig.env.Flatpak = tt.flatpak
+		kinds := result[[]map[string]any](s, call(s, rig.r, "libraries.sessionKinds", nil))
+		require.NotEmpty(s, kinds)
+		for _, k := range kinds {
+			assert.Equal(s, tt.want, k["browsers"], "%s: %s", tt.name, k["kind"])
+		}
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			*rig.env = tt.env
-			rig.env.Flatpak = tt.flatpak
-			kinds := result[[]map[string]any](t, call(t, rig.r, "libraries.sessionKinds", nil))
-			require.NotEmpty(t, kinds)
-			for _, k := range kinds {
-				assert.Equal(t, tt.want, k["browsers"], k["kind"])
-			}
-		})
-	}
-}
 
-// The Flatpak sign-in guide names the folders to grant from the same list the
-// profiles are read from.
-func TestBrowserFoldersListEveryInstall(t *testing.T) {
-	rig := newSignInRig(t)
-	got := result[[]map[string]any](t, call(t, rig.r, "libraries.browserFolders", nil))
+	s.Step("the folders to grant are the ones profiles are read from")
+	got := result[[]map[string]any](s, call(s, rig.r, "libraries.browserFolders", nil))
 	installs := browsersession.Installs()
-	require.Len(t, got, len(installs))
+	require.Len(s, got, len(installs))
 	for i, in := range installs {
 		folders := make([]any, len(in.Folders))
 		for j, f := range in.Folders {
 			folders[j] = f
 		}
-		assert.Equal(t, map[string]any{"browser": in.Browser, "source": in.Source, "folders": folders}, got[i])
+		assert.Equal(s, map[string]any{"browser": in.Browser, "source": in.Source, "folders": folders}, got[i])
 	}
 }
 
-func result[T any](t *testing.T, got reply) T {
+func result[T any](t testing.TB, got reply) T {
 	t.Helper()
 	require.Empty(t, got.Error, got.raw)
 	var out T
@@ -332,54 +329,69 @@ func TestARefusedSessionIsTakenAgainFromItsBrowser(t *testing.T) {
 // A library added without an account holds no session, keeps its hearts in the
 // app, and is signed in later with a ticket: the same library, no anonymous.
 func TestAddWithoutAnAccountThenSignIn(t *testing.T) {
+	s := testenv.NewSteps(t)
 	rig := newSignInRig(t)
+	imp := result[map[string]string](s, call(s, rig.r, "libraries.importSession", map[string]any{"kind": "fake", "cookies": "SID=sid-3; SAPISID=sapi-3"}))
 
-	added := result[source.Library](t, call(t, rig.r, "libraries.add", map[string]any{"kind": "fake", "name": "", "anonymous": true}))
-	assert.Equal(t, "Fake Music", added.Name)
-	assert.Equal(t, true, added.Config["anonymous"])
-	assert.Equal(t, "https://music.example.com", added.Config["url"])
-	assert.Equal(t, false, added.Config["syncFavorites"])
-	assert.NotContains(t, added.Config, "username")
-	assert.Empty(t, rig.secrets.m[added.ID], "no session is stored")
+	s.Step("an account and no account at once is refused and nothing is added")
+	both := call(s, rig.r, "libraries.add", map[string]any{"kind": "fake", "name": "x", "anonymous": true, "session": imp["ticket"]})
+	assert.NotEmpty(s, both.Error, "a session and no account at once")
+	withPassword := call(s, rig.r, "libraries.add", map[string]any{"kind": "fake", "name": "x", "anonymous": true, "password": "pw"})
+	assert.NotEmpty(s, withPassword.Error, "no keyring entry for a library without an account")
+	signedOut := call(s, rig.r, "libraries.add", map[string]any{"kind": "fake", "name": "x", "anonymous": "yes"})
+	assert.NotEmpty(s, signedOut.Error, "anonymous is true or false")
+	require.Empty(s, result[[]library.Info](s, call(s, rig.r, "libraries.list", nil)))
 
-	imp := result[map[string]string](t, call(t, rig.r, "libraries.importSession", map[string]any{"kind": "fake", "cookies": "SID=sid-3; SAPISID=sapi-3"}))
-	updated := result[source.Library](t, call(t, rig.r, "libraries.update", map[string]any{"library": added.ID, "session": imp["ticket"]}))
-	assert.Equal(t, added.ID, updated.ID)
-	assert.NotContains(t, updated.Config, "anonymous")
-	assert.Equal(t, "@id-3", updated.Config["username"])
-	assert.Equal(t, false, updated.Config["syncFavorites"], "the hearts stay in the app")
-	assert.Contains(t, rig.secrets.m[added.ID][source.SecretCookies], "SID=sid-3")
+	s.Step("the library is added with no session and its hearts stay in the app")
+	added := result[source.Library](s, call(s, rig.r, "libraries.add", map[string]any{"kind": "fake", "name": "", "anonymous": true}))
+	assert.Equal(s, "Fake Music", added.Name)
+	assert.Equal(s, true, added.Config["anonymous"])
+	assert.Equal(s, "https://music.example.com", added.Config["url"])
+	assert.Equal(s, false, added.Config["syncFavorites"])
+	assert.NotContains(s, added.Config, "username")
+	assert.Empty(s, rig.secrets.m[added.ID], "no session is stored")
+
+	s.Step("signing in later keeps the library and its hearts in the app")
+	updated := result[source.Library](s, call(s, rig.r, "libraries.update", map[string]any{"library": added.ID, "session": imp["ticket"]}))
+	assert.Equal(s, added.ID, updated.ID)
+	assert.NotContains(s, updated.Config, "anonymous")
+	assert.Equal(s, "@id-3", updated.Config["username"])
+	assert.Equal(s, false, updated.Config["syncFavorites"])
+	assert.Contains(s, rig.secrets.m[added.ID][source.SecretCookies], "SID=sid-3")
 }
 
-func TestAddWithoutAnAccountRefusals(t *testing.T) {
+// Each refusal carries the code the window words it by, and no reply echoes a
+// cookie.
+func TestSignInRefusals(t *testing.T) {
 	rig := newSignInRig(t)
-	imp := result[map[string]string](t, call(t, rig.r, "libraries.importSession", map[string]any{"kind": "fake", "cookies": "SID=sid-3; SAPISID=sapi-3"}))
+	imp := result[map[string]string](t, call(t, rig.r, "libraries.importSession", map[string]any{"kind": "fake", "cookies": "SID=sid-secret-1; SAPISID=sapi-secret-1"}))
+	added := result[source.Library](t, call(t, rig.r, "libraries.add", map[string]any{"kind": "fake", "session": imp["ticket"]}))
+	again := result[map[string]string](t, call(t, rig.r, "libraries.importSession", map[string]any{"kind": "fake", "cookies": "SID=sid-secret-2; SAPISID=sapi-secret-2"}))
 
-	both := call(t, rig.r, "libraries.add", map[string]any{"kind": "fake", "name": "x", "anonymous": true, "session": imp["ticket"]})
-	assert.NotEmpty(t, both.Error, "a session and no account at once")
-	withPassword := call(t, rig.r, "libraries.add", map[string]any{"kind": "fake", "name": "x", "anonymous": true, "password": "pw"})
-	assert.NotEmpty(t, withPassword.Error, "no keyring entry for a library without an account")
-	signedOut := call(t, rig.r, "libraries.add", map[string]any{"kind": "fake", "name": "x", "anonymous": "yes"})
-	assert.NotEmpty(t, signedOut.Error, "anonymous is true or false")
-	assert.Empty(t, result[[]library.Info](t, call(t, rig.r, "libraries.list", nil)), "nothing was added")
-}
-
-func TestImportSessionRefusals(t *testing.T) {
-	rig := newSignInRig(t)
+	const imports, accounts, set = "libraries.importSession", "libraries.accounts", "libraries.setAccount"
 	for name, tc := range map[string]struct {
+		method string
 		params map[string]any
 		code   string
 	}{
-		"neither browser nor cookies": {map[string]any{"kind": "fake"}, ""},
-		"both browser and cookies":    {map[string]any{"kind": "fake", "browser": "firefox:in.default", "cookies": "SID=a; SAPISID=b"}, ""},
-		"unknown kind":                {map[string]any{"kind": "nope", "cookies": "SID=a; SAPISID=b"}, ""},
-		"unknown profile":             {map[string]any{"kind": "fake", "browser": "firefox:gone"}, "sessionNotFound"},
-		"profile without the cookies": {map[string]any{"kind": "fake", "browser": "firefox:out.other"}, "sessionNotFound"},
-		"pasted cookies missing one":  {map[string]any{"kind": "fake", "cookies": "SID=a"}, "sessionNotFound"},
-		"the service refuses them":    {map[string]any{"kind": "fake", "cookies": "SID=bad; SAPISID=b"}, "signInRefused"},
+		"neither browser nor cookies":        {imports, map[string]any{"kind": "fake"}, ""},
+		"both browser and cookies":           {imports, map[string]any{"kind": "fake", "browser": "firefox:in.default", "cookies": "SID=a; SAPISID=b"}, ""},
+		"unknown kind":                       {imports, map[string]any{"kind": "nope", "cookies": "SID=a; SAPISID=b"}, ""},
+		"unknown profile":                    {imports, map[string]any{"kind": "fake", "browser": "firefox:gone"}, "sessionNotFound"},
+		"profile without the cookies":        {imports, map[string]any{"kind": "fake", "browser": "firefox:out.other"}, "sessionNotFound"},
+		"pasted cookies missing one":         {imports, map[string]any{"kind": "fake", "cookies": "SID=a"}, "sessionNotFound"},
+		"the service refuses them":           {imports, map[string]any{"kind": "fake", "cookies": "SID=bad; SAPISID=b"}, "signInRefused"},
+		"accounts of nothing":                {accounts, map[string]any{}, ""},
+		"accounts of both":                   {accounts, map[string]any{"library": added.ID, "session": again["ticket"], "kind": "fake"}, ""},
+		"accounts of an expired ticket":      {accounts, map[string]any{"session": "nope", "kind": "fake"}, "sessionNotFound"},
+		"accounts of an unknown library":     {accounts, map[string]any{"library": "nope"}, "notFound"},
+		"set an unknown account":             {set, map[string]any{"library": added.ID, "account": "7"}, ""},
+		"set an unknown account on a ticket": {set, map[string]any{"session": again["ticket"], "kind": "fake", "account": "7"}, ""},
+		"set without an account":             {set, map[string]any{"library": added.ID}, ""},
+		"set on an expired ticket":           {set, map[string]any{"session": "nope", "kind": "fake", "account": "1"}, "sessionNotFound"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := call(t, rig.r, "libraries.importSession", tc.params)
+			got := call(t, rig.r, tc.method, tc.params)
 			assert.NotEmpty(t, got.Error, got.raw)
 			assert.Equal(t, tc.code, got.Code)
 			assert.NotContains(t, got.raw, "SID=")
@@ -387,10 +399,22 @@ func TestImportSessionRefusals(t *testing.T) {
 	}
 }
 
-func TestSessionConfigIdentity(t *testing.T) {
+func TestSessionConfig(t *testing.T) {
+	s := testenv.NewSteps(t)
+
+	s.Step("the library is named after the account's identity, or else its name")
 	spec := source.SessionSpec{}
-	assert.Equal(t, "@handle", sessionConfig(spec, sessionTicket{account: "Name", accountID: "@handle"}, false)["username"])
-	assert.Equal(t, "Name", sessionConfig(spec, sessionTicket{account: "Name"}, false)["username"], "the name stands in without an identity")
+	assert.Equal(s, "@handle", sessionConfig(spec, sessionTicket{account: "Name", accountID: "@handle"}, false)["username"])
+	assert.Equal(s, "Name", sessionConfig(spec, sessionTicket{account: "Name"}, false)["username"])
+
+	s.Step("a sign-in that listed no accounts leaves no key of an earlier choice beside that name")
+	spec = source.SessionSpec{AccountKeys: []string{"accountIndex", "accountPage"}}
+	config := sessionConfig(spec, sessionTicket{account: "Name", accountID: "@handle"}, false)
+	assert.Equal(s, "@handle", config["username"])
+	assert.Contains(s, config, "accountIndex")
+	assert.Nil(s, config["accountIndex"])
+	assert.Contains(s, config, "accountPage")
+	assert.Nil(s, config["accountPage"])
 }
 
 func TestTicketsExpireAndAreSingleUse(t *testing.T) {
@@ -406,7 +430,7 @@ func TestTicketsExpireAndAreSingleUse(t *testing.T) {
 	assert.False(t, ok)
 
 	t2 := ts.put("fake", "SID=a", "acct", "", "")
-	assert.Eventually(t, func() bool { _, ok := ts.peek(t2, "fake"); return !ok }, time.Second, 5*time.Millisecond)
+	assert.Eventually(t, func() bool { _, ok := ts.peek(t2, "fake"); return !ok }, testenv.Wait, 5*time.Millisecond)
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
 	assert.Empty(t, ts.m, "an expired ticket is cleared from memory")
@@ -421,29 +445,61 @@ func sqlExec(file, query string) (sql.Result, error) {
 	return db.Exec(query)
 }
 
-func TestChoosingAnAccountBeforeAddingSetsTheLibrarysIdentity(t *testing.T) {
+// An add goes through once it is known which account it is for.
+func TestAddingWaitsForAnAccountChoice(t *testing.T) {
+	s := testenv.NewSteps(t)
 	rig := newSignInRig(t)
-	imp := result[map[string]string](t, call(t, rig.r, "libraries.importSession", map[string]any{"kind": "fake", "cookies": "SID=sid-multi-1; SAPISID=sapi-multi-1"}))
+	ticket := func(kind, cookies string) string {
+		return result[map[string]string](s, call(s, rig.r, "libraries.importSession", map[string]any{"kind": kind, "cookies": cookies}))["ticket"]
+	}
+	accounts := func(kind, ticket string) reply {
+		return call(s, rig.r, "libraries.accounts", map[string]any{"session": ticket, "kind": kind})
+	}
+	add := func(kind, ticket string) reply {
+		return call(s, rig.r, "libraries.add", map[string]any{"kind": kind, "session": ticket})
+	}
 
-	list := result[[]source.AccountChoice](t, call(t, rig.r, "libraries.accounts", map[string]any{"session": imp["ticket"], "kind": "fake"}))
-	require.Len(t, list, 2)
-	assert.Equal(t, "one@example.com", list[0].Email)
-	assert.False(t, list[0].Selected, "a session of several accounts defaults to none")
-	assert.False(t, list[1].Selected)
+	s.Step("an add with several accounts waits for one to be picked")
+	multi := ticket("fake", "SID=sid-multi-1; SAPISID=sapi-multi-1")
+	list := result[[]source.AccountChoice](s, accounts("fake", multi))
+	require.Len(s, list, 2)
+	assert.Equal(s, "one@example.com", list[0].Email)
+	assert.False(s, list[0].Selected, "a session of several accounts defaults to none")
+	assert.False(s, list[1].Selected)
+	refused := add("fake", multi)
+	assert.Equal(s, "accountNeeded", refused.Code, refused.raw)
 
-	refused := call(t, rig.r, "libraries.add", map[string]any{"kind": "fake", "session": imp["ticket"]})
-	assert.Equal(t, "accountNeeded", refused.Code, refused.raw)
+	s.Step("the picked account is remembered and becomes the library's identity")
+	chosen := call(s, rig.r, "libraries.setAccount", map[string]any{"session": multi, "kind": "fake", "account": "1"})
+	require.Empty(s, chosen.Error, chosen.raw)
+	list = result[[]source.AccountChoice](s, accounts("fake", multi))
+	assert.True(s, list[1].Selected)
+	added := result[source.Library](s, add("fake", multi))
+	assert.EqualValues(s, 1, added.Config["accountIndex"])
+	assert.Equal(s, "Other", added.Config["username"])
+	assert.Equal(s, "Other", added.Config["account"])
+	assert.NotContains(s, fmt.Sprint(added.Config), "secret")
 
-	chosen := call(t, rig.r, "libraries.setAccount", map[string]any{"session": imp["ticket"], "kind": "fake", "account": "1"})
-	require.Empty(t, chosen.Error, chosen.raw)
-	list = result[[]source.AccountChoice](t, call(t, rig.r, "libraries.accounts", map[string]any{"session": imp["ticket"], "kind": "fake"}))
-	assert.True(t, list[1].Selected, "the ticket remembers the choice")
+	s.Step("accounts that can't be listed leave the choice open, as an error to retry")
+	nolist := ticket("fake", "SID=sid-nolist-1; SAPISID=x")
+	assert.Equal(s, "accountNeeded", add("fake", nolist).Code)
+	listed := accounts("fake", nolist)
+	assert.NotEmpty(s, listed.Error)
+	assert.NotEqual(s, "noAccounts", listed.Code, "not a kind without accounts")
 
-	added := result[source.Library](t, call(t, rig.r, "libraries.add", map[string]any{"kind": "fake", "session": imp["ticket"]}))
-	assert.EqualValues(t, 1, added.Config["accountIndex"])
-	assert.Equal(t, "Other", added.Config["username"])
-	assert.Equal(t, "Other", added.Config["account"])
-	assert.NotContains(t, fmt.Sprint(added.Config), "secret")
+	s.Step("a kind without accounts to choose from goes ahead")
+	solo := ticket("solo", "SID=sid-nolist-1; SAPISID=x")
+	assert.Equal(s, "noAccounts", accounts("solo", solo).Code)
+	none := add("solo", solo)
+	assert.Empty(s, none.Error, none.raw)
+
+	s.Step("a session of one account asks nothing")
+	one := ticket("fake", "SID=sid-secret-2; SAPISID=sapi-secret-2")
+	list = result[[]source.AccountChoice](s, accounts("fake", one))
+	require.Len(s, list, 1)
+	assert.True(s, list[0].Selected)
+	single := add("fake", one)
+	assert.Empty(s, single.Error, single.raw)
 }
 
 // Signing a library in again, the ticket acts as and names the account the
@@ -480,59 +536,6 @@ func TestSigningInAgainKeepsTheLibrarysAccount(t *testing.T) {
 		"and an update with it waits for a choice too, as the library's account isn't in it to keep")
 }
 
-// A sign-in that can't list its accounts names the session's first one, and
-// no key of an earlier choice stays beside that name.
-func TestSessionConfigClearsAnEarlierChoice(t *testing.T) {
-	spec := source.SessionSpec{AccountKeys: []string{"accountIndex", "accountPage"}}
-	config := sessionConfig(spec, sessionTicket{account: "Name", accountID: "@handle"}, false)
-	assert.Equal(t, "@handle", config["username"])
-	assert.Contains(t, config, "accountIndex")
-	assert.Nil(t, config["accountIndex"])
-	assert.Contains(t, config, "accountPage")
-	assert.Nil(t, config["accountPage"])
-}
-
-func TestAccountRequestsRefusals(t *testing.T) {
-	rig := newSignInRig(t)
-	imp := result[map[string]string](t, call(t, rig.r, "libraries.importSession", map[string]any{"kind": "fake", "cookies": "SID=sid-secret-1; SAPISID=sapi-secret-1"}))
-	added := result[source.Library](t, call(t, rig.r, "libraries.add", map[string]any{"kind": "fake", "session": imp["ticket"]}))
-	again := result[map[string]string](t, call(t, rig.r, "libraries.importSession", map[string]any{"kind": "fake", "cookies": "SID=sid-secret-2; SAPISID=sapi-secret-2"}))
-
-	tests := []struct {
-		name, method string
-		params       map[string]any
-		code         string
-	}{
-		{"accounts of nothing", "libraries.accounts", map[string]any{}, ""},
-		{"accounts of both", "libraries.accounts", map[string]any{"library": added.ID, "session": again["ticket"], "kind": "fake"}, ""},
-		{"accounts of an expired ticket", "libraries.accounts", map[string]any{"session": "nope", "kind": "fake"}, "sessionNotFound"},
-		{"accounts of an unknown library", "libraries.accounts", map[string]any{"library": "nope"}, "notFound"},
-		{"set an unknown account", "libraries.setAccount", map[string]any{"library": added.ID, "account": "7"}, ""},
-		{"set an unknown account on a ticket", "libraries.setAccount", map[string]any{"session": again["ticket"], "kind": "fake", "account": "7"}, ""},
-		{"set without an account", "libraries.setAccount", map[string]any{"library": added.ID}, ""},
-		{"set on an expired ticket", "libraries.setAccount", map[string]any{"session": "nope", "kind": "fake", "account": "1"}, "sessionNotFound"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := call(t, rig.r, tt.method, tt.params)
-			assert.NotEmpty(t, got.Error, got.raw)
-			assert.Equal(t, tt.code, got.Code)
-		})
-	}
-}
-
-// A session of one account asks nothing: the account is chosen, and the add
-// goes through.
-func TestASessionOfOneAccountNeedsNoChoice(t *testing.T) {
-	rig := newSignInRig(t)
-	imp := result[map[string]string](t, call(t, rig.r, "libraries.importSession", map[string]any{"kind": "fake", "cookies": "SID=sid-secret-1; SAPISID=sapi-secret-1"}))
-	list := result[[]source.AccountChoice](t, call(t, rig.r, "libraries.accounts", map[string]any{"session": imp["ticket"], "kind": "fake"}))
-	require.Len(t, list, 1)
-	assert.True(t, list[0].Selected)
-	added := call(t, rig.r, "libraries.add", map[string]any{"kind": "fake", "session": imp["ticket"]})
-	assert.Empty(t, added.Error, added.raw)
-}
-
 // Signing in again follows the person when the browser's sign-in order moved
 // the account's index, and asks when the person is gone from the session.
 func TestSigningInAgainFollowsTheAccountNotTheIndex(t *testing.T) {
@@ -555,22 +558,4 @@ func TestSigningInAgainFollowsTheAccountNotTheIndex(t *testing.T) {
 	}
 	refused := call(t, rig.r, "libraries.update", map[string]any{"library": added.ID, "session": gone["ticket"]})
 	assert.Equal(t, "accountNeeded", refused.Code, refused.raw)
-}
-
-// When the accounts can't be listed the choice is open, and only a kind
-// without accounts to choose from goes ahead without one.
-func TestAFailedListingLeavesTheChoiceOpen(t *testing.T) {
-	rig := newSignInRig(t)
-	imp := result[map[string]string](t, call(t, rig.r, "libraries.importSession", map[string]any{"kind": "fake", "cookies": "SID=sid-nolist-1; SAPISID=x"}))
-	assert.Equal(t, "accountNeeded", call(t, rig.r, "libraries.add", map[string]any{"kind": "fake", "session": imp["ticket"]}).Code)
-
-	listed := call(t, rig.r, "libraries.accounts", map[string]any{"session": imp["ticket"], "kind": "fake"})
-	assert.NotEmpty(t, listed.Error)
-	assert.NotEqual(t, "noAccounts", listed.Code, "an error to retry, not a kind without accounts")
-
-	solo := result[map[string]string](t, call(t, rig.r, "libraries.importSession", map[string]any{"kind": "solo", "cookies": "SID=sid-nolist-1; SAPISID=x"}))
-	none := call(t, rig.r, "libraries.accounts", map[string]any{"session": solo["ticket"], "kind": "solo"})
-	assert.Equal(t, "noAccounts", none.Code)
-	added := call(t, rig.r, "libraries.add", map[string]any{"kind": "solo", "session": solo["ticket"]})
-	assert.Empty(t, added.Error, added.raw)
 }

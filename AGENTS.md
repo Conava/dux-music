@@ -28,7 +28,8 @@ Names: binary and XDG dirs `dmusic`, app id `io.github.conava.DuxMusic`, icon `d
 
 ### Commands
 
-- `make check`: what CI runs: `lint` (Go, qmllint, qmlformat, settings index; changes nothing), `test`, `test-race`, `build`.
+- `make check`: `lint` (Go, qmllint, qmlformat, settings index; changes nothing), `test`, `test-race`, `build`. CI runs them as parallel jobs, with the Go tests shuffled and uncached.
+- `make test` and `make test-race` reuse cached results of unchanged packages, which don't notice a new mpv or ffmpeg or a file outside `core/`. `TESTFLAGS=-count=1` runs everything, `TESTFLAGS=-shuffle=on` also reorders, `make test-stress COUNT=n` repeats shuffled.
 - `make fmt`, `make settings-index`, `make i18n-extract`: format, regenerate the settings search index, extract strings.
 - `make headless`, `make headless-affected`, `make headless-all`: the sandboxed real app, see below.
 - `make run`: dev build and window with QML hot reload, for the developer. `run-default` and `run-setup` start with fresh settings, the latter with no libraries. `make help` lists the rest.
@@ -164,8 +165,15 @@ Write like a shipped desktop app: correct, concise, neutral. Agent-written text 
 ## Tests
 
 - A test must fail on the broken code; prove it by breaking the guard once.
-- Test what loses data or breaks a user flow: parsers, the IPC protocol, queue and playlist logic, migrations, source adapters against recorded responses. One table per behavior, outcomes only. Small fixes don't add tests.
-- Go tests use testify and run sandboxed: no network, no system services, `t.TempDir()`.
+- Test what loses data or breaks a user flow: parsers, the IPC protocol, queue and playlist logic, migrations, source adapters against recorded responses. Outcomes only. Small fixes don't add tests.
+- Independent cases are one table with `t.Run`.
+- One feature step by step is one test: `s := testenv.NewSteps(t)`, `s.Step("what should happen")`, and `s` passed to `assert` and `require`, so a failure names its step. Under `synctest`, make `s` inside the bubble.
+- Merge tests of one feature into steps, up to about 80 lines and 6 steps, with `require` where later steps need the result. Keep tests with different fakes or start states apart.
+- Before deleting a merged test, check that coverage doesn't drop and that breaking its guard fails the new one at the right step.
+- Go tests use testify, with no network or system services. Files go in `t.TempDir()`, unix sockets in `testenv.SocketDir(t)`.
+- A test package's `TestMain` calls `testenv.Main(m)`: own `TMPDIR` (removed afterwards) and runtime dir, no session or system bus, display or sound server, C.UTF-8 and UTC.
+- `testenv.NotUnderRace(t, reason)` only where the code starts no goroutine and shares nothing, or another named test runs the same goroutines under race; the reason says which.
+- Wait for what should happen with `testenv.Wait` as the limit, as in `assert.Eventually`.
 - QML tests call `.js` modules and `Services/`/`Common/` logic directly; never load `Modules/` or spawn a compositor.
 
 ## Commits and pull requests

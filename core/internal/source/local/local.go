@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -45,6 +46,8 @@ type Source struct {
 	gone atomic.Pointer[map[string]bool]
 	// polled holds the library folders checked on a timer instead of watched.
 	polled map[string]bool
+	// indexing holds a token while a scan or the watcher writes the index.
+	indexing chan struct{}
 	// unread holds the files of polled folders the last check offered that
 	// weren't in the index, with their size and mtime.
 	unread      map[string][2]int64
@@ -71,6 +74,8 @@ var (
 
 // Factory builds local sources on top of the shared index.
 func Factory(store *library.Store) source.Factory {
+	// One lock per library, shared with the source a rebuild replaces.
+	var locks sync.Map
 	return func(lib source.Library, env source.Env) (source.Source, error) {
 		if len(Folders(lib)) == 0 {
 			return nil, errors.New("a local library needs at least one folder")
@@ -82,17 +87,34 @@ func Factory(store *library.Store) source.Factory {
 		ctx, cancel := context.WithCancel(context.Background())
 		s := &Source{lib: lib, deep: deep, store: store, coverDir: filepath.Join(env.CacheDir, "covers", lib.ID),
 			meter: env.Meter, ctx: ctx, cancel: cancel, watching: make(chan struct{}), polled: map[string]bool{}}
+		lock, _ := locks.LoadOrStore(lib.ID, make(chan struct{}, 1))
+		s.indexing = lock.(chan struct{})
 		for _, root := range Folders(lib) {
 			if isPolled(root) {
 				s.polled[root] = true
 			}
 		}
 		s.measure = &loudness.Loop{Meter: env.Meter, Pending: s.pendingMeasure, Save: s.saveMeasure, Spawn: s.spawn}
-		s.checkRoots(ctx)
-		s.spawn(s.watch)
-		// Picks up measurements an earlier run didn't finish.
-		s.startMeasuring()
 		return s, nil
+	}
+}
+
+// Start notes the folders that are gone, watches the others and picks up
+// measurements an earlier run didn't finish. It implements library.Starter.
+func (s *Source) Start() {
+	s.checkRoots(s.ctx)
+	s.spawn(s.watch)
+	s.startMeasuring()
+}
+
+// lockIndex keeps a scan and the watcher from indexing at once: a scan drops
+// every row it didn't list, also one the watcher added since.
+func (s *Source) lockIndex(ctx context.Context) (unlock func(), err error) {
+	select {
+	case s.indexing <- struct{}{}:
+		return func() { <-s.indexing }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
 }
 
@@ -206,6 +228,15 @@ func (s *Source) Cover(ctx context.Context, coverID string, _ int) (string, erro
 // and mtime are unchanged are not reread. A folder that looks gone keeps its
 // tracks, marked missing: an unmounted drive must not empty the library.
 func (s *Source) Scan(ctx context.Context, progress func(done, total int)) (source.ScanStats, error) {
+	unlock, err := s.lockIndex(ctx)
+	if err != nil {
+		return source.ScanStats{}, err
+	}
+	defer unlock()
+	return s.scan(ctx, progress)
+}
+
+func (s *Source) scan(ctx context.Context, progress func(done, total int)) (source.ScanStats, error) {
 	var stats source.ScanStats
 	var files, gone []string
 	for _, root := range Folders(s.lib) {
@@ -242,7 +273,7 @@ func (s *Source) looksGone(ctx context.Context, dir string) bool {
 // the ids of the tracks it added, changed and removed.
 func (s *Source) index(ctx context.Context, files, gone, scope []string, progress func(done, total int), d *library.Delta) (source.ScanStats, error) {
 	var stats source.ScanStats
-	stamps, err := s.store.FileStamps(ctx, s.lib.ID)
+	stamps, err := s.stamps(ctx, scope)
 	if err != nil {
 		return stats, err
 	}
@@ -338,6 +369,22 @@ func (s *Source) index(ctx context.Context, files, gone, scope []string, progres
 		s.startMeasuring()
 	}
 	return stats, err
+}
+
+// stamps are the indexed files of scope, or of the whole library without one.
+func (s *Source) stamps(ctx context.Context, scope []string) (map[string][2]int64, error) {
+	if len(scope) == 0 {
+		return s.store.FileStamps(ctx, s.lib.ID)
+	}
+	out := map[string][2]int64{}
+	for _, p := range scope {
+		under, err := s.store.FileStampsUnder(ctx, s.lib.ID, p)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(out, under)
+	}
+	return out, nil
 }
 
 // regroup groups the albums of every folder with a file added, changed or

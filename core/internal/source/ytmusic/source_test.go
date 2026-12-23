@@ -20,6 +20,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/ytmusic/stream"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 const (
@@ -420,41 +421,43 @@ func TestStreamErrorsPassThroughAndIdsAreChecked(t *testing.T) {
 	}
 }
 
-func TestFormatStreamURLNamesTheContainerItServes(t *testing.T) {
+func TestAStreamIsDescribedByTheContainerAndCodecItHas(t *testing.T) {
 	t.Parallel()
+	st := testenv.NewSteps(t)
 	src := coreSource(t, newCoreServer(t))
+	fake := &coreStreams{ext: map[stream.Prefer]string{stream.PreferOpus: "webm", stream.PreferAAC: "m4a"}}
+	src.streams, src.formats = fake, fake
+
+	st.Step("a format URL names the container it serves")
 	src.streams = &coreStreams{ext: map[stream.Prefer]string{stream.PreferOpus: "webm", stream.PreferAAC: "m4a"}}
 
 	u, container, err := src.FormatStreamURL(coreCtx(t), coreVideo, source.FormatOpus)
-	require.NoError(t, err)
-	assert.Equal(t, "webm", container)
-	assert.Contains(t, u, "p=opus")
+	require.NoError(st, err)
+	assert.Equal(st, "webm", container)
+	assert.Contains(st, u, "p=opus")
 
 	u, container, err = src.FormatStreamURL(coreCtx(t), coreVideo, source.FormatAAC)
-	require.NoError(t, err)
-	assert.Equal(t, "m4a", container)
-	assert.Contains(t, u, "p=aac")
+	require.NoError(st, err)
+	assert.Equal(st, "m4a", container)
+	assert.Contains(st, u, "p=aac")
 
 	_, _, err = src.FormatStreamURL(coreCtx(t), coreVideo, "flac")
-	assert.Error(t, err)
-}
+	assert.Error(st, err)
 
-func TestDetailsDescribeTheStreamWithoutAPath(t *testing.T) {
-	t.Parallel()
-	src := coreSource(t, newCoreServer(t))
+	st.Step("details give the stream and no path")
 	src.formats = &coreStreams{ext: map[stream.Prefer]string{stream.PreferOpus: "webm"}}
 
 	d, err := src.Details(coreCtx(t), source.ItemTrack, coreVideo)
-	require.NoError(t, err)
-	assert.Equal(t, "WEBM", d.Format)
-	assert.Equal(t, "opus", d.Codec)
-	assert.Equal(t, 130, d.Bitrate)
-	assert.Equal(t, 48000, d.SampleRate)
-	assert.Empty(t, d.Path)
+	require.NoError(st, err)
+	assert.Equal(st, "WEBM", d.Format)
+	assert.Equal(st, "opus", d.Codec)
+	assert.Equal(st, 130, d.Bitrate)
+	assert.Equal(st, 48000, d.SampleRate)
+	assert.Empty(st, d.Path)
 
 	d, err = src.Details(coreCtx(t), source.ItemAlbum, "MPREbSavedAlbum1")
-	require.NoError(t, err)
-	assert.Empty(t, d.Format)
+	require.NoError(st, err)
+	assert.Empty(st, d.Format)
 }
 
 func TestTrackOfAnUnseenVideoComesFromItsUpNextListOnce(t *testing.T) {

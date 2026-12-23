@@ -65,7 +65,8 @@ func loudManager(t *testing.T, src func(l source.Library) source.Source, config 
 }
 
 // A server's stream is measured unless its source already has the track's
-// gain; a library that measures its own files is never probed.
+// gain, which the stream then carries; a library that measures its own files is
+// never probed.
 func TestProbeSkipsOnlyWhatHasAGain(t *testing.T) {
 	for name, tc := range map[string]struct {
 		src    func(l source.Library) source.Source
@@ -92,6 +93,12 @@ func TestProbeSkipsOnlyWhatHasAGain(t *testing.T) {
 			m.SetOffline(off)
 			got := make(chan float64, 1)
 			m.Probe(context.Background(), source.Ref{Library: "lib", ID: "t0"}, func(g float64) { got <- g })
+			if name == "server with a gain" {
+				st, err := m.Stream(context.Background(), source.Ref{Library: "lib", ID: "t0"})
+				require.NoError(t, err)
+				require.NotNil(t, st.GainDB)
+				assert.Equal(t, -5.0, *st.GainDB)
+			}
 			select {
 			case g := <-got:
 				assert.True(t, tc.probed, "probed")
@@ -101,19 +108,6 @@ func TestProbeSkipsOnlyWhatHasAGain(t *testing.T) {
 			}
 		})
 	}
-}
-
-// A stream carries the gain its source knows.
-func TestStreamCarriesTheSourceGain(t *testing.T) {
-	m := loudManager(t, func(l source.Library) source.Source {
-		s := newCatalogServer(1)
-		s.lib = l
-		return loudServer{catalogServer: s, gain: -5.5, has: true}
-	}, map[string]any{"url": "http://a"})
-	st, err := m.Stream(context.Background(), source.Ref{Library: "lib", ID: "t0"})
-	require.NoError(t, err)
-	require.NotNil(t, st.GainDB)
-	assert.Equal(t, -5.5, *st.GainDB)
 }
 
 // guessOffline has a copy without a gain when cached is set, and may have

@@ -116,12 +116,7 @@ func (m *Manager) setHideAI(ctx context.Context, id string, filter source.AIFilt
 		return err
 	}
 	if configHideAI(lib.Config) != on || lib.Config[source.ConfigHideAI] == nil {
-		lib.Config = maps.Clone(lib.Config)
-		if lib.Config == nil {
-			lib.Config = map[string]any{}
-		}
-		lib.Config[source.ConfigHideAI] = on
-		if err := m.store.UpdateLibrary(ctx, lib); err != nil {
+		if err := m.SetConfig(ctx, id, source.ConfigHideAI, on); err != nil {
 			return err
 		}
 	}
@@ -144,9 +139,8 @@ func (m *Manager) setSyncFavorites(ctx context.Context, id string, on bool) (sen
 	if was {
 		return nil, nil
 	}
-	lib.Config = withSyncFavorites(lib.Config, true)
 	defer m.PublishChanges(ctx)
-	if err := m.store.UpdateLibrary(ctx, lib); err != nil {
+	if lib, err = m.editConfig(ctx, id, map[string]any{source.ConfigSyncFavorites: true}); err != nil {
 		return nil, err
 	}
 	m.noteOptions(lib)
@@ -179,7 +173,7 @@ func (m *Manager) syncOffFavorites(ctx context.Context, lib source.Library, was 
 		m.stopWalk(ctx, lib.ID)
 		err := ctx.Err()
 		if err == nil {
-			err = m.store.UpdateLibrary(ctx, lib)
+			err = m.SetConfig(ctx, lib.ID, source.ConfigSyncFavorites, false)
 		}
 		if err != nil {
 			m.mu.Lock()

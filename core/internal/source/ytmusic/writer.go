@@ -7,49 +7,26 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/ytmusic/innertube"
 )
 
-const (
-	// favoritesTTL is how long Favorites is served without reading the lists
-	// again; the manager checks every 15 minutes.
-	favoritesTTL = 15 * time.Minute
-	// maxFavoritePages bounds the continuations read for one list.
-	maxFavoritePages = 200
-
-	statusSucceeded = "STATUS_SUCCEEDED"
-)
+const statusSucceeded = "STATUS_SUCCEEDED"
 
 // writer holds the calls that change the signed-in account: own playlists,
 // likes, saved albums and subscriptions. The source embeds it.
 type writer struct {
-	c        *innertube.Client
-	remember func([]source.Track)
+	c *innertube.Client
 	// onLike runs after a like or subscription changed the library lists.
 	onLike func()
 	// onEdit runs after an own playlist was changed or deleted.
 	onEdit func()
 	// library stamps the results' Library field.
 	library string
-	now     func() time.Time
-
-	mu      sync.Mutex
-	favs    source.SearchResult
-	favsAt  time.Time
-	favsOK  bool
-	favsGen int
 }
 
-func newWriter(c *innertube.Client, remember func([]source.Track)) *writer {
-	if remember == nil {
-		remember = func([]source.Track) {}
-	}
-	return &writer{c: c, remember: remember, now: time.Now}
-}
+func newWriter(c *innertube.Client) *writer { return &writer{c: c} }
 
 // listEntry is one playlist row as far as an edit needs it.
 type listEntry struct{ videoID, setID string }
@@ -72,7 +49,6 @@ func (w *writer) CreatePlaylist(ctx context.Context, name string, trackIDs []str
 	if id == "" {
 		return source.Playlist{}, errors.New("couldn't create the playlist: YouTube Music sent no playlist")
 	}
-	w.dropFavorites()
 	return source.Playlist{Library: w.library, ID: id, Name: name, TrackCount: len(trackIDs)}, nil
 }
 
@@ -142,7 +118,6 @@ func (w *writer) DeletePlaylist(ctx context.Context, id string) error {
 	if n.Get("status").Str() != statusSucceeded {
 		return errors.New("couldn't delete the playlist: YouTube Music refused it")
 	}
-	w.dropFavorites()
 	w.edited()
 	return nil
 }
@@ -204,42 +179,12 @@ func (w *writer) edited() {
 // readPlaylist lists the playlist's rows in order, following continuations.
 func (w *writer) readPlaylist(ctx context.Context, id string) ([]listEntry, error) {
 	var out []listEntry
-	err := w.pages(ctx, "VL"+id, func(n innertube.Node) {
-		for _, r := range n.Find("musicResponsiveListItemRenderer") {
-			if lt, ok := innertube.TrackFromListItem(r); ok {
-				out = append(out, listEntry{lt.Track.ID, lt.SetVideoID})
-			}
+	_, err := walkPages(ctx, w.c, "VL"+id, innertube.AuthRequired, maxListItems, func(row innertube.Node) {
+		if lt, ok := innertube.TrackFromListItem(row.Get("musicResponsiveListItemRenderer")); ok {
+			out = append(out, listEntry{lt.Track.ID, lt.SetVideoID})
 		}
-	})
+	}, nil)
 	return out, err
-}
-
-// pages reads a browse page and its continuations, handing each reply to visit.
-func (w *writer) pages(ctx context.Context, browseID string, visit func(innertube.Node)) error {
-	n, err := w.c.Post(ctx, "browse", innertube.BrowseBody(browseID, ""), innertube.AuthRequired)
-	if err != nil {
-		return err
-	}
-	seen := map[string]bool{}
-	for range maxFavoritePages {
-		visit(n)
-		tok := continuation(n)
-		if tok == "" || seen[tok] {
-			return nil
-		}
-		seen[tok] = true
-		if n, err = w.c.Post(ctx, "browse", map[string]any{"continuation": tok}, innertube.AuthRequired); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func continuation(n innertube.Node) string {
-	if t := n.First("nextContinuationData").Get("continuation").Str(); t != "" {
-		return t
-	}
-	return n.First("continuationCommand").Get("token").Str()
 }
 
 // SetFavorite likes a track, likes an album (through its audio playlist) or
@@ -278,7 +223,6 @@ func (w *writer) SetFavorite(ctx context.Context, kind, id string, favorite bool
 	if st := n.Get("status").Str(); st != "" && st != statusSucceeded {
 		return fmt.Errorf("couldn't %s the %s: YouTube Music refused it", favoriteVerb(kind, favorite), kind)
 	}
-	w.dropFavorites()
 	if w.onLike != nil {
 		w.onLike()
 	}
@@ -325,80 +269,4 @@ func (w *writer) audioPlaylistID(ctx context.Context, albumID string) (string, e
 		}
 	}
 	return "", errors.New("couldn't find the album on YouTube Music")
-}
-
-// Favorites lists liked tracks, saved albums and subscribed artists. The
-// answer is kept until the next write or favoritesTTL.
-func (w *writer) Favorites(ctx context.Context) (source.SearchResult, error) {
-	w.mu.Lock()
-	if w.favsOK && w.now().Sub(w.favsAt) < favoritesTTL {
-		res := cloneResult(w.favs)
-		w.mu.Unlock()
-		return res, nil
-	}
-	gen := w.favsGen
-	w.mu.Unlock()
-
-	res, err := w.readFavorites(ctx)
-	if err != nil {
-		return source.SearchResult{}, err
-	}
-	w.remember(res.Tracks)
-
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	// A write that landed while the lists were read makes them stale.
-	if gen == w.favsGen {
-		w.favs, w.favsAt, w.favsOK = cloneResult(res), w.now(), true
-	}
-	return res, nil
-}
-
-func (w *writer) dropFavorites() {
-	w.mu.Lock()
-	w.favsOK = false
-	w.favsGen++
-	w.mu.Unlock()
-}
-
-func cloneResult(r source.SearchResult) source.SearchResult {
-	return source.SearchResult{Artists: slices.Clone(r.Artists), Albums: slices.Clone(r.Albums), Tracks: slices.Clone(r.Tracks)}
-}
-
-func (w *writer) readFavorites(ctx context.Context) (source.SearchResult, error) {
-	res := source.SearchResult{Artists: []source.Artist{}, Albums: []source.Album{}, Tracks: []source.Track{}}
-	err := w.pages(ctx, "VLLM", func(n innertube.Node) {
-		for _, r := range n.Find("musicResponsiveListItemRenderer") {
-			if lt, ok := innertube.TrackFromListItem(r); ok {
-				t := lt.Track
-				t.Library, t.Favorite = w.library, true
-				res.Tracks = append(res.Tracks, t)
-			}
-		}
-	})
-	if err != nil {
-		return res, err
-	}
-	err = w.pages(ctx, "FEmusic_liked_albums", func(n innertube.Node) {
-		for _, c := range n.Find("musicTwoRowItemRenderer") {
-			if it, ok := innertube.ItemFromTwoRow(c); ok && (it.Kind == innertube.ItemAlbum || it.Kind == innertube.ItemSingle) {
-				a := it.Album
-				a.Library, a.Favorite = w.library, true
-				res.Albums = append(res.Albums, a)
-			}
-		}
-	})
-	if err != nil {
-		return res, err
-	}
-	err = w.pages(ctx, "FEmusic_library_corpus_artists", func(n innertube.Node) {
-		for _, r := range n.Find("musicResponsiveListItemRenderer") {
-			if it, ok := innertube.ItemFromListRow(r); ok && it.Kind == innertube.ItemArtist {
-				a := it.Artist
-				a.Library, a.Favorite = w.library, true
-				res.Artists = append(res.Artists, a)
-			}
-		}
-	})
-	return res, err
 }

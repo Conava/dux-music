@@ -15,9 +15,13 @@ import "../Common/Layouts.js" as Layouts
 Item {
     id: root
     anchors.fill: parent
+    // over the list even where that is declared after it
+    z: Theme.zSheet
 
     // the page is in its options mode (Router.editing on the page that is shown)
     property bool shown: false
+    // the owner keeps `shown` itself and clears it on dismissed, apart from the page's edit mode
+    property bool standalone: false
     property string kind: ""
     // the playlist, album, artist, genre or library for kinds with many pages
     property string itemId: ""
@@ -43,6 +47,7 @@ Item {
     // the page's own rows, after the layout
     default property alias extra: extraGroup.data
 
+    signal dismissed
     signal renameRequested
     signal duplicateRequested
     signal deleteRequested
@@ -114,13 +119,17 @@ Item {
         id: sheet
         opened: root.shown
         title: I18n.tr("Page options", "title of the sheet the pen button opens")
-        z: Theme.zSheet
         // the list stays as it is behind the sheet; a scrim would also square off the window's corners
         scrimVisible: false
         topMargin: Math.round(root.height * 0.3)
         scrimRadius: PlayerMetrics.paneRadius
         readonly property var hostWindow: Window.window
-        onDismissRequested: Router.editing = false
+        onDismissRequested: {
+            if (root.standalone)
+                root.dismissed();
+            else
+                Router.editing = false;
+        }
         onActiveChanged: Router.showSheet(sheet, active)
         Component.onDestruction: Router.showSheet(sheet, false)
 

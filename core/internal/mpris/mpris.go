@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"maps"
 	"math"
 	"net/url"
 	"reflect"
@@ -65,6 +66,7 @@ type Server struct {
 	props *prop.Properties
 	cfg   Config
 	ctx   context.Context
+	cmds  chan command
 
 	mu      sync.Mutex
 	setMu   sync.Mutex
@@ -83,7 +85,7 @@ type Server struct {
 // Start exports the player on conn and claims the bus name. Player
 // commands run on ctx.
 func Start(ctx context.Context, conn *dbus.Conn, cfg Config) (*Server, error) {
-	s := &Server{conn: conn, cfg: cfg, ctx: ctx, trackID: noTrack, posAt: time.Now(), rate: 1}
+	s := &Server{conn: conn, cfg: cfg, ctx: ctx, cmds: make(chan command, 64), trackID: noTrack, posAt: time.Now(), rate: 1}
 	ro := func(v any) *prop.Prop { return &prop.Prop{Value: v, Emit: prop.EmitTrue} }
 	rw := func(v any, cb func(*prop.Change) *dbus.Error) *prop.Prop {
 		return &prop.Prop{Value: v, Writable: true, Emit: prop.EmitTrue, Callback: cb}
@@ -122,6 +124,10 @@ func Start(ctx context.Context, conn *dbus.Conn, cfg Config) (*Server, error) {
 		return nil, err
 	}
 	s.props = props
+	// In place of the export prop made, see properties.
+	if err := conn.Export(properties{s}, path, "org.freedesktop.DBus.Properties"); err != nil {
+		return nil, err
+	}
 	if err := conn.Export(rootMethods{s}, path, ifaceRoot); err != nil {
 		return nil, err
 	}
@@ -151,20 +157,56 @@ func Start(ctx context.Context, conn *dbus.Conn, cfg Config) (*Server, error) {
 	if reply != dbus.RequestNameReplyPrimaryOwner {
 		return nil, errors.New("another process owns " + BusName)
 	}
+	go s.work()
 	return s, nil
 }
 
-// run sends a command to the player off the D-Bus goroutine. Property
+type command struct {
+	name string
+	f    func(ctx context.Context) error
+}
+
+// run queues a command for the player, off the D-Bus goroutine: property
 // callbacks hold the property lock, and the player may be publishing a
 // status that Update needs that lock for.
 func (s *Server) run(name string, f func(ctx context.Context) error) {
-	go func() {
-		ctx, cancel := context.WithTimeout(s.ctx, cmdTimeout)
-		defer cancel()
-		if err := f(ctx); err != nil && !errors.Is(err, context.Canceled) {
-			log.Warnf("mpris %s failed: %v", name, err)
+	select {
+	case s.cmds <- command{name, f}:
+	default:
+		log.Warnf("mpris %s dropped: too many commands are waiting", name)
+	}
+}
+
+// work sends the commands in the order they came. The next one starts once
+// the last has ended, or has taken effect and only waits for its stream.
+func (s *Server) work() {
+	for {
+		var c command
+		select {
+		case c = <-s.cmds:
+		case <-s.ctx.Done():
+			return
 		}
-	}()
+		applied, done := make(chan struct{}, 1), make(chan struct{})
+		ctx, cancel := context.WithTimeout(s.ctx, cmdTimeout)
+		ctx = player.WithApplied(ctx, func() {
+			select {
+			case applied <- struct{}{}:
+			default:
+			}
+		})
+		go func() {
+			defer close(done)
+			defer cancel()
+			if err := c.f(ctx); err != nil && !errors.Is(err, context.Canceled) {
+				log.Warnf("mpris %s failed: %v", c.name, err)
+			}
+		}()
+		select {
+		case <-applied:
+		case <-done:
+		}
+	}
 }
 
 // Update mirrors a player status.
@@ -177,9 +219,11 @@ func (s *Server) Update(st player.Status) {
 	s.mu.Lock()
 	newTrack := id != s.trackID
 	if newTrack {
-		s.trackID, s.track, s.artURL = id, st.Track, ""
+		s.trackID, s.artURL = id, ""
 		s.pos, s.posAt = st.Position, time.Now()
 	}
+	// The playing track changes too: a rating, edited tags.
+	s.track = st.Track
 	s.length = st.Duration
 	rate := rateOf(st.Speed)
 	s.canSpeed = st.CanChangeSpeed
@@ -303,7 +347,47 @@ func (s *Server) setLocked(name string, v any) {
 	if cur, err := s.props.Get(ifacePlayer, name); err == nil && reflect.DeepEqual(cur.Value(), v) {
 		return
 	}
+	// prop writes a map into the one it holds, keeping keys that are gone.
+	if next, ok := v.(map[string]dbus.Variant); ok {
+		held := s.props.GetMust(ifacePlayer, name).(map[string]dbus.Variant)
+		maps.DeleteFunc(held, func(k string, _ dbus.Variant) bool { _, keep := next[k]; return !keep })
+	}
 	s.props.SetMust(ifacePlayer, name, v)
+}
+
+// properties serves org.freedesktop.DBus.Properties with copies of the maps:
+// prop changes them in place, while a reply is encoded after its lock is gone.
+type properties struct{ s *Server }
+
+func (p properties) Get(iface, name string) (dbus.Variant, *dbus.Error) {
+	p.s.setMu.Lock()
+	defer p.s.setMu.Unlock()
+	v, err := p.s.props.Get(iface, name)
+	if err != nil {
+		return v, err
+	}
+	return copied(v), nil
+}
+
+func (p properties) GetAll(iface string) (map[string]dbus.Variant, *dbus.Error) {
+	p.s.setMu.Lock()
+	defer p.s.setMu.Unlock()
+	all, err := p.s.props.GetAll(iface)
+	for name, v := range all {
+		all[name] = copied(v)
+	}
+	return all, err
+}
+
+func (p properties) Set(iface, name string, v dbus.Variant) *dbus.Error {
+	return p.s.props.Set(iface, name, v)
+}
+
+func copied(v dbus.Variant) dbus.Variant {
+	if m, ok := v.Value().(map[string]dbus.Variant); ok {
+		return dbus.MakeVariant(maps.Clone(m))
+	}
+	return v
 }
 
 // metadata is the current track's metadata. Callers hold mu.

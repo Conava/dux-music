@@ -4,22 +4,43 @@ on:
   push:
   pull_request:
     branches: [master, main]
+  # The weekly run and a run started by hand repeat the Go tests, and catch what a newer Arch breaks.
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
 
+# The event is part of the group, so a push to master doesn't cancel the weekly run.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  check:
+  suite:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     # Arch has current quickshell and Qt 6 packages, which lint-qml needs (qs builds the tooling VFS, qmllint reads it).
     container: archlinux:base
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # -shuffle=on also keeps go test from reusing a result out of the restored cache, which doesn't
+        # notice that mpv, ffmpeg or a file outside core/ changed.
+        include:
+          - name: lint
+            make: lint build QTRUNTIME=0
+          - name: test
+            make: test TESTFLAGS="-count=1 -shuffle=on"
+            weekly: test-stress test-qml COUNT=3
+          - name: race
+            make: test-race TESTFLAGS="-count=1 -shuffle=on"
     env:
       XDG_RUNTIME_DIR: /tmp/runtime
+      GOCACHE: /var/cache/go/build
+      GOMODCACHE: /var/cache/go/mod
     steps:
       # Without mpv and ffmpeg the tests that play or measure audio skip; gcc is for
       # the race detector only, the build stays CGO_ENABLED=0.
@@ -39,19 +60,45 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      # Only master saves, so pull requests don't push its caches out of the repository's quota.
+      - name: Restore Go caches
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            /var/cache/go/build
+            /var/cache/go/mod
+          key: go-${{ matrix.name }}-${{ hashFiles('core/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-${{ matrix.name }}-${{ hashFiles('core/go.sum') }}-
+            go-${{ matrix.name }}-
+
       # Root ignores file permissions, so everything runs as a normal user, as on a
       # developer's machine; owning the checkout also keeps git from refusing it.
-      - name: Hand the checkout to the build user
-        run: chown -R builder "$GITHUB_WORKSPACE"
+      - name: Hand the checkout and caches to the build user
+        run: |
+          mkdir -p "$GOCACHE" "$GOMODCACHE"
+          chown -R builder "$GITHUB_WORKSPACE" /var/cache/go
 
-      - name: Lint
-        run: runuser -u builder -- make lint
+      - name: Run
+        run: runuser -u builder -- make ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.weekly || matrix.make }}
 
-      - name: Test
-        run: runuser -u builder -- make test
+      - name: Save Go caches
+        if: github.ref == 'refs/heads/master'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            /var/cache/go/build
+            /var/cache/go/mod
+          key: go-${{ matrix.name }}-${{ hashFiles('core/go.sum') }}-${{ github.sha }}
 
-      - name: Race test
-        run: runuser -u builder -- make test-race
-
-      - name: Build
-        run: runuser -u builder -- make build QTRUNTIME=0
+  # The one status master requires. always(), because a skipped required check counts as passed.
+  check:
+    needs: [suite]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULT: ${{ needs.suite.result }}
+        run: '[ "$RESULT" = success ]'

@@ -35,5 +35,5 @@ func handleDev(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	ctx, cancel := context.WithTimeout(ctx, pageShapeTimeout)
 	defer cancel()
 	report, err := c.PageShape(ctx, page)
-	Reply(w, req.ID)(map[string]string{"report": report}, err)
+	replyServer(w, req.ID)(map[string]string{"report": report}, err)
 }

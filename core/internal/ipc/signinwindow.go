@@ -191,7 +191,7 @@ func (s *SignInWindows) handle(_ context.Context, w *ConnWriter, req Request) {
 		w.Respond(req.ID, map[string]any{"browser": browser, "flatpak": env.Flatpak})
 	case "libraries.windowSignIn":
 		out, err := s.open(Str(p, "kind"), Str(p, "library"))
-		respond(w, req.ID, out, err)
+		replyServer(w, req.ID)(out, err)
 	case "libraries.windowSignInState", "libraries.windowSignInCancel":
 		out, ok := s.look(Str(p, "session"), req.Method == "libraries.windowSignInCancel")
 		if !ok {

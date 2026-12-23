@@ -106,3 +106,25 @@ func TestALookAsksEachGateOnce(t *testing.T) {
 	board.Look()
 	assert.Zero(t, asked)
 }
+
+func TestAwayCountsOnlyAServerThatCannotBeReached(t *testing.T) {
+	ref := source.Ref{Library: "srv", ID: "t"}
+	for name, tt := range map[string]struct {
+		err   error
+		gated bool
+		want  bool
+	}{
+		"not reached":     {source.ErrNoConnection, false, true},
+		"another failure": {errors.New("broken file"), false, false},
+		"behind a gate":   {source.ErrNoConnection, true, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := New(func(string, bool) time.Duration { return 0 })
+			v, ok := b.Away(&Tally{}, "srv", ref, tt.err, tt.gated, func() bool { return true })
+			assert.Equal(t, tt.want, ok)
+			_, waits := b.Waits(ref)
+			assert.Equal(t, tt.want, waits, "the library waits")
+			assert.Equal(t, tt.want, v.Wait > 0)
+		})
+	}
+}

@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -30,6 +29,7 @@ func TestComponentIsSafeInsideAFolder(t *testing.T) {
 		{"parent path", "../../etc", "x", "_.._etc"},
 		{"empty", "  ", "x", "x"},
 		{"trailing space", "name  ", "x", "name"},
+		{"capped on a rune boundary", "a" + strings.Repeat("ä", 300), "x", "a" + strings.Repeat("ä", 99)},
 		{"refused by SMB and FAT", `Who? What: "A*B" <C|D>`, "x", "Who_ What_ _A_B_ _C_D_"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -38,13 +38,6 @@ func TestComponentIsSafeInsideAFolder(t *testing.T) {
 			assert.NotContains(t, got, "/")
 		})
 	}
-}
-
-func TestComponentCapsBytesOnARuneBoundary(t *testing.T) {
-	got := component(strings.Repeat("ä", 300), "x", 200)
-	assert.LessOrEqual(t, len(got), 200)
-	assert.True(t, utf8.ValidString(got))
-	assert.Equal(t, 200, len(got))
 }
 
 func TestTargetNamesFollowTheTrack(t *testing.T) {

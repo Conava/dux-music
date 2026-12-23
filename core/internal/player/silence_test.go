@@ -12,6 +12,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/loudness"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // Where the current track ends and the next one starts when skipping
@@ -66,6 +67,7 @@ func (r silenceResolver) Stream(_ context.Context, ref source.Ref) (Stream, erro
 // silence to the start of its trailing silence, and a crossfade fades
 // between the music, not into the silence.
 func TestSkipSilenceInMPV(t *testing.T) {
+	t.Parallel()
 	bin, err := exec.LookPath("mpv")
 	if err != nil {
 		t.Skip("mpv not installed")
@@ -80,10 +82,11 @@ func TestSkipSilenceInMPV(t *testing.T) {
 	}
 	for _, crossfade := range []float64{0, 1} {
 		t.Run("crossfade "+string(rune('0'+int(crossfade))), func(t *testing.T) {
+			t.Parallel()
 			opts := DefaultOptions()
 			opts.SkipSilence, opts.Crossfade = true, crossfade
 			rec := &recorder{}
-			p := New(Config{Binary: bin, Socket: filepath.Join(dir, "mpv.sock"), ExtraArgs: []string{"--ao=null"},
+			p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"},
 				Resolver: res, Options: opts, Publish: rec.publish})
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()

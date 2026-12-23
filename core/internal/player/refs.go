@@ -14,8 +14,9 @@ const (
 	// refsHead is how many refs from the played one on resolve before playback
 	// starts: that track and the next few.
 	refsHead = 5
-	// refsBatch is how many refs resolve per round in the background; each
-	// round lands in the queue (and the queue event) at once.
+	// refsBatch is how many refs resolve in the first background round; each
+	// round lands in the queue at once and doubles, as every queue event
+	// carries the whole queue.
 	refsBatch = 50
 )
 
@@ -77,8 +78,9 @@ func (p *Player) PlayRefs(ctx context.Context, refs []source.Ref, index int, ori
 
 func (p *Player) resolveRest(gen uint64, before, after []source.Ref, dropped int, resolve ResolveRefs) {
 	ctx := p.runCtx
-	for len(after) > 0 {
-		n := min(refsBatch, len(after))
+	batch := refsBatch
+	for ; len(after) > 0; batch *= 2 {
+		n := min(batch, len(after))
 		tracks, d := resolve(ctx, after[:n])
 		dropped += d
 		after = after[n:]
@@ -87,8 +89,8 @@ func (p *Player) resolveRest(gen uint64, before, after []source.Ref, dropped int
 		}
 	}
 	// before the played one, last first, so the queue grows backwards from it
-	for len(before) > 0 {
-		n := min(refsBatch, len(before))
+	for ; len(before) > 0; batch *= 2 {
+		n := min(batch, len(before))
 		tracks, d := resolve(ctx, before[len(before)-n:])
 		dropped += d
 		before = before[:len(before)-n]

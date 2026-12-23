@@ -13,6 +13,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // addServer adds another fake server library over the env's catalog.
@@ -104,9 +105,11 @@ func TestMigrationMovesRulesToCacheJSON(t *testing.T) {
 	assert.ElementsMatch(t, e.c.ruleList, again.ruleList)
 }
 
-// A favorites rule for all servers covers every enabled server library,
-// also one added after it.
+// A rule for all servers covers every enabled server library, also one added
+// after it, and ranks played tracks across them. Removing a library drops the
+// rules scoped to it, not those for all servers.
 func TestAllServersRuleCoversEveryLibrary(t *testing.T) {
+	s := testenv.NewSteps(t)
 	ctx := context.Background()
 	e := setup(t, "", nil, nil)
 	b := e.addServer(t, "B")
@@ -114,58 +117,47 @@ func TestAllServersRuleCoversEveryLibrary(t *testing.T) {
 	require.NoError(t, e.m.SetEnabled(ctx, off, false))
 	e.c.LibrariesChanged(ctx)
 
-	require.NoError(t, e.c.AddRule(ctx, "", Rule{Kind: KindFavorites}))
-	e.settle(t)
-	assert.ElementsMatch(t, []string{e.lib + "/e", b + "/e"}, copies(t, e.c))
+	s.Step("favorites of every enabled library are kept")
+	require.NoError(s, e.c.AddRule(ctx, "", Rule{Kind: KindFavorites}))
+	e.settle(s.T)
+	assert.ElementsMatch(s, []string{e.lib + "/e", b + "/e"}, copies(s.T, e.c))
 
-	later := e.addServer(t, "Later")
+	s.Step("a library added later is covered too and counted")
+	later := e.addServer(s.T, "Later")
 	e.c.LibrariesChanged(ctx)
-	e.drain(t)
-	assert.ElementsMatch(t, []string{e.lib + "/e", b + "/e", later + "/e"}, copies(t, e.c))
-
+	e.drain(s.T)
+	assert.ElementsMatch(s, []string{e.lib + "/e", b + "/e", later + "/e"}, copies(s.T, e.c))
 	refs, err := e.c.List(ctx, b)
-	require.NoError(t, err)
-	require.Len(t, refs, 1)
-	assert.Equal(t, []RuleRef{{Key: "all:favorites", Kind: KindFavorites, Global: true}}, refs[0].Rules)
+	require.NoError(s, err)
+	require.Len(s, refs, 1)
+	assert.Equal(s, []RuleRef{{Key: "all:favorites", Kind: KindFavorites, Global: true}}, refs[0].Rules)
 	st, err := e.c.Status(ctx)
-	require.NoError(t, err)
-	require.Len(t, st.Rules, 1)
-	assert.Equal(t, 3, st.Rules[0].Cached, "an all-servers rule counts the copies of every library")
-}
+	require.NoError(s, err)
+	require.Len(s, st.Rules, 1)
+	assert.Equal(s, 3, st.Rules[0].Cached)
 
-// Played for all servers keeps the most recently played copies of every
-// library together: a play in one library pushes out a copy in another.
-func TestAllServersPlayedRanksAcrossLibraries(t *testing.T) {
-	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	b := e.addServer(t, "B")
-	require.NoError(t, e.c.AddRule(ctx, "", played(Limit{Songs: 2})))
-	e.settle(t)
+	s.Step("a play in one library pushes out a copy of another")
+	require.NoError(s, e.c.RemoveRule(ctx, "", Rule{Kind: KindFavorites}))
+	require.NoError(s, e.c.AddRule(ctx, "", played(Limit{Songs: 2})))
+	e.settle(s.T)
 	for _, ref := range []source.Ref{{Library: e.lib, ID: "x"}, {Library: e.lib, ID: "z"}, {Library: b, ID: "y"}} {
 		e.c.Played(ctx, source.Track{Library: ref.Library, ID: ref.ID})
-		e.drain(t)
+		e.drain(s.T)
 		_, err := e.c.db.Exec("UPDATE entries SET played = played - 10 WHERE played > 0")
-		require.NoError(t, err)
+		require.NoError(s, err)
 	}
-	assert.ElementsMatch(t, []string{e.lib + "/z", b + "/y"}, copies(t, e.c))
-}
+	assert.ElementsMatch(s, []string{e.lib + "/z", b + "/y"}, copies(s.T, e.c))
 
-// Removing a library drops the rules scoped to it, not those for all
-// servers.
-func TestRemovedLibraryLosesItsRules(t *testing.T) {
-	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	b := e.addServer(t, "B")
-	e.setRules(t, album("A1"), Rule{Kind: KindAlbum, ID: "A2", Library: b}, Rule{Kind: KindEverything, Library: b})
-	require.NoError(t, e.c.AddRule(ctx, "", Rule{Kind: KindFavorites}))
-	e.settle(t)
-
-	require.NoError(t, e.m.Remove(ctx, b))
+	s.Step("a removed library takes its own rules with it, not those for all")
+	e.setRules(s.T, album("A1"), Rule{Kind: KindAlbum, ID: "A2", Library: b}, Rule{Kind: KindEverything, Library: b})
+	require.NoError(s, e.c.AddRule(ctx, "", Rule{Kind: KindFavorites}))
+	e.settle(s.T)
+	require.NoError(s, e.m.Remove(ctx, b))
 	e.c.LibrariesChanged(ctx)
 	want := []Rule{{Kind: KindAlbum, ID: "A1", Library: e.lib}, {Kind: KindFavorites}}
-	assert.ElementsMatch(t, want, e.c.ruleList)
-	saved, _ := parseRules(readJSON(t, limitPath(e.cfgDir))["rules"], "")
-	assert.ElementsMatch(t, want, saved)
+	assert.ElementsMatch(s, want, e.c.ruleList)
+	saved, _ := parseRules(readJSON(s.T, limitPath(e.cfgDir))["rules"], "")
+	assert.ElementsMatch(s, want, saved)
 }
 
 // Moving a rule to all servers and back keeps the copies both scopes hold:

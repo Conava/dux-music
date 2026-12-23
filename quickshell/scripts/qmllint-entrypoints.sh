@@ -57,7 +57,7 @@ refresh_vfs() {
         QT_QPA_PLATFORM=offscreen DMUSIC_DISABLE_HOT_RELOAD=1 \
         XDG_CONFIG_HOME="${sandbox}/config" XDG_STATE_HOME="${sandbox}/state" \
         XDG_CACHE_HOME="${sandbox}/cache" XDG_DATA_HOME="${sandbox}/data" \
-        qs -p "${quickshell_dir}" >"${sandbox}/qs.log" 2>&1 &
+        qs -p "${quickshell_dir}" >"${sandbox}/qs.log" 2>&1 9<&- &
     pid=$!
     for ((i = 0; i < 300; i++)); do
         vfs_fresh && break
@@ -75,6 +75,12 @@ refresh_vfs() {
     rm -rf -- "${sandbox}"
 }
 
+# Runs in one worktree share .qmlls.ini and the VFS, so they take turns until this one has its own copy.
+if command -v flock >/dev/null 2>&1; then
+    exec 9<"${quickshell_dir}"
+    flock 9
+fi
+
 vfs_fresh || refresh_vfs
 
 build_dir="$(ini_value buildDir)"
@@ -91,6 +97,7 @@ root="$(mktemp -d)"
 trap 'rm -rf -- "${root}"' EXIT
 cp -rL "${build_dir}/qs" "${root}/qs"
 (cd "${quickshell_dir}" && find -L "${own_dirs[@]}" DCommon -name '*.js' -exec cp --parents {} "${root}/qs/" \;)
+exec 9<&-
 
 # warnings are always on; the flag from the old two-mode script is accepted and ignored
 [[ "${1:-}" == "--warnings" ]] && shift

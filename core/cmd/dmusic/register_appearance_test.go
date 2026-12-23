@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 func TestParseRounding(t *testing.T) {
@@ -76,7 +78,7 @@ func TestWindowRadiusWaitsForTheRead(t *testing.T) {
 	select {
 	case v := <-got:
 		assert.Equal(t, 12, v)
-	case <-time.After(5 * time.Second):
+	case <-time.After(testenv.Wait):
 		require.FailNow(t, "no reply after the read finished")
 	}
 }
