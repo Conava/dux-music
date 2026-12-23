@@ -48,12 +48,14 @@ func (p *Player) handle(m message) {
 		}
 		p.publishStatus()
 		p.checkLoaded(context.Background(), p.builtin())
+		p.watchLoaded()
 	case "seek":
 		// mpv also sends one for seeks of its own, such as looping a file.
 		if p.loaded && p.sentSeek >= 0 {
 			p.seekLanded()
 		}
 		p.publishStatus()
+		p.watchLoaded()
 	case "log-message":
 		if m.Prefix == dumpLog {
 			return
