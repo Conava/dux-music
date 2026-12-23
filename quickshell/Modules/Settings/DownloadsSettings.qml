@@ -156,12 +156,7 @@ Item {
     }
 
     // the settings search reads and opens the rows of the cached tracks' page
-    property bool buildAll: false
-    onBuildAllChanged: downloadedTracks.active = true
-    onSubPageChanged: {
-        if (subPage !== "")
-            downloadedTracks.active = true;
-    }
+    property alias buildAll: page.buildAll
 
     function goBack() {
         openSubView("", false);
@@ -470,11 +465,10 @@ Item {
         }
 
         // built for the first list opened, then kept
-        Loader {
-            id: downloadedTracks
+        KeptLoader {
             width: parent.width
             visible: root.subPage !== ""
-            active: false
+            wanted: root.subPage !== "" || page.buildAll
             sourceComponent: DownloadedTracks {
                 excludedOnly: root.subPage.startsWith(root.excludedPrefix)
                 libraryId: excludedOnly ? root.subPage.substring(root.excludedPrefix.length) : root.subPage

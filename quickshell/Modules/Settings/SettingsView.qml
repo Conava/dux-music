@@ -401,6 +401,18 @@ FocusScope {
         return true;
     }
 
+    // an add dialog asked for from outside the settings, held until a shown view has loaded the Libraries page
+    readonly property LibrariesSettings addPage: shown && Router.wantAddLibrary !== "" && pageLoader.status === Loader.Ready ? pageLoader.item as LibrariesSettings : null
+    // later: clearing the request here would change addPage inside its own change handler
+    onAddPageChanged: {
+        if (addPage)
+            Qt.callLater(openWantedLibrary);
+    }
+
+    function openWantedLibrary() {
+        addPage?.openWanted();
+    }
+
     // "" returns a page with sub-views to its main view
     function applySubPage() {
         const page = pageLoader.item;

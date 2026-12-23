@@ -50,7 +50,7 @@ Item {
     property bool opened: false
     onShownChanged: {
         if (shown)
-            sheetLoader.active = true;
+            sheetLoader.wanted = true;
         opened = shown;
     }
 
@@ -123,10 +123,9 @@ Item {
     }
 
     // built the first time the options open, then kept: it takes about as long to build as the page itself
-    Loader {
+    KeptLoader {
         id: sheetLoader
         anchors.fill: parent
-        active: false
         sourceComponent: DBottomSheet {
             id: sheet
             opened: root.opened
@@ -267,7 +266,7 @@ Item {
                         iconName: root.savedView ? (UiConfig.pageIcons.find(i => i.value === (root.savedView.icon ?? "bookmark")) ?? UiConfig.pageIcons[0]).value : ""
                         clickable: true
                         showChevron: true
-                        onClicked: iconSheet.opened = true
+                        onClicked: (iconSheet.get() as PickerSheet).opened = true
                     }
 
                     SettingsRow {
@@ -311,23 +310,26 @@ Item {
         }
     }
 
-    PickerSheet {
+    OnDemand {
         id: iconSheet
-        parent: root
-        sections: [
-            {
-                "title": "",
-                "items": UiConfig.pageIcons.map(i => ({
-                            "label": i.label,
-                            "icon": i.value,
-                            "value": i.value,
-                            "done": false
-                        }))
-            }
-        ]
-        onPicked: value => UiConfig.updateSavedView(root.savedView.id, {
-                "icon": value
-            })
+
+        PickerSheet {
+            parent: root
+            sections: [
+                {
+                    "title": "",
+                    "items": UiConfig.pageIcons.map(i => ({
+                                "label": i.label,
+                                "icon": i.value,
+                                "value": i.value,
+                                "done": false
+                            }))
+                }
+            ]
+            onPicked: value => UiConfig.updateSavedView(root.savedView.id, {
+                    "icon": value
+                })
+        }
     }
 
     OnDemand {

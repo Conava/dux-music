@@ -60,7 +60,6 @@ Column {
             onConfirmed: PlayerService.rescanLibrary(root.libraryId, root.clearAsk)
         }
     }
-    // later: a page built with the question already open has no dialog to show it in yet
     onAskedChanged: Qt.callLater(askClear)
 
     function askClear() {
@@ -69,7 +68,7 @@ Column {
         clearAsk = Object.assign({
             "downloads": (usage.count ?? 0) > 0
         }, CatalogService.clearAsks[libraryId]);
-        (clearDialog.get() as ConfirmDialog).ask();
+        clearDialog.whenBuilt(dialog => dialog.ask());
     }
 
     readonly property var library: PlayerService.library(libraryId)
@@ -119,8 +118,11 @@ Column {
     }
 
     // the sign-in of a library without an account
-    function logIn(id) {
-        (serverDialog.get() as LibraryServerDialog).open(id);
+    function logIn(id: string, opening: var): void {
+        serverDialog.whenBuilt(dialog => {
+            opening();
+            dialog.open(id);
+        });
     }
 
     function address() {

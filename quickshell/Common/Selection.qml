@@ -57,8 +57,10 @@ QtObject {
             return;
         const was = before.map(keyOf);
         const now = after.map(keyOf);
-        picked = Rows.kept(picked, was, now);
-        anchor = Rows.kept([anchor], was, now)[0] ?? null;
+        // a playlist that reads the same both ways keeps its keys when its sort flips
+        const moved = before.some((item, i) => item.position !== after[i]?.position);
+        picked = Rows.kept(picked, was, now, moved);
+        anchor = Rows.kept([anchor], was, now, moved)[0] ?? null;
     }
 
     function clear(): void {
