@@ -61,46 +61,57 @@ func (l libs) Tracks(_ context.Context, refs []source.Ref) ([]source.Track, erro
 	return []source.Track{{Library: refs[0].Library, ID: refs[0].ID, Title: "t", Artist: "a"}}, nil
 }
 
-// Local tracks find their sidecar file, server tracks their server's
-// lyrics, in the lookup and the source menu; no provider is on, so nothing
-// touches the network.
+// Local tracks find their sidecar file, server tracks their server's lyrics,
+// until the server row is turned off; no provider is on, so nothing touches the
+// network.
 func TestLookupUsesSidecarsAndTheServer(t *testing.T) {
+	s := testenv.NewSteps(t)
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "song.flac"), nil, 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "song.lrc"), []byte("[00:01.00]from the sidecar\n"), 0o644))
-	s := newService(t, Config{ConfigDir: dir, Libraries: libs{"loc": localLib{dir}, "srv": serverLib{}},
+	require.NoError(s, os.WriteFile(filepath.Join(dir, "song.flac"), nil, 0o644))
+	require.NoError(s, os.WriteFile(filepath.Join(dir, "song.lrc"), []byte("[00:01.00]from the sidecar\n"), 0o644))
+	svc := newService(t, Config{ConfigDir: dir, Libraries: libs{"loc": localLib{dir}, "srv": serverLib{}},
 		Publish: func(string, any) {}, HasSubscriber: func(string) bool { return false }})
-	var off []Provider
-	for _, p := range defaultProviders() {
-		off = append(off, Provider{ID: p.ID, Enabled: p.ID == ServerSource})
-	}
-	_, err := s.providers.set(off)
-	require.NoError(t, err)
-
-	tests := []struct {
-		ref    source.Ref
-		source duxlyrics.Provider
-		text   string
-	}{
-		{source.Ref{Library: "loc", ID: "song.flac"}, duxlyrics.Sidecar, "from the sidecar"},
-		{source.Ref{Library: "srv", ID: "song"}, ServerSource, "from the server"},
-		{source.Ref{Library: "srv", ID: "other"}, "", ""},
-	}
-	for _, tt := range tests {
-		res, err := s.Get(context.Background(), tt.ref)
-		require.NoError(t, err)
-		assert.Equal(t, tt.source, res.Source, tt.ref.ID)
-		if tt.text == "" {
-			assert.False(t, res.Found)
-			continue
+	turn := func(on string) {
+		var list []Provider
+		for _, p := range defaultProviders() {
+			list = append(list, Provider{ID: p.ID, Enabled: p.ID == on})
 		}
-		require.NotEmpty(t, res.Synced)
-		assert.Equal(t, tt.text, res.Synced[0].Text)
-		choices, err := s.Choices(context.Background(), tt.ref)
-		require.NoError(t, err)
-		require.Len(t, choices.Choices, 1, tt.ref.ID)
-		assert.Equal(t, string(tt.source), choices.Choices[0].Source)
+		_, err := svc.providers.set(list)
+		require.NoError(s, err)
 	}
+	turn(ServerSource)
+	finds := func(ref source.Ref, from duxlyrics.Provider, text string) {
+		res, err := svc.Get(context.Background(), ref)
+		require.NoError(s, err)
+		assert.Equal(s, from, res.Source, ref.ID)
+		require.NotEmpty(s, res.Synced)
+		assert.Equal(s, text, res.Synced[0].Text)
+		choices, err := svc.Choices(context.Background(), ref)
+		require.NoError(s, err)
+		require.Len(s, choices.Choices, 1, ref.ID)
+		assert.Equal(s, string(from), choices.Choices[0].Source)
+	}
+	nothing := func(ref source.Ref) {
+		res, err := svc.Get(context.Background(), ref)
+		require.NoError(s, err)
+		assert.Empty(s, res.Source, ref.ID)
+		assert.False(s, res.Found, ref.ID)
+	}
+
+	s.Step("a local track shows its sidecar file, in the source menu too")
+	finds(source.Ref{Library: "loc", ID: "song.flac"}, duxlyrics.Sidecar, "from the sidecar")
+
+	s.Step("a server track shows its server's lyrics")
+	finds(source.Ref{Library: "srv", ID: "song"}, ServerSource, "from the server")
+
+	s.Step("a track the server has nothing for finds nothing")
+	nothing(source.Ref{Library: "srv", ID: "other"})
+
+	s.Step("with the server row off the server isn't used")
+	turn("")
+	// an empty cache, so the earlier answer doesn't stand in
+	svc.client = svc.newClient(t.TempDir())
+	nothing(source.Ref{Library: "srv", ID: "song"})
 }
 
 func TestProviderSettings(t *testing.T) {
@@ -126,29 +137,76 @@ func TestProviderSettings(t *testing.T) {
 	assert.Len(t, got, len(defaultProviders()))
 }
 
-// Lyrics are looked up only while someone watches, once per track.
-func TestCurrentTrackLyricsAreLazy(t *testing.T) {
-	dir := t.TempDir()
-	events := make(chan Event, 10)
-	watching := false
-	s := newService(t, Config{ConfigDir: dir, Libraries: libs{"srv": serverLib{}},
-		Publish: func(_ string, d any) { events <- d.(Event) }, HasSubscriber: func(string) bool { return watching }})
-	_, err := s.providers.set([]Provider{{ID: "lrclib"}, {ID: "betterlyrics"}, {ID: "unison"}, {ID: "lyricsplus"}, {ID: "kugou"}, {ID: "youtubemusic"}})
-	require.NoError(t, err)
+// Lyrics are looked up while someone watches or for a downloaded track, once
+// per track, and with lyrics off nothing is asked.
+func TestLyricsAreLookedUpOnlyWhenWanted(t *testing.T) {
+	s := testenv.NewSteps(t)
+	on, watching := true, false
+	var got published
+	var asked atomic.Int32
+	svc := quietService(t, t.TempDir(), got.add, &on)
+	svc.cfg.Libraries = libs{"srv": countingLib{asked: &asked}}
+	svc.cfg.HasSubscriber = func(string) bool { return watching }
+	track := source.Track{Library: "srv", ID: "song", Title: "t", Artist: "a"}
 
-	s.TrackChanged(&source.Track{Library: "srv", ID: "song", Title: "t", Artist: "a"})
-	assert.Empty(t, events, "nobody watches")
+	s.Step("nobody watches, nobody is asked")
+	svc.TrackChanged(&track)
+	svc.work.Wait()
+	assert.Empty(s, got.all())
+	assert.Zero(s, asked.Load())
 
+	s.Step("a window opening gets the playing track's lyrics")
 	watching = true
-	s.Subscribed()
-	assert.Equal(t, "loading", (<-events).State)
-	ready := <-events
-	assert.Equal(t, "ready", ready.State)
-	assert.Equal(t, "song", ready.ID)
+	svc.Subscribed()
+	svc.work.Wait()
+	require.Equal(s, []string{"loading", "ready"}, got.all())
+	svc.Subscribed()
+	svc.work.Wait()
+	assert.Equal(s, []string{"loading", "ready", "ready"}, got.all(), "a second window gets the result without a new lookup")
+	assert.EqualValues(s, 1, asked.Load())
 
-	s.Subscribed()
-	assert.Equal(t, "ready", (<-events).State, "a second subscriber gets the result without a new lookup")
-	assert.Empty(t, events)
+	s.Step("with lyrics off nothing is asked, also for a download")
+	on, watching = false, false
+	svc.SettingsChanged()
+	other := source.Track{Library: "srv", ID: "other", Title: "o", Artist: "a"}
+	before := len(got.all())
+	watching = true
+	svc.TrackChanged(&other)
+	assert.Equal(s, []string{"idle"}, got.all()[before:])
+	_, err := svc.Get(context.Background(), track.Ref())
+	require.ErrorIs(s, err, errOff)
+	asked.Store(0)
+	svc.client = svc.newClient(t.TempDir())
+	svc.Stored(context.Background(), track)
+	assert.Zero(s, asked.Load())
+
+	s.Step("lyrics turned on show the playing track's at once")
+	on = true
+	before = len(got.all())
+	svc.SettingsChanged()
+	require.Greater(s, len(got.all()), before)
+	assert.Equal(s, "loading", got.all()[before])
+	svc.work.Wait()
+
+	s.Step("turned on while nothing watches, they show when the view opens again")
+	on = false
+	svc.SettingsChanged()
+	watching = false
+	on = true
+	svc.SettingsChanged()
+	before = len(got.all())
+	watching = true
+	svc.Subscribed()
+	require.Greater(s, len(got.all()), before)
+	assert.Equal(s, "loading", got.all()[before])
+	svc.work.Wait()
+
+	s.Step("a downloaded track's lyrics are looked up while nobody watches")
+	watching = false
+	asked.Store(0)
+	svc.client = svc.newClient(t.TempDir())
+	svc.Stored(context.Background(), track)
+	assert.NotZero(s, asked.Load())
 }
 
 // Synced beats plain whoever sends it; between equals the order decides.
@@ -187,22 +245,6 @@ func TestPickPrefersSyncOverOrder(t *testing.T) {
 		assert.Equal(t, tt.want, res.Source, tt.name)
 		assert.Equal(t, tt.synced, len(res.Synced) > 0, tt.name)
 	}
-}
-
-// The server row turns off like any provider.
-func TestServerLyricsCanBeTurnedOff(t *testing.T) {
-	dir := t.TempDir()
-	s := newService(t, Config{ConfigDir: dir, Libraries: libs{"srv": serverLib{}},
-		Publish: func(string, any) {}, HasSubscriber: func(string) bool { return false }})
-	var off []Provider
-	for _, p := range defaultProviders() {
-		off = append(off, Provider{ID: p.ID})
-	}
-	_, err := s.providers.set(off)
-	require.NoError(t, err)
-	res, err := s.Get(context.Background(), source.Ref{Library: "srv", ID: "song"})
-	require.NoError(t, err)
-	assert.False(t, res.Found)
 }
 
 // Where the audio doesn't decide, nothing moves, and a source that reports the
@@ -425,19 +467,6 @@ func TestChoicesListTheLastDecision(t *testing.T) {
 	}
 }
 
-func TestLyricsOffAsksNobody(t *testing.T) {
-	on := false
-	var got published
-	s := quietService(t, t.TempDir(), got.add, &on)
-	s.TrackChanged(&source.Track{Library: "srv", ID: "song", Title: "t", Artist: "a"})
-	assert.Equal(t, []string{"idle"}, got.all())
-	_, err := s.Get(context.Background(), source.Ref{Library: "srv", ID: "song"})
-	require.ErrorIs(t, err, errOff)
-	on = true
-	s.SettingsChanged()
-	assert.Equal(t, "loading", got.all()[1], "turning lyrics on shows the current track's")
-}
-
 // stereo is a song in raw floats: centre bursts where the vocals sing, and a
 // hard-panned guitar playing a pattern of its own.
 func stereo(sung, guitar []float64, seconds float64) []byte {
@@ -601,37 +630,56 @@ func (c countingLib) Lyrics(ctx context.Context, id string) (*duxlyrics.Lyrics, 
 	return c.serverLib.Lyrics(ctx, id)
 }
 
-// A downloaded track's lyrics are looked up, also while nobody watches; with
-// lyrics off nothing is asked.
-func TestStoredLooksUpAndKeepsLyrics(t *testing.T) {
-	var asked atomic.Int32
-	on := false
-	s := quietService(t, t.TempDir(), func(string, any) {}, &on)
-	s.cfg.Libraries = libs{"srv": countingLib{asked: &asked}}
-	s.cfg.HasSubscriber = func(string) bool { return false }
-	track := source.Track{Library: "srv", ID: "song", Title: "t", Artist: "a"}
-	s.track = &track
+// What is left on disk goes by age, except what a track on this device needs.
+func TestAgedAndUnusedFilesGoButKeptLyricsStay(t *testing.T) {
+	s := testenv.NewSteps(t)
+	on := true
+	svc := quietService(t, t.TempDir(), func(string, any) {}, &on)
+	track := source.Track{Library: "srv", ID: "1", Title: "t", Artist: "a"}
+	longAgo := time.Now().Add(-fitMaxAge - time.Hour)
 
-	s.Stored(context.Background(), track)
-	assert.Zero(t, asked.Load(), "lyrics off")
-
-	on = true
-	s.Stored(context.Background(), track)
-	assert.NotZero(t, asked.Load(), "a downloaded track's lyrics are looked up")
-}
-
-func TestOldMeasuredShiftsArePruned(t *testing.T) {
+	s.Step("old measured shifts are pruned, fresh ones stay")
 	dir := t.TempDir()
 	old, fresh := filepath.Join(dir, "old"), filepath.Join(dir, "fresh")
-	require.NoError(t, os.WriteFile(old, []byte("{}"), 0o600))
-	require.NoError(t, os.WriteFile(fresh, []byte("{}"), 0o600))
-	longAgo := time.Now().Add(-fitMaxAge - time.Hour)
-	require.NoError(t, os.Chtimes(old, longAgo, longAgo))
-
+	require.NoError(s, os.WriteFile(old, []byte("{}"), 0o600))
+	require.NoError(s, os.WriteFile(fresh, []byte("{}"), 0o600))
+	require.NoError(s, os.Chtimes(old, longAgo, longAgo))
 	pruneFits(dir)
+	assert.NoFileExists(s, old)
+	assert.FileExists(s, fresh)
 
-	assert.NoFileExists(t, old)
-	assert.FileExists(t, fresh)
+	s.Step("a kept track's cached lyrics are touched, so the age prune spares them")
+	entry := writeEntry(t, svc, track)
+	svc.keep(context.Background(), track)
+	// The prune left the old link behind and a refetch wrote a new, old-looking file.
+	require.NoError(s, os.Remove(entry))
+	require.NoError(s, os.WriteFile(entry, []byte("{}"), 0o600))
+	require.NoError(s, os.Chtimes(entry, longAgo, longAgo))
+	svc.refreshKept()
+	info, err := os.Stat(entry)
+	require.NoError(s, err)
+	assert.WithinDuration(s, time.Now(), info.ModTime(), time.Minute)
+	folders := func() int { e, _ := os.ReadDir(svc.keptDir()); return len(e) }
+	assert.Equal(s, 1, folders())
+
+	s.Step("turning lyrics off leaves no kept folder")
+	on = false
+	svc.refreshKept()
+	assert.Equal(s, 0, folders())
+
+	s.Step("a copy that can't be looked up keeps its folder")
+	on = true
+	writeEntry(t, svc, track)
+	svc.keep(context.Background(), track)
+	known := false
+	svc.cfg.HasCopy = func(context.Context, source.Ref) (bool, bool) { return false, known }
+	svc.refreshKept()
+	assert.Equal(s, 1, folders())
+
+	s.Step("a track no longer on this device leaves none")
+	known = true
+	svc.refreshKept()
+	assert.Equal(s, 0, folders())
 }
 
 // writeEntry puts an entry in the cache where the track's server answer goes.
@@ -643,76 +691,6 @@ func writeEntry(t *testing.T, s *Service, track source.Track) string {
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 	require.NoError(t, os.WriteFile(path, []byte("{}"), 0o600))
 	return path
-}
-
-// A kept track's cached lyrics are touched at startup, so the 90-day prune of
-// the lyrics cache spares them even when the entry file was replaced.
-func TestKeptLyricsSurviveTheAgePrune(t *testing.T) {
-	s := quietService(t, t.TempDir(), func(string, any) {}, nil)
-	track := source.Track{Library: "srv", ID: "1", Title: "t", Artist: "a"}
-	entry := writeEntry(t, s, track)
-	s.keep(context.Background(), track)
-
-	// The prune left the old link behind and a refetch wrote a new, old-looking file.
-	longAgo := time.Now().Add(-100 * 24 * time.Hour)
-	require.NoError(t, os.Remove(entry))
-	require.NoError(t, os.WriteFile(entry, []byte("{}"), 0o600))
-	require.NoError(t, os.Chtimes(entry, longAgo, longAgo))
-	s.refreshKept()
-
-	info, err := os.Stat(entry)
-	require.NoError(t, err)
-	assert.WithinDuration(t, time.Now(), info.ModTime(), time.Minute)
-}
-
-// A track no longer on this device, or lyrics going off, leaves no kept folder.
-func TestKeptFoldersAreCleaned(t *testing.T) {
-	on := true
-	s := quietService(t, t.TempDir(), func(string, any) {}, &on)
-	track := source.Track{Library: "srv", ID: "1", Title: "t", Artist: "a"}
-	link := func() {
-		writeEntry(t, s, track)
-		s.keep(context.Background(), track)
-	}
-	folders := func() int { e, _ := os.ReadDir(s.keptDir()); return len(e) }
-
-	link()
-	s.refreshKept()
-	assert.Equal(t, 1, folders())
-
-	on = false
-	s.refreshKept()
-	assert.Equal(t, 0, folders())
-
-	on = true
-	link()
-	known := false
-	s.cfg.HasCopy = func(context.Context, source.Ref) (bool, bool) { return false, known }
-	s.refreshKept()
-	assert.Equal(t, 1, folders(), "a copy that can't be looked up keeps its folder")
-
-	known = true
-	s.refreshKept()
-	assert.Equal(t, 0, folders())
-}
-
-// Lyrics turned off and on while nothing watches still show when the view
-// opens again.
-func TestLyricsBackOnAfterNobodyWatched(t *testing.T) {
-	on := false
-	watching := true
-	var got published
-	s := quietService(t, t.TempDir(), got.add, &on)
-	s.cfg.HasSubscriber = func(string) bool { return watching }
-	s.TrackChanged(&source.Track{Library: "srv", ID: "song", Title: "t", Artist: "a"})
-	require.Equal(t, []string{"idle"}, got.all())
-
-	watching = false
-	on = true
-	s.SettingsChanged()
-	watching = true
-	s.Subscribed()
-	assert.Equal(t, "loading", got.all()[1])
 }
 
 // A timing offset set or moved per track stays across restarts and moves whatever

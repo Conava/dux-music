@@ -232,100 +232,10 @@ func (*silentRemote) SetLoop(bool)                    {}
 func (*silentRemote) NextDue(uint64)                  {}
 func (*silentRemote) Stop()                           {}
 
-// A backend that restarts mid-glide opens the track at the measured gain.
-func TestGlideAcrossARestart(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newGlideRig(t, 20*time.Millisecond)
-		r.play(t, "a")
-		r.res.measured(t, "a", -4)
-		r.waitSets(t, 2)
-		require.NoError(t, r.p.do(r.ctx, func(context.Context) error { return r.p.proc.signal(os.Kill) }))
-		require.Eventually(t, func() bool { return len(r.loads("/a")) == 2 }, testenv.Wait, 5*time.Millisecond)
-		assert.Equal(t, []*float64{new(-10.0), new(-4.0)}, r.loads("/a"))
-		r.settled(t)
-	})
-}
-
-// The lined-up next track takes its measured gain as a whole.
-func TestLinedUpNextGetsTheMeasuredGain(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newGlideRig(t, time.Millisecond)
-		r.play(t, "a", "b")
-		require.Eventually(t, func() bool { return len(r.loads("/b")) == 1 }, testenv.Wait, 5*time.Millisecond)
-		r.res.measured(t, "b", -4)
-		require.Eventually(t, func() bool { return len(r.loads("/b")) == 2 }, testenv.Wait, 5*time.Millisecond)
-		assert.Equal(t, []*float64{new(-10.0), new(-4.0)}, r.loads("/b"))
-		assert.Empty(t, r.sets())
-	})
-}
-
-// A crossfade's second mpv that already holds the next track is replaced, so
-// the track fades in at its measured gain.
-func TestCrossfadeNextGetsTheMeasuredGain(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newGlideRig(t, time.Millisecond)
-		o := DefaultOptions()
-		o.Crossfade = 2
-		require.NoError(t, r.p.Configure(r.ctx, o))
-		r.play(t, "a", "b")
-		require.NoError(t, r.p.Seek(r.ctx, 55, false))
-		lined := func() bool {
-			var ok bool
-			_ = r.p.do(r.ctx, func(context.Context) error { ok = r.p.xf != nil && r.p.xf.in != nil; return nil })
-			return ok
-		}
-		require.Eventually(t, lined, 10*time.Second, 5*time.Millisecond)
-		r.res.measured(t, "b", -4)
-		require.Eventually(t, func() bool {
-			st, _ := r.p.Status(r.ctx)
-			return st.Track != nil && st.Track.ID == "b"
-		}, testenv.Wait, 20*time.Millisecond)
-		loads := r.loads("/b")
-		assert.Equal(t, new(-4.0), loads[len(loads)-1])
-		var gain float64
-		require.NoError(t, r.p.do(r.ctx, func(context.Context) error { gain = r.p.gain; return nil }))
-		assert.Equal(t, -4.0, gain)
-	})
-}
-
-// mpv can move on to the next file before its event is read, so a step of the
-// old track's glide may land on the new one: its own gain is written again.
-func TestGaplessChangeRewritesTheGain(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newGlideRig(t, 20*time.Millisecond)
-		r.play(t, "a", "b")
-		require.Eventually(t, func() bool { return len(r.loads("/b")) == 1 }, testenv.Wait, 5*time.Millisecond)
-		r.res.measured(t, "a", -4)
-		r.waitSets(t, 2)
-		require.NoError(t, r.p.do(r.ctx, func(context.Context) error { r.p.onStartFile(r.p.nextEntry); return nil }))
-		r.settled(t)
-		sets := r.sets()
-		assert.Equal(t, -10.0, sets[len(sets)-1])
-	})
-}
-
-// Switched on mid-track, ReplayGain starts at the estimate and the track is
-// measured.
-func TestReplayGainSwitchedOnMidTrack(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newGlideRig(t, time.Millisecond)
-		o := DefaultOptions()
-		o.ReplayGain = "no"
-		require.NoError(t, r.p.Configure(r.ctx, o))
-		r.play(t, "a")
-		assert.Equal(t, []*float64{nil}, r.loads("/a"))
-		require.NoError(t, r.p.Configure(r.ctx, DefaultOptions()))
-		assert.Equal(t, []float64{-10}, r.sets())
-		r.res.measured(t, "a", -9.8)
-		r.settled(t)
-		assert.InDelta(t, -9.8, r.sets()[len(r.sets())-1], 1e-9)
-	})
-}
-
 // Which fallback a file is opened with: a known gain, else the estimate, and
 // none at all while ReplayGain is off, as mpv would apply it all the same.
 func TestLoadGain(t *testing.T) {
-	known, guess, server := -5.0, -10.0, -3.0
+	known, guess, server, album := -5.0, -10.0, -3.0, -6.0
 	for _, tt := range []struct {
 		name       string
 		rg         *source.ReplayGain
@@ -336,6 +246,9 @@ func TestLoadGain(t *testing.T) {
 		{"known", nil, Stream{GainDB: &known, GuessDB: &guess}, "track", &known},
 		{"the server's", &source.ReplayGain{Track: &server}, Stream{GuessDB: &guess}, "track", &server},
 		{"estimate", nil, Stream{GuessDB: &guess}, "track", &guess},
+		{"track mode takes the track gain", &source.ReplayGain{Track: &server, Album: &album}, Stream{GainDB: &known}, "track", &server},
+		{"album mode takes the album gain", &source.ReplayGain{Track: &server, Album: &album}, Stream{GainDB: &known}, "album", &album},
+		{"album mode without one takes the track's", &source.ReplayGain{Track: &server}, Stream{GainDB: &known}, "album", &server},
 		{"nothing", nil, Stream{}, "track", nil},
 		{"off", nil, Stream{GainDB: &known, GuessDB: &guess}, "no", nil},
 	} {
@@ -346,4 +259,90 @@ func TestLoadGain(t *testing.T) {
 			assert.Equal(t, tt.want, p.loadGain(source.Track{ReplayGain: tt.rg}, tt.st))
 		})
 	}
+}
+
+// A measured gain arrives for a track that is lined up or open anew.
+func TestAMeasuredGainReachesTheTrack(t *testing.T) {
+	t.Run("lined up as the next, as a whole", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			r := newGlideRig(t, time.Millisecond)
+			r.play(t, "a", "b")
+			require.Eventually(t, func() bool { return len(r.loads("/b")) == 1 }, testenv.Wait, 5*time.Millisecond)
+			r.res.measured(t, "b", -4)
+			require.Eventually(t, func() bool { return len(r.loads("/b")) == 2 }, testenv.Wait, 5*time.Millisecond)
+			assert.Equal(t, []*float64{new(-10.0), new(-4.0)}, r.loads("/b"))
+			assert.Empty(t, r.sets())
+		})
+	})
+	t.Run("in a crossfade's second mpv, which is replaced", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			r := newGlideRig(t, time.Millisecond)
+			o := DefaultOptions()
+			o.Crossfade = 2
+			require.NoError(t, r.p.Configure(r.ctx, o))
+			r.play(t, "a", "b")
+			require.NoError(t, r.p.Seek(r.ctx, 55, false))
+			lined := func() bool {
+				var ok bool
+				_ = r.p.do(r.ctx, func(context.Context) error { ok = r.p.xf != nil && r.p.xf.in != nil; return nil })
+				return ok
+			}
+			require.Eventually(t, lined, 10*time.Second, 5*time.Millisecond)
+			r.res.measured(t, "b", -4)
+			require.Eventually(t, func() bool {
+				st, _ := r.p.Status(r.ctx)
+				return st.Track != nil && st.Track.ID == "b"
+			}, testenv.Wait, 20*time.Millisecond)
+			loads := r.loads("/b")
+			assert.Equal(t, new(-4.0), loads[len(loads)-1])
+			var gain float64
+			require.NoError(t, r.p.do(r.ctx, func(context.Context) error { gain = r.p.gain; return nil }))
+			assert.Equal(t, -4.0, gain)
+		})
+	})
+	t.Run("across a restart in mid-glide", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			r := newGlideRig(t, 20*time.Millisecond)
+			r.play(t, "a")
+			r.res.measured(t, "a", -4)
+			r.waitSets(t, 2)
+			require.NoError(t, r.p.do(r.ctx, func(context.Context) error { return r.p.proc.signal(os.Kill) }))
+			require.Eventually(t, func() bool { return len(r.loads("/a")) == 2 }, testenv.Wait, 5*time.Millisecond)
+			assert.Equal(t, []*float64{new(-10.0), new(-4.0)}, r.loads("/a"))
+			r.settled(t)
+		})
+	})
+}
+
+// mpv can move on to the next file before its event is read, so a step of the
+// old track's glide may land on the new one: its own gain is written again.
+func TestReplayGainOnTheOpenFile(t *testing.T) {
+	t.Run("switched on mid-track starts at the estimate", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			r := newGlideRig(t, time.Millisecond)
+			o := DefaultOptions()
+			o.ReplayGain = "no"
+			require.NoError(t, r.p.Configure(r.ctx, o))
+			r.play(t, "a")
+			assert.Equal(t, []*float64{nil}, r.loads("/a"))
+			require.NoError(t, r.p.Configure(r.ctx, DefaultOptions()))
+			assert.Equal(t, []float64{-10}, r.sets())
+			r.res.measured(t, "a", -9.8)
+			r.settled(t)
+			assert.InDelta(t, -9.8, r.sets()[len(r.sets())-1], 1e-9)
+		})
+	})
+	t.Run("a gapless change writes the new track's gain again", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			r := newGlideRig(t, 20*time.Millisecond)
+			r.play(t, "a", "b")
+			require.Eventually(t, func() bool { return len(r.loads("/b")) == 1 }, testenv.Wait, 5*time.Millisecond)
+			r.res.measured(t, "a", -4)
+			r.waitSets(t, 2)
+			require.NoError(t, r.p.do(r.ctx, func(context.Context) error { r.p.onStartFile(r.p.nextEntry); return nil }))
+			r.settled(t)
+			sets := r.sets()
+			assert.Equal(t, -10.0, sets[len(sets)-1])
+		})
+	})
 }

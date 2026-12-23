@@ -51,97 +51,87 @@ func names(r source.SearchResult) (tracks, albums, artists []string) {
 	return tracks, albums, artists
 }
 
-func TestTheAlbumCalledSummerHitsRanksAboveAlbumsThatOnlyContainSummer(t *testing.T) {
-	var songs []song
+// Search ignores case and accents, needs every word in a track's own fields,
+// ranks exact before prefix before word start before elsewhere, and keeps the
+// best when more match than the limit.
+func TestSearch(t *testing.T) {
+	var summer []song
 	for i := range 60 {
-		songs = append(songs, song{fmt.Sprintf("Afterglow %02d", i), fmt.Sprintf("Band %02d", i), fmt.Sprintf("Run Summer %02d", i), ""})
+		summer = append(summer, song{fmt.Sprintf("Afterglow %02d", i), fmt.Sprintf("Band %02d", i), fmt.Sprintf("Run Summer %02d", i), ""})
 	}
-	songs = append(songs, song{"Hit 1", "Machines Black", "Summer Hits 2003", "Various Artists"})
-	s := searchStore(t, songs)
-
-	r, err := s.Search(context.Background(), "l", "summer", 50)
-	require.NoError(t, err)
-	tracks, albums, _ := names(r)
-	require.Len(t, albums, 50)
-	assert.Equal(t, "Summer Hits 2003", albums[0])
-	assert.Equal(t, "Hit 1", tracks[0], "a track on it comes before tracks on albums that only contain the word")
-}
-
-func TestBjorkFindsBjörkAndBJÖRKFindsBjörk(t *testing.T) {
-	s := searchStore(t, []song{
-		{"Jóga", "Björk", "Homogenic", ""},
-		{"Army of Me", "björk", "Post", ""},
-		{"Unrelated", "Someone", "Else", ""},
-	})
-	for _, tt := range []struct {
-		query   string
-		tracks  []string
-		albums  []string
-		artists []string
-	}{
-		{"bjork", []string{"Army of Me", "Jóga"}, []string{"Homogenic", "Post"}, []string{"björk", "Björk"}},
-		{"BJÖRK", []string{"Army of Me", "Jóga"}, []string{"Homogenic", "Post"}, []string{"björk", "Björk"}},
-		{"joga", []string{"Jóga"}, []string{}, []string{}},
-	} {
-		r, err := s.Search(context.Background(), "l", tt.query, 50)
-		require.NoError(t, err)
-		tracks, albums, artists := names(r)
-		assert.ElementsMatch(t, tt.tracks, tracks, tt.query)
-		assert.ElementsMatch(t, tt.albums, albums, tt.query)
-		assert.ElementsMatch(t, tt.artists, artists, tt.query)
+	summer = append(summer, song{"Hit 1", "Machines Black", "Summer Hits 2003", "Various Artists"})
+	var love []song
+	for i := range 60 {
+		love = append(love, song{fmt.Sprintf("Alpha Love %02d", i), "A", "Album", ""})
 	}
-}
-
-func TestDaftLoseFindsLoseYourselfTonightByDaftRobotsFeatX(t *testing.T) {
-	s := searchStore(t, []song{
+	love = append(love, song{"Love", "Z", "Zeta", ""}, song{"Lovely Day", "Z", "Zeta", ""})
+	bjork := []song{{"Jóga", "Björk", "Homogenic", ""}, {"Army of Me", "björk", "Post", ""}, {"Unrelated", "Someone", "Else", ""}}
+	// The second track matches "daft" through its album artist only, which
+	// isn't one of a track's search fields.
+	daft := []song{
 		{"Lose Yourself Tonight", "Daft Robots feat. Pharrell Williams", "Random Access Daydreams", "Daft Robots"},
 		{"Lose Control", "Other Band", "Random Access Daydreams", "Daft Robots"},
 		{"Daft Punk Is Playing", "LCD", "Sound", ""},
-	})
-	r, err := s.Search(context.Background(), "l", "daft lose", 50)
-	require.NoError(t, err)
-	tracks, albums, artists := names(r)
-	// The second track matches "daft" through its album artist only, which
-	// isn't one of a track's search fields.
-	assert.Equal(t, []string{"Lose Yourself Tonight"}, tracks)
-	assert.Empty(t, albums)
-	assert.Empty(t, artists)
-}
-
-func TestAnExactTitleMatchIsKeptWhenMoreThanTheLimitMatch(t *testing.T) {
-	var songs []song
-	for i := range 60 {
-		songs = append(songs, song{fmt.Sprintf("Alpha Love %02d", i), "A", "Album", ""})
 	}
-	songs = append(songs, song{"Love", "Z", "Zeta", ""}, song{"Lovely Day", "Z", "Zeta", ""})
-	s := searchStore(t, songs)
-	r, err := s.Search(context.Background(), "l", "love", 50)
-	require.NoError(t, err)
-	tracks, _, _ := names(r)
-	require.Len(t, tracks, 50)
-	assert.Equal(t, []string{"Love", "Lovely Day", "Alpha Love 00"}, tracks[:3], "exact, then prefix, then word start")
-}
-
-func TestAYearFindsTheAlbumsOfThatYear(t *testing.T) {
-	ctx := context.Background()
-	s := searchStore(t, []song{{"Song", "A", "Old", ""}, {"Other", "B", "New", ""}, {"1999", "C", "Party", ""}})
-	_, err := s.db.ExecContext(ctx, "UPDATE tracks SET year = 1999 WHERE album = 'Old'")
-	require.NoError(t, err)
-	_, err = s.db.ExecContext(ctx, "UPDATE albums SET year = 1999 WHERE name = 'Old'")
-	require.NoError(t, err)
-	r, err := s.Search(ctx, "l", "1999", 50)
-	require.NoError(t, err)
-	tracks, albums, _ := names(r)
-	assert.Equal(t, []string{"1999", "Song"}, tracks, "a title above a year")
-	assert.Equal(t, []string{"Old"}, albums)
-}
-
-func TestTracksOfOneRankKeepNumbersInNaturalOrder(t *testing.T) {
-	s := searchStore(t, []song{{"Hit 10", "A", "X", ""}, {"hit 2", "A", "X", ""}, {"Hit 1", "A", "X", ""}})
-	r, err := s.Search(context.Background(), "l", "hit", 50)
-	require.NoError(t, err)
-	tracks, _, _ := names(r)
-	assert.Equal(t, []string{"Hit 1", "hit 2", "Hit 10"}, tracks)
+	both := []string{"Army of Me", "Jóga"}
+	bothAlbums, bothArtists := []string{"Homogenic", "Post"}, []string{"björk", "Björk"}
+	none := []string{}
+	exact := func(tracks, albums, artists []string) func(*testing.T, source.SearchResult) {
+		return func(t *testing.T, r source.SearchResult) {
+			gotTracks, gotAlbums, gotArtists := names(r)
+			assert.ElementsMatch(t, tracks, gotTracks)
+			assert.ElementsMatch(t, albums, gotAlbums)
+			assert.ElementsMatch(t, artists, gotArtists)
+		}
+	}
+	for _, tt := range []struct {
+		name  string
+		songs []song
+		years string // the album whose tracks are from 1999
+		query string
+		check func(*testing.T, source.SearchResult)
+	}{
+		{"the album called Summer Hits ranks above albums that only contain summer", summer, "", "summer", func(t *testing.T, r source.SearchResult) {
+			tracks, albums, _ := names(r)
+			require.Len(t, albums, 50)
+			assert.Equal(t, "Summer Hits 2003", albums[0])
+			assert.Equal(t, "Hit 1", tracks[0], "a track on it comes before tracks on albums that only contain the word")
+		}},
+		{"bjork finds Björk", bjork, "", "bjork", exact(both, bothAlbums, bothArtists)},
+		{"BJÖRK finds björk", bjork, "", "BJÖRK", exact(both, bothAlbums, bothArtists)},
+		{"joga finds Jóga", bjork, "", "joga", exact([]string{"Jóga"}, none, none)},
+		{"daft lose needs both words", daft, "", "daft lose", exact([]string{"Lose Yourself Tonight"}, none, none)},
+		{"an exact title is kept when more than the limit match", love, "", "love", func(t *testing.T, r source.SearchResult) {
+			tracks, _, _ := names(r)
+			require.Len(t, tracks, 50)
+			assert.Equal(t, []string{"Love", "Lovely Day", "Alpha Love 00"}, tracks[:3], "exact, then prefix, then word start")
+		}},
+		{"a year finds its albums, a title above it", []song{{"Song", "A", "Old", ""}, {"Other", "B", "New", ""}, {"1999", "C", "Party", ""}}, "Old", "1999",
+			func(t *testing.T, r source.SearchResult) {
+				tracks, albums, _ := names(r)
+				assert.Equal(t, []string{"1999", "Song"}, tracks)
+				assert.Equal(t, []string{"Old"}, albums)
+			}},
+		{"one rank keeps numbers in natural order", []song{{"Hit 10", "A", "X", ""}, {"hit 2", "A", "X", ""}, {"Hit 1", "A", "X", ""}}, "", "hit",
+			func(t *testing.T, r source.SearchResult) {
+				tracks, _, _ := names(r)
+				assert.Equal(t, []string{"Hit 1", "hit 2", "Hit 10"}, tracks)
+			}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			s := searchStore(t, tt.songs)
+			if tt.years != "" {
+				_, err := s.db.ExecContext(ctx, "UPDATE tracks SET year = 1999 WHERE album = ?", tt.years)
+				require.NoError(t, err)
+				_, err = s.db.ExecContext(ctx, "UPDATE albums SET year = 1999 WHERE name = ?", tt.years)
+				require.NoError(t, err)
+			}
+			r, err := s.Search(ctx, "l", tt.query, 50)
+			require.NoError(t, err)
+			tt.check(t, r)
+		})
+	}
 }
 
 // Search scans every row of a kind, so it is measured on a large library:

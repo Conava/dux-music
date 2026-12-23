@@ -24,42 +24,6 @@ func ffmpegMake(t *testing.T, args ...string) {
 
 const sine = "sine=frequency=440:duration=1:sample_rate=48000"
 
-func TestMatroskaFilesIndexWithTheirTags(t *testing.T) {
-	root := t.TempDir()
-	tagArgs := []string{"-metadata", "title=Tone", "-metadata", "artist=Tone Artist", "-metadata", "album=Tone Album",
-		"-metadata", "track=3", "-metadata", "genre=Test"}
-	for _, name := range []string{"a.mka", "b.webm"} {
-		args := append([]string{"-f", "lavfi", "-i", sine, "-c:a", "libopus"}, tagArgs...)
-		ffmpegMake(t, append(args, filepath.Join(root, name))...)
-	}
-	s, store := newLibrary(t, root, nil)
-	stats, err := s.Scan(context.Background(), nil)
-	require.NoError(t, err)
-	assert.Equal(t, 2, stats.Updated)
-	assert.Zero(t, stats.Failed)
-
-	for _, name := range []string{"a.mka", "b.webm"} {
-		tr, err := store.Track(context.Background(), "lib1", hashID(filepath.Join(root, name)))
-		require.NoError(t, err, name)
-		assert.Equal(t, "Tone", tr.Title, name)
-		assert.Equal(t, "Tone Artist", tr.Artist, name)
-		assert.Equal(t, "Tone Album", tr.Album, name)
-		assert.Equal(t, 3, tr.TrackNo, name)
-		assert.Equal(t, "Test", tr.Genre, name)
-		assert.InDelta(t, 1.0, tr.Duration, 0.02, name)
-	}
-}
-
-func TestWebMWithoutAudioIsNotIndexed(t *testing.T) {
-	root := t.TempDir()
-	ffmpegMake(t, "-f", "lavfi", "-i", "color=c=black:s=64x64:d=1", "-c:v", "libvpx", filepath.Join(root, "v.webm"))
-	s, _ := newLibrary(t, root, nil)
-	stats, err := s.Scan(context.Background(), nil)
-	require.NoError(t, err)
-	assert.Equal(t, 1, stats.Failed)
-	assert.Zero(t, stats.Updated)
-}
-
 func TestFragmentedM4AGetsItsDuration(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "frag.m4a")
@@ -82,4 +46,32 @@ func TestMatroskaDetails(t *testing.T) {
 	info, err := os.Stat(path)
 	require.NoError(t, err)
 	assert.Equal(t, info.Size(), d.Size)
+}
+
+// Matroska audio is indexed with its tags; a WebM with only video is not.
+func TestMatroskaFilesIndexWithTheirTags(t *testing.T) {
+	root := t.TempDir()
+	tagArgs := []string{"-metadata", "title=Tone", "-metadata", "artist=Tone Artist", "-metadata", "album=Tone Album",
+		"-metadata", "track=3", "-metadata", "genre=Test"}
+	for _, name := range []string{"a.mka", "b.webm"} {
+		args := append([]string{"-f", "lavfi", "-i", sine, "-c:a", "libopus"}, tagArgs...)
+		ffmpegMake(t, append(args, filepath.Join(root, name))...)
+	}
+	ffmpegMake(t, "-f", "lavfi", "-i", "color=c=black:s=64x64:d=1", "-c:v", "libvpx", filepath.Join(root, "v.webm"))
+	s, store := newLibrary(t, root, nil)
+	stats, err := s.Scan(context.Background(), nil)
+	require.NoError(t, err)
+	assert.Equal(t, 2, stats.Updated)
+	assert.Equal(t, 1, stats.Failed, "the video without audio")
+
+	for _, name := range []string{"a.mka", "b.webm"} {
+		tr, err := store.Track(context.Background(), "lib1", hashID(filepath.Join(root, name)))
+		require.NoError(t, err, name)
+		assert.Equal(t, "Tone", tr.Title, name)
+		assert.Equal(t, "Tone Artist", tr.Artist, name)
+		assert.Equal(t, "Tone Album", tr.Album, name)
+		assert.Equal(t, 3, tr.TrackNo, name)
+		assert.Equal(t, "Test", tr.Genre, name)
+		assert.InDelta(t, 1.0, tr.Duration, 0.02, name)
+	}
 }

@@ -29,6 +29,8 @@ func TestTestFailureCodes(t *testing.T) {
 		{&url.Error{Op: "Get", URL: "x", Err: &net.OpError{Op: "dial", Err: errors.New("connection refused")}}, CodeServerUnreachable},
 		{&url.Error{Op: "Get", URL: "x", Err: &net.DNSError{Err: "no such host", Name: "x"}}, CodeServerUnreachable},
 		{errors.New("ping: not an (Open)Subsonic response"), CodeTestFailed},
+		{fmt.Errorf("account: %w", source.ErrRateLimited), CodeRateLimited},
+		{fmt.Errorf("couldn't reach it: %w", source.ErrNoConnection), CodeServerUnreachable},
 	}
 	for _, tt := range tests {
 		t.Run(tt.code, func(t *testing.T) {

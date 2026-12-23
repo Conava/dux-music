@@ -58,7 +58,13 @@ func (s *pagedSource) PlaylistFirst(_ context.Context, id string, catalog bool, 
 	return source.Playlist{ID: id, Partial: true, Tracks: []source.Track{{ID: "t1"}}}, nil
 }
 
-func newPagedRig(t *testing.T) (*Registry, *pagedSource, <-chan map[string]string) {
+// playlistEnd is an event of one of the two playlist topics.
+type playlistEnd struct {
+	topic string
+	data  map[string]string
+}
+
+func newPagedRig(t *testing.T) (*Registry, *pagedSource, <-chan playlistEnd) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -75,109 +81,72 @@ func newPagedRig(t *testing.T) (*Registry, *pagedSource, <-chan map[string]strin
 	r := NewRegistry()
 	RegisterCatalog(r, deps)
 	RegisterLibraries(r, deps)
-	events := make(chan map[string]string, 4)
-	deps.Bus.On(ctx, func(_ string, data any) {
+	events := make(chan playlistEnd, 4)
+	deps.Bus.On(ctx, func(topic string, data any) {
 		if m, ok := data.(map[string]string); ok {
-			events <- m
+			events <- playlistEnd{topic, m}
 		}
 	}, TopicPlaylistLoad, TopicPlaylists)
 	return r, src, events
 }
 
+// A caller that asks for the first page gets it at once and hears how the rest
+// ended, on a topic of its own: the playlist edit topic makes other services
+// resync.
 func TestAPlaylistReplyCarriesItsFirstPageAndTheRestFollowsAsAnEvent(t *testing.T) {
-	for _, method := range []string{"catalog.playlist", "playlists.get"} {
-		t.Run(method, func(t *testing.T) {
-			r, src, events := newPagedRig(t)
-			got := call(t, r, method, map[string]any{"library": "p", "id": "PL1", "first": true})
-			require.Empty(t, got.Error, got.raw)
-			var pl source.Playlist
-			require.NoError(t, json.Unmarshal(got.Result, &pl))
-			assert.True(t, pl.Partial, "more is coming")
-			assert.Len(t, pl.Tracks, 1)
-			assert.Equal(t, method == "catalog.playlist", src.catalog)
-			select {
-			case ev := <-events:
-				require.FailNow(t, "the event came before the rest was read", "%v", ev)
-			case <-time.After(20 * time.Millisecond):
-			}
-
-			src.rest <- nil
-			select {
-			case ev := <-events:
-				assert.Equal(t, map[string]string{"type": "playlistComplete", "library": "p", "id": "PL1"}, ev)
-			case <-time.After(testenv.Wait):
-				require.FailNow(t, "no playlistComplete")
-			}
-		})
-	}
-}
-
-func TestAPlaylistWhoseRestFailsPublishesPlaylistFailed(t *testing.T) {
+	s := testenv.NewSteps(t)
 	r, src, events := newPagedRig(t)
-	got := call(t, r, "catalog.playlist", map[string]any{"library": "p", "id": "PL1", "first": "true"})
-	require.Empty(t, got.Error, got.raw)
-	src.rest <- errors.New("stalled")
-	select {
-	case ev := <-events:
-		assert.Equal(t, map[string]string{"type": "playlistFailed", "library": "p", "id": "PL1"}, ev)
-	case <-time.After(testenv.Wait):
-		require.FailNow(t, "no playlistFailed")
+	rest := src.rest
+	get := func(method string, params map[string]any) source.Playlist {
+		params["library"], params["id"] = "p", "PL1"
+		got := call(s, r, method, params)
+		require.Empty(s, got.Error, got.raw)
+		var pl source.Playlist
+		require.NoError(s, json.Unmarshal(got.Result, &pl))
+		return pl
 	}
-}
+	quiet := func(wait time.Duration) {
+		select {
+		case ev := <-events:
+			require.FailNow(s, "unexpected event", "%v", ev)
+		case <-time.After(wait):
+		}
+	}
+	ended := func(kind string) {
+		select {
+		case ev := <-events:
+			assert.Equal(s, playlistEnd{TopicPlaylistLoad, map[string]string{"type": kind, "library": "p", "id": "PL1"}}, ev)
+		case <-time.After(testenv.Wait):
+			require.FailNow(s, "no "+kind)
+		}
+	}
 
-func TestACompletePlaylistReplyHasNoPartialAndNoEvent(t *testing.T) {
-	r, src, events := newPagedRig(t)
+	s.Step("without first the reply is the whole list and nothing is published")
+	assert.False(s, get("catalog.playlist", map[string]any{}).Partial)
+	assert.Equal(s, "PL1", src.wholeID, "read in one piece")
+	assert.False(s, get("playlists.get", map[string]any{"first": false}).Partial)
+	quiet(50 * time.Millisecond)
+
+	s.Step("a playlist that fits its first page has no partial and no event")
 	src.rest = nil
-	got := call(t, r, "catalog.playlist", map[string]any{"library": "p", "id": "PL1", "first": true})
-	require.Empty(t, got.Error, got.raw)
-	assert.NotContains(t, got.raw, "partial")
-	select {
-	case ev := <-events:
-		require.FailNow(t, "unexpected event", "%v", ev)
-	case <-time.After(50 * time.Millisecond):
-	}
-}
+	assert.False(s, get("catalog.playlist", map[string]any{"first": true}).Partial)
+	quiet(50 * time.Millisecond)
+	src.rest = rest
 
-// Without first the reply is the whole list, as it was before first pages
-// existed, and nothing is published.
-func TestAPlaylistIsReadWholeUnlessTheCallerAsksForItsFirstPage(t *testing.T) {
-	r, src, events := newPagedRig(t)
-	got := call(t, r, "catalog.playlist", map[string]any{"library": "p", "id": "PL1"})
-	require.Empty(t, got.Error, got.raw)
-	assert.NotContains(t, got.raw, "partial")
-	assert.Equal(t, "PL1", src.wholeID, "read in one piece")
-	got = call(t, r, "playlists.get", map[string]any{"library": "p", "id": "PL1", "first": false})
-	require.Empty(t, got.Error, got.raw)
-	assert.NotContains(t, got.raw, "partial")
-	select {
-	case ev := <-events:
-		require.FailNow(t, "unexpected event", "%v", ev)
-	case <-time.After(50 * time.Millisecond):
+	s.Step("a longer one answers with its first page and says more is coming")
+	for _, method := range []string{"catalog.playlist", "playlists.get"} {
+		pl := get(method, map[string]any{"first": true})
+		assert.True(s, pl.Partial, method)
+		assert.Len(s, pl.Tracks, 1, method)
+		assert.Equal(s, method == "catalog.playlist", src.catalog)
+		quiet(20 * time.Millisecond)
+		rest <- nil
+		ended("playlistComplete")
 	}
-}
 
-// The end events have a topic of their own: the playlist edit topic makes
-// other services resync.
-func TestPlaylistEndEventsLeaveThePlaylistsTopicAlone(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	b := NewBus()
-	seen := make(chan string, 4)
-	b.On(ctx, func(topic string, _ any) { seen <- topic }, TopicPlaylists, TopicPlaylistLoad)
-	deps := Deps{Bus: b}
-	src := &pagedSource{rest: make(chan error, 1)}
-	src.rest <- nil
-	_, err := readPlaylist(ctx, deps, src, "p", "PL1", true, true, nil)
-	require.NoError(t, err)
-	select {
-	case topic := <-seen:
-		assert.Equal(t, TopicPlaylistLoad, topic)
-	case <-time.After(testenv.Wait):
-		require.FailNow(t, "no event")
-	}
-	select {
-	case topic := <-seen:
-		require.FailNow(t, "a second event", topic)
-	case <-time.After(50 * time.Millisecond):
-	}
+	s.Step("a rest that fails publishes playlistFailed, on the load topic alone")
+	get("catalog.playlist", map[string]any{"first": "true"})
+	rest <- errors.New("stalled")
+	ended("playlistFailed")
+	quiet(50 * time.Millisecond)
 }

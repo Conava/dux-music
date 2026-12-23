@@ -13,69 +13,80 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 func TestDiscoveryArtistPageAndFullSection(t *testing.T) {
-	d, f, rem := newTestDiscovery(t, map[string]string{
-		"browse UCRr1xG_2WIDs18a6cIiCxeA":                        "artist.json",
-		"browse MPADUCRr1xG_2WIDs18a6cIiCxeA ggMIegYIARoCAQI%3D": "artist-more.json",
-	})
+	st := testenv.NewSteps(t)
+	d, f, rem := newTestDiscovery(t, artistRoutes())
 
+	st.Step("the page lists top songs, album shelves and similar artists")
 	page, err := d.CatalogArtist(t.Context(), "UCRr1xG_2WIDs18a6cIiCxeA")
-	require.NoError(t, err)
+	require.NoError(st, err)
 
-	assert.Equal(t, "Daft Punk", page.Artist.Name)
-	assert.Equal(t, "UCRr1xG_2WIDs18a6cIiCxeA", page.Artist.ID)
-	assert.NotEmpty(t, page.Artist.CoverID)
-	assert.False(t, page.Artist.Favorite)
-	assert.Len(t, page.TopTracks, 5)
-	assert.Equal(t, "khnokW3Mw24", page.TopTracks[0].ID)
-	require.Len(t, page.Sections, 2, "only shelves of albums are sections")
-	assert.Equal(t, "Albums", page.Sections[0].Title)
-	assert.True(t, page.Sections[0].More)
-	assert.Equal(t, "ggMIegYIARoCAQI%3D", page.Sections[0].ID)
-	assert.Len(t, page.Sections[0].Albums, 5)
-	assert.Equal(t, "Singles & EPs", page.Sections[1].Title)
-	assert.Len(t, page.Related, 5)
-	assert.Equal(t, "Daft Punk", page.Sections[0].Albums[0].Artist)
-	assert.Len(t, rem.tracks, 5)
+	assert.Equal(st, "Daft Punk", page.Artist.Name)
+	assert.Equal(st, "UCRr1xG_2WIDs18a6cIiCxeA", page.Artist.ID)
+	assert.NotEmpty(st, page.Artist.CoverID)
+	assert.False(st, page.Artist.Favorite)
+	assert.Len(st, page.TopTracks, 5)
+	assert.Equal(st, "khnokW3Mw24", page.TopTracks[0].ID)
+	require.Len(st, page.Sections, 2, "only shelves of albums are sections")
+	assert.Equal(st, "Albums", page.Sections[0].Title)
+	assert.True(st, page.Sections[0].More)
+	assert.Equal(st, "ggMIegYIARoCAQI%3D", page.Sections[0].ID)
+	assert.Len(st, page.Sections[0].Albums, 5)
+	assert.Equal(st, "Singles & EPs", page.Sections[1].Title)
+	assert.Len(st, page.Related, 5)
+	assert.Equal(st, "Daft Punk", page.Sections[0].Albums[0].Artist)
+	assert.Len(st, rem.tracks, 5)
 
 	all, err := d.CatalogArtistAlbums(t.Context(), "UCRr1xG_2WIDs18a6cIiCxeA", page.Sections[0].ID)
-	require.NoError(t, err)
-	assert.Len(t, all, 5)
+	require.NoError(st, err)
+	assert.Len(st, all, 5)
 	for _, a := range all {
-		assert.Equal(t, "yt", a.Library)
-		assert.True(t, strings.HasPrefix(a.ID, "MPREb_"), a.ID)
+		assert.Equal(st, "yt", a.Library)
+		assert.True(st, strings.HasPrefix(a.ID, "MPREb_"), a.ID)
 	}
 
 	_, err = d.CatalogArtist(t.Context(), "UCRr1xG_2WIDs18a6cIiCxeA")
-	require.NoError(t, err)
+	require.NoError(st, err)
 	_, err = d.CatalogArtistAlbums(t.Context(), "UCRr1xG_2WIDs18a6cIiCxeA", page.Sections[0].ID)
-	require.NoError(t, err)
-	assert.Equal(t, 1, f.count("browse UCRr1xG_2WIDs18a6cIiCxeA"), "artist pages are cached")
-	assert.Equal(t, 1, f.count("browse MPADUCRr1xG_2WIDs18a6cIiCxeA ggMIegYIARoCAQI%3D"))
-}
+	require.NoError(st, err)
+	assert.Equal(st, 1, f.count("browse UCRr1xG_2WIDs18a6cIiCxeA"), "artist pages are cached")
+	assert.Equal(st, 1, f.count("browse MPADUCRr1xG_2WIDs18a6cIiCxeA ggMIegYIARoCAQI%3D"))
 
-func TestAnArtistThatIsGoneIsNotFound(t *testing.T) {
-	d, _, _ := newTestDiscovery(t, map[string]string{"browse UCgone": `{"contents":{}}`})
-	_, err := d.CatalogArtist(t.Context(), "UCgone")
-	assert.ErrorIs(t, err, source.ErrNotFound)
-}
-
-func TestDiscoveryArtistSectionRefusesHostileInput(t *testing.T) {
-	d, f, _ := newTestDiscovery(t, nil)
-	for _, c := range []struct{ artist, section string }{
-		{"UC abc", "ggMI"},
-		{"UCabc", "../../x"},
-		{"UCabc", ""},
-		{"", "ggMI"},
-	} {
-		_, err := d.CatalogArtistAlbums(t.Context(), c.artist, c.section)
-		assert.Error(t, err, "%+v", c)
+	st.Step("it names its songs playlist and marks each release")
+	again := page
+	assert.Equal(st, artistSongsID, again.SongsID)
+	for _, s := range again.Sections {
+		for _, a := range s.Albums {
+			assert.Contains(st, []string{source.ReleaseAlbum, source.ReleaseSingle}, a.ReleaseType, a.Name)
+		}
 	}
-	_, err := d.CatalogArtist(t.Context(), "a/b")
-	assert.Error(t, err)
-	assert.Empty(t, f.hits)
+	assert.Equal(st, source.ReleaseSingle, again.Sections[1].Albums[0].ReleaseType)
+}
+
+func TestAnArtistThatCannotBeShownIsRefused(t *testing.T) {
+	t.Run("an artist that is gone is not found", func(t *testing.T) {
+		d, _, _ := newTestDiscovery(t, map[string]string{"browse UCgone": `{"contents":{}}`})
+		_, err := d.CatalogArtist(t.Context(), "UCgone")
+		assert.ErrorIs(t, err, source.ErrNotFound)
+	})
+	t.Run("hostile ids never reach the network", func(t *testing.T) {
+		d, f, _ := newTestDiscovery(t, nil)
+		for _, c := range []struct{ artist, section string }{
+			{"UC abc", "ggMI"},
+			{"UCabc", "../../x"},
+			{"UCabc", ""},
+			{"", "ggMI"},
+		} {
+			_, err := d.CatalogArtistAlbums(t.Context(), c.artist, c.section)
+			assert.Error(t, err, "%+v", c)
+		}
+		_, err := d.CatalogArtist(t.Context(), "a/b")
+		assert.Error(t, err)
+		assert.Empty(t, f.hits)
+	})
 }
 
 const (
@@ -89,21 +100,6 @@ func artistRoutes() map[string]string {
 		"browse MPAD" + artistID + " ggMIegYIARoCAQI%3D": "artist-more.json",
 		"browse MPAD" + artistID + " ggMIegYIAhoCAQI%3D": "artist-singles.json",
 	}
-}
-
-func TestDiscoveryArtistPageNamesItsSongsPlaylist(t *testing.T) {
-	d, _, _ := newTestDiscovery(t, artistRoutes())
-
-	page, err := d.CatalogArtist(t.Context(), artistID)
-	require.NoError(t, err)
-
-	assert.Equal(t, artistSongsID, page.SongsID)
-	for _, s := range page.Sections {
-		for _, a := range s.Albums {
-			assert.Contains(t, []string{source.ReleaseAlbum, source.ReleaseSingle}, a.ReleaseType, a.Name)
-		}
-	}
-	assert.Equal(t, source.ReleaseSingle, page.Sections[1].Albums[0].ReleaseType)
 }
 
 func TestArtistSongsPlaylistOpensWithEveryRow(t *testing.T) {
@@ -156,28 +152,46 @@ func TestDiscoveryArtistReleasesJoinAlbumsAndSinglesNewestFirst(t *testing.T) {
 	assert.Equal(t, 1, f.count("browse MPAD"+artistID+" ggMIegYIAhoCAQI%3D"), "the result is cached")
 }
 
-func TestDiscoveryArtistReleasesFailWhenASectionFails(t *testing.T) {
-	routes := artistRoutes()
-	delete(routes, "browse MPAD"+artistID+" ggMIegYIAhoCAQI%3D")
-	d, _, _ := newTestDiscovery(t, routes)
-
-	_, err := d.CatalogArtistReleases(t.Context(), artistID, source.SortNewest)
-	assert.Error(t, err)
-
-	_, err = d.CatalogArtistReleases(t.Context(), "a/b", source.SortNewest)
-	assert.Error(t, err)
-}
-
-func TestDiscoveryArtistReleasesFailWhenAContinuationFails(t *testing.T) {
-	more := mustJSON(t, []byte(discFixture(t, "artist-more.json"))).(map[string]any)
-	more["nextContinuationData"] = map[string]any{"continuation": "CONT-1"}
-	routes := artistRoutes()
-	routes["browse MPAD"+artistID+" ggMIegYIARoCAQI%3D"] = discMarshal(t, more)
-	d, _, _ := newTestDiscovery(t, routes)
-
-	_, err := d.CatalogArtistReleases(t.Context(), artistID, source.SortNewest)
-
-	assert.Error(t, err, "a cut-short discography must not be cached as whole")
+func TestAnArtistListThatIsCutShortFailsInsteadOfBeingKept(t *testing.T) {
+	releases := func(t *testing.T, d *discovery) error {
+		_, err := d.CatalogArtistReleases(t.Context(), artistID, source.SortNewest)
+		return err
+	}
+	for _, tc := range []struct {
+		name   string
+		routes func(t *testing.T) map[string]string
+		read   func(t *testing.T, d *discovery) error
+	}{
+		{"a release section fails", func(*testing.T) map[string]string {
+			routes := artistRoutes()
+			delete(routes, "browse MPAD"+artistID+" ggMIegYIAhoCAQI%3D")
+			return routes
+		}, releases},
+		{"a section's continuation fails", func(t *testing.T) map[string]string {
+			more := mustJSON(t, []byte(discFixture(t, "artist-more.json"))).(map[string]any)
+			more["nextContinuationData"] = map[string]any{"continuation": "CONT-1"}
+			routes := artistRoutes()
+			routes["browse MPAD"+artistID+" ggMIegYIARoCAQI%3D"] = discMarshal(t, more)
+			return routes
+		}, releases},
+		{"an id that is none", func(*testing.T) map[string]string { return artistRoutes() }, func(t *testing.T, d *discovery) error {
+			_, err := d.CatalogArtistReleases(t.Context(), "a/b", source.SortNewest)
+			return err
+		}},
+		{"the songs' continuation fails", func(*testing.T) map[string]string {
+			routes := songsRoutes("artist-songs.json")
+			delete(routes, "browse continuation CONT-artist-songs-1")
+			return routes
+		}, func(t *testing.T, d *discovery) error {
+			_, _, err := d.CatalogArtistSongs(t.Context(), artistID, source.SortPlays, 0, 100)
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, _, _ := newTestDiscovery(t, tc.routes(t))
+			assert.Error(t, tc.read(t, d))
+		})
+	}
 }
 
 func TestDiscoveryArtistReleasesSkipAlbumsOfOtherArtists(t *testing.T) {
@@ -298,33 +312,34 @@ func allSongs(t *testing.T, d *discovery, sort string) []source.Track {
 }
 
 func TestArtistSongsPageThroughEverySongOnceInSortOrder(t *testing.T) {
-	d, f, rem := newTestDiscovery(t, songsRoutes("artist-songs.json"))
+	t.Run("every page of both sorts comes from one read", func(t *testing.T) {
+		d, f, rem := newTestDiscovery(t, songsRoutes("artist-songs.json"))
 
-	byPlays := allSongs(t, d, source.SortPlays)
-	newest := allSongs(t, d, source.SortNewest)
+		byPlays := allSongs(t, d, source.SortPlays)
+		newest := allSongs(t, d, source.SortNewest)
 
-	assert.Equal(t, []string{"Rgrt_8mXrK8", "khnokW3Mw24", "wU26xVT_vBU", "Jb6gcoR266U", "qe8Q7mjxjig"}, discIDs(byPlays, discTrackID))
-	assert.Equal(t, []int64{1_900_000_000, 1_200_000_000, 865_000_000, 306_000_000, 115_000_000},
-		pluck(byPlays, func(t source.Track) int64 { return t.Plays }))
-	assert.Equal(t, []string{"khnokW3Mw24", "Rgrt_8mXrK8", "wU26xVT_vBU", "Jb6gcoR266U", "qe8Q7mjxjig"}, discIDs(newest, discTrackID),
-		"Random Access Memories (2013) first, songs of albums outside the releases after it in playlist order")
-	assert.Equal(t, []int{2013, 0, 0, 0, 0}, pluck(newest, func(t source.Track) int { return t.Year }))
-	assert.Equal(t, 1, f.count(songsBrowse), "one read serves both sorts and every page")
-	assert.False(t, d.ArtistSongsLimited(artistID))
-	assert.NotEmpty(t, rem.tracks, "served songs can be played")
-}
+		assert.Equal(t, []string{"Rgrt_8mXrK8", "khnokW3Mw24", "wU26xVT_vBU", "Jb6gcoR266U", "qe8Q7mjxjig"}, discIDs(byPlays, discTrackID))
+		assert.Equal(t, []int64{1_900_000_000, 1_200_000_000, 865_000_000, 306_000_000, 115_000_000},
+			pluck(byPlays, func(t source.Track) int64 { return t.Plays }))
+		assert.Equal(t, []string{"khnokW3Mw24", "Rgrt_8mXrK8", "wU26xVT_vBU", "Jb6gcoR266U", "qe8Q7mjxjig"}, discIDs(newest, discTrackID),
+			"Random Access Memories (2013) first, songs of albums outside the releases after it in playlist order")
+		assert.Equal(t, []int{2013, 0, 0, 0, 0}, pluck(newest, func(t source.Track) int { return t.Year }))
+		assert.Equal(t, 1, f.count(songsBrowse), "one read serves both sorts and every page")
+		assert.False(t, d.ArtistSongsLimited(artistID))
+		assert.NotEmpty(t, rem.tracks, "served songs can be played")
+	})
+	t.Run("counts stay readable on a German system", func(t *testing.T) {
+		german := strings.NewReplacer(
+			"1.9B plays", "1,9 Mrd. Aufrufe", "1.2B plays", "1,2 Mrd. Aufrufe",
+			"865M plays", "865 Mio. Aufrufe", "306M plays", "306 Mio. Aufrufe", "115M plays", "115 Mio. Aufrufe")
+		d, f, _ := newTestDiscoveryIn(t, songsRoutes("artist-songs.json"), "de", german)
 
-func TestArtistSongsOrderByPlaysOnAGermanSystem(t *testing.T) {
-	german := strings.NewReplacer(
-		"1.9B plays", "1,9 Mrd. Aufrufe", "1.2B plays", "1,2 Mrd. Aufrufe",
-		"865M plays", "865 Mio. Aufrufe", "306M plays", "306 Mio. Aufrufe", "115M plays", "115 Mio. Aufrufe")
-	d, f, _ := newTestDiscoveryIn(t, songsRoutes("artist-songs.json"), "de", german)
+		byPlays := allSongs(t, d, source.SortPlays)
 
-	byPlays := allSongs(t, d, source.SortPlays)
-
-	assert.Equal(t, []string{"Rgrt_8mXrK8", "khnokW3Mw24", "wU26xVT_vBU", "Jb6gcoR266U", "qe8Q7mjxjig"}, discIDs(byPlays, discTrackID),
-		"the songs playlist is requested in English, so the counts stay readable")
-	assert.Equal(t, 1, f.count(songsBrowse))
+		assert.Equal(t, []string{"Rgrt_8mXrK8", "khnokW3Mw24", "wU26xVT_vBU", "Jb6gcoR266U", "qe8Q7mjxjig"}, discIDs(byPlays, discTrackID),
+			"the songs playlist is requested in English, so the counts stay readable")
+		assert.Equal(t, 1, f.count(songsBrowse))
+	})
 }
 
 func TestArtistSongsRefuseBadArguments(t *testing.T) {
@@ -480,16 +495,6 @@ func TestArtistSongsReadStopsAtItsBounds(t *testing.T) {
 			assert.Equal(t, c.wantPages, reads)
 		})
 	}
-}
-
-func TestArtistSongsFailWhenAContinuationFails(t *testing.T) {
-	routes := songsRoutes("artist-songs.json")
-	delete(routes, "browse continuation CONT-artist-songs-1")
-	d, _, _ := newTestDiscovery(t, routes)
-
-	_, _, err := d.CatalogArtistSongs(t.Context(), artistID, source.SortPlays, 0, 100)
-
-	assert.Error(t, err, "a cut-short list must not be cached as whole")
 }
 
 func TestArtistReleasesPopularSumsTheSongsPlaysPerRelease(t *testing.T) {

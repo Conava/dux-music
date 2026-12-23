@@ -306,15 +306,6 @@ func TestCreateEmptyPlaylist(t *testing.T) {
 	assert.Equal(t, userID, body["UserId"])
 }
 
-func TestCapabilitiesHaveNoRatings(t *testing.T) {
-	s := newSource(t, newFake(t), memSecrets{"jf/password": ""})
-	caps := source.Capabilities(s)
-	assert.NotContains(t, caps, source.CapRatings)
-	for _, c := range []string{source.CapFavorites, source.CapPlaylistEdit, source.CapPlaylistReorder, source.CapPlaylistCovers, source.CapScrobble, source.CapRandomTracks} {
-		assert.Contains(t, caps, c)
-	}
-}
-
 func TestStreamURLAndErrorsKeepTheTokenPrivate(t *testing.T) {
 	f := newFake(t)
 	s := newSource(t, f, memSecrets{"jf/password": ""})

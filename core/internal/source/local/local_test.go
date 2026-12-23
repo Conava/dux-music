@@ -16,6 +16,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/loudness"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // writeWAV writes one second of silence, tagged when tags is not nil.
@@ -118,16 +119,6 @@ func TestScan(t *testing.T) {
 	assert.Equal(t, "Two", res.Tracks[0].Title)
 }
 
-func TestFilesRejectsNonAudioPaths(t *testing.T) {
-	dir := t.TempDir()
-	txt := filepath.Join(dir, "a.txt")
-	require.NoError(t, os.WriteFile(txt, []byte("x"), 0o644))
-	for _, id := range []string{txt, "relative.wav", filepath.Join(dir, "missing.flac")} {
-		_, err := Files{}.StreamURL(context.Background(), id)
-		assert.Error(t, err, id)
-	}
-}
-
 func newLibrary(t *testing.T, root string, meter *loudness.Meter) (*Source, *library.Store) {
 	t.Helper()
 	return newLibraryWith(t, root, meter, nil)
@@ -223,7 +214,7 @@ func TestLoudnessIsMeasuredOnlyWithoutReplayGain(t *testing.T) {
 	require.Eventually(t, func() bool {
 		pending, _ := store.PendingMeasure(ctx, "lib1", false, 10)
 		return len(pending) == 0
-	}, 10*time.Second, 20*time.Millisecond)
+	}, testenv.Wait, 20*time.Millisecond)
 	pending, err = store.PendingMeasure(ctx, "lib1", true, 10)
 	require.NoError(t, err)
 	assert.Len(t, pending, 1, "the tagged file still lacks its silence")
@@ -232,7 +223,7 @@ func TestLoudnessIsMeasuredOnlyWithoutReplayGain(t *testing.T) {
 	require.Eventually(t, func() bool {
 		pending, _ := store.PendingMeasure(ctx, "lib1", true, 10)
 		return len(pending) == 0
-	}, 10*time.Second, 20*time.Millisecond)
+	}, testenv.Wait, 20*time.Millisecond)
 	tracks, err := m.RandomTracks(ctx, 10)
 	require.NoError(t, err)
 	for _, tr := range tracks {
@@ -322,26 +313,13 @@ func TestScanSubfolders(t *testing.T) {
 			assert.Equal(t, c.want, state(t, s))
 		})
 	}
-}
-
-func TestFactoryRefusesNonBooleanSubfolders(t *testing.T) {
-	store := newStore(t)
-	lib := source.Library{ID: "lib1", Kind: Kind, Name: "Music", Enabled: true,
-		Config: map[string]any{"folders": []any{t.TempDir()}, source.ConfigSubfolders: "no"}}
-	_, err := Factory(store)(lib, source.Env{CacheDir: t.TempDir()})
-	require.Error(t, err)
-}
-
-// Hidden files, like the copies a tag write stages, are not tracks.
-func TestCollectSkipsHiddenFiles(t *testing.T) {
-	dir := t.TempDir()
-	for _, name := range []string{"a.wav", ".a.wav.123.wav", ".hidden/b.wav"} {
-		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755))
-		writeWAV(t, filepath.Join(dir, name), nil)
-	}
-	got, err := Collect(context.Background(), dir)
-	require.NoError(t, err)
-	assert.Equal(t, []string{filepath.Join(dir, "a.wav")}, got)
+	t.Run("anything but a boolean is refused", func(t *testing.T) {
+		store := newStore(t)
+		lib := source.Library{ID: "lib1", Kind: Kind, Name: "Music", Enabled: true,
+			Config: map[string]any{"folders": []any{t.TempDir()}, source.ConfigSubfolders: "no"}}
+		_, err := Factory(store)(lib, source.Env{CacheDir: t.TempDir()})
+		require.Error(t, err)
+	})
 }
 
 // One gone folder of several is a notice naming it.
@@ -357,4 +335,29 @@ func TestMissingFolderNotice(t *testing.T) {
 	s := src.(*Source)
 	s.gone.Store(&map[string]bool{gone: true})
 	assert.Contains(t, s.Notices(), source.Notice{Code: source.NoticeFolderMissing, Message: folderMissing(gone).Message, Detail: gone})
+}
+
+// Only visible audio files are tracks: not other paths, and not hidden ones
+// like the copies a tag write stages.
+func TestOnlyVisibleAudioFilesAreTracks(t *testing.T) {
+	s := testenv.NewSteps(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	txt := filepath.Join(dir, "a.txt")
+	require.NoError(s, os.WriteFile(txt, []byte("x"), 0o644))
+
+	s.Step("other paths have no stream")
+	for _, id := range []string{txt, "relative.wav", filepath.Join(dir, "missing.flac")} {
+		_, err := Files{}.StreamURL(ctx, id)
+		assert.Error(s, err, id)
+	}
+
+	s.Step("collecting a folder skips hidden files and folders")
+	for _, name := range []string{"a.wav", ".a.wav.123.wav", ".hidden/b.wav"} {
+		require.NoError(s, os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755))
+		writeWAV(s.T, filepath.Join(dir, name), nil)
+	}
+	got, err := Collect(ctx, dir)
+	require.NoError(s, err)
+	assert.Equal(s, []string{filepath.Join(dir, "a.wav")}, got)
 }

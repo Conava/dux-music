@@ -15,6 +15,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 const loggedIn = `{"responseContext":{"serviceTrackingParams":[{"service":"GFEEDBACK","params":[{"key":"logged_in","value":"1"}]}]},"ok":true}`
@@ -123,37 +125,34 @@ func TestAuthRequiredWithoutCookiesFailsLocally(t *testing.T) {
 	assert.False(t, c.SignedIn())
 }
 
-func TestRateLimitRetriesOnce(t *testing.T) {
-	var hits atomic.Int32
-	var slept []time.Duration
-	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if hits.Add(1) == 1 {
-			w.Header().Set("Retry-After", "7")
-			w.WriteHeader(http.StatusTooManyRequests)
-			return
-		}
-		_, _ = w.Write([]byte(loggedIn))
-	}), Options{})
-	c.sleep = func(_ context.Context, d time.Duration) error { slept = append(slept, d); return nil }
-	_, err := c.Post(context.Background(), "browse", nil, AuthRequired)
-	require.NoError(t, err)
-	assert.EqualValues(t, 2, hits.Load())
-	assert.Equal(t, []time.Duration{7 * time.Second}, slept)
-}
-
-func TestRateLimitedAfterRetry(t *testing.T) {
-	var hits atomic.Int32
-	var slept []time.Duration
-	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits.Add(1)
-		w.Header().Set("Retry-After", "3600")
-		w.WriteHeader(http.StatusTooManyRequests)
-	}), Options{})
-	c.sleep = func(_ context.Context, d time.Duration) error { slept = append(slept, d); return nil }
-	_, err := c.Post(context.Background(), "browse", nil, AuthRequired)
-	assert.ErrorIs(t, err, ErrRateLimited)
-	assert.EqualValues(t, 2, hits.Load())
-	assert.Equal(t, []time.Duration{maxRetryAfter}, slept)
+func TestRateLimitRetriesOnceAfterTheWaitItWasGiven(t *testing.T) {
+	for _, tc := range []struct {
+		name, retryAfter string
+		limited          int // requests answered 429
+		wait             time.Duration
+		wantErr          error
+	}{
+		{"the second try works", "7", 1, 7 * time.Second, nil},
+		{"still limited, the wait capped", "3600", 2, maxRetryAfter, ErrRateLimited},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var hits atomic.Int32
+			var slept []time.Duration
+			c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if int(hits.Add(1)) <= tc.limited {
+					w.Header().Set("Retry-After", tc.retryAfter)
+					w.WriteHeader(http.StatusTooManyRequests)
+					return
+				}
+				_, _ = w.Write([]byte(loggedIn))
+			}), Options{})
+			c.sleep = func(_ context.Context, d time.Duration) error { slept = append(slept, d); return nil }
+			_, err := c.Post(context.Background(), "browse", nil, AuthRequired)
+			assert.ErrorIs(t, err, tc.wantErr)
+			assert.EqualValues(t, 2, hits.Load())
+			assert.Equal(t, []time.Duration{tc.wait}, slept)
+		})
+	}
 }
 
 func TestRateLimitPastTheDeadlineIsNamedAtOnce(t *testing.T) {
@@ -261,7 +260,7 @@ func TestAHeldBackRotationIsReportedLater(t *testing.T) {
 				assert.Len(t, got(), 1, "held back")
 				c.Flush()
 			}
-			assert.Eventually(t, func() bool { return len(got()) == len(tc.reports) }, 2*time.Second, 5*time.Millisecond)
+			assert.Eventually(t, func() bool { return len(got()) == len(tc.reports) }, testenv.Wait, 5*time.Millisecond)
 			assert.Equal(t, tc.reports, got())
 			c.Flush()
 			assert.Equal(t, tc.reports, got(), "an unchanged jar isn't reported again")

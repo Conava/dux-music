@@ -34,35 +34,31 @@ func (p *published) count(topic string) int {
 }
 
 // Every download and kept copy changes the cache, and each event has the app
-// read its whole status.
-func TestChangesInARowAreToldTwice(t *testing.T) {
-	e := setup(t, "", nil, nil)
-	var p published
-	e.c.cfg.Publish = p.publish
-	assert.Equal(t, time.Second, e.c.status.Every)
-	e.c.status.Every = 100 * time.Millisecond
-
-	e.c.changed()
-	assert.Eventually(t, func() bool { return p.count(Topic) == 1 }, testenv.Wait, time.Millisecond)
-	for range 100 {
-		e.c.changed()
-	}
-	assert.Eventually(t, func() bool { return p.count(Topic) == 2 }, testenv.Wait, time.Millisecond, "one at once, one for the rest")
-	time.Sleep(300 * time.Millisecond)
-	assert.LessOrEqual(t, p.count(Topic), 2)
-}
-
-func TestProgressIsWorkedOutOnlyForAListener(t *testing.T) {
+// read its whole status. Progress is worked out only for a listener.
+func TestEventsAreToldOnlyAsNeeded(t *testing.T) {
+	s := testenv.NewSteps(t)
 	e := setup(t, "", nil, nil)
 	var p published
 	var listening bool
 	e.c.cfg.Publish, e.c.cfg.HasSubscriber = p.publish, func(topic string) bool { return listening && topic == TopicState }
 
+	s.Step("progress nobody listens to is not worked out")
 	items := []transfer.Ref{{Library: e.lib, Kind: KindAlbum, ID: "A1"}}
 	e.c.report(items, []source.Ref{{Library: e.lib, ID: "a"}}, false)
-	assert.Zero(t, p.count(TopicState))
-
+	assert.Zero(s, p.count(TopicState))
 	listening = true
 	e.c.report(items, nil, false)
-	assert.Equal(t, 1, p.count(TopicState))
+	assert.Equal(s, 1, p.count(TopicState))
+
+	s.Step("a hundred changes in a row are told twice")
+	assert.Equal(s, time.Second, e.c.status.Every)
+	e.c.status.Every = 100 * time.Millisecond
+	e.c.changed()
+	assert.Eventually(s, func() bool { return p.count(Topic) == 1 }, testenv.Wait, time.Millisecond)
+	for range 100 {
+		e.c.changed()
+	}
+	assert.Eventually(s, func() bool { return p.count(Topic) == 2 }, testenv.Wait, time.Millisecond, "one at once, one for the rest")
+	time.Sleep(300 * time.Millisecond)
+	assert.LessOrEqual(s, p.count(Topic), 2)
 }

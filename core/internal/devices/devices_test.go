@@ -3,6 +3,7 @@ package devices
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -116,7 +117,7 @@ func (f *fakePlayer) last() string {
 	return f.outputs[len(f.outputs)-1]
 }
 
-func run(t *testing.T, dir string) (*Service, *fakePlayer) {
+func run(t testing.TB, dir string) (*Service, *fakePlayer) {
 	p := &fakePlayer{}
 	s := New(p, dir, t.TempDir(), EQ{}, fakeCast{}, func(State) {})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -184,14 +185,6 @@ func TestStartsOnDefaultOutput(t *testing.T) {
 	assert.Equal(t, "auto", p.last(), "a choice made in an earlier session isn't restored")
 }
 
-func TestSelectRejects(t *testing.T) {
-	s, _ := run(t, t.TempDir())
-	for _, sel := range [][]string{nil, {`bad"name`}, {Default, "speaker"}} {
-		assert.Error(t, s.Select(context.Background(), sel), "%v", sel)
-	}
-	assert.Equal(t, []string{Default}, s.State().Selected)
-}
-
 func TestBuiltinPlayerSkipsInternalSinks(t *testing.T) {
 	p := &fakePlayer{builtin: true}
 	s := New(p, t.TempDir(), t.TempDir(), EQ{On: true}, fakeCast{}, func(State) {})
@@ -205,42 +198,6 @@ func TestBuiltinPlayerSkipsInternalSinks(t *testing.T) {
 	assert.ErrorIs(t, s.Select(ctx, []string{"speaker", "headset"}), errNeedsMPV)
 }
 
-func TestDefaultOutputGoingAwayPauses(t *testing.T) {
-	const both = `[{"name":"pipewire/speaker","description":"Speaker"},{"name":"pipewire/headset","description":"Headset"}]`
-	for _, tc := range []struct {
-		name    string
-		on      string
-		pause   bool
-		enabled bool
-		pauses  int
-	}{
-		{name: "the default left", on: "headset", enabled: true, pauses: 1},
-		{name: "another output left", on: "speaker", enabled: true},
-		{name: "turned off", on: "headset"},
-	} {
-		s, p := run(t, t.TempDir())
-		require.NoError(t, s.SetPauseOnDisconnect(context.Background(), tc.enabled))
-		s.defaults.set(tc.on)
-		s.OnDeviceList(json.RawMessage(both))
-		// The list is latest-wins: the next one must not replace it before the loop has seen the headset.
-		require.Eventually(t, func() bool {
-			return slices.ContainsFunc(s.State().Devices, func(d Device) bool { return d.ID == "headset" })
-		}, testenv.Wait, 5*time.Millisecond, tc.name)
-		s.OnDeviceList(json.RawMessage(speakerList))
-		pauses := func() int {
-			p.mu.Lock()
-			defer p.mu.Unlock()
-			return p.pauses
-		}
-		if tc.pauses > 0 {
-			require.Eventually(t, func() bool { return pauses() > 0 }, testenv.Wait, 5*time.Millisecond, tc.name)
-		} else {
-			time.Sleep(50 * time.Millisecond)
-		}
-		assert.Equal(t, tc.pauses, pauses(), tc.name)
-	}
-}
-
 func TestDefaultSinkLine(t *testing.T) {
 	for line, want := range map[string]string{
 		`update: id:0 key:'default.audio.sink' value:'{"name":"alsa_output.usb"}' type:'Spa:String:JSON'`:               "alsa_output.usb",
@@ -250,13 +207,6 @@ func TestDefaultSinkLine(t *testing.T) {
 	} {
 		assert.Equal(t, want, defaultSinkIn(line), line)
 	}
-}
-
-func TestMissingChoiceStaysListed(t *testing.T) {
-	s, _ := run(t, t.TempDir())
-	require.NoError(t, s.Select(context.Background(), []string{"bluez_output.gone"}))
-	gone := Device{ID: "bluez_output.gone", Name: "bluez_output.gone", Kind: "bluetooth", OnDisconnect: DisconnectPause}
-	assert.Eventually(t, func() bool { return slices.Contains(s.State().Devices, gone) }, testenv.Wait, 5*time.Millisecond)
 }
 
 func TestDeviceKey(t *testing.T) {
@@ -281,32 +231,6 @@ func TestDelayFollowsBluetoothDevice(t *testing.T) {
 		s.prefs.delays([]string{"bluez_output.AA_BB_CC_DD_EE_FF.2", "speaker"}))
 }
 
-// One output follows the global choice; the per-output choice counts only
-// in several-outputs mode.
-func TestDisconnect(t *testing.T) {
-	for _, pause := range []bool{true, false} {
-		s, p := run(t, t.TempDir())
-		ctx := context.Background()
-		require.NoError(t, s.SetOnDisconnect(ctx, "speaker", DisconnectContinue))
-		require.NoError(t, s.SetPauseOnDisconnect(ctx, pause))
-		require.NoError(t, s.Select(ctx, []string{"speaker"}))
-		assert.Equal(t, pause, p.env != nil, "pause=%v: mpv waits instead of falling back", pause)
-
-		s.OnDeviceList(json.RawMessage(`[]`))
-		require.Eventually(t, func() bool { return !s.State().Devices[1].Available }, testenv.Wait, 5*time.Millisecond)
-		want := 0
-		if pause {
-			want = 1
-		}
-		assert.Equal(t, want, p.paused(), "pause=%v", pause)
-		assert.Equal(t, pause, s.State().PauseOnDisconnect)
-	}
-	p := prefs{PauseOnDisconnect: false, OnDisconnect: map[string]string{"b": DisconnectContinue}}
-	assert.True(t, p.pauses("a", []string{"a", "b"}), "several outputs: per output, pause by default")
-	assert.False(t, p.pauses("b", []string{"a", "b"}))
-	assert.False(t, p.pauses("a", []string{"a"}))
-}
-
 // A devices.json from before the global choice pauses, whatever per-device
 // mode it kept.
 func TestOldDevicesFilePausesOnDisconnect(t *testing.T) {
@@ -324,44 +248,6 @@ func (fakeCast) Devices() []Device {
 	return []Device{{ID: "cast:tv", Name: "TV", Kind: "cast", Available: true}}
 }
 func (fakeCast) Select(context.Context, string) error { return nil }
-
-func TestCastEndReturnsToLocal(t *testing.T) {
-	s, p := run(t, t.TempDir())
-	ctx := context.Background()
-	require.NoError(t, s.Select(ctx, []string{"speaker"}))
-	require.NoError(t, s.Select(ctx, []string{"cast:tv"}))
-	assert.Equal(t, []string{"cast:tv"}, s.State().Selected)
-	p.mu.Lock()
-	p.outputs = nil
-	p.mu.Unlock()
-	s.ExtraEnded()
-	require.Eventually(t, func() bool { return slices.Equal(s.State().Selected, []string{"speaker"}) }, testenv.Wait, 5*time.Millisecond)
-	assert.Equal(t, "pipewire/speaker", p.last())
-}
-
-// A chosen Bluetooth output that comes back under another suffix is played
-// on again and stays the choice for the rest of the session.
-func TestSelectionFollowsBluetoothDevice(t *testing.T) {
-	s, p := run(t, t.TempDir())
-	require.NoError(t, s.Select(context.Background(), []string{"bluez_output.AA_BB_CC_DD_EE_FF.1"}))
-	assert.Equal(t, "pipewire/bluez_output.AA_BB_CC_DD_EE_FF.1", p.last())
-
-	s.OnDeviceList(json.RawMessage(`[{"name":"pipewire/bluez_output.AA_BB_CC_DD_EE_FF.2","description":"Speaker"}]`))
-	require.Eventually(t, func() bool {
-		return slices.Equal(s.State().Selected, []string{"bluez_output.AA_BB_CC_DD_EE_FF.2"})
-	}, testenv.Wait, 5*time.Millisecond)
-	assert.Equal(t, "pipewire/bluez_output.AA_BB_CC_DD_EE_FF.2", p.last())
-	assert.True(t, s.State().Devices[1].Available)
-	assert.False(t, slices.ContainsFunc(s.State().Devices, func(d Device) bool { return d.ID == "bluez_output.AA_BB_CC_DD_EE_FF.1" }),
-		"the old name isn't listed as a missing device")
-
-	p.mu.Lock()
-	p.outputs = nil
-	p.mu.Unlock()
-	s.OnBackend()
-	require.Eventually(t, func() bool { return p.last() == "pipewire/bluez_output.AA_BB_CC_DD_EE_FF.2" }, testenv.Wait, 5*time.Millisecond)
-	assert.Equal(t, []string{"bluez_output.AA_BB_CC_DD_EE_FF.2"}, s.State().Selected)
-}
 
 // The equalizer's stream follows the default output unless it has a target,
 // and waits for a vanished target only when asked to.
@@ -386,50 +272,6 @@ func TestEQConfTarget(t *testing.T) {
 	}
 }
 
-// A change goes to the muted copy of the bands first, never the heard one
-// (PipeWire's biquads click when retuned), then the mixer crossfades to it.
-func TestEQTune(t *testing.T) {
-	want, quit := make(chan [10]float64), make(chan struct{})
-	var mu sync.Mutex
-	var writes []string
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		tune(want, quit, func(bands string, fade []string) error {
-			mu.Lock()
-			writes = append(append(writes, bands), fade...)
-			mu.Unlock()
-			return nil
-		}, func() uint64 { return 1 })
-	}()
-	want <- [10]float64{6}
-	want <- [10]float64{-3}
-	want <- [10]float64{}
-	close(quit)
-	<-done
-
-	mu.Lock()
-	defer mu.Unlock()
-	mix := regexp.MustCompile(`"mix:Gain 1" ([0-9.]+) "mix:Gain 2" ([0-9.]+)`)
-	heard := 0
-	for _, w := range writes {
-		if m := mix.FindStringSubmatch(w); m != nil {
-			a, _ := strconv.ParseFloat(m[1], 64)
-			b, _ := strconv.ParseFloat(m[2], 64)
-			assert.InDelta(t, 1, a+b, 1e-9, w)
-			if a == 0 || b == 0 {
-				heard = map[bool]int{true: 0, false: 1}[b == 0]
-			}
-			continue
-		}
-		assert.NotContains(t, w, `"`+eqChains[heard], "a write to the heard copy clicks: %s", w)
-	}
-	require.GreaterOrEqual(t, len(writes), 2*(1+eqFadeSteps))
-	assert.Equal(t, chainParams(1, [10]float64{6}), writes[0])
-	assert.Equal(t, mixParams(0, eqFadeSteps), writes[eqFadeSteps])
-	assert.InDelta(t, 0.501, preamp([10]float64{6, -3}), 0.001, "boosts are cut ahead of the bands")
-}
-
 // The equalizer's status says when it can't apply: no PipeWire, or a cast.
 func TestEQStatus(t *testing.T) {
 	p := &fakePlayer{}
@@ -445,27 +287,6 @@ func TestEQStatus(t *testing.T) {
 	assert.Equal(t, "casting", s.State().Equalizer)
 	s.OnEqualizer(EQ{})
 	require.Eventually(t, func() bool { return s.State().Equalizer == "off" }, testenv.Wait, 5*time.Millisecond)
-}
-
-// A restarted equalizer child comes up with copy a heard; the next change
-// must go to b, whatever was heard before the crash.
-func TestEQRetuneAfterRestart(t *testing.T) {
-	want, quit := make(chan [10]float64), make(chan struct{})
-	var gen atomic.Uint64
-	gen.Store(1)
-	writes := make(chan string, 100)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		tune(want, quit, func(bands string, _ []string) error { writes <- bands; return nil }, gen.Load)
-	}()
-	want <- [10]float64{6}
-	assert.Equal(t, chainParams(1, [10]float64{6}), <-writes)
-	gen.Add(1)
-	want <- [10]float64{2}
-	assert.Equal(t, chainParams(1, [10]float64{2}), <-writes, "after the restart a is heard")
-	close(quit)
-	<-done
 }
 
 // With PipeWire's tools installed but no PipeWire running, an equalizer
@@ -589,4 +410,172 @@ echo ">> remote 0 is named 'pipewire-0'"
 			assert.Contains(t, l, `"bpre`, "%s: a half-done crossfade left copy a heard", tc.name)
 		}
 	}
+}
+
+func TestChoosingAnOutput(t *testing.T) {
+	st := testenv.NewSteps(t)
+	s, p := run(st.T, t.TempDir())
+	ctx := context.Background()
+	selected := func(id ...string) {
+		st.Helper()
+		require.Eventually(st, func() bool { return slices.Equal(s.State().Selected, id) }, testenv.Wait, 5*time.Millisecond, "%v", id)
+	}
+	forget := func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.outputs = nil
+	}
+
+	st.Step("an empty, unsafe or mixed choice is refused and changes nothing")
+	for _, sel := range [][]string{nil, {`bad"name`}, {Default, "speaker"}} {
+		assert.Error(st, s.Select(ctx, sel), "%v", sel)
+	}
+	assert.Equal(st, []string{Default}, s.State().Selected)
+	assert.Equal(st, "auto", p.last())
+
+	st.Step("a chosen output that isn't there stays listed")
+	require.NoError(st, s.Select(ctx, []string{"bluez_output.gone"}))
+	gone := Device{ID: "bluez_output.gone", Name: "bluez_output.gone", Kind: "bluetooth", OnDisconnect: DisconnectPause}
+	assert.Eventually(st, func() bool { return slices.Contains(s.State().Devices, gone) }, testenv.Wait, 5*time.Millisecond)
+
+	st.Step("when a cast ends, the output chosen before it plays again")
+	require.NoError(st, s.Select(ctx, []string{"speaker"}))
+	require.NoError(st, s.Select(ctx, []string{"cast:tv"}))
+	selected("cast:tv")
+	forget()
+	s.ExtraEnded()
+	selected("speaker")
+	assert.Equal(st, "pipewire/speaker", p.last())
+
+	st.Step("a Bluetooth output back under another suffix is played on again")
+	const old, back = "bluez_output.AA_BB_CC_DD_EE_FF.1", "bluez_output.AA_BB_CC_DD_EE_FF.2"
+	require.NoError(st, s.Select(ctx, []string{old}))
+	assert.Equal(st, "pipewire/"+old, p.last())
+	s.OnDeviceList(json.RawMessage(`[{"name":"pipewire/` + back + `","description":"Speaker"}]`))
+	selected(back)
+	assert.Equal(st, "pipewire/"+back, p.last())
+	devices := s.State().Devices
+	assert.True(st, slices.ContainsFunc(devices, func(d Device) bool { return d.ID == back && d.Available }))
+	assert.False(st, slices.ContainsFunc(devices, func(d Device) bool { return d.ID == old }),
+		"the old name isn't listed as a missing device")
+
+	st.Step("and stays the choice through a new backend")
+	forget()
+	s.OnBackend()
+	require.Eventually(st, func() bool { return p.last() == "pipewire/"+back }, testenv.Wait, 5*time.Millisecond)
+	selected(back)
+}
+
+func TestALostOutputPauses(t *testing.T) {
+	const both = `[{"name":"pipewire/speaker","description":"Speaker"},{"name":"pipewire/headset","description":"Headset"}]`
+	for _, tc := range []struct {
+		name    string
+		on      string
+		enabled bool
+		pauses  int
+	}{
+		{name: "the default left", on: "headset", enabled: true, pauses: 1},
+		{name: "another output left", on: "speaker", enabled: true},
+		{name: "the default left, turned off", on: "headset"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, p := run(t, t.TempDir())
+			require.NoError(t, s.SetPauseOnDisconnect(context.Background(), tc.enabled))
+			s.defaults.set(tc.on)
+			s.OnDeviceList(json.RawMessage(both))
+			// The list is latest-wins: the next one must not replace it before the loop has seen the headset.
+			require.Eventually(t, func() bool {
+				return slices.ContainsFunc(s.State().Devices, func(d Device) bool { return d.ID == "headset" })
+			}, testenv.Wait, 5*time.Millisecond)
+			s.OnDeviceList(json.RawMessage(speakerList))
+			if tc.pauses > 0 {
+				require.Eventually(t, func() bool { return p.paused() > 0 }, testenv.Wait, 5*time.Millisecond)
+			} else {
+				time.Sleep(50 * time.Millisecond)
+			}
+			assert.Equal(t, tc.pauses, p.paused())
+		})
+	}
+	for _, pause := range []bool{true, false} {
+		t.Run(fmt.Sprintf("the chosen one left, pause %t", pause), func(t *testing.T) {
+			s, p := run(t, t.TempDir())
+			ctx := context.Background()
+			require.NoError(t, s.SetOnDisconnect(ctx, "speaker", DisconnectContinue))
+			require.NoError(t, s.SetPauseOnDisconnect(ctx, pause))
+			require.NoError(t, s.Select(ctx, []string{"speaker"}))
+			assert.Equal(t, pause, p.env != nil, "mpv waits instead of falling back")
+
+			s.OnDeviceList(json.RawMessage(`[]`))
+			require.Eventually(t, func() bool { return !s.State().Devices[1].Available }, testenv.Wait, 5*time.Millisecond)
+			assert.Equal(t, map[bool]int{true: 1}[pause], p.paused())
+			assert.Equal(t, pause, s.State().PauseOnDisconnect)
+		})
+	}
+	t.Run("several outputs choose per output, pause by default", func(t *testing.T) {
+		p := prefs{PauseOnDisconnect: false, OnDisconnect: map[string]string{"b": DisconnectContinue}}
+		assert.True(t, p.pauses("a", []string{"a", "b"}))
+		assert.False(t, p.pauses("b", []string{"a", "b"}))
+		assert.False(t, p.pauses("a", []string{"a"}))
+	})
+}
+
+// A change goes to the muted copy of the bands first, never the heard one
+// (PipeWire's biquads click when retuned), then the mixer crossfades to it.
+func TestEQChangesGoToTheMutedCopy(t *testing.T) {
+	st := testenv.NewSteps(t)
+	want, quit := make(chan [10]float64), make(chan struct{})
+	var gen atomic.Uint64
+	gen.Store(1)
+	var mu sync.Mutex
+	var writes, bandWrites []string
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		tune(want, quit, func(bands string, fade []string) error {
+			mu.Lock()
+			writes = append(append(writes, bands), fade...)
+			bandWrites = append(bandWrites, bands)
+			mu.Unlock()
+			return nil
+		}, gen.Load)
+	}()
+	want <- [10]float64{6}
+	want <- [10]float64{-3}
+	want <- [10]float64{}
+	gen.Add(1)
+	want <- [10]float64{2}
+	close(quit)
+	<-done
+
+	st.Step("no write touches the copy that is heard")
+	mix := regexp.MustCompile(`"mix:Gain 1" ([0-9.]+) "mix:Gain 2" ([0-9.]+)`)
+	heard := 0
+	mu.Lock()
+	defer mu.Unlock()
+	require.Len(st, bandWrites, 4)
+	restarted := slices.Index(writes, bandWrites[3])
+	for i, w := range writes {
+		if i == restarted {
+			heard = 0
+		}
+		if m := mix.FindStringSubmatch(w); m != nil {
+			a, _ := strconv.ParseFloat(m[1], 64)
+			b, _ := strconv.ParseFloat(m[2], 64)
+			assert.InDelta(st, 1, a+b, 1e-9, w)
+			if a == 0 || b == 0 {
+				heard = map[bool]int{true: 0, false: 1}[b == 0]
+			}
+			continue
+		}
+		assert.NotContains(st, w, `"`+eqChains[heard], "a write to the heard copy clicks: %s", w)
+	}
+
+	st.Step("each change fades over in steps, with boosts cut ahead of the bands")
+	require.GreaterOrEqual(st, len(writes), 2*(1+eqFadeSteps))
+	assert.Equal(st, chainParams(1, [10]float64{6}), writes[0])
+	assert.Equal(st, mixParams(0, eqFadeSteps), writes[eqFadeSteps])
+	assert.InDelta(st, 0.501, preamp([10]float64{6, -3}), 0.001)
+
+	st.Step("after a restart, which comes up heard on a, the change goes to b")
+	assert.Equal(st, chainParams(1, [10]float64{2}), bandWrites[3])
 }

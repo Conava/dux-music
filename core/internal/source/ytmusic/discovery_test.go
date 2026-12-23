@@ -189,51 +189,52 @@ func TestDiscoveryCacheExpiresAndStaysBounded(t *testing.T) {
 	assert.LessOrEqual(t, len(d.cache), discoveryEntries)
 }
 
-func TestDiscoveryStartRadioFillsTheQueue(t *testing.T) {
-	cont := discMarshal(t, map[string]any{"continuationContents": map[string]any{"playlistPanelContinuation": map[string]any{
-		"contents": discJSONAt(t, "next-radio.json", "contents", "singleColumnMusicWatchNextResultsRenderer", "tabbedRenderer", "watchNextTabbedResultsRenderer", "tabs").([]any)[0].(map[string]any)["tabRenderer"].(map[string]any)["content"].(map[string]any)["musicQueueRenderer"].(map[string]any)["content"].(map[string]any)["playlistPanelRenderer"].(map[string]any)["contents"],
-	}}})
-	for i, id := range []string{"IluRBvnYMoY", "IuwwuuvnvCs", "D-NvQ6VJYtE", "s3a4OQR-10M", "WuzkuHDrBAo"} {
-		cont = strings.ReplaceAll(cont, id, fmt.Sprintf("cont%07d", i))
-	}
-	d, f, rem := newTestDiscovery(t, map[string]string{
-		"next IluRBvnYMoY RDAMVMIluRBvnYMoY":  "next-radio.json",
-		"next D-NvQ6VJYtE RDAMVMD-NvQ6VJYtE":  "next-radio.json",
-		"next continuation CONT-next-radio-1": cont,
+func TestARadioFillsTheQueueAndSimilarTracksLeaveTheSeedOut(t *testing.T) {
+	t.Run("a radio starts with its seed and reads only the pages it needs", func(t *testing.T) {
+		cont := discMarshal(t, map[string]any{"continuationContents": map[string]any{"playlistPanelContinuation": map[string]any{
+			"contents": discJSONAt(t, "next-radio.json", "contents", "singleColumnMusicWatchNextResultsRenderer", "tabbedRenderer", "watchNextTabbedResultsRenderer", "tabs").([]any)[0].(map[string]any)["tabRenderer"].(map[string]any)["content"].(map[string]any)["musicQueueRenderer"].(map[string]any)["content"].(map[string]any)["playlistPanelRenderer"].(map[string]any)["contents"],
+		}}})
+		for i, id := range []string{"IluRBvnYMoY", "IuwwuuvnvCs", "D-NvQ6VJYtE", "s3a4OQR-10M", "WuzkuHDrBAo"} {
+			cont = strings.ReplaceAll(cont, id, fmt.Sprintf("cont%07d", i))
+		}
+		d, f, rem := newTestDiscovery(t, map[string]string{
+			"next IluRBvnYMoY RDAMVMIluRBvnYMoY":  "next-radio.json",
+			"next D-NvQ6VJYtE RDAMVMD-NvQ6VJYtE":  "next-radio.json",
+			"next continuation CONT-next-radio-1": cont,
+		})
+
+		got, err := d.Radio(t.Context(), "IluRBvnYMoY", 3)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"IluRBvnYMoY", "IuwwuuvnvCs", "D-NvQ6VJYtE"}, discIDs(got, discTrackID))
+		assert.Equal(t, 0, f.count("next continuation CONT-next-radio-1"), "no more pages than the count needs")
+		assert.Equal(t, "Daft Punk", got[0].Artist)
+		assert.Equal(t, "yt", got[0].Library)
+		assert.Equal(t, discIDs(got, discTrackID), discIDs(rem.tracks, discTrackID))
+
+		more, err := d.Radio(t.Context(), "IluRBvnYMoY", 8)
+		require.NoError(t, err)
+		assert.Len(t, more, 8, "the radio continues through its next page")
+		assert.Equal(t, "IluRBvnYMoY", more[0].ID)
+
+		moved, err := d.Radio(t.Context(), "D-NvQ6VJYtE", 5)
+		require.NoError(t, err)
+		assert.Equal(t, "D-NvQ6VJYtE", moved[0].ID, "the seed comes first even when the service lists it later")
+
+		all, err := d.Radio(t.Context(), "IluRBvnYMoY", 1000)
+		require.NoError(t, err)
+		assert.LessOrEqual(t, len(all), source.MaxRadioTracks)
+
+		_, err = d.Radio(t.Context(), "bad id", 5)
+		assert.Error(t, err)
 	})
+	t.Run("similar tracks leave the seed out", func(t *testing.T) {
+		d, _, _ := newTestDiscovery(t, map[string]string{"next IluRBvnYMoY RDAMVMIluRBvnYMoY": "next-radio.json"})
 
-	got, err := d.Radio(t.Context(), "IluRBvnYMoY", 3)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"IluRBvnYMoY", "IuwwuuvnvCs", "D-NvQ6VJYtE"}, discIDs(got, discTrackID))
-	assert.Equal(t, 0, f.count("next continuation CONT-next-radio-1"), "no more pages than the count needs")
-	assert.Equal(t, "Daft Punk", got[0].Artist)
-	assert.Equal(t, "yt", got[0].Library)
-	assert.Equal(t, discIDs(got, discTrackID), discIDs(rem.tracks, discTrackID))
+		got, err := d.SimilarTracks(t.Context(), source.Track{ID: "IluRBvnYMoY"}, 3)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"IuwwuuvnvCs", "D-NvQ6VJYtE", "s3a4OQR-10M"}, discIDs(got, discTrackID))
 
-	more, err := d.Radio(t.Context(), "IluRBvnYMoY", 8)
-	require.NoError(t, err)
-	assert.Len(t, more, 8, "the radio continues through its next page")
-	assert.Equal(t, "IluRBvnYMoY", more[0].ID)
-
-	moved, err := d.Radio(t.Context(), "D-NvQ6VJYtE", 5)
-	require.NoError(t, err)
-	assert.Equal(t, "D-NvQ6VJYtE", moved[0].ID, "the seed comes first even when the service lists it later")
-
-	all, err := d.Radio(t.Context(), "IluRBvnYMoY", 1000)
-	require.NoError(t, err)
-	assert.LessOrEqual(t, len(all), source.MaxRadioTracks)
-
-	_, err = d.Radio(t.Context(), "bad id", 5)
-	assert.Error(t, err)
-}
-
-func TestDiscoverySimilarTracksLeaveTheSeedOut(t *testing.T) {
-	d, _, _ := newTestDiscovery(t, map[string]string{"next IluRBvnYMoY RDAMVMIluRBvnYMoY": "next-radio.json"})
-
-	got, err := d.SimilarTracks(t.Context(), source.Track{ID: "IluRBvnYMoY"}, 3)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"IuwwuuvnvCs", "D-NvQ6VJYtE", "s3a4OQR-10M"}, discIDs(got, discTrackID))
-
-	_, err = d.SimilarTracks(t.Context(), source.Track{}, 3)
-	assert.Error(t, err)
+		_, err = d.SimilarTracks(t.Context(), source.Track{}, 3)
+		assert.Error(t, err)
+	})
 }

@@ -140,34 +140,35 @@ func coreMixPages(t *testing.T, srv *coreServer, id string, n int) {
 	}
 }
 
-func TestAMixWithoutAnEndStopsAtItsFirstHundredTracks(t *testing.T) {
-	t.Parallel()
-	srv := newCoreServer(t)
-	coreMixPages(t, srv, coreMixID, 4)
-	src := coreSource(t, srv)
-
-	mix, err := src.CatalogPlaylist(coreCtx(t), coreMixID)
-	require.NoError(t, err)
-	assert.Equal(t, "Discover Mix", mix.Name)
-	assert.Equal(t, "YouTube Music", mix.Owner)
-	assert.Contains(t, mix.CoverID, "/image/mixart")
-	assert.True(t, mix.ReadOnly)
-	assert.False(t, mix.Partial)
-	assert.Len(t, mix.Tracks, 100)
-	assert.Equal(t, 2, srv.count("continue:"), "no page after the hundredth track")
-}
-
-func TestAnEditorialPlaylistIsReadToItsEnd(t *testing.T) {
-	t.Parallel()
-	const id = "RDCLAK5uy_k8d0XHQgAWWSZe7l7tUp0xLmEV_ncPxck"
-	srv := newCoreServer(t)
-	coreMixPages(t, srv, id, 2)
-	srv.cont["CONT-mix-1"] = coreWithLoggedIn(`{"onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":[]}}]}`)
-	src := coreSource(t, srv)
-
-	pl, err := src.CatalogPlaylist(coreCtx(t), id)
-	require.NoError(t, err)
-	assert.Len(t, pl.Tracks, 125)
+// A mix has no end; an editorial playlist has one.
+func TestAMixStopsAtAHundredTracksAndAnEditorialPlaylistIsReadToItsEnd(t *testing.T) {
+	const editorial = "RDCLAK5uy_k8d0XHQgAWWSZe7l7tUp0xLmEV_ncPxck"
+	for _, tc := range []struct {
+		name, id      string
+		pages, tracks int
+	}{
+		{"a mix", coreMixID, 4, 100},
+		{"an editorial playlist", editorial, 2, 125},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := newCoreServer(t)
+			coreMixPages(t, srv, tc.id, tc.pages)
+			if tc.id == editorial {
+				srv.cont["CONT-mix-1"] = coreWithLoggedIn(`{"onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":[]}}]}`)
+			}
+			pl, err := coreSource(t, srv).CatalogPlaylist(coreCtx(t), tc.id)
+			require.NoError(t, err)
+			assert.Equal(t, "Discover Mix", pl.Name)
+			assert.Equal(t, "YouTube Music", pl.Owner)
+			assert.Contains(t, pl.CoverID, "/image/mixart")
+			assert.True(t, pl.ReadOnly)
+			assert.False(t, pl.Partial)
+			assert.Len(t, pl.Tracks, tc.tracks)
+			if tc.id == coreMixID {
+				assert.Equal(t, 2, srv.count("continue:"), "no page after the hundredth track")
+			}
+		})
+	}
 }
 
 func TestAPlaylistPageShowsWhatLoadedWhenALaterPageFails(t *testing.T) {

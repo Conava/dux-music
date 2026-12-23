@@ -242,6 +242,52 @@ func TestWriterFollowsPlaylistContinuations(t *testing.T) {
 	assert.Equal(t, "SLAST", acts[0]["setVideoId"])
 }
 
+// Positions are counted over every page, and a video that is in the list twice
+// is told apart by the row, not by the video.
+func TestWriterFindsATrackBeyondTheFirstPageAndOneThatAppearsTwice(t *testing.T) {
+	st := testenv.NewSteps(t)
+	ctx := context.Background()
+	videos, sets := ownIDs(t)
+	row := func(video, set string) string {
+		return `{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"` + video + `","playlistSetVideoId":"` + set + `"},` +
+			`"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"T"}]}}}]}}`
+	}
+	// Positions 5 and 6 are on the second page; 5 repeats the video at 1.
+	f := ownPlaylist(t)
+	f.page["VL"+ownID] = longOwnPlaylist(t, "CONT-playlist-own-1")
+	f.page["CONT-playlist-own-1"] = `{"onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":[` +
+		row(videos[1], "SDUP") + `,` + row("vLast", "SLAST") + `]}}]}`
+	w := newTestWriter(t, f)
+	sent := func() []map[string]any {
+		got := f.writes()
+		require.NotEmpty(st, got)
+		return actionsOf(t, got[len(got)-1])
+	}
+	remove := func(at int, set, video string) {
+		require.NoError(st, w.UpdatePlaylist(ctx, ownID, source.PlaylistEdit{RemoveIndexes: []int{at}}))
+		assert.Equal(st, []map[string]any{{"action": "ACTION_REMOVE_VIDEO", "setVideoId": set, "removedVideoId": video}}, sent(), "remove %d", at)
+	}
+	move := func(from, to int, set, successor string) {
+		require.NoError(st, w.MovePlaylistTrack(ctx, ownID, from, to))
+		want := map[string]any{"action": "ACTION_MOVE_VIDEO_BEFORE", "setVideoId": set}
+		if successor != "" {
+			want["movedSetVideoIdSuccessor"] = successor
+		}
+		assert.Equal(st, []map[string]any{want}, sent(), "move %d to %d", from, to)
+	}
+
+	st.Step("removing takes the row at the position, on either page")
+	remove(6, "SLAST", "vLast")
+	remove(5, "SDUP", videos[1])
+	remove(1, sets[1], videos[1])
+
+	st.Step("moving takes it too, and names the row it lands before")
+	move(5, 0, "SDUP", sets[0])
+	move(6, 5, "SLAST", "SDUP")
+	move(1, 5, sets[1], "SLAST")
+	move(0, 6, sets[0], "")
+}
+
 func TestWriterRefusesBadPositionsAndStalePlaylists(t *testing.T) {
 	ctx := context.Background()
 	t.Run("negative positions never reach the network", func(t *testing.T) {

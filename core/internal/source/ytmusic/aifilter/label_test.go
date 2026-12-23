@@ -166,10 +166,6 @@ func newLabelServer(t *testing.T, labelled ...string) *labelServer {
 			w.WriteHeader(status)
 			return
 		}
-		if huge {
-			_, _ = w.Write([]byte(`{"x":"` + strings.Repeat("a", 200_000) + `"}`))
-			return
-		}
 		file := "next-clean.json"
 		if s.labeled[id] {
 			file = "next-ai.json"
@@ -177,6 +173,10 @@ func newLabelServer(t *testing.T, labelled ...string) *labelServer {
 		data := fixture(t, file)
 		// The fixtures name one video each; the server answers for the asked one.
 		data = []byte(strings.NewReplacer("eQJ9IWoclhk", id, "emaSp37yESM", id).Replace(string(data)))
+		if huge {
+			// still valid JSON when cut at the cap
+			data = append(data, strings.Repeat(" ", 200_000)...)
+		}
 		_, _ = w.Write(data)
 	}))
 	t.Cleanup(s.Close)
@@ -259,36 +259,30 @@ func TestCheckerRemembersAnswers(t *testing.T) {
 	assert.Equal(t, 2, srv.count("aaaaaaaaaaB"))
 }
 
-func TestCheckerAsksTwentyFourAtATimeByDefault(t *testing.T) {
-	srv := newLabelServer(t)
-	srv.gate = make(chan struct{})
-	clk := &clock{}
-	clk.now.Store(1_000_000)
-	c := newTestChecker(t, srv, clk, t.TempDir())
-	done := make(chan map[string]State)
-	go func() { done <- c.CheckAt(context.Background(), ids(40), 0, Search) }()
-	require.Eventually(t, func() bool { return srv.live.Load() == 24 }, testenv.Wait, 5*time.Millisecond)
-	time.Sleep(50 * time.Millisecond)
-	assert.EqualValues(t, 24, srv.peak.Load())
-	close(srv.gate)
-	assert.Len(t, <-done, 40)
-}
-
-func TestCheckerAsksThreeAtATime(t *testing.T) {
-	srv := newLabelServer(t)
-	srv.gate = make(chan struct{})
-	clk := &clock{}
-	clk.now.Store(1_000_000)
-	c := closed(t, NewChecker(CheckerOptions{Client: srv.Client(), Base: srv.URL, Dir: t.TempDir(), Now: clk.Now, Timeout: time.Second, Workers: 3}))
-	done := make(chan map[string]State)
-	go func() { done <- c.CheckAt(context.Background(), ids(12), 0, Search) }()
-	require.Eventually(t, func() bool { return srv.live.Load() == 3 }, testenv.Wait, 5*time.Millisecond)
-	time.Sleep(50 * time.Millisecond)
-	assert.EqualValues(t, 3, srv.peak.Load())
-	close(srv.gate)
-	got := <-done
-	assert.Len(t, got, 12)
-	assert.EqualValues(t, 3, srv.peak.Load())
+func TestCheckerAsksOnlySoManyAtATime(t *testing.T) {
+	for _, tc := range []struct {
+		name                 string
+		workers, want, asked int
+	}{
+		{"by default", 0, 24, 40},
+		{"as configured", 3, 3, 12},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := newLabelServer(t)
+			srv.gate = make(chan struct{})
+			clk := &clock{}
+			clk.now.Store(1_000_000)
+			c := closed(t, NewChecker(CheckerOptions{Client: srv.Client(), Base: srv.URL, Dir: t.TempDir(), Now: clk.Now, Timeout: time.Second, Workers: tc.workers}))
+			done := make(chan map[string]State)
+			go func() { done <- c.CheckAt(context.Background(), ids(tc.asked), 0, Search) }()
+			require.Eventually(t, func() bool { return int(srv.live.Load()) == tc.want }, testenv.Wait, 5*time.Millisecond)
+			time.Sleep(50 * time.Millisecond)
+			assert.EqualValues(t, tc.want, srv.peak.Load())
+			close(srv.gate)
+			assert.Len(t, <-done, tc.asked)
+			assert.EqualValues(t, tc.want, srv.peak.Load())
+		})
+	}
 }
 
 func TestCheckerAsksOncePerTrackAtATime(t *testing.T) {
@@ -335,6 +329,20 @@ func TestCheckerBacksOffTogetherAfterAFailure(t *testing.T) {
 			assert.Equal(t, Unknown, got["aaaaaaaaaaB"])
 			assert.Equal(t, 0, srv.count("aaaaaaaaaaB"))
 
+			// a second failure after the pause makes the next pause longer
+			srv.mu.Lock()
+			srv.status = status
+			srv.mu.Unlock()
+			clk.advance(backoffFirst + time.Second)
+			c.Check(context.Background(), []string{"aaaaaaaaaaC"}, 0)
+			assert.Equal(t, 1, srv.count("aaaaaaaaaaC"))
+			srv.mu.Lock()
+			srv.status = 0
+			srv.mu.Unlock()
+			clk.advance(backoffFirst + time.Second)
+			c.Check(context.Background(), []string{"aaaaaaaaaaD"}, 0)
+			assert.Equal(t, 0, srv.count("aaaaaaaaaaD"), "still paused")
+
 			clk.advance(11 * time.Minute)
 			got = c.Check(context.Background(), []string{"aaaaaaaaaaB", "aaaaaaaaaaA"}, 0)
 			assert.Equal(t, Clean, got["aaaaaaaaaaB"])
@@ -343,38 +351,25 @@ func TestCheckerBacksOffTogetherAfterAFailure(t *testing.T) {
 	}
 }
 
-func TestCheckerUnreachableServiceLeavesTracksUnknown(t *testing.T) {
-	srv := newLabelServer(t)
-	clk := &clock{}
-	clk.now.Store(1_000_000)
-	c := newTestChecker(t, srv, clk, t.TempDir())
-	srv.Close()
-	got := c.Check(context.Background(), []string{"aaaaaaaaaaA"}, 0)
-	assert.Equal(t, Unknown, got["aaaaaaaaaaA"])
-	assert.Equal(t, Unknown, c.Known("aaaaaaaaaaA"))
-}
-
-func TestCheckerRefusesABodyBeyondTheCap(t *testing.T) {
-	srv := newLabelServer(t)
-	srv.huge = true
-	clk := &clock{}
-	clk.now.Store(1_000_000)
-	c := newTestChecker(t, srv, clk, t.TempDir())
-	got := c.Check(context.Background(), []string{"aaaaaaaaaaA"}, 0)
-	assert.Equal(t, Unknown, got["aaaaaaaaaaA"])
-}
-
-func TestCheckerGivesUpOnASlowAnswer(t *testing.T) {
-	srv := newLabelServer(t)
-	srv.gate = make(chan struct{})
-	defer close(srv.gate)
-	clk := &clock{}
-	clk.now.Store(1_000_000)
-	c := closed(t, NewChecker(CheckerOptions{Client: srv.Client(), Base: srv.URL, Dir: t.TempDir(), Now: clk.Now, Timeout: 100 * time.Millisecond}))
-	start := time.Now()
-	got := c.Check(context.Background(), []string{"aaaaaaaaaaA"}, 0)
-	assert.Equal(t, Unknown, got["aaaaaaaaaaA"])
-	assert.Less(t, time.Since(start), 2*time.Second)
+func TestCheckerLeavesATrackUnknownWithoutAUsableAnswer(t *testing.T) {
+	for name, spoil := range map[string]func(*labelServer){
+		"an unreachable service": func(s *labelServer) { s.Close() },
+		"a body beyond the cap":  func(s *labelServer) { s.huge, s.labeled["aaaaaaaaaaA"] = true, true },
+		"a slow answer":          func(s *labelServer) { s.delay = 5 * time.Second },
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := newLabelServer(t)
+			spoil(srv)
+			clk := &clock{}
+			clk.now.Store(1_000_000)
+			c := closed(t, NewChecker(CheckerOptions{Client: srv.Client(), Base: srv.URL, Dir: t.TempDir(), Now: clk.Now, Timeout: 100 * time.Millisecond}))
+			start := time.Now()
+			got := c.Check(context.Background(), []string{"aaaaaaaaaaA"}, 0)
+			assert.Less(t, time.Since(start), 2*time.Second)
+			assert.Equal(t, Unknown, got["aaaaaaaaaaA"])
+			assert.Equal(t, Unknown, c.Known("aaaaaaaaaaA"))
+		})
+	}
 }
 
 func TestCheckerAFailedTrackIsAskedAgainLater(t *testing.T) {
@@ -593,7 +588,7 @@ func TestCheckerAHungRequestDoesNotPauseChecksThatAreAnswered(t *testing.T) {
 	srv.hang = "hunghunghun"
 	c := closed(t, NewChecker(CheckerOptions{Client: srv.Client(), Base: srv.URL, Timeout: 300 * time.Millisecond}))
 	go c.Check(context.Background(), []string{srv.hang}, 0)
-	require.Eventually(t, func() bool { return srv.count(srv.hang) == 1 }, 2*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return srv.count(srv.hang) == 1 }, testenv.Wait, time.Millisecond)
 	for _, id := range ids(5) {
 		c.Check(context.Background(), []string{id}, time.Second)
 	}
@@ -626,7 +621,7 @@ func TestCheckerATooManyRequestsPausesAtOnceThoughOthersAnswered(t *testing.T) {
 		defer close(done)
 		c.Check(context.Background(), []string{srv.limit}, 0)
 	}()
-	require.Eventually(t, func() bool { return srv.count(srv.limit) == 1 }, 2*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return srv.count(srv.limit) == 1 }, testenv.Wait, time.Millisecond)
 	require.Equal(t, Clean, c.Check(context.Background(), []string{"aaaaaaaaaaA"}, 0)["aaaaaaaaaaA"], "answered while the limited one was out")
 	<-done
 
@@ -653,39 +648,40 @@ func TestCheckerOpenReachesTheServiceButNotWhereItRedirects(t *testing.T) {
 	srv.redirect = other.URL
 	c := closed(t, NewChecker(CheckerOptions{Client: srv.Client(), Base: srv.URL}))
 	c.Open()
-	require.Eventually(t, func() bool { return srv.count("HEAD") == 1 }, 2*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { return srv.count("HEAD") == 1 }, testenv.Wait, time.Millisecond)
 	time.Sleep(100 * time.Millisecond)
 	assert.Zero(t, elsewhere.Load(), "a redirect to a consent page is not followed")
 }
 
-func TestCheckerOpenLeavesAConnectionAloneThatWasJustUsed(t *testing.T) {
-	srv := newLabelServer(t)
-	clk := &clock{}
-	clk.now.Store(1_000_000)
-	c := newTestChecker(t, srv, clk, "")
-	c.Check(context.Background(), []string{"aaaaaaaaaaA"}, 0)
-	c.Open()
-	time.Sleep(100 * time.Millisecond)
-	assert.Zero(t, srv.count("HEAD"), "the connection is warm")
+func TestCheckerOpenAsksOnlyWhenTheConnectionIsWorthOpening(t *testing.T) {
+	t.Run("a warm connection is left alone", func(t *testing.T) {
+		srv := newLabelServer(t)
+		clk := &clock{}
+		clk.now.Store(1_000_000)
+		c := newTestChecker(t, srv, clk, "")
+		c.Check(context.Background(), []string{"aaaaaaaaaaA"}, 0)
+		c.Open()
+		time.Sleep(100 * time.Millisecond)
+		assert.Zero(t, srv.count("HEAD"), "the connection is warm")
 
-	clk.advance(11 * time.Second)
-	c.Open()
-	require.Eventually(t, func() bool { return srv.count("HEAD") == 1 }, 2*time.Second, time.Millisecond, "idle for longer than a connection lives")
-}
+		clk.advance(11 * time.Second)
+		c.Open()
+		require.Eventually(t, func() bool { return srv.count("HEAD") == 1 }, testenv.Wait, time.Millisecond, "idle for longer than a connection lives")
+	})
+	t.Run("nothing on a metered connection or while backing off", func(t *testing.T) {
+		srv := newLabelServer(t)
+		var metered atomic.Bool
+		metered.Store(true)
+		c := closed(t, NewChecker(CheckerOptions{Client: srv.Client(), Base: srv.URL, Metered: metered.Load}))
+		c.Open()
+		time.Sleep(100 * time.Millisecond)
+		assert.Zero(t, srv.count("HEAD"), "metered")
 
-func TestCheckerOpenAsksNothingOnAMeteredConnectionOrWhileBackingOff(t *testing.T) {
-	srv := newLabelServer(t)
-	var metered atomic.Bool
-	metered.Store(true)
-	c := closed(t, NewChecker(CheckerOptions{Client: srv.Client(), Base: srv.URL, Metered: metered.Load}))
-	c.Open()
-	time.Sleep(100 * time.Millisecond)
-	assert.Zero(t, srv.count("HEAD"), "metered")
-
-	metered.Store(false)
-	srv.limit = "limitedtrk1"
-	c.Check(context.Background(), []string{srv.limit}, 0)
-	c.Open()
-	time.Sleep(100 * time.Millisecond)
-	assert.Zero(t, srv.count("HEAD"), "backing off after a 429")
+		metered.Store(false)
+		srv.limit = "limitedtrk1"
+		c.Check(context.Background(), []string{srv.limit}, 0)
+		c.Open()
+		time.Sleep(100 * time.Millisecond)
+		assert.Zero(t, srv.count("HEAD"), "backing off after a 429")
+	})
 }

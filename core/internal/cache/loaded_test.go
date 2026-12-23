@@ -131,7 +131,8 @@ func TestThePlayingTrackIsCopiedFromThePlayer(t *testing.T) {
 }
 
 // Without a copy from the player the track is downloaded once, after the next
-// one, and never on a metered connection or without a known length.
+// one, and never on a metered connection or without a known length. A download
+// already made ends once the player has the track.
 func TestThePlayingTrackIsDownloadedOnceInstead(t *testing.T) {
 	partly := func(tr source.Track) player.Loaded { return player.Loaded{Track: tr} }
 	whole := func(tr source.Track) player.Loaded { return player.Loaded{Track: tr, Whole: true} }
@@ -173,20 +174,21 @@ func TestThePlayingTrackIsDownloadedOnceInstead(t *testing.T) {
 			assert.Equal(t, tt.want, e.hits("a"))
 		})
 	}
-}
-
-// A download already made for the playing track ends once the player has it.
-func TestThePlayersCopyReplacesADownload(t *testing.T) {
-	e, ctx, _ := playing(t)
-	hold := make(chan struct{})
-	t.Cleanup(func() { close(hold) })
-	e.cat.set(func(c *catalog) { c.hold["a"] = hold })
-	q := timed(e.lib, "a")
-	e.start(ctx, 0, q)
-	e.c.Loaded(ctx, player.Loaded{Track: q.Items[0].Track})
-	require.Eventually(t, func() bool { return e.hits("a") == 1 }, testenv.Wait, 5*time.Millisecond)
-	e.c.Loaded(ctx, player.Loaded{Track: q.Items[0].Track, Whole: true})
-	e.buffer(t, "a")
+	t.Run("the player's copy replaces the download", func(t *testing.T) {
+		e, ctx, _ := playing(t)
+		hold := make(chan struct{})
+		t.Cleanup(func() { close(hold) })
+		e.cat.set(func(c *catalog) { c.hold["a"] = hold })
+		q := timed(e.lib, "a")
+		e.start(ctx, 0, q)
+		e.c.Loaded(ctx, player.Loaded{Track: q.Items[0].Track})
+		require.Eventually(t, func() bool { return e.hits("a") == 1 }, testenv.Wait, 5*time.Millisecond)
+		e.c.Loaded(ctx, player.Loaded{Track: q.Items[0].Track, Whole: true})
+		e.buffer(t, "a")
+		// One download runs at a time, so the next track's needs that one to end.
+		e.at(ctx, player.StatePlaying, 0, timed(e.lib, "a", "b"))
+		e.buffer(t, "a", "b")
+	})
 }
 
 // Tracks skipped before they loaded leave nothing behind, and what the rule

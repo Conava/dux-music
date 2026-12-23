@@ -11,6 +11,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 type shapeSource struct {
@@ -44,18 +45,19 @@ func newShapeRig(t *testing.T) (*Registry, *shapeSource) {
 	return r, shaper
 }
 
-func TestPageShapeAsksTheLibraryAndAnswersWithTheReport(t *testing.T) {
+func TestPageShape(t *testing.T) {
+	s := testenv.NewSteps(t)
 	r, shaper := newShapeRig(t)
-	got := call(t, r, "dev.pageShape", map[string]any{"library": "s", "page": "mixes"})
-	require.Empty(t, got.Error, got.raw)
-	var out struct{ Report string }
-	require.NoError(t, json.Unmarshal(got.Result, &out))
-	assert.Equal(t, "shape of mixes", out.Report)
-	assert.Equal(t, "mixes", shaper.page)
-}
 
-func TestPageShapeRefusesWhatItCannotAnswer(t *testing.T) {
-	r, shaper := newShapeRig(t)
+	s.Step("the library is asked and the reply is its report")
+	got := call(s, r, "dev.pageShape", map[string]any{"library": "s", "page": "mixes"})
+	require.Empty(s, got.Error, got.raw)
+	var out struct{ Report string }
+	require.NoError(s, json.Unmarshal(got.Result, &out))
+	assert.Equal(s, "shape of mixes", out.Report)
+	assert.Equal(s, "mixes", shaper.page)
+
+	s.Step("what it cannot answer is refused with the reason")
 	shaper.err = errors.New("unknown page")
 	for name, tc := range map[string]struct {
 		params map[string]any
@@ -66,9 +68,7 @@ func TestPageShapeRefusesWhatItCannotAnswer(t *testing.T) {
 		"unsupported kind":  {map[string]any{"library": "p", "page": "songs"}, "does not support"},
 		"the source failed": {map[string]any{"library": "s", "page": "x"}, "unknown page"},
 	} {
-		t.Run(name, func(t *testing.T) {
-			got := call(t, r, "dev.pageShape", tc.params)
-			assert.Contains(t, got.Error, tc.want, got.raw)
-		})
+		got := call(s, r, "dev.pageShape", tc.params)
+		assert.Contains(s, got.Error, tc.want, "%s: %s", name, got.raw)
 	}
 }

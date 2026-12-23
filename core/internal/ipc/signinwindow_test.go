@@ -137,7 +137,7 @@ type windowState struct {
 	ErrorCode  string `json:"errorCode"`
 }
 
-func (rig *windowRig) start(t *testing.T, params map[string]any) string {
+func (rig *windowRig) start(t testing.TB, params map[string]any) string {
 	t.Helper()
 	if params == nil {
 		params = map[string]any{"kind": "fake"}
@@ -145,14 +145,14 @@ func (rig *windowRig) start(t *testing.T, params map[string]any) string {
 	return result[map[string]any](t, call(t, rig.r, "libraries.windowSignIn", params))["session"].(string)
 }
 
-func (rig *windowRig) state(t *testing.T, session string) windowState {
+func (rig *windowRig) state(t testing.TB, session string) windowState {
 	t.Helper()
 	got := call(t, rig.r, "libraries.windowSignInState", map[string]any{"session": session})
 	assert.NotContains(t, got.raw, "secret", "no reply carries a cookie")
 	return result[windowState](t, got)
 }
 
-func (rig *windowRig) await(t *testing.T, session, state string, open bool) windowState {
+func (rig *windowRig) await(t testing.TB, session, state string, open bool) windowState {
 	t.Helper()
 	var got windowState
 	require.Eventually(t, func() bool {
@@ -163,7 +163,7 @@ func (rig *windowRig) await(t *testing.T, session, state string, open bool) wind
 }
 
 // profile is the one sign-in profile, once its browser runs.
-func (rig *windowRig) profile(t *testing.T) string {
+func (rig *windowRig) profile(t testing.TB) string {
 	t.Helper()
 	var dir string
 	require.Eventually(t, func() bool {
@@ -178,12 +178,12 @@ func (rig *windowRig) profile(t *testing.T) string {
 	return dir
 }
 
-func (rig *windowRig) noProfiles(t *testing.T) {
+func (rig *windowRig) noProfiles(t testing.TB) {
 	t.Helper()
 	assert.Eventually(t, func() bool { return len(browsersession.ProfileDirs(rig.dir)) == 0 }, testenv.Wait, 5*time.Millisecond, "the profile holds a login and must go")
 }
 
-func control(t *testing.T, dir, name, content string) {
+func control(t testing.TB, dir, name, content string) {
 	t.Helper()
 	tmp := filepath.Join(dir, "tmp-"+name)
 	require.NoError(t, os.WriteFile(tmp, []byte(content), 0o600))
@@ -230,13 +230,15 @@ func TestWindowSignInEndings(t *testing.T) {
 		lifetime time.Duration
 		act      func(t *testing.T, dir string)
 		want     string
+		code     string
 	}{
 		"closed without signing in": {act: func(t *testing.T, dir string) { control(t, dir, "do-close", "") }, want: "closed"},
 		"signed in and closed at once": {act: func(t *testing.T, dir string) {
 			control(t, dir, "do-signin", windowLogin)
 			control(t, dir, "do-close", "")
 		}, want: "signedIn"},
-		"timed out": {lifetime: 500 * time.Millisecond, act: func(*testing.T, string) {}, want: "timedOut"},
+		"timed out":                   {lifetime: 500 * time.Millisecond, act: func(*testing.T, string) {}, want: "timedOut"},
+		"cookies that cannot be read": {act: func(t *testing.T, dir string) { control(t, dir, "do-signin", "garbage") }, want: "failed", code: "browserUnreadable"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rig := newWindowRig(t)
@@ -245,39 +247,67 @@ func TestWindowSignInEndings(t *testing.T) {
 			}
 			session := rig.start(t, nil)
 			tc.act(t, rig.profile(t))
-			rig.await(t, session, tc.want, false)
+			got := rig.await(t, session, tc.want, false)
+			assert.Equal(t, tc.code, got.ErrorCode)
 			rig.noProfiles(t)
 		})
 	}
 }
 
-func TestCancellingClosesTheWindowAndForgetsTheSession(t *testing.T) {
+// A window sign-in's profile, refusals and ticket all end with it, however it
+// ends.
+func TestAWindowSignInLeavesNothingBehindWhenItEnds(t *testing.T) {
+	s := testenv.NewSteps(t)
 	rig := newWindowRig(t)
-	session := rig.start(t, nil)
-	control(t, rig.profile(t), "do-signin", windowLogin)
-	signed := rig.await(t, session, "signedIn", true)
+	cancel := func(session string) {
+		result[map[string]bool](s, call(s, rig.r, "libraries.windowSignInCancel", map[string]any{"session": session}))
+	}
+	addCode := func(ticket string) string {
+		return call(s, rig.r, "libraries.add", map[string]any{"kind": "fake", "session": ticket}).Code
+	}
+	signIn := func() (string, windowState) {
+		before := browsersession.ProfileDirs(rig.dir)
+		session := rig.start(s, nil)
+		// the replaced window's profile would pass for the new one
+		require.Eventually(s, func() bool { return !slices.ContainsFunc(before, exists) }, testenv.Wait, 5*time.Millisecond)
+		control(s, rig.profile(s), "do-signin", windowLogin)
+		return session, rig.await(s, session, "signedIn", true)
+	}
 
-	result[map[string]bool](t, call(t, rig.r, "libraries.windowSignInCancel", map[string]any{"session": session}))
-	rig.noProfiles(t)
-	assert.Equal(t, "sessionNotFound", call(t, rig.r, "libraries.windowSignInState", map[string]any{"session": session}).Code)
-	assert.Equal(t, "sessionNotFound", call(t, rig.r, "libraries.add", map[string]any{"kind": "fake", "session": signed.Ticket}).Code)
-}
+	s.Step("nothing read from a deleted profile is remembered")
+	session := rig.start(s, nil)
+	dir := rig.profile(s)
+	const bad = "SID=bad; SAPISID=secret-sapi-1"
+	key := "fake\x00signin:" + filepath.Base(dir)
+	control(s, dir, "do-signin", bad)
+	require.Eventually(s, func() bool { return refused.has(key, bad) }, testenv.Wait, 5*time.Millisecond)
+	cancel(session)
+	rig.noProfiles(s)
+	assert.Eventually(s, func() bool { return !refused.has(key, bad) }, testenv.Wait, 5*time.Millisecond)
 
-func TestASecondWindowSignInClosesTheFirst(t *testing.T) {
-	rig := newWindowRig(t)
-	rig.start(t, nil)
-	first := rig.profile(t)
-	second := rig.start(t, nil)
-	assert.Eventually(t, func() bool { _, err := os.Stat(first); return os.IsNotExist(err) }, testenv.Wait, 5*time.Millisecond)
-	assert.Equal(t, "waiting", rig.state(t, second).State)
-}
+	s.Step("a second window closes the first and drops its ticket")
+	_, first := signIn()
+	firstDir := rig.profile(s)
+	second := rig.start(s, nil)
+	assert.Eventually(s, func() bool { _, err := os.Stat(firstDir); return os.IsNotExist(err) }, testenv.Wait, 5*time.Millisecond)
+	assert.Equal(s, "waiting", rig.state(s, second).State)
+	assert.Equal(s, "sessionNotFound", addCode(first.Ticket))
 
-func TestStoppingTheDaemonClosesTheWindow(t *testing.T) {
-	rig := newWindowRig(t)
-	rig.start(t, nil)
-	rig.profile(t)
+	s.Step("cancelling closes the window and forgets the session and its ticket")
+	session, signed := signIn()
+	cancel(session)
+	rig.noProfiles(s)
+	assert.Equal(s, "sessionNotFound", call(s, rig.r, "libraries.windowSignInState", map[string]any{"session": session}).Code)
+	assert.Equal(s, "sessionNotFound", addCode(signed.Ticket))
+
+	s.Step("a ticket that is gone is no longer answered")
+	session, signed = signIn()
+	sessions.drop(signed.Ticket)
+	assert.Empty(s, rig.state(s, session).Ticket)
+
+	s.Step("stopping the daemon closes the window")
 	rig.windows.Stop()
-	assert.Empty(t, browsersession.ProfileDirs(rig.dir))
+	assert.Empty(s, browsersession.ProfileDirs(rig.dir))
 }
 
 // Inside Flatpak the app starts nothing: the user runs the command, and only
@@ -365,21 +395,6 @@ func TestInFlatpakALoginInAnotherBrowserIsSeen(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "acct-1", rig.await(t, session, "signedIn", false).Account)
-}
-
-// Nothing read from a sign-in profile is remembered once it is deleted.
-func TestADeletedProfileLeavesNoRefusalBehind(t *testing.T) {
-	rig := newWindowRig(t)
-	session := rig.start(t, nil)
-	dir := rig.profile(t)
-	const bad = "SID=bad; SAPISID=secret-sapi-1"
-	key := "fake\x00signin:" + filepath.Base(dir)
-	control(t, dir, "do-signin", bad)
-	require.Eventually(t, func() bool { return refused.has(key, bad) }, testenv.Wait, 5*time.Millisecond)
-
-	result[map[string]bool](t, call(t, rig.r, "libraries.windowSignInCancel", map[string]any{"session": session}))
-	rig.noProfiles(t)
-	assert.Eventually(t, func() bool { return !refused.has(key, bad) }, testenv.Wait, 5*time.Millisecond)
 }
 
 func TestLeftOverProfilesGoAtTheNextStart(t *testing.T) {
@@ -523,31 +538,4 @@ func TestAServiceThatFailsIsAskedAgainLater(t *testing.T) {
 			rig.noProfiles(t)
 		})
 	}
-}
-
-func TestCookiesThatCannotBeReadEndTheSignIn(t *testing.T) {
-	rig := newWindowRig(t)
-	session := rig.start(t, nil)
-	control(t, rig.profile(t), "do-signin", "garbage")
-	got := rig.await(t, session, "failed", false)
-	assert.Equal(t, "browserUnreadable", got.ErrorCode)
-	rig.noProfiles(t)
-}
-
-func TestATicketThatIsGoneIsNoLongerAnswered(t *testing.T) {
-	rig := newWindowRig(t)
-	session := rig.start(t, nil)
-	control(t, rig.profile(t), "do-signin", windowLogin)
-	signed := rig.await(t, session, "signedIn", true)
-	sessions.drop(signed.Ticket)
-	assert.Empty(t, rig.state(t, session).Ticket)
-}
-
-func TestReplacingAWindowDropsItsTicket(t *testing.T) {
-	rig := newWindowRig(t)
-	session := rig.start(t, nil)
-	control(t, rig.profile(t), "do-signin", windowLogin)
-	signed := rig.await(t, session, "signedIn", true)
-	rig.start(t, nil)
-	assert.Equal(t, "sessionNotFound", call(t, rig.r, "libraries.add", map[string]any{"kind": "fake", "session": signed.Ticket}).Code)
 }

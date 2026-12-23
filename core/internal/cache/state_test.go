@@ -134,9 +134,12 @@ func (e *env) eventually(t *testing.T, want transfer.Item) {
 }
 
 func TestALibraryWithoutAnAccountKeepsAlbumsPlaylistsAndArtists(t *testing.T) {
+	s := testenv.NewSteps(t)
 	ctx := context.Background()
 	e := setup(t, "", nil, nil)
 	lib := e.addOnline(t)
+
+	s.Step("each kind of rule keeps its tracks and says so, and lets go of them")
 	for _, tt := range []struct {
 		kind, id, name string
 		tracks         []string
@@ -145,21 +148,31 @@ func TestALibraryWithoutAnAccountKeepsAlbumsPlaylistsAndArtists(t *testing.T) {
 		{KindPlaylist, "P", "List P", []string{"b", "d"}},
 		{KindArtist, "R", "Artist R", []string{"a", "c", "x"}},
 	} {
-		require.NoError(t, e.c.AddRule(ctx, lib, Rule{Kind: tt.kind, ID: tt.id}))
-		e.settle(t)
-		assert.ElementsMatch(t, tt.tracks, cached(t, e.c), tt.kind)
-		assert.Equal(t, transfer.Item{Ref: transfer.Ref{Library: lib, Kind: tt.kind, ID: tt.id}, Name: tt.name, State: transfer.Done,
-			Done: len(tt.tracks), Total: len(tt.tracks), Limited: tt.kind == KindArtist}, e.item(t, lib, tt.kind, tt.id))
-		require.NoError(t, e.c.RemoveRule(ctx, lib, Rule{Kind: tt.kind, ID: tt.id}))
-		e.settle(t)
-		assert.Equal(t, transfer.Idle, e.item(t, lib, tt.kind, tt.id).State)
+		require.NoError(s, e.c.AddRule(ctx, lib, Rule{Kind: tt.kind, ID: tt.id}))
+		e.settle(s.T)
+		assert.ElementsMatch(s, tt.tracks, cached(s.T, e.c), tt.kind)
+		assert.Equal(s, transfer.Item{Ref: transfer.Ref{Library: lib, Kind: tt.kind, ID: tt.id}, Name: tt.name, State: transfer.Done,
+			Done: len(tt.tracks), Total: len(tt.tracks), Limited: tt.kind == KindArtist}, e.item(s.T, lib, tt.kind, tt.id))
+		require.NoError(s, e.c.RemoveRule(ctx, lib, Rule{Kind: tt.kind, ID: tt.id}))
+		e.settle(s.T)
+		assert.Equal(s, transfer.Idle, e.item(s.T, lib, tt.kind, tt.id).State)
 	}
-	assert.Error(t, e.c.AddRule(ctx, lib, Rule{Kind: KindEverything}), "there is no library to keep")
+	assert.Error(s, e.c.AddRule(ctx, lib, Rule{Kind: KindEverything}), "there is no library to keep")
+
+	s.Step("a playlist of this device has a state too")
+	e.c.cfg.LocalPlaylist = func(context.Context, string) ([]source.Track, error) {
+		return []source.Track{{Library: e.lib, ID: "a"}, {Library: lib, ID: "x"}}, nil
+	}
+	require.NoError(s, e.c.AddRule(ctx, "", playlist("mix")))
+	e.settle(s.T)
+	assert.Equal(s, transfer.Item{Ref: transfer.Ref{Kind: KindPlaylist, ID: "mix"}, State: transfer.Done, Done: 2, Total: 2}, e.item(s.T, "", KindPlaylist, "mix"))
 }
 
 // No sync brings news of a library without an account, so time does. A list
 // that couldn't be read is read again sooner, and nothing is lost meanwhile.
+// A library that syncs is left to its sync.
 func TestRulesOfALibraryThatNeverSyncsAreCheckedAgain(t *testing.T) {
+	s := testenv.NewSteps(t)
 	ctx := context.Background()
 	e := setup(t, "", nil, nil)
 	lib := e.addOnline(t)
@@ -168,18 +181,30 @@ func TestRulesOfALibraryThatNeverSyncsAreCheckedAgain(t *testing.T) {
 	e.drain(t)
 	check := func(after time.Duration) []string {
 		e.c.recheck(ctx, time.Now().Add(after))
-		e.drain(t)
-		return cached(t, e.c)
+		e.drain(s.T)
+		return cached(s.T, e.c)
 	}
-	e.cat.set(func(c *catalog) { c.playlists["P"] = []string{"b", "d", "n"} })
-	assert.ElementsMatch(t, []string{"b", "d"}, check(holdoff.RecheckEvery-time.Minute))
-	assert.ElementsMatch(t, []string{"b", "d", "n"}, check(holdoff.RecheckEvery+time.Minute))
 
+	s.Step("the list is read again once its time has come")
+	e.cat.set(func(c *catalog) { c.playlists["P"] = []string{"b", "d", "n"} })
+	assert.ElementsMatch(s, []string{"b", "d"}, check(holdoff.RecheckEvery-time.Minute))
+	assert.ElementsMatch(s, []string{"b", "d", "n"}, check(holdoff.RecheckEvery+time.Minute))
+
+	s.Step("a list that fails loses nothing and is read again sooner")
 	e.cat.set(func(c *catalog) { c.playlists["P"] = []string{"z"}; c.fail = true })
-	assert.ElementsMatch(t, []string{"b", "d", "n"}, check(holdoff.RecheckEvery+time.Minute))
+	assert.ElementsMatch(s, []string{"b", "d", "n"}, check(holdoff.RecheckEvery+time.Minute))
 	e.cat.set(func(c *catalog) { c.fail = false })
-	assert.ElementsMatch(t, []string{"b", "d", "n"}, check(holdoff.RecheckTick-time.Minute))
-	assert.Equal(t, []string{"z"}, check(holdoff.RecheckTick+time.Minute))
+	assert.ElementsMatch(s, []string{"b", "d", "n"}, check(holdoff.RecheckTick-time.Minute))
+	assert.Equal(s, []string{"z"}, check(holdoff.RecheckTick+time.Minute))
+
+	s.Step("a library that syncs is not read again")
+	synced, err := e.m.Add(ctx, "syncing", "Syncing", map[string]any{}, nil)
+	require.NoError(s, err)
+	e.setRules(s.T, Rule{Kind: KindPlaylist, ID: "A1", Library: synced.ID})
+	e.c.Sync(ctx, synced.ID, all)
+	require.Equal(s, 1, e.cat.reads("A1"))
+	e.c.recheck(ctx, time.Now().Add(48*time.Hour))
+	assert.Equal(s, 1, e.cat.reads("A1"))
 }
 
 // Nobody gets an age-restricted track without an account: it is left out, the
@@ -266,18 +291,6 @@ func TestStateFollowsTheQueue(t *testing.T) {
 	mu.Lock()
 	assert.Len(t, at, events, "nothing is reported while nothing changes")
 	mu.Unlock()
-}
-
-func TestAPlaylistOfThisDeviceHasAState(t *testing.T) {
-	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	lib := e.addOnline(t)
-	e.c.cfg.LocalPlaylist = func(context.Context, string) ([]source.Track, error) {
-		return []source.Track{{Library: e.lib, ID: "a"}, {Library: lib, ID: "x"}}, nil
-	}
-	require.NoError(t, e.c.AddRule(ctx, "", playlist("mix")))
-	e.settle(t)
-	assert.Equal(t, transfer.Item{Ref: transfer.Ref{Kind: KindPlaylist, ID: "mix"}, State: transfer.Done, Done: 2, Total: 2}, e.item(t, "", KindPlaylist, "mix"))
 }
 
 // A server that went away holds its downloads up and loses none.
@@ -425,18 +438,6 @@ func TestAFailingRuleIsReadLessAndLessOften(t *testing.T) {
 	assert.Equal(t, good, e.cat.reads("P"))
 }
 
-func TestOnlyLibrariesThatNeverSyncAreReadAgain(t *testing.T) {
-	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	lib, err := e.m.Add(ctx, "syncing", "Syncing", map[string]any{}, nil)
-	require.NoError(t, err)
-	e.setRules(t, Rule{Kind: KindPlaylist, ID: "P", Library: lib.ID})
-	e.c.Sync(ctx, lib.ID, all)
-	require.Equal(t, 1, e.cat.reads("P"))
-	e.c.recheck(ctx, time.Now().Add(48*time.Hour))
-	assert.Equal(t, 1, e.cat.reads("P"))
-}
-
 // Every read of a catalog takes its turn among the downloads.
 func TestListingForARuleIsPaced(t *testing.T) {
 	ctx := context.Background()
@@ -455,21 +456,42 @@ func TestListingForARuleIsPaced(t *testing.T) {
 	}
 }
 
-// A rule that is removed while its tracks are being listed downloads none.
-func TestARuleRemovedDuringItsSyncKeepsNothing(t *testing.T) {
+// A rule that is removed while its tracks are being listed or queued
+// downloads none, and removing the library drops its copies.
+func TestARemovedRuleOrLibraryStopsItsDownloads(t *testing.T) {
+	s := testenv.NewSteps(t)
 	ctx := context.Background()
 	e := setup(t, "", nil, nil)
+
+	s.Step("a rule removed during its sync keeps nothing")
 	e.setRules(t, album("A1"))
 	listing, removed := make(chan struct{}), make(chan struct{})
 	e.cat.set(func(c *catalog) { c.atList = func() { close(listing); <-removed } })
 	done := make(chan struct{})
 	go func() { e.c.Sync(ctx, e.lib, all); close(done) }()
 	<-listing
-	require.NoError(t, e.c.RemoveRule(ctx, e.lib, album("A1")))
+	require.NoError(s, e.c.RemoveRule(ctx, e.lib, album("A1")))
 	close(removed)
 	<-done
-	e.drain(t)
-	assert.Empty(t, cached(t, e.c))
+	e.drain(s.T)
+	assert.Empty(s, cached(s.T, e.c))
+
+	s.Step("removing a rule empties its queue")
+	e.cat.set(func(c *catalog) { c.atList = nil })
+	e.setRules(s.T, album("A1"))
+	e.c.Sync(ctx, e.lib, all)
+	require.NoError(s, e.c.RemoveRule(ctx, e.lib, album("A1")))
+	e.c.mu.Lock()
+	assert.Empty(s, e.c.queue)
+	e.c.mu.Unlock()
+
+	s.Step("removing the library drops its copies")
+	require.NoError(s, e.c.fetch(ctx, job{track: source.Track{Library: e.lib, ID: "a"}}))
+	st, ok := e.c.Cached(ctx, source.Ref{Library: e.lib, ID: "a"})
+	require.True(s, ok)
+	require.NoError(s, e.m.Remove(ctx, e.lib))
+	assert.Empty(s, cached(s.T, e.c))
+	assert.NoFileExists(s, st.URL)
 }
 
 // A list of favorites that failed is read again without a change of them.

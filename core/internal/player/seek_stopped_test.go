@@ -45,6 +45,14 @@ func TestSeekWhileStopped(t *testing.T) {
 		})
 	}
 
+	t.Run("asked before the load, kept by a stop", func(t *testing.T) {
+		p := New(Config{Binary: filepath.Join(t.TempDir(), "no-mpv")})
+		p.active, p.loaded = true, false
+		require.NoError(t, p.seek(context.Background(), 9, false))
+		p.onProperty("time-pos", []byte("0"))
+		p.stop(context.Background())
+		assert.Equal(t, 9.0, p.status().Position)
+	})
 	t.Run("nothing queued", func(t *testing.T) {
 		p := New(Config{})
 		assert.EqualError(t, p.seek(context.Background(), 5, false), "nothing is playing")

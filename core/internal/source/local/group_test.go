@@ -38,113 +38,6 @@ func scanned(t *testing.T, root string) *Source {
 	return s
 }
 
-func TestAnAlbumWithoutAlbumArtistWhoseTracksHaveDifferentArtistsIsOneVariousArtistsAlbum(t *testing.T) {
-	root := t.TempDir()
-	for i := 1; i <= 10; i++ {
-		writeWAV(t, filepath.Join(root, "Now 12", fmt.Sprintf("%02d.wav", i)), tags(fmt.Sprintf("Hit %d", i), fmt.Sprintf("Band %d", i), "Now 12", fmt.Sprint(i)))
-	}
-	s := scanned(t, root)
-
-	albums, err := s.Albums(context.Background(), "")
-	require.NoError(t, err)
-	require.Len(t, albums, 1)
-	assert.Equal(t, "Various Artists", albums[0].Artist)
-	assert.Equal(t, 10, albums[0].TrackCount)
-	assert.Equal(t, hashID("various artists", "now 12", filepath.Join(root, "Now 12")), albums[0].ID)
-}
-
-func TestAnAlbumWithOneFeaturedTrackStaysOneAlbumUnderTheMainArtistWithItsOldID(t *testing.T) {
-	root := t.TempDir()
-	dir := filepath.Join(root, "RAD")
-	for i := 1; i <= 4; i++ {
-		tg := tags(fmt.Sprintf("T%d", i), "Daft Robots", "Random Access Daydreams", fmt.Sprint(i))
-		if i == 3 {
-			tg[taglib.Artist] = []string{"Daft Robots", "Julian"}
-		}
-		writeWAV(t, filepath.Join(dir, fmt.Sprintf("%d.wav", i)), tg)
-	}
-	s := scanned(t, root)
-
-	got := albumsOf(t, s)["Random Access Daydreams"]
-	require.Len(t, got, 1)
-	assert.Equal(t, hashID("daft robots", "random access daydreams"), got[0].ID)
-	assert.Equal(t, "Daft Robots", got[0].Artist)
-	assert.Equal(t, 4, got[0].TrackCount)
-}
-
-func TestTwoCompilationsWithTheSameTitleInDifferentFoldersStayApart(t *testing.T) {
-	root := t.TempDir()
-	for _, dir := range []string{"A", "B"} {
-		for i := 1; i <= 2; i++ {
-			writeWAV(t, filepath.Join(root, dir, fmt.Sprintf("%d.wav", i)), tags("T", dir+fmt.Sprint(i), "Greatest Hits", fmt.Sprint(i)))
-		}
-	}
-	// One artist throughout, but tagged as a compilation.
-	for i := 1; i <= 2; i++ {
-		tg := tags("T", "Solo", "Covers", fmt.Sprint(i))
-		tg["COMPILATION"] = []string{"1"}
-		writeWAV(t, filepath.Join(root, "C", fmt.Sprintf("%d.wav", i)), tg)
-	}
-	s := scanned(t, root)
-
-	got := albumsOf(t, s)
-	require.Len(t, got["Greatest Hits"], 2)
-	assert.NotEqual(t, got["Greatest Hits"][0].ID, got["Greatest Hits"][1].ID)
-	require.Len(t, got["Covers"], 1)
-	assert.Equal(t, "Various Artists", got["Covers"][0].Artist, "the compilation tag wins over one shared artist")
-}
-
-func TestUntaggedFilesTakeTheirFolderNameAsAlbumInNaturalFileOrder(t *testing.T) {
-	root := t.TempDir()
-	for _, name := range []string{"track_10", "track_2", "track_1"} {
-		writeWAV(t, filepath.Join(root, "Demos", name+".wav"), nil)
-	}
-	writeWAV(t, filepath.Join(root, "Other", "x.wav"), nil)
-	s := scanned(t, root)
-
-	got := albumsOf(t, s)
-	require.Len(t, got["Demos"], 1)
-	require.Len(t, got["Other"], 1)
-	assert.Empty(t, got[source.UnknownAlbum])
-	album, err := s.Album(context.Background(), got["Demos"][0].ID)
-	require.NoError(t, err)
-	var titles []string
-	for _, tr := range album.Tracks {
-		titles = append(titles, tr.Title)
-	}
-	assert.Equal(t, []string{"track_1", "track_2", "track_10"}, titles)
-}
-
-func TestChangingOneFileInAFolderRegroupsItsUnchangedSiblings(t *testing.T) {
-	ctx := context.Background()
-	root := t.TempDir()
-	dir := filepath.Join(root, "X")
-	for i := 1; i <= 3; i++ {
-		writeWAV(t, filepath.Join(dir, fmt.Sprintf("%d.wav", i)), tags("T", "Ann", "Ex", fmt.Sprint(i)))
-	}
-	s := scanned(t, root)
-	before := albumsOf(t, s)["Ex"]
-	require.Len(t, before, 1)
-	require.Equal(t, "Ann", before[0].Artist)
-
-	// Without its watcher, which could index the change before the call below.
-	require.NoError(t, s.Close())
-	changed := filepath.Join(dir, "2.wav")
-	writeWAV(t, changed, tags("T", "Bob", "Ex", "2"))
-	d := &library.Delta{}
-	_, err := s.index(ctx, []string{changed}, nil, []string{changed}, nil, d)
-	require.NoError(t, err)
-
-	after := albumsOf(t, s)["Ex"]
-	require.Len(t, after, 1, "one album, not one per artist")
-	assert.Equal(t, "Various Artists", after[0].Artist)
-	assert.Equal(t, 3, after[0].TrackCount)
-	assert.ElementsMatch(t, []string{hashID(filepath.Join(dir, "1.wav")), hashID(changed), hashID(filepath.Join(dir, "3.wav"))}, d.Changed)
-	moved, err := s.Album(ctx, before[0].ID)
-	require.NoError(t, err)
-	assert.Equal(t, after[0].ID, moved.ID, "the old id opens the album it became")
-}
-
 // oldIndex writes library.db as the release before folder grouping left
 // it: the schema one version back, and an album per album artist and title,
 // where a missing album artist is the track's artist and a missing album
@@ -280,31 +173,6 @@ func TestFavoritesAndRatingsOfASplitAlbumsFragmentsEndUpOnTheMergedAlbum(t *test
 	assert.Equal(t, map[string]string{frag1: merged.ID, frag2: merged.ID, hashID("band 3", "mix"): merged.ID}, moves)
 }
 
-func TestAnArtistsAlbumWithAFeatTrackStaysTheirAlbum(t *testing.T) {
-	root := t.TempDir()
-	put := func(dir, album string, artists ...[]string) {
-		for i, a := range artists {
-			tg := tags("T", "", album, fmt.Sprint(i+1))
-			tg[taglib.Artist] = a
-			writeWAV(t, filepath.Join(root, dir, fmt.Sprintf("%d.wav", i+1)), tg)
-		}
-	}
-	put("RAD", "Random Access Daydreams",
-		[]string{"Daft Robots feat. Pharrell Williams"}, []string{"Daft Robots"}, []string{"Daft Robots", "Julian Casablanca"})
-	put("SG", "Live", []string{"Simon & Garfunkel"}, []string{"Simon & Garfunkel FT. Carole"})
-	put("Mix", "Mixed", []string{"Ann"}, []string{"Bob feat. Ann"})
-	s := scanned(t, root)
-
-	got := albumsOf(t, s)
-	require.Len(t, got["Random Access Daydreams"], 1)
-	assert.Equal(t, "Daft Robots", got["Random Access Daydreams"][0].Artist)
-	assert.Equal(t, hashID("daft robots", "random access daydreams"), got["Random Access Daydreams"][0].ID, "the id it had before")
-	require.Len(t, got["Live"], 1)
-	assert.Equal(t, "Simon & Garfunkel", got["Live"][0].Artist, "the longest leading name, not the name cut at its own &")
-	require.Len(t, got["Mixed"], 1)
-	assert.Equal(t, "Various Artists", got["Mixed"][0].Artist, "a name that only appears as a guest leads nothing")
-}
-
 func TestLeadingArtistCutsNamesWhoseLowerCaseHasAnotherByteLength(t *testing.T) {
 	for name, tc := range map[string]struct {
 		artists []string
@@ -321,39 +189,6 @@ func TestLeadingArtistCutsNamesWhoseLowerCaseHasAnotherByteLength(t *testing.T) 
 			assert.Equal(t, tc.want, leadingArtist(tracks))
 		})
 	}
-}
-
-func TestEditingAFileOfACompilationLeavesTheArtistsAlbumOfTheSameNameAlone(t *testing.T) {
-	ctx := context.Background()
-	root := t.TempDir()
-	for i := 1; i <= 2; i++ {
-		tg := tags("T", "Queen", "Greatest Hits", fmt.Sprint(i))
-		tg[taglib.AlbumArtist], tg[taglib.Date] = []string{"Queen"}, []string{"1981"}
-		writeWAV(t, filepath.Join(root, "Queen", fmt.Sprintf("%d.wav", i)), tg)
-	}
-	va := func() map[string][]string {
-		tg := tags("Hit", "Queen", "Greatest Hits", "1")
-		tg[taglib.Date], tg["ARTISTS"] = []string{"2000"}, []string{"Queen", "Guest"}
-		return tg
-	}
-	edited := filepath.Join(root, "VA", "1.wav")
-	writeWAV(t, edited, va())
-	writeWAV(t, filepath.Join(root, "VA", "2.wav"), tags("Hit", "Band 2", "Greatest Hits", "2"))
-	s := scanned(t, root)
-	queenID := hashID("queen", "greatest hits")
-
-	tg := va()
-	tg[taglib.Title] = []string{"Hit (remastered)"}
-	writeWAV(t, edited, tg)
-	_, err := s.index(ctx, []string{edited}, nil, []string{edited}, nil, nil)
-	require.NoError(t, err)
-
-	queen, err := s.Album(ctx, queenID)
-	require.NoError(t, err)
-	assert.Equal(t, 1981, queen.Year)
-	assert.Equal(t, []source.ArtistRef{{ID: artistID("Queen"), Name: "Queen"}}, queen.Artists)
-	assert.Len(t, queen.Tracks, 2)
-	require.Len(t, albumsOf(t, s)["Greatest Hits"], 2)
 }
 
 func TestAScanThatStoppedBeforeGroupingResumesAtTheNextStart(t *testing.T) {
@@ -549,4 +384,156 @@ func TestACachedCoverAnotherAlbumStillUsesSurvivesARescan(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, shared, cover)
 	assert.FileExists(t, shared, "album B still uses it")
+}
+
+func TestAScanGroupsFoldersIntoAlbums(t *testing.T) {
+	// put writes one file per artist tag, all of one album, into dir.
+	put := func(t *testing.T, dir, album string, artists ...[]string) {
+		for i, a := range artists {
+			tg := tags("T", "", album, fmt.Sprint(i+1))
+			tg[taglib.Artist] = a
+			writeWAV(t, filepath.Join(dir, fmt.Sprintf("%d.wav", i+1)), tg)
+		}
+	}
+	one := func(t *testing.T, got map[string][]source.Album, name string) source.Album {
+		require.Len(t, got[name], 1, name)
+		return got[name][0]
+	}
+	for _, tt := range []struct {
+		name  string
+		files func(t *testing.T, root string)
+		check func(t *testing.T, root string, s *Source, got map[string][]source.Album)
+	}{
+		{"different artists without an album artist are one Various Artists album", func(t *testing.T, root string) {
+			for i := 1; i <= 10; i++ {
+				writeWAV(t, filepath.Join(root, "Now 12", fmt.Sprintf("%02d.wav", i)), tags(fmt.Sprintf("Hit %d", i), fmt.Sprintf("Band %d", i), "Now 12", fmt.Sprint(i)))
+			}
+		}, func(t *testing.T, root string, _ *Source, got map[string][]source.Album) {
+			require.Len(t, got, 1)
+			al := one(t, got, "Now 12")
+			assert.Equal(t, "Various Artists", al.Artist)
+			assert.Equal(t, 10, al.TrackCount)
+			assert.Equal(t, hashID("various artists", "now 12", filepath.Join(root, "Now 12")), al.ID)
+		}},
+		{"one featured track keeps the album under the main artist with its old id", func(t *testing.T, root string) {
+			solo := []string{"Daft Robots"}
+			put(t, filepath.Join(root, "RAD"), "Random Access Daydreams", solo, solo, []string{"Daft Robots", "Julian"}, solo)
+		}, func(t *testing.T, _ string, _ *Source, got map[string][]source.Album) {
+			al := one(t, got, "Random Access Daydreams")
+			assert.Equal(t, hashID("daft robots", "random access daydreams"), al.ID)
+			assert.Equal(t, "Daft Robots", al.Artist)
+			assert.Equal(t, 4, al.TrackCount)
+		}},
+		{"feat tracks stay on the leading artist's album", func(t *testing.T, root string) {
+			put(t, filepath.Join(root, "RAD"), "Random Access Daydreams",
+				[]string{"Daft Robots feat. Pharrell Williams"}, []string{"Daft Robots"}, []string{"Daft Robots", "Julian Casablanca"})
+			put(t, filepath.Join(root, "SG"), "Live", []string{"Simon & Garfunkel"}, []string{"Simon & Garfunkel FT. Carole"})
+			put(t, filepath.Join(root, "Mix"), "Mixed", []string{"Ann"}, []string{"Bob feat. Ann"})
+		}, func(t *testing.T, _ string, _ *Source, got map[string][]source.Album) {
+			al := one(t, got, "Random Access Daydreams")
+			assert.Equal(t, "Daft Robots", al.Artist)
+			assert.Equal(t, hashID("daft robots", "random access daydreams"), al.ID, "the id it had before")
+			assert.Equal(t, "Simon & Garfunkel", one(t, got, "Live").Artist, "the longest leading name, not the name cut at its own &")
+			assert.Equal(t, "Various Artists", one(t, got, "Mixed").Artist, "a name that only appears as a guest leads nothing")
+		}},
+		{"compilations of one title in different folders stay apart", func(t *testing.T, root string) {
+			for _, dir := range []string{"A", "B"} {
+				put(t, filepath.Join(root, dir), "Greatest Hits", []string{dir + "1"}, []string{dir + "2"})
+			}
+			// One artist throughout, but tagged as a compilation.
+			for i := 1; i <= 2; i++ {
+				tg := tags("T", "Solo", "Covers", fmt.Sprint(i))
+				tg["COMPILATION"] = []string{"1"}
+				writeWAV(t, filepath.Join(root, "C", fmt.Sprintf("%d.wav", i)), tg)
+			}
+		}, func(t *testing.T, _ string, _ *Source, got map[string][]source.Album) {
+			require.Len(t, got["Greatest Hits"], 2)
+			assert.NotEqual(t, got["Greatest Hits"][0].ID, got["Greatest Hits"][1].ID)
+			assert.Equal(t, "Various Artists", one(t, got, "Covers").Artist, "the compilation tag wins over one shared artist")
+		}},
+		{"untagged files take their folder's name, in natural file order", func(t *testing.T, root string) {
+			for _, name := range []string{"track_10", "track_2", "track_1"} {
+				writeWAV(t, filepath.Join(root, "Demos", name+".wav"), nil)
+			}
+			writeWAV(t, filepath.Join(root, "Other", "x.wav"), nil)
+		}, func(t *testing.T, _ string, s *Source, got map[string][]source.Album) {
+			one(t, got, "Other")
+			assert.Empty(t, got[source.UnknownAlbum])
+			album, err := s.Album(context.Background(), one(t, got, "Demos").ID)
+			require.NoError(t, err)
+			var titles []string
+			for _, tr := range album.Tracks {
+				titles = append(titles, tr.Title)
+			}
+			assert.Equal(t, []string{"track_1", "track_2", "track_10"}, titles)
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			tt.files(t, root)
+			s := scanned(t, root)
+			tt.check(t, root, s, albumsOf(t, s))
+		})
+	}
+}
+
+// Indexing one changed file regroups its folder, and only its folder.
+func TestChangingOneFileRegroupsItsFolderOnly(t *testing.T) {
+	t.Run("unchanged siblings are regrouped with it", func(t *testing.T) {
+		ctx := context.Background()
+		root := t.TempDir()
+		dir := filepath.Join(root, "X")
+		for i := 1; i <= 3; i++ {
+			writeWAV(t, filepath.Join(dir, fmt.Sprintf("%d.wav", i)), tags("T", "Ann", "Ex", fmt.Sprint(i)))
+		}
+		s := scanned(t, root)
+		before := albumsOf(t, s)["Ex"]
+		require.Len(t, before, 1)
+		require.Equal(t, "Ann", before[0].Artist)
+		// Without its watcher, which could index the change before the call below.
+		require.NoError(t, s.Close())
+		changed := filepath.Join(dir, "2.wav")
+		writeWAV(t, changed, tags("T", "Bob", "Ex", "2"))
+		d := &library.Delta{}
+		_, err := s.index(ctx, []string{changed}, nil, []string{changed}, nil, d)
+		require.NoError(t, err)
+		after := albumsOf(t, s)["Ex"]
+		require.Len(t, after, 1, "one album, not one per artist")
+		assert.Equal(t, "Various Artists", after[0].Artist)
+		assert.Equal(t, 3, after[0].TrackCount)
+		assert.ElementsMatch(t, []string{hashID(filepath.Join(dir, "1.wav")), hashID(changed), hashID(filepath.Join(dir, "3.wav"))}, d.Changed)
+		moved, err := s.Album(ctx, before[0].ID)
+		require.NoError(t, err)
+		assert.Equal(t, after[0].ID, moved.ID, "the old id opens the album it became")
+	})
+	t.Run("an artist's album of the same name elsewhere is left alone", func(t *testing.T) {
+		ctx := context.Background()
+		root := t.TempDir()
+		for i := 1; i <= 2; i++ {
+			tg := tags("T", "Queen", "Greatest Hits", fmt.Sprint(i))
+			tg[taglib.AlbumArtist], tg[taglib.Date] = []string{"Queen"}, []string{"1981"}
+			writeWAV(t, filepath.Join(root, "Queen", fmt.Sprintf("%d.wav", i)), tg)
+		}
+		va := func() map[string][]string {
+			tg := tags("Hit", "Queen", "Greatest Hits", "1")
+			tg[taglib.Date], tg["ARTISTS"] = []string{"2000"}, []string{"Queen", "Guest"}
+			return tg
+		}
+		edited := filepath.Join(root, "VA", "1.wav")
+		writeWAV(t, edited, va())
+		writeWAV(t, filepath.Join(root, "VA", "2.wav"), tags("Hit", "Band 2", "Greatest Hits", "2"))
+		s := scanned(t, root)
+		queenID := hashID("queen", "greatest hits")
+		tg := va()
+		tg[taglib.Title] = []string{"Hit (remastered)"}
+		writeWAV(t, edited, tg)
+		_, err := s.index(ctx, []string{edited}, nil, []string{edited}, nil, nil)
+		require.NoError(t, err)
+		queen, err := s.Album(ctx, queenID)
+		require.NoError(t, err)
+		assert.Equal(t, 1981, queen.Year)
+		assert.Equal(t, []source.ArtistRef{{ID: artistID("Queen"), Name: "Queen"}}, queen.Artists)
+		assert.Len(t, queen.Tracks, 2)
+		require.Len(t, albumsOf(t, s)["Greatest Hits"], 2)
+	})
 }

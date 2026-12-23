@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // qcFake is a server with Quick Connect, answering from hand-written
@@ -200,43 +201,50 @@ func TestQuickConnectStartRetriesWithGETOn405(t *testing.T) {
 	assert.ErrorIs(t, err, source.ErrQuickConnectOff)
 }
 
-func TestQuickConnectEnabledReading(t *testing.T) {
-	f := newQCFake(t)
-	s := newQCSource(t, f, memSecrets{})
+// Jellyfin has no ratings. Quick Connect is offered from the start and then
+// follows what the server said at the last ping.
+func TestCapabilities(t *testing.T) {
+	s := testenv.NewSteps(t)
+	f := newQCFake(s.T)
+	src := newQCSource(s.T, f, memSecrets{})
+	t.Cleanup(func() { assert.NoError(t, src.Close()) })
 	ctx := context.Background()
+	has := func() []string { return source.Capabilities(src) }
+
+	s.Step("a new library reports them without a request")
+	caps := has()
+	assert.NotContains(s, caps, source.CapRatings)
+	for _, c := range []string{source.CapQuickConnect, source.CapFavorites, source.CapPlaylistEdit, source.CapPlaylistReorder, source.CapPlaylistCovers, source.CapScrobble, source.CapRandomTracks} {
+		assert.Contains(s, caps, c)
+	}
+	assert.Zero(s, f.total())
+
+	s.Step("a ping refused for the sign-in doesn't hide Quick Connect")
+	_, err := src.Ping(ctx)
+	require.ErrorIs(s, err, source.ErrSignInNeeded, "no session yet")
+	assert.Contains(s, has(), source.CapQuickConnect)
+
+	s.Step("401 and 404 read as off, a server error as unknown")
 	for _, code := range []int{401, 404} {
 		f.set("/QuickConnect/Enabled", code)
-		on, err := s.QuickConnectEnabled(ctx)
-		require.NoError(t, err, "%d", code)
-		assert.False(t, on, "%d is off", code)
+		on, err := src.QuickConnectEnabled(ctx)
+		require.NoError(s, err, "%d", code)
+		assert.False(s, on, "%d is off", code)
 	}
-	f.set("/QuickConnect/Enabled", 500)
-	_, err := s.QuickConnectEnabled(ctx)
-	assert.Error(t, err)
-}
-
-// The capability follows what the server said at the last ping; a failed
-// read keeps it, and a refused sign-in does not hide it.
-func TestPingDecidesTheQuickConnectCapability(t *testing.T) {
-	f := newQCFake(t)
-	s := newQCSource(t, f, memSecrets{})
-	ctx := context.Background()
-	assert.Contains(t, source.Capabilities(s), source.CapQuickConnect)
-
-	_, err := s.Ping(ctx)
-	require.ErrorIs(t, err, source.ErrSignInNeeded, "no session yet")
-	assert.Contains(t, source.Capabilities(s), source.CapQuickConnect, "on, and a refused sign-in doesn't hide it")
-
-	f.set("/QuickConnect/Enabled", 500)
-	_, _ = s.Ping(ctx)
-	assert.Contains(t, source.Capabilities(s), source.CapQuickConnect, "a failed read keeps it")
-
 	f.set("/QuickConnect/Enabled", 0)
-	f.mu.Lock()
-	f.status["/QuickConnect/Enabled"] = 401
-	f.mu.Unlock()
-	_, _ = s.Ping(ctx)
-	assert.NotContains(t, source.Capabilities(s), source.CapQuickConnect)
+	_, _ = src.Ping(ctx)
+	f.set("/QuickConnect/Enabled", 500)
+	_, err = src.QuickConnectEnabled(ctx)
+	assert.Error(s, err)
+
+	s.Step("a failed read at a ping keeps it")
+	_, _ = src.Ping(ctx)
+	assert.Contains(s, has(), source.CapQuickConnect)
+
+	s.Step("a ping that reads it as off drops it")
+	f.set("/QuickConnect/Enabled", 401)
+	_, _ = src.Ping(ctx)
+	assert.NotContains(s, has(), source.CapQuickConnect)
 }
 
 // A library without a password can't sign in again: a refused token

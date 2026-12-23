@@ -325,124 +325,89 @@ func servePlaying(c net.Conn, logPath string) {
 	}
 }
 
-// The first play right after mpv starts must wait for a core that is slow
-// to come up instead of failing on the per-command timeout.
-func TestFirstPlayWaitsForSlowMPVStart(t *testing.T) {
-	shortCommandTimeout(t, 50*time.Millisecond)
-
-	dir := t.TempDir()
-	p := New(Config{
-		Socket:   filepath.Join(dir, "mpv.sock"),
-		Resolver: pathResolver{"a": filepath.Join(dir, "a.wav")},
-	})
-	useStalling(p, 300*time.Millisecond)
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	run(t, ctx, p)
-
-	require.NoError(t, p.Play(ctx, []source.Track{{Library: "l", ID: "a", Title: "a"}}, 0, Origin{Kind: "track"}))
-	st, err := p.Status(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, StatePlaying, st.State)
-}
-
-// A repeat change mpv answers too late is refused, and the old value is sent
-// behind it so mpv ends up as the status says.
-func TestSetRepeatTimeoutRevertsTheBackend(t *testing.T) {
-	shortCommandTimeout(t, 50*time.Millisecond)
-	dir := t.TempDir()
-	p := New(Config{Socket: filepath.Join(dir, "mpv.sock"), Resolver: pathResolver{"a": filepath.Join(dir, "a.wav")}})
-	mpv := useStalling(p, 0)
-	mpv.slowBy = 75 * time.Millisecond
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	run(t, ctx, p)
-	require.NoError(t, p.Play(ctx, []source.Track{{Library: "l", ID: "a", Title: "a"}}, 0, Origin{Kind: "track"}))
-
-	mpv.slowLoop.Store(true)
-	require.Error(t, p.SetRepeat(ctx, RepeatOne))
-	st, err := p.Status(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, RepeatOff, st.Repeat)
-	require.Eventually(t, func() bool { return strings.Join(mpv.loopValues(), ",") == "inf,no" },
-		testenv.Wait, 5*time.Millisecond, "mpv was not sent the old value last")
-}
-
-// An mpv whose core stalls for good stays alive, so only the unanswered
-// commands show it; playback has to come back without a daemon restart.
-func TestHungMPVIsReplaced(t *testing.T) {
-	shortCommandTimeout(t, 50*time.Millisecond)
-	dir := t.TempDir()
-	p := New(Config{Socket: filepath.Join(dir, "mpv.sock"), Resolver: pathResolver{"a": filepath.Join(dir, "a.wav")}})
-	var first atomic.Pointer[stallingMPV]
-	useFake(p, func(c net.Conn) {
-		f := &stallingMPV{}
-		first.CompareAndSwap(nil, f)
-		f.serve(c)
-	})
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	run(t, ctx, p)
-	require.NoError(t, p.Play(ctx, []source.Track{{Library: "l", ID: "a", Title: "a"}}, 0, Origin{Kind: "track"}))
-
-	first.Load().hang.Store(true)
-	require.Error(t, p.SetRepeat(ctx, RepeatOne))
-	require.Eventually(t, func() bool { return p.SetRepeat(ctx, RepeatOne) == nil }, testenv.Wait, 5*time.Millisecond, "the hung mpv was not replaced")
-}
-
 func shortCommandTimeout(t *testing.T, d time.Duration) {
 	old := commandTimeout
 	commandTimeout = d
 	t.Cleanup(func() { commandTimeout = old })
 }
 
-func TestQueueShuffledLoadsTheFirstTrackPaused(t *testing.T) {
+// Every play goes through one player as mpv starts slowly, answers one
+// command late and then hangs.
+func TestASlowOrHungMPV(t *testing.T) {
+	shortCommandTimeout(t, 50*time.Millisecond)
+	s := testenv.NewSteps(t)
 	dir := t.TempDir()
-	p := New(Config{
-		Socket:   filepath.Join(dir, "mpv.sock"),
-		Resolver: pathResolver{"a": filepath.Join(dir, "a.wav"), "b": filepath.Join(dir, "b.wav")},
+	p := New(Config{Socket: filepath.Join(dir, "mpv.sock"), Resolver: pathResolver{"a": filepath.Join(dir, "a.wav")}})
+	first := &stallingMPV{stall: 300 * time.Millisecond, slowBy: 75 * time.Millisecond}
+	var started atomic.Bool
+	useFake(p, func(c net.Conn) {
+		if started.CompareAndSwap(false, true) {
+			first.serve(c)
+			return
+		}
+		(&stallingMPV{}).serve(c)
 	})
-	useStalling(p, 0)
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	run(t, ctx, p)
+	ctx := run(t, context.Background(), p)
 
-	require.NoError(t, p.QueueShuffled(ctx, []source.Track{{Library: "l", ID: "a", Title: "a"}, {Library: "l", ID: "b", Title: "b"}}, Origin{Kind: "tracks"}))
+	s.Step("the first play waits for a core that is slow to come up")
+	require.NoError(s, p.Play(ctx, tracks("a"), 0, Origin{Kind: "track"}))
 	st, err := p.Status(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, StatePaused, st.State)
-	assert.NotNil(t, st.Track)
-	q, err := p.Queue(ctx)
-	require.NoError(t, err)
-	assert.Len(t, q.Items, 2)
+	require.NoError(s, err)
+	assert.Equal(s, StatePlaying, st.State)
+
+	s.Step("a repeat change answered too late is refused, and the old value goes after it")
+	first.slowLoop.Store(true)
+	require.Error(s, p.SetRepeat(ctx, RepeatOne))
+	st, err = p.Status(ctx)
+	require.NoError(s, err)
+	assert.Equal(s, RepeatOff, st.Repeat)
+	require.Eventually(s, func() bool { return strings.Join(first.loopValues(), ",") == "inf,no" },
+		testenv.Wait, 5*time.Millisecond, "mpv was not sent the old value last")
+
+	s.Step("an mpv that stops answering is replaced")
+	first.slowLoop.Store(false)
+	first.hang.Store(true)
+	require.Error(s, p.SetRepeat(ctx, RepeatOne))
+	require.Eventually(s, func() bool { return p.SetRepeat(ctx, RepeatOne) == nil }, testenv.Wait, 5*time.Millisecond, "the hung mpv was not replaced")
 }
 
-func TestQueueFeedAndQueueShuffledPauseAPlayingTrack(t *testing.T) {
+func TestAQueueStartedPausedStaysPaused(t *testing.T) {
+	s := testenv.NewSteps(t)
 	dir := t.TempDir()
 	p := New(Config{
 		Socket:   filepath.Join(dir, "mpv.sock"),
 		Resolver: pathResolver{"a": filepath.Join(dir, "a.wav"), "b": filepath.Join(dir, "b.wav")},
 	})
 	useStalling(p, 0)
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	run(t, ctx, p)
-	two := []source.Track{{Library: "l", ID: "a", Title: "a"}, {Library: "l", ID: "b", Title: "b"}}
+	ctx := run(t, context.Background(), p)
+	two := tracks("a", "b")
+	paused := func(what string) {
+		s.Helper()
+		st, err := p.Status(ctx)
+		require.NoError(s, err)
+		assert.Equal(s, StatePaused, st.State, what)
+		assert.NotNil(s, st.Track, what)
+	}
 
+	s.Step("a shuffled queue loads its first track paused")
+	require.NoError(s, p.QueueShuffled(ctx, two, Origin{Kind: "tracks"}))
+	paused("shuffled")
+	q, err := p.Queue(ctx)
+	require.NoError(s, err)
+	assert.Len(s, q.Items, 2)
+
+	s.Step("over a playing track it pauses, from a list or a feed")
 	for name, queue := range map[string]func() error{
 		"shuffled": func() error { return p.QueueShuffled(ctx, two, Origin{Kind: "tracks"}) },
 		"feed": func() error {
 			return p.QueueFeed(ctx, &fakeFeed{batches: [][]source.Track{two}}, Origin{Kind: "tracks"})
 		},
 	} {
-		require.NoError(t, p.Play(ctx, two, 0, Origin{Kind: "track"}))
+		require.NoError(s, p.Play(ctx, two, 0, Origin{Kind: "track"}))
 		st, err := p.Status(ctx)
-		require.NoError(t, err)
-		require.Equal(t, StatePlaying, st.State)
-		require.NoError(t, queue(), name)
-		st, err = p.Status(ctx)
-		require.NoError(t, err)
-		assert.Equal(t, StatePaused, st.State, name)
-		assert.NotNil(t, st.Track, name)
+		require.NoError(s, err)
+		require.Equal(s, StatePlaying, st.State)
+		require.NoError(s, queue(), name)
+		paused(name)
 	}
 }

@@ -9,11 +9,15 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 func TestABuiltSourceListsEveryCapabilityOfItsParts(t *testing.T) {
+	st := testenv.NewSteps(t)
 	s := coreSource(t, newCoreServer(t))
-	assert.ElementsMatch(t, []string{
+
+	st.Step("a signed-in library reports every capability")
+	assert.ElementsMatch(st, []string{
 		source.CapBrowse, source.CapCover, source.CapScan, source.CapPing,
 		source.CapPlaylists, source.CapPlaylistEdit, source.CapPlaylistReorder, source.CapPlaylistDelete,
 		source.CapFavorites, source.CapDetails, source.CapLyrics,
@@ -21,12 +25,10 @@ func TestABuiltSourceListsEveryCapabilityOfItsParts(t *testing.T) {
 		source.CapSaveFiles, source.CapSaveFormat, source.CapArtistReleases, source.CapCatalogPages, source.CapHomeShelves,
 		source.CapArtistSongs, source.CapSubscribe,
 	}, source.Capabilities(s))
-}
 
-func TestTheEmbeddedPartsStampResultsWithTheLibrary(t *testing.T) {
-	s := coreSource(t, newCoreServer(t))
-	require.Equal(t, "yt", s.writer.library)
-	require.Equal(t, "yt", s.discovery.library)
+	st.Step("the embedded parts stamp their results with the library")
+	require.Equal(st, "yt", s.writer.library)
+	require.Equal(st, "yt", s.discovery.library)
 }
 
 func TestAFactoryBuiltWithoutSecretsStillBuildsTheParts(t *testing.T) {

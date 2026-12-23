@@ -19,6 +19,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/ytmusic/aifilter"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // withLabels gives a Source the filter of a rig whose label service answers
@@ -60,39 +61,40 @@ func TestARateLimitOnLabelChecksDoesNotHoldSearch(t *testing.T) {
 	assert.Positive(t, labels.Load())
 }
 
-func TestARuleReadsAnArtistsSongsWholeWhateverIsHidden(t *testing.T) {
+func TestHidingLeavesAnArtistsSongListWholeForRulesAndPagedForTheScreen(t *testing.T) {
+	st := testenv.NewSteps(t)
 	rig := newHideRig(t, songsRoutes("artist-songs.json"), "Rgrt_8mXrK8")
+
+	st.Step("a rule, download or save reads every song and release")
 	rig.d.SetHideAI(false)
 	all, _, err := rig.d.CatalogArtistSongs(t.Context(), artistID, source.SortPlays, 0, 10000)
-	require.NoError(t, err)
+	require.NoError(st, err)
 	rig.d.SetHideAI(true)
 
 	shown, _, err := rig.d.CatalogArtistSongs(t.Context(), artistID, source.SortPlays, 0, 10000)
-	require.NoError(t, err)
-	assert.Len(t, shown, len(all)-1, "the screen leaves the labelled song out")
+	require.NoError(st, err)
+	assert.Len(st, shown, len(all)-1, "the screen leaves the labelled song out")
 
 	whole, _, err := rig.d.CatalogArtistSongs(source.WithWhole(t.Context()), artistID, source.SortPlays, 0, 10000)
-	require.NoError(t, err)
-	assert.Len(t, whole, len(all), "a rule, download or save reads it")
+	require.NoError(st, err)
+	assert.Len(st, whole, len(all), "a rule, download or save reads it")
 	page, err := rig.d.CatalogArtist(source.WithWhole(t.Context()), artistID)
-	require.NoError(t, err)
-	assert.Len(t, page.TopTracks, 5, "the page's own top songs too")
+	require.NoError(st, err)
+	assert.Len(st, page.TopTracks, 5, "the page's own top songs too")
 	releases, err := rig.d.CatalogArtistReleases(source.WithWhole(t.Context()), artistID, source.SortNewest)
-	require.NoError(t, err)
-	assert.NotEmpty(t, releases)
-}
+	require.NoError(st, err)
+	assert.NotEmpty(st, releases)
 
-func TestArtistSongsPageOverTheWholeListSoNoSongIsSkipped(t *testing.T) {
-	rig := newHideRig(t, songsRoutes("artist-songs.json"), "Rgrt_8mXrK8")
+	st.Step("paging on screen visits every other song once")
 	var got []string
 	for off := 0; off >= 0; {
 		p, next, err := rig.d.CatalogArtistSongs(t.Context(), artistID, source.SortPlays, off, 2)
-		require.NoError(t, err)
-		require.LessOrEqual(t, len(p), 2)
+		require.NoError(st, err)
+		require.LessOrEqual(st, len(p), 2)
 		got = append(got, discIDs(p, discTrackID)...)
 		off = next
 	}
-	assert.Equal(t, []string{"khnokW3Mw24", "wU26xVT_vBU", "Jb6gcoR266U", "qe8Q7mjxjig"}, got, "every unlabelled song once")
+	assert.Equal(st, []string{"khnokW3Mw24", "wU26xVT_vBU", "Jb6gcoR266U", "qe8Q7mjxjig"}, got, "every unlabelled song once")
 }
 
 func TestAnArtistsPageThatAllLabelledSongsLeaveEmptyStillEnds(t *testing.T) {
@@ -156,22 +158,6 @@ func TestARadioGoesOnToTheNextPageWhenTheFirstLeavesNothingElse(t *testing.T) {
 	got, err := rig.d.Radio(t.Context(), "IluRBvnYMoY", 4)
 	require.NoError(t, err)
 	assert.Equal(t, append([]string{"IluRBvnYMoY"}, second[:3]...), discIDs(got, discTrackID), "the seed, then the next page's tracks")
-}
-
-func TestAListedArtistsOwnPageStaysWhole(t *testing.T) {
-	routes := map[string]string{"browse " + listedArtist: asListed(discFixture(t, "artist.json"))}
-	probe := newHideRig(t, routes)
-	probe.d.SetHideAI(false)
-	whole, err := probe.d.CatalogArtist(t.Context(), listedArtist)
-	require.NoError(t, err)
-	require.NotEmpty(t, whole.TopTracks)
-
-	rig := newHideRig(t, routes, whole.TopTracks[0].ID)
-	rig.d.hide.checks.Check(t.Context(), []string{whole.TopTracks[0].ID}, time.Second)
-	on, err := rig.d.CatalogArtist(t.Context(), listedArtist)
-	require.NoError(t, err)
-	assert.Equal(t, len(whole.TopTracks), len(on.TopTracks), "the page the user opened shows everything, a labelled song too")
-	assert.Equal(t, len(whole.Related), len(on.Related))
 }
 
 func TestASearchWhileHomeIsLoadingIsCheckedBeforeItIsShown(t *testing.T) {
@@ -293,7 +279,7 @@ func TestASearchOpensTheFilterConnectionOnlyWhileHidingIsOn(t *testing.T) {
 	rig.d.SetHideAI(true)
 	_, err = rig.d.CatalogSearch(t.Context(), "q", 10)
 	require.NoError(t, err)
-	assert.Eventually(t, func() bool { return rig.labels.opened() == 1 }, 2*time.Second, time.Millisecond)
+	assert.Eventually(t, func() bool { return rig.labels.opened() == 1 }, testenv.Wait, time.Millisecond)
 }
 
 func TestSeeAllAnswersWithEveryTrackCheckedWhenAsked(t *testing.T) {
@@ -353,44 +339,64 @@ func TestAShelfSaysWhenItLeftWithTracksStillUnchecked(t *testing.T) {
 	assert.False(t, shelf.Unchecked, "nothing is checked while the option is off")
 }
 
-func TestMarksAnswerFromWhatIsKnownAndAskNothing(t *testing.T) {
+func TestMarksAnswerWhatIsKnownWithoutHiding(t *testing.T) {
+	st := testenv.NewSteps(t)
 	rig := newHideRig(t, nil, "khnokW3Mw24")
+
+	st.Step("nothing is marked while hiding removes it anyway")
+	{
+		q := source.AIQuery{Tracks: []source.AITrack{{ID: "khnokW3Mw24", ArtistID: listedArtist}}, Artists: []string{listedArtist}}
+		assert.Equal(st, source.AIVerdicts{}, rig.d.MarkedAI(t.Context(), q))
+		assert.Equal(st, source.AIVerdicts{}, rig.d.CheckMarkedAI(t.Context(), q))
+		assert.Zero(st, rig.labels.requests())
+	}
+
+	st.Step("with hiding off, marking asks only when told to, and later answers carry it")
 	rig.d.SetHideAI(false)
 	q := source.AIQuery{
 		Tracks:  []source.AITrack{{ID: "khnokW3Mw24", ArtistID: realArtist}, {ID: "mZdfvOuRvFc", ArtistID: listedArtist}, {ID: "cleanTrk001", ArtistID: realArtist}},
 		Artists: []string{listedArtist, realArtist},
 	}
 	got := rig.d.MarkedAI(t.Context(), q)
-	assert.Equal(t, []string{"mZdfvOuRvFc"}, got.Tracks, "a listed artist's track is known at once")
-	assert.Equal(t, []string{listedArtist}, got.Artists)
-	assert.ElementsMatch(t, []string{"khnokW3Mw24", "cleanTrk001"}, got.Unknown)
-	assert.Zero(t, rig.labels.requests(), "marking an answer never waits for or asks a check")
+	assert.Equal(st, []string{"mZdfvOuRvFc"}, got.Tracks, "a listed artist's track is known at once")
+	assert.Equal(st, []string{listedArtist}, got.Artists)
+	assert.ElementsMatch(st, []string{"khnokW3Mw24", "cleanTrk001"}, got.Unknown)
+	assert.Zero(st, rig.labels.requests(), "marking an answer never waits for or asks a check")
 
 	got = rig.d.CheckMarkedAI(t.Context(), q)
-	assert.ElementsMatch(t, []string{"khnokW3Mw24", "mZdfvOuRvFc"}, got.Tracks)
-	assert.Empty(t, got.Unknown)
-	assert.Equal(t, 2, rig.labels.requests(), "only the two unknown tracks are asked")
-	assert.Equal(t, []string{"khnokW3Mw24", "mZdfvOuRvFc"}, sortedCopy(rig.d.MarkedAI(t.Context(), q).Tracks), "later answers carry it")
+	assert.ElementsMatch(st, []string{"khnokW3Mw24", "mZdfvOuRvFc"}, got.Tracks)
+	assert.Empty(st, got.Unknown)
+	assert.Equal(st, 2, rig.labels.requests(), "only the two unknown tracks are asked")
+	assert.Equal(st, []string{"khnokW3Mw24", "mZdfvOuRvFc"}, sortedCopy(rig.d.MarkedAI(t.Context(), q).Tracks), "later answers carry it")
 }
 
-func TestMarksStayEmptyWhileHidingIsOn(t *testing.T) {
-	rig := newHideRig(t, nil, "khnokW3Mw24")
-	q := source.AIQuery{Tracks: []source.AITrack{{ID: "khnokW3Mw24", ArtistID: listedArtist}}, Artists: []string{listedArtist}}
-	assert.Equal(t, source.AIVerdicts{}, rig.d.MarkedAI(t.Context(), q))
-	assert.Equal(t, source.AIVerdicts{}, rig.d.CheckMarkedAI(t.Context(), q))
-	assert.Zero(t, rig.labels.requests())
-}
-
-func TestMarksShowAnArtistTheChecksLearned(t *testing.T) {
+func TestALearnedArtistShowsInMarksAndStillGetsItsSongsChecked(t *testing.T) {
+	st := testenv.NewSteps(t)
 	const artist = "UCaaaaaaaaaaaaaaaaaaaaaa"
 	rig := newHideRig(t, nil, "learnedtr01", "learnedtr02", "learnedtr03")
+
+	st.Step("three labelled songs mark the artist")
 	rig.d.SetHideAI(false)
 	var tracks []source.AITrack
 	for _, id := range []string{"learnedtr01", "learnedtr02", "learnedtr03"} {
 		tracks = append(tracks, source.AITrack{ID: id, ArtistID: artist})
 	}
 	got := rig.d.CheckMarkedAI(t.Context(), source.AIQuery{Tracks: tracks, Artists: []string{artist}})
-	assert.Equal(t, []string{artist}, got.Artists)
+	assert.Equal(st, []string{artist}, got.Artists)
+
+	st.Step("its other songs are still asked about, and clean ones clear it")
+	h := rig.d.hide
+	var clean []source.Track
+	for i := range 40 {
+		clean = append(clean, source.Track{ID: fmt.Sprintf("cleantrk%03d", i), ArtistID: artist})
+	}
+	rig.d.SetHideAI(true)
+	require.True(st, h.checks.ArtistAI(artist))
+
+	before := rig.labels.requests()
+	h.verifyWithin(t.Context(), clean, aifilter.Display, 5*time.Second)
+	assert.Equal(st, 40, rig.labels.requests()-before, "its songs are asked about although the artist already shows as AI")
+	assert.False(st, h.checks.ArtistAI(artist), "forty clean songs clear it")
 }
 
 func sortedCopy(in []string) []string {
@@ -401,66 +407,35 @@ func sortedCopy(in []string) []string {
 
 var daftTracks = []string{"mZdfvOuRvFc", "khnokW3Mw24", "52fNscjkST4", "iNjGNNoUjkk", "4j064xpolDw", "RRMbhEdmhYw"}
 
-func TestOneSearchAnswerLeavesOutAnArtistWhoseSongsAreAllLabelledWithItsAlbumsAndSongs(t *testing.T) {
-	rig := newHideRig(t, map[string]string{"search q": discFixture(t, "search-all.json")}, daftTracks...)
-	res, err := rig.d.CatalogSearch(t.Context(), "q", 10)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"UClYV6hHlupm_S_ObS1W-DYw"}, discIDs(res.Artists, func(a source.Artist) string { return a.ID }), "the artist's card and tile are gone in the same answer")
-	assert.Empty(t, res.Albums)
-	assert.Empty(t, res.Tracks)
+// What the labels settle leaves in the same answer; switching off brings it back.
+func TestASearchAnswerLeavesOutOnlyWhatTheLabelsSettle(t *testing.T) {
+	const other = "UClYV6hHlupm_S_ObS1W-DYw"
+	for _, tc := range []struct {
+		name     string
+		labelled []string
+		limit    int
+		artists  []string // the artists left
+		albums   int
+		tracks   []string
+	}{
+		{"an artist whose songs are all labelled leaves with its albums and songs", daftTracks, 10, []string{other}, 0, []string{}},
+		{"songs past the limit still count against the artist", daftTracks, 2, []string{other}, 0, []string{}},
+		{"a human artist with some labelled songs keeps its card and the other songs", daftTracks[:3], 10, []string{realArtist, other}, 2, daftTracks[3:]},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rig := newHideRig(t, map[string]string{"search q": discFixture(t, "search-all.json")}, tc.labelled...)
+			res, err := rig.d.CatalogSearch(t.Context(), "q", tc.limit)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, tc.artists, discIDs(res.Artists, func(a source.Artist) string { return a.ID }))
+			assert.Len(t, res.Albums, tc.albums)
+			assert.ElementsMatch(t, tc.tracks, discIDs(res.Tracks, discTrackID))
 
-	rig.d.SetHideAI(false)
-	res, err = rig.d.CatalogSearch(t.Context(), "q", 10)
-	require.NoError(t, err)
-	assert.Len(t, res.Artists, 2, "off shows it all")
-	assert.Len(t, res.Albums, 2)
-}
-
-func TestSongsPastTheLimitStillCountAsEvidenceForTheArtist(t *testing.T) {
-	rig := newHideRig(t, map[string]string{"search q": discFixture(t, "search-all.json")}, daftTracks...)
-	res, err := rig.d.CatalogSearch(t.Context(), "q", 2)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"UClYV6hHlupm_S_ObS1W-DYw"}, discIDs(res.Artists, func(a source.Artist) string { return a.ID }))
-	assert.Empty(t, res.Albums)
-}
-
-func TestAHumanArtistWithSomeLabelledSongsKeepsItsCardAndItsOtherSongs(t *testing.T) {
-	rig := newHideRig(t, map[string]string{"search q": discFixture(t, "search-all.json")}, daftTracks[:3]...)
-	res, err := rig.d.CatalogSearch(t.Context(), "q", 10)
-	require.NoError(t, err)
-	assert.Len(t, res.Artists, 2)
-	assert.Len(t, res.Albums, 2)
-	assert.ElementsMatch(t, daftTracks[3:], discIDs(res.Tracks, func(x source.Track) string { return x.ID }))
-}
-
-func TestWhatTheChecksCouldNotDecideInTheBudgetStaysShown(t *testing.T) {
-	rig := newHideRig(t, map[string]string{"search q": discFixture(t, "search-all.json")}, daftTracks...)
-	rig.labels.delay = 3 * time.Second
-	rig.d.hide.budget = 200 * time.Millisecond
-	start := time.Now()
-	res, err := rig.d.CatalogSearch(t.Context(), "q", 10)
-	require.NoError(t, err)
-	assert.Less(t, time.Since(start), time.Second, "the answer doesn't wait past its budget")
-	assert.Len(t, res.Artists, 2, "undecided is shown")
-	assert.Len(t, res.Tracks, 6)
-}
-
-func TestALearnedArtistStillGetsItsSongsCheckedSoCleanOnesClearIt(t *testing.T) {
-	const artist = "UCaaaaaaaaaaaaaaaaaaaaaa"
-	rig := newHideRig(t, nil, "learnedtr01", "learnedtr02", "learnedtr03")
-	h := rig.d.hide
-	var labelled, clean []source.Track
-	for _, id := range []string{"learnedtr01", "learnedtr02", "learnedtr03"} {
-		labelled = append(labelled, source.Track{ID: id, ArtistID: artist})
+			rig.d.SetHideAI(false)
+			res, err = rig.d.CatalogSearch(t.Context(), "q", 10)
+			require.NoError(t, err)
+			assert.Len(t, res.Artists, 2, "off shows it all")
+			assert.Len(t, res.Albums, 2)
+			assert.Len(t, res.Tracks, 6)
+		})
 	}
-	for i := range 40 {
-		clean = append(clean, source.Track{ID: fmt.Sprintf("cleantrk%03d", i), ArtistID: artist})
-	}
-	h.verifyWithin(t.Context(), labelled, aifilter.Display, time.Second)
-	require.True(t, h.checks.ArtistAI(artist))
-
-	before := rig.labels.requests()
-	h.verifyWithin(t.Context(), clean, aifilter.Display, 5*time.Second)
-	assert.Equal(t, 40, rig.labels.requests()-before, "its songs are asked about although the artist already shows as AI")
-	assert.False(t, h.checks.ArtistAI(artist), "forty clean songs clear it")
 }

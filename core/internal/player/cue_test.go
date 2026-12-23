@@ -122,7 +122,7 @@ func TestCueStaysPausedOnANewBackend(t *testing.T) {
 				if backend == BackendMPV && err != nil {
 					t.Skip("mpv not installed")
 				}
-				res := waitingResolver{pathResolver{"a": file}, make(chan struct{}), make(chan string, 4)}
+				res := newGate(pathResolver{"a": file}, "a")
 				cfg := Config{Binary: bin, ExtraArgs: []string{"--ao=null"}, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"),
 					Resolver: res, Options: DefaultOptions()}
 				if backend == BackendBuiltin {

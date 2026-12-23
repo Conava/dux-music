@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os/exec"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,7 +17,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
-func queueIDs(t *testing.T, ctx context.Context, p *Player) []string {
+func queueIDs(t testing.TB, ctx context.Context, p *Player) []string {
 	q, err := p.Queue(ctx)
 	require.NoError(t, err)
 	out := []string{}
@@ -85,110 +85,6 @@ func TestQueueContinues(t *testing.T) {
 	}
 }
 
-// Continuing turned on for a queue ends with it.
-func TestContinueBelongsToTheQueue(t *testing.T) {
-	p, ctx := castPlayer(t, Config{Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
-		return nil, nil
-	}})
-	require.NoError(t, p.Play(ctx, tracks("a"), 0, Origin{}))
-	require.NoError(t, p.Continue(ctx, ContinueRandom))
-	st, _ := p.Status(ctx)
-	assert.True(t, st.Continuing)
-	require.NoError(t, p.Play(ctx, tracks("b"), 0, Origin{}))
-	st, _ = p.Status(ctx)
-	assert.False(t, st.Continuing)
-}
-
-// Off stops an automatic continue for the queue playing now; a new queue
-// follows the setting again.
-func TestContinueOffStopsAutoContinue(t *testing.T) {
-	opts := DefaultOptions()
-	opts.AutoContinue = ContinueSimilar
-	p, ctx := castPlayer(t, Config{Options: opts,
-		Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
-			return tracks("x"), nil
-		}})
-	require.NoError(t, p.Play(ctx, tracks("a", "b", "c"), 0, Origin{}))
-	st, _ := p.Status(ctx)
-	require.True(t, st.Continuing)
-	require.NoError(t, p.Continue(ctx, ContinueOff))
-	require.NoError(t, p.Jump(ctx, 2))
-	time.Sleep(50 * time.Millisecond)
-	assert.Equal(t, []string{"a", "b", "c"}, queueIDs(t, ctx, p))
-	st, _ = p.Status(ctx)
-	assert.False(t, st.Continuing)
-
-	require.NoError(t, p.Play(ctx, tracks("d"), 0, Origin{}))
-	st, _ = p.Status(ctx)
-	assert.True(t, st.Continuing)
-}
-
-func TestContinueRejectsAnUnknownMode(t *testing.T) {
-	p, ctx := castPlayer(t, Config{})
-	err := p.Continue(ctx, "sometimes")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "similar")
-	assert.Contains(t, err.Error(), "off")
-}
-
-// Real mpv: Next after the queue played out continues it and plays.
-func TestNextAfterTheEndContinues(t *testing.T) {
-	t.Parallel()
-	bin, err := exec.LookPath("mpv")
-	if err != nil {
-		t.Skip("mpv not installed")
-	}
-	dir := t.TempDir()
-	res := pathResolver{}
-	for _, id := range []string{"a", "b"} {
-		res[id] = filepath.Join(dir, id+".wav")
-		writeWAV(t, res[id], 0.4)
-	}
-	p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res,
-		Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
-			return tracks("b"), nil
-		}})
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	run(t, ctx, p)
-
-	require.NoError(t, p.Play(ctx, tracks("a"), 0, Origin{Kind: "track"}))
-	require.Eventually(t, func() bool {
-		st, _ := p.Status(ctx)
-		return st.State == StateStopped
-	}, testenv.Wait, 20*time.Millisecond, "the queue did not end")
-	require.NoError(t, p.Next(ctx))
-	st, err := p.Status(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, "b", st.Track.ID)
-	assert.Equal(t, StatePlaying, st.State)
-	assert.True(t, st.Continuing)
-}
-
-// A continue that answers after the queue was replaced leaves the new queue
-// alone.
-func TestLateContinueLeavesANewQueueAlone(t *testing.T) {
-	release := make(chan struct{})
-	p, ctx := castPlayer(t, Config{Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
-		<-release
-		return tracks("x", "y"), nil
-	}})
-	require.NoError(t, p.Play(ctx, tracks("a", "b"), 1, Origin{}))
-	done := make(chan error, 1)
-	go func() { done <- p.Next(ctx) }()
-	require.Eventually(t, func() bool {
-		st, _ := p.Status(ctx)
-		return st.Continuing
-	}, testenv.Wait, 5*time.Millisecond)
-	require.NoError(t, p.Play(ctx, tracks("c", "d", "e"), 0, Origin{}))
-	close(release)
-	require.NoError(t, <-done)
-	st, err := p.Status(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, "c", st.Track.ID)
-	assert.Equal(t, []string{"c", "d", "e"}, queueIDs(t, ctx, p))
-}
-
 // A continue that fails is asked again on the next queue change; one that
 // found nothing new isn't.
 func TestFailedContinueIsRetried(t *testing.T) {
@@ -227,51 +123,6 @@ func TestFailedContinueIsRetried(t *testing.T) {
 			assert.Equal(t, tc.want, queueIDs(t, ctx, p))
 		})
 	}
-}
-
-// A background continue still fetching when continuing is switched off adds
-// nothing to the queue.
-func TestContinueOffDuringAFetchAddsNothing(t *testing.T) {
-	opts := DefaultOptions()
-	opts.AutoContinue = ContinueSimilar
-	started := make(chan struct{})
-	release := make(chan struct{})
-	var once atomic.Bool
-	p, ctx := castPlayer(t, Config{Options: opts,
-		Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
-			if once.CompareAndSwap(false, true) {
-				close(started)
-			}
-			<-release
-			return tracks("x"), nil
-		}})
-	require.NoError(t, p.Play(ctx, tracks("a", "b"), 1, Origin{}))
-	select {
-	case <-started:
-	case <-time.After(testenv.Wait):
-		t.Fatal("the continue never started")
-	}
-	require.NoError(t, p.Continue(ctx, ContinueOff))
-	close(release)
-	time.Sleep(100 * time.Millisecond)
-	assert.Equal(t, []string{"a", "b"}, queueIDs(t, ctx, p))
-}
-
-// A library removed while a continue is being fetched adds none of its tracks.
-func TestContinueSkipsALibraryRemovedMeanwhile(t *testing.T) {
-	started, release := make(chan struct{}), make(chan struct{})
-	p, ctx := castPlayer(t, Config{Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
-		close(started)
-		<-release
-		return []source.Track{{Library: "gone", ID: "x"}, {Library: "l", ID: "y"}}, nil
-	}})
-	require.NoError(t, p.Play(ctx, tracks("a"), 0, Origin{}))
-	require.NoError(t, p.Continue(ctx, ContinueRandom))
-	<-started
-	require.NoError(t, p.DropLibrary(ctx, "gone"))
-	close(release)
-	require.Eventually(t, func() bool { return queued(ctx, p) == 2 }, testenv.Wait, 10*time.Millisecond)
-	assert.Equal(t, []string{"a", "y"}, queueIDs(t, ctx, p))
 }
 
 // Clear leaves the queue empty and turns continuing off for it, whatever was
@@ -410,4 +261,172 @@ func TestClearStopsContinuing(t *testing.T) {
 			assert.Zero(t, asked.Load())
 		})
 	}
+}
+
+func TestContinuingBelongsToItsQueue(t *testing.T) {
+	s := testenv.NewSteps(t)
+	opts := DefaultOptions()
+	p, ctx := castPlayer(s.T, Config{Options: opts,
+		Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
+			return nil, nil
+		}})
+	continuing := func() bool {
+		s.Helper()
+		st, err := p.Status(ctx)
+		require.NoError(s, err)
+		return st.Continuing
+	}
+
+	s.Step("continue turned on for a queue ends with it")
+	require.NoError(s, p.Play(ctx, tracks("a"), 0, Origin{}))
+	require.NoError(s, p.Continue(ctx, ContinueRandom))
+	assert.True(s, continuing())
+	require.NoError(s, p.Play(ctx, tracks("b"), 0, Origin{}))
+	assert.False(s, continuing())
+
+	s.Step("an unknown mode is refused and changes nothing")
+	require.NoError(s, p.Continue(ctx, ContinueSimilar))
+	err := p.Continue(ctx, "sometimes")
+	require.Error(s, err)
+	assert.Contains(s, err.Error(), "similar")
+	assert.Contains(s, err.Error(), "off")
+	assert.True(s, continuing())
+
+	s.Step("off stops auto-continue for this queue only")
+	opts.AutoContinue = ContinueSimilar
+	require.NoError(s, p.Configure(ctx, opts))
+	require.NoError(s, p.Play(ctx, tracks("a", "b", "c"), 0, Origin{}))
+	require.True(s, continuing())
+	require.NoError(s, p.Continue(ctx, ContinueOff))
+	require.NoError(s, p.Jump(ctx, 2))
+	time.Sleep(50 * time.Millisecond)
+	assert.Equal(s, []string{"a", "b", "c"}, queueIDs(s, ctx, p))
+	assert.False(s, continuing())
+	require.NoError(s, p.Play(ctx, tracks("d"), 0, Origin{}))
+	assert.True(s, continuing())
+}
+
+func TestALateContinueAddsNothing(t *testing.T) {
+	s := testenv.NewSteps(t)
+	asked, release := make(chan struct{}, 8), make(chan struct{}, 8)
+	p, ctx := castPlayer(s.T, Config{Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
+		asked <- struct{}{}
+		<-release
+		return tracks("x", "y"), nil
+	}})
+	t.Cleanup(func() { close(release) })
+	feeding := func() bool {
+		var on bool
+		_ = p.do(ctx, func(context.Context) error { on = p.feeding; return nil })
+		return on
+	}
+
+	s.Step("a next waiting at the end leaves the queue that replaced it alone")
+	require.NoError(s, p.Play(ctx, tracks("a", "b"), 1, Origin{}))
+	done := make(chan error, 1)
+	go func() { done <- p.Next(ctx) }()
+	within(s, asked, "no continue")
+	require.NoError(s, p.Play(ctx, tracks("c", "d", "e"), 0, Origin{}))
+	release <- struct{}{}
+	require.NoError(s, within(s, done, "next never answered"))
+	assert.Equal(s, "c", playing(s, ctx, p))
+	assert.Equal(s, []string{"c", "d", "e"}, queueIDs(s, ctx, p))
+
+	s.Step("a fetch still running when continuing is turned off adds nothing")
+	opts := DefaultOptions()
+	opts.AutoContinue = ContinueSimilar
+	require.NoError(s, p.Configure(ctx, opts))
+	require.NoError(s, p.Play(ctx, tracks("a", "b"), 1, Origin{}))
+	within(s, asked, "the continue never started")
+	require.NoError(s, p.Continue(ctx, ContinueOff))
+	release <- struct{}{}
+	require.Eventually(s, func() bool { return !feeding() }, testenv.Wait, 5*time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
+	assert.Equal(s, []string{"a", "b"}, queueIDs(s, ctx, p))
+}
+
+func TestContinueSeeds(t *testing.T) {
+	s := testenv.NewSteps(t)
+	var mu sync.Mutex
+	var seeds [][]string
+	opts := DefaultOptions()
+	opts.AutoContinue = ContinueSimilar
+	p, ctx := castPlayer(s.T, Config{Options: opts,
+		Continue: func(_ context.Context, _ string, from []source.Track, _ map[source.Ref]bool) ([]source.Track, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			var got []string
+			for _, t := range from {
+				got = append(got, t.ID)
+			}
+			seeds = append(seeds, got)
+			return tracks(fmt.Sprintf("c%d", len(seeds))), nil
+		}})
+	calls := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(seeds)
+	}
+
+	s.Step("every track of the session seeds it, and a new play starts a new session")
+	require.NoError(s, p.Play(ctx, tracks("a", "b"), 1, Origin{}))
+	require.Eventually(s, func() bool { return queued(ctx, p) == 3 }, testenv.Wait, 5*time.Millisecond)
+	require.NoError(s, p.Next(ctx))
+	require.Eventually(s, func() bool { return calls() == 2 }, testenv.Wait, 5*time.Millisecond)
+	require.NoError(s, p.Play(ctx, tracks("x"), 0, Origin{}))
+	require.Eventually(s, func() bool { return calls() == 3 }, testenv.Wait, 5*time.Millisecond)
+	mu.Lock()
+	assert.Equal(s, [][]string{{"a", "b"}, {"a", "b", "c1"}, {"x"}}, seeds)
+	mu.Unlock()
+
+	s.Step("shuffled, the newest seeds are the tracks played last")
+	require.NoError(s, p.PlayShuffled(ctx, tracks("a", "b", "c", "d", "e", "f", "g", "h"), Origin{}))
+	played := []string{playing(s, ctx, p)}
+	for len(played) < 8 {
+		require.NoError(s, p.Next(ctx))
+		played = append(played, playing(s, ctx, p))
+	}
+	require.Eventually(s, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(seeds[len(seeds)-1]) == 8
+	}, testenv.Wait, 5*time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Equal(s, played, seeds[len(seeds)-1])
+}
+
+func TestRealMPVContinuesTheQueue(t *testing.T) {
+	t.Parallel()
+	bin := realMPV(t)
+	s := testenv.NewSteps(t)
+	res := wavs(s, 0.6, "a", "b")
+	p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res,
+		Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
+			return tracks("b"), nil
+		}})
+	ctx := run(s.T, context.Background(), p)
+
+	s.Step("next after the queue played out continues it and plays")
+	require.NoError(s, p.Play(ctx, tracks("a"), 0, Origin{Kind: "track"}))
+	require.Eventually(s, func() bool {
+		st, _ := p.Status(ctx)
+		return st.State == StateStopped
+	}, testenv.Wait, 20*time.Millisecond, "the queue did not end")
+	require.NoError(s, p.Next(ctx))
+	st, err := p.Status(ctx)
+	require.NoError(s, err)
+	assert.Equal(s, "b", st.Track.ID)
+	assert.Equal(s, StatePlaying, st.State)
+	assert.True(s, st.Continuing)
+
+	s.Step("with auto-continue on, the last track gets more behind it and playback goes on")
+	opts := DefaultOptions()
+	opts.AutoContinue = ContinueRandom
+	require.NoError(s, p.Configure(ctx, opts))
+	require.NoError(s, p.Play(ctx, tracks("a"), 0, Origin{Kind: "track"}))
+	require.Eventually(s, func() bool {
+		st, _ := p.Status(ctx)
+		return st.Track != nil && st.Track.ID == "b"
+	}, testenv.Wait, 20*time.Millisecond, "the queue did not continue")
 }

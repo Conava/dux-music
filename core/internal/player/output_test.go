@@ -67,74 +67,6 @@ func (r *fakeRemote) take() []string {
 	return out
 }
 
-// While a remote plays, every transport command reaches it and none needs
-// mpv (there is none here); taking playback back keeps the remote's spot.
-func TestRemoteGetsTransportCommands(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	p := New(Config{Binary: filepath.Join(t.TempDir(), "no-mpv")})
-	run(t, ctx, p)
-	r := &fakeRemote{}
-
-	require.NoError(t, p.SetRemote(ctx, r, false))
-	require.NoError(t, p.Play(ctx, tracks("a", "b", "c"), 0, Origin{}))
-	require.NoError(t, p.Pause(ctx))
-	require.NoError(t, p.Toggle(ctx))
-	require.NoError(t, p.Seek(ctx, 30, false))
-	require.NoError(t, p.Seek(ctx, -10, true))
-	require.NoError(t, p.SetVolume(ctx, 40, false))
-	require.NoError(t, p.Next(ctx))
-	assert.Equal(t, []string{"load a at 0", "paused false", "paused true", "paused false", "seek 30", "seek 20", "volume 40", "load b at 0"}, r.take())
-
-	q, err := p.Queue(ctx)
-	require.NoError(t, err)
-	require.NoError(t, p.RemoteUpdate(ctx, q.Items[2].UID, 42, true, 55))
-	st, err := p.Status(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, 2, st.Index)
-	assert.Equal(t, StatePaused, st.State)
-	assert.Equal(t, 42.0, st.Position)
-	assert.True(t, st.Casting)
-
-	require.NoError(t, p.SetRemote(ctx, nil, false))
-	st, err = p.Status(ctx)
-	require.NoError(t, err)
-	assert.False(t, st.Casting)
-	assert.Equal(t, StateStopped, st.State)
-	assert.Equal(t, 42.0, st.Position, "resume continues where the remote was")
-	assert.Equal(t, 2, st.Index)
-
-	require.NoError(t, p.SetRemote(ctx, r, false))
-	require.NoError(t, p.SetRepeat(ctx, RepeatAll))
-	require.NoError(t, p.Stop(ctx))
-	assert.Equal(t, []string{"load c at 42", "loop", "load c at -1", "stop"}, r.take(), "repeat all loops the remote's queue")
-}
-
-// Plays on a remote count like local ones: history and scrobbling follow
-// the same played event.
-func TestRemotePlaysCount(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	var mu sync.Mutex
-	played := 0
-	p := New(Config{Binary: filepath.Join(t.TempDir(), "no-mpv"), Publish: func(topic string, _ any) {
-		if topic == TopicPlayed {
-			mu.Lock()
-			played++
-			mu.Unlock()
-		}
-	}})
-	run(t, ctx, p)
-	require.NoError(t, p.SetRemote(ctx, &fakeRemote{}, false))
-	require.NoError(t, p.Play(ctx, []source.Track{{Library: "l", ID: "a", Duration: 100}}, 0, Origin{}))
-	for pos := 1.0; pos <= 51; pos++ {
-		require.NoError(t, p.RemoteUpdate(ctx, 0, pos, false, -1))
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	assert.Equal(t, 1, played)
-}
-
 // Runs real mpv (null output). A crossfade hands the queue to a second mpv
 // before the first track ends; the old one goes away after the fade, and a
 // skip during the fade ends it at once. Tracks of one album stay gapless.
@@ -224,39 +156,6 @@ func (r *fakeRemote) queue() (ids []string, final bool) {
 	return append([]string(nil), r.loaded...), r.final
 }
 
-// A stop rule ahead cuts the queue the receiver gets after its entry, so it
-// ends there by itself; clearing the rule gives the rest back.
-func TestCastQueueEndsAtTheStopRule(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	p := New(Config{Binary: filepath.Join(t.TempDir(), "no-mpv")})
-	run(t, ctx, p)
-	r := &fakeRemote{}
-	require.NoError(t, p.SetRemote(ctx, r, false))
-	require.NoError(t, p.Play(ctx, tracks("a", "b", "c", "d"), 0, Origin{}))
-
-	require.NoError(t, p.SetSleepAfter(ctx, 2))
-	got, final := r.queue()
-	assert.Equal(t, []string{"a", "b", "c"}, got)
-	assert.True(t, final)
-
-	require.NoError(t, p.SetSleep(ctx, SleepEndOfTrack, 0))
-	got, final = r.queue()
-	assert.Equal(t, []string{"a"}, got, "the end of the track cuts after the current one")
-	assert.True(t, final)
-
-	require.NoError(t, p.SetSleep(ctx, SleepOff, 0))
-	got, final = r.queue()
-	assert.Equal(t, []string{"a", "b", "c", "d"}, got)
-	assert.False(t, final)
-
-	require.NoError(t, p.SetSleepAfter(ctx, 1))
-	require.NoError(t, p.Remove(ctx, 1))
-	got, final = r.queue()
-	assert.Equal(t, []string{"a", "c", "d"}, got, "a rule whose entry left the queue lets the queue grow again")
-	assert.False(t, final)
-}
-
 // The receiver ran out at the stop rule: stopped with the next track lined
 // up, the rule cleared, the receiver told to stop. Anything else leaves the
 // cast alone.
@@ -324,66 +223,157 @@ func TestCastRunsOutAtTheStopRule(t *testing.T) {
 	}
 }
 
-// With repeat all a rule behind the current track is reached again: the
-// receiver gets the queue from the current track on, wrapped round to the entry.
-func TestCastQueueWrapsToARuleBehindWithRepeatAll(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	p := New(Config{Binary: filepath.Join(t.TempDir(), "no-mpv")})
-	run(t, ctx, p)
-	r := &fakeRemote{}
-	require.NoError(t, p.SetRemote(ctx, r, false))
-	require.NoError(t, p.Play(ctx, tracks("a", "b", "c", "d"), 0, Origin{}))
-	require.NoError(t, p.SetRepeat(ctx, RepeatAll))
-	require.NoError(t, p.SetSleepAfter(ctx, 1))
-	require.NoError(t, p.Jump(ctx, 2))
-	got, final := r.queue()
-	assert.Equal(t, []string{"c", "d", "a", "b"}, got)
-	assert.True(t, final)
-	assert.Equal(t, 0, r.index)
-}
-
-// A rule whose entry lies behind the current track can't fire: it is
-// cleared, unless repeat all comes back to it.
-func TestStopRuleBehindTheCurrentTrack(t *testing.T) {
-	for _, tt := range []struct {
-		repeat string
-		want   string
-	}{{RepeatOff, SleepOff}, {RepeatAll, SleepAfterEntry}} {
-		t.Run(tt.repeat, func(t *testing.T) {
-			p, ctx := castPlayer(t, Config{})
-			require.NoError(t, p.Play(ctx, tracks("a", "b", "c", "d"), 0, Origin{}))
-			require.NoError(t, p.SetRepeat(ctx, tt.repeat))
-			require.NoError(t, p.SetSleepAfter(ctx, 1))
-			require.NoError(t, p.Jump(ctx, 3))
-			st, err := p.Status(ctx)
-			require.NoError(t, err)
-			assert.Equal(t, tt.want, st.Sleep.Mode)
-		})
+// While a remote plays, every transport command reaches it and none needs
+// mpv (there is none here).
+func TestARemoteTakesOverPlayback(t *testing.T) {
+	s := testenv.NewSteps(t)
+	var mu sync.Mutex
+	played := 0
+	p := New(Config{Binary: filepath.Join(t.TempDir(), "no-mpv"), Publish: func(topic string, _ any) {
+		if topic == TopicPlayed {
+			mu.Lock()
+			played++
+			mu.Unlock()
+		}
+	}})
+	plays := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return played
 	}
+	ctx := run(t, context.Background(), p)
+	r := &fakeRemote{}
+	require.NoError(s, p.SetRemote(ctx, r, false))
+	status := func() Status {
+		s.Helper()
+		st, err := p.Status(ctx)
+		require.NoError(s, err)
+		return st
+	}
+
+	s.Step("every transport command reaches it")
+	require.NoError(s, p.Play(ctx, tracks("a", "b", "c"), 0, Origin{}))
+	require.NoError(s, p.Pause(ctx))
+	require.NoError(s, p.Toggle(ctx))
+	require.NoError(s, p.Seek(ctx, 30, false))
+	require.NoError(s, p.Seek(ctx, -10, true))
+	require.NoError(s, p.SetVolume(ctx, 40, false))
+	require.NoError(s, p.Next(ctx))
+	assert.Equal(s, []string{"load a at 0", "paused false", "paused true", "paused false", "seek 30", "seek 20", "volume 40", "load b at 0"}, r.take())
+
+	s.Step("what it reports is followed, and taking playback back keeps its spot")
+	q, err := p.Queue(ctx)
+	require.NoError(s, err)
+	require.NoError(s, p.RemoteUpdate(ctx, q.Items[2].UID, 42, true, 55))
+	st := status()
+	assert.Equal(s, 2, st.Index)
+	assert.Equal(s, StatePaused, st.State)
+	assert.Equal(s, 42.0, st.Position)
+	assert.True(s, st.Casting)
+	require.NoError(s, p.SetRemote(ctx, nil, false))
+	st = status()
+	assert.False(s, st.Casting)
+	assert.Equal(s, StateStopped, st.State)
+	assert.Equal(s, 42.0, st.Position, "resume continues where the remote was")
+	assert.Equal(s, 2, st.Index)
+
+	s.Step("repeat all loops the remote's queue")
+	require.NoError(s, p.SetRemote(ctx, r, false))
+	require.NoError(s, p.SetRepeat(ctx, RepeatAll))
+	require.NoError(s, p.Stop(ctx))
+	assert.Equal(s, []string{"load c at 42", "loop", "load c at -1", "stop"}, r.take())
+
+	s.Step("a listen on it counts once, also when it is handed over half way")
+	// The stop ended the cast.
+	require.NoError(s, p.SetRemote(ctx, &fakeRemote{}, false))
+	require.NoError(s, p.Play(ctx, []source.Track{{Library: "l", ID: "x", Duration: 600}}, 0, Origin{}))
+	q, err = p.Queue(ctx)
+	require.NoError(s, err)
+	uid := q.Items[0].UID
+	for pos := 1.0; pos <= 600; pos++ {
+		if pos == 250 {
+			require.NoError(s, p.SetRemote(ctx, &fakeRemote{}, false))
+		}
+		require.NoError(s, p.RemoteUpdate(ctx, uid, pos, false, -1))
+	}
+	assert.Equal(s, 1, plays())
+
+	s.Step("a queue started paused over a playing one never unpauses it")
+	r = &fakeRemote{}
+	require.NoError(s, p.SetRemote(ctx, r, false))
+	require.NoError(s, p.Play(ctx, tracks("x", "y"), 0, Origin{}))
+	require.Equal(s, StatePlaying, status().State)
+	r.take()
+	require.NoError(s, p.QueueShuffled(ctx, tracks("a", "b", "c"), Origin{}))
+	assert.Equal(s, StatePaused, status().State)
+	after := r.take()
+	require.NotEmpty(s, after)
+	assert.Equal(s, "paused true", after[0], "paused before the new queue loads")
+	assert.NotContains(s, after, "paused false")
 }
 
-// A queue started paused over a playing one never unpauses the remote for the new track.
-func TestQueueShuffledStaysPausedOverAPlayingQueue(t *testing.T) {
+// A stop rule ahead cuts the queue the receiver gets after its entry, so it
+// ends there by itself.
+func TestACastQueueFollowsTheStopRule(t *testing.T) {
+	s := testenv.NewSteps(t)
+	p, ctx := castPlayer(s.T, Config{})
 	r := &fakeRemote{}
-	p, ctx := castPlayer(t, Config{})
-	require.NoError(t, p.SetRemote(ctx, r, false))
-	require.NoError(t, p.Play(ctx, tracks("x", "y"), 0, Origin{}))
-	st, err := p.Status(ctx)
-	require.NoError(t, err)
-	require.Equal(t, StatePlaying, st.State)
+	require.NoError(s, p.SetRemote(ctx, r, false))
+	require.NoError(s, p.Play(ctx, tracks("a", "b", "c", "d"), 0, Origin{}))
+	gets := func(final bool, ids ...string) {
+		s.Helper()
+		got, f := r.queue()
+		assert.Equal(s, ids, got)
+		assert.Equal(s, final, f, "final")
+	}
 
-	r.mu.Lock()
-	mark := len(r.log)
-	r.mu.Unlock()
-	require.NoError(t, p.QueueShuffled(ctx, tracks("a", "b", "c"), Origin{}))
-	st, err = p.Status(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, StatePaused, st.State)
-	r.mu.Lock()
-	after := append([]string{}, r.log[mark:]...)
-	r.mu.Unlock()
-	require.NotEmpty(t, after)
-	assert.Equal(t, "paused true", after[0], "paused before the new queue loads")
-	assert.NotContains(t, after, "paused false")
+	s.Step("it ends after the rule's entry, or the current track for end of track")
+	require.NoError(s, p.SetSleepAfter(ctx, 2))
+	gets(true, "a", "b", "c")
+	require.NoError(s, p.SetSleep(ctx, SleepEndOfTrack, 0))
+	gets(true, "a")
+
+	s.Step("clearing the rule, or its entry leaving the queue, gives the rest back")
+	require.NoError(s, p.SetSleep(ctx, SleepOff, 0))
+	gets(false, "a", "b", "c", "d")
+	require.NoError(s, p.SetSleepAfter(ctx, 1))
+	require.NoError(s, p.Remove(ctx, 1))
+	gets(false, "a", "c", "d")
+
+	s.Step("with repeat all a rule behind wraps the queue round to it")
+	require.NoError(s, p.Play(ctx, tracks("a", "b", "c", "d"), 0, Origin{}))
+	require.NoError(s, p.SetRepeat(ctx, RepeatAll))
+	require.NoError(s, p.SetSleepAfter(ctx, 1))
+	require.NoError(s, p.Jump(ctx, 2))
+	gets(true, "c", "d", "a", "b")
+	assert.Equal(s, 0, r.index)
+}
+
+func TestAStopRuleThatCannotFire(t *testing.T) {
+	s := testenv.NewSteps(t)
+	p, ctx := castPlayer(s.T, Config{})
+	require.NoError(s, p.Play(ctx, tracks("a", "b", "c", "d"), 1, Origin{}))
+	mode := func() string {
+		s.Helper()
+		st, err := p.Status(ctx)
+		require.NoError(s, err)
+		return st.Sleep.Mode
+	}
+
+	s.Step("one outside the queue or behind is refused, numbered as the user sees it")
+	assert.ErrorContains(s, p.SetSleepAfter(ctx, 4), "queue entry 5 doesn't exist")
+	assert.ErrorContains(s, p.SetSleepAfter(ctx, 0), "queue entry 1 is behind the current track")
+	assert.Equal(s, SleepOff, mode())
+	assert.NoError(s, p.SetSleepAfter(ctx, 2))
+
+	s.Step("one passed by a jump is cleared")
+	require.NoError(s, p.Jump(ctx, 3))
+	assert.Equal(s, SleepOff, mode())
+
+	s.Step("unless repeat all comes back to it")
+	require.NoError(s, p.Jump(ctx, 0))
+	require.NoError(s, p.SetRepeat(ctx, RepeatAll))
+	require.NoError(s, p.SetSleepAfter(ctx, 1))
+	require.NoError(s, p.Jump(ctx, 3))
+	assert.Equal(s, SleepAfterEntry, mode())
 }

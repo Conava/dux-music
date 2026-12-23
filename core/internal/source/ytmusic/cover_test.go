@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 func coreImage(t *testing.T) []byte {
@@ -62,47 +63,45 @@ func TestCoverRefusesAHostOutsideTheList(t *testing.T) {
 	}
 }
 
-func TestCoverSizesTheImageAndKeepsItInTheCache(t *testing.T) {
+func TestCoverIsFetchedOnceAndBadAnswersAreErrors(t *testing.T) {
 	t.Parallel()
+	st := testenv.NewSteps(t)
 	srv := newCoreServer(t)
 	img := coreImage(t)
+
+	st.Step("a cover is sized and kept in the cache")
 	srv.assets["/cover1=w300-h300-l90-rj"] = img
 	src := coreSource(t, srv)
 	id := srv.URL + "/cover1"
 
 	path, err := src.Cover(t.Context(), id, 300)
-	require.NoError(t, err)
+	require.NoError(st, err)
 	got, err := os.ReadFile(path)
-	require.NoError(t, err)
-	assert.Equal(t, img, got)
-	assert.Contains(t, path, src.coverDir)
+	require.NoError(st, err)
+	assert.Equal(st, img, got)
+	assert.Contains(st, path, src.coverDir)
 
 	again, err := src.Cover(t.Context(), id, 300)
-	require.NoError(t, err)
-	assert.Equal(t, path, again)
-	assert.Equal(t, 1, srv.count("asset:"), "the second call reads the cache")
+	require.NoError(st, err)
+	assert.Equal(st, path, again)
+	assert.Equal(st, 1, srv.count("asset:"), "the second call reads the cache")
 
 	u, err := src.coverURL("https://lh3.googleusercontent.com/abc", 99999)
-	require.NoError(t, err)
-	assert.Equal(t, "https://lh3.googleusercontent.com/abc=w1200-h1200-l90-rj", u, "sizes are clamped")
+	require.NoError(st, err)
+	assert.Equal(st, "https://lh3.googleusercontent.com/abc=w1200-h1200-l90-rj", u, "sizes are clamped")
 	u, err = src.coverURL("https://i.ytimg.com/vi/x/hq.jpg?sqp=1", 300)
-	require.NoError(t, err)
-	assert.Equal(t, "https://i.ytimg.com/vi/x/hq.jpg?sqp=1", u, "ytimg thumbnails have fixed sizes")
-}
+	require.NoError(st, err)
+	assert.Equal(st, "https://i.ytimg.com/vi/x/hq.jpg?sqp=1", u, "ytimg thumbnails have fixed sizes")
 
-func TestCoverFailuresAreErrorsNotFiles(t *testing.T) {
-	t.Parallel()
-	srv := newCoreServer(t)
+	st.Step("a bad answer is an error, not a file")
 	srv.assets["/page=w544-h544-l90-rj"] = []byte("<html>not an image</html>")
 	srv.moved["/away=w544-h544-l90-rj"] = "https://evil.example/x"
-	src := coreSource(t, srv)
-
-	_, err := src.Cover(t.Context(), srv.URL+"/page", 0)
-	assert.ErrorContains(t, err, "unexpected")
+	_, err = src.Cover(t.Context(), srv.URL+"/page", 0)
+	assert.ErrorContains(st, err, "unexpected")
 	_, err = src.Cover(t.Context(), srv.URL+"/missing", 0)
-	assert.ErrorContains(t, err, "404")
+	assert.ErrorContains(st, err, "404")
 	_, err = src.Cover(t.Context(), srv.URL+"/away", 0)
-	assert.ErrorIs(t, err, source.ErrRedirected, "a redirect off the host list is refused")
+	assert.ErrorIs(st, err, source.ErrRedirected, "a redirect off the host list is refused")
 }
 
 func TestAPlaceholderIsNoCoverAndAskedForOnce(t *testing.T) {

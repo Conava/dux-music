@@ -33,50 +33,44 @@ func evidenceServer(t *testing.T, artist string, labelled int) *labelServer {
 	return newLabelServer(t, ids...)
 }
 
-func TestAnArtistIsAIOnlyWhenItsCheckedTracksAreClearlyLabelled(t *testing.T) {
-	const artist = "UCartistAAAAAAAAAAAAAAAA"
+// An artist needs a clear majority of its checked tracks labelled, an album all of them.
+func TestAnArtistOrAlbumIsAIOnlyWhenItsCheckedTracksAreClearlyLabelled(t *testing.T) {
+	const artist, album = "UCartistAAAAAAAAAAAAAAAA", "MPREb_albumBBBB"
 	for name, c := range map[string]struct {
+		onAlbum         bool
 		labelled, clean int
 		want            bool
 	}{
-		"nothing checked":                       {0, 0, false},
-		"two labelled, not enough":              {2, 0, false},
-		"three labelled":                        {3, 0, true},
-		"three labelled and one clean":          {3, 1, false},
-		"nine labelled and one clean":           {9, 1, true},
-		"eight labelled and one clean":          {8, 1, false},
-		"a long catalog with a few clean":       {30, 3, true},
-		"a long catalog with more than a tenth": {30, 4, false},
-		"a human artist with a few labelled":    {3, 20, false},
-		"a human artist with one labelled":      {1, 12, false},
-		"clean tracks only":                     {0, 15, false},
+		"artist: nothing checked":                       {false, 0, 0, false},
+		"artist: two labelled, not enough":              {false, 2, 0, false},
+		"artist: three labelled":                        {false, 3, 0, true},
+		"artist: three labelled and one clean":          {false, 3, 1, false},
+		"artist: nine labelled and one clean":           {false, 9, 1, true},
+		"artist: eight labelled and one clean":          {false, 8, 1, false},
+		"artist: a long catalog with a few clean":       {false, 30, 3, true},
+		"artist: a long catalog with more than a tenth": {false, 30, 4, false},
+		"artist: a human with a few labelled":           {false, 3, 20, false},
+		"artist: a human with one labelled":             {false, 1, 12, false},
+		"artist: clean tracks only":                     {false, 0, 15, false},
+		"album: one labelled track":                     {true, 1, 0, false},
+		"album: two labelled":                           {true, 2, 0, true},
+		"album: two and one clean":                      {true, 2, 1, false},
+		"album: all of a long one":                      {true, 11, 0, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			// the labelled ones are the first c.labelled ids, as evidenceServer names them
 			srv := evidenceServer(t, artist, c.labelled)
 			ck := closed(t, NewChecker(CheckerOptions{Client: srv.Client(), Base: srv.URL}))
-			seed(t, ck, artist, "", c.labelled, c.clean)
-			assert.Equal(t, c.want, ck.ArtistAI(artist))
-		})
-	}
-}
-
-func TestAnAlbumIsAIWhenAllItsCheckedTracksAreLabelled(t *testing.T) {
-	const artist, album = "UCartistBBBBBBBBBBBBBBBB", "MPREb_albumBBBB"
-	for name, c := range map[string]struct {
-		labelled, clean int
-		want            bool
-	}{
-		"one labelled track":  {1, 0, false},
-		"two labelled":        {2, 0, true},
-		"two and one clean":   {2, 1, false},
-		"all of a long album": {11, 0, true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			srv := evidenceServer(t, artist, c.labelled)
-			ck := closed(t, NewChecker(CheckerOptions{Client: srv.Client(), Base: srv.URL}))
-			seed(t, ck, artist, album, c.labelled, c.clean)
-			assert.Equal(t, c.want, ck.AlbumAI(album))
+			on := ""
+			if c.onAlbum {
+				on = album
+			}
+			seed(t, ck, artist, on, c.labelled, c.clean)
+			got := ck.ArtistAI(artist)
+			if c.onAlbum {
+				got = ck.AlbumAI(album)
+			}
+			assert.Equal(t, c.want, got)
 		})
 	}
 }

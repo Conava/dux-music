@@ -76,34 +76,39 @@ func TestRuleDownloadsWaitOnMetered(t *testing.T) {
 	}
 }
 
-// A track kept by hand downloads anyway, also one a rule had queued.
-func TestKeptByHandDownloadsOnMetered(t *testing.T) {
-	ctx := context.Background()
-	e, _ := metered(t)
-	e.cat.albums = map[string][]string{"al": {"a"}}
-	e.setRules(t, album("al"))
-	e.c.Sync(ctx, e.lib, all)
-	require.Eventually(t, func() bool { return e.waits(t) == "metered" }, testenv.Wait, 5*time.Millisecond)
-	require.NoError(t, keep(e, true, "a"))
-	assert.Eventually(t, e.has(t, "a"), testenv.Wait, 5*time.Millisecond)
-}
-
 // A rule's download under way stops when the connection turns metered, and
-// starts over once it may.
+// starts over once it may. A track kept by hand downloads anyway, also one a
+// rule had queued.
 func TestRuleDownloadStopsWhenTheConnectionTurnsMetered(t *testing.T) {
+	s := testenv.NewSteps(t)
+	ctx := context.Background()
 	e, change := metered(t)
 	release := make(chan struct{})
 	e.cat.hold = map[string]chan struct{}{"a": release}
+	e.cat.albums = map[string][]string{"al": {"b"}}
 	e.setRules(t, played(Limit{Songs: 5}))
-	e.c.Played(context.Background(), source.Track{Library: e.lib, ID: "a"})
-	require.Eventually(t, func() bool { return e.waits(t) == "metered" }, testenv.Wait, 5*time.Millisecond)
+	e.c.Played(ctx, source.Track{Library: e.lib, ID: "a"})
+	require.Eventually(s, func() bool { return e.waits(s.T) == "metered" }, testenv.Wait, 5*time.Millisecond)
+
+	s.Step("turning metered stops the download under way")
 	change(false)
-	require.Eventually(t, func() bool { return e.hits("a") == 1 }, testenv.Wait, 5*time.Millisecond)
+	require.Eventually(s, func() bool { return e.hits("a") == 1 }, testenv.Wait, 5*time.Millisecond)
 	change(true)
-	require.Eventually(t, func() bool { return e.waits(t) == "metered" }, testenv.Wait, 5*time.Millisecond)
+	require.Eventually(s, func() bool { return e.waits(s.T) == "metered" }, testenv.Wait, 5*time.Millisecond)
 	close(release)
 	time.Sleep(100 * time.Millisecond)
-	assert.Empty(t, cached(t, e.c))
+	assert.Empty(s, cached(s.T, e.c))
+
+	s.Step("it starts over once it may")
 	change(false)
-	assert.Eventually(t, e.has(t, "a"), testenv.Wait, 5*time.Millisecond)
+	assert.Eventually(s, e.has(s.T, "a"), testenv.Wait, 5*time.Millisecond)
+
+	s.Step("a queued track kept by hand downloads on a metered connection")
+	change(true)
+	e.setRules(s.T, played(Limit{Songs: 5}), album("al"))
+	e.c.Sync(ctx, e.lib, all)
+	require.Eventually(s, func() bool { return e.waits(s.T) == "metered" }, testenv.Wait, 5*time.Millisecond)
+	assert.Zero(s, e.hits("b"))
+	require.NoError(s, keep(e, true, "b"))
+	assert.Eventually(s, func() bool { return len(cached(s.T, e.c)) == 2 }, testenv.Wait, 5*time.Millisecond)
 }

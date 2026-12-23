@@ -20,93 +20,6 @@ import (
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
-// An output that won't open pauses and says so with its own code, instead of
-// looking like a track that stopped by itself.
-func TestBuiltinReportsOutputThatWontOpen(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		old := builtinOutput
-		builtinOutput = func(context.Context) (engine.Output, error) {
-			n := engine.NewNull(false)
-			n.OpenErr = errors.New("no reply")
-			return n, nil
-		}
-		t.Cleanup(func() { builtinOutput = old })
-		dir := t.TempDir()
-		res := pathResolver{"a": filepath.Join(dir, "a.wav")}
-		writeWAV(t, res["a"], 5)
-
-		errs := make(chan map[string]string, 8)
-		p := New(Config{
-			Binary:   filepath.Join(dir, "no-mpv"),
-			Socket:   filepath.Join(dir, "mpv.sock"),
-			Resolver: res,
-			Options:  DefaultOptions(),
-			Publish: func(topic string, data any) {
-				if topic == TopicError {
-					errs <- data.(map[string]string)
-				}
-			},
-		})
-		ctx, cancel := context.WithCancel(context.Background())
-		t.Cleanup(cancel)
-		run(t, ctx, p)
-
-		require.NoError(t, p.Play(ctx, []source.Track{{Library: "l", ID: "a", Title: "a"}}, 0, Origin{Kind: "adhoc"}))
-		select {
-		case e := <-errs:
-			assert.Equal(t, CodeNoOutput, e["code"])
-			assert.Contains(t, e["message"], "no reply")
-		case <-time.After(10 * time.Second):
-			t.Fatal("no error reached the UI")
-		}
-	})
-}
-
-// An output that fails mid-track pauses and says so too.
-func TestBuiltinReportsOutputLostMidTrack(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		out := useNull(t)
-		dir := t.TempDir()
-		res := pathResolver{"a": filepath.Join(dir, "a.wav")}
-		writeWAV(t, res["a"], 5)
-
-		errs := make(chan map[string]string, 8)
-		p := New(Config{
-			Binary:   filepath.Join(dir, "no-mpv"),
-			Socket:   filepath.Join(dir, "mpv.sock"),
-			Resolver: res,
-			Options:  DefaultOptions(),
-			Publish: func(topic string, data any) {
-				if topic == TopicError {
-					errs <- data.(map[string]string)
-				}
-			},
-		})
-		ctx, cancel := context.WithCancel(context.Background())
-		t.Cleanup(cancel)
-		run(t, ctx, p)
-
-		require.NoError(t, p.Play(ctx, []source.Track{{Library: "l", ID: "a", Title: "a"}}, 0, Origin{Kind: "adhoc"}))
-		require.Eventually(t, func() bool {
-			st, _ := p.Status(ctx)
-			return st.State == StatePlaying && st.Position > 0.2
-		}, testenv.Wait, 20*time.Millisecond)
-
-		out().FailWrites(errors.New("sink removed"))
-		select {
-		case e := <-errs:
-			assert.Equal(t, CodeNoOutput, e["code"])
-			assert.Contains(t, e["message"], "sink removed")
-		case <-time.After(10 * time.Second):
-			t.Fatal("no error reached the UI")
-		}
-		require.Eventually(t, func() bool {
-			st, _ := p.Status(ctx)
-			return st.State == StatePaused
-		}, testenv.Wait, 20*time.Millisecond, "it should pause")
-	})
-}
-
 type flakyResolver struct {
 	pathResolver
 	failed atomic.Bool
@@ -304,4 +217,54 @@ func copyFixture(t *testing.T, src, dst string) {
 	data, err := os.ReadFile(src)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(dst, data, 0o644))
+}
+
+// An output that won't open or fails mid-track pauses and says so with its own
+// code, instead of looking like a track that stopped by itself.
+func TestBuiltinReportsAnOutputItCannotUse(t *testing.T) {
+	for name, tt := range map[string]struct {
+		wontOpen bool
+		cause    string
+	}{
+		"won't open":     {true, "no reply"},
+		"lost mid-track": {false, "sink removed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				out := useNull(t)
+				if tt.wontOpen {
+					builtinOutput = func(context.Context) (engine.Output, error) {
+						n := engine.NewNull(false)
+						n.OpenErr = errors.New(tt.cause)
+						return n, nil
+					}
+				}
+				errs := make(chan map[string]string, 8)
+				p := New(Config{Binary: filepath.Join(t.TempDir(), "no-mpv"), Resolver: wavs(t, 5, "a"), Options: DefaultOptions(),
+					Publish: func(topic string, data any) {
+						if topic == TopicError {
+							errs <- data.(map[string]string)
+						}
+					}})
+				ctx := run(t, context.Background(), p)
+				require.NoError(t, p.Play(ctx, tracks("a"), 0, Origin{Kind: "adhoc"}))
+				if !tt.wontOpen {
+					require.Eventually(t, func() bool {
+						st, _ := p.Status(ctx)
+						return st.State == StatePlaying && st.Position > 0.2
+					}, testenv.Wait, 20*time.Millisecond)
+					out().FailWrites(errors.New(tt.cause))
+				}
+				e := within(t, errs, "no error reached the UI")
+				assert.Equal(t, CodeNoOutput, e["code"])
+				assert.Contains(t, e["message"], tt.cause)
+				if !tt.wontOpen {
+					require.Eventually(t, func() bool {
+						st, _ := p.Status(ctx)
+						return st.State == StatePaused
+					}, testenv.Wait, 20*time.Millisecond, "it should pause")
+				}
+			})
+		})
+	}
 }
