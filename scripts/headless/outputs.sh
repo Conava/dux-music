@@ -34,13 +34,31 @@ remove_tree() {
     rm -rf --one-file-system "$1" 2>/dev/null
 }
 
+# stop_sandbox DIR: ends whatever still runs in a run's sandbox, told by the HOME the run gave it
+stop_sandbox() {
+    local f pids=() pid
+    for f in /proc/[0-9]*/environ; do
+        grep -qzxF "HOME=$1/home" "$f" 2>/dev/null || continue
+        pid=${f#/proc/}
+        pids+=("${pid%/environ}")
+    done
+    [ ${#pids[@]} = 0 ] && return
+    kill "${pids[@]}" 2>/dev/null
+    sleep 1
+    for pid in "${pids[@]}"; do
+        grep -qzxF "HOME=$1/home" "/proc/$pid/environ" 2>/dev/null && kill -9 "$pid" 2>/dev/null
+    done
+}
+
 # Live folders in /tmp and linked binaries whose run.sh is gone.
 remove_dead_runs() { # binary link dir
     local d pid
     for d in /tmp/dph.??????; do
         # an empty marker is a run that is writing it just now
         [ -O "$d" ] && [ -s "$d/$MARK" ] || continue
-        owner_alive "$d/$MARK" || remove_tree "$d"
+        owner_alive "$d/$MARK" && continue
+        stop_sandbox "$d"
+        remove_tree "$d"
     done
     for d in "$1"/*; do
         pid=${d##*/}

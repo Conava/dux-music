@@ -19,7 +19,7 @@ if [ -z "${HEADLESS_ONCE:-}" ] && head -n 10 "$scenario" | grep -q '^# headless-
 fi
 # Held until this script ends: at most JOBS_MAX sessions run on the machine at once, whichever sweep they belong to.
 . "$here/slots.sh"
-take_slots "$scenario"
+take_slots "$scenario" || exit 1
 # Short on purpose: Hyprland's socket path below it has to fit in 108 bytes.
 links="$repo/core/bin/.runs"
 remove_dead_runs "$links"
@@ -34,6 +34,7 @@ saved=
 finish() {
     [ -n "$saved" ] && return
     saved=1
+    stop_sandbox "$W"
     mkdir -p "$out" && proc_id $$ >"$out/$MARK" && cp -a "$W/out/." "$out/" 2>/dev/null
     [ "$status" = 0 ] || touch "$out/failed"
     ln -sfn "$out" "$runs/latest"
@@ -43,7 +44,12 @@ finish() {
     prune_old
 }
 trap finish EXIT
-trap 'exit 130' INT TERM HUP
+# timeout passes the signal to its group, so the session's own cleanup stops the daemon, mpv and the window
+stop_session() {
+    [ -n "${session:-}" ] && kill -TERM "$session" 2>/dev/null && wait "$session" 2>/dev/null
+    exit 130
+}
+trap stop_session INT TERM HUP
 proc_id $$ >"$W/$MARK"
 mkdir -p "$W"/{bin,home,out,rt,music,tree,config/qtengine,state,cache,data}
 chmod 700 "$W/rt"
@@ -2678,13 +2684,19 @@ sed "s|<listen>[^<]*</listen>|<listen>unix:dir=$W/rt</listen>|" /usr/share/dbus-
 sed -i 's|<includedir>session.d</includedir>|<includedir>/usr/share/dbus-1/session.d</includedir>|' "$W/dbus.conf"
 
 # The dead proxy keeps lyrics providers and artist lookups off the network (localhost, the fake server, bypasses it). Switching the lyrics setting off instead would drop the menu rows the lyrics scenario checks.
-env -i LANG=C.UTF-8 USER="$USER" HOME="$W/home" PATH="$W/bin:$links/$$:/usr/bin:/bin" XDG_RUNTIME_DIR="$W/rt" \
+# In the background and waited for, so a signal reaches the trap at once; the session holds no slot.
+(
+drop_slots
+exec env -i LANG=C.UTF-8 USER="$USER" HOME="$W/home" PATH="$W/bin:$links/$$:/usr/bin:/bin" XDG_RUNTIME_DIR="$W/rt" \
     XDG_CONFIG_HOME="$W/config" XDG_STATE_HOME="$W/state" XDG_CACHE_HOME="$W/cache" XDG_DATA_HOME="$W/data" \
     HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 ${FLATPAK_ID:+FLATPAK_ID="$FLATPAK_ID"} \
     XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/share}" QT_QPA_PLATFORMTHEME=qtengine DMUSIC_WINRULES=off DMUSIC_CAST=off DMUSIC_BACKEND="${DMUSIC_BACKEND:-}" \
     DMUSIC_DISABLE_HOT_RELOAD=1 HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_CRASHREPORTER=1 \
     W="$W" LIB="$here/lib.sh" HEADLESS_REPO="$repo" SCENARIO="$scenario" HEADLESS_NOLIB="$nolib" SERVER="${SERVER:-}" YTM="${YTM:-}" GAP_MAX="${GAP_MAX:-}" SEEN_MAX="${SEEN_MAX:-}" DELAY="${DELAY:-}" SETTLE="${SETTLE:-}" FEEL_LEGS="${FEEL_LEGS:-}" FEEL_SPEED="${FEEL_SPEED:-}" FEEL_COST="${FEEL_COST:-}" HEADLESS_PROFILE="${HEADLESS_PROFILE:-}" HEADLESS_SCALE="${HEADLESS_SCALE:-}" \
     timeout -k 30 "${HEADLESS_TIMEOUT:-$limit}" dbus-run-session --config-file="$W/dbus.conf" -- bash "$here/session.sh"
+) &
+session=$!
+wait "$session"
 status=$?
 
 log="$W/out/ui.log"

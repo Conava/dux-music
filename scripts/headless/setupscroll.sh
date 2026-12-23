@@ -20,11 +20,16 @@ read -r x y w h _ < <(ask rect interfaceLists)
 read -r wx wy < <(winat)
 pointer m $((wx + x + w / 2)) $((wy + y + h / 2))
 settle 0.5 150
-ui timedFrom main
-pointer "$(for turn in 1 -1; do for _ in $(seq 24); do printf 'w %s\ns 30\n' "$turn"; done; done)"
-# the turns themselves take 1.44 s
-sleep 2
-frames=$(ask timedStop)
+# Each way is timed on its own: turns past the end of the lists move nothing, so no frame follows until the lists
+# scroll again, and a recording over both ways would count that pause as a gap.
+frames=
+for turn in 1 -1; do
+    ui timedFrom main
+    pointer "$(for _ in $(seq 24); do printf 'w %s\ns 30\n' "$turn"; done)"
+    # the turns themselves take 0.72 s
+    sleep 1.2
+    frames+=" $(ask timedStop)"
+done
 worst=$(tr ' ' '\n' <<<"$frames" | sort -n | tail -1)
 echo "$frames" >"$W/out/scroll.frames"
 [ "$(wc -w <<<"$frames")" -gt 10 ] || { echo "FAIL the lists did not scroll: $(wc -w <<<"$frames") frames" | tee -a "$W/out/facts.txt"; failed=1; }
