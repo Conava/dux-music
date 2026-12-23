@@ -348,27 +348,31 @@ settle 1
 ui pref navStyle '"auto"'
 shot_screen() { grim "$W/out/cards-$1.png"; }
 height_of() { local x y w h; read -r x y w h _ < <(ask rect "$1"); echo "${h:-0}"; }
-# all three cards are equally high, and at least $2 px
+# all three cards are equally high, and at least $2 px; sets height (no subshell, so a failure counts)
 same_height() {
     local a r b
     a=$(height_of navStyle-auto) r=$(height_of navStyle-rail) b=$(height_of navStyle-bar)
     fact "$1: auto $a rail $r bar $b"
     if [ "$a" -lt "$2" ] || [ "$a" != "$r" ] || [ "$a" != "$b" ]; then fail "$1: cards differ in height"; fi
-    echo "$a"
+    height=$a
 }
 ui settings pages
 settle 2.5
 size_settings 960 900
-wide=$(same_height wide 40)
+same_height wide 40
+wide=$height
 shot_screen wide
 size_settings 520 900
-narrow=$(same_height narrow 40)
+same_height narrow 40
+narrow=$height
 shot_screen narrow
 size_settings 960 900
-again=$(same_height wide-again 40)
+same_height wide-again 40
+again=$height
 [ "$again" = "$wide" ] || fail "back to wide: height $again, wanted $wide"
 size_settings 520 900
-again=$(same_height narrow-again 40)
+same_height narrow-again 40
+again=$height
 [ "$again" = "$narrow" ] || fail "back to narrow: height $again, wanted $narrow"
 read -r x y w h _ < <(ask rect navStyle-auto)
 wclick "$((x + w / 2))" "$((y + h / 2))" "Dux Music Settings"
