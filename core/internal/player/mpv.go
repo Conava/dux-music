@@ -23,6 +23,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
+	"github.com/Conava/dux-music/core/internal/capture"
 	"github.com/Conava/dux-music/core/internal/logtext"
 	"github.com/Conava/dux-music/core/internal/player/engine"
 )
@@ -521,7 +522,7 @@ func CheckMPV(ctx context.Context, binary string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "--version")
-	var out limitedBuffer
+	out := capture.Head{Max: 4 << 10}
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("%s --version: %w", binary, err)
@@ -538,14 +539,4 @@ func CheckMPV(ctx context.Context, binary string) (string, error) {
 		return version, fmt.Errorf("mpv %s is too old; dmusic needs %d.%d or newer", version, MinMPV[0], MinMPV[1])
 	}
 	return version, nil
-}
-
-// limitedBuffer keeps the first 4 KiB written to it.
-type limitedBuffer struct{ strings.Builder }
-
-func (b *limitedBuffer) Write(p []byte) (int, error) {
-	if room := 4<<10 - b.Len(); room > 0 {
-		b.Builder.Write(p[:min(len(p), room)])
-	}
-	return len(p), nil
 }

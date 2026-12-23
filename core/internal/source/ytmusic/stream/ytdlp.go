@@ -1,7 +1,6 @@
 package stream
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -19,6 +18,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/Conava/dux-music/core/internal/capture"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -196,8 +196,7 @@ func (r *Resolver) runYtDlp(ctx context.Context, id string, prefer Prefer, signe
 	// wrapper starts, ends with it.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return killGroup(cmd.Process.Pid) }
-	var stderr limitedBuffer
-	stderr.limit = ytdlpMaxStderr
+	stderr := capture.Head{Max: ytdlpMaxStderr}
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -233,7 +232,7 @@ func (r *Resolver) runYtDlp(ctx context.Context, id string, prefer Prefer, signe
 	case readErr != nil:
 		return nil, readErr
 	case waitErr != nil:
-		return nil, ytdlpFailure(stderr.buf.String(), signed != nil)
+		return nil, ytdlpFailure(stderr.String(), signed != nil)
 	}
 	return out, nil
 }
@@ -290,17 +289,4 @@ func ytdlpFailure(stderr string, signed bool) error {
 		return errors.New("yt-dlp failed")
 	}
 	return errors.New(reason)
-}
-
-// limitedBuffer keeps the first limit bytes and drops the rest.
-type limitedBuffer struct {
-	buf   bytes.Buffer
-	limit int
-}
-
-func (b *limitedBuffer) Write(p []byte) (int, error) {
-	if room := b.limit - b.buf.Len(); room > 0 {
-		b.buf.Write(p[:min(len(p), room)])
-	}
-	return len(p), nil
 }
