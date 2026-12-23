@@ -104,7 +104,8 @@ func TestPlaylistEditsCarryTheRowsTheClientSaw(t *testing.T) {
 }
 
 // A failed edit may have changed a part, and a refused one means that what
-// the windows show is old: both are announced like one that worked.
+// the windows show is old: both are announced like one that worked. Only that
+// one says that tracks were removed, for which offline copies may go.
 func TestEveryPlaylistEditIsAnnounced(t *testing.T) {
 	for name, tc := range map[string]struct {
 		err  error
@@ -121,9 +122,13 @@ func TestEveryPlaylistEditIsAnnounced(t *testing.T) {
 				got := call(t, r, method, map[string]any{"library": "p", "id": "PL1", "remove": []any{0.0}, "from": 0.0, "to": 1.0})
 				assert.Equal(t, tc.err != nil, got.Error != "", method)
 				assert.Equal(t, tc.code, got.Code, method)
+				want := map[string]string{"library": "p", "id": "PL1"}
+				if tc.err == nil && method == "playlists.update" {
+					want["removed"] = "true"
+				}
 				select {
 				case ev := <-events:
-					assert.Equal(t, map[string]string{"library": "p", "id": "PL1"}, ev)
+					assert.Equal(t, want, ev)
 				case <-time.After(testenv.Wait):
 					assert.Fail(t, "not announced", method)
 				}

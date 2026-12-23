@@ -33,7 +33,7 @@ func (c *Cache) setCover(ctx context.Context, lib, key string, ids []string, sta
 type guard int
 
 const (
-	trust      guard = iota // the app's own lists
+	trust      guard = iota // the app's own lists, and one just edited here
 	guardEmpty              // no tracks at all
 	guardHalf               // or under half of what the rule holds
 )
@@ -90,7 +90,8 @@ const doubtFor = 24 * time.Hour
 // yet, so new tracks come in and none go.
 func (c *Cache) doubtShort(ctx context.Context, k listKey, ids []string, g guard) ([]string, bool, error) {
 	if g == trust {
-		return ids, false, nil
+		_, err := c.db.ExecContext(ctx, "DELETE FROM doubts WHERE library_id = ? AND rule = ?", k.library, k.key)
+		return ids, false, err
 	}
 	held, err := covered(ctx, c.db, k.library, k.key)
 	if err != nil {
@@ -99,6 +100,15 @@ func (c *Cache) doubtShort(ctx context.Context, k listKey, ids []string, g guard
 	listed := map[string]bool{}
 	for _, id := range ids {
 		listed[id] = true
+	}
+	if refOf(k.key).Kind == KindFavorites {
+		gone, err := c.unfavorited(ctx, k)
+		if err != nil {
+			return nil, false, err
+		}
+		for _, id := range gone {
+			delete(held, id)
+		}
 	}
 	lost := 0
 	for id := range held {
@@ -131,6 +141,29 @@ func (c *Cache) doubtShort(ctx context.Context, k listKey, ids []string, g guard
 	}
 	_, err = c.db.ExecContext(ctx, "DELETE FROM doubts WHERE library_id = ? AND rule = ?", k.library, k.key)
 	return ids, false, err
+}
+
+// unfavorited lists the tracks a favorites rule holds that the app itself no
+// longer counts as favorites, so nothing is in doubt about them.
+func (c *Cache) unfavorited(ctx context.Context, k listKey) ([]string, error) {
+	rows, err := c.db.QueryContext(ctx, `SELECT c.id, coalesce(json_extract(e.track, '$.albumId'), '')
+		FROM covers c LEFT JOIN entries e USING (library_id, id) WHERE c.library_id = ? AND c.rule = ?`, k.library, k.key)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	albums := map[string]string{}
+	for rows.Next() {
+		var id, album string
+		if err := rows.Scan(&id, &album); err != nil {
+			return nil, err
+		}
+		albums[id] = album
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return c.cfg.Libraries.Store().Unfavorited(ctx, k.library, albums)
 }
 
 // writeCover is setCover with exMu held.

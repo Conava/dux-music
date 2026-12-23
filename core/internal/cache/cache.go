@@ -849,9 +849,10 @@ func (c *Cache) Favorited(ctx context.Context, libID string) {
 	c.Sync(ctx, libID, func(k string) bool { return k == KindFavorites || k == allPrefix+KindFavorites })
 }
 
-// PlaylistChanged resyncs a server playlist's rule after it was edited.
-func (c *Cache) PlaylistChanged(ctx context.Context, libID, id string) {
-	c.Sync(ctx, libID, func(k string) bool { return k == KindPlaylist+":"+id })
+// PlaylistChanged resyncs a server playlist's rule after it was edited. removed
+// says that the server took tracks off it for the user, who may have emptied it.
+func (c *Cache) PlaylistChanged(ctx context.Context, libID, id string, removed bool) {
+	c.sync(ctx, libID, func(k string) bool { return k == KindPlaylist+":"+id }, removed)
 }
 
 func all(string) bool  { return true }
@@ -861,6 +862,11 @@ func none(string) bool { return false }
 // rules, deletes the copies that lost their last rule and queues what is
 // missing.
 func (c *Cache) Sync(ctx context.Context, libID string, match func(key string) bool) {
+	c.sync(ctx, libID, match, false)
+}
+
+// sync is Sync; with sure set it believes a list however short.
+func (c *Cache) sync(ctx context.Context, libID string, match func(key string) bool, sure bool) {
 	rules, src, ok := c.rules(ctx, libID)
 	if !ok {
 		c.setWanted(libID, nil)
@@ -917,7 +923,11 @@ func (c *Cache) Sync(ctx context.Context, libID string, match func(key string) b
 			if it, ok := itemOf(libID, k.key); ok {
 				items = append(items, it)
 			}
-			if cover(r.key(), n, list.Tracks, c.guardOf(src, libID, r.Kind), err) && list.Name != "" {
+			g := c.guardOf(src, libID, r.Kind)
+			if sure {
+				g = trust
+			}
+			if cover(r.key(), n, list.Tracks, g, err) && list.Name != "" {
 				c.setName(ctx, libID, r.key(), list.Name)
 			}
 		}
@@ -1733,7 +1743,11 @@ func (c *Cache) remove(ctx context.Context, where string, args ...any) error {
 	defer c.changes.Add(1)
 	// Not cut short: the files of rows already gone have to follow.
 	gone, err := refsAndFiles(context.WithoutCancel(ctx), c.db, "DELETE FROM entries WHERE "+where+" RETURNING library_id, id, file", args...)
-	return errors.Join(err, c.unlink(gone))
+	err = errors.Join(err, c.unlink(gone))
+	if len(gone.refs) > 0 {
+		c.changed()
+	}
+	return err
 }
 
 // rowSet is what a query of library, id and file returned.
