@@ -1,6 +1,10 @@
 package player
 
-import "github.com/Conava/dux-music/core/internal/source"
+import (
+	"time"
+
+	"github.com/Conava/dux-music/core/internal/source"
+)
 
 // TopicListen carries a Listen when it counts as a play, and again when it
 // ends. A listen that never counted is published only if a second of it was
@@ -52,6 +56,9 @@ type Listen struct {
 	Shuffle bool `json:"shuffle,omitempty"`
 	Cast    bool `json:"cast,omitempty"`
 	Counted bool `json:"counted"`
+	// Told is when it was published: what was told before the history was
+	// deleted is not to be stored after.
+	Told time.Time `json:"-"`
 }
 
 // turn is how the next change of track ends the running listen and begins
@@ -133,7 +140,7 @@ func (p *Player) haltListen(why string) {
 
 func (p *Player) publishListen() {
 	l := p.listen.Listen
-	l.Heard = p.heard
+	l.Heard, l.Told = p.heard, time.Now()
 	if l.Duration > 0 {
 		l.Track.Duration = l.Duration
 	}

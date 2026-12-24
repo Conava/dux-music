@@ -20,7 +20,7 @@ func TestMain(m *testing.M) { testenv.Main(m) }
 // Add records a play that counted, of which nothing else is known.
 func (s *Store) Add(ctx context.Context, t source.Track, at time.Time) error {
 	seq := testListens.Add(1)
-	return s.Record(ctx, player.Listen{Seq: seq, Track: t, Start: at.Unix(), Counted: true, End: player.EndPlayed})
+	return record(ctx, s, player.Listen{Seq: seq, Track: t, Start: at.Unix(), Counted: true, End: player.EndPlayed})
 }
 
 var testListens atomic.Uint64
@@ -35,4 +35,9 @@ func openStore(t *testing.T) *Store {
 	require.NoError(t, err)
 	t.Cleanup(func() { s.Close() })
 	return s
+}
+
+func record(ctx context.Context, s *Store, l player.Listen) error {
+	_, err := s.Record(ctx, l)
+	return err
 }

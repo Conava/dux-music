@@ -208,8 +208,10 @@ type Store struct {
 	writing sync.Mutex
 	// running is the listen Record has yet to complete.
 	running running
-	// cleared counts Clear and Prune, which stop an import under way.
-	cleared int
+	// cleared counts Clear and Prune, which stop an import under way, and
+	// clearedAt is when the last Clear was done.
+	cleared   int
+	clearedAt time.Time
 	// changed are the libraries whose stored server counts moved since announced.
 	changed  map[string]bool
 	announce atomic.Pointer[func(data map[string]any)]
@@ -425,7 +427,7 @@ func (s *Store) Clear(ctx context.Context) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	s.running.id = 0
+	s.running.id, s.clearedAt = 0, time.Now()
 	if err := s.db.Compact(ctx); err != nil {
 		log.Warnf("shrink history: %v", err)
 	}

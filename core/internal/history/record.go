@@ -83,11 +83,18 @@ func (s *Store) zone() *time.Location {
 func seconds(v float64) int64 { return int64(math.Round(v)) }
 
 // Record stores a listen: once when it counts and once when it ends, which
-// completes the row, or once at its end when it never counted. An error means
-// nothing was written and the call can be repeated.
-func (s *Store) Record(ctx context.Context, l player.Listen) error {
+// completes the row, or once at its end when it never counted, and says whether
+// it did. An error means nothing was written and the call can be repeated.
+func (s *Store) Record(ctx context.Context, l player.Listen) (stored bool, err error) {
 	s.writing.Lock()
 	defer s.writing.Unlock()
+	if s.beforeClear(l.Told) {
+		// Like a stored one still running, it doesn't come back at its end.
+		if l.End == "" {
+			s.running = running{seq: l.Seq}
+		}
+		return false, nil
+	}
 	if r := s.running; l.End != "" && r.seq == l.Seq {
 		flags := 0
 		if l.Cast {
@@ -98,11 +105,11 @@ func (s *Store) Record(ctx context.Context, l player.Listen) error {
 		if err == nil {
 			s.running = running{}
 		}
-		return err
+		return err == nil && r.id != 0, err
 	}
 	id, t, moved, err := s.insert(ctx, l)
 	if err != nil || id == 0 {
-		return err
+		return false, err
 	}
 	if l.End == "" {
 		s.running = running{l.Seq, id}
@@ -117,7 +124,13 @@ func (s *Store) Record(ctx context.Context, l player.Listen) error {
 	case l.Counted:
 		s.bump(t, id/perSecond)
 	}
-	return nil
+	return true, nil
+}
+
+// beforeClear says that what was told then has been deleted since; writing is
+// held.
+func (s *Store) beforeClear(told time.Time) bool {
+	return !told.IsZero() && told.Before(s.clearedAt)
 }
 
 func (s *Store) bump(t source.Track, when int64) {
@@ -233,7 +246,8 @@ func putTrack(ctx context.Context, tx *sql.Tx, t source.Track) (row int64, kept 
 // belongs to an album stays behind when t names another one.
 func keepKnown(t *source.Track, old source.Track) {
 	fill := func(dst *string, src string) { *dst = cmp.Or(*dst, src) }
-	sameAlbum := t.AlbumID == old.AlbumID || t.AlbumID == "" && (t.Album == "" || t.Album == old.Album)
+	// Without an id, the name tells albums apart.
+	sameAlbum := t.AlbumID != "" && t.AlbumID == old.AlbumID || t.AlbumID == "" && (t.Album == "" || t.Album == old.Album)
 	if sameAlbum {
 		fill(&t.AlbumID, old.AlbumID)
 		fill(&t.Album, old.Album)
@@ -262,6 +276,9 @@ func keepKnown(t *source.Track, old source.Track) {
 func (s *Store) React(ctx context.Context, r ipc.Reaction) error {
 	s.writing.Lock()
 	defer s.writing.Unlock()
+	if s.beforeClear(r.Told) {
+		return nil
+	}
 	add := func(what string, value int) error {
 		_, err := s.db.ExecContext(ctx, `INSERT INTO reactions (at, library, kind, id, what, value)
 			SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE ?6 IS NOT (SELECT value FROM reactions

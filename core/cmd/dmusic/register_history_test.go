@@ -70,7 +70,7 @@ func TestAFailedWriteIsTriedAgain(t *testing.T) {
 					close(stopping)
 				}
 				tries, start := 0, time.Now()
-				err := retry(stopping, func(context.Context) error {
+				err := retry(context.Background(), stopping, func(context.Context) error {
 					if tries++; tries <= tc.failures {
 						return errors.New("locked")
 					}
@@ -112,4 +112,54 @@ func TestAListenOutlastsAStuckHistory(t *testing.T) {
 		plays, err := s.List(ctx, 10, 0)
 		return err == nil && len(plays) == 1
 	}, testenv.Wait, 10*time.Millisecond)
+}
+
+// A history that stays locked holds up the shutdown for one deadline, however
+// much is pending.
+func TestAStuckHistoryDoesNotHoldUpTheShutdown(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "history.db")
+	s, err := history.Open(ctx, path)
+	require.NoError(t, err)
+	defer s.Close()
+	db, err := sql.Open("sqlite", path)
+	require.NoError(t, err)
+	defer db.Close()
+	lock, err := db.Conn(ctx)
+	require.NoError(t, err)
+	defer lock.Close()
+	_, err = lock.ExecContext(ctx, "BEGIN IMMEDIATE")
+	require.NoError(t, err)
+
+	bus := ipc.NewBus()
+	stop := recordListening(bus, s)
+	for i := range 4 {
+		bus.Publish(player.TopicListen, player.Listen{Seq: uint64(i + 1), Track: source.Track{Library: "l", ID: "a"}, Start: 1_800_000_000, Heard: 50, End: player.EndNext})
+	}
+	// the second write then starts just before the deadline of the shutdown
+	time.Sleep(500 * time.Millisecond)
+	start := time.Now()
+	stop()
+	assert.Less(t, time.Since(start), 7*time.Second, "quitDaemon waits 10 s")
+	_, err = lock.ExecContext(ctx, "ROLLBACK")
+	require.NoError(t, err)
+}
+
+// A play told before the history was deleted is neither stored nor announced.
+func TestADroppedListenIsNotAnnounced(t *testing.T) {
+	ctx := context.Background()
+	s, err := history.Open(ctx, filepath.Join(t.TempDir(), "history.db"))
+	require.NoError(t, err)
+	defer s.Close()
+	bus := ipc.NewBus()
+	announced := 0
+	stopCounting := bus.Keep(func(string, any) { announced++ }, history.Topic)
+	told := time.Now()
+	require.NoError(t, s.Clear(ctx))
+
+	stop := recordListening(bus, s)
+	bus.Publish(player.TopicListen, player.Listen{Seq: 1, Track: source.Track{Library: "l", ID: "a"}, Start: told.Unix(), Heard: 50, Counted: true, Told: told})
+	stop()
+	stopCounting()
+	assert.Zero(t, announced)
 }
