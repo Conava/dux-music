@@ -100,15 +100,11 @@ ui pageOptions tracks '{"lines":["format"]}'
 settle 1
 
 # Most played from seeded plays: ten tracks of ten albums, the first heard 12 times, the next 11, ...
-python3 -I - "$XDG_DATA_HOME/dmusic/history.db" "$(rpc browse.tracks "{\"library\":\"$library\",\"limit\":10,\"sort\":\"title\"}" | python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d); print(json.dumps(d["tracks"]))')" <<'P'
-import json, sqlite3, sys, time
-db = sqlite3.connect(sys.argv[1], timeout=10)
+rpc browse.tracks "{\"library\":\"$library\",\"limit\":10,\"sort\":\"title\"}" | python3 -I -c '
+import json, sys, time
+d = json.load(sys.stdin)
 now = int(time.time())
-for i, t in enumerate(json.loads(sys.argv[2])):
-    for n in range(12 - i):
-        db.execute("INSERT INTO plays VALUES (?, ?, ?, ?, ?)", (t["library"], t["id"], t.get("albumId", ""), now - i * 3600 - n * 60, json.dumps(t)))
-db.commit()
-P
+print(json.dumps([[now - i * 3600 - n * 60, t] for i, t in enumerate(d.get("result", d)["tracks"]) for n in range(12 - i)]))' | seed_plays
 ui refreshStats
 rows() { ask shelfBoxes "$1" | tail -n +2; }
 look_of() { ask shelfBoxes "$1" | head -1 | cut -d' ' -f3; }

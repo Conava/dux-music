@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/duxlabs-dev/dux-go/ipc/params"
 	"github.com/duxlabs-dev/dux-go/log"
@@ -18,7 +19,19 @@ const (
 	TopicSettings = "settings"
 	TopicUI       = "ui"
 	TopicMarks    = library.TopicMarks
+	// TopicReaction carries a Reaction. Unlike TopicMarks it has nothing a
+	// sync found or a queued change being sent.
+	TopicReaction = "reaction"
 )
+
+// Reaction is a favorite or rating the user set; the other one is nil.
+type Reaction struct {
+	Library, Kind, ID string
+	Favorite          *bool
+	Rating            *int
+	// Told is when it was published.
+	Told time.Time
+}
 
 func RegisterSettings(r *Registry, d *Deps) {
 	r.Topics(TopicSettings)
@@ -159,13 +172,8 @@ func handleMarks(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	if v, ok := event["rating"].(int); ok {
 		rating = &v
 	}
-	deps.Libraries.MarkChanged(ctx, lib, kind, id, fav, rating)
-	if kind == "track" {
-		if err := deps.Player.Mark(ctx, source.Ref{Library: lib, ID: id}, fav, rating); err != nil {
-			log.Warnf("queue marks: %v", err)
-		}
-	}
-	deps.Bus.Publish(TopicMarks, event)
+	applyMark(ctx, deps, event, fav, rating)
+	deps.Bus.Publish(TopicReaction, Reaction{Library: lib, Kind: kind, ID: id, Favorite: fav, Rating: rating, Told: time.Now()})
 	w.Respond(req.ID, event)
 }
 

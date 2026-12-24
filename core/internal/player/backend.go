@@ -211,6 +211,7 @@ func (p *Player) onCrash(ctx context.Context) {
 		p.procErr = fmt.Errorf("%s keeps crashing; giving up until the next command", p.backendName())
 		p.restarts = nil
 		p.active = false
+		p.haltListen(EndFailed)
 		p.publishFailure(p.procErr)
 		p.publishStatus()
 		return

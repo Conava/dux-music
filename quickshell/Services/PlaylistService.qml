@@ -389,17 +389,103 @@ Singleton {
         });
     }
 
-    // path: an absolute .m3u, .m3u8 or .pls file; done(id) with the new playlist
+    // path: an absolute playlist file or Metrolist backup, told apart by the daemon; done(id) with the new playlist
+    // of a file
     function importPlaylist(path, done) {
+        // reading a large backup takes a while
+        root._importing++;
         DaemonBridge.request("localPlaylists.import", {
             "path": path
-        }, I18n.tr("Couldn't import the playlist", "toast when reading a playlist file fails"), result => {
+        }, reply => _importFailure(reply.code), result => {
+            root._importing--;
+            if (result.backup) {
+                DaemonBridge.notice(_backupNotice(result.backup));
+                summaryShown.restart();
+                return;
+            }
+            _flushImportNotices();
             const created = Catalog.localPlaylist(result.playlist, null);
             root.playlists = root.playlists.filter(o => o.id !== created.id).concat([created]);
             if (result.missed > 0)
                 DaemonBridge.notice(I18n.tr("Imported. %1 tracks not found.", "snackbar after a playlist import, %1 is a count").arg(result.missed));
             done?.(created.id);
-        });
+        }, () => {
+            root._importing--;
+            _flushImportNotices();
+        }, 120000);
+    }
+
+    property int _importing: 0
+    property var _heldNotices: []
+
+    // There is one snackbar: what the background work reports waits for the summary of the reply.
+    function _importNotice(text) {
+        _heldNotices = _heldNotices.concat([text]);
+        _flushImportNotices();
+    }
+
+    function _flushImportNotices() {
+        if (_importing > 0 || summaryShown.running || _heldNotices.length === 0)
+            return;
+        DaemonBridge.notice(_heldNotices.join(" "));
+        _heldNotices = [];
+    }
+
+    Timer {
+        id: summaryShown
+        interval: PlayerMetrics.snackbarDuration
+        onTriggered: root._flushImportNotices()
+    }
+
+    function _importFailure(code) {
+        switch (code) {
+        case "needsYouTubeMusic":
+            return I18n.tr("Add a YouTube Music library first.", "why a playlist or backup with YouTube songs can't be imported");
+        case "notABackup":
+            return I18n.tr("This isn't a Metrolist backup", "toast when an imported zip file is something else");
+        case "importRunning":
+            return I18n.tr("An import is still running", "toast when a second backup import is started");
+        case "backupUnreadable":
+            return I18n.tr("The backup is damaged or too large", "toast when a Metrolist backup can't be read");
+        }
+        return I18n.tr("Couldn't import the file", "toast when reading a playlist file or backup fails");
+    }
+
+    // what the reply already has; account playlists, likes and follows follow
+    function _backupNotice(sum) {
+        const parts = [sum.playsFailed ? I18n.tr("Backup imported without listening history. Playlists: %1.", "snackbar after a backup import, %1 is a count").arg(sum.playlists) : I18n.tr("Backup imported. Playlists: %1, plays: %2.", "snackbar after a backup import, both are counts").arg(sum.playlists).arg(sum.plays)];
+        if (sum.pending > 0)
+            parts.push(I18n.tr("Checking account playlists: %1.", "snackbar after a backup import, %1 is a count").arg(sum.pending));
+        if (sum.likes + sum.follows > 0)
+            parts.push(I18n.tr("Adding likes and follows: %1.", "snackbar after a backup import, %1 is a count").arg(sum.likes + sum.follows));
+        if (sum.unavailable.length > 0)
+            parts.push(_emptyPlaylists(sum.unavailable.length));
+        return parts.join(" ");
+    }
+
+    function _emptyPlaylists(count) {
+        return I18n.tr("Playlists without tracks: %1.", "snackbar after a backup import, %1 is a count").arg(count);
+    }
+
+    function _onLocalEvent(e) {
+        switch (e.type) {
+        case "likesNotSent":
+            _importNotice(I18n.tr("Likes and follows not sent: %1. Import again later.", "snackbar after a backup import, %1 is a count").arg(e.count));
+            break;
+        case "importedPlaylists":
+            {
+                const parts = [];
+                if (e.unavailable > 0)
+                    parts.push(_emptyPlaylists(e.unavailable));
+                if (e.incomplete > 0)
+                    parts.push(I18n.tr("Playlists only partly imported: %1. Import again later.", "snackbar after a backup import, %1 is a count").arg(e.incomplete));
+                if (parts.length > 0)
+                    _importNotice(parts.join(" "));
+                break;
+            }
+        default:
+            _refreshLocal(e.id);
+        }
     }
 
     // path: an absolute .m3u8 or .pls file to write
@@ -620,7 +706,7 @@ Singleton {
     }
 
     Component.onCompleted: {
-        DaemonBridge.subscribeTopic("localPlaylists", e => root._refreshLocal(e.id));
+        DaemonBridge.subscribeTopic("localPlaylists", e => root._onLocalEvent(e));
         DaemonBridge.subscribeTopic("playlists", e => root._onPlaylistsEvent(e));
         DaemonBridge.subscribeTopic("playlistLoad", e => root._onLoadEvent(e));
         if (DaemonBridge.subscribed)

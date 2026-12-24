@@ -149,6 +149,10 @@ func (p *Player) publishQueue() {
 		}
 		p.publishStatus()
 	}
+	// Whatever took the listen's item out of the queue ends it.
+	if p.listen.open && !p.queue.Has(p.playUID) {
+		p.endListen(EndRemoved)
+	}
 	p.noteSession()
 	if snap := p.queueSnapshot(); !reflect.DeepEqual(snap, p.publishedQueue) {
 		p.publishedQueue = snap

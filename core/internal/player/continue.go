@@ -107,6 +107,10 @@ func (p *Player) startContinue(play bool, done chan<- error) {
 					p.publishStatus()
 					return cmp.Or(err, errors.New("found nothing to continue the queue with"))
 				}
+				p.turn = turnPlayed
+				if done != nil {
+					p.turn = turnNext
+				}
 				return p.loadCurrent(ctx, 0, true)
 			}
 			if err != nil && !grew {

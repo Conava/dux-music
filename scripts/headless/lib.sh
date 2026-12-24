@@ -393,3 +393,6 @@ window_close() {
     local dir
     dir=$(signin_window) && touch "$dir/do-close"
 }
+
+# seed_plays < [[played at, track], ...]: counted plays in the daemon's history.
+seed_plays() { python3 -I "$W/scripts/seedplays.py" "$XDG_DATA_HOME/dmusic/history.db"; }

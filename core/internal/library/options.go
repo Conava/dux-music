@@ -126,6 +126,9 @@ func (m *Manager) setHideAI(ctx context.Context, id string, filter source.AIFilt
 }
 
 func (m *Manager) setSyncFavorites(ctx context.Context, id string, on bool) (send []MarkRef, err error) {
+	if on != m.SyncFavorites(id) {
+		defer m.endWrites(id)()
+	}
 	m.optMu.Lock()
 	defer m.optMu.Unlock()
 	lib, err := m.library(ctx, id)

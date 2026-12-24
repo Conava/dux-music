@@ -27,6 +27,8 @@ type accountFree interface {
 	source.DueStreams
 	source.StreamGate
 	source.PlaylistReader
+	source.Links
+	source.TrackBatch
 	CatalogAlbum(ctx context.Context, id string) (source.Album, error)
 	CatalogPlaylist(ctx context.Context, id string) (source.Playlist, error)
 	ReadPlaylist(ctx context.Context, id string, catalog bool) (source.Playlist, error)

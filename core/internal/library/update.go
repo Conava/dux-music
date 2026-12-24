@@ -19,6 +19,7 @@ import (
 func (m *Manager) SetEnabled(ctx context.Context, id string, enabled bool) error {
 	m.await(ctx, id)
 	if !enabled {
+		defer m.endWrites(id)()
 		m.stopWalk(ctx, id)
 	}
 	m.cfgMu.Lock()
@@ -103,6 +104,11 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 		otherAccount = true
 	}
 	forget := catalog && (otherServer(oldURL, newURL) || otherAccount)
+	// Before the secrets, which a write under way would pick up.
+	anonymous, _ := lib.Config[source.ConfigAnonymous].(bool)
+	if otherServer(oldURL, newURL) || otherAccount || anonymous != wasAnonymous {
+		defer m.endWrites(id)()
+	}
 	for k, v := range secrets {
 		if err := m.env.Secrets.Set(id, k, v); err != nil {
 			return lib, fmt.Errorf("store %s: %w", k, err)

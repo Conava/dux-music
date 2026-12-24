@@ -686,7 +686,7 @@ func (m *Manager) MarkChanged(ctx context.Context, lib, kind, id string, favorit
 	if err := m.store.SetMark(ctx, lib, kind, id, favorite, rating); err != nil {
 		log.Warnf("library %s: store a mark: %s", lib, logtext.Clean(err.Error()))
 	}
-	if favorite != nil && *favorite {
+	if favorite != nil && *favorite && !m.addExpected(ctx, lib, kind, id) {
 		m.work.Go(func() { m.indexFavorite(m.ctx, lib, kind, id) })
 	}
 }

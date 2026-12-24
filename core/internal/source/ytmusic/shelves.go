@@ -826,13 +826,22 @@ func (s *Source) newFromArtistsShelf(ctx context.Context) (source.Shelf, error) 
 			continue
 		}
 		var own []source.Album
+		var recent []string
 		for _, sec := range page.Sections {
 			for _, al := range sec.Albums {
-				if (al.Year == year || al.Year == year-1 && lastYearCounts) && !seen[al.ID] && isBy(al, a.ID) {
+				isNew := (al.Year == year || al.Year == year-1 && lastYearCounts) && isBy(al, a.ID)
+				if isNew {
+					recent = append(recent, al.ID)
+				}
+				if isNew && !seen[al.ID] {
 					seen[al.ID] = true
 					own = append(own, al)
 				}
 			}
+		}
+		// A page without a section may be one that wasn't understood.
+		if s.seenReleases != nil && len(page.Sections) > 0 {
+			s.seenReleases(a.ID, recent)
 		}
 		// The page lists albums before singles, so a new album leads its year.
 		slices.SortStableFunc(own, func(x, y source.Album) int { return y.Year - x.Year })

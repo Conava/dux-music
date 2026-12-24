@@ -38,6 +38,8 @@ type coreServer struct {
 	cont    map[string][]byte // by continuation token
 	next    map[string][]byte // by video id
 	account []byte
+	queue   []byte // music/get_queue
+	asked   []string
 	assets  map[string][]byte // plain files by path, such as covers
 	moved   map[string]string // redirects by path
 	stall   string            // a continuation token that gets no answer
@@ -100,6 +102,12 @@ func (s *coreServer) serve(w http.ResponseWriter, r *http.Request) {
 			s.hits = append(s.hits, "browse:"+str("browseId"))
 			out = s.browse[str("browseId")]
 		}
+	case "music/get_queue":
+		s.hits = append(s.hits, "queue")
+		for _, v := range body["videoIds"].([]any) {
+			s.asked = append(s.asked, v.(string))
+		}
+		out = s.queue
 	case "next":
 		s.hits = append(s.hits, "next:"+str("videoId"))
 		out = s.next[str("videoId")]

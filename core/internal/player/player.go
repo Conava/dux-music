@@ -429,6 +429,18 @@ type Player struct {
 	startedAt time.Time
 	// playUID is the queue item heard and counted belong to.
 	playUID uint64
+	// listen is the record of it, listens how many there were, turn how the
+	// next change of track is told, and restoredUID the item a restart brought
+	// back.
+	listen      listening
+	listens     uint64
+	turn        turn
+	restoredUID uint64
+	// reloading is the item being loaded again, whose listen goes on.
+	reloading uint64
+	// castSeek is where the player sent the receiver, until it reports there.
+	castSeek    float64
+	castSeeking bool
 	// xf is the crossfade being lined up or playing (output.go).
 	xf *fade
 	// streams are the resolved URLs of the current and next items; resolving
@@ -543,6 +555,7 @@ func (p *Player) Run(ctx context.Context) {
 		fadeNotify, fadeExited := p.fadeChans()
 		select {
 		case <-ctx.Done():
+			p.endListen(EndQuit)
 			p.dirty = p.cfg.StatePath != ""
 			p.save()
 			p.dropProc()

@@ -46,8 +46,8 @@ func serverQuery(kind string) string {
 	case source.ItemArtist:
 		extra = ", " + artistColumns("c.track")
 	}
-	return `SELECT c.track_id, c.count, c.last, (SELECT COUNT(*) FROM plays p
-		WHERE p.library = c.library AND p.track_id = c.track_id AND p.played_at >= c.at)` + extra + `
+	return `SELECT c.track_id, c.count, c.last, (SELECT COUNT(*) FROM tracks t JOIN listens l ON l.track = t.id AND l.counted = 1
+		WHERE t.library = c.library AND t.track_id = c.track_id AND l.id >= c.at * 1000)` + extra + `
 		FROM server_counts c WHERE c.library = ? AND json_valid(CAST(c.track AS TEXT))`
 }
 
@@ -154,7 +154,7 @@ func (s *Store) Counted(ctx context.Context, library string) bool {
 
 // Announce has a change in the stored server counts published on Topic.
 func (s *Store) Announce(publish func(topic string, data any)) {
-	f := func(lib string) { publish(Topic, map[string]any{"type": "counts", "library": lib}) }
+	f := func(data map[string]any) { publish(Topic, data) }
 	s.announce.Store(&f)
 }
 
@@ -275,7 +275,7 @@ func (s *Store) refresh(ctx context.Context, lib, col string, every, retry, time
 	delete(s.changed, lib)
 	s.mu.Unlock()
 	if f := s.announce.Load(); changed && f != nil {
-		(*f)(lib)
+		(*f)(map[string]any{"type": "counts", "library": lib})
 	}
 }
 

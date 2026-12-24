@@ -164,8 +164,8 @@ func (p *Player) onStartFile(entry int64) {
 	// -1: the new track's first time-pos is reported at once.
 	p.placeAt(start, -1)
 	p.startAt, p.endAt = start, 0
-	p.beginPlay(p.queue.currentUID(), 0)
-	p.heardPos = start
+	p.turn = turnPlayed
+	p.beginPlay(p.queue.currentUID(), 0, start)
 	if it, ok := p.queue.Current(); ok {
 		p.tellDue(it)
 		// mpv sends no duration change when both tracks are equally long.
@@ -220,12 +220,15 @@ func (p *Player) onEndFile(m message) {
 	}
 	if p.cueing && m.Reason == "error" {
 		log.Warnf("load the paused track %q: %s", p.currentTitle(), m.FileError)
+		p.endListen(EndFailed)
 		p.stop(context.Background())
 		p.publishStatus()
 		return
 	}
 	switch m.Reason {
 	case "error":
+		p.turn = turnFailed
+		p.endListen(EndFailed)
 		if m.FileError == engine.NeedsMPV {
 			msg := fmt.Sprintf("couldn't play %q: its format requires mpv", p.currentTitle())
 			log.Warnf("playback: %s", msg)
@@ -265,6 +268,8 @@ func (p *Player) onEndFile(m message) {
 			p.startFade()
 			return
 		}
+		p.turn = turnPlayed
+		p.endListen(EndPlayed)
 	default:
 		return
 	}
@@ -295,7 +300,9 @@ func (p *Player) recheck(ctx context.Context) error {
 		return nil
 	}
 	if it, ok := p.queue.Current(); ok && p.queue.skip != nil && p.queue.skip(it) {
+		p.turn = turnFailed
 		if err := p.loadCurrent(ctx, 0, false); err != nil && !errors.Is(err, errLoading) {
+			p.endListen(EndFailed)
 			p.stop(ctx)
 			p.publishFailure(err)
 			p.publishStatus()

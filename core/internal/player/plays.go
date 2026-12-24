@@ -2,6 +2,7 @@ package player
 
 import (
 	"cmp"
+	"math"
 	"slices"
 	"time"
 
@@ -10,31 +11,83 @@ import (
 
 func (p *Player) resetPlay(pos float64) {
 	p.heard, p.heardPos, p.counted, p.startedAt = 0, pos, false, time.Now()
+	p.castSeeking = false
 }
 
-// beginPlay starts a listen of uid at start, unless it goes on with one: a
-// reload of the same item mid-track (mpv restart, new output, cast) is the
+// beginPlay starts a listen of uid with its file at position at, unless it
+// goes on with one: a reload of the same item (mpv restart, new output, cast,
+// resume) or a load of it mid-track (start is where it was asked from) is the
 // same listen and must not count twice.
-func (p *Player) beginPlay(uid uint64, start float64) {
+func (p *Player) beginPlay(uid uint64, start, at float64) {
 	p.notePlayed(uid)
-	if uid == p.playUID && start > 0 {
-		p.heardPos = start
+	reload := p.reloading == uid
+	p.reloading = 0
+	if uid == p.playUID && (start > 0 || reload) {
+		// A counted track taken back to its start while nothing played.
+		if p.counted && start < maxHeardStep && p.heardPos-start > minCountedTrack/2 {
+			p.startOver(at, turnPrevious)
+			return
+		}
+		p.heardPos = at
+		p.listen.halt = ""
+		p.listen.Cast = p.listen.Cast || p.remote != nil
 		return
 	}
+	p.endListen(p.turn.end)
 	p.playUID = uid
-	p.resetPlay(start)
+	p.resetPlay(at)
+	p.openListen(at)
+}
+
+// startOver begins another listen of the running item: repeat one came round,
+// or a counted track was taken back to its start.
+func (p *Player) startOver(pos float64, t turn) {
+	uid := p.playUID
+	p.endListen(t.end)
+	p.turn, p.playUID = t, uid
+	p.resetPlay(pos)
+	p.openListen(pos)
 }
 
 func (p *Player) countPlay(pos float64) {
-	step := pos - p.heardPos
+	prev := p.heardPos
+	step := pos - prev
 	p.heardPos = pos
-	// Repeat one loops inside mpv without a new start-file.
-	if p.counted && pos < maxHeardStep && step < -minCountedTrack/2 {
-		p.resetPlay(pos)
-		return
+	// Repeat one loops inside mpv without a new start-file, and a receiver
+	// repeating a queue of one never changes its entry. A receiver's reports
+	// are sparse and jitter, and one can show the player's own seek.
+	end := p.playEnd()
+	loops, slack, jumped := p.queue.Repeat() == RepeatOne, maxHeardStep, true
+	if p.remote != nil {
+		sought := p.castSeeking && math.Abs(pos-p.castSeek) <= castEndSlack
+		p.castSeeking = p.castSeeking && !sought
+		loops, slack = p.queue.Repeat() == RepeatAll && p.queue.Len() == 1, castEndSlack
+		jumped = !sought && -step >= end/2
+	}
+	if step < 0 && pos < slack {
+		switch {
+		case loops && jumped && end > 0 && prev >= end-slack:
+			p.startOver(pos, turnPlayed)
+			return
+		case p.counted && pos < maxHeardStep && step < -minCountedTrack/2:
+			p.startOver(pos, turnPrevious)
+			return
+		}
 	}
 	if !p.paused && step > 0 && step <= maxHeardStep {
+		// The listen starts when it is first heard, which may be hours after
+		// its track was loaded paused.
+		if p.heard == 0 {
+			p.startedAt = time.Now()
+			p.listen.Start = p.startedAt.Unix()
+		}
 		p.heard += step
+	}
+	if p.listen.open {
+		p.listen.To, p.listen.end = pos, p.playEnd()
+		if p.dur > 0 {
+			p.listen.Duration = p.dur
+		}
 	}
 	it, ok := p.queue.Current()
 	if p.counted || !ok || (p.dur > 0 && p.dur < minCountedTrack) {
@@ -53,6 +106,10 @@ func (p *Player) countPlay(pos float64) {
 		t.Duration = p.dur
 	}
 	p.cfg.Publish(TopicPlayed, Played{Track: t, PlayedAt: p.startedAt.Unix()})
+	if p.listen.open {
+		p.listen.Counted = true
+		p.publishListen()
+	}
 }
 
 // sessionMax bounds the session tracks that seed a continue.
