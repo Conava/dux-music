@@ -557,12 +557,18 @@ func TestCheckerAnswersASearchAheadOfQueuedBackgroundChecks(t *testing.T) {
 
 func TestCheckerDoesNotWaitForACheckItCannotAnswerInTime(t *testing.T) {
 	srv := newLabelServer(t)
-	srv.delay = 200 * time.Millisecond
+	srv.gate = make(chan struct{})
+	defer close(srv.gate)
 	clk := &clock{}
 	clk.now.Store(1_000_000)
-	c := closed(t, NewChecker(CheckerOptions{Client: srv.Client(), Base: srv.URL, Now: clk.Now, Timeout: time.Second, Workers: 4}))
+	c := closed(t, NewChecker(CheckerOptions{Client: srv.Client(), Base: srv.URL, Now: clk.Now, Timeout: testenv.Wait, Workers: 4}))
 	go c.Check(context.Background(), ids(100), 0)
-	require.Eventually(t, func() bool { return srv.live.Load() == 3 }, testenv.Wait, time.Millisecond)
+	// Nothing is answered, so the queue is full once every track is in it.
+	require.Eventually(t, func() bool {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return len(c.flights) == 100
+	}, testenv.Wait, time.Millisecond)
 
 	// The queue ahead takes several times this budget.
 	start := time.Now()
