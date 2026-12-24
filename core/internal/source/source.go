@@ -1156,6 +1156,9 @@ type Env struct {
 	// Metered says whether the connection is metered; background downloads
 	// wait then. Nil means never.
 	Metered func() bool
+	// SeenReleases is told the recent releases a source came across on a
+	// followed artist's page, by any goroutine. Nil means nobody asks.
+	SeenReleases func(library, artistID string, albumIDs []string)
 }
 
 type Factory func(lib Library, env Env) (Source, error)

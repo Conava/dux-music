@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"path/filepath"
 	"sync/atomic"
 	"time"
@@ -18,6 +19,7 @@ import (
 var historyStore atomic.Pointer[history.Store]
 
 func init() {
+	var closeHistory func()
 	addFeature(feature{
 		register: func(r *ipc.Registry, d *daemon) {
 			history.Register(r, historyStore.Load, func(t string, v any) { d.Bus.Publish(t, v) })
@@ -34,39 +36,76 @@ func init() {
 			s.Announce(d.Bus.Publish)
 			historyStore.Store(s)
 			d.Stats = s
-			go func() {
-				<-d.Ctx.Done()
-				s.Close()
-			}()
+			stop := recordListening(d.Bus, s)
+			// The player has ended by the time of stop, so its last listen is in.
+			closeHistory = func() {
+				stop()
+				if err := s.Close(); err != nil {
+					log.Warnf("history: %v", err)
+				}
+			}
 			scanned := make(chan struct{}, 1)
 			scanned <- struct{}{}
 			go followMoves(d, s, scanned)
-			d.Bus.On(d.Ctx, func(topic string, data any) {
-				switch topic {
-				case library.TopicLibraries:
-					// A scan or a change on disk may have merged albums.
-					ev, _ := data.(map[string]any)
-					switch ev["type"] {
-					case "scanDone", "indexChanged":
-						poke(scanned)
-					case "accountChanged":
-						lib, _ := ev["library"].(string)
-						if err := s.ForgetServer(d.Ctx, lib); err != nil {
-							log.Warnf("history: forget the old account's counts: %v", err)
-						}
+			d.Bus.On(d.Ctx, func(_ string, data any) {
+				// A scan or a change on disk may have merged albums.
+				ev, _ := data.(map[string]any)
+				switch ev["type"] {
+				case "scanDone", "indexChanged":
+					poke(scanned)
+				case "accountChanged":
+					lib, _ := ev["library"].(string)
+					if err := s.ForgetServer(d.Ctx, lib); err != nil {
+						log.Warnf("history: forget the old account's counts: %v", err)
 					}
-					return
 				}
-				ev := data.(player.Played)
-				if err := s.Add(d.Ctx, ev.Track, time.Unix(ev.PlayedAt, 0)); err != nil {
-					log.Warnf("history: %v", err)
-					return
-				}
-				d.Bus.Publish(history.Topic, map[string]any{"type": "played", "track": ev.Track, "playedAt": ev.PlayedAt})
-			}, player.TopicPlayed, library.TopicLibraries)
+			}, library.TopicLibraries)
 			return nil
 		},
+		stop: func() {
+			if closeHistory != nil {
+				closeHistory()
+			}
+		},
 	})
+}
+
+// recordTimeout bounds one write, so a stuck database can't hang the shutdown.
+const recordTimeout = 5 * time.Second
+
+// recordListening stores the player's listens and the user's reactions until
+// stop, which stores what is still pending.
+func recordListening(bus *ipc.Bus, s *history.Store) (stop func()) {
+	return bus.Keep(func(_ string, data any) {
+		ctx, cancel := context.WithTimeout(context.Background(), recordTimeout)
+		defer cancel()
+		var err error
+		switch v := data.(type) {
+		case player.Listen:
+			// The first of the two events of a play: the history shows it at once.
+			if err = s.Record(ctx, v); err == nil && v.End == "" {
+				bus.Publish(history.Topic, map[string]any{"type": "played", "track": v.Track, "playedAt": v.Start})
+			}
+		case ipc.Reaction:
+			err = s.React(ctx, v)
+		}
+		if err != nil {
+			log.Warnf("history: %v", err)
+		}
+	}, player.TopicListen, ipc.TopicReaction)
+}
+
+// seenReleases is source.Env.SeenReleases.
+func seenReleases(library, artistID string, albumIDs []string) {
+	s := historyStore.Load()
+	if s == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), recordTimeout)
+	defer cancel()
+	if err := s.SeenReleases(ctx, library, artistID, albumIDs); err != nil {
+		log.Warnf("history: %v", err)
+	}
 }
 
 func poke(c chan<- struct{}) {

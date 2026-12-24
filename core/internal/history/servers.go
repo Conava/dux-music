@@ -46,8 +46,8 @@ func serverQuery(kind string) string {
 	case source.ItemArtist:
 		extra = ", " + artistColumns("c.track")
 	}
-	return `SELECT c.track_id, c.count, c.last, (SELECT COUNT(*) FROM plays p
-		WHERE p.library = c.library AND p.track_id = c.track_id AND p.played_at >= c.at)` + extra + `
+	return `SELECT c.track_id, c.count, c.last, (SELECT COUNT(*) FROM tracks t JOIN listens l ON l.track = t.id AND l.counted = 1
+		WHERE t.library = c.library AND t.track_id = c.track_id AND l.id >= c.at * 1000)` + extra + `
 		FROM server_counts c WHERE c.library = ? AND json_valid(CAST(c.track AS TEXT))`
 }
 

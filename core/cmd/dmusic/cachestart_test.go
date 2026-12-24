@@ -18,6 +18,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/history"
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/playlists"
 	"github.com/Conava/dux-music/core/internal/settings"
 	"github.com/Conava/dux-music/core/internal/source"
@@ -224,7 +225,7 @@ func TestAMostPlayedRuleKeepsItsCopiesUntilTheServerIsCounted(t *testing.T) {
 	answer := make(chan struct{})
 	d.stats.set(map[string]int{"a": 9, "c": 3}, answer)
 	track := source.Track{Library: d.lib, ID: "c", Title: "c"}
-	require.NoError(s, plays.Add(ctx, track, time.Now()))
+	require.NoError(s, plays.Record(ctx, player.Listen{Seq: 1, Track: track, Start: time.Now().Unix(), Counted: true, End: player.EndPlayed}))
 	d.Bus.Publish(history.Topic, map[string]any{"type": "played", "track": track})
 	d.holds(s, "a", "b", "c")
 

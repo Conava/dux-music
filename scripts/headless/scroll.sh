@@ -237,16 +237,12 @@ hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 hyprctl dispatch 'hl.dsp.window.resize({x=1180,y=820})' >/dev/null
 settle 2
 # 400 plays over 80 days, so headings of changing number stand between the rows and the view guesses its height
-python3 -I - "$XDG_DATA_HOME/dmusic/history.db" "$(rpc browse.tracks "{\"library\":\"$library\",\"limit\":40,\"sort\":\"title\"}" | python3 -I -c 'import json, sys; d = json.load(sys.stdin); d = d.get("result", d); print(json.dumps(d["tracks"]))')" <<'P'
-import json, sqlite3, sys, time
-db = sqlite3.connect(sys.argv[1], timeout=10)
+rpc browse.tracks "{\"library\":\"$library\",\"limit\":40,\"sort\":\"title\"}" | python3 -I -c '
+import json, sys, time
+d = json.load(sys.stdin)
+tracks = d.get("result", d)["tracks"]
 now = int(time.time())
-tracks = json.loads(sys.argv[2])
-for i in range(400):
-    t = tracks[i % len(tracks)]
-    db.execute("INSERT INTO plays VALUES (?, ?, ?, ?, ?)", (t["library"], t["id"], t.get("albumId", ""), now - i * 17280, json.dumps(t)))
-db.commit()
-P
+print(json.dumps([[now - i * 17280, tracks[i % len(tracks)]] for i in range(400)]))' | seed_plays
 over_list
 go history
 settle 1

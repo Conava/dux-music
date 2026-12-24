@@ -230,15 +230,11 @@ for _ in $(seq 1 60); do
 done
 # plays on earlier days, so Statistics has bars and rings
 rpc browse.tracks "{\"library\":\"$library\"}" | python3 -I -c '
-import json, sqlite3, sys, time
+import json, sys, time
 tracks = json.load(sys.stdin)["result"]
 tracks = tracks.get("tracks", tracks) if isinstance(tracks, dict) else tracks
-db = sqlite3.connect(sys.argv[1], timeout=10)
 now = int(time.time())
-for d in range(20):
-    for t in tracks[d % len(tracks):][:1 + d % 4]:
-        db.execute("INSERT INTO plays VALUES (?, ?, ?, ?, ?)", (t["library"], t["id"], t.get("albumId", ""), now - d * 86400 - 600, json.dumps(t)))
-db.commit()' "$XDG_DATA_HOME/dmusic/history.db"
+print(json.dumps([[now - d * 86400 - 600, t] for d in range(20) for t in tracks[d % len(tracks):][:1 + d % 4]]))' | seed_plays
 playlist=$(rpc localPlaylists.create "{\"name\":\"Feel Mix\",\"tracks\":$(rpc browse.tracks "{\"library\":\"$library\"}" | python3 -I -c '
 import json, sys
 t = json.load(sys.stdin)["result"]

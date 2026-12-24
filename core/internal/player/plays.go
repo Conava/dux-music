@@ -12,29 +12,58 @@ func (p *Player) resetPlay(pos float64) {
 	p.heard, p.heardPos, p.counted, p.startedAt = 0, pos, false, time.Now()
 }
 
-// beginPlay starts a listen of uid at start, unless it goes on with one: a
-// reload of the same item mid-track (mpv restart, new output, cast) is the
-// same listen and must not count twice.
-func (p *Player) beginPlay(uid uint64, start float64) {
+// beginPlay starts a listen of uid with its file at position at, unless it
+// goes on with one: a reload of the same item mid-track (mpv restart, new
+// output, cast; start is where it was asked from) is the same listen and must
+// not count twice.
+func (p *Player) beginPlay(uid uint64, start, at float64) {
 	p.notePlayed(uid)
 	if uid == p.playUID && start > 0 {
-		p.heardPos = start
+		p.heardPos = at
+		p.listen.halt = ""
+		p.listen.Cast = p.listen.Cast || p.remote != nil
 		return
 	}
+	p.endListen(p.turn.end)
 	p.playUID = uid
-	p.resetPlay(start)
+	p.resetPlay(at)
+	p.openListen(at)
+}
+
+// startOver begins another listen of the running item: repeat one came round,
+// or a counted track was taken back to its start.
+func (p *Player) startOver(pos float64, t turn) {
+	uid := p.playUID
+	p.endListen(t.end)
+	p.turn, p.playUID = t, uid
+	p.resetPlay(pos)
+	p.openListen(pos)
 }
 
 func (p *Player) countPlay(pos float64) {
-	step := pos - p.heardPos
+	prev := p.heardPos
+	step := pos - prev
 	p.heardPos = pos
 	// Repeat one loops inside mpv without a new start-file.
-	if p.counted && pos < maxHeardStep && step < -minCountedTrack/2 {
-		p.resetPlay(pos)
-		return
+	if pos < maxHeardStep && step < 0 {
+		looped := p.queue.Repeat() == RepeatOne && p.playEnd() > 0 && prev >= p.playEnd()-maxHeardStep
+		switch {
+		case looped:
+			p.startOver(pos, turnPlayed)
+			return
+		case p.counted && step < -minCountedTrack/2:
+			p.startOver(pos, turnPrevious)
+			return
+		}
 	}
 	if !p.paused && step > 0 && step <= maxHeardStep {
 		p.heard += step
+	}
+	if p.listen.open {
+		p.listen.To = pos
+		if p.dur > 0 {
+			p.listen.Duration = p.dur
+		}
 	}
 	it, ok := p.queue.Current()
 	if p.counted || !ok || (p.dur > 0 && p.dur < minCountedTrack) {
@@ -53,6 +82,10 @@ func (p *Player) countPlay(pos float64) {
 		t.Duration = p.dur
 	}
 	p.cfg.Publish(TopicPlayed, Played{Track: t, PlayedAt: p.startedAt.Unix()})
+	if p.listen.open {
+		p.listen.Counted = true
+		p.publishListen()
+	}
 }
 
 // sessionMax bounds the session tracks that seed a continue.

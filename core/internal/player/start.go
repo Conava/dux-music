@@ -17,6 +17,7 @@ func (p *Player) newQueue() {
 	p.session, p.sessionUID = nil, 0
 	clear(p.passed)
 	p.toldPassed, p.toldAge = false, false
+	p.turn = turnPick
 	p.clearEnded()
 }
 
@@ -128,6 +129,7 @@ func (p *Player) PlayFeed(ctx context.Context, feed Feed, origin Origin, mode St
 func (p *Player) startQueue(ctx context.Context, mode StartMode) error {
 	switch mode {
 	case StartStaged:
+		p.endListen(EndPick)
 		p.stop(ctx)
 		p.pos = 0
 		p.publishQueue()

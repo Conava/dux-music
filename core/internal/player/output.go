@@ -30,6 +30,7 @@ func (p *Player) restart(ctx context.Context) error {
 	}
 	if err := p.loadCurrent(ctx, p.pos, false); err != nil && !errors.Is(err, errLoading) {
 		p.active = false
+		p.haltListen(EndFailed)
 		return err
 	}
 	return nil
@@ -162,6 +163,7 @@ func (p *Player) RemoteRanOut(ctx context.Context, uid uint64) error {
 		_, more := p.queue.Peek()
 		p.ended = !more
 		p.placeAt(0, 0)
+		p.endListen(EndPlayed)
 		p.stop(ctx)
 		p.finishAtStop()
 		p.publishStatus()
@@ -177,14 +179,25 @@ func (p *Player) RemoteUpdate(ctx context.Context, uid uint64, pos float64, paus
 		if p.remote == nil {
 			return nil
 		}
-		if uid != 0 && uid != p.queue.currentUID() {
+		if uid != p.queue.currentUID() && p.queue.Has(uid) {
+			at := p.queue.Index()
 			p.queue.selectUID(uid)
+			// Near the end the receiver moved on by itself, else someone at it did.
+			switch {
+			case p.listen.Duration > 0 && p.listen.To >= p.listen.Duration-castEndSlack:
+				p.turn = turnPlayed
+			case p.queue.Index() < at:
+				p.turn = turnPrevious
+			default:
+				p.turn = turnNext
+			}
+			p.endListen(p.turn.end)
 			if it, ok := p.queue.Current(); ok {
 				p.tellDue(it)
 				p.dur = it.Track.Duration
 			}
 			p.lastPos = -1
-			p.beginPlay(uid, 0)
+			p.beginPlay(uid, 0, 0)
 			p.publishQueue()
 		}
 		p.paused = paused
@@ -239,7 +252,7 @@ func (p *Player) loadRemote(start float64) {
 	p.loaded = true
 	p.dropSeek()
 	p.placeAt(start, -1)
-	p.beginPlay(p.queue.currentUID(), start)
+	p.beginPlay(p.queue.currentUID(), start, start)
 	if it, ok := p.queue.Current(); ok {
 		p.dur = it.Track.Duration
 	}
@@ -249,6 +262,10 @@ func (p *Player) loadRemote(start float64) {
 	p.publishQueue()
 	p.publishStatus()
 }
+
+// castEndSlack is how close to the end a receiver's last report counts as
+// played out; it reports only every so often.
+const castEndSlack = 10.0
 
 // A crossfade runs a second mpv: fadeLead seconds early it comes up paused
 // with the next track and a per-file fade-in, and the main mpv gets the
@@ -430,8 +447,8 @@ func (p *Player) startFade() {
 	p.gain, p.gainWritten = xf.gain, false
 	p.placeAt(xf.start, -1)
 	p.startAt, p.endAt = xf.start, 0
-	p.beginPlay(xf.uid, 0)
-	p.heardPos = xf.start
+	p.turn = turnPlayed
+	p.beginPlay(xf.uid, 0, xf.start)
 	if it, ok := p.queue.Current(); ok {
 		p.tellDue(it)
 		p.dur = it.Track.Duration

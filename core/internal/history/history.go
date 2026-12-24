@@ -1,6 +1,8 @@
-// Package history keeps the plays that counted (half the track or 4
-// minutes, the player's TopicPlayed) and answers play counts, the history
-// list and the "most played" and "recently played" shelves.
+// Package history records what was listened to on this device: every listen,
+// the user's favorites and ratings and when a followed artist's releases
+// showed up. Its answers (play counts, the history list, the "most played" and
+// "recently played" shelves) are about the listens that counted as plays (half
+// the track or 4 minutes).
 package history
 
 import (
@@ -18,12 +20,13 @@ import (
 	"time"
 
 	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/duxlabs-dev/dux-go/log"
 )
 
-// The track column is the track as it was played, so the history shows
-// even while its library is offline.
+// The track column is a snapshot of the track, so the history shows even while
+// its library is offline.
 var migrations = []string{`
 CREATE TABLE plays (
 	library   TEXT NOT NULL,
@@ -64,7 +67,82 @@ CREATE INDEX plays_album ON plays(library, album_id, played_at);`,
 	// counted marks a server whose counts were stored from a whole read. The
 	// full read is due again, so one read before the mark existed gets it soon.
 	`ALTER TABLE server_refresh ADD COLUMN counted INTEGER NOT NULL DEFAULT 0;
-UPDATE server_refresh SET full_at = 0;`}
+UPDATE server_refresh SET full_at = 0;`,
+
+	// One row per listen, counted or not, pointing at its track and at what
+	// it was played from. See record.go for id, the codes and the flags (16 is
+	// a play whose old snapshot can't be read). The old plays become counted
+	// listens with nothing known but their track and time.
+	`CREATE TABLE tracks (
+	id       INTEGER PRIMARY KEY,
+	library  TEXT NOT NULL,
+	track_id TEXT NOT NULL,
+	album_id TEXT NOT NULL,
+	track    TEXT NOT NULL,
+	UNIQUE (library, track_id)
+);
+CREATE TABLE sources (
+	id      INTEGER PRIMARY KEY,
+	kind    TEXT NOT NULL,
+	library TEXT NOT NULL,
+	ref     TEXT NOT NULL,
+	name    TEXT NOT NULL,
+	UNIQUE (kind, library, ref)
+);
+CREATE TABLE listens (
+	id         INTEGER PRIMARY KEY,
+	track      INTEGER NOT NULL,
+	source     INTEGER,
+	utc_offset INTEGER,
+	counted    INTEGER NOT NULL,
+	heard      INTEGER,
+	start_pos  INTEGER,
+	end_pos    INTEGER,
+	duration   INTEGER,
+	began      INTEGER,
+	ended      INTEGER,
+	flags      INTEGER NOT NULL
+);
+CREATE TABLE reactions (
+	at       INTEGER NOT NULL,
+	library  TEXT NOT NULL,
+	kind     TEXT NOT NULL,
+	id       TEXT NOT NULL,
+	what     TEXT NOT NULL,
+	value    INTEGER NOT NULL,
+	imported INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX reactions_item ON reactions(library, id, kind, what);
+CREATE TABLE releases (
+	library    TEXT NOT NULL,
+	artist_id  TEXT NOT NULL,
+	album_id   TEXT NOT NULL,
+	first_seen INTEGER NOT NULL,
+	baseline   INTEGER NOT NULL,
+	PRIMARY KEY (library, artist_id, album_id)
+) WITHOUT ROWID;
+
+-- A track takes the newest play's album and the newest snapshot that reads.
+INSERT INTO tracks (library, track_id, album_id, track)
+SELECT library, track_id, newest, snapshot FROM (
+	SELECT library, track_id,
+		first_value(album_id) OVER (PARTITION BY library, track_id ORDER BY played_at DESC, rowid DESC) AS newest,
+		first_value(track) OVER readable AS snapshot,
+		row_number() OVER readable AS n
+	FROM plays
+	WINDOW readable AS (PARTITION BY library, track_id ORDER BY
+		CASE WHEN json_valid(CAST(track AS TEXT)) THEN json_type(CAST(track AS TEXT)) = 'object' ELSE 0 END DESC,
+		played_at DESC, rowid DESC)
+) WHERE n = 1;
+
+INSERT INTO listens (id, track, counted, flags)
+SELECT p.at * 1000 + row_number() OVER (PARTITION BY p.at ORDER BY p.n) - 1, t.id, 1,
+	CASE WHEN json_valid(CAST(p.track AS TEXT)) AND json_type(CAST(p.track AS TEXT)) = 'object' THEN 0 ELSE 16 END
+FROM (SELECT rowid AS n, library, track_id, track, min(max(CAST(played_at AS INTEGER), 0), 8589934592) AS at FROM plays) p
+JOIN tracks t ON t.library = p.library AND t.track_id = p.track_id;
+
+CREATE INDEX listens_track ON listens(track) WHERE counted = 1;
+DROP TABLE plays;`}
 
 // Play is one counted play; PlayedAt is unix seconds.
 type Play struct {
@@ -97,7 +175,8 @@ type stat struct {
 type Store struct {
 	db  *library.DB
 	now func() time.Time
-	// loc is the zone of the statistics' days; nil is time.Local.
+	// loc is the zone of the statistics' days and of new listens; nil is the
+	// system's.
 	loc *time.Location
 	// Server says whether a library is a server; its items keep the play
 	// counts the server reports. Set before the first Annotate.
@@ -106,7 +185,7 @@ type Store struct {
 	// counts to Top. Set before the first Top.
 	Sources func(ctx context.Context) ([]source.Source, error)
 	// Moves maps a library's merged album ids to the albums they became
-	// (library.Store.AlbumMoves); FollowMoves rewrites plays with them.
+	// (library.Store.AlbumMoves); FollowMoves rewrites tracks with them.
 	Moves func(ctx context.Context, lib string) (map[string]string, error)
 	// bg is the store's lifetime, for the background full reads.
 	bg     context.Context
@@ -119,6 +198,8 @@ type Store struct {
 	albums map[string]stat
 	// fetching has a channel per running refresh (library and kind).
 	fetching map[string]chan struct{}
+	// running is the listen Record has yet to complete.
+	running running
 	// changed are the libraries whose stored server counts moved since announced.
 	changed  map[string]bool
 	announce atomic.Pointer[func(library string)]
@@ -152,12 +233,27 @@ func (s *Store) Close() error {
 }
 
 func (s *Store) reload(ctx context.Context) error {
-	tracks, err := s.counts(ctx, "track_id")
+	rows, err := s.db.QueryContext(ctx, countsQuery)
 	if err != nil {
 		return err
 	}
-	albums, err := s.counts(ctx, "album_id")
-	if err != nil {
+	defer rows.Close()
+	tracks, albums := map[string]stat{}, map[string]stat{}
+	for rows.Next() {
+		var lib, id, album string
+		var st stat
+		if err := rows.Scan(&lib, &id, &album, &st.n, &st.last); err != nil {
+			return err
+		}
+		if id != "" {
+			tracks[key(lib, id)] = st
+		}
+		if album != "" {
+			a := albums[key(lib, album)]
+			albums[key(lib, album)] = stat{a.n + st.n, max(a.last, st.last)}
+		}
+	}
+	if err := rows.Err(); err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -166,55 +262,12 @@ func (s *Store) reload(ctx context.Context) error {
 	return nil
 }
 
-func countsQuery(col string) string {
-	return fmt.Sprintf("SELECT library, %[1]s, COUNT(*), MAX(played_at) FROM plays WHERE %[1]s != '' GROUP BY library, %[1]s", col)
-}
+// countsQuery is the plays of each track, from the index.
+const countsQuery = `SELECT t.library, t.track_id, t.album_id, g.n, g.last FROM
+	(SELECT track, COUNT(*) AS n, MAX(id) / 1000 AS last FROM listens WHERE counted = 1 GROUP BY track) g
+	JOIN tracks t ON t.id = g.track`
 
-func (s *Store) counts(ctx context.Context, col string) (map[string]stat, error) {
-	rows, err := s.db.QueryContext(ctx, countsQuery(col))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[string]stat{}
-	for rows.Next() {
-		var lib, id string
-		var st stat
-		if err := rows.Scan(&lib, &id, &st.n, &st.last); err != nil {
-			return nil, err
-		}
-		out[key(lib, id)] = st
-	}
-	return out, rows.Err()
-}
-
-func (s *Store) Add(ctx context.Context, t source.Track, at time.Time) error {
-	t.PlayCount, t.LastPlayed = 0, 0
-	data, err := json.Marshal(t)
-	if err != nil {
-		return err
-	}
-	when := at.Unix()
-	if _, err := s.db.ExecContext(ctx, "INSERT INTO plays VALUES (?, ?, ?, ?, ?)", t.Library, t.ID, t.AlbumID, when, data); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	bump := func(m map[string]stat, id string) {
-		if id == "" {
-			return
-		}
-		st := m[key(t.Library, id)]
-		st.n++
-		st.last = max(st.last, when)
-		m[key(t.Library, id)] = st
-	}
-	bump(s.tracks, t.ID)
-	bump(s.albums, t.AlbumID)
-	return nil
-}
-
-// FollowMoves rewrites plays recorded under an album id that has since
+// FollowMoves rewrites tracks recorded under an album id that has since
 // moved to another album (Moves), so they count for the album it became.
 func (s *Store) FollowMoves(ctx context.Context) error {
 	if s.Moves == nil {
@@ -241,8 +294,10 @@ func (s *Store) FollowMoves(ctx context.Context) error {
 				continue
 			}
 			// The cover id of a local album is its album id.
-			res, err := tx.ExecContext(ctx, `UPDATE plays SET album_id = ?3, track = json_set(track, '$.albumId', ?3,
-				'$.coverId', CASE WHEN json_extract(track, '$.coverId') = ?2 THEN ?3 ELSE json_extract(track, '$.coverId') END)
+			res, err := tx.ExecContext(ctx, `UPDATE tracks SET album_id = ?3, track = CASE WHEN json_valid(CAST(track AS TEXT))
+				THEN json_set(CAST(track AS TEXT), '$.albumId', ?3, '$.coverId',
+					CASE WHEN json_extract(CAST(track AS TEXT), '$.coverId') = ?2 THEN ?3 ELSE json_extract(CAST(track AS TEXT), '$.coverId') END)
+				ELSE track END
 				WHERE library = ?1 AND album_id = ?2`, lib, old, to)
 			if err != nil {
 				return err
@@ -271,7 +326,8 @@ type PlayedAlbum struct {
 // PlayedAlbums lists every album played on this device once, with the name
 // and artist it was played under.
 func (s *Store) PlayedAlbums(ctx context.Context) ([]PlayedAlbum, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT library, album_id, track FROM plays WHERE album_id != '' GROUP BY library, album_id LIMIT ?", maxPlayedAlbums)
+	rows, err := s.db.QueryContext(ctx, `SELECT library, album_id, track FROM tracks t WHERE album_id != '' AND json_valid(CAST(track AS TEXT))
+		AND EXISTS (SELECT 1 FROM listens l WHERE l.track = t.id AND l.counted = 1) GROUP BY library, album_id LIMIT ?`, maxPlayedAlbums)
 	if err != nil {
 		return nil, err
 	}
@@ -292,9 +348,9 @@ func (s *Store) PlayedAlbums(ctx context.Context) ([]PlayedAlbum, error) {
 	return out, rows.Err()
 }
 
-// playedAlbums lists the album ids of the plays, per library.
+// playedAlbums lists the album ids of the recorded tracks, per library.
 func (s *Store) playedAlbums(ctx context.Context) (map[string][]string, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT DISTINCT library, album_id FROM plays WHERE album_id != ''")
+	rows, err := s.db.QueryContext(ctx, "SELECT DISTINCT library, album_id FROM tracks WHERE album_id != ''")
 	if err != nil {
 		return nil, err
 	}
@@ -310,18 +366,27 @@ func (s *Store) playedAlbums(ctx context.Context) (map[string][]string, error) {
 	return out, rows.Err()
 }
 
-// Prune drops plays older than months; 0 keeps everything.
+// Prune drops listens older than months, and the tracks and sources only they
+// had; 0 keeps everything.
 func (s *Store) Prune(ctx context.Context, months int) error {
 	if months <= 0 {
 		return nil
 	}
-	cut := s.now().AddDate(0, -months, 0).Unix()
-	res, err := s.db.ExecContext(ctx, "DELETE FROM plays WHERE played_at < ?", cut)
+	cut := firstID(s.now().AddDate(0, -months, 0).Unix())
+	res, err := s.db.ExecContext(ctx, "DELETE FROM listens WHERE id < ?", cut)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return nil
+	}
+	for _, q := range []string{
+		"DELETE FROM tracks WHERE id NOT IN (SELECT track FROM listens)",
+		"DELETE FROM sources WHERE id NOT IN (SELECT source FROM listens WHERE source IS NOT NULL)",
+	} {
+		if _, err := s.db.ExecContext(ctx, q); err != nil {
+			return err
+		}
 	}
 	if err := s.db.Compact(ctx); err != nil {
 		log.Warnf("shrink history: %v", err)
@@ -329,10 +394,24 @@ func (s *Store) Prune(ctx context.Context, months int) error {
 	return s.reload(ctx)
 }
 
+// Clear deletes everything recorded here; the servers' own counts stay.
 func (s *Store) Clear(ctx context.Context) error {
-	if _, err := s.db.ExecContext(ctx, "DELETE FROM plays"); err != nil {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
 		return err
 	}
+	defer tx.Rollback()
+	for _, table := range []string{"listens", "tracks", "sources", "reactions", "releases"} {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.running.id = 0
+	s.mu.Unlock()
 	if err := s.db.Compact(ctx); err != nil {
 		log.Warnf("shrink history: %v", err)
 	}
@@ -340,16 +419,20 @@ func (s *Store) Clear(ctx context.Context) error {
 }
 
 const (
-	listQuery  = "SELECT track, played_at FROM plays WHERE played_at < ? ORDER BY played_at DESC, rowid DESC LIMIT ?"
-	statsQuery = "SELECT track, played_at FROM plays WHERE played_at >= ? ORDER BY played_at, rowid"
+	// CROSS JOIN keeps listens outer, so the newest come from the table's own
+	// order without sorting.
+	listQuery = `SELECT t.track, l.id / 1000 FROM listens l CROSS JOIN tracks t ON t.id = l.track
+		WHERE l.id < ? AND l.counted = 1 AND l.flags & 16 = 0 ORDER BY l.id DESC LIMIT ?`
+	statsTracksQuery = "SELECT id, library, track FROM tracks WHERE id IN (SELECT track FROM listens WHERE id >= ?)"
+	statsQuery       = "SELECT id / 1000, track, counted, heard, ended, flags FROM listens WHERE id >= ? ORDER BY id"
 )
 
 // List returns plays newest first, before a unix time (0: now).
 func (s *Store) List(ctx context.Context, limit int, before int64) ([]Play, error) {
 	if before <= 0 {
-		before = 1 << 62
+		before = maxStart + 1
 	}
-	rows, err := s.db.QueryContext(ctx, listQuery, before, limit)
+	rows, err := s.db.QueryContext(ctx, listQuery, min(before, maxStart+1)*perSecond, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -375,8 +458,10 @@ type played struct {
 	library, id string
 	n           int
 	last        int64
-	// play is the row of the newest local play; 0 takes the server's snapshot.
-	play int64
+	// row is the track's row when this device has plays of it; 0 takes the
+	// server's snapshot. damaged says the newest play's snapshot can't be read.
+	row     int64
+	damaged bool
 	// What grouping by album or artist reads, filled for that kind only.
 	album   string
 	artists []source.ArtistRef
@@ -460,8 +545,11 @@ func (s *Store) snapshot(ctx context.Context, p played) (source.Track, bool, err
 	var t source.Track
 	var data []byte
 	query, args := "SELECT track FROM server_counts WHERE library = ? AND track_id = ?", []any{p.library, p.id}
-	if p.play != 0 {
-		query, args = "SELECT track FROM plays WHERE rowid = ?", []any{p.play}
+	if p.row != 0 {
+		if p.damaged {
+			return t, false, nil
+		}
+		query, args = "SELECT track FROM tracks WHERE id = ?", []any{p.row}
 	}
 	// A QueryRow holds its connection until it is scanned, so only the one used is made.
 	if err := s.db.QueryRowContext(ctx, query, args...).Scan(&data); errors.Is(err, sql.ErrNoRows) {
@@ -535,20 +623,19 @@ func (a *artistScan) refs() []source.ArtistRef {
 }
 
 // localQuery reads this device's plays per track from the index alone, plus
-// what kind groups by from the newest play's row.
+// what kind groups by.
 func localQuery(kind string) string {
-	extra, join := "", ""
+	extra := ""
 	switch kind {
 	case source.ItemAlbum:
-		extra, join = ", p.album_id", "JOIN plays p ON p.rowid = g.play"
+		extra = ", t.album_id"
 	case source.ItemArtist:
-		extra, join = ", "+artistColumns("p.track"), "JOIN plays p ON p.rowid = g.play"
+		extra = ", " + artistColumns("t.track")
 	}
 	return `
-		SELECT g.play, g.library, g.track_id, g.n, g.last` + extra + ` FROM (
-			SELECT library, track_id, COUNT(*) AS n, MAX(played_at) AS last, (SELECT rowid FROM plays q
-				WHERE q.library = o.library AND q.track_id = o.track_id ORDER BY q.played_at DESC, q.rowid DESC LIMIT 1) AS play
-			FROM plays o GROUP BY library, track_id) g ` + join + `
+		SELECT t.id, t.library, t.track_id, g.n, g.last / 1000, l.flags & 16 != 0` + extra + `
+		FROM (SELECT track, COUNT(*) AS n, MAX(id) AS last FROM listens WHERE counted = 1 GROUP BY track) g
+		JOIN tracks t ON t.id = g.track JOIN listens l ON l.id = g.last
 		ORDER BY g.last DESC`
 }
 
@@ -563,7 +650,7 @@ func (s *Store) localPlays(ctx context.Context, kind string) ([]played, error) {
 	for rows.Next() {
 		var p played
 		var a artistScan
-		dest := []any{&p.play, &p.library, &p.id, &p.n, &p.last}
+		dest := []any{&p.row, &p.library, &p.id, &p.n, &p.last, &p.damaged}
 		switch kind {
 		case source.ItemAlbum:
 			dest = append(dest, &p.album)
@@ -573,7 +660,7 @@ func (s *Store) localPlays(ctx context.Context, kind string) ([]played, error) {
 		if err := rows.Scan(dest...); err != nil {
 			return nil, err
 		}
-		if kind == source.ItemArtist {
+		if kind == source.ItemArtist && !p.damaged {
 			p.artists = a.refs()
 		}
 		out = append(out, p)
@@ -649,8 +736,12 @@ func visit(v any, track func(*source.Track), album func(*source.Album) bool) {
 	}
 }
 
-// Stats is this device's plays over the last days, today included.
+// Stats is this device's plays over the last days, today included. Listened is
+// the seconds heard, also of listens that didn't count, and Skipped the listens
+// left with Next or another pick before they counted.
 type Stats struct {
+	Listened    int64        `json:"listened"`
+	Skipped     int          `json:"skipped"`
 	Days        int          `json:"days"`
 	Plays       int          `json:"plays"`
 	Artists     int          `json:"artists"`
@@ -695,7 +786,12 @@ func (s *Store) Stats(ctx context.Context, days int) (Stats, error) {
 	}
 	start := time.Date(y, m, d-(days-1), 0, 0, 0, 0, loc)
 
-	rows, err := s.db.QueryContext(ctx, statsQuery, start.Unix())
+	from := firstID(start.Unix())
+	tracks, err := s.statTracks(ctx, from)
+	if err != nil {
+		return st, err
+	}
+	rows, err := s.db.QueryContext(ctx, statsQuery, from)
 	if err != nil {
 		return st, err
 	}
@@ -714,33 +810,50 @@ func (s *Store) Stats(ctx context.Context, days int) (Stats, error) {
 	artists := map[string]*artistAcc{}
 	genres := map[string]*genreAcc{}
 	withGenre := 0
+	skips := []int{slices.Index(endCodes, player.EndNext), slices.Index(endCodes, player.EndPick)}
 	for rows.Next() {
-		var data []byte
-		var at int64
-		var t source.Track
-		if err := rows.Scan(&data, &at); err != nil {
+		var at, row int64
+		var counted bool
+		var heard, ended sql.NullInt64
+		var flags int
+		if err := rows.Scan(&at, &row, &counted, &heard, &ended, &flags); err != nil {
 			return st, err
-		}
-		if json.Unmarshal(data, &t) != nil {
-			continue
 		}
 		i, ok := index[time.Unix(at, 0).In(loc).Format(dayLayout)]
 		if !ok {
 			continue
 		}
+		t := tracks[row]
+		switch {
+		case heard.Valid:
+			st.Listened += heard.Int64
+		case counted && t != nil:
+			// A play from before listening time was kept.
+			st.Listened += seconds(t.duration)
+		}
+		if !counted {
+			// an unknown end is 0, which is no skip
+			if slices.Contains(skips, int(ended.Int64)) {
+				st.Skipped++
+			}
+			continue
+		}
+		if flags&flagDamaged != 0 || t == nil {
+			continue
+		}
 		st.PerDay[i].Plays++
 		st.Plays++
-		for _, a := range artistRefs(t) {
-			k := refKey(t.Library, a)
+		for n, a := range t.artists {
+			k := t.keys[n]
 			acc := artists[k]
 			if acc == nil {
 				acc = &artistAcc{}
 				artists[k] = acc
 			}
 			acc.n++
-			acc.ref, acc.lib, acc.last = a, t.Library, at
+			acc.ref, acc.lib, acc.last = a, t.library, at
 		}
-		for _, g := range source.Genres(t.Genre) {
+		for _, g := range t.genres {
 			k := source.Fold(g)
 			acc := genres[k]
 			if acc == nil {
@@ -782,4 +895,40 @@ func (s *Store) Stats(ctx context.Context, days int) (Stats, error) {
 	}
 	st.OtherGenres = withGenre - shown
 	return st, nil
+}
+
+// statTrack is what Stats reads of a track, decoded once however often played.
+type statTrack struct {
+	library      string
+	artists      []source.ArtistRef
+	keys, genres []string
+	duration     float64
+}
+
+// statTracks are the readable tracks listened to from the listen id from on.
+func (s *Store) statTracks(ctx context.Context, from int64) (map[int64]*statTrack, error) {
+	rows, err := s.db.QueryContext(ctx, statsTracksQuery, from)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]*statTrack{}
+	for rows.Next() {
+		var row int64
+		var lib string
+		var data []byte
+		var t source.Track
+		if err := rows.Scan(&row, &lib, &data); err != nil {
+			return nil, err
+		}
+		if json.Unmarshal(data, &t) != nil {
+			continue
+		}
+		st := &statTrack{library: lib, artists: artistRefs(t), genres: source.Genres(t.Genre), duration: t.Duration}
+		for _, a := range st.artists {
+			st.keys = append(st.keys, refKey(lib, a))
+		}
+		out[row] = st
+	}
+	return out, rows.Err()
 }

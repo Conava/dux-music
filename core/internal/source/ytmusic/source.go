@@ -94,6 +94,8 @@ type Source struct {
 	formats formatResolver
 	tracks  *trackCache
 	refused atomic.Bool
+	// seenReleases is Env.SeenReleases for this library; nil without it.
+	seenReleases func(artistID string, albumIDs []string)
 
 	mu      sync.Mutex
 	account string
@@ -210,6 +212,9 @@ func build(lib source.Library, env source.Env, base string) (*Source, error) {
 		coverDir: filepath.Join(env.CacheDir, "covers", lib.ID),
 		tracks:   newTrackCache(trackCacheSize),
 		albums:   map[string]albumEntry{},
+	}
+	if env.SeenReleases != nil {
+		s.seenReleases = func(artistID string, albumIDs []string) { env.SeenReleases(lib.ID, artistID, albumIDs) }
 	}
 	if base != "" {
 		if s.base, err = url.Parse(base); err != nil || s.base.Host == "" {

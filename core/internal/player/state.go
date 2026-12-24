@@ -75,6 +75,7 @@ func (p *Player) restore() {
 		return
 	}
 	p.queue.Restore(st.Queue)
+	p.restoredUID = p.queue.currentUID()
 	p.started = st.Started == nil || *st.Started
 	p.pos, p.savedPos = max(st.Position, 0), st.Position
 	if st.Volume >= 0 {

@@ -221,6 +221,10 @@ func (p *Player) loadCurrent(ctx context.Context, start float64, play bool) erro
 	if !picked && p.remote == nil && !p.stopsAtEnd() && p.isHeld(it) && p.queue.PassHeld() {
 		it, _ = p.queue.Current()
 	}
+	// The old track is over now, also while the new one still resolves.
+	if it.UID != p.playUID || start == 0 {
+		p.endListen(p.turn.end)
+	}
 	p.clearEnded()
 	p.stopFade()
 	p.cancelLoad()
@@ -337,6 +341,7 @@ func (p *Player) finishLoad(ctx context.Context, l *load, it Item, st Stream, er
 		return
 	}
 	if err != nil {
+		p.haltListen(EndFailed)
 		p.publishStatus()
 		if cueing || p.toldPassed && !l.waited {
 			log.Warnf("playback: %v", err)
@@ -417,6 +422,7 @@ func (p *Player) open(ctx context.Context, it Item, st Stream, start float64, pl
 	id, err := p.loadfile(ctx, nil, it, st, "replace", from)
 	if err != nil {
 		p.stop(ctx)
+		p.haltListen(EndFailed)
 		return err
 	}
 	p.curEntry, p.endedInto = id, 0
@@ -431,8 +437,7 @@ func (p *Player) open(ctx context.Context, it Item, st Stream, start float64, pl
 	p.placeAt(from, -1)
 	p.startAt, p.endAt = head, 0
 	p.dur = it.Track.Duration
-	p.beginPlay(it.UID, start)
-	p.heardPos = from
+	p.beginPlay(it.UID, start, from)
 	if play {
 		p.setProp(ctx, "pause", false)
 	}

@@ -797,3 +797,38 @@ func countOf(keys []string, key string) int {
 	}
 	return n
 }
+
+// The releases seen on followed artists' pages are told per artist, every
+// recent one; an artist whose page failed is not told at all.
+func TestNewFromFollowedArtistsTellsTheReleasesItSaw(t *testing.T) {
+	routes := followedRoutes(t)
+	f := &shelfTube{discTube: &discTube{routes: routes}}
+	srv := httptest.NewServer(f)
+	t.Cleanup(srv.Close)
+	var mu sync.Mutex
+	seen := map[string]int{}
+	s, err := build(source.Library{ID: "yt", Kind: Kind, Name: "YouTube Music", Enabled: true}, source.Env{
+		Secrets:  &coreSecrets{vals: map[string]string{"yt/" + source.SecretCookies: "SID=s; SAPISID=abc"}},
+		CacheDir: t.TempDir(),
+		SeenReleases: func(library, artistID string, albumIDs []string) {
+			mu.Lock()
+			defer mu.Unlock()
+			seen[library+" "+artistID] = len(albumIDs)
+		},
+	}, srv.URL)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s.Close() })
+	shelfAt(s, time.Date(testYear, 3, 1, 12, 0, 0, 0, time.UTC))
+
+	_, err = s.HomeShelf(t.Context(), source.ShelfNewFromArtists)
+	require.NoError(t, err)
+
+	want := map[string]int{}
+	for _, id := range subscribedArtists {
+		if _, ok := routes["browse "+id]; ok {
+			want["yt "+id] = 12
+		}
+	}
+	require.Len(t, want, len(subscribedArtists)-1, "one page fails")
+	assert.Equal(t, want, seen)
+}

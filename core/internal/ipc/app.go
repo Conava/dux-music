@@ -18,7 +18,17 @@ const (
 	TopicSettings = "settings"
 	TopicUI       = "ui"
 	TopicMarks    = library.TopicMarks
+	// TopicReaction carries a Reaction. Unlike TopicMarks it has nothing a
+	// sync found or a queued change being sent.
+	TopicReaction = "reaction"
 )
+
+// Reaction is a favorite or rating the user set; the other one is nil.
+type Reaction struct {
+	Library, Kind, ID string
+	Favorite          *bool
+	Rating            *int
+}
 
 func RegisterSettings(r *Registry, d *Deps) {
 	r.Topics(TopicSettings)
@@ -166,6 +176,7 @@ func handleMarks(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		}
 	}
 	deps.Bus.Publish(TopicMarks, event)
+	deps.Bus.Publish(TopicReaction, Reaction{Library: lib, Kind: kind, ID: id, Favorite: fav, Rating: rating})
 	w.Respond(req.ID, event)
 }
 

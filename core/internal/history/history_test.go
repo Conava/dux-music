@@ -416,25 +416,32 @@ func TestPlaysRecordedUnderAFragmentCountForTheMergedAlbumAfterAScan(t *testing.
 }
 
 // seedPlays fills the store with n plays over years, newest last, spread over
-// tracks tracks, in one transaction.
+// tracks tracks, in one transaction, every column of a recorded listen set.
 func seedPlays(t testing.TB, s *Store, n, tracks int, now time.Time, years int) {
 	t.Helper()
-	tx, err := s.db.BeginTx(context.Background(), nil)
+	ctx := context.Background()
+	tx, err := s.db.BeginTx(ctx, nil)
 	require.NoError(t, err)
-	stmt, err := tx.Prepare("INSERT INTO plays VALUES (?, ?, ?, ?, ?)")
+	rows := make([]int64, tracks)
+	for id := range tracks {
+		row, _, err := putTrack(ctx, tx, source.Track{Library: "l", ID: fmt.Sprint("t", id), AlbumID: fmt.Sprint("al", id/12), Album: "Album", Title: "A title that is about as long as real ones are",
+			Artist: "Some Artist", Artists: []source.ArtistRef{{ID: fmt.Sprint("ar", id/30), Name: "Some Artist"}}, Genre: "Rock", AlbumArtist: "Some Album Artist", CoverID: "cover-0123456789abcdef", Year: 2001, Duration: 213})
+		require.NoError(t, err)
+		rows[id] = row
+	}
+	_, err = tx.Exec("INSERT INTO sources (id, kind, library, ref, name) VALUES (1, 'playlist', 'l', 'p1', 'Evening')")
+	require.NoError(t, err)
+	stmt, err := tx.Prepare(`INSERT INTO listens (id, track, source, utc_offset, counted, heard, start_pos, end_pos, duration, began, ended, flags)
+		VALUES (?, ?, 1, 120, 1, 213, 0, 213, 213, 2, 1, 4)`)
 	require.NoError(t, err)
 	span := int64(years) * 365 * 24 * 3600
 	for i := range n {
-		id := i * 7919 % tracks
-		tr := source.Track{Library: "l", ID: fmt.Sprint("t", id), AlbumID: fmt.Sprint("al", id/12), Album: "Album", Title: "A title that is about as long as real ones are",
-			Artist: "Some Artist", Artists: []source.ArtistRef{{ID: fmt.Sprint("ar", id/30), Name: "Some Artist"}}, Genre: "Rock", AlbumArtist: "Some Album Artist", CoverID: "cover-0123456789abcdef", Year: 2001, Duration: 213}
-		data, err := json.Marshal(tr)
-		require.NoError(t, err)
-		_, err = stmt.Exec(tr.Library, tr.ID, tr.AlbumID, now.Unix()-span+span*int64(i)/int64(n), data)
+		_, err = stmt.Exec(firstID(now.Unix()-span+span*int64(i)/int64(n)), rows[i*7919%tracks])
 		require.NoError(t, err)
 	}
 	require.NoError(t, stmt.Close())
 	require.NoError(t, tx.Commit())
+	require.NoError(t, s.reload(ctx))
 }
 
 // Plays are kept without limit, so every read the app makes after each play
@@ -462,19 +469,19 @@ func TestPlayReadsUseTheirIndexes(t *testing.T) {
 		require.NoError(t, rows.Err())
 		return strings.Join(lines, "\n")
 	}
-	wholeTable := regexp.MustCompile(`(?m)^SCAN (plays|p)$`)
+	wholeTable := regexp.MustCompile(`(?m)^SCAN (listens|l)$`)
+	const byID, byTrack = "USING INTEGER PRIMARY KEY", "USING COVERING INDEX listens_track"
 	for _, c := range []struct {
 		name, query, uses string
 		args              []any
 	}{
-		{"history page", listQuery, "USING INDEX plays_time", []any{now.Unix(), 50}},
-		{"statistics", statsQuery, "USING INDEX plays_time", []any{now.Unix()}},
-		{"track counts", countsQuery("track_id"), "USING COVERING INDEX plays_track", nil},
-		{"album counts", countsQuery("album_id"), "USING COVERING INDEX plays_album", nil},
-		{"top tracks", localQuery(source.ItemTrack), "USING COVERING INDEX plays_track", nil},
-		{"top albums", localQuery(source.ItemAlbum), "USING COVERING INDEX plays_track", nil},
-		{"top artists", localQuery(source.ItemArtist), "USING COVERING INDEX plays_track", nil},
-		{"a server's counts", serverQuery(source.ItemTrack), "USING COVERING INDEX plays_track", []any{"l"}},
+		{"history page", listQuery, "SEARCH l " + byID, []any{firstID(now.Unix()), 50}},
+		{"statistics", statsQuery, "SEARCH listens " + byID, []any{firstID(now.Unix())}},
+		{"track and album counts", countsQuery, byTrack, nil},
+		{"top tracks", localQuery(source.ItemTrack), byTrack, nil},
+		{"top albums", localQuery(source.ItemAlbum), byTrack, nil},
+		{"top artists", localQuery(source.ItemArtist), byTrack, nil},
+		{"a server's counts", serverQuery(source.ItemTrack), "USING COVERING INDEX listens_track (track=? AND rowid>?)", []any{"l"}},
 	} {
 		got := plan(c.query, c.args...)
 		assert.Contains(t, got, c.uses, c.name)
@@ -552,7 +559,7 @@ func TestForgetServerKeepsLocalPlays(t *testing.T) {
 	var counts, refreshes, plays int
 	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM server_counts WHERE library = 'srv'").Scan(&counts))
 	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM server_refresh WHERE library = 'srv'").Scan(&refreshes))
-	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM plays").Scan(&plays))
+	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM listens").Scan(&plays))
 	assert.Zero(t, counts)
 	assert.Zero(t, refreshes)
 	assert.Equal(t, 1, plays)

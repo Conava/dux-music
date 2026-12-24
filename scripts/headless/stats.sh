@@ -44,14 +44,12 @@ dp pause >/dev/null
 expect "one real play counted" "$(plays 7)" 1
 
 # copies of that play 1, 3, 5, 10, 15 and 20 days back, and one 40 days back
-python3 -I - "$XDG_DATA_HOME/dmusic/history.db" <<'P'
-import sqlite3, sys, time
+python3 -I -c '
+import json, sqlite3, sys, time
 db = sqlite3.connect(sys.argv[1], timeout=10)
+track = json.loads(db.execute("SELECT track FROM tracks LIMIT 1").fetchone()[0])
 now = int(time.time())
-for d in (1, 3, 5, 10, 15, 20, 40):
-    db.execute("INSERT INTO plays SELECT library, track_id, album_id, ? , track FROM plays LIMIT 1", (now - d * 86400,))
-db.commit()
-P
+print(json.dumps([[now - d * 86400, track] for d in (1, 3, 5, 10, 15, 20, 40)]))' "$XDG_DATA_HOME/dmusic/history.db" | seed_plays
 expect "history.stats 7 days" "$(plays 7)" 4
 expect "history.stats 30 days" "$(plays 30)" 7
 
@@ -69,15 +67,15 @@ expect "30 days: the page shows history.stats' plays" "$(shown)" "$(plays 30)"
 expect "30 days: the page stops before the play 40 days back" "$(shown)" 7
 expect "30 days: a bar per day" "$(ask countObjects statsBar)" 30
 
-# a range not asked before whose request fails (the plays table is out of the way): the old numbers stay, the range
+# a range not asked before whose request fails (the listens table is out of the way): the old numbers stay, the range
 # button and the saved range go back to them and a notice says so. The next step picks the same range again with the table
 # back: it is a change, so it asks again, and lands once the daemon answers
-plays_table() { # NAME: renames the plays table in the daemon's history database
+listens_table() { # NAME: renames the listens table in the daemon's history database
     python3 -I - "$XDG_DATA_HOME/dmusic/history.db" "$1" <<'P'
 import sqlite3, sys
 db = sqlite3.connect(sys.argv[1], timeout=10)
 want = sys.argv[2]
-have = "plays_off" if want == "plays" else "plays"
+have = "listens_off" if want == "listens" else "listens"
 db.execute(f"ALTER TABLE {have} RENAME TO {want}")
 db.commit()
 P
@@ -88,14 +86,14 @@ click_range() { # SIXTHS: the segment at that sixth of the range selector's widt
     wclick "$((rx + rw * $1 / 6))" "$((ry + rh / 2))"
 }
 expect "30 days: the saved range before the failure" "$(ask prefValue statsDays | tr -d '\n')" 30
-plays_table plays_off
+listens_table listens_off
 click_range 3
 wait_until "the notice that the range didn't load" 15 ask_is 1 mainShown "Couldn't load the statistics"
 settle 1
 expect "14 days failed: the totals stay" "$(shown)" 7
 expect "14 days failed: the saved range goes back" "$(ask prefValue statsDays | tr -d '\n')" 30
 expect "14 days failed: the range button goes back" "$(range_index)" 2
-plays_table plays
+listens_table listens
 
 # a range not asked before, with the daemon held back: the old numbers stay on screen, the range buttons keep to what
 # the numbers show, the scroll offset stays, and the new range lands once the daemon answers
@@ -159,24 +157,21 @@ shot stats-shelf-few-light
 look dark
 
 # a wide card with several genres: the percent stays by its name and the colours differ; then a large history
-python3 -I - "$XDG_DATA_HOME/dmusic/history.db" <<'P'
+python3 -I -c '
 import json, random, sqlite3, sys, time
 db = sqlite3.connect(sys.argv[1], timeout=10)
-lib, tid, aid, at, base = db.execute("SELECT * FROM plays LIMIT 1").fetchone()
-base = json.loads(base)
+base = json.loads(db.execute("SELECT track FROM tracks LIMIT 1").fetchone()[0])
 now = int(time.time())
 random.seed(7)
 genres = ["Rock"] * 5 + ["Jazz"] * 4 + ["Electronic"] * 3 + ["Folk"] * 2 + ["Classical", "Metal", "Pop"]
-rows = []
-for i in range(150000):
-    t = dict(base, id=f"seed{i % 3000}", title=f"Seed {i % 3000}", artist=f"Seed Artist {i % 120}", album=f"Seed Album {i % 300}",
+tracks = []
+for i in range(3000):
+    t = dict(base, id=f"seed{i}", title=f"Seed {i}", artist=f"Seed Artist {i % 120}", album=f"Seed Album {i % 300}",
              albumId=f"seed-album-{i % 300}", genre=random.choice(genres))
     t.pop("artistId", None)
     t.pop("artists", None)
-    rows.append((lib, t["id"], t["albumId"], now - random.randint(0, 29 * 86400) - 3600, json.dumps(t)))
-db.executemany("INSERT INTO plays VALUES (?,?,?,?,?)", rows)
-db.commit()
-P
+    tracks.append(t)
+print(json.dumps([[now - random.randint(0, 29 * 86400) - 3600, tracks[i % 3000]] for i in range(150000)]))' "$XDG_DATA_HOME/dmusic/history.db" | seed_plays
 go home
 settle 1
 start=$(date +%s.%N)
