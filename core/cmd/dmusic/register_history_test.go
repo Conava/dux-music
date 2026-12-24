@@ -122,7 +122,7 @@ func TestAStuckHistoryDoesNotHoldUpTheShutdown(t *testing.T) {
 	s, err := history.Open(ctx, path)
 	require.NoError(t, err)
 	defer s.Close()
-	db, err := sql.Open("sqlite", path)
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
 	require.NoError(t, err)
 	defer db.Close()
 	lock, err := db.Conn(ctx)
