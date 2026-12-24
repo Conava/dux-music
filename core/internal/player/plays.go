@@ -2,6 +2,7 @@ package player
 
 import (
 	"cmp"
+	"math"
 	"slices"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 
 func (p *Player) resetPlay(pos float64) {
 	p.heard, p.heardPos, p.counted, p.startedAt = 0, pos, false, time.Now()
+	p.castSeeking = false
 }
 
 // beginPlay starts a listen of uid with its file at position at, unless it
@@ -21,6 +23,12 @@ func (p *Player) beginPlay(uid uint64, start, at float64) {
 	reload := p.reloading == uid
 	p.reloading = 0
 	if uid == p.playUID && (start > 0 || reload) {
+		// A counted track taken back to its start while nothing played.
+		if p.counted && start < maxHeardStep && p.heardPos-start > minCountedTrack/2 {
+			p.listen.Cast = p.listen.Cast || p.remote != nil
+			p.startOver(at, turnPrevious)
+			return
+		}
 		p.heardPos = at
 		p.listen.halt = ""
 		p.listen.Cast = p.listen.Cast || p.remote != nil
@@ -47,15 +55,19 @@ func (p *Player) countPlay(pos float64) {
 	step := pos - prev
 	p.heardPos = pos
 	// Repeat one loops inside mpv without a new start-file, and a receiver
-	// repeating a queue of one never changes its entry.
-	loops, slack := p.queue.Repeat() == RepeatOne, maxHeardStep
+	// repeating a queue of one never changes its entry. A receiver's reports
+	// are sparse and jitter, and one can show the player's own seek.
+	end := p.playEnd()
+	loops, slack, jumped := p.queue.Repeat() == RepeatOne, maxHeardStep, true
 	if p.remote != nil {
-		loops, slack = loops || p.queue.Repeat() == RepeatAll && p.queue.Len() == 1, castEndSlack
+		sought := p.castSeeking && math.Abs(pos-p.castSeek) <= castEndSlack
+		p.castSeeking = p.castSeeking && !sought
+		loops, slack = p.queue.Repeat() == RepeatAll && p.queue.Len() == 1, castEndSlack
+		jumped = !sought && -step >= end/2
 	}
 	if step < 0 && pos < slack {
-		end := p.playEnd()
 		switch {
-		case loops && end > 0 && prev >= end-slack:
+		case loops && jumped && end > 0 && prev >= end-slack:
 			p.startOver(pos, turnPlayed)
 			return
 		case p.counted && pos < maxHeardStep && step < -minCountedTrack/2:

@@ -57,6 +57,7 @@ func (p *Player) seek(ctx context.Context, pos float64, relative bool) error {
 			pos += p.pos
 		}
 		p.placeAt(max(pos, 0), -1)
+		p.castSeek, p.castSeeking = p.pos, true
 		p.remote.Seek(p.pos)
 		return nil
 	}

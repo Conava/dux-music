@@ -70,7 +70,7 @@ func TestAFailedWriteIsTriedAgain(t *testing.T) {
 					close(stopping)
 				}
 				tries, start := 0, time.Now()
-				err := retry(stopping, func(context.Context) error {
+				err := retry(context.Background(), stopping, func(context.Context) error {
 					if tries++; tries <= tc.failures {
 						return errors.New("locked")
 					}
@@ -112,4 +112,33 @@ func TestAListenOutlastsAStuckHistory(t *testing.T) {
 		plays, err := s.List(ctx, 10, 0)
 		return err == nil && len(plays) == 1
 	}, testenv.Wait, 10*time.Millisecond)
+}
+
+// A history that stays locked holds up the shutdown for one deadline, however
+// much is pending.
+func TestAStuckHistoryDoesNotHoldUpTheShutdown(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "history.db")
+	s, err := history.Open(ctx, path)
+	require.NoError(t, err)
+	defer s.Close()
+	db, err := sql.Open("sqlite", path)
+	require.NoError(t, err)
+	defer db.Close()
+	lock, err := db.Conn(ctx)
+	require.NoError(t, err)
+	defer lock.Close()
+	_, err = lock.ExecContext(ctx, "BEGIN IMMEDIATE")
+	require.NoError(t, err)
+
+	bus := ipc.NewBus()
+	stop := recordListening(bus, s)
+	for i := range 4 {
+		bus.Publish(player.TopicListen, player.Listen{Seq: uint64(i + 1), Track: source.Track{Library: "l", ID: "a"}, Start: 1_800_000_000, Heard: 50, End: player.EndNext})
+	}
+	start := time.Now()
+	stop()
+	assert.Less(t, time.Since(start), recordTimeout+3*time.Second)
+	_, err = lock.ExecContext(ctx, "ROLLBACK")
+	require.NoError(t, err)
 }

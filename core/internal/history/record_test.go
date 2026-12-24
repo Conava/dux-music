@@ -377,6 +377,17 @@ func TestAPoorerSnapshotTakesNothingAway(t *testing.T) {
 	otherWant.Artist, otherWant.ArtistID, otherWant.Artists = "Bea", "", nil
 	renamedWant := full
 	renamedWant.Title, renamedWant.Genre = "a (remaster)", "Pop"
+	// albums only their names tell apart
+	one := source.Track{Library: "l", ID: "a", Title: "a", Album: "One", AlbumArtist: "Ann", CoverID: "c1", Year: 2001, Duration: 200}
+	two := source.Track{Library: "l", ID: "a", Title: "a", Album: "Two", Duration: 200}
+	t.Run("another album without ids takes nothing of the first", func(t *testing.T) {
+		s := recordStore(t)
+		require.NoError(t, s.Record(ctx, ended(1, one, testNow-20, 200, player.EndPlayed)))
+		require.NoError(t, s.Record(ctx, ended(2, two, testNow-10, 200, player.EndPlayed)))
+		list, err := s.List(ctx, 1, 0)
+		require.NoError(t, err)
+		assert.Equal(t, two, list[0].Track)
+	})
 	for _, tc := range []struct {
 		name string
 		then source.Track
@@ -575,4 +586,26 @@ func TestAFailedImportKeepsItsEarlierChunks(t *testing.T) {
 	added, err = s.Import(ctx, listens, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 1, added)
+}
+
+// What was told before the history was deleted, and only now gets written,
+// stays deleted.
+func TestAListenToldBeforeAClearIsNotStored(t *testing.T) {
+	ctx := context.Background()
+	s := recordStore(t)
+	before := ended(1, trackA, testNow-10, 150, player.EndNext)
+	before.Told = time.Now()
+	counted := ended(2, trackB, testNow-5, 60, "")
+	counted.Told = before.Told
+	require.NoError(t, s.Clear(ctx))
+	require.NoError(t, s.Record(ctx, before))
+	require.NoError(t, s.Record(ctx, counted))
+	counted.End, counted.Told = player.EndPlayed, time.Now()
+	require.NoError(t, s.Record(ctx, counted))
+	assert.Empty(t, rows(t, s))
+
+	later := ended(3, trackA, testNow, 150, player.EndNext)
+	later.Told = time.Now()
+	require.NoError(t, s.Record(ctx, later))
+	assert.Len(t, rows(t, s), 1)
 }

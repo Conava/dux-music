@@ -88,6 +88,13 @@ func seconds(v float64) int64 { return int64(math.Round(v)) }
 func (s *Store) Record(ctx context.Context, l player.Listen) error {
 	s.writing.Lock()
 	defer s.writing.Unlock()
+	if !l.Told.IsZero() && l.Told.Before(s.clearedAt) {
+		// Like a stored one still running, it doesn't come back at its end.
+		if l.End == "" {
+			s.running = running{seq: l.Seq}
+		}
+		return nil
+	}
 	if r := s.running; l.End != "" && r.seq == l.Seq {
 		flags := 0
 		if l.Cast {
@@ -233,7 +240,8 @@ func putTrack(ctx context.Context, tx *sql.Tx, t source.Track) (row int64, kept 
 // belongs to an album stays behind when t names another one.
 func keepKnown(t *source.Track, old source.Track) {
 	fill := func(dst *string, src string) { *dst = cmp.Or(*dst, src) }
-	sameAlbum := t.AlbumID == old.AlbumID || t.AlbumID == "" && (t.Album == "" || t.Album == old.Album)
+	// Without an id, the name tells albums apart.
+	sameAlbum := t.AlbumID != "" && t.AlbumID == old.AlbumID || t.AlbumID == "" && (t.Album == "" || t.Album == old.Album)
 	if sameAlbum {
 		fill(&t.AlbumID, old.AlbumID)
 		fill(&t.Album, old.Album)

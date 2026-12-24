@@ -83,6 +83,8 @@ var recordPause = 2 * time.Second
 // stop, which stores what is still pending.
 func recordListening(bus *ipc.Bus, s *history.Store) (stop func()) {
 	stopping := make(chan struct{})
+	// live ends every write recordTimeout after stopping.
+	live, end := context.WithCancel(context.Background())
 	drain := bus.Keep(func(_ string, data any) {
 		var write func(context.Context) error
 		switch v := data.(type) {
@@ -100,22 +102,24 @@ func recordListening(bus *ipc.Bus, s *history.Store) (stop func()) {
 		default:
 			return
 		}
-		if err := retry(stopping, write); err != nil {
+		if err := retry(live, stopping, write); err != nil {
 			log.Warnf("history: %v", err)
 		}
 	}, player.TopicListen, ipc.TopicReaction)
 	return func() {
 		close(stopping)
+		deadline := time.AfterFunc(recordTimeout, end)
 		drain()
+		deadline.Stop()
+		end()
 	}
 }
 
 // retry calls write until it succeeds, recordTries times at most, and only
-// once when stopping is closed, so a shutdown waits no longer than for one
-// write of each event.
-func retry(stopping <-chan struct{}, write func(context.Context) error) error {
+// once when stopping is closed. No write outlives live.
+func retry(live context.Context, stopping <-chan struct{}, write func(context.Context) error) error {
 	for try := 1; ; try++ {
-		ctx, cancel := context.WithTimeout(context.Background(), recordTimeout)
+		ctx, cancel := context.WithTimeout(live, recordTimeout)
 		err := write(ctx)
 		cancel()
 		if err == nil || try == recordTries {

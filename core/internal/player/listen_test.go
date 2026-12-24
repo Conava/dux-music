@@ -414,6 +414,53 @@ func TestEveryListenBeginsAndEnds(t *testing.T) {
 			r.ok(r.p.Resume(r.ctx))
 			r.listen(3)
 		}, want: []string{"a picked>quit 14s"}},
+		{name: "a counted track, stopped and replayed from the start", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(40)
+			r.ok(r.p.Stop(r.ctx))
+			r.ok(r.p.Previous(r.ctx))
+			r.ok(r.p.Resume(r.ctx))
+			r.listen(45)
+		}, want: []string{"a picked>stopped 40s counted", "a previous>quit 45s counted"}, plays: 2},
+		{name: "a counted track, restarted after the cast ended by itself", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(40)
+			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
+			r.ok(r.p.SetRemote(r.ctx, nil, false))
+			r.ok(r.p.Previous(r.ctx))
+			r.ok(r.p.Resume(r.ctx))
+			r.listen(45)
+		}, want: []string{"a picked>stopped 40s counted cast", "a previous>quit 45s counted"}, plays: 2},
+		{name: "a seek by hand on the cast is no new round", do: func(r *listenRig) {
+			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
+			r.ok(r.p.SetRepeat(r.ctx, RepeatAll))
+			r.play("a")
+			for _, pos := range []float64{1, 2, 52} {
+				r.ok(r.p.RemoteUpdate(r.ctx, 1, pos, false, -1))
+			}
+			r.ok(r.p.Seek(r.ctx, 5, false))
+			for _, pos := range []float64{53, 6, 7} {
+				r.ok(r.p.RemoteUpdate(r.ctx, 1, pos, false, -1))
+			}
+		}, want: []string{"a picked>quit 4s cast"}},
+		{name: "repeat one on the cast with more queued doesn't come round", do: func(r *listenRig) {
+			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
+			r.ok(r.p.SetRepeat(r.ctx, RepeatOne))
+			r.play("a", "b")
+			for _, pos := range []float64{1, 2, 55, 1, 2} {
+				r.ok(r.p.RemoteUpdate(r.ctx, 1, pos, false, -1))
+			}
+		}, want: []string{"a picked>quit 3s cast"}},
+		{name: "a cast position slipping back on a short track", do: func(r *listenRig) {
+			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
+			r.ok(r.p.SetRepeat(r.ctx, RepeatAll))
+			list := tracks("a")
+			list[0].Duration = 15
+			r.ok(r.p.Play(r.ctx, list, 0, Origin{}))
+			for _, pos := range []float64{1, 3, 5, 7, 6.9, 8} {
+				r.ok(r.p.RemoteUpdate(r.ctx, 1, pos, false, -1))
+			}
+		}, want: []string{"a picked>quit 8s cast"}},
 		{name: "the cast ending by itself, then another list", do: func(r *listenRig) {
 			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
 			r.play("a")
