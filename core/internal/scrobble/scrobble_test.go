@@ -15,6 +15,7 @@ import (
 	"sort"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -263,10 +264,22 @@ func (f *fakeServices) take() (lb, fm []string) {
 }
 
 func newTestService(t *testing.T, l libs, f *fakeServices, dir string) *Service {
-	srv := httptest.NewServer(f.handler(t))
-	t.Cleanup(srv.Close)
 	return New(context.Background(), Config{ConfigDir: dir, StateDir: dir, Libraries: l, Secrets: secrets(t, dir),
-		Publish: func(string, any) {}, ListenBrainzURL: srv.URL, LastFMURL: srv.URL + "/2.0/", LastFMAuthURL: "https://auth.example/"})
+		Publish: func(string, any) {}, HTTP: &http.Client{Transport: inProcess{f.handler(t)}},
+		ListenBrainzURL: "http://lb.example", LastFMURL: "http://fm.example/2.0/", LastFMAuthURL: "https://auth.example/"})
+}
+
+// inProcess answers requests without a connection, which synctest can't wait for.
+type inProcess struct{ http.Handler }
+
+func (h inProcess) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Body == nil {
+		r = r.Clone(r.Context())
+		r.Body = http.NoBody
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w.Result(), nil
 }
 
 var secretStores = map[string]memSecrets{}
@@ -611,91 +624,89 @@ func TestLastFMSessionCheck(t *testing.T) {
 // One target that fails holds back only its own plays, and nothing but
 // disconnecting an account drops what waits for it.
 func TestAFailingTargetHoldsBackOnlyItsOwnPlays(t *testing.T) {
-	ctx := context.Background()
-	steps := testenv.NewSteps(t)
-	f := &fakeServices{}
-	down, up := &serverSource{localSource: localSource{"down"}}, &serverSource{localSource: localSource{"up"}}
-	l := libs{"down": down, "up": up, "loc": localSource{"loc"}}
-	dir := t.TempDir()
-	s := newTestService(t, l, f, dir)
-	require.NoError(steps, s.ConnectListenBrainz(ctx, "good"))
-	_, err := s.StartLastFM(ctx, "key", "shh")
-	require.NoError(steps, err)
-	require.NoError(steps, s.FinishLastFM(ctx))
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.Background()
+		steps := testenv.NewSteps(t)
+		f := &fakeServices{}
+		down, up := &serverSource{localSource: localSource{"down"}}, &serverSource{localSource: localSource{"up"}}
+		l := libs{"down": down, "up": up, "loc": localSource{"loc"}}
+		dir := t.TempDir()
+		s := newTestService(t, l, f, dir)
+		require.NoError(steps, s.ConnectListenBrainz(ctx, "good"))
+		_, err := s.StartLastFM(ctx, "key", "shh")
+		require.NoError(steps, err)
+		require.NoError(steps, s.FinishLastFM(ctx))
 
-	steps.Step("plays wait while a server and both accounts fail")
-	down.setDown(true)
-	up.setDown(true)
-	f.setOffline(true)
-	session := secrets(t, dir)[secretsFM+"/session"]
-	secrets(t, dir).forget(secretsFM, "session")
-	s.report(track("down", "one"), false, time.Now())
-	s.report(track("up", "two"), false, time.Now())
-	s.report(track("loc", "three"), false, time.Now())
-	require.Equal(steps, 8, s.Status().Queued)
+		steps.Step("plays wait while a server and both accounts fail")
+		down.setDown(true)
+		up.setDown(true)
+		f.setOffline(true)
+		session := secrets(t, dir)[secretsFM+"/session"]
+		secrets(t, dir).forget(secretsFM, "session")
+		s.report(track("down", "one"), false, time.Now())
+		s.report(track("up", "two"), false, time.Now())
+		s.report(track("loc", "three"), false, time.Now())
+		require.Equal(steps, 8, s.Status().Queued)
 
-	steps.Step("what can be sent goes past what can't")
-	up.setDown(false)
-	f.setOffline(false)
-	s.Flush()
-	lb, fm := f.take()
-	assert.Equal(steps, []string{"single one", "single two", "single three"}, lb)
-	assert.Empty(steps, fm)
-	assert.Equal(steps, []string{"two"}, up.taken())
-	assert.Equal(steps, 4, s.Status().Queued, "one for the down server, three for Last.fm")
-
-	steps.Step("a removed library's plays still reach the accounts")
-	f.setOffline(true)
-	s.report(track("up", "four"), false, time.Now())
-	l.remove("up")
-	f.setOffline(false)
-	// The play the server took starts a flush of its own, which may be running.
-	var got []string
-	assert.Eventually(steps, func() bool {
+		steps.Step("what can be sent goes past what can't")
+		up.setDown(false)
+		f.setOffline(false)
 		s.Flush()
-		lb, _ := f.take()
-		got = append(got, lb...)
-		return len(got) > 0
-	}, testenv.Wait, 10*time.Millisecond)
-	assert.Equal(steps, []string{"single four"}, got)
-	l.set("up", up)
+		lb, fm := f.take()
+		assert.Equal(steps, []string{"single one", "single two", "single three"}, lb)
+		assert.Empty(steps, fm)
+		assert.Equal(steps, []string{"two"}, up.taken())
+		assert.Equal(steps, 4, s.Status().Queued, "one for the down server, three for Last.fm")
 
-	steps.Step("a refused token keeps the plays")
-	f.mu.Lock()
-	f.revoked = true
-	f.mu.Unlock()
-	s.report(track("loc", "five"), false, time.Now())
-	s.Flush()
-	f.mu.Lock()
-	f.revoked = false
-	f.mu.Unlock()
-	f.take()
-	s.Flush()
-	lb, _ = f.take()
-	assert.Equal(steps, []string{"single five"}, lb)
+		steps.Step("a removed library's plays still reach the accounts")
+		f.setOffline(true)
+		s.report(track("up", "four"), false, time.Now())
+		// The play the server took starts a flush of its own.
+		synctest.Wait()
+		l.remove("up")
+		f.setOffline(false)
+		s.Flush()
+		lb, _ = f.take()
+		assert.Equal(steps, []string{"single four"}, lb)
+		l.set("up", up)
 
-	steps.Step("Last.fm gets its plays once it signs in again, each once")
-	require.NoError(steps, secrets(t, dir).Set(secretsFM, "session", session))
-	s.Flush()
-	_, fm = f.take()
-	assert.Equal(steps, []string{"track.scrobble one", "track.scrobble two", "track.scrobble three", "track.scrobble four", "track.scrobble five"}, fm)
+		steps.Step("a refused token keeps the plays")
+		f.mu.Lock()
+		f.revoked = true
+		f.mu.Unlock()
+		s.report(track("loc", "five"), false, time.Now())
+		s.Flush()
+		f.mu.Lock()
+		f.revoked = false
+		f.mu.Unlock()
+		f.take()
+		s.Flush()
+		lb, _ = f.take()
+		assert.Equal(steps, []string{"single five"}, lb)
 
-	steps.Step("disconnecting drops that account's plays and no other's")
-	f.setOffline(true)
-	secrets(t, dir).forget(secretsFM, "session")
-	s.report(track("loc", "six"), false, time.Now())
-	queued := s.Status().Queued
-	require.NoError(steps, s.Disconnect(ListenBrainz))
-	assert.Equal(steps, queued-1, s.Status().Queued)
-	f.setOffline(false)
-	s.Flush()
-	lb, _ = f.take()
-	assert.Empty(steps, lb)
+		steps.Step("Last.fm gets its plays once it signs in again, each once")
+		require.NoError(steps, secrets(t, dir).Set(secretsFM, "session", session))
+		s.Flush()
+		_, fm = f.take()
+		assert.Equal(steps, []string{"track.scrobble one", "track.scrobble two", "track.scrobble three", "track.scrobble four", "track.scrobble five"}, fm)
 
-	steps.Step("a dead server's play is still there when it returns")
-	down.setDown(false)
-	s.Flush()
-	assert.Equal(steps, []string{"one"}, down.taken())
+		steps.Step("disconnecting drops that account's plays and no other's")
+		f.setOffline(true)
+		secrets(t, dir).forget(secretsFM, "session")
+		s.report(track("loc", "six"), false, time.Now())
+		queued := s.Status().Queued
+		require.NoError(steps, s.Disconnect(ListenBrainz))
+		assert.Equal(steps, queued-1, s.Status().Queued)
+		f.setOffline(false)
+		s.Flush()
+		lb, _ = f.take()
+		assert.Empty(steps, lb)
+
+		steps.Step("a dead server's play is still there when it returns")
+		down.setDown(false)
+		s.Flush()
+		assert.Equal(steps, []string{"one"}, down.taken())
+	})
 }
 
 // A play the server will never take leaves the queue without reaching either
