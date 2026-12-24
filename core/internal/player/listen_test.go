@@ -422,6 +422,15 @@ func TestEveryListenBeginsAndEnds(t *testing.T) {
 			r.ok(r.p.Resume(r.ctx))
 			r.listen(45)
 		}, want: []string{"a picked>stopped 40s counted", "a previous>quit 45s counted"}, plays: 2},
+		{name: "a counted track, replayed from the start on a cast", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(40)
+			r.ok(r.p.Stop(r.ctx))
+			r.ok(r.p.Previous(r.ctx))
+			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
+			r.ok(r.p.RemoteUpdate(r.ctx, 1, 1, false, -1))
+			r.ok(r.p.RemoteUpdate(r.ctx, 1, 2, false, -1))
+		}, want: []string{"a picked>stopped 40s counted", "a previous>quit 2s cast"}, plays: 1},
 		{name: "a counted track, restarted after the cast ended by itself", do: func(r *listenRig) {
 			r.play("a")
 			r.listen(40)

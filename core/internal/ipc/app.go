@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/duxlabs-dev/dux-go/ipc/params"
 	"github.com/duxlabs-dev/dux-go/log"
@@ -28,6 +29,8 @@ type Reaction struct {
 	Library, Kind, ID string
 	Favorite          *bool
 	Rating            *int
+	// Told is when it was published.
+	Told time.Time
 }
 
 func RegisterSettings(r *Registry, d *Deps) {
@@ -176,7 +179,7 @@ func handleMarks(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 		}
 	}
 	deps.Bus.Publish(TopicMarks, event)
-	deps.Bus.Publish(TopicReaction, Reaction{Library: lib, Kind: kind, ID: id, Favorite: fav, Rating: rating})
+	deps.Bus.Publish(TopicReaction, Reaction{Library: lib, Kind: kind, ID: id, Favorite: fav, Rating: rating, Told: time.Now()})
 	w.Respond(req.ID, event)
 }
 

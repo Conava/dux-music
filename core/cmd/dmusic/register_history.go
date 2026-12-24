@@ -75,6 +75,9 @@ const (
 	recordTimeout = 5 * time.Second
 	// A failed write is tried again, in order, this often with these pauses.
 	recordTries = 5
+	// shutdownTimeout bounds all writes of a shutdown. One begun just before it
+	// can still wait out SQLite's 5 s, and quitDaemon gives up after 10.
+	shutdownTimeout = 3 * time.Second
 )
 
 var recordPause = 2 * time.Second
@@ -83,16 +86,16 @@ var recordPause = 2 * time.Second
 // stop, which stores what is still pending.
 func recordListening(bus *ipc.Bus, s *history.Store) (stop func()) {
 	stopping := make(chan struct{})
-	// live ends every write recordTimeout after stopping.
+	// live ends every write shutdownTimeout after stopping.
 	live, end := context.WithCancel(context.Background())
 	drain := bus.Keep(func(_ string, data any) {
 		var write func(context.Context) error
 		switch v := data.(type) {
 		case player.Listen:
 			write = func(ctx context.Context) error {
-				err := s.Record(ctx, v)
+				stored, err := s.Record(ctx, v)
 				// The first of the two events of a play: the history shows it at once.
-				if err == nil && v.End == "" {
+				if stored && v.End == "" {
 					bus.Publish(history.Topic, map[string]any{"type": "played", "track": v.Track, "playedAt": v.Start})
 				}
 				return err
@@ -108,7 +111,7 @@ func recordListening(bus *ipc.Bus, s *history.Store) (stop func()) {
 	}, player.TopicListen, ipc.TopicReaction)
 	return func() {
 		close(stopping)
-		deadline := time.AfterFunc(recordTimeout, end)
+		deadline := time.AfterFunc(shutdownTimeout, end)
 		drain()
 		deadline.Stop()
 		end()

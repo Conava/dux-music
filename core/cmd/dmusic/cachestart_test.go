@@ -225,7 +225,8 @@ func TestAMostPlayedRuleKeepsItsCopiesUntilTheServerIsCounted(t *testing.T) {
 	answer := make(chan struct{})
 	d.stats.set(map[string]int{"a": 9, "c": 3}, answer)
 	track := source.Track{Library: d.lib, ID: "c", Title: "c"}
-	require.NoError(s, plays.Record(ctx, player.Listen{Seq: 1, Track: track, Start: time.Now().Unix(), Counted: true, End: player.EndPlayed}))
+	_, recordErr := plays.Record(ctx, player.Listen{Seq: 1, Track: track, Start: time.Now().Unix(), Counted: true, End: player.EndPlayed})
+	require.NoError(s, recordErr)
 	d.Bus.Publish(history.Topic, map[string]any{"type": "played", "track": track})
 	d.holds(s, "a", "b", "c")
 

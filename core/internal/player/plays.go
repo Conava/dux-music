@@ -25,7 +25,6 @@ func (p *Player) beginPlay(uid uint64, start, at float64) {
 	if uid == p.playUID && (start > 0 || reload) {
 		// A counted track taken back to its start while nothing played.
 		if p.counted && start < maxHeardStep && p.heardPos-start > minCountedTrack/2 {
-			p.listen.Cast = p.listen.Cast || p.remote != nil
 			p.startOver(at, turnPrevious)
 			return
 		}

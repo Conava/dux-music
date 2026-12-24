@@ -97,7 +97,7 @@ func TestAListenIsOneRow(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := recordStore(t)
 			for _, l := range tc.tell {
-				require.NoError(t, s.Record(ctx, l))
+				require.NoError(t, record(ctx, s, l))
 			}
 			assert.Equal(t, tc.want, rows(t, s))
 			list, err := s.List(ctx, 10, 0)
@@ -114,14 +114,14 @@ func TestAListenIsOneRow(t *testing.T) {
 func TestASkipIsNoPlay(t *testing.T) {
 	ctx := context.Background()
 	s := recordStore(t)
-	require.NoError(t, s.Record(ctx, ended(1, trackA, testNow-3000, 200, player.EndPlayed)))
+	require.NoError(t, record(ctx, s, ended(1, trackA, testNow-3000, 200, player.EndPlayed)))
 	before := answers(t, s)
 	stats, err := s.Stats(ctx, 1)
 	require.NoError(t, err)
 	assert.Equal(t, int64(200), stats.Listened)
 
 	for i, how := range []string{player.EndNext, player.EndPick, player.EndStopped, player.EndPrevious} {
-		require.NoError(t, s.Record(ctx, ended(uint64(i+2), trackB, testNow-2000+int64(i), 10, how)))
+		require.NoError(t, record(ctx, s, ended(uint64(i+2), trackB, testNow-2000+int64(i), 10, how)))
 	}
 
 	assert.Equal(t, before, answers(t, s), "history, top, recent, albums, statistics and counts")
@@ -143,10 +143,10 @@ func TestASkipIsNoPlay(t *testing.T) {
 func TestATrackKeepsItsNewestSnapshot(t *testing.T) {
 	ctx := context.Background()
 	s := recordStore(t)
-	require.NoError(t, s.Record(ctx, ended(1, trackA, testNow-100, 200, player.EndPlayed)))
+	require.NoError(t, record(ctx, s, ended(1, trackA, testNow-100, 200, player.EndPlayed)))
 	retagged := trackA
 	retagged.Title, retagged.AlbumID, retagged.PlayCount = "A", "B", 7
-	require.NoError(t, s.Record(ctx, ended(2, retagged, testNow-50, 5, player.EndNext)))
+	require.NoError(t, record(ctx, s, ended(2, retagged, testNow-50, 5, player.EndNext)))
 
 	list, err := s.List(ctx, 10, 0)
 	require.NoError(t, err)
@@ -166,10 +166,10 @@ func TestClearAndPruneLeaveNothingBehind(t *testing.T) {
 	fill := func(s *Store) {
 		a := ended(1, trackA, old, 150, player.EndNext)
 		a.Origin = player.Origin{Kind: "album", Library: "l", ID: "A"}
-		require.NoError(t, s.Record(ctx, a))
+		require.NoError(t, record(ctx, s, a))
 		b := ended(2, trackB, recent, 10, player.EndNext)
 		b.Origin = player.Origin{Kind: "tracks"}
-		require.NoError(t, s.Record(ctx, b))
+		require.NoError(t, record(ctx, s, b))
 		require.NoError(t, s.React(ctx, ipc.Reaction{Library: "l", Kind: "artist", ID: "x", Favorite: &yes}))
 		require.NoError(t, s.SeenReleases(ctx, "l", "x", []string{"r1"}))
 	}
@@ -178,10 +178,10 @@ func TestClearAndPruneLeaveNothingBehind(t *testing.T) {
 		s := recordStore(t)
 		fill(s)
 		running := ended(3, trackA, testNow, 150, "")
-		require.NoError(t, s.Record(ctx, running))
+		require.NoError(t, record(ctx, s, running))
 		require.NoError(t, s.Clear(ctx))
 		running.End = player.EndPlayed
-		require.NoError(t, s.Record(ctx, running))
+		require.NoError(t, record(ctx, s, running))
 		assert.Equal(t, map[string]int{"listens": 0, "tracks": 0, "sources": 0, "reactions": 0, "releases": 0}, tables(t, s),
 			"nor does the running listen come back when it ends")
 	})
@@ -275,7 +275,7 @@ func TestAListenKeepsItsOffsetFromUTC(t *testing.T) {
 			loc, err := time.LoadLocation(tc.zone)
 			require.NoError(t, err)
 			s.loc = loc
-			require.NoError(t, s.Record(ctx, ended(1, trackA, tc.start, 150, player.EndNext)))
+			require.NoError(t, record(ctx, s, ended(1, trackA, tc.start, 150, player.EndNext)))
 			assert.Contains(t, rows(t, s)[0], tc.want+" ")
 		})
 	}
@@ -286,7 +286,7 @@ func TestImport(t *testing.T) {
 	s := recordStore(t)
 	var told []any
 	s.Announce(func(_ string, data any) { told = append(told, data) })
-	require.NoError(t, s.Record(ctx, ended(1, trackA, testNow-5000, 150, player.EndNext)))
+	require.NoError(t, record(ctx, s, ended(1, trackA, testNow-5000, 150, player.EndNext)))
 
 	offset := 120
 	theirs := trackA
@@ -382,8 +382,8 @@ func TestAPoorerSnapshotTakesNothingAway(t *testing.T) {
 	two := source.Track{Library: "l", ID: "a", Title: "a", Album: "Two", Duration: 200}
 	t.Run("another album without ids takes nothing of the first", func(t *testing.T) {
 		s := recordStore(t)
-		require.NoError(t, s.Record(ctx, ended(1, one, testNow-20, 200, player.EndPlayed)))
-		require.NoError(t, s.Record(ctx, ended(2, two, testNow-10, 200, player.EndPlayed)))
+		require.NoError(t, record(ctx, s, ended(1, one, testNow-20, 200, player.EndPlayed)))
+		require.NoError(t, record(ctx, s, ended(2, two, testNow-10, 200, player.EndPlayed)))
 		list, err := s.List(ctx, 1, 0)
 		require.NoError(t, err)
 		assert.Equal(t, two, list[0].Track)
@@ -401,15 +401,15 @@ func TestAPoorerSnapshotTakesNothingAway(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := recordStore(t)
 			for i := range 5 {
-				require.NoError(t, s.Record(ctx, ended(uint64(i+1), full, testNow-1000+int64(i), 200, player.EndPlayed)))
+				require.NoError(t, record(ctx, s, ended(uint64(i+1), full, testNow-1000+int64(i), 200, player.EndPlayed)))
 			}
 			// a skip, and a play that counts
 			skip := ended(6, tc.then, testNow-10, 2, player.EndNext)
 			skip.Counted = false
-			require.NoError(t, s.Record(ctx, skip))
+			require.NoError(t, record(ctx, s, skip))
 			play := ended(7, tc.then, testNow-5, 200, player.EndPlayed)
 			play.Counted = true
-			require.NoError(t, s.Record(ctx, play))
+			require.NoError(t, record(ctx, s, play))
 			list, err := s.List(ctx, 1, 0)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, list[0].Track)
@@ -433,12 +433,12 @@ func TestAFailedWriteIsRepeatable(t *testing.T) {
 		require.NoError(t, err)
 	}
 	l := ended(1, trackA, testNow, 150, "")
-	require.NoError(t, s.Record(ctx, l))
+	require.NoError(t, record(ctx, s, l))
 	l.End = player.EndPlayed
 	rename("listens", "away")
-	require.Error(t, s.Record(ctx, l))
+	require.Error(t, record(ctx, s, l))
 	rename("away", "listens")
-	require.NoError(t, s.Record(ctx, l))
+	require.NoError(t, record(ctx, s, l))
 	assert.Equal(t, []string{"a 1800000000 0 counted=1 heard=150 0-150/200 began=1 ended=1 flags=0 off=0 src=?"}, rows(t, s))
 }
 
@@ -446,7 +446,7 @@ func TestOnlyPlaysFromBeforeListeningTimeCountAsTheirLength(t *testing.T) {
 	ctx := context.Background()
 	s := recordStore(t)
 	// still running: nothing heard is known yet
-	require.NoError(t, s.Record(ctx, ended(1, trackA, testNow-10, 150, "")))
+	require.NoError(t, record(ctx, s, ended(1, trackA, testNow-10, 150, "")))
 	_, err := s.db.ExecContext(ctx, "INSERT INTO listens (id, track, counted, flags) VALUES (?, 1, 1, 0)", firstID(testNow-20))
 	require.NoError(t, err)
 	stats, err := s.Stats(ctx, 1)
@@ -503,14 +503,14 @@ func TestOneSecondHoldsAThousandListens(t *testing.T) {
 	added, err := s.Import(ctx, listens, nil)
 	require.NoError(t, err)
 	assert.Equal(t, perSecond+1, added, "the rest of the full second is left out")
-	require.NoError(t, s.Record(ctx, ended(1, trackA, testNow, 150, player.EndPlayed)))
+	require.NoError(t, record(ctx, s, ended(1, trackA, testNow, 150, player.EndPlayed)))
 	assert.Equal(t, perSecond+1, tables(t, s)["listens"], "as is a listen of our own there")
 
 	// a free id within the second is used, not the next second's
 	s = recordStore(t)
 	_, err = s.db.ExecContext(ctx, "INSERT INTO listens (id, track, counted, flags) VALUES (?, 1, 1, 0)", firstID(testNow)+perSecond-1)
 	require.NoError(t, err)
-	require.NoError(t, s.Record(ctx, ended(1, trackA, testNow, 150, player.EndPlayed)))
+	require.NoError(t, record(ctx, s, ended(1, trackA, testNow, 150, player.EndPlayed)))
 	assert.Contains(t, rows(t, s)[0], fmt.Sprintf("a %d 0 ", testNow))
 }
 
@@ -598,14 +598,22 @@ func TestAListenToldBeforeAClearIsNotStored(t *testing.T) {
 	counted := ended(2, trackB, testNow-5, 60, "")
 	counted.Told = before.Told
 	require.NoError(t, s.Clear(ctx))
-	require.NoError(t, s.Record(ctx, before))
-	require.NoError(t, s.Record(ctx, counted))
+	require.NoError(t, record(ctx, s, before))
+	require.NoError(t, record(ctx, s, counted))
 	counted.End, counted.Told = player.EndPlayed, time.Now()
-	require.NoError(t, s.Record(ctx, counted))
+	require.NoError(t, record(ctx, s, counted))
 	assert.Empty(t, rows(t, s))
+
+	yes := true
+	reaction := ipc.Reaction{Library: "l", Kind: "track", ID: "a", Favorite: &yes, Told: before.Told}
+	require.NoError(t, s.React(ctx, reaction))
+	assert.Zero(t, tables(t, s)["reactions"])
+	reaction.Told = time.Now()
+	require.NoError(t, s.React(ctx, reaction))
+	assert.Equal(t, 1, tables(t, s)["reactions"])
 
 	later := ended(3, trackA, testNow, 150, player.EndNext)
 	later.Told = time.Now()
-	require.NoError(t, s.Record(ctx, later))
+	require.NoError(t, record(ctx, s, later))
 	assert.Len(t, rows(t, s), 1)
 }

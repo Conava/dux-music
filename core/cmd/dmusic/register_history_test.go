@@ -136,9 +136,30 @@ func TestAStuckHistoryDoesNotHoldUpTheShutdown(t *testing.T) {
 	for i := range 4 {
 		bus.Publish(player.TopicListen, player.Listen{Seq: uint64(i + 1), Track: source.Track{Library: "l", ID: "a"}, Start: 1_800_000_000, Heard: 50, End: player.EndNext})
 	}
+	// the second write then starts just before the deadline of the shutdown
+	time.Sleep(500 * time.Millisecond)
 	start := time.Now()
 	stop()
-	assert.Less(t, time.Since(start), recordTimeout+3*time.Second)
+	assert.Less(t, time.Since(start), 7*time.Second, "quitDaemon waits 10 s")
 	_, err = lock.ExecContext(ctx, "ROLLBACK")
 	require.NoError(t, err)
+}
+
+// A play told before the history was deleted is neither stored nor announced.
+func TestADroppedListenIsNotAnnounced(t *testing.T) {
+	ctx := context.Background()
+	s, err := history.Open(ctx, filepath.Join(t.TempDir(), "history.db"))
+	require.NoError(t, err)
+	defer s.Close()
+	bus := ipc.NewBus()
+	announced := 0
+	stopCounting := bus.Keep(func(string, any) { announced++ }, history.Topic)
+	told := time.Now()
+	require.NoError(t, s.Clear(ctx))
+
+	stop := recordListening(bus, s)
+	bus.Publish(player.TopicListen, player.Listen{Seq: 1, Track: source.Track{Library: "l", ID: "a"}, Start: told.Unix(), Heard: 50, Counted: true, Told: told})
+	stop()
+	stopCounting()
+	assert.Zero(t, announced)
 }

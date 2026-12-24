@@ -310,6 +310,7 @@ func TestOnlyTheUsersOwnMarksAreReactions(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		if r, ok := data.(Reaction); ok {
+			assert.False(t, r.Told.IsZero(), "when it was told")
 			told = append(told, fmt.Sprintf("%s %s %s favorite=%t", topic, r.Kind, r.ID, *r.Favorite))
 			return
 		}
