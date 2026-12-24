@@ -10,6 +10,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
+	"github.com/Conava/dux-music/core/internal/history"
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/metrolist"
 	"github.com/Conava/dux-music/core/internal/playlists"
@@ -77,6 +78,18 @@ func backupImport(d *daemon, svc *playlists.Service) func(context.Context, strin
 // importedHistory hands a backup's listens to the play history.
 type importedHistory struct{}
 
-func (importedHistory) Import(context.Context, []metrolist.Listen, []metrolist.Mark) (int, error) {
-	return 0, errors.New("the play history can't take imported listens")
+func (importedHistory) Import(ctx context.Context, listens []metrolist.Listen, marks []metrolist.Mark) (int, error) {
+	s := historyStore.Load()
+	if s == nil {
+		return 0, errors.New("the play history isn't open")
+	}
+	in := make([]history.Imported, len(listens))
+	for i, l := range listens {
+		in[i] = history.Imported{Track: l.Track, StartedAt: l.StartedAt, Offset: l.Offset, Heard: l.Heard}
+	}
+	at := make([]history.ImportedMark, len(marks))
+	for i, m := range marks {
+		at[i] = history.ImportedMark{At: m.At, Library: m.Library, Kind: m.Kind, ID: m.ID}
+	}
+	return s.Import(ctx, in, at)
 }
