@@ -208,6 +208,7 @@ func (m *Manager) dropSecrets(id string) {
 
 func (m *Manager) Remove(ctx context.Context, id string) error {
 	m.await(ctx, id)
+	defer m.endWrites(id)()
 	m.stopWalk(ctx, id)
 	if err := m.store.RemoveLibrary(ctx, id); err != nil {
 		return err

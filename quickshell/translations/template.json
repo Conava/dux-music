@@ -938,6 +938,13 @@
     "comment": ""
   },
   {
+    "term": "Adding likes and follows: %1.",
+    "translation": "",
+    "context": "snackbar after a backup import, %1 is a count",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Adds a window rule through Dux Shell.",
     "translation": "",
     "context": "general setting description",
@@ -1200,6 +1207,13 @@
     "term": "Ambient mode",
     "translation": "",
     "context": "now playing setting: the blurred cover behind the full view",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "An import is still running",
+    "translation": "",
+    "context": "toast when a second backup import is started",
     "reference": "",
     "comment": ""
   },
@@ -1872,6 +1886,13 @@
     "term": "Checked for changes every 10 minutes.",
     "translation": "",
     "context": "library notice for folders shared from outside the Flatpak sandbox",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Checking account playlists: %1.",
+    "translation": "",
+    "context": "snackbar after a backup import, %1 is a count",
     "reference": "",
     "comment": ""
   },
@@ -6338,6 +6359,13 @@
     "term": "Playlists",
     "translation": "",
     "context": "playlists: page, section, library feature",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Playlists only partly imported: %1. Import again later.",
+    "translation": "",
+    "context": "snackbar after a backup import, %1 is a count",
     "reference": "",
     "comment": ""
   },

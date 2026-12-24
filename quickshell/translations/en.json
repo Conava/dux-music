@@ -614,7 +614,7 @@
   {
     "term": "Add a YouTube Music library first.",
     "context": "Add a YouTube Music library first.",
-    "reference": "Services/PlaylistService.qml:414",
+    "reference": "Services/PlaylistService.qml:443",
     "comment": "why a playlist or backup with YouTube songs can't be imported"
   },
   {
@@ -802,6 +802,12 @@
     "context": "Added to the queue",
     "reference": "Common/UiLabels.qml:641",
     "comment": "row element: the mark on queue rows for tracks added by you or automatically"
+  },
+  {
+    "term": "Adding likes and follows: %1.",
+    "context": "Adding likes and follows: %1.",
+    "reference": "Services/PlaylistService.qml:460",
+    "comment": "snackbar after a backup import, %1 is a count"
   },
   {
     "term": "Adds a window rule through Dux Shell.",
@@ -1032,6 +1038,12 @@
     "comment": "now playing setting: the blurred cover behind the full view"
   },
   {
+    "term": "An import is still running",
+    "context": "An import is still running",
+    "reference": "Services/PlaylistService.qml:447",
+    "comment": "toast when a second backup import is started"
+  },
+  {
     "term": "Another app is already casting",
     "context": "Another app is already casting",
     "reference": "Services/OutputService.qml:129",
@@ -1232,13 +1244,13 @@
   {
     "term": "Backup imported without listening history. Playlists: %1.",
     "context": "Backup imported without listening history. Playlists: %1.",
-    "reference": "Services/PlaylistService.qml:424",
+    "reference": "Services/PlaylistService.qml:456",
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
     "term": "Backup imported. Playlists: %1, plays: %2.",
     "context": "Backup imported. Playlists: %1, plays: %2.",
-    "reference": "Services/PlaylistService.qml:424",
+    "reference": "Services/PlaylistService.qml:456",
     "comment": "snackbar after a backup import, both are counts"
   },
   {
@@ -1606,6 +1618,12 @@
     "context": "Checked for changes every 10 minutes.",
     "reference": "Common/Phrases.qml:486",
     "comment": "library notice for folders shared from outside the Flatpak sandbox"
+  },
+  {
+    "term": "Checking account playlists: %1.",
+    "context": "Checking account playlists: %1.",
+    "reference": "Services/PlaylistService.qml:458",
+    "comment": "snackbar after a backup import, %1 is a count"
   },
   {
     "term": "Choose a folder.",
@@ -2006,7 +2024,7 @@
   {
     "term": "Couldn't change the playlist",
     "context": "Couldn't change the playlist",
-    "reference": "Services/PlaylistService.qml:226, Services/PlaylistService.qml:341, Services/PlaylistService.qml:643, Services/PlaylistService.qml:651",
+    "reference": "Services/PlaylistService.qml:226, Services/PlaylistService.qml:341, Services/PlaylistService.qml:697, Services/PlaylistService.qml:705",
     "comment": "toast when renaming, adding to, removing from or reordering a playlist fails"
   },
   {
@@ -2084,7 +2102,7 @@
   {
     "term": "Couldn't export the playlist",
     "context": "Couldn't export the playlist",
-    "reference": "Services/PlaylistService.qml:445",
+    "reference": "Services/PlaylistService.qml:499",
     "comment": "toast when writing a playlist file fails"
   },
   {
@@ -2102,7 +2120,7 @@
   {
     "term": "Couldn't import the file",
     "context": "Couldn't import the file",
-    "reference": "Services/PlaylistService.qml:420",
+    "reference": "Services/PlaylistService.qml:451",
     "comment": "toast when reading a playlist file or backup fails"
   },
   {
@@ -2174,13 +2192,13 @@
   {
     "term": "Couldn't load the most played tracks",
     "context": "Couldn't load the most played tracks",
-    "reference": "Services/StatsService.qml:252",
+    "reference": "Services/StatsService.qml:259",
     "comment": "toast when the most played tracks can't be loaded"
   },
   {
     "term": "Couldn't load the playlist",
     "context": "Couldn't load the playlist",
-    "reference": "Modules/AddToPlaylistDialog.qml:194, Modules/PlaylistPage.qml:269, Services/PlaylistService.qml:483",
+    "reference": "Modules/AddToPlaylistDialog.qml:194, Modules/PlaylistPage.qml:269, Services/PlaylistService.qml:537",
     "comment": "toast when a playlist's tracks can't be loaded"
   },
   {
@@ -2192,7 +2210,7 @@
   {
     "term": "Couldn't load the statistics",
     "context": "Couldn't load the statistics",
-    "reference": "Services/StatsService.qml:202",
+    "reference": "Services/StatsService.qml:209",
     "comment": "toast when the statistics can't be loaded"
   },
   {
@@ -3122,13 +3140,13 @@
   {
     "term": "Exported %1 tracks",
     "context": "Exported %1 tracks",
-    "reference": "Services/PlaylistService.qml:449",
+    "reference": "Services/PlaylistService.qml:503",
     "comment": "snackbar after a playlist export"
   },
   {
     "term": "Exported %1 tracks. %2 without a local file were skipped.",
     "context": "Exported %1 tracks. %2 without a local file were skipped.",
-    "reference": "Services/PlaylistService.qml:447",
+    "reference": "Services/PlaylistService.qml:501",
     "comment": "snackbar after a playlist export"
   },
   {
@@ -3680,7 +3698,7 @@
   {
     "term": "Imported. %1 tracks not found.",
     "context": "Imported. %1 tracks not found.",
-    "reference": "Services/PlaylistService.qml:406",
+    "reference": "Services/PlaylistService.qml:410",
     "comment": "snackbar after a playlist import, %1 is a count"
   },
   {
@@ -4034,7 +4052,7 @@
   {
     "term": "Likes and follows not sent: %1. Import again later.",
     "context": "Likes and follows not sent: %1. Import again later.",
-    "reference": "Services/PlaylistService.qml:432",
+    "reference": "Services/PlaylistService.qml:473",
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
@@ -5436,6 +5454,12 @@
     "comment": "playlists: page, section, library feature"
   },
   {
+    "term": "Playlists only partly imported: %1. Import again later.",
+    "context": "Playlists only partly imported: %1. Import again later.",
+    "reference": "Services/PlaylistService.qml:481",
+    "comment": "snackbar after a backup import, %1 is a count"
+  },
+  {
     "term": "Playlists with these %1 tracks",
     "context": "Playlists with these %1 tracks",
     "reference": "Modules/AddToPlaylistDialog.qml:43",
@@ -5456,7 +5480,7 @@
   {
     "term": "Playlists without tracks: %1.",
     "context": "Playlists without tracks: %1.",
-    "reference": "Services/PlaylistService.qml:426",
+    "reference": "Services/PlaylistService.qml:467",
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
@@ -6860,7 +6884,7 @@
   {
     "term": "Some tracks couldn't be loaded",
     "context": "Some tracks couldn't be loaded",
-    "reference": "Modules/PlaylistPage.qml:212, Services/OnlineCatalogService.qml:253, Services/PlaylistService.qml:504, Services/PlaylistService.qml:614",
+    "reference": "Modules/PlaylistPage.qml:212, Services/OnlineCatalogService.qml:253, Services/PlaylistService.qml:558, Services/PlaylistService.qml:668",
     "comment": "toast when a playlist of an online library loaded only in part"
   },
   {
@@ -7214,7 +7238,7 @@
   {
     "term": "The backup is damaged or too large",
     "context": "The backup is damaged or too large",
-    "reference": "Services/PlaylistService.qml:418",
+    "reference": "Services/PlaylistService.qml:449",
     "comment": "toast when a Metrolist backup can't be read"
   },
   {
@@ -7412,7 +7436,7 @@
   {
     "term": "This isn't a Metrolist backup",
     "context": "This isn't a Metrolist backup",
-    "reference": "Services/PlaylistService.qml:416",
+    "reference": "Services/PlaylistService.qml:445",
     "comment": "toast when an imported zip file is something else"
   },
   {

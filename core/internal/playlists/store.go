@@ -4,6 +4,7 @@
 package playlists
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -181,6 +182,19 @@ func (s *Store) indexArtists(ctx context.Context) error {
 
 // insertArtists indexes one item by every artist it credits. Every item gets
 // at least one row, so indexArtists can tell an indexed item from a new one.
+func insertItem(ctx context.Context, tx *sql.Tx, playlist string, pos int, t source.Track) error {
+	t.Unavailable, t.UnavailableCode = "", ""
+	data, err := json.Marshal(t)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO items (playlist_id, pos, library_id, track_id, duration, cover_id, track)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, playlist, pos, t.Library, t.ID, t.Duration, t.CoverID, string(data)); err != nil {
+		return err
+	}
+	return insertArtists(ctx, tx, playlist, pos, t)
+}
+
 func insertArtists(ctx context.Context, tx *sql.Tx, playlist string, pos int, t source.Track) error {
 	main := ""
 	if len(t.Artists) == 0 {
@@ -423,19 +437,66 @@ func (s *Store) Move(ctx context.Context, id string, from, to int) error {
 	})
 }
 
-// Fill replaces the items of a playlist that fill returns anew, and says
-// whether there were any.
+// Fill writes the items fill returns other than they are, and says whether
+// there were any. It isn't an edit of the user's: the playlist's time stays.
 func (s *Store) Fill(ctx context.Context, id string, fill func(source.Track) (source.Track, bool)) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	cur, err := s.tracks(ctx, tx, id)
+	if err != nil {
+		return false, err
+	}
 	changed := false
-	err := s.edit(ctx, id, func(_ *sql.Tx, cur []source.Track) ([]source.Track, error) {
-		for i, t := range cur {
-			if next, ok := fill(t); ok {
-				cur[i], changed = next, true
+	for i, t := range cur {
+		next, ok := fill(t)
+		if !ok || sameItem(t, next) {
+			continue
+		}
+		for _, table := range []string{"items", "item_artists"} {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE playlist_id = ? AND pos = ?", id, i); err != nil {
+				return false, err
 			}
 		}
-		return cur, nil
+		if err := insertItem(ctx, tx, id, i, next); err != nil {
+			return false, err
+		}
+		changed = true
+	}
+	if changed {
+		return true, tx.Commit()
+	}
+	var there int
+	err = tx.QueryRowContext(ctx, "SELECT 1 FROM playlists WHERE id = ?", id).Scan(&there)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = fmt.Errorf("playlist %s: %w", id, source.ErrNotFound)
+	}
+	return false, err
+}
+
+func sameItem(a, b source.Track) bool {
+	x, errx := json.Marshal(a)
+	y, erry := json.Marshal(b)
+	return errx == nil && erry == nil && bytes.Equal(x, y)
+}
+
+var errEdited = errors.New("the playlist changed")
+
+// Replace puts tracks in a playlist's place if it still holds exactly the
+// tracks with the ids had, and says whether it did.
+func (s *Store) Replace(ctx context.Context, id string, had []string, tracks []source.Track) (bool, error) {
+	err := s.edit(ctx, id, func(_ *sql.Tx, cur []source.Track) ([]source.Track, error) {
+		if !slices.EqualFunc(cur, had, func(t source.Track, id string) bool { return t.ID == id }) {
+			return nil, errEdited
+		}
+		return tracks, nil
 	})
-	return changed, err
+	if errors.Is(err, errEdited) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // edit rewrites a playlist's items in one transaction: fn gets the current
@@ -471,16 +532,7 @@ func (s *Store) edit(ctx context.Context, id string, fn func(tx *sql.Tx, cur []s
 		return err
 	}
 	for i, t := range next {
-		t.Unavailable, t.UnavailableCode = "", ""
-		data, err := json.Marshal(t)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO items (playlist_id, pos, library_id, track_id, duration, cover_id, track)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`, id, i, t.Library, t.ID, t.Duration, t.CoverID, string(data)); err != nil {
-			return err
-		}
-		if err := insertArtists(ctx, tx, id, i, t); err != nil {
+		if err := insertItem(ctx, tx, id, i, t); err != nil {
 			return err
 		}
 	}

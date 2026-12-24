@@ -15,6 +15,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source/local"
 )
 
 // linkSource knows links of the made-up "v:<id>" service and describes
@@ -75,7 +76,7 @@ func linkRig(t *testing.T, libs ...source.Library) (*Service, map[string]*linkSo
 	}
 	m := library.NewManager(store, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {
 		return sources[l.ID], nil
-	}}, source.Env{})
+	}}, source.Env{}, local.Files{})
 	t.Cleanup(m.Close)
 	require.NoError(t, m.Load(ctx))
 	svc := &Service{Store: testStore(t), Libraries: m, Publish: func(string, any) {}, Ctx: ctx,
@@ -154,7 +155,25 @@ func TestImportCompletesInPacedBatches(t *testing.T) {
 	assert.Len(t, src["a"].batches, 1, "a refusal ends the completion")
 }
 
-// Links that need a library fail the whole import rather than leave half a playlist.
+// The window reloads a filled playlist now and then, not after every batch.
+func TestCompletionAnnouncesEveryFewBatches(t *testing.T) {
+	ctx := context.Background()
+	svc, src := linkRig(t, source.Library{ID: "a", Name: "A", Enabled: true})
+	var tracks []source.Track
+	for i := range 12 * batchSize {
+		tracks = append(tracks, source.Track{Library: "a", ID: fmt.Sprintf("t%d", i)})
+	}
+	p, err := svc.Store.Create(ctx, "Long", tracks)
+	require.NoError(t, err)
+	told := 0
+	svc.Publish = func(string, any) { told++ }
+	svc.CompleteNow(ctx, p.ID)
+	require.Len(t, src["a"].batches, 12)
+	assert.Equal(t, 2, told)
+}
+
+// A file of nothing but links needs a library for them; one with other
+// entries imports those and counts the links as missed.
 func TestImportWithoutALibraryForTheLinks(t *testing.T) {
 	ctx := context.Background()
 	for name, libs := range map[string][]source.Library{
@@ -162,14 +181,69 @@ func TestImportWithoutALibraryForTheLinks(t *testing.T) {
 		"disabled": {{ID: "a", Name: "A"}},
 	} {
 		svc, _ := linkRig(t, libs...)
-		_, err := svc.Import(ctx, write(t, "p.m3u", "/music/x.flac\n"+watch+"one\n"), "")
+		_, err := svc.Import(ctx, write(t, "p.m3u", watch+"one\n"+watch+"two\n"), "")
 		var code source.CodeError
 		require.ErrorAs(t, err, &code, name)
 		assert.Equal(t, "needsYouTubeMusic", code.Code, name)
 		list, err := svc.Store.List(ctx)
 		require.NoError(t, err)
 		assert.Empty(t, list, name)
+
+		// a WAV file without samples: enough to be a loose track
+		file := write(t, "local.wav", "RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x40\x1f\x00\x00\x80\x3e\x00\x00\x02\x00\x10\x00data\x00\x00\x00\x00")
+		res, err := svc.Import(ctx, write(t, "mixed.m3u", file+"\n"+watch+"one\n"), "")
+		require.NoError(t, err, name)
+		assert.Equal(t, 1, res.Missed, name)
+		assert.Equal(t, 1, res.Playlist.TrackCount, name)
 	}
+}
+
+// Filling writes the tracks that change and nothing else, so it isn't an edit.
+func TestFillAndReplace(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := linkRig(t)
+	p, err := svc.Store.Create(ctx, "P", []source.Track{{Library: "a", ID: "one"}, {Library: "a", ID: "two"}})
+	require.NoError(t, err)
+	stamp := func() int64 {
+		got, err := svc.Store.Get(ctx, p.ID)
+		require.NoError(t, err)
+		return got.Updated
+	}
+	_, err = svc.Store.db.ExecContext(ctx, "UPDATE playlists SET updated = 1")
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name, title string
+		changed     bool
+	}{{"nothing matches", "", false}, {"the same again", "", false}, {"one changes", "Two", true}} {
+		name := tc.name
+		changed, err := svc.Store.Fill(ctx, p.ID, func(tr source.Track) (source.Track, bool) {
+			if tr.ID != "two" || name == "nothing matches" {
+				return tr, false
+			}
+			tr.Title = tc.title
+			return tr, true
+		})
+		require.NoError(t, err)
+		assert.Equal(t, tc.changed, changed, name)
+		assert.Equal(t, int64(1), stamp(), name)
+	}
+
+	full := []source.Track{{Library: "a", ID: "one"}, {Library: "a", ID: "two"}, {Library: "a", ID: "three"}}
+	for name, tc := range map[string]struct {
+		had      []string
+		replaced bool
+	}{"edited since": {[]string{"one"}, false}, "as imported": {[]string{"one", "two"}, true}} {
+		replaced, err := svc.Store.Replace(ctx, p.ID, tc.had, full)
+		require.NoError(t, err)
+		assert.Equal(t, tc.replaced, replaced, name)
+	}
+	got, err := svc.Store.Get(ctx, p.ID)
+	require.NoError(t, err)
+	assert.Len(t, got.Tracks, 3)
+
+	_, err = svc.Store.Fill(ctx, "gone", func(tr source.Track) (source.Track, bool) { return tr, false })
+	assert.ErrorIs(t, err, source.ErrNotFound)
 }
 
 // A zip is a backup whatever its name is.

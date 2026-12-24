@@ -113,7 +113,7 @@ var library13 = []string{
 		('aaaaaaaaaaa', 'MPLAUCbob', 1), ('aaaaaaaaaaa', 'UCann', 0), ('bbbbbbbbbbb', 'LAx', 0)`,
 	`INSERT INTO album (id, title, songCount, duration, lastUpdateTime, bookmarkedAt) VALUES
 		('MPREb_record', 'Record', 1, 0, 0, 1700000001000), ('LAalbum', 'Made up', 1, 0, 0, 1700000001000), ('MPREb_other', 'Seen', 1, 0, 0, NULL)`,
-	`INSERT INTO playlist (id, name, browseId, remoteSongCount) VALUES ('LP1', 'Mix', NULL, NULL), ('LP2', 'Cloud', 'VLPLcloud', 5)`,
+	`INSERT INTO playlist (id, name, browseId, remoteSongCount, bookmarkedAt) VALUES ('LP1', 'Mix', NULL, NULL, NULL), ('LP2', 'Cloud', 'VLPLcloud', 5, 1700000000000)`,
 	`INSERT INTO playlist_song_map (playlistId, songId, position) VALUES
 		('LP1', 'bbbbbbbbbbb', 1), ('LP1', 'aaaaaaaaaaa', 0), ('LP1', 'LSlocalsong', 2)`,
 }
@@ -145,8 +145,8 @@ func TestReadBothGenerations(t *testing.T) {
 				{ID: "LP2", Name: "Cloud", BrowseID: "PLcloud", RemoteCount: 5},
 			}, b.Playlists, "in order")
 			assert.NotContains(t, b.Songs, "LSlocalsong", "the device's own files are no songs of the service")
-			assert.Equal(t, []Marked{{"UCann", 1700000000}}, b.Artists)
-			assert.Equal(t, []Marked{{"MPREb_record", 1700000001}}, b.Albums)
+			assert.Equal(t, []Marked{{ID: "UCann", At: 1700000000, Name: "Ann"}}, b.Artists)
+			assert.Equal(t, []Marked{{ID: "MPREb_record", At: 1700000001, Name: "Record"}}, b.Albums)
 			assert.Equal(t, []Play{{Song: "aaaaaaaaaaa", StartedAt: ms(2024, 3, 1, 10, 0)/1000 - 60, Offset: b.Plays[0].Offset, Heard: 60}}, b.Plays, "local plays only")
 			assert.Equal(t, Song{ID: "aaaaaaaaaaa", Title: "One", Duration: 180, AlbumID: "MPREb_record", Album: "Record",
 				Artists: []source.ArtistRef{{ID: "UCann", Name: "Ann"}, {ID: "UCbob", Name: "Bob"}},
@@ -162,6 +162,45 @@ func TestReadBothGenerations(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, Song{ID: "ddddddddddd", Title: "Only liked", Duration: 61, AlbumID: "MPREb_d", Album: "D",
 		Artists: []source.ArtistRef{{ID: "UCdee", Name: "Dee"}}, Picture: "https://i.ytimg.com/vi/d/hq.jpg"}, b.Songs["ddddddddddd"])
+}
+
+// Metrolist keeps every playlist the user ever opened; its library shows the
+// saved ones and its own.
+func TestReadPlaylists(t *testing.T) {
+	for name, tc := range map[string]struct {
+		browse, bookmarked, local string
+		want                      []Playlist
+	}{
+		"saved":                    {"'VLPLx'", "1700000000000", "0", []Playlist{{ID: "p", Name: "P", BrowseID: "PLx"}}},
+		"only viewed":              {"'PLx'", "NULL", "0", nil},
+		"a mix only viewed":        {"'RDCLAK5x'", "NULL", "0", nil},
+		"made on the device":       {"NULL", "NULL", "1", []Playlist{{ID: "p", Name: "P"}}},
+		"made by an import":        {"NULL", "NULL", "0", []Playlist{{ID: "p", Name: "P"}}},
+		"local with a browse id":   {"'PLx'", "NULL", "1", []Playlist{{ID: "p", Name: "P"}}},
+		"local and saved, as said": {"'PLx'", "1700000000000", "1", []Playlist{{ID: "p", Name: "P"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, schema := range [][]string{schema38, schema72} {
+				db, _ := database(t, schema, false, fmt.Sprintf(
+					"INSERT INTO playlist (id, name, browseId, bookmarkedAt, isLocal) VALUES ('p', 'P', %s, %s, %s)", tc.browse, tc.bookmarked, tc.local))
+				b, err := readZip(t, archive(t, entry{"song.db", db}), time.UTC)
+				require.NoError(t, err)
+				assert.Equal(t, tc.want, b.Playlists)
+			}
+		})
+	}
+}
+
+// Likes that can't be read from the settings come from the database, and the
+// rest of the backup with them.
+func TestReadUnreadableLikes(t *testing.T) {
+	db, _ := database(t, schema72, false, library13...)
+	for name, value := range map[string]string{"empty": "", "of another kind": `{"a":1}`, "cut short": `[{"id":`, "null": "null"} {
+		b, err := readZip(t, archive(t, entry{"song.db", db}, entry{"settings.json", settings("likedSongsJson", value)}), time.UTC)
+		require.NoError(t, err, name)
+		assert.Equal(t, []string{"aaaaaaaaaaa", "bbbbbbbbbbb"}, b.Likes, name)
+		assert.Len(t, b.Playlists, 2, name)
+	}
 }
 
 // 13.7 stored the phone's wall clock as if it were UTC; 14.2 stores real UTC
@@ -212,17 +251,16 @@ func TestReadHostileFiles(t *testing.T) {
 		limit   func()
 		code    string
 	}{
-		"not a zip backup":            {[]entry{{"hello.txt", []byte("hi")}}, nil, "notABackup"},
-		"a database that isn't one":   {[]entry{{"song.db", []byte(strings.Repeat("not sqlite ", 100))}}, nil, "backupUnreadable"},
-		"tables missing":              {[]entry{{"song.db", missing}}, nil, "notABackup"},
-		"a view for a table":          {[]entry{{"song.db", view}}, nil, "notABackup"},
-		"a zip bomb":                  {[]entry{{"song.db", padded}}, nil, "backupUnreadable"},
-		"too many entries":            {[]entry{{"song.db", good}, {"a", nil}, {"b", nil}}, func() { maxEntries = 2 }, "backupUnreadable"},
-		"the database twice":          {[]entry{{"song.db", good}, {"song.db", good}}, nil, "backupUnreadable"},
-		"a database too large":        {[]entry{{"song.db", good}}, func() { maxDatabase = 1000 }, "backupUnreadable"},
-		"too many rows":               {[]entry{{"song.db", good}}, func() { maxRows = 3 }, "backupUnreadable"},
-		"settings that aren't JSON":   {[]entry{{"song.db", good}, {"settings.json", []byte(`{"entries":[{`)}}, nil, "backupUnreadable"},
-		"liked songs of another kind": {[]entry{{"song.db", good}, {"settings.json", settings("likedSongsJson", `{"a":1}`)}}, nil, "backupUnreadable"},
+		"not a zip backup":          {[]entry{{"hello.txt", []byte("hi")}}, nil, "notABackup"},
+		"a database that isn't one": {[]entry{{"song.db", []byte(strings.Repeat("not sqlite ", 100))}}, nil, "backupUnreadable"},
+		"tables missing":            {[]entry{{"song.db", missing}}, nil, "notABackup"},
+		"a view for a table":        {[]entry{{"song.db", view}}, nil, "notABackup"},
+		"a zip bomb":                {[]entry{{"song.db", padded}}, nil, "backupUnreadable"},
+		"too many entries":          {[]entry{{"song.db", good}, {"a", nil}, {"b", nil}}, func() { maxEntries = 2 }, "backupUnreadable"},
+		"the database twice":        {[]entry{{"song.db", good}, {"song.db", good}}, nil, "backupUnreadable"},
+		"a database too large":      {[]entry{{"song.db", good}}, func() { maxDatabase = 1000 }, "backupUnreadable"},
+		"too many rows":             {[]entry{{"song.db", good}}, func() { maxRows = 3 }, "backupUnreadable"},
+		"settings that aren't JSON": {[]entry{{"song.db", good}, {"settings.json", []byte(`{"entries":[{`)}}, nil, "backupUnreadable"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			defer func(e int, d int64, r int) { maxEntries, maxDatabase, maxRows = e, d, r }(maxEntries, maxDatabase, maxRows)

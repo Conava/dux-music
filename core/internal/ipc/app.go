@@ -169,13 +169,7 @@ func handleMarks(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	if v, ok := event["rating"].(int); ok {
 		rating = &v
 	}
-	deps.Libraries.MarkChanged(ctx, lib, kind, id, fav, rating)
-	if kind == "track" {
-		if err := deps.Player.Mark(ctx, source.Ref{Library: lib, ID: id}, fav, rating); err != nil {
-			log.Warnf("queue marks: %v", err)
-		}
-	}
-	deps.Bus.Publish(TopicMarks, event)
+	applyMark(ctx, deps, event, fav, rating)
 	deps.Bus.Publish(TopicReaction, Reaction{Library: lib, Kind: kind, ID: id, Favorite: fav, Rating: rating})
 	w.Respond(req.ID, event)
 }

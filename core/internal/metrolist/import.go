@@ -10,6 +10,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
+	"github.com/Conava/dux-music/core/internal/history"
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/playlists"
 	"github.com/Conava/dux-music/core/internal/source"
@@ -22,31 +23,14 @@ const (
 	fetchTimeout = time.Minute
 )
 
-// Listen is one play of the history: StartedAt in unix seconds, Offset in
-// minutes east of UTC (nil when unknown), Heard in seconds.
-type Listen struct {
-	Track     source.Track
-	StartedAt int64
-	Offset    *int
-	Heard     float64
-}
-
-// Mark is when an item was liked or followed.
-type Mark struct {
-	At                int64
-	Library, Kind, ID string
-}
-
-// History takes imported listens; importing one twice adds it once.
-type History interface {
-	Import(ctx context.Context, listens []Listen, marks []Mark) (added int, err error)
-}
+var errRunning = source.CodeError{Code: "importRunning", Message: "an import is still running"}
 
 // Importer adds a backup to the app.
 type Importer struct {
 	Libraries *library.Manager
 	Playlists *playlists.Service
-	History   History
+	// History takes the listens and marks; importing one twice adds it once.
+	History func(ctx context.Context, listens []history.Imported, marks []history.ImportedMark) (added int, err error)
 	// Favorite hearts an item, as marks.setFavorite does.
 	Favorite func(ctx context.Context, library, kind, id string) error
 	// NoLibrary is the refusal when no library can play what a backup lists.
@@ -55,20 +39,57 @@ type Importer struct {
 	// backup stored without one.
 	Temp     string
 	Location *time.Location
-	// Ctx bounds the likes sent after a reply, Pause is the wait between two.
+	// Ctx bounds what goes on after a reply, Pause is the wait between two of
+	// its requests.
 	Ctx   context.Context
 	Pause time.Duration
 
-	mu      sync.Mutex
-	stop    context.CancelFunc
-	sending chan struct{}
+	mu   sync.Mutex
+	done chan struct{} // open while an import runs
+}
+
+// begin claims the one import there may be at a time.
+func (i *Importer) begin() (chan struct{}, bool) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if i.done != nil {
+		select {
+		case <-i.done:
+		default:
+			return nil, false
+		}
+	}
+	i.done = make(chan struct{})
+	return i.done, true
+}
+
+// Wait returns once the running import has ended.
+func (i *Importer) Wait() {
+	i.mu.Lock()
+	done := i.done
+	i.mu.Unlock()
+	if done != nil {
+		<-done
+	}
 }
 
 // Import reads the backup at path into the first enabled library that knows
-// YouTube links. Playlists and history are in when it returns; likes and
-// follows are sent afterwards.
+// YouTube links, preferring one with an account. It does only local work:
+// the playlists the backup can give on its own and the history are in when it
+// returns. What needs the service follows in the background, account
+// playlists first, then likes and follows.
 func (i *Importer) Import(ctx context.Context, path string) (playlists.BackupSummary, error) {
 	sum := playlists.BackupSummary{Unavailable: []string{}}
+	done, ok := i.begin()
+	if !ok {
+		return sum, errRunning
+	}
+	running := false
+	defer func() {
+		if !running {
+			close(done)
+		}
+	}()
 	b, err := Read(ctx, path, i.Temp, i.Location)
 	if err != nil {
 		return sum, err
@@ -78,45 +99,48 @@ func (i *Importer) Import(ctx context.Context, path string) (playlists.BackupSum
 		return sum, err
 	}
 	lib := target.Library().ID
-	tracks, err := i.tracks(ctx, target, b)
-	if err != nil {
+	j := &job{imp: i, target: target, lib: lib, backup: b, writes: i.Libraries.Writes(lib)}
+	if j.tracks, err = i.tracks(ctx, target, b); err != nil {
 		return sum, err
 	}
-	if err := i.playlists(ctx, target, b, tracks, &sum); err != nil {
+	if err := j.local(ctx, &sum); err != nil {
 		return sum, err
 	}
-	i.history(ctx, lib, b, tracks, &sum)
-	var marks []mark
-	for _, a := range b.Artists {
-		marks = append(marks, mark{source.ItemArtist, a.ID})
-	}
-	sum.Follows = len(marks)
-	for _, a := range b.Albums {
-		marks = append(marks, mark{source.ItemAlbum, a.ID})
-	}
-	// Oldest first, so the newest like ends up the newest.
-	for _, id := range slices.Backward(b.Likes) {
-		if _, ok := tracks[id]; ok {
-			marks = append(marks, mark{source.ItemTrack, id})
-		}
-	}
-	sum.Likes = len(marks) - sum.Follows
-	i.send(lib, marks)
+	i.history(ctx, j, &sum)
+	j.marks = marks(b, j.tracks)
+	sum.Likes, sum.Follows = j.unhearted(ctx)
+	sum.Pending = len(j.pending)
+	running = true
+	go func() {
+		defer close(done)
+		j.run()
+	}()
 	return sum, nil
 }
 
-// target is the first enabled library that knows a YouTube link.
+// target is the first enabled library that knows a YouTube link and has an
+// account, else the first that knows one.
 func (i *Importer) target(ctx context.Context) (source.Source, error) {
 	srcs, err := i.Libraries.LinkSources(ctx)
 	if err != nil {
 		return nil, err
 	}
+	var first source.Source
 	for _, src := range srcs {
-		if _, ok := library.ResolveLink([]source.Source{src}, playlists.WatchURL+"aaaaaaaaaaa"); ok {
+		if _, ok := library.ResolveLink([]source.Source{src}, playlists.WatchURL+"aaaaaaaaaaa"); !ok {
+			continue
+		}
+		if _, account := src.(source.Playlists); account {
 			return src, nil
 		}
+		if first == nil {
+			first = src
+		}
 	}
-	return nil, i.NoLibrary
+	if first == nil {
+		return nil, i.NoLibrary
+	}
+	return first, nil
 }
 
 // tracks are the backup's songs as tracks of the library, by id: the indexed
@@ -172,113 +196,136 @@ func playlistID(id string) string {
 	return "ml-" + hex.EncodeToString(sum[:8])
 }
 
-func (i *Importer) playlists(ctx context.Context, target source.Source, b *Backup, tracks map[string]source.Track, sum *playlists.BackupSummary) error {
-	store := i.Playlists.Store
+// listing is a playlist of the backup on its way into the app.
+type listing struct {
+	id, name, browseID string
+	// items are what the backup has of it; short, that this may not be all.
+	items []source.Track
+	short bool
+	// listed says the backup names songs for it, imported or not.
+	listed bool
+}
+
+// local adds the playlists that need nothing from the service and notes what
+// does: an account playlist waits for the account's list, so as not to copy
+// one the app already shows.
+func (j *job) local(ctx context.Context, sum *playlists.BackupSummary) (err error) {
+	store := j.imp.Playlists.Store
 	list, err := store.List(ctx)
 	if err != nil {
 		return err
 	}
-	have := map[string]bool{}
+	j.have = map[string]bool{}
 	for _, p := range list {
-		have[p.ID] = true
+		j.have[p.ID] = true
 	}
-	account := map[string]bool{}
-	if pls, ok := target.(source.Playlists); ok {
-		listed, err := pls.Playlists(ctx)
+	defer func() {
+		if sum.Playlists > 0 {
+			j.imp.Playlists.Publish(playlists.Topic, map[string]any{"type": "changed"})
+		}
 		if err != nil {
-			// Better a copy of an account playlist than none of it.
-			log.Infof("import: the account's playlists can't be listed: %v", err)
+			j.imp.Playlists.Complete(j.present...)
 		}
-		for _, p := range listed {
-			account[p.ID] = true
-		}
-	}
-	var added []string
-	fetched := 0
-	for _, p := range b.Playlists {
-		id := playlistID(p.ID)
+	}()
+	_, account := j.target.(source.Playlists)
+	for _, p := range j.backup.Playlists {
 		// LM and SE are the account's Liked Music and saved episodes.
-		if have[id] || p.BrowseID == "LM" || p.BrowseID == "SE" || account[p.BrowseID] {
+		if p.BrowseID == "LM" || p.BrowseID == "SE" {
 			continue
 		}
-		var items []source.Track
+		e := listing{id: playlistID(p.ID), name: source.Clean(p.Name), browseID: p.BrowseID, listed: len(p.Songs) > 0,
+			short: p.BrowseID != "" && (len(p.Songs) == 0 || len(p.Songs) < p.RemoteCount)}
+		if e.name == "" {
+			e.name = "Metrolist"
+		}
 		for _, song := range p.Songs {
-			if t, ok := tracks[song]; ok {
-				items = append(items, t)
+			if t, ok := j.tracks[song]; ok {
+				e.items = append(e.items, t)
 			}
 		}
-		// The backup of an account playlist may hold only some of it, or none.
-		short := p.BrowseID != "" && (len(p.Songs) == 0 || len(p.Songs) < p.RemoteCount)
-		if reader, ok := target.(source.PlaylistReader); ok && short && fetched < maxFetched {
-			fetched++
-			if full := fetch(ctx, reader, target.Library().ID, p.BrowseID); len(full) > len(items) {
-				items = full
-			}
-		}
-		name := source.Clean(p.Name)
-		if name == "" {
-			name = "Metrolist"
-		}
-		if len(items) == 0 && (p.BrowseID != "" || len(p.Songs) > 0) {
-			sum.Unavailable = append(sum.Unavailable, name)
+		e.items = e.items[:min(len(e.items), playlists.MaxItems)]
+		if e.browseID != "" && (account || e.short && len(e.items) == 0) {
+			j.pending = append(j.pending, e)
 			continue
 		}
-		if _, err := store.CreateWithID(ctx, id, name, items[:min(len(items), playlists.MaxItems)]); err != nil {
-			return err
+		if !j.have[e.id] {
+			added, err := j.create(ctx, e, e.items)
+			if err != nil {
+				return err
+			}
+			if !added {
+				sum.Unavailable = append(sum.Unavailable, e.name)
+				continue
+			}
+			sum.Playlists++
 		}
-		have[id] = true
-		added = append(added, id)
-	}
-	sum.Playlists = len(added)
-	if len(added) > 0 {
-		i.Playlists.Publish(playlists.Topic, map[string]any{"type": "changed"})
-		i.Playlists.Complete(added...)
+		j.present = append(j.present, e.id)
+		if e.short {
+			j.short = append(j.short, e)
+		}
 	}
 	return nil
 }
 
-func fetch(ctx context.Context, reader source.PlaylistReader, lib, id string) []source.Track {
-	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
-	defer cancel()
-	p, err := reader.Playlist(ctx, id)
-	if err != nil {
-		log.Infof("import: read playlist %s: %v", id, err)
-		return nil
+// create adds a playlist, unless it should have tracks and none are known.
+func (j *job) create(ctx context.Context, e listing, items []source.Track) (bool, error) {
+	if len(items) == 0 && (e.browseID != "" || e.listed) {
+		return false, nil
 	}
-	for n := range p.Tracks {
-		p.Tracks[n].Library = lib
+	if _, err := j.imp.Playlists.Store.CreateWithID(ctx, e.id, e.name, items); err != nil {
+		return false, err
 	}
-	return p.Tracks
+	j.have[e.id] = true
+	return true, nil
 }
 
-func (i *Importer) history(ctx context.Context, lib string, b *Backup, tracks map[string]source.Track, sum *playlists.BackupSummary) {
-	listens := make([]Listen, 0, len(b.Plays))
+func (i *Importer) history(ctx context.Context, j *job, sum *playlists.BackupSummary) {
+	b := j.backup
+	listens := make([]history.Imported, 0, len(b.Plays))
 	for _, p := range b.Plays {
-		if t, ok := tracks[p.Song]; ok {
-			listens = append(listens, Listen{Track: t, StartedAt: p.StartedAt, Offset: p.Offset, Heard: p.Heard})
+		if t, ok := j.tracks[p.Song]; ok {
+			listens = append(listens, history.Imported{Track: t, StartedAt: p.StartedAt, Offset: p.Offset, Heard: p.Heard})
 		}
 	}
-	var marks []Mark
+	var marks []history.ImportedMark
 	for _, id := range b.Likes {
-		if _, ok := tracks[id]; ok && b.Songs[id].LikedAt > 0 {
-			marks = append(marks, Mark{b.Songs[id].LikedAt, lib, source.ItemTrack, id})
+		if _, ok := j.tracks[id]; ok && b.Songs[id].LikedAt > 0 {
+			marks = append(marks, history.ImportedMark{At: b.Songs[id].LikedAt, Library: j.lib, Kind: source.ItemTrack, ID: id})
 		}
 	}
 	for kind, list := range map[string][]Marked{source.ItemAlbum: b.Albums, source.ItemArtist: b.Artists} {
 		for _, m := range list {
 			if m.At > 0 {
-				marks = append(marks, Mark{m.At, lib, kind, m.ID})
+				marks = append(marks, history.ImportedMark{At: m.At, Library: j.lib, Kind: kind, ID: m.ID})
 			}
 		}
 	}
 	if len(listens)+len(marks) == 0 {
 		return
 	}
-	added, err := i.History.Import(ctx, listens, marks)
+	added, err := i.History(ctx, listens, marks)
 	if err != nil {
 		log.Warnf("import: listening history: %v", err)
 		sum.PlaysFailed = true
 		return
 	}
 	sum.Plays = added
+}
+
+// marks are the items to heart: follows, albums, then songs, each oldest
+// first so that the newest like ends up the newest.
+func marks(b *Backup, tracks map[string]source.Track) []mark {
+	var out []mark
+	for _, a := range b.Artists {
+		out = append(out, mark{source.ItemArtist, a.ID})
+	}
+	for _, a := range b.Albums {
+		out = append(out, mark{source.ItemAlbum, a.ID})
+	}
+	for _, id := range slices.Backward(b.Likes) {
+		if _, ok := tracks[id]; ok {
+			out = append(out, mark{source.ItemTrack, id})
+		}
+	}
+	return out
 }

@@ -139,6 +139,8 @@ type Manager struct {
 	// accounts counts each library's account changes, so what was read
 	// from the old account before one is dropped.
 	accounts map[string]int
+	// guards orders long jobs' writes against changes, see Writes.
+	guards map[string]*writeGuard
 	// forgetting holds the libraries whose old account's rows are still to
 	// clear, with whether the app's own hearts stay; no walk starts meanwhile.
 	forgetting map[string]bool
@@ -191,6 +193,7 @@ func NewManager(store *Store, registry source.Registry, env source.Env, builtin 
 		checked:  make(map[string]time.Time),
 		syncOff:  make(map[string]bool),
 		accounts: make(map[string]int),
+		guards:   make(map[string]*writeGuard),
 
 		forgetting: make(map[string]bool),
 

@@ -85,8 +85,11 @@ type Playlist struct {
 
 // Marked is a followed artist or a saved album, with when, 0 if unknown.
 type Marked struct {
-	ID string
-	At int64
+	ID            string
+	At            int64
+	Name, Picture string
+	// Year is an album's, 0 if unknown.
+	Year int
 }
 
 // Play is one listen on the device.
@@ -169,9 +172,7 @@ func Read(ctx context.Context, path, tmp string, loc *time.Location) (*Backup, e
 		return nil, err
 	}
 	if liked != nil {
-		if err := b.useLikes(*liked); err != nil {
-			return nil, err
-		}
+		b.useLikes(*liked)
 	}
 	return b, nil
 }
@@ -263,19 +264,17 @@ func likedSetting(e *zip.File) (*string, error) {
 }
 
 // useLikes replaces the database's likes, which may be stale, by the
-// setting's, newest first.
-func (b *Backup) useLikes(data string) error {
+// setting's, newest first. An unreadable setting leaves them, as Metrolist
+// itself reads one as no likes.
+func (b *Backup) useLikes(data string) {
 	var songs []struct {
 		ID, Title, Thumbnail string
 		Artists              []struct{ ID, Name string }
 		Album                *struct{ ID, Name string }
 		Duration             float64
 	}
-	if err := json.Unmarshal([]byte(data), &songs); err != nil {
-		return unreadable("its liked songs are damaged")
-	}
-	if len(songs) > maxRows {
-		return unreadable("it holds too many liked songs")
+	if err := json.Unmarshal([]byte(data), &songs); err != nil || songs == nil || len(songs) > maxRows {
+		return
 	}
 	b.Likes = nil
 	for _, s := range songs {
@@ -298,7 +297,6 @@ func (b *Backup) useLikes(data string) error {
 		}
 		b.Songs[id] = song
 	}
-	return nil
 }
 
 type reader struct {
@@ -468,11 +466,11 @@ func (r *reader) songs(ctx context.Context, b *Backup, at func(any) int64) error
 
 func (r *reader) artists(ctx context.Context, b *Backup, at func(any) int64) error {
 	names := map[string]string{}
-	err := r.each(ctx, "artist", []string{"id", "name", "bookmarkedAt", "isLocal"}, `ORDER BY "id"`, func(v []any) {
+	err := r.each(ctx, "artist", []string{"id", "name", "bookmarkedAt", "isLocal", "thumbnailUrl"}, `ORDER BY "id"`, func(v []any) {
 		id := text(v[0])
 		names[id] = text(v[1])
 		if uc := artistID(id); uc != "" && v[2] != nil && !truth(v[3]) {
-			b.Artists = append(b.Artists, Marked{ID: uc, At: at(v[2])})
+			b.Artists = append(b.Artists, Marked{ID: uc, At: at(v[2]), Name: text(v[1]), Picture: text(v[4])})
 		}
 	})
 	if err != nil {
@@ -495,9 +493,9 @@ func (r *reader) artists(ctx context.Context, b *Backup, at func(any) int64) err
 }
 
 func (r *reader) albums(ctx context.Context, b *Backup, at func(any) int64) error {
-	err := r.each(ctx, "album", []string{"id", "bookmarkedAt"}, `ORDER BY "id"`, func(v []any) {
+	err := r.each(ctx, "album", []string{"id", "bookmarkedAt", "title", "thumbnailUrl", "year"}, `ORDER BY "id"`, func(v []any) {
 		if id := albumID(text(v[0])); id != "" && v[1] != nil {
-			b.Albums = append(b.Albums, Marked{ID: id, At: at(v[1])})
+			b.Albums = append(b.Albums, Marked{ID: id, At: at(v[1]), Name: text(v[2]), Picture: text(v[3]), Year: int(max(0, min(integer(v[4]), 9999)))})
 		}
 	})
 	slices.SortStableFunc(b.Albums, func(x, y Marked) int { return cmp.Compare(x.At, y.At) })
@@ -506,14 +504,21 @@ func (r *reader) albums(ctx context.Context, b *Backup, at func(any) int64) erro
 
 func (r *reader) playlists(ctx context.Context, b *Backup) error {
 	index := map[string]int{}
-	err := r.each(ctx, "playlist", []string{"id", "name", "browseId", "remoteSongCount"}, "ORDER BY rowid", func(v []any) {
+	columns := []string{"id", "name", "browseId", "remoteSongCount", "bookmarkedAt", "isLocal"}
+	err := r.each(ctx, "playlist", columns, "ORDER BY rowid", func(v []any) {
 		id := cleanID(text(v[0]))
-		if id == "" {
+		browse := strings.TrimPrefix(cleanID(text(v[2])), "VL")
+		local := truth(v[5])
+		// An online playlist that was only opened is stored too, unsaved.
+		if id == "" || browse != "" && v[4] == nil && !local {
 			return
 		}
+		p := Playlist{ID: id, Name: text(v[1])}
+		if !local {
+			p.BrowseID, p.RemoteCount = browse, int(max(0, min(integer(v[3]), math.MaxInt32)))
+		}
 		index[id] = len(b.Playlists)
-		b.Playlists = append(b.Playlists, Playlist{ID: id, Name: text(v[1]), RemoteCount: int(max(0, min(integer(v[3]), math.MaxInt32))),
-			BrowseID: strings.TrimPrefix(cleanID(text(v[2])), "VL")})
+		b.Playlists = append(b.Playlists, p)
 	})
 	if err != nil {
 		return err

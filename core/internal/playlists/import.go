@@ -35,6 +35,9 @@ type BackupSummary struct {
 	// Unavailable names the playlists whose tracks neither the backup nor a
 	// library has.
 	Unavailable []string `json:"unavailable"`
+	// Pending counts the account playlists still being checked against the
+	// account in the background.
+	Pending int `json:"pending"`
 	// Likes and Follows are being sent to the library in the background.
 	Likes   int `json:"likes"`
 	Follows int `json:"follows"`
@@ -75,7 +78,7 @@ func (s *Service) Import(ctx context.Context, path, name string) (ImportResult, 
 	if err != nil {
 		return res, err
 	}
-	linked, err := s.links(ctx, entries)
+	linked, unclaimed, err := s.links(ctx, entries)
 	if err != nil {
 		return res, err
 	}
@@ -93,6 +96,10 @@ func (s *Service) Import(ctx context.Context, path, name string) (ImportResult, 
 			continue
 		}
 		tracks = append(tracks, t)
+	}
+	// Only a file with nothing else to give needs the library for its links.
+	if len(tracks) == 0 && unclaimed != nil {
+		return res, unclaimed
 	}
 	if name == "" {
 		name = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
@@ -123,11 +130,12 @@ func isZip(path string) (bool, error) {
 
 // links are the tracks of the entries that are links a library knows, by
 // entry: the library's indexed row where it has one, else what the file says.
-func (s *Service) links(ctx context.Context, entries []Entry) (map[int]source.Track, error) {
-	out := map[int]source.Track{}
+// unclaimed says why a link that no library knows was left out.
+func (s *Service) links(ctx context.Context, entries []Entry) (out map[int]source.Track, unclaimed, err error) {
+	out = map[int]source.Track{}
 	srcs, err := s.Libraries.LinkSources(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ids := map[string][]string{}
 	for i, e := range entries {
@@ -136,10 +144,8 @@ func (s *Service) links(ctx context.Context, entries []Entry) (map[int]source.Tr
 		}
 		t, ok := library.ResolveLink(srcs, e.URL)
 		if !ok {
-			if s.Unclaimed != nil {
-				if err := s.Unclaimed(e.URL); err != nil {
-					return nil, err
-				}
+			if s.Unclaimed != nil && unclaimed == nil {
+				unclaimed = s.Unclaimed(e.URL)
 			}
 			continue
 		}
@@ -153,7 +159,7 @@ func (s *Service) links(ctx context.Context, entries []Entry) (map[int]source.Tr
 	for lib, list := range ids {
 		rows, err := s.Libraries.Store().TracksByID(ctx, lib, list)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for i, t := range out {
 			if row, ok := rows[t.ID]; ok && t.Library == lib {
@@ -161,7 +167,7 @@ func (s *Service) links(ctx context.Context, entries []Entry) (map[int]source.Tr
 			}
 		}
 	}
-	return out, nil
+	return out, unclaimed, nil
 }
 
 func (s *Service) resolve(ctx context.Context, e Entry) (source.Track, bool) {
@@ -185,17 +191,34 @@ func (s *Service) Complete(playlists ...string) {
 	if len(playlists) == 0 {
 		return
 	}
-	s.background.Go(func() {
-		if err := s.complete(s.Ctx, playlists); err != nil && s.Ctx.Err() == nil {
-			log.Infof("import: completing tracks stopped: %v", err)
-		}
-	})
+	s.background.Go(func() { s.CompleteNow(s.Ctx, playlists...) })
+}
+
+// CompleteNow is Complete for a caller that is in the background itself.
+func (s *Service) CompleteNow(ctx context.Context, playlists ...string) {
+	changed := map[string]bool{}
+	defer func() { s.announce(changed) }()
+	if err := s.complete(ctx, playlists, changed); err != nil && ctx.Err() == nil {
+		log.Infof("import: completing tracks stopped: %v", err)
+	}
+}
+
+// announce tells of the playlists in changed and empties it.
+func (s *Service) announce(changed map[string]bool) {
+	for id := range changed {
+		s.changed(id)
+	}
+	clear(changed)
 }
 
 // Wait returns once the background work of earlier imports has ended.
 func (s *Service) Wait() { s.background.Wait() }
 
-func (s *Service) complete(ctx context.Context, playlists []string) error {
+// announceEvery is how many batches go by before the window reloads what
+// they filled.
+const announceEvery = 10
+
+func (s *Service) complete(ctx context.Context, playlists []string, changed map[string]bool) error {
 	// Per library, in the order the tracks stand in.
 	wanted, seen := map[string][]string{}, map[source.Ref]bool{}
 	for _, id := range playlists {
@@ -211,7 +234,7 @@ func (s *Service) complete(ctx context.Context, playlists []string) error {
 			wanted[t.Library] = append(wanted[t.Library], t.ID)
 		}
 	}
-	first := true
+	batches := 0
 	for lib, ids := range wanted {
 		src, err := s.Libraries.Get(lib)
 		if err != nil {
@@ -228,38 +251,41 @@ func (s *Service) complete(ctx context.Context, playlists []string) error {
 		}
 		ids = slices.DeleteFunc(ids, func(id string) bool { _, ok := rows[id]; return ok })
 		for chunk := range slices.Chunk(ids, batchSize) {
-			if !first {
+			if batches > 0 {
 				select {
 				case <-time.After(s.Pause):
 				case <-ctx.Done():
 					return ctx.Err()
 				}
 			}
-			first = false
+			batches++
 			full, err := batch.TracksByID(ctx, chunk)
 			if err != nil {
 				return err
 			}
-			if err := s.fill(ctx, playlists, lib, full); err != nil {
+			if err := s.fill(ctx, playlists, lib, full, changed); err != nil {
 				return err
+			}
+			if batches%announceEvery == 0 {
+				s.announce(changed)
 			}
 		}
 	}
 	return nil
 }
 
-func (s *Service) fill(ctx context.Context, playlists []string, lib string, full []source.Track) error {
+func (s *Service) fill(ctx context.Context, playlists []string, lib string, full []source.Track, changed map[string]bool) error {
 	byID := make(map[string]source.Track, len(full))
 	for _, t := range full {
 		byID[t.ID] = t
 	}
 	for _, id := range playlists {
-		changed, err := s.Store.Fill(ctx, id, func(t source.Track) (source.Track, bool) {
+		filled, err := s.Store.Fill(ctx, id, func(t source.Track) (source.Track, bool) {
 			f, ok := byID[t.ID]
 			if !ok || t.Library != lib {
 				return t, false
 			}
-			return completed(t, f), true
+			return Completed(t, f), true
 		})
 		// A playlist deleted meanwhile needs nothing.
 		if errors.Is(err, source.ErrNotFound) {
@@ -268,16 +294,16 @@ func (s *Service) fill(ctx context.Context, playlists []string, lib string, full
 		if err != nil {
 			return err
 		}
-		if changed {
-			s.changed(id)
+		if filled {
+			changed[id] = true
 		}
 	}
 	return nil
 }
 
-// completed is the service's description of a track, with the file's where
+// Completed is the service's description of a track, with the file's where
 // the service names nothing.
-func completed(had, full source.Track) source.Track {
+func Completed(had, full source.Track) source.Track {
 	full.Library, full.ID = had.Library, had.ID
 	if full.Title == "" {
 		full.Title = had.Title
