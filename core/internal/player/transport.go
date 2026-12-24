@@ -55,7 +55,7 @@ func (p *Player) resume(ctx context.Context) error {
 	if !p.active {
 		p.pick()
 		p.turn = turnPick
-		return p.loadCurrent(ctx, p.pos, true)
+		return p.reloadCurrent(ctx, p.pos, true)
 	}
 	return p.trySetProp(ctx, "pause", false)
 }
@@ -77,7 +77,7 @@ func (p *Player) Cue(ctx context.Context) error {
 		}
 		p.pick()
 		p.turn = turnPick
-		err := p.loadCurrent(ctx, p.pos, false)
+		err := p.reloadCurrent(ctx, p.pos, false)
 		if err != nil && !errors.Is(err, errLoading) {
 			return err
 		}

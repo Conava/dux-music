@@ -204,6 +204,16 @@ func (p *Player) fallbackGain(t source.Track, measured *float64) *float64 {
 // loadCurrent returns errLoading: the old track stops and the new one
 // starts once its URL is in (doPlay waits for that).
 func (p *Player) loadCurrent(ctx context.Context, start float64, play bool) error {
+	return p.load(ctx, start, play, false)
+}
+
+// reloadCurrent is loadCurrent for the item that stays current: its listen
+// goes on, also from position 0.
+func (p *Player) reloadCurrent(ctx context.Context, start float64, play bool) error {
+	return p.load(ctx, start, play, true)
+}
+
+func (p *Player) load(ctx context.Context, start float64, play, reload bool) error {
 	it, ok := p.queue.Current()
 	if !ok {
 		return errors.New("queue is empty")
@@ -222,7 +232,11 @@ func (p *Player) loadCurrent(ctx context.Context, start float64, play bool) erro
 		it, _ = p.queue.Current()
 	}
 	// The old track is over now, also while the new one still resolves.
-	if it.UID != p.playUID || start == 0 {
+	p.reloading = 0
+	if reload && it.UID == p.playUID {
+		p.reloading = it.UID
+	}
+	if it.UID != p.playUID || start == 0 && p.reloading == 0 {
 		p.endListen(p.turn.end)
 	}
 	p.clearEnded()

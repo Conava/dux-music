@@ -70,29 +70,63 @@ func init() {
 	})
 }
 
-// recordTimeout bounds one write, so a stuck database can't hang the shutdown.
-const recordTimeout = 5 * time.Second
+const (
+	// recordTimeout bounds one write, so a stuck database can't hang the shutdown.
+	recordTimeout = 5 * time.Second
+	// A failed write is tried again, in order, this often with these pauses.
+	recordTries = 5
+)
+
+var recordPause = 2 * time.Second
 
 // recordListening stores the player's listens and the user's reactions until
 // stop, which stores what is still pending.
 func recordListening(bus *ipc.Bus, s *history.Store) (stop func()) {
-	return bus.Keep(func(_ string, data any) {
-		ctx, cancel := context.WithTimeout(context.Background(), recordTimeout)
-		defer cancel()
-		var err error
+	stopping := make(chan struct{})
+	drain := bus.Keep(func(_ string, data any) {
+		var write func(context.Context) error
 		switch v := data.(type) {
 		case player.Listen:
-			// The first of the two events of a play: the history shows it at once.
-			if err = s.Record(ctx, v); err == nil && v.End == "" {
-				bus.Publish(history.Topic, map[string]any{"type": "played", "track": v.Track, "playedAt": v.Start})
+			write = func(ctx context.Context) error {
+				err := s.Record(ctx, v)
+				// The first of the two events of a play: the history shows it at once.
+				if err == nil && v.End == "" {
+					bus.Publish(history.Topic, map[string]any{"type": "played", "track": v.Track, "playedAt": v.Start})
+				}
+				return err
 			}
 		case ipc.Reaction:
-			err = s.React(ctx, v)
+			write = func(ctx context.Context) error { return s.React(ctx, v) }
+		default:
+			return
 		}
-		if err != nil {
+		if err := retry(stopping, write); err != nil {
 			log.Warnf("history: %v", err)
 		}
 	}, player.TopicListen, ipc.TopicReaction)
+	return func() {
+		close(stopping)
+		drain()
+	}
+}
+
+// retry calls write until it succeeds, recordTries times at most, and only
+// once when stopping is closed, so a shutdown waits no longer than for one
+// write of each event.
+func retry(stopping <-chan struct{}, write func(context.Context) error) error {
+	for try := 1; ; try++ {
+		ctx, cancel := context.WithTimeout(context.Background(), recordTimeout)
+		err := write(ctx)
+		cancel()
+		if err == nil || try == recordTries {
+			return err
+		}
+		select {
+		case <-stopping:
+			return err
+		case <-time.After(recordPause):
+		}
+	}
 }
 
 // seenReleases is source.Env.SeenReleases.

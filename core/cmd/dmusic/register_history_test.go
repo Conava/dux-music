@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -13,6 +16,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // What the player published as the daemon shut down is stored before the
@@ -42,4 +46,70 @@ func TestTheRunningListenIsStoredAtShutdown(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, announced)
 	assert.Equal(t, int64(70), stats.Listened, "completed by the listen's end")
+}
+
+// A failed write is tried again, a bounded number of times, and only once
+// when the daemon shuts down.
+func TestAFailedWriteIsTriedAgain(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		failures int
+		stopping bool
+		tries    int
+		failed   bool
+		takes    time.Duration
+	}{
+		{name: "it works the third time", failures: 2, tries: 3, takes: 2 * recordPause},
+		{name: "it never works", failures: 100, tries: recordTries, failed: true, takes: (recordTries - 1) * recordPause},
+		{name: "shutting down", failures: 100, stopping: true, tries: 1, failed: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				stopping := make(chan struct{})
+				if tc.stopping {
+					close(stopping)
+				}
+				tries, start := 0, time.Now()
+				err := retry(stopping, func(context.Context) error {
+					if tries++; tries <= tc.failures {
+						return errors.New("locked")
+					}
+					return nil
+				})
+				assert.Equal(t, tc.tries, tries)
+				assert.Equal(t, tc.failed, err != nil)
+				assert.Equal(t, tc.takes, time.Since(start))
+			})
+		})
+	}
+}
+
+// A listen that can't be written is written once it can.
+func TestAListenOutlastsAStuckHistory(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "history.db")
+	s, err := history.Open(ctx, path)
+	require.NoError(t, err)
+	defer s.Close()
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	require.NoError(t, err)
+	defer db.Close()
+	pause := recordPause
+	recordPause = 200 * time.Millisecond
+	defer func() { recordPause = pause }()
+	bus := ipc.NewBus()
+	stop := recordListening(bus, s)
+	defer stop()
+
+	_, err = db.ExecContext(ctx, "ALTER TABLE listens RENAME TO away")
+	require.NoError(t, err)
+	bus.Publish(player.TopicListen, player.Listen{Seq: 1, Track: source.Track{Library: "l", ID: "a"}, Start: 1_800_000_000, Heard: 50, Counted: true, End: player.EndNext})
+	time.Sleep(recordPause / 2)
+	_, err = db.ExecContext(ctx, "ALTER TABLE away RENAME TO listens")
+	require.NoError(t, err)
+
+	require.Eventually(t, func() bool {
+		plays, err := s.List(ctx, 10, 0)
+		return err == nil && len(plays) == 1
+	}, testenv.Wait, 10*time.Millisecond)
 }

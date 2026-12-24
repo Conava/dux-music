@@ -424,7 +424,7 @@ func seedPlays(t testing.TB, s *Store, n, tracks int, now time.Time, years int) 
 	require.NoError(t, err)
 	rows := make([]int64, tracks)
 	for id := range tracks {
-		row, _, err := putTrack(ctx, tx, source.Track{Library: "l", ID: fmt.Sprint("t", id), AlbumID: fmt.Sprint("al", id/12), Album: "Album", Title: "A title that is about as long as real ones are",
+		row, _, _, err := putTrack(ctx, tx, source.Track{Library: "l", ID: fmt.Sprint("t", id), AlbumID: fmt.Sprint("al", id/12), Album: "Album", Title: "A title that is about as long as real ones are",
 			Artist: "Some Artist", Artists: []source.ArtistRef{{ID: fmt.Sprint("ar", id/30), Name: "Some Artist"}}, Genre: "Rock", AlbumArtist: "Some Album Artist", CoverID: "cover-0123456789abcdef", Year: 2001, Duration: 213})
 		require.NoError(t, err)
 		rows[id] = row

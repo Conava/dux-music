@@ -154,7 +154,7 @@ func (s *Store) Counted(ctx context.Context, library string) bool {
 
 // Announce has a change in the stored server counts published on Topic.
 func (s *Store) Announce(publish func(topic string, data any)) {
-	f := func(lib string) { publish(Topic, map[string]any{"type": "counts", "library": lib}) }
+	f := func(data map[string]any) { publish(Topic, data) }
 	s.announce.Store(&f)
 }
 
@@ -275,7 +275,7 @@ func (s *Store) refresh(ctx context.Context, lib, col string, every, retry, time
 	delete(s.changed, lib)
 	s.mu.Unlock()
 	if f := s.announce.Load(); changed && f != nil {
-		(*f)(lib)
+		(*f)(map[string]any{"type": "counts", "library": lib})
 	}
 }
 

@@ -13,12 +13,14 @@ func (p *Player) resetPlay(pos float64) {
 }
 
 // beginPlay starts a listen of uid with its file at position at, unless it
-// goes on with one: a reload of the same item mid-track (mpv restart, new
-// output, cast; start is where it was asked from) is the same listen and must
-// not count twice.
+// goes on with one: a reload of the same item (mpv restart, new output, cast,
+// resume) or a load of it mid-track (start is where it was asked from) is the
+// same listen and must not count twice.
 func (p *Player) beginPlay(uid uint64, start, at float64) {
 	p.notePlayed(uid)
-	if uid == p.playUID && start > 0 {
+	reload := p.reloading == uid
+	p.reloading = 0
+	if uid == p.playUID && (start > 0 || reload) {
 		p.heardPos = at
 		p.listen.halt = ""
 		p.listen.Cast = p.listen.Cast || p.remote != nil
@@ -44,23 +46,34 @@ func (p *Player) countPlay(pos float64) {
 	prev := p.heardPos
 	step := pos - prev
 	p.heardPos = pos
-	// Repeat one loops inside mpv without a new start-file.
-	if pos < maxHeardStep && step < 0 {
-		looped := p.queue.Repeat() == RepeatOne && p.playEnd() > 0 && prev >= p.playEnd()-maxHeardStep
+	// Repeat one loops inside mpv without a new start-file, and a receiver
+	// repeating a queue of one never changes its entry.
+	loops, slack := p.queue.Repeat() == RepeatOne, maxHeardStep
+	if p.remote != nil {
+		loops, slack = loops || p.queue.Repeat() == RepeatAll && p.queue.Len() == 1, castEndSlack
+	}
+	if step < 0 && pos < slack {
+		end := p.playEnd()
 		switch {
-		case looped:
+		case loops && end > 0 && prev >= end-slack:
 			p.startOver(pos, turnPlayed)
 			return
-		case p.counted && step < -minCountedTrack/2:
+		case p.counted && pos < maxHeardStep && step < -minCountedTrack/2:
 			p.startOver(pos, turnPrevious)
 			return
 		}
 	}
 	if !p.paused && step > 0 && step <= maxHeardStep {
+		// The listen starts when it is first heard, which may be hours after
+		// its track was loaded paused.
+		if p.heard == 0 {
+			p.startedAt = time.Now()
+			p.listen.Start = p.startedAt.Unix()
+		}
 		p.heard += step
 	}
 	if p.listen.open {
-		p.listen.To = pos
+		p.listen.To, p.listen.end = pos, p.playEnd()
 		if p.dur > 0 {
 			p.listen.Duration = p.dur
 		}

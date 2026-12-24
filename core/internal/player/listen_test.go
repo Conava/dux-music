@@ -2,11 +2,14 @@ package player
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -19,14 +22,51 @@ import (
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
-// listenResolver streams every track but "bad".
-type listenResolver struct{}
+// listenResolver streams every track but "bad" and those broken since; the
+// gone ones can't play any more.
+type listenResolver struct {
+	mu           sync.Mutex
+	broken, gone map[string]bool
+}
 
-func (listenResolver) Stream(_ context.Context, ref source.Ref) (Stream, error) {
-	if ref.ID == "bad" {
+func (l *listenResolver) Stream(_ context.Context, ref source.Ref) (Stream, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if ref.ID == "bad" || l.broken[ref.ID] {
 		return Stream{}, errors.New("no stream")
 	}
 	return Stream{URL: "/music/" + ref.ID}, nil
+}
+
+func (l *listenResolver) Skip(ref source.Ref) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.gone[ref.ID]
+}
+
+func (*listenResolver) Failed(source.Ref, func()) {}
+
+func (l *listenResolver) set(broken, gone string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.broken, l.gone = map[string]bool{broken: true}, map[string]bool{gone: true}
+}
+
+// noBackend is a backend that doesn't start.
+func noBackend(context.Context, string, string, []string, []string) (*process, error) {
+	return nil, errors.New("no backend")
+}
+
+// refusingMPV answers like mpv but takes no file.
+func refusingMPV(c net.Conn) {
+	enc := json.NewEncoder(c)
+	for req := range fakeRequests(c) {
+		reply := map[string]any{"request_id": req.RequestID, "error": "success"}
+		if req.Command[0] == "loadfile" {
+			reply["error"] = "error running command"
+		}
+		_ = enc.Encode(reply)
+	}
 }
 
 // listenRig is a player on playingMPV and what it told about its listens. It
@@ -37,16 +77,20 @@ type listenRig struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	done   chan struct{}
+	res    *listenResolver
 
 	mu      sync.Mutex
 	counted []Listen
 	ended   []Listen
 	plays   int
+	// playedAt is the time each play was told with, as scrobbled.
+	playedAt []int64
 }
 
 func newListenRig(t *testing.T, cfg Config) *listenRig {
 	r := &listenRig{t: t, done: make(chan struct{})}
-	cfg.Resolver = listenResolver{}
+	r.res = &listenResolver{}
+	cfg.Resolver = r.res
 	cfg.Socket = filepath.Join(t.TempDir(), "mpv.sock")
 	cfg.Publish = func(topic string, data any) {
 		r.mu.Lock()
@@ -54,6 +98,7 @@ func newListenRig(t *testing.T, cfg Config) *listenRig {
 		switch topic {
 		case TopicPlayed:
 			r.plays++
+			r.playedAt = append(r.playedAt, data.(Played).PlayedAt)
 		case TopicListen:
 			if l := data.(Listen); l.End == "" {
 				r.counted = append(r.counted, l)
@@ -334,6 +379,182 @@ func TestEveryListenBeginsAndEnds(t *testing.T) {
 			r.ok(r.p.Next(r.ctx))
 			r.listen(3)
 		}, want: []string{"a picked>next 5s", "d next>quit 3s"}},
+		{name: "a new output with the track at its start again", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(10)
+			r.ok(r.p.Pause(r.ctx))
+			r.seek(0)
+			r.ok(r.p.SetAudioOutput(r.ctx, "sink", []string{"PIPEWIRE_PROPS={}"}))
+		}, want: []string{"a picked>quit 10s"}},
+		{name: "the same after the track began gaplessly", do: func(r *listenRig) {
+			r.play("a", "b")
+			r.listen(5)
+			r.endFile("eof")
+			r.listen(10)
+			r.ok(r.p.Pause(r.ctx))
+			r.seek(0)
+			r.ok(r.p.SetAudioOutput(r.ctx, "sink", []string{"PIPEWIRE_PROPS={}"}))
+		}, want: []string{"a picked>played 5s", "b auto>quit 10s"}},
+		{name: "cast from the start of the track, and back at the start", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(10)
+			r.ok(r.p.Pause(r.ctx))
+			r.seek(0)
+			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
+			r.ok(r.p.RemoteUpdate(r.ctx, 1, 2, false, -1))
+			r.ok(r.p.RemoteUpdate(r.ctx, 1, 0, false, -1))
+			r.ok(r.p.SetRemote(r.ctx, nil, true))
+			r.listen(3)
+		}, want: []string{"a picked>quit 15s cast"}},
+		{name: "resumed at the start after a stop", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(10)
+			r.seek(0)
+			r.ok(r.p.Stop(r.ctx))
+			r.ok(r.p.Resume(r.ctx))
+			r.listen(3)
+		}, want: []string{"a picked>quit 14s"}},
+		{name: "the cast ending by itself, then another list", do: func(r *listenRig) {
+			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
+			r.play("a")
+			r.ok(r.p.RemoteUpdate(r.ctx, 1, 2, false, -1))
+			r.ok(r.p.SetRemote(r.ctx, nil, false))
+			r.play("b")
+			r.listen(3)
+		}, want: []string{"a picked>stopped 2s cast", "b picked>quit 3s"}},
+		{name: "one track on repeat all, cast", do: func(r *listenRig) {
+			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
+			r.ok(r.p.SetRepeat(r.ctx, RepeatAll))
+			r.play("a")
+			for _, pos := range []float64{1, 2, 3, 55, 4, 5, 6, 56, 1, 2} {
+				r.ok(r.p.RemoteUpdate(r.ctx, 1, pos, false, -1))
+			}
+		}, want: []string{"a picked>played 3s cast", "a auto>played 2s cast", "a auto>quit 1s cast"}},
+		{name: "a track the source gave up on gives way to the next", do: func(r *listenRig) {
+			r.play("a", "b")
+			r.listen(5)
+			r.res.set("", "a")
+			r.on(func(p *Player) { _ = p.recheck(r.ctx) })
+			r.listen(3)
+		}, want: []string{"a picked>failed 5s", "b auto>quit 3s"}},
+		{name: "a track the source gave up on, with nothing to follow", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(5)
+			r.res.set("", "a")
+			r.on(func(p *Player) { _ = p.recheck(r.ctx) })
+		}, want: []string{"a picked>failed 5s"}},
+		{name: "the track brought back paused fails", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(5)
+			r.ok(r.p.Stop(r.ctx))
+			r.ok(r.p.Cue(r.ctx))
+			r.endFile("error")
+		}, want: []string{"a picked>failed 5s"}},
+		{name: "no stream for the track taken up again", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(5)
+			r.ok(r.p.Stop(r.ctx))
+			r.res.set("a", "")
+			require.Error(r.t, r.p.Resume(r.ctx))
+			synctest.Wait()
+		}, want: []string{"a picked>failed 5s"}},
+		{name: "the backend refuses the track taken up again", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(5)
+			r.ok(r.p.Stop(r.ctx))
+			r.on(func(p *Player) {
+				p.dropProc()
+				useFake(p, refusingMPV)
+			})
+			require.Error(r.t, r.p.Resume(r.ctx))
+			synctest.Wait()
+		}, want: []string{"a picked>failed 5s"}},
+		{name: "the backend doesn't come back for a new output", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(5)
+			r.on(func(p *Player) { p.start = noBackend })
+			require.Error(r.t, r.p.SetAudioOutput(r.ctx, "sink", []string{"PIPEWIRE_PROPS={}"}))
+			synctest.Wait()
+		}, want: []string{"a picked>failed 5s"}},
+		{name: "the backend keeps crashing", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(5)
+			r.on(func(p *Player) {
+				p.restarts = slices.Repeat([]time.Time{time.Now()}, maxRestarts)
+				require.NoError(r.t, p.proc.signal(os.Kill))
+			})
+		}, want: []string{"a picked>failed 5s"}},
+		{name: "a stop rule ending the cast", do: func(r *listenRig) {
+			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
+			r.play("a")
+			r.ok(r.p.RemoteUpdate(r.ctx, 1, 2, false, -1))
+			r.ok(r.p.SetSleep(r.ctx, SleepEndOfTrack, 0))
+			r.ok(r.p.RemoteRanOut(r.ctx, 1))
+		}, want: []string{"a picked>played 2s cast"}},
+		{name: "played out before the next one was lined up", do: func(r *listenRig) {
+			r.play("a", "b")
+			r.listen(5)
+			r.on(func(p *Player) { p.nextEntry = 0 })
+			r.endFile("eof")
+			r.listen(3)
+		}, want: []string{"a picked>played 5s", "b auto>quit 3s"}},
+		{name: "failed before the next one was lined up", do: func(r *listenRig) {
+			r.play("a", "b")
+			r.listen(5)
+			r.on(func(p *Player) { p.nextEntry = 0 })
+			r.endFile("error")
+			r.listen(3)
+		}, want: []string{"a picked>failed 5s", "b auto>quit 3s"}},
+		{name: "its library removed with more to play", do: func(r *listenRig) {
+			list := tracks("a", "b")
+			list[1].Library = "m"
+			r.ok(r.p.Play(r.ctx, list, 0, Origin{}))
+			r.listen(5)
+			r.ok(r.p.DropLibrary(r.ctx, "l"))
+			r.listen(3)
+		}, want: []string{"a picked>removed 5s", "b auto>quit 3s"}},
+		{name: "played out, then loaded paused again", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(5)
+			r.endFile("eof")
+			r.ok(r.p.Cue(r.ctx))
+			r.ok(r.p.Resume(r.ctx))
+			r.listen(3)
+		}, want: []string{"a picked>played 5s", "a picked>quit 3s"}},
+		{name: "a new output for a track that can't play any more", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(5)
+			r.res.set("", "a")
+			require.Error(r.t, r.p.SetAudioOutput(r.ctx, "sink", []string{"PIPEWIRE_PROPS={}"}))
+			synctest.Wait()
+		}, want: []string{"a picked>failed 5s"}},
+		{name: "the backend refuses the stream held when the cast hands back", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(5)
+			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
+			r.on(func(p *Player) {
+				it, _ := p.queue.Current()
+				p.keepStream(it, Stream{URL: "/music/a"})
+				p.dropProc()
+				useFake(p, refusingMPV)
+			})
+			require.Error(r.t, r.p.SetRemote(r.ctx, nil, true))
+			synctest.Wait()
+		}, want: []string{"a picked>failed 5s cast"}},
+		{name: "a stop rule ending the cast, then continuing", do: func(r *listenRig) {
+			r.on(func(p *Player) {
+				p.cfg.Continue = func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
+					return tracks("d"), nil
+				}
+			})
+			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
+			r.play("a")
+			r.ok(r.p.RemoteUpdate(r.ctx, 1, 2, false, -1))
+			r.ok(r.p.SetSleep(r.ctx, SleepEndOfTrack, 0))
+			r.ok(r.p.RemoteRanOut(r.ctx, 1))
+			r.ok(r.p.Continue(r.ctx, ContinueRandom))
+			r.listen(3)
+		}, want: []string{"a picked>played 2s cast", "d auto>quit 3s"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -366,6 +587,75 @@ func TestAJumpAfterARestartIsPicked(t *testing.T) {
 		r.listen(3)
 		assert.Equal(t, []string{"a picked>quit 3s"}, r.quit())
 	})
+}
+
+// A listen starts when it is first heard, also hours after its track was
+// loaded, and the scrobble says the same time.
+func TestAListenStartsWhenItIsFirstHeard(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		load func(t *testing.T) *listenRig
+	}{
+		{"shuffled paused", func(t *testing.T) *listenRig {
+			r := newListenRig(t, Config{})
+			list := tracks("a")
+			list[0].Duration = fakeDuration
+			r.ok(r.p.PlayShuffled(r.ctx, list, Origin{}, StartPaused))
+			return r
+		}},
+		{"brought back paused after a restart", func(t *testing.T) *listenRig {
+			state := filepath.Join(t.TempDir(), "state.json")
+			r := newListenRig(t, Config{StatePath: state})
+			r.play("a")
+			r.quit()
+			r = newListenRig(t, Config{StatePath: state})
+			r.ok(r.p.Cue(r.ctx))
+			return r
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := tc.load(t)
+				defer r.cancel()
+				time.Sleep(9 * time.Hour)
+				heard := time.Now().Unix()
+				r.ok(r.p.Resume(r.ctx))
+				r.listen(35)
+				r.ok(r.p.Pause(r.ctx))
+				time.Sleep(time.Hour)
+				r.quit()
+				require.Len(t, r.ended, 1)
+				assert.InDelta(t, heard, r.ended[0].Start, 1)
+				assert.Equal(t, []int64{r.ended[0].Start}, r.playedAt)
+			})
+		})
+	}
+}
+
+// The position a listen ended at is the file's end only when it got there.
+func TestAListenPlayedOutEndsWhereItGot(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		listen int
+		to     float64
+	}{
+		{"at the end", 59, fakeDuration},
+		{"a stream cut short", 5, 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newListenRig(t, Config{})
+				defer r.cancel()
+				r.play("a")
+				r.listen(tc.listen)
+				r.endFile("eof")
+				r.quit()
+				require.Len(t, r.ended, 1)
+				assert.Equal(t, EndPlayed, r.ended[0].End)
+				assert.InDelta(t, tc.to, r.ended[0].To, 0.5)
+			})
+		})
+	}
 }
 
 // A listen says what was played from where, how the track got into the queue
