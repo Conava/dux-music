@@ -180,8 +180,6 @@ func (s *Store) indexArtists(ctx context.Context) error {
 	return tx.Commit()
 }
 
-// insertArtists indexes one item by every artist it credits. Every item gets
-// at least one row, so indexArtists can tell an indexed item from a new one.
 func insertItem(ctx context.Context, tx *sql.Tx, playlist string, pos int, t source.Track) error {
 	t.Unavailable, t.UnavailableCode = "", ""
 	data, err := json.Marshal(t)
@@ -195,6 +193,8 @@ func insertItem(ctx context.Context, tx *sql.Tx, playlist string, pos int, t sou
 	return insertArtists(ctx, tx, playlist, pos, t)
 }
 
+// insertArtists indexes one item by every artist it credits. Every item gets
+// at least one row, so indexArtists can tell an indexed item from a new one.
 func insertArtists(ctx context.Context, tx *sql.Tx, playlist string, pos int, t source.Track) error {
 	main := ""
 	if len(t.Artists) == 0 {

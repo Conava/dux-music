@@ -55,6 +55,15 @@ func (j *job) run() {
 // playlists adds the account playlists the app doesn't show yet and fills up
 // those the backup held only part of.
 func (j *job) playlists(ctx context.Context) {
+	// An import that ran before this one may have added some since the request.
+	list, err := j.imp.Playlists.Store.List(ctx)
+	if err != nil {
+		log.Warnf("import: list the playlists: %v", err)
+		return
+	}
+	for _, p := range list {
+		j.have[p.ID] = true
+	}
 	account := map[string]bool{}
 	if pls, ok := j.target.(source.Playlists); ok && len(j.pending) > 0 {
 		call, cancel := context.WithTimeout(ctx, listTimeout)
@@ -196,10 +205,9 @@ func (j *job) heart(ctx context.Context) int {
 	}
 	unsent, inRow, n := 0, 0, 0
 	for chunk := range slices.Chunk(missing, indexBatch) {
-		if err := j.index(ctx, chunk); errors.Is(err, library.ErrLibraryChanged) || ctx.Err() != nil {
+		defer j.expect(ctx, chunk)()
+		if ctx.Err() != nil {
 			return unsent + len(missing) - n
-		} else if err != nil {
-			log.Warnf("import: index the likes: %v", err)
 		}
 		for _, m := range chunk {
 			if n > 0 && !wait(ctx, pause) {
@@ -239,9 +247,9 @@ func wait(ctx context.Context, pause time.Duration) bool {
 	return ctx.Err() == nil
 }
 
-// index writes the rows of items about to be hearted from what the backup
-// says; hearting an item without one would ask the server for it, each at once.
-func (j *job) index(ctx context.Context, chunk []mark) error {
+// expect hands the library what the backup says of items about to be hearted;
+// hearting one it has no row for would ask the server for it, each at once.
+func (j *job) expect(ctx context.Context, chunk []mark) (forget func()) {
 	var rows source.SearchResult
 	var thin []string
 	for _, m := range chunk {
@@ -271,7 +279,7 @@ func (j *job) index(ctx context.Context, chunk []mark) error {
 			}
 		}
 	}
-	return j.writes.Do(func(context.Context) error { return j.imp.Libraries.IndexItems(ctx, j.lib, rows) })
+	return j.imp.Libraries.Expect(j.lib, rows)
 }
 
 // album is a liked album with its tracks, read from the service since the

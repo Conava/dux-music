@@ -44,26 +44,47 @@ type Importer struct {
 	Ctx   context.Context
 	Pause time.Duration
 
-	mu   sync.Mutex
-	done chan struct{} // open while an import runs
+	mu      sync.Mutex
+	reading bool          // one backup at a time is read
+	done    chan struct{} // closed once the last background job has ended
 }
 
-// begin claims the one import there may be at a time.
-func (i *Importer) begin() (chan struct{}, bool) {
+// begin claims the reading of a backup.
+func (i *Importer) begin() bool {
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	if i.done != nil {
-		select {
-		case <-i.done:
-		default:
-			return nil, false
-		}
+	if i.reading {
+		return false
 	}
-	i.done = make(chan struct{})
-	return i.done, true
+	i.reading = true
+	return true
 }
 
-// Wait returns once the running import has ended.
+func (i *Importer) end() {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.reading = false
+}
+
+// queue runs j once the jobs before it have ended. After a shutdown it is
+// dropped instead.
+func (i *Importer) queue(j *job) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	before, done := i.done, make(chan struct{})
+	i.done = done
+	go func() {
+		defer close(done)
+		if before != nil {
+			<-before
+		}
+		if i.Ctx.Err() == nil {
+			j.run()
+		}
+	}()
+}
+
+// Wait returns once the background jobs have ended.
 func (i *Importer) Wait() {
 	i.mu.Lock()
 	done := i.done
@@ -80,16 +101,10 @@ func (i *Importer) Wait() {
 // playlists first, then likes and follows.
 func (i *Importer) Import(ctx context.Context, path string) (playlists.BackupSummary, error) {
 	sum := playlists.BackupSummary{Unavailable: []string{}}
-	done, ok := i.begin()
-	if !ok {
+	if !i.begin() {
 		return sum, errRunning
 	}
-	running := false
-	defer func() {
-		if !running {
-			close(done)
-		}
-	}()
+	defer i.end()
 	b, err := Read(ctx, path, i.Temp, i.Location)
 	if err != nil {
 		return sum, err
@@ -110,11 +125,7 @@ func (i *Importer) Import(ctx context.Context, path string) (playlists.BackupSum
 	j.marks = marks(b, j.tracks)
 	sum.Likes, sum.Follows = j.unhearted(ctx)
 	sum.Pending = len(j.pending)
-	running = true
-	go func() {
-		defer close(done)
-		j.run()
-	}()
+	i.queue(j)
 	return sum, nil
 }
 

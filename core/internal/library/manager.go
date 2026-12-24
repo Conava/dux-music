@@ -141,6 +141,9 @@ type Manager struct {
 	accounts map[string]int
 	// guards orders long jobs' writes against changes, see Writes.
 	guards map[string]*writeGuard
+	// expected are the items a job is about to heart, see Expect.
+	expectedMu sync.Mutex
+	expected   map[expectedItem]source.SearchResult
 	// forgetting holds the libraries whose old account's rows are still to
 	// clear, with whether the app's own hearts stay; no walk starts meanwhile.
 	forgetting map[string]bool

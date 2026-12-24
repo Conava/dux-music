@@ -105,7 +105,7 @@ Singleton {
             CatalogService.refreshLibraries(true);
             Ranges.clear(_ranges, _emptyStatistics);
             statsAnswers = Object.assign({}, _ranges.answers);
-        } else if (e.type === "imported" || e.type === "counts" && !e.library) {
+        } else if (e.type === "imported") {
             // listens of any age came in: the loaded list is read anew, one on its way is dropped
             if (_historyLoaded || _historyBusy) {
                 _historyClears++;

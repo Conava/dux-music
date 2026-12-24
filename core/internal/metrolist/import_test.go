@@ -36,6 +36,7 @@ type service struct {
 	lists   map[string][]source.Track
 	mu      sync.Mutex
 	listErr error
+	refuse  error
 	favs    source.SearchResult
 	asked   []string // playlists read
 	// gate holds every request until it closes.
@@ -86,7 +87,7 @@ func (s *service) Playlist(_ context.Context, id string) (source.Playlist, error
 	}
 	return source.Playlist{ID: id, Tracks: tracks}, nil
 }
-func (s *service) SetFavorite(context.Context, string, string, bool) error { return nil }
+func (s *service) SetFavorite(context.Context, string, string, bool) error { return s.refuse }
 func (s *service) Favorites(context.Context) (source.SearchResult, error) {
 	s.request()
 	return s.favs, s.listErr
@@ -303,11 +304,13 @@ func TestImportCompletesAShortPlaylistLater(t *testing.T) {
 	}
 }
 
-// The reply waits for nothing of the service, and there is one import at a time.
+// The reply waits for nothing of the service. A second backup is taken while
+// the first one's background work runs, and its own waits for that.
 func TestImportRepliesWithoutTheService(t *testing.T) {
 	r := newRig(t)
 	gate := make(chan struct{})
 	r.src.gate = gate
+	r.src.lists = map[string][]source.Track{"PLx": {{ID: "aaaaaaaaaaa"}, {ID: "bbbbbbbbbbb"}}}
 	path := backupOf(t, append([]string{songs, `INSERT INTO playlist (id, name, browseId, remoteSongCount) VALUES ('a', 'Cloud', 'PLx', 2), ('l', 'Mine', NULL, NULL)`,
 		`INSERT INTO playlist_song_map (playlistId, songId, position) VALUES ('a', 'aaaaaaaaaaa', 0), ('l', 'aaaaaaaaaaa', 0)`,
 		`INSERT INTO event (songId, timestamp, playTime) VALUES ('aaaaaaaaaaa', 1700000100000, 60000)`, saved}, artistsSQL...)...)
@@ -316,15 +319,95 @@ func TestImportRepliesWithoutTheService(t *testing.T) {
 	assert.Equal(t, []int{1, 1, 1, 3, 2}, []int{sum.Playlists, sum.Pending, sum.Plays, sum.Likes, sum.Follows})
 
 	_, err = r.imp.Import(context.Background(), path)
-	var code source.CodeError
-	require.ErrorAs(t, err, &code)
-	assert.Equal(t, "importRunning", code.Code)
-
+	require.NoError(t, err)
 	close(gate)
 	r.imp.Wait()
 	assert.Len(t, r.names(t), 2)
-	_, err = r.imp.Import(context.Background(), path)
-	assert.NoError(t, err, "the next one once it ended")
+	assert.Equal(t, []string{"PLx"}, r.src.asked, "the second job sees what the first one added")
+	assert.Nil(t, r.event("likesNotSent"))
+}
+
+// Background jobs send one after the other, and a shutdown drops those still
+// waiting.
+func TestImportQueuesBackgroundWork(t *testing.T) {
+	for name, shutdown := range map[string]bool{"in turn": false, "shutdown": true} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			r.imp.Ctx = ctx
+			release := make(chan struct{})
+			var sent atomic.Int32
+			r.imp.Favorite = func(ctx context.Context, _, _, _ string) error {
+				if sent.Add(1) == 1 {
+					select {
+					case <-release:
+					case <-ctx.Done():
+					}
+				}
+				return ctx.Err()
+			}
+			path := backupOf(t, append([]string{songs}, artistsSQL...)...)
+			for range 2 {
+				_, err := r.imp.Import(context.Background(), path)
+				require.NoError(t, err)
+			}
+			assert.Never(t, func() bool { return sent.Load() > 1 }, 50*time.Millisecond, time.Millisecond)
+			if shutdown {
+				cancel()
+			} else {
+				close(release)
+			}
+			r.imp.Wait()
+			assert.Equal(t, map[bool]int32{false: 10, true: 1}[shutdown], sent.Load())
+		})
+	}
+}
+
+func TestImportRefusesTwoAtOnce(t *testing.T) {
+	r := newRig(t)
+	reading, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	r.imp.History = func(context.Context, []history.Imported, []history.ImportedMark) (int, error) {
+		once.Do(func() { close(reading); <-release })
+		return 0, nil
+	}
+	path := backupOf(t, songs, `INSERT INTO event (songId, timestamp, playTime) VALUES ('aaaaaaaaaaa', 1700000100000, 60000)`)
+	first := make(chan error, 1)
+	go func() {
+		_, err := r.imp.Import(context.Background(), path)
+		first <- err
+	}()
+	<-reading
+	_, err := r.imp.Import(context.Background(), path)
+	var code source.CodeError
+	require.ErrorAs(t, err, &code)
+	assert.Equal(t, "importRunning", code.Code)
+	close(release)
+	require.NoError(t, <-first)
+}
+
+// A liked item shows nowhere in the library unless its like went through.
+func TestImportedLikesRefusedAreNotListed(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	store := r.imp.Libraries.Store()
+	deps := likeDeps(t, r.imp.Libraries)
+	shown := func() int {
+		tracks, err := store.TracksByID(ctx, "yt", []string{"aaaaaaaaaaa", "bbbbbbbbbbb"})
+		require.NoError(t, err)
+		albums, err := store.Albums(ctx, "yt", "")
+		require.NoError(t, err)
+		return len(tracks) + len(albums)
+	}
+	r.src.refuse = errors.New("refused")
+	r.imp.Favorite = func(ctx context.Context, lib, kind, id string) error {
+		assert.Zero(t, shown(), "before the like of %s %s", kind, id)
+		return ipc.SetFavorite(ctx, deps, lib, kind, id)
+	}
+	r.run(t, backupOf(t, songs, `INSERT INTO album (id, title, songCount, duration, lastUpdateTime, bookmarkedAt) VALUES ('MPREb_r', 'Record', 1, 0, 0, 1660000000000)`))
+	assert.Positive(t, r.notSent())
+	assert.Zero(t, shown())
 }
 
 func TestImportTracksAndHistory(t *testing.T) {
@@ -417,13 +500,7 @@ func TestImportedLikesAreListed(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t, source.Library{ID: "yt", Name: "YouTube Music", Enabled: true,
 				Config: map[string]any{source.ConfigSyncFavorites: sync}})
-			dir := t.TempDir()
-			pl := player.New(player.Config{Binary: filepath.Join(dir, "no-mpv"), Socket: filepath.Join(dir, "mpv.sock"), Resolver: r.imp.Libraries})
-			ctx, cancel := context.WithCancel(context.Background())
-			done := make(chan struct{})
-			go func() { pl.Run(ctx); close(done) }()
-			t.Cleanup(func() { cancel(); <-done })
-			deps := ipc.Deps{Bus: ipc.NewBus(), Libraries: r.imp.Libraries, Player: pl, Ctx: ctx}
+			deps := likeDeps(t, r.imp.Libraries)
 			r.imp.Favorite = func(ctx context.Context, lib, kind, id string) error {
 				return ipc.SetFavorite(ctx, deps, lib, kind, id)
 			}
@@ -448,6 +525,17 @@ func TestImportedLikesAreListed(t *testing.T) {
 			assert.Empty(t, r.src.requests)
 		})
 	}
+}
+
+// likeDeps are what ipc.SetFavorite needs, over a real player.
+func likeDeps(t *testing.T, libs *library.Manager) ipc.Deps {
+	dir := t.TempDir()
+	pl := player.New(player.Config{Binary: filepath.Join(dir, "no-mpv"), Socket: filepath.Join(dir, "mpv.sock"), Resolver: libs})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { pl.Run(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+	return ipc.Deps{Bus: ipc.NewBus(), Libraries: libs, Player: pl, Ctx: ctx}
 }
 
 // Once the library no longer is what the import started with, nothing more
