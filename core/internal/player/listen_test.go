@@ -1,0 +1,416 @@
+package player
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/source"
+)
+
+// listenResolver streams every track but "bad".
+type listenResolver struct{}
+
+func (listenResolver) Stream(_ context.Context, ref source.Ref) (Stream, error) {
+	if ref.ID == "bad" {
+		return Stream{}, errors.New("no stream")
+	}
+	return Stream{URL: "/music/" + ref.ID}, nil
+}
+
+// listenRig is a player on playingMPV and what it told about its listens. It
+// runs in a synctest bubble, so seconds cost nothing.
+type listenRig struct {
+	t      *testing.T
+	p      *Player
+	ctx    context.Context
+	cancel context.CancelFunc
+	done   chan struct{}
+
+	mu      sync.Mutex
+	counted []Listen
+	ended   []Listen
+	plays   int
+}
+
+func newListenRig(t *testing.T, cfg Config) *listenRig {
+	r := &listenRig{t: t, done: make(chan struct{})}
+	cfg.Resolver = listenResolver{}
+	cfg.Socket = filepath.Join(t.TempDir(), "mpv.sock")
+	cfg.Publish = func(topic string, data any) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		switch topic {
+		case TopicPlayed:
+			r.plays++
+		case TopicListen:
+			if l := data.(Listen); l.End == "" {
+				r.counted = append(r.counted, l)
+			} else {
+				r.ended = append(r.ended, l)
+			}
+		}
+	}
+	r.p = New(cfg)
+	useFake(r.p, playingMPV(""))
+	r.ctx, r.cancel = context.WithCancel(context.Background())
+	go func() {
+		defer close(r.done)
+		r.p.Run(r.ctx)
+	}()
+	return r
+}
+
+func (r *listenRig) ok(err error) {
+	r.t.Helper()
+	require.NoError(r.t, err)
+	synctest.Wait()
+}
+
+// listen lets playback run for s seconds.
+func (r *listenRig) listen(s int) {
+	time.Sleep(time.Duration(s)*time.Second + 200*time.Millisecond)
+	synctest.Wait()
+}
+
+func (r *listenRig) play(ids ...string) {
+	r.t.Helper()
+	list := tracks(ids...)
+	for i := range list {
+		list[i].Duration = fakeDuration
+	}
+	r.ok(r.p.Play(r.ctx, list, 0, Origin{Kind: "album", Library: "l", ID: "al", Name: "An album"}))
+}
+
+func (r *listenRig) seek(pos float64) {
+	r.t.Helper()
+	r.ok(r.p.Seek(r.ctx, pos, false))
+	r.listen(0)
+}
+
+// on runs fn on the player loop, as events of the backend are.
+func (r *listenRig) on(fn func(p *Player)) {
+	r.t.Helper()
+	r.ok(r.p.do(r.ctx, func(context.Context) error { fn(r.p); return nil }))
+}
+
+// endFile is the backend ending the current file. A lined-up next one then
+// starts from 0, which playingMPV only does when asked.
+func (r *listenRig) endFile(reason string) {
+	r.t.Helper()
+	r.on(func(p *Player) {
+		next := p.nextEntry
+		p.handle(message{Event: "end-file", EntryID: p.curEntry, Reason: reason})
+		if next == 0 {
+			return
+		}
+		p.handle(message{Event: "start-file", EntryID: next})
+		require.NoError(r.t, p.seek(r.ctx, 0, false))
+		p.handle(message{Event: "file-loaded"})
+	})
+	r.listen(0)
+}
+
+// quit stops the player and returns a line per ended listen.
+func (r *listenRig) quit() []string {
+	r.cancel()
+	<-r.done
+	var out []string
+	for _, l := range r.ended {
+		line := fmt.Sprintf("%s %s>%s %.0fs", l.Track.ID, l.Began, l.End, math.Round(l.Heard))
+		if l.Counted {
+			line += " counted"
+		}
+		if l.Cast {
+			line += " cast"
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// Every way a listen begins and ends. Each case ends with the daemon quitting.
+func TestEveryListenBeginsAndEnds(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		do   func(r *listenRig)
+		want []string
+		// plays are the plays told to the scrobbler.
+		plays int
+	}{
+		{name: "quit in the middle", do: func(r *listenRig) { r.play("a"); r.listen(5) },
+			want: []string{"a picked>quit 5s"}},
+		{name: "next", do: func(r *listenRig) { r.play("a", "b"); r.listen(5); r.ok(r.p.Next(r.ctx)); r.listen(3) },
+			want: []string{"a picked>next 5s", "b next>quit 3s"}},
+		{name: "previous", do: func(r *listenRig) {
+			r.play("a", "b")
+			r.ok(r.p.Jump(r.ctx, 1))
+			r.listen(2)
+			r.ok(r.p.Previous(r.ctx))
+			r.listen(4)
+		}, want: []string{"b picked>previous 2s", "a previous>quit 4s"}},
+		{name: "previous that only restarts the track", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(5)
+			r.ok(r.p.Previous(r.ctx))
+			r.listen(5)
+		}, want: []string{"a picked>quit 10s"}},
+		{name: "a jump in the queue", do: func(r *listenRig) {
+			r.play("a", "b", "c")
+			r.listen(5)
+			r.ok(r.p.Jump(r.ctx, 2))
+			r.listen(3)
+		}, want: []string{"a picked>pick 5s", "c picked>quit 3s"}},
+		{name: "another list", do: func(r *listenRig) { r.play("a"); r.listen(5); r.play("b"); r.listen(3) },
+			want: []string{"a picked>pick 5s", "b picked>quit 3s"}},
+		{name: "another list, staged without loading it", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(5)
+			r.ok(r.p.PlayShuffled(r.ctx, tracks("b"), Origin{}, StartStaged))
+		}, want: []string{"a picked>pick 5s"}},
+		{name: "a skip within a second is nothing", do: func(r *listenRig) {
+			r.play("a", "b")
+			r.ok(r.p.Next(r.ctx))
+			r.listen(3)
+		}, want: []string{"b next>quit 3s"}},
+		{name: "played out into the next one", do: func(r *listenRig) {
+			r.play("a", "b")
+			r.listen(35)
+			r.endFile("eof")
+			r.listen(3)
+		}, want: []string{"a picked>played 35s counted", "b auto>quit 3s"}, plays: 1},
+		{name: "played out at the queue's end", do: func(r *listenRig) { r.play("a"); r.listen(35); r.endFile("eof") },
+			want: []string{"a picked>played 35s counted"}, plays: 1},
+		{name: "played out, and then played again", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(5)
+			r.endFile("eof")
+			r.ok(r.p.Resume(r.ctx))
+			r.listen(3)
+		}, want: []string{"a picked>played 5s", "a picked>quit 3s"}},
+		{name: "a crossfade", do: func(r *listenRig) {
+			r.on(func(p *Player) { p.opts.Crossfade = 2 })
+			r.play("a", "b")
+			r.listen(1)
+			r.seek(50)
+			r.listen(12)
+		}, want: []string{"a picked>played 9s", "b auto>quit 4s"}},
+		{name: "removed from the queue while playing", do: func(r *listenRig) {
+			r.play("a", "b")
+			r.listen(5)
+			r.ok(r.p.Remove(r.ctx, 0))
+			r.listen(3)
+		}, want: []string{"a picked>removed 5s", "b auto>quit 3s"}},
+		{name: "the only track removed", do: func(r *listenRig) { r.play("a"); r.listen(5); r.ok(r.p.Remove(r.ctx, 0)) },
+			want: []string{"a picked>removed 5s"}},
+		{name: "the queue cleared", do: func(r *listenRig) { r.play("a", "b"); r.listen(5); r.ok(r.p.Clear(r.ctx, false)) },
+			want: []string{"a picked>removed 5s"}},
+		{name: "the queue cleared around the playing track", do: func(r *listenRig) {
+			r.play("a", "b")
+			r.listen(5)
+			r.ok(r.p.Clear(r.ctx, true))
+			r.listen(5)
+		}, want: []string{"a picked>quit 10s"}},
+		{name: "its library removed", do: func(r *listenRig) { r.play("a"); r.listen(5); r.ok(r.p.DropLibrary(r.ctx, "l")) },
+			want: []string{"a picked>removed 5s"}},
+		{name: "stopped for good", do: func(r *listenRig) { r.play("a"); r.listen(5); r.ok(r.p.Stop(r.ctx)) },
+			want: []string{"a picked>stopped 5s"}},
+		{name: "stopped, then another track", do: func(r *listenRig) {
+			r.play("a", "b")
+			r.listen(5)
+			r.ok(r.p.Stop(r.ctx))
+			r.ok(r.p.Next(r.ctx))
+			r.listen(3)
+		}, want: []string{"a picked>stopped 5s", "b next>quit 3s"}},
+		{name: "stopped and resumed is one listen, counted once", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(20)
+			r.ok(r.p.Stop(r.ctx))
+			r.ok(r.p.Resume(r.ctx))
+			r.listen(15)
+			r.ok(r.p.Stop(r.ctx))
+			r.ok(r.p.Resume(r.ctx))
+			r.listen(5)
+		}, want: []string{"a picked>quit 41s counted"}, plays: 1},
+		{name: "the backend fails the track", do: func(r *listenRig) {
+			r.play("a", "b")
+			r.listen(5)
+			r.endFile("error")
+			r.listen(3)
+		}, want: []string{"a picked>failed 5s", "b auto>quit 3s"}},
+		{name: "the next track can't be loaded", do: func(r *listenRig) {
+			r.play("a", "bad")
+			r.listen(5)
+			require.Error(r.t, r.p.Next(r.ctx))
+			synctest.Wait()
+		}, want: []string{"a picked>next 5s"}},
+		{name: "the player crashes and reloads", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(20)
+			r.on(func(p *Player) { require.NoError(r.t, p.proc.signal(os.Kill)) })
+			r.listen(15)
+		}, want: []string{"a picked>quit 35s counted"}, plays: 1},
+		{name: "a new audio output", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(5)
+			r.ok(r.p.SetAudioOutput(r.ctx, "sink", []string{"PIPEWIRE_PROPS={}"}))
+			r.listen(5)
+		}, want: []string{"a picked>quit 10s"}},
+		{name: "repeat one gives one per round", do: func(r *listenRig) {
+			r.ok(r.p.SetRepeat(r.ctx, RepeatOne))
+			r.play("a")
+			r.listen(35)
+			// the end of the track, then mpv looping to the start
+			r.seek(59)
+			r.seek(0)
+			r.listen(5)
+			r.seek(59)
+			r.seek(0)
+			r.listen(3)
+		}, want: []string{"a picked>played 35s counted", "a auto>played 6s", "a auto>quit 3s"}, plays: 1},
+		{name: "a counted track taken back to its start", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(35)
+			r.ok(r.p.Previous(r.ctx))
+			r.listen(5)
+		}, want: []string{"a picked>previous 35s counted", "a previous>quit 5s"}, plays: 1},
+		{name: "the cast device reporting an entry that is gone", do: func(r *listenRig) {
+			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
+			r.play("a")
+			r.ok(r.p.RemoteUpdate(r.ctx, 1, 2, false, -1))
+			r.ok(r.p.RemoteUpdate(r.ctx, 99, 4, false, -1))
+		}, want: []string{"a picked>quit 4s cast"}},
+		{name: "handed to a cast device and back", do: func(r *listenRig) {
+			r.play("a")
+			r.listen(5)
+			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
+			r.ok(r.p.RemoteUpdate(r.ctx, 1, 7, false, -1))
+			r.ok(r.p.RemoteUpdate(r.ctx, 1, 9, false, -1))
+			r.ok(r.p.SetRemote(r.ctx, nil, true))
+			r.listen(3)
+		}, want: []string{"a picked>quit 12s cast"}},
+		{name: "the cast device moving on at the end", do: func(r *listenRig) {
+			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
+			r.play("a", "b")
+			for _, pos := range []float64{1, 2, 3, 55} {
+				r.ok(r.p.RemoteUpdate(r.ctx, 1, pos, false, -1))
+			}
+			r.ok(r.p.RemoteUpdate(r.ctx, 2, 0, false, -1))
+			r.ok(r.p.RemoteUpdate(r.ctx, 2, 2, false, -1))
+		}, want: []string{"a picked>played 3s cast", "b auto>quit 2s cast"}},
+		{name: "a skip on the cast device", do: func(r *listenRig) {
+			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
+			r.play("a", "b")
+			r.ok(r.p.RemoteUpdate(r.ctx, 1, 2, false, -1))
+			r.ok(r.p.RemoteUpdate(r.ctx, 2, 0, false, -1))
+			r.ok(r.p.RemoteUpdate(r.ctx, 2, 2, false, -1))
+			r.ok(r.p.RemoteUpdate(r.ctx, 1, 0, false, -1))
+		}, want: []string{"a picked>next 2s cast", "b next>previous 2s cast"}},
+		{name: "a sleep timer at the end of the track", do: func(r *listenRig) {
+			r.play("a", "b")
+			r.ok(r.p.SetSleep(r.ctx, SleepEndOfTrack, 0))
+			r.listen(5)
+			r.endFile("eof")
+		}, want: []string{"a picked>played 5s"}},
+		{name: "next past the queue's end continues it", do: func(r *listenRig) {
+			r.on(func(p *Player) {
+				p.cfg.Continue = func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
+					return tracks("d"), nil
+				}
+			})
+			r.play("a")
+			r.listen(5)
+			r.ok(r.p.Next(r.ctx))
+			r.listen(3)
+		}, want: []string{"a picked>next 5s", "d next>quit 3s"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newListenRig(t, Config{})
+				defer r.cancel()
+				tc.do(r)
+				assert.Equal(t, strings.Join(tc.want, "\n"), strings.Join(r.quit(), "\n"))
+				assert.Equal(t, tc.plays, r.plays, "plays told")
+				for _, l := range r.counted {
+					assert.Empty(t, l.End)
+					assert.True(t, l.Counted)
+				}
+			})
+		})
+	}
+}
+
+// A jump to the restored item is a pick like any other.
+func TestAJumpAfterARestartIsPicked(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		state := filepath.Join(t.TempDir(), "state.json")
+		r := newListenRig(t, Config{StatePath: state})
+		r.play("a")
+		r.listen(2)
+		r.quit()
+
+		r = newListenRig(t, Config{StatePath: state})
+		defer r.cancel()
+		r.ok(r.p.Jump(r.ctx, 0))
+		r.listen(3)
+		assert.Equal(t, []string{"a picked>quit 3s"}, r.quit())
+	})
+}
+
+// A listen says what was played from where, how the track got into the queue
+// and where in it the listening began and ended.
+func TestAListenSaysWhereItCameFrom(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newListenRig(t, Config{})
+		defer r.cancel()
+		r.play("a")
+		r.ok(r.p.Enqueue(r.ctx, []source.Track{{Library: "l", ID: "b", Duration: fakeDuration}}, false))
+		r.seek(20)
+		r.listen(4)
+		r.ok(r.p.SetShuffle(r.ctx, true))
+		r.ok(r.p.Next(r.ctx))
+		r.listen(3)
+		r.quit()
+		require.Len(t, r.ended, 2)
+		a, b := r.ended[0], r.ended[1]
+		assert.Equal(t, Origin{Kind: "album", Library: "l", ID: "al", Name: "An album"}, a.Origin)
+		assert.False(t, a.Added || a.Auto || a.Shuffle)
+		assert.InDelta(t, 0, a.From, 0.5)
+		assert.InDelta(t, 24, a.To, 1)
+		assert.InDelta(t, 4, a.Heard, 0.5, "a seek is not listening")
+		assert.Equal(t, fakeDuration, a.Duration)
+		assert.Equal(t, time.Now().Unix()-7, a.Start)
+		assert.True(t, b.Added && b.Shuffle)
+		assert.NotEqual(t, a.Seq, b.Seq)
+	})
+}
+
+// What plays after a restart is told apart from what was picked.
+func TestAListenAfterARestartIsRestored(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		state := filepath.Join(t.TempDir(), "state.json")
+		r := newListenRig(t, Config{StatePath: state})
+		r.play("a", "b")
+		r.listen(10)
+		assert.Equal(t, []string{"a picked>quit 10s"}, r.quit())
+
+		r = newListenRig(t, Config{StatePath: state})
+		defer r.cancel()
+		r.ok(r.p.Resume(r.ctx))
+		r.listen(5)
+		r.ok(r.p.Next(r.ctx))
+		r.listen(3)
+		assert.Equal(t, []string{"a restored>next 5s", "b next>quit 3s"}, r.quit())
+	})
+}

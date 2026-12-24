@@ -45,6 +45,7 @@ func (p *Player) Remove(ctx context.Context, index int) error {
 		}
 		if wasCurrent {
 			p.pos = 0
+			p.turn = turnRemoved
 		}
 		if wasCurrent && (p.active || p.loading != nil) {
 			if _, ok := p.queue.Current(); ok {
@@ -76,6 +77,7 @@ func (p *Player) DropLibrary(ctx context.Context, lib string) error {
 		}
 		if wasCurrent {
 			p.pos = 0
+			p.turn = turnRemoved
 		}
 		if wasCurrent && p.queue.Len() == 0 {
 			p.stop(ctx)
@@ -115,6 +117,7 @@ func (p *Player) Jump(ctx context.Context, index int) error {
 			return err
 		}
 		p.pick()
+		p.turn, p.restoredUID = turnPick, 0
 		err := p.loadCurrent(ctx, 0, true)
 		if errors.Is(err, errNoneCanPlay) {
 			// Refused before anything changed: the current track keeps playing.

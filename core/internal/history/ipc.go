@@ -58,7 +58,7 @@ func Register(r *ipc.Registry, store func() *Store, publish func(topic string, d
 		ipc.MethodSpec{Name: "history.top", Desc: "Most played tracks, albums or artists of every library: this device's plays and the servers' counts", Params: []ipc.ParamSpec{ipc.Opt("kind", kindDesc), ipc.Opt("limit", "1-500, default 50")}, Read: true},
 		ipc.MethodSpec{Name: "history.recent", Desc: "Recently played tracks, albums or artists, each once", Params: []ipc.ParamSpec{ipc.Opt("kind", kindDesc), ipc.Opt("limit", "1-500, default 50")}, Read: true},
 		ipc.MethodSpec{Name: "history.albums", Desc: "Every album played on this device once: library, id, name and artist", Read: true},
-		ipc.MethodSpec{Name: "history.stats", Desc: "Plays per day, top artists and genres of this device's plays over the last days", Params: []ipc.ParamSpec{ipc.Opt("days", "1-366, default 7")}, Read: true},
-		ipc.MethodSpec{Name: "history.clear", Desc: "Delete the whole play history"},
+		ipc.MethodSpec{Name: "history.stats", Desc: "Plays per day, top artists and genres of this device's plays over the last days; listened is the seconds heard (a play recorded before that was kept counts its track's length), skipped the listens left with Next or another pick before they counted", Params: []ipc.ParamSpec{ipc.Opt("days", "1-366, default 7")}, Read: true},
+		ipc.MethodSpec{Name: "history.clear", Desc: "Delete everything recorded about listening on this device"},
 	)
 }

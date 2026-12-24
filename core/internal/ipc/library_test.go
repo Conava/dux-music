@@ -299,3 +299,30 @@ func TestBrowseAnswersEmptyListsAsArrays(t *testing.T) {
 		assert.JSONEq(t, want, string(got), method)
 	}
 }
+
+// A reaction is told once, when the user sets it; sending a queued one later
+// only changes the marks.
+func TestOnlyTheUsersOwnMarksAreReactions(t *testing.T) {
+	deps, server := likeDeps(t)
+	var mu sync.Mutex
+	var told []string
+	stop := deps.Bus.Keep(func(topic string, data any) {
+		mu.Lock()
+		defer mu.Unlock()
+		if r, ok := data.(Reaction); ok {
+			told = append(told, fmt.Sprintf("%s %s %s favorite=%t", topic, r.Kind, r.ID, *r.Favorite))
+			return
+		}
+		told = append(told, topic)
+	}, TopicReaction, TopicMarks)
+	marks := func(w *ConnWriter, req Request) { handleMarks(deps.Ctx, w, req, deps) }
+
+	ask(t, marks, "marks.setFavorite", map[string]any{"library": "srv", "kind": "artist", "id": "x", "favorite": true})
+	fav := true
+	require.NoError(t, deps.Marks.Add(pendingmarks.Change{Library: "srv", Kind: "track", ID: "queued", Favorite: &fav}))
+	FlushMarks(deps.Ctx, deps)
+	stop()
+
+	assert.Equal(t, []string{"artist:x:true", "track:queued:true"}, server.likes())
+	assert.Equal(t, []string{"marks", "reaction artist x favorite=true", "marks"}, told)
+}

@@ -54,6 +54,7 @@ func (p *Player) resume(ctx context.Context) error {
 	}
 	if !p.active {
 		p.pick()
+		p.turn = turnPick
 		return p.loadCurrent(ctx, p.pos, true)
 	}
 	return p.trySetProp(ctx, "pause", false)
@@ -75,6 +76,7 @@ func (p *Player) Cue(ctx context.Context) error {
 			return err
 		}
 		p.pick()
+		p.turn = turnPick
 		err := p.loadCurrent(ctx, p.pos, false)
 		if err != nil && !errors.Is(err, errLoading) {
 			return err
@@ -131,6 +133,7 @@ func (p *Player) Toggle(ctx context.Context) error {
 func (p *Player) Stop(ctx context.Context) error {
 	return p.do(ctx, func(ctx context.Context) error {
 		p.stop(ctx)
+		p.haltListen(EndStopped)
 		p.publishStatus()
 		return nil
 	})
@@ -142,6 +145,7 @@ func (p *Player) Next(ctx context.Context) error {
 	var done chan error
 	err := p.doPlay(ctx, func(ctx context.Context) error {
 		if p.queue.Advance() {
+			p.turn = turnNext
 			return p.loadCurrentOrStop(ctx, p.startPending())
 		}
 		if p.cfg.Continue == nil || p.queue.Len() == 0 {
@@ -200,6 +204,7 @@ func (p *Player) Previous(ctx context.Context) error {
 		if p.active && p.pos > previousThreshold || !p.queue.Back() {
 			return p.seek(ctx, p.startAt, false)
 		}
+		p.turn = turnPrevious
 		return p.loadCurrentOrStop(ctx, p.startPending())
 	})
 }
