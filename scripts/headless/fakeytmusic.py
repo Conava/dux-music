@@ -1572,6 +1572,8 @@ class Handler(BaseHTTPRequestHandler):
             out = search_page(str(body.get("query", "")))
         elif name == "next":
             out = next_page(body)
+        elif name == "music/get_queue":
+            out = {"queueDatas": [{"content": panel_item(v)} for v in body.get("videoIds", []) if v in tracks]}
         if out is None:
             return {"error": {"code": 404, "message": "not found"}}, 404
         # a search with a session would land in the account's history

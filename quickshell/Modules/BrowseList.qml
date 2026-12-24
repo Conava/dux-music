@@ -513,7 +513,7 @@ Item {
         buttonHeight: Theme.buttonHeightXS
         backgroundColor: Theme.secondaryContainer
         textColor: Theme.onSecondaryContainer
-        onClicked: Router.prompt(I18n.tr("Import playlist", "playlists page action"), "~/", I18n.tr("Import", "button that imports a file"), path => PlayerService.importPlaylist(Paths.expandTilde(path), id => Router.go("playlist", id)), I18n.tr("File (.m3u, .m3u8 or .pls)", "playlist import path field"))
+        onClicked: Router.prompt(I18n.tr("Import playlist", "playlists page action"), "~/", I18n.tr("Import", "button that imports a file"), path => PlayerService.importPlaylist(Paths.expandTilde(path), id => Router.go("playlist", id)), I18n.tr("Playlist file or Metrolist backup", "import path field on the Playlists page"))
     }
 
     // what stands above the list and scrolls away with it

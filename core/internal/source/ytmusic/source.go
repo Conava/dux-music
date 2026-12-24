@@ -140,6 +140,8 @@ var (
 	_ source.PlaylistDeleter   = (*Source)(nil)
 	_ source.PlaylistReorderer = (*Source)(nil)
 	_ source.Favorites         = (*Source)(nil)
+	_ source.Links             = (*Source)(nil)
+	_ source.TrackBatch        = (*Source)(nil)
 	_ source.CapabilityFilter  = (*Source)(nil)
 	_ source.AIFilter          = (*Source)(nil)
 )

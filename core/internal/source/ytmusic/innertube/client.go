@@ -250,10 +250,15 @@ func (c *Client) Search(ctx context.Context, query, params string) (Node, error)
 	return c.Post(ctx, "search", b, AuthNever)
 }
 
+// Queue describes videos in one request, each as a row of a watch queue.
+func (c *Client) Queue(ctx context.Context, videoIDs []string) (Node, error) {
+	return c.Post(ctx, "music/get_queue", map[string]any{"videoIds": videoIDs}, AuthNever)
+}
+
 // Durations reads the length in seconds of videos in one request; a video the
 // service doesn't answer for is left out of the result.
 func (c *Client) Durations(ctx context.Context, videoIDs []string) (map[string]float64, error) {
-	n, err := c.Post(ctx, "music/get_queue", map[string]any{"videoIds": videoIDs}, AuthNever)
+	n, err := c.Queue(ctx, videoIDs)
 	if err != nil {
 		return nil, err
 	}

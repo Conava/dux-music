@@ -236,10 +236,15 @@ func Thumbnail(n Node) string {
 			best, bestW = u, w
 		}
 	}
-	if i := strings.LastIndex(best, "="); i > 0 && sizeSuffix.MatchString(best[i+1:]) {
-		best = best[:i]
+	return Unsized(best)
+}
+
+// Unsized is a picture address without its size suffix.
+func Unsized(u string) string {
+	if i := strings.LastIndex(u, "="); i > 0 && sizeSuffix.MatchString(u[i+1:]) {
+		return u[:i]
 	}
-	return best
+	return u
 }
 
 // Duration reads "3:45" or "1:02:03" in seconds; 0 when the text is no duration.

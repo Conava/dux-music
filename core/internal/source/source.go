@@ -168,6 +168,23 @@ type SearchResult struct {
 	Tracks  []Track  `json:"tracks"`
 }
 
+// Links is optional: a source that knows its service's links and pictures, so
+// a list that names tracks by link is imported without asking the service.
+type Links interface {
+	// LinkedTrack is the track a link names, as far as the link alone tells:
+	// its id and, where the service has an address for it, a cover. ok is
+	// false for a link of another service.
+	LinkedTrack(link string) (t Track, ok bool)
+	// LinkedCover is the cover id of a picture address of the service.
+	LinkedCover(url string) (coverID string, ok bool)
+}
+
+// TrackBatch describes many tracks in one request; ids the service doesn't
+// know are left out.
+type TrackBatch interface {
+	TracksByID(ctx context.Context, ids []string) ([]Track, error)
+}
+
 // Source is what every library kind must do: describe a track and say what
 // mpv should open to play it.
 type Source interface {

@@ -2,7 +2,7 @@
 # for songs, albums and artists, an artist's subscribers and plays, its songs playlist, all its songs by cursor (newest
 # first and by plays, read once for both and for Popular), its releases newest first and Popular, the three Home shelves, Explore
 # without artist shelves, Sync favorites off and on (the like reaches the service only when it is on), and a library
-# Albums list that holds the saved albums only, and the page shape diagnostic. Needs YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
+# Albums list that holds the saved albums only, the page shape diagnostic, and the import of a Metrolist backup and CSV file. Needs YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
 # headless-timeout: 300
 failed=0
 fact() { # fact NAME ACTUAL WANTED
@@ -178,6 +178,57 @@ shape=$(rpc dev.pageShape "{\"library\":\"$lib\",\"page\":\"mixes\"}" | jsonq 'd
 fact "the mixes shape names the grid and the parser's mixes" "$(grep -c -e 'gridRenderer header=' -e '^parser: [0-9]* mixes' <<<"$shape")" 2
 fact "the mixes shape holds no title of the page" "$(grep -c -e 'My Mix' -e 'Discover' <<<"$shape")" 0
 fact "a page it doesn't know is refused" "$(rpc dev.pageShape "{\"library\":\"$lib\",\"page\":\"nope\"}" | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("error", ""))' | grep -c 'unknown page')" 1
+
+# 8. a Metrolist backup imported from the Playlists tab, and a Metrolist CSV over IPC
+python3 -I - "$HOME" <<'PY'
+import sqlite3, sys, zipfile
+home = sys.argv[1]
+db = sqlite3.connect(home + "/song.db")
+db.executescript("""
+CREATE TABLE song (id TEXT, title TEXT, duration INTEGER, liked INTEGER, likedDate INTEGER);
+CREATE TABLE artist (id TEXT, name TEXT, bookmarkedAt INTEGER);
+CREATE TABLE song_artist_map (songId TEXT, artistId TEXT, position INTEGER);
+CREATE TABLE playlist (id TEXT, name TEXT);
+CREATE TABLE playlist_song_map (playlistId TEXT, songId TEXT, position INTEGER);
+CREATE TABLE event (songId TEXT, timestamp INTEGER, playTime INTEGER);
+INSERT INTO song VALUES ('headless102', 'From the backup', 200, 1, 1700000000000), ('headless302', 'Also from it', 180, 0, NULL);
+INSERT INTO artist VALUES ('UCheadlessBackup00001', 'Backup artist', NULL);
+INSERT INTO song_artist_map VALUES ('headless102', 'UCheadlessBackup00001', 0), ('headless302', 'UCheadlessBackup00001', 0);
+INSERT INTO playlist VALUES ('LPrun', 'Morning run');
+INSERT INTO playlist_song_map VALUES ('LPrun', 'headless302', 0), ('LPrun', 'headless102', 1);
+INSERT INTO event VALUES ('headless102', 1700000000000, 90000);
+""")
+db.commit()
+db.close()
+with zipfile.ZipFile(home + "/backup.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    z.write(home + "/song.db", "song.db")
+PY
+named() { rpc localPlaylists.list '{}' | jsonq "[p['id'] for p in d if p['name'] == '$1']"; }
+rows_of() { rpc localPlaylists.get "{\"id\":\"$1\"}" | jsonq '[[t["id"], t["title"], t["duration"] > 0, bool(t.get("artistId"))] for t in d["tracks"]]'; }
+ui go playlists
+settle 2
+clicknamed Import
+settle 1.5
+shot ytmdata-import-prompt
+wtype "~/backup.zip"
+wtype -k Return
+has_run() { [ "$(named 'Morning run')" != "[]" ]; }
+wait_until "the backup's playlist" 30 has_run
+settle 1.5
+shot ytmdata-imported
+run=$(rpc localPlaylists.list '{}' | jsonq "[p['id'] for p in d if p['name'] == 'Morning run'][0]")
+fact "the backup's playlist in its order" "$(rows_of "$run" | grep -o "headless[0-9]*" | tr '\n' ' ')" "headless302 headless102 "
+wait_until "the like at the service" 30 state_is '"headless102" in d["liked"]'
+rpc localPlaylists.import "{\"path\":\"$HOME/backup.zip\"}" >/dev/null
+fact "a second import adds no playlist" "$(named 'Morning run' | grep -o "'" | wc -l)" 2
+printf 'Title,Artist,Album,URL\n"Guessed","Someone","","https://music.youtube.com/watch?v=headless602"\n' >"$HOME/Evening.csv"
+rpc localPlaylists.import "{\"path\":\"$HOME/Evening.csv\"}" >/dev/null
+evening=$(rpc localPlaylists.list '{}' | jsonq "[p['id'] for p in d if p['name'] == 'Evening'][0]")
+completed() { rows_of "$evening" | grep -q "True, True"; }
+wait_until "the CSV's track completed by the service" 30 completed
+go playlists
+settle 2
+shot ytmdata-playlists
 
 ui go home
 settle 2

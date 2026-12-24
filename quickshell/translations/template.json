@@ -714,6 +714,13 @@
     "comment": ""
   },
   {
+    "term": "Add a YouTube Music library first.",
+    "translation": "",
+    "context": "why a playlist or backup with YouTube songs can't be imported",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Add a library to continue.",
     "translation": "",
     "context": "setup footer reason while no library is added",
@@ -1424,6 +1431,20 @@
     "term": "Background and windows",
     "translation": "",
     "context": "settings sidebar tab hint",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Backup imported without listening history. Playlists: %1.",
+    "translation": "",
+    "context": "snackbar after a backup import, %1 is a count",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Backup imported. Playlists: %1, plays: %2.",
+    "translation": "",
+    "context": "snackbar after a backup import, both are counts",
     "reference": "",
     "comment": ""
   },
@@ -2429,16 +2450,16 @@
     "comment": ""
   },
   {
-    "term": "Couldn't import the layout: %1",
+    "term": "Couldn't import the file",
     "translation": "",
-    "context": "layout import failed, %1 is the reason",
+    "context": "toast when reading a playlist file or backup fails",
     "reference": "",
     "comment": ""
   },
   {
-    "term": "Couldn't import the playlist",
+    "term": "Couldn't import the layout: %1",
     "translation": "",
-    "context": "toast when reading a playlist file fails",
+    "context": "layout import failed, %1 is the reason",
     "reference": "",
     "comment": ""
   },
@@ -3696,13 +3717,6 @@
     "comment": ""
   },
   {
-    "term": "File (.m3u, .m3u8 or .pls)",
-    "translation": "",
-    "context": "playlist import path field",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "File (.m3u8 or .pls)",
     "translation": "",
     "context": "playlist export path field",
@@ -4686,6 +4700,13 @@
     "term": "Lightning",
     "translation": "",
     "context": "custom page icon choice",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Likes and follows not sent: %1. Import again later.",
+    "translation": "",
+    "context": "snackbar after a backup import, %1 is a count",
     "reference": "",
     "comment": ""
   },
@@ -6293,6 +6314,13 @@
     "comment": ""
   },
   {
+    "term": "Playlist file or Metrolist backup",
+    "translation": "",
+    "context": "import path field on the Playlists page",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Playlist on %1",
     "translation": "",
     "context": "playlist kind label for a server playlist, %1 is the library",
@@ -6331,6 +6359,13 @@
     "term": "Playlists with “%1”",
     "translation": "",
     "context": "add to playlist dialog title for one track",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Playlists without tracks: %1.",
+    "translation": "",
+    "context": "snackbar after a backup import, %1 is a count",
     "reference": "",
     "comment": ""
   },
@@ -8379,6 +8414,13 @@
     "comment": ""
   },
   {
+    "term": "The backup is damaged or too large",
+    "translation": "",
+    "context": "toast when a Metrolist backup can't be read",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "The cast device can't reach this computer",
     "translation": "",
     "context": "cast error",
@@ -8599,6 +8641,13 @@
     "term": "This device",
     "translation": "",
     "context": "new playlist location option",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "This isn't a Metrolist backup",
+    "translation": "",
+    "context": "toast when an imported zip file is something else",
     "reference": "",
     "comment": ""
   },
