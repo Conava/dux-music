@@ -122,23 +122,27 @@ CREATE TABLE releases (
 	PRIMARY KEY (library, artist_id, album_id)
 ) WITHOUT ROWID;
 
--- A track takes the newest play's album and the newest snapshot that reads.
+-- A track takes the album of the newest play that names one and the newest
+-- snapshot that reads, one with an album before one without.
 INSERT INTO tracks (library, track_id, album_id, track)
 SELECT library, track_id, newest, snapshot FROM (
 	SELECT library, track_id,
-		first_value(album_id) OVER (PARTITION BY library, track_id ORDER BY played_at DESC, rowid DESC) AS newest,
+		first_value(album_id) OVER (PARTITION BY library, track_id ORDER BY album_id = '', played_at DESC, rowid DESC) AS newest,
 		first_value(track) OVER readable AS snapshot,
 		row_number() OVER readable AS n
 	FROM plays
 	WINDOW readable AS (PARTITION BY library, track_id ORDER BY
 		CASE WHEN json_valid(CAST(track AS TEXT)) THEN json_type(CAST(track AS TEXT)) = 'object' ELSE 0 END DESC,
-		played_at DESC, rowid DESC)
+		album_id = '', played_at DESC, rowid DESC)
 ) WHERE n = 1;
 
+-- A play's id is its time times 1000, or the next one free after the plays
+-- before it, also with more than 1000 in one second.
 INSERT INTO listens (id, track, counted, flags)
-SELECT p.at * 1000 + row_number() OVER (PARTITION BY p.at ORDER BY p.n) - 1, t.id, 1,
+SELECT p.place + max(p.at * 1000 - p.place) OVER (ORDER BY p.place), t.id, 1,
 	CASE WHEN json_valid(CAST(p.track AS TEXT)) AND json_type(CAST(p.track AS TEXT)) = 'object' THEN 0 ELSE 16 END
-FROM (SELECT rowid AS n, library, track_id, track, min(max(CAST(played_at AS INTEGER), 0), 8589934592) AS at FROM plays) p
+FROM (SELECT *, row_number() OVER (ORDER BY at, n) AS place FROM
+	(SELECT rowid AS n, library, track_id, track, min(max(CAST(played_at AS INTEGER), 0), 8589934592) AS at FROM plays)) p
 JOIN tracks t ON t.library = p.library AND t.track_id = p.track_id;
 
 CREATE INDEX listens_track ON listens(track) WHERE counted = 1;
@@ -198,11 +202,17 @@ type Store struct {
 	albums map[string]stat
 	// fetching has a channel per running refresh (library and kind).
 	fetching map[string]chan struct{}
+	// writing orders what writes listens, so that an import's chunks let others
+	// in and a reload sees no row whose count isn't added yet. It guards
+	// running and cleared.
+	writing sync.Mutex
 	// running is the listen Record has yet to complete.
 	running running
+	// cleared counts Clear and Prune, which stop an import under way.
+	cleared int
 	// changed are the libraries whose stored server counts moved since announced.
 	changed  map[string]bool
-	announce atomic.Pointer[func(library string)]
+	announce atomic.Pointer[func(data map[string]any)]
 	// startMu keeps a refresh from starting while Close waits for work.
 	startMu sync.Mutex
 	work    sync.WaitGroup
@@ -372,6 +382,9 @@ func (s *Store) Prune(ctx context.Context, months int) error {
 	if months <= 0 {
 		return nil
 	}
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	s.cleared++
 	cut := firstID(s.now().AddDate(0, -months, 0).Unix())
 	res, err := s.db.ExecContext(ctx, "DELETE FROM listens WHERE id < ?", cut)
 	if err != nil {
@@ -396,6 +409,9 @@ func (s *Store) Prune(ctx context.Context, months int) error {
 
 // Clear deletes everything recorded here; the servers' own counts stay.
 func (s *Store) Clear(ctx context.Context) error {
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	s.cleared++
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -409,9 +425,7 @@ func (s *Store) Clear(ctx context.Context) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	s.mu.Lock()
 	s.running.id = 0
-	s.mu.Unlock()
 	if err := s.db.Compact(ctx); err != nil {
 		log.Warnf("shrink history: %v", err)
 	}
@@ -424,7 +438,7 @@ const (
 	listQuery = `SELECT t.track, l.id / 1000 FROM listens l CROSS JOIN tracks t ON t.id = l.track
 		WHERE l.id < ? AND l.counted = 1 AND l.flags & 16 = 0 ORDER BY l.id DESC LIMIT ?`
 	statsTracksQuery = "SELECT id, library, track FROM tracks WHERE id IN (SELECT track FROM listens WHERE id >= ?)"
-	statsQuery       = "SELECT id / 1000, track, counted, heard, ended, flags FROM listens WHERE id >= ? ORDER BY id"
+	statsQuery       = "SELECT id / 1000, track, counted, heard, began, ended, flags FROM listens WHERE id >= ? ORDER BY id"
 )
 
 // List returns plays newest first, before a unix time (0: now).
@@ -814,9 +828,9 @@ func (s *Store) Stats(ctx context.Context, days int) (Stats, error) {
 	for rows.Next() {
 		var at, row int64
 		var counted bool
-		var heard, ended sql.NullInt64
+		var heard, began, ended sql.NullInt64
 		var flags int
-		if err := rows.Scan(&at, &row, &counted, &heard, &ended, &flags); err != nil {
+		if err := rows.Scan(&at, &row, &counted, &heard, &began, &ended, &flags); err != nil {
 			return st, err
 		}
 		i, ok := index[time.Unix(at, 0).In(loc).Format(dayLayout)]
@@ -827,7 +841,7 @@ func (s *Store) Stats(ctx context.Context, days int) (Stats, error) {
 		switch {
 		case heard.Valid:
 			st.Listened += heard.Int64
-		case counted && t != nil:
+		case counted && !began.Valid && t != nil:
 			// A play from before listening time was kept.
 			st.Listened += seconds(t.duration)
 		}

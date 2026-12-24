@@ -13,6 +13,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/duxlabs-dev/dux-go/log"
+
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
@@ -81,40 +83,39 @@ func (s *Store) zone() *time.Location {
 func seconds(v float64) int64 { return int64(math.Round(v)) }
 
 // Record stores a listen: once when it counts and once when it ends, which
-// completes the row, or once at its end when it never counted.
+// completes the row, or once at its end when it never counted. An error means
+// nothing was written and the call can be repeated.
 func (s *Store) Record(ctx context.Context, l player.Listen) error {
-	if l.End != "" {
-		s.mu.Lock()
-		r := s.running
-		if r.seq == l.Seq {
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	if r := s.running; l.End != "" && r.seq == l.Seq {
+		flags := 0
+		if l.Cast {
+			flags = flagCast
+		}
+		_, err := s.db.ExecContext(ctx, "UPDATE listens SET heard = ?, end_pos = ?, duration = ?, ended = ?, flags = flags | ? WHERE id = ?",
+			seconds(l.Heard), seconds(l.To), seconds(l.Duration), code(endCodes, l.End), flags, r.id)
+		if err == nil {
 			s.running = running{}
 		}
-		s.mu.Unlock()
-		if r.seq == l.Seq {
-			flags := 0
-			if l.Cast {
-				flags = flagCast
-			}
-			_, err := s.db.ExecContext(ctx, "UPDATE listens SET heard = ?, end_pos = ?, duration = ?, ended = ?, flags = flags | ? WHERE id = ?",
-				seconds(l.Heard), seconds(l.To), seconds(l.Duration), code(endCodes, l.End), flags, r.id)
-			return err
-		}
+		return err
 	}
-	id, moved, err := s.insert(ctx, l)
-	if err != nil {
+	id, t, moved, err := s.insert(ctx, l)
+	if err != nil || id == 0 {
 		return err
 	}
 	if l.End == "" {
-		s.mu.Lock()
 		s.running = running{l.Seq, id}
-		s.mu.Unlock()
 	}
+	switch {
 	// The track's album changed, so its earlier plays count for the new one.
-	if moved {
-		return s.reload(ctx)
-	}
-	if l.Counted {
-		s.bump(l.Track, id/perSecond)
+	case moved:
+		// The row is stored: a failure here must not have it stored again.
+		if err := s.reload(ctx); err != nil {
+			log.Warnf("history: %v", err)
+		}
+	case l.Counted:
+		s.bump(t, id/perSecond)
 	}
 	return nil
 }
@@ -135,17 +136,31 @@ func (s *Store) bump(t source.Track, when int64) {
 	add(s.albums, t.AlbumID)
 }
 
-// insert adds a listen; moved says its track is under another album than
-// before.
-func (s *Store) insert(ctx context.Context, l player.Listen) (id int64, moved bool, err error) {
+// freeID is the first unused id of the second that begins at ?1, or NULL.
+const freeID = `SELECT COALESCE(
+	(SELECT ?1 WHERE NOT EXISTS (SELECT 1 FROM listens WHERE id = ?1)),
+	(SELECT a.id + 1 FROM listens a WHERE a.id >= ?1 AND a.id < ?1 + 999
+		AND NOT EXISTS (SELECT 1 FROM listens b WHERE b.id = a.id + 1) ORDER BY a.id LIMIT 1))`
+
+// insert adds a listen and returns the track as it is kept; moved says that
+// is under another album than before. id is 0 when its second is full.
+func (s *Store) insert(ctx context.Context, l player.Listen) (id int64, t source.Track, moved bool, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, false, err
+		return 0, t, false, err
 	}
 	defer tx.Rollback()
-	track, moved, err := putTrack(ctx, tx, l.Track)
+	var free sql.NullInt64
+	if err := tx.QueryRowContext(ctx, freeID, firstID(l.Start)).Scan(&free); err != nil {
+		return 0, t, false, err
+	}
+	if !free.Valid {
+		log.Warnf("history: left out a listen: %d began in one second", perSecond)
+		return 0, t, false, nil
+	}
+	track, t, moved, err := putTrack(ctx, tx, l.Track)
 	if err != nil {
-		return 0, false, err
+		return 0, t, false, err
 	}
 	var origin any
 	if o := l.Origin; o.Kind != "" {
@@ -154,7 +169,7 @@ func (s *Store) insert(ctx context.Context, l player.Listen) (id int64, moved bo
 			ON CONFLICT (kind, library, ref) DO UPDATE SET name = CASE WHEN excluded.name = '' THEN name ELSE excluded.name END
 			RETURNING id`, source.Clean(o.Kind), source.Clean(o.Library), source.Clean(o.ID), source.Clean(o.Name)).Scan(&row)
 		if err != nil {
-			return 0, false, err
+			return 0, t, false, err
 		}
 		origin = row
 	}
@@ -170,13 +185,13 @@ func (s *Store) insert(ctx context.Context, l player.Listen) (id int64, moved bo
 		heard, to, ended = seconds(l.Heard), seconds(l.To), code(endCodes, l.End)
 	}
 	_, offset := time.Unix(l.Start, 0).In(s.zone()).Zone()
-	err = tx.QueryRowContext(ctx, `INSERT INTO listens (id, track, source, utc_offset, counted, heard, start_pos, end_pos, duration, began, ended, flags)
-		VALUES (COALESCE((SELECT MAX(id) + 1 FROM listens WHERE id >= ?1 AND id < ?1 + 1000), ?1), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) RETURNING id`,
-		firstID(l.Start), track, origin, offset/60, l.Counted, heard, seconds(l.From), to, seconds(l.Duration), code(beganCodes, l.Began), ended, flags).Scan(&id)
+	_, err = tx.ExecContext(ctx, `INSERT INTO listens (id, track, source, utc_offset, counted, heard, start_pos, end_pos, duration, began, ended, flags)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		free.Int64, track, origin, offset/60, l.Counted, heard, seconds(l.From), to, seconds(l.Duration), code(beganCodes, l.Began), ended, flags)
 	if err != nil {
-		return 0, false, err
+		return 0, t, false, err
 	}
-	return id, moved, tx.Commit()
+	return free.Int64, t, moved, tx.Commit()
 }
 
 func snapshotOf(t source.Track) ([]byte, error) {
@@ -184,29 +199,69 @@ func snapshotOf(t source.Track) ([]byte, error) {
 	return json.Marshal(t)
 }
 
-// putTrack keeps the newest snapshot of a track and returns its row.
-func putTrack(ctx context.Context, tx *sql.Tx, t source.Track) (row int64, moved bool, err error) {
-	data, err := snapshotOf(t)
-	if err != nil {
-		return 0, false, err
-	}
+// putTrack keeps the newest snapshot of a track, filled from the one before
+// where it knows less, and returns its row and what it kept.
+func putTrack(ctx context.Context, tx *sql.Tx, t source.Track) (row int64, kept source.Track, moved bool, err error) {
 	var album string
 	var old []byte
 	err = tx.QueryRowContext(ctx, "SELECT id, album_id, track FROM tracks WHERE library = ? AND track_id = ?", t.Library, t.ID).Scan(&row, &album, &old)
+	known := err == nil
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, t, false, err
+	}
+	var before source.Track
+	if known && json.Unmarshal(old, &before) == nil {
+		keepKnown(&t, before)
+	}
+	data, err := snapshotOf(t)
+	if err != nil {
+		return 0, t, false, err
+	}
 	switch {
-	case errors.Is(err, sql.ErrNoRows):
+	case !known:
 		err = tx.QueryRowContext(ctx, "INSERT INTO tracks (library, track_id, album_id, track) VALUES (?, ?, ?, ?) RETURNING id",
 			t.Library, t.ID, t.AlbumID, data).Scan(&row)
-	case err == nil && (album != t.AlbumID || !bytes.Equal(old, data)):
+	case album != t.AlbumID || !bytes.Equal(old, data):
 		moved = album != t.AlbumID
 		_, err = tx.ExecContext(ctx, "UPDATE tracks SET album_id = ?, track = ? WHERE id = ?", t.AlbumID, data, row)
 	}
-	return row, moved, err
+	return row, t, moved, err
+}
+
+// keepKnown fills what t doesn't know from old: the same track arrives with
+// and without its album, depending on the list it was played from. What
+// belongs to an album stays behind when t names another one.
+func keepKnown(t *source.Track, old source.Track) {
+	fill := func(dst *string, src string) { *dst = cmp.Or(*dst, src) }
+	sameAlbum := t.AlbumID == old.AlbumID || t.AlbumID == "" && (t.Album == "" || t.Album == old.Album)
+	if sameAlbum {
+		fill(&t.AlbumID, old.AlbumID)
+		fill(&t.Album, old.Album)
+		fill(&t.AlbumArtist, old.AlbumArtist)
+		fill(&t.CoverID, old.CoverID)
+		t.TrackNo = cmp.Or(t.TrackNo, old.TrackNo)
+		t.DiscNo = cmp.Or(t.DiscNo, old.DiscNo)
+		t.Year = cmp.Or(t.Year, old.Year)
+	}
+	fill(&t.Title, old.Title)
+	if len(t.Artists) == 0 && (t.Artist == "" || t.Artist == old.Artist) {
+		t.Artist, t.ArtistID, t.Artists = old.Artist, cmp.Or(t.ArtistID, old.ArtistID), old.Artists
+	}
+	fill(&t.Genre, old.Genre)
+	fill(&t.Composer, old.Composer)
+	fill(&t.Format, old.Format)
+	t.Duration = cmp.Or(t.Duration, old.Duration)
+	t.Bitrate = cmp.Or(t.Bitrate, old.Bitrate)
+	t.Added = cmp.Or(t.Added, old.Added)
+	t.Plays = cmp.Or(t.Plays, old.Plays)
+	t.ReplayGain = cmp.Or(t.ReplayGain, old.ReplayGain)
 }
 
 // React stores a favorite or rating the user set, unless it repeats the
 // item's current one.
 func (s *Store) React(ctx context.Context, r ipc.Reaction) error {
+	s.writing.Lock()
+	defer s.writing.Unlock()
 	add := func(what string, value int) error {
 		_, err := s.db.ExecContext(ctx, `INSERT INTO reactions (at, library, kind, id, what, value)
 			SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE ?6 IS NOT (SELECT value FROM reactions
@@ -275,9 +330,15 @@ type ImportedMark struct {
 
 const (
 	maxImport = 500_000
-	// maxImportedHeard and maxOffset drop values no listen can have.
-	maxImportedHeard = 30 * 24 * 3600
-	maxOffset        = 18 * 60
+	// importChunk is how many entries one transaction holds: listens and
+	// reactions recorded meanwhile get their turn between two.
+	importChunk = 2000
+	// maxImportedSeconds and maxOffset drop values no listen can have.
+	maxImportedSeconds = 30 * 24 * 3600
+	maxOffset          = 18 * 60
+	// markWindow is how far apart two imported times of one mark may be: an
+	// app may have written local time once and UTC later.
+	markWindow = 24 * 3600
 )
 
 // counts is the rule for a listen that counts as a play: half the track or 4
@@ -290,30 +351,19 @@ func counts(heard, duration float64) bool {
 }
 
 // Import adds listens and marks that aren't stored yet and says how many
-// listens were new. A listen of the same track with the same start, and a mark
-// of the same item with the same time, are stored already. Entries without a
-// library, id or time, and listens under a second, are left out. The caller
-// cleans the tracks' text.
+// listens were new. A listen of the same track with the same start is stored
+// already, and so is a mark of an item imported with a time within a day of it.
+// Entries without a library, id or time, and listens under a second, are left
+// out, as are listens past the 1000th of one second. It writes in chunks: after
+// an error what came before stays, and importing again adds the rest. The
+// caller cleans the tracks' text.
 func (s *Store) Import(ctx context.Context, listens []Imported, marks []ImportedMark) (added int, err error) {
 	if len(listens) > maxImport || len(marks) > maxImport {
 		return 0, fmt.Errorf("an import holds at most %d listens and marks", maxImport)
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, err
-	}
-	defer tx.Rollback()
-	have, err := tx.PrepareContext(ctx, "SELECT EXISTS (SELECT 1 FROM listens WHERE id >= ?1 AND id < ?1 + 1000 AND track = ?2)")
-	if err != nil {
-		return 0, err
-	}
-	defer have.Close()
-	insert, err := tx.PrepareContext(ctx, `INSERT INTO listens (id, track, utc_offset, counted, heard, duration, flags)
-		VALUES (COALESCE((SELECT MAX(id) + 1 FROM listens WHERE id >= ?1 AND id < ?1 + 1000), ?1), ?2, ?3, ?4, ?5, ?6, ?7)`)
-	if err != nil {
-		return 0, err
-	}
-	defer insert.Close()
+	s.writing.Lock()
+	cleared := s.cleared
+	s.writing.Unlock()
 
 	// Newest first, so a track new to the history gets its newest snapshot;
 	// one that is there keeps its own.
@@ -322,33 +372,120 @@ func (s *Store) Import(ctx context.Context, listens []Imported, marks []Imported
 		order[i] = i
 	}
 	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(listens[b].StartedAt, listens[a].StartedAt) })
+
 	rows := map[string]int64{}
+	marked, full := 0, 0
+	for err == nil && len(order) > 0 {
+		n := min(len(order), importChunk)
+		err = s.importTx(ctx, cleared, func(tx *sql.Tx) (func(), error) {
+			stored, left, err := importListens(ctx, tx, listens, order[:n], rows)
+			return func() { added, full = added+stored, full+left }, err
+		})
+		order = order[n:]
+	}
+	for err == nil && len(marks) > 0 {
+		n := min(len(marks), importChunk)
+		err = s.importTx(ctx, cleared, func(tx *sql.Tx) (func(), error) {
+			stored, err := importMarks(ctx, tx, marks[:n])
+			return func() { marked += stored }, err
+		})
+		marks = marks[n:]
+	}
+	if full > 0 {
+		log.Warnf("history: import left out %d listens: more than %d began in one second", full, perSecond)
+	}
+	if added == 0 && marked == 0 {
+		return 0, err
+	}
+	s.writing.Lock()
+	err = errors.Join(err, s.reload(ctx))
+	s.writing.Unlock()
+	if f := s.announce.Load(); f != nil {
+		(*f)(map[string]any{"type": "imported"})
+	}
+	return added, err
+}
+
+// importTx runs one chunk in its own transaction; done counts it once it is
+// stored.
+func (s *Store) importTx(ctx context.Context, cleared int, chunk func(tx *sql.Tx) (done func(), err error)) error {
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	if s.cleared != cleared {
+		return errors.New("the history was deleted during the import")
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	done, err := chunk(tx)
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	done()
+	return nil
+}
+
+// importListens stores listens[order...]; rows caches the tracks' rows, and
+// full counts those left out because their second was.
+func importListens(ctx context.Context, tx *sql.Tx, listens []Imported, order []int, rows map[string]int64) (added, full int, err error) {
+	have, err := tx.PrepareContext(ctx, "SELECT EXISTS (SELECT 1 FROM listens WHERE id >= ?1 AND id < ?1 + 1000 AND track = ?2)")
+	if err != nil {
+		return 0, 0, err
+	}
+	defer have.Close()
+	free, err := tx.PrepareContext(ctx, freeID)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer free.Close()
+	insert, err := tx.PrepareContext(ctx, "INSERT INTO listens (id, track, utc_offset, counted, heard, duration, flags) VALUES (?, ?, ?, ?, ?, ?, ?)")
+	if err != nil {
+		return 0, 0, err
+	}
+	defer insert.Close()
 	for _, i := range order {
 		l := listens[i]
 		t := l.Track
-		if t.Library == "" || t.ID == "" || l.StartedAt <= 0 || l.StartedAt >= maxStart || !(l.Heard >= 1 && l.Heard <= maxImportedHeard) {
+		if t.Library == "" || t.ID == "" || l.StartedAt <= 0 || l.StartedAt >= maxStart || !(l.Heard >= 1 && l.Heard <= maxImportedSeconds) {
 			continue
+		}
+		if !(t.Duration > 0 && t.Duration <= maxImportedSeconds) {
+			t.Duration = 0
 		}
 		row, ok := rows[key(t.Library, t.ID)]
 		if !ok {
 			data, err := snapshotOf(t)
 			if err != nil {
-				return 0, err
+				// A number JSON has no word for: this entry only.
+				continue
 			}
 			if _, err := tx.ExecContext(ctx, "INSERT INTO tracks (library, track_id, album_id, track) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
 				t.Library, t.ID, t.AlbumID, data); err != nil {
-				return 0, err
+				return 0, 0, err
 			}
 			if err := tx.QueryRowContext(ctx, "SELECT id FROM tracks WHERE library = ? AND track_id = ?", t.Library, t.ID).Scan(&row); err != nil {
-				return 0, err
+				return 0, 0, err
 			}
 			rows[key(t.Library, t.ID)] = row
 		}
 		var there bool
 		if err := have.QueryRowContext(ctx, firstID(l.StartedAt), row).Scan(&there); err != nil {
-			return 0, err
+			return 0, 0, err
 		}
 		if there {
+			continue
+		}
+		var id sql.NullInt64
+		if err := free.QueryRowContext(ctx, firstID(l.StartedAt)).Scan(&id); err != nil {
+			return 0, 0, err
+		}
+		if !id.Valid {
+			full++
 			continue
 		}
 		var offset, duration any
@@ -358,43 +495,27 @@ func (s *Store) Import(ctx context.Context, listens []Imported, marks []Imported
 		if t.Duration > 0 {
 			duration = seconds(t.Duration)
 		}
-		if _, err := insert.ExecContext(ctx, firstID(l.StartedAt), row, offset, counts(l.Heard, t.Duration), seconds(l.Heard), duration, flagImported); err != nil {
-			return 0, err
+		if _, err := insert.ExecContext(ctx, id.Int64, row, offset, counts(l.Heard, t.Duration), seconds(l.Heard), duration, flagImported); err != nil {
+			return 0, 0, err
 		}
 		added++
 	}
-	marked, err := importMarks(ctx, tx, marks)
-	if err != nil {
-		return 0, err
-	}
-	if err := tx.Commit(); err != nil {
-		return 0, err
-	}
-	if added == 0 && marked == 0 {
-		return 0, nil
-	}
-	if err := s.reload(ctx); err != nil {
-		return added, err
-	}
-	if f := s.announce.Load(); f != nil {
-		(*f)("")
-	}
-	return added, nil
+	return added, full, nil
 }
 
-func importMarks(ctx context.Context, tx *sql.Tx, marks []ImportedMark) (added int64, err error) {
+func importMarks(ctx context.Context, tx *sql.Tx, marks []ImportedMark) (added int, err error) {
 	insert, err := tx.PrepareContext(ctx, `INSERT INTO reactions (at, library, kind, id, what, value, imported)
 		SELECT ?1, ?2, ?3, ?4, 'favorite', 1, 1 WHERE NOT EXISTS (SELECT 1 FROM reactions
-			WHERE library = ?2 AND kind = ?3 AND id = ?4 AND what = 'favorite' AND at = ?1)`)
+			WHERE library = ?2 AND id = ?4 AND kind = ?3 AND what = 'favorite' AND imported = 1 AND at BETWEEN ?1 - ?5 AND ?1 + ?5)`)
 	if err != nil {
 		return 0, err
 	}
 	defer insert.Close()
 	for _, m := range marks {
-		if m.Library == "" || m.ID == "" || m.At <= 0 || !source.ValidItemKind(m.Kind) {
+		if m.Library == "" || m.ID == "" || m.At <= 0 || m.At >= maxStart || !source.ValidItemKind(m.Kind) {
 			continue
 		}
-		res, err := insert.ExecContext(ctx, m.At, m.Library, m.Kind, m.ID)
+		res, err := insert.ExecContext(ctx, m.At, m.Library, m.Kind, m.ID, markWindow)
 		if err != nil {
 			return 0, err
 		}
@@ -402,7 +523,7 @@ func importMarks(ctx context.Context, tx *sql.Tx, marks []ImportedMark) (added i
 		if err != nil {
 			return 0, err
 		}
-		added += n
+		added += int(n)
 	}
 	return added, nil
 }

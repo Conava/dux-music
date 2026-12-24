@@ -73,6 +73,8 @@ type listening struct {
 	open bool
 	// halt is how it ends if it isn't picked up again: stopped or failed.
 	halt string
+	// end is where the file ends, trimmed silence left out.
+	end float64
 }
 
 // openListen starts the record of the queue's current item from position at.
@@ -107,7 +109,13 @@ func (p *Player) endListen(why string) {
 		why = l.halt
 	}
 	l.End = why
-	if why == EndPlayed && l.Duration > 0 {
+	// The last position reported is a little short of the end, and a crossfade
+	// leaves early. An end of file far from it is a stream cut short.
+	slack := p.opts.Crossfade + maxHeardStep
+	if l.Cast {
+		slack = castEndSlack
+	}
+	if why == EndPlayed && l.Duration > 0 && l.To >= l.end-slack {
 		l.To = l.Duration
 	}
 	if l.Counted || p.heard >= 1 {

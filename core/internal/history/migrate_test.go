@@ -184,3 +184,35 @@ func TestPlaysOfAnEarlierVersionAnswerAsBefore(t *testing.T) {
 		})
 	}
 }
+
+// Plays of one track with and without its album keep the album, and a second
+// with more plays than it has ids opens all the same.
+func TestMigratingKeepsAlbumsAndCrowdedSeconds(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "history.db")
+	old, err := library.OpenDB(ctx, path, migrations[:4])
+	require.NoError(t, err)
+	add := func(id, album string, at int64, track string) {
+		_, err := old.ExecContext(ctx, "INSERT INTO plays VALUES ('l', ?, ?, ?, ?)", id, album, at, []byte(track))
+		require.NoError(t, err)
+	}
+	add("a", "A", 100, `{"library":"l","id":"a","title":"old","albumId":"A","album":"Alpha"}`)
+	add("a", "", 200, `{"library":"l","id":"a","title":"newer"}`)
+	_, err = old.ExecContext(ctx, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1001)
+		INSERT INTO plays SELECT 'l', 'b', '', 300, '{"library":"l","id":"b"}' FROM n`)
+	require.NoError(t, err)
+	add("c", "", 301, `{"library":"l","id":"c"}`)
+	require.NoError(t, old.Close())
+
+	s, err := Open(ctx, path)
+	require.NoError(t, err)
+	defer s.Close()
+	list, err := s.List(ctx, 2000, 0)
+	require.NoError(t, err)
+	require.Len(t, list, 1004)
+	assert.Equal(t, "c", list[0].Track.ID)
+	assert.Equal(t, "A", list[1003].Track.AlbumID)
+	albums := []source.Album{{Library: "l", ID: "A"}}
+	s.Annotate(albums)
+	assert.Equal(t, 2, albums[0].PlayCount)
+}

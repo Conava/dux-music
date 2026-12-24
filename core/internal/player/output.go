@@ -23,12 +23,16 @@ func (p *Player) restart(ctx context.Context) error {
 	p.dropProc()
 	if err := p.ensureProc(ctx); err != nil {
 		p.active = false
+		// A receiver keeps playing.
+		if p.remote == nil {
+			p.haltListen(EndFailed)
+		}
 		return err
 	}
 	if !p.active || p.remote != nil {
 		return nil
 	}
-	if err := p.loadCurrent(ctx, p.pos, false); err != nil && !errors.Is(err, errLoading) {
+	if err := p.reloadCurrent(ctx, p.pos, false); err != nil && !errors.Is(err, errLoading) {
 		p.active = false
 		p.haltListen(EndFailed)
 		return err
@@ -129,6 +133,7 @@ func (p *Player) SetRemote(ctx context.Context, r Remote, resume bool) error {
 			p.active = false
 			p.volume = p.localVolume
 			if !resume {
+				p.haltListen(EndStopped)
 				p.tellDue()
 				p.publishStatus()
 				return nil
@@ -147,7 +152,7 @@ func (p *Player) SetRemote(ctx context.Context, r Remote, resume bool) error {
 		}
 		// The remote starts playing on load.
 		p.paused = false
-		return p.loadCurrent(ctx, pos, false)
+		return p.reloadCurrent(ctx, pos, false)
 	})
 }
 
@@ -191,7 +196,6 @@ func (p *Player) RemoteUpdate(ctx context.Context, uid uint64, pos float64, paus
 			default:
 				p.turn = turnNext
 			}
-			p.endListen(p.turn.end)
 			if it, ok := p.queue.Current(); ok {
 				p.tellDue(it)
 				p.dur = it.Track.Duration

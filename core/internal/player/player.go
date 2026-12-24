@@ -436,6 +436,8 @@ type Player struct {
 	listens     uint64
 	turn        turn
 	restoredUID uint64
+	// reloading is the item being loaded again, whose listen goes on.
+	reloading uint64
 	// xf is the crossfade being lined up or playing (output.go).
 	xf *fade
 	// streams are the resolved URLs of the current and next items; resolving
