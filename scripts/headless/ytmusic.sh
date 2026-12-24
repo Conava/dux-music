@@ -131,6 +131,9 @@ ui open artist "$lib:$artist"
 wait_until "the artist page" 15 ask_is "artist/$lib:$artist" route
 live_done() { [ "$(ask props ArtistPage liveDone)" = "[true]" ]; }
 wait_until "the live artist answer" 30 live_done
+# the songs come with an answer of their own
+artist_songs() { ask props ArtistPage shownSongs | grep -q '"id"'; }
+wait_until "the artist's songs" 15 artist_songs
 settle 1
 fact "a library artist shows the live page" "$(ask props ArtistPage liveOnly)" "[true]"
 shot ytm-artist
