@@ -369,6 +369,7 @@ func TestPrefetchOneAtATimeNextFirst(t *testing.T) {
 	s.Step("a new next track is fetched at once")
 	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "x", "slow", "d"))
 	require.Eventually(s, func() bool { return e.hits("x") == 1 }, testenv.Wait, 5*time.Millisecond)
+	require.Eventually(s, func() bool { return e.hits("slow") == 2 }, testenv.Wait, 5*time.Millisecond, "the one it cut off is asked for again")
 
 	s.Step("a refused track further off is asked for once")
 	e.cat.set(func(c *catalog) { c.later = map[string]error{"f": source.ErrTooManyRequests} })
