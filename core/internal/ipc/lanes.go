@@ -22,6 +22,7 @@ const (
 	laneLibs      = "libraries" // library configuration and state, per library
 	lanePlaylists = "playlists" // server playlists, per library
 	laneLocal     = "localPlaylists"
+	laneLogin     = "login"
 	laneSettings  = "settings"
 	laneCache     = "cache"
 	laneSave      = "save"
@@ -212,6 +213,11 @@ var lanes = map[string]access{
 
 // accessOf adds what only the params tell to the method's row.
 func accessOf(method string, p map[string]any) (access, bool) {
+	// Start at login may wait on a desktop's permission question, which must
+	// not hold the settings and playback lanes.
+	if _, ok := p["startAtLogin"]; ok && method == "settings.set" && len(p) == 1 {
+		return writes(laneLogin), true
+	}
 	a, ok := lanes[method]
 	// Playing a playlist or the favorites must see the changes sent before.
 	lists := method == "player.play" || method == "queue.add"

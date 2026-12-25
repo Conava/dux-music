@@ -15,7 +15,6 @@ import (
 )
 
 // portalAskTimeout bounds a permission question the desktop leaves open.
-// Playback commands wait behind the settings change meanwhile.
 const portalAskTimeout = 30 * time.Second
 
 // Start at login: the daemon alone, so no window opens.
@@ -48,16 +47,18 @@ func loginEntry() (autostart.Entry, error) {
 	return autostart.Entry{Dir: filepath.Join(config, "autostart"), Exec: program}, err
 }
 
-// followLoginEntry matches the setting and the entry at start: a removed entry
-// turns the setting off, and one that is there gets the program's current path.
+// followLoginEntry matches the setting and the entry at start: an entry that
+// was removed or turned off turns the setting off.
 func followLoginEntry(d *daemon, entry autostart.Entry) {
 	if !d.Settings.Get().StartAtLogin {
 		return
 	}
-	if entry.Present() {
-		if err := entry.Set(true); err != nil {
-			log.Warnf("start at login: %v", err)
-		}
+	on, err := entry.Refresh()
+	if err != nil {
+		log.Warnf("start at login: %v", err)
+		return
+	}
+	if on {
 		return
 	}
 	if _, err := d.Settings.Set(map[string]any{"startAtLogin": false}); err != nil {

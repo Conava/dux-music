@@ -20,7 +20,10 @@ const (
 	marker = "X-DuxMusic-Autostart=true"
 )
 
-var errForeign = errors.New("another autostart entry has this name; remove it first")
+var (
+	errForeign      = errors.New("another autostart entry has this name; remove it first")
+	errUnusablePath = errors.New("the program's path can't go into an autostart entry")
+)
 
 // Entry is the autostart file in Dir that runs Exec.
 type Entry struct{ Dir, Exec string }
@@ -39,10 +42,57 @@ func (e Entry) read() (there, ours bool, err error) {
 	return true, strings.Contains(string(data), "\n"+marker+"\n"), nil
 }
 
-// Present says whether the entry written here exists.
-func (e Entry) Present() bool {
-	_, ours, _ := e.read()
-	return ours
+// Refresh says whether the entry written here is still on. One a desktop tool
+// turned off stays as it is. A program that is gone is replaced in the Exec
+// line; a present one stays, so a second build doesn't take the entry over.
+func (e Entry) Refresh() (bool, error) {
+	_, ours, err := e.read()
+	if err != nil || !ours {
+		return false, err
+	}
+	data, err := os.ReadFile(e.path())
+	if err != nil {
+		return false, err
+	}
+	lines := strings.Split(string(data), "\n")
+	at := -1
+	for i, line := range lines {
+		switch {
+		case line == "Hidden=true" || line == "X-GNOME-Autostart-enabled=false":
+			return false, nil
+		case strings.HasPrefix(line, "Exec="):
+			at = i
+		}
+	}
+	if at < 0 {
+		return true, nil
+	}
+	if _, err := exec.LookPath(program(lines[at])); err == nil {
+		return true, nil
+	}
+	if strings.ContainsFunc(e.Exec, unicode.IsControl) {
+		return true, errUnusablePath
+	}
+	lines[at] = "Exec=" + quote(e.Exec) + " daemon"
+	return true, atomicfile.WriteFile(e.path(), []byte(strings.Join(lines, "\n")), 0o644)
+}
+
+// program is the first argument of an Exec line, quote undone.
+func program(line string) string {
+	v := strings.ReplaceAll(strings.TrimPrefix(line, "Exec="), `\\`, `\`)
+	rest, quoted := strings.CutPrefix(v, `"`)
+	if !quoted {
+		first, _, _ := strings.Cut(v, " ")
+		return first
+	}
+	var out strings.Builder
+	for i := 0; i < len(rest) && rest[i] != '"'; i++ {
+		if (rest[i] == '\\' || rest[i] == '%') && i+1 < len(rest) {
+			i++
+		}
+		out.WriteByte(rest[i])
+	}
+	return out.String()
 }
 
 // Set writes or removes the entry. A file someone else put there is left alone.
@@ -61,7 +111,7 @@ func (e Entry) Set(on bool) error {
 		return errForeign
 	}
 	if strings.ContainsFunc(e.Exec, unicode.IsControl) {
-		return errors.New("the program's path can't go into an autostart entry")
+		return errUnusablePath
 	}
 	if err := os.MkdirAll(e.Dir, 0o700); err != nil {
 		return err

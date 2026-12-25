@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -26,7 +28,8 @@ func TestTheSettingFollowsTheEntryAtStart(t *testing.T) {
 			require.NoError(t, entry.Set(tc.file))
 			followLoginEntry(&daemon{Deps: ipc.Deps{Settings: store}}, entry)
 			assert.Equal(t, tc.want, store.Get().StartAtLogin)
-			assert.Equal(t, tc.file, entry.Present())
+			_, err = os.Stat(filepath.Join(entry.Dir, autostart.FileName))
+			assert.Equal(t, tc.file, err == nil)
 		})
 	}
 }
