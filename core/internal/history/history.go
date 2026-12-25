@@ -200,7 +200,10 @@ CREATE TABLE suggestions (
 	PRIMARY KEY (day, shelf, library, kind, id, policy, reason, seed_kind, seed_id, seed_library)
 ) WITHOUT ROWID;
 CREATE INDEX suggestions_artist ON suggestions(library, artist_id, artist, day);
-`}
+`,
+
+	recommendTables,
+}
 
 // Play is one counted play; PlayedAt is unix seconds.
 type Play struct {
@@ -282,12 +285,15 @@ type Store struct {
 
 func key(lib, id string) string { return lib + "\x00" + id }
 
-func Open(ctx context.Context, path string) (*Store, error) {
+func Open(ctx context.Context, path string) (*Store, error) { return OpenAt(ctx, path, time.Now) }
+
+// OpenAt is Open with a clock of its own.
+func OpenAt(ctx context.Context, path string, now func() time.Time) (*Store, error) {
 	db, err := library.OpenDB(ctx, path, migrations)
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{db: db, now: time.Now, fetching: map[string]chan struct{}{}, changed: map[string]bool{}}
+	s := &Store{db: db, now: now, fetching: map[string]chan struct{}{}, changed: map[string]bool{}}
 	s.bg, s.cancel = context.WithCancel(context.Background())
 	return s, s.reload(ctx)
 }
@@ -476,7 +482,7 @@ func (s *Store) Clear(ctx context.Context) error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, table := range []string{"listens", "autoplay", "tracks", "sources", "reactions", "releases", "suggestions"} {
+	for _, table := range []string{"listens", "autoplay", "tracks", "sources", "reactions", "releases", "suggestions", "recommended", "similar_lists"} {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
 			return err
 		}
