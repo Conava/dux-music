@@ -71,7 +71,7 @@ func (p *Player) startContinue(play bool, done chan<- error) {
 	p.feeding = true
 	go func() {
 		cctx, cancel := context.WithTimeout(p.runCtx, continueTimeout)
-		tracks, err := p.cfg.Continue(cctx, mode, seeds, queuedRefs(items))
+		tracks, why, err := p.cfg.Continue(cctx, mode, seeds, queuedRefs(items))
 		cancel()
 		finish(p.doPlay(p.runCtx, func(ctx context.Context) error {
 			p.feeding = false
@@ -95,7 +95,7 @@ func (p *Player) startContinue(play bool, done chan<- error) {
 				fresh := slices.DeleteFunc(tracks, func(t source.Track) bool { return queued[t.Ref()] || p.feedDropped[t.Library] })
 				switch {
 				case len(fresh) > 0:
-					p.queue.ExtendAuto(fresh)
+					p.queue.ExtendAuto(fresh, why)
 					grew = true
 				case err == nil:
 					// Asking again after the same track would find the same.
@@ -103,9 +103,14 @@ func (p *Player) startContinue(play bool, done chan<- error) {
 				}
 			}
 			if play {
+				// only now is the track before it left for good
+				left, skipped := p.leftAtOnce()
 				if !p.queue.Advance() {
 					p.publishStatus()
 					return cmp.Or(err, errors.New("found nothing to continue the queue with"))
+				}
+				if done != nil && skipped {
+					p.turnDown(left)
 				}
 				p.turn = turnPlayed
 				if done != nil {

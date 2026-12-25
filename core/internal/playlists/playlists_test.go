@@ -37,10 +37,12 @@ func TestStoreEditsSurviveReopen(t *testing.T) {
 
 	require.NoError(t, s.Add(ctx, p.ID, []source.Track{tr("srv", "c"), tr("local", "d")}, 1))
 	require.NoError(t, s.Move(ctx, p.ID, 3, 0))
-	require.NoError(t, s.Remove(ctx, p.ID, []int{1}))
+	_, err = s.Remove(ctx, p.ID, []int{1})
+	require.NoError(t, err)
 	require.NoError(t, s.Rename(ctx, p.ID, "Road"))
 	require.NoError(t, s.SetCover(ctx, p.ID, Cover{Type: "shape", Accent: "teal", Shape: "clover"}))
-	require.Error(t, s.Remove(ctx, p.ID, []int{9}))
+	_, err = s.Remove(ctx, p.ID, []int{9})
+	require.Error(t, err)
 	require.Error(t, s.Rename(ctx, p.ID, " "))
 	require.NoError(t, s.Close())
 
@@ -79,8 +81,8 @@ func TestStoreEdits(t *testing.T) {
 		{"move down", func(id string) error { return s.Move(ctx, id, 0, 2) }, []string{"l:b", "l:c", "l:a", "l:d"}, false},
 		{"move up", func(id string) error { return s.Move(ctx, id, 3, 1) }, []string{"l:a", "l:d", "l:b", "l:c"}, false},
 		{"move out of range", func(id string) error { return s.Move(ctx, id, 0, 4) }, []string{"l:a", "l:b", "l:c", "l:d"}, true},
-		{"remove several", func(id string) error { return s.Remove(ctx, id, []int{3, 0}) }, []string{"l:b", "l:c"}, false},
-		{"remove one bad position", func(id string) error { return s.Remove(ctx, id, []int{1, 4}) }, []string{"l:a", "l:b", "l:c", "l:d"}, true},
+		{"remove several", func(id string) error { _, err := s.Remove(ctx, id, []int{3, 0}); return err }, []string{"l:b", "l:c"}, false},
+		{"remove one bad position", func(id string) error { _, err := s.Remove(ctx, id, []int{1, 4}); return err }, []string{"l:a", "l:b", "l:c", "l:d"}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

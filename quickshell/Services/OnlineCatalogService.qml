@@ -655,8 +655,8 @@ Singleton {
         _paging = {};
     }
 
-    function startRadio(track) {
-        PlayerService.playRadio(track);
+    function startRadio(track, shelf) {
+        PlayerService.playRadio(track, shelf);
     }
 
     // then([track]) with the radio of a track, the track first, or {error, code}

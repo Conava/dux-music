@@ -26,17 +26,19 @@ const (
 	laneCache     = "cache"
 	laneSave      = "save"
 	laneHistory   = "history"
-	laneScrobble  = "scrobble"
-	laneLyrics    = "lyrics"
-	laneDevices   = "devices"
-	laneSignIn    = "signIn"
-	laneRetry     = "retry"
-	laneMarkFiles = "markFiles"
-	laneArtists   = "artistInfo"
-	laneFiles     = "files"
-	laneRules     = "winrules"
-	laneUI        = "ui"
-	laneSubscribe = "subscriptions"
+	// What was suggested has a lane of its own: no page shows it.
+	laneSuggestions = "suggestions"
+	laneScrobble    = "scrobble"
+	laneLyrics      = "lyrics"
+	laneDevices     = "devices"
+	laneSignIn      = "signIn"
+	laneRetry       = "retry"
+	laneMarkFiles   = "markFiles"
+	laneArtists     = "artistInfo"
+	laneFiles       = "files"
+	laneRules       = "winrules"
+	laneUI          = "ui"
+	laneSubscribe   = "subscriptions"
 
 	// laneNewLibrary writes the libraries lane for a library that has no id
 	// yet: only reads of all libraries wait for it.
@@ -171,7 +173,8 @@ var lanes = map[string]access{
 	"save.cancel":  writes(laneSave),
 	"history.list": reads(laneHistory), "history.top": reads(laneHistory), "history.recent": reads(laneHistory),
 	"history.albums": reads(laneHistory), "history.stats": reads(laneHistory),
-	"history.clear":   writes(laneHistory),
+	"history.clear":     writes(laneHistory, laneSuggestions),
+	"history.suggested": writes(laneSuggestions), "history.suggestedArtists": reads(laneSuggestions),
 	"scrobble.status": reads(laneScrobble), "scrobble.connect": writes(laneScrobble),
 	"scrobble.finishAuth": writes(laneScrobble), "scrobble.disconnect": writes(laneScrobble),
 	"scrobble.test": writes(laneScrobble), "scrobble.setEnabled": writes(laneScrobble),

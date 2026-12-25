@@ -131,6 +131,26 @@ DFloatingWindow {
         value: window.headerFieldPlanned
     }
 
+    // suggestions are counted on the page that shows, clear of the pill
+    readonly property string shownRoute: Router.route
+    onShownRouteChanged: SuggestionService.newVisit()
+    onVisibleChanged: {
+        if (visible)
+            SuggestionService.poke();
+        else
+            SuggestionService.newVisit();
+    }
+    Binding {
+        target: SuggestionService
+        property: "covered"
+        value: !window.appShown || window.inlineSettingsOpen || Router.nowPlayingOpen || sideHost.covering || window.sheetOpen || shortcuts.dialogOpen || Router.editing
+    }
+    Binding {
+        target: SuggestionService
+        property: "bottomInset"
+        value: Router.pageEndInset
+    }
+
     // the page ends scroll clear of the pill, following its slide
     Binding {
         target: Router
@@ -162,12 +182,38 @@ DFloatingWindow {
         Component.onCompleted: forceActiveFocus()
 
         readonly property Item keyItem: Window.activeFocusItem
+        // nothing is counted while minimized, so coming back looks again
+        readonly property int windowVisibility: Window.visibility
+        onWindowVisibilityChanged: SuggestionService.poke()
         // the keyboard went on to the page behind the opened rail
         onKeyItemChanged: {
             if (navRail.open && main.holds(keyItem))
                 navRail.open = false;
         }
-        Keys.onShortcutOverride: event => event.accepted = shortcuts.dropdownOpen
+        // the first pointer, wheel or touch input of a page. Here as an ancestor of everything: a layer on top
+        // would take the hover from what is below.
+        HoverHandler {
+            enabled: !SuggestionService.touched
+            onPointChanged: SuggestionService.pointerAt(point.scenePosition)
+        }
+        WheelHandler {
+            enabled: !SuggestionService.touched
+            blocking: false
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: SuggestionService.input()
+        }
+        PointHandler {
+            acceptedButtons: Qt.AllButtons
+            enabled: !SuggestionService.touched
+            onActiveChanged: if (active)
+                SuggestionService.input()
+        }
+
+        // the keys no field takes
+        Keys.onShortcutOverride: event => {
+            SuggestionService.input();
+            event.accepted = shortcuts.dropdownOpen;
+        }
 
         WindowShortcuts {
             id: shortcuts

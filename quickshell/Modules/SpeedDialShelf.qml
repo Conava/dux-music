@@ -74,7 +74,8 @@ Column {
             plateText: Theme.onPrimaryContainer
             onClicked: {
                 PlayerService.shuffleTracks([], {
-                    "type": "tracks"
+                    "type": "tracks",
+                    "shelf": "speedDial"
                 }, false);
             }
         }
@@ -97,7 +98,7 @@ Column {
                 art: modelData.kind === "playlist" ? playlistArt : modelData.kind === "artist" ? artistArt : modelData.kind === "album" ? albumArt : null
                 // Router.go keeps the history that openEntry would clear
                 onClicked: {
-                    Router.go(modelData.route.page, modelData.route.itemId);
+                    Router.go(modelData.route.page, modelData.route.itemId, undefined, "speedDial");
                 }
 
                 Component {

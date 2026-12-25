@@ -358,16 +358,16 @@ Singleton {
         };
         const at = Math.max(0, Math.min(index ?? 0, list.length - 1));
         if (ctx.type === "album" && list.length === (CatalogService.album(ctx.id)?.trackCount ?? -1)) {
-            playAlbum(ctx.id, false, at, CatalogService.track(list[at]));
+            playAlbum(ctx.id, false, at, CatalogService.track(list[at]), ctx.shelf);
             return;
         }
         const p = ctx.type === "playlist" ? PlaylistService.playlist(ctx.id) : null;
         // only the playlist in its own order (a sorted or searched view plays as shown)
         if (p?.loaded && list.length === p.items.length && list.every((t, i) => t.position === undefined || t.position === i)) {
             if (p.kind === "local")
-                _playLocalPlaylist(p, at, false, CatalogService.track(list[at]));
+                _playLocalPlaylist(p, at, false, CatalogService.track(list[at]), ctx.shelf);
             else
-                _playServerPlaylist(p, at, CatalogService.track(list[at]));
+                _playServerPlaylist(p, at, CatalogService.track(list[at]), ctx.shelf);
             return;
         }
         const w = _refsAround(list, at);
@@ -403,22 +403,21 @@ Singleton {
         };
     }
 
-    function _playServerPlaylist(p, index, track) {
+    function _playServerPlaylist(p, index, track, shelf) {
+        const context = {
+            "type": "playlist",
+            "id": p.id,
+            "shelf": shelf
+        };
         _start({
-            "context": {
-                "type": "playlist",
-                "id": p.id
-            },
+            "context": context,
             "track": track ?? null,
             "item": p,
             "method": "player.play",
             "params": {
                 "playlist": p.id,
                 "index": index,
-                "origin": _originOf({
-                    "type": "playlist",
-                    "id": p.id
-                })
+                "origin": _originOf(context)
             }
         });
     }
@@ -434,11 +433,11 @@ Singleton {
         };
         const from = filtered ? "" : _shuffleSource(ctx);
         if (from === "album") {
-            playAlbum(ctx.id, true);
+            playAlbum(ctx.id, true, 0, null, ctx.shelf);
             return;
         }
         if (from === "localPlaylist") {
-            _playLocalPlaylist(PlaylistService.playlist(ctx.id), 0, true);
+            _playLocalPlaylist(PlaylistService.playlist(ctx.id), 0, true, null, ctx.shelf);
             return;
         }
         if (from !== "") {
@@ -456,6 +455,7 @@ Singleton {
                 params.play = false;
             if (ctx.albums === true)
                 params.albums = true;
+            shelfParams(params, ctx);
             // nobody started a staged queue, so it shows once the daemon has it
             if (queueOnly === "stage") {
                 DaemonBridge.request("player.shuffleFrom", params, root.startFailText, done, done);
@@ -496,13 +496,15 @@ Singleton {
     }
 
     // every track of an artist, album by album, as the daemon lists them
-    function playArtist(artist, shuffleFirst) {
+    function playArtist(artist, shuffleFirst, shelf) {
+        const context = {
+            "type": "artist",
+            "id": artist.id,
+            "name": artist.name,
+            "shelf": shelf
+        };
         _start({
-            "context": {
-                "type": "artist",
-                "id": artist.id,
-                "name": artist.name
-            },
+            "context": context,
             "item": {
                 "library": artist.library,
                 "title": artist.name
@@ -512,39 +514,38 @@ Singleton {
                 "shuffle": shuffleFirst === true,
                 "library": artist.library,
                 "artist": artist.rawId,
-                "origin": _originOf({
-                    "type": "artist",
-                    "id": artist.id,
-                    "name": artist.name
-                })
+                "origin": _originOf(context)
             }
         });
     }
 
     // album ids are "library:albumId", the ref form the daemon takes
-    function playAlbum(albumId, shuffleFirst, index, track) {
+    function playAlbum(albumId, shuffleFirst, index, track, shelf) {
+        const context = {
+            "type": "album",
+            "id": albumId,
+            "shelf": shelf
+        };
         _start({
-            "context": {
-                "type": "album",
-                "id": albumId
-            },
+            "context": context,
             "track": shuffleFirst === true ? null : (track ?? null),
             "item": CatalogService.album(albumId),
             "method": "player.play",
-            "params": {
+            "params": shelfParams({
                 "shuffle": shuffleFirst === true,
                 "album": albumId,
                 "index": index ?? 0
-            }
+            }, context)
         });
     }
 
     // Plays the radio of a track, the track first: it shows at once and a newer start replaces it while the radio loads.
-    function playRadio(track) {
+    function playRadio(track, shelf) {
         const ctx = {
             "type": "radio",
             "id": track.id,
-            "name": track.title
+            "name": track.title,
+            "shelf": shelf
         };
         const id = _beginPick(ctx, track, null, 0, null, true);
         if (id === 0)
@@ -566,7 +567,8 @@ Singleton {
                     "kind": "radio",
                     "library": track.library,
                     "id": track.id,
-                    "name": track.title
+                    "name": track.title,
+                    "shelf": ctx.shelf ?? ""
                 }
             });
         });
@@ -574,11 +576,12 @@ Singleton {
 
     // plays a live album or playlist (one the catalog doesn't hold) with the tracks its library lists; startAt is the
     // row to start from; view (plain data, see PlaylistService.arrangeView) plays the whole list as that view shows it
-    function playLive(kind, item, shuffleFirst, startAt, view, startId) {
+    function playLive(kind, item, shuffleFirst, startAt, view, startId, shelf) {
         const ctx = {
             "type": kind,
             "id": item.id,
-            "name": item.title ?? item.name ?? ""
+            "name": item.title ?? item.name ?? "",
+            "shelf": shelf
         };
         // shown now; the tracks come from the library first
         const id = _beginPick(ctx, null, null, 0, item, true);
@@ -612,24 +615,26 @@ Singleton {
 
     // startAt: the row to start from, startId the track it should hold (the nearest one with that id if the list changed); view (plain data, see PlaylistService.arrangeView) plays the whole list as that view shows it
     // (each track carries its item position)
-    function playPlaylist(id, shuffleFirst, startAt, view, startId) {
+    function playPlaylist(id, shuffleFirst, startAt, view, startId, shelf) {
         const p = PlaylistService.playlist(id);
         if (!p)
             return;
         if (shuffleFirst && !view) {
             shuffleTracks([], {
                 "type": "playlist",
-                "id": id
+                "id": id,
+                "shelf": shelf
             });
             return;
         }
         if (p.kind === "local") {
-            _playLocalPlaylist(p, startAt ?? 0, false);
+            _playLocalPlaylist(p, startAt ?? 0, false, null, shelf);
             return;
         }
         const ctx = {
             "type": "playlist",
-            "id": id
+            "id": id,
+            "shelf": shelf
         };
         const pick = _beginPick(ctx, null, null, 0, p, true);
         if (pick === 0)
@@ -637,13 +642,14 @@ Singleton {
         PlaylistService.loadPlaylist(id, () => root._startTracks(pick, view ? PlaylistService.positionedTracks(id) : PlaylistService.playlistTracks(id), ctx, false, I18n.tr("This playlist is empty", "toast when playing a playlist with no tracks"), startAt === undefined ? undefined : PlaylistService.resolvedIndex(id, startAt), view, startId), () => root._endPick(pick, true));
     }
 
-    function enqueue(refs, playNext) {
+    // from: the context they were taken from a shelf with, see Catalog.queuedFrom
+    function enqueue(refs, playNext, from) {
         if (refs.length === 0)
             return;
-        const params = {
+        const params = shelfParams({
             "tracks": Catalog.refsOf(refs),
             "next": playNext === true
-        };
+        }, from);
         const failText = I18n.tr("Couldn't add to the queue", "toast when adding tracks to the play queue fails");
         const tracks = refs.map(r => CatalogService.track(r));
         if (queue.length === 0 || tracks.some(t => t === null)) {
@@ -1173,96 +1179,41 @@ Singleton {
         return "";
     }
 
-    function _playLocalPlaylist(p, index, shuffleFirst, track) {
+    function _playLocalPlaylist(p, index, shuffleFirst, track, shelf) {
+        const context = {
+            "type": "playlist",
+            "id": p.id,
+            "shelf": shelf
+        };
         _start({
-            "context": {
-                "type": "playlist",
-                "id": p.id
-            },
+            "context": context,
             "track": shuffleFirst ? null : (track ?? null),
             "item": p,
             "method": "localPlaylists.play",
-            "params": {
+            "params": shelfParams({
                 "id": p.rawId,
                 "index": index,
                 "shuffle": shuffleFirst
-            }
+            }, context)
         });
     }
 
-    // context.albums: the list is made of albums, so shuffle orders the albums and keeps each in track order
     function _originOf(context) {
-        const origin = _kindOrigin(context);
-        if (context.albums === true)
-            origin.albums = true;
-        return origin;
+        return Catalog.originOf(context, {
+            "album": id => CatalogService.album(id),
+            "playlist": id => PlaylistService.playlist(id),
+            "artist": id => CatalogService.artist(id),
+            "libraryName": id => CatalogService.libraryName(id),
+            "genreName": id => CatalogService.genre(id)?.name ?? "",
+            "searchQuery": CatalogService.searchQuery
+        });
     }
 
-    function _kindOrigin(context) {
-        switch (context.type) {
-        case "album":
-            {
-                // a live album isn't in the catalog; its id still says where it lives
-                const a = CatalogService.album(context.id);
-                const at = context.id.indexOf(":");
-                return {
-                    "kind": "album",
-                    "library": a?.library ?? context.id.slice(0, Math.max(at, 0)),
-                    "id": a?.rawId ?? context.id.slice(at + 1),
-                    "name": a?.title ?? context.name ?? ""
-                };
-            }
-        case "playlist":
-            {
-                const p = PlaylistService.playlist(context.id);
-                const at = context.id.indexOf(":");
-                return {
-                    "kind": "playlist",
-                    "library": p?.library ?? context.id.slice(0, Math.max(at, 0)),
-                    "id": p?.rawId ?? context.id.slice(at + 1),
-                    "name": p?.name ?? context.name ?? ""
-                };
-            }
-        case "artist":
-            {
-                // an artist on tracks only isn't in the catalog's list; its id still says where it lives
-                const a = CatalogService.artist(context.id);
-                const at = context.id.indexOf(":");
-                return {
-                    "kind": "artist",
-                    "library": a?.library ?? context.id.slice(0, at),
-                    "id": a?.rawId ?? context.id.slice(at + 1),
-                    "name": a?.name ?? context.name ?? ""
-                };
-            }
-        case "library":
-            return {
-                "kind": "library",
-                "library": context.id,
-                "id": context.id,
-                "name": CatalogService.libraryName(context.id)
-            };
-        case "genre":
-        case "view":
-            return {
-                "kind": context.type,
-                "id": context.id ?? "",
-                "name": context.type === "genre" ? (CatalogService.genre(context.id)?.name ?? "") : ""
-            };
-        case "search":
-            return {
-                "kind": "search",
-                "name": CatalogService.searchQuery
-            };
-        case "favorites":
-        case "history":
-            return {
-                "kind": context.type
-            };
-        }
-        return {
-            "kind": "tracks"
-        };
+    // the origin param of a play whose origin the daemon works out itself: only sent to name the shelf
+    function shelfParams(params, context) {
+        if (context?.shelf)
+            params.origin = _originOf(context);
+        return params;
     }
 
     Component.onCompleted: {
@@ -1500,8 +1451,8 @@ Singleton {
     function createPlaylist(name, libraryId, done) {
         PlaylistService.createPlaylist(name, libraryId, done);
     }
-    function addToPlaylist(id, refs, failed) {
-        return PlaylistService.addToPlaylist(id, refs, failed);
+    function addToPlaylist(id, refs, failed, reason) {
+        return PlaylistService.addToPlaylist(id, refs, failed, reason);
     }
     function renamePlaylist(id, name) {
         PlaylistService.renamePlaylist(id, name);

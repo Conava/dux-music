@@ -17,9 +17,10 @@ import (
 // editedSource takes playlist edits and answers them with fail.
 type editedSource struct {
 	plainSource
-	fail error
-	edit source.PlaylistEdit
-	move [2]int
+	fail  error
+	edit  source.PlaylistEdit
+	move  [2]int
+	reads int
 }
 
 func (s *editedSource) CreatePlaylist(context.Context, string, []string) (source.Playlist, error) {
@@ -38,6 +39,12 @@ func (s *editedSource) MovePlaylistTrack(_ context.Context, _ string, from, to i
 
 func newEditRig(t *testing.T) (*Registry, *editedSource, <-chan map[string]string) {
 	t.Helper()
+	r, src, events, _ := newEditRigBus(t)
+	return r, src, events
+}
+
+func newEditRigBus(t *testing.T) (*Registry, *editedSource, <-chan map[string]string, *Bus) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	store, err := library.Open(ctx, dbPath(t))
@@ -54,7 +61,7 @@ func newEditRig(t *testing.T) (*Registry, *editedSource, <-chan map[string]strin
 	RegisterLibraries(r, deps)
 	events := make(chan map[string]string, 8)
 	deps.Bus.On(ctx, func(_ string, data any) { events <- data.(map[string]string) }, TopicPlaylists)
-	return r, src, events
+	return r, src, events, deps.Bus
 }
 
 // The rows a client expects reach the source; without them an edit is what it

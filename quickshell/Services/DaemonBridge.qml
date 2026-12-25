@@ -132,6 +132,13 @@ Singleton {
             _subscription(count > 0 ? "subscribe" : "unsubscribe", [topic]);
     }
 
+    // Tells the daemon an event has been dealt with: it waits for the subscription to go. The handler stays, so
+    // the next connection subscribes again.
+    function acknowledge(topic) {
+        if (subscribed)
+            _subscription("unsubscribe", [topic]);
+    }
+
     // Drops a topic's handlers and its subscription (per-watch topics like files:<watchId>).
     function unsubscribeTopic(topic) {
         if (!topicHandlers[topic])

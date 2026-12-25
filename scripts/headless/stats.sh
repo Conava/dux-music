@@ -43,6 +43,30 @@ done
 dp pause >/dev/null
 expect "one real play counted" "$(plays 7)" 1
 
+# a track played from a Home shelf is stored with the shelf's id; too short a listen to count in the numbers below
+ui surface home '{"zones":{"shelves":[{"id":"mostplayed","type":"mostPlayed","hidden":false,"placement":"auto","options":{"layout":"ranked","size":"m"}}]}}'
+go home
+shelf_row() { [ -n "$(ask shelfRowPoint mostPlayed 1)" ]; }
+wait_until "the Most played shelf" 20 shelf_row
+settle 1.5
+read -r px py < <(ask shelfRowPoint mostPlayed 1)
+wclick "$px" "$py"
+is_playing() { dp ipc queue.list | grep -q '"shelf": *"mostPlayed"'; }
+wait_until "the shelf's track to play" 10 is_playing
+sleep 3
+# the listen is written once another play replaces it
+dp play "$dir" >/dev/null
+dp pause >/dev/null
+stored_shelves() {
+    python3 -I -c 'import sqlite3, sys
+db = sqlite3.connect(sys.argv[1], timeout=10)
+print(",".join(r[0] for r in db.execute("SELECT s.shelf FROM listens l JOIN sources s ON s.id = l.source WHERE s.shelf != \"\"")))' "$XDG_DATA_HOME/dmusic/history.db"
+}
+shelf_stored() { [ "$(stored_shelves)" = mostPlayed ]; }
+wait_until "the listen to be stored" 10 shelf_stored
+expect "the shelf is in the stored listen" "$(stored_shelves)" mostPlayed
+ui resetSurface home
+
 # copies of that play 1, 3, 5, 10, 15 and 20 days back, and one 40 days back
 python3 -I -c '
 import json, sqlite3, sys, time

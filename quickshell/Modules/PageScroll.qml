@@ -26,7 +26,11 @@ Item {
         parent: scroll.view
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         blocking: false
-        onWheel: scroll.release()
+        onWheel: {
+            scroll.release();
+            // a view takes the wheel before the window sees it
+            SuggestionService.input();
+        }
     }
 
     // Home and the kept pages stay built while hidden: they only follow the route while they show, and register

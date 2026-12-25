@@ -17,6 +17,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/similar"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -30,6 +31,12 @@ const (
 	// read: it counts, and is left out wherever its track would be shown.
 	flagDamaged
 	flagImported
+)
+
+// autoplay.mode and autoplay.signal, like the codes below.
+var (
+	modeCodes   = []string{"", player.ContinueSimilar, player.ContinueRandom}
+	signalCodes = []string{"", similar.SignalArtist, similar.SignalCollaborator, similar.SignalGenre, similar.SignalPlaylist, similar.SignalServer}
 )
 
 // listens.began and listens.ended are the place of the word here; NULL is
@@ -178,9 +185,10 @@ func (s *Store) insert(ctx context.Context, l player.Listen) (id int64, t source
 	var origin any
 	if o := l.Origin; o.Kind != "" {
 		var row int64
-		err := tx.QueryRowContext(ctx, `INSERT INTO sources (kind, library, ref, name) VALUES (?, ?, ?, ?)
-			ON CONFLICT (kind, library, ref) DO UPDATE SET name = CASE WHEN excluded.name = '' THEN name ELSE excluded.name END
-			RETURNING id`, source.Clean(o.Kind), source.Clean(o.Library), source.Clean(o.ID), source.Clean(o.Name)).Scan(&row)
+		err := tx.QueryRowContext(ctx, `INSERT INTO sources (kind, library, ref, name, shelf) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (kind, library, ref, shelf, CASE WHEN ref = '' THEN name ELSE '' END)
+			DO UPDATE SET name = CASE WHEN excluded.name = '' THEN name ELSE excluded.name END
+			RETURNING id`, source.Clean(o.Kind), source.Clean(o.Library), source.Clean(o.ID), source.Clean(o.Name), source.Clean(o.Shelf)).Scan(&row)
 		if err != nil {
 			return 0, t, false, err
 		}
@@ -204,7 +212,37 @@ func (s *Store) insert(ctx context.Context, l player.Listen) (id int64, t source
 	if err != nil {
 		return 0, t, false, err
 	}
+	if l.Auto && l.Why != nil {
+		if err := insertWhy(ctx, tx, free.Int64, *l.Why); err != nil {
+			return 0, t, false, err
+		}
+	}
 	return free.Int64, t, moved, tx.Commit()
+}
+
+// noSnapshot stands for the track of a seed that was never listened to, until
+// a listen or an import brings it.
+const noSnapshot = "{}"
+
+func insertWhy(ctx context.Context, tx *sql.Tx, listen int64, why player.Why) error {
+	mode := code(modeCodes, why.Mode)
+	if mode == nil {
+		return nil
+	}
+	var seed any
+	if r := why.Seed; r.Library != "" && r.ID != "" {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO tracks (library, track_id, album_id, track) VALUES (?, ?, '', ?) ON CONFLICT DO NOTHING",
+			r.Library, r.ID, []byte(noSnapshot)); err != nil {
+			return err
+		}
+		var row int64
+		if err := tx.QueryRowContext(ctx, "SELECT id FROM tracks WHERE library = ? AND track_id = ?", r.Library, r.ID).Scan(&row); err != nil {
+			return err
+		}
+		seed = row
+	}
+	_, err := tx.ExecContext(ctx, "INSERT INTO autoplay (listen, mode, seed, signal, policy) VALUES (?, ?, ?, ?, ?)", listen, mode, seed, code(signalCodes, why.Signal), why.Policy)
+	return err
 }
 
 func snapshotOf(t source.Track) ([]byte, error) {
@@ -481,8 +519,9 @@ func importListens(ctx context.Context, tx *sql.Tx, listens []Imported, order []
 				// A number JSON has no word for: this entry only.
 				continue
 			}
-			if _, err := tx.ExecContext(ctx, "INSERT INTO tracks (library, track_id, album_id, track) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING",
-				t.Library, t.ID, t.AlbumID, data); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO tracks (library, track_id, album_id, track) VALUES (?, ?, ?, ?)
+				ON CONFLICT (library, track_id) DO UPDATE SET album_id = excluded.album_id, track = excluded.track
+				WHERE CAST(tracks.track AS TEXT) = ?`, t.Library, t.ID, t.AlbumID, data, noSnapshot); err != nil {
 				return 0, 0, err
 			}
 			if err := tx.QueryRowContext(ctx, "SELECT id FROM tracks WHERE library = ? AND track_id = ?", t.Library, t.ID).Scan(&row); err != nil {

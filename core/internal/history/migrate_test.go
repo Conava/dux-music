@@ -2,16 +2,24 @@ package history
 
 import (
 	"context"
+	"crypto/sha256"
+	"database/sql/driver"
 	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"modernc.org/sqlite"
 
 	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -164,17 +172,22 @@ annotateAlbum C 2 1799996400
 `
 
 func TestPlaysOfAnEarlierVersionAnswerAsBefore(t *testing.T) {
-	for _, version := range []int{3, 4} {
+	for _, version := range []int{3, 4, 5} {
 		t.Run(fmt.Sprint("schema ", version), func(t *testing.T) {
 			ctx := context.Background()
 			path := filepath.Join(t.TempDir(), "history.db")
-			old, err := library.OpenDB(ctx, path, migrations[:version])
+			old, err := library.OpenDB(ctx, path, migrations[:min(version, 4)])
 			require.NoError(t, err)
 			for _, p := range oldPlays() {
 				_, err := old.ExecContext(ctx, "INSERT INTO plays VALUES (?, ?, ?, ?, ?)", p.library, p.id, p.album, p.at, []byte(p.track))
 				require.NoError(t, err)
 			}
 			require.NoError(t, old.Close())
+			if version == 5 {
+				released, err := library.OpenDB(ctx, path, migrations[:5])
+				require.NoError(t, err)
+				require.NoError(t, released.Close())
+			}
 
 			s, err := Open(ctx, path)
 			require.NoError(t, err)
@@ -215,4 +228,104 @@ func TestMigratingKeepsAlbumsAndCrowdedSeconds(t *testing.T) {
 	albums := []source.Album{{Library: "l", ID: "A"}}
 	s.Annotate(albums)
 	assert.Equal(t, 2, albums[0].PlayCount)
+}
+
+// A released migration is what files on disk already went through: a change
+// belongs in a new one.
+func TestReleasedMigrationsNeverChange(t *testing.T) {
+	assert.Equal(t, "dc4aef394d0e899d9e3322be51d6c1acaebba2bbf96a7cef6790a7b43e8680c0", fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(migrations[:5], "\x00")))))
+}
+
+// version5 writes a file as the release before shelves left it, with n listens
+// of sources.
+func version5(t *testing.T, path string, n int) {
+	t.Helper()
+	ctx := context.Background()
+	db, err := library.OpenDB(ctx, path, migrations[:5])
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `INSERT INTO tracks (id, library, track_id, album_id, track) VALUES (1, 'l', 'a', 'A', '{"library":"l","id":"a"}');
+		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
+		INSERT INTO sources (id, kind, library, ref, name) SELECT i + 6, 'album', 'l', 'r' || i, 'Album ' || i FROM n;
+		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
+		INSERT INTO listens (id, track, source, counted, flags) SELECT i * 1000, 1, i + 6, 1, 0 FROM n`, n)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+}
+
+const listensBySource = `SELECT format('%d %d %s/%s %s', l.id, s.id, s.library, s.ref, s.name) FROM listens l JOIN sources s ON s.id = l.source ORDER BY l.id`
+
+func TestAVersion5FileKeepsItsSourcesAndTakesTheNewRecords(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "history.db")
+	version5(t, path, 2)
+	s, err := Open(ctx, path)
+	require.NoError(t, err)
+	defer s.Close()
+	assert.Equal(t, []string{"1000 7 l/r1 Album 1", "2000 8 l/r2 Album 2"}, lines(t, s, listensBySource))
+	for i, shelf := range []string{"", "discover"} {
+		l := ended(uint64(i+1), trackA, testNow+int64(i), 150, player.EndNext)
+		l.Origin = player.Origin{Kind: "album", Library: "l", ID: "r1", Name: "Album 1", Shelf: shelf}
+		l.Auto, l.Why = shelf != "", &player.Why{Mode: player.ContinueRandom}
+		require.NoError(t, record(ctx, s, l))
+	}
+	got := lines(t, s, listensBySource)
+	assert.Equal(t, fmt.Sprintf("%d 7 l/r1 Album 1", testNow*1000), got[2], "the source it had")
+	assert.Equal(t, fmt.Sprintf("%d 9 l/r1 Album 1", (testNow+1)*1000), got[3], "another one for the shelf")
+	require.NoError(t, s.Suggested(ctx, []Suggestion{suggestion("a")}))
+	require.NoError(t, s.Clear(ctx))
+}
+
+// A daemon killed while it migrates leaves a whole file of one version, which
+// the next start takes on from.
+func TestAKilledMigrationLeavesAWholeVersion(t *testing.T) {
+	if path := os.Getenv("DMUSIC_TEST_KILLED_MIGRATION"); path != "" {
+		require.NoError(t, sqlite.RegisterScalarFunction("die", 0, func(*sqlite.FunctionContext, []driver.Value) (driver.Value, error) {
+			return nil, syscall.Kill(os.Getpid(), syscall.SIGKILL)
+		}))
+		cut := slices.Clone(migrations)
+		at := os.Getenv("DMUSIC_TEST_KILL_BEFORE")
+		require.Contains(t, cut[5], at)
+		cut[5] = strings.Replace(cut[5], at, "SELECT die();\n"+at, 1)
+		_, err := library.OpenDB(context.Background(), path, cut)
+		t.Fatalf("survived the migration: %v", err)
+	}
+	ctx := context.Background()
+	for _, from := range []int{3, 4, 5} {
+		for _, before := range []string{"DROP TABLE sources", "CREATE TABLE autoplay", "CREATE INDEX suggestions_artist"} {
+			t.Run(fmt.Sprintf("schema %d, %s", from, before), func(t *testing.T) {
+				path := filepath.Join(t.TempDir(), "history.db")
+				want := 0
+				if from == 5 {
+					version5(t, path, 500)
+					want = 500
+				} else {
+					old, err := library.OpenDB(ctx, path, migrations[:from])
+					require.NoError(t, err)
+					for _, p := range oldPlays() {
+						_, err := old.ExecContext(ctx, "INSERT INTO plays VALUES (?, ?, ?, ?, ?)", p.library, p.id, p.album, p.at, []byte(p.track))
+						require.NoError(t, err)
+					}
+					require.NoError(t, old.Close())
+					want = len(oldPlays())
+				}
+				child := exec.Command(os.Args[0], "-test.run=^TestAKilledMigrationLeavesAWholeVersion$")
+				child.Env = append(os.Environ(), "DMUSIC_TEST_KILLED_MIGRATION="+path, "DMUSIC_TEST_KILL_BEFORE="+before)
+				out, err := child.CombinedOutput()
+				require.ErrorContains(t, err, "signal: killed", string(out))
+
+				left, err := library.OpenDB(ctx, path, migrations[:5])
+				require.NoError(t, err, "a whole version 5")
+				var check string
+				require.NoError(t, left.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&check))
+				assert.Equal(t, "ok", check)
+				require.NoError(t, left.Close())
+
+				s, err := Open(ctx, path)
+				require.NoError(t, err)
+				defer s.Close()
+				assert.Equal(t, []string{fmt.Sprint(want)}, lines(t, s, "SELECT count(*) FROM listens"))
+				require.NoError(t, s.Suggested(ctx, []Suggestion{suggestion("a")}))
+			})
+		}
+	}
 }

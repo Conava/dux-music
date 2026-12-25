@@ -4,17 +4,26 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // Enqueue adds tracks to the end, or after the current track with next.
 func (p *Player) Enqueue(ctx context.Context, tracks []source.Track, next bool) error {
+	return p.EnqueueFrom(ctx, tracks, next, nil)
+}
+
+// EnqueueFrom is Enqueue for tracks queued from a place that is to be
+// recorded with their listens.
+func (p *Player) EnqueueFrom(ctx context.Context, tracks []source.Track, next bool, from *Origin) error {
 	return p.do(ctx, func(ctx context.Context) error {
 		if p.queue.Len() == 0 {
 			p.endCleared()
 		}
+		last := p.queue.nextUID
 		p.queue.Add(tracks, next)
+		p.queue.queuedFrom(last, from)
 		p.syncNext(ctx)
 		p.publishQueue()
 		p.publishStatus()
@@ -25,11 +34,39 @@ func (p *Player) Enqueue(ctx context.Context, tracks []source.Track, next bool) 
 // Insert puts tracks at queue index at, clamped; the current track keeps
 // playing.
 func (p *Player) Insert(ctx context.Context, tracks []source.Track, at int) error {
+	return p.InsertFrom(ctx, tracks, at, nil)
+}
+
+// InsertFrom is Insert with an origin, as EnqueueFrom. Without one, a track
+// that was removed comes back as it was; with one it is queued anew.
+func (p *Player) InsertFrom(ctx context.Context, tracks []source.Track, at int, from *Origin) error {
 	return p.do(ctx, func(ctx context.Context) error {
 		if p.queue.Len() == 0 || p.undoesClear(tracks, at) {
 			p.endCleared()
 		}
+		if from != nil {
+			for _, t := range tracks {
+				delete(p.queue.removed, t.Ref())
+			}
+		}
+		// Those whose removal was a rejection are wanted after all.
+		var back []removedItem
+		for _, t := range tracks {
+			if was, ok := p.queue.removed[t.Ref()]; ok && was.rejected {
+				back = append(back, was)
+			}
+		}
+		last := p.queue.nextUID
 		p.queue.Insert(tracks, at)
+		p.queue.queuedFrom(last, from)
+		for _, was := range back {
+			for i := range p.queue.items {
+				if it := &p.queue.items[i]; it.UID > last && it.Track.Ref() == was.Track.Ref() {
+					it.Told = false
+				}
+			}
+			p.cfg.Publish(TopicTurnedDown, TurnedDown{Track: was.Track, Why: was.Why, Undone: true, Told: time.Now()})
+		}
 		p.syncNext(ctx)
 		p.publishQueue()
 		p.publishStatus()
@@ -39,9 +76,21 @@ func (p *Player) Insert(ctx context.Context, tracks []source.Track, at int) erro
 
 func (p *Player) Remove(ctx context.Context, index int) error {
 	return p.doPlay(ctx, func(ctx context.Context) error {
+		var gone Item
+		if items := p.queue.Items(); index >= 0 && index < len(items) {
+			gone = items[index]
+		}
+		left, skipped := p.leftAtOnce()
+		upcoming := index > p.queue.Index()
 		wasCurrent, err := p.queue.Remove(index)
 		if err != nil {
 			return err
+		}
+		if (upcoming || wasCurrent && skipped && left.UID == gone.UID) && p.turnDown(gone) {
+			// The item is out of the queue, so note it on what Undo restores from.
+			was := p.queue.removed[gone.Track.Ref()]
+			was.rejected, was.Told = true, true
+			p.queue.removed[gone.Track.Ref()] = was
 		}
 		if wasCurrent {
 			p.pos = 0
@@ -112,6 +161,7 @@ func (p *Player) Move(ctx context.Context, from, to int) error {
 
 func (p *Player) Jump(ctx context.Context, index int) error {
 	return p.doPlay(ctx, func(ctx context.Context) error {
+		left, skipped := p.leftAtOnce()
 		undo := p.queue.undoJump()
 		if err := p.queue.Jump(index); err != nil {
 			return err
@@ -123,6 +173,9 @@ func (p *Player) Jump(ctx context.Context, index int) error {
 			// Refused before anything changed: the current track keeps playing.
 			undo()
 			return err
+		}
+		if skipped && p.queue.currentUID() != left.UID {
+			p.turnDown(left)
 		}
 		return p.stopOnLoadError(ctx, err)
 	})

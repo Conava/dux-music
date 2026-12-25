@@ -233,7 +233,7 @@ Item {
             if (id === "edit")
                 root.editing = true;
             else if (id === "add")
-                Router.pickPlaylist(root.items.map(i => PlayerService.track(i)).filter(t => t));
+                Router.pickPlaylist(root.items.map(i => PlayerService.track(i)).filter(t => t), "queue");
             else if (id === "clear")
                 root.clearQueue();
         }
@@ -685,6 +685,9 @@ Item {
 
     TrackDropArea {
         radius: PlayerMetrics.paneRadius
-        onDropped: PlayerService.enqueue(Router.dragTracks, false)
+        onDropped: {
+            Router.dragTracks.forEach(t => SuggestionService.act("played", Router.dragShelf, "track", t));
+            PlayerService.enqueue(Router.dragTracks, false, Catalog.queuedFrom(Router.dragTracks, Router.dragShelf));
+        }
     }
 }

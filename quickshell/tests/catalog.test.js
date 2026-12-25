@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { trackPositions, sortBy, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
+const C = new Function(source + "; return { trackPositions, sortBy, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
 
 function apply(list, edit) {
     const out = list.slice();
@@ -635,4 +635,64 @@ assert.strictEqual(C.holdsWhole(null), false, "no copy is not whole");
     assert.strictEqual(facts(lib), facts(Object.assign({}, lib, { "scanning": true, "lastScan": 9, "trackCount": 9, "error": "x", "errorCode": "x", "noticeCodes": [] })));
     for (const change of [{ "name": "M" }, { "enabled": false }, { "capabilities": [] }, { "syncFavorites": true }])
         assert.notStrictEqual(facts(lib), facts(Object.assign({}, lib, change)), JSON.stringify(change));
+}
+
+// a play's origin: the context's kind, id and name, plus the shelf it was started from
+{
+    const known = {
+        "album": id => id === "l:A" ? { "library": "l", "rawId": "A", "title": "Alpha" } : null,
+        "playlist": id => id === "local:p" ? { "library": "local", "rawId": "p", "name": "Mix" } : null,
+        "artist": () => null,
+        "libraryName": id => "Library " + id,
+        "genreName": () => "Rock",
+        "searchQuery": "words"
+    };
+    for (const [context, want] of [
+        [undefined, { "kind": "tracks" }],
+        [{ "type": "tracks", "shelf": "mostPlayed" }, { "kind": "tracks", "shelf": "mostPlayed" }],
+        [{ "type": "album", "id": "l:A", "shelf": "recentlyAdded" }, { "kind": "album", "library": "l", "id": "A", "name": "Alpha", "shelf": "recentlyAdded" }],
+        [{ "type": "album", "id": "yt:live", "name": "Live" }, { "kind": "album", "library": "yt", "id": "live", "name": "Live" }],
+        [{ "type": "playlist", "id": "local:p", "shelf": "" }, { "kind": "playlist", "library": "local", "id": "p", "name": "Mix" }],
+        [{ "type": "artist", "id": "yt:UC", "name": "Ann", "shelf": "speedDial" }, { "kind": "artist", "library": "yt", "id": "UC", "name": "Ann", "shelf": "speedDial" }],
+        [{ "type": "library", "id": "l", "albums": true, "shelf": "library" }, { "kind": "library", "library": "l", "id": "l", "name": "Library l", "albums": true, "shelf": "library" }],
+        [{ "type": "genre", "id": "rock" }, { "kind": "genre", "id": "rock", "name": "Rock" }],
+        [{ "type": "view", "id": "v" }, { "kind": "view", "id": "v", "name": "" }],
+        [{ "type": "search" }, { "kind": "search", "name": "words" }],
+        [{ "type": "history", "shelf": "recentTracks" }, { "kind": "history", "shelf": "recentTracks" }],
+        [{ "type": "genres" }, { "kind": "tracks" }]
+    ])
+        assert.deepStrictEqual(C.originOf(context, known), want, JSON.stringify(context));
+
+    // what Play next, Add to queue and a drag send along with tracks taken from a shelf
+    const queued = (tracks, shelf) => {
+        const context = C.queuedFrom(tracks, shelf);
+        return context && C.originOf(context, known);
+    };
+    const song = { "library": "l", "id": "t:1", "title": "Song" };
+    assert.deepStrictEqual(queued([song], "discover"), { "kind": "track", "library": "l", "id": "t:1", "name": "Song", "shelf": "discover" });
+    assert.deepStrictEqual(queued([song, song], "discover"), { "kind": "tracks", "shelf": "discover" });
+    assert.strictEqual(queued([song], ""), null);
+    assert.strictEqual(queued([], "discover"), null);
+
+    // the shelf is only recorded: an album played from two shelves is one "Continue listening"
+    const from = shelf => C.contextOf({ "kind": "album", "library": "l", "id": "A", "name": "Alpha", "shelf": shelf });
+    assert.deepStrictEqual(from("mostPlayed"), from("recentlyAdded"));
+    assert.deepStrictEqual(from("mostPlayed"), { "type": "album", "id": "l:A", "name": "Alpha" });
+
+    assert.strictEqual(C.shelfId({ "type": "mostPlayed", "options": {} }), "mostPlayed");
+    assert.strictEqual(C.shelfId({ "type": "serviceShelf", "options": { "source": "yt", "shelf": "discover" } }), "discover");
+    assert.strictEqual(C.shelfId({ "type": "playlist", "options": { "source": "local:p" } }), "playlist");
+
+    // each recommendation feed has an id of its own, one the daemon takes, also when the feed's id is a title
+    const feed = id => C.shelfId({ "type": "recommendation", "options": { "source": "yt", "feed": id } });
+    assert.deepStrictEqual(["quick-picks", "FEmusic_new_releases_albums", "Today's biggest hits", "música nueva!"].map(feed),
+        ["feed-quick-picks", "feed-FEmusic_new_releases_albums", "feed-Today-s-biggest-hits", "feed-m-sica-nueva"]);
+    const hashed = ["おすすめ", "急上昇", ""].map(feed);
+    assert.strictEqual(new Set(hashed).size, 3, hashed.join());
+    for (const id of hashed.concat(feed("x".repeat(128))))
+        assert.ok(/^feed-[A-Za-z0-9_-]{1,59}$/.test(id), id);
+    assert.strictEqual(feed("おすすめ"), hashed[0], "the same every time");
+
+    // "Listen again" is the user's own history, not a suggestion
+    assert.deepStrictEqual([["listen-again", "Listen again"], ["FEmusic_listen_again", ""], ["UCabc", "Listen again"], ["quick-picks", "Quick picks"]].map(([id, title]) => C.ownHistoryFeed(id, title)), [true, true, true, false]);
 }

@@ -66,6 +66,7 @@ corners||^quickshell/Modules/Settings/|^quickshell/scripts/settings_index\.py$|^
 settingsinline||^quickshell/(shell|Modules/((MainWindow|NavRail|WindowShortcuts|PageHost|SidePanelHost)|EscapeLayer|Settings/(SettingsView|SettingsWindow|GeneralSettings)))\.qml$
 cursors||^quickshell/Modules/((MainWindow|NavRail|WindowShortcuts|PageHost|SidePanelHost)|KaraokeView|KaraokeStage|Settings/SettingsView|Snackbar|SelectionBar|EscapeLayer|FloatingPlayer|FloatingFill)\.qml$|^quickshell/Widgets/DArtShape\.qml$
 home|YTM=1|^quickshell/Modules/(HomePage|Shelf|ServiceSetupCard|TrackRow|MediaTile|StatisticsShelf|StatsCard|TopArtists|PlaysChart)\.qml$|^quickshell/Common/Layouts\.js$
+suggestions|YTM=1|^quickshell/Services/(SuggestionService\.qml|Suggestions\.js)$|^quickshell/shell\.qml$|^quickshell/Modules/(SeenArea|MainWindow|PageScroll|Shelf|TileRow|MediaTile|MediaMenu|TrackMenu|TrackRow|QueueList|Router|ServiceShelfPage|ExplorePage)\.qml$|^core/internal/history/suggestions\.go$
 menus||^quickshell/Modules/(MediaTile|MediaMenu|ItemMenu|MediaRow)\.qml$|^quickshell/Widgets/DMenu\.qml$
 startup||^quickshell/Modules/Router\.qml$|^quickshell/Modules/Settings/PagesSettings\.qml$|^quickshell/Common/((UiConfig|UiLabels)\.qml|NavLayout\.js)$|^quickshell/Common/SettingsData\.qml$
 stats||^quickshell/Modules/(StatisticsPage|StatisticsShelf|StatsCard|TopArtists|PlaysChart)\.qml$|^quickshell/Services/(StatsService|StatsWatch)\.qml$|^quickshell/Services/StatRanges\.js$|^core/internal/history/|^core/cmd/dmusic/register_history\.go$|^core/internal/ipc/bus\.go$

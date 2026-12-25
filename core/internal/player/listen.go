@@ -11,6 +11,21 @@ import (
 // heard. Not in the default subscription; the history follows it.
 const TopicListen = "listen"
 
+// TopicTurnedDown carries a TurnedDown. Not in the default subscription; the
+// history follows it.
+const TopicTurnedDown = "turnedDown"
+
+// TurnedDown is a track auto-continue added that the user removed or left
+// before a second of it was heard.
+type TurnedDown struct {
+	Track source.Track
+	Why   *Why
+	// Undone takes back a removal told before: the track is in the queue again.
+	Undone bool
+	// Told is as in Listen.
+	Told time.Time
+}
+
 // How a listen began.
 const (
 	BeganPicked   = "picked"
@@ -55,6 +70,8 @@ type Listen struct {
 	Added   bool `json:"added,omitempty"`
 	Shuffle bool `json:"shuffle,omitempty"`
 	Cast    bool `json:"cast,omitempty"`
+	// Why is set with Auto.
+	Why     *Why `json:"why,omitempty"`
 	Counted bool `json:"counted"`
 	// Told is when it was published: what was told before the history was
 	// deleted is not to be stored after.
@@ -96,10 +113,14 @@ func (p *Player) openListen(at float64) {
 	if it.UID == restored {
 		began = BeganRestored
 	}
+	origin := p.queue.Origin()
+	if it.Origin != nil {
+		origin = *it.Origin
+	}
 	p.listens++
 	p.listen = listening{open: true, Listen: Listen{
 		Seq: p.listens, Track: it.Track, Start: p.startedAt.Unix(), From: at, To: at, Duration: it.Track.Duration,
-		Began: began, Origin: p.queue.Origin(), Auto: it.Auto, Added: it.Added, Shuffle: p.queue.Shuffle(), Cast: p.remote != nil,
+		Began: began, Origin: origin, Auto: it.Auto, Added: it.Added, Why: it.Why, Shuffle: p.queue.Shuffle(), Cast: p.remote != nil,
 	}}
 }
 
@@ -128,6 +149,25 @@ func (p *Player) endListen(why string) {
 	if l.Counted || p.heard >= 1 {
 		p.publishListen()
 	}
+}
+
+// leftAtOnce reports whether the current item is an auto one that is loading or
+// playing and has not been heard.
+func (p *Player) leftAtOnce() (Item, bool) {
+	it, ok := p.queue.Current()
+	return it, ok && it.Auto && !it.Heard && (p.loading != nil || p.listen.open && p.playUID == it.UID)
+}
+
+// turnDown tells it as turned down, unless it was heard or told before, and
+// says whether it did.
+func (p *Player) turnDown(it Item) bool {
+	if !it.Auto || it.Heard || it.Told {
+		return false
+	}
+	p.queue.mark(it.UID, func(q *Item) { q.Told = true })
+	p.markDirty()
+	p.cfg.Publish(TopicTurnedDown, TurnedDown{Track: it.Track, Why: it.Why, Told: time.Now()})
+	return true
 }
 
 // haltListen keeps the listen open for a resume of the same item; why is how

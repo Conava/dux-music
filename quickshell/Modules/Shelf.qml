@@ -445,7 +445,15 @@ Column {
         return ["albums", ""];
     }
 
-    readonly property var playContext: {
+    readonly property string shelfId: Catalog.shelfId(shelf)
+    // a service's own shelves and feeds; a feed's title says whether it is one, so it waits for that
+    readonly property string feedTitle: recommended ? OnlineCatalogService.recommendationTitle(source.id, feed) : ""
+    readonly property bool suggests: service || feedTitle !== "" && !Catalog.ownHistoryFeed(feed, feedTitle)
+    // what a play from this shelf is, and that it came from here
+    readonly property var playContext: Object.assign({
+        "shelf": shelfId
+    }, sourceContext)
+    readonly property var sourceContext: {
         switch (source.type) {
         case "favoriteTracks":
             return {
@@ -475,15 +483,20 @@ Column {
     readonly property bool shuffleable: mixed ? kind === "track" : source.type !== "continue" && (kind === "track" || kind === "album")
 
     function play(index) {
+        SuggestionService.act("played", shelfId, kindAt(index), items[index]);
         if (mixed) {
             const tracks = items.filter((_, i) => kindAt(i) === "track");
+            SuggestionService.queued(shelfId, tracks);
             PlayerService.playTracks(PlayerService.refsOf(tracks), tracks.indexOf(items[index]), playContext);
             return;
         }
         if (kind === "track" && savedView && UiConfig.savedViewOptions(savedView).click === "one")
             PlayerService.playTracks(PlayerService.refsOf([items[index]]), 0, playContext);
-        else
+        else {
+            if (kind === "track")
+                SuggestionService.queued(shelfId, items);
             PlayerService.playTracks(PlayerService.refsOf(items), index, playContext);
+        }
     }
 
     // An album shelf shuffles the tracks of the albums it shows (up to shownLimit), one
@@ -519,6 +532,13 @@ Column {
     spacing: Theme.spacingS
     readonly property bool hasContent: source.type === "continue" || items.length > 0 || waiting
     visible: hasContent
+
+    readonly property SeenArea _seen: SeenArea {
+        area: root
+        shelfId: root.suggests ? root.shelfId : ""
+        entries: root.items
+        view: !root.suggests ? null : carouselList.used ? carouselList : leadList.used ? leadList : null
+    }
 
     // the header and tiles bleed into the page padding so their labels and art line up with the page title
     ShelfHeader {
@@ -576,6 +596,7 @@ Column {
             item: root.items[index] ?? ({})
             lines: root.linesAt(index)
             lineOptions: root.lineOptionsAt(index)
+            shelfId: root.shelfId
             onActivated: root.play(index)
         }
     }
@@ -618,6 +639,7 @@ Column {
                 item: root.items[cell.upper] ?? ({})
                 lines: root.linesAt(cell.upper)
                 lineOptions: root.lineOptionsAt(cell.upper)
+                shelfId: root.shelfId
                 onActivated: root.play(cell.upper)
             }
 
@@ -632,6 +654,7 @@ Column {
                     item: root.items[cell.lower] ?? ({})
                     lines: root.linesAt(cell.lower)
                     lineOptions: root.lineOptionsAt(cell.lower)
+                    shelfId: root.shelfId
                     onActivated: root.play(cell.lower)
                 }
             }
@@ -667,6 +690,7 @@ Column {
                 item: root.items[index] ?? ({})
                 lines: root.linesAt(index)
                 lineOptions: root.lineOptionsAt(index)
+                shelfId: root.shelfId
                 onActivated: root.play(index)
             }
         }
@@ -712,6 +736,7 @@ Column {
                                 track: rowLoader.modelData
                                 showArt: true
                                 shelfRow: true
+                                shelfId: root.shelfId
                                 rank: root.ranked ? rowLoader.itemIndex + 1 : 0
                                 columnSpecs: root.ranked ? root.rankedCells : []
                                 lines: root.linesAt(rowLoader.itemIndex)
@@ -725,6 +750,7 @@ Column {
                         Component {
                             id: mediaRow
                             MediaRow {
+                                shelfId: root.shelfId
                                 kind: rowLoader.rowKind
                                 item: rowLoader.modelData
                                 lines: root.linesAt(rowLoader.itemIndex)

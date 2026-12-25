@@ -48,6 +48,29 @@ func TestTheRunningListenIsStoredAtShutdown(t *testing.T) {
 	assert.Equal(t, int64(70), stats.Listened, "completed by the listen's end")
 }
 
+// Playlist edits by hand reach the history.
+func TestPlaylistEditsAreStored(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "history.db")
+	s, err := history.Open(ctx, path)
+	require.NoError(t, err)
+	defer s.Close()
+	bus := ipc.NewBus()
+	stop := recordListening(bus, s)
+	bus.Publish(ipc.TopicReaction, ipc.PlaylistChange{Added: true, Tracks: []source.Ref{{Library: "l", ID: "a"}}, Told: time.Now()})
+	bus.Publish(player.TopicTurnedDown, player.TurnedDown{Track: source.Track{Library: "l", ID: "b"}, Told: time.Now()})
+	stop()
+
+	db, err := sql.Open("sqlite", path)
+	require.NoError(t, err)
+	defer db.Close()
+	var n int
+	require.NoError(t, db.QueryRowContext(ctx, "SELECT COUNT(*) FROM reactions WHERE what = 'playlist' AND value = 1 AND id = 'a'").Scan(&n))
+	assert.Equal(t, 1, n)
+	require.NoError(t, db.QueryRowContext(ctx, "SELECT COUNT(*) FROM suggestions WHERE shelf = 'autoplay' AND rejected = 1 AND id = 'b'").Scan(&n))
+	assert.Equal(t, 1, n, "a turned down autoplay pick")
+}
+
 // A failed write is tried again, a bounded number of times, and only once
 // when the daemon shuts down.
 func TestAFailedWriteIsTriedAgain(t *testing.T) {

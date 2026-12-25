@@ -406,9 +406,10 @@ func (s *Store) Add(ctx context.Context, id string, tracks []source.Track, at in
 	})
 }
 
-// Remove drops the items at the given positions (before the edit).
-func (s *Store) Remove(ctx context.Context, id string, positions []int) error {
-	return s.edit(ctx, id, func(_ *sql.Tx, cur []source.Track) ([]source.Track, error) {
+// Remove drops the items at the given positions (before the edit) and returns
+// the tracks they held.
+func (s *Store) Remove(ctx context.Context, id string, positions []int) (gone []source.Track, err error) {
+	err = s.edit(ctx, id, func(_ *sql.Tx, cur []source.Track) ([]source.Track, error) {
 		drop := map[int]bool{}
 		for _, p := range positions {
 			if p < 0 || p >= len(cur) {
@@ -416,14 +417,21 @@ func (s *Store) Remove(ctx context.Context, id string, positions []int) error {
 			}
 			drop[p] = true
 		}
+		gone = nil
 		out := make([]source.Track, 0, len(cur))
 		for i, t := range cur {
-			if !drop[i] {
+			if drop[i] {
+				gone = append(gone, t)
+			} else {
 				out = append(out, t)
 			}
 		}
 		return out, nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return gone, nil
 }
 
 func (s *Store) Move(ctx context.Context, id string, from, to int) error {

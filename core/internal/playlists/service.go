@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
@@ -62,7 +63,8 @@ func (s *Service) Get(ctx context.Context, id string) (Playlist, error) {
 	return p, nil
 }
 
-func (s *Service) Create(ctx context.Context, name string, refs []source.Ref) (Playlist, error) {
+// reason is one of the ipc.Edit reasons, empty for an add by hand.
+func (s *Service) Create(ctx context.Context, name string, refs []source.Ref, reason string) (Playlist, error) {
 	tracks, err := s.Libraries.Tracks(ctx, refs)
 	if err != nil {
 		return Playlist{}, err
@@ -70,8 +72,21 @@ func (s *Service) Create(ctx context.Context, name string, refs []source.Ref) (P
 	p, err := s.Store.Create(ctx, name, tracks)
 	if err == nil {
 		s.changed(p.ID)
+		s.edited(true, tracks, reason)
 	}
 	return p, err
+}
+
+// edited tells of tracks the user put into or took out of a playlist by hand.
+func (s *Service) edited(added bool, tracks []source.Track, reason string) {
+	if len(tracks) == 0 || reason == ipc.EditQueueSaved {
+		return
+	}
+	refs := make([]source.Ref, len(tracks))
+	for i, t := range tracks {
+		refs[i] = t.Ref()
+	}
+	s.Publish(ipc.TopicReaction, ipc.PlaylistChange{Added: added, Undo: reason == ipc.EditUndo, Tracks: refs, Told: time.Now()})
 }
 
 // SaveQueue stores the current queue, in queue order, as a new playlist.
@@ -94,12 +109,16 @@ func (s *Service) SaveQueue(ctx context.Context, name string) (Playlist, error) 
 	return p, err
 }
 
-func (s *Service) Add(ctx context.Context, id string, refs []source.Ref, at int) error {
+func (s *Service) Add(ctx context.Context, id string, refs []source.Ref, at int, reason string) error {
 	tracks, err := s.Libraries.Tracks(ctx, refs)
 	if err != nil {
 		return err
 	}
-	return s.done(id, s.Store.Add(ctx, id, tracks, at))
+	err = s.done(id, s.Store.Add(ctx, id, tracks, at))
+	if err == nil {
+		s.edited(true, tracks, reason)
+	}
+	return err
 }
 
 func (s *Service) Rename(ctx context.Context, id, name string) error {
@@ -111,7 +130,12 @@ func (s *Service) SetCover(ctx context.Context, id string, c Cover) error {
 }
 
 func (s *Service) Remove(ctx context.Context, id string, positions []int) error {
-	return s.done(id, s.Store.Remove(ctx, id, positions))
+	gone, err := s.Store.Remove(ctx, id, positions)
+	if err = s.done(id, err); err != nil {
+		return err
+	}
+	s.edited(false, gone, "")
+	return nil
 }
 
 func (s *Service) Move(ctx context.Context, id string, from, to int) error {
@@ -164,12 +188,12 @@ func (s *Service) Duplicate(ctx context.Context, lib, id, name string) (Playlist
 
 // Play replaces the queue with the playlist from index; tracks that can't
 // play are passed over by the queue.
-func (s *Service) Play(ctx context.Context, id string, index int, shuffle bool) error {
+func (s *Service) Play(ctx context.Context, id string, index int, shuffle bool, shelf string) error {
 	p, err := s.Get(ctx, id)
 	if err != nil {
 		return err
 	}
-	origin := player.Origin{Kind: "playlist", ID: p.ID, Name: p.Name}
+	origin := player.Origin{Kind: "playlist", ID: p.ID, Name: p.Name, Shelf: shelf}
 	if shuffle {
 		return s.Player.PlayShuffled(ctx, p.Tracks, origin, player.StartPlaying)
 	}

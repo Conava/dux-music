@@ -112,7 +112,7 @@ Singleton {
 
     // done(id) runs once the playlist exists; libraryId "" makes a local playlist. tracks: refs to start with
     // (a server playlist takes its own server's)
-    function createPlaylist(name, libraryId, done, tracks) {
+    function createPlaylist(name, libraryId, done, tracks, reason) {
         const created = p => {
             // the playlists event may have listed it already
             root.playlists = root.playlists.filter(o => o.id !== p.id).concat([p]);
@@ -121,19 +121,21 @@ Singleton {
         if (!libraryId) {
             DaemonBridge.request("localPlaylists.create", {
                 "name": name,
-                "tracks": Catalog.refsOf(tracks ?? [])
+                "tracks": Catalog.refsOf(tracks ?? []),
+                "reason": reason ?? ""
             }, I18n.tr("Couldn't create the playlist", "toast when making a new playlist fails"), result => created(Catalog.localPlaylist(result, null)));
             return;
         }
         DaemonBridge.request("playlists.create", {
             "library": libraryId,
             "name": name,
-            "tracks": (tracks ?? []).filter(t => t.library === libraryId).map(t => t.id)
+            "tracks": (tracks ?? []).filter(t => t.library === libraryId).map(t => t.id),
+            "reason": reason ?? ""
         }, I18n.tr("Couldn't create the playlist", "toast when making a new playlist fails"), result => created(Catalog.playlist(result, null)));
     }
 
     // Adds what fits (a server playlist takes only its server's tracks) and returns how many were skipped.
-    function addToPlaylist(id, refs, failed) {
+    function addToPlaylist(id, refs, failed, reason) {
         const target = playlist(id);
         if (!target)
             return 0;
@@ -146,11 +148,13 @@ Singleton {
             };
             if (target.kind === "local")
                 _editLocal(target, "localPlaylists.add", {
-                    "tracks": Catalog.refsOf(parts.ok)
+                    "tracks": Catalog.refsOf(parts.ok),
+                    "reason": reason ?? ""
                 }, revert);
             else
                 _updatePlaylist(target, {
-                    "add": parts.ok.map(t => t.id)
+                    "add": parts.ok.map(t => t.id),
+                    "reason": reason ?? ""
                 }, revert);
         }
         return parts.skipped;
@@ -345,7 +349,8 @@ Singleton {
                     DaemonBridge.request("localPlaylists.add", {
                         "id": p.rawId,
                         "tracks": Catalog.refsOf([entries[i].track]),
-                        "at": entries[i].position
+                        "at": entries[i].position,
+                        "reason": "undo"
                     }, failText, () => next(i + 1));
             };
             next(0);
@@ -362,30 +367,31 @@ Singleton {
                 }, plan.moves[i]), null, () => move(i + 1), reload);
         };
         _updatePlaylist(p, {
-            "add": plan.add
+            "add": plan.add,
+            "reason": "undo"
         }, reload, () => move(0));
     }
 
     // every track of a playlist into the queue, at the end or next
-    function enqueuePlaylist(id, next) {
+    function enqueuePlaylist(id, next, from) {
         const p = playlist(id);
         if (!p)
             return;
         const failText = I18n.tr("Couldn't add to the queue", "toast when adding tracks to the play queue fails");
         if (p.kind === "server") {
-            DaemonBridge.request("queue.add", {
+            DaemonBridge.request("queue.add", PlayerService.shelfParams({
                 "playlist": p.id,
                 "next": next === true
-            }, failText);
+            }, from), failText);
             return;
         }
         loadPlaylist(id, () => {
             const refs = Catalog.refsOf(root.playlist(id)?.items ?? []);
             if (refs.length > 0)
-                DaemonBridge.request("queue.add", {
+                DaemonBridge.request("queue.add", PlayerService.shelfParams({
                     "tracks": refs,
                     "next": next === true
-                }, failText);
+                }, from), failText);
         });
     }
 

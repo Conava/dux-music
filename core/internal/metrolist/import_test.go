@@ -259,7 +259,8 @@ func TestImportPlaylists(t *testing.T) {
 	require.NoError(t, err)
 	for _, p := range list {
 		if p.Name == "Mix" || p.Name == "Partial" {
-			require.NoError(t, r.store.Remove(context.Background(), p.ID, []int{0}))
+			_, err := r.store.Remove(context.Background(), p.ID, []int{0})
+			require.NoError(t, err)
 		}
 	}
 	sum = r.run(t, path)

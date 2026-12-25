@@ -12,6 +12,8 @@ DListItem {
     required property var item
     property var lines: []
     property var lineOptions: ({})
+    // the shelf or page it is shown on, which a play or the page opened from it is recorded under
+    property string shelfId: ""
     property bool compact: false
     // a settings preview: the row, its buttons and menus look live and change nothing
     property bool preview: false
@@ -24,7 +26,7 @@ DListItem {
     isHovered: hovered || menu.opened
     onClicked: {
         if (!preview)
-            Router.openItem(kind, item);
+            Router.openItem(kind, item, shelfId);
     }
     onContextMenuRequested: (x, y) => menu.open(root, x, y)
     Keys.onPressed: event => {
@@ -46,6 +48,7 @@ DListItem {
         preview: root.preview
         kind: root.kind
         item: root.item
+        shelfId: root.shelfId
     }
 
     MediaArt {

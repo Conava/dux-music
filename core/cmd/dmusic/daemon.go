@@ -66,6 +66,9 @@ rule of a first start.`,
 
 var errDaemonRunning = errors.New("a dmusic daemon is already running")
 
+// quitWindowLimit is how long a quit waits for the open window.
+const quitWindowLimit = 300 * time.Millisecond
+
 // daemonExitWait is how long a new daemon waits for one that is shutting down.
 const daemonExitWait = 5 * time.Second
 
@@ -220,7 +223,7 @@ func runDaemon() (*relaunch, error) {
 	ready := make(chan struct{})
 	d := &daemon{
 		Deps: ipc.Deps{Bus: bus, Player: pl, Libraries: libs, Settings: prefs, Window: ui, KindOptions: kindOptions, FFmpeg: meter.Available(),
-			Version: Version, Commit: Commit, Ctx: ctx, Quit: cancel, Restart: restartRequest(ctx, pl, ui, &next, cancel), CacheDir: cacheDir,
+			Version: Version, Commit: Commit, Ctx: ctx, Quit: ipc.QuitAfterWindow(bus, quitWindowLimit, cancel), Restart: restartRequest(ctx, pl, ui, &next, cancel), CacheDir: cacheDir,
 			Marks: pendingmarks.Open(filepath.Join(stateDir, pendingmarks.FileName))},
 		ConfigDir: configDir, DataDir: dataDir, StateDir: stateDir, Secrets: secrets, Mixer: mixer, Meter: meter,
 		PipeWire: devices.PipeWireAvailable(),
@@ -322,17 +325,18 @@ const continueTracks = 5
 // continueQueue picks what continues the queue when it runs out:
 // continueTracks tracks like the session (seeds), else a shuffle over all
 // libraries, none already queued.
-func continueQueue(libs *library.Manager) func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
+func continueQueue(libs *library.Manager) func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, map[source.Ref]player.Why, error) {
 	lists := &playlistIndex{libs: libs}
-	return func(ctx context.Context, mode string, seeds []source.Track, queued map[source.Ref]bool) ([]source.Track, error) {
+	return func(ctx context.Context, mode string, seeds []source.Track, queued map[source.Ref]bool) ([]source.Track, map[source.Ref]player.Why, error) {
 		if mode == player.ContinueSimilar {
-			if ts := pickSimilar(ctx, libs, lists, seeds, queued); len(ts) > 0 {
-				return ts, nil
+			found := map[source.Ref]similar.Why{}
+			if ts := pickSimilar(ctx, libs, lists, seeds, queued, found); len(ts) > 0 {
+				return ts, similarWhy(found, ts), nil
 			}
 		}
 		sh, err := libs.ShuffleSource(ctx, "tracks", "")
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		next := func(ctx context.Context, k int) ([]source.Track, error) {
 			if sh.Feed != nil {
@@ -342,7 +346,12 @@ func continueQueue(libs *library.Manager) func(context.Context, string, []source
 			sh.Tracks = nil
 			return ts, nil
 		}
-		return similar.TopUp(ctx, continueTracks, next, queued)
+		ts, err := similar.TopUp(ctx, continueTracks, next, queued)
+		why := make(map[source.Ref]player.Why, len(ts))
+		for _, t := range ts {
+			why[t.Ref()] = player.Why{Mode: player.ContinueRandom}
+		}
+		return ts, why, err
 	}
 }
 
@@ -353,7 +362,16 @@ const (
 	similarTimeout = 20 * time.Second
 )
 
-func pickSimilar(ctx context.Context, libs *library.Manager, lists *playlistIndex, seeds []source.Track, queued map[source.Ref]bool) []source.Track {
+func similarWhy(found map[source.Ref]similar.Why, picks []source.Track) map[source.Ref]player.Why {
+	out := make(map[source.Ref]player.Why, len(picks))
+	for _, t := range picks {
+		w := found[t.Ref()]
+		out[t.Ref()] = player.Why{Mode: player.ContinueSimilar, Seed: w.Seed, Signal: w.Signal}
+	}
+	return out
+}
+
+func pickSimilar(ctx context.Context, libs *library.Manager, lists *playlistIndex, seeds []source.Track, queued map[source.Ref]bool, why map[source.Ref]similar.Why) []source.Track {
 	ctx, cancel := context.WithTimeout(ctx, similarTimeout)
 	defer cancel()
 	all, err := libs.Store().Libraries(ctx)
@@ -377,6 +395,7 @@ func pickSimilar(ctx context.Context, libs *library.Manager, lists *playlistInde
 		Server:        serverSimilar(libs),
 		ServerTimeout: similarServerTimeout,
 		Recent:        recentPlays(ctx),
+		Why:           why,
 	}
 	picks := similar.Pick(ctx, in, continueTracks)
 	store := libs.Store()
