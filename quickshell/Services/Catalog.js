@@ -1029,10 +1029,10 @@ function kindOrigin(context, known) {
     };
 }
 
-// What a kept order (resort) depends on besides its items. A sort by library or by a custom column can show a
+// What a kept order (resort) depends on besides its items. A sort by library can show a
 // library's name, so a rename invalidates it.
-function sortSignature(type, options, sortKey, template, libraries) {
-    return JSON.stringify([type, options.filters, options.rules, sortKey, options.descending === true, template, sortKey === "library" || template !== null ? libraries.map(l => [l.id, l.name]) : null]);
+function sortSignature(type, options, sortKey, libraries) {
+    return JSON.stringify([type, options.filters, options.rules, sortKey, options.descending === true, sortKey === "library" ? libraries.map(l => [l.id, l.name]) : null]);
 }
 
 // The group an item falls in for a custom page's Group by; "" when it has none

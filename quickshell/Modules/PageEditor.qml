@@ -68,8 +68,8 @@ Item {
     readonly property int shownSections: sections.filter(s => !s.hidden).length
     readonly property var layoutChoices: !built ? [] : UiConfig.layoutChoices(type).filter(l => layouts.indexOf(l.value) >= 0)
     readonly property bool columnsList: type === "tracks"
-    // the lines on offer, once each and in the catalogue's order; a custom one stays as it is
-    readonly property var lineChoices: !built ? [] : UiConfig.lineChoices(type).filter(l => l !== "custom" && !(columnsList && (l === "duration" || l === "library")) && fixedLines.indexOf(l) < 0)
+    // the lines on offer, once each and in the catalogue's order
+    readonly property var lineChoices: !built ? [] : UiConfig.lineChoices(type).filter(l => !(columnsList && (l === "duration" || l === "library")) && fixedLines.indexOf(l) < 0)
     readonly property var lines: options.lines ?? []
 
     function apply(patch) {
@@ -84,9 +84,9 @@ Item {
 
     function setLine(line, on) {
         const keep = line2 => line2 === line ? on : lines.indexOf(line2) >= 0;
-        const next = UiConfig.lineChoices(type).filter(l => l !== "custom" && (fixedLines.indexOf(l) >= 0 || keep(l)));
+        const next = UiConfig.lineChoices(type).filter(l => (fixedLines.indexOf(l) >= 0 || keep(l)));
         apply({
-            "lines": next.concat(lines.filter(Layouts.isCustomLine))
+            "lines": next
         });
     }
 

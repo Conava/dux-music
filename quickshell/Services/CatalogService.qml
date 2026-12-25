@@ -359,17 +359,6 @@ Singleton {
         return favoriteTrackList.map(t => track(t) ?? t).filter(t => t.favorite && on[t.library]);
     }
 
-    // the formats of the tracks loaded so far, for a filter rule's picker
-    function trackFormats() {
-        Qt.callLater(root._wantAllTracks);
-        const seen = new Set();
-        for (const t of visibleTracks()) {
-            if (t.format !== "")
-                seen.add(t.format);
-        }
-        return Array.from(seen).sort();
-    }
-
     // Browse query over the loaded catalog (albums, artists, tracks, genres): filters {library, genre,
     // favorites} for what a page is locked to, rules, a sort key, descending.
     function query(type, options) {
@@ -468,9 +457,8 @@ Singleton {
         const sortKey = options.sort ?? "name";
         if (sortKey === "")
             return list;
-        const template = Layouts.sortTemplate(options, sortKey);
-        const value = template !== null ? i => UiConfig.templateText(template, i) : sortKey === "library" ? i => libraryName(i.library) : sortKey === "name" ? i => i.name ?? i.title : i => i[sortKey];
-        const key = Catalog.sortSignature(type, options, sortKey, template, _facts);
+        const value = sortKey === "library" ? i => libraryName(i.library) : sortKey === "name" ? i => i.name ?? i.title : i => i[sortKey];
+        const key = Catalog.sortSignature(type, options, sortKey, _facts);
         const memo = Catalog.lruGet(_orders.kept, key) ?? {};
         _orders.kept = Catalog.lruPut(_orders.kept, key, memo, ordersMax);
         return Catalog.resort(memo, list, value, i => String(i.title ?? i.name ?? ""), options.descending === true);

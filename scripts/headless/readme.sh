@@ -140,9 +140,9 @@ settle 4 1000
 cap youtube-music-new-releases
 hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
 
-# 3. A tracks page with custom columns
+# 3. A tracks page with more columns
 go tracks
-ui pageOptions tracks '{"lines":["artist","album","rating","custom:c1"],"lineOptions":{"artist":{"size":1.5},"album":{"size":1.5},"custom:c1":{"size":2,"title":"Style","template":"%genre%"}}}'
+ui pageOptions tracks '{"lines":["artist","album","genre","rating"],"lineOptions":{"artist":{"size":1.5},"album":{"size":1.5},"genre":{"size":1.5}}}'
 sleep 1
 cap tracks
 

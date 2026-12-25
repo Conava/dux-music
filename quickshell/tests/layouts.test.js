@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const read = file => fs.readFileSync(path.join(__dirname, "../Common", file), "utf8").replace(".pragma library", "").replace(/^\.import .*$/m, "");
-const Layouts = new Function(read("Layouts.js") + "; return { typesFor, viewPanes, toggleViewPane, effective, problems, setSurface, setItem, setPageOptions, setKindDefault, pageOptions, savedViewOptions, kindDefault, parseImport, cleanSurface, resetAll, accepts, keepUnchanged, setNowPlaying, floatingUse, floatingParts, sidePanelView, sideViews, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, canAddCustom, sortTemplate, newCustomLine, setOptionsAt, withServiceShelves, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema, version, looksFormat, maxZone, maxOverrides, playerLooks, groups, dict, kinds, isObject, copy, inst, defaultSurface, cleanZone, cleanListOptions, builtinOptions, diff };")();
+const Layouts = new Function(read("Layouts.js") + "; return { typesFor, viewPanes, toggleViewPane, effective, problems, setSurface, setItem, setPageOptions, setKindDefault, pageOptions, savedViewOptions, kindDefault, parseImport, cleanSurface, resetAll, accepts, keepUnchanged, setNowPlaying, floatingUse, floatingParts, sidePanelView, sideViews, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, setOptionsAt, withServiceShelves, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema, version, looksFormat, maxZone, maxOverrides, playerLooks, groups, dict, kinds, isObject, copy, inst, defaultSurface, cleanZone, cleanListOptions, builtinOptions, diff };")();
 const M = new Function("Layouts", read("LayoutMigrations.js") + "; return { migrate, needsMigration, migrateLooks, extraTop, artColorMode };")(Layouts);
 const L = Object.assign({}, Layouts, M);
 const edited = require("./old-settings.js");
@@ -641,82 +641,32 @@ for (const [name, text, problem] of imports)
     assert.strictEqual(L.parseImport(text).problem, problem, name);
 assert.deepStrictEqual(L.effective(L.parseImport(JSON.stringify(L.migrate(edited))).layout).surfaces.bar, L.effective(L.migrate(edited)).surfaces.bar, "an export imports to the same layout");
 
-{
-    const withCustom = L.setKindDefault({}, "tracks", Object.assign(L.kindDefault(L.effective({}), "tracks"), {
-        "lines": ["custom:k1"]
-    }));
-    const stored = L.setPageOptions(withCustom, "playlist", "p1", Object.assign(L.pageOptions(L.effective(withCustom), "playlist", "p1"), {
-        "sort": "custom:k1",
-        "lines": ["custom:k1"]
-    }));
-    assert.strictEqual(L.pageOptions(L.effective(stored), "playlist", "p1").sort, "custom:k1");
-    const gone = L.setPageOptions(stored, "playlist", "p1", Object.assign(L.pageOptions(L.effective(stored), "playlist", "p1"), {
-        "lines": []
-    }));
-    assert.strictEqual(L.pageOptions(L.effective(gone), "playlist", "p1").sort, "position", "custom sort without the line falls back to the kind's sort");
-    const view = {
-        "type": "tracks",
-        "options": {
-            "sort": "custom:k1"
-        }
-    };
-    assert.strictEqual(L.savedViewOptions(L.effective({}), view).sort, L.kindDefault(L.effective({}), "tracks").sort, "saved view");
-}
-
-// Several custom text columns, each with its own template, sort and width
+// column widths and sorting; the custom columns of older versions are dropped on reading
 {
     const read = record => L.kindDefault(L.effective(L.setKindDefault({}, "tracks", record)), "tracks");
-    const record = {
-        "lines": ["artist", "custom:k1", "custom:p9", "year"],
-        "sort": "custom:p9",
+    const got = read({
+        "lines": ["artist", "custom:k1", "custom", "year"],
+        "sort": "custom:k1",
+        "lineTemplate": "%year%",
         "lineOptions": {
             "title": {"size": 1.5},
-            "custom:k1": {"title": "Release", "template": "%album% (%year%)", "sort": "year", "size": 1},
-            "custom:p9": {"title": "Quality", "template": "%format%", "size": 0.7}
-        }
-    };
-    const got = read(record);
-    assert.deepStrictEqual(got.lines, record.lines, "two custom columns are kept");
-    assert.deepStrictEqual(got.lineOptions, record.lineOptions, "each keeps its own template, sort and size");
-    assert.strictEqual(got.sort, "custom:p9");
-
-    const nine = Array.from({length: 10}, (_, i) => "custom:c" + i);
-    assert.strictEqual(read({"lines": nine}).lines.length, 8, "custom columns are capped");
-    assert.deepStrictEqual(read({"lines": ["custom:a b", "custom:", "custom:ok"]}).lines, ["custom:ok"], "bad custom keys are dropped");
-
-    const hostile = read({
-        "lineOptions": {
-            "custom:k1": {"title": "x".repeat(65), "template": "a\u0000b", "sort": "bad sort!", "size": 99},
-            "artist": {"title": "no title on a built-in column", "template": "%x%", "size": 0.01},
+            "custom:k1": {"title": "Release", "template": "%album%", "size": 1},
+            "artist": {"size": 0.01, "sort": "custom:k1"},
             "bad key": {"size": 1},
             "year": "text"
         }
-    }).lineOptions;
-    assert.deepStrictEqual(hostile, {"custom:k1": {"size": 3}, "artist": {"size": 0.4}}, "hostile values are rejected or clamped");
+    });
+    assert.deepStrictEqual(got.lines, ["artist", "year"]);
+    assert.strictEqual(got.sort, L.kindDefault(L.effective({}), "tracks").sort, "a sort on a custom column falls back to the kind's");
+    assert.deepStrictEqual(got.lineOptions, {"title": {"size": 1.5}, "artist": {"size": 0.4}});
 
-    // the old format: lines ["custom"], lineTemplate, lineTitle, sort "custom"
-    const old = read({"lines": ["artist", "custom"], "lineTemplate": "%year%", "lineTitle": "Y", "sort": "custom"});
-    assert.deepStrictEqual(old.lines, ["artist", "custom:c1"]);
-    assert.deepStrictEqual(old.lineOptions, {"custom:c1": {"title": "Y", "template": "%year%"}}, "the old template and title carry over");
-    assert.strictEqual(old.sort, "custom:c1");
-    assert.strictEqual(old.lineTemplate, undefined);
-
-    const o = {"lines": ["artist", "custom:k1"], "lineOptions": {"artist": {"sort": "albumArtist"}, "custom:k1": {"template": "%year%", "sort": "custom:zz"}}};
+    const o = {"lines": ["artist"], "lineOptions": {"artist": {"sort": "albumArtist"}}};
     assert.strictEqual(L.columnSort(o, "artist"), "albumArtist", "Sort by changes what a header sorts");
     assert.strictEqual(L.columnSort(o, "album"), "album", "no Sort by means its own key");
-    assert.strictEqual(L.columnSort(o, "custom:k1"), "custom:k1", "a sort on a column that is gone falls back to the column's text");
-    assert.strictEqual(L.sortTemplate(o, "custom:k1"), "%year%");
-    assert.strictEqual(L.sortTemplate(o, "custom:k2"), "", "a custom sort without options sorts by empty text");
-    assert.strictEqual(L.sortTemplate(o, "year"), null);
     assert.strictEqual(L.columnSize(o, "artist"), 1);
     assert.deepStrictEqual(["s", "m", "l"].map(k => L.sizeName(({"s": 0.7, "m": 1, "l": 1.5})[k])), ["s", "m", "l"]);
     assert.strictEqual(L.sizeName(1.2), "", "a dragged width lights no preset");
-    assert.strictEqual(L.newCustomLine(["custom:c1", "custom:c3"]), "custom:c2");
-    assert.strictEqual(L.newCustomLine(["custom:c1"], {"sort": "custom:c2"}), "custom:c3", "a stored page sort keeps its id taken");
-    assert.strictEqual(L.newCustomLine(["custom:c1"], {"lineOptions": {"artist": {"sort": "custom:c2"}}}), "custom:c3", "a column's Sort by keeps its id taken");
     assert.deepStrictEqual(["s", "m", "l"].map(L.sizeValue), [0.7, 1, 1.5]);
-    assert.strictEqual(L.canAddCustom(nine.slice(0, 7)), true);
-    assert.strictEqual(L.canAddCustom(nine.slice(0, 8)), false, "the eighth custom column is the last");
 }
 
 // Filter rules
@@ -943,14 +893,13 @@ console.log("layouts: ok");
     assert.deepStrictEqual([next.icon, next.options.limit, next.options.ranked], ["bolt", 25, true]);
 }
 
-// the narrow sort menu: the number column's key, the custom columns' keys, then the built-in ones, once each
+// the narrow sort menu: the number column's key, then the built-in ones, once each
 {
     const builtin = ["title", "artist", "year", "playCount"];
-    const o = { "lines": ["artist", "custom:k1"], "lineOptions": { "title": { "sort": "albumArtist" }, "custom:k1": { "sort": "year" } } };
+    const o = { "lines": ["artist"], "lineOptions": { "title": { "sort": "albumArtist" } } };
     assert.deepStrictEqual(L.sortKeys({}, "", builtin, "title"), builtin);
     assert.deepStrictEqual(L.sortKeys({}, "position", builtin, "position"), ["position"].concat(builtin));
-    assert.deepStrictEqual(L.sortKeys(o, "", builtin, "playCount"), ["year", "albumArtist", "artist", "playCount"], "a column's Sort by replaces its own key, and a key is listed once");
-    assert.deepStrictEqual(L.sortKeys({ "lines": ["custom:k2"] }, "", builtin, "custom:k2"), ["custom:k2"].concat(builtin));
+    assert.deepStrictEqual(L.sortKeys(o, "", builtin, "playCount"), ["albumArtist", "artist", "year", "playCount"], "a column's Sort by replaces its own key, and a key is listed once");
     assert.deepStrictEqual(L.sortKeys({}, "", builtin, "bitrate"), builtin.concat(["bitrate"]), "the current key stays listed");
     assert.deepStrictEqual(L.sortKeys({}, "", builtin, ""), builtin, "a random order has no key to add");
 }

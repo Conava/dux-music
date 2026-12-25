@@ -79,10 +79,6 @@ function fieldKind(type, field) {
     return Object.prototype.hasOwnProperty.call(fields, field) ? fields[field] : "";
 }
 
-function fields(type) {
-    return Object.keys(table(type));
-}
-
 function ops(type, field) {
     const kind = fieldKind(type, field);
     if (kind === "")
@@ -151,36 +147,6 @@ function uses(rules, type, field) {
 function onlyFavorites(rules, type) {
     const list = active(rules, type);
     return (rules?.match !== "any" || list.length === 1) && list.some(r => r.field === "favorite" && r.value === true);
-}
-
-function newRule(type) {
-    const field = fields(type)[0];
-    return {
-        "field": field,
-        "op": ops(type, field)[0]
-    };
-}
-
-// a rule's value survives a change only while it still means the same kind of thing
-function keepValue(type, before, after) {
-    if (before.value !== undefined && shape(type, before) === shape(type, after))
-        after.value = before.value;
-    return after;
-}
-
-function withField(type, rule, field) {
-    const list = ops(type, field);
-    return keepValue(type, rule, {
-        "field": field,
-        "op": list.indexOf(rule.op) >= 0 ? rule.op : list[0]
-    });
-}
-
-function withOp(type, rule, op) {
-    return keepValue(type, rule, {
-        "field": rule.field,
-        "op": op
-    });
 }
 
 // the item's own field: an artist holds lists, gathered from its albums

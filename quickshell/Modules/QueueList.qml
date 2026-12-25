@@ -264,7 +264,8 @@ Item {
                     id: clearButton
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                    iconName: "close"
+                    // not an X: the panel's close button is one, in the same row
+                    iconName: "deselect"
                     tooltipText: I18n.tr("Clear selection", "selection bar action")
                     Accessible.name: tooltipText
                     onClicked: root.clearSelection()
@@ -344,7 +345,8 @@ Item {
             DActionButton {
                 readonly property bool everything: root.selectedIndexes.length >= root.items.length
                 anchors.verticalCenter: parent.verticalCenter
-                visible: root.selecting
+                // with everything selected the title row's Clear selection does the same
+                visible: root.selecting && !(everything && titleRow.actionsInTitleRow)
                 iconName: everything ? "deselect" : "select_all"
                 tooltipText: everything ? I18n.tr("Select none", "selection bar action") : I18n.tr("Select all", "selection bar action")
                 Accessible.name: tooltipText

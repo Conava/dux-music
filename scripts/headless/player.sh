@@ -92,8 +92,10 @@ for _ in $(seq 1 60); do
 done
 sleep 2
 
+# a window taller than the output hangs off it, and clicks on its header miss: HEADLESS_SCALE=1.5 leaves 900 px
+tall=$(hyprctl -j monitors | python3 -I -c 'import json, sys; m = json.load(sys.stdin)[0]; print(min(1000, int(m["height"] / m["scale"]) - 20))')
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
-hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
+hyprctl dispatch "hl.dsp.window.resize({x=1600,y=$tall})" >/dev/null
 settle 1
 ui look dark
 ui pageOptions albums '{"sort":"title"}'
@@ -190,7 +192,7 @@ ui act pane queue
 settle 1
 last=init
 for ww in 1500 1300 1200 1150 1100 1060 1020 980 940 900 860; do
-    hyprctl dispatch "hl.dsp.window.resize({x=$ww,y=1000})" >/dev/null
+    hyprctl dispatch "hl.dsp.window.resize({x=$ww,y=$tall})" >/dev/null
     settle 1
     read -r bx by bw bh < <(ask barRect)
     state="$([ -n "$(on_pill Shuffle)" ] && echo s)$([ -n "$(on_pill Favorite)" ] && echo h)"
@@ -213,7 +215,7 @@ for ww in 1500 1300 1200 1150 1100 1060 1020 980 940 900 860; do
 done
 holds "floating: the narrowest pill moved both" "$([ -z "$last" ] && echo 1)" "${last:-none}"
 ui act pane ""
-hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
+hyprctl dispatch "hl.dsp.window.resize({x=1600,y=$tall})" >/dev/null
 settle 1.5
 read -r bx by bw bh < <(ask barRect)
 # quick clicks on Next: Qt takes every second one as a double-click
@@ -420,8 +422,8 @@ ui surface bar "{\"zones\":{\"right\":[{\"type\":\"queue\",\"hidden\":false,\"pl
 settle 1.5
 expect "card without a lyrics button: the header button and the switcher stay" "$(panel_controls)" "1 1 1"
 ui resetSurface bar
-narrow() { hyprctl dispatch 'hl.dsp.window.resize({x=700,y=1000})' >/dev/null && settle 1.5; }
-widen() { hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null && settle 1.5; }
+narrow() { hyprctl dispatch "hl.dsp.window.resize({x=700,y=$tall})" >/dev/null && settle 1.5; }
+widen() { hyprctl dispatch "hl.dsp.window.resize({x=1600,y=$tall})" >/dev/null && settle 1.5; }
 before=$(ask focused)
 narrow
 expect "card, compact: the bar has no buttons, so both stay" "$(panel_controls)" "1 1 1"
@@ -752,7 +754,7 @@ inside() {
 }
 for form in integrated card; do
     ui nowPlayingPatch "{\"controls\":\"$form\"}"
-    hyprctl dispatch 'hl.dsp.window.resize({x=640,y=900})' >/dev/null
+    hyprctl dispatch "hl.dsp.window.resize({x=640,y=$((tall < 900 ? tall : 900))})" >/dev/null
     settle 1.5
     read -r ww wh < <(win_size)
     out=$(inside "$ww" "$wh" "$ww x $wh, $form")
@@ -765,7 +767,7 @@ for form in integrated card; do
 done
 
 # 8. Lyrics with nothing to show: wide, the message shows in the area (fullview.sh has the narrow window's sheet)
-hyprctl dispatch 'hl.dsp.window.resize({x=1600,y=1000})' >/dev/null
+hyprctl dispatch "hl.dsp.window.resize({x=1600,y=$tall})" >/dev/null
 settle 1.5
 # a generated filler track: no lyrics, no cover
 dp play "$W/music/Filler 01" >/dev/null

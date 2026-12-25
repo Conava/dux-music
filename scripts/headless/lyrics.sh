@@ -498,6 +498,14 @@ for t in 100 40 85 60 110 70; do
     expand true
     stays_on_line "reopened at $t"
 done
+expand false
+dp seek 100 >/dev/null
+qs ipc -p "$W/tree" call headless trackLyrics true >/dev/null
+expand true
+sleep 1
+qs ipc -p "$W/tree" call headless trackLyrics false >/dev/null
+fact "reopened, no frame shows other lines first" "$(qs ipc -p "$W/tree" call headless lyricsTrack |
+    python3 -I -c 'import json, sys; s = [x for x in json.load(sys.stdin) if x["drawn"] > 0]; print("none" if s and all(x["row"] == x["centre"] for x in s) else [(x["centre"], x["row"]) for x in s[:8]])')" none
 dp seek 80 >/dev/null
 for lyrics in long short long; do
     ui lyricsEvent "$(cat "$W/$lyrics.json")"

@@ -227,6 +227,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 "side": x < at ? "left" : "right",
                 "width": view.width,
                 "opacity": pane.shownOpacity,
+                "drawn": list?.opacity ?? 0,
                 "overlap": Math.min(x + pane.width, at + player.width) - Math.max(x, at)
             });
         }

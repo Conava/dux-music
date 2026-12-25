@@ -157,9 +157,8 @@ console.log("catalog.test.js: ok");
     const opts = { filters: {}, descending: false };
     const a = [{ id: "l1", name: "Old" }];
     const b = [{ id: "l1", name: "New" }];
-    assert.notStrictEqual(C.sortSignature("tracks", opts, "library", null, a), C.sortSignature("tracks", opts, "library", null, b));
-    assert.notStrictEqual(C.sortSignature("tracks", opts, "custom:c1", "%library%", a), C.sortSignature("tracks", opts, "custom:c1", "%library%", b));
-    assert.strictEqual(C.sortSignature("tracks", opts, "name", null, a), C.sortSignature("tracks", opts, "name", null, b));
+    assert.notStrictEqual(C.sortSignature("tracks", opts, "library", a), C.sortSignature("tracks", opts, "library", b));
+    assert.strictEqual(C.sortSignature("tracks", opts, "name", a), C.sortSignature("tracks", opts, "name", b));
 }
 
 // shape: random order holds for a seed, the limit cuts after the order, groups run A to Z and the unnamed last
