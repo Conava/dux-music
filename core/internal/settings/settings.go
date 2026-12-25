@@ -72,7 +72,31 @@ type Settings struct {
 	// PrefetchOnMetered keeps downloading upcoming server tracks ahead on a
 	// metered connection.
 	PrefetchOnMetered bool `json:"prefetchOnMetered"`
+	// RecordHistory off, no listen, reaction or suggestion count is stored.
+	// Scrobbling and the counts servers keep are separate.
+	RecordHistory bool `json:"recordHistory"`
+	// RecordSuggestions stores what became of suggestions; it needs RecordHistory.
+	RecordSuggestions bool `json:"recordSuggestions"`
+	// SimilarArtistsOnline asks ListenBrainz for similar artists.
+	SimilarArtistsOnline bool `json:"similarArtistsOnline"`
+	// OnlineSearch off, search asks only the own libraries.
+	OnlineSearch bool `json:"onlineSearch"`
+	// ReportPlays reports what was heard to YouTube.
+	ReportPlays bool `json:"reportPlays"`
+	// ServicesSeen says the notice about online services was confirmed. Only
+	// Confirm sets it.
+	ServicesSeen bool `json:"servicesSeen"`
 }
+
+// Recording says whether listening and what became of suggestions are stored.
+func (s Settings) Recording() (listening, suggestions bool) {
+	return s.RecordHistory, s.RecordHistory && s.RecordSuggestions
+}
+
+// SimilarArtistsAllowed says whether similar artists may be asked for online.
+func (s Settings) SimilarArtistsAllowed() bool { return s.SimilarArtistsOnline && s.ServicesSeen }
+
+const seenKey = "servicesSeen"
 
 // retired lists keys older versions wrote that no setting reads any more.
 // They load without a warning, change nothing and leave the file at the next write.
@@ -140,10 +164,15 @@ func Defaults() Settings {
 		VolumeTarget:       player.VolumeApp,
 		Lyrics:             true,
 		LyricsAudioTiming:  true,
-		DiscordDetails:     "%title%",
-		DiscordState:       "[by %artist%]",
-		DiscordLargeText:   "%album%",
-		DiscordStatus:      "name",
+
+		RecordHistory:        true,
+		RecordSuggestions:    true,
+		SimilarArtistsOnline: true,
+		OnlineSearch:         true,
+		DiscordDetails:       "%title%",
+		DiscordState:         "[by %artist%]",
+		DiscordLargeText:     "%album%",
+		DiscordStatus:        "name",
 	}
 }
 
@@ -240,11 +269,28 @@ func (s *Store) Set(changes map[string]any) (Settings, error) {
 	defer s.mu.Unlock()
 	next := s.cur
 	for k, v := range changes {
+		if k == seenKey {
+			return s.cur, fmt.Errorf("unknown setting %q", k)
+		}
 		var err error
 		if next, err = apply(next, k, v); err != nil {
 			return s.cur, err
 		}
 	}
+	return s.write(next)
+}
+
+// Confirm records that the notice about online services was seen.
+func (s *Store) Confirm() (Settings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.cur
+	next.ServicesSeen = true
+	return s.write(next)
+}
+
+// write saves next and makes it current; mu is held.
+func (s *Store) write(next Settings) (Settings, error) {
 	raw := make(map[string]json.RawMessage, len(s.raw))
 	for k, v := range s.raw {
 		if !slices.Contains(retired, k) {
@@ -403,6 +449,18 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.Equalizer, err = toEqualizer(s.Equalizer, v)
 	case "crossfade":
 		s.Crossfade, err = toCrossfade(s.Crossfade, v)
+	case "recordHistory":
+		s.RecordHistory, err = toBool(key, v)
+	case "recordSuggestions":
+		s.RecordSuggestions, err = toBool(key, v)
+	case "similarArtistsOnline":
+		s.SimilarArtistsOnline, err = toBool(key, v)
+	case "onlineSearch":
+		s.OnlineSearch, err = toBool(key, v)
+	case "reportPlays":
+		s.ReportPlays, err = toBool(key, v)
+	case seenKey:
+		s.ServicesSeen, err = toBool(key, v)
 	default: // retired keys land here too
 		err = fmt.Errorf("unknown setting %q", key)
 	}

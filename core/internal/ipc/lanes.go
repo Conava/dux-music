@@ -90,8 +90,9 @@ var lanes = map[string]access{
 	"player.sleep": writes(lanePlay), "player.volume": writes(lanePlay),
 	"queue.add": writes(lanePlay), "queue.remove": writes(lanePlay), "queue.move": writes(lanePlay),
 	"queue.jump": writes(lanePlay), "queue.clear": writes(lanePlay), "queue.continue": writes(lanePlay),
-	"settings.get": reads(laneSettings),
-	"settings.set": {writes: []string{laneSettings, lanePlay}},
+	"settings.get":  reads(laneSettings),
+	"settings.set":  {writes: []string{laneSettings, lanePlay}},
+	"services.seen": reads(laneSettings), "services.confirm": writes(laneSettings),
 
 	// Hearts and ratings of a library stay in order, and the pages of that
 	// library that show them wait, or they would undo what the window shows.
@@ -116,7 +117,7 @@ var lanes = map[string]access{
 	"browse.artistImage": reads(laneLibs, laneArtists, laneSettings),
 
 	// Online catalog pages follow the library's state and options.
-	"catalog.search": reads(laneLibs), "catalog.searchPage": reads(laneLibs),
+	"catalog.search": reads(laneLibs, laneSettings), "catalog.searchPage": reads(laneLibs, laneSettings),
 	"catalog.artistReleases": reads(laneLibs), "catalog.artistSongs": reads(laneLibs),
 	"catalog.homeShelf": reads(laneLibs), "catalog.album": reads(laneLibs),
 	"catalog.artist": reads(laneLibs), "catalog.artistAlbums": reads(laneLibs),
@@ -175,7 +176,7 @@ var lanes = map[string]access{
 	"history.list": reads(laneHistory), "history.top": reads(laneHistory), "history.recent": reads(laneHistory),
 	"history.albums": reads(laneHistory), "history.stats": reads(laneHistory),
 	"history.clear":     writes(laneHistory, laneSuggestions),
-	"history.suggested": writes(laneSuggestions), "history.suggestedArtists": reads(laneSuggestions),
+	"history.suggested": writes(laneSuggestions, laneSettings), "history.suggestedArtists": reads(laneSuggestions),
 
 	"recs.home": reads(laneRecs, laneMarks, laneLibs), "recs.hidden": reads(laneRecs),
 	"recs.less": writes(laneRecs), "recs.hide": writes(laneRecs), "recs.undo": writes(laneRecs), "recs.unhide": writes(laneRecs),
