@@ -37,8 +37,14 @@ func init() {
 			historyStore.Store(s)
 			d.Stats = s
 			stop := recordListening(d.Bus, s)
+			checker := history.NewChecker(s, d.Libraries.Working, func() bool {
+				return !d.Settings.Get().CheckNewReleases || d.Metered.Metered()
+			})
+			d.onNetwork = append(d.onNetwork, checker.NetworkChanged)
+			stopChecks := runReleaseChecks(d.Ctx, d.Bus, checker, d.Metered.Watch)
 			// The player has ended by the time of stop, so its last listen is in.
 			closeHistory = func() {
+				stopChecks()
 				stop()
 				if err := s.Close(); err != nil {
 					log.Warnf("history: %v", err)
@@ -137,19 +143,6 @@ func retry(live context.Context, stopping <-chan struct{}, write func(context.Co
 			return err
 		case <-time.After(recordPause):
 		}
-	}
-}
-
-// seenReleases is source.Env.SeenReleases.
-func seenReleases(library, artistID string, albumIDs []string) {
-	s := historyStore.Load()
-	if s == nil {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), recordTimeout)
-	defer cancel()
-	if err := s.SeenReleases(ctx, library, artistID, albumIDs); err != nil {
-		log.Warnf("history: %v", err)
 	}
 }
 

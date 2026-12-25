@@ -523,7 +523,11 @@ func TestNewReleasesComeByWeekAndTaste(t *testing.T) {
 	l.imports(l.shop.order[20*shopAlbums*shopTracks:21*shopAlbums*shopTracks], 3, 5)
 	ctx := t.Context()
 	see := func(artist int, albums ...string) {
-		require.NoError(t, l.store.SeenReleases(ctx, "l", fmt.Sprintf("ar%d", artist), albums))
+		list := []source.Album{{ID: "old"}}
+		for _, id := range albums {
+			list = append(list, source.Album{ID: id, Year: 2026})
+		}
+		require.NoError(t, l.store.SeenReleases(ctx, "l", fmt.Sprintf("ar%d", artist), list))
 	}
 	for _, a := range []int{1, 2, 3, 30} {
 		see(a, "old")
