@@ -449,7 +449,7 @@ func TestTopUp(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			next, calls := feed(tt.size, tt.dup)
-			got, err := TopUp(context.Background(), tt.n, next, queued)
+			got, err := TopUp(context.Background(), tt.n, next, queued, nil)
 			require.NoError(t, err)
 			assert.Len(t, got, tt.want)
 			assert.Len(t, uniq(got), tt.want)
@@ -457,6 +457,12 @@ func TestTopUp(t *testing.T) {
 			assert.LessOrEqual(t, *calls, maxRounds)
 		})
 	}
+	t.Run("a batch of nothing but unwanted ones isn't the end", func(t *testing.T) {
+		next, _ := feed(20, 1)
+		got, err := TopUp(context.Background(), 3, next, nil, func(t source.Track) bool { return t.ID < "f3" })
+		require.NoError(t, err)
+		assert.Len(t, got, 3)
+	})
 }
 
 func TestPickFindsEachGenreOfASeed(t *testing.T) {
@@ -531,4 +537,26 @@ func TestPickSaysTheSignalAndSeedThatAddedMostInSum(t *testing.T) {
 		}, Rand: rand.New(rand.NewPCG(1, 2)), Why: map[source.Ref]Why{}}
 	require.Contains(t, ids(Pick(context.Background(), in, 10)), "p")
 	assert.Equal(t, Why{Seed: second.Ref(), Signal: SignalServer}, in.Why[source.Ref{Library: "L", ID: "p"}])
+}
+
+func TestPickFollowsWhatTheCallerWeighs(t *testing.T) {
+	var pool []source.Track
+	for i := range 20 {
+		pool = append(pool, track(fmt.Sprintf("p%d", i), "s"))
+	}
+	pick := func(weigh func(source.Track) float64) []source.Track {
+		return Pick(t.Context(), Input{Seeds: []source.Track{track("seed", "s")}, Catalog: fakeCatalog{pool}, Rand: rand.New(rand.NewPCG(1, 1)), Weigh: weigh}, 5)
+	}
+	even := pick(nil)
+	require.Len(t, even, 5)
+	assert.Equal(t, even, pick(func(source.Track) float64 { return 1 }), "1 changes nothing")
+	assert.NotContains(t, pick(func(t source.Track) float64 {
+		if t.ID == even[0].ID {
+			return 0
+		}
+		return 1
+	}), even[0])
+	all := Candidates(t.Context(), Input{Seeds: []source.Track{track("seed", "s")}, Catalog: fakeCatalog{pool}})
+	assert.Len(t, all, 20)
+	assert.Equal(t, SignalArtist, all[0].Why.Signal)
 }

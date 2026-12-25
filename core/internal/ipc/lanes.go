@@ -28,6 +28,7 @@ const (
 	laneHistory   = "history"
 	// What was suggested has a lane of its own: no page shows it.
 	laneSuggestions = "suggestions"
+	laneRecs        = "recs"
 	laneScrobble    = "scrobble"
 	laneLyrics      = "lyrics"
 	laneDevices     = "devices"
@@ -176,6 +177,9 @@ var lanes = map[string]access{
 	"history.albums": reads(laneHistory), "history.stats": reads(laneHistory),
 	"history.clear":     writes(laneHistory, laneSuggestions),
 	"history.suggested": writes(laneSuggestions, laneSettings), "history.suggestedArtists": reads(laneSuggestions),
+
+	"recs.home": reads(laneRecs, laneMarks, laneLibs), "recs.hidden": reads(laneRecs),
+	"recs.less": writes(laneRecs), "recs.hide": writes(laneRecs), "recs.undo": writes(laneRecs), "recs.unhide": writes(laneRecs),
 	"scrobble.status": reads(laneScrobble), "scrobble.connect": writes(laneScrobble),
 	"scrobble.finishAuth": writes(laneScrobble), "scrobble.disconnect": writes(laneScrobble),
 	"scrobble.test": writes(laneScrobble), "scrobble.setEnabled": writes(laneScrobble),
