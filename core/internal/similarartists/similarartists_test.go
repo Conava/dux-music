@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -53,15 +54,15 @@ func recorded(t *testing.T) string {
 type rig struct {
 	*Client
 	lb      *fake
-	on      bool
+	off     atomic.Bool
 	lookups []string
 	ids     map[string]string
 }
 
 func newRig(t *testing.T, dir string) *rig {
 	t.Helper()
-	r := &rig{lb: &fake{body: recorded(t)}, on: true, ids: map[string]string{"Radiohead": radiohead}}
-	r.Client = New(Config{Dir: dir, Version: "1.2", Transport: r.lb, Enabled: func() bool { return r.on },
+	r := &rig{lb: &fake{body: recorded(t)}, ids: map[string]string{"Radiohead": radiohead}}
+	r.Client = New(Config{Dir: dir, Version: "1.2", Transport: r.lb, Enabled: func() bool { return !r.off.Load() },
 		MBID: func(_ context.Context, name string) (string, error) {
 			r.lookups = append(r.lookups, name)
 			return r.ids[name], nil
@@ -136,15 +137,15 @@ func TestAnswersAreKeptThirtyDays(t *testing.T) {
 
 func TestNothingIsAskedWhileSwitchedOff(t *testing.T) {
 	r := newRig(t, t.TempDir())
-	r.on = false
+	r.off.Store(true)
 	assert.Empty(t, r.ask(t, "Radiohead", ""))
 	assert.Empty(t, r.ask(t, "", radiohead))
 	assert.Empty(t, r.lb.asked)
 	assert.Empty(t, r.lookups, "MusicBrainz isn't asked either")
 
-	r.on = true
+	r.off.Store(false)
 	require.NotEmpty(t, r.ask(t, "", radiohead))
-	r.on = false
+	r.off.Store(true)
 	assert.Empty(t, r.ask(t, "", radiohead), "nor is a kept answer used")
 }
 
@@ -179,7 +180,7 @@ func TestSwitchingOffStopsWaitingRequests(t *testing.T) {
 			close(done)
 		}()
 		synctest.Wait()
-		r.on = false
+		r.off.Store(true)
 		<-done
 		assert.Len(t, r.lb.asked, 1)
 	})
@@ -294,7 +295,6 @@ func TestWhatTheServerSendsIsChecked(t *testing.T) {
 		many = append(many, entry(fmt.Sprintf("00000000-0000-0000-0000-%012d", i), "n", fmt.Sprint(1000-i)))
 	}
 	r.lb.body = "[" + strings.Join(many, ",") + "]"
-	time.Sleep(gap)
 	assert.Len(t, r.ask(t, "", nirvana), maxArtists)
 }
 
