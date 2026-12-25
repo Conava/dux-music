@@ -33,6 +33,7 @@ func init() {
 			s.Server = d.Libraries.Server
 			s.Sources = d.Libraries.Working
 			s.Moves = d.Libraries.Store().AlbumMoves
+			s.Recording = func() (bool, bool) { return d.Settings.Get().Recording() }
 			s.Announce(d.Bus.Publish)
 			historyStore.Store(s)
 			d.Stats = s

@@ -78,6 +78,9 @@ func suggestionDay(now time.Time, back int) int {
 func (s *Store) Suggested(ctx context.Context, batch []Suggestion) error {
 	s.writing.Lock()
 	defer s.writing.Unlock()
+	if _, on := s.recording(); !on {
+		return nil
+	}
 	return s.suggested(ctx, batch)
 }
 
@@ -104,6 +107,9 @@ func (s *Store) TurnedDown(ctx context.Context, v player.TurnedDown) error {
 	}
 	if v.Undone {
 		return s.takeBackRejection(ctx, pick)
+	}
+	if _, on := s.recording(); !on {
+		return nil
 	}
 	return s.suggested(ctx, []Suggestion{pick})
 }

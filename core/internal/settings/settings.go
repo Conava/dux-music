@@ -86,6 +86,11 @@ type Settings struct {
 	ServicesSeen bool `json:"servicesSeen"`
 }
 
+// Recording says whether listening and what became of suggestions are stored.
+func (s Settings) Recording() (listening, suggestions bool) {
+	return s.RecordHistory, s.RecordHistory && s.RecordSuggestions
+}
+
 // SimilarArtistsAllowed says whether similar artists may be asked for online.
 func (s Settings) SimilarArtistsAllowed() bool { return s.SimilarArtistsOnline && s.ServicesSeen }
 
