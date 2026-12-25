@@ -70,6 +70,8 @@ type Settings struct {
 	// PrefetchOnMetered keeps downloading upcoming server tracks ahead on a
 	// metered connection.
 	PrefetchOnMetered bool `json:"prefetchOnMetered"`
+	// KeepAwake holds off suspend while something plays.
+	KeepAwake bool `json:"keepAwake"`
 }
 
 // retired lists keys older versions wrote that no setting reads any more.
@@ -372,6 +374,8 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.ShowTrayIcon, err = toBool(key, v)
 	case "skipSilence":
 		s.SkipSilence, err = toBool(key, v)
+	case "keepAwake":
+		s.KeepAwake, err = toBool(key, v)
 	case "prefetchOnMetered":
 		s.PrefetchOnMetered, err = toBool(key, v)
 	case "lyrics":

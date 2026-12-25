@@ -576,6 +576,23 @@ func TestACastFromStartToTakeover(t *testing.T) {
 	assert.False(s, b.Status().Casting)
 }
 
+// Files are served from this computer, server streams the receiver fetches itself.
+func TestFedFromHere(t *testing.T) {
+	for _, tc := range []struct {
+		library string
+		want    bool
+	}{{"loc", true}, {"lan", false}} {
+		t.Run(tc.library, func(t *testing.T) {
+			b, pl, commands := newBridge(t, "3")
+			pl.items = []player.Item{{UID: 1, Track: source.Track{Library: tc.library, ID: "x"}}}
+			assert.False(t, b.FedFromHere(), "not casting")
+			require.NoError(t, b.Play(context.Background(), "tv1"))
+			require.Eventually(t, func() bool { return lastCmd(commands) == "queue" }, testenv.Wait, 10*time.Millisecond)
+			assert.Equal(t, tc.want, b.FedFromHere())
+		})
+	}
+}
+
 // Stream URLs carry credentials, so a plain-http server's only go to the
 // receiver on the home network.
 func TestCastingFromAPlainHTTPServer(t *testing.T) {

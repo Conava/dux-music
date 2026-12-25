@@ -62,6 +62,19 @@ SettingsPage {
     }
 
     SettingsCard {
+        visible: SettingsService.sleepInhibit
+        title: I18n.tr("Power", "playback settings section label")
+
+        SettingsToggleRow {
+            text: I18n.tr("Prevent suspend while playing", "playback setting")
+            keywords: "sleep inhibit awake"
+            description: I18n.tr("The screen can still turn off.", "playback setting description")
+            checked: root.settings.keepAwake
+            onToggled: value => PlayerService.setSetting("keepAwake", value)
+        }
+    }
+
+    SettingsCard {
         title: I18n.tr("Volume", "audio volume: settings section, slider")
 
         SettingsButtonGroupRow {

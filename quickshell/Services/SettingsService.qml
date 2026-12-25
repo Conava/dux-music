@@ -46,7 +46,8 @@ Singleton {
             "skipSilence": false,
             "prefetchOnMetered": false,
             "lyrics": true,
-            "lyricsAudioTiming": true
+            "lyricsAudioTiming": true,
+            "keepAwake": false
         })
     property var eqBands: [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
     property var eqPresets: ({})
@@ -55,6 +56,8 @@ Singleton {
     property bool systemVolume: false
     // status.ffmpeg: silence and loudness can be measured
     property bool ffmpeg: true
+    // status.sleepInhibit: logind or the desktop portal can hold off suspend
+    property bool sleepInhibit: false
     // the player's status: mpv plays and can crossfade and change the speed; the built-in player can't
     property bool canCrossfade: true
     property bool canChangeSpeed: true
@@ -159,6 +162,7 @@ Singleton {
         case "prefetchOnMetered":
         case "lyrics":
         case "lyricsAudioTiming":
+        case "keepAwake":
             params[name] = value;
             break;
         default:
@@ -410,7 +414,8 @@ Singleton {
             "skipSilence": s.skipSilence === true,
             "prefetchOnMetered": s.prefetchOnMetered === true,
             "lyrics": s.lyrics !== false,
-            "lyricsAudioTiming": s.lyricsAudioTiming !== false
+            "lyricsAudioTiming": s.lyricsAudioTiming !== false,
+            "keepAwake": s.keepAwake === true
         });
         artistInfoKnown = s.artistInfoOnline !== undefined;
         trayKnown = s.showTrayIcon !== undefined;
@@ -418,6 +423,8 @@ Singleton {
             systemVolume = status.systemVolume === true;
         if (status.ffmpeg !== undefined)
             ffmpeg = status.ffmpeg === true;
+        if (status.sleepInhibit !== undefined)
+            sleepInhibit = status.sleepInhibit === true;
         if (status.equalizerBands)
             eqBands = status.equalizerBands;
         if (status.equalizerPresets)

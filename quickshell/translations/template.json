@@ -6454,6 +6454,13 @@
     "comment": ""
   },
   {
+    "term": "Power",
+    "translation": "",
+    "context": "playback settings section label",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Preset",
     "translation": "",
     "context": "appearance setting | color scheme option | equalizer setting",
@@ -6478,6 +6485,13 @@
     "term": "Press keys…",
     "translation": "",
     "context": "Key combination field while it records",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Prevent suspend while playing",
+    "translation": "",
+    "context": "playback setting",
     "reference": "",
     "comment": ""
   },
@@ -8578,6 +8592,13 @@
     "term": "The port for casting files is already in use",
     "translation": "",
     "context": "cast error",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "The screen can still turn off.",
+    "translation": "",
+    "context": "playback setting description",
     "reference": "",
     "comment": ""
   },
