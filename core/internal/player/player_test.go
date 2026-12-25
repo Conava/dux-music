@@ -403,6 +403,72 @@ func TestSleepAfterEntry(t *testing.T) {
 	}
 }
 
+// With repeat one a stop rule stops on the track it repeated, which resume
+// plays again.
+func TestAStopRuleWithRepeatOne(t *testing.T) {
+	mpv, mpvErr := exec.LookPath("mpv")
+	rules := []struct {
+		name string
+		ids  []string
+		set  func(ctx context.Context, p *Player) error
+	}{
+		{"end of track", []string{"a", "b"}, func(ctx context.Context, p *Player) error { return p.SetSleep(ctx, SleepEndOfTrack, 0) }},
+		{"after entry", []string{"a", "b"}, func(ctx context.Context, p *Player) error { return p.SetSleepAfter(ctx, 0) }},
+		{"last entry", []string{"a"}, func(ctx context.Context, p *Player) error { return p.SetSleepAfter(ctx, 0) }},
+	}
+	for _, backend := range []string{"mpv", "builtin"} {
+		for _, tt := range rules {
+			check := func(t *testing.T) {
+				bin := mpv
+				switch {
+				case backend == "builtin":
+					useNull(t)
+					bin = filepath.Join(t.TempDir(), "no-mpv")
+				case mpvErr != nil:
+					t.Skip("mpv not installed")
+				}
+				dir := t.TempDir()
+				res := pathResolver{}
+				for _, id := range tt.ids {
+					res[id] = filepath.Join(dir, id+".wav")
+					writeWAV(t, res[id], 0.6)
+				}
+				p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res, Options: DefaultOptions()})
+				ctx, cancel := context.WithCancel(context.Background())
+				t.Cleanup(cancel)
+				run(t, ctx, p)
+
+				require.NoError(t, p.SetRepeat(ctx, RepeatOne))
+				require.NoError(t, p.Play(ctx, tracks(tt.ids...), 0, Origin{Kind: "adhoc"}))
+				require.NoError(t, tt.set(ctx, p))
+				require.Eventually(t, func() bool {
+					st, _ := p.Status(ctx)
+					return st.State == StateStopped
+				}, testenv.Wait, 20*time.Millisecond, "playback did not stop")
+				st, err := p.Status(ctx)
+				require.NoError(t, err)
+				assert.Equal(t, 0, st.Index)
+				assert.Equal(t, SleepOff, st.Sleep.Mode)
+				assert.False(t, st.Ended, "resume plays this track, not the queue over")
+
+				require.NoError(t, p.Resume(ctx))
+				st, err = p.Status(ctx)
+				require.NoError(t, err)
+				assert.Equal(t, StatePlaying, st.State)
+				assert.Equal(t, "a", st.Track.ID)
+			}
+			t.Run(backend+"/"+tt.name, func(t *testing.T) {
+				if backend == "builtin" {
+					synctest.Test(t, check)
+					return
+				}
+				t.Parallel()
+				check(t)
+			})
+		}
+	}
+}
+
 type probeResolver struct {
 	pathResolver
 	mu    sync.Mutex

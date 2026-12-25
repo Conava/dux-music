@@ -209,9 +209,13 @@ func (p *Player) enterDropped(ctx context.Context) {
 }
 
 // finishAtStop ends a stop rule that fired: the next track is lined up, which
-// resume then plays, and the rule clears.
+// resume then plays, and the rule clears. With repeat one the track stays.
 func (p *Player) finishAtStop() {
-	p.queue.Advance()
+	if p.queue.Repeat() == RepeatOne {
+		p.ended = false
+	} else {
+		p.queue.Advance()
+	}
 	p.setSleep(Sleep{Mode: SleepOff})
 	if p.proc != nil {
 		p.applyRepeat(context.Background())
