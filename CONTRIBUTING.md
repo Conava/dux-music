@@ -62,7 +62,7 @@ Other targets (`make help` lists them all):
 - Go code builds without cgo, and new dependencies must not be GPL-3. Passwords and sign-in tokens go in the keyring, never in settings or logs.
 - User-facing text goes through `I18n.tr()`. Run `make i18n-extract` when you add or change strings; never edit the translation files by hand.
 - Keep the docs current: a change to features, requirements, commands, settings or online services updates the README and any other affected docs in the same PR.
-- Commit messages: `area: short lowercase explanation`, for example `player: keep position when the queue is reordered`.
+- Commit messages are [Conventional Commits](https://www.conventionalcommits.org): `kind(area): what and why`, for example `fix(player): keep the position when the queue is reordered, so the song doesn't start over`. A breaking change gets a `!` after the area and a `BREAKING CHANGE:` footer.
 - Once a branch is pushed, add commits instead of force-pushing, and merge `master` into it instead of rebasing.
 
 ## Reporting bugs

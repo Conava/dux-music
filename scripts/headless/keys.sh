@@ -289,8 +289,14 @@ go tracks
 # a track row's menu: Escape closes it and f works again, Space picks the highlighted entry
 queue_size() { rpc queue.list '{}' | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)["result"]["items"]))'; }
 row_menu() {
-    local x y wx wy
-    read -r x y < <(ask trackPoint)
+    local x y wx wy last=
+    # the rows move down once the column headers are in
+    for _ in $(seq 20); do
+        read -r x y < <(ask trackPoint)
+        [ "$x $y" = "$last" ] && break
+        last="$x $y"
+        sleep 0.4
+    done
     read -r wx wy < <(winat)
     rclick "$((wx + x))" "$((wy + y))"
 }
