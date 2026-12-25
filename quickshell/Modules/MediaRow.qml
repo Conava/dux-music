@@ -17,7 +17,9 @@ DListItem {
     property bool compact: false
     // a settings preview: the row, its buttons and menus look live and change nothing
     property bool preview: false
-    readonly property string info: UiConfig.infoText(item, lines, lineOptions)
+    // the end of the info line says why the app suggests the item
+    property bool explained: false
+    readonly property string info: Phrases.joinAll([UiConfig.infoText(item, lines, lineOptions), explained ? Phrases.suggestionReason(item?.suggestion) : ""])
 
     implicitHeight: compact ? PlayerMetrics.listRowHeight : PlayerMetrics.listRowTwoLineHeight
     surfaceColor: PlayerMetrics.listRowColor

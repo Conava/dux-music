@@ -21,6 +21,9 @@ StyledButton {
     property string tileSize: "m"
     // names the item's library on the art, for lists that mix libraries
     property bool showLibrary: false
+    // keeps room for the line that says why the app suggests the item
+    property bool explained: false
+    readonly property string reason: explained ? Phrases.suggestionReason(item?.suggestion) : ""
     readonly property bool large: tileSize === "l"
     readonly property string info: UiConfig.infoText(item, lines, lineOptions)
     readonly property bool menuOpened: menu.opened || trackMenu.opened
@@ -60,12 +63,12 @@ StyledButton {
     signal activated
 
     implicitWidth: PlayerMetrics.gridCellWidth
-    implicitHeight: width + (large ? PlayerMetrics.gridCaptionHeightL : PlayerMetrics.gridCaptionHeight)
+    implicitHeight: width + (large ? PlayerMetrics.gridCaptionHeightL : PlayerMetrics.gridCaptionHeight) + (explained ? PlayerMetrics.tileReasonHeight : 0)
     radius: Theme.cornerRadiusL
     topInset: stackGap
     color: playing ? Theme.primaryContainer : "transparent"
     Accessible.name: playing ? Phrases.named(label, I18n.tr("Playing", "tile state: the queue plays from this album or playlist")) : label
-    readonly property string label: Phrases.named(Phrases.named(item?.title ?? item?.name ?? "", Phrases.coverKind(art.coverKind)), info)
+    readonly property string label: Phrases.named(Phrases.named(item?.title ?? item?.name ?? "", Phrases.coverKind(art.coverKind)), Phrases.joinAll([info, reason]))
 
     onActiveChanged: if (active)
         built = true
@@ -344,6 +347,17 @@ StyledButton {
             text: root.info
             font.pixelSize: root.large ? Theme.fontSizeMedium : Theme.fontSizeSmall
             color: root.playing ? Theme.onPrimaryContainer : Theme.surfaceVariantText
+            elide: Text.ElideRight
+            wrapMode: Text.NoWrap
+            horizontalAlignment: root.kind === "artist" ? Text.AlignHCenter : Text.AlignLeft
+        }
+
+        StyledText {
+            width: parent.width
+            visible: root.reason !== ""
+            text: root.reason
+            font.pixelSize: Theme.fontSizeSmall
+            color: root.playing ? Theme.onPrimaryContainer : Theme.primary
             elide: Text.ElideRight
             wrapMode: Text.NoWrap
             horizontalAlignment: root.kind === "artist" ? Text.AlignHCenter : Text.AlignLeft

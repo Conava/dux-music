@@ -65,13 +65,16 @@ DListItem {
     // the end of the row shows duration and library
     readonly property var infoLines: lines.filter(l => l !== "duration" && l !== "library" && (columns || l !== sortKey))
     readonly property string sortText: columns ? "" : UiConfig.sortValue(track ?? {}, sortKey, lineOptions)
-    readonly property string info: UiConfig.infoText(track ?? {}, infoLines, lineOptions)
+    // the end of the info line says why the app suggests the track
+    property bool explained: false
+    readonly property string reason: explained ? Phrases.suggestionReason(track?.suggestion) : ""
+    readonly property string info: Phrases.joinAll([UiConfig.infoText(track ?? {}, infoLines, lineOptions), reason])
     // why it can't play right now; the row stays, greyed, and the queue passes over it
     readonly property string unavailable: PlayerService.unavailableReason(track)
     readonly property string subtitle: unavailable !== "" ? unavailable : info
     // the subtitle as artist links plus the other facts
     readonly property bool artistLinks: !compact && !columns && unavailable === "" && infoLines.indexOf("artist") >= 0 && (track?.artists?.length ?? 0) > 0
-    readonly property string otherInfo: UiConfig.infoText(track ?? {}, infoLines.filter(l => l !== "artist"), lineOptions)
+    readonly property string otherInfo: Phrases.joinAll([UiConfig.infoText(track ?? {}, infoLines.filter(l => l !== "artist"), lineOptions), reason])
     property int pressModifiers: Qt.NoModifier
     // what the row holds besides the title, the length and the badge, in the widths the layout gives them
     readonly property real fixedWidth: Theme.spacingL + Theme.spacingS + Theme.spacingM * (columnSpecs.length + 2) + (rank > 0 ? PlayerMetrics.columnNumberWidth + Theme.spacingM : 0) + PlayerMetrics.rowArtSize + columnSpecs.reduce((w, c) => w + (c.width ?? 0), 0) + (Theme.buttonHeightXS + Theme.spacingS) * 2

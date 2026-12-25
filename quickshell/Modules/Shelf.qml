@@ -354,7 +354,10 @@ Column {
     readonly property string layout: shelf.options.layout ?? "carousel"
     readonly property string size: shelf.options.size ?? "m"
     readonly property real tileWidth: size === "s" ? PlayerMetrics.tileSizeS : size === "l" ? PlayerMetrics.tileSizeL : PlayerMetrics.shelfArtSize
-    readonly property real captionHeight: size === "l" ? PlayerMetrics.gridCaptionHeightL : PlayerMetrics.gridCaptionHeight
+    // the app's own suggestions say why they are here
+    readonly property bool explained: suggested
+    readonly property real reasonHeight: explained ? PlayerMetrics.tileReasonHeight : 0
+    readonly property real captionHeight: (size === "l" ? PlayerMetrics.gridCaptionHeightL : PlayerMetrics.gridCaptionHeight) + reasonHeight
     // a ranked list is numbered, so it holds its rows whatever the size
     readonly property bool ranked: layout === "ranked"
     // the play count is a cell of the row, as wide as the widest count shown
@@ -396,8 +399,8 @@ Column {
     readonly property int listCount: listed ? Math.min(items.length, listLimit * listColumns) : 0
     // a lead tile as tall as the two rows of small tiles beside it; a shelf too narrow for both gives the lead less
     readonly property real smallTileWidth: PlayerMetrics.tileSizeS + PlayerMetrics.tileInset * 2
-    readonly property real smallColumnHeight: (smallTileWidth + PlayerMetrics.gridCaptionHeight) * 2 + Theme.spacingXS
-    readonly property real leadFullWidth: smallColumnHeight - PlayerMetrics.gridCaptionHeightL
+    readonly property real smallColumnHeight: (smallTileWidth + PlayerMetrics.gridCaptionHeight + reasonHeight) * 2 + Theme.spacingXS
+    readonly property real leadFullWidth: smallColumnHeight - PlayerMetrics.gridCaptionHeightL - reasonHeight
     readonly property real leadWidth: Math.max(smallTileWidth, Math.min(leadFullWidth, leadList.width - smallTileWidth - Theme.spacingXS))
     readonly property string leadSize: leadWidth - PlayerMetrics.tileInset * 2 >= PlayerMetrics.shelfArtSize ? "l" : "m"
     readonly property CountWidth leadCountWidth: CountWidth {
@@ -618,6 +621,7 @@ Column {
             lines: root.linesAt(index)
             lineOptions: root.lineOptionsAt(index)
             shelfId: root.shelfId
+            explained: root.explained
             onActivated: root.play(index)
         }
     }
@@ -661,11 +665,12 @@ Column {
                 lines: root.linesAt(cell.upper)
                 lineOptions: root.lineOptionsAt(cell.upper)
                 shelfId: root.shelfId
+                explained: root.explained
                 onActivated: root.play(cell.upper)
             }
 
             Loader {
-                y: root.smallTileWidth + PlayerMetrics.gridCaptionHeight + Theme.spacingXS
+                y: root.smallTileWidth + PlayerMetrics.gridCaptionHeight + root.reasonHeight + Theme.spacingXS
                 width: cell.width
                 active: !cell.lead && cell.lower < root.leadCount
 
@@ -676,6 +681,7 @@ Column {
                     lines: root.linesAt(cell.lower)
                     lineOptions: root.lineOptionsAt(cell.lower)
                     shelfId: root.shelfId
+                    explained: root.explained
                     onActivated: root.play(cell.lower)
                 }
             }
@@ -712,6 +718,7 @@ Column {
                 lines: root.linesAt(index)
                 lineOptions: root.lineOptionsAt(index)
                 shelfId: root.shelfId
+                explained: root.explained
                 onActivated: root.play(index)
             }
         }
@@ -758,6 +765,7 @@ Column {
                                 showArt: true
                                 shelfRow: true
                                 shelfId: root.shelfId
+                                explained: root.explained
                                 rank: root.ranked ? rowLoader.itemIndex + 1 : 0
                                 columnSpecs: root.ranked ? root.rankedCells : []
                                 lines: root.linesAt(rowLoader.itemIndex)
@@ -772,6 +780,7 @@ Column {
                             id: mediaRow
                             MediaRow {
                                 shelfId: root.shelfId
+                                explained: root.explained
                                 kind: rowLoader.rowKind
                                 item: rowLoader.modelData
                                 lines: root.linesAt(rowLoader.itemIndex)
@@ -866,7 +875,7 @@ Column {
 
                         Item {
                             width: root.smallTileWidth
-                            height: root.smallTileWidth + PlayerMetrics.gridCaptionHeight
+                            height: root.smallTileWidth + PlayerMetrics.gridCaptionHeight + root.reasonHeight
 
                             WaitTile {
                                 artSize: PlayerMetrics.tileSizeS
