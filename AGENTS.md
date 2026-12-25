@@ -184,7 +184,7 @@ Write like a shipped desktop app: correct, concise, neutral. Agent-written text 
 
 ## Commits and pull requests
 
-- Commit messages: `area: short lowercase explanation`, e.g. `player: keep position when the queue is reordered`. A body only when the why isn't obvious, wrapped at ~72 columns.
+- Commit messages are Conventional Commits: `kind(area): what and why`, e.g. `fix(player): keep the position when the queue is reordered, so the song doesn't start over`. Someone who has never seen the code should understand what changed. A breaking change gets a `!` after the area and a `BREAKING CHANGE:` footer that explains it. A body only for important things, wrapped at ~72 columns.
 - One PR does one thing; a shared-widget fix goes to dux-qml-common.
 - Once a branch is pushed, add commits instead of rewriting it, and merge `master` instead of rebasing.
 - Before a PR, read the whole diff: the PR explains every removed line, every moved call site keeps its old behavior, and `git log -S` shows whether something you remove was an earlier fix.
