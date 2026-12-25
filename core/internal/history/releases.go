@@ -14,7 +14,8 @@ const maxSeenReleases = 500
 // SeenReleases notes what a followed artist's page lists. A release is new
 // when its id was never listed before; what the first check finds was out
 // already, and so is what the page shows late with a year long past. The row
-// with no album id says the artist has been read.
+// with no album id says the artist has been read. While the history is off
+// nothing is dated, and what is listed then counts as out already.
 func (s *Store) SeenReleases(ctx context.Context, library, artistID string, albums []source.Album) error {
 	albums = albums[:min(len(albums), maxSeenReleases)]
 	if albums == nil {
@@ -24,6 +25,9 @@ func (s *Store) SeenReleases(ctx context.Context, library, artistID string, albu
 	if err != nil {
 		return err
 	}
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	dated, _ := s.recording()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -37,8 +41,12 @@ func (s *Store) SeenReleases(ctx context.Context, library, artistID string, albu
 		return err
 	}
 	now := s.now().In(s.zone())
+	var seen int64
+	if dated {
+		seen = now.Unix()
+	}
 	const add = "INSERT OR IGNORE INTO releases (library, artist_id, album_id, first_seen, baseline) VALUES (?, ?, ?, ?, ?)"
-	if _, err := tx.ExecContext(ctx, add, library, artistID, "", now.Unix(), true); err != nil {
+	if _, err := tx.ExecContext(ctx, add, library, artistID, "", seen, true); err != nil {
 		return err
 	}
 	for _, a := range albums {
@@ -52,7 +60,7 @@ func (s *Store) SeenReleases(ctx context.Context, library, artistID string, albu
 		default:
 			out = true
 		}
-		if _, err := tx.ExecContext(ctx, add, library, artistID, a.ID, now.Unix(), out); err != nil {
+		if _, err := tx.ExecContext(ctx, add, library, artistID, a.ID, seen, out || !dated); err != nil {
 			return err
 		}
 	}
