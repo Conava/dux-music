@@ -517,6 +517,32 @@ func playlistsReply(deps Deps, playlists []source.Playlist) []source.Playlist {
 	return playlists
 }
 
+// FinishShelves is what a reply does to shelves another package made: copies
+// of them with this device's play counts and favorites, and tracks that say
+// whether they can play.
+func FinishShelves(deps Deps, shelves []source.Shelf) []source.Shelf {
+	shelves = shelvesReply(deps, shelves)
+	var tracks []source.Track
+	each := func(f func(t *source.Track)) {
+		for _, s := range shelves {
+			for _, it := range s.Items {
+				if it.Track != nil {
+					f(it.Track)
+				}
+			}
+		}
+	}
+	each(func(t *source.Track) { tracks = append(tracks, *t) })
+	deps.Libraries.Refresh(deps.Ctx, tracks)
+	next := 0
+	each(func(t *source.Track) {
+		*t = tracks[next]
+		annotateStats(deps, t)
+		next++
+	})
+	return shelves
+}
+
 // shelvesReply copies the shelves, since the source hands out cached ones,
 // and asks for the favorite overlay once for all of them.
 func shelvesReply(deps Deps, shelves []source.Shelf) []source.Shelf {

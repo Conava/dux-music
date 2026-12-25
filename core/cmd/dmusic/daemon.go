@@ -30,6 +30,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/pendingmarks"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/player/engine"
+	"github.com/Conava/dux-music/core/internal/recommend"
 	"github.com/Conava/dux-music/core/internal/settings"
 	"github.com/Conava/dux-music/core/internal/similar"
 	"github.com/Conava/dux-music/core/internal/source"
@@ -328,10 +329,11 @@ const continueTracks = 5
 func continueQueue(libs *library.Manager) func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, map[source.Ref]player.Why, error) {
 	lists := &playlistIndex{libs: libs}
 	return func(ctx context.Context, mode string, seeds []source.Track, queued map[source.Ref]bool) ([]source.Track, map[source.Ref]player.Why, error) {
+		taste := autoplayTaste(ctx)
 		if mode == player.ContinueSimilar {
 			found := map[source.Ref]similar.Why{}
-			if ts := pickSimilar(ctx, libs, lists, seeds, queued, found); len(ts) > 0 {
-				return ts, similarWhy(found, ts), nil
+			if ts := pickSimilar(ctx, libs, lists, seeds, queued, found, taste); len(ts) > 0 {
+				return ts, similarWhy(found, ts, taste.Policy), nil
 			}
 		}
 		sh, err := libs.ShuffleSource(ctx, "tracks", "")
@@ -346,7 +348,7 @@ func continueQueue(libs *library.Manager) func(context.Context, string, []source
 			sh.Tracks = nil
 			return ts, nil
 		}
-		ts, err := similar.TopUp(ctx, continueTracks, next, queued, nil)
+		ts, err := similar.TopUp(ctx, continueTracks, next, queued, taste.Hidden)
 		why := make(map[source.Ref]player.Why, len(ts))
 		for _, t := range ts {
 			why[t.Ref()] = player.Why{Mode: player.ContinueRandom}
@@ -362,16 +364,16 @@ const (
 	similarTimeout = 20 * time.Second
 )
 
-func similarWhy(found map[source.Ref]similar.Why, picks []source.Track) map[source.Ref]player.Why {
+func similarWhy(found map[source.Ref]similar.Why, picks []source.Track, policy int) map[source.Ref]player.Why {
 	out := make(map[source.Ref]player.Why, len(picks))
 	for _, t := range picks {
 		w := found[t.Ref()]
-		out[t.Ref()] = player.Why{Mode: player.ContinueSimilar, Seed: w.Seed, Signal: w.Signal}
+		out[t.Ref()] = player.Why{Mode: player.ContinueSimilar, Seed: w.Seed, Signal: w.Signal, Policy: policy}
 	}
 	return out
 }
 
-func pickSimilar(ctx context.Context, libs *library.Manager, lists *playlistIndex, seeds []source.Track, queued map[source.Ref]bool, why map[source.Ref]similar.Why) []source.Track {
+func pickSimilar(ctx context.Context, libs *library.Manager, lists *playlistIndex, seeds []source.Track, queued map[source.Ref]bool, why map[source.Ref]similar.Why, taste recommend.Autoplay) []source.Track {
 	ctx, cancel := context.WithTimeout(ctx, similarTimeout)
 	defer cancel()
 	all, err := libs.Store().Libraries(ctx)
@@ -388,7 +390,7 @@ func pickSimilar(ctx context.Context, libs *library.Manager, lists *playlistInde
 		Seeds:  seeds,
 		Queued: queued,
 		Skip: func(t source.Track) bool {
-			return !enabled[t.Library]
+			return !enabled[t.Library] || taste.Hidden(t)
 		},
 		Catalog:       catalog{libs},
 		Playlists:     lists,
@@ -396,6 +398,7 @@ func pickSimilar(ctx context.Context, libs *library.Manager, lists *playlistInde
 		ServerTimeout: similarServerTimeout,
 		Recent:        recentPlays(ctx),
 		Why:           why,
+		Weigh:         taste.Weigh,
 	}
 	picks := similar.Pick(ctx, in, continueTracks)
 	store := libs.Store()
