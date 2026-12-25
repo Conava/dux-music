@@ -42,7 +42,7 @@ ui pref settingsWindow '"inline"'
 # 1. the one-time notice
 wait_until "the notice" 15 shown choiceSimilarArtists
 expect "nothing is confirmed while the notice shows" "$(seen)" False
-expect "no YouTube Music row without its library" "$(ask rect choiceReportPlays)" ""
+expect "no YouTube Music row without its library" "$(ask rect choiceOnlineSearch)" ""
 shot notice
 clicknamed Done
 wait_until "the notice to go" 10 gone choiceSimilarArtists
@@ -57,14 +57,13 @@ wait_until "the page" 10 shown allOnlineRow
 wait_until "the rows of the YouTube Music library" 20 shown onlineSearchRow
 settle 1
 shot settings-dark
-expect "plays to YouTube Music start off" "$(checked reportPlaysRow)" false
 expect "the check for new releases starts on" "$(checked checkReleasesRow)" true
 providers=$(providers_on)
 clickrect allOnlineRow
 wait_until "everything online to go off" 10 setting_is similarArtistsOnline False
 settle 1
 shot settings-off
-for key in artistInfoOnline similarArtistsOnline onlineSearch checkNewReleases discordPresence reportPlays; do
+for key in artistInfoOnline similarArtistsOnline onlineSearch checkNewReleases discordPresence; do
     expect "$key with online services off" "$(setting "$key")" False
 done
 expect "lyrics providers with online services off" "$(providers_on)" 0
@@ -75,7 +74,7 @@ clickrect allOnlineRow
 wait_until "what was on to come back" 10 setting_is similarArtistsOnline True
 settle 1
 expect "the lyrics providers are back" "$(providers_on)" "$providers"
-expect "what was off stays off" "$(setting reportPlays) $(setting discordPresence)" "False False"
+expect "what was off stays off" "$(setting discordPresence)" False
 
 clickrect recordHistoryRow
 wait_until "the history to stop" 10 setting_is recordHistory False

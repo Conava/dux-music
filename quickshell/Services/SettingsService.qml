@@ -49,7 +49,7 @@ Singleton {
             "lyricsAudioTiming": true
         })
     // switches an older daemon doesn't report: they are in settings only once this one has
-    readonly property var laterSwitches: ["recordHistory", "recordSuggestions", "similarArtistsOnline", "onlineSearch", "reportPlays", "checkNewReleases"]
+    readonly property var laterSwitches: ["recordHistory", "recordSuggestions", "similarArtistsOnline", "onlineSearch", "checkNewReleases"]
     // the notice about online services was seen; true until the daemon says otherwise
     property bool servicesSeen: true
 
@@ -172,7 +172,6 @@ Singleton {
         case "recordSuggestions":
         case "similarArtistsOnline":
         case "onlineSearch":
-        case "reportPlays":
         case "checkNewReleases":
             params[name] = value;
             break;

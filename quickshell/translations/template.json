@@ -966,13 +966,6 @@
     "comment": ""
   },
   {
-    "term": "Adds plays to the account's watch history.",
-    "translation": "",
-    "context": "plays to YouTube Music setting description",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Adds your library and mixes.",
     "translation": "",
     "context": "library page card that offers to log in to an online library",
@@ -6660,13 +6653,6 @@
     "term": "Plays per day",
     "translation": "",
     "context": "statistics card: a bar per day",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Plays to YouTube Music",
-    "translation": "",
-    "context": "setting: report plays to the account's watch history",
     "reference": "",
     "comment": ""
   },

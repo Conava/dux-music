@@ -828,12 +828,6 @@
     "comment": "home card that offers to add an online library"
   },
   {
-    "term": "Adds plays to the account's watch history.",
-    "context": "Adds plays to the account's watch history.",
-    "reference": "Modules/Settings/OnlineChoices.qml:59, Modules/Settings/OnlineSettings.qml:257",
-    "comment": "plays to YouTube Music setting description"
-  },
-  {
     "term": "Adds your library and mixes.",
     "context": "Adds your library and mixes.",
     "reference": "Modules/LibraryHomePage.qml:260",
@@ -848,7 +842,7 @@
   {
     "term": "Afternoon",
     "context": "Afternoon",
-    "reference": "Services/RecommendationService.qml:86",
+    "reference": "Services/RecommendationService.qml:88",
     "comment": "home shelf title: suggestions for this time of day"
   },
   {
@@ -1622,7 +1616,7 @@
   {
     "term": "Change later in Settings > Online services.",
     "context": "Change later in Settings > Online services.",
-    "reference": "Modules/Settings/OnlineChoices.qml:66",
+    "reference": "Modules/Settings/OnlineChoices.qml:55",
     "comment": "where the choices about online services are found again"
   },
   {
@@ -2168,7 +2162,7 @@
   {
     "term": "Couldn't finish the sign-in",
     "context": "Couldn't finish the sign-in",
-    "reference": "Services/SettingsService.qml:267",
+    "reference": "Services/SettingsService.qml:266",
     "comment": "snackbar when finishing the Last.fm sign-in fails"
   },
   {
@@ -2342,7 +2336,7 @@
   {
     "term": "Couldn't reach the account",
     "context": "Couldn't reach the account",
-    "reference": "Services/SettingsService.qml:283",
+    "reference": "Services/SettingsService.qml:282",
     "comment": "snackbar after a failed scrobbling account test"
   },
   {
@@ -2438,7 +2432,7 @@
   {
     "term": "Couldn't save the choice",
     "context": "Couldn't save the choice",
-    "reference": "Services/RecommendationService.qml:134",
+    "reference": "Services/RecommendationService.qml:136",
     "comment": "toast when suggesting less of an artist or hiding one fails"
   },
   {
@@ -2468,7 +2462,7 @@
   {
     "term": "Couldn't save the setting",
     "context": "Couldn't save the setting",
-    "reference": "Services/OutputService.qml:75, Services/OutputService.qml:86, Services/SettingsService.qml:188, Services/SettingsService.qml:323, Services/SettingsService.qml:341, Services/SettingsService.qml:389, Services/SettingsService.qml:413",
+    "reference": "Services/OutputService.qml:75, Services/OutputService.qml:86, Services/SettingsService.qml:187, Services/SettingsService.qml:322, Services/SettingsService.qml:340, Services/SettingsService.qml:388, Services/SettingsService.qml:412",
     "comment": "toast when the daemon refuses a settings change"
   },
   {
@@ -2516,7 +2510,7 @@
   {
     "term": "Couldn't sign in",
     "context": "Couldn't sign in",
-    "reference": "Services/SettingsService.qml:253",
+    "reference": "Services/SettingsService.qml:252",
     "comment": "toast when connecting a scrobbling account fails"
   },
   {
@@ -2528,7 +2522,7 @@
   {
     "term": "Couldn't sign out",
     "context": "Couldn't sign out",
-    "reference": "Services/SettingsService.qml:277",
+    "reference": "Services/SettingsService.qml:276",
     "comment": "toast when disconnecting a scrobbling account fails"
   },
   {
@@ -3152,7 +3146,7 @@
   {
     "term": "Evening",
     "context": "Evening",
-    "reference": "Services/RecommendationService.qml:87",
+    "reference": "Services/RecommendationService.qml:89",
     "comment": "home shelf title: suggestions for this time of day"
   },
   {
@@ -3644,7 +3638,7 @@
   {
     "term": "Hidden artists",
     "context": "Hidden artists",
-    "reference": "Modules/Settings/OnlineSettings.qml:265",
+    "reference": "Modules/Settings/OnlineSettings.qml:253",
     "comment": "online services settings section: artists never suggested"
   },
   {
@@ -4454,7 +4448,7 @@
   {
     "term": "Morning",
     "context": "Morning",
-    "reference": "Services/RecommendationService.qml:84",
+    "reference": "Services/RecommendationService.qml:86",
     "comment": "home shelf title: suggestions for this time of day"
   },
   {
@@ -4682,7 +4676,7 @@
   {
     "term": "Night",
     "context": "Night",
-    "reference": "Services/RecommendationService.qml:82",
+    "reference": "Services/RecommendationService.qml:84",
     "comment": "home shelf title: suggestions for this time of day"
   },
   {
@@ -4772,7 +4766,7 @@
   {
     "term": "No hidden artists",
     "context": "No hidden artists",
-    "reference": "Modules/Settings/OnlineSettings.qml:292",
+    "reference": "Modules/Settings/OnlineSettings.qml:280",
     "comment": "empty list of the artists never suggested"
   },
   {
@@ -4928,7 +4922,7 @@
   {
     "term": "Not approved on Last.fm yet",
     "context": "Not approved on Last.fm yet",
-    "reference": "Services/SettingsService.qml:267",
+    "reference": "Services/SettingsService.qml:266",
     "comment": "snackbar when the Last.fm sign-in isn't approved"
   },
   {
@@ -5710,12 +5704,6 @@
     "context": "Plays per day",
     "reference": "Modules/StatisticsPage.qml:269, Modules/StatisticsShelf.qml:52",
     "comment": "statistics card: a bar per day"
-  },
-  {
-    "term": "Plays to YouTube Music",
-    "context": "Plays to YouTube Music",
-    "reference": "Modules/Settings/OnlineChoices.qml:58, Modules/Settings/OnlineSettings.qml:255",
-    "comment": "setting: report plays to the account's watch history"
   },
   {
     "term": "Pop",
@@ -6974,7 +6962,7 @@
   {
     "term": "Signed in as %1",
     "context": "Signed in as %1",
-    "reference": "Common/Phrases.qml:281, Modules/Settings/LibraryPage.qml:222, Modules/Settings/LibraryPage.qml:222, Modules/Settings/LibraryPage.qml:265, Modules/Settings/ScrobbleSettings.qml:20, Modules/Settings/SessionSignIn.qml:767, Services/SettingsService.qml:283",
+    "reference": "Common/Phrases.qml:281, Modules/Settings/LibraryPage.qml:222, Modules/Settings/LibraryPage.qml:222, Modules/Settings/LibraryPage.qml:265, Modules/Settings/ScrobbleSettings.qml:20, Modules/Settings/SessionSignIn.qml:767, Services/SettingsService.qml:282",
     "comment": "scrobbling account state, %1 is the user name"
   },
   {
@@ -7970,7 +7958,7 @@
   {
     "term": "Unhide",
     "context": "Unhide",
-    "reference": "Modules/Settings/LibraryPage.qml:445, Modules/Settings/OnlineSettings.qml:282",
+    "reference": "Modules/Settings/LibraryPage.qml:445, Modules/Settings/OnlineSettings.qml:270",
     "comment": "button that shows a hidden song again"
   },
   {

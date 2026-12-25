@@ -4,7 +4,7 @@
 // state: {settings, providers: [{id, enabled}], scrobble: {listenbrainz, lastfm}} as the daemon reports them. What was
 // on is {settings: [key], providers: [id], accounts: [id]}.
 
-const switches = ["artistInfoOnline", "similarArtistsOnline", "onlineSearch", "checkNewReleases", "discordPresence", "reportPlays"];
+const switches = ["artistInfoOnline", "similarArtistsOnline", "onlineSearch", "checkNewReleases", "discordPresence"];
 const accounts = ["listenbrainz", "lastfm"];
 
 function askable(provider) {

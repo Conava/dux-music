@@ -49,17 +49,6 @@ Column {
             checked: SettingsService.settings.recordHistory === true
             onToggled: value => SettingsService.setSetting("recordHistory", value)
         }
-
-        SettingsToggleRow {
-            objectName: "choiceReportPlays"
-            visible: OnlineServices.reports
-            searchable: false
-            iconName: "upload"
-            text: I18n.tr("Plays to YouTube Music", "setting: report plays to the account's watch history")
-            description: I18n.tr("Adds plays to the account's watch history.", "plays to YouTube Music setting description")
-            checked: SettingsService.settings.reportPlays === true
-            onToggled: value => SettingsService.setSetting("reportPlays", value)
-        }
     }
 
     SettingsPageIntro {

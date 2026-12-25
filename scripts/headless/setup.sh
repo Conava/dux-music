@@ -384,7 +384,6 @@ setting() { rpc settings.get '{}' | jsonq "d['settings'].get('$1')"; }
 next_to 1
 fact "the Online step is titled Choose what goes online" "$(objectText setupHeading)" "Choose what goes online"
 fact "its choices start on" "$(checked choiceOnlineSearch) $(checked choiceSimilarArtists) $(checked choiceHistory)" "true true true"
-fact "no row for what no library can do" "$(yes_no shown choiceReportPlays)" no
 fact "Online fits the default window" "$(fits)" fits
 shot online
 clickrect choiceOnlineSearch

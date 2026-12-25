@@ -8,7 +8,7 @@ const O = new Function(source + "; return { running, isOff, changes, anyRunning 
 
 const provider = (id, enabled) => ({ "id": id, "enabled": enabled });
 const state = more => Object.assign({
-    "settings": { "lyrics": true, "artistInfoOnline": true, "similarArtistsOnline": true, "onlineSearch": true, "discordPresence": false, "reportPlays": false, "gapless": true },
+    "settings": { "lyrics": true, "artistInfoOnline": true, "similarArtistsOnline": true, "onlineSearch": true, "discordPresence": false, "gapless": true },
     "providers": [provider("server", true), provider("lrclib", true), provider("other", false)],
     "scrobble": { "listenbrainz": { "connected": true, "enabled": true }, "lastfm": { "connected": false, "enabled": true } }
 }, more);
