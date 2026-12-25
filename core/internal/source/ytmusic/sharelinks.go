@@ -1,6 +1,7 @@
 package ytmusic
 
 import (
+	"context"
 	"net/url"
 	"strings"
 	"unicode"
@@ -79,4 +80,29 @@ func (s *Source) ShareLink(kind, id string) (string, bool) {
 		return base + "playlist?list=" + id, id != "LM" && checkBrowseID(id)
 	}
 	return "", false
+}
+
+const maxSuggestions = 10
+
+// SearchSuggestions implements source.SearchSuggester. It is asked without the session, so typing
+// isn't tied to the account.
+func (d *discovery) SearchSuggestions(ctx context.Context, query string) ([]string, error) {
+	query = source.Clean(query)
+	if query == "" {
+		return nil, nil
+	}
+	n, err := d.c.Post(ctx, "music/get_search_suggestions", map[string]any{"input": query}, innertube.AuthNever)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, r := range n.Find("searchSuggestionRenderer") {
+		s := source.Clean(r.Get("navigationEndpoint", "searchEndpoint", "query").Str())
+		if s != "" && !seen[s] && len(out) < maxSuggestions {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	return out, nil
 }

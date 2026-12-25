@@ -39,6 +39,8 @@ const (
 	laneRules       = "winrules"
 	laneUI          = "ui"
 	laneSubscribe   = "subscriptions"
+	laneSearches    = "searches"
+	laneSearchAsk   = "searchAsk"
 
 	// laneNewLibrary writes the libraries lane for a library that has no id
 	// yet: only reads of all libraries wait for it.
@@ -76,6 +78,10 @@ var lanes = map[string]access{
 	// Connection and daemon facts. subscribe and unsubscribe keep their own
 	// order, and the state sent on subscribe follows earlier commands.
 	"ping": {}, "version": {}, "describe": {},
+	// Suggestions wait for nothing: search.cancel must pass the request it stops.
+	"search.suggest": {}, "search.online": {}, "search.cancel": writes(laneSearchAsk),
+	"search.recent": reads(laneSearches), "search.remember": writes(laneSearches),
+	"search.forget": writes(laneSearches), "search.clear": writes(laneSearches),
 	"links.resolve": reads(laneLibs), "links.share": reads(laneLibs), "links.pending": writes(laneUI),
 	"links.open":  writes(lanePlay, laneLibs),
 	"subscribe":   writes(laneSubscribe, lanePlay, laneSettings),

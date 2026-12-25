@@ -6,17 +6,22 @@ import Quickshell
 import qs.Common
 import "SearchPopup.js" as SearchPopup
 
-// What a link pasted into the search field names, and the web links of items.
+// What the search field's popup offers (recent searches, suggestions, what a pasted link names) and the web links of
+// items.
 Singleton {
     id: root
 
+    property var recent: []
+    property var own: []
+    property var online: []
     // the daemon's answer about the pasted link, null while it is out
     property var link: null
 
-    // the text the answer is for
+    // the text the lists answer
     property string _text: ""
     // a reply for text typed since is dropped
     property int _ticket: 0
+    property bool _asking: false
 
     // the window is asked to show what a link names
     signal linkRequested(var reply)
@@ -27,11 +32,29 @@ Singleton {
             return;
         _text = query;
         _ticket++;
+        pause.stop();
+        if (_asking) {
+            _asking = false;
+            DaemonBridge.call("search.cancel", null, null);
+        }
+        online = [];
         link = null;
-        if (SearchPopup.isLink(query))
+        if (query === "") {
+            own = [];
+            loadRecent();
+        } else if (SearchPopup.isLink(query)) {
+            own = [];
             _ask("links.resolve", {
                 "link": query
             }, reply => root.link = reply);
+        } else if (query.length >= PlayerMetrics.searchMinLength) {
+            _ask("search.suggest", {
+                "query": query
+            }, reply => root.own = reply.error ? [] : reply);
+            pause.restart();
+        } else {
+            own = [];
+        }
     }
 
     function _ask(method, params, then) {
@@ -40,6 +63,32 @@ Singleton {
             if (ticket === root._ticket)
                 then(reply);
         });
+    }
+
+    function loadRecent() {
+        DaemonBridge.call("search.recent", null, reply => {
+            if (!reply.error)
+                root.recent = reply;
+        });
+    }
+
+    function remember(text) {
+        if (SearchPopup.keeps(text))
+            DaemonBridge.call("search.remember", {
+                "query": text.trim()
+            }, null);
+    }
+
+    function forget(text) {
+        recent = recent.filter(q => q !== text);
+        DaemonBridge.call("search.forget", {
+            "query": text
+        }, null);
+    }
+
+    function clearRecent() {
+        recent = [];
+        DaemonBridge.call("search.clear", null, null);
     }
 
     function copyLink(kind, libraryId, id) {
@@ -59,6 +108,20 @@ Singleton {
             if (!reply.error && (reply.kind ?? "") !== "")
                 root.linkRequested(reply);
         });
+    }
+
+    Timer {
+        id: pause
+        interval: PlayerMetrics.suggestPause
+        onTriggered: {
+            root._asking = true;
+            root._ask("search.online", {
+                "query": root._text
+            }, reply => {
+                root._asking = false;
+                root.online = reply.error ? [] : reply;
+            });
+        }
     }
 
     Connections {

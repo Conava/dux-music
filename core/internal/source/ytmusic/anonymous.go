@@ -50,6 +50,7 @@ var (
 	_ source.CapabilityFilter = (*anonymous)(nil)
 	_ source.OnlineCatalog    = (*anonymous)(nil)
 	_ source.PlaylistPager    = (*anonymous)(nil)
+	_ source.SearchSuggester  = (*anonymous)(nil)
 	_ source.AIFilter         = (*anonymous)(nil)
 )
 

@@ -182,7 +182,7 @@ Dux Music talks to the servers you add and, for the features below, to a few ser
 | Service | When | What is sent | Why |
 |---|---|---|---|
 | Your Subsonic or Jellyfin server | While the library exists | Your login and requests | Browse, stream, sync and scrobble |
-| YouTube Music | Once you add it | Requests, with your session when signed in | Library, Home shelves, search and streams |
+| YouTube Music | Once you add it | Requests, with your session when signed in | Library, Home shelves, search, suggestions while typing and streams |
 | MusicBrainz, Wikidata, Wikipedia, fanart.tv (with your own key) | Opening an artist | The artist's name | Biography and pictures |
 | Lyrics providers | Playing a track (on by default) | Title, artist and length | Synced lyrics |
 | ListenBrainz, Last.fm | Once you connect an account | The tracks you play | Scrobbling |

@@ -1,7 +1,9 @@
 # headless-timeout: 420
-# Web links against the fake YouTube Music: a pasted album link without a YouTube Music library says what is needed;
-# with one it offers the album and Enter opens it; `dmusic open` shows an artist, plays a playlist and prints a link;
-# the menus of a song and an album copy their link. Screenshots in dark and light.
+# Web links and the search field's popup, against the fake YouTube Music: a pasted album link without a YouTube Music
+# library says what is needed; with one it offers the album and Enter opens it; suggestions from the libraries and the
+# service show under the field with one online request per pause; the arrows, Enter and Escape work in the list; the
+# last searches show under the empty field and are removed one by one and at once; `dmusic open` shows an artist, plays a
+# playlist and prints a link; a song's menu copies its link. Screenshots in dark and light, and in a narrow window.
 # Needs YTM=1.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
@@ -35,6 +37,8 @@ focus_search() {
     ui focusSearch
     settle 1
 }
+recent() { rpc search.recent '{}' | jsonq '",".join(d)'; }
+
 dp play "$W/music" >/dev/null
 dp pause >/dev/null
 hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
@@ -56,9 +60,47 @@ rpc libraries.add "{\"kind\":\"ytmusic\",\"name\":\"\",\"session\":\"$ticket\"}"
 lib=$(rpc libraries.list '{}' | jsonq '[l["id"] for l in d if l["kind"] == "ytmusic"][0]')
 synced() { [ "$(rpc libraries.list '{}' | jsonq '[l.get("synced", False) for l in d if l["kind"] == "ytmusic"][0]')" = True ]; }
 wait_until "the account's library" 60 synced
+rpc search.clear '{}' >/dev/null
+
+# suggestions while typing: the libraries' at once, the service's once per pause
+focus_search
+key -M ctrl -k a -m ctrl
+key -k BackSpace
+before=$(ytstate 'd["calls"].get("music/get_search_suggestions", 0)')
+wtype -d 40 "night"
+wait_until "the service's suggestions" 10 named "night online"
+settle 1
+fact "one online request for one pause" "$(($(ytstate 'd["calls"].get("music/get_search_suggestions", 0)') - before))" 1
+fact "without the session" "$(ytstate 'd["calls"].get("suggestionsSigned", 0)')" 0
+fact "a library's own suggestion" "$(named "Night Signals" && echo yes || echo no)" yes
+shot links-suggestions
+key -k Down
+key -k Down
+key -k Up
+shot links-suggestions-keys
+key -k Return
+settle 2
+fact "enter picks the highlighted suggestion" "$(ask searchText | tr -d '\n')" "Night Signals"
+fact "and closes the popup" "$(no_popup && echo yes || echo no)" yes
+fact "and keeps the search" "$(recent)" "Night Signals"
+
+# the last searches under the empty field
+rpc search.remember '{"query":"aurora"}' >/dev/null
+rpc search.remember '{"query":"copper lane"}' >/dev/null
+focus_search
+key -M ctrl -k a -m ctrl
+key -k BackSpace
+wait_until "the last searches" 10 named "Clear recent searches"
+shot links-recent
+key -k Down
+key -k Delete
+fact "delete removes the highlighted search" "$(recent)" "aurora,Night Signals"
+key -k Down
+key -k Down
+key -k Return
+fact "clear removes them all" "$(recent)" ""
 
 # a pasted link offers exactly that
-focus_search
 paste "$album"
 wait_until "the album to be offered" 15 named "Night Garden, Open album, Violet Ember"
 shot links-album-offer
@@ -105,6 +147,7 @@ ask menuTrigger "Copy link" >/dev/null
 settle 1
 fact "the album's link" "$(wl-paste 2>/dev/null)" "$album"
 
+
 # light, and a narrow window
 look light
 settle 2
@@ -112,4 +155,19 @@ focus_search
 paste "$album"
 wait_until "the album offered again" 15 named "Night Garden, Open album, Violet Ember"
 shot links-light-offer
+key -M ctrl -k a -m ctrl
+key -k BackSpace
+wtype -d 40 "night"
+wait_until "suggestions in light" 10 named "night online"
+shot links-light-suggestions
+hyprctl dispatch "hl.dsp.window.resize({x=520,y=420})" >/dev/null
+settle 2
+shot links-narrow
+hyprctl dispatch "hl.dsp.window.resize({x=1400,y=900})" >/dev/null
+settle 1
+go home
+settle 2
+ui focusSearch
+settle 1
+shot links-home
 exit $failed

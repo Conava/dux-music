@@ -30,7 +30,7 @@ DSearchField {
             Router.pageSearch = null;
     }
 
-    // a field that searches everything offers what a pasted link names under it
+    // a field that searches everything, with recent searches, suggestions and pasted links under it
     property bool global: false
     readonly property SearchPopup popup: popupLoader.item as SearchPopup
     readonly property bool popupShown: popup?.shown ?? false
@@ -45,22 +45,52 @@ DSearchField {
     }
 
     Keys.onDownPressed: event => {
+        if (popupShown) {
+            popup.move(1);
+            return;
+        }
         event.accepted = onSearchPage && Router.searchResults.enterResults();
     }
 
+    Keys.onUpPressed: event => {
+        if (popupShown)
+            popup.move(-1);
+        else
+            event.accepted = false;
+    }
+
+    // ahead of the text input, which would take both keys
+    keyForwardTargets: [removeKeys]
+
+    Item {
+        id: removeKeys
+        Keys.onPressed: event => {
+            if ((event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) && root.popupShown)
+                event.accepted = root.popup.removeHighlighted();
+        }
+    }
+
     onAccepted: {
-        if (popupShown) {
-            popup.pick();
+        if (popupShown && popup.index >= 0) {
+            popup.pick(popup.index);
             return;
+        }
+        // a link waiting for its answer keeps the popup, which shows it
+        if (popup && !popup.linked) {
+            popup.dismissed = true;
+            SearchService.remember(text);
         }
         if (onSearchPage)
             Router.searchResults.enterResults();
     }
 
     // a click elsewhere drops a move into the results still waiting for them
+    // Leaving the field with a search, as a click on a result does, keeps it too.
     onInputFocusedChanged: {
         if (inputFocused)
             return;
+        if (global)
+            SearchService.remember(text);
         if (onSearchPage)
             Router.searchResults.cancelMove();
     }
@@ -71,9 +101,12 @@ DSearchField {
         onEscaped: {
             if (root.onSearchPage)
                 Router.searchResults.cancelMove();
-            if (root.text !== "")
+            if (root.text !== "") {
                 root.text = "";
-            else
+                // cleared by Escape: the next one leaves the field rather than closing the recent searches
+                if (root.popup)
+                    root.popup.dismissed = true;
+            } else
                 root.setFocus(false);
         }
     }

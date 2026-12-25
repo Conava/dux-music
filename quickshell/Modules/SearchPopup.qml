@@ -5,18 +5,34 @@ import qs.Common
 import qs.Services
 import qs.DCommon.Common
 import qs.DCommon.Widgets
+import qs.Widgets
 import "../Services/SearchPopup.js" as SearchPopupLogic
 
-// What a link pasted into a search field names, under the field. It takes no focus; the field hands it Enter and Escape.
+// The list under a search field: the last searches, suggestions while typing, or what a pasted link names. It takes no
+// focus; the field hands it the arrows, Enter and Escape.
 Item {
     id: root
 
     required property DSearchField field
-    // closed by Escape or a pick, until the text changes or the field is entered again
+    // closed by Escape or a pick, until the text changes or the empty field is entered again
     property bool dismissed: false
+    // -1: the field itself
+    property int index: -1
+
     readonly property string text: field.text.trim()
     readonly property bool linked: SearchPopupLogic.isLink(text)
-    readonly property var rows: linked ? [SearchPopupLogic.openRow(SearchService.link)] : []
+    readonly property var rows: {
+        if (linked)
+            return [SearchPopupLogic.openRow(SearchService.link)];
+        const list = SearchPopupLogic.rows(text, SearchService.recent, SearchService.own, SearchService.online);
+        if (text === "" && list.length > 0)
+            list.push({
+                "kind": "clear",
+                "text": I18n.tr("Clear recent searches", "button under the last searches"),
+                "icon": "delete"
+            });
+        return list;
+    }
     readonly property bool shown: field.inputFocused && field.visible && field.enabled && !dismissed && rows.length > 0
 
     readonly property real rowHeight: Theme.buttonHeightS
@@ -24,9 +40,11 @@ Item {
 
     onTextChanged: {
         dismissed = false;
+        index = linked ? 0 : -1;
         if (field.inputFocused)
             SearchService.update(text);
     }
+    onRowsChanged: index = Math.max(linked ? 0 : -1, Math.min(index, rows.length - 1))
     onShownChanged: place()
 
     Connections {
@@ -34,7 +52,11 @@ Item {
 
         function onInputFocusedChanged() {
             if (root.field.inputFocused) {
-                root.dismissed = false;
+                // back in a field with a search, Down goes to its results again
+                root.dismissed = root.text !== "" && !root.linked;
+                root.index = root.linked ? 0 : -1;
+                if (root.text === "")
+                    SearchService.loadRecent();
                 SearchService.update(root.text);
             }
         }
@@ -44,15 +66,46 @@ Item {
             SearchService.update(text);
     }
 
-    function pick() {
-        if (rows[0]?.state !== "ready")
+    function move(delta) {
+        index = SearchPopupLogic.step(index, delta, rows.length);
+        view.reveal(index);
+    }
+
+    function removeHighlighted() {
+        const row = rows[index];
+        if (row?.kind !== "recent")
+            return false;
+        SearchService.forget(row.text);
+        return true;
+    }
+
+    function pick(at) {
+        const row = rows[at];
+        if (!row)
             return;
-        const reply = SearchService.link;
+        if (row.kind === "clear") {
+            SearchService.clearRecent();
+            return;
+        }
+        if (row.kind === "link") {
+            if (row.state !== "ready")
+                return;
+            const reply = SearchService.link;
+            dismissed = true;
+            field.text = "";
+            PlayerService.search("");
+            field.setFocus(false);
+            Router.openLink(reply);
+            return;
+        }
         dismissed = true;
-        field.text = "";
-        PlayerService.search("");
-        field.setFocus(false);
-        Router.openLink(reply);
+        index = -1;
+        SearchService.remember(row.text);
+        field.text = row.text;
+        dismissed = true;
+        PlayerService.search(row.text);
+        if (Router.page !== "search")
+            Router.go("search");
     }
 
     function linkTitle(row) {
@@ -128,6 +181,7 @@ Item {
         active: root.shown
         onEscaped: {
             root.dismissed = true;
+            root.index = -1;
         }
     }
 
@@ -168,6 +222,14 @@ Item {
             clip: true
             fadeEdges: false
 
+            function reveal(at) {
+                const top = at * root.rowHeight;
+                if (at >= 0 && top < contentY)
+                    contentY = top;
+                else if (top + root.rowHeight > contentY + height)
+                    contentY = top + root.rowHeight - height;
+            }
+
             Column {
                 id: list
                 width: view.width
@@ -179,23 +241,25 @@ Item {
                         id: line
                         required property int index
                         readonly property var row: root.rows[index] ?? ({})
-                        readonly property string label: root.linkTitle(row)
-                        readonly property string detail: row.state === "ready" ? [root.linkType(row), row.artist].filter(s => s !== "").join(", ") : ""
+                        readonly property bool isLink: row.kind === "link"
+                        readonly property string label: isLink ? root.linkTitle(row) : row.text ?? ""
+                        readonly property string detail: isLink && row.state === "ready" ? [root.linkType(row), row.artist].filter(s => s !== "").join(", ") : ""
 
                         width: list.width
                         height: root.rowHeight
                         radius: Theme.cornerRadiusL
-                        color: row.state === "ready" || pointer.containsMouse ? Theme.surfaceContainerHighest : "transparent"
+                        color: root.index === index || pointer.containsMouse ? Theme.surfaceContainerHighest : "transparent"
                         Accessible.role: Accessible.ListItem
                         Accessible.name: detail !== "" ? label + ", " + detail : label
-                        Accessible.onPressAction: root.pick()
+                        Accessible.selected: root.index === index
+                        Accessible.onPressAction: root.pick(line.index)
 
                         MouseArea {
                             id: pointer
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.pick()
+                            onClicked: root.pick(line.index)
                         }
 
                         DIcon {
@@ -203,7 +267,7 @@ Item {
                             anchors.left: parent.left
                             anchors.leftMargin: Theme.spacingM
                             anchors.verticalCenter: parent.verticalCenter
-                            name: line.row.icon ?? "link"
+                            name: line.row.icon ?? "search"
                             size: Theme.iconSizeSmall
                             color: Theme.surfaceVariantText
                         }
@@ -221,14 +285,26 @@ Item {
 
                         StyledText {
                             id: type
-                            anchors.right: parent.right
-                            anchors.rightMargin: Theme.spacingM
+                            anchors.right: remove.left
+                            anchors.rightMargin: text === "" ? 0 : Theme.spacingS
                             anchors.verticalCenter: parent.verticalCenter
                             width: Math.min(implicitWidth, line.width / 2)
                             text: line.detail
                             elide: Text.ElideRight
                             font.pixelSize: Theme.fontSizeSmall
                             color: Theme.surfaceVariantText
+                        }
+
+                        DIconButton {
+                            id: remove
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: line.row.kind === "recent"
+                            width: visible ? implicitWidth : 0
+                            iconName: "close"
+                            focusPolicy: Qt.NoFocus
+                            Accessible.name: I18n.tr("Remove", "Remove")
+                            onClicked: SearchService.forget(line.row.text)
                         }
                     }
                 }
