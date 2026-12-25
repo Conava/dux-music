@@ -45,6 +45,7 @@ func find(ctx context.Context, client *duxlyrics.Client, req duxlyrics.Request, 
 			continue
 		}
 		res, err := client.Lookup(ctx, r)
+		res = withoutHeader(res, req.Title, req.Artist)
 		a := answer{vetted(res, req.Duration), err}
 		if whole := (answer{res, err}); a.res != res && tier(whole) > tier(version) {
 			version = whole
