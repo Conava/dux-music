@@ -71,6 +71,8 @@ DSearchField {
     }
 
     onAccepted: {
+        if (global)
+            SearchService.settle(text);
         if (popupShown && popup.index >= 0) {
             popup.pick(popup.index);
             return;
@@ -85,12 +87,9 @@ DSearchField {
     }
 
     // a click elsewhere drops a move into the results still waiting for them
-    // Leaving the field with a search, as a click on a result does, keeps it too.
     onInputFocusedChanged: {
         if (inputFocused)
             return;
-        if (global)
-            SearchService.remember(text);
         if (onSearchPage)
             Router.searchResults.cancelMove();
     }
@@ -129,6 +128,13 @@ DSearchField {
         cursorShape: undefined
         enabled: root.inputFocused
         acceptedButtons: Qt.AllButtons
+        // a scroll would move the field from under its list
+        onWheel: wheel => {
+            wheel.accepted = false;
+            const card = root.popupShown ? root.popup.popupCard : null;
+            if (card && !card.contains(mapToItem(card, wheel.x, wheel.y)))
+                root.popup.dismissed = true;
+        }
         onPressed: mouse => {
             mouse.accepted = false;
             const card = root.popupShown ? root.popup.popupCard : null;

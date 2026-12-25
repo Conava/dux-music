@@ -28,7 +28,8 @@ Singleton {
 
     function update(text) {
         const query = (text ?? "").trim();
-        if (query === _text && query !== "")
+        // a link that couldn't be read is asked again
+        if (query === _text && query !== "" && !link?.error)
             return;
         _text = query;
         _ticket++;
@@ -55,6 +56,24 @@ Singleton {
         } else {
             own = [];
         }
+    }
+
+    // drops the online suggestions still to be asked for; the same text asks again later
+    function stop() {
+        if (!pause.running && !_asking)
+            return;
+        pause.stop();
+        if (_asking) {
+            _asking = false;
+            DaemonBridge.call("search.cancel", null, null);
+        }
+        _text = "";
+    }
+
+    // the search was accepted: its text asks for nothing more
+    function settle(text) {
+        stop();
+        _text = (text ?? "").trim();
     }
 
     function _ask(method, params, then) {

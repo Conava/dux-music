@@ -40,7 +40,8 @@ Item {
 
     onTextChanged: {
         dismissed = false;
-        index = linked ? 0 : -1;
+        // `linked` may not have followed the text yet
+        index = SearchPopupLogic.isLink(text) ? 0 : -1;
         if (field.inputFocused)
             SearchService.update(text);
     }
@@ -64,6 +65,8 @@ Item {
                 if (root.text === "")
                     SearchService.loadRecent();
                 SearchService.update(root.text);
+            } else {
+                SearchService.stop();
             }
         }
     }
@@ -107,6 +110,7 @@ Item {
         dismissed = true;
         index = -1;
         SearchService.remember(row.text);
+        SearchService.settle(row.text);
         field.text = row.text;
         dismissed = true;
         PlayerService.search(row.text);

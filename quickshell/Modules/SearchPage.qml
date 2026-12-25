@@ -227,6 +227,7 @@ Item {
 
     // a click on the top result: the page of an album, artist or playlist; a track plays
     function openTop() {
+        SearchService.remember(query);
         const top = topResult;
         switch (top?.kind) {
         case undefined:
@@ -245,6 +246,7 @@ Item {
     }
 
     function playTop() {
+        SearchService.remember(query);
         const top = topResult;
         switch (top?.kind) {
         case undefined:
@@ -271,6 +273,7 @@ Item {
     // a row's modelData is a copy of the track, so it is found by library and id; an online track queues the tracks
     // its library found
     function playTrack(track) {
+        SearchService.remember(query);
         const queue = track.live ? onlineOf("tracks", track.library) : tracks;
         const at = queue.findIndex(t => t.library === track.library && t.id === track.id);
         PlayerService.playTracks(PlayerService.refsOf(queue), Math.max(0, at), {
@@ -761,6 +764,7 @@ Item {
                     lineOptions: tileOptions.lineOptions ?? ({})
                     // an online group names its service in the title
                     showLibrary: resultGroup.online === ""
+                    onActivated: SearchService.remember(root.query)
                 }
             }
         }

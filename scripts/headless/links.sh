@@ -160,15 +160,24 @@ key -k BackSpace
 wtype -d 40 "night"
 wait_until "suggestions in light" 10 named "night online"
 shot links-light-suggestions
+# narrow: the page's own field, resized before typing
 hyprctl dispatch "hl.dsp.window.resize({x=520,y=420})" >/dev/null
 settle 2
-shot links-narrow
-hyprctl dispatch "hl.dsp.window.resize({x=1400,y=900})" >/dev/null
+focus_search
+key -M ctrl -k a -m ctrl
+key -k BackSpace
+wtype -d 40 "night"
+wait_until "suggestions in a narrow window" 10 named "night online"
 settle 1
+shot links-narrow
+read -r x y w h _ < <(ask rect searchPopup)
+# the window stops at its minimum size, which is read back
+read -r ww wh < <(hyprctl -j activewindow | python3 -I -c 'import json,sys; print(*json.load(sys.stdin)["size"])')
+inside=$(awk -v x="$x" -v y="$y" -v w="$w" -v h="$h" -v ww="$ww" -v wh="$wh" 'BEGIN { print (w > 0 && h > 0 && x >= 0 && y >= 0 && x + w <= ww && y + h <= wh) ? "yes" : "no " x " " y " " w " " h " in " ww "x" wh }')
+fact "the narrow popup lies inside the window" "$inside" yes
 go home
 settle 2
 fact "a page change closes the popup" "$(no_popup && echo yes || echo no)" yes
-ui focusSearch
-settle 1
+fact "leaving the field saves nothing" "$(rpc search.recent '{}' | jsonq '"night" in d')" False
 shot links-home
 exit $failed

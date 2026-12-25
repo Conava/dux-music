@@ -192,6 +192,8 @@ func TestQueueSequences(t *testing.T) {
 		"skip past an edit behind a fetch": {{"queue.add", nil}, {"queue.remove", []int{0}},
 			{"player.next", nil}, {"player.pause", []int{2}}},
 		"pause after a play behind a fetch": {{"queue.add", nil}, {"player.play", []int{0}}, {"player.pause", []int{1}}},
+		"pause while a link is read":        {{"links.open", nil}, {"player.pause", nil}},
+		"play after a link":                 {{"links.open", nil}, {"player.play", []int{0}}},
 		"add after play":                    {{"player.play", nil}, {"queue.add", []int{0}}},
 		"play after add":                    {{"queue.add", nil}, {"player.play", []int{0}}},
 		"save, then clear":                  {{"localPlaylists.saveQueue", nil}, {"queue.clear", []int{0}}},
