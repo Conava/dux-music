@@ -304,13 +304,13 @@ func (s *Source) Cover(ctx context.Context, coverID string, _ int) (string, erro
 func (s *Source) Scan(ctx context.Context, progress func(done, total int)) (source.ScanStats, error) {
 	var stats source.ScanStats
 	var scanErr error
-	if err := s.locked(ctx, func(ctx context.Context) { stats, scanErr = s.scan(ctx, progress) }); err != nil {
+	if err := s.locked(ctx, func(ctx context.Context) { stats, scanErr = s.scan(ctx, progress, nil) }); err != nil {
 		return source.ScanStats{}, err
 	}
 	return stats, scanErr
 }
 
-func (s *Source) scan(ctx context.Context, progress func(done, total int)) (source.ScanStats, error) {
+func (s *Source) scan(ctx context.Context, progress func(done, total int), startRead map[string]bool) (source.ScanStats, error) {
 	var stats source.ScanStats
 	var files, gone []string
 	for _, root := range Folders(s.lib) {
@@ -323,6 +323,9 @@ func (s *Source) scan(ctx context.Context, progress func(done, total int)) (sour
 			return stats, err
 		}
 		files = append(files, found...)
+		if startRead[root] {
+			gone = append(gone, s.stillAway(ctx, root, found)...)
+		}
 		// Their tracks stay, as missing: they may only be out of reach for now.
 		gone = append(gone, unreadable...)
 	}

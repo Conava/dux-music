@@ -3,10 +3,12 @@ package local
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -96,10 +98,12 @@ func (s *Source) watch(present []string, answers <-chan rootState) {
 		timer.Reset(min(debounce, maxDelay-time.Since(first)))
 	}
 	// A folder that was gone in an earlier run and is back now: read it, as
-	// files may have been removed from it meanwhile.
+	// files may have been removed from it meanwhile. After such a first read a
+	// drive mounted below it can still be away, see stillAway.
+	startRead := map[string]bool{}
 	for _, root := range present {
 		if s.store.AllMissing(s.ctx, s.lib.ID, root) {
-			pending[root] = true
+			pending[root], startRead[root] = true, true
 			touch()
 		}
 	}
@@ -138,7 +142,7 @@ func (s *Source) watch(present []string, answers <-chan rootState) {
 			if !s.lateAnswer(a) {
 				s.watchRoot(w, dirs, a.root)
 				// What changed while it didn't answer is read now.
-				pending[a.root] = true
+				pending[a.root], startRead[a.root] = true, true
 				touch()
 			}
 			if len(s.unknownRoots()) == 0 {
@@ -166,15 +170,15 @@ func (s *Source) watch(present []string, answers <-chan rootState) {
 				}
 			}
 			timer.Stop()
-			if s.flush(w, dirs, pending, full) != nil {
+			if s.flush(w, dirs, pending, startRead, full) != nil {
 				return
 			}
-			pending, full, first = map[string]bool{}, false, time.Time{}
+			pending, startRead, full, first = map[string]bool{}, map[string]bool{}, false, time.Time{}
 		case <-timer.C:
-			if s.flush(w, dirs, pending, full) != nil {
+			if s.flush(w, dirs, pending, startRead, full) != nil {
 				return
 			}
-			pending, full, first = map[string]bool{}, false, time.Time{}
+			pending, startRead, full, first = map[string]bool{}, map[string]bool{}, false, time.Time{}
 		}
 	}
 }
@@ -311,17 +315,17 @@ func (s *Source) addWatches(w *fsnotify.Watcher, dirs map[string]bool, dir strin
 // may come back (an unmounted drive, a network share).
 // It fails only when the source closes, and may then leave apply behind, so
 // the caller must not use dirs afterwards.
-func (s *Source) flush(w *fsnotify.Watcher, dirs map[string]bool, pending map[string]bool, full bool) error {
-	return s.locked(s.ctx, func(ctx context.Context) { s.apply(ctx, w, dirs, pending, full) })
+func (s *Source) flush(w *fsnotify.Watcher, dirs, pending, startRead map[string]bool, full bool) error {
+	return s.locked(s.ctx, func(ctx context.Context) { s.apply(ctx, w, dirs, pending, startRead, full) })
 }
 
-func (s *Source) apply(ctx context.Context, w *fsnotify.Watcher, dirs map[string]bool, pending map[string]bool, full bool) {
+func (s *Source) apply(ctx context.Context, w *fsnotify.Watcher, dirs, pending, startRead map[string]bool, full bool) {
 	changed, back := s.checkRoots(ctx)
 	for _, root := range back {
 		s.watchRoot(w, dirs, root)
 	}
 	if full || len(back) > 0 {
-		if _, err := s.scan(ctx, nil); err != nil {
+		if _, err := s.scan(ctx, nil, startRead); err != nil {
 			log.Warnf("library %s: rescan after changes: %v", s.lib.Name, err)
 		}
 		s.store.Changed(s.lib.ID, nil)
@@ -348,6 +352,9 @@ func (s *Source) apply(ctx context.Context, w *fsnotify.Watcher, dirs map[string
 		case err == nil && info.IsDir() && (s.deep || p == root):
 			found, locked, _ := collect(ctx, p, s.deep)
 			unreadable = append(unreadable, locked...)
+			if startRead[p] {
+				unreadable = append(unreadable, s.stillAway(ctx, p, found)...)
+			}
 			for _, f := range found {
 				addFile(f)
 			}
@@ -394,6 +401,56 @@ func (s *Source) apply(ctx context.Context, w *fsnotify.Watcher, dirs map[string
 	if changed {
 		s.store.Changed(s.lib.ID, d)
 	}
+}
+
+// stillAway returns the folders below root whose unfound tracks must be kept,
+// as a drive mounted there may not be back: a top folder with no file found in
+// it, or an empty folder like a mount point.
+func (s *Source) stillAway(ctx context.Context, root string, found []string) []string {
+	stamps, err := s.store.FileStampsUnder(ctx, s.lib.ID, root)
+	if err != nil {
+		log.Warnf("library %s: check %s: %v", s.lib.Name, root, err)
+		return []string{root}
+	}
+	top := func(p string) string {
+		rel := strings.TrimPrefix(p, root+string(filepath.Separator))
+		if i := strings.IndexByte(rel, filepath.Separator); i >= 0 {
+			return filepath.Join(root, rel[:i])
+		}
+		return ""
+	}
+	here := map[string]bool{}
+	for _, f := range found {
+		here[f] = true
+		here[top(f)] = true
+	}
+	keep := map[string]bool{}
+	for p := range stamps {
+		t := top(p)
+		if here[p] || t == "" {
+			continue
+		}
+		if !here[t] {
+			keep[t] = true
+			continue
+		}
+		for dir := filepath.Dir(p); len(dir) > len(t); dir = filepath.Dir(dir) {
+			if emptyDir(dir) {
+				keep[dir] = true
+			}
+		}
+	}
+	return slices.Collect(maps.Keys(keep))
+}
+
+func emptyDir(dir string) bool {
+	f, err := os.Open(dir)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	_, err = f.Readdirnames(1)
+	return errors.Is(err, io.EOF)
 }
 
 // checkRoots updates which library folders are gone, marks the tracks of

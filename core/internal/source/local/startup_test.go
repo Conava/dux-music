@@ -1,0 +1,94 @@
+package local
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
+)
+
+// A start reads a folder whose tracks are all missing. It may only drop a
+// track when the folder it was in is evidently back without it.
+func TestAStartNeverDropsTheTracksOfADriveThatIsStillAway(t *testing.T) {
+	gone := library.TrackMissing.Message
+	files := []string{"usb/A/one.wav", "usb/A/two.wav", "usb/B/three.wav"}
+	all := map[string]string{"usb/A/one.wav": gone, "usb/A/two.wav": gone, "usb/B/three.wav": gone}
+	withNew := map[string]string{"new.wav": "", "usb/A/one.wav": gone, "usb/A/two.wav": gone, "usb/B/three.wav": gone}
+	for name, tc := range map[string]struct {
+		away  []string // removed while the app was off
+		empty []string // left as empty folders, like a mount point
+		new   bool     // a file beside the drive, so the read is seen to finish
+		slow  bool     // the folder answers only after Start gave up waiting
+		want  map[string]string
+	}{
+		"the library folder is gone":   {away: []string{"."}, want: all},
+		"the library folder is empty":  {away: []string{"usb"}, empty: []string{"."}, want: all},
+		"a drive below it is gone":     {away: []string{"usb"}, new: true, want: withNew},
+		"a drive below it is empty":    {away: []string{"usb"}, empty: []string{"usb"}, new: true, want: withNew},
+		"a drive below a slow mount":   {away: []string{"usb"}, empty: []string{"usb"}, new: true, slow: true, want: withNew},
+		"back with a file deleted":     {away: []string{"usb/A/two.wav"}, want: map[string]string{"usb/A/one.wav": "", "usb/B/three.wav": ""}},
+		"back with an album deleted":   {away: []string{"usb/B"}, want: map[string]string{"usb/A/one.wav": "", "usb/A/two.wav": "", "usb/B/three.wav": ""}},
+		"back slowly, a file deleted":  {away: []string{"usb/A/two.wav"}, slow: true, want: map[string]string{"usb/A/one.wav": "", "usb/B/three.wav": ""}},
+		"a whole top folder is absent": {away: []string{"usb"}, new: true, want: withNew},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			root := filepath.Join(t.TempDir(), "music")
+			for i, f := range files {
+				writeWAV(t, filepath.Join(root, f), tags(f, "Ann", "Ex", string(rune('1'+i))))
+			}
+			first, store := newLibrary(t, root, nil)
+			_, err := first.Scan(ctx, nil)
+			require.NoError(t, err)
+			require.NoError(t, first.Close())
+			_, err = store.MarkMissing(ctx, "lib1", root)
+			require.NoError(t, err)
+			for _, p := range tc.away {
+				require.NoError(t, os.RemoveAll(filepath.Join(root, p)))
+			}
+			for _, p := range tc.empty {
+				require.NoError(t, os.MkdirAll(filepath.Join(root, p), 0o755))
+			}
+			if tc.new {
+				writeWAV(t, filepath.Join(root, "new.wav"), tags("new.wav", "Bo", "New", "1"))
+			}
+			if name == "back with an album deleted" {
+				// The album's parent holds other tracks, so it is evidently back.
+				tc.want = map[string]string{"usb/A/one.wav": "", "usb/A/two.wav": ""}
+			}
+
+			src, err := Factory(store)(first.lib, source.Env{CacheDir: t.TempDir()})
+			require.NoError(t, err)
+			s := src.(*Source)
+			t.Cleanup(func() { s.Close() })
+			release := make(chan struct{})
+			if tc.slow {
+				s.open = func(p string) (*os.File, error) { <-release; return os.Open(p) }
+			}
+			s.Start()
+			close(release)
+
+			now := func() map[string]string {
+				page, err := s.TrackPage(ctx, source.TrackQuery{Limit: 20})
+				require.NoError(t, err)
+				out := map[string]string{}
+				for _, tr := range page.Tracks {
+					out[tr.Title] = tr.Unavailable
+				}
+				return out
+			}
+			// Nothing to see happens when everything is kept.
+			time.Sleep(10 * debounce)
+			require.Eventually(t, func() bool { return len(now()) == len(tc.want) }, testenv.Wait, 20*time.Millisecond)
+			assert.Equal(t, tc.want, now())
+		})
+	}
+}

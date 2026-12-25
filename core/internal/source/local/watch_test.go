@@ -314,7 +314,7 @@ func TestAStartWithTheDriveBackDropsWhatWasRemovedFromIt(t *testing.T) {
 	ctx := context.Background()
 	root := filepath.Join(t.TempDir(), "drive")
 	writeWAV(t, filepath.Join(root, "A/a.wav"), tags("A1", "Ann", "Ex", "1"))
-	writeWAV(t, filepath.Join(root, "C/c.wav"), tags("C1", "Cid", "Sea", "1"))
+	writeWAV(t, filepath.Join(root, "A/C/c.wav"), tags("C1", "Cid", "Sea", "1"))
 	s, store := newLibrary(t, root, nil)
 	_, err := s.Scan(ctx, nil)
 	require.NoError(t, err)
@@ -330,7 +330,7 @@ func TestAStartWithTheDriveBackDropsWhatWasRemovedFromIt(t *testing.T) {
 	away := root + ".away"
 	require.NoError(t, os.Rename(root, away))
 	require.NoError(t, start().Close())
-	require.NoError(t, os.RemoveAll(filepath.Join(away, "C")))
+	require.NoError(t, os.RemoveAll(filepath.Join(away, "A/C")))
 	require.NoError(t, os.Rename(away, root))
 
 	back := start()
