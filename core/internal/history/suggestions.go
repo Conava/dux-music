@@ -78,6 +78,9 @@ func suggestionDay(now time.Time, back int) int {
 func (s *Store) Suggested(ctx context.Context, batch []Suggestion) error {
 	s.writing.Lock()
 	defer s.writing.Unlock()
+	if _, on := s.recording(); !on {
+		return nil
+	}
 	return s.suggested(ctx, batch)
 }
 
@@ -102,8 +105,17 @@ func (s *Store) TurnedDown(ctx context.Context, v player.TurnedDown) error {
 			pick.SeedKind, pick.SeedID, pick.SeedLibrary = source.ItemTrack, w.Seed.ID, w.Seed.Library
 		}
 	}
+	action := undoable{"pick", t.Library, t.ID}
 	if v.Undone {
+		if s.wasUnstored(action) {
+			return nil
+		}
 		return s.takeBackRejection(ctx, pick)
+	}
+	_, on := s.recording()
+	s.note(action, on)
+	if !on {
+		return nil
 	}
 	return s.suggested(ctx, []Suggestion{pick})
 }

@@ -127,3 +127,22 @@ func TestEarlierFilesTakeTheReleaseChecks(t *testing.T) {
 		})
 	}
 }
+
+// With the history off the checks keep what the pages list, but no dates, and
+// what was listed meanwhile isn't new once it is on again.
+func TestNoFirstSeenDatesWhileTheHistoryIsOff(t *testing.T) {
+	ctx := context.Background()
+	s := storeAt(t, june)
+	on := false
+	s.Recording = func() (bool, bool) { return on, on }
+	require.NoError(t, s.SeenReleases(ctx, "yt", "ann", albums(2027, "a")))
+	require.NoError(t, s.SeenReleases(ctx, "yt", "ann", albums(2027, "b", "a")))
+	assert.Empty(t, lines(t, s, "SELECT album_id FROM releases WHERE first_seen != 0"))
+	times, err := s.CheckTimes(ctx, "yt")
+	require.NoError(t, err)
+	assert.Len(t, times, 1, "the last check is kept")
+
+	on = true
+	require.NoError(t, s.SeenReleases(ctx, "yt", "ann", albums(2027, "c", "b", "a")))
+	assert.Equal(t, []string{"c"}, newIDs(t, s, "ann"))
+}

@@ -46,7 +46,11 @@ func Register(r *ipc.Registry, store func() *Store, publish func(topic string, d
 			var batch []Suggestion
 			if batch, err = suggestionsParam(p); err == nil {
 				err = s.Suggested(ctx, batch)
-				v = map[string]int{"stored": len(batch)}
+				stored := 0
+				if _, on := s.recording(); on {
+					stored = len(batch)
+				}
+				v = map[string]int{"stored": stored}
 			}
 		case "history.suggestedArtists":
 			days, _ := ipc.Int(p, "days", 30)

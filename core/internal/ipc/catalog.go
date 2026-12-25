@@ -26,6 +26,8 @@ const homeShelfTimeout = 5*time.Minute + 5*time.Second
 // the decimal offset of the next song.
 const artistSongsPage = 100
 
+const codeOnlineSearchOff = "onlineSearchOff"
+
 var songsCursor = regexp.MustCompile(`^[0-9]{1,7}$`)
 
 const (
@@ -61,6 +63,11 @@ func RegisterCatalog(r *Registry, d *Deps) {
 
 func handleCatalog(ctx context.Context, w *ConnWriter, req Request, deps Deps) {
 	p := req.Params
+	searching := req.Method == "catalog.search" || req.Method == "catalog.searchPage"
+	if searching && deps.Settings != nil && !deps.Settings.Get().OnlineSearch {
+		_ = w.WriteResponse(codedError{ID: req.ID, Error: "online search is turned off", Code: codeOnlineSearchOff})
+		return
+	}
 	if req.Method == "catalog.search" {
 		catalogSearch(ctx, w, req, deps)
 		return
