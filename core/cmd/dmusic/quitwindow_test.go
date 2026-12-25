@@ -2,8 +2,11 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"net"
+	"os"
+	"os/exec"
 	"testing"
 	"time"
 
@@ -15,8 +18,19 @@ import (
 )
 
 // An open window holds things the daemon should have before it stops, for a
-// restart as for a quit. runDaemon can run only once in a process.
+// restart as for a quit.
 func TestRestartAsksTheWindowFirst(t *testing.T) {
+	// runDaemon can run only once in a process, so it gets one of its own.
+	const child = "DMUSIC_TEST_DAEMON"
+	if os.Getenv(child) == "" {
+		ctx, cancel := context.WithTimeout(t.Context(), 2*testenv.Wait)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^"+t.Name()+"$", "-test.count=1")
+		cmd.Env = append(os.Environ(), child+"=1")
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", out)
+		return
+	}
 	home := t.TempDir()
 	for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"} {
 		t.Setenv(name, home)
