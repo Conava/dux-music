@@ -121,6 +121,9 @@ func (s *Service) Disconnect(service string) error {
 		return err
 	}
 	s.queue.drop(service)
+	if service == ListenBrainz {
+		s.queue.drop(targetHeart)
+	}
 	s.publish()
 	return nil
 }
@@ -160,6 +163,11 @@ func (s *Service) SetEnabled(service string, on bool) error {
 		}
 		a.Enabled = on && a.Connected
 	})
+}
+
+// SetHearts says whether hearts go to ListenBrainz.
+func (s *Service) SetHearts(on bool) error {
+	return s.update(func(st *Settings) { st.Hearts = on })
 }
 
 // SetLibraryServer says whether a library's plays go to its own server.

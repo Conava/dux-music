@@ -7581,6 +7581,13 @@
     "comment": ""
   },
   {
+    "term": "Send hearts to ListenBrainz",
+    "translation": "",
+    "context": "scrobbling setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Sends artist and album to MusicBrainz.",
     "translation": "",
     "context": "discord album cover description",

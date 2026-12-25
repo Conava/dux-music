@@ -165,6 +165,14 @@ func (l libs) remove(id string) {
 	delete(l, id)
 }
 
+// Tracks names each ref after its id; a library that is down answers nothing.
+func (l libs) Tracks(_ context.Context, refs []source.Ref) ([]source.Track, error) {
+	if _, err := l.Get(refs[0].Library); err != nil {
+		return nil, err
+	}
+	return []source.Track{track(refs[0].Library, refs[0].ID)}, nil
+}
+
 // fakeServices records what reaches ListenBrainz and Last.fm.
 type fakeServices struct {
 	mu      sync.Mutex
@@ -172,6 +180,7 @@ type fakeServices struct {
 	artists []string
 	offline bool
 	revoked bool // ListenBrainz refuses the token
+	hearts  []string
 }
 
 func (f *fakeServices) handler(t *testing.T) http.Handler {
@@ -204,6 +213,34 @@ func (f *fakeServices) handler(t *testing.T) http.Handler {
 		f.lb = append(f.lb, body.ListenType+" "+body.Payload[0].Meta.Track)
 		m := body.Payload[0].Meta
 		f.artists = append(f.artists, fmt.Sprintf("lb %s %q", body.ListenType, m.Artist))
+	})
+	mux.HandleFunc("/1/metadata/lookup/", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.offline {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		name := r.URL.Query().Get("recording_name")
+		if name == "unknown" || r.URL.Query().Get("artist_name") != "x" {
+			_, _ = w.Write([]byte("{}"))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"recording_mbid": "mbid-" + name})
+	})
+	mux.HandleFunc("/1/feedback/recording-feedback", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			MBID  string `json:"recording_mbid"`
+			Score *int   `json:"score"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.offline || body.Score == nil || r.Header.Get("Authorization") != "Token good" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		f.hearts = append(f.hearts, fmt.Sprintf("%s %d", body.MBID, *body.Score))
 	})
 	mux.HandleFunc("/2.0/", func(w http.ResponseWriter, r *http.Request) {
 		require.NoError(t, r.ParseForm())

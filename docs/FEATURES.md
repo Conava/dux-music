@@ -81,6 +81,7 @@ The full list of what Dux Music does. The [README](../README.md) has the short v
 - Phones can control the player over the network through KDE Connect or GSConnect (through MPRIS), until a LAN remote exists.
 - Casting to a Chromecast through [dux-cast](https://github.com/Conava/dux-cast).
 - Scrobbling to ListenBrainz, Last.fm and the server. Each library turns either off on its own.
+- Send hearts to ListenBrainz (Settings > Scrobbling, off by default): a heart set or removed on a track in the app is sent as feedback, in order and retried like scrobbles. ListenBrainz files it under the MusicBrainz recording, so a track it can't match is skipped. Imports and syncs send nothing.
 
 ### Without mpv
 

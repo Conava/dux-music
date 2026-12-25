@@ -286,6 +286,14 @@ Singleton {
         }));
     }
 
+    function setScrobbleHearts(enabled) {
+        _scrobbleSwitch("scrobble.setHearts", {
+            "enabled": enabled
+        }, Object.assign({}, scrobble, {
+            "listenbrainzHearts": enabled
+        }));
+    }
+
     function setScrobbleLibraryAccounts(libraryId, enabled) {
         _scrobbleSwitch("scrobble.setLibraryAccounts", {
             "library": libraryId,

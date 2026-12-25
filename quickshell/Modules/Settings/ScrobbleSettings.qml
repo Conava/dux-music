@@ -49,6 +49,15 @@ SettingsPage {
             onToggled: value => PlayerService.setScrobbleEnabled("listenbrainz", value)
         }
 
+        SettingsToggleRow {
+            visible: root.listenbrainz.connected === true
+            unavailableReason: root.signInFirst
+            text: I18n.tr("Send hearts to ListenBrainz", "scrobbling setting")
+            keywords: "love favorite feedback"
+            checked: PlayerService.scrobble.listenbrainzHearts === true
+            onToggled: value => PlayerService.setScrobbleHearts(value)
+        }
+
         SettingsRow {
             visible: root.listenbrainz.connected === true
             unavailableReason: root.signInFirst

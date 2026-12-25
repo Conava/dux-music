@@ -179,7 +179,7 @@ var lanes = map[string]access{
 	"scrobble.status": reads(laneScrobble), "scrobble.connect": writes(laneScrobble),
 	"scrobble.finishAuth": writes(laneScrobble), "scrobble.disconnect": writes(laneScrobble),
 	"scrobble.test": writes(laneScrobble), "scrobble.setEnabled": writes(laneScrobble),
-	"scrobble.setLibraryServer": writes(laneScrobble), "scrobble.setLibraryAccounts": writes(laneScrobble),
+	"scrobble.setHearts": writes(laneScrobble), "scrobble.setLibraryServer": writes(laneScrobble), "scrobble.setLibraryAccounts": writes(laneScrobble),
 	// Lyrics without a track named mean the playing one.
 	"lyrics.get":       reads(laneLyrics, lanePlay, laneSettings),
 	"lyrics.choices":   reads(laneLyrics, lanePlay),

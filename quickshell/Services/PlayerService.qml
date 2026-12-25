@@ -1519,6 +1519,9 @@ Singleton {
     function setScrobbleEnabled(service, enabled) {
         SettingsService.setScrobbleEnabled(service, enabled);
     }
+    function setScrobbleHearts(enabled) {
+        SettingsService.setScrobbleHearts(enabled);
+    }
     function setScrobbleLibraryAccounts(libraryId, enabled) {
         SettingsService.setScrobbleLibraryAccounts(libraryId, enabled);
     }

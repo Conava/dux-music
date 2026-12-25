@@ -548,7 +548,7 @@
   {
     "term": "API key",
     "context": "API key",
-    "reference": "Modules/Settings/GeneralSettings.qml:107, Modules/Settings/ScrobbleSettings.qml:176",
+    "reference": "Modules/Settings/GeneralSettings.qml:107, Modules/Settings/ScrobbleSettings.qml:185",
     "comment": "API key field"
   },
   {
@@ -578,7 +578,7 @@
   {
     "term": "Account",
     "context": "Account",
-    "reference": "Modules/Settings/LibraryPage.qml:221, Modules/Settings/ScrobbleSettings.qml:55, Modules/Settings/ScrobbleSettings.qml:137",
+    "reference": "Modules/Settings/LibraryPage.qml:221, Modules/Settings/ScrobbleSettings.qml:64, Modules/Settings/ScrobbleSettings.qml:146",
     "comment": "library page: the signed-in account of a session library | scrobbling settings row"
   },
   {
@@ -1076,13 +1076,13 @@
   {
     "term": "Approve Dux Music on Last.fm",
     "context": "Approve Dux Music on Last.fm",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:162",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:171",
     "comment": "Last.fm sign-in step"
   },
   {
     "term": "Approve access in the browser, then select Finish sign-in.",
     "context": "Approve access in the browser, then select Finish sign-in.",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:163",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:172",
     "comment": "Last.fm sign-in step description"
   },
   {
@@ -1850,7 +1850,7 @@
   {
     "term": "Connect",
     "context": "Connect",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:216, Modules/Settings/ScrobbleSettings.qml:217",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:225, Modules/Settings/ScrobbleSettings.qml:226",
     "comment": "Last.fm sign-in action"
   },
   {
@@ -2414,7 +2414,7 @@
   {
     "term": "Couldn't save the setting",
     "context": "Couldn't save the setting",
-    "reference": "Services/OutputService.qml:75, Services/OutputService.qml:86, Services/SettingsService.qml:189, Services/SettingsService.qml:315, Services/SettingsService.qml:333, Services/SettingsService.qml:381, Services/SettingsService.qml:405",
+    "reference": "Services/OutputService.qml:75, Services/OutputService.qml:86, Services/SettingsService.qml:189, Services/SettingsService.qml:323, Services/SettingsService.qml:341, Services/SettingsService.qml:389, Services/SettingsService.qml:413",
     "comment": "toast when the daemon refuses a settings change"
   },
   {
@@ -2564,7 +2564,7 @@
   {
     "term": "Create an API account at last.fm/api. The key and secret are stored in the system keyring.",
     "context": "Create an API account at last.fm/api. The key and secret are stored in the system keyring.",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:177",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:186",
     "comment": "Last.fm sign-in hint"
   },
   {
@@ -3050,7 +3050,7 @@
   {
     "term": "Enter the API key and shared secret first.",
     "context": "Enter the API key and shared secret first.",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:192",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:201",
     "comment": "why Last.fm sign-in is disabled"
   },
   {
@@ -3260,7 +3260,7 @@
   {
     "term": "Finish sign-in",
     "context": "Finish sign-in",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:167",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:176",
     "comment": "Last.fm sign-in action"
   },
   {
@@ -3482,7 +3482,7 @@
   {
     "term": "Get token",
     "context": "Get token",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:97",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:106",
     "comment": "button that opens the page with the ListenBrainz user token"
   },
   {
@@ -6308,7 +6308,7 @@
   {
     "term": "Scrobble to Last.fm",
     "context": "Scrobble to Last.fm",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:128",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:137",
     "comment": "scrobbling setting"
   },
   {
@@ -6498,6 +6498,12 @@
     "comment": "selection bar action"
   },
   {
+    "term": "Send hearts to ListenBrainz",
+    "context": "Send hearts to ListenBrainz",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:55",
+    "comment": "scrobbling setting"
+  },
+  {
     "term": "Sends artist and album to MusicBrainz.",
     "context": "Sends artist and album to MusicBrainz.",
     "reference": "Modules/Settings/IntegrationsSettings.qml:113",
@@ -6596,7 +6602,7 @@
   {
     "term": "Shared secret",
     "context": "Shared secret",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:184",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:193",
     "comment": "Last.fm sign-in field"
   },
   {
@@ -6734,7 +6740,7 @@
   {
     "term": "Sign in",
     "context": "Sign in",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:98, Modules/Settings/ScrobbleSettings.qml:216, Modules/Settings/ScrobbleSettings.qml:217",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:107, Modules/Settings/ScrobbleSettings.qml:225, Modules/Settings/ScrobbleSettings.qml:226",
     "comment": "scrobbling account action"
   },
   {
@@ -6770,7 +6776,7 @@
   {
     "term": "Sign out",
     "context": "Sign out",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:69, Modules/Settings/ScrobbleSettings.qml:151",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:78, Modules/Settings/ScrobbleSettings.qml:160",
     "comment": "scrobbling account action"
   },
   {
@@ -7136,7 +7142,7 @@
   {
     "term": "Stored in the system keyring.",
     "context": "Stored in the system keyring.",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:82",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:91",
     "comment": "ListenBrainz sign-in hint"
   },
   {
@@ -7286,7 +7292,7 @@
   {
     "term": "Test",
     "context": "Test",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:62, Modules/Settings/ScrobbleSettings.qml:144",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:71, Modules/Settings/ScrobbleSettings.qml:153",
     "comment": "scrobbling account action"
   },
   {
@@ -7814,13 +7820,13 @@
   {
     "term": "Use a custom API key",
     "context": "Use a custom API key",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:200",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:209",
     "comment": "Last.fm sign-in action"
   },
   {
     "term": "Use built-in key",
     "context": "Use built-in key",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:208",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:217",
     "comment": "Last.fm sign-in action"
   },
   {
@@ -7856,7 +7862,7 @@
   {
     "term": "User token",
     "context": "User token",
-    "reference": "Modules/Settings/ScrobbleSettings.qml:81",
+    "reference": "Modules/Settings/ScrobbleSettings.qml:90",
     "comment": "ListenBrainz sign-in field"
   },
   {
