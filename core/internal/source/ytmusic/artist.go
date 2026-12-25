@@ -61,7 +61,8 @@ func (d *discovery) catalogArtist(ctx context.Context, id string) (source.Artist
 
 // peekArtist is catalogArtist for a page nobody opened: a kept one is used, a
 // read one isn't kept, so going through many artists leaves the kept pages of
-// the user's own visits alone.
+// the user's own visits alone. A page without sections is an error, not an
+// artist without releases.
 func (d *discovery) peekArtist(ctx context.Context, id string) (source.ArtistPage, error) {
 	if v, ok := d.fresh("artist|" + id); ok {
 		if page, isPage := v.(source.ArtistPage); isPage {
@@ -71,7 +72,14 @@ func (d *discovery) peekArtist(ctx context.Context, id string) (source.ArtistPag
 	if !catalogID(id) {
 		return source.ArtistPage{}, errors.New("invalid artist id")
 	}
-	return d.readArtistPage(ctx, id, false)
+	n, err := d.c.BrowseAnon(ctx, id, "")
+	if err != nil {
+		return source.ArtistPage{}, notFoundErr(err, "artist "+id)
+	}
+	if !n.First("sectionListRenderer").Get("contents").Has() {
+		return source.ArtistPage{}, fmt.Errorf("artist %s: the page wasn't understood", id)
+	}
+	return d.parseArtist(id, n, false)
 }
 
 // readArtistPage reads an artist page; keep also keeps where its long
