@@ -105,17 +105,20 @@ func (p *Proxy) pick(u *url.URL) (*url.URL, error) {
 	return choose(u)
 }
 
+// sharedSpace is the carrier-grade range, which Tailscale addresses use.
+var sharedSpace = netip.MustParsePrefix("100.64.0.0/10")
+
 // local says a host is on the home network: a private or link-local address,
 // or a name only the local network knows. Names aren't resolved.
 func local(host string) bool {
 	if addr, err := netip.ParseAddr(host); err == nil {
-		return addr.IsPrivate() || addr.IsLinkLocalUnicast() || addr.IsLoopback()
+		return addr.IsPrivate() || addr.IsLinkLocalUnicast() || addr.IsLoopback() || sharedSpace.Contains(addr.Unmap())
 	}
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
 	if !strings.Contains(host, ".") {
 		return true
 	}
-	for _, suffix := range []string{".local", ".lan", ".home.arpa", ".internal"} {
+	for _, suffix := range []string{".local", ".lan", ".home", ".home.arpa", ".internal", ".fritz.box", ".ts.net"} {
 		if strings.HasSuffix(host, suffix) {
 			return true
 		}

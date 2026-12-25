@@ -4,12 +4,14 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/netproxy"
 	"github.com/Conava/dux-music/core/internal/settings"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 type fakeProxySecrets map[string]string
@@ -51,4 +53,40 @@ func TestProxyPasswordStaysWithItsAddress(t *testing.T) {
 	require.NoError(t, p.setPassword(""))
 	assert.Equal(t, "http://ann@first:1", through())
 	assert.Empty(t, secrets)
+}
+
+type slowSecrets struct {
+	fakeProxySecrets
+	asked, answer chan struct{}
+}
+
+func (s slowSecrets) Get(id, key string) (string, error) {
+	s.asked <- struct{}{}
+	<-s.answer
+	return s.fakeProxySecrets.Get(id, key)
+}
+
+func TestSettingsDoNotWaitForTheKeyring(t *testing.T) {
+	s := slowSecrets{fakeProxySecrets{"http://ann@first:1": "pw"}, make(chan struct{}), make(chan struct{})}
+	p := &proxySetup{proxy: netproxy.New(), secrets: s}
+	done := make(chan struct{})
+	go func() {
+		p.apply(settings.Settings{ProxyURL: "http://ann@first:1"})
+		close(done)
+	}()
+	<-s.asked
+	got := make(chan bool)
+	go func() { got <- p.hasPassword() }()
+	select {
+	case has := <-got:
+		assert.False(t, has)
+	case <-time.After(testenv.Wait):
+		t.Error("blocked behind the keyring")
+	}
+	// a setting changed meanwhile stays
+	p.apply(settings.Settings{ProxyURL: "http://other:1"})
+	close(s.answer)
+	<-done
+	assert.Equal(t, "http://other:1", p.cfg.URL)
+	assert.False(t, p.hasPassword())
 }

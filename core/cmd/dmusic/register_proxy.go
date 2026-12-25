@@ -53,33 +53,41 @@ func startProxy(s settings.Settings) *proxySetup {
 	return p
 }
 
-// apply follows the settings and returns the proxy for mpv.
+// apply follows the settings and returns the proxy for mpv. The keyring may
+// prompt, so it is asked outside the lock.
 func (p *proxySetup) apply(s settings.Settings) string {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	password := p.cfg.Password
+	password, ask := p.cfg.Password, false
 	if s.ProxyURL != p.read {
-		password = p.stored(s.ProxyURL)
+		u, err := url.Parse(s.ProxyURL)
+		password, p.read = "", ""
+		ask = p.secrets != nil && err == nil && u.User != nil
 	}
 	p.cfg = netproxy.Config{URL: s.ProxyURL, BypassLocal: s.ProxyBypassLocal, Password: password}
 	p.proxy.Set(p.cfg)
+	secrets := p.secrets
+	p.mu.Unlock()
+	if ask {
+		p.fetch(secrets, s.ProxyURL)
+	}
 	return p.proxy.ChildURL()
 }
 
-// stored is the address's password, "" without a user or keyring. An answer
-// makes it the one read; a failure asks again next time.
-func (p *proxySetup) stored(address string) string {
-	p.read = ""
-	if u, err := url.Parse(address); p.secrets == nil || err != nil || u.User == nil {
-		return ""
-	}
-	password, err := p.secrets.Get(proxySecrets, address)
+// fetch adds the address's password, unless the address or the password
+// changed while the keyring answered. A failure asks again next time.
+func (p *proxySetup) fetch(secrets proxySecretStore, address string) {
+	password, err := secrets.Get(proxySecrets, address)
 	if err != nil {
 		log.Debugf("proxy password: %v", err)
-		return ""
+		return
 	}
-	p.read = address
-	return password
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.cfg.URL != address || p.read == address {
+		return
+	}
+	p.cfg.Password, p.read = password, address
+	p.proxy.Set(p.cfg)
 }
 
 func (p *proxySetup) playerOptions(s settings.Settings) player.Options {
@@ -98,8 +106,9 @@ func (p *proxySetup) hasPassword() bool {
 // empty.
 func (p *proxySetup) setPassword(password string) error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	if u, err := url.Parse(p.cfg.URL); err != nil || u.User == nil {
+	address, secrets := p.cfg.URL, p.secrets
+	p.mu.Unlock()
+	if u, err := url.Parse(address); err != nil || u.User == nil {
 		return errors.New("add a user name to the proxy address first")
 	}
 	if len(password) > maxProxyPassword || strings.ContainsFunc(password, unicode.IsControl) {
@@ -107,14 +116,19 @@ func (p *proxySetup) setPassword(password string) error {
 	}
 	var err error
 	if password == "" {
-		err = p.secrets.DeleteKey(proxySecrets, p.cfg.URL)
+		err = secrets.DeleteKey(proxySecrets, address)
 	} else {
-		err = p.secrets.Set(proxySecrets, p.cfg.URL, password)
+		err = secrets.Set(proxySecrets, address, password)
 	}
 	if err != nil {
 		return err
 	}
-	p.cfg.Password, p.read = password, p.cfg.URL
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.cfg.URL != address {
+		return nil
+	}
+	p.cfg.Password, p.read = password, address
 	p.proxy.Set(p.cfg)
 	return nil
 }
@@ -138,15 +152,9 @@ func init() {
 			d.ApplyProxy, d.ProxyPassword = d.proxies.apply, d.proxies.hasPassword
 			// The keyring may prompt; startup doesn't wait for it.
 			go func() {
-				options := d.Settings.Get().PlayerOptions()
-				options.HTTPProxy = d.proxies.apply(d.Settings.Get())
-				if options.HTTPProxy == "" {
-					return
+				if d.proxies.apply(d.Settings.Get()) != "" {
+					ipc.PublishSettings(d.Deps)
 				}
-				if err := d.Player.Configure(d.Ctx, options); err != nil && d.Ctx.Err() == nil {
-					log.Warnf("proxy: %v", err)
-				}
-				ipc.PublishSettings(d.Deps)
 			}()
 			return nil
 		},
