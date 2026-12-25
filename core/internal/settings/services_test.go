@@ -76,3 +76,18 @@ func TestRecordingNeedsTheHistory(t *testing.T) {
 		assert.Equal(t, tc.wantSuggestions, suggestions, "%+v", tc)
 	}
 }
+
+// A value that can't be read turns a switch that records or sends off.
+func TestADamagedSwitchIsOff(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, FileName),
+		[]byte(`{"recordHistory":"nope","recordSuggestions":0,"similarArtistsOnline":null,"onlineSearch":[],"servicesSeen":"x"}`), 0o600))
+	s, err := Open(dir)
+	require.NoError(t, err)
+	got := s.Get()
+	assert.False(t, got.RecordHistory)
+	assert.False(t, got.RecordSuggestions)
+	assert.False(t, got.SimilarArtistsOnline)
+	assert.False(t, got.OnlineSearch)
+	assert.False(t, got.ServicesSeen)
+}

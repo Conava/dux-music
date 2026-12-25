@@ -146,6 +146,8 @@ var Presets = map[string][10]float64{
 	"electronic": {5, 4, 1, 0, -2, 1, 0, 1, 4, 5},
 }
 
+var offWhenDamaged = []string{"recordHistory", "recordSuggestions", "similarArtistsOnline", "onlineSearch"}
+
 func Defaults() Settings {
 	return Settings{
 		GaplessMode:        "weak",
@@ -231,6 +233,10 @@ func Open(configDir string) (*Store, error) {
 		if err != nil {
 			// Unknown keys are kept for newer versions; bad values fall back.
 			log.Warnf("settings: ignoring %s: %v", k, err)
+			// What records or sends stays off when its value can't be read.
+			if slices.Contains(offWhenDamaged, k) {
+				s.cur, _ = apply(s.cur, k, false)
+			}
 			continue
 		}
 		s.cur = next
