@@ -81,8 +81,6 @@ type Settings struct {
 	SimilarArtistsOnline bool `json:"similarArtistsOnline"`
 	// OnlineSearch off, search asks only the own libraries.
 	OnlineSearch bool `json:"onlineSearch"`
-	// ReportPlays reports what was heard to YouTube.
-	ReportPlays bool `json:"reportPlays"`
 	// ServicesSeen says the notice about online services was confirmed. Only
 	// Confirm sets it.
 	ServicesSeen bool `json:"servicesSeen"`
@@ -457,8 +455,6 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.SimilarArtistsOnline, err = toBool(key, v)
 	case "onlineSearch":
 		s.OnlineSearch, err = toBool(key, v)
-	case "reportPlays":
-		s.ReportPlays, err = toBool(key, v)
 	case seenKey:
 		s.ServicesSeen, err = toBool(key, v)
 	default: // retired keys land here too

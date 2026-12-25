@@ -295,12 +295,8 @@ func (s *Source) Close() (err error) {
 	return err
 }
 
-// FilterCapabilities adds subscribe: the account can follow artists. Plays
-// can only be reported with a session.
+// FilterCapabilities adds subscribe: the account can follow artists.
 func (s *Source) FilterCapabilities(caps []string) []string {
-	if !s.client.SignedIn() {
-		caps = slices.DeleteFunc(caps, func(c string) bool { return c == source.CapReportPlays })
-	}
 	return append(caps, source.CapSubscribe)
 }
 
