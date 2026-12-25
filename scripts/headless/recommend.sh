@@ -2,7 +2,11 @@
 # headless-timeout: 540
 # Recommendations and the switches for what is recorded and sent (YTM=1): an installation from before the switches is
 # asked once and nothing is confirmed until the notice closes; the page Online services and data dark, light and narrow,
-# its one switch turning off everything online and bringing back only what was on, each switch reaching the daemon.
+# its one switch turning off everything online and bringing back only what was on, each switch reaching the daemon. Then a
+# seeded history of made-up artists: the shelves with data show with a reason per item and those without don't, the
+# counts carry reason, seed and ranking, Hide artist and Suggest less of this artist act at once and come back with
+# Undo, Settings lists a hidden artist, the shelves stay without similar artists from online, and nothing is stored
+# with the history off.
 failed=0
 fact() { echo "$*" >>"$W/out/facts.txt"; }
 fail() {
@@ -85,5 +89,186 @@ resize 480 900
 shot settings-narrow
 resize 1300 900
 look dark
+
+# 3. a history of made-up artists: four played in part lately, eight liked long ago, twenty never heard
+expect "a Home from before gets no new shelf by itself" "$(ask homeShelves | tr ' ' '\n' | grep -c '^suggested')" 0
+artists=(Glasshouse Tidewater "Paper Lanterns" "Amber Fields" "Mira Quell" "Low Harbour" "Northbound Static" "Velvet Pines" "Salt Meridian" "Copper Finch"
+    "Hollow Coast" "Juniper Vale" "Quiet Engines" "Marble Sundays" "Fern Atlas" "Lumen Drift" "Orchard Nine" "Silver Causeway" "Winter Arcade" "Yellow Bureau"
+    "Chalk Harbor" "Dovetail" "Echo Orchard" "Faded Maps" "Granite Choir" "Hazel Radio" "Indigo Porch" "Kite Season" "Linen Skies" "Moth Parade" "Neon Heron" "Oak Signal")
+for i in "${!artists[@]}"; do
+    dir="$W/music/${artists[$i]}/Album $i"
+    mkdir -p "$dir"
+    for n in 1 2 3; do
+        ffmpeg -loglevel error -f lavfi -i "sine=frequency=$((200 + i * 20 + n)):duration=30" -metadata title="Song $i.$n" -metadata artist="${artists[$i]}" \
+            -metadata album="Album $i" -metadata genre="Dream pop" -metadata date=2020 -metadata track="$n" "$dir/$n.flac" </dev/null
+    done
+done
+local_library=$(rpc libraries.list '{}' | jsonq 'next(l["id"] for l in d if l["kind"] == "local")')
+rpc libraries.scan "{\"library\":\"$local_library\"}" >/dev/null
+all_tracks() { rpc browse.tracks "{\"library\":\"$local_library\"}"; }
+track_count() { all_tracks | jsonq 'len(d["tracks"] if isinstance(d, dict) else d)'; }
+scanned() { [ "$(track_count)" -ge 104 ]; }
+wait_until "the made-up artists" 60 scanned
+all_tracks | python3 -I -c '
+import json, sys, time
+d = json.load(sys.stdin)["result"]
+tracks = {t["title"]: t for t in (d["tracks"] if isinstance(d, dict) else d)}
+now, day = int(time.time()), 86400
+plays = [[now - ago * day - i * 60, tracks[f"Song {i}.{n}"], "album"] for i in range(4) for n in (1, 2) for ago in (1, 3, 6, 9, 12)]
+plays += [[now - ago * day - i * 60, tracks[f"Song {i}.{n}"], "album"] for i in range(4, 12) for n in (1, 2) for ago in range(180, 240, 8)]
+json.dump(plays, sys.stdout)' | seed_plays
+window_gone() { ! ask route; }
+no_socket() { [ -z "$(ls "$XDG_RUNTIME_DIR"/dmusic*.sock 2>/dev/null)" ]; }
+restart_app() {
+    dp quit >/dev/null 2>&1
+    wait_until "the window to quit" 20 window_gone
+    wait_until "the daemon to quit" 20 no_socket
+    dp show -c "$W/tree" >>"$W/out/show.log" 2>&1 &
+    wait_for_daemon
+    wait_until "the window" 30 ask route
+    hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
+    resize 1300 1000
+    wait_until "the catalog" 30 ask_is true catalogLoaded
+}
+restart_app
+expect "the notice shows once" "$(ask rect choiceSimilarArtists)" ""
+
+suggested() { # SHELF...: a Home of these shelves
+    local json= which
+    for which in "$@"; do
+        json="$json${json:+,}{\"id\":\"s-$which\",\"type\":\"suggested\",\"hidden\":false,\"placement\":\"auto\",\"options\":{\"shelf\":\"$which\",\"layout\":\"carousel\",\"size\":\"m\"}}"
+    done
+    ui surface home "{\"zones\":{\"shelves\":[$json]}}"
+}
+shelf_shown() { ask shelves | grep -q "^suggested:$1 shown [1-9]"; }
+suggested keepListening because discover newReleases forgotten timeOfDay weekly
+go home
+for which in keepListening because discover forgotten; do
+    wait_until "the shelf $which" 60 shelf_shown "$which"
+done
+settle 2
+ask shelves | cut -d' ' -f1-3 >>"$W/out/facts.txt"
+expect "a shelf without data isn't there" "$(ask shelves | grep -c '^suggested:\(newReleases\|timeOfDay\) hidden')" 2
+check_text() { [ "$(ask mainShown "$1")" -ge 1 ]; }
+wait_until "a reason on a tile" 5 check_text "Played lately"
+seed=$(rpc recs.home '{}' | jsonq 'next(s["seed"]["name"] for s in d["shelves"] if s["id"] == "because")')
+expect "the shelf is named after its seed" "$(ask mainShown "More like $seed" | tr -d '\n')" 1
+shot home-dark
+ui scrollToEnd
+settle 1.5
+shot home-dark-end
+look light
+settle 1
+shot home-light-end
+resize 480 1000
+shot home-narrow
+resize 1300 1000
+look dark
+
+# what was seen carries why it was there
+suggested discover because
+settle 2
+read -r wx wy <<<"$(winat)"
+pointer m "$((wx + 300))" "$((wy + 800))"
+sleep 0.3
+pointer m "$((wx + 320))" "$((wy + 810))"
+sleep 3
+go stats
+seen_stored() { [ -n "$(query 'SELECT 1 FROM suggestions WHERE shelf = "discover"')" ]; }
+wait_until "the suggestions to be stored" 15 seen_stored
+expect "each names the ranking" "$(query 'SELECT count(*) FROM suggestions WHERE shelf IN ("discover", "because") AND policy = 0')" 0
+expect "and its reason and seed" "$(query 'SELECT DISTINCT reason, seed_kind, seed_id != "" FROM suggestions WHERE shelf = "because"')" "because track 1"
+
+# 4. less of an artist and none at all, both with Undo
+go home
+settle 1
+hidden() { rpc recs.hidden '{}' | jsonq 'len(d)'; }
+hidden_is() { [ "$(hidden)" = "$1" ]; }
+on_home() { ask shelves | grep -q "$1"; }
+off_home() { ! on_home "$1"; }
+undo_shown() { [ -n "$(ask namedAll Undo)" ]; }
+undo_gone() { ! undo_shown; }
+menu_has() { ask menuEntries | grep -q "\"$1\""; }
+menu_closed() { [ "$(ask menuEntries)" = "[]" ]; }
+open_tile_menu() {
+    read -r px py tile _ < <(ask tilePoint album "")
+    rclick "$((wx + px))" "$((wy + py))"
+    wait_until "the menu" 10 menu_has "$1"
+    settle 0.6
+}
+choose() { # LABEL: a row of the open menu, by its place among the entries, with the keyboard
+    local at
+    at=$(ask menuEntries | python3 -I -c 'import json, sys; print([e["text"] for e in json.load(sys.stdin)].index(sys.argv[1]))' "$1")
+    for _ in $(seq 0 "$at"); do wtype -k Down; done
+    wtype -k Return
+    wait_until "the menu to close" 5 menu_closed
+}
+open_tile_menu "Hide artist"
+shot menu
+choose "Hide artist"
+wait_until "the artist's tile to go" 10 off_home "$tile"
+wait_until "the daemon to hide the artist" 10 hidden_is 1
+shot hidden
+clicknamed Undo
+wait_until "the artist to come back" 15 on_home "$tile"
+wait_until "Undo to unhide at the daemon" 10 hidden_is 0
+wait_until "the toast to go" 10 undo_gone
+open_tile_menu "Suggest less of this artist"
+choose "Suggest less of this artist"
+wait_until "the toast" 5 undo_shown
+wait_until "less of the artist today" 15 off_home "$tile"
+expect "less doesn't hide" "$(hidden)" 0
+clicknamed Undo
+wait_until "the suggestion to come back" 15 on_home "$tile"
+wait_until "the toast to go" 10 undo_gone
+open_tile_menu "Hide artist"
+choose "Hide artist"
+wait_until "the artist hidden again" 10 off_home "$tile"
+wait_until "the daemon to hide it again" 10 hidden_is 1
+ui settings online
+wait_until "the page" 10 shown allOnlineRow
+name=$(rpc recs.hidden '{}' | jsonq 'd[0]["artist"]')
+wait_until "the hidden artist in Settings" 10 check_text "$name"
+read -r wx wy <<<"$(winat)"
+pointer m "$((wx + 800))" "$((wy + 600))"
+for _ in 1 2 3 4 5 6; do pointer w 5; sleep 0.1; done
+settle 1
+shot settings-hidden
+clicknamed Unhide
+wait_until "the artist shown again" 10 hidden_is 0
+
+# 5. without the online source the shelves still come from the library
+rpc settings.set '{"similarArtistsOnline":false}' >/dev/null
+restart_app
+go home
+wait_until "Discover without similar artists" 60 shelf_shown discover
+wait_until "More like without similar artists" 60 shelf_shown because
+
+# 6. off means off: with the history off nothing heard or seen is stored, with it on the same steps are
+counts() { query 'SELECT (SELECT count(*) FROM listens), (SELECT sum(shown) FROM suggestions)'; }
+listen_and_look() {
+    dp play "$W/music/Glasshouse" >/dev/null
+    sleep 3
+    dp next >/dev/null
+    go stats
+    settle 1
+    go home
+    pointer m "$((wx + 300))" "$((wy + 800))"
+    sleep 0.3
+    pointer m "$((wx + 320))" "$((wy + 810))"
+    sleep 3
+    go stats
+    sleep 2
+}
+before=$(counts)
+listen_and_look
+check_more() { [ "${1% *}" -lt "${2% *}" ] && [ "${1#* }" -lt "${2#* }" ]; }
+check_more "$before" "$(counts)" && fact "ok   the history grows while it is on" || fail "the history doesn't grow while it is on: $before, $(counts)"
+dp stop >/dev/null 2>&1
+rpc settings.set '{"recordHistory":false}' >/dev/null
+sleep 1
+before=$(counts)
+listen_and_look
+expect "nothing is recorded with the history off" "$(counts)" "$before"
 
 [ "$failed" = 0 ]

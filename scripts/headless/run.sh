@@ -953,7 +953,8 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 if (item.modelData?.type !== undefined && item.sourceComponent !== undefined) {
                     // shelves name their content differently: items, tiles (speed dial) or genres (chips)
                     const items = item.item?.items ?? item.item?.tiles ?? item.item?.genres ?? [];
-                    out.push([item.modelData.type, item.visible ? "shown" : "hidden", items.length, items.map(i => i.id ?? i.name ?? i).join(",")].join(" "));
+                    const name = item.modelData.type === "suggested" ? "suggested:" + item.modelData.options.shelf : item.modelData.type;
+                    out.push([name, item.visible ? "shown" : "hidden", items.length, items.map(i => i.id ?? i.name ?? i).join(",")].join(" "));
                     return;
                 }
                 for (const child of item.children)
