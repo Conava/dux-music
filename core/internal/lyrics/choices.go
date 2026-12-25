@@ -68,7 +68,7 @@ func autoOf(o outcome) *Auto {
 	a := &Auto{Choice: choiceOf(o.from), Seconds: o.moved.offAt(middleOf(o.from)), With: []string{}, measured: o.fit.Measured}
 	a.Timing = timingOf(o.res)
 	switch {
-	case o.res.Source == duxlyrics.Sidecar:
+	case ofTheTrack(o.res):
 		a.Match = MatchFile
 	case len(o.from.Synced) > 0 && len(o.res.Synced) == 0:
 		a.Match = MatchOther

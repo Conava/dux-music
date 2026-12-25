@@ -39,11 +39,12 @@ function buildItems(lines, breakGap) {
     return items;
 }
 
-function plainItems(lines) {
+function plainItems(lines, latin) {
     return lines.map((text, i) => ({
                 kind: "plain",
                 line: i,
-                text
+                text,
+                latin: latin?.[i] ?? ""
             }));
 }
 
@@ -164,20 +165,30 @@ function partLayouts(parts, width, lead, background, gap) {
         const metrics = part.background ? background : lead;
         const rows = layoutRows(part.x || " ", cueSpans(part), width, text => metrics.advanceWidth(text));
         const rowHeight = Math.ceil(metrics.lineHeight);
+        // the reading in Latin letters, below in the smaller font
+        const latin = part.latin ? layoutRows(part.latin, [], width, text => background.advanceWidth(text)).map(row => row.text) : [];
+        const latinRowHeight = Math.ceil(background.lineHeight);
         const layout = {
             part,
             rows,
             rowHeight,
             font: metrics.font,
+            latin,
+            latinRowHeight,
+            latinFont: background.font,
             y
         };
-        y += rows.length * rowHeight + gap;
+        y += partHeight(layout) + gap;
         return layout;
     });
 }
 
+function partHeight(layout) {
+    return layout.rows.length * layout.rowHeight + layout.latin.length * layout.latinRowHeight;
+}
+
 function layoutsHeight(layouts, gap) {
-    return layouts.reduce((sum, layout) => sum + layout.rows.length * layout.rowHeight, 0) + Math.max(0, layouts.length - 1) * gap;
+    return layouts.reduce((sum, layout) => sum + partHeight(layout), 0) + Math.max(0, layouts.length - 1) * gap;
 }
 
 function rowHeight(item, layouts, breakSize, padding, gap) {
