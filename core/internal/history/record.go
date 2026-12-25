@@ -102,6 +102,11 @@ func (s *Store) Record(ctx context.Context, l player.Listen) (stored bool, err e
 		}
 		return false, nil
 	}
+	if on, _ := s.recording(); !on {
+		// Likewise when recording is back on before it ends.
+		s.running = running{seq: l.Seq}
+		return false, nil
+	}
 	if r := s.running; l.End != "" && r.seq == l.Seq {
 		flags := 0
 		if l.Cast {
@@ -132,6 +137,13 @@ func (s *Store) Record(ctx context.Context, l player.Listen) (stored bool, err e
 		s.bump(t, id/perSecond)
 	}
 	return true, nil
+}
+
+func (s *Store) recording() (listening, suggestions bool) {
+	if s.Recording == nil {
+		return true, true
+	}
+	return s.Recording()
 }
 
 // beforeClear says that what was told then has been deleted since; writing is
@@ -314,7 +326,7 @@ func keepKnown(t *source.Track, old source.Track) {
 func (s *Store) React(ctx context.Context, r ipc.Reaction) error {
 	s.writing.Lock()
 	defer s.writing.Unlock()
-	if s.beforeClear(r.Told) {
+	if on, _ := s.recording(); !on || s.beforeClear(r.Told) {
 		return nil
 	}
 	add := func(what string, value int) error {

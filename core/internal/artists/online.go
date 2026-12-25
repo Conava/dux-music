@@ -165,7 +165,7 @@ func (o *online) fetch(ctx context.Context, key, name, mbid string, e entry, ima
 	}
 	var err error
 	if e.MBID == "" {
-		if e.MBID, err = o.musicBrainzID(ctx, name); err != nil {
+		if e.MBID, err = o.musicBrainzID(ctx, name, nil); err != nil {
 			return e, err
 		}
 	}
@@ -311,9 +311,12 @@ func (o *online) waitMusicBrainz(ctx context.Context) error {
 
 // musicBrainzID searches the artist by name and takes only a confident,
 // same-named match.
-func (o *online) musicBrainzID(ctx context.Context, name string) (string, error) {
+func (o *online) musicBrainzID(ctx context.Context, name string, allowed func() bool) (string, error) {
 	if err := o.waitMusicBrainz(ctx); err != nil {
 		return "", err
+	}
+	if allowed != nil && !allowed() {
+		return "", nil
 	}
 	var r struct {
 		Artists []struct {

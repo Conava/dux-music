@@ -59,6 +59,13 @@ func New(cfg Config) *Service {
 	return s
 }
 
+// MusicBrainzID is the id of the artist called name, "" when MusicBrainz has no sure match. It sends the name and
+// shares the one request a second with the artist pages; allowed is asked once
+// its turn has come, and when it says no, nothing is sent.
+func (s *Service) MusicBrainzID(ctx context.Context, name string, allowed func() bool) (string, error) {
+	return s.online.musicBrainzID(ctx, name, allowed)
+}
+
 func secretID(provider string) string { return "artistinfo-" + provider }
 
 // key is the user's API key for a provider. It is read from the keyring until

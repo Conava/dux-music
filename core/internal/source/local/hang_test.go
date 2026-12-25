@@ -246,8 +246,9 @@ func TestAFolderThatAnswersLateIsPickedUp(t *testing.T) {
 			s.Step("the folder answers")
 			writeWAV(t, filepath.Join(share, "m.wav"), tags("N2", "Net", "Far", "2"))
 			close(release)
-			require.Eventually(s, func() bool { return assert.ObjectsAreEqual(tt.want, state(t, late)) }, testenv.Wait, 20*time.Millisecond)
-			assert.Equal(s, tt.answer != nil, late.Unavailable() != library.Reason{})
+			require.Eventually(s, func() bool {
+				return assert.ObjectsAreEqual(tt.want, state(t, late)) && (tt.answer != nil) == (late.Unavailable() != library.Reason{})
+			}, testenv.Wait, 20*time.Millisecond)
 		})
 	}
 }
