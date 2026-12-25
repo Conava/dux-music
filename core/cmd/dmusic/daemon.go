@@ -346,7 +346,7 @@ func continueQueue(libs *library.Manager) func(context.Context, string, []source
 			sh.Tracks = nil
 			return ts, nil
 		}
-		ts, err := similar.TopUp(ctx, continueTracks, next, queued)
+		ts, err := similar.TopUp(ctx, continueTracks, next, queued, nil)
 		why := make(map[source.Ref]player.Why, len(ts))
 		for _, t := range ts {
 			why[t.Ref()] = player.Why{Mode: player.ContinueRandom}

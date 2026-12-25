@@ -1,0 +1,626 @@
+package recommend
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"path/filepath"
+	"slices"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/history"
+	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/similar"
+	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
+)
+
+// shop is a library: artists with albums of tracks, each artist of one genre.
+type shop struct {
+	tracks    map[source.Ref]source.Track
+	order     []source.Track
+	albums    []source.Album
+	favorites source.SearchResult
+	// also are libraries that are on besides l.
+	also []string
+}
+
+const (
+	shopAlbums = 2
+	shopTracks = 5
+	shopGenres = 6
+)
+
+func newShop(artists int) *shop {
+	c := &shop{tracks: map[source.Ref]source.Track{}}
+	for a := range artists {
+		name, genre := fmt.Sprintf("artist %d", a), fmt.Sprintf("genre %d", a%shopGenres)
+		for n := range shopAlbums {
+			al := source.Album{Library: "l", ID: fmt.Sprintf("al%d-%d", a, n), Name: fmt.Sprintf("album %d of %d", n, a), Artist: name, ArtistID: fmt.Sprintf("ar%d", a), Genre: genre, TrackCount: shopTracks}
+			c.albums = append(c.albums, al)
+			for i := range shopTracks {
+				t := source.Track{Library: "l", ID: fmt.Sprintf("t%d-%d-%d", a, n, i), Title: fmt.Sprintf("song %d-%d-%d", a, n, i), Artist: name, ArtistID: al.ArtistID,
+					Artists: []source.ArtistRef{{ID: al.ArtistID, Name: name}}, Album: al.Name, AlbumID: al.ID, Genre: genre, Duration: 200}
+				c.tracks[t.Ref()] = t
+				c.order = append(c.order, t)
+			}
+		}
+	}
+	return c
+}
+
+func (c *shop) pick(limit int, test func(source.Track) bool) (out []source.Track, err error) {
+	for _, i := range rand.New(rand.NewPCG(1, 2)).Perm(len(c.order)) {
+		if len(out) < limit && test(c.order[i]) {
+			out = append(out, c.order[i])
+		}
+	}
+	return out, nil
+}
+
+func (c *shop) TracksByArtists(_ context.Context, _ string, ids []string, limit int) ([]source.Track, error) {
+	return c.pick(limit, func(t source.Track) bool { return slices.Contains(ids, t.ArtistID) })
+}
+func (c *shop) Collaborators(context.Context, string, []string, int) ([]similar.Collaborator, error) {
+	return nil, nil
+}
+func (c *shop) TracksByGenre(_ context.Context, _, genre string, limit int) ([]source.Track, error) {
+	return c.pick(limit, func(t source.Track) bool { return t.Genre == genre })
+}
+func (c *shop) Libraries(context.Context) ([]string, error) {
+	return append([]string{"l"}, c.also...), nil
+}
+func (c *shop) Albums(_ context.Context, lib string) ([]source.Album, error) {
+	if lib != "l" {
+		return nil, nil
+	}
+	return c.albums, nil
+}
+func (c *shop) PlaylistGone(context.Context, string, string) bool { return false }
+func (c *shop) Favorites(_ context.Context, lib string) (source.SearchResult, error) {
+	if lib != "l" {
+		return source.SearchResult{}, nil
+	}
+	return c.favorites, nil
+}
+func (c *shop) Present(_ context.Context, tracks []source.Track) (out []source.Track) {
+	for _, t := range tracks {
+		if t.Library != "l" {
+			out = append(out, t)
+		} else if now, ok := c.tracks[t.Ref()]; ok {
+			out = append(out, now)
+		}
+	}
+	return out
+}
+
+// listener is somebody with a library, a history and a clock.
+type listener struct {
+	t     testing.TB
+	shop  *shop
+	store *history.Store
+	svc   *Service
+	now   atomic.Int64
+	seq   uint64
+	told  atomic.Int32
+}
+
+func newListener(t testing.TB, artists int, online Online) *listener {
+	l := &listener{t: t, shop: newShop(artists)}
+	l.now.Store(noon.Unix())
+	store, err := history.OpenAt(t.Context(), filepath.Join(t.TempDir(), "history.db"), l.clock)
+	require.NoError(t, err)
+	t.Cleanup(func() { store.Close() })
+	l.store = store
+	l.restart(online)
+	return l
+}
+
+// restart is a new daemon over the same history.
+func (l *listener) restart(online Online) {
+	l.svc = New(Config{History: func() *history.Store { return l.store }, Catalog: l.shop, Online: online, Now: l.clock,
+		Rand: rand.New(rand.NewPCG(7, l.seq)), Publish: func(string, any) { l.told.Add(1) }})
+}
+
+func (l *listener) clock() time.Time     { return time.Unix(l.now.Load(), 0).UTC() }
+func (l *listener) pass(d time.Duration) { l.now.Add(int64(d / time.Second)) }
+
+// play records a listen that ends now.
+func (l *listener) play(t source.Track, seconds float64) {
+	l.seq++
+	v := player.Listen{Seq: l.seq, Track: t, Start: l.clock().Add(-time.Duration(seconds) * time.Second).Unix(), Heard: seconds, To: seconds, Duration: t.Duration,
+		Began: player.BeganPicked, End: player.EndPlayed, Counted: seconds >= t.Duration/2}
+	if !v.Counted {
+		v.End = player.EndNext
+	}
+	_, err := l.store.Record(l.t.Context(), v)
+	require.NoError(l.t, err)
+}
+
+// imports adds n listens of each track, a day apart and ending days ago.
+func (l *listener) imports(tracks []source.Track, n, daysAgo int) {
+	var in []history.Imported
+	for i, t := range tracks {
+		for k := range n {
+			in = append(in, history.Imported{Track: t, StartedAt: l.clock().AddDate(0, 0, -daysAgo-k).Unix() + int64(i), Heard: 200})
+		}
+	}
+	_, err := l.store.Import(l.t.Context(), in, nil)
+	require.NoError(l.t, err)
+}
+
+func (l *listener) home() map[string]Shelf {
+	_, err := l.svc.Home(l.t.Context())
+	require.NoError(l.t, err)
+	require.NoError(l.t, l.svc.Prepare(l.t.Context()))
+	h, err := l.svc.Home(l.t.Context())
+	require.NoError(l.t, err)
+	out := map[string]Shelf{}
+	for _, s := range h.Shelves {
+		out[s.ID] = s
+	}
+	return out
+}
+
+// look counts everything on home as seen, and what take says as played.
+func (l *listener) look(home map[string]Shelf, take func(shelf string, it Item) bool) {
+	var batch []history.Suggestion
+	for id, s := range home {
+		taken := slices.ContainsFunc(s.Items, func(it Item) bool { return take(id, it) })
+		for i, it := range s.Items {
+			k := it.key()
+			v := history.Suggestion{Shelf: id, Library: k.library, Kind: k.kind, ID: k.id, Artist: artistOf(it), Shown: true, Position: i, Policy: it.Policy, Reason: it.Reason.Code}
+			v.Played = take(id, it)
+			v.Passed = taken && !v.Played
+			batch = append(batch, v)
+		}
+	}
+	require.NoError(l.t, l.store.Suggested(l.t.Context(), batch))
+}
+
+func artistOf(it Item) string {
+	switch {
+	case it.Track != nil:
+		return it.Track.Artist
+	case it.Album != nil:
+		return it.Album.Artist
+	case it.Artist != nil:
+		return it.Artist.Name
+	}
+	return ""
+}
+
+func nothing(string, Item) bool { return false }
+
+func artistsOn(s Shelf) (out []string) {
+	for _, it := range s.Items {
+		out = append(out, artistOf(it))
+	}
+	return out
+}
+
+func places(home map[string]Shelf) map[string]int {
+	out := map[string]int{}
+	for _, s := range home {
+		for _, a := range artistsOn(s) {
+			out[a]++
+		}
+	}
+	return out
+}
+
+func TestAListenerOverThirtyDaysMeetsManyArtists(t *testing.T) {
+	l := newListener(t, 150, Online{})
+	r := rand.New(rand.NewPCG(3, 4))
+	// Knows 60 artists, some much better than others, from long ago till now.
+	for i, t := range l.shop.order[:60*shopAlbums*shopTracks] {
+		if i%3 == 0 {
+			l.imports([]source.Track{t}, 1+20/(1+i/(shopAlbums*shopTracks)), 20+i%200)
+		}
+	}
+	shown, recent := map[string]int{}, map[string]bool{}
+	stood := map[string]map[string][]int{}
+	taken := map[string]int{}
+	fresh, total := 0, 0
+	const days = 30
+	for d := range days {
+		home := l.home()
+		require.GreaterOrEqual(t, len(home), 3, "shelves on day %d", d)
+		for a, n := range places(home) {
+			assert.LessOrEqual(t, n, 2, "%s on day %d", a, d)
+			shown[a] += n
+			total += n
+			if d >= days-14 {
+				recent[a] = true
+			}
+		}
+		for id, s := range home {
+			if stood[id] == nil {
+				stood[id] = map[string][]int{}
+			}
+			for _, a := range artistsOn(s) {
+				stood[id][a] = append(stood[id][a], d)
+			}
+			for _, it := range s.Items {
+				if it.Policy == policyTryOut {
+					fresh++
+				}
+			}
+		}
+		l.look(home, func(_ string, it Item) bool {
+			var n int
+			_, err := fmt.Sscanf(artistOf(it), "artist %d", &n)
+			took := err == nil && n%10 == 0
+			if took {
+				taken[artistOf(it)] = d
+			}
+			return took
+		})
+		for range 15 {
+			l.play(l.shop.order[int(float64(len(l.shop.order))*r.Float64()*r.Float64())], 200)
+			l.pass(4 * time.Minute)
+		}
+		l.pass(day - 15*4*time.Minute)
+	}
+
+	assert.GreaterOrEqual(t, len(recent), 60, "different artists in the last 14 days")
+	counts := slices.Sorted(func(yield func(int) bool) {
+		for _, n := range shown {
+			if !yield(-n) {
+				return
+			}
+		}
+	})
+	top := 0
+	for _, n := range counts[:10] {
+		top -= n
+	}
+	assert.Less(t, float64(top)/float64(total), 0.30, "share of the 10 most shown artists")
+	assert.Positive(t, fresh, "places for artists hardly known")
+	for id, artists := range stood {
+		if id == ShelfWeekly {
+			continue
+		}
+		for a, on := range artists {
+			if _, ok := taken[a]; ok {
+				continue
+			}
+			for i := range on[min(len(on), 3):] {
+				assert.Greater(t, on[i+3]-on[i], 3, "%s stood on %s on days %v", a, id, on)
+			}
+		}
+	}
+	t.Logf("%d artists in 14 days, %d in all, top ten %.0f %%, %d of %d places tried out", len(recent), len(shown), 100*float64(top)/float64(total), fresh, total)
+}
+
+func TestHomeWithLittleToGoBy(t *testing.T) {
+	for name, c := range map[string]struct {
+		fill func(l *listener)
+		want []string
+	}{
+		"nothing heard, nothing owned": {func(l *listener) { l.shop = newShop(0); l.restart(Online{}) }, nil},
+		"nothing heard":                {func(*listener) {}, []string{ShelfDiscover}},
+		"only a server's counts": {func(l *listener) {
+			for i := range l.shop.order[:200] {
+				t := &l.shop.order[i]
+				t.PlayCount, t.LastPlayed, t.Added = 9, noon.AddDate(0, 0, -100-i%50).Unix(), noon.AddDate(-2, 0, 0).Unix()
+				l.shop.tracks[t.Ref()] = *t
+			}
+			l.store.Sources = func(context.Context) ([]source.Source, error) {
+				return []source.Source{counting{tracks: l.shop.order[:200]}}, nil
+			}
+			_, err := l.store.Top(l.t.Context(), source.ItemTrack, 1, false)
+			require.NoError(l.t, err)
+			require.Eventually(l.t, func() bool { return l.store.Counted(l.t.Context(), "l") }, testenv.Wait, time.Millisecond)
+		}, []string{ShelfBecause, ShelfDiscover, ShelfForgotten, ShelfWeekly}},
+		"an evening with one album": {func(l *listener) {
+			for _, t := range l.shop.order[:3] {
+				l.play(t, 200)
+				l.pass(4 * time.Minute)
+			}
+		}, []string{ShelfDiscover}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := newListener(t, 60, Online{})
+			c.fill(l)
+			var got []string
+			for id, s := range l.home() {
+				got = append(got, id)
+				assert.GreaterOrEqual(t, len(s.Items), planOf(id).least)
+			}
+			assert.ElementsMatch(t, c.want, got)
+		})
+	}
+}
+
+// counting is a server that lists what it played.
+type counting struct {
+	source.Source
+	tracks []source.Track
+}
+
+func (c counting) Library() source.Library                           { return source.Library{ID: "l"} }
+func (c counting) PlayStats(context.Context) ([]source.Track, error) { return c.tracks, nil }
+
+func TestHomeStaysForTheDayAndChangesOvernight(t *testing.T) {
+	s := testenv.NewSteps(t)
+	l := newListener(t, 80, Online{})
+	l.imports(l.shop.order[:150], 6, 100)
+	first := l.home()
+
+	s.Step("the same later that day, also after a restart and more listening")
+	l.look(first, nothing)
+	l.play(l.shop.order[400], 200)
+	l.pass(time.Hour)
+	l.restart(Online{})
+	assert.Equal(s, first, l.home())
+
+	s.Step("other things the next day, and the week's list stays")
+	l.pass(day)
+	next := l.home()
+	assert.Equal(s, first[ShelfWeekly], next[ShelfWeekly])
+	require.NotEmpty(s, first[ShelfDiscover].Items)
+	same := 0
+	for _, it := range next[ShelfDiscover].Items {
+		if slices.ContainsFunc(first[ShelfDiscover].Items, func(o Item) bool { return o.key() == it.key() }) {
+			same++
+		}
+	}
+	assert.LessOrEqual(s, same, len(next[ShelfDiscover].Items)*2/3)
+	assert.NotEqual(s, first[ShelfBecause].Seed, next[ShelfBecause].Seed)
+}
+
+func TestArtistsTheUserDoesntWant(t *testing.T) {
+	s := testenv.NewSteps(t)
+	ctx := t.Context()
+	l := newListener(t, 100, Online{})
+	l.imports(l.shop.order[:600], 6, 100)
+	before := l.home()
+	unwanted := Artist{Library: "l", Artist: artistsOn(before[ShelfForgotten])[0]}
+	other := Artist{Library: "l", Artist: artistsOn(before[ShelfForgotten])[1]}
+
+	s.Step("hiding takes the artist off Home at once and fills the places")
+	require.NoError(s, l.svc.Hide(ctx, unwanted))
+	h, err := l.svc.Home(ctx)
+	require.NoError(s, err)
+	for _, shelf := range h.Shelves {
+		assert.NotContains(s, artistsOn(shelf), unwanted.Artist)
+	}
+	after := l.home()
+	assert.Zero(s, places(after)[unwanted.Artist])
+	assert.Len(s, after[ShelfForgotten].Items, len(before[ShelfForgotten].Items))
+
+	s.Step("undone, Home is as it was")
+	require.NoError(s, l.svc.Undo(ctx, unwanted))
+	assert.Equal(s, before, l.home())
+
+	s.Step("a hidden artist stays away for good, in every library and as a guest")
+	require.NoError(s, l.svc.Hide(ctx, Artist{Library: "elsewhere", ArtistID: "x", Artist: "  ARTIST   3 "}))
+	l.restart(Online{})
+	for range 20 {
+		l.home()
+		for _, shelf := range l.svc.home.Shelves {
+			assert.NotContains(s, artistsOn(shelf), "artist 3", "takes no place")
+		}
+		l.pass(day)
+	}
+	play := l.svc.Autoplay(ctx)
+	guest := source.Track{Library: "l", ID: "g", Artists: []source.ArtistRef{{Name: "artist 4"}, {Name: "Artist 3"}}}
+	assert.True(s, play.Hidden(guest))
+	assert.False(s, play.Hidden(l.shop.order[0]))
+	hidden, err := l.svc.Hidden(ctx)
+	require.NoError(s, err)
+	require.Len(s, hidden, 1)
+	assert.Equal(s, "ARTIST   3", hidden[0].Artist.Artist)
+
+	s.Step("less is less, and undo makes it average again")
+	require.NoError(s, l.svc.Less(ctx, other))
+	assert.Zero(s, places(l.home())[other.Artist], "gone for today")
+	assert.Equal(s, 0.4, l.svc.model.Load().Visibility("l", "", other.Artist))
+	require.NoError(s, l.svc.Undo(ctx, other))
+	l.home()
+	assert.Equal(s, 1.0, l.svc.model.Load().Visibility("l", "", other.Artist))
+
+	s.Step("nobody named")
+	assert.Error(s, l.svc.Hide(ctx, Artist{}))
+}
+
+func TestAnArtistWhoseEveryCardIsIgnoredGoesDownAndComesBack(t *testing.T) {
+	s := testenv.NewSteps(t)
+	l := newListener(t, 60, Online{})
+	const ignored = "artist 5"
+	for range 10 {
+		var batch []history.Suggestion
+		for n := range shopAlbums {
+			batch = append(batch, history.Suggestion{Shelf: ShelfDiscover, Library: "l", Kind: source.ItemAlbum, ID: fmt.Sprintf("al5-%d", n), Artist: ignored, Shown: true, Passed: true, Position: n})
+		}
+		require.NoError(s, l.store.Suggested(t.Context(), batch))
+		l.pass(day)
+	}
+	visible := func() float64 {
+		require.NoError(s, l.svc.Prepare(t.Context()))
+		return l.svc.model.Load().Visibility("l", "ar5", ignored)
+	}
+	s.Step("down, but not out")
+	down := visible()
+	assert.InDelta(s, 0.77, down, 0.03)
+	s.Step("back near average after three months without being shown")
+	l.pass(90 * day)
+	assert.Greater(s, visible(), 0.94)
+}
+
+func TestServicesFillWhatTheLibraryLacks(t *testing.T) {
+	s := testenv.NewSteps(t)
+	asked := atomic.Int32{}
+	online := Online{
+		Similar: func(_ context.Context, seed source.Track) ([]source.Track, bool, error) {
+			asked.Add(1)
+			var out []source.Track
+			for i := range 12 {
+				out = append(out, source.Track{Library: "l2", ID: fmt.Sprintf("%s-like-%d", seed.ID, i), Title: "like it", Artist: fmt.Sprintf("stranger %d", i), Duration: 100})
+			}
+			return out, true, nil
+		},
+		Artists: func(_ context.Context, name, _ string) ([]Similar, error) {
+			asked.Add(1)
+			return []Similar{{Name: "far away", Score: 1}, {Name: "nowhere", Score: 0.5}}, nil
+		},
+		Find: func(_ context.Context, name string) (*source.Artist, error) {
+			asked.Add(1)
+			if name == "nowhere" {
+				return nil, nil
+			}
+			return &source.Artist{Library: "l", ID: "far", Name: name}, nil
+		},
+	}
+	l := newListener(t, 4, online)
+	l.imports(l.shop.order, 6, 3)
+
+	s.Step("nothing is asked before anyone looks at Home, and Home doesn't wait")
+	l.svc.fetch(t.Context())
+	assert.Zero(s, asked.Load())
+	assert.NotContains(s, l.home(), ShelfDiscover)
+	assert.Zero(s, asked.Load())
+
+	s.Step("the answers fill Home the same day")
+	l.shop.also = []string{"l2"}
+	l.svc.fetch(t.Context())
+	first := asked.Load()
+	assert.Positive(s, first)
+	assert.LessOrEqual(s, first, int32(askTracks+askArtists+askFind))
+	home := l.home()
+	assert.Contains(s, artistsOn(home[ShelfDiscover]), "far away")
+	require.Contains(s, home, ShelfBecause)
+	assert.Equal(s, ReasonBecause, home[ShelfBecause].Items[0].Reason.Code)
+	assert.Equal(s, home[ShelfBecause].Seed.ID, home[ShelfBecause].Items[0].Reason.SeedID)
+
+	s.Step("once a day is enough")
+	l.svc.fetch(t.Context())
+	assert.Equal(s, first, asked.Load())
+
+	s.Step("a service that fails is left alone for the day")
+	l.pass(10 * day)
+	asked.Store(0)
+	l.restart(Online{Similar: func(context.Context, source.Track) ([]source.Track, bool, error) {
+		asked.Add(1)
+		return nil, false, errors.New("down")
+	}})
+	l.home()
+	l.svc.fetch(t.Context())
+	assert.Equal(s, int32(1), asked.Load())
+	assert.NotEmpty(s, l.home())
+}
+
+func TestNewReleasesComeByWeekAndTaste(t *testing.T) {
+	l := newListener(t, 40, Online{})
+	l.imports(l.shop.order[20*shopAlbums*shopTracks:21*shopAlbums*shopTracks], 3, 5)
+	ctx := t.Context()
+	see := func(artist int, albums ...string) {
+		require.NoError(t, l.store.SeenReleases(ctx, "l", fmt.Sprintf("ar%d", artist), albums))
+	}
+	for _, a := range []int{1, 2, 3, 30} {
+		see(a, "old")
+	}
+	see(1, "al1-0")
+	l.pass(20 * day)
+	see(2, "al2-0")
+	see(30, "al30-0", "al30-1", "unknown album")
+	see(3, "al3-1")
+	l.shop.favorites.Artists = []source.Artist{{Library: "l", ID: "ar3", Name: "artist 3"}}
+
+	got := artistsOn(l.home()[ShelfNewReleases])
+	assert.Equal(t, "artist 3", got[0], "the followed one first")
+	assert.ElementsMatch(t, []string{"artist 2", "artist 30"}, got[1:3], "one release each")
+	assert.Equal(t, "artist 1", got[3], "older ones last")
+}
+
+func TestKeepListeningHoldsWhatWasBegun(t *testing.T) {
+	l := newListener(t, 40, Online{})
+	album := func(a, n int) []source.Track { return l.shop.order[(a*shopAlbums+n)*shopTracks:][:shopTracks] }
+	for a := range 5 {
+		tracks := album(a, 0)
+		if a != 2 {
+			tracks = tracks[:2]
+		}
+		for _, t := range tracks {
+			l.play(t, 200)
+			l.pass(4 * time.Minute)
+		}
+	}
+	assert.Equal(t, []string{"artist 4", "artist 3", "artist 1", "artist 0"}, artistsOn(l.home()[ShelfKeepListening]), "newest first, without the one heard to the end")
+}
+
+func TestTheDaemonPreparesInTheBackgroundAndSaysSo(t *testing.T) {
+	s := testenv.NewSteps(t)
+	l := newListener(t, 60, Online{})
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); l.svc.Run(ctx) }()
+	defer func() { cancel(); <-done }()
+
+	s.Step("the first answer comes at once and says that more follows")
+	h, err := l.svc.Home(ctx)
+	require.NoError(s, err)
+	assert.True(s, h.Preparing)
+	assert.Empty(s, h.Shelves)
+	require.Eventually(s, func() bool { return l.told.Load() > 0 }, testenv.Wait, time.Millisecond)
+	h, err = l.svc.Home(ctx)
+	require.NoError(s, err)
+	assert.False(s, h.Preparing)
+	require.NotEmpty(s, h.Shelves)
+
+	s.Step("a new day is made on being asked for")
+	l.pass(day)
+	h, err = l.svc.Home(ctx)
+	require.NoError(s, err)
+	assert.True(s, h.Preparing)
+	require.Eventually(s, func() bool {
+		h, err := l.svc.Home(ctx)
+		return err == nil && !h.Preparing && h.Day == "2026-03-13"
+	}, testenv.Wait, time.Millisecond)
+
+	s.Step("a choice shows in the next answer")
+	gone := artistsOn(h.Shelves[0])[0]
+	require.NoError(s, l.svc.Hide(ctx, Artist{Artist: gone}))
+	h, err = l.svc.Home(ctx)
+	require.NoError(s, err)
+	for _, shelf := range h.Shelves {
+		assert.NotContains(s, artistsOn(shelf), gone)
+	}
+}
+
+func TestAnItemReadsLikeAServicesOwn(t *testing.T) {
+	it := albumItem(source.Album{Library: "l", ID: "a", Name: "The album", Artist: "Someone", ArtistID: "s", CoverID: "c"})
+	it.Reason, it.Policy = Reason{Code: ReasonNew, SeedKind: source.ItemArtist, SeedID: "s", SeedName: "Someone"}, policyRanked
+	for name, it := range map[string]Item{
+		"album":    it,
+		"artist":   artistItem(source.Artist{Library: "l", ID: "s", Name: "Someone"}),
+		"track":    trackItem(source.Track{Library: "l", ID: "t", Title: "A song", Artist: "Someone", ArtistID: "s"}),
+		"playlist": playlistItem(source.Playlist{Library: "l", ID: "p", Name: "Mine"}),
+	} {
+		data, err := json.Marshal(it)
+		require.NoError(t, err)
+		var got map[string]any
+		require.NoError(t, json.Unmarshal(data, &got))
+		assert.Equal(t, name, got["kind"])
+		for _, key := range []string{"library", "id", "title", "reason", "policy"} {
+			assert.Contains(t, got, key, name)
+		}
+		if name != "playlist" {
+			assert.Equal(t, "Someone", got["artist"], name)
+			assert.Equal(t, "s", got["artistId"], name)
+		}
+		data, err = json.Marshal(keptItem(it))
+		require.NoError(t, err)
+		var back keptItem
+		require.NoError(t, json.Unmarshal(data, &back))
+		assert.Equal(t, it, Item(back))
+	}
+}
