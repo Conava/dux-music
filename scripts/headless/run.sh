@@ -1026,6 +1026,12 @@ cat >>"$W/tree/shell.qml" <<'Q'
         function forgetHomeShelves(): void {
             OnlineCatalogService._homeShelves = ({});
         }
+        // shows these suggestions as if the daemon had answered recs.home with them
+        function suggestions(json: string): void {
+            RecommendationService._answer = JSON.parse(json);
+            RecommendationService.loaded = true;
+            RecommendationService._apply();
+        }
         // asks the daemon again for what the shelves of Home read from the play history
         function refreshStats(): void {
             StatsService._refreshStats();

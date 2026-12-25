@@ -246,6 +246,18 @@ SettingsPage {
             checked: root.settings.discordPresence
             onToggled: value => SettingsService.setSetting("discordPresence", value)
         }
+
+        SettingsToggleRow {
+            objectName: "reportPlaysRow"
+            visible: OnlineServices.reports
+            unavailableReason: root.serviceFirst
+            iconName: "upload"
+            text: I18n.tr("Plays to YouTube Music", "setting: report plays to the account's watch history")
+            keywords: "watch history report"
+            description: I18n.tr("Adds plays to the account's watch history.", "plays to YouTube Music setting description")
+            checked: SettingsService.settings.reportPlays === true
+            onToggled: value => SettingsService.setSetting("reportPlays", value)
+        }
     }
 
     // artists kept out of suggestions and autoplay

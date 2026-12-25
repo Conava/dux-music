@@ -19,9 +19,10 @@ Singleton {
     readonly property bool lyrics: running.providers.length > 0
     readonly property bool scrobbling: running.accounts.length > 0
     readonly property bool hasAccount: SettingsService.scrobble.listenbrainz?.connected === true || SettingsService.scrobble.lastfm?.connected === true
-    // libraries of an online service, which searches, release checks and reported plays need
+    // what the libraries make possible: online search, release checks, plays in the account's watch history
     readonly property bool searchable: OnlineCatalogService.catalogLibraries.length > 0
-    readonly property bool releases: CatalogService.libraries.some(l => l.enabled && l.kind === "ytmusic")
+    readonly property bool releases: OnlineCatalogService.homeShelfLibraries.length > 0
+    readonly property bool reports: SettingsService.has("reportPlays") && CatalogService.libraries.some(l => l.enabled && CatalogService.hasCapability(l.id, "canReportPlays"))
 
     function _remember(key, value) {
         SettingsData.servicesBefore = Object.assign({}, SettingsData.servicesBefore, {

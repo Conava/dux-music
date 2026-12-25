@@ -135,6 +135,7 @@ var entries = [
     {"page": "online", "title": ["Tells a service", "online services settings section: where plays are reported"]},
     {"page": "online", "title": ["Scrobbling", "scrobbling: feature and settings tab"], "section": ["Tells a service", "online services settings section: where plays are reported"], "text": [["Sends played tracks to ListenBrainz and Last.fm.", "scrobbling switch description"], ["Sign in on the Scrobbling page first.", "why a library's scrobbling setting is unavailable"]]},
     {"page": "online", "title": ["Discord Rich Presence", "integrations setting"], "section": ["Tells a service", "online services settings section: where plays are reported"], "text": [["Shows the playing track on the Discord profile.", "discord presence description"]]},
+    {"page": "online", "title": ["Plays to YouTube Music", "setting: report plays to the account's watch history"], "section": ["Tells a service", "online services settings section: where plays are reported"], "text": [["Adds plays to the account's watch history.", "plays to YouTube Music setting description"]], "keywords": "watch history report"},
     {"page": "online", "title": ["Hidden artists", "online services settings section: artists never suggested"], "keywords": "suggestions recommendations unhide block"},
     {"page": "about", "title": ["By Marlon Kranz", "about page author row"]},
     {"page": "about", "title": ["Source code", "about page link to the repository"], "keywords": "github repository"},
