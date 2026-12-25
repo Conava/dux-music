@@ -48,7 +48,8 @@ Singleton {
             "lyrics": true,
             "lyricsAudioTiming": true,
             "keepAwake": false,
-            "startAtLogin": false
+            "startAtLogin": false,
+            "fadeOnPause": false
         })
     property var eqBands: [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
     property var eqPresets: ({})
@@ -61,6 +62,8 @@ Singleton {
     property bool sleepInhibit: false
     // the player's status: mpv plays and can crossfade and change the speed; the built-in player can't
     property bool canCrossfade: true
+    // the player can fade around pause; an mpv without volume-gain can't
+    property bool canFade: true
     property bool canChangeSpeed: true
     property bool canRoute: true
     // the daemon's volume ceiling, 1.3 with the boost on
@@ -165,6 +168,7 @@ Singleton {
         case "lyricsAudioTiming":
         case "keepAwake":
         case "startAtLogin":
+        case "fadeOnPause":
             params[name] = value;
             break;
         default:
@@ -418,7 +422,8 @@ Singleton {
             "lyrics": s.lyrics !== false,
             "lyricsAudioTiming": s.lyricsAudioTiming !== false,
             "keepAwake": s.keepAwake === true,
-            "startAtLogin": s.startAtLogin === true
+            "startAtLogin": s.startAtLogin === true,
+            "fadeOnPause": s.fadeOnPause === true
         });
         artistInfoKnown = s.artistInfoOnline !== undefined;
         trayKnown = s.showTrayIcon !== undefined;

@@ -972,6 +972,8 @@ Singleton {
         fresh = s.fresh === true;
         if (s.systemVolume !== undefined)
             SettingsService.systemVolume = s.systemVolume === true;
+        if (s.canFade !== undefined)
+            SettingsService.canFade = s.canFade === true;
         if (s.canCrossfade !== undefined)
             SettingsService.canCrossfade = s.canCrossfade === true;
         if (s.canChangeSpeed !== undefined)

@@ -88,6 +88,7 @@ var entries = [
     {"page": "playback", "title": ["Gapless playback", "playback setting"], "section": ["Transitions", "playback settings section label"]},
     {"page": "playback", "title": ["Crossfade", "playback setting"], "section": ["Transitions", "playback settings section label"], "keywords": "fade"},
     {"page": "playback", "title": ["Crossfade duration", "playback setting"], "section": ["Transitions", "playback settings section label"], "keywords": "fade"},
+    {"page": "playback", "title": ["Fade on pause", "playback setting"], "section": ["Transitions", "playback settings section label"], "keywords": "resume soft"},
     {"page": "playback", "title": ["Skip silence", "playback setting"], "section": ["Transitions", "playback settings section label"], "keywords": "trim start end"},
     {"page": "playback", "title": ["Power", "playback settings section label"]},
     {"page": "playback", "title": ["Prevent suspend while playing", "playback setting"], "section": ["Power", "playback settings section label"], "text": [["The screen can still turn off.", "playback setting description"]], "keywords": "sleep inhibit awake"},

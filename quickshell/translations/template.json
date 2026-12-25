@@ -3689,6 +3689,13 @@
     "comment": ""
   },
   {
+    "term": "Fade on pause",
+    "translation": "",
+    "context": "playback setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Failed",
     "translation": "",
     "context": "a file that couldn't be written",

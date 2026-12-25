@@ -64,6 +64,7 @@ func (p *Player) stopsAtEnd() bool {
 
 func (p *Player) setSleep(sl Sleep) {
 	p.sleep, p.sleepTimer = sl, nil
+	p.armSleepFade(sl)
 	if sl.Mode == SleepTimer {
 		p.sleepTimer = time.After(time.Until(time.Unix(sl.At, 0)))
 	}

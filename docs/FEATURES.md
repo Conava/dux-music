@@ -74,6 +74,8 @@ The full list of what Dux Music does. The [README](../README.md) has the short v
 - Keeps playing with the window closed, with MPRIS and a tray icon.
 - Prevent suspend while playing (Settings > Playback, off by default) keeps the computer awake while music plays here, or while this computer feeds a Chromecast; the screen can still turn off. It uses logind (the desktop portal in Flatpak) and is hidden without either.
 - Start at login (Settings > General, off by default) starts the daemon without a window, through an entry in `~/.config/autostart` (the Background portal in Flatpak). Turning it off removes that entry and nothing else.
+- Fade on pause (Settings > Playback, off by default) fades out before pausing and in after resuming, in a quarter of a second.
+- The sleep timer fades out over its last minute, with either player; the saved volume stays. A cast device is not faded.
 - MPRIS shows the playback speed as Rate and sets it from 0.5 to 2 when the player can change speed (mpv). The speed set there is saved like the one in the app.
 - Phones can control the player over the network through KDE Connect or GSConnect (through MPRIS), until a LAN remote exists.
 - Casting to a Chromecast through [dux-cast](https://github.com/Conava/dux-cast).

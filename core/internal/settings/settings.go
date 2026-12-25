@@ -72,6 +72,8 @@ type Settings struct {
 	PrefetchOnMetered bool `json:"prefetchOnMetered"`
 	// KeepAwake holds off suspend while something plays.
 	KeepAwake bool `json:"keepAwake"`
+	// FadeOnPause fades out before a pause and in after resuming.
+	FadeOnPause bool `json:"fadeOnPause"`
 	// StartAtLogin starts the daemon, without a window, when the user logs in.
 	StartAtLogin bool `json:"startAtLogin"`
 }
@@ -164,6 +166,7 @@ func (s Settings) PlayerOptions() player.Options {
 	o.IdleExit = time.Duration(s.MpvIdleExit) * time.Minute
 	o.VolumeTarget = s.VolumeTarget
 	o.SkipSilence = s.SkipSilence
+	o.FadePause = s.FadeOnPause
 	return o
 }
 
@@ -381,6 +384,8 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.SkipSilence, err = toBool(key, v)
 	case "startAtLogin":
 		s.StartAtLogin, err = toBool(key, v)
+	case "fadeOnPause":
+		s.FadeOnPause, err = toBool(key, v)
 	case "keepAwake":
 		s.KeepAwake, err = toBool(key, v)
 	case "prefetchOnMetered":

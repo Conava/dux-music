@@ -84,3 +84,6 @@ func volumeFactor(volume float64, muted bool) float64 {
 	v := max(volume, 0) / 100
 	return v * v * v
 }
+
+// levelFactor is volume-gain as a linear factor.
+func levelFactor(db float64) float64 { return math.Pow(10, db/20) }

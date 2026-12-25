@@ -52,6 +52,14 @@ SettingsPage {
         }
 
         SettingsToggleRow {
+            visible: SettingsService.canFade
+            text: I18n.tr("Fade on pause", "playback setting")
+            keywords: "resume soft"
+            checked: root.settings.fadeOnPause
+            onToggled: value => PlayerService.setSetting("fadeOnPause", value)
+        }
+
+        SettingsToggleRow {
             text: I18n.tr("Skip silence", "playback setting")
             keywords: "trim start end"
             description: SettingsService.ffmpeg ? "" : root.ffmpegNote
