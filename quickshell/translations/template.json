@@ -3500,6 +3500,13 @@
     "comment": ""
   },
   {
+    "term": "Embedded lyrics",
+    "translation": "",
+    "context": "lyrics source: stored inside the music file itself",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Enabled",
     "translation": "",
     "context": "library row switch",
@@ -4585,6 +4592,13 @@
     "comment": ""
   },
   {
+    "term": "Latin letters",
+    "translation": "",
+    "context": "switch showing a reading in Latin letters below lyrics in other scripts",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Layout",
     "translation": "",
     "context": "appearance settings section label | element picker group: spacer and divider | general setting: every customization as one file | page options section | view options section",
@@ -4788,13 +4802,6 @@
     "comment": ""
   },
   {
-    "term": "Local lyrics files first, then the providers below.",
-    "translation": "",
-    "context": "lyrics settings intro",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Local playlist",
     "translation": "",
     "context": "playlist kind label",
@@ -4896,6 +4903,13 @@
     "term": "Lyrics file",
     "translation": "",
     "context": "lyrics source: a file next to the track",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Lyrics files and tags first, then the providers below.",
+    "translation": "",
+    "context": "lyrics settings intro",
     "reference": "",
     "comment": ""
   },
@@ -7710,6 +7724,13 @@
     "term": "Showing %1 of %2 matches",
     "translation": "",
     "context": "offline rule picker overflow",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Shown under Korean, Chinese, Cyrillic and Greek lines.",
+    "translation": "",
+    "context": "lyrics setting description",
     "reference": "",
     "comment": ""
   },

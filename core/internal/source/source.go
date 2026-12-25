@@ -596,6 +596,12 @@ type ServerLyrics interface {
 	Lyrics(ctx context.Context, id string) (*duxlyrics.Lyrics, error)
 }
 
+// FileLyrics is a source whose track files can carry lyrics of their own.
+// Nil lyrics mean the file has none.
+type FileLyrics interface {
+	FileLyrics(ctx context.Context, id string) (*duxlyrics.Lyrics, error)
+}
+
 // CodeError is an error the UI words itself, by code.
 type CodeError struct{ Code, Message string }
 

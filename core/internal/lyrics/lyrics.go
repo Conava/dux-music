@@ -27,6 +27,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
 	"github.com/Conava/dux-music/core/internal/lifecycle"
+	"github.com/Conava/dux-music/core/internal/lyrics/latin"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -59,6 +60,10 @@ type Event struct {
 	Chosen bool `json:"chosen,omitempty"`
 	// Offset is the user's timing nudge in seconds, later when positive; Result already has it.
 	Offset float64 `json:"offset,omitempty"`
+	// Latin is the reading in Latin letters of each synced line, or of each
+	// line of the trimmed plain text when nothing is synced; "" for a line
+	// without one, and absent when no line has one.
+	Latin []string `json:"latin,omitempty"`
 }
 
 type Config struct {
@@ -270,6 +275,11 @@ func (s *Service) Subscribed() {
 
 func (s *Service) refresh() {
 	s.mu.Lock()
+	ahead := s.track
+	s.mu.Unlock()
+	// reads the file, so before the lock is taken for good
+	own := ahead != nil && s.enabled() && s.superseded(s.baseCtx, *ahead)
+	s.mu.Lock()
 	if s.cancel != nil {
 		s.cancel()
 	}
@@ -310,7 +320,7 @@ func (s *Service) refresh() {
 		s.prefetch()
 		return
 	}
-	if m, ok := s.matchedFor(*t); ok {
+	if m, ok := s.matchedFor(*t); ok && (!own || t != ahead) {
 		ev := Event{Library: t.Library, ID: t.ID, State: "ready", Result: m.Result}
 		s.last = ev
 		s.mu.Unlock()
@@ -362,7 +372,21 @@ func (s *Service) publish(ev Event) {
 			ev.Result = moved(ev.Result, timing{Shift: ev.Offset})
 		}
 	}
+	if ev.Result != nil {
+		ev.Latin = readings(ev.Result)
+	}
 	s.cfg.Publish(Topic, ev)
+}
+
+func readings(r *duxlyrics.Result) []string {
+	lines := strings.Split(strings.TrimSpace(r.Plain), "\n")
+	if len(r.Synced) > 0 {
+		lines = make([]string, len(r.Synced))
+		for i, l := range r.Synced {
+			lines[i] = l.Text
+		}
+	}
+	return latin.Lines(lines)
 }
 
 // show publishes ev unless the view moved on from t.
@@ -420,7 +444,7 @@ func (s *Service) prefetch() {
 	s.warming, s.warmCancel = k, cancel
 	s.work.Go(func() {
 		defer cancel()
-		if m, ok := s.matchedFor(*t); ok {
+		if m, ok := s.matchedFor(*t); ok && !s.superseded(ctx, *t) {
 			s.noteDecision(m.decision(k))
 			s.remember(warmed{key: k, res: m.Result})
 		} else {
@@ -829,7 +853,7 @@ func (s *Service) Get(ctx context.Context, ref source.Ref) (*duxlyrics.Result, e
 	if err != nil {
 		return nil, err
 	}
-	if m, ok := s.matchedFor(t); ok {
+	if m, ok := s.matchedFor(t); ok && !s.superseded(ctx, t) {
 		return m.Result, nil
 	}
 	return s.Lookup(ctx, t)
@@ -862,6 +886,9 @@ const syncGrace = 2 * time.Second
 func (s *Service) Lookup(ctx context.Context, t source.Track) (*duxlyrics.Result, error) {
 	order := s.providers.enabled()
 	req, serverID := s.request(ctx, t, order)
+	if res := s.fileLyrics(ctx, t, req.FileURL); res != nil {
+		return res, nil
+	}
 	ask := func(look func() (*duxlyrics.Result, error)) chan answer {
 		out := make(chan answer, 1)
 		ran := s.work.Go(func() {
@@ -1247,6 +1274,10 @@ func (s *Service) gather(ctx context.Context, client *duxlyrics.Client, t source
 		}()
 	}
 	wg.Wait()
+	if res := s.fileLyrics(ctx, t, req.FileURL); res != nil {
+		results = append([]*duxlyrics.Result{res}, results...)
+		loose = append([]*duxlyrics.Result{nil}, loose...)
+	}
 	isNil := func(r *duxlyrics.Result) bool { return r == nil }
 	return slices.DeleteFunc(results, isNil), slices.DeleteFunc(loose, isNil)
 }

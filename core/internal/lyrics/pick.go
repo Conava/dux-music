@@ -19,7 +19,8 @@ import (
 // length, or of another length. A sure fit shows them like any other, but
 // only if it holds in both halves of the song: an edit can fit up to its cut.
 // Without one they show as plain text, and only when nothing else is synced.
-// A lyrics file beside the track is never measured or moved.
+// Lyrics from a file beside the track or from its own tags are never measured
+// or moved, and go before every source's.
 
 // recording measures answers against the track's audio.
 type recording interface {
@@ -52,6 +53,12 @@ func decide(order []duxlyrics.Provider, results, loose []*duxlyrics.Result, leng
 			}
 		}
 		return o
+	}
+
+	// the lyrics in the track's file are shown as they are; a lyrics file
+	// beside it leaves none of them among the results
+	if i := slices.IndexFunc(results, func(r *duxlyrics.Result) bool { return r.Source == EmbeddedSource }); i >= 0 {
+		return show(results[i], results[i], timing{})
 	}
 
 	if rec != nil && choose(order, all).Source != duxlyrics.Sidecar {

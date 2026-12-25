@@ -71,6 +71,7 @@ var (
 	_ source.CoverArt     = (*Source)(nil)
 	_ source.Loudness     = (*Source)(nil)
 	_ source.Notices      = (*Source)(nil)
+	_ source.FileLyrics   = (*Source)(nil)
 	_ source.RandomTracks = (*Source)(nil)
 	_ source.TrackPager   = (*Source)(nil)
 	_ source.Ratings      = (*Source)(nil)

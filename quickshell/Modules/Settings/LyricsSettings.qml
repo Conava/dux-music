@@ -28,7 +28,7 @@ SettingsPage {
     }
 
     SettingsPageIntro {
-        text: I18n.tr("Local lyrics files first, then the providers below.", "lyrics settings intro")
+        text: I18n.tr("Lyrics files and tags first, then the providers below.", "lyrics settings intro")
     }
 
     SettingsCard {
@@ -73,6 +73,16 @@ SettingsPage {
             checked: UiConfig.lyricsWordSync
             onToggled: value => UiConfig.setLyricsDisplay({
                     "wordSync": value
+                })
+        }
+
+        SettingsToggleRow {
+            text: I18n.tr("Latin letters", "switch showing a reading in Latin letters below lyrics in other scripts")
+            keywords: "romanization romaji pinyin transliteration korean chinese cyrillic russian greek"
+            description: I18n.tr("Shown under Korean, Chinese, Cyrillic and Greek lines.", "lyrics setting description")
+            checked: UiConfig.lyricsLatin
+            onToggled: value => UiConfig.setLyricsDisplay({
+                    "latin": value
                 })
         }
     }

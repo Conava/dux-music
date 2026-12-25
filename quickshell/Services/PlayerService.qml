@@ -1064,7 +1064,10 @@ Singleton {
             _lyricsState = "loading";
             return;
         case "ready":
-            _lyrics = r?.found ? r : null;
+            // the daemon's reading of each line in Latin letters travels with its lines
+            _lyrics = r?.found ? (Array.isArray(e.latin) ? Object.assign({}, r, {
+                    "latin": e.latin
+                }) : r) : null;
             _lyricsState = !r?.found ? "none" : r.instrumental ? "instrumental" : "ready";
             return;
         case "error":

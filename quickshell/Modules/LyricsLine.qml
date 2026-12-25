@@ -210,14 +210,29 @@ Item {
         width: parent.width
         active: root.isPlain
 
-        sourceComponent: StyledText {
-            text: root.item.text || " "
-            color: root.dimColor
-            font.pixelSize: root.leadFontSize
-            font.weight: Theme.fontWeightMedium
-            horizontalAlignment: root.leadAlignment
-            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-            Accessible.ignored: true
+        sourceComponent: Column {
+            StyledText {
+                width: parent.width
+                text: root.item.text || " "
+                color: root.dimColor
+                font.pixelSize: root.leadFontSize
+                font.weight: Theme.fontWeightMedium
+                horizontalAlignment: root.leadAlignment
+                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                Accessible.ignored: true
+            }
+
+            StyledText {
+                objectName: "lyricsLatin"
+                width: parent.width
+                visible: text !== ""
+                text: root.item.latin ?? ""
+                color: root.restingColor
+                font: root.backgroundFont
+                horizontalAlignment: root.leadAlignment
+                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                Accessible.ignored: true
+            }
         }
     }
 
@@ -249,7 +264,9 @@ Item {
         readonly property color restColor: root.unsungColor ?? (lit && root.following ? Theme.withAlpha(accent, PlayerMetrics.lyricsRestAlpha) : root.restingColor)
         readonly property color fillColor: lit || root.unsungColor !== null ? accent : root.restingColor
 
-        height: layout.rows.length * layout.rowHeight
+        readonly property real textHeight: layout.rows.length * layout.rowHeight
+
+        height: textHeight + layout.latin.length * layout.latinRowHeight
         // a background part still being sung keeps its size while the rest of its line shrinks
         scale: root.shrunk && !(part.background && root.clock >= part.t && root.clock < part.e) ? PlayerMetrics.lyricsLineInactiveScale : 1
         transformOrigin: root.originFor(alignment)
@@ -260,6 +277,27 @@ Item {
                 duration: root.moveDuration
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: PlayerMetrics.lyricsTrackCurve
+            }
+        }
+
+        // the reading in Latin letters is not timed by word: it shows in the color of words still to come
+        Repeater {
+            model: lyricsPart.layout.latin
+
+            StyledText {
+                required property string modelData
+                required property int index
+
+                objectName: "lyricsLatin"
+                x: root.alignedX(lyricsPart.alignment, width)
+                y: lyricsPart.textHeight + index * lyricsPart.layout.latinRowHeight
+                height: lyricsPart.layout.latinRowHeight
+                text: modelData
+                font: lyricsPart.layout.latinFont
+                color: lyricsPart.restColor
+                wrapMode: Text.NoWrap
+                elide: Text.ElideNone
+                Accessible.ignored: true
             }
         }
 

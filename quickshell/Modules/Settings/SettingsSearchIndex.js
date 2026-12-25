@@ -103,6 +103,7 @@ var entries = [
     {"page": "lyrics", "title": ["Display", "lyrics settings section label"]},
     {"page": "lyrics", "title": ["Text size", "appearance setting"], "section": ["Display", "lyrics settings section label"], "text": [["Small", "size option"], ["Medium", "size option"], ["Large", "size option"]], "keywords": "font"},
     {"page": "lyrics", "title": ["Word and syllable sync", "lyrics setting"], "section": ["Display", "lyrics settings section label"], "text": [["Highlights each word or syllable as it's sung.", "lyrics setting description"]], "keywords": "karaoke synced word by word"},
+    {"page": "lyrics", "title": ["Latin letters", "switch showing a reading in Latin letters below lyrics in other scripts"], "section": ["Display", "lyrics settings section label"], "text": [["Shown under Korean, Chinese, Cyrillic and Greek lines.", "lyrics setting description"]], "keywords": "romanization romaji pinyin transliteration korean chinese cyrillic russian greek"},
     {"page": "lyrics", "title": ["Providers", "lyrics settings section label"]},
     {"page": "scrobble", "title": ["ListenBrainz", ""], "keywords": "account token"},
     {"page": "scrobble", "title": ["Scrobble to ListenBrainz", "scrobbling setting"], "section": ["ListenBrainz", ""]},

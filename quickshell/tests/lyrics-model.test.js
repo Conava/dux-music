@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Common/LyricsModel.js"), "utf8").replace(".pragma library", "");
-const L = new Function(source + "; return { buildItems, centreItem, isBackstep, layoutRows, fillEdge, smoothEdge, isRtl };")();
+const L = new Function(source + "; return { buildItems, centreItem, isBackstep, layoutRows, fillEdge, smoothEdge, isRtl, partLayouts, rowHeight, plainItems };")();
 
 const line = (t, e, x = "words", background = false) => ({ t, e, move: 0.5, parts: [{ x, background, w: [] }] });
 const kinds = items => items.map(item => item.kind).join(" ");
@@ -148,4 +148,16 @@ for (const fade of [0.075, 0.15, 0.3])
 assert.strictEqual(F.fadeCue(0, 0.15), 0, "a line at the start is sampled from 0");
 assert.ok(F.fadeBegun(0, 0.15, 0));
 
+
+// readings in Latin letters: below their line, counted into the row's height, and only where there is one
+const metrics = { advanceWidth: text => text.length * 10, lineHeight: 20, font: "lead" };
+const small = { advanceWidth: text => text.length * 8, lineHeight: 12, font: "small" };
+const withReading = L.partLayouts([{ x: "привет мир", w: [], latin: "privet mir" }, { x: "oh", w: [], latin: "" }], 65, metrics, small, 4);
+assert.deepStrictEqual(withReading[0].latin, ["privet", "mir"], "the reading wraps at the line's own width, in the smaller font");
+assert.deepStrictEqual([withReading[0].latinRowHeight, withReading[0].latinFont], [12, "small"]);
+assert.deepStrictEqual(withReading[1].latin, []);
+assert.strictEqual(withReading[1].y, 2 * 20 + 2 * 12 + 4, "the next part starts below the reading");
+assert.strictEqual(L.rowHeight({ kind: "line" }, withReading, 40, 8, 4), 2 * 20 + 2 * 12 + 4 + 20 + 16);
+assert.deepStrictEqual(L.plainItems(["Γεια", "oh"], ["Geia", ""]).map(item => item.latin), ["Geia", ""]);
+assert.deepStrictEqual(L.plainItems(["Γεια"]).map(item => item.latin), [""]);
 console.log("lyrics fade ok");
