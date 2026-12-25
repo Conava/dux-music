@@ -292,6 +292,8 @@ func TestLaneOrder(t *testing.T) {
 		{"libraries.windowSignIn", nil, "libraries.windowSignInCancel", nil, true},
 		{"settings.set", nil, "settings.get", nil, true},
 		{"settings.set", nil, "player.status", nil, true},
+		{"services.confirm", nil, "settings.get", nil, true},
+		{"settings.set", nil, "catalog.search", nil, true},
 		{"history.clear", nil, "history.list", nil, true},
 		{"cache.removeRule", a, "cache.status", nil, true},
 		{"cache.removeRule", a, "player.pause", nil, false},
