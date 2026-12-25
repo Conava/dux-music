@@ -124,11 +124,12 @@ func cleanLine(line duxlyrics.Line) duxlyrics.Line {
 		line.Text = strings.TrimSpace(cleanString(line.Text))
 		return line
 	}
-	text := ""
+	var joined strings.Builder
 	for i := range line.Words {
 		line.Words[i].Text = cleanString(line.Words[i].Text)
-		text += line.Words[i].Text
+		joined.WriteString(line.Words[i].Text)
 	}
+	text := joined.String()
 	line.Text = text
 	// markup split over several words: the line keeps its text and loses the words
 	if markupOpen.MatchString(text) {
@@ -338,6 +339,9 @@ func syltLyrics(entries []syltText) *duxlyrics.Lyrics {
 	text := strings.TrimSpace(strings.Join(plain, "\n"))
 	if text == "" {
 		return nil
+	}
+	if !slices.ContainsFunc(entries, func(e syltText) bool { return e.at > 0 }) {
+		return &duxlyrics.Lyrics{Plain: text}
 	}
 	slices.SortStableFunc(lines, func(a, b duxlyrics.Line) int { return int((a.Start - b.Start) * 1000) })
 	return &duxlyrics.Lyrics{Synced: lines, Plain: text}

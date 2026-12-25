@@ -129,6 +129,7 @@ func TestFileLyricsFromSYLT(t *testing.T) {
 		}},
 		{"a frame cut short keeps the whole entries", 4, syltBody(3, lines)[:len(syltBody(3, lines))-2], []duxlyrics.Line{line(1, "one")}},
 		{"a header alone", 4, []byte{3, 'e'}, nil},
+		{"stamps that are all zero are no timing", 4, syltBody(3, []syltEntry{{"one", 0}, {"two", 0}}), []duxlyrics.Line{}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "a.mp3")
@@ -139,6 +140,11 @@ func TestFileLyricsFromSYLT(t *testing.T) {
 				return
 			}
 			require.NotNil(t, got)
+			if len(c.want) == 0 {
+				assert.Empty(t, got.Synced)
+				assert.Equal(t, "one\ntwo", got.Plain)
+				return
+			}
 			assert.Equal(t, c.want, got.Synced)
 		})
 	}

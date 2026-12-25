@@ -41,6 +41,15 @@ func (s *Service) fileLyrics(ctx context.Context, t source.Track, fileURL string
 	return &duxlyrics.Result{Found: true, Source: EmbeddedSource, Lyrics: *l}
 }
 
+// superseded says an earlier match of t is outdated by the lyrics in its file.
+func (s *Service) superseded(ctx context.Context, t source.Track) bool {
+	if _, ok := s.matchedFor(t); !ok {
+		return false
+	}
+	req, _ := s.request(ctx, t, nil)
+	return s.fileLyrics(ctx, t, req.FileURL) != nil
+}
+
 // ofTheTrack says r is the user's own: a lyrics file or the track's tags.
 // Such lyrics show as they are, never measured or moved.
 func ofTheTrack(r *duxlyrics.Result) bool {

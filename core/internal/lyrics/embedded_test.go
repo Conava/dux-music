@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync"
 	"testing"
 
 	duxlyrics "github.com/duxlabs-dev/dux-go/lyrics"
@@ -74,4 +76,38 @@ func TestEmbeddedLyricsWinTheAutomaticPick(t *testing.T) {
 	assert.Same(t, file, res, "an earlier match to the audio gives way")
 	var kept matched
 	assert.False(t, s.readFit(s.matchedName(track), &kept), "and is forgotten")
+}
+
+func TestAnEarlierOnlineMatchIsNotShownBeforeTheFilesLyrics(t *testing.T) {
+	ctx := context.Background()
+	was := online
+	online = func() bool { return false }
+	t.Cleanup(func() { online = was })
+	var mu sync.Mutex
+	var shown []string
+	s := newService(t, Config{CacheDir: t.TempDir(), ConfigDir: t.TempDir(), DataDir: t.TempDir(),
+		Libraries: libs{"loc": taggedLib{localLib{t.TempDir()}}}, HasSubscriber: func(string) bool { return true },
+		AudioTiming: func() bool { return true },
+		Publish: func(_ string, data any) {
+			mu.Lock()
+			defer mu.Unlock()
+			if ev, ok := data.(Event); ok && ev.Result != nil {
+				shown = append(shown, string(ev.Result.Source))
+			}
+		}})
+	track := source.Track{Library: "loc", ID: "a.flac", Title: "Song", Artist: "Band"}
+	old := &duxlyrics.Result{Found: true, Source: duxlyrics.LRCLIB, Lyrics: duxlyrics.Lyrics{Plain: "online"}}
+	s.writeFit(s.matchedName(track), matched{Result: old, Auto: &Auto{Match: MatchSure}})
+
+	got, err := s.Get(ctx, track.Ref())
+	require.NoError(t, err)
+	assert.Equal(t, EmbeddedSource, got.Source)
+
+	s.writeFit(s.matchedName(track), matched{Result: old, Auto: &Auto{Match: MatchSure}})
+	s.TrackChanged(&track)
+	s.work.Wait()
+	finishWork(t, s)
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Equal(t, []string{"embedded"}, slices.Compact(shown))
 }

@@ -275,6 +275,11 @@ func (s *Service) Subscribed() {
 
 func (s *Service) refresh() {
 	s.mu.Lock()
+	ahead := s.track
+	s.mu.Unlock()
+	// reads the file, so before the lock is taken for good
+	own := ahead != nil && s.enabled() && s.superseded(s.baseCtx, *ahead)
+	s.mu.Lock()
 	if s.cancel != nil {
 		s.cancel()
 	}
@@ -315,7 +320,7 @@ func (s *Service) refresh() {
 		s.prefetch()
 		return
 	}
-	if m, ok := s.matchedFor(*t); ok {
+	if m, ok := s.matchedFor(*t); ok && (!own || t != ahead) {
 		ev := Event{Library: t.Library, ID: t.ID, State: "ready", Result: m.Result}
 		s.last = ev
 		s.mu.Unlock()
@@ -439,7 +444,7 @@ func (s *Service) prefetch() {
 	s.warming, s.warmCancel = k, cancel
 	s.work.Go(func() {
 		defer cancel()
-		if m, ok := s.matchedFor(*t); ok {
+		if m, ok := s.matchedFor(*t); ok && !s.superseded(ctx, *t) {
 			s.noteDecision(m.decision(k))
 			s.remember(warmed{key: k, res: m.Result})
 		} else {
@@ -848,7 +853,7 @@ func (s *Service) Get(ctx context.Context, ref source.Ref) (*duxlyrics.Result, e
 	if err != nil {
 		return nil, err
 	}
-	if m, ok := s.matchedFor(t); ok {
+	if m, ok := s.matchedFor(t); ok && !s.superseded(ctx, t) {
 		return m.Result, nil
 	}
 	return s.Lookup(ctx, t)
