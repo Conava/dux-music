@@ -139,10 +139,15 @@ func (p *Player) onProperty(name string, data json.RawMessage) {
 // A start-file for the prefetched entry is mpv moving on by itself: the
 // gapless transition. Advance the queue and line up the next track.
 func (p *Player) onStartFile(entry int64) {
-	into := p.endedInto
 	p.endedInto = 0
-	if entry != 0 && entry == into && entry != p.nextEntry {
-		p.enterDropped(context.Background())
+	// Loads get rising ids, so a later one that isn't lined up was taken back
+	// out too late: mpv had already moved into it.
+	if entry > p.curEntry && entry != p.nextEntry {
+		if p.active {
+			p.enterDropped(context.Background())
+		} else if _, err := p.cmd(context.Background(), "stop"); err != nil {
+			log.Warnf("mpv stop: %v", err)
+		}
 		return
 	}
 	if entry == 0 || entry != p.nextEntry {
