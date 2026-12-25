@@ -26,11 +26,14 @@ func TestAnOlderHistoryTakesArtistChoicesAndKeepsThemWhenCleared(t *testing.T) {
 	defer func() { h.Close() }()
 	choice := ArtistChoice{Key: "someone", Library: "l", ArtistID: "7", Artist: "Someone", HiddenAt: 5}
 	require.NoError(s, h.ChooseArtist(ctx, choice))
-	require.NoError(s, h.KeepRecommended(ctx, []Recommended{{Day: 20260301, Shelf: "discover", Items: []byte("{}")}}, 0))
-	require.NoError(s, h.KeepSimilarList(ctx, SimilarList{Source: "tracks", Library: "l", Seed: "t", At: 9, Items: []byte("[]")}))
+	require.NoError(s, h.KeepRecommended(ctx, h.Generation(), []Recommended{{Day: 20260301, Shelf: "discover", Items: []byte("{}")}}, 0))
+	require.NoError(s, h.KeepSimilarList(ctx, h.Generation(), SimilarList{Source: "tracks", Library: "l", Seed: "t", At: 9, Items: []byte("[]")}))
 
 	s.Step("deleting the history deletes what was made of it, not the choice")
+	before := h.Generation()
 	require.NoError(s, h.Clear(ctx))
+	require.ErrorIs(s, h.KeepRecommended(ctx, before, []Recommended{{Day: 20260301, Shelf: "discover", Items: []byte("{}")}}, 0), ErrCleared)
+	require.ErrorIs(s, h.KeepSimilarList(ctx, before, SimilarList{Source: "tracks", Seed: "t", At: 9, Items: []byte("[]")}), ErrCleared)
 	shelves, err := h.Recommended(ctx, 0)
 	require.NoError(s, err)
 	assert.Empty(s, shelves)
