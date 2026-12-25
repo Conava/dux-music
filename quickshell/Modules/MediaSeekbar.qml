@@ -44,7 +44,7 @@ Item {
     // in a settings preview: the wave stands, and the position moves only on the player's own ticks
     readonly property bool still: {
         for (let p = root.parent; p; p = p.parent) {
-            if (p.stillPicture === true)
+            if (p.objectName === "stillPicture")
                 return true;
         }
         return false;

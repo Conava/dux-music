@@ -90,11 +90,9 @@ DListItem {
                 const view = p as Flickable;
                 if (!view)
                     continue;
-                // read to follow scrolling and a changing page height, which move the picture
-                view.contentY;
-                view.contentHeight;
-                const top = area.mapToItem(view, 0, 0).y;
-                return top < view.height && top + area.height > 0;
+                // from the content's side, so that scrolling and a changing page height are followed
+                const top = area.mapToItem(view.contentItem, 0, 0).y - view.contentY;
+                return view.contentHeight > 0 && top < view.height && top + area.height > 0;
             }
             return true;
         }
@@ -119,7 +117,7 @@ DListItem {
             sourceItem: Loader {
                 id: previewLoader
                 // seekbars in the picture don't move on their own, which would redraw the window every frame
-                readonly property bool stillPicture: true
+                objectName: "stillPicture"
                 width: area.previewSize.width
                 // height 0: the component's own height
                 height: area.previewSize.height > 0 ? area.previewSize.height : Math.max(1, (item as Item)?.implicitHeight ?? 1)
