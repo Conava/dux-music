@@ -66,7 +66,7 @@ rule of a first start.`,
 
 var errDaemonRunning = errors.New("a dmusic daemon is already running")
 
-// quitWindowLimit is how long a quit waits for the open window.
+// quitWindowLimit is how long a quit or restart waits for the open window.
 const quitWindowLimit = 300 * time.Millisecond
 
 // daemonExitWait is how long a new daemon waits for one that is shutting down.
@@ -223,7 +223,7 @@ func runDaemon() (*relaunch, error) {
 	ready := make(chan struct{})
 	d := &daemon{
 		Deps: ipc.Deps{Bus: bus, Player: pl, Libraries: libs, Settings: prefs, Window: ui, KindOptions: kindOptions, FFmpeg: meter.Available(),
-			Version: Version, Commit: Commit, Ctx: ctx, Quit: ipc.QuitAfterWindow(bus, quitWindowLimit, cancel), Restart: restartRequest(ctx, pl, ui, &next, cancel), CacheDir: cacheDir,
+			Version: Version, Commit: Commit, Ctx: ctx, Quit: ipc.QuitAfterWindow(bus, quitWindowLimit, cancel), Restart: restartRequest(ctx, pl, ui, &next, ipc.QuitAfterWindow(bus, quitWindowLimit, cancel)), CacheDir: cacheDir,
 			Marks: pendingmarks.Open(filepath.Join(stateDir, pendingmarks.FileName))},
 		ConfigDir: configDir, DataDir: dataDir, StateDir: stateDir, Secrets: secrets, Mixer: mixer, Meter: meter,
 		PipeWire: devices.PipeWireAvailable(),
