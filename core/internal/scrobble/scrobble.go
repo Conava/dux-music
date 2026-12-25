@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
@@ -92,10 +91,11 @@ type Service struct {
 	fmBuiltIn bool
 
 	// now is the track last announced as playing; nowPos its position.
-	now      *source.Track
-	nowPos   float64
-	flushing atomic.Bool
-	ctx      context.Context
+	now    *source.Track
+	nowPos float64
+	// flushing is a running Flush, again that it was asked for meanwhile.
+	flushing, again bool
+	ctx             context.Context
 }
 
 func New(ctx context.Context, cfg Config) *Service {
@@ -463,11 +463,31 @@ func (s *Service) apiKeys() (lastFMKeys, error) {
 // pass leaves that target's plays waiting and the others go on; refused plays
 // are dropped. A server play waits while its library is down or turned off and
 // is dropped once the library is removed or its server stops scrobbling.
+// A call during a running one makes that run once more: what it couldn't send
+// a moment ago may go through now.
 func (s *Service) Flush() {
-	if !s.flushing.CompareAndSwap(false, true) {
+	s.mu.Lock()
+	if s.flushing {
+		s.again = true
+		s.mu.Unlock()
 		return
 	}
-	defer s.flushing.Store(false)
+	s.flushing = true
+	s.mu.Unlock()
+	for {
+		s.flushQueue()
+		s.mu.Lock()
+		if !s.again || s.ctx.Err() != nil {
+			s.flushing, s.again = false, false
+			s.mu.Unlock()
+			return
+		}
+		s.again = false
+		s.mu.Unlock()
+	}
+}
+
+func (s *Service) flushQueue() {
 	var done []pending
 	sent := false
 	down := map[string]bool{}
