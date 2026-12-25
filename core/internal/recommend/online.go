@@ -96,7 +96,7 @@ func (s *Service) fetch(ctx context.Context) {
 	if !due || err != nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
+	ctx, cancel := context.WithTimeout(source.WithPriority(ctx, source.PriorityPrefetch), fetchTimeout)
 	defer cancel()
 	added, err := s.ask(ctx, h, now)
 	if err != nil && ctx.Err() == nil {
