@@ -169,3 +169,24 @@ func TestEachEditionHasItsOwnCover(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{string(png) + "\x00", string(png) + "\x01"}, art)
 }
+
+// Playlists and the saved queue keep the cover id an album had before.
+func TestTheCoverIDFromBeforeASplitStillFindsACover(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	art := []byte("\x89PNG\r\n\x1a\n")
+	add := func(dir, year string) {
+		for _, f := range writeDisc(t, root, disc{dir: dir, first: 1, count: 2, year: year}) {
+			require.NoError(t, taglib.WriteImage(f, art))
+		}
+	}
+	add("old", "1990")
+	s := scanned(t, root)
+	add("new", "2011")
+	_, err := s.Scan(ctx, nil)
+	require.NoError(t, err)
+
+	path, err := s.Cover(ctx, hashID("ar", "nine"), 0)
+	require.NoError(t, err)
+	assert.FileExists(t, path)
+}
