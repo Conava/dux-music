@@ -141,8 +141,9 @@ func (p *Player) onProperty(name string, data json.RawMessage) {
 func (p *Player) onStartFile(entry int64) {
 	p.endedInto = 0
 	// Loads get rising ids, so a later one that isn't lined up was taken back
-	// out too late: mpv had already moved into it.
-	if entry > p.curEntry && entry != p.nextEntry {
+	// out too late: mpv had already moved into it. Without a current entry a
+	// cast has taken over.
+	if p.curEntry != 0 && entry > p.curEntry && entry != p.nextEntry {
 		if p.active {
 			p.enterDropped(context.Background())
 		} else if _, err := p.cmd(context.Background(), "stop"); err != nil {

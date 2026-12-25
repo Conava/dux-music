@@ -142,3 +142,16 @@ func TestATrackLinedUpAfterTheCurrentOneEnded(t *testing.T) {
 	// Stopped after b, with c lined up.
 	assert.Equal(t, "c", waitStopped(t, ctx, p))
 }
+
+// A cast took the queue over while mpv's start-file was on its way: nothing of
+// mpv is current any more, so the late event moves nothing.
+func TestALateStartFileLeavesACastAlone(t *testing.T) {
+	p, ctx, _ := racePlayer(t)
+	require.NoError(t, p.do(ctx, func(context.Context) error {
+		before := p.queue.Index()
+		p.curEntry, p.nextEntry, p.active = 0, 0, true
+		p.onStartFile(2)
+		assert.Equal(t, before, p.queue.Index())
+		return nil
+	}))
+}
