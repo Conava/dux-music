@@ -194,6 +194,9 @@ type Options struct {
 	SkipSilence bool
 	// FadePause fades out before pausing and in after resuming.
 	FadePause bool
+	// HTTPProxy is the proxy mpv fetches streams through; "" leaves it to the
+	// environment.
+	HTTPProxy string
 }
 
 // previousThreshold is how many seconds a track plays before Previous

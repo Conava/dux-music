@@ -2800,6 +2800,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't save the password",
+    "translation": "",
+    "context": "toast when the keyring refuses the proxy password",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't save the rating",
     "translation": "",
     "context": "toast when setting a star rating fails",
@@ -3496,6 +3503,13 @@
     "term": "Electronic",
     "translation": "",
     "context": "equalizer preset",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Empty uses the environment variables.",
+    "translation": "",
+    "context": "general setting description",
     "reference": "",
     "comment": ""
   },
@@ -5236,6 +5250,13 @@
     "comment": ""
   },
   {
+    "term": "Network",
+    "translation": "",
+    "context": "general settings section label",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Never",
     "translation": "",
     "context": "filter rule condition: a track that was never played",
@@ -5428,6 +5449,13 @@
     "term": "No music",
     "translation": "",
     "context": "home empty state title when no library is set up",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "No password set",
+    "translation": "",
+    "context": "password field state",
     "reference": "",
     "comment": ""
   },
@@ -6552,6 +6580,20 @@
     "comment": ""
   },
   {
+    "term": "Proxy",
+    "translation": "",
+    "context": "general setting: proxy server address",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Proxy password",
+    "translation": "",
+    "context": "general setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Purple",
     "translation": "",
     "context": "color palette name",
@@ -6828,6 +6870,13 @@
     "term": "Remove library",
     "translation": "",
     "context": "library page action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Remove password",
+    "translation": "",
+    "context": "proxy password action",
     "reference": "",
     "comment": ""
   },
@@ -7609,6 +7658,13 @@
     "comment": ""
   },
   {
+    "term": "Set a proxy address first.",
+    "translation": "",
+    "context": "why a proxy setting is unavailable",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Set by Dux Shell. Choose Custom to override.",
     "translation": "",
     "context": "appearance group following the shell",
@@ -7966,6 +8022,13 @@
     "comment": ""
   },
   {
+    "term": "Skip proxy at home",
+    "translation": "",
+    "context": "general setting: reach the home network directly",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Skip silence",
     "translation": "",
     "context": "playback setting",
@@ -8249,6 +8312,13 @@
     "term": "Stored in the app for offline playback.",
     "translation": "",
     "context": "downloads settings section: what the cache does",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Stored in the system keyring",
+    "translation": "",
+    "context": "password field state",
     "reference": "",
     "comment": ""
   },

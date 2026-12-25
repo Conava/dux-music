@@ -55,6 +55,11 @@ type Deps struct {
 	Marks *pendingmarks.Queue
 	// CacheDir holds derived data such as cover colors.
 	CacheDir string
+	// ApplyProxy follows changed proxy settings and returns the proxy for mpv;
+	// nil outside the daemon.
+	ApplyProxy func(settings.Settings) string
+	// ProxyPassword says whether the keyring holds a password for the proxy.
+	ProxyPassword func() bool
 	// Ctx outlives single requests; library scans run on it.
 	Ctx  context.Context
 	Quit func()

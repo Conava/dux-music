@@ -22,6 +22,8 @@ type daemon struct {
 	Metered *library.MeteredWatch
 	// PipeWire says whether the PipeWire tools were found at startup.
 	PipeWire bool
+	// proxies follows the proxy setting and holds its password.
+	proxies *proxySetup
 	// ready closes once every start has returned; it may never, when one hangs.
 	ready <-chan struct{}
 	// onNetwork runs after the network changed; starts add to it.

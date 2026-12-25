@@ -728,7 +728,7 @@
   {
     "term": "Add this rule to the %1 config to open windows floating:",
     "context": "Add this rule to the %1 config to open windows floating:",
-    "reference": "Modules/Settings/GeneralSettings.qml:154",
+    "reference": "Modules/Settings/GeneralSettings.qml:209",
     "comment": "open floating snippet intro, %1 is the compositor"
   },
   {
@@ -812,7 +812,7 @@
   {
     "term": "Adds a window rule through Dux Shell.",
     "context": "Adds a window rule through Dux Shell.",
-    "reference": "Modules/Settings/GeneralSettings.qml:146",
+    "reference": "Modules/Settings/GeneralSettings.qml:201",
     "comment": "general setting description"
   },
   {
@@ -1226,7 +1226,7 @@
   {
     "term": "Back or forward",
     "context": "Back or forward",
-    "reference": "Modules/Settings/GeneralSettings.qml:316",
+    "reference": "Modules/Settings/GeneralSettings.qml:371",
     "comment": "fixed keyboard shortcut"
   },
   {
@@ -1904,13 +1904,13 @@
   {
     "term": "Copied",
     "context": "Copied",
-    "reference": "Modules/DetailsDialog.qml:143, Modules/Settings/CommandBox.qml:47, Modules/Settings/GeneralSettings.qml:186, Modules/Settings/ServerSignIn.qml:310",
+    "reference": "Modules/DetailsDialog.qml:143, Modules/Settings/CommandBox.qml:47, Modules/Settings/GeneralSettings.qml:241, Modules/Settings/ServerSignIn.qml:310",
     "comment": "toast after text was copied to the clipboard"
   },
   {
     "term": "Copy",
     "context": "Copy",
-    "reference": "Modules/DetailsDialog.qml:139, Modules/Settings/CommandBox.qml:41, Modules/Settings/GeneralSettings.qml:180, Modules/Settings/ServerSignIn.qml:306",
+    "reference": "Modules/DetailsDialog.qml:139, Modules/Settings/CommandBox.qml:41, Modules/Settings/GeneralSettings.qml:235, Modules/Settings/ServerSignIn.qml:306",
     "comment": "copy a config snippet"
   },
   {
@@ -2108,13 +2108,13 @@
   {
     "term": "Couldn't export to %1",
     "context": "Couldn't export to %1",
-    "reference": "Modules/Settings/AppearanceSettings.qml:346, Modules/Settings/GeneralSettings.qml:400",
+    "reference": "Modules/Settings/AppearanceSettings.qml:346, Modules/Settings/GeneralSettings.qml:455",
     "comment": "export failed status"
   },
   {
     "term": "Couldn't finish the sign-in",
     "context": "Couldn't finish the sign-in",
-    "reference": "Services/SettingsService.qml:247",
+    "reference": "Services/SettingsService.qml:259",
     "comment": "snackbar when finishing the Last.fm sign-in fails"
   },
   {
@@ -2126,7 +2126,7 @@
   {
     "term": "Couldn't import the layout: %1",
     "context": "Couldn't import the layout: %1",
-    "reference": "Modules/Settings/GeneralSettings.qml:441",
+    "reference": "Modules/Settings/GeneralSettings.qml:496",
     "comment": "layout import failed, %1 is the reason"
   },
   {
@@ -2288,7 +2288,7 @@
   {
     "term": "Couldn't reach the account",
     "context": "Couldn't reach the account",
-    "reference": "Services/SettingsService.qml:263",
+    "reference": "Services/SettingsService.qml:275",
     "comment": "snackbar after a failed scrobbling account test"
   },
   {
@@ -2312,7 +2312,7 @@
   {
     "term": "Couldn't read the layout file",
     "context": "Couldn't read the layout file",
-    "reference": "Modules/Settings/GeneralSettings.qml:390",
+    "reference": "Modules/Settings/GeneralSettings.qml:445",
     "comment": "layout import failed"
   },
   {
@@ -2372,7 +2372,7 @@
   {
     "term": "Couldn't save the API key",
     "context": "Couldn't save the API key",
-    "reference": "Services/SettingsService.qml:113",
+    "reference": "Services/SettingsService.qml:117",
     "comment": "toast when storing an artist info API key fails"
   },
   {
@@ -2400,6 +2400,12 @@
     "comment": "toast when editing a library's name, folders or server fails"
   },
   {
+    "term": "Couldn't save the password",
+    "context": "Couldn't save the password",
+    "reference": "Services/SettingsService.qml:203",
+    "comment": "toast when the keyring refuses the proxy password"
+  },
+  {
     "term": "Couldn't save the rating",
     "context": "Couldn't save the rating",
     "reference": "Services/CatalogService.qml:561",
@@ -2408,7 +2414,7 @@
   {
     "term": "Couldn't save the setting",
     "context": "Couldn't save the setting",
-    "reference": "Services/OutputService.qml:75, Services/OutputService.qml:86, Services/SettingsService.qml:183, Services/SettingsService.qml:303, Services/SettingsService.qml:321, Services/SettingsService.qml:369, Services/SettingsService.qml:393",
+    "reference": "Services/OutputService.qml:75, Services/OutputService.qml:86, Services/SettingsService.qml:189, Services/SettingsService.qml:315, Services/SettingsService.qml:333, Services/SettingsService.qml:381, Services/SettingsService.qml:405",
     "comment": "toast when the daemon refuses a settings change"
   },
   {
@@ -2456,7 +2462,7 @@
   {
     "term": "Couldn't sign in",
     "context": "Couldn't sign in",
-    "reference": "Services/SettingsService.qml:233",
+    "reference": "Services/SettingsService.qml:245",
     "comment": "toast when connecting a scrobbling account fails"
   },
   {
@@ -2468,7 +2474,7 @@
   {
     "term": "Couldn't sign out",
     "context": "Couldn't sign out",
-    "reference": "Services/SettingsService.qml:257",
+    "reference": "Services/SettingsService.qml:269",
     "comment": "toast when disconnecting a scrobbling account fails"
   },
   {
@@ -2600,7 +2606,7 @@
   {
     "term": "Custom pages are kept.",
     "context": "Custom pages are kept.",
-    "reference": "Modules/Settings/GeneralSettings.qml:245",
+    "reference": "Modules/Settings/GeneralSettings.qml:300",
     "comment": "general setting description"
   },
   {
@@ -2618,7 +2624,7 @@
   {
     "term": "Customization",
     "context": "Customization",
-    "reference": "Modules/Settings/GeneralSettings.qml:200",
+    "reference": "Modules/Settings/GeneralSettings.qml:255",
     "comment": "general settings section label"
   },
   {
@@ -3000,6 +3006,12 @@
     "comment": "equalizer preset"
   },
   {
+    "term": "Empty uses the environment variables.",
+    "context": "Empty uses the environment variables.",
+    "reference": "Modules/Settings/GeneralSettings.qml:140",
+    "comment": "general setting description"
+  },
+  {
     "term": "Enabled",
     "context": "Enabled",
     "reference": "Modules/Settings/LibrariesSettings.qml:114, Modules/Settings/LibraryPage.qml:203",
@@ -3122,7 +3134,7 @@
   {
     "term": "Export layout",
     "context": "Export layout",
-    "reference": "Modules/Settings/GeneralSettings.qml:419",
+    "reference": "Modules/Settings/GeneralSettings.qml:474",
     "comment": "file picker title"
   },
   {
@@ -3152,13 +3164,13 @@
   {
     "term": "Exported to %1",
     "context": "Exported to %1",
-    "reference": "Modules/Settings/AppearanceSettings.qml:341, Modules/Settings/GeneralSettings.qml:397",
+    "reference": "Modules/Settings/AppearanceSettings.qml:341, Modules/Settings/GeneralSettings.qml:452",
     "comment": "custom theme export status"
   },
   {
     "term": "Export…",
     "context": "Export…",
-    "reference": "Common/UiLabels.qml:627, Modules/Settings/AppearanceSettings.qml:140, Modules/Settings/GeneralSettings.qml:215",
+    "reference": "Common/UiLabels.qml:627, Modules/Settings/AppearanceSettings.qml:140, Modules/Settings/GeneralSettings.qml:270",
     "comment": "button that saves a file to export | playlist menu action"
   },
   {
@@ -3284,7 +3296,7 @@
   {
     "term": "Floating windows",
     "context": "Floating windows",
-    "reference": "Modules/Settings/GeneralSettings.qml:144, Modules/Settings/GeneralSettings.qml:153, Modules/Settings/GeneralSettings.qml:194",
+    "reference": "Modules/Settings/GeneralSettings.qml:199, Modules/Settings/GeneralSettings.qml:208, Modules/Settings/GeneralSettings.qml:249",
     "comment": "general setting"
   },
   {
@@ -3680,7 +3692,7 @@
   {
     "term": "Import layout",
     "context": "Import layout",
-    "reference": "Modules/Settings/GeneralSettings.qml:407",
+    "reference": "Modules/Settings/GeneralSettings.qml:462",
     "comment": "file picker title"
   },
   {
@@ -3710,7 +3722,7 @@
   {
     "term": "Import…",
     "context": "Import…",
-    "reference": "Modules/Settings/AppearanceSettings.qml:132, Modules/Settings/GeneralSettings.qml:223",
+    "reference": "Modules/Settings/AppearanceSettings.qml:132, Modules/Settings/GeneralSettings.qml:278",
     "comment": "button that opens a file to import"
   },
   {
@@ -3896,7 +3908,7 @@
   {
     "term": "Keyboard shortcuts",
     "context": "Keyboard shortcuts",
-    "reference": "Modules/Settings/GeneralSettings.qml:259",
+    "reference": "Modules/Settings/GeneralSettings.qml:314",
     "comment": "general settings section label"
   },
   {
@@ -3938,7 +3950,7 @@
   {
     "term": "Layout",
     "context": "Layout",
-    "reference": "Modules/HomePage.qml:414, Modules/PageEditor.qml:205, Modules/PageEditor.qml:227, Modules/Settings/AppearanceSettings.qml:272, Modules/Settings/GeneralSettings.qml:203, Modules/Settings/SurfaceEditor.qml:186",
+    "reference": "Modules/HomePage.qml:414, Modules/PageEditor.qml:205, Modules/PageEditor.qml:227, Modules/Settings/AppearanceSettings.qml:272, Modules/Settings/GeneralSettings.qml:258, Modules/Settings/SurfaceEditor.qml:186",
     "comment": "appearance settings section label | element picker group: spacer and divider | general setting: every customization as one file | page options section | view options section"
   },
   {
@@ -3950,7 +3962,7 @@
   {
     "term": "Layout imported",
     "context": "Layout imported",
-    "reference": "Modules/Settings/GeneralSettings.qml:439",
+    "reference": "Modules/Settings/GeneralSettings.qml:494",
     "comment": "layout import status"
   },
   {
@@ -4488,6 +4500,12 @@
     "comment": "add pages step: group of pages to pin in the navigation"
   },
   {
+    "term": "Network",
+    "context": "Network",
+    "reference": "Modules/Settings/GeneralSettings.qml:128",
+    "comment": "general settings section label"
+  },
+  {
     "term": "Never",
     "context": "Never",
     "reference": "Modules/RuleEditor.qml:84",
@@ -4656,6 +4674,12 @@
     "comment": "home empty state title when no library is set up"
   },
   {
+    "term": "No password set",
+    "context": "No password set",
+    "reference": "Modules/Settings/GeneralSettings.qml:152",
+    "comment": "password field state"
+  },
+  {
     "term": "No play/pause button. Media keys and the CLI still work.",
     "context": "No play/pause button. Media keys and the CLI still work.",
     "reference": "Common/UiConfig.qml:751",
@@ -4778,7 +4802,7 @@
   {
     "term": "Not approved on Last.fm yet",
     "context": "Not approved on Last.fm yet",
-    "reference": "Services/SettingsService.qml:247",
+    "reference": "Services/SettingsService.qml:259",
     "comment": "snackbar when the Last.fm sign-in isn't approved"
   },
   {
@@ -4946,7 +4970,7 @@
   {
     "term": "Now playing, pages, rows and menus, home and navigation in one file.",
     "context": "Now playing, pages, rows and menus, home and navigation in one file.",
-    "reference": "Modules/Settings/GeneralSettings.qml:205",
+    "reference": "Modules/Settings/GeneralSettings.qml:260",
     "comment": "general setting description"
   },
   {
@@ -5102,7 +5126,7 @@
   {
     "term": "Open or close full view",
     "context": "Open or close full view",
-    "reference": "Modules/Settings/GeneralSettings.qml:312",
+    "reference": "Modules/Settings/GeneralSettings.qml:367",
     "comment": "fixed keyboard shortcut"
   },
   {
@@ -5318,7 +5342,7 @@
   {
     "term": "Play or pause",
     "context": "Play or pause",
-    "reference": "Modules/Settings/GeneralSettings.qml:300",
+    "reference": "Modules/Settings/GeneralSettings.qml:355",
     "comment": "fixed keyboard shortcut"
   },
   {
@@ -5594,7 +5618,7 @@
   {
     "term": "Previous or next track",
     "context": "Previous or next track",
-    "reference": "Modules/Settings/GeneralSettings.qml:308",
+    "reference": "Modules/Settings/GeneralSettings.qml:363",
     "comment": "fixed keyboard shortcut"
   },
   {
@@ -5614,6 +5638,18 @@
     "context": "Providers and display",
     "reference": "Modules/Settings/SettingsTabs.qml:71",
     "comment": "settings sidebar tab hint"
+  },
+  {
+    "term": "Proxy",
+    "context": "Proxy",
+    "reference": "Modules/Settings/GeneralSettings.qml:138",
+    "comment": "general setting: proxy server address"
+  },
+  {
+    "term": "Proxy password",
+    "context": "Proxy password",
+    "reference": "Modules/Settings/GeneralSettings.qml:150",
+    "comment": "general setting"
   },
   {
     "term": "Purple",
@@ -5660,7 +5696,7 @@
   {
     "term": "Quit Dux Music",
     "context": "Quit Dux Music",
-    "reference": "Modules/Settings/GeneralSettings.qml:328",
+    "reference": "Modules/Settings/GeneralSettings.qml:383",
     "comment": "window menu action that stops playback and the player"
   },
   {
@@ -5856,6 +5892,12 @@
     "comment": "library page action"
   },
   {
+    "term": "Remove password",
+    "context": "Remove password",
+    "reference": "Modules/Settings/GeneralSettings.qml:166",
+    "comment": "proxy password action"
+  },
+  {
     "term": "Remove rating",
     "context": "Remove rating",
     "reference": "Modules/TrackMenu.qml:308",
@@ -5972,19 +6014,19 @@
   {
     "term": "Replace",
     "context": "Replace",
-    "reference": "Modules/Settings/GeneralSettings.qml:434",
+    "reference": "Modules/Settings/GeneralSettings.qml:489",
     "comment": "layout import confirm button"
   },
   {
     "term": "Replace the layout?",
     "context": "Replace the layout?",
-    "reference": "Modules/Settings/GeneralSettings.qml:432",
+    "reference": "Modules/Settings/GeneralSettings.qml:487",
     "comment": "layout import confirmation title"
   },
   {
     "term": "Replaces all customization with the file's layout.",
     "context": "Replaces all customization with the file's layout.",
-    "reference": "Modules/Settings/GeneralSettings.qml:433",
+    "reference": "Modules/Settings/GeneralSettings.qml:488",
     "comment": "layout import confirmation"
   },
   {
@@ -6074,7 +6116,7 @@
   {
     "term": "Reset",
     "context": "Reset",
-    "reference": "Modules/HomePage.qml:483, Modules/PageEditor.qml:115, Modules/PageEditor.qml:304, Modules/PageHeader.qml:214, Modules/Settings/GeneralSettings.qml:249, Modules/Settings/GeneralSettings.qml:454, Modules/Settings/NowPlayingSettings.qml:222, Modules/Settings/PagesSettings.qml:354, Modules/Settings/SurfaceEditor.qml:261, Modules/Settings/SurfaceEditor.qml:282, Widgets/DMenu.qml:481",
+    "reference": "Modules/HomePage.qml:483, Modules/PageEditor.qml:115, Modules/PageEditor.qml:304, Modules/PageHeader.qml:214, Modules/Settings/GeneralSettings.qml:304, Modules/Settings/GeneralSettings.qml:509, Modules/Settings/NowPlayingSettings.qml:222, Modules/Settings/PagesSettings.qml:354, Modules/Settings/SurfaceEditor.qml:261, Modules/Settings/SurfaceEditor.qml:282, Widgets/DMenu.qml:481",
     "comment": "button that restores the defaults"
   },
   {
@@ -6086,13 +6128,13 @@
   {
     "term": "Reset all customization",
     "context": "Reset all customization",
-    "reference": "Modules/Settings/GeneralSettings.qml:243",
+    "reference": "Modules/Settings/GeneralSettings.qml:298",
     "comment": "general setting"
   },
   {
     "term": "Reset all customization?",
     "context": "Reset all customization?",
-    "reference": "Modules/Settings/GeneralSettings.qml:452",
+    "reference": "Modules/Settings/GeneralSettings.qml:507",
     "comment": "reset all customization confirmation title"
   },
   {
@@ -6134,7 +6176,7 @@
   {
     "term": "Reset to %1",
     "context": "Reset to %1",
-    "reference": "Modules/Settings/GeneralSettings.qml:291",
+    "reference": "Modules/Settings/GeneralSettings.qml:346",
     "comment": "keyboard shortcut reset button, %1 is the default combination"
   },
   {
@@ -6146,7 +6188,7 @@
   {
     "term": "Resets now playing, pages, rows and menus, home and navigation. Custom pages are kept.",
     "context": "Resets now playing, pages, rows and menus, home and navigation. Custom pages are kept.",
-    "reference": "Modules/Settings/GeneralSettings.qml:453",
+    "reference": "Modules/Settings/GeneralSettings.qml:508",
     "comment": "reset all customization confirmation"
   },
   {
@@ -6416,7 +6458,7 @@
   {
     "term": "Seek 5 seconds",
     "context": "Seek 5 seconds",
-    "reference": "Modules/Settings/GeneralSettings.qml:304",
+    "reference": "Modules/Settings/GeneralSettings.qml:359",
     "comment": "fixed keyboard shortcut"
   },
   {
@@ -6518,8 +6560,14 @@
   {
     "term": "Set a floating rule for the app id %1 in the compositor.",
     "context": "Set a floating rule for the app id %1 in the compositor.",
-    "reference": "Modules/Settings/GeneralSettings.qml:195",
+    "reference": "Modules/Settings/GeneralSettings.qml:250",
     "comment": "open floating note for compositors without known rules"
+  },
+  {
+    "term": "Set a proxy address first.",
+    "context": "Set a proxy address first.",
+    "reference": "Modules/Settings/GeneralSettings.qml:175",
+    "comment": "why a proxy setting is unavailable"
   },
   {
     "term": "Set by Dux Shell. Choose Custom to override.",
@@ -6536,7 +6584,7 @@
   {
     "term": "Settings",
     "context": "Settings",
-    "reference": "Common/UiConfig.qml:531, Modules/MainWindow.qml:378, Modules/NavRail.qml:250, Modules/SearchPage.qml:160, Modules/Settings/GeneralSettings.qml:320, Modules/Settings/SettingsView.qml:504, Modules/Settings/SettingsView.qml:601, Modules/Settings/SettingsView.qml:1007, Modules/Setup/InterfacePreview.qml:292",
+    "reference": "Common/UiConfig.qml:531, Modules/MainWindow.qml:378, Modules/NavRail.qml:250, Modules/SearchPage.qml:160, Modules/Settings/GeneralSettings.qml:375, Modules/Settings/SettingsView.qml:504, Modules/Settings/SettingsView.qml:601, Modules/Settings/SettingsView.qml:1007, Modules/Setup/InterfacePreview.qml:292",
     "comment": "fixed keyboard shortcut | the settings window"
   },
   {
@@ -6752,7 +6800,7 @@
   {
     "term": "Signed in as %1",
     "context": "Signed in as %1",
-    "reference": "Common/Phrases.qml:260, Modules/Settings/LibraryPage.qml:222, Modules/Settings/LibraryPage.qml:222, Modules/Settings/LibraryPage.qml:265, Modules/Settings/ScrobbleSettings.qml:20, Modules/Settings/SessionSignIn.qml:767, Services/SettingsService.qml:263",
+    "reference": "Common/Phrases.qml:260, Modules/Settings/LibraryPage.qml:222, Modules/Settings/LibraryPage.qml:222, Modules/Settings/LibraryPage.qml:265, Modules/Settings/ScrobbleSettings.qml:20, Modules/Settings/SessionSignIn.qml:767, Services/SettingsService.qml:275",
     "comment": "scrobbling account state, %1 is the user name"
   },
   {
@@ -6826,6 +6874,12 @@
     "context": "Skip",
     "reference": "Modules/Settings/LibraryDialog.qml:573",
     "comment": "add pages step, closes without adding pages"
+  },
+  {
+    "term": "Skip proxy at home",
+    "context": "Skip proxy at home",
+    "reference": "Modules/Settings/GeneralSettings.qml:173",
+    "comment": "general setting: reach the home network directly"
   },
   {
     "term": "Skip silence",
@@ -7072,6 +7126,12 @@
     "context": "Stored in the app for offline playback.",
     "reference": "Modules/Settings/DownloadsSettings.qml:202",
     "comment": "downloads settings section: what the cache does"
+  },
+  {
+    "term": "Stored in the system keyring",
+    "context": "Stored in the system keyring",
+    "reference": "Modules/Settings/GeneralSettings.qml:152",
+    "comment": "password field state"
   },
   {
     "term": "Stored in the system keyring.",
@@ -7970,7 +8030,7 @@
   {
     "term": "Windows",
     "context": "Windows",
-    "reference": "Modules/Settings/GeneralSettings.qml:128",
+    "reference": "Modules/Settings/GeneralSettings.qml:183",
     "comment": "general settings section label"
   },
   {

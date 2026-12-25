@@ -89,8 +89,9 @@ var lanes = map[string]access{
 	"player.sleep": writes(lanePlay), "player.volume": writes(lanePlay),
 	"queue.add": writes(lanePlay), "queue.remove": writes(lanePlay), "queue.move": writes(lanePlay),
 	"queue.jump": writes(lanePlay), "queue.clear": writes(lanePlay), "queue.continue": writes(lanePlay),
-	"settings.get": reads(laneSettings),
-	"settings.set": {writes: []string{laneSettings, lanePlay}},
+	"settings.get":      reads(laneSettings),
+	"settings.set":      {writes: []string{laneSettings, lanePlay}},
+	"proxy.setPassword": {writes: []string{laneSettings, lanePlay}},
 
 	// Hearts and ratings of a library stay in order, and the pages of that
 	// library that show them wait, or they would undo what the window shows.

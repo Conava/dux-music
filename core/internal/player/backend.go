@@ -156,6 +156,9 @@ func (p *Player) optionProps() []prop {
 	if gain := p.rampDB + p.sleepDB; gain != 0 && !p.noGain {
 		props = append(props, prop{propGain, gain})
 	}
+	if !p.builtin() && p.opts.HTTPProxy != "" {
+		props = append(props, prop{"http-proxy", p.opts.HTTPProxy})
+	}
 	switch {
 	case p.system():
 		props = append(props, prop{"volume", 100})

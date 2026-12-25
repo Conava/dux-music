@@ -57,7 +57,7 @@ func RegisterSettings(r *Registry, d *Deps) {
 	r.Topics(TopicSettings)
 	r.Group("settings", func(ctx context.Context, w *ConnWriter, req Request) { handleSettings(ctx, w, req, *d) },
 		MethodSpec{Name: "settings.get", Desc: "Playback settings and what limits them", Read: true},
-		MethodSpec{Name: "settings.set", Desc: "Change playback settings; all or nothing", Params: []ParamSpec{Opt("allowVolumeBoost", "true|false"), Opt("gaplessMode", "weak|yes|no"), Opt("replayGainMode", "track|album|off"), Opt("keepPlayingOnClose", "true|false"), Opt("speed", "0.5-2; needs mpv (player status.canChangeSpeed)"), Opt("equalizer", "{enabled, preset, bands[10]} (JSON from the CLI)"), Opt("crossfade", "{enabled, seconds 1-12} (JSON from the CLI); needs mpv (player status.canCrossfade)"), Opt("autoContinue", "off|random|similar"), Opt("mpvIdleExit", "minutes mpv stays with nothing playing, 0-1440; 0 keeps it"), Opt("volumeTarget", "app|system: what the volume controls drive; system needs wpctl (status.systemVolume)"), Opt("skipSilence", "true|false; needs ffmpeg (status.ffmpeg)"), Opt("prefetchOnMetered", "true|false: prefetch on a metered connection too"), Opt("fadeOnPause", "true|false: short fade around pause and resume (status.canFade)"), Opt("startAtLogin", "true|false: start hidden at login"), Opt("keepAwake", "true|false: no suspend while something plays (status.sleepInhibit)"), Opt("lyrics", "true|false: look up lyrics"), Opt("lyricsAudioTiming", "true|false: fit word timing to the audio; needs ffmpeg (status.ffmpeg)"), Opt("discordPresence", "true|false: show the playing track in Discord"), Opt("discordDetails", "template of the Discord card's first line"), Opt("discordState", "template of its second line"), Opt("discordLargeText", "template of its third line"), Opt("discordStatus", "name|details|state: what the profile shows, the app name or the first or second line"), Opt("discordCover", "true|false: show the album cover instead of the logo"), Opt("discordCoverServer", "true|false: take the cover from the library's server instead of MusicBrainz")}},
+		MethodSpec{Name: "settings.set", Desc: "Change playback settings; all or nothing", Params: []ParamSpec{Opt("allowVolumeBoost", "true|false"), Opt("gaplessMode", "weak|yes|no"), Opt("replayGainMode", "track|album|off"), Opt("keepPlayingOnClose", "true|false"), Opt("speed", "0.5-2; needs mpv (player status.canChangeSpeed)"), Opt("equalizer", "{enabled, preset, bands[10]} (JSON from the CLI)"), Opt("crossfade", "{enabled, seconds 1-12} (JSON from the CLI); needs mpv (player status.canCrossfade)"), Opt("autoContinue", "off|random|similar"), Opt("mpvIdleExit", "minutes mpv stays with nothing playing, 0-1440; 0 keeps it"), Opt("volumeTarget", "app|system: what the volume controls drive; system needs wpctl (status.systemVolume)"), Opt("skipSilence", "true|false; needs ffmpeg (status.ffmpeg)"), Opt("prefetchOnMetered", "true|false: prefetch on a metered connection too"), Opt("proxyUrl", "http://, https:// or socks5:// [user@]host:port for requests to the internet; empty keeps the environment variables"), Opt("proxyBypassLocal", "true|false: reach the home network without the proxy"), Opt("fadeOnPause", "true|false: short fade around pause and resume (status.canFade)"), Opt("startAtLogin", "true|false: start hidden at login"), Opt("keepAwake", "true|false: no suspend while something plays (status.sleepInhibit)"), Opt("lyrics", "true|false: look up lyrics"), Opt("lyricsAudioTiming", "true|false: fit word timing to the audio; needs ffmpeg (status.ffmpeg)"), Opt("discordPresence", "true|false: show the playing track in Discord"), Opt("discordDetails", "template of the Discord card's first line"), Opt("discordState", "template of its second line"), Opt("discordLargeText", "template of its third line"), Opt("discordStatus", "name|details|state: what the profile shows, the app name or the first or second line"), Opt("discordCover", "true|false: show the album cover instead of the logo"), Opt("discordCoverServer", "true|false: take the cover from the library's server instead of MusicBrainz")}},
 	)
 }
 
@@ -103,7 +103,11 @@ func SetSettings(ctx context.Context, deps Deps, params map[string]any) (map[str
 		return nil, err
 	}
 	deps.Libraries.Meter().SetWanted(next.ReplayGainMode != "off", next.SkipSilence)
-	if err := deps.Player.Configure(ctx, next.PlayerOptions()); err != nil {
+	options := next.PlayerOptions()
+	if deps.ApplyProxy != nil {
+		options.HTTPProxy = deps.ApplyProxy(next)
+	}
+	if err := deps.Player.Configure(ctx, options); err != nil {
 		return nil, err
 	}
 	reply := settingsReply(deps)
@@ -134,8 +138,9 @@ func settingsReply(deps Deps) map[string]any {
 	return map[string]any{
 		"settings": deps.Settings.Get(),
 		"status": map[string]any{"ffmpeg": deps.FFmpeg, "equalizerPresets": settings.Presets, "equalizerBands": settings.EQBands,
-			"systemVolume": deps.Player.SystemVolumeAvailable(),
-			"sleepInhibit": deps.CanStayAwake != nil && deps.CanStayAwake()},
+			"systemVolume":  deps.Player.SystemVolumeAvailable(),
+			"sleepInhibit":  deps.CanStayAwake != nil && deps.CanStayAwake(),
+			"proxyPassword": deps.ProxyPassword != nil && deps.ProxyPassword()},
 	}
 }
 

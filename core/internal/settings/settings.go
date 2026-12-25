@@ -23,6 +23,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/netproxy"
 	"github.com/Conava/dux-music/core/internal/player"
 )
 
@@ -74,6 +75,11 @@ type Settings struct {
 	KeepAwake bool `json:"keepAwake"`
 	// FadeOnPause fades out before a pause and in after resuming.
 	FadeOnPause bool `json:"fadeOnPause"`
+	// ProxyURL is the proxy for requests to the internet, without a password;
+	// empty keeps the environment variables'.
+	ProxyURL string `json:"proxyUrl"`
+	// ProxyBypassLocal reaches the home network without the proxy.
+	ProxyBypassLocal bool `json:"proxyBypassLocal"`
 	// StartAtLogin starts the daemon, without a window, when the user logs in.
 	StartAtLogin bool `json:"startAtLogin"`
 }
@@ -130,6 +136,7 @@ var Presets = map[string][10]float64{
 
 func Defaults() Settings {
 	return Settings{
+		ProxyBypassLocal:   true,
 		GaplessMode:        "weak",
 		ReplayGainMode:     "track",
 		KeepPlayingOnClose: true,
@@ -384,6 +391,14 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.SkipSilence, err = toBool(key, v)
 	case "startAtLogin":
 		s.StartAtLogin, err = toBool(key, v)
+	case "proxyUrl":
+		raw, ok := v.(string)
+		if !ok {
+			return s, errors.New("proxyUrl must be text")
+		}
+		s.ProxyURL, err = netproxy.Check(raw)
+	case "proxyBypassLocal":
+		s.ProxyBypassLocal, err = toBool(key, v)
 	case "fadeOnPause":
 		s.FadeOnPause, err = toBool(key, v)
 	case "keepAwake":

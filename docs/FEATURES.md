@@ -76,6 +76,7 @@ The full list of what Dux Music does. The [README](../README.md) has the short v
 - Start at login (Settings > General, off by default) starts the daemon without a window, through an entry in `~/.config/autostart` (the Background portal in Flatpak). Turning it off removes that entry and nothing else.
 - Fade on pause (Settings > Playback, off by default) fades out before pausing and in after resuming, in a quarter of a second.
 - The sleep timer fades out over its last minute, with either player; the saved volume stays. A cast device is not faded.
+- A proxy for everything the player fetches from the internet (Settings > General): `http://`, `https://` or `socks5://`, with the password in the keyring. Empty keeps the usual environment variables. It covers servers, YouTube Music, lyrics, artist info, scrobbling, mpv's streams and yt-dlp; the home network is reached directly unless that switch is off, and `NO_PROXY` still applies. Casting devices and the sign-in browser window use their own network settings.
 - MPRIS shows the playback speed as Rate and sets it from 0.5 to 2 when the player can change speed (mpv). The speed set there is saved like the one in the app.
 - Phones can control the player over the network through KDE Connect or GSConnect (through MPRIS), until a LAN remote exists.
 - Casting to a Chromecast through [dux-cast](https://github.com/Conava/dux-cast).

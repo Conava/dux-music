@@ -27,6 +27,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/keyring"
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/loudness"
+	"github.com/Conava/dux-music/core/internal/netproxy"
 	"github.com/Conava/dux-music/core/internal/pendingmarks"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/player/engine"
@@ -138,6 +139,9 @@ func runDaemon() (*relaunch, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Before anything makes an HTTP client.
+	proxies := startProxy(prefs.Get())
+	defer netproxy.Default.Close()
 	store, err := library.Open(ctx, filepath.Join(dataDir, "library.db"))
 	if err != nil {
 		return nil, err
@@ -197,7 +201,7 @@ func runDaemon() (*relaunch, error) {
 			return sh.Feed, err
 		},
 		StatePath: filepath.Join(stateDir, "player-state.json"),
-		Options:   prefs.Get().PlayerOptions(),
+		Options:   proxies.playerOptions(prefs.Get()),
 		System:    system,
 	})
 	playerDone := make(chan struct{})
@@ -228,6 +232,7 @@ func runDaemon() (*relaunch, error) {
 		ConfigDir: configDir, DataDir: dataDir, StateDir: stateDir, Secrets: secrets, Mixer: mixer, Meter: meter,
 		PipeWire: devices.PipeWireAvailable(),
 		Metered:  library.NewMeteredWatch(ctx, library.WatchMetered),
+		proxies:  proxies,
 		ready:    ready,
 	}
 	srv := ipc.NewServer(newRegistry(d), bus)
