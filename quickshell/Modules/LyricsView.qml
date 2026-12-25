@@ -516,6 +516,8 @@ FocusScope {
         function nameOf(source) {
             if (source === "sidecar")
                 return I18n.tr("Lyrics file", "lyrics source: a file next to the track");
+            if (source === "embedded")
+                return I18n.tr("Embedded lyrics", "lyrics source: stored inside the music file itself");
             return choices.find(c => c.source === source)?.name ?? source;
         }
 

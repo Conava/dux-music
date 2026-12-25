@@ -2,10 +2,13 @@ package lyrics
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"time"
 
+	"github.com/duxlabs-dev/dux-go/log"
 	duxlyrics "github.com/duxlabs-dev/dux-go/lyrics"
 
 	"github.com/Conava/dux-music/core/internal/source"
@@ -45,7 +48,13 @@ func (s *Service) settled(t source.Track, res *duxlyrics.Result, d decision) (*d
 	measured := d.auto != nil && d.auto.measured
 	sure := measured && d.auto.Match == MatchSure
 	old, ok := s.matchedFor(t)
-	better := !ok || res.Source == duxlyrics.Sidecar || sure && tier(answer{res: res}) >= tier(answer{res: old.Result}) ||
+	if res.Source == EmbeddedSource {
+		// or the next play would start with an old match
+		if err := os.Remove(s.fitPath(s.matchedName(t))); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			log.Warnf("lyrics: %v", err)
+		}
+	}
+	better := !ok || ofTheTrack(res) || sure && tier(answer{res: res}) >= tier(answer{res: old.Result}) ||
 		measured && old.Auto.Match != MatchSure
 	if !better {
 		kept := old.decision(d.key)

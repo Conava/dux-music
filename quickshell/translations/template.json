@@ -3500,6 +3500,13 @@
     "comment": ""
   },
   {
+    "term": "Embedded lyrics",
+    "translation": "",
+    "context": "lyrics source: stored inside the music file itself",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Enabled",
     "translation": "",
     "context": "library row switch",
@@ -4788,13 +4795,6 @@
     "comment": ""
   },
   {
-    "term": "Local lyrics files first, then the providers below.",
-    "translation": "",
-    "context": "lyrics settings intro",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Local playlist",
     "translation": "",
     "context": "playlist kind label",
@@ -4896,6 +4896,13 @@
     "term": "Lyrics file",
     "translation": "",
     "context": "lyrics source: a file next to the track",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Lyrics files and tags first, then the providers below.",
+    "translation": "",
+    "context": "lyrics settings intro",
     "reference": "",
     "comment": ""
   },

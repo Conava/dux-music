@@ -28,7 +28,7 @@ SettingsPage {
     }
 
     SettingsPageIntro {
-        text: I18n.tr("Local lyrics files first, then the providers below.", "lyrics settings intro")
+        text: I18n.tr("Lyrics files and tags first, then the providers below.", "lyrics settings intro")
     }
 
     SettingsCard {

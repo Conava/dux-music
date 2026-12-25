@@ -1,0 +1,77 @@
+package lyrics
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	duxlyrics "github.com/duxlabs-dev/dux-go/lyrics"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/source"
+)
+
+// taggedLib is a local library whose files carry the same lyrics.
+type taggedLib struct{ localLib }
+
+func (taggedLib) FileLyrics(context.Context, string) (*duxlyrics.Lyrics, error) {
+	return &duxlyrics.Lyrics{Plain: "from the file"}, nil
+}
+
+func taggedService(t *testing.T) (*Service, source.Track, string) {
+	t.Helper()
+	music := t.TempDir()
+	s := newService(t, Config{CacheDir: t.TempDir(), ConfigDir: t.TempDir(), DataDir: t.TempDir(),
+		Libraries: libs{"loc": taggedLib{localLib{music}}}, Publish: func(string, any) {}, HasSubscriber: func(string) bool { return false }})
+	return s, source.Track{Library: "loc", ID: "a.flac", Title: "Song", Artist: "Band"}, music
+}
+
+func TestEmbeddedLyricsStandAfterSidecarFiles(t *testing.T) {
+	ctx := context.Background()
+	s, track, music := taggedService(t)
+	// no provider is asked over the network, whatever the outcome
+	was := online
+	online = func() bool { return false }
+	t.Cleanup(func() { online = was })
+
+	got, err := s.Lookup(ctx, track)
+	require.NoError(t, err)
+	assert.Equal(t, EmbeddedSource, got.Source, "embedded lyrics go before every provider")
+	assert.Equal(t, "from the file", got.Plain)
+
+	require.NoError(t, os.WriteFile(filepath.Join(music, "a.lrc"), []byte("[00:01.00]beside"), 0o644))
+	got, err = s.Lookup(ctx, track)
+	require.NoError(t, err)
+	assert.Equal(t, duxlyrics.Sidecar, got.Source, "a lyrics file beside the track goes first")
+}
+
+func TestEmbeddedLyricsAreASourceOfTheirOwn(t *testing.T) {
+	ctx := context.Background()
+	s, track, _ := taggedService(t)
+	var list []Provider
+	for _, p := range s.providers.get() {
+		list = append(list, Provider{ID: p.ID})
+	}
+	_, err := s.providers.set(list)
+	require.NoError(t, err)
+
+	results, _ := s.gather(ctx, s.client, track)
+	assert.Equal(t, []Choice{{Source: "embedded", Timing: "plain"}}, choicesOf(results, nil))
+}
+
+func TestEmbeddedLyricsWinTheAutomaticPick(t *testing.T) {
+	online := &duxlyrics.Result{Found: true, Source: duxlyrics.LRCLIB, Lyrics: duxlyrics.Lyrics{Synced: []duxlyrics.Line{{Start: 1, Text: "online"}}}}
+	file := &duxlyrics.Result{Found: true, Source: EmbeddedSource, Lyrics: duxlyrics.Lyrics{Plain: "from the file"}}
+	o := decide(allProviders(), []*duxlyrics.Result{online, file}, nil, 0, nil)
+	assert.Same(t, file, o.res, "today's rule for lyrics files: timed online lyrics don't win over plain ones of the file")
+	assert.Equal(t, MatchFile, autoOf(o).Match)
+
+	s, track, _ := taggedService(t)
+	s.writeFit(s.matchedName(track), matched{Result: online, Auto: &Auto{Match: MatchSure}})
+	res, _ := s.settled(track, file, decision{key: key(&track), auto: autoOf(o)})
+	assert.Same(t, file, res, "an earlier match to the audio gives way")
+	var kept matched
+	assert.False(t, s.readFit(s.matchedName(track), &kept), "and is forgotten")
+}

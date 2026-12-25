@@ -862,6 +862,9 @@ const syncGrace = 2 * time.Second
 func (s *Service) Lookup(ctx context.Context, t source.Track) (*duxlyrics.Result, error) {
 	order := s.providers.enabled()
 	req, serverID := s.request(ctx, t, order)
+	if res := s.fileLyrics(ctx, t, req.FileURL); res != nil {
+		return res, nil
+	}
 	ask := func(look func() (*duxlyrics.Result, error)) chan answer {
 		out := make(chan answer, 1)
 		ran := s.work.Go(func() {
@@ -1247,6 +1250,10 @@ func (s *Service) gather(ctx context.Context, client *duxlyrics.Client, t source
 		}()
 	}
 	wg.Wait()
+	if res := s.fileLyrics(ctx, t, req.FileURL); res != nil {
+		results = append([]*duxlyrics.Result{res}, results...)
+		loose = append([]*duxlyrics.Result{nil}, loose...)
+	}
 	isNil := func(r *duxlyrics.Result) bool { return r == nil }
 	return slices.DeleteFunc(results, isNil), slices.DeleteFunc(loose, isNil)
 }
