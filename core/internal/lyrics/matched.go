@@ -34,6 +34,8 @@ func (s *Service) matchedFor(t source.Track) (matched, bool) {
 	if !s.fitting() || !s.readFit(s.matchedName(t), &m) || m.Result == nil || m.Auto == nil {
 		return matched{}, false
 	}
+	// one kept from before may still have it
+	m.Result = withoutHeader(m.Result, t.Title, t.Artist)
 	return m, true
 }
 

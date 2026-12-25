@@ -774,3 +774,45 @@ func TestAPlayTheServerWillNeverTakeLeavesTheQueue(t *testing.T) {
 	play("unsupported")
 	drain(0, "unsupported")
 }
+
+// slowServer holds every scrobble until release closes.
+type slowServer struct {
+	*serverSource
+	release chan struct{}
+}
+
+func (s slowServer) Scrobble(ctx context.Context, id string, at time.Time) error {
+	<-s.release
+	return s.serverSource.Scrobble(ctx, id, at)
+}
+
+// The network can come back while a resend is still running, past the plays it
+// has already given up on.
+func TestASignalDuringAResendRunsItAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fakeServices{}
+		srv := &serverSource{localSource: localSource{"srv"}}
+		l := libs{"srv": srv, "loc": localSource{"loc"}}
+		s := newTestService(t, l, f, t.TempDir())
+		require.NoError(t, s.ConnectListenBrainz(context.Background(), "good"))
+		f.setOffline(true)
+		srv.setDown(true)
+		s.report(track("loc", "one"), false, time.Now())
+		s.report(track("srv", "two"), false, time.Now())
+		require.Equal(t, 3, s.Status().Queued)
+
+		srv.setDown(false)
+		release := make(chan struct{})
+		l.set("srv", slowServer{srv, release})
+		go s.Flush()
+		synctest.Wait()
+		f.setOffline(false)
+		s.Flush()
+		close(release)
+		synctest.Wait()
+
+		assert.Zero(t, s.Status().Queued)
+		lb, _ := f.take()
+		assert.Equal(t, []string{"single one", "single two"}, lb)
+	})
+}

@@ -235,6 +235,13 @@ func (s *Store) ArtistMatches(ctx context.Context, lib, id, name string) (map[st
 	return out, rows.Err()
 }
 
+// Holds says whether any playlist lists the track.
+func (s *Store) Holds(ctx context.Context, libID, trackID string) bool {
+	var held bool
+	_ = s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM items WHERE library_id = ? AND track_id = ?)", libID, trackID).Scan(&held)
+	return held
+}
+
 func (s *Store) Close() error { return s.db.Close() }
 
 func cleanName(name string) (string, error) {

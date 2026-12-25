@@ -121,6 +121,14 @@ func (s *Store) Track(ctx context.Context, libID, id string) (IndexedTrack, erro
 	return t, err
 }
 
+// Saved says whether a track is stored for the library or marked a favorite.
+func (s *Store) Saved(ctx context.Context, libID, id string) bool {
+	var saved bool
+	_ = s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM tracks WHERE library_id = ?1 AND id = ?2)
+		OR EXISTS (SELECT 1 FROM marks WHERE library_id = ?1 AND kind = 'track' AND id = ?2 AND favorite = 1)`, libID, id).Scan(&saved)
+	return saved
+}
+
 func (s *Store) Artists(ctx context.Context, libID string) ([]source.Artist, error) {
 	return s.queryArtists(ctx, libID, "")
 }
@@ -238,44 +246,27 @@ func (s *Store) ItemName(ctx context.Context, libID, kind, id string) string {
 	return name
 }
 
-// Cover returns the stored cover file of an album, if any.
+// Cover returns the stored cover file of an album, if any; the id of an album
+// that moved (see AlbumMoves) finds the cover of the one it is now.
 func (s *Store) Cover(ctx context.Context, libID, albumID string) (string, error) {
 	var cover string
-	err := s.db.QueryRowContext(ctx, "SELECT cover FROM albums WHERE library_id = ? AND id = ?", libID, albumID).Scan(&cover)
+	get := func(id string) error {
+		return s.db.QueryRowContext(ctx, "SELECT cover FROM albums WHERE library_id = ? AND id = ?", libID, id).Scan(&cover)
+	}
+	err := get(albumID)
+	if errors.Is(err, sql.ErrNoRows) {
+		moves, moveErr := s.AlbumMoves(ctx, libID)
+		if moveErr != nil {
+			return "", moveErr
+		}
+		if to, ok := moves[albumID]; ok {
+			err = get(to)
+		}
+	}
 	if errors.Is(err, sql.ErrNoRows) || err == nil && cover == "" {
 		return "", fmt.Errorf("cover %s: %w", albumID, source.ErrNotFound)
 	}
 	return cover, err
-}
-
-// trackOrder is the ORDER BY for each source.Sort* key; ties fall back to
-// album artist, album, disc, track, and the id keeps pages stable.
-var trackOrder = map[string]string{
-	source.SortDefault: "",
-	source.SortTitle:   "t.title COLLATE NOCASE, ",
-	source.SortAlbum:   "t.album COLLATE NOCASE, ",
-	source.SortYear:    "t.year, ",
-	source.SortAdded:   "a.added DESC, ",
-}
-
-// TrackPage is one page of a library's tracks in the order q.Sort asks for.
-func (s *Store) TrackPage(ctx context.Context, libID string, q source.TrackQuery) (source.TrackPage, error) {
-	order, ok := trackOrder[q.Sort]
-	if !ok {
-		return source.TrackPage{}, fmt.Errorf("sort %q is not title, album, year or added", q.Sort)
-	}
-	page := source.TrackPage{Sort: q.Sort}
-	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM tracks WHERE library_id = ?", libID).Scan(&page.Total); err != nil {
-		return page, err
-	}
-	limit := q.Limit
-	if limit <= 0 {
-		limit = -1
-	}
-	var err error
-	page.Tracks, err = s.queryTracks(ctx, "t.library_id = ? ORDER BY "+order+`t.album_artist COLLATE NOCASE,
-		t.album COLLATE NOCASE, t.disc_no, t.track_no, t.id LIMIT ? OFFSET ?`, libID, limit, max(q.Offset, 0))
-	return page, err
 }
 
 // RandomTracks returns up to limit tracks in random order.

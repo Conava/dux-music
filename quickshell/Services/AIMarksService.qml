@@ -15,6 +15,7 @@ Singleton {
     property var marked: ({})
     // keys already asked about, so a row built again asks nothing
     property var _asked: ({})
+    property int _askedCount: 0
     // library -> {tracks: {id: {id, artist, album}}, artists: {id: true}}
     property var _queue: ({})
     readonly property int batch: 100
@@ -25,6 +26,7 @@ Singleton {
     onMarkingLibrariesChanged: {
         marked = ({});
         _asked = ({});
+        _askedCount = 0;
         _queue = ({});
     }
 
@@ -48,9 +50,12 @@ Singleton {
         const key = (kind === "artist" ? "a\n" : "t\n") + libraryId + "\n" + id;
         if (_asked[key])
             return;
-        if (Object.keys(_asked).length >= keepAsked)
+        if (_askedCount >= keepAsked) {
             _asked = ({});
+            _askedCount = 0;
+        }
         _asked[key] = true;
+        _askedCount++;
         const q = _queue[libraryId] ?? {
             "tracks": {},
             "artists": {}

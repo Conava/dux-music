@@ -95,6 +95,14 @@ func (s *Source) watch(present []string, answers <-chan rootState) {
 		}
 		timer.Reset(min(debounce, maxDelay-time.Since(first)))
 	}
+	// A folder that was gone in an earlier run and is back now: read it, as
+	// files may have been removed from it meanwhile.
+	for _, root := range present {
+		if s.store.AllMissing(s.ctx, s.lib.ID, root) {
+			pending[root] = true
+			touch()
+		}
+	}
 	for {
 		select {
 		case <-s.ctx.Done():

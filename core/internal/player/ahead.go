@@ -70,7 +70,9 @@ func (p *Player) syncNext(ctx context.Context) {
 	}
 	cur, _ := p.queue.Current()
 	start, _ := trimmed(p.opts, st.Silence, joins(cur, want), false)
-	id, err := p.loadfile(ctx, nil, want, st, "append", start)
+	// The current file may have ended meanwhile; plain "append" would leave mpv
+	// idle then.
+	id, err := p.loadfile(ctx, nil, want, st, "append-play", start)
 	if err != nil {
 		log.Warnf("prefetch next: %v", err)
 		return

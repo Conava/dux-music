@@ -700,6 +700,13 @@ func (w *watched) gapOver() {
 	delete(w.m.nextWalk, "srv")
 }
 
+// checking says whether a check still runs, which goes on after its walk is stored.
+func (w *watched) checking() bool {
+	w.m.mu.Lock()
+	defer w.m.mu.Unlock()
+	return w.m.checks["srv"] || w.m.scanning["srv"]
+}
+
 func (w *watched) walks() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -1485,7 +1492,7 @@ func TestPingStartsTheCheck(t *testing.T) {
 	s.Step("once it answers, the first sync runs")
 	server.set(func() { server.pingErr = nil })
 	m.Recheck(ctx)
-	require.Eventually(s, func() bool { return store.Synced(ctx, "srv") }, testenv.Wait, time.Millisecond)
+	require.Eventually(s, func() bool { return store.Synced(ctx, "srv") && !w.checking() }, testenv.Wait, time.Millisecond)
 
 	s.Step("pings are more frequent than checks")
 	var asked int

@@ -110,7 +110,8 @@ func TestLookupUsesSidecarsAndTheServer(t *testing.T) {
 
 	s.Step("with the server row off the server isn't used")
 	turn("")
-	// an empty cache, so the earlier answer doesn't stand in
+	// an empty cache, so the earlier answer doesn't stand in; the cleanup at start still uses the old one
+	svc.work.Wait()
 	svc.client = svc.newClient(t.TempDir())
 	nothing(source.Ref{Library: "srv", ID: "song"})
 }

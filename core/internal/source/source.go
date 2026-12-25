@@ -1190,6 +1190,9 @@ type Env struct {
 	// Releases keeps what was found on followed artists' pages; nil keeps
 	// nothing.
 	Releases ReleaseStore
+	// Saved says whether a track is in favorites or a playlist of the app,
+	// which no filter may hide. Nil knows none.
+	Saved func(library, trackID string) bool
 }
 
 type Factory func(lib Library, env Env) (Source, error)
