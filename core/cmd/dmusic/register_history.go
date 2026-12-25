@@ -38,9 +38,7 @@ func init() {
 			historyStore.Store(s)
 			d.Stats = s
 			stop := recordListening(d.Bus, s)
-			checker := history.NewChecker(s, d.Libraries.Working, func() bool {
-				return !d.Settings.Get().CheckNewReleases || d.Metered.Metered()
-			})
+			checker := newReleaseChecker(s, d.Libraries.Working, d.Settings, d.Metered.Metered)
 			d.onNetwork = append(d.onNetwork, checker.NetworkChanged)
 			stopChecks := runReleaseChecks(d.Ctx, d.Bus, checker, d.Metered.Watch)
 			// The player has ended by the time of stop, so its last listen is in.

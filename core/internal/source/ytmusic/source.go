@@ -98,6 +98,8 @@ type Source struct {
 	// again.
 	releases   source.ReleaseStore
 	refreshing atomic.Bool
+	// unread is when a page failed behind the shelf, the refreshing run's own.
+	unread map[string]time.Time
 
 	mu      sync.Mutex
 	account string
