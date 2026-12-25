@@ -144,7 +144,12 @@ func (p *Player) Stop(ctx context.Context) error {
 func (p *Player) Next(ctx context.Context) error {
 	var done chan error
 	err := p.doPlay(ctx, func(ctx context.Context) error {
+		left, skipped := p.leftAtOnce()
+		// with nowhere to go on to, the track stays
 		if p.queue.Advance() {
+			if skipped {
+				p.turnDown(left)
+			}
 			p.turn = turnNext
 			return p.loadCurrentOrStop(ctx, p.startPending())
 		}
@@ -201,8 +206,12 @@ func (p *Player) Continue(ctx context.Context, mode string) error {
 
 func (p *Player) Previous(ctx context.Context) error {
 	return p.doPlay(ctx, func(ctx context.Context) error {
+		left, skipped := p.leftAtOnce()
 		if p.active && p.pos > previousThreshold || !p.queue.Back() {
 			return p.seek(ctx, p.startAt, false)
+		}
+		if skipped {
+			p.turnDown(left)
 		}
 		p.turn = turnPrevious
 		return p.loadCurrentOrStop(ctx, p.startPending())

@@ -33,6 +33,26 @@ type Reaction struct {
 	Told time.Time
 }
 
+// Why tracks go into a playlist, the reason param. By default they were added
+// by hand, which counts for them; a saved queue doesn't, and undoing a removal
+// takes that back.
+const (
+	EditQueueSaved = "queue"
+	EditUndo       = "undo"
+	EditReasonDesc = "queue: the tracks are the queue being saved; undo: a removal is being taken back; default: added by hand"
+)
+
+// PlaylistChange is published on TopicReaction for tracks the user added to a
+// playlist or removed from one by hand.
+type PlaylistChange struct {
+	Added bool
+	// Undo marks tracks a removal is being taken back from.
+	Undo   bool
+	Tracks []source.Ref
+	// Told is when it was published.
+	Told time.Time
+}
+
 func RegisterSettings(r *Registry, d *Deps) {
 	r.Topics(TopicSettings)
 	r.Group("settings", func(ctx context.Context, w *ConnWriter, req Request) { handleSettings(ctx, w, req, *d) },

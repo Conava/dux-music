@@ -84,7 +84,8 @@ type listenRig struct {
 	ended   []Listen
 	plays   int
 	// playedAt is the time each play was told with, as scrobbled.
-	playedAt []int64
+	playedAt   []int64
+	turnedDown func(TurnedDown)
 }
 
 func newListenRig(t *testing.T, cfg Config) *listenRig {
@@ -96,6 +97,10 @@ func newListenRig(t *testing.T, cfg Config) *listenRig {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		switch topic {
+		case TopicTurnedDown:
+			if r.turnedDown != nil {
+				r.turnedDown(data.(TurnedDown))
+			}
 		case TopicPlayed:
 			r.plays++
 			r.playedAt = append(r.playedAt, data.(Played).PlayedAt)
@@ -370,8 +375,8 @@ func TestEveryListenBeginsAndEnds(t *testing.T) {
 		}, want: []string{"a picked>played 5s"}},
 		{name: "next past the queue's end continues it", do: func(r *listenRig) {
 			r.on(func(p *Player) {
-				p.cfg.Continue = func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
-					return tracks("d"), nil
+				p.cfg.Continue = func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, map[source.Ref]Why, error) {
+					return tracks("d"), nil, nil
 				}
 			})
 			r.play("a")
@@ -599,8 +604,8 @@ func TestEveryListenBeginsAndEnds(t *testing.T) {
 		}, want: []string{"a picked>failed 5s cast"}},
 		{name: "a stop rule ending the cast, then continuing", do: func(r *listenRig) {
 			r.on(func(p *Player) {
-				p.cfg.Continue = func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
-					return tracks("d"), nil
+				p.cfg.Continue = func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, map[source.Ref]Why, error) {
+					return tracks("d"), nil, nil
 				}
 			})
 			r.ok(r.p.SetRemote(r.ctx, &fakeRemote{}, false))
@@ -740,6 +745,72 @@ func TestAListenSaysWhereItCameFrom(t *testing.T) {
 		assert.True(t, b.Added && b.Shuffle)
 		assert.NotEqual(t, a.Seq, b.Seq)
 	})
+}
+
+// A track queued from a shelf is listened to as from there, wherever it goes
+// in the queue; the queue's own origin stays what it was.
+func TestAQueuedTrackKeepsWhereItWasQueuedFrom(t *testing.T) {
+	queueOrigin := Origin{Kind: "album", Library: "l", ID: "al", Name: "An album"}
+	from := Origin{Kind: "track", Library: "l", ID: "q", Name: "Queued", Shelf: "discover"}
+	queued := []source.Track{{Library: "l", ID: "q", Duration: fakeDuration}}
+	for _, tc := range []struct {
+		name string
+		// do edits the queue "a b q" with a playing; restart quits and starts
+		// again before q is played.
+		do      func(r *listenRig)
+		restart bool
+		want    Origin
+	}{
+		{name: "added to the queue", want: from},
+		{name: "moved", do: func(r *listenRig) { r.ok(r.p.Move(r.ctx, 2, 1)) }, want: from},
+		{name: "removed and inserted again", do: func(r *listenRig) {
+			r.ok(r.p.Remove(r.ctx, 2))
+			r.ok(r.p.Insert(r.ctx, queued, 2))
+		}, want: from},
+		{name: "shuffled and back", do: func(r *listenRig) {
+			r.ok(r.p.SetShuffle(r.ctx, true))
+			r.ok(r.p.SetShuffle(r.ctx, false))
+		}, want: from},
+		{name: "after a restart", restart: true, want: from},
+		{name: "removed and added again without saying where from", do: func(r *listenRig) {
+			r.ok(r.p.Remove(r.ctx, 2))
+			r.ok(r.p.Enqueue(r.ctx, queued, false))
+		}, want: queueOrigin},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				cfg := Config{StatePath: filepath.Join(t.TempDir(), "state.json")}
+				r := newListenRig(t, cfg)
+				defer func() { r.cancel() }()
+				r.play("a", "b")
+				r.ok(r.p.EnqueueFrom(r.ctx, queued, false, &from))
+				if tc.do != nil {
+					tc.do(r)
+				}
+				if tc.restart {
+					r.quit()
+					r = newListenRig(t, cfg)
+					r.ok(r.p.Resume(r.ctx))
+				}
+				snap, err := r.p.Queue(r.ctx)
+				require.NoError(t, err)
+				got := snap.Origin
+				got.Modified = false
+				assert.Equal(t, queueOrigin, got)
+				at := slices.IndexFunc(snap.Items, func(it Item) bool { return it.Track.ID == "q" })
+				r.ok(r.p.Jump(r.ctx, at))
+				r.listen(3)
+				r.quit()
+				last := r.ended[len(r.ended)-1]
+				require.Equal(t, "q", last.Track.ID)
+				last.Origin.Modified = false
+				assert.Equal(t, tc.want, last.Origin)
+				for _, l := range r.ended[:len(r.ended)-1] {
+					assert.Empty(t, l.Origin.Shelf, l.Track.ID)
+				}
+			})
+		})
+	}
 }
 
 // What plays after a restart is told apart from what was picked.

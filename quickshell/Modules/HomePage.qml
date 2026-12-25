@@ -156,6 +156,9 @@ Item {
         readonly property PageScroll _scroll: PageScroll {
             view: flick
         }
+        readonly property SeenArea _seen: SeenArea {
+            view: flick
+        }
         anchors.top: header.bottom
         anchors.topMargin: PlayerMetrics.shelfSpacing
         anchors.left: parent.left

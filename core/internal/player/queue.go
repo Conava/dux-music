@@ -21,9 +21,30 @@ type Item struct {
 	Auto bool `json:"auto,omitempty"`
 	// Next marks an item put in with Play next that hasn't been played past.
 	Next bool `json:"next,omitempty"`
+	// Why says why auto-continue chose it; only with Auto.
+	Why *Why `json:"why,omitempty"`
+	// Origin is where the user queued it from, nil when nothing said. Its
+	// listens are recorded with it in place of the queue's.
+	Origin *Origin `json:"origin,omitempty"`
+	// Heard marks an auto item a second of which was heard, and Told one that
+	// was told as turned down: neither is turned down (again).
+	Heard bool `json:"heard,omitempty"`
+	Told  bool `json:"told,omitempty"`
 	// behind marks an item the user put after the end of the played list,
 	// which may still be filling up.
 	behind bool
+}
+
+// Why is how auto-continue came to a track.
+type Why struct {
+	// Mode is ContinueSimilar or ContinueRandom.
+	Mode string `json:"mode"`
+	// Seed and Signal are of a similar pick: the session track that brought it
+	// in most and what linked the two (similar.Why).
+	Seed   source.Ref `json:"seed,omitzero"`
+	Signal string     `json:"signal,omitempty"`
+	// Policy numbers the ranking that chose; 0 is the source's own order.
+	Policy int `json:"policy,omitempty"`
 }
 
 // Origin says what the queue was started from, for "Continue listening".
@@ -39,6 +60,9 @@ type Origin struct {
 	// and keeps each one's tracks in order, where a list of tracks is mixed
 	// track by track.
 	Albums bool `json:"albums,omitempty"`
+	// Shelf is the id of the shelf or page the queue was started from. It
+	// is only recorded: nothing tells queues apart by it.
+	Shelf string `json:"shelf,omitempty"`
 }
 
 const (
@@ -58,9 +82,8 @@ type Queue struct {
 	shuffle bool
 	repeat  string
 	orig    []uint64
-	// removed keeps, by track, whether an item that was taken out was behind
-	// the played list, so that putting it back restores that as well.
-	removed map[source.Ref]bool
+	// removed keeps what Insert gives an item that is put back, by track.
+	removed map[source.Ref]removedItem
 	// skip, when set, says which items can't play now; Peek passes them.
 	skip func(Item) bool
 	// held, when set, says which items are out of reach for now: Peek passes
@@ -75,6 +98,13 @@ type Queue struct {
 		index          int
 		ok             bool
 	}
+}
+
+// removedItem is an item taken out, with rejected set when the removal itself
+// told it as turned down.
+type removedItem struct {
+	Item
+	rejected bool
 }
 
 func NewQueue() *Queue { return &Queue{cur: -1, repeat: RepeatOff} }
@@ -177,18 +207,34 @@ func (q *Queue) Insert(tracks []source.Track, at int) {
 	q.insert(tracks, at, oat, false, true)
 	for i := at; i < at+len(tracks); i++ {
 		ref := q.items[i].Track.Ref()
-		was, ok := q.removed[ref]
-		q.items[i].behind = ok && was || !ok && behind
-		delete(q.removed, ref)
+		if was, ok := q.removed[ref]; ok {
+			it := &q.items[i]
+			it.behind, it.Origin, it.Added, it.Auto, it.Why, it.Heard, it.Told = was.behind, was.Origin, was.Added, was.Auto, was.Why, was.Heard, was.Told
+			delete(q.removed, ref)
+		} else {
+			q.items[i].behind = behind
+		}
 	}
 }
 
 // noteRemoved remembers where an item stood that is about to go.
 func (q *Queue) noteRemoved(it Item) {
 	if q.removed == nil {
-		q.removed = map[source.Ref]bool{}
+		q.removed = map[source.Ref]removedItem{}
 	}
-	q.removed[it.Track.Ref()] = it.behind
+	q.removed[it.Track.Ref()] = removedItem{Item: it}
+}
+
+// queuedFrom sets the origin of the items added after uid last.
+func (q *Queue) queuedFrom(last uint64, from *Origin) {
+	if from == nil {
+		return
+	}
+	for i := range q.items {
+		if q.items[i].UID > last {
+			q.items[i].Origin = from
+		}
+	}
 }
 
 // insert puts tracks at items index at and, while shuffled, at orig index oat.
@@ -300,11 +346,24 @@ func (q *Queue) Extend(tracks []source.Track) {
 }
 
 // ExtendAuto is Extend for tracks auto-continue picked, marked Auto.
-func (q *Queue) ExtendAuto(tracks []source.Track) {
+func (q *Queue) ExtendAuto(tracks []source.Track, why map[source.Ref]Why) {
 	n := len(q.items)
 	q.Extend(tracks)
 	for i := n; i < len(q.items); i++ {
 		q.items[i].Auto = true
+		if w, ok := why[q.items[i].Track.Ref()]; ok {
+			q.items[i].Why = &w
+		}
+	}
+}
+
+// mark changes the item with uid, if it is still there.
+func (q *Queue) mark(uid uint64, change func(*Item)) {
+	for i := range q.items {
+		if q.items[i].UID == uid {
+			change(&q.items[i])
+			return
+		}
 	}
 }
 

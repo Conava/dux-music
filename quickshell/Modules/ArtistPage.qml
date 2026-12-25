@@ -129,7 +129,8 @@ Item {
     readonly property var context: ({
             "type": "artist",
             "id": root.artistId,
-            "name": root.artist?.name ?? ""
+            "name": root.artist?.name ?? "",
+            "shelf": Router.fromShelf
         })
 
     // also runs once at creation: the id differs from the default then
@@ -512,7 +513,7 @@ Item {
                     else if (root.filtering || root.liveOnly)
                         PlayerService.playTracks(root.shownTracks, 0, root.context);
                     else
-                        PlayerService.playArtist(root.artist, shuffle);
+                        PlayerService.playArtist(root.artist, shuffle, root.context.shelf);
                 }
 
                 // the artist's favorite, as the service calls it
@@ -666,6 +667,14 @@ Item {
                     }
 
                     Column {
+                        id: similarSection
+                        readonly property SeenArea _seen: SeenArea {
+                            area: similarSection
+                            shelfId: "similarArtists"
+                            entries: root.similar
+                            view: similarList
+                            otherView: list.view
+                        }
                         width: parent.width
                         visible: root.settled && root.similar.length > 0 && !root.filtering
                         spacing: root.liveOnly ? Theme.spacingS : PlayerMetrics.sectionSpacing
@@ -695,6 +704,7 @@ Item {
                                 width: PlayerMetrics.tileSizeS + PlayerMetrics.tileInset * 2
                                 kind: "artist"
                                 item: modelData
+                                shelfId: "similarArtists"
                             }
                         }
                     }
@@ -891,5 +901,7 @@ Item {
         id: artistMenu
         kind: "artist"
         item: root.artist
+        shelfId: root.context.shelf
+        ownPage: true
     }
 }

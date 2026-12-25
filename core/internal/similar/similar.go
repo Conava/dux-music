@@ -51,6 +51,22 @@ type Playlists interface {
 // Server is a library's own similar-tracks call for one seed.
 type Server func(ctx context.Context, seed source.Track) ([]source.Track, error)
 
+// The signals that link a pick to the session.
+const (
+	SignalArtist       = "artist"
+	SignalCollaborator = "collaborator"
+	SignalGenre        = "genre"
+	SignalPlaylist     = "playlist"
+	SignalServer       = "server"
+)
+
+// Why is what brought a pick in most: the signal whose additions to its score
+// sum highest, and the seed whose do.
+type Why struct {
+	Seed   source.Ref
+	Signal string
+}
+
 // Input is everything Pick reads. Playlists, Server and Recent are optional.
 type Input struct {
 	// Seeds are the session's tracks, oldest first.
@@ -67,6 +83,8 @@ type Input struct {
 	Recent map[source.Ref]time.Time
 	Now    time.Time
 	Rand   *rand.Rand
+	// Why, when set, receives an entry for each pick.
+	Why map[source.Ref]Why
 }
 
 // Weights of the signals against the artist match, and the most a batch
@@ -96,6 +114,35 @@ type candidate struct {
 	score float64
 	// related is set by any signal but genre.
 	related bool
+	// signals and seeds sum the additions to score by where they came from.
+	signals []sum[string]
+	seeds   []sum[source.Ref]
+}
+
+type sum[K comparable] struct {
+	of    K
+	total float64
+}
+
+func addSum[K comparable](s []sum[K], of K, n float64) []sum[K] {
+	for i := range s {
+		if s[i].of == of {
+			s[i].total += n
+			return s
+		}
+	}
+	return append(s, sum[K]{of, n})
+}
+
+// largest is the key with the highest total, the first added on a tie.
+func largest[K comparable](s []sum[K]) (best K) {
+	most := 0.0
+	for _, v := range s {
+		if v.total > most {
+			best, most = v.of, v.total
+		}
+	}
+	return best
 }
 
 type picker struct {
@@ -153,7 +200,7 @@ func (p *picker) warnOnce(what string, err error) {
 	log.Warnf("similar tracks: %s: %v", what, err)
 }
 
-func (p *picker) add(t source.Track, score float64, related bool) {
+func (p *picker) add(t source.Track, score float64, related bool, why Why) {
 	r := t.Ref()
 	if score <= 0 || t.ID == "" || p.in.Queued[r] || p.seeds[r] || t.Unavailable != "" {
 		return
@@ -161,13 +208,16 @@ func (p *picker) add(t source.Track, score float64, related bool) {
 	if p.in.Skip != nil && p.in.Skip(t) {
 		return
 	}
-	if c := p.pool[r]; c != nil {
-		c.score += score
-		c.related = c.related || related
-		return
+	c := p.pool[r]
+	if c == nil {
+		c = &candidate{track: t}
+		p.pool[r] = c
+		p.order = append(p.order, r)
 	}
-	p.pool[r] = &candidate{track: t, score: score, related: related}
-	p.order = append(p.order, r)
+	c.score += score
+	c.related = c.related || related
+	c.signals = addSum(c.signals, why.Signal, score)
+	c.seeds = addSum(c.seeds, why.Seed, score)
 }
 
 // artistKeys are a track's artists as library-scoped keys: their ids, else
@@ -206,42 +256,51 @@ func (w weighted) top(k int) []string {
 func (p *picker) gatherCatalog(ctx context.Context, weights []float64) {
 	artists := map[string]weighted{} // library -> artist id -> weight
 	genres := map[string]weighted{}  // library -> folded genre -> weight
+	// The newest seed, which weighs most, that names each artist and genre.
+	byArtist, byGenre := map[string]seedOf{}, map[string]seedOf{}
 	for i, s := range p.in.Seeds {
+		ref := s.Ref()
+		artist := func(id string) {
+			addTo(artists, s.Library, id, weights[i])
+			noteSeed(byArtist, s.Library, id, ref)
+		}
 		for _, a := range s.Artists {
 			if a.ID != "" {
-				addTo(artists, s.Library, a.ID, weights[i])
+				artist(a.ID)
 			}
 		}
 		if len(s.Artists) == 0 && s.ArtistID != "" {
-			addTo(artists, s.Library, s.ArtistID, weights[i])
+			artist(s.ArtistID)
 		}
 		for _, g := range source.GenreKeys(s.Genre) {
 			addTo(genres, s.Library, g, weights[i])
+			noteSeed(byGenre, s.Library, g, ref)
 		}
 	}
 	for _, lib := range sortedKeys(artists) {
-		p.gatherArtists(ctx, lib, artists[lib])
+		p.gatherArtists(ctx, lib, artists[lib], byArtist[lib])
 	}
 	for _, lib := range sortedKeys(genres) {
 		for _, g := range genres[lib].top(topGenres) {
 			ts, err := p.in.Catalog.TracksByGenre(ctx, lib, g, queryLimit)
 			p.warnOnce("tracks by genre", err)
 			for _, t := range ts {
-				p.add(t, genreWeight*genres[lib][g], false)
+				p.add(t, genreWeight*genres[lib][g], false, Why{byGenre[lib][g], SignalGenre})
 			}
 		}
 	}
 }
 
-func (p *picker) gatherArtists(ctx context.Context, lib string, artists weighted) {
+func (p *picker) gatherArtists(ctx context.Context, lib string, artists weighted, from seedOf) {
 	top := artists.top(topArtists)
 	ts, err := p.in.Catalog.TracksByArtists(ctx, lib, top, queryLimit)
 	p.warnOnce("tracks by artist", err)
 	for _, t := range ts {
-		p.add(t, matchWeight(t, artists), true)
+		p.add(t, matchWeight(t, artists), true, Why{from.behind(t, artists), SignalArtist})
 	}
 
 	collabs := weighted{}
+	collabFrom, strongest := seedOf{}, weighted{}
 	for _, a := range top[:min(collabSeeds, len(top))] {
 		cs, err := p.in.Catalog.Collaborators(ctx, lib, []string{a}, topCollabs)
 		p.warnOnce("collaborators", err)
@@ -251,7 +310,11 @@ func (p *picker) gatherArtists(ctx context.Context, lib string, artists weighted
 		}
 		for _, c := range cs {
 			if c.ID != "" && c.Count > 0 && artists[c.ID] == 0 {
-				collabs[c.ID] += artists[a] * float64(c.Count) / float64(most)
+				share := artists[a] * float64(c.Count) / float64(most)
+				collabs[c.ID] += share
+				if share > strongest[c.ID] {
+					strongest[c.ID], collabFrom[c.ID] = share, from[a]
+				}
 			}
 		}
 	}
@@ -261,8 +324,32 @@ func (p *picker) gatherArtists(ctx context.Context, lib string, artists weighted
 	ts, err = p.in.Catalog.TracksByArtists(ctx, lib, collabs.top(topCollabs), queryLimit)
 	p.warnOnce("tracks by collaborator", err)
 	for _, t := range ts {
-		p.add(t, collabWeight*matchWeight(t, collabs), true)
+		p.add(t, collabWeight*matchWeight(t, collabs), true, Why{collabFrom.behind(t, collabs), SignalCollaborator})
 	}
+}
+
+// seedOf is the seed behind each artist or genre.
+type seedOf map[string]source.Ref
+
+func noteSeed(m map[string]seedOf, lib, key string, seed source.Ref) {
+	if m[lib] == nil {
+		m[lib] = seedOf{}
+	}
+	m[lib][key] = seed
+}
+
+// behind is the seed of t's heaviest artist in w.
+func (f seedOf) behind(t source.Track, w weighted) source.Ref {
+	best := t.ArtistID
+	if len(t.Artists) > 0 {
+		best = t.Artists[0].ID
+		for _, a := range t.Artists[1:] {
+			if w[a.ID] > w[best] {
+				best = a.ID
+			}
+		}
+	}
+	return f[best]
 }
 
 // matchWeight sums the weights of t's artists found in w, so a track by
@@ -295,13 +382,17 @@ func (p *picker) gatherPlaylists(ctx context.Context, weights []float64) {
 	for _, id := range sortedKeys(lists) {
 		pl := lists[id]
 		shared := 0.0
+		var seed source.Ref
 		for _, r := range pl.Seeds {
 			shared += seedWeight[r]
+			if seedWeight[r] > seedWeight[seed] {
+				seed = r
+			}
 		}
 		// A large catch-all playlist says less about each of its tracks.
 		score := playlistWeight * shared / math.Sqrt(float64(max(pl.Len, len(pl.Tracks), 1)))
 		for _, t := range pl.Tracks {
-			p.add(t, score, true)
+			p.add(t, score, true, Why{seed, SignalPlaylist})
 		}
 	}
 }
@@ -318,6 +409,7 @@ func (p *picker) startServer(ctx context.Context, weights []float64) func() {
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	type reply struct {
+		seed   source.Ref
 		weight float64
 		tracks []source.Track
 		err    error
@@ -327,7 +419,7 @@ func (p *picker) startServer(ctx context.Context, weights []float64) func() {
 	for i := first; i < len(p.in.Seeds); i++ {
 		go func(seed source.Track, w float64) {
 			ts, err := p.in.Server(ctx, seed)
-			replies <- reply{w, ts, err}
+			replies <- reply{seed.Ref(), w, ts, err}
 		}(p.in.Seeds[i], weights[i])
 	}
 	return func() {
@@ -350,7 +442,7 @@ func (p *picker) startServer(ctx context.Context, weights []float64) func() {
 		for _, r := range got {
 			p.warnOnce("server", r.err)
 			for _, t := range r.tracks {
-				p.add(t, serverWeight*r.weight, true)
+				p.add(t, serverWeight*r.weight, true, Why{r.seed, SignalServer})
 			}
 		}
 	}
@@ -415,6 +507,9 @@ func (p *picker) draw(n int) []source.Track {
 		}
 		c := cands[i]
 		out = append(out, c.track)
+		if p.in.Why != nil {
+			p.in.Why[c.track.Ref()] = Why{Seed: largest(c.seeds), Signal: largest(c.signals)}
+		}
 		for _, k := range artistKeys(c.track) {
 			perArtist[k]++
 		}

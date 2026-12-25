@@ -35,7 +35,8 @@ Item {
     readonly property var context: ({
             "type": "playlist",
             "id": root.playlist?.id ?? "",
-            "name": root.playlist?.name ?? ""
+            "name": root.playlist?.name ?? "",
+            "shelf": Router.fromShelf
         })
     readonly property bool server: (playlist ?? seed)?.kind === "server"
     // in playlist order, each with its `position`, so a sorted view still edits the right entries
@@ -178,18 +179,18 @@ Item {
             "id": track.id
         } : {});
         if (live)
-            PlayerService.playLive("playlist", livePlaylist, shuffle, undefined, view);
+            PlayerService.playLive("playlist", livePlaylist, shuffle, undefined, view, undefined, context.shelf);
         else
-            PlayerService.playPlaylist(playlist.id, shuffle, undefined, view);
+            PlayerService.playPlaylist(playlist.id, shuffle, undefined, view, undefined, context.shelf);
     }
 
     // A list still coming in plays whole: its rest is read first, through the player's pick, then play starts at the
     // clicked row (the first when track is null). The row's position, not its id, tells which copy of a repeated track.
     function playWhole(track, shuffle) {
         if (live)
-            PlayerService.playLive("playlist", livePlaylist, shuffle, track?.position, undefined, track?.id);
+            PlayerService.playLive("playlist", livePlaylist, shuffle, track?.position, undefined, track?.id, context.shelf);
         else
-            PlayerService.playPlaylist(playlist.id, shuffle, track?.position, undefined, track?.id);
+            PlayerService.playPlaylist(playlist.id, shuffle, track?.position, undefined, track?.id, context.shelf);
     }
 
     // the daemon has the rest of a playlist that answered in part: a live one asks again, a listed one reloads itself
@@ -364,7 +365,7 @@ Item {
                         else if (root.filtering || root.live)
                             PlayerService.playTracks(list, 0, root.context);
                         else
-                            PlayerService.playPlaylist(root.playlist.id, shuffle);
+                            PlayerService.playPlaylist(root.playlist.id, shuffle, undefined, undefined, undefined, root.context.shelf);
                     }
 
                     KeepButton {
@@ -430,6 +431,8 @@ Item {
         id: menu
         kind: "playlist"
         item: root.playlist
+        shelfId: root.context.shelf
+        ownPage: true
         extra: root.live ? [] : [menu.entry("cover", I18n.tr("Change cover", "playlist menu action"), "image")]
         onExtraTriggered: id => {
             if (id === "cover") {

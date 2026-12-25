@@ -15,14 +15,25 @@ Column {
     property bool plainTitle: false
     // [page, id] the title opens, as for a shelf; null makes it plain text
     property var seeAll: null
+    property string shelfId: ""
     readonly property real tileWidth: PlayerMetrics.shelfArtSize
 
     // a track tile plays the tracks of its row
     function play(entry) {
+        SuggestionService.act("played", shelfId, "track", entry.item);
         const tracks = entries.filter(e => e.type === "track").map(e => e.item);
+        SuggestionService.queued(shelfId, tracks);
         PlayerService.playTracks(PlayerService.refsOf(tracks), tracks.indexOf(entry.item), {
-            "type": "tracks"
+            "type": "tracks",
+            "shelf": tiles.shelfId
         });
+    }
+
+    readonly property SeenArea _seen: SeenArea {
+        area: tiles
+        shelfId: tiles.shelfId
+        entries: tiles.entries
+        view: tiles.shelfId !== "" ? tileList : null
     }
 
     width: parent?.width ?? 0
@@ -64,6 +75,7 @@ Column {
             item: modelData.item
             lines: options.lines
             lineOptions: options.lineOptions ?? ({})
+            shelfId: tiles.shelfId
             onActivated: tiles.play(modelData)
         }
     }

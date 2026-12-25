@@ -4,6 +4,8 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.Widgets
+import "../Services/Catalog.js" as Catalog
+import "../Services/Suggestions.js" as Suggestions
 import "../Services/Transfer.js" as Transfer
 
 // A track's menus. "queue" is a queue entry: the track's actions plus the queue's own.
@@ -13,6 +15,8 @@ ItemMenu {
     // "track" | "queue"
     type: "track"
     property var tracks: []
+    // the shelf of suggestions the track is on, "" for none
+    property string shelfId: ""
     // set when the tracks sit in a playlist the user may edit
     property string playlistId: ""
     property var playlistIndexes: []
@@ -211,12 +215,14 @@ ItemMenu {
     function run(id, anchor) {
         if (preview)
             return;
+        if (Suggestions.takesUp(id))
+            tracks.forEach(t => SuggestionService.act("played", shelfId, "track", t));
         switch (id) {
         case "playNext":
-            PlayerService.enqueue(tracks, true);
+            PlayerService.enqueue(tracks, true, Catalog.queuedFrom(tracks, shelfId));
             break;
         case "addToQueue":
-            PlayerService.enqueue(tracks, false);
+            PlayerService.enqueue(tracks, false, Catalog.queuedFrom(tracks, shelfId));
             break;
         case "addToPlaylist":
             Router.pickPlaylist(tracks);
@@ -251,7 +257,10 @@ ItemMenu {
             CacheService.keepTracks(keepable, !allKept);
             break;
         case "hide":
-            tracks.forEach(t => OnlineCatalogService.hideTrack(t));
+            tracks.forEach(t => {
+                SuggestionService.rejected(t, shelfId);
+                OnlineCatalogService.hideTrack(t);
+            });
             DaemonBridge.notice(I18n.tr("Hidden", "toast after an online song is hidden"));
             break;
         case "removeFromPlaylist":
@@ -277,7 +286,7 @@ ItemMenu {
             selectRequested();
             break;
         case "startRadio":
-            OnlineCatalogService.startRadio(first);
+            OnlineCatalogService.startRadio(first, shelfId);
             break;
         case "saveHere":
         case "saveAsk":

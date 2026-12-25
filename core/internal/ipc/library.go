@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
@@ -71,8 +72,8 @@ func RegisterLibraries(r *Registry, d *Deps) {
 	r.Group("playlists", func(ctx context.Context, w *ConnWriter, req Request) { handlePlaylists(ctx, w, req, *d) },
 		MethodSpec{Name: "playlists.list", Desc: "Server playlists of a library", Params: []ParamSpec{Req("library", "")}, Read: true},
 		MethodSpec{Name: "playlists.get", Desc: "A server playlist with its tracks", Params: []ParamSpec{Req("library", ""), Req("id", ""), Opt("first", firstDesc)}, Read: true},
-		MethodSpec{Name: "playlists.create", Desc: "Create a server playlist", Params: []ParamSpec{Req("library", ""), Req("name", ""), Opt("tracks", "track ids in that library")}},
-		MethodSpec{Name: "playlists.update", Desc: "Rename or edit a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", ""), Opt("name", ""), Opt("add", "track ids to append"), Opt("remove", "positions to remove"), Opt("expect", expectDesc)}},
+		MethodSpec{Name: "playlists.create", Desc: "Create a server playlist", Params: []ParamSpec{Req("library", ""), Req("name", ""), Opt("tracks", "track ids in that library"), Opt("reason", EditReasonDesc)}},
+		MethodSpec{Name: "playlists.update", Desc: "Rename or edit a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", ""), Opt("name", ""), Opt("add", "track ids to append"), Opt("remove", "positions to remove"), Opt("expect", expectDesc), Opt("reason", EditReasonDesc)}},
 		MethodSpec{Name: "playlists.move", Desc: "Move a track within a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", ""), Req("from", "position"), Req("to", "position"), Opt("expect", expectDesc)}},
 		MethodSpec{Name: "playlists.delete", Desc: "Delete a server playlist", Params: []ParamSpec{Req("library", ""), Req("id", "")}},
 	)
@@ -700,9 +701,11 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 				w.RespondError(req.ID, "a playlist needs a name")
 				return
 			}
-			pl, err := ed.CreatePlaylist(ctx, name, Strs(p, "tracks"))
+			tracks := Strs(p, "tracks")
+			pl, err := ed.CreatePlaylist(ctx, name, tracks)
 			if err == nil {
 				PlaylistChanged(deps.Bus, lib, pl.ID, 0)
+				playlistEdited(deps.Bus, lib, true, tracks, Str(p, "reason"))
 			}
 			replyServer(w, req.ID)(pl, err)
 			return
@@ -721,7 +724,13 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 			w.RespondError(req.ID, err.Error())
 			return
 		}
-		done(ed.UpdatePlaylist(ctx, Str(p, "id"), edit))
+		gone := removedRows(ctx, deps, lib, Str(p, "id"), edit)
+		err = ed.UpdatePlaylist(ctx, Str(p, "id"), edit)
+		if err == nil {
+			playlistEdited(deps.Bus, lib, false, gone, "")
+			playlistEdited(deps.Bus, lib, true, edit.Add, Str(p, "reason"))
+		}
+		done(err)
 	case "playlists.move":
 		mv, err := Capability[source.PlaylistReorderer](deps.Libraries, lib, "reordering playlists")
 		if err != nil {
@@ -744,6 +753,47 @@ func handlePlaylists(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 		}
 		done(del.DeletePlaylist(ctx, Str(p, "id")))
 	}
+}
+
+// playlistEdited tells of tracks the user put into or took out of a server
+// playlist by hand.
+func playlistEdited(bus *Bus, lib string, added bool, ids []string, reason string) {
+	if len(ids) == 0 || reason == EditQueueSaved {
+		return
+	}
+	refs := make([]source.Ref, len(ids))
+	for i, id := range ids {
+		refs[i] = source.Ref{Library: lib, ID: id}
+	}
+	bus.Publish(TopicReaction, PlaylistChange{Added: added, Undo: reason == EditUndo, Tracks: refs, Told: time.Now()})
+}
+
+// removedRows is the tracks an edit is about to remove: as the client named
+// them in expect, else as the playlist holds them now.
+func removedRows(ctx context.Context, deps Deps, lib, id string, edit source.PlaylistEdit) []string {
+	rows := slices.Compact(slices.Sorted(slices.Values(edit.RemoveIndexes)))
+	var now []source.Track
+	if slices.ContainsFunc(rows, func(i int) bool { return edit.Expect[i] == "" }) {
+		pls, err := Capability[source.Playlists](deps.Libraries, lib, "server playlists")
+		if err == nil {
+			var pl source.Playlist
+			pl, err = pls.Playlist(ctx, id)
+			now = pl.Tracks
+		}
+		if err != nil {
+			log.Warnf("playlists: which tracks are removed: %v", err)
+		}
+	}
+	var out []string
+	for _, i := range rows {
+		switch {
+		case edit.Expect[i] != "":
+			out = append(out, edit.Expect[i])
+		case i >= 0 && i < len(now):
+			out = append(out, now[i].ID)
+		}
+	}
+	return out
 }
 
 // annotate adds play counts to the tracks and albums in a reply and the

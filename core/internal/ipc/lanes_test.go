@@ -140,6 +140,24 @@ func TestCoversPastTheLimitAreRefused(t *testing.T) {
 }
 
 // A list being fetched for the queue holds back the queue, not the player.
+// The window sends what was seen as it opens the next page, which must not wait
+// for that to be stored.
+func TestNoPageWaitsForSuggestionCounts(t *testing.T) {
+	var o order
+	_, release := o.enter("history.suggested", nil, false)
+	defer release()
+	for _, page := range []string{"browse.album", "browse.artist", "browse.tracks", "history.list"} {
+		wait, done := o.enter(page, nil, true)
+		assert.Empty(t, wait, page)
+		done()
+	}
+	for _, later := range []string{"history.suggestedArtists", "history.clear"} {
+		wait, done := o.enter(later, nil, later != "history.clear")
+		assert.NotEmpty(t, wait, later)
+		done()
+	}
+}
+
 func TestAQueueFetchHoldsUpTheQueueNotThePlayer(t *testing.T) {
 	s := testenv.NewSteps(t)
 	rig := newLaneRig(t, []string{"queue.add"},

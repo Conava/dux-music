@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
 import qs.Services
+import "../Services/Suggestions.js" as Suggestions
 import "../Services/Transfer.js" as Transfer
 
 // The menus of an album, artist, playlist or genre wherever one shows (tiles, rows, its own page). A page adds its
@@ -13,6 +14,10 @@ ItemMenu {
     // "album" | "artist" | "playlist" | "genre"
     property string kind: "album"
     property var item: null
+    // the shelf the item was on, "" for none; a play is recorded under it
+    property string shelfId: ""
+    // the menu of the item's own page: what it starts isn't taken up from the shelf
+    property bool ownPage: false
     property var extra: []
     type: kind
     hasSubject: !!item
@@ -133,16 +138,24 @@ ItemMenu {
         if (preview)
             return;
         const it = item;
+        const from = ownPage || shelfId === "" ? null : {
+            "type": kind,
+            "id": it.id,
+            "name": it.title ?? it.name ?? "",
+            "shelf": shelfId
+        };
+        if (!ownPage && Suggestions.takesUp(id))
+            SuggestionService.act("played", shelfId, kind, it);
         // a live album or playlist isn't in the catalog: its own tracks play, queue and join playlists
         if (it.live && (kind === "album" || kind === "playlist")) {
             switch (id) {
             case "play":
             case "shuffle":
-                PlayerService.playLive(kind, it, id === "shuffle");
+                PlayerService.playLive(kind, it, id === "shuffle", undefined, undefined, undefined, shelfId);
                 return;
             case "playNext":
             case "addToQueue":
-                withTracks(tracks => PlayerService.enqueue(tracks, id === "playNext"));
+                withTracks(tracks => PlayerService.enqueue(tracks, id === "playNext", from));
                 return;
             case "addToPlaylist":
                 withTracks(tracks => Router.pickPlaylist(tracks));
@@ -153,9 +166,9 @@ ItemMenu {
         case "play":
         case "shuffle":
             if (kind === "album")
-                PlayerService.playAlbum(it.id, id === "shuffle");
+                PlayerService.playAlbum(it.id, id === "shuffle", 0, null, shelfId);
             else if (kind === "artist")
-                PlayerService.playArtist(it, id === "shuffle");
+                PlayerService.playArtist(it, id === "shuffle", shelfId);
             else if (kind === "genre")
                 // Shuffles the genre's tracks loaded so far; a daemon-side genre shuffle when libraries get big
                 PlayerService.shuffleTracks(CatalogService.query("tracks", {
@@ -164,17 +177,18 @@ ItemMenu {
                     }
                 }), {
                     "type": "genre",
-                    "id": it.id
+                    "id": it.id,
+                    "shelf": shelfId
                 }, false);
             else
-                PlayerService.playPlaylist(it.id, id === "shuffle");
+                PlayerService.playPlaylist(it.id, id === "shuffle", undefined, undefined, undefined, shelfId);
             return;
         case "playNext":
         case "addToQueue":
             if (kind === "album")
-                CatalogService.enqueueAlbum(it.id, id === "playNext");
+                CatalogService.enqueueAlbum(it.id, id === "playNext", from);
             else
-                PlaylistService.enqueuePlaylist(it.id, id === "playNext");
+                PlaylistService.enqueuePlaylist(it.id, id === "playNext", from);
             return;
         case "addToPlaylist":
             CatalogService.withAlbumTracks(it.id, tracks => Router.pickPlaylist(tracks));

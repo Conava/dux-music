@@ -60,7 +60,8 @@ Rectangle {
             return;
         stageTried = true;
         PlayerService.shuffleTracks([], {
-            "type": "tracks"
+            "type": "tracks",
+            "shelf": "continue"
         }, false, "stage");
     }
 
@@ -73,10 +74,12 @@ Rectangle {
         starting = true;
         startGuard.restart();
         PlayerService.shuffleTracks([], library === "" ? {
-            "type": "tracks"
+            "type": "tracks",
+            "shelf": "continue"
         } : {
             "type": "library",
-            "id": library
+            "id": library,
+            "shelf": "continue"
         }, false);
     }
 

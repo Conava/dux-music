@@ -12,6 +12,8 @@ Column {
 
     // [{id, library, name, count}] from a statistics answer, most played first
     property var list: []
+    // the Home shelf it is on, "" elsewhere
+    property string shelfId: ""
     // 0 to 1: the rings fill to their share
     property real rise: 1
 
@@ -36,7 +38,7 @@ Column {
             lastInGroup: index === root.list.length - 1
             Accessible.role: linked ? Accessible.Link : Accessible.ListItem
             Accessible.name: Phrases.named(modelData.name, Phrases.plays(modelData.count))
-            onClicked: Router.openArtist(modelData)
+            onClicked: Router.openArtist(modelData, undefined, root.shelfId)
 
             Row {
                 anchors.fill: parent

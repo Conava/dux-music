@@ -119,9 +119,12 @@ Item {
 
     // the tracks of a mixed shelf play as one queue, from the one clicked
     function play(index) {
+        SuggestionService.act("played", shelfId, "track", entries[index].item);
         const tracks = entries.filter(e => e.type === "track").map(e => e.item);
+        SuggestionService.queued(shelfId, tracks);
         PlayerService.playTracks(PlayerService.refsOf(tracks), tracks.indexOf(entries[index].item), {
-            "type": "tracks"
+            "type": "tracks",
+            "shelf": root.shelfId
         });
     }
 
@@ -148,6 +151,13 @@ Item {
         // unset, the view makes the first item current as items arrive, and that item takes the focus
         currentIndex: -1
         readonly property PageScroll _scroll: PageScroll {
+            view: grid
+        }
+        readonly property SeenArea _seen: SeenArea {
+            area: grid
+            shelfId: root.shelfId
+            entries: root.entries
+            single: true
             view: grid
         }
         readonly property CountWidth countWidth: CountWidth {
@@ -234,6 +244,7 @@ Item {
         }
 
         delegate: MediaTile {
+            shelfId: root.shelfId
             required property int index
             readonly property string type: root.entries[index]?.type ?? "album"
             width: grid.cellWidth

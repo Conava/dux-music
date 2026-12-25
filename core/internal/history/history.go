@@ -146,7 +146,61 @@ FROM (SELECT *, row_number() OVER (ORDER BY at, n) AS place FROM
 JOIN tracks t ON t.library = p.library AND t.track_id = p.track_id;
 
 CREATE INDEX listens_track ON listens(track) WHERE counted = 1;
-DROP TABLE plays;`}
+DROP TABLE plays;`,
+
+	// sources is rebuilt for its new key, keeping the ids the listens point at.
+	`CREATE TABLE sources_new (
+	id      INTEGER PRIMARY KEY,
+	kind    TEXT NOT NULL,
+	library TEXT NOT NULL,
+	ref     TEXT NOT NULL,
+	name    TEXT NOT NULL,
+	shelf   TEXT NOT NULL DEFAULT ''
+);
+INSERT INTO sources_new (id, kind, library, ref, name) SELECT id, kind, library, ref, name FROM sources;
+DROP TABLE sources;
+ALTER TABLE sources_new RENAME TO sources;
+-- Without an id (a search, loose files) only the name tells two apart.
+CREATE UNIQUE INDEX sources_origin ON sources(kind, library, ref, shelf, CASE WHEN ref = '' THEN name ELSE '' END);
+-- Why autoplay chose a listen's track; seed is the tracks row of the seed.
+CREATE TABLE autoplay (
+	listen INTEGER PRIMARY KEY,
+	mode   INTEGER NOT NULL,
+	seed   INTEGER,
+	signal INTEGER,
+	-- the ranking that chose, 0 the source's own order
+	policy INTEGER NOT NULL DEFAULT 0
+);
+-- What was suggested and what was done with it, counted per local day.
+CREATE TABLE suggestions (
+	day       INTEGER NOT NULL,
+	shelf     TEXT NOT NULL,
+	library   TEXT NOT NULL,
+	kind      TEXT NOT NULL,
+	id        TEXT NOT NULL,
+	artist_id TEXT NOT NULL,
+	artist    TEXT NOT NULL,
+	shown     INTEGER NOT NULL,
+	opened    INTEGER NOT NULL,
+	played    INTEGER NOT NULL,
+	rejected  INTEGER NOT NULL,
+	position  INTEGER,
+	-- shown while another item of the shelf was opened or played
+	passed    INTEGER NOT NULL,
+	-- the row of the page the shelf stood in at the best position
+	"row"     INTEGER NOT NULL,
+	-- the ranking that ordered it, 0 the service's own order
+	policy    INTEGER NOT NULL,
+	-- what brought the item, "" when nothing says
+	reason    TEXT NOT NULL,
+	seed_kind TEXT NOT NULL,
+	seed_id   TEXT NOT NULL,
+	-- set where seed_id is of a library
+	seed_library TEXT NOT NULL,
+	PRIMARY KEY (day, shelf, library, kind, id, policy, reason, seed_kind, seed_id, seed_library)
+) WITHOUT ROWID;
+CREATE INDEX suggestions_artist ON suggestions(library, artist_id, artist, day);
+`}
 
 // Play is one counted play; PlayedAt is unix seconds.
 type Play struct {
@@ -206,6 +260,8 @@ type Store struct {
 	// in and a reload sees no row whose count isn't added yet. It guards
 	// running and cleared.
 	writing sync.Mutex
+	// prunedOn is the day old suggestions were last dropped.
+	prunedOn int
 	// running is the listen Record has yet to complete.
 	running running
 	// cleared counts Clear and Prune, which stop an import under way, and
@@ -396,7 +452,8 @@ func (s *Store) Prune(ctx context.Context, months int) error {
 		return nil
 	}
 	for _, q := range []string{
-		"DELETE FROM tracks WHERE id NOT IN (SELECT track FROM listens)",
+		"DELETE FROM autoplay WHERE listen NOT IN (SELECT id FROM listens)",
+		"DELETE FROM tracks WHERE id NOT IN (SELECT track FROM listens) AND id NOT IN (SELECT seed FROM autoplay WHERE seed IS NOT NULL)",
 		"DELETE FROM sources WHERE id NOT IN (SELECT source FROM listens WHERE source IS NOT NULL)",
 	} {
 		if _, err := s.db.ExecContext(ctx, q); err != nil {
@@ -419,7 +476,7 @@ func (s *Store) Clear(ctx context.Context) error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, table := range []string{"listens", "tracks", "sources", "reactions", "releases"} {
+	for _, table := range []string{"listens", "autoplay", "tracks", "sources", "reactions", "releases", "suggestions"} {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
 			return err
 		}

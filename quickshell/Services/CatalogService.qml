@@ -907,11 +907,11 @@ Singleton {
     }
 
     // every track of an album into the queue, at the end or next
-    function enqueueAlbum(id, next) {
-        DaemonBridge.request("queue.add", {
+    function enqueueAlbum(id, next, from) {
+        DaemonBridge.request("queue.add", PlayerService.shelfParams({
             "album": id,
             "next": next === true
-        }, I18n.tr("Couldn't add to the queue", "toast when adding tracks to the play queue fails"));
+        }, from), I18n.tr("Couldn't add to the queue", "toast when adding tracks to the play queue fails"));
     }
 
     // then(tracks) with the album's tracks in order, fetched when they aren't all here yet

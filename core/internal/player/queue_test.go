@@ -253,7 +253,7 @@ func TestQueueMarksTracksAddedByHand(t *testing.T) {
 		{"add to queue", func(q *Queue) { q.Add(tracks("x"), false) }, []string{"", "", "hand"}},
 		{"growing shuffle", func(q *Queue) { q.Extend(tracks("x")) }, []string{"", "", ""}},
 		{"grow", func(q *Queue) { q.Grow(tracks("w"), tracks("x")) }, []string{"", "", "", ""}},
-		{"continue", func(q *Queue) { q.ExtendAuto(tracks("x")) }, []string{"", "", "auto"}},
+		{"continue", func(q *Queue) { q.ExtendAuto(tracks("x"), nil) }, []string{"", "", "auto"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

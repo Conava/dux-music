@@ -68,6 +68,7 @@ Column {
             title: I18n.tr("Top artists", "statistics card: the most played artists")
 
             TopArtists {
+                shelfId: "statistics"
                 width: parent.width
                 list: (root.stats?.topArtists ?? []).slice(0, root.artistCount)
             }

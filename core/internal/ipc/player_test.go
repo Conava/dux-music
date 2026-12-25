@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -105,6 +106,55 @@ func TestPlayFolderSkipsUnreadableFiles(t *testing.T) {
 
 	r = play(empty)
 	assert.Contains(t, r.Error, "no audio files in these folders")
+}
+
+func TestQueueAddTakesAnOrigin(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	dir := t.TempDir()
+	song := filepath.Join(dir, "a.wav")
+	writeWAV(t, song)
+	store, err := library.Open(ctx, dbPath(t))
+	require.NoError(t, err)
+	t.Cleanup(func() { store.Close() })
+	libs := library.NewManager(store, source.Registry{}, source.Env{}, local.Files{})
+	t.Cleanup(libs.Close)
+	pl := player.New(player.Config{Binary: filepath.Join(dir, "no-mpv"), Socket: filepath.Join(dir, "mpv.sock"), Resolver: libs})
+	done := make(chan struct{})
+	go func() { pl.Run(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+	r := NewRegistry()
+	RegisterPlayer(r, &Deps{Player: pl, Libraries: libs, Ctx: ctx, Bus: NewBus()})
+
+	add := func(origin map[string]any) (reply, []player.Item) {
+		params := map[string]any{"paths": []any{song}}
+		if origin != nil {
+			params["origin"] = origin
+		}
+		rep := call(t, r, "queue.add", params)
+		q, err := pl.Queue(ctx)
+		require.NoError(t, err)
+		return rep, q.Items
+	}
+	_, items := add(map[string]any{"kind": "album", "library": "l", "id": "A", "name": "Alpha", "shelf": "discover"})
+	require.Len(t, items, 1)
+	assert.Equal(t, &player.Origin{Kind: "album", Library: "l", ID: "A", Name: "Alpha", Shelf: "discover"}, items[0].Origin)
+	_, items = add(nil)
+	require.Len(t, items, 2)
+	assert.Nil(t, items[1].Origin)
+	rep, items := add(map[string]any{"kind": "album", "shelf": "no shelf"})
+	assert.Contains(t, rep.raw, "origin shelf is not a shelf id")
+	assert.Len(t, items, 2)
+	for _, tc := range []struct{ name, field, value string }{
+		{"a long library", "library", strings.Repeat("l", 513)},
+		{"a long id", "id", strings.Repeat("i", 513)},
+		{"a control character in the library", "library", "l\n"},
+		{"a control character in the id", "id", "a\x00"},
+	} {
+		rep, items = add(map[string]any{"kind": "album", tc.field: tc.value})
+		assert.Contains(t, rep.raw, "origin "+tc.field, tc.name)
+		assert.Len(t, items, 2, tc.name)
+	}
 }
 
 // The UI plays a radio from its seed track and names the origin.

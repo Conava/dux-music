@@ -23,6 +23,8 @@ DListItem {
     // a row of a Home shelf: the hover buttons draw over the row's count instead of taking width, the length and the
     // library badge go before the title shrinks below shelfRowTitleMin, and the artist keeps its width before the album
     property bool shelfRow: false
+    // the shelf it is on, which what is done with it counts for
+    property string shelfId: ""
     property bool showArt: false
     // the wide layout: info lines become columns under a sortable header
     property bool columns: false
@@ -150,6 +152,7 @@ DListItem {
         id: menu
         preview: root.preview
         tracks: root.actionTracks
+        shelfId: root.shelfId
         live: rowEnd.built
         playlistId: root.playlistId
         playlistIndexes: root.playlistIndexes
@@ -287,6 +290,7 @@ DListItem {
                     if (active) {
                         Router.dragTracks = root.actionTracks;
                         Router.dragSource = root.playlistId;
+                        Router.dragShelf = root.shelfId;
                         ghost.active = true;
                         return;
                     }

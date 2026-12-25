@@ -174,6 +174,9 @@ Item {
         readonly property PageScroll _scroll: PageScroll {
             view: flick
         }
+        readonly property SeenArea _seen: SeenArea {
+            view: flick
+        }
         anchors.top: header.bottom
         anchors.topMargin: PlayerMetrics.sectionSpacing
         anchors.left: parent.left
@@ -215,6 +218,7 @@ Item {
                     model: root.overview?.charts ?? []
 
                     TileRow {
+                        shelfId: "explore-charts"
                         required property var modelData
                         title: modelData.title
                         entries: root.entriesOf(modelData)
@@ -222,6 +226,7 @@ Item {
                 }
 
                 TileRow {
+                    shelfId: "explore-new-releases"
                     title: I18n.tr("New releases", "explore section of recently released albums")
                     entries: (root.overview?.newReleases ?? []).map(a => ({
                                 "type": "album",
@@ -251,6 +256,7 @@ Item {
                     model: root.shelves
 
                     TileRow {
+                        shelfId: "explore-category"
                         required property var modelData
                         title: modelData.title
                         entries: root.entriesOf(modelData)

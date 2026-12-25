@@ -306,10 +306,10 @@ func TestARemovedLibraryAddsNothingMore(t *testing.T) {
 	}
 	feed := shuffle.New([]shuffle.Pool{lib("keep", false), lib("gone", true)}, rand.New(rand.NewPCG(1, 2)))
 	asked, answer := make(chan struct{}), make(chan struct{})
-	p, ctx := castPlayer(s.T, Config{Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
+	p, ctx := castPlayer(s.T, Config{Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, map[source.Ref]Why, error) {
 		close(asked)
 		<-answer
-		return []source.Track{{Library: "gone", ID: "x"}, {Library: "l", ID: "y"}}, nil
+		return []source.Track{{Library: "gone", ID: "x"}, {Library: "l", ID: "y"}}, nil, nil
 	}})
 	noneGone := func(what string) {
 		s.Helper()

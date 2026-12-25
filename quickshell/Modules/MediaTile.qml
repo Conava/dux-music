@@ -15,6 +15,8 @@ StyledButton {
     required property var item
     property var lines: []
     property var lineOptions: ({})
+    // the shelf or page it is shown on, which a play or the page opened from it is recorded under
+    property string shelfId: ""
     // the page's tile size, "s", "m" or "l": the buttons and caption follow it
     property string tileSize: "m"
     // names the item's library on the art, for lists that mix libraries
@@ -81,7 +83,7 @@ StyledButton {
     // tracks without an album tag sit under the placeholder "Unknown Album", which isn't a page to open
     onClicked: {
         if (kind !== "track")
-            Router.openItem(kind, item);
+            Router.openItem(kind, item, shelfId);
         else
             activated();
     }
@@ -124,10 +126,12 @@ StyledButton {
         id: menu
         kind: root.kind
         item: root.kind === "track" ? null : root.item
+        shelfId: root.shelfId
     }
 
     TrackMenu {
         id: trackMenu
+        shelfId: root.shelfId
         tracks: root.kind === "track" && root.item ? [root.item] : []
     }
 
@@ -219,12 +223,15 @@ StyledButton {
                 iconFilled: true
                 Accessible.name: I18n.tr("Play %1", "play button, %1 is the album or playlist").arg(root.item?.title ?? root.item?.name ?? "")
                 onClicked: {
+                    // a track's play is counted by its shelf
+                    if (root.kind !== "track")
+                        SuggestionService.act("played", root.shelfId, root.kind, root.item);
                     if (root.item.live && (root.kind === "album" || root.kind === "playlist"))
-                        PlayerService.playLive(root.kind, root.item, false);
+                        PlayerService.playLive(root.kind, root.item, false, undefined, undefined, undefined, root.shelfId);
                     else if (root.kind === "album")
-                        PlayerService.playAlbum(root.item.id, false);
+                        PlayerService.playAlbum(root.item.id, false, 0, null, root.shelfId);
                     else if (root.kind === "playlist")
-                        PlayerService.playPlaylist(root.item.id, false);
+                        PlayerService.playPlaylist(root.item.id, false, undefined, undefined, undefined, root.shelfId);
                     else
                         root.activated();
                 }

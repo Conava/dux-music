@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -65,8 +66,8 @@ func TestQueueContinues(t *testing.T) {
 			opts := DefaultOptions()
 			opts.AutoContinue = tc.auto
 			p, ctx := castPlayer(t, Config{Options: opts,
-				Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
-					return tracks("a", "b", "c"), nil
+				Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, map[source.Ref]Why, error) {
+					return tracks("a", "b", "c"), nil, nil
 				}})
 			require.NoError(t, p.Play(ctx, tracks("a", "b"), 1, Origin{}))
 			if tc.act != nil {
@@ -102,11 +103,11 @@ func TestFailedContinueIsRetried(t *testing.T) {
 			opts := DefaultOptions()
 			opts.AutoContinue = ContinueSimilar
 			p, ctx := castPlayer(t, Config{Options: opts,
-				Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
+				Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, map[source.Ref]Why, error) {
 					if calls.Add(1) == 1 {
-						return nil, tc.first
+						return nil, nil, tc.first
 					}
-					return tracks("c"), nil
+					return tracks("c"), nil, nil
 				}})
 			require.NoError(t, p.Play(ctx, tracks("a", "b"), 1, Origin{}))
 			require.Eventually(t, func() bool {
@@ -132,8 +133,8 @@ func TestClearStopsContinuing(t *testing.T) {
 		opts := DefaultOptions()
 		opts.AutoContinue = mode
 		p, ctx := castPlayer(t, Config{Options: opts,
-			Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
-				return continues(), nil
+			Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, map[source.Ref]Why, error) {
+				return continues(), nil, nil
 			}})
 		return p, ctx
 	}
@@ -267,8 +268,8 @@ func TestContinuingBelongsToItsQueue(t *testing.T) {
 	s := testenv.NewSteps(t)
 	opts := DefaultOptions()
 	p, ctx := castPlayer(s.T, Config{Options: opts,
-		Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
-			return nil, nil
+		Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, map[source.Ref]Why, error) {
+			return nil, nil, nil
 		}})
 	continuing := func() bool {
 		s.Helper()
@@ -309,10 +310,10 @@ func TestContinuingBelongsToItsQueue(t *testing.T) {
 func TestALateContinueAddsNothing(t *testing.T) {
 	s := testenv.NewSteps(t)
 	asked, release := make(chan struct{}, 8), make(chan struct{}, 8)
-	p, ctx := castPlayer(s.T, Config{Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
+	p, ctx := castPlayer(s.T, Config{Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, map[source.Ref]Why, error) {
 		asked <- struct{}{}
 		<-release
-		return tracks("x", "y"), nil
+		return tracks("x", "y"), nil, nil
 	}})
 	t.Cleanup(func() { close(release) })
 	feeding := func() bool {
@@ -352,7 +353,7 @@ func TestContinueSeeds(t *testing.T) {
 	opts := DefaultOptions()
 	opts.AutoContinue = ContinueSimilar
 	p, ctx := castPlayer(s.T, Config{Options: opts,
-		Continue: func(_ context.Context, _ string, from []source.Track, _ map[source.Ref]bool) ([]source.Track, error) {
+		Continue: func(_ context.Context, _ string, from []source.Track, _ map[source.Ref]bool) ([]source.Track, map[source.Ref]Why, error) {
 			mu.Lock()
 			defer mu.Unlock()
 			var got []string
@@ -360,7 +361,7 @@ func TestContinueSeeds(t *testing.T) {
 				got = append(got, t.ID)
 			}
 			seeds = append(seeds, got)
-			return tracks(fmt.Sprintf("c%d", len(seeds))), nil
+			return tracks(fmt.Sprintf("c%d", len(seeds))), nil, nil
 		}})
 	calls := func() int {
 		mu.Lock()
@@ -402,8 +403,8 @@ func TestRealMPVContinuesTheQueue(t *testing.T) {
 	s := testenv.NewSteps(t)
 	res := wavs(s, 0.6, "a", "b")
 	p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res,
-		Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
-			return tracks("b"), nil
+		Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, map[source.Ref]Why, error) {
+			return tracks("b"), nil, nil
 		}})
 	ctx := run(s.T, context.Background(), p)
 
@@ -429,4 +430,36 @@ func TestRealMPVContinuesTheQueue(t *testing.T) {
 		st, _ := p.Status(ctx)
 		return st.Track != nil && st.Track.ID == "b"
 	}, testenv.Wait, 20*time.Millisecond, "the queue did not continue")
+}
+
+// A track auto-continue added says why, to the history and after a restart.
+func TestAutoTracksKeepWhyTheyWereChosen(t *testing.T) {
+	why := Why{Mode: ContinueSimilar, Signal: "genre", Seed: source.Ref{Library: "l", ID: "a"}}
+	synctest.Test(t, func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "player-state.json")
+		opts := DefaultOptions()
+		opts.AutoContinue = ContinueSimilar
+		r := newListenRig(t, Config{Options: opts, StatePath: path,
+			Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, map[source.Ref]Why, error) {
+				c := tracks("c")
+				c[0].Duration = fakeDuration
+				return c, map[source.Ref]Why{c[0].Ref(): why}, nil
+			}})
+		r.play("a")
+		r.listen(5)
+		r.ok(r.p.Next(r.ctx))
+		r.listen(3)
+		r.quit()
+
+		require.Len(t, r.ended, 2)
+		assert.Nil(t, r.ended[0].Why, "picked")
+		assert.Equal(t, &why, r.ended[1].Why)
+
+		p := New(Config{StatePath: path, Options: opts})
+		p.restore()
+		items := p.queue.Items()
+		require.Len(t, items, 2)
+		assert.Nil(t, items[0].Why)
+		assert.Equal(t, &why, items[1].Why)
+	})
 }

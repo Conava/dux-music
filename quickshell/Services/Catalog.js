@@ -919,6 +919,116 @@ function contextOf(origin) {
     };
 }
 
+// the stable id of a Home shelf: a service's shelf by its own name, a recommendation feed by the feed, else the
+// kind of source it shows
+function shelfId(shelf) {
+    if (shelf.type === "recommendation")
+        return feedShelfId(shelf.options.feed ?? "");
+    return shelf.type === "serviceShelf" ? shelf.options.shelf ?? "" : shelf.type;
+}
+
+// A feed's id may be a title, and the daemon takes ASCII ids of at most 64 characters: the feed's ASCII letters, or
+// a hash of it where it has none
+function feedShelfId(feed) {
+    const slug = feed.replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 59);
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < feed.length; i++)
+        hash = Math.imul(hash ^ feed.charCodeAt(i), 0x01000193);
+    return "feed-" + (slug || (hash >>> 0).toString(16));
+}
+
+// "Listen again" is the user's own history rather than a suggestion
+function ownHistoryFeed(feed, title) {
+    return /^(FEmusic_)?listen[-_]again$/.test(feed) || title === "Listen again";
+}
+
+// The context of tracks queued from a shelf, so their listens say so; null from anywhere else
+function queuedFrom(tracks, shelf) {
+    if (!shelf || tracks.length === 0)
+        return null;
+    if (tracks.length > 1)
+        return {
+            "type": "tracks",
+            "shelf": shelf
+        };
+    const track = tracks[0];
+    return {
+        "type": "track",
+        "id": track.library + ":" + track.id,
+        "name": track.title ?? "",
+        "shelf": shelf
+    };
+}
+
+// The origin the daemon stores with a queue, from a play context {type, id?, name?, albums?, shelf?}. known is
+// what the UI knows of the item: album(id), playlist(id), artist(id), libraryName(id), genreName(id), searchQuery.
+function originOf(context, known) {
+    const origin = kindOrigin(context ?? {}, known);
+    if (context?.albums === true)
+        origin.albums = true;
+    if (context?.shelf)
+        origin.shelf = context.shelf;
+    return origin;
+}
+
+function kindOrigin(context, known) {
+    const id = context.id ?? "";
+    const at = id.indexOf(":");
+    // an item the catalog doesn't hold (live, or an artist on tracks only) still says where it lives in its id
+    const item = (found, name) => ({
+                "kind": context.type,
+                "library": found?.library ?? id.slice(0, Math.max(at, 0)),
+                "id": found?.rawId ?? id.slice(at + 1),
+                "name": name ?? context.name ?? ""
+            });
+    switch (context.type) {
+    case "track":
+        return item();
+    case "album":
+        {
+            const a = known.album(id);
+            return item(a, a?.title);
+        }
+    case "playlist":
+        {
+            const p = known.playlist(id);
+            return item(p, p?.name);
+        }
+    case "artist":
+        {
+            const a = known.artist(id);
+            return item(a, a?.name);
+        }
+    case "library":
+        return {
+            "kind": "library",
+            "library": id,
+            "id": id,
+            "name": known.libraryName(id)
+        };
+    case "genre":
+    case "view":
+        return {
+            "kind": context.type,
+            "id": id,
+            "name": context.type === "genre" ? known.genreName(id) : ""
+        };
+    case "search":
+        return {
+            "kind": "search",
+            "name": known.searchQuery
+        };
+    case "favorites":
+    case "history":
+        return {
+            "kind": context.type
+        };
+    }
+    return {
+        "kind": "tracks"
+    };
+}
+
 // What a kept order (resort) depends on besides its items. A sort by library or by a custom column can show a
 // library's name, so a rename invalidates it.
 function sortSignature(type, options, sortKey, template, libraries) {

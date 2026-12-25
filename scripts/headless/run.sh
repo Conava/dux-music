@@ -1992,6 +1992,10 @@ cat >>"$W/tree/shell.qml" <<'Q'
             return Router.settingsFocused;
         }
         // removes one queue entry the way a queue row's Remove does: at once, with the Undo toast
+        // removes a playlist's first track the way its row's Remove does: at once, with the Undo toast
+        function removeFirstFromPlaylist(id: string): void {
+            Router.removeFromPlaylist(id, [0], PlaylistService.playlist(id).items.slice(0, 1).map(t => t));
+        }
         function removeFromQueue(index: int): void {
             Router.removeFromQueue([index]);
         }

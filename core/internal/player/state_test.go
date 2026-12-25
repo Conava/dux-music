@@ -154,11 +154,11 @@ func TestARestartBringsBackTheQueueAndItsSettings(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "player-state.json")
 	opts := DefaultOptions()
 	opts.AutoContinue = ContinueSimilar
-	cfg := Config{StatePath: path, Options: opts, Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, error) {
-		return nil, nil
+	cfg := Config{StatePath: path, Options: opts, Continue: func(context.Context, string, []source.Track, map[source.Ref]bool) ([]source.Track, map[source.Ref]Why, error) {
+		return nil, nil, nil
 	}}
 	p := New(cfg)
-	p.queue.Replace(tracks("a", "b", "c"), 1, Origin{Kind: "playlist", ID: "p", Name: "Mix"})
+	p.queue.Replace(tracks("a", "b", "c"), 1, Origin{Kind: "playlist", ID: "p", Name: "Mix", Shelf: "playlists"})
 	require.NoError(s, p.queue.SetRepeat(RepeatAll))
 	p.pos, p.volume, p.contMode = 42.5, 60, ContinueOff
 	p.markDirty()
@@ -175,6 +175,7 @@ func TestARestartBringsBackTheQueueAndItsSettings(t *testing.T) {
 	assert.Equal(s, 60.0, st.Volume)
 	assert.Equal(s, RepeatAll, st.Repeat)
 	assert.Equal(s, "Mix", r.queue.Origin().Name)
+	assert.Equal(s, "playlists", r.queue.Origin().Shelf)
 
 	s.Step("continuing turned off for it stays off")
 	assert.False(s, st.Continuing)

@@ -176,9 +176,12 @@ Item {
     }
     readonly property string type: context.type
     readonly property string pageItem: context.itemId ?? ""
+    // the pages that a Home shelf's title opens and whose context alone wouldn't say which list it is
+    readonly property string shelfId: mostPlayed ? "mostPlayed" : page === "albums" && itemId === "recent" ? "recentlyAdded" : page === "artists" && itemId === "subscribed" ? "subscriptions" : ""
     readonly property var playContext: context.play ?? ({
             "type": root.page === "mostPlayed" || root.page === "tracks" ? "tracks" : root.page === "collection" ? type : root.page,
-            "id": root.itemId
+            "id": root.itemId,
+            "shelf": root.shelfId
         })
     readonly property string kind: UiConfig.kindOf(type)
     // Most played and the fixed-order pages start at their own sort each time: a click on a header lasts until the page goes
@@ -840,6 +843,7 @@ Item {
 
             delegate: MediaRow {
                 id: row
+                shelfId: root.shelfId
                 required property int index
                 readonly property var live: root.shownItems[index]
                 // a removed row (index -1) keeps its item while it leaves; a shorter list reaches the rows a moment
@@ -923,6 +927,7 @@ Item {
             }
 
             delegate: MediaTile {
+                shelfId: root.shelfId
                 required property int index
                 readonly property var live: root.shownItems[index]
                 // a removed tile (index -1) keeps its item while it leaves

@@ -156,8 +156,8 @@ type Config struct {
 	// Continue returns tracks to play when the queue runs out and
 	// continuing is on; mode is ContinueRandom or ContinueSimilar. seeds are
 	// the session's tracks, newest last. Tracks in queued are already in the
-	// queue and should not come back.
-	Continue func(ctx context.Context, mode string, seeds []source.Track, queued map[source.Ref]bool) ([]source.Track, error)
+	// queue and should not come back. It also says why it chose each of them.
+	Continue func(ctx context.Context, mode string, seeds []source.Track, queued map[source.Ref]bool) ([]source.Track, map[source.Ref]Why, error)
 	// Refeed rebuilds the feed of a restored queue that was a shuffle over
 	// whole libraries (PlayFeed), from its origin.
 	Refeed func(ctx context.Context, origin Origin) (Feed, error)

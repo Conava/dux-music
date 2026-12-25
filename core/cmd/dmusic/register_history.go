@@ -100,15 +100,19 @@ func recordListening(bus *ipc.Bus, s *history.Store) (stop func()) {
 				}
 				return err
 			}
+		case player.TurnedDown:
+			write = func(ctx context.Context) error { return s.TurnedDown(ctx, v) }
 		case ipc.Reaction:
 			write = func(ctx context.Context) error { return s.React(ctx, v) }
+		case ipc.PlaylistChange:
+			write = func(ctx context.Context) error { return s.PlaylistEdited(ctx, v) }
 		default:
 			return
 		}
 		if err := retry(live, stopping, write); err != nil {
 			log.Warnf("history: %v", err)
 		}
-	}, player.TopicListen, ipc.TopicReaction)
+	}, player.TopicListen, player.TopicTurnedDown, ipc.TopicReaction)
 	return func() {
 		close(stopping)
 		deadline := time.AfterFunc(shutdownTimeout, end)

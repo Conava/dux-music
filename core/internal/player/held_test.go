@@ -287,7 +287,7 @@ func TestUpcomingFollowsEveryChangeOfTheQueue(t *testing.T) {
 		"insert":   func() { q.Insert(some(), at()) },
 		"grow":     func() { q.Grow(some(), some()) },
 		"extend":   func() { q.Extend(some()) },
-		"auto":     func() { q.ExtendAuto(some()) },
+		"auto":     func() { q.ExtendAuto(some(), nil) },
 		"remove":   func() { _, _ = q.Remove(at()) },
 		"drop":     func() { q.DropLibrary("yt") },
 		"move":     func() { _ = q.Move(at(), at()) },
