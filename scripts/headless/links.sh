@@ -167,6 +167,7 @@ hyprctl dispatch "hl.dsp.window.resize({x=1400,y=900})" >/dev/null
 settle 1
 go home
 settle 2
+fact "a page change closes the popup" "$(no_popup && echo yes || echo no)" yes
 ui focusSearch
 settle 1
 shot links-home

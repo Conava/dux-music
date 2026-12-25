@@ -22,7 +22,7 @@ func init() {
 	var closeHistory func()
 	addFeature(feature{
 		register: func(r *ipc.Registry, d *daemon) {
-			history.Register(r, historyStore.Load, func(t string, v any) { d.Bus.Publish(t, v) })
+			history.Register(r, historyStore.Load, publishHistory(d))
 		},
 		start: func(d *daemon) error {
 			s, err := history.Open(d.Ctx, filepath.Join(d.DataDir, "history.db"))

@@ -721,6 +721,13 @@
     "comment": ""
   },
   {
+    "term": "Add a YouTube Music library to open this link.",
+    "translation": "",
+    "context": "search popup",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Add a library to continue.",
     "translation": "",
     "context": "setup footer reason while no library is added",
@@ -2016,6 +2023,13 @@
     "comment": ""
   },
   {
+    "term": "Clear recent searches",
+    "translation": "",
+    "context": "button under the last searches",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Clear selection",
     "translation": "",
     "context": "selection bar action",
@@ -2233,6 +2247,13 @@
     "comment": ""
   },
   {
+    "term": "Copy link",
+    "translation": "",
+    "context": "menu action that copies the web link of an item",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Copy the Cookie request header and paste it here.",
     "translation": "",
     "context": "cookie guide step, Cookie is the header's name",
@@ -2411,6 +2432,13 @@
     "term": "Couldn't connect to this server",
     "translation": "",
     "context": "why a server connection test failed",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't copy the link",
+    "translation": "",
+    "context": "toast when an item has no web link",
     "reference": "",
     "comment": ""
   },
@@ -2621,6 +2649,13 @@
     "term": "Couldn't open the library",
     "translation": "",
     "context": "library error",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't open the link",
+    "translation": "",
+    "context": "search popup when the service doesn't answer",
     "reference": "",
     "comment": ""
   },
@@ -3164,7 +3199,7 @@
     "comment": ""
   },
   {
-    "term": "Deletes plays, history and play counts on this device. Favorites, ratings and server play counts stay.",
+    "term": "Deletes plays, history, play counts and recent searches on this device. Favorites, ratings and server play counts stay.",
     "translation": "",
     "context": "delete plays and history confirmation",
     "reference": "",
@@ -4753,6 +4788,13 @@
     "comment": ""
   },
   {
+    "term": "Link copied",
+    "translation": "",
+    "context": "toast after copying an item's web link",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "List",
     "translation": "",
     "context": "view layout option",
@@ -4784,6 +4826,13 @@
     "term": "Loading lyrics",
     "translation": "",
     "context": "lyrics loading indicator",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Loading…",
+    "translation": "",
+    "context": "search popup while a pasted link is read",
     "reference": "",
     "comment": ""
   },
@@ -5929,6 +5978,20 @@
     "comment": ""
   },
   {
+    "term": "Open album",
+    "translation": "",
+    "context": "search popup, what Enter does with a pasted album link",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Open artist",
+    "translation": "",
+    "context": "search popup, what Enter does with a pasted artist link",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Open folder",
     "translation": "",
     "context": "button that shows a folder in the file manager",
@@ -5946,6 +6009,13 @@
     "term": "Open or close full view",
     "translation": "",
     "context": "fixed keyboard shortcut",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Open playlist",
+    "translation": "",
+    "context": "search popup, what Enter does with a pasted playlist link",
     "reference": "",
     "comment": ""
   },
@@ -6198,6 +6268,13 @@
     "term": "Play or pause",
     "translation": "",
     "context": "fixed keyboard shortcut",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Play song",
+    "translation": "",
+    "context": "search popup, what Enter does with a pasted song link",
     "reference": "",
     "comment": ""
   },
@@ -6722,7 +6799,7 @@
   {
     "term": "Remove",
     "translation": "",
-    "context": "button that removes an item | home edit mode: remove a shelf",
+    "context": "Remove | button that removes an item | home edit mode: remove a shelf",
     "reference": "",
     "comment": ""
   },
@@ -8676,6 +8753,20 @@
     "term": "This isn't a Metrolist backup",
     "translation": "",
     "context": "toast when an imported zip file is something else",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "This link can't be opened.",
+    "translation": "",
+    "context": "search popup",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "This link is private or doesn't exist.",
+    "translation": "",
+    "context": "search popup",
     "reference": "",
     "comment": ""
   },

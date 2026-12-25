@@ -45,6 +45,12 @@ Item {
             SearchService.update(text);
     }
     onRowsChanged: index = Math.max(linked ? 0 : -1, Math.min(index, rows.length - 1))
+    // the list belongs to the page it opened over; typing moves to the search page and keeps it
+    readonly property string route: Router.route
+    onRouteChanged: {
+        if (Router.page !== "search")
+            dismissed = true;
+    }
     onShownChanged: place()
 
     Connections {

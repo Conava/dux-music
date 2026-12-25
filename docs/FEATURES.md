@@ -98,8 +98,8 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 
 - Search ignores case and accents ("bjork" finds Björk), finds each word in any field ("daft lose" finds "Lose Yourself Tonight" by Daft Robots) and ranks exact, then starting, then contained matches first, titles above albums and artists.
 - App search groups its results with a Top result first and Settings last. A group opens as its own page, and the arrow keys and Enter move through the results.
-- While typing, the search field suggests names from the libraries at once and, after a short pause, what YouTube Music suggests for the text (asked without the session).
-- The empty field lists the last 20 searches, kept on the device. The × button or Delete on a highlighted one removes it, and Clear recent searches removes all.
+- While typing, the search field suggests names from the libraries at once and, after a short pause, what YouTube Music suggests for the text (asked without the session, and not while online search is off).
+- The empty field lists the last 20 searches, kept on the device. The × button or Delete on a highlighted one removes it, and Clear recent searches removes all. With the listening history off, none are saved or shown; Delete local data removes them too.
 - The arrows move through the list, Enter picks, and Escape closes it.
 - Settings are searchable.
 

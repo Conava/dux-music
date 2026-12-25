@@ -15,9 +15,10 @@ import (
 )
 
 // SearchDeps is what the search field's suggestions need. Online says whether services may be asked,
-// Record whether searches are kept.
+// Record whether searches are kept and shown.
 type SearchDeps struct {
-	Recent         *searches.Recent
+	// Recent is opened after the methods are registered.
+	Recent         func() *searches.Recent
 	Online, Record func() bool
 }
 
@@ -80,17 +81,21 @@ func handleSearch(ctx context.Context, w *ConnWriter, req Request, deps Deps, s 
 		ask.stop()
 		ReplyOK(w, req.ID, nil)
 	case "search.recent":
-		w.Respond(req.ID, s.Recent.List())
+		recent := []string{}
+		if s.Record() {
+			recent = s.Recent().List()
+		}
+		w.Respond(req.ID, recent)
 	case "search.remember":
 		var err error
 		if s.Record() {
-			err = s.Recent.Add(query)
+			err = s.Recent().Add(query)
 		}
 		ReplyOK(w, req.ID, err)
 	case "search.forget":
-		ReplyOK(w, req.ID, s.Recent.Remove(query))
+		ReplyOK(w, req.ID, s.Recent().Remove(query))
 	case "search.clear":
-		ReplyOK(w, req.ID, s.Recent.Clear())
+		ReplyOK(w, req.ID, s.Recent().Clear())
 	}
 }
 
@@ -164,6 +169,10 @@ func onlineMatches(ctx context.Context, deps Deps, s SearchDeps, ask *onlineAsk,
 			}
 		}
 		break
+	}
+	// Turned off while the request ran.
+	if !s.Online() {
+		return []string{}
 	}
 	return out
 }

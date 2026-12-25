@@ -4,25 +4,52 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/spf13/cobra"
 
+	"github.com/Conava/dux-music/core/internal/history"
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/searches"
 )
 
 // Web links of a library's items, and the search field's suggestions and recent searches.
 func init() {
-	addFeature(feature{register: func(r *ipc.Registry, d *daemon) {
-		ipc.RegisterLinks(r, &d.Deps, d.Player)
-		ipc.RegisterSearch(r, &d.Deps, ipc.SearchDeps{
-			Recent: searches.Open(filepath.Join(d.DataDir, "searches.json")),
-			// Neither has a setting yet: connect onlineSearch and recordHistory here.
-			Online: func() bool { return true },
-			Record: func() bool { return true },
-		})
-	}})
+	addFeature(feature{
+		register: func(r *ipc.Registry, d *daemon) {
+			ipc.RegisterLinks(r, &d.Deps, d.Player)
+			ipc.RegisterSearch(r, &d.Deps, searchDeps(d))
+		},
+		start: func(d *daemon) error {
+			d.Searches = searches.Open(filepath.Join(d.DataDir, "searches.json"))
+			return nil
+		},
+	})
 	rootCmd.AddCommand(linkCmd, searchesCmd)
 	searchesCmd.AddCommand(searchesRemoveCmd, searchesClearCmd)
+}
+
+func searchDeps(d *daemon) ipc.SearchDeps {
+	return ipc.SearchDeps{
+		Recent: func() *searches.Recent { return d.Searches },
+		Online: func() bool { return d.Settings.Get().OnlineSearch },
+		Record: func() bool {
+			listening, _ := d.Settings.Get().Recording()
+			return listening
+		},
+	}
+}
+
+// publishHistory is what the history's methods publish with. Clearing the
+// history takes the recent searches along.
+func publishHistory(d *daemon) func(string, any) {
+	return func(topic string, v any) {
+		if ev, _ := v.(map[string]any); topic == history.Topic && ev["type"] == "cleared" && d.Searches != nil {
+			if err := d.Searches.Clear(); err != nil {
+				log.Warnf("recent searches: %v", err)
+			}
+		}
+		d.Bus.Publish(topic, v)
+	}
 }
 
 var linkCmd = &cobra.Command{
