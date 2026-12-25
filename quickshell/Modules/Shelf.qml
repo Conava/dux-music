@@ -25,12 +25,16 @@ Column {
             "id": shelf.options.source ?? ""
         })
     readonly property var savedView: source.type === "view" ? UiConfig.effective.savedViews.find(v => v.id === source.id) ?? null : null
-    // a recommendation or service shelf: [{type, item}] of its feed, mixed kinds, filled once the library answers
-    property var feedItems: []
+    // a recommendation, service or suggested shelf: [{type, item}] of its feed, mixed kinds, filled once it is answered
+    property var feedAll: []
+    // without the artists hidden from suggestions
+    readonly property var feedItems: suggests ? feedAll.filter(e => !RecommendationService.hides(e.type, e.item)) : feedAll
     property bool feedLoaded: false
     readonly property bool recommended: source.type === "recommendation"
     readonly property bool service: source.type === "serviceShelf"
-    readonly property bool mixed: recommended || service
+    // the app's own suggestions
+    readonly property bool suggested: source.type === "suggested"
+    readonly property bool mixed: recommended || service || suggested
     readonly property string serviceLibrary: service ? OnlineCatalogService.homeShelfLibrary(source.id) : ""
     // New releases and Trending of a library without Home shelves (signed out) come from its Explore answer
     readonly property string exploreLibrary: service && serviceLibrary === "" && Catalog.exploreEntries(shelf.options.shelf ?? "", null) !== null && OnlineCatalogService.exploreLibraries.some(l => l.id === source.id) ? source.id : ""
@@ -55,6 +59,7 @@ Column {
             return UiConfig.kindOf(savedView?.type ?? "albums");
         case "recommendation":
         case "serviceShelf":
+        case "suggested":
             return feedItems.length > 0 && feedItems.every(e => e.type === "track") ? "track" : "album";
         }
         return "album";
@@ -111,6 +116,7 @@ Column {
             });
         case "recommendation":
         case "serviceShelf":
+        case "suggested":
             return feedItems.map(e => e.item);
         case "view":
             {
@@ -153,7 +159,7 @@ Column {
         const fade = feedWaiting && entries.length > 0 && Theme.animationsEnabled;
         if (fade)
             reveal = 0;
-        feedItems = entries;
+        feedAll = entries;
         feedWaiting = false;
         if (fade)
             revealIn.restart();
@@ -199,8 +205,8 @@ Column {
     // a hidden item leaves a shelf that shows it at once
     readonly property int hiddenCount: SettingsData.hiddenItems.length
     onHiddenCountChanged: {
-        if (feedItems.length > 0)
-            feedItems = Hidden.entries(OnlineCatalogService.hidden, feedItems);
+        if (feedAll.length > 0)
+            feedAll = Hidden.entries(OnlineCatalogService.hidden, feedAll);
     }
 
     function loadFeed() {
@@ -243,7 +249,7 @@ Column {
         serviceAskedOf = serviceLibrary;
         const library = serviceLibrary;
         const wanted = shelf.options.shelf ?? "";
-        feedItems = [];
+        feedAll = [];
         feedWaiting = false;
         if (library === "")
             return;
@@ -253,7 +259,7 @@ Column {
         const have = releases ? OnlineCatalogService.knownOwned(library) : null;
         // without what the user has, the last answer would show albums that are about to leave
         if (known && (!releases || have)) {
-            feedItems = releases ? composeReleases(known, OnlineCatalogService.knownHomeShelf(library, "new-releases"), have) : entriesOf(known);
+            feedAll = releases ? composeReleases(known, OnlineCatalogService.knownHomeShelf(library, "new-releases"), have) : entriesOf(known);
         } else {
             // empty last time: no room until the answer says otherwise
             feedWaiting = !SettingsData.shelfKnownEmpty(library, wanted);
@@ -293,7 +299,7 @@ Column {
         exploreAskedOf = exploreLibrary;
         const library = exploreLibrary;
         const wanted = shelf.options.shelf ?? "";
-        feedItems = [];
+        feedAll = [];
         feedWaiting = false;
         if (library === "")
             return;
@@ -318,6 +324,20 @@ Column {
     onExploreAccountChanged: {
         if (exploreAskedOf === exploreLibrary && exploreAsked >= 0 && exploreAsked !== exploreAccount)
             loadExplore();
+    }
+
+    readonly property var own: suggested ? RecommendationService.shelf(shelfId) : null
+    readonly property bool ownExpected: suggested && RecommendationService.expects(shelfId)
+    onOwnExpectedChanged: loadOwn()
+    onOwnChanged: loadOwn()
+
+    function loadOwn() {
+        if (!suggested)
+            return;
+        if (own === null && ownExpected)
+            feedWaiting = true;
+        else
+            arrive(own?.items ?? []);
     }
 
     NumberAnimation {
@@ -425,6 +445,7 @@ Column {
         case "playlists":
             return UiConfig.playlistsRoute() === "collection" ? ["collection", "", "playlists"] : ["playlists", ""];
         case "recommendation":
+        case "suggested":
             return null;
         case "serviceShelf":
             if (exploreLibrary !== "")
@@ -448,7 +469,7 @@ Column {
     readonly property string shelfId: Catalog.shelfId(shelf)
     // a service's own shelves and feeds; a feed's title says whether it is one, so it waits for that
     readonly property string feedTitle: recommended ? OnlineCatalogService.recommendationTitle(source.id, feed) : ""
-    readonly property bool suggests: service || feedTitle !== "" && !Catalog.ownHistoryFeed(feed, feedTitle)
+    readonly property bool suggests: service || suggested || feedTitle !== "" && !Catalog.ownHistoryFeed(feed, feedTitle)
     // what a play from this shelf is, and that it came from here
     readonly property var playContext: Object.assign({
         "shelf": shelfId

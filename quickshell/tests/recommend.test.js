@@ -15,7 +15,7 @@ const known = { "track": () => null, "album": id => id === "local:al1" ? { "libr
 {
     const answer = { "day": "2026-12-26", "shelves": [
         { "id": "because", "seed": { "kind": "artist", "library": "yt", "id": "UCs", "name": "Seed" }, "items": [
-            { "kind": "album", "library": "yt", "id": "MP", "title": "New", "artist": "A", "artistId": "UCa", "coverId": "c", "reason": reason, "policy": "p1" },
+            { "kind": "album", "library": "yt", "id": "MP", "title": "New", "artist": "A", "artistId": "UCa", "coverId": "c", "reason": reason, "policy": 3 },
             { "kind": "album", "library": "local", "id": "al1", "title": "Mine", "artist": "B", "artistId": "ar", "reason": { "code": "because" } },
             { "kind": "artist", "library": "yt", "id": "UCx", "title": "Someone", "reason": reason },
             { "kind": "track", "library": "yt", "id": "v1", "title": "Song", "artist": "A", "artistId": "UCa", "duration": 100, "reason": reason },
@@ -33,7 +33,7 @@ const known = { "track": () => null, "album": id => id === "local:al1" ? { "libr
     const [album, mine, artist, track, gone] = shelves[0].items;
     assert.deepStrictEqual([gone.item.id, gone.item.live], ["local:gone", undefined], "only an online catalog's items open and play from there");
     assert.deepStrictEqual([album.type, album.item.id, album.item.rawId, album.item.title, album.item.artistId, album.item.coverId, album.item.live], ["album", "yt:MP", "MP", "New", "yt:UCa", "c", true]);
-    assert.deepStrictEqual(album.item.suggestion, { "reason": "similar", "seedKind": "artist", "seedId": "UCs", "seedLibrary": "yt", "seedName": "Seed", "policy": "p1" });
+    assert.deepStrictEqual(album.item.suggestion, { "reason": "similar", "seedKind": "artist", "seedId": "UCs", "seedLibrary": "yt", "seedName": "Seed", "policy": 3 });
     assert.strictEqual(mine.item.favorite, true, "the catalog's own copy, with its marks");
     assert.strictEqual(mine.item.suggestion.reason, "because");
     assert.deepStrictEqual([artist.item.name, artist.item.id], ["Someone", "yt:UCx"]);
@@ -43,7 +43,7 @@ const known = { "track": () => null, "album": id => id === "local:al1" ? { "libr
 
     // what is counted names the reason, the seed and the policy
     const entry = S.itemEntry("because", "album", album.item);
-    assert.deepStrictEqual([entry.reason, entry.seedKind, entry.seedId, entry.seedLibrary, entry.policy], ["similar", "artist", "UCs", "yt", "p1"]);
+    assert.deepStrictEqual([entry.reason, entry.seedKind, entry.seedId, entry.seedLibrary, entry.policy], ["similar", "artist", "UCs", "yt", 3]);
     assert.strictEqual("seedName" in entry, false, "names stay out of the counts");
     assert.strictEqual("reason" in S.itemEntry("discover", "album", { "library": "yt", "id": "yt:q", "rawId": "q" }), false);
 }

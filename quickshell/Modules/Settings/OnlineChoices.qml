@@ -34,7 +34,7 @@ Column {
             searchable: false
             iconName: "groups"
             text: I18n.tr("Similar artists", "setting: ask ListenBrainz for artists similar to those played")
-            description: I18n.tr("Sends artist names to ListenBrainz.", "similar artists setting description")
+            description: I18n.tr("Sends artist names to ListenBrainz and MusicBrainz.", "similar artists setting description")
             checked: SettingsService.settings.similarArtistsOnline === true
             onToggled: value => SettingsService.setSetting("similarArtistsOnline", value)
         }
@@ -48,17 +48,6 @@ Column {
             description: I18n.tr("Stays on this device.", "listening history setting description in the setup")
             checked: SettingsService.settings.recordHistory === true
             onToggled: value => SettingsService.setSetting("recordHistory", value)
-        }
-
-        SettingsToggleRow {
-            objectName: "choiceReportPlays"
-            visible: OnlineServices.releases && SettingsService.has("reportPlays")
-            searchable: false
-            iconName: "upload"
-            text: I18n.tr("Plays to YouTube Music", "setting: report plays to the account's watch history")
-            description: I18n.tr("Adds plays to the account's watch history.", "plays to YouTube Music setting description")
-            checked: SettingsService.settings.reportPlays === true
-            onToggled: value => SettingsService.setSetting("reportPlays", value)
         }
     }
 

@@ -280,6 +280,19 @@ Singleton {
             return I18n.tr("Recommended", "home shelf of suggestions from an online library");
         case "serviceShelf":
             return onlineName(OnlineCatalogService.homeShelfLibraries);
+        case "suggested":
+            return I18n.tr("Suggestions", "home shelf kind: the app's own suggestions");
+        case "keepListening":
+            return I18n.tr("Keep listening", "home shelf: albums and playlists that were started and not finished");
+        case "because":
+            return I18n.tr("More like recent plays", "home shelf, before it names what it is similar to");
+        case "forgotten":
+            return I18n.tr("Forgotten favorites", "home shelf: favorites not played for a long time");
+        case "timeOfDay":
+            return I18n.tr("For this time of day", "home shelf: what is often played at this hour");
+        case "weekly":
+            return I18n.tr("Weekly mix", "home shelf: a mix that changes every week");
+        case "newReleases":
         case "new-from-artists":
             return I18n.tr("New from followed artists", "home shelf of an online library: new releases of followed artists");
         case "mixes":

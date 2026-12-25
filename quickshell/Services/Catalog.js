@@ -919,12 +919,12 @@ function contextOf(origin) {
     };
 }
 
-// the stable id of a Home shelf: a service's shelf by its own name, a recommendation feed by the feed, else the
+// the stable id of a Home shelf: a service's shelf and one of the app's suggestions by its own name, a recommendation feed by the feed, else the
 // kind of source it shows
 function shelfId(shelf) {
     if (shelf.type === "recommendation")
         return feedShelfId(shelf.options.feed ?? "");
-    return shelf.type === "serviceShelf" ? shelf.options.shelf ?? "" : shelf.type;
+    return shelf.type === "serviceShelf" || shelf.type === "suggested" ? shelf.options.shelf ?? "" : shelf.type;
 }
 
 // A feed's id may be a title, and the daemon takes ASCII ids of at most 64 characters: the feed's ASCII letters, or

@@ -30,6 +30,12 @@ Item {
     // daemon's library list arrives every shelf is unserved, so the card waits for it
     readonly property string cardShelf: sessionKind && CatalogService.librariesLoaded && !serviceAdded ? shown.find(s => unserved(s))?.id ?? "" : ""
 
+    Binding {
+        target: RecommendationService
+        property: "active"
+        value: root.onScreen && root.shown.some(s => s.type === "suggested")
+    }
+
     function unserved(shelf) {
         return shelf.type === "serviceShelf" && OnlineCatalogService.homeShelfLibrary(shelf.options.source ?? "") === "";
     }

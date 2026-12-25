@@ -99,6 +99,53 @@ Item {
         ];
     }
 
+    // The entries about suggesting an artist ({library, artistId, artist}, null for none), after the configured ones.
+    // pageOnly: the artist's own page, where only hiding applies.
+    function suggestionEntries(artist, pageOnly) {
+        if (!artist || preview)
+            return [];
+        if (RecommendationService.hidesArtist(artist))
+            return [
+                {
+                    "id": "unhideArtist",
+                    "text": I18n.tr("Unhide artist", "menu action: suggest a hidden artist again"),
+                    "icon": "visibility"
+                }
+            ];
+        const hide = {
+            "id": "hideArtist",
+            "text": I18n.tr("Hide artist", "menu action: never suggest this artist"),
+            "icon": "visibility_off"
+        };
+        return pageOnly ? [hide] : [
+            {
+                "id": "suggestLess",
+                "text": I18n.tr("Suggest less of this artist", "menu action"),
+                "icon": "thumb_down"
+            },
+            hide];
+    }
+
+    // true when id was one of them
+    function runSuggestion(id, artist) {
+        const undo = () => RecommendationService.undo(artist);
+        const name = artist?.artist || I18n.tr("Artist", "track list column");
+        switch (id) {
+        case "suggestLess":
+            RecommendationService.less(artist);
+            Router.offerUndo(I18n.tr("Suggesting less of %1", "toast, %1 is an artist").arg(name), undo);
+            return true;
+        case "hideArtist":
+            RecommendationService.hide(artist);
+            Router.offerUndo(I18n.tr("Hid %1 from suggestions", "toast, %1 is an artist").arg(name), undo);
+            return true;
+        case "unhideArtist":
+            RecommendationService.unhide(artist);
+            return true;
+        }
+        return false;
+    }
+
     function goToArtist(artistId, anchor) {
         if (linkedArtists.length > 1)
             openSubmenu("artist", anchor);

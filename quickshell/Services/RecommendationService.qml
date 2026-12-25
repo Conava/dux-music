@@ -14,6 +14,7 @@ Singleton {
     property var shelves: []
     // the daemon answered, so a missing shelf is empty rather than on its way
     property bool loaded: false
+    property string timeOfDayTitle: _partOfDay()
     // [{library, artistId, artist}]
     property var hidden: []
     readonly property var _hides: Recommend.hiddenIndex(hidden)
@@ -68,42 +69,69 @@ Singleton {
         // the same answer again rebuilds no tile
         if (JSON.stringify(next) !== JSON.stringify(shelves))
             shelves = next;
+        timeOfDayTitle = _partOfDay();
+        const ids = next.map(s => s.id);
+        if (_answer.preparing !== true && JSON.stringify(ids) !== JSON.stringify(SettingsData.suggestedShelves))
+            SettingsData.suggestedShelves = ids;
+    }
+
+    // the daemon divides the day at the same hours
+    function _partOfDay() {
+        const hour = new Date().getHours();
+        if (hour < 5 || hour >= 21)
+            return I18n.tr("Night", "home shelf title: suggestions for this time of day");
+        if (hour < 12)
+            return I18n.tr("Morning", "home shelf title: suggestions for this time of day");
+        if (hour < 17)
+            return I18n.tr("Afternoon", "home shelf title: suggestions for this time of day");
+        return I18n.tr("Evening", "home shelf title: suggestions for this time of day");
+    }
+
+    // a shelf that had something last time keeps its room until the daemon answers
+    function expects(id) {
+        return !loaded && SettingsData.suggestedShelves.indexOf(id) >= 0;
     }
 
     function shelf(id) {
         return Recommend.shelfOf(shelves, id);
     }
 
+    function hidesArtist(artist) {
+        return Recommend.hides(_hides, artist);
+    }
+
     function hides(kind, item) {
-        return Recommend.hides(_hides, Suggestions.artistOf(kind, item));
+        return hidesArtist(Suggestions.artistOf(kind, item));
     }
 
     // artist: {library, artistId, artist} of Suggestions.artistOf
-    function less(artist, done) {
-        _change("recs.less", artist, done);
+    function less(artist) {
+        _change("recs.less", artist);
     }
 
     // gone from the shelves at once; the daemon's list replaces this one
-    function hide(artist, done) {
+    function hide(artist) {
         hidden = hidden.concat([artist]);
-        _change("recs.hide", artist, done);
+        _change("recs.hide", artist);
     }
 
     function unhide(artist) {
-        hidden = hidden.filter(a => a.library !== artist.library || a.artistId !== artist.artistId || a.artist !== artist.artist);
+        hidden = _without(artist);
         _change("recs.unhide", artist);
+    }
+
+    function _without(artist) {
+        return hidden.filter(a => !Recommend.hides(Recommend.hiddenIndex([a]), artist));
     }
 
     // takes the last less or hide of this artist back
     function undo(artist) {
+        hidden = _without(artist);
         _change("recs.undo", artist);
     }
 
-    function _change(method, artist, done) {
-        DaemonBridge.request(method, artist, I18n.tr("Couldn't save the choice", "toast when suggesting less of an artist or hiding one fails"), () => {
-            root._loadHidden();
-            done?.();
-        }, () => root._loadHidden());
+    function _change(method, artist) {
+        DaemonBridge.request(method, artist, I18n.tr("Couldn't save the choice", "toast when suggesting less of an artist or hiding one fails"), () => root._loadHidden(), () => root._loadHidden());
     }
 
     function _loadHidden() {

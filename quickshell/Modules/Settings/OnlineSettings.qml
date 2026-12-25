@@ -16,6 +16,7 @@ SettingsPage {
     readonly property var keyProviders: (SettingsService.artistInfo.providers ?? []).filter(p => p.needsKey)
     readonly property string infoServices: (SettingsService.artistInfo.providers ?? []).map(p => p.name).join(", ")
     readonly property string serviceFirst: I18n.tr("Add a YouTube Music library first.", "why a setting of the online service is hidden")
+    readonly property string checkedLibrary: CatalogService.libraries.find(l => l.enabled && l.hideAI !== undefined)?.id ?? ""
     property bool keysShown: false
 
     // a service with a page of its own: the row opens it, the switch turns the service on and off
@@ -92,11 +93,11 @@ SettingsPage {
     }
 
     SettingsCard {
-        enabled: root.online
         title: I18n.tr("Asks a service", "online services settings section: what the app looks up")
 
         PageToggleRow {
             objectName: "onlineLyricsRow"
+            enabled: root.online
             page: "lyrics"
             iconName: "lyrics"
             title: I18n.tr("Online lyrics", "setting: ask the lyrics providers")
@@ -111,7 +112,7 @@ SettingsPage {
             text: I18n.tr("Look up artist info online", "general setting")
             keywords: "biography image"
             description: SettingsService.artistInfoKnown ? I18n.tr("Sends artist names to %1.", "artist info setting description, %1 lists online services").arg(root.infoServices) : PlayerService.unavailableText
-            enabled: SettingsService.artistInfoKnown
+            enabled: root.online && SettingsService.artistInfoKnown
             checked: root.settings.artistInfoOnline
             onToggled: value => SettingsService.setSetting("artistInfoOnline", value)
         }
@@ -119,7 +120,7 @@ SettingsPage {
         SettingsRow {
             visible: root.keyProviders.length > 0
             unavailableReason: SettingsService.artistInfoKnown ? "" : PlayerService.unavailableText
-            enabled: root.settings.artistInfoOnline
+            enabled: root.online && root.settings.artistInfoOnline
             iconName: "key"
             title: I18n.tr("API keys", "general setting: keys for online artist info services")
             keywords: "fanart"
@@ -144,7 +145,7 @@ SettingsPage {
                 id: keyRow
                 required property var modelData
                 width: parent?.width ?? 0
-                enabled: root.settings.artistInfoOnline
+                enabled: root.online && root.settings.artistInfoOnline
                 title: modelData.name
                 subtitle: modelData.hasKey ? I18n.tr("Key stored in the system keyring", "artist info API key state") : I18n.tr("No key set", "artist info API key state")
                 field.echoMode: TextInput.Password
@@ -170,18 +171,20 @@ SettingsPage {
 
         SettingsToggleRow {
             objectName: "similarArtistsRow"
+            enabled: root.online
             visible: SettingsService.has("similarArtistsOnline")
             unavailableReason: PlayerService.unavailableText
             iconName: "groups"
             text: I18n.tr("Similar artists", "setting: ask ListenBrainz for artists similar to those played")
             keywords: "listenbrainz recommendations suggestions"
-            description: I18n.tr("Sends artist names to ListenBrainz.", "similar artists setting description")
+            description: I18n.tr("Sends artist names to ListenBrainz and MusicBrainz.", "similar artists setting description")
             checked: root.settings.similarArtistsOnline === true
             onToggled: value => SettingsService.setSetting("similarArtistsOnline", value)
         }
 
         SettingsToggleRow {
             objectName: "onlineSearchRow"
+            enabled: root.online
             visible: OnlineServices.searchable && SettingsService.has("onlineSearch")
             unavailableReason: root.serviceFirst
             iconName: "search"
@@ -193,6 +196,7 @@ SettingsPage {
 
         SettingsToggleRow {
             objectName: "checkReleasesRow"
+            enabled: root.online
             visible: OnlineServices.releases && SettingsService.has("checkNewReleases")
             unavailableReason: root.serviceFirst
             iconName: "new_releases"
@@ -201,6 +205,20 @@ SettingsPage {
             description: I18n.tr("Asks YouTube Music about followed artists daily.", "new releases setting description")
             checked: root.settings.checkNewReleases === true
             onToggled: value => SettingsService.setSetting("checkNewReleases", value)
+        }
+
+        // part of the online library, so the switch above doesn't stop it
+        SettingsRow {
+            objectName: "aiCheckRow"
+            visible: root.checkedLibrary !== ""
+            unavailableReason: root.serviceFirst
+            iconName: "auto_awesome"
+            title: I18n.tr("AI label check", "online services setting: looks up which online songs are AI-generated")
+            keywords: "hide known ai songs blocklist"
+            subtitle: I18n.tr("Asks YouTube Music about shown songs and GitHub for a blocklist.", "AI label check description")
+            clickable: true
+            showChevron: true
+            onClicked: Router.openSettings("libraries/" + root.checkedLibrary)
         }
     }
 
@@ -227,18 +245,6 @@ SettingsPage {
             subtitle: I18n.tr("Shows the playing track on the Discord profile.", "discord presence description")
             checked: root.settings.discordPresence
             onToggled: value => SettingsService.setSetting("discordPresence", value)
-        }
-
-        SettingsToggleRow {
-            objectName: "reportPlaysRow"
-            visible: OnlineServices.releases && SettingsService.has("reportPlays")
-            unavailableReason: root.serviceFirst
-            iconName: "upload"
-            text: I18n.tr("Plays to YouTube Music", "setting: report plays to the account's watch history")
-            keywords: "watch history report"
-            description: I18n.tr("Adds plays to the account's watch history.", "plays to YouTube Music setting description")
-            checked: root.settings.reportPlays === true
-            onToggled: value => SettingsService.setSetting("reportPlays", value)
         }
     }
 

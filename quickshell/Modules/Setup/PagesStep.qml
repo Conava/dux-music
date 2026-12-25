@@ -60,7 +60,7 @@ SetupStep {
     }
 
     function shelfKey(shelf) {
-        const source = shelf.type === "serviceShelf" ? shelf.options.shelf : shelf.options?.source ?? "";
+        const source = Layouts.shelfWhich(shelf) || (shelf.options?.source ?? "");
         return "shelf:" + shelf.type + (source !== "" ? ":" + source : "");
     }
 
@@ -274,7 +274,7 @@ SetupStep {
 
                                     required property var modelData
                                     readonly property bool service: modelData.type === "serviceShelf"
-                                    readonly property string shelfId: service ? modelData.options.shelf : modelData.type
+                                    readonly property string shelfId: Layouts.shelfWhich(modelData) || modelData.type
 
                                     objectName: (service ? "serviceShelf-" : "shelf-") + shelfId
                                     markKey: root.shelfKey(modelData)

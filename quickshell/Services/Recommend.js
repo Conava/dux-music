@@ -17,7 +17,7 @@ function suggestionOf(raw) {
         "seedId": text(reason.seedId),
         "seedLibrary": text(reason.seedLibrary) || (text(reason.seedId) !== "" ? raw.library : ""),
         "seedName": text(reason.seedName),
-        "policy": text(raw.policy)
+        "policy": Number.isInteger(raw.policy) ? raw.policy : 0
     };
 }
 

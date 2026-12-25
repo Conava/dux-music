@@ -1028,6 +1028,8 @@ console.log("layouts: ok");
     assert.strictEqual(read("recentlyAdded", { "layout": "ranked" }).layout, "carousel");
     assert.strictEqual(read("playlists", { "layout": "lead", "size": "s" }).layout, "lead");
     assert.strictEqual(read("serviceShelf", { "shelf": "discover", "layout": "lead" }).layout, "lead");
+    assert.strictEqual(read("suggested", { "shelf": "forgotten", "layout": "grid" }).shelf, "forgotten");
+    assert.strictEqual(read("suggested", { "shelf": "bogus" }).shelf, "because");
     assert.strictEqual(read("playlists", { "layout": "wide", "size": "l" }).size, "l");
     assert.strictEqual(read("playlists", { "layout": "wide" }).layout, "carousel");
     assert.strictEqual(read("recentlyAdded", { "layout": "list", "columns": "auto" }).columns, "auto");
@@ -1039,6 +1041,7 @@ console.log("layouts: ok");
     assert.deepStrictEqual(L.defaultShelfLook("mostPlayed"), { "layout": "ranked", "size": "m" });
     assert.deepStrictEqual(L.defaultShelfLook("serviceShelf", "discover"), { "layout": "lead", "size": "m" });
     assert.deepStrictEqual(L.defaultShelfLook("favoriteTracks"), { "layout": "list", "size": "m" });
+    assert.deepStrictEqual(L.defaultShelfLook("suggested", "weekly"), { "layout": "carousel", "size": "m" });
     assert.strictEqual(L.defaultShelfLook("favoriteAlbums"), null);
     assert.strictEqual(L.defaultShelfLook("serviceShelf", "bogus"), null);
 }
@@ -1130,9 +1133,11 @@ console.log("layouts: ok");
 // the setup's Home: its shelves shown in its order, the ones Home has reused, the rest following unchanged
 {
     const home = () => L.effective({}).surfaces.home.zones.shelves;
-    const key = s => s.type === "serviceShelf" ? s.options.shelf : s.type;
+    const key = s => s.options.shelf ?? s.type;
     const list = L.setupHomeShelves(home());
-    assert.deepStrictEqual(list.map(key), ["search", "continue", "playlists", "new-from-artists", "favoriteTracks", "recentlyAdded", "mixes", "mostPlayed", "discover", "statistics"]);
+    assert.deepStrictEqual(list.map(key), ["search", "continue", "keepListening", "playlists", "because", "newReleases", "favoriteTracks", "recentlyAdded", "mixes", "mostPlayed", "discover", "statistics"]);
+    assert.deepStrictEqual(list.filter(s => s.type === "suggested").map(s => s.options.shelf), ["keepListening", "because", "newReleases", "discover"], "the app's own instead of the service's of the same name");
+    assert.ok(!home().some(s => s.type === "suggested"), "a Home nobody edited gets none by itself");
     assert.ok(list.every(s => !s.hidden));
     assert.deepStrictEqual(list.find(s => s.type === "recentlyAdded").options, home().find(s => s.type === "recentlyAdded").options, "a shelf keeps its look");
 
@@ -1142,7 +1147,7 @@ console.log("layouts: ok");
     assert.strictEqual(again.find(s => s.type === "mostPlayed").hidden, false, "a hidden shelf is shown");
     assert.ok(again.some(s => s.type === "playlists" && !s.options.source), "a missing shelf is made");
     assert.strictEqual(again[again.length - 1], sourced, "a shelf it doesn't list follows");
-    assert.strictEqual(again.length, 11);
+    assert.strictEqual(again.length, 13);
     const cleaned = L.effective({ "version": 2, "surfaces": { "home": { "zones": { "shelves": list } } } }).surfaces.home.zones.shelves;
     assert.deepStrictEqual(cleaned.map(key), list.map(key), "the cleaner keeps the order and the statistics shelf");
 }
