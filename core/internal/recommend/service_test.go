@@ -218,6 +218,7 @@ func places(home map[string]Shelf) map[string]int {
 }
 
 func TestAListenerOverThirtyDaysMeetsManyArtists(t *testing.T) {
+	testenv.NotUnderRace(t, "starts no goroutine")
 	l := newListener(t, 150, Online{})
 	r := rand.New(rand.NewPCG(3, 4))
 	// Knows 60 artists, some much better than others, from long ago till now.
@@ -659,6 +660,7 @@ func TestThisTimeOfDayHasWhatIsHeardThen(t *testing.T) {
 // Every artist is as good as the next and one half of them is never taken: what
 // was taken comes up more often, but doesn't take over, and nobody disappears.
 func TestTakenArtistsComeUpALittleMoreAndIgnoredOnesLess(t *testing.T) {
+	testenv.NotUnderRace(t, "starts no goroutine")
 	l := newListener(t, 120, Online{})
 	l.imports(l.shop.order, 6, 100)
 	taken := func(a string) bool {
