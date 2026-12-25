@@ -12,8 +12,10 @@ Singleton {
 
     // [{id, seed, items: [{type, item}]}]; a shelf with too little to go by isn't there
     property var shelves: []
-    // the daemon answered, so a missing shelf is empty rather than on its way
+    // the daemon has answered in full, so a missing shelf is empty rather than on its way
     property bool loaded: false
+    // an answer that never gets complete must not hold the room of its shelves for good
+    readonly property int waitMax: 10000
     property string timeOfDayTitle: _partOfDay()
     // [{library, artistId, artist}]
     property var hidden: []
@@ -44,7 +46,7 @@ Singleton {
         _again = false;
         DaemonBridge.call("recs.home", null, reply => {
             root._asking = false;
-            root.loaded = true;
+            root.loaded = root.loaded || reply.preparing !== true && reply.code !== "daemonOffline";
             if (!reply.error) {
                 root._asked = Date.now();
                 root._answer = reply;
@@ -136,9 +138,8 @@ Singleton {
 
     function _loadHidden() {
         DaemonBridge.call("recs.hidden", null, reply => {
-            const list = Array.isArray(reply) ? reply : reply.artists ?? reply.hidden;
-            if (Array.isArray(list))
-                root.hidden = list;
+            if (Array.isArray(reply))
+                root.hidden = reply;
         }, undefined, true);
     }
 
@@ -146,6 +147,12 @@ Singleton {
         _loadHidden();
         if (active || loaded)
             refresh();
+    }
+
+    Timer {
+        interval: root.waitMax
+        running: root.active && !root.loaded
+        onTriggered: root.loaded = true
     }
 
     Component.onCompleted: {

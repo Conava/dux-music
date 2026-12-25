@@ -58,12 +58,13 @@ wait_until "the rows of the YouTube Music library" 20 shown onlineSearchRow
 settle 1
 shot settings-dark
 expect "plays to YouTube Music start off" "$(checked reportPlaysRow)" false
+expect "the check for new releases starts on" "$(checked checkReleasesRow)" true
 providers=$(providers_on)
 clickrect allOnlineRow
 wait_until "everything online to go off" 10 setting_is similarArtistsOnline False
 settle 1
 shot settings-off
-for key in artistInfoOnline similarArtistsOnline onlineSearch discordPresence reportPlays; do
+for key in artistInfoOnline similarArtistsOnline onlineSearch checkNewReleases discordPresence reportPlays; do
     expect "$key with online services off" "$(setting "$key")" False
 done
 expect "lyrics providers with online services off" "$(providers_on)" 0
