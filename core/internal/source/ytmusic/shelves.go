@@ -813,8 +813,8 @@ func (s *Source) trendingShelf(ctx context.Context) (source.Shelf, error) {
 // newFromArtistsShelf lists the releases of this year, and of last year
 // through April, on the pages of every followed artist. YouTube Music gives
 // a release year only, so later in the year last year's would be up to two
-// years old. A page is read only for an artist never checked; old checks are
-// read again behind the shelf. An artist releasing an album often has its
+// years old. A page is read only for an artist never checked; with the
+// background checks off, old ones are read again behind the shelf. An artist releasing an album often has its
 // songs out as singles too, so each artist leads with at most
 // newFromPerArtist releases, artists taking turns within a year, what showed
 // up last first; the rest fills the shelf after them.
@@ -824,6 +824,10 @@ func (s *Source) newFromArtistsShelf(ctx context.Context) (source.Shelf, error) 
 		return source.Shelf{}, err
 	}
 	checks := s.releaseChecks(ctx)
+	var staleAfter time.Duration
+	if s.releases != nil {
+		staleAfter = s.releases.StaleAfter()
+	}
 	now := s.now()
 	year := now.Year()
 	lastYearCounts := now.Month() <= time.April
@@ -843,7 +847,7 @@ func (s *Source) newFromArtistsShelf(ctx context.Context) (source.Shelf, error) 
 			}
 			s.noteReleases(ctx, a.ID, albums)
 			check.Albums = albums
-		case now.Sub(time.Unix(check.At, 0)) >= s.releases.StaleAfter():
+		case staleAfter > 0 && now.Sub(time.Unix(check.At, 0)) >= staleAfter:
 			stale = append(stale, a.ID)
 		}
 		var own []newRelease
