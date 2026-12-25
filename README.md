@@ -46,7 +46,7 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 
 ![New from followed artists](docs/screenshots/youtube-music-new-releases.png)
 
-![Tracks page with custom columns](docs/screenshots/tracks.png)
+![Tracks page](docs/screenshots/tracks.png)
 
 ![Navigation styles in Settings](docs/screenshots/navigation-settings.png)
 
@@ -63,7 +63,7 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 - **Synced lyrics.** By word or syllable, in the full view, as large karaoke text or as one line in the player, from several providers, with the timing matched to the audio.
 - **Sound.** Gapless playback, crossfade, loudness normalization, an equalizer and several outputs at once.
 - **Discovery.** When the queue ends it goes on with similar tracks. Mixes, Discover, Explore, and moods and genres come from YouTube Music.
-- **Yours to arrange.** Home shelves, columns from text templates, filter rules, custom pages and the navigation all change to fit how you listen.
+- **Yours to arrange.** Home shelves, page columns, custom pages, the navigation and the player, with text lines from a template, all change to fit how you listen.
 - **Connected.** Chromecast, ListenBrainz and Last.fm scrobbling, Discord Rich Presence, MPRIS and a `dmusic` command for every action.
 
 The [full feature list](docs/FEATURES.md) has the details, the keyboard shortcuts and the text template syntax.
