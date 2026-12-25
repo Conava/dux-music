@@ -172,6 +172,11 @@ var migrations = []string{
 	// walk at its next check, which fills the type.
 	`ALTER TABLE albums ADD COLUMN release_type TEXT NOT NULL DEFAULT '';
 	UPDATE libraries SET last_scan = 1 WHERE kind = 'ytmusic' AND last_scan > 0;`,
+
+	// The MusicBrainz release of a file keeps editions of one album apart.
+	// mtime 0 rereads every local file, which also splits merged ones.
+	`ALTER TABLE tracks ADD COLUMN mb_release TEXT NOT NULL DEFAULT '';
+	UPDATE tracks SET mtime = 0 WHERE path <> '';`,
 }
 
 // natural_order is a collation for file names: digit runs compare as numbers, so
