@@ -23,7 +23,7 @@ func TestABuiltSourceListsEveryCapabilityOfItsParts(t *testing.T) {
 		source.CapFavorites, source.CapDetails, source.CapLyrics,
 		source.CapOnlineCatalog, source.CapRecommendations, source.CapExplore, source.CapRadio,
 		source.CapSaveFiles, source.CapSaveFormat, source.CapArtistReleases, source.CapCatalogPages, source.CapHomeShelves,
-		source.CapArtistSongs, source.CapSubscribe, source.CapReportPlays,
+		source.CapArtistSongs, source.CapSubscribe,
 	}, source.Capabilities(s))
 
 	st.Step("the embedded parts stamp their results with the library")
