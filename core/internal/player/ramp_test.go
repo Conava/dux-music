@@ -239,3 +239,58 @@ func TestAnMPVStartedMidFadeJoinsIt(t *testing.T) {
 	}))
 	assert.Contains(t, got, prop{propGain, -12.0})
 }
+
+func TestOnlyAMissingPropertyEndsFading(t *testing.T) {
+	for _, tc := range []struct {
+		name, reply string
+		canFade     bool
+	}{
+		{"one failed write", "error running command", true},
+		{"mpv has no volume-gain", "property not found", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRampRig(t, true, time.Millisecond)
+			t.Cleanup(func() { gainError.Store("") })
+			gainError.Store(tc.reply)
+			require.NoError(t, r.p.do(r.ctx, func(ctx context.Context) error {
+				r.p.rampDB = -8
+				r.p.writeVolumeGain(ctx)
+				r.p.rampDB = 0
+				r.p.writeVolumeGain(ctx)
+				return nil
+			}))
+			assert.Equal(t, []float64{-8, 0}, gains(r.trace()), "the way back is always tried")
+			assert.Equal(t, tc.canFade, r.state(t).CanFade)
+		})
+	}
+}
+
+func TestAPauseAtTheEndOfATrackHolds(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		halt    func(p *Player)
+		playing bool
+	}{
+		{"playing", func(*Player) {}, true},
+		{"paused", func(p *Player) { p.paused = true }, false},
+		{"fading out", func(p *Player) { p.rampDir = -1 }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRampRig(t, true, time.Hour)
+			require.NoError(t, r.p.do(r.ctx, func(context.Context) error {
+				r.p.nextEntry = 0
+				tc.halt(r.p)
+				r.p.onEndFile(message{Event: "end-file", EntryID: r.p.curEntry, Reason: "eof"})
+				return nil
+			}))
+			want := "paused"
+			if tc.playing {
+				want = "playing"
+			}
+			require.Eventually(t, func() bool {
+				st := r.state(t)
+				return st.Index == 1 && !st.Loading && string(st.State) == want
+			}, testenv.Wait, 5*time.Millisecond, "the next track, %s", want)
+		})
+	}
+}

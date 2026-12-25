@@ -5,6 +5,7 @@ package player
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
@@ -105,14 +106,19 @@ func (p *Player) dropRamp() {
 	p.rampDir, p.rampTick, p.rampDB = 0, nil, 0
 }
 
-// writeVolumeGain sets the level of both fades. An mpv that refuses it has no
-// volume-gain, so fading is off from then on.
+// writeVolumeGain sets the level of both fades. An mpv without volume-gain
+// has no fades from then on; the way back to 0 is always tried.
 func (p *Player) writeVolumeGain(ctx context.Context) {
-	if p.proc == nil || p.noGain {
+	gain := p.rampDB + p.sleepDB
+	if p.proc == nil || p.noGain && gain != 0 {
 		return
 	}
-	if err := p.trySetProp(ctx, propGain, p.rampDB+p.sleepDB); err != nil && ctx.Err() == nil {
-		log.Warnf("%s set %s: %v; no fades", p.backendName(), propGain, err)
+	err := p.trySetProp(ctx, propGain, gain)
+	if err == nil || ctx.Err() != nil {
+		return
+	}
+	log.Warnf("%s set %s: %v", p.backendName(), propGain, err)
+	if !p.noGain && strings.Contains(err.Error(), "property not found") {
 		p.noGain = true
 		p.publishStatus()
 	}

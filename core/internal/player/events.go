@@ -285,7 +285,7 @@ func (p *Player) onEndFile(m message) {
 		p.finishAtStop()
 	} else if more && p.queue.Advance() {
 		// The next track never lined up: it was still resolving, or failed.
-		if err := p.loadCurrent(context.Background(), 0, true); err != nil && !errors.Is(err, errLoading) {
+		if err := p.loadCurrent(context.Background(), 0, !p.halted()); err != nil && !errors.Is(err, errLoading) {
 			p.publishFailure(err)
 		}
 		p.publishQueue()
