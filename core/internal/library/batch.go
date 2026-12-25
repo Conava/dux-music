@@ -74,6 +74,15 @@ func (s *Store) HasTracksUnder(ctx context.Context, libID, dir string) bool {
 	return n > 0
 }
 
+// AllMissing says whether dir has indexed tracks and every one is marked
+// missing.
+func (s *Store) AllMissing(ctx context.Context, libID, dir string) bool {
+	var all bool
+	_ = s.db.QueryRowContext(ctx, "SELECT coalesce(min(missing), 0) FROM tracks WHERE "+under+" AND library_id = ?2",
+		dir, libID).Scan(&all)
+	return all
+}
+
 // MarkMissing flags the tracks at or below dir as missing, keeping them in
 // the index. It reports whether any track changed.
 func (s *Store) MarkMissing(ctx context.Context, libID, dir string) (bool, error) {
