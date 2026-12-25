@@ -2422,7 +2422,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         // 1 when the search page is set to show the online catalog's results
         function catalogSearch(): int {
-            return UiConfig.catalogSearchShown() ? 1 : 0;
+            return UiConfig.onlineSearchOn ? 1 : 0;
         }
         // scrolls the view that holds the item with that objectName in the setup's body (the body itself, or a step's
         // own list) so the item shows in the middle of it; 1 when it did

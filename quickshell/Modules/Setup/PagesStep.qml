@@ -302,14 +302,6 @@ SetupStep {
                         title: I18n.tr("%1 features", "add pages step: group of an online service's features, %1 is the service").arg(root.serviceName)
 
                         ServiceRow {
-                            objectName: "catalogSearch"
-                            available: OnlineCatalogService.catalogLibraries.length > 0
-                            text: I18n.tr("Search %1", "add pages step: show the online service's results in search, %1 is the service").arg(root.serviceName)
-                            checked: available && UiConfig.catalogSearchShown()
-                            onToggled: value => UiConfig.setCatalogSearchShown(value)
-                        }
-
-                        ServiceRow {
                             objectName: "hideAI"
                             // every library that offers the option
                             readonly property var filterable: CatalogService.libraries.filter(l => l.enabled && l.hideAI !== undefined)

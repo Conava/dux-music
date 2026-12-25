@@ -3,7 +3,7 @@
 // Rules of the first-run setup: when it shows, which steps can be reached, how the Appearance choice maps
 // to the stored style keys, and what the Interface step's miniature shows. Pure; the window reads and writes the settings.
 
-const steps = ["libraries", "pages", "appearance", "dependencies", "playback"];
+const steps = ["libraries", "online", "pages", "appearance", "dependencies", "playback"];
 
 function wanted(loaded, libraryCount) {
     return loaded === true && libraryCount === 0;

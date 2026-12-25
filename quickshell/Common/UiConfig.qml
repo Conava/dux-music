@@ -394,6 +394,15 @@ UiLabels {
         }));
     }
 
+    // whether Search asks the online libraries: its section shows and the daemon may ask
+    readonly property bool onlineSearchOn: SettingsService.settings.onlineSearch !== false && catalogSearchShown()
+
+    function setOnlineSearch(on) {
+        if (on)
+            setCatalogSearchShown(true);
+        SettingsService.setSetting("onlineSearch", on);
+    }
+
     // choices: {library: id, entry: bool or null, shelves: [service shelf id] or null, search: bool or null, hideAI: bool
     // or null}. `entry` is the library's own navigation entry; hideAI is the library's option, which is on until asked. One write per area,
     // none for an area that already matches. An empty `shelves` removes every service shelf; pass null for an
@@ -406,7 +415,7 @@ UiLabels {
         if (choices.shelves)
             setHomeShelves(Layouts.withServiceShelves(homeShelves(), choices.shelves));
         if (choices.search !== null && choices.search !== undefined)
-            setCatalogSearchShown(choices.search);
+            setOnlineSearch(choices.search);
         if (choices.hideAI === false)
             CatalogService.setHideAI([choices.library], false);
     }

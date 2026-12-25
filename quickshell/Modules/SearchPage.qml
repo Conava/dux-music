@@ -87,7 +87,7 @@ Item {
 
     // online libraries are searched apart from the local ones, once typing has paused
     readonly property var catalogLibraries: OnlineCatalogService.catalogLibraries
-    readonly property bool catalogActive: catalogLibraries.length > 0 && queryLong && shownSections.indexOf("catalog") >= 0
+    readonly property bool catalogActive: catalogLibraries.length > 0 && queryLong && SettingsService.settings.onlineSearch !== false && shownSections.indexOf("catalog") >= 0
     property var catalogResults: []
     property bool catalogLoading: false
     // an account change or the AI filter switched makes the online results ask again

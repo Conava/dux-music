@@ -48,6 +48,15 @@ Singleton {
             "lyrics": true,
             "lyricsAudioTiming": true
         })
+    // switches an older daemon doesn't report: they are in settings only once this one has
+    readonly property var laterSwitches: ["recordHistory", "recordSuggestions", "similarArtistsOnline", "onlineSearch", "reportPlays", "checkNewReleases"]
+    // the notice about online services was seen; true until the daemon says otherwise
+    property bool servicesSeen: true
+
+    function has(name) {
+        return settings[name] !== undefined;
+    }
+
     property var eqBands: [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
     property var eqPresets: ({})
     readonly property var eqPresetIds: Object.keys(eqPresets)
@@ -159,6 +168,12 @@ Singleton {
         case "prefetchOnMetered":
         case "lyrics":
         case "lyricsAudioTiming":
+        case "recordHistory":
+        case "recordSuggestions":
+        case "similarArtistsOnline":
+        case "onlineSearch":
+        case "reportPlays":
+        case "checkNewReleases":
             params[name] = value;
             break;
         default:
@@ -201,6 +216,21 @@ Singleton {
             "preset": "custom",
             "bands": bands
         });
+    }
+
+    // enabled: {id: bool}; providers it doesn't name stay as they are
+    function setLyricsProvidersEnabled(enabled) {
+        _setProviders(lyricsProviders.map(p => enabled[p.id] === undefined ? p : Object.assign({}, p, {
+                "enabled": enabled[p.id]
+            })));
+    }
+
+    // after this similar artists may be asked for online
+    function confirmServices() {
+        if (servicesSeen)
+            return;
+        servicesSeen = true;
+        DaemonBridge.request("services.confirm", null, null, null, () => root._refreshSettings());
     }
 
     function setLyricsProviderEnabled(id, enabled) {
@@ -411,7 +441,8 @@ Singleton {
             "prefetchOnMetered": s.prefetchOnMetered === true,
             "lyrics": s.lyrics !== false,
             "lyricsAudioTiming": s.lyricsAudioTiming !== false
-        });
+        }, _laterSettings(s));
+        servicesSeen = s.servicesSeen !== false;
         artistInfoKnown = s.artistInfoOnline !== undefined;
         trayKnown = s.showTrayIcon !== undefined;
         if (status.systemVolume !== undefined)
@@ -422,6 +453,15 @@ Singleton {
             eqBands = status.equalizerBands;
         if (status.equalizerPresets)
             eqPresets = status.equalizerPresets;
+    }
+
+    function _laterSettings(s) {
+        const out = {};
+        for (const name of laterSwitches) {
+            if (typeof s[name] === "boolean")
+                out[name] = s[name];
+        }
+        return out;
     }
 
     function _applyScrobble(s) {
