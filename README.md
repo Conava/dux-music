@@ -183,6 +183,7 @@ Dux Music talks to the servers you add and, for the features below, to a few ser
 | YouTube Music | Once you add it | Requests, with your session when signed in | Library, Home shelves, search and streams |
 | MusicBrainz, Wikidata, Wikipedia, fanart.tv (with your own key) | Opening an artist | The artist's name | Biography and pictures |
 | ListenBrainz, MusicBrainz | Similar artists for suggestions, after the notice about online services is confirmed (on by default) | The artist's MusicBrainz id, or the name to look it up | Suggestions |
+| YouTube Music play reports | When turned on (off by default) | What you heard, with your session | Your YouTube history |
 | Lyrics providers | Playing a track (on by default) | Title, artist and length | Synced lyrics |
 | ListenBrainz, Last.fm | Once you connect an account | The tracks you play | Scrobbling |
 | Discord (on this device) | When turned on and Discord runs | The playing track's title, artist and album | Rich Presence |
