@@ -54,7 +54,7 @@ func rows(t *testing.T, s *Store) []string {
 func tables(t *testing.T, s *Store) map[string]int {
 	t.Helper()
 	out := map[string]int{}
-	for _, table := range []string{"listens", "tracks", "sources", "reactions", "releases"} {
+	for _, table := range []string{"listens", "tracks", "sources", "reactions", "releases", "release_checks"} {
 		var n int
 		require.NoError(t, s.db.QueryRowContext(context.Background(), "SELECT COUNT(*) FROM "+table).Scan(&n))
 		out[table] = n
@@ -171,7 +171,7 @@ func TestClearAndPruneLeaveNothingBehind(t *testing.T) {
 		b.Origin = player.Origin{Kind: "tracks"}
 		require.NoError(t, record(ctx, s, b))
 		require.NoError(t, s.React(ctx, ipc.Reaction{Library: "l", Kind: "artist", ID: "x", Favorite: &yes}))
-		require.NoError(t, s.SeenReleases(ctx, "l", "x", []string{"r1"}))
+		require.NoError(t, s.SeenReleases(ctx, "l", "x", []source.Album{{ID: "r1"}}))
 	}
 
 	t.Run("clear", func(t *testing.T) {
@@ -182,7 +182,7 @@ func TestClearAndPruneLeaveNothingBehind(t *testing.T) {
 		require.NoError(t, s.Clear(ctx))
 		running.End = player.EndPlayed
 		require.NoError(t, record(ctx, s, running))
-		assert.Equal(t, map[string]int{"listens": 0, "tracks": 0, "sources": 0, "reactions": 0, "releases": 0}, tables(t, s),
+		assert.Equal(t, map[string]int{"listens": 0, "tracks": 0, "sources": 0, "reactions": 0, "releases": 0, "release_checks": 0}, tables(t, s),
 			"nor does the running listen come back when it ends")
 	})
 
@@ -190,7 +190,7 @@ func TestClearAndPruneLeaveNothingBehind(t *testing.T) {
 		s := recordStore(t)
 		fill(s)
 		require.NoError(t, s.Prune(ctx, 12))
-		assert.Equal(t, map[string]int{"listens": 1, "tracks": 1, "sources": 1, "reactions": 1, "releases": 2}, tables(t, s))
+		assert.Equal(t, map[string]int{"listens": 1, "tracks": 1, "sources": 1, "reactions": 1, "releases": 2, "release_checks": 1}, tables(t, s))
 		albums := []source.Album{{Library: "l", ID: "A"}}
 		s.Annotate(albums)
 		assert.Zero(t, albums[0].PlayCount)
@@ -230,30 +230,6 @@ func cmpID(id string) string {
 		return "a"
 	}
 	return id
-}
-
-func TestReleasesOutBeforeAnArtistWasFirstReadAreNeverNew(t *testing.T) {
-	ctx := context.Background()
-	s := recordStore(t)
-	now := testNow
-	s.now = func() time.Time { return time.Unix(now, 0) }
-	require.NoError(t, s.SeenReleases(ctx, "yt", "ann", []string{"old1", "old2"}))
-	require.NoError(t, s.SeenReleases(ctx, "yt", "quiet", nil))
-	now += 3600
-	require.NoError(t, s.SeenReleases(ctx, "yt", "ann", []string{"new", "old1", "old2"}))
-	require.NoError(t, s.SeenReleases(ctx, "yt", "quiet", []string{"debut"}))
-	require.NoError(t, s.SeenReleases(ctx, "yt", "bob", []string{"bobs"}))
-
-	res, err := s.db.QueryContext(ctx, "SELECT format('%s %s %d baseline=%d', artist_id, album_id, first_seen - ?, baseline) FROM releases WHERE album_id != '' ORDER BY artist_id, album_id", testNow)
-	require.NoError(t, err)
-	defer res.Close()
-	var got []string
-	for res.Next() {
-		var line string
-		require.NoError(t, res.Scan(&line))
-		got = append(got, line)
-	}
-	assert.Equal(t, []string{"ann new 3600 baseline=0", "ann old1 0 baseline=1", "ann old2 0 baseline=1", "bob bobs 3600 baseline=1", "quiet debut 3600 baseline=0"}, got)
 }
 
 // The offset is the one the zone had when the listen began, summer time

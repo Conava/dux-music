@@ -215,6 +215,9 @@ func (s *Service) read(ctx context.Context, h *history.Store, now time.Time) (*M
 	}
 	for _, lib := range libs {
 		f, err := s.cfg.Catalog.Favorites(ctx, lib)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		if err != nil {
 			log.Warnf("recommendations: favorites of %s: %v", lib, err)
 		}
@@ -387,7 +390,10 @@ func (s *Service) build(ctx context.Context, h *history.Store, m *Model, now tim
 				shelf.Items = b.fill(p, b.fill(first, items, known), fresh)
 			}
 		default:
-			shelf.Items = b.fill(p, items, mk.candidates(ctx, id))
+			shelf.Items = items
+			if len(items) < p.size {
+				shelf.Items = b.fill(p, items, mk.candidates(ctx, id))
+			}
 		}
 		if len(shelf.Items) >= p.least {
 			made[id] = shelf
@@ -500,7 +506,11 @@ func (k *maker) fillBecause(ctx context.Context, b *board, p shelfPlan, old kept
 		st := k.m.tracks[ref]
 		if st != nil && k.on[ref.Library] && !slices.ContainsFunc(st.keys, b.barred) {
 			b.seeds[itemKey{source.ItemTrack, ref.Library, ref.ID}] = true
-			return old.Seed, b.fill(p, old.items(), k.because(ctx, st.track))
+			items := old.items()
+			if len(items) < p.size {
+				items = b.fill(p, items, k.because(ctx, st.track))
+			}
+			return old.Seed, items
 		}
 	}
 	tries := 0

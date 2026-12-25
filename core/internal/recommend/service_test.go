@@ -523,7 +523,11 @@ func TestNewReleasesComeByWeekAndTaste(t *testing.T) {
 	l.imports(l.shop.order[20*shopAlbums*shopTracks:21*shopAlbums*shopTracks], 3, 5)
 	ctx := t.Context()
 	see := func(artist int, albums ...string) {
-		require.NoError(t, l.store.SeenReleases(ctx, "l", fmt.Sprintf("ar%d", artist), albums))
+		list := []source.Album{{ID: "old"}}
+		for _, id := range albums {
+			list = append(list, source.Album{ID: id, Year: 2026})
+		}
+		require.NoError(t, l.store.SeenReleases(ctx, "l", fmt.Sprintf("ar%d", artist), list))
 	}
 	for _, a := range []int{1, 2, 3, 30} {
 		see(a, "old")
@@ -555,6 +559,96 @@ func TestKeepListeningHoldsWhatWasBegun(t *testing.T) {
 		}
 	}
 	assert.Equal(t, []string{"artist 4", "artist 3", "artist 1", "artist 0"}, artistsOn(l.home()[ShelfKeepListening]), "newest first, without the one heard to the end")
+}
+
+func TestThisTimeOfDayHasWhatIsHeardThen(t *testing.T) {
+	l := newListener(t, 100, Online{})
+	song := func(a int) source.Track { return l.shop.order[a*shopAlbums*shopTracks] }
+	hour := func(h int) { l.now.Store(noon.Truncate(day).Add(time.Duration(h) * time.Hour).Unix()) }
+	// Forty workdays, the first artists each morning and the others each night.
+	for back := range 40 {
+		var in []history.Imported
+		for a := range 60 {
+			at := noon.Truncate(day).AddDate(0, 0, -1-back).Add(7 * time.Hour)
+			if a >= 30 {
+				at = at.Add(12 * time.Hour)
+			}
+			in = append(in, history.Imported{Track: song(a), StartedAt: at.Unix() + int64(a), Heard: 200})
+		}
+		_, err := l.store.Import(t.Context(), in, nil)
+		require.NoError(t, err)
+	}
+	early := func(s Shelf) (n int) {
+		for _, a := range artistsOn(s) {
+			var i int
+			_, err := fmt.Sscanf(a, "artist %d", &i)
+			require.NoError(t, err)
+			if i < 30 {
+				n++
+			}
+		}
+		return n
+	}
+	hour(8)
+	morning := l.home()[ShelfTimeOfDay]
+	require.GreaterOrEqual(t, len(morning.Items), 6)
+	assert.Equal(t, len(morning.Items), early(morning))
+	assert.Equal(t, ReasonTime, morning.Items[0].Reason.Code)
+	hour(20)
+	evening := l.home()[ShelfTimeOfDay]
+	require.GreaterOrEqual(t, len(evening.Items), 6)
+	assert.Zero(t, early(evening))
+	hour(3)
+	assert.NotContains(t, l.home(), ShelfTimeOfDay, "never heard at night")
+}
+
+// Every artist is as good as the next and one half of them is never taken: what
+// was taken comes up more often, but doesn't take over, and nobody disappears.
+func TestTakenArtistsComeUpALittleMoreAndIgnoredOnesLess(t *testing.T) {
+	l := newListener(t, 120, Online{})
+	l.imports(l.shop.order, 6, 100)
+	taken := func(a string) bool {
+		var n int
+		_, err := fmt.Sscanf(a, "artist %d", &n)
+		return err == nil && n%2 == 0
+	}
+	shown := map[bool]float64{}
+	met := map[string]bool{}
+	for d := range 60 {
+		home := l.home()
+		if d >= 30 {
+			for a, n := range places(home) {
+				shown[taken(a)] += float64(n)
+				met[a] = true
+			}
+		}
+		l.look(home, func(_ string, it Item) bool { return taken(artistOf(it)) })
+		l.pass(day)
+	}
+	ratio := shown[true] / shown[false]
+	assert.Greater(t, ratio, 1.15)
+	assert.Less(t, ratio, 3.0)
+	assert.Greater(t, len(met), 110, "nobody is gone for good")
+	t.Logf("taken against ignored %.2f, %d artists met", ratio, len(met))
+}
+
+func TestASeedRestsForTwoWeeks(t *testing.T) {
+	l := newListener(t, 80, Online{})
+	l.imports(l.shop.order[:200], 4, 10)
+	last := map[string]int{}
+	for d := range 30 {
+		shelf, ok := l.home()[ShelfBecause]
+		require.True(t, ok, "day %d", d)
+		if before, again := last[shelf.Seed.ID]; again {
+			assert.GreaterOrEqual(t, d-before, 14)
+		}
+		last[shelf.Seed.ID] = d
+		for _, it := range shelf.Items {
+			assert.NotEqual(t, shelf.Seed.Artist, artistOf(it))
+			assert.NotContains(t, l.shop.order[:200], *it.Track, "heard lately")
+		}
+		l.pass(day)
+	}
 }
 
 func TestTheDaemonPreparesInTheBackgroundAndSaysSo(t *testing.T) {
