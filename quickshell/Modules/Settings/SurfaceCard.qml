@@ -84,6 +84,20 @@ DListItem {
         // builds a heavy preview over several frames
         property alias asynchronous: previewLoader.asynchronous
 
+        // false once the page has scrolled it out of sight
+        readonly property bool inView: {
+            for (let p = area.parent; p; p = p.parent) {
+                const view = p as Flickable;
+                if (!view)
+                    continue;
+                // read to follow scrolling and a changing page height, which move the picture
+                view.contentY;
+                view.contentHeight;
+                const top = area.mapToItem(view, 0, 0).y;
+                return top < view.height && top + area.height > 0;
+            }
+            return true;
+        }
         // without a parent the component doesn't notice a hidden page
         readonly property bool showing: visible && Window.visibility !== Window.Minimized && Window.visibility !== Window.Hidden
 
@@ -100,8 +114,12 @@ DListItem {
             height: previewLoader.height * fit
             mipmap: true
             smooth: true
+            // hiding the source instead would leave parts of a picture built out of sight unbuilt
+            live: area.showing && area.inView
             sourceItem: Loader {
                 id: previewLoader
+                // seekbars in the picture don't move on their own, which would redraw the window every frame
+                readonly property bool stillPicture: true
                 width: area.previewSize.width
                 // height 0: the component's own height
                 height: area.previewSize.height > 0 ? area.previewSize.height : Math.max(1, (item as Item)?.implicitHeight ?? 1)
