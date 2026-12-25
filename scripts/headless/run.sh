@@ -2424,7 +2424,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
         }
         // the shelves Home is set to show, space-separated: a type, or serviceShelf:ID for an online shelf
         function homeShelves(): string {
-            return UiConfig.homeShelves().filter(s => !s.hidden).map(s => s.type === "serviceShelf" ? "serviceShelf:" + s.options.shelf : s.type).join(" ");
+            return UiConfig.homeShelves().filter(s => !s.hidden).map(s => ["serviceShelf", "suggested"].indexOf(s.type) >= 0 ? s.type + ":" + s.options.shelf : s.type).join(" ");
         }
         // 1 when the search page is set to show the online catalog's results
         function catalogSearch(): int {

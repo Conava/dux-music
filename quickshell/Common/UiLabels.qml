@@ -281,7 +281,7 @@ Singleton {
         case "serviceShelf":
             return onlineName(OnlineCatalogService.homeShelfLibraries);
         case "suggested":
-            return I18n.tr("Suggestions", "home shelf kind: the app's own suggestions");
+            return I18n.tr("Recommendations", "home shelf kind: the app's own suggestions");
         case "keepListening":
             return I18n.tr("Keep listening", "home shelf: albums and playlists that were started and not finished");
         case "because":

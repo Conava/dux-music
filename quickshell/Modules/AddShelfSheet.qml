@@ -120,7 +120,7 @@ PinTargetSheet {
                     }))
         },
         {
-            "title": I18n.tr("Suggestions", "home shelf kind: the app's own suggestions"),
+            "title": I18n.tr("Recommendations", "home shelf kind: the app's own suggestions"),
             "items": UiConfig.suggestedShelfIds.map(which => ({
                         "label": UiConfig.shelfSourceLabel(which),
                         "icon": UiConfig.shelfIcon({
