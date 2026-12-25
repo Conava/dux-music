@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/settings"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
@@ -881,4 +882,30 @@ func TestAIMarksAnswerAtOnceAndTheLateOnesComeAsAnEvent(t *testing.T) {
 		require.FailNow(t, "an answer with nothing unknown sends no event", "%v", ev)
 	case <-time.After(100 * time.Millisecond):
 	}
+}
+
+// With online search off no window or CLI gets the daemon to ask a catalog;
+// opening pages and everything else there stays.
+func TestOnlineSearchOffAsksNoCatalog(t *testing.T) {
+	rig := newCatalogRig(t)
+	prefs, err := settings.Open(t.TempDir())
+	require.NoError(t, err)
+	rig.deps.Settings = prefs
+	_, err = prefs.Set(map[string]any{"onlineSearch": false})
+	require.NoError(t, err)
+
+	for method, params := range map[string]map[string]any{
+		"catalog.search":     {"query": "x"},
+		"catalog.searchPage": {"library": "a", "query": "x", "type": "tracks"},
+	} {
+		got := call(t, rig.r, method, params)
+		assert.Equal(t, "online search is turned off", got.Error, method)
+		assert.Equal(t, "onlineSearchOff", got.Code, method)
+	}
+	assert.Zero(t, rig.a.askedN, "the catalog wasn't asked")
+
+	_, err = prefs.Set(map[string]any{"onlineSearch": true})
+	require.NoError(t, err)
+	require.Empty(t, call(t, rig.r, "catalog.search", map[string]any{"query": "x"}).Error)
+	assert.NotZero(t, rig.a.askedN)
 }

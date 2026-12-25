@@ -116,7 +116,7 @@ var lanes = map[string]access{
 	"browse.artistImage": reads(laneLibs, laneArtists, laneSettings),
 
 	// Online catalog pages follow the library's state and options.
-	"catalog.search": reads(laneLibs), "catalog.searchPage": reads(laneLibs),
+	"catalog.search": reads(laneLibs, laneSettings), "catalog.searchPage": reads(laneLibs, laneSettings),
 	"catalog.artistReleases": reads(laneLibs), "catalog.artistSongs": reads(laneLibs),
 	"catalog.homeShelf": reads(laneLibs), "catalog.album": reads(laneLibs),
 	"catalog.artist": reads(laneLibs), "catalog.artistAlbums": reads(laneLibs),
