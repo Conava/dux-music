@@ -288,7 +288,7 @@ func startBuiltin(ctx context.Context, env []string) (*process, error) {
 	p := &process{builtin: true, exited: make(chan struct{})}
 	go func() {
 		defer close(p.exited)
-		p.exitErr = engine.Serve(a, out, env)
+		p.exitErr = engine.Serve(a, out, playEnv("", env))
 		if p.exitErr != nil {
 			log.Debugf("built-in player stopped: %v", p.exitErr)
 		}
@@ -380,13 +380,35 @@ func rejectsOption(ctx context.Context, binary, arg string) bool {
 	return errors.As(err, &exitErr) && exitErr.ExitCode() == 1 && ctx.Err() == nil
 }
 
+// playEnv is env plus the opt-out from WirePlumber's remembered target, which
+// would pin each new stream to the output a mixer once moved the app to, over
+// the default one. A process has one PIPEWIRE_PROPS, so env's or else the
+// inherited one is merged in.
+func playEnv(inherited string, env []string) []string {
+	const key = "PIPEWIRE_PROPS="
+	out, props := []string(nil), inherited
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, key); ok {
+			props = v
+		} else {
+			out = append(out, kv)
+		}
+	}
+	props = strings.TrimSpace(props)
+	if inner, ok := strings.CutPrefix(props, "{"); ok {
+		props = strings.TrimSpace(strings.TrimSuffix(inner, "}"))
+	}
+	if props != "" {
+		props += " "
+	}
+	return append(out, key+"{ state.restore-target = false "+props+"}")
+}
+
 func startProcess(ctx context.Context, binary, socket string, extra, env []string) (*process, error) {
 	_ = os.Remove(socket)
 	args := append(baseArgs(socket), extra...)
 	cmd := exec.Command(binary, args...)
-	if len(env) > 0 {
-		cmd.Env = append(os.Environ(), env...)
-	}
+	cmd.Env = append(os.Environ(), playEnv(os.Getenv("PIPEWIRE_PROPS"), env)...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
 	if err := StartLocked(cmd); err != nil {
 		return nil, fmt.Errorf("start mpv: %w", err)

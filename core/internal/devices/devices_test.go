@@ -257,7 +257,7 @@ func TestEQConfTarget(t *testing.T) {
 		wait       bool
 		want, deny []string
 	}{
-		{sink: "", deny: []string{"target.object", "dont-fallback", "dont-move"}},
+		{sink: "", want: []string{"state.restore-target = false"}, deny: []string{"target.object", "dont-fallback", "dont-move"}},
 		{sink: "spk", want: []string{`target.object = "spk"`}, deny: []string{"dont-fallback"}},
 		{sink: combineNode, wait: true, want: []string{`target.object = "dmusic_multi"`, "node.dont-fallback = true node.linger = true"}},
 	} {

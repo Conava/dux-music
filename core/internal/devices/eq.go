@@ -75,6 +75,9 @@ func eqConf(sink string, wait bool, g [10]float64) string {
 	play := `media.class = "Stream/Output/Audio/Internal" stream.dont-remix = true state.restore-props = false`
 	if sink != "" {
 		play += ` target.object = "` + sink + `" node.dont-move = true`
+	} else {
+		// Not the output WirePlumber remembers for it.
+		play += ` state.restore-target = false`
 	}
 	if wait {
 		play += ` node.dont-fallback = true node.linger = true`
