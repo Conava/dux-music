@@ -36,6 +36,8 @@ type Listen struct {
 type pending struct {
 	Target string `json:"target"`
 	Listen
+	// Loved is a heart set, not removed (targetHeart).
+	Loved bool `json:"loved,omitempty"`
 }
 
 const targetLibrary = "library"
@@ -107,6 +109,19 @@ func (q *queue) snapshot() []pending {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	return append([]pending(nil), q.items...)
+}
+
+// count is how many wait for target.
+func (q *queue) count(target string) int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	n := 0
+	for _, p := range q.items {
+		if p.Target == target {
+			n++
+		}
+	}
+	return n
 }
 
 // drop removes every play waiting for target.

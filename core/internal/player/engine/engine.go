@@ -46,14 +46,16 @@ type engine struct {
 	paused    bool
 	volume    float64
 	volumeMax float64
-	muted     bool
-	rgMode    string
-	gapless   string
-	loop      bool
-	device    string
-	cur       *entry
-	next      []*entry
-	nextID    int64
+	// gainDB is volume-gain: a level on top of volume, 0 to leave it.
+	gainDB  float64
+	muted   bool
+	rgMode  string
+	gapless string
+	loop    bool
+	device  string
+	cur     *entry
+	next    []*entry
+	nextID  int64
 	// seek is a pending seek in seconds (-1: none), reopen a pending move
 	// to another device; pos is the last reported position.
 	seek   float64
@@ -328,6 +330,8 @@ func (e *engine) get(name string) (any, error) {
 		return e.paused, nil
 	case "volume":
 		return e.volume, nil
+	case "volume-gain":
+		return e.gainDB, nil
 	case "mute":
 		return e.muted, nil
 	case "audio-device":
@@ -382,6 +386,14 @@ func (e *engine) set(name string, raw json.RawMessage) error {
 		vol := e.volume
 		e.mu.Unlock()
 		e.property("volume", vol)
+	case "volume-gain":
+		v, ok := num(raw)
+		if !ok || v < -96 || v > 0 {
+			return errBadArgs
+		}
+		e.mu.Lock()
+		e.gainDB = v
+		e.mu.Unlock()
 	case "mute":
 		var v bool
 		if json.Unmarshal(raw, &v) != nil {

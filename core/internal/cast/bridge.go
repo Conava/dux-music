@@ -147,6 +147,8 @@ type Bridge struct {
 	// due is the next entry once it starts within a minute (NextDue), else 0.
 	due      uint64
 	tickStop chan struct{}
+	// disk says the queue on the receiver holds files served from here.
+	disk bool
 	// loop is the player's repeat all: the receiver starts over after its
 	// last item, so the whole queue is sent when it fits.
 	loop bool
@@ -747,7 +749,7 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd, device string,
 	defer cancel()
 	var items []map[string]any
 	var sent []uint64
-	insecure := false
+	insecure, disk := false, false
 	for i, it := range window {
 		if lookups.Err() != nil {
 			return
@@ -768,6 +770,7 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd, device string,
 		switch {
 		case filepath.IsAbs(st.URL):
 			item["path"] = st.URL
+			disk = true
 		case strings.HasPrefix(st.URL, "https://") || homeNetwork(st.URL):
 			item["url"] = st.URL
 		default:
@@ -813,15 +816,25 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd, device string,
 	}
 	index := max(slices.Index(sent, current), 0)
 	b.sent, b.at = sent, index
+	diskChanged := b.disk != disk
+	b.disk = disk
 	if cmd == "edit" {
 		b.send(map[string]any{"cmd": "edit", "items": items, "index": index})
 	} else {
 		b.send(map[string]any{"cmd": "queue", "device": device, "items": items, "index": index, "loop": loop})
 	}
 	b.mu.Unlock()
-	if insecure {
+	if insecure || diskChanged {
 		b.cfg.Publish(Topic, b.Status())
 	}
+}
+
+// FedFromHere says the cast plays files this computer serves, so it has to
+// stay awake. A server track is fetched by the receiver itself.
+func (b *Bridge) FedFromHere() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.casting && b.disk
 }
 
 // homeNetwork is a plain-http URL whose host is on the home network: a

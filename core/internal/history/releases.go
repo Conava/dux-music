@@ -11,6 +11,10 @@ import (
 // maxSeenReleases bounds one artist's releases.
 const maxSeenReleases = 500
 
+// releaseGap is how long an artist may go unchecked before what turned up
+// meanwhile counts as out already.
+const releaseGap = 30 * 24 * time.Hour
+
 // SeenReleases notes what a followed artist's page lists. A release is new
 // when its id was never listed before; what the first check finds was out
 // already, and so is what the page shows late with a year long past. The row
@@ -33,11 +37,12 @@ func (s *Store) SeenReleases(ctx context.Context, library, artistID string, albu
 		return err
 	}
 	defer tx.Rollback()
-	var checked, read bool
+	var last int64
+	var read bool
 	if err := tx.QueryRowContext(ctx, `SELECT
-		EXISTS (SELECT 1 FROM release_checks WHERE library = ?1 AND artist_id = ?2),
+		COALESCE((SELECT checked FROM release_checks WHERE library = ?1 AND artist_id = ?2), 0),
 		EXISTS (SELECT 1 FROM releases WHERE library = ?1 AND artist_id = ?2 AND album_id = '')`,
-		library, artistID).Scan(&checked, &read); err != nil {
+		library, artistID).Scan(&last, &read); err != nil {
 		return err
 	}
 	now := s.now().In(s.zone())
@@ -52,7 +57,9 @@ func (s *Store) SeenReleases(ctx context.Context, library, artistID string, albu
 	for _, a := range albums {
 		var out bool
 		switch {
-		case checked:
+		case last > 0 && now.Unix()-last > int64(releaseGap/time.Second):
+			out = true
+		case last > 0:
 			out = a.Year != 0 && a.Year < now.Year()-1
 		case read:
 			// Read by a version that noted only the recent releases.

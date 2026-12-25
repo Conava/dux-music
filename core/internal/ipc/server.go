@@ -40,8 +40,12 @@ type Deps struct {
 	// declared where the kinds are registered.
 	KindOptions map[string][]string
 	// FFmpeg says whether loudness measuring is possible.
-	FFmpeg  bool
-	Version string
+	FFmpeg bool
+	// CanStayAwake says whether suspend can be held off; nil outside the daemon.
+	CanStayAwake func() bool
+	// SetStartAtLogin adds or removes the login entry; nil outside the daemon.
+	SetStartAtLogin func(ctx context.Context, on bool) error
+	Version         string
 	// Commit is the git commit the binary was built from ("unknown" without one).
 	Commit string
 	// Stats adds play counts to browse replies; nil without history.
@@ -51,6 +55,11 @@ type Deps struct {
 	Marks *pendingmarks.Queue
 	// CacheDir holds derived data such as cover colors.
 	CacheDir string
+	// ApplyProxy follows changed proxy settings and returns the proxy for mpv;
+	// nil outside the daemon.
+	ApplyProxy func(settings.Settings) string
+	// ProxyPassword says whether the keyring holds a password for the proxy.
+	ProxyPassword func() bool
 	// Ctx outlives single requests; library scans run on it.
 	Ctx  context.Context
 	Quit func()

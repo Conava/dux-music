@@ -62,6 +62,7 @@ func (p *Player) status() Status {
 		Speed:          p.speed(),
 		VolumeMax:      p.opts.VolumeMax,
 		Seekable:       !p.noSeek || p.remote != nil,
+		CanFade:        !p.noGain,
 	}
 	if p.system() {
 		st.Volume, st.Muted, st.VolumeTarget = p.sysVolume, p.sysMuted, VolumeSystem

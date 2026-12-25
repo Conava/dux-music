@@ -819,9 +819,13 @@ func (s *Source) trendingShelf(ctx context.Context) (source.Shelf, error) {
 // newFromPerArtist releases, artists taking turns within a year, what showed
 // up last first; the rest fills the shelf after them.
 func (s *Source) newFromArtistsShelf(ctx context.Context) (source.Shelf, error) {
-	artists, err := s.FollowedArtists(ctx)
-	if err != nil {
-		return source.Shelf{}, err
+	stored := s.storedFollowed(ctx)
+	artists := stored
+	if stored == nil {
+		var err error
+		if artists, err = s.readFollowed(ctx); err != nil {
+			return source.Shelf{}, err
+		}
 	}
 	checks := s.releaseChecks(ctx)
 	var staleAfter time.Duration
@@ -836,19 +840,19 @@ func (s *Source) newFromArtistsShelf(ctx context.Context) (source.Shelf, error) 
 	seen := map[string]bool{}
 	failed := 0
 	var lastErr error
-	for i, a := range artists {
-		check, checked := checks[a.ID]
+	for i, id := range artists {
+		check, checked := checks[id]
 		switch {
 		case !checked:
-			albums, err := s.ListedReleases(ctx, a.ID)
+			albums, err := s.ListedReleases(ctx, id)
 			if err != nil {
 				failed, lastErr = failed+1, err
 				continue
 			}
-			s.noteReleases(ctx, a.ID, albums)
+			s.noteReleases(ctx, id, albums)
 			check.Albums = albums
 		case staleAfter > 0 && now.Sub(time.Unix(check.At, 0)) >= staleAfter:
-			stale = append(stale, a.ID)
+			stale = append(stale, id)
 		}
 		var own []newRelease
 		for _, al := range check.Albums {
@@ -877,7 +881,7 @@ func (s *Source) newFromArtistsShelf(ctx context.Context) (source.Shelf, error) 
 	if len(artists) > 0 && failed == len(artists) {
 		return source.Shelf{}, fmt.Errorf("couldn't read the followed artists' pages: %w", lastErr)
 	}
-	s.refreshReleases(stale)
+	s.refreshReleases(stale, stored)
 	slices.SortStableFunc(releases, func(a, b newRelease) int {
 		return cmp.Or(
 			cmp.Compare(a.rank/newFromPerArtist, b.rank/newFromPerArtist),

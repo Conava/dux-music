@@ -22,6 +22,20 @@ type memReleases struct {
 	checks map[string]source.ReleaseCheck
 	saved  []string
 	stale  time.Duration
+	list   []string
+}
+
+func (m *memReleases) Followed(context.Context, string) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.list), nil
+}
+
+func (m *memReleases) SetFollowed(_ context.Context, _ string, ids []string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.list = slices.Clone(ids)
+	return nil
 }
 
 func (m *memReleases) ReleaseChecks(_ context.Context, library string) (map[string]source.ReleaseCheck, error) {
@@ -104,6 +118,8 @@ func TestAnArtistWithoutReleasesIsReadAndAPageNotUnderstoodIsNot(t *testing.T) {
 
 	_, err = s.ListedReleases(t.Context(), "UCodd")
 	assert.Error(t, err)
+	_, err = s.catalogArtist(t.Context(), "UCodd")
+	assert.Error(t, err, "nor is such a page kept when it is opened")
 }
 
 func TestFollowedArtistsAreTheSubscriptions(t *testing.T) {
@@ -211,4 +227,36 @@ func TestOldChecksAreShownAtOnceAndReadAgainBehind(t *testing.T) {
 	require.Eventually(t, func() bool { return len(store.told()) == 4 }, testenv.Wait, 10*time.Millisecond, "the failing page doesn't end it")
 	require.Eventually(t, func() bool { return pagesAsked(f) == 5 }, testenv.Wait, 10*time.Millisecond, "each artist once")
 	assert.Eventually(t, func() bool { return len(shelfIDs(t, s)) == 48 }, testenv.Wait, 10*time.Millisecond, "the next shelf shows it")
+}
+
+func TestTheShelfOfAStoredFollowedListNeedsNoConnection(t *testing.T) {
+	store := stored(subscribedArtists, shelfDay, []source.Album{release("stored", testYear)})
+	store.stale, store.list = 0, subscribedArtists
+	s, _ := releaseSource(t, map[string]string{}, store)
+
+	assert.Equal(t, []string{"stored"}, shelfIDs(t, s))
+}
+
+func TestTheFollowedListIsReadBehindTheShelf(t *testing.T) {
+	store := stored(subscribedArtists, shelfDay, []source.Album{release("unfollowed", testYear)}, []source.Album{release("kept", testYear)})
+	store.stale, store.list = 0, subscribedArtists[:1]
+	s, _ := releaseSource(t, map[string]string{"browse FEmusic_library_corpus_artists": "library-subscriptions.json"}, store)
+
+	assert.Equal(t, []string{"unfollowed"}, shelfIDs(t, s), "what is stored, at once")
+	s.work.Wait()
+	assert.Eventually(t, func() bool { return len(shelfIDs(t, s)) == 2 }, testenv.Wait, 10*time.Millisecond, "the next shelf has the list as read")
+}
+
+func TestAnArtistThatFailsDoesNotHaveEveryShelfReadAgain(t *testing.T) {
+	store := stored(subscribedArtists, shelfDay.Add(-72*time.Hour), []source.Album{release("stored", testYear)})
+	store.stale, store.list = 2*time.Hour, subscribedArtists
+	routes := followedRoutes(t)
+	routes["browse FEmusic_library_corpus_artists"] = "library-subscriptions.json"
+	s, f := releaseSource(t, routes, store)
+
+	for range 3 {
+		shelfIDs(t, s)
+		s.work.Wait()
+	}
+	assert.Equal(t, len(subscribedArtists), pagesAsked(f), "each once, the failing one too")
 }

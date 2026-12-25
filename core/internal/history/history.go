@@ -210,6 +210,14 @@ CREATE INDEX suggestions_artist ON suggestions(library, artist_id, artist, day);
 	checked   INTEGER NOT NULL,
 	albums    TEXT NOT NULL,
 	PRIMARY KEY (library, artist_id)
+) WITHOUT ROWID;`,
+
+	// Per library: the followed list as last read, and until when the
+	// service is left alone after refusing a check.
+	`CREATE TABLE release_libraries (
+	library  TEXT PRIMARY KEY,
+	followed TEXT,
+	resting  INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;`}
 
 // Play is one counted play; PlayedAt is unix seconds.
@@ -493,7 +501,7 @@ func (s *Store) Clear(ctx context.Context) error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, table := range []string{"listens", "autoplay", "tracks", "sources", "reactions", "releases", "release_checks", "suggestions"} {
+	for _, table := range []string{"listens", "autoplay", "tracks", "sources", "reactions", "releases", "release_checks", "release_libraries", "suggestions"} {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
 			return err
 		}

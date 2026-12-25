@@ -192,6 +192,11 @@ type Options struct {
 	// SkipSilence plays a track from the end of its leading silence up to
 	// the start of its trailing silence.
 	SkipSilence bool
+	// FadePause fades out before pausing and in after resuming.
+	FadePause bool
+	// HTTPProxy is the proxy mpv fetches streams through; "" leaves it to the
+	// environment.
+	HTTPProxy string
 }
 
 // previousThreshold is how many seconds a track plays before Previous
@@ -277,7 +282,9 @@ type Status struct {
 	// VolumeMax is the top of the volume range: 100, or 130 with boost.
 	VolumeMax float64 `json:"volumeMax"`
 	Seekable  bool    `json:"seekable"`
-	Error     string  `json:"error,omitempty"`
+	// CanFade is false on an mpv that can't fade.
+	CanFade bool   `json:"canFade"`
+	Error   string `json:"error,omitempty"`
 	// At is when Position was true, in unix ms like Position.At, while the
 	// last time-pos still is the position; 0 when not known, and a client
 	// takes the time it received the status.
@@ -496,6 +503,15 @@ type Player struct {
 	gainWritten    bool
 	glide          *glide
 	glideTick      <-chan time.Time
+	// rampDir is a pause fade under way (-1 out, 1 in) at rampDB; sleepDB is
+	// the sleep timer's fade over sleepSpan up to sleepEnd (ramp.go).
+	rampDir         int
+	rampDB, sleepDB float64
+	rampTick        <-chan time.Time
+	sleepTick       <-chan time.Time
+	sleepEnd        time.Time
+	sleepSpan       time.Duration
+	noGain          bool
 	// toldLoaded is the last TopicLoaded.
 	toldLoaded toldLoaded
 	loadedTick <-chan time.Time
@@ -577,6 +593,13 @@ func (p *Player) Run(ctx context.Context) {
 			p.glideTick = nil
 			p.drainEvents()
 			p.stepGlide(ctx)
+		case <-p.rampTick:
+			p.rampTick = nil
+			p.drainEvents()
+			p.stepRamp(ctx)
+		case <-p.sleepTick:
+			p.sleepTick = nil
+			p.stepSleepFade(ctx)
 		case <-p.loadedTick:
 			p.loadedTick = nil
 			p.drainEvents()
@@ -587,8 +610,10 @@ func (p *Player) Run(ctx context.Context) {
 			p.sleepTimer = nil
 			p.sleep = Sleep{Mode: SleepOff}
 			if p.active {
+				p.settle(ctx)
 				p.setProp(ctx, "pause", true)
 			}
+			p.endSleepFade(ctx)
 			p.publishStatus()
 		case op := <-p.ops:
 			p.drainEvents()

@@ -20,6 +20,8 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/capture"
 	"github.com/Conava/dux-music/core/internal/source"
+
+	"github.com/Conava/dux-music/core/internal/netproxy"
 )
 
 const (
@@ -191,6 +193,7 @@ func (r *Resolver) runYtDlp(ctx context.Context, id string, prefer Prefer, signe
 		args = append(args, "--cookies", file, "--js-runtimes", "deno:"+signed.runtime)
 	}
 	cmd := exec.CommandContext(ctx, r.ytdlp, append(args, "--", "https://music.youtube.com/watch?v="+id)...)
+	cmd.Env = append(os.Environ(), netproxy.Default.ChildEnv()...)
 	cmd.WaitDelay = ytdlpWaitDelay
 	// Its own process group, so that the runtime it starts, or the program a
 	// wrapper starts, ends with it.

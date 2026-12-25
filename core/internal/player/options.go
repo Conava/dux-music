@@ -25,6 +25,7 @@ func (p *Player) Configure(ctx context.Context, o Options) error {
 		if o.Speed != p.opts.Speed {
 			p.timePos = posStamp{}
 		}
+		unproxied := o.HTTPProxy == "" && p.opts.HTTPProxy != ""
 		p.opts = o
 		p.idleTimer = nil
 		if sysErr == nil {
@@ -32,6 +33,9 @@ func (p *Player) Configure(ctx context.Context, o Options) error {
 		}
 		if p.proc != nil {
 			p.applyOptions(ctx)
+			if unproxied && !p.builtin() {
+				p.setProp(ctx, "http-proxy", "")
+			}
 			p.setProp(ctx, "mute", p.mpvMuted())
 		}
 		if regain {

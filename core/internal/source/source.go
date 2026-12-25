@@ -831,6 +831,9 @@ type ReleaseCheck struct {
 
 // ReleaseStore keeps the releases of followed artists.
 type ReleaseStore interface {
+	// Followed is the stored followed list of a library, nil while none is.
+	Followed(ctx context.Context, library string) ([]string, error)
+	SetFollowed(ctx context.Context, library string, ids []string) error
 	// ReleaseChecks are the checked artists of a library, by artist id.
 	ReleaseChecks(ctx context.Context, library string) (map[string]ReleaseCheck, error)
 	// SeenReleases notes what an artist's page listed just now.

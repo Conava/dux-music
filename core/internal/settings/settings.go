@@ -23,6 +23,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/netproxy"
 	"github.com/Conava/dux-music/core/internal/player"
 )
 
@@ -84,6 +85,17 @@ type Settings struct {
 	// ServicesSeen says the notice about online services was confirmed. Only
 	// Confirm sets it.
 	ServicesSeen bool `json:"servicesSeen"`
+	// KeepAwake holds off suspend while something plays.
+	KeepAwake bool `json:"keepAwake"`
+	// FadeOnPause fades out before a pause and in after resuming.
+	FadeOnPause bool `json:"fadeOnPause"`
+	// ProxyURL is the proxy for requests to the internet, without a password;
+	// empty keeps the environment variables'.
+	ProxyURL string `json:"proxyUrl"`
+	// ProxyBypassLocal reaches the home network without the proxy.
+	ProxyBypassLocal bool `json:"proxyBypassLocal"`
+	// StartAtLogin starts the daemon, without a window, when the user logs in.
+	StartAtLogin bool `json:"startAtLogin"`
 }
 
 // Recording says whether listening and what became of suggestions are stored.
@@ -150,6 +162,7 @@ var offWhenDamaged = []string{"recordHistory", "recordSuggestions", "similarArti
 
 func Defaults() Settings {
 	return Settings{
+		ProxyBypassLocal:   true,
 		GaplessMode:        "weak",
 		ReplayGainMode:     "track",
 		KeepPlayingOnClose: true,
@@ -192,6 +205,7 @@ func (s Settings) PlayerOptions() player.Options {
 	o.IdleExit = time.Duration(s.MpvIdleExit) * time.Minute
 	o.VolumeTarget = s.VolumeTarget
 	o.SkipSilence = s.SkipSilence
+	o.FadePause = s.FadeOnPause
 	return o
 }
 
@@ -356,6 +370,9 @@ func mergeObject(old, next json.RawMessage) json.RawMessage {
 	return merged
 }
 
+// Bool reads a switch value as Set does.
+func Bool(key string, v any) (bool, error) { return toBool(key, v) }
+
 // The CLI sends strings, the UI JSON types; both are accepted.
 func toBool(key string, v any) (bool, error) {
 	switch b := v.(type) {
@@ -427,6 +444,20 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.ShowTrayIcon, err = toBool(key, v)
 	case "skipSilence":
 		s.SkipSilence, err = toBool(key, v)
+	case "startAtLogin":
+		s.StartAtLogin, err = toBool(key, v)
+	case "proxyUrl":
+		raw, ok := v.(string)
+		if !ok {
+			return s, errors.New("proxyUrl must be text")
+		}
+		s.ProxyURL, err = netproxy.Check(raw)
+	case "proxyBypassLocal":
+		s.ProxyBypassLocal, err = toBool(key, v)
+	case "fadeOnPause":
+		s.FadeOnPause, err = toBool(key, v)
+	case "keepAwake":
+		s.KeepAwake, err = toBool(key, v)
 	case "prefetchOnMetered":
 		s.PrefetchOnMetered, err = toBool(key, v)
 	case "lyrics":

@@ -152,7 +152,7 @@ func callFailure(ctx context.Context, err error) error {
 		"org.freedesktop.DBus.Error.UnknownObject":
 		return portal.ErrNoPortal
 	}
-	return fmt.Errorf("portal file chooser: %w", err)
+	return fmt.Errorf("portal: %w", err)
 }
 
 // godbus returns both dbus.Error and *dbus.Error.
