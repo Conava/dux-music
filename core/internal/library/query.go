@@ -256,36 +256,6 @@ func (s *Store) Cover(ctx context.Context, libID, albumID string) (string, error
 	return cover, err
 }
 
-// trackOrder is the ORDER BY for each source.Sort* key; ties fall back to
-// album artist, album, disc, track, and the id keeps pages stable.
-var trackOrder = map[string]string{
-	source.SortDefault: "",
-	source.SortTitle:   "t.title COLLATE NOCASE, ",
-	source.SortAlbum:   "t.album COLLATE NOCASE, ",
-	source.SortYear:    "t.year, ",
-	source.SortAdded:   "a.added DESC, ",
-}
-
-// TrackPage is one page of a library's tracks in the order q.Sort asks for.
-func (s *Store) TrackPage(ctx context.Context, libID string, q source.TrackQuery) (source.TrackPage, error) {
-	order, ok := trackOrder[q.Sort]
-	if !ok {
-		return source.TrackPage{}, fmt.Errorf("sort %q is not title, album, year or added", q.Sort)
-	}
-	page := source.TrackPage{Sort: q.Sort}
-	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM tracks WHERE library_id = ?", libID).Scan(&page.Total); err != nil {
-		return page, err
-	}
-	limit := q.Limit
-	if limit <= 0 {
-		limit = -1
-	}
-	var err error
-	page.Tracks, err = s.queryTracks(ctx, "t.library_id = ? ORDER BY "+order+`t.album_artist COLLATE NOCASE,
-		t.album COLLATE NOCASE, t.disc_no, t.track_no, t.id LIMIT ? OFFSET ?`, libID, limit, max(q.Offset, 0))
-	return page, err
-}
-
 // RandomTracks returns up to limit tracks in random order.
 func (s *Store) RandomTracks(ctx context.Context, libID string, limit int) ([]source.Track, error) {
 	return s.queryTracks(ctx, "t.library_id = ? AND t.missing = 0 ORDER BY random() LIMIT ?", libID, limit)

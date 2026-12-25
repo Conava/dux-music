@@ -237,6 +237,7 @@ type Store struct {
 	onChange atomic.Pointer[func(libID string, d *Delta)]
 	// playable is the file extensions the player plays; nil plays all.
 	playable atomic.Pointer[[]string]
+	cursors  cursors
 }
 
 // SetPlayable limits the file extensions that can play; nil allows all.
