@@ -111,6 +111,8 @@ type Source struct {
 	restSlots     chan struct{}
 
 	closing sync.Once
+	// inOwnPlaylist are the tracks of the account's playlists read since start.
+	inOwnPlaylist sync.Map
 }
 
 var (
@@ -239,7 +241,10 @@ func build(lib source.Library, env source.Env, base string) (*Source, error) {
 		s.dropPages()
 	}
 	s.onEdit = s.dropPages
-	s.hide = &hider{sharedFilter: filterFor(env, base)}
+	s.hide = &hider{sharedFilter: filterFor(env, base), saved: func(id string) bool {
+		_, own := s.inOwnPlaylist.Load(id)
+		return own || env.Saved != nil && env.Saved(lib.ID, id)
+	}}
 	if unreadable {
 		s.refused.Store(true)
 	}

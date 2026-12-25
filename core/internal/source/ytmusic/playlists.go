@@ -132,6 +132,11 @@ func (s *Source) assemble(id string, first innertube.Node, tracks []source.Track
 		p.Owner = source.Clean(firstText(hdr.Get("straplineTextOne").Runs(), hdr.Get("facepile", "avatarStackViewModel", "text", "content").Str()))
 	}
 	s.remember(tracks)
+	if !p.ReadOnly {
+		for _, t := range tracks {
+			s.inOwnPlaylist.Store(t.ID, true)
+		}
+	}
 	return p, nil
 }
 

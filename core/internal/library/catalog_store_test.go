@@ -118,7 +118,7 @@ func markOf(t *testing.T, s *Store, kind, id string) (favorite bool, rating int)
 func TestMigrationKeepsEveryAlbumListed(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "library.db")
-	old, err := OpenDB(ctx, path, migrations[:len(migrations)-1])
+	old, err := OpenDB(ctx, path, migrations[:len(migrations)-2])
 	require.NoError(t, err)
 	_, err = old.ExecContext(ctx, `INSERT INTO libraries (id, kind, name) VALUES ('srv', 'jellyfin', 'Server'), ('loc', 'local', 'Music');
 		INSERT INTO albums (library_id, id, name, artist, artist_id) VALUES ('srv', 'A', 'A', '', ''), ('srv', 'B', 'B', '', ''),
@@ -196,7 +196,7 @@ func TestAFollowedArtistWithoutTracksSurvivesACatalogFinishButNotALocalScan(t *t
 func TestMigrationAsksForAWalkToFillReleaseTypes(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "library.db")
-	old, err := OpenDB(ctx, path, migrations[:len(migrations)-1])
+	old, err := OpenDB(ctx, path, migrations[:len(migrations)-2])
 	require.NoError(t, err)
 	_, err = old.ExecContext(ctx, `INSERT INTO libraries (id, kind, name, last_scan, catalog_stamp) VALUES
 		('yt', 'ytmusic', 'YT', 1700000000, 'x'), ('jf', 'jellyfin', 'JF', 1700000000, 'y'), ('loc', 'local', 'Music', 1700000000, '');
