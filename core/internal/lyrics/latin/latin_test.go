@@ -14,6 +14,7 @@ func TestLines(t *testing.T) {
 		{"Latin lyrics have no reading", []string{"Hello there", "", "♪", "Déjà vu"}, nil},
 		{"Russian", []string{"Я тебя люблю", "Ещё, объявление", "ok"}, []string{"Ya tebya lyublyu", "Yeshchyo, obyavleniye", ""}},
 		{"Ukrainian by its letters, for the whole song", []string{"Ти є", "Гори"}, []string{"Ty ye", "Hory"}},
+		{"an apostrophe inside a Cyrillic word is part of it", []string{"п'ять м’яч", "'мама'"}, []string{"pyat myach", "'mama'"}},
 		{"Serbian", []string{"Ђурђевдан је", "Љубав"}, []string{"Đurđevdan je", "Ljubav"}},
 		{"Bulgarian", []string{"Българка", "щастие"}, []string{"Balgarka", "shtastie"}},
 		{"a Cyrillic alphabet that isn't known is left out", []string{"Қазақстан", "мама"}, nil},

@@ -104,6 +104,12 @@ FocusScope {
         syncCurrent();
         requestFollow(false);
     }
+    Connections {
+        target: root.controller
+        function onLatinSwitching() {
+            root.holdRow();
+        }
+    }
     onReadyChanged: requestFollow(false)
     onWidthChanged: {
         holdRow();

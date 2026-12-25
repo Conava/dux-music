@@ -143,6 +143,20 @@ expand false
 element lyrics bar
 settle 2
 cap latin-side-panel
+# scrolled away from the current line, the switch leaves the view there
+IFS=', x' read -r x y w h <<<"$(geometry)"
+pointer m $((x + w - 150)) $((y + h / 2))
+pointer w 3
+settle 1
+middle() { ask lyricsPlace | awk '{ print $2 }'; }
+away=$(middle)
+ui lyricsDisplay latin false
+settle 2
+expect "the switch keeps a scrolled view in place" "$(middle)" "$away"
+cap latin-scrolled
+ui lyricsDisplay latin true
+settle 2
+expect "and back" "$(middle)" "$away"
 ui pref language '"ar"'
 settle 2
 cap latin-mirrored

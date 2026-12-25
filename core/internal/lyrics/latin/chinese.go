@@ -1,10 +1,27 @@
 package latin
 
 import (
+	_ "embed"
 	"strings"
-
-	"github.com/mozillazg/go-pinyin"
+	"sync"
 )
+
+// One syllable and the characters mostly read so on each line, from go-pinyin
+// (MIT).
+//
+//go:embed pinyin.txt
+var pinyinTable string
+
+var readings = sync.OnceValue(func() map[rune]string {
+	out := make(map[rune]string, 28000)
+	for line := range strings.Lines(pinyinTable) {
+		syllable, chars, _ := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
+		for _, r := range chars {
+			out[r] = syllable
+		}
+	}
+	return out
+})
 
 // words that read a character other than it mostly is, for the common ones in
 // songs; the table knows one reading per character
@@ -22,8 +39,6 @@ const longestPhrase = 4
 // mandarin is the Han characters in pinyin with tones; false when one has no
 // reading.
 func mandarin(han []rune) (string, bool) {
-	args := pinyin.NewArgs()
-	args.Style = pinyin.Tone
 	var out []string
 next:
 	for i := 0; i < len(han); {
@@ -34,11 +49,11 @@ next:
 				continue next
 			}
 		}
-		reading := pinyin.SinglePinyin(han[i], args)
-		if len(reading) == 0 {
+		reading, ok := readings()[han[i]]
+		if !ok {
 			return "", false
 		}
-		out = append(out, reading[0])
+		out = append(out, reading)
 		i++
 	}
 	return strings.Join(out, " "), true

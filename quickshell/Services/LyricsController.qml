@@ -46,7 +46,13 @@ QtObject {
     property bool held: false
 
     readonly property bool latinShown: UiConfig.lyricsLatin
-    onLatinShownChanged: load()
+    // the rows are about to change height, so a view can note where it is
+    signal latinSwitching
+    onLatinShownChanged: {
+        if (result?.latin?.length > 0)
+            latinSwitching();
+        load();
+    }
     onResultChanged: load()
     onPlayingChanged: resync()
     onRateChanged: resync()

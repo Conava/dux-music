@@ -70,6 +70,9 @@ func (s song) fromCyrillic(word []rune) (string, bool) {
 		if unicode.Is(unicode.Mn, r) { // a stress mark
 			continue
 		}
+		if apostrophe(r) {
+			continue
+		}
 		latin, ok := s.cyrillic.letters[lower]
 		if !ok {
 			return "", false

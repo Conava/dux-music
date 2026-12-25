@@ -108,6 +108,11 @@ func (s song) read(line string) string {
 			continue
 		}
 		n := run(runes[i:], func(r rune) bool { return unicode.Is(script, r) || unicode.Is(unicode.Mn, r) })
+		// an apostrophe between Cyrillic letters is part of the word, as in Ukrainian
+		for script == unicode.Cyrillic && i+n+1 < len(runes) && apostrophe(runes[i+n]) && unicode.Is(script, runes[i+n+1]) {
+			n++
+			n += run(runes[i+n:], func(r rune) bool { return unicode.Is(script, r) || unicode.Is(unicode.Mn, r) })
+		}
 		text, ok := write(runes[i : i+n])
 		if !ok {
 			return ""
@@ -130,6 +135,8 @@ func run(runes []rune, in func(rune) bool) int {
 	}
 	return n
 }
+
+func apostrophe(r rune) bool { return r == '\'' || r == '’' }
 
 // spaced writes text with a space before it unless one is there.
 func spaced(out *strings.Builder, text string) {
