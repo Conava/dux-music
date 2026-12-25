@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -146,4 +147,67 @@ func TestStoredReleasesComeFromTheHistoryOnceItIsOpen(t *testing.T) {
 	_, err = prefs.Set(map[string]any{"checkNewReleases": false})
 	require.NoError(t, err)
 	assert.Equal(t, 2*time.Hour, store.StaleAfter(), "without them Home does, as often as it rebuilds")
+}
+
+func TestNoReleaseChecksOnAMeteredConnectionOrWithTheSettingOff(t *testing.T) {
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		prefs, err := settings.Open(t.TempDir())
+		require.NoError(t, err)
+		s, err := history.Open(context.Background(), filepath.Join(dir, "history.db"))
+		require.NoError(t, err)
+		defer s.Close()
+		f := &followFeed{follows: []string{"ann"}}
+		var metered atomic.Bool
+		metered.Store(true)
+		checker := newReleaseChecker(s, func(context.Context) ([]source.Source, error) { return []source.Source{f}, nil }, prefs, metered.Load)
+		stop := runReleaseChecks(context.Background(), ipc.NewBus(), checker, func(context.Context, func(bool)) bool { return true })
+		defer stop()
+
+		time.Sleep(time.Hour)
+		_, err = prefs.Set(map[string]any{"checkNewReleases": false})
+		require.NoError(t, err)
+		metered.Store(false)
+		checker.Wake()
+		time.Sleep(time.Hour)
+		lists, _ := f.seen()
+		assert.Zero(t, lists)
+
+		_, err = prefs.Set(map[string]any{"checkNewReleases": true})
+		require.NoError(t, err)
+		checker.Wake()
+		time.Sleep(time.Hour)
+		_, read := f.seen()
+		assert.Equal(t, []string{"ann"}, read)
+	})
+}
+
+// slowFeed is in the middle of reading its list until it is called off, and
+// takes a moment to give up.
+type slowFeed struct {
+	*followFeed
+	ended atomic.Bool
+}
+
+func (f *slowFeed) FollowedArtists(ctx context.Context) ([]source.Artist, error) {
+	<-ctx.Done()
+	time.Sleep(time.Second)
+	f.ended.Store(true)
+	return nil, ctx.Err()
+}
+
+func TestStoppingWaitsForTheCheckInFlight(t *testing.T) {
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		s, err := history.Open(context.Background(), filepath.Join(dir, "history.db"))
+		require.NoError(t, err)
+		defer s.Close()
+		f := &slowFeed{followFeed: &followFeed{}}
+		checker := history.NewChecker(s, func(context.Context) ([]source.Source, error) { return []source.Source{f}, nil }, func() bool { return false })
+		stop := runReleaseChecks(context.Background(), ipc.NewBus(), checker, func(context.Context, func(bool)) bool { return true })
+		time.Sleep(3 * time.Minute)
+
+		stop()
+		assert.True(t, f.ended.Load(), "nothing still runs when the history closes")
+	})
 }

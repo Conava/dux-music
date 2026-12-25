@@ -26,6 +26,24 @@ func (releaseStore) ReleaseChecks(ctx context.Context, library string) (map[stri
 	return s.ReleaseChecks(ctx, library)
 }
 
+func (releaseStore) Followed(ctx context.Context, library string) ([]string, error) {
+	s := historyStore.Load()
+	if s == nil {
+		return nil, nil
+	}
+	return s.Followed(ctx, library)
+}
+
+func (releaseStore) SetFollowed(ctx context.Context, library string, ids []string) error {
+	s := historyStore.Load()
+	if s == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, recordTimeout)
+	defer cancel()
+	return s.SetFollowed(ctx, library, ids)
+}
+
 func (releaseStore) SeenReleases(ctx context.Context, library, artistID string, albums []source.Album) error {
 	s := historyStore.Load()
 	if s == nil {
@@ -41,6 +59,11 @@ func (r releaseStore) StaleAfter() time.Duration {
 		return 0 // the checks catch up by themselves, one artist at a time
 	}
 	return releasesStaleUnchecked
+}
+
+// newReleaseChecker rests while the checks are off or the connection is metered.
+func newReleaseChecker(s *history.Store, sources func(context.Context) ([]source.Source, error), prefs *settings.Store, metered func() bool) *history.Checker {
+	return history.NewChecker(s, sources, func() bool { return !prefs.Get().CheckNewReleases || metered() })
 }
 
 // runReleaseChecks runs the background checks for new releases until stop.
