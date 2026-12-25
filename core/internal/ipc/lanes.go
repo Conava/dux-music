@@ -175,7 +175,7 @@ var lanes = map[string]access{
 	"history.list": reads(laneHistory), "history.top": reads(laneHistory), "history.recent": reads(laneHistory),
 	"history.albums": reads(laneHistory), "history.stats": reads(laneHistory),
 	"history.clear":     writes(laneHistory, laneSuggestions),
-	"history.suggested": writes(laneSuggestions), "history.suggestedArtists": reads(laneSuggestions),
+	"history.suggested": writes(laneSuggestions, laneSettings), "history.suggestedArtists": reads(laneSuggestions),
 	"scrobble.status": reads(laneScrobble), "scrobble.connect": writes(laneScrobble),
 	"scrobble.finishAuth": writes(laneScrobble), "scrobble.disconnect": writes(laneScrobble),
 	"scrobble.test": writes(laneScrobble), "scrobble.setEnabled": writes(laneScrobble),

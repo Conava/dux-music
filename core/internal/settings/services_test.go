@@ -66,3 +66,15 @@ func TestConfirmingTheServices(t *testing.T) {
 	assert.True(t, got.ServicesSeen, "another change keeps it")
 	assert.False(t, got.SimilarArtistsAllowed())
 }
+
+// Suggestion counts are part of the history.
+func TestRecordingNeedsTheHistory(t *testing.T) {
+	for _, tc := range []struct{ history, suggestions, wantSuggestions bool }{
+		{true, true, true}, {true, false, false}, {false, true, false},
+	} {
+		s := Settings{RecordHistory: tc.history, RecordSuggestions: tc.suggestions}
+		listening, suggestions := s.Recording()
+		assert.Equal(t, tc.history, listening, "%+v", tc)
+		assert.Equal(t, tc.wantSuggestions, suggestions, "%+v", tc)
+	}
+}

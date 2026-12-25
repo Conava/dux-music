@@ -14,7 +14,7 @@ const maxPlaylistEdits = 500
 func (s *Store) PlaylistEdited(ctx context.Context, c ipc.PlaylistChange) error {
 	s.writing.Lock()
 	defer s.writing.Unlock()
-	if s.beforeClear(c.Told) {
+	if on, _ := s.recording(); s.beforeClear(c.Told) || !on && !c.Undo {
 		return nil
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
