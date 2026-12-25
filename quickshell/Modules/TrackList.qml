@@ -18,7 +18,7 @@ Item {
 
     property var tracks: []
     property var lines: ["artist", "album"]
-    // each custom line's title, template, sort and width, and the other columns' sort and width
+    // each column's sort and width
     property var lineOptions: ({})
     // "list" | "compact"
     property string layout: "list"
@@ -182,7 +182,7 @@ Item {
     readonly property bool sortMenu: sortable && !columns && tracks.length > 0
     readonly property var sortEntries: Layouts.sortKeys(columnOptions, orderKey, UiConfig.sortChoices("tracks"), sortKey).map(key => ({
                 "key": key,
-                "label": UiConfig.sortLabel(key === titleSort ? "title" : key, sizedLineOptions)
+                "label": UiConfig.sortLabel(key === titleSort ? "title" : key)
             }))
     readonly property var selectedTracks: selectedIndexes.map(i => tracks[i]).filter(t => t !== undefined)
     readonly property var selectedPositions: positionsOf(selectedIndexes)
@@ -491,7 +491,7 @@ Item {
                     id: hiddenSort
                     anchors.right: parent.right
                     anchors.rightMargin: Theme.spacingL
-                    label: UiConfig.sortLabel(root.sortKey, root.lineOptions)
+                    label: UiConfig.sortLabel(root.sortKey)
                     key: root.sortKey
                 }
             }

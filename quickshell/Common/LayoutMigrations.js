@@ -275,3 +275,50 @@ function migrateLooks(stored) {
     }
     return out;
 }
+
+// Custom columns
+
+// The page options without the custom columns older versions saved; the record itself when it has none.
+function withoutColumns(record) {
+    if (!Layouts.isObject(record))
+        return record;
+    const out = Layouts.copy(record);
+    delete out.lineTemplate;
+    delete out.lineTitle;
+    for (const key of ["lines", "tileLines"]) {
+        if (Array.isArray(out[key]))
+            out[key] = out[key].filter(line => !Layouts.isCustomLine(line));
+    }
+    if (Layouts.isCustomLine(out.sort))
+        delete out.sort;
+    if (Layouts.isObject(out.lineOptions)) {
+        for (const line of Object.keys(out.lineOptions)) {
+            const entry = out.lineOptions[line];
+            const custom = Layouts.isCustomLine(line);
+            if (!custom && Layouts.isObject(entry) && Layouts.isCustomLine(entry.sort))
+                delete entry.sort;
+            if (custom || Layouts.isObject(entry) && Object.keys(entry).length === 0)
+                delete out.lineOptions[line];
+        }
+    }
+    return JSON.stringify(out) === JSON.stringify(record) ? record : out;
+}
+
+// Takes the custom columns out of every page's options; a layout without any comes back as it is.
+function dropCustomColumns(stored) {
+    if (!Layouts.isObject(stored))
+        return stored;
+    const out = Layouts.copy(stored);
+    const lists = Layouts.isObject(out.lists) ? out.lists : {};
+    for (const group of [lists.defaults, lists.overrides]) {
+        if (!Layouts.isObject(group))
+            continue;
+        for (const key of Object.keys(group))
+            group[key] = withoutColumns(group[key]);
+    }
+    for (const view of Array.isArray(out.savedViews) ? out.savedViews : []) {
+        if (Layouts.isObject(view) && view.options !== undefined)
+            view.options = withoutColumns(view.options);
+    }
+    return JSON.stringify(out) === JSON.stringify(stored) ? stored : out;
+}
