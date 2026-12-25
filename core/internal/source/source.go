@@ -1075,6 +1075,7 @@ const (
 	CapHomeShelves     = "homeShelves"     // HomeShelves: Home shelves built one by one
 	CapArtistSongs     = "artistSongs"     // ArtistSongs: all songs of an artist, paged
 	CapSubscribe       = "subscribe"       // an artist's heart follows it on the service's account
+	CapShareLinks      = "shareLinks"      // ShareLinks: items have public web addresses
 )
 
 // Capabilities names what src can do: the optional interfaces it
@@ -1109,6 +1110,7 @@ func Capabilities(src Source) []string {
 		{CapArtistReleases, is[ArtistReleases](src)},
 		{CapHomeShelves, is[HomeShelves](src)},
 		{CapArtistSongs, is[ArtistSongs](src)},
+		{CapShareLinks, is[ShareLinks](src)},
 	}
 	caps := []string{}
 	for _, c := range checks {

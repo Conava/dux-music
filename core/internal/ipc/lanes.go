@@ -66,7 +66,7 @@ var transport = map[string]bool{
 // loads are the methods that replace what plays. A transport command sent
 // after one is meant for the new tracks, so it waits for it.
 var loads = map[string]bool{
-	"player.play": true, "player.shuffleFrom": true, "queue.jump": true, "localPlaylists.play": true,
+	"player.play": true, "links.open": true, "player.shuffleFrom": true, "queue.jump": true, "localPlaylists.play": true,
 }
 
 // lanes has a row for every method but daemon.quit and daemon.restart. A
@@ -76,6 +76,8 @@ var lanes = map[string]access{
 	// Connection and daemon facts. subscribe and unsubscribe keep their own
 	// order, and the state sent on subscribe follows earlier commands.
 	"ping": {}, "version": {}, "describe": {},
+	"links.resolve": reads(laneLibs), "links.share": reads(laneLibs), "links.pending": writes(laneUI),
+	"links.open":  writes(lanePlay, laneLibs),
 	"subscribe":   writes(laneSubscribe, lanePlay, laneSettings),
 	"unsubscribe": writes(laneSubscribe),
 

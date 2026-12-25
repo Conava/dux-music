@@ -28,6 +28,7 @@ type accountFree interface {
 	source.StreamGate
 	source.PlaylistReader
 	source.Links
+	source.ShareLinks
 	source.TrackBatch
 	CatalogAlbum(ctx context.Context, id string) (source.Album, error)
 	CatalogPlaylist(ctx context.Context, id string) (source.Playlist, error)

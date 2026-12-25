@@ -99,6 +99,13 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 - App search groups its results with a Top result first and Settings last. A group opens as its own page, and the arrow keys and Enter move through the results.
 - Settings are searchable.
 
+### Web links
+
+- A YouTube or YouTube Music link to a song, album, playlist or artist pasted into the search field is offered as that item: Enter plays the song or opens the page. It needs a YouTube Music library, with or without an account.
+- `dmusic open <link>` does the same from a script or another program: a song plays, anything else opens in the window. With `--play` or `--queue` it plays or queues the item without opening the window.
+- Copy link is in the ⋮ and right-click menus of a YouTube Music library's songs, albums, artists and playlists. `dmusic link <track|album|artist|playlist> <library id> <item id>` prints it.
+- Private and missing items are reported as such. Links by handle (`youtube.com/@name`) aren't read.
+
 ## Look and layout
 
 - The player has arrangeable elements, also in lines above and below the seekbar.

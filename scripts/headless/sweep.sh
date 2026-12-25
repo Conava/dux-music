@@ -65,6 +65,7 @@ tracklist||^quickshell/Modules/(PageHeader|SearchBox|ScopedSearch|TrackList|Brow
 corners||^quickshell/Modules/Settings/|^quickshell/scripts/settings_index\.py$|^quickshell/Modules/(OnDemand|KeptLoader)\.qml$|^quickshell/Modules/Settings/SettingsSection\.qml$|^quickshell/Modules/SectionLabel\.qml$
 settingsinline||^quickshell/(shell|Modules/((MainWindow|NavRail|WindowShortcuts|PageHost|SidePanelHost)|EscapeLayer|Settings/(SettingsView|SettingsWindow|GeneralSettings)))\.qml$
 cursors||^quickshell/Modules/((MainWindow|NavRail|WindowShortcuts|PageHost|SidePanelHost)|KaraokeView|KaraokeStage|Settings/SettingsView|Snackbar|SelectionBar|EscapeLayer|FloatingPlayer|FloatingFill)\.qml$|^quickshell/Widgets/DArtShape\.qml$
+links|YTM=1|^quickshell/Modules/(SearchPopup|SearchBox|ScopedSearch|Router|TrackMenu|MediaMenu)\.qml$|^quickshell/Services/(SearchService\.qml|SearchPopup\.js)$|^core/internal/(ipc/links\.go$|source/ytmusic/sharelinks\.go$)|^core/cmd/dmusic/register_links\.go$
 home|YTM=1|^quickshell/Modules/(HomePage|Shelf|ServiceSetupCard|TrackRow|MediaTile|StatisticsShelf|StatsCard|TopArtists|PlaysChart)\.qml$|^quickshell/Common/Layouts\.js$
 suggestions|YTM=1|^quickshell/Services/(SuggestionService\.qml|Suggestions\.js)$|^quickshell/shell\.qml$|^quickshell/Modules/(SeenArea|MainWindow|PageScroll|Shelf|TileRow|MediaTile|MediaMenu|TrackMenu|TrackRow|QueueList|Router|ServiceShelfPage|ExplorePage)\.qml$|^core/internal/history/suggestions\.go$
 menus||^quickshell/Modules/(MediaTile|MediaMenu|ItemMenu|MediaRow)\.qml$|^quickshell/Widgets/DMenu\.qml$

@@ -7,6 +7,7 @@ import qs.Services
 import qs.DCommon.Widgets
 import qs.Modules.Settings
 import "../Services/Catalog.js" as Catalog
+import "../Services/SearchPopup.js" as SearchPopup
 import "Settings/SettingsSearch.js" as SettingsSearch
 import "Settings/SettingsSearchIndex.js" as SettingsSearchIndex
 
@@ -87,7 +88,7 @@ Item {
 
     // online libraries are searched apart from the local ones, once typing has paused
     readonly property var catalogLibraries: OnlineCatalogService.catalogLibraries
-    readonly property bool catalogActive: catalogLibraries.length > 0 && queryLong && shownSections.indexOf("catalog") >= 0
+    readonly property bool catalogActive: catalogLibraries.length > 0 && queryLong && !SearchPopup.isLink(query) && shownSections.indexOf("catalog") >= 0
     property var catalogResults: []
     property bool catalogLoading: false
     // an account change or the AI filter switched makes the online results ask again
@@ -493,6 +494,7 @@ Item {
     // the shell's launcher search: a pill on the chip surface, large text, the search icon and a clear button
     ScopedSearch {
         id: field
+        global: true
         anchors.top: header.bottom
         anchors.left: parent.left
         anchors.leftMargin: PlayerMetrics.pagePadding
@@ -556,7 +558,7 @@ Item {
             StyledText {
                 width: parent.width
                 visible: root.empty
-                text: root.query === "" ? I18n.tr("Search all enabled libraries.", "search page hint") : I18n.tr("Nothing matches \"%1\".", "search page empty result").arg(PlayerService.searchQuery)
+                text: root.query === "" || SearchPopup.isLink(root.query) ? I18n.tr("Search all enabled libraries.", "search page hint") : I18n.tr("Nothing matches \"%1\".", "search page empty result").arg(PlayerService.searchQuery)
                 font.pixelSize: Theme.fontSizeMedium
                 color: Theme.surfaceVariantText
                 horizontalAlignment: Text.AlignHCenter

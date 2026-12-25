@@ -116,9 +116,18 @@ ItemMenu {
     readonly property bool saves: saveRef !== null || localSaveTracks.length > 0
     saveTrackRefs: () => PlayerService.refsOf(localSaveTracks)
 
-    // Entries for what a library offers (saving files): not in the page editor, always after the configured ones
+    // what "Copy link" names, when the item's library has web links
+    readonly property var linkRef: {
+        const ref = touched && kind !== "genre" && (kind !== "playlist" || server || item?.live === true) ? Transfer.itemRef(kind, item?.id) : null;
+        return ref && CatalogService.hasCapability(ref.library, "shareLinks") ? ref : null;
+    }
+
+    // Entries for what a library offers (links, saving files): not in the page editor, always after the configured ones
     function sourceEntries() {
-        return saves && saver && !preview ? saver.entries() : [];
+        if (preview)
+            return [];
+        const link = linkRef ? [entry("copyLink", I18n.tr("Copy link", "menu action that copies the web link of an item"), "link")] : [];
+        return saves && saver ? link.concat(saver.entries()) : link;
     }
 
     // then(tracks) with the item's tracks; a live item (outside the synced library) holds them or asks its library
@@ -163,6 +172,9 @@ ItemMenu {
             }
         }
         switch (id) {
+        case "copyLink":
+            SearchService.copyLink(linkRef.kind, linkRef.library, linkRef.id);
+            return;
         case "play":
         case "shuffle":
             if (kind === "album")

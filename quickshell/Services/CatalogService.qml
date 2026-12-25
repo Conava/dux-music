@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import qs.Common
 import "Catalog.js" as Catalog
+import "SearchPopup.js" as SearchPopup
 import "Replies.js" as Replies
 import "Rules.js" as Rules
 import "../Common/Layouts.js" as Layouts
@@ -588,8 +589,9 @@ Singleton {
         const q = text.trim();
         const run = ++_searchRun;
         _searchPending = 0;
-        // servers match nothing on one letter
-        if (q.length < PlayerMetrics.searchMinLength) {
+        // servers match nothing on one letter, and a pasted link is opened rather than searched for
+        if (q.length < PlayerMetrics.searchMinLength || SearchPopup.isLink(q)) {
+            searchResults = _emptyResults();
             searchResultsQuery = q;
             return;
         }

@@ -69,7 +69,7 @@ func TestAnAnonymousLibraryOffersOnlyWhatNeedsNoAccount(t *testing.T) {
 		assert.ElementsMatch(t, []string{
 			source.CapPing, source.CapCover, source.CapDetails, source.CapLyrics, source.CapSaveFiles, source.CapSaveFormat,
 			source.CapFavorites, source.CapOnlineCatalog, source.CapRecommendations, source.CapExplore,
-			source.CapRadio, source.CapCatalogPages, source.CapArtistReleases, source.CapArtistSongs,
+			source.CapRadio, source.CapCatalogPages, source.CapArtistReleases, source.CapArtistSongs, source.CapShareLinks,
 		}, source.Capabilities(src))
 		_, syncs := src.(source.CatalogSync)
 		_, ownPlaylists := src.(source.Playlists)

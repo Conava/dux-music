@@ -1,5 +1,8 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import qs.Common
+import qs.Services
 import qs.DCommon.Widgets
 
 // A page's search field in the launcher's look, header-sized unless the page says otherwise. Escape clears it,
@@ -27,18 +30,38 @@ DSearchField {
             Router.pageSearch = null;
     }
 
+    // a field that searches everything offers what a pasted link names under it
+    property bool global: false
+    readonly property SearchPopup popup: popupLoader.item as SearchPopup
+    readonly property bool popupShown: popup?.shown ?? false
+
+    Loader {
+        id: popupLoader
+        active: root.global
+
+        sourceComponent: SearchPopup {
+            field: root
+        }
+    }
+
     Keys.onDownPressed: event => {
         event.accepted = onSearchPage && Router.searchResults.enterResults();
     }
 
     onAccepted: {
+        if (popupShown) {
+            popup.pick();
+            return;
+        }
         if (onSearchPage)
             Router.searchResults.enterResults();
     }
 
     // a click elsewhere drops a move into the results still waiting for them
     onInputFocusedChanged: {
-        if (!inputFocused && onSearchPage)
+        if (inputFocused)
+            return;
+        if (onSearchPage)
             Router.searchResults.cancelMove();
     }
 
@@ -75,6 +98,9 @@ DSearchField {
         acceptedButtons: Qt.AllButtons
         onPressed: mouse => {
             mouse.accepted = false;
+            const card = root.popupShown ? root.popup.popupCard : null;
+            if (card && card.contains(mapToItem(card, mouse.x, mouse.y)))
+                return;
             const p = mapToItem(root, mouse.x, mouse.y);
             if (p.x < 0 || p.y < 0 || p.x > root.width || p.y > root.height)
                 root.setFocus(false);
