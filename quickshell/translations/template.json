@@ -8148,6 +8148,13 @@
     "comment": ""
   },
   {
+    "term": "Start at login",
+    "translation": "",
+    "context": "general setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Start playing",
     "translation": "",
     "context": "setup welcome page button",
@@ -8165,6 +8172,13 @@
     "term": "Starts with",
     "translation": "",
     "context": "filter rule condition",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Starts without a window.",
+    "translation": "",
+    "context": "general setting description",
     "reference": "",
     "comment": ""
   },

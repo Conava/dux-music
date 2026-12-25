@@ -47,7 +47,8 @@ Singleton {
             "prefetchOnMetered": false,
             "lyrics": true,
             "lyricsAudioTiming": true,
-            "keepAwake": false
+            "keepAwake": false,
+            "startAtLogin": false
         })
     property var eqBands: [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
     property var eqPresets: ({})
@@ -163,6 +164,7 @@ Singleton {
         case "lyrics":
         case "lyricsAudioTiming":
         case "keepAwake":
+        case "startAtLogin":
             params[name] = value;
             break;
         default:
@@ -415,7 +417,8 @@ Singleton {
             "prefetchOnMetered": s.prefetchOnMetered === true,
             "lyrics": s.lyrics !== false,
             "lyricsAudioTiming": s.lyricsAudioTiming !== false,
-            "keepAwake": s.keepAwake === true
+            "keepAwake": s.keepAwake === true,
+            "startAtLogin": s.startAtLogin === true
         });
         artistInfoKnown = s.artistInfoOnline !== undefined;
         trayKnown = s.showTrayIcon !== undefined;

@@ -32,6 +32,7 @@ var entries = [
     {"page": "downloads", "title": ["Cache again", "button that lets rules cache an excluded track again"]},
     {"page": "general", "title": ["Background", "general settings section label"]},
     {"page": "general", "title": ["Keep running in the background", "general setting"], "section": ["Background", "general settings section label"], "text": [["Playback continues after the window is closed.", "general setting description"]], "keywords": "close quit daemon"},
+    {"page": "general", "title": ["Start at login", "general setting"], "section": ["Background", "general settings section label"], "text": [["Starts without a window.", "general setting description"]], "keywords": "autostart boot"},
     {"page": "general", "title": ["Show tray icon", "general setting"], "section": ["Background", "general settings section label"], "text": [["Control playback from the system tray.", "general setting description"]], "keywords": "system tray"},
     {"page": "general", "title": ["Artists", "navigation destination"]},
     {"page": "general", "title": ["Look up artist info online", "general setting"], "section": ["Artists", "navigation destination"], "text": [["Sends artist names to %1 for images and biographies.", "general setting description, %1 lists online services"]], "keywords": "biography image"},

@@ -40,10 +40,12 @@ type Deps struct {
 	// declared where the kinds are registered.
 	KindOptions map[string][]string
 	// FFmpeg says whether loudness measuring is possible.
-	FFmpeg  bool
+	FFmpeg bool
 	// CanStayAwake says whether suspend can be held off; nil outside the daemon.
 	CanStayAwake func() bool
-	Version string
+	// SetStartAtLogin adds or removes the login entry; nil outside the daemon.
+	SetStartAtLogin func(ctx context.Context, on bool) error
+	Version         string
 	// Commit is the git commit the binary was built from ("unknown" without one).
 	Commit string
 	// Stats adds play counts to browse replies; nil without history.

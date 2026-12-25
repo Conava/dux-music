@@ -72,6 +72,8 @@ type Settings struct {
 	PrefetchOnMetered bool `json:"prefetchOnMetered"`
 	// KeepAwake holds off suspend while something plays.
 	KeepAwake bool `json:"keepAwake"`
+	// StartAtLogin starts the daemon, without a window, when the user logs in.
+	StartAtLogin bool `json:"startAtLogin"`
 }
 
 // retired lists keys older versions wrote that no setting reads any more.
@@ -305,6 +307,9 @@ func mergeObject(old, next json.RawMessage) json.RawMessage {
 	return merged
 }
 
+// Bool reads a switch value as Set does.
+func Bool(key string, v any) (bool, error) { return toBool(key, v) }
+
 // The CLI sends strings, the UI JSON types; both are accepted.
 func toBool(key string, v any) (bool, error) {
 	switch b := v.(type) {
@@ -374,6 +379,8 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.ShowTrayIcon, err = toBool(key, v)
 	case "skipSilence":
 		s.SkipSilence, err = toBool(key, v)
+	case "startAtLogin":
+		s.StartAtLogin, err = toBool(key, v)
 	case "keepAwake":
 		s.KeepAwake, err = toBool(key, v)
 	case "prefetchOnMetered":

@@ -57,7 +57,7 @@ func RegisterSettings(r *Registry, d *Deps) {
 	r.Topics(TopicSettings)
 	r.Group("settings", func(ctx context.Context, w *ConnWriter, req Request) { handleSettings(ctx, w, req, *d) },
 		MethodSpec{Name: "settings.get", Desc: "Playback settings and what limits them", Read: true},
-		MethodSpec{Name: "settings.set", Desc: "Change playback settings; all or nothing", Params: []ParamSpec{Opt("allowVolumeBoost", "true|false"), Opt("gaplessMode", "weak|yes|no"), Opt("replayGainMode", "track|album|off"), Opt("keepPlayingOnClose", "true|false"), Opt("speed", "0.5-2; needs mpv (player status.canChangeSpeed)"), Opt("equalizer", "{enabled, preset, bands[10]} (JSON from the CLI)"), Opt("crossfade", "{enabled, seconds 1-12} (JSON from the CLI); needs mpv (player status.canCrossfade)"), Opt("autoContinue", "off|random|similar"), Opt("mpvIdleExit", "minutes mpv stays with nothing playing, 0-1440; 0 keeps it"), Opt("volumeTarget", "app|system: what the volume controls drive; system needs wpctl (status.systemVolume)"), Opt("skipSilence", "true|false; needs ffmpeg (status.ffmpeg)"), Opt("prefetchOnMetered", "true|false: prefetch on a metered connection too"), Opt("keepAwake", "true|false: no suspend while something plays (status.sleepInhibit)"), Opt("lyrics", "true|false: look up lyrics"), Opt("lyricsAudioTiming", "true|false: fit word timing to the audio; needs ffmpeg (status.ffmpeg)"), Opt("discordPresence", "true|false: show the playing track in Discord"), Opt("discordDetails", "template of the Discord card's first line"), Opt("discordState", "template of its second line"), Opt("discordLargeText", "template of its third line"), Opt("discordStatus", "name|details|state: what the profile shows, the app name or the first or second line"), Opt("discordCover", "true|false: show the album cover instead of the logo"), Opt("discordCoverServer", "true|false: take the cover from the library's server instead of MusicBrainz")}},
+		MethodSpec{Name: "settings.set", Desc: "Change playback settings; all or nothing", Params: []ParamSpec{Opt("allowVolumeBoost", "true|false"), Opt("gaplessMode", "weak|yes|no"), Opt("replayGainMode", "track|album|off"), Opt("keepPlayingOnClose", "true|false"), Opt("speed", "0.5-2; needs mpv (player status.canChangeSpeed)"), Opt("equalizer", "{enabled, preset, bands[10]} (JSON from the CLI)"), Opt("crossfade", "{enabled, seconds 1-12} (JSON from the CLI); needs mpv (player status.canCrossfade)"), Opt("autoContinue", "off|random|similar"), Opt("mpvIdleExit", "minutes mpv stays with nothing playing, 0-1440; 0 keeps it"), Opt("volumeTarget", "app|system: what the volume controls drive; system needs wpctl (status.systemVolume)"), Opt("skipSilence", "true|false; needs ffmpeg (status.ffmpeg)"), Opt("prefetchOnMetered", "true|false: prefetch on a metered connection too"), Opt("startAtLogin", "true|false: start hidden at login"), Opt("keepAwake", "true|false: no suspend while something plays (status.sleepInhibit)"), Opt("lyrics", "true|false: look up lyrics"), Opt("lyricsAudioTiming", "true|false: fit word timing to the audio; needs ffmpeg (status.ffmpeg)"), Opt("discordPresence", "true|false: show the playing track in Discord"), Opt("discordDetails", "template of the Discord card's first line"), Opt("discordState", "template of its second line"), Opt("discordLargeText", "template of its third line"), Opt("discordStatus", "name|details|state: what the profile shows, the app name or the first or second line"), Opt("discordCover", "true|false: show the album cover instead of the logo"), Opt("discordCoverServer", "true|false: take the cover from the library's server instead of MusicBrainz")}},
 	)
 }
 
@@ -95,6 +95,9 @@ func handleSettings(ctx context.Context, w *ConnWriter, req Request, deps Deps) 
 // SetSettings applies a settings.set request: it saves the values, tells the
 // player and publishes the new settings. Every writer of a setting uses it.
 func SetSettings(ctx context.Context, deps Deps, params map[string]any) (map[string]any, error) {
+	if err := startAtLogin(ctx, deps, params); err != nil {
+		return nil, err
+	}
 	next, err := deps.Settings.Set(params)
 	if err != nil {
 		return nil, err
@@ -106,6 +109,20 @@ func SetSettings(ctx context.Context, deps Deps, params map[string]any) (map[str
 	reply := settingsReply(deps)
 	deps.Bus.Publish(TopicSettings, reply)
 	return reply, nil
+}
+
+// startAtLogin adds or removes the login entry before the setting is saved, so
+// a refusal leaves both as they were.
+func startAtLogin(ctx context.Context, deps Deps, params map[string]any) error {
+	v, ok := params["startAtLogin"]
+	if !ok || deps.SetStartAtLogin == nil {
+		return nil
+	}
+	on, err := settings.Bool("startAtLogin", v)
+	if err != nil {
+		return err
+	}
+	return deps.SetStartAtLogin(ctx, on)
 }
 
 // PublishSettings sends the settings again, for a capability found after start.

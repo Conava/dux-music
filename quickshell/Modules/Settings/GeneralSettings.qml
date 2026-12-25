@@ -43,6 +43,14 @@ SettingsPage {
         }
 
         SettingsToggleRow {
+            text: I18n.tr("Start at login", "general setting")
+            keywords: "autostart boot"
+            description: I18n.tr("Starts without a window.", "general setting description")
+            checked: SettingsService.settings.startAtLogin
+            onToggled: value => SettingsService.setSetting("startAtLogin", value)
+        }
+
+        SettingsToggleRow {
             text: I18n.tr("Show tray icon", "general setting")
             keywords: "system tray"
             description: SettingsService.trayKnown ? I18n.tr("Control playback from the system tray.", "general setting description") : PlayerService.unavailableText
