@@ -55,7 +55,7 @@ FocusScope {
     readonly property bool playing: controller.playing
     readonly property real sampleTime: controller.sampleTime
     readonly property string trackKey: controller.trackKey
-    readonly property var items: controller.synced ? LyricsModel.buildItems(controller.lines, PlayerMetrics.lyricsBreakGap) : LyricsModel.plainItems(controller.plainLines)
+    readonly property var items: controller.synced ? LyricsModel.buildItems(controller.lines, PlayerMetrics.lyricsBreakGap) : LyricsModel.plainItems(controller.plainLines, controller.plainLatin)
     readonly property int trackedCentre: controller.synced ? LyricsModel.centreItem(items, sampleTime, controller.followIndex) : -1
     // only a word sweep or a break moves between the controller's cue ticks
     readonly property bool needsClock: currentRows.some(index => {
@@ -583,6 +583,18 @@ FocusScope {
             });
         }
 
+        // offered only for lyrics that have a reading
+        readonly property var latinEntries: (PlayerService.lyrics?.latin?.length ?? 0) > 0 ? [
+            {
+                "divider": true
+            },
+            {
+                "id": "latin",
+                "text": I18n.tr("Latin letters", "switch showing a reading in Latin letters below lyrics in other scripts"),
+                "checked": UiConfig.lyricsLatin
+            }
+        ] : []
+
         model: [
             {
                 "id": "timing",
@@ -598,7 +610,7 @@ FocusScope {
             {
                 "divider": true
             }
-        ].concat(sources)
+        ].concat(sources, latinEntries)
         onOpenedChanged: {
             nudgeThrottle.stop();
             requested = NaN;
@@ -618,7 +630,14 @@ FocusScope {
             nudgeThrottle.stop();
             send();
         }
-        onTriggered: id => PlayerService.chooseLyrics(id)
+        onTriggered: id => {
+            if (id === "latin")
+                UiConfig.setLyricsDisplay({
+                    "latin": !UiConfig.lyricsLatin
+                });
+            else
+                PlayerService.chooseLyrics(id);
+        }
 
         // the slider's own changes arrive as new lyrics too, several a second
         Timer {

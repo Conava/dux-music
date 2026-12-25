@@ -1526,7 +1526,7 @@
   {
     "term": "Can't seek in a track the server converts while it plays",
     "context": "Can't seek in a track the server converts while it plays",
-    "reference": "Services/PlayerService.qml:1126",
+    "reference": "Services/PlayerService.qml:1129",
     "comment": "snackbar when the seekbar is used on a stream that can't seek"
   },
   {
@@ -2012,13 +2012,13 @@
   {
     "term": "Couldn't change the lyrics",
     "context": "Couldn't change the lyrics",
-    "reference": "Services/PlayerService.qml:1108",
+    "reference": "Services/PlayerService.qml:1111",
     "comment": "toast when a lyrics source can't be kept for a track"
   },
   {
     "term": "Couldn't change the lyrics timing",
     "context": "Couldn't change the lyrics timing",
-    "reference": "Services/PlayerService.qml:1121",
+    "reference": "Services/PlayerService.qml:1124",
     "comment": "toast when the lyrics timing of a track can't be changed"
   },
   {
@@ -2138,7 +2138,7 @@
   {
     "term": "Couldn't list the lyrics sources",
     "context": "Couldn't list the lyrics sources",
-    "reference": "Services/PlayerService.qml:1086",
+    "reference": "Services/PlayerService.qml:1089",
     "comment": "toast when the lyrics sources can't be read"
   },
   {
@@ -2510,7 +2510,7 @@
   {
     "term": "Couldn't use the audio output",
     "context": "Couldn't use the audio output",
-    "reference": "Services/PlayerService.qml:1136",
+    "reference": "Services/PlayerService.qml:1139",
     "comment": "snackbar when playback pauses because the sound output failed"
   },
   {
@@ -3344,7 +3344,7 @@
   {
     "term": "Follow playback",
     "context": "Follow playback",
-    "reference": "Modules/LyricsView.qml:639",
+    "reference": "Modules/LyricsView.qml:658",
     "comment": "resume automatic scrolling of lyrics"
   },
   {
@@ -3936,6 +3936,12 @@
     "comment": "library row status, %1 is a date and time"
   },
   {
+    "term": "Latin letters",
+    "context": "Latin letters",
+    "reference": "Modules/LyricsView.qml:593, Modules/Settings/LyricsSettings.qml:80",
+    "comment": "switch showing a reading in Latin letters below lyrics in other scripts"
+  },
+  {
     "term": "Layout",
     "context": "Layout",
     "reference": "Modules/HomePage.qml:414, Modules/PageEditor.qml:205, Modules/PageEditor.qml:227, Modules/Settings/AppearanceSettings.qml:272, Modules/Settings/GeneralSettings.qml:195, Modules/Settings/SurfaceEditor.qml:186",
@@ -4106,7 +4112,7 @@
   {
     "term": "Loading lyrics",
     "context": "Loading lyrics",
-    "reference": "Modules/KaraokeStage.qml:303, Modules/LyricsView.qml:660, Modules/NowPlayingView.qml:38",
+    "reference": "Modules/KaraokeStage.qml:303, Modules/LyricsView.qml:679, Modules/NowPlayingView.qml:38",
     "comment": "lyrics loading indicator"
   },
   {
@@ -4244,7 +4250,7 @@
   {
     "term": "Manual adjustment",
     "context": "Manual adjustment",
-    "reference": "Modules/LyricsView.qml:590",
+    "reference": "Modules/LyricsView.qml:602",
     "comment": "lyrics menu slider moving a track's lyrics earlier or later by hand"
   },
   {
@@ -5222,7 +5228,7 @@
   {
     "term": "Paused because the output disconnected",
     "context": "Paused because the output disconnected",
-    "reference": "Services/PlayerService.qml:1140",
+    "reference": "Services/PlayerService.qml:1143",
     "comment": "snackbar when the playing output goes away"
   },
   {
@@ -5360,7 +5366,7 @@
   {
     "term": "Playback stopped because of an error",
     "context": "Playback stopped because of an error",
-    "reference": "Services/PlayerService.qml:1159",
+    "reference": "Services/PlayerService.qml:1162",
     "comment": "toast when the player itself fails"
   },
   {
@@ -5594,7 +5600,7 @@
   {
     "term": "Providers",
     "context": "Providers",
-    "reference": "Modules/Settings/LyricsSettings.qml:81",
+    "reference": "Modules/Settings/LyricsSettings.qml:91",
     "comment": "lyrics settings section label"
   },
   {
@@ -6482,7 +6488,7 @@
   {
     "term": "Server library",
     "context": "Server library",
-    "reference": "Modules/Settings/LyricsSettings.qml:95",
+    "reference": "Modules/Settings/LyricsSettings.qml:105",
     "comment": "lyrics provider row for a server library's own lyrics"
   },
   {
@@ -6616,6 +6622,12 @@
     "context": "Showing %1 of %2 matches",
     "reference": "Modules/Settings/OfflineItemPicker.qml:110, Modules/Settings/SaveRuleDialog.qml:207",
     "comment": "offline rule picker overflow"
+  },
+  {
+    "term": "Shown under Korean, Chinese, Cyrillic and Greek lines.",
+    "context": "Shown under Korean, Chinese, Cyrillic and Greek lines.",
+    "reference": "Modules/Settings/LyricsSettings.qml:82",
+    "comment": "lyrics setting description"
   },
   {
     "term": "Shown without a header field",
@@ -6830,25 +6842,25 @@
   {
     "term": "Skipped %1 that no longer exist",
     "context": "Skipped %1 that no longer exist",
-    "reference": "Services/PlayerService.qml:1132",
+    "reference": "Services/PlayerService.qml:1135",
     "comment": "snackbar when tracks of a played list no longer exist, %1 is a track count"
   },
   {
     "term": "Skipped a track that couldn't play",
     "context": "Skipped a track that couldn't play",
-    "reference": "Services/PlayerService.qml:1153",
+    "reference": "Services/PlayerService.qml:1156",
     "comment": "toast when one track fails to play and the queue moves on"
   },
   {
     "term": "Skipped tracks from %1 because it's unavailable",
     "context": "Skipped tracks from %1 because it's unavailable",
-    "reference": "Services/PlayerService.qml:1157",
+    "reference": "Services/PlayerService.qml:1160",
     "comment": "snackbar when the queue passes over a library's tracks, %1 is the library"
   },
   {
     "term": "Skipped tracks that require mpv",
     "context": "Skipped tracks that require mpv",
-    "reference": "Services/PlayerService.qml:1148",
+    "reference": "Services/PlayerService.qml:1151",
     "comment": "snackbar when the queue passes over tracks the built-in player can't play"
   },
   {
@@ -8102,7 +8114,7 @@
   {
     "term": "s",
     "context": "s",
-    "reference": "Modules/LyricsView.qml:595, Modules/Settings/PlaybackSettings.qml:47, Modules/Setup/PlaybackStep.qml:118",
+    "reference": "Modules/LyricsView.qml:607, Modules/Settings/PlaybackSettings.qml:47, Modules/Setup/PlaybackStep.qml:118",
     "comment": "unit suffix for seconds"
   },
   {

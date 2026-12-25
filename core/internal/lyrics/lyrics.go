@@ -27,6 +27,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
 	"github.com/Conava/dux-music/core/internal/lifecycle"
+	"github.com/Conava/dux-music/core/internal/lyrics/latin"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -59,6 +60,10 @@ type Event struct {
 	Chosen bool `json:"chosen,omitempty"`
 	// Offset is the user's timing nudge in seconds, later when positive; Result already has it.
 	Offset float64 `json:"offset,omitempty"`
+	// Latin is the reading in Latin letters of each synced line, or of each
+	// line of the trimmed plain text when nothing is synced; "" for a line
+	// without one, and absent when no line has one.
+	Latin []string `json:"latin,omitempty"`
 }
 
 type Config struct {
@@ -362,7 +367,21 @@ func (s *Service) publish(ev Event) {
 			ev.Result = moved(ev.Result, timing{Shift: ev.Offset})
 		}
 	}
+	if ev.Result != nil {
+		ev.Latin = readings(ev.Result)
+	}
 	s.cfg.Publish(Topic, ev)
+}
+
+func readings(r *duxlyrics.Result) []string {
+	lines := strings.Split(strings.TrimSpace(r.Plain), "\n")
+	if len(r.Synced) > 0 {
+		lines = make([]string, len(r.Synced))
+		for i, l := range r.Synced {
+			lines[i] = l.Text
+		}
+	}
+	return latin.Lines(lines)
 }
 
 // show publishes ev unless the view moved on from t.

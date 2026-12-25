@@ -75,6 +75,16 @@ SettingsPage {
                     "wordSync": value
                 })
         }
+
+        SettingsToggleRow {
+            text: I18n.tr("Latin letters", "switch showing a reading in Latin letters below lyrics in other scripts")
+            keywords: "romanization romaji pinyin transliteration korean chinese cyrillic russian greek"
+            description: I18n.tr("Shown under Korean, Chinese, Cyrillic and Greek lines.", "lyrics setting description")
+            checked: UiConfig.lyricsLatin
+            onToggled: value => UiConfig.setLyricsDisplay({
+                    "latin": value
+                })
+        }
     }
 
     SectionLabel {

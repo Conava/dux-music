@@ -20,6 +20,8 @@ QtObject {
 
     property var lines: []
     property var plainLines: []
+    // the reading in Latin letters of each plain line, empty while that is off
+    property var plainLatin: []
     property bool synced: false
     property int activeIndex: -1
     // moves to the next line a little before it starts, so the line is centred when it is sung
@@ -43,6 +45,8 @@ QtObject {
     // view created hidden never gives back a hold it didn't take
     property bool held: false
 
+    readonly property bool latinShown: UiConfig.lyricsLatin
+    onLatinShownChanged: load()
     onResultChanged: load()
     onPlayingChanged: resync()
     onRateChanged: resync()
@@ -87,7 +91,8 @@ QtObject {
 
     function load() {
         const r = result;
-        const content = r ? JSON.stringify([trackKey, duration, r.synced, r.voices, r.plain]) : "";
+        const latin = latinShown && Array.isArray(r?.latin) ? r.latin : [];
+        const content = r ? JSON.stringify([trackKey, duration, r.synced, r.voices, r.plain, latin]) : "";
         if (content === _loaded && content !== "") {
             resync();
             return;
@@ -96,8 +101,10 @@ QtObject {
         // the lines change before the row and the time that belong to them
         seeking = true;
         stop();
-        lines = r && Array.isArray(r.synced) ? prepareLines(r.synced, r.voices ?? {}) : [];
+        lines = r && Array.isArray(r.synced) ? prepareLines(r.synced, r.voices ?? {}, latin) : [];
         synced = lines.length > 0;
+        // the daemon's readings go by the synced lines, or without any by the plain ones
+        plainLatin = Array.isArray(r?.synced) && r.synced.length > 0 ? [] : latin;
         plainLines = r && typeof r.plain === "string" && r.plain.trim() !== "" ? r.plain.trim().split("\n") : [];
         activeIndex = -1;
         followIndex = -1;
@@ -105,8 +112,12 @@ QtObject {
         seeking = false;
     }
 
-    function prepareLines(source, voices) {
-        const parts = source.filter(line => Number.isFinite(line.t) && line.t >= 0 && typeof line.x === "string").map(line => ({
+    function prepareLines(source, voices, latin) {
+        const read = source.map((line, i) => Object.assign({}, line, {
+                "latin": typeof latin[i] === "string" ? latin[i] : ""
+            }));
+        const parts = read.filter(line => Number.isFinite(line.t) && line.t >= 0 && typeof line.x === "string").map(line => ({
+                    latin: line.latin,
                     t: line.t,
                     e: Number.isFinite(line.e) && line.e > line.t ? line.e : 0,
                     x: line.x,

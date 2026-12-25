@@ -127,7 +127,7 @@
               pname = "dux-music";
               src = ./.;
               modRoot = "core";
-              vendorHash = "sha256-8Jv5LadTb527mIB9z+C0N3SpVD1wVWB5uiu+UgbQSbM=";
+              vendorHash = "sha256-D06m+H1xGdF2pt7fJ6rJ0gN2tGLwsWND3xXjVePLeO4=";
 
               subPackages = [ "cmd/dmusic" ];
 

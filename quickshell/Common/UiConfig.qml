@@ -13,7 +13,7 @@ import "../Services/Catalog.js" as Catalog
 
 // Effective customization and the choices the editors offer; UiLabels has their words and icons.
 // Other shapes (plain JSON in ui-settings.json):
-//   lyrics        {textSize: "s"|"m"|"l", wordSync: bool}
+//   lyrics        {textSize: "s"|"m"|"l", wordSync: bool, latin: bool}
 UiLabels {
     id: root
 
@@ -858,6 +858,8 @@ UiLabels {
 
     readonly property string lyricsTextSize: SettingsData.lyricsDisplay.textSize ?? "m"
     readonly property bool lyricsWordSync: SettingsData.lyricsDisplay.wordSync ?? true
+    // a reading in Latin letters below lines in other scripts
+    readonly property bool lyricsLatin: SettingsData.lyricsDisplay.latin ?? false
 
     function setLyricsDisplay(patch) {
         SettingsData.lyricsDisplay = Object.assign({}, SettingsData.lyricsDisplay, patch);
