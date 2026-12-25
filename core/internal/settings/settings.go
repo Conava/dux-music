@@ -43,6 +43,8 @@ type Settings struct {
 	MpvIdleExit int `json:"mpvIdleExit"`
 	// ArtistInfoOnline looks up artist images and biographies online.
 	ArtistInfoOnline bool `json:"artistInfoOnline"`
+	// CheckNewReleases looks at followed artists' pages about once a day.
+	CheckNewReleases bool `json:"checkNewReleases"`
 	ShowTrayIcon     bool `json:"showTrayIcon"`
 	// VolumeTarget is what the volume controls drive: the player ("app") or
 	// the default output ("system").
@@ -155,6 +157,7 @@ func Defaults() Settings {
 		AutoContinue:       player.ContinueSimilar,
 		MpvIdleExit:        defaultMpvIdleExit,
 		ArtistInfoOnline:   true,
+		CheckNewReleases:   true,
 		ShowTrayIcon:       true,
 		VolumeTarget:       player.VolumeApp,
 		Lyrics:             true,
@@ -412,6 +415,8 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.MpvIdleExit = int(f)
 	case "artistInfoOnline":
 		s.ArtistInfoOnline, err = toBool(key, v)
+	case "checkNewReleases":
+		s.CheckNewReleases, err = toBool(key, v)
 	case "showTrayIcon":
 		s.ShowTrayIcon, err = toBool(key, v)
 	case "skipSilence":

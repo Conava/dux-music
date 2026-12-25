@@ -200,7 +200,17 @@ CREATE TABLE suggestions (
 	PRIMARY KEY (day, shelf, library, kind, id, policy, reason, seed_kind, seed_id, seed_library)
 ) WITHOUT ROWID;
 CREATE INDEX suggestions_artist ON suggestions(library, artist_id, artist, day);
-`}
+`,
+
+	// The last check of each followed artist and what the page listed then.
+	// A row also says that releases holds all of the first page read.
+	`CREATE TABLE release_checks (
+	library   TEXT NOT NULL,
+	artist_id TEXT NOT NULL,
+	checked   INTEGER NOT NULL,
+	albums    TEXT NOT NULL,
+	PRIMARY KEY (library, artist_id)
+) WITHOUT ROWID;`}
 
 // Play is one counted play; PlayedAt is unix seconds.
 type Play struct {
@@ -480,7 +490,7 @@ func (s *Store) Clear(ctx context.Context) error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, table := range []string{"listens", "autoplay", "tracks", "sources", "reactions", "releases", "suggestions"} {
+	for _, table := range []string{"listens", "autoplay", "tracks", "sources", "reactions", "releases", "release_checks", "suggestions"} {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
 			return err
 		}

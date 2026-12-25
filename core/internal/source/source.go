@@ -803,6 +803,37 @@ type HomeShelves interface {
 	HomeShelf(ctx context.Context, id string) (Shelf, error)
 }
 
+// ReleaseWatcher is a source whose followed artists can be checked for new
+// releases.
+type ReleaseWatcher interface {
+	// FollowedArtists are the artists the account follows.
+	FollowedArtists(ctx context.Context) ([]Artist, error)
+	// ListedReleases are the albums and singles an artist's page lists. An
+	// artist without any has an empty list; a page that wasn't understood is
+	// an error.
+	ListedReleases(ctx context.Context, artistID string) ([]Album, error)
+}
+
+// ReleaseCheck is what the last check of a followed artist found.
+type ReleaseCheck struct {
+	At     int64 // unix s
+	Albums []Album
+	// New is when each release that came out since the first check showed
+	// up, by album id.
+	New map[string]int64
+}
+
+// ReleaseStore keeps the releases of followed artists.
+type ReleaseStore interface {
+	// ReleaseChecks are the checked artists of a library, by artist id.
+	ReleaseChecks(ctx context.Context, library string) (map[string]ReleaseCheck, error)
+	// SeenReleases notes what an artist's page listed just now.
+	SeenReleases(ctx context.Context, library, artistID string, albums []Album) error
+	// StaleAfter is the age from which a check is read again when its
+	// releases are shown; zero is never.
+	StaleAfter() time.Duration
+}
+
 // HomeShelfPager reads the rest of a Home shelf that doesn't come whole: the
 // cursor of a shelf names the next page, and an empty cursor on the page
 // returned ends the list.
@@ -1156,9 +1187,9 @@ type Env struct {
 	// Metered says whether the connection is metered; background downloads
 	// wait then. Nil means never.
 	Metered func() bool
-	// SeenReleases is told the recent releases a source came across on a
-	// followed artist's page, by any goroutine. Nil means nobody asks.
-	SeenReleases func(library, artistID string, albumIDs []string)
+	// Releases keeps what was found on followed artists' pages; nil keeps
+	// nothing.
+	Releases ReleaseStore
 }
 
 type Factory func(lib Library, env Env) (Source, error)
