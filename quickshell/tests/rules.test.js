@@ -5,7 +5,7 @@ const assert = require("assert");
 
 const read = file => fs.readFileSync(path.join(__dirname, "../Services", file), "utf8").replace(".pragma library", "").replace(/^\.import .*$/m, "");
 const Catalog = new Function(read("Catalog.js") + "; return { fold, genreKeys };")();
-const R = new Function("Catalog", read("Rules.js") + "; return { fields, ops, shape, active, uses, onlyFavorites, newRule, withField, withOp, compile, picked };")(Catalog);
+const R = new Function("Catalog", read("Rules.js") + "; return { ops, shape, active, uses, onlyFavorites, compile, picked };")(Catalog);
 
 const now = 1000 * 86400;
 const daysAgo = n => now - n * 86400;
@@ -155,24 +155,13 @@ assert.strictEqual(R.onlyFavorites({ "match": "any", "list": [yes, year] }, "tra
 assert.strictEqual(R.onlyFavorites({ "match": "any", "list": [yes] }, "tracks"), true, "any of one rule is that rule");
 assert.strictEqual(R.onlyFavorites(one("favorite", "is", false), "tracks"), false, "favorite is No");
 
-// editing
-assert.deepStrictEqual(R.newRule("artists"), { "field": "name", "op": "contains" }, "a new rule starts empty on the first field");
-assert.strictEqual(R.active({ "list": [R.newRule("tracks")] }, "tracks").length, 0, "a new rule does not filter");
+// every field and condition has a shape
 for (const type of ["tracks", "albums", "artists"]) {
-    for (const field of R.fields(type)) {
-        assert.ok(R.ops(type, field).length > 0, field);
+    for (const field of ["title", "name", "genre", "year", "favorite", "library"]) {
         for (const op of R.ops(type, field))
             assert.notStrictEqual(R.shape(type, { field, op }), "", field + " " + op);
     }
 }
-assert.deepStrictEqual(R.withField("tracks", { "field": "title", "op": "is", "value": "x" }, "artist"), { "field": "artist", "op": "is", "value": "x" }, "the same kind of field keeps condition and value");
-assert.deepStrictEqual(R.withField("tracks", { "field": "title", "op": "contains", "value": "x" }, "year"), { "field": "year", "op": "is" }, "another kind starts over");
-assert.deepStrictEqual(R.withField("tracks", { "field": "year", "op": "is", "value": 3 }, "favorite"), { "field": "favorite", "op": "is" }, "the same condition with another value drops it");
-assert.deepStrictEqual(R.withOp("tracks", { "field": "year", "op": "is", "value": 3 }, "atLeast"), { "field": "year", "op": "atLeast", "value": 3 }, "the same value shape stays");
-assert.deepStrictEqual(R.withOp("tracks", { "field": "year", "op": "is", "value": 3 }, "between"), { "field": "year", "op": "between" }, "another value shape goes");
-assert.deepStrictEqual(R.withOp("tracks", { "field": "genre", "op": "isAny", "value": ["x"] }, "isNone"), { "field": "genre", "op": "isNone", "value": ["x"] }, "is none of keeps the picks");
-assert.deepStrictEqual(R.withField("tracks", { "field": "added", "op": "inLast", "value": 7 }, "lastPlayed"), { "field": "lastPlayed", "op": "inLast", "value": 7 }, "days stay across date fields");
-assert.deepStrictEqual(R.withField("tracks", { "field": "lastPlayed", "op": "never" }, "added"), { "field": "added", "op": "inLast" }, "never doesn't reach date added");
 
 console.log("rules tests passed");
 

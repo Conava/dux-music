@@ -24,7 +24,7 @@ UiLabels {
         case "artists":
             return ["albumCount", "trackCount", "library"];
         case "tracks":
-            return ["artist", "album", "year", "genre", "duration", "library", "rating", "playCount", "composer", "format", "bitrate", "added", "custom"];
+            return ["artist", "album", "year", "genre", "duration", "library", "rating", "playCount", "composer", "format", "bitrate", "added"];
         case "playlists":
             return ["trackCount", "duration", "libraries"];
         case "genres":
@@ -78,8 +78,8 @@ UiLabels {
         });
     }
 
-    // The secondary text of a browse item, from the info lines a view shows; lineOptions holds the custom lines' templates.
-    function infoText(item, lines, lineOptions) {
+    // The secondary text of a browse item, from the info lines a view shows.
+    function infoText(item, lines) {
         // a view's delegate can outlive its model's row by a moment
         if (!item)
             return "";
@@ -87,12 +87,6 @@ UiLabels {
         // an artist from an online catalog, or one only followed there, has no counts to show
         const countless = item.live === true || item.albumCount === 0 && item.trackCount === 0;
         for (const line of lines) {
-            if (Layouts.isCustomLine(line)) {
-                const text = templateText(lineOptions?.[line]?.template ?? "", item, false);
-                if (text !== "")
-                    parts.push(text);
-                continue;
-            }
             switch (line) {
             case "artist":
             case "album":
@@ -153,7 +147,7 @@ UiLabels {
     }
 
     // What a row shows for the sort it is in, in place of a header: "" when the title, length or order says it already.
-    function sortValue(item, key, lineOptions) {
+    function sortValue(item, key) {
         switch (key) {
         case "":
         case "title":
@@ -168,7 +162,7 @@ UiLabels {
         case "albumArtist":
             return item.albumArtist ?? "";
         }
-        return infoText(item, [key], lineOptions);
+        return infoText(item, [key]);
     }
 
     // Track list columns for the wide layout from a page's options, computed once by the list for the header and
@@ -199,9 +193,6 @@ UiLabels {
             "composer": {
                 "fill": 2
             },
-            "custom": {
-                "fill": 2
-            },
             "format": {
                 "width": PlayerMetrics.columnYearWidth
             },
@@ -212,14 +203,13 @@ UiLabels {
                 "width": PlayerMetrics.columnRatingWidth
             }
         };
-        const specOf = line => Layouts.isCustomLine(line) ? specs.custom : specs[line];
         // each column's own Width multiplies its fill share or fixed width
         const sized = (line, base) => base * Layouts.columnSize(options, line);
-        return (options.lines ?? []).filter(line => line !== "duration" && line !== "library" && specOf(line) !== undefined).map(line => {
-            const spec = specOf(line);
+        return (options.lines ?? []).filter(line => line !== "duration" && line !== "library" && specs[line] !== undefined).map(line => {
+            const spec = specs[line];
             return {
                 "line": line,
-                "label": lineName(line, options.lineOptions),
+                "label": lineLabel(line),
                 "sort": Layouts.columnSort(options, line),
                 "fill": spec.fill !== undefined ? sized(line, spec.fill) : undefined,
                 "width": spec.width !== undefined ? sized(line, spec.width) : undefined

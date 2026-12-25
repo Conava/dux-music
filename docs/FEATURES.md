@@ -114,7 +114,7 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 - The view reopens with what was open last. In a narrow window with Bottom bar the track goes under the cover. Long titles and artists scroll while a track plays. Its ⋮ has go to artist and album, the sleep timer, playback speed, track details and Customize. With the header it keeps the window's top bar.
 - The layout and its options are in Settings > Now playing and in the view's ⋮ > Customize, which stays open while trying them: Side panel, Bottom bar (Card, controls in a raised card, or Integrated, a flush bar, as small pictures), and Ambient mode in both (the blurred cover behind the whole view, off by default).
 - Pages open on the click: an album, artist or playlist shows its title and cover at once and fills in as its data arrives. Resting the pointer on an online tile or row fetches its page ahead, and recent answers are kept for Back.
-- A customizable Home and track lists, and custom pages with their own rules, columns, limit, random order, grouping and icon.
+- A customizable Home and track lists, and custom pages with their own columns, limit, grouping and icon.
 - A Home shelf is a Carousel, Grid, List (with Auto columns it splits into columns on wide windows), Lead tile (the first item large, the rest in two rows of small tiles beside it) or, for Most played, a Ranked list (numbered, with the play count, up to two columns of five). New installs start with Recently added and Recently played as lists in columns, Most played as a ranked list and Discover as a lead tile. Home that was edited before keeps its looks; Reset on the edit page brings the defaults.
 - Home shelves include Speed dial (shuffle all and pinned entries), Genres (chips for the genres with the most albums) and Statistics (the last week's plays per day and the top artists; its title opens the Statistics page). A button in Home's header opens History.
 - Navigation is a rail or a bar. Settings > Pages > Navigation picks the style: Automatic (a rail from 760 px wide, a bottom bar below), Rail or Bar. Bar position (Top or Bottom) is for Bar only, and Labels sets labels for rail and bar: Automatic (labels in the rail, icons only in the bars), Labels or Icons only. The expanded rail always shows labels. The bottom bar has large icons. A top bar needs title bars, so it turns them on.
@@ -122,8 +122,8 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 - When the entries don't fit (a bar by width, the rail by height), Tracks, Albums, Artists and Playlists fold into Library together, and Library takes the place of the first of them. Only then do labels go, and after that the row scrolls. Folding changes only what is shown, not the saved entries.
 - Library holds Tracks, Albums, Artists and Playlists as tabs. New playlist and Import are on the Playlists tab. Import reads M3U and PLS files, YouTube links and Metrolist's CSV included, and a Metrolist backup: its playlists, likes, followed artists and listening history. YouTube songs need a YouTube Music library. Playlists and history are in right away; account playlists, likes and follows are added in the background, with Sync favorites on one at a time. Quitting the app's background service stops that, and importing the backup again continues it. A page opened from Library keeps Library marked.
 - Every page but Home has a pen button in its header that opens Page options, a sheet with switches for the columns or info lines, the layout, the tabs or sections and Reset. Clicking a column header sorts the list, and the sort is remembered per page. On the Playlists page the sheet also turns on Collection tiles. On a custom page it also renames, duplicates and deletes the page and changes its icon. On an album or playlist page, Cover and tracks puts the cover above the tracks (Stacked) or beside them (Side by side) for every page of that kind, which needs a wider window.
-- Filter rules for track, album and artist pages: match all or any of a list of conditions on fields such as genre, library, rating, year, length, plays, date added and last played.
-- Text templates for a now-playing line and for custom columns in track lists. Each column has its own title, Sort by field and width (small, medium or large, or drag the border between two columns. Length takes the three sizes only.)
+- The Text element of the now-playing surfaces shows a line built from a [text template](#text-templates).
+- Track list columns are resized by dragging the border between two of them.
 - Every settings or setup list that adds has its Add button at the end of the section title's line (Cache automatically and Download automatically rules, Pages entries, Home shelves, a local library's folders, which also has Enter a path next to it). An empty list shows one card with centered text such as "No rules".
 - Favorite tracks are numbered by date added and sorted by that number unless another sort is picked.
 - Settings > Pages: Navigation (style, Bar position, Labels), the entries (drag to reorder, remove, Add at the end of the section title, Reset navigation; Home stays, and Search has its own row below with no controls), Page header (Plain or Cover tint, for album, artist and playlist pages), Buttons and menus (the row buttons, ⋮ menu and right-click menu all pages share).
@@ -185,7 +185,7 @@ Search this page (Ctrl+F) and Search everything (Ctrl+Shift+F) can be changed in
 
 ## Text templates
 
-The Text element of the now-playing surfaces, the Custom text line of track lists and `dmusic status --format` share one syntax:
+The Text element of the now-playing surfaces and `dmusic status --format` share one syntax:
 
 | | |
 |---|---|

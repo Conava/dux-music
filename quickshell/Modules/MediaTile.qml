@@ -22,7 +22,7 @@ StyledButton {
     // names the item's library on the art, for lists that mix libraries
     property bool showLibrary: false
     readonly property bool large: tileSize === "l"
-    readonly property string info: UiConfig.infoText(item, lines, lineOptions)
+    readonly property string info: UiConfig.infoText(item, lines)
     readonly property bool menuOpened: menu.opened || trackMenu.opened
     // the queue came from this album or playlist and a track is loaded
     readonly property bool playing: (kind === "album" || kind === "playlist") && PlayerService.current !== null && PlayerService.playContext.type === kind && PlayerService.playContext.id === item?.id
