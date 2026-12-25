@@ -94,11 +94,7 @@ type backoff struct {
 // fail holds requests back, longer each time in a row, or as long as asked.
 func (b *backoff) fail(asked time.Duration) {
 	b.last = min(max(2*b.last, firstBackoff), maxBackoff)
-	wait := b.last
-	if asked > 0 {
-		wait = asked
-	}
-	b.until = time.Now().Add(wait)
+	b.until = time.Now().Add(max(b.last, asked))
 }
 
 func (b *backoff) waiting() bool { return time.Now().Before(b.until) }
@@ -149,6 +145,10 @@ func (c *Client) SimilarArtists(ctx context.Context, name, mbid string) ([]Simil
 			return nil, nil
 		}
 		id, err := c.id(ctx, name)
+		// Switched off during the lookup, its answer says nothing.
+		if !c.cfg.Enabled() {
+			return nil, nil
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -236,7 +236,11 @@ func (c *Client) get(ctx context.Context, u string) (body []byte, asked time.Dur
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		for _, h := range []string{"Retry-After", "X-RateLimit-Reset-In"} {
+		headers := []string{"Retry-After"}
+		if resp.StatusCode == http.StatusTooManyRequests {
+			headers = append(headers, "X-RateLimit-Reset-In")
+		}
+		for _, h := range headers {
 			if n, err := strconv.ParseInt(resp.Header.Get(h), 10, 64); err == nil && n > 0 {
 				// Clamped before multiplying, which would overflow.
 				return nil, time.Duration(min(n, int64(maxBackoff/time.Second))) * time.Second, fmt.Errorf("HTTP %d", resp.StatusCode)
