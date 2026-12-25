@@ -468,7 +468,8 @@ func (d *discovery) CheckMarkedAI(ctx context.Context, q source.AIQuery) source.
 	if d.hide == nil || d.hide.active() {
 		return source.AIVerdicts{}
 	}
-	if ask := d.hide.verdicts(q).Unknown; len(ask) > 0 {
+	// A badge isn't worth data on a metered connection.
+	if ask := d.hide.verdicts(q).Unknown; len(ask) > 0 && !d.hide.checks.Metered() {
 		d.hide.checks.CheckAt(ctx, ask, 0, aifilter.Background)
 	}
 	return d.hide.verdicts(q)

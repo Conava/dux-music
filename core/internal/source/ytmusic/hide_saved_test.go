@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/source/ytmusic/aifilter"
 )
 
 // A song in favorites or a playlist is never filtered, wherever it is suggested.
@@ -50,4 +51,22 @@ func TestASongOfAnOwnAccountPlaylistCountsAsSaved(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, src.hide.saved(own.Tracks[0].ID))
 	assert.False(t, src.hide.saved(other.Tracks[0].ID), "somebody else's playlist is not the user's")
+}
+
+// Badges ask the service nothing on a metered connection.
+func TestNoBadgeChecksOnAMeteredConnection(t *testing.T) {
+	rig := newHideRig(t, nil, "D-NvQ6VJYtE")
+	metered := true
+	checks := aifilter.NewChecker(aifilter.CheckerOptions{Client: rig.labels.Client(), Base: rig.labels.URL, Metered: func() bool { return metered }})
+	t.Cleanup(checks.Close)
+	rig.d.hide.checks = checks
+	rig.d.SetHideAI(false)
+	q := source.AIQuery{Tracks: []source.AITrack{{ID: "D-NvQ6VJYtE"}}}
+
+	got := rig.d.CheckMarkedAI(t.Context(), q)
+	assert.Zero(t, rig.labels.requests())
+	assert.Equal(t, []string{"D-NvQ6VJYtE"}, got.Unknown)
+
+	metered = false
+	assert.Equal(t, []string{"D-NvQ6VJYtE"}, rig.d.CheckMarkedAI(t.Context(), q).Tracks)
 }
