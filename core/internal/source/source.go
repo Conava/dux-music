@@ -830,7 +830,7 @@ type ReleaseStore interface {
 	// SeenReleases notes what an artist's page listed just now.
 	SeenReleases(ctx context.Context, library, artistID string, albums []Album) error
 	// StaleAfter is the age from which a check is read again when its
-	// releases are shown.
+	// releases are shown; zero is never.
 	StaleAfter() time.Duration
 }
 
@@ -1106,7 +1106,6 @@ const (
 	CapHomeShelves     = "homeShelves"     // HomeShelves: Home shelves built one by one
 	CapArtistSongs     = "artistSongs"     // ArtistSongs: all songs of an artist, paged
 	CapSubscribe       = "subscribe"       // an artist's heart follows it on the service's account
-	CapReportPlays     = "reportPlays"     // PlayReporter: the service can be told what was heard
 )
 
 // Capabilities names what src can do: the optional interfaces it
@@ -1141,7 +1140,6 @@ func Capabilities(src Source) []string {
 		{CapArtistReleases, is[ArtistReleases](src)},
 		{CapHomeShelves, is[HomeShelves](src)},
 		{CapArtistSongs, is[ArtistSongs](src)},
-		{CapReportPlays, is[PlayReporter](src)},
 	}
 	caps := []string{}
 	for _, c := range checks {

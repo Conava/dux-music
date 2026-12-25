@@ -142,7 +142,7 @@ func TestStoredReleasesComeFromTheHistoryOnceItIsOpen(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, checks, "ann")
 
-	assert.Equal(t, 36*time.Hour, store.StaleAfter(), "the checks keep them current")
+	assert.Zero(t, store.StaleAfter(), "the checks keep them current")
 	_, err = prefs.Set(map[string]any{"checkNewReleases": false})
 	require.NoError(t, err)
 	assert.Equal(t, 2*time.Hour, store.StaleAfter(), "without them Home does, as often as it rebuilds")

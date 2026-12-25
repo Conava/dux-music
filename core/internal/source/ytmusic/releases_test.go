@@ -182,11 +182,22 @@ func TestAnUnfollowedArtistsStoredReleasesAreNotShown(t *testing.T) {
 	assert.Equal(t, []string{"kept"}, shelfIDs(t, s))
 }
 
+func TestWithTheChecksOnOldOnesAreLeftToThem(t *testing.T) {
+	store := stored(subscribedArtists, shelfDay.Add(-30*24*time.Hour), []source.Album{release("stored", testYear)})
+	store.stale = 0
+	s, f := releaseSource(t, followedRoutes(t), store)
+
+	assert.Equal(t, []string{"stored"}, shelfIDs(t, s))
+	s.work.Wait() // for anything started behind the shelf
+	assert.Zero(t, pagesAsked(f))
+}
+
 func TestOldChecksAreShownAtOnceAndReadAgainBehind(t *testing.T) {
 	store := stored(subscribedArtists, shelfDay.Add(-72*time.Hour), []source.Album{release("stored", testYear)})
 	release0 := make(chan struct{})
 	var once sync.Once
 	free := func() { once.Do(func() { close(release0) }) }
+	store.stale = 2 * time.Hour
 	s, f := releaseSource(t, followedRoutes(t), store)
 	f.hold = func(k string) {
 		if k == "browse "+subscribedArtists[0] {

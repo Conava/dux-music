@@ -46,7 +46,10 @@ func (j *job) run() {
 	defer cancel()
 	defer context.AfterFunc(j.writes.Context(), cancel)()
 	j.playlists(ctx)
-	j.imp.Playlists.CompleteNow(ctx, j.present...)
+	// The context above ends a moment after a change; this says so at once.
+	if j.writes.Context().Err() == nil {
+		j.imp.Playlists.CompleteNow(ctx, j.present...)
+	}
 	if unsent := j.heart(ctx); unsent > 0 && j.imp.Ctx.Err() == nil {
 		j.imp.Playlists.Publish(playlists.Topic, map[string]any{"type": "likesNotSent", "count": unsent})
 	}
@@ -107,21 +110,29 @@ func (j *job) playlists(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if j.have[e.id] {
-			if _, err := j.imp.Playlists.Store.Replace(ctx, e.id, had, items); err != nil {
-				log.Warnf("import: complete a playlist: %v", err)
-				complete = false
+		exists, created := j.have[e.id], false
+		err := j.writes.Do(func(context.Context) (err error) {
+			if exists {
+				_, err = j.imp.Playlists.Store.Replace(ctx, e.id, had, items)
+			} else {
+				created, err = j.create(ctx, e, items)
 			}
-		} else {
-			ok, err := j.create(ctx, e, items)
-			switch {
-			case err != nil:
-				log.Warnf("import: add a playlist: %v", err)
-				continue
-			case !ok:
-				unavailable++
-				continue
-			}
+			return err
+		})
+		switch {
+		case errors.Is(err, library.ErrLibraryChanged):
+			return
+		case exists && err != nil:
+			log.Warnf("import: complete a playlist: %v", err)
+			complete = false
+		case exists:
+		case err != nil:
+			log.Warnf("import: add a playlist: %v", err)
+			continue
+		case !created:
+			unavailable++
+			continue
+		default:
 			added++
 		}
 		if !complete {

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -226,6 +227,8 @@ func TestFailuresBackOff(t *testing.T) {
 func TestBackoffGrowsAndEndsWithAnAnswer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t, t.TempDir())
+		// The rate window says nothing about a failing server.
+		r.lb.header = http.Header{"X-Ratelimit-Reset-In": {"1"}}
 		fails := func(want time.Duration) {
 			t.Helper()
 			r.lb.status = 503
@@ -315,4 +318,37 @@ func TestTheCacheIsBounded(t *testing.T) {
 	assert.Len(t, left, 3)
 	assert.NoFileExists(t, filepath.Join(dir, "old0.json"), "the oldest goes")
 	assert.FileExists(t, filepath.Join(dir, "id-"+radiohead+".json"))
+}
+
+// A caller that waited for its turn while the switch went off asks nobody.
+func TestSwitchingOffStopsAWaitingLookup(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, t.TempDir())
+		var lookups []string
+		release := make(chan struct{})
+		r.cfg.MBID = func(_ context.Context, name string) (string, error) {
+			lookups = append(lookups, name)
+			<-release
+			return "", nil
+		}
+		var wg sync.WaitGroup
+		for _, name := range []string{"A", "B"} {
+			wg.Go(func() { assert.Empty(t, r.ask(t, name, "")) })
+			synctest.Wait()
+		}
+		r.off.Store(true)
+		close(release)
+		wg.Wait()
+		assert.Equal(t, []string{"A"}, lookups)
+	})
+}
+
+// A lookup refused because the switch went off isn't kept as "no such artist".
+func TestALookupCutOffBySwitchingOffIsNotKept(t *testing.T) {
+	r := newRig(t, t.TempDir())
+	r.cfg.MBID = func(context.Context, string) (string, error) { r.off.Store(true); return "", nil }
+	assert.Empty(t, r.ask(t, "Radiohead", ""))
+	r.off.Store(false)
+	r.cfg.MBID = func(context.Context, string) (string, error) { return radiohead, nil }
+	assert.NotEmpty(t, r.ask(t, "Radiohead", ""))
 }

@@ -98,3 +98,30 @@ func TestUndoWorksWhileOff(t *testing.T) {
 	require.NoError(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM suggestions").Scan(&n))
 	assert.Zero(t, n)
 }
+
+// Undo of something that wasn't stored leaves what was stored before.
+func TestUndoOfWhatWasNotStoredTakesNothing(t *testing.T) {
+	ctx := context.Background()
+	s := recordStore(t)
+	turned := player.TurnedDown{Track: trackA, Told: time.Now()}
+	removed := ipc.PlaylistChange{Tracks: []source.Ref{{Library: "l", ID: "a"}}}
+	require.NoError(t, s.TurnedDown(ctx, turned))
+	require.NoError(t, s.PlaylistEdited(ctx, removed))
+
+	on := false
+	s.Recording = func() (bool, bool) { return on, on }
+	require.NoError(t, s.TurnedDown(ctx, turned))
+	require.NoError(t, s.PlaylistEdited(ctx, removed))
+	on = true
+	undone, undo := turned, removed
+	undone.Undone, undo.Undo = true, true
+	require.NoError(t, s.TurnedDown(ctx, undone))
+	require.NoError(t, s.PlaylistEdited(ctx, undo))
+
+	assert.Equal(t, 1, tables(t, s)["reactions"])
+	assert.Equal(t, []string{"1"}, lines(t, s, "SELECT sum(rejected) FROM suggestions"))
+
+	require.NoError(t, s.TurnedDown(ctx, undone))
+	require.NoError(t, s.PlaylistEdited(ctx, undo))
+	assert.Zero(t, tables(t, s)["reactions"], "the stored one can still be undone")
+}
