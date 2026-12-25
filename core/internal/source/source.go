@@ -1159,6 +1159,9 @@ type Env struct {
 	// SeenReleases is told the recent releases a source came across on a
 	// followed artist's page, by any goroutine. Nil means nobody asks.
 	SeenReleases func(library, artistID string, albumIDs []string)
+	// Saved says whether a track is in favorites or a playlist of the app,
+	// which no filter may hide. Nil knows none.
+	Saved func(library, trackID string) bool
 }
 
 type Factory func(lib Library, env Env) (Source, error)

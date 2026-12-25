@@ -121,6 +121,14 @@ func (s *Store) Track(ctx context.Context, libID, id string) (IndexedTrack, erro
 	return t, err
 }
 
+// Saved says whether a track is stored for the library or marked a favorite.
+func (s *Store) Saved(ctx context.Context, libID, id string) bool {
+	var saved bool
+	_ = s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM tracks WHERE library_id = ?1 AND id = ?2)
+		OR EXISTS (SELECT 1 FROM marks WHERE library_id = ?1 AND kind = 'track' AND id = ?2 AND favorite = 1)`, libID, id).Scan(&saved)
+	return saved
+}
+
 func (s *Store) Artists(ctx context.Context, libID string) ([]source.Artist, error) {
 	return s.queryArtists(ctx, libID, "")
 }

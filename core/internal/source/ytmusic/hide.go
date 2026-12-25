@@ -126,13 +126,15 @@ func systemRegion() string {
 // hider takes what the service suggests or finds out of an answer while
 // hiding AI-generated music is on: artists on the blocklist with their tracks
 // and albums, and tracks the service labels. What isn't known leaves a track
-// in, and saved tracks, likes, playlists and pages opened directly never pass
+// in, saved tracks stay, and playlists and pages opened directly never pass
 // through it.
 type hider struct {
 	enabled atomic.Bool
 	*sharedFilter
 	// budget is how long an answer waits for labels; zero is labelBudget.
 	budget time.Duration
+	// saved says a track is in favorites or a playlist; nil knows none.
+	saved func(id string) bool
 }
 
 func (h *hider) active() bool { return h != nil && h.enabled.Load() }
@@ -155,9 +157,15 @@ func (h *hider) hidesRefs(primary string, refs []source.ArtistRef) bool {
 	return false
 }
 
-// hidesTrack is true for a track known to be labelled, or by a listed artist
-// or one the checks show as AI. Only the primary artist counts for the latter.
+// hidesTrack is aiTrack for what may be left out: a track in favorites or a
+// playlist never is.
 func (h *hider) hidesTrack(t source.Track) bool {
+	return h.aiTrack(t) && (h.saved == nil || !h.saved(t.ID))
+}
+
+// aiTrack is true for a track known to be labelled, or by a listed artist or
+// one the checks show as AI. Only the primary artist counts for the latter.
+func (h *hider) aiTrack(t source.Track) bool {
 	return h.checks.Known(t.ID) == aifilter.AI || h.hidesRefs(t.ArtistID, t.Artists) || h.checks.ArtistAI(t.ArtistID)
 }
 
@@ -475,7 +483,7 @@ func (h *hider) verdicts(q source.AIQuery) source.AIVerdicts {
 		t := source.Track{ID: r.ID, ArtistID: r.ArtistID, AlbumID: r.AlbumID}
 		h.checks.NoteTrack(t.ID, t.ArtistID, t.AlbumID)
 		switch {
-		case h.hidesTrack(t):
+		case h.aiTrack(t):
 			out.Tracks = append(out.Tracks, t.ID)
 		case h.checks.Known(t.ID) == aifilter.Unknown:
 			out.Unknown = append(out.Unknown, t.ID)

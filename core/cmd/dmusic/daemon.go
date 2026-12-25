@@ -158,7 +158,7 @@ func runDaemon() (*relaunch, error) {
 		log.Infof("ffmpeg not found; tracks without ReplayGain tags won't be measured")
 	}
 	secrets := keyring.Open()
-	env := source.Env{Secrets: secrets, CacheDir: cacheDir, StateDir: stateDir, Meter: meter, Version: Version, SeenReleases: seenReleases}
+	env := source.Env{Secrets: secrets, CacheDir: cacheDir, StateDir: stateDir, Meter: meter, Version: Version, SeenReleases: seenReleases, Saved: savedTrack(store)}
 	libs := library.NewManager(store, registry, env, local.Files{})
 	defer libs.Close()
 	libs.SetSessionReader(ipc.ReadSession(func() browsersession.Env { return browsersession.SystemEnv(secrets) }))
