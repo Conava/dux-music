@@ -274,6 +274,9 @@ type Store struct {
 	// in and a reload sees no row whose count isn't added yet. It guards
 	// running and cleared.
 	writing sync.Mutex
+	// unstored counts, under writing, what was switched off when it happened,
+	// so that its Undo takes nothing older away.
+	unstored map[undoable]int
 	// prunedOn is the day old suggestions were last dropped.
 	prunedOn int
 	// running is the listen Record has yet to complete.
