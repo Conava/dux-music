@@ -39,6 +39,7 @@ type Libraries interface {
 	Get(id string) (source.Source, error)
 	// Library is the stored library, ErrNotFound once it is removed.
 	Library(ctx context.Context, id string) (source.Library, error)
+	Tracks(ctx context.Context, refs []source.Ref) ([]source.Track, error)
 }
 
 type Config struct {
@@ -63,7 +64,9 @@ type Account struct {
 }
 
 type Settings struct {
-	ListenBrainz        Account  `json:"listenbrainz"`
+	ListenBrainz Account `json:"listenbrainz"`
+	// Hearts sends hearts set or removed in the app to ListenBrainz.
+	Hearts              bool     `json:"listenbrainzHearts"`
 	LastFM              Account  `json:"lastfm"`
 	NoServerLibraries   []string `json:"noServerLibraries"`
 	NoAccountsLibraries []string `json:"noAccountsLibraries"`
@@ -95,7 +98,9 @@ type Service struct {
 	nowPos float64
 	// flushing is a running Flush, again that it was asked for meanwhile.
 	flushing, again bool
-	ctx             context.Context
+	// hearts is held while hearts are sent, so they go one after the other.
+	hearts sync.Mutex
+	ctx    context.Context
 }
 
 func New(ctx context.Context, cfg Config) *Service {
@@ -175,7 +180,7 @@ func (s *Service) Status() Status {
 	if st.NoAccountsLibraries == nil {
 		st.NoAccountsLibraries = []string{}
 	}
-	st.Queued = s.queue.len()
+	st.Queued = s.queue.len() - s.queue.count(targetHeart)
 	return st
 }
 
@@ -466,6 +471,7 @@ func (s *Service) apiKeys() (lastFMKeys, error) {
 // A call during a running one makes that run once more: what it couldn't send
 // a moment ago may go through now.
 func (s *Service) Flush() {
+	s.flushHearts()
 	s.mu.Lock()
 	if s.flushing {
 		s.again = true
@@ -492,6 +498,9 @@ func (s *Service) flushQueue() {
 	sent := false
 	down := map[string]bool{}
 	for _, p := range s.queue.snapshot() {
+		if p.Target == targetHeart {
+			continue
+		}
 		if s.switchedOff(p.Library, p.Target) {
 			done = append(done, p)
 			continue

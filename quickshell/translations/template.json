@@ -821,7 +821,7 @@
   {
     "term": "Add rule",
     "translation": "",
-    "context": "button under the filter rules in a page's edit mode | offline action that caches more of a library",
+    "context": "offline action that caches more of a library",
     "reference": "",
     "comment": ""
   },
@@ -1071,13 +1071,6 @@
     "comment": ""
   },
   {
-    "term": "All rules",
-    "translation": "",
-    "context": "filter rules: every rule must hold",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "All servers",
     "translation": "",
     "context": "offline rule scope: every server library",
@@ -1225,13 +1218,6 @@
     "comment": ""
   },
   {
-    "term": "Any rule",
-    "translation": "",
-    "context": "filter rules: one rule is enough",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "App name",
     "translation": "",
     "context": "discord profile status option",
@@ -1340,20 +1326,6 @@
     "term": "Ask every time",
     "translation": "",
     "context": "Download location option",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "At least",
-    "translation": "",
-    "context": "filter rule condition",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "At most",
-    "translation": "",
-    "context": "filter rule condition",
     "reference": "",
     "comment": ""
   },
@@ -1501,13 +1473,6 @@
     "term": "Below the seekbar",
     "translation": "",
     "context": "now playing zone",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Between",
-    "translation": "",
-    "context": "filter rule condition",
     "reference": "",
     "comment": ""
   },
@@ -1967,13 +1932,6 @@
     "comment": ""
   },
   {
-    "term": "Choose…",
-    "translation": "",
-    "context": "filter rule: opens the list of values",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Chromecast",
     "translation": "",
     "context": "playback device note",
@@ -2166,13 +2124,6 @@
     "term": "Connected",
     "translation": "",
     "context": "add server dialog, connection test passed | setup: player look attached to the window",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Contains",
-    "translation": "",
-    "context": "filter rule condition",
     "reference": "",
     "comment": ""
   },
@@ -2800,6 +2751,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't save the password",
+    "translation": "",
+    "context": "toast when the keyring refuses the proxy password",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't save the rating",
     "translation": "",
     "context": "toast when setting a star rating fails",
@@ -3038,13 +2996,6 @@
     "comment": ""
   },
   {
-    "term": "Custom text",
-    "translation": "",
-    "context": "view info line built from a template",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Custom theme",
     "translation": "",
     "context": "color scheme option",
@@ -3258,13 +3209,6 @@
     "term": "Divider",
     "translation": "",
     "context": "layout element: a separating line",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Doesn't contain",
-    "translation": "",
-    "context": "filter rule condition",
     "reference": "",
     "comment": ""
   },
@@ -3507,6 +3451,13 @@
     "comment": ""
   },
   {
+    "term": "Empty uses the environment variables.",
+    "translation": "",
+    "context": "general setting description",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Enabled",
     "translation": "",
     "context": "library row switch",
@@ -3692,6 +3643,13 @@
     "term": "Export…",
     "translation": "",
     "context": "button that saves a file to export | playlist menu action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Fade on pause",
+    "translation": "",
+    "context": "playback setting",
     "reference": "",
     "comment": ""
   },
@@ -4333,13 +4291,6 @@
     "comment": ""
   },
   {
-    "term": "In the last",
-    "translation": "",
-    "context": "filter rule condition, followed by a number of days",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Include Ctrl, Alt or Super",
     "translation": "",
     "context": "why a keyboard shortcut can't be used",
@@ -4441,48 +4392,6 @@
     "term": "Interface",
     "translation": "",
     "context": "setup step: which pages and Home shelves show",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Is",
-    "translation": "",
-    "context": "filter rule condition",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Is empty",
-    "translation": "",
-    "context": "filter rule condition",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Is none of",
-    "translation": "",
-    "context": "filter rule condition",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Is not",
-    "translation": "",
-    "context": "filter rule condition",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Is not empty",
-    "translation": "",
-    "context": "filter rule condition",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Is one of",
-    "translation": "",
-    "context": "filter rule condition",
     "reference": "",
     "comment": ""
   },
@@ -4963,13 +4872,6 @@
     "comment": ""
   },
   {
-    "term": "Match",
-    "translation": "",
-    "context": "filter rules: whether all rules or any rule must hold",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Match timing to the audio",
     "translation": "",
     "context": "lyrics setting",
@@ -5243,9 +5145,9 @@
     "comment": ""
   },
   {
-    "term": "Never",
+    "term": "Network",
     "translation": "",
-    "context": "filter rule condition: a track that was never played",
+    "context": "general settings section label",
     "reference": "",
     "comment": ""
   },
@@ -5435,6 +5337,13 @@
     "term": "No music",
     "translation": "",
     "context": "home empty state title when no library is set up",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "No password set",
+    "translation": "",
+    "context": "password field state",
     "reference": "",
     "comment": ""
   },
@@ -5652,13 +5561,6 @@
     "term": "Not found",
     "translation": "",
     "context": "page title when an album, artist or playlist doesn't exist | why an album, playlist or artist can't be cached or downloaded",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Not in the last",
-    "translation": "",
-    "context": "filter rule condition, followed by a number of days",
     "reference": "",
     "comment": ""
   },
@@ -6468,6 +6370,13 @@
     "comment": ""
   },
   {
+    "term": "Power",
+    "translation": "",
+    "context": "playback settings section label",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Preset",
     "translation": "",
     "context": "appearance setting | color scheme option | equalizer setting",
@@ -6492,6 +6401,13 @@
     "term": "Press keys…",
     "translation": "",
     "context": "Key combination field while it records",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Prevent suspend while playing",
+    "translation": "",
+    "context": "playback setting",
     "reference": "",
     "comment": ""
   },
@@ -6541,6 +6457,20 @@
     "term": "Providers and display",
     "translation": "",
     "context": "settings sidebar tab hint",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Proxy",
+    "translation": "",
+    "context": "general setting: proxy server address",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Proxy password",
+    "translation": "",
+    "context": "general setting",
     "reference": "",
     "comment": ""
   },
@@ -6821,6 +6751,13 @@
     "term": "Remove library",
     "translation": "",
     "context": "library page action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Remove password",
+    "translation": "",
+    "context": "proxy password action",
     "reference": "",
     "comment": ""
   },
@@ -7525,6 +7462,13 @@
     "comment": ""
   },
   {
+    "term": "Send hearts to ListenBrainz",
+    "translation": "",
+    "context": "scrobbling setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Sends artist and album to MusicBrainz.",
     "translation": "",
     "context": "discord album cover description",
@@ -7598,6 +7542,13 @@
     "term": "Set a floating rule for the app id %1 in the compositor.",
     "translation": "",
     "context": "open floating note for compositors without known rules",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Set a proxy address first.",
+    "translation": "",
+    "context": "why a proxy setting is unavailable",
     "reference": "",
     "comment": ""
   },
@@ -7966,6 +7917,13 @@
     "comment": ""
   },
   {
+    "term": "Skip proxy at home",
+    "translation": "",
+    "context": "general setting: reach the home network directly",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Skip silence",
     "translation": "",
     "context": "playback setting",
@@ -8155,6 +8113,13 @@
     "comment": ""
   },
   {
+    "term": "Start at login",
+    "translation": "",
+    "context": "general setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Start playing",
     "translation": "",
     "context": "setup welcome page button",
@@ -8169,9 +8134,9 @@
     "comment": ""
   },
   {
-    "term": "Starts with",
+    "term": "Starts without a window.",
     "translation": "",
-    "context": "filter rule condition",
+    "context": "general setting description",
     "reference": "",
     "comment": ""
   },
@@ -8235,6 +8200,13 @@
     "term": "Stored in the app for offline playback.",
     "translation": "",
     "context": "downloads settings section: what the cache does",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Stored in the system keyring",
+    "translation": "",
+    "context": "password field state",
     "reference": "",
     "comment": ""
   },
@@ -8599,6 +8571,13 @@
     "term": "The port for casting files is already in use",
     "translation": "",
     "context": "cast error",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "The screen can still turn off.",
+    "translation": "",
+    "context": "playback setting description",
     "reference": "",
     "comment": ""
   },
@@ -9422,13 +9401,6 @@
     "comment": ""
   },
   {
-    "term": "days",
-    "translation": "",
-    "context": "filter rule value unit",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "ffmpeg is not installed. Tracks without ReplayGain tags play without loudness correction.",
     "translation": "",
     "context": "library notice",
@@ -9446,13 +9418,6 @@
     "term": "https://music.example.net",
     "translation": "",
     "context": "example server address in the add server dialog",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "minutes",
-    "translation": "",
-    "context": "filter rule value unit",
     "reference": "",
     "comment": ""
   },

@@ -64,7 +64,7 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 - **Sound.** Gapless playback, crossfade, loudness normalization, an equalizer and several outputs at once.
 - **Discovery.** When the queue ends it goes on with similar tracks. Mixes, Discover, Explore, and moods and genres come from YouTube Music.
 - **Yours to arrange.** Home shelves, page columns, custom pages, the navigation and the player, with text lines from a template, all change to fit how you listen.
-- **Connected.** Chromecast, ListenBrainz and Last.fm scrobbling, Discord Rich Presence, MPRIS and a `dmusic` command for every action.
+- **Connected.** Chromecast, ListenBrainz and Last.fm scrobbling, hearts to ListenBrainz, Discord Rich Presence, MPRIS, an HTTP or SOCKS5 proxy and a `dmusic` command for every action.
 
 The [full feature list](docs/FEATURES.md) has the details, the keyboard shortcuts and the text template syntax.
 

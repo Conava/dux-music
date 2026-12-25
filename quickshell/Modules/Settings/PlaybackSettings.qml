@@ -52,12 +52,33 @@ SettingsPage {
         }
 
         SettingsToggleRow {
+            visible: SettingsService.canFade
+            text: I18n.tr("Fade on pause", "playback setting")
+            keywords: "resume soft"
+            checked: root.settings.fadeOnPause
+            onToggled: value => PlayerService.setSetting("fadeOnPause", value)
+        }
+
+        SettingsToggleRow {
             text: I18n.tr("Skip silence", "playback setting")
             keywords: "trim start end"
             description: SettingsService.ffmpeg ? "" : root.ffmpegNote
             enabled: SettingsService.ffmpeg
             checked: root.settings.skipSilence
             onToggled: value => PlayerService.setSetting("skipSilence", value)
+        }
+    }
+
+    SettingsCard {
+        visible: SettingsService.sleepInhibit
+        title: I18n.tr("Power", "playback settings section label")
+
+        SettingsToggleRow {
+            text: I18n.tr("Prevent suspend while playing", "playback setting")
+            keywords: "sleep inhibit awake"
+            description: I18n.tr("The screen can still turn off.", "playback setting description")
+            checked: root.settings.keepAwake
+            onToggled: value => PlayerService.setSetting("keepAwake", value)
         }
     }
 

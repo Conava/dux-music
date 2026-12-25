@@ -1,15 +1,10 @@
 package mpris
 
 import (
-	"bufio"
 	"context"
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -77,27 +72,6 @@ func (f *fakePlayer) SetRepeat(_ context.Context, m string) error { return f.rec
 
 func ftoa(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
 
-// privateBus starts a dbus-daemon of its own, without service activation,
-// so the test never reaches the desktop's session or starts a service.
-func privateBus(t *testing.T) string {
-	bin, err := exec.LookPath("dbus-daemon")
-	if err != nil {
-		t.Skip("dbus-daemon not installed")
-	}
-	dir := t.TempDir()
-	conf := filepath.Join(dir, "bus.conf")
-	require.NoError(t, os.WriteFile(conf, []byte(`<busconfig><type>session</type><listen>unix:dir=`+dir+`</listen>
-<policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>`), 0o600))
-	cmd := exec.Command(bin, "--config-file="+conf, "--nofork", "--nopidfile", "--print-address=1")
-	out, err := cmd.StdoutPipe()
-	require.NoError(t, err)
-	require.NoError(t, cmd.Start())
-	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-	addr, err := bufio.NewReader(out).ReadString('\n')
-	require.NoError(t, err)
-	return strings.TrimSpace(addr)
-}
-
 func connect(t *testing.T, addr string) *dbus.Conn {
 	c, err := dbus.Connect(addr)
 	require.NoError(t, err)
@@ -106,7 +80,7 @@ func connect(t *testing.T, addr string) *dbus.Conn {
 }
 
 func TestMpris(t *testing.T) {
-	addr := privateBus(t)
+	addr := testenv.PrivateBus(t)
 	fp := &fakePlayer{}
 	srv, err := Start(context.Background(), connect(t, addr), Config{Player: fp,
 		Cover: func(context.Context, source.Track) (string, error) { return "/tmp/cover art.jpg", nil }})
@@ -191,7 +165,7 @@ func TestSeekedFollowsRate(t *testing.T) {
 }
 
 func TestRateFollowsSpeedAndWritesGoThrough(t *testing.T) {
-	addr := privateBus(t)
+	addr := testenv.PrivateBus(t)
 	fp := &fakePlayer{}
 	var mu sync.Mutex
 	var rates []float64
@@ -235,7 +209,7 @@ func TestRateFollowsSpeedAndWritesGoThrough(t *testing.T) {
 // The write-back of a client's rate must not replace a speed the player
 // reported while it was on its way.
 func TestARateWriteBackNeverUndoesANewerSpeed(t *testing.T) {
-	addr := privateBus(t)
+	addr := testenv.PrivateBus(t)
 	entered := make(chan struct{})
 	var srv *Server
 	srv, err := Start(context.Background(), connect(t, addr), Config{Player: &fakePlayer{}, SetRate: func(context.Context, float64) error {
@@ -289,7 +263,7 @@ func TestGenreSendsOneValuePerGenre(t *testing.T) {
 // Metadata follows the playing track: a rating given or taken back, and
 // nothing left over from the track before.
 func TestMetadataIsOfThePlayingTrackOnly(t *testing.T) {
-	addr := privateBus(t)
+	addr := testenv.PrivateBus(t)
 	srv, err := Start(context.Background(), connect(t, addr), Config{Player: &fakePlayer{}})
 	require.NoError(t, err)
 	obj := connect(t, addr).Object(BusName, path)
@@ -331,7 +305,7 @@ func TestMetadataIsOfThePlayingTrackOnly(t *testing.T) {
 // Commands reach the player in the order they came, and one that only waits
 // for its track's stream doesn't hold up the next.
 func TestCommandsApplyInOrder(t *testing.T) {
-	addr := privateBus(t)
+	addr := testenv.PrivateBus(t)
 	s := testenv.NewSteps(t)
 	release := make(chan struct{})
 	fp := &fakePlayer{}

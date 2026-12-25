@@ -294,7 +294,7 @@ func (p *pump) decode() bool {
 	if n > 0 {
 		p.frame += int64(n / f.channels)
 		p.e.mu.Lock()
-		g := replayGain(p.e.rgMode, cur.tags, cur.fallback) * volumeFactor(p.e.volume, p.e.muted)
+		g := replayGain(p.e.rgMode, cur.tags, cur.fallback) * volumeFactor(p.e.volume, p.e.muted) * levelFactor(p.e.gainDB)
 		p.e.mu.Unlock()
 		out := p.buf[:n]
 		for i, v := range out {

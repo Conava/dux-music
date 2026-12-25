@@ -46,7 +46,12 @@ Singleton {
             "skipSilence": false,
             "prefetchOnMetered": false,
             "lyrics": true,
-            "lyricsAudioTiming": true
+            "lyricsAudioTiming": true,
+            "keepAwake": false,
+            "startAtLogin": false,
+            "fadeOnPause": false,
+            "proxyUrl": "",
+            "proxyBypassLocal": true
         })
     property var eqBands: [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
     property var eqPresets: ({})
@@ -55,8 +60,14 @@ Singleton {
     property bool systemVolume: false
     // status.ffmpeg: silence and loudness can be measured
     property bool ffmpeg: true
+    // status.sleepInhibit: logind or the desktop portal can hold off suspend
+    property bool sleepInhibit: false
+    // status.proxyPassword: the keyring holds one for the proxy
+    property bool proxyPassword: false
     // the player's status: mpv plays and can crossfade and change the speed; the built-in player can't
     property bool canCrossfade: true
+    // the player can fade around pause; an mpv without volume-gain can't
+    property bool canFade: true
     property bool canChangeSpeed: true
     property bool canRoute: true
     // the daemon's volume ceiling, 1.3 with the boost on
@@ -159,6 +170,11 @@ Singleton {
         case "prefetchOnMetered":
         case "lyrics":
         case "lyricsAudioTiming":
+        case "keepAwake":
+        case "startAtLogin":
+        case "fadeOnPause":
+        case "proxyUrl":
+        case "proxyBypassLocal":
             params[name] = value;
             break;
         default:
@@ -179,6 +195,12 @@ Singleton {
             if (root._settingsBusy === 0)
                 root._refreshSettings();
         });
+    }
+
+    function setProxyPassword(password) {
+        DaemonBridge.request("proxy.setPassword", {
+            "password": password
+        }, I18n.tr("Couldn't save the password", "toast when the keyring refuses the proxy password"), r => root.proxyPassword = r.stored === true);
     }
 
     // settings.set requests in flight
@@ -261,6 +283,14 @@ Singleton {
             [service]: Object.assign({}, scrobble[service], {
                 "enabled": enabled
             })
+        }));
+    }
+
+    function setScrobbleHearts(enabled) {
+        _scrobbleSwitch("scrobble.setHearts", {
+            "enabled": enabled
+        }, Object.assign({}, scrobble, {
+            "listenbrainzHearts": enabled
         }));
     }
 
@@ -410,7 +440,12 @@ Singleton {
             "skipSilence": s.skipSilence === true,
             "prefetchOnMetered": s.prefetchOnMetered === true,
             "lyrics": s.lyrics !== false,
-            "lyricsAudioTiming": s.lyricsAudioTiming !== false
+            "lyricsAudioTiming": s.lyricsAudioTiming !== false,
+            "keepAwake": s.keepAwake === true,
+            "startAtLogin": s.startAtLogin === true,
+            "fadeOnPause": s.fadeOnPause === true,
+            "proxyUrl": s.proxyUrl ?? "",
+            "proxyBypassLocal": s.proxyBypassLocal !== false
         });
         artistInfoKnown = s.artistInfoOnline !== undefined;
         trayKnown = s.showTrayIcon !== undefined;
@@ -418,6 +453,10 @@ Singleton {
             systemVolume = status.systemVolume === true;
         if (status.ffmpeg !== undefined)
             ffmpeg = status.ffmpeg === true;
+        if (status.sleepInhibit !== undefined)
+            sleepInhibit = status.sleepInhibit === true;
+        if (status.proxyPassword !== undefined)
+            proxyPassword = status.proxyPassword === true;
         if (status.equalizerBands)
             eqBands = status.equalizerBands;
         if (status.equalizerPresets)

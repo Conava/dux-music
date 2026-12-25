@@ -22,6 +22,7 @@ const (
 	laneLibs      = "libraries" // library configuration and state, per library
 	lanePlaylists = "playlists" // server playlists, per library
 	laneLocal     = "localPlaylists"
+	laneLogin     = "login"
 	laneSettings  = "settings"
 	laneCache     = "cache"
 	laneSave      = "save"
@@ -92,6 +93,7 @@ var lanes = map[string]access{
 	"settings.get":  reads(laneSettings),
 	"settings.set":  {writes: []string{laneSettings, lanePlay}},
 	"services.seen": reads(laneSettings), "services.confirm": writes(laneSettings),
+	"proxy.setPassword": {writes: []string{laneSettings, lanePlay}},
 
 	// Hearts and ratings of a library stay in order, and the pages of that
 	// library that show them wait, or they would undo what the window shows.
@@ -179,7 +181,7 @@ var lanes = map[string]access{
 	"scrobble.status": reads(laneScrobble), "scrobble.connect": writes(laneScrobble),
 	"scrobble.finishAuth": writes(laneScrobble), "scrobble.disconnect": writes(laneScrobble),
 	"scrobble.test": writes(laneScrobble), "scrobble.setEnabled": writes(laneScrobble),
-	"scrobble.setLibraryServer": writes(laneScrobble), "scrobble.setLibraryAccounts": writes(laneScrobble),
+	"scrobble.setHearts": writes(laneScrobble), "scrobble.setLibraryServer": writes(laneScrobble), "scrobble.setLibraryAccounts": writes(laneScrobble),
 	// Lyrics without a track named mean the playing one.
 	"lyrics.get":       reads(laneLyrics, lanePlay, laneSettings),
 	"lyrics.choices":   reads(laneLyrics, lanePlay),
@@ -212,6 +214,11 @@ var lanes = map[string]access{
 
 // accessOf adds what only the params tell to the method's row.
 func accessOf(method string, p map[string]any) (access, bool) {
+	// Start at login may wait on a desktop's permission question, which must
+	// not hold the settings and playback lanes.
+	if _, ok := p["startAtLogin"]; ok && method == "settings.set" && len(p) == 1 {
+		return writes(laneLogin), true
+	}
 	a, ok := lanes[method]
 	// Playing a playlist or the favorites must see the changes sent before.
 	lists := method == "player.play" || method == "queue.add"

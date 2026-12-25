@@ -43,6 +43,7 @@ func (p *Player) restart(ctx context.Context) error {
 func (p *Player) dropProc() {
 	p.stopFade()
 	p.dropGlide()
+	p.dropRamp()
 	if p.proc != nil {
 		p.retire(p.proc)
 	}
@@ -517,7 +518,7 @@ func (p *Player) mirror(ctx context.Context, name string, value any) {
 		return
 	}
 	switch name {
-	case "volume", "volume-max", "mute", "speed", "replaygain", "gapless-audio":
+	case "volume", "volume-max", "mute", "speed", "replaygain", "gapless-audio", propGain:
 	case "pause":
 		if p.xf.out == nil {
 			return
