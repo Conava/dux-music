@@ -34,6 +34,8 @@ FocusScope {
     property var followed: null
     // false while the row to follow isn't built: in a view that is still loading, the list gets its rows only later
     property bool placed: true
+    // false until the first follow has put the view on its line: until then the rows stand at the top
+    property bool positioned: false
     // a text measures 0 until its component is complete, so rows created with the view would stay 0 wide
     property bool canMeasure: false
 
@@ -97,6 +99,8 @@ FocusScope {
     }
     onItemsChanged: {
         refetch.restart();
+        if (items.length === 0)
+            positioned = false;
         centreTime = -Infinity;
         centreItem = trackedCentre;
         currentCentre = -1;
@@ -172,7 +176,7 @@ FocusScope {
     }
 
     function followCurrent() {
-        const animate = animateFollow && animationsEnabled;
+        const animate = animateFollow && animationsEnabled && positioned;
         animateFollow = false;
         const held = heldRow;
         heldRow = -1;
@@ -204,8 +208,10 @@ FocusScope {
             target = currentOffset();
         }
         placed = !isNaN(target) && transcript.itemAtIndex(newestRow()) !== null;
-        if (placed)
+        if (placed) {
             transcript.contentY = target;
+            positioned = true;
+        }
     }
 
     // the same sum a row makes of its height, so a line without a row is placed exactly
@@ -364,6 +370,7 @@ FocusScope {
         anchors.topMargin: root.cornerWidth > 0 && !heading.visible ? root.cornerCentre + sourceButton.height / 2 : Theme.spacingL
         clip: true
         visible: root.ready
+        opacity: root.positioned || !(root.controller.synced && root.following) ? 1 : 0
         reuseItems: true
         cacheBuffer: Math.max(0, Math.round(height / 2))
         model: root.canMeasure ? root.items : []
