@@ -1,7 +1,7 @@
 # headless-online-notice
 # headless-timeout: 540
 # Recommendations and the switches for what is recorded and sent (YTM=1): an installation from before the switches is
-# asked once and nothing is confirmed until the notice closes; the page Online services and data dark, light and narrow,
+# asked until Done, which alone confirms; the page Online services and data dark, light and narrow,
 # its one switch turning off everything online and bringing back only what was on, each switch reaching the daemon. Then a
 # seeded history of made-up artists: the shelves with data show with a reason per item and those without don't, the
 # counts carry reason, seed and ranking, Hide artist and Suggest less of this artist act at once and come back with
@@ -39,14 +39,37 @@ hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
 resize 1300 900
 ui pref settingsWindow '"inline"'
 
+window_gone() { ! ask route; }
+no_socket() { [ -z "$(ls "$XDG_RUNTIME_DIR"/dmusic*.sock 2>/dev/null)" ]; }
+restart_app() {
+    dp quit >/dev/null 2>&1
+    wait_until "the window to quit" 20 window_gone
+    wait_until "the daemon to quit" 20 no_socket
+    dp show -c "$W/tree" >>"$W/out/show.log" 2>&1 &
+    wait_for_daemon
+    wait_until "the window" 30 ask route
+    hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
+    resize 1300 1000
+    wait_until "the catalog" 30 ask_is true catalogLoaded
+}
+
 # 1. the one-time notice
 wait_until "the notice" 15 shown choiceSimilarArtists
 expect "nothing is confirmed while the notice shows" "$(seen)" False
 expect "no YouTube Music row without its library" "$(ask rect choiceOnlineSearch)" ""
 shot notice
+wtype -k Return
+settle 1
+expect "a stray Enter confirms nothing" "$(seen) $(shown choiceSimilarArtists && echo shown)" "False shown"
+wtype -k Escape
+wait_until "Escape to close the notice" 10 gone choiceSimilarArtists
+expect "Escape confirms nothing" "$(seen)" False
+restart_app
+resize 1300 900
+wait_until "the notice again at the next start" 15 shown choiceSimilarArtists
 clicknamed Done
 wait_until "the notice to go" 10 gone choiceSimilarArtists
-expect "closing the notice confirms it" "$(seen)" True
+expect "Done confirms it" "$(seen)" True
 
 ticket=$(rpc libraries.importSession '{"kind":"ytmusic","cookies":"SAPISID=headless; SID=x"}' | jsonq 'd["ticket"]')
 rpc libraries.add "{\"kind\":\"ytmusic\",\"name\":\"\",\"session\":\"$ticket\"}" >/dev/null
@@ -117,19 +140,6 @@ now, day = int(time.time()), 86400
 plays = [[now - ago * day - i * 60, tracks[f"Song {i}.{n}"], "album"] for i in range(4) for n in (1, 2) for ago in (1, 3, 6, 9, 12)]
 plays += [[now - ago * day - i * 60, tracks[f"Song {i}.{n}"], "album"] for i in range(4, 12) for n in (1, 2) for ago in range(180, 240, 8)]
 json.dump(plays, sys.stdout)' | seed_plays
-window_gone() { ! ask route; }
-no_socket() { [ -z "$(ls "$XDG_RUNTIME_DIR"/dmusic*.sock 2>/dev/null)" ]; }
-restart_app() {
-    dp quit >/dev/null 2>&1
-    wait_until "the window to quit" 20 window_gone
-    wait_until "the daemon to quit" 20 no_socket
-    dp show -c "$W/tree" >>"$W/out/show.log" 2>&1 &
-    wait_for_daemon
-    wait_until "the window" 30 ask route
-    hyprctl dispatch 'hl.dsp.window.float({action="set"})' >/dev/null
-    resize 1300 1000
-    wait_until "the catalog" 30 ask_is true catalogLoaded
-}
 restart_app
 expect "the notice shows once" "$(ask rect choiceSimilarArtists)" ""
 
