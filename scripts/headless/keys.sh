@@ -1,4 +1,4 @@
-# Player keys: Space, Left, Right, Ctrl+Left, Ctrl+Right and F, with focus on a clicked button, a Tab-focused button, a text field, a dialog, the full view, the volume panel, a menu and a search result while the window widens, then the arrows through search tiles, a group page and a long group. Also the keys of the separate Settings window, and Remove on a selection whose row was moved.
+# Player keys: Space, Left, Right, Ctrl+Left, Ctrl+Right and F, with focus on a clicked button, a Tab-focused button, a text field, a dialog, the full view, the volume panel, a menu and a search result while the window widens, then the arrows through search suggestions, search tiles, a group page and a long group. Also the keys of the separate Settings window, and Remove on a selection whose row was moved.
 # Real keys through wtype. Fails when a key goes to the wrong place.
 failed=0
 expect() {
@@ -366,6 +366,13 @@ for c in T e s t; do
     key "$c"
 done
 settle 1.5
+popup() { [ -n "$(ask rect searchPopup | tr -d '\n')" ] && echo shown || echo none; }
+expect "suggestions show under the field" "$(popup)" shown
+key -k Down
+expect "down moves into the suggestions, the focus stays in the field" "$(inField)" yes
+key -k Escape
+expect "escape closes the suggestions" "$(popup)" none
+expect "and keeps the text" "$(ask searchText | tr -d '\n')" Test
 key -k Down
 top=$(focusName)
 first=""

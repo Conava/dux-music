@@ -107,7 +107,17 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 
 - Search ignores case and accents ("bjork" finds Björk), finds each word in any field ("daft lose" finds "Lose Yourself Tonight" by Daft Robots) and ranks exact, then starting, then contained matches first, titles above albums and artists.
 - App search groups its results with a Top result first and Settings last. A group opens as its own page, and the arrow keys and Enter move through the results.
+- While typing, the search field suggests names from the libraries at once and, after a short pause, what YouTube Music suggests for the text (asked without the session, and not while online search is off).
+- The empty field lists the last 20 searches, kept on the device. The × button or Delete on a highlighted one removes it, and Clear recent searches removes all. With the listening history off, none are saved or shown; Delete local data removes them too.
+- The arrows move through the list, Enter picks, and Escape closes it.
 - Settings are searchable.
+
+### Web links
+
+- A YouTube or YouTube Music link to a song, album, playlist or artist pasted into the search field is offered as that item: Enter plays the song or opens the page. It needs a YouTube Music library, with or without an account.
+- `dmusic open <link>` does the same from a script or another program: a song plays, anything else opens in the window. With `--play` or `--queue` it plays or queues the item without opening the window.
+- Copy link is in the ⋮ and right-click menus of a YouTube Music library's songs, albums, artists and playlists. `dmusic link <track|album|artist|playlist> <library id> <item id>` prints it.
+- Private and missing items are reported as such. Links by handle (`youtube.com/@name`) aren't read.
 
 ## Look and layout
 
@@ -171,6 +181,7 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 - `dmusic sleep after <number>` stops when a queue entry ends, numbered as `dmusic queue` lists it. A rule behind the current track is dropped unless repeat all is on, and while casting the receiver gets the queue only up to that entry.
 - `dmusic play <folder>` skips files it can't read and says how many. `dmusic play` can return before a slow track has started.
 - `dmusic restart` starts the player again from its binary, so an update or a rebuild takes over. The window reopens if it was open, playback carries on if it was playing, a paused track stays paused at its position, and a dev window keeps its tree. With nothing running it opens the window.
+- `dmusic searches` lists the last searches, `dmusic searches remove <search>` and `dmusic searches clear` remove them.
 - `dmusic watch` and `dmusic status --format` for status bars and scripts (see below).
 - `dmusic dev pageshape <library> <page>` prints the structure of a YouTube Music page as the library's session receives it (renderer names, counts, id prefixes, what the parser takes) without any title, name or full id, so it can be shared when a page stops loading.
 

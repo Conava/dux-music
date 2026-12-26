@@ -399,6 +399,33 @@ Singleton {
         nowPlayingOpen = false;
     }
 
+    // what a web link names: a song plays, the rest opens its page
+    function openLink(reply) {
+        const lib = reply.library;
+        switch (reply.kind) {
+        case "track":
+            PlayerService.playTracks([Catalog.liveTrack(reply.item, lib)], 0);
+            break;
+        case "album":
+            openItem("album", Catalog.liveAlbum(reply.item, lib));
+            break;
+        case "artist":
+            openItem("artist", Catalog.liveArtist(reply.item, lib).artist);
+            break;
+        case "playlist":
+            openItem("playlist", Catalog.livePlaylist(reply.item, lib));
+            break;
+        }
+    }
+
+    readonly property Connections _links: Connections {
+        target: SearchService
+
+        function onLinkRequested(reply) {
+            root.openLink(reply);
+        }
+    }
+
     function openItem(kind, item, shelf) {
         SuggestionService.act("opened", shelf ?? "", kind, item);
         go(kind, item.id, item, shelf);

@@ -5,6 +5,7 @@ import (
 	"github.com/Conava/dux-music/core/internal/keyring"
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/loudness"
+	"github.com/Conava/dux-music/core/internal/searches"
 	"github.com/Conava/dux-music/core/internal/sysvol"
 )
 
@@ -24,6 +25,8 @@ type daemon struct {
 	PipeWire bool
 	// proxies follows the proxy setting and holds its password.
 	proxies *proxySetup
+	// Searches are the search field's recent ones, opened at start.
+	Searches *searches.Recent
 	// ready closes once every start has returned; it may never, when one hangs.
 	ready <-chan struct{}
 	// onNetwork runs after the network changed; starts add to it.
