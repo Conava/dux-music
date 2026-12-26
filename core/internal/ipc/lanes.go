@@ -179,6 +179,7 @@ var lanes = map[string]access{
 	// A change to a library is seen by what reads that library. A retry only
 	// checks again and its client reads the outcome after the reply, so the
 	// library's pages don't wait for a server that may not answer.
+	"tracks.copies": reads(laneLibs), "tracks.pickCopy": writes(lanePlay, laneLibs),
 	"libraries.list": reads(laneLibs), "libraries.ping": reads(laneLibs),
 	"libraries.add":    writes(laneNewLibrary),
 	"libraries.remove": writes(laneLibs), "libraries.scan": writes(laneLibs),

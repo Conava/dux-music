@@ -139,11 +139,11 @@ func (c *Cache) replan(ctx context.Context) {
 		}
 	}
 	if st.State != player.StateStopped && !st.Casting && st.Track != nil && q != nil {
-		if c.cfg.Libraries.Server(st.Track.Library) && !c.isExcluded(st.Track.Ref()) {
+		if c.fetchedAhead(ctx, *st.Track) {
 			cur = st.Track
 		}
 		for _, t := range q.Upcoming(st.Index, prefetchTracks) {
-			if c.cfg.Libraries.Server(t.Library) && !c.isExcluded(t.Ref()) {
+			if c.fetchedAhead(ctx, t) {
 				next = append(next, t)
 			}
 		}
@@ -153,6 +153,12 @@ func (c *Cache) replan(ctx context.Context) {
 	}
 	next, noCopy := c.withPlaying(ctx, cur, next)
 	c.setWindow(ctx, cur, next, held, noCopy)
+}
+
+// fetchedAhead says an entry's stream is worth downloading ahead: a server's,
+// unless it plays from another library's copy.
+func (c *Cache) fetchedAhead(ctx context.Context, t source.Track) bool {
+	return c.cfg.Libraries.Server(t.Library) && !c.isExcluded(t.Ref()) && !c.cfg.Libraries.PlaysCopy(ctx, t)
 }
 
 // allowedCount applies the metered rule to the prefetch.

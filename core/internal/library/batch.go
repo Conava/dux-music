@@ -293,8 +293,8 @@ func (b *Batch) PutTrack(ctx context.Context, t IndexedTrack, cover string) erro
 	b.artists.add(t.ArtistID)
 	_, err = b.exec(ctx, `INSERT INTO tracks (library_id, id, path, title, artist, artist_id, album, album_id,
 			album_artist, track_no, disc_no, year, genre, duration, size, mtime, scan_gen, rg_track_gain, rg_album_gain,
-			composer, format, bitrate, album_artist_tagged, album_tagged, compilation, regroup_from)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
+			composer, format, bitrate, album_artist_tagged, album_tagged, compilation, match_key, regroup_from)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
 		ON CONFLICT (library_id, id) DO UPDATE SET path = excluded.path, title = excluded.title,
 			artist = excluded.artist, artist_id = excluded.artist_id, album = excluded.album,
 			album_id = excluded.album_id, album_artist = excluded.album_artist, track_no = excluded.track_no,
@@ -303,14 +303,14 @@ func (b *Batch) PutTrack(ctx context.Context, t IndexedTrack, cover string) erro
 			rg_track_gain = excluded.rg_track_gain, rg_album_gain = excluded.rg_album_gain,
 			composer = excluded.composer, format = excluded.format, bitrate = excluded.bitrate,
 			album_artist_tagged = excluded.album_artist_tagged, album_tagged = excluded.album_tagged,
-			compilation = excluded.compilation, regroup_from = coalesce(tracks.regroup_from, tracks.album_id),
+			compilation = excluded.compilation, match_key = excluded.match_key, regroup_from = coalesce(tracks.regroup_from, tracks.album_id),
 			loudness_gain = CASE WHEN `+sameAudio+` THEN tracks.loudness_gain END,
 			loudness_state = CASE WHEN `+sameAudio+` THEN tracks.loudness_state ELSE '' END,
 			silence_start = CASE WHEN `+sameAudio+` THEN tracks.silence_start END,
 			silence_end = CASE WHEN `+sameAudio+` THEN tracks.silence_end END`,
 		b.libID, t.ID, t.Path, t.Title, t.Artist, t.ArtistID, t.Album, t.AlbumID, t.AlbumArtist,
 		t.TrackNo, t.DiscNo, t.Year, t.Genre, t.Duration, t.Size, t.MTime, b.gen, t.RGTrack, t.RGAlbum,
-		t.Composer, t.Format, t.Bitrate, t.AlbumArtistTagged, t.AlbumTagged, t.Compilation)
+		t.Composer, t.Format, t.Bitrate, t.AlbumArtistTagged, t.AlbumTagged, t.Compilation, matchKey(t.Track))
 	if err != nil {
 		return fmt.Errorf("index %s: %w", t.Path, err)
 	}

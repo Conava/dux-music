@@ -14,10 +14,28 @@ import (
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
-// Stream implements player.Resolver. A cached or prefetched copy wins over
-// the server. A server track without a gain comes with an estimate, as long
-// as a measurement can follow.
+// Stream implements player.Resolver. An entry whose song another library has
+// too may play from that copy; one that can't be opened falls back to the
+// entry's own.
 func (m *Manager) Stream(ctx context.Context, ref source.Ref) (player.Stream, error) {
+	if c, ok := m.substitute(ctx, ref); ok {
+		st, err := m.streamOf(ctx, c.Ref())
+		if err == nil && openable(st) {
+			st.Copy = &c
+			return st, nil
+		}
+		if ctx.Err() != nil {
+			return player.Stream{}, ctx.Err()
+		}
+		m.CopyFailed(c.Ref())
+	}
+	return m.streamOf(ctx, ref)
+}
+
+// streamOf is one library's stream of its own track. A cached or prefetched
+// copy wins over the server. A server track without a gain comes with an
+// estimate, as long as a measurement can follow.
+func (m *Manager) streamOf(ctx context.Context, ref source.Ref) (player.Stream, error) {
 	st, err := m.stream(ctx, ref)
 	off := m.offline.Load()
 	if err != nil || st.GainDB != nil || off == nil || !m.Server(ref.Library) {

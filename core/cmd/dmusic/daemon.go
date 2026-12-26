@@ -175,6 +175,7 @@ func runDaemon() (*relaunch, error) {
 	libs := library.NewManager(store, registry, env, local.Files{})
 	defer libs.Close()
 	libs.SetSessionReader(ipc.ReadSession(func() browsersession.Env { return browsersession.SystemEnv(secrets) }))
+	libs.SetPreferred(cur.PreferredLibrary)
 
 	// mpv's socket lives in a private subdirectory so FindRunningSocket,
 	// which dials every dmusic-*.sock, never mistakes it for ours.

@@ -86,6 +86,102 @@ func RegisterLibraries(r *Registry, d *Deps) {
 	)
 }
 
+// RegisterCopies adds the methods about a song that several libraries have.
+func RegisterCopies(r *Registry, d *Deps) {
+	song := []ParamSpec{Req("library", "the song's library"), Req("id", ""), Opt("title", "for a song that is in no index or queue"), Opt("artist", ""), Opt("artists", "names as a JSON list"), Opt("album", ""), Opt("duration", "seconds")}
+	r.Group("tracks", func(ctx context.Context, w *ConnWriter, req Request) {
+		Reply(w, req.ID)(handleCopies(ctx, req.Method, req.Params, *d))
+	},
+		MethodSpec{Name: "tracks.copies", Desc: "The libraries a song can play from, the one that plays marked; empty when only one has it", Params: song, Read: true},
+		MethodSpec{Name: "tracks.pickCopy", Desc: "Play a song from another library's copy from now on; a playing song goes on there", Params: append(slices.Clone(song), Req("from", "a library of tracks.copies"))},
+	)
+}
+
+type copyInfo struct {
+	Library string `json:"library"`
+	ID      string `json:"id"`
+	Format  string `json:"format,omitempty"`
+	Bitrate int    `json:"bitrate,omitempty"`
+	Plays   bool   `json:"plays"`
+}
+
+func handleCopies(ctx context.Context, method string, p map[string]any, deps Deps) (any, error) {
+	entry, err := copiesEntry(ctx, p, deps)
+	if err != nil {
+		return nil, err
+	}
+	if method == "tracks.pickCopy" {
+		from := Str(p, "from")
+		if err := deps.Libraries.PickCopy(ctx, entry, from); err != nil {
+			return nil, err
+		}
+		versions, err := deps.Libraries.Versions(ctx, entry)
+		if err != nil {
+			return nil, err
+		}
+		refs := make([]source.Ref, len(versions))
+		for i, v := range versions {
+			refs[i] = v.Ref()
+		}
+		if err := deps.Player.Repick(ctx, refs, true); err != nil {
+			return nil, err
+		}
+		return map[string]string{"library": from}, nil
+	}
+	versions, err := deps.Libraries.Versions(ctx, entry)
+	if err != nil {
+		return nil, err
+	}
+	out := []copyInfo{}
+	if len(versions) > 1 {
+		for _, v := range versions {
+			out = append(out, copyInfo{Library: v.Library, ID: v.ID, Format: v.Format, Bitrate: v.Bitrate, Plays: v.Plays})
+		}
+	}
+	return map[string]any{"copies": out}, nil
+}
+
+// copiesEntry is the song asked about: as given, as queued, or as indexed. It
+// never asks a library's service.
+func copiesEntry(ctx context.Context, p map[string]any, deps Deps) (source.Track, error) {
+	ref := source.Ref{Library: Str(p, "library"), ID: Str(p, "id")}
+	if ref.Library == "" || ref.ID == "" {
+		return source.Track{}, errors.New("library and id are required")
+	}
+	if title := Str(p, "title"); title != "" {
+		t := source.Track{Library: ref.Library, ID: ref.ID, Title: title, Artist: Str(p, "artist"), Album: Str(p, "album")}
+		t.Duration, _ = strconv.ParseFloat(fmt.Sprint(p["duration"]), 64)
+		names, _ := p["artists"].([]any)
+		for _, n := range names {
+			if name, ok := n.(string); ok && name != "" {
+				t.Artists = append(t.Artists, source.ArtistRef{Name: name})
+			}
+		}
+		return t, nil
+	}
+	queue, err := deps.Player.Queue(ctx)
+	if err != nil {
+		return source.Track{}, err
+	}
+	for _, it := range queue.Items {
+		if it.Track.Ref() == ref {
+			return it.Track, nil
+		}
+	}
+	row, err := deps.Libraries.Store().Track(ctx, ref.Library, ref.ID)
+	return row.Track, err
+}
+
+// preferLibrary takes a changed preference: the choices made per song go, and
+// the next song is looked up again.
+func preferLibrary(ctx context.Context, deps Deps, id string) error {
+	deps.Libraries.SetPreferred(id)
+	if err := deps.Libraries.ForgetPicks(ctx); err != nil {
+		return err
+	}
+	return deps.Player.Repick(ctx, nil, false)
+}
+
 const headersDesc = "extra request headers as {name: value}, stored in the keyring"
 
 const fingerprintDesc = "SHA-256 fingerprint of a certificate that isn't publicly trusted, to accept it"

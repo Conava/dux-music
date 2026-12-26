@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -94,10 +95,10 @@ func (p *Player) keepStream(it Item, st Stream) {
 	}
 	p.streams[it.UID] = st
 	pr, ok := p.cfg.Resolver.(Prober)
-	if !ok || p.opts.ReplayGain == "no" || p.fallbackGain(it.Track, st.GainDB) != nil {
+	if !ok || p.opts.ReplayGain == "no" || p.fallbackGain(st.track(it.Track), st.GainDB) != nil {
 		return
 	}
-	ref := it.Track.Ref()
+	ref := st.track(it.Track).Ref()
 	if p.probes[it.UID] != nil {
 		return
 	}
@@ -125,28 +126,101 @@ func (p *Player) StreamReady(ctx context.Context, ref source.Ref) error {
 		if !ok || next.Track.Ref() != ref || !p.active || p.remote != nil {
 			return nil
 		}
-		if _, resolved := p.streams[next.UID]; !resolved {
-			if p.resolving[next.UID] {
-				p.outdated[next.UID] = true
+		p.lineUpAgain(ctx, next, playing && next.UID == cur.UID)
+		return nil
+	})
+}
+
+// lineUpAgain looks the next entry's stream up anew. playing says it is also
+// the current one, as with repeat all and one track.
+func (p *Player) lineUpAgain(ctx context.Context, next Item, playing bool) {
+	if _, resolved := p.streams[next.UID]; !resolved {
+		if p.resolving[next.UID] {
+			p.outdated[next.UID] = true
+		}
+		return
+	}
+	if st := p.streams[next.UID]; playing {
+		st.gone = true
+		p.streams[next.UID] = st
+	} else {
+		delete(p.streams, next.UID)
+	}
+	if p.fadeLinedUp() && p.xf.uid == next.UID {
+		p.stopFade()
+	}
+	if p.nextUID == next.UID {
+		if _, err := p.cmd(ctx, "playlist-clear"); err != nil {
+			log.Warnf("mpv playlist-clear: %v", err)
+		}
+		p.nextEntry, p.nextUID = 0, 0
+	}
+	p.prefetch(next)
+}
+
+// Repick looks up the streams of these songs again, after which copy they play
+// from changed; nil refs is every song. With now, the playing one changes over
+// at its position.
+func (p *Player) Repick(ctx context.Context, refs []source.Ref, now bool) error {
+	return p.do(ctx, func(ctx context.Context) error {
+		hit := func(it Item) bool { return refs == nil || slices.Contains(refs, it.Track.Ref()) }
+		cur, ok := p.queue.Current()
+		if !ok {
+			return nil
+		}
+		on := p.active || p.loading != nil
+		if hit(cur) && !on {
+			delete(p.streams, cur.UID)
+		}
+		if hit(cur) && on && now {
+			if p.remote != nil {
+				if r, ok := p.remote.(interface{ Reread() }); ok {
+					r.Reread()
+					p.loadRemote(p.pos)
+				}
+				return nil
+			}
+			at, play := p.pos, !p.paused
+			if p.loading != nil {
+				at, play = p.loading.start, p.loading.play
+			}
+			p.cancelLoad()
+			delete(p.streams, cur.UID)
+			p.pick()
+			if err := p.reloadCurrent(ctx, at, play); err != nil && !errors.Is(err, errLoading) {
+				return err
 			}
 			return nil
 		}
-		// With repeat all and one track the next one is the playing one.
-		if st := p.streams[next.UID]; playing && next.UID == cur.UID {
-			st.gone = true
-			p.streams[next.UID] = st
-		} else {
-			delete(p.streams, next.UID)
+		if next, more := p.queue.Peek(); more && next.UID != cur.UID && hit(next) && p.active && p.remote == nil {
+			p.lineUpAgain(ctx, next, false)
 		}
-		if p.nextUID == next.UID {
-			if _, err := p.cmd(ctx, "playlist-clear"); err != nil {
-				log.Warnf("mpv playlist-clear: %v", err)
-			}
-			p.nextEntry, p.nextUID = 0, 0
-		}
-		p.prefetch(next)
 		return nil
 	})
+}
+
+// leaveCopy goes back to the entry's own stream, at the position, after the
+// copy it played from failed.
+func (p *Player) leaveCopy(ctx context.Context, it Item, st Stream) {
+	log.Warnf("playback: the copy of %q can't be played, using its own stream", it.Track.Title)
+	if t, ok := p.cfg.Resolver.(CopyTeller); ok {
+		t.CopyFailed(st.Copy.Ref())
+	}
+	delete(p.streams, it.UID)
+	p.pick()
+	if err := p.reloadCurrent(ctx, p.pos, !p.paused); err != nil && !errors.Is(err, errLoading) {
+		p.publishFailure(err)
+	}
+}
+
+// cutShort says a file ended well before its end because it is gone, as when
+// its drive was pulled.
+func (p *Player) cutShort(st Stream) bool {
+	if !filepath.IsAbs(st.URL) || p.dur-p.pos <= 2 {
+		return false
+	}
+	_, err := os.Stat(st.URL)
+	return err != nil
 }
 
 func fileGone(path string) bool {
@@ -164,7 +238,7 @@ func (p *Player) gainProbed(ctx context.Context, ref source.Ref, gain float64) {
 	next, _ := p.queue.Peek()
 	for _, it := range []Item{cur, next} {
 		st, ok := p.streams[it.UID]
-		if !ok || st.GainDB != nil || it.Track.Ref() != ref {
+		if !ok || st.GainDB != nil || st.track(it.Track).Ref() != ref {
 			continue
 		}
 		st.GainDB = &gain
@@ -318,7 +392,7 @@ func (p *Player) resolve(ctx context.Context, it Item) (Stream, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	st, err := p.cfg.Resolver.Stream(ctx, it.Track.Ref())
+	st, err := p.cfg.Resolver.Stream(WithEntry(ctx, it.Track), it.Track.Ref())
 	if errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, source.ErrTimedOut) {
 		err = fmt.Errorf("%w (%w)", source.ErrTimedOut, err)
 	}
@@ -335,7 +409,9 @@ func (p *Player) finishLoad(ctx context.Context, l *load, it Item, st Stream, er
 	p.loading = nil
 	cueing := p.cueing
 	if err == nil {
-		p.streamWorked(it)
+		if st.Copy == nil {
+			p.streamWorked(it)
+		}
 		p.keepStream(it, st)
 		err = p.open(ctx, it, st, l.start, l.play)
 	} else if cueing {

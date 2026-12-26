@@ -239,6 +239,11 @@ func (p *Player) onEndFile(m message) {
 		p.publishStatus()
 		return
 	}
+	it, cur := p.queue.Current()
+	if st := p.streams[it.UID]; cur && st.Copy != nil && (m.Reason == "error" || m.Reason == "eof" && p.cutShort(st)) {
+		p.leaveCopy(context.Background(), it, st)
+		return
+	}
 	switch m.Reason {
 	case "error":
 		p.turn = turnFailed
@@ -257,7 +262,6 @@ func (p *Player) onEndFile(m message) {
 			break
 		}
 		why, code := m.FileError, CodeTrackFailed
-		it, cur := p.queue.Current()
 		if t, ok := p.cfg.Resolver.(FailureTeller); ok && cur {
 			if err := t.StreamFailure(it.Track.Ref()); err != nil {
 				why = err.Error()

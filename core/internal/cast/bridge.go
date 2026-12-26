@@ -151,8 +151,10 @@ type Bridge struct {
 	sent           []uint64
 	gen            int
 	pendingSeek    float64
-	items          []player.Item
-	at             int
+	// reread sends the queue anew, the playing entry too.
+	reread bool
+	items  []player.Item
+	at     int
 	// lookup ends the queue build in progress, nil when none is; wanted is the
 	// entry it starts at.
 	lookup context.CancelFunc
@@ -458,7 +460,7 @@ func (b *Bridge) queueLocked(i int, start float64) {
 		return
 	}
 	cmd := "queue"
-	if len(b.sent) > 0 {
+	if len(b.sent) > 0 && !b.reread {
 		cmd = "edit"
 		if b.sentLoop != b.loops() {
 			b.repeatLocked()
@@ -466,6 +468,7 @@ func (b *Bridge) queueLocked(i int, start float64) {
 	} else {
 		b.pendingSeek = start
 		b.sentLoop = b.loops()
+		b.reread = false
 	}
 	// An edit keeps the playing entry only when its source string is the same
 	// as the helper holds, and a server can make a new URL per lookup.
@@ -758,11 +761,19 @@ func (b *Bridge) Load(items []player.Item, index int, start float64, final bool)
 		b.queueLocked(index, b.pendingSeek)
 		return
 	}
-	if i := slices.Index(b.sent, items[index].UID); i >= 0 && start < 1 && b.lookup == nil {
+	if i := slices.Index(b.sent, items[index].UID); i >= 0 && start < 1 && b.lookup == nil && !b.reread {
 		b.send(map[string]any{"cmd": "jump", "index": i})
 		return
 	}
 	b.queueLocked(index, start)
+}
+
+// Reread makes the next Load send the queue anew, after the playing song's
+// stream became another.
+func (b *Bridge) Reread() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.reread = true
 }
 
 // NextDue names the entry that starts within a minute, 0 for none. One the
@@ -794,10 +805,10 @@ func uids(items []player.Item) []uint64 {
 
 // streamDue resolves the track that is due, which gets more time than the
 // others.
-func (b *Bridge) streamDue(ctx context.Context, ref source.Ref) (player.Stream, error) {
+func (b *Bridge) streamDue(ctx context.Context, t source.Track) (player.Stream, error) {
 	ctx, cancel := context.WithTimeout(source.WithUrgency(ctx, source.Due), player.DueTimeout)
 	defer cancel()
-	return b.cfg.Libraries.Stream(ctx, ref)
+	return b.cfg.Libraries.Stream(player.WithEntry(ctx, t), t.Ref())
 }
 
 // sendQueue resolves what the receiver opens: files as paths, server tracks
@@ -810,7 +821,7 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd string, window 
 	var dueStream player.Stream
 	var dueErr error
 	if i := slices.IndexFunc(window, func(it player.Item) bool { return it.UID == due }); i >= 0 {
-		dueStream, dueErr = b.streamDue(lookups, window[i].Track.Ref())
+		dueStream, dueErr = b.streamDue(lookups, window[i].Track)
 	}
 	ctx, cancel := context.WithTimeout(lookups, 30*time.Second)
 	defer cancel()
@@ -826,7 +837,7 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd string, window 
 		if keep == "" || it.UID != current {
 			err := dueErr
 			if st = dueStream; it.UID != due {
-				st, err = b.cfg.Libraries.Stream(source.WithUrgency(ctx, source.Queued), t.Ref())
+				st, err = b.cfg.Libraries.Stream(player.WithEntry(source.WithUrgency(ctx, source.Queued), t), t.Ref())
 			}
 			if err != nil {
 				private = private || errors.Is(err, source.ErrNotForReceiver)

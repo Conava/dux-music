@@ -25,6 +25,7 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 ## Why Dux Music
 
 - **One library from everywhere.** Folders on disk, Navidrome, Subsonic, Jellyfin and YouTube Music side by side, bringing together all your music in one app.
+- **Your own file first.** A streamed song that is also on disk or on your server plays from there, and its menu lets you pick.
 - **YouTube Music.** Your saved library, Discover, New from followed artists, live artist pages, radio and lyrics, with an account or without one. AI-generated music is hidden unless you turn that off.
 - **Music you keep.** Cache servers and YouTube Music for offline playback, or download any album, playlist or artist as tagged files into your own folders.
 - **Goes on where another device stopped.** With a (Open)Subsonic server that keeps the play queue, Home offers the queue left on another device.

@@ -61,7 +61,9 @@ Singleton {
             "proxyBypassLocal": true,
             "backupFolder": "",
             // "off" | "daily" | "weekly"
-            "backupInterval": "off"
+            "backupInterval": "off",
+            // the library a song in several libraries plays from; "" the best quality
+            "preferredLibrary": ""
         })
     // switches an older daemon doesn't report: they are in settings only once this one has
     readonly property var laterSwitches: ["recordHistory", "recordSuggestions", "similarArtistsOnline", "onlineSearch", "checkNewReleases", "skipNonMusic", "reportPlays"]
@@ -207,6 +209,7 @@ Singleton {
         case "proxyBypassLocal":
         case "backupFolder":
         case "backupInterval":
+        case "preferredLibrary":
         case "recordHistory":
         case "recordSuggestions":
         case "similarArtistsOnline":
@@ -547,7 +550,8 @@ Singleton {
             "proxyUrl": s.proxyUrl ?? "",
             "proxyBypassLocal": s.proxyBypassLocal !== false,
             "backupFolder": s.backupFolder ?? "",
-            "backupInterval": s.backupInterval ?? "off"
+            "backupInterval": s.backupInterval ?? "off",
+            "preferredLibrary": s.preferredLibrary ?? ""
         }, _laterSettings(s));
         servicesSeen = s.servicesSeen !== false;
         artistInfoKnown = s.artistInfoOnline !== undefined;

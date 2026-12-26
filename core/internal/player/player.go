@@ -86,6 +86,9 @@ type Stream struct {
 	GainDB  *float64
 	GuessDB *float64
 	Silence loudness.Silence
+	// Copy is set when the audio is another library's copy of the song: gain,
+	// silence and format are that copy's.
+	Copy *source.Track
 	// gone marks an entry that keeps the playing track's gain and silence but
 	// can't be opened any more.
 	gone bool
@@ -97,6 +100,20 @@ var errNoSound = errors.New("playback needs mpv or a sound server")
 // Resolver turns a track into what mpv should open.
 type Resolver interface {
 	Stream(ctx context.Context, ref source.Ref) (Stream, error)
+}
+
+// track is the track whose audio the stream is.
+func (s Stream) track(own source.Track) source.Track {
+	if s.Copy != nil {
+		return *s.Copy
+	}
+	return own
+}
+
+// CopyTeller is optional on a Resolver: it hears of a copy that couldn't be
+// played. It must not block.
+type CopyTeller interface {
+	CopyFailed(ref source.Ref)
 }
 
 // Prober is optional on a Resolver: it measures, in the background, the
@@ -257,6 +274,9 @@ type Status struct {
 	Index    int           `json:"index"`
 	Length   int           `json:"length"`
 	Track    *source.Track `json:"track"`
+	// PlaysFrom is the library the current track's audio comes from, which may
+	// hold another copy of the song; empty while unknown or casting.
+	PlaysFrom string `json:"playsFrom,omitempty"`
 	// Loading is set while the current track's stream is still looked up;
 	// State already says playing or paused.
 	Loading bool   `json:"loading"`

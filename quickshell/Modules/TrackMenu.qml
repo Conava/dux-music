@@ -85,6 +85,58 @@ ItemMenu {
         return I18n.tr("Cached by a rule", "why a track can't be removed from the cache");
     }
 
+    // the libraries the song can play from, asked as the menu opens; empty when only one has it
+    property var copies: []
+    property var copiesOf: null
+
+    function songParams(track) {
+        return {
+            "library": track.library,
+            "id": track.id,
+            "title": track.title ?? "",
+            "artist": track.artist ?? "",
+            "artists": (track.artists ?? []).map(a => a.name),
+            "album": track.album ?? "",
+            "duration": track.duration ?? 0
+        };
+    }
+
+    function prepare() {
+        copies = [];
+        copiesOf = null;
+        const track = first;
+        if (preview || tracks.length !== 1 || !Transfer.hasId(track) || PlayerService.libraries.length < 2)
+            return;
+        copiesOf = track;
+        DaemonBridge.request("tracks.copies", songParams(track), null, r => {
+            if (root.copiesOf === track)
+                root.copies = r.copies ?? [];
+        });
+    }
+
+    function copyEntries() {
+        if (copies.length === 0 || first !== copiesOf)
+            return [];
+        return [
+            {
+                "header": I18n.tr("Also in", "menu heading over the libraries that have the same song")
+            }
+        ].concat(copies.map(c => ({
+                    "id": "copy:" + c.library,
+                    "text": CatalogService.libraryName(c.library),
+                    "description": Phrases.joinAll([c.format ?? "", c.bitrate > 0 ? I18n.tr("%1 kbps", "bitrate").arg(c.bitrate) : ""]),
+                    "icon": "library_music",
+                    "checked": c.plays
+                })));
+    }
+
+    function pickCopy(library) {
+        const params = Object.assign(songParams(copiesOf), {
+            "from": library
+        });
+        DaemonBridge.request("tracks.pickCopy", params, I18n.tr("Couldn't switch the library", "toast when a song can't be played from the chosen library"), () => Router.notify(I18n.tr("Plays from %1", "toast after choosing which library a song plays from, %1 is the library").arg(CatalogService.libraryName(library))));
+    }
+
     // removing queue entries is the list's job (one undo for many)
     signal queueRemoveRequested
     signal selectRequested
@@ -226,11 +278,12 @@ ItemMenu {
         }
         const source = sourceEntries();
         const about = suggestionEntries(suggestedArtist, false);
-        return [list, source.length > 0 && about.length > 0 ? source.concat([
+        const tail = [source, about, copyEntries()].filter(part => part.length > 0).reduce((all, part) => all.concat(all.length > 0 ? [
                 {
                     "divider": true
                 }
-            ], about) : source.concat(about)];
+            ] : [], part), []);
+        return [list, tail];
     }
 
     // Undo gives back the hearts blocking took
@@ -249,6 +302,10 @@ ItemMenu {
     function run(id, anchor) {
         if (preview)
             return;
+        if (id.startsWith("copy:")) {
+            pickCopy(id.slice("copy:".length));
+            return;
+        }
         if (runSuggestion(id, suggestedArtist))
             return;
         if (Suggestions.takesUp(id))

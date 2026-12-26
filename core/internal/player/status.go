@@ -79,6 +79,11 @@ func (p *Player) status() Status {
 		st.Position = p.pos
 		return st
 	}
+	if it, ok := p.queue.Current(); ok && p.remote == nil {
+		if s, kept := p.streams[it.UID]; kept {
+			st.PlaysFrom = s.track(it.Track).Library
+		}
+	}
 	st.State = StatePlaying
 	st.Loading = p.loading != nil
 	if p.halted() {

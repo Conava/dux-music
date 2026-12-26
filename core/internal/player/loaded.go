@@ -94,7 +94,7 @@ func (a loadedAudio) end() float64 { return max(a.length, a.Ranges[0].End) }
 func (p *Player) playingStream() (Item, bool) {
 	it, ok := p.queue.Current()
 	st, open := p.streams[it.UID]
-	return it, ok && open && p.active && p.loaded && p.remote == nil && p.proc != nil && !filepath.IsAbs(st.URL)
+	return it, ok && open && st.Copy == nil && p.active && p.loaded && p.remote == nil && p.proc != nil && !filepath.IsAbs(st.URL)
 }
 
 func (p *Player) loadedAudio(ctx context.Context, it Item) (loadedAudio, error) {

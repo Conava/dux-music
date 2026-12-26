@@ -1309,6 +1309,13 @@
     "comment": ""
   },
   {
+    "term": "Also in",
+    "translation": "",
+    "context": "menu heading over the libraries that have the same song",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Also removes its navigation entry and home shelf. No music is deleted.",
     "translation": "",
     "context": "delete custom page confirmation",
@@ -1739,6 +1746,13 @@
     "term": "Below the seekbar",
     "translation": "",
     "context": "now playing zone",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Best quality",
+    "translation": "",
+    "context": "preferred library option",
     "reference": "",
     "comment": ""
   },
@@ -3528,6 +3542,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't switch the library",
+    "translation": "",
+    "context": "toast when a song can't be played from the chosen library",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't switch the playback device",
     "translation": "",
     "context": "toast when switching the playback device fails",
@@ -4700,6 +4721,13 @@
     "term": "For %1",
     "translation": "",
     "context": "equalizer preset of one output, %1 is its name",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "For songs in several libraries.",
+    "translation": "",
+    "context": "preferred library description",
     "reference": "",
     "comment": ""
   },
@@ -7665,6 +7693,13 @@
     "comment": ""
   },
   {
+    "term": "Plays from %1",
+    "translation": "",
+    "context": "toast after choosing which library a song plays from, %1 is the library",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Plays may count twice if the server also scrobbles.",
     "translation": "",
     "context": "scrobbling server library row",
@@ -7710,6 +7745,13 @@
     "term": "Prefer songs over videos",
     "translation": "",
     "context": "setting: radios play the song in place of its music video",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Preferred library",
+    "translation": "",
+    "context": "libraries setting: which library a song in several libraries plays from",
     "reference": "",
     "comment": ""
   },

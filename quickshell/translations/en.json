@@ -260,7 +260,7 @@
   {
     "term": "%1 kbps",
     "context": "%1 kbps",
-    "reference": "Common/UiConfig.qml:101, Modules/DetailsDialog.qml:75",
+    "reference": "Common/UiConfig.qml:101, Modules/DetailsDialog.qml:75, Modules/TrackMenu.qml:127",
     "comment": "bitrate"
   },
   {
@@ -776,7 +776,7 @@
   {
     "term": "Add library",
     "context": "Add library",
-    "reference": "Modules/BrowseList.qml:722, Modules/HomePage.qml:313, Modules/Settings/LibrariesSettings.qml:146, Modules/Settings/LibraryDialog.qml:292",
+    "reference": "Modules/BrowseList.qml:722, Modules/HomePage.qml:313, Modules/Settings/LibrariesSettings.qml:172, Modules/Settings/LibraryDialog.qml:292",
     "comment": "libraries settings primary action"
   },
   {
@@ -836,7 +836,7 @@
   {
     "term": "Add to favorites",
     "context": "Add to favorites",
-    "reference": "Modules/FavoriteButton.qml:42, Modules/MediaMenu.qml:79, Modules/SelectionBar.qml:143, Modules/TrackMenu.qml:123",
+    "reference": "Modules/FavoriteButton.qml:42, Modules/MediaMenu.qml:79, Modules/SelectionBar.qml:143, Modules/TrackMenu.qml:175",
     "comment": "track menu action"
   },
   {
@@ -1112,7 +1112,7 @@
   {
     "term": "Already played",
     "context": "Already played",
-    "reference": "Modules/TrackMenu.qml:183",
+    "reference": "Modules/TrackMenu.qml:235",
     "comment": "why stop after this track is unavailable for a track before the current one"
   },
   {
@@ -1120,6 +1120,12 @@
     "context": "Already used by %1",
     "reference": "Common/Shortcuts.qml:79",
     "comment": "why a keyboard shortcut can't be used, %1 is the other shortcut"
+  },
+  {
+    "term": "Also in",
+    "context": "Also in",
+    "reference": "Modules/TrackMenu.qml:122",
+    "comment": "menu heading over the libraries that have the same song"
   },
   {
     "term": "Also removes its navigation entry and home shelf. No music is deleted.",
@@ -1494,6 +1500,12 @@
     "comment": "now playing zone"
   },
   {
+    "term": "Best quality",
+    "context": "Best quality",
+    "reference": "Modules/Settings/LibrariesSettings.qml:140",
+    "comment": "preferred library option"
+  },
+  {
     "term": "Bitrate",
     "context": "Bitrate",
     "reference": "Common/UiLabels.qml:98",
@@ -1520,13 +1532,13 @@
   {
     "term": "Block songs",
     "context": "Block songs",
-    "reference": "Modules/TrackMenu.qml:162",
+    "reference": "Modules/TrackMenu.qml:214",
     "comment": "track menu action for several selected songs"
   },
   {
     "term": "Blocked",
     "context": "Blocked",
-    "reference": "Modules/ItemMenu.qml:142, Modules/MediaTile.qml:70, Modules/MiniQueue.qml:85, Modules/QueueList.qml:455, Modules/TrackMenu.qml:243, Modules/TrackRow.qml:119",
+    "reference": "Modules/ItemMenu.qml:142, Modules/MediaTile.qml:70, Modules/MiniQueue.qml:85, Modules/QueueList.qml:455, Modules/TrackMenu.qml:296, Modules/TrackRow.qml:119",
     "comment": "state of a blocked song | toast after a song is blocked"
   },
   {
@@ -2258,7 +2270,7 @@
   {
     "term": "Copy link",
     "context": "Copy link",
-    "reference": "Modules/MediaMenu.qml:132, Modules/PlaylistSharingDialog.qml:73, Modules/TrackMenu.qml:202",
+    "reference": "Modules/MediaMenu.qml:132, Modules/PlaylistSharingDialog.qml:73, Modules/TrackMenu.qml:254",
     "comment": "menu action that copies the web link of an item"
   },
   {
@@ -2276,7 +2288,7 @@
   {
     "term": "Correction imported",
     "context": "Correction imported",
-    "reference": "Services/SettingsService.qml:293",
+    "reference": "Services/SettingsService.qml:296",
     "comment": "toast after importing a headphone correction file"
   },
   {
@@ -2540,7 +2552,7 @@
   {
     "term": "Couldn't finish the sign-in",
     "context": "Couldn't finish the sign-in",
-    "reference": "Services/SettingsService.qml:350",
+    "reference": "Services/SettingsService.qml:353",
     "comment": "snackbar when finishing the Last.fm sign-in fails"
   },
   {
@@ -2672,7 +2684,7 @@
   {
     "term": "Couldn't open the folder",
     "context": "Couldn't open the folder",
-    "reference": "Modules/TrackMenu.qml:293, Services/SaveService.qml:183",
+    "reference": "Modules/TrackMenu.qml:350, Services/SaveService.qml:183",
     "comment": "toast when the file manager can't be started"
   },
   {
@@ -2726,7 +2738,7 @@
   {
     "term": "Couldn't reach the account",
     "context": "Couldn't reach the account",
-    "reference": "Services/SettingsService.qml:366",
+    "reference": "Services/SettingsService.qml:369",
     "comment": "snackbar after a failed scrobbling account test"
   },
   {
@@ -2768,7 +2780,7 @@
   {
     "term": "Couldn't read the correction file",
     "context": "Couldn't read the correction file",
-    "reference": "Services/SettingsService.qml:289",
+    "reference": "Services/SettingsService.qml:292",
     "comment": "toast when an equalizer correction file is refused"
   },
   {
@@ -2876,7 +2888,7 @@
   {
     "term": "Couldn't save the API key",
     "context": "Couldn't save the API key",
-    "reference": "Services/SettingsService.qml:146",
+    "reference": "Services/SettingsService.qml:148",
     "comment": "toast when storing an artist info API key fails"
   },
   {
@@ -2912,7 +2924,7 @@
   {
     "term": "Couldn't save the password",
     "context": "Couldn't save the password",
-    "reference": "Services/SettingsService.qml:241",
+    "reference": "Services/SettingsService.qml:244",
     "comment": "toast when the keyring refuses the proxy password"
   },
   {
@@ -2924,7 +2936,7 @@
   {
     "term": "Couldn't save the setting",
     "context": "Couldn't save the setting",
-    "reference": "Services/OutputService.qml:84, Services/OutputService.qml:95, Services/SettingsService.qml:227, Services/SettingsService.qml:414, Services/SettingsService.qml:432, Services/SettingsService.qml:489, Services/SettingsService.qml:513",
+    "reference": "Services/OutputService.qml:84, Services/OutputService.qml:95, Services/SettingsService.qml:230, Services/SettingsService.qml:417, Services/SettingsService.qml:435, Services/SettingsService.qml:492, Services/SettingsService.qml:516",
     "comment": "toast when the daemon refuses a settings change"
   },
   {
@@ -2978,7 +2990,7 @@
   {
     "term": "Couldn't sign in",
     "context": "Couldn't sign in",
-    "reference": "Services/SettingsService.qml:336",
+    "reference": "Services/SettingsService.qml:339",
     "comment": "toast when connecting a scrobbling account fails"
   },
   {
@@ -2990,7 +3002,7 @@
   {
     "term": "Couldn't sign out",
     "context": "Couldn't sign out",
-    "reference": "Services/SettingsService.qml:360",
+    "reference": "Services/SettingsService.qml:363",
     "comment": "toast when disconnecting a scrobbling account fails"
   },
   {
@@ -3022,6 +3034,12 @@
     "context": "Couldn't switch outputs",
     "reference": "Common/Phrases.qml:484",
     "comment": "playback device error"
+  },
+  {
+    "term": "Couldn't switch the library",
+    "context": "Couldn't switch the library",
+    "reference": "Modules/TrackMenu.qml:137",
+    "comment": "toast when a song can't be played from the chosen library"
   },
   {
     "term": "Couldn't switch the playback device",
@@ -3398,7 +3416,7 @@
   {
     "term": "Don't stop",
     "context": "Don't stop",
-    "reference": "Modules/QueueList.qml:658, Modules/TrackMenu.qml:186",
+    "reference": "Modules/QueueList.qml:658, Modules/TrackMenu.qml:238",
     "comment": "queue row action that clears stop after this track"
   },
   {
@@ -4032,6 +4050,12 @@
     "comment": "equalizer preset of one output, %1 is its name"
   },
   {
+    "term": "For songs in several libraries.",
+    "context": "For songs in several libraries.",
+    "reference": "Modules/Settings/LibrariesSettings.qml:132",
+    "comment": "preferred library description"
+  },
+  {
     "term": "For this time of day",
     "context": "For this time of day",
     "reference": "Common/UiLabels.qml:277",
@@ -4184,7 +4208,7 @@
   {
     "term": "GraphicEQ files aren't supported",
     "context": "GraphicEQ files aren't supported",
-    "reference": "Services/SettingsService.qml:286",
+    "reference": "Services/SettingsService.qml:289",
     "comment": "toast when an equalizer correction file is refused"
   },
   {
@@ -5708,7 +5732,7 @@
   {
     "term": "Not approved on Last.fm yet",
     "context": "Not approved on Last.fm yet",
-    "reference": "Services/SettingsService.qml:350",
+    "reference": "Services/SettingsService.qml:353",
     "comment": "snackbar when the Last.fm sign-in isn't approved"
   },
   {
@@ -6570,6 +6594,12 @@
     "comment": "listening history setting description"
   },
   {
+    "term": "Plays from %1",
+    "context": "Plays from %1",
+    "reference": "Modules/TrackMenu.qml:137",
+    "comment": "toast after choosing which library a song plays from, %1 is the library"
+  },
+  {
     "term": "Plays may count twice if the server also scrobbles.",
     "context": "Plays may count twice if the server also scrobbles.",
     "reference": "Modules/Settings/LibraryPage.qml:500",
@@ -6610,6 +6640,12 @@
     "context": "Prefer songs over videos",
     "reference": "Modules/Settings/LibraryPage.qml:347",
     "comment": "setting: radios play the song in place of its music video"
+  },
+  {
+    "term": "Preferred library",
+    "context": "Preferred library",
+    "reference": "Modules/Settings/LibrariesSettings.qml:131",
+    "comment": "libraries setting: which library a song in several libraries plays from"
   },
   {
     "term": "Preset",
@@ -6944,7 +6980,7 @@
   {
     "term": "Remove from cache",
     "context": "Remove from cache",
-    "reference": "Modules/MediaMenu.qml:87, Modules/TrackMenu.qml:152",
+    "reference": "Modules/MediaMenu.qml:87, Modules/TrackMenu.qml:204",
     "comment": "menu action that takes an item out of the cache | track menu action that takes a track out of the cache"
   },
   {
@@ -6956,7 +6992,7 @@
   {
     "term": "Remove from favorites",
     "context": "Remove from favorites",
-    "reference": "Modules/FavoriteButton.qml:42, Modules/MediaMenu.qml:79, Modules/SelectionBar.qml:143, Modules/TrackMenu.qml:123",
+    "reference": "Modules/FavoriteButton.qml:42, Modules/MediaMenu.qml:79, Modules/SelectionBar.qml:143, Modules/TrackMenu.qml:175",
     "comment": "track menu action"
   },
   {
@@ -7010,7 +7046,7 @@
   {
     "term": "Remove rating",
     "context": "Remove rating",
-    "reference": "Modules/TrackMenu.qml:346",
+    "reference": "Modules/TrackMenu.qml:403",
     "comment": "menu action that clears a track's star rating"
   },
   {
@@ -7280,7 +7316,7 @@
   {
     "term": "Reset",
     "context": "Reset",
-    "reference": "Modules/HomePage.qml:489, Modules/PageEditor.qml:115, Modules/PageEditor.qml:304, Modules/PageHeader.qml:214, Modules/Settings/GeneralSettings.qml:284, Modules/Settings/GeneralSettings.qml:542, Modules/Settings/NowPlayingSettings.qml:222, Modules/Settings/PagesSettings.qml:354, Modules/Settings/ShortcutsPage.qml:69, Modules/Settings/SurfaceEditor.qml:261, Modules/Settings/SurfaceEditor.qml:282, Widgets/DMenu.qml:481",
+    "reference": "Modules/HomePage.qml:489, Modules/PageEditor.qml:115, Modules/PageEditor.qml:304, Modules/PageHeader.qml:214, Modules/Settings/GeneralSettings.qml:284, Modules/Settings/GeneralSettings.qml:542, Modules/Settings/NowPlayingSettings.qml:222, Modules/Settings/PagesSettings.qml:354, Modules/Settings/ShortcutsPage.qml:69, Modules/Settings/SurfaceEditor.qml:261, Modules/Settings/SurfaceEditor.qml:282, Widgets/DMenu.qml:494",
     "comment": "Reset | button that restores the defaults"
   },
   {
@@ -7730,7 +7766,7 @@
   {
     "term": "Select",
     "context": "Select",
-    "reference": "Modules/QueueList.qml:544, Modules/TrackMenu.qml:223, Modules/TrackRow.qml:368",
+    "reference": "Modules/QueueList.qml:544, Modules/TrackMenu.qml:275, Modules/TrackRow.qml:368",
     "comment": "track menu action that starts selecting tracks | track row checkbox"
   },
   {
@@ -8132,7 +8168,7 @@
   {
     "term": "Signed in as %1",
     "context": "Signed in as %1",
-    "reference": "Common/Phrases.qml:281, Modules/Settings/LibraryPage.qml:252, Modules/Settings/LibraryPage.qml:252, Modules/Settings/LibraryPage.qml:295, Modules/Settings/ScrobbleSettings.qml:20, Modules/Settings/SessionSignIn.qml:767, Services/SettingsService.qml:366",
+    "reference": "Common/Phrases.qml:281, Modules/Settings/LibraryPage.qml:252, Modules/Settings/LibraryPage.qml:252, Modules/Settings/LibraryPage.qml:295, Modules/Settings/ScrobbleSettings.qml:20, Modules/Settings/SessionSignIn.qml:767, Services/SettingsService.qml:369",
     "comment": "scrobbling account state, %1 is the user name"
   },
   {
@@ -8426,7 +8462,7 @@
   {
     "term": "Start radio",
     "context": "Start radio",
-    "reference": "Modules/TrackMenu.qml:208",
+    "reference": "Modules/TrackMenu.qml:260",
     "comment": "track menu action that plays songs similar to the track"
   },
   {
@@ -8828,7 +8864,7 @@
   {
     "term": "The file has no filters",
     "context": "The file has no filters",
-    "reference": "Services/SettingsService.qml:288",
+    "reference": "Services/SettingsService.qml:291",
     "comment": "toast when an equalizer correction file is refused"
   },
   {
@@ -9320,7 +9356,7 @@
   {
     "term": "Unblock",
     "context": "Unblock",
-    "reference": "Modules/Settings/BlockedCard.qml:30, Modules/Settings/BlockedCard.qml:52, Modules/TrackMenu.qml:160",
+    "reference": "Modules/Settings/BlockedCard.qml:30, Modules/Settings/BlockedCard.qml:52, Modules/TrackMenu.qml:212",
     "comment": "menu action that takes a block back"
   },
   {
@@ -9794,7 +9830,7 @@
   {
     "term": "YouTube Music history turned off",
     "context": "YouTube Music history turned off",
-    "reference": "Services/SettingsService.qml:641",
+    "reference": "Services/SettingsService.qml:645",
     "comment": "toast when the app stops reporting plays by itself"
   },
   {

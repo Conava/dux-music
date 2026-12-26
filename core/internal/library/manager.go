@@ -122,6 +122,10 @@ type Manager struct {
 	copies  copies
 	// blocked, when set, says what library shuffles leave out.
 	blocked func(source.Track) bool
+	// preferred is the library to play a song from that several have.
+	preferred atomic.Pointer[string]
+	// badCopy are the copies that couldn't be opened.
+	badCopy map[source.Ref]bool
 	// pacers space out the downloads of each library.
 	pacers map[string]*holdoff.Pacer
 	// held are the libraries whose service gives no streams for now.
@@ -202,6 +206,7 @@ func NewManager(store *Store, registry source.Registry, env source.Env, builtin 
 		queueOff: make(map[string]bool),
 		suspect:  make(map[string]bool),
 		held:     make(map[string]*streamHold),
+		badCopy:  make(map[source.Ref]bool),
 		pacers:   make(map[string]*holdoff.Pacer),
 		tried:    make(map[string]time.Time),
 		checking: make(map[string]bool),

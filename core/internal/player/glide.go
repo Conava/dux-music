@@ -31,6 +31,7 @@ type glide struct {
 // loadGain is the fallback a file is opened with, nil for none. mpv applies a
 // fallback even while ReplayGain is off, so none is given then.
 func (p *Player) loadGain(t source.Track, st Stream) *float64 {
+	t = st.track(t)
 	if p.opts.ReplayGain == "no" {
 		return nil
 	}

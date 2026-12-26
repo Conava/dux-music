@@ -123,6 +123,32 @@ Item {
                     title: I18n.tr("No libraries", "libraries settings empty state")
                 }
             }
+
+            SettingsGroup {
+                visible: PlayerService.libraries.length >= 2
+
+                SettingsRow {
+                    title: I18n.tr("Preferred library", "libraries setting: which library a song in several libraries plays from")
+                    subtitle: I18n.tr("For songs in several libraries.", "preferred library description")
+                    keywords: "duplicate copies quality"
+
+                    DDropdown {
+                        id: preferred
+                        readonly property bool known: PlayerService.library(SettingsService.settings.preferredLibrary) !== null
+
+                        dropdownWidth: SettingsMetrics.dropdownWidth
+                        options: [I18n.tr("Best quality", "preferred library option")].concat(PlayerService.libraries.map(l => l.name))
+                        optionValues: [""].concat(PlayerService.libraries.map(l => l.id))
+                        onValueChanged: value => SettingsService.setSetting("preferredLibrary", value)
+                    }
+
+                    Binding {
+                        target: preferred
+                        property: "currentValue"
+                        value: preferred.known ? SettingsService.settings.preferredLibrary : ""
+                    }
+                }
+            }
         }
 
         // built for the first library shown, then kept for the dialogs that fade out over the list

@@ -4,6 +4,7 @@
 // title, section and text are [source, context] pairs for I18n.tr; an empty context is a plain string.
 
 var entries = [
+    {"page": "libraries", "title": ["Preferred library", "libraries setting: which library a song in several libraries plays from"], "text": [["For songs in several libraries.", "preferred library description"], ["Best quality", "preferred library option"]], "keywords": "duplicate copies quality"},
     {"page": "libraries", "title": ["Add library", "libraries settings primary action"]},
     {"page": "libraries", "title": ["Enabled", "library row switch"], "text": [["Off. Its tracks are hidden and skipped in playlists.", "disabled library status"]]},
     {"page": "libraries", "title": ["Name", "a name: field label, sort key"]},

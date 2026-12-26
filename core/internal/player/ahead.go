@@ -258,7 +258,7 @@ func (p *Player) lookup(it Item, urgency source.Urgency) {
 				}
 				return nil
 			}
-			if urgency == source.Due {
+			if urgency == source.Due && st.Copy == nil {
 				p.streamWorked(it)
 			}
 			p.keepStream(it, st)

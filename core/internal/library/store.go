@@ -188,6 +188,21 @@ var migrations = []string{
 		WHEN old.title IS NOT new.title OR old.artist IS NOT new.artist OR old.album IS NOT new.album
 			OR old.year IS NOT new.year OR old.id IS NOT new.id OR old.library_id IS NOT new.library_id
 		BEGIN UPDATE search_version SET v = v + 1; END;`,
+
+	// match_key finds the copies of a song in other libraries; copy_picks
+	// remembers which of them a song plays from.
+	`ALTER TABLE tracks ADD COLUMN match_key TEXT NOT NULL DEFAULT '';
+	UPDATE tracks SET match_key = match_key(title, artist, coalesce((SELECT a.name FROM item_artists ia
+		JOIN artists a ON a.library_id = ia.library_id AND a.id = ia.artist_id
+		WHERE ia.library_id = tracks.library_id AND ia.kind = 'track' AND ia.item_id = tracks.id AND ia.pos = 0), ''));
+	CREATE INDEX tracks_match ON tracks (match_key);
+	CREATE TABLE copy_picks (
+		library_id   TEXT NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
+		track_id     TEXT NOT NULL,
+		pick_library TEXT NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
+		pick_id      TEXT NOT NULL,
+		PRIMARY KEY (library_id, track_id)
+	);`,
 }
 
 // natural_order is a collation for file names: digit runs compare as numbers, so

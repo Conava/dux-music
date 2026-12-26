@@ -39,6 +39,9 @@ type Settings struct {
 	Equalizer    Equalizer `json:"equalizer"`
 	Crossfade    Crossfade `json:"crossfade"`
 	AutoContinue string    `json:"autoContinue"`
+	// PreferredLibrary is the library a song in several libraries plays from;
+	// empty picks the best quality.
+	PreferredLibrary string `json:"preferredLibrary"`
 	// MpvIdleExit is how many minutes mpv stays with nothing playing; 0
 	// keeps it running.
 	MpvIdleExit int `json:"mpvIdleExit"`
@@ -474,6 +477,12 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.SkipNonMusic, err = toBool(key, v)
 	case "startAtLogin":
 		s.StartAtLogin, err = toBool(key, v)
+	case "preferredLibrary":
+		id, ok := v.(string)
+		if !ok || len(id) > 128 || strings.ContainsFunc(id, unicode.IsControl) {
+			return s, errors.New("preferredLibrary must be a library id or empty")
+		}
+		s.PreferredLibrary = id
 	case "backupFolder":
 		s.BackupFolder, err = toFolder(key, v)
 	case "backupInterval":

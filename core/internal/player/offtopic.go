@@ -113,7 +113,7 @@ func (p *Player) warmOfftopic(it Item) {
 // pastIntro is where a track starts from the top: after an intro already
 // known, so none of it is heard and no fade-in is jumped over.
 func (p *Player) pastIntro(it Item, start float64) float64 {
-	if p.warmed.uid != it.UID || !p.opts.SkipOfftopic {
+	if p.warmed.uid != it.UID || !p.opts.SkipOfftopic || p.streams[it.UID].Copy != nil {
 		return start
 	}
 	for _, s := range usable(p.warmed.spans, it.Track.Duration) {
@@ -140,7 +140,7 @@ func (p *Player) lookUpOfftopic(t source.Track, then func(context.Context, []Spa
 // cuts are the parts of the current item that get left out now.
 func (p *Player) cuts() []Span {
 	it, ok := p.queue.Current()
-	if !ok || it.UID != p.offtopic.uid || !p.opts.SkipOfftopic || p.remote != nil || p.noSeek {
+	if !ok || it.UID != p.offtopic.uid || !p.opts.SkipOfftopic || p.streams[it.UID].Copy != nil || p.remote != nil || p.noSeek {
 		return nil
 	}
 	return usable(p.offtopic.spans, p.dur)

@@ -8,7 +8,7 @@ import qs.DCommon.Widgets
 
 // An action menu: icons, labels, a checked state, dividers and sliders, opened under a button or at the pointer.
 // model: [{id, text, description, info, icon, iconFilled, active, checked, enabled, keepOpen, divider}]; a divider entry only
-// needs `divider: true`. description is a second line, e.g. why a disabled entry is disabled. info, one or more lines, shows an
+// needs `divider: true`, and {header: "Also in"} is a heading for the entries after it. description is a second line, e.g. why a disabled entry is disabled. info, one or more lines, shows an
 // info icon at the entry's end with info as its tooltip, which the keyboard's highlight shows too, and the entry's accessible
 // description. A toggle entry shows
 // the state after its action as the icon (filled or outlined) instead of a check mark. active is a toggle that is
@@ -38,7 +38,7 @@ Item {
 
     readonly property real padding: Style.spacingS
     readonly property real itemRadius: Math.max(0, Style.windowRadius - padding)
-    readonly property var actionIndexes: model.map((entry, i) => entry.divider || entry.enabled === false ? -1 : i).filter(i => i >= 0)
+    readonly property var actionIndexes: model.map((entry, i) => entry.divider || entry.header || entry.enabled === false ? -1 : i).filter(i => i >= 0)
 
     signal triggered(string id)
     signal valueMoved(string id, real value)
@@ -113,7 +113,7 @@ Item {
 
     function trigger(index) {
         const entry = model[index];
-        if (!entry || entry.divider || entry.slider || entry.content || entry.enabled === false)
+        if (!entry || entry.divider || entry.header || entry.slider || entry.content || entry.enabled === false)
             return;
         if (entry.keepOpen !== true)
             close();
@@ -376,7 +376,7 @@ Item {
                                 id: items
 
                                 // the longest label decides the menu's width
-                                readonly property real widest: root.model.reduce((max, entry) => entry.divider ? max : Math.max(max, entry.slider ? root.sliderWidth(entry) : root.entryWidth(entry)), 0)
+                                readonly property real widest: root.model.reduce((max, entry) => entry.divider || entry.header ? max : Math.max(max, entry.slider ? root.sliderWidth(entry) : root.entryWidth(entry)), 0)
 
                                 width: parent.width
 
@@ -398,6 +398,19 @@ Item {
                                             width: parent.width
                                             height: Style.dividerWidth
                                             color: Style.outlineVariant
+                                        }
+
+                                        StyledText {
+                                            visible: !!row.entry.header
+                                            anchors.left: parent.left
+                                            anchors.leftMargin: Style.spacingM
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: row.entry.header ?? ""
+                                            font.pixelSize: Style.fontSizeSmall
+                                            font.weight: Font.Medium
+                                            color: Style.onSurfaceVariant
+                                            Accessible.role: Accessible.Heading
+                                            Accessible.name: text
                                         }
 
                                         Loader {
@@ -603,7 +616,7 @@ Item {
 
                                         StyledButton {
                                             id: action
-                                            visible: row.entry.divider !== true && row.entry.slider !== true && !row.entry.content
+                                            visible: row.entry.divider !== true && !row.entry.header && row.entry.slider !== true && !row.entry.content
                                             anchors.fill: parent
                                             enabled: row.entry.enabled !== false
                                             focusPolicy: Qt.NoFocus

@@ -1,0 +1,307 @@
+package library
+
+import (
+	"cmp"
+	"context"
+	"database/sql/driver"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/duxlabs-dev/dux-go/log"
+	"modernc.org/sqlite"
+
+	"github.com/Conava/dux-music/core/internal/match"
+	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/source"
+)
+
+// The same song can be in several libraries. A queue entry keeps the song that
+// was added; which library its audio comes from is decided as its stream is
+// looked up.
+
+func init() {
+	// match_key(title, artist, first credited artist or "") fills the column
+	// for rows indexed before it existed.
+	sqlite.MustRegisterDeterministicScalarFunction("match_key", 3, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		t := source.Track{}
+		t.Title, _ = args[0].(string)
+		t.Artist, _ = args[1].(string)
+		if first, _ := args[2].(string); first != "" {
+			t.Artists = []source.ArtistRef{{Name: first}}
+		}
+		return match.Key(t), nil
+	})
+}
+
+// matchKey is what tracks.match_key holds: as the row reads back, with the
+// first artist of its list.
+func matchKey(t source.Track) string {
+	if len(t.Artists) > 0 {
+		t.Artists = t.Artists[:1]
+	} else if t.Artist != "" {
+		t.Artists = []source.ArtistRef{{Name: t.Artist}}
+	}
+	return match.Key(t)
+}
+
+// lookupKeys are the keys copies of t may be stored under: a library lists a
+// song's artists, or has them as one name that may hold commas and "&".
+func lookupKeys(t source.Track) []string {
+	split := t
+	split.Artists = nil
+	keys := []string{matchKey(t), match.Key(split), matchKey(split)}
+	slices.Sort(keys)
+	return slices.DeleteFunc(slices.Compact(keys), func(k string) bool { return k == "" })
+}
+
+// Copy is one library's version of a queue entry's song.
+type Copy struct {
+	source.Track
+	// Own is the entry itself, Plays the one its audio comes from.
+	Own, Plays bool
+	// tier is how near its audio is: a file on this device, a server, a stream.
+	tier int
+}
+
+const (
+	tierFile = iota
+	tierServer
+	tierStream
+	// tierGone is the entry's own song while it can't play.
+	tierGone
+)
+
+var lossless = map[string]bool{"flac": true, "alac": true, "wav": true, "aiff": true, "aif": true, "ape": true, "wv": true, "dsf": true, "dff": true, "tta": true}
+
+// better orders copies for Best quality.
+func better(a, b Copy) int {
+	quality := func(c Copy) int {
+		if lossless[strings.ToLower(c.Format)] {
+			return 0
+		}
+		return 1
+	}
+	return cmp.Or(cmp.Compare(a.tier, b.tier), cmp.Compare(quality(a), quality(b)), cmp.Compare(b.Bitrate, a.Bitrate))
+}
+
+// SetPreferred names the library to play from where it has the song; "" is the
+// best quality.
+func (m *Manager) SetPreferred(id string) { m.preferred.Store(&id) }
+
+// tier says how near a track's audio is; ok is false when its library isn't
+// built.
+func (m *Manager) tier(ref source.Ref) (tier int, ok bool) {
+	src := source.Source(nil)
+	if b, builtin := m.builtin[ref.Library]; builtin {
+		src = b
+	} else {
+		m.mu.RLock()
+		src = m.sources[ref.Library]
+		m.mu.RUnlock()
+	}
+	if src == nil {
+		return tierGone, false
+	}
+	if _, remote := src.(source.Pinger); !remote {
+		return tierFile, true
+	}
+	if m.hasCopy(ref) {
+		return tierFile, true
+	}
+	if _, gated := src.(source.StreamGate); gated {
+		return tierStream, true
+	}
+	return tierServer, true
+}
+
+// canOpen says whether a copy can be opened as far as is known, without
+// asking anything over the network.
+func (m *Manager) canOpen(ctx context.Context, t source.Track) bool {
+	ref := t.Ref()
+	if t.Unavailable != "" && !m.hasCopy(ref) || m.Unavailable(ctx, ref).Code != "" || m.Held(ref) {
+		return false
+	}
+	m.mu.RLock()
+	bad, suspect := m.badCopy[ref], m.suspect[ref.Library]
+	m.mu.RUnlock()
+	return !bad && (!suspect || m.hasCopy(ref))
+}
+
+// Copies are the other libraries' versions of a song that can play now, the
+// best one of each library. It reads the index only.
+func (m *Manager) Copies(ctx context.Context, t source.Track) ([]Copy, error) {
+	keys := lookupKeys(t)
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	rows, err := m.store.queryTracks(ctx, `t.match_key IN (SELECT value FROM json_each(?1)) AND +t.library_id <> ?2
+		AND +t.library_id IN (SELECT id FROM libraries WHERE enabled = 1) ORDER BY t.library_id, t.id`, jsonIDs(keys), t.Library)
+	if err != nil {
+		return nil, fmt.Errorf("copies: %w", err)
+	}
+	song := match.Parse(t)
+	var out []Copy
+	for _, row := range rows {
+		if song.Compare(match.Parse(row)) != match.Same {
+			continue
+		}
+		c := Copy{Track: row}
+		var built bool
+		if c.tier, built = m.tier(row.Ref()); !built || !m.canOpen(ctx, row) {
+			continue
+		}
+		if last := len(out) - 1; last >= 0 && out[last].Library == row.Library {
+			if better(c, out[last]) < 0 {
+				out[last] = c
+			}
+			continue
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+// Versions is the entry and its copies, the one that plays marked; the entry
+// alone when there is no other.
+func (m *Manager) Versions(ctx context.Context, entry source.Track) ([]Copy, error) {
+	others, err := m.Copies(ctx, entry)
+	if err != nil {
+		return nil, err
+	}
+	own := Copy{Track: entry, Own: true}
+	if row, err := m.store.Track(ctx, entry.Library, entry.ID); err == nil {
+		own.Track = row.Track
+	}
+	if tier, built := m.tier(entry.Ref()); built && m.Unavailable(ctx, entry.Ref()).Code == "" {
+		own.tier = tier
+	} else {
+		own.tier = tierGone
+	}
+	all := append([]Copy{own}, others...)
+	all[m.chosen(ctx, all)].Plays = true
+	return all, nil
+}
+
+// chosen is the index of the version that plays: the remembered choice, the
+// preferred library's, else the best; the entry's own wins a tie.
+func (m *Manager) chosen(ctx context.Context, all []Copy) int {
+	if len(all) < 2 {
+		return 0
+	}
+	if ref, ok := m.store.Pick(ctx, all[0].Ref()); ok {
+		if i := slices.IndexFunc(all, func(c Copy) bool { return c.Ref() == ref }); i >= 0 {
+			return i
+		}
+	}
+	if p := m.preferred.Load(); p != nil && *p != "" {
+		if i := slices.IndexFunc(all, func(c Copy) bool { return c.Library == *p }); i >= 0 {
+			return i
+		}
+	}
+	best := 0
+	for i := range all {
+		if better(all[i], all[best]) < 0 {
+			best = i
+		}
+	}
+	return best
+}
+
+// PickCopy remembers that the entry's song plays from library. Every version
+// gets the choice, so it holds whichever of them is queued.
+func (m *Manager) PickCopy(ctx context.Context, entry source.Track, library string) error {
+	all, err := m.Versions(ctx, entry)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(all, func(c Copy) bool { return c.Library == library })
+	if i < 0 {
+		return errors.New("that library has no copy of this song that can play")
+	}
+	refs := make([]source.Ref, len(all))
+	for j, c := range all {
+		refs[j] = c.Ref()
+	}
+	m.mu.Lock()
+	delete(m.badCopy, all[i].Ref())
+	m.mu.Unlock()
+	return m.store.SetPicks(ctx, refs, all[i].Ref())
+}
+
+// ForgetPicks drops every remembered choice.
+func (m *Manager) ForgetPicks(ctx context.Context) error {
+	_, err := m.store.db.ExecContext(ctx, "DELETE FROM copy_picks")
+	return err
+}
+
+// CopyFailed implements player.CopyTeller: the copy is left alone until the
+// daemon restarts.
+func (m *Manager) CopyFailed(ref source.Ref) {
+	log.Warnf("library %s: a copy couldn't be opened, not used again", ref.Library)
+	m.mu.Lock()
+	m.badCopy[ref] = true
+	m.mu.Unlock()
+}
+
+// substitute is the copy the entry plays from, if not from itself.
+func (m *Manager) substitute(ctx context.Context, ref source.Ref) (source.Track, bool) {
+	entry, ok := player.EntryOf(ctx)
+	if !ok || entry.Ref() != ref {
+		return source.Track{}, false
+	}
+	all, err := m.Versions(ctx, entry)
+	if err != nil {
+		log.Warnf("%v", err)
+		return source.Track{}, false
+	}
+	i := slices.IndexFunc(all, func(c Copy) bool { return c.Plays })
+	if i <= 0 {
+		return source.Track{}, false
+	}
+	return all[i].Track, true
+}
+
+// PlaysCopy says whether the entry's audio comes from another library.
+func (m *Manager) PlaysCopy(ctx context.Context, entry source.Track) bool {
+	_, ok := m.substitute(player.WithEntry(ctx, entry), entry.Ref())
+	return ok
+}
+
+// openable says a stream that is a file is still there.
+func openable(st player.Stream) bool {
+	if !filepath.IsAbs(st.URL) {
+		return true
+	}
+	_, err := os.Stat(st.URL)
+	return err == nil
+}
+
+// Pick is the version chosen for a song.
+func (s *Store) Pick(ctx context.Context, ref source.Ref) (source.Ref, bool) {
+	var p source.Ref
+	err := s.db.QueryRowContext(ctx, "SELECT pick_library, pick_id FROM copy_picks WHERE library_id = ? AND track_id = ?",
+		ref.Library, ref.ID).Scan(&p.Library, &p.ID)
+	return p, err == nil
+}
+
+// SetPicks stores pick as the choice of every ref whose library is stored;
+// opened files belong to none.
+func (s *Store) SetPicks(ctx context.Context, refs []source.Ref, pick source.Ref) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, r := range refs {
+		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO copy_picks (library_id, track_id, pick_library, pick_id)
+			SELECT ?1, ?2, ?3, ?4 WHERE (SELECT count(*) FROM libraries WHERE id IN (?1, ?3)) = 1 + (?1 <> ?3)`,
+			r.Library, r.ID, pick.Library, pick.ID); err != nil {
+			return fmt.Errorf("remember the copy: %w", err)
+		}
+	}
+	return tx.Commit()
+}
