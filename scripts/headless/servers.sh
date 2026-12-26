@@ -139,7 +139,7 @@ rpc libraries.setConnection "{\"library\":\"$other\",\"secondAddress\":\"https:/
 state=$(find "$W" -name "$other.reach.json" | head -1)
 python3 -I -c 'import json,sys
 k = json.load(open(sys.argv[1]))
-k["network"] = "02:00:00:00:00:01"
+k["networks"] = ["02:00:00:00:00:01"]
 json.dump(k, open(sys.argv[1], "w"))' "$state"
 rpc libraries.retry "{\"library\":\"$other\"}" >/dev/null
 held() { rpc libraries.list '{}' | jsonq "[l.get('otherNetwork', False) for l in d if l['id'] == '$other'][0]"; }

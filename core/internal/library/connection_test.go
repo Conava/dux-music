@@ -37,6 +37,10 @@ type reached struct {
 	print string
 	// down closes connections without an answer.
 	down atomic.Bool
+	// other makes it answer as another kind of server.
+	other atomic.Bool
+	// strangerSignIns counts the sign-ins it got while answering as another.
+	strangerSignIns atomic.Int32
 }
 
 func (s *reached) signIns() int {
@@ -71,7 +75,14 @@ func newReached(t *testing.T, kind string, secure bool) *reached {
 			_, _ = io.WriteString(w, "audio")
 			return
 		}
-		fmt.Fprintf(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","type":%q}}`, kind)
+		answered := kind
+		if s.other.Load() {
+			answered = "stranger" // neither the right kind nor the wrong https one
+			if r.URL.Query().Get("t") != "" || r.URL.Query().Get("p") != "" {
+				s.strangerSignIns.Add(1)
+			}
+		}
+		fmt.Fprintf(w, `{"subsonic-response":{"status":"ok","version":"1.16.1","type":%q}}`, answered)
 	}))
 	if !secure {
 		s.Start()

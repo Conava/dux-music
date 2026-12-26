@@ -64,14 +64,14 @@ func TestThePlainAddressIsUsedOnlyOnTheNetworkWhereItWasConfirmed(t *testing.T) 
 	// Confirmed where the network can't be told apart: the server is known,
 	// no network is.
 	network = ""
-	c.ConfirmNetwork(t.Context())
+	c.ConfirmNetwork(t.Context(), false)
 	network = "home"
 	got, err := get(c, o.Primary, "/data")
 	require.NoError(t, err)
 	assert.Equal(t, "from "+away.URL, got, "not confirmed anywhere yet")
 	assert.Empty(t, home.requests("/data"))
 
-	c.ConfirmNetwork(t.Context())
+	c.ConfirmNetwork(t.Context(), false)
 	got, err = get(c, o.Primary, "/data")
 	require.NoError(t, err)
 	assert.Equal(t, "from "+home.URL, got)
@@ -245,20 +245,22 @@ func TestAnHTTPSAddressSaysWhoTheServerIsWhileThePlainOneIsHeldBack(t *testing.T
 	away := secure(t, "a", cert, tls.NoClientCert)
 	network := "cafe"
 	onNetwork(t, &network)
-	// Whatever answers at the plain address has to be that same server.
-	stranger := plain(t, "b")
-	o := Options{Primary: abroad(stranger.Server), Second: away.URL, Trust: map[string]string{away.Listener.Addr().String(): print}}
+	other := plain(t, "b")
+	o := Options{Primary: abroad(other.Server), Second: away.URL, Trust: map[string]string{away.Listener.Addr().String(): print}}
 	c := connect(t, o)
 
 	got, err := get(c, o.Primary, "/data")
 	require.NoError(t, err)
 	assert.Equal(t, "from "+away.URL, got)
+	assert.Empty(t, other.requests("/data"), "nothing goes to the plain address unasked")
 
-	assert.ErrorIs(t, c.ConfirmNetwork(t.Context()), ErrOtherServer)
+	// The address the user signed in at outranks what the second one said,
+	// once the user says so.
+	assert.ErrorIs(t, c.ConfirmNetwork(t.Context(), false), ErrOtherServer, "saving is not that word")
+	require.NoError(t, c.ConfirmNetwork(t.Context(), true))
 	got, err = get(c, o.Primary, "/data")
 	require.NoError(t, err)
-	assert.Equal(t, "from "+away.URL, got)
-	assert.Empty(t, stranger.requests("/data"))
+	assert.Equal(t, "from "+other.URL, got)
 }
 
 func TestANetworkThatCantBeToldIsNotAskedForEveryRequest(t *testing.T) {
@@ -278,4 +280,33 @@ func TestANetworkThatCantBeToldIsNotAskedForEveryRequest(t *testing.T) {
 	_, err := get(c, "http://0.0.0.0:1", "/data")
 	require.NoError(t, err)
 	assert.EqualValues(t, 2, asked.Load())
+}
+
+// Home and work both stay, without the list growing for every place visited.
+func TestTheLastFewConfirmedNetworksKeepThePlainAddress(t *testing.T) {
+	home := plain(t, "a")
+	cert, print := selfSigned(t)
+	away := secure(t, "a", cert, tls.NoClientCert)
+	network := ""
+	onNetwork(t, &network)
+	c := connect(t, Options{Primary: abroad(home.Server), Second: away.URL, Trust: map[string]string{away.Listener.Addr().String(): print}})
+	confirm := func(names ...string) {
+		for _, network = range names {
+			c.NetworkChanged()
+			require.NoError(t, c.ConfirmNetwork(t.Context(), false))
+		}
+	}
+	used := func(name string) bool {
+		network = name
+		c.NetworkChanged()
+		return !c.OtherNetwork()
+	}
+	confirm("home", "work", "b", "c", "d")
+	assert.True(t, used("home"))
+	confirm("home", "e")
+	assert.True(t, used("home"), "confirming again keeps it")
+	assert.False(t, used("work"), "the one confirmed longest ago went")
+	for _, name := range []string{"b", "c", "d", "e"} {
+		assert.True(t, used(name), name)
+	}
 }

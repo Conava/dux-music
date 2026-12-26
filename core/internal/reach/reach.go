@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -133,6 +134,9 @@ type Conn struct {
 	cancel context.CancelFunc
 	// relearn takes whatever answers at the first address for the server.
 	relearn bool
+	// confirming lets the first address replace who a second one said the
+	// server is, for Use here.
+	confirming bool
 	// until when the network counts as unknown, in Unix nanoseconds
 	unknownUntil atomic.Int64
 	active       int // -1 before a check
@@ -345,7 +349,7 @@ func (c *Conn) usable(i int) bool {
 		return true
 	}
 	network := c.network()
-	return network != "" && c.known().Network == network
+	return network != "" && slices.Contains(c.known().Networks, network)
 }
 
 // unknownFor is how long a network that couldn't be told isn't asked again,
@@ -370,17 +374,25 @@ func (c *Conn) OtherNetwork() bool {
 		return false
 	}
 	network := c.network()
-	return network != "" && c.known().Network != network
+	return network != "" && !slices.Contains(c.known().Networks, network)
 }
 
 // ConfirmNetwork trusts the plain first address on the current network, if the
 // server answers there now. Only a choice the user just made calls for it.
-func (c *Conn) ConfirmNetwork(ctx context.Context) error {
+// replace is for Use here alone: the first address then also says who the server
+// is where a second address had.
+func (c *Conn) ConfirmNetwork(ctx context.Context, replace bool) error {
 	if c == nil || !c.guarded(0) {
 		return nil
 	}
 	network := CurrentNetwork()
+	c.mu.Lock()
+	c.confirming = replace
+	c.mu.Unlock()
 	gen, err := c.check(ctx, 0, true)
+	c.mu.Lock()
+	c.confirming = false
+	c.mu.Unlock()
 	if err != nil || network == "" {
 		return err
 	}
@@ -388,7 +400,8 @@ func (c *Conn) ConfirmNetwork(ctx context.Context) error {
 	defer c.mu.Unlock()
 	if gen == c.gen {
 		k := c.known()
-		k.Network = network
+		k.Networks = append([]string{network}, slices.DeleteFunc(k.Networks, func(n string) bool { return n == network })...)
+		k.Networks = k.Networks[:min(len(k.Networks), maxNetworks)]
 		c.remember(k)
 		c.active = -1
 		c.unknownUntil.Store(0)
@@ -511,16 +524,26 @@ func (c *Conn) lose(i int) {
 type known struct {
 	Primary  string `json:"primary"`
 	Identity string `json:"identity"`
-	// Network is where the plain first address was last confirmed.
-	Network string `json:"network,omitempty"`
+	// From is the second address that gave the identity, "" for the first.
+	From string `json:"from,omitempty"`
+	// Networks are where the plain first address was confirmed, the latest
+	// first.
+	Networks []string `json:"networks,omitempty"`
 }
 
-// known is what was remembered about the first address.
+// maxNetworks bounds the confirmed networks: home, work and a few more.
+const maxNetworks = 5
+
+// known is what was remembered about the first address. What a second address
+// said counts only while that address is still the second one.
 func (c *Conn) known() known {
 	data, err := os.ReadFile(c.opts.StatePath)
 	var k known
 	if err != nil || json.Unmarshal(data, &k) != nil || k.Primary != c.addrs[0].url.String() {
 		return known{Primary: c.addrs[0].url.String()}
+	}
+	if k.From != "" && (len(c.addrs) < 2 || k.From != c.addrs[1].url.String()) {
+		k.Identity, k.From = "", ""
 	}
 	return k
 }
@@ -594,20 +617,7 @@ func (c *Conn) ask(conn context.Context, i int, r *running) {
 	}
 	a.running = nil
 	if err == nil {
-		switch k := c.known(); {
-		case k.Identity == id && id != "":
-		// A verified certificate proves the first address, so a reinstalled
-		// server is learned anew there.
-		// A certificate proves the host the user typed, so an https address
-		// may also say who the server is while the first one can't.
-		case k.Identity == "" && (i == 0 || a.url.Scheme == "https"), i == 0 && (c.relearn || a.url.Scheme == "https"):
-			k.Identity = id
-			c.remember(k)
-		case k.Identity == "":
-			err = ErrUnknownServer
-		default:
-			err = ErrOtherServer
-		}
+		err = c.recognize(i, id)
 	}
 	r.err = err
 	c.note(i, err)
@@ -620,6 +630,40 @@ func (c *Conn) ask(conn context.Context, i int, r *running) {
 	if c.active == i {
 		c.active = -1
 	}
+}
+
+// recognize holds what address i says the server is against what is known,
+// and learns it where the address may say. It runs with mu held.
+//
+// The first address is the one the user signed in at. A second one may only say
+// who the server is while nothing is known, over https, where the certificate
+// proves the host that was typed; what it said gives way to Use here.
+func (c *Conn) recognize(i int, id string) error {
+	u := c.addrs[i].url
+	k := c.known()
+	from := ""
+	if i > 0 {
+		from = u.String()
+	}
+	switch {
+	case k.Identity == id && id != "":
+		if i > 0 || k.From == "" {
+			return nil
+		}
+	case k.Identity == "":
+		if i > 0 && u.Scheme != "https" {
+			return ErrUnknownServer
+		}
+	// A verified certificate proves the first address, so a reinstalled server
+	// is learned anew there.
+	case i == 0 && (c.relearn || u.Scheme == "https"):
+	case i == 0 && k.From != "" && (c.confirming || Private(u)):
+	default:
+		return ErrOtherServer
+	}
+	k.Identity, k.From = id, from
+	c.remember(k)
+	return nil
 }
 
 type roundTrip func(*http.Request) (*http.Response, error)

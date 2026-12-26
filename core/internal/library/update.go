@@ -243,7 +243,7 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	// Saving the server again learns anew who it is, and a new address is
 	// confirmed where it was typed in.
 	if c, ok := m.connected(id); ok && changed {
-		_ = c.ConfirmNetwork(ctx)
+		_ = c.ConfirmNetwork(ctx, false)
 	} else if ok && addressGiven {
 		c.Relearn(ctx)
 	}

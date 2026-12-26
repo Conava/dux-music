@@ -239,7 +239,13 @@ fill "Password" "pw"
 ask press "Test connection" -1 >/dev/null
 settle 3
 shot addserver-moved-asked
+fact "and says why" "$(refusal "The address refused the request")" 1
 fact "a move that is refused shows the header fields" "$(ask shown "Header name")" 1
+# a test that fails again no longer says what the address check said
+ask press "Test connection" -1 >/dev/null
+settle 3
+shot addserver-moved-again
+fact "a later failure drops the old reason" "$(ask shown "The address refused the request")" 0
 fill "Header name" "X-Access-Key"
 fill "Header value" "s3cret"
 ask press "Test connection" -1 >/dev/null

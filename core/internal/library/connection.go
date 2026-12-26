@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -98,7 +99,7 @@ func (m *Manager) SetConnection(ctx context.Context, id string, change Connectio
 		if !ok {
 			return errNoServer
 		}
-		if err := c.ConfirmNetwork(ctx); err != nil {
+		if err := c.ConfirmNetwork(ctx, true); err != nil {
 			return failure(err)
 		}
 		m.check(ctx, lib)
@@ -130,11 +131,17 @@ func (m *Manager) SetConnection(ctx context.Context, id string, change Connectio
 	}
 	m.dropKeys(id, drop...)
 	m.build(lib)
+	// With one address nothing has to say who the server is, so removing the
+	// second one forgets it, a wrong answer included. After the build, which
+	// closed the connection that could still write it.
+	if dir := cmp.Or(m.env.StateDir, m.env.CacheDir); change.SecondAddress != nil && *change.SecondAddress == "" && dir != "" {
+		_ = os.Remove(reach.StateFile(dir, id))
+	}
 	c, connected := m.connected(id)
 	// Saving a second address is the user's word that the first one is right
 	// on this network.
 	if connected && change.SecondAddress != nil && *change.SecondAddress != "" {
-		_ = c.ConfirmNetwork(ctx)
+		_ = c.ConfirmNetwork(ctx, false)
 	}
 	m.check(ctx, lib)
 	if connected {

@@ -117,9 +117,13 @@ Column {
         };
     }
 
-    function offerConnection(code) {
-        if ((!editing || moving) && (code === "addressRefused" || code === "clientCertificateNeeded"))
-            asksConnection = true;
+    // why: of a move, shown by the fields as the address check of a new server shows it
+    function offerConnection(code, why) {
+        if ((editing && !moving) || (code !== "addressRefused" && code !== "clientCertificateNeeded"))
+            return;
+        asksConnection = true;
+        if (editing)
+            probeMessage = why;
     }
 
     // A failed test only says the sign-in didn't work; the address check says whether the new server wants more.
@@ -128,13 +132,14 @@ Column {
         const self = root;
         PlayerService.probeServer(kind, url, r => {
             if (ticket === self.testTicket && r.error)
-                self.offerConnection(r.code);
+                self.offerConnection(r.code, Phrases.reason(r.code, r.error));
         }, fingerprint, connection());
     }
 
     // they belong to one server
     function dropConnection() {
         asksConnection = false;
+        probeMessage = "";
         certificateField.text = "";
         certificatePassword.text = "";
         headerCount = 1;
@@ -208,7 +213,7 @@ Column {
                 self.probeCode = r.code;
                 self.stage = "error";
                 self.offerCertificate(r.code, r.detail);
-                self.offerConnection(r.code);
+                self.offerConnection(r.code, self.probeMessage);
                 return;
             }
             self.probedQuick = r.quickConnect;
@@ -261,6 +266,7 @@ Column {
     function runTest() {
         testState = "testing";
         certificate = null;
+        probeMessage = "";
         PlayerService.testServer(kind, url, user, passwordField.text, ++testTicket, fingerprint, connection());
     }
 
@@ -338,7 +344,7 @@ Column {
             if (ticket !== root.testTicket || root.testState !== "testing")
                 return;
             root.offerCertificate(code, detail);
-            root.offerConnection(code);
+            root.offerConnection(code, message);
             if (!ok && root.moving && !root.asksConnection)
                 root.askMoved();
             root.testState = ok ? "ok" : "failed";
@@ -386,7 +392,8 @@ Column {
 
     StyledText {
         width: parent.width
-        visible: root.stage === "error" && root.certificate === null
+        objectName: "addressProblem"
+        visible: (root.stage === "error" || root.moving && root.asksConnection && root.testState !== "ok") && root.certificate === null && root.probeMessage !== ""
         text: root.probeMessage
         font.pixelSize: Theme.fontSizeSmall
         color: Theme.error
