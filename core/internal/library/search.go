@@ -129,7 +129,7 @@ func tier(field, q string) int {
 
 // A track is ranked from a row in memory: reading and folding every row of a large library for each key typed takes
 // too long. The rows are read on the first search and dropped after searchKeep without one.
-const searchKeep = 2 * time.Minute
+const searchKeep = 30 * time.Second
 
 type searchRow struct {
 	id, title, artist, album string // title, artist and album folded
