@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A fake OpenSubsonic server for headless runs, on 127.0.0.1 and a free port. Accepts any credentials.
+usage: fakesubsonic.py MANIFEST PORTFILE [CERT KEY]: with a certificate and key it speaks https.
 
-usage: fakesubsonic.py MANIFEST PORTFILE
 MANIFEST is JSON: {"artists": [{"name", "albums": [{"name", "year", "genre", "tracks": [{"title", "track",
 "duration", "path"}]}]}]}. The port goes to PORTFILE once the server listens. Favorites, ratings and plays live in
 memory; methods it lacks answer the way a server says "not implemented". While PORTFILE's sibling file "delay" holds
@@ -11,6 +11,7 @@ import json
 import mimetypes
 import os
 import random
+import ssl
 import sys
 import threading
 import time
@@ -23,6 +24,7 @@ CREATED = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 lock = threading.Lock()
 artists, albums, songs = {}, {}, {}
 playlists = {}
+play_queue = {}
 DELAY_FILE = ""
 
 
@@ -227,6 +229,23 @@ def update_playlist(q):
     return {}
 
 
+def save_play_queue(q):
+    ids = q.get("id", [])
+    for sid in ids:
+        if sid not in songs:
+            raise Fail(70, "The requested data was not found")
+    play_queue.update(ids=ids, current=q.get("current", [""])[0], position=num(q, "position", 0),
+                      changed=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+    return {}
+
+
+def get_play_queue(q):
+    if not play_queue.get("ids"):
+        return {}
+    return {"playQueue": {"entry": [song(s) for s in play_queue["ids"]], "current": play_queue["current"],
+                          "position": play_queue["position"], "changed": play_queue["changed"]}}
+
+
 def starred():
     return {"starred2": {"artist": [artist(a) for a in sorted(artists) if "starred" in artists[a]],
                          "album": [album(a) for a in sorted(albums) if "starred" in albums[a]],
@@ -262,6 +281,8 @@ METHODS = {
     "getPlaylist": lambda q: {"playlist": playlist(find(playlists, q), True)},
     "getRandomSongs": lambda q: {"randomSongs": {"song": [song(s) for s in random.sample(sorted(songs), min(num(q, "size", 10), len(songs)))]}},
     "scrobble": scrobble,
+    "savePlayQueue": save_play_queue,
+    "getPlayQueue": get_play_queue,
     "getLyricsBySongId": lambda q: find(songs, q) and {"lyricsList": {"structuredLyrics": []}},
     "getCoverArt": no_cover,
 }
@@ -376,12 +397,16 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     global DELAY_FILE, EMPTY_FILE
-    manifest, portfile = sys.argv[1], sys.argv[2]
+    manifest, portfile, tls = sys.argv[1], sys.argv[2], sys.argv[3:]
     DELAY_FILE = os.path.join(os.path.dirname(portfile), "delay")
     EMPTY_FILE = os.path.join(os.path.dirname(portfile), "empty")
     load(manifest)
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     server.daemon_threads = True
+    if tls:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(tls[0], tls[1])
+        server.socket = context.wrap_socket(server.socket, server_side=True)
     with open(portfile + ".tmp", "w") as f:
         f.write(str(server.server_address[1]))
     os.replace(portfile + ".tmp", portfile)

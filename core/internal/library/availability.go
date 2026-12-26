@@ -260,6 +260,11 @@ func (m *Manager) recheck(ctx context.Context, network bool) {
 		log.Warnf("libraries: can't read them to recheck: %v", err)
 		return
 	}
+	if network {
+		for _, lib := range libs {
+			m.forgetAddresses(lib.ID)
+		}
+	}
 	var wg sync.WaitGroup
 	for _, lib := range libs {
 		m.mu.RLock()
@@ -279,6 +284,7 @@ func (m *Manager) recheck(ctx context.Context, network bool) {
 
 // Retry checks one library again now, as when the user opens it.
 func (m *Manager) Retry(ctx context.Context, id string) (Info, error) {
+	m.forgetAddresses(id)
 	m.retry(ctx, id)
 	infos, err := m.List(ctx)
 	if err != nil {
@@ -290,6 +296,16 @@ func (m *Manager) Retry(ctx context.Context, id string) (Info, error) {
 		}
 	}
 	return Info{}, fmt.Errorf("library %s: %w", id, source.ErrNotFound)
+}
+
+// forgetAddresses makes a server library find out again where its server is.
+func (m *Manager) forgetAddresses(id string) {
+	m.mu.RLock()
+	src := m.sources[id]
+	m.mu.RUnlock()
+	if c, ok := src.(source.Connected); ok {
+		c.NetworkChanged()
+	}
 }
 
 func (m *Manager) retry(ctx context.Context, id string) {
@@ -351,6 +367,7 @@ func (m *Manager) check(ctx context.Context, lib source.Library) {
 	}
 	back := m.down[lib.ID]
 	delete(m.down, lib.ID)
+	delete(m.why, lib.ID)
 	if errors.Is(err, source.ErrRateLimited) {
 		// It is there, but whether the sign-in holds is as open as before.
 		log.Infof("library %s: %v", lib.Name, err)
@@ -364,6 +381,9 @@ func (m *Manager) check(ctx context.Context, lib source.Library) {
 			return
 		}
 		m.down[lib.ID] = true
+		if r, ok := connectionReason(err); ok {
+			m.why[lib.ID] = r
+		}
 		return
 	}
 	m.servers[lib.ID] = srv

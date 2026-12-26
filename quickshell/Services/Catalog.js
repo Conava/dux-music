@@ -837,7 +837,20 @@ function localPlaylist(p, old) {
 // old: the UI's earlier copy; scanning is the UI's own flag (libraries.list has no scan state)
 function library(l, old) {
     const config = l.config ?? {};
-    return {
+    // how a server is reached beside its address
+    const connection = {
+        "secondUrl": config.secondUrl ?? "",
+        "clientCert": config.clientCert ?? "",
+        "headers": config.headers ?? [],
+        "trust": Object.keys(config.trust ?? {}).sort().map(address => ({
+                    "address": address,
+                    "fingerprint": config.trust[address]
+                })),
+        // one an address presented that could be accepted
+        "certificate": l.certificate ?? null
+    };
+    connection.usesConnection = connection.secondUrl !== "" || connection.clientCert !== "" || connection.headers.length > 0 || connection.trust.length > 0 || connection.certificate !== null;
+    return Object.assign(connection, {
         "id": l.id,
         "name": l.name,
         "kind": l.kind,
@@ -863,9 +876,11 @@ function library(l, old) {
         "writeMarks": config.writeMarks === true,
         // only a server that keeps favorites reports it
         "syncFavorites": l.syncFavorites,
+        // only a server that keeps a play queue reports it
+        "syncQueue": l.syncQueue,
         // only a source that can filter reports it
         "hideAI": l.hideAI
-    };
+    });
 }
 
 // What lists and covers ask of the libraries, without the fields a scan moves

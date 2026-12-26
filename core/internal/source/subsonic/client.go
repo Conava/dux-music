@@ -100,7 +100,9 @@ type serverState struct {
 }
 
 type Client struct {
-	base   *url.URL
+	base *url.URL
+	// second is the server's other address, nil with one.
+	second *url.URL
 	user   string
 	secret string
 	// auth is the configured mode; AuthAuto lets the probe pick.
@@ -135,6 +137,25 @@ func NewClient(baseURL, user, secret, auth, statePath string, hc *http.Client) (
 	c := &Client{base: u, user: user, secret: secret, auth: auth, statePath: statePath, http: hc}
 	c.st = c.loadState()
 	return c, nil
+}
+
+// plain says whether some address of the server is unencrypted, so the
+// password itself must not be sent.
+func (c *Client) plain() bool {
+	return c.base.Scheme != "https" || c.second != nil && c.second.Scheme != "https"
+}
+
+// alsoReached names the second address the client's requests may go to.
+func (c *Client) alsoReached(addr string) error {
+	u, err := source.ServerURL(addr)
+	if err != nil {
+		return err
+	}
+	c.second = u
+	if c.auth == AuthPassword && c.plain() {
+		return errPasswordOverHTTP
+	}
+	return nil
 }
 
 func (c *Client) loadState() serverState {
@@ -418,7 +439,7 @@ func (c *Client) Probe(ctx context.Context) (serverState, error) {
 		if mode == AuthToken && versionLess(st.Version, "1.13.0") {
 			continue
 		}
-		if mode == AuthPassword && c.base.Scheme != "https" {
+		if mode == AuthPassword && c.plain() {
 			skippedPassword = true
 			continue
 		}

@@ -18,6 +18,8 @@ type Options struct {
 	// HideAI keeps what a service labels as AI-generated, and the artists
 	// on a public list of them, out of what it suggests or finds.
 	HideAI *bool
+	// SyncQueue keeps the play queue on the server for other devices.
+	SyncQueue *bool
 }
 
 var (
@@ -25,6 +27,7 @@ var (
 	errOwnFavorites = errors.New("this library keeps its favorites itself")
 	errUnavailable  = errors.New("library isn't available")
 	errNoAIFilter   = errors.New("this library can't hide AI-generated music")
+	errNoQueue      = errors.New("this library's server keeps no play queue")
 )
 
 // configHideAI reads the key; anything but false is on, so no library needs
@@ -41,6 +44,11 @@ func configSyncFavorites(config map[string]any) bool {
 	return !ok || v
 }
 
+func configSyncQueue(config map[string]any) bool {
+	v, ok := config[source.ConfigSyncQueue].(bool)
+	return !ok || v
+}
+
 // noteOptions keeps a library's options in memory for the hot paths.
 func (m *Manager) noteOptions(lib source.Library) {
 	m.mu.Lock()
@@ -49,6 +57,11 @@ func (m *Manager) noteOptions(lib source.Library) {
 }
 
 func (m *Manager) noteOptionsLocked(lib source.Library) {
+	if configSyncQueue(lib.Config) {
+		delete(m.queueOff, lib.ID)
+	} else {
+		m.queueOff[lib.ID] = true
+	}
 	if configSyncFavorites(lib.Config) {
 		delete(m.syncOff, lib.ID)
 		return
@@ -78,7 +91,7 @@ func hasServerFavorites(src source.Source) bool {
 // while it was off, for the caller to send. The service's likes come with
 // RefreshFavorites. Every option asked for is checked before one is applied.
 func (m *Manager) SetOptions(ctx context.Context, id string, o Options) (send []MarkRef, err error) {
-	if o.SyncFavorites == nil && o.HideAI == nil {
+	if o.SyncFavorites == nil && o.HideAI == nil && o.SyncQueue == nil {
 		return nil, errNoOptions
 	}
 	m.await(ctx, id)
@@ -96,6 +109,14 @@ func (m *Manager) SetOptions(ctx context.Context, id string, o Options) (send []
 	if o.HideAI != nil && !canFilter {
 		return nil, errNoAIFilter
 	}
+	if o.SyncQueue != nil && !slices.Contains(source.Capabilities(src), source.CapPlayQueue) {
+		return nil, errNoQueue
+	}
+	if o.SyncQueue != nil {
+		if err := m.setSyncQueue(ctx, id, *o.SyncQueue); err != nil {
+			return nil, err
+		}
+	}
 	if o.HideAI != nil {
 		if err := m.setHideAI(ctx, id, filter, *o.HideAI); err != nil {
 			return nil, err
@@ -105,6 +126,21 @@ func (m *Manager) SetOptions(ctx context.Context, id string, o Options) (send []
 		return nil, nil
 	}
 	return m.setSyncFavorites(ctx, id, *o.SyncFavorites)
+}
+
+func (m *Manager) setSyncQueue(ctx context.Context, id string, on bool) error {
+	m.optMu.Lock()
+	defer m.optMu.Unlock()
+	if err := m.SetConfig(ctx, id, source.ConfigSyncQueue, on); err != nil {
+		return err
+	}
+	lib, err := m.library(ctx, id)
+	if err != nil {
+		return err
+	}
+	m.noteOptions(lib)
+	m.PublishChanges(ctx)
+	return nil
 }
 
 // setHideAI stores the option and tells the built source.

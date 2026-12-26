@@ -218,6 +218,7 @@ func (m *Manager) Remove(ctx context.Context, id string) error {
 	delete(m.sources, id)
 	delete(m.errs, id)
 	delete(m.down, id)
+	delete(m.why, id)
 	delete(m.refused, id)
 	delete(m.held, id)
 	delete(m.pacers, id)

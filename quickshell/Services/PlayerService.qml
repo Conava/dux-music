@@ -260,6 +260,23 @@ Singleton {
         }, "player.pause", null, I18n.tr("Couldn't change playback", "snackbar when play, pause, skip or seek fails"));
     }
 
+    // the queue another device left on a server, {library, track, ...}
+    property var remoteQueue: null
+
+    function refreshRemoteQueue() {
+        DaemonBridge.call("queue.remote", null, reply => {
+            if (!reply.error)
+                root.remoteQueue = reply.offer ?? null;
+        }, undefined, true);
+    }
+
+    function takeRemoteQueue(library) {
+        remoteQueue = null;
+        DaemonBridge.request("queue.takeRemote", {
+            "library": library
+        }, I18n.tr("Couldn't load the queue", "toast when taking over another device's play queue fails"), () => {});
+    }
+
     function toggle() {
         if (playing)
             return pause();
@@ -1308,13 +1325,13 @@ Singleton {
     readonly property bool casting: OutputService.casting
     readonly property string castDeviceName: OutputService.castDeviceName
 
-    signal serverTestFinished(bool ok, string message, int ticket)
+    signal serverTestFinished(bool ok, string message, int ticket, string code, string detail)
 
     Connections {
         target: CatalogService
 
-        function onServerTestFinished(ok, message, ticket) {
-            root.serverTestFinished(ok, message, ticket);
+        function onServerTestFinished(ok, message, ticket, code, detail) {
+            root.serverTestFinished(ok, message, ticket, code, detail);
         }
     }
 
@@ -1414,11 +1431,11 @@ Singleton {
     function search(text) {
         CatalogService.search(text);
     }
-    function testServer(kind, url, user, password, ticket) {
-        CatalogService.testServer(kind, url, user, password, ticket);
+    function testServer(kind, url, user, password, ticket, fingerprint) {
+        CatalogService.testServer(kind, url, user, password, ticket, fingerprint);
     }
-    function probeServer(kind, url, done) {
-        CatalogService.probeServer(kind, url, done);
+    function probeServer(kind, url, done, fingerprint) {
+        CatalogService.probeServer(kind, url, done, fingerprint);
     }
     function updateLibrary(id, patch, done) {
         CatalogService.updateLibrary(id, patch, done);

@@ -54,6 +54,11 @@ func (p *Player) canStart(tracks []source.Track, start int) bool {
 
 // Play replaces the queue with tracks and starts at index start.
 func (p *Player) Play(ctx context.Context, tracks []source.Track, start int, origin Origin) error {
+	return p.PlayFrom(ctx, tracks, start, 0, origin)
+}
+
+// PlayFrom is Play starting position seconds into that track.
+func (p *Player) PlayFrom(ctx context.Context, tracks []source.Track, start int, position float64, origin Origin) error {
 	if len(tracks) == 0 {
 		return errors.New("nothing to play")
 	}
@@ -69,7 +74,7 @@ func (p *Player) Play(ctx context.Context, tracks []source.Track, start int, ori
 		p.newQueue()
 		p.queue.Replace(tracks, start, origin)
 		p.pick()
-		return p.loadCurrent(ctx, 0, true)
+		return p.loadCurrent(ctx, max(position, 0), true)
 	})
 }
 

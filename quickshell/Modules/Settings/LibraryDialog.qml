@@ -245,7 +245,7 @@ WindowDialog {
             CatalogService.addLocalLibrary(nameField.text.trim(), folders, subfolders, done);
             return;
         case "server":
-            CatalogService.addServerLibrary(kind, nameField.text.trim(), signIn.url, signIn.user, signIn.password, done);
+            CatalogService.addServerLibrary(kind, nameField.text.trim(), signIn.url, signIn.user, signIn.password, done, signIn.fingerprint);
             return;
         case "login":
             CatalogService.addSessionLibrary(kind, "", sessionIn.ticket, done);

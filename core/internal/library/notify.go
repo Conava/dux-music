@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
+
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 // SetPublish connects the manager to the event bus: library status changes
@@ -81,7 +83,17 @@ func (m *Manager) PublishChanges(ctx context.Context) {
 		if info.HideAI != nil {
 			hide = fmt.Sprint(*info.HideAI)
 		}
-		now[info.ID] = fmt.Sprint(info.Enabled, info.Available, info.Error, info.Capabilities, info.Notices, info.Synced, fav, hide)
+		queue := ""
+		if info.SyncQueue != nil {
+			queue = fmt.Sprint(*info.SyncQueue)
+		}
+		var cert source.Certificate
+		if info.Certificate != nil {
+			cert = *info.Certificate
+		}
+		connection := fmt.Sprint(cert, info.Config[source.ConfigSecondURL], info.Config[source.ConfigClientCert],
+			info.Config[source.ConfigHeaders], info.Config[source.ConfigTrust])
+		now[info.ID] = fmt.Sprint(info.Enabled, info.Available, info.Error, info.Capabilities, info.Notices, info.Synced, fav, hide, queue, connection)
 	}
 	m.mu.Lock()
 	changed := len(now) != len(m.reported)

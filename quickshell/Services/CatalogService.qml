@@ -99,7 +99,7 @@ Singleton {
     readonly property var albumsByArtist: Catalog.groupBy(albums, a => a.artistId)
     readonly property var tracksByAlbum: Catalog.groupBy(tracks, t => t.albumId)
 
-    signal serverTestFinished(bool ok, string message, int ticket)
+    signal serverTestFinished(bool ok, string message, int ticket, string code, string detail)
 
     // Quick Connect, one request at a time. state: "" | "requesting" | "waiting" | "approved" | "done" | "expired"
     // | "off" | "failed"; errorCode and errorDetail are the daemon's reason behind "failed". The secret stays in the daemon.
@@ -640,31 +640,43 @@ Singleton {
     }
 
     // The password goes to the keyring in the daemon; it never lands in libraries or settings.
-    function testServer(kind, url, user, password, ticket) {
+    // fingerprint: here and below, a certificate accepted for the address, "" for none
+    function testServer(kind, url, user, password, ticket, fingerprint) {
         DaemonBridge.call("libraries.test", {
             "kind": kind,
             "url": url,
             "username": user,
-            "password": password
-        }, info => root.serverTestFinished(!info.error, info.error ? Phrases.reason(info.code, info.error) : "", ticket));
+            "password": password,
+            "fingerprint": fingerprint
+        }, info => root.serverTestFinished(!info.error, info.error ? Phrases.reason(info.code, info.error) : "", ticket, info.code ?? "", info.detail ?? ""));
     }
 
     // done gets the daemon's reply: {type, version, quickConnect?} or {error, code}
-    function probeServer(kind, url, done) {
+    function probeServer(kind, url, done, fingerprint) {
         DaemonBridge.call("libraries.probe", {
             "kind": kind,
-            "url": url
+            "url": url,
+            "fingerprint": fingerprint
         }, done);
     }
 
-    function addServerLibrary(kind, name, url, user, password, done) {
+    function addServerLibrary(kind, name, url, user, password, done, fingerprint) {
         DaemonBridge.call("libraries.add", {
             "kind": kind,
             "name": name || _addressName(url),
             "url": url,
             "username": user,
-            "password": password
+            "password": password,
+            "fingerprint": fingerprint
         }, done);
+    }
+
+    // change: {secondAddress, certificate, fingerprint, clientCert, clientCertPassword, header, value}, see
+    // libraries.setConnection. done gets the daemon's reply.
+    function setConnection(libraryId, change, done) {
+        DaemonBridge.call("libraries.setConnection", Object.assign({
+            "library": libraryId
+        }, change), done);
     }
 
     // A library of a kind that signs in with a browser session; ticket is from OnlineCatalogService.importSession,
@@ -689,7 +701,7 @@ Singleton {
     }
 
     // libraryId: sign in again to that library; otherwise a new library of `kind` at `url`
-    function startQuickConnect(libraryId, kind, name, url) {
+    function startQuickConnect(libraryId, kind, name, url, fingerprint) {
         cancelQuickConnect();
         const ticket = ++_quickConnectTicket;
         _setQuickConnect({
@@ -705,7 +717,8 @@ Singleton {
         } : {
             "kind": kind,
             "name": name || _addressName(url),
-            "url": url
+            "url": url,
+            "fingerprint": fingerprint
         }, r => {
             if (ticket !== root._quickConnectTicket) {
                 if (!r.error)
@@ -766,6 +779,8 @@ Singleton {
             params.password = patch.password;
         if (patch.auth !== undefined)
             params.auth = patch.auth;
+        if (patch.fingerprint)
+            params.fingerprint = patch.fingerprint;
         if (patch.session !== undefined)
             params.session = patch.session;
         const old = library(id);

@@ -3,8 +3,10 @@ package jellyfin
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"path"
@@ -17,6 +19,7 @@ import (
 
 	"github.com/duxlabs-dev/dux-go/log"
 
+	"github.com/Conava/dux-music/core/internal/reach"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -38,12 +41,16 @@ const (
 // Jellyfin has favorites but no star ratings, so Source has no SetRating
 // and the library reports no ratings capability.
 type Source struct {
+	// Conn is how the server is reached.
+	*reach.Conn
 	lib      source.Library
 	client   *Client
 	coverDir string
 	// quickOff is set when the last read of the server's Quick Connect
 	// setting said it is off.
 	quickOff atomic.Bool
+	// second is the server's other address, nil with one.
+	second *url.URL
 }
 
 var (
@@ -66,6 +73,7 @@ var (
 	_ source.CatalogSync       = (*Source)(nil)
 	_ source.RecentPlays       = (*Source)(nil)
 	_ source.OriginalFile      = (*Source)(nil)
+	_ source.Connected         = (*Source)(nil)
 )
 
 // Factory builds the source without network I/O. The token from the last
@@ -90,7 +98,11 @@ func Factory(lib source.Library, env source.Env) (source.Source, error) {
 	if version == "" {
 		version = "dev"
 	}
-	c, err := NewClient(addr, user, password, "dplayer-"+lib.ID, version, nil) // legacy device id: a new one ends the session
+	conn, err := reach.Server(lib, env, identify)
+	if err != nil {
+		return nil, err
+	}
+	c, err := NewClient(addr, user, password, "dplayer-"+lib.ID, version, conn.Client()) // legacy device id: a new one ends the session
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +134,44 @@ func Factory(lib source.Library, env source.Env) (source.Source, error) {
 			log.Warnf("library %s: keep sign-in: %v", lib.Name, err)
 		}
 	}
-	return &Source{lib: lib, client: c, coverDir: filepath.Join(env.CacheDir, "covers", lib.ID)}, nil
+	second, err := secondAddress(lib)
+	if err != nil {
+		return nil, err
+	}
+	return &Source{Conn: conn, lib: lib, client: c, second: second, coverDir: filepath.Join(env.CacheDir, "covers", lib.ID)}, nil
+}
+
+func secondAddress(lib source.Library) (*url.URL, error) {
+	addr, _ := lib.Config[source.ConfigSecondURL].(string)
+	if addr == "" {
+		return nil, nil
+	}
+	return source.ServerURL(addr)
+}
+
+// identify reads the server's id, which needs no sign-in.
+func identify(ctx context.Context, hc *http.Client, base *url.URL) (string, error) {
+	u := *base
+	u.Path += "/System/Info/Public"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return "", errors.New("System/Info/Public: build request")
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if err := reach.Answered(resp.StatusCode); err != nil {
+		return "", err
+	}
+	var info struct {
+		ID string `json:"Id"`
+	}
+	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&info) != nil || info.ID == "" {
+		return "", source.ErrNotRecognized
+	}
+	return "jellyfin|" + info.ID, nil
 }
 
 // SignInRefused implements source.SignInReporter.
@@ -130,11 +179,19 @@ func (s *Source) SignInRefused() bool { return s.client.refused.Load() }
 
 func (s *Source) Library() source.Library { return s.lib }
 
-func (s *Source) Close() error { return nil }
+func (s *Source) Close() error {
+	s.Conn.Close()
+	return nil
+}
 
 func (s *Source) Notices() []source.Notice {
-	if n, ok := source.PlainHTTPNotice(s.client.base); ok {
-		return []source.Notice{n}
+	for _, u := range []*url.URL{s.client.base, s.second} {
+		if u == nil {
+			continue
+		}
+		if n, ok := source.PlainHTTPNotice(u); ok {
+			return []source.Notice{n}
+		}
 	}
 	return nil
 }
@@ -414,7 +471,8 @@ func (s *Source) Track(ctx context.Context, id string) (source.Track, error) {
 }
 
 func (s *Source) StreamURL(ctx context.Context, id string) (string, error) {
-	return s.client.StreamURL(ctx, id)
+	u, err := s.client.StreamURL(ctx, id)
+	return s.Stream(ctx, u, err)
 }
 
 // OriginalFileURL implements source.OriginalFile. The path names the type
@@ -434,11 +492,13 @@ func (s *Source) OriginalFileURL(ctx context.Context, id string) (string, string
 		suffix = it.MediaSources[0].Container
 	}
 	u, err := s.client.OriginalURL(ctx, id)
+	u, err = s.Stream(ctx, u, err)
 	return u, cmp.Or(suffix, it.Container), err
 }
 
 func (s *Source) StreamURLFor(ctx context.Context, id string, containers []string) (string, error) {
-	return s.client.StreamURLFor(ctx, id, containers)
+	u, err := s.client.StreamURLFor(ctx, id, containers)
+	return s.Stream(ctx, u, err)
 }
 
 func (s *Source) Artists(ctx context.Context) ([]source.Artist, error) {

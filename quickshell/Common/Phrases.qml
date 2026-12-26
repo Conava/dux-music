@@ -381,6 +381,11 @@ Singleton {
 
     // A reason the daemon sends as a code plus English; the English is the fallback for a code this version
     // doesn't know. detail: the folder of folderMissing and folderNotFound, the library of folderInLibrary, serverAdded and kindAdded.
+    // a certificate fingerprint in groups of four, so it wraps and can be compared
+    function fingerprint(hex) {
+        return (hex.toUpperCase().match(/.{1,4}/g) ?? []).join(" ");
+    }
+
     function reason(code, english, detail) {
         switch (code) {
         case "serverUnreachable":
@@ -514,7 +519,20 @@ Singleton {
         case "passwordNeedsHttps":
             return I18n.tr("Signing in with the password requires an https server address", "why a server connection test failed");
         case "certificateInvalid":
+        case "certificateUntrusted":
             return I18n.tr("The server's certificate isn't trusted", "why a server connection test failed");
+        case "certificateChanged":
+            return I18n.tr("The server's certificate changed", "why a server library can't be used");
+        case "clientCertificate":
+            return I18n.tr("Couldn't read the client certificate. Check the file and password.", "why a server library can't be used");
+        case "otherServer":
+            return I18n.tr("Another server answers at this address", "why a server library can't be used");
+        case "unknownServer":
+            return I18n.tr("The first address has to answer once first.", "why a server's second address can't be used yet");
+        case "badHeader":
+            return I18n.tr("That header can't be added", "why an extra request header is refused");
+        case "secondNeedsHttps":
+            return I18n.tr("A second address has to use https.", "why a server's second address is refused");
         case "badAddress":
             return I18n.tr("That isn't an http(s) server address", "why a server connection test failed");
         case "credentialsInAddress":

@@ -56,7 +56,12 @@ var (
 // errInsecure is ErrorInfo code insecureServer: a server track's stream URL
 // carries the library's credentials and the receiver fetches it itself, so
 // plain http is cast only from a server on the home network.
-const errInsecure = "insecureServer"
+const (
+	errInsecure = "insecureServer"
+	// errPrivate is a server reached with a certificate or headers the
+	// receiver doesn't have.
+	errPrivate = "privateServer"
+)
 
 type Player interface {
 	SetRemote(ctx context.Context, r player.Remote, resume bool) error
@@ -740,6 +745,7 @@ func (b *Bridge) streamDue(ctx context.Context, ref source.Ref) (player.Stream, 
 // entry whose stream is due, and lookups ends once this queue is not wanted
 // any more.
 func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd, device string, window []player.Item, current, due uint64, keep string, loop bool) {
+	lookups = source.ForReceiver(lookups)
 	var dueStream player.Stream
 	var dueErr error
 	if i := slices.IndexFunc(window, func(it player.Item) bool { return it.UID == due }); i >= 0 {
@@ -749,7 +755,7 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd, device string,
 	defer cancel()
 	var items []map[string]any
 	var sent []uint64
-	insecure, disk := false, false
+	insecure, private, disk := false, false, false
 	for i, it := range window {
 		if lookups.Err() != nil {
 			return
@@ -762,6 +768,7 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd, device string,
 				st, err = b.cfg.Libraries.Stream(source.WithUrgency(ctx, source.Queued), t.Ref())
 			}
 			if err != nil {
+				private = private || errors.Is(err, source.ErrNotForReceiver)
 				log.Infof("cast: skipping %q: %s", t.Title, logtext.Clean(err.Error()))
 				continue
 			}
@@ -798,6 +805,9 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd, device string,
 		b.mu.Unlock()
 		return
 	}
+	if private {
+		b.lastErr = &ErrorInfo{Code: errPrivate, Detail: "another device can't open this server's streams"}
+	}
 	if insecure {
 		b.lastErr = &ErrorInfo{Code: errInsecure, Detail: "server tracks from a public server are cast only over https"}
 	}
@@ -824,7 +834,7 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd, device string,
 		b.send(map[string]any{"cmd": "queue", "device": device, "items": items, "index": index, "loop": loop})
 	}
 	b.mu.Unlock()
-	if insecure || diskChanged {
+	if insecure || private || diskChanged {
 		b.cfg.Publish(Topic, b.Status())
 	}
 }

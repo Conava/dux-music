@@ -132,8 +132,13 @@ var salt atomic.Int64
 type fakeLibs struct{}
 
 func (fakeLibs) Get(string) (source.Source, error) { return nil, errors.New("no covers here") }
-func (fakeLibs) Stream(_ context.Context, ref source.Ref) (player.Stream, error) {
+func (fakeLibs) Stream(ctx context.Context, ref source.Ref) (player.Stream, error) {
 	switch ref.Library {
+	case "private":
+		if source.IsForReceiver(ctx) {
+			return player.Stream{}, source.ErrNotForReceiver
+		}
+		return player.Stream{URL: "http://127.0.0.1:1/relayed"}, nil
 	case "srv":
 		return player.Stream{URL: fmt.Sprintf("https://server/rest/stream?id=%s&t=token&s=%d", ref.ID, salt.Add(1))}, nil
 	case "plain":
@@ -662,4 +667,15 @@ func TestAHelperThatCannotStartIsReported(t *testing.T) {
 	assert.Error(t, b.Play(context.Background(), "tv1"))
 	assert.False(t, b.Status().Casting)
 	assert.Nil(t, pl.remote)
+}
+
+func TestAServerWithItsOwnConnectionSettingsSaysWhyItIsNotCast(t *testing.T) {
+	b, pl, commands := newBridge(t, "3")
+	pl.items = []player.Item{{UID: 1, Track: source.Track{Library: "private", ID: "x"}}}
+	require.NoError(t, b.Play(context.Background(), "tv1"))
+	require.Eventually(t, func() bool { return !b.Status().Casting }, testenv.Wait, 10*time.Millisecond)
+	assert.Equal(t, errPrivate, b.Status().Error.Code)
+	for _, c := range commands() {
+		assert.NotEqual(t, "queue", c["cmd"])
+	}
 }

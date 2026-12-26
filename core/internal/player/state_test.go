@@ -186,3 +186,17 @@ func TestARestartBringsBackTheQueueAndItsSettings(t *testing.T) {
 	old.restore()
 	assert.Equal(s, "", old.contMode)
 }
+
+// A queue taken over from another device goes on where that one stood.
+func TestPlayFromStartsPartWayIn(t *testing.T) {
+	p := New(Config{Socket: filepath.Join(t.TempDir(), "mpv.sock"), Resolver: pathResolver{"a": "/x/a.wav", "b": "/x/b.wav"}})
+	useStalling(p, 0)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	run(t, ctx, p)
+	require.NoError(t, p.PlayFrom(ctx, tracks("a", "b"), 1, 42.5, Origin{}))
+	st, err := p.Status(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 1, st.Index)
+	assert.InDelta(t, 42.5, st.Position, 0.01)
+}

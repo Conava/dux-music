@@ -131,6 +131,8 @@ Singleton {
             return I18n.tr("Couldn't search for cast devices", "cast error");
         case "insecureServer":
             return I18n.tr("This server's tracks can only be cast over https", "cast error");
+        case "privateServer":
+            return I18n.tr("This server's tracks can't be cast with its certificate or headers", "cast error");
         }
         return I18n.tr("Casting failed", "cast error");
     }

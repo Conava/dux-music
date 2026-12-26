@@ -9,6 +9,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/keyring"
 	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/reach"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -54,6 +55,47 @@ const (
 	// CodeNotFound is an item a library doesn't have.
 	CodeNotFound = "notFound"
 )
+
+// Codes of how a server is reached. The detail of the certificate ones is
+// "host:port fingerprint".
+const (
+	CodeCertificateUntrusted = "certificateUntrusted"
+	CodeCertificateChanged   = "certificateChanged"
+	CodeClientCertificate    = "clientCertificate"
+	CodeOtherServer          = "otherServer"
+	CodeUnknownServer        = "unknownServer"
+	CodeBadHeader            = "badHeader"
+	CodeSecondNeedsHTTPS     = "secondNeedsHttps"
+)
+
+// failure is testFailure that also names a certificate to accept.
+func failure(err error) error {
+	var cert *source.CertificateError
+	if errors.As(err, &cert) {
+		return Detailed{certificateReason(cert.Certificate), cert.Address + " " + cert.Fingerprint}
+	}
+	return testFailure(err)
+}
+
+// connectionReason is a failure the user can do something about in the
+// connection settings.
+func connectionReason(err error) (Reason, bool) {
+	var cert *source.CertificateError
+	switch {
+	case errors.As(err, &cert):
+		return certificateReason(cert.Certificate), true
+	case errors.Is(err, reach.ErrOtherServer), errors.Is(err, reach.ErrUnknownServer):
+		return testFailure(err), true
+	}
+	return Reason{}, false
+}
+
+func certificateReason(c source.Certificate) Reason {
+	if c.Changed {
+		return Reason{CodeCertificateChanged, "The server's certificate changed"}
+	}
+	return Reason{CodeCertificateUntrusted, "The server's certificate isn't trusted"}
+}
 
 // Codes of a refused libraries.add or libraries.update; the detail names the
 // folder or the library in the way.
@@ -103,6 +145,14 @@ func testFailure(err error) Reason {
 		return Reason{CodeRedirected, "The server redirected to another address; use that address as the server"}
 	case errors.Is(err, source.ErrRateLimited):
 		return Reason{CodeRateLimited, "The service is limiting requests; try again later"}
+	case errors.Is(err, source.ErrClientCertificate):
+		return Reason{CodeClientCertificate, "Can't read the client certificate; check the file and its password"}
+	case errors.Is(err, reach.ErrPlainSecond):
+		return Reason{CodeSecondNeedsHTTPS, "A second address has to use https"}
+	case errors.Is(err, reach.ErrOtherServer):
+		return Reason{CodeOtherServer, "Another server answers at this address"}
+	case errors.Is(err, reach.ErrUnknownServer):
+		return Reason{CodeUnknownServer, "The first address has to answer once before the second is used"}
 	case errors.As(err, &cert):
 		return Reason{CodeCertificateInvalid, "The server's certificate isn't trusted"}
 	case errors.Is(err, source.ErrNoConnection), errors.As(err, &op), errors.As(err, &dns), errors.Is(err, context.DeadlineExceeded), errors.Is(err, os.ErrDeadlineExceeded):
@@ -127,6 +177,8 @@ func buildReason(err error) Reason {
 		return Reason{CodeKeyringLocked, "The system keyring is locked"}
 	case errors.Is(err, keyring.ErrUnavailable):
 		return Reason{CodeNoKeyring, "No system keyring is running"}
+	case errors.Is(err, source.ErrClientCertificate):
+		return testFailure(err)
 	}
 	return Reason{CodeOpenFailed, "Couldn't open the library"}
 }
@@ -156,6 +208,9 @@ func (m *Manager) reasonLocked(id string) Reason {
 		return signInExpired
 	}
 	if m.down[id] {
+		if r, ok := m.why[id]; ok {
+			return r
+		}
 		return unreachable
 	}
 	src, ok := m.sources[id]

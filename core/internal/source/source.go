@@ -1177,6 +1177,7 @@ func Capabilities(src Source) []string {
 		{CapHomeShelves, is[HomeShelves](src)},
 		{CapArtistSongs, is[ArtistSongs](src)},
 		{CapShareLinks, is[ShareLinks](src)},
+		{CapPlayQueue, is[QueueStore](src)},
 	}
 	caps := []string{}
 	for _, c := range checks {

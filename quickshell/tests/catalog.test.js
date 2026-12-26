@@ -4,7 +4,21 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { trackPositions, notHeld, sortBy, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
+const C = new Function(source + "; return { library, trackPositions, notHeld, sortBy, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
+
+// how a server is reached, for the library page
+{
+    const plain = C.library({ "id": "a", "config": { "url": "https://home" } });
+    assert.deepStrictEqual([plain.secondUrl, plain.clientCert, plain.headers, plain.trust, plain.certificate, plain.usesConnection], ["", "", [], [], null, false]);
+    const cert = { "address": "home:443", "fingerprint": "ab", "changed": true };
+    const set = C.library({
+        "id": "a",
+        "config": { "url": "https://home", "secondUrl": "https://away", "clientCert": "/c.p12", "headers": ["X-Key"], "trust": { "home:443": "cd" } },
+        "certificate": cert
+    });
+    assert.deepStrictEqual([set.secondUrl, set.clientCert, set.headers, set.trust, set.certificate, set.usesConnection],
+        ["https://away", "/c.p12", ["X-Key"], [{ "address": "home:443", "fingerprint": "cd" }], cert, true]);
+}
 
 function apply(list, edit) {
     const out = list.slice();

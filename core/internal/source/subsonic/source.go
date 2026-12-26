@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Conava/dux-music/core/internal/reach"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -26,6 +27,8 @@ const (
 )
 
 type Source struct {
+	// Conn is how the server is reached.
+	*reach.Conn
 	lib      source.Library
 	client   *Client
 	coverDir string
@@ -68,6 +71,8 @@ var (
 	_ source.OriginalFile      = (*Source)(nil)
 	_ source.ArtistDetailer    = (*Source)(nil)
 	_ source.CatalogSync       = (*Source)(nil)
+	_ source.Connected         = (*Source)(nil)
+	_ source.QueueStore        = (*Source)(nil)
 )
 
 func Factory(lib source.Library, env source.Env) (source.Source, error) {
@@ -82,16 +87,73 @@ func Factory(lib source.Library, env source.Env) (source.Source, error) {
 		return nil, fmt.Errorf("password for %s: %w", lib.Name, err)
 	}
 	state := filepath.Join(env.CacheDir, "servers", lib.ID+".json")
-	client, err := NewClient(addr, user, password, auth, state, nil)
+	conn, err := reach.Server(lib, env, identify)
 	if err != nil {
 		return nil, err
 	}
-	return &Source{lib: lib, client: client, coverDir: filepath.Join(env.CacheDir, "covers", lib.ID)}, nil
+	client, err := NewClient(addr, user, password, auth, state, conn.Client())
+	if err != nil {
+		return nil, err
+	}
+	if second, _ := lib.Config[source.ConfigSecondURL].(string); second != "" {
+		if err := client.alsoReached(second); err != nil {
+			return nil, err
+		}
+	}
+	return &Source{Conn: conn, lib: lib, client: client, coverDir: filepath.Join(env.CacheDir, "covers", lib.ID)}, nil
+}
+
+// identify tells servers apart by what ping says without a sign-in. Subsonic
+// has no server id, so this only refuses another kind of server; over https
+// the certificate says who it is.
+func identify(ctx context.Context, hc *http.Client, base *url.URL) (string, error) {
+	env, err := anonymousPing(ctx, hc, base)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("subsonic|%s|%t", env.Type, bool(env.OpenSubsonic)), nil
+}
+
+// anonymousPing sends ping with no credentials. An error reply such as a wrong
+// password still proves a Subsonic server.
+func anonymousPing(ctx context.Context, hc *http.Client, base *url.URL) (envelope, error) {
+	u := *base
+	u.Path += "/rest/ping.view"
+	u.RawQuery = url.Values{"v": {apiVersion}, "c": {clientName}, "f": {"json"}}.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return envelope{}, errors.New("ping: build request")
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return envelope{}, fmt.Errorf("ping: %w", err)
+	}
+	defer resp.Body.Close()
+	if err := reach.Answered(resp.StatusCode); err != nil {
+		return envelope{}, err
+	}
+	body, err := source.ReadCapped(resp.Body, 1<<20)
+	if err != nil {
+		return envelope{}, fmt.Errorf("ping: read response: %w", err)
+	}
+	env, err := decode("ping", body, nil)
+	var api *APIError
+	if err != nil && !errors.As(err, &api) {
+		return envelope{}, source.ErrNotRecognized
+	}
+	return env, nil
 }
 
 func (s *Source) Library() source.Library { return s.lib }
 
-func (s *Source) Close() error { return nil }
+func (s *Source) Close() error {
+	s.Conn.Close()
+	return nil
+}
 
 func (s *Source) Ping(ctx context.Context) (source.ServerInfo, error) {
 	st, err := s.client.Probe(ctx)
@@ -102,38 +164,13 @@ func (s *Source) Ping(ctx context.Context) (source.ServerInfo, error) {
 		OpenSubsonic: st.OpenSubsonic, Extensions: st.Extensions, Auth: st.Auth}, nil
 }
 
-// Probe sends ping with no credentials. An error reply such as a wrong
-// password still proves a Subsonic server.
+// Probe implements source.Prober.
 func (s *Source) Probe(ctx context.Context) (source.ProbeResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, source.ProbeTimeout)
 	defer cancel()
-	u := *s.client.base
-	u.Path += "/rest/ping.view"
-	u.RawQuery = url.Values{"v": {apiVersion}, "c": {clientName}, "f": {"json"}}.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	env, err := anonymousPing(ctx, s.client.http, s.client.base)
 	if err != nil {
-		return source.ProbeResult{}, errors.New("ping: build request")
-	}
-	resp, err := s.client.http.Do(req)
-	if err != nil {
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return source.ProbeResult{}, fmt.Errorf("ping: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return source.ProbeResult{}, source.ErrNotRecognized
-	}
-	body, err := source.ReadCapped(resp.Body, 1<<20)
-	if err != nil {
-		return source.ProbeResult{}, fmt.Errorf("ping: read response: %w", err)
-	}
-	env, err := decode("ping", body, nil)
-	var api *APIError
-	if err != nil && !errors.As(err, &api) {
-		return source.ProbeResult{}, source.ErrNotRecognized
+		return source.ProbeResult{}, err
 	}
 	return source.ProbeResult{Type: env.Type, Version: env.ServerVersion}, nil
 }
@@ -150,6 +187,7 @@ var needs = map[string][]string{
 	source.CapPlaylistDelete:  {"deletePlaylist"},
 	source.CapScrobble:        {"scrobble"},
 	source.CapLyrics:          {"getLyricsBySongId"},
+	source.CapPlayQueue:       {"getPlayQueue", "savePlayQueue", "getPlayQueueByIndex", "savePlayQueueByIndex"},
 }
 
 func (s *Source) FilterCapabilities(caps []string) []string {
@@ -170,8 +208,14 @@ func (s *Source) FilterCapabilities(caps []string) []string {
 
 func (s *Source) Notices() []source.Notice {
 	var out []source.Notice
-	if n, ok := source.PlainHTTPNotice(s.client.base); ok {
-		out = append(out, n)
+	for _, u := range []*url.URL{s.client.base, s.client.second} {
+		if u == nil {
+			continue
+		}
+		if n, ok := source.PlainHTTPNotice(u); ok {
+			out = append(out, n)
+			break
+		}
 	}
 	if s.client.state().Auth == AuthPassword {
 		out = append(out, source.Notice{Code: source.NoticePasswordSignIn,
@@ -265,7 +309,8 @@ func (s *Source) Track(ctx context.Context, id string) (source.Track, error) {
 }
 
 func (s *Source) StreamURL(ctx context.Context, id string) (string, error) {
-	return s.client.StreamURL(ctx, id)
+	u, err := s.client.StreamURL(ctx, id)
+	return s.Stream(ctx, u, err)
 }
 
 // OriginalFileURL implements source.OriginalFile. It streams the raw file:
@@ -275,12 +320,13 @@ func (s *Source) OriginalFileURL(ctx context.Context, id string) (string, string
 	if err != nil {
 		return "", "", err
 	}
-	u, err := s.client.StreamURL(ctx, id)
+	u, err := s.StreamURL(ctx, id)
 	return u, song.Suffix, err
 }
 
 func (s *Source) StreamURLFor(ctx context.Context, id string, containers []string) (string, error) {
-	return s.client.StreamURLFor(ctx, id, containers)
+	u, err := s.client.StreamURLFor(ctx, id, containers)
+	return s.Stream(ctx, u, err)
 }
 
 func (s *Source) Artists(ctx context.Context) ([]source.Artist, error) {

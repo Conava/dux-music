@@ -29,7 +29,7 @@ func (m *Manager) Test(ctx context.Context, kind string, config map[string]any, 
 	info, err := p.Ping(pctx)
 	if err != nil {
 		log.Infof("test %s server: %v", kind, err)
-		return info, testFailure(err)
+		return info, failure(err)
 	}
 	return info, nil
 }
@@ -84,19 +84,20 @@ type AddressProbe struct {
 
 // ProbeAddress checks a server address before any sign-in exists. The placeholder
 // user only satisfies the factories; Probe never sends it.
-func (m *Manager) ProbeAddress(ctx context.Context, kind, addr string) (AddressProbe, error) {
+// trust holds a certificate the user accepted for the address.
+func (m *Manager) ProbeAddress(ctx context.Context, kind, addr string, trust map[string]any) (AddressProbe, error) {
 	addr = strings.TrimSpace(addr)
 	if addr == "" || strings.Contains(addr, "://") {
-		res, err := m.probeAddress(ctx, kind, addr)
+		res, err := m.probeAddress(ctx, kind, addr, trust)
 		return AddressProbe{ProbeResult: res}, err
 	}
 	// Servers print their address without a scheme ("192.168.1.10:4533").
 	secure, plain := "https://"+addr, "http://"+addr
-	res, err := m.probeAddress(ctx, kind, secure)
+	res, err := m.probeAddress(ctx, kind, secure, trust)
 	if err == nil {
 		return AddressProbe{ProbeResult: res, URL: secure}, nil
 	}
-	res2, err2 := m.probeAddress(ctx, kind, plain)
+	res2, err2 := m.probeAddress(ctx, kind, plain, trust)
 	if err2 == nil || !reachedServer(err) && reachedServer(err2) {
 		return AddressProbe{ProbeResult: res2, URL: plain}, err2
 	}
@@ -110,7 +111,7 @@ func reachedServer(err error) bool {
 	return errors.As(err, &r) && r.Code != CodeServerUnreachable && r.Code != CodeTestFailed
 }
 
-func (m *Manager) probeAddress(ctx context.Context, kind, addr string) (source.ProbeResult, error) {
+func (m *Manager) probeAddress(ctx context.Context, kind, addr string, trust map[string]any) (source.ProbeResult, error) {
 	if _, ok := m.registry[kind]; !ok {
 		return source.ProbeResult{}, fmt.Errorf("unknown library kind %q (known: %s)", kind, strings.Join(m.Kinds(), ", "))
 	}
@@ -120,7 +121,7 @@ func (m *Manager) probeAddress(ctx context.Context, kind, addr string) (source.P
 	}
 	defer os.RemoveAll(dir)
 	lib := source.Library{ID: "probe-" + source.NewID(), Kind: kind, Name: "probe", Enabled: true,
-		Config: map[string]any{"url": addr, "username": "probe"}}
+		Config: map[string]any{"url": addr, "username": "probe", source.ConfigTrust: trust}}
 	src, err := m.registry.Build(lib, source.Env{Secrets: overlay{nil, map[string]string{"password": ""}}, CacheDir: dir, Version: m.env.Version})
 	if err != nil {
 		return source.ProbeResult{}, testFailure(err)
@@ -135,7 +136,7 @@ func (m *Manager) probeAddress(ctx context.Context, kind, addr string) (source.P
 		return res, Reason{CodeNotRecognized, "That address isn't a server of this type"}
 	}
 	if err != nil {
-		return res, testFailure(err)
+		return res, failure(err)
 	}
 	return res, nil
 }

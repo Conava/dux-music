@@ -42,12 +42,17 @@ type Info struct {
 	TrackCount int `json:"trackCount"`
 	// Server is what the last successful ping learned about the server.
 	Server *source.ServerInfo `json:"server,omitempty"`
+	// Certificate is one of the server's addresses that the user could accept.
+	Certificate *source.Certificate `json:"certificate,omitempty"`
 	// SyncFavorites is the Sync favorites option, set only for a server
 	// that keeps favorites.
 	SyncFavorites *bool `json:"syncFavorites,omitempty"`
 	// HideAI is the Hide AI-generated music option, set only for a source
 	// that can filter.
 	HideAI *bool `json:"hideAI,omitempty"`
+	// SyncQueue is the Sync play queue option, set only for a server that
+	// keeps one.
+	SyncQueue *bool `json:"syncQueue,omitempty"`
 }
 
 const (
@@ -96,9 +101,13 @@ type Manager struct {
 	rescan   atomic.Pointer[func(id string)]
 	// down holds the libraries whose server didn't answer the last ping.
 	down map[string]bool
+	// why holds a down server's reason where it says more than unreachable.
+	why map[string]Reason
 	// refused holds the libraries whose server refused the sign-in at the
 	// last ping. Only startup, a network change and Retry ask again.
 	refused map[string]bool
+	// queueOff holds the libraries that turned Sync play queue off.
+	queueOff map[string]bool
 	// suspect holds servers being pinged after a track of theirs failed to
 	// load; the queue passes over their tracks until the ping answers.
 	suspect map[string]bool
@@ -180,7 +189,9 @@ func NewManager(store *Store, registry source.Registry, env source.Env, builtin 
 		scanning: make(map[string]bool),
 		indexGen: make(map[string]int),
 		down:     make(map[string]bool),
+		why:      make(map[string]Reason),
 		refused:  make(map[string]bool),
+		queueOff: make(map[string]bool),
 		suspect:  make(map[string]bool),
 		held:     make(map[string]*streamHold),
 		pacers:   make(map[string]*holdoff.Pacer),
@@ -335,6 +346,7 @@ func (m *Manager) build(lib source.Library) {
 	}
 	delete(m.errs, lib.ID)
 	delete(m.down, lib.ID)
+	delete(m.why, lib.ID)
 	delete(m.refused, lib.ID)
 	m.tried[lib.ID] = time.Now()
 	switch {
@@ -385,6 +397,11 @@ func (m *Manager) List(ctx context.Context) ([]Info, error) {
 		switch {
 		case built:
 			info.Capabilities = source.Capabilities(src)
+			if c, ok := src.(source.Connected); ok {
+				if cert, pending := c.PendingCertificate(); pending {
+					info.Certificate = &cert
+				}
+			}
 			// a synced catalog shuffles from the store, once it holds tracks and while it can deliver
 			if synced[lib.ID] && counts[lib.ID] > 0 && m.reasonLocked(lib.ID).Code == "" && !slices.Contains(info.Capabilities, source.CapRandomTracks) {
 				info.Capabilities = append(info.Capabilities, source.CapRandomTracks)
@@ -416,6 +433,10 @@ func (m *Manager) List(ctx context.Context) ([]Info, error) {
 		if _, ok := src.(source.AIFilter); built && ok {
 			on := configHideAI(lib.Config)
 			info.HideAI = &on
+		}
+		if built && slices.Contains(info.Capabilities, source.CapPlayQueue) {
+			on := configSyncQueue(lib.Config)
+			info.SyncQueue = &on
 		}
 		out = append(out, info)
 	}

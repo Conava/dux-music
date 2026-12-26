@@ -65,6 +65,15 @@ Rectangle {
         }, false, "stage");
     }
 
+    // asked again whenever the card comes into view with nothing playing
+    readonly property bool asks: visible && (Window.window?.visible ?? true) && !PlayerService.playing
+    onAsksChanged: if (asks)
+        PlayerService.refreshRemoteQueue()
+    readonly property var remote: {
+        const q = PlayerService.remoteQueue;
+        return !PlayerService.playing && q && (library === "" || q.library === library) ? q : null;
+    }
+
     // set by a click until the shuffle has had time to start, so a second click doesn't start another
     property bool starting: false
 
@@ -288,6 +297,45 @@ Rectangle {
                             textColor: Theme.primary
                             onClicked: Router.togglePanel("queue")
                         }
+                    }
+                }
+
+                // another device's queue is only offered: nothing changes without the click
+                Row {
+                    width: parent.width
+                    spacing: Theme.spacingM
+                    topPadding: Theme.spacingS
+                    visible: opacity > 0
+                    opacity: root.remote ? 1 : 0
+
+                    Behavior on opacity {
+                        enabled: Theme.animationsEnabled
+                        NumberAnimation {
+                            duration: Theme.expressiveDurations.expressiveEffects
+                        }
+                    }
+
+                    StyledText {
+                        objectName: "continueRemoteText"
+                        width: Math.min(implicitWidth, parent.width - remoteButton.width - parent.spacing)
+                        anchors.verticalCenter: remoteButton.verticalCenter
+                        text: root.remote ? I18n.tr("Other device: %1 · %2", "offer to continue another device's queue: track title · artist").arg(root.remote.track.title).arg(root.remote.track.artist ?? "") : ""
+                        font.pixelSize: Theme.fontSizeMedium
+                        color: Theme.onPrimaryContainer
+                        elide: Text.ElideRight
+                        wrapMode: Text.NoWrap
+                    }
+
+                    DButton {
+                        id: remoteButton
+                        objectName: "continueRemote"
+                        text: I18n.tr("Continue", "button that takes over another device's play queue")
+                        iconName: "devices"
+                        backgroundColor: Theme.surface
+                        textColor: Theme.primary
+                        // still on screen while the row fades out
+                        onClicked: if (root.remote)
+                            PlayerService.takeRemoteQueue(root.remote.library)
                     }
                 }
             }

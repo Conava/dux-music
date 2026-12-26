@@ -151,6 +151,21 @@ Column {
         });
     }
 
+    property var pendingQueue: null
+
+    function setSyncQueue(value) {
+        const id = libraryId;
+        pendingQueue = value;
+        CatalogService.setLibraryOptions(id, {
+            "syncQueue": value
+        }, reply => {
+            if (libraryId === id)
+                pendingQueue = null;
+            if (reply.error)
+                DaemonBridge.notice(I18n.tr("Couldn't change the library", "toast when turning a library on or off fails"));
+        });
+    }
+
     property var pendingSubfolders: null
 
     function setSubfolders(value) {
@@ -190,6 +205,7 @@ Column {
     onLibraryIdChanged: {
         typingPath = false;
         pendingSync = null;
+        pendingQueue = null;
         pendingSubfolders = null;
         pendingHideAI = null;
     }
@@ -290,6 +306,17 @@ Column {
             onToggled: value => root.setSyncFavorites(value)
         }
 
+        SettingsToggleRow {
+            // the daemon reports the option only for a server that keeps a queue
+            visible: root.library?.syncQueue !== undefined
+            text: I18n.tr("Sync play queue", "library setting")
+            description: I18n.tr("Continue the queue on other devices.", "description of the Sync play queue library setting")
+            keywords: "resume handoff"
+            toggling: root.pendingQueue !== null
+            checked: root.pendingQueue ?? root.library?.syncQueue ?? true
+            onToggled: value => root.setSyncQueue(value)
+        }
+
         HideAIRow {
             // the daemon reports the option only for a source that can filter
             visible: root.library?.hideAI !== undefined
@@ -309,6 +336,11 @@ Column {
                 iconName: "info"
             }
         }
+    }
+
+    ConnectionCard {
+        visible: root.server && !root.session
+        libraryId: root.libraryId
     }
 
     SettingsCard {

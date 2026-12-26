@@ -104,7 +104,8 @@ func (m *Manager) QuickConnectStart(ctx context.Context, libID, kind, name strin
 	if libID != "" {
 		base = m.env.Secrets
 	}
-	src, err := m.registry.Build(lib, source.Env{Secrets: overlay{base, vals}, CacheDir: m.env.CacheDir, Version: m.env.Version})
+	src, err := m.registry.Build(lib, source.Env{Secrets: overlay{base, vals}, CacheDir: m.env.CacheDir,
+		StateDir: m.env.StateDir, Version: m.env.Version})
 	if err != nil {
 		return "", "", failReason(err)
 	}
@@ -119,7 +120,7 @@ func (m *Manager) QuickConnectStart(ctx context.Context, libID, kind, name strin
 	if err != nil {
 		_ = src.Close()
 		log.Infof("quick connect start: %v", err)
-		return "", "", testFailure(err)
+		return "", "", failure(err)
 	}
 	s := &quickConnectSession{id: source.NewID()}
 	var rctx context.Context

@@ -1,16 +1,19 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"maps"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
+	"github.com/Conava/dux-music/core/internal/reach"
 	"github.com/Conava/dux-music/core/internal/source"
 )
 
@@ -50,6 +53,9 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	if _, ok := config[source.ConfigSyncFavorites]; ok {
 		return source.Library{}, errors.New("sync favorites is changed with the library's options")
 	}
+	if _, ok := config[source.ConfigSyncQueue]; ok {
+		return source.Library{}, errors.New("syncing the play queue is changed with the library's options")
+	}
 	if _, ok := config[source.ConfigHideAI]; ok {
 		return source.Library{}, errors.New("hiding AI-generated music is changed with the library's options")
 	}
@@ -68,7 +74,20 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	oldURL, _ := lib.Config["url"].(string)
 	oldAuth, _ := lib.Config["auth"].(string)
 	oldUser, _ := lib.Config["username"].(string)
+	// A certificate accepted with the edit joins those accepted before, and
+	// is the only one that follows to another server.
+	accepted, _ := config[source.ConfigTrust].(map[string]any)
+	config = maps.Clone(config)
+	delete(config, source.ConfigTrust)
 	applyConfig(lib.Config, config)
+	// Headers are secrets for one server; they don't follow to another.
+	var leave []string
+	newAddr, addressGiven := config["url"].(string)
+	moved := addressGiven && otherHost(oldURL, newAddr)
+	if moved {
+		leave = leaveServer(lib.Config)
+	}
+	accept(lib.Config, accepted)
 	if err := m.checkConflicts(ctx, id, lib.Name, before, lib.Config); err != nil {
 		return lib, err
 	}
@@ -87,7 +106,7 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 	}
 	// Built with the new values first, so a bad edit changes nothing.
 	probe, err := m.registry.Build(lib, source.Env{Secrets: overlay{m.env.Secrets, secrets}, CacheDir: m.env.CacheDir,
-		Version: m.env.Version, Metered: m.env.Metered})
+		StateDir: m.env.StateDir, Version: m.env.Version, Metered: m.env.Metered})
 	if err != nil {
 		return lib, err
 	}
@@ -144,6 +163,10 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 			fresh.Config = map[string]any{}
 		}
 		applyConfig(fresh.Config, config)
+		if moved {
+			leaveServer(fresh.Config)
+		}
+		accept(fresh.Config, accepted)
 		lib = fresh
 		if reindex && markForget == nil {
 			err = m.store.UpdateLibraryIndexed(ctx, lib)
@@ -161,6 +184,11 @@ func (m *Manager) Update(ctx context.Context, id, name string, config map[string
 		if err := (*off).Clear(ctx, id); err != nil {
 			log.Warnf("library %s: can't forget the old server's downloads: %v", lib.Name, err)
 		}
+	}
+	m.dropKeys(id, leave...)
+	// Saving the server again learns anew who it is.
+	if _, ok := config["url"]; ok && m.env.StateDir+m.env.CacheDir != "" {
+		_ = os.Remove(reach.StateFile(cmp.Or(m.env.StateDir, m.env.CacheDir), id))
 	}
 	// A library that signs in with a code keeps no password.
 	if auth, _ := lib.Config["auth"].(string); auth == authQuickConnect {

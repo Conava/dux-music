@@ -71,10 +71,11 @@ var transport = map[string]bool{
 // after one is meant for the new tracks, so it waits for it.
 var loads = map[string]bool{
 	"player.play": true, "player.shuffleFrom": true, "queue.jump": true, "localPlaylists.play": true,
+	"queue.takeRemote": true,
 }
 
 // fetches ask a server before they touch the queue.
-var fetches = map[string]bool{"queue.add": true, "links.open": true}
+var fetches = map[string]bool{"queue.add": true, "links.open": true, "queue.takeRemote": true}
 
 // lanes has a row for every method but daemon.quit and daemon.restart. A
 // method without one is strict: a write runs after every write sent before it
@@ -102,6 +103,8 @@ var lanes = map[string]access{
 	"player.sleep": writes(lanePlay), "player.volume": writes(lanePlay),
 	"queue.add": writes(lanePlay), "queue.remove": writes(lanePlay), "queue.move": writes(lanePlay),
 	"queue.jump": writes(lanePlay), "queue.clear": writes(lanePlay), "queue.continue": writes(lanePlay),
+	// The other device's queue is read from a server, so nothing waits for it.
+	"queue.remote": {}, "queue.takeRemote": writes(lanePlay),
 	"settings.get":  reads(laneSettings),
 	"settings.set":  {writes: []string{laneSettings, lanePlay}},
 	"services.seen": reads(laneSettings), "services.confirm": writes(laneSettings),
@@ -165,7 +168,8 @@ var lanes = map[string]access{
 	"libraries.add":    writes(laneNewLibrary),
 	"libraries.remove": writes(laneLibs), "libraries.scan": writes(laneLibs),
 	"libraries.update": writes(laneLibs), "libraries.setEnabled": writes(laneLibs),
-	"libraries.setOptions": writes(laneLibs), "libraries.setAccount": writes(laneLibs, laneSignIn),
+	"libraries.setConnection": writes(laneLibs),
+	"libraries.setOptions":    writes(laneLibs), "libraries.setAccount": writes(laneLibs, laneSignIn),
 	"libraries.retry":        writes(laneRetry),
 	"libraries.quickConnect": writes(laneSignIn), "libraries.quickConnectCancel": writes(laneSignIn),
 	"libraries.windowSignIn": writes(laneSignIn), "libraries.windowSignInCancel": writes(laneSignIn),

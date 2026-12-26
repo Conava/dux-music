@@ -27,6 +27,7 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 - **One library from everywhere.** Folders on disk, Navidrome, Subsonic, Jellyfin and YouTube Music side by side, bringing together all your music in one app.
 - **YouTube Music.** Your saved library, Discover, New from followed artists, live artist pages, radio and lyrics, with an account or without one. AI-generated music is hidden unless you turn that off.
 - **Music you keep.** Cache servers and YouTube Music for offline playback, or download any album, playlist or artist as tagged files into your own folders.
+- **Goes on where another device stopped.** With a (Open)Subsonic server that keeps the play queue, Home offers the queue left on another device.
 - **Plays without the window.** A background daemon keeps the music going, under MPRIS, the tray icon or a keybind.
 - **Yours to arrange.** Home shelves, page columns, navigation, player layout and palette all change to fit how you listen.
 
@@ -182,7 +183,7 @@ Dux Music talks to the servers you add and, for the features below, to a few ser
 
 | Service | When | What is sent | Why |
 |---|---|---|---|
-| Your Subsonic or Jellyfin server | While the library exists | Your login and requests | Browse, stream, sync and scrobble |
+| Your Subsonic or Jellyfin server | While the library exists | Your login and requests; to (Open)Subsonic also the queue of that server's tracks and the position (Sync play queue, on by default) | Browse, stream, sync, scrobble and continue on another device |
 | YouTube Music | Once you add it | Requests, with your session when signed in | Library, Home shelves, search, suggestions while typing and streams |
 | MusicBrainz, Wikidata, Wikipedia, fanart.tv (with your own key) | Opening an artist | The artist's name | Biography and pictures |
 | ListenBrainz, MusicBrainz | Similar artists for suggestions, after the notice about online services is confirmed (on by default) | The artist's MusicBrainz id, or the name to look it up | Suggestions |

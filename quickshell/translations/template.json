@@ -630,6 +630,13 @@
     "comment": ""
   },
   {
+    "term": "A second address has to use https.",
+    "translation": "",
+    "context": "why a server's second address is refused",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "AAC",
     "translation": "",
     "context": "audio file format",
@@ -675,6 +682,20 @@
     "term": "Above the seekbar",
     "translation": "",
     "context": "now playing zone",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Accept",
+    "translation": "",
+    "context": "button that accepts a server certificate",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Accepted certificate",
+    "translation": "",
+    "context": "a server certificate accepted by its fingerprint",
     "reference": "",
     "comment": ""
   },
@@ -815,6 +836,13 @@
     "term": "Add folder",
     "translation": "",
     "context": "library dialog folder action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Add header",
+    "translation": "",
+    "context": "connection setting action: an extra request header",
     "reference": "",
     "comment": ""
   },
@@ -1256,6 +1284,13 @@
     "term": "Another app is already casting",
     "translation": "",
     "context": "cast error",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Another server answers at this address",
+    "translation": "",
+    "context": "why a server library can't be used",
     "reference": "",
     "comment": ""
   },
@@ -1862,6 +1897,13 @@
     "comment": ""
   },
   {
+    "term": "Certificate not trusted",
+    "translation": "",
+    "context": "server dialog: a certificate that can be accepted by its fingerprint",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Change",
     "translation": "",
     "context": "button that changes a setting's folder | sign-in step, goes back to the sign-in options",
@@ -1981,6 +2023,20 @@
     "comment": ""
   },
   {
+    "term": "Choose certificate",
+    "translation": "",
+    "context": "file picker title",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Choose file",
+    "translation": "",
+    "context": "button that opens a file picker",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Choose folder",
     "translation": "",
     "context": "library dialog folder action",
@@ -2068,6 +2124,13 @@
     "term": "Click plays",
     "translation": "",
     "context": "custom page option: what a click on a track plays",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Client certificate",
+    "translation": "",
+    "context": "connection setting: a certificate that identifies this device to the server",
     "reference": "",
     "comment": ""
   },
@@ -2212,9 +2275,16 @@
     "comment": ""
   },
   {
+    "term": "Connection",
+    "translation": "",
+    "context": "library page section: how the server is reached",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Continue",
     "translation": "",
-    "context": "add server dialog, checks the address",
+    "context": "add server dialog, checks the address | button that takes over another device's play queue",
     "reference": "",
     "comment": ""
   },
@@ -2229,6 +2299,13 @@
     "term": "Continue listening",
     "translation": "",
     "context": "home shelf with the last queue",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Continue the queue on other devices.",
+    "translation": "",
+    "context": "description of the Sync play queue library setting",
     "reference": "",
     "comment": ""
   },
@@ -2632,6 +2709,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't load the queue",
+    "translation": "",
+    "context": "toast when taking over another device's play queue fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't load the releases",
     "translation": "",
     "context": "an artist's albums or singles page when the list can't be loaded",
@@ -2761,6 +2845,13 @@
     "term": "Couldn't read the browser's key",
     "translation": "",
     "context": "why a browser sign-in can't be used",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't read the client certificate. Check the file and password.",
+    "translation": "",
+    "context": "why a server library can't be used",
     "reference": "",
     "comment": ""
   },
@@ -3871,6 +3962,13 @@
     "comment": ""
   },
   {
+    "term": "File (.p12 or .pfx)",
+    "translation": "",
+    "context": "client certificate file field",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "File tags",
     "translation": "",
     "context": "details dialog section",
@@ -4063,6 +4161,13 @@
     "term": "Foreground",
     "translation": "",
     "context": "opacity slider",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Forget",
+    "translation": "",
+    "context": "button that forgets an accepted certificate",
     "reference": "",
     "comment": ""
   },
@@ -6265,6 +6370,13 @@
     "comment": ""
   },
   {
+    "term": "Other device: %1 · %2",
+    "translation": "",
+    "context": "offer to continue another device's queue: track title · artist",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Other style settings come from Dux Shell.",
     "translation": "",
     "context": "setup note under Style while following the shell, next to the cover colors",
@@ -7105,6 +7217,13 @@
     "comment": ""
   },
   {
+    "term": "Remove client certificate",
+    "translation": "",
+    "context": "connection setting action",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Remove folder",
     "translation": "",
     "context": "library dialog folder action",
@@ -7154,6 +7273,13 @@
     "comment": ""
   },
   {
+    "term": "Remove header",
+    "translation": "",
+    "context": "connection setting action",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Remove key",
     "translation": "",
     "context": "artist info API key action",
@@ -7178,6 +7304,13 @@
     "term": "Remove rating",
     "translation": "",
     "context": "menu action that clears a track's star rating",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Remove second address",
+    "translation": "",
+    "context": "connection setting action",
     "reference": "",
     "comment": ""
   },
@@ -7353,6 +7486,13 @@
     "term": "Report plays to %1",
     "translation": "",
     "context": "library setting, %1 is the server library",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Request header",
+    "translation": "",
+    "context": "an extra header sent with every request to the server",
     "reference": "",
     "comment": ""
   },
@@ -7609,6 +7749,13 @@
     "comment": ""
   },
   {
+    "term": "SHA-256 fingerprint: %1",
+    "translation": "",
+    "context": "certificate fingerprint, %1 is the hex digits",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Same as the ⋮ menu",
     "translation": "",
     "context": "page edit mode: the right-click menu zone while it follows",
@@ -7801,6 +7948,20 @@
     "term": "Search tracks",
     "translation": "",
     "context": "Tracks page search field",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Second address",
+    "translation": "",
+    "context": "connection setting: another address of the same server",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Second address, certificates and headers.",
+    "translation": "",
+    "context": "description of the row that shows the connection settings",
     "reference": "",
     "comment": ""
   },
@@ -8696,7 +8857,7 @@
   {
     "term": "Stored in the system keyring.",
     "translation": "",
-    "context": "ListenBrainz sign-in hint",
+    "context": "ListenBrainz sign-in hint | where a secret is kept",
     "reference": "",
     "comment": ""
   },
@@ -8809,6 +8970,13 @@
     "term": "Sync now",
     "translation": "",
     "context": "library row action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Sync play queue",
+    "translation": "",
+    "context": "library setting",
     "reference": "",
     "comment": ""
   },
@@ -8946,6 +9114,13 @@
     "comment": ""
   },
   {
+    "term": "That header can't be added",
+    "translation": "",
+    "context": "why an extra request header is refused",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "That isn't an http(s) server address",
     "translation": "",
     "context": "why a server connection test failed",
@@ -8984,6 +9159,13 @@
     "term": "The cast device refused the cast",
     "translation": "",
     "context": "cast error",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "The certificate changed",
+    "translation": "",
+    "context": "server dialog: another certificate than the accepted one",
     "reference": "",
     "comment": ""
   },
@@ -9058,6 +9240,13 @@
     "comment": ""
   },
   {
+    "term": "The first address has to answer once first.",
+    "translation": "",
+    "context": "why a server's second address can't be used yet",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "The folder is read-only",
     "translation": "",
     "context": "why tracks can't be downloaded to a folder",
@@ -9117,6 +9306,13 @@
     "term": "The server took too long to answer",
     "translation": "",
     "context": "why a track can't play",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "The server's certificate changed",
+    "translation": "",
+    "context": "why a server library can't be used",
     "reference": "",
     "comment": ""
   },
@@ -9234,6 +9430,13 @@
   },
   {
     "term": "This server's tracks can only be cast over https",
+    "translation": "",
+    "context": "cast error",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "This server's tracks can't be cast with its certificate or headers",
     "translation": "",
     "context": "cast error",
     "reference": "",
@@ -9618,6 +9821,13 @@
     "comment": ""
   },
   {
+    "term": "Used when the first address doesn't answer.",
+    "translation": "",
+    "context": "second server address description",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "User name",
     "translation": "",
     "context": "add server dialog field",
@@ -9670,6 +9880,13 @@
     "term": "Uses the style settings of Dux Shell.",
     "translation": "",
     "context": "appearance setting description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Value",
+    "translation": "",
+    "context": "request header value field",
     "reference": "",
     "comment": ""
   },

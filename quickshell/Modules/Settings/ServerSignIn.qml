@@ -33,6 +33,10 @@ Column {
     // what the check said of Quick Connect; undefined when it didn't say
     property var probedQuick: undefined
     property int probeTicket: 0
+    // a certificate the address presented and the system doesn't trust: {address, fingerprint, changed}
+    property var certificate: null
+    // the one accepted for the address as typed, sent with every call
+    property string fingerprint: ""
 
     readonly property bool editing: libraryId !== ""
     readonly property var library: editing ? PlayerService.library(libraryId) : null
@@ -79,6 +83,8 @@ Column {
         userField.text = account;
         passwordField.text = "";
         noPassword.checked = false;
+        fingerprint = "";
+        certificate = null;
         backToAddress();
         testMessage = "";
         if (signInExpired && codeLibrary && quickOffered)
@@ -91,6 +97,30 @@ Column {
         CatalogService.cancelQuickConnect();
     }
 
+    // Reads the certificate out of a refusal, whose detail is "host:port fingerprint".
+    function offerCertificate(code, detail) {
+        const at = detail.lastIndexOf(" ");
+        certificate = (code === "certificateUntrusted" || code === "certificateChanged") && at > 0 ? {
+            "address": detail.slice(0, at),
+            "fingerprint": detail.slice(at + 1),
+            "changed": code === "certificateChanged"
+        } : null;
+    }
+
+    function acceptCertificate() {
+        const accepted = certificate.fingerprint;
+        const again = stage === "error";
+        // only an https address has a certificate, so one typed without a scheme was tried as https
+        if (url.indexOf("://") < 0)
+            showAddress("https://" + url);
+        fingerprint = accepted;
+        certificate = null;
+        if (again)
+            check();
+        else
+            runTest();
+    }
+
     // Back to the address step: the check no longer holds, and a running one is dropped.
     function backToAddress() {
         probeTicket++;
@@ -98,6 +128,7 @@ Column {
         probeMessage = "";
         probeCode = "";
         probedQuick = undefined;
+        certificate = null;
         method = "password";
         CatalogService.cancelQuickConnect();
         invalidateTest();
@@ -118,6 +149,7 @@ Column {
                 self.probeMessage = Phrases.reason(r.code, r.error);
                 self.probeCode = r.code;
                 self.stage = "error";
+                self.offerCertificate(r.code, r.detail);
                 return;
             }
             self.probedQuick = r.quickConnect;
@@ -125,7 +157,7 @@ Column {
                 self.showAddress(r.url);
             self.stage = "form";
             field.forceActiveFocus();
-        });
+        }, fingerprint);
     }
 
     function showAddress(address) {
@@ -148,7 +180,7 @@ Column {
     function startQuickConnect() {
         if (url === "")
             return;
-        CatalogService.startQuickConnect(libraryId, kind, name, url);
+        CatalogService.startQuickConnect(libraryId, kind, name, url, fingerprint);
     }
 
     function selectMethod(next) {
@@ -169,7 +201,8 @@ Column {
 
     function runTest() {
         testState = "testing";
-        PlayerService.testServer(kind, url, user, passwordField.text, ++testTicket);
+        certificate = null;
+        PlayerService.testServer(kind, url, user, passwordField.text, ++testTicket, fingerprint);
     }
 
     function submit() {
@@ -194,7 +227,8 @@ Column {
             "user": user,
             "password": noPassword.checked ? "" : passwordField.text || undefined,
             // back to a password, from a library that signed in with a code
-            "auth": codeLibrary ? "" : undefined
+            "auth": codeLibrary ? "" : undefined,
+            "fingerprint": fingerprint
         };
     }
 
@@ -204,9 +238,10 @@ Column {
 
     Connections {
         target: PlayerService
-        function onServerTestFinished(ok, message, ticket) {
+        function onServerTestFinished(ok, message, ticket, code, detail) {
             if (ticket !== root.testTicket || root.testState !== "testing")
                 return;
+            root.offerCertificate(code, detail);
             root.testState = ok ? "ok" : "failed";
             root.testMessage = message;
             const pending = root.savePending;
@@ -234,6 +269,11 @@ Column {
         leftIconName: "dns"
         enabled: !root.quickBusy && !root.checking
         onTextChanged: {
+            if (!root.applyingProbe) {
+                // accepted for the address it was shown for
+                root.fingerprint = "";
+                root.certificate = null;
+            }
             if (!root.editing && root.stage !== "address" && !root.applyingProbe)
                 root.backToAddress();
             root.invalidateTest();
@@ -245,11 +285,35 @@ Column {
 
     StyledText {
         width: parent.width
-        visible: root.stage === "error"
+        visible: root.stage === "error" && root.certificate === null
         text: root.probeMessage
         font.pixelSize: Theme.fontSizeSmall
         color: Theme.error
         wrapMode: Text.WordWrap
+    }
+
+    // a certificate to accept by its fingerprint
+    SettingsGroup {
+        objectName: "certificateOffer"
+        visible: root.certificate !== null
+        width: parent.width
+
+        SettingsRow {
+            title: root.certificate?.changed ? I18n.tr("The certificate changed", "server dialog: another certificate than the accepted one") : I18n.tr("Certificate not trusted", "server dialog: a certificate that can be accepted by its fingerprint")
+            subtitle: I18n.tr("SHA-256 fingerprint: %1", "certificate fingerprint, %1 is the hex digits").arg(Phrases.fingerprint(root.certificate?.fingerprint ?? ""))
+            iconName: "gpp_maybe"
+            iconColor: Theme.error
+            searchable: false
+
+            DButton {
+                anchors.verticalCenter: parent.verticalCenter
+                objectName: "certificateAccept"
+                text: I18n.tr("Accept", "button that accepts a server certificate")
+                backgroundColor: Theme.secondaryContainer
+                textColor: Theme.onSecondaryContainer
+                onClicked: root.acceptCertificate()
+            }
+        }
     }
 
     DButtonGroup {
@@ -410,7 +474,7 @@ Column {
 
     StyledText {
         width: parent.width
-        visible: root.passwordForm && root.testState === "failed" && root.testMessage !== ""
+        visible: root.passwordForm && root.testState === "failed" && root.testMessage !== "" && root.certificate === null
         text: root.testMessage
         font.pixelSize: Theme.fontSizeSmall
         color: Theme.surfaceVariantText
