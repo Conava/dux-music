@@ -2,6 +2,7 @@ package backup
 
 import (
 	"archive/zip"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -59,6 +60,40 @@ var (
 // retryAfter is how long after a failed backup the folder is left alone.
 const retryAfter = time.Hour
 
+// lossKept is how long a backup from before playlists went missing stays.
+const lossKept = 30 * 24 * time.Hour
+
+// loss is a backup followed by one with fewer playlists: it held Count, and At
+// is when the next one was written, unix seconds.
+type loss struct {
+	File  string `json:"file"`
+	Count int    `json:"count"`
+	At    int64  `json:"at"`
+}
+
+// stillKept are the losses to keep backups for: the latest and the one that
+// held the most, while neither is older than lossKept.
+func stillKept(had []loss, fresh *loss, now time.Time) []loss {
+	var out []loss
+	for _, l := range had {
+		if now.Sub(time.Unix(l.At, 0)) < lossKept {
+			out = append(out, l)
+		}
+	}
+	if fresh != nil {
+		out = append(out, *fresh)
+	}
+	if len(out) < 2 {
+		return out
+	}
+	latest := out[len(out)-1]
+	most := slices.MaxFunc(out, func(a, b loss) int { return cmp.Or(cmp.Compare(a.Count, b.Count), cmp.Compare(a.At, b.At)) })
+	if most == latest {
+		return []loss{latest}
+	}
+	return []loss{most, latest}
+}
+
 // AutoState is what became of the automatic backups.
 type AutoState struct {
 	// At is when the data was last compared, Written when a file was last
@@ -76,6 +111,8 @@ type AutoState struct {
 	LeftOut []string `json:"leftOut,omitempty"`
 	// Mount says Folder was a mount point.
 	Mount bool `json:"mount,omitempty"`
+	// Lost are the backups kept because playlists went missing after them.
+	Lost []loss `json:"lost,omitempty"`
 }
 
 func (d Dirs) autoPath() string { return filepath.Join(d.State, "backup-auto.json") }
@@ -156,6 +193,9 @@ func writeAuto(ctx context.Context, d Dirs, folder, version string, now time.Tim
 	}
 	next := AutoState{At: now.Unix(), Written: last.Written, Folder: folder, File: last.File, Changes: fmt.Sprintf("%x", sum.Sum(nil)),
 		LeftOut: m.LeftOut, Mount: mount}
+	if last.Folder == folder {
+		next.Lost = last.Lost
+	}
 	if last.Folder == folder && last.Changes == next.Changes && last.File != "" && exists(filepath.Join(folder, last.File)) {
 		return false, next, nil
 	}
@@ -164,7 +204,14 @@ func writeAuto(ctx context.Context, d Dirs, folder, version string, now time.Tim
 	if err := writeArchive(filepath.Join(folder, next.File), dir, m, restorable(ctx, dir)); err != nil {
 		return false, last, full(err)
 	}
-	prune(folder, prefix, next.File, m.Parts["playlists"] == 0)
+	var fresh *loss
+	if last.Folder == folder && last.File != "" {
+		if had := playlistCount(filepath.Join(folder, last.File)); had > m.Parts["playlists"] {
+			fresh = &loss{File: last.File, Count: had, At: now.Unix()}
+		}
+	}
+	next.Lost = stillKept(next.Lost, fresh, now)
+	prune(folder, prefix, next.File, m.Parts["playlists"] == 0, next.Lost)
 	return true, next, nil
 }
 
@@ -193,8 +240,8 @@ var isMount = func(dir string) bool {
 // prune removes this install's oldest automatic backups and what a killed
 // write left. Other files are left alone, and so is the one just written,
 // whatever the clock said. With noPlaylists, the latest that has some stays
-// too: the device's may be lost.
-func prune(folder, prefix, written string, noPlaylists bool) {
+// too: the device's may be lost. So do those in lost.
+func prune(folder, prefix, written string, noPlaylists bool, lost []loss) {
 	entries, err := os.ReadDir(folder)
 	if err != nil {
 		log.Warnf("backup: %v", err)
@@ -219,13 +266,13 @@ func prune(folder, prefix, written string, noPlaylists bool) {
 	// The names sort by time.
 	kept := ""
 	for i := len(old) - 1; noPlaylists && i >= 0; i-- {
-		if hasPlaylists(filepath.Join(folder, old[i])) {
+		if playlistCount(filepath.Join(folder, old[i])) > 0 {
 			kept = old[i]
 			break
 		}
 	}
 	for _, name := range old[:max(0, len(old)-(keptAuto-1))] {
-		if name == kept {
+		if name == kept || slices.ContainsFunc(lost, func(l loss) bool { return l.File == name }) {
 			continue
 		}
 		if err := os.Remove(filepath.Join(folder, name)); err != nil {
@@ -234,13 +281,17 @@ func prune(folder, prefix, written string, noPlaylists bool) {
 	}
 }
 
-// hasPlaylists says whether the backup's list of parts counts any playlist.
-func hasPlaylists(path string) bool {
+// playlistCount is how many playlists the backup's list of parts counts, 0 for
+// a file that can't be read.
+func playlistCount(path string) int {
 	z, err := zip.OpenReader(path)
 	if err != nil {
-		return false
+		return 0
 	}
 	defer z.Close()
 	m, ok := manifestOf(&z.Reader)
-	return ok && m.Parts["playlists"] > 0
+	if !ok {
+		return 0
+	}
+	return m.Parts["playlists"]
 }

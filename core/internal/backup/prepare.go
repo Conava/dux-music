@@ -828,7 +828,7 @@ func (b *builder) theirBlocks() (songs []history.BlockedSong, read bool, err err
 // device.
 func (b *builder) history() error {
 	mode, hide := b.modes["history"], b.modes["hidden"]
-	if mode == "" && hide == "" {
+	if mode == "" && hide == "" && len(b.stale) == 0 {
 		return nil
 	}
 	src, current := b.from("history/history.db"), b.d.historyDB()
@@ -873,7 +873,16 @@ func (b *builder) history() error {
 		}
 		wantSongs = addBlocks(mySongs, theirSongs...)
 	}
-	if mode == Replace && src == "" && len(want) == 0 && len(wantSongs) == 0 && len(cur.told) == 0 {
+	// The flags an undo brings back belong to the account it returns to.
+	flagged := wantSongs
+	if b.undo && hide == Replace && songsRead {
+		flagged = nil
+	}
+	told, forgot := b.forgetStale(cur.told, flagged)
+	if mode == "" && hide == "" && !forgot {
+		return nil
+	}
+	if mode == Replace && src == "" && len(want) == 0 && len(wantSongs) == 0 && len(told) == 0 {
 		b.remove("data/history.db")
 		return nil
 	}
@@ -902,13 +911,31 @@ func (b *builder) history() error {
 			return fmt.Errorf("add the history: %w", err)
 		}
 	}
-	if err := errors.Join(setChoices(b.ctx, h, want), h.SetBlockedSongs(b.ctx, wantSongs), setTold(b.ctx, h, cur.told)); err != nil {
+	if err := errors.Join(setChoices(b.ctx, h, want), h.SetBlockedSongs(b.ctx, wantSongs), setTold(b.ctx, h, told)); err != nil {
 		return err
 	}
 	if err := h.Close(); err != nil {
 		return err
 	}
 	return b.putDB("data/history.db", path)
+}
+
+// forgetStale drops what an account was told, and is to be told, for the
+// libraries that are gone or now read another one: nothing may be removed there.
+func (b *builder) forgetStale(told, songs []history.BlockedSong) (kept []history.BlockedSong, forgot bool) {
+	for _, s := range told {
+		if slices.Contains(b.stale, s.Library) {
+			forgot = true
+		} else {
+			kept = append(kept, s)
+		}
+	}
+	for i := range songs {
+		if songs[i].Disliked && slices.Contains(b.stale, songs[i].Library) {
+			songs[i].Disliked, forgot = false, true
+		}
+	}
+	return kept, forgot
 }
 
 // setTold makes the dislikes told to accounts exactly this device's.

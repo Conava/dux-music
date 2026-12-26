@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -96,6 +98,11 @@ func startDaemon() (string, error) {
 		return "", err
 	}
 	defer logFile.Close()
+	// Where this start's lines begin.
+	var from int64
+	if st, err := logFile.Stat(); err == nil {
+		from = st.Size()
+	}
 	cmd := exec.Command(self, "daemon")
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
@@ -113,11 +120,42 @@ func startDaemon() (string, error) {
 		}
 		select {
 		case err := <-exited:
-			return "", fmt.Errorf("daemon exited during startup (%v); see %s. With a damaged library.db, `dmusic restore <backup file>` still works", err, logFile.Name())
+			reason := startReason(logFile.Name(), from)
+			if reason == "" {
+				reason = fmt.Sprint(err)
+			}
+			return "", fmt.Errorf("daemon exited during startup: %s; see %s. With a damaged library.db, `dmusic restore <backup file>` still works", reason, logFile.Name())
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
 	return "", fmt.Errorf("daemon did not come up within %s; see %s", daemonStartTimeout, logFile.Name())
+}
+
+// startReason is the last error a daemon wrote to its log after from.
+func startReason(path string, from int64) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	// The error that ends a start is at the end.
+	if st, err := f.Stat(); err == nil {
+		from = max(from, st.Size()-64<<10)
+	}
+	if _, err := f.Seek(from, io.SeekStart); err != nil {
+		return ""
+	}
+	data, err := io.ReadAll(io.LimitReader(f, 64<<10))
+	if err != nil {
+		return ""
+	}
+	lines := strings.Split(string(data), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if _, reason, ok := strings.Cut(lines[i], "ERROR dmusic: "); ok {
+			return reason
+		}
+	}
+	return ""
 }
 
 func daemonLog() (*os.File, error) {

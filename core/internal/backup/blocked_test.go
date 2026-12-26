@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/history"
+	"github.com/Conava/dux-music/core/internal/source"
 )
 
 func blockSong(t *testing.T, d Dirs, b history.BlockedSong) {
@@ -125,6 +126,75 @@ func TestToldDislikesStayOnTheirDevice(t *testing.T) {
 			assert.Equal(t, []string{"mine-told"}, accountDislikes(t, b))
 		})
 	}
+}
+
+// A later switch of the setting must not remove anything in an account the
+// restore brought in.
+func TestARestoreThatChangesTheAccountForgetsWhatTheOldOneWasTold(t *testing.T) {
+	account := func(name string) source.Library {
+		l := server("https://music.example")
+		l.Config["username"] = name
+		return l
+	}
+	for name, c := range map[string]struct {
+		theirs string
+		modes  map[string]string
+		kept   bool
+	}{
+		"another account":             {"other", map[string]string{"libraries": Replace}, false},
+		"another account, everything": {"other", map[string]string{"libraries": Replace, "history": Replace, "hidden": Add}, false},
+		"the same account":            {"me", map[string]string{"libraries": Replace}, true},
+		"the library is removed":      {"", map[string]string{"libraries": Replace}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newDirs(t)
+			theirs := account(c.theirs)
+			if c.theirs == "" {
+				theirs = source.Library{ID: "other-lib", Kind: "local", Name: "Folder", Config: map[string]any{"path": "/m"}}
+			}
+			setLibrary(t, a, theirs, "")
+			addPlays(t, a, "a")
+			file := create(t, a)
+
+			b := newDirs(t)
+			setLibrary(t, b, account("me"), "")
+			blockSong(t, b, history.BlockedSong{Library: libID, ID: "blocked", Disliked: true})
+			toldToDislike(t, b, "told")
+			restore(t, b, file, c.modes)
+
+			h := openHistory(t, b)
+			defer h.Close()
+			told, err := h.AccountDislikes(ctx)
+			require.NoError(t, err)
+			songs, err := h.BlockedSongs(ctx)
+			require.NoError(t, err)
+			require.Len(t, songs, 1, "the block stays")
+			assert.Equal(t, c.kept, songs[0].Disliked)
+			assert.Equal(t, c.kept, len(told) == 1)
+		})
+	}
+}
+
+// The flags an undo brings back belong to the account it returns to.
+func TestUndoingAnAccountChangeKeepsWhatItsOwnAccountWasTold(t *testing.T) {
+	other := server("https://music.example")
+	other.Config["username"] = "other"
+	a := newDirs(t)
+	setLibrary(t, a, other, "")
+	file := create(t, a)
+
+	b := newDirs(t)
+	setLibrary(t, b, server("https://music.example"), "")
+	blockSong(t, b, history.BlockedSong{Library: libID, ID: "blocked", Disliked: true})
+	restore(t, b, file, map[string]string{"libraries": Replace, "hidden": Add})
+	undo(t, b)
+
+	h := openHistory(t, b)
+	defer h.Close()
+	songs, err := h.BlockedSongs(ctx)
+	require.NoError(t, err)
+	require.Len(t, songs, 1)
+	assert.True(t, songs[0].Disliked)
 }
 
 // Earlier versions kept hidden songs in the window's state, and the window

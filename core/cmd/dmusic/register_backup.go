@@ -296,6 +296,7 @@ func stageWithoutDaemon(path string, cause error) error {
 		return cause
 	}
 	defer lock.Close()
+	fmt.Fprintf(os.Stderr, "The player didn't start: %v\n", cause)
 	config, errConfig := appPaths.ConfigDir()
 	data, errData := appPaths.DataDir()
 	state, errState := appPaths.StateDir()
@@ -312,10 +313,20 @@ func stageWithoutDaemon(path string, cause error) error {
 	if err != nil {
 		return err
 	}
+	// The next start would refuse to replace part of a damaged library.db.
+	both := func(m map[string]string) bool {
+		return m["libraries"] == backup.Replace && m["favorites"] == backup.Replace
+	}
+	if backup.LibraryDamage(ctx, dirs) != nil && !both(modes) {
+		if full, err := restoreModes(info, nil, false); err != nil || !both(full) {
+			return errors.New("library.db is damaged; restore a full backup")
+		}
+		return fmt.Errorf("library.db is damaged; this restores it: dmusic restore \"%s\"", path)
+	}
 	if err := backup.Stage(ctx, dirs, path, modes); err != nil {
 		return err
 	}
-	fmt.Fprintln(os.Stderr, "The player can't start; the restore is applied at its next start.")
+	fmt.Fprintln(os.Stderr, "The restore is applied at the next start.")
 	return nil
 }
 

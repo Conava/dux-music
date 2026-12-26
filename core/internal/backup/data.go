@@ -512,6 +512,20 @@ func snapshotHistory(ctx context.Context, src, work, dst string) error {
 	return snapshot(ctx, tmp, dst)
 }
 
+// LibraryDamage is why library.db can't be read, nil when it can or the
+// trouble is another one.
+func LibraryDamage(ctx context.Context, d Dirs) error {
+	dir, err := scratch(d)
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	if _, _, err := currentLibraries(ctx, d, dir); Corrupt(err) {
+		return err
+	}
+	return nil
+}
+
 // currentLibraries reads the libraries and marks of library.db through a copy,
 // which may be migrated.
 func currentLibraries(ctx context.Context, d Dirs, scratch string) ([]source.Library, []library.Mark, error) {

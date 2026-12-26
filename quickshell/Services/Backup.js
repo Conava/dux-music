@@ -3,13 +3,23 @@
 // The parts of a backup as backup.inspect lists them: [{id, count, current, addable}].
 
 // every part, except one that would only remove what is on this device and the
-// unsent scrobbles, which may have been sent since; during setup the rules are
-// only the seeded one, so the backup's take its place even when it has none
+// unsent scrobbles, which may have been sent since. During setup the backup's
+// rules take the place of the seeded one, even when it has none, and leave any
+// the device has of its own.
 function preselected(parts, setup) {
     const out = {};
-    for (const p of parts)
-        out[p.id] = p.id !== "scrobbles" && (p.count > 0 || p.current === 0 || setup === true && p.id === "rules");
+    for (const p of parts) {
+        if (setup === true && p.id === "rules")
+            out[p.id] = p.current === 0 || p.seeded === true;
+        else
+            out[p.id] = p.id !== "scrobbles" && (p.count > 0 || p.current === 0);
+    }
     return out;
+}
+
+// the part whose database is a link to a drive that is away, "" for another error
+function awayPart(error) {
+    return /\b(\w+): \S+ is a link that leads nowhere/.exec(error ?? "")?.[1] ?? "";
 }
 
 // backup.restore's modes for the ticked parts; adding leaves out those that can only be replaced

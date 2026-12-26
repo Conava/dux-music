@@ -37,9 +37,45 @@ func TestTheLastAutomaticBackupWithPlaylistsStaysWhileTheDeviceHasNone(t *testin
 	require.NoError(t, err)
 	assert.Len(t, all, keptAuto+1, "only that one is kept besides")
 
+	// The playlists went missing a week ago: new ones don't end the wait.
 	addPlaylist(t, d, "New")
 	daily(t, d, folder, &now, 1)
+	assert.FileExists(t, withPlaylists)
+	now = now.Add(30 * 24 * time.Hour)
+	daily(t, d, folder, &now, 1)
 	assert.NoFileExists(t, withPlaylists)
+}
+
+func TestTheAutomaticBackupFromBeforePlaylistsWentMissingStaysAMonth(t *testing.T) {
+	folder, d := t.TempDir(), newDirs(t)
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	for _, name := range []string{"One", "Two", "Three"} {
+		addPlaylist(t, d, name)
+	}
+	daily(t, d, folder, &now, 1)
+	all := filepath.Join(folder, LastAuto(d).File)
+
+	// A tidy-up, and later the rest goes.
+	exec(t, d.playlistsDB(), "DELETE FROM playlists WHERE name = 'One'")
+	daily(t, d, folder, &now, 1)
+	earlier := filepath.Join(folder, LastAuto(d).File)
+	daily(t, d, folder, &now, 1)
+	last := filepath.Join(folder, LastAuto(d).File)
+	require.NoError(t, os.Remove(d.playlistsDB()))
+	addPlaylist(t, d, "New")
+
+	daily(t, d, folder, &now, keptAuto+2)
+	assert.FileExists(t, last, "the last before the loss")
+	assert.FileExists(t, all, "the one with the most")
+	assert.NoFileExists(t, earlier)
+	entries, err := os.ReadDir(folder)
+	require.NoError(t, err)
+	assert.Len(t, entries, keptAuto+2)
+
+	now = now.Add(30 * 24 * time.Hour)
+	daily(t, d, folder, &now, 1)
+	assert.NoFileExists(t, last)
+	assert.NoFileExists(t, all)
 }
 
 // A link into a drive that is away is not an empty set of playlists.

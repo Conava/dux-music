@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
+
+	"github.com/Conava/dux-music/core/internal/cache"
 )
 
 // Restoring takes two steps, since nothing is swapped under a running daemon.
@@ -71,6 +73,8 @@ type Part struct {
 	Current int `json:"current"`
 	// Addable says the part can be added to instead of replaced.
 	Addable bool `json:"addable"`
+	// Seeded says the device's only download rule is the one a new install gets.
+	Seeded bool `json:"seeded,omitempty"`
 }
 
 // Info describes a backup file.
@@ -199,7 +203,8 @@ func Inspect(ctx context.Context, d Dirs, file string) (Info, error) {
 		return Info{}, err
 	}
 	for _, p := range parts {
-		info.Parts = append(info.Parts, Part{ID: p, Count: max(m.Parts[p], 0), Current: current.Parts[p], Addable: slices.Contains(addable, p)})
+		info.Parts = append(info.Parts, Part{ID: p, Count: max(m.Parts[p], 0), Current: current.Parts[p], Addable: slices.Contains(addable, p),
+			Seeded: p == "rules" && current.Parts[p] == 1 && cache.OnlySeeded(d.Config)})
 	}
 	return info, nil
 }

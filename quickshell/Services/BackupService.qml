@@ -48,6 +48,9 @@ Singleton {
         const part = Backup.unreadablePart(error);
         if (part !== "")
             return I18n.tr("Couldn't back up. %1 can't be read.", "why a backup failed, %1 is a part of the backup").arg(partName(part));
+        const away = Backup.awayPart(error);
+        if (away !== "")
+            return I18n.tr("Couldn't back up. %1 can't be reached.", "why a backup failed, %1 is a part of the backup on a drive that is away").arg(partName(away));
         if (/disk is full/.test(error))
             return I18n.tr("Couldn't back up. The disk is full.", "status after a backup failed");
         return fallback;

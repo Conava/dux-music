@@ -2681,6 +2681,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't back up. %1 can't be reached.",
+    "translation": "",
+    "context": "why a backup failed, %1 is a part of the backup on a drive that is away",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't back up. %1 can't be read.",
     "translation": "",
     "context": "why a backup failed, %1 is a part of the backup",

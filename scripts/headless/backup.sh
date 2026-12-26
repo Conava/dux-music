@@ -264,7 +264,8 @@ printf 'not a database %.0s' $(seq 100) >"$db"
 dmusic-dev status >"$W/out/cli-nolibrary.log" 2>&1
 dmusic-dev restore "$file" >>"$W/out/cli-nolibrary.log" 2>&1
 expect "damaged library: CLI restore without a start" "$?" 0
-expect "damaged library: the failed start says what still works" "$(grep -c "dmusic restore <backup file>" "$W/out/cli-nolibrary.log")" 1
+grep -q "daemon exited during startup: library.db: .*dmusic restore <backup file>" "$W/out/cli-nolibrary.log"
+expect "damaged library: the failed start says why and what still works" "$?" 0
 dmusic-dev show -c "$W/tree" >>"$W/out/cli-nolibrary.log" 2>&1
 expect "damaged library: brought back" "$(libs)" Test
 rpc history.clear '{}' >/dev/null

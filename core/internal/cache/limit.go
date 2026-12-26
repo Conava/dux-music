@@ -37,6 +37,25 @@ func SeedRules(configDir string) error {
 	return atomicfile.WriteFile(limitPath(configDir), data, 0o600)
 }
 
+// OnlySeeded says whether the one rule in cache.json is the one a new install
+// gets.
+func OnlySeeded(configDir string) bool {
+	m, err := readFile(configDir)
+	if err != nil {
+		return false
+	}
+	got, errGot := json.Marshal(m["rules"])
+	rule := Rule{Kind: KindPlayed, Limit: &Limit{Bytes: DefaultLimit}}
+	data, errSeed := json.Marshal([]any{rule.saved()})
+	// Through any, so both have their keys in the same order.
+	var seed any
+	if errors.Join(errGot, errSeed, json.Unmarshal(data, &seed)) != nil {
+		return false
+	}
+	want, err := json.Marshal(seed)
+	return err == nil && string(got) == string(want)
+}
+
 // readFile reads cache.json; a missing file is empty.
 func readFile(dir string) (map[string]any, error) {
 	m := map[string]any{}

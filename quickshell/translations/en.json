@@ -1448,7 +1448,7 @@
   {
     "term": "Backup restored",
     "context": "Backup restored",
-    "reference": "Services/BackupService.qml:165",
+    "reference": "Services/BackupService.qml:168",
     "comment": "toast after restoring a backup"
   },
   {
@@ -1532,7 +1532,7 @@
   {
     "term": "Blocked songs and artists",
     "context": "Blocked songs and artists",
-    "reference": "Modules/Settings/BlockedCard.qml:13, Services/BackupService.qml:73",
+    "reference": "Modules/Settings/BlockedCard.qml:13, Services/BackupService.qml:76",
     "comment": "online services settings section | part of a backup"
   },
   {
@@ -1994,7 +1994,7 @@
   {
     "term": "Chosen lyrics and timing",
     "context": "Chosen lyrics and timing",
-    "reference": "Services/BackupService.qml:75",
+    "reference": "Services/BackupService.qml:78",
     "comment": "part of a backup"
   },
   {
@@ -2298,6 +2298,12 @@
     "comment": "status after a backup failed, %1 is the file"
   },
   {
+    "term": "Couldn't back up. %1 can't be reached.",
+    "context": "Couldn't back up. %1 can't be reached.",
+    "reference": "Services/BackupService.qml:53",
+    "comment": "why a backup failed, %1 is a part of the backup on a drive that is away"
+  },
+  {
     "term": "Couldn't back up. %1 can't be read.",
     "context": "Couldn't back up. %1 can't be read.",
     "reference": "Services/BackupService.qml:50",
@@ -2306,7 +2312,7 @@
   {
     "term": "Couldn't back up. The disk is full.",
     "context": "Couldn't back up. The disk is full.",
-    "reference": "Services/BackupService.qml:52",
+    "reference": "Services/BackupService.qml:55",
     "comment": "status after a backup failed"
   },
   {
@@ -2720,7 +2726,7 @@
   {
     "term": "Couldn't read %1",
     "context": "Couldn't read %1",
-    "reference": "Services/BackupService.qml:100",
+    "reference": "Services/BackupService.qml:103",
     "comment": "what a backup had to leave out, %1 is a list of file names"
   },
   {
@@ -2732,7 +2738,7 @@
   {
     "term": "Couldn't read the backup",
     "context": "Couldn't read the backup",
-    "reference": "Services/BackupService.qml:115",
+    "reference": "Services/BackupService.qml:118",
     "comment": "status after a backup file failed its checks"
   },
   {
@@ -2828,7 +2834,7 @@
   {
     "term": "Couldn't restore the backup",
     "context": "Couldn't restore the backup",
-    "reference": "Services/BackupService.qml:96",
+    "reference": "Services/BackupService.qml:99",
     "comment": "toast when a restore fails"
   },
   {
@@ -2840,25 +2846,25 @@
   {
     "term": "Couldn't restore. %1 can't be read.",
     "context": "Couldn't restore. %1 can't be read.",
-    "reference": "Services/BackupService.qml:88",
+    "reference": "Services/BackupService.qml:91",
     "comment": "why a restore was refused, %1 is a part of the data on this device"
   },
   {
     "term": "Couldn't restore. Not enough disk space.",
     "context": "Couldn't restore. Not enough disk space.",
-    "reference": "Services/BackupService.qml:94",
+    "reference": "Services/BackupService.qml:97",
     "comment": "why a restore was refused"
   },
   {
     "term": "Couldn't restore. Some logins were removed.",
     "context": "Couldn't restore. Some logins were removed.",
-    "reference": "Services/BackupService.qml:92",
+    "reference": "Services/BackupService.qml:95",
     "comment": "why a restore failed"
   },
   {
     "term": "Couldn't restore. Unlock or start the keyring first.",
     "context": "Couldn't restore. Unlock or start the keyring first.",
-    "reference": "Services/BackupService.qml:90",
+    "reference": "Services/BackupService.qml:93",
     "comment": "why a restore was refused"
   },
   {
@@ -3182,7 +3188,7 @@
   {
     "term": "Damaged files kept as %1",
     "context": "Damaged files kept as %1",
-    "reference": "Services/BackupService.qml:167",
+    "reference": "Services/BackupService.qml:170",
     "comment": "after a restore replaced files it couldn't read, %1 is a list of files"
   },
   {
@@ -3200,13 +3206,13 @@
   {
     "term": "Data here is damaged. Also restore %1 with Replace.",
     "context": "Data here is damaged. Also restore %1 with Replace.",
-    "reference": "Services/BackupService.qml:86",
+    "reference": "Services/BackupService.qml:89",
     "comment": "why a restore was refused, %1 is a list of parts"
   },
   {
     "term": "Data here is damaged. Restore a full backup first.",
     "context": "Data here is damaged. Restore a full backup first.",
-    "reference": "Services/BackupService.qml:85",
+    "reference": "Services/BackupService.qml:88",
     "comment": "why undoing a restore was refused"
   },
   {
@@ -3422,7 +3428,7 @@
   {
     "term": "Download rules",
     "context": "Download rules",
-    "reference": "Services/BackupService.qml:69",
+    "reference": "Services/BackupService.qml:72",
     "comment": "part of a backup"
   },
   {
@@ -3818,7 +3824,7 @@
   {
     "term": "Favorites and ratings",
     "context": "Favorites and ratings",
-    "reference": "Services/BackupService.qml:63",
+    "reference": "Services/BackupService.qml:66",
     "comment": "part of a backup"
   },
   {
@@ -4718,7 +4724,7 @@
   {
     "term": "Libraries",
     "context": "Libraries",
-    "reference": "Common/UiLabels.qml:86, Modules/PinTargetSheet.qml:39, Modules/Settings/SettingsTabs.qml:14, Modules/Setup/SetupView.qml:33, Services/BackupService.qml:61",
+    "reference": "Common/UiLabels.qml:86, Modules/PinTargetSheet.qml:39, Modules/Settings/SettingsTabs.qml:14, Modules/Setup/SetupView.qml:33, Services/BackupService.qml:64",
     "comment": "part of a backup | the music libraries: page, settings tab, section"
   },
   {
@@ -4844,7 +4850,7 @@
   {
     "term": "Listening history",
     "context": "Listening history",
-    "reference": "Modules/Settings/OnlineChoices.qml:47, Modules/Settings/OnlineSettings.qml:77, Services/BackupService.qml:67",
+    "reference": "Modules/Settings/OnlineChoices.qml:47, Modules/Settings/OnlineSettings.qml:77, Services/BackupService.qml:70",
     "comment": "part of a backup | setting: record plays and skips on this device"
   },
   {
@@ -4988,7 +4994,7 @@
   {
     "term": "Made by a newer version. Update the app first.",
     "context": "Made by a newer version. Update the app first.",
-    "reference": "Services/BackupService.qml:115",
+    "reference": "Services/BackupService.qml:118",
     "comment": "why a backup file can't be restored"
   },
   {
@@ -6452,7 +6458,7 @@
   {
     "term": "Playlists",
     "context": "Playlists",
-    "reference": "Common/UiLabels.qml:40, Common/UiLabels.qml:255, Modules/PinTargetSheet.qml:31, Services/BackupService.qml:65, Services/CatalogService.qml:265",
+    "reference": "Common/UiLabels.qml:40, Common/UiLabels.qml:255, Modules/PinTargetSheet.qml:31, Services/BackupService.qml:68, Services/CatalogService.qml:265",
     "comment": "part of a backup | playlists: page, section, library feature"
   },
   {
@@ -7124,7 +7130,7 @@
   {
     "term": "Replaced data is in %1",
     "context": "Replaced data is in %1",
-    "reference": "Services/BackupService.qml:169",
+    "reference": "Services/BackupService.qml:172",
     "comment": "after undoing a restore, %1 is a backup file"
   },
   {
@@ -7352,7 +7358,7 @@
   {
     "term": "Restore undone",
     "context": "Restore undone",
-    "reference": "Services/BackupService.qml:165",
+    "reference": "Services/BackupService.qml:168",
     "comment": "toast after undoing a restore"
   },
   {
@@ -7832,7 +7838,7 @@
   {
     "term": "Settings and layout",
     "context": "Settings and layout",
-    "reference": "Services/BackupService.qml:59",
+    "reference": "Services/BackupService.qml:62",
     "comment": "part of a backup"
   },
   {
@@ -9320,7 +9326,7 @@
   {
     "term": "Unsent scrobbles",
     "context": "Unsent scrobbles",
-    "reference": "Services/BackupService.qml:71",
+    "reference": "Services/BackupService.qml:74",
     "comment": "part of a backup"
   },
   {
