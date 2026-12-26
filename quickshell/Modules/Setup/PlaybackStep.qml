@@ -74,22 +74,9 @@ SetupStep {
                 title: I18n.tr("Preset", "equalizer setting")
                 enabled: root.eqUsable
 
-                DDropdown {
-                    id: presetDropdown
+                EqPresetDropdown {
+                    anchors.verticalCenter: parent.verticalCenter
                     enabled: presetRow.enabled
-                    dropdownWidth: SettingsMetrics.dropdownWidth
-                    options: PlayerService.eqPresetIds.map(id => Phrases.eqPresetLabel(id)).concat([I18n.tr("Custom", "option for your own values")])
-                    optionValues: PlayerService.eqPresetIds.concat(["custom"])
-                    onValueChanged: value => {
-                        if (value !== "custom")
-                            PlayerService.setEqualizerPreset(value);
-                    }
-                }
-
-                Binding {
-                    target: presetDropdown
-                    property: "currentValue"
-                    value: root.settings.equalizer.preset
                 }
             }
         }

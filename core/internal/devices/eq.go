@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/cmplx"
 	"os/exec"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,36 +40,134 @@ const (
 
 var eqChains = [2]string{"a", "b"}
 
-// EQ is the equalizer as set: on or off, and the gain in dB per
-// settings.EQBands entry.
-type EQ struct {
-	On    bool
-	Gains [10]float64
+// tuning is everything one copy of the chain is set to: the multiplier that
+// keeps it from clipping, the correction's filters and the band gains.
+type tuning struct {
+	pre   float64
+	corr  []settings.Filter
+	bands [10]float64
 }
 
-// preamp keeps boosts from clipping: the largest boost, as a cut.
-func preamp(g [10]float64) float64 {
-	peak := 0.0
-	for _, v := range g {
-		peak = max(peak, v)
+func tuningOf(s settings.Sound) tuning {
+	t := tuning{pre: preamp(s), bands: s.Bands}
+	if s.Correction != nil {
+		t.corr = s.Correction.Filters
 	}
-	return math.Pow(10, -peak/20)
+	return t
+}
+
+func (t tuning) equal(o tuning) bool {
+	return t.pre == o.pre && t.bands == o.bands && slices.Equal(t.corr, o.corr)
+}
+
+// sameChain says whether a chain built for t can be retuned to o: a filter's
+// type is fixed once the chain runs.
+func (t tuning) sameChain(o tuning) bool {
+	return slices.EqualFunc(t.corr, o.corr, func(a, b settings.Filter) bool { return a.Type == b.Type })
+}
+
+var filterLabels = map[string]string{settings.Peak: "bq_peaking", settings.LowShelf: "bq_lowshelf", settings.HighShelf: "bq_highshelf"}
+
+// biquad is a filter's coefficients, divided by a0.
+type biquad struct{ b0, b1, b2, a1, a2 float64 }
+
+// coefficients are the ones PipeWire's builtin biquads compute at rate.
+func coefficients(f settings.Filter, rate float64) biquad {
+	a := math.Pow(10, f.Gain/40)
+	w := math.Pi * min(f.Freq*2/rate, 1)
+	alpha, k := math.Sin(w)/(2*f.Q), math.Cos(w)
+	if w >= math.Pi {
+		// At the Nyquist frequency a low shelf is a plain gain, the others pass.
+		if f.Type == settings.LowShelf {
+			return biquad{b0: a * a}
+		}
+		return biquad{b0: 1}
+	}
+	var b0, b1, b2, a0, a1, a2 float64
+	switch k2 := 2 * math.Sqrt(a) * alpha; f.Type {
+	case settings.LowShelf:
+		b0, b1, b2 = a*((a+1)-(a-1)*k+k2), 2*a*((a-1)-(a+1)*k), a*((a+1)-(a-1)*k-k2)
+		a0, a1, a2 = (a+1)+(a-1)*k+k2, -2*((a-1)+(a+1)*k), (a+1)+(a-1)*k-k2
+	case settings.HighShelf:
+		b0, b1, b2 = a*((a+1)+(a-1)*k+k2), -2*a*((a-1)+(a+1)*k), a*((a+1)+(a-1)*k-k2)
+		a0, a1, a2 = (a+1)-(a-1)*k+k2, 2*((a-1)-(a+1)*k), (a+1)-(a-1)*k-k2
+	default:
+		b0, b1, b2 = 1+alpha*a, -2*k, 1-alpha*a
+		a0, a1, a2 = 1+alpha/a, -2*k, 1-alpha/a
+	}
+	return biquad{b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0}
+}
+
+// response is the filter's gain in dB at the frequency z = e^(-iw) stands for.
+func (c biquad) response(z complex128) float64 {
+	h := (complex(c.b0, 0) + z*(complex(c.b1, 0)+z*complex(c.b2, 0))) / (1 + z*(complex(c.a1, 0)+z*complex(c.a2, 0)))
+	return 20 * math.Log10(max(cmplx.Abs(h), 1e-12))
+}
+
+// peak is the loudest point in dB of the whole chain's curve, at the graph
+// rates in use: overlapping and narrow filters add up to more than any one.
+func peak(filters []settings.Filter) float64 {
+	loudest := 0.0
+	for _, rate := range []float64{44100, 48000, 96000} {
+		chain := make([]biquad, len(filters))
+		// The grid is fine enough for the narrowest filter; the centers make
+		// sure none is stepped over.
+		points := make([]float64, 0, 2048)
+		for i, f := range filters {
+			chain[i] = coefficients(f, rate)
+			points = append(points, f.Freq)
+		}
+		for f := 1.0; f < rate/2; f *= 1.005 {
+			points = append(points, f)
+		}
+		for _, f := range append(points, rate/2) {
+			z := cmplx.Exp(complex(0, -2*math.Pi*min(f, rate/2)/rate))
+			sum := 0.0
+			for _, c := range chain {
+				sum += c.response(z)
+			}
+			loudest = max(loudest, sum)
+		}
+	}
+	return loudest
+}
+
+// preamp is the multiplier ahead of the filters. No frequency comes out louder
+// than it went in, and a correction file's own preamp is kept when it cuts
+// more.
+func preamp(s settings.Sound) float64 {
+	var filters []settings.Filter
+	own := 0.0
+	if s.Correction != nil {
+		filters, own = slices.Clone(s.Correction.Filters), s.Correction.Preamp
+	}
+	for i, g := range s.Bands {
+		if g != 0 {
+			filters = append(filters, settings.Filter{Type: settings.Peak, Freq: float64(settings.EQBands[i]), Gain: g, Q: eqQ})
+		}
+	}
+	return math.Pow(10, min(own, -peak(filters), 0)/20)
 }
 
 // eqConf targets sink, or the system default when sink is empty. wait keeps
 // the stream unlinked instead of moving it to the default output when sink
 // goes away. Both copies start at g, a heard.
-func eqConf(sink string, wait bool, g [10]float64) string {
+func eqConf(sink string, wait bool, t tuning) string {
 	var nodes, links strings.Builder
 	nodes.WriteString(`          { type = builtin label = copy name = in }
           { type = builtin label = mixer name = mix control = { "Gain 1" = 1.0 "Gain 2" = 0.0 } }
 `)
 	for n, c := range eqChains {
-		fmt.Fprintf(&nodes, `          { type = builtin label = linear name = %spre control = { "Mult" = %s "Add" = 0.0 } }`+"\n", c, secs(preamp(g)))
+		fmt.Fprintf(&nodes, `          { type = builtin label = linear name = %spre control = { "Mult" = %s "Add" = 0.0 } }`+"\n", c, mult(t.pre))
 		fmt.Fprintf(&links, `          { output = "in:Out" input = "%spre:In" }`+"\n", c)
 		prev := c + "pre"
+		for i, f := range t.corr {
+			fmt.Fprintf(&nodes, `          { type = builtin label = %s name = %sc%d control = { "Freq" = %s "Q" = %s "Gain" = %s } }`+"\n", filterLabels[f.Type], c, i, secs(f.Freq), secs(f.Q), secs(f.Gain))
+			fmt.Fprintf(&links, `          { output = "%s:Out" input = "%sc%d:In" }`+"\n", prev, c, i)
+			prev = fmt.Sprintf("%sc%d", c, i)
+		}
 		for i, f := range settings.EQBands {
-			fmt.Fprintf(&nodes, `          { type = builtin label = bq_peaking name = %s%d control = { "Freq" = %d.0 "Q" = %v "Gain" = %s } }`+"\n", c, i, f, eqQ, secs(g[i]))
+			fmt.Fprintf(&nodes, `          { type = builtin label = bq_peaking name = %s%d control = { "Freq" = %d.0 "Q" = %v "Gain" = %s } }`+"\n", c, i, f, eqQ, secs(t.bands[i]))
 			fmt.Fprintf(&links, `          { output = "%s:Out" input = "%s%d:In" }`+"\n", prev, c, i)
 			prev = fmt.Sprintf("%s%d", c, i)
 		}
@@ -103,12 +204,19 @@ func eqConf(sink string, wait bool, g [10]float64) string {
 `
 }
 
-// chainParams sets copy c (0 or 1) to g.
-func chainParams(c int, g [10]float64) string {
+// mult keeps the precision of a large cut.
+func mult(v float64) string { return strconv.FormatFloat(v, 'f', 8, 64) }
+
+// chainParams sets copy c (0 or 1) to t.
+func chainParams(c int, t tuning) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, `{ params = [ "%spre:Mult" %s`, eqChains[c], secs(preamp(g)))
-	for i, v := range g {
-		fmt.Fprintf(&b, ` "%s%d:Gain" %s`, eqChains[c], i, secs(v))
+	name := eqChains[c]
+	fmt.Fprintf(&b, `{ params = [ "%spre:Mult" %s`, name, mult(t.pre))
+	for i, f := range t.corr {
+		fmt.Fprintf(&b, ` "%sc%d:Freq" %s "%sc%d:Q" %s "%sc%d:Gain" %s`, name, i, secs(f.Freq), name, i, secs(f.Q), name, i, secs(f.Gain))
+	}
+	for i, v := range t.bands {
+		fmt.Fprintf(&b, ` "%s%d:Gain" %s`, name, i, secs(v))
 	}
 	b.WriteString(" ] }")
 	return b.String()
@@ -136,14 +244,14 @@ type eqChild struct {
 	c     *child
 	sink  string
 	wait  bool
-	gains [10]float64
-	want  chan [10]float64
+	tuned tuning
+	want  chan tuning
 	quit  chan struct{}
 	done  chan struct{}
 }
 
-func startEQ(ctx context.Context, dir, sink string, wait bool, g [10]float64) (*eqChild, error) {
-	c, err := startChild(dir, "eq", eqConf(sink, wait, g))
+func startEQ(ctx context.Context, dir, sink string, wait bool, t tuning) (*eqChild, error) {
+	c, err := startChild(dir, "eq", eqConf(sink, wait, t))
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +259,7 @@ func startEQ(ctx context.Context, dir, sink string, wait bool, g [10]float64) (*
 		c.close()
 		return nil, err
 	}
-	e := &eqChild{c: c, sink: sink, wait: wait, gains: g, want: make(chan [10]float64, 1), quit: make(chan struct{}), done: make(chan struct{})}
+	e := &eqChild{c: c, sink: sink, wait: wait, tuned: t, want: make(chan tuning, 1), quit: make(chan struct{}), done: make(chan struct{})}
 	go func() {
 		defer close(e.done)
 		id := ""
@@ -162,21 +270,21 @@ func startEQ(ctx context.Context, dir, sink string, wait bool, g [10]float64) (*
 	return e, nil
 }
 
-// retune moves the gains to g; the newest g wins.
-func (e *eqChild) retune(g [10]float64) {
-	if g == e.gains {
+// retune moves the chain to t, which it fits; the newest t wins.
+func (e *eqChild) retune(t tuning) {
+	if t.equal(e.tuned) {
 		return
 	}
-	e.gains = g
+	e.tuned = t
 	// The file is what a restarted child reads.
-	if err := e.c.rewrite(eqConf(e.sink, e.wait, g)); err != nil {
+	if err := e.c.rewrite(eqConf(e.sink, e.wait, t)); err != nil {
 		log.Warnf("equalizer on %s: can't write its config: %v", e.sink, err)
 	}
 	select {
 	case <-e.want:
 	default:
 	}
-	e.want <- g
+	e.want <- t
 }
 
 // sleep waits d or until quit; false means quit.
@@ -189,24 +297,24 @@ func sleep(quit <-chan struct{}, d time.Duration) bool {
 	}
 }
 
-// tune applies each wanted g to the muted copy and crossfades to it. A g
+// tune applies each wanted tuning to the muted copy and crossfades to it. One
 // that arrives meanwhile follows once that is done. gen changes when the
 // child restarts.
-func tune(want <-chan [10]float64, quit <-chan struct{}, apply func(bands string, fade []string) error, gen func() uint64) {
+func tune(want <-chan tuning, quit <-chan struct{}, apply func(bands string, fade []string) error, gen func() uint64) {
 	heard, seen := 0, gen()
 	for {
-		var g [10]float64
+		var t tuning
 		select {
 		case <-quit:
 			return
-		case g = <-want:
+		case t = <-want:
 		}
 		// A restarted child came up from the config file: copy a heard.
 		if n := gen(); n != seen {
 			heard, seen = 0, n
 		}
 		muted := 1 - heard
-		err := apply(chainParams(muted, g), fadeParams(heard))
+		err := apply(chainParams(muted, t), fadeParams(heard))
 		select {
 		case <-quit:
 			return

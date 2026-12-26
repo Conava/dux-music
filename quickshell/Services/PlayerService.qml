@@ -1307,6 +1307,8 @@ Singleton {
     readonly property var settings: SettingsService.settings
     readonly property var eqBands: SettingsService.eqBands
     readonly property var eqPresetIds: SettingsService.eqPresetIds
+    readonly property var eqOwnPresets: SettingsService.eqOwnPresets
+    readonly property var eqSound: SettingsService.eqSound
     readonly property real volumeMax: SettingsService.volumeMax
     readonly property var lyricsProviders: SettingsService.lyricsProviders
     readonly property var scrobble: SettingsService.scrobble
@@ -1517,6 +1519,14 @@ Singleton {
     }
     function setEqualizerBand(index, gain) {
         SettingsService.setEqualizerBand(index, gain);
+    }
+
+    function changeEqualizer(change) {
+        SettingsService.changeEqualizer(change);
+    }
+
+    function importCorrection(path) {
+        SettingsService.importCorrection(path);
     }
     function setLyricsProviderEnabled(id, enabled) {
         SettingsService.setLyricsProviderEnabled(id, enabled);

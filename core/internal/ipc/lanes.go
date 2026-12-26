@@ -110,6 +110,7 @@ var lanes = map[string]access{
 	"settings.set":  {writes: []string{laneSettings, lanePlay}},
 	"services.seen": reads(laneSettings), "services.confirm": writes(laneSettings),
 	"proxy.setPassword": {writes: []string{laneSettings, lanePlay}},
+	"equalizer.import":  {writes: []string{laneSettings, lanePlay}},
 
 	// Hearts and ratings of a library stay in order, and the pages of that
 	// library that show them wait, or they would undo what the window shows.

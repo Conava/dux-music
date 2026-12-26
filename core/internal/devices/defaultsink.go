@@ -31,6 +31,8 @@ type defaultSink struct {
 	now     string
 	was     string
 	movedAt time.Time
+	// moved gets a value when the default changes; New makes it.
+	moved chan struct{}
 }
 
 func (d *defaultSink) set(name string) {
@@ -38,7 +40,17 @@ func (d *defaultSink) set(name string) {
 	defer d.mu.Unlock()
 	if name != d.now {
 		d.was, d.now, d.movedAt = d.now, name, time.Now()
+		select {
+		case d.moved <- struct{}{}:
+		default:
+		}
 	}
+}
+
+func (d *defaultSink) current() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.now
 }
 
 // lost says id was the default when it went away.
@@ -46,6 +58,14 @@ func (d *defaultSink) lost(id string) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return id == d.now || id == d.was && time.Since(d.movedAt) < defaultSinkMoved
+}
+
+// read asks once for the default output; watch follows it from there.
+func (d *defaultSink) read(ctx context.Context) {
+	out, err := pwRun(ctx, "pw-metadata", "-n", "default", "0", "default.audio.sink")
+	if name := defaultSinkIn(out); err == nil && name != "" {
+		d.set(name)
+	}
 }
 
 // watch runs until ctx ends, starting pw-metadata again if PipeWire restarts.

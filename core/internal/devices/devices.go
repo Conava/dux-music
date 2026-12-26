@@ -20,6 +20,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/settings"
 )
 
 const (
@@ -33,6 +34,9 @@ const (
 	// the others keep playing. A single output follows PauseOnDisconnect.
 	DisconnectPause    = "pause"
 	DisconnectContinue = "continue"
+
+	// multiKey keys the one sound of several outputs played at once.
+	multiKey = "multi"
 )
 
 type Device struct {
@@ -63,6 +67,10 @@ type State struct {
 	// (the built-in player can't reach it) or unavailable (no PipeWire, or it
 	// failed: Error says why).
 	Equalizer string `json:"equalizer"`
+	// EQOutput is the key a sound per output is kept under for what plays
+	// now, and EQOutputName that output's name, when known.
+	EQOutput     string `json:"eqOutput"`
+	EQOutputName string `json:"eqOutputName"`
 	// Errors are the current problems; Error is their messages joined.
 	Errors []Reason `json:"errors,omitempty"`
 	Error  string   `json:"error,omitempty"`
@@ -191,7 +199,7 @@ type Service struct {
 	listCh    chan json.RawMessage
 	testDone  chan struct{}
 	ended     chan struct{}
-	eqCh      chan EQ
+	eqCh      chan settings.Equalizer
 	defaults  defaultSink
 	backendCh chan struct{}
 	changed   chan struct{}
@@ -211,7 +219,7 @@ type Service struct {
 	chosen   []string
 	casting  Extra
 	multi    *multi
-	eq       EQ
+	eq       settings.Equalizer
 	eqc      *eqChild
 	testTone bool
 	err      Reason
@@ -225,7 +233,7 @@ type Service struct {
 // New loads the saved choice. runDir holds the PipeWire child configs; eq is
 // the equalizer as the settings have it; extra, when not nil, adds its
 // devices to the list.
-func New(p Player, configDir, runDir string, eq EQ, extra Extra, publish func(State)) *Service {
+func New(p Player, configDir, runDir string, eq settings.Equalizer, extra Extra, publish func(State)) *Service {
 	s := &Service{
 		player:    p,
 		path:      filepath.Join(configDir, fileName),
@@ -235,8 +243,9 @@ func New(p Player, configDir, runDir string, eq EQ, extra Extra, publish func(St
 		listCh:    make(chan json.RawMessage, 1),
 		testDone:  make(chan struct{}, 1),
 		ended:     make(chan struct{}, 1),
-		eqCh:      make(chan EQ, 1),
+		eqCh:      make(chan settings.Equalizer, 1),
 		backendCh: make(chan struct{}, 1),
+		defaults:  defaultSink{moved: make(chan struct{}, 1)},
 		changed:   make(chan struct{}, 1),
 		extra:     extra,
 		eq:        eq,
@@ -257,6 +266,8 @@ func (s *Service) Run(ctx context.Context) {
 	defer s.multi.stop()
 	defer s.stopEQ()
 	if s.canMulti {
+		// Known before anything plays, so the first sound is the right one.
+		s.defaults.read(ctx)
 		go s.defaults.watch(ctx)
 	}
 	s.selected = []string{Default}
@@ -298,6 +309,10 @@ func (s *Service) Run(ctx context.Context) {
 				}
 			}
 			s.update()
+		case <-s.defaults.moved:
+			// "System default" sounds as the sink it now stands for.
+			s.tuneEQ(ctx)
+			s.update()
 		case <-s.changed:
 			s.update()
 		case <-s.testDone:
@@ -338,7 +353,7 @@ func (s *Service) ExtraEnded() {
 
 // OnEqualizer takes the equalizer settings after a change. Like
 // OnDeviceList it never blocks; the newest settings win.
-func (s *Service) OnEqualizer(e EQ) {
+func (s *Service) OnEqualizer(e settings.Equalizer) {
 	select {
 	case <-s.eqCh:
 	default:
@@ -347,21 +362,56 @@ func (s *Service) OnEqualizer(e EQ) {
 }
 
 // setEQ retunes a running equalizer live; turning it on or off reroutes.
-func (s *Service) setEQ(ctx context.Context, e EQ) {
+func (s *Service) setEQ(ctx context.Context, e settings.Equalizer) {
 	was := s.eq
 	s.eq = e
-	if was.On != e.On {
-		if s.casting == nil {
-			if err := s.apply(ctx, s.selected); err != nil {
-				log.Warnf("devices: equalizer: %v", err)
-				s.err = outputFailed
-			}
-		}
+	if was.Enabled != e.Enabled {
+		s.reroute(ctx)
 		return
 	}
-	if s.eqc != nil {
-		s.eqc.retune(e.Gains)
+	s.tuneEQ(ctx)
+}
+
+// tuneEQ moves a running equalizer to the sound of what plays. A correction
+// with other filters needs a new chain.
+func (s *Service) tuneEQ(ctx context.Context) {
+	if s.eqc == nil {
+		return
 	}
+	t := tuningOf(s.eq.For(s.keyOf(s.selected)))
+	switch {
+	case s.eqc.tuned.sameChain(t):
+		s.eqc.retune(t)
+	case s.casting != nil:
+		// It starts again when playback comes back.
+		s.stopEQ()
+	default:
+		s.reroute(ctx)
+	}
+}
+
+func (s *Service) reroute(ctx context.Context) {
+	if s.casting != nil {
+		return
+	}
+	if err := s.apply(ctx, s.selected); err != nil {
+		log.Warnf("devices: equalizer: %v", err)
+		s.err = outputFailed
+	}
+}
+
+// keyOf names the sound that plays on sel.
+func (s *Service) keyOf(sel []string) string {
+	switch {
+	case len(sel) > 1:
+		return multiKey
+	case len(sel) == 1 && sel[0] != Default:
+		return deviceKey(sel[0])
+	}
+	if sink := s.defaults.current(); sink != "" {
+		return deviceKey(sink)
+	}
+	return settings.DefaultOutput
 }
 
 func (s *Service) stopEQ() {
@@ -371,11 +421,11 @@ func (s *Service) stopEQ() {
 	}
 }
 
-// viaEQ puts the equalizer in front of sink ("" is the system default) and
-// returns the device and env mpv plays to then. With the equalizer off, or
+// viaEQ puts the equalizer in front of sink ("" is the system default), with
+// the sound of the outputs sel, and returns the device and env mpv plays to then. With the equalizer off, or
 // when it fails, mpv plays to device with env.
-func (s *Service) viaEQ(ctx context.Context, sink, device string, env []string) (string, []string) {
-	if !s.eq.On || s.player.Builtin() {
+func (s *Service) viaEQ(ctx context.Context, sel []string, sink, device string, env []string) (string, []string) {
+	if !s.eq.Enabled || s.player.Builtin() {
 		return device, env
 	}
 	if !s.canMulti {
@@ -383,10 +433,11 @@ func (s *Service) viaEQ(ctx context.Context, sink, device string, env []string) 
 		return device, env
 	}
 	wait := env != nil
-	if s.eqc == nil || s.eqc.sink != sink || s.eqc.wait != wait {
+	t := tuningOf(s.eq.For(s.keyOf(sel)))
+	if s.eqc == nil || s.eqc.sink != sink || s.eqc.wait != wait || !s.eqc.tuned.sameChain(t) {
 		// A new target is a new child; mpv's stream waits for it meanwhile.
 		s.stopEQ()
-		e, err := startEQ(ctx, s.multi.dir, sink, wait, s.eq.Gains)
+		e, err := startEQ(ctx, s.multi.dir, sink, wait, t)
 		if err != nil {
 			log.Warnf("devices: equalizer: %v", err)
 			s.eqErr = eqFailed
@@ -397,8 +448,31 @@ func (s *Service) viaEQ(ctx context.Context, sink, device string, env []string) 
 		}
 		s.eqc = e
 	}
-	s.eqc.retune(s.eq.Gains)
+	s.eqc.retune(t)
 	return EQDevice, WaitEnv
+}
+
+// EQOutput is the key of what plays, for an equalizer change that names no
+// output; empty when the service doesn't answer.
+func (s *Service) EQOutput(ctx context.Context) string {
+	var key string
+	err := s.do(ctx, func(context.Context) error {
+		key = s.keyOf(s.localSelection())
+		return nil
+	})
+	if err != nil {
+		return ""
+	}
+	return key
+}
+
+// localSelection is the local choice a sound is for: while casting, the one playback
+// returns to.
+func (s *Service) localSelection() []string {
+	if s.casting != nil {
+		return s.chosen
+	}
+	return s.selected
 }
 
 func (s *Service) State() State {
@@ -574,7 +648,7 @@ func (s *Service) apply(ctx context.Context, sel []string) error {
 				env = WaitEnv
 			}
 		}
-		device, env = s.viaEQ(ctx, sink, device, env)
+		device, env = s.viaEQ(ctx, sel, sink, device, env)
 		if err := s.player.SetAudioOutput(ctx, device, env); err != nil {
 			return err
 		}
@@ -592,7 +666,7 @@ func (s *Service) apply(ctx context.Context, sel []string) error {
 		s.fallBack(ctx)
 		return err
 	}
-	device, env := s.viaEQ(ctx, combineNode, MultiDevice, WaitEnv)
+	device, env := s.viaEQ(ctx, sel, combineNode, MultiDevice, WaitEnv)
 	if err := s.player.SetAudioOutput(ctx, device, env); err != nil {
 		s.fallBack(ctx)
 		return err
@@ -739,7 +813,7 @@ func (s *Service) update() {
 	}
 	eq := "off"
 	switch {
-	case !s.eq.On:
+	case !s.eq.Enabled:
 	case s.casting != nil:
 		eq = "casting"
 	case s.player.Builtin():
@@ -749,6 +823,7 @@ func (s *Service) update() {
 	default:
 		eq = "unavailable"
 	}
+	local := s.localSelection()
 	var errs []Reason
 	if s.err.Code != "" {
 		errs = append(errs, s.err)
@@ -761,6 +836,7 @@ func (s *Service) update() {
 		msgs[i] = e.Message
 	}
 	st := State{Devices: devs, Selected: slices.Clone(s.selected), Delays: s.prefs.delays(s.selected),
+		EQOutput: s.keyOf(local), EQOutputName: s.outputName(local),
 		PauseOnDisconnect: s.prefs.PauseOnDisconnect, CanMulti: s.canMulti, TestTone: s.testTone, Equalizer: eq, Errors: errs, Error: strings.Join(msgs, "; ")}
 	s.mu.Lock()
 	same := reflect.DeepEqual(st, s.state)
@@ -769,6 +845,17 @@ func (s *Service) update() {
 	if !same {
 		s.publish(st)
 	}
+}
+
+// outputName is the name of the output a sound on sel is for.
+func (s *Service) outputName(sel []string) string {
+	switch {
+	case len(sel) != 1:
+		return ""
+	case sel[0] == Default:
+		return s.names[s.defaults.current()]
+	}
+	return s.names[sel[0]]
 }
 
 func (s *Service) load() error {

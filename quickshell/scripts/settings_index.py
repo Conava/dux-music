@@ -31,7 +31,7 @@ PAGES = {
 }
 
 # component files whose rows belong to a page's sub-pages
-EXTRA_FILES = {"libraries": ["LibraryPage.qml", "ConnectionCard.qml"], "downloads": ["DownloadedTracks.qml"], "online": ["BlockedCard.qml"]}
+EXTRA_FILES = {"libraries": ["LibraryPage.qml", "ConnectionCard.qml"], "downloads": ["DownloadedTracks.qml"], "playback": ["EqualizerCard.qml"], "online": ["BlockedCard.qml"]}
 
 # shared row components: where a page places one, its entries stand in that place
 SHARED = {

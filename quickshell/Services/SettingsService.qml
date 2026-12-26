@@ -18,10 +18,16 @@ Singleton {
             "replayGain": "track",
             "keepRunning": true,
             "speed": 1,
+            // preset, own, bands and correction are the shared sound; outputs holds what differs per device key
             "equalizer": {
                 "enabled": false,
                 "preset": "flat",
-                "bands": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+                "own": "",
+                "bands": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                "correction": null,
+                "perOutput": false,
+                "outputs": {},
+                "presets": {}
             },
             // "off" | "random" | "similar"
             "autoContinue": "similar",
@@ -69,6 +75,12 @@ Singleton {
     property var eqBands: [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
     property var eqPresets: ({})
     readonly property var eqPresetIds: Object.keys(eqPresets)
+    readonly property var eqOwnPresets: Object.keys(settings.equalizer.presets ?? {}).sort((a, b) => a.localeCompare(b))
+    // {preset, own, bands, correction} of what plays now
+    readonly property var eqSound: {
+        const eq = settings.equalizer;
+        return (eq.perOutput ? eq.outputs?.[OutputService.eqOutput] : null) ?? eq;
+    }
     // the daemon can drive the system output's volume; the status of settings.get or the player says so
     property bool systemVolume: false
     // status.ffmpeg: silence and loudness can be measured
@@ -229,23 +241,59 @@ Singleton {
     // settings.set requests in flight
     property int _settingsBusy: 0
 
+    // preset: a built-in id or the name of one of the user's
     function setEqualizerPreset(preset) {
-        const bands = (eqPresets[preset] ?? _eqBandsNow()).slice();
-        _eqDraft = bands;
-        _sendEqualizer({
-            "preset": preset,
+        const bands = (eqPresets[preset] ?? settings.equalizer.presets?.[preset] ?? _eqBandsNow()).slice();
+        _eqDraft = {
+            "output": OutputService.eqOutput,
             "bands": bands
-        });
+        };
+        _sendEqualizer(_forOutput({
+            "preset": preset
+        }));
     }
 
     function setEqualizerBand(index, gain) {
         const bands = _eqBandsNow().slice();
         bands[index] = gain;
-        _eqDraft = bands;
-        _sendEqualizer({
-            "preset": "custom",
+        _eqDraft = {
+            "output": OutputService.eqOutput,
             "bands": bands
+        };
+        _sendEqualizer(_forOutput({
+            "bands": bands
+        }));
+    }
+
+    // perOutput, save, rename, delete and correction: each one counts, so none waits in the band queue
+    function changeEqualizer(change) {
+        _eqDraft = null;
+        DaemonBridge.request("settings.set", {
+            "equalizer": _forOutput(change)
+        }, I18n.tr("Couldn't save the setting", "toast when the daemon refuses a settings change"), r => {
+            if (root._settingsBusy === 0)
+                root._applySettings(r);
         });
+    }
+
+    function importCorrection(path) {
+        const params = {
+            "file": path
+        };
+        if (settings.equalizer.perOutput)
+            params.output = OutputService.eqOutput;
+        DaemonBridge.request("equalizer.import", params, I18n.tr("Couldn't read the correction file", "toast when an equalizer correction file is refused"), r => {
+            if (root._settingsBusy === 0)
+                root._applySettings(r);
+            DaemonBridge.notice(I18n.tr("Correction imported", "toast after importing a headphone correction file"));
+        });
+    }
+
+    // with a sound per output, a change goes to the one the view shows
+    function _forOutput(change) {
+        return settings.equalizer.perOutput ? Object.assign({
+            "output": OutputService.eqOutput
+        }, change) : change;
     }
 
     // enabled: {id: bool}; providers it doesn't name stay as they are
@@ -408,7 +456,8 @@ Singleton {
     property var _eqQueued: null
 
     function _eqBandsNow() {
-        return _eqDraft ?? settings.equalizer.bands;
+        const draft = _eqDraft;
+        return draft && (!settings.equalizer.perOutput || draft.output === OutputService.eqOutput) ? draft.bands : eqSound.bands;
     }
 
     // Each change rebuilds the daemon's filter chain, so one goes at a time and the latest waits.

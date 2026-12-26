@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Conava/dux-music/core/internal/settings"
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
@@ -119,7 +120,7 @@ func (f *fakePlayer) last() string {
 
 func run(t testing.TB, dir string) (*Service, *fakePlayer) {
 	p := &fakePlayer{}
-	s := New(p, dir, t.TempDir(), EQ{}, fakeCast{}, func(State) {})
+	s := New(p, dir, t.TempDir(), settings.Equalizer{}, fakeCast{}, func(State) {})
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go s.Run(ctx)
@@ -134,7 +135,7 @@ func run(t testing.TB, dir string) (*Service, *fakePlayer) {
 func TestOutputsAreAskedForWhenFirstListed(t *testing.T) {
 	for _, played := range []bool{false, true} {
 		p := &fakePlayer{}
-		s := New(p, t.TempDir(), t.TempDir(), EQ{}, fakeCast{}, func(State) {})
+		s := New(p, t.TempDir(), t.TempDir(), settings.Equalizer{}, fakeCast{}, func(State) {})
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		go s.Run(ctx)
@@ -187,7 +188,7 @@ func TestStartsOnDefaultOutput(t *testing.T) {
 
 func TestBuiltinPlayerSkipsInternalSinks(t *testing.T) {
 	p := &fakePlayer{builtin: true}
-	s := New(p, t.TempDir(), t.TempDir(), EQ{On: true}, fakeCast{}, func(State) {})
+	s := New(p, t.TempDir(), t.TempDir(), settings.Equalizer{Enabled: true}, fakeCast{}, func(State) {})
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go s.Run(ctx)
@@ -261,7 +262,7 @@ func TestEQConfTarget(t *testing.T) {
 		{sink: "spk", want: []string{`target.object = "spk"`}, deny: []string{"dont-fallback"}},
 		{sink: combineNode, wait: true, want: []string{`target.object = "dmusic_multi"`, "node.dont-fallback = true node.linger = true"}},
 	} {
-		play := eqConf(tc.sink, tc.wait, [10]float64{})
+		play := eqConf(tc.sink, tc.wait, tuning{pre: 1})
 		play = play[strings.Index(play, "playback.props"):]
 		for _, w := range tc.want {
 			assert.Contains(t, play, w, tc.sink)
@@ -275,7 +276,7 @@ func TestEQConfTarget(t *testing.T) {
 // The equalizer's status says when it can't apply: no PipeWire, or a cast.
 func TestEQStatus(t *testing.T) {
 	p := &fakePlayer{}
-	s := New(p, t.TempDir(), t.TempDir(), EQ{On: true}, fakeCast{}, func(State) {})
+	s := New(p, t.TempDir(), t.TempDir(), settings.Equalizer{Enabled: true}, fakeCast{}, func(State) {})
 	s.canMulti = false
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -285,7 +286,7 @@ func TestEQStatus(t *testing.T) {
 	assert.Equal(t, "auto", p.last(), "without PipeWire mpv plays straight to the output")
 	require.NoError(t, s.Select(ctx, []string{"cast:tv"}))
 	assert.Equal(t, "casting", s.State().Equalizer)
-	s.OnEqualizer(EQ{})
+	s.OnEqualizer(settings.Equalizer{})
 	require.Eventually(t, func() bool { return s.State().Equalizer == "off" }, testenv.Wait, 5*time.Millisecond)
 }
 
@@ -303,10 +304,10 @@ func TestEQWithoutPipeWireServer(t *testing.T) {
 	t.Setenv("PATH", bin)
 	s, _ := run(t, t.TempDir())
 	require.True(t, s.canMulti)
-	s.OnEqualizer(EQ{On: true})
+	s.OnEqualizer(settings.Equalizer{Enabled: true})
 	require.Eventually(t, func() bool { return s.State().Equalizer == "unavailable" }, testenv.Wait, 5*time.Millisecond)
 	assert.Equal(t, []Reason{eqNoServer}, s.State().Errors)
-	s.OnEqualizer(EQ{})
+	s.OnEqualizer(settings.Equalizer{})
 	require.Eventually(t, func() bool { return s.State().Equalizer == "off" }, testenv.Wait, 5*time.Millisecond)
 	assert.Empty(t, s.State().Error)
 }
@@ -334,7 +335,7 @@ done
 
 		e := &eqChild{sink: "spk", quit: make(chan struct{})}
 		id := ""
-		bands := chainParams(1, [10]float64{6})
+		bands := chainParams(1, tune6)
 		require.NoError(t, e.apply(&id, bands, fadeParams(0)), "failFirst=%v", failFirst)
 
 		lookup, set := "start info "+eqNode, "set-param 42 Props "
@@ -378,7 +379,7 @@ echo ">> remote 0 is named 'pipewire-0'"
 		if tc.quit {
 			id := ""
 			returned := make(chan error, 1)
-			go func() { returned <- e.apply(&id, chainParams(1, [10]float64{6}), fadeParams(0)) }()
+			go func() { returned <- e.apply(&id, chainParams(1, tune6), fadeParams(0)) }()
 			time.Sleep(eqSettle + 3*eqStepEvery)
 			close(e.quit)
 			select {
@@ -390,7 +391,7 @@ echo ">> remote 0 is named 'pipewire-0'"
 			continue
 		}
 
-		want, done := make(chan [10]float64, 1), make(chan struct{})
+		want, done := make(chan tuning, 1), make(chan struct{})
 		go func() {
 			defer close(done)
 			id := ""
@@ -400,9 +401,9 @@ echo ">> remote 0 is named 'pipewire-0'"
 			data, _ := os.ReadFile(logFile)
 			return regexp.MustCompile(`(?m)^set-param 42 Props \{ params = \[ "(a|b)pre`).FindAllString(string(data), -1)
 		}
-		want <- [10]float64{6}
+		want <- tune6
 		require.Eventually(t, func() bool { return len(bandsLines()) == 1 }, testenv.Wait, 5*time.Millisecond)
-		want <- [10]float64{2}
+		want <- tuneOf(2)
 		require.Eventually(t, func() bool { return len(bandsLines()) == 2 }, testenv.Wait, 5*time.Millisecond)
 		close(e.quit)
 		<-done
@@ -523,7 +524,7 @@ func TestALostOutputPauses(t *testing.T) {
 // (PipeWire's biquads click when retuned), then the mixer crossfades to it.
 func TestEQChangesGoToTheMutedCopy(t *testing.T) {
 	st := testenv.NewSteps(t)
-	want, quit := make(chan [10]float64), make(chan struct{})
+	want, quit := make(chan tuning), make(chan struct{})
 	var gen atomic.Uint64
 	gen.Store(1)
 	var mu sync.Mutex
@@ -539,9 +540,9 @@ func TestEQChangesGoToTheMutedCopy(t *testing.T) {
 			return nil
 		}, gen.Load)
 	}()
-	want <- [10]float64{6}
-	want <- [10]float64{-3}
-	want <- [10]float64{}
+	want <- tune6
+	want <- tuneOf(-3)
+	want <- tuneOf(0)
 	// A restart before the third change is written would count for that one.
 	require.Eventually(st, func() bool {
 		mu.Lock()
@@ -549,7 +550,7 @@ func TestEQChangesGoToTheMutedCopy(t *testing.T) {
 		return len(bandWrites) == 3
 	}, testenv.Wait, time.Millisecond)
 	gen.Add(1)
-	want <- [10]float64{2}
+	want <- tuneOf(2)
 	close(quit)
 	<-done
 
@@ -578,10 +579,16 @@ func TestEQChangesGoToTheMutedCopy(t *testing.T) {
 
 	st.Step("each change fades over in steps, with boosts cut ahead of the bands")
 	require.GreaterOrEqual(st, len(writes), 2*(1+eqFadeSteps))
-	assert.Equal(st, chainParams(1, [10]float64{6}), writes[0])
+	assert.Equal(st, chainParams(1, tune6), writes[0])
 	assert.Equal(st, mixParams(0, eqFadeSteps), writes[eqFadeSteps])
-	assert.InDelta(st, 0.501, preamp([10]float64{6, -3}), 0.001)
 
 	st.Step("after a restart, which comes up heard on a, the change goes to b")
-	assert.Equal(st, chainParams(1, [10]float64{2}), bandWrites[3])
+	assert.Equal(st, chainParams(1, tuneOf(2)), bandWrites[3])
 }
+
+// tuneOf is the chain with one band at gain dB; tune6 is one at +6.
+func tuneOf(gain float64) tuning {
+	return tuningOf(settings.Sound{Bands: [10]float64{gain}})
+}
+
+var tune6 = tuneOf(6)

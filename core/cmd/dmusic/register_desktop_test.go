@@ -8,19 +8,19 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/Conava/dux-music/core/internal/devices"
 	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/player"
+	"github.com/Conava/dux-music/core/internal/settings"
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 type heardDevices struct{ calls chan string }
 
-func (h heardDevices) OnDeviceList(json.RawMessage) { h.calls <- "list" }
-func (h heardDevices) OnBackend()                   { h.calls <- "backend" }
-func (h heardDevices) OnEqualizer(devices.EQ)       {}
-func (h heardDevices) ExtrasChanged()               {}
-func (h heardDevices) ExtraEnded()                  {}
+func (h heardDevices) OnDeviceList(json.RawMessage)   { h.calls <- "list" }
+func (h heardDevices) OnBackend()                     { h.calls <- "backend" }
+func (h heardDevices) OnEqualizer(settings.Equalizer) {}
+func (h heardDevices) ExtrasChanged()                 {}
+func (h heardDevices) ExtraEnded()                    {}
 
 // What the player announces reaches the devices service.
 func TestDevicesHearTheBackendAndItsOutputs(t *testing.T) {

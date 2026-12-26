@@ -3,10 +3,13 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
+	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/godbus/dbus/v5"
+	"github.com/spf13/cobra"
 
 	"github.com/Conava/dux-music/core/internal/cast"
 	"github.com/Conava/dux-music/core/internal/devices"
@@ -18,7 +21,36 @@ import (
 	"github.com/Conava/dux-music/core/internal/winrules"
 )
 
+var equalizerCmd = &cobra.Command{
+	Use:   "equalizer",
+	Short: "Equalizer",
+	Args:  cobra.NoArgs,
+}
+
+var equalizerImportCmd = &cobra.Command{
+	Use:   "import <file>",
+	Short: "Import a headphone correction (AutoEQ or Equalizer APO parametric file)",
+	Args:  cobra.ExactArgs(1),
+	RunE: func(_ *cobra.Command, args []string) error {
+		path, err := filepath.Abs(args[0])
+		if err != nil {
+			return err
+		}
+		var reply map[string]any
+		if err := call(true, "equalizer.import", map[string]any{"file": path}, &reply); err != nil {
+			return err
+		}
+		if jsonOutput {
+			return printJSON(reply)
+		}
+		fmt.Println("Correction imported")
+		return nil
+	},
+}
+
 func init() {
+	equalizerCmd.AddCommand(equalizerImportCmd)
+	rootCmd.AddCommand(equalizerCmd)
 	addFeature(feature{register: func(*ipc.Registry, *daemon) {}, start: startMpris})
 
 	var dev *devices.Service
@@ -29,8 +61,13 @@ func init() {
 			if castBridge != nil {
 				extra = castOutputs{castBridge}
 			}
-			dev = devices.New(d.Player, d.ConfigDir, filepath.Join(appPaths.SocketDir(), ipc.AppName), eqOf(d.Settings.Get()), extra,
+			dev = devices.New(d.Player, d.ConfigDir, filepath.Join(appPaths.SocketDir(), ipc.AppName), d.Settings.Get().Equalizer, extra,
 				func(st devices.State) { d.Bus.Publish(devices.Topic, st) })
+			d.Settings.SetOutput(func() string {
+				ctx, cancel := context.WithTimeout(d.Ctx, 10*time.Second)
+				defer cancel()
+				return dev.EQOutput(ctx)
+			})
 			followDevices(d, dev)
 			go dev.Run(d.Ctx)
 			return nil
@@ -60,7 +97,7 @@ func init() {
 type deviceEvents interface {
 	OnDeviceList(json.RawMessage)
 	OnBackend()
-	OnEqualizer(devices.EQ)
+	OnEqualizer(settings.Equalizer)
 	ExtrasChanged()
 	ExtraEnded()
 }
@@ -75,7 +112,7 @@ func followDevices(d *daemon, dev deviceEvents) {
 			dev.OnBackend()
 		case ipc.TopicSettings:
 			// The equalizer runs in the devices' PipeWire path, not in mpv.
-			dev.OnEqualizer(eqOf(d.Settings.Get()))
+			dev.OnEqualizer(d.Settings.Get().Equalizer)
 		case cast.Topic:
 			// A cast that ends by itself hands the selection back to the
 			// local one; every cast event may carry a new device list.
@@ -87,10 +124,6 @@ func followDevices(d *daemon, dev deviceEvents) {
 			casting = st.Casting
 		}
 	}, player.TopicAudioDevices, player.TopicBackend, ipc.TopicSettings, cast.Topic)
-}
-
-func eqOf(s settings.Settings) devices.EQ {
-	return devices.EQ{On: s.Equalizer.Enabled, Gains: s.Equalizer.Bands}
 }
 
 // startMpris connects in the background: no session bus only costs media

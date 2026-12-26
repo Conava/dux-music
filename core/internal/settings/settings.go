@@ -127,23 +127,13 @@ var retiredNested = map[string][]string{"crossfade": {"albumGapless"}}
 
 // objectKeys are the fields an object setting takes. Set refuses others; a
 // file may hold more from a newer version, which load as if absent.
-var objectKeys = map[string][]string{"crossfade": {"enabled", "seconds"}}
+var objectKeys = map[string][]string{
+	"crossfade": {"enabled", "seconds"},
+	"equalizer": {"enabled", "perOutput", "output", "preset", "bands", "correction", "save", "rename", "delete"},
+}
 
 // defaultMpvIdleExit frees mpv's memory between listening sessions.
 const defaultMpvIdleExit = 5
-
-// EQBands are the equalizer's center frequencies in Hz.
-var EQBands = [10]int{31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000}
-
-// Equalizer has 10 bands at EQBands, in dB. It runs after mpv, in PipeWire
-// (internal/devices), so the player never sees it.
-type Equalizer struct {
-	Enabled bool        `json:"enabled"`
-	Preset  string      `json:"preset"`
-	Bands   [10]float64 `json:"bands"`
-}
-
-const maxBandGain = 12
 
 // Crossfade blends each track into the next over Seconds. Consecutive tracks
 // of one album play gapless instead.
@@ -153,19 +143,6 @@ type Crossfade struct {
 }
 
 const minCrossfade, maxCrossfade = 1, 12
-
-// Presets are the equalizer presets; "custom" keeps the bands as set.
-var Presets = map[string][10]float64{
-	"flat":       {},
-	"bass":       {6, 5, 4, 2, 0, 0, 0, 0, 0, 0},
-	"treble":     {0, 0, 0, 0, 0, 1, 2, 4, 5, 6},
-	"vocal":      {-2, -1, 0, 2, 4, 4, 3, 1, 0, -1},
-	"rock":       {5, 4, 2, -1, -2, -1, 2, 3, 4, 4},
-	"pop":        {-1, 1, 3, 4, 3, 0, -1, -1, 0, 1},
-	"jazz":       {3, 2, 1, 2, -1, -1, 0, 1, 2, 3},
-	"classical":  {4, 3, 2, 1, -1, -1, 0, 2, 3, 4},
-	"electronic": {5, 4, 1, 0, -2, 1, 0, 1, 4, 5},
-}
 
 var offWhenDamaged = []string{"recordHistory", "recordSuggestions", "similarArtistsOnline", "onlineSearch", "reportPlays"}
 
@@ -177,7 +154,7 @@ func Defaults() Settings {
 		ReplayGainMode:     "track",
 		KeepPlayingOnClose: true,
 		Speed:              1,
-		Equalizer:          Equalizer{Preset: "flat"},
+		Equalizer:          Equalizer{Sound: Sound{Preset: "flat"}, Outputs: map[string]Sound{}, Presets: map[string][10]float64{}},
 		Crossfade:          Crossfade{Seconds: 5},
 		AutoContinue:       player.ContinueSimilar,
 		MpvIdleExit:        defaultMpvIdleExit,
@@ -226,6 +203,9 @@ type Store struct {
 	mu   sync.Mutex
 	cur  Settings
 	raw  map[string]json.RawMessage
+	// output says which device key plays, for an equalizer change that
+	// names none.
+	output func() string
 }
 
 // Open reads the file. A missing file means defaults; a broken one is an
@@ -244,6 +224,10 @@ func Open(configDir string) (*Store, error) {
 	}
 	for k, v := range s.raw {
 		if slices.Contains(retired, k) {
+			continue
+		}
+		if k == "equalizer" {
+			s.cur.Equalizer = loadEqualizer(v)
 			continue
 		}
 		var val any
@@ -294,6 +278,7 @@ func (s *Store) Get() Settings {
 // Set validates and applies changes, then writes the file. Nothing is
 // applied if any value is invalid.
 func (s *Store) Set(changes map[string]any) (Settings, error) {
+	current := s.currentOutput(changes)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := s.cur
@@ -302,11 +287,34 @@ func (s *Store) Set(changes map[string]any) (Settings, error) {
 			return s.cur, fmt.Errorf("unknown setting %q", k)
 		}
 		var err error
-		if next, err = apply(next, k, v); err != nil {
+		if k == "equalizer" {
+			next.Equalizer, err = toEqualizer(next.Equalizer, v, current)
+		} else {
+			next, err = apply(next, k, v)
+		}
+		if err != nil {
 			return s.cur, err
 		}
 	}
 	return s.write(next)
+}
+
+// SetOutput tells the store how to ask which output plays.
+func (s *Store) SetOutput(current func() string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.output = current
+}
+
+// currentOutput asks outside the lock: the answer can take a moment.
+func (s *Store) currentOutput(changes map[string]any) string {
+	s.mu.Lock()
+	ask := s.output
+	s.mu.Unlock()
+	if _, ok := changes["equalizer"]; !ok || ask == nil {
+		return ""
+	}
+	return ask()
 }
 
 // Confirm records that the notice about online services was seen.
@@ -335,6 +343,10 @@ func (s *Store) write(next Settings) (Settings, error) {
 		return s.cur, err
 	}
 	for k, v := range fields {
+		if k == "equalizer" {
+			raw[k] = mergeEqualizer(raw[k], v)
+			continue
+		}
 		raw[k] = mergeObject(raw[k], v)
 	}
 	data, err := json.MarshalIndent(raw, "", "  ")
@@ -497,8 +509,6 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.DiscordCoverServer, err = toBool(key, v)
 	case "volumeTarget":
 		s.VolumeTarget, err = oneOf(key, v, player.VolumeApp, player.VolumeSystem)
-	case "equalizer":
-		s.Equalizer, err = toEqualizer(s.Equalizer, v)
 	case "crossfade":
 		s.Crossfade, err = toCrossfade(s.Crossfade, v)
 	case "recordHistory":
@@ -579,51 +589,6 @@ func toCrossfade(cur Crossfade, v any) (Crossfade, error) {
 			return cur, fmt.Errorf("crossfade.seconds must be between %d and %d", minCrossfade, maxCrossfade)
 		}
 		next.Seconds = f
-	}
-	return next, nil
-}
-
-// toEqualizer merges a partial {enabled, preset, bands} object (or its JSON
-// text, from the CLI) into cur. Picking a preset sets its bands; setting
-// bands without a preset makes it custom.
-func toEqualizer(cur Equalizer, v any) (Equalizer, error) {
-	m, err := object("equalizer", v)
-	if err != nil {
-		return cur, errors.New("equalizer must be an object {enabled, preset, bands}")
-	}
-	next := cur
-	if e, ok := m["enabled"]; ok {
-		b, err := toBool("equalizer.enabled", e)
-		if err != nil {
-			return cur, err
-		}
-		next.Enabled = b
-	}
-	if raw, ok := m["bands"]; ok {
-		list, ok := raw.([]any)
-		if !ok || len(list) != len(next.Bands) {
-			return cur, fmt.Errorf("equalizer.bands must be %d numbers", len(next.Bands))
-		}
-		for i, b := range list {
-			g, err := toFloat("equalizer.bands", b)
-			if err != nil || g < -maxBandGain || g > maxBandGain {
-				return cur, fmt.Errorf("equalizer.bands must be between -%d and %d dB", maxBandGain, maxBandGain)
-			}
-			next.Bands[i] = g
-		}
-		next.Preset = "custom"
-	}
-	if raw, ok := m["preset"]; ok {
-		name, _ := raw.(string)
-		bands, known := Presets[name]
-		switch {
-		case name == "custom":
-		case !known:
-			return cur, fmt.Errorf("equalizer.preset %q is unknown", name)
-		default:
-			next.Bands = bands
-		}
-		next.Preset = name
 	}
 	return next, nil
 }

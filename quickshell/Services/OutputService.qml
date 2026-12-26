@@ -26,6 +26,9 @@ Singleton {
     readonly property bool multiOutput: selectedOutputs.length > 1
     // "off" | "on" | "casting" | "unavailable" (devicesError says why, when it knows)
     property string equalizerState: "off"
+    // the key a sound per output is kept under for what plays now, and that output's name when known
+    property string eqOutput: "default"
+    property string eqOutputName: ""
     property string devicesError: ""
 
     // cast.status: {available, updateNeeded, casting, session}
@@ -194,6 +197,8 @@ Singleton {
         canMultiOutput = d.canMulti === true;
         testTonePlaying = d.testTone === true;
         equalizerState = d.equalizer ?? "off";
+        eqOutput = d.eqOutput || "default";
+        eqOutputName = d.eqOutputName ?? "";
         devicesError = (d.errors ?? []).length > 0 ? Phrases.joinAll(d.errors.map(e => Phrases.reason(e.code, e.message))) : d.error ?? "";
         if (d.error)
             log.warn("devices:", d.error);

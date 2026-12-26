@@ -448,6 +448,20 @@
     "comment": ""
   },
   {
+    "term": "%1, %2 filters",
+    "translation": "",
+    "context": "headphone correction, %1 is its name, %2 the number of filters",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "%1, 1 filter",
+    "translation": "",
+    "context": "headphone correction, %1 is its name",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "%1, disc %2",
     "translation": "",
     "context": "track number and disc number",
@@ -1473,6 +1487,13 @@
     "term": "Auto moves it to ⋮ when space runs out.",
     "translation": "",
     "context": "element placement description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "AutoEQ or Equalizer APO file",
+    "translation": "",
+    "context": "tooltip of the correction import button",
     "reference": "",
     "comment": ""
   },
@@ -2506,6 +2527,13 @@
     "comment": ""
   },
   {
+    "term": "Correction imported",
+    "translation": "",
+    "context": "toast after importing a headphone correction file",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't add it to the cache",
     "translation": "",
     "context": "toast when adding an offline rule fails",
@@ -3024,6 +3052,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't read the correction file",
+    "translation": "",
+    "context": "toast when an equalizer correction file is refused",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't read the layout file",
     "translation": "",
     "context": "layout import failed",
@@ -3537,7 +3572,14 @@
   {
     "term": "Delete",
     "translation": "",
-    "context": "button that deletes something | confirm button that deletes an item",
+    "context": "button or menu entry that deletes | button that deletes something | confirm button that deletes an item",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Delete %1?",
+    "translation": "",
+    "context": "delete an equalizer preset, %1 is its name",
     "reference": "",
     "comment": ""
   },
@@ -3573,6 +3615,13 @@
     "term": "Delete page",
     "translation": "",
     "context": "custom page action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Delete preset",
+    "translation": "",
+    "context": "dialog confirm button",
     "reference": "",
     "comment": ""
   },
@@ -3895,6 +3944,13 @@
     "term": "Dux Shell theme file with light and dark palettes.",
     "translation": "",
     "context": "custom theme description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Each output keeps its own sound.",
+    "translation": "",
+    "context": "preset per output setting description",
     "reference": "",
     "comment": ""
   },
@@ -4410,6 +4466,13 @@
     "comment": ""
   },
   {
+    "term": "For %1",
+    "translation": "",
+    "context": "equalizer preset of one output, %1 is its name",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "For this time of day",
     "translation": "",
     "context": "home shelf: what is often played at this hour",
@@ -4641,6 +4704,13 @@
     "comment": ""
   },
   {
+    "term": "Headphone correction",
+    "translation": "",
+    "context": "equalizer setting: an imported correction file",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Headphones",
     "translation": "",
     "context": "custom page icon choice",
@@ -4837,6 +4907,13 @@
     "comment": ""
   },
   {
+    "term": "Import correction",
+    "translation": "",
+    "context": "file picker title: a headphone correction file",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Import layout",
     "translation": "",
     "context": "file picker title",
@@ -4874,7 +4951,7 @@
   {
     "term": "Import…",
     "translation": "",
-    "context": "button that opens a file to import",
+    "context": "button that opens a file to import | button that picks a file to import",
     "reference": "",
     "comment": ""
   },
@@ -5803,6 +5880,13 @@
     "comment": ""
   },
   {
+    "term": "Name already in use",
+    "translation": "",
+    "context": "toast when an equalizer preset name is taken",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Navigation",
     "translation": "",
     "context": "settings sidebar tab label",
@@ -6155,7 +6239,7 @@
   {
     "term": "None",
     "translation": "",
-    "context": "group by choice: no grouping",
+    "context": "group by choice: no grouping | no headphone correction imported",
     "reference": "",
     "comment": ""
   },
@@ -7203,6 +7287,20 @@
     "comment": ""
   },
   {
+    "term": "Preset actions",
+    "translation": "",
+    "context": "button that opens the save, rename and delete menu of equalizer presets",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Preset per output",
+    "translation": "",
+    "context": "equalizer switch: every output has its own sound",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Press Enter to add the folder.",
     "translation": "",
     "context": "library dialog folder field hint",
@@ -7546,6 +7644,13 @@
     "comment": ""
   },
   {
+    "term": "Remove correction",
+    "translation": "",
+    "context": "button that removes the headphone correction",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Remove folder",
     "translation": "",
     "context": "library dialog folder action",
@@ -7731,6 +7836,20 @@
     "term": "Rename playlist",
     "translation": "",
     "context": "playlist menu action",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Rename preset",
+    "translation": "",
+    "context": "dialog title",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Rename…",
+    "translation": "",
+    "context": "menu entry that renames an item",
     "reference": "",
     "comment": ""
   },
@@ -8144,6 +8263,20 @@
     "term": "Save",
     "translation": "",
     "context": "dialog confirm button",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Save as preset…",
+    "translation": "",
+    "context": "equalizer preset menu entry",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Save preset",
+    "translation": "",
+    "context": "dialog title: name the current equalizer sound",
     "reference": "",
     "comment": ""
   },
@@ -8571,6 +8704,13 @@
     "term": "Settings, libraries, playlists, favorites and history. Logins aren't included.",
     "translation": "",
     "context": "general setting description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Several outputs",
+    "translation": "",
+    "context": "equalizer: the sound used while playing on several outputs",
     "reference": "",
     "comment": ""
   },

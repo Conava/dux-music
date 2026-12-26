@@ -4,7 +4,6 @@ import QtQuick
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
-import qs.Modules
 
 SettingsPage {
     id: root
@@ -14,7 +13,6 @@ SettingsPage {
     readonly property var continueModes: ["off", "random", "similar"]
     readonly property string ffmpegNote: I18n.tr("Requires ffmpeg to measure the silence.", "why the skip silence setting is unavailable")
     readonly property string mpvNote: I18n.tr("Requires mpv.", "why a playback setting is unavailable")
-    readonly property bool eqUsable: SettingsService.canRoute && settings.equalizer.enabled
 
     SettingsCard {
         title: I18n.tr("Transitions", "playback settings section label")
@@ -130,116 +128,8 @@ SettingsPage {
         }
     }
 
-    SettingsCard {
-        title: I18n.tr("Equalizer", "playback settings section label")
-
-        SettingsToggleRow {
-            text: I18n.tr("Use the equalizer", "equalizer switch")
-            keywords: "eq"
-            description: SettingsService.canRoute ? Phrases.equalizerNote() : root.mpvNote
-            enabled: SettingsService.canRoute
-            descriptionColor: PlayerService.equalizerState === "unavailable" ? Theme.error : Theme.surfaceVariantText
-            checked: root.eqUsable
-            onToggled: value => PlayerService.setSetting("equalizer", {
-                    "enabled": value
-                })
-        }
-
-        SettingsRow {
-            id: presetRow
-            title: I18n.tr("Preset", "equalizer setting")
-            keywords: "eq"
-            enabled: root.eqUsable
-
-            DDropdown {
-                id: presetDropdown
-                enabled: presetRow.enabled
-                dropdownWidth: SettingsMetrics.dropdownWidth
-                options: PlayerService.eqPresetIds.map(id => Phrases.eqPresetLabel(id)).concat([I18n.tr("Custom", "option for your own values")])
-                optionValues: PlayerService.eqPresetIds.concat(["custom"])
-                onValueChanged: value => {
-                    if (value !== "custom")
-                        PlayerService.setEqualizerPreset(value);
-                }
-            }
-
-            Binding {
-                target: presetDropdown
-                property: "currentValue"
-                value: root.settings.equalizer.preset
-            }
-        }
-
-        // one row per band; DCommon has no vertical slider for the usual fader look
-        SettingsRow {
-            enabled: root.eqUsable
-            title: I18n.tr("Bands", "equalizer setting")
-            keywords: "eq bass treble"
-            subtitle: I18n.tr("Changing a band switches the preset to Custom.", "equalizer setting description")
-
-            body: SettingsSection {
-                Column {
-                    width: parent.width
-                    spacing: Theme.spacingXS
-
-                    Repeater {
-                        model: PlayerService.eqBands
-
-                        Row {
-                            id: band
-                            required property int modelData
-                            required property int index
-                            readonly property string label: modelData >= 1000 ? I18n.tr("%1 kHz", "equalizer band").arg(modelData / 1000) : I18n.tr("%1 Hz", "equalizer band").arg(modelData)
-                            width: parent.width
-                            spacing: Theme.spacingM
-
-                            StyledText {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: PlayerMetrics.eqBandLabelWidth
-                                text: band.label
-                                font.pixelSize: Theme.fontSizeSmall
-                                color: Theme.surfaceVariantText
-                            }
-
-                            DSlider {
-                                id: bandSlider
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - PlayerMetrics.eqBandLabelWidth - gain.width - parent.spacing * 2
-                                size: "s"
-                                minimum: -12
-                                maximum: 12
-                                unit: I18n.tr(" dB", "unit suffix for decibels")
-                                enabled: root.eqUsable
-                                wheelEnabled: false
-                                showValue: false
-                                Accessible.name: band.label
-                                // the daemon applies changes live, so the band is heard while dragging
-                                onSliderValueChanged: newValue => PlayerService.setEqualizerBand(band.index, newValue)
-
-                                Binding on value {
-                                    value: root.settings.equalizer.bands[band.index]
-                                    when: !bandSlider.isDragging
-                                    restoreMode: Binding.RestoreNone
-                                }
-                            }
-
-                            NumericText {
-                                id: gain
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: Math.ceil(reservedWidth)
-                                isMonospace: false
-                                text: (bandSlider.value > 0 ? "+" : "") + bandSlider.formatValue(bandSlider.value)
-                                reserveText: "+" + bandSlider.formatValue(bandSlider.maximum)
-                                font.pixelSize: Theme.fontSizeSmall
-                                color: Theme.surfaceVariantText
-                                opacity: bandSlider.enabled ? 1 : Theme.disabledOpacity
-                                horizontalAlignment: Text.AlignRight
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    EqualizerCard {
+        host: root
     }
 
     SettingsCard {

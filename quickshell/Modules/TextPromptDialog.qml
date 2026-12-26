@@ -9,6 +9,7 @@ WindowDialog {
     property string label: ""
     property string confirmText: I18n.tr("Save", "dialog confirm button")
     property var callback: null
+    property alias maximumLength: field.maximumLength
     readonly property bool valid: field.text.trim() !== ""
 
     function ask(dialogTitle, initial, confirm, done, fieldLabel) {
