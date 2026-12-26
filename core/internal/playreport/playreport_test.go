@@ -700,3 +700,62 @@ func TestAnOddStateFileCrashesNothing(t *testing.T) {
 		})
 	}
 }
+
+// A refusal that looks like it is about one song must not go on for every song.
+func TestSongsRefusedOneAfterAnotherPauseReporting(t *testing.T) {
+	bubble(t, func(t *testing.T, g *rig) {
+		g.acc.fail = failure(source.ReportSong)
+		refuse := func(songs int) (opened int) {
+			for range songs {
+				g.song(fmt.Sprint(g.now))
+			}
+			return len(g.took())
+		}
+		assert.Equal(t, 3, refuse(40))
+		time.Sleep(24 * time.Hour)
+		assert.Equal(t, 3, refuse(40), "a day later")
+	})
+}
+
+func TestOnlyDifferentSongsInARowCount(t *testing.T) {
+	bubble(t, func(t *testing.T, g *rig) {
+		play := func(id string, f source.ReportFailure, ok bool) {
+			g.acc.fail = nil
+			if !ok {
+				g.acc.fail = failure(f)
+			}
+			g.song(id)
+		}
+		play("a", source.ReportSong, false)
+		play("a", source.ReportSong, false)
+		play("b", source.ReportSong, false)
+		play("c", source.ReportDropped, false) // a network error
+		play("d", 0, true)                     // an accepted start
+		play("e", source.ReportSong, false)
+		play("f", source.ReportSong, false)
+		g.took()
+		play("g", 0, true)
+		assert.NotEmpty(t, g.took())
+	})
+}
+
+func TestASwitchLeftOnAfterARefusalStaysStopped(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		g := newRig(t, dir)
+		g.stuck = true
+		g.acc.fail = failure(source.ReportUnavailable)
+		g.song("a")
+		g.song("b")
+
+		again := newRig(t, dir)
+		time.Sleep(48 * time.Hour)
+		again.song("c")
+		assert.Empty(t, again.took())
+		assert.Equal(t, Notice{Reason: ReasonRefused}, again.Notice())
+		again.set(false)
+		again.set(true)
+		again.song("d")
+		assert.NotEmpty(t, again.took())
+	})
+}

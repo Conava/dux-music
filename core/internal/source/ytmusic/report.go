@@ -167,7 +167,8 @@ func (s *Source) OpenPlayReport(ctx context.Context, trackID string, allowed fun
 	}
 	status := n.Get("playabilityStatus")
 	if st := status.Get("status").Str(); st != "OK" {
-		return nil, playabilityError(st, status.Get("reason").Str())
+		// The block on an account can sit in the subreason, under a harmless reason.
+		return nil, playabilityError(st, status.Get("reason").Str()+" "+status.Get("errorScreen", "playerErrorMessageRenderer", "subreason").Runs())
 	}
 	playback, ok1 := s.trackingURL(n.Get("playbackTracking", "videostatsPlaybackUrl", "baseUrl").Str(), playbackPath)
 	watchtime, ok2 := s.trackingURL(n.Get("playbackTracking", "videostatsWatchtimeUrl", "baseUrl").Str(), watchtimePath)
@@ -298,7 +299,7 @@ func playabilityError(status, reason string) error {
 	// about the song.
 	case status == "LOGIN_REQUIRED", status == "AGE_CHECK_REQUIRED", status == "AGE_VERIFICATION_REQUIRED",
 		status == "CONTENT_CHECK_REQUIRED", slices.ContainsFunc(songOnly, has):
-		e.Failure, e.Reason = source.ReportDropped, "the track isn't playable"
+		e.Failure, e.Reason = source.ReportSong, "the track isn't playable"
 	}
 	return e
 }

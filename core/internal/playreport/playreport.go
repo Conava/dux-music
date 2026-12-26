@@ -132,6 +132,7 @@ type Reporter struct {
 	opened     []time.Time
 	noTracking int
 	refusedTo  map[string]bool // tracks whose content was refused
+	skipped    map[string]bool // songs refused one by one since a start was accepted
 
 	mu    sync.Mutex
 	state state
@@ -153,7 +154,7 @@ type Reporter struct {
 }
 
 func New(cfg Config) *Reporter {
-	r := &Reporter{cfg: cfg, jobs: make(chan job, 32), refusedTo: map[string]bool{}, checked: map[string]bool{}, misses: map[string]int{},
+	r := &Reporter{cfg: cfg, jobs: make(chan job, 32), refusedTo: map[string]bool{}, skipped: map[string]bool{}, checked: map[string]bool{}, misses: map[string]int{},
 		uncertain: map[string]source.PlayReporter{}, on: cfg.Enabled()}
 	data, err := os.ReadFile(filepath.Join(cfg.Dir, stateFile))
 	if err == nil {
@@ -169,6 +170,8 @@ func New(cfg Config) *Reporter {
 	if r.state.Reason != ReasonRefused && r.state.Reason != ReasonNotArrived {
 		r.state.Reason = ""
 	}
+	// The switch is still on only where turning it off could not be saved.
+	r.stopped = r.on && r.state.Reason == ReasonRefused
 	r.arm()
 	return r
 }
@@ -464,6 +467,7 @@ func (r *Reporter) do(ctx context.Context, j job) {
 		r.failed(p, err)
 	case j.open:
 		r.noTracking = 0
+		clear(r.skipped)
 		clear(r.refusedTo)
 		r.mu.Lock()
 		_, was := r.uncertain[p.library]
@@ -598,6 +602,13 @@ func (r *Reporter) failed(p *play, err error) {
 			r.state.SignedOut = append(r.state.SignedOut, p.library)
 			tell = true
 			r.save()
+		}
+	case source.ReportSong:
+		// Each was just heard here, so several in a row point at the account.
+		r.skipped[p.id] = true
+		if len(r.skipped) >= 3 {
+			clear(r.skipped)
+			pause = 24 * time.Hour
 		}
 	case source.ReportUncertain:
 		r.uncertain[p.library], tell = p.reporter, true

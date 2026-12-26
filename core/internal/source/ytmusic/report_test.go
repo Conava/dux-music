@@ -46,6 +46,7 @@ type reportServer struct {
 	// languages are what the player requests asked in; silent is a path that
 	// gets no answer.
 	languages []string
+	subreason string
 	silent    string
 	silenced  int
 }
@@ -126,8 +127,10 @@ func newReportServer(t *testing.T) *reportServer {
 			loggedIn = "0"
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"responseContext":   map[string]any{"serviceTrackingParams": []any{map[string]any{"params": []any{map[string]any{"key": "logged_in", "value": loggedIn}}}}},
-			"playabilityStatus": map[string]any{"status": s.status, "reason": s.reason},
+			"responseContext": map[string]any{"serviceTrackingParams": []any{map[string]any{"params": []any{map[string]any{"key": "logged_in", "value": loggedIn}}}}},
+			"playabilityStatus": map[string]any{"status": s.status, "reason": s.reason, "errorScreen": map[string]any{
+				"playerErrorMessageRenderer": map[string]any{"subreason": map[string]any{"runs": []any{map[string]any{"text": s.subreason}}}},
+			}},
 			"playbackTracking": map[string]any{
 				"videostatsPlaybackUrl":  map[string]any{"baseUrl": s.playbackURL},
 				"videostatsWatchtimeUrl": map[string]any{"baseUrl": "https://s.youtube.com/api/stats/watchtime?docid=abc"},
@@ -214,9 +217,13 @@ func TestFailedReportsSayHowSeriousTheyAre(t *testing.T) {
 		{name: "bot check", set: func(s *reportServer) { s.status, s.reason = "LOGIN_REQUIRED", "Sign in to confirm you're not a bot" }, failure: source.ReportDistrusted},
 		{name: "reload", set: func(s *reportServer) { s.status, s.reason = "UNPLAYABLE", "The page needs to be reloaded." }, failure: source.ReportDistrusted},
 		{name: "content", set: func(s *reportServer) { s.status, s.reason = "UNPLAYABLE", "This content isn't available" }, failure: source.ReportUnavailable},
-		{name: "age gate", set: func(s *reportServer) { s.status, s.reason = "LOGIN_REQUIRED", "Sign in to confirm your age" }, failure: source.ReportDropped},
-		{name: "a private song", set: func(s *reportServer) { s.status, s.reason = "LOGIN_REQUIRED", "This video is private" }, failure: source.ReportDropped},
-		{name: "a song that is gone", set: func(s *reportServer) { s.status, s.reason = "ERROR", "Video unavailable" }, failure: source.ReportDropped},
+		{name: "age gate", set: func(s *reportServer) { s.status, s.reason = "LOGIN_REQUIRED", "Sign in to confirm your age" }, failure: source.ReportSong},
+		{name: "a private song", set: func(s *reportServer) { s.status, s.reason = "LOGIN_REQUIRED", "This video is private" }, failure: source.ReportSong},
+		{name: "a song that is gone", set: func(s *reportServer) { s.status, s.reason = "ERROR", "Video unavailable" }, failure: source.ReportSong},
+		{name: "the block behind a harmless reason", set: func(s *reportServer) {
+			s.status, s.reason, s.subreason = "UNPLAYABLE", "Video unavailable", "This content isn't available, try again later."
+		}, failure: source.ReportUnavailable},
+		{name: "please sign in", set: func(s *reportServer) { s.status, s.reason = "LOGIN_REQUIRED", "Please sign in" }, failure: source.ReportSong},
 		{name: "an unknown reason", set: func(s *reportServer) { s.status, s.reason = "UNPLAYABLE", "Something new" }, failure: source.ReportRefused},
 		{name: "no status at all", set: func(s *reportServer) { s.status = "" }, failure: source.ReportRefused},
 		{name: "another host", set: func(s *reportServer) { s.playbackURL = "https://s.youtube.com.evil.test/api/stats/playback" }, failure: source.ReportNoTracking},

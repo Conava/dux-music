@@ -43,6 +43,9 @@ const (
 	ReportNoTracking
 	// ReportUnavailable is content refused to the account.
 	ReportUnavailable
+	// ReportSong is one song refused, which counts against the account only
+	// when more follow.
+	ReportSong
 	// ReportUncertain means the account couldn't be confirmed, so nothing was
 	// sent.
 	ReportUncertain
