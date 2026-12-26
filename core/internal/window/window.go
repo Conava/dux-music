@@ -41,14 +41,36 @@ type Config struct {
 
 type Launcher struct {
 	cfg Config
+	// command builds the UI process; tests replace it.
+	command func(context.Context, ...string) *exec.Cmd
 
 	mu       sync.Mutex
 	proc     *os.Process
 	starting bool // a Start is between its check and having a process
 	dir      string
+	closing  bool // the UI said it is about to exit
+	reopen   bool // a Start came while it was closing
+	reopenIn string
+	noReopen bool
 }
 
-func New(cfg Config) *Launcher { return &Launcher{cfg: cfg} }
+func New(cfg Config) *Launcher { return &Launcher{cfg: cfg, command: qtruntime.Command} }
+
+// Closing says the UI is about to exit: a Start from now on opens it again
+// once it has.
+func (l *Launcher) Closing() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.closing = l.proc != nil
+	l.reopen = false
+}
+
+// NoReopen keeps a closing UI from being started again, for a daemon that quits.
+func (l *Launcher) NoReopen() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.noReopen = true
+}
 
 func (l *Launcher) Running() bool {
 	l.mu.Lock()
@@ -96,12 +118,15 @@ func (l *Launcher) ResolveDir(dir string) (string, bool, error) {
 }
 
 // Start launches the UI unless one is running; it reports whether it started
-// one. dir comes from a client and runs as code, so a release build only
+// one. One that is closing is started again after it has ended. dir comes from a client and runs as code, so a release build only
 // takes the tree it was started with (DMUSIC_SHELL_DIR); a dev build, which
 // has no UI of its own, takes any.
 func (l *Launcher) Start(dir string) (bool, error) {
 	l.mu.Lock()
 	if l.proc != nil || l.starting {
+		if l.closing {
+			l.reopen, l.reopenIn = true, dir
+		}
 		l.mu.Unlock()
 		return false, nil
 	}
@@ -123,7 +148,7 @@ func (l *Launcher) Start(dir string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	cmd := qtruntime.Command(context.Background(), "--log-times", "--no-color", "--log-rules", "qt.qpa.wayland.textinput=false", "-p", dir)
+	cmd := l.command(context.Background(), "--log-times", "--no-color", "--log-rules", "qt.qpa.wayland.textinput=false", "-p", dir)
 	cmd.Env = uiEnv(os.Environ(), l.cfg.Socket, embedded)
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	cmd.WaitDelay = waitDelay
@@ -145,13 +170,27 @@ func (l *Launcher) Start(dir string) (bool, error) {
 		err := cmd.Wait()
 		logFile.Close()
 		l.mu.Lock()
-		l.proc = nil
+		// A crashed UI isn't started again.
+		reopen := l.reopen && !l.noReopen && cmd.ProcessState.Success()
+		again := l.reopenIn
+		// A dev build has no UI of its own, so it needs the tree this one ran from.
+		if again == "" && !shellembed.Available() {
+			again = l.dir
+		}
+		l.proc, l.closing, l.reopen = nil, false, false
 		l.mu.Unlock()
 		var failed *exec.ExitError
 		if errors.As(err, &failed) && failed.ExitCode() > 0 {
 			log.Errorf("the UI failed (%v); the reason is in %s", err, l.cfg.LogPath)
 		} else {
 			log.Infof("UI exited (%v)", err)
+		}
+		if reopen {
+			_, err := l.Start(again)
+			if err == nil {
+				return
+			}
+			log.Warnf("open the window again: %v", err)
 		}
 		if l.cfg.OnExit != nil {
 			l.cfg.OnExit()

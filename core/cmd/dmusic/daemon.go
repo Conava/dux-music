@@ -222,12 +222,18 @@ func runDaemon() (*relaunch, error) {
 		},
 	})
 	defer ui.Stop()
+	// Quitting and restarting win over a window asked for while it closed.
+	quit := ipc.QuitAfterWindow(bus, quitWindowLimit, cancel)
+	stop := func() {
+		ui.NoReopen()
+		quit()
+	}
 	var next atomic.Pointer[relaunch]
 
 	ready := make(chan struct{})
 	d := &daemon{
 		Deps: ipc.Deps{Bus: bus, Player: pl, Libraries: libs, Settings: prefs, Window: ui, KindOptions: kindOptions, FFmpeg: meter.Available(),
-			Version: Version, Commit: Commit, Ctx: ctx, Quit: ipc.QuitAfterWindow(bus, quitWindowLimit, cancel), Restart: restartRequest(ctx, pl, ui, &next, ipc.QuitAfterWindow(bus, quitWindowLimit, cancel)), CacheDir: cacheDir,
+			Version: Version, Commit: Commit, Ctx: ctx, Quit: stop, Restart: restartRequest(ctx, pl, ui, &next, stop), CacheDir: cacheDir,
 			Marks: pendingmarks.Open(filepath.Join(stateDir, pendingmarks.FileName))},
 		ConfigDir: configDir, DataDir: dataDir, StateDir: stateDir, Secrets: secrets, Mixer: mixer, Meter: meter,
 		PipeWire: devices.PipeWireAvailable(),
@@ -288,6 +294,7 @@ func runDaemon() (*relaunch, error) {
 			log.Errorf("ipc server: %v", err)
 		}
 	}
+	ui.NoReopen()
 	cancel()
 	srv.Close()
 	<-playerDone
