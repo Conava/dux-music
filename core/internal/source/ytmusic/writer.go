@@ -287,7 +287,7 @@ func (w *writer) CreatePlaylistInvite(ctx context.Context, id string, unlist boo
 	if private {
 		// the request may have reached the service even when its reply didn't arrive
 		if _, undo := w.shareEdit(context.WithoutCancel(ctx), id, "make the playlist private again", privacyAction(privacyValues[source.VisibilityPrivate])); undo != nil {
-			return "", fmt.Errorf("%w; the playlist may be unlisted now", err)
+			return "", source.CodeError{Code: "playlistExposed", Message: err.Error() + "; the playlist may be unlisted now"}
 		}
 	}
 	return "", err

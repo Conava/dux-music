@@ -24,6 +24,8 @@ Singleton {
     property var hiddenIds: ({})
     // {name, title, doubled, count} of the add waiting on answerDuplicates, else null
     property var duplicateQuestion: null
+    property var _adds: []
+    property bool _adding: false
     // {name, library, rawId} of the playlist whose sharing is open, else null
     property var sharing: null
     // "private" | "unlisted" | "public", "" until read
@@ -155,40 +157,61 @@ Singleton {
         return parts.skipped;
     }
 
-    // Asks first about tracks the playlist has already, so one that isn't loaded is read before anything is sent.
+    // Adds by hand run one after the other, so each is checked against what the one before it left. One asks first
+    // about tracks the playlist has already, so a playlist that isn't loaded is read before anything is sent.
     function _addAsking(id, tracks, failed, reason) {
+        _adds.push({
+            "id": id,
+            "tracks": tracks,
+            "failed": failed,
+            "reason": reason
+        });
+        _nextAdd();
+    }
+
+    function _nextAdd() {
+        if (_adding || _adds.length === 0)
+            return;
+        _adding = true;
+        const add = _adds.shift();
+        const next = () => {
+            root._adding = false;
+            root._nextAdd();
+        };
+        const drop = () => {
+            add.failed?.();
+            next();
+        };
+        const send = tracks => {
+            const p = root.playlist(add.id);
+            if (p && tracks.length > 0)
+                root._add(p, tracks, add.failed, add.reason, next);
+            else
+                drop();
+        };
         const check = () => {
-            const p = root.playlist(id);
-            if (!p) {
-                failed?.();
+            const p = root.playlist(add.id);
+            const rest = Catalog.notHeld(p?.items ?? [], add.tracks);
+            if (!p || rest.length === add.tracks.length) {
+                send(add.tracks);
                 return;
             }
-            const rest = Catalog.notHeld(p.items ?? [], tracks);
-            if (rest.length === tracks.length) {
-                root._add(p, tracks, failed, reason);
-                return;
-            }
-            root.answerDuplicates("");
             root.duplicateQuestion = {
                 "name": p.name,
                 // the playlist's own row: a dropped reference may not name the track
-                "title": tracks.length === 1 ? p.items[Catalog.trackPositions(p.items, tracks)[0]].title : "",
-                "doubled": tracks.length - rest.length,
-                "count": tracks.length,
-                "answer": choice => {
-                    const picked = choice === "add" ? tracks : choice === "skip" ? rest : [];
-                    const now = root.playlist(id);
-                    if (now && picked.length > 0)
-                        root._add(now, picked, failed, reason);
-                    else
-                        failed?.();
-                }
+                "title": add.tracks.length === 1 ? p.items[Catalog.trackPositions(p.items, add.tracks)[0]].title : "",
+                "doubled": add.tracks.length - rest.length,
+                "count": add.tracks.length,
+                "answer": choice => send(choice === "add" ? add.tracks : choice === "skip" ? rest : [])
             };
         };
-        if (Catalog.holdsWhole(playlist(id)))
+        const target = playlist(add.id);
+        if (!target || Catalog.holdsWhole(target)) {
             check();
-        else
-            loadPlaylist(id, check, failed);
+            return;
+        }
+        DaemonBridge.notice(I18n.tr("Adding to “%1”", "toast while a playlist is read before tracks are added to it, %1 is the playlist").arg(target.name));
+        loadPlaylist(add.id, check, drop);
     }
 
     // choice: "add" (all of them), "skip" (only the new ones) or "" (nothing)
@@ -222,6 +245,11 @@ Singleton {
         inviteLink = "";
     }
 
+    function _stopSharingOf(libraryId) {
+        if (sharing?.library === libraryId)
+            stopSharing();
+    }
+
     function setVisibility(visibility) {
         if (visibility === sharingVisibility)
             return;
@@ -234,7 +262,7 @@ Singleton {
         // the dialog says that the link makes a private playlist unlisted
         _changeSharing("playlists.createInvite", {
             "unlist": sharingVisibility === "private"
-        }, I18n.tr("Couldn't create the link", "toast when making a playlist's invite link fails"), result => {
+        }, reply => reply.code === "playlistExposed" ? I18n.tr("Couldn't create the link. The playlist may be unlisted now.", "toast when making a playlist's invite link fails and the playlist can't be made private again") : I18n.tr("Couldn't create the link", "toast when making a playlist's invite link fails"), result => {
             root.inviteLink = result.link;
         });
     }
@@ -281,6 +309,9 @@ Singleton {
             if (root.sharing !== at)
                 return;
             root.sharingVisibility = result.visibility;
+            // a private playlist's link is dead
+            if (result.visibility === "private")
+                root.inviteLink = "";
             root.sharingUnread = false;
             root.sharingBusy = false;
         }, () => {
@@ -293,24 +324,25 @@ Singleton {
     }
 
     // The daemon would refuse tracks the playlist has; by now the question is settled, hence duplicates: "add".
-    function _add(p, tracks, failed, reason) {
+    function _add(p, tracks, failed, reason, done) {
         const undo = _show(p.id, (p.items ?? []).concat(tracks));
         const revert = () => {
             undo();
             failed?.();
+            done();
         };
         if (p.kind === "local")
             _editLocal(p, "localPlaylists.add", {
                 "tracks": Catalog.refsOf(tracks),
                 "reason": reason ?? "",
                 "duplicates": "add"
-            }, revert);
+            }, revert, done);
         else
             _updatePlaylist(p, {
                 "add": tracks.map(t => t.id),
                 "reason": reason ?? "",
                 "duplicates": "add"
-            }, revert);
+            }, revert, done);
     }
 
     function renamePlaylist(id, name) {
@@ -895,6 +927,11 @@ Singleton {
 
         function onLibraryDropped(id) {
             root.playlists = root.playlists.filter(p => p.library !== id);
+            root._stopSharingOf(id);
+        }
+
+        function onAccountChanged(id) {
+            root._stopSharingOf(id);
         }
     }
 }

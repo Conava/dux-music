@@ -1008,6 +1008,13 @@
     "comment": ""
   },
   {
+    "term": "Adding to “%1”",
+    "translation": "",
+    "context": "toast while a playlist is read before tracks are added to it, %1 is the playlist",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Adds a window rule through Dux Shell.",
     "translation": "",
     "context": "general setting description",
@@ -1277,6 +1284,13 @@
     "term": "An import is still running",
     "translation": "",
     "context": "toast when a second backup import is started",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "An invite link lets others add tracks.",
+    "translation": "",
+    "context": "playlist sharing dialog",
     "reference": "",
     "comment": ""
   },
@@ -2551,6 +2565,13 @@
     "term": "Couldn't create the link",
     "translation": "",
     "context": "toast when making a playlist's invite link fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't create the link. The playlist may be unlisted now.",
+    "translation": "",
+    "context": "toast when making a playlist's invite link fails and the playlist can't be made private again",
     "reference": "",
     "comment": ""
   },

@@ -114,7 +114,7 @@ func TestCreatingAnInviteLink(t *testing.T) {
 		"no link in the reply":               {f: answering("UNLISTED", noLink), say: "sent no link", sent: [][]map[string]any{{newInvite}}},
 		"no link, private again":             {f: answering("PRIVATE", noLink), unlist: true, say: "sent no link", sent: [][]map[string]any{{privacy("UNLISTED"), newInvite}, {privacy("PRIVATE")}}},
 		"a link elsewhere":                   {f: answering("PUBLIC", `"status":"STATUS_SUCCEEDED","collaborationInviteLink":"https://example.com/x?jct=headlessSecretToken"`), say: "sent no link", sent: [][]map[string]any{{newInvite}}},
-		"refused, the restore refused too":   {f: answering("PRIVATE", `"status":"STATUS_FAILED"`), unlist: true, say: "may be unlisted now", sent: [][]map[string]any{{privacy("UNLISTED"), newInvite}, {privacy("PRIVATE")}}},
+		"refused, the restore refused too":   {f: answering("PRIVATE", `"status":"STATUS_FAILED"`), unlist: true, code: "playlistExposed", say: "may be unlisted now", sent: [][]map[string]any{{privacy("UNLISTED"), newInvite}, {privacy("PRIVATE")}}},
 		"a playlist of someone else's":       {f: othersPlaylist(), unlist: true, say: "couldn't read who can see the playlist"},
 		"the visibility can't be made sense": {f: sharedPlaylist("FRIENDS"), unlist: true, say: "couldn't read who can see the playlist"},
 	} {

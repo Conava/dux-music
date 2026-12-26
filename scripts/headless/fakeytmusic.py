@@ -13,7 +13,7 @@ A request counts as signed in when its Cookie header holds SAPISID=headless and 
 matching SAPISIDHASH. While PORTFILE's sibling file "refuse" exists, every call answers logged out (an expired
 session). While its sibling file "anonymous" exists, the library is one without an account: a request that carries any
 session (a SID or SAPISID cookie, or an Authorization header) is counted as "sessionInAnonymous" and answers 401. While
-its sibling file "nofollow" exists, the account follows no artists (an empty New from followed artists). While its sibling file "hold" names part of a browse id or continuation token, those browses get no answer. While its sibling file "ownpage" holds a number of rows (1 to 100), the own playlist (Road Mix) grows to eight songs and answers that many rows a page (its continuations carry "CONT:own_" tokens). While its sibling file "playlistpage" holds a number of rows (1 to 100), the Discover Mix answers that many rows a page, so a playlist takes several pages (its continuations carry "MIX-" tokens). The writes (likes, saved albums, subscriptions, playlist edits) change in-memory state, which
+its sibling file "nofollow" exists, the account follows no artists (an empty New from followed artists). While its sibling file "hold" names part of a browse id or continuation token, those browses get no answer. A file "holdread" does the same, but answers with what was there when the browse came, in the order they came. While its sibling file "noedit" exists, playlist edits are refused. While its sibling file "ownpage" holds a number of rows (1 to 100), the own playlist (Road Mix) grows to eight songs and answers that many rows a page (its continuations carry "CONT:own_" tokens). While its sibling file "playlistpage" holds a number of rows (1 to 100), the Discover Mix answers that many rows a page, so a playlist takes several pages (its continuations carry "MIX-" tokens). The writes (likes, saved albums, subscriptions, playlist edits) change in-memory state, which
 GET /state reports for scenarios (with a count per endpoint, per browse page that only a signed-in
 request may read, and per first page of an artist's songs playlist as "songs:<artist id>", and as "misreads" every
 browse that asked for a page with another kind's id). Filtered searches answer in pages of SEARCH_PAGE rows with continuation tokens. The player
@@ -138,6 +138,8 @@ MORE = ""
 README = ""
 ANONYMOUS = ""
 HOLD = ""
+HOLDREAD = ""
+NOEDIT = ""
 OWN_PAGE = ""
 PLAYLIST_PAGE = ""
 NOFOLLOW = ""
@@ -1175,7 +1177,7 @@ def like_album(audio, on):
 
 def edit_playlist(body):
     p = state["playlists"].get(body.get("playlistId", ""))
-    if p is None or not p["own"]:
+    if p is None or not p["own"] or os.path.exists(NOEDIT):
         return None
     reply = {"status": "STATUS_SUCCEEDED"}
     for act in body.get("actions", []):
@@ -1287,18 +1289,32 @@ covers = {}
 
 # ---------------------------------------------------------------- server
 
-def hold(wanted):
-    """Keeps a browse waiting while the "hold" file names a part of its browse id or token, as a service that stalls."""
+held_reads = []
+
+
+def hold(wanted, path, queue=None):
+    """Keeps a browse waiting while the file at path names a part of its browse id or token, as a service that stalls.
+    With a queue, released browses answer in the order they came."""
     until = time.monotonic() + HOLD_MAX
-    while time.monotonic() < until:
-        try:
-            with open(HOLD) as f:
-                part = f.read().strip()
-        except OSError:
-            return
-        if not part or part not in wanted:
-            return
-        time.sleep(0.1)
+    waiter = object()
+    try:
+        while time.monotonic() < until:
+            try:
+                with open(path) as f:
+                    part = f.read().strip()
+            except OSError:
+                part = ""
+            if not part or part not in wanted:
+                break
+            if queue is not None and waiter not in queue:
+                queue.append(waiter)
+            time.sleep(0.1)
+        if queue is not None and waiter in queue:
+            time.sleep(queue.index(waiter) * 0.5)
+    finally:
+        # late enough that those behind have counted it
+        if queue is not None and waiter in queue:
+            threading.Timer(2, queue.remove, [waiter]).start()
 
 
 def own_rows_per_page():
@@ -1500,13 +1516,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {"error": "bad request"})
         if not isinstance(body, dict):
             return self.send(400, {"error": "bad request"})
+        wanted = str(body.get("continuation") or body.get("browseId", ""))
         if name == "browse":
-            hold(str(body.get("continuation") or body.get("browseId", "")))
+            hold(wanted, HOLD)
         if name == "next" and "fields" in parse_qs(url.query):
             return self.label(body)
         with lock:
             calls[name] = calls.get(name, 0) + 1
             reply, status = self.answer(name, body)
+        if name == "browse":
+            hold(wanted, HOLDREAD, held_reads)
         rotated = {"Set-Cookie": f"__Secure-3PSIDTS={self.rotated}; Domain=.youtube.com; Path=/; Secure; HttpOnly"} if self.rotated else None
         self.send(status, reply, extra=rotated)
 
@@ -1633,7 +1652,7 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(directory, portfile, cert, key):
-    global AI, AIDELAY, DIR, BASE, REFUSE, MORE, README, ANONYMOUS, HOLD, OWN_PAGE, PLAYLIST_PAGE, BLOCK, NOFOLLOW, SLOW, AGED, ROTATE, ACCOUNTS, SWITCHER, DOWN
+    global AI, AIDELAY, DIR, BASE, REFUSE, MORE, README, ANONYMOUS, HOLD, HOLDREAD, NOEDIT, OWN_PAGE, PLAYLIST_PAGE, BLOCK, NOFOLLOW, SLOW, AGED, ROTATE, ACCOUNTS, SWITCHER, DOWN
     DIR = directory
     REFUSE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "refuse")
     BLOCK = os.path.join(os.path.dirname(os.path.abspath(portfile)), "block")
@@ -1642,6 +1661,8 @@ def serve(directory, portfile, cert, key):
     ANONYMOUS = os.path.join(os.path.dirname(os.path.abspath(portfile)), "anonymous")
     NOFOLLOW = os.path.join(os.path.dirname(os.path.abspath(portfile)), "nofollow")
     HOLD = os.path.join(os.path.dirname(os.path.abspath(portfile)), "hold")
+    HOLDREAD = os.path.join(os.path.dirname(os.path.abspath(portfile)), "holdread")
+    NOEDIT = os.path.join(os.path.dirname(os.path.abspath(portfile)), "noedit")
     OWN_PAGE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "ownpage")
     PLAYLIST_PAGE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "playlistpage")
     MORE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "more")

@@ -123,8 +123,10 @@ WindowDialog {
                 Accessible.name: playlist?.name ?? ""
                 Accessible.checked: showsAll
                 onSettledChanged: {
+                    // later: settled depends on what this clears
+                    const id = modelData;
                     if (settled)
-                        root.setPending(modelData, "");
+                        Qt.callLater(() => root.setPending(id, ""));
                 }
                 onClicked: {
                     const id = modelData;

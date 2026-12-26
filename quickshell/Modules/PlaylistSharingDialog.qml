@@ -54,7 +54,11 @@ WindowDialog {
 
         StyledText {
             width: parent.width
-            text: root.visibility === "private" ? I18n.tr("Creating a link makes the playlist unlisted.", "playlist sharing dialog") : I18n.tr("People with the link can add tracks.", "playlist sharing dialog")
+            text: {
+                if (root.visibility === "private")
+                    return I18n.tr("Creating a link makes the playlist unlisted.", "playlist sharing dialog");
+                return root.linked ? I18n.tr("People with the link can add tracks.", "playlist sharing dialog") : I18n.tr("An invite link lets others add tracks.", "playlist sharing dialog");
+            }
             color: Theme.surfaceVariantText
             font.pixelSize: Theme.fontSizeMedium
             wrapMode: Text.Wrap

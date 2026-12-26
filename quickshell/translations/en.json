@@ -68,7 +68,7 @@
   {
     "term": "%1 (copy)",
     "context": "%1 (copy)",
-    "reference": "Modules/BrowsePage.qml:217, Services/PlaylistService.qml:393",
+    "reference": "Modules/BrowsePage.qml:217, Services/PlaylistService.qml:425",
     "comment": "name of a duplicated custom page | name of a duplicated playlist"
   },
   {
@@ -644,7 +644,7 @@
   {
     "term": "Add a YouTube Music library first.",
     "context": "Add a YouTube Music library first.",
-    "reference": "Modules/Settings/OnlineSettings.qml:21, Services/PlaylistService.qml:602",
+    "reference": "Modules/Settings/OnlineSettings.qml:21, Services/PlaylistService.qml:634",
     "comment": "why a playlist or backup with YouTube songs can't be imported | why a setting of the online service is hidden"
   },
   {
@@ -860,8 +860,14 @@
   {
     "term": "Adding likes and follows: %1.",
     "context": "Adding likes and follows: %1.",
-    "reference": "Services/PlaylistService.qml:619",
+    "reference": "Services/PlaylistService.qml:651",
     "comment": "snackbar after a backup import, %1 is a count"
+  },
+  {
+    "term": "Adding to “%1”",
+    "context": "Adding to “%1”",
+    "reference": "Services/PlaylistService.qml:213",
+    "comment": "toast while a playlist is read before tracks are added to it, %1 is the playlist"
   },
   {
     "term": "Adds a window rule through Dux Shell.",
@@ -1094,8 +1100,14 @@
   {
     "term": "An import is still running",
     "context": "An import is still running",
-    "reference": "Services/PlaylistService.qml:606",
+    "reference": "Services/PlaylistService.qml:638",
     "comment": "toast when a second backup import is started"
+  },
+  {
+    "term": "An invite link lets others add tracks.",
+    "context": "An invite link lets others add tracks.",
+    "reference": "Modules/PlaylistSharingDialog.qml:60",
+    "comment": "playlist sharing dialog"
   },
   {
     "term": "Another app is already casting",
@@ -1304,13 +1316,13 @@
   {
     "term": "Backup imported without listening history. Playlists: %1.",
     "context": "Backup imported without listening history. Playlists: %1.",
-    "reference": "Services/PlaylistService.qml:615",
+    "reference": "Services/PlaylistService.qml:647",
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
     "term": "Backup imported. Playlists: %1, plays: %2.",
     "context": "Backup imported. Playlists: %1, plays: %2.",
-    "reference": "Services/PlaylistService.qml:615",
+    "reference": "Services/PlaylistService.qml:647",
     "comment": "snackbar after a backup import, both are counts"
   },
   {
@@ -1694,7 +1706,7 @@
   {
     "term": "Checking account playlists: %1.",
     "context": "Checking account playlists: %1.",
-    "reference": "Services/PlaylistService.qml:617",
+    "reference": "Services/PlaylistService.qml:649",
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
@@ -2012,7 +2024,7 @@
   {
     "term": "Copy link",
     "context": "Copy link",
-    "reference": "Modules/MediaMenu.qml:132, Modules/PlaylistSharingDialog.qml:69, Modules/TrackMenu.qml:195",
+    "reference": "Modules/MediaMenu.qml:132, Modules/PlaylistSharingDialog.qml:73, Modules/TrackMenu.qml:195",
     "comment": "menu action that copies the web link of an item"
   },
   {
@@ -2042,7 +2054,7 @@
   {
     "term": "Couldn't add to the queue",
     "context": "Couldn't add to the queue",
-    "reference": "Modules/Router.qml:745, Services/CatalogService.qml:919, Services/PlayerService.qml:670, Services/PlayerService.qml:764, Services/PlaylistService.qml:533",
+    "reference": "Modules/Router.qml:745, Services/CatalogService.qml:919, Services/PlayerService.qml:670, Services/PlayerService.qml:764, Services/PlaylistService.qml:565",
     "comment": "toast when adding tracks to the play queue fails"
   },
   {
@@ -2126,7 +2138,7 @@
   {
     "term": "Couldn't change the playlist",
     "context": "Couldn't change the playlist",
-    "reference": "Services/PlaylistService.qml:383, Services/PlaylistService.qml:498, Services/PlaylistService.qml:856, Services/PlaylistService.qml:864",
+    "reference": "Services/PlaylistService.qml:415, Services/PlaylistService.qml:530, Services/PlaylistService.qml:888, Services/PlaylistService.qml:896",
     "comment": "toast when renaming, adding to, removing from or reordering a playlist fails"
   },
   {
@@ -2144,7 +2156,7 @@
   {
     "term": "Couldn't change who can see it",
     "context": "Couldn't change who can see it",
-    "reference": "Services/PlaylistService.qml:230",
+    "reference": "Services/PlaylistService.qml:258",
     "comment": "toast when changing a playlist between private, unlisted and public fails"
   },
   {
@@ -2186,19 +2198,25 @@
   {
     "term": "Couldn't create the link",
     "context": "Couldn't create the link",
-    "reference": "Services/PlaylistService.qml:237",
+    "reference": "Services/PlaylistService.qml:265",
     "comment": "toast when making a playlist's invite link fails"
+  },
+  {
+    "term": "Couldn't create the link. The playlist may be unlisted now.",
+    "context": "Couldn't create the link. The playlist may be unlisted now.",
+    "reference": "Services/PlaylistService.qml:265",
+    "comment": "toast when making a playlist's invite link fails and the playlist can't be made private again"
   },
   {
     "term": "Couldn't create the playlist",
     "context": "Couldn't create the playlist",
-    "reference": "Services/PlaylistService.qml:136, Services/PlaylistService.qml:144",
+    "reference": "Services/PlaylistService.qml:138, Services/PlaylistService.qml:146",
     "comment": "toast when making a new playlist fails"
   },
   {
     "term": "Couldn't delete the playlist",
     "context": "Couldn't delete the playlist",
-    "reference": "Services/PlaylistService.qml:459, Services/PlaylistService.qml:464",
+    "reference": "Services/PlaylistService.qml:491, Services/PlaylistService.qml:496",
     "comment": "toast when deleting a playlist fails"
   },
   {
@@ -2216,13 +2234,13 @@
   {
     "term": "Couldn't duplicate the playlist",
     "context": "Couldn't duplicate the playlist",
-    "reference": "Services/PlaylistService.qml:397",
+    "reference": "Services/PlaylistService.qml:429",
     "comment": "toast when copying a playlist fails"
   },
   {
     "term": "Couldn't export the playlist",
     "context": "Couldn't export the playlist",
-    "reference": "Services/PlaylistService.qml:658",
+    "reference": "Services/PlaylistService.qml:690",
     "comment": "toast when writing a playlist file fails"
   },
   {
@@ -2240,7 +2258,7 @@
   {
     "term": "Couldn't import the file",
     "context": "Couldn't import the file",
-    "reference": "Services/PlaylistService.qml:610",
+    "reference": "Services/PlaylistService.qml:642",
     "comment": "toast when reading a playlist file or backup fails"
   },
   {
@@ -2318,7 +2336,7 @@
   {
     "term": "Couldn't load the playlist",
     "context": "Couldn't load the playlist",
-    "reference": "Modules/AddToPlaylistDialog.qml:195, Modules/PlaylistPage.qml:270, Services/PlaylistService.qml:696",
+    "reference": "Modules/AddToPlaylistDialog.qml:197, Modules/PlaylistPage.qml:270, Services/PlaylistService.qml:728",
     "comment": "toast when a playlist's tracks can't be loaded"
   },
   {
@@ -2672,7 +2690,7 @@
   {
     "term": "Couldn't withdraw the link",
     "context": "Couldn't withdraw the link",
-    "reference": "Services/PlaylistService.qml:243",
+    "reference": "Services/PlaylistService.qml:271",
     "comment": "toast when stopping a playlist's invite link fails"
   },
   {
@@ -2726,13 +2744,13 @@
   {
     "term": "Create link",
     "context": "Create link",
-    "reference": "Modules/PlaylistSharingDialog.qml:69, Modules/PlaylistSharingDialog.qml:71",
+    "reference": "Modules/PlaylistSharingDialog.qml:73, Modules/PlaylistSharingDialog.qml:75",
     "comment": "button that makes a playlist's invite link"
   },
   {
     "term": "Creating a link makes the playlist unlisted.",
     "context": "Creating a link makes the playlist unlisted.",
-    "reference": "Modules/PlaylistSharingDialog.qml:57",
+    "reference": "Modules/PlaylistSharingDialog.qml:59",
     "comment": "playlist sharing dialog"
   },
   {
@@ -2972,7 +2990,7 @@
   {
     "term": "Done",
     "context": "Done",
-    "reference": "Modules/AddToPlaylistDialog.qml:236, Modules/OnlineNotice.qml:28, Modules/PageHeader.qml:223, Modules/PlaylistSharingDialog.qml:94, Modules/Settings/LibraryDialog.qml:605",
+    "reference": "Modules/AddToPlaylistDialog.qml:238, Modules/OnlineNotice.qml:28, Modules/PageHeader.qml:223, Modules/PlaylistSharingDialog.qml:98, Modules/Settings/LibraryDialog.qml:605",
     "comment": "add pages step, adds the pages switched on | edit mode finish button"
   },
   {
@@ -3320,13 +3338,13 @@
   {
     "term": "Exported %1 tracks",
     "context": "Exported %1 tracks",
-    "reference": "Services/PlaylistService.qml:662",
+    "reference": "Services/PlaylistService.qml:694",
     "comment": "snackbar after a playlist export"
   },
   {
     "term": "Exported %1 tracks. %2 without a local file were skipped.",
     "context": "Exported %1 tracks. %2 without a local file were skipped.",
-    "reference": "Services/PlaylistService.qml:660",
+    "reference": "Services/PlaylistService.qml:692",
     "comment": "snackbar after a playlist export"
   },
   {
@@ -3932,7 +3950,7 @@
   {
     "term": "Imported. %1 tracks not found.",
     "context": "Imported. %1 tracks not found.",
-    "reference": "Services/PlaylistService.qml:569",
+    "reference": "Services/PlaylistService.qml:601",
     "comment": "snackbar after a playlist import, %1 is a count"
   },
   {
@@ -4268,7 +4286,7 @@
   {
     "term": "Likes and follows not sent: %1. Import again later.",
     "context": "Likes and follows not sent: %1. Import again later.",
-    "reference": "Services/PlaylistService.qml:632",
+    "reference": "Services/PlaylistService.qml:664",
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
@@ -4292,13 +4310,13 @@
   {
     "term": "Link copied",
     "context": "Link copied",
-    "reference": "Services/PlaylistService.qml:251, Services/SearchService.qml:120",
+    "reference": "Services/PlaylistService.qml:279, Services/SearchService.qml:120",
     "comment": "toast after a link was copied to the clipboard | toast after copying an item's web link"
   },
   {
     "term": "Link withdrawn",
     "context": "Link withdrawn",
-    "reference": "Services/PlaylistService.qml:245",
+    "reference": "Services/PlaylistService.qml:273",
     "comment": "toast after a playlist's invite link was stopped"
   },
   {
@@ -4328,7 +4346,7 @@
   {
     "term": "Loading",
     "context": "Loading",
-    "reference": "Modules/AddToPlaylistDialog.qml:197, Modules/ArtistReleasesPage.qml:146, Modules/ArtistSongsPage.qml:217, Modules/ExplorePage.qml:125, Modules/NowPlayingElement.qml:444, Modules/PlaylistSharingDialog.qml:32, Modules/SearchPage.qml:597, Modules/ServiceShelfPage.qml:189, Modules/ServiceShelfPage.qml:224, Modules/Settings/DownloadedTracks.qml:208",
+    "reference": "Modules/AddToPlaylistDialog.qml:199, Modules/ArtistReleasesPage.qml:146, Modules/ArtistSongsPage.qml:217, Modules/ExplorePage.qml:125, Modules/NowPlayingElement.qml:444, Modules/PlaylistSharingDialog.qml:32, Modules/SearchPage.qml:597, Modules/ServiceShelfPage.qml:189, Modules/ServiceShelfPage.qml:224, Modules/Settings/DownloadedTracks.qml:208",
     "comment": "something still waiting for data: the play button, a list"
   },
   {
@@ -4346,7 +4364,7 @@
   {
     "term": "Local playlist",
     "context": "Local playlist",
-    "reference": "Modules/AddToPlaylistDialog.qml:201, Modules/PlaylistPage.qml:317, Modules/Settings/DownloadsSettings.qml:96",
+    "reference": "Modules/AddToPlaylistDialog.qml:203, Modules/PlaylistPage.qml:317, Modules/Settings/DownloadsSettings.qml:96",
     "comment": "playlist kind label"
   },
   {
@@ -5360,7 +5378,7 @@
   {
     "term": "Only tracks from %1 can be added",
     "context": "Only tracks from %1 can be added",
-    "reference": "Modules/AddToPlaylistDialog.qml:203, Services/CatalogService.qml:285",
+    "reference": "Modules/AddToPlaylistDialog.qml:205, Services/CatalogService.qml:285",
     "comment": "why a server playlist cannot take the picked tracks, %1 is the server library"
   },
   {
@@ -5570,7 +5588,7 @@
   {
     "term": "People with the link can add tracks.",
     "context": "People with the link can add tracks.",
-    "reference": "Modules/PlaylistSharingDialog.qml:57",
+    "reference": "Modules/PlaylistSharingDialog.qml:60",
     "comment": "playlist sharing dialog"
   },
   {
@@ -5786,7 +5804,7 @@
   {
     "term": "Playlist on %1",
     "context": "Playlist on %1",
-    "reference": "Modules/AddToPlaylistDialog.qml:204, Modules/PlaylistPage.qml:317",
+    "reference": "Modules/AddToPlaylistDialog.qml:206, Modules/PlaylistPage.qml:317",
     "comment": "playlist kind label for a server playlist, %1 is the library"
   },
   {
@@ -5804,7 +5822,7 @@
   {
     "term": "Playlists only partly imported: %1. Import again later.",
     "context": "Playlists only partly imported: %1. Import again later.",
-    "reference": "Services/PlaylistService.qml:640",
+    "reference": "Services/PlaylistService.qml:672",
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
@@ -5828,7 +5846,7 @@
   {
     "term": "Playlists without tracks: %1.",
     "context": "Playlists without tracks: %1.",
-    "reference": "Services/PlaylistService.qml:626",
+    "reference": "Services/PlaylistService.qml:658",
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
@@ -7412,7 +7430,7 @@
   {
     "term": "Some tracks couldn't be loaded",
     "context": "Some tracks couldn't be loaded",
-    "reference": "Modules/PlaylistPage.qml:213, Services/OnlineCatalogService.qml:253, Services/PlaylistService.qml:717, Services/PlaylistService.qml:827",
+    "reference": "Modules/PlaylistPage.qml:213, Services/OnlineCatalogService.qml:253, Services/PlaylistService.qml:749, Services/PlaylistService.qml:859",
     "comment": "toast when a playlist of an online library loaded only in part"
   },
   {
@@ -7826,7 +7844,7 @@
   {
     "term": "The backup is damaged or too large",
     "context": "The backup is damaged or too large",
-    "reference": "Services/PlaylistService.qml:608",
+    "reference": "Services/PlaylistService.qml:640",
     "comment": "toast when a Metrolist backup can't be read"
   },
   {
@@ -8048,7 +8066,7 @@
   {
     "term": "This isn't a Metrolist backup",
     "context": "This isn't a Metrolist backup",
-    "reference": "Services/PlaylistService.qml:604",
+    "reference": "Services/PlaylistService.qml:636",
     "comment": "toast when an imported zip file is something else"
   },
   {
@@ -8636,7 +8654,7 @@
   {
     "term": "Withdraw link",
     "context": "Withdraw link",
-    "reference": "Modules/PlaylistSharingDialog.qml:83",
+    "reference": "Modules/PlaylistSharingDialog.qml:87",
     "comment": "button that stops a playlist's invite link"
   },
   {
