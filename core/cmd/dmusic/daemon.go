@@ -20,6 +20,7 @@ import (
 	"github.com/duxlabs-dev/dux-go/log"
 	"github.com/spf13/cobra"
 
+	"github.com/Conava/dux-music/core/internal/backup"
 	"github.com/Conava/dux-music/core/internal/browsersession"
 	"github.com/Conava/dux-music/core/internal/cache"
 	"github.com/Conava/dux-music/core/internal/devices"
@@ -133,6 +134,11 @@ func runDaemon() (*relaunch, error) {
 			log.Warnf("make %s private: %v", dir, err)
 		}
 	}
+	// Before anything opens the files a restore replaces.
+	secrets := keyring.Open()
+	if err := applyRestore(ctx, backup.Dirs{Config: configDir, Data: dataDir, State: stateDir}, secrets); err != nil {
+		return nil, err
+	}
 	// Before anything writes a file that would count as an earlier start.
 	seedNewInstall(configDir, dataDir, stateDir)
 	go watchDaemonLog(ctx, stateDir)
@@ -162,7 +168,6 @@ func runDaemon() (*relaunch, error) {
 	if !meter.Available() {
 		log.Infof("ffmpeg not found; tracks without ReplayGain tags won't be measured")
 	}
-	secrets := keyring.Open()
 	env := source.Env{Secrets: secrets, CacheDir: cacheDir, StateDir: stateDir, Meter: meter, Version: Version, Releases: releaseStore{prefs}, Saved: savedTrack(store)}
 	libs := library.NewManager(store, registry, env, local.Files{})
 	defer libs.Close()
@@ -305,6 +310,16 @@ func runDaemon() (*relaunch, error) {
 		}
 	}
 	return next.Load(), nil
+}
+
+// applyRestore finishes a staged restore. One that can't be prepared changes
+// nothing and the daemon runs on; one cut off half way has to finish first.
+func applyRestore(ctx context.Context, dirs backup.Dirs, secrets backup.Secrets) error {
+	res, err := backup.ApplyPending(ctx, dirs, secrets, Version)
+	if res != nil && res.Error == "" {
+		log.Infof("restored from a backup: %s", strings.Join(res.Parts, ", "))
+	}
+	return err
 }
 
 // seedNewInstall gives a first start its default rule. DMUSIC_NEW_INSTALL

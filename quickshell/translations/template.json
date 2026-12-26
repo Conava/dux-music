@@ -737,7 +737,7 @@
   {
     "term": "Add",
     "translation": "",
-    "context": "dialog confirm button",
+    "context": "dialog confirm button | restore mode: the backup is added to the current data",
     "reference": "",
     "comment": ""
   },
@@ -1470,6 +1470,13 @@
     "comment": ""
   },
   {
+    "term": "Automatic backups",
+    "translation": "",
+    "context": "general setting",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Automatic shows them on the rail only.",
     "translation": "",
     "context": "navigation labels setting description",
@@ -1519,6 +1526,27 @@
     "comment": ""
   },
   {
+    "term": "Back up",
+    "translation": "",
+    "context": "file picker title",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Back up…",
+    "translation": "",
+    "context": "button that saves a backup file",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Backed up to %1",
+    "translation": "",
+    "context": "status after writing a backup, %1 is the file",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Background",
     "translation": "",
     "context": "general settings section label | opacity slider",
@@ -1533,6 +1561,27 @@
     "comment": ""
   },
   {
+    "term": "Backup",
+    "translation": "",
+    "context": "general settings section label",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Backup file",
+    "translation": "",
+    "context": "general setting: all of the app's data in one file",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Backup folder",
+    "translation": "",
+    "context": "general setting: where automatic backups go",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Backup imported without listening history. Playlists: %1.",
     "translation": "",
     "context": "snackbar after a backup import, %1 is a count",
@@ -1543,6 +1592,20 @@
     "term": "Backup imported. Playlists: %1, plays: %2.",
     "translation": "",
     "context": "snackbar after a backup import, both are counts",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Backup restored",
+    "translation": "",
+    "context": "toast after restoring a backup",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Backup: %1, here: %2",
+    "translation": "",
+    "context": "number of entries of a part, in the backup file and on this device",
     "reference": "",
     "comment": ""
   },
@@ -1641,6 +1704,13 @@
     "term": "Bottom bar",
     "translation": "",
     "context": "full view layout: every control in a bar at the bottom",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Brings back the data from before. The player restarts.",
+    "translation": "",
+    "context": "undo restore confirmation",
     "reference": "",
     "comment": ""
   },
@@ -1855,6 +1925,13 @@
     "comment": ""
   },
   {
+    "term": "Can only be replaced",
+    "translation": "",
+    "context": "why a part of a backup can't be added",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Can't seek in a track the server converts while it plays",
     "translation": "",
     "context": "snackbar when the seekbar is used on a stream that can't seek",
@@ -1995,6 +2072,13 @@
     "comment": ""
   },
   {
+    "term": "Choose a folder first.",
+    "translation": "",
+    "context": "why automatic backups are unavailable",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Choose a folder.",
     "translation": "",
     "context": "download rule dialog, why add is disabled",
@@ -2072,9 +2156,30 @@
     "comment": ""
   },
   {
+    "term": "Choose what to restore.",
+    "translation": "",
+    "context": "why the restore button is unavailable",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Choose your style",
     "translation": "",
     "context": "setup step title: colors and window style",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Choose…",
+    "translation": "",
+    "context": "button that opens a folder picker",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Chosen lyrics and timing",
+    "translation": "",
+    "context": "part of a backup",
     "reference": "",
     "comment": ""
   },
@@ -2397,6 +2502,13 @@
     "term": "Couldn't add to the queue",
     "translation": "",
     "context": "toast when adding tracks to the play queue fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't back up to %1",
+    "translation": "",
+    "context": "status after a backup failed, %1 is the file",
     "reference": "",
     "comment": ""
   },
@@ -2856,6 +2968,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't read the backup",
+    "translation": "",
+    "context": "status after a backup file failed its checks",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't read the browser's cookies",
     "translation": "",
     "context": "why a browser sign-in can't be used",
@@ -2943,6 +3062,13 @@
     "term": "Couldn't remove the track",
     "translation": "",
     "context": "toast when deleting one downloaded track fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't restore the backup",
+    "translation": "",
+    "context": "toast when a restore fails",
     "reference": "",
     "comment": ""
   },
@@ -3150,6 +3276,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't write to %1",
+    "translation": "",
+    "context": "backup folder state after a failed automatic backup, %1 is the folder",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Cover",
     "translation": "",
     "context": "now playing element",
@@ -3286,6 +3419,13 @@
     "term": "Customize player…",
     "translation": "",
     "context": "now playing player context menu",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Daily",
+    "translation": "",
+    "context": "automatic backups option",
     "reference": "",
     "comment": ""
   },
@@ -3517,6 +3657,13 @@
     "term": "Download location",
     "translation": "",
     "context": "Download to folder setting: where the files go",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Download rules",
+    "translation": "",
+    "context": "part of a backup",
     "reference": "",
     "comment": ""
   },
@@ -3958,6 +4105,13 @@
     "term": "Favorites",
     "translation": "",
     "context": "favorite tracks: page, cache mode, library feature",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Favorites and ratings",
+    "translation": "",
+    "context": "part of a backup",
     "reference": "",
     "comment": ""
   },
@@ -4438,6 +4592,13 @@
     "comment": ""
   },
   {
+    "term": "Hidden songs and artists",
+    "translation": "",
+    "context": "part of a backup",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Hide",
     "translation": "",
     "context": "eye button on an editor row | home edit mode: hide a shelf | track menu action that keeps an online song out of recommendations and searches",
@@ -4781,6 +4942,13 @@
     "comment": ""
   },
   {
+    "term": "Keeps the newest five.",
+    "translation": "",
+    "context": "automatic backups description",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Kept on this device",
     "translation": "",
     "context": "online services settings section: what is recorded locally",
@@ -4830,9 +4998,23 @@
     "comment": ""
   },
   {
+    "term": "Last backup %1",
+    "translation": "",
+    "context": "time of the last automatic backup, %1 is date and time",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Last played",
     "translation": "",
     "context": "sort key",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Last restore",
+    "translation": "",
+    "context": "general setting: the last restore of a backup, which can be undone",
     "reference": "",
     "comment": ""
   },
@@ -4909,7 +5091,7 @@
   {
     "term": "Libraries",
     "translation": "",
-    "context": "the music libraries: page, settings tab, section",
+    "context": "part of a backup | the music libraries: page, settings tab, section",
     "reference": "",
     "comment": ""
   },
@@ -5056,7 +5238,7 @@
   {
     "term": "Listening history",
     "translation": "",
-    "context": "setting: record plays and skips on this device",
+    "context": "part of a backup | setting: record plays and skips on this device",
     "reference": "",
     "comment": ""
   },
@@ -5225,6 +5407,13 @@
     "term": "MIT License",
     "translation": "",
     "context": "about page license footer link",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Made by a newer version. Update the app first.",
+    "translation": "",
+    "context": "why a backup file can't be restored",
     "reference": "",
     "comment": ""
   },
@@ -5705,6 +5894,13 @@
     "comment": ""
   },
   {
+    "term": "No folder chosen",
+    "translation": "",
+    "context": "backup folder state",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "No genres",
     "translation": "",
     "context": "browse page empty state",
@@ -6141,7 +6337,7 @@
   {
     "term": "Off",
     "translation": "",
-    "context": "option that turns something off",
+    "context": "automatic backups option | option that turns something off",
     "reference": "",
     "comment": ""
   },
@@ -6785,7 +6981,7 @@
   {
     "term": "Playlists",
     "translation": "",
-    "context": "playlists: page, section, library feature",
+    "context": "part of a backup | playlists: page, section, library feature",
     "reference": "",
     "comment": ""
   },
@@ -7464,7 +7660,7 @@
   {
     "term": "Replace",
     "translation": "",
-    "context": "layout import confirm button",
+    "context": "layout import confirm button | restore mode: the backup takes the place of the current data",
     "reference": "",
     "comment": ""
   },
@@ -7700,9 +7896,44 @@
     "comment": ""
   },
   {
+    "term": "Restore",
+    "translation": "",
+    "context": "restore confirm button",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Restore backup",
+    "translation": "",
+    "context": "file picker title",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Restore backup?",
+    "translation": "",
+    "context": "restore confirmation title",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Restore undone",
+    "translation": "",
+    "context": "toast after undoing a restore",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Restores the default entries, names and order.",
     "translation": "",
     "context": "navigation reset description",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Restore…",
+    "translation": "",
+    "context": "button that opens a backup file to restore",
     "reference": "",
     "comment": ""
   },
@@ -8193,6 +8424,20 @@
     "term": "Settings",
     "translation": "",
     "context": "fixed keyboard shortcut | navigation rail entry | the settings window",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Settings and layout",
+    "translation": "",
+    "context": "part of a backup",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Settings, libraries, playlists, favorites and history. Logins aren't included.",
+    "translation": "",
+    "context": "general setting description",
     "reference": "",
     "comment": ""
   },
@@ -9282,6 +9527,13 @@
     "comment": ""
   },
   {
+    "term": "The last try failed. Nothing changed.",
+    "translation": "",
+    "context": "state of the last restore",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "The list",
     "translation": "",
     "context": "custom page option: a click plays the whole list from the track",
@@ -9292,6 +9544,13 @@
     "term": "The player didn't answer in time",
     "translation": "",
     "context": "why a request to the player daemon failed",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "The player restarts. Undo brings back the current data.",
+    "translation": "",
+    "context": "restore confirmation",
     "reference": "",
     "comment": ""
   },
@@ -9732,7 +9991,14 @@
   {
     "term": "Undo",
     "translation": "",
-    "context": "snackbar button that reverts a removal",
+    "context": "button that undoes the last action | snackbar button that reverts a removal",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Undo the last restore?",
+    "translation": "",
+    "context": "undo restore confirmation title",
     "reference": "",
     "comment": ""
   },
@@ -9775,6 +10041,13 @@
     "term": "Unpin from navigation",
     "translation": "",
     "context": "pin button",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Unsent scrobbles",
+    "translation": "",
+    "context": "part of a backup",
     "reference": "",
     "comment": ""
   },
@@ -9999,6 +10272,13 @@
     "term": "Wavy",
     "translation": "",
     "context": "now playing setting: the seekbar's played part is a wave",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Weekly",
+    "translation": "",
+    "context": "automatic backups option",
     "reference": "",
     "comment": ""
   },

@@ -23,6 +23,11 @@ SettingsPage {
         layoutStatusError = error;
     }
 
+    readonly property var backupStatus: BackupService.status
+    readonly property string backupFolder: SettingsService.settings.backupFolder
+    readonly property string backupInterval: SettingsService.settings.backupInterval
+    readonly property var backupIntervals: ["off", "daily", "weekly"]
+
     function exportLayout(path) {
         exportFile.path = path;
         exportFile.setText(UiConfig.exportLayout());
@@ -242,6 +247,116 @@ SettingsPage {
         }
     }
 
+    SettingsCard {
+        title: I18n.tr("Backup", "general settings section label")
+
+        SettingsRow {
+            title: I18n.tr("Backup file", "general setting: all of the app's data in one file")
+            keywords: "export import restore data"
+            subtitle: I18n.tr("Settings, libraries, playlists, favorites and history. Logins aren't included.", "general setting description")
+
+            body: Column {
+                width: parent.width
+                spacing: Theme.spacingS
+
+                Row {
+                    spacing: Theme.spacingS
+
+                    DButton {
+                        objectName: "backupCreate"
+                        text: I18n.tr("Back up…", "button that saves a backup file")
+                        iconName: "save"
+                        enabled: !BackupService.busy
+                        backgroundColor: Theme.secondaryContainer
+                        textColor: Theme.onSecondaryContainer
+                        onClicked: backupSaver.open()
+                    }
+
+                    DButton {
+                        objectName: "backupRestore"
+                        text: I18n.tr("Restore…", "button that opens a backup file to restore")
+                        iconName: "file_open"
+                        enabled: !BackupService.busy
+                        backgroundColor: Theme.secondaryContainer
+                        textColor: Theme.onSecondaryContainer
+                        onClicked: backupOpener.open()
+                    }
+                }
+
+                StyledText {
+                    width: parent.width
+                    visible: text !== ""
+                    text: BackupService.message
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: BackupService.failed ? Theme.error : Theme.surfaceVariantText
+                    wrapMode: Text.WordWrap
+                }
+            }
+        }
+
+        SettingsRow {
+            visible: root.backupStatus.canUndo === true
+            title: I18n.tr("Last restore", "general setting: the last restore of a backup, which can be undone")
+            keywords: "undo"
+            subtitle: {
+                const result = root.backupStatus.result;
+                if (!result)
+                    return "";
+                if (result.error)
+                    return I18n.tr("The last try failed. Nothing changed.", "state of the last restore");
+                return Phrases.shortDateTime(new Date(result.at * 1000));
+            }
+
+            DButton {
+                objectName: "backupUndo"
+                anchors.verticalCenter: parent?.verticalCenter
+                text: I18n.tr("Undo", "button that undoes the last action")
+                enabled: !BackupService.busy
+                backgroundColor: Theme.secondaryContainer
+                textColor: Theme.onSecondaryContainer
+                onClicked: (undoDialog.get() as ConfirmDialog).ask()
+            }
+        }
+
+        SettingsRow {
+            title: I18n.tr("Backup folder", "general setting: where automatic backups go")
+            keywords: "automatic"
+            subtitle: {
+                if (root.backupFolder === "")
+                    return I18n.tr("No folder chosen", "backup folder state");
+                const last = root.backupStatus.auto ?? {};
+                if (root.backupInterval !== "off" && last.error)
+                    return I18n.tr("Couldn't write to %1", "backup folder state after a failed automatic backup, %1 is the folder").arg(root.backupFolder);
+                if (!last.written)
+                    return root.backupFolder;
+                return Phrases.join(root.backupFolder, I18n.tr("Last backup %1", "time of the last automatic backup, %1 is date and time").arg(Phrases.shortDateTime(new Date(last.written * 1000))));
+            }
+            subtitleColor: root.backupInterval !== "off" && root.backupStatus.auto?.error ? Theme.error : Theme.surfaceVariantText
+
+            DButton {
+                objectName: "backupFolder"
+                anchors.verticalCenter: parent?.verticalCenter
+                text: I18n.tr("Choose…", "button that opens a folder picker")
+                backgroundColor: Theme.secondaryContainer
+                textColor: Theme.onSecondaryContainer
+                onClicked: folderPicker.open()
+            }
+        }
+
+        SettingsButtonGroupRow {
+            text: I18n.tr("Automatic backups", "general setting")
+            keywords: "schedule daily weekly"
+            description: root.backupFolder === "" ? I18n.tr("Choose a folder first.", "why automatic backups are unavailable") : I18n.tr("Keeps the newest five.", "automatic backups description")
+            enabled: root.backupFolder !== ""
+            model: [I18n.tr("Off", "automatic backups option"), I18n.tr("Daily", "automatic backups option"), I18n.tr("Weekly", "automatic backups option")]
+            currentIndex: root.backupIntervals.indexOf(root.backupInterval)
+            onSelectionChanged: (index, selected) => {
+                if (selected)
+                    SettingsService.setSetting("backupInterval", root.backupIntervals[index]);
+            }
+        }
+    }
+
     SettingsSection {
         SettingsCard {
             title: I18n.tr("Keyboard shortcuts", "general settings section label")
@@ -410,6 +525,55 @@ SettingsPage {
         filters: ["*.json"]
         defaultFileName: "dux-music-layout.json"
         onFileSelected: path => root.exportLayout(path)
+    }
+
+    PathPicker {
+        id: backupSaver
+        parentModal: root.QsWindow.window
+        browserTitle: I18n.tr("Back up", "file picker title")
+        bucket: "backup"
+        saveMode: true
+        filters: ["*.dmbackup"]
+        defaultFileName: "dux-music-" + Qt.formatDate(new Date(), "yyyy-MM-dd") + ".dmbackup"
+        onFileSelected: path => BackupService.create(path)
+    }
+
+    PathPicker {
+        id: backupOpener
+        parentModal: root.QsWindow.window
+        browserTitle: I18n.tr("Restore backup", "file picker title")
+        bucket: "backup"
+        filters: ["*.dmbackup"]
+        onFileSelected: path => BackupService.inspect(path, info => (restoreDialog.get() as RestoreDialog).ask(path, info.parts))
+    }
+
+    PathPicker {
+        id: folderPicker
+        parentModal: root.QsWindow.window
+        browserTitle: I18n.tr("Backup folder", "general setting: where automatic backups go")
+        bucket: "backup"
+        folderMode: true
+        onFileSelected: path => SettingsService.setSetting("backupFolder", path)
+    }
+
+    OnDemand {
+        id: restoreDialog
+
+        RestoreDialog {
+            host: root
+        }
+    }
+
+    OnDemand {
+        id: undoDialog
+
+        ConfirmDialog {
+            host: root
+            title: I18n.tr("Undo the last restore?", "undo restore confirmation title")
+            supportingText: I18n.tr("Brings back the data from before. The player restarts.", "undo restore confirmation")
+            confirmText: I18n.tr("Undo", "button that undoes the last action")
+            onConfirmed: BackupService.undo()
+        }
     }
 
     OnDemand {

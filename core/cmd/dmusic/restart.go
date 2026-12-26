@@ -53,12 +53,17 @@ func restartDaemon() error {
 		}
 		return showWindow()
 	}
-	for deadline := time.Now().Add(restartTimeout); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+	return waitForNewDaemon(old, restartTimeout)
+}
+
+// waitForNewDaemon waits until a daemon serves another socket than old.
+func waitForNewDaemon(old string, timeout time.Duration) error {
+	for deadline := time.Now().Add(timeout); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 		if s, err := ipc.FindRunningSocket(); err == nil && s != old {
 			return nil
 		}
 	}
-	return fmt.Errorf("dmusic did not come back within %s; see %s", restartTimeout, filepath.Join(stateDirHint(), "daemon.log"))
+	return fmt.Errorf("dmusic did not come back within %s; see %s", timeout, filepath.Join(stateDirHint(), "daemon.log"))
 }
 
 func stateDirHint() string {

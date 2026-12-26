@@ -632,8 +632,8 @@
   {
     "term": "Add",
     "context": "Add",
-    "reference": "Modules/Settings/LibraryDialog.qml:608, Modules/Settings/OfflineRuleDialog.qml:168, Modules/Settings/SaveRuleDialog.qml:269, Modules/Settings/SectionAddButton.qml:10",
-    "comment": "dialog confirm button"
+    "reference": "Modules/Settings/LibraryDialog.qml:608, Modules/Settings/OfflineRuleDialog.qml:168, Modules/Settings/RestoreDialog.qml:82, Modules/Settings/SaveRuleDialog.qml:269, Modules/Settings/SectionAddButton.qml:10",
+    "comment": "dialog confirm button | restore mode: the backup is added to the current data"
   },
   {
     "term": "Add %1 first.",
@@ -776,7 +776,7 @@
   {
     "term": "Add this rule to the %1 config to open windows floating:",
     "context": "Add this rule to the %1 config to open windows floating:",
-    "reference": "Modules/Settings/GeneralSettings.qml:142",
+    "reference": "Modules/Settings/GeneralSettings.qml:147",
     "comment": "open floating snippet intro, %1 is the compositor"
   },
   {
@@ -872,7 +872,7 @@
   {
     "term": "Adds a window rule through Dux Shell.",
     "context": "Adds a window rule through Dux Shell.",
-    "reference": "Modules/Settings/GeneralSettings.qml:134",
+    "reference": "Modules/Settings/GeneralSettings.qml:139",
     "comment": "general setting description"
   },
   {
@@ -1260,6 +1260,12 @@
     "comment": "Automatic | option picked automatically"
   },
   {
+    "term": "Automatic backups",
+    "context": "Automatic backups",
+    "reference": "Modules/Settings/GeneralSettings.qml:347",
+    "comment": "general setting"
+  },
+  {
     "term": "Automatic shows them on the rail only.",
     "context": "Automatic shows them on the rail only.",
     "reference": "Modules/Settings/PagesSettings.qml:228",
@@ -1298,13 +1304,31 @@
   {
     "term": "Back or forward",
     "context": "Back or forward",
-    "reference": "Modules/Settings/GeneralSettings.qml:304",
+    "reference": "Modules/Settings/GeneralSettings.qml:419",
     "comment": "fixed keyboard shortcut"
+  },
+  {
+    "term": "Back up",
+    "context": "Back up",
+    "reference": "Modules/Settings/GeneralSettings.qml:533",
+    "comment": "file picker title"
+  },
+  {
+    "term": "Back up…",
+    "context": "Back up…",
+    "reference": "Modules/Settings/GeneralSettings.qml:267",
+    "comment": "button that saves a backup file"
+  },
+  {
+    "term": "Backed up to %1",
+    "context": "Backed up to %1",
+    "reference": "Services/BackupService.qml:35",
+    "comment": "status after writing a backup, %1 is the file"
   },
   {
     "term": "Background",
     "context": "Background",
-    "reference": "Modules/Settings/AppearanceSettings.qml:208, Modules/Settings/GeneralSettings.qml:32",
+    "reference": "Modules/Settings/AppearanceSettings.qml:208, Modules/Settings/GeneralSettings.qml:37",
     "comment": "general settings section label | opacity slider"
   },
   {
@@ -1312,6 +1336,24 @@
     "context": "Background and windows",
     "reference": "Modules/Settings/SettingsTabs.qml:31",
     "comment": "settings sidebar tab hint"
+  },
+  {
+    "term": "Backup",
+    "context": "Backup",
+    "reference": "Modules/Settings/GeneralSettings.qml:251",
+    "comment": "general settings section label"
+  },
+  {
+    "term": "Backup file",
+    "context": "Backup file",
+    "reference": "Modules/Settings/GeneralSettings.qml:254",
+    "comment": "general setting: all of the app's data in one file"
+  },
+  {
+    "term": "Backup folder",
+    "context": "Backup folder",
+    "reference": "Modules/Settings/GeneralSettings.qml:322, Modules/Settings/GeneralSettings.qml:553",
+    "comment": "general setting: where automatic backups go"
   },
   {
     "term": "Backup imported without listening history. Playlists: %1.",
@@ -1324,6 +1366,18 @@
     "context": "Backup imported. Playlists: %1, plays: %2.",
     "reference": "Services/PlaylistService.qml:647",
     "comment": "snackbar after a backup import, both are counts"
+  },
+  {
+    "term": "Backup restored",
+    "context": "Backup restored",
+    "reference": "Services/BackupService.qml:97",
+    "comment": "toast after restoring a backup"
+  },
+  {
+    "term": "Backup: %1, here: %2",
+    "context": "Backup: %1, here: %2",
+    "reference": "Modules/Settings/RestoreDialog.qml:108",
+    "comment": "number of entries of a part, in the backup file and on this device"
   },
   {
     "term": "Bands",
@@ -1408,6 +1462,12 @@
     "context": "Bottom bar",
     "reference": "Modules/NowPlayingView.qml:229, Modules/Settings/NowPlayingSettings.qml:175",
     "comment": "full view layout: every control in a bar at the bottom"
+  },
+  {
+    "term": "Brings back the data from before. The player restarts.",
+    "context": "Brings back the data from before. The player restarts.",
+    "reference": "Modules/Settings/GeneralSettings.qml:573",
+    "comment": "undo restore confirmation"
   },
   {
     "term": "Browser extensions aren't available in the sign-in window.",
@@ -1590,6 +1650,12 @@
     "comment": "state of caching tracks"
   },
   {
+    "term": "Can only be replaced",
+    "context": "Can only be replaced",
+    "reference": "Modules/Settings/RestoreDialog.qml:105",
+    "comment": "why a part of a backup can't be added"
+  },
+  {
     "term": "Can't seek in a track the server converts while it plays",
     "context": "Can't seek in a track the server converts while it plays",
     "reference": "Services/PlayerService.qml:1148",
@@ -1598,7 +1664,7 @@
   {
     "term": "Cancel",
     "context": "Cancel",
-    "reference": "Modules/ConfirmDialog.qml:25, Modules/NewPageDialog.qml:64, Modules/NewPlaylistDialog.qml:92, Modules/PageHeader.qml:205, Modules/Settings/ConnectionDialog.qml:119, Modules/Settings/LibraryDialog.qml:580, Modules/Settings/LibraryServerDialog.qml:113, Modules/Settings/OfflineItemPicker.qml:118, Modules/Settings/OfflineRuleDialog.qml:162, Modules/Settings/SaveRuleDialog.qml:263, Modules/Settings/SessionSignIn.qml:475, Modules/TextPromptDialog.qml:46",
+    "reference": "Modules/ConfirmDialog.qml:25, Modules/NewPageDialog.qml:64, Modules/NewPlaylistDialog.qml:92, Modules/PageHeader.qml:205, Modules/Settings/ConnectionDialog.qml:119, Modules/Settings/LibraryDialog.qml:580, Modules/Settings/LibraryServerDialog.qml:113, Modules/Settings/OfflineItemPicker.qml:118, Modules/Settings/OfflineRuleDialog.qml:162, Modules/Settings/RestoreDialog.qml:66, Modules/Settings/SaveRuleDialog.qml:263, Modules/Settings/SessionSignIn.qml:475, Modules/TextPromptDialog.qml:46",
     "comment": "dialog dismiss button"
   },
   {
@@ -1710,6 +1776,12 @@
     "comment": "snackbar after a backup import, %1 is a count"
   },
   {
+    "term": "Choose a folder first.",
+    "context": "Choose a folder first.",
+    "reference": "Modules/Settings/GeneralSettings.qml:349",
+    "comment": "why automatic backups are unavailable"
+  },
+  {
     "term": "Choose a folder.",
     "context": "Choose a folder.",
     "reference": "Modules/Settings/SaveRuleDialog.qml:38",
@@ -1776,10 +1848,28 @@
     "comment": "playback device setting description"
   },
   {
+    "term": "Choose what to restore.",
+    "context": "Choose what to restore.",
+    "reference": "Modules/Settings/RestoreDialog.qml:122",
+    "comment": "why the restore button is unavailable"
+  },
+  {
     "term": "Choose your style",
     "context": "Choose your style",
     "reference": "Modules/Setup/SetupView.qml:35",
     "comment": "setup step title: colors and window style"
+  },
+  {
+    "term": "Choose…",
+    "context": "Choose…",
+    "reference": "Modules/Settings/GeneralSettings.qml:339",
+    "comment": "button that opens a folder picker"
+  },
+  {
+    "term": "Chosen lyrics and timing",
+    "context": "Chosen lyrics and timing",
+    "reference": "Modules/Settings/RestoreDialog.qml:49",
+    "comment": "part of a backup"
   },
   {
     "term": "Chromecast",
@@ -1994,7 +2084,7 @@
   {
     "term": "Control playback from the system tray.",
     "context": "Control playback from the system tray.",
-    "reference": "Modules/Settings/GeneralSettings.qml:53",
+    "reference": "Modules/Settings/GeneralSettings.qml:58",
     "comment": "general setting description"
   },
   {
@@ -2012,13 +2102,13 @@
   {
     "term": "Copied",
     "context": "Copied",
-    "reference": "Modules/DetailsDialog.qml:143, Modules/Settings/CommandBox.qml:47, Modules/Settings/GeneralSettings.qml:174, Modules/Settings/ServerSignIn.qml:374",
+    "reference": "Modules/DetailsDialog.qml:143, Modules/Settings/CommandBox.qml:47, Modules/Settings/GeneralSettings.qml:179, Modules/Settings/ServerSignIn.qml:374",
     "comment": "toast after text was copied to the clipboard"
   },
   {
     "term": "Copy",
     "context": "Copy",
-    "reference": "Modules/DetailsDialog.qml:139, Modules/Settings/CommandBox.qml:41, Modules/Settings/GeneralSettings.qml:168, Modules/Settings/ServerSignIn.qml:370",
+    "reference": "Modules/DetailsDialog.qml:139, Modules/Settings/CommandBox.qml:41, Modules/Settings/GeneralSettings.qml:173, Modules/Settings/ServerSignIn.qml:370",
     "comment": "copy a config snippet"
   },
   {
@@ -2056,6 +2146,12 @@
     "context": "Couldn't add to the queue",
     "reference": "Modules/Router.qml:745, Services/CatalogService.qml:919, Services/PlayerService.qml:670, Services/PlayerService.qml:764, Services/PlaylistService.qml:565",
     "comment": "toast when adding tracks to the play queue fails"
+  },
+  {
+    "term": "Couldn't back up to %1",
+    "context": "Couldn't back up to %1",
+    "reference": "Services/BackupService.qml:39",
+    "comment": "status after a backup failed, %1 is the file"
   },
   {
     "term": "Couldn't cache",
@@ -2246,13 +2342,13 @@
   {
     "term": "Couldn't export to %1",
     "context": "Couldn't export to %1",
-    "reference": "Modules/Settings/AppearanceSettings.qml:346, Modules/Settings/GeneralSettings.qml:388",
+    "reference": "Modules/Settings/AppearanceSettings.qml:346, Modules/Settings/GeneralSettings.qml:503",
     "comment": "export failed status"
   },
   {
     "term": "Couldn't finish the sign-in",
     "context": "Couldn't finish the sign-in",
-    "reference": "Services/SettingsService.qml:288",
+    "reference": "Services/SettingsService.qml:295",
     "comment": "snackbar when finishing the Last.fm sign-in fails"
   },
   {
@@ -2264,7 +2360,7 @@
   {
     "term": "Couldn't import the layout: %1",
     "context": "Couldn't import the layout: %1",
-    "reference": "Modules/Settings/GeneralSettings.qml:429",
+    "reference": "Modules/Settings/GeneralSettings.qml:593",
     "comment": "layout import failed, %1 is the reason"
   },
   {
@@ -2438,7 +2534,7 @@
   {
     "term": "Couldn't reach the account",
     "context": "Couldn't reach the account",
-    "reference": "Services/SettingsService.qml:304",
+    "reference": "Services/SettingsService.qml:311",
     "comment": "snackbar after a failed scrobbling account test"
   },
   {
@@ -2446,6 +2542,12 @@
     "context": "Couldn't read settings",
     "reference": "Modules/Router.qml:886",
     "comment": "toast when the settings file is invalid and a copy was kept"
+  },
+  {
+    "term": "Couldn't read the backup",
+    "context": "Couldn't read the backup",
+    "reference": "Services/BackupService.qml:56",
+    "comment": "status after a backup file failed its checks"
   },
   {
     "term": "Couldn't read the browser's cookies",
@@ -2468,7 +2570,7 @@
   {
     "term": "Couldn't read the layout file",
     "context": "Couldn't read the layout file",
-    "reference": "Modules/Settings/GeneralSettings.qml:378",
+    "reference": "Modules/Settings/GeneralSettings.qml:493",
     "comment": "layout import failed"
   },
   {
@@ -2526,6 +2628,12 @@
     "comment": "toast when deleting one downloaded track fails"
   },
   {
+    "term": "Couldn't restore the backup",
+    "context": "Couldn't restore the backup",
+    "reference": "Services/BackupService.qml:75, Services/BackupService.qml:95",
+    "comment": "toast when a restore fails"
+  },
+  {
     "term": "Couldn't restore the queue order",
     "context": "Couldn't restore the queue order",
     "reference": "Modules/Router.qml:753",
@@ -2534,7 +2642,7 @@
   {
     "term": "Couldn't save the API key",
     "context": "Couldn't save the API key",
-    "reference": "Services/SettingsService.qml:126",
+    "reference": "Services/SettingsService.qml:131",
     "comment": "toast when storing an artist info API key fails"
   },
   {
@@ -2570,7 +2678,7 @@
   {
     "term": "Couldn't save the password",
     "context": "Couldn't save the password",
-    "reference": "Services/SettingsService.qml:217",
+    "reference": "Services/SettingsService.qml:224",
     "comment": "toast when the keyring refuses the proxy password"
   },
   {
@@ -2582,7 +2690,7 @@
   {
     "term": "Couldn't save the setting",
     "context": "Couldn't save the setting",
-    "reference": "Services/OutputService.qml:75, Services/OutputService.qml:86, Services/SettingsService.qml:203, Services/SettingsService.qml:352, Services/SettingsService.qml:370, Services/SettingsService.qml:418, Services/SettingsService.qml:442",
+    "reference": "Services/OutputService.qml:75, Services/OutputService.qml:86, Services/SettingsService.qml:210, Services/SettingsService.qml:359, Services/SettingsService.qml:377, Services/SettingsService.qml:425, Services/SettingsService.qml:449",
     "comment": "toast when the daemon refuses a settings change"
   },
   {
@@ -2630,7 +2738,7 @@
   {
     "term": "Couldn't sign in",
     "context": "Couldn't sign in",
-    "reference": "Services/SettingsService.qml:274",
+    "reference": "Services/SettingsService.qml:281",
     "comment": "toast when connecting a scrobbling account fails"
   },
   {
@@ -2642,7 +2750,7 @@
   {
     "term": "Couldn't sign out",
     "context": "Couldn't sign out",
-    "reference": "Services/SettingsService.qml:298",
+    "reference": "Services/SettingsService.qml:305",
     "comment": "toast when disconnecting a scrobbling account fails"
   },
   {
@@ -2698,6 +2806,12 @@
     "context": "Couldn't write the file",
     "reference": "Common/Phrases.qml:500",
     "comment": "why ratings weren't written to a file"
+  },
+  {
+    "term": "Couldn't write to %1",
+    "context": "Couldn't write to %1",
+    "reference": "Modules/Settings/GeneralSettings.qml:329",
+    "comment": "backup folder state after a failed automatic backup, %1 is the folder"
   },
   {
     "term": "Cover",
@@ -2792,7 +2906,7 @@
   {
     "term": "Custom pages are kept.",
     "context": "Custom pages are kept.",
-    "reference": "Modules/Settings/GeneralSettings.qml:233",
+    "reference": "Modules/Settings/GeneralSettings.qml:238",
     "comment": "general setting description"
   },
   {
@@ -2804,7 +2918,7 @@
   {
     "term": "Customization",
     "context": "Customization",
-    "reference": "Modules/Settings/GeneralSettings.qml:188",
+    "reference": "Modules/Settings/GeneralSettings.qml:193",
     "comment": "general settings section label"
   },
   {
@@ -2818,6 +2932,12 @@
     "context": "Customize player…",
     "reference": "Modules/NowPlayingBar.qml:85",
     "comment": "now playing player context menu"
+  },
+  {
+    "term": "Daily",
+    "context": "Daily",
+    "reference": "Modules/Settings/GeneralSettings.qml:351",
+    "comment": "automatic backups option"
   },
   {
     "term": "Dark",
@@ -3018,6 +3138,12 @@
     "comment": "Download to folder setting: where the files go"
   },
   {
+    "term": "Download rules",
+    "context": "Download rules",
+    "reference": "Modules/Settings/RestoreDialog.qml:43",
+    "comment": "part of a backup"
+  },
+  {
     "term": "Download to %1",
     "context": "Download to %1",
     "reference": "Modules/SaveActions.qml:64",
@@ -3188,7 +3314,7 @@
   {
     "term": "Empty uses the environment variables.",
     "context": "Empty uses the environment variables.",
-    "reference": "Modules/Settings/GeneralSettings.qml:73",
+    "reference": "Modules/Settings/GeneralSettings.qml:78",
     "comment": "general setting description"
   },
   {
@@ -3320,7 +3446,7 @@
   {
     "term": "Export layout",
     "context": "Export layout",
-    "reference": "Modules/Settings/GeneralSettings.qml:407",
+    "reference": "Modules/Settings/GeneralSettings.qml:522",
     "comment": "file picker title"
   },
   {
@@ -3350,13 +3476,13 @@
   {
     "term": "Exported to %1",
     "context": "Exported to %1",
-    "reference": "Modules/Settings/AppearanceSettings.qml:341, Modules/Settings/GeneralSettings.qml:385",
+    "reference": "Modules/Settings/AppearanceSettings.qml:341, Modules/Settings/GeneralSettings.qml:500",
     "comment": "custom theme export status"
   },
   {
     "term": "Export…",
     "context": "Export…",
-    "reference": "Common/UiLabels.qml:625, Modules/Settings/AppearanceSettings.qml:140, Modules/Settings/GeneralSettings.qml:203",
+    "reference": "Common/UiLabels.qml:625, Modules/Settings/AppearanceSettings.qml:140, Modules/Settings/GeneralSettings.qml:208",
     "comment": "button that saves a file to export | playlist menu action"
   },
   {
@@ -3394,6 +3520,12 @@
     "context": "Favorites",
     "reference": "Common/Phrases.qml:214, Common/UiLabels.qml:239, Common/UiLabels.qml:300, Modules/Settings/DownloadsSettings.qml:484, Modules/Settings/OfflineRuleDialog.qml:48, Modules/Settings/SaveRuleDialog.qml:108, Services/CatalogService.qml:239",
     "comment": "favorite tracks: page, cache mode, library feature"
+  },
+  {
+    "term": "Favorites and ratings",
+    "context": "Favorites and ratings",
+    "reference": "Modules/Settings/RestoreDialog.qml:37",
+    "comment": "part of a backup"
   },
   {
     "term": "Favorites shrank on the server",
@@ -3488,7 +3620,7 @@
   {
     "term": "Floating windows",
     "context": "Floating windows",
-    "reference": "Modules/Settings/GeneralSettings.qml:132, Modules/Settings/GeneralSettings.qml:141, Modules/Settings/GeneralSettings.qml:182",
+    "reference": "Modules/Settings/GeneralSettings.qml:137, Modules/Settings/GeneralSettings.qml:146, Modules/Settings/GeneralSettings.qml:187",
     "comment": "general setting"
   },
   {
@@ -3804,6 +3936,12 @@
     "comment": "library page section"
   },
   {
+    "term": "Hidden songs and artists",
+    "context": "Hidden songs and artists",
+    "reference": "Modules/Settings/RestoreDialog.qml:47",
+    "comment": "part of a backup"
+  },
+  {
     "term": "Hide",
     "context": "Hide",
     "reference": "Common/UiLabels.qml:619, Modules/ShelfEditFrame.qml:164, Widgets/DInstanceRow.qml:223",
@@ -3926,7 +4064,7 @@
   {
     "term": "Import layout",
     "context": "Import layout",
-    "reference": "Modules/Settings/GeneralSettings.qml:395",
+    "reference": "Modules/Settings/GeneralSettings.qml:510",
     "comment": "file picker title"
   },
   {
@@ -3956,7 +4094,7 @@
   {
     "term": "Import…",
     "context": "Import…",
-    "reference": "Modules/Settings/AppearanceSettings.qml:132, Modules/Settings/GeneralSettings.qml:211",
+    "reference": "Modules/Settings/AppearanceSettings.qml:132, Modules/Settings/GeneralSettings.qml:216",
     "comment": "button that opens a file to import"
   },
   {
@@ -4094,8 +4232,14 @@
   {
     "term": "Keep running in the background",
     "context": "Keep running in the background",
-    "reference": "Modules/Settings/GeneralSettings.qml:35",
+    "reference": "Modules/Settings/GeneralSettings.qml:40",
     "comment": "general setting"
+  },
+  {
+    "term": "Keeps the newest five.",
+    "context": "Keeps the newest five.",
+    "reference": "Modules/Settings/GeneralSettings.qml:349",
+    "comment": "automatic backups description"
   },
   {
     "term": "Kept on this device",
@@ -4112,7 +4256,7 @@
   {
     "term": "Keyboard shortcuts",
     "context": "Keyboard shortcuts",
-    "reference": "Modules/Settings/GeneralSettings.qml:247",
+    "reference": "Modules/Settings/GeneralSettings.qml:362",
     "comment": "general settings section label"
   },
   {
@@ -4140,10 +4284,22 @@
     "comment": "size option"
   },
   {
+    "term": "Last backup %1",
+    "context": "Last backup %1",
+    "reference": "Modules/Settings/GeneralSettings.qml:332",
+    "comment": "time of the last automatic backup, %1 is date and time"
+  },
+  {
     "term": "Last played",
     "context": "Last played",
     "reference": "Common/UiLabels.qml:148, Modules/DetailsDialog.qml:75",
     "comment": "sort key"
+  },
+  {
+    "term": "Last restore",
+    "context": "Last restore",
+    "reference": "Modules/Settings/GeneralSettings.qml:299",
+    "comment": "general setting: the last restore of a backup, which can be undone"
   },
   {
     "term": "Last scanned %1",
@@ -4160,7 +4316,7 @@
   {
     "term": "Layout",
     "context": "Layout",
-    "reference": "Modules/HomePage.qml:420, Modules/PageEditor.qml:205, Modules/PageEditor.qml:227, Modules/Settings/AppearanceSettings.qml:272, Modules/Settings/GeneralSettings.qml:191, Modules/Settings/SurfaceEditor.qml:186",
+    "reference": "Modules/HomePage.qml:420, Modules/PageEditor.qml:205, Modules/PageEditor.qml:227, Modules/Settings/AppearanceSettings.qml:272, Modules/Settings/GeneralSettings.qml:196, Modules/Settings/SurfaceEditor.qml:186",
     "comment": "appearance settings section label | element picker group: spacer and divider | general setting: every customization as one file | page options section | view options section"
   },
   {
@@ -4172,7 +4328,7 @@
   {
     "term": "Layout imported",
     "context": "Layout imported",
-    "reference": "Modules/Settings/GeneralSettings.qml:427",
+    "reference": "Modules/Settings/GeneralSettings.qml:591",
     "comment": "layout import status"
   },
   {
@@ -4208,8 +4364,8 @@
   {
     "term": "Libraries",
     "context": "Libraries",
-    "reference": "Common/UiLabels.qml:86, Modules/PinTargetSheet.qml:39, Modules/Settings/SettingsTabs.qml:14, Modules/Setup/SetupView.qml:33",
-    "comment": "the music libraries: page, settings tab, section"
+    "reference": "Common/UiLabels.qml:86, Modules/PinTargetSheet.qml:39, Modules/Settings/RestoreDialog.qml:35, Modules/Settings/SettingsTabs.qml:14, Modules/Setup/SetupView.qml:33",
+    "comment": "part of a backup | the music libraries: page, settings tab, section"
   },
   {
     "term": "Libraries still connect to their servers.",
@@ -4334,8 +4490,8 @@
   {
     "term": "Listening history",
     "context": "Listening history",
-    "reference": "Modules/Settings/OnlineChoices.qml:47, Modules/Settings/OnlineSettings.qml:77",
-    "comment": "setting: record plays and skips on this device"
+    "reference": "Modules/Settings/OnlineChoices.qml:47, Modules/Settings/OnlineSettings.qml:77, Modules/Settings/RestoreDialog.qml:41",
+    "comment": "part of a backup | setting: record plays and skips on this device"
   },
   {
     "term": "Listening to %1",
@@ -4480,6 +4636,12 @@
     "context": "MIT License",
     "reference": "Modules/Settings/AboutSettings.qml:70",
     "comment": "about page license footer link"
+  },
+  {
+    "term": "Made by a newer version. Update the app first.",
+    "context": "Made by a newer version. Update the app first.",
+    "reference": "Services/BackupService.qml:56",
+    "comment": "why a backup file can't be restored"
   },
   {
     "term": "Make it yours",
@@ -4754,7 +4916,7 @@
   {
     "term": "Network",
     "context": "Network",
-    "reference": "Modules/Settings/GeneralSettings.qml:61",
+    "reference": "Modules/Settings/GeneralSettings.qml:66",
     "comment": "general settings section label"
   },
   {
@@ -4890,6 +5052,12 @@
     "comment": "favorites empty state"
   },
   {
+    "term": "No folder chosen",
+    "context": "No folder chosen",
+    "reference": "Modules/Settings/GeneralSettings.qml:326",
+    "comment": "backup folder state"
+  },
+  {
     "term": "No genres",
     "context": "No genres",
     "reference": "Modules/BrowseList.qml:429",
@@ -4940,7 +5108,7 @@
   {
     "term": "No password set",
     "context": "No password set",
-    "reference": "Modules/Settings/GeneralSettings.qml:85",
+    "reference": "Modules/Settings/GeneralSettings.qml:90",
     "comment": "password field state"
   },
   {
@@ -5066,7 +5234,7 @@
   {
     "term": "Not approved on Last.fm yet",
     "context": "Not approved on Last.fm yet",
-    "reference": "Services/SettingsService.qml:288",
+    "reference": "Services/SettingsService.qml:295",
     "comment": "snackbar when the Last.fm sign-in isn't approved"
   },
   {
@@ -5240,7 +5408,7 @@
   {
     "term": "Now playing, pages, rows and menus, home and navigation in one file.",
     "context": "Now playing, pages, rows and menus, home and navigation in one file.",
-    "reference": "Modules/Settings/GeneralSettings.qml:193",
+    "reference": "Modules/Settings/GeneralSettings.qml:198",
     "comment": "general setting description"
   },
   {
@@ -5264,8 +5432,8 @@
   {
     "term": "Off",
     "context": "Off",
-    "reference": "Modules/Settings/AboutSettings.qml:146, Modules/Settings/CoverColorRow.qml:10, Modules/Settings/PictureChoiceRow.qml:35, Modules/Settings/PlaybackSettings.qml:92, Modules/Setup/PlaybackStep.qml:28",
-    "comment": "option that turns something off"
+    "reference": "Modules/Settings/AboutSettings.qml:146, Modules/Settings/CoverColorRow.qml:10, Modules/Settings/GeneralSettings.qml:351, Modules/Settings/PictureChoiceRow.qml:35, Modules/Settings/PlaybackSettings.qml:92, Modules/Setup/PlaybackStep.qml:28",
+    "comment": "automatic backups option | option that turns something off"
   },
   {
     "term": "Off. Its tracks are hidden and skipped in playlists.",
@@ -5432,7 +5600,7 @@
   {
     "term": "Open or close full view",
     "context": "Open or close full view",
-    "reference": "Modules/Settings/GeneralSettings.qml:300",
+    "reference": "Modules/Settings/GeneralSettings.qml:415",
     "comment": "fixed keyboard shortcut"
   },
   {
@@ -5666,7 +5834,7 @@
   {
     "term": "Play or pause",
     "context": "Play or pause",
-    "reference": "Modules/Settings/GeneralSettings.qml:288",
+    "reference": "Modules/Settings/GeneralSettings.qml:403",
     "comment": "fixed keyboard shortcut"
   },
   {
@@ -5690,7 +5858,7 @@
   {
     "term": "Playback continues after the window is closed.",
     "context": "Playback continues after the window is closed.",
-    "reference": "Modules/Settings/GeneralSettings.qml:37",
+    "reference": "Modules/Settings/GeneralSettings.qml:42",
     "comment": "general setting description"
   },
   {
@@ -5816,8 +5984,8 @@
   {
     "term": "Playlists",
     "context": "Playlists",
-    "reference": "Common/UiLabels.qml:40, Common/UiLabels.qml:255, Modules/PinTargetSheet.qml:31, Services/CatalogService.qml:239",
-    "comment": "playlists: page, section, library feature"
+    "reference": "Common/UiLabels.qml:40, Common/UiLabels.qml:255, Modules/PinTargetSheet.qml:31, Modules/Settings/RestoreDialog.qml:39, Services/CatalogService.qml:239",
+    "comment": "part of a backup | playlists: page, section, library feature"
   },
   {
     "term": "Playlists only partly imported: %1. Import again later.",
@@ -5960,7 +6128,7 @@
   {
     "term": "Previous or next track",
     "context": "Previous or next track",
-    "reference": "Modules/Settings/GeneralSettings.qml:296",
+    "reference": "Modules/Settings/GeneralSettings.qml:411",
     "comment": "fixed keyboard shortcut"
   },
   {
@@ -5996,13 +6164,13 @@
   {
     "term": "Proxy",
     "context": "Proxy",
-    "reference": "Modules/Settings/GeneralSettings.qml:71",
+    "reference": "Modules/Settings/GeneralSettings.qml:76",
     "comment": "general setting: proxy server address"
   },
   {
     "term": "Proxy password",
     "context": "Proxy password",
-    "reference": "Modules/Settings/GeneralSettings.qml:83",
+    "reference": "Modules/Settings/GeneralSettings.qml:88",
     "comment": "general setting"
   },
   {
@@ -6056,7 +6224,7 @@
   {
     "term": "Quit Dux Music",
     "context": "Quit Dux Music",
-    "reference": "Modules/Settings/GeneralSettings.qml:316",
+    "reference": "Modules/Settings/GeneralSettings.qml:431",
     "comment": "window menu action that stops playback and the player"
   },
   {
@@ -6272,7 +6440,7 @@
   {
     "term": "Remove password",
     "context": "Remove password",
-    "reference": "Modules/Settings/GeneralSettings.qml:99",
+    "reference": "Modules/Settings/GeneralSettings.qml:104",
     "comment": "proxy password action"
   },
   {
@@ -6398,19 +6566,19 @@
   {
     "term": "Replace",
     "context": "Replace",
-    "reference": "Modules/Settings/GeneralSettings.qml:422",
-    "comment": "layout import confirm button"
+    "reference": "Modules/Settings/GeneralSettings.qml:586, Modules/Settings/RestoreDialog.qml:82",
+    "comment": "layout import confirm button | restore mode: the backup takes the place of the current data"
   },
   {
     "term": "Replace the layout?",
     "context": "Replace the layout?",
-    "reference": "Modules/Settings/GeneralSettings.qml:420",
+    "reference": "Modules/Settings/GeneralSettings.qml:584",
     "comment": "layout import confirmation title"
   },
   {
     "term": "Replaces all customization with the file's layout.",
     "context": "Replaces all customization with the file's layout.",
-    "reference": "Modules/Settings/GeneralSettings.qml:421",
+    "reference": "Modules/Settings/GeneralSettings.qml:585",
     "comment": "layout import confirmation"
   },
   {
@@ -6506,7 +6674,7 @@
   {
     "term": "Reset",
     "context": "Reset",
-    "reference": "Modules/HomePage.qml:489, Modules/PageEditor.qml:115, Modules/PageEditor.qml:304, Modules/PageHeader.qml:214, Modules/Settings/GeneralSettings.qml:237, Modules/Settings/GeneralSettings.qml:442, Modules/Settings/NowPlayingSettings.qml:222, Modules/Settings/PagesSettings.qml:354, Modules/Settings/SurfaceEditor.qml:261, Modules/Settings/SurfaceEditor.qml:282, Widgets/DMenu.qml:481",
+    "reference": "Modules/HomePage.qml:489, Modules/PageEditor.qml:115, Modules/PageEditor.qml:304, Modules/PageHeader.qml:214, Modules/Settings/GeneralSettings.qml:242, Modules/Settings/GeneralSettings.qml:606, Modules/Settings/NowPlayingSettings.qml:222, Modules/Settings/PagesSettings.qml:354, Modules/Settings/SurfaceEditor.qml:261, Modules/Settings/SurfaceEditor.qml:282, Widgets/DMenu.qml:481",
     "comment": "button that restores the defaults"
   },
   {
@@ -6518,13 +6686,13 @@
   {
     "term": "Reset all customization",
     "context": "Reset all customization",
-    "reference": "Modules/Settings/GeneralSettings.qml:231",
+    "reference": "Modules/Settings/GeneralSettings.qml:236",
     "comment": "general setting"
   },
   {
     "term": "Reset all customization?",
     "context": "Reset all customization?",
-    "reference": "Modules/Settings/GeneralSettings.qml:440",
+    "reference": "Modules/Settings/GeneralSettings.qml:604",
     "comment": "reset all customization confirmation title"
   },
   {
@@ -6566,7 +6734,7 @@
   {
     "term": "Reset to %1",
     "context": "Reset to %1",
-    "reference": "Modules/Settings/GeneralSettings.qml:279",
+    "reference": "Modules/Settings/GeneralSettings.qml:394",
     "comment": "keyboard shortcut reset button, %1 is the default combination"
   },
   {
@@ -6578,7 +6746,7 @@
   {
     "term": "Resets now playing, pages, rows and menus, home and navigation. Custom pages are kept.",
     "context": "Resets now playing, pages, rows and menus, home and navigation. Custom pages are kept.",
-    "reference": "Modules/Settings/GeneralSettings.qml:441",
+    "reference": "Modules/Settings/GeneralSettings.qml:605",
     "comment": "reset all customization confirmation"
   },
   {
@@ -6600,10 +6768,40 @@
     "comment": "browser sign-in guide step"
   },
   {
+    "term": "Restore",
+    "context": "Restore",
+    "reference": "Modules/Settings/RestoreDialog.qml:72",
+    "comment": "restore confirm button"
+  },
+  {
+    "term": "Restore backup",
+    "context": "Restore backup",
+    "reference": "Modules/Settings/GeneralSettings.qml:544",
+    "comment": "file picker title"
+  },
+  {
+    "term": "Restore backup?",
+    "context": "Restore backup?",
+    "reference": "Modules/Settings/RestoreDialog.qml:54",
+    "comment": "restore confirmation title"
+  },
+  {
+    "term": "Restore undone",
+    "context": "Restore undone",
+    "reference": "Services/BackupService.qml:97",
+    "comment": "toast after undoing a restore"
+  },
+  {
     "term": "Restores the default entries, names and order.",
     "context": "Restores the default entries, names and order.",
     "reference": "Modules/Settings/PagesSettings.qml:329",
     "comment": "navigation reset description"
+  },
+  {
+    "term": "Restore…",
+    "context": "Restore…",
+    "reference": "Modules/Settings/GeneralSettings.qml:277",
+    "comment": "button that opens a backup file to restore"
   },
   {
     "term": "Results",
@@ -6866,7 +7064,7 @@
   {
     "term": "Seek 5 seconds",
     "context": "Seek 5 seconds",
-    "reference": "Modules/Settings/GeneralSettings.qml:292",
+    "reference": "Modules/Settings/GeneralSettings.qml:407",
     "comment": "fixed keyboard shortcut"
   },
   {
@@ -6998,13 +7196,13 @@
   {
     "term": "Set a floating rule for the app id %1 in the compositor.",
     "context": "Set a floating rule for the app id %1 in the compositor.",
-    "reference": "Modules/Settings/GeneralSettings.qml:183",
+    "reference": "Modules/Settings/GeneralSettings.qml:188",
     "comment": "open floating note for compositors without known rules"
   },
   {
     "term": "Set a proxy address first.",
     "context": "Set a proxy address first.",
-    "reference": "Modules/Settings/GeneralSettings.qml:108",
+    "reference": "Modules/Settings/GeneralSettings.qml:113",
     "comment": "why a proxy setting is unavailable"
   },
   {
@@ -7022,8 +7220,20 @@
   {
     "term": "Settings",
     "context": "Settings",
-    "reference": "Common/UiConfig.qml:557, Modules/CatalogSearchPage.qml:164, Modules/MainWindow.qml:381, Modules/NavRail.qml:250, Modules/SearchPage.qml:161, Modules/Settings/GeneralSettings.qml:308, Modules/Settings/SettingsView.qml:506, Modules/Settings/SettingsView.qml:603, Modules/Settings/SettingsView.qml:1009, Modules/Setup/InterfacePreview.qml:292",
+    "reference": "Common/UiConfig.qml:557, Modules/CatalogSearchPage.qml:164, Modules/MainWindow.qml:381, Modules/NavRail.qml:250, Modules/SearchPage.qml:161, Modules/Settings/GeneralSettings.qml:423, Modules/Settings/SettingsView.qml:506, Modules/Settings/SettingsView.qml:603, Modules/Settings/SettingsView.qml:1009, Modules/Setup/InterfacePreview.qml:292",
     "comment": "fixed keyboard shortcut | navigation rail entry | the settings window"
+  },
+  {
+    "term": "Settings and layout",
+    "context": "Settings and layout",
+    "reference": "Modules/Settings/RestoreDialog.qml:33",
+    "comment": "part of a backup"
+  },
+  {
+    "term": "Settings, libraries, playlists, favorites and history. Logins aren't included.",
+    "context": "Settings, libraries, playlists, favorites and history. Logins aren't included.",
+    "reference": "Modules/Settings/GeneralSettings.qml:256",
+    "comment": "general setting description"
   },
   {
     "term": "Share a browser's login",
@@ -7118,7 +7328,7 @@
   {
     "term": "Show tray icon",
     "context": "Show tray icon",
-    "reference": "Modules/Settings/GeneralSettings.qml:51",
+    "reference": "Modules/Settings/GeneralSettings.qml:56",
     "comment": "general setting"
   },
   {
@@ -7256,7 +7466,7 @@
   {
     "term": "Signed in as %1",
     "context": "Signed in as %1",
-    "reference": "Common/Phrases.qml:281, Modules/Settings/LibraryPage.qml:238, Modules/Settings/LibraryPage.qml:238, Modules/Settings/LibraryPage.qml:281, Modules/Settings/ScrobbleSettings.qml:20, Modules/Settings/SessionSignIn.qml:767, Services/SettingsService.qml:304",
+    "reference": "Common/Phrases.qml:281, Modules/Settings/LibraryPage.qml:238, Modules/Settings/LibraryPage.qml:238, Modules/Settings/LibraryPage.qml:281, Modules/Settings/ScrobbleSettings.qml:20, Modules/Settings/SessionSignIn.qml:767, Services/SettingsService.qml:311",
     "comment": "scrobbling account state, %1 is the user name"
   },
   {
@@ -7346,7 +7556,7 @@
   {
     "term": "Skip proxy at home",
     "context": "Skip proxy at home",
-    "reference": "Modules/Settings/GeneralSettings.qml:106",
+    "reference": "Modules/Settings/GeneralSettings.qml:111",
     "comment": "general setting: reach the home network directly"
   },
   {
@@ -7520,7 +7730,7 @@
   {
     "term": "Start at login",
     "context": "Start at login",
-    "reference": "Modules/Settings/GeneralSettings.qml:43",
+    "reference": "Modules/Settings/GeneralSettings.qml:48",
     "comment": "general setting"
   },
   {
@@ -7538,7 +7748,7 @@
   {
     "term": "Starts without a window.",
     "context": "Starts without a window.",
-    "reference": "Modules/Settings/GeneralSettings.qml:45",
+    "reference": "Modules/Settings/GeneralSettings.qml:50",
     "comment": "general setting description"
   },
   {
@@ -7604,7 +7814,7 @@
   {
     "term": "Stored in the system keyring",
     "context": "Stored in the system keyring",
-    "reference": "Modules/Settings/GeneralSettings.qml:85",
+    "reference": "Modules/Settings/GeneralSettings.qml:90",
     "comment": "password field state"
   },
   {
@@ -7956,6 +8166,12 @@
     "comment": "why tracks can't be downloaded to a folder: it was removed or its drive isn't mounted"
   },
   {
+    "term": "The last try failed. Nothing changed.",
+    "context": "The last try failed. Nothing changed.",
+    "reference": "Modules/Settings/GeneralSettings.qml:306",
+    "comment": "state of the last restore"
+  },
+  {
     "term": "The list",
     "context": "The list",
     "reference": "Modules/BrowsePage.qml:307",
@@ -7966,6 +8182,12 @@
     "context": "The player didn't answer in time",
     "reference": "Common/Phrases.qml:549",
     "comment": "why a request to the player daemon failed"
+  },
+  {
+    "term": "The player restarts. Undo brings back the current data.",
+    "context": "The player restarts. Undo brings back the current data.",
+    "reference": "Modules/Settings/RestoreDialog.qml:55",
+    "comment": "restore confirmation"
   },
   {
     "term": "The port for casting files is already in use",
@@ -8342,8 +8564,14 @@
   {
     "term": "Undo",
     "context": "Undo",
-    "reference": "Modules/Snackbar.qml:96",
-    "comment": "snackbar button that reverts a removal"
+    "reference": "Modules/Settings/GeneralSettings.qml:313, Modules/Settings/GeneralSettings.qml:574, Modules/Snackbar.qml:96",
+    "comment": "button that undoes the last action | snackbar button that reverts a removal"
+  },
+  {
+    "term": "Undo the last restore?",
+    "context": "Undo the last restore?",
+    "reference": "Modules/Settings/GeneralSettings.qml:572",
+    "comment": "undo restore confirmation title"
   },
   {
     "term": "Unhide",
@@ -8380,6 +8608,12 @@
     "context": "Unpin from navigation",
     "reference": "Modules/MediaMenu.qml:94",
     "comment": "pin button"
+  },
+  {
+    "term": "Unsent scrobbles",
+    "context": "Unsent scrobbles",
+    "reference": "Modules/Settings/RestoreDialog.qml:45",
+    "comment": "part of a backup"
   },
   {
     "term": "Unsynced",
@@ -8574,6 +8808,12 @@
     "comment": "now playing setting: the seekbar's played part is a wave"
   },
   {
+    "term": "Weekly",
+    "context": "Weekly",
+    "reference": "Modules/Settings/GeneralSettings.qml:351",
+    "comment": "automatic backups option"
+  },
+  {
     "term": "Weekly mix",
     "context": "Weekly mix",
     "reference": "Common/UiLabels.qml:279",
@@ -8648,7 +8888,7 @@
   {
     "term": "Windows",
     "context": "Windows",
-    "reference": "Modules/Settings/GeneralSettings.qml:116",
+    "reference": "Modules/Settings/GeneralSettings.qml:121",
     "comment": "general settings section label"
   },
   {

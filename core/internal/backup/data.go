@@ -1,0 +1,382 @@
+package backup
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/Conava/dux-music/core/internal/atomicfile"
+	"github.com/Conava/dux-music/core/internal/history"
+	"github.com/Conava/dux-music/core/internal/library"
+	"github.com/Conava/dux-music/core/internal/pendingmarks"
+	"github.com/Conava/dux-music/core/internal/playlists"
+	"github.com/Conava/dux-music/core/internal/source"
+)
+
+// Dirs are the app's config, data and state folders.
+type Dirs struct{ Config, Data, State string }
+
+// plain are the parts' files that are copied whole, as name in the archive to
+// path on disk.
+func (d Dirs) plain() map[string]string {
+	return map[string]string{
+		"settings/settings.json":        filepath.Join(d.Config, "settings.json"),
+		"settings/ui-settings.json":     filepath.Join(d.Config, "ui-settings.json"),
+		"settings/devices.json":         filepath.Join(d.Config, "devices.json"),
+		"settings/lyrics.json":          filepath.Join(d.Config, "lyrics.json"),
+		"rules/cache.json":              filepath.Join(d.Config, "cache.json"),
+		"rules/save-rules.json":         filepath.Join(d.Config, "save-rules.json"),
+		"scrobbles/scrobble-queue.json": filepath.Join(d.State, "scrobble-queue.json"),
+	}
+}
+
+var lyricsDirs = []string{"lyrics-chosen", "lyrics-offset"}
+
+// scrobbleKeys are the parts of scrobble.json that aren't about an account.
+var scrobbleKeys = []string{"noServerLibraries", "noAccountsLibraries", "listenbrainzHearts"}
+
+// readJSON reads a file; a missing one is nil.
+func readJSON(path string, v any) error {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, v)
+}
+
+func writeJSON(path string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	return atomicfile.WriteFile(path, data, 0o600)
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// snapshot copies a database that may be in use.
+func snapshot(ctx context.Context, src, dst string) error {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", "file:"+src+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", dst); err != nil {
+		return fmt.Errorf("copy %s: %w", filepath.Base(src), err)
+	}
+	return os.Chmod(dst, 0o600)
+}
+
+// sealDB folds a database's write-ahead log into the file, so the file alone
+// can be moved.
+func sealDB(ctx context.Context, path string) error {
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	_, err = db.ExecContext(ctx, "PRAGMA journal_mode = DELETE")
+	return err
+}
+
+// openers bring each database to this version's schema, the normal way.
+var openers = map[string]func(context.Context, string) error{
+	"history/history.db": func(ctx context.Context, path string) error {
+		h, err := history.Open(ctx, path)
+		if err != nil {
+			return err
+		}
+		return h.Close()
+	},
+	"playlists/playlists.db": func(ctx context.Context, path string) error {
+		s, err := playlists.Open(ctx, path)
+		if err != nil {
+			return err
+		}
+		return s.Close()
+	},
+}
+
+// schema is a database's version and everything it defines.
+func schema(ctx context.Context, path string) (version int, objects string, err error) {
+	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro&_pragma=trusted_schema(OFF)")
+	if err != nil {
+		return 0, "", err
+	}
+	defer db.Close()
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return 0, "", err
+	}
+	var all sql.NullString
+	err = db.QueryRowContext(ctx, `SELECT group_concat(type || ' ' || name || ' ' || coalesce(sql, ''), char(10))
+		FROM (SELECT * FROM sqlite_schema WHERE name NOT LIKE 'sqlite_stat%' ORDER BY type, name)`).Scan(&all)
+	return version, all.String, err
+}
+
+// checkDB migrates an unpacked database and refuses one that isn't ours: any
+// table, index, trigger or view this version wouldn't have made.
+func checkDB(ctx context.Context, name, path, scratch string) error {
+	notOurs := damaged(name + " isn't a Dux Music database")
+	fresh := filepath.Join(scratch, "fresh-"+filepath.Base(name))
+	if err := openers[name](ctx, fresh); err != nil {
+		return err
+	}
+	want, wantObjects, err := schema(ctx, fresh)
+	if err != nil {
+		return err
+	}
+	version, objects, err := schema(ctx, path)
+	switch {
+	case err != nil:
+		return notOurs
+	case version > want:
+		return errNewer
+	// Triggers and views would run while migrating.
+	case version < 1 || strings.Contains("\n"+objects, "\ntrigger ") || strings.Contains("\n"+objects, "\nview "):
+		return notOurs
+	}
+	if err := openers[name](ctx, path); err != nil {
+		return notOurs
+	}
+	if _, objects, err = schema(ctx, path); err != nil || objects != wantObjects {
+		return notOurs
+	}
+	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var ok string
+	if err := db.QueryRowContext(ctx, "PRAGMA integrity_check(1)").Scan(&ok); err != nil || ok != "ok" {
+		return damaged(name)
+	}
+	return nil
+}
+
+func queryCount(ctx context.Context, path, query string) (int, error) {
+	if !exists(path) {
+		return 0, nil
+	}
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		return 0, err
+	}
+	defer db.Close()
+	var n int
+	err = db.QueryRowContext(ctx, query).Scan(&n)
+	return n, err
+}
+
+var (
+	libraryID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	secretKey = regexp.MustCompile(`(?i)password|passwd|token|secret|cookie|api_?key`)
+)
+
+// withoutLogin drops anything a library's config could sign in with.
+func withoutLogin(config map[string]any) map[string]any {
+	out := map[string]any{}
+	for k, v := range config {
+		if secretKey.MatchString(k) {
+			continue
+		}
+		if s, ok := v.(string); ok {
+			if u, err := url.Parse(s); err == nil && u.Host != "" && u.User != nil {
+				u.User = nil
+				v = u.String()
+			}
+		}
+		out[k] = v
+	}
+	return out
+}
+
+// shape says whether a JSON file of the archive holds what a restore reads
+// from it. Libraries are checked by readLibraries.
+func shape(name string, data []byte) bool {
+	switch name {
+	case "libraries/libraries.json":
+		return json.Valid(data)
+	case "favorites/marks.json":
+		var v []library.Mark
+		return json.Unmarshal(data, &v) == nil
+	case "hidden/hidden.json":
+		var v []hidden
+		if json.Unmarshal(data, &v) != nil {
+			return false
+		}
+		return !slices.ContainsFunc(v, func(h hidden) bool { _, ok := hiddenKey(h); return !ok })
+	case "hidden/artists.json":
+		var v []artistChoice
+		if json.Unmarshal(data, &v) != nil {
+			return false
+		}
+		return !slices.ContainsFunc(v, func(c artistChoice) bool { return c.Key == "" })
+	case "favorites/pending.json":
+		var v pending
+		return json.Unmarshal(data, &v) == nil && v.Version == 1
+	}
+	var v map[string]any
+	return json.Unmarshal(data, &v) == nil && v != nil
+}
+
+// readLibraries reads an unpacked library list. Ids also name keyring entries,
+// so one that could name another feature's entry is refused.
+func readLibraries(path string) ([]source.Library, error) {
+	var libs []source.Library
+	if err := readJSON(path, &libs); err != nil {
+		return nil, damaged("libraries")
+	}
+	for i, l := range libs {
+		if !libraryID.MatchString(l.ID) || strings.HasPrefix(l.ID, "scrobble") || l.Kind == "" || l.Config == nil {
+			return nil, damaged("libraries")
+		}
+		libs[i].Name, libs[i].Config = source.Clean(l.Name), withoutLogin(l.Config)
+	}
+	return libs, nil
+}
+
+type pending struct {
+	Version int                   `json:"version"`
+	Items   []pendingmarks.Change `json:"items"`
+}
+
+// hidden is one song the user hid, kept as the UI wrote it.
+type hidden = map[string]any
+
+func hiddenKey(h hidden) (string, bool) {
+	library, _ := h["library"].(string)
+	id, _ := h["id"].(string)
+	return library + "\x00" + id, library != "" && id != ""
+}
+
+func readHidden(uiState string) ([]hidden, error) {
+	var state struct {
+		Items []hidden `json:"hiddenItems"`
+	}
+	if err := readJSON(uiState, &state); err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(state.Items, func(h hidden) bool { _, ok := hiddenKey(h); return !ok }), nil
+}
+
+// artistChoice is an artist the user hid or wants suggested less.
+type artistChoice struct {
+	Key      string `json:"key"`
+	Library  string `json:"library"`
+	ArtistID string `json:"artistId"`
+	Artist   string `json:"artist"`
+	LessAt   int64  `json:"lessAt,omitempty"`
+	HiddenAt int64  `json:"hiddenAt,omitempty"`
+}
+
+// choicesOf leaves out the rows that only remember an undone choice.
+func choicesOf(ctx context.Context, h *history.Store) ([]artistChoice, error) {
+	all, err := h.ArtistChoices(ctx)
+	var out []artistChoice
+	for _, c := range all {
+		if c.LessAt != 0 || c.HiddenAt != 0 {
+			out = append(out, artistChoice{c.Key, c.Library, c.ArtistID, c.Artist, c.LessAt, c.HiddenAt})
+		}
+	}
+	return out, err
+}
+
+// currentChoices reads the artist choices through a copy, which may be migrated.
+func currentChoices(ctx context.Context, d Dirs, work string) ([]artistChoice, error) {
+	path := d.historyDB()
+	if !exists(path) {
+		return nil, nil
+	}
+	tmp := filepath.Join(work, "choices.db")
+	os.Remove(tmp)
+	if err := snapshot(ctx, path, tmp); err != nil {
+		return nil, err
+	}
+	h, err := history.Open(ctx, tmp)
+	if err != nil {
+		return nil, err
+	}
+	defer h.Close()
+	return choicesOf(ctx, h)
+}
+
+func (d Dirs) libraryDB() string   { return filepath.Join(d.Data, "library.db") }
+func (d Dirs) playlistsDB() string { return filepath.Join(d.Data, "playlists.db") }
+func (d Dirs) historyDB() string   { return filepath.Join(d.Data, "history.db") }
+func (d Dirs) pendingPath() string { return filepath.Join(d.State, pendingmarks.FileName) }
+func (d Dirs) uiState() string     { return filepath.Join(d.State, "ui-state.json") }
+func (d Dirs) scrobbles() string   { return filepath.Join(d.Config, "scrobble.json") }
+
+// leftOut are the history tables a backup doesn't carry: what can be asked for
+// or worked out again, and the artist choices, which are a part of their own.
+var leftOut = []string{"recommended", "similar_lists", "recommend_requests", "artist_choices"}
+
+// snapshotHistory copies the history without the left out tables. The same
+// content gives the same bytes, which automatic backups rely on.
+func snapshotHistory(ctx context.Context, src, work, dst string) error {
+	tmp := filepath.Join(work, "history-copy.db")
+	os.Remove(tmp)
+	if err := snapshot(ctx, src, tmp); err != nil {
+		return err
+	}
+	// The copy may be of an older version's database.
+	if err := openers["history/history.db"](ctx, tmp); err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", "file:"+tmp+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	for _, table := range leftOut {
+		if _, err := db.ExecContext(ctx, "DELETE FROM "+table); err != nil {
+			return err
+		}
+	}
+	return snapshot(ctx, tmp, dst)
+}
+
+// currentLibraries reads the libraries and marks of library.db through a copy,
+// which may be migrated.
+func currentLibraries(ctx context.Context, d Dirs, scratch string) ([]source.Library, []library.Mark, error) {
+	path := d.libraryDB()
+	if !exists(path) {
+		return nil, nil, nil
+	}
+	tmp := filepath.Join(scratch, "library.db")
+	os.Remove(tmp)
+	if err := snapshot(ctx, path, tmp); err != nil {
+		return nil, nil, err
+	}
+	s, err := library.Open(ctx, tmp)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer s.Close()
+	libs, err := s.Libraries(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	marks, err := s.Marks(ctx)
+	return libs, marks, err
+}
+
+const playsQuery = "SELECT count(*) FROM listens WHERE counted = 1"

@@ -51,7 +51,10 @@ Singleton {
             "startAtLogin": false,
             "fadeOnPause": false,
             "proxyUrl": "",
-            "proxyBypassLocal": true
+            "proxyBypassLocal": true,
+            "backupFolder": "",
+            // "off" | "daily" | "weekly"
+            "backupInterval": "off"
         })
     // switches an older daemon doesn't report: they are in settings only once this one has
     readonly property var laterSwitches: ["recordHistory", "recordSuggestions", "similarArtistsOnline", "onlineSearch", "checkNewReleases"]
@@ -117,6 +120,8 @@ Singleton {
 
     // made with this service, so the cache status is read at connect: lists reserve room for cache marks by it
     readonly property var _cacheService: CacheService
+    // made with this service too: it tells how a restore went when the window is back
+    readonly property var _backupService: BackupService
 
     // provider: "fanarttv"; "" clears the key
     function setArtistInfoKey(provider, key) {
@@ -184,6 +189,8 @@ Singleton {
         case "fadeOnPause":
         case "proxyUrl":
         case "proxyBypassLocal":
+        case "backupFolder":
+        case "backupInterval":
         case "recordHistory":
         case "recordSuggestions":
         case "similarArtistsOnline":
@@ -474,7 +481,9 @@ Singleton {
             "startAtLogin": s.startAtLogin === true,
             "fadeOnPause": s.fadeOnPause === true,
             "proxyUrl": s.proxyUrl ?? "",
-            "proxyBypassLocal": s.proxyBypassLocal !== false
+            "proxyBypassLocal": s.proxyBypassLocal !== false,
+            "backupFolder": s.backupFolder ?? "",
+            "backupInterval": s.backupInterval ?? "off"
         }, _laterSettings(s));
         servicesSeen = s.servicesSeen !== false;
         artistInfoKnown = s.artistInfoOnline !== undefined;

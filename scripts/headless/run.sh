@@ -2249,6 +2249,19 @@ cat >>"$W/tree/shell.qml" <<'Q'
             const p = hit ? hit.mapToItem(root, hit.width / 2, hit.height / 2) : null;
             return p ? Math.round(p.x) + " " + Math.round(p.y) : "";
         }
+        // scrolls the settings window's page until that item is in its middle; 1 when it did
+        function settingsReveal(objectName: string): int {
+            const root = frameProbe.windowOf("settings")?.contentItem;
+            const hit = root ? frameProbe.firstIn(root, i => i.visible && i.objectName === objectName) : null;
+            let view = hit?.parent ?? null;
+            while (view && (view.contentY === undefined || view.contentHeight === undefined))
+                view = view.parent;
+            if (!view)
+                return 0;
+            const p = hit.mapToItem(view.contentItem, 0, 0);
+            view.contentY = Math.max(0, Math.min(p.y - (view.height - hit.height) / 2, view.contentHeight - view.height));
+            return 1;
+        }
         // the settings window's focused item: the accessible name of it or the nearest item around it that has one
         function settingsFocus(): string {
             for (let item = frameProbe.settingsView()?.focusedItem ?? null; item; item = item.parent) {

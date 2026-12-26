@@ -96,6 +96,10 @@ type Settings struct {
 	ProxyBypassLocal bool `json:"proxyBypassLocal"`
 	// StartAtLogin starts the daemon, without a window, when the user logs in.
 	StartAtLogin bool `json:"startAtLogin"`
+	// BackupFolder takes the automatic backups, BackupInterval (off, daily or
+	// weekly) says how often.
+	BackupFolder   string `json:"backupFolder"`
+	BackupInterval string `json:"backupInterval"`
 }
 
 // Recording says whether listening and what became of suggestions are stored.
@@ -163,6 +167,7 @@ var offWhenDamaged = []string{"recordHistory", "recordSuggestions", "similarArti
 func Defaults() Settings {
 	return Settings{
 		ProxyBypassLocal:   true,
+		BackupInterval:     "off",
 		GaplessMode:        "weak",
 		ReplayGainMode:     "track",
 		KeepPlayingOnClose: true,
@@ -446,6 +451,10 @@ func apply(s Settings, key string, v any) (Settings, error) {
 		s.SkipSilence, err = toBool(key, v)
 	case "startAtLogin":
 		s.StartAtLogin, err = toBool(key, v)
+	case "backupFolder":
+		s.BackupFolder, err = toFolder(key, v)
+	case "backupInterval":
+		s.BackupInterval, err = oneOf(key, v, "off", "daily", "weekly")
 	case "proxyUrl":
 		raw, ok := v.(string)
 		if !ok {
@@ -512,6 +521,17 @@ func object(key string, v any) (map[string]any, error) {
 		return m, nil
 	}
 	return nil, fmt.Errorf("%s must be an object", key)
+}
+
+const maxPath = 4096
+
+// toFolder reads an absolute path; empty is allowed.
+func toFolder(key string, v any) (string, error) {
+	s, ok := v.(string)
+	if !ok || s != "" && (!filepath.IsAbs(s) || len(s) > maxPath || strings.ContainsFunc(s, unicode.IsControl)) {
+		return "", fmt.Errorf("%s must be an absolute path", key)
+	}
+	return s, nil
 }
 
 const maxTemplate = 256

@@ -43,6 +43,7 @@ const (
 	laneSubscribe   = "subscriptions"
 	laneSearches    = "searches"
 	laneSearchAsk   = "searchAsk"
+	laneBackup      = "backup"
 
 	// laneNewLibrary writes the libraries lane for a library that has no id
 	// yet: only reads of all libraries wait for it.
@@ -225,6 +226,12 @@ var lanes = map[string]access{
 	"files.hostPaths":  reads(laneFiles),
 	"files.pickFolder": {}, "files.pickFile": {}, "files.saveFile": {},
 	"files.watch": writes(laneFiles), "files.unwatch": writes(laneFiles),
+
+	// Writing a backup follows the changes sent before it.
+	"backup.create":  writes(laneBackup, laneSettings, laneLibs, laneMarks, laneLocal, laneHistory),
+	"backup.inspect": reads(laneBackup), "backup.status": reads(laneBackup),
+	"backup.restore": writes(laneBackup, laneSettings), "backup.undo": writes(laneBackup),
+	"backup.seen": writes(laneBackup),
 
 	// The rest.
 	"artistInfo.status": reads(laneArtists, laneSettings), "artistInfo.setKey": writes(laneArtists),

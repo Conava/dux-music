@@ -164,6 +164,15 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 - Style follows Dux Shell when it runs: animation speed, corner radius, ripple, elevation, blur and focus ring. Without it, animations last 250 ms and corners follow Hyprland's rounding, else the default.
 - A settings file that is not valid JSON is kept as it is, a copy gets the suffix `.bad`, and a "Couldn't read settings" toast shows.
 
+## Backup
+
+- Settings > General > Backup writes one `.dmbackup` file and restores it. Logins are never in it, so servers and accounts ask to sign in again on a new machine.
+- In it: settings and layout, libraries, favorites and ratings, playlists, listening history with its reactions, download rules, unsent scrobbles, hidden and "suggest less" choices, and chosen lyrics with their timing.
+- Not in it: music files, downloads, covers, caches, recent searches and window rules.
+- A restore lists the parts with their counts and replaces them or adds to what is there. Settings and download rules can only be replaced. The player restarts to apply it, so a restore is all or nothing, and Undo brings back what it replaced.
+- Automatic backups go daily or weekly into a chosen folder when something changed, and the newest five are kept.
+- `dmusic backup <file>` and `dmusic restore <file>` do the same. `--only playlists,favorites` picks parts, `--add` adds instead of replacing, `dmusic restore --undo` takes the last restore back.
+
 ## Integrations
 
 - Optional Discord Rich Presence for the playing track, off by default, in Settings > Integrations. It has templates for its three lines, a choice of the app name or one of those lines as the status on the profile, a progress bar for tracks of known length, the album cover from MusicBrainz and the Cover Art Archive, or from the library's server when it serves covers without a sign-in, in place of the app logo (off by default) and a preview of the card.
