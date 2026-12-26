@@ -74,7 +74,7 @@ func handleEqualizer(ctx context.Context, w *ConnWriter, req Request, deps Deps)
 	}
 	correction, err := settings.LoadCorrection(path)
 	if err != nil {
-		w.RespondError(req.ID, "couldn't read the correction file: "+err.Error())
+		respondLocal(w, req.ID, fmt.Errorf("couldn't read the correction file: %w", err))
 		return
 	}
 	change := map[string]any{"correction": &correction}

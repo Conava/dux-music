@@ -44,6 +44,10 @@ func TestCorrectionFiles(t *testing.T) {
 			preamp:  -1.5,
 			filters: []Filter{{Type: Peak, Freq: 105.5, Gain: -3.5, Q: 0.7}},
 		},
+		"a boost past what the filter can do": {
+			text:    "Filter 1: ON PK Fc 100 Hz Gain 25 dB Q 1\nFilter 2: ON PK Fc 200 Hz Gain -30 dB Q 1\n",
+			filters: []Filter{{Type: Peak, Freq: 100, Gain: 20, Q: 1}, {Type: Peak, Freq: 200, Gain: -30, Q: 1}},
+		},
 		"32 filters":          {text: strings.Repeat(line, 32), filters: repeat(Filter{Type: Peak, Freq: 100, Gain: 1, Q: 1}, 32)},
 		"200 filters":         {text: strings.Repeat(line, 200), refused: "32 filters"},
 		"GraphicEQ":           {text: "GraphicEQ: 20 -1.2; 21 -1.3\n", refused: "GraphicEQ"},

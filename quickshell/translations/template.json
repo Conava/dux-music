@@ -4648,6 +4648,13 @@
     "comment": ""
   },
   {
+    "term": "GraphicEQ files aren't supported",
+    "translation": "",
+    "context": "toast when an equalizer correction file is refused",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Green",
     "translation": "",
     "context": "color palette name",
@@ -9782,6 +9789,13 @@
     "term": "The file has no colors",
     "translation": "",
     "context": "why a theme file can't be imported",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "The file has no filters",
+    "translation": "",
+    "context": "toast when an equalizer correction file is refused",
     "reference": "",
     "comment": ""
   },

@@ -289,6 +289,7 @@ func (s *Service) Run(ctx context.Context) {
 				}
 			}
 			s.follow(ctx)
+			s.tuneEQ(ctx)
 			s.update()
 		case <-s.ended:
 			if s.casting != nil {
@@ -378,7 +379,7 @@ func (s *Service) tuneEQ(ctx context.Context) {
 	if s.eqc == nil {
 		return
 	}
-	t := tuningOf(s.eq.For(s.keyOf(s.selected)))
+	t := tuningOf(s.eq.For(s.keyOf(s.localSelection())))
 	switch {
 	case s.eqc.tuned.sameChain(t):
 		s.eqc.retune(t)
@@ -402,6 +403,7 @@ func (s *Service) reroute(ctx context.Context) {
 
 // keyOf names the sound that plays on sel.
 func (s *Service) keyOf(sel []string) string {
+	sel = s.heard(sel)
 	switch {
 	case len(sel) > 1:
 		return multiKey
@@ -422,8 +424,8 @@ func (s *Service) stopEQ() {
 }
 
 // viaEQ puts the equalizer in front of sink ("" is the system default), with
-// the sound of the outputs sel, and returns the device and env mpv plays to then. With the equalizer off, or
-// when it fails, mpv plays to device with env.
+// the sound of the outputs sel, and returns the device and env mpv plays to
+// then. With the equalizer off, or when it fails, mpv plays to device with env.
 func (s *Service) viaEQ(ctx context.Context, sel []string, sink, device string, env []string) (string, []string) {
 	if !s.eq.Enabled || s.player.Builtin() {
 		return device, env
@@ -508,6 +510,7 @@ func (s *Service) List(ctx context.Context) State {
 		}
 		s.onList(raw)
 		s.follow(ctx)
+		s.tuneEQ(ctx)
 		return nil
 	})
 	if err != nil {
@@ -847,8 +850,19 @@ func (s *Service) update() {
 	}
 }
 
+// heard is what sel sounds on: a single output that is gone, with nothing
+// waiting for it, plays on the default one.
+func (s *Service) heard(sel []string) []string {
+	if len(sel) != 1 || sel[0] == Default || !s.listed || s.prefs.PauseOnDisconnect ||
+		slices.ContainsFunc(s.local, func(d Device) bool { return deviceKey(d.ID) == deviceKey(sel[0]) }) {
+		return sel
+	}
+	return []string{Default}
+}
+
 // outputName is the name of the output a sound on sel is for.
 func (s *Service) outputName(sel []string) string {
+	sel = s.heard(sel)
 	switch {
 	case len(sel) != 1:
 		return ""

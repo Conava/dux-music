@@ -227,7 +227,7 @@ func Open(configDir string) (*Store, error) {
 			continue
 		}
 		if k == "equalizer" {
-			s.cur.Equalizer = loadEqualizer(v)
+			s.cur.Equalizer = loadEqualizer(v, log.Warnf)
 			continue
 		}
 		var val any

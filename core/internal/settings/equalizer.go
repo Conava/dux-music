@@ -10,8 +10,6 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/duxlabs-dev/dux-go/log"
 )
 
 // EQBands are the equalizer's center frequencies in Hz.
@@ -161,7 +159,8 @@ func toEqualizer(cur Equalizer, v any, current string) (Equalizer, error) {
 		}
 		switch {
 		case on && !next.PerOutput:
-			next.Outputs = map[string]Sound{}
+			// The current output takes the shared sound, the others have theirs back.
+			delete(next.Outputs, current)
 		case !on && next.PerOutput:
 			// What plays stays what plays.
 			next.Sound = next.For(current)
@@ -264,8 +263,26 @@ func toEqualizer(cur Equalizer, v any, current string) (Equalizer, error) {
 	return next, nil
 }
 
+// loadCorrection reads a saved correction; nil for none.
+func loadCorrection(data json.RawMessage) (*Correction, error) {
+	var c *Correction
+	if len(data) == 0 {
+		return nil, nil
+	}
+	if err := json.Unmarshal(data, &c); err != nil || c == nil {
+		return nil, err
+	}
+	if err := c.check(); err != nil {
+		return nil, err
+	}
+	c.Name = shortName(printable(c.Name))
+	return c, nil
+}
+
+type warnf func(format string, v ...any)
+
 // loadSound reads one saved sound; false when its bands can't be used.
-func loadSound(data json.RawMessage, presets map[string][10]float64) (Sound, bool) {
+func loadSound(data json.RawMessage, presets map[string][10]float64, warn warnf) (Sound, bool) {
 	var f struct {
 		Preset     string          `json:"preset"`
 		Own        string          `json:"own"`
@@ -273,14 +290,14 @@ func loadSound(data json.RawMessage, presets map[string][10]float64) (Sound, boo
 		Correction json.RawMessage `json:"correction"`
 	}
 	if err := json.Unmarshal(data, &f); err != nil {
-		log.Warnf("settings: ignoring a saved equalizer sound: %v", err)
+		warn("settings: ignoring a saved equalizer sound: %v", err)
 		return Sound{Preset: "flat"}, false
 	}
 	s, ok := Sound{Preset: custom}, true
 	if f.Bands != nil {
 		bands, err := toBands(f.Bands)
 		if err != nil {
-			log.Warnf("settings: ignoring %v", err)
+			warn("settings: ignoring %v", err)
 			ok = false
 		}
 		s.Bands = bands
@@ -291,20 +308,14 @@ func loadSound(data json.RawMessage, presets map[string][10]float64) (Sound, boo
 	case f.Preset == "" && f.Bands == nil:
 		s.Preset = "flat"
 	default:
-		if _, own := presets[f.Own]; own {
+		// An older version changes bands and leaves the name behind.
+		if bands, own := presets[f.Own]; own && bands == s.Bands {
 			s.Own = f.Own
 		}
 	}
-	var c *Correction
-	if len(f.Correction) > 0 {
-		err := json.Unmarshal(f.Correction, &c)
-		if err == nil && c != nil {
-			err = c.check()
-		}
-		if err != nil {
-			log.Warnf("settings: ignoring the saved correction: %v", err)
-			c = nil
-		}
+	c, err := loadCorrection(f.Correction)
+	if err != nil {
+		warn("settings: ignoring the saved correction: %v", err)
 	}
 	s.Correction = c
 	return s, ok
@@ -312,7 +323,7 @@ func loadSound(data json.RawMessage, presets map[string][10]float64) (Sound, boo
 
 // loadEqualizer reads the saved equalizer. An entry that can't be used is
 // left out by itself.
-func loadEqualizer(data json.RawMessage) Equalizer {
+func loadEqualizer(data json.RawMessage, warn warnf) Equalizer {
 	out := Defaults().Equalizer
 	var f struct {
 		Enabled   any                        `json:"enabled"`
@@ -322,7 +333,7 @@ func loadEqualizer(data json.RawMessage) Equalizer {
 	}
 	// A wrong type in one field still reads the others.
 	if err := json.Unmarshal(data, &f); err != nil {
-		log.Warnf("settings: equalizer: %v", err)
+		warn("settings: equalizer: %v", err)
 	}
 	out.Enabled, _ = f.Enabled.(bool)
 	out.PerOutput, _ = f.PerOutput.(bool)
@@ -334,14 +345,14 @@ func loadEqualizer(data json.RawMessage) Equalizer {
 		bands, err := toBands(raw)
 		trimmed, nameErr := presetName(name, out.Presets)
 		if err != nil || nameErr != nil || trimmed != name || len(out.Presets) >= maxPresets {
-			log.Warnf("settings: ignoring the saved preset %q", name)
+			warn("settings: ignoring the saved preset %q", name)
 			continue
 		}
 		out.Presets[name] = bands
 	}
-	out.Sound, _ = loadSound(data, out.Presets)
+	out.Sound, _ = loadSound(data, out.Presets, warn)
 	for _, key := range slices.Sorted(maps.Keys(f.Outputs)) {
-		if s, ok := loadSound(f.Outputs[key], out.Presets); ok && outputKey.MatchString(key) && len(out.Outputs) < maxOutputs {
+		if s, ok := loadSound(f.Outputs[key], out.Presets, warn); ok && outputKey.MatchString(key) && len(out.Outputs) < maxOutputs {
 			out.Outputs[key] = s
 		}
 	}
@@ -349,13 +360,16 @@ func loadEqualizer(data json.RawMessage) Equalizer {
 }
 
 // mergeEqualizer is mergeObject for the equalizer: a preset or an output that
-// is gone must not come back from the file.
+// is gone must not come back from the file, while what this version can't read
+// stays in it.
 func mergeEqualizer(old, next json.RawMessage) json.RawMessage {
 	merged := mergeObject(old, next)
 	var oldFields, nextFields, out map[string]json.RawMessage
 	if json.Unmarshal(old, &oldFields) != nil || json.Unmarshal(next, &nextFields) != nil || json.Unmarshal(merged, &out) != nil || out == nil {
 		return merged
 	}
+	read := loadEqualizer(old, func(string, ...any) {})
+	keepCorrection(oldFields, out)
 	for _, key := range []string{"presets", "outputs"} {
 		var was, is map[string]json.RawMessage
 		if json.Unmarshal(nextFields[key], &is) != nil || is == nil {
@@ -364,6 +378,21 @@ func mergeEqualizer(old, next json.RawMessage) json.RawMessage {
 		_ = json.Unmarshal(oldFields[key], &was)
 		for name, v := range is {
 			is[name] = mergeObject(was[name], v)
+			var wasSound, isSound map[string]json.RawMessage
+			if key == "outputs" && json.Unmarshal(was[name], &wasSound) == nil && json.Unmarshal(is[name], &isSound) == nil {
+				keepCorrection(wasSound, isSound)
+				if data, err := json.Marshal(isSound); err == nil {
+					is[name] = data
+				}
+			}
+		}
+		for name, v := range was {
+			_, preset := read.Presets[name]
+			_, output := read.Outputs[name]
+			known := key == "presets" && preset || key == "outputs" && output
+			if _, kept := is[name]; !kept && !known {
+				is[name] = v
+			}
 		}
 		if data, err := json.Marshal(is); err == nil {
 			out[key] = data
@@ -374,4 +403,12 @@ func mergeEqualizer(old, next json.RawMessage) json.RawMessage {
 		return merged
 	}
 	return data
+}
+
+// keepCorrection puts a saved correction that can't be read back where the
+// sound would say there is none.
+func keepCorrection(was, is map[string]json.RawMessage) {
+	if _, err := loadCorrection(was["correction"]); err != nil && string(is["correction"]) == "null" {
+		is["correction"] = was["correction"]
+	}
 }

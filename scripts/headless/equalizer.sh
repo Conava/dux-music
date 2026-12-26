@@ -79,8 +79,10 @@ dp equalizer import "$W/graphic.txt" >>"$facts" 2>&1 && fail "a GraphicEQ file w
 [ "$(saved 'e["correction"]["name"]')" = "Arden HD 60" ] || fail "the correction is not the imported one"
 
 note "own preset"
-eqset '{"save":"Late evening"}'
-[ "$(saved 'e["own"]')" = "Late evening" ] || fail "the preset wasn't saved"
+# as long as a name gets
+own="Late evening on the sofa with headphones"
+eqset "{\"save\":\"$own\"}"
+[ "$(saved 'e["own"]')" = "$own" ] || fail "the preset wasn't saved"
 
 note "preset per output"
 eqset '{"perOutput":true}'
@@ -130,10 +132,17 @@ settle 2
 shot 03-rename
 wtype -k Escape
 settle 2
-eqset '{"delete":"Late evening"}'
+clicknamed "Preset actions" || fail "no preset menu button"
+settle 2
+wtype -k Down -k Down -k Down -k Return
+settle 2
+shot 04-delete
+wtype -k Escape
+settle 2
+eqset "{\"delete\":\"$own\"}"
 [ "$(saved 'e["presets"]')" = "{}" ] || fail "the deleted preset came back"
 settle 2
-shot 04-after-delete
+shot 05-after-delete
 grep -hE 'equalizer|eq\.conf' "$XDG_STATE_HOME"/dmusic/*.log 2>/dev/null | grep -iE 'warn|error' >>"$facts"
 
 [ "$failed" = 0 ] || exit 1

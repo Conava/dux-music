@@ -246,7 +246,9 @@ Singleton {
 
     // preset: a built-in id or the name of one of the user's
     function setEqualizerPreset(preset) {
-        const bands = (eqPresets[preset] ?? settings.equalizer.presets?.[preset] ?? _eqBandsNow()).slice();
+        // an own preset may be named like a property every object has
+        const builtin = Object.prototype.hasOwnProperty.call(eqPresets, preset);
+        const bands = (builtin ? eqPresets[preset] : settings.equalizer.presets?.[preset] ?? _eqBandsNow()).slice();
         _eqDraft = {
             "output": OutputService.eqOutput,
             "bands": bands
@@ -268,15 +270,9 @@ Singleton {
         }));
     }
 
-    // perOutput, save, rename, delete and correction: each one counts, so none waits in the band queue
+    // perOutput, save, rename, delete and correction: each one counts, so no later change replaces it
     function changeEqualizer(change) {
-        _eqDraft = null;
-        DaemonBridge.request("settings.set", {
-            "equalizer": _forOutput(change)
-        }, I18n.tr("Couldn't save the setting", "toast when the daemon refuses a settings change"), r => {
-            if (root._settingsBusy === 0)
-                root._applySettings(r);
-        });
+        _sendEqualizer(_forOutput(change), true);
     }
 
     function importCorrection(path) {
@@ -285,7 +281,13 @@ Singleton {
         };
         if (settings.equalizer.perOutput)
             params.output = OutputService.eqOutput;
-        DaemonBridge.request("equalizer.import", params, I18n.tr("Couldn't read the correction file", "toast when an equalizer correction file is refused"), r => {
+        DaemonBridge.request("equalizer.import", params, reply => {
+            if (reply.code === "eqGraphicEQ")
+                return I18n.tr("GraphicEQ files aren't supported", "toast when an equalizer correction file is refused");
+            if (reply.code === "eqNoFilters")
+                return I18n.tr("The file has no filters", "toast when an equalizer correction file is refused");
+            return I18n.tr("Couldn't read the correction file", "toast when an equalizer correction file is refused");
+        }, r => {
             if (root._settingsBusy === 0)
                 root._applySettings(r);
             DaemonBridge.notice(I18n.tr("Correction imported", "toast after importing a headphone correction file"));
@@ -456,17 +458,25 @@ Singleton {
     // bands sent but not confirmed yet, so two quick band changes both count
     property var _eqDraft: null
     property bool _eqBusy: false
-    property var _eqQueued: null
+    property var _eqQueued: []
 
     function _eqBandsNow() {
         const draft = _eqDraft;
         return draft && (!settings.equalizer.perOutput || draft.output === OutputService.eqOutput) ? draft.bands : eqSound.bands;
     }
 
-    // Each change rebuilds the daemon's filter chain, so one goes at a time and the latest waits.
-    function _sendEqualizer(value) {
+    // Each change rebuilds the daemon's filter chain, so one goes at a time and the others wait, in order. A waiting
+    // band or preset change is replaced by a newer one.
+    function _sendEqualizer(value, keep) {
         if (_eqBusy) {
-            _eqQueued = value;
+            const last = _eqQueued[_eqQueued.length - 1];
+            const before = last && !last.keep && !keep ? _eqQueued.slice(0, -1) : _eqQueued;
+            _eqQueued = before.concat([
+                {
+                    "value": value,
+                    "keep": keep === true
+                }
+            ]);
             return;
         }
         _eqBusy = true;
@@ -484,10 +494,10 @@ Singleton {
                 });
             else
                 root._applySettings(r);
-            const next = root._eqQueued;
-            root._eqQueued = null;
+            const next = root._eqQueued[0];
+            root._eqQueued = root._eqQueued.slice(1);
             if (next)
-                root._sendEqualizer(next);
+                root._sendEqualizer(next.value, next.keep);
             else
                 root._eqDraft = null;
         });

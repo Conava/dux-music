@@ -46,7 +46,20 @@ const (
 
 	minFreq, maxFreq = 10, 22000
 	maxGain          = 30
-	minQ, maxQ       = 0.1, 10
+	// PipeWire's biquads stop boosting here.
+	maxBoost   = 20
+	minQ, maxQ = 0.1, 10
+)
+
+// fileError is a refusal the window words by its code.
+type fileError struct{ code, text string }
+
+func (e *fileError) Error() string     { return e.text }
+func (e *fileError) ErrorCode() string { return e.code }
+
+var (
+	errGraphicEQ = &fileError{"eqGraphicEQ", "GraphicEQ files aren't supported, only parametric and fixed band ones"}
+	errNoFilters = &fileError{"eqNoFilters", "the file has no filters"}
 )
 
 var errRange = fmt.Errorf("out of range (%d to %d Hz, gain within %d dB, Q %v to %v)", minFreq, maxFreq, maxGain, minQ, maxQ)
@@ -59,7 +72,7 @@ func (f Filter) check() error {
 	default:
 		return fmt.Errorf("unknown filter type %q", f.Type)
 	}
-	if !within(f.Freq, minFreq, maxFreq) || !within(f.Gain, -maxGain, maxGain) || !within(f.Q, minQ, maxQ) {
+	if !within(f.Freq, minFreq, maxFreq) || !within(f.Gain, -maxGain, maxBoost) || !within(f.Q, minQ, maxQ) {
 		return errRange
 	}
 	return nil
@@ -113,7 +126,7 @@ func parseCorrection(data []byte) (Correction, error) {
 			continue
 		}
 		if strings.HasPrefix(strings.ToLower(line), "graphiceq:") {
-			return Correction{}, errors.New("GraphicEQ files aren't supported, only parametric and fixed band ones")
+			return Correction{}, errGraphicEQ
 		}
 		if m := preampLine.FindStringSubmatch(line); m != nil {
 			// Equalizer APO applies every preamp line.
@@ -127,6 +140,9 @@ func parseCorrection(data []byte) (Correction, error) {
 			return Correction{}, fmt.Errorf("line %d isn't a parametric equalizer line", i+1)
 		}
 		f := Filter{Type: filterTypes[strings.ToLower(m[1])], Freq: decimal(m[2]), Gain: decimal(m[3]), Q: decimal(m[4])}
+		if f.Gain > maxBoost && f.Gain <= maxGain {
+			f.Gain = maxBoost
+		}
 		if err := f.check(); err != nil {
 			return Correction{}, fmt.Errorf("line %d is %w", i+1, err)
 		}
@@ -136,7 +152,7 @@ func parseCorrection(data []byte) (Correction, error) {
 		c.Filters = append(c.Filters, f)
 	}
 	if len(c.Filters) == 0 {
-		return Correction{}, errors.New("the file has no filters")
+		return Correction{}, errNoFilters
 	}
 	return c, nil
 }
@@ -144,16 +160,24 @@ func parseCorrection(data []byte) (Correction, error) {
 // correctionName is the file's name without its extension and AutoEQ's suffix.
 func correctionName(path string) string {
 	name := filepath.Base(path)
-	name = strings.TrimSuffix(name, filepath.Ext(name))
-	name = strings.Map(func(r rune) rune {
+	name = printable(strings.TrimSuffix(name, filepath.Ext(name)))
+	for _, suffix := range []string{" ParametricEQ", " FixedBandEQ", ".eq"} {
+		name = strings.TrimSuffix(name, suffix)
+	}
+	return shortName(name)
+}
+
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
 		if r == utf8.RuneError || !unicode.IsPrint(r) {
 			return -1
 		}
 		return r
-	}, name)
-	for _, suffix := range []string{" ParametricEQ", " FixedBandEQ", ".eq"} {
-		name = strings.TrimSuffix(name, suffix)
-	}
+	}, s)
+}
+
+// shortName keeps a printable name to what a label takes.
+func shortName(name string) string {
 	if runes := []rune(name); len(runes) > maxNameRunes {
 		name = string(runes[:maxNameRunes])
 	}

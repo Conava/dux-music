@@ -82,7 +82,7 @@ func TestNoSoundGetsLouderThanTheSource(t *testing.T) {
 		"a shelf that overshoots": {Correction: &settings.Correction{Filters: []settings.Filter{
 			{Type: settings.LowShelf, Freq: 200, Gain: 12, Q: 10}}}},
 		"filters stacked on one spot": {Correction: &settings.Correction{Filters: []settings.Filter{
-			{Type: settings.Peak, Freq: 997, Gain: 30, Q: 10}, {Type: settings.Peak, Freq: 997, Gain: 30, Q: 10}}}},
+			{Type: settings.Peak, Freq: 997, Gain: 20, Q: 10}, {Type: settings.Peak, Freq: 997, Gain: 20, Q: 10}}}},
 	} {
 		for _, rate := range []float64{44100, 48000} {
 			assert.LessOrEqual(t, measure(s, rate), 0.05, "%s at %v", name, rate)
@@ -125,8 +125,7 @@ func TestTheChainWithACorrection(t *testing.T) {
 }
 
 // sinks fakes PipeWire well enough for the equalizer to start; what it would
-// play is read from the chain's config.
-// started counts the chains.
+// play is read from the chain's config. started counts the chains.
 func sinks(t *testing.T) (run string, started func() int) {
 	sleep, err := exec.LookPath("sleep")
 	require.NoError(t, err)
@@ -259,8 +258,41 @@ func TestEachOutputKeepsItsSound(t *testing.T) {
 	s.defaults.set("speaker")
 	hears(heard{band: 1})
 
+	st.Step("while casting, a change leaves the local chain on the local sound")
+	require.NoError(st, s.Select(ctx, []string{back}))
+	hears(heard{sink: back, band: 3})
+	require.NoError(st, s.Select(ctx, []string{"cast:tv"}))
+	eq.Sound = sound(6)
+	s.OnEqualizer(eq)
+	require.Eventually(st, func() bool { return len(s.eqCh) == 0 }, testenv.Wait, time.Millisecond)
+	// the loop is done with the change once it takes another operation
+	require.NoError(st, s.do(ctx, func(context.Context) error { return nil }))
+	assert.Equal(st, heard{sink: back, band: 3}, now())
+	eq.Sound = sound(1)
+	s.OnEqualizer(eq)
+
+	st.Step("a chosen output that is gone takes the sound of the one playback falls back to")
+	require.NoError(st, s.Select(ctx, []string{back}))
+	require.NoError(st, s.SetPauseOnDisconnect(ctx, false))
+	hears(heard{sink: back, band: 3})
+	list("speaker")
+	hears(heard{sink: back, band: 1})
+	on("speaker", "speaker name")
+	s.defaults.set("hdmi")
+	hears(heard{sink: back, band: 4})
+	s.defaults.set("speaker")
+	hears(heard{sink: back, band: 1})
+	list("speaker", back)
+	hears(heard{sink: back, band: 3})
+
+	st.Step("and keeps its own while playback waits for it")
+	require.NoError(st, s.SetPauseOnDisconnect(ctx, true))
+	list("speaker")
+	on("bluez:AA_BB_CC_DD_EE_FF", back+" name")
+	hears(heard{sink: back, band: 3})
+
 	st.Step("turned off, nothing is in the path")
 	eq.Enabled = false
 	s.OnEqualizer(eq)
-	require.Eventually(st, func() bool { return p.last() == "auto" }, testenv.Wait, 5*time.Millisecond)
+	require.Eventually(st, func() bool { return p.last() == "pipewire/"+back }, testenv.Wait, 5*time.Millisecond)
 }

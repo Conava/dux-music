@@ -2,8 +2,12 @@ package settings
 
 import (
 	"encoding/json"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -137,6 +141,7 @@ func TestOwnPresetsAndOutputs(t *testing.T) {
 	assert.Equal(st, s.Get().Equalizer, reopened.Get().Equalizer)
 
 	st.Step("turning it off keeps the current output's sound as the shared one")
+	set(map[string]any{"output": "speakers", "correction": &c})
 	set(map[string]any{"output": "headset", "correction": nil})
 	assert.Nil(st, s.Get().Equalizer.For("headset").Correction)
 	playing = "headset"
@@ -144,10 +149,11 @@ func TestOwnPresetsAndOutputs(t *testing.T) {
 	assert.Equal(st, [10]float64{2, 1}, e.Bands)
 	assert.Equal(st, e.Sound, e.For("speakers"))
 
-	st.Step("and on again, earlier outputs start over")
+	st.Step("and on again, the current output takes the shared sound and the others have theirs back")
 	e = set(map[string]any{"perOutput": true})
-	assert.Empty(st, e.Outputs)
-	assert.JSONEq(st, `{}`, string(savedEqualizer(st, dir)["outputs"]))
+	assert.Equal(st, e.Sound, e.For("headset"))
+	assert.Equal(st, "rock", e.For("speakers").Preset)
+	assert.Equal(st, &c, e.For("speakers").Correction)
 }
 
 // What a reading of the old keys sees keeps an own preset's sound: an older
@@ -176,6 +182,8 @@ func TestADamagedEqualizerEntry(t *testing.T) {
 		"correction":{"name":"x","preamp":0,"filters":[{"type":"peak","freq":100,"gain":90,"q":1}]},
 		"presets":{"Good":[1,1,1,1,1,1,1,1,1,1],"Loud":[99,0,0,0,0,0,0,0,0,0],"bass":[0,0,0,0,0,0,0,0,0,0]},
 		"outputs":{"ok":{"preset":"custom","own":"Good","bands":[1,1,1,1,1,1,1,1,1,1],"later":true},
+			"edited":{"preset":"custom","own":"Good","bands":[3,0,0,0,0,0,0,0,0,0]},
+			"newer":{"preset":"flat","correction":{"name":"n","preamp":0,"filters":[{"type":"notch","freq":100,"gain":0,"q":1}]}},
 			"gone":{"preset":"custom","own":"Deleted","bands":[2,0,0,0,0,0,0,0,0,0]},
 			"bad":{"preset":"custom","bands":[99,0,0,0,0,0,0,0,0,0]}}}}`), 0o600))
 	s, err := Open(dir)
@@ -186,6 +194,9 @@ func TestADamagedEqualizerEntry(t *testing.T) {
 	assert.Equal(t, map[string]Sound{
 		"ok":   {Preset: "custom", Own: "Good", Bands: [10]float64{1, 1, 1, 1, 1, 1, 1, 1, 1, 1}},
 		"gone": {Preset: "custom", Bands: [10]float64{2}},
+		// an older version changed a band and left the preset's name on it
+		"edited": {Preset: "custom", Bands: [10]float64{3}},
+		"newer":  {Preset: "flat"},
 	}, e.Outputs)
 
 	_, err = s.Set(eqSet(map[string]any{"enabled": false}))
@@ -193,4 +204,30 @@ func TestADamagedEqualizerEntry(t *testing.T) {
 	saved := savedEqualizer(t, dir)
 	assert.JSONEq(t, `1`, string(saved["future"]))
 	assert.Contains(t, string(saved["outputs"]), `"later": true`)
+
+	// what couldn't be read is still there, also after changes beside it
+	_, err = s.Set(eqSet(map[string]any{"output": "newer", "preset": "rock"}))
+	require.NoError(t, err)
+	_, err = s.Set(eqSet(map[string]any{"save": "Other"}))
+	require.NoError(t, err)
+	saved = savedEqualizer(t, dir)
+	var outputs map[string]map[string]any
+	var names map[string]any
+	require.NoError(t, json.Unmarshal(saved["presets"], &names))
+	assert.ElementsMatch(t, []string{"Good", "Loud", "bass", "Other"}, slices.Collect(maps.Keys(names)))
+	require.NoError(t, json.Unmarshal(saved["outputs"], &outputs))
+	assert.Equal(t, 99.0, outputs["bad"]["bands"].([]any)[0])
+	assert.Contains(t, fmt.Sprint(outputs["newer"]["correction"]), "notch")
+	assert.Contains(t, string(saved["correction"]), "90")
+}
+
+func TestASavedCorrectionsNameIsCleaned(t *testing.T) {
+	dir := t.TempDir()
+	name := `a\tb\u202e` + strings.Repeat("x", 100)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, FileName), []byte(`{"equalizer":{"correction":{"name":"`+name+
+		`","preamp":0,"filters":[{"type":"peak","freq":100,"gain":1,"q":1}]}}}`), 0o600))
+	s, err := Open(dir)
+	require.NoError(t, err)
+	require.NotNil(t, s.Get().Equalizer.Correction)
+	assert.Equal(t, "ab"+strings.Repeat("x", 58), s.Get().Equalizer.Correction.Name)
 }

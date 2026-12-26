@@ -43,6 +43,12 @@ func TestImportingACorrection(t *testing.T) {
 	}
 	good := write("Phones ParametricEQ.txt", "Preamp: -3 dB\nFilter 1: ON PK Fc 100 Hz Gain 3 dB Q 1\n")
 
+	// the codes the window words
+	for text, code := range map[string]string{"GraphicEQ: 20 1\n": "eqGraphicEQ", "Preamp: -3 dB\n": "eqNoFilters"} {
+		got := call(t, r, "equalizer.import", map[string]any{"file": write("refused.txt", text)})
+		assert.Contains(t, got.raw, `"code":"`+code+`"`, "%q", text)
+	}
+
 	for _, params := range []map[string]any{
 		{"file": "relative.txt"},
 		{"file": write("bad.txt", "GraphicEQ: 20 1\n")},
