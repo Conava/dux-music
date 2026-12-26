@@ -307,3 +307,36 @@ func TestPolledRootOffersAnUnreadableFileOnce(t *testing.T) {
 	require.Error(s, err)
 	assert.Equal(s, map[string][2]int64{broken: {9, 9}}, left)
 }
+
+// A folder removed on a drive while it was away is dropped at the first start
+// that finds the drive back.
+func TestAStartWithTheDriveBackDropsWhatWasRemovedFromIt(t *testing.T) {
+	ctx := context.Background()
+	root := filepath.Join(t.TempDir(), "drive")
+	writeWAV(t, filepath.Join(root, "A/a.wav"), tags("A1", "Ann", "Ex", "1"))
+	writeWAV(t, filepath.Join(root, "C/c.wav"), tags("C1", "Cid", "Sea", "1"))
+	s, store := newLibrary(t, root, nil)
+	_, err := s.Scan(ctx, nil)
+	require.NoError(t, err)
+	require.NoError(t, s.Close())
+	start := func() *Source {
+		src, err := Factory(store)(s.lib, source.Env{CacheDir: t.TempDir()})
+		require.NoError(t, err)
+		t.Cleanup(func() { src.Close() })
+		src.(*Source).Start()
+		return src.(*Source)
+	}
+
+	away := root + ".away"
+	require.NoError(t, os.Rename(root, away))
+	require.NoError(t, start().Close())
+	require.NoError(t, os.RemoveAll(filepath.Join(away, "C")))
+	require.NoError(t, os.Rename(away, root))
+
+	back := start()
+	// Not state: an album can go between its two reads while the folder is read.
+	require.Eventually(t, func() bool {
+		page, err := back.TrackPage(ctx, source.TrackQuery{Limit: 10})
+		return err == nil && len(page.Tracks) == 1 && page.Tracks[0].Title == "A1" && page.Tracks[0].Unavailable == ""
+	}, testenv.Wait, 20*time.Millisecond)
+}

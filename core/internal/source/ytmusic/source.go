@@ -98,6 +98,8 @@ type Source struct {
 	// again.
 	releases   source.ReleaseStore
 	refreshing atomic.Bool
+	// unread is when a page failed behind the shelf, the refreshing run's own.
+	unread map[string]time.Time
 
 	mu      sync.Mutex
 	account string
@@ -111,6 +113,8 @@ type Source struct {
 	restSlots     chan struct{}
 
 	closing sync.Once
+	// inOwnPlaylist are the tracks of the account's playlists read since start.
+	inOwnPlaylist sync.Map
 }
 
 var (
@@ -145,6 +149,8 @@ var (
 	_ source.PlaylistReorderer = (*Source)(nil)
 	_ source.Favorites         = (*Source)(nil)
 	_ source.Links             = (*Source)(nil)
+	_ source.ShareLinks        = (*Source)(nil)
+	_ source.SearchSuggester   = (*Source)(nil)
 	_ source.TrackBatch        = (*Source)(nil)
 	_ source.CapabilityFilter  = (*Source)(nil)
 	_ source.AIFilter          = (*Source)(nil)
@@ -239,7 +245,10 @@ func build(lib source.Library, env source.Env, base string) (*Source, error) {
 		s.dropPages()
 	}
 	s.onEdit = s.dropPages
-	s.hide = &hider{sharedFilter: filterFor(env, base)}
+	s.hide = &hider{sharedFilter: filterFor(env, base), saved: func(id string) bool {
+		_, own := s.inOwnPlaylist.Load(id)
+		return own || env.Saved != nil && env.Saved(lib.ID, id)
+	}}
 	if unreadable {
 		s.refused.Store(true)
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/history"
 	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/metrolist"
 	"github.com/Conava/dux-music/core/internal/playlists"
 	"github.com/Conava/dux-music/core/internal/source"
@@ -48,6 +49,19 @@ func init() {
 			return nil
 		},
 	})
+}
+
+// savedTrack is source.Env.Saved.
+func savedTrack(store *library.Store) func(lib, id string) bool {
+	return func(lib, id string) bool {
+		ctx, cancel := context.WithTimeout(context.Background(), recordTimeout)
+		defer cancel()
+		if store.Saved(ctx, lib, id) {
+			return true
+		}
+		svc := localPlaylists.Load()
+		return svc != nil && svc.Store.Holds(ctx, lib, id)
+	}
 }
 
 // unclaimedLink refuses a YouTube link that no library took.

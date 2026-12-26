@@ -17,7 +17,7 @@ DListItem {
     property bool compact: false
     // a settings preview: the row, its buttons and menus look live and change nothing
     property bool preview: false
-    readonly property string info: UiConfig.infoText(item, lines, lineOptions)
+    readonly property string info: UiConfig.infoText(item, lines)
 
     implicitHeight: compact ? PlayerMetrics.listRowHeight : PlayerMetrics.listRowTwoLineHeight
     surfaceColor: PlayerMetrics.listRowColor

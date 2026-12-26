@@ -34,6 +34,8 @@ FocusScope {
     property var followed: null
     // false while the row to follow isn't built: in a view that is still loading, the list gets its rows only later
     property bool placed: true
+    // false until the first follow has put the view on its line: until then the rows stand at the top
+    property bool positioned: false
     // a text measures 0 until its component is complete, so rows created with the view would stay 0 wide
     property bool canMeasure: false
 
@@ -55,7 +57,7 @@ FocusScope {
     readonly property bool playing: controller.playing
     readonly property real sampleTime: controller.sampleTime
     readonly property string trackKey: controller.trackKey
-    readonly property var items: controller.synced ? LyricsModel.buildItems(controller.lines, PlayerMetrics.lyricsBreakGap) : LyricsModel.plainItems(controller.plainLines)
+    readonly property var items: controller.synced ? LyricsModel.buildItems(controller.lines, PlayerMetrics.lyricsBreakGap) : LyricsModel.plainItems(controller.plainLines, controller.plainLatin)
     readonly property int trackedCentre: controller.synced ? LyricsModel.centreItem(items, sampleTime, controller.followIndex) : -1
     // only a word sweep or a break moves between the controller's cue ticks
     readonly property bool needsClock: currentRows.some(index => {
@@ -97,12 +99,20 @@ FocusScope {
     }
     onItemsChanged: {
         refetch.restart();
+        if (items.length === 0)
+            positioned = false;
         centreTime = -Infinity;
         centreItem = trackedCentre;
         currentCentre = -1;
         followed = null;
         syncCurrent();
         requestFollow(false);
+    }
+    Connections {
+        target: root.controller
+        function onLatinSwitching() {
+            root.holdRow();
+        }
     }
     onReadyChanged: requestFollow(false)
     onWidthChanged: {
@@ -172,7 +182,7 @@ FocusScope {
     }
 
     function followCurrent() {
-        const animate = animateFollow && animationsEnabled;
+        const animate = animateFollow && animationsEnabled && positioned;
         animateFollow = false;
         const held = heldRow;
         heldRow = -1;
@@ -204,8 +214,10 @@ FocusScope {
             target = currentOffset();
         }
         placed = !isNaN(target) && transcript.itemAtIndex(newestRow()) !== null;
-        if (placed)
+        if (placed) {
             transcript.contentY = target;
+            positioned = true;
+        }
     }
 
     // the same sum a row makes of its height, so a line without a row is placed exactly
@@ -364,6 +376,7 @@ FocusScope {
         anchors.topMargin: root.cornerWidth > 0 && !heading.visible ? root.cornerCentre + sourceButton.height / 2 : Theme.spacingL
         clip: true
         visible: root.ready
+        opacity: root.positioned || !(root.controller.synced && root.following) ? 1 : 0
         reuseItems: true
         cacheBuffer: Math.max(0, Math.round(height / 2))
         model: root.canMeasure ? root.items : []
@@ -516,6 +529,8 @@ FocusScope {
         function nameOf(source) {
             if (source === "sidecar")
                 return I18n.tr("Lyrics file", "lyrics source: a file next to the track");
+            if (source === "embedded")
+                return I18n.tr("Embedded lyrics", "lyrics source: stored inside the music file itself");
             return choices.find(c => c.source === source)?.name ?? source;
         }
 
@@ -581,6 +596,18 @@ FocusScope {
             });
         }
 
+        // offered only for lyrics that have a reading
+        readonly property var latinEntries: (PlayerService.lyrics?.latin?.length ?? 0) > 0 ? [
+            {
+                "divider": true
+            },
+            {
+                "id": "latin",
+                "text": I18n.tr("Latin letters", "switch showing a reading in Latin letters below lyrics in other scripts"),
+                "checked": UiConfig.lyricsLatin
+            }
+        ] : []
+
         model: [
             {
                 "id": "timing",
@@ -596,7 +623,7 @@ FocusScope {
             {
                 "divider": true
             }
-        ].concat(sources)
+        ].concat(sources, latinEntries)
         onOpenedChanged: {
             nudgeThrottle.stop();
             requested = NaN;
@@ -616,7 +643,14 @@ FocusScope {
             nudgeThrottle.stop();
             send();
         }
-        onTriggered: id => PlayerService.chooseLyrics(id)
+        onTriggered: id => {
+            if (id === "latin")
+                UiConfig.setLyricsDisplay({
+                    "latin": !UiConfig.lyricsLatin
+                });
+            else
+                PlayerService.chooseLyrics(id);
+        }
 
         // the slider's own changes arrive as new lyrics too, several a second
         Timer {

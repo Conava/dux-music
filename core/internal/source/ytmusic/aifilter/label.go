@@ -313,6 +313,9 @@ func (c *Checker) addLabelledLocked(id string) bool {
 	return true
 }
 
+// Metered says whether the connection is metered.
+func (c *Checker) Metered() bool { return c.opt.Metered != nil && c.opt.Metered() }
+
 // Known is what is known of a track without asking.
 func (c *Checker) Known(id string) State {
 	c.ensureLoaded()
@@ -468,7 +471,7 @@ func (c *Checker) Open() {
 			c.opening = false
 			c.mu.Unlock()
 		}()
-		if c.opt.Metered != nil && c.opt.Metered() {
+		if c.Metered() {
 			return
 		}
 		ctx, cancel := context.WithTimeout(c.work.Context(), c.opt.Timeout)

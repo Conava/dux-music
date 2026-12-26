@@ -43,6 +43,14 @@ SettingsPage {
         }
 
         SettingsToggleRow {
+            text: I18n.tr("Start at login", "general setting")
+            keywords: "autostart boot"
+            description: I18n.tr("Starts without a window.", "general setting description")
+            checked: SettingsService.settings.startAtLogin
+            onToggled: value => SettingsService.setSetting("startAtLogin", value)
+        }
+
+        SettingsToggleRow {
             text: I18n.tr("Show tray icon", "general setting")
             keywords: "system tray"
             description: SettingsService.trayKnown ? I18n.tr("Control playback from the system tray.", "general setting description") : PlayerService.unavailableText
@@ -113,6 +121,61 @@ SettingsPage {
                     onClicked: SettingsService.setArtistInfoKey(keyRow.modelData.id, "")
                 }
             }
+        }
+    }
+
+    SettingsCard {
+        title: I18n.tr("Network", "general settings section label")
+
+        SettingsFieldRow {
+            id: proxyRow
+            readonly property string saved: SettingsService.settings.proxyUrl
+            function save() {
+                const address = field.text.trim();
+                if (address !== saved)
+                    SettingsService.setSetting("proxyUrl", address);
+            }
+            title: I18n.tr("Proxy", "general setting: proxy server address")
+            keywords: "http https socks5 vpn"
+            subtitle: I18n.tr("Empty uses the environment variables.", "general setting description")
+            field.placeholderText: "socks5://user@host:1080"
+            field.onEditingFinished: save()
+            onAccepted: save()
+            onSavedChanged: field.text = saved
+        }
+
+        SettingsFieldRow {
+            id: proxyPasswordRow
+            visible: SettingsService.settings.proxyUrl.indexOf("@") >= 0
+            title: I18n.tr("Proxy password", "general setting")
+            keywords: "http socks5 keyring"
+            subtitle: SettingsService.proxyPassword ? I18n.tr("Stored in the system keyring", "password field state") : I18n.tr("No password set", "password field state")
+            field.echoMode: TextInput.Password
+            field.showPasswordToggle: true
+            onAccepted: {
+                if (field.text === "")
+                    return;
+                SettingsService.setProxyPassword(field.text);
+                field.text = "";
+            }
+
+            DActionButton {
+                visible: SettingsService.proxyPassword
+                anchors.verticalCenter: parent?.verticalCenter
+                iconName: "delete"
+                tooltipText: I18n.tr("Remove password", "proxy password action")
+                Accessible.name: tooltipText
+                onClicked: SettingsService.setProxyPassword("")
+            }
+        }
+
+        SettingsToggleRow {
+            text: I18n.tr("Skip proxy at home", "general setting: reach the home network directly")
+            keywords: "local network lan bypass"
+            description: enabled ? "" : I18n.tr("Set a proxy address first.", "why a proxy setting is unavailable")
+            enabled: SettingsService.settings.proxyUrl !== ""
+            checked: SettingsService.settings.proxyBypassLocal
+            onToggled: value => SettingsService.setSetting("proxyBypassLocal", value)
         }
     }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"hash/fnv"
 	"math/rand/v2"
+	"net"
 	"slices"
 	"strconv"
 	"sync"
@@ -22,6 +23,10 @@ const (
 	// checkStart keeps the checks out of the way of the daemon's start.
 	checkStart = time.Minute
 	// The checks of all artists are spaced over a day, within these.
+	// An artist this far past its time is caught up at up to 20 an hour.
+	overdue    = 12 * time.Hour
+	catchUpGap = 3 * time.Minute
+
 	minCheckGap, maxCheckGap = 30 * time.Second, time.Hour
 	// listEvery is how often the followed artists are read again; a follow
 	// or unfollow the app hears of counts at once.
@@ -61,6 +66,8 @@ type watchedLibrary struct {
 	artists []string
 	// failed is when the check of an artist last failed.
 	failed map[string]time.Time
+	// stuck is the artist whose check timed out last.
+	stuck string
 	// until pauses the library after fails failures in a row.
 	until   time.Time
 	offline bool
@@ -92,6 +99,9 @@ func (c *Checker) do(op func()) {
 // Follow notes that an artist was followed or unfollowed.
 func (c *Checker) Follow(library, artistID string, followed bool) {
 	c.do(func() {
+		if err := c.store.follow(context.Background(), library, artistID, followed); err != nil {
+			log.Warnf("release check: %v", err)
+		}
 		l := c.libs[library]
 		if l == nil || l.listed.IsZero() {
 			return
@@ -106,7 +116,12 @@ func (c *Checker) Follow(library, artistID string, followed bool) {
 // AccountChanged forgets what was read of a library's account, also when the
 // account is only about to be read again.
 func (c *Checker) AccountChanged(library string) {
-	c.do(func() { delete(c.libs, library) })
+	c.do(func() {
+		delete(c.libs, library)
+		if err := c.store.forgetFollowed(context.Background(), library); err != nil {
+			log.Warnf("release check: %v", err)
+		}
+	})
 }
 
 // NetworkChanged ends the pauses that were for want of a connection.
@@ -191,13 +206,13 @@ func (c *Checker) step(ctx context.Context) (at time.Time) {
 				continue
 			}
 		}
-		if l.listed.IsZero() || len(l.artists) > 0 && now.Sub(l.listed) >= listEvery {
+		if l.listed.IsZero() || now.Sub(l.listed) >= listEvery {
 			c.next = time.Now().Add(minCheckGap)
 			c.list(ctx, l)
 			return c.next
 		}
 		if len(l.artists) == 0 {
-			continue
+			continue // no timer: read again on a Wake a day later
 		}
 		at = soonest(at, l.listed.Add(listEvery))
 		times, err := c.store.CheckTimes(ctx, l.src.Library().ID)
@@ -220,7 +235,12 @@ func (c *Checker) step(ctx context.Context) (at time.Time) {
 		return soonest(at, best.due)
 	}
 	c.check(ctx, best.lib, best.id)
-	c.next = time.Now().Add(checkGap(total))
+	gap := checkGap(total)
+	// Behind, as after days switched off or on a computer seldom on.
+	if !best.due.IsZero() && now.Sub(best.due) > overdue {
+		gap = min(gap, catchUpGap+rand.N(catchUpGap/3))
+	}
+	c.next = time.Now().Add(gap)
 	return c.next
 }
 
@@ -245,6 +265,15 @@ func (c *Checker) watched(ctx context.Context) ([]*watchedLibrary, error) {
 		l := c.libs[id]
 		if l == nil || l.src != src {
 			l = &watchedLibrary{src: src, watcher: w, failed: map[string]time.Time{}}
+			until, err := c.store.rest(ctx, id)
+			if err != nil {
+				log.Warnf("release check: %v", err)
+			}
+			// No further than a pause can be, should the clock have been set back.
+			if most := time.Now().Add(refusedMost); until.After(most) {
+				until = most
+			}
+			l.until = until
 		}
 		kept[id] = l
 		out = append(out, l)
@@ -259,7 +288,7 @@ func (c *Checker) list(ctx context.Context, l *watchedLibrary) {
 	artists, err := l.watcher.FollowedArtists(rctx)
 	if err != nil {
 		if ctx.Err() == nil {
-			l.fail(err)
+			c.fail(ctx, l, err)
 		}
 		return
 	}
@@ -268,6 +297,9 @@ func (c *Checker) list(ctx context.Context, l *watchedLibrary) {
 		if a.ID != "" && !slices.Contains(l.artists, a.ID) {
 			l.artists = append(l.artists, a.ID)
 		}
+	}
+	if err := c.store.SetFollowed(ctx, l.src.Library().ID, l.artists); err != nil {
+		log.Warnf("release check: %v", err)
 	}
 	// A restart keeps the distance to the last check before it.
 	times, err := c.store.CheckTimes(ctx, l.src.Library().ID)
@@ -300,10 +332,26 @@ func (c *Checker) check(ctx context.Context, l *watchedLibrary, artist string) {
 	case errors.Is(err, source.ErrNotFound):
 		l.failed[artist] = time.Now()
 	default:
-		if !l.fail(err) {
+		// An artist that times out twice running is put back like any other
+		// failure, so the rest get their turn.
+		var slow net.Error
+		again := errors.As(err, &slow) && slow.Timeout() && l.stuck == artist
+		l.stuck = artist
+		if !c.fail(ctx, l, err) || again {
 			l.failed[artist] = time.Now()
 		}
 	}
+}
+
+// fail is l.fail, keeping a pause the service asked for over a restart.
+func (c *Checker) fail(ctx context.Context, l *watchedLibrary, err error) (connection bool) {
+	connection = l.fail(err)
+	if connection && !l.offline {
+		if err := c.store.setRest(ctx, l.src.Library().ID, l.until); err != nil {
+			log.Warnf("release check: %v", err)
+		}
+	}
+	return connection
 }
 
 // fail pauses the library after err and says whether err was about the

@@ -14,14 +14,15 @@ import (
 // only reads runs after the earlier writes of the lanes it reads. Nothing else
 // waits, so a write stuck on a server holds up only what depends on it.
 //
-// queue.add may wait for a server, so transport commands pass it and what waits
-// behind it, except what loads tracks: pause and skip act on what plays now.
+// queue.add and links.open may wait for a server, so transport commands pass them and what waits
+// behind them, except what loads tracks: pause and skip act on what plays now.
 const (
 	lanePlay      = "play"      // the player and its queue
 	laneMarks     = "marks"     // favorites and ratings, per library
 	laneLibs      = "libraries" // library configuration and state, per library
 	lanePlaylists = "playlists" // server playlists, per library
 	laneLocal     = "localPlaylists"
+	laneLogin     = "login"
 	laneSettings  = "settings"
 	laneCache     = "cache"
 	laneSave      = "save"
@@ -40,6 +41,8 @@ const (
 	laneRules       = "winrules"
 	laneUI          = "ui"
 	laneSubscribe   = "subscriptions"
+	laneSearches    = "searches"
+	laneSearchAsk   = "searchAsk"
 
 	// laneNewLibrary writes the libraries lane for a library that has no id
 	// yet: only reads of all libraries wait for it.
@@ -70,6 +73,9 @@ var loads = map[string]bool{
 	"player.play": true, "player.shuffleFrom": true, "queue.jump": true, "localPlaylists.play": true,
 }
 
+// fetches ask a server before they touch the queue.
+var fetches = map[string]bool{"queue.add": true, "links.open": true}
+
 // lanes has a row for every method but daemon.quit and daemon.restart. A
 // method without one is strict: a write runs after every write sent before it
 // and holds back everything sent after, a read waits for every earlier write.
@@ -77,6 +83,12 @@ var lanes = map[string]access{
 	// Connection and daemon facts. subscribe and unsubscribe keep their own
 	// order, and the state sent on subscribe follows earlier commands.
 	"ping": {}, "version": {}, "describe": {},
+	// Suggestions wait for nothing: search.cancel must pass the request it stops.
+	"search.suggest": {}, "search.online": {}, "search.cancel": writes(laneSearchAsk),
+	"search.recent": reads(laneSearches), "search.remember": writes(laneSearches),
+	"search.forget": writes(laneSearches), "search.clear": writes(laneSearches),
+	"links.resolve": reads(laneLibs), "links.share": reads(laneLibs), "links.pending": writes(laneUI),
+	"links.open":  writes(lanePlay, laneLibs),
 	"subscribe":   writes(laneSubscribe, lanePlay, laneSettings),
 	"unsubscribe": writes(laneSubscribe),
 
@@ -93,6 +105,7 @@ var lanes = map[string]access{
 	"settings.get":  reads(laneSettings),
 	"settings.set":  {writes: []string{laneSettings, lanePlay}},
 	"services.seen": reads(laneSettings), "services.confirm": writes(laneSettings),
+	"proxy.setPassword": {writes: []string{laneSettings, lanePlay}},
 
 	// Hearts and ratings of a library stay in order, and the pages of that
 	// library that show them wait, or they would undo what the window shows.
@@ -183,7 +196,7 @@ var lanes = map[string]access{
 	"scrobble.status": reads(laneScrobble), "scrobble.connect": writes(laneScrobble),
 	"scrobble.finishAuth": writes(laneScrobble), "scrobble.disconnect": writes(laneScrobble),
 	"scrobble.test": writes(laneScrobble), "scrobble.setEnabled": writes(laneScrobble),
-	"scrobble.setLibraryServer": writes(laneScrobble), "scrobble.setLibraryAccounts": writes(laneScrobble),
+	"scrobble.setHearts": writes(laneScrobble), "scrobble.setLibraryServer": writes(laneScrobble), "scrobble.setLibraryAccounts": writes(laneScrobble),
 	// Lyrics without a track named mean the playing one.
 	"lyrics.get":       reads(laneLyrics, lanePlay, laneSettings),
 	"lyrics.choices":   reads(laneLyrics, lanePlay),
@@ -216,6 +229,11 @@ var lanes = map[string]access{
 
 // accessOf adds what only the params tell to the method's row.
 func accessOf(method string, p map[string]any) (access, bool) {
+	// Start at login may wait on a desktop's permission question, which must
+	// not hold the settings and playback lanes.
+	if _, ok := p["startAtLogin"]; ok && method == "settings.set" && len(p) == 1 {
+		return writes(laneLogin), true
+	}
 	a, ok := lanes[method]
 	// Playing a playlist or the favorites must see the changes sent before.
 	lists := method == "player.play" || method == "queue.add"
@@ -258,7 +276,7 @@ type pendingWrite struct {
 	lanes []lane
 	// strict: a write without a row, which everything waits for.
 	strict bool
-	// fetch: a queue.add or a write behind one, which transport commands pass.
+	// fetch: one of fetches or a write behind one, which transport commands pass.
 	fetch bool
 	done  chan struct{}
 }
@@ -284,7 +302,7 @@ func (o *order) enter(method string, p map[string]any, read bool) (wait []<-chan
 			return false
 		}
 	})
-	fetch := method == "queue.add"
+	fetch := fetches[method]
 	for _, w := range o.pending {
 		if w.fetch && transport[method] {
 			continue

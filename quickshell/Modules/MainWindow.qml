@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import qs.Common
 import qs.Services
+import "../Services/SearchPopup.js" as SearchPopup
 import qs.DCommon.Common as DC
 import qs.DCommon.Widgets
 import qs.Widgets
@@ -249,6 +250,7 @@ DFloatingWindow {
         ScopedSearch {
             id: headerSearch
             objectName: "headerSearchField"
+            global: true
             visible: window.headerField && !window.inlineSettingsOpen
             // the search pages show no field of their own beside this one, so there this is the page's field and
             // takes the focus as the page's own would
@@ -285,7 +287,8 @@ DFloatingWindow {
                 if (!inputFocused)
                     return;
                 PlayerService.search(text);
-                if (text === "" || window.searchRoute)
+                // a link is opened from the list under the field, not searched for
+                if (text === "" || window.searchRoute || SearchPopup.isLink(text))
                     return;
                 Router.go("search");
                 // the search page focuses its own field when it loads

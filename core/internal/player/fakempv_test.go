@@ -171,6 +171,9 @@ const (
 	fakeLag       = 15 * time.Millisecond
 )
 
+// gainError is what the fake answers a volume-gain write with, "" for success.
+var gainError atomic.Value
+
 // playingMPV plays like mpv as far as seeks go: a replaced file loads at once
 // and plays in real time, seeks queued before the core runs them merge the way
 // mpv's queue_seek merges them, a seek event comes before the time-pos it leads
@@ -291,6 +294,9 @@ func servePlaying(c net.Conn, logPath string) {
 					prop("time-pos", pos())
 				}
 			case "set_property":
+				if e, _ := gainError.Load().(string); e != "" && arg(req, 1) == "volume-gain" {
+					reply["error"] = e
+				}
 				if arg(req, 1) == "pause" {
 					now := pos()
 					paused, _ = arg(req, 2).(bool)

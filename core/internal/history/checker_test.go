@@ -258,7 +258,7 @@ func TestAfterDaysOffTheChecksCatchUpSlowly(t *testing.T) {
 		startChecker(t, path, false, f)
 		time.Sleep(10 * time.Minute)
 		early, _ := f.asked(back)
-		assert.LessOrEqual(t, len(early), 1, "no burst for what is overdue")
+		assert.LessOrEqual(t, len(early), 3, "no burst for what is overdue")
 		time.Sleep(day)
 		all, _ := f.asked(back)
 		assert.Len(t, byArtist(all), 20)
@@ -273,7 +273,7 @@ func TestWithNothingFollowedNothingIsAskedAndNoTimerRuns(t *testing.T) {
 		c.Wake()
 		synctest.Wait()
 		time.Sleep(time.Hour)
-		assert.Equal(t, 1, f.count(), "the list, to learn there is nobody")
+		assert.Equal(t, 2, f.count(), "the list, and again when woken a day later")
 
 		f.set(func() { f.follows = []string{"new"} })
 		c.Follow("yt", "new", true)

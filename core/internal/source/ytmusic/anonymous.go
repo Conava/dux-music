@@ -28,6 +28,7 @@ type accountFree interface {
 	source.StreamGate
 	source.PlaylistReader
 	source.Links
+	source.ShareLinks
 	source.TrackBatch
 	CatalogAlbum(ctx context.Context, id string) (source.Album, error)
 	CatalogPlaylist(ctx context.Context, id string) (source.Playlist, error)
@@ -49,6 +50,7 @@ var (
 	_ source.CapabilityFilter = (*anonymous)(nil)
 	_ source.OnlineCatalog    = (*anonymous)(nil)
 	_ source.PlaylistPager    = (*anonymous)(nil)
+	_ source.SearchSuggester  = (*anonymous)(nil)
 	_ source.AIFilter         = (*anonymous)(nil)
 )
 

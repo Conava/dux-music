@@ -23,7 +23,7 @@ func (p *Player) ensureProc(ctx context.Context) error {
 		return err
 	}
 	p.proc = proc
-	p.procErr = nil
+	p.procErr, p.noGain = nil, false
 	backend := BackendMPV
 	if proc.builtin {
 		backend = BackendBuiltin
@@ -152,6 +152,13 @@ func (p *Player) optionProps() []prop {
 	}
 	props := []prop{{"volume-max", p.opts.VolumeMax}, {"gapless-audio", p.opts.Gapless}, {"replaygain", p.opts.ReplayGain},
 		{"speed", p.speed()}}
+	// An mpv started in the middle of a fade, a crossfade's second one, joins it.
+	if gain := p.rampDB + p.sleepDB; gain != 0 && !p.noGain {
+		props = append(props, prop{propGain, gain})
+	}
+	if !p.builtin() && p.opts.HTTPProxy != "" {
+		props = append(props, prop{"http-proxy", p.opts.HTTPProxy})
+	}
 	switch {
 	case p.system():
 		props = append(props, prop{"volume", 100})

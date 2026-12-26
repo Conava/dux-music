@@ -744,11 +744,6 @@ function isTrackKind(kind) {
     return (kinds[kind] ?? {}).type === "tracks";
 }
 
-// A custom text column is the line "custom:<id>"; its title, template, sort and width live in lineOptions.
-const customLinePattern = /^custom:[A-Za-z0-9]{1,16}$/;
-const maxCustomLines = 8;
-// the id the one custom line of the old format gets
-const legacyCustomLine = "custom:c1";
 const maxRules = 32;
 const ruleTypes = ["tracks", "albums", "artists"];
 // a column's width multiplier: S, M, L as the Width row sets them; a drag writes any value between the bounds
@@ -759,17 +754,15 @@ const columnSizes = {
 };
 const columnSizeRange = [0.4, 3];
 
+// the text columns made from a template that older versions had: "custom" first, then "custom:<id>"
 function isCustomLine(line) {
-    return typeof line === "string" && customLinePattern.test(line);
+    return line === "custom" || typeof line === "string" && line.startsWith("custom:");
 }
 
 function cleanLines(kind, lines) {
     const out = [];
-    let custom = 0;
     for (const line of lines.slice(0, 16)) {
-        if (!safeString(line, 32) || line === "" || out.indexOf(line) >= 0 || isTrackKind(kind) && rowFacts.indexOf(line) >= 0)
-            continue;
-        if (line.startsWith("custom:") && (!isCustomLine(line) || ++custom > maxCustomLines))
+        if (!safeString(line, 32) || line === "" || isCustomLine(line) || out.indexOf(line) >= 0 || isTrackKind(kind) && rowFacts.indexOf(line) >= 0)
             continue;
         out.push(line);
     }
@@ -778,49 +771,17 @@ function cleanLines(kind, lines) {
 
 function cleanLineOptions(stored) {
     const out = {};
-    let custom = 0;
     for (const key of Object.keys(stored).slice(0, 32)) {
         const e = stored[key];
-        const isCustom = isCustomLine(key);
-        if (!isObject(e) || !isCustom && !typePattern.test(key) || isCustom && ++custom > maxCustomLines)
+        if (!isObject(e) || !typePattern.test(key))
             continue;
         const entry = {};
-        if (isCustom && safeString(e.title, 64) && e.title !== "")
-            entry.title = e.title;
-        if (isCustom && safeString(e.template, 256))
-            entry.template = e.template;
-        if (safeString(e.sort, 32) && (typePattern.test(e.sort) || isCustomLine(e.sort)))
+        if (safeString(e.sort, 32) && typePattern.test(e.sort) && !isCustomLine(e.sort))
             entry.sort = e.sort;
         if (typeof e.size === "number" && isFinite(e.size))
             entry.size = Math.min(columnSizeRange[1], Math.max(columnSizeRange[0], e.size));
         if (Object.keys(entry).length > 0)
             out[key] = entry;
-    }
-    return out;
-}
-
-// The one custom line of the old format (lines: ["custom"], lineTemplate, lineTitle, sort: "custom") as a stored
-// record of the new one.
-function upgradeCustomLine(stored) {
-    const hasLine = Array.isArray(stored.lines) && stored.lines.indexOf("custom") >= 0;
-    if (!hasLine && stored.lineTemplate === undefined && stored.lineTitle === undefined && stored.sort !== "custom")
-        return stored;
-    const out = Object.assign({}, stored);
-    delete out.lineTemplate;
-    delete out.lineTitle;
-    if (hasLine)
-        out.lines = stored.lines.map(l => l === "custom" ? legacyCustomLine : l);
-    if (stored.sort === "custom")
-        out.sort = legacyCustomLine;
-    if (safeString(stored.lineTemplate, 256) || safeString(stored.lineTitle, 64)) {
-        const entry = {};
-        if (safeString(stored.lineTemplate, 256))
-            entry.template = stored.lineTemplate;
-        if (safeString(stored.lineTitle, 64))
-            entry.title = stored.lineTitle;
-        out.lineOptions = Object.assign({}, isObject(stored.lineOptions) ? stored.lineOptions : {}, {
-            [legacyCustomLine]: entry
-        });
     }
     return out;
 }
@@ -851,10 +812,6 @@ function cleanRules(stored) {
             return out;
         })
     };
-}
-
-function canAddRule(list) {
-    return list.length < maxRules;
 }
 
 // Filters from before rules, and the locked filters of a page saved as a view. They hold on top of the rules,
@@ -897,14 +854,13 @@ function upgradeFilters(kind, stored) {
 
 // what a click on a column's header sorts by: its own key unless Sort by says otherwise
 function columnSort(o, line) {
-    const sort = o.lineOptions?.[line]?.sort;
-    return typeof sort === "string" && !(isCustomLine(sort) && (o.lines ?? []).indexOf(sort) < 0) ? sort : line;
+    return o.lineOptions?.[line]?.sort ?? line;
 }
 
-// the keys the sort menu of a list without a header offers, once each: the number column's, the custom columns,
-// then the built-in ones with the title column's own sort; the current key stays listed
+// the keys the sort menu of a list without a header offers, once each: the number column's, then the built-in
+// ones with the title column's own sort; the current key stays listed
 function sortKeys(o, orderKey, builtin, current) {
-    const keys = (orderKey !== "" ? [orderKey] : []).concat((o.lines ?? []).filter(isCustomLine).map(line => columnSort(o, line)), builtin.map(key => key === "title" ? columnSort(o, "title") : key));
+    const keys = (orderKey !== "" ? [orderKey] : []).concat(builtin.map(key => key === "title" ? columnSort(o, "title") : key));
     if (current !== "")
         keys.push(current);
     return keys.filter((key, i) => keys.indexOf(key) === i);
@@ -942,27 +898,6 @@ function sizeValue(name) {
     return columnSizes[name];
 }
 
-// the template a custom sort key sorts by; null for any other key
-function sortTemplate(o, key) {
-    return isCustomLine(key) ? o.lineOptions?.[key]?.template ?? "" : null;
-}
-
-function canAddCustom(lines) {
-    return lines.filter(isCustomLine).length < maxCustomLines;
-}
-
-// a line key for a new custom column: the first one no column and no stored sort uses, so a removed column's sort doesn't come back
-function newCustomLine(lines, options) {
-    const used = lines.slice();
-    used.push(options?.sort);
-    for (const k of Object.keys(options?.lineOptions ?? {}))
-        used.push(k, options.lineOptions[k]?.sort);
-    let n = 1;
-    while (used.indexOf("custom:c" + n) >= 0)
-        n++;
-    return "custom:c" + n;
-}
-
 function cleanSections(kind, stored) {
     const known = kinds[kind].sections;
     const out = cleanZone("sections", "sections", stored.filter(s => isObject(s) && known.indexOf(s.type) >= 0), []);
@@ -980,7 +915,7 @@ function cleanListOptions(kind, stored) {
     const out = {};
     if (!isObject(stored) || !kinds[kind])
         return out;
-    stored = upgradeFilters(kind, upgradeCustomLine(stored));
+    stored = upgradeFilters(kind, stored);
     for (const key of Object.keys(stored).slice(0, 32)) {
         const v = stored[key];
         switch (key) {
@@ -1007,7 +942,7 @@ function cleanListOptions(kind, stored) {
             break;
         case "sort":
         case "group":
-            if (safeString(v, 32))
+            if (safeString(v, 32) && !isCustomLine(v))
                 out[key] = v;
             break;
         case "descending":
@@ -1244,21 +1179,14 @@ function overrideKey(kind, itemId) {
     return itemId ? kind + ":" + itemId : "";
 }
 
-// a custom sort needs its custom line; without it the kind's own sort applies
-function validSort(kind, o) {
-    if (isCustomLine(o.sort) && (o.lines ?? []).indexOf(o.sort) < 0)
-        o.sort = builtinOptions(kind).sort;
-    return o;
-}
-
 function kindDefault(eff, kind) {
     if (!kinds[kind])
         return null;
-    return validSort(kind, mergeOptions(builtinOptions(kind), eff.lists.defaults[kind] ?? {}));
+    return mergeOptions(builtinOptions(kind), eff.lists.defaults[kind] ?? {});
 }
 
 function savedViewOptions(eff, view) {
-    return validSort(view.type, mergeOptions(kindDefault(eff, view.type), view.options ?? {}));
+    return mergeOptions(kindDefault(eff, view.type), view.options ?? {});
 }
 
 function pageOptions(eff, kind, itemId) {
@@ -1266,7 +1194,7 @@ function pageOptions(eff, kind, itemId) {
     if (!base)
         return null;
     const key = overrideKey(kind, itemId);
-    return key === "" ? base : validSort(kind, mergeOptions(base, eff.lists.overrides[key] ?? {}));
+    return key === "" ? base : mergeOptions(base, eff.lists.overrides[key] ?? {});
 }
 
 // the keys of o that differ from base, filters one by one

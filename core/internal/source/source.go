@@ -596,6 +596,12 @@ type ServerLyrics interface {
 	Lyrics(ctx context.Context, id string) (*duxlyrics.Lyrics, error)
 }
 
+// FileLyrics is a source whose track files can carry lyrics of their own.
+// Nil lyrics mean the file has none.
+type FileLyrics interface {
+	FileLyrics(ctx context.Context, id string) (*duxlyrics.Lyrics, error)
+}
+
 // CodeError is an error the UI words itself, by code.
 type CodeError struct{ Code, Message string }
 
@@ -825,6 +831,9 @@ type ReleaseCheck struct {
 
 // ReleaseStore keeps the releases of followed artists.
 type ReleaseStore interface {
+	// Followed is the stored followed list of a library, nil while none is.
+	Followed(ctx context.Context, library string) ([]string, error)
+	SetFollowed(ctx context.Context, library string, ids []string) error
 	// ReleaseChecks are the checked artists of a library, by artist id.
 	ReleaseChecks(ctx context.Context, library string) (map[string]ReleaseCheck, error)
 	// SeenReleases notes what an artist's page listed just now.
@@ -1106,6 +1115,7 @@ const (
 	CapHomeShelves     = "homeShelves"     // HomeShelves: Home shelves built one by one
 	CapArtistSongs     = "artistSongs"     // ArtistSongs: all songs of an artist, paged
 	CapSubscribe       = "subscribe"       // an artist's heart follows it on the service's account
+	CapShareLinks      = "shareLinks"      // ShareLinks: items have public web addresses
 )
 
 // Capabilities names what src can do: the optional interfaces it
@@ -1140,6 +1150,7 @@ func Capabilities(src Source) []string {
 		{CapArtistReleases, is[ArtistReleases](src)},
 		{CapHomeShelves, is[HomeShelves](src)},
 		{CapArtistSongs, is[ArtistSongs](src)},
+		{CapShareLinks, is[ShareLinks](src)},
 	}
 	caps := []string{}
 	for _, c := range checks {
@@ -1190,6 +1201,9 @@ type Env struct {
 	// Releases keeps what was found on followed artists' pages; nil keeps
 	// nothing.
 	Releases ReleaseStore
+	// Saved says whether a track is in favorites or a playlist of the app,
+	// which no filter may hide. Nil knows none.
+	Saved func(library, trackID string) bool
 }
 
 type Factory func(lib Library, env Env) (Source, error)

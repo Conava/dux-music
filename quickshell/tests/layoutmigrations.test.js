@@ -4,8 +4,8 @@ const path = require("path");
 const assert = require("assert");
 
 const read = file => fs.readFileSync(path.join(__dirname, "../Common", file), "utf8").replace(".pragma library", "").replace(/^\.import .*$/m, "");
-const Layouts = new Function(read("Layouts.js") + "; return { typesFor, viewPanes, toggleViewPane, effective, problems, setSurface, setItem, setPageOptions, setKindDefault, pageOptions, savedViewOptions, kindDefault, parseImport, cleanSurface, resetAll, accepts, keepUnchanged, setNowPlaying, floatingUse, floatingParts, sidePanelView, sideViews, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, canAddCustom, sortTemplate, newCustomLine, setOptionsAt, withServiceShelves, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema, version, looksFormat, maxZone, maxOverrides, playerLooks, groups, dict, kinds, isObject, copy, inst, defaultSurface, cleanZone, cleanListOptions, builtinOptions, diff };")();
-const M = new Function("Layouts", read("LayoutMigrations.js") + "; return { migrate, needsMigration, migrateLooks, extraTop, artColorMode };")(Layouts);
+const Layouts = new Function(read("Layouts.js") + "; return { typesFor, viewPanes, toggleViewPane, effective, problems, setSurface, setItem, setPageOptions, setKindDefault, pageOptions, savedViewOptions, kindDefault, parseImport, cleanSurface, resetAll, accepts, keepUnchanged, setNowPlaying, floatingUse, floatingParts, sidePanelView, sideViews, columnSort, sortKeys, columnSize, withColumnSizes, sizeName, sizeValue, setOptionsAt, withServiceShelves, setupHomeShelves, shelfLayouts, defaultShelfLook, optionSchema, version, looksFormat, maxZone, maxOverrides, playerLooks, groups, dict, kinds, isObject, isCustomLine, copy, inst, defaultSurface, cleanZone, cleanListOptions, builtinOptions, diff };")();
+const M = new Function("Layouts", read("LayoutMigrations.js") + "; return { migrate, needsMigration, migrateLooks, dropCustomColumns, extraTop, artColorMode };")(Layouts);
 const L = Object.assign({}, Layouts, M);
 const edited = require("./old-settings.js");
 
@@ -346,6 +346,33 @@ for (const [raw, want] of [
     const handEdited = L.effective({ "version": 2, "looksFormat": 3, "nowPlaying": { "style": "m3e", "background": "blur", "playerLook": "card" }, "surfaces": { "fullBento": edits("bottom"), "fullM3e": edits("end") } });
     assert.deepStrictEqual(handEdited.nowPlaying, { "playerLook": "card", "layout": "side", "ambient": false, "controls": "card", "seekbar": "slider", "seekHandle": "bar", "seekWavy": true });
     assert.deepStrictEqual(Object.keys(handEdited.surfaces), ["bar", "home"]);
+}
+
+// custom columns leave a saved file, and nothing else does
+{
+    const old = {
+        "version": 2,
+        "looksFormat": 3,
+        "lists": {
+            "defaults": { "tracks": { "lines": ["artist", "custom:c1"], "sort": "custom:c1", "lineOptions": { "custom:c1": { "title": "Style", "template": "%genre%" }, "artist": { "size": 1.5, "sort": "custom:c1" } }, "rules": { "match": "all", "list": [] } } },
+            "overrides": { "playlist:p1": { "lines": ["custom"], "lineTemplate": "%year%", "lineTitle": "Y", "sort": "custom" } }
+        },
+        "savedViews": [{ "id": "view-1", "name": "Mine", "type": "tracks", "options": { "lines": ["year", "custom:c2"], "tileLines": ["custom:c2"], "lineOptions": { "custom:c2": { "template": "%format%" } } } }],
+        "navigation": [{ "kind": "view", "target": "view-1" }]
+    };
+    const next = L.dropCustomColumns(old);
+    assert.deepStrictEqual(next, {
+        "version": 2,
+        "looksFormat": 3,
+        "lists": {
+            "defaults": { "tracks": { "lines": ["artist"], "lineOptions": { "artist": { "size": 1.5 } }, "rules": { "match": "all", "list": [] } } },
+            "overrides": { "playlist:p1": { "lines": [] } }
+        },
+        "savedViews": [{ "id": "view-1", "name": "Mine", "type": "tracks", "options": { "lines": ["year"], "tileLines": [], "lineOptions": {} } }],
+        "navigation": [{ "kind": "view", "target": "view-1" }]
+    });
+    assert.strictEqual(L.dropCustomColumns(next), next, "a file without them isn't written again");
+    assert.strictEqual(L.dropCustomColumns(undefined), undefined);
 }
 
 console.log("layoutmigrations: ok");

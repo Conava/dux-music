@@ -90,8 +90,6 @@ Singleton {
             return I18n.tr("Plays", "view info line and sort key");
         case "favorite":
             return I18n.tr("Favorite", "view info line");
-        case "custom":
-            return I18n.tr("Custom text", "view info line built from a template");
         case "composer":
             return I18n.tr("Composer", "view info line and sort key");
         case "format":
@@ -138,20 +136,7 @@ Singleton {
         return field;
     }
 
-    // A column's name: a custom column's own title when it has one.
-    function lineName(line, lineOptions) {
-        if (!Layouts.isCustomLine(line))
-            return lineLabel(line);
-        const o = lineOptions?.[line];
-        if ((o?.title ?? "") !== "")
-            return o.title;
-        const t = o?.template ?? "";
-        return t === "" ? lineLabel("custom") : t.length > 24 ? t.slice(0, 24) + "…" : t;
-    }
-
-    function sortLabel(key, lineOptions) {
-        if (Layouts.isCustomLine(key))
-            return lineName(key, lineOptions);
+    function sortLabel(key) {
         switch (key) {
         case "albumArtist":
             return templateFieldLabel("albumartist");

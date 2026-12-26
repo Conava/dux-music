@@ -68,7 +68,7 @@ func autoOf(o outcome) *Auto {
 	a := &Auto{Choice: choiceOf(o.from), Seconds: o.moved.offAt(middleOf(o.from)), With: []string{}, measured: o.fit.Measured}
 	a.Timing = timingOf(o.res)
 	switch {
-	case o.res.Source == duxlyrics.Sidecar:
+	case ofTheTrack(o.res):
 		a.Match = MatchFile
 	case len(o.from.Synced) > 0 && len(o.res.Synced) == 0:
 		a.Match = MatchOther
@@ -101,7 +101,18 @@ func (s *Service) Choices(ctx context.Context, ref source.Ref) (Choices, error) 
 	}
 	d, ok := s.lastDecision(key(&t))
 	if !ok || !d.measurable && s.recording(ctx, t) != nil {
-		_, d = s.weigh(ctx, s.client, t)
+		var best *duxlyrics.Result
+		best, d = s.weigh(ctx, s.client, t)
+		// A pick by the audio settles the matter: no later one shows it, so
+		// what the menu says Automatic did has to show from here.
+		if d.measurable && best != nil && ctx.Err() == nil {
+			s.mu.Lock()
+			if w := s.warmedLocked(d.key); w != nil {
+				w.res = best
+			}
+			s.mu.Unlock()
+			s.reshowAs(t, best)
+		}
 	}
 	if d.choices == nil {
 		d.choices = []Choice{}

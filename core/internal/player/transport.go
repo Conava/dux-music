@@ -11,6 +11,7 @@ import (
 // stop unloads the track but keeps the position, so resume continues from
 // it; callers that end the track for good reset pos themselves.
 func (p *Player) stop(ctx context.Context) {
+	p.settle(ctx)
 	p.stopFade()
 	p.dropGlide()
 	p.cancelLoad()
@@ -57,7 +58,7 @@ func (p *Player) resume(ctx context.Context) error {
 		p.turn = turnPick
 		return p.reloadCurrent(ctx, p.pos, true)
 	}
-	return p.trySetProp(ctx, "pause", false)
+	return p.softResume(ctx)
 }
 
 // Cue loads the current item paused at the saved position, for a restart that
@@ -93,7 +94,7 @@ func (p *Player) Pause(ctx context.Context) error {
 			defer p.publishStatus()
 		}
 		if p.active || p.loading != nil {
-			return p.trySetProp(ctx, "pause", true)
+			return p.softPause(ctx)
 		}
 		return nil
 	})
@@ -106,6 +107,7 @@ func (p *Player) PauseDisconnected(ctx context.Context) error {
 		if !p.active || p.paused {
 			return nil
 		}
+		p.settle(ctx)
 		log.Infof("paused: the output disconnected")
 		p.cfg.Publish(TopicError, map[string]string{"message": "paused: the output disconnected", "code": CodeOutputGone})
 		return p.trySetProp(ctx, "pause", true)
@@ -114,7 +116,7 @@ func (p *Player) PauseDisconnected(ctx context.Context) error {
 
 // halted says playback is paused, and stays so once a loading track is in.
 func (p *Player) halted() bool {
-	return p.paused && (p.loading == nil || !p.loading.play)
+	return p.rampDir < 0 || p.paused && (p.loading == nil || !p.loading.play)
 }
 
 func (p *Player) Toggle(ctx context.Context) error {
@@ -126,7 +128,7 @@ func (p *Player) Toggle(ctx context.Context) error {
 			l.play = false
 			defer p.publishStatus()
 		}
-		return p.trySetProp(ctx, "pause", true)
+		return p.softPause(ctx)
 	})
 }
 

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Conava/dux-music/core/internal/netproxy"
 )
 
 // Variables so tests can shorten them.
@@ -29,7 +31,7 @@ var httpClient = &http.Client{
 		DialContext:           (&net.Dialer{Timeout: headerTimeout}).DialContext,
 		TLSHandshakeTimeout:   headerTimeout,
 		ResponseHeaderTimeout: headerTimeout,
-		Proxy:                 http.ProxyFromEnvironment,
+		Proxy:                 netproxy.Default.Proxy,
 	},
 	// A stream URL carries credentials; they must not reach another host.
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {

@@ -972,6 +972,8 @@ Singleton {
         fresh = s.fresh === true;
         if (s.systemVolume !== undefined)
             SettingsService.systemVolume = s.systemVolume === true;
+        if (s.canFade !== undefined)
+            SettingsService.canFade = s.canFade === true;
         if (s.canCrossfade !== undefined)
             SettingsService.canCrossfade = s.canCrossfade === true;
         if (s.canChangeSpeed !== undefined)
@@ -1064,7 +1066,10 @@ Singleton {
             _lyricsState = "loading";
             return;
         case "ready":
-            _lyrics = r?.found ? r : null;
+            // the daemon's reading of each line in Latin letters travels with its lines
+            _lyrics = r?.found ? (Array.isArray(e.latin) ? Object.assign({}, r, {
+                    "latin": e.latin
+                }) : r) : null;
             _lyricsState = !r?.found ? "none" : r.instrumental ? "instrumental" : "ready";
             return;
         case "error":
@@ -1516,6 +1521,9 @@ Singleton {
     }
     function setScrobbleEnabled(service, enabled) {
         SettingsService.setScrobbleEnabled(service, enabled);
+    }
+    function setScrobbleHearts(enabled) {
+        SettingsService.setScrobbleHearts(enabled);
     }
     function setScrobbleLibraryAccounts(libraryId, enabled) {
         SettingsService.setScrobbleLibraryAccounts(libraryId, enabled);

@@ -18,6 +18,7 @@ section() { # name, files...
 # Distributions move this file out of GOROOT, so the repo keeps a copy.
 section "Go standard library and runtime" assets/LICENSE.go
 section "Prune (YouTube Music client approach)" assets/LICENSE.prune
+section "go-pinyin (Mandarin readings)" assets/LICENSE.go-pinyin
 section "dux-qml-common" dux-qml-common/LICENSE
 # The runtime library is in the binary only when `make` embedded it.
 # core/bin/.qtruntime records what the last build used; QTRUNTIME only decides when no build has run.

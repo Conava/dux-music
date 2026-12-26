@@ -139,10 +139,16 @@ func (p *Player) onProperty(name string, data json.RawMessage) {
 // A start-file for the prefetched entry is mpv moving on by itself: the
 // gapless transition. Advance the queue and line up the next track.
 func (p *Player) onStartFile(entry int64) {
-	into := p.endedInto
 	p.endedInto = 0
-	if entry != 0 && entry == into && entry != p.nextEntry {
-		p.enterDropped(context.Background())
+	// Loads get rising ids, so a later one that isn't lined up was taken back
+	// out too late: mpv had already moved into it. Without a current entry a
+	// cast has taken over.
+	if p.curEntry != 0 && entry > p.curEntry && entry != p.nextEntry {
+		if p.active {
+			p.enterDropped(context.Background())
+		} else if _, err := p.cmd(context.Background(), "stop"); err != nil {
+			log.Warnf("mpv stop: %v", err)
+		}
 		return
 	}
 	if entry == 0 || entry != p.nextEntry {
@@ -204,9 +210,13 @@ func (p *Player) enterDropped(ctx context.Context) {
 }
 
 // finishAtStop ends a stop rule that fired: the next track is lined up, which
-// resume then plays, and the rule clears.
+// resume then plays, and the rule clears. With repeat one the track stays.
 func (p *Player) finishAtStop() {
-	p.queue.Advance()
+	if p.queue.Repeat() == RepeatOne {
+		p.ended = false
+	} else {
+		p.queue.Advance()
+	}
 	p.setSleep(Sleep{Mode: SleepOff})
 	if p.proc != nil {
 		p.applyRepeat(context.Background())
@@ -285,7 +295,7 @@ func (p *Player) onEndFile(m message) {
 		p.finishAtStop()
 	} else if more && p.queue.Advance() {
 		// The next track never lined up: it was still resolving, or failed.
-		if err := p.loadCurrent(context.Background(), 0, true); err != nil && !errors.Is(err, errLoading) {
+		if err := p.loadCurrent(context.Background(), 0, !p.halted()); err != nil && !errors.Is(err, errLoading) {
 			p.publishFailure(err)
 		}
 		p.publishQueue()

@@ -165,6 +165,14 @@ func (l libs) remove(id string) {
 	delete(l, id)
 }
 
+// Tracks names each ref after its id; a library that is down answers nothing.
+func (l libs) Tracks(_ context.Context, refs []source.Ref) ([]source.Track, error) {
+	if _, err := l.Get(refs[0].Library); err != nil {
+		return nil, err
+	}
+	return []source.Track{track(refs[0].Library, refs[0].ID)}, nil
+}
+
 // fakeServices records what reaches ListenBrainz and Last.fm.
 type fakeServices struct {
 	mu      sync.Mutex
@@ -172,6 +180,7 @@ type fakeServices struct {
 	artists []string
 	offline bool
 	revoked bool // ListenBrainz refuses the token
+	hearts  []string
 }
 
 func (f *fakeServices) handler(t *testing.T) http.Handler {
@@ -204,6 +213,34 @@ func (f *fakeServices) handler(t *testing.T) http.Handler {
 		f.lb = append(f.lb, body.ListenType+" "+body.Payload[0].Meta.Track)
 		m := body.Payload[0].Meta
 		f.artists = append(f.artists, fmt.Sprintf("lb %s %q", body.ListenType, m.Artist))
+	})
+	mux.HandleFunc("/1/metadata/lookup/", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.offline {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		name := r.URL.Query().Get("recording_name")
+		if name == "unknown" || r.URL.Query().Get("artist_name") != "x" {
+			_, _ = w.Write([]byte("{}"))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"recording_mbid": "mbid-" + name})
+	})
+	mux.HandleFunc("/1/feedback/recording-feedback", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			MBID  string `json:"recording_mbid"`
+			Score *int   `json:"score"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.offline || body.Score == nil || r.Header.Get("Authorization") != "Token good" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		f.hearts = append(f.hearts, fmt.Sprintf("%s %d", body.MBID, *body.Score))
 	})
 	mux.HandleFunc("/2.0/", func(w http.ResponseWriter, r *http.Request) {
 		require.NoError(t, r.ParseForm())
@@ -773,4 +810,46 @@ func TestAPlayTheServerWillNeverTakeLeavesTheQueue(t *testing.T) {
 	server.set(func(s *serverSource) { s.down, s.mute = false, true })
 	play("unsupported")
 	drain(0, "unsupported")
+}
+
+// slowServer holds every scrobble until release closes.
+type slowServer struct {
+	*serverSource
+	release chan struct{}
+}
+
+func (s slowServer) Scrobble(ctx context.Context, id string, at time.Time) error {
+	<-s.release
+	return s.serverSource.Scrobble(ctx, id, at)
+}
+
+// The network can come back while a resend is still running, past the plays it
+// has already given up on.
+func TestASignalDuringAResendRunsItAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fakeServices{}
+		srv := &serverSource{localSource: localSource{"srv"}}
+		l := libs{"srv": srv, "loc": localSource{"loc"}}
+		s := newTestService(t, l, f, t.TempDir())
+		require.NoError(t, s.ConnectListenBrainz(context.Background(), "good"))
+		f.setOffline(true)
+		srv.setDown(true)
+		s.report(track("loc", "one"), false, time.Now())
+		s.report(track("srv", "two"), false, time.Now())
+		require.Equal(t, 3, s.Status().Queued)
+
+		srv.setDown(false)
+		release := make(chan struct{})
+		l.set("srv", slowServer{srv, release})
+		go s.Flush()
+		synctest.Wait()
+		f.setOffline(false)
+		s.Flush()
+		close(release)
+		synctest.Wait()
+
+		assert.Zero(t, s.Status().Queued)
+		lb, _ := f.take()
+		assert.Equal(t, []string{"single one", "single two"}, lb)
+	})
 }

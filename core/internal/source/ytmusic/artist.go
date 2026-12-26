@@ -76,9 +76,6 @@ func (d *discovery) peekArtist(ctx context.Context, id string) (source.ArtistPag
 	if err != nil {
 		return source.ArtistPage{}, notFoundErr(err, "artist "+id)
 	}
-	if !n.First("sectionListRenderer").Get("contents").Has() {
-		return source.ArtistPage{}, fmt.Errorf("artist %s: the page wasn't understood", id)
-	}
 	return d.parseArtist(id, n, false)
 }
 
@@ -119,7 +116,11 @@ func (d *discovery) parseArtist(id string, n innertube.Node, keep bool) (source.
 	ref := source.ArtistRef{ID: id, Name: name}
 	used := map[string]bool{}
 	var tracks []source.Track
-	for _, sec := range n.First("sectionListRenderer").Get("contents").Arr() {
+	sections := n.First("sectionListRenderer").Get("contents")
+	if !sections.Has() {
+		return source.ArtistPage{}, fmt.Errorf("artist %s: the page wasn't understood", id)
+	}
+	for _, sec := range sections.Arr() {
 		if shelf := sec.Get("musicShelfRenderer"); shelf.Has() {
 			if len(page.TopTracks) > 0 {
 				continue

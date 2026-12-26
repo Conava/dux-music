@@ -28,6 +28,8 @@ type IndexedTrack struct {
 	AlbumArtistTagged bool
 	AlbumTagged       bool
 	Compilation       bool
+	// Release is the file's MusicBrainz release id.
+	Release string
 }
 
 // FileStamps returns path → (size, mtime) for a library, to skip unchanged
@@ -70,6 +72,15 @@ func (s *Store) HasTracksUnder(ctx context.Context, libID, dir string) bool {
 	_ = s.db.QueryRowContext(ctx, "SELECT count(*) FROM (SELECT 1 FROM tracks WHERE "+under+" AND library_id = ?2 LIMIT 1)",
 		dir, libID).Scan(&n)
 	return n > 0
+}
+
+// AllMissing says whether dir has indexed tracks and every one is marked
+// missing.
+func (s *Store) AllMissing(ctx context.Context, libID, dir string) bool {
+	var all bool
+	_ = s.db.QueryRowContext(ctx, "SELECT coalesce(min(missing), 0) FROM tracks WHERE "+under+" AND library_id = ?2",
+		dir, libID).Scan(&all)
+	return all
 }
 
 // MarkMissing flags the tracks at or below dir as missing, keeping them in
@@ -148,6 +159,8 @@ type Batch struct {
 	removed int
 	// replaced are covers putGroupAlbum took off an album.
 	replaced []string
+	// covers are the editions finishAlbums wrote.
+	covers []EditionCover
 	// The albums and artists a local file batch wrote or took a track from,
 	// and the tracks it removed: all a partial scan can have orphaned.
 	albums, artists idSet
@@ -284,8 +297,8 @@ func (b *Batch) PutTrack(ctx context.Context, t IndexedTrack, cover string) erro
 	b.artists.add(t.ArtistID)
 	_, err = b.exec(ctx, `INSERT INTO tracks (library_id, id, path, title, artist, artist_id, album, album_id,
 			album_artist, track_no, disc_no, year, genre, duration, size, mtime, scan_gen, rg_track_gain, rg_album_gain,
-			composer, format, bitrate, album_artist_tagged, album_tagged, compilation, regroup_from)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
+			composer, format, bitrate, album_artist_tagged, album_tagged, compilation, mb_release, regroup_from)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')
 		ON CONFLICT (library_id, id) DO UPDATE SET path = excluded.path, title = excluded.title,
 			artist = excluded.artist, artist_id = excluded.artist_id, album = excluded.album,
 			album_id = excluded.album_id, album_artist = excluded.album_artist, track_no = excluded.track_no,
@@ -294,14 +307,14 @@ func (b *Batch) PutTrack(ctx context.Context, t IndexedTrack, cover string) erro
 			rg_track_gain = excluded.rg_track_gain, rg_album_gain = excluded.rg_album_gain,
 			composer = excluded.composer, format = excluded.format, bitrate = excluded.bitrate,
 			album_artist_tagged = excluded.album_artist_tagged, album_tagged = excluded.album_tagged,
-			compilation = excluded.compilation, regroup_from = coalesce(tracks.regroup_from, tracks.album_id),
+			compilation = excluded.compilation, mb_release = excluded.mb_release, regroup_from = coalesce(tracks.regroup_from, tracks.album_id),
 			loudness_gain = CASE WHEN `+sameAudio+` THEN tracks.loudness_gain END,
 			loudness_state = CASE WHEN `+sameAudio+` THEN tracks.loudness_state ELSE '' END,
 			silence_start = CASE WHEN `+sameAudio+` THEN tracks.silence_start END,
 			silence_end = CASE WHEN `+sameAudio+` THEN tracks.silence_end END`,
 		b.libID, t.ID, t.Path, t.Title, t.Artist, t.ArtistID, t.Album, t.AlbumID, t.AlbumArtist,
 		t.TrackNo, t.DiscNo, t.Year, t.Genre, t.Duration, t.Size, t.MTime, b.gen, t.RGTrack, t.RGAlbum,
-		t.Composer, t.Format, t.Bitrate, t.AlbumArtistTagged, t.AlbumTagged, t.Compilation)
+		t.Composer, t.Format, t.Bitrate, t.AlbumArtistTagged, t.AlbumTagged, t.Compilation, t.Release)
 	if err != nil {
 		return fmt.Errorf("index %s: %w", t.Path, err)
 	}
@@ -380,6 +393,12 @@ func (s *Store) Stale(ctx context.Context) ([]string, error) {
 func (b *Batch) Finish(ctx context.Context, scope ...string) (int, error) {
 	if !b.swept {
 		if err := b.Sweep(ctx, scope...); err != nil {
+			b.Abort()
+			return 0, err
+		}
+	}
+	if !b.catalog {
+		if err := b.finishAlbums(ctx); err != nil {
 			b.Abort()
 			return 0, err
 		}

@@ -240,6 +240,7 @@ func (p *Player) load(ctx context.Context, start float64, play, reload bool) err
 		p.endListen(p.turn.end)
 	}
 	p.clearEnded()
+	p.settle(ctx)
 	p.stopFade()
 	p.cancelLoad()
 	p.cueing = false

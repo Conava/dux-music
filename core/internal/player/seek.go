@@ -39,6 +39,7 @@ func (p *Player) seek(ctx context.Context, pos float64, relative bool) error {
 		p.publishStatus()
 		return nil
 	}
+	p.settle(ctx)
 	p.stopFade()
 	if p.loaded {
 		p.endGlide(ctx)

@@ -207,12 +207,13 @@ Singleton {
         return JSON.stringify(Object.assign({}, extra, props), null, 4);
     }
 
-    // A layout from an older version gets this version's player looks; the layout's mark keeps it to once
+    // A layout from an older version gets this version's player looks (the layout's mark keeps that to once) and
+    // loses its custom columns
     function migrateLooks() {
         if (!settingsFile._loaded)
             return;
         const stored = JSON.parse(JSON.stringify(root.layout ?? {}));
-        const next = Migrations.migrateLooks(stored);
+        const next = Migrations.dropCustomColumns(Migrations.migrateLooks(stored));
         if (next !== stored)
             root.layout = next;
     }
