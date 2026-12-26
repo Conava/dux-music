@@ -128,6 +128,13 @@ FocusScope {
                 anchors.fill: parent
                 fixedLeadFontSize: Theme.fontSizeLarge
                 sourceShown: false
+                // one size and weight for every line, and the waiting ones stay readable over any cover
+                leadWeight: Theme.fontWeightMedium
+                restingAlpha: 1
+                inactiveScale: 1
+                edgeFadeMax: Theme.spacingXL
+                // the panel's height goes to the lines
+                listInset: 0
             }
 
             DIcon {

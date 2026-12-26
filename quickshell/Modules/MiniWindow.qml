@@ -19,8 +19,21 @@ DFloatingWindow {
     // "" | "lyrics" | "queue"
     property string panel: ""
 
+    // the focus was asked for before the player said what plays
+    property bool awaitingTrack: false
+
     function takeFocus() {
+        awaitingTrack = !track;
         (track ? play : lyricsButton).forceActiveFocus();
+    }
+
+    onTrackChanged: {
+        if (!track || !awaitingTrack)
+            return;
+        awaitingTrack = false;
+        // later, once play is enabled; not if the focus has moved since
+        if (lyricsButton.activeFocus)
+            Qt.callLater(takeFocus);
     }
 
     function togglePanel(view) {
@@ -70,7 +83,7 @@ DFloatingWindow {
         buttonSize: Theme.buttonHeightS
         iconSize: Theme.iconSizeMedium
         backgroundColor: on ? Theme.secondaryContainer : "transparent"
-        iconColor: on ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
+        iconColor: on ? Theme.onSecondaryContainer : Theme.hostTextVariant
         radius: on && !pressed ? Theme.cornerRadiusM : Theme.buttonRadius(width, height, buttonSize, pressed, true)
         tooltipText: label
         tooltipSide: "top"
@@ -253,7 +266,7 @@ DFloatingWindow {
                             // a space keeps the line's height with nothing playing
                             text: window.track?.artist || " "
                             font.pixelSize: Theme.fontSizeMedium
-                            color: Theme.surfaceVariantText
+                            color: Theme.hostTextVariant
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
                             wrapMode: Text.NoWrap

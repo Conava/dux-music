@@ -321,6 +321,22 @@ function diff(from, to) {
     };
 }
 
+// Makes a ListModel of {qid} rows follow a diff, so a view on it keeps its place.
+function applyDiff(rows, edit) {
+    if (!edit)
+        return;
+    if (edit.move) {
+        rows.move(edit.move[0], edit.move[1], 1);
+        return;
+    }
+    if (edit.remove > 0)
+        rows.remove(edit.at, edit.remove);
+    if (edit.insert.length > 0)
+        rows.insert(edit.at, edit.insert.map(qid => ({
+                    "qid": qid
+                })));
+}
+
 // The order, as old indexes, after the entry at `from` moves to index `to`; null when either is out of range or
 // nothing moves.
 function moveOrder(count, from, to) {

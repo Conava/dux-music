@@ -20,10 +20,10 @@ FocusScope {
     property bool naming: false
 
     function open() {
-        list.refresh();
         naming = false;
         view.contentY = 0;
         opened = true;
+        list.refresh();
         if (Theme.animationsEnabled)
             grow.restart();
         // later: the rows exist once the popup is visible
@@ -53,6 +53,8 @@ FocusScope {
             for (let p = item; p; p = p.parent) {
                 if (p === content) {
                     item.forceActiveFocus(reason);
+                    const at = item.mapToItem(content, 0, 0);
+                    view.revealRange(at.y, at.y + item.height);
                     return;
                 }
             }
@@ -79,6 +81,9 @@ FocusScope {
         onEscaped: root.close()
     }
 
+    // Tab goes round the rows instead of to the controls behind the popup
+    Keys.onTabPressed: step(Window.activeFocusItem, true, Qt.TabFocusReason)
+    Keys.onBacktabPressed: step(Window.activeFocusItem, false, Qt.BacktabFocusReason)
     Keys.onUpPressed: step(Window.activeFocusItem, false, Qt.TabFocusReason)
     Keys.onDownPressed: step(Window.activeFocusItem, true, Qt.TabFocusReason)
 
@@ -204,7 +209,8 @@ FocusScope {
                 PlaylistPickList {
                     id: list
                     width: parent.width
-                    tracks: PlayerService.current ? [PlayerService.current] : []
+                    // nothing to tick while the popup is away
+                    tracks: popup.visible && PlayerService.current ? [PlayerService.current] : []
                     newRowShown: !root.naming
                     rowHeight: PlayerMetrics.miniPickerRowHeight
                     rowColor: "transparent"

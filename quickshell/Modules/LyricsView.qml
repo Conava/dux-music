@@ -19,6 +19,12 @@ FocusScope {
     // 0: the line size follows the view's size; else this, for a small view
     property real fixedLeadFontSize: 0
     property bool sourceShown: true
+    property int leadWeight: Theme.fontWeightBold
+    property real restingAlpha: PlayerMetrics.lyricsLineInactiveAlpha
+    property real inactiveScale: PlayerMetrics.lyricsLineInactiveScale
+    property real edgeFadeMax: PlayerMetrics.lyricsEdgeFadeMax
+    // above and below the lines
+    property real listInset: Theme.spacingL
     property bool following: true
     property real now: 0
     property bool animateFollow: false
@@ -76,7 +82,7 @@ FocusScope {
     readonly property real breakSize: Math.round(leadFontSize * PlayerMetrics.lyricsBreakIndicatorScale)
     // the ends leave room for half a single row line, so scrolling stops with the first or last line centred
     readonly property real endPadding: controller.synced ? Math.max(0, transcript.height / 2 - (leadFontMetrics.lineHeight + Theme.spacingS * 2) / 2) : Theme.spacingS
-    readonly property real edgeFade: Math.min(transcript.height * PlayerMetrics.lyricsEdgeFadeRatio, PlayerMetrics.lyricsEdgeFadeMax)
+    readonly property real edgeFade: Math.min(transcript.height * PlayerMetrics.lyricsEdgeFadeRatio, edgeFadeMax)
     readonly property real leadFontSize: Math.round(textScale * (fixedLeadFontSize || Math.max(Theme.fontSizeXLarge, Math.min(Theme.fontSizeDisplay, transcript.height / PlayerMetrics.lyricsLeadHeightDivisor, transcript.width / PlayerMetrics.lyricsLeadWidthDivisor))))
     readonly property string message: PlayerService.lyricsMessage
 
@@ -343,7 +349,7 @@ FocusScope {
     LyricsMeasure {
         id: leadFontMetrics
         font.pixelSize: root.leadFontSize
-        font.weight: Theme.fontWeightBold
+        font.weight: root.leadWeight
     }
 
     LyricsMeasure {
@@ -376,7 +382,8 @@ FocusScope {
         anchors.bottom: parent.bottom
         anchors.margins: Theme.spacingL
         // rows don't scroll under the corner's buttons
-        anchors.topMargin: root.cornerWidth > 0 && !heading.visible ? root.cornerCentre + sourceButton.height / 2 : Theme.spacingL
+        anchors.topMargin: root.cornerWidth > 0 && !heading.visible ? root.cornerCentre + sourceButton.height / 2 : root.listInset
+        anchors.bottomMargin: root.listInset
         clip: true
         visible: root.ready
         opacity: root.positioned || !(root.controller.synced && root.following) ? 1 : 0
@@ -431,6 +438,8 @@ FocusScope {
             animationsEnabled: root.animationsEnabled
             placing: root.catchingUp
             leadFontSize: root.leadFontSize
+            restingAlpha: root.restingAlpha
+            inactiveScale: root.inactiveScale
             leadMetrics: leadFontMetrics
             backgroundMetrics: backgroundFontMetrics
             breakSize: root.breakSize

@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Services/Catalog.js"), "utf8").replace(".pragma library", "");
-const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
+const C = new Function(source + "; return { library, otherServer, trackPositions, notHeld, sortBy, resort, patchRows, patchArtists, mergeItems, itemsMax, libraryFacts, artist, suffixDurations, diff, applyDiff, singleMove, moveOrder, navEntries, forceNav, pageTargets, setPinned, track, album, filterText, browsable, sortSignature, shape, groupLabel, byPlace, contextOf, originOf, queuedFrom, shelfId, ownHistoryFeed, fold, naturalCompare, searchScore, notIn, orderSearchGroups, mergeRanked, genreKeys, genreList, lruGet, lruPut, lruTouch, endsRemember, endsFind, holdsWhole, playlist, nearestWithId, viewStart, liveTrack, liveAlbum, liveArtist, livePlaylist, liveShelves, suggestedFeed, liveExplore, liveSearch, liveSearchPage, markIds, patchMarked, unmarkFavorites, unfavoriteResults, coverKind, coverSheets, subscribedArtists, withFollowed, albumSample, curatedSections, libraryTiles, exploreEntries };")();
 
 // how a server is reached, for the library page
 {
@@ -61,6 +61,18 @@ for (const [from, to, kind] of cases) {
     const edit = C.diff(from, to);
     assert.deepStrictEqual(apply(from, edit), to, JSON.stringify([from, to]));
     assert.strictEqual(edit === null ? null : edit.move ? "move" : "replace", kind, JSON.stringify([from, to]));
+}
+
+// applyDiff: the same edit done to a list model, so a view on it keeps its place
+for (const [from, to] of cases) {
+    const list = from.map(qid => ({ "qid": qid }));
+    const model = {
+        move: (at, onto, n) => list.splice(onto, 0, ...list.splice(at, n)),
+        remove: (at, n) => list.splice(at, n),
+        insert: (at, entries) => list.splice(at, 0, ...entries)
+    };
+    C.applyDiff(model, C.diff(from, to));
+    assert.deepStrictEqual(list.map(e => e.qid), to, JSON.stringify([from, to]));
 }
 
 

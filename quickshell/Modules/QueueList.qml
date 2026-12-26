@@ -88,18 +88,7 @@ Item {
         shown = want;
         if (first)
             Qt.callLater(showCurrent);
-        if (!edit)
-            return;
-        if (edit.move) {
-            rows.move(edit.move[0], edit.move[1], 1);
-            return;
-        }
-        if (edit.remove > 0)
-            rows.remove(edit.at, edit.remove);
-        if (edit.insert.length > 0)
-            rows.insert(edit.at, edit.insert.map(qid => ({
-                        "qid": qid
-                    })));
+        Catalog.applyDiff(rows, edit);
     }
 
     function clearSelection() {

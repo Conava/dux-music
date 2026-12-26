@@ -98,7 +98,7 @@ func Snippet(comp string) string {
 		return "-- hyprland.lua\nhl.window_rule({ match = { class = \"^(io\\\\.github\\\\.conava\\\\.DuxMusic)$\" }, float = true })\n\n" +
 			"# hyprland.conf\nwindowrule = float, class:^(io\\.github\\.conava\\.DuxMusic)$\n\n" +
 			"-- Mini player on top, hyprland.lua\nhl.window_rule({ match = { class = \"^(io\\\\.github\\\\.conava\\\\.DuxMusic)$\", title = \"^(Mini player)$\" }, float = true, pin = true })\n\n" +
-			"# hyprland.conf\nwindowrule = pin, title:^(Mini player)$"
+			"# hyprland.conf\nwindowrule = pin, class:^(io\\.github\\.conava\\.DuxMusic)$, title:^(Mini player)$"
 	case "niri":
 		return "window-rule {\n    match app-id=r#\"^io\\.github\\.conava\\.DuxMusic$\"#\n    open-floating true\n}"
 	case "mango":

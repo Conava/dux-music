@@ -236,7 +236,7 @@ func TestUpgradeAddsTheMiniPlayerRuleOnce(t *testing.T) {
 // Without the shell the rules are added by hand.
 func TestSnippets(t *testing.T) {
 	for comp, want := range map[string][]string{
-		"hyprland": {"float = true", "pin = true", "windowrule = pin, title:^(Mini player)$"},
+		"hyprland": {"float = true", "pin = true", "windowrule = pin, class:^(io\\.github\\.conava\\.DuxMusic)$, title:^(Mini player)$"},
 		"niri":     {"open-floating true"},
 		"mango":    {"isfloating:1", "isoverlay:1,appid:^io\\.github\\.conava\\.DuxMusic$,title:^Mini player$"},
 	} {

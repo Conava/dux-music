@@ -83,7 +83,6 @@ Singleton {
     signal seeked(real position)
     // a position report moved the clock by more than drift; timed views (lyrics) schedule again
     signal clockCorrected
-    // a second `dmusic show` asks the open window to come forward
     // a result worth a snackbar: a command failed, or part of a selection was skipped
     signal notice(string text)
 

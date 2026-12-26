@@ -1,4 +1,4 @@
-# headless-timeout: 540
+# headless-timeout: 590
 # The mini player: opened by its header button, Ctrl+M and `dmusic mini`; play and seek; lyrics and the queue over the
 # cover with the window the same size; favorite; add to playlist, its new playlist and the question before a double;
 # back to the main window on the same page and scroll position; `dmusic show`; closing it and starting with it.
@@ -253,6 +253,64 @@ shot mini-rtl
 ui pref language '"en"'
 settle 2
 
+# ---- a long queue keeps its place
+dp play "$W/covers/More" >/dev/null
+wait_until "the long queue" 10 playing_is playing
+dp pause >/dev/null
+tap miniQueue
+wait_until "the queue panel" 5 mini_is panel queue
+rpc queue.jump '{"index":25}' >/dev/null
+dp pause >/dev/null
+sleep 1
+at=$(mini queueY)
+fact "long queue: the current track is scrolled to" "$([ "$at" -gt 500 ] && echo yes)" yes
+rpc queue.add "{\"paths\":[\"$W/covers/More/1.flac\"]}" >/dev/null
+sleep 1
+fact "long queue: an added song moves nothing" "$(mini queueY)" "$at"
+rpc queue.remove '{"index":51}' >/dev/null
+sleep 1
+fact "long queue: a removed song moves nothing" "$(mini queueY)" "$at"
+rpc queue.jump '{"index":27}' >/dev/null
+sleep 1
+fact "long queue: the next track in view is centred" "$([ "$(mini queueY)" -gt "$at" ] && echo yes)" yes
+ui miniQueueScroll 40
+sleep 0.5
+at=$(mini queueY)
+rpc queue.jump '{"index":28}' >/dev/null
+sleep 1
+fact "long queue: browsing elsewhere, a new track moves nothing" "$(mini queueY)" "$at"
+tap miniQueue
+
+# ---- blocked songs in the queue
+dp play "$W/covers/Black" >/dev/null
+wait_until "the black queue" 10 playing_is playing
+dp pause >/dev/null
+second=$(rpc queue.list '{}' | jsonq 'json.dumps(d["items"][1]["track"])')
+rpc blocked.addSong "$(printf '%s' "$second" | python3 -I -c 'import json, sys; t = json.load(sys.stdin); print(json.dumps({"library": t["library"], "id": t["id"], "title": t["title"], "artist": t.get("artist", "")}))')" >/dev/null
+tap miniQueue
+sleep 1
+fact "blocked row is marked" "$(rect miniBlockMark | wc -w)" 4
+shot queue-blocked
+tap miniQueue
+
+# ---- many playlists: the arrow keys and Tab stay with what shows
+for i in $(seq -w 1 14); do rpc localPlaylists.create "{\"name\":\"Mix $i\"}" >/dev/null; done
+sleep 1
+tap miniAdd
+wait_until "the long picker" 5 mini_is picker True
+sleep 0.5
+for i in $(seq 1 12); do wtype -k Down; sleep 0.1; done
+sleep 1
+fact "arrows: the focused row shows" "$(mini focusInPicker)" True
+shot picker-scrolled
+for i in $(seq 1 12); do wtype -k Tab; sleep 0.1; done
+sleep 1
+fact "tab: the focus stays in the picker" "$(mini focusInPicker) $(mini picker)" "True True"
+for i in $(seq 1 30); do wtype -M shift -k Tab -m shift; sleep 0.1; done
+sleep 1
+fact "shift+tab: the focus stays in the picker" "$(mini focusInPicker) $(mini picker)" "True True"
+key -k Escape
+
 # ---- back to the main window
 tap miniMain
 wait_until "the main window back" 10 mini_is mainShown True
@@ -280,6 +338,27 @@ dp show >/dev/null
 wait_until "the main window back from maximized" 10 mini_is mainShown True
 sleep 1.5
 fact "maximized again" "$(maximized)" "$big"
+
+# ---- the separate settings window belongs to the main window: it hides and comes back with it
+own_window() { hyprctl -j clients | grep -c '"title": "Dux Music Settings"'; }
+ui pref settingsWindow '"window"'
+ui settings general
+wait_until "the settings window" 10 sh -c 'hyprctl -j clients | grep -q "\"title\": \"Dux Music Settings\""'
+dp mini >/dev/null
+open_mini
+sleep 1
+fact "settings window while the mini player shows" "$(own_window)" 0
+shot settings-beside-mini
+dp show >/dev/null
+wait_until "the main window back beside settings" 10 mini_is mainShown True
+sleep 1
+fact "settings window back on the main window" "$(own_window)" 1
+dp mini >/dev/null
+open_mini
+ui closeSettings
+dp show >/dev/null
+wait_until "the main window back" 10 mini_is mainShown True
+ui pref settingsWindow '"inline"'
 
 # ---- settings open the main window
 dp mini >/dev/null
@@ -316,6 +395,7 @@ wait_until "a new window process" 10 running_is True
 wait_until "the new one to answer" 20 sh -c 'DMUSIC_LOG_LEVEL=warn dmusic-dev qs ipc -p "$0" call headless miniState' "$W/tree"
 wait_until "it to start with the mini player" 10 mini_is shown True
 fact "started with the mini player: main hidden" "$(mini mainShown)" False
+fact "started with the mini player: the focus is on play" "$(mini focus)" miniPlay
 size 340 536
 sleep 1
 shot cold-start

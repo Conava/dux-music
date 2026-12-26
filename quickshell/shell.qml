@@ -123,6 +123,8 @@ ShellRoot {
     LazyLoader {
         id: miniLoader
         active: root.miniBuilt
+        // started with the mini player, where showMini() never ran
+        onItemChanged: Qt.callLater(() => (item as MiniWindow)?.takeFocus())
 
         MiniWindow {
             visible: root.miniShown
@@ -141,12 +143,11 @@ ShellRoot {
         own.activate();
     }
 
-    // a link that opens a page needs the main window; one that plays a song doesn't
+    // a link that opens a page needs the main window
     Connections {
         target: SearchService
-        function onLinkRequested(reply) {
-            if (reply.kind !== "track")
-                root.showMain();
+        function onLinkRequested() {
+            root.showMain();
         }
     }
 

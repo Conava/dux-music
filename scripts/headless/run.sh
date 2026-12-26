@@ -1562,6 +1562,11 @@ cat >>"$W/tree/shell.qml" <<'Q'
             if (view)
                 view.contentY = Number(y);
         }
+        function miniQueueScroll(y: string): void {
+            const list = frameProbe.firstIn(miniLoader.item.contentItem, i => i.objectName === "miniQueueList");
+            if (list)
+                list.contentY = list.originY + Number(y);
+        }
         function addCurrent(playlist: string): void {
             PlaylistService.addToPlaylist(playlist, [PlayerService.current]);
         }
@@ -1577,6 +1582,15 @@ cat >>"$W/tree/shell.qml" <<'Q'
                 "built": mini !== null,
                 "mainShown": windowLoader.item?.visible ?? false,
                 "panel": mini?.panel ?? "",
+                "queueY": Math.round(find("miniQueueList")?.contentY ?? -1),
+                "focusInPicker": (() => {
+                        const popup = find("miniPicker");
+                        const item = mini?.contentItem.Window.window?.activeFocusItem;
+                        if (!popup || !item)
+                            return false;
+                        const at = item.mapToItem(popup, 0, 0);
+                        return at.x >= 0 && at.y >= 0 && at.x + item.width <= popup.width + 1 && at.y + item.height <= popup.height + 1;
+                    })(),
                 "picker": find("miniPicker")?.enabled === true && find("miniPicker").opacity === 1,
                 "focus": focus?.objectName ?? "",
                 "playEnabled": find("miniPlay")?.enabled ?? false,

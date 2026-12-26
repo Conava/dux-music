@@ -50,8 +50,11 @@ Item {
     readonly property bool animates: animationsEnabled && !placing
     readonly property real shownClock: holding ? -1 : clock
     readonly property real breakProgress: isBreak ? Math.max(0, Math.min(1, (clock - item.t) / (item.e - item.t))) : 0
+    // how faded and how small the lines beside the current one are
+    property real restingAlpha: PlayerMetrics.lyricsLineInactiveAlpha
+    property real inactiveScale: PlayerMetrics.lyricsLineInactiveScale
     // lines that wait or are done rest in one translucent colour; while browsing every line stays fully visible
-    readonly property color restingColor: Theme.withAlpha(dimColor, synced && following ? PlayerMetrics.lyricsLineInactiveAlpha : 1)
+    readonly property color restingColor: Theme.withAlpha(dimColor, synced && following ? restingAlpha : 1)
     readonly property bool shrunk: synced && following && !isPlain && !promoted
     readonly property int leadAlignment: Text.AlignHCenter
     // every part is wrapped here, so the height is known when the row is created: a height that settles a frame
@@ -167,7 +170,7 @@ Item {
         width: root.breakSize
         height: root.breakSize
         active: root.isBreak
-        scale: root.shrunk ? PlayerMetrics.lyricsLineInactiveScale : 1
+        scale: root.shrunk ? root.inactiveScale : 1
         transformOrigin: root.originFor(root.leadAlignment)
 
         Behavior on scale {
@@ -268,7 +271,7 @@ Item {
 
         height: textHeight + layout.latin.length * layout.latinRowHeight
         // a background part still being sung keeps its size while the rest of its line shrinks
-        scale: root.shrunk && !(part.background && root.clock >= part.t && root.clock < part.e) ? PlayerMetrics.lyricsLineInactiveScale : 1
+        scale: root.shrunk && !(part.background && root.clock >= part.t && root.clock < part.e) ? root.inactiveScale : 1
         transformOrigin: root.originFor(alignment)
 
         Behavior on scale {

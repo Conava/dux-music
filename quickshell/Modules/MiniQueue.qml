@@ -5,20 +5,52 @@ import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
 import "../Common/Format.js" as Format
+import "../Services/Catalog.js" as Catalog
 
 // The queue as the mini player shows it: one row per entry, a click plays it. Editing stays with the main window.
 Item {
     id: root
 
-    function showCurrent() {
-        if (PlayerService.queueIndex >= 0 && PlayerService.queueIndex < list.count)
-            list.positionViewAtIndex(PlayerService.queueIndex, ListView.Center);
+    // the queue's ids as the list has them
+    property var shown: []
+    // the current entry the list last followed
+    property var followed: null
+    readonly property var currentQid: PlayerService.queue[PlayerService.queueIndex]?.qid ?? null
+    readonly property var queue: PlayerService.queue
+
+    function sync() {
+        const want = queue.map(e => e.qid);
+        const edit = Catalog.diff(shown, want);
+        shown = want;
+        Catalog.applyDiff(rows, edit);
     }
 
-    Component.onCompleted: Qt.callLater(showCurrent)
+    // a new current entry is centred, unless the list was scrolled away from the one before
+    function follow() {
+        const before = shown.indexOf(followed);
+        followed = currentQid;
+        if (before >= 0) {
+            list.forceLayout();
+            const row = list.itemAtIndex(before);
+            if (!row || row.y + row.height <= list.contentY || row.y >= list.contentY + list.height)
+                return;
+        }
+        const at = shown.indexOf(currentQid);
+        if (at >= 0)
+            list.positionViewAtIndex(at, ListView.Center);
+    }
 
-    readonly property int current: PlayerService.queueIndex
-    onCurrentChanged: Qt.callLater(showCurrent)
+    onQueueChanged: sync()
+    // later, when the queue has been taken over too
+    onCurrentQidChanged: Qt.callLater(follow)
+    Component.onCompleted: {
+        sync();
+        Qt.callLater(follow);
+    }
+
+    ListModel {
+        id: rows
+    }
 
     DListView {
         id: list
@@ -29,13 +61,14 @@ Item {
         anchors.bottomMargin: Theme.spacingS
         clip: true
         spacing: Theme.spacingXXS
-        // a count, so a change of the queue keeps the scroll position
-        model: PlayerService.queue.length
+        model: rows
 
         delegate: DListItem {
             id: entry
             required property int index
-            readonly property var track: PlayerService.track(PlayerService.queueItem(PlayerService.queue[index]?.qid))
+            required property var qid
+            readonly property var track: PlayerService.track(PlayerService.queueItem(qid))
+            readonly property bool blocked: BlockService.songBlocked(track)
 
             width: list.width
             implicitHeight: PlayerMetrics.listRowTwoLineHeight
@@ -47,6 +80,7 @@ Item {
             bottomLeftRadius: radius
             bottomRightRadius: radius
             Accessible.name: Phrases.named(track?.title ?? "", track?.artist ?? "")
+            Accessible.description: blocked ? I18n.tr("Blocked", "state of a blocked song") : ""
             onClicked: PlayerService.queueJump(index)
 
             AlbumArt {
@@ -66,9 +100,11 @@ Item {
                 anchors.right: length.left
                 anchors.rightMargin: Theme.spacingM
                 anchors.verticalCenter: parent.verticalCenter
+                opacity: entry.blocked && !entry.isSelected ? Theme.disabledOpacity : 1
 
                 StyledText {
-                    width: parent.width
+                    objectName: "miniQueueTitle"
+                    width: parent.width - blockMark.room
                     text: entry.track?.title ?? ""
                     font.pixelSize: Theme.fontSizeMedium
                     font.weight: Theme.fontWeightMedium
@@ -76,6 +112,15 @@ Item {
                     elide: Text.ElideRight
                     wrapMode: Text.NoWrap
                     horizontalAlignment: Text.AlignLeft
+
+                    BlockMark {
+                        id: blockMark
+                        objectName: "miniBlockMark"
+                        anchors.left: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        shown: entry.blocked
+                        color: entry.supportingContentColor
+                    }
                 }
 
                 StyledText {
@@ -106,7 +151,7 @@ Item {
         anchors.centerIn: parent
         width: parent.width - Theme.spacingL * 2
         spacing: Theme.spacingS
-        visible: list.count === 0
+        visible: rows.count === 0
 
         DIcon {
             anchors.horizontalCenter: parent.horizontalCenter
