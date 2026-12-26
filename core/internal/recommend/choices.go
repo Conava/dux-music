@@ -63,7 +63,7 @@ func (s *Service) barred(on int, loc *time.Location) func(artist string) bool {
 
 // name finds the key and name of an artist known by id alone: items are told
 // apart by name, so an id nobody can name would hide nothing.
-func (s *Service) name(ctx context.Context, a Artist) (key, name string, err error) {
+func (s *Service) name(ctx context.Context, h *history.Store, a Artist) (key, name string, err error) {
 	if name = source.Clean(a.Artist); name != "" {
 		return ArtistKey("", "", name), name, nil
 	}
@@ -83,13 +83,17 @@ func (s *Service) name(ctx context.Context, a Artist) (key, name string, err err
 	s.mu.Lock()
 	home := s.home
 	s.mu.Unlock()
-	if home != nil {
-		for _, shelf := range home.Shelves {
-			for _, it := range shelf.Items {
-				for _, by := range creditsOf(it) {
-					if by.ID == a.ArtistID && by.Name != "" && it.key().library == a.Library {
-						return ArtistKey("", "", by.Name), by.Name, nil
-					}
+	// Right after a start Home shows the stored shelves.
+	if home == nil {
+		if home, err = s.stored(ctx, h, h.Now()); err != nil {
+			return "", "", err
+		}
+	}
+	for _, shelf := range home.Shelves {
+		for _, it := range shelf.Items {
+			for _, by := range creditsOf(it) {
+				if by.ID == a.ArtistID && by.Name != "" && it.key().library == a.Library {
+					return ArtistKey("", "", by.Name), by.Name, nil
 				}
 			}
 		}
@@ -120,7 +124,7 @@ func (s *Service) choose(ctx context.Context, a Artist, change func(c *history.A
 	if err := s.load(ctx, h); err != nil {
 		return err
 	}
-	key, name, err := s.name(ctx, a)
+	key, name, err := s.name(ctx, h, a)
 	if err != nil {
 		return err
 	}
@@ -232,6 +236,7 @@ func (s *Service) Home(ctx context.Context) (Home, error) {
 	home, stale := s.home, s.homeSlot != slotName(now)
 	pending := home == nil || stale || s.dirty || s.urgent || s.working
 	s.wanted = s.wanted || pending
+	s.promised = s.promised || pending
 	s.mu.Unlock()
 	if pending {
 		s.poke()
@@ -319,8 +324,12 @@ func (s *Service) Autoplay(ctx context.Context) Autoplay {
 	}
 	m := s.model.Load()
 	if err == nil && (m == nil || today(m.now) != today(h.Now())) {
-		if err := s.Prepare(ctx); err != nil && ctx.Err() == nil {
-			log.Warnf("recommendations: %v", err)
+		if err := s.Prepare(ctx); err != nil {
+			// The failed build may have taken over a wish that Run has to see to.
+			s.poke()
+			if ctx.Err() == nil {
+				log.Warnf("recommendations: %v", err)
+			}
 		}
 		m = s.model.Load()
 	}

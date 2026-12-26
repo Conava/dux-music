@@ -615,6 +615,8 @@ func TestDeletingTheHistoryWhileServicesAreAskedStopsThem(t *testing.T) {
 
 	s.Step("between the build and the first question")
 	require.NoError(s, l.store.Clear(t.Context()))
+	l.svc.fetch(t.Context())
+	assert.Zero(s, v.asked.Load(), "the service isn't told yet")
 	l.svc.Cleared()
 	l.svc.fetch(t.Context())
 	assert.Zero(s, v.asked.Load())
@@ -870,6 +872,32 @@ func TestALibraryThatIsGoneLeavesHomeAtOnce(t *testing.T) {
 	h, err := l.svc.Home(t.Context())
 	require.NoError(t, err)
 	assert.Empty(t, h.Shelves)
+}
+
+func TestAWindowToldToWaitHearsOfABuildThatChangesNothing(t *testing.T) {
+	l := newListener(t, 60, Online{})
+	l.imports(l.shop.order[:150], 6, 100)
+	require.NotEmpty(t, l.home())
+	l.svc.Changed(false)
+	h, err := l.svc.Home(t.Context())
+	require.NoError(t, err)
+	require.True(t, h.Preparing)
+	told := l.told.Load()
+	require.NoError(t, l.svc.Prepare(t.Context()))
+	assert.Equal(t, told+1, l.told.Load())
+	require.NoError(t, l.svc.Prepare(t.Context()))
+	assert.Equal(t, told+1, l.told.Load(), "nobody waits any more")
+}
+
+func TestABuildBeforeTheDeletionIsReportedKeepsNoOldShelves(t *testing.T) {
+	l := newListener(t, 60, Online{})
+	l.imports(l.shop.order[:150], 6, 100)
+	require.Contains(t, l.home(), ShelfForgotten)
+	require.NoError(t, l.store.Clear(t.Context()))
+	require.NoError(t, l.svc.Prepare(t.Context()))
+	rows, err := l.store.Recommended(t.Context(), 0)
+	require.NoError(t, err)
+	assert.NotContains(t, readKept(rows), ShelfForgotten)
 }
 
 func TestAChoiceDoesntWaitForABuild(t *testing.T) {

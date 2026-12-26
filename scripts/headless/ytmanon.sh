@@ -94,7 +94,7 @@ wait_until "the dialog to close" 10 ask_is 0 shown "Navigation pages"
 fact "the library is marked as without account" "$(libfield 'l["config"].get("anonymous")')" True
 fact "its hearts stay in the app" "$(libfield 'l["config"].get("syncFavorites")')" False
 fact "no identity is kept" "$(libfield '"username" in l["config"] or "account" in l["config"]')" False
-fact "the capabilities need no account" "$(libfield 'sorted(l["capabilities"])')" "['artistReleases', 'artistSongs', 'catalogPages', 'cover', 'details', 'explore', 'favorites', 'lyrics', 'onlineCatalog', 'ping', 'radio', 'recommendations', 'saveFiles', 'saveFormat']"
+fact "the capabilities need no account" "$(libfield 'sorted(l["capabilities"])')" "['artistReleases', 'artistSongs', 'catalogPages', 'cover', 'details', 'explore', 'favorites', 'lyrics', 'onlineCatalog', 'ping', 'radio', 'recommendations', 'saveFiles', 'saveFormat', 'shareLinks']"
 fact "no sync option without a service" "$(libfield '"syncFavorites" in l')" False
 fact "the entry switched off stays out of the navigation" "$(ask navEntries | tr ' ' '\n' | grep -c "^library:$lib\$")" 0
 fact "the library row says Without account" "$(propq SettingsRow subtitle '[s for s in d if "Without account" in s][:1]')" "['YouTube Music · Without account']"
