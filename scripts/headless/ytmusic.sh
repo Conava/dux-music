@@ -320,7 +320,8 @@ pointer w 60
 settle 1
 shot ytm-save-waits
 fact "nothing is written while it waits" "$(find "$W/once" -type f | wc -l)" 0
-fact "three waiting tracks ask for one of them alone, once per client" "$(($(player_calls) - calls_before))" 2
+# the second client is still held back since the refusal before
+fact "three waiting tracks ask for one of them alone, once" "$(($(player_calls) - calls_before))" 1
 # the rows say they wait, and a kept album's button too
 rpc cache.addRule "{\"library\":\"$lib\",\"kind\":\"album\",\"id\":\"$album\"}" >/dev/null
 TJ_KIND=album TJ_ID=$album

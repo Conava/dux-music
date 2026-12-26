@@ -95,14 +95,23 @@ func (p *Player) askOfftopic(uid uint64) {
 // it starts.
 func (p *Player) warmOfftopic(it Item) {
 	if p.opts.SkipOfftopic && p.cfg.Offtopic != nil && p.remote == nil {
-		p.lookUpOfftopic(it.Track, func(_ context.Context, spans []Span) {
+		p.lookUpOfftopic(it.Track, func(ctx context.Context, spans []Span) {
 			p.warmed = offtopic{uid: it.UID, spans: spans}
+			// Already lined up to follow gapless: line it up again.
+			if p.nextUID == it.UID && p.pastIntro(it, p.nextStart) != p.nextStart {
+				if _, err := p.cmd(ctx, "playlist-clear"); err != nil {
+					log.Warnf("mpv playlist-clear: %v", err)
+					return
+				}
+				p.nextEntry, p.nextUID = 0, 0
+				p.syncNext(ctx)
+			}
 		})
 	}
 }
 
-// pastIntro is where a crossfade starts it: after an intro already known, so
-// the fade-in is not jumped over.
+// pastIntro is where a track starts from the top: after an intro already
+// known, so none of it is heard and no fade-in is jumped over.
 func (p *Player) pastIntro(it Item, start float64) float64 {
 	if p.warmed.uid != it.UID || !p.opts.SkipOfftopic {
 		return start
@@ -171,6 +180,20 @@ func (p *Player) skipOfftopic(ctx context.Context) {
 		}
 		return
 	}
+}
+
+// musicStart is where the current track's music begins, past a skipped intro.
+// Previous and a listen taken back to its start count from there.
+func (p *Player) musicStart() float64 {
+	if p.remote != nil {
+		return 0
+	}
+	if cuts := p.cuts(); len(cuts) > 0 {
+		if s := cuts[0]; s.Start <= p.startAt+minSpan && s.Start != p.offtopic.kept && s.End < p.dur-spanTail {
+			return max(p.startAt, s.End)
+		}
+	}
+	return p.startAt
 }
 
 // keepSought lets a part play that the user seeks into, until a seek to

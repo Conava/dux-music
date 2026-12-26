@@ -61,6 +61,16 @@ func (f *refusal) currentLocked() error {
 	return f.err
 }
 
+// refusalTimes is how long err is remembered, and how long until the next
+// ask.
+func refusalTimes(err error) (period, ask time.Duration) {
+	var said *refused
+	if errors.As(err, &said) && said.after > 0 {
+		return min(max(said.after, refusalMin), refusalMax), min(max(said.after, askEvery), refusalMin)
+	}
+	return refusalPeriod, askEvery
+}
+
 // begin starts a refusal for err, unless ctx has ended: the network is then
 // another one than err came from.
 func (f *refusal) begin(ctx context.Context, err error) bool {
@@ -69,12 +79,7 @@ func (f *refusal) begin(ctx context.Context, err error) bool {
 	if ctx.Err() != nil {
 		return false
 	}
-	period, ask := refusalPeriod, askEvery
-	var said *refused
-	if errors.As(err, &said) && said.after > 0 {
-		period = min(max(said.after, refusalMin), refusalMax)
-		ask = min(max(said.after, askEvery), refusalMin)
-	}
+	period, ask := refusalTimes(err)
 	now := f.now()
 	f.err, f.until, f.ask = err, now.Add(period), now.Add(ask)
 	return true

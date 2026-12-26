@@ -52,6 +52,8 @@ type clientOrder struct {
 	first   int
 	since   time.Time
 	rescues int
+	// held is until when a client refused as the second one isn't asked.
+	held [len(clients)]time.Time
 	// network is where this was learned.
 	network context.Context
 }
@@ -62,12 +64,29 @@ func (o *clientOrder) pick(network context.Context, now time.Time) int {
 	defer o.mu.Unlock()
 	if network != o.network {
 		o.network, o.first, o.rescues = network, 0, 0
+		o.held = [len(clients)]time.Time{}
 	}
 	if o.first != 0 && now.Sub(o.since) >= preferFor {
 		// One refusal is enough to move it back.
 		o.first, o.rescues = 0, preferAfter-1
 	}
+	if now.Before(o.held[o.first]) {
+		return (o.first + 1) % len(clients)
+	}
 	return o.first
+}
+
+// holdBack leaves client i alone until then.
+func (o *clientOrder) holdBack(i int, until time.Time) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.held[i] = until
+}
+
+func (o *clientOrder) heldBack(i int, now time.Time) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return now.Before(o.held[i])
 }
 
 // worked notes that client i gave a stream, rescued after first had refused.
@@ -101,23 +120,29 @@ func anotherMayPlay(err error) bool {
 	return true
 }
 
-// otherClient asks the client that was not first, once.
-func (r *Resolver) otherClient(ctx context.Context, id string, prefer Prefer, first int) (Format, error) {
+// otherClient asks the client that was not first, once. It reports why that
+// one failed only to the log: first's refusal is what counts. A refusal of
+// the other holds only that one back.
+func (r *Resolver) otherClient(ctx context.Context, id string, prefer Prefer, first int) (Format, bool) {
 	other := (first + 1) % len(clients)
+	if r.order.heldBack(other, r.conn.now()) {
+		return Format{}, false
+	}
 	vd, err := r.visitor.get(ctx, r)
 	if err != nil {
-		return Format{}, err
+		return Format{}, false
 	}
 	f, err := r.nativeOnce(ctx, clients[other], id, prefer, vd)
 	if err != nil {
 		log.Debugf("youtube music: %s failed too: %v", clients[other].way, err)
 		if source.ConnectionRefused(err) && !isHeld(err) {
-			r.visitor.forgo(vd, r.conn.now())
+			period, _ := refusalTimes(err)
+			r.order.holdBack(other, r.conn.now().Add(period))
 		}
-		return Format{}, err
+		return Format{}, false
 	}
 	r.order.worked(other, first, r.conn.now())
-	return f, nil
+	return f, true
 }
 
 // Tried is what one way of getting a stream did with a video.

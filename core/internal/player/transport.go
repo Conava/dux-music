@@ -209,8 +209,12 @@ func (p *Player) Continue(ctx context.Context, mode string) error {
 func (p *Player) Previous(ctx context.Context) error {
 	return p.doPlay(ctx, func(ctx context.Context) error {
 		left, skipped := p.leftAtOnce()
-		if p.active && p.pos > previousThreshold || !p.queue.Back() {
-			return p.seek(ctx, p.startAt, false, false)
+		if p.active && p.pos-p.musicStart() > previousThreshold || !p.queue.Back() {
+			// A restart skips an intro again, also one that was sought into.
+			p.offtopic.kept = -1
+			err := p.seek(ctx, p.startAt, false, false)
+			p.applyEnd(ctx)
+			return err
 		}
 		if skipped {
 			p.turnDown(left)

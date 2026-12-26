@@ -25,7 +25,7 @@ func (p *Player) beginPlay(uid uint64, start, at float64) {
 	p.reloading = 0
 	if uid == p.playUID && (start > 0 || reload) {
 		// A counted track taken back to its start while nothing played.
-		if p.counted && start < maxHeardStep && p.heardPos-start > minCountedTrack/2 {
+		if p.counted && start < p.musicStart()+maxHeardStep && p.heardPos-start > minCountedTrack/2 {
 			p.startOver(at, turnPrevious)
 			return
 		}
@@ -65,12 +65,13 @@ func (p *Player) countPlay(pos float64) {
 		loops, slack = p.queue.Repeat() == RepeatAll && p.queue.Len() == 1, castEndSlack
 		jumped = !sought && -step >= end/2
 	}
-	if step < 0 && pos < slack {
+	from := p.musicStart()
+	if step < 0 && pos < from+slack {
 		switch {
 		case loops && jumped && end > 0 && prev >= end-slack:
 			p.startOver(pos, turnPlayed)
 			return
-		case p.counted && pos < maxHeardStep && step < -minCountedTrack/2:
+		case p.counted && pos < from+maxHeardStep && step < -minCountedTrack/2:
 			p.startOver(pos, turnPrevious)
 			return
 		}

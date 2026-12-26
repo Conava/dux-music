@@ -151,11 +151,22 @@ func TestCheckTriesEveryWayOnce(t *testing.T) {
 	assert.Equal(t, []string{vision, ios}, f.asked())
 }
 
-func TestARefusalOfTheSecondClientCountsToo(t *testing.T) {
+func TestARefusalOfTheSecondClientHoldsOnlyThatOneBack(t *testing.T) {
 	f := newFakeYT(t, 2_000_000)
 	f.set(func(f *fakeYT) { f.bodies = map[string]string{vision: noPlainAudio, ios: botCheck} })
 	r := New(Options{Base: f.URL})
-	_, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
-	require.ErrorIs(t, err, source.ErrBotCheck)
-	assert.Error(t, r.conn.refusal.current(), "the next track must not ask again right away")
+	clock := &clock{now: time.Now()}
+	r.conn.now = clock.read
+	ask := func(id string) []string {
+		t.Helper()
+		_, err := r.Resolve(t.Context(), id, PreferOpus)
+		require.ErrorIs(t, err, source.ErrNeedsYtDlp)
+		return f.asked()
+	}
+
+	assert.Equal(t, []string{vision, ios}, ask("video000001"))
+	assert.NoError(t, r.conn.refusal.current(), "the first client still plays other videos")
+	assert.Equal(t, []string{vision}, ask("video000002"))
+	clock.add(refusalPeriod)
+	assert.Equal(t, []string{vision, ios}, ask("video000003"))
 }

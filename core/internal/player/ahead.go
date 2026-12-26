@@ -70,6 +70,7 @@ func (p *Player) syncNext(ctx context.Context) {
 	}
 	cur, _ := p.queue.Current()
 	start, _ := trimmed(p.opts, st.Silence, joins(cur, want), false)
+	start = p.pastIntro(want, start)
 	// The current file may have ended meanwhile; plain "append" would leave mpv
 	// idle then.
 	id, err := p.loadfile(ctx, nil, want, st, "append-play", start)

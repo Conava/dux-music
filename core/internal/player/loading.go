@@ -432,7 +432,7 @@ func (p *Player) open(ctx context.Context, it Item, st Stream, start float64, pl
 	head, _ := trimmed(p.opts, st.Silence, false, false)
 	from := start
 	if from == 0 {
-		from = head
+		from = p.pastIntro(it, head)
 	}
 	id, err := p.loadfile(ctx, nil, it, st, "replace", from)
 	if err != nil {

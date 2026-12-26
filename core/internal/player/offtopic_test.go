@@ -258,3 +258,135 @@ func TestSkippingAnIntroKeepsTheFadeOfThePreviousTrack(t *testing.T) {
 		})
 	}
 }
+
+// startedAt leaves the rig's current track as a crossfade into it does: started at
+// the end of its intro.
+func (g *cutRig) startedAt(t *testing.T, pos float64) {
+	t.Helper()
+	require.NoError(t, g.p.do(g.ctx, func(context.Context) error { g.p.startAt = pos; return nil }))
+}
+
+func TestPreviousLeavesATrackWhoseIntroWasSkipped(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g := newCutRig(t, true, Span{Start: 0, End: 10})
+		require.NoError(t, g.p.Play(g.ctx, []source.Track{{Library: "l", ID: "b", Title: "b", Duration: 40}, {Library: "l", ID: "a", Title: "a", Duration: 40}}, 1, Origin{Kind: "adhoc"}))
+		assert.Equal(t, 1, g.after(t, 5*time.Second).Index)
+
+		require.NoError(t, g.p.Previous(g.ctx))
+		st := g.after(t, 400*time.Millisecond)
+		require.Equal(t, 1, st.Index, "well into the music, the first press restarts")
+		require.NoError(t, g.p.Previous(g.ctx))
+		assert.Equal(t, 0, g.after(t, time.Second).Index, "the second goes back")
+	})
+}
+
+// A restart lands after the intro, not at 0, and is a new listen all the same.
+func TestARestartPastTheIntroOfACountedTrackIsANewListen(t *testing.T) {
+	for name, startAt := range map[string]float64{"from the top": 0, "faded in after the intro": 10} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				g := newCutRig(t, true, Span{Start: 0, End: 10})
+				g.after(t, 20*time.Second)
+				g.startedAt(t, startAt)
+				require.NoError(t, g.p.Previous(g.ctx))
+				g.after(t, 2*time.Second)
+				l := g.first(t)
+				assert.Equal(t, EndPrevious, l.End)
+				assert.True(t, l.Counted)
+			})
+		})
+	}
+}
+
+// Runs real mpv (null output): with crossfade a track starts after its intro.
+func TestPreviousLeavesATrackThatWasFadedInPastItsIntro(t *testing.T) {
+	t.Parallel()
+	bin, err := exec.LookPath("mpv")
+	if err != nil {
+		t.Skip("mpv not installed")
+	}
+	dir := t.TempDir()
+	res := pathResolver{"a": filepath.Join(dir, "a.wav"), "b": filepath.Join(dir, "b.wav")}
+	writeWAV(t, res["a"], 6)
+	writeWAV(t, res["b"], 40)
+	opts := DefaultOptions()
+	opts.Crossfade, opts.SkipOfftopic = 3, true
+	p := New(Config{Binary: bin, Socket: filepath.Join(testenv.SocketDir(t), "mpv.sock"), ExtraArgs: []string{"--ao=null"}, Resolver: res, Options: opts,
+		Offtopic: func(_ context.Context, track source.Track) []Span {
+			if track.ID != "b" {
+				return nil
+			}
+			return []Span{{Start: 0, End: 10}}
+		}})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	run(t, ctx, p)
+	require.NoError(t, p.Play(ctx, []source.Track{
+		{Library: "l", ID: "a", Title: "a", Album: "x", Duration: 6},
+		{Library: "l", ID: "b", Title: "b", Album: "y", Duration: 40},
+	}, 0, Origin{Kind: "adhoc"}))
+	reached := func(index int, pos float64) {
+		t.Helper()
+		require.Eventually(t, func() bool {
+			st, err := p.Status(ctx)
+			return err == nil && st.Index == index && st.Position >= pos
+		}, testenv.Wait, 5*time.Millisecond)
+	}
+	reached(1, 14)
+	require.NoError(t, p.Previous(ctx))
+	time.Sleep(400 * time.Millisecond)
+	require.NoError(t, p.Previous(ctx))
+	st, err := p.Status(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 0, st.Index, "the second press goes back")
+}
+
+// loadedAt is where the running listen began.
+func loadedAt(t *testing.T, g *cutRig) (from float64) {
+	t.Helper()
+	require.NoError(t, g.p.do(g.ctx, func(context.Context) error { from = g.p.listen.From; return nil }))
+	return from
+}
+
+// A known intro is left out of the load itself, not jumped over once it plays.
+func TestAKnownIntroIsSkippedBeforeTheTrackStarts(t *testing.T) {
+	a := source.Track{Library: "l", ID: "a", Title: "a", Duration: 40}
+	b := source.Track{Library: "l", ID: "b", Title: "b", Duration: 40}
+	at := func(t *testing.T, g *cutRig, index int) {
+		t.Helper()
+		synctest.Wait()
+		st, err := g.p.Status(g.ctx)
+		require.NoError(t, err)
+		assert.Equal(t, index, st.Index)
+		assert.InDelta(t, 10, st.Position, 0.01)
+		assert.InDelta(t, 10, loadedAt(t, g), 0.01)
+	}
+	for name, start := range map[string]func(t *testing.T, g *cutRig){
+		"skipped to": func(t *testing.T, g *cutRig) {
+			require.NoError(t, g.p.Next(g.ctx))
+			at(t, g, 1)
+		},
+		"clicked in the queue": func(t *testing.T, g *cutRig) {
+			require.NoError(t, g.p.Jump(g.ctx, 1))
+			at(t, g, 1)
+		},
+		"following gapless": func(t *testing.T, g *cutRig) {
+			var next float64
+			require.NoError(t, g.p.do(g.ctx, func(context.Context) error { next = g.p.nextStart; return nil }))
+			assert.InDelta(t, 10, next, 0.01, "what was lined up is lined up again")
+			st := g.after(t, 40*time.Second)
+			assert.Equal(t, 1, st.Index)
+			assert.InDelta(t, 11, st.Position, 1)
+			assert.InDelta(t, 10, loadedAt(t, g), 0.01)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				g := newCutRig(t, true, Span{Start: 0, End: 10})
+				require.NoError(t, g.p.Play(g.ctx, []source.Track{b, a}, 0, Origin{Kind: "adhoc"}))
+				g.after(t, time.Second)
+				start(t, g)
+			})
+		})
+	}
+}
