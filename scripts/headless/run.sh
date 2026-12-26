@@ -2725,6 +2725,14 @@ if [ -n "${SERVER:-}" ]; then
     } >"$W/server/manifest.json" || exit 1
 fi
 
+# CAST=1: fakecast.py stands in for cast-helper. Without it the app doesn't look for a helper at all, since a real one
+# would search the real network.
+if [ -n "${CAST:-}" ]; then
+    mkdir -p "$W/cast"
+    printf '#!/bin/sh\nexec python3 -I %q %q\n' "$here/fakecast.py" "$W/cast" >"$W/bin/cast-helper"
+    chmod +x "$W/bin/cast-helper"
+fi
+
 # YTM=1: audio for every song of fakeytmusic.py, and the certificate its https needs (the client keeps only https
 # thumbnails). session.sh starts the server; the scenario adds the library through the sign-in dialog.
 if [ -n "${YTM:-}" ]; then
@@ -2778,7 +2786,7 @@ drop_slots
 exec env -i LANG=C.UTF-8 USER="$USER" HOME="$W/home" PATH="$W/bin:$links/$$:/usr/bin:/bin" XDG_RUNTIME_DIR="$W/rt" \
     XDG_CONFIG_HOME="$W/config" XDG_STATE_HOME="$W/state" XDG_CACHE_HOME="$W/cache" XDG_DATA_HOME="$W/data" \
     HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 NO_PROXY=0.0.0.0 ${FLATPAK_ID:+FLATPAK_ID="$FLATPAK_ID"} \
-    XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/share}" QT_QPA_PLATFORMTHEME=qtengine DMUSIC_WINRULES=off DMUSIC_CAST=off DMUSIC_BACKEND="${DMUSIC_BACKEND:-}" \
+    XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/share}" QT_QPA_PLATFORMTHEME=qtengine DMUSIC_WINRULES=off DMUSIC_CAST="$([ -n "${CAST:-}" ] && echo on || echo off)" DMUSIC_BACKEND="${DMUSIC_BACKEND:-}" \
     DMUSIC_DISABLE_HOT_RELOAD=1 HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_CRASHREPORTER=1 \
     W="$W" LIB="$here/lib.sh" HEADLESS_REPO="$repo" SCENARIO="$scenario" HEADLESS_NOLIB="$nolib" SERVER="${SERVER:-}" YTM="${YTM:-}" GAP_MAX="${GAP_MAX:-}" SEEN_MAX="${SEEN_MAX:-}" DELAY="${DELAY:-}" SETTLE="${SETTLE:-}" FEEL_LEGS="${FEEL_LEGS:-}" FEEL_SPEED="${FEEL_SPEED:-}" FEEL_COST="${FEEL_COST:-}" HEADLESS_PROFILE="${HEADLESS_PROFILE:-}" HEADLESS_SCALE="${HEADLESS_SCALE:-}" \
     timeout -k 30 "${HEADLESS_TIMEOUT:-$limit}" dbus-run-session --config-file="$W/dbus.conf" -- bash "$here/session.sh"

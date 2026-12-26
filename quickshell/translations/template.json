@@ -1113,6 +1113,13 @@
     "comment": ""
   },
   {
+    "term": "AirPlay",
+    "translation": "",
+    "context": "playback device note",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Album",
     "translation": "",
     "context": "an album: page label, list column, ReplayGain mode | kind of item, in an accessible name | kind of the top search result",
@@ -2499,6 +2506,13 @@
     "comment": ""
   },
   {
+    "term": "Connecting…",
+    "translation": "",
+    "context": "playback device note",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Connection",
     "translation": "",
     "context": "library page section: how the server is reached",
@@ -2782,6 +2796,20 @@
     "term": "Couldn't clear the queue",
     "translation": "",
     "context": "toast when clearing the play queue fails",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't connect",
+    "translation": "",
+    "context": "playback device note",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't connect to %1",
+    "translation": "",
+    "context": "cast error, %1 is the device",
     "reference": "",
     "comment": ""
   },
@@ -3601,6 +3629,13 @@
     "term": "Customize player…",
     "translation": "",
     "context": "now playing player context menu",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "DLNA",
+    "translation": "",
+    "context": "playback device note",
     "reference": "",
     "comment": ""
   },
@@ -8799,6 +8834,13 @@
     "comment": ""
   },
   {
+    "term": "Searching for devices…",
+    "translation": "",
+    "context": "playback device list, while cast devices are looked for",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Second address",
     "translation": "",
     "context": "connection setting: another address of the same server",
@@ -9530,6 +9572,20 @@
     "term": "Songs",
     "translation": "",
     "context": "online catalog search: the songs section and its filter",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Sonos",
+    "translation": "",
+    "context": "playback device note",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Sonos, %1 speakers",
+    "translation": "",
+    "context": "playback device note: a group of speakers, %1 is 2 or more",
     "reference": "",
     "comment": ""
   },

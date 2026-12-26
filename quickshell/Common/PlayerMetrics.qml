@@ -243,6 +243,8 @@ Singleton {
     // at most this far (s), so a track that is still loading doesn't jump back
     readonly property real positionLead: 1.25
     readonly property int outputDelayMax: 2000
+    // how long the device picker says it searches when no cast device answers (ms)
+    readonly property int castSearchTime: 6000
     // covers are asked for at this edge length, so servers send a small image
     readonly property int coverFetchSize: 600
     readonly property int coverFlushDelay: 50

@@ -18,7 +18,7 @@ Column {
     readonly property var shown: PlayerService.outputDevices.filter(d => !several || Phrases.isLocalOutput(d))
     readonly property int localCount: PlayerService.outputDevices.filter(d => Phrases.isLocalOutput(d)).length
 
-    // a single output was picked
+    // a single local output was picked; a cast device takes a moment and shows how that goes
     signal picked
 
     function reset() {
@@ -39,7 +39,8 @@ Column {
     StyledText {
         width: parent.width
         visible: text !== ""
-        text: OutputService.castErrorText
+        // a device that didn't connect says so in its row
+        text: OutputService.castStatus.error?.code === "deviceLost" && OutputService.castFailedId !== "" ? "" : OutputService.castErrorText
         font.pixelSize: Theme.fontSizeSmall
         color: Theme.error
         wrapMode: Text.WordWrap
@@ -85,6 +86,7 @@ Column {
                     required property int index
                     readonly property bool selected: PlayerService.selectedOutputs.indexOf(modelData.id) >= 0
                     readonly property string note: Phrases.deviceNote(modelData)
+                    readonly property bool failed: !selected && modelData.kind === "cast" && OutputService.castFailedId === modelData.id
                     readonly property real lineHeight: note !== "" ? Theme.listItemTwoLineHeight : Theme.listItemHeight
                     readonly property bool volumeShown: root.showVolume && selected && !root.several
                     width: parent.width
@@ -92,9 +94,10 @@ Column {
                     enabled: modelData.available
                     isSelected: selected && !root.several
                     firstInGroup: index === 0
-                    lastInGroup: index === root.shown.length - 1
+                    lastInGroup: index === root.shown.length - 1 && !searching.visible
                     Accessible.role: root.several ? Accessible.CheckBox : Accessible.RadioButton
                     Accessible.name: modelData.name
+                    Accessible.description: note
                     Accessible.checked: selected
                     onClicked: {
                         if (root.several) {
@@ -102,7 +105,8 @@ Column {
                             return;
                         }
                         PlayerService.selectOutput(modelData.id);
-                        root.picked();
+                        if (modelData.kind !== "cast")
+                            root.picked();
                     }
 
                     DIcon {
@@ -110,7 +114,7 @@ Column {
                         anchors.left: parent.left
                         anchors.leftMargin: Theme.spacingL
                         y: (row.lineHeight - height) / 2
-                        name: UiConfig.deviceIcon(row.modelData.kind)
+                        name: UiConfig.deviceIcon(row.modelData.kind, row.modelData.protocol)
                         size: Theme.iconSize
                         color: row.contentColor
                     }
@@ -137,7 +141,7 @@ Column {
                             visible: row.note !== ""
                             text: row.note
                             font.pixelSize: Theme.fontSizeSmall
-                            color: row.supportingContentColor
+                            color: row.failed ? Theme.error : row.supportingContentColor
                             elide: Text.ElideRight
                             wrapMode: Text.NoWrap
                         }
@@ -163,6 +167,29 @@ Column {
                         y: row.lineHeight - Theme.spacingXS
                         visible: row.volumeShown
                     }
+                }
+            }
+
+            DListItem {
+                id: searching
+                width: parent.width
+                visible: OutputService.castSearching && !root.several
+                enabled: false
+                firstInGroup: root.shown.length === 0
+                Accessible.role: Accessible.StaticText
+                Accessible.name: searchingText.text
+
+                StyledText {
+                    id: searchingText
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.margins: Theme.spacingL
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: I18n.tr("Searching for devices…", "playback device list, while cast devices are looked for")
+                    font.pixelSize: Theme.fontSizeMedium
+                    color: Theme.surfaceVariantText
+                    elide: Text.ElideRight
+                    wrapMode: Text.NoWrap
                 }
             }
         }

@@ -1,5 +1,5 @@
-// Package cast plays the queue on a Chromecast through dux-cast's shared
-// cast-helper (protocol 3 or newer). The helper runs as `cast-helper attach` only
+// Package cast plays the queue on Chromecast, DLNA and Sonos devices through
+// the shared cast-helper (protocol 3 or newer, 9 for DLNA and Sonos). The helper runs as `cast-helper attach` only
 // while something needs it: the device list on screen or a cast of ours.
 package cast
 
@@ -116,6 +116,8 @@ type ErrorInfo struct {
 	Code    string   `json:"code"`
 	Detail  string   `json:"detail,omitempty"`
 	Missing []string `json:"missing,omitempty"`
+	// Device is the one that couldn't be connected to.
+	Device string `json:"device,omitempty"`
 }
 
 type Bridge struct {
@@ -271,6 +273,9 @@ func (b *Bridge) onEvent(p *proc, ev event) {
 	case "error":
 		detail := logtext.Clean(ev.Detail)
 		b.lastErr = &ErrorInfo{Code: ev.Code, Detail: detail, Missing: ev.Missing}
+		if b.casting && (b.sess == nil || b.sess.Phase == "starting" || b.sess.Phase == "authorizing") {
+			b.lastErr.Device = b.device
+		}
 		errLog = fmt.Sprintf("cast helper error %q: %s", ev.Code, detail)
 		switch {
 		case b.casting && !b.started:
@@ -839,12 +844,15 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd, device string,
 	}
 }
 
-// FedFromHere says the cast plays files this computer serves, so it has to
-// stay awake. A server track is fetched by the receiver itself.
+// FedFromHere says the cast plays through this computer, so it has to stay
+// awake. A Chromecast fetches server tracks itself, DLNA and Sonos devices get
+// everything from cast-helper.
 func (b *Bridge) FedFromHere() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.casting && b.disk
+	return b.casting && (b.disk || slices.ContainsFunc(b.devices, func(d Device) bool {
+		return d.ID == b.device && (d.Protocol == "dlna" || d.Protocol == "sonos")
+	}))
 }
 
 // homeNetwork is a plain-http URL whose host is on the home network: a

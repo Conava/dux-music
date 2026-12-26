@@ -33,7 +33,7 @@ const castPrefix = "cast:"
 func (c castOutputs) Devices() []devices.Device {
 	var out []devices.Device
 	for _, d := range c.b.Devices() {
-		out = append(out, devices.Device{ID: castPrefix + d.ID, Name: d.Name, Kind: "cast", Available: true})
+		out = append(out, devices.Device{ID: castPrefix + d.ID, Name: d.Name, Kind: "cast", Protocol: d.Protocol, Speakers: d.Speakers, Available: true})
 	}
 	return out
 }

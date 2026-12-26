@@ -11,7 +11,7 @@ DIconButton {
     property string context: "bar"
     readonly property bool away: PlayerService.selectedOutputs[0] !== "default" || PlayerService.multiOutput
 
-    iconName: PlayerService.multiOutput ? "speaker_group" : UiConfig.deviceIcon(PlayerService.currentOutput?.kind ?? "default")
+    iconName: PlayerService.multiOutput ? "speaker_group" : UiConfig.deviceIcon(PlayerService.currentOutput?.kind ?? "default", PlayerService.currentOutput?.protocol)
     checkable: true
     checked: away
     Accessible.name: I18n.tr("Playback device", "playback device: settings tab, button, dialog")

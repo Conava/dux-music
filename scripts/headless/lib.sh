@@ -5,6 +5,9 @@
 #   bus. The session waits for its catalog sync. Needs gnome-keyring-daemon. Writing MS to "$W/server/delay" makes it
 #   answer every call after MS milliseconds; deleting the file stops that. Creating "$W/server/empty" makes it list no
 #   artists, albums, tracks or favorites; deleting the file ends that.
+# CAST=1 make headless puts a fake cast-helper (fakecast.py) with a Chromecast, a Sonos group, a Sonos speaker and two
+#   DLNA devices in front of the app; "Attic radio" can't be connected to. No device answers while "$W/cast/none"
+#   exists. "$W/cast/commands" holds what the app sent.
 # YTM=1 make headless starts a fake YouTube Music (fakeytmusic.py) over https, with the audio of its 12 songs, and points
 #   the daemon at it; no library is added, the scenario signs in through the dialog. It knows 3 artists, 4 albums (2
 #   saved, one only in the catalog), one own playlist and writes (likes, playlist edits) into memory. Creating

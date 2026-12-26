@@ -359,7 +359,8 @@ Singleton {
         return style;
     }
 
-    function deviceIcon(kind) {
+    // protocol: of a cast device
+    function deviceIcon(kind, protocol) {
         switch (kind) {
         case "usb":
             return "usb";
@@ -370,7 +371,7 @@ Singleton {
         case "headset":
             return "headphones";
         case "cast":
-            return "cast";
+            return protocol === "sonos" || protocol === "dlna" ? "speaker" : "cast";
         }
         return "speaker";
     }

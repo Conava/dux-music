@@ -69,7 +69,7 @@ Dux Music is a music player for Linux in the look and feel of [Dux Shell](https:
 - **Yours to arrange.** Home shelves, page columns, custom pages, the navigation and the player, with text lines from a template, all change to fit how you listen.
 - **Bring playlists along.** Import a Spotify account export or a CSV list, check the uncertain matches, and sort playlists into folders.
 - **Backup.** Settings, libraries, playlists, favorites and history go into one file, by hand or on a schedule, and come back whole or in parts, with undo. Logins stay out.
-- **Connected.** Chromecast, ListenBrainz and Last.fm scrobbling, hearts to ListenBrainz, Discord Rich Presence, MPRIS, an HTTP or SOCKS5 proxy and a `dmusic` command for every action.
+- **Connected.** Chromecast, DLNA and Sonos, ListenBrainz and Last.fm scrobbling, hearts to ListenBrainz, Discord Rich Presence, MPRIS, an HTTP or SOCKS5 proxy and a `dmusic` command for every action.
 
 The [full feature list](docs/FEATURES.md) has the details, the keyboard shortcuts and the text template syntax.
 
@@ -176,7 +176,7 @@ Optional, picked up when installed:
 | ffmpeg | Loudness and silence measurement, lyrics timing |
 | yt-dlp | YouTube Music tracks YouTube won't stream directly |
 | Deno | Lets yt-dlp read YouTube's player |
-| [dux-cast](https://github.com/Conava/dux-cast)'s `cast-helper` 0.2.0 or newer | Casting to a Chromecast |
+| [dux-cast](https://github.com/Conava/dux-cast)'s `cast-helper` 0.2.0 or newer | Casting to a Chromecast, and with a newer version to DLNA and Sonos devices |
 | Discord desktop client | Rich Presence |
 | A CJK font such as Noto Sans CJK | Chinese, Japanese and Korean titles |
 

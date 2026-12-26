@@ -56,6 +56,8 @@ type Device struct {
 	Name     string `json:"name"`
 	Model    string `json:"model,omitempty"`
 	Protocol string `json:"protocol,omitempty"`
+	// Speakers is how many play together in a Sonos group.
+	Speakers int `json:"speakers,omitempty"`
 }
 
 type owner struct {

@@ -410,6 +410,19 @@ func TestStreamURLForPicksTheFormatThePlayerCanOpen(t *testing.T) {
 	}
 }
 
+func TestACastDeviceGetsAAC(t *testing.T) {
+	t.Parallel()
+	src := coreSource(t, newCoreServer(t))
+	src.streams = &coreStreams{ext: map[stream.Prefer]string{stream.PreferOpus: "webm", stream.PreferAAC: "m4a"}}
+	ctx := source.ForReceiver(coreCtx(t))
+
+	plain, err := src.StreamURL(ctx, coreVideo)
+	require.NoError(t, err)
+	picked, err := src.StreamURLFor(ctx, coreVideo, []string{"webm", "m4a"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"m4a", "m4a"}, []string{containerOf(plain), containerOf(picked)})
+}
+
 func TestStreamErrorsPassThroughAndIdsAreChecked(t *testing.T) {
 	t.Parallel()
 	src := coreSource(t, newCoreServer(t))

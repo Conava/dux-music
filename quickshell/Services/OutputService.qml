@@ -5,14 +5,14 @@ import QtQuick
 import Quickshell
 import qs.Common
 
-// Playback devices: local outputs and, with cast-helper, Chromecast devices (ids cast:…), several outputs
-// at once, and the equalizer's state.
+// Playback devices: local outputs and, with cast-helper, Chromecast, DLNA and Sonos devices (ids cast:…), several
+// outputs at once, and the equalizer's state.
 Singleton {
     id: root
 
     readonly property var log: Log.scoped("OutputService")
 
-    // {id, name, kind, available, onDisconnect}
+    // {id, name, kind, available, onDisconnect}, cast devices also {protocol, speakers}
     property var outputDevices: [_defaultDevice()]
     // one id, or several local outputs played in sync
     property var selectedOutputs: ["default"]
@@ -35,6 +35,12 @@ Singleton {
     property var castStatus: ({})
     readonly property bool castAvailable: castStatus.available === true
     readonly property bool casting: castStatus.casting === true
+    // the device plays, or gets its first song ready
+    readonly property bool castPlaying: casting && ["casting", "converting"].indexOf(castStatus.session?.phase ?? "") >= 0
+    // the last device that couldn't be connected to, "" when there is none
+    readonly property string castFailedId: castStatus.error?.device ? "cast:" + castStatus.error.device : ""
+    // the picker just opened and no cast device has answered yet
+    readonly property bool castSearching: castSearch.running && !outputDevices.some(d => d.kind === "cast")
     readonly property string castDeviceName: casting ? (castStatus.session?.name ?? "") : ""
     // the last cast failure in words, "" when there is none
     readonly property string castErrorText: castStatus.error ? _castErrorText(castStatus.error) : ""
@@ -106,6 +112,15 @@ Singleton {
     function watchCastDevices(on) {
         DaemonBridge.watchTopic("castDevices", on);
         watchOutputs(on);
+        if (on && castAvailable)
+            castSearch.restart();
+        else
+            castSearch.stop();
+    }
+
+    Timer {
+        id: castSearch
+        interval: PlayerMetrics.castSearchTime
     }
 
     // error: {code, detail, missing}; the helper's detail is English and stays in the log
@@ -114,6 +129,8 @@ Singleton {
         case "missingDependency":
             return I18n.tr("Casting requires: %1", "cast error, %1 lists package names").arg((error.missing ?? []).join(", "));
         case "deviceLost":
+            if (output(castFailedId))
+                return I18n.tr("Couldn't connect to %1", "cast error, %1 is the device").arg(output(castFailedId).name);
             return I18n.tr("Lost the connection to the cast device", "cast error");
         case "deviceNotFound":
             return I18n.tr("The cast device is no longer on the network", "cast error");

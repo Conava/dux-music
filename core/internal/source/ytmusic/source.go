@@ -374,6 +374,9 @@ func (s *Source) streamURL(ctx context.Context, id string, prefer stream.Prefer)
 	if !checkVideoID(id) {
 		return "", fmt.Errorf("track %q: %w", id, source.ErrNotFound)
 	}
+	if source.IsForReceiver(ctx) {
+		prefer = stream.PreferAAC // speakers and TVs rarely play Opus
+	}
 	return s.streams.URL(ctx, id, prefer)
 }
 
