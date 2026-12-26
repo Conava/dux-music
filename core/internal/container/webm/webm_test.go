@@ -394,7 +394,21 @@ func overflowLace() []byte {
 	return append(lace, make([]byte, 10)...)
 }
 
-func TestLaceSizesBeyondTheBlockAreInvalid(t *testing.T) {
+func TestBrokenClustersAreInvalid(t *testing.T) {
+	file := func(cluster []byte) []byte {
+		return append(ebmlHeader("webm"), el(idSegment, audioTracks(), cluster)...)
+	}
+	for name, c := range map[string][]byte{
+		"a Timecode of nine bytes": el(idCluster, el(idTimecode, make([]byte, 9))),
+		"a block cut off":          el(idCluster, uintEl(idTimecode, 0), el(idSimpleBlock, []byte{0x81, 0})),
+		"a group's block cut off":  el(idCluster, uintEl(idTimecode, 0), el(idBlockGroup, el(idBlock, []byte{0x81}))),
+		"a block of unknown size":  el(idCluster, uintEl(idTimecode, 0), elUnknown(idSimpleBlock)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := openBytes(t, file(c)).ReadPacket()
+			assert.ErrorIs(t, err, ErrInvalid)
+		})
+	}
 	for _, tt := range []struct {
 		name    string
 		lacing  byte
@@ -403,6 +417,9 @@ func TestLaceSizesBeyondTheBlockAreInvalid(t *testing.T) {
 		{"ebml overflow", 3, overflowLace()},
 		{"xiph overrun", 1, append([]byte{2, 255, 255, 10}, 5)},
 		{"fixed remainder", 2, []byte{2, 1, 2, 3, 4}},
+		{"no frame count", 1, nil},
+		{"xiph sizes cut off", 1, []byte{2, 255}},
+		{"ebml sizes cut off", 3, []byte{2}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			file := append(ebmlHeader("webm"), el(idSegment, audioTracks(),
@@ -522,6 +539,14 @@ func TestRejectsBadFiles(t *testing.T) {
 		{"no audio track", append(ebmlHeader("webm"), el(idSegment, video)...), ErrNoAudio},
 		{"oversized CodecPrivate", append(ebmlHeader("webm"), el(idSegment, hugePrivate)...), ErrInvalid},
 		{"child overruns its parent", append(ebmlHeader("webm"), el(idSegment, el(idTracks, []byte{0xAE, 0x7F}))...), ErrInvalid},
+		{"header only", ebmlHeader("webm"), ErrInvalid},
+		{"no Segment", append(ebmlHeader("webm"), el(idTracks)...), ErrInvalid},
+		{"id of five bytes", append(ebmlHeader("webm"), 0x08, 0, 0, 0, 0, 0x81, 0), ErrInvalid},
+		{"Tracks of unknown size in a bounded Segment", append(ebmlHeader("webm"), el(idSegment, elUnknown(idTracks))...), ErrInvalid},
+		{"TimecodeScale 0", append(ebmlHeader("webm"), el(idSegment, el(idInfo, el(idTimecodeScale, []byte{0})), audioTracks())...), ErrInvalid},
+		{"integer of nine bytes", append(ebmlHeader("webm"), el(idSegment, el(idInfo, el(idTimecodeScale, make([]byte, 9))), audioTracks())...), ErrInvalid},
+		{"float of five bytes", append(ebmlHeader("webm"), el(idSegment, el(idInfo, el(idDuration, make([]byte, 5))), audioTracks())...), ErrInvalid},
+		{"300 channels", append(ebmlHeader("webm"), el(idSegment, el(idTracks, trackEntry(1, 77, 2, el(idAudio, uintEl(idChannels, 300)))))...), ErrInvalid},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := Open(nil, bytes.NewReader(tt.data))

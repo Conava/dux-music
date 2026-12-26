@@ -191,6 +191,8 @@ func TestWebMToOggRejectsBadInput(t *testing.T) {
 		{"cut in the first cluster", good[:len(good)/2], nil},
 		{"cut after the head", good[:len(good)/4], nil},
 		{"damaged cluster header", damaged, nil},
+		{"damaged Opus header", bytes.Replace(good, []byte("OpusHead"), []byte("OpusHeax"), 1), nil},
+		{"no audio after the head", good[:cluster], nil},
 		{"vorbis audio", webmFixture(t, "tone-vorbis.webm"), ErrNotOpus},
 	}
 	for _, tc := range tests {
@@ -206,6 +208,9 @@ func TestWebMToOggRejectsBadInput(t *testing.T) {
 }
 
 func TestPacketSamplesRejectsBadPackets(t *testing.T) {
+	n, ok := packetSamples([]byte{0x01})
+	assert.True(t, ok)
+	assert.Equal(t, 960, n, "two frames of 10 ms")
 	for name, p := range map[string][]byte{
 		"empty":            nil,
 		"code 3, no count": {0x03},

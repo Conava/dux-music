@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -233,54 +232,4 @@ func matchKeysOf(t *testing.T, dbPath string) []string {
 	}
 	require.NoError(t, rows.Err())
 	return out
-}
-
-// A drive that hiccups while its files are read again must not lose them.
-func TestAFileThatCantBeReadKeepsItsRow(t *testing.T) {
-	ctx := context.Background()
-	root := t.TempDir()
-	path := filepath.Join(root, "a/01.wav")
-	releaseFile(t, path, "Ex", "1", nil)
-	s := releaseLibrary(t, newStore(t), root)
-	titles := func() []string {
-		page, err := s.TrackPage(ctx, source.TrackQuery{})
-		require.NoError(t, err)
-		return titles(page.Tracks)
-	}
-	require.Equal(t, []string{"01.wav"}, titles())
-
-	later := time.Now().Add(time.Hour)
-	require.NoError(t, os.Chtimes(path, later, later))
-	require.NoError(t, os.Chmod(path, 0))
-	stats, err := s.Scan(ctx, nil)
-	require.NoError(t, err)
-	assert.Equal(t, 1, stats.Failed)
-	assert.Zero(t, stats.Removed)
-	assert.Equal(t, []string{"01.wav"}, titles())
-
-	require.NoError(t, os.Chmod(path, 0o644))
-	stats, err = s.Scan(ctx, nil)
-	require.NoError(t, err)
-	assert.Equal(t, 1, stats.Updated, "read again")
-}
-
-// A remaster sorts and is found under the year the music came out, on its
-// tracks as on the album.
-func TestTracksGoByTheOriginalYearToo(t *testing.T) {
-	ctx := context.Background()
-	root := t.TempDir()
-	releaseFile(t, filepath.Join(root, "a/01.wav"), "Remaster", "1", map[string][]string{"DATE": {"2019"}, "ORIGINALDATE": {"1971"}})
-	releaseFile(t, filepath.Join(root, "b/01.wav"), "Plain", "1", map[string][]string{"DATE": {"1990"}})
-	s := releaseLibrary(t, newStore(t), root)
-
-	page, err := s.TrackPage(ctx, source.TrackQuery{Sort: source.SortYear})
-	require.NoError(t, err)
-	require.Len(t, page.Tracks, 2)
-	assert.Equal(t, []string{"Remaster", "Plain"}, []string{page.Tracks[0].Album, page.Tracks[1].Album})
-	assert.Equal(t, []int{2019, 1971}, []int{page.Tracks[0].Year, page.Tracks[0].OriginalYear})
-
-	found, err := s.Search(ctx, "1971", 10)
-	require.NoError(t, err)
-	require.Len(t, found.Albums, 1)
-	assert.Equal(t, "Remaster", found.Albums[0].Name)
 }

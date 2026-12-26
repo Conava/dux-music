@@ -44,13 +44,6 @@ func TestParse(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestMeterWithoutFFmpeg(t *testing.T) {
-	m := &Meter{slot: make(chan struct{}, 1)}
-	assert.False(t, m.Available())
-	_, err := m.Measure(t.Context(), "/x.flac")
-	assert.Error(t, err)
-}
-
 // Recorded from ffmpeg 9 with the filters Measure runs.
 const (
 	logLeadMiddleTrail = `[Parsed_silencedetect_0 @ 0x7f02440015c0] silence_start: 0

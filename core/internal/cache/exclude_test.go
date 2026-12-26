@@ -77,43 +77,61 @@ func TestDeleteAndExclude(t *testing.T) {
 	}
 }
 
-// Only a copy can be excluded, and including a track that isn't excluded
-// starts no sync.
-func TestExcludingAndIncludingNeedSomethingToDo(t *testing.T) {
-	e := setup(t, "", nil, nil)
-	e.setRules(t, album("A1"))
-	require.Error(t, e.c.Delete(context.Background(), e.ref("a"), true))
-	total, _ := e.page(t, 0, 0, true)
-	assert.Zero(t, total)
-	require.NoError(t, e.c.Include(context.Background(), e.ref("a")))
-	e.settle(t)
-	assert.Empty(t, cached(t, e.c))
-}
-
-// Clearing keeps the exclusions; keeping the track by hand lifts one, and a
-// removed library takes its own with it.
-func TestExclusionOutlivesClearUntilKept(t *testing.T) {
+// Only a copy can be excluded. The exclusion holds against the prefetch and
+// clearing, gives its place in a mostPlayed rule to the next track, ends when
+// the track is kept by hand, and goes with its library.
+func TestWhereExclusionsHold(t *testing.T) {
 	s := testenv.NewSteps(t)
 	ctx := context.Background()
 	e := setup(t, "", nil, nil)
 	e.setRules(t, album("A1"))
-	e.sync(t)
-	require.NoError(t, e.c.Delete(ctx, e.ref("a"), true))
 
-	s.Step("clearing keeps the exclusion")
+	s.Step("only a copy can be excluded, and including another track starts no sync")
+	require.Error(s, e.c.Delete(ctx, e.ref("a"), true))
+	require.NoError(s, e.c.Include(ctx, e.ref("a")))
+	e.settle(s.T)
+	assert.Empty(s, cached(s.T, e.c))
+	total, _ := e.page(s.T, 0, 0, true)
+	assert.Zero(s, total)
+
+	s.Step("the prefetch leaves it to stream")
+	e.sync(s.T)
+	require.NoError(s, e.c.Delete(ctx, e.ref("a"), true))
+	e.c.Spawn(func() { e.c.runPrefetch(e.c.ctx) })
+	e.c.SetPrefetch(ctx, false)
+	q := queueOf(e.lib, player.RepeatOff, "x", "a", "c")
+	e.at(ctx, player.StatePlaying, 0, q)
+	assert.Equal(s, []string{"c"}, e.ahead())
+	e.at(ctx, player.StateStopped, 0, q)
+	e.buffer(s.T)
+
+	s.Step("clearing keeps it")
 	require.NoError(s, e.c.Clear(ctx, e.lib))
 	e.sync(s.T)
 	assert.Equal(s, []string{"b"}, cached(s.T, e.c))
+	total, _ = e.page(s.T, 0, 0, true)
+	assert.Equal(s, 1, total, "it is still noted for the next start")
 
 	s.Step("keeping the track by hand lifts it")
 	require.NoError(s, keep(e, true, "a"))
 	e.drain(s.T)
 	assert.ElementsMatch(s, []string{"a", "b"}, cached(s.T, e.c))
-	total, _ := e.page(s.T, 0, 0, true)
+	total, _ = e.page(s.T, 0, 0, true)
 	assert.Zero(s, total)
 
+	s.Step("the next most played track takes its place")
+	require.NoError(s, e.c.Clear(ctx, e.lib))
+	e.c.cfg.MostPlayed = func(context.Context) ([]source.Track, error) {
+		return []source.Track{e.song("p"), e.song("q")}, nil
+	}
+	e.setRules(s.T, Rule{Kind: KindMostPlayed, Limit: &Limit{Songs: 1}})
+	e.sync(s.T)
+	require.Equal(s, []string{"p"}, cached(s.T, e.c))
+	require.NoError(s, e.c.Delete(ctx, e.ref("p"), true))
+	e.drain(s.T)
+	assert.Equal(s, []string{"q"}, cached(s.T, e.c))
+
 	s.Step("a removed library loses its exclusions")
-	require.NoError(s, e.c.Delete(ctx, e.ref("a"), true))
 	require.NoError(s, e.m.Remove(ctx, e.lib))
 	e.c.LibrariesChanged(ctx)
 	n := -1
@@ -159,33 +177,4 @@ func TestTracksPaging(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, st.Libraries, 1)
 	assert.Equal(t, 2, st.Libraries[0].Excluded)
-}
-
-// The prefetch leaves excluded tracks to stream.
-func TestPrefetchSkipsExcluded(t *testing.T) {
-	e, ctx := pf(t)
-	e.setRules(t, album("A1"))
-	e.sync(t)
-	require.NoError(t, e.c.Delete(ctx, e.ref("b"), true))
-	e.c.SetPrefetch(ctx, false)
-	q := queueOf(e.lib, player.RepeatOff, "a", "b", "c")
-	e.at(ctx, player.StatePlaying, 0, q)
-	assert.Equal(t, []string{"c"}, e.ahead())
-	e.at(ctx, player.StatePlaying, 1, q)
-	assert.Equal(t, []string{"c"}, e.ahead())
-}
-
-// An excluded track leaves its place in a mostPlayed rule to the next one.
-func TestMostPlayedSkipsExcluded(t *testing.T) {
-	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	e.c.cfg.MostPlayed = func(context.Context) ([]source.Track, error) {
-		return []source.Track{{Library: e.lib, ID: "p"}, {Library: e.lib, ID: "q"}}, nil
-	}
-	e.setRules(t, Rule{Kind: KindMostPlayed, Limit: &Limit{Songs: 1}})
-	e.sync(t)
-	require.Equal(t, []string{"p"}, cached(t, e.c))
-	require.NoError(t, e.c.Delete(ctx, e.ref("p"), true))
-	e.drain(t)
-	assert.Equal(t, []string{"q"}, cached(t, e.c))
 }

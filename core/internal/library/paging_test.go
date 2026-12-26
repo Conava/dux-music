@@ -49,36 +49,68 @@ func pageIDs(t *testing.T, s *Store, sort string, offset, limit int) []string {
 
 var pagingSorts = []string{source.SortDefault, source.SortTitle, source.SortAlbum, source.SortYear, source.SortAdded}
 
-func TestPagesReadInOrderEqualTheWholeList(t *testing.T) {
-	s := pagingStore(t)
-	for _, sort := range pagingSorts {
-		t.Run("sort "+sort, func(t *testing.T) {
-			all := pageIDs(t, s, sort, 0, 0)
-			require.Len(t, all, 40)
-			for _, size := range []int{1, 3, 7, 40} {
-				var got []string
-				for offset := 0; offset < 40; offset += size {
-					got = append(got, pageIDs(t, s, sort, offset, size)...)
-				}
-				assert.Equal(t, all, got, "pages of %d", size)
-			}
-			assert.Equal(t, all[25:30], pageIDs(t, s, sort, 25, 5), "a jump")
-		})
-	}
-}
-
-// A reader goes on after the last track it got, so one removed from an earlier
-// page doesn't make it skip another.
-func TestReadingOnSkipsNothingWhenAnEarlierTrackGoes(t *testing.T) {
-	ctx := context.Background()
-	for _, sort := range pagingSorts {
-		t.Run("sort "+sort, func(t *testing.T) {
+// Pages follow the whole list, also after a track went.
+func TestPaging(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		run  func(t *testing.T)
+	}{
+		{"pages equal the list", func(t *testing.T) {
 			s := pagingStore(t)
+			for _, sort := range pagingSorts {
+				t.Run("sort "+sort, func(t *testing.T) {
+					all := pageIDs(t, s, sort, 0, 0)
+					require.Len(t, all, 40)
+					for _, size := range []int{1, 3, 7, 40} {
+						var got []string
+						for offset := 0; offset < 40; offset += size {
+							got = append(got, pageIDs(t, s, sort, offset, size)...)
+						}
+						assert.Equal(t, all, got, "pages of %d", size)
+					}
+					assert.Equal(t, all[25:30], pageIDs(t, s, sort, 25, 5), "a jump")
+				})
+			}
+		}},
+		// A reader goes on after the last track it got, so one removed from an earlier
+		// page doesn't make it skip another.
+		{"reading on skips nothing", func(t *testing.T) {
+			ctx := context.Background()
+			for _, sort := range pagingSorts {
+				t.Run("sort "+sort, func(t *testing.T) {
+					s := pagingStore(t)
+					all := pageIDs(t, s, sort, 0, 0)
+					require.Equal(t, all[:10], pageIDs(t, s, sort, 0, 10))
+					_, err := s.db.ExecContext(ctx, "DELETE FROM tracks WHERE library_id = 'l' AND id = ?", all[2])
+					require.NoError(t, err)
+					assert.Equal(t, all[10:20], pageIDs(t, s, sort, 10, 10))
+				})
+			}
+		}},
+		// Only so many places are kept; a read whose place went still finds it.
+		{"a forgotten place is found again", func(t *testing.T) {
+			s := pagingStore(t)
+			sort := pagingSorts[0]
 			all := pageIDs(t, s, sort, 0, 0)
-			require.Equal(t, all[:10], pageIDs(t, s, sort, 0, 10))
-			_, err := s.db.ExecContext(ctx, "DELETE FROM tracks WHERE library_id = 'l' AND id = ?", all[2])
+			for offset := 1; offset <= cursorMax+2; offset++ {
+				pageIDs(t, s, sort, 0, offset)
+			}
+			assert.LessOrEqual(t, len(s.cursors.kept), cursorMax)
+			assert.Equal(t, all[1:3], pageIDs(t, s, sort, 1, 2))
+		}},
+		// A remaster is sorted by the year the music first came out.
+		{"by year, a remaster sorts by its original", func(t *testing.T) {
+			ctx := t.Context()
+			s := serverStore(t)
+			put(t, s, 1, nil, []source.Album{{ID: "old", Name: "Old", Year: 1990}, {ID: "re", Name: "Re", Year: 2011, OriginalYear: 1970}},
+				[]source.Track{{ID: "a", Title: "A", AlbumID: "old", Year: 1990}, {ID: "b", Title: "B", AlbumID: "re", Year: 2011}})
+			page, err := s.TrackPage(ctx, "srv", source.TrackQuery{Sort: source.SortYear, Limit: 10})
 			require.NoError(t, err)
-			assert.Equal(t, all[10:20], pageIDs(t, s, sort, 10, 10))
+			assert.Equal(t, []string{"b", "a"}, trackIDsOf(page.Tracks))
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.run(t)
 		})
 	}
 }

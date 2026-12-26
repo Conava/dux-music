@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,6 +30,7 @@ func TestAStartNeverDropsTheTracksOfADriveThatIsStillAway(t *testing.T) {
 		empty []string // left as empty folders, like a mount point
 		new   bool     // a file beside the drive, so the read is seen to finish
 		slow  bool     // the folder answers only after Start gave up waiting
+		back  bool     // a second library folder returns while the first is read
 		want  map[string]string
 	}{
 		"the library folder is gone":  {away: []string{"."}, want: all},
@@ -44,6 +46,9 @@ func TestAStartNeverDropsTheTracksOfADriveThatIsStillAway(t *testing.T) {
 			want: map[string]string{"new.wav": "", "a/b/local.wav": "", "a/b/usb/far.wav": gone, "usb/A/one.wav": gone, "usb/A/two.wav": gone, "usb/B/three.wav": gone}},
 		"back slowly, a file deleted":  {away: []string{"usb/A/two.wav"}, slow: true, want: map[string]string{"usb/A/one.wav": "", "usb/B/three.wav": ""}},
 		"a whole top folder is absent": {away: []string{"usb"}, new: true, want: withNew},
+		// Another folder coming back makes it a rescan of everything.
+		"another folder comes back meanwhile": {away: []string{"usb"}, empty: []string{"usb"}, new: true, back: true,
+			want: map[string]string{"new.wav": "", "o.wav": "", "usb/A/one.wav": gone, "usb/A/two.wav": gone, "usb/B/three.wav": gone}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
@@ -51,7 +56,13 @@ func TestAStartNeverDropsTheTracksOfADriveThatIsStillAway(t *testing.T) {
 			for i, f := range append(slices.Clone(files), tc.add...) {
 				writeWAV(t, filepath.Join(root, f), tags(f, "Ann", "Ex", string(rune('1'+i))))
 			}
-			first, store := newLibrary(t, root, nil)
+			folders := []any{root}
+			other := filepath.Join(t.TempDir(), "other")
+			if tc.back {
+				writeWAV(t, filepath.Join(other, "o.wav"), tags("o.wav", "Cy", "Far", "1"))
+				folders = append(folders, other)
+			}
+			first, store := newLibraryWith(t, root, nil, map[string]any{"folders": folders})
 			_, err := first.Scan(ctx, nil)
 			require.NoError(t, err)
 			require.NoError(t, first.Close())
@@ -67,6 +78,10 @@ func TestAStartNeverDropsTheTracksOfADriveThatIsStillAway(t *testing.T) {
 				writeWAV(t, filepath.Join(root, "new.wav"), tags("new.wav", "Bo", "New", "1"))
 			}
 
+			if tc.back {
+				require.NoError(t, os.Rename(other, other+".away"))
+			}
+
 			src, err := Factory(store)(first.lib, source.Env{CacheDir: t.TempDir()})
 			require.NoError(t, err)
 			s := src.(*Source)
@@ -74,6 +89,16 @@ func TestAStartNeverDropsTheTracksOfADriveThatIsStillAway(t *testing.T) {
 			release := make(chan struct{})
 			if tc.slow {
 				s.open = func(p string) (*os.File, error) { <-release; return os.Open(p) }
+			}
+			if tc.back {
+				// Away when Start looks, back at the next look.
+				var looks atomic.Int32
+				s.open = func(p string) (*os.File, error) {
+					if p == other && looks.Add(1) == 2 {
+						require.NoError(t, os.Rename(other+".away", other))
+					}
+					return os.Open(p)
+				}
 			}
 			s.Start()
 			close(release)

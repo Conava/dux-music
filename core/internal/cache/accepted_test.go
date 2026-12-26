@@ -71,49 +71,64 @@ func TestFavoritesTheUserGaveUpLoseTheirCopies(t *testing.T) {
 		_, err = e.m.ScanConfirmed(ctx, e.lib, *ask, nil)
 		require.NoError(t, err)
 	}
+	// rate marks tracks the index holds no heart for, which takes none off.
+	rate := func(t *testing.T, e *env, ratings ...int) {
+		t.Helper()
+		for _, rating := range ratings {
+			for _, id := range songs[11:] {
+				e.m.MarkChanged(ctx, e.lib, source.ItemTrack, id, nil, &rating)
+			}
+		}
+		e.cat.set(nothing)
+	}
 	for name, tt := range map[string]struct {
 		change func(t *testing.T, e *env)
 		left   []string
+		// late has the last three favorited on the server only after the
+		// app read them.
+		late bool
 	}{
-		"Clear library, confirmed": {func(t *testing.T, e *env) {
+		"tracks without a heart in the index rated":             {change: func(t *testing.T, e *env) { rate(t, e, 4) }, left: songs, late: true},
+		"tracks without a heart in the index rated and unrated": {change: func(t *testing.T, e *env) { rate(t, e, 4, 0) }, left: songs, late: true},
+		"Clear library, confirmed": {change: func(t *testing.T, e *env) {
 			e.cat.set(nothing)
 			confirm(t, e)
-		}, []string{}},
-		"a smaller library, confirmed, whose server then lists nothing": {func(t *testing.T, e *env) {
+		}, left: []string{}},
+		"a smaller library, confirmed, whose server then lists nothing": {change: func(t *testing.T, e *env) {
 			e.cat.set(func(c *catalog) {
 				c.albums, c.favs, c.favAlbums = map[string][]string{"M": songs[:3]}, songs[:3], nil
 			})
 			confirm(t, e)
 			e.cat.set(nothing)
-		}, songs[:3]},
-		"most hearts taken off here": {func(t *testing.T, e *env) {
+		}, left: songs[:3]},
+		"most hearts taken off here": {change: func(t *testing.T, e *env) {
 			e.cat.set(func(c *catalog) { c.favs, c.favAlbums = songs[:1], nil })
 			unheart(t, e, source.ItemTrack, songs[1:]...)
 			unheart(t, e, source.ItemAlbum, "A1")
-		}, songs[:1]},
-		"every heart taken off here": {func(t *testing.T, e *env) {
+		}, left: songs[:1]},
+		"every heart taken off here": {change: func(t *testing.T, e *env) {
 			e.cat.set(func(c *catalog) { c.favs, c.favAlbums = nil, nil })
 			unheart(t, e, source.ItemTrack, songs...)
 			unheart(t, e, source.ItemAlbum, "A1")
-		}, []string{}},
-		"one heart taken off here while the server lists nothing": {func(t *testing.T, e *env) {
+		}, left: []string{}},
+		"one heart taken off here while the server lists nothing": {change: func(t *testing.T, e *env) {
 			e.cat.set(nothing)
 			unheart(t, e, source.ItemTrack, songs[0])
-		}, append([]string{"a", "b"}, songs[1:]...)},
-		"a track's own heart taken off, its album's not": {func(t *testing.T, e *env) {
+		}, left: append([]string{"a", "b"}, songs[1:]...)},
+		"a track's own heart taken off, its album's not": {change: func(t *testing.T, e *env) {
 			e.cat.set(nothing)
 			unheart(t, e, source.ItemTrack, "a")
-		}, append([]string{"a", "b"}, songs...)},
-		"most hearts taken off elsewhere, seen by a sync": {func(t *testing.T, e *env) {
+		}, left: append([]string{"a", "b"}, songs...)},
+		"most hearts taken off elsewhere, seen by a sync": {change: func(t *testing.T, e *env) {
 			e.cat.set(func(c *catalog) { c.favs, c.favAlbums = songs[:1], nil })
 			_, err := e.m.Sync(ctx, e.lib, nil)
 			require.NoError(t, err)
-		}, songs[:1]},
-		"an unmounted disk, seen by a sync": {func(t *testing.T, e *env) {
+		}, left: songs[:1]},
+		"an unmounted disk, seen by a sync": {change: func(t *testing.T, e *env) {
 			e.cat.set(func(c *catalog) { nothing(c); c.albums["M"], c.favs = songs[:1], songs[:1] })
 			_, err := e.m.Sync(ctx, e.lib, nil)
 			require.NoError(t, err)
-		}, append([]string{"a", "b"}, songs...)},
+		}, left: append([]string{"a", "b"}, songs...)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := testenv.NewSteps(t)
@@ -121,12 +136,17 @@ func TestFavoritesTheUserGaveUpLoseTheirCopies(t *testing.T) {
 			lib, err := e.m.Add(ctx, "syncing", "Syncing", map[string]any{}, nil)
 			require.NoError(s, err)
 			e.lib, e.c.limit = lib.ID, 1<<20
-			e.cat.set(func(c *catalog) { c.albums["M"], c.favs, c.favAlbums = songs, songs, []string{"A1"} })
+			first, albums, want := songs, []string{"A1"}, append([]string{"a", "b"}, songs...)
+			if tt.late {
+				first, albums, want = songs[:11], nil, songs
+			}
+			e.cat.set(func(c *catalog) { c.albums["M"], c.favs, c.favAlbums = songs, first, albums })
 			e.setRules(t, Rule{Kind: KindFavorites})
 			_, err = e.m.Sync(ctx, e.lib, nil)
 			require.NoError(s, err)
+			e.cat.set(func(c *catalog) { c.favs = songs })
 			e.sync(t)
-			require.ElementsMatch(s, append([]string{"a", "b"}, songs...), cached(t, e.c))
+			require.ElementsMatch(s, want, cached(t, e.c))
 
 			s.Step("they go")
 			tt.change(t, e)
@@ -157,42 +177,6 @@ func TestAPlaylistEmptiedHereLosesItsCopies(t *testing.T) {
 			e.c.PlaylistChanged(ctx, e.lib, "P", tt.removed)
 
 			assert.ElementsMatch(t, tt.left, cached(t, e.c))
-		})
-	}
-}
-
-// Hearted on the server since the app last read its favorites, a track has no
-// heart in the index, and rating it there is not taking one off.
-func TestARatingCostsNoCopyOfAShortList(t *testing.T) {
-	ctx := context.Background()
-	songs := []string{"m01", "m02", "m03", "m04", "m05", "m06", "m07", "m08", "m09", "m10", "m11", "m12", "m13", "m14"}
-	four, none := 4, 0
-	for name, ratings := range map[string][]*int{
-		"rated":             {&four},
-		"rated and unrated": {&four, &none},
-	} {
-		t.Run(name, func(t *testing.T) {
-			e := setup(t, "", nil, nil)
-			lib, err := e.m.Add(ctx, "syncing", "Syncing", map[string]any{}, nil)
-			require.NoError(t, err)
-			e.lib, e.c.limit = lib.ID, 1<<20
-			e.cat.set(func(c *catalog) { c.albums["M"], c.favs = songs, songs[:11] })
-			e.setRules(t, Rule{Kind: KindFavorites})
-			_, err = e.m.Sync(ctx, e.lib, nil)
-			require.NoError(t, err)
-			e.cat.set(func(c *catalog) { c.favs = songs })
-			e.sync(t)
-			require.ElementsMatch(t, songs, cached(t, e.c))
-
-			for _, rating := range ratings {
-				for _, id := range songs[11:] {
-					e.m.MarkChanged(ctx, e.lib, source.ItemTrack, id, nil, rating)
-				}
-			}
-			e.cat.set(func(c *catalog) { c.albums, c.favs, c.favAlbums = map[string][]string{}, nil, nil })
-			e.c.Favorited(ctx, e.lib)
-
-			assert.ElementsMatch(t, songs, cached(t, e.c))
 		})
 	}
 }

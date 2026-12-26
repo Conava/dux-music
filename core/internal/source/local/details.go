@@ -63,7 +63,10 @@ func (s *Source) Details(ctx context.Context, kind, id string) (source.Details, 
 			if err != nil {
 				continue
 			}
-			d.Size += it.Size
+			// The index doesn't give sizes back.
+			if info, err := os.Stat(it.Path); err == nil {
+				d.Size += info.Size()
+			}
 			d.DiscCount = max(d.DiscCount, t.DiscNo)
 			if f := formatOf(it.Path); f != "" && !slices.Contains(formats, f) {
 				formats = append(formats, f)

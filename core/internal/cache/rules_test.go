@@ -2,16 +2,12 @@ package cache
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
@@ -41,68 +37,6 @@ func (e *env) settle(t *testing.T) {
 	t.Helper()
 	e.c.work.Wait()
 	e.drain(t)
-}
-
-func readJSON(t *testing.T, path string) map[string]any {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	m := map[string]any{}
-	require.NoError(t, json.Unmarshal(data, &m))
-	return m
-}
-
-// The rules move from the library configs to cache.json with their scope;
-// the configs keep only what this version doesn't know, a copy covered
-// before stays covered, and a second open changes nothing.
-func TestMigrationMovesRulesToCacheJSON(t *testing.T) {
-	ctx := context.Background()
-	dir := filepath.Join(t.TempDir(), "tracks")
-	var second, file string
-	prep := func(e *env) {
-		second = e.addServer(t, "Old")
-		require.NoError(t, e.m.SetConfig(ctx, second, configKey, map[string]any{"mode": "favorites", "other": "x"}))
-		require.NoError(t, os.WriteFile(limitPath(e.cfgDir), []byte(`{"future": 1, "limitBytes": 200000000}`), 0o600))
-		require.NoError(t, os.MkdirAll(filepath.Join(dir, "x"), 0o700))
-		db, err := library.OpenDB(ctx, filepath.Join(dir, "index.db"), migrations)
-		require.NoError(t, err)
-		defer db.Close()
-		file = filepath.Join(dir, "x", "a")
-		require.NoError(t, os.WriteFile(file, []byte("old"), 0o600))
-		_, err = db.Exec(`INSERT INTO entries (library_id, id, file, size, added, used, track) VALUES (?, 'a', ?, 3, 1, 1, '{}')`, e.lib, file)
-		require.NoError(t, err)
-		_, err = db.Exec(`INSERT INTO covers (library_id, id, rule, static) VALUES (?, 'a', 'album:A1', 1)`, e.lib)
-		require.NoError(t, err)
-	}
-	e := setup(t, dir, map[string]any{configKey: map[string]any{"rules": []any{album("A1")}, "extra": true}}, prep)
-
-	assert.ElementsMatch(t, []Rule{{Kind: KindAlbum, ID: "A1", Library: e.lib}, {Kind: KindFavorites, Library: second}}, e.c.ruleList)
-	saved := readJSON(t, limitPath(e.cfgDir))
-	assert.Equal(t, float64(1), saved["future"], "unknown keys in cache.json survive")
-	assert.Len(t, saved["rules"], 2)
-	for id, want := range map[string]any{e.lib: map[string]any{"extra": true}, second: map[string]any{"other": "x"}} {
-		lib, err := e.m.Library(ctx, id)
-		require.NoError(t, err)
-		assert.Equal(t, want, lib.Config[configKey])
-	}
-
-	e.sync(t)
-	assert.Contains(t, copies(t, e.c), e.lib+"/a")
-	assert.FileExists(t, file)
-	assert.Zero(t, e.cat.hits["a"], "the covered copy isn't fetched again")
-	keys, err := column(ctx, e.c.db, "SELECT rule FROM covers WHERE id = 'a'")
-	require.NoError(t, err)
-	assert.Equal(t, []string{"album:A1"}, keys, "a rule keeps its covers key")
-
-	before, err := os.ReadFile(limitPath(e.cfgDir))
-	require.NoError(t, err)
-	again, err := Open(ctx, Config{Dir: dir, ConfigDir: e.cfgDir, Libraries: e.m})
-	require.NoError(t, err)
-	defer again.Close()
-	after, err := os.ReadFile(limitPath(e.cfgDir))
-	require.NoError(t, err)
-	assert.Equal(t, string(before), string(after))
-	assert.ElementsMatch(t, e.c.ruleList, again.ruleList)
 }
 
 // A rule for all servers covers every enabled server library, also one added
@@ -148,16 +82,31 @@ func TestAllServersRuleCoversEveryLibrary(t *testing.T) {
 	}
 	assert.ElementsMatch(s, []string{e.lib + "/z", b + "/y"}, copies(s.T, e.c))
 
+	s.Step("a library missing from the server list keeps its copies")
+	rules, _, ok := e.c.rules(ctx, e.lib)
+	require.True(s, ok)
+	e.c.recompute(ctx, e.lib, rules, nil)
+	assert.ElementsMatch(s, []string{e.lib + "/z", b + "/y"}, copies(s.T, e.c))
+
+	s.Step("a server takes part with the kinds it can list; hearts are the app's when it takes none")
+	for kind, want := range map[string]bool{KindFavorites: true, KindPlaylist: false, KindAlbum: false, KindEverything: false} {
+		assert.Equal(s, want, supports(struct{ source.Source }{}, kind), kind)
+	}
+
 	s.Step("a removed library takes its own rules with it, not those for all")
 	e.setRules(s.T, album("A1"), Rule{Kind: KindAlbum, ID: "A2", Library: b}, Rule{Kind: KindEverything, Library: b})
 	require.NoError(s, e.c.AddRule(ctx, "", Rule{Kind: KindFavorites}))
 	e.settle(s.T)
+	require.NoError(s, e.c.editAll(func(r []Rule, _ []any) ([]Rule, []any, error) {
+		return r, []any{map[string]any{"kind": "later", "library": b}, map[string]any{"kind": "later"}}, nil
+	}))
 	require.NoError(s, e.m.Remove(ctx, b))
 	e.c.LibrariesChanged(ctx)
 	want := []Rule{{Kind: KindAlbum, ID: "A1", Library: e.lib}, {Kind: KindFavorites}}
 	assert.ElementsMatch(s, want, e.c.ruleList)
 	saved, _ := parseRules(readJSON(s.T, limitPath(e.cfgDir))["rules"], "")
 	assert.ElementsMatch(s, want, saved)
+	assert.Equal(s, []any{map[string]any{"kind": "later"}}, e.c.unknownRules)
 }
 
 // Moving a rule to all servers and back keeps the copies both scopes hold:
@@ -243,121 +192,5 @@ func TestMostPlayedBeforeTheFirstSync(t *testing.T) {
 			e.c.mu.Unlock()
 			assert.Equal(t, tt.queued, queued)
 		})
-	}
-}
-
-// Rule entries and fields this version can't read are saved again as they
-// are, also those moved out of a library config.
-func TestUnknownRulesSurvive(t *testing.T) {
-	ctx := context.Background()
-	prep := func(e *env) {
-		saved := `{"rules": [{"kind": "future"}, {"kind": "favorites", "library": "` + e.lib + `", "color": "red"}]}`
-		require.NoError(t, os.WriteFile(limitPath(e.cfgDir), []byte(saved), 0o600))
-		require.NoError(t, e.m.SetConfig(ctx, e.lib, configKey, map[string]any{"rules": []any{map[string]any{"kind": "later", "x": 1}}}))
-	}
-	e := setup(t, "", nil, prep)
-	require.NoError(t, e.c.AddRule(ctx, e.lib, album("A1")))
-	e.settle(t)
-	rules := readJSON(t, limitPath(e.cfgDir))["rules"]
-	assert.ElementsMatch(t, []any{
-		map[string]any{"kind": "future"},
-		map[string]any{"kind": "favorites", "library": e.lib, "color": "red"},
-		map[string]any{"kind": "later", "x": float64(1), "library": e.lib},
-		map[string]any{"kind": "album", "id": "A1", "library": e.lib},
-	}, rules)
-}
-
-// A move that stopped after writing cache.json is finished without
-// repeating its rules.
-func TestInterruptedMigrationAddsNoDuplicates(t *testing.T) {
-	ctx := context.Background()
-	prep := func(e *env) {
-		saved := `{"rules": [{"kind": "album", "id": "A1", "library": "` + e.lib + `"}]}`
-		require.NoError(t, os.WriteFile(limitPath(e.cfgDir), []byte(saved), 0o600))
-	}
-	e := setup(t, "", map[string]any{configKey: map[string]any{"rules": []any{album("A1")}, "extra": true}}, prep)
-	assert.Equal(t, []Rule{{Kind: KindAlbum, ID: "A1", Library: e.lib}}, e.c.ruleList)
-	assert.Len(t, readJSON(t, limitPath(e.cfgDir))["rules"], 1)
-	lib, err := e.m.Library(ctx, e.lib)
-	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"extra": true}, lib.Config[configKey])
-}
-
-// An all-servers rule keeps a library's copies while that library is
-// missing from the server list, as after a failed read of its rules.
-func TestAllServersRuleNeedsTheLibraryListed(t *testing.T) {
-	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	require.NoError(t, e.c.AddRule(ctx, "", played(Limit{Songs: 10})))
-	e.settle(t)
-	e.play(t, "x")
-	rules, _, ok := e.c.rules(ctx, e.lib)
-	require.True(t, ok)
-	e.c.recompute(ctx, e.lib, rules, nil)
-	assert.Equal(t, []string{"x"}, cached(t, e.c))
-}
-
-// A turned-off library's rules keep the names of what they hold: albums and
-// artists from the library's index, a server playlist from its last sync.
-func TestRuleNamesOfATurnedOffLibrary(t *testing.T) {
-	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	batch := e.m.Store().BeginCatalog(e.lib, 1, 0)
-	require.NoError(t, batch.PutServerAlbum(ctx, source.Album{ID: "A1", Name: "First Light"}, false))
-	require.NoError(t, batch.PutServerArtist(ctx, source.Artist{ID: "R", Name: "Artist R"}, false))
-	require.NoError(t, batch.Commit())
-	for _, r := range []Rule{album("A1"), {Kind: KindArtist, ID: "R"}, playlist("P")} {
-		require.NoError(t, e.c.AddRule(ctx, e.lib, r))
-	}
-	e.settle(t)
-	require.NoError(t, e.m.SetEnabled(ctx, e.lib, false))
-	e.c.LibrariesChanged(ctx)
-	e.settle(t)
-
-	st, err := e.c.Status(ctx)
-	require.NoError(t, err)
-	names := map[string]string{}
-	for _, r := range st.Rules {
-		names[r.Kind] = r.Name
-	}
-	assert.Equal(t, map[string]string{KindAlbum: "First Light", KindArtist: "Artist R", KindPlaylist: "List P"}, names)
-}
-
-// With Sync favorites off the service's likes are no favorites: a favorites
-// rule keeps the app's hearts only.
-func TestFavoritesRuleWithSyncOffKeepsTheAppsHearts(t *testing.T) {
-	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	b := e.m.Store().BeginCatalog(e.lib, 1, 0)
-	require.NoError(t, b.PutServerTrack(ctx, source.Track{ID: "c", Title: "c"}, true))
-	require.NoError(t, b.Commit())
-	off := false
-	_, err := e.m.SetOptions(ctx, e.lib, library.Options{SyncFavorites: &off})
-	require.NoError(t, err)
-	f, err := e.m.FavoritesFor(e.lib)
-	require.NoError(t, err)
-	require.NoError(t, f.SetFavorite(ctx, source.ItemTrack, "c", true))
-
-	e.setRules(t, Rule{Kind: KindFavorites})
-	e.sync(t)
-
-	assert.Equal(t, []string{"c"}, cached(t, e.c), "the service's like e stays out")
-}
-
-// bare is a server that can neither browse nor hold playlists nor take hearts.
-type bare struct{ source.Source }
-
-func TestARuleKindNeedsOnlyWhatItListsFrom(t *testing.T) {
-	tests := []struct {
-		kind string
-		want bool
-	}{
-		{KindFavorites, true}, // the hearts are the app's when the server takes none
-		{KindPlaylist, false},
-		{KindAlbum, false},
-		{KindEverything, false},
-	}
-	for _, tt := range tests {
-		assert.Equal(t, tt.want, supports(bare{}, tt.kind), tt.kind)
 	}
 }

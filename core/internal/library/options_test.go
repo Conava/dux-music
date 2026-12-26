@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -75,110 +76,6 @@ func syncOption(t testing.TB, m *Manager, id string) *bool {
 	return nil
 }
 
-// A walk running when sync goes off is stopped before the favorites are
-// cleared, so none of its pages write a like afterwards, and a new sync
-// starts.
-func TestSwitchingSyncOffStopsARunningWalk(t *testing.T) {
-	ctx := t.Context()
-	m, _, server, _ := syncedFavorites(t)
-	var syncs atomic.Int32
-	m.StartCatalogs(ctx, CatalogHooks{Sync: func(string) { syncs.Add(1) }})
-	server.set(func() { server.stamp = "s2" })
-	entered := server.holdPage()
-	walked := make(chan error, 1)
-	go func() { _, err := m.Scan(context.Background(), "srv", nil); walked <- err }()
-	<-entered
-
-	_, err := m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(false)})
-	require.NoError(t, err)
-	require.ErrorIs(t, <-walked, context.Canceled)
-	assert.Empty(t, favoriteIDs(t, m))
-	require.Eventually(t, func() bool { return syncs.Load() == 1 }, testenv.Wait, time.Millisecond)
-}
-
-// A clear that fails leaves sync off; asking for off again finishes it.
-func TestSwitchingSyncOffAgainFinishesAFailedClear(t *testing.T) {
-	ctx := t.Context()
-	m, store, _, marks := syncedFavorites(t)
-	_, err := store.db.ExecContext(ctx, `CREATE TRIGGER no_clear BEFORE UPDATE OF favorite ON marks
-		BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
-	require.NoError(t, err)
-
-	_, err = m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(false)})
-	require.Error(t, err)
-	require.NotEmpty(t, favoriteIDs(t, m))
-	assert.NotContains(t, marks(), map[string]any{"library": "srv", "reset": true})
-
-	_, err = store.db.ExecContext(ctx, "DROP TRIGGER no_clear")
-	require.NoError(t, err)
-	_, err = m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(false)})
-	require.NoError(t, err)
-	assert.Empty(t, favoriteIDs(t, m))
-	assert.Contains(t, marks(), map[string]any{"library": "srv", "reset": true})
-	assert.False(t, m.SyncFavorites("srv"))
-}
-
-func TestRefreshFavoritesAppliesTheServicesLikesOnlyToASyncedLibrary(t *testing.T) {
-	ctx := t.Context()
-	t.Run("synced", func(t *testing.T) {
-		m, _, server, _ := syncedFavorites(t)
-		m.StartCatalogs(ctx, CatalogHooks{})
-		server.set(func() {
-			server.favorite = source.SearchResult{Tracks: []source.Track{{ID: "t0"}, {ID: "t1"}}, Albums: []source.Album{{ID: "al"}}}
-		})
-
-		require.NoError(t, m.RefreshFavorites(ctx, "srv"))
-		assert.ElementsMatch(t, []string{"t0", "t1", "al"}, favoriteIDs(t, m))
-	})
-	t.Run("not synced", func(t *testing.T) {
-		server := newCatalogServer(3)
-		server.favorite = source.SearchResult{Tracks: []source.Track{{ID: "t2"}}}
-		m, store := catalogManager(t, server)
-		m.StartCatalogs(ctx, CatalogHooks{})
-
-		require.NoError(t, m.RefreshFavorites(ctx, "srv"))
-		server.set(func() { assert.Zero(t, server.favCalls, "the service isn't asked") })
-		var n int
-		require.NoError(t, store.db.QueryRowContext(ctx, "SELECT count(*) FROM marks WHERE favorite = 1").Scan(&n))
-		assert.Zero(t, n)
-	})
-}
-
-// With sync off, a heart on an item the service doesn't hold is the app's
-// only record of it: a walk keeps the item, and the album stays off the album
-// list, which holds what the service saved.
-func TestSyncOffHeartsOnCatalogOnlyItemsSurviveAWalk(t *testing.T) {
-	ctx := t.Context()
-	server := newCatalogServer(2)
-	server.albumByID = map[string]source.Album{"x": {ID: "x", Name: "Fresh", Tracks: []source.Track{{ID: "x1", Title: "One"}, {ID: "x2", Title: "Two"}}},
-		"empty": {ID: "empty", Name: "No tracks"}}
-	m, store := catalogManager(t, server)
-	_, err := m.Scan(ctx, "srv", nil)
-	require.NoError(t, err)
-	_, err = m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(false)})
-	require.NoError(t, err)
-
-	on := true
-	m.MarkChanged(ctx, "srv", source.ItemTrack, "new", &on, nil)
-	m.MarkChanged(ctx, "srv", source.ItemAlbum, "x", &on, nil)
-	m.MarkChanged(ctx, "srv", source.ItemAlbum, "empty", &on, nil)
-	require.Eventually(t, func() bool { return len(favoriteIDs(t, m)) == 3 }, testenv.Wait, time.Millisecond)
-	listed, err := store.Albums(ctx, "srv", "")
-	require.NoError(t, err)
-	assert.Equal(t, []string{"al"}, ids(listed))
-
-	server.set(func() { server.stamp = "s2" })
-	_, err = m.Scan(ctx, "srv", nil)
-	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{"new", "x", "empty"}, favoriteIDs(t, m))
-	album, err := store.Album(ctx, "srv", "x")
-	require.NoError(t, err)
-	assert.Len(t, album.Tracks, 2)
-	listed, err = store.Albums(ctx, "srv", "")
-	require.NoError(t, err)
-	assert.Equal(t, []string{"al"}, ids(listed))
-}
-
 // slowFavorites answers Favorites only once released.
 type slowFavorites struct {
 	*catalogServer
@@ -191,198 +88,799 @@ func (s *slowFavorites) Favorites(ctx context.Context) (source.SearchResult, err
 	return s.catalogServer.Favorites(ctx)
 }
 
-// The service's likes read before Sync favorites went off aren't written
-// after it.
-func TestARefreshAnsweredAfterSyncWentOffWritesNoLikes(t *testing.T) {
-	ctx := t.Context()
-	server := newCatalogServer(2)
-	server.favorite = source.SearchResult{Tracks: []source.Track{{ID: "t0"}}}
-	slow := &slowFavorites{catalogServer: server, entered: make(chan struct{}), release: make(chan struct{})}
-	m, _ := catalogManagerOf(t, server, slow)
-	_, err := m.Scan(ctx, "srv", nil)
-	require.NoError(t, err)
-	m.StartCatalogs(ctx, CatalogHooks{})
-
-	refreshed := make(chan error, 1)
-	go func() { refreshed <- m.RefreshFavorites(ctx, "srv") }()
-	<-slow.entered
-	_, err = m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(false)})
-	require.NoError(t, err)
-	close(slow.release)
-
-	require.NoError(t, <-refreshed)
-	assert.Empty(t, favoriteIDs(t, m))
-}
-
-// A heart that was waiting to be sent when the likes were read can be missing
-// from them; once it has gone out it is no longer pending, and the refresh
-// must not take it off.
-func TestARefreshKeepsAHeartSentWhileTheLikesWereRead(t *testing.T) {
-	ctx := t.Context()
-	server := newCatalogServer(3)
-	server.favorite = source.SearchResult{Tracks: []source.Track{{ID: "t1"}}}
-	slow := &slowFavorites{catalogServer: server, entered: make(chan struct{}), release: make(chan struct{})}
-	m, store := catalogManagerOf(t, server, slow)
-	_, err := m.Scan(ctx, "srv", nil)
-	require.NoError(t, err)
-	require.NoError(t, store.SetMark(ctx, "srv", source.ItemTrack, "t2", boolPtr(true), nil))
-	_, err = store.db.ExecContext(ctx, "UPDATE marks SET changed_at = changed_at - 60")
-	require.NoError(t, err)
-	var sending atomic.Bool
-	sending.Store(true)
-	m.StartCatalogs(ctx, CatalogHooks{Pending: func(_, _, id string) bool { return id == "t2" && sending.Load() }})
-
-	refreshed := make(chan error, 1)
-	go func() { refreshed <- m.RefreshFavorites(ctx, "srv") }()
-	<-slow.entered
-	sending.Store(false)
-	close(slow.release)
-
-	require.NoError(t, <-refreshed)
-	assert.ElementsMatch(t, []string{"t1", "t2"}, favoriteIDs(t, m))
-}
-
-// Off clears the library's hearts and keeps ratings, and every client hears it
-// once; on again returns the app's own hearts to send.
-func TestSwitchingSyncFavoritesOffAndOn(t *testing.T) {
-	s := testenv.NewSteps(t)
-	ctx := t.Context()
-	m, store, server, marks := syncedFavorites(s.T)
-	require.NoError(s, store.SetMark(ctx, "srv", source.ItemTrack, "t0", boolPtr(true), nil))
-	require.ElementsMatch(s, []string{"t0", "t1", "al"}, favoriteIDs(s, m))
-	var mu sync.Mutex
-	var queued [][]string
-	m.StartCatalogs(ctx, CatalogHooks{TracksMarked: func(_ context.Context, lib string, ids []string, favorite bool) {
-		mu.Lock()
-		defer mu.Unlock()
-		if lib == "srv" && !favorite {
-			queued = append(queued, slices.Sorted(slices.Values(ids)))
-		}
-	}})
-	before, err := m.get("srv")
-	require.NoError(s, err)
-	off := func() []MarkRef {
-		send, err := m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(false)})
-		require.NoError(s, err)
-		return send
-	}
-
-	s.Step("off clears the hearts, with one event per kind however many there are")
-	assert.Empty(s, off())
-	assert.Empty(s, favoriteIDs(s, m))
-	got := marks()
-	for _, e := range got {
-		if ids, ok := e["ids"].([]string); ok {
-			slices.Sort(ids)
-		}
-	}
-	assert.ElementsMatch(s, []map[string]any{
-		{"library": "srv", "kind": source.ItemTrack, "ids": []string{"t0", "t1"}, "favorite": false},
-		{"library": "srv", "kind": source.ItemAlbum, "ids": []string{"al"}, "favorite": false},
-		{"library": "srv", "reset": true},
-	}, got)
-	mu.Lock()
-	assert.Equal(s, [][]string{{"t0", "t1"}}, queued)
-	mu.Unlock()
-
-	s.Step("ratings, other settings and the running source stay")
-	t2, err := store.Track(ctx, "srv", "t2")
-	require.NoError(s, err)
-	assert.Equal(s, 3, t2.Rating)
-	lib, err := m.Library(ctx, "srv")
-	require.NoError(s, err)
-	assert.Equal(s, false, lib.Config[source.ConfigSyncFavorites])
-	assert.Equal(s, "http://a", lib.Config["url"])
-	assert.False(s, m.SyncFavorites("srv"))
-	after, err := m.get("srv")
-	require.NoError(s, err)
-	assert.Same(s, before.(*catalogServer), after.(*catalogServer), "the source isn't rebuilt")
-
-	s.Step("asking for off again publishes nothing")
-	n := len(marks())
-	off()
-	assert.Len(s, marks(), n)
-
-	s.Step("the option survives a restart")
-	next := NewManager(store, source.Registry{"fake": func(source.Library, source.Env) (source.Source, error) {
-		return server, nil
-	}}, source.Env{Secrets: noSecrets{}})
-	s.Cleanup(next.Close)
-	require.NoError(s, next.Load(ctx))
-	assert.False(s, next.SyncFavorites("srv"), "known before the build is done")
-	next.awaitAll(ctx)
-	assert.Equal(s, boolPtr(false), syncOption(s, next, "srv"))
-
-	s.Step("on again returns the app's own hearts to send, and only once")
-	require.NoError(s, store.SetMark(ctx, "srv", source.ItemTrack, "t0", boolPtr(true), nil))
-	send, err := m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(true)})
-	require.NoError(s, err)
-	assert.Equal(s, []MarkRef{{Kind: source.ItemTrack, ID: "t0"}}, send)
-	assert.True(s, m.SyncFavorites("srv"))
-	assert.Equal(s, []string{"t0"}, favoriteIDs(s, m), "the service's likes wait for the refresh")
-	send, err = m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(true)})
-	require.NoError(s, err)
-	assert.Empty(s, send, "the same value does nothing")
-}
-
-// An option is shown and taken only by a library it applies to.
-func TestOptionsAreRefusedWhereTheyDontApply(t *testing.T) {
-	s := testenv.NewSteps(t)
-	ctx := t.Context()
-	m, store, _, _ := syncedFavorites(s.T)
-	require.NoError(s, store.AddLibrary(ctx, source.Library{ID: "loc", Kind: "local", Name: "Local", Enabled: true,
-		Config: map[string]any{}}))
-	require.NoError(s, store.AddLibrary(ctx, source.Library{ID: "bad", Kind: "broken", Name: "Bad", Enabled: true,
-		Config: map[string]any{"url": "http://b"}}))
-	m.registry["local"] = func(l source.Library, _ source.Env) (source.Source, error) { return plainSource{l}, nil }
-	m.registry["broken"] = func(source.Library, source.Env) (source.Source, error) { return nil, errors.New("no keyring") }
-	for _, id := range []string{"loc", "bad"} {
-		lib, err := m.Library(ctx, id)
-		require.NoError(s, err)
-		m.build(lib)
-	}
-	unchanged := func(ids ...string) {
-		for _, id := range ids {
-			lib, err := m.Library(ctx, id)
-			require.NoError(s, err)
-			assert.NotContains(s, lib.Config, source.ConfigSyncFavorites, id)
-			assert.NotContains(s, lib.Config, source.ConfigHideAI, id)
-		}
-	}
-
-	s.Step("the list shows each option only where it applies")
-	assert.Equal(s, boolPtr(true), syncOption(s, m, "srv"))
-	assert.Nil(s, syncOption(s, m, "loc"))
-	assert.Nil(s, hideOption(s, m, "srv"))
-
-	s.Step("a local library, an empty change and a missing filter are refused")
-	for name, c := range map[string]struct {
-		lib string
-		o   Options
+// A library with favorites sync off keeps its hearts here, on every list and
+// shape, and never takes the service's.
+func TestWithSyncOffHeartsStayTheApps(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		run  func(t *testing.T, ctx context.Context)
 	}{
-		"local library":          {"loc", Options{SyncFavorites: boolPtr(false)}},
-		"nothing given":          {"srv", Options{}},
-		"no AI filter to switch": {"srv", Options{HideAI: boolPtr(false)}},
+		// Every shape the overlay takes reaches its items.
+		{"every shape carries the app's hearts", func(t *testing.T, ctx context.Context) {
+			m, _, _, _ := syncedFavorites(t)
+			syncOff(t, m, "srv")
+			for _, kind := range []string{source.ItemTrack, source.ItemAlbum, source.ItemArtist} {
+				require.NoError(t, m.store.SetMark(ctx, "srv", kind, "h", boolPtr(true), nil))
+			}
+			tr := func() source.Track { return source.Track{Library: "srv", ID: "h"} }
+			al := func() source.Album { return source.Album{Library: "srv", ID: "h"} }
+			ar := func() source.Artist { return source.Artist{Library: "srv", ID: "h"} }
+			for _, tt := range []struct {
+				name string
+				v    func() (any, func() []bool)
+			}{
+				{"track", func() (any, func() []bool) { v := tr(); return &v, func() []bool { return []bool{v.Favorite} } }},
+				{"tracks", func() (any, func() []bool) {
+					v := []source.Track{tr()}
+					return v, func() []bool { return []bool{v[0].Favorite} }
+				}},
+				{"track list", func() (any, func() []bool) {
+					v := []source.Track{tr()}
+					return &v, func() []bool { return []bool{v[0].Favorite} }
+				}},
+				{"album", func() (any, func() []bool) {
+					v := al()
+					v.Tracks = []source.Track{tr()}
+					return &v, func() []bool { return []bool{v.Favorite, v.Tracks[0].Favorite} }
+				}},
+				{"albums", func() (any, func() []bool) {
+					v := []source.Album{al()}
+					return v, func() []bool { return []bool{v[0].Favorite} }
+				}},
+				{"album list", func() (any, func() []bool) {
+					v := []source.Album{al()}
+					return &v, func() []bool { return []bool{v[0].Favorite} }
+				}},
+				{"artist", func() (any, func() []bool) { v := ar(); return &v, func() []bool { return []bool{v.Favorite} } }},
+				{"artists", func() (any, func() []bool) {
+					v := []source.Artist{ar()}
+					return v, func() []bool { return []bool{v[0].Favorite} }
+				}},
+				{"artist list", func() (any, func() []bool) {
+					v := []source.Artist{ar()}
+					return &v, func() []bool { return []bool{v[0].Favorite} }
+				}},
+				{"playlist", func() (any, func() []bool) {
+					v := source.Playlist{Library: "srv", Tracks: []source.Track{tr()}}
+					return &v, func() []bool { return []bool{v.Tracks[0].Favorite} }
+				}},
+				{"search result", func() (any, func() []bool) {
+					v := source.SearchResult{Tracks: []source.Track{tr()}, Albums: []source.Album{al()}, Artists: []source.Artist{ar()}}
+					return &v, func() []bool { return []bool{v.Tracks[0].Favorite, v.Albums[0].Favorite, v.Artists[0].Favorite} }
+				}},
+				{"catalog page", func() (any, func() []bool) {
+					v := source.CatalogPage{Tracks: []source.Track{tr()}, Albums: []source.Album{al()}, Artists: []source.Artist{ar()},
+						Playlists: []source.Playlist{{Tracks: []source.Track{tr()}}}}
+					return &v, func() []bool {
+						return []bool{v.Tracks[0].Favorite, v.Albums[0].Favorite, v.Artists[0].Favorite, v.Playlists[0].Tracks[0].Favorite}
+					}
+				}},
+				{"artist page", func() (any, func() []bool) {
+					v := source.ArtistPage{Artist: ar(), TopTracks: []source.Track{tr()}, Sections: []source.ArtistSection{{Albums: []source.Album{al()}}},
+						Related: []source.Artist{ar()}}
+					return &v, func() []bool {
+						return []bool{v.Artist.Favorite, v.TopTracks[0].Favorite, v.Sections[0].Albums[0].Favorite, v.Related[0].Favorite}
+					}
+				}},
+				{"track page", func() (any, func() []bool) {
+					v := source.TrackPage{Tracks: []source.Track{tr()}}
+					return &v, func() []bool { return []bool{v.Tracks[0].Favorite} }
+				}},
+				{"shelves", func() (any, func() []bool) {
+					t1, a1, r1 := tr(), al(), ar()
+					v := []source.Shelf{{Items: []source.ShelfItem{{Type: "track", Track: &t1}, {Type: "album", Album: &a1},
+						{Type: "artist", Artist: &r1}, {Type: "playlist", Playlist: &source.Playlist{}}}}}
+					return &v, func() []bool { return []bool{t1.Favorite, a1.Favorite, r1.Favorite} }
+				}},
+			} {
+				t.Run(tt.name, func(t *testing.T) {
+					v, favorites := tt.v()
+					m.OverlayFavorites(ctx, v)
+					for i, f := range favorites() {
+						assert.True(t, f, "item %d", i)
+					}
+				})
+			}
+		}},
+		// Duplicates across libraries are separate rows, each following its own
+		// library's switch.
+		{"one song in two libraries follows each switch", func(t *testing.T, ctx context.Context) {
+			m, store, _, _ := syncedFavorites(t)
+			other := newCatalogServer(3)
+			other.tracks[1].Favorite = true
+			require.NoError(t, store.AddLibrary(ctx, source.Library{ID: "two", Kind: "fake2", Name: "Two", Enabled: true,
+				Config: map[string]any{"url": "http://b", "username": "dani"}}))
+			m.registry["fake2"] = func(l source.Library, _ source.Env) (source.Source, error) { other.lib = l; return other, nil }
+			lib, err := m.Library(ctx, "two")
+			require.NoError(t, err)
+			m.build(lib)
+			_, err = m.Scan(ctx, "two", nil)
+			require.NoError(t, err)
+
+			syncOff(t, m, "srv")
+			res, err := m.Favorites(ctx)
+			require.NoError(t, err)
+			var libs []string
+			for _, tr := range res.Tracks {
+				libs = append(libs, tr.Library+"/"+tr.ID)
+			}
+			assert.Equal(t, []string{"two/t1"}, libs)
+
+			live := []source.Track{{Library: "srv", ID: "t1", Favorite: true}, {Library: "two", ID: "t1", Favorite: true}}
+			m.OverlayFavorites(ctx, live)
+			assert.False(t, live[0].Favorite)
+			assert.True(t, live[1].Favorite)
+		}},
+		// With sync off a heart is the app's alone: it doesn't reach the service, and
+		// neither a walk nor a refresh brings the service's likes in.
+		{"hearts stay in the app", func(t *testing.T, ctx context.Context) {
+			s := testenv.NewSteps(t)
+			m, store, server, _ := syncedFavorites(s.T)
+			syncOff(s.T, m, "srv")
+			f, err := m.FavoritesFor("srv")
+			require.NoError(s, err)
+
+			s.Step("a heart is kept and not sent")
+			require.NoError(s, f.SetFavorite(ctx, source.ItemTrack, "t0", true))
+			assert.Zero(s, server.hearts.Load())
+			assert.Equal(s, []string{"t0"}, favoriteIDs(s, m))
+			res, err := f.Favorites(ctx)
+			require.NoError(s, err)
+			require.Len(s, res.Tracks, 1)
+			assert.Equal(s, "t0", res.Tracks[0].ID)
+
+			s.Step("a walk brings ratings and plays but no likes")
+			server.set(func() {
+				server.stamp = "s2"
+				server.tracks[1].Rating = 4
+				server.favorite = source.SearchResult{Tracks: []source.Track{{ID: "t1"}, {ID: "t2"}}, Albums: []source.Album{{ID: "al"}}}
+				server.recent = []source.Track{{ID: "t1", PlayCount: 7}}
+			})
+			_, err = m.Scan(ctx, "srv", nil)
+			require.NoError(s, err)
+			assert.Equal(s, []string{"t0"}, favoriteIDs(s, m))
+
+			s.Step("a refresh brings none either")
+			require.NoError(s, m.refreshMarks(ctx, "srv", server, CatalogHooks{}))
+			assert.Equal(s, []string{"t0"}, favoriteIDs(s, m))
+			t1, err := store.Track(ctx, "srv", "t1")
+			require.NoError(s, err)
+			assert.Equal(s, 4, t1.Rating)
+			assert.Equal(s, 7, t1.PlayCount)
+
+			s.Step("with sync on again a heart goes to the server")
+			_, err = m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(true)})
+			require.NoError(s, err)
+			f, err = m.FavoritesFor("srv")
+			require.NoError(s, err)
+			require.NoError(s, f.SetFavorite(ctx, source.ItemTrack, "t2", true))
+			assert.Equal(s, int32(1), server.hearts.Load())
+		}},
+		// Tracks shown outside the lists carry the app's hearts and never the
+		// service's likes, also with the server down.
+		{"shown tracks carry them", func(t *testing.T, ctx context.Context) {
+			s := testenv.NewSteps(t)
+			m, _, server, _ := syncedFavorites(s.T)
+			live := func() source.CatalogResult {
+				return source.CatalogResult{
+					Tracks:    []source.Track{{Library: "srv", ID: "t0", Favorite: true}, {Library: "srv", ID: "x"}},
+					Albums:    []source.Album{{Library: "srv", ID: "al", Favorite: true, Tracks: []source.Track{{ID: "x"}}}},
+					Artists:   []source.Artist{{Library: "srv", ID: "ar", Favorite: true}},
+					Playlists: []source.Playlist{{Library: "srv", ID: "p", Tracks: []source.Track{{Library: "srv", ID: "x"}}}},
+				}
+			}
+
+			s.Step("with sync on live results are untouched")
+			on := live()
+			m.OverlayFavorites(ctx, &on)
+			assert.Equal(s, live(), on)
+
+			s.Step("with sync off they show the app's hearts only")
+			syncOff(s.T, m, "srv")
+			f, err := m.FavoritesFor("srv")
+			require.NoError(s, err)
+			require.NoError(s, f.SetFavorite(ctx, source.ItemTrack, "x", true))
+			off := live()
+			m.OverlayFavorites(ctx, &off)
+			assert.False(s, off.Tracks[0].Favorite)
+			assert.True(s, off.Tracks[1].Favorite)
+			assert.False(s, off.Albums[0].Favorite)
+			assert.True(s, off.Albums[0].Tracks[0].Favorite, "an album's track takes the album's library")
+			assert.False(s, off.Artists[0].Favorite)
+			assert.True(s, off.Playlists[0].Tracks[0].Favorite)
+
+			s.Step("so do tracks looked up one by one")
+			got, err := m.Tracks(ctx, []source.Ref{{Library: "srv", ID: "x"}, {Library: "srv", ID: "t0"}})
+			require.NoError(s, err)
+			assert.True(s, got[0].Favorite)
+			assert.False(s, got[1].Favorite)
+
+			s.Step("and an offline copy's snapshot with the server down")
+			m.SetOffline(bareSnapshot{fakeOffline{cached: "t0"}})
+			require.NoError(s, f.SetFavorite(ctx, source.ItemTrack, "t0", true))
+			server.set(func() { server.pingErr = errors.New("connection refused") })
+			m.Recheck(ctx)
+			got, err = m.Tracks(ctx, []source.Ref{{Library: "srv", ID: "t0"}, {Library: "srv", ID: "t1"}})
+			require.NoError(s, err)
+			assert.True(s, got[0].Favorite, "a snapshot without a library takes the ref's")
+			assert.False(s, got[1].Favorite)
+
+			s.Step("a heart that can't be read shows as none")
+			gone, cancel := context.WithCancel(ctx)
+			cancel()
+			tracks := []source.Track{{Library: "srv", ID: "t0", Favorite: true}}
+			m.OverlayFavorites(gone, tracks)
+			assert.False(s, tracks[0].Favorite, "the service's like never shows through")
+		}},
+		// With sync off, a heart on an item the service doesn't hold is the app's
+		// only record of it: a walk keeps the item, and the album stays off the album
+		// list, which holds what the service saved.
+		{"catalog-only items survive a walk", func(t *testing.T, ctx context.Context) {
+			server := newCatalogServer(2)
+			server.albumByID = map[string]source.Album{"x": {ID: "x", Name: "Fresh", Tracks: []source.Track{{ID: "x1", Title: "One"}, {ID: "x2", Title: "Two"}}},
+				"empty": {ID: "empty", Name: "No tracks"}}
+			m, store := catalogManager(t, server)
+			_, err := m.Scan(ctx, "srv", nil)
+			require.NoError(t, err)
+			_, err = m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(false)})
+			require.NoError(t, err)
+
+			on := true
+			m.MarkChanged(ctx, "srv", source.ItemTrack, "new", &on, nil)
+			m.MarkChanged(ctx, "srv", source.ItemAlbum, "x", &on, nil)
+			m.MarkChanged(ctx, "srv", source.ItemAlbum, "empty", &on, nil)
+			require.Eventually(t, func() bool { return len(favoriteIDs(t, m)) == 3 }, testenv.Wait, time.Millisecond)
+			listed, err := store.Albums(ctx, "srv", "")
+			require.NoError(t, err)
+			assert.Equal(t, []string{"al"}, ids(listed))
+
+			server.set(func() { server.stamp = "s2" })
+			_, err = m.Scan(ctx, "srv", nil)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, []string{"new", "x", "empty"}, favoriteIDs(t, m))
+			album, err := store.Album(ctx, "srv", "x")
+			require.NoError(t, err)
+			assert.Len(t, album.Tracks, 2)
+			listed, err = store.Albums(ctx, "srv", "")
+			require.NoError(t, err)
+			assert.Equal(t, []string{"al"}, ids(listed))
+		}},
+		// With Sync favorites off a walk still brings ratings, and switching it off
+		// clears every heart but keeps them.
+		{"a walk keeps ratings and hearts", func(t *testing.T, ctx context.Context) {
+			s := testenv.NewSteps(t)
+			on := true
+
+			s.Step("a walk leaving favorites alone writes ratings, not likes")
+			store := serverStore(s.T)
+			require.NoError(s, store.SetMark(ctx, "srv", source.ItemTrack, "hearted", &on, nil))
+			b := store.BeginCatalog("srv", 1, 1<<40)
+			b.LeaveFavorites()
+			require.NoError(s, b.PutServerTrack(ctx, source.Track{ID: "hearted", Rating: 4}, false))
+			require.NoError(s, b.PutServerTrack(ctx, source.Track{ID: "liked", Favorite: true, Rating: 2}, false))
+			require.NoError(s, b.PutServerTrack(ctx, source.Track{ID: "only-liked", Favorite: true}, false))
+			require.NoError(s, b.PutServerArtist(ctx, source.Artist{ID: "ar", Name: "Followed", Favorite: true}, false))
+			_, err := b.Finish(ctx)
+			require.NoError(s, err)
+			fav, rating := markOf(s.T, store, source.ItemTrack, "hearted")
+			assert.True(s, fav)
+			assert.Equal(s, 4, rating)
+			fav, rating = markOf(s.T, store, source.ItemTrack, "liked")
+			assert.False(s, fav, "the service's like stays out")
+			assert.Equal(s, 2, rating)
+			favs, err := store.Favorites(ctx, "srv")
+			require.NoError(s, err)
+			require.Len(s, favs.Tracks, 1)
+			assert.Equal(s, "hearted", favs.Tracks[0].ID)
+			assert.Empty(s, favs.Artists)
+
+			s.Step("this device's hearts can be read back to send them later")
+			store = serverStore(s.T)
+			put(s.T, store, 1, []source.Artist{{ID: "ar", Name: "A", Favorite: true}}, nil,
+				[]source.Track{{ID: "server", Favorite: true, Rating: 3}, {ID: "rated", Rating: 5}})
+			require.NoError(s, store.SetMark(ctx, "srv", source.ItemAlbum, "here", &on, nil))
+			require.NoError(s, store.SetMark(ctx, "srv", source.ItemTrack, "here-too", &on, nil))
+			local, err := store.LocalFavorites(ctx, "srv")
+			require.NoError(s, err)
+			assert.ElementsMatch(s, []MarkRef{{source.ItemAlbum, "here"}, {source.ItemTrack, "here-too"}}, local)
+
+			s.Step("a clear takes every heart and keeps ratings")
+			cleared, err := store.ClearFavorites(ctx, "srv")
+			require.NoError(s, err)
+			assert.ElementsMatch(s, []MarkChange{{source.ItemArtist, "ar", false}, {source.ItemTrack, "server", false},
+				{source.ItemAlbum, "here", false}, {source.ItemTrack, "here-too", false}}, cleared)
+			favs, err = store.Favorites(ctx, "srv")
+			require.NoError(s, err)
+			assert.Empty(s, favs.Tracks)
+			assert.Empty(s, favs.Artists)
+			_, rating = markOf(s.T, store, source.ItemTrack, "server")
+			assert.Equal(s, 3, rating)
+			_, rating = markOf(s.T, store, source.ItemTrack, "rated")
+			assert.Equal(s, 5, rating)
+			local, err = store.LocalFavorites(ctx, "srv")
+			require.NoError(s, err)
+			assert.Empty(s, local)
+		}},
 	} {
-		_, err := m.SetOptions(ctx, c.lib, c.o)
-		assert.Error(s, err, name)
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := t.Context()
+			tt.run(t, ctx)
+		})
 	}
-	unchanged("loc", "srv")
+}
 
-	s.Step("a library that failed to build is refused as unavailable")
-	_, err := m.SetOptions(ctx, "bad", Options{SyncFavorites: boolPtr(false)})
-	require.ErrorIs(s, err, errUnavailable)
+// Switching the sync, and what is read while it switches.
+func TestSwitchingFavoritesSync(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		run  func(t *testing.T, ctx context.Context)
+	}{
+		// Off clears the library's hearts and keeps ratings, and every client hears it
+		// once; on again returns the app's own hearts to send.
+		{"off and on", func(t *testing.T, ctx context.Context) {
+			s := testenv.NewSteps(t)
+			m, store, server, marks := syncedFavorites(s.T)
+			require.NoError(s, store.SetMark(ctx, "srv", source.ItemTrack, "t0", boolPtr(true), nil))
+			require.ElementsMatch(s, []string{"t0", "t1", "al"}, favoriteIDs(s, m))
+			var mu sync.Mutex
+			var queued [][]string
+			m.StartCatalogs(ctx, CatalogHooks{TracksMarked: func(_ context.Context, lib string, ids []string, favorite bool) {
+				mu.Lock()
+				defer mu.Unlock()
+				if lib == "srv" && !favorite {
+					queued = append(queued, slices.Sorted(slices.Values(ids)))
+				}
+			}})
+			before, err := m.get("srv")
+			require.NoError(s, err)
+			off := func() []MarkRef {
+				send, err := m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(false)})
+				require.NoError(s, err)
+				return send
+			}
 
-	s.Step("the key can't be slipped in through an edit")
-	_, err = m.Update(ctx, "srv", "", map[string]any{source.ConfigSyncFavorites: false}, nil)
-	require.Error(s, err)
-	assert.True(s, m.SyncFavorites("srv"))
-	assert.NotEmpty(s, favoriteIDs(s, m))
-	unchanged("srv")
+			s.Step("off clears the hearts, with one event per kind however many there are")
+			assert.Empty(s, off())
+			assert.Empty(s, favoriteIDs(s, m))
+			got := marks()
+			for _, e := range got {
+				if ids, ok := e["ids"].([]string); ok {
+					slices.Sort(ids)
+				}
+			}
+			assert.ElementsMatch(s, []map[string]any{
+				{"library": "srv", "kind": source.ItemTrack, "ids": []string{"t0", "t1"}, "favorite": false},
+				{"library": "srv", "kind": source.ItemAlbum, "ids": []string{"al"}, "favorite": false},
+				{"library": "srv", "reset": true},
+			}, got)
+			mu.Lock()
+			assert.Equal(s, [][]string{{"t0", "t1"}}, queued)
+			mu.Unlock()
 
-	s.Step("a library without favorites hands none out")
-	_, err = m.FavoritesFor("loc")
-	assert.ErrorContains(s, err, "does not support favorites")
-	_, err = m.FavoritesFor("gone")
-	assert.Error(s, err)
+			s.Step("ratings, other settings and the running source stay")
+			t2, err := store.Track(ctx, "srv", "t2")
+			require.NoError(s, err)
+			assert.Equal(s, 3, t2.Rating)
+			lib, err := m.Library(ctx, "srv")
+			require.NoError(s, err)
+			assert.Equal(s, false, lib.Config[source.ConfigSyncFavorites])
+			assert.Equal(s, "http://a", lib.Config["url"])
+			assert.False(s, m.SyncFavorites("srv"))
+			after, err := m.get("srv")
+			require.NoError(s, err)
+			assert.Same(s, before.(*catalogServer), after.(*catalogServer), "the source isn't rebuilt")
+
+			s.Step("asking for off again publishes nothing")
+			n := len(marks())
+			off()
+			assert.Len(s, marks(), n)
+
+			s.Step("the option survives a restart")
+			next := NewManager(store, source.Registry{"fake": func(source.Library, source.Env) (source.Source, error) {
+				return server, nil
+			}}, source.Env{Secrets: noSecrets{}})
+			s.Cleanup(next.Close)
+			require.NoError(s, next.Load(ctx))
+			assert.False(s, next.SyncFavorites("srv"), "known before the build is done")
+			next.awaitAll(ctx)
+			assert.Equal(s, boolPtr(false), syncOption(s, next, "srv"))
+
+			s.Step("on again returns the app's own hearts to send, and only once")
+			require.NoError(s, store.SetMark(ctx, "srv", source.ItemTrack, "t0", boolPtr(true), nil))
+			send, err := m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(true)})
+			require.NoError(s, err)
+			assert.Equal(s, []MarkRef{{Kind: source.ItemTrack, ID: "t0"}}, send)
+			assert.True(s, m.SyncFavorites("srv"))
+			assert.Equal(s, []string{"t0"}, favoriteIDs(s, m), "the service's likes wait for the refresh")
+			send, err = m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(true)})
+			require.NoError(s, err)
+			assert.Empty(s, send, "the same value does nothing")
+		}},
+		// A clear that fails leaves sync off; asking for off again finishes it.
+		{"again finishes a failed clear", func(t *testing.T, ctx context.Context) {
+			m, store, _, marks := syncedFavorites(t)
+			_, err := store.db.ExecContext(ctx, `CREATE TRIGGER no_clear BEFORE UPDATE OF favorite ON marks
+				BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+			require.NoError(t, err)
+
+			_, err = m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(false)})
+			require.Error(t, err)
+			require.NotEmpty(t, favoriteIDs(t, m))
+			assert.NotContains(t, marks(), map[string]any{"library": "srv", "reset": true})
+
+			_, err = store.db.ExecContext(ctx, "DROP TRIGGER no_clear")
+			require.NoError(t, err)
+			_, err = m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(false)})
+			require.NoError(t, err)
+			assert.Empty(t, favoriteIDs(t, m))
+			assert.Contains(t, marks(), map[string]any{"library": "srv", "reset": true})
+			assert.False(t, m.SyncFavorites("srv"))
+		}},
+		{"a refresh applies likes only when synced", func(t *testing.T, ctx context.Context) {
+			t.Run("synced", func(t *testing.T) {
+				m, _, server, _ := syncedFavorites(t)
+				m.StartCatalogs(ctx, CatalogHooks{})
+				server.set(func() {
+					server.favorite = source.SearchResult{Tracks: []source.Track{{ID: "t0"}, {ID: "t1"}}, Albums: []source.Album{{ID: "al"}}}
+				})
+
+				require.NoError(t, m.RefreshFavorites(ctx, "srv"))
+				assert.ElementsMatch(t, []string{"t0", "t1", "al"}, favoriteIDs(t, m))
+			})
+			t.Run("not synced", func(t *testing.T) {
+				server := newCatalogServer(3)
+				server.favorite = source.SearchResult{Tracks: []source.Track{{ID: "t2"}}}
+				m, store := catalogManager(t, server)
+				m.StartCatalogs(ctx, CatalogHooks{})
+
+				require.NoError(t, m.RefreshFavorites(ctx, "srv"))
+				server.set(func() { assert.Zero(t, server.favCalls, "the service isn't asked") })
+				var n int
+				require.NoError(t, store.db.QueryRowContext(ctx, "SELECT count(*) FROM marks WHERE favorite = 1").Scan(&n))
+				assert.Zero(t, n)
+			})
+		}},
+		// The service's likes read before Sync favorites went off aren't written
+		// after it.
+		{"a late refresh writes nothing", func(t *testing.T, ctx context.Context) {
+			server := newCatalogServer(2)
+			server.favorite = source.SearchResult{Tracks: []source.Track{{ID: "t0"}}}
+			slow := &slowFavorites{catalogServer: server, entered: make(chan struct{}), release: make(chan struct{})}
+			m, _ := catalogManagerOf(t, server, slow)
+			_, err := m.Scan(ctx, "srv", nil)
+			require.NoError(t, err)
+			m.StartCatalogs(ctx, CatalogHooks{})
+
+			refreshed := make(chan error, 1)
+			go func() { refreshed <- m.RefreshFavorites(ctx, "srv") }()
+			<-slow.entered
+			_, err = m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(false)})
+			require.NoError(t, err)
+			close(slow.release)
+
+			require.NoError(t, <-refreshed)
+			assert.Empty(t, favoriteIDs(t, m))
+		}},
+		// A heart that was waiting to be sent when the likes were read can be missing
+		// from them; once it has gone out it is no longer pending, and the refresh
+		// must not take it off.
+		{"a late refresh keeps a sent heart", func(t *testing.T, ctx context.Context) {
+			server := newCatalogServer(3)
+			server.favorite = source.SearchResult{Tracks: []source.Track{{ID: "t1"}}}
+			slow := &slowFavorites{catalogServer: server, entered: make(chan struct{}), release: make(chan struct{})}
+			m, store := catalogManagerOf(t, server, slow)
+			_, err := m.Scan(ctx, "srv", nil)
+			require.NoError(t, err)
+			require.NoError(t, store.SetMark(ctx, "srv", source.ItemTrack, "t2", boolPtr(true), nil))
+			_, err = store.db.ExecContext(ctx, "UPDATE marks SET changed_at = changed_at - 60")
+			require.NoError(t, err)
+			var sending atomic.Bool
+			sending.Store(true)
+			m.StartCatalogs(ctx, CatalogHooks{Pending: func(_, _, id string) bool { return id == "t2" && sending.Load() }})
+
+			refreshed := make(chan error, 1)
+			go func() { refreshed <- m.RefreshFavorites(ctx, "srv") }()
+			<-slow.entered
+			sending.Store(false)
+			close(slow.release)
+
+			require.NoError(t, <-refreshed)
+			assert.ElementsMatch(t, []string{"t1", "t2"}, favoriteIDs(t, m))
+		}},
+		// An option is shown and taken only by a library it applies to.
+		{"refused where it doesn't apply", func(t *testing.T, ctx context.Context) {
+			s := testenv.NewSteps(t)
+			m, store, _, _ := syncedFavorites(s.T)
+			require.NoError(s, store.AddLibrary(ctx, source.Library{ID: "loc", Kind: "local", Name: "Local", Enabled: true,
+				Config: map[string]any{}}))
+			require.NoError(s, store.AddLibrary(ctx, source.Library{ID: "bad", Kind: "broken", Name: "Bad", Enabled: true,
+				Config: map[string]any{"url": "http://b"}}))
+			m.registry["local"] = func(l source.Library, _ source.Env) (source.Source, error) { return plainSource{l}, nil }
+			m.registry["broken"] = func(source.Library, source.Env) (source.Source, error) { return nil, errors.New("no keyring") }
+			for _, id := range []string{"loc", "bad"} {
+				lib, err := m.Library(ctx, id)
+				require.NoError(s, err)
+				m.build(lib)
+			}
+			unchanged := func(ids ...string) {
+				for _, id := range ids {
+					lib, err := m.Library(ctx, id)
+					require.NoError(s, err)
+					assert.NotContains(s, lib.Config, source.ConfigSyncFavorites, id)
+					assert.NotContains(s, lib.Config, source.ConfigHideAI, id)
+				}
+			}
+
+			s.Step("the list shows each option only where it applies")
+			assert.Equal(s, boolPtr(true), syncOption(s, m, "srv"))
+			assert.Nil(s, syncOption(s, m, "loc"))
+			assert.Nil(s, hideOption(s, m, "srv"))
+
+			s.Step("a local library, an empty change and a missing filter are refused")
+			for name, c := range map[string]struct {
+				lib string
+				o   Options
+			}{
+				"local library":          {"loc", Options{SyncFavorites: boolPtr(false)}},
+				"nothing given":          {"srv", Options{}},
+				"no AI filter to switch": {"srv", Options{HideAI: boolPtr(false)}},
+			} {
+				_, err := m.SetOptions(ctx, c.lib, c.o)
+				assert.Error(s, err, name)
+			}
+			unchanged("loc", "srv")
+
+			s.Step("a library that failed to build is refused as unavailable")
+			_, err := m.SetOptions(ctx, "bad", Options{SyncFavorites: boolPtr(false)})
+			require.ErrorIs(s, err, errUnavailable)
+
+			s.Step("the key can't be slipped in through an edit")
+			_, err = m.Update(ctx, "srv", "", map[string]any{source.ConfigSyncFavorites: false}, nil)
+			require.Error(s, err)
+			assert.True(s, m.SyncFavorites("srv"))
+			assert.NotEmpty(s, favoriteIDs(s, m))
+			unchanged("srv")
+
+			s.Step("a library without favorites hands none out")
+			_, err = m.FavoritesFor("loc")
+			assert.ErrorContains(s, err, "does not support favorites")
+			_, err = m.FavoritesFor("gone")
+			assert.Error(s, err)
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := t.Context()
+			tt.run(t, ctx)
+		})
+	}
+}
+
+// Per-library options: their defaults, that they reach the source, and that
+// writes made at once keep each other.
+func TestLibraryOptions(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		run  func(t *testing.T)
+	}{
+		{"hiding AI is on by default", func(t *testing.T) {
+			for name, c := range map[string]struct {
+				config map[string]any
+				want   bool
+			}{
+				"nothing stored": {map[string]any{}, true},
+				"stored on":      {map[string]any{source.ConfigHideAI: true}, true},
+				"stored off":     {map[string]any{source.ConfigHideAI: false}, false},
+				"a stray value":  {map[string]any{source.ConfigHideAI: "no"}, true},
+			} {
+				t.Run(name, func(t *testing.T) {
+					m, _, src := aiManager(t, c.config)
+					assert.Equal(t, &c.want, hideOption(t, m, "yt"))
+					on, n := src.last()
+					assert.Equal(t, c.want, on, "the built source is told")
+					assert.Equal(t, 1, n)
+				})
+			}
+		}},
+		{"setting hide AI", func(t *testing.T) {
+			s := testenv.NewSteps(t)
+			ctx := t.Context()
+			m, store, src := aiManager(s.T, map[string]any{})
+			before, err := m.get("yt")
+			require.NoError(s, err)
+
+			s.Step("it can't be set through an edit, or with a sync option the library lacks")
+			_, err = m.Update(ctx, "yt", "", map[string]any{source.ConfigHideAI: false}, nil)
+			require.Error(s, err)
+			_, err = m.SetOptions(ctx, "yt", Options{HideAI: boolPtr(false), SyncFavorites: boolPtr(false)})
+			require.ErrorIs(s, err, errOwnFavorites)
+			assert.Equal(s, boolPtr(true), hideOption(s, m, "yt"), "nothing was applied")
+
+			s.Step("off reaches the running source, is stored and tells every client once")
+			var events atomic.Int32
+			m.SetPublish(func(string, any) { events.Add(1) })
+			m.PublishChanges(ctx)
+			events.Store(0)
+			send, err := m.SetOptions(ctx, "yt", Options{HideAI: boolPtr(false)})
+			require.NoError(s, err, "no sync option is needed")
+			assert.Empty(s, send)
+			assert.EqualValues(s, 1, events.Load(), "an open window learns of the change, whoever made it")
+			on, _ := src.last()
+			assert.False(s, on)
+			assert.Equal(s, boolPtr(false), hideOption(s, m, "yt"))
+			after, err := m.get("yt")
+			require.NoError(s, err)
+			assert.Same(s, before, after, "the source isn't rebuilt")
+			lib, err := m.Library(ctx, "yt")
+			require.NoError(s, err)
+			assert.Equal(s, false, lib.Config[source.ConfigHideAI])
+
+			s.Step("it survives a restart")
+			next := NewManager(store, source.Registry{"ai": func(l source.Library, _ source.Env) (source.Source, error) {
+				return &aiSource{plainSource: plainSource{l}}, nil
+			}}, source.Env{Secrets: noSecrets{}})
+			s.Cleanup(next.Close)
+			require.NoError(s, next.Load(ctx))
+			next.awaitAll(ctx)
+			assert.Equal(s, boolPtr(false), hideOption(s, next, "yt"))
+
+			s.Step("on again reaches the source")
+			_, err = m.SetOptions(ctx, "yt", Options{HideAI: boolPtr(true)})
+			require.NoError(s, err)
+			on, _ = src.last()
+			assert.True(s, on)
+			assert.Equal(s, boolPtr(true), hideOption(s, m, "yt"))
+		}},
+		{"an edit's probe knows the metered state", func(t *testing.T) {
+			store, err := Open(t.Context(), dbPath(t))
+			require.NoError(t, err)
+			t.Cleanup(func() { store.Close() })
+			lib := source.Library{ID: "yt", Kind: "ai", Name: "YT", Enabled: true, Config: map[string]any{}}
+			require.NoError(t, store.AddLibrary(t.Context(), lib))
+			var mu sync.Mutex
+			var metered []bool
+			m := NewManager(store, source.Registry{"ai": func(l source.Library, env source.Env) (source.Source, error) {
+				mu.Lock()
+				defer mu.Unlock()
+				metered = append(metered, env.Metered != nil)
+				return &aiSource{plainSource: plainSource{l}}, nil
+			}}, source.Env{Secrets: noSecrets{}})
+			t.Cleanup(m.Close)
+			require.NoError(t, m.Load(t.Context()))
+			m.awaitAll(t.Context())
+
+			mu.Lock()
+			metered = nil
+			mu.Unlock()
+			_, err = m.Update(t.Context(), "yt", "Renamed", nil, nil)
+			require.NoError(t, err)
+			mu.Lock()
+			defer mu.Unlock()
+			require.NotEmpty(t, metered, "the edit builds a probe")
+			assert.NotContains(t, metered, false, "a probe that shares the checks' state must know the connection too")
+		}},
+		{"metered waits for the connection", func(t *testing.T) {
+			m, _, _ := aiManager(t, map[string]any{})
+			release := make(chan struct{})
+			answer := make(chan bool, 1)
+			go func() { answer <- m.env.Metered() }()
+			select {
+			case <-answer:
+				t.Fatal("answered before the catalogs were started")
+			case <-time.After(50 * time.Millisecond):
+			}
+			m.StartCatalogs(t.Context(), CatalogHooks{WatchMetered: func(ctx context.Context, on func(bool)) bool {
+				<-release
+				return true
+			}})
+			select {
+			case <-answer:
+				t.Fatal("answered before the state was known")
+			case <-time.After(50 * time.Millisecond):
+			}
+			close(release)
+			select {
+			case metered := <-answer:
+				assert.True(t, metered)
+			case <-time.After(testenv.Wait):
+				t.Fatal("no answer once the state is known")
+			}
+		}},
+		{"preferring songs is on by default", func(t *testing.T) {
+			ctx := t.Context()
+			store, err := Open(ctx, dbPath(t))
+			require.NoError(t, err)
+			t.Cleanup(func() { store.Close() })
+			require.NoError(t, store.AddLibrary(ctx, source.Library{ID: "yt", Kind: "songs", Name: "YT", Enabled: true, Config: map[string]any{}}))
+			var told []bool
+			registry := source.Registry{"songs": func(l source.Library, _ source.Env) (source.Source, error) {
+				return songSource{plainSource{l}, &told}, nil
+			}}
+			open := func() (*Manager, *bool) {
+				m := NewManager(store, registry, source.Env{Secrets: noSecrets{}})
+				t.Cleanup(m.Close)
+				require.NoError(t, m.Load(ctx))
+				m.awaitAll(ctx)
+				infos, err := m.List(ctx)
+				require.NoError(t, err)
+				return m, infos[len(infos)-1].PreferSongs
+			}
+
+			m, on := open()
+			assert.Equal(t, boolPtr(true), on)
+			_, err = m.Update(ctx, "yt", "", map[string]any{source.ConfigPreferSongs: false}, nil)
+			require.Error(t, err, "it is an option of the running source, not an edit")
+			_, err = m.SetOptions(ctx, "yt", Options{PreferSongs: boolPtr(false)})
+			require.NoError(t, err)
+			assert.Equal(t, []bool{true, false}, told)
+
+			_, on = open()
+			assert.Equal(t, boolPtr(false), on, "it survives a restart")
+			assert.Equal(t, []bool{true, false, false}, told)
+		}},
+		{"an option set during an update", func(t *testing.T) {
+			s := testenv.NewSteps(t)
+			ctx := context.Background()
+			store, err := Open(ctx, dbPath(t))
+			require.NoError(s, err)
+			t.Cleanup(func() { store.Close() })
+			require.NoError(s, store.AddLibrary(ctx, source.Library{ID: "lib", Kind: "fake", Name: "Lib", Enabled: true}))
+			var hold, down atomic.Bool
+			ping := make(chan struct{})
+			close(ping)
+			probing, release := make(chan struct{}), make(chan struct{})
+			m := NewManager(store, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {
+				if hold.CompareAndSwap(true, false) {
+					close(probing)
+					<-release
+				}
+				return &fakeServer{lib: l, down: &down, ping: ping}, nil
+			}}, source.Env{Secrets: sinkSecrets{}})
+			t.Cleanup(m.Close)
+			require.NoError(s, m.Load(ctx))
+			m.awaitAll(ctx)
+
+			s.Step("an option changes while the update waits for its probe")
+			hold.Store(true)
+			done := make(chan error, 1)
+			go func() {
+				_, err := m.Update(ctx, "lib", "Renamed", map[string]any{"edited": true}, nil)
+				done <- err
+			}()
+			<-probing
+			require.NoError(s, m.SetConfig(ctx, "lib", "writeMarks", true))
+			require.NoError(s, store.SetEnabled(ctx, "lib", false))
+			close(release)
+			require.NoError(s, <-done)
+
+			s.Step("both changes are stored")
+			lib, err := m.Library(ctx, "lib")
+			require.NoError(s, err)
+			assert.Equal(s, map[string]any{"edited": true, "writeMarks": true}, lib.Config)
+			assert.Equal(s, "Renamed", lib.Name)
+			assert.False(s, lib.Enabled)
+		}},
+		{"options set at once", func(t *testing.T) {
+			ctx := context.Background()
+			store, err := Open(ctx, dbPath(t))
+			require.NoError(t, err)
+			t.Cleanup(func() { store.Close() })
+			require.NoError(t, store.AddLibrary(ctx, source.Library{ID: "lib", Kind: "fake", Name: "Lib", Enabled: true}))
+			m := NewManager(store, source.Registry{}, source.Env{})
+			t.Cleanup(m.Close)
+			want := map[string]any{}
+			var wg sync.WaitGroup
+			for _, key := range strings.Fields("a b c d e f g h") {
+				want[key] = true
+				wg.Go(func() { assert.NoError(t, m.SetConfig(ctx, "lib", key, true)) })
+			}
+			wg.Wait()
+			lib, err := m.Library(ctx, "lib")
+			require.NoError(t, err)
+			assert.Equal(t, want, lib.Config)
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.run(t)
+		})
+	}
 }

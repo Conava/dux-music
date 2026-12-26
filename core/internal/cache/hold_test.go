@@ -169,15 +169,3 @@ func TestDeletingALinedUpCopy(t *testing.T) {
 		})
 	}
 }
-
-// Copies further off don't keep the next track out of a full buffer.
-func TestPrefetchMakesRoomForTheNextTrack(t *testing.T) {
-	e, ctx := pf(t)
-	e.limitTo(120)
-	e.c.SetPrefetch(ctx, false)
-	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "b", "c", "d"))
-	e.buffer(t, "b", "c", "d")
-	e.at(ctx, player.StatePlaying, 1, queueOf(e.lib, player.RepeatOff, "a", "b", "x", "c", "d"))
-	e.buffer(t, "b", "x", "c")
-	assert.Equal(t, 1, e.hits("d"), "the furthest copy went and isn't fetched again")
-}

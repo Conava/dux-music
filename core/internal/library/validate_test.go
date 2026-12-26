@@ -6,7 +6,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -65,145 +64,6 @@ func refusal(err error) Detailed {
 		return Detailed{Reason: Reason{Code: r.Code}}
 	}
 	return Detailed{}
-}
-
-// A typo'd, doubled or nested folder would become a broken or duplicate
-// library; a parent of a library's folder or an unrelated one is fine.
-// Folders shared through the document portal compare by their host paths,
-// since each pick gets its own document folder, also within one library.
-func TestAddRefusesMissingAndTakenFolders(t *testing.T) {
-	dir := t.TempDir()
-	music := filepath.Join(dir, "music")
-	require.NoError(t, os.MkdirAll(filepath.Join(music, "rock"), 0o755))
-	require.NoError(t, os.Mkdir(filepath.Join(dir, "other"), 0o755))
-	file := filepath.Join(dir, "song.flac")
-	require.NoError(t, os.WriteFile(file, nil, 0o644))
-	docMusic, docRock, docOther := filepath.Join(dir, "doc", "a1", "music"), filepath.Join(dir, "doc", "b2", "rock"), filepath.Join(dir, "doc", "c3", "other")
-	for _, d := range []string{docMusic, docRock, docOther} {
-		require.NoError(t, os.MkdirAll(d, 0o755))
-	}
-	hosts := map[string]string{docMusic: music, docRock: filepath.Join(music, "rock"), docOther: filepath.Join(dir, "other")}
-
-	tests := []struct {
-		name, existing string
-		folders        []string
-		edit           bool // added to the existing library instead of a new one
-		code, detail   string
-	}{
-		{"missing folder", "", []string{filepath.Join(dir, "nope")}, false, CodeFolderNotFound, filepath.Join(dir, "nope")},
-		{"a file", "", []string{file}, false, CodeFolderNotFound, file},
-		{"same folder", "", []string{music}, false, CodeFolderInLibrary, "Music"},
-		{"same folder spelled with a slash", "", []string{music + "/"}, false, CodeFolderInLibrary, "Music"},
-		{"subfolder", "", []string{filepath.Join(music, "rock")}, false, CodeFolderInLibrary, "Music"},
-		{"parent folder", "", []string{dir}, false, "", ""},
-		{"unrelated folder", "", []string{filepath.Join(dir, "other")}, false, "", ""},
-		{"shared subfolder of a shared library folder", docMusic, []string{docRock}, false, CodeFolderInLibrary, "Music"},
-		{"shared subfolder", "", []string{docRock}, false, CodeFolderInLibrary, "Music"},
-		{"shared unrelated folder", docMusic, []string{docOther}, false, "", ""},
-		{"shared folder and its shared subfolder", docOther, []string{docMusic, docRock}, false, CodeFolderInLibrary, "New"},
-		{"shared subfolder of the library's own folder", docMusic, []string{docRock}, true, CodeFolderInLibrary, "Music"},
-		{"subfolder of the library's own folder", "", []string{filepath.Join(music, "rock")}, true, "", ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			existing := cmp.Or(tt.existing, music)
-			m, store, _ := checkedManager(t, source.Library{ID: "music", Name: "Music", Config: folderConfig(existing)})
-			m.SetHostPaths(func(_ context.Context, paths []string) map[string]string {
-				out := make(map[string]string, len(paths))
-				for _, p := range paths {
-					out[p] = cmp.Or(hosts[p], p)
-				}
-				return out
-			})
-			var err error
-			if tt.edit {
-				_, err = m.Update(t.Context(), "music", "", folderConfig(append([]string{existing}, tt.folders...)...), nil)
-			} else {
-				_, err = m.Add(t.Context(), "fake", "New", folderConfig(tt.folders...), nil)
-			}
-			stored, lerr := m.Library(t.Context(), "music")
-			require.NoError(t, lerr)
-			if tt.code == "" {
-				require.NoError(t, err)
-				if tt.edit {
-					assert.Len(t, source.ConfigFolders(stored.Config), 1+len(tt.folders))
-				} else {
-					assert.Equal(t, 2, libraryCount(t, store))
-				}
-				return
-			}
-			assert.Equal(t, tt.code, refusal(err).Code)
-			assert.Equal(t, tt.detail, refusal(err).Detail)
-			assert.Equal(t, 1, libraryCount(t, store), "nothing is stored")
-			assert.Equal(t, []string{existing}, source.ConfigFolders(stored.Config), "the folders are kept")
-		})
-	}
-}
-
-// The same account on the same server, however its address is spelled, is
-// refused before its password reaches the keyring; another account isn't.
-func TestAddRefusesTheSameServerAccount(t *testing.T) {
-	tests := []struct {
-		name, url, user string
-		refused         bool
-	}{
-		{"default port and slash", "http://Host:80/", "dani", true},
-		{"https", "https://host", "dani", true},
-		{"bare host", "host/", "dani", true},
-		{"user in other case", "http://host", "DANI", true},
-		{"other user", "http://host", "kim", false},
-		{"other port", "http://host:4533", "dani", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m, store, keys := checkedManager(t, source.Library{ID: "srv", Name: "Server",
-				Config: map[string]any{"url": "http://host", "username": "dani"}})
-			lib, err := m.Add(t.Context(), "fake", "New", map[string]any{"url": tt.url, "username": tt.user},
-				map[string]string{"password": "pw"})
-			if !tt.refused {
-				require.NoError(t, err)
-				assert.Equal(t, 2, libraryCount(t, store))
-				return
-			}
-			assert.Equal(t, CodeServerAdded, refusal(err).Code)
-			assert.Equal(t, "Server", refusal(err).Detail)
-			assert.Equal(t, 1, libraryCount(t, store))
-			assert.False(t, keys.has(lib.ID), "the password isn't kept")
-		})
-	}
-	// The audit's duplicate server became "127.0.0.1:44279/".
-	t.Run("the stored address loses its trailing slash", func(t *testing.T) {
-		m, _, _ := checkedManager(t)
-		lib, err := m.Add(t.Context(), "fake", "127.0.0.1:44279/", map[string]any{"url": "http://127.0.0.1:44279/", "username": "dani"}, nil)
-		require.NoError(t, err)
-		stored, err := m.Library(t.Context(), lib.ID)
-		require.NoError(t, err)
-		assert.Equal(t, "http://127.0.0.1:44279", stored.Config["url"])
-		assert.Equal(t, "127.0.0.1:44279", stored.Name)
-	})
-}
-
-// An edit compares against the other libraries only, so a library keeps its
-// own folders.
-func TestUpdateChecksFoldersAgainstOtherLibraries(t *testing.T) {
-	dir := t.TempDir()
-	for _, d := range []string{"a", "b", "c"} {
-		require.NoError(t, os.Mkdir(filepath.Join(dir, d), 0o755))
-	}
-	a, b, c := filepath.Join(dir, "a"), filepath.Join(dir, "b"), filepath.Join(dir, "c")
-	m, _, _ := checkedManager(t,
-		source.Library{ID: "a", Name: "A", Config: folderConfig(a)},
-		source.Library{ID: "b", Name: "B", Config: folderConfig(b)})
-
-	_, err := m.Update(t.Context(), "a", "", folderConfig(a, c), nil)
-	require.NoError(t, err)
-
-	_, err = m.Update(t.Context(), "a", "", folderConfig(a, b), nil)
-	assert.Equal(t, CodeFolderInLibrary, refusal(err).Code)
-	assert.Equal(t, "B", refusal(err).Detail)
-	lib, err := m.Library(t.Context(), "a")
-	require.NoError(t, err)
-	assert.Equal(t, []string{a, c}, source.ConfigFolders(lib.Config), "the refused edit changed nothing")
 }
 
 // probeSource answers a probe like a server of its kind when the address
@@ -306,35 +166,151 @@ func libraryCount(t testing.TB, s *Store) int {
 	return len(libs)
 }
 
-// A sync that can't reach the server marks the library down, which shows
-// "Server unreachable" with Try again instead of a generic scan error. A failed
-// page on a server that still answers is no reason to call it down.
-func TestASyncFailureMarksOnlyAnUnreachableServerDown(t *testing.T) {
-	gone := &url.Error{Op: "Get", URL: "http://a", Err: &net.OpError{Op: "dial", Err: errors.New("connection refused")}}
+// A library that overlaps one already there is refused.
+func TestAddAndUpdateRefusals(t *testing.T) {
 	for _, tt := range []struct {
-		name        string
-		ping, page  error
-		unreachable bool
+		name string
+		run  func(t *testing.T)
 	}{
-		{"unreachable", gone, gone, true},
-		{"reachable", nil, &net.OpError{Op: "read", Err: errors.New("reset")}, false},
+		// A typo'd, doubled or nested folder would become a broken or duplicate
+		// library; a parent of a library's folder or an unrelated one is fine.
+		// Folders shared through the document portal compare by their host paths,
+		// since each pick gets its own document folder, also within one library.
+		{"missing and taken folders", func(t *testing.T) {
+			dir := t.TempDir()
+			music := filepath.Join(dir, "music")
+			require.NoError(t, os.MkdirAll(filepath.Join(music, "rock"), 0o755))
+			require.NoError(t, os.Mkdir(filepath.Join(dir, "other"), 0o755))
+			file := filepath.Join(dir, "song.flac")
+			require.NoError(t, os.WriteFile(file, nil, 0o644))
+			docMusic, docRock, docOther := filepath.Join(dir, "doc", "a1", "music"), filepath.Join(dir, "doc", "b2", "rock"), filepath.Join(dir, "doc", "c3", "other")
+			for _, d := range []string{docMusic, docRock, docOther} {
+				require.NoError(t, os.MkdirAll(d, 0o755))
+			}
+			hosts := map[string]string{docMusic: music, docRock: filepath.Join(music, "rock"), docOther: filepath.Join(dir, "other")}
+
+			tests := []struct {
+				name, existing string
+				folders        []string
+				edit           bool // added to the existing library instead of a new one
+				code, detail   string
+			}{
+				{"missing folder", "", []string{filepath.Join(dir, "nope")}, false, CodeFolderNotFound, filepath.Join(dir, "nope")},
+				{"a file", "", []string{file}, false, CodeFolderNotFound, file},
+				{"same folder", "", []string{music}, false, CodeFolderInLibrary, "Music"},
+				{"same folder spelled with a slash", "", []string{music + "/"}, false, CodeFolderInLibrary, "Music"},
+				{"subfolder", "", []string{filepath.Join(music, "rock")}, false, CodeFolderInLibrary, "Music"},
+				{"parent folder", "", []string{dir}, false, "", ""},
+				{"unrelated folder", "", []string{filepath.Join(dir, "other")}, false, "", ""},
+				{"shared subfolder of a shared library folder", docMusic, []string{docRock}, false, CodeFolderInLibrary, "Music"},
+				{"shared subfolder", "", []string{docRock}, false, CodeFolderInLibrary, "Music"},
+				{"shared unrelated folder", docMusic, []string{docOther}, false, "", ""},
+				{"shared folder and its shared subfolder", docOther, []string{docMusic, docRock}, false, CodeFolderInLibrary, "New"},
+				{"shared subfolder of the library's own folder", docMusic, []string{docRock}, true, CodeFolderInLibrary, "Music"},
+				{"subfolder of the library's own folder", "", []string{filepath.Join(music, "rock")}, true, "", ""},
+			}
+			for _, tt := range tests {
+				t.Run(tt.name, func(t *testing.T) {
+					existing := cmp.Or(tt.existing, music)
+					m, store, _ := checkedManager(t, source.Library{ID: "music", Name: "Music", Config: folderConfig(existing)})
+					m.SetHostPaths(func(_ context.Context, paths []string) map[string]string {
+						out := make(map[string]string, len(paths))
+						for _, p := range paths {
+							out[p] = cmp.Or(hosts[p], p)
+						}
+						return out
+					})
+					var err error
+					if tt.edit {
+						_, err = m.Update(t.Context(), "music", "", folderConfig(append([]string{existing}, tt.folders...)...), nil)
+					} else {
+						_, err = m.Add(t.Context(), "fake", "New", folderConfig(tt.folders...), nil)
+					}
+					stored, lerr := m.Library(t.Context(), "music")
+					require.NoError(t, lerr)
+					if tt.code == "" {
+						require.NoError(t, err)
+						if tt.edit {
+							assert.Len(t, source.ConfigFolders(stored.Config), 1+len(tt.folders))
+						} else {
+							assert.Equal(t, 2, libraryCount(t, store))
+						}
+						return
+					}
+					assert.Equal(t, tt.code, refusal(err).Code)
+					assert.Equal(t, tt.detail, refusal(err).Detail)
+					assert.Equal(t, 1, libraryCount(t, store), "nothing is stored")
+					assert.Equal(t, []string{existing}, source.ConfigFolders(stored.Config), "the folders are kept")
+				})
+			}
+		}},
+		// The same account on the same server, however its address is spelled, is
+		// refused before its password reaches the keyring; another account isn't.
+		{"the same server account", func(t *testing.T) {
+			tests := []struct {
+				name, url, user string
+				refused         bool
+			}{
+				{"default port and slash", "http://Host:80/", "dani", true},
+				{"https", "https://host", "dani", true},
+				{"bare host", "host/", "dani", true},
+				{"user in other case", "http://host", "DANI", true},
+				{"other user", "http://host", "kim", false},
+				{"other port", "http://host:4533", "dani", false},
+			}
+			for _, tt := range tests {
+				t.Run(tt.name, func(t *testing.T) {
+					m, store, keys := checkedManager(t, source.Library{ID: "srv", Name: "Server",
+						Config: map[string]any{"url": "http://host", "username": "dani"}})
+					lib, err := m.Add(t.Context(), "fake", "New", map[string]any{"url": tt.url, "username": tt.user},
+						map[string]string{"password": "pw"})
+					if !tt.refused {
+						require.NoError(t, err)
+						assert.Equal(t, 2, libraryCount(t, store))
+						return
+					}
+					assert.Equal(t, CodeServerAdded, refusal(err).Code)
+					assert.Equal(t, "Server", refusal(err).Detail)
+					assert.Equal(t, 1, libraryCount(t, store))
+					assert.False(t, keys.has(lib.ID), "the password isn't kept")
+				})
+			}
+			// The audit's duplicate server became "127.0.0.1:44279/".
+			t.Run("the stored address loses its trailing slash", func(t *testing.T) {
+				m, _, _ := checkedManager(t)
+				lib, err := m.Add(t.Context(), "fake", "127.0.0.1:44279/", map[string]any{"url": "http://127.0.0.1:44279/", "username": "dani"}, nil)
+				require.NoError(t, err)
+				stored, err := m.Library(t.Context(), lib.ID)
+				require.NoError(t, err)
+				assert.Equal(t, "http://127.0.0.1:44279", stored.Config["url"])
+				assert.Equal(t, "127.0.0.1:44279", stored.Name)
+			})
+		}},
+		// An edit compares against the other libraries only, so a library keeps its
+		// own folders.
+		{"an update's folders", func(t *testing.T) {
+			dir := t.TempDir()
+			for _, d := range []string{"a", "b", "c"} {
+				require.NoError(t, os.Mkdir(filepath.Join(dir, d), 0o755))
+			}
+			a, b, c := filepath.Join(dir, "a"), filepath.Join(dir, "b"), filepath.Join(dir, "c")
+			m, _, _ := checkedManager(t,
+				source.Library{ID: "a", Name: "A", Config: folderConfig(a)},
+				source.Library{ID: "b", Name: "B", Config: folderConfig(b)})
+
+			_, err := m.Update(t.Context(), "a", "", folderConfig(a, c), nil)
+			require.NoError(t, err)
+
+			_, err = m.Update(t.Context(), "a", "", folderConfig(a, b), nil)
+			assert.Equal(t, CodeFolderInLibrary, refusal(err).Code)
+			assert.Equal(t, "B", refusal(err).Detail)
+			lib, err := m.Library(t.Context(), "a")
+			require.NoError(t, err)
+			assert.Equal(t, []string{a, c}, source.ConfigFolders(lib.Config), "the refused edit changed nothing")
+		}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := t.Context()
-			server := newCatalogServer(3)
-			m, _ := catalogManager(t, server)
-			_, err := m.Scan(ctx, "srv", nil)
-			require.NoError(t, err)
-			server.set(func() { server.changed, server.pingErr, server.pageErr = true, tt.ping, tt.page })
-			_, err = m.Sync(ctx, "srv", nil)
-			require.Error(t, err)
-			assert.Equal(t, tt.unreachable, refusal(err).Code == CodeServerUnreachable)
-			infos, err := m.List(ctx)
-			require.NoError(t, err)
-			assert.Equal(t, !tt.unreachable, infos[0].Available)
-			if tt.unreachable {
-				assert.Equal(t, CodeServerUnreachable, infos[0].ErrorCode)
-			}
+			tt.run(t)
 		})
 	}
 }

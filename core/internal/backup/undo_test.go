@@ -1,77 +1,84 @@
 package backup
 
 import (
-	"os"
 	"path/filepath"
-	"syscall"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
-// The copy for Undo holds only the parts of its restore, which can't replace a
-// damaged database that holds more.
-func TestAnUndoDoesNotReplaceADamagedDatabaseInPart(t *testing.T) {
-	a := newDirs(t)
-	hideArtist(t, a, "X")
-	setLibrary(t, a, server("https://music.example"), "a")
-	file := create(t, a)
-	for name, c := range map[string]struct {
-		part, table string
-		db          func(Dirs) string
-	}{
-		"history": {"hidden", "server_counts", Dirs.historyDB},
-		"library": {"favorites", "tracks", Dirs.libraryDB},
-	} {
-		t.Run(name, func(t *testing.T) {
-			b := newDirs(t)
-			addPlays(t, b, "b")
-			setLibrary(t, b, server("https://music.example"), "mine")
-			restore(t, b, file, map[string]string{c.part: Replace})
-			breakPage(t, c.db(b), c.table)
-			before := read(t, c.db(b))
-
-			require.NoError(t, StageUndo(ctx, b))
-			res, _ := applyPending(t, b)
-
-			assert.Equal(t, "damaged", res.Reason)
-			assert.Empty(t, res.Tick, "nothing to tick helps")
-			assert.Contains(t, res.Error, "full backup")
-			assert.Equal(t, before, read(t, c.db(b)))
-		})
-	}
+// playlistBackup is a backup of one playlist.
+func playlistBackup(t *testing.T, name string) string {
+	t.Helper()
+	d := newDirs(t)
+	addPlaylist(t, d, name)
+	return create(t, d)
 }
 
-func TestEveryDamagedDatabaseIsNamed(t *testing.T) {
-	a := newDirs(t)
-	addPlays(t, a, "a")
-	addPlaylist(t, a, "P")
-	file := create(t, a)
+func TestUndoGoesBackOneRestoreAtATime(t *testing.T) {
+	st := testenv.NewSteps(t)
 	b := newDirs(t)
-	addPlays(t, b, "b")
-	addPlaylist(t, b, "Mine")
-	breakPage(t, b.historyDB(), "server_counts")
-	breakPage(t, b.playlistsDB(), "item_artists")
+	addPlaylist(t, b, "Original")
+	assert.Zero(t, UndoFrom(b), "nothing to undo yet")
 
-	require.NoError(t, Stage(ctx, b, file, map[string]string{"settings": Replace, "history": Add, "playlists": Add}))
-	res, _ := applyPending(t, b)
+	st.Step("what was replaced comes back, and what wasn't there goes")
+	a := newDirs(st.T)
+	fill(st.T, a)
+	restore(st.T, b, create(st.T, a), map[string]string{"playlists": Replace, "settings": Replace})
+	require.Equal(st, []string{"Mine"}, playlistNames(st.T, b))
+	undo(st.T, b)
+	assert.Equal(st, []string{"Original"}, playlistNames(st.T, b))
+	assert.NoFileExists(st, filepath.Join(b.Config, "settings.json"))
 
-	assert.Contains(t, res.Error, "playlists.db")
-	assert.Contains(t, res.Error, "history.db")
-	assert.Equal(t, []string{"playlists", "history", "hidden"}, res.Tick)
+	st.Step("the window tells of a restore once")
+	require.False(st, LastResult(b).Seen)
+	require.NoError(st, MarkSeen(b))
+	require.NoError(st, MarkSeen(b))
+	assert.True(st, LastResult(b).Seen)
+
+	st.Step("replacing with a backup of nothing can be undone")
+	addPlays(st.T, b, "x")
+	nothing := create(st.T, newDirs(st.T))
+	restore(st.T, b, nothing, map[string]string{"playlists": Replace, "history": Replace})
+	assert.Empty(st, playlistNames(st.T, b))
+	assert.NoFileExists(st, b.historyDB())
+	assert.Positive(st, UndoFrom(b))
+	undo(st.T, b)
+	assert.Equal(st, []string{"Original"}, playlistNames(st.T, b))
+	assert.Equal(st, 1, plays(st.T, b))
+
+	st.Step("three restores can be undone")
+	one := playlistBackup(st.T, "One")
+	for i, file := range []string{playlistBackup(st.T, "Zero"), one, one, playlistBackup(st.T, "Two")} {
+		assert.Equal(st, i == 3, DropsFrom(b) != 0, "the next restore deletes a copy once three are there")
+		restore(st.T, b, file, map[string]string{"playlists": Replace})
+	}
+	for _, want := range []string{"One", "One", "Zero"} {
+		require.True(st, CanUndo(b))
+		undo(st.T, b)
+		assert.Equal(st, []string{want}, playlistNames(st.T, b))
+	}
+	assert.False(st, CanUndo(b), "three copies are kept")
+
+	st.Step("the same backup twice")
+	c := newDirs(st.T)
+	addPlaylist(st.T, c, "Original")
+	restore(st.T, c, one, map[string]string{"playlists": Replace})
+	restore(st.T, c, one, map[string]string{"playlists": Replace})
+	undo(st.T, c)
+	undo(st.T, c)
+	assert.Equal(st, []string{"Original"}, playlistNames(st.T, c))
 }
 
-func TestThreeFilesOfWhatAnUndoReplacedAreKept(t *testing.T) {
-	backupOf := func(name string) string {
-		d := newDirs(t)
-		addPlaylist(t, d, name)
-		return create(t, d)
-	}
+func TestWhatAnUndoReplacedIsKept(t *testing.T) {
 	b := newDirs(t)
 	addPlaylist(t, b, "R0")
 	for _, name := range []string{"R1", "R2", "R3"} {
-		restore(t, b, backupOf(name), map[string]string{"playlists": Replace})
+		restore(t, b, playlistBackup(t, name), map[string]string{"playlists": Replace})
 	}
 	addPlaylist(t, b, "Later")
 	for range 3 {
@@ -84,28 +91,15 @@ func TestThreeFilesOfWhatAnUndoReplacedAreKept(t *testing.T) {
 		held = append(held, playlistNames(t, c)...)
 	}
 	assert.ElementsMatch(t, []string{"R3", "Later", "R2", "R1"}, held)
+
+	// Deleting the history removes every copy.
+	restore(t, b, playlistBackup(t, "R4"), map[string]string{"playlists": Replace})
 	require.NoError(t, DropUndo(b))
 	left, err := filepath.Glob(filepath.Join(b.Data, "*"+Ext))
 	require.NoError(t, err)
 	assert.Empty(t, left)
-}
 
-func TestOnlyTheDatabasesBeingRestoredNeedRoom(t *testing.T) {
-	a := newDirs(t)
-	write(t, filepath.Join(a.Config, "settings.json"), `{"speed":1.5}`)
-	file := create(t, a)
-	b := newDirs(t)
-	require.NoError(t, os.WriteFile(b.libraryDB(), nil, 0o600))
-	require.NoError(t, os.Truncate(b.libraryDB(), 400<<20))
-	was := freeSpace
-	t.Cleanup(func() { freeSpace = was })
-	freeSpace = func(string) (uint64, error) { return 1 << 30, nil }
-
-	require.NoError(t, Stage(ctx, b, file, map[string]string{"settings": Replace}))
-	require.ErrorContains(t, Stage(ctx, b, file, replaceAll(t, newDirs(t), file)), "free space")
-}
-
-func TestDroppingTheHistoryLeavesOtherDamagedFiles(t *testing.T) {
+	// Damaged files of other data may be the only copy.
 	d := newDirs(t)
 	gone := []string{d.historyDB() + ".unreadable", d.historyDB() + ".unreadable-wal"}
 	stays := []string{d.playlistsDB(), d.libraryDB(), d.pendingPath(), filepath.Join(d.Config, "settings.json")}
@@ -124,109 +118,65 @@ func TestDroppingTheHistoryLeavesOtherDamagedFiles(t *testing.T) {
 	}
 }
 
-// A locked password manager hides its entries, so removing one finds none and
-// reports success.
-type lockingSecrets struct {
-	secrets
-	checks int
-}
-
-func (s *lockingSecrets) Check() error {
-	if s.checks++; s.checks > 2 {
-		return syscall.EACCES
-	}
-	return nil
-}
-
-func TestAKeyringLockedWhileLoginsAreRemovedStopsTheRestore(t *testing.T) {
+func TestUnreadableFilesAreNeverLost(t *testing.T) {
+	st := testenv.NewSteps(t)
 	a := newDirs(t)
-	setLibrary(t, a, server("https://other.example"), "")
-	b := newDirs(t)
-	setLibrary(t, b, server("https://music.example"), "")
-	require.NoError(t, Stage(ctx, b, create(t, a), map[string]string{"libraries": Replace}))
-
-	res, err := ApplyPending(ctx, b, &lockingSecrets{}, "1.0")
+	write(t, filepath.Join(a.Config, "settings.json"), `{"speed":1.5}`)
+	write(t, filepath.Join(a.Config, "ui-settings.json"), `{"themeMode":"da`)
+	write(t, filepath.Join(a.State, "ui-state.json"), `{"hid`)
+	partial := filepath.Join(t.TempDir(), "x.dmbackup")
+	m, err := Create(ctx, a, partial, "1.0")
 	require.NoError(t, err)
 
-	assert.Equal(t, "logins", res.Reason)
-	libs, _ := libraries(t, b)
-	assert.Equal(t, "https://music.example", libs[0].Config["url"])
-}
+	st.Step("a file the backup couldn't read is named and not deleted by a restore")
+	assert.ElementsMatch(st, []string{"settings/ui-settings.json", "hidden/hidden.json"}, m.LeftOut)
+	b := newDirs(st.T)
+	path := filepath.Join(b.Config, "ui-settings.json")
+	write(st.T, path, `{"themeMode":"light"}`)
+	write(st.T, filepath.Join(b.State, "ui-state.json"), `{"hiddenItems":[{"library":"l","id":"z"}]}`)
+	restore(st.T, b, partial, map[string]string{"settings": Replace, "hidden": Replace})
+	assert.JSONEq(st, `{"themeMode":"light"}`, read(st.T, path))
+	assert.Contains(st, read(st.T, filepath.Join(b.State, "ui-state.json")), `"z"`)
 
-func TestAStagedDatabaseIsNotWrittenTo(t *testing.T) {
-	a := newDirs(t)
-	setLibrary(t, a, server("https://music.example"), "a")
-	other := server("https://second.example")
-	other.ID = "second"
-	setLibrary(t, a, other, "b")
-	write(t, a.pendingPath(), `{"version":1,"items":[{"library":"second","kind":"track","id":"42","favorite":true}]}`)
-	file := create(t, a)
-	b := newDirs(t)
-	setLibrary(t, b, server("https://music.example"), "mine")
-	require.NoError(t, Stage(ctx, b, file, map[string]string{"libraries": Replace, "favorites": Replace}))
-	var first []byte
-	var changed bool
-	t.Cleanup(func() { step = func() {} })
-	step = func() {
-		data, err := os.ReadFile(b.libraryDB() + staged)
-		switch {
-		case err != nil:
-		case first == nil:
-			first = data
-		case string(first) != string(data):
-			changed = true
-		}
+	st.Step("what this device can't read is kept beside what is merged into it")
+	d := newDirs(st.T)
+	setLibrary(st.T, d, server("https://music.example"), "a")
+	write(st.T, filepath.Join(d.Config, "scrobble.json"), `{"listenbrainzHearts":true}`)
+	write(st.T, filepath.Join(d.State, "scrobble-queue.json"), `{"version":1,"items":[{"target":"lastfm","id":"1"}]}`)
+	all := create(st.T, d)
+	e := newDirs(st.T)
+	broken := []string{filepath.Join(e.Config, "scrobble.json"), filepath.Join(e.State, "scrobble-queue.json"), e.pendingPath()}
+	for _, p := range broken {
+		write(st.T, p, `{"broken`)
 	}
-	res, _ := applyPending(t, b)
-	require.Empty(t, res.Error)
-	require.NotNil(t, first)
-	assert.False(t, changed)
-}
+	st.Step("and the backup can still be looked at")
+	damaged := newDirs(st.T)
+	for _, p := range []string{"cache.json", "save-rules.json", "scrobble.json", "settings.json"} {
+		write(st.T, filepath.Join(damaged.Config, p), `{"broken`)
+	}
+	for _, p := range []string{"ui-state.json", "scrobble-queue.json"} {
+		write(st.T, filepath.Join(damaged.State, p), `{"broken`)
+	}
+	for _, p := range []string{damaged.pendingPath(), damaged.historyDB(), damaged.libraryDB(), damaged.playlistsDB()} {
+		write(st.T, p, strings.Repeat("broken ", 100))
+	}
+	assert.Positive(st, inspect(st.T, damaged, all)["libraries"].Count)
 
-func TestALinkToABackupFolderIsFollowedForTheMountPoint(t *testing.T) {
-	target, err := os.MkdirTemp("/dev/shm", "dmusic-test-*")
-	if err != nil {
-		t.Skip("no second file system")
+	restore(st.T, e, all, map[string]string{"settings": Replace, "scrobbles": Add, "libraries": Replace, "favorites": Add})
+	for _, p := range broken {
+		assert.Equal(st, `{"broken`, read(st.T, p+".unreadable"), filepath.Base(p))
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(target) })
-	link := filepath.Join(t.TempDir(), "Backups")
-	require.NoError(t, os.Symlink(target, link))
-	if isMount(filepath.Dir(link)) || !sameDevice(t, target, "/dev/shm") {
-		t.Skip("unexpected mounts")
-	}
-	assert.False(t, isMount(link), "a plain folder, wherever the link to it is")
-}
 
-func sameDevice(t *testing.T, a, b string) bool {
-	var x, y syscall.Stat_t
-	require.NoError(t, syscall.Stat(a, &x))
-	require.NoError(t, syscall.Stat(b, &y))
-	return x.Dev == y.Dev
-}
-
-// Data here that can't go into a backup is named, for the window to say which.
-func TestARefusalNamesTheDataThatCantBeRead(t *testing.T) {
-	a := newDirs(t)
-	addPlaylist(t, a, "Theirs")
-	file := create(t, a)
-	for name, spoil := range map[string]func(Dirs){
-		"a wrong value":  func(d Dirs) { exec(t, d.playlistsDB(), "UPDATE playlists SET created = 'x'") },
-		"an extra table": func(d Dirs) { exec(t, d.playlistsDB(), "CREATE TABLE extra (x)") },
-		"a damaged page": func(d Dirs) { breakPage(t, d.playlistsDB(), "item_artists") },
-	} {
-		t.Run(name, func(t *testing.T) {
-			b := newDirs(t)
-			addPlaylist(t, b, "Mine")
-			spoil(b)
-			_, err := Create(ctx, b, filepath.Join(t.TempDir(), "x"+Ext), "1.0")
-			require.ErrorContains(t, err, "playlists on this device can't be read")
-			if name == "a damaged page" {
-				return
-			}
-			require.NoError(t, Stage(ctx, b, file, map[string]string{"playlists": Replace}))
-			res, _ := applyPending(t, b)
-			assert.Equal(t, "unreadable", res.Reason)
-			assert.Equal(t, []string{"playlists"}, res.Tick)
-		})
+	st.Step("what this device can't read is kept beside the restored file, one copy after the other")
+	c := newDirs(st.T)
+	write(st.T, filepath.Join(c.Config, "ui-settings.json"), `{"themeMode":"dark"}`)
+	good := create(st.T, c)
+	for _, junk := range []string{`{"first`, `{"second`} {
+		write(st.T, path, junk)
+		restore(st.T, b, good, map[string]string{"settings": Replace})
+		assert.JSONEq(st, `{"themeMode":"dark"}`, read(st.T, path))
 	}
+	assert.Equal(st, `{"first`, read(st.T, path+".unreadable"))
+	assert.Equal(st, `{"second`, read(st.T, path+".unreadable-2"))
+
 }

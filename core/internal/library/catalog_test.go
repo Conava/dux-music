@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -362,6 +361,7 @@ func TestSyncNowAsksBeforeRemoving(t *testing.T) {
 			switch {
 			case tt.pending != nil:
 				require.ErrorAs(t, err, &pending)
+				assert.Contains(t, err.Error(), "would remove")
 				assert.Equal(t, *tt.pending, *pending)
 			case tt.fails:
 				require.Error(t, err)
@@ -383,273 +383,6 @@ func TestSyncNowAsksBeforeRemoving(t *testing.T) {
 			}
 		})
 	}
-}
-
-// A Subsonic total is a guess, so the albums' track counts decide when a walk
-// saw everything, whichever way the guess is off. An exact total stays.
-func TestAlbumsDecideAnEstimatedTotal(t *testing.T) {
-	for _, tt := range []struct {
-		name        string
-		estimated   bool
-		total       int
-		albumTracks int
-		synced      bool
-	}{
-		{"a guess that is too high", true, 100, 5, true},
-		{"a guess that is too low hides a short walk", true, 3, 6, false},
-		{"no album counts leave the guess", true, 6, 0, false},
-		{"an exact total", false, 5, 9, true},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			server := newCatalogServer(5)
-			server.estimated, server.total, server.albumTracks = tt.estimated, tt.total, tt.albumTracks
-			m, store := catalogManager(t, server)
-			_, err := m.Sync(context.Background(), "srv", nil)
-			assert.Equal(t, tt.synced, err == nil)
-			assert.Equal(t, tt.synced, store.Synced(context.Background(), "srv"))
-		})
-	}
-}
-
-// A mark set here while the walk reads older pages keeps its value, and so
-// does one queued for the server.
-func TestWalkKeepsNewerMarks(t *testing.T) {
-	ctx := context.Background()
-	server := newCatalogServer(4)
-	server.tracks[1].Favorite = true
-	server.tracks[2].Favorite = true
-	m, store := catalogManager(t, server)
-	_, err := m.Sync(ctx, "srv", nil)
-	require.NoError(t, err)
-
-	off := false
-	queued := func(_, _, id string) bool { return id == "t2" }
-	m.pending.Store(&queued)
-	server.set(func() {
-		server.stamp = "s2"
-		server.onPage = func() {
-			require.NoError(t, store.SetMark(ctx, "srv", source.ItemTrack, "t1", &off, nil))
-			server.onPage = nil
-		}
-		server.tracks[2].Favorite = false
-	})
-	_, err = m.Sync(ctx, "srv", nil)
-	require.NoError(t, err)
-	t1, err := store.Track(ctx, "srv", "t1")
-	require.NoError(t, err)
-	assert.False(t, t1.Favorite, "this device's change is newer than the page")
-	t2, err := store.Track(ctx, "srv", "t2")
-	require.NoError(t, err)
-	assert.True(t, t2.Favorite, "a queued change outranks the server")
-}
-
-// A heart queued when the walk starts and sent while it reads the pages can
-// be missing from them; it is no longer queued when its page is stored.
-func TestWalkKeepsAHeartSentWhileItReads(t *testing.T) {
-	ctx := context.Background()
-	server := newCatalogServer(4)
-	m, store := catalogManager(t, server)
-	_, err := m.Scan(ctx, "srv", nil)
-	require.NoError(t, err)
-	on := true
-	require.NoError(t, store.SetMark(ctx, "srv", source.ItemTrack, "t3", &on, nil))
-	_, err = store.db.ExecContext(ctx, "UPDATE marks SET changed_at = changed_at - 60")
-	require.NoError(t, err)
-
-	var sending atomic.Bool
-	sending.Store(true)
-	queued := func(_, _, id string) bool { return id == "t3" && sending.Load() }
-	m.pending.Store(&queued)
-	server.set(func() {
-		server.stamp = "s2"
-		server.onPage = func() {
-			sending.Store(false)
-			server.onPage = nil
-		}
-	})
-	_, err = m.Sync(ctx, "srv", nil)
-	require.NoError(t, err)
-	t3, err := store.Track(ctx, "srv", "t3")
-	require.NoError(t, err)
-	assert.True(t, t3.Favorite)
-}
-
-// What a library was read from decides whether its rows and queued marks
-// still belong to it.
-func TestChangedAccountForgetsRowsAndQueuedMarks(t *testing.T) {
-	for _, tt := range []struct {
-		name   string
-		config map[string]any
-		same   bool
-		// downloads belong to the server's ids, not to the account
-		cleared bool
-		// the stored library's own config keys, replacing the username
-		stored map[string]any
-		// the session holds several accounts
-		picker bool
-	}{
-		{"a trailing slash", map[string]any{"url": "http://a/"}, true, false, nil, false},
-		{"https on the same host", map[string]any{"url": "https://a"}, true, false, nil, false},
-		{"the username in other case", map[string]any{"username": "Dani"}, true, false, nil, false},
-		{"another path on the host", map[string]any{"url": "http://a/b"}, false, true, nil, false},
-		{"another host", map[string]any{"url": "http://b"}, false, true, nil, false},
-		{"another user", map[string]any{"username": "robin"}, false, false, nil, false},
-		{"an account where none was stored", map[string]any{"username": "robin"}, false, false, map[string]any{"url": "http://a"}, false},
-		{"an account for a library without one", map[string]any{"username": "robin"}, true, false, map[string]any{"url": "http://a", "anonymous": true}, false},
-		{"another account of the session with the same name", map[string]any{"accountIndex": 1}, false, false, nil, true},
-		{"the session's account chosen again", map[string]any{"accountIndex": nil}, true, false, nil, true},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
-			server := newCatalogServer(2)
-			var src source.Source = server
-			if tt.picker {
-				src = pickerServer{server}
-			}
-			m, store := catalogManagerOf(t, server, src)
-			_, err := m.Scan(ctx, "srv", nil)
-			require.NoError(t, err)
-			if tt.stored != nil {
-				lib, err := m.library(ctx, "srv")
-				require.NoError(t, err)
-				lib.Config = tt.stored
-				require.NoError(t, store.UpdateLibrary(ctx, lib))
-			}
-			off := &clearRecorder{}
-			m.SetOffline(off)
-			var dropped []string
-			m.StartCatalogs(t.Context(), CatalogHooks{DropPending: func(lib string) { dropped = append(dropped, lib) }})
-
-			_, err = m.Update(ctx, "srv", "", tt.config, map[string]string{"password": "pw"})
-			require.NoError(t, err)
-			assert.Equal(t, tt.same, store.Synced(ctx, "srv"))
-			if tt.cleared {
-				assert.Equal(t, []string{"srv"}, off.cleared)
-			} else {
-				assert.Empty(t, off.cleared)
-			}
-			if tt.same {
-				assert.Empty(t, dropped)
-			} else {
-				assert.Equal(t, []string{"srv"}, dropped)
-			}
-		})
-	}
-}
-
-// Likes read from the old account while the account changes never land
-// after the change.
-func TestAccountChangeDropsWhatTheOldAccountRead(t *testing.T) {
-	ctx := context.Background()
-	server := newCatalogServer(2)
-	m, store := catalogManager(t, server)
-	_, err := m.Scan(ctx, "srv", nil)
-	require.NoError(t, err)
-	hold, entered := make(chan struct{}), make(chan struct{})
-	server.set(func() {
-		server.favorite = source.SearchResult{Tracks: []source.Track{{ID: "t1"}}}
-		server.favHold, server.favEntered = hold, entered
-	})
-	read := make(chan error, 1)
-	go func() { read <- m.refreshMarks(ctx, "srv", server, CatalogHooks{}) }()
-	<-entered
-	server.set(func() { server.favHold = nil })
-	_, err = m.Update(ctx, "srv", "", map[string]any{"username": "robin"}, nil)
-	require.NoError(t, err)
-	close(hold)
-	require.NoError(t, <-read)
-	fav, err := store.Favorites(ctx, "srv")
-	require.NoError(t, err)
-	assert.Empty(t, fav.Tracks)
-	var marks int
-	require.NoError(t, store.db.QueryRowContext(ctx, "SELECT count(*) FROM marks").Scan(&marks))
-	assert.Zero(t, marks, "the old account's likes came in after the change")
-}
-
-// What was queued for the old account is dropped before the new account's
-// source exists, so no flush can send it through that source.
-func TestQueuedMarksGoBeforeTheNewAccountsSource(t *testing.T) {
-	ctx := context.Background()
-	server := newCatalogServer(2)
-	m, _ := catalogManager(t, server)
-	_, err := m.Scan(ctx, "srv", nil)
-	require.NoError(t, err)
-	var builds atomic.Int32
-	build := m.registry["fake"]
-	m.registry["fake"] = func(l source.Library, e source.Env) (source.Source, error) {
-		builds.Add(1)
-		return build(l, e)
-	}
-	atDrop := int32(-1)
-	m.StartCatalogs(t.Context(), CatalogHooks{DropPending: func(string) { atDrop = builds.Load() }})
-	_, err = m.Update(ctx, "srv", "", map[string]any{"username": "robin"}, nil)
-	require.NoError(t, err)
-	assert.Equal(t, int32(1), atDrop, "dropped after the library's own build, not only the edit's probe")
-	assert.Equal(t, int32(2), builds.Load())
-}
-
-// Likes read by a source an edit has since replaced never land.
-func TestAReplacedSourcesLikesDontLand(t *testing.T) {
-	ctx := context.Background()
-	server := newCatalogServer(2)
-	m, store := catalogManager(t, server)
-	_, err := m.Scan(ctx, "srv", nil)
-	require.NoError(t, err)
-	old := newCatalogServer(2)
-	old.favorite = source.SearchResult{Tracks: []source.Track{{ID: "t1"}}}
-	old.recent = []source.Track{{ID: "t1", PlayCount: 9}}
-	require.NoError(t, m.refreshMarks(ctx, "srv", old, CatalogHooks{}))
-	var marks int
-	require.NoError(t, store.db.QueryRowContext(ctx, "SELECT count(*) FROM marks").Scan(&marks))
-	assert.Zero(t, marks)
-}
-
-// A library off isn't browsed, whatever is stored for it, yet it stays a
-// server with its catalog, which reads again at once when it is back on.
-func TestTurnedOffLibraryIsNotBrowsed(t *testing.T) {
-	ctx := context.Background()
-	server := newCatalogServer(2)
-	m, store := catalogManager(t, server)
-	_, err := m.Scan(ctx, "srv", nil)
-	require.NoError(t, err)
-	require.NoError(t, m.SetEnabled(ctx, "srv", false))
-	_, err = m.Browser(ctx, "srv")
-	assert.Error(t, err)
-	infos, err := m.List(ctx)
-	require.NoError(t, err)
-	require.Len(t, infos, 1)
-	assert.Equal(t, "fake", infos[0].Kind)
-	assert.Contains(t, infos[0].Capabilities, source.CapPing)
-	assert.False(t, infos[0].Synced)
-	assert.False(t, infos[0].Available)
-	assert.Equal(t, 2, stored(t, store))
-
-	server.live.Store(0)
-	require.NoError(t, m.SetEnabled(ctx, "srv", true))
-	b, err := m.Browser(ctx, "srv")
-	require.NoError(t, err)
-	assert.IsType(t, storeBrowser{}, b)
-	page, err := b.(source.TrackPager).TrackPage(ctx, source.TrackQuery{Limit: 10})
-	require.NoError(t, err)
-	assert.Equal(t, 2, page.Total)
-	assert.Zero(t, server.live.Load(), "no walk on turning it back on")
-}
-
-// A scanned local library has a last_scan too; it keeps its own source.
-func TestLocalLibraryIsNotReadAsASync(t *testing.T) {
-	ctx := context.Background()
-	store, err := Open(ctx, dbPath(t))
-	require.NoError(t, err)
-	defer store.Close()
-	require.NoError(t, store.AddLibrary(ctx, source.Library{ID: "loc", Kind: "local", Name: "L", Enabled: true}))
-	require.NoError(t, store.SetScanned(ctx, "loc"))
-	local := newCatalogServer(0)
-	m := NewManager(store, source.Registry{"local": func(l source.Library, _ source.Env) (source.Source, error) { return local, nil }}, source.Env{})
-	defer m.Close()
-	require.NoError(t, m.Load(ctx))
-	b, err := m.Browser(ctx, "loc")
-	require.NoError(t, err)
-	assert.Same(t, local, b)
 }
 
 // watched runs a check with hooks that record what happened.
@@ -711,96 +444,6 @@ func (w *watched) walks() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return len(w.syncs)
-}
-
-// The gate decides: a change walks, no change doesn't, and a library that
-// hasn't walked for a day walks anyway. A metered connection walks only by
-// hand; a walk that failed doesn't start again at the next check.
-func TestWalkStartsWhenDue(t *testing.T) {
-	ctx := context.Background()
-	server := newCatalogServer(2)
-	m, store := catalogManager(t, server)
-	w := watchChecks(t, m, server, CatalogHooks{})
-
-	w.check()
-	require.Equal(t, 1, w.walks(), "a first sync")
-	require.True(t, store.Synced(ctx, "srv"))
-
-	w.check()
-	require.Equal(t, 1, w.walks(), "nothing changed")
-
-	server.set(func() { server.changed = true })
-	w.check()
-	require.Equal(t, 1, w.walks(), "walkGap after a complete walk")
-	w.gapOver()
-	w.check()
-	require.Equal(t, 2, w.walks())
-
-	server.set(func() { server.changed = false })
-	_, err := store.db.ExecContext(ctx, "UPDATE libraries SET last_scan = unixepoch() - 90000 WHERE id = 'srv'")
-	require.NoError(t, err)
-	w.gapOver()
-	w.check()
-	require.Equal(t, 3, w.walks(), "at most a day apart")
-
-	m.metered.Store(true)
-	server.set(func() { server.changed = true })
-	w.gapOver()
-	w.check()
-	require.Equal(t, 3, w.walks(), "metered")
-	_, err = m.Scan(ctx, "srv", nil)
-	require.NoError(t, err, "by hand it does")
-
-	m.metered.Store(false)
-	server.set(func() { server.pageErr = errors.New("HTTP 500") })
-	w.gapOver()
-	w.check()
-	require.Equal(t, 4, w.walks())
-	w.check()
-	require.Equal(t, 4, w.walks(), "walkGap after a failure")
-}
-
-// A refusal found by any call stops the check and becomes a refused library,
-// which the tick then leaves alone: every further try would be one more
-// failed sign-in.
-func TestRefusalEndsTheChecks(t *testing.T) {
-	refused := fmt.Errorf("HTTP 401: %w", source.ErrSignInRefused)
-	check := func(w *watched) { w.check() }
-	for _, tt := range []struct {
-		name   string
-		refuse func(s *catalogServer)
-		run    func(w *watched)
-		gate   int // what still asks the gate after the refusal
-	}{
-		{"favorites", func(s *catalogServer) { s.favErr = refused }, check, 0},
-		{"recent plays", func(s *catalogServer) { s.recentErr = refused }, check, 0},
-		{"the gate", func(*catalogServer) {}, check, 1},
-		{"a walk", func(s *catalogServer) {
-			s.pingErr = nil
-			s.onPage = func() { s.onPage, s.pageErr, s.pingErr = nil, refused, refused }
-		}, func(w *watched) { _, _ = w.m.Sync(context.Background(), "srv", nil) }, 1},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
-			server := newCatalogServer(2)
-			m, _ := catalogManager(t, server)
-			_, err := m.Scan(ctx, "srv", nil)
-			require.NoError(t, err)
-			w := watchChecks(t, m, server, CatalogHooks{})
-			server.set(func() { server.pingErr = refused; server.stamps = nil; tt.refuse(server) })
-
-			tt.run(w)
-			server.set(func() { assert.Len(t, server.stamps, tt.gate) })
-			infos, err := m.List(ctx)
-			require.NoError(t, err)
-			require.Equal(t, CodeSignInExpired, infos[0].ErrorCode)
-
-			server.set(func() { server.favCalls = 0 })
-			m.checkCatalogs(ctx)
-			time.Sleep(20 * time.Millisecond)
-			server.set(func() { assert.Zero(t, server.favCalls) })
-		})
-	}
 }
 
 // A server whose disk is unmounted answers with a short favorites list, and
@@ -880,89 +523,6 @@ func (o fakeOffline) Snapshot(_ context.Context, ref source.Ref) (source.Track, 
 	return source.Track{Library: ref.Library, ID: ref.ID, Title: "snapshot"}, ref.ID == o.cached
 }
 
-// A server library whose source can't be built is still a server, before its
-// first sync too: history must not take local counts for it.
-func TestServerWithoutASource(t *testing.T) {
-	for _, tt := range []struct {
-		name   string
-		config map[string]any
-		want   bool
-	}{
-		{"has an address", map[string]any{"url": "http://a"}, true},
-		{"has folders", map[string]any{"folders": []string{"/m"}}, false},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
-			store, err := Open(ctx, dbPath(t))
-			require.NoError(t, err)
-			t.Cleanup(func() { store.Close() })
-			require.NoError(t, store.AddLibrary(ctx, source.Library{ID: "lib", Kind: "fake", Name: "L", Enabled: true, Config: tt.config}))
-			m := NewManager(store, source.Registry{"fake": func(source.Library, source.Env) (source.Source, error) {
-				return nil, keyring.ErrLocked
-			}}, source.Env{})
-			t.Cleanup(m.Close)
-			require.NoError(t, m.Load(ctx))
-			m.awaitAll(ctx)
-			assert.Equal(t, tt.want, m.Server("lib"))
-		})
-	}
-}
-
-// The real startup order: open (with the migration), Load in the background,
-// then Recheck. A server library upgraded from the old schema stays live, and
-// its first sync starts only once its ping answered.
-func TestStartupAfterUpgrade(t *testing.T) {
-	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "library.db")
-	old, err := OpenDB(ctx, path, migrations[:7])
-	require.NoError(t, err)
-	_, err = old.ExecContext(ctx, `INSERT INTO libraries (id, kind, name) VALUES ('srv', 'fake', 'Server')`)
-	require.NoError(t, err)
-	require.NoError(t, old.Close())
-
-	store, err := Open(ctx, path)
-	require.NoError(t, err)
-	t.Cleanup(func() { store.Close() })
-	server := newCatalogServer(3)
-	server.ping = make(chan struct{})
-	built := make(chan struct{})
-	m := NewManager(store, source.Registry{"fake": func(l source.Library, _ source.Env) (source.Source, error) {
-		<-built
-		server.set(func() { server.lib = l })
-		return server, nil
-	}}, source.Env{})
-	t.Cleanup(m.Close)
-	require.NoError(t, m.Load(ctx))
-	sctx, cancel := context.WithCancel(ctx)
-	t.Cleanup(cancel)
-	m.StartCatalogs(sctx, CatalogHooks{Sync: func(id string) { _, _ = m.Scan(sctx, id, nil) }})
-	rechecked := make(chan struct{})
-	go func() { m.Recheck(sctx); close(rechecked) }()
-
-	infos, err := m.List(ctx)
-	require.NoError(t, err, "listing doesn't wait for the build")
-	assert.False(t, infos[0].Synced)
-	assert.Empty(t, infos[0].Capabilities)
-
-	close(built)
-	m.await(ctx, "srv")
-	b, err := m.Browser(ctx, "srv")
-	require.NoError(t, err)
-	assert.Same(t, server, b, "live until a sync is complete")
-	time.Sleep(20 * time.Millisecond)
-	server.mu.Lock()
-	walks := server.walks
-	server.mu.Unlock()
-	assert.Zero(t, walks, "no walk before the ping answered")
-
-	close(server.ping)
-	<-rechecked
-	require.Eventually(t, func() bool { return store.Synced(ctx, "srv") }, testenv.Wait, time.Millisecond)
-	b, err = m.Browser(ctx, "srv")
-	require.NoError(t, err)
-	assert.IsType(t, storeBrowser{}, b)
-}
-
 // onlineServer is a catalog server that also answers online lookups.
 type onlineServer struct {
 	*catalogServer
@@ -1008,166 +568,12 @@ func favoriteItemIDs(t *testing.T, m *Manager) (albums, artists []string) {
 	return albums, artists
 }
 
-// Nothing is fetched for an item the index holds or a library without a sync.
-func TestIndexFavoriteAsksOnlyWhenNeeded(t *testing.T) {
-	ctx := context.Background()
-	server := newCatalogServer(2)
-	online := &onlineServer{catalogServer: server, albums: map[string]source.Album{"x": {ID: "x"}}, artists: map[string]source.Artist{"x": {ID: "x"}}}
-	m, _ := catalogManagerOf(t, server, online)
-	requests := func() int32 { return online.calls.Load() + server.live.Load() }
-
-	m.indexFavorite(ctx, "srv", source.ItemAlbum, "x")
-	m.indexFavorite(ctx, "srv", source.ItemArtist, "x")
-	require.Zero(t, requests(), "unsynced")
-
-	_, err := m.Scan(ctx, "srv", nil)
-	require.NoError(t, err)
-	before := requests()
-	m.indexFavorite(ctx, "srv", source.ItemAlbum, "al")
-	m.indexFavorite(ctx, "srv", source.ItemArtist, "ar")
-	m.indexFavorite(ctx, "srv", source.ItemTrack, "t0")
-	assert.Equal(t, before, requests(), "indexed")
-}
-
-// The album list holds what the source lists now; an album that only a track
-// names, or that the source stopped listing, stays off it and still opens.
-func TestWalkListsOnlyListedAlbums(t *testing.T) {
-	ctx := context.Background()
-	server := newCatalogServer(3)
-	server.tracks[1].AlbumID, server.tracks[1].Album = "b", "Other"
-	server.tracks[2].AlbumID, server.tracks[2].Album = "old", "Old"
-	server.moreAlbums = []source.Album{{ID: "old", Name: "Old"}}
-	m, store := catalogManager(t, server)
-	_, err := m.Scan(ctx, "srv", nil)
-	require.NoError(t, err)
-	listed, err := store.Albums(ctx, "srv", "")
-	require.NoError(t, err)
-	require.ElementsMatch(t, []string{"al", "old"}, ids(listed))
-
-	server.set(func() { server.moreAlbums = nil })
-	_, err = m.Scan(ctx, "srv", nil)
-	require.NoError(t, err)
-	listed, err = store.Albums(ctx, "srv", "")
-	require.NoError(t, err)
-	assert.Equal(t, []string{"al"}, ids(listed))
-	for _, id := range []string{"b", "old"} {
-		got, err := store.Album(ctx, "srv", id)
-		require.NoError(t, err)
-		assert.Len(t, got.Tracks, 1, id)
-	}
-}
-
 func ids(albums []source.Album) []string {
 	var out []string
 	for _, a := range albums {
 		out = append(out, a.ID)
 	}
 	return out
-}
-
-// A walk stores the catalog with the slower fields, follows what the server
-// drops, and removes nothing on a list it can't trust to be whole.
-func TestASyncStoresWhatTheServerHasAndRemovesWhatItDropped(t *testing.T) {
-	s := testenv.NewSteps(t)
-	ctx := context.Background()
-	server := newCatalogServer(5)
-	assert.Contains(s, source.Capabilities(server), source.CapScan)
-	m, store := catalogManager(s.T, server)
-
-	s.Step("a server with a catalog can be scanned")
-	assert.NoError(s, m.CanScan("srv"))
-	assert.Error(s, m.CanScan("nope"))
-
-	s.Step("the first walk stores every track and marks the library synced")
-	var done []int
-	stats, err := m.Scan(ctx, "srv", func(d, _ int) { done = append(done, d) })
-	require.NoError(s, err)
-	assert.Equal(s, 5, stats.Seen)
-	assert.Equal(s, []int{2, 4, 5}, done)
-	assert.True(s, store.Synced(ctx, "srv"))
-	got, err := store.Track(ctx, "srv", "t3")
-	require.NoError(s, err)
-	assert.Equal(s, "Bach", got.Composer)
-	assert.Equal(s, 320, got.Bitrate)
-
-	s.Step("a later walk removes what the server dropped")
-	server.set(func() { server.tracks = server.tracks[:4]; server.stamp = "s2" })
-	stats, err = m.Scan(ctx, "srv", nil)
-	require.NoError(s, err)
-	assert.Equal(s, 1, stats.Removed)
-	assert.Equal(s, 4, stored(s, store))
-	stamp, _, err := store.CatalogState(ctx, "srv")
-	require.NoError(s, err)
-	assert.Equal(s, "s2", stamp)
-
-	s.Step("a repeated track counts once, so a hidden one isn't proven gone")
-	all := server.tracks
-	server.set(func() {
-		server.tracks = []source.Track{all[0], all[1], all[1], all[2]}
-		server.stamp = "s3"
-	})
-	_, err = m.Scan(ctx, "srv", nil)
-	require.Error(s, err)
-	assert.Equal(s, 4, stored(s, store), "t3 didn't come")
-
-	s.Step("a library past the bound is not known in full, whatever the total says")
-	m.maxCatalog = 3
-	server.set(func() { server.tracks, server.total, server.stamp = all, 3, "s4" })
-	_, err = m.Sync(ctx, "srv", nil)
-	require.ErrorIs(s, err, errCatalogTooLarge)
-	assert.Equal(s, 4, stored(s, store))
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	assert.Greater(s, time.Until(m.nextWalk["srv"]), walkEvery-time.Minute, "an hour won't change this")
-}
-
-// Browsing and lookups stay live until a walk was complete: an unread partial
-// walk isn't a catalog.
-func TestAFirstSyncCountsOnlyOnceComplete(t *testing.T) {
-	s := testenv.NewSteps(t)
-	ctx := context.Background()
-	server := newCatalogServer(4)
-	server.pageErr, server.failAt = errors.New("timeout"), 2
-	m, store := catalogManager(s.T, server)
-
-	s.Step("a failed first sync stays unread and browsing stays live")
-	_, err := m.Scan(ctx, "srv", nil)
-	require.Error(s, err)
-	assert.False(s, store.Synced(ctx, "srv"))
-	b, err := m.Browser(ctx, "srv")
-	require.NoError(s, err)
-	assert.Same(s, server, b)
-
-	s.Step("the partial walk answers for no track while the server is down")
-	server.set(func() { server.pingErr = errors.New("connection refused") })
-	_, err = m.Tracks(ctx, []source.Ref{{Library: "srv", ID: "t0"}})
-	assert.Error(s, err)
-
-	s.Step("the next sync starts over and completes")
-	server.set(func() { server.pingErr, server.pageErr = nil, nil })
-	_, err = m.Scan(ctx, "srv", nil)
-	require.NoError(s, err)
-	assert.True(s, store.Synced(ctx, "srv"))
-	assert.Equal(s, 4, stored(s, store))
-
-	s.Step("browsing then answers from the index without asking the server")
-	server.live.Store(0)
-	b, err = m.Browser(ctx, "srv")
-	require.NoError(s, err)
-	album, err := b.Album(ctx, "al")
-	require.NoError(s, err)
-	assert.Equal(s, "Album", album.Name)
-	require.Len(s, album.Tracks, 4)
-	page, err := b.(source.TrackPager).TrackPage(ctx, source.TrackQuery{Limit: 2, Sort: source.SortTitle})
-	require.NoError(s, err)
-	assert.Equal(s, 4, page.Total)
-	assert.Equal(s, source.SortTitle, page.Sort)
-	assert.Equal(s, "t0", page.Tracks[0].ID)
-	assert.Equal(s, "srv", page.Tracks[0].Library)
-	found, err := b.Search(ctx, "track 3", 10)
-	require.NoError(s, err)
-	require.Len(s, found.Tracks, 1)
-	assert.Zero(s, server.live.Load(), "the server wasn't asked")
 }
 
 // Only the confirmed Sync now may remove: a library never read has nothing to
@@ -1202,318 +608,6 @@ func TestASyncNobodyConfirmedRemovesNothing(t *testing.T) {
 			assert.Equal(t, 6, stored(t, store))
 		})
 	}
-}
-
-// Whatever takes a library's walk away stops it before the rows go.
-func TestEditingALibraryStopsItsRunningWalk(t *testing.T) {
-	// A walk held until it is cancelled, then the other account's rows are gone.
-	switched := func(t *testing.T, m *Manager, store *Store, server *catalogServer) {
-		ctx := context.Background()
-		_, err := m.Update(ctx, "srv", "", nil, map[string]string{"password": "new"})
-		require.NoError(t, err)
-		assert.True(t, store.Synced(ctx, "srv"), "a new password for the same account keeps the rows")
-		entered := server.holdPage()
-		walked := make(chan error, 1)
-		go func() { _, err := m.Scan(ctx, "srv", nil); walked <- err }()
-		<-entered
-		_, err = m.Update(ctx, "srv", "", map[string]any{"username": "robin"}, nil)
-		require.NoError(t, err)
-		require.Error(t, <-walked)
-		assert.False(t, store.Synced(ctx, "srv"))
-		assert.Zero(t, stored(t, store))
-	}
-	// The walk ignores the cancel for longer than the request lasts.
-	gaveUp := func(t *testing.T, m *Manager, store *Store, server *catalogServer) {
-		ctx := context.Background()
-		entered := make(chan struct{})
-		server.set(func() {
-			server.stamp = "s2"
-			server.onPage = func() {
-				server.onPage = nil
-				close(entered)
-				server.mu.Unlock()
-				time.Sleep(300 * time.Millisecond)
-				server.mu.Lock()
-			}
-		})
-		walked := make(chan error, 1)
-		go func() { _, err := m.Scan(ctx, "srv", nil); walked <- err }()
-		<-entered
-		short, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
-		defer cancel()
-		_, err := m.Update(short, "srv", "", map[string]any{"username": "robin"}, nil)
-		require.NoError(t, err)
-		<-walked
-		assert.False(t, store.Synced(ctx, "srv"))
-		assert.Zero(t, stored(t, store))
-	}
-	removed := func(t *testing.T, m *Manager, _ *Store, server *catalogServer) {
-		ctx := context.Background()
-		entered := server.holdPage()
-		walked := make(chan error, 1)
-		go func() { _, err := m.Scan(ctx, "srv", nil); walked <- err }()
-		<-entered
-		require.NoError(t, m.Remove(ctx, "srv"))
-		require.ErrorIs(t, <-walked, context.Canceled)
-	}
-	for _, tt := range []struct {
-		name string
-		run  func(*testing.T, *Manager, *Store, *catalogServer)
-	}{
-		{"another account", switched},
-		{"another account, the request's deadline passes first", gaveUp},
-		{"removed", removed},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			server := newCatalogServer(4)
-			m, store := catalogManager(t, server)
-			_, err := m.Scan(context.Background(), "srv", nil)
-			require.NoError(t, err)
-			tt.run(t, m, store, server)
-		})
-	}
-}
-
-// A change that can't be stored leaves nothing behind; one stored but not yet
-// cleared is finished after the next start, and no walk runs on the old rows.
-func TestAnAccountChangeStoppedPartwayIsUndoneOrFinished(t *testing.T) {
-	s := testenv.NewSteps(t)
-	ctx := context.Background()
-	server := newCatalogServer(2)
-	m, store := catalogManager(s.T, server)
-
-	s.Step("the app's own catalog marks never reach the server as its stamp")
-	require.NoError(s, store.SetCatalogStamp(ctx, "srv", stampForget))
-	_, err := m.walkDue(ctx, "srv", server)
-	require.NoError(s, err)
-	_, err = m.Scan(ctx, "srv", nil)
-	require.NoError(s, err)
-	server.set(func() {
-		require.NotEmpty(s, server.stamps)
-		for _, stamp := range server.stamps {
-			assert.NotContains(s, stamp, "dmusic:")
-		}
-	})
-
-	s.Step("an account change that can't be stored leaves no mark to act on")
-	_, err = m.Update(ctx, "srv", "", map[string]any{"username": "robin", "unstorable": make(chan int)}, nil)
-	require.Error(s, err)
-	pending, err := store.PendingForgets(ctx)
-	require.NoError(s, err)
-	assert.Empty(s, pending)
-	assert.True(s, store.Synced(ctx, "srv"))
-
-	s.Step("a stored change not yet cleared stops walks after a restart")
-	lib, err := m.library(ctx, "srv")
-	require.NoError(s, err)
-	forget := false
-	require.NoError(s, store.UpdateLibraryAccount(ctx, lib, &forget))
-	assert.False(s, store.Synced(ctx, "srv"))
-	restarted := NewManager(store, m.registry, source.Env{Secrets: noSecrets{}})
-	s.Cleanup(restarted.Close)
-	require.NoError(s, restarted.Load(ctx))
-	restarted.awaitAll(ctx)
-	_, err = restarted.Scan(ctx, "srv", nil)
-	require.ErrorIs(s, err, errAccountChanging)
-
-	s.Step("the old account's rows are then cleared")
-	lib, err = restarted.library(ctx, "srv")
-	require.NoError(s, err)
-	require.NoError(s, restarted.forgetAccount(ctx, lib))
-	assert.Zero(s, stored(s, store))
-	pending, err = store.PendingForgets(ctx)
-	require.NoError(s, err)
-	assert.Empty(s, pending)
-}
-
-// With the server down a synced library still lists, its favorites and a
-// restored queue's titles come from the index, and only cached tracks play.
-func TestASyncedLibraryIsBrowsedWhileItsServerIsDown(t *testing.T) {
-	s := testenv.NewSteps(t)
-	ctx := context.Background()
-	server := newCatalogServer(3)
-	server.tracks[1].Favorite = true
-	m, _ := catalogManager(s.T, server)
-	_, err := m.Scan(ctx, "srv", nil)
-	require.NoError(s, err)
-	m.SetOffline(fakeOffline{cached: "t1"})
-	server.set(func() { server.pingErr = errors.New("connection refused") })
-
-	s.Step("favorites come from the index before anyone noticed the server is gone")
-	res, err := m.Favorites(ctx)
-	require.NoError(s, err)
-	require.Len(s, res.Tracks, 1)
-	assert.Equal(s, "t1", res.Tracks[0].ID)
-
-	s.Step("the library shows as unreachable but synced")
-	m.Recheck(ctx)
-	infos, err := m.List(ctx)
-	require.NoError(s, err)
-	require.Len(s, infos, 1)
-	assert.False(s, infos[0].Available)
-	assert.True(s, infos[0].Synced)
-	assert.Equal(s, CodeServerUnreachable, infos[0].ErrorCode)
-
-	s.Step("it still lists its artists")
-	b, err := m.Browser(ctx, "srv")
-	require.NoError(s, err)
-	artists, err := b.Artists(ctx)
-	require.NoError(s, err)
-	assert.Len(s, artists, 1)
-
-	s.Step("stored tracks resolve without asking the server")
-	asked := server.live.Load()
-	tracks, err := m.Tracks(ctx, []source.Ref{{Library: "srv", ID: "t0"}, {Library: "srv", ID: "t1"}})
-	require.NoError(s, err)
-	assert.Equal(s, "Track 0", tracks[0].Title, "the index, when no copy is cached")
-	assert.Equal(s, "snapshot", tracks[1].Title, "a cached copy's own snapshot first")
-	tracks, err = m.Tracks(ctx, []source.Ref{{Library: "srv", ID: "t0"}})
-	require.NoError(s, err)
-	assert.Equal(s, "Track 0", tracks[0].Title)
-	assert.Equal(s, asked, server.live.Load())
-
-	s.Step("a track without a row still asks")
-	_, err = m.Tracks(ctx, []source.Ref{{Library: "srv", ID: "gone"}})
-	require.Error(s, err)
-	assert.Greater(s, server.live.Load(), asked)
-
-	s.Step("only a track with a cached copy plays")
-	assert.True(s, m.Skip(source.Ref{Library: "srv", ID: "t0"}), "nothing to play it from")
-	assert.Equal(s, CodeServerUnreachable, m.Unavailable(ctx, source.Ref{Library: "srv", ID: "t0"}).Code)
-	assert.False(s, m.Skip(source.Ref{Library: "srv", ID: "t1"}), "it has a cached copy")
-}
-
-// After a restart the index answers while the build is held up, and a build
-// that fails leaves a synced library that is still a server.
-func TestASyncedLibraryAnswersWithoutItsSource(t *testing.T) {
-	s := testenv.NewSteps(t)
-	ctx := context.Background()
-	server := newCatalogServer(3)
-	m, store := catalogManager(s.T, server)
-	_, err := m.Scan(ctx, "srv", nil)
-	require.NoError(s, err)
-
-	s.Step("browsing answers from the index while the keyring holds up the build")
-	built := make(chan struct{})
-	next := NewManager(store, source.Registry{"fake": func(source.Library, source.Env) (source.Source, error) {
-		<-built
-		return server, nil
-	}}, source.Env{})
-	s.Cleanup(func() { close(built); next.Close() })
-	require.NoError(s, next.Load(ctx))
-	wait, cancel := context.WithTimeout(ctx, testenv.Wait)
-	defer cancel()
-	b, err := next.Browser(wait, "srv")
-	require.NoError(s, err)
-	albums, err := b.Albums(wait, "")
-	require.NoError(s, err)
-	assert.Len(s, albums, 1)
-	res, err := next.Favorites(wait)
-	require.NoError(s, err)
-	assert.Empty(s, res.Tracks)
-	assert.True(s, next.Server("srv"), "a play count must not be replaced while the build runs")
-	require.NoError(s, wait.Err())
-
-	s.Step("a keyring that stays locked leaves the library listing what is stored")
-	locked := NewManager(store, source.Registry{"fake": func(source.Library, source.Env) (source.Source, error) {
-		return nil, keyring.ErrLocked
-	}}, source.Env{})
-	s.Cleanup(locked.Close)
-	require.NoError(s, locked.Load(ctx))
-	locked.awaitAll(ctx)
-	infos, err := locked.List(ctx)
-	require.NoError(s, err)
-	assert.Equal(s, CodeKeyringLocked, infos[0].ErrorCode)
-	assert.Contains(s, infos[0].Capabilities, source.CapBrowse)
-	assert.Contains(s, infos[0].Capabilities, source.CapCover)
-	assert.True(s, locked.Server("srv"), "this device's plays don't replace the server's counts")
-	tracks, err := locked.Tracks(ctx, []source.Ref{{Library: "srv", ID: "t0"}})
-	require.NoError(s, err)
-	assert.Equal(s, "Track 0", tracks[0].Title)
-}
-
-// A refusal a source met by itself shows on a synced library, and the tick
-// asks a server that is down but never one that refused the sign-in.
-func TestTheTickAsksADownServerButNotARefusedOne(t *testing.T) {
-	s := testenv.NewSteps(t)
-	ctx := context.Background()
-	server := newCatalogServer(2)
-	m, _ := catalogManager(s.T, server)
-	_, err := m.Scan(ctx, "srv", nil)
-	require.NoError(s, err)
-	info := func() Info {
-		infos, err := m.List(ctx)
-		require.NoError(s, err)
-		return infos[0]
-	}
-
-	s.Step("browsing notices a refusal the source ran into")
-	server.set(func() { server.pingErr = source.ErrSignInRefused })
-	server.reported.Store(true)
-	m.mu.Lock()
-	m.tried["srv"] = time.Now().Add(-time.Hour)
-	m.mu.Unlock()
-	_, err = m.Browser(ctx, "srv")
-	require.NoError(s, err)
-	require.Eventually(s, func() bool { return info().ErrorCode == CodeSignInExpired }, testenv.Wait, 5*time.Millisecond)
-
-	s.Step("the tick leaves a refused library alone")
-	server.set(func() { server.pingErr = nil })
-	m.checkCatalogs(ctx)
-	time.Sleep(20 * time.Millisecond)
-	assert.False(s, info().Available)
-
-	s.Step("the tick pings a server that is down, with no window open")
-	server.reported.Store(false)
-	server.set(func() { server.pingErr = errors.New("no route") })
-	_, err = m.Retry(ctx, "srv")
-	require.NoError(s, err)
-	require.False(s, info().Available)
-	server.set(func() { server.pingErr = nil })
-	m.checkCatalogs(ctx)
-	require.Eventually(s, func() bool { return info().Available }, testenv.Wait, 5*time.Millisecond)
-}
-
-// A ping starts the check, at most once per checkEvery unless the server just
-// came back.
-func TestPingStartsTheCheck(t *testing.T) {
-	s := testenv.NewSteps(t)
-	ctx := context.Background()
-	server := newCatalogServer(2)
-	server.pingErr = errors.New("connection refused")
-	m, store := catalogManager(s.T, server)
-	w := watchChecks(s.T, m, server, CatalogHooks{})
-
-	s.Step("a server that is down starts nothing")
-	m.Recheck(ctx)
-	time.Sleep(20 * time.Millisecond)
-	assert.Zero(s, w.walks())
-
-	s.Step("once it answers, the first sync runs")
-	server.set(func() { server.pingErr = nil })
-	m.Recheck(ctx)
-	require.Eventually(s, func() bool { return store.Synced(ctx, "srv") && !w.checking() }, testenv.Wait, time.Millisecond)
-
-	s.Step("pings are more frequent than checks")
-	var asked int
-	server.set(func() { asked, server.changed = len(server.stamps), true })
-	m.Recheck(ctx)
-	time.Sleep(20 * time.Millisecond)
-	assert.Equal(s, 1, w.walks())
-	server.set(func() { assert.Len(s, server.stamps, asked, "the server isn't asked again") })
-
-	s.Step("a server that came back is checked at once")
-	server.set(func() { server.pingErr = errors.New("connection refused") })
-	m.Recheck(ctx)
-	server.set(func() { server.pingErr = nil })
-	w.gapOver()
-	m.Recheck(ctx)
-	require.Eventually(s, func() bool { return w.walks() == 2 }, testenv.Wait, time.Millisecond)
-
-	s.Step("a library added while running syncs without anyone asking")
-	lib, err := m.Add(ctx, "fake", "Second", map[string]any{}, nil)
-	require.NoError(s, err)
-	require.Eventually(s, func() bool { return store.Synced(ctx, lib.ID) }, testenv.Wait, time.Millisecond)
 }
 
 // Between walks a check sends what is queued here, then reads the server's
@@ -1593,91 +687,1211 @@ func TestCheckTakesOtherDevicesChanges(t *testing.T) {
 	assert.True(s, track("t2").Favorite)
 }
 
-// This device's changes show at once, also for what the index doesn't hold
-// yet, such as a search result.
-func TestThisDevicesMarksShowAtOnce(t *testing.T) {
-	s := testenv.NewSteps(t)
-	ctx := context.Background()
-	server := newCatalogServer(2)
-	m, store := catalogManager(s.T, server)
-	_, err := m.Scan(ctx, "srv", nil)
-	require.NoError(s, err)
-
-	s.Step("a heart, rating and play show without a sync")
-	on, stars := true, 4
-	m.MarkChanged(ctx, "srv", source.ItemTrack, "t0", &on, &stars)
-	m.PlayCounted(ctx, "srv", "t0", time.Unix(500, 0))
-	got, err := store.Track(ctx, "srv", "t0")
-	require.NoError(s, err)
-	assert.True(s, got.Favorite)
-	assert.Equal(s, 4, got.Rating)
-	assert.Equal(s, 1, got.PlayCount)
-	assert.Equal(s, int64(500), got.LastPlayed)
-	album, err := store.Album(ctx, "srv", "al")
-	require.NoError(s, err)
-	assert.Equal(s, 1, album.PlayCount)
-
-	s.Step("a heart on a track outside the index is in Favorites at once")
-	m.MarkChanged(ctx, "srv", source.ItemTrack, "new", &on, nil)
-	favorites := func() []string { return favoriteIDs(s, m) }
-	require.Eventually(s, func() bool {
-		return slices.Equal(favorites(), []string{"t0", "new"}) || slices.Equal(favorites(), []string{"new", "t0"})
-	},
-		testenv.Wait, time.Millisecond)
-
-	s.Step("and it stays after the next sync")
-	server.set(func() {
-		server.tracks[0].Favorite = true
-		server.tracks = append(server.tracks, source.Track{ID: "new", Title: "New", Favorite: true})
-	})
-	_, err = m.Sync(ctx, "srv", nil)
-	require.NoError(s, err)
-	assert.ElementsMatch(s, []string{"t0", "new"}, favorites())
+// What the server reports was read a while ago: it never lands over a change
+// made here since, or over a change of who the library belongs to.
+func TestAReadNeverUndoesANewerMark(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		run  func(t *testing.T, ctx context.Context, m *Manager, store *Store, server *catalogServer)
+	}{
+		// Likes read from the old account while the account changes never land
+		// after the change.
+		{"likes of the old account don't land after a change", func(t *testing.T, ctx context.Context, m *Manager, store *Store, server *catalogServer) {
+			hold, entered := make(chan struct{}), make(chan struct{})
+			server.set(func() {
+				server.favorite = source.SearchResult{Tracks: []source.Track{{ID: "t1"}}}
+				server.favHold, server.favEntered = hold, entered
+			})
+			read := make(chan error, 1)
+			go func() { read <- m.refreshMarks(ctx, "srv", server, CatalogHooks{}) }()
+			<-entered
+			server.set(func() { server.favHold = nil })
+			_, err := m.Update(ctx, "srv", "", map[string]any{"username": "robin"}, nil)
+			require.NoError(t, err)
+			close(hold)
+			require.NoError(t, <-read)
+			fav, err := store.Favorites(ctx, "srv")
+			require.NoError(t, err)
+			assert.Empty(t, fav.Tracks)
+			var marks int
+			require.NoError(t, store.db.QueryRowContext(ctx, "SELECT count(*) FROM marks").Scan(&marks))
+			assert.Zero(t, marks, "the old account's likes came in after the change")
+		}},
+		// Likes read by a source an edit has since replaced never land.
+		{"likes read by a replaced source don't land", func(t *testing.T, ctx context.Context, m *Manager, store *Store, server *catalogServer) {
+			old := newCatalogServer(2)
+			old.favorite = source.SearchResult{Tracks: []source.Track{{ID: "t1"}}}
+			old.recent = []source.Track{{ID: "t1", PlayCount: 9}}
+			require.NoError(t, m.refreshMarks(ctx, "srv", old, CatalogHooks{}))
+			var marks int
+			require.NoError(t, store.db.QueryRowContext(ctx, "SELECT count(*) FROM marks").Scan(&marks))
+			assert.Zero(t, marks)
+		}},
+		// What was queued for the old account is dropped before the new account's
+		// source exists, so no flush can send it through that source.
+		{"queued marks are dropped before the new account's source", func(t *testing.T, ctx context.Context, m *Manager, store *Store, server *catalogServer) {
+			var builds atomic.Int32
+			build := m.registry["fake"]
+			m.registry["fake"] = func(l source.Library, e source.Env) (source.Source, error) {
+				builds.Add(1)
+				return build(l, e)
+			}
+			atDrop := int32(-1)
+			m.StartCatalogs(t.Context(), CatalogHooks{DropPending: func(string) { atDrop = builds.Load() }})
+			_, err := m.Update(ctx, "srv", "", map[string]any{"username": "robin"}, nil)
+			require.NoError(t, err)
+			assert.Equal(t, int32(1), atDrop, "dropped after the library's own build, not only the edit's probe")
+			assert.Equal(t, int32(2), builds.Load())
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			server := newCatalogServer(2)
+			m, store := catalogManager(t, server)
+			_, err := m.Scan(ctx, "srv", nil)
+			require.NoError(t, err)
+			tt.run(t, ctx, m, store, server)
+		})
+	}
 }
 
-// An album or artist liked from the catalog is in Favorites with its tracks
-// without waiting for a sync, and stays through the next walk.
-func TestAnItemLikedFromTheCatalogShowsAtOnce(t *testing.T) {
-	s := testenv.NewSteps(t)
-	ctx := context.Background()
-	server := newCatalogServer(2)
-	server.albumByID = map[string]source.Album{"x": {ID: "x", Name: "Fresh", Tracks: []source.Track{{ID: "x1", Title: "One"}, {ID: "x2", Title: "Two"}}}}
-	server.albumMissing = true
-	online := &onlineServer{catalogServer: server,
-		albums:  map[string]source.Album{"y": {ID: "y", Name: "Elsewhere", Tracks: []source.Track{{ID: "y1"}}}},
-		artists: map[string]source.Artist{"new": {ID: "new", Name: "Newcomer"}}}
-	m, store := catalogManagerOf(s.T, server, online)
-	_, err := m.Scan(ctx, "srv", nil)
-	require.NoError(s, err)
-	on := true
-	liked := func(id string) func() bool {
-		return func() bool {
-			albums, artists := favoriteItemIDs(s.T, m)
-			return slices.Contains(append(albums, artists...), id)
-		}
+// A mark changed, queued or sent while a walk reads its pages keeps its value.
+func TestAWalkKeepsWhatIsNewerThanItsPages(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		run  func(t *testing.T, ctx context.Context)
+	}{
+		// A mark set here while the walk reads older pages keeps its value, and so
+		// does one queued for the server.
+		{"a change made and one queued during the walk", func(t *testing.T, ctx context.Context) {
+			server := newCatalogServer(4)
+			server.tracks[1].Favorite = true
+			server.tracks[2].Favorite = true
+			m, store := catalogManager(t, server)
+			_, err := m.Sync(ctx, "srv", nil)
+			require.NoError(t, err)
+
+			off := false
+			queued := func(_, _, id string) bool { return id == "t2" }
+			m.pending.Store(&queued)
+			server.set(func() {
+				server.stamp = "s2"
+				server.onPage = func() {
+					require.NoError(t, store.SetMark(ctx, "srv", source.ItemTrack, "t1", &off, nil))
+					server.onPage = nil
+				}
+				server.tracks[2].Favorite = false
+			})
+			_, err = m.Sync(ctx, "srv", nil)
+			require.NoError(t, err)
+			t1, err := store.Track(ctx, "srv", "t1")
+			require.NoError(t, err)
+			assert.False(t, t1.Favorite, "this device's change is newer than the page")
+			t2, err := store.Track(ctx, "srv", "t2")
+			require.NoError(t, err)
+			assert.True(t, t2.Favorite, "a queued change outranks the server")
+		}},
+		// A heart queued when the walk starts and sent while it reads the pages can
+		// be missing from them; it is no longer queued when its page is stored.
+		{"a heart sent during the walk", func(t *testing.T, ctx context.Context) {
+			server := newCatalogServer(4)
+			m, store := catalogManager(t, server)
+			_, err := m.Scan(ctx, "srv", nil)
+			require.NoError(t, err)
+			on := true
+			require.NoError(t, store.SetMark(ctx, "srv", source.ItemTrack, "t3", &on, nil))
+			_, err = store.db.ExecContext(ctx, "UPDATE marks SET changed_at = changed_at - 60")
+			require.NoError(t, err)
+
+			var sending atomic.Bool
+			sending.Store(true)
+			queued := func(_, _, id string) bool { return id == "t3" && sending.Load() }
+			m.pending.Store(&queued)
+			server.set(func() {
+				server.stamp = "s2"
+				server.onPage = func() {
+					sending.Store(false)
+					server.onPage = nil
+				}
+			})
+			_, err = m.Sync(ctx, "srv", nil)
+			require.NoError(t, err)
+			t3, err := store.Track(ctx, "srv", "t3")
+			require.NoError(t, err)
+			assert.True(t, t3.Favorite)
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			tt.run(t, ctx)
+		})
 	}
+}
 
-	s.Step("a liked album is stored with its tracks and listed")
-	m.MarkChanged(ctx, "srv", source.ItemAlbum, "x", &on, nil)
-	require.Eventually(s, liked("x"), testenv.Wait, time.Millisecond)
-	got, err := store.Album(ctx, "srv", "x")
-	require.NoError(s, err)
-	assert.True(s, got.Favorite)
-	assert.Len(s, got.Tracks, 2)
-	listed, err := store.Albums(ctx, "srv", "")
-	require.NoError(s, err)
-	assert.Contains(s, ids(listed), "x")
+// Whatever takes a library's rows away stops its walk and its writes first.
+func TestWhatTakesAWalkOrAWriteAway(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		run  func(t *testing.T, ctx context.Context)
+	}{
+		// Whatever takes a library's walk away stops it before the rows go.
+		{"an edit or removal stops the running walk", func(t *testing.T, ctx context.Context) {
+			// A walk held until it is cancelled, then the other account's rows are gone.
+			switched := func(t *testing.T, m *Manager, store *Store, server *catalogServer) {
+				ctx := context.Background()
+				_, err := m.Update(ctx, "srv", "", nil, map[string]string{"password": "new"})
+				require.NoError(t, err)
+				assert.True(t, store.Synced(ctx, "srv"), "a new password for the same account keeps the rows")
+				entered := server.holdPage()
+				walked := make(chan error, 1)
+				go func() { _, err := m.Scan(ctx, "srv", nil); walked <- err }()
+				<-entered
+				_, err = m.Update(ctx, "srv", "", map[string]any{"username": "robin"}, nil)
+				require.NoError(t, err)
+				require.Error(t, <-walked)
+				assert.False(t, store.Synced(ctx, "srv"))
+				assert.Zero(t, stored(t, store))
+			}
+			// The walk ignores the cancel for longer than the request lasts.
+			gaveUp := func(t *testing.T, m *Manager, store *Store, server *catalogServer) {
+				ctx := context.Background()
+				entered := make(chan struct{})
+				server.set(func() {
+					server.stamp = "s2"
+					server.onPage = func() {
+						server.onPage = nil
+						close(entered)
+						server.mu.Unlock()
+						time.Sleep(300 * time.Millisecond)
+						server.mu.Lock()
+					}
+				})
+				walked := make(chan error, 1)
+				go func() { _, err := m.Scan(ctx, "srv", nil); walked <- err }()
+				<-entered
+				short, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+				defer cancel()
+				_, err := m.Update(short, "srv", "", map[string]any{"username": "robin"}, nil)
+				require.NoError(t, err)
+				<-walked
+				assert.False(t, store.Synced(ctx, "srv"))
+				assert.Zero(t, stored(t, store))
+			}
+			removed := func(t *testing.T, m *Manager, _ *Store, server *catalogServer) {
+				ctx := context.Background()
+				entered := server.holdPage()
+				walked := make(chan error, 1)
+				go func() { _, err := m.Scan(ctx, "srv", nil); walked <- err }()
+				<-entered
+				require.NoError(t, m.Remove(ctx, "srv"))
+				require.ErrorIs(t, <-walked, context.Canceled)
+			}
+			for _, tt := range []struct {
+				name string
+				run  func(*testing.T, *Manager, *Store, *catalogServer)
+			}{
+				{"another account", switched},
+				{"another account, the request's deadline passes first", gaveUp},
+				{"removed", removed},
+			} {
+				t.Run(tt.name, func(t *testing.T) {
+					server := newCatalogServer(4)
+					m, store := catalogManager(t, server)
+					_, err := m.Scan(context.Background(), "srv", nil)
+					require.NoError(t, err)
+					tt.run(t, m, store, server)
+				})
+			}
+		}},
+		// A change of where a library's writes go cancels the one under way, waits for
+		// it and refuses the next.
+		{"writes end with their library", func(t *testing.T, ctx context.Context) {
+			off := false
+			for name, change := range map[string]func(context.Context, *Manager) error{
+				"another account": func(ctx context.Context, m *Manager) error {
+					_, err := m.Update(ctx, "srv", "", map[string]any{"username": "kim"}, map[string]string{"password": "p"})
+					return err
+				},
+				"favorites switched": func(ctx context.Context, m *Manager) error {
+					_, err := m.SetOptions(ctx, "srv", Options{SyncFavorites: &off})
+					return err
+				},
+				"turned off": func(ctx context.Context, m *Manager) error { return m.SetEnabled(ctx, "srv", false) },
+				"removed":    func(ctx context.Context, m *Manager) error { return m.Remove(ctx, "srv") },
+			} {
+				t.Run(name, func(t *testing.T) {
+					ctx := context.Background()
+					m, _ := catalogManager(t, newCatalogServer(1))
+					w := m.Writes("srv")
+					started, release := make(chan struct{}), make(chan struct{})
+					cancelled := make(chan struct{})
+					go func() {
+						_ = w.Do(func(ctx context.Context) error {
+							close(started)
+							<-ctx.Done()
+							close(cancelled)
+							<-release
+							return nil
+						})
+					}()
+					<-started
+					changed := make(chan error, 1)
+					go func() { changed <- change(ctx, m) }()
+					select {
+					case <-cancelled:
+					case <-time.After(testenv.Wait):
+						t.Fatal("the write under way wasn't cancelled")
+					}
+					select {
+					case <-changed:
+						t.Fatal("the change didn't wait for the write")
+					case <-time.After(50 * time.Millisecond):
+					}
+					close(release)
+					require.NoError(t, <-changed)
+					assert.ErrorIs(t, w.Do(func(context.Context) error { t.Error("a write after the change"); return nil }), ErrLibraryChanged)
+				})
+			}
+		}},
+		// What leaves the account alone leaves the writes going.
+		{"writes go on through a rename", func(t *testing.T, ctx context.Context) {
+			m, _ := catalogManager(t, newCatalogServer(1))
+			w := m.Writes("srv")
+			on := true
+			_, err := m.Update(ctx, "srv", "Renamed", nil, nil)
+			require.NoError(t, err)
+			_, err = m.SetOptions(ctx, "srv", Options{SyncFavorites: &on})
+			require.NoError(t, err)
+			require.NoError(t, w.Do(func(ctx context.Context) error { return ctx.Err() }))
+		}},
+		// A walk running when sync goes off is stopped before the favorites are
+		// cleared, so none of its pages write a like afterwards, and a new sync
+		// starts.
+		{"switching favorites sync off stops the walk", func(t *testing.T, ctx context.Context) {
+			m, _, server, _ := syncedFavorites(t)
+			var syncs atomic.Int32
+			m.StartCatalogs(ctx, CatalogHooks{Sync: func(string) { syncs.Add(1) }})
+			server.set(func() { server.stamp = "s2" })
+			entered := server.holdPage()
+			walked := make(chan error, 1)
+			go func() { _, err := m.Scan(context.Background(), "srv", nil); walked <- err }()
+			<-entered
 
-	s.Step("an album the server's browser doesn't know comes from the catalog")
-	m.MarkChanged(ctx, "srv", source.ItemAlbum, "y", &on, nil)
-	require.Eventually(s, liked("y"), testenv.Wait, time.Millisecond)
+			_, err := m.SetOptions(ctx, "srv", Options{SyncFavorites: boolPtr(false)})
+			require.NoError(t, err)
+			require.ErrorIs(t, <-walked, context.Canceled)
+			assert.Empty(t, favoriteIDs(t, m))
+			require.Eventually(t, func() bool { return syncs.Load() == 1 }, testenv.Wait, time.Millisecond)
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			tt.run(t, ctx)
+		})
+	}
+}
 
-	s.Step("a followed artist shows and survives the next walk")
-	m.MarkChanged(ctx, "srv", source.ItemArtist, "new", &on, nil)
-	require.Eventually(s, liked("new"), testenv.Wait, time.Millisecond)
-	server.set(func() { server.stamp = "s2" })
-	_, err = m.Sync(ctx, "srv", nil)
-	require.NoError(s, err)
-	_, artists := favoriteItemIDs(s.T, m)
-	assert.Equal(s, []string{"new"}, artists)
+// Rows and queued marks belong to the server and account they were read
+// from, and a change of those is completed or undone.
+func TestAnAccountChange(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		run  func(t *testing.T)
+	}{
+		// What a library was read from decides whether its rows and queued marks
+		// still belong to it.
+		{"what counts as another account", func(t *testing.T) {
+			for _, tt := range []struct {
+				name   string
+				config map[string]any
+				same   bool
+				// downloads belong to the server's ids, not to the account
+				cleared bool
+				// the stored library's own config keys, replacing the username
+				stored map[string]any
+				// the session holds several accounts
+				picker bool
+			}{
+				{"a trailing slash", map[string]any{"url": "http://a/"}, true, false, nil, false},
+				{"https on the same host", map[string]any{"url": "https://a"}, true, false, nil, false},
+				{"the username in other case", map[string]any{"username": "Dani"}, true, false, nil, false},
+				{"another path on the host", map[string]any{"url": "http://a/b"}, false, true, nil, false},
+				{"another host", map[string]any{"url": "http://b"}, false, true, nil, false},
+				{"another user", map[string]any{"username": "robin"}, false, false, nil, false},
+				{"an account where none was stored", map[string]any{"username": "robin"}, false, false, map[string]any{"url": "http://a"}, false},
+				{"an account for a library without one", map[string]any{"username": "robin"}, true, false, map[string]any{"url": "http://a", "anonymous": true}, false},
+				{"another account of the session with the same name", map[string]any{"accountIndex": 1}, false, false, nil, true},
+				{"the session's account chosen again", map[string]any{"accountIndex": nil}, true, false, nil, true},
+			} {
+				t.Run(tt.name, func(t *testing.T) {
+					ctx := context.Background()
+					server := newCatalogServer(2)
+					var src source.Source = server
+					if tt.picker {
+						src = pickerServer{server}
+					}
+					m, store := catalogManagerOf(t, server, src)
+					_, err := m.Scan(ctx, "srv", nil)
+					require.NoError(t, err)
+					if tt.stored != nil {
+						lib, err := m.library(ctx, "srv")
+						require.NoError(t, err)
+						lib.Config = tt.stored
+						require.NoError(t, store.UpdateLibrary(ctx, lib))
+					}
+					off := &clearRecorder{}
+					m.SetOffline(off)
+					var dropped []string
+					m.StartCatalogs(t.Context(), CatalogHooks{DropPending: func(lib string) { dropped = append(dropped, lib) }})
+
+					_, err = m.Update(ctx, "srv", "", tt.config, map[string]string{"password": "pw"})
+					require.NoError(t, err)
+					assert.Equal(t, tt.same, store.Synced(ctx, "srv"))
+					if tt.cleared {
+						assert.Equal(t, []string{"srv"}, off.cleared)
+					} else {
+						assert.Empty(t, off.cleared)
+					}
+					if tt.same {
+						assert.Empty(t, dropped)
+					} else {
+						assert.Equal(t, []string{"srv"}, dropped)
+					}
+				})
+			}
+		}},
+		// A change that can't be stored leaves nothing behind; one stored but not yet
+		// cleared is finished after the next start, and no walk runs on the old rows.
+		{"a change stopped partway", func(t *testing.T) {
+			s := testenv.NewSteps(t)
+			ctx := context.Background()
+			server := newCatalogServer(2)
+			m, store := catalogManager(s.T, server)
+
+			s.Step("the app's own catalog marks never reach the server as its stamp")
+			require.NoError(s, store.SetCatalogStamp(ctx, "srv", stampForget))
+			_, err := m.walkDue(ctx, "srv", server)
+			require.NoError(s, err)
+			_, err = m.Scan(ctx, "srv", nil)
+			require.NoError(s, err)
+			server.set(func() {
+				require.NotEmpty(s, server.stamps)
+				for _, stamp := range server.stamps {
+					assert.NotContains(s, stamp, "dmusic:")
+				}
+			})
+
+			s.Step("an account change that can't be stored leaves no mark to act on")
+			_, err = m.Update(ctx, "srv", "", map[string]any{"username": "robin", "unstorable": make(chan int)}, nil)
+			require.Error(s, err)
+			pending, err := store.PendingForgets(ctx)
+			require.NoError(s, err)
+			assert.Empty(s, pending)
+			assert.True(s, store.Synced(ctx, "srv"))
+
+			s.Step("a stored change not yet cleared stops walks after a restart")
+			lib, err := m.library(ctx, "srv")
+			require.NoError(s, err)
+			forget := false
+			require.NoError(s, store.UpdateLibraryAccount(ctx, lib, &forget))
+			assert.False(s, store.Synced(ctx, "srv"))
+			restarted := NewManager(store, m.registry, source.Env{Secrets: noSecrets{}})
+			s.Cleanup(restarted.Close)
+			require.NoError(s, restarted.Load(ctx))
+			restarted.awaitAll(ctx)
+			_, err = restarted.Scan(ctx, "srv", nil)
+			require.ErrorIs(s, err, errAccountChanging)
+
+			s.Step("the old account's rows are then cleared")
+			lib, err = restarted.library(ctx, "srv")
+			require.NoError(s, err)
+			require.NoError(s, restarted.forgetAccount(ctx, lib))
+			assert.Zero(s, stored(s, store))
+			pending, err = store.PendingForgets(ctx)
+			require.NoError(s, err)
+			assert.Empty(s, pending)
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.run(t)
+		})
+	}
+}
+
+// A synced library is read from the index, with or without its server or
+// source, unless it is turned off.
+func TestASyncedLibraryIsBrowsedFromTheIndex(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		run  func(t *testing.T)
+	}{
+		// With the server down a synced library still lists, its favorites and a
+		// restored queue's titles come from the index, and only cached tracks play.
+		{"while its server is down", func(t *testing.T) {
+			s := testenv.NewSteps(t)
+			ctx := context.Background()
+			server := newCatalogServer(3)
+			server.tracks[1].Favorite = true
+			m, _ := catalogManager(s.T, server)
+			_, err := m.Scan(ctx, "srv", nil)
+			require.NoError(s, err)
+			m.SetOffline(fakeOffline{cached: "t1"})
+			server.set(func() { server.pingErr = errors.New("connection refused") })
+
+			s.Step("favorites come from the index before anyone noticed the server is gone")
+			res, err := m.Favorites(ctx)
+			require.NoError(s, err)
+			require.Len(s, res.Tracks, 1)
+			assert.Equal(s, "t1", res.Tracks[0].ID)
+
+			s.Step("the library shows as unreachable but synced")
+			m.Recheck(ctx)
+			infos, err := m.List(ctx)
+			require.NoError(s, err)
+			require.Len(s, infos, 1)
+			assert.False(s, infos[0].Available)
+			assert.True(s, infos[0].Synced)
+			assert.Equal(s, CodeServerUnreachable, infos[0].ErrorCode)
+
+			s.Step("it still lists its artists")
+			b, err := m.Browser(ctx, "srv")
+			require.NoError(s, err)
+			artists, err := b.Artists(ctx)
+			require.NoError(s, err)
+			assert.Len(s, artists, 1)
+
+			s.Step("stored tracks resolve without asking the server")
+			asked := server.live.Load()
+			tracks, err := m.Tracks(ctx, []source.Ref{{Library: "srv", ID: "t0"}, {Library: "srv", ID: "t1"}})
+			require.NoError(s, err)
+			assert.Equal(s, "Track 0", tracks[0].Title, "the index, when no copy is cached")
+			assert.Equal(s, "snapshot", tracks[1].Title, "a cached copy's own snapshot first")
+			tracks, err = m.Tracks(ctx, []source.Ref{{Library: "srv", ID: "t0"}})
+			require.NoError(s, err)
+			assert.Equal(s, "Track 0", tracks[0].Title)
+			assert.Equal(s, asked, server.live.Load())
+
+			s.Step("a track without a row still asks")
+			_, err = m.Tracks(ctx, []source.Ref{{Library: "srv", ID: "gone"}})
+			require.Error(s, err)
+			assert.Greater(s, server.live.Load(), asked)
+
+			s.Step("only a track with a cached copy plays")
+			assert.True(s, m.Skip(source.Ref{Library: "srv", ID: "t0"}), "nothing to play it from")
+			assert.Equal(s, CodeServerUnreachable, m.Unavailable(ctx, source.Ref{Library: "srv", ID: "t0"}).Code)
+			assert.False(s, m.Skip(source.Ref{Library: "srv", ID: "t1"}), "it has a cached copy")
+		}},
+		// After a restart the index answers while the build is held up, and a build
+		// that fails leaves a synced library that is still a server.
+		{"while its source isn't built", func(t *testing.T) {
+			s := testenv.NewSteps(t)
+			ctx := context.Background()
+			server := newCatalogServer(3)
+			m, store := catalogManager(s.T, server)
+			_, err := m.Scan(ctx, "srv", nil)
+			require.NoError(s, err)
+
+			s.Step("browsing answers from the index while the keyring holds up the build")
+			built := make(chan struct{})
+			next := NewManager(store, source.Registry{"fake": func(source.Library, source.Env) (source.Source, error) {
+				<-built
+				return server, nil
+			}}, source.Env{})
+			s.Cleanup(func() { close(built); next.Close() })
+			require.NoError(s, next.Load(ctx))
+			wait, cancel := context.WithTimeout(ctx, testenv.Wait)
+			defer cancel()
+			b, err := next.Browser(wait, "srv")
+			require.NoError(s, err)
+			albums, err := b.Albums(wait, "")
+			require.NoError(s, err)
+			assert.Len(s, albums, 1)
+			res, err := next.Favorites(wait)
+			require.NoError(s, err)
+			assert.Empty(s, res.Tracks)
+			assert.True(s, next.Server("srv"), "a play count must not be replaced while the build runs")
+			require.NoError(s, wait.Err())
+
+			s.Step("a keyring that stays locked leaves the library listing what is stored")
+			locked := NewManager(store, source.Registry{"fake": func(source.Library, source.Env) (source.Source, error) {
+				return nil, keyring.ErrLocked
+			}}, source.Env{})
+			s.Cleanup(locked.Close)
+			require.NoError(s, locked.Load(ctx))
+			locked.awaitAll(ctx)
+			infos, err := locked.List(ctx)
+			require.NoError(s, err)
+			assert.Equal(s, CodeKeyringLocked, infos[0].ErrorCode)
+			assert.Contains(s, infos[0].Capabilities, source.CapBrowse)
+			assert.Contains(s, infos[0].Capabilities, source.CapCover)
+			assert.True(s, locked.Server("srv"), "this device's plays don't replace the server's counts")
+			tracks, err := locked.Tracks(ctx, []source.Ref{{Library: "srv", ID: "t0"}})
+			require.NoError(s, err)
+			assert.Equal(s, "Track 0", tracks[0].Title)
+		}},
+		{"lists come from the index", func(t *testing.T) {
+			s := testenv.NewSteps(t)
+			ctx := context.Background()
+			server := newCatalogServer(3)
+			m, _ := catalogManager(t, server)
+			ref := func(id string) source.Ref { return source.Ref{Library: "srv", ID: id} }
+			titles := func(tracks []source.Track) (out []string) {
+				for _, t := range tracks {
+					out = append(out, t.Library+"/"+t.Title)
+				}
+				return out
+			}
+
+			s.Step("before the first sync the server is asked")
+			server.live.Store(0)
+			got, err := m.Tracks(ctx, []source.Ref{ref("t0"), ref("t1")})
+			require.NoError(s, err)
+			assert.Equal(s, []string{"srv/live", "srv/live"}, titles(got))
+			assert.EqualValues(s, 2, server.live.Load())
+
+			s.Step("a list of synced tracks asks nothing")
+			_, err = m.Scan(ctx, "srv", nil)
+			require.NoError(s, err)
+			server.live.Store(0)
+			got, err = m.Tracks(ctx, []source.Ref{ref("t2"), ref("t0"), ref("t2")})
+			require.NoError(s, err)
+			assert.Equal(s, []string{"srv/Track 2", "srv/Track 0", "srv/Track 2"}, titles(got))
+			assert.Zero(s, server.live.Load())
+
+			s.Step("only what the index lacks is asked for")
+			got, err = m.Tracks(ctx, []source.Ref{ref("t0"), ref("new")})
+			require.NoError(s, err)
+			assert.Equal(s, []string{"srv/Track 0", "srv/live"}, titles(got))
+			assert.EqualValues(s, 1, server.live.Load())
+
+			s.Step("one track alone is read fresh from the server")
+			got, err = m.Tracks(ctx, []source.Ref{ref("t0")})
+			require.NoError(s, err)
+			assert.Equal(s, []string{"srv/live"}, titles(got))
+
+			s.Step("a failing ref has its own error and the others resolve, each asked once")
+			server.set(func() { server.pingErr = source.ErrNotFound })
+			server.live.Store(0)
+			got, errs := m.Resolve(ctx, []source.Ref{ref("t1"), ref("deleted"), {Library: "none", ID: "x"}})
+			require.Len(s, errs, 3)
+			require.NoError(s, errs[0])
+			assert.Equal(s, "Track 1", got[0].Title)
+			assert.ErrorIs(s, errs[1], source.ErrNotFound)
+			assert.ErrorIs(s, errs[2], source.ErrNotFound)
+			assert.EqualValues(s, 1, server.live.Load())
+		}},
+		// A library off isn't browsed, whatever is stored for it, yet it stays a
+		// server with its catalog, which reads again at once when it is back on.
+		{"not while turned off", func(t *testing.T) {
+			ctx := context.Background()
+			server := newCatalogServer(2)
+			m, store := catalogManager(t, server)
+			_, err := m.Scan(ctx, "srv", nil)
+			require.NoError(t, err)
+			require.NoError(t, m.SetEnabled(ctx, "srv", false))
+			_, err = m.Browser(ctx, "srv")
+			assert.Error(t, err)
+			infos, err := m.List(ctx)
+			require.NoError(t, err)
+			require.Len(t, infos, 1)
+			assert.Equal(t, "fake", infos[0].Kind)
+			assert.Contains(t, infos[0].Capabilities, source.CapPing)
+			assert.False(t, infos[0].Synced)
+			assert.False(t, infos[0].Available)
+			assert.Equal(t, 2, stored(t, store))
+
+			server.live.Store(0)
+			require.NoError(t, m.SetEnabled(ctx, "srv", true))
+			b, err := m.Browser(ctx, "srv")
+			require.NoError(t, err)
+			assert.IsType(t, storeBrowser{}, b)
+			page, err := b.(source.TrackPager).TrackPage(ctx, source.TrackQuery{Limit: 10})
+			require.NoError(t, err)
+			assert.Equal(t, 2, page.Total)
+			assert.Zero(t, server.live.Load(), "no walk on turning it back on")
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.run(t)
+		})
+	}
+}
+
+// A server keeps its server counts even without a source; a local library
+// with a last scan is not read as a synced server.
+func TestWhichLibrariesCountAsServers(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		run  func(t *testing.T)
+	}{
+		// A scanned local library has a last_scan too; it keeps its own source.
+		{"a scanned local library", func(t *testing.T) {
+			ctx := context.Background()
+			store, err := Open(ctx, dbPath(t))
+			require.NoError(t, err)
+			defer store.Close()
+			require.NoError(t, store.AddLibrary(ctx, source.Library{ID: "loc", Kind: "local", Name: "L", Enabled: true}))
+			require.NoError(t, store.SetScanned(ctx, "loc"))
+			local := newCatalogServer(0)
+			m := NewManager(store, source.Registry{"local": func(l source.Library, _ source.Env) (source.Source, error) { return local, nil }}, source.Env{})
+			defer m.Close()
+			require.NoError(t, m.Load(ctx))
+			b, err := m.Browser(ctx, "loc")
+			require.NoError(t, err)
+			assert.Same(t, local, b)
+		}},
+		// A server library whose source can't be built is still a server, before its
+		// first sync too: history must not take local counts for it.
+		{"a server whose source can't be built", func(t *testing.T) {
+			for _, tt := range []struct {
+				name   string
+				config map[string]any
+				want   bool
+			}{
+				{"has an address", map[string]any{"url": "http://a"}, true},
+				{"has folders", map[string]any{"folders": []string{"/m"}}, false},
+			} {
+				t.Run(tt.name, func(t *testing.T) {
+					ctx := context.Background()
+					store, err := Open(ctx, dbPath(t))
+					require.NoError(t, err)
+					t.Cleanup(func() { store.Close() })
+					require.NoError(t, store.AddLibrary(ctx, source.Library{ID: "lib", Kind: "fake", Name: "L", Enabled: true, Config: tt.config}))
+					m := NewManager(store, source.Registry{"fake": func(source.Library, source.Env) (source.Source, error) {
+						return nil, keyring.ErrLocked
+					}}, source.Env{})
+					t.Cleanup(m.Close)
+					require.NoError(t, m.Load(ctx))
+					m.awaitAll(ctx)
+					assert.Equal(t, tt.want, m.Server("lib"))
+				})
+			}
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.run(t)
+		})
+	}
+}
+
+// What starts a check or a walk, and what ends them.
+func TestWhenTheServerIsAsked(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		run  func(t *testing.T)
+	}{
+		// The gate decides: a change walks, no change doesn't, and a library that
+		// hasn't walked for a day walks anyway. A metered connection walks only by
+		// hand; a walk that failed doesn't start again at the next check.
+		{"a walk starts when due", func(t *testing.T) {
+			ctx := context.Background()
+			server := newCatalogServer(2)
+			m, store := catalogManager(t, server)
+			w := watchChecks(t, m, server, CatalogHooks{})
+
+			w.check()
+			require.Equal(t, 1, w.walks(), "a first sync")
+			require.True(t, store.Synced(ctx, "srv"))
+
+			w.check()
+			require.Equal(t, 1, w.walks(), "nothing changed")
+
+			server.set(func() { server.changed = true })
+			w.check()
+			require.Equal(t, 1, w.walks(), "walkGap after a complete walk")
+			w.gapOver()
+			w.check()
+			require.Equal(t, 2, w.walks())
+
+			server.set(func() { server.changed = false })
+			_, err := store.db.ExecContext(ctx, "UPDATE libraries SET last_scan = unixepoch() - 90000 WHERE id = 'srv'")
+			require.NoError(t, err)
+			w.gapOver()
+			w.check()
+			require.Equal(t, 3, w.walks(), "at most a day apart")
+
+			m.metered.Store(true)
+			server.set(func() { server.changed = true })
+			w.gapOver()
+			w.check()
+			require.Equal(t, 3, w.walks(), "metered")
+			_, err = m.Scan(ctx, "srv", nil)
+			require.NoError(t, err, "by hand it does")
+
+			m.metered.Store(false)
+			server.set(func() { server.pageErr = errors.New("HTTP 500") })
+			w.gapOver()
+			w.check()
+			require.Equal(t, 4, w.walks())
+			w.check()
+			require.Equal(t, 4, w.walks(), "walkGap after a failure")
+		}},
+		// A ping starts the check, at most once per checkEvery unless the server just
+		// came back.
+		{"a ping starts the check", func(t *testing.T) {
+			s := testenv.NewSteps(t)
+			ctx := context.Background()
+			server := newCatalogServer(2)
+			server.pingErr = errors.New("connection refused")
+			m, store := catalogManager(s.T, server)
+			w := watchChecks(s.T, m, server, CatalogHooks{})
+
+			s.Step("a server that is down starts nothing")
+			m.Recheck(ctx)
+			time.Sleep(20 * time.Millisecond)
+			assert.Zero(s, w.walks())
+
+			s.Step("once it answers, the first sync runs")
+			server.set(func() { server.pingErr = nil })
+			m.Recheck(ctx)
+			require.Eventually(s, func() bool { return store.Synced(ctx, "srv") && !w.checking() }, testenv.Wait, time.Millisecond)
+
+			s.Step("pings are more frequent than checks")
+			var asked int
+			server.set(func() { asked, server.changed = len(server.stamps), true })
+			m.Recheck(ctx)
+			time.Sleep(20 * time.Millisecond)
+			assert.Equal(s, 1, w.walks())
+			server.set(func() { assert.Len(s, server.stamps, asked, "the server isn't asked again") })
+
+			s.Step("a server that came back is checked at once")
+			server.set(func() { server.pingErr = errors.New("connection refused") })
+			m.Recheck(ctx)
+			server.set(func() { server.pingErr = nil })
+			w.gapOver()
+			m.Recheck(ctx)
+			require.Eventually(s, func() bool { return w.walks() == 2 }, testenv.Wait, time.Millisecond)
+
+			s.Step("a library added while running syncs without anyone asking")
+			lib, err := m.Add(ctx, "fake", "Second", map[string]any{}, nil)
+			require.NoError(s, err)
+			require.Eventually(s, func() bool { return store.Synced(ctx, lib.ID) }, testenv.Wait, time.Millisecond)
+		}},
+		// A refusal a source met by itself shows on a synced library, and the tick
+		// asks a server that is down but never one that refused the sign-in.
+		{"the tick skips a refused server", func(t *testing.T) {
+			s := testenv.NewSteps(t)
+			ctx := context.Background()
+			server := newCatalogServer(2)
+			m, _ := catalogManager(s.T, server)
+			_, err := m.Scan(ctx, "srv", nil)
+			require.NoError(s, err)
+			info := func() Info {
+				infos, err := m.List(ctx)
+				require.NoError(s, err)
+				return infos[0]
+			}
+
+			s.Step("browsing notices a refusal the source ran into")
+			server.set(func() { server.pingErr = source.ErrSignInRefused })
+			server.reported.Store(true)
+			m.mu.Lock()
+			m.tried["srv"] = time.Now().Add(-time.Hour)
+			m.mu.Unlock()
+			_, err = m.Browser(ctx, "srv")
+			require.NoError(s, err)
+			require.Eventually(s, func() bool { return info().ErrorCode == CodeSignInExpired }, testenv.Wait, 5*time.Millisecond)
+
+			s.Step("the tick leaves a refused library alone")
+			server.set(func() { server.pingErr = nil })
+			m.checkCatalogs(ctx)
+			time.Sleep(20 * time.Millisecond)
+			assert.False(s, info().Available)
+
+			s.Step("the tick pings a server that is down, with no window open")
+			server.reported.Store(false)
+			server.set(func() { server.pingErr = errors.New("no route") })
+			_, err = m.Retry(ctx, "srv")
+			require.NoError(s, err)
+			require.False(s, info().Available)
+			server.set(func() { server.pingErr = nil })
+			m.checkCatalogs(ctx)
+			require.Eventually(s, func() bool { return info().Available }, testenv.Wait, 5*time.Millisecond)
+		}},
+		// A refusal found by any call stops the check and becomes a refused library,
+		// which the tick then leaves alone: every further try would be one more
+		// failed sign-in.
+		{"a refusal ends the checks", func(t *testing.T) {
+			refused := fmt.Errorf("HTTP 401: %w", source.ErrSignInRefused)
+			check := func(w *watched) { w.check() }
+			for _, tt := range []struct {
+				name   string
+				refuse func(s *catalogServer)
+				run    func(w *watched)
+				gate   int // what still asks the gate after the refusal
+			}{
+				{"favorites", func(s *catalogServer) { s.favErr = refused }, check, 0},
+				{"recent plays", func(s *catalogServer) { s.recentErr = refused }, check, 0},
+				{"the gate", func(*catalogServer) {}, check, 1},
+				{"a walk", func(s *catalogServer) {
+					s.pingErr = nil
+					s.onPage = func() { s.onPage, s.pageErr, s.pingErr = nil, refused, refused }
+				}, func(w *watched) { _, _ = w.m.Sync(context.Background(), "srv", nil) }, 1},
+			} {
+				t.Run(tt.name, func(t *testing.T) {
+					ctx := context.Background()
+					server := newCatalogServer(2)
+					m, _ := catalogManager(t, server)
+					_, err := m.Scan(ctx, "srv", nil)
+					require.NoError(t, err)
+					w := watchChecks(t, m, server, CatalogHooks{})
+					server.set(func() { server.pingErr = refused; server.stamps = nil; tt.refuse(server) })
+
+					tt.run(w)
+					server.set(func() { assert.Len(t, server.stamps, tt.gate) })
+					infos, err := m.List(ctx)
+					require.NoError(t, err)
+					require.Equal(t, CodeSignInExpired, infos[0].ErrorCode)
+
+					server.set(func() { server.favCalls = 0 })
+					m.checkCatalogs(ctx)
+					time.Sleep(20 * time.Millisecond)
+					server.set(func() { assert.Zero(t, server.favCalls) })
+				})
+			}
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.run(t)
+		})
+	}
+}
+
+// This device's hearts, ratings and plays show without a sync, also for
+// items the index doesn't hold yet.
+func TestMarksMadeHereShowAtOnce(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		run  func(t *testing.T)
+	}{
+		// This device's changes show at once, also for what the index doesn't hold
+		// yet, such as a search result.
+		{"on tracks", func(t *testing.T) {
+			s := testenv.NewSteps(t)
+			ctx := context.Background()
+			server := newCatalogServer(2)
+			m, store := catalogManager(s.T, server)
+			_, err := m.Scan(ctx, "srv", nil)
+			require.NoError(s, err)
+
+			s.Step("a heart, rating and play show without a sync")
+			on, stars := true, 4
+			m.MarkChanged(ctx, "srv", source.ItemTrack, "t0", &on, &stars)
+			m.PlayCounted(ctx, "srv", "t0", time.Unix(500, 0))
+			got, err := store.Track(ctx, "srv", "t0")
+			require.NoError(s, err)
+			assert.True(s, got.Favorite)
+			assert.Equal(s, 4, got.Rating)
+			assert.Equal(s, 1, got.PlayCount)
+			assert.Equal(s, int64(500), got.LastPlayed)
+			album, err := store.Album(ctx, "srv", "al")
+			require.NoError(s, err)
+			assert.Equal(s, 1, album.PlayCount)
+
+			s.Step("a heart on a track outside the index is in Favorites at once")
+			m.MarkChanged(ctx, "srv", source.ItemTrack, "new", &on, nil)
+			favorites := func() []string { return favoriteIDs(s, m) }
+			require.Eventually(s, func() bool {
+				return slices.Equal(favorites(), []string{"t0", "new"}) || slices.Equal(favorites(), []string{"new", "t0"})
+			},
+				testenv.Wait, time.Millisecond)
+
+			s.Step("and it stays after the next sync")
+			server.set(func() {
+				server.tracks[0].Favorite = true
+				server.tracks = append(server.tracks, source.Track{ID: "new", Title: "New", Favorite: true})
+			})
+			_, err = m.Sync(ctx, "srv", nil)
+			require.NoError(s, err)
+			assert.ElementsMatch(s, []string{"t0", "new"}, favorites())
+		}},
+		// An album or artist liked from the catalog is in Favorites with its tracks
+		// without waiting for a sync, and stays through the next walk.
+		{"on albums and artists from the catalog", func(t *testing.T) {
+			s := testenv.NewSteps(t)
+			ctx := context.Background()
+			server := newCatalogServer(2)
+			server.albumByID = map[string]source.Album{"x": {ID: "x", Name: "Fresh", Tracks: []source.Track{{ID: "x1", Title: "One"}, {ID: "x2", Title: "Two"}}}}
+			server.albumMissing = true
+			online := &onlineServer{catalogServer: server,
+				albums:  map[string]source.Album{"y": {ID: "y", Name: "Elsewhere", Tracks: []source.Track{{ID: "y1"}}}},
+				artists: map[string]source.Artist{"new": {ID: "new", Name: "Newcomer"}}}
+			m, store := catalogManagerOf(s.T, server, online)
+			_, err := m.Scan(ctx, "srv", nil)
+			require.NoError(s, err)
+			on := true
+			liked := func(id string) func() bool {
+				return func() bool {
+					albums, artists := favoriteItemIDs(s.T, m)
+					return slices.Contains(append(albums, artists...), id)
+				}
+			}
+
+			s.Step("a liked album is stored with its tracks and listed")
+			m.MarkChanged(ctx, "srv", source.ItemAlbum, "x", &on, nil)
+			require.Eventually(s, liked("x"), testenv.Wait, time.Millisecond)
+			got, err := store.Album(ctx, "srv", "x")
+			require.NoError(s, err)
+			assert.True(s, got.Favorite)
+			assert.Len(s, got.Tracks, 2)
+			listed, err := store.Albums(ctx, "srv", "")
+			require.NoError(s, err)
+			assert.Contains(s, ids(listed), "x")
+
+			s.Step("an album the server's browser doesn't know comes from the catalog")
+			m.MarkChanged(ctx, "srv", source.ItemAlbum, "y", &on, nil)
+			require.Eventually(s, liked("y"), testenv.Wait, time.Millisecond)
+
+			s.Step("a followed artist shows and survives the next walk")
+			m.MarkChanged(ctx, "srv", source.ItemArtist, "new", &on, nil)
+			require.Eventually(s, liked("new"), testenv.Wait, time.Millisecond)
+			server.set(func() { server.stamp = "s2" })
+			_, err = m.Sync(ctx, "srv", nil)
+			require.NoError(s, err)
+			_, artists := favoriteItemIDs(s.T, m)
+			assert.Equal(s, []string{"new"}, artists)
+		}},
+		// An album or artist added from the catalog is browsable before the next sync,
+		// its marks stay what the app set, and an unsaved one stays off the list.
+		{"an added item is stored for browsing", func(t *testing.T) {
+			s := testenv.NewSteps(t)
+			ctx := context.Background()
+			store := serverStore(s.T)
+			on := true
+			four := 4
+			require.NoError(s, store.SetMark(ctx, "srv", source.ItemAlbum, "al", &on, nil))
+			require.NoError(s, store.SetMark(ctx, "srv", source.ItemTrack, "t1", nil, &four))
+
+			s.Step("a saved album and its tracks are listed with the app's marks")
+			require.NoError(s, store.AddServerAlbum(ctx, "srv", source.Album{ID: "al", Name: "Liked", Artist: "Artist", ArtistID: "ar",
+				Artists: []source.ArtistRef{{ID: "ar", Name: "Artist"}},
+				Tracks: []source.Track{{ID: "t1", Title: "One", AlbumID: "al", Album: "Liked", Favorite: true},
+					{ID: "t2", Title: "Two", AlbumID: "al", Album: "Liked"}, {ID: "t3", Title: "Three", Favorite: true}}}, true))
+			assert.Equal(s, []string{"al"}, albumNames(s.T, store, "srv"))
+			album, err := store.Album(ctx, "srv", "al")
+			require.NoError(s, err)
+			assert.True(s, album.Favorite)
+			require.Len(s, album.Tracks, 3, "a track without an album id joins the album")
+			for _, tr := range album.Tracks {
+				assert.False(s, tr.Favorite, "the service's like of %s isn't written", tr.ID)
+				assert.Equal(s, map[string]int{"t1": 4}[tr.ID], tr.Rating, tr.ID)
+			}
+			artists, err := store.Artists(ctx, "srv")
+			require.NoError(s, err)
+			assert.Len(s, artists, 1)
+
+			s.Step("an artist is added without marks")
+			require.NoError(s, store.AddServerArtist(ctx, "srv", source.Artist{ID: "new", Name: "Followed", Favorite: true}))
+			info, err := store.ArtistInfo(ctx, "srv", "new")
+			require.NoError(s, err)
+			assert.Equal(s, "Followed", info.Name)
+			assert.False(s, info.Favorite, "marks are the caller's")
+
+			s.Step("a hostile id is refused")
+			assert.Error(s, store.AddServerAlbum(ctx, "srv", source.Album{ID: "bad\x00id"}, true))
+			assert.Error(s, store.AddServerArtist(ctx, "srv", source.Artist{ID: ""}))
+
+			s.Step("an unsaved album gets a row off the list and takes no album off it")
+			for _, id := range []string{"al", "liked"} {
+				require.NoError(s, store.AddServerAlbum(ctx, "srv", source.Album{ID: id, Name: id, Tracks: []source.Track{{ID: id + "1"}}}, false))
+			}
+			assert.Equal(s, []string{"al"}, albumNames(s.T, store, "srv"))
+			got, err := store.Album(ctx, "srv", "liked")
+			require.NoError(s, err)
+			assert.Len(s, got.Tracks, 1)
+		}},
+		// Nothing is fetched for an item the index holds or a library without a sync.
+		{"nothing is fetched for what the index holds", func(t *testing.T) {
+			ctx := context.Background()
+			server := newCatalogServer(2)
+			online := &onlineServer{catalogServer: server, albums: map[string]source.Album{"x": {ID: "x"}}, artists: map[string]source.Artist{"x": {ID: "x"}}}
+			m, _ := catalogManagerOf(t, server, online)
+			requests := func() int32 { return online.calls.Load() + server.live.Load() }
+
+			m.indexFavorite(ctx, "srv", source.ItemAlbum, "x")
+			m.indexFavorite(ctx, "srv", source.ItemArtist, "x")
+			require.Zero(t, requests(), "unsynced")
+
+			_, err := m.Scan(ctx, "srv", nil)
+			require.NoError(t, err)
+			before := requests()
+			m.indexFavorite(ctx, "srv", source.ItemAlbum, "al")
+			m.indexFavorite(ctx, "srv", source.ItemArtist, "ar")
+			m.indexFavorite(ctx, "srv", source.ItemTrack, "t0")
+			assert.Equal(t, before, requests(), "indexed")
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.run(t)
+		})
+	}
+}
+
+// A walk stores what the server lists, removes what it dropped and counts
+// only once it is complete.
+func TestAWalkBringsTheIndexUpToTheServer(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		run  func(t *testing.T)
+	}{
+		// A walk stores the catalog with the slower fields, follows what the server
+		// drops, and removes nothing on a list it can't trust to be whole.
+		{"stores and removes", func(t *testing.T) {
+			s := testenv.NewSteps(t)
+			ctx := context.Background()
+			server := newCatalogServer(5)
+			assert.Contains(s, source.Capabilities(server), source.CapScan)
+			m, store := catalogManager(s.T, server)
+
+			s.Step("a server with a catalog can be scanned")
+			assert.NoError(s, m.CanScan("srv"))
+			assert.Error(s, m.CanScan("nope"))
+
+			s.Step("the first walk stores every track and marks the library synced")
+			var done []int
+			stats, err := m.Scan(ctx, "srv", func(d, _ int) { done = append(done, d) })
+			require.NoError(s, err)
+			assert.Equal(s, 5, stats.Seen)
+			assert.Equal(s, []int{2, 4, 5}, done)
+			assert.True(s, store.Synced(ctx, "srv"))
+			got, err := store.Track(ctx, "srv", "t3")
+			require.NoError(s, err)
+			assert.Equal(s, "Bach", got.Composer)
+			assert.Equal(s, 320, got.Bitrate)
+
+			s.Step("a later walk removes what the server dropped")
+			server.set(func() { server.tracks = server.tracks[:4]; server.stamp = "s2" })
+			stats, err = m.Scan(ctx, "srv", nil)
+			require.NoError(s, err)
+			assert.Equal(s, 1, stats.Removed)
+			assert.Equal(s, 4, stored(s, store))
+			stamp, _, err := store.CatalogState(ctx, "srv")
+			require.NoError(s, err)
+			assert.Equal(s, "s2", stamp)
+
+			s.Step("a repeated track counts once, so a hidden one isn't proven gone")
+			all := server.tracks
+			server.set(func() {
+				server.tracks = []source.Track{all[0], all[1], all[1], all[2]}
+				server.stamp = "s3"
+			})
+			_, err = m.Scan(ctx, "srv", nil)
+			require.Error(s, err)
+			assert.Equal(s, 4, stored(s, store), "t3 didn't come")
+
+			s.Step("a library past the bound is not known in full, whatever the total says")
+			m.maxCatalog = 3
+			server.set(func() { server.tracks, server.total, server.stamp = all, 3, "s4" })
+			_, err = m.Sync(ctx, "srv", nil)
+			require.ErrorIs(s, err, errCatalogTooLarge)
+			assert.Equal(s, 4, stored(s, store))
+			m.mu.RLock()
+			defer m.mu.RUnlock()
+			assert.Greater(s, time.Until(m.nextWalk["srv"]), walkEvery-time.Minute, "an hour won't change this")
+		}},
+		// Browsing and lookups stay live until a walk was complete: an unread partial
+		// walk isn't a catalog.
+		{"a first sync counts once complete", func(t *testing.T) {
+			s := testenv.NewSteps(t)
+			ctx := context.Background()
+			server := newCatalogServer(4)
+			server.pageErr, server.failAt = errors.New("timeout"), 2
+			m, store := catalogManager(s.T, server)
+
+			s.Step("a failed first sync stays unread and browsing stays live")
+			_, err := m.Scan(ctx, "srv", nil)
+			require.Error(s, err)
+			assert.False(s, store.Synced(ctx, "srv"))
+			b, err := m.Browser(ctx, "srv")
+			require.NoError(s, err)
+			assert.Same(s, server, b)
+
+			s.Step("the partial walk answers for no track while the server is down")
+			server.set(func() { server.pingErr = errors.New("connection refused") })
+			_, err = m.Tracks(ctx, []source.Ref{{Library: "srv", ID: "t0"}})
+			assert.Error(s, err)
+
+			s.Step("the next sync starts over and completes")
+			server.set(func() { server.pingErr, server.pageErr = nil, nil })
+			_, err = m.Scan(ctx, "srv", nil)
+			require.NoError(s, err)
+			assert.True(s, store.Synced(ctx, "srv"))
+			assert.Equal(s, 4, stored(s, store))
+
+			s.Step("browsing then answers from the index without asking the server")
+			server.live.Store(0)
+			b, err = m.Browser(ctx, "srv")
+			require.NoError(s, err)
+			album, err := b.Album(ctx, "al")
+			require.NoError(s, err)
+			assert.Equal(s, "Album", album.Name)
+			require.Len(s, album.Tracks, 4)
+			page, err := b.(source.TrackPager).TrackPage(ctx, source.TrackQuery{Limit: 2, Sort: source.SortTitle})
+			require.NoError(s, err)
+			assert.Equal(s, 4, page.Total)
+			assert.Equal(s, source.SortTitle, page.Sort)
+			assert.Equal(s, "t0", page.Tracks[0].ID)
+			assert.Equal(s, "srv", page.Tracks[0].Library)
+			found, err := b.Search(ctx, "track 3", 10)
+			require.NoError(s, err)
+			require.Len(s, found.Tracks, 1)
+			assert.Zero(s, server.live.Load(), "the server wasn't asked")
+		}},
+		// The album list holds what the source lists now; an album that only a track
+		// names, or that the source stopped listing, stays off it and still opens.
+		{"only listed albums are listed", func(t *testing.T) {
+			ctx := context.Background()
+			server := newCatalogServer(3)
+			server.tracks[1].AlbumID, server.tracks[1].Album = "b", "Other"
+			server.tracks[2].AlbumID, server.tracks[2].Album = "old", "Old"
+			server.moreAlbums = []source.Album{{ID: "old", Name: "Old"}}
+			m, store := catalogManager(t, server)
+			_, err := m.Scan(ctx, "srv", nil)
+			require.NoError(t, err)
+			listed, err := store.Albums(ctx, "srv", "")
+			require.NoError(t, err)
+			require.ElementsMatch(t, []string{"al", "old"}, ids(listed))
+
+			server.set(func() { server.moreAlbums = nil })
+			_, err = m.Scan(ctx, "srv", nil)
+			require.NoError(t, err)
+			listed, err = store.Albums(ctx, "srv", "")
+			require.NoError(t, err)
+			assert.Equal(t, []string{"al"}, ids(listed))
+			for _, id := range []string{"b", "old"} {
+				got, err := store.Album(ctx, "srv", id)
+				require.NoError(t, err)
+				assert.Len(t, got.Tracks, 1, id)
+			}
+		}},
+		// A Subsonic total is a guess, so the albums' track counts decide when a walk
+		// saw everything, whichever way the guess is off. An exact total stays.
+		{"albums decide an estimated total", func(t *testing.T) {
+			for _, tt := range []struct {
+				name        string
+				estimated   bool
+				total       int
+				albumTracks int
+				synced      bool
+			}{
+				{"a guess that is too high", true, 100, 5, true},
+				{"a guess that is too low hides a short walk", true, 3, 6, false},
+				{"no album counts leave the guess", true, 6, 0, false},
+				{"an exact total", false, 5, 9, true},
+			} {
+				t.Run(tt.name, func(t *testing.T) {
+					server := newCatalogServer(5)
+					server.estimated, server.total, server.albumTracks = tt.estimated, tt.total, tt.albumTracks
+					m, store := catalogManager(t, server)
+					_, err := m.Sync(context.Background(), "srv", nil)
+					assert.Equal(t, tt.synced, err == nil)
+					assert.Equal(t, tt.synced, store.Synced(context.Background(), "srv"))
+				})
+			}
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.run(t)
+		})
+	}
 }

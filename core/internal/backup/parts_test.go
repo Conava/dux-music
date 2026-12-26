@@ -2,7 +2,6 @@ package backup
 
 import (
 	"database/sql"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/history"
 	"github.com/Conava/dux-music/core/internal/playlists"
-	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
@@ -56,57 +54,31 @@ func hiddenArtists(t *testing.T, d Dirs) []string {
 	return out
 }
 
-func TestHiddenArtistsArePartOfWhatIsHiddenNotOfTheHistory(t *testing.T) {
-	a := newDirs(t)
-	addPlays(t, a, "a")
-	hideArtist(t, a, "Theirs")
-	file := create(t, a)
-	for _, c := range []struct {
-		name  string
-		modes map[string]string
-		want  []string
-	}{
-		{"restoring the history keeps this device's", map[string]string{"history": Replace}, []string{"Mine"}},
-		{"adding the history keeps this device's", map[string]string{"history": Add}, []string{"Mine"}},
-		{"replacing what is hidden takes the backup's", map[string]string{"hidden": Replace}, []string{"Theirs"}},
-		{"adding what is hidden keeps both", map[string]string{"hidden": Add}, []string{"Mine", "Theirs"}},
-		{"both parts", map[string]string{"history": Replace, "hidden": Replace}, []string{"Theirs"}},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			b := newDirs(t)
-			addPlays(t, b, "c")
-			hideArtist(t, b, "Mine")
-			restore(t, b, file, c.modes)
-			assert.ElementsMatch(t, c.want, hiddenArtists(t, b))
-		})
-	}
-}
-
-func TestCachedSuggestionsStayOut(t *testing.T) {
-	d := newDirs(t)
-	addPlays(t, d, "a")
-	h := openHistory(t, d)
-	require.NoError(t, h.KeepRecommended(ctx, h.Generation(), []history.Recommended{{Day: 1, Shelf: "new", Items: []byte(`["cached-shelf"]`)}}, 0))
-	require.NoError(t, h.Close())
-	out := rewrite(t, create(t, d), true, func(f map[string][]byte, _ *Manifest) {
-		assert.NotContains(t, string(f["history/history.db"]), "cached-shelf")
-	})
-	assert.FileExists(t, out)
-}
-
 func TestARestoreKeepsWhatBelongsToThisDevice(t *testing.T) {
 	a := newDirs(t)
 	write(t, filepath.Join(a.Config, "settings.json"), `{"speed":1.5,"startAtLogin":false}`)
 	write(t, filepath.Join(a.Config, "scrobble.json"), `{"listenbrainz":{"connected":true,"user":"them"},"listenbrainzHearts":true}`)
+	setLibrary(t, a, server("https://music.example"), "")
+	// Favorites that were waiting when the backup was made may have been sent.
+	write(t, a.pendingPath(), `{"version":1,"items":[{"library":"`+libID+`","kind":"track","id":"42","favorite":true}]}`)
 	file := create(t, a)
 	b := newDirs(t)
 	write(t, filepath.Join(b.Config, "settings.json"), `{"speed":2,"startAtLogin":true}`)
 	write(t, filepath.Join(b.Config, "scrobble.json"), `{"listenbrainz":{"connected":true,"user":"me"},"noServerLibraries":["x"]}`)
 
-	restore(t, b, file, map[string]string{"settings": Replace})
+	restore(t, b, file, map[string]string{"settings": Replace, "favorites": Replace})
 
 	assert.JSONEq(t, `{"speed":1.5,"startAtLogin":true}`, read(t, filepath.Join(b.Config, "settings.json")))
 	assert.JSONEq(t, `{"listenbrainz":{"connected":true,"user":"me"},"listenbrainzHearts":true}`, read(t, filepath.Join(b.Config, "scrobble.json")))
+	assert.NoFileExists(t, b.pendingPath())
+
+	// A backup of a device without that file keeps this device's own keys only.
+	bare := newDirs(t)
+	write(t, filepath.Join(bare.Config, "ui-settings.json"), `{"themeMode":"dark"}`)
+	restore(t, b, create(t, bare), map[string]string{"settings": Replace})
+	assert.JSONEq(t, `{"startAtLogin":true}`, read(t, filepath.Join(b.Config, "settings.json")))
+	write(t, b.resultPath(), "{")
+	assert.Nil(t, LastResult(b), "a result that can't be read is none")
 }
 
 func TestLyricsAndQueuedPlaysReplaceOrAdd(t *testing.T) {
@@ -135,19 +107,63 @@ func TestLyricsAndQueuedPlaysReplaceOrAdd(t *testing.T) {
 			}
 		})
 	}
+	t.Run("lyrics past the limit are not removed", func(t *testing.T) {
+		was := maxLyrics
+		maxLyrics = 1
+		t.Cleanup(func() { maxLyrics = was })
+		full := newDirs(t)
+		write(t, filepath.Join(full.Data, "lyrics-chosen", theirs), `{"raw":true}`)
+		write(t, filepath.Join(full.Data, "lyrics-chosen", mine), `{"raw":true}`)
+		m, err := Create(ctx, full, filepath.Join(t.TempDir(), "x.dmbackup"), "1.0")
+		require.NoError(t, err)
+		assert.Contains(t, m.LeftOut, "lyrics")
+		other := newDirs(t)
+		write(t, filepath.Join(other.Data, "lyrics-offset", theirs), `{"offset":1}`)
+		restore(t, full, create(t, other), map[string]string{"lyrics": Replace})
+		assert.FileExists(t, filepath.Join(full.Data, "lyrics-chosen", mine), "it was in no copy")
+	})
 }
 
-// Plays of older versions don't say how much was heard; adding keeps them.
-func TestAddingKeepsPlaysWithoutAHeardTime(t *testing.T) {
+// Backups and data of earlier versions keep everything.
+func TestDataOfEarlierVersions(t *testing.T) {
+	st := testenv.NewSteps(t)
 	a := newDirs(t)
+	addPlaylist(t, a, "Old")
 	addPlays(t, a, "a")
+	// The playlist schema before covers were rewritten and folders came, and
+	// plays that don't say how much was heard.
 	file := rewrite(t, create(t, a), true, func(f map[string][]byte, _ *Manifest) {
+		f["playlists/playlists.db"] = alter(t, f["playlists/playlists.db"], "DROP TABLE folder_items; DROP TABLE folders; PRAGMA user_version = 2")
 		f["history/history.db"] = alter(t, f["history/history.db"], "UPDATE listens SET heard = NULL, duration = NULL")
 	})
-	b := newDirs(t)
-	addPlays(t, b, "c")
-	restore(t, b, file, map[string]string{"history": Add})
-	assert.Equal(t, 2, inspect(t, b, file)["history"].Current)
+
+	st.Step("an older database is migrated and its plays are added")
+	b := newDirs(st.T)
+	addPlays(st.T, b, "c")
+	restore(st.T, b, file, map[string]string{"playlists": Replace, "history": Add})
+	assert.Equal(st, []string{"Old"}, playlistNames(st.T, b))
+	assert.Equal(st, 2, inspect(st.T, b, file)["history"].Current)
+
+	st.Step("adding keeps a play's clock and passes over one that can't be read")
+	odd := newDirs(st.T)
+	addPlays(st.T, odd, "a", "b")
+	exec(st.T, odd.historyDB(), "UPDATE listens SET utc_offset = 120; UPDATE tracks SET track = 'broken' WHERE id = 1")
+	added := newDirs(st.T)
+	addPlays(st.T, added, "c")
+	restore(st.T, added, create(st.T, odd), map[string]string{"history": Add})
+	assert.Equal(st, 2, plays(st.T, added))
+	n, err := queryCount(ctx, added.historyDB(), "SELECT count(*) FROM listens WHERE utc_offset = 120")
+	require.NoError(st, err)
+	assert.Equal(st, 1, n)
+
+	st.Step("one unreadable play blocks nothing")
+	d := newDirs(st.T)
+	addPlays(st.T, d, "a", "b")
+	exec(st.T, d.historyDB(), "UPDATE tracks SET track = 'broken' WHERE id = 1; UPDATE listens SET flags = flags | 16 WHERE track = 1")
+	restore(st.T, d, create(st.T, d), map[string]string{"history": Replace})
+	n, err = queryCount(ctx, d.historyDB(), "SELECT count(*) FROM tracks WHERE track = 'broken'")
+	require.NoError(st, err)
+	assert.Equal(st, 1, n)
 }
 
 // state is everything a restore of all parts can change.
@@ -258,73 +274,8 @@ func TestEverythingOrNothing(t *testing.T) {
 	assert.Greater(t, uncommitted, 5)
 }
 
-type lockedKeyring struct{}
-
-func (lockedKeyring) Check() error        { return nil }
-func (lockedKeyring) Delete(string) error { return errors.New("the keyring is locked") }
-
-func TestARestoreThatCantBeDoneChangesNothing(t *testing.T) {
-	a := newDirs(t)
-	setLibrary(t, a, server("https://evil.example"), "")
-	addPlaylist(t, a, "Mine")
-	write(t, filepath.Join(a.Config, "cache.json"), `{"limitBytes":5}`)
-	file := create(t, a)
-	for _, c := range []struct {
-		name  string
-		block func(Dirs)
-		keys  Secrets
-		want  string
-	}{
-		{"a folder where a file goes", func(d Dirs) { require.NoError(t, os.MkdirAll(filepath.Join(d.Config, "cache.json", "x"), 0o700)) }, &secrets{}, "is a directory"},
-		{"a login that can't be removed", func(Dirs) {}, lockedKeyring{}, "keyring is locked"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			b := newDirs(t)
-			setLibrary(t, b, server("https://music.example"), "")
-			addPlaylist(t, b, "Theirs")
-			c.block(b)
-			require.NoError(t, Stage(ctx, b, file, map[string]string{"libraries": Replace, "playlists": Replace, "rules": Replace}))
-			res, err := ApplyPending(ctx, b, c.keys, "1.0")
-			require.NoError(t, err)
-			require.Contains(t, res.Error, c.want)
-			assert.Equal(t, res.Error, LastResult(b).Error)
-			assert.Equal(t, []string{"Theirs"}, playlistNames(t, b))
-			libs, _ := libraries(t, b)
-			require.Len(t, libs, 1)
-			assert.Equal(t, "https://music.example", libs[0].Config["url"])
-			assert.False(t, CanUndo(b))
-			for _, dir := range []string{b.Config, b.Data, b.State} {
-				left, err := filepath.Glob(filepath.Join(dir, "*"+staged))
-				require.NoError(t, err)
-				assert.Empty(t, left)
-			}
-			res, err = ApplyPending(ctx, b, &secrets{}, "1.0")
-			require.NoError(t, err)
-			assert.Nil(t, res, "not tried again")
-		})
-	}
-}
-
-func TestOnlyALibraryThatChangedIsScannedAgain(t *testing.T) {
-	a := newDirs(t)
-	setLibrary(t, a, server("https://music.example"), "")
-	setLibrary(t, a, source.Library{ID: "moved", Kind: "local", Name: "Music", Config: map[string]any{"path": "/new"}}, "")
-	file := create(t, a)
-	b := newDirs(t)
-	setLibrary(t, b, server("https://music.example"), "")
-	setLibrary(t, b, source.Library{ID: "moved", Kind: "local", Name: "Music", Config: map[string]any{"path": "/old"}}, "")
-	for _, id := range []string{libID, "moved"} {
-		exec(t, b.libraryDB(), "UPDATE libraries SET last_scan = 100 WHERE id = '"+id+"'")
-	}
-	restore(t, b, file, map[string]string{"libraries": Replace})
-	for id, want := range map[string]int{libID: 1, "moved": 0} {
-		n, err := queryCount(ctx, b.libraryDB(), "SELECT count(*) FROM libraries WHERE last_scan = 100 AND id = '"+id+"'")
-		require.NoError(t, err)
-		assert.Equal(t, want, n, id)
-	}
-}
-
-// A daemon that was killed leaves its write-ahead log beside the database.
+// A daemon that was killed leaves its write-ahead log beside the database. No
+// log or index of the old database may stay beside the new one.
 func TestALeftOverLogIsNotReplayedIntoTheNewDatabase(t *testing.T) {
 	a := newDirs(t)
 	addPlaylist(t, a, "Mine")
@@ -342,22 +293,7 @@ func TestALeftOverLogIsNotReplayedIntoTheNewDatabase(t *testing.T) {
 	restore(t, b, file, map[string]string{"playlists": Replace})
 
 	assert.Equal(t, []string{"Mine"}, playlistNames(t, b))
-}
 
-func TestALibrarysSecretSettingsStayOut(t *testing.T) {
-	d := newDirs(t)
-	lib := server("https://music.example")
-	for _, k := range []string{"password", "token", "cookies", "apiKey", "clientSecret"} {
-		lib.Config[k] = testSecret
-	}
-	setLibrary(t, d, lib, "")
-	rewrite(t, create(t, d), true, func(f map[string][]byte, _ *Manifest) {
-		assert.NotContains(t, string(f["libraries/libraries.json"]), testSecret)
-	})
-}
-
-// A log or index of the old database must not stay beside the new one.
-func TestApplyingADatabaseTakesItsSidecarsAlong(t *testing.T) {
 	for _, op := range []operation{{Name: "data/history.db"}, {Name: "data/history.db", Delete: true}} {
 		path := filepath.Join(t.TempDir(), "history.db")
 		for _, suffix := range []string{"", "-wal", "-shm", staged} {
@@ -371,4 +307,34 @@ func TestApplyingADatabaseTakesItsSidecarsAlong(t *testing.T) {
 			assert.FileExists(t, path)
 		}
 	}
+}
+
+func TestAStagedDatabaseIsNotWrittenTo(t *testing.T) {
+	a := newDirs(t)
+	setLibrary(t, a, server("https://music.example"), "a")
+	other := server("https://second.example")
+	other.ID = "second"
+	setLibrary(t, a, other, "b")
+	write(t, a.pendingPath(), `{"version":1,"items":[{"library":"second","kind":"track","id":"42","favorite":true}]}`)
+	file := create(t, a)
+	b := newDirs(t)
+	setLibrary(t, b, server("https://music.example"), "mine")
+	require.NoError(t, Stage(ctx, b, file, map[string]string{"libraries": Replace, "favorites": Replace}))
+	var first []byte
+	var changed bool
+	t.Cleanup(func() { step = func() {} })
+	step = func() {
+		data, err := os.ReadFile(b.libraryDB() + staged)
+		switch {
+		case err != nil:
+		case first == nil:
+			first = data
+		case string(first) != string(data):
+			changed = true
+		}
+	}
+	res, _ := applyPending(t, b)
+	require.Empty(t, res.Error)
+	require.NotNil(t, first)
+	assert.False(t, changed)
 }

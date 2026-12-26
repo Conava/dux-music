@@ -148,15 +148,25 @@ func (f *fakePulse) bytes() int {
 	return f.got
 }
 
-func (f *fakePulse) asked(op uint32) bool {
+func (f *fakePulse) asked(op uint32) bool { return f.count(op) > 0 }
+
+func (f *fakePulse) count(op uint32) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	n := 0
 	for _, o := range f.ops {
 		if o == op {
-			return true
+			n++
 		}
 	}
-	return false
+	return n
+}
+
+// stream is the payload of the last stream request.
+func (f *fakePulse) stream() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return string(f.create)
 }
 
 func be32(v uint32) []byte { return binary.BigEndian.AppendUint32(nil, v) }
@@ -195,9 +205,7 @@ func TestPlaybackOnTheSoundServer(t *testing.T) {
 	c.waitFor(ended(1))
 	assert.Equal(s, []string{"start 1", "end 1 eof"}, c.files())
 	assert.Equal(s, 4*22050, f.bytes())
-	f.mu.Lock()
-	assert.Contains(s, string(f.create), "phones\x00")
-	f.mu.Unlock()
+	assert.Contains(s, f.stream(), "phones\x00")
 
 	s.Step("pause corks the stream and a seek flushes it")
 	f.hold()
@@ -219,6 +227,16 @@ func TestPlaybackOnTheSoundServer(t *testing.T) {
 	})
 	assert.Contains(s, list["data"], map[string]any{"name": "pipewire/phones", "description": "Headphones"})
 
+	s.Step("another output picked mid-track takes the stream over")
+	f.hold()
+	streams := f.count(proto.OpCreatePlaybackStream)
+	require.Equal(s, "success", c.cmd("loadfile", long, "replace", "-1"))
+	require.Eventually(s, func() bool { return f.count(proto.OpCreatePlaybackStream) == streams+1 }, testenv.Wait, 5*time.Millisecond)
+	require.Equal(s, "success", c.cmd("set_property", "audio-device", "pipewire/speakers"))
+	require.Eventually(s, func() bool { return f.count(proto.OpCreatePlaybackStream) == streams+2 }, testenv.Wait, 5*time.Millisecond)
+	assert.Contains(s, f.stream(), "speakers\x00")
+	f.release()
+
 	s.Step("a removed output pauses and says why")
 	f.hold()
 	before := f.bytes()
@@ -236,6 +254,19 @@ func TestPlaybackOnTheSoundServer(t *testing.T) {
 	case <-time.After(testenv.Wait):
 		s.Fatal("the player went on")
 	}
+}
+
+// A stream the equalizer pins carries its PipeWire properties.
+func TestStreamPropertiesReachTheSoundServer(t *testing.T) {
+	f := startPulse(t)
+	out, err := Pulse(t.Context())
+	require.NoError(t, err)
+	c := newClientOn(t, out, "PIPEWIRE_PROPS={ node.dont-fallback = true target.object = effect }")
+	path := filepath.Join(t.TempDir(), "a.wav")
+	writeWAV(t, path, 44100, 2, 0.1, 0.5)
+	require.Equal(t, "success", c.cmd("loadfile", path, "replace"))
+	c.waitFor(ended(1))
+	assert.Contains(t, f.stream(), "target.object\x00")
 }
 
 func TestNoSoundServer(t *testing.T) {

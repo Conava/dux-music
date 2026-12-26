@@ -54,77 +54,6 @@ func jellyfinTrack(i int) string {
 		"People":[{"Name":"Bach","Type":"Composer"}]}`, i, i, i, i == 0, i)
 }
 
-// A walk over the real Jellyfin source: every page comes in, in pages of its
-// own size, and bitrate and composer end up in the rows.
-func TestWalkJellyfin(t *testing.T) {
-	const tracks = 450
-	const user = "u1"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		switch {
-		case r.URL.Path == "/Artists/AlbumArtists":
-			fmt.Fprint(w, `{"Items":[{"Id":"ar","Name":"Artist","Type":"MusicArtist","UserData":{"IsFavorite":true}}],"TotalRecordCount":1}`)
-		case q.Get("IncludeItemTypes") == "MusicAlbum":
-			fmt.Fprint(w, `{"Items":[{"Id":"al","Name":"Album","Type":"MusicAlbum","AlbumArtist":"Artist","AlbumArtists":[{"Name":"Artist","Id":"ar"}],
-				"ImageTags":{"Primary":"x"},"ProductionYear":2001}],"TotalRecordCount":1}`)
-		case q.Get("Limit") == "0":
-			fmt.Fprintf(w, `{"Items":[],"TotalRecordCount":%d}`, tracks)
-		case q.Get("IncludeItemTypes") == "Audio":
-			start, _ := strconv.Atoi(q.Get("StartIndex"))
-			limit, _ := strconv.Atoi(q.Get("Limit"))
-			var items []string
-			for i := start; i < min(start+limit, tracks); i++ {
-				items = append(items, jellyfinTrack(i))
-			}
-			fmt.Fprintf(w, `{"Items":[%s],"TotalRecordCount":%d}`, strings.Join(items, ","), tracks)
-		default:
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	t.Cleanup(srv.Close)
-	secrets := secretsMap{"password": "", "token": "tok", "userId": user, "sessionFor": srv.URL + "\x00demo"}
-	m, store := realSourceManager(t, jellyfin.Kind, jellyfin.Factory, map[string]any{"url": srv.URL, "username": "demo"}, secrets)
-	ctx := context.Background()
-
-	stats, err := m.Scan(ctx, "srv", nil)
-	require.NoError(t, err)
-	assert.Equal(t, tracks, stats.Seen)
-	require.True(t, store.Synced(ctx, "srv"))
-
-	got, err := store.Track(ctx, "srv", "t0")
-	require.NoError(t, err)
-	assert.Equal(t, "Bach", got.Composer)
-	assert.Equal(t, 800, got.Bitrate)
-	assert.Equal(t, "FLAC", got.Format)
-	assert.True(t, got.Favorite)
-	assert.Equal(t, "al", got.CoverID)
-	require.NotNil(t, got.ReplayGain)
-	assert.Equal(t, -3.5, *got.ReplayGain.Track)
-	album, err := store.Album(ctx, "srv", "al")
-	require.NoError(t, err)
-	assert.Equal(t, tracks, album.TrackCount)
-	assert.Equal(t, "al", album.CoverID)
-	artists, err := store.Artists(ctx, "srv")
-	require.NoError(t, err)
-	require.Len(t, artists, 1)
-	assert.True(t, artists[0].Favorite)
-	assert.Equal(t, 1, artists[0].AlbumCount)
-}
-
-// A walk over the real Subsonic source, whose count is only an estimate: a
-// server that says too little still gets read to its end, and one that says
-// too much still finishes.
-func TestWalkSubsonic(t *testing.T) {
-	for _, count := range []int{700, 5000} {
-		t.Run(strconv.Itoa(count), func(t *testing.T) {
-			if count == 5000 {
-				testenv.NotUnderRace(t, "the 700 row runs the same walk")
-			}
-			walkSubsonic(t, count)
-		})
-	}
-}
-
 func walkSubsonic(t *testing.T, count int) {
 	const tracks = 1100
 	ok := func(body string) string {
@@ -176,4 +105,86 @@ func walkSubsonic(t *testing.T, count int) {
 	require.NoError(t, err)
 	assert.Equal(t, 4, album.Rating)
 	assert.Equal(t, "al-c", album.CoverID)
+}
+
+// A full walk through each server's own adapter and paging.
+func TestWalkingARealServerAdapter(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		run  func(t *testing.T)
+	}{
+		// A walk over the real Jellyfin source: every page comes in, in pages of its
+		// own size, and bitrate and composer end up in the rows.
+		{"jellyfin", func(t *testing.T) {
+			const tracks = 450
+			const user = "u1"
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				q := r.URL.Query()
+				switch {
+				case r.URL.Path == "/Artists/AlbumArtists":
+					fmt.Fprint(w, `{"Items":[{"Id":"ar","Name":"Artist","Type":"MusicArtist","UserData":{"IsFavorite":true}}],"TotalRecordCount":1}`)
+				case q.Get("IncludeItemTypes") == "MusicAlbum":
+					fmt.Fprint(w, `{"Items":[{"Id":"al","Name":"Album","Type":"MusicAlbum","AlbumArtist":"Artist","AlbumArtists":[{"Name":"Artist","Id":"ar"}],
+						"ImageTags":{"Primary":"x"},"ProductionYear":2001}],"TotalRecordCount":1}`)
+				case q.Get("Limit") == "0":
+					fmt.Fprintf(w, `{"Items":[],"TotalRecordCount":%d}`, tracks)
+				case q.Get("IncludeItemTypes") == "Audio":
+					start, _ := strconv.Atoi(q.Get("StartIndex"))
+					limit, _ := strconv.Atoi(q.Get("Limit"))
+					var items []string
+					for i := start; i < min(start+limit, tracks); i++ {
+						items = append(items, jellyfinTrack(i))
+					}
+					fmt.Fprintf(w, `{"Items":[%s],"TotalRecordCount":%d}`, strings.Join(items, ","), tracks)
+				default:
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			t.Cleanup(srv.Close)
+			secrets := secretsMap{"password": "", "token": "tok", "userId": user, "sessionFor": srv.URL + "\x00demo"}
+			m, store := realSourceManager(t, jellyfin.Kind, jellyfin.Factory, map[string]any{"url": srv.URL, "username": "demo"}, secrets)
+			ctx := context.Background()
+
+			stats, err := m.Scan(ctx, "srv", nil)
+			require.NoError(t, err)
+			assert.Equal(t, tracks, stats.Seen)
+			require.True(t, store.Synced(ctx, "srv"))
+
+			got, err := store.Track(ctx, "srv", "t0")
+			require.NoError(t, err)
+			assert.Equal(t, "Bach", got.Composer)
+			assert.Equal(t, 800, got.Bitrate)
+			assert.Equal(t, "FLAC", got.Format)
+			assert.True(t, got.Favorite)
+			assert.Equal(t, "al", got.CoverID)
+			require.NotNil(t, got.ReplayGain)
+			assert.Equal(t, -3.5, *got.ReplayGain.Track)
+			album, err := store.Album(ctx, "srv", "al")
+			require.NoError(t, err)
+			assert.Equal(t, tracks, album.TrackCount)
+			assert.Equal(t, "al", album.CoverID)
+			artists, err := store.Artists(ctx, "srv")
+			require.NoError(t, err)
+			require.Len(t, artists, 1)
+			assert.True(t, artists[0].Favorite)
+			assert.Equal(t, 1, artists[0].AlbumCount)
+		}},
+		// A walk over the real Subsonic source, whose count is only an estimate: a
+		// server that says too little still gets read to its end, and one that says
+		// too much still finishes.
+		{"subsonic", func(t *testing.T) {
+			for _, count := range []int{700, 5000} {
+				t.Run(strconv.Itoa(count), func(t *testing.T) {
+					if count == 5000 {
+						testenv.NotUnderRace(t, "the 700 row runs the same walk")
+					}
+					walkSubsonic(t, count)
+				})
+			}
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.run(t)
+		})
+	}
 }

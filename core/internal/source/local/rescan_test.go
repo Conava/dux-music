@@ -240,15 +240,24 @@ func TestScanEndingInsideUpdateKeepsTheReset(t *testing.T) {
 	e.m.Close()
 }
 
-// A failed rescan isn't repeated on its own, but a change that came in while it
-// ran still gets its one scan.
-func TestAFailedRescan(t *testing.T) {
+// A change is scanned once. A failed rescan isn't repeated on its own, but a
+// change that came in while it ran still gets its one scan.
+func TestAConfigChangeIsScannedOnce(t *testing.T) {
 	ctx := context.Background()
 	subfolders := func(t *testing.T, e *rescanEnv, on bool) {
 		_, err := e.m.Update(ctx, e.lib.ID, "", map[string]any{"subfolders": on}, nil)
 		require.NoError(t, err)
 	}
-	t.Run("does not loop", func(t *testing.T) {
+	t.Run("on an idle library, and a rename scans nothing", func(t *testing.T) {
+		e := newRescanEnv(t, true, nil)
+		_, err := e.m.Update(ctx, e.lib.ID, "Renamed", nil, nil)
+		require.NoError(t, err)
+		subfolders(t, e, false)
+		e.settle(t, 1)
+		require.Equal(t, 2, e.scans.get(), "the setup scan and the change's")
+		require.Equal(t, 1, e.tracks(t))
+	})
+	t.Run("a failed rescan does not loop", func(t *testing.T) {
 		e := newRescanEnv(t, true, map[int]func() error{2: func() error { return errors.New("disk error") }})
 		subfolders(t, e, false)
 		e.settle(t, 1)
@@ -257,7 +266,7 @@ func TestAFailedRescan(t *testing.T) {
 		require.NoError(t, err)
 		require.Zero(t, last, "the next start scans it again")
 	})
-	t.Run("is followed by one scan for a change made while it ran", func(t *testing.T) {
+	t.Run("a change made while a failing rescan ran gets one scan", func(t *testing.T) {
 		entered, release := make(chan struct{}), make(chan struct{})
 		e := newRescanEnv(t, true, map[int]func() error{
 			2: func() error { close(entered); <-release; return errors.New("disk error") },
@@ -271,17 +280,4 @@ func TestAFailedRescan(t *testing.T) {
 		require.Equal(t, 3, e.scans.get(), "the setup scan, the failed one and exactly one more")
 		require.Equal(t, 1, e.tracks(t))
 	})
-}
-
-// A change on an idle library is scanned once; a rename scans nothing.
-func TestConfigChangeScansOnce(t *testing.T) {
-	ctx := context.Background()
-	e := newRescanEnv(t, true, nil)
-	_, err := e.m.Update(ctx, e.lib.ID, "Renamed", nil, nil)
-	require.NoError(t, err)
-	_, err = e.m.Update(ctx, e.lib.ID, "", map[string]any{"subfolders": false}, nil)
-	require.NoError(t, err)
-	e.settle(t, 1)
-	require.Equal(t, 2, e.scans.get(), "the setup scan and the change's")
-	require.Equal(t, 1, e.tracks(t))
 }

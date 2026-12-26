@@ -16,6 +16,7 @@ import (
 
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/source"
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // albumsOf lists a library's albums by name, with their track counts.
@@ -130,75 +131,151 @@ func reopen(t *testing.T, root, dbPath string) (*Source, *library.Store) {
 	return s, store
 }
 
-func TestAnAlbumWithAlbumArtistKeepsItsIDAfterTheMigration(t *testing.T) {
+// One index of the release before folder grouping, holding an album with an
+// album artist and one the old grouping had split per artist.
+func TestUpgradeFromBeforeFolderGrouping(t *testing.T) {
+	st := testenv.NewSteps(t)
 	ctx := context.Background()
 	root := t.TempDir()
 	var files []string
 	for i := 1; i <= 3; i++ {
 		tg := tags("T", fmt.Sprintf("Guest %d", i), "Duets", fmt.Sprint(i))
 		tg[taglib.AlbumArtist] = []string{"Host"}
-		files = append(files, filepath.Join(root, "Duets", fmt.Sprintf("%d.wav", i)))
-		writeWAV(t, files[len(files)-1], tg)
+		duet := filepath.Join(root, "Duets", fmt.Sprintf("%d.wav", i))
+		writeWAV(t, duet, tg)
+		mix := filepath.Join(root, "Mix", fmt.Sprintf("%d.wav", i))
+		writeWAV(t, mix, tags("T", fmt.Sprintf("Band %d", i), "Mix", fmt.Sprint(i)))
+		files = append(files, duet, mix)
 	}
 	dbPath := filepath.Join(t.TempDir(), "library.db")
 	oldIndex(t, root, dbPath, files)
-	id := hashID("host", "duets")
-	setMark(t, dbPath, source.ItemAlbum, id, true, 4, 100)
-
-	s, _ := reopen(t, root, dbPath)
-	got, err := s.Album(ctx, id)
-	require.NoError(t, err)
-	assert.Equal(t, id, got.ID)
-	assert.Len(t, got.Tracks, 3)
-	assert.True(t, got.Favorite)
-	assert.Equal(t, 4, got.Rating)
-	assert.Len(t, albumsOf(t, s), 1)
-}
-
-func TestFavoritesAndRatingsOfASplitAlbumsFragmentsEndUpOnTheMergedAlbum(t *testing.T) {
-	ctx := context.Background()
-	root := t.TempDir()
-	var files []string
-	for i := 1; i <= 3; i++ {
-		files = append(files, filepath.Join(root, "Mix", fmt.Sprintf("%d.wav", i)))
-		writeWAV(t, files[i-1], tags("T", fmt.Sprintf("Band %d", i), "Mix", fmt.Sprint(i)))
-	}
-	dbPath := filepath.Join(t.TempDir(), "library.db")
-	oldIndex(t, root, dbPath, files)
+	kept := hashID("host", "duets")
 	frag1, frag2 := hashID("band 1", "mix"), hashID("band 2", "mix")
+	setMark(t, dbPath, source.ItemAlbum, kept, true, 4, 100)
 	setMark(t, dbPath, source.ItemAlbum, frag1, true, 2, 100)
 	setMark(t, dbPath, source.ItemAlbum, frag2, false, 5, 200)
 
 	s, store := reopen(t, root, dbPath)
-	got := albumsOf(t, s)["Mix"]
-	require.Len(t, got, 1)
-	merged := got[0]
-	assert.True(t, merged.Favorite, "a favorite fragment makes the album a favorite")
-	assert.Equal(t, 5, merged.Rating, "the highest rating")
 
+	st.Step("an album with an album artist keeps its id and marks")
+	got, err := s.Album(ctx, kept)
+	require.NoError(st, err)
+	assert.Equal(st, kept, got.ID)
+	assert.Len(st, got.Tracks, 3)
+	assert.True(st, got.Favorite)
+	assert.Equal(st, 4, got.Rating)
+
+	st.Step("the marks of a split album's fragments end up on the merged album")
+	mixes := albumsOf(st.T, s)["Mix"]
+	require.Len(st, mixes, 1)
+	merged := mixes[0]
+	assert.True(st, merged.Favorite, "a favorite fragment makes the album a favorite")
+	assert.Equal(st, 5, merged.Rating, "the highest rating")
 	old, err := s.Album(ctx, frag1)
-	require.NoError(t, err)
-	assert.Equal(t, merged.ID, old.ID)
-	assert.Len(t, old.Tracks, 3)
+	require.NoError(st, err)
+	assert.Equal(st, merged.ID, old.ID)
+	assert.Len(st, old.Tracks, 3)
 	moves, err := store.AlbumMoves(ctx, "lib1")
-	require.NoError(t, err)
-	assert.Equal(t, map[string]string{frag1: merged.ID, frag2: merged.ID, hashID("band 3", "mix"): merged.ID}, moves)
+	require.NoError(st, err)
+	assert.Equal(st, map[string]string{frag1: merged.ID, frag2: merged.ID, hashID("band 3", "mix"): merged.ID}, moves)
 }
 
-func TestLeadingArtistCutsNamesWhoseLowerCaseHasAnotherByteLength(t *testing.T) {
-	for name, tc := range map[string]struct {
-		artists []string
-		want    string
+// Covers the app copied into its cache are deleted once no album uses them;
+// files of the user never are.
+func TestCachedCoversAfterARescan(t *testing.T) {
+	ctx := context.Background()
+	update := func(t *testing.T, dbPath string, statements ...string) {
+		db, err := sql.Open("sqlite", dbPath)
+		require.NoError(t, err)
+		defer db.Close()
+		for _, q := range statements {
+			_, err := db.ExecContext(ctx, q)
+			require.NoError(t, err, q)
+		}
+	}
+	cached := func(t *testing.T, path string) {
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+		require.NoError(t, os.WriteFile(path, []byte("old"), 0o600))
+	}
+	type outcome struct{ album, cover, gone string }
+	for _, tt := range []struct {
+		name    string
+		albums  []string
+		mine    string // a cover file the folders have from the start
+		between func(t *testing.T, root, coverDir, dbPath string) outcome
 	}{
-		"Ⱥ grows when lower-cased":   {[]string{"ȺȺȺȺȺȺȺȺ & B", "ȺȺȺȺȺȺȺȺ"}, "ȺȺȺȺȺȺȺȺ"},
-		"İ shrinks when lower-cased": {[]string{"İİİİ FEAT. B", "İİİİ"}, "İİİİ"},
+		// The release before kept embedded art under the album's id before
+		// grouping; the migration rereads every file.
+		{"a folder cover found now replaces the cached copy of an upgraded library", []string{"Now 12"}, "", func(t *testing.T, root, coverDir, dbPath string) outcome {
+			old := filepath.Join(coverDir, hashID("band 1", "now 12")+".jpg")
+			cached(t, old)
+			update(t, dbPath, "UPDATE albums SET cover = '"+old+"'", "UPDATE tracks SET mtime = 0")
+			folder := filepath.Join(root, "Now 12", "cover.jpg")
+			require.NoError(t, os.WriteFile(folder, []byte("new"), 0o644))
+			return outcome{"Now 12", folder, old}
+		}},
+		// The release before could give two albums one cached copy.
+		{"a cached copy another album still uses survives", []string{"A", "B"}, "", func(t *testing.T, root, coverDir, dbPath string) outcome {
+			shared := filepath.Join(coverDir, "shared.jpg")
+			cached(t, shared)
+			update(t, dbPath, "UPDATE albums SET cover = '"+shared+"'", "UPDATE tracks SET mtime = 0 WHERE path LIKE '%/A/%'")
+			require.NoError(t, os.WriteFile(filepath.Join(root, "A", "cover.jpg"), []byte("new"), 0o644))
+			return outcome{"B", shared, ""}
+		}},
+		{"a replaced cover in the music folder is never deleted", []string{"Now 12"}, "Now 12/folder.jpg", func(t *testing.T, root, _, _ string) outcome {
+			folder := filepath.Join(root, "Now 12", "cover.jpg")
+			require.NoError(t, os.WriteFile(folder, []byte("new"), 0o644))
+			later := time.Now().Add(time.Minute)
+			require.NoError(t, os.Chtimes(filepath.Join(root, "Now 12", "1.wav"), later, later))
+			return outcome{"Now 12", folder, ""}
+		}},
 	} {
-		t.Run(name, func(t *testing.T) {
-			var tracks []library.FolderTrack
-			for _, a := range tc.artists {
-				tracks = append(tracks, library.FolderTrack{Artist: a})
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			for _, album := range tt.albums {
+				for i := 1; i <= 2; i++ {
+					writeWAV(t, filepath.Join(root, album, fmt.Sprintf("%d.wav", i)), tags("Hit", fmt.Sprintf("Band %d", i), album, fmt.Sprint(i)))
+				}
 			}
-			assert.Equal(t, tc.want, leadingArtist(tracks))
+			if tt.mine != "" {
+				require.NoError(t, os.WriteFile(filepath.Join(root, tt.mine), []byte("mine"), 0o644))
+			}
+			dbPath, cacheDir := filepath.Join(t.TempDir(), "library.db"), t.TempDir()
+			lib := source.Library{ID: "lib1", Kind: Kind, Name: "Music", Enabled: true, Config: map[string]any{"folders": []any{root}}}
+			scan := func() (*Source, func()) {
+				store, err := library.Open(ctx, dbPath)
+				require.NoError(t, err)
+				if _, err := store.Library(ctx, lib.ID); err != nil {
+					require.NoError(t, store.AddLibrary(ctx, lib))
+				}
+				src, err := Factory(store)(lib, source.Env{CacheDir: cacheDir})
+				require.NoError(t, err)
+				_, err = src.(*Source).Scan(ctx, nil)
+				require.NoError(t, err)
+				return src.(*Source), func() {
+					require.NoError(t, src.Close())
+					require.NoError(t, store.Close())
+				}
+			}
+			first, done := scan()
+			coverDir := first.coverDir
+			done()
+			want := tt.between(t, root, coverDir, dbPath)
+
+			s, done := scan()
+			defer done()
+			albums := albumsOf(t, s)[want.album]
+			require.Len(t, albums, 1)
+			cover, err := s.Cover(ctx, albums[0].ID, 0)
+			require.NoError(t, err)
+			assert.Equal(t, want.cover, cover)
+			assert.FileExists(t, cover)
+			if want.gone != "" {
+				assert.NoFileExists(t, want.gone, "no album uses the old copy")
+			}
+			if tt.mine != "" {
+				assert.FileExists(t, filepath.Join(root, tt.mine))
+			}
 		})
 	}
 }
@@ -244,158 +321,6 @@ func TestAScanThatStoppedBeforeGroupingResumesAtTheNextStart(t *testing.T) {
 	stale, err := store.Stale(ctx)
 	require.NoError(t, err)
 	assert.Empty(t, stale, "the grouping is done")
-}
-
-func TestACoverFoundByARescanReplacesTheCachedCoverOfAnUpgradedLibrary(t *testing.T) {
-	ctx := context.Background()
-	root := t.TempDir()
-	dir := filepath.Join(root, "Now 12")
-	for i := 1; i <= 2; i++ {
-		writeWAV(t, filepath.Join(dir, fmt.Sprintf("%d.wav", i)), tags("Hit", fmt.Sprintf("Band %d", i), "Now 12", fmt.Sprint(i)))
-	}
-	dbPath := filepath.Join(t.TempDir(), "library.db")
-	cacheDir := t.TempDir()
-	store, err := library.Open(ctx, dbPath)
-	require.NoError(t, err)
-	lib := source.Library{ID: "lib1", Kind: Kind, Name: "Music", Enabled: true, Config: map[string]any{"folders": []any{root}}}
-	require.NoError(t, store.AddLibrary(ctx, lib))
-	open := func() *Source {
-		src, err := Factory(store)(lib, source.Env{CacheDir: cacheDir})
-		require.NoError(t, err)
-		return src.(*Source)
-	}
-	s := open()
-	_, err = s.Scan(ctx, nil)
-	require.NoError(t, err)
-	albums, err := s.Albums(ctx, "")
-	require.NoError(t, err)
-	require.Len(t, albums, 1)
-	id := albums[0].ID
-	coverDir := s.coverDir
-	s.Close()
-	require.NoError(t, store.Close())
-
-	// The release before kept embedded art under the album's id before
-	// grouping; the migration rereads every file.
-	old := filepath.Join(coverDir, hashID("band 1", "now 12")+".jpg")
-	require.NoError(t, os.MkdirAll(coverDir, 0o700))
-	require.NoError(t, os.WriteFile(old, []byte("old"), 0o600))
-	db, err := sql.Open("sqlite", dbPath)
-	require.NoError(t, err)
-	for _, q := range []string{"UPDATE albums SET cover = '" + old + "'", "UPDATE tracks SET mtime = 0"} {
-		_, err := db.ExecContext(ctx, q)
-		require.NoError(t, err, q)
-	}
-	require.NoError(t, db.Close())
-	folderCover := filepath.Join(dir, "cover.jpg")
-	require.NoError(t, os.WriteFile(folderCover, []byte("new"), 0o644))
-
-	store, err = library.Open(ctx, dbPath)
-	require.NoError(t, err)
-	t.Cleanup(func() { store.Close() })
-	s = open()
-	t.Cleanup(func() { s.Close() })
-	_, err = s.Scan(ctx, nil)
-	require.NoError(t, err)
-	cover, err := s.Cover(ctx, id, 0)
-	require.NoError(t, err)
-	assert.Equal(t, folderCover, cover)
-	assert.NoFileExists(t, old, "no album uses the old copy")
-}
-
-// reopenable opens a library at a database that survives closing it, so a
-// test can edit the database between scans.
-func reopenable(t *testing.T, root string) (dbPath string, open func() (*Source, *library.Store)) {
-	t.Helper()
-	ctx := context.Background()
-	dbPath = filepath.Join(t.TempDir(), "library.db")
-	cacheDir := t.TempDir()
-	lib := source.Library{ID: "lib1", Kind: Kind, Name: "Music", Enabled: true, Config: map[string]any{"folders": []any{root}}}
-	added := false
-	return dbPath, func() (*Source, *library.Store) {
-		store, err := library.Open(ctx, dbPath)
-		require.NoError(t, err)
-		if !added {
-			require.NoError(t, store.AddLibrary(ctx, lib))
-			added = true
-		}
-		src, err := Factory(store)(lib, source.Env{CacheDir: cacheDir})
-		require.NoError(t, err)
-		return src.(*Source), store
-	}
-}
-
-func TestAReplacedCoverInTheMusicFolderIsNeverDeleted(t *testing.T) {
-	ctx := context.Background()
-	root := t.TempDir()
-	dir := filepath.Join(root, "Now 12")
-	for i := 1; i <= 2; i++ {
-		writeWAV(t, filepath.Join(dir, fmt.Sprintf("%d.wav", i)), tags("Hit", fmt.Sprintf("Band %d", i), "Now 12", fmt.Sprint(i)))
-	}
-	mine := filepath.Join(dir, "folder.jpg")
-	require.NoError(t, os.WriteFile(mine, []byte("mine"), 0o644))
-	_, open := reopenable(t, root)
-	s, store := open()
-	t.Cleanup(func() { s.Close(); store.Close() })
-	_, err := s.Scan(ctx, nil)
-	require.NoError(t, err)
-	albums := albumsOf(t, s)["Now 12"]
-	require.Len(t, albums, 1)
-	cover, err := s.Cover(ctx, albums[0].ID, 0)
-	require.NoError(t, err)
-	require.Equal(t, mine, cover)
-
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "cover.jpg"), []byte("new"), 0o644))
-	later := time.Now().Add(time.Minute)
-	require.NoError(t, os.Chtimes(filepath.Join(dir, "1.wav"), later, later))
-	_, err = s.Scan(ctx, nil)
-	require.NoError(t, err)
-
-	cover, err = s.Cover(ctx, albums[0].ID, 0)
-	require.NoError(t, err)
-	assert.Equal(t, filepath.Join(dir, "cover.jpg"), cover)
-	assert.FileExists(t, mine)
-}
-
-func TestACachedCoverAnotherAlbumStillUsesSurvivesARescan(t *testing.T) {
-	ctx := context.Background()
-	root := t.TempDir()
-	for _, album := range []string{"A", "B"} {
-		for i := 1; i <= 2; i++ {
-			writeWAV(t, filepath.Join(root, album, fmt.Sprintf("%d.wav", i)), tags("Hit", fmt.Sprintf("Band %d", i), album, fmt.Sprint(i)))
-		}
-	}
-	dbPath, open := reopenable(t, root)
-	s, store := open()
-	_, err := s.Scan(ctx, nil)
-	require.NoError(t, err)
-	shared := filepath.Join(s.coverDir, "shared.jpg")
-	s.Close()
-	require.NoError(t, store.Close())
-
-	// The release before could give two albums one cached copy.
-	require.NoError(t, os.MkdirAll(filepath.Dir(shared), 0o700))
-	require.NoError(t, os.WriteFile(shared, []byte("old"), 0o600))
-	db, err := sql.Open("sqlite", dbPath)
-	require.NoError(t, err)
-	for _, q := range []string{"UPDATE albums SET cover = '" + shared + "'", "UPDATE tracks SET mtime = 0 WHERE path LIKE '%/A/%'"} {
-		_, err := db.ExecContext(ctx, q)
-		require.NoError(t, err, q)
-	}
-	require.NoError(t, db.Close())
-	require.NoError(t, os.WriteFile(filepath.Join(root, "A", "cover.jpg"), []byte("new"), 0o644))
-
-	s, store = open()
-	t.Cleanup(func() { s.Close(); store.Close() })
-	_, err = s.Scan(ctx, nil)
-	require.NoError(t, err)
-
-	b := albumsOf(t, s)["B"]
-	require.Len(t, b, 1)
-	cover, err := s.Cover(ctx, b[0].ID, 0)
-	require.NoError(t, err)
-	assert.Equal(t, shared, cover)
-	assert.FileExists(t, shared, "album B still uses it")
 }
 
 func TestAScanGroupsFoldersIntoAlbums(t *testing.T) {
@@ -447,6 +372,14 @@ func TestAScanGroupsFoldersIntoAlbums(t *testing.T) {
 			assert.Equal(t, hashID("daft robots", "random access daydreams"), al.ID, "the id it had before")
 			assert.Equal(t, "Simon & Garfunkel", one(t, got, "Live").Artist, "the longest leading name, not the name cut at its own &")
 			assert.Equal(t, "Various Artists", one(t, got, "Mixed").Artist, "a name that only appears as a guest leads nothing")
+		}},
+		// Lower-casing these changes their length in bytes.
+		{"a leading name is cut right in every script", func(t *testing.T, root string) {
+			put(t, filepath.Join(root, "A"), "Grows", []string{"ȺȺȺȺȺȺȺȺ & B"}, []string{"ȺȺȺȺȺȺȺȺ"})
+			put(t, filepath.Join(root, "B"), "Shrinks", []string{"İİİİ FEAT. B"}, []string{"İİİİ"})
+		}, func(t *testing.T, _ string, _ *Source, got map[string][]source.Album) {
+			assert.Equal(t, "ȺȺȺȺȺȺȺȺ", one(t, got, "Grows").Artist)
+			assert.Equal(t, "İİİİ", one(t, got, "Shrinks").Artist)
 		}},
 		{"compilations of one title in different folders stay apart", func(t *testing.T, root string) {
 			for _, dir := range []string{"A", "B"} {

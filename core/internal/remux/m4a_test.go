@@ -177,6 +177,7 @@ func TestFMP4ToM4ARejectsBadInput(t *testing.T) {
 		{"text", []byte("this is not an mp4 file"), nil},
 		{"cut in the head", good[:60], nil},
 		{"cut in the media", good[:len(good)*2/3], nil},
+		{"no codec setup", bytes.Replace(good, []byte("esds"), []byte("free"), 1), nil},
 		{"fragmented ALAC", mp4Fixture(t, "tone-frag-alac.m4a"), ErrNotAAC},
 	}
 	for _, tc := range tests {

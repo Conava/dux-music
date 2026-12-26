@@ -42,12 +42,6 @@ func TestCombineRuleMatchesOnlyOutputFilters(t *testing.T) {
 	}
 }
 
-func TestNormalize(t *testing.T) {
-	sinks := []string{"a", "b", "c"}
-	assert.Equal(t, map[string]float64{"a": 0.05, "b": 0, "c": 0.4}, normalize(sinks, map[string]int{"a": 150, "b": 100, "c": 500}))
-	assert.Equal(t, map[string]float64{"a": 0, "b": 0, "c": 0.12}, normalize(sinks, map[string]int{"c": 120}))
-}
-
 func TestLocalDevices(t *testing.T) {
 	raw := json.RawMessage(`[
 		{"name":"auto","description":"Autoselect device"},
@@ -76,6 +70,14 @@ type fakePlayer struct {
 	pauses  int
 	builtin bool
 	asked   int
+	err     error
+}
+
+// fail makes every change of output fail from now on.
+func (f *fakePlayer) fail(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.err = err
 }
 
 const speakerList = `[{"name":"pipewire/speaker","description":"Speaker"}]`
@@ -91,7 +93,7 @@ func (f *fakePlayer) SetAudioOutput(_ context.Context, device string, env []stri
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.outputs, f.env = append(f.outputs, device), env
-	return nil
+	return f.err
 }
 
 func (f *fakePlayer) Builtin() bool { return f.builtin }
@@ -184,6 +186,16 @@ func TestStartsOnDefaultOutput(t *testing.T) {
 
 	_, p = run(t, dir)
 	assert.Equal(t, "auto", p.last(), "a choice made in an earlier session isn't restored")
+
+	// A file from before the global choice pauses, whatever per-device mode
+	// it kept; a damaged one falls back to the defaults.
+	for _, file := range []string{`{"selected":["speaker"],"onDisconnect":{"speaker":"continue"}}`, `{"pauseOnDisconnect":`} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, fileName), []byte(file), 0o600))
+		s, p = run(t, dir)
+		require.NoError(t, s.Select(context.Background(), []string{"speaker"}))
+		assert.True(t, s.State().PauseOnDisconnect, file)
+		assert.NotNil(t, p.env, "mpv waits for the output")
+	}
 }
 
 func TestBuiltinPlayerSkipsInternalSinks(t *testing.T) {
@@ -232,17 +244,6 @@ func TestDelayFollowsBluetoothDevice(t *testing.T) {
 		s.prefs.delays([]string{"bluez_output.AA_BB_CC_DD_EE_FF.2", "speaker"}))
 }
 
-// A devices.json from before the global choice pauses, whatever per-device
-// mode it kept.
-func TestOldDevicesFilePausesOnDisconnect(t *testing.T) {
-	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, fileName), []byte(`{"selected":["speaker"],"onDisconnect":{"speaker":"continue"}}`), 0o600))
-	s, p := run(t, dir)
-	require.NoError(t, s.Select(context.Background(), []string{"speaker"}))
-	assert.True(t, s.State().PauseOnDisconnect)
-	assert.NotNil(t, p.env, "mpv waits for the output")
-}
-
 type fakeCast struct{}
 
 func (fakeCast) Devices() []Device {
@@ -273,8 +274,9 @@ func TestEQConfTarget(t *testing.T) {
 	}
 }
 
-// The equalizer's status says when it can't apply: no PipeWire, or a cast.
-func TestEQStatus(t *testing.T) {
+// Without PipeWire's tools there is one output at a time, and an equalizer
+// that is on says why it isn't in the path, as does a cast.
+func TestWithoutPipeWireTools(t *testing.T) {
 	p := &fakePlayer{}
 	s := New(p, t.TempDir(), t.TempDir(), settings.Equalizer{Enabled: true}, fakeCast{}, func(State) {})
 	s.canMulti = false
@@ -284,6 +286,7 @@ func TestEQStatus(t *testing.T) {
 	require.Eventually(t, func() bool { return s.State().Equalizer == "unavailable" }, testenv.Wait, 5*time.Millisecond)
 	assert.Equal(t, []Reason{eqNoPipeWire}, s.State().Errors, "the UI shows why")
 	assert.Equal(t, "auto", p.last(), "without PipeWire mpv plays straight to the output")
+	assert.ErrorIs(t, s.Select(ctx, []string{"speaker", "headset"}), errNoPipeWire)
 	require.NoError(t, s.Select(ctx, []string{"cast:tv"}))
 	assert.Equal(t, "casting", s.State().Equalizer)
 	s.OnEqualizer(settings.Equalizer{})

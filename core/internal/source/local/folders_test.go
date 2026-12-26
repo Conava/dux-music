@@ -105,19 +105,18 @@ func TestFolders(t *testing.T) {
 	away := folder(source.FolderQuery{Path: "drive"})
 	assert.Equal(t, []string{"Live 0/1 away"}, entries(away.Folders))
 	assert.NotEmpty(t, folder(source.FolderQuery{Path: "drive/Live"}).Tracks[0].Unavailable)
-}
 
-func TestFoldersOfARootInsideAnother(t *testing.T) {
-	ctx := context.Background()
-	root := filepath.Join(t.TempDir(), "Music")
-	writeWAV(t, filepath.Join(root, "sub/a.wav"), tags("A", "Ann", "Ex", "1"))
-	s := releaseLibrary(t, newStore(t), root, filepath.Join(root, "sub"))
-	top, err := s.Folders(ctx, source.FolderQuery{})
-	require.NoError(t, err)
-	assert.Equal(t, []string{"Music 1/0", "sub 0/1"}, entries(top.Folders))
-	for _, path := range []string{"Music/sub", "sub"} {
-		page, err := s.Folders(ctx, source.FolderQuery{Path: path})
+	t.Run("a root inside another", func(t *testing.T) {
+		root := filepath.Join(t.TempDir(), "Music")
+		writeWAV(t, filepath.Join(root, "sub/a.wav"), tags("A", "Ann", "Ex", "1"))
+		s := releaseLibrary(t, newStore(t), root, filepath.Join(root, "sub"))
+		top, err := s.Folders(ctx, source.FolderQuery{})
 		require.NoError(t, err)
-		assert.Equal(t, []string{"A"}, titles(page.Tracks), path)
-	}
+		assert.Equal(t, []string{"Music 1/0", "sub 0/1"}, entries(top.Folders))
+		for _, path := range []string{"Music/sub", "sub"} {
+			page, err := s.Folders(ctx, source.FolderQuery{Path: path})
+			require.NoError(t, err)
+			assert.Equal(t, []string{"A"}, titles(page.Tracks), path)
+		}
+	})
 }

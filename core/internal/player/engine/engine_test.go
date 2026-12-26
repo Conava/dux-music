@@ -42,14 +42,14 @@ func newClient(t *testing.T) *client {
 	return c
 }
 
-// newClientOn talks to an engine playing to out.
-func newClientOn(t *testing.T, out Output) *client {
+// newClientOn talks to an engine playing to out, with the backend's env.
+func newClientOn(t *testing.T, out Output, env ...string) *client {
 	a, b := net.Pipe()
 	c := &client{t: t, nc: b, enc: json.NewEncoder(b), replies: map[int64]chan map[string]any{},
 		done: make(chan struct{})}
 	go func() {
 		defer close(c.done)
-		c.serveErr = Serve(a, out, nil)
+		c.serveErr = Serve(a, out, env)
 	}()
 	go func() {
 		sc := bufio.NewScanner(b)
@@ -79,6 +79,21 @@ func newClientOn(t *testing.T, out Output) *client {
 // cmd sends a command and returns its reply's error field.
 func (c *client) cmd(args ...any) string {
 	c.t.Helper()
+	return c.reply(args...)["error"].(string)
+}
+
+// prop reads a property; the error text stands in for one that has no value.
+func (c *client) prop(name string) any {
+	c.t.Helper()
+	m := c.reply("get_property", name)
+	if e := m["error"]; e != "success" {
+		return e
+	}
+	return m["data"]
+}
+
+func (c *client) reply(args ...any) map[string]any {
+	c.t.Helper()
 	c.mu.Lock()
 	c.id++
 	id := c.id
@@ -88,10 +103,10 @@ func (c *client) cmd(args ...any) string {
 	require.NoError(c.t, c.enc.Encode(map[string]any{"command": args, "request_id": id}))
 	select {
 	case m := <-ch:
-		return m["error"].(string)
+		return m
 	case <-time.After(5 * time.Second):
 		c.t.Fatalf("no reply to %v", args)
-		return ""
+		return nil
 	}
 }
 
@@ -244,16 +259,6 @@ func TestHostileInput(t *testing.T) {
 			assert.Equal(t, "success", c.cmd("get_property", "mpv-version"), "engine still answers")
 		})
 	}
-}
-
-// Speed and filters are mpv's; the engine refuses anything but the
-// neutral value, which the player logs and survives.
-func TestUnsupportedValues(t *testing.T) {
-	c := newClient(t)
-	assert.Equal(t, "success", c.cmd("set_property", "speed", 1))
-	assert.NotEqual(t, "success", c.cmd("set_property", "speed", 1.5))
-	assert.Equal(t, "success", c.cmd("set_property", "af", ""))
-	assert.NotEqual(t, "success", c.cmd("set_property", "af", "lavfi=[afade=t=out:st=1:d=1]"))
 }
 
 // A seek lands where asked, and repeat-one plays the file again without

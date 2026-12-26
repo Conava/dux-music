@@ -56,34 +56,32 @@ func (e *env) covers(t testing.TB, key string) []string {
 	return ids
 }
 
-// The queue moves on as soon as a copy ahead is complete, so the ranking that
-// starts then runs beside the storing of that copy.
-func TestARankingDoesNotLetGoOfACopyStoredMeanwhile(t *testing.T) {
+// A ranking runs beside other work: it keeps a copy stored meanwhile (the
+// queue moves on as soon as a copy ahead is complete), and one that read the
+// rules before an edit uses the rule as it is now.
+func TestARankingBesideOtherWork(t *testing.T) {
 	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	e.setRules(t, played(Limit{Songs: 10}))
-	e.play(t, "b")
+	t.Run("a copy stored meanwhile", func(t *testing.T) {
+		e := setup(t, "", nil, nil)
+		e.setRules(t, played(Limit{Songs: 10}))
+		e.play(t, "b")
 
-	e.c.exMu.Lock()
-	done := inBackground(func() { e.c.refresh(ctx, e.lib, false) })
-	atLock(t, "refresh")
-	for _, q := range []string{
-		"INSERT INTO entries (library_id, id, file, size, added, used, track, played) VALUES (?, 'd', '', 40, 0, 0, '{}', unixepoch())",
-		"INSERT INTO covers (library_id, id, rule, static) VALUES (?, 'd', 'played', 0)",
-	} {
-		_, err := e.c.db.Exec(q, e.lib)
-		require.NoError(t, err)
-	}
-	e.c.exMu.Unlock()
-	wait(t, done)
+		e.c.exMu.Lock()
+		done := inBackground(func() { e.c.refresh(ctx, e.lib, false) })
+		atLock(t, "refresh")
+		for _, q := range []string{
+			"INSERT INTO entries (library_id, id, file, size, added, used, track, played) VALUES (?, 'd', '', 40, 0, 0, '{}', unixepoch())",
+			"INSERT INTO covers (library_id, id, rule, static) VALUES (?, 'd', 'played', 0)",
+		} {
+			_, err := e.c.db.Exec(q, e.lib)
+			require.NoError(t, err)
+		}
+		e.c.exMu.Unlock()
+		wait(t, done)
 
-	assert.ElementsMatch(t, []string{"b", "d"}, cached(t, e.c))
-	assert.ElementsMatch(t, []string{"b", "d"}, e.covers(t, KindPlayed))
-}
-
-// A pass that read the rules before one changed uses the rule as it is now.
-func TestARankingUsesTheRulesOfNow(t *testing.T) {
-	ctx := context.Background()
+		assert.ElementsMatch(t, []string{"b", "d"}, cached(t, e.c))
+		assert.ElementsMatch(t, []string{"b", "d"}, e.covers(t, KindPlayed))
+	})
 	for _, tt := range []struct {
 		name string
 		edit func(e *env) error

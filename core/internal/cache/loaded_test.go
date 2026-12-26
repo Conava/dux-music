@@ -130,34 +130,6 @@ func TestThePlayingTrackIsCopiedFromThePlayer(t *testing.T) {
 	}
 }
 
-// A rule's download that comes up while the copy leaves the buffer waits for the
-// cache to take that copy.
-func TestARuleTakesTheCopyThatLeavesTheBuffer(t *testing.T) {
-	e, ctx := pf(t)
-	e.cat.set(func(c *catalog) { c.albums["A9"] = []string{"b"} })
-	e.setRules(t, album("A9"))
-	e.c.SetPrefetch(ctx, false)
-	q := queueOf(e.lib, player.RepeatOff, "a", "b")
-	e.at(ctx, player.StatePlaying, 0, q)
-	e.buffer(t, "b")
-	e.c.Sync(ctx, e.lib, all)
-
-	// Keeps the cache from storing the copy.
-	e.c.exMu.Lock()
-	e.at(ctx, player.StateStopped, 0, q)
-	e.c.Spawn(func() { e.c.run(e.c.ctx) })
-	time.Sleep(100 * time.Millisecond)
-	e.c.exMu.Unlock()
-	e.entries(t, "b")
-	e.buffer(t)
-	require.Eventually(t, func() bool {
-		e.c.mu.Lock()
-		defer e.c.mu.Unlock()
-		return len(e.c.queue) == 0 && e.c.current == nil && len(e.c.pre.leaving) == 0
-	}, testenv.Wait, 5*time.Millisecond)
-	assert.Equal(t, 1, e.hits("b"), "only the prefetch downloads it")
-}
-
 // Without a copy from the player the track is downloaded once, after the next
 // one, and never on a metered connection or without a known length. A download
 // already made ends once the player has the track.
@@ -262,15 +234,4 @@ func TestSkippingWhileTheCopyIsMade(t *testing.T) {
 		require.Eventually(t, func() bool { ok, _ := e.c.Has(ctx, e.ref("a")); return ok }, testenv.Wait, 5*time.Millisecond)
 		assert.Equal(t, 1, e.hits("a"))
 	})
-}
-
-// A copy cut off by a crash is removed at the next start.
-func TestACrashedCopyIsSweptUp(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "tracks")
-	left := filepath.Join(dir, prefetchDir, "abc-1.part.mp3")
-	setup(t, dir, nil, func(*env) {
-		require.NoError(t, os.MkdirAll(filepath.Dir(left), 0o700))
-		require.NoError(t, os.WriteFile(left, []byte("half"), 0o600))
-	})
-	assert.NoFileExists(t, left)
 }

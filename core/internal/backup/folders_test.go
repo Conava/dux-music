@@ -62,27 +62,27 @@ func TestAddingPlaylistsMergesFoldersByName(t *testing.T) {
 	restore(t, b, file, map[string]string{"playlists": Add})
 
 	assert.Equal(t, map[string][]string{"été": {"mine", "new"}, "Elsewhere": {"placed"}, "Only theirs": {"other"}}, folders(t, b))
-}
 
-func TestAddingPlaylistsKeepsAFolderPlaceUnseen(t *testing.T) {
-	a := newDirs(t)
-	inFolders(t, a, map[string][]string{"Road": {"back", "gone"}})
-	s, err := playlists.Open(ctx, a.playlistsDB())
-	require.NoError(t, err)
-	_, err = s.PruneFolders(ctx, "srv", []string{"back"})
-	require.NoError(t, err)
-	require.NoError(t, s.Close())
-	addPlaylist(t, a, "Theirs")
+	t.Run("a folder place stays unseen", func(t *testing.T) {
+		a := newDirs(t)
+		inFolders(t, a, map[string][]string{"Road": {"back", "gone"}})
+		s, err := playlists.Open(ctx, a.playlistsDB())
+		require.NoError(t, err)
+		_, err = s.PruneFolders(ctx, "srv", []string{"back"})
+		require.NoError(t, err)
+		require.NoError(t, s.Close())
+		addPlaylist(t, a, "Theirs")
 
-	b := newDirs(t)
-	addPlaylist(t, b, "Mine")
-	restore(t, b, create(t, a), map[string]string{"playlists": Add})
+		b := newDirs(t)
+		addPlaylist(t, b, "Mine")
+		restore(t, b, create(t, a), map[string]string{"playlists": Add})
 
-	assert.Equal(t, map[string][]string{"Road": {"back"}}, folders(t, b))
-	s, err = playlists.Open(ctx, b.playlistsDB())
-	require.NoError(t, err)
-	defer s.Close()
-	_, err = s.PruneFolders(ctx, "srv", []string{"back", "gone"})
-	require.NoError(t, err)
-	assert.Equal(t, map[string][]string{"Road": {"back", "gone"}}, folders(t, b))
+		assert.Equal(t, map[string][]string{"Road": {"back"}}, folders(t, b))
+		s, err = playlists.Open(ctx, b.playlistsDB())
+		require.NoError(t, err)
+		defer s.Close()
+		_, err = s.PruneFolders(ctx, "srv", []string{"back", "gone"})
+		require.NoError(t, err)
+		assert.Equal(t, map[string][]string{"Road": {"back", "gone"}}, folders(t, b))
+	})
 }

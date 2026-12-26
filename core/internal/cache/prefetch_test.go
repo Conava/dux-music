@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,7 +17,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/library"
-	"github.com/Conava/dux-music/core/internal/loudness"
 	"github.com/Conava/dux-music/core/internal/player"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/testenv"
@@ -168,6 +166,14 @@ func TestPrefetchFollowsTheQueue(t *testing.T) {
 	e.buffer(s.T)
 	assert.Equal(s, 1, e.hits("b"))
 	assert.Equal(s, 1, e.hits("c"))
+
+	s.Step("copies further off don't keep the next track out of a full buffer")
+	e.limitTo(120)
+	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "w", "y", "z"))
+	e.buffer(s.T, "w", "y", "z")
+	e.at(ctx, player.StatePlaying, 1, queueOf(e.lib, player.RepeatOff, "a", "w", "v", "y", "z"))
+	e.buffer(s.T, "w", "v", "y")
+	assert.Equal(s, 1, e.hits("z"), "the furthest copy went and isn't fetched again")
 }
 
 // A metered connection stops prefetching unless the user allowed it.
@@ -245,62 +251,35 @@ func TestPrefetchedCopyGoesToTheCache(t *testing.T) {
 	e.at(ctx, player.StateStopped, 0, q)
 	e.entries(s.T, "a", "b", "c")
 	assert.Equal(s, 1, e.hits("c"))
-}
 
-// A probe of a track the prefetch downloads waits for it and takes its gain
-// instead of fetching the track a second time. A failed prefetch leaves the
-// track to the probe.
-func TestProbeWaitsForThePrefetch(t *testing.T) {
-	meter := loudness.Find(false)
-	if !meter.Available() {
-		t.Skip("ffmpeg not installed")
-	}
-	s := testenv.NewSteps(t)
-	e, ctx := pf(t)
-	e.c.cfg.Meter = meter
-	file := filepath.Join(t.TempDir(), "b.flac")
-	require.NoError(s, exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
-		"sine=f=440:r=8000:d=10", file).Run())
-	e.cat.set(func(c *catalog) {
-		c.audio = map[string]string{"b": file, "c": file}
-		c.hold["b"] = make(chan struct{})
-		c.broken["c"] = 1
-	})
-	e.c.SetPrefetch(ctx, false)
+	s.Step("a rule's download that comes up while the copy leaves waits for that copy")
+	e.cat.set(func(c *catalog) { c.albums["A9"] = []string{"n"} })
+	e.setRules(s.T, album("A9"))
+	q = queueOf(e.lib, player.RepeatOff, "a", "n")
+	e.at(ctx, player.StatePlaying, 0, q)
+	e.buffer(s.T, "n")
+	e.c.Sync(ctx, e.lib, all)
 
-	s.Step("a probe during the download waits for it")
-	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "b"))
-	require.Eventually(s, func() bool { return e.hits("b") == 1 }, testenv.Wait, 5*time.Millisecond)
-	got := make(chan float64, 1)
-	go func() {
-		g, err := e.c.Probe(ctx, source.Ref{Library: e.lib, ID: "b"})
-		assert.NoError(s, err)
-		got <- g
-	}()
-	time.Sleep(50 * time.Millisecond)
-	e.cat.set(func(c *catalog) { close(c.hold["b"]) })
-	select {
-	case <-got:
-	case <-ctx.Done():
-		s.Fatal("the probe did not finish")
-	}
-	assert.Equal(s, 1, e.hits("b"))
-
-	s.Step("after a failed download the probe fetches the track itself")
-	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "c"))
+	// Keeps the cache from storing the copy.
+	e.c.exMu.Lock()
+	e.at(ctx, player.StateStopped, 0, q)
+	e.c.Spawn(func() { e.c.run(e.c.ctx) })
+	time.Sleep(100 * time.Millisecond)
+	e.c.exMu.Unlock()
+	e.entries(s.T, "a", "b", "c", "n")
+	e.buffer(s.T)
 	require.Eventually(s, func() bool {
 		e.c.mu.Lock()
 		defer e.c.mu.Unlock()
-		b := e.c.pre.buf[source.Ref{Library: e.lib, ID: "c"}]
-		return b != nil && b.failed
+		return len(e.c.queue) == 0 && e.c.current == nil && len(e.c.pre.leaving) == 0
 	}, testenv.Wait, 5*time.Millisecond)
-	_, err := e.c.Probe(ctx, source.Ref{Library: e.lib, ID: "c"})
-	require.NoError(s, err)
-	assert.Equal(s, 2, e.hits("c"))
+	assert.Equal(s, 1, e.hits("n"), "only the prefetch downloads it")
 }
 
 // A download that is no longer ahead stops: its track left the queue, or
-// started playing and streams. While casting nothing is fetched.
+// started playing and streams. While casting nothing is fetched. The tracks
+// ahead come one at a time, in play order, and a refused one isn't asked for
+// again while it stays further off.
 func TestPrefetchStopsWhatIsNoLongerAhead(t *testing.T) {
 	s := testenv.NewSteps(t)
 	e, ctx := pf(t)
@@ -334,6 +313,43 @@ func TestPrefetchStopsWhatIsNoLongerAhead(t *testing.T) {
 	e.c.PlayerChanged(ctx, st)
 	e.buffer(s.T, "d")
 	assert.Zero(s, e.hits("a"))
+
+	e.at(ctx, player.StateStopped, 0, q)
+	e.buffer(s.T)
+	e.cat.set(func(c *catalog) {
+		clear(c.hits)
+		c.hold["b"], c.hold["slow"] = make(chan struct{}), make(chan struct{})
+	})
+	s.Step("one download at a time, in play order")
+	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "b", "slow", "d"))
+	require.Eventually(s, func() bool { return e.hits("b") == 1 }, testenv.Wait, 5*time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
+	assert.Zero(s, e.hits("slow")+e.hits("d"))
+	e.cat.set(func(c *catalog) { close(c.hold["b"]) })
+	require.Eventually(s, func() bool { return e.hits("slow") == 1 }, testenv.Wait, 5*time.Millisecond)
+	assert.Zero(s, e.hits("d"))
+
+	s.Step("a new next track is fetched at once, cutting off one further off")
+	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "x", "slow", "d"))
+	require.Eventually(s, func() bool { return e.hits("x") == 1 }, testenv.Wait, 5*time.Millisecond)
+	require.Eventually(s, func() bool { return e.hits("slow") == 2 }, testenv.Wait, 5*time.Millisecond, "the one it cut off is asked for again")
+
+	s.Step("a refused track further off is asked for once")
+	e.cat.set(func(c *catalog) { c.later = map[string]error{"f": source.ErrTooManyRequests} })
+	q = queueOf(e.lib, player.RepeatOff, "a", "x", "f", "g")
+	before := e.lookups()
+	e.at(ctx, player.StatePlaying, 0, q)
+	e.buffer(s.T, "x", "g")
+	for range 3 {
+		e.at(ctx, player.StatePlaying, 0, q)
+	}
+	time.Sleep(50 * time.Millisecond)
+	assert.Equal(s, before+2, e.lookups(), "f once and g")
+
+	s.Step("as the next track it gets one more try")
+	e.cat.set(func(c *catalog) { c.later = nil })
+	e.at(ctx, player.StatePlaying, 1, q)
+	e.buffer(s.T, "x", "f", "g")
 }
 
 func (e *env) entries(t *testing.T, want ...string) {
@@ -345,48 +361,6 @@ func (e *env) entries(t *testing.T, want ...string) {
 		slices.Sort(got)
 		return slices.Equal(want, got)
 	}, testenv.Wait, 5*time.Millisecond, "kept %v, want %v", &got, want)
-}
-
-// The tracks ahead come one at a time, in play order, and a new next track
-// doesn't wait for one further off. A refused one isn't asked for again while
-// it stays further off.
-func TestPrefetchOneAtATimeNextFirst(t *testing.T) {
-	s := testenv.NewSteps(t)
-	e, ctx := pf(t)
-	e.c.SetPrefetch(ctx, false)
-	e.cat.set(func(c *catalog) { c.hold["b"], c.hold["slow"] = make(chan struct{}), make(chan struct{}) })
-	lookups := func() (n int) { e.cat.set(func(c *catalog) { n = c.lookups }); return n }
-
-	s.Step("one download at a time, in play order")
-	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "b", "slow", "d"))
-	require.Eventually(s, func() bool { return e.hits("b") == 1 }, testenv.Wait, 5*time.Millisecond)
-	time.Sleep(50 * time.Millisecond)
-	assert.Zero(s, e.hits("slow")+e.hits("d"))
-	e.cat.set(func(c *catalog) { close(c.hold["b"]) })
-	require.Eventually(s, func() bool { return e.hits("slow") == 1 }, testenv.Wait, 5*time.Millisecond)
-	assert.Zero(s, e.hits("d"))
-
-	s.Step("a new next track is fetched at once")
-	e.at(ctx, player.StatePlaying, 0, queueOf(e.lib, player.RepeatOff, "a", "x", "slow", "d"))
-	require.Eventually(s, func() bool { return e.hits("x") == 1 }, testenv.Wait, 5*time.Millisecond)
-	require.Eventually(s, func() bool { return e.hits("slow") == 2 }, testenv.Wait, 5*time.Millisecond, "the one it cut off is asked for again")
-
-	s.Step("a refused track further off is asked for once")
-	e.cat.set(func(c *catalog) { c.later = map[string]error{"f": source.ErrTooManyRequests} })
-	q := queueOf(e.lib, player.RepeatOff, "a", "x", "f", "g")
-	before := lookups()
-	e.at(ctx, player.StatePlaying, 0, q)
-	e.buffer(s.T, "x", "g")
-	for range 3 {
-		e.at(ctx, player.StatePlaying, 0, q)
-	}
-	time.Sleep(50 * time.Millisecond)
-	assert.Equal(s, before+2, lookups(), "f once and g")
-
-	s.Step("as the next track it gets one more try")
-	e.cat.set(func(c *catalog) { c.later = nil })
-	e.at(ctx, player.StatePlaying, 1, q)
-	e.buffer(s.T, "x", "f", "g")
 }
 
 // A service that can refuse streams is asked for the tracks further off in

@@ -111,4 +111,19 @@ func TestRuleDownloadStopsWhenTheConnectionTurnsMetered(t *testing.T) {
 	assert.Zero(s, e.hits("b"))
 	require.NoError(s, keep(e, true, "b"))
 	assert.Eventually(s, func() bool { return len(cached(s.T, e.c)) == 2 }, testenv.Wait, 5*time.Millisecond)
+
+	s.Step("clearing stops the download under way and empties the queue")
+	change(false)
+	e.cat.set(func(c *catalog) { c.hold["x"] = make(chan struct{}) })
+	e.c.Played(ctx, source.Track{Library: e.lib, ID: "x"})
+	e.c.Played(ctx, source.Track{Library: e.lib, ID: "y"})
+	require.Eventually(s, func() bool { return e.hits("x") == 1 }, testenv.Wait, 5*time.Millisecond)
+	require.NoError(s, e.c.Clear(ctx, e.lib))
+	require.Eventually(s, func() bool {
+		e.c.mu.Lock()
+		defer e.c.mu.Unlock()
+		return e.c.current == nil && len(e.c.queue) == 0
+	}, testenv.Wait, 5*time.Millisecond)
+	assert.Empty(s, cached(s.T, e.c))
+	assert.Zero(s, e.hits("y"))
 }

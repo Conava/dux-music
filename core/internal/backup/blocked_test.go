@@ -35,10 +35,11 @@ func blockedSongs(t *testing.T, d Dirs) []string {
 	return out
 }
 
-func TestBlockedSongsArePartOfWhatIsHiddenNotOfTheHistory(t *testing.T) {
+func TestBlocksAndHiddenArtistsArePartOfWhatIsHiddenNotOfTheHistory(t *testing.T) {
 	a := newDirs(t)
 	addPlays(t, a, "a")
 	blockSong(t, a, history.BlockedSong{Library: libID, ID: "theirs", Title: "T", Artist: "A", At: 5, Disliked: true})
+	hideArtist(t, a, "theirs-artist")
 	file := create(t, a)
 	rewrite(t, file, true, func(f map[string][]byte, _ *Manifest) {
 		assert.NotContains(t, string(f["history/history.db"]), "theirs", "they are not in the history")
@@ -58,8 +59,14 @@ func TestBlockedSongsArePartOfWhatIsHiddenNotOfTheHistory(t *testing.T) {
 			b := newDirs(t)
 			addPlays(t, b, "c")
 			blockSong(t, b, history.BlockedSong{Library: libID, ID: "mine", At: 9})
+			hideArtist(t, b, "mine-artist")
 			restore(t, b, file, c.modes)
 			assert.ElementsMatch(t, c.want, blockedSongs(t, b))
+			var artists []string
+			for _, w := range c.want {
+				artists = append(artists, w+"-artist")
+			}
+			assert.ElementsMatch(t, artists, hiddenArtists(t, b))
 		})
 	}
 
@@ -70,6 +77,25 @@ func TestBlockedSongsArePartOfWhatIsHiddenNotOfTheHistory(t *testing.T) {
 	got, err := h.BlockedSongs(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, []history.BlockedSong{{Library: libID, ID: "theirs", Title: "T", Artist: "A", At: 5, Disliked: true}}, got)
+}
+
+func TestBlocksStayWhenTheBackupCouldNotReadThem(t *testing.T) {
+	a := newDirs(t)
+	write(t, filepath.Join(a.State, "ui-state.json"), `{"hid`)
+	hideArtist(t, a, "Theirs")
+	unread := create(t, a)
+	blockSong(t, a, history.BlockedSong{Library: libID, ID: "theirs"})
+	read := create(t, a)
+	for name, c := range map[string]struct {
+		file, want string
+	}{"nothing to take": {unread, "mine"}, "the table was read": {read, "theirs"}} {
+		t.Run(name, func(t *testing.T) {
+			b := newDirs(t)
+			blockSong(t, b, history.BlockedSong{Library: libID, ID: "mine"})
+			restore(t, b, c.file, map[string]string{"hidden": Replace})
+			assert.Equal(t, []string{c.want}, blockedSongs(t, b))
+		})
+	}
 }
 
 func toldToDislike(t *testing.T, d Dirs, id string) {
@@ -140,11 +166,13 @@ func TestARestoreThatChangesTheAccountForgetsWhatTheOldOneWasTold(t *testing.T) 
 		theirs string
 		modes  map[string]string
 		kept   bool
+		undone bool // the flags an undo brings back belong to the account it returns to
 	}{
-		"another account":             {"other", map[string]string{"libraries": Replace}, false},
-		"another account, everything": {"other", map[string]string{"libraries": Replace, "history": Replace, "hidden": Add}, false},
-		"the same account":            {"me", map[string]string{"libraries": Replace}, true},
-		"the library is removed":      {"", map[string]string{"libraries": Replace}, false},
+		"another account":              {"other", map[string]string{"libraries": Replace}, false, false},
+		"another account, then undone": {"other", map[string]string{"libraries": Replace, "hidden": Add}, true, true},
+		"another account, everything":  {"other", map[string]string{"libraries": Replace, "history": Replace, "hidden": Add}, false, false},
+		"the same account":             {"me", map[string]string{"libraries": Replace}, true, false},
+		"the library is removed":       {"", map[string]string{"libraries": Replace}, false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := newDirs(t)
@@ -161,6 +189,9 @@ func TestARestoreThatChangesTheAccountForgetsWhatTheOldOneWasTold(t *testing.T) 
 			blockSong(t, b, history.BlockedSong{Library: libID, ID: "blocked", Disliked: true})
 			toldToDislike(t, b, "told")
 			restore(t, b, file, c.modes)
+			if c.undone {
+				undo(t, b)
+			}
 
 			h := openHistory(t, b)
 			defer h.Close()
@@ -170,31 +201,11 @@ func TestARestoreThatChangesTheAccountForgetsWhatTheOldOneWasTold(t *testing.T) 
 			require.NoError(t, err)
 			require.Len(t, songs, 1, "the block stays")
 			assert.Equal(t, c.kept, songs[0].Disliked)
-			assert.Equal(t, c.kept, len(told) == 1)
+			if !c.undone {
+				assert.Equal(t, c.kept, len(told) == 1)
+			}
 		})
 	}
-}
-
-// The flags an undo brings back belong to the account it returns to.
-func TestUndoingAnAccountChangeKeepsWhatItsOwnAccountWasTold(t *testing.T) {
-	other := server("https://music.example")
-	other.Config["username"] = "other"
-	a := newDirs(t)
-	setLibrary(t, a, other, "")
-	file := create(t, a)
-
-	b := newDirs(t)
-	setLibrary(t, b, server("https://music.example"), "")
-	blockSong(t, b, history.BlockedSong{Library: libID, ID: "blocked", Disliked: true})
-	restore(t, b, file, map[string]string{"libraries": Replace, "hidden": Add})
-	undo(t, b)
-
-	h := openHistory(t, b)
-	defer h.Close()
-	songs, err := h.BlockedSongs(ctx)
-	require.NoError(t, err)
-	require.Len(t, songs, 1)
-	assert.True(t, songs[0].Disliked)
 }
 
 // Earlier versions kept hidden songs in the window's state, and the window
@@ -224,32 +235,4 @@ func TestHiddenSongsOfTheWindowBecomeBlocks(t *testing.T) {
 			assert.ElementsMatch(t, []string{"old", "waiting"}, blockedSongs(t, b), "undo brings it back as a block")
 		})
 	}
-}
-
-func TestBlocksStayWhenTheBackupCouldNotReadThem(t *testing.T) {
-	a := newDirs(t)
-	write(t, filepath.Join(a.State, "ui-state.json"), `{"hid`)
-	hideArtist(t, a, "Theirs")
-	unread := create(t, a)
-	blockSong(t, a, history.BlockedSong{Library: libID, ID: "theirs"})
-	read := create(t, a)
-	for name, c := range map[string]struct {
-		file, want string
-	}{"nothing to take": {unread, "mine"}, "the table was read": {read, "theirs"}} {
-		t.Run(name, func(t *testing.T) {
-			b := newDirs(t)
-			blockSong(t, b, history.BlockedSong{Library: libID, ID: "mine"})
-			restore(t, b, c.file, map[string]string{"hidden": Replace})
-			assert.Equal(t, []string{c.want}, blockedSongs(t, b))
-		})
-	}
-}
-
-func TestBlockedSongsWithoutAnIDAreRefused(t *testing.T) {
-	a := newDirs(t)
-	blockSong(t, a, history.BlockedSong{Library: libID, ID: "theirs"})
-	file := rewrite(t, create(t, a), true, func(f map[string][]byte, _ *Manifest) {
-		f["hidden/blocked.json"] = []byte(`[{"library":"l","id":""}]`)
-	})
-	assert.Error(t, Stage(ctx, newDirs(t), file, map[string]string{"hidden": Replace}))
 }

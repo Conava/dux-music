@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,10 +18,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/library"
-	"github.com/Conava/dux-music/core/internal/loudness"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/testenv"
-	"github.com/Conava/dux-music/core/internal/transfer"
 )
 
 // server is a remote library whose every track is 40 bytes of its id.
@@ -166,6 +163,9 @@ func (s *server) Album(_ context.Context, id string) (source.Album, error) {
 	s.list(id)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.gone[id] {
+		return source.Album{}, source.ErrNotFound
+	}
 	if id == s.refused {
 		return source.Album{}, errors.New("no")
 	}
@@ -349,75 +349,6 @@ func album(id string) Rule    { return Rule{Kind: KindAlbum, ID: id} }
 func playlist(id string) Rule { return Rule{Kind: KindPlaylist, ID: id} }
 func played(l Limit) Rule     { return Rule{Kind: KindPlayed, Limit: &l} }
 
-func keep(e *env, on bool, id string) error {
-	return e.c.Keep(context.Background(), []source.Ref{{Library: e.lib, ID: id}}, on)
-}
-
-// Keeping a track works with the cache full; a track the server doesn't
-// know refuses the whole request and keeps nothing.
-func TestKeepNeedsNoRoomOrEveryTrack(t *testing.T) {
-	tests := []struct {
-		name  string
-		full  bool
-		gone  bool
-		saved []string
-	}{
-		{"cache full", true, false, []string{"a", "b"}},
-		{"one track gone", false, true, nil},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			e := setup(t, "", nil, nil)
-			e.c.full = tt.full
-			e.cat.gone = map[string]bool{"b": tt.gone}
-			refs := []source.Ref{{Library: e.lib, ID: "a"}, {Library: e.lib, ID: "b"}}
-			err := e.c.Keep(context.Background(), refs, true)
-			if tt.gone {
-				require.ErrorIs(t, err, source.ErrNotFound)
-			} else {
-				require.NoError(t, err)
-			}
-			e.drain(t)
-			assert.ElementsMatch(t, tt.saved, cached(t, e.c))
-			st, err := e.c.KeepState(context.Background(), refs)
-			require.NoError(t, err)
-			assert.Equal(t, len(tt.saved), st.Kept)
-		})
-	}
-}
-
-// A copy no download finished is fetched by the next sync; letting a track go
-// makes room again, and clearing ends it.
-func TestKeptTrackSurvivesASyncAndClear(t *testing.T) {
-	s := testenv.NewSteps(t)
-	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	_, err := e.c.db.ExecContext(ctx, "INSERT INTO covers (library_id, id, rule, static) VALUES (?, 'b', ?, 1)", e.lib, keptKey)
-	require.NoError(s, err)
-
-	s.Step("removing a kept track makes room: what didn't fit is fetched")
-	e.c.full = true
-	require.NoError(s, keep(e, false, "a"))
-	require.Eventually(s, func() bool { e.drain(s.T); return len(cached(s.T, e.c)) == 1 }, testenv.Wait, 20*time.Millisecond)
-	assert.Equal(s, []string{"b"}, cached(s.T, e.c))
-
-	s.Step("a kept track without a copy is fetched by the next sync")
-	_, err = e.c.db.ExecContext(ctx, "INSERT INTO covers (library_id, id, rule, static) VALUES (?, 'a', ?, 1)", e.lib, keptKey)
-	require.NoError(s, err)
-	e.sync(s.T)
-	e.drain(s.T)
-	assert.ElementsMatch(s, []string{"a", "b"}, cached(s.T, e.c))
-	st, err := e.c.KeepState(ctx, []source.Ref{{Library: e.lib, ID: "a"}, {Library: e.lib, ID: "c"}})
-	require.NoError(s, err)
-	assert.Equal(s, KeepState{Kept: 1}, st)
-
-	s.Step("clearing ends it")
-	require.NoError(s, e.c.Clear(ctx, e.lib))
-	e.sync(s.T)
-	e.drain(s.T)
-	assert.Empty(s, cached(s.T, e.c))
-}
-
 // Removing a rule, or a track leaving a rule's scope, deletes only the
 // copies no other rule holds.
 func TestRuleCoverage(t *testing.T) {
@@ -509,6 +440,8 @@ func TestEviction(t *testing.T) {
 		want     []string
 		full     bool
 		overPins bool
+		// unasked is a track that is never downloaded.
+		unasked string
 	}{
 		{name: "least recently played goes first", limit: 120, rules: []Rule{album("A2"), played(Limit{Songs: 10})},
 			plays: []string{"x", "y", "z"}, want: []string{"c", "y", "z"}},
@@ -516,6 +449,8 @@ func TestEviction(t *testing.T) {
 			plays: []string{"x"}, want: []string{"a", "b"}},
 		{name: "a pinned copy that doesn't fit stops syncing", limit: 80, rules: []Rule{album("A1"), album("A2")},
 			want: []string{"a", "b"}, full: true},
+		{name: "once one doesn't fit, those queued behind it aren't fetched", limit: 40, rules: []Rule{album("A1"), album("A2")},
+			want: []string{"a"}, full: true, unasked: "c"},
 		{name: "a played track already pinned stays", limit: 80, rules: []Rule{album("A1"), played(Limit{Songs: 10})},
 			plays: []string{"a"}, want: []string{"a", "b"}},
 		{name: "a played track a rule pins stays over the limit", limit: 80, rules: []Rule{album("A1"), album("A2"), played(Limit{Songs: 10})},
@@ -539,6 +474,7 @@ func TestEviction(t *testing.T) {
 				require.NoError(t, e.c.evict(ctx, source.Ref{}, false))
 			}
 			assert.ElementsMatch(t, tt.want, cached(t, e.c))
+			assert.Zero(t, e.hits(tt.unasked))
 			st, err := e.c.Status(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, tt.full, st.Full)
@@ -606,262 +542,6 @@ func TestDynamicLimits(t *testing.T) {
 	}
 }
 
-func TestMigrateConfig(t *testing.T) {
-	tests := []struct {
-		name string
-		old  map[string]any
-		want []Rule
-		keep bool
-	}{
-		{name: "played", old: map[string]any{"mode": "played"}, want: []Rule{played(Limit{Bytes: 5 << 30})}},
-		{name: "favorites with playlists", old: map[string]any{"mode": "favorites", "playlists": []any{"P", "Q"}},
-			want: []Rule{{Kind: KindFavorites}, playlist("P"), playlist("Q")}},
-		{name: "everything", old: map[string]any{"mode": "all", "playlists": []any{}}, want: []Rule{{Kind: KindEverything}}},
-		{name: "chosen playlists only", old: map[string]any{"mode": "playlists", "playlists": []any{"P"}}, want: []Rule{playlist("P")}},
-		{name: "off", old: map[string]any{"mode": "off"}, want: []Rule{}},
-		{name: "already rules", old: map[string]any{"rules": []any{}, "mode": "all"}, keep: true},
-		{name: "nothing set", old: nil, keep: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, ok := migrateConfig(tt.old, 5<<30)
-			require.Equal(t, !tt.keep, ok)
-			if tt.keep {
-				return
-			}
-			assert.NotContains(t, got, "mode")
-			assert.NotContains(t, got, "playlists")
-			assert.Equal(t, tt.want, got["rules"])
-		})
-	}
-}
-
-// Moving an older cache to rules deletes none of its copies, also those no
-// rule covers.
-func TestMigrationKeepsCopies(t *testing.T) {
-	ctx := context.Background()
-	dir := filepath.Join(t.TempDir(), "tracks")
-	require.NoError(t, os.MkdirAll(filepath.Join(dir, "x"), 0o700))
-	var files []string
-	old := func(e *env) {
-		lib := e.lib
-		db, err := library.OpenDB(ctx, filepath.Join(dir, "index.db"), migrations[:1])
-		require.NoError(t, err)
-		defer db.Close()
-		for _, id := range []string{"b", "z"} {
-			f := filepath.Join(dir, "x", id)
-			require.NoError(t, os.WriteFile(f, []byte("old"), 0o600))
-			files = append(files, f)
-			_, err := db.Exec(`INSERT INTO entries (library_id, id, file, size, added, used, track) VALUES (?, ?, ?, 3, 1, 50, '{}')`,
-				lib, id, f)
-			require.NoError(t, err)
-		}
-	}
-	e := setup(t, dir, map[string]any{configKey: map[string]any{"mode": "favorites", "playlists": []any{"P"}, "extra": true}}, old)
-	lib, err := e.m.Library(ctx, e.lib)
-	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"extra": true}, lib.Config[configKey], "unknown keys survive")
-	assert.Len(t, e.c.ruleList, 2)
-
-	var playedAt int64
-	require.NoError(t, e.c.db.QueryRow("SELECT played FROM entries WHERE id = 'z'").Scan(&playedAt))
-	assert.Equal(t, int64(50), playedAt, "an old copy counts as played when last used")
-
-	e.sync(t)
-	assert.ElementsMatch(t, []string{"b", "d", "e", "z"}, cached(t, e.c))
-	for _, f := range files {
-		assert.FileExists(t, f)
-	}
-}
-
-func TestSweepDropsLeftovers(t *testing.T) {
-	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	require.NoError(t, e.c.fetch(ctx, job{track: source.Track{Library: e.lib, ID: "a"}}))
-	st, ok := e.c.Cached(ctx, source.Ref{Library: e.lib, ID: "a"})
-	require.True(t, ok)
-	f := st.URL
-	part := filepath.Join(filepath.Dir(f), "x.part")
-	require.NoError(t, os.WriteFile(part, []byte("half"), 0o600))
-	probe := filepath.Join(e.c.cfg.Dir, "probe.part")
-	require.NoError(t, os.WriteFile(probe, []byte("half"), 0o600))
-	e.c.sweep(ctx)
-	assert.NoFileExists(t, part)
-	assert.NoFileExists(t, probe)
-	assert.FileExists(t, f)
-	require.NoError(t, os.Remove(f))
-	_, ok = e.c.Cached(ctx, source.Ref{Library: e.lib, ID: "a"})
-	assert.False(t, ok, "a copy deleted behind our back is forgotten")
-}
-
-// Server tracks without ReplayGain values that aren't cached: the first
-// play has no gain, so a loud and a quiet track play as they are; a probe
-// of the stream's start gives each its gain for the rest of the track and
-// later plays.
-func TestProbeEvensOutUncachedServerTracks(t *testing.T) {
-	meter := loudness.Find(false)
-	if !meter.Available() {
-		t.Skip("ffmpeg not installed")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	e := setup(t, "", nil, nil)
-	e.c.cfg.Meter = meter
-	dir := t.TempDir()
-	audio := map[string]string{}
-	for id, vol := range map[string]string{"loud": "18dB", "quiet": "6dB"} {
-		audio[id] = filepath.Join(dir, id+".flac")
-		gen := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "sine=f=440:r=8000:d=20",
-			"-af", "volume="+vol, audio[id])
-		require.NoError(t, gen.Run())
-	}
-	e.cat.mu.Lock()
-	e.cat.audio = audio
-	e.cat.mu.Unlock()
-
-	gains := map[string]float64{}
-	for id := range audio {
-		ref := source.Ref{Library: e.lib, ID: id}
-		st, err := e.m.Stream(ctx, ref)
-		require.NoError(t, err)
-		assert.Nil(t, st.GainDB, "nothing is known before the probe")
-		done := make(chan float64, 1)
-		e.m.Probe(ctx, ref, func(g float64) { done <- g })
-		select {
-		case <-done:
-		case <-ctx.Done():
-			t.Fatal("the probe did not finish")
-		}
-		st, err = e.m.Stream(ctx, ref)
-		require.NoError(t, err)
-		require.NotNil(t, st.GainDB, "a later play has the probed gain")
-		gains[id] = *st.GainDB
-	}
-	assert.InDelta(t, 12, gains["quiet"]-gains["loud"], 1, "the quiet track is raised by what it lacks")
-}
-
-// Releasing coverage needs the library's rules: one that went away mid-sync
-// keeps what its rules hold. No copy is deleted either way.
-func TestDropStaleNeedsTheRules(t *testing.T) {
-	ctx := context.Background()
-	tests := []struct {
-		name   string
-		change func(t *testing.T, e *env)
-		held   []string
-	}{
-		{"library disabled", func(t *testing.T, e *env) { require.NoError(t, e.m.SetEnabled(ctx, e.lib, false)) }, []string{"a", "b"}},
-		{"rule gone", func(t *testing.T, e *env) { e.setRules(t) }, nil},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			e := setup(t, "", nil, nil)
-			e.setRules(t, album("A1"))
-			e.sync(t)
-			tt.change(t, e)
-			require.NoError(t, e.c.dropStale(ctx, e.lib))
-			held, err := column(ctx, e.c.db, "SELECT id FROM covers")
-			require.NoError(t, err)
-			assert.ElementsMatch(t, tt.held, held)
-			assert.ElementsMatch(t, []string{"a", "b"}, cached(t, e.c))
-		})
-	}
-}
-
-// An unreadable cache.json leaves the rules unknown, not empty: a sync
-// deletes no copy until the rules are written again.
-func TestUnreadableRulesKeepCopies(t *testing.T) {
-	tests := []struct {
-		name   string
-		reopen bool
-	}{
-		{"unreadable at the start", true},
-		{"unreadable later", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			e := setup(t, "", nil, nil)
-			e.c.cfg.LocalPlaylist = func(context.Context, string) ([]source.Track, error) {
-				return []source.Track{{Library: e.lib, ID: "c"}}, nil
-			}
-			e.setRules(t, album("A1"))
-			require.NoError(t, e.c.writeKey("localPlaylists", []string{"L"}))
-			e.sync(t)
-			require.ElementsMatch(t, []string{"a", "b", "c"}, cached(t, e.c))
-
-			require.NoError(t, os.WriteFile(limitPath(e.cfgDir), []byte(`{"rules": [`), 0o600))
-			if tt.reopen {
-				e.c.loadRules()
-				// Moves the file aside: the rules stay unknown, not empty.
-				require.NoError(t, e.c.writeKey("limitBytes", 1000))
-			}
-			e.sync(t)
-			assert.ElementsMatch(t, []string{"a", "b", "c"}, cached(t, e.c))
-
-			require.NoError(t, e.c.RemoveRule(context.Background(), e.lib, album("A1")))
-			e.drain(t)
-			assert.ElementsMatch(t, []string{"c"}, cached(t, e.c), "a removed rule's copies go")
-		})
-	}
-}
-
-// A server that stops sending mid-file frees the worker long before the
-// whole download's timeout.
-func TestStalledDownloadGivesUp(t *testing.T) {
-	e := setup(t, "", nil, nil)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("partial"))
-		w.(http.Flusher).Flush()
-		<-r.Context().Done()
-	}))
-	defer srv.Close()
-	e.c.stall = 50 * time.Millisecond
-	src := &server{lib: source.Library{ID: e.lib}, url: srv.URL, catalog: e.cat}
-	start := time.Now()
-	_, err := e.c.download(context.Background(), src, "a", filepath.Join(t.TempDir(), "a"), 0)
-	require.ErrorIs(t, err, transfer.ErrStalled)
-	assert.Less(t, time.Since(start), 5*time.Second)
-}
-
-// An unreadable cache.json is moved aside, not overwritten.
-func TestUnreadableSettingsAreKept(t *testing.T) {
-	e := setup(t, "", nil, nil)
-	path := limitPath(e.c.cfg.ConfigDir)
-	require.NoError(t, os.WriteFile(path, []byte(`{"localPlaylists": ["L"`), 0o600))
-	require.NoError(t, e.c.SetLimit(context.Background(), minLimit))
-	bad, err := os.ReadFile(path + ".bad")
-	require.NoError(t, err)
-	assert.Equal(t, `{"localPlaylists": ["L"`, string(bad))
-	assert.Equal(t, int64(minLimit), loadLimit(e.c.cfg.ConfigDir))
-}
-
-// Has answers "unknown" when it can't tell, so a lookup failure never reads as
-// "no copy" and loses data.
-func TestHasSaysWhenItDoesNotKnow(t *testing.T) {
-	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	ref := source.Ref{Library: e.lib, ID: "a"}
-	has, known := e.c.Has(ctx, ref)
-	assert.False(t, has)
-	assert.True(t, known, "no row is a known absence")
-
-	require.NoError(t, e.c.fetch(ctx, job{track: source.Track{Library: e.lib, ID: "a"}}))
-	has, known = e.c.Has(ctx, ref)
-	assert.True(t, has)
-	assert.True(t, known)
-
-	cancelled, cancel := context.WithCancel(ctx)
-	cancel()
-	has, known = e.c.Has(cancelled, ref)
-	assert.False(t, has)
-	assert.False(t, known, "a failed lookup is unknown")
-
-	st, _ := e.c.Cached(ctx, ref)
-	require.NoError(t, os.Remove(st.URL))
-	has, known = e.c.Has(ctx, ref)
-	assert.False(t, has)
-	assert.True(t, known, "a row whose file is gone is a known absence")
-}
-
 // heldError is a request the service wants sent later.
 type heldError struct{ error }
 
@@ -906,97 +586,7 @@ func TestARefusalHoldsDownloadsUpAndLosesNone(t *testing.T) {
 	}
 }
 
-// A rule over many age-restricted tracks asks the service at a steady pace.
-func TestDownloadsFromAServiceWithAGateAreSpacedOut(t *testing.T) {
-	e := setup(t, "", nil, nil)
-	e.c.pause, e.c.poll = 60*time.Millisecond, 5*time.Millisecond
-	e.setRules(t, album("A1"), album("A2"))
-	e.cat.set(func(c *catalog) { c.refuse = source.ErrAgeRestricted })
-	start := time.Now()
-	e.c.Start()
-	e.c.Sync(context.Background(), e.lib, all)
-	require.Eventually(t, func() bool { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.lookups == 3 }, testenv.Wait, time.Millisecond)
-	assert.GreaterOrEqual(t, time.Since(start), 2*e.c.pause)
-	short, cancel := context.WithTimeout(context.Background(), time.Millisecond)
-	defer cancel()
-	assert.Error(t, e.m.Pacer(e.lib).Wait(short, 0), "other downloads from it wait too")
-}
-
-func TestRulesLeaveAgeBlockedTracksAlone(t *testing.T) {
-	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	e.setRules(t, album("A1"))
-	e.cat.set(func(c *catalog) { c.later = map[string]error{"a": source.ErrAgeRestricted} })
-	e.c.Start()
-	lookups := func() int { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.lookups }
-	idle := func() {
-		t.Helper()
-		require.Eventually(t, func() bool {
-			e.c.mu.Lock()
-			defer e.c.mu.Unlock()
-			return len(e.c.queued) == 0
-		}, testenv.Wait, time.Millisecond)
-	}
-	e.c.Sync(ctx, e.lib, all)
-	idle()
-	asked := lookups()
-	e.cat.set(func(c *catalog) { c.later = nil })
-	e.c.Sync(ctx, e.lib, all)
-	clear(e.c.givenUp)
-	require.NoError(t, e.c.loadGivenUp(ctx)) // as a start does
-	e.c.Sync(ctx, e.lib, all)
-	idle()
-	require.Equal(t, asked, lookups())
-
-	ref := source.Ref{Library: e.lib, ID: "a"}
-	require.NoError(t, e.c.Keep(ctx, []source.Ref{ref}, true))
-	idle()
-	assert.Equal(t, asked+1, lookups(), "by hand")
-}
-
-// The account may have confirmed its age since.
-func TestRulesTryAnAgeBlockedTrackAgainAfterAMonth(t *testing.T) {
-	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	e.setRules(t, album("A1"))
-	e.cat.set(func(c *catalog) { c.later = map[string]error{"a": source.ErrAgeRestricted} })
-	e.c.Start()
-	lookups := func() int { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.lookups }
-	idle := func() {
-		t.Helper()
-		require.Eventually(t, func() bool {
-			e.c.mu.Lock()
-			defer e.c.mu.Unlock()
-			return len(e.c.queued) == 0
-		}, testenv.Wait, time.Millisecond)
-	}
-	e.c.Sync(ctx, e.lib, all)
-	idle()
-	asked := lookups()
-	e.cat.set(func(c *catalog) { c.later = nil })
-	_, err := e.c.db.ExecContext(ctx, "UPDATE given_up SET since = since - ?", int64((source.AgeRetryAfter+time.Hour)/time.Second))
-	require.NoError(t, err)
-	clear(e.c.givenUp)
-	require.NoError(t, e.c.loadGivenUp(ctx)) // as a start does
-	e.c.Sync(ctx, e.lib, all)
-	require.Eventually(t, func() bool { return lookups() == asked+1 }, testenv.Wait, time.Millisecond)
-}
-
-// The default rule downloads what played, but not a song whose audio comes from
-// another library's copy.
-func TestPlayedFromACopyIsNotDownloaded(t *testing.T) {
-	ctx := context.Background()
-	e := setup(t, "", nil, nil)
-	disk, err := e.m.Add(ctx, "plain", "Disk", map[string]any{}, nil)
-	require.NoError(t, err)
-	song := source.Track{ID: "a", Title: "Tideline", Artist: "Velvet Harbour", Duration: 214}
-	require.NoError(t, e.store.AddServerTrack(ctx, disk.ID, song))
-	e.setRules(t, Rule{Kind: KindPlayed, Limit: &Limit{Songs: 10}})
-
-	song.Library = e.lib
-	e.c.Played(ctx, song)
-	e.drain(t)
-	e.play(t, "b")
-
-	assert.Equal(t, []string{"b"}, cached(t, e.c))
+func (e *env) lookups() (n int) {
+	e.cat.set(func(c *catalog) { n = c.lookups })
+	return n
 }

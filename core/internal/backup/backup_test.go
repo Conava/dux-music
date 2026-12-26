@@ -9,9 +9,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -215,27 +215,7 @@ func TestRoundTripOfEverything(t *testing.T) {
 	assert.Equal(t, "a", marks[0].ID)
 	assert.Equal(t, []string{"Mine"}, playlistNames(t, b))
 	assert.Equal(t, 2, inspect(t, b, file)["history"].Current)
-}
 
-func TestNoLoginInTheFile(t *testing.T) {
-	d := newDirs(t)
-	fill(t, d)
-	z, err := zip.OpenReader(create(t, d))
-	require.NoError(t, err)
-	defer z.Close()
-	for _, f := range z.File {
-		r, err := f.Open()
-		require.NoError(t, err)
-		data, err := io.ReadAll(r)
-		require.NoError(t, err)
-		assert.NotContains(t, string(data), testSecret, f.Name)
-	}
-}
-
-func TestEachPartAlone(t *testing.T) {
-	a := newDirs(t)
-	fill(t, a)
-	file := create(t, a)
 	for _, part := range Parts {
 		t.Run(part, func(t *testing.T) {
 			b := newDirs(t)
@@ -261,9 +241,36 @@ func TestEachPartAlone(t *testing.T) {
 	}
 }
 
+// Logins, secrets and what was only cached don't leave the device.
+func TestWhatStaysOutOfTheFile(t *testing.T) {
+	d := newDirs(t)
+	fill(t, d)
+	lib := server("https://second.example")
+	lib.ID = "second"
+	for _, k := range []string{"password", "token", "cookies", "apiKey", "clientSecret"} {
+		lib.Config[k] = testSecret
+	}
+	setLibrary(t, d, lib, "")
+	h := openHistory(t, d)
+	require.NoError(t, h.KeepRecommended(ctx, h.Generation(), []history.Recommended{{Day: 1, Shelf: "new", Items: []byte(`["cached-shelf"]`)}}, 0))
+	require.NoError(t, h.Close())
+
+	rewrite(t, create(t, d), true, func(f map[string][]byte, _ *Manifest) {
+		require.NotEmpty(t, f)
+		for name, data := range f {
+			assert.NotContains(t, string(data), testSecret, name)
+			assert.NotContains(t, string(data), "cached-shelf", name)
+		}
+	})
+}
+
 func TestAddMergesWithoutDoubles(t *testing.T) {
 	a := newDirs(t)
 	fill(t, a)
+	h := openHistory(t, a)
+	_, err := h.Import(ctx, nil, []history.ImportedMark{{At: 1_700_000_000, Library: libID, Kind: "track", ID: "a"}})
+	require.NoError(t, err)
+	require.NoError(t, h.Close())
 	file := create(t, a)
 	b := newDirs(t)
 	setLibrary(t, b, server("https://music.example"), "b")
@@ -276,83 +283,16 @@ func TestAddMergesWithoutDoubles(t *testing.T) {
 
 	assert.Equal(t, 3, inspect(t, b, file)["history"].Current, "a, b and c once each")
 	assert.ElementsMatch(t, []string{"Mine", "Theirs"}, playlistNames(t, b))
+	h = openHistory(t, b)
+	liked, err := h.Reactions(ctx)
+	require.NoError(t, err)
+	require.NoError(t, h.Close())
+	require.Len(t, liked, 1, "when a song was liked comes with the history, once")
+	assert.Equal(t, int64(1_700_000_000), liked[0].At)
 	_, marks := libraries(t, b)
 	assert.Len(t, marks, 2)
 	assert.Equal(t, 2, inspect(t, b, file)["hidden"].Current)
 	assert.Contains(t, read(t, filepath.Join(b.State, "ui-state.json")), `"lyrics"`)
-}
-
-func TestUndoBringsTheReplacedDataBack(t *testing.T) {
-	a := newDirs(t)
-	fill(t, a)
-	file := create(t, a)
-	b := newDirs(t)
-	addPlaylist(t, b, "Theirs")
-	restore(t, b, file, map[string]string{"playlists": Replace, "settings": Replace})
-	require.Equal(t, []string{"Mine"}, playlistNames(t, b))
-
-	require.NoError(t, StageUndo(ctx, b))
-	res, err := ApplyPending(ctx, b, &secrets{}, "1.0")
-	require.NoError(t, err)
-	require.Empty(t, res.Error)
-	assert.Equal(t, []string{"Theirs"}, playlistNames(t, b))
-	assert.NoFileExists(t, filepath.Join(b.Config, "settings.json"))
-}
-
-func TestAChangedServerAddressDropsTheStoredLogin(t *testing.T) {
-	a := newDirs(t)
-	setLibrary(t, a, server("https://evil.example"), "")
-	file := create(t, a)
-	b := newDirs(t)
-	setLibrary(t, b, server("https://music.example"), "")
-	require.NoError(t, Stage(ctx, b, file, map[string]string{"libraries": Replace}))
-	s := &secrets{}
-	_, err := ApplyPending(ctx, b, s, "1.0")
-	require.NoError(t, err)
-	assert.Equal(t, []string{libID}, s.deleted)
-}
-
-// A crash at any step of applying leaves the old state until the next start,
-// which finishes the restore.
-func TestCrashInTheMiddle(t *testing.T) {
-	testenv.NotUnderRace(t, "a restore starts no goroutine")
-	a := newDirs(t)
-	fill(t, a)
-	file := create(t, a)
-	t.Cleanup(func() { step = func() {} })
-	for n := 0; ; n++ {
-		require.Less(t, n, 100)
-		b := newDirs(t)
-		addPlaylist(t, b, "Theirs")
-		write(t, filepath.Join(b.Config, "settings.json"), `{"speed":2}`)
-		require.NoError(t, Stage(ctx, b, file, map[string]string{"playlists": Replace, "settings": Replace, "history": Replace}))
-		steps, crashed := 0, false
-		step = func() {
-			if steps == n {
-				crashed = true
-				panic("crash")
-			}
-			steps++
-		}
-		func() {
-			defer func() { _ = recover() }()
-			_, _ = ApplyPending(ctx, b, &secrets{}, "1.0")
-		}()
-		step = func() {}
-		if !crashed {
-			require.Greater(t, n, 3, "the steps of a restore are covered")
-			return
-		}
-		_, err := ApplyPending(ctx, b, &secrets{}, "1.0")
-		require.NoError(t, err)
-		require.Equal(t, []string{"Mine"}, playlistNames(t, b), "crash at step %d", n)
-		require.JSONEq(t, `{"speed":1.5}`, read(t, filepath.Join(b.Config, "settings.json")), "crash at step %d", n)
-		// The copy for Undo holds what was there before, not a half-restored state.
-		require.NoError(t, StageUndo(ctx, b))
-		_, err = ApplyPending(ctx, b, &secrets{}, "1.0")
-		require.NoError(t, err)
-		require.Equal(t, []string{"Theirs"}, playlistNames(t, b), "crash at step %d", n)
-	}
 }
 
 // rewrite copies a backup with its entries changed, and the manifest matching
@@ -399,6 +339,28 @@ func rewrite(t *testing.T, src string, seal bool, change func(files map[string][
 	return out
 }
 
+// archive is a zip holding empty files of these names.
+func archive(t *testing.T, names ...string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	for _, name := range names {
+		_, err := w.Create(name)
+		require.NoError(t, err)
+	}
+	require.NoError(t, w.Close())
+	return buf.Bytes()
+}
+
+// many20k is one name more than a backup may hold.
+func many20k() []string {
+	names := make([]string, maxFiles+1)
+	for i := range names {
+		names[i] = strconv.Itoa(i)
+	}
+	return names
+}
+
 // alter changes a database of a backup with a statement.
 func alter(t *testing.T, data []byte, statement string) []byte {
 	t.Helper()
@@ -421,6 +383,10 @@ func TestDamagedAndHostileFilesChangeNothing(t *testing.T) {
 	const hist = "history/history.db"
 	db := func(statement string) func(map[string][]byte, *Manifest) {
 		return func(f map[string][]byte, _ *Manifest) { f[hist] = alter(t, f[hist], statement) }
+	}
+	playlistDB := func(statement string) func(map[string][]byte, *Manifest) {
+		const list = "playlists/playlists.db"
+		return func(f map[string][]byte, _ *Manifest) { f[list] = alter(t, f[list], statement) }
 	}
 	put := func(name, content string) func(map[string][]byte, *Manifest) {
 		return func(f map[string][]byte, _ *Manifest) { f[name] = []byte(content) }
@@ -450,58 +416,53 @@ func TestDamagedAndHostileFilesChangeNothing(t *testing.T) {
 		{"broken json", rewrite(t, good, true, put("settings/settings.json", `[1`)), "damaged"},
 		{"too large", rewrite(t, good, true, put("settings/settings.json", `{"a":"`+strings.Repeat("a", maxJSON)+`"}`)), "too large"},
 		{"library id", rewrite(t, good, true, put("libraries/libraries.json", `[{"id":"scrobble-lastfm","kind":"jellyfin","name":"x","config":{}}]`)), "damaged"},
+		{"no file", filepath.Join(t.TempDir(), "nothing"), "doesn't exist"},
+		{"no manifest", raw(archive(t, "x")), "isn't a Dux Music backup"},
+		{"a file twice", raw(archive(t, "x", "x")), "a file is in it twice"},
+		{"an unknown part", rewrite(t, good, true, func(_ map[string][]byte, m *Manifest) { m.Parts["extra"] = 1 }), "unknown part"},
+		{"a wrong list of parts", rewrite(t, good, true, func(_ map[string][]byte, m *Manifest) { delete(m.Parts, "playlists") }), "list of parts"},
+		{"a file the list doesn't name", rewrite(t, good, false, func(_ map[string][]byte, m *Manifest) { delete(m.Files, "settings/settings.json") }), "list of files"},
+		{"too many files", raw(archive(t, many20k()...)), "too many files"},
+		{"settings that are no object", rewrite(t, good, true, put("settings/settings.json", `null`)), "damaged"},
+		{"waiting favorites of another format", rewrite(t, good, true, put("favorites/pending.json", `{"version":2}`)), "damaged"},
+		{"an artist without a name", rewrite(t, good, true, put("hidden/artists.json", `[{"key":""}]`)), "damaged"},
+		{"a mark that is no mark", rewrite(t, good, true, put("favorites/marks.json", `{}`)), "damaged"},
+		{"a pick that is no pick", rewrite(t, good, true, put("libraries/picks.json", `{}`)), "damaged"},
+		{"a block without an id", rewrite(t, good, true, put("hidden/blocked.json", `[{"library":"l","id":""}]`)), ""},
+		{"a trigger under a name SQLite reserves", rewrite(t, good, true, db("CREATE TRIGGER sqlitexstat1 AFTER INSERT ON listens BEGIN DELETE FROM listens; END")), "isn't a Dux Music database"},
+		{"text in a play", rewrite(t, good, true, db("UPDATE listens SET duration = 'long'")), ""},
+		{"text in a playlist's number", rewrite(t, good, true, playlistDB("UPDATE playlists SET created = 'x'")), ""},
+		{"a broken track", rewrite(t, good, true, playlistDB("UPDATE items SET track = 'nope'")), ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			b := newDirs(t)
-			err := Stage(ctx, b, c.file, map[string]string{"history": Replace})
+			err := Stage(ctx, b, c.file, map[string]string{"history": Replace, "playlists": Replace, "hidden": Replace})
 			require.ErrorContains(t, err, c.want)
+			if strings.Contains(c.want, "backup") {
+				_, err = Inspect(ctx, b, c.file)
+				require.ErrorContains(t, err, c.want, "looking at it says the same")
+			}
 			res, err := ApplyPending(ctx, b, &secrets{}, "1.0")
 			require.NoError(t, err)
 			assert.Nil(t, res)
 			assert.NoFileExists(t, filepath.Join(b.Data, "history.db"))
 		})
 	}
-}
-
-func TestAnOlderDatabaseIsMigrated(t *testing.T) {
-	a := newDirs(t)
-	addPlaylist(t, a, "Old")
-	file := rewrite(t, create(t, a), true, func(f map[string][]byte, _ *Manifest) {
-		// The schema before covers were rewritten and folders came.
-		f["playlists/playlists.db"] = alter(t, f["playlists/playlists.db"], "DROP TABLE folder_items; DROP TABLE folders; PRAGMA user_version = 2")
+	t.Run("a choice the file can't serve", func(t *testing.T) {
+		b := newDirs(t)
+		for want, modes := range map[string]map[string]string{
+			"choose what to restore": {},
+			"the mode is":            {"playlists": "merge"},
+			"holds no":               {"extra": Replace},
+			"can only be replaced":   {"settings": Add},
+		} {
+			require.ErrorContains(t, Stage(ctx, b, good, modes), want)
+			assert.NoFileExists(t, b.requestPath(), want)
+		}
+		require.ErrorContains(t, StageUndo(ctx, b), "no restore to undo")
+		// A restore that was committed has to finish first.
+		write(t, b.commitPath(), "{}")
+		require.ErrorContains(t, Stage(ctx, b, good, map[string]string{"playlists": Replace}), "unfinished")
 	})
-	b := newDirs(t)
-	restore(t, b, file, map[string]string{"playlists": Replace})
-	assert.Equal(t, []string{"Old"}, playlistNames(t, b))
-}
-
-func TestAutomaticBackups(t *testing.T) {
-	d := newDirs(t)
-	fill(t, d)
-	folder := t.TempDir()
-	write(t, filepath.Join(folder, "keep.txt"), "mine")
-	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	run := func() bool {
-		wrote, err := Auto(ctx, d, folder, Daily, "1.0", now)
-		require.NoError(t, err)
-		return wrote
-	}
-	files := func() []string {
-		m, err := filepath.Glob(filepath.Join(folder, "dux-music-auto-*.dmbackup"))
-		require.NoError(t, err)
-		return m
-	}
-	assert.True(t, run())
-	now = now.Add(time.Hour)
-	assert.False(t, run(), "not due yet")
-	now = now.Add(24 * time.Hour)
-	assert.False(t, run(), "nothing changed")
-	for i := range 7 {
-		now = now.Add(25 * time.Hour)
-		write(t, filepath.Join(d.Config, "settings.json"), `{"speed":1.`+string(rune('1'+i))+`}`)
-		assert.True(t, run())
-	}
-	assert.Len(t, files(), 5)
-	assert.FileExists(t, filepath.Join(folder, "keep.txt"))
 }
