@@ -137,6 +137,11 @@ type fakeLibs struct{}
 func (fakeLibs) Get(string) (source.Source, error) { return nil, errors.New("no covers here") }
 func (fakeLibs) Stream(ctx context.Context, ref source.Ref) (player.Stream, error) {
 	switch ref.Library {
+	case "copied":
+		// Another library's file stands for the song, when the song is named.
+		if _, ok := player.EntryOf(ctx); ok {
+			return player.Stream{URL: "/music/copy.flac", Copy: &source.Track{Library: "loc", ID: "copy"}}, nil
+		}
 	case "private":
 		if source.IsForReceiver(ctx) {
 			return player.Stream{}, source.ErrNotForReceiver
@@ -206,7 +211,7 @@ func TestHomeNetwork(t *testing.T) {
 		"http://nas.local:4533/x": true, "http://localhost/x": true,
 		"http://93.184.216.34/x": false, "http://music.example.com/x": false, "http://nas/x": false, "https://192.168.1.5/x": false,
 	} {
-		assert.Equal(t, want, homeNetwork(raw), raw)
+		assert.Equal(t, want, source.HomeNetwork(raw), raw)
 	}
 }
 

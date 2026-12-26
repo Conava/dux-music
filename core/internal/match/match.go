@@ -206,7 +206,7 @@ func Parse(t source.Track) Song {
 	for _, w := range []string{albumVersion, albumExtra} {
 		s.live = s.live || strings.Contains(" "+w+" ", " live ") || strings.Contains(w, "unplugged")
 	}
-	s.live = s.live || strings.HasPrefix(album, "live at ") || strings.HasPrefix(album, "live in ") || strings.HasPrefix(album, "live from ")
+	s.live = s.live || strings.Contains(album, "unplugged") || strings.HasPrefix(album, "live at ") || strings.HasPrefix(album, "live in ") || strings.HasPrefix(album, "live from ")
 	return s
 }
 

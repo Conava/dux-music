@@ -19,12 +19,16 @@ import (
 type copySource struct {
 	lib  source.Library
 	urls map[string]string
+	errs map[string]error
 }
 
 func (s copySource) Library() source.Library                             { return s.lib }
 func (s copySource) Track(context.Context, string) (source.Track, error) { return source.Track{}, nil }
 func (s copySource) Close() error                                        { return nil }
 func (s copySource) StreamURL(_ context.Context, id string) (string, error) {
+	if err := s.errs[id]; err != nil {
+		return "", err
+	}
 	if u, ok := s.urls[id]; ok {
 		return u, nil
 	}
@@ -44,6 +48,8 @@ type copyRig struct {
 	m     *Manager
 	store *Store
 	files map[string]string
+	urls  map[string]string
+	errs  map[string]error
 	dir   string
 }
 
@@ -53,17 +59,19 @@ func newCopyRig(t *testing.T) *copyRig {
 	store, err := Open(ctx, dbPath(t))
 	require.NoError(t, err)
 	t.Cleanup(func() { store.Close() })
-	rig := &copyRig{t: t, store: store, files: map[string]string{}, dir: t.TempDir()}
+	rig := &copyRig{t: t, store: store, files: map[string]string{}, urls: map[string]string{}, errs: map[string]error{}, dir: t.TempDir()}
 	for _, id := range []string{"disk", "home", "yt"} {
 		require.NoError(t, store.AddLibrary(ctx, source.Library{ID: id, Kind: id, Name: id, Enabled: true}))
 	}
 	rig.m = NewManager(store, source.Registry{
-		"disk": func(l source.Library, _ source.Env) (source.Source, error) { return copySource{l, rig.files}, nil },
+		"disk": func(l source.Library, _ source.Env) (source.Source, error) {
+			return copySource{lib: l, urls: rig.files}, nil
+		},
 		"home": func(l source.Library, _ source.Env) (source.Source, error) {
-			return copyServer{copySource{l, nil}}, nil
+			return copyServer{copySource{l, rig.urls, rig.errs}}, nil
 		},
 		"yt": func(l source.Library, _ source.Env) (source.Source, error) {
-			return copyStream{copyServer{copySource{l, nil}}}, nil
+			return copyStream{copyServer{copySource{l, nil, rig.errs}}}, nil
 		},
 	}, source.Env{})
 	t.Cleanup(rig.m.Close)
@@ -251,4 +259,89 @@ func TestMatchKeyMigration(t *testing.T) {
 	require.NoError(t, b.PutTrack(ctx, IndexedTrack{Track: source.Track{ID: "7", Title: "Retagged", Artist: "Juno Vale"}, Path: "/p", MTime: 2}, ""))
 	require.NoError(t, b.Commit())
 	assert.Equal(t, matchKey(source.Track{Title: "Retagged", Artist: "Juno Vale"}), key("7"), "a scan")
+}
+
+// A song whose own library can't play goes on from a copy, whatever was chosen.
+func TestCopyStandsInForALibraryThatCantPlay(t *testing.T) {
+	for name, stop := range map[string]func(*Manager){
+		"server down":          func(m *Manager) { m.down["yt"] = true },
+		"server being checked": func(m *Manager) { m.suspect["yt"] = true },
+		"rate limited":         func(m *Manager) { m.held["yt"] = &streamHold{until: time.Now().Add(time.Hour)} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			rig := newCopyRig(t)
+			rig.add("disk", heard("disk1", "FLAC", 900))
+			entry := streamed()
+			other := streamed()
+			other.ID, other.Title = "v2", "Nowhere Else"
+			require.NoError(t, rig.m.PickCopy(context.Background(), entry, "yt"))
+			assert.False(t, rig.m.StandsIn(entry), "its own library plays it")
+
+			rig.m.mu.Lock()
+			stop(rig.m)
+			rig.m.mu.Unlock()
+			rig.m.changes.Add(1)
+
+			assert.True(t, rig.m.StandsIn(entry))
+			assert.Equal(t, "disk", rig.plays(entry))
+			assert.False(t, rig.m.StandsIn(other), "nothing stands in for it")
+			rig.m.CopyFailed(source.Ref{Library: "disk", ID: "disk1"})
+			assert.False(t, rig.m.StandsIn(entry), "the copy can't play either")
+		})
+	}
+}
+
+// A copy is banned only when it can't be opened, and a cast device gets none it
+// can't open while the song's own stream would do.
+func TestWhenACopysStreamFails(t *testing.T) {
+	for name, tt := range map[string]struct {
+		url          string
+		err          error
+		cast, banned bool
+		want         string
+	}{
+		"limited":                 {err: source.ErrRateLimited, want: "yt"},
+		"no connection":           {err: source.ErrNoConnection, want: "yt"},
+		"relayed only, on a cast": {err: source.ErrNotForReceiver, cast: true, want: "yt"},
+		"unknown to the server":   {err: source.ErrNotFound, banned: true, want: "yt"},
+		"public http on a cast":   {url: "http://music.example.com/s", cast: true, want: "yt"},
+		"public http played here": {url: "http://music.example.com/s", want: "home"},
+		"home network on a cast":  {url: "http://192.168.1.5/s", cast: true, want: "home"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rig := newCopyRig(t)
+			rig.add("home", heard("home1", "FLAC", 900))
+			rig.urls["home1"], rig.errs["home1"] = tt.url, tt.err
+			if tt.url == "" {
+				delete(rig.urls, "home1")
+			}
+			entry := streamed()
+			ctx := player.WithEntry(context.Background(), entry)
+			if tt.cast {
+				ctx = source.ForReceiver(ctx)
+			}
+			st, err := rig.m.Stream(ctx, entry.Ref())
+			require.NoError(t, err)
+			got := "yt"
+			if st.Copy != nil {
+				got = st.Copy.Library
+			}
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.banned, rig.m.badCopy[source.Ref{Library: "home", ID: "home1"}])
+		})
+	}
+}
+
+// With neither its own library nor a copy to open, the song is passed over.
+func TestNoCopyToOpen(t *testing.T) {
+	rig := newCopyRig(t)
+	rig.add("home", heard("home1", "FLAC", 900))
+	rig.errs["home1"] = source.ErrNoConnection
+	rig.errs["v1"] = source.ErrNoConnection
+	rig.m.mu.Lock()
+	rig.m.down["yt"] = true
+	rig.m.mu.Unlock()
+	entry := streamed()
+	_, err := rig.m.Stream(player.WithEntry(context.Background(), entry), entry.Ref())
+	assert.ErrorIs(t, err, player.ErrNoCopy)
 }

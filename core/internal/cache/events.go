@@ -26,6 +26,9 @@ func (c *Cache) Played(ctx context.Context, t source.Track) {
 			return
 		}
 	}
+	if c.cfg.Libraries.PlaysCopy(ctx, t) {
+		return
+	}
 	c.enqueue([]source.Track{t}, false)
 }
 

@@ -140,6 +140,8 @@ func TestWhichSongsAreTheSameRecording(t *testing.T) {
 		{"live album only on one side", onAlbum(a("Halogen"), "Halogen"), onAlbum(a("Halogen"), "Harbour Songs (Live)"), Maybe},
 		{"live album on both", onAlbum(a("Halogen"), "Live at the Pier"), onAlbum(a("Halogen"), "Live at the Pier"), Same},
 
+		{"unplugged album only on one side", onAlbum(a("Halogen"), "Halogen"), onAlbum(a("Halogen"), "MTV Unplugged"), Maybe},
+		{"unplugged in a place", onAlbum(a("Halogen"), "Halogen"), onAlbum(a("Halogen"), "Unplugged in Harbour Town"), Maybe},
 		{"live is a word of the title", a("Live and Let Go"), a("Live and Let Go"), Same},
 		{"mix is a word of the title", a("Mixed Signals"), a("Mixed Signals"), Same},
 		{"an addition that is part of the title", a("Halogen (Part 2)"), a("Halogen (Part 1)"), No},

@@ -147,10 +147,12 @@ type Bridge struct {
 	// heard: the device picked has played. A pause before that is kept in
 	// pausing and sent then, as a device starts playing by itself.
 	heard, pausing bool
-	device         string
-	sent           []uint64
-	gen            int
-	pendingSeek    float64
+	// repause: the queue being sent anew was paused and stays so.
+	repause     bool
+	device      string
+	sent        []uint64
+	gen         int
+	pendingSeek float64
 	// reread sends the queue anew, the playing entry too.
 	reread bool
 	items  []player.Item
@@ -178,7 +180,7 @@ func New(cfg Config) *Bridge {
 
 // endLocked ends our cast and the stream lookups made for it.
 func (b *Bridge) endLocked() {
-	b.casting, b.started, b.leaving, b.heard, b.pausing = false, false, false, false, false
+	b.casting, b.started, b.leaving, b.heard, b.pausing, b.repause = false, false, false, false, false, false
 	b.cancelLookupLocked()
 }
 
@@ -468,6 +470,9 @@ func (b *Bridge) queueLocked(i int, start float64) {
 	} else {
 		b.pendingSeek = start
 		b.sentLoop = b.loops()
+		if s := b.sess; b.reread && b.heard && s != nil && (s.Paused || s.PlayerState == "PAUSED") {
+			b.repause = true
+		}
 		b.reread = false
 	}
 	// An edit keeps the playing entry only when its source string is the same
@@ -850,7 +855,7 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd string, window 
 		case filepath.IsAbs(st.URL):
 			item["path"] = st.URL
 			disk = true
-		case strings.HasPrefix(st.URL, "https://") || homeNetwork(st.URL):
+		case source.ReceiverGets(st.URL):
 			item["url"] = st.URL
 			disk = disk || onThisComputer(st.URL)
 		default:
@@ -904,6 +909,10 @@ func (b *Bridge) sendQueue(lookups context.Context, gen int, cmd string, window 
 	if cmd == "edit" {
 		b.send(map[string]any{"cmd": "edit", "items": items, "index": index})
 	} else {
+		if b.repause {
+			// A device starts playing by itself.
+			b.heard, b.pausing, b.repause = false, true, false
+		}
 		b.send(map[string]any{"cmd": "queue", "device": b.device, "items": items, "index": index, "loop": loop})
 	}
 	b.mu.Unlock()
@@ -919,21 +928,6 @@ func (b *Bridge) FedFromHere() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.casting && (b.disk || strings.HasPrefix(b.device, "dlna:") || strings.HasPrefix(b.device, "sonos:"))
-}
-
-// homeNetwork is a plain-http URL whose host is on the home network: a
-// private (RFC 1918 or IPv6 ULA), link-local or loopback address, or a
-// .local name. Names aren't resolved.
-func homeNetwork(raw string) bool {
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "http" {
-		return false
-	}
-	host := strings.ToLower(u.Hostname())
-	if ip, err := netip.ParseAddr(host); err == nil {
-		return ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast()
-	}
-	return strings.HasSuffix(host, ".local") || host == "localhost"
 }
 
 // onThisComputer is a stream the app itself serves. cast-helper passes it on.

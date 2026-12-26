@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/duxlabs-dev/dux-go/log"
 	"modernc.org/sqlite"
@@ -165,18 +166,81 @@ func (m *Manager) Copies(ctx context.Context, t source.Track) ([]Copy, error) {
 	return out, nil
 }
 
+// ownPlays says whether a song can play from its own library, as far as is
+// known.
+func (m *Manager) ownPlays(ctx context.Context, ref source.Ref) bool {
+	if m.hasCopy(ref) {
+		return true
+	}
+	if m.Unavailable(ctx, ref).Code != "" || m.Held(ref) {
+		return false
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return !m.suspect[ref.Library]
+}
+
+// standIns remembers which songs a copy stands in for, until what can play
+// changes.
+type standIns struct {
+	mu    sync.Mutex
+	stamp uint64
+	has   map[source.Ref]bool
+}
+
+// StandsIn implements player.CopyFinder: t's own library can't play it and
+// another one's copy can.
+func (m *Manager) StandsIn(t source.Track) bool {
+	ctx := context.Background()
+	ref := t.Ref()
+	if m.ownPlays(ctx, ref) {
+		return false
+	}
+	stamp := m.changes.Load()
+	if off := m.offline.Load(); off != nil {
+		stamp += (*off).Changes() // both only grow
+	}
+	c := &m.standIns
+	c.mu.Lock()
+	if c.has == nil || c.stamp != stamp || len(c.has) >= maxCopies {
+		c.stamp, c.has = stamp, map[source.Ref]bool{}
+	}
+	has, known := c.has[ref]
+	c.mu.Unlock()
+	if known {
+		return has
+	}
+	copies, err := m.Copies(ctx, t)
+	if err != nil {
+		log.Warnf("%v", err)
+		return false
+	}
+	c.mu.Lock()
+	if c.stamp == stamp {
+		c.has[ref] = len(copies) > 0
+	}
+	c.mu.Unlock()
+	return len(copies) > 0
+}
+
 // Versions is the entry and its copies, the one that plays marked; the entry
 // alone when there is no other.
 func (m *Manager) Versions(ctx context.Context, entry source.Track) ([]Copy, error) {
+	return m.versions(ctx, entry, nil)
+}
+
+// versions is Versions without the copies in not.
+func (m *Manager) versions(ctx context.Context, entry source.Track, not []source.Ref) ([]Copy, error) {
 	others, err := m.Copies(ctx, entry)
 	if err != nil {
 		return nil, err
 	}
+	others = slices.DeleteFunc(others, func(c Copy) bool { return slices.Contains(not, c.Ref()) })
 	own := Copy{Track: entry, Own: true}
 	if row, err := m.store.Track(ctx, entry.Library, entry.ID); err == nil {
 		own.Track = row.Track
 	}
-	if tier, built := m.tier(entry.Ref()); built && m.Unavailable(ctx, entry.Ref()).Code == "" {
+	if tier, built := m.tier(entry.Ref()); built && m.ownPlays(ctx, entry.Ref()) {
 		own.tier = tier
 	} else {
 		own.tier = tierGone
@@ -187,23 +251,28 @@ func (m *Manager) Versions(ctx context.Context, entry source.Track) ([]Copy, err
 }
 
 // chosen is the index of the version that plays: the remembered choice, the
-// preferred library's, else the best; the entry's own wins a tie.
+// preferred library's, else the best; the entry's own wins a tie, and is left
+// out while it can't play.
 func (m *Manager) chosen(ctx context.Context, all []Copy) int {
 	if len(all) < 2 {
 		return 0
 	}
+	from := 0
+	if all[0].tier == tierGone {
+		from = 1
+	}
 	if ref, ok := m.store.Pick(ctx, all[0].Ref()); ok {
-		if i := slices.IndexFunc(all, func(c Copy) bool { return c.Ref() == ref }); i >= 0 {
-			return i
+		if i := slices.IndexFunc(all[from:], func(c Copy) bool { return c.Ref() == ref }); i >= 0 {
+			return from + i
 		}
 	}
 	if p := m.preferred.Load(); p != nil && *p != "" {
-		if i := slices.IndexFunc(all, func(c Copy) bool { return c.Library == *p }); i >= 0 {
-			return i
+		if i := slices.IndexFunc(all[from:], func(c Copy) bool { return c.Library == *p }); i >= 0 {
+			return from + i
 		}
 	}
-	best := 0
-	for i := range all {
+	best := from
+	for i := from; i < len(all); i++ {
 		if better(all[i], all[best]) < 0 {
 			best = i
 		}
@@ -229,6 +298,7 @@ func (m *Manager) PickCopy(ctx context.Context, entry source.Track, library stri
 	m.mu.Lock()
 	delete(m.badCopy, all[i].Ref())
 	m.mu.Unlock()
+	m.changes.Add(1)
 	return m.store.SetPicks(ctx, refs, all[i].Ref())
 }
 
@@ -238,22 +308,24 @@ func (m *Manager) ForgetPicks(ctx context.Context) error {
 	return err
 }
 
-// CopyFailed implements player.CopyTeller: the copy is left alone until the
-// daemon restarts.
+// CopyFailed implements player.CopyTeller: the copy can't be opened, and is
+// left alone until the daemon restarts.
 func (m *Manager) CopyFailed(ref source.Ref) {
 	log.Warnf("library %s: a copy couldn't be opened, not used again", ref.Library)
 	m.mu.Lock()
 	m.badCopy[ref] = true
 	m.mu.Unlock()
+	m.changes.Add(1)
 }
 
-// substitute is the copy the entry plays from, if not from itself.
-func (m *Manager) substitute(ctx context.Context, ref source.Ref) (source.Track, bool) {
+// substitute is the copy the entry plays from, if not from itself, leaving out
+// those in not.
+func (m *Manager) substitute(ctx context.Context, ref source.Ref, not ...source.Ref) (source.Track, bool) {
 	entry, ok := player.EntryOf(ctx)
 	if !ok || entry.Ref() != ref {
 		return source.Track{}, false
 	}
-	all, err := m.Versions(ctx, entry)
+	all, err := m.versions(ctx, entry, not)
 	if err != nil {
 		log.Warnf("%v", err)
 		return source.Track{}, false

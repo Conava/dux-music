@@ -116,6 +116,17 @@ type CopyTeller interface {
 	CopyFailed(ref source.Ref)
 }
 
+// ErrNoCopy is a stream lookup of a song whose own library can't play it and
+// none of whose copies can be opened.
+var ErrNoCopy = errors.New("no copy of the song can be opened")
+
+// CopyFinder is optional on a Resolver: it knows the songs another library's
+// copy plays while their own can't, which are then neither skipped nor held.
+// It must not ask a service.
+type CopyFinder interface {
+	StandsIn(t source.Track) bool
+}
+
 // Prober is optional on a Resolver: it measures, in the background, the
 // loudness of a track that has no gain at all, and calls done with it.
 type Prober interface {
@@ -497,7 +508,7 @@ type Player struct {
 	// are the libraries whose hold was reported.
 	picked   uint64
 	toldHeld map[string]bool
-	// passed are the age-restricted tracks passed over since something played,
+	// passed are the unplayable tracks passed over since something played,
 	// and toldPassed says that one of them gave the reason; toldAge is the same
 	// for the whole queue. passPause is kept between two such lookups, and
 	// passWait is what the next load waits.

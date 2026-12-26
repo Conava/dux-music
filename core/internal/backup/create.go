@@ -209,7 +209,7 @@ func collectPart(ctx context.Context, d Dirs, dir, work, part string, leftOut *[
 		}
 		return count, nil
 	case "libraries", "favorites":
-		libs, marks, err := currentLibraries(ctx, d, work)
+		libs, marks, picks, err := currentLibraries(ctx, d, work)
 		if err != nil {
 			return 0, err
 		}
@@ -219,6 +219,11 @@ func collectPart(ctx context.Context, d Dirs, dir, work, part string, leftOut *[
 			}
 			if len(libs) == 0 {
 				return 0, nil
+			}
+			if len(picks) > 0 {
+				if err := writeJSON(in("libraries/picks.json"), picks); err != nil {
+					return 0, err
+				}
 			}
 			return len(libs), writeJSON(in("libraries/libraries.json"), libs)
 		}

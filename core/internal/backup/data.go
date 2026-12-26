@@ -318,6 +318,9 @@ func shape(name string, data []byte) bool {
 	switch name {
 	case "libraries/libraries.json":
 		return json.Valid(data)
+	case "libraries/picks.json":
+		var v []library.Pick
+		return json.Unmarshal(data, &v) == nil
 	case "favorites/marks.json":
 		var v []library.Mark
 		return json.Unmarshal(data, &v) == nil
@@ -520,7 +523,7 @@ func LibraryDamage(ctx context.Context, d Dirs) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	if _, _, err := currentLibraries(ctx, d, dir); Corrupt(err) {
+	if _, _, _, err := currentLibraries(ctx, d, dir); Corrupt(err) {
 		return err
 	}
 	return nil
@@ -528,27 +531,29 @@ func LibraryDamage(ctx context.Context, d Dirs) error {
 
 // currentLibraries reads the libraries and marks of library.db through a copy,
 // which may be migrated.
-func currentLibraries(ctx context.Context, d Dirs, scratch string) ([]source.Library, []library.Mark, error) {
+func currentLibraries(ctx context.Context, d Dirs, scratch string) (libs []source.Library, marks []library.Mark, picks []library.Pick, err error) {
 	path := d.libraryDB()
 	if there, err := present(path); !there {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	tmp := filepath.Join(scratch, "library.db")
 	os.Remove(tmp)
 	if err := snapshot(ctx, path, tmp); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	s, err := library.Open(ctx, tmp)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	defer s.Close()
-	libs, err := s.Libraries(ctx)
-	if err != nil {
-		return nil, nil, err
+	if libs, err = s.Libraries(ctx); err != nil {
+		return nil, nil, nil, err
 	}
-	marks, err := s.Marks(ctx)
-	return libs, marks, err
+	if marks, err = s.Marks(ctx); err != nil {
+		return nil, nil, nil, err
+	}
+	picks, err = s.Picks(ctx)
+	return libs, marks, picks, err
 }
 
 const playsQuery = "SELECT count(*) FROM listens WHERE counted = 1"

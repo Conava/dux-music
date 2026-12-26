@@ -71,7 +71,16 @@ func TestEntryPlaysFromACopy(t *testing.T) {
 				}
 				res := otherCopies{own, &sync.Mutex{}, new(string), new([]source.Ref)}
 				res.use(copied)
-				p := New(Config{Backend: BackendBuiltin, Socket: filepath.Join(dir, "s"), Resolver: res, Publish: func(string, any) {}})
+				// What history and scrobbling are told.
+				named := make(chan source.Ref, 16)
+				p := New(Config{Backend: BackendBuiltin, Socket: filepath.Join(dir, "s"), Resolver: res, Publish: func(_ string, data any) {
+					switch d := data.(type) {
+					case Listen:
+						named <- d.Track.Ref()
+					case Played:
+						named <- d.Track.Ref()
+					}
+				}})
 				ctx, cancel := context.WithCancel(context.Background())
 				t.Cleanup(cancel)
 				run(t, ctx, p)
@@ -80,6 +89,12 @@ func TestEntryPlaysFromACopy(t *testing.T) {
 					st, err := p.Status(ctx)
 					return err == nil && st.State == StatePlaying && !st.Loading && st.PlaysFrom == tt.from && st.Position > 0
 				}, testenv.Wait, 20*time.Millisecond)
+				// Heard for long enough to count, the song tells both.
+				time.Sleep(20 * time.Second)
+				require.Len(t, named, 2)
+				for range 2 {
+					assert.Equal(t, source.Ref{Library: "yt", ID: "v"}, <-named)
+				}
 				res.mu.Lock()
 				defer res.mu.Unlock()
 				assert.Equal(t, tt.broken, len(*res.failed) == 1)

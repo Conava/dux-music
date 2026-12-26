@@ -3,6 +3,10 @@ package source
 import (
 	"context"
 	"errors"
+	"net/netip"
+	"net/url"
+	"path/filepath"
+	"strings"
 )
 
 type receiverKey struct{}
@@ -17,6 +21,27 @@ func ForReceiver(ctx context.Context) context.Context {
 func IsForReceiver(ctx context.Context) bool {
 	on, _ := ctx.Value(receiverKey{}).(bool)
 	return on
+}
+
+// HomeNetwork is a plain-http URL whose host is on the home network: a
+// private (RFC 1918 or IPv6 ULA), link-local or loopback address, or a
+// .local name. Names aren't resolved.
+func HomeNetwork(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "http" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast()
+	}
+	return strings.HasSuffix(host, ".local") || host == "localhost"
+}
+
+// ReceiverGets says whether a stream may be given to another device: a file,
+// which is sent from here, https, or plain http on the home network.
+func ReceiverGets(url string) bool {
+	return filepath.IsAbs(url) || strings.HasPrefix(url, "https://") || HomeNetwork(url)
 }
 
 // ErrNotForReceiver is a stream only this device can open: the server needs a

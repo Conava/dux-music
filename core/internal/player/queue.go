@@ -113,11 +113,16 @@ func NewQueue() *Queue { return &Queue{cur: -1, repeat: RepeatOff} }
 
 func newQueue(r Resolver) *Queue {
 	q := NewQueue()
+	stands := func(source.Track) bool { return false }
+	if c, ok := r.(CopyFinder); ok {
+		stands = c.StandsIn
+	}
+	// The copy is asked first: Skip tells the user what it passes over.
 	if a, ok := r.(Availability); ok {
-		q.skip = func(it Item) bool { return a.Skip(it.Track.Ref()) }
+		q.skip = func(it Item) bool { return !stands(it.Track) && a.Skip(it.Track.Ref()) }
 	}
 	if h, ok := r.(StreamHolder); ok {
-		q.held = func(it Item) bool { return h.Held(it.Track.Ref()) }
+		q.held = func(it Item) bool { return !stands(it.Track) && h.Held(it.Track.Ref()) }
 		q.stamp = h.Stamp
 	}
 	return q

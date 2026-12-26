@@ -189,10 +189,11 @@ func (noSecrets) Set(string, string, string) error   { return nil }
 func (noSecrets) Delete(string) error                { return nil }
 
 type env struct {
-	c   *Cache
-	m   *library.Manager
-	lib string
-	cat *catalog
+	c     *Cache
+	m     *library.Manager
+	store *library.Store
+	lib   string
+	cat   *catalog
 	// cfgDir holds cache.json.
 	cfgDir string
 }
@@ -281,7 +282,7 @@ func setup(t *testing.T, dir string, libCfg map[string]any, prep func(e *env)) *
 			return library.OpenDB(ctx, path, migrations)
 		})
 	}
-	e := &env{m: m, lib: lib.ID, cat: cat, cfgDir: t.TempDir()}
+	e := &env{m: m, store: store, lib: lib.ID, cat: cat, cfgDir: t.TempDir()}
 	if prep != nil {
 		prep(e)
 	}
@@ -979,4 +980,23 @@ func TestRulesTryAnAgeBlockedTrackAgainAfterAMonth(t *testing.T) {
 	require.NoError(t, e.c.loadGivenUp(ctx)) // as a start does
 	e.c.Sync(ctx, e.lib, all)
 	require.Eventually(t, func() bool { return lookups() == asked+1 }, testenv.Wait, time.Millisecond)
+}
+
+// The default rule downloads what played, but not a song whose audio comes from
+// another library's copy.
+func TestPlayedFromACopyIsNotDownloaded(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, "", nil, nil)
+	disk, err := e.m.Add(ctx, "plain", "Disk", map[string]any{}, nil)
+	require.NoError(t, err)
+	song := source.Track{ID: "a", Title: "Tideline", Artist: "Velvet Harbour", Duration: 214}
+	require.NoError(t, e.store.AddServerTrack(ctx, disk.ID, song))
+	e.setRules(t, Rule{Kind: KindPlayed, Limit: &Limit{Songs: 10}})
+
+	song.Library = e.lib
+	e.c.Played(ctx, song)
+	e.drain(t)
+	e.play(t, "b")
+
+	assert.Equal(t, []string{"b"}, cached(t, e.c))
 }

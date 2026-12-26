@@ -73,6 +73,7 @@ const (
 var (
 	_ player.Availability = (*Manager)(nil)
 	_ player.StreamHolder = (*Manager)(nil)
+	_ player.CopyFinder   = (*Manager)(nil)
 )
 
 // Manager builds a source for every configured library and routes track
@@ -118,8 +119,9 @@ type Manager struct {
 	// load; the queue passes over their tracks until the ping answers.
 	suspect map[string]bool
 	// changes counts what can change Held and Skip, besides the copies.
-	changes atomic.Uint64
-	copies  copies
+	changes  atomic.Uint64
+	copies   copies
+	standIns standIns
 	// blocked, when set, says what library shuffles leave out.
 	blocked func(source.Track) bool
 	// preferred is the library to play a song from that several have.

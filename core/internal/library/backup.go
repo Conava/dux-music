@@ -61,6 +61,56 @@ func (s *Store) RestoreMarks(ctx context.Context, marks []Mark, replace bool) er
 	return tx.Commit()
 }
 
+// Pick is a remembered choice: the song plays from the copy (PickLibrary,
+// PickID).
+type Pick struct {
+	Library     string `json:"library"`
+	ID          string `json:"id"`
+	PickLibrary string `json:"pickLibrary"`
+	PickID      string `json:"pickId"`
+}
+
+// Picks lists every remembered choice.
+func (s *Store) Picks(ctx context.Context) ([]Pick, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT library_id, track_id, pick_library, pick_id FROM copy_picks ORDER BY library_id, track_id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Pick{}
+	for rows.Next() {
+		var p Pick
+		if err := rows.Scan(&p.Library, &p.ID, &p.PickLibrary, &p.PickID); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// RestorePicks writes the choices of a backup, as RestoreMarks does marks.
+// Those that name an unknown library are left out.
+func (s *Store) RestorePicks(ctx context.Context, picks []Pick, replace bool) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if replace {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM copy_picks"); err != nil {
+			return err
+		}
+	}
+	for _, p := range picks {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO copy_picks (library_id, track_id, pick_library, pick_id)
+			SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM libraries WHERE id = ?1) AND EXISTS (SELECT 1 FROM libraries WHERE id = ?3)`,
+			p.Library, p.ID, p.PickLibrary, p.PickID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // OtherData says whether b reads another server's or account's data than a
 // did, so what was kept by id under a no longer names the same things.
 func OtherData(a, b source.Library) bool {
@@ -150,6 +200,7 @@ func (s *Store) RestoreLibraries(ctx context.Context, libs []source.Library, rep
 
 func forgetData(ctx context.Context, tx *sql.Tx, was, now source.Library) error {
 	queries := []string{
+		"DELETE FROM copy_picks WHERE ?1 IN (library_id, pick_library)",
 		"DELETE FROM tracks WHERE library_id = ?",
 		"DELETE FROM albums WHERE library_id = ?",
 		"DELETE FROM artists WHERE library_id = ?",

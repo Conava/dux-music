@@ -3,6 +3,8 @@ package library
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
 	"maps"
 	"slices"
 	"time"
@@ -18,18 +20,32 @@ import (
 // too may play from that copy; one that can't be opened falls back to the
 // entry's own.
 func (m *Manager) Stream(ctx context.Context, ref source.Ref) (player.Stream, error) {
-	if c, ok := m.substitute(ctx, ref); ok {
+	// While the song's own library can't play, the next copy is tried after a
+	// failed one.
+	var tried []source.Ref
+	for c, ok := m.substitute(ctx, ref); ok; c, ok = m.substitute(ctx, ref, tried...) {
 		st, err := m.streamOf(ctx, c.Ref())
-		if err == nil && openable(st) {
+		if err == nil && openable(st) && (!source.IsForReceiver(ctx) || source.ReceiverGets(st.URL)) {
 			st.Copy = &c
 			return st, nil
 		}
 		if ctx.Err() != nil {
 			return player.Stream{}, ctx.Err()
 		}
-		m.CopyFailed(c.Ref())
+		tried = append(tried, c.Ref())
+		// Anything else, like a rate limit or no connection, may pass.
+		if err == nil && !openable(st) || errors.Is(err, source.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
+			m.CopyFailed(c.Ref())
+		}
+		if m.ownPlays(ctx, ref) {
+			break
+		}
 	}
-	return m.streamOf(ctx, ref)
+	st, err := m.streamOf(ctx, ref)
+	if err != nil && len(tried) > 0 && !m.ownPlays(ctx, ref) {
+		return st, fmt.Errorf("%w (%w)", player.ErrNoCopy, err)
+	}
+	return st, err
 }
 
 // streamOf is one library's stream of its own track. A cached or prefetched

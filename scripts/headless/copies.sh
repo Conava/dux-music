@@ -1,9 +1,11 @@
 # A song that several libraries have. A YouTube Music song with an own file plays the file and asks the fake YouTube
 # for no stream; its menu lists both under "Also in", picking the other goes on there at the same place, the file's
 # removal leaves the stream, and the preferred library decides where nothing was picked. A server song with an own
-# file plays the file too. Shots: copies-menu, copies-picked, copies-setting. Needs SERVER=1 YTM=1; run it with both
-# backends (DMUSIC_BACKEND=builtin).
+# file plays the file too. With the rules of a new install, a song playing from its file is not downloaded from the
+# service, and with the service out of reach the file plays also where the service was preferred. Shots: copies-menu,
+# copies-picked, copies-setting. Needs SERVER=1 YTM=1; run it with both backends (DMUSIC_BACKEND=builtin).
 # headless-timeout: 500
+# headless-new-install
 failed=0
 fact() { echo "$1" >>"$W/out/facts.txt"; }
 fail() {
@@ -74,10 +76,10 @@ fact "copies of the YouTube song: $(copies "$ytm" "$song")"
 before=$(asked)
 play "$ytm" "$song"
 wait_until "the own file to play" 30 plays_from "$disk"
-sleep 3
-[ "$(asked)" = "$before" ] || fail "the fake YouTube was asked for a stream ($before -> $(asked): $(ytstate 'd["calls"]'))"
+# The default rule downloads what starts playing, unless it plays from a copy.
+sleep 5
+[ "$(asked)" = "$before" ] || fail "the fake YouTube was asked for a stream or a download ($before -> $(asked): $(ytstate 'd["calls"]'))"
 [ "$(status 'd["track"]["library"]')" = "$ytm" ] || fail "the queue entry is no longer the YouTube song"
-
 menu_on "Dawn Chorus"
 shot copies-menu
 at=$(status 'd["position"]')
@@ -97,6 +99,24 @@ ui settings libraries
 settle 3
 shot copies-setting
 ui closeSettings >/dev/null 2>&1 || true
+
+# Out of reach, the preferred service gives way to the file, for a song queued behind another. The song was never
+# streamed, so nothing of the service's is on this device.
+read -r song2 title2 seconds2 < <(rpc browse.album "{\"library\":\"$ytm\",\"id\":\"MPREb_headlessFirstLight\"}" | python3 -I -c 'import json, sys
+t = [t for t in json.load(sys.stdin)["result"]["tracks"] if t["title"] != "Dawn Chorus"][0]
+print(t["id"], t["title"].replace(" ", "_"), t["duration"])')
+own_file "${title2//_/ }" "Aurora Vale" "First Light" "$seconds2"
+rpc libraries.scan "{\"library\":\"$disk\"}" >/dev/null
+wait_until "the own file of the second song" 30 has_copies "$ytm" "$song2"
+rpc settings.set "{\"preferredLibrary\":\"$ytm\"}" >/dev/null
+touch "$W/ytm/down"
+rpc libraries.retry "{\"library\":\"$ytm\"}" >/dev/null
+rpc player.play "{\"tracks\":[{\"library\":\"$server\",\"id\":\"$sid\"},{\"library\":\"$ytm\",\"id\":\"$song2\"}]}" >/dev/null
+rpc player.next '{}' >/dev/null
+queued() { [ "$(status 'd["track"]["id"]')" = "$song2" ] && plays_from "$disk"; }
+wait_until "the queued song's file while the service is down" 30 queued
+rm "$W/ytm/down"
+rpc libraries.retry "{\"library\":\"$ytm\"}" >/dev/null
 rm "$W/music/Aurora Vale/First Light/Dawn Chorus.flac"
 play "$ytm" "$song"
 wait_until "the stream once the file is gone" 30 plays_from "$ytm"

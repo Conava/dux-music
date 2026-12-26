@@ -294,6 +294,9 @@ func (u *user) change(t *testing.T) {
 			v = mark("waiting")
 			grow(u.d.pendingPath(), "items", map[string]any{"library": libs[0].ID, "kind": "track", "id": v, "favorite": true})
 			u.had[v] = true
+			v = mark("pick")
+			on1 := source.Ref{Library: libs[0].ID, ID: v}
+			keep(v, s.SetPicks(ctx, []source.Ref{on1}, on1))
 		}
 	}
 	if s, err := playlists.Open(ctx, u.d.playlistsDB()); err == nil {

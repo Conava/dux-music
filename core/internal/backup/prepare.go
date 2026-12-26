@@ -529,6 +529,12 @@ func (b *builder) library() error {
 			return err
 		}
 	}
+	var picks []library.Pick
+	if libMode != "" {
+		if err := b.read("libraries/picks.json", &picks); err != nil {
+			return err
+		}
+	}
 	var marks []library.Mark
 	if favMode != "" {
 		if err := b.read("favorites/marks.json", &marks); err != nil {
@@ -554,6 +560,9 @@ func (b *builder) library() error {
 			return err
 		}
 		if err := s.RestoreLibraries(b.ctx, libs, libMode == Replace); err != nil {
+			return err
+		}
+		if err := s.RestorePicks(b.ctx, picks, libMode == Replace); err != nil {
 			return err
 		}
 	}

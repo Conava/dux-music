@@ -213,10 +213,22 @@ func (p *Player) leaveCopy(ctx context.Context, it Item, st Stream) {
 	}
 }
 
-// cutShort says a file ended well before its end because it is gone, as when
-// its drive was pulled.
+// cutSlack is how far before the song's end a server's answer has to stop to
+// count as broken off: the length a server names is not exact.
+const cutSlack = 10.0
+
+// cutShort says a copy ended well before its end: a server's answer broke off,
+// or the file is gone, as when its drive was pulled.
 func (p *Player) cutShort(st Stream) bool {
-	if !filepath.IsAbs(st.URL) || p.dur-p.pos <= 2 {
+	if !filepath.IsAbs(st.URL) {
+		// The backend's own length may shrink with what it got.
+		end := st.Copy.Duration
+		if p.endAt > 0 && p.endAt < end {
+			end = p.endAt
+		}
+		return end-p.pos > cutSlack
+	}
+	if p.dur-p.pos <= 2 {
 		return false
 	}
 	_, err := os.Stat(st.URL)
@@ -416,15 +428,19 @@ func (p *Player) finishLoad(ctx context.Context, l *load, it Item, st Stream, er
 		err = p.open(ctx, it, st, l.start, l.play)
 	} else if cueing {
 		p.cueing = false
+	} else if (errors.Is(err, ErrNoCopy) || p.queue.skip != nil && p.queue.skip(it)) && p.goPast(it) {
+		// Its copy failed too, or it went away while it was looked up.
+		p.loadInstead(ctx, l)
+		return
 	} else if h, ok := p.cfg.Resolver.(StreamHolder); ok && h.StreamFailed(it.Track.Ref(), err) {
+		// Its own service is held from now on, and a copy stands in.
+		if p.standsIn(it) {
+			p.loadInstead(ctx, l)
+			return
+		}
 		if l.goesOn && !p.stopsAtEnd() && p.queue.PassHeld() {
 			p.tellHeld(it, err)
-			if next := p.loadCurrent(ctx, 0, l.play); next != nil && !errors.Is(next, errLoading) {
-				p.publishFailure(next)
-			}
-			p.publishQueue()
-			p.publishStatus()
-			l.finish(nil)
+			p.loadInstead(ctx, l)
 			return
 		}
 		p.toldHeld[it.Track.Library] = true
@@ -444,6 +460,32 @@ func (p *Player) finishLoad(ctx context.Context, l *load, it Item, st Stream, er
 		}
 	}
 	l.finish(err)
+}
+
+// goPast moves on from a track that can't play; false when no other is left to
+// try, so a queue of such tracks ends, also when it repeats.
+func (p *Player) goPast(it Item) bool {
+	if p.stopsAtEnd() {
+		return false
+	}
+	p.passed[it.UID] = true
+	next := p.queue.find(true)
+	return next >= 0 && !p.passed[p.queue.items[next].UID] && p.queue.Advance()
+}
+
+func (p *Player) standsIn(it Item) bool {
+	c, ok := p.cfg.Resolver.(CopyFinder)
+	return ok && c.StandsIn(it.Track)
+}
+
+// loadInstead loads what the queue now says in place of the failed load l.
+func (p *Player) loadInstead(ctx context.Context, l *load) {
+	if err := p.loadCurrent(ctx, 0, l.play); err != nil && !errors.Is(err, errLoading) {
+		p.publishFailure(err)
+	}
+	p.publishQueue()
+	p.publishStatus()
+	l.finish(nil)
 }
 
 // passRestricted goes on with the next track when it is age-restricted and

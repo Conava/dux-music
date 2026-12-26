@@ -9,6 +9,7 @@
 //
 //	settings/{settings,ui-settings,devices,lyrics,scrobble}.json
 //	libraries/libraries.json  [{id, kind, name, enabled, config}]
+//	libraries/picks.json      which library a song plays from [{library, id, pickLibrary, pickId}]
 //	favorites/marks.json      [{library, kind, id, favorite, rating, changedAt}]
 //	favorites/pending.json    favorites not yet sent to their server
 //	playlists/playlists.db    SQLite
@@ -95,7 +96,7 @@ func fileOf(data []byte) File {
 
 var jsonNames = []string{
 	"settings/settings.json", "settings/ui-settings.json", "settings/devices.json", "settings/lyrics.json", "settings/scrobble.json",
-	"libraries/libraries.json", "favorites/marks.json", "favorites/pending.json",
+	"libraries/libraries.json", "libraries/picks.json", "favorites/marks.json", "favorites/pending.json",
 	"rules/cache.json", "rules/save-rules.json", "scrobbles/scrobble-queue.json", "hidden/blocked.json", "hidden/hidden.json", "hidden/artists.json",
 }
 
