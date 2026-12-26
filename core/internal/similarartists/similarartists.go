@@ -232,6 +232,11 @@ func (c *Client) get(ctx context.Context, u string) (body []byte, asked time.Dur
 	req.Header.Set("Accept", "application/json")
 	resp, err := c.http.Do(req)
 	if err != nil {
+		// Its text has the address with the artist's id.
+		var failed *url.Error
+		if errors.As(err, &failed) {
+			err = failed.Err
+		}
 		return nil, 0, err
 	}
 	defer resp.Body.Close()

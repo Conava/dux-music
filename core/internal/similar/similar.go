@@ -85,6 +85,8 @@ type Input struct {
 	Rand   *rand.Rand
 	// Why, when set, receives an entry for each pick.
 	Why map[source.Ref]Why
+	// Weigh, when set, multiplies a candidate's score; 1 leaves it as it is.
+	Weigh func(source.Track) float64
 }
 
 // Weights of the signals against the artist match, and the most a batch
@@ -118,6 +120,8 @@ type candidate struct {
 	signals []sum[string]
 	seeds   []sum[source.Ref]
 }
+
+func (c *candidate) why() Why { return Why{Seed: largest(c.seeds), Signal: largest(c.signals)} }
 
 type sum[K comparable] struct {
 	of    K
@@ -165,6 +169,32 @@ func Pick(ctx context.Context, in Input, n int) []source.Track {
 	if in.Now.IsZero() {
 		in.Now = time.Now()
 	}
+	return gather(ctx, in).draw(n)
+}
+
+// Scored is a candidate with its score and what brought it in most.
+type Scored struct {
+	Track source.Track
+	Score float64
+	Why   Why
+}
+
+// Candidates are all tracks Pick would draw from, unweighted by Recent and
+// Weigh, in no particular order.
+func Candidates(ctx context.Context, in Input) []Scored {
+	if len(in.Seeds) == 0 || in.Catalog == nil {
+		return nil
+	}
+	p := gather(ctx, in)
+	out := make([]Scored, 0, len(p.order))
+	for _, r := range p.order {
+		c := p.pool[r]
+		out = append(out, Scored{c.track, c.score, c.why()})
+	}
+	return out
+}
+
+func gather(ctx context.Context, in Input) *picker {
 	p := &picker{in: in, pool: map[source.Ref]*candidate{}, seeds: map[source.Ref]bool{}, warn: map[string]bool{}}
 	for _, s := range in.Seeds {
 		p.seeds[s.Ref()] = true
@@ -174,7 +204,7 @@ func Pick(ctx context.Context, in Input, n int) []source.Track {
 	p.gatherCatalog(ctx, weights)
 	p.gatherPlaylists(ctx, weights)
 	server()
-	return p.draw(n)
+	return p
 }
 
 // seedWeights rise toward the newest seed and sum to 1, so a key's summed
@@ -476,6 +506,9 @@ func (p *picker) draw(n int) []source.Track {
 		if at, ok := p.in.Recent[r]; ok {
 			c.score *= recentFactor(now.Sub(at))
 		}
+		if p.in.Weigh != nil {
+			c.score *= p.in.Weigh(c.track)
+		}
 		cands = append(cands, c)
 	}
 	// The newest seeds' artists count toward the cap, so small repeated
@@ -508,7 +541,7 @@ func (p *picker) draw(n int) []source.Track {
 		c := cands[i]
 		out = append(out, c.track)
 		if p.in.Why != nil {
-			p.in.Why[c.track.Ref()] = Why{Seed: largest(c.seeds), Signal: largest(c.signals)}
+			p.in.Why[c.track.Ref()] = c.why()
 		}
 		for _, k := range artistKeys(c.track) {
 			perArtist[k]++
@@ -589,8 +622,9 @@ func sortedKeys[V any](m map[string]V) []string {
 const maxRounds = 8
 
 // TopUp calls next until it has n tracks that are not queued or repeated, or
-// next returns none. It returns what it has with next's error.
-func TopUp(ctx context.Context, n int, next func(ctx context.Context, k int) ([]source.Track, error), queued map[source.Ref]bool) ([]source.Track, error) {
+// next returns none. It leaves out what skip says and returns what it has with
+// next's error.
+func TopUp(ctx context.Context, n int, next func(ctx context.Context, k int) ([]source.Track, error), queued map[source.Ref]bool, skip func(source.Track) bool) ([]source.Track, error) {
 	var out []source.Track
 	seen := map[source.Ref]bool{}
 	for round := 0; round < maxRounds && len(out) < n; round++ {
@@ -606,7 +640,7 @@ func TopUp(ctx context.Context, n int, next func(ctx context.Context, k int) ([]
 		}
 		for _, t := range ts {
 			r := t.Ref()
-			if len(out) == n || queued[r] || seen[r] {
+			if len(out) == n || queued[r] || seen[r] || skip != nil && skip(t) {
 				continue
 			}
 			seen[r] = true
