@@ -228,7 +228,7 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 
 ## Keyboard
 
-Every key below can be changed or removed in Settings > General > Keyboard shortcuts. A combination another action uses is refused. A key without Ctrl, Alt or Super leaves a text field or a control reached with Tab to that control, and the search shortcuts need one of the three or a function key.
+Every key below can be changed or removed in Settings > General > Keyboard shortcuts. A combination another action uses is refused. A letter, Space or arrow key without Ctrl, Alt or Super leaves a text field or a control reached with Tab to that control, and the search shortcuts need one of the three or a function key.
 
 | Action | Default |
 |---|---|

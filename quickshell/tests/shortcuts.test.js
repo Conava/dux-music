@@ -4,7 +4,7 @@ const path = require("path");
 const assert = require("assert");
 
 const source = fs.readFileSync(path.join(__dirname, "../Common/Shortcuts.js"), "utf8").replace(".pragma library", "");
-const S = new Function(source + "; return { actions, resolve, problem, change, clear, isPlain, isCursorKey };")();
+const S = new Function(source + "; return { actions, resolve, problem, change, clear, isPlain, isCursorKey, editsText };")();
 
 const defaults = S.resolve({});
 assert.deepStrictEqual(defaults, {
@@ -30,6 +30,8 @@ const reading = [
     ["a changed key beats another action's default", { searchPage: "Ctrl+M" }, { searchPage: "Ctrl+M", miniPlayer: "" }],
     ["a default taken over is free for its old owner to lose", { playPause: "F" }, { playPause: "F", fullView: "" }],
     ["the second of two equal ones falls back to its default", { playPause: "K", seekBack: "K" }, { playPause: "K" }],
+    ["umlauts and the eszett", { volumeUp: "Ä", volumeDown: "ß", shuffle: "Ctrl+Ö" }, { volumeUp: "Ä", volumeDown: "ß", shuffle: "Ctrl+Ö" }],
+    ["Ctrl+F stays with the searches", { searchPage: "F3", volumeUp: "Ctrl+F" }, { searchPage: "F3" }],
     ["plus as the key", { volumeUp: "Ctrl++" }, { volumeUp: "Ctrl++" }]
 ];
 for (const [name, stored, changes] of reading)
@@ -58,6 +60,15 @@ const refusals = [
 ];
 for (const [id, sequence, stored, want] of refusals)
     assert.deepStrictEqual(S.problem(stored, id, sequence), want, id + " " + sequence);
+
+// Ctrl+F is a search's even once both have moved away, as inline settings search with it
+const moved = { searchPage: "F3", searchAll: "F4" };
+assert.deepStrictEqual(S.problem(moved, "volumeUp", "Ctrl+F"), { why: "used", other: "searchPage" });
+assert.strictEqual(S.problem(moved, "searchAll", "Ctrl+F"), null);
+
+// a field leaves these to the window although they edit its text
+for (const [sequence, edits] of [["Ctrl+Del", true], ["Ctrl+U", true], ["Ctrl+K", true], ["Ctrl+Shift+Left", true], ["Ctrl+M", false], ["Alt+Left", false], ["F5", false], ["K", false]])
+    assert.strictEqual(S.editsText(sequence), edits, sequence);
 
 // the platform's Preferences key stays the settings'
 assert.deepStrictEqual(S.problem({}, "volumeUp", "Ctrl+Shift+,", "Ctrl+Shift+,"), { why: "used", other: "settings" });

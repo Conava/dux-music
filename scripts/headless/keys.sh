@@ -697,4 +697,81 @@ settle 1
 expect "favorite" "$([ "$(liked)" != "$v" ] && echo changed)" changed
 ui pref shortcuts '{}'
 
+# keys that need care. An umlaut records and fires, a key without a name says so
+ui settings general/shortcuts
+settle 2
+field shortcut-volumeDown
+key -k adiaeresis
+field shortcut-volumeUp
+key -k ssharp
+expect "umlaut and eszett are recorded" "$(stored)" '{"volumeDown":"Ä","volumeUp":"ß"}'
+field shortcut-shuffle
+key -k dead_acute
+expect "a dead key is not stored" "$(stored)" '{"volumeDown":"Ä","volumeUp":"ß"}'
+shot keys-shortcuts-unusable
+ui closeSettings
+settle 1
+go tracks
+v=$(volume)
+key -k adiaeresis
+[ "$(volume)" -lt "$v" ] && n=lower || n=same
+expect "the umlaut fires" "$n" lower
+key -k ssharp
+expect "the eszett fires" "$(volume)" "$v"
+
+# the keypad's Enter is Return
+ui pref shortcuts '{"volumeDown":"Return"}'
+settle 0.5
+go tracks
+v=$(volume)
+key -k KP_Enter
+[ "$(volume)" -lt "$v" ] && n=lower || n=same
+expect "keypad Enter fires a Return shortcut" "$n" lower
+
+# a function key works from the settings window
+ui pref shortcuts '{"playPause":"F5"}'
+ui settings general
+settle 2
+s=$(state)
+key -k F5
+[ "$(state)" != "$s" ] && n=toggled || n=same
+expect "F5 from the settings window" "$n" toggled
+ui closeSettings
+settle 1
+
+# the keyboard's Back key, with Back on a letter and the focus in a field
+ui pref shortcuts '{"back":"B","miniPlayer":"Ctrl+Del"}'
+go albums
+go tracks
+ui focusSearch
+settle 0.5
+key -k XF86Back
+expect "the Back key from a field" "$(ask route | tr -d '\n')" "albums/"
+
+# a key that edits a field's text fires nothing there
+go tracks
+ui focusSearch
+settle 0.5
+key -M ctrl -k Delete -m ctrl
+settle 1
+expect "Ctrl+Del in a field" "$(mini shown)" False
+key -k Escape
+
+# Ctrl+Down keeps moving a playlist row when a shortcut has it
+ui pref shortcuts '{"volumeDown":"Ctrl+Down"}'
+ids() { rpc localPlaylists.get "{\"id\":\"$list\"}" | jsonq '" ".join(t["id"] for t in d.get("tracks", d.get("items", [])))'; }
+ui open playlist ":$list"
+settle 2
+read -r x y w h <<<"$(ask trackRows | sed -n 2p | cut -d'|' -f2)"
+read -r wx wy < <(winat)
+click "$((wx + x + w / 2))" "$((wy + y + h / 2))"
+settle 1
+dp pause >/dev/null
+before=$(ids)
+v=$(volume)
+key -M ctrl -k Down -m ctrl
+expect "ctrl+down still moves the row" "$([ "$(ids)" != "$before" ] && echo yes)" yes
+expect "and leaves the volume" "$(volume)" "$v"
+ui pref shortcuts '{}'
+
 [ "$failed" = 0 ]

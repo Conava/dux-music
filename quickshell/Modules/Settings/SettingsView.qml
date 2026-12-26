@@ -451,8 +451,12 @@ FocusScope {
         const mods = event.modifiers & ~Qt.KeypadModifier;
         if (event.matches(StandardKey.Find) || event.matches(StandardKey.SelectAll))
             return true;
-        // any plain key can be a shortcut of the main window
+        // any plain key can be a shortcut of the main window; a function key works from here too
         if (!(mods & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)))
+            return event.key < Qt.Key_F1 || event.key > Qt.Key_F35;
+        // the keys that edit a field's text, as Shortcuts.editsText has them
+        const typing = (root.focusedItem as TextInput) !== null || (root.focusedItem as TextEdit) !== null;
+        if (typing && (mods & ~Qt.ShiftModifier) === Qt.ControlModifier && [Qt.Key_Delete, Qt.Key_U, Qt.Key_K, Qt.Key_Left, Qt.Key_Right, Qt.Key_Home, Qt.Key_End].includes(event.key))
             return true;
         return mods === Qt.AltModifier && (event.key === Qt.Key_Left || event.key === Qt.Key_Right);
     }

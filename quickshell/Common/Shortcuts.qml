@@ -18,6 +18,8 @@ Singleton {
     readonly property var bindings: Table.resolve(SettingsData.shortcuts, preferences)
     readonly property bool anyChanged: actions.some(a => changed(a.id))
 
+    readonly property string unusable: I18n.tr("Not a key combination", "why a keyboard shortcut can't be used")
+
     // scripts/settings_index.py reads these labels for the settings search
     readonly property var labels: ({
             "playPause": I18n.tr("Play or pause", "keyboard shortcut name"),
@@ -59,6 +61,10 @@ Singleton {
         return Table.isCursorKey(sequence);
     }
 
+    function editsText(sequence) {
+        return Table.editsText(sequence);
+    }
+
     // why id can't take sequence, or ""
     function problem(id, sequence) {
         const found = Table.problem(SettingsData.shortcuts, id, sequence, preferences);
@@ -66,7 +72,7 @@ Singleton {
             return "";
         switch (found.why) {
         case "invalid":
-            return I18n.tr("Not a key combination", "why a keyboard shortcut can't be used");
+            return unusable;
         case "modifier":
             return I18n.tr("Include Ctrl, Alt or Super", "why a keyboard shortcut can't be used");
         }

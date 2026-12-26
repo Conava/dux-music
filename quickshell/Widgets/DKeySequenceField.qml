@@ -13,6 +13,8 @@ FocusScope {
     property bool recording: false
 
     signal captured(string sequence)
+    // a key without a portable name was pressed
+    signal refused
 
     // the combination as the keyboard labels it
     readonly property string label: native.nativeText
@@ -50,8 +52,8 @@ FocusScope {
         case Qt.Key_Down:
             return "Down";
         }
-        // punctuation: the character itself, for the keys Qt names by it
-        return k > 0x20 && k < 0x7f ? String.fromCharCode(k) : "";
+        // punctuation and Latin-1 letters such as umlauts: the character itself, for the keys Qt names by it
+        return k > 0x20 && k < 0x7f || k > 0xa0 && k <= 0xff ? String.fromCharCode(k) : "";
     }
 
     function capture(event) {
@@ -65,8 +67,14 @@ FocusScope {
             return;
         }
         const key = keyName(event);
-        if (key === "")
+        if (key === "") {
+            // a modifier alone is the start of a combination
+            if ([Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_AltGr, Qt.Key_Meta, Qt.Key_Super_L, Qt.Key_Super_R].includes(event.key))
+                return;
+            recording = false;
+            refused();
             return;
+        }
         const mods = [];
         if (event.modifiers & Qt.ControlModifier)
             mods.push("Ctrl");

@@ -63,7 +63,8 @@ function parse(sequence) {
     const mods = text === "" ? [] : text.split("+");
     if (mods.some(m => modifiers.indexOf(m) < 0))
         return null;
-    const known = /^[!-~]$/.test(key) || /^f([1-9]|[12]\d|3[0-5])$/.test(key) || namedKeys.indexOf(key) >= 0 || key === "escape";
+    // Latin-1 too: umlauts and the eszett are keys of their own
+    const known = /^[!-~\u00a1-\u00ff]$/.test(key) || /^f([1-9]|[12]\d|3[0-5])$/.test(key) || namedKeys.indexOf(key) >= 0 || key === "escape";
     return known ? { "mods": modifiers.filter(m => mods.indexOf(m) >= 0), "key": key } : null;
 }
 
@@ -79,6 +80,12 @@ function isPlain(sequence) {
     return p !== null && p.mods.every(m => m === "shift") && !/^f\d+$/.test(p.key);
 }
 
+// edits a field's text; a field doesn't claim all of them itself. SettingsView.qml lists the same keys.
+function editsText(sequence) {
+    const p = parse(sequence);
+    return p !== null && p.mods.indexOf("ctrl") >= 0 && p.mods.every(m => m === "ctrl" || m === "shift") && ["del", "u", "k", "left", "right", "home", "end"].indexOf(p.key) >= 0;
+}
+
 // sliders take these
 function isCursorKey(sequence) {
     const p = parse(sequence);
@@ -92,6 +99,9 @@ function fixedOwner(action, sequence, preferences) {
         return null;
     if (fixed[c] !== undefined)
         return fixed[c];
+    // inline settings search with Ctrl+F, so only a search may share it
+    if (c === "ctrl+f" && action.group !== "search")
+        return "searchPage";
     return action.id !== "settings" && c === canonical(preferences) ? "settings" : null;
 }
 

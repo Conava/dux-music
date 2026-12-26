@@ -1118,7 +1118,7 @@
   {
     "term": "Already used by %1",
     "context": "Already used by %1",
-    "reference": "Common/Shortcuts.qml:73",
+    "reference": "Common/Shortcuts.qml:79",
     "comment": "why a keyboard shortcut can't be used, %1 is the other shortcut"
   },
   {
@@ -1382,7 +1382,7 @@
   {
     "term": "Back",
     "context": "Back",
-    "reference": "Common/Shortcuts.qml:36, Modules/ExplorePage.qml:152, Modules/NowPlayingView.qml:214, Modules/PageHeader.qml:90, Modules/Settings/LibraryDialog.qml:565, Modules/Settings/LibraryServerDialog.qml:105, Modules/Settings/SettingsView.qml:917, Modules/Setup/SetupView.qml:244",
+    "reference": "Common/Shortcuts.qml:38, Modules/ExplorePage.qml:152, Modules/NowPlayingView.qml:214, Modules/PageHeader.qml:90, Modules/Settings/LibraryDialog.qml:565, Modules/Settings/LibraryServerDialog.qml:105, Modules/Settings/SettingsView.qml:921, Modules/Setup/SetupView.qml:244",
     "comment": "dialog button that returns to the previous step | keyboard shortcut name | menu entry that returns to the previous menu | page header back button"
   },
   {
@@ -2066,7 +2066,7 @@
   {
     "term": "Close",
     "context": "Close",
-    "reference": "Modules/CoverDialog.qml:166, Modules/DevicePickerDialog.qml:44, Modules/HomePage.qml:476, Modules/MiniWindow.qml:211, Modules/Settings/BrowserAccessDialog.qml:123, Modules/Settings/ElementOptionsDialog.qml:162, Modules/Settings/SettingsView.qml:596, Modules/SleepTimerDialog.qml:83, Modules/SpeedDialog.qml:29",
+    "reference": "Modules/CoverDialog.qml:166, Modules/DevicePickerDialog.qml:44, Modules/HomePage.qml:476, Modules/MiniWindow.qml:211, Modules/Settings/BrowserAccessDialog.qml:123, Modules/Settings/ElementOptionsDialog.qml:162, Modules/Settings/SettingsView.qml:600, Modules/SleepTimerDialog.qml:83, Modules/SpeedDialog.qml:29",
     "comment": "close button | dialog dismiss button"
   },
   {
@@ -3506,7 +3506,7 @@
   {
     "term": "Drag to reorder",
     "context": "Drag to reorder",
-    "reference": "Modules/TrackRow.qml:222, Modules/TrackRow.qml:238",
+    "reference": "Modules/TrackRow.qml:224, Modules/TrackRow.qml:240",
     "comment": "track number, the grip of a playlist's own order"
   },
   {
@@ -3536,7 +3536,7 @@
   {
     "term": "Dux Music",
     "context": "Dux Music",
-    "reference": "Common/Shortcuts.qml:73, Modules/MainWindow.qml:179, Modules/Setup/InterfacePreview.qml:214",
+    "reference": "Common/Shortcuts.qml:79, Modules/MainWindow.qml:179, Modules/Setup/InterfacePreview.qml:214",
     "comment": "app name"
   },
   {
@@ -3800,7 +3800,7 @@
   {
     "term": "Favorite",
     "context": "Favorite",
-    "reference": "Common/Shortcuts.qml:32, Common/UiLabels.qml:92, Common/UiLabels.qml:463, Common/UiLabels.qml:598, Modules/DetailsDialog.qml:75, Modules/FavoriteButton.qml:45",
+    "reference": "Common/Shortcuts.qml:34, Common/UiLabels.qml:92, Common/UiLabels.qml:463, Common/UiLabels.qml:598, Modules/DetailsDialog.qml:75, Modules/FavoriteButton.qml:45",
     "comment": "keyboard shortcut name | view info line"
   },
   {
@@ -4052,7 +4052,7 @@
   {
     "term": "Forward",
     "context": "Forward",
-    "reference": "Common/Shortcuts.qml:37",
+    "reference": "Common/Shortcuts.qml:39",
     "comment": "keyboard shortcut name"
   },
   {
@@ -4082,7 +4082,7 @@
   {
     "term": "Full view",
     "context": "Full view",
-    "reference": "Common/Shortcuts.qml:33, Modules/Settings/NowPlayingSettings.qml:160",
+    "reference": "Common/Shortcuts.qml:35, Modules/Settings/NowPlayingSettings.qml:160",
     "comment": "keyboard shortcut name | now playing settings: name of the full view's preview"
   },
   {
@@ -4268,7 +4268,7 @@
   {
     "term": "Hide",
     "context": "Hide",
-    "reference": "Modules/ShelfEditFrame.qml:164, Widgets/DInstanceRow.qml:223",
+    "reference": "Modules/ShelfEditFrame.qml:164, Widgets/DInstanceRow.qml:228",
     "comment": "eye button on an editor row | home edit mode: hide a shelf"
   },
   {
@@ -4448,7 +4448,7 @@
   {
     "term": "Include Ctrl, Alt or Super",
     "context": "Include Ctrl, Alt or Super",
-    "reference": "Common/Shortcuts.qml:71",
+    "reference": "Common/Shortcuts.qml:77",
     "comment": "why a keyboard shortcut can't be used"
   },
   {
@@ -5060,7 +5060,7 @@
   {
     "term": "Menu",
     "context": "Menu",
-    "reference": "Modules/Settings/SettingsView.qml:516",
+    "reference": "Modules/Settings/SettingsView.qml:520",
     "comment": "settings header button that shows the section list on narrow windows"
   },
   {
@@ -5072,7 +5072,7 @@
   {
     "term": "Mini player",
     "context": "Mini player",
-    "reference": "Common/Shortcuts.qml:34, Modules/MainWindow.qml:414",
+    "reference": "Common/Shortcuts.qml:36, Modules/MainWindow.qml:414",
     "comment": "header button and window: the small player window | keyboard shortcut name"
   },
   {
@@ -5390,7 +5390,7 @@
   {
     "term": "Next track",
     "context": "Next track",
-    "reference": "Common/Shortcuts.qml:27",
+    "reference": "Common/Shortcuts.qml:29",
     "comment": "keyboard shortcut name"
   },
   {
@@ -5642,7 +5642,7 @@
   {
     "term": "None",
     "context": "None",
-    "reference": "Common/UiLabels.qml:162, Modules/Settings/EqualizerCard.qml:179, Widgets/DKeySequenceField.qml:163",
+    "reference": "Common/UiLabels.qml:162, Modules/Settings/EqualizerCard.qml:179, Widgets/DKeySequenceField.qml:171",
     "comment": "None | group by choice: no grouping | no headphone correction imported"
   },
   {
@@ -5654,7 +5654,7 @@
   {
     "term": "Not a key combination",
     "context": "Not a key combination",
-    "reference": "Common/Shortcuts.qml:69",
+    "reference": "Common/Shortcuts.qml:21",
     "comment": "why a keyboard shortcut can't be used"
   },
   {
@@ -5834,7 +5834,7 @@
   {
     "term": "Nothing matches.",
     "context": "Nothing matches.",
-    "reference": "Modules/Settings/OfflineItemPicker.qml:110, Modules/Settings/SaveRuleDialog.qml:207, Modules/Settings/SettingsView.qml:810",
+    "reference": "Modules/Settings/OfflineItemPicker.qml:110, Modules/Settings/SaveRuleDialog.qml:207, Modules/Settings/SettingsView.qml:814",
     "comment": "offline rule picker empty result | settings search empty result"
   },
   {
@@ -6308,7 +6308,7 @@
   {
     "term": "Play or pause",
     "context": "Play or pause",
-    "reference": "Common/Shortcuts.qml:23",
+    "reference": "Common/Shortcuts.qml:25",
     "comment": "keyboard shortcut name"
   },
   {
@@ -6608,7 +6608,7 @@
   {
     "term": "Press keys…",
     "context": "Press keys…",
-    "reference": "Widgets/DKeySequenceField.qml:162",
+    "reference": "Widgets/DKeySequenceField.qml:170",
     "comment": "Key combination field while it records"
   },
   {
@@ -6638,7 +6638,7 @@
   {
     "term": "Previous track",
     "context": "Previous track",
-    "reference": "Common/Shortcuts.qml:26",
+    "reference": "Common/Shortcuts.qml:28",
     "comment": "keyboard shortcut name"
   },
   {
@@ -6866,7 +6866,7 @@
   {
     "term": "Remove",
     "context": "Remove",
-    "reference": "Modules/KeepButton.qml:107, Modules/QueueList.qml:348, Modules/SearchPopup.qml:316, Modules/ServiceSetupCard.qml:97, Modules/Settings/DownloadedTracks.qml:198, Modules/Settings/DownloadsSettings.qml:278, Modules/Settings/DownloadsSettings.qml:540, Modules/Settings/DownloadsSettings.qml:570, Modules/Settings/LibraryPage.qml:39, Modules/Settings/LibraryPage.qml:555, Modules/Setup/LibrariesStep.qml:22, Modules/Setup/LibrariesStep.qml:105, Modules/ShelfEditFrame.qml:171, Widgets/DInstanceRow.qml:242, Widgets/DZoneEditor.qml:74",
+    "reference": "Modules/KeepButton.qml:107, Modules/QueueList.qml:348, Modules/SearchPopup.qml:316, Modules/ServiceSetupCard.qml:97, Modules/Settings/DownloadedTracks.qml:198, Modules/Settings/DownloadsSettings.qml:278, Modules/Settings/DownloadsSettings.qml:540, Modules/Settings/DownloadsSettings.qml:570, Modules/Settings/LibraryPage.qml:39, Modules/Settings/LibraryPage.qml:555, Modules/Setup/LibrariesStep.qml:22, Modules/Setup/LibrariesStep.qml:105, Modules/ShelfEditFrame.qml:171, Widgets/DInstanceRow.qml:247, Widgets/DZoneEditor.qml:74",
     "comment": "Remove | button that removes an item | home edit mode: remove a shelf"
   },
   {
@@ -6878,7 +6878,7 @@
   {
     "term": "Remove %1",
     "context": "Remove %1",
-    "reference": "Widgets/DInstanceRow.qml:243",
+    "reference": "Widgets/DInstanceRow.qml:248",
     "comment": "button on an editor row, %1 is the element"
   },
   {
@@ -7094,7 +7094,7 @@
   {
     "term": "Repeat",
     "context": "Repeat",
-    "reference": "Common/Shortcuts.qml:31, Common/UiLabels.qml:475",
+    "reference": "Common/Shortcuts.qml:33, Common/UiLabels.qml:475",
     "comment": "keyboard shortcut name | now playing element"
   },
   {
@@ -7556,7 +7556,7 @@
   {
     "term": "Search everything",
     "context": "Search everything",
-    "reference": "Common/Shortcuts.qml:39",
+    "reference": "Common/Shortcuts.qml:41",
     "comment": "keyboard shortcut name"
   },
   {
@@ -7610,13 +7610,13 @@
   {
     "term": "Search settings",
     "context": "Search settings",
-    "reference": "Modules/Settings/SettingsView.qml:623",
+    "reference": "Modules/Settings/SettingsView.qml:627",
     "comment": "settings search field placeholder"
   },
   {
     "term": "Search this page",
     "context": "Search this page",
-    "reference": "Common/Shortcuts.qml:38",
+    "reference": "Common/Shortcuts.qml:40",
     "comment": "keyboard shortcut name"
   },
   {
@@ -7670,13 +7670,13 @@
   {
     "term": "Seek back",
     "context": "Seek back",
-    "reference": "Common/Shortcuts.qml:24",
+    "reference": "Common/Shortcuts.qml:26",
     "comment": "keyboard shortcut name"
   },
   {
     "term": "Seek forward",
     "context": "Seek forward",
-    "reference": "Common/Shortcuts.qml:25",
+    "reference": "Common/Shortcuts.qml:27",
     "comment": "keyboard shortcut name"
   },
   {
@@ -7694,7 +7694,7 @@
   {
     "term": "Select",
     "context": "Select",
-    "reference": "Modules/QueueList.qml:544, Modules/TrackMenu.qml:223, Modules/TrackRow.qml:366",
+    "reference": "Modules/QueueList.qml:544, Modules/TrackMenu.qml:223, Modules/TrackRow.qml:368",
     "comment": "track menu action that starts selecting tracks | track row checkbox"
   },
   {
@@ -7832,7 +7832,7 @@
   {
     "term": "Settings",
     "context": "Settings",
-    "reference": "Common/Shortcuts.qml:35, Common/UiConfig.qml:557, Modules/CatalogSearchPage.qml:164, Modules/MainWindow.qml:401, Modules/NavRail.qml:250, Modules/SearchPage.qml:162, Modules/Settings/SettingsView.qml:508, Modules/Settings/SettingsView.qml:605, Modules/Settings/SettingsView.qml:1023, Modules/Setup/InterfacePreview.qml:292",
+    "reference": "Common/Shortcuts.qml:37, Common/UiConfig.qml:557, Modules/CatalogSearchPage.qml:164, Modules/MainWindow.qml:401, Modules/NavRail.qml:250, Modules/SearchPage.qml:162, Modules/Settings/SettingsView.qml:512, Modules/Settings/SettingsView.qml:609, Modules/Settings/SettingsView.qml:1027, Modules/Setup/InterfacePreview.qml:292",
     "comment": "keyboard shortcut name | navigation rail entry | the settings window"
   },
   {
@@ -7886,13 +7886,13 @@
   {
     "term": "Show",
     "context": "Show",
-    "reference": "Modules/ShelfEditFrame.qml:164, Widgets/DInstanceRow.qml:223",
+    "reference": "Modules/ShelfEditFrame.qml:164, Widgets/DInstanceRow.qml:228",
     "comment": "eye button on an editor row | home edit mode: show a hidden shelf"
   },
   {
     "term": "Show %1",
     "context": "Show %1",
-    "reference": "Widgets/DInstanceRow.qml:225",
+    "reference": "Widgets/DInstanceRow.qml:230",
     "comment": "eye button on an editor row, %1 is the element"
   },
   {
@@ -7982,7 +7982,7 @@
   {
     "term": "Shuffle",
     "context": "Shuffle",
-    "reference": "Common/Shortcuts.qml:30, Common/UiLabels.qml:467, Common/UiLabels.qml:586, Modules/ArtistSongsPage.qml:186, Modules/ContinueCard.qml:269, Modules/MiniWindow.qml:451, Modules/PlayButtons.qml:46, Modules/ShelfHeader.qml:225",
+    "reference": "Common/Shortcuts.qml:32, Common/UiLabels.qml:467, Common/UiLabels.qml:586, Modules/ArtistSongsPage.qml:186, Modules/ContinueCard.qml:269, Modules/MiniWindow.qml:451, Modules/PlayButtons.qml:46, Modules/ShelfHeader.qml:225",
     "comment": "button or mode that plays in random order | keyboard shortcut name | shuffle a set of tracks"
   },
   {
@@ -9488,13 +9488,13 @@
   {
     "term": "Volume down",
     "context": "Volume down",
-    "reference": "Common/Shortcuts.qml:29",
+    "reference": "Common/Shortcuts.qml:31",
     "comment": "keyboard shortcut name"
   },
   {
     "term": "Volume up",
     "context": "Volume up",
-    "reference": "Common/Shortcuts.qml:28",
+    "reference": "Common/Shortcuts.qml:30",
     "comment": "keyboard shortcut name"
   },
   {

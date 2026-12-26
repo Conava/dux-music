@@ -64,6 +64,11 @@ DListItem {
             optionsRequested();
     }
 
+    // the keys that move the row or open its menu stay the row's, whatever a window has them for
+    Keys.onShortcutOverride: event => {
+        const moves = root.movable && (event.modifiers & Qt.ControlModifier) !== 0 && (event.key === Qt.Key_Up || event.key === Qt.Key_Down);
+        event.accepted = moves || event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier) !== 0;
+    }
     Keys.onPressed: event => {
         const ctrl = event.modifiers & Qt.ControlModifier;
         switch (event.key) {

@@ -131,6 +131,8 @@ DListItem {
         activated();
     }
     onContextMenuRequested: (x, y) => menu.open(root, x, y)
+    // the keys that move the row stay the row's, whatever a shortcut has them for
+    Keys.onShortcutOverride: event => event.accepted = reorderable && (event.modifiers & Qt.ControlModifier) !== 0 && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
     Keys.onPressed: event => {
         if (reorderable && event.modifiers & Qt.ControlModifier && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
             const delta = event.key === Qt.Key_Up ? -1 : 1;

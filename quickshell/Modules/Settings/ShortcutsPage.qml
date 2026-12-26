@@ -83,6 +83,7 @@ SettingsPage {
                             if (recording)
                                 root.answer(row.actionId, "", field);
                         }
+                        onRefused: root.answer(row.actionId, Shortcuts.unusable, field)
                         onCaptured: captured => root.answer(row.actionId, Shortcuts.set(row.actionId, captured), field)
                     }
                 }

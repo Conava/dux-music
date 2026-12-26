@@ -45,6 +45,8 @@ Item {
             return false;
         if (Shortcuts.isPlain(sequence) && !(root.plainKeys && (!root.onSlider || !Shortcuts.isCursorKey(sequence))))
             return false;
+        if (root.typing && Shortcuts.editsText(sequence))
+            return false;
         switch (action.needs) {
         case "player":
             if (!root.playerKeys)
@@ -153,9 +155,17 @@ Item {
             readonly property string sequence: Shortcuts.key(modelData.id)
 
             Shortcut {
-                sequences: (binding.sequence === "" ? [] : [binding.sequence]).concat(binding.modelData.also ?? [])
-                // the keyboard's own Back and Forward key work whatever the binding is
-                enabled: root.takes(binding.modelData, binding.sequence || (binding.modelData.also ?? ""))
+                // Qt tells the keypad's Enter apart from Return
+                sequences: binding.sequence === "" ? [] : binding.sequence.endsWith("Return") ? [binding.sequence, binding.sequence.replace(/Return$/, "Enter")] : [binding.sequence]
+                enabled: root.takes(binding.modelData, binding.sequence)
+                autoRepeat: binding.modelData.repeats === true
+                onActivated: root.run(binding.modelData.id)
+            }
+
+            // the keyboard's own Back and Forward key, whatever the binding is
+            Shortcut {
+                sequences: binding.modelData.also ? [binding.modelData.also] : []
+                enabled: root.takes(binding.modelData, binding.modelData.also ?? "")
                 autoRepeat: binding.modelData.repeats === true
                 onActivated: root.run(binding.modelData.id)
             }
