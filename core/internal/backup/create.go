@@ -249,8 +249,8 @@ func collectPart(ctx context.Context, d Dirs, dir, work, part string, leftOut *[
 			name, file, query = "history/history.db", "history.db", playsQuery
 		}
 		src := filepath.Join(d.Data, file)
-		if !exists(src) {
-			return 0, nil
+		if there, err := present(src); !there {
+			return 0, err
 		}
 		copyDB := snapshot
 		if part == "history" {
@@ -272,21 +272,30 @@ func collectPart(ctx context.Context, d Dirs, dir, work, part string, leftOut *[
 		if ok {
 			items = state.hidden()
 		}
-		if len(items) > 0 {
-			if err := writeJSON(in("hidden/hidden.json"), items); err != nil {
-				return 0, err
-			}
-		}
-		artists, err := currentChoices(ctx, d, work)
+		cur, err := currentBlocks(ctx, d, work)
 		if err != nil {
 			return 0, err
+		}
+		artists, songs := cur.artists, cur.songs
+		// What the window hasn't moved into the blocks yet counts as one.
+		for _, h := range items {
+			songs = addBlocks(songs, blockOf(h))
+		}
+		if len(songs) > 0 {
+			list := make([]blockedSong, len(songs))
+			for i, s := range songs {
+				list[i] = blockedSong{BlockedSong: s, Disliked: s.Disliked}
+			}
+			if err := writeJSON(in("hidden/blocked.json"), list); err != nil {
+				return 0, err
+			}
 		}
 		if len(artists) > 0 {
 			if err := writeJSON(in("hidden/artists.json"), artists); err != nil {
 				return 0, err
 			}
 		}
-		return len(items) + len(artists), nil
+		return len(songs) + len(artists), nil
 	case "lyrics":
 		for _, sub := range lyricsDirs {
 			files, err := os.ReadDir(filepath.Join(d.Data, sub))

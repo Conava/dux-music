@@ -27,7 +27,7 @@ SetupStep {
         onChosen: choice => dialog.add(choice.kind)
     }
 
-    // for someone who has been here before, while there is nothing to replace
+    // for someone who has been here before
     DButton {
         objectName: "setupRestore"
         anchors.horizontalCenter: parent.horizontalCenter
@@ -124,6 +124,7 @@ SetupStep {
 
         RestoreDialog {
             host: root
+            setup: true
         }
     }
 

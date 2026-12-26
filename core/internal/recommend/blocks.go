@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"unicode/utf8"
 
 	"github.com/Conava/dux-music/core/internal/history"
 	"github.com/Conava/dux-music/core/internal/ipc"
@@ -17,7 +16,6 @@ const TopicBlocked = "blocked"
 const (
 	// maxBlockedSongs bounds what blocking one song at a time can add up to.
 	maxBlockedSongs = 10_000
-	maxBlockedText  = 200
 )
 
 var errBlockedFull = errors.New("too many songs are blocked")
@@ -80,15 +78,6 @@ func (s *Service) Blocks(ctx context.Context) (Blocks, error) {
 	return Blocks{Songs: append([]history.BlockedSong{}, songs...), Artists: artists}, err
 }
 
-func clip(text string) string {
-	text = source.Clean(text)
-	for utf8.RuneCountInString(text) > maxBlockedText {
-		_, size := utf8.DecodeLastRuneInString(text)
-		text = text[:len(text)-size]
-	}
-	return text
-}
-
 func named(library, id string) bool {
 	return library != "" && id != "" && source.Clean(library) == library && source.Clean(id) == id
 }
@@ -130,7 +119,7 @@ func (s *Service) storeBlock(ctx context.Context, b history.BlockedSong, limit i
 	case full:
 		return false, errBlockedFull
 	}
-	b.Title, b.Artist, b.At = clip(b.Title), clip(b.Artist), h.Now().Unix()
+	b.Title, b.Artist, b.At = history.ClipBlockText(b.Title), history.ClipBlockText(b.Artist), h.Now().Unix()
 	if err := h.BlockSong(ctx, b); err != nil {
 		return false, err
 	}

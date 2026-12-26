@@ -12,7 +12,7 @@ Singleton {
 
     readonly property var log: Log.scoped("BackupService")
 
-    // backup.status: {canUndo, undoFrom, result: {at, error, reason, tick, parts, undo, aside, kept, seen}, auto: {written, error, leftOut}}
+    // backup.status: {canUndo, undoFrom, dropsFrom, result: {at, error, reason, tick, parts, undo, aside, kept, seen}, auto: {written, error, leftOut}}
     property var status: ({
             "canUndo": false,
             "auto": {}
@@ -70,7 +70,7 @@ Singleton {
         case "scrobbles":
             return I18n.tr("Unsent scrobbles", "part of a backup");
         case "hidden":
-            return I18n.tr("Hidden songs and artists", "part of a backup");
+            return I18n.tr("Blocked songs and artists", "part of a backup");
         case "lyrics":
             return I18n.tr("Chosen lyrics and timing", "part of a backup");
         }

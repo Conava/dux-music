@@ -48,8 +48,14 @@ func CanUndo(d Dirs) bool { return exists(d.slot(0)) }
 
 // UndoFrom is when the data Undo would bring back was copied, unix seconds; 0
 // without a copy.
-func UndoFrom(d Dirs) int64 {
-	z, err := zip.OpenReader(d.slot(0))
+func UndoFrom(d Dirs) int64 { return madeAt(d.slot(0)) }
+
+// DropsFrom is the date of the copy for Undo the next restore deletes, 0 while
+// there is room for another.
+func DropsFrom(d Dirs) int64 { return madeAt(d.slot(len(slotNames) - 1)) }
+
+func madeAt(path string) int64 {
+	z, err := zip.OpenReader(path)
 	if err != nil {
 		return 0
 	}

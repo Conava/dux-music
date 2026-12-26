@@ -72,6 +72,19 @@ func exists(path string) bool {
 	return err == nil
 }
 
+// present is exists for a database that a backup reads: a link into a drive
+// that is away must not count as having no data.
+func present(path string) (bool, error) {
+	_, err := os.Stat(path)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return err == nil, err
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return false, fmt.Errorf("%s is a link that leads nowhere", filepath.Base(path))
+	}
+	return false, nil
+}
+
 // snapshot copies a database that may be in use.
 func snapshot(ctx context.Context, src, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
@@ -308,6 +321,14 @@ func shape(name string, data []byte) bool {
 	case "favorites/marks.json":
 		var v []library.Mark
 		return json.Unmarshal(data, &v) == nil
+	case "hidden/blocked.json":
+		var v []blockedSong
+		if json.Unmarshal(data, &v) != nil {
+			return false
+		}
+		return !slices.ContainsFunc(v, func(s blockedSong) bool {
+			return s.Library == "" || s.ID == "" || source.Clean(s.Library) != s.Library || source.Clean(s.ID) != s.ID
+		})
 	case "hidden/hidden.json":
 		var v []hidden
 		if json.Unmarshal(data, &v) != nil {
@@ -349,7 +370,19 @@ type pending struct {
 	Items   []pendingmarks.Change `json:"items"`
 }
 
-// hidden is one song the user hid, kept as the UI wrote it.
+// blockedSong is a block in the archive, where the dislike is kept too.
+type blockedSong struct {
+	history.BlockedSong
+	Disliked bool `json:"disliked,omitempty"`
+}
+
+func (s blockedSong) stored() history.BlockedSong {
+	b := s.BlockedSong
+	b.Title, b.Artist, b.Disliked = history.ClipBlockText(b.Title), history.ClipBlockText(b.Artist), s.Disliked
+	return b
+}
+
+// hidden is one song an earlier version hid, as its window wrote it.
 type hidden = map[string]any
 
 func hiddenKey(h hidden) (string, bool) {
@@ -367,12 +400,25 @@ func (s uiStateFile) hidden() []hidden {
 	return slices.DeleteFunc(s.Items, func(h hidden) bool { _, ok := hiddenKey(h); return !ok })
 }
 
-func readHidden(uiState string) ([]hidden, error) {
-	var state uiStateFile
-	if err := readJSON(uiState, &state); err != nil {
-		return nil, err
+func blockOf(h hidden) history.BlockedSong {
+	text := func(k string) string { v, _ := h[k].(string); return v }
+	return history.BlockedSong{Library: text("library"), ID: text("id"),
+		Title: history.ClipBlockText(text("name")), Artist: history.ClipBlockText(text("artist"))}
+}
+
+// addBlocks appends the songs of more that have doesn't hold.
+func addBlocks(have []history.BlockedSong, more ...history.BlockedSong) []history.BlockedSong {
+	known := map[source.Ref]bool{}
+	for _, b := range have {
+		known[source.Ref{Library: b.Library, ID: b.ID}] = true
 	}
-	return state.hidden(), nil
+	for _, b := range more {
+		if ref := (source.Ref{Library: b.Library, ID: b.ID}); !known[ref] {
+			known[ref] = true
+			have = append(have, b)
+		}
+	}
+	return have
 }
 
 // artistChoice is an artist the user hid or wants suggested less.
@@ -397,23 +443,36 @@ func choicesOf(ctx context.Context, h *history.Store) ([]artistChoice, error) {
 	return out, err
 }
 
-// currentChoices reads the artist choices through a copy, which may be migrated.
-func currentChoices(ctx context.Context, d Dirs, work string) ([]artistChoice, error) {
+// blocks is what history.db holds besides the history.
+type blocks struct {
+	artists []artistChoice
+	songs   []history.BlockedSong
+	// told are the dislikes this device set in accounts, to take back on an
+	// unblock. They stay on it: no backup holds them.
+	told []history.BlockedSong
+}
+
+// currentBlocks reads them through a copy, which may be migrated.
+func currentBlocks(ctx context.Context, d Dirs, work string) (b blocks, err error) {
 	path := d.historyDB()
 	if !exists(path) {
-		return nil, nil
+		return b, nil
 	}
 	tmp := filepath.Join(work, "choices.db")
 	os.Remove(tmp)
 	if err := snapshot(ctx, path, tmp); err != nil {
-		return nil, err
+		return b, err
 	}
 	h, err := history.Open(ctx, tmp)
 	if err != nil {
-		return nil, err
+		return b, err
 	}
 	defer h.Close()
-	return choicesOf(ctx, h)
+	var errArtists, errSongs, errTold error
+	b.artists, errArtists = choicesOf(ctx, h)
+	b.songs, errSongs = h.BlockedSongs(ctx)
+	b.told, errTold = h.AccountDislikes(ctx)
+	return b, errors.Join(errArtists, errSongs, errTold)
 }
 
 func (d Dirs) libraryDB() string   { return filepath.Join(d.Data, "library.db") }
@@ -424,8 +483,9 @@ func (d Dirs) uiState() string     { return filepath.Join(d.State, "ui-state.jso
 func (d Dirs) scrobbles() string   { return filepath.Join(d.Config, "scrobble.json") }
 
 // leftOut are the history tables a backup doesn't carry: what can be asked for
-// or worked out again, and the artist choices, which are a part of their own.
-var leftOut = []string{"recommended", "similar_lists", "recommend_requests", "artist_choices"}
+// or worked out again, what is blocked, which is a part of its own, and what
+// this device told accounts.
+var leftOut = []string{"recommended", "similar_lists", "recommend_requests", "artist_choices", "blocked_songs", "account_dislikes"}
 
 // snapshotHistory copies the history without the left out tables. The same
 // content gives the same bytes, which automatic backups rely on.
@@ -456,8 +516,8 @@ func snapshotHistory(ctx context.Context, src, work, dst string) error {
 // which may be migrated.
 func currentLibraries(ctx context.Context, d Dirs, scratch string) ([]source.Library, []library.Mark, error) {
 	path := d.libraryDB()
-	if !exists(path) {
-		return nil, nil, nil
+	if there, err := present(path); !there {
+		return nil, nil, err
 	}
 	tmp := filepath.Join(scratch, "library.db")
 	os.Remove(tmp)

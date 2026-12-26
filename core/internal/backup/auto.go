@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"archive/zip"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -163,7 +164,7 @@ func writeAuto(ctx context.Context, d Dirs, folder, version string, now time.Tim
 	if err := writeArchive(filepath.Join(folder, next.File), dir, m, restorable(ctx, dir)); err != nil {
 		return false, last, full(err)
 	}
-	prune(folder, prefix, next.File)
+	prune(folder, prefix, next.File, m.Parts["playlists"] == 0)
 	return true, next, nil
 }
 
@@ -191,8 +192,9 @@ var isMount = func(dir string) bool {
 
 // prune removes this install's oldest automatic backups and what a killed
 // write left. Other files are left alone, and so is the one just written,
-// whatever the clock said.
-func prune(folder, prefix, written string) {
+// whatever the clock said. With noPlaylists, the latest that has some stays
+// too: the device's may be lost.
+func prune(folder, prefix, written string, noPlaylists bool) {
 	entries, err := os.ReadDir(folder)
 	if err != nil {
 		log.Warnf("backup: %v", err)
@@ -215,9 +217,30 @@ func prune(folder, prefix, written string) {
 		}
 	}
 	// The names sort by time.
+	kept := ""
+	for i := len(old) - 1; noPlaylists && i >= 0; i-- {
+		if hasPlaylists(filepath.Join(folder, old[i])) {
+			kept = old[i]
+			break
+		}
+	}
 	for _, name := range old[:max(0, len(old)-(keptAuto-1))] {
+		if name == kept {
+			continue
+		}
 		if err := os.Remove(filepath.Join(folder, name)); err != nil {
 			log.Warnf("backup: %v", err)
 		}
 	}
+}
+
+// hasPlaylists says whether the backup's list of parts counts any playlist.
+func hasPlaylists(path string) bool {
+	z, err := zip.OpenReader(path)
+	if err != nil {
+		return false
+	}
+	defer z.Close()
+	m, ok := manifestOf(&z.Reader)
+	return ok && m.Parts["playlists"] > 0
 }

@@ -277,7 +277,8 @@ func TestUndoGoesBackOneRestoreAtATime(t *testing.T) {
 	b := newDirs(t)
 	addPlaylist(t, b, "Original")
 	one := backupOf("One")
-	for _, file := range []string{backupOf("Zero"), one, one, backupOf("Two")} {
+	for i, file := range []string{backupOf("Zero"), one, one, backupOf("Two")} {
+		assert.Equal(t, i == 3, DropsFrom(b) != 0, "the next restore deletes a copy once three are there")
 		restore(t, b, file, map[string]string{"playlists": Replace})
 	}
 	for _, want := range []string{"One", "One", "Zero"} {

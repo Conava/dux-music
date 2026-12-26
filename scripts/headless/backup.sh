@@ -126,6 +126,25 @@ kept="$XDG_DATA_HOME/dmusic/before-undo.dmbackup"
 card
 shot undone
 
+# with three copies for undo, the dialog says which one the next restore deletes. Here, before folders in the home
+# folder move the file's row in the picker.
+for _ in 1 2 3; do
+    dmusic-dev restore "$file" --only playlists >>"$W/out/cli-copies.log" 2>&1
+done
+expect "three copies for undo" "$(status 'd.get("dropsFrom", 0) > 0')" True
+dmusic-dev show -c "$W/tree" >>"$W/out/cli-copies.log" 2>&1
+settle 2
+card
+ask press "Restore…" 0 >/dev/null
+settle 2
+click 1258 575
+click 1655 991
+wait_until "the restore dialog with three copies" 20 asking
+settle 1
+shot restore-dialog-drops
+wtype -k Escape
+settle 1.5
+
 # a damaged database is not replaced by adding to it, and the card says what to tick. One bad page: the app still
 # opens the file, and only a whole copy of it fails.
 db="$XDG_DATA_HOME/dmusic/playlists.db"
@@ -235,6 +254,19 @@ dmusic-dev restore --undo >>"$W/out/cli-restore.log" 2>&1
 expect "CLI undo" "$?" 0
 expect "after the CLI undo: playlist" "$(playlists)" Roadtrip
 expect "a copy for undo is left" "$(status 'd["canUndo"]')" True
+
+# a damaged library.db stops the start; the CLI still stages a restore, which the next start applies
+dmusic-dev quit >/dev/null 2>&1
+wait_until "the daemon to quit" 20 gone
+db="$XDG_DATA_HOME/dmusic/library.db"
+rm -f "$db-wal" "$db-shm"
+printf 'not a database %.0s' $(seq 100) >"$db"
+dmusic-dev status >"$W/out/cli-nolibrary.log" 2>&1
+dmusic-dev restore "$file" >>"$W/out/cli-nolibrary.log" 2>&1
+expect "damaged library: CLI restore without a start" "$?" 0
+expect "damaged library: the failed start says what still works" "$(grep -c "dmusic restore <backup file>" "$W/out/cli-nolibrary.log")" 1
+dmusic-dev show -c "$W/tree" >>"$W/out/cli-nolibrary.log" 2>&1
+expect "damaged library: brought back" "$(libs)" Test
 rpc history.clear '{}' >/dev/null
 dropped() { [ "$(status 'd["canUndo"]')" = False ] && [ ! -e "$XDG_DATA_HOME/dmusic/before-undo.dmbackup" ]; }
 wait_until "delete local data to remove the copies for undo" 10 dropped

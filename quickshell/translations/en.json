@@ -680,7 +680,7 @@
   {
     "term": "Add",
     "context": "Add",
-    "reference": "Modules/Settings/LibraryDialog.qml:608, Modules/Settings/OfflineRuleDialog.qml:168, Modules/Settings/RestoreDialog.qml:58, Modules/Settings/SaveRuleDialog.qml:269, Modules/Settings/SectionAddButton.qml:10",
+    "reference": "Modules/Settings/LibraryDialog.qml:608, Modules/Settings/OfflineRuleDialog.qml:168, Modules/Settings/RestoreDialog.qml:61, Modules/Settings/SaveRuleDialog.qml:269, Modules/Settings/SectionAddButton.qml:10",
     "comment": "dialog confirm button | restore mode: the backup is added to the current data"
   },
   {
@@ -1454,7 +1454,7 @@
   {
     "term": "Backup: %1, here: %2",
     "context": "Backup: %1, here: %2",
-    "reference": "Modules/Settings/RestoreDialog.qml:84",
+    "reference": "Modules/Settings/RestoreDialog.qml:96",
     "comment": "number of entries of a part, in the backup file and on this device"
   },
   {
@@ -1532,8 +1532,8 @@
   {
     "term": "Blocked songs and artists",
     "context": "Blocked songs and artists",
-    "reference": "Modules/Settings/BlockedCard.qml:13",
-    "comment": "online services settings section"
+    "reference": "Modules/Settings/BlockedCard.qml:13, Services/BackupService.qml:73",
+    "comment": "online services settings section | part of a backup"
   },
   {
     "term": "Blocklist of AI-generated music (CC BY-NC 4.0)",
@@ -1766,7 +1766,7 @@
   {
     "term": "Can only be replaced",
     "context": "Can only be replaced",
-    "reference": "Modules/Settings/RestoreDialog.qml:81",
+    "reference": "Modules/Settings/RestoreDialog.qml:93",
     "comment": "why a part of a backup can't be added"
   },
   {
@@ -1778,7 +1778,7 @@
   {
     "term": "Cancel",
     "context": "Cancel",
-    "reference": "Modules/ConfirmDialog.qml:25, Modules/FolderDialog.qml:102, Modules/ImportListsDialog.qml:112, Modules/ImportPage.qml:181, Modules/NewPageDialog.qml:64, Modules/NewPlaylistDialog.qml:92, Modules/PageHeader.qml:205, Modules/Settings/ConnectionDialog.qml:122, Modules/Settings/LibraryDialog.qml:580, Modules/Settings/LibraryServerDialog.qml:113, Modules/Settings/OfflineItemPicker.qml:118, Modules/Settings/OfflineRuleDialog.qml:162, Modules/Settings/RestoreDialog.qml:42, Modules/Settings/SaveRuleDialog.qml:263, Modules/Settings/SessionSignIn.qml:475, Modules/TextPromptDialog.qml:47",
+    "reference": "Modules/ConfirmDialog.qml:25, Modules/FolderDialog.qml:102, Modules/ImportListsDialog.qml:112, Modules/ImportPage.qml:181, Modules/NewPageDialog.qml:64, Modules/NewPlaylistDialog.qml:92, Modules/PageHeader.qml:205, Modules/Settings/ConnectionDialog.qml:122, Modules/Settings/LibraryDialog.qml:580, Modules/Settings/LibraryServerDialog.qml:113, Modules/Settings/OfflineItemPicker.qml:118, Modules/Settings/OfflineRuleDialog.qml:162, Modules/Settings/RestoreDialog.qml:45, Modules/Settings/SaveRuleDialog.qml:263, Modules/Settings/SessionSignIn.qml:475, Modules/TextPromptDialog.qml:47",
     "comment": "dialog dismiss button"
   },
   {
@@ -1976,7 +1976,7 @@
   {
     "term": "Choose what to restore.",
     "context": "Choose what to restore.",
-    "reference": "Modules/Settings/RestoreDialog.qml:98",
+    "reference": "Modules/Settings/RestoreDialog.qml:110",
     "comment": "why the restore button is unavailable"
   },
   {
@@ -4258,12 +4258,6 @@
     "context": "Hidden",
     "reference": "Modules/ShelfEditFrame.qml:130, Widgets/DInstanceRow.qml:42",
     "comment": "element in an editor, hidden but kept in its place | home shelf in edit mode: not shown on Home"
-  },
-  {
-    "term": "Hidden songs and artists",
-    "context": "Hidden songs and artists",
-    "reference": "Services/BackupService.qml:73",
-    "comment": "part of a backup"
   },
   {
     "term": "Hide",
@@ -7118,7 +7112,7 @@
   {
     "term": "Replace",
     "context": "Replace",
-    "reference": "Modules/Settings/GeneralSettings.qml:483, Modules/Settings/RestoreDialog.qml:58",
+    "reference": "Modules/Settings/GeneralSettings.qml:483, Modules/Settings/RestoreDialog.qml:61",
     "comment": "layout import confirm button | restore mode: the backup takes the place of the current data"
   },
   {
@@ -7340,7 +7334,7 @@
   {
     "term": "Restore",
     "context": "Restore",
-    "reference": "Modules/Settings/RestoreDialog.qml:48",
+    "reference": "Modules/Settings/RestoreDialog.qml:51",
     "comment": "restore confirm button"
   },
   {
@@ -7352,7 +7346,7 @@
   {
     "term": "Restore backup?",
     "context": "Restore backup?",
-    "reference": "Modules/Settings/RestoreDialog.qml:30",
+    "reference": "Modules/Settings/RestoreDialog.qml:33",
     "comment": "restore confirmation title"
   },
   {
@@ -8858,7 +8852,7 @@
   {
     "term": "The player restarts. Undo doesn't bring back logins or offline copies.",
     "context": "The player restarts. Undo doesn't bring back logins or offline copies.",
-    "reference": "Modules/Settings/RestoreDialog.qml:31",
+    "reference": "Modules/Settings/RestoreDialog.qml:34",
     "comment": "restore confirmation"
   },
   {
@@ -8944,6 +8938,12 @@
     "context": "The system keyring is locked",
     "reference": "Common/Phrases.qml:453",
     "comment": "why a server library can't sign in"
+  },
+  {
+    "term": "The undo copy from %1 is deleted.",
+    "context": "The undo copy from %1 is deleted.",
+    "reference": "Modules/Settings/RestoreDialog.qml:72",
+    "comment": "restore confirmation, %1 is date and time of the oldest of the copies that are kept"
   },
   {
     "term": "Theme, shape and motion",

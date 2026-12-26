@@ -188,6 +188,7 @@ func state(t *testing.T, d Dirs) map[string]any {
 			out["play "+p.Track.ID] = p.PlayedAt
 		}
 		out["artists"] = hiddenArtists(t, d)
+		out["blocked"] = blockedSongs(t, d)
 	}
 	return out
 }

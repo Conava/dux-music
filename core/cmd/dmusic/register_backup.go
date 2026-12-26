@@ -41,13 +41,15 @@ func (d *daemon) backupDirs() backup.Dirs {
 type backupStatus struct {
 	CanUndo bool `json:"canUndo"`
 	// UndoFrom is when the data Undo brings back was copied.
-	UndoFrom int64            `json:"undoFrom,omitempty"`
-	Result   *backup.Result   `json:"result,omitempty"`
-	Auto     backup.AutoState `json:"auto"`
+	UndoFrom int64 `json:"undoFrom,omitempty"`
+	// DropsFrom is the date of the undo copy the next restore deletes.
+	DropsFrom int64            `json:"dropsFrom,omitempty"`
+	Result    *backup.Result   `json:"result,omitempty"`
+	Auto      backup.AutoState `json:"auto"`
 }
 
 func statusOfBackup(d backup.Dirs) backupStatus {
-	return backupStatus{CanUndo: backup.CanUndo(d), UndoFrom: backup.UndoFrom(d), Result: backup.LastResult(d), Auto: backup.LastAuto(d)}
+	return backupStatus{CanUndo: backup.CanUndo(d), UndoFrom: backup.UndoFrom(d), DropsFrom: backup.DropsFrom(d), Result: backup.LastResult(d), Auto: backup.LastAuto(d)}
 }
 
 func init() {
@@ -272,7 +274,7 @@ var restoreCmd = &cobra.Command{
 		}
 		var info backup.Info
 		if err := call(true, "backup.inspect", map[string]any{"path": path}, &info); err != nil {
-			return err
+			return stageWithoutDaemon(path, err)
 		}
 		modes, err := restoreModes(info, restoreOnly, restoreAdd)
 		if err != nil {
@@ -280,6 +282,41 @@ var restoreCmd = &cobra.Command{
 		}
 		return restartingCall("backup.restore", map[string]any{"path": path, "modes": modes})
 	},
+}
+
+// stageWithoutDaemon stages the restore itself when the daemon can't be asked
+// and none runs, as with a damaged library.db; the next start applies it. cause
+// stands when a daemon does run.
+func stageWithoutDaemon(path string, cause error) error {
+	if requireRuntimeDir() != nil {
+		return cause
+	}
+	lock, err := lockDaemon(filepath.Join(appPaths.SocketDir(), ipc.AppName+".daemon.lock"))
+	if err != nil {
+		return cause
+	}
+	defer lock.Close()
+	config, errConfig := appPaths.ConfigDir()
+	data, errData := appPaths.DataDir()
+	state, errState := appPaths.StateDir()
+	if err := errors.Join(errConfig, errData, errState); err != nil {
+		return err
+	}
+	ctx := context.Background()
+	dirs := backup.Dirs{Config: config, Data: data, State: state}
+	info, err := backup.Inspect(ctx, dirs, path)
+	if err != nil {
+		return err
+	}
+	modes, err := restoreModes(info, restoreOnly, restoreAdd)
+	if err != nil {
+		return err
+	}
+	if err := backup.Stage(ctx, dirs, path, modes); err != nil {
+		return err
+	}
+	fmt.Fprintln(os.Stderr, "The player can't start; the restore is applied at its next start.")
+	return nil
 }
 
 // restoreModes picks the named parts, or every part of the file except those

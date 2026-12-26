@@ -206,7 +206,7 @@ func TestRoundTripOfEverything(t *testing.T) {
 	assert.JSONEq(t, `{"limitBytes":5,"rules":[{"kind":"favorites"}]}`, read(t, filepath.Join(b.Config, "cache.json")))
 	assert.JSONEq(t, `{"rules":[{"id":"r1"}]}`, read(t, filepath.Join(b.Config, "save-rules.json")))
 	assert.Contains(t, read(t, filepath.Join(b.State, "scrobble-queue.json")), `"lastfm"`)
-	assert.Contains(t, read(t, filepath.Join(b.State, "ui-state.json")), "Hidden")
+	assert.Equal(t, []string{"z"}, blockedSongs(t, b))
 	assert.FileExists(t, filepath.Join(b.Data, "lyrics-offset", strings.Repeat("a", 64)+".json"))
 	libs, marks := libraries(t, b)
 	require.Len(t, libs, 1)
@@ -250,7 +250,8 @@ func TestEachPartAlone(t *testing.T) {
 			if part != "playlists" {
 				assert.NoFileExists(t, filepath.Join(b.Data, "playlists.db"))
 			}
-			if part != "history" {
+			// Blocked songs are kept in the history database too.
+			if part != "history" && part != "hidden" {
 				assert.NoFileExists(t, filepath.Join(b.Data, "history.db"))
 			}
 			if part != "settings" {

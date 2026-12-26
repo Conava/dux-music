@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Conava/dux-music/core/internal/source"
@@ -106,6 +107,59 @@ func (s *Store) RenameFolder(ctx context.Context, id, name string) error {
 		return errFolderName
 	}
 	return one(id)(s.db.ExecContext(ctx, "UPDATE folders SET name = ? WHERE id = ?", name, id))
+}
+
+// AddFolders takes over the folders of from. One with the name of a folder
+// here, in any case, fills that one; a playlist that has a folder here stays
+// where it is.
+func (s *Store) AddFolders(ctx context.Context, from *Store) error {
+	have, err := s.Folders(ctx)
+	if err != nil {
+		return err
+	}
+	// Unseen places are copied too, unlike what Folders gives.
+	rows, err := from.db.QueryContext(ctx, `SELECT f.name, i.library_id, i.playlist_id, i.gone FROM folders f
+		LEFT JOIN folder_items i ON i.folder_id = f.id ORDER BY f.id`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for rows.Next() {
+		var name string
+		var lib, playlist sql.NullString
+		var gone sql.NullBool
+		if err := rows.Scan(&name, &lib, &playlist, &gone); err != nil {
+			return err
+		}
+		name, err := folderName(name)
+		if err != nil {
+			continue
+		}
+		i := slices.IndexFunc(have, func(f Folder) bool { return strings.EqualFold(f.Name, name) })
+		if i < 0 {
+			f := Folder{ID: source.NewID(), Name: name}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO folders (id, name) VALUES (?, ?)", f.ID, f.Name); err != nil {
+				return err
+			}
+			i, have = len(have), append(have, f)
+		}
+		if playlist.String == "" || source.Clean(playlist.String) != playlist.String || source.Clean(lib.String) != lib.String {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO folder_items (library_id, playlist_id, folder_id, gone) VALUES (?, ?, ?, ?)",
+			lib.String, playlist.String, have[i].ID, gone.Bool); err != nil {
+			return err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // DeleteFolder removes the folder; its playlists stay.

@@ -1787,7 +1787,7 @@
   {
     "term": "Blocked songs and artists",
     "translation": "",
-    "context": "online services settings section",
+    "context": "online services settings section | part of a backup",
     "reference": "",
     "comment": ""
   },
@@ -4966,13 +4966,6 @@
     "term": "Hidden",
     "translation": "",
     "context": "element in an editor, hidden but kept in its place | home shelf in edit mode: not shown on Home",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Hidden songs and artists",
-    "translation": "",
-    "context": "part of a backup",
     "reference": "",
     "comment": ""
   },
@@ -10433,6 +10426,13 @@
     "term": "The system keyring is locked",
     "translation": "",
     "context": "why a server library can't sign in",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "The undo copy from %1 is deleted.",
+    "translation": "",
+    "context": "restore confirmation, %1 is date and time of the oldest of the copies that are kept",
     "reference": "",
     "comment": ""
   },

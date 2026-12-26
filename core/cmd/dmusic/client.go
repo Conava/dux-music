@@ -113,7 +113,7 @@ func startDaemon() (string, error) {
 		}
 		select {
 		case err := <-exited:
-			return "", fmt.Errorf("daemon exited during startup (%v); see %s", err, logFile.Name())
+			return "", fmt.Errorf("daemon exited during startup (%v); see %s. With a damaged library.db, `dmusic restore <backup file>` still works", err, logFile.Name())
 		case <-time.After(100 * time.Millisecond):
 		}
 	}

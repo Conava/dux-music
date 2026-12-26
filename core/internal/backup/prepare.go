@@ -750,10 +750,24 @@ func (b *builder) playlists() error {
 	if err := s.Close(); err != nil {
 		return err
 	}
-	if err := addPlaylists(b.ctx, path, src); err != nil {
+	if err := errors.Join(addPlaylists(b.ctx, path, src), addFolders(b.ctx, path, src)); err != nil {
 		return fmt.Errorf("add the playlists: %w", err)
 	}
 	return b.putDB("data/playlists.db", path)
+}
+
+func addFolders(ctx context.Context, path, src string) error {
+	s, err := playlists.Open(ctx, path)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	theirs, err := playlists.Open(ctx, src)
+	if err != nil {
+		return err
+	}
+	defer theirs.Close()
+	return errors.Join(s.AddFolders(ctx, theirs), theirs.Close(), s.Close())
 }
 
 // addPlaylists copies the playlists of src that path doesn't have.
@@ -791,9 +805,27 @@ func addPlaylists(ctx context.Context, path, src string) error {
 	return tx.Commit()
 }
 
-// history writes the history database. It also holds the artist choices,
-// which are part of what is hidden: a restore of the history alone keeps
-// those of this device.
+// theirBlocks are the backup's blocked songs, and read is false when it could
+// not read them. A list of hidden songs, as earlier versions wrote, counts too.
+func (b *builder) theirBlocks() (songs []history.BlockedSong, read bool, err error) {
+	const name, earlier = "hidden/blocked.json", "hidden/hidden.json"
+	var list []blockedSong
+	var old []hidden
+	if err := errors.Join(b.read(name, &list), b.read(earlier, &old)); err != nil {
+		return nil, false, err
+	}
+	for _, s := range list {
+		songs = addBlocks(songs, s.stored())
+	}
+	for _, h := range old {
+		songs = addBlocks(songs, blockOf(h))
+	}
+	return songs, len(songs) > 0 || !b.left(name) && !b.left(earlier), nil
+}
+
+// history writes the history database. It also holds what is blocked, which
+// is a part of its own: a restore of the history alone keeps that of this
+// device.
 func (b *builder) history() error {
 	mode, hide := b.modes["history"], b.modes["hidden"]
 	if mode == "" && hide == "" {
@@ -801,37 +833,47 @@ func (b *builder) history() error {
 	}
 	src, current := b.from("history/history.db"), b.d.historyDB()
 	var theirs []artistChoice
+	var theirSongs []history.BlockedSong
+	songsRead := false
 	if hide != "" {
 		if err := b.read("hidden/artists.json", &theirs); err != nil {
 			return err
 		}
-	}
-	there := b.there(current)
-	if mode == "" && !there && len(theirs) == 0 {
-		return nil
-	}
-	var mine []artistChoice
-	if there {
 		var err error
-		if mine, err = currentChoices(b.ctx, b.d, b.work); err != nil {
+		if theirSongs, songsRead, err = b.theirBlocks(); err != nil {
 			return err
 		}
 	}
-	if b.left("hidden/artists.json") {
-		hide = ""
+	there := b.there(current)
+	if mode == "" && !there && len(theirs) == 0 && len(theirSongs) == 0 {
+		return nil
 	}
-	want := mine
+	var cur blocks
+	if there {
+		var err error
+		if cur, err = currentBlocks(b.ctx, b.d, b.work); err != nil {
+			return err
+		}
+	}
+	mine, mySongs := cur.artists, cur.songs
+	want, wantSongs := mine, mySongs
 	switch hide {
 	case Replace:
-		want = theirs
+		if !b.left("hidden/artists.json") {
+			want = theirs
+		}
+		if songsRead {
+			wantSongs = theirSongs
+		}
 	case Add:
 		for _, c := range theirs {
 			if !slices.ContainsFunc(mine, func(m artistChoice) bool { return m.Key == c.Key }) {
 				want = append(want, c)
 			}
 		}
+		wantSongs = addBlocks(mySongs, theirSongs...)
 	}
-	if mode == Replace && src == "" && len(want) == 0 {
+	if mode == Replace && src == "" && len(want) == 0 && len(wantSongs) == 0 && len(cur.told) == 0 {
 		b.remove("data/history.db")
 		return nil
 	}
@@ -860,13 +902,32 @@ func (b *builder) history() error {
 			return fmt.Errorf("add the history: %w", err)
 		}
 	}
-	if err := setChoices(b.ctx, h, want); err != nil {
+	if err := errors.Join(setChoices(b.ctx, h, want), h.SetBlockedSongs(b.ctx, wantSongs), setTold(b.ctx, h, cur.told)); err != nil {
 		return err
 	}
 	if err := h.Close(); err != nil {
 		return err
 	}
 	return b.putDB("data/history.db", path)
+}
+
+// setTold makes the dislikes told to accounts exactly this device's.
+func setTold(ctx context.Context, h *history.Store, want []history.BlockedSong) error {
+	have, err := h.AccountDislikes(ctx)
+	if err != nil {
+		return err
+	}
+	for _, s := range have {
+		if err := h.SetAccountDislike(ctx, s.Library, s.ID, false); err != nil {
+			return err
+		}
+	}
+	for _, s := range want {
+		if err := h.SetAccountDislike(ctx, s.Library, s.ID, true); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // setChoices makes the artist choices exactly want.
@@ -1062,54 +1123,22 @@ func canonical(item json.RawMessage) string {
 	return string(data)
 }
 
-// hidden writes the hidden songs into the window's state file and keeps the
-// rest of it.
+// hidden empties the window's list of hidden songs, which it would otherwise
+// move into the blocks that just replaced them.
 func (b *builder) hidden() error {
-	mode := b.modes["hidden"]
-	if mode == "" || mode == Replace && b.left("hidden/hidden.json") {
+	if b.modes["hidden"] != Replace {
 		return nil
 	}
-	var theirs []hidden
-	if err := b.read("hidden/hidden.json", &theirs); err != nil {
+	if _, read, err := b.theirBlocks(); err != nil || !read {
 		return err
-	}
-	if !exists(b.d.uiState()) && len(theirs) == 0 {
-		return nil
 	}
 	var state map[string]json.RawMessage
-	if err := readJSON(b.d.uiState(), &state); err != nil {
-		log.Warnf("backup: ui-state.json is unreadable and replaced: %v", err)
-		state = nil
+	var list uiStateFile
+	// A file that can't be read is left: the window reads nothing from it either.
+	if readJSON(b.d.uiState(), &state) != nil || readJSON(b.d.uiState(), &list) != nil || len(list.Items) == 0 {
+		return nil
 	}
-	if state == nil {
-		state = map[string]json.RawMessage{}
-	}
-	want := theirs
-	if mode == Add {
-		mine, err := readHidden(b.d.uiState())
-		if err != nil {
-			mine = nil
-		}
-		keys := map[string]bool{}
-		for _, h := range mine {
-			k, _ := hiddenKey(h)
-			keys[k] = true
-		}
-		want = mine
-		for _, h := range theirs {
-			if k, _ := hiddenKey(h); !keys[k] {
-				want = append(want, h)
-			}
-		}
-	}
-	if want == nil {
-		want = []hidden{}
-	}
-	data, err := json.Marshal(want)
-	if err != nil {
-		return err
-	}
-	state["hiddenItems"] = data
+	state["hiddenItems"] = json.RawMessage("[]")
 	return b.writeJSON("hidden/ui-state.json", state)
 }
 

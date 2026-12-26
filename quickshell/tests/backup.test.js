@@ -33,5 +33,12 @@ assert.deepStrictEqual(B.modes(parts, {}, false), {});
 assert.strictEqual(B.unreadablePart("playlists on this device can't be read: damaged data/playlists.db"), "playlists");
 assert.strictEqual(B.unreadablePart("history on this device can't be read: copy history.db: malformed"), "history");
 assert.strictEqual(B.unreadablePart("the disk is full"), "");
+// as it reads when the written file fails its own check
+assert.strictEqual(B.unreadablePart("the backup couldn't be restored: playlists on this device can't be read: the backup is damaged: playlists/playlists.db isn't a Dux Music database"), "playlists");
+
+// on a new device the setup takes the backup's rules, even none, over the seeded one
+const seeded = [{ "id": "rules", "count": 0, "current": 1 }];
+assert.deepStrictEqual(B.preselected(seeded), { "rules": false });
+assert.deepStrictEqual(B.preselected(seeded, true), { "rules": true });
 
 console.log("backup.test.js ok");

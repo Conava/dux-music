@@ -15,7 +15,8 @@
 //	history/history.db        SQLite
 //	rules/{cache,save-rules}.json
 //	scrobbles/scrobble-queue.json
-//	hidden/hidden.json        the hidden songs [{library, id, name, artist}]
+//	hidden/blocked.json       blocked songs [{library, id, title, artist, at, disliked}]
+//	hidden/hidden.json        hidden songs of earlier versions [{library, id, name, artist}]
 //	hidden/artists.json       artists hidden or suggested less
 //	lyrics/{lyrics-chosen,lyrics-offset}/<sha256>.json
 package backup
@@ -95,7 +96,7 @@ func fileOf(data []byte) File {
 var jsonNames = []string{
 	"settings/settings.json", "settings/ui-settings.json", "settings/devices.json", "settings/lyrics.json", "settings/scrobble.json",
 	"libraries/libraries.json", "favorites/marks.json", "favorites/pending.json",
-	"rules/cache.json", "rules/save-rules.json", "scrobbles/scrobble-queue.json", "hidden/hidden.json", "hidden/artists.json",
+	"rules/cache.json", "rules/save-rules.json", "scrobbles/scrobble-queue.json", "hidden/blocked.json", "hidden/hidden.json", "hidden/artists.json",
 }
 
 var dbNames = []string{"playlists/playlists.db", "history/history.db"}

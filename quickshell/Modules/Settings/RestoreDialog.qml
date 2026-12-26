@@ -16,13 +16,16 @@ WindowDialog {
     property var parts: []
     property var ticked: ({})
     property bool adding: false
+    // opened from the first setup step
+    property bool setup: false
+    readonly property real dropsFrom: BackupService.status.dropsFrom ?? 0
     readonly property var picked: Backup.modes(parts, ticked, adding)
     readonly property bool ready: Object.keys(picked).length > 0
 
     function ask(file, list) {
         path = file;
         parts = list;
-        ticked = Backup.preselected(list);
+        ticked = Backup.preselected(list, setup);
         adding = false;
         opened = true;
     }
@@ -61,6 +64,15 @@ WindowDialog {
             if (selected)
                 root.adding = index === 1;
         }
+    }
+
+    StyledText {
+        width: parent.width
+        visible: root.dropsFrom > 0
+        text: I18n.tr("The undo copy from %1 is deleted.", "restore confirmation, %1 is date and time of the oldest of the copies that are kept").arg(Phrases.shortDateTime(new Date(root.dropsFrom * 1000)))
+        font.pixelSize: Theme.fontSizeSmall
+        color: Theme.surfaceVariantText
+        wrapMode: Text.WordWrap
     }
 
     SettingsGroup {

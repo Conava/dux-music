@@ -1,6 +1,23 @@
 package history
 
-import "context"
+import (
+	"context"
+	"unicode/utf8"
+
+	"github.com/Conava/dux-music/core/internal/source"
+)
+
+const maxBlockedText = 200
+
+// ClipBlockText makes a title or artist fit for the list of blocked songs.
+func ClipBlockText(text string) string {
+	text = source.Clean(text)
+	for utf8.RuneCountInString(text) > maxBlockedText {
+		_, size := utf8.DecodeLastRuneInString(text)
+		text = text[:len(text)-size]
+	}
+	return text
+}
 
 // blockTables hold the songs that never come up by themselves; blocked artists
 // are among the artist choices.
@@ -59,6 +76,24 @@ func (s *Store) BlockedSongs(ctx context.Context) ([]BlockedSong, error) {
 func (s *Store) BlockSong(ctx context.Context, b BlockedSong) error {
 	_, err := s.db.ExecContext(ctx, "INSERT OR REPLACE INTO blocked_songs VALUES (?, ?, ?, ?, ?, ?)", b.Library, b.ID, b.Title, b.Artist, b.At, b.Disliked)
 	return err
+}
+
+// SetBlockedSongs makes the blocks exactly want.
+func (s *Store) SetBlockedSongs(ctx context.Context, want []BlockedSong) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM blocked_songs"); err != nil {
+		return err
+	}
+	for _, b := range want {
+		if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO blocked_songs VALUES (?, ?, ?, ?, ?, ?)", b.Library, b.ID, b.Title, b.Artist, b.At, b.Disliked); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *Store) UnblockSong(ctx context.Context, library, id string) error {

@@ -17,10 +17,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/Conava/dux-music/core/internal/history"
+	"github.com/Conava/dux-music/core/internal/ipc"
 	"github.com/Conava/dux-music/core/internal/library"
 	"github.com/Conava/dux-music/core/internal/playlists"
 	"github.com/Conava/dux-music/core/internal/source"
@@ -59,6 +61,7 @@ func TestNothingTheUserHadIsEverGone(t *testing.T) {
 		{"restore libraries", restoreStep(theirs, map[string]string{"libraries": Replace})},
 		{"restore favorites", restoreStep(theirs, map[string]string{"favorites": Replace})},
 		{"restore history", restoreStep(theirs, map[string]string{"history": Replace})},
+		{"restore hidden", restoreStep(theirs, map[string]string{"hidden": Replace})},
 		{"add hidden", restoreStep(theirs, map[string]string{"hidden": Add})},
 		{"undo", undoStep},
 		{"change", func(t *testing.T, u *user) bool { u.change(t); return true }},
@@ -105,14 +108,13 @@ type promiseStep struct {
 }
 
 // walk runs a step on a copy of the data, checks, and goes on with every next
-// step up to three. A step that did nothing leads nowhere new.
+// step up to three. A step that did nothing, or was refused, leads nowhere new
+// but must have lost nothing either.
 func walk(t *testing.T, from *user, s promiseStep, steps []promiseStep, depth int, trail string) {
 	u := from.clone(t)
-	if !s.run(t, u) {
-		return
-	}
+	changed := s.run(t, u)
 	u.check(t, trail)
-	if depth < 3 && !t.Failed() {
+	if changed && depth < 3 && !t.Failed() {
 		for _, next := range steps {
 			walk(t, u, next, steps, depth+1, trail+", "+next.name)
 		}
@@ -174,11 +176,13 @@ type user struct {
 	name string
 	n    int
 	had  map[string]bool
-	// single are the values a later change overwrites.
-	single []string
+	// single maps the values a later change overwrites to their file.
+	single map[string]string
 }
 
-func newUser(d Dirs, name string) *user { return &user{d: d, name: name, had: map[string]bool{}} }
+func newUser(d Dirs, name string) *user {
+	return &user{d: d, name: name, had: map[string]bool{}, single: map[string]string{}}
+}
 
 func (u *user) clone(t *testing.T) *user {
 	t.Helper()
@@ -203,11 +207,21 @@ func (u *user) clone(t *testing.T) *user {
 			return os.WriteFile(out, data, 0o600)
 		}))
 	}
-	c := &user{d: d, name: u.name, n: u.n, had: map[string]bool{}, single: append([]string(nil), u.single...)}
-	for k := range u.had {
-		c.had[k] = true
+	c := &user{d: d, name: u.name, n: u.n, had: maps.Clone(u.had), single: map[string]string{}}
+	for v, path := range u.single {
+		c.single[v] = d.moved(u.d, path)
 	}
 	return c
+}
+
+// moved is path, a file under from, at its place under d.
+func (d Dirs) moved(from Dirs, path string) string {
+	for old, now := range map[string]string{from.Config: d.Config, from.Data: d.Data, from.State: d.State} {
+		if rest, ok := strings.CutPrefix(path, old+string(filepath.Separator)); ok {
+			return filepath.Join(now, rest)
+		}
+	}
+	return path
 }
 
 // change is the user adding something to every part. What can't be written,
@@ -221,18 +235,26 @@ func (u *user) change(t *testing.T) {
 			u.had[value] = true
 		}
 	}
-	for _, old := range u.single {
-		delete(u.had, old)
-	}
-	u.single = nil
 	for path, format := range map[string]string{
 		filepath.Join(u.d.Config, "ui-settings.json"): `{"themeMode":%q}`,
+		filepath.Join(u.d.Config, "settings.json"):    `{"marker":%q}`,
+		filepath.Join(u.d.Config, "devices.json"):     `{"marker":%q}`,
+		filepath.Join(u.d.Config, "lyrics.json"):      `{"marker":%q}`,
+		filepath.Join(u.d.Config, "scrobble.json"):    `{"marker":%q}`,
+		filepath.Join(u.d.Config, "cache.json"):       `{"marker":%q}`,
 		filepath.Join(u.d.Config, "save-rules.json"):  `{"rules":[{"id":%q}]}`,
 	} {
+		// What is overwritten here was given up; what a restore replaced wasn't.
+		for old, at := range u.single {
+			if now, err := os.ReadFile(path); err == nil && at == path && strings.Contains(string(now), strings.Trim(old, "<>")) {
+				delete(u.had, old)
+				delete(u.single, old)
+			}
+		}
 		v := mark(filepath.Base(path))
 		write(t, path, fmt.Sprintf(format, v))
 		u.had[v] = true
-		u.single = append(u.single, v)
+		u.single[v] = path
 	}
 	// Lists kept in one file grow.
 	grow := func(path, key string, item map[string]any) {
@@ -253,9 +275,11 @@ func (u *user) change(t *testing.T) {
 	v = mark("scrobble")
 	grow(filepath.Join(u.d.State, "scrobble-queue.json"), "items", map[string]any{"target": "lastfm", "library": libID, "id": v, "title": v})
 	u.had[v] = true
-	v = mark("lyrics")
-	write(t, filepath.Join(u.d.Data, "lyrics-offset", fmt.Sprintf("%x.json", sha256.Sum256([]byte(v)))), fmt.Sprintf(`{"offset":1,"of":%q}`, v))
-	u.had[v] = true
+	for _, dir := range lyricsDirs {
+		v = mark(dir)
+		write(t, filepath.Join(u.d.Data, dir, fmt.Sprintf("%x.json", sha256.Sum256([]byte(v)))), fmt.Sprintf(`{"offset":1,"of":%q}`, v))
+		u.had[v] = true
+	}
 
 	if s, err := library.Open(ctx, u.d.libraryDB()); err == nil {
 		defer s.Close()
@@ -265,6 +289,8 @@ func (u *user) change(t *testing.T) {
 			on := true
 			v = mark("favorite")
 			keep(v, s.SetMark(ctx, libs[0].ID, "track", v, &on, nil))
+			v, stars := mark("rated"), 4
+			keep(v, s.SetMark(ctx, libs[0].ID, "track", v, nil, &stars))
 			v = mark("waiting")
 			grow(u.d.pendingPath(), "items", map[string]any{"library": libs[0].ID, "kind": "track", "id": v, "favorite": true})
 			u.had[v] = true
@@ -275,11 +301,20 @@ func (u *user) change(t *testing.T) {
 		v = mark("playlist")
 		_, err := s.Create(ctx, v, []source.Track{track("a")})
 		keep(v, err)
+		v = mark("folder")
+		_, err = s.CreateFolder(ctx, v)
+		keep(v, err)
 	}
 	if h, err := history.Open(ctx, u.d.historyDB()); err == nil {
 		defer h.Close()
 		v = mark("artist")
 		keep(v, h.ChooseArtist(ctx, history.ArtistChoice{Key: v, Artist: v, HiddenAt: 1_700_000_000}))
+		v = mark("blocked")
+		keep(v, h.BlockSong(ctx, history.BlockedSong{Library: libID, ID: v}))
+		v, stars := mark("reaction"), 3
+		keep(v, h.React(ctx, ipc.Reaction{Library: libID, Kind: "track", ID: v, Rating: &stars, Told: time.Now()}))
+		v = mark("suggestion")
+		keep(v, h.Suggested(ctx, []history.Suggestion{{Shelf: "new", Library: libID, Kind: "track", ID: v, Shown: true}}))
 		v = mark("play")
 		_, err := h.Import(ctx, []history.Imported{{Track: track(v), StartedAt: 1_700_000_000 + int64(len(u.had))*600, Heard: 100}}, nil)
 		keep(v, err)
