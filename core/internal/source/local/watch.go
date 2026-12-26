@@ -96,10 +96,12 @@ func (s *Source) watch(present []string, answers <-chan rootState) {
 		timer.Reset(min(debounce, maxDelay-time.Since(first)))
 	}
 	// A folder that was gone in an earlier run and is back now: read it, as
-	// files may have been removed from it meanwhile.
+	// files may have been removed from it meanwhile. A drive mounted below it can
+	// still be away, see stillAway.
+	startRead := map[string]bool{}
 	for _, root := range present {
 		if s.store.AllMissing(s.ctx, s.lib.ID, root) {
-			pending[root] = true
+			pending[root], startRead[root] = true, true
 			touch()
 		}
 	}
@@ -138,7 +140,7 @@ func (s *Source) watch(present []string, answers <-chan rootState) {
 			if !s.lateAnswer(a) {
 				s.watchRoot(w, dirs, a.root)
 				// What changed while it didn't answer is read now.
-				pending[a.root] = true
+				pending[a.root], startRead[a.root] = true, true
 				touch()
 			}
 			if len(s.unknownRoots()) == 0 {
@@ -166,15 +168,15 @@ func (s *Source) watch(present []string, answers <-chan rootState) {
 				}
 			}
 			timer.Stop()
-			if s.flush(w, dirs, pending, full) != nil {
+			if s.flush(w, dirs, pending, startRead, full) != nil {
 				return
 			}
-			pending, full, first = map[string]bool{}, false, time.Time{}
+			pending, startRead, full, first = map[string]bool{}, map[string]bool{}, false, time.Time{}
 		case <-timer.C:
-			if s.flush(w, dirs, pending, full) != nil {
+			if s.flush(w, dirs, pending, startRead, full) != nil {
 				return
 			}
-			pending, full, first = map[string]bool{}, false, time.Time{}
+			pending, startRead, full, first = map[string]bool{}, map[string]bool{}, false, time.Time{}
 		}
 	}
 }
@@ -311,17 +313,17 @@ func (s *Source) addWatches(w *fsnotify.Watcher, dirs map[string]bool, dir strin
 // may come back (an unmounted drive, a network share).
 // It fails only when the source closes, and may then leave apply behind, so
 // the caller must not use dirs afterwards.
-func (s *Source) flush(w *fsnotify.Watcher, dirs map[string]bool, pending map[string]bool, full bool) error {
-	return s.locked(s.ctx, func(ctx context.Context) { s.apply(ctx, w, dirs, pending, full) })
+func (s *Source) flush(w *fsnotify.Watcher, dirs, pending, startRead map[string]bool, full bool) error {
+	return s.locked(s.ctx, func(ctx context.Context) { s.apply(ctx, w, dirs, pending, startRead, full) })
 }
 
-func (s *Source) apply(ctx context.Context, w *fsnotify.Watcher, dirs map[string]bool, pending map[string]bool, full bool) {
+func (s *Source) apply(ctx context.Context, w *fsnotify.Watcher, dirs, pending, startRead map[string]bool, full bool) {
 	changed, back := s.checkRoots(ctx)
 	for _, root := range back {
 		s.watchRoot(w, dirs, root)
 	}
 	if full || len(back) > 0 {
-		if _, err := s.scan(ctx, nil); err != nil {
+		if _, err := s.scan(ctx, nil, startRead); err != nil {
 			log.Warnf("library %s: rescan after changes: %v", s.lib.Name, err)
 		}
 		s.store.Changed(s.lib.ID, nil)
@@ -348,6 +350,9 @@ func (s *Source) apply(ctx context.Context, w *fsnotify.Watcher, dirs map[string
 		case err == nil && info.IsDir() && (s.deep || p == root):
 			found, locked, _ := collect(ctx, p, s.deep)
 			unreadable = append(unreadable, locked...)
+			if startRead[p] {
+				unreadable = append(unreadable, s.stillAway(ctx, p, found)...)
+			}
 			for _, f := range found {
 				addFile(f)
 			}
@@ -394,6 +399,31 @@ func (s *Source) apply(ctx context.Context, w *fsnotify.Watcher, dirs map[string
 	if changed {
 		s.store.Changed(s.lib.ID, d)
 	}
+}
+
+// stillAway returns the unfound tracks below root to keep as missing, as a
+// drive mounted anywhere above them may not be back. A track is only dropped
+// when another known file of its folder was found.
+func (s *Source) stillAway(ctx context.Context, root string, found []string) []string {
+	stamps, err := s.store.FileStampsUnder(ctx, s.lib.ID, root)
+	if err != nil {
+		log.Warnf("library %s: check %s: %v", s.lib.Name, root, err)
+		return []string{root}
+	}
+	here, dirs := map[string]bool{}, map[string]bool{}
+	for _, f := range found {
+		here[f] = true
+		if _, known := stamps[f]; known {
+			dirs[filepath.Dir(f)] = true
+		}
+	}
+	var keep []string
+	for p := range stamps {
+		if !here[p] && !dirs[filepath.Dir(p)] {
+			keep = append(keep, p)
+		}
+	}
+	return keep
 }
 
 // checkRoots updates which library folders are gone, marks the tracks of
