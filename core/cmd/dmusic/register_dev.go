@@ -10,6 +10,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Conava/dux-music/core/internal/ipc"
+	"github.com/Conava/dux-music/core/internal/keyring"
+	"github.com/Conava/dux-music/core/internal/settings"
 	"github.com/Conava/dux-music/core/internal/source"
 	"github.com/Conava/dux-music/core/internal/source/ytmusic/stream"
 )
@@ -68,6 +70,10 @@ It needs no running player, and no media address is printed.`,
 	Args:   cobra.ExactArgs(1),
 	Hidden: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		// This runs outside the daemon, which is what applies the proxy setting.
+		if err := useProxySetting(); err != nil {
+			return err
+		}
 		ytdlp, _ := exec.LookPath("yt-dlp")
 		r := stream.New(stream.Options{YtDlp: ytdlp})
 		defer r.Close()
@@ -80,6 +86,22 @@ It needs no running player, and no media address is printed.`,
 		}
 		return errors.New("no way worked")
 	},
+}
+
+// useProxySetting makes the app's proxy the proxy of this process.
+func useProxySetting() error {
+	configDir, err := appPaths.ConfigDir()
+	if err != nil {
+		return err
+	}
+	prefs, err := settings.Open(configDir)
+	if err != nil {
+		return err
+	}
+	p := startProxy(prefs.Get())
+	p.secrets = keyring.Open()
+	p.apply(prefs.Get())
+	return nil
 }
 
 func streamReport(tried []stream.Tried) string {

@@ -150,3 +150,12 @@ func TestCheckTriesEveryWayOnce(t *testing.T) {
 	assert.ErrorIs(t, got[2].Err, errNoYtDlp)
 	assert.Equal(t, []string{vision, ios}, f.asked())
 }
+
+func TestARefusalOfTheSecondClientCountsToo(t *testing.T) {
+	f := newFakeYT(t, 2_000_000)
+	f.set(func(f *fakeYT) { f.bodies = map[string]string{vision: noPlainAudio, ios: botCheck} })
+	r := New(Options{Base: f.URL})
+	_, err := r.Resolve(t.Context(), testVideoID, PreferOpus)
+	require.ErrorIs(t, err, source.ErrBotCheck)
+	assert.Error(t, r.conn.refusal.current(), "the next track must not ask again right away")
+}

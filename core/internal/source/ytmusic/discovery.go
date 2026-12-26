@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -291,14 +292,18 @@ func (d *discovery) fresh(key string) (any, bool) {
 func (d *discovery) SetPreferSongs(on bool) { d.keepVideos.Store(!on) }
 
 // songFor is the song to play for a radio row that is a music video, when
-// the service names one that can be played.
+// the service names one with enough to show and play it.
 func (d *discovery) songFor(el innertube.Node, lt innertube.ListTrack) innertube.ListTrack {
 	if d.keepVideos.Load() {
 		return lt
 	}
 	song, ok := innertube.SongCounterpart(el)
-	if !ok || !checkVideoID(song.Track.ID) || !d.validTrack(d.track(song), song.Greyed) {
+	if !ok || !checkVideoID(song.Track.ID) || !d.validTrack(d.track(song), song.Greyed) ||
+		song.Track.Title == "" || song.Track.Artist == "" || song.Track.Duration <= 0 {
 		return lt
+	}
+	if lt.LikeStatus == "LIKE" {
+		song.LikeStatus = lt.LikeStatus
 	}
 	return song
 }
@@ -336,12 +341,19 @@ func (d *discovery) radio(ctx context.Context, seedID string, n int, keep func([
 			if !ok || isPodcastRow(el) {
 				continue
 			}
-			// The seed is what was asked for.
+			// The seed is what was asked for. Elsewhere a row is left out when
+			// either form of its song is in already.
+			ids := innertube.PanelIDs(el)
 			if lt.Track.ID != seedID {
+				if slices.ContainsFunc(ids, func(id string) bool { return seen[id] }) {
+					continue
+				}
 				lt = d.songFor(el, lt)
 			}
 			if t := d.track(lt); d.validTrack(t, lt.Greyed) && !seen[t.ID] {
-				seen[t.ID] = true
+				for _, id := range append(ids, t.ID) {
+					seen[id] = true
+				}
 				got = append(got, t)
 			}
 		}

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/Conava/dux-music/core/internal/atomicfile"
 	"github.com/Conava/dux-music/core/internal/source"
@@ -60,7 +61,8 @@ type Client struct {
 	http             *http.Client
 	now              func() time.Time
 
-	// mu is held over a request, so that one prefix is asked once.
+	// asking joins the callers that want the same prefix.
+	asking singleflight.Group
 	mu     sync.Mutex
 	failed time.Time
 }
@@ -84,27 +86,53 @@ func (c *Client) Segments(ctx context.Context, id string) ([]Segment, error) {
 	}
 	p := prefix(id)
 	path := filepath.Join(c.dir, p+".json")
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	var a answer
-	data, err := os.ReadFile(path)
-	if err == nil && json.Unmarshal(data, &a) == nil && c.now().Sub(a.At) < keep {
+	if a, ok := c.cached(path); ok {
 		return a.Videos[id], nil
 	}
-	if c.now().Sub(c.failed) < retryAfter {
+	// The request is shared, so it outlives a caller that gives up; the
+	// client's timeout bounds it.
+	shared := context.WithoutCancel(ctx)
+	ch := c.asking.DoChan(p, func() (any, error) { return c.fetch(shared, p, path) })
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case r := <-ch:
+		if r.Err != nil {
+			return nil, r.Err
+		}
+		return r.Val.(map[string][]Segment)[id], nil
+	}
+}
+
+func (c *Client) cached(path string) (answer, bool) {
+	var a answer
+	data, err := os.ReadFile(path)
+	ok := err == nil && json.Unmarshal(data, &a) == nil && c.now().Sub(a.At) < keep
+	return a, ok
+}
+
+func (c *Client) fetch(ctx context.Context, p, path string) (map[string][]Segment, error) {
+	// Another request may have answered since the caller looked.
+	if a, ok := c.cached(path); ok {
+		return a.Videos, nil
+	}
+	c.mu.Lock()
+	failed := c.failed
+	c.mu.Unlock()
+	if c.now().Sub(failed) < retryAfter {
 		return nil, errors.New("SponsorBlock failed a moment ago")
 	}
 	videos, err := c.ask(ctx, p)
 	if err != nil {
-		if ctx.Err() == nil {
-			c.failed = c.now()
-		}
+		c.mu.Lock()
+		c.failed = c.now()
+		c.mu.Unlock()
 		return nil, fmt.Errorf("SponsorBlock: %w", err)
 	}
 	if err := c.save(path, answer{c.now(), videos}); err != nil {
 		log.Debugf("sponsorblock: cache: %v", err)
 	}
-	return videos[id], nil
+	return videos, nil
 }
 
 func (c *Client) save(path string, a answer) error {

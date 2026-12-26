@@ -31,7 +31,7 @@ func artistRefs(data []byte, name, id string) []source.ArtistRef {
 var trackCols = `t.library_id, t.id, t.path, t.title, t.artist, t.artist_id, t.album, t.album_id, t.album_artist,
 	t.track_no, t.disc_no, t.year, t.genre, t.duration, a.cover, t.missing, ` + markCols(source.ItemTrack, "t") + `, ` +
 	artistsCol(source.ItemTrack, "t") + `, t.composer, t.format, t.bitrate, t.mtime / 1000000000, t.cover_id,
-	t.play_count, t.last_played, t.rg_track_gain, t.rg_album_gain`
+	t.play_count, t.last_played, t.rg_track_gain, t.rg_album_gain, t.video`
 
 const tracksFrom = ` FROM tracks t
 	LEFT JOIN albums a ON a.library_id = t.library_id AND a.id = t.album_id
@@ -45,7 +45,7 @@ func (s *Store) scanTrack(rows interface{ Scan(...any) error }) (IndexedTrack, e
 	var coverID string
 	err := rows.Scan(&t.Library, &t.ID, &t.Path, &t.Title, &t.Artist, &t.ArtistID, &t.Album, &t.AlbumID,
 		&t.AlbumArtist, &t.TrackNo, &t.DiscNo, &t.Year, &t.Genre, &t.Duration, &cover, &missing, &t.Favorite, &t.Rating, &artists,
-		&t.Composer, &t.Format, &t.Bitrate, &t.Added, &coverID, &t.PlayCount, &t.LastPlayed, &t.RGTrack, &t.RGAlbum)
+		&t.Composer, &t.Format, &t.Bitrate, &t.Added, &coverID, &t.PlayCount, &t.LastPlayed, &t.RGTrack, &t.RGAlbum, &t.Video)
 	mainID := ""
 	if t.Artist == t.AlbumArtist {
 		mainID = t.ArtistID

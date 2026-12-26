@@ -101,21 +101,23 @@ func anotherMayPlay(err error) bool {
 	return true
 }
 
-// otherClient asks the client that was not first, once. It reports why that
-// one failed only to the log: first's refusal is what counts.
-func (r *Resolver) otherClient(ctx context.Context, id string, prefer Prefer, first int) (Format, bool) {
+// otherClient asks the client that was not first, once.
+func (r *Resolver) otherClient(ctx context.Context, id string, prefer Prefer, first int) (Format, error) {
 	other := (first + 1) % len(clients)
 	vd, err := r.visitor.get(ctx, r)
 	if err != nil {
-		return Format{}, false
+		return Format{}, err
 	}
 	f, err := r.nativeOnce(ctx, clients[other], id, prefer, vd)
 	if err != nil {
 		log.Debugf("youtube music: %s failed too: %v", clients[other].way, err)
-		return Format{}, false
+		if source.ConnectionRefused(err) && !isHeld(err) {
+			r.visitor.forgo(vd, r.conn.now())
+		}
+		return Format{}, err
 	}
 	r.order.worked(other, first, r.conn.now())
-	return f, true
+	return f, nil
 }
 
 // Tried is what one way of getting a stream did with a video.

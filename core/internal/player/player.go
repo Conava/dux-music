@@ -434,6 +434,8 @@ type Player struct {
 	sleep      Sleep
 	sleepTimer <-chan time.Time
 	offtopic   offtopic
+	// warmed is what is known about the next item.
+	warmed offtopic
 	// heard is how much of the current track was listened to; counted is
 	// set once it made a play (TopicPlayed).
 	heard     float64

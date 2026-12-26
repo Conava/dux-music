@@ -28,7 +28,7 @@ func (c *Cache) enqueue(tracks []source.Track, sync bool) {
 	for _, t := range tracks {
 		ref := t.Ref()
 		// A rule that went while its tracks were being listed wants none of them.
-		if c.queued[ref] || c.excluded[ref] || (sync && (c.full || c.givenUp[ref] || !c.wanted[ref])) || have[ref.Library][ref.ID] {
+		if c.queued[ref] || c.excluded[ref] || (sync && (c.full || time.Since(c.givenUp[ref]) < source.AgeRetryAfter || !c.wanted[ref])) || have[ref.Library][ref.ID] {
 			continue
 		}
 		c.queued[ref] = true

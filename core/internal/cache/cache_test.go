@@ -941,7 +941,7 @@ func TestRulesLeaveAgeBlockedTracksAlone(t *testing.T) {
 	asked := lookups()
 	e.cat.set(func(c *catalog) { c.later = nil })
 	e.c.Sync(ctx, e.lib, all)
-	e.c.givenUp = map[source.Ref]bool{}
+	clear(e.c.givenUp)
 	require.NoError(t, e.c.loadGivenUp(ctx)) // as a start does
 	e.c.Sync(ctx, e.lib, all)
 	idle()
@@ -951,4 +951,32 @@ func TestRulesLeaveAgeBlockedTracksAlone(t *testing.T) {
 	require.NoError(t, e.c.Keep(ctx, []source.Ref{ref}, true))
 	idle()
 	assert.Equal(t, asked+1, lookups(), "by hand")
+}
+
+// The account may have confirmed its age since.
+func TestRulesTryAnAgeBlockedTrackAgainAfterAMonth(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, "", nil, nil)
+	e.setRules(t, album("A1"))
+	e.cat.set(func(c *catalog) { c.later = map[string]error{"a": source.ErrAgeRestricted} })
+	e.c.Start()
+	lookups := func() int { e.cat.mu.Lock(); defer e.cat.mu.Unlock(); return e.cat.lookups }
+	idle := func() {
+		t.Helper()
+		require.Eventually(t, func() bool {
+			e.c.mu.Lock()
+			defer e.c.mu.Unlock()
+			return len(e.c.queued) == 0
+		}, testenv.Wait, time.Millisecond)
+	}
+	e.c.Sync(ctx, e.lib, all)
+	idle()
+	asked := lookups()
+	e.cat.set(func(c *catalog) { c.later = nil })
+	_, err := e.c.db.ExecContext(ctx, "UPDATE given_up SET since = since - ?", int64((source.AgeRetryAfter+time.Hour)/time.Second))
+	require.NoError(t, err)
+	clear(e.c.givenUp)
+	require.NoError(t, e.c.loadGivenUp(ctx)) // as a start does
+	e.c.Sync(ctx, e.lib, all)
+	require.Eventually(t, func() bool { return lookups() == asked+1 }, testenv.Wait, time.Millisecond)
 }

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 )
 
 // PlaylistReader reads one playlist by its id, to its end or not at all.
@@ -292,6 +293,10 @@ func Unreachable(err error) error {
 	}
 	return fmt.Errorf("%w (%w)", ErrNoConnection, err)
 }
+
+// AgeRetryAfter is how long download rules leave an age-blocked track alone.
+// The account may have confirmed its age by then.
+const AgeRetryAfter = 30 * 24 * time.Hour
 
 // AgeBlocked says that err is a track the service keeps behind its age check,
 // which no way of asking gets past. One that lacks a tool isn't.

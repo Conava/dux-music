@@ -132,8 +132,25 @@ func SongCounterpart(n Node) (ListTrack, bool) {
 	return ListTrack{}, false
 }
 
+// PanelIDs are the video ids of a queue row: its own, and those of the other
+// forms of its song.
+func PanelIDs(n Node) []string {
+	w := n.Get("playlistPanelVideoWrapperRenderer")
+	rows := []Node{n, w.Get("primaryRenderer")}
+	for _, c := range w.Get("counterpart").Arr() {
+		rows = append(rows, c.Get("counterpartRenderer"))
+	}
+	var ids []string
+	for _, r := range rows {
+		if id := r.Get("playlistPanelVideoRenderer", "videoId").Str(); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
 // TrackFromPlaylistPanel parses a playlistPanelVideoRenderer (up next and
-// radio queues); a wrapper holding a song and its video gives the song.
+// radio queues); a wrapper gives its primary row.
 func TrackFromPlaylistPanel(n Node) (ListTrack, bool) {
 	r := n.Get("playlistPanelVideoRenderer")
 	if w := n.Get("playlistPanelVideoWrapperRenderer", "primaryRenderer", "playlistPanelVideoRenderer"); w.Has() {

@@ -410,11 +410,17 @@ func (r *Resolver) extractFormat(ctx context.Context, id string, prefer Prefer) 
 			f, _, err = r.native(ctx, clients[first], id, prefer, 1)
 		}
 	}
+	// second is why the other client failed too, if it was asked.
+	var second error
 	if err == nil {
 		r.order.worked(first, first, r.conn.now())
 	} else if anotherMayPlay(err) && ctx.Err() == nil {
-		if other, ok := r.otherClient(ctx, id, prefer, first); ok {
+		var other Format
+		if other, second = r.otherClient(ctx, id, prefer, first); second == nil {
 			return other, nil
+		}
+		if isHeld(second) {
+			second = nil
 		}
 	}
 	var netErr *networkError
@@ -438,7 +444,7 @@ func (r *Resolver) extractFormat(ctx context.Context, id string, prefer Prefer) 
 	}
 	code := source.ErrStreamRefused
 	var said *refused
-	if errors.As(err, &said) || errors.As(yerr, &said) {
+	if errors.As(err, &said) || errors.As(yerr, &said) || errors.As(second, &said) {
 		code = said.code
 	} else if yerr == nil {
 		code = source.ErrNeedsYtDlp
@@ -446,6 +452,10 @@ func (r *Resolver) extractFormat(ctx context.Context, id string, prefer Prefer) 
 	why := fmt.Errorf("%w (%w)", code, err)
 	if yerr != nil {
 		why = fmt.Errorf("%w (%w; yt-dlp: %w)", code, err, yerr)
+	}
+	// What the second client was told to wait counts as well.
+	if second != nil && source.ConnectionRefused(second) {
+		why = fmt.Errorf("%w; second client: %w", why, second)
 	}
 	if said == nil {
 		return Format{}, why

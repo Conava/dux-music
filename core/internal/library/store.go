@@ -172,6 +172,11 @@ var migrations = []string{
 	// walk at its next check, which fills the type.
 	`ALTER TABLE albums ADD COLUMN release_type TEXT NOT NULL DEFAULT '';
 	UPDATE libraries SET last_scan = 1 WHERE kind = 'ytmusic' AND last_scan > 0;`,
+
+	// Whether a server's track is a music video. YouTube Music is read again
+	// to fill it.
+	`ALTER TABLE tracks ADD COLUMN video INTEGER NOT NULL DEFAULT 0;
+	UPDATE libraries SET last_scan = 1 WHERE kind = 'ytmusic' AND last_scan > 0;`,
 }
 
 // natural_order is a collation for file names: digit runs compare as numbers, so

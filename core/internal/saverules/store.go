@@ -45,7 +45,7 @@ var migrations = []string{
 		track   TEXT NOT NULL,
 		format  TEXT NOT NULL
 	);`,
-	// Tracks no rule tries again; see source.AgeBlocked.
+	// Tracks rules leave alone; see source.AgeBlocked.
 	`CREATE TABLE given_up (
 		library TEXT NOT NULL,
 		track   TEXT NOT NULL,
@@ -84,6 +84,13 @@ var migrations = []string{
 	INSERT INTO skipped (library, track, code) SELECT library, track, '` + codeFailed + `' FROM given_up;`,
 	// limited says that the service lists only a part of the item.
 	`ALTER TABLE items ADD COLUMN limited INTEGER NOT NULL DEFAULT 0;`,
+
+	// When a track was given up, so it is tried again later. Two skip codes
+	// are no longer produced.
+	`ALTER TABLE given_up ADD COLUMN since INTEGER NOT NULL DEFAULT 0;
+	UPDATE given_up SET since = unixepoch();
+	UPDATE skipped SET code = 'ageRestricted' WHERE code = 'ageNotConfirmed';
+	DELETE FROM skipped WHERE code = 'needsJsRuntime';`,
 }
 
 // isSaved says whether a track was saved into folder. by hand, a file that has
@@ -102,7 +109,8 @@ func (r *Runner) isSaved(ctx context.Context, folder string, ref source.Ref, han
 
 func (r *Runner) isGivenUp(ref source.Ref) bool {
 	var ok bool
-	err := r.db.QueryRowContext(r.ctx, "SELECT EXISTS (SELECT 1 FROM given_up WHERE library = ? AND track = ?)", ref.Library, ref.ID).Scan(&ok)
+	err := r.db.QueryRowContext(r.ctx, "SELECT EXISTS (SELECT 1 FROM given_up WHERE library = ? AND track = ? AND since > ?)",
+		ref.Library, ref.ID, time.Now().Add(-source.AgeRetryAfter).Unix()).Scan(&ok)
 	return err == nil && ok
 }
 

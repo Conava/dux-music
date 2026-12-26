@@ -71,7 +71,7 @@ func usable(spans []Span, dur float64) []Span {
 // askOfftopic asks, off the loop, for the parts to leave out of the current
 // item.
 func (p *Player) askOfftopic(uid uint64) {
-	if !p.opts.SkipOfftopic || p.cfg.Offtopic == nil || p.offtopic.uid == uid {
+	if !p.opts.SkipOfftopic || p.cfg.Offtopic == nil || p.remote != nil || p.offtopic.uid == uid {
 		return
 	}
 	it, ok := p.queue.Current()
@@ -91,12 +91,28 @@ func (p *Player) askOfftopic(uid uint64) {
 	})
 }
 
-// warmOfftopic asks about the next track early, so its intro can be left out
-// from the start.
-func (p *Player) warmOfftopic(t source.Track) {
+// warmOfftopic asks about the next track early, so the parts are known when
+// it starts.
+func (p *Player) warmOfftopic(it Item) {
 	if p.opts.SkipOfftopic && p.cfg.Offtopic != nil && p.remote == nil {
-		p.lookUpOfftopic(t, nil)
+		p.lookUpOfftopic(it.Track, func(_ context.Context, spans []Span) {
+			p.warmed = offtopic{uid: it.UID, spans: spans}
+		})
 	}
+}
+
+// pastIntro is where a crossfade starts it: after an intro already known, so
+// the fade-in is not jumped over.
+func (p *Player) pastIntro(it Item, start float64) float64 {
+	if p.warmed.uid != it.UID || !p.opts.SkipOfftopic {
+		return start
+	}
+	for _, s := range usable(p.warmed.spans, it.Track.Duration) {
+		if s.Start <= start+minSpan && s.End > start && s.End < it.Track.Duration-spanTail {
+			return s.End
+		}
+	}
+	return start
 }
 
 func (p *Player) lookUpOfftopic(t source.Track, then func(context.Context, []Span)) {
@@ -105,7 +121,7 @@ func (p *Player) lookUpOfftopic(t source.Track, then func(context.Context, []Spa
 		ctx, cancel := context.WithTimeout(parent, offtopicTimeout)
 		defer cancel()
 		spans := p.cfg.Offtopic(ctx, t)
-		if then == nil || len(spans) == 0 {
+		if len(spans) == 0 {
 			return
 		}
 		_ = p.do(parent, func(ctx context.Context) error { then(ctx, spans); return nil })
@@ -150,7 +166,7 @@ func (p *Player) skipOfftopic(ctx context.Context) {
 		}
 		// The jump is not listening.
 		p.heardPos = s.End
-		if err := p.seek(ctx, s.End, false); err != nil {
+		if err := p.seek(ctx, s.End, false, true); err != nil {
 			log.Warnf("skip a part without music: %v", err)
 		}
 		return
@@ -158,11 +174,12 @@ func (p *Player) skipOfftopic(ctx context.Context) {
 }
 
 // keepSought lets a part play that the user seeks into, until a seek to
-// somewhere else.
+// somewhere else. A seek to the very start is a restart, not a wish to hear
+// the intro.
 func (p *Player) keepSought(ctx context.Context, to float64) {
 	p.offtopic.kept = -1
 	for _, s := range p.cuts() {
-		if to >= s.Start && to < s.End {
+		if to > 0 && to >= s.Start && to < s.End {
 			p.offtopic.kept = s.Start
 		}
 	}

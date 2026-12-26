@@ -18,14 +18,16 @@ func (p *Player) Seek(ctx context.Context, pos float64, relative bool) error {
 			// Before the seek: an end set at an outro would act on it.
 			p.keepSought(ctx, max(to, 0))
 		}
-		err := p.seek(ctx, pos, relative)
+		err := p.seek(ctx, pos, relative, false)
 		// Again from the new position: back before an outro, it ends there.
 		p.applyEnd(ctx)
 		return err
 	})
 }
 
-func (p *Player) seek(ctx context.Context, pos float64, relative bool) error {
+// seek moves to pos. jump is a seek of the player's own, which leaves a
+// running crossfade to finish.
+func (p *Player) seek(ctx context.Context, pos float64, relative, jump bool) error {
 	if l := p.loading; l != nil {
 		if relative {
 			pos += l.start
@@ -53,7 +55,9 @@ func (p *Player) seek(ctx context.Context, pos float64, relative bool) error {
 		return nil
 	}
 	p.settle(ctx)
-	p.stopFade()
+	if !jump || p.xf == nil || p.xf.out == nil {
+		p.stopFade()
+	}
 	if p.loaded {
 		p.endGlide(ctx)
 	}

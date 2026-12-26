@@ -288,5 +288,12 @@ func (m *Manager) MusicVideo(ctx context.Context, t source.Track) bool {
 		return false
 	}
 	v, ok := src.(source.MusicVideos)
-	return ok && (t.Video || v.MusicVideo(ctx, t.ID))
+	if !ok {
+		return false
+	}
+	if t.Video || v.MusicVideo(t.ID) {
+		return true
+	}
+	row, err := m.store.Track(ctx, t.Library, t.ID)
+	return err == nil && row.Video
 }

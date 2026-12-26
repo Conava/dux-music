@@ -108,7 +108,7 @@ var migrations = []string{
 		name       TEXT NOT NULL,
 		PRIMARY KEY (library_id, rule)
 	);`,
-	// Tracks no rule tries again; see source.AgeBlocked.
+	// Tracks rules leave alone; see source.AgeBlocked.
 	`CREATE TABLE given_up (
 		library_id TEXT NOT NULL,
 		id         TEXT NOT NULL,
@@ -129,6 +129,13 @@ var migrations = []string{
 		since      INTEGER NOT NULL,
 		PRIMARY KEY (library_id, rule)
 	);`,
+
+	// When a track was given up, so it is tried again later. Two skip codes
+	// are no longer produced.
+	`ALTER TABLE given_up ADD COLUMN since INTEGER NOT NULL DEFAULT 0;
+	UPDATE given_up SET since = unixepoch();
+	UPDATE skipped SET code = 'ageRestricted' WHERE code = 'ageNotConfirmed';
+	DELETE FROM skipped WHERE code = 'needsJsRuntime';`,
 }
 
 type Config struct {
@@ -182,7 +189,7 @@ type Cache struct {
 	// excluded mirrors the excluded table.
 	excluded map[source.Ref]bool
 	// givenUp mirrors the given_up table.
-	givenUp map[source.Ref]bool
+	givenUp map[source.Ref]time.Time
 	current *job
 	// stopped is set when the current download was cancelled to wait for a
 	// connection that isn't metered.
@@ -268,7 +275,7 @@ func Open(ctx context.Context, cfg Config) (*Cache, error) {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.ResponseHeaderTimeout = 30 * time.Second
 	c := &Cache{cfg: cfg, db: db, board: holdoff.New(cfg.Libraries.StreamsWait), poll: holdoff.Poll, pause: holdoff.Pause, client: &http.Client{Transport: tr, CheckRedirect: source.SameOrigin}, stall: transfer.StallTimeout, limit: loadLimit(cfg.ConfigDir),
-		queued: map[source.Ref]bool{}, wanted: map[source.Ref]bool{}, excluded: map[source.Ref]bool{}, givenUp: map[source.Ref]bool{}, online: map[string]bool{}, top: map[string][]source.Track{}, partial: map[string]bool{},
+		queued: map[source.Ref]bool{}, wanted: map[source.Ref]bool{}, excluded: map[source.Ref]bool{}, givenUp: map[source.Ref]time.Time{}, online: map[string]bool{}, top: map[string][]source.Track{}, partial: map[string]bool{},
 		lists: map[listKey]listing{}, written: map[listKey]uint64{}, topAt: map[string]uint64{}, albums: map[listKey]map[string]albumRead{}, syncs: map[string]int{}, synced: map[string]bool{}, misses: map[source.Ref]miss{}, recheckTick: holdoff.RecheckTick,
 		wake: make(chan struct{}, 1), probing: make(chan struct{}, 1),
 		// Nothing plays until a status says so: a queue change before the first

@@ -2,6 +2,7 @@ package cache
 
 import (
 	"context"
+	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
@@ -9,27 +10,29 @@ import (
 )
 
 func (c *Cache) loadGivenUp(ctx context.Context) error {
-	rows, err := c.db.QueryContext(ctx, "SELECT library_id, id FROM given_up")
+	rows, err := c.db.QueryContext(ctx, "SELECT library_id, id, since FROM given_up")
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var ref source.Ref
-		if err := rows.Scan(&ref.Library, &ref.ID); err != nil {
+		var since int64
+		if err := rows.Scan(&ref.Library, &ref.ID, &since); err != nil {
 			return err
 		}
-		c.givenUp[ref] = true
+		c.givenUp[ref] = time.Unix(since, 0)
 	}
 	return rows.Err()
 }
 
-// giveUp keeps rules from trying ref again.
+// giveUp keeps rules from trying ref for source.AgeRetryAfter.
 func (c *Cache) giveUp(ctx context.Context, ref source.Ref) {
 	c.mu.Lock()
-	c.givenUp[ref] = true
+	since := time.Now()
+	c.givenUp[ref] = since
 	c.mu.Unlock()
-	if _, err := c.db.ExecContext(ctx, "INSERT OR IGNORE INTO given_up (library_id, id) VALUES (?, ?)", ref.Library, ref.ID); err != nil {
+	if _, err := c.db.ExecContext(ctx, "INSERT OR REPLACE INTO given_up (library_id, id, since) VALUES (?, ?, ?)", ref.Library, ref.ID, since.Unix()); err != nil {
 		log.Warnf("cache: %v", err)
 	}
 }

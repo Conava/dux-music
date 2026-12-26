@@ -60,7 +60,7 @@ func (r *Runner) write(j job) {
 		r.touch(ref)
 	}
 	if source.AgeBlocked(err) {
-		r.exec("INSERT OR IGNORE INTO given_up (library, track) VALUES (?, ?)", ref.Library, ref.ID)
+		r.exec("INSERT OR REPLACE INTO given_up (library, track, since) VALUES (?, ?, ?)", ref.Library, ref.ID, time.Now().Unix())
 	}
 	if became != later {
 		r.board.Forget(ref)

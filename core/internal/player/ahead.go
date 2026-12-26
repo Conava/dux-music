@@ -164,7 +164,7 @@ func (p *Player) lastCall() {
 	if p.dueNext != next.UID {
 		p.tellDue(cur, next)
 		p.dueNext = next.UID
-		p.warmOfftopic(next.Track)
+		p.warmOfftopic(next)
 		if p.remote != nil {
 			p.remote.NextDue(next.UID)
 		}

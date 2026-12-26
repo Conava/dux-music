@@ -30,6 +30,7 @@ type accountFree interface {
 	source.Links
 	source.ShareLinks
 	source.TrackBatch
+	source.MusicVideos
 	CatalogAlbum(ctx context.Context, id string) (source.Album, error)
 	CatalogPlaylist(ctx context.Context, id string) (source.Playlist, error)
 	ReadPlaylist(ctx context.Context, id string, catalog bool) (source.Playlist, error)
@@ -53,6 +54,7 @@ var (
 	_ source.SearchSuggester  = (*anonymous)(nil)
 	_ source.AIFilter         = (*anonymous)(nil)
 	_ source.SongRadio        = (*anonymous)(nil)
+	_ source.MusicVideos      = (*anonymous)(nil)
 )
 
 func newAnonymous(s *Source) *anonymous {

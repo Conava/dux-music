@@ -423,6 +423,7 @@ func (p *Player) lineUp(ctx context.Context, xf *fade, proc *process, next Item)
 	}
 	cur, _ := p.queue.Current()
 	xf.start, _ = trimmed(p.opts, st.Silence, joins(cur, next), false)
+	xf.start = p.pastIntro(next, xf.start)
 	in := fmt.Sprintf("lavfi=[afade=t=in:curve=qsin:st=%.3f:d=%.3f]", xf.start, xf.length)
 	entry, err := p.loadfile(ctx, proc, next, st, "replace", xf.start, fmt.Sprintf("af=%%%d%%%s", len(in), in))
 	if err != nil {

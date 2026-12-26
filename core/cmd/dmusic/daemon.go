@@ -142,6 +142,8 @@ func runDaemon() (*relaunch, error) {
 	}
 	// Before anything writes a file that would count as an earlier start.
 	seedNewInstall(configDir, dataDir, stateDir)
+	// Earlier versions paused YouTube Music across restarts and left this behind.
+	_ = os.Remove(filepath.Join(stateDir, "youtube-music-pauses.json"))
 	go watchDaemonLog(ctx, stateDir)
 	prefs, err := settings.Open(configDir)
 	if err != nil {

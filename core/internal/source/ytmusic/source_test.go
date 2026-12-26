@@ -525,6 +525,26 @@ func TestAMusicVideoIsToldFromASong(t *testing.T) {
 	srv.next[coreVideo] = coreFixture(t, "next-radio.json")
 	src := coreSource(t, srv)
 
-	assert.True(t, src.MusicVideo(coreCtx(t), coreVideo))
-	assert.False(t, src.MusicVideo(coreCtx(t), "AAAAAAAAAAA"), "nothing known, nothing claimed")
+	_, err := src.Track(coreCtx(t), coreVideo)
+	require.NoError(t, err)
+
+	assert.True(t, src.MusicVideo(coreVideo))
+	assert.False(t, src.MusicVideo("AAAAAAAAAAA"), "nothing known, nothing claimed")
+}
+
+func TestALibraryWithoutAnAccountTellsVideosFromSongsToo(t *testing.T) {
+	t.Parallel()
+	src := coreSource(t, newCoreServer(t))
+	_, ok := any(newAnonymous(src)).(source.MusicVideos)
+	assert.True(t, ok, "without it nothing is ever skipped")
+}
+
+func TestNothingIsAskedToFindOutWhetherATrackIsAVideo(t *testing.T) {
+	t.Parallel()
+	srv := newCoreServer(t)
+	srv.next[coreVideo] = coreFixture(t, "next-radio.json")
+	src := coreSource(t, srv)
+
+	assert.False(t, src.MusicVideo(coreVideo), "not seen yet, so not known")
+	assert.Zero(t, srv.count("next:"), "a song must cost no request")
 }

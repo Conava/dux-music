@@ -166,7 +166,7 @@ func (r *listenRig) endFile(reason string) {
 			return
 		}
 		p.handle(message{Event: "start-file", EntryID: next})
-		require.NoError(r.t, p.seek(r.ctx, 0, false))
+		require.NoError(r.t, p.seek(r.ctx, 0, false, false))
 		p.handle(message{Event: "file-loaded"})
 	})
 	r.listen(0)

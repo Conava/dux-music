@@ -37,7 +37,7 @@ func TestSeekWhileStopped(t *testing.T) {
 			p.queue.Replace(track, 0, Origin{Kind: "adhoc"})
 			p.pos = c.saved
 
-			require.NoError(t, p.seek(context.Background(), c.to, c.relative))
+			require.NoError(t, p.seek(context.Background(), c.to, c.relative, false))
 
 			st := p.status()
 			assert.Equal(t, StateStopped, st.State, "a seek doesn't start playback")
@@ -48,14 +48,14 @@ func TestSeekWhileStopped(t *testing.T) {
 	t.Run("asked before the load, kept by a stop", func(t *testing.T) {
 		p := New(Config{Binary: filepath.Join(t.TempDir(), "no-mpv")})
 		p.active, p.loaded = true, false
-		require.NoError(t, p.seek(context.Background(), 9, false))
+		require.NoError(t, p.seek(context.Background(), 9, false, false))
 		p.onProperty("time-pos", []byte("0"))
 		p.stop(context.Background())
 		assert.Equal(t, 9.0, p.status().Position)
 	})
 	t.Run("nothing queued", func(t *testing.T) {
 		p := New(Config{})
-		assert.EqualError(t, p.seek(context.Background(), 5, false), "nothing is playing")
+		assert.EqualError(t, p.seek(context.Background(), 5, false, false), "nothing is playing")
 	})
 }
 

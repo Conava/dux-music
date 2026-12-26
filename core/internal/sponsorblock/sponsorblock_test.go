@@ -7,11 +7,14 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/Conava/dux-music/core/internal/testenv"
 )
 
 // sha256("LUjGtyYEi90") starts 5ea5.
@@ -149,4 +152,55 @@ func TestARedirectElsewhereIsNotFollowed(t *testing.T) {
 	_, err := New(s.URL, t.TempDir(), "ua").Segments(t.Context(), video)
 	require.Error(t, err)
 	assert.Zero(t, other.requests())
+}
+
+// A slow answer for one video must not hold up what is already known.
+func TestASlowRequestHoldsUpNothingElse(t *testing.T) {
+	release := make(chan struct{})
+	var asked atomic.Int32
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		if strings.HasSuffix(r.URL.Path, prefix(video)) {
+			<-release
+		}
+		fmt.Fprint(w, "[]")
+	}))
+	t.Cleanup(s.Close)
+	c := New(s.URL, t.TempDir(), "ua")
+	const known = "AAAAAAAAAAA"
+	_, err := c.Segments(t.Context(), known)
+	require.NoError(t, err)
+
+	var slow sync.WaitGroup
+	for range 3 {
+		slow.Go(func() {
+			_, err := c.Segments(context.Background(), video)
+			assert.NoError(t, err)
+		})
+	}
+	require.Eventually(t, func() bool { return asked.Load() == 2 }, testenv.Wait, time.Millisecond)
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	done := make(chan error, 2)
+	go func() { _, err := c.Segments(ctx, known); done <- err }()
+	select {
+	case err := <-done:
+		assert.NoError(t, err)
+	case <-ctx.Done():
+		t.Error("a cached answer waited for another request")
+	}
+	short, stop := context.WithTimeout(t.Context(), 10*time.Millisecond)
+	defer stop()
+	go func() { _, err := c.Segments(short, video); done <- err }()
+	select {
+	case err := <-done:
+		assert.ErrorIs(t, err, context.DeadlineExceeded)
+	case <-ctx.Done():
+		t.Error("a caller that gave up still waited")
+	}
+
+	close(release)
+	slow.Wait()
+	assert.EqualValues(t, 2, asked.Load(), "one request for a prefix")
 }

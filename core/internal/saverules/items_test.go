@@ -571,7 +571,7 @@ func TestAnOlderStateDatabaseIsTakenOver(t *testing.T) {
 	_, err := e.r.SaveTracks(t.Context(), []source.Ref{{Library: e.lib, ID: "a"}}, e.folder)
 	require.NoError(t, err)
 	e.idle(t)
-	for _, q := range []string{"DROP TABLE item_tracks", "DROP TABLE items", "DROP TABLE skipped", "DROP INDEX saved_track", "ALTER TABLE pending DROP COLUMN picked",
+	for _, q := range []string{"DROP TABLE item_tracks", "DROP TABLE items", "DROP TABLE skipped", "DROP INDEX saved_track", "ALTER TABLE pending DROP COLUMN picked", "ALTER TABLE given_up DROP COLUMN since",
 		"INSERT INTO given_up (library, track) VALUES ('l', 'x')",
 		"INSERT INTO pending (folder, mount, library, track) VALUES ('" + e.folder + "', '', '" + e.lib + "', 'b')"} {
 		_, err := e.r.db.Exec(q)

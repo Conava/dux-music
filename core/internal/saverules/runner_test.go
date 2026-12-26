@@ -1022,6 +1022,13 @@ func TestRulesLeaveAgeBlockedTracksAlone(t *testing.T) {
 	require.NoError(t, err)
 	e.idle(t)
 	assert.Len(t, e.files(t), 1, "by hand")
+
+	// The account may have confirmed its age since.
+	_, err = e.r.db.ExecContext(ctx, "UPDATE given_up SET since = since - ?", int64((source.AgeRetryAfter+time.Hour)/time.Second))
+	require.NoError(t, err)
+	e.r.LibraryScanned(e.lib)
+	e.idle(t)
+	assert.Len(t, e.files(t), 2, "a month later rules try again")
 }
 
 func TestRulesWaitWhileTheConnectionIsMetered(t *testing.T) {

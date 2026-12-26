@@ -670,8 +670,9 @@ func HeldFor(err error) (time.Duration, bool) {
 
 // MusicVideos is a source whose service tells music videos from songs.
 type MusicVideos interface {
-	// MusicVideo may ask the service about a track it hasn't seen.
-	MusicVideo(ctx context.Context, id string) bool
+	// MusicVideo answers from what the source has seen and asks the service
+	// nothing.
+	MusicVideo(id string) bool
 }
 
 // StreamGate is a source whose service can refuse streams for a while.

@@ -210,7 +210,7 @@ func (p *Player) Previous(ctx context.Context) error {
 	return p.doPlay(ctx, func(ctx context.Context) error {
 		left, skipped := p.leftAtOnce()
 		if p.active && p.pos > previousThreshold || !p.queue.Back() {
-			return p.seek(ctx, p.startAt, false)
+			return p.seek(ctx, p.startAt, false, false)
 		}
 		if skipped {
 			p.turnDown(left)
