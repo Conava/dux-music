@@ -230,7 +230,7 @@ func (s *Service) Home(ctx context.Context) (Home, error) {
 	s.mu.Lock()
 	s.asked = true
 	home, stale := s.home, s.homeSlot != slotName(now)
-	pending := home == nil || stale || s.dirty || s.urgent
+	pending := home == nil || stale || s.dirty || s.urgent || s.working
 	s.wanted = s.wanted || pending
 	s.mu.Unlock()
 	if pending {

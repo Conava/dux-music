@@ -69,6 +69,8 @@ type Service struct {
 	// dirty says something changed since the last build, urgent that an open
 	// window should see it at once, and wanted that somebody asked for Home.
 	dirty, urgent, wanted bool
+	// working says a build of Home is under way.
+	working bool
 	// short are the shelves that couldn't be filled today, with what they held.
 	short map[shelfDay]int
 	// libraries are those that were on last.
@@ -295,14 +297,13 @@ func (s *Service) Prepare(ctx context.Context) (err error) {
 	}
 	s.mu.Lock()
 	dirty, urgent, wanted, asked := s.dirty, s.urgent, s.wanted, s.asked
-	s.dirty, s.urgent, s.wanted = false, false, false
+	s.dirty, s.urgent, s.wanted, s.working = false, false, false, asked
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		s.working = false
 		if err == nil {
-			// Whoever asked during the build gets what it made.
-			s.wanted = s.wanted && (s.dirty || s.homeSlot != slotName(h.Now()))
 			return
 		}
 		s.dirty, s.urgent, s.wanted = s.dirty || dirty, s.urgent || urgent, s.wanted || wanted
@@ -569,6 +570,8 @@ func (s *Service) build(ctx context.Context, h *history.Store, generation int, m
 	s.mu.Lock()
 	same := s.home != nil && sameHome(*s.home, home)
 	s.home, s.homeSlot = &home, slotName(now)
+	// Whoever asked during the build gets what it made.
+	s.wanted, s.working = false, false
 	s.mu.Unlock()
 	if !same {
 		s.cfg.Publish(Topic, map[string]any{"type": "home"})
