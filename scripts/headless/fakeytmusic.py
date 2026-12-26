@@ -1531,6 +1531,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(400, {"error": "bad request"})
         if not isinstance(body, dict):
             return self.send(400, {"error": "bad request"})
+        if name == "search" and os.path.exists(NOSEARCH):
+            return self.send(400, {"error": "search is off"})
         wanted = str(body.get("continuation") or body.get("browseId", ""))
         if name == "browse":
             hold(wanted, HOLD)
@@ -1674,7 +1676,7 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(directory, portfile, cert, key):
-    global AI, AIDELAY, DIR, BASE, REFUSE, MORE, README, ANONYMOUS, HOLD, HOLDREAD, NOEDIT, OWN_PAGE, PLAYLIST_PAGE, BLOCK, NOFOLLOW, SLOW, AGED, ROTATE, ACCOUNTS, SWITCHER, DOWN
+    global AI, AIDELAY, DIR, BASE, REFUSE, MORE, README, ANONYMOUS, HOLD, HOLDREAD, NOEDIT, OWN_PAGE, PLAYLIST_PAGE, BLOCK, NOFOLLOW, SLOW, AGED, ROTATE, ACCOUNTS, SWITCHER, DOWN, NOSEARCH
     DIR = directory
     REFUSE = os.path.join(os.path.dirname(os.path.abspath(portfile)), "refuse")
     BLOCK = os.path.join(os.path.dirname(os.path.abspath(portfile)), "block")
@@ -1693,6 +1695,7 @@ def serve(directory, portfile, cert, key):
     ACCOUNTS = os.path.join(os.path.dirname(os.path.abspath(portfile)), "accounts")
     SWITCHER = os.path.join(os.path.dirname(os.path.abspath(portfile)), "switcher")
     DOWN = os.path.join(os.path.dirname(os.path.abspath(portfile)), "down")
+    NOSEARCH = os.path.join(os.path.dirname(os.path.abspath(portfile)), "nosearch")
     AI = os.path.join(os.path.dirname(os.path.abspath(portfile)), "ai")
     AIDELAY = os.path.join(os.path.dirname(os.path.abspath(portfile)), "aidelay")
     build_catalog()

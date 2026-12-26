@@ -93,7 +93,10 @@ Item {
         }
     }
 
+    // turning a library off changes the counts, and no import event says so
+    readonly property string enabledLibraries: CatalogService.libraries.filter(l => l.enabled).map(l => l.id).join()
     Component.onCompleted: ImportService.refresh()
+    onEnabledLibrariesChanged: ImportService.refresh()
 
     function finish() {
         ImportService.finish(playlists => {
@@ -212,6 +215,8 @@ Item {
                 id: retry
                 anchors.top: offline.bottom
                 anchors.left: parent.left
+                // a text button: its label lines up with the note above
+                anchors.leftMargin: -horizontalPadding
                 visible: root.job.online === "failed"
                 text: I18n.tr("Try online search again", "button after the online search of an import failed")
                 backgroundColor: "transparent"

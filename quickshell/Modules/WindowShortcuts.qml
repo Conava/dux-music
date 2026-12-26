@@ -45,7 +45,7 @@ Item {
             return false;
         if (Shortcuts.isPlain(sequence) && !(root.plainKeys && (!root.onSlider || !Shortcuts.isCursorKey(sequence))))
             return false;
-        if (root.typing && Shortcuts.editsText(sequence))
+        if (root.typing && action.needs !== "search" && Shortcuts.editsText(sequence))
             return false;
         switch (action.needs) {
         case "player":

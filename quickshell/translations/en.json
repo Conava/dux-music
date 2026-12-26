@@ -278,7 +278,7 @@
   {
     "term": "%1 matched",
     "context": "%1 matched",
-    "reference": "Modules/ImportPage.qml:272",
+    "reference": "Modules/ImportPage.qml:277",
     "comment": "import: heading of the songs that matched for certain"
   },
   {
@@ -374,7 +374,7 @@
   {
     "term": "%1 with %2",
     "context": "%1 with %2",
-    "reference": "Modules/LyricsView.qml:572",
+    "reference": "Modules/LyricsView.qml:576",
     "comment": "lyrics source and the others its lyrics were combined with, %2 can be a list of names"
   },
   {
@@ -1340,7 +1340,7 @@
   {
     "term": "Automatic",
     "context": "Automatic",
-    "reference": "Common/UiLabels.qml:353, Modules/CoverDialog.qml:67, Modules/LyricsView.qml:531",
+    "reference": "Common/UiLabels.qml:353, Modules/CoverDialog.qml:67, Modules/LyricsView.qml:535",
     "comment": "Automatic | option picked automatically"
   },
   {
@@ -1526,7 +1526,7 @@
   {
     "term": "Blocked",
     "context": "Blocked",
-    "reference": "Modules/ItemMenu.qml:142, Modules/MediaTile.qml:70, Modules/MiniQueue.qml:83, Modules/QueueList.qml:455, Modules/TrackMenu.qml:243, Modules/TrackRow.qml:119",
+    "reference": "Modules/ItemMenu.qml:142, Modules/MediaTile.qml:70, Modules/MiniQueue.qml:85, Modules/QueueList.qml:455, Modules/TrackMenu.qml:243, Modules/TrackRow.qml:119",
     "comment": "state of a blocked song | toast after a song is blocked"
   },
   {
@@ -1778,13 +1778,13 @@
   {
     "term": "Cancel",
     "context": "Cancel",
-    "reference": "Modules/ConfirmDialog.qml:25, Modules/FolderDialog.qml:102, Modules/ImportListsDialog.qml:112, Modules/ImportPage.qml:181, Modules/NewPageDialog.qml:64, Modules/NewPlaylistDialog.qml:92, Modules/PageHeader.qml:205, Modules/Settings/ConnectionDialog.qml:122, Modules/Settings/LibraryDialog.qml:580, Modules/Settings/LibraryServerDialog.qml:113, Modules/Settings/OfflineItemPicker.qml:118, Modules/Settings/OfflineRuleDialog.qml:162, Modules/Settings/RestoreDialog.qml:45, Modules/Settings/SaveRuleDialog.qml:263, Modules/Settings/SessionSignIn.qml:475, Modules/TextPromptDialog.qml:47",
+    "reference": "Modules/ConfirmDialog.qml:25, Modules/FolderDialog.qml:102, Modules/ImportListsDialog.qml:112, Modules/ImportPage.qml:184, Modules/NewPageDialog.qml:64, Modules/NewPlaylistDialog.qml:92, Modules/PageHeader.qml:205, Modules/Settings/ConnectionDialog.qml:122, Modules/Settings/LibraryDialog.qml:580, Modules/Settings/LibraryServerDialog.qml:113, Modules/Settings/OfflineItemPicker.qml:118, Modules/Settings/OfflineRuleDialog.qml:162, Modules/Settings/RestoreDialog.qml:45, Modules/Settings/SaveRuleDialog.qml:263, Modules/Settings/SessionSignIn.qml:475, Modules/TextPromptDialog.qml:47",
     "comment": "dialog dismiss button"
   },
   {
     "term": "Cancel import",
     "context": "Cancel import",
-    "reference": "Modules/ImportPage.qml:128",
+    "reference": "Modules/ImportPage.qml:131",
     "comment": "button that drops an import that is being checked"
   },
   {
@@ -2216,7 +2216,7 @@
   {
     "term": "Continue without online search",
     "context": "Continue without online search",
-    "reference": "Modules/ImportPage.qml:172",
+    "reference": "Modules/ImportPage.qml:175",
     "comment": "button on a running import: match with the libraries alone"
   },
   {
@@ -3602,7 +3602,7 @@
   {
     "term": "Embedded lyrics",
     "context": "Embedded lyrics",
-    "reference": "Modules/LyricsView.qml:545",
+    "reference": "Modules/LyricsView.qml:549",
     "comment": "lyrics source: stored inside the music file itself"
   },
   {
@@ -3992,7 +3992,7 @@
   {
     "term": "Follow playback",
     "context": "Follow playback",
-    "reference": "Modules/LyricsView.qml:683",
+    "reference": "Modules/LyricsView.qml:687",
     "comment": "resume automatic scrolling of lyrics"
   },
   {
@@ -4370,19 +4370,19 @@
   {
     "term": "Import",
     "context": "Import",
-    "reference": "Modules/BrowseList.qml:541, Modules/BrowseList.qml:549, Modules/ImportPage.qml:122, Modules/Settings/LibraryDialog.qml:594, Modules/Settings/LibraryServerDialog.qml:119",
+    "reference": "Modules/BrowseList.qml:541, Modules/BrowseList.qml:549, Modules/ImportPage.qml:125, Modules/Settings/LibraryDialog.qml:594, Modules/Settings/LibraryServerDialog.qml:119",
     "comment": "button that imports a file | button that imports a file or text"
   },
   {
     "term": "Import %1 songs",
     "context": "Import %1 songs",
-    "reference": "Modules/ImportPage.qml:368",
+    "reference": "Modules/ImportPage.qml:373",
     "comment": "button that makes the playlists of an import"
   },
   {
     "term": "Import 1 song",
     "context": "Import 1 song",
-    "reference": "Modules/ImportPage.qml:368",
+    "reference": "Modules/ImportPage.qml:373",
     "comment": "button that makes the playlists of an import"
   },
   {
@@ -4418,13 +4418,13 @@
   {
     "term": "Imported %1 playlists",
     "context": "Imported %1 playlists",
-    "reference": "Modules/ImportPage.qml:102",
+    "reference": "Modules/ImportPage.qml:105",
     "comment": "toast after an import"
   },
   {
     "term": "Imported 1 playlist",
     "context": "Imported 1 playlist",
-    "reference": "Modules/ImportPage.qml:102",
+    "reference": "Modules/ImportPage.qml:105",
     "comment": "toast after an import"
   },
   {
@@ -4514,7 +4514,7 @@
   {
     "term": "Instrumental",
     "context": "Instrumental",
-    "reference": "Modules/LyricsLine.qml:119, Services/PlayerService.qml:1067",
+    "reference": "Modules/LyricsLine.qml:121, Services/PlayerService.qml:1067",
     "comment": "track has no lyrics because it is instrumental"
   },
   {
@@ -4658,7 +4658,7 @@
   {
     "term": "Latin letters",
     "context": "Latin letters",
-    "reference": "Modules/LyricsView.qml:618, Modules/Settings/LyricsSettings.qml:80",
+    "reference": "Modules/LyricsView.qml:622, Modules/Settings/LyricsSettings.qml:80",
     "comment": "switch showing a reading in Latin letters below lyrics in other scripts"
   },
   {
@@ -4820,7 +4820,7 @@
   {
     "term": "Line-synced",
     "context": "Line-synced",
-    "reference": "Modules/LyricsView.qml:561",
+    "reference": "Modules/LyricsView.qml:565",
     "comment": "lyrics timing of a source"
   },
   {
@@ -4868,7 +4868,7 @@
   {
     "term": "Loading lyrics",
     "context": "Loading lyrics",
-    "reference": "Modules/KaraokeStage.qml:303, Modules/LyricsView.qml:704, Modules/NowPlayingView.qml:38",
+    "reference": "Modules/KaraokeStage.qml:303, Modules/LyricsView.qml:708, Modules/NowPlayingView.qml:38",
     "comment": "lyrics loading indicator"
   },
   {
@@ -4946,7 +4946,7 @@
   {
     "term": "Lyrics",
     "context": "Lyrics",
-    "reference": "Common/UiLabels.qml:487, Modules/LyricsView.qml:91, Modules/MiniPanel.qml:86, Modules/MiniWindow.qml:377, Modules/Settings/AboutSettings.qml:145, Modules/Settings/SettingsTabs.qml:70, Modules/SidePanel.qml:20",
+    "reference": "Common/UiLabels.qml:487, Modules/LyricsView.qml:94, Modules/MiniPanel.qml:86, Modules/MiniWindow.qml:377, Modules/Settings/AboutSettings.qml:145, Modules/Settings/SettingsTabs.qml:70, Modules/SidePanel.qml:20",
     "comment": "song lyrics: page, toggle, settings tab"
   },
   {
@@ -4958,7 +4958,7 @@
   {
     "term": "Lyrics file",
     "context": "Lyrics file",
-    "reference": "Modules/LyricsView.qml:543",
+    "reference": "Modules/LyricsView.qml:547",
     "comment": "lyrics source: a file next to the track"
   },
   {
@@ -4970,13 +4970,13 @@
   {
     "term": "Lyrics of another version",
     "context": "Lyrics of another version",
-    "reference": "Modules/LyricsView.qml:586",
+    "reference": "Modules/LyricsView.qml:590",
     "comment": "automatic lyrics: they belong to another recording of the song, so they show without timing"
   },
   {
     "term": "Lyrics source",
     "context": "Lyrics source",
-    "reference": "Modules/LyricsView.qml:471",
+    "reference": "Modules/LyricsView.qml:475",
     "comment": "button choosing which provider's lyrics a track uses"
   },
   {
@@ -5018,7 +5018,7 @@
   {
     "term": "Manual adjustment",
     "context": "Manual adjustment",
-    "reference": "Modules/LyricsView.qml:627",
+    "reference": "Modules/LyricsView.qml:631",
     "comment": "lyrics menu slider moving a track's lyrics earlier or later by hand"
   },
   {
@@ -5036,13 +5036,13 @@
   {
     "term": "Matches the audio, not changed",
     "context": "Matches the audio, not changed",
-    "reference": "Modules/LyricsView.qml:582",
+    "reference": "Modules/LyricsView.qml:586",
     "comment": "automatic lyrics: their timing was right"
   },
   {
     "term": "Matching %1 of %2 songs",
     "context": "Matching %1 of %2 songs",
-    "reference": "Modules/ImportPage.qml:146",
+    "reference": "Modules/ImportPage.qml:149",
     "comment": "import progress, both are counts"
   },
   {
@@ -5198,13 +5198,13 @@
   {
     "term": "Moved %1 s and stretched to match the audio",
     "context": "Moved %1 s and stretched to match the audio",
-    "reference": "Modules/LyricsView.qml:581",
+    "reference": "Modules/LyricsView.qml:585",
     "comment": "automatic lyrics: what was done to their timing, %1 is signed seconds"
   },
   {
     "term": "Moved %1 s to match the audio",
     "context": "Moved %1 s to match the audio",
-    "reference": "Modules/LyricsView.qml:582",
+    "reference": "Modules/LyricsView.qml:586",
     "comment": "automatic lyrics: what was done to their timing, %1 is signed seconds"
   },
   {
@@ -5492,7 +5492,7 @@
   {
     "term": "No import running",
     "context": "No import running",
-    "reference": "Modules/ImportPage.qml:145",
+    "reference": "Modules/ImportPage.qml:148",
     "comment": "import page without an import"
   },
   {
@@ -5516,7 +5516,7 @@
   {
     "term": "No lyrics available",
     "context": "No lyrics available",
-    "reference": "Modules/MiniPanel.qml:155, Services/PlayerService.qml:1071",
+    "reference": "Modules/MiniPanel.qml:158, Services/PlayerService.qml:1071",
     "comment": "lyrics lookup found nothing"
   },
   {
@@ -5642,7 +5642,7 @@
   {
     "term": "None",
     "context": "None",
-    "reference": "Common/UiLabels.qml:162, Modules/Settings/EqualizerCard.qml:179, Widgets/DKeySequenceField.qml:171",
+    "reference": "Common/UiLabels.qml:162, Modules/Settings/EqualizerCard.qml:179, Widgets/DKeySequenceField.qml:172",
     "comment": "None | group by choice: no grouping | no headphone correction imported"
   },
   {
@@ -5696,19 +5696,19 @@
   {
     "term": "Not changed",
     "context": "Not changed",
-    "reference": "Modules/LyricsView.qml:590",
+    "reference": "Modules/LyricsView.qml:594",
     "comment": "automatic lyrics: the user's lyrics file shows as it is"
   },
   {
     "term": "Not changed, no sure match",
     "context": "Not changed, no sure match",
-    "reference": "Modules/LyricsView.qml:584",
+    "reference": "Modules/LyricsView.qml:588",
     "comment": "automatic lyrics: the audio match was too weak to judge their timing"
   },
   {
     "term": "Not changed, not measured",
     "context": "Not changed, not measured",
-    "reference": "Modules/LyricsView.qml:588",
+    "reference": "Modules/LyricsView.qml:592",
     "comment": "automatic lyrics: their timing wasn't compared with the audio"
   },
   {
@@ -6230,7 +6230,7 @@
   {
     "term": "Pick a match to import.",
     "context": "Pick a match to import.",
-    "reference": "Modules/ImportPage.qml:346",
+    "reference": "Modules/ImportPage.qml:351",
     "comment": "import: why the import button is disabled"
   },
   {
@@ -6608,7 +6608,7 @@
   {
     "term": "Press keys…",
     "context": "Press keys…",
-    "reference": "Widgets/DKeySequenceField.qml:170",
+    "reference": "Widgets/DKeySequenceField.qml:171",
     "comment": "Key combination field while it records"
   },
   {
@@ -6716,7 +6716,7 @@
   {
     "term": "Queue is empty",
     "context": "Queue is empty",
-    "reference": "Modules/MiniQueue.qml:165",
+    "reference": "Modules/MiniQueue.qml:167",
     "comment": "mini player queue with nothing in it"
   },
   {
@@ -7940,7 +7940,7 @@
   {
     "term": "Show more",
     "context": "Show more",
-    "reference": "Modules/ArtistPage.qml:774, Modules/ArtistPage.qml:776, Modules/ImportPage.qml:297",
+    "reference": "Modules/ArtistPage.qml:774, Modules/ArtistPage.qml:776, Modules/ImportPage.qml:302",
     "comment": "button that shows more of a long list | expands an artist's biography"
   },
   {
@@ -8474,7 +8474,7 @@
   {
     "term": "Stretched to match the audio",
     "context": "Stretched to match the audio",
-    "reference": "Modules/LyricsView.qml:581",
+    "reference": "Modules/LyricsView.qml:585",
     "comment": "automatic lyrics: what was done to their timing"
   },
   {
@@ -8540,7 +8540,7 @@
   {
     "term": "Syllable-synced",
     "context": "Syllable-synced",
-    "reference": "Modules/LyricsView.qml:557",
+    "reference": "Modules/LyricsView.qml:561",
     "comment": "lyrics timing of a source"
   },
   {
@@ -8846,7 +8846,7 @@
   {
     "term": "The matched library is turned off",
     "context": "The matched library is turned off",
-    "reference": "Modules/ImportPage.qml:346, Services/ImportService.qml:114",
+    "reference": "Modules/ImportPage.qml:351, Services/ImportService.qml:114",
     "comment": "toast and reason when an import can't be finished"
   },
   {
@@ -9188,7 +9188,7 @@
   {
     "term": "Try online search again",
     "context": "Try online search again",
-    "reference": "Modules/ImportPage.qml:216",
+    "reference": "Modules/ImportPage.qml:221",
     "comment": "button after the online search of an import failed"
   },
   {
@@ -9332,7 +9332,7 @@
   {
     "term": "Unsynced",
     "context": "Unsynced",
-    "reference": "Modules/LyricsView.qml:367, Modules/LyricsView.qml:563",
+    "reference": "Modules/LyricsView.qml:370, Modules/LyricsView.qml:567",
     "comment": "lyrics have no timestamps | lyrics timing of a source"
   },
   {
@@ -9674,7 +9674,7 @@
   {
     "term": "Word-synced",
     "context": "Word-synced",
-    "reference": "Modules/LyricsView.qml:559",
+    "reference": "Modules/LyricsView.qml:563",
     "comment": "lyrics timing of a source"
   },
   {
@@ -9800,7 +9800,7 @@
   {
     "term": "s",
     "context": "s",
-    "reference": "Modules/LyricsView.qml:632, Modules/Settings/PlaybackSettings.qml:45, Modules/Setup/PlaybackStep.qml:105",
+    "reference": "Modules/LyricsView.qml:636, Modules/Settings/PlaybackSettings.qml:45, Modules/Setup/PlaybackStep.qml:105",
     "comment": "unit suffix for seconds"
   },
   {

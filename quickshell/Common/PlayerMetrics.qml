@@ -404,6 +404,7 @@ Singleton {
     readonly property real miniMinHeight: 536
     readonly property real miniPlayWidth: Theme.buttonHeightM + Theme.spacingXL
     readonly property real miniPanelAlpha: 0.92
+    readonly property real miniLyricsUnsungAlpha: 0.6
     readonly property int miniPanelBlur: 24
     readonly property real miniHeaderHeight: Theme.buttonHeightS + Theme.spacingS * 2
     readonly property real miniPickerWidth: 280

@@ -53,6 +53,8 @@ Item {
     // how faded and how small the lines beside the current one are
     property real restingAlpha: PlayerMetrics.lyricsLineInactiveAlpha
     property real inactiveScale: PlayerMetrics.lyricsLineInactiveScale
+    // words still to come on the playing line
+    property real unsungAlpha: PlayerMetrics.lyricsRestAlpha
     // lines that wait or are done rest in one translucent colour; while browsing every line stays fully visible
     readonly property color restingColor: Theme.withAlpha(dimColor, synced && following ? restingAlpha : 1)
     readonly property bool shrunk: synced && following && !isPlain && !promoted
@@ -264,7 +266,7 @@ Item {
         readonly property bool lit: root.lit || (sung && root.shownClock < part.e)
         readonly property color accent: part.chorus ? root.togetherColor : root.accents[(part.voiceIndex ?? 0) % root.accents.length]
         // while browsing every line rests in the same colour, so the playing one reads by its fill alone
-        readonly property color restColor: root.unsungColor ?? (lit && root.following ? Theme.withAlpha(accent, PlayerMetrics.lyricsRestAlpha) : root.restingColor)
+        readonly property color restColor: root.unsungColor ?? (lit && root.following ? Theme.withAlpha(accent, root.unsungAlpha) : root.restingColor)
         readonly property color fillColor: lit || root.unsungColor !== null ? accent : root.restingColor
 
         readonly property real textHeight: layout.rows.length * layout.rowHeight

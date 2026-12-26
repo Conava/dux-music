@@ -66,7 +66,18 @@ for album in White:white Black:black; do
         for line in "Salt on the window, morning slow" "We count the boats that never go" "Hold the line where the water bends" \
             "A little light before it ends" "Carry me over, tide by tide" "Leave the porch lamp on outside" \
             "Paper maps and a borrowed coat" "Every harbour has a boat"; do
-            printf '[00:%02d.00]%s\n' "$((n * 7))" "$line"
+            # the white album's first song is timed word by word
+            if [ "${album%:*}$i" = White1 ]; then
+                printf '[00:%02d.00]' "$((n * 7))"
+                at=$((n * 7))
+                for word in $line; do
+                    printf '<00:%02d.00>%s ' "$at" "$word"
+                    at=$((at + 1))
+                done
+                echo
+            else
+                printf '[00:%02d.00]%s\n' "$((n * 7))" "$line"
+            fi
             n=$((n + 1))
         done >"$dir/$i.lrc"
     done
@@ -143,6 +154,17 @@ sleep 1
 fact "lyrics: window size" "$(mini width)x$(mini height)" "$size_before"
 fact "lyrics: one view asks for them" "$(mini lyricsWatchers)" 1
 shot lyrics-dark-white
+# word timing: paused halfway through a line, the sung words stand apart from those to come
+rpc player.seek '{"position":30.5}' >/dev/null
+dp pause >/dev/null
+sleep 1.5
+fact "word timing: paused mid-line" "$(status 'd["state"], int(d["position"])')" "('paused', 30)"
+shot lyrics-words-dark-white
+look light
+sleep 1
+shot lyrics-words-light-white
+look dark
+dp play >/dev/null
 tap miniQueue
 wait_until "the queue panel" 5 mini_is panel queue
 sleep 0.8

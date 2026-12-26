@@ -708,6 +708,12 @@ expect "umlaut and eszett are recorded" "$(stored)" '{"volumeDown":"Ä","volumeU
 field shortcut-shuffle
 key -k dead_acute
 expect "a dead key is not stored" "$(stored)" '{"volumeDown":"Ä","volumeUp":"ß"}'
+# AltGr+M and y with dots record as characters no shortcut ever fires on
+for k in mu ydiaeresis; do
+    field shortcut-shuffle
+    key -k "$k"
+    expect "$k is not stored" "$(stored)" '{"volumeDown":"Ä","volumeUp":"ß"}'
+done
 shot keys-shortcuts-unusable
 ui closeSettings
 settle 1
@@ -757,6 +763,19 @@ settle 1
 expect "Ctrl+Del in a field" "$(mini shown)" False
 key -k Escape
 
+# a search moved to a key that edits text still works from the page's search field
+for k in k u; do
+    ui pref shortcuts "{\"searchAll\":\"Ctrl+${k^^}\"}"
+    go tracks
+    ui focusSearch
+    settle 0.5
+    key -M ctrl -k "$k" -m ctrl
+    settle 1
+    expect "Ctrl+${k^^} from the page's search field" "$(ask route | tr -d '\n')" "search/"
+    key -k Escape
+done
+ui pref shortcuts '{}'
+
 # Ctrl+Down keeps moving a playlist row when a shortcut has it
 ui pref shortcuts '{"volumeDown":"Ctrl+Down"}'
 ids() { rpc localPlaylists.get "{\"id\":\"$list\"}" | jsonq '" ".join(t["id"] for t in d.get("tracks", d.get("items", [])))'; }
@@ -772,6 +791,21 @@ v=$(volume)
 key -M ctrl -k Down -m ctrl
 expect "ctrl+down still moves the row" "$([ "$(ids)" != "$before" ] && echo yes)" yes
 expect "and leaves the volume" "$(volume)" "$v"
+ui pref shortcuts '{}'
+
+# a shortcut on an eszett is read back after the app restarts
+ui pref shortcuts '{"volumeDown":"ß"}'
+settle 1
+dp restart >/dev/null 2>&1
+sleep 3
+wait_until "a window to answer after the restart" 20 sh -c 'DMUSIC_LOG_LEVEL=warn dmusic-dev qs ipc -p "$0" call headless route' "$W/tree"
+settle 3
+expect "the shortcut is still set" "$(stored)" '{"volumeDown":"ß"}'
+go tracks
+v=$(volume)
+key -k ssharp
+[ "$(volume)" -lt "$v" ] && n=lower || n=same
+expect "the eszett fires after a restart" "$n" lower
 ui pref shortcuts '{}'
 
 [ "$failed" = 0 ]

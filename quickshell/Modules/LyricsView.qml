@@ -22,7 +22,10 @@ FocusScope {
     property int leadWeight: Theme.fontWeightBold
     property real restingAlpha: PlayerMetrics.lyricsLineInactiveAlpha
     property real inactiveScale: PlayerMetrics.lyricsLineInactiveScale
+    property real unsungAlpha: PlayerMetrics.lyricsRestAlpha
     property real edgeFadeMax: PlayerMetrics.lyricsEdgeFadeMax
+    // rows kept built beyond the view, as a share of its height; they are built over several frames
+    property real bufferRatio: 0.5
     // above and below the lines
     property real listInset: Theme.spacingL
     property bool following: true
@@ -388,7 +391,7 @@ FocusScope {
         visible: root.ready
         opacity: root.positioned || !(root.controller.synced && root.following) ? 1 : 0
         reuseItems: true
-        cacheBuffer: Math.max(0, Math.round(height / 2))
+        cacheBuffer: Math.max(0, Math.round(height * root.bufferRatio))
         model: root.canMeasure ? root.items : []
         add: null
         remove: null
@@ -440,6 +443,7 @@ FocusScope {
             leadFontSize: root.leadFontSize
             restingAlpha: root.restingAlpha
             inactiveScale: root.inactiveScale
+            unsungAlpha: root.unsungAlpha
             leadMetrics: leadFontMetrics
             backgroundMetrics: backgroundFontMetrics
             breakSize: root.breakSize

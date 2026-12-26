@@ -2,7 +2,8 @@
 # Imports a Spotify account export through the window: the choice of playlists, the check page (a match to confirm, a
 # song that isn't found, the matched ones folded) and the import; a CSV list through the CLI. Then playlist folders:
 # nothing of them shows before the first one; Move to folder makes one, a playlist drags onto it, its page lists
-# them, and deleting it keeps the playlists. Needs SERVER=1.
+# them, and deleting it keeps the playlists. Last, the check page with the matched library turned off, and after an
+# online search that failed. Needs SERVER=1 and YTM=1.
 failed=0
 fact() { # fact NAME ACTUAL WANTED
     if [ "$2" = "$3" ]; then
@@ -15,8 +16,8 @@ fact() { # fact NAME ACTUAL WANTED
 jsonq() { python3 -I -c 'import json,sys
 d = json.load(sys.stdin).get("result")
 print(eval(sys.argv[1]))' "$1"; }
-if [ -z "${SERVER:-}" ]; then
-    echo "FAIL needs SERVER=1" | tee -a "$W/out/facts.txt"
+if [ -z "${SERVER:-}" ] || [ -z "${YTM:-}" ]; then
+    echo "FAIL needs SERVER=1 and YTM=1" | tee -a "$W/out/facts.txt"
     exit 1
 fi
 named() { [ -n "$(ask namedAll "$1")" ]; }
@@ -190,4 +191,50 @@ wait_until "the folder to go" 20 has_folders ""
 settle 2
 fact "the playlists stay" "$(playlists)" "Late drive,Morning,from-csv"
 shot folder-deleted
+
+# 4. the library of every match is turned off on the check page
+importfile() { # FILE: from the Playlists page to the check page; one list leaves nothing to choose
+    go playlists
+    settle 2
+    clicknamed Import
+    wait_until "the path prompt" 10 named Cancel
+    settle 1
+    wtype -M ctrl -k a -m ctrl
+    wtype "$1"
+    wtype -k Return
+}
+printf 'Track name,Artist name,Album\nNight Drive 1,Server Artist Two,Night Drive\nNight Drive 2,Server Artist Two,Night Drive\n' >"$W/imports/from-server.csv"
+server=$(rpc libraries.list '{}' | jsonq '[l["id"] for l in d if l["kind"] == "subsonic"][0]')
+importfile "$W/imports/from-server.csv"
+wait_until "the check page" 90 named "Import 2 songs"
+rpc libraries.setEnabled "{\"library\":\"$server\",\"enabled\":false}" >/dev/null
+wait_until "the reason" 20 text "The matched library is turned off"
+settle 2
+shot import-library-off
+rpc libraries.setEnabled "{\"library\":\"$server\",\"enabled\":true}" >/dev/null
+wait_until "the import to be possible again" 20 named "Import 2 songs"
+fact "the reason goes with the library back on" "$(yes text "The matched library is turned off")" no
+clicknamed "Cancel import"
+
+# 5. the online search fails, and is tried again
+ticket=$(rpc libraries.importSession '{"kind":"ytmusic","cookies":"SAPISID=headless; SID=x"}' | jsonq 'd["ticket"]')
+rpc libraries.add "{\"kind\":\"ytmusic\",\"name\":\"\",\"session\":\"$ticket\"}" >/dev/null
+ui pref onlineSearch true
+settle 3
+{
+    echo 'Track name,Artist name,Album'
+    for i in 1 2 3 4; do echo "Unheard Song $i,Nobody $i,Nothing"; done
+} >"$W/imports/unheard.csv"
+touch "$W/ytm/nosearch"
+importfile "$W/imports/unheard.csv"
+wait_until "the failed online search" 90 named "Try online search again"
+settle 2
+shot import-online-failed
+rm "$W/ytm/nosearch"
+clicknamed "Try online search again"
+wait_until "the search to run again" 20 gone "Try online search again"
+wait_until "the check page after the retry" 90 named "Import 0 songs"
+settle 2
+fact "the retry ends without a failure" "$(yes named "Try online search again")" no
+shot import-online-retried
 exit $failed

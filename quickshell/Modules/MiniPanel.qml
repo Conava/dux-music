@@ -128,10 +128,13 @@ FocusScope {
                 anchors.fill: parent
                 fixedLeadFontSize: Theme.fontSizeLarge
                 sourceShown: false
+                // closing the panel would cut off rows still being built
+                bufferRatio: 0
                 // one size and weight for every line, and the waiting ones stay readable over any cover
                 leadWeight: Theme.fontWeightMedium
                 restingAlpha: 1
                 inactiveScale: 1
+                unsungAlpha: PlayerMetrics.miniLyricsUnsungAlpha
                 edgeFadeMax: Theme.spacingXL
                 // the panel's height goes to the lines
                 listInset: 0

@@ -59,13 +59,32 @@ DSearchField {
             event.accepted = false;
     }
 
-    // ahead of the text input, which would take both keys
+    // the text input claims some of its editing keys, so "Search everything" on one of them never fires as a shortcut
+    function searchesEverything(event) {
+        const parts = Shortcuts.key("searchAll").toLowerCase().split("+");
+        const key = ({
+                "u": Qt.Key_U,
+                "k": Qt.Key_K,
+                "del": Qt.Key_Delete,
+                "left": Qt.Key_Left,
+                "right": Qt.Key_Right,
+                "home": Qt.Key_Home,
+                "end": Qt.Key_End
+            })[parts.pop()];
+        const held = event.modifiers & (Qt.ControlModifier | Qt.ShiftModifier | Qt.AltModifier | Qt.MetaModifier);
+        return parts[0] === "ctrl" && event.key === key && held === (Qt.ControlModifier | (parts.includes("shift") ? Qt.ShiftModifier : 0));
+    }
+
+    // ahead of the text input, which would take these keys
     keyForwardTargets: [removeKeys]
 
     Item {
         id: removeKeys
         Keys.onPressed: event => {
-            if ((event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) && root.popupShown)
+            if (root.searchesEverything(event)) {
+                Router.searchEverything();
+                event.accepted = true;
+            } else if ((event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) && root.popupShown)
                 event.accepted = root.popup.removeHighlighted();
         }
     }

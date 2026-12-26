@@ -53,7 +53,8 @@ FocusScope {
             return "Down";
         }
         // punctuation and Latin-1 letters such as umlauts: the character itself, for the keys Qt names by it
-        return k > 0x20 && k < 0x7f || k > 0xa0 && k <= 0xff ? String.fromCharCode(k) : "";
+        // the micro sign and y with dots are recorded but never fire
+        return k > 0x20 && k < 0x7f || k > 0xa0 && k < 0xff && k !== 0xb5 ? String.fromCharCode(k) : "";
     }
 
     function capture(event) {

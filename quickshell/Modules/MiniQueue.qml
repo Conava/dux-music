@@ -61,6 +61,8 @@ Item {
         anchors.bottomMargin: Theme.spacingS
         clip: true
         spacing: Theme.spacingXXS
+        // closing the panel would cut off rows still being built
+        cacheBuffer: 0
         model: rows
 
         delegate: DListItem {
