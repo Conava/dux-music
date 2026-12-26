@@ -157,21 +157,7 @@ func TestTheLastDevicePickedGetsTheCast(t *testing.T) {
 		b.proc, b.ready, b.protocol = p, make(chan struct{}), 9
 		close(b.ready)
 		b.mu.Unlock()
-		commands = func() (out []map[string]any) {
-			for {
-				select {
-				case line, ok := <-p.out:
-					if !ok {
-						return out
-					}
-					var c map[string]any
-					_ = json.Unmarshal(line, &c)
-					out = append(out, c)
-				default:
-					return out
-				}
-			}
-		}
+		commands = func() []map[string]any { return queuedCommands(p) }
 		connecting := func(device string) event {
 			return event{Event: "state", Session: &session{Device: device, Phase: "starting", Owner: &owner{ID: clientID}}}
 		}
@@ -207,4 +193,77 @@ func TestTheComputerStaysAwakeForADeviceThatIsntListed(t *testing.T) {
 	require.NoError(t, b.Play(context.Background(), "dlna:2"))
 	require.Eventually(t, func() bool { return lastCmd(commands) == "queue" }, testenv.Wait, 10*time.Millisecond)
 	assert.True(t, b.FedFromHere())
+}
+
+// A pause during the change to another device reaches the new one.
+func TestAPauseWhileTheCastChangesDevices(t *testing.T) {
+	playing := func(device, state string) event {
+		return event{Event: "state", Session: &session{Device: device, Phase: "casting", PlayerState: state, Owner: &owner{ID: clientID}}}
+	}
+	connecting := event{Event: "state", Session: &session{Device: "dlna:3", Phase: "starting", Owner: &owner{ID: clientID}}}
+	pause := func(b *Bridge) { b.SetPaused(true) }
+	for name, tc := range map[string]struct {
+		leaving, connecting func(*Bridge)
+		want                []string
+	}{
+		"while the first one ends":      {pause, nil, []string{"stop", "queue dlna:3", "pause"}},
+		"while the second one connects": {nil, pause, []string{"stop", "queue dlna:3", "pause"}},
+		"and taken back":                {pause, func(b *Bridge) { b.SetPaused(false) }, []string{"stop", "queue dlna:3"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, pl, _ := newBridge(t, "9")
+			p := &proc{out: make(chan []byte, 64), done: make(chan struct{})}
+			b.mu.Lock()
+			b.proc, b.ready, b.protocol = p, make(chan struct{}), 9
+			close(b.ready)
+			b.mu.Unlock()
+			sent := func() bool { b.mu.Lock(); defer b.mu.Unlock(); return len(b.sent) > 0 }
+			require.NoError(t, b.Play(context.Background(), "chromecast:1"))
+			require.Eventually(t, sent, testenv.Wait, time.Millisecond)
+			b.onEvent(p, playing("chromecast:1", "PLAYING"))
+			queuedCommands(p)
+
+			require.NoError(t, b.Play(context.Background(), "dlna:3"))
+			if tc.leaving != nil {
+				tc.leaving(b)
+			}
+			b.onEvent(p, event{Event: "state"})
+			require.Eventually(t, sent, testenv.Wait, time.Millisecond)
+			b.onEvent(p, connecting)
+			if tc.connecting != nil {
+				tc.connecting(b)
+			}
+			b.onEvent(p, connecting)
+			b.onEvent(p, playing("dlna:3", "PLAYING"))
+			b.onEvent(p, playing("dlna:3", "PLAYING"))
+			got := queuedCommands(p)
+			assert.Equal(t, tc.want, sentOnly(func() []map[string]any { return got }, "queue", "stop", "pause", "resume"))
+			paused := len(tc.want) == 3
+			pl.mu.Lock()
+			assert.Equal(t, paused, pl.pausedAt[len(pl.pausedAt)-3], "the player shows it while the device connects")
+			pl.mu.Unlock()
+
+			b.onEvent(p, playing("dlna:3", "PAUSED"))
+			b.SetPaused(false)
+			got = queuedCommands(p)
+			assert.Equal(t, []string{"resume"}, sentOnly(func() []map[string]any { return got }, "pause", "resume"), "from then on at once")
+		})
+	}
+}
+
+// queuedCommands takes what was sent to a helper that doesn't run.
+func queuedCommands(p *proc) (out []map[string]any) {
+	for {
+		select {
+		case line, ok := <-p.out:
+			if !ok {
+				return out
+			}
+			var c map[string]any
+			_ = json.Unmarshal(line, &c)
+			out = append(out, c)
+		default:
+			return out
+		}
+	}
 }

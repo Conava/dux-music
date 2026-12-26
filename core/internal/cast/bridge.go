@@ -143,13 +143,16 @@ type Bridge struct {
 	started bool
 	// leaving: another device was picked and the helper still ends the cast on
 	// the one before. The queue goes out once it has.
-	leaving     bool
-	device      string
-	sent        []uint64
-	gen         int
-	pendingSeek float64
-	items       []player.Item
-	at          int
+	leaving bool
+	// heard: the device picked has played. A pause before that is kept in
+	// pausing and sent then, as a device starts playing by itself.
+	heard, pausing bool
+	device         string
+	sent           []uint64
+	gen            int
+	pendingSeek    float64
+	items          []player.Item
+	at             int
 	// lookup ends the queue build in progress, nil when none is; wanted is the
 	// entry it starts at.
 	lookup context.CancelFunc
@@ -173,7 +176,7 @@ func New(cfg Config) *Bridge {
 
 // endLocked ends our cast and the stream lookups made for it.
 func (b *Bridge) endLocked() {
-	b.casting, b.started, b.leaving = false, false, false
+	b.casting, b.started, b.leaving, b.heard, b.pausing = false, false, false, false, false
 	b.cancelLookupLocked()
 }
 
@@ -378,6 +381,13 @@ func (b *Bridge) followLocked(prev *session) (detach bool, ranOut uint64, update
 		b.send(map[string]any{"cmd": "seek", "position": b.pendingSeek})
 		b.pendingSeek = -1
 	}
+	if s.Phase == "casting" && (s.PlayerState == "PLAYING" || s.PlayerState == "PAUSED") {
+		if b.pausing && s.PlayerState == "PLAYING" {
+			b.send(map[string]any{"cmd": "pause"})
+			s.Paused = true
+		}
+		b.heard, b.pausing = true, false
+	}
 	update = b.updateLocked()
 	if s.Index != b.at {
 		b.at = s.Index
@@ -526,7 +536,7 @@ func (b *Bridge) updateLocked() func() {
 	if b.replacedLocked(uid) {
 		return nil // the player has moved on from what still plays
 	}
-	pos, paused := s.position(time.Now()), s.Paused || s.PlayerState == "PAUSED"
+	pos, paused := s.position(time.Now()), b.pausing || s.Paused || s.PlayerState == "PAUSED"
 	vol := -1.0
 	if s.CanVolume {
 		vol = s.Volume * 100
@@ -607,7 +617,7 @@ func (b *Bridge) repickLocked(device string) {
 	}
 	b.gen++
 	b.cancelLookupLocked()
-	b.started, b.leaving, b.sent, b.at = false, true, nil, -1
+	b.started, b.leaving, b.heard, b.sent, b.at = false, true, false, nil, -1
 	b.send(map[string]any{"cmd": "stop"})
 }
 
@@ -656,7 +666,7 @@ func (b *Bridge) StopCast(ctx context.Context, resume bool) error {
 		b.mu.Unlock()
 		return nil
 	}
-	resume = resume && b.sess != nil && !b.sess.Paused && b.sess.PlayerState != "PAUSED"
+	resume = resume && !b.pausing && b.sess != nil && !b.sess.Paused && b.sess.PlayerState != "PAUSED"
 	b.endLocked()
 	b.send(map[string]any{"cmd": "stop"})
 	b.releaseIfIdle()
@@ -951,6 +961,10 @@ func (b *Bridge) SetPaused(paused bool) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.casting && !b.heard {
+		b.pausing = paused
+		return
+	}
 	b.send(map[string]any{"cmd": cmd})
 }
 

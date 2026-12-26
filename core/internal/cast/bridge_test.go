@@ -70,8 +70,10 @@ type fakePlayer struct {
 	remote  player.Remote
 	items   []player.Item
 	updates []uint64
-	detach  int
-	ranOut  int
+	// pausedAt is what each of the updates said about pause.
+	pausedAt []bool
+	detach   int
+	ranOut   int
 	// final is what Load reports: the queue ends at a stop rule.
 	final bool
 	// decline: RemoteRanOut leaves the cast alone, as the player does when
@@ -112,8 +114,9 @@ func (p *fakePlayer) RemoteRanOut(_ context.Context, uid uint64) error {
 	return nil
 }
 
-func (p *fakePlayer) RemoteUpdate(_ context.Context, uid uint64, _ float64, _ bool, _ float64) error {
+func (p *fakePlayer) RemoteUpdate(_ context.Context, uid uint64, _ float64, paused bool, _ float64) error {
 	p.mu.Lock()
+	p.pausedAt = append(p.pausedAt, paused)
 	p.updates = append(p.updates, uid)
 	p.current = uid
 	p.mu.Unlock()
