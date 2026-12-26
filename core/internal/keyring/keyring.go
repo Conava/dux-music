@@ -173,6 +173,18 @@ func (s *Store) Available() error {
 	return err
 }
 
+// Check says whether stored logins can be removed now. Delete can't: without a
+// service, or with KeePassXC locked, it finds nothing and reports success.
+func (s *Store) Check() error {
+	b, err := s.backend()
+	if err != nil {
+		return err
+	}
+	// A search for nothing, which a locked service answers with ErrLocked.
+	_, _, err = b.get(attrs("dmusic-check", ""))
+	return err
+}
+
 // Delete removes every secret of a library.
 func (s *Store) Delete(libraryID string) error {
 	b, err := s.backend()

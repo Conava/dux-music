@@ -82,11 +82,12 @@ func openQueue(path string) *queue {
 // setAside keeps a file this version can't read next to it instead of
 // overwriting it.
 func setAside(path string) {
-	if err := os.Rename(path, path+".unreadable"); err != nil {
+	aside := atomicfile.Aside(path)
+	if err := os.Rename(path, aside); err != nil {
 		log.Warnf("%s is unreadable and couldn't be set aside: %v", filepath.Base(path), err)
 		return
 	}
-	log.Warnf("%s is unreadable; kept as %s.unreadable", filepath.Base(path), filepath.Base(path))
+	log.Warnf("%s is unreadable; kept as %s", filepath.Base(path), filepath.Base(aside))
 }
 
 func (q *queue) add(p pending) {

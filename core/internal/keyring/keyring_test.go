@@ -225,3 +225,22 @@ func TestDeleteRemovesOldEntriesToo(t *testing.T) {
 	require.Len(t, f.items, 1)
 	assert.Equal(t, "other", f.items[0]["library"])
 }
+
+func TestCheckSaysWhetherLoginsCanBeRemoved(t *testing.T) {
+	for name, c := range map[string]struct {
+		open func() (backend, error)
+		want error
+	}{
+		"answers":    {func() (backend, error) { return &fakeService{items: map[string]string{}}, nil }, nil},
+		"locked":     {func() (backend, error) { return lockedService{}, nil }, ErrLocked},
+		"no service": {func() (backend, error) { return nil, errors.New("nothing on the bus") }, ErrUnavailable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.ErrorIs(t, (&Store{open: c.open}).Check(), c.want)
+		})
+	}
+}
+
+type lockedService struct{ backend }
+
+func (lockedService) get(map[string]string) (string, bool, error) { return "", false, ErrLocked }

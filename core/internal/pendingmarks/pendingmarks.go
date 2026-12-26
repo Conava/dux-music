@@ -67,10 +67,11 @@ func Open(path string) *Queue {
 		Items   []Change `json:"items"`
 	}
 	if json.Unmarshal(data, &saved) != nil || saved.Version != 1 {
-		if err := os.Rename(path, path+".unreadable"); err != nil {
+		aside := atomicfile.Aside(path)
+		if err := os.Rename(path, aside); err != nil {
 			log.Warnf("%s is unreadable and couldn't be set aside: %v", filepath.Base(path), err)
 		} else {
-			log.Warnf("%s is unreadable; set aside as %s.unreadable", filepath.Base(path), filepath.Base(path))
+			log.Warnf("%s is unreadable; set aside as %s", filepath.Base(path), filepath.Base(aside))
 		}
 		return q
 	}

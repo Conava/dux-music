@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const assert = require("assert");
 
-const B = new Function(fs.readFileSync(path.join(__dirname, "../Services/Backup.js"), "utf8").replace(".pragma library", "") + "; return { preselected, modes };")();
+const B = new Function(fs.readFileSync(path.join(__dirname, "../Services/Backup.js"), "utf8").replace(".pragma library", "") + "; return { preselected, modes, fileNames };")();
 
 const parts = [
     { "id": "settings", "count": 3, "current": 3, "addable": false },
@@ -14,6 +14,12 @@ const parts = [
 
 // a part that would only remove what is here starts unticked
 assert.deepStrictEqual(B.preselected(parts), { "settings": true, "playlists": false, "history": true, "rules": true });
+
+// unsent scrobbles may have gone out since
+assert.deepStrictEqual(B.preselected([{ "id": "scrobbles", "count": 2, "current": 0 }]), { "scrobbles": false });
+
+assert.strictEqual(B.fileNames(["settings/ui-settings.json", "lyrics"]), "ui-settings.json, lyrics");
+assert.strictEqual(B.fileNames(undefined), "");
 
 // replacing takes every ticked part
 assert.deepStrictEqual(B.modes(parts, { "settings": true, "playlists": true }, false), { "settings": "replace", "playlists": "replace" });

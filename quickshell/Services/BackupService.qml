@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import qs.Common
+import "Backup.js" as Backup
 
 // Backups of the app's data: the daemon writes, checks and restores them.
 Singleton {
@@ -11,12 +12,12 @@ Singleton {
 
     readonly property var log: Log.scoped("BackupService")
 
-    // backup.status: {canUndo, result: {at, error, parts, undo, seen}, auto: {written, error}}
+    // backup.status: {canUndo, undoFrom, result: {at, error, reason, tick, parts, undo, aside, kept, seen}, auto: {written, error, leftOut}}
     property var status: ({
             "canUndo": false,
             "auto": {}
         })
-    // how the last "Back up" went, "" before one
+    // how the last backup or restore went, "" before one
     property string message: ""
     property bool failed: false
     property bool busy: false
@@ -29,16 +30,60 @@ Singleton {
         message = "";
         DaemonBridge.request("backup.create", {
             "path": path
-        }, null, () => {
+        }, null, made => {
             root.busy = false;
-            root.failed = false;
-            root.message = I18n.tr("Backed up to %1", "status after writing a backup, %1 is the file").arg(path);
+            root.failed = (made.leftOut ?? []).length > 0;
+            const done = I18n.tr("Backed up to %1", "status after writing a backup, %1 is the file").arg(path);
+            root.message = root.failed ? Phrases.join(done, root.leftOutText(made.leftOut)) : done;
         }, error => {
             root.busy = false;
             root.failed = true;
-            root.message = I18n.tr("Couldn't back up to %1", "status after a backup failed, %1 is the file").arg(path);
+            root.message = /disk is full/.test(error) ? I18n.tr("Couldn't back up. The disk is full.", "status after a backup failed") : I18n.tr("Couldn't back up to %1", "status after a backup failed, %1 is the file").arg(path);
             root.log.warn("backup.create", error);
         }, _timeout);
+    }
+
+    function partName(id) {
+        switch (id) {
+        case "settings":
+            return I18n.tr("Settings and layout", "part of a backup");
+        case "libraries":
+            return I18n.tr("Libraries", "part of a backup");
+        case "favorites":
+            return I18n.tr("Favorites and ratings", "part of a backup");
+        case "playlists":
+            return I18n.tr("Playlists", "part of a backup");
+        case "history":
+            return I18n.tr("Listening history", "part of a backup");
+        case "rules":
+            return I18n.tr("Download rules", "part of a backup");
+        case "scrobbles":
+            return I18n.tr("Unsent scrobbles", "part of a backup");
+        case "hidden":
+            return I18n.tr("Hidden songs and artists", "part of a backup");
+        case "lyrics":
+            return I18n.tr("Chosen lyrics and timing", "part of a backup");
+        }
+        return id;
+    }
+
+    // why a restore was not done, from its reason and the parts to tick
+    function refusedText(reason, tick) {
+        switch (reason) {
+        case "damaged":
+            return I18n.tr("Data here is damaged. Also restore %1 with Replace.", "why a restore was refused, %1 is a list of parts").arg((tick ?? []).map(partName).join(", "));
+        case "keyring":
+            return I18n.tr("Couldn't restore. Unlock or start the keyring first.", "why a restore was refused");
+        case "logins":
+            return I18n.tr("Couldn't restore. Some logins were removed.", "why a restore failed");
+        case "space":
+            return I18n.tr("Couldn't restore. Not enough disk space.", "why a restore was refused");
+        }
+        return I18n.tr("Couldn't restore the backup", "toast when a restore fails");
+    }
+
+    function leftOutText(leftOut) {
+        return I18n.tr("Couldn't read %1", "what a backup had to leave out, %1 is a list of file names").arg(Backup.fileNames(leftOut));
     }
 
     // then(info) gets {version, created, parts: [{id, count, current, addable}]}
@@ -72,9 +117,11 @@ Singleton {
 
     function _restart(method, params) {
         busy = true;
-        DaemonBridge.request(method, params, I18n.tr("Couldn't restore the backup", "toast when a restore fails"), null, error => {
+        message = "";
+        DaemonBridge.request(method, params, null, null, error => {
             root.busy = false;
             root.log.warn(method, error);
+            root._tell(true, root.refusedText(/disk is full|free space/.test(error) ? "space" : "", []));
         }, _timeout);
     }
 
@@ -86,15 +133,27 @@ Singleton {
         });
     }
 
+    // on screen as a toast, and kept on the Backup card
+    function _tell(bad, text) {
+        failed = bad;
+        message = text;
+        DaemonBridge.notice(text);
+    }
+
     // a restore restarts the window, so its outcome is told by the next one
     function _report(result) {
         if (!result || result.seen)
             return;
         if (result.error) {
             log.warn("restore", result.error);
-            DaemonBridge.notice(I18n.tr("Couldn't restore the backup", "toast when a restore fails"));
+            _tell(true, refusedText(result.reason, result.tick));
         } else {
-            DaemonBridge.notice(result.undo ? I18n.tr("Restore undone", "toast after undoing a restore") : I18n.tr("Backup restored", "toast after restoring a backup"));
+            let text = result.undo ? I18n.tr("Restore undone", "toast after undoing a restore") : I18n.tr("Backup restored", "toast after restoring a backup");
+            if ((result.aside ?? []).length > 0)
+                text = Phrases.join(text, I18n.tr("Damaged files kept as %1", "after a restore replaced files it couldn't read, %1 is a list of files").arg(result.aside.join(", ")));
+            if (result.kept)
+                text = Phrases.join(text, I18n.tr("Replaced data is in %1", "after undoing a restore, %1 is a backup file").arg(result.kept));
+            _tell(false, text);
         }
         DaemonBridge.request("backup.seen", null, null, null);
     }

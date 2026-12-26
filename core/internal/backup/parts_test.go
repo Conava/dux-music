@@ -259,6 +259,7 @@ func TestEverythingOrNothing(t *testing.T) {
 
 type lockedKeyring struct{}
 
+func (lockedKeyring) Check() error        { return nil }
 func (lockedKeyring) Delete(string) error { return errors.New("the keyring is locked") }
 
 func TestARestoreThatCantBeDoneChangesNothing(t *testing.T) {
@@ -273,7 +274,7 @@ func TestARestoreThatCantBeDoneChangesNothing(t *testing.T) {
 		keys  Secrets
 		want  string
 	}{
-		{"a folder where a file goes", func(d Dirs) { require.NoError(t, os.MkdirAll(filepath.Join(d.Config, "cache.json", "x"), 0o700)) }, &secrets{}, "is a folder"},
+		{"a folder where a file goes", func(d Dirs) { require.NoError(t, os.MkdirAll(filepath.Join(d.Config, "cache.json", "x"), 0o700)) }, &secrets{}, "is a directory"},
 		{"a login that can't be removed", func(Dirs) {}, lockedKeyring{}, "keyring is locked"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

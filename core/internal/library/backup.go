@@ -2,7 +2,10 @@ package library
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"slices"
+	"strings"
 
 	"github.com/Conava/dux-music/core/internal/source"
 )
@@ -58,10 +61,48 @@ func (s *Store) RestoreMarks(ctx context.Context, marks []Mark, replace bool) er
 	return tx.Commit()
 }
 
+// OtherData says whether b reads another server's or account's data than a
+// did, so what was kept by id under a no longer names the same things.
+func OtherData(a, b source.Library) bool {
+	was, _ := a.Config["url"].(string)
+	now, _ := b.Config["url"].(string)
+	if a.Kind != b.Kind || otherServer(was, now) {
+		return true
+	}
+	// A library without an account has nothing of another one.
+	if anonymous, _ := a.Config[source.ConfigAnonymous].(bool); anonymous {
+		return false
+	}
+	text := func(l source.Library, key string) string {
+		v, _ := l.Config[key].(string)
+		return v
+	}
+	// The account's id survives a change of its handle and of its place in the
+	// sign-in order.
+	if ka, kb := text(a, "accountKey"), text(b, "accountKey"); ka != "" && kb != "" {
+		return ka != kb
+	}
+	if ua, ub := text(a, "username"), text(b, "username"); ua != "" && ub != "" && !strings.EqualFold(ua, ub) {
+		return true
+	}
+	// No stored index is the first account.
+	index := func(l source.Library) float64 {
+		n, _ := l.Config["accountIndex"].(float64)
+		return n
+	}
+	return index(a) != index(b) || text(a, "accountPage") != text(b, "accountPage")
+}
+
 // RestoreLibraries writes the libraries of a backup: with replace, those it
 // doesn't name are removed with their index; else libraries already here stay
-// as they are. A changed or new library is scanned again.
+// as they are. A changed or new library is scanned again. A library that
+// reads other data now (OtherData) loses its index and, when its server
+// changed or it syncs favorites, its marks.
 func (s *Store) RestoreLibraries(ctx context.Context, libs []source.Library, replace bool) error {
+	current, err := s.Libraries(ctx)
+	if err != nil {
+		return err
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -74,6 +115,12 @@ func (s *Store) RestoreLibraries(ctx context.Context, libs []source.Library, rep
 			return err
 		}
 		keep = append(keep, l.ID)
+		i := slices.IndexFunc(current, func(c source.Library) bool { return c.ID == l.ID })
+		if replace && i >= 0 && OtherData(current[i], l) {
+			if err := forgetData(ctx, tx, current[i], l); err != nil {
+				return err
+			}
+		}
 		conflict := "DO NOTHING"
 		if replace {
 			// Only a library that reads other tracks now is scanned again.
@@ -96,6 +143,27 @@ func (s *Store) RestoreLibraries(ctx context.Context, libs []source.Library, rep
 		}
 	}
 	return tx.Commit()
+}
+
+func forgetData(ctx context.Context, tx *sql.Tx, was, now source.Library) error {
+	queries := []string{
+		"DELETE FROM tracks WHERE library_id = ?",
+		"DELETE FROM albums WHERE library_id = ?",
+		"DELETE FROM artists WHERE library_id = ?",
+		"DELETE FROM item_artists WHERE library_id = ?",
+	}
+	before, _ := was.Config["url"].(string)
+	after, _ := now.Config["url"].(string)
+	// Another account of the same server keeps the app's own hearts.
+	if configSyncFavorites(was.Config) || was.Kind != now.Kind || otherServer(before, after) {
+		queries = append(queries, "DELETE FROM marks WHERE library_id = ?")
+	}
+	for _, q := range queries {
+		if _, err := tx.ExecContext(ctx, q, was.ID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // OtherServer says whether two server addresses are different servers, so a

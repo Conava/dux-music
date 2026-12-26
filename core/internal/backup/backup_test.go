@@ -30,7 +30,14 @@ const (
 
 var ctx = context.Background()
 
-type secrets struct{ deleted []string }
+// secrets stands for the keyring: down is why it doesn't answer, after how
+// many logins it stops doing so.
+type secrets struct {
+	deleted []string
+	down    error
+}
+
+func (s *secrets) Check() error { return s.down }
 
 func (s *secrets) Delete(id string) error { s.deleted = append(s.deleted, id); return nil }
 

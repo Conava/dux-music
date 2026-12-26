@@ -13,8 +13,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/duxlabs-dev/dux-go/log"
+
+	"github.com/Conava/dux-music/core/internal/atomicfile"
 
 	"github.com/Conava/dux-music/core/internal/history"
 	"github.com/Conava/dux-music/core/internal/library"
@@ -33,10 +36,24 @@ type builder struct {
 	d        Dirs
 	in, work string
 	modes    map[string]string
+	undo     bool
 	ops      []operation
+	// leftOut is what the backup couldn't read and copied what the copy for
+	// Undo holds.
+	leftOut []string
+	current Manifest
+	// aside are the targets that hold a damaged file.
+	aside map[string]bool
 	// forget are libraries whose stored login belongs to another server than
-	// the one the backup names.
-	forget []string
+	// the one the backup names, stale those gone or reading other data, moved
+	// the latter without the removed ones. had are the libraries here before.
+	forget, stale, moved, had []string
+}
+
+// dbsOf are the databases a part is read from.
+var dbsOf = map[string]func(Dirs) string{
+	"libraries": Dirs.libraryDB, "favorites": Dirs.libraryDB, "playlists": Dirs.playlistsDB,
+	"history": Dirs.historyDB, "hidden": Dirs.historyDB,
 }
 
 // prepare makes the copy for Undo and every new file, and lists what finishes
@@ -48,56 +65,252 @@ func prepare(ctx context.Context, d Dirs, req request, secrets Secrets, version 
 			c.Parts = append(c.Parts, p)
 		}
 	}
+	if err := intact(d.unpacked(), req); err != nil {
+		return c, err
+	}
 	work, err := scratch(d)
 	if err != nil {
 		return c, err
 	}
 	defer os.RemoveAll(work)
-	b := &builder{ctx: ctx, d: d, in: d.unpacked(), work: work, modes: req.Modes}
+	b := &builder{ctx: ctx, d: d, in: d.unpacked(), work: work, modes: req.Modes, undo: req.Undo,
+		leftOut: req.Manifest.LeftOut, aside: map[string]bool{}}
 
 	before := slices.Clone(c.Parts)
-	// Replacing the libraries takes the favorites of the removed ones along.
-	if req.Modes["libraries"] == Replace && !slices.Contains(before, "favorites") {
-		before = append(before, "favorites")
+	// Replacing the libraries takes the favorites of the removed ones along,
+	// and one that moved loses what waits to be sent.
+	if req.Modes["libraries"] == Replace {
+		for _, p := range []string{"favorites", "scrobbles"} {
+			if !slices.Contains(before, p) {
+				before = append(before, p)
+			}
+		}
 	}
 	undo := filepath.Join(work, "before")
-	m, err := collect(ctx, d, undo, version, before, true)
+	// Only a damaged database may be replaced without a copy of it.
+	damaged := map[string]bool{}
+	m, err := collect(ctx, d, undo, version, before, func(part string, err error) bool {
+		db := dbsOf[part]
+		if db == nil || !corrupt(err) {
+			return false
+		}
+		damaged[db(d)] = true
+		return true
+	})
 	if err != nil {
 		return c, fmt.Errorf("copy the current data: %w", err)
 	}
-	archive := filepath.Join(work, "before"+Ext)
-	if err := writeArchive(archive, undo, m); err != nil {
-		return c, fmt.Errorf("copy the current data: %w", err)
+	if err := wholly(d, req, damaged); err != nil {
+		return c, err
+	}
+	maps.Copy(b.aside, damaged)
+	b.current = m
+	for _, name := range m.LeftOut {
+		switch name {
+		case "hidden/hidden.json":
+			b.aside[d.uiState()] = true
+		case "settings/scrobble.json":
+			b.aside[d.scrobbles()] = true
+		case "favorites/pending.json":
+			b.aside[d.pendingPath()] = true
+		default:
+			if path, ok := d.target(name); ok {
+				b.aside[path] = true
+			}
+		}
 	}
 	step()
 
-	for _, build := range []func() error{b.settings, b.rules, b.library, b.playlists, b.history, b.scrobbles, b.hidden, b.lyrics} {
+	for _, build := range []func() error{b.settings, b.rules, b.library, b.pending, b.playlists, b.history, b.scrobbles, b.hidden, b.lyrics} {
 		if err := build(); err != nil {
 			return c, err
 		}
 		step()
 	}
-	// Last, so that a restore which fails above keeps the older copy.
-	if err := b.put("data/before-restore", archive); err != nil {
-		return c, err
-	}
-	for _, id := range b.forget {
-		if err := secrets.Delete(id); err != nil {
-			return c, fmt.Errorf("remove the login of a server whose address changes: %w", err)
+	if len(b.forget) > 0 {
+		if err := secrets.Check(); err != nil {
+			return c, noKeyring(err)
 		}
 	}
-	c.Ops = b.ops
+	// Last, so that a restore which fails above keeps the older copies.
+	archive, err := b.archive(undo, m)
+	switch {
+	case err != nil:
+	case req.Undo:
+		if err = b.pop(); err == nil {
+			err = b.put(keptName, archive)
+		}
+	default:
+		err = b.push(archive)
+	}
+	if err != nil {
+		return c, fmt.Errorf("copy the current data: %w", err)
+	}
+	c.Ops, c.Forget, c.Stale = b.ops, b.forget, b.stale
+	for i, op := range c.Ops {
+		if path, _ := d.target(op.Name); b.aside[path] && exists(path) {
+			c.Ops[i].Aside = strings.TrimPrefix(atomicfile.Aside(path), path)
+		}
+	}
 	return c, nil
 }
 
-// put stages the file src under a target's name.
+// intact checks the unpacked files of the chosen parts: one that went missing
+// or lost its content would read as "the backup has none".
+func intact(dir string, req request) error {
+	for name, want := range req.Manifest.Files {
+		if req.Modes[partOf(name)] == "" {
+			continue
+		}
+		f, err := os.Open(filepath.Join(dir, name))
+		if err != nil {
+			return damaged(name + " is gone")
+		}
+		sum, err := checksum(f)
+		f.Close()
+		if err != nil {
+			return err
+		}
+		if sum != want.SHA256 {
+			return damaged(name + " doesn't match its checksum")
+		}
+	}
+	return nil
+}
+
+// wholly refuses to replace a damaged database unless every part kept in it is
+// replaced: the rest of it would be lost.
+func wholly(d Dirs, req request, damaged map[string]bool) error {
+	for db := range damaged {
+		var parts, missing []string
+		for _, p := range Parts {
+			if at := dbsOf[p]; at == nil || at(d) != db || !hasPart(req.Manifest, p) {
+				continue
+			}
+			parts = append(parts, p)
+			if req.Modes[p] != Replace {
+				missing = append(missing, p)
+			}
+		}
+		if len(missing) > 0 {
+			return &refusal{reason: reasonDamaged, tick: parts, err: fmt.Errorf("%s is damaged; restore %s with replace", filepath.Base(db), strings.Join(parts, " and "))}
+		}
+	}
+	return nil
+}
+
+// there says a current database can be read.
+func (b *builder) there(path string) bool { return exists(path) && !b.aside[path] }
+
+// left says the backup doesn't hold this because it couldn't be read.
+func (b *builder) left(name string) bool { return slices.Contains(b.leftOut, name) }
+
+// archive writes what the restore replaces, collected in dir, into one checked
+// backup file.
+func (b *builder) archive(dir string, m Manifest) (string, error) {
+	// Waiting plays are only changed for a library that moved: putting them back
+	// otherwise would send again what went out since.
+	if b.modes["scrobbles"] == "" && len(b.moved) == 0 {
+		delete(m.Parts, "scrobbles")
+		delete(m.Files, "scrobbles/scrobble-queue.json")
+	}
+	// A login that goes takes its header values with it, so the copy must not
+	// name them.
+	if _, ok := m.Files["libraries/libraries.json"]; ok && len(b.forget) > 0 {
+		path := filepath.Join(dir, "libraries/libraries.json")
+		var libs []source.Library
+		if err := readJSON(path, &libs); err != nil {
+			return "", err
+		}
+		for _, l := range libs {
+			if slices.Contains(b.forget, l.ID) {
+				dropSignIn(l.Config)
+			}
+		}
+		if err := writeJSON(path, libs); err != nil {
+			return "", err
+		}
+		if err := addFile(&m, dir, "libraries/libraries.json"); err != nil {
+			return "", err
+		}
+	}
+	archive := filepath.Join(b.work, "before"+Ext)
+	check := restorable(b.ctx, b.work)
+	return archive, writeArchive(archive, dir, m, func(written string) error {
+		// The copies are in the archive now; checking it needs their room.
+		if err := os.RemoveAll(dir); err != nil {
+			return err
+		}
+		return check(written)
+	})
+}
+
+// push keeps the archive as the newest copy for Undo and drops the oldest.
+func (b *builder) push(archive string) error {
+	for i := len(slotNames) - 1; i > 0; i-- {
+		if src := b.d.slot(i - 1); exists(src) {
+			if err := b.put(slotNames[i], src); err != nil {
+				return err
+			}
+		}
+	}
+	return b.put(slotNames[0], archive)
+}
+
+// pop drops the newest copy, which is being restored.
+func (b *builder) pop() error {
+	for i, name := range slotNames {
+		if i+1 < len(slotNames) && exists(b.d.slot(i+1)) {
+			if err := b.put(name, b.d.slot(i+1)); err != nil {
+				return err
+			}
+		} else if exists(b.d.slot(i)) {
+			b.remove(name)
+		}
+	}
+	return nil
+}
+
+// put stages the file src under a target's name, as a second name for the same
+// bytes where the file system can. src must not be written to afterwards.
 func (b *builder) put(name, src string) error {
+	path, err := b.stagedPath(name)
+	if err != nil {
+		return err
+	}
 	f, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	return b.stageFile(name, f)
+	if err := errors.Join(f.Chmod(0o600), f.Sync()); err != nil {
+		return err
+	}
+	if os.Link(src, path) != nil {
+		return b.stageFile(name, f)
+	}
+	syncDir(filepath.Dir(path))
+	b.ops = append(b.ops, operation{Name: name})
+	return nil
+}
+
+// stagedPath is where a target's new file waits, with nothing there.
+func (b *builder) stagedPath(name string) (string, error) {
+	path, ok := b.d.target(name)
+	if !ok {
+		return "", fmt.Errorf("unknown file %q", name)
+	}
+	// A folder in the way would stop the rename after the commit.
+	if st, err := os.Lstat(path); err == nil && st.IsDir() {
+		return "", fmt.Errorf("%s is a folder", path)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return "", err
+	}
+	if err := os.Remove(path + staged); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	return path + staged, nil
 }
 
 func (b *builder) write(name string, data []byte) error {
@@ -112,22 +325,12 @@ func (b *builder) writeJSON(name string, v any) error {
 	return b.write(name, data)
 }
 
-func (b *builder) stageFile(name string, r io.Reader) (err error) {
-	path, ok := b.d.target(name)
-	if !ok {
-		return fmt.Errorf("unknown file %q", name)
-	}
-	// A folder in the way would stop the rename after the commit.
-	if st, err := os.Lstat(path); err == nil && st.IsDir() {
-		return fmt.Errorf("%s is a folder", path)
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+func (b *builder) stageFile(name string, r io.Reader) error {
+	path, err := b.stagedPath(name)
+	if err != nil {
 		return err
 	}
-	if err := os.Remove(path + staged); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	out, err := os.OpenFile(path+staged, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	out, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
@@ -162,12 +365,11 @@ func (b *builder) replace(name string) error {
 	if src := b.from(name); src != "" {
 		return b.put(name, src)
 	}
-	b.remove(name)
+	if !b.left(name) {
+		b.remove(name)
+	}
 	return nil
 }
-
-// startAtLogin belongs to this machine's login entry, so a restore keeps it.
-const startAtLogin = "startAtLogin"
 
 func (b *builder) settings() error {
 	if b.modes["settings"] == "" {
@@ -184,8 +386,15 @@ func (b *builder) settings() error {
 	return b.accounts()
 }
 
+// deviceKeys are the settings about this machine, its login entry and its
+// backup folder, which a restore keeps.
+var deviceKeys = []string{"startAtLogin", "backupFolder", "backupInterval"}
+
 func (b *builder) playback() error {
 	const name = "settings/settings.json"
+	if b.left(name) {
+		return nil
+	}
 	var cur, next map[string]json.RawMessage
 	if path, _ := b.d.target(name); readJSON(path, &cur) != nil {
 		cur = nil
@@ -195,17 +404,24 @@ func (b *builder) playback() error {
 			return err
 		}
 	}
-	mine, keep := cur[startAtLogin]
-	_, theirs := next[startAtLogin]
-	if !keep && !theirs {
-		return b.replace(name)
-	}
-	delete(next, startAtLogin)
-	if keep {
-		if next == nil {
-			next = map[string]json.RawMessage{}
+	touched := false
+	for _, k := range deviceKeys {
+		mine, keep := cur[k]
+		_, theirs := next[k]
+		if !keep && !theirs {
+			continue
 		}
-		next[startAtLogin] = mine
+		touched = true
+		delete(next, k)
+		if keep {
+			if next == nil {
+				next = map[string]json.RawMessage{}
+			}
+			next[k] = mine
+		}
+	}
+	if !touched || next == nil {
+		return b.replace(name)
 	}
 	return b.writeJSON(name, next)
 }
@@ -214,6 +430,9 @@ func (b *builder) playback() error {
 // which is about the accounts signed in here.
 func (b *builder) accounts() error {
 	const name = "settings/scrobble.json"
+	if b.left(name) {
+		return nil
+	}
 	var cur, next map[string]json.RawMessage
 	if err := readJSON(b.d.scrobbles(), &cur); err != nil {
 		log.Warnf("backup: scrobble.json is unreadable and replaced: %v", err)
@@ -247,10 +466,10 @@ func (b *builder) rules() error {
 	return errors.Join(b.replace("rules/cache.json"), b.replace("rules/save-rules.json"))
 }
 
-// workCopy copies a database that is there into the scratch folder.
+// workCopy copies a database that can be read into the scratch folder.
 func (b *builder) workCopy(src string) (string, error) {
 	path := filepath.Join(b.work, filepath.Base(src))
-	if !exists(src) {
+	if !b.there(src) {
 		return path, nil
 	}
 	return path, snapshot(b.ctx, src, path)
@@ -262,7 +481,7 @@ func (b *builder) putDB(name, path string) error {
 	if err := sealDB(b.ctx, path); err != nil {
 		return err
 	}
-	if cur, _ := b.d.target(name); exists(cur) {
+	if cur, _ := b.d.target(name); b.there(cur) {
 		if err := sealDB(b.ctx, cur); err != nil {
 			log.Warnf("backup: %v", err)
 		}
@@ -284,15 +503,14 @@ func (b *builder) library() error {
 		}
 	}
 	var marks []library.Mark
-	var queued pending
 	if favMode != "" {
-		if err := errors.Join(b.read("favorites/marks.json", &marks), b.read("favorites/pending.json", &queued)); err != nil {
+		if err := b.read("favorites/marks.json", &marks); err != nil {
 			return err
 		}
 	}
 	current := b.d.libraryDB()
 	// Without a database and with nothing to put into one there is nothing to do.
-	if !exists(current) && len(libs) == 0 && len(marks) == 0 && len(queued.Items) == 0 {
+	if !b.there(current) && len(libs) == 0 && len(marks) == 0 {
 		return nil
 	}
 	path, err := b.workCopy(current)
@@ -316,9 +534,6 @@ func (b *builder) library() error {
 		if err := s.RestoreMarks(b.ctx, marks, favMode == Replace); err != nil {
 			return err
 		}
-		if err := b.pending(s, queued, favMode); err != nil {
-			return err
-		}
 	}
 	if err := s.Close(); err != nil {
 		return err
@@ -334,54 +549,168 @@ func (b *builder) read(name string, v any) error {
 	return nil
 }
 
+// dropSignIn removes what only works with values kept in the keyring, or a
+// file of this device.
+func dropSignIn(config map[string]any) {
+	delete(config, source.ConfigHeaders)
+	delete(config, source.ConfigClientCert)
+}
+
+// changedServers decides what of the stored logins and of the backup's
+// connection settings may be used. libs is changed to match.
 func (b *builder) changedServers(s *library.Store, libs []source.Library) error {
 	cur, err := s.Libraries(b.ctx)
 	if err != nil {
 		return err
 	}
 	replace := b.modes["libraries"] == Replace
+	for _, c := range cur {
+		b.had = append(b.had, c.ID)
+		if replace && !slices.ContainsFunc(libs, func(l source.Library) bool { return l.ID == c.ID }) {
+			b.stale = append(b.stale, c.ID)
+			// The restore being undone brought it, and two undos can bring it
+			// back at another address.
+			if b.undo && signsIn(c) {
+				b.forget = append(b.forget, c.ID)
+			}
+		}
+	}
 	for _, l := range libs {
 		i := slices.IndexFunc(cur, func(c source.Library) bool { return c.ID == l.ID })
-		if i < 0 || !replace {
+		if i < 0 {
+			// A login left behind by a removed library belongs to where that
+			// one was. Undo brings back what the app itself removed.
+			if !b.undo {
+				if signsIn(l) {
+					b.forget = append(b.forget, l.ID)
+				}
+				delete(l.Config, source.ConfigSecondURL)
+				delete(l.Config, source.ConfigTrust)
+				dropSignIn(l.Config)
+			}
+			continue
+		}
+		if !replace {
 			continue
 		}
 		was, _ := cur[i].Config["url"].(string)
 		now, _ := l.Config["url"].(string)
-		if cur[i].Kind != l.Kind || library.OtherServer(was, now) {
+		forget := cur[i].Kind != l.Kind || library.OtherServer(was, now) ||
+			strings.HasPrefix(strings.ToLower(was), "https:") && strings.HasPrefix(strings.ToLower(now), "http:")
+		if forget && (signsIn(l) || signsIn(cur[i])) {
 			b.forget = append(b.forget, l.ID)
+		}
+		if library.OtherData(cur[i], l) {
+			b.moved = append(b.moved, l.ID)
+			b.stale = append(b.stale, l.ID)
+		}
+		if !b.undo {
+			keepKnown(l.Config, cur[i].Config)
+		}
+		if forget {
+			dropSignIn(l.Config)
 		}
 	}
 	return nil
 }
 
-// pending writes the favorite changes still waiting for their servers.
-func (b *builder) pending(s *library.Store, theirs pending, mode string) error {
-	libs, err := s.Libraries(b.ctx)
-	if err != nil {
-		return err
+// signsIn says whether a library can have a login in the keyring.
+func signsIn(l source.Library) bool {
+	anonymous, _ := l.Config[source.ConfigAnonymous].(bool)
+	return l.Kind != "local" && !anonymous
+}
+
+// keepKnown drops the connection settings of a backup that this device doesn't
+// have: a second address or a certificate nobody accepted here, and headers or
+// a client certificate without their secrets.
+func keepKnown(theirs, mine map[string]any) {
+	same := func(key string) bool { return fmt.Sprint(theirs[key]) == fmt.Sprint(mine[key]) }
+	for _, key := range []string{source.ConfigSecondURL, source.ConfigHeaders, source.ConfigClientCert} {
+		if !same(key) {
+			delete(theirs, key)
+		}
 	}
-	known := func(c pendingmarks.Change) bool {
-		return slices.ContainsFunc(libs, func(l source.Library) bool { return l.ID == c.Library })
+	accepted, _ := mine[source.ConfigTrust].(map[string]any)
+	trust, _ := theirs[source.ConfigTrust].(map[string]any)
+	maps.DeleteFunc(trust, func(address string, print any) bool { return fmt.Sprint(accepted[address]) != fmt.Sprint(print) })
+	if len(trust) == 0 {
+		delete(theirs, source.ConfigTrust)
+	}
+}
+
+// pending writes the favorite changes still waiting for their servers. Those
+// of the backup are taken only for a library that wasn't here: they may have
+// been sent since.
+func (b *builder) pending() error {
+	mode := b.modes["favorites"]
+	const name = "favorites/pending.json"
+	path := b.d.pendingPath()
+	if mode == "" && (len(b.moved) == 0 || !exists(path)) {
+		return nil
+	}
+	var cur, theirs pending
+	if err := readJSON(path, &cur); err != nil {
+		log.Warnf("backup: pending favorites are unreadable and replaced: %v", err)
 	}
 	items := []pendingmarks.Change{}
-	if mode == Add {
-		var cur pending
-		if err := readJSON(b.d.pendingPath(), &cur); err != nil {
-			log.Warnf("backup: pending favorites are unreadable and replaced: %v", err)
+	// Replacing drops this device's own, unless the backup couldn't read its.
+	if mode != Replace || b.left(name) {
+		for _, c := range cur.Items {
+			if !slices.Contains(b.moved, c.Library) {
+				items = append(items, c)
+			}
 		}
-		items = append(items, cur.Items...)
 	}
-	for _, c := range theirs.Items {
-		same := func(x pendingmarks.Change) bool { return x.Library == c.Library && x.Kind == c.Kind && x.ID == c.ID }
-		if known(c) && !slices.ContainsFunc(items, same) {
-			items = append(items, c)
+	if mode != "" {
+		if err := b.read(name, &theirs); err != nil {
+			return err
+		}
+	}
+	if len(theirs.Items) > 0 {
+		libs, err := b.restoredLibraries()
+		if err != nil {
+			return err
+		}
+		for _, c := range theirs.Items {
+			same := func(x pendingmarks.Change) bool { return x.Library == c.Library && x.Kind == c.Kind && x.ID == c.ID }
+			if slices.Contains(libs, c.Library) && (b.undo || !slices.Contains(b.had, c.Library)) && !slices.ContainsFunc(items, same) {
+				items = append(items, c)
+			}
 		}
 	}
 	if len(items) == 0 {
-		b.remove("favorites/pending.json")
+		if exists(path) {
+			b.remove(name)
+		}
 		return nil
 	}
-	return b.writeJSON("favorites/pending.json", pending{Version: 1, Items: items})
+	return b.writeJSON(name, pending{Version: 1, Items: items})
+}
+
+// restoredLibraries are the ids of the libraries there will be, and notes
+// those that were here if library() didn't look.
+func (b *builder) restoredLibraries() ([]string, error) {
+	path := filepath.Join(b.work, "library.db")
+	if !exists(path) {
+		var err error
+		if path, err = b.workCopy(b.d.libraryDB()); err != nil || !exists(path) {
+			return nil, err
+		}
+	}
+	s, err := library.Open(b.ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	defer s.Close()
+	libs, err := s.Libraries(b.ctx)
+	var ids []string
+	for _, l := range libs {
+		ids = append(ids, l.ID)
+	}
+	if b.modes["libraries"] == "" {
+		b.had = ids
+	}
+	return ids, err
 }
 
 func (b *builder) playlists() error {
@@ -393,7 +722,7 @@ func (b *builder) playlists() error {
 	case mode == Replace && src == "":
 		b.remove("data/playlists.db")
 		return nil
-	case mode == Replace || !exists(b.d.playlistsDB()):
+	case mode == Replace || !b.there(b.d.playlistsDB()):
 		if src == "" {
 			return nil
 		}
@@ -469,16 +798,19 @@ func (b *builder) history() error {
 			return err
 		}
 	}
-	if mode == "" && !exists(current) && len(theirs) == 0 {
+	there := b.there(current)
+	if mode == "" && !there && len(theirs) == 0 {
 		return nil
 	}
-	mine, err := currentChoices(b.ctx, b.d, b.work)
-	if err != nil {
-		// A damaged history can still be replaced by a whole one.
-		if mode != Replace {
+	var mine []artistChoice
+	if there {
+		var err error
+		if mine, err = currentChoices(b.ctx, b.d, b.work); err != nil {
 			return err
 		}
-		log.Warnf("backup: the artist choices are unreadable: %v", err)
+	}
+	if b.left("hidden/artists.json") {
+		hide = ""
 	}
 	want := mine
 	switch hide {
@@ -498,14 +830,14 @@ func (b *builder) history() error {
 
 	path, adding := filepath.Join(b.work, "history.db"), mode == Add && src != ""
 	switch {
-	case mode == Replace || adding && !exists(current):
+	case mode == Replace || adding && !there:
 		if src != "" {
 			if err := snapshot(b.ctx, src, path); err != nil {
 				return err
 			}
 		}
 		adding = false
-	case exists(current):
+	case there:
 		if err := snapshot(b.ctx, current, path); err != nil {
 			return err
 		}
@@ -667,23 +999,30 @@ type scrobbleQueue struct {
 
 func (b *builder) scrobbles() error {
 	const name = "scrobbles/scrobble-queue.json"
-	switch b.modes["scrobbles"] {
-	case Replace:
+	mode := b.modes["scrobbles"]
+	if mode == Replace && !b.left(name) {
 		return b.replace(name)
-	case "":
+	}
+	path, _ := b.d.target(name)
+	if mode == "" && (len(b.moved) == 0 || !exists(path)) {
 		return nil
 	}
 	var cur, theirs scrobbleQueue
-	path, _ := b.d.target(name)
 	if err := readJSON(path, &cur); err != nil {
 		log.Warnf("backup: the scrobble queue is unreadable and replaced: %v", err)
 		cur = scrobbleQueue{}
 	}
-	if err := b.read(name, &theirs); err != nil {
-		return err
-	}
-	if len(theirs.Items) == 0 {
-		return nil
+	// Plays for the server of a library that moved name other tracks now.
+	was := len(cur.Items)
+	cur.Items = slices.DeleteFunc(cur.Items, func(item json.RawMessage) bool {
+		var p struct{ Target, Library string }
+		return json.Unmarshal(item, &p) == nil && (p.Target == "library" || p.Target == "unknown") && slices.Contains(b.moved, p.Library)
+	})
+	changed := len(cur.Items) != was
+	if mode == Add {
+		if err := b.read(name, &theirs); err != nil {
+			return err
+		}
 	}
 	if cur.Version == 0 {
 		cur.Version = theirs.Version
@@ -694,8 +1033,11 @@ func (b *builder) scrobbles() error {
 	}
 	for _, item := range theirs.Items {
 		if k := canonical(item); !seen[k] {
-			seen[k], cur.Items = true, append(cur.Items, item)
+			seen[k], cur.Items, changed = true, append(cur.Items, item), true
 		}
+	}
+	if !changed {
+		return nil
 	}
 	// The queue drops its oldest first.
 	cur.Items = cur.Items[max(0, len(cur.Items)-maxScrobbles):]
@@ -716,7 +1058,7 @@ func canonical(item json.RawMessage) string {
 // rest of it.
 func (b *builder) hidden() error {
 	mode := b.modes["hidden"]
-	if mode == "" {
+	if mode == "" || mode == Replace && b.left("hidden/hidden.json") {
 		return nil
 	}
 	var theirs []hidden
@@ -799,11 +1141,14 @@ func (b *builder) lyrics() error {
 				return err
 			}
 		}
-		if mode != Replace {
+		if mode != Replace || b.left("lyrics") {
 			continue
 		}
+		cut := slices.Contains(b.current.LeftOut, "lyrics")
 		for _, name := range slices.Sorted(maps.Keys(mine)) {
-			if !theirs[name] {
+			// What no copy holds stays.
+			_, copied := b.current.Files[name]
+			if !theirs[name] && !b.left(name) && (copied || !cut || b.undo) {
 				b.remove(name)
 			}
 		}

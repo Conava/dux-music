@@ -43,6 +43,8 @@ const (
 	Ext = ".dmbackup"
 
 	manifestName = "manifest.json"
+	// tempPrefix names a backup still being written.
+	tempPrefix = ".dmbackup-"
 
 	maxJSON = 16 << 20
 	maxDB   = 2 << 30
@@ -73,6 +75,10 @@ type Manifest struct {
 	// Parts maps each part in the file to its number of entries.
 	Parts map[string]int  `json:"parts"`
 	Files map[string]File `json:"files"`
+	// LeftOut names what couldn't be read and isn't in the file: entries, or
+	// "lyrics" when there are more than a backup holds. A restore keeps those
+	// of the device.
+	LeftOut []string `json:"leftOut,omitempty"`
 }
 
 // File is the checksum of one entry.
@@ -114,9 +120,9 @@ func partOf(name string) string {
 }
 
 // writeArchive writes the files under dir that m lists, through a temporary
-// file only the user can read.
-func writeArchive(out, dir string, m Manifest) (err error) {
-	tmp, err := os.CreateTemp(filepath.Dir(out), ".dmbackup-*")
+// file only the user can read, and puts it at out once verify accepts it.
+func writeArchive(out, dir string, m Manifest, verify func(path string) error) (err error) {
+	tmp, err := os.CreateTemp(filepath.Dir(out), tempPrefix+"*")
 	if err != nil {
 		return err
 	}
@@ -126,9 +132,6 @@ func writeArchive(out, dir string, m Manifest) (err error) {
 			os.Remove(tmp.Name())
 		}
 	}()
-	if err := tmp.Chmod(0o600); err != nil {
-		return err
-	}
 	z := zip.NewWriter(tmp)
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
@@ -164,6 +167,9 @@ func writeArchive(out, dir string, m Manifest) (err error) {
 	}
 	if err := tmp.Close(); err != nil {
 		return err
+	}
+	if err := verify(tmp.Name()); err != nil {
+		return fmt.Errorf("the backup couldn't be restored: %w", err)
 	}
 	return os.Rename(tmp.Name(), out)
 }
@@ -269,10 +275,35 @@ func unpackEntry(f *zip.File, path string, want File) error {
 		return err
 	}
 	defer out.Close()
+	if err := copyEntry(out, r, want); err != nil {
+		return err
+	}
+	return out.Close()
+}
+
+// copyEntry writes an entry and checks it. A failed write is returned as it is:
+// a full disk says nothing about the backup.
+func copyEntry(w io.Writer, r io.Reader, want File) error {
+	out := &writeFailure{w: w}
 	hash := sha256.New()
 	n, err := io.Copy(io.MultiWriter(out, hash), io.LimitReader(r, want.Size+1))
+	if out.err != nil {
+		return out.err
+	}
 	if err != nil || n != want.Size || hex.EncodeToString(hash.Sum(nil)) != want.SHA256 {
 		return damaged("a file doesn't match its checksum")
 	}
-	return out.Close()
+	return nil
+}
+
+// writeFailure remembers why writing failed.
+type writeFailure struct {
+	w   io.Writer
+	err error
+}
+
+func (f *writeFailure) Write(p []byte) (int, error) {
+	n, err := f.w.Write(p)
+	f.err = err
+	return n, err
 }

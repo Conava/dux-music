@@ -27,32 +27,8 @@ WindowDialog {
         opened = true;
     }
 
-    function partName(id) {
-        switch (id) {
-        case "settings":
-            return I18n.tr("Settings and layout", "part of a backup");
-        case "libraries":
-            return I18n.tr("Libraries", "part of a backup");
-        case "favorites":
-            return I18n.tr("Favorites and ratings", "part of a backup");
-        case "playlists":
-            return I18n.tr("Playlists", "part of a backup");
-        case "history":
-            return I18n.tr("Listening history", "part of a backup");
-        case "rules":
-            return I18n.tr("Download rules", "part of a backup");
-        case "scrobbles":
-            return I18n.tr("Unsent scrobbles", "part of a backup");
-        case "hidden":
-            return I18n.tr("Hidden songs and artists", "part of a backup");
-        case "lyrics":
-            return I18n.tr("Chosen lyrics and timing", "part of a backup");
-        }
-        return id;
-    }
-
     title: I18n.tr("Restore backup?", "restore confirmation title")
-    supportingText: I18n.tr("The player restarts. Undo brings back the current data.", "restore confirmation")
+    supportingText: I18n.tr("The player restarts. Undo doesn't bring back logins or offline copies.", "restore confirmation")
     acceptEnabled: ready
 
     onRejected: opened = false
@@ -99,7 +75,7 @@ WindowDialog {
                 readonly property bool fixed: root.adding && !modelData.addable
                 searchable: false
                 objectName: "restore-" + modelData.id
-                text: root.partName(modelData.id)
+                text: BackupService.partName(modelData.id)
                 description: {
                     if (fixed)
                         return I18n.tr("Can only be replaced", "why a part of a backup can't be added");

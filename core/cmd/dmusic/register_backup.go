@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Conava/dux-music/core/internal/backup"
+	"github.com/Conava/dux-music/core/internal/history"
 	"github.com/Conava/dux-music/core/internal/ipc"
 )
 
@@ -26,6 +28,9 @@ const (
 	autoFirst = time.Minute
 	// restoreTimeout covers the restart, which applies the restore first.
 	restoreTimeout = 2 * time.Minute
+	// stopWait is how long a quitting daemon waits for an automatic backup,
+	// which a hanging network folder can hold forever.
+	stopWait = 5 * time.Second
 )
 
 func (d *daemon) backupDirs() backup.Dirs {
@@ -34,19 +39,20 @@ func (d *daemon) backupDirs() backup.Dirs {
 
 // backupStatus is what backup.status returns and the backup event carries.
 type backupStatus struct {
-	CanUndo bool             `json:"canUndo"`
-	Result  *backup.Result   `json:"result,omitempty"`
-	Auto    backup.AutoState `json:"auto"`
+	CanUndo bool `json:"canUndo"`
+	// UndoFrom is when the data Undo brings back was copied.
+	UndoFrom int64            `json:"undoFrom,omitempty"`
+	Result   *backup.Result   `json:"result,omitempty"`
+	Auto     backup.AutoState `json:"auto"`
 }
 
 func statusOfBackup(d backup.Dirs) backupStatus {
-	return backupStatus{CanUndo: backup.CanUndo(d), Result: backup.LastResult(d), Auto: backup.LastAuto(d)}
+	return backupStatus{CanUndo: backup.CanUndo(d), UndoFrom: backup.UndoFrom(d), Result: backup.LastResult(d), Auto: backup.LastAuto(d)}
 }
 
 func init() {
-	var stop func()
-	// staging is held while a restore is staged; two would share the folder.
-	var staging sync.Mutex
+	var stop, stopDropping func()
+	var staging stager
 	addFeature(feature{
 		register: func(r *ipc.Registry, d *daemon) {
 			r.Topics(backupTopic)
@@ -71,10 +77,15 @@ func init() {
 			)
 		},
 		start: func(d *daemon) error {
+			// Kept, not On: the copies go even when the app quits right after.
+			stopDropping = d.Bus.Keep(func(_ string, data any) { dropUndoWithHistory(d, &staging, data) }, history.Topic)
 			stop = runAutoBackups(d)
 			return nil
 		},
 		stop: func() {
+			if stopDropping != nil {
+				stopDropping()
+			}
 			if stop != nil {
 				stop()
 			}
@@ -86,8 +97,29 @@ func init() {
 	rootCmd.AddCommand(backupCmd, restoreCmd)
 }
 
+// stager is held while a restore is staged; two would share the folder.
+type stager struct {
+	sync.Mutex
+	// restarting says one is staged and the restart asked for.
+	restarting bool
+}
+
+// dropUndoWithHistory deletes the copies for Undo, which hold the history,
+// once the history is deleted.
+func dropUndoWithHistory(d *daemon, staging *stager, data any) {
+	if ev, _ := data.(map[string]any); ev["type"] != "cleared" {
+		return
+	}
+	staging.Lock()
+	defer staging.Unlock()
+	if err := backup.DropUndo(d.backupDirs()); err != nil {
+		log.Warnf("delete the copies for undo: %v", err)
+	}
+	d.Bus.Publish(backupTopic, statusOfBackup(d.backupDirs()))
+}
+
 // handleBackup answers one request; after runs once the reply is out.
-func handleBackup(ctx context.Context, d *daemon, staging *sync.Mutex, req ipc.Request) (res any, after func(), err error) {
+func handleBackup(ctx context.Context, d *daemon, staging *stager, req ipc.Request) (res any, after func(), err error) {
 	dirs := d.backupDirs()
 	path := ipc.Str(req.Params, "path")
 	switch req.Method {
@@ -99,13 +131,17 @@ func handleBackup(ctx context.Context, d *daemon, staging *sync.Mutex, req ipc.R
 	switch req.Method {
 	case "backup.create":
 		m, err := backup.Create(ctx, dirs, path, d.Version)
-		return map[string]any{"path": path, "parts": m.Parts}, nil, err
+		return map[string]any{"path": path, "parts": m.Parts, "leftOut": m.LeftOut}, nil, err
 	case "backup.inspect":
 		info, err := backup.Inspect(ctx, dirs, path)
 		return info, nil, err
 	case "backup.restore", "backup.undo":
 		staging.Lock()
 		defer staging.Unlock()
+		// Staging again would drop the one the next start is about to apply.
+		if staging.restarting {
+			return nil, nil, errors.New("the player is already restarting for a restore")
+		}
 		if req.Method == "backup.undo" {
 			err = backup.StageUndo(ctx, dirs)
 		} else {
@@ -114,6 +150,7 @@ func handleBackup(ctx context.Context, d *daemon, staging *sync.Mutex, req ipc.R
 				err = backup.Stage(ctx, dirs, path, modes)
 			}
 		}
+		staging.restarting = err == nil
 		return map[string]bool{"ok": true}, d.Restart, err
 	case "backup.seen":
 		return map[string]bool{"ok": true}, nil, backup.MarkSeen(dirs)
@@ -143,6 +180,17 @@ func runAutoBackups(d *daemon) func() {
 	ctx, cancel := context.WithCancel(d.Ctx)
 	changed := make(chan struct{}, 1)
 	d.Bus.On(ctx, func(string, any) { poke(changed) }, ipc.TopicSettings)
+	stop := backUpOn(ctx, changed, func(ctx context.Context) { autoBackup(ctx, d) })
+	return func() {
+		cancel()
+		stop()
+	}
+}
+
+// backUpOn runs run, one at a time, on every change and every autoEvery. The
+// returned stop gives up on one that hangs.
+func backUpOn(ctx context.Context, changed <-chan struct{}, run func(context.Context)) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -156,12 +204,16 @@ func runAutoBackups(d *daemon) func() {
 			case <-timer.C:
 				timer.Reset(autoEvery)
 			}
-			autoBackup(ctx, d)
+			run(ctx)
 		}
 	}()
 	return func() {
 		cancel()
-		<-done
+		select {
+		case <-done:
+		case <-time.After(stopWait):
+			log.Warnf("automatic backup: the folder doesn't answer")
+		}
 	}
 }
 
@@ -190,7 +242,14 @@ var backupCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		return call(true, "backup.create", map[string]any{"path": path}, nil)
+		var made struct{ LeftOut []string }
+		if err := call(true, "backup.create", map[string]any{"path": path}, &made); err != nil {
+			return err
+		}
+		if len(made.LeftOut) > 0 {
+			fmt.Fprintln(os.Stderr, "Couldn't read and left out:", strings.Join(made.LeftOut, ", "))
+		}
+		return nil
 	},
 }
 
@@ -224,7 +283,8 @@ var restoreCmd = &cobra.Command{
 }
 
 // restoreModes picks the named parts, or every part of the file except those
-// that would only remove something.
+// that would only remove something and the unsent scrobbles, which may have
+// been sent since.
 func restoreModes(info backup.Info, only []string, add bool) (map[string]string, error) {
 	for _, id := range only {
 		if !slices.ContainsFunc(info.Parts, func(p backup.Part) bool { return p.ID == id }) {
@@ -235,7 +295,7 @@ func restoreModes(info backup.Info, only []string, add bool) (map[string]string,
 	for _, p := range info.Parts {
 		named := slices.Contains(only, p.ID)
 		switch {
-		case len(only) > 0 && !named:
+		case len(only) > 0 && !named, p.ID == "scrobbles" && !named:
 		case add && !p.Addable:
 			if named {
 				return nil, fmt.Errorf("%s can only be replaced", p.ID)
@@ -261,6 +321,7 @@ func restartingCall(method string, params map[string]any) error {
 	if err != nil {
 		return err
 	}
+	asked := time.Now().Unix()
 	if err := call(true, method, params, nil); err != nil {
 		return err
 	}
@@ -271,8 +332,22 @@ func restartingCall(method string, params map[string]any) error {
 	if err := call(true, "backup.status", nil, &status); err != nil {
 		return err
 	}
-	if status.Result != nil && status.Result.Error != "" {
-		return errors.New(status.Result.Error)
+	return restoreOutcome(status.Result, asked)
+}
+
+// restoreOutcome is what became of the restore asked for at asked.
+func restoreOutcome(r *backup.Result, asked int64) error {
+	switch {
+	case r == nil || r.At < asked:
+		return errors.New("the restore didn't run")
+	case r.Error != "":
+		return errors.New(r.Error)
+	}
+	if len(r.Aside) > 0 {
+		fmt.Fprintln(os.Stderr, "Damaged files kept as:", strings.Join(r.Aside, ", "))
+	}
+	if r.Kept != "" {
+		fmt.Fprintln(os.Stderr, "What the undo replaced is in", r.Kept)
 	}
 	return nil
 }

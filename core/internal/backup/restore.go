@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -35,17 +36,28 @@ const (
 // step is called between the steps of applying, for the crash test.
 var step = func() {}
 
-// Secrets drops the stored logins of a library.
-type Secrets interface{ Delete(library string) error }
+// Secrets drops the stored logins of a library; Check says whether it can.
+type Secrets interface {
+	Check() error
+	Delete(library string) error
+}
 
 // Result is how the last restore went.
 type Result struct {
 	// At is when it ran, unix seconds.
 	At int64 `json:"at"`
 	// Error is why nothing was changed, empty when the restore is done.
-	Error string   `json:"error,omitempty"`
-	Parts []string `json:"parts,omitempty"`
-	Undo  bool     `json:"undo,omitempty"`
+	Error string `json:"error,omitempty"`
+	// Reason names the kind of Error the window has words for: damaged,
+	// keyring, logins or space. Tick are the parts to replace as well.
+	Reason string   `json:"reason,omitempty"`
+	Tick   []string `json:"tick,omitempty"`
+	Parts  []string `json:"parts,omitempty"`
+	Undo   bool     `json:"undo,omitempty"`
+	// Aside are the damaged files of this device that were kept.
+	Aside []string `json:"aside,omitempty"`
+	// Kept is the backup of what an undo replaced.
+	Kept string `json:"kept,omitempty"`
 	// Seen says the window has told the user about it.
 	Seen bool `json:"seen,omitempty"`
 }
@@ -76,23 +88,27 @@ type request struct {
 type operation struct {
 	Name   string `json:"name"`
 	Delete bool   `json:"delete,omitempty"`
+	// Aside is the name the damaged file that is there is kept under.
+	Aside string `json:"aside,omitempty"`
 }
 
 type commit struct {
 	Ops   []operation `json:"ops"`
 	Parts []string    `json:"parts"`
 	Undo  bool        `json:"undo,omitempty"`
+	// Forget are the libraries whose stored login goes, Forgotten that it did.
+	// Nothing is renamed before.
+	Forget    []string `json:"forget,omitempty"`
+	Forgotten bool     `json:"forgotten,omitempty"`
+	// Stale are libraries that are gone or read other data now.
+	Stale []string `json:"stale,omitempty"`
 }
 
 func (d Dirs) restoreDir() string  { return filepath.Join(d.Data, "restore") }
 func (d Dirs) requestPath() string { return filepath.Join(d.restoreDir(), "request.json") }
 func (d Dirs) commitPath() string  { return filepath.Join(d.restoreDir(), "commit.json") }
 func (d Dirs) unpacked() string    { return filepath.Join(d.restoreDir(), "in") }
-func (d Dirs) beforePath() string  { return filepath.Join(d.Data, "before-restore"+Ext) }
 func (d Dirs) resultPath() string  { return filepath.Join(d.State, "restore-result.json") }
-
-// CanUndo says whether the copy from before the last restore is there.
-func CanUndo(d Dirs) bool { return exists(d.beforePath()) }
 
 // LastResult is how the last restore went; nil before the first.
 func LastResult(d Dirs) *Result {
@@ -176,7 +192,8 @@ func Inspect(ctx context.Context, d Dirs, file string) (Info, error) {
 			parts = append(parts, p)
 		}
 	}
-	current, err := collect(ctx, d, filepath.Join(dir, "current"), m.Version, parts, true)
+	// Only for the counts, so what can't be read counts nothing.
+	current, err := collect(ctx, d, filepath.Join(dir, "current"), m.Version, parts, func(string, error) bool { return true })
 	if err != nil {
 		return Info{}, err
 	}
@@ -200,7 +217,7 @@ func StageUndo(ctx context.Context, d Dirs) error {
 	if !CanUndo(d) {
 		return errors.New("there is no restore to undo")
 	}
-	return stage(ctx, d, d.beforePath(), nil)
+	return stage(ctx, d, d.slot(0), nil)
 }
 
 // stage with nil modes replaces every part of the file, which is an undo.
@@ -209,20 +226,26 @@ func stage(ctx context.Context, d Dirs, file string, modes map[string]string) (e
 	if exists(d.commitPath()) {
 		return errors.New("a restore is still unfinished; restart the player first")
 	}
-	if err := os.RemoveAll(d.restoreDir()); err != nil {
+	if err := d.discard(); err != nil {
 		return err
 	}
 	defer func() {
 		if err != nil {
-			os.RemoveAll(d.restoreDir())
+			err = errors.Join(full(err), d.discard())
 		}
 	}()
+	if err := roomFor(d, file); err != nil {
+		return err
+	}
 	check := filepath.Join(d.restoreDir(), "check")
 	m, err := open(ctx, file, d.unpacked(), check)
 	if err != nil {
 		return err
 	}
 	if err := os.RemoveAll(check); err != nil {
+		return err
+	}
+	if m, err = keep(ctx, d.unpacked(), m); err != nil {
 		return err
 	}
 	req := request{Modes: modes, Undo: modes == nil, Manifest: m}
@@ -245,6 +268,48 @@ func stage(ctx context.Context, d Dirs, file string, modes map[string]string) (e
 	return writeJSON(d.requestPath(), req)
 }
 
+// keep makes the unpacked files survive a power cut and describes them as
+// they are now, migrated, for the next start to check.
+func keep(ctx context.Context, dir string, m Manifest) (Manifest, error) {
+	names := slices.Collect(maps.Keys(m.Files))
+	m.Files = map[string]File{}
+	folders := map[string]bool{dir: true}
+	for _, name := range names {
+		path := filepath.Join(dir, name)
+		if slices.Contains(dbNames, name) {
+			if err := sealDB(ctx, path); err != nil {
+				return m, err
+			}
+		}
+		if err := addFile(&m, dir, name); err != nil {
+			return m, err
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			return m, err
+		}
+		err = errors.Join(f.Sync(), f.Close())
+		if err != nil {
+			return m, err
+		}
+		folders[filepath.Dir(path)] = true
+	}
+	for folder := range folders {
+		syncDir(folder)
+	}
+	return m, nil
+}
+
+// discard drops a staged restore. The request goes first: without it, what is
+// left of the files is never read.
+func (d Dirs) discard() error {
+	if err := os.Remove(d.requestPath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	syncDir(d.restoreDir())
+	return os.RemoveAll(d.restoreDir())
+}
+
 func hasPart(m Manifest, part string) bool {
 	_, ok := m.Parts[part]
 	return ok
@@ -261,7 +326,7 @@ func ApplyPending(ctx context.Context, d Dirs, secrets Secrets, version string) 
 		os.RemoveAll(dir)
 	}
 	if exists(d.commitPath()) {
-		return finish(d)
+		return finish(d, secrets)
 	}
 	var req request
 	switch data, err := os.ReadFile(d.requestPath()); {
@@ -285,11 +350,12 @@ func ApplyPending(ctx context.Context, d Dirs, secrets Secrets, version string) 
 	}
 	syncDir(d.restoreDir())
 	step()
-	return finish(d)
+	return finish(d, secrets)
 }
 
 // fail drops a restore that hasn't changed anything yet.
 func fail(d Dirs, req request, cause error) (*Result, error) {
+	cause = full(cause)
 	log.Warnf("backup: the restore was not done: %v", cause)
 	for _, name := range d.names() {
 		if path, ok := d.target(name); ok {
@@ -297,17 +363,18 @@ func fail(d Dirs, req request, cause error) (*Result, error) {
 		}
 	}
 	res := &Result{At: time.Now().Unix(), Error: cause.Error(), Undo: req.Undo}
+	var r *refusal
+	if errors.As(cause, &r) {
+		res.Reason, res.Tick = r.reason, r.tick
+	}
 	if err := writeJSON(d.resultPath(), res); err != nil {
 		log.Warnf("backup: %v", err)
 	}
-	if err := os.RemoveAll(d.restoreDir()); err != nil {
-		return res, err
-	}
-	return res, nil
+	return res, d.discard()
 }
 
 // finish renames the committed files into place. Every step can be repeated.
-func finish(d Dirs) (*Result, error) {
+func finish(d Dirs, secrets Secrets) (*Result, error) {
 	var c commit
 	if err := readJSON(d.commitPath(), &c); err != nil {
 		return nil, fmt.Errorf("finish the restore: %w", err)
@@ -316,6 +383,33 @@ func finish(d Dirs) (*Result, error) {
 	// would restore a second time, over the copy for Undo.
 	if err := os.Remove(d.requestPath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("finish the restore: %w", err)
+	}
+	if !c.Forgotten && len(c.Forget) > 0 {
+		// Nothing is renamed yet, so the restore can still be dropped.
+		drop := func(cause error) (*Result, error) {
+			if err := os.Remove(d.commitPath()); err != nil {
+				return nil, fmt.Errorf("drop the restore: %w", err)
+			}
+			return fail(d, request{Undo: c.Undo}, cause)
+		}
+		// All or none, as far as that can be known ahead.
+		if err := secrets.Check(); err != nil {
+			return drop(noKeyring(err))
+		}
+		for i, id := range c.Forget {
+			step()
+			if err := secrets.Delete(id); err != nil {
+				if i > 0 {
+					return drop(&refusal{reason: reasonLogins, err: fmt.Errorf("some logins were removed and nothing else changed, sign in again: %w", err)})
+				}
+				return drop(noKeyring(err))
+			}
+		}
+		c.Forgotten = true
+		if err := writeJSON(d.commitPath(), c); err != nil {
+			return nil, fmt.Errorf("finish the restore: %w", err)
+		}
+		syncDir(d.restoreDir())
 	}
 	dirs := map[string]bool{}
 	for _, op := range c.Ops {
@@ -333,7 +427,18 @@ func finish(d Dirs) (*Result, error) {
 		syncDir(dir)
 	}
 	step()
+	if err := d.markStale(c.Stale); err != nil {
+		return nil, fmt.Errorf("finish the restore: %w", err)
+	}
 	res := &Result{At: time.Now().Unix(), Parts: c.Parts, Undo: c.Undo}
+	for _, op := range c.Ops {
+		if path, ok := d.target(op.Name); ok && op.Aside != "" {
+			res.Aside = append(res.Aside, path+op.Aside)
+		}
+		if op.Name == keptName && !op.Delete {
+			res.Kept = d.keptPath()
+		}
+	}
 	if err := writeJSON(d.resultPath(), res); err != nil {
 		log.Warnf("backup: %v", err)
 	}
@@ -348,6 +453,11 @@ func finish(d Dirs) (*Result, error) {
 	return res, nil
 }
 
+// noKeyring is why a login that has to go stays.
+func noKeyring(err error) error {
+	return &refusal{reason: reasonKeyring, err: fmt.Errorf("the stored login of a server whose address changes can't be removed: %w", err)}
+}
+
 func apply(op operation, path string) error {
 	db := strings.HasSuffix(path, ".db")
 	remove := func(p string) error {
@@ -358,7 +468,22 @@ func apply(op operation, path string) error {
 	}
 	// A log or index left by the old database would be replayed into the new one.
 	sidecars := func() error { return errors.Join(remove(path+"-wal"), remove(path+"-shm")) }
+	// Only while the new file waits, so a repeat doesn't set that one aside.
+	setAside := func() error {
+		if op.Aside == "" {
+			return nil
+		}
+		for _, suffix := range []string{"-wal", ""} {
+			if err := os.Rename(path+suffix, path+op.Aside+suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+		}
+		return nil
+	}
 	if op.Delete {
+		if err := setAside(); err != nil {
+			return err
+		}
 		if err := remove(path); err != nil || !db {
 			return err
 		}
@@ -368,6 +493,9 @@ func apply(op operation, path string) error {
 	if _, err := os.Lstat(path + staged); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	} else if err != nil {
+		return err
+	}
+	if err := setAside(); err != nil {
 		return err
 	}
 	if db {
@@ -398,7 +526,10 @@ func (d Dirs) targets() map[string]string {
 	t["data/library.db"] = d.libraryDB()
 	t["data/playlists.db"] = d.playlistsDB()
 	t["data/history.db"] = d.historyDB()
-	t["data/before-restore"] = d.beforePath()
+	for i, name := range slotNames {
+		t[name] = d.slot(i)
+	}
+	t[keptName] = d.keptPath()
 	return t
 }
 

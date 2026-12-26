@@ -24,6 +24,7 @@ SettingsPage {
     }
 
     readonly property var backupStatus: BackupService.status
+    readonly property string undoFrom: Phrases.shortDateTime(new Date((backupStatus.undoFrom ?? 0) * 1000))
     readonly property string backupFolder: SettingsService.settings.backupFolder
     readonly property string backupInterval: SettingsService.settings.backupInterval
     readonly property var backupIntervals: ["off", "daily", "weekly"]
@@ -296,15 +297,12 @@ SettingsPage {
 
         SettingsRow {
             visible: root.backupStatus.canUndo === true
-            title: I18n.tr("Last restore", "general setting: the last restore of a backup, which can be undone")
+            title: I18n.tr("Undo restore", "general setting: taking the last restore of a backup back")
             keywords: "undo"
             subtitle: {
-                const result = root.backupStatus.result;
-                if (!result)
-                    return "";
-                if (result.error)
+                if (root.backupStatus.result?.error)
                     return I18n.tr("The last try failed. Nothing changed.", "state of the last restore");
-                return Phrases.shortDateTime(new Date(result.at * 1000));
+                return I18n.tr("Data from %1", "what undoing a restore brings back, %1 is date and time").arg(root.undoFrom);
             }
 
             DButton {
@@ -329,7 +327,8 @@ SettingsPage {
                     return I18n.tr("Couldn't write to %1", "backup folder state after a failed automatic backup, %1 is the folder").arg(root.backupFolder);
                 if (!last.written)
                     return root.backupFolder;
-                return Phrases.join(root.backupFolder, I18n.tr("Last backup %1", "time of the last automatic backup, %1 is date and time").arg(Phrases.shortDateTime(new Date(last.written * 1000))));
+                const done = Phrases.join(root.backupFolder, I18n.tr("Last backup %1", "time of the last automatic backup, %1 is date and time").arg(Phrases.shortDateTime(new Date(last.written * 1000))));
+                return (last.leftOut ?? []).length > 0 ? Phrases.join(done, BackupService.leftOutText(last.leftOut)) : done;
             }
             subtitleColor: root.backupInterval !== "off" && root.backupStatus.auto?.error ? Theme.error : Theme.surfaceVariantText
 
@@ -570,7 +569,7 @@ SettingsPage {
         ConfirmDialog {
             host: root
             title: I18n.tr("Undo the last restore?", "undo restore confirmation title")
-            supportingText: I18n.tr("Brings back the data from before. The player restarts.", "undo restore confirmation")
+            supportingText: I18n.tr("Brings back the data from %1. Later changes are kept in a backup file. The player restarts.", "undo restore confirmation, %1 is date and time").arg(root.undoFrom)
             confirmText: I18n.tr("Undo", "button that undoes the last action")
             onConfirmed: BackupService.undo()
         }

@@ -1722,9 +1722,9 @@
     "comment": ""
   },
   {
-    "term": "Brings back the data from before. The player restarts.",
+    "term": "Brings back the data from %1. Later changes are kept in a backup file. The player restarts.",
     "translation": "",
-    "context": "undo restore confirmation",
+    "context": "undo restore confirmation, %1 is date and time",
     "reference": "",
     "comment": ""
   },
@@ -2534,6 +2534,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't back up. The disk is full.",
+    "translation": "",
+    "context": "status after a backup failed",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't cache",
     "translation": "",
     "context": "button state: an item can't be cached",
@@ -2975,6 +2982,13 @@
     "comment": ""
   },
   {
+    "term": "Couldn't read %1",
+    "translation": "",
+    "context": "what a backup had to leave out, %1 is a list of file names",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Couldn't read settings",
     "translation": "",
     "context": "toast when the settings file is invalid and a copy was kept",
@@ -3090,6 +3104,27 @@
     "term": "Couldn't restore the queue order",
     "translation": "",
     "context": "toast when undoing a queue removal can't put a track back in place",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't restore. Not enough disk space.",
+    "translation": "",
+    "context": "why a restore was refused",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't restore. Some logins were removed.",
+    "translation": "",
+    "context": "why a restore failed",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Couldn't restore. Unlock or start the keyring first.",
+    "translation": "",
+    "context": "why a restore was refused",
     "reference": "",
     "comment": ""
   },
@@ -3444,9 +3479,30 @@
     "comment": ""
   },
   {
+    "term": "Damaged files kept as %1",
+    "translation": "",
+    "context": "after a restore replaced files it couldn't read, %1 is a list of files",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Dark",
     "translation": "",
     "context": "theme mode",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Data from %1",
+    "translation": "",
+    "context": "what undoing a restore brings back, %1 is date and time",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Data here is damaged. Also restore %1 with Replace.",
+    "translation": "",
+    "context": "why a restore was refused, %1 is a list of parts",
     "reference": "",
     "comment": ""
   },
@@ -3535,7 +3591,7 @@
     "comment": ""
   },
   {
-    "term": "Deletes plays, history, play counts and recent searches on this device. Favorites, ratings and server play counts stay.",
+    "term": "Deletes plays, history, play counts and recent searches on this device. Favorites, ratings and server play counts stay. Also deletes the undo copies.",
     "translation": "",
     "context": "delete plays and history confirmation",
     "reference": "",
@@ -5057,13 +5113,6 @@
     "term": "Last played",
     "translation": "",
     "context": "sort key",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Last restore",
-    "translation": "",
-    "context": "general setting: the last restore of a backup, which can be undone",
     "reference": "",
     "comment": ""
   },
@@ -7728,6 +7777,13 @@
     "comment": ""
   },
   {
+    "term": "Replaced data is in %1",
+    "translation": "",
+    "context": "after undoing a restore, %1 is a backup file",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Replaces all customization with the file's layout.",
     "translation": "",
     "context": "layout import confirmation",
@@ -9639,7 +9695,7 @@
     "comment": ""
   },
   {
-    "term": "The player restarts. Undo brings back the current data.",
+    "term": "The player restarts. Undo doesn't bring back logins or offline copies.",
     "translation": "",
     "context": "restore confirmation",
     "reference": "",
@@ -10090,6 +10146,13 @@
     "term": "Undo",
     "translation": "",
     "context": "button that undoes the last action | snackbar button that reverts a removal",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Undo restore",
+    "translation": "",
+    "context": "general setting: taking the last restore of a backup back",
     "reference": "",
     "comment": ""
   },

@@ -3,6 +3,7 @@
 package atomicfile
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 )
@@ -41,4 +42,19 @@ func fill(tmp *os.File, data []byte, mode os.FileMode) error {
 		err = cerr
 	}
 	return err
+}
+
+// Aside is a free name to keep a damaged file under: path.unreadable, then
+// path.unreadable-2 and so on, so an earlier one isn't overwritten.
+func Aside(path string) string {
+	name := path + ".unreadable"
+	for n := 2; taken(name) || taken(name+"-wal"); n++ {
+		name = fmt.Sprintf("%s.unreadable-%d", path, n)
+	}
+	return name
+}
+
+func taken(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
 }

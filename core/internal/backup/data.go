@@ -14,6 +14,9 @@ import (
 	"slices"
 	"strings"
 
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+
 	"github.com/Conava/dux-music/core/internal/atomicfile"
 	"github.com/Conava/dux-music/core/internal/history"
 	"github.com/Conava/dux-music/core/internal/library"
@@ -127,7 +130,7 @@ func schema(ctx context.Context, path string) (version int, objects string, err 
 	}
 	var all sql.NullString
 	err = db.QueryRowContext(ctx, `SELECT group_concat(type || ' ' || name || ' ' || coalesce(sql, ''), char(10))
-		FROM (SELECT * FROM sqlite_schema WHERE name NOT LIKE 'sqlite_stat%' ORDER BY type, name)`).Scan(&all)
+		FROM (SELECT * FROM sqlite_schema WHERE NOT (type = 'table' AND name IN ('sqlite_stat1', 'sqlite_stat4')) ORDER BY type, name)`).Scan(&all)
 	return version, all.String, err
 }
 
@@ -143,10 +146,17 @@ func checkDB(ctx context.Context, name, path, scratch string) error {
 	if err != nil {
 		return err
 	}
+	// A full disk or a locked file says nothing about whose database it is.
+	refused := func(err error) error {
+		if unavailable(err) {
+			return fmt.Errorf("check %s: %w", name, err)
+		}
+		return notOurs
+	}
 	version, objects, err := schema(ctx, path)
 	switch {
 	case err != nil:
-		return notOurs
+		return refused(err)
 	case version > want:
 		return errNewer
 	// Triggers and views would run while migrating.
@@ -154,9 +164,12 @@ func checkDB(ctx context.Context, name, path, scratch string) error {
 		return notOurs
 	}
 	if err := openers[name](ctx, path); err != nil {
-		return notOurs
+		return refused(err)
 	}
-	if _, objects, err = schema(ctx, path); err != nil || objects != wantObjects {
+	if _, objects, err = schema(ctx, path); err != nil {
+		return refused(err)
+	}
+	if objects != wantObjects {
 		return notOurs
 	}
 	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
@@ -165,10 +178,88 @@ func checkDB(ctx context.Context, name, path, scratch string) error {
 	}
 	defer db.Close()
 	var ok string
-	if err := db.QueryRowContext(ctx, "PRAGMA integrity_check(1)").Scan(&ok); err != nil || ok != "ok" {
+	if err := db.QueryRowContext(ctx, "PRAGMA integrity_check(1)").Scan(&ok); err != nil {
+		return refused(err)
+	}
+	if ok != "ok" {
 		return damaged(name)
 	}
+	switch wrong, err := wrongRows(ctx, db, name == "playlists/playlists.db"); {
+	case err != nil:
+		return refused(err)
+	case wrong != "":
+		return damaged(name + " holds a value the app can't read in " + wrong)
+	}
 	return nil
+}
+
+// sqliteCode is the primary result code of a database error, 0 for another.
+func sqliteCode(err error) int {
+	var e *sqlite.Error
+	if errors.As(err, &e) {
+		return e.Code() & 0xff
+	}
+	return 0
+}
+
+// corrupt says a database file itself is damaged, so no copy of it can be had.
+func corrupt(err error) bool {
+	c := sqliteCode(err)
+	return c == sqlite3.SQLITE_CORRUPT || c == sqlite3.SQLITE_NOTADB
+}
+
+func unavailable(err error) bool {
+	switch sqliteCode(err) {
+	case sqlite3.SQLITE_FULL, sqlite3.SQLITE_IOERR, sqlite3.SQLITE_NOMEM, sqlite3.SQLITE_CANTOPEN,
+		sqlite3.SQLITE_PERM, sqlite3.SQLITE_READONLY, sqlite3.SQLITE_BUSY, sqlite3.SQLITE_INTERRUPT:
+		return true
+	}
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
+// wrongRows names the first column holding what the app can't read back: text
+// where it scans a number, or with jsonTracks a track that isn't JSON. The
+// history keeps old tracks it can't decode and passes over them.
+func wrongRows(ctx context.Context, db *sql.DB, jsonTracks bool) (string, error) {
+	rows, err := db.QueryContext(ctx, `SELECT m.name, c.name, upper(c.type) FROM sqlite_schema m, pragma_table_info(m.name) c
+		WHERE m.type = 'table'`)
+	if err != nil {
+		return "", err
+	}
+	type column struct{ table, name, kind string }
+	var columns []column
+	for rows.Next() {
+		var c column
+		if err := rows.Scan(&c.table, &c.name, &c.kind); err != nil {
+			rows.Close()
+			return "", err
+		}
+		columns = append(columns, c)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return "", err
+	}
+	for _, c := range columns {
+		col, bad := `"`+c.name+`"`, ""
+		switch {
+		case c.kind == "INTEGER" || c.kind == "REAL":
+			bad = "typeof(" + col + ") IN ('text', 'blob')"
+		case c.name == "track" && !jsonTracks:
+			bad = "typeof(" + col + ") IN ('integer', 'real')"
+		case c.name == "track":
+			bad = col + " IS NOT NULL AND NOT json_valid(CAST(" + col + " AS TEXT))"
+		default:
+			continue
+		}
+		var found bool
+		if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM "`+c.table+`" WHERE `+bad+")").Scan(&found); err != nil {
+			return "", err
+		}
+		if found {
+			return c.table + "." + c.name, nil
+		}
+	}
+	return "", nil
 }
 
 func queryCount(ctx context.Context, path, query string) (int, error) {
@@ -267,14 +358,21 @@ func hiddenKey(h hidden) (string, bool) {
 	return library + "\x00" + id, library != "" && id != ""
 }
 
+// uiStateFile is the part of the window's state a backup carries.
+type uiStateFile struct {
+	Items []hidden `json:"hiddenItems"`
+}
+
+func (s uiStateFile) hidden() []hidden {
+	return slices.DeleteFunc(s.Items, func(h hidden) bool { _, ok := hiddenKey(h); return !ok })
+}
+
 func readHidden(uiState string) ([]hidden, error) {
-	var state struct {
-		Items []hidden `json:"hiddenItems"`
-	}
+	var state uiStateFile
 	if err := readJSON(uiState, &state); err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(state.Items, func(h hidden) bool { _, ok := hiddenKey(h); return !ok }), nil
+	return state.hidden(), nil
 }
 
 // artistChoice is an artist the user hid or wants suggested less.

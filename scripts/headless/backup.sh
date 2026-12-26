@@ -44,6 +44,9 @@ had=$(favs)
 card
 expect "no undo before a restore" "$(ask shown "Undo" | tr -d '\n')" 0
 shot card-before
+# a settings file that can't be read is named, and one play still waits for Last.fm
+echo '{"bro' >"$XDG_CONFIG_HOME/dmusic/devices.json"
+echo '{"version":1,"items":[{"target":"lastfm","library":"x","id":"1","title":"Waiting","artist":"A","startedAt":1}]}' >"$XDG_STATE_HOME/dmusic/scrobble-queue.json"
 ask press "Back up…" 0 >/dev/null
 settle 2
 shot picker-save
@@ -52,6 +55,7 @@ file="$HOME/dux-music-$(date +%F).dmbackup"
 wait_until "the backup file" 20 test -s "$file"
 settle 1
 shot card-backed-up
+rm "$XDG_CONFIG_HOME/dmusic/devices.json"
 
 rpc localPlaylists.delete "{\"id\":$(rpc localPlaylists.list '{}' | jsonq 'json.dumps((d if isinstance(d, list) else d["playlists"])[0]["id"])')}" >/dev/null
 rpc marks.setFavorite "{\"library\":\"$test_library\",\"kind\":\"album\",\"id\":\"$album\",\"favorite\":false}" >/dev/null
@@ -104,6 +108,7 @@ shot restored
 expect "restored: reported once" "$(status 'd["result"]["seen"]')" True
 
 card backupUndo
+expect "undo says from when" "$(status 'd["undoFrom"] > 0')" True
 shot card-undo
 ask press "Undo" 0 >/dev/null
 wait_until "the undo confirmation" 10 asking
@@ -116,6 +121,53 @@ settle 3
 expect "undone: playlist" "$(playlists)" ""
 expect "undone: library" "$(libs)" ""
 expect "undone: UI setting" "$(density)" comfortable
+kept="$XDG_DATA_HOME/dmusic/before-undo.dmbackup"
+[ -s "$kept" ] && fact "ok   what the undo replaced is kept" || fail "no backup of what the undo replaced"
+card
+shot undone
+
+# a damaged database is not replaced by adding to it, and the card says what to tick. One bad page: the app still
+# opens the file, and only a whole copy of it fails.
+db="$XDG_DATA_HOME/dmusic/playlists.db"
+python3 -I - "$db" "$W/playlists.good" "$W/playlists.bad" <<'PY'
+import sqlite3, sys
+src, good, bad = sys.argv[1:]
+for dst in (good, bad):
+    a, b = sqlite3.connect(src), sqlite3.connect(dst)
+    a.backup(b)
+    b.execute("PRAGMA journal_mode = DELETE")
+    a.close()
+    b.close()
+db = sqlite3.connect(bad)
+size = db.execute("PRAGMA page_size").fetchone()[0]
+page = db.execute("SELECT rootpage FROM sqlite_schema WHERE name = 'item_artists'").fetchone()[0]
+db.close()
+with open(bad, "r+b") as f:
+    f.seek((page - 1) * size)
+    f.write(b"\xfe" * size)
+PY
+rm -f "$db-wal" "$db-shm"
+mv "$W/playlists.bad" "$db"
+card
+ask press "Restore…" 0 >/dev/null
+settle 2
+click 1258 575
+click 1655 991
+wait_until "the restore dialog for the damaged database" 20 asking
+ask press "Add" 0 >/dev/null
+settle 1
+old=$(sock)
+ask press "Restore" -1 >/dev/null
+wait_until "the player to come back after the refusal" 60 restarted "$old"
+settle 1 100
+card
+shot refused
+expect "refused: reason" "$(status 'd["result"].get("reason", "")')" damaged
+damage() { python3 -I -c 'import sqlite3, sys
+print(sqlite3.connect(sys.argv[1]).execute("PRAGMA integrity_check(1)").fetchone()[0] != "ok")' "$db" 2>/dev/null || echo True; }
+expect "refused: the damaged file stays" "$(damage) $([ -e "$db.unreadable" ] && echo moved)" "True "
+rm -f "$db-wal" "$db-shm"
+mv "$W/playlists.good" "$db"
 
 mkdir -p "$HOME/auto"
 rpc settings.set "{\"backupFolder\":\"$HOME/auto\"}" >/dev/null
@@ -151,6 +203,10 @@ expect "CLI restore of one part" "$?" 0
 dmusic-dev restore --undo >>"$W/out/cli-restore.log" 2>&1
 expect "CLI undo" "$?" 0
 expect "after the CLI undo: playlist" "$(playlists)" Roadtrip
+expect "a copy for undo is left" "$(status 'd["canUndo"]')" True
+rpc history.clear '{}' >/dev/null
+dropped() { [ "$(status 'd["canUndo"]')" = False ] && [ ! -e "$XDG_DATA_HOME/dmusic/before-undo.dmbackup" ]; }
+wait_until "delete local data to remove the copies for undo" 10 dropped
 dmusic-dev restore "$HOME/nothing.dmbackup" >>"$W/out/cli-restore.log" 2>&1
 [ $? != 0 ] && fact "ok   a missing file is an error" || fail "restoring a missing file succeeded"
 cp "$XDG_STATE_HOME/dmusic/daemon.log" "$W/out/daemon.log" 2>/dev/null

@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"math"
+	"os"
 	"path/filepath"
 	"strconv"
 	"time"
 
 	"github.com/duxlabs-dev/dux-go/log"
 
+	"github.com/Conava/dux-music/core/internal/backup"
 	"github.com/Conava/dux-music/core/internal/cache"
 	"github.com/Conava/dux-music/core/internal/history"
 	"github.com/Conava/dux-music/core/internal/ipc"
@@ -53,6 +55,7 @@ func cacheFeature() (feature, func() *cache.Cache) {
 			}
 			c = opened
 			d.Libraries.SetOffline(c)
+			clearRestored(d, c)
 			c.Start()
 			prefs := d.Settings.Get()
 			c.SetPrefetch(d.Ctx, prefs.PrefetchOnMetered)
@@ -153,6 +156,26 @@ func cacheFeature() (feature, func() *cache.Cache) {
 			}
 		},
 	}, func() *cache.Cache { return c }
+}
+
+// clearRestored removes the cached tracks and covers of libraries a restore
+// removed or pointed at another server or account.
+func clearRestored(d *daemon, c *cache.Cache) {
+	dirs := d.backupDirs()
+	ids := backup.StaleLibraries(dirs)
+	for _, id := range ids {
+		// The id names a folder.
+		if id == "." || id == ".." || filepath.Base(id) != id {
+			continue
+		}
+		if err := errors.Join(c.Clear(d.Ctx, id), os.RemoveAll(filepath.Join(d.CacheDir, "covers", id))); err != nil {
+			log.Warnf("clear the cache of library %s: %v", id, err)
+			return
+		}
+	}
+	if len(ids) > 0 {
+		backup.ClearStale(dirs)
+	}
 }
 
 // favoritesChange is the library whose favorites a marks event changed, empty
