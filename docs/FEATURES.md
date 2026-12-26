@@ -228,21 +228,21 @@ mpv 0.38 or newer is recommended. Without it a built-in player plays FLAC, MP3, 
 
 ## Keyboard
 
-These keys are fixed. Space, the arrows and F leave a text field or a control reached with Tab to that control.
+Every key below can be changed or removed in Settings > General > Keyboard shortcuts. A combination another action uses is refused. A key without Ctrl, Alt or Super leaves a text field or a control reached with Tab to that control, and the search shortcuts need one of the three or a function key.
 
-| | |
+| Action | Default |
 |---|---|
-| Space, Ctrl+Space | Play or pause. Ctrl+Space also works in a text field. |
-| Left, Right | Seek back or forward 5 seconds. |
-| Ctrl+Left, Ctrl+Right | Previous or next track. |
-| F | Open or close the full now playing view. |
-| Ctrl+M | Switch between the main window and the mini player. |
-| Ctrl+, | Open the settings. |
-| Escape | Close the dialog, menu or view opened last. |
-| Alt+Left, Alt+Right | Back or forward through the pages. |
-| Mouse side buttons | Back or forward through the pages. |
+| Play or pause | Space |
+| Seek back or forward 5 seconds | Left, Right |
+| Previous or next track | Ctrl+Left, Ctrl+Right |
+| Volume up or down, shuffle, repeat, favorite | none |
+| Open or close the full now playing view | F |
+| Switch between the main window and the mini player | Ctrl+M |
+| Open the settings | Ctrl+, |
+| Back or forward through the pages | Alt+Left, Alt+Right |
+| Search this page, search everything | Ctrl+F, Ctrl+Shift+F |
 
-Search this page (Ctrl+F) and Search everything (Ctrl+Shift+F) can be changed in Settings > General > Keyboard shortcuts, which also lists the fixed keys.
+These are fixed: Ctrl+Space also plays or pauses, also in a text field. Escape closes the dialog, menu or view opened last. The mouse side buttons go back and forward.
 
 ## Text templates
 

@@ -13,6 +13,8 @@ import qs.Widgets
 SettingsPage {
     id: root
 
+    signal shortcutsRequested
+
     property string layoutStatus: ""
     property bool layoutStatusError: false
     // the file read for an import, waiting for the confirm dialog
@@ -356,72 +358,14 @@ SettingsPage {
         }
     }
 
-    SettingsSection {
-        SettingsCard {
+    SettingsCard {
+        SettingsRow {
+            objectName: "shortcutsLink"
             title: I18n.tr("Keyboard shortcuts", "general settings section label")
             keywords: "keybinds hotkeys keys"
-
-            Repeater {
-                model: ["searchPage", "searchAll"]
-
-                SettingsRow {
-                    id: shortcutRow
-                    required property string modelData
-                    // why the last combination was refused; cleared by the next try
-                    property string problem: ""
-                    title: UiConfig.shortcutLabel(modelData)
-                    keywords: UiConfig.shortcut(modelData)
-                    subtitle: problem
-                    subtitleColor: Theme.error
-
-                    DKeySequenceField {
-                        id: keyField
-                        anchors.verticalCenter: parent.verticalCenter
-                        sequence: UiConfig.shortcut(shortcutRow.modelData)
-                        Accessible.description: shortcutRow.title
-                        onCaptured: sequence => {
-                            shortcutRow.problem = UiConfig.setShortcut(shortcutRow.modelData, sequence);
-                            if (shortcutRow.problem !== "")
-                                keyField.shake();
-                        }
-                    }
-
-                    DActionButton {
-                        anchors.verticalCenter: parent.verticalCenter
-                        iconName: "restart_alt"
-                        visible: UiConfig.shortcut(shortcutRow.modelData) !== UiConfig.shortcutDefaults[shortcutRow.modelData]
-                        tooltipText: I18n.tr("Reset to %1", "keyboard shortcut reset button, %1 is the default combination").arg(UiConfig.shortcutDefaults[shortcutRow.modelData])
-                        Accessible.name: tooltipText
-                        onClicked: shortcutRow.problem = UiConfig.setShortcut(shortcutRow.modelData, UiConfig.shortcutDefaults[shortcutRow.modelData])
-                    }
-                }
-            }
-
-            // the fixed keys; MainWindow.qml's Shortcuts are the source of truth
-            FixedKeyRow {
-                title: I18n.tr("Play or pause", "fixed keyboard shortcut")
-                keys: ["Space", "Ctrl+Space"]
-            }
-            FixedKeyRow {
-                title: I18n.tr("Seek 5 seconds", "fixed keyboard shortcut")
-                keys: ["Left", "Right"]
-            }
-            FixedKeyRow {
-                title: I18n.tr("Previous or next track", "fixed keyboard shortcut")
-                keys: ["Ctrl+Left", "Ctrl+Right"]
-            }
-            FixedKeyRow {
-                title: I18n.tr("Open or close full view", "fixed keyboard shortcut")
-                keys: ["F"]
-            }
-            FixedKeyRow {
-                title: I18n.tr("Back or forward", "fixed keyboard shortcut")
-                keys: ["Alt+Left", "Alt+Right"]
-            }
-            FixedKeyRow {
-                title: I18n.tr("Settings", "fixed keyboard shortcut")
-                keys: ["Ctrl+,"]
-            }
+            clickable: true
+            showChevron: true
+            onClicked: root.shortcutsRequested()
         }
     }
 
@@ -432,52 +376,6 @@ SettingsPage {
             iconName: "power_settings_new"
             clickable: true
             onClicked: Router.quitPlayer()
-        }
-    }
-
-    // keycaps sit at the row's end and move under the title when both don't fit
-    component FixedKeyRow: SettingsRow {
-        id: fixedRow
-        property var keys: []
-        readonly property bool stacked: width < SettingsMetrics.rowPaddingH * 2 + titleMetrics.width + keysRow.implicitWidth + SettingsMetrics.rowContentSpacing
-        keywords: "keyboard shortcut key " + keys.join(" ")
-        Accessible.name: title + ": " + keys.join(", ")
-
-        TextMetrics {
-            id: titleMetrics
-            text: fixedRow.title
-            font.pixelSize: Theme.fontSizeMedium
-            font.weight: Theme.fontWeightMedium
-        }
-
-        // as tall as the shortcut fields above, so every row of the card has one height
-        Row {
-            id: keysRow
-            anchors.verticalCenter: parent.verticalCenter
-            height: Theme.buttonHeightS
-            spacing: Theme.spacingXS
-            visible: !fixedRow.stacked
-            Repeater {
-                model: fixedRow.keys
-                DKeycap {
-                    required property string modelData
-                    anchors.verticalCenter: parent?.verticalCenter
-                    text: modelData
-                }
-            }
-        }
-
-        body: Flow {
-            width: parent.width
-            spacing: Theme.spacingXS
-            visible: fixedRow.stacked
-            Repeater {
-                model: fixedRow.keys
-                DKeycap {
-                    required property string modelData
-                    text: modelData
-                }
-            }
         }
     }
 

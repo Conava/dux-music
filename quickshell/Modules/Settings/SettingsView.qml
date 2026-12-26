@@ -138,7 +138,8 @@ FocusScope {
                 "title": translated(e.title),
                 "section": e.section ? translated(e.section) : "",
                 "text": (e.text ?? []).map(translated).join(" "),
-                "keywords": e.keywords ?? ""
+                "keywords": e.keywords ?? "",
+                "subView": e.subView ?? ""
             }))), liveEntries)
     readonly property var searchResults: searching ? SettingsSearch.search(searchEntries, searchField.text) : []
     readonly property string backText: I18n.tr("Close settings", "tooltip of the back button leaving inline settings")
@@ -250,7 +251,7 @@ FocusScope {
         case "devices":
             return "DevicesSettings.qml";
         case "general":
-            return "GeneralSettings.qml";
+            return "GeneralPage.qml";
         case "nowplaying":
             return "NowPlayingSettings.qml";
         case "pages":
@@ -450,8 +451,9 @@ FocusScope {
         const mods = event.modifiers & ~Qt.KeypadModifier;
         if (event.matches(StandardKey.Find) || event.matches(StandardKey.SelectAll))
             return true;
-        if (mods === Qt.NoModifier)
-            return [Qt.Key_Space, Qt.Key_Left, Qt.Key_Right, Qt.Key_F, Qt.Key_Escape, Qt.Key_Back, Qt.Key_Forward].includes(event.key);
+        // any plain key can be a shortcut of the main window
+        if (!(mods & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)))
+            return true;
         return mods === Qt.AltModifier && (event.key === Qt.Key_Left || event.key === Qt.Key_Right);
     }
 
@@ -918,9 +920,21 @@ FocusScope {
                             }
                         }
 
+                        // a sub-page's own header button
+                        DButton {
+                            id: pageAction
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: text !== ""
+                            text: pageLoader.item?.actionText ?? ""
+                            variant: "tonal"
+                            onClicked: pageLoader.item.runAction()
+                        }
+
                         StyledText {
                             anchors.left: backSlot.right
-                            anchors.right: parent.right
+                            anchors.right: pageAction.visible ? pageAction.left : parent.right
+                            anchors.rightMargin: pageAction.visible ? Theme.spacingM : 0
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.subTitle || (root.currentTab.title ?? root.currentTab.label)
                             font.pixelSize: Theme.fontSizeXXLarge

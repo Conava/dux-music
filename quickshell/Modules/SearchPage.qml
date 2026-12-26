@@ -82,7 +82,8 @@ Item {
                 "title": translated(e.title),
                 "section": e.section ? translated(e.section) : "",
                 "text": (e.text ?? []).map(translated).join(" "),
-                "keywords": e.keywords ?? ""
+                "keywords": e.keywords ?? "",
+                "subView": e.subView ?? ""
             }))
     readonly property var settingsResults: queryLong ? SettingsSearch.search(settingsEntries, query) : []
 

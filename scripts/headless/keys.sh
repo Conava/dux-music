@@ -1,4 +1,4 @@
-# Player keys: Space, Left, Right, Ctrl+Left, Ctrl+Right and F, with focus on a clicked button, a Tab-focused button, a text field, a dialog, the full view, the volume panel, a menu and a search result while the window widens, then the arrows through search suggestions, search tiles, a group page and a long group. Also the keys of the separate Settings window, and Remove on a selection whose row was moved.
+# Player keys: Space, Left, Right, Ctrl+Left, Ctrl+Right and F, with focus on a clicked button, a Tab-focused button, a text field, a dialog, the full view, the volume panel, a menu and a search result while the window widens, then the arrows through search suggestions, search tiles, a group page and a long group. Also the keys of the separate Settings window, Remove on a selection whose row was moved, and changing, using, removing and resetting shortcuts.
 # Real keys through wtype. Fails when a key goes to the wrong place.
 failed=0
 expect() {
@@ -579,5 +579,122 @@ key -k Return
 made() { [ "$(folders)" = Trips ]; }
 wait_until "the folder" 20 made
 expect "Enter makes the folder" "$(folders)" Trips
+
+# The shortcuts page: change a key, use it in both windows, a taken key is refused, Backspace removes, a plain letter
+# stays in a text field, and reset brings the defaults back.
+S="Dux Music Settings"
+stored() { ask prefValue shortcuts | tr -d '\n'; }
+field() { # OBJECTNAME: clicks it in the settings window
+    local x y w h
+    ask settingsReveal "$1" >/dev/null
+    settle 0.5
+    read -r x y w h _ < <(ask rect "$1")
+    wclick "$((x + w / 2))" "$((y + h / 2))" "$S"
+    settle 0.5
+}
+mini() { ask miniState | python3 -I -c 'import json, sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
+dp play "$W/music" >/dev/null
+settle 1
+go tracks
+ui settings general
+settle 2
+ask settingsReveal shortcutsLink >/dev/null
+settle 0.5
+shot keys-shortcuts-link
+ask press "Keyboard shortcuts" 0 >/dev/null
+settle 2
+expect "the sub-page opens" "$(ask settingsSub | tr -d '\n')" "Keyboard shortcuts"
+shot keys-shortcuts
+field shortcut-playPause
+shot keys-shortcuts-recording
+key k
+expect "a new key is stored" "$(stored)" '{"playPause":"K"}'
+t=$(track)
+field shortcut-next
+key -M ctrl -k Left -m ctrl
+expect "a taken combination is refused" "$(stored)" '{"playPause":"K"}'
+expect "a key pressed for the field acts nowhere else" "$(track)" "$t"
+shot keys-shortcuts-refused
+field shortcut-miniPlayer
+key m
+field shortcut-fullView
+key -k BackSpace
+expect "Backspace removes a shortcut" "$(stored)" '{"playPause":"K","miniPlayer":"M","fullView":""}'
+field shortcut-volumeUp
+key -k Escape
+expect "Escape leaves the field and the page" "$(ask settingsSub | tr -d '\n') $(stored)" 'Keyboard shortcuts {"playPause":"K","miniPlayer":"M","fullView":""}'
+shot keys-shortcuts-changed
+ui closeSettings
+settle 1.5
+
+s=$(state)
+key k
+[ "$(state)" != "$s" ] && n=toggled || n=same
+expect "the new key plays and pauses" "$n" toggled
+s=$(state)
+key -k space
+expect "the old key does nothing" "$(state)" "$s"
+key f
+expect "the removed key does nothing" "$(view)" "false"
+go tracks
+ui focusSearch
+settle 0.5
+s=$(state)
+key k
+key m
+expect "letters with a shortcut are typed into a field" "$(ask searchText | tr -d '\n')" km
+expect "and do nothing else" "$(state) $(mini shown)" "$s False"
+key -k Escape
+key -k Escape
+go tracks
+key m
+settle 1.5
+expect "the changed mini player key opens it" "$(mini shown)" True
+s=$(state)
+key k
+[ "$(state)" != "$s" ] && n=toggled || n=same
+expect "the new key works in the mini player" "$n" toggled
+key m
+settle 1.5
+expect "and the mini player key leads back" "$(mini mainShown)" True
+
+ui settings general/shortcuts
+settle 2
+field shortcutReset-playPause
+expect "reset brings one default back" "$(stored)" '{"miniPlayer":"M","fullView":""}'
+ask press "Reset all" 0 >/dev/null
+settle 1
+expect "reset all brings every default back" "$(stored)" '{}'
+shot keys-shortcuts-reset
+ui closeSettings
+settle 1
+s=$(state)
+key -k space
+[ "$(state)" != "$s" ] && n=toggled || n=same
+expect "space plays and pauses again" "$n" toggled
+
+# the actions that come without a key
+ui pref shortcuts '{"volumeUp":"U","volumeDown":"J","shuffle":"H","repeat":"R","favorite":"L"}'
+settle 0.5
+go tracks
+volume() { status 'd["volume"]'; }
+v=$(volume)
+key j
+[ "$(volume)" -lt "$v" ] && n=lower || n=same
+expect "volume down" "$n" lower
+key u
+expect "volume up" "$(volume)" "$v"
+v=$(status 'd["shuffle"]')
+key h
+expect "shuffle" "$([ "$(status 'd["shuffle"]')" != "$v" ] && echo changed)" changed
+v=$(status 'd["repeat"]')
+key r
+expect "repeat" "$([ "$(status 'd["repeat"]')" != "$v" ] && echo changed)" changed
+liked() { status 'd["track"].get("favorite", False)'; }
+v=$(liked)
+key l
+settle 1
+expect "favorite" "$([ "$(liked)" != "$v" ] && echo changed)" changed
+ui pref shortcuts '{}'
 
 [ "$failed" = 0 ]

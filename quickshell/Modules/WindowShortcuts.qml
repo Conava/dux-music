@@ -34,73 +34,146 @@ Item {
     readonly property bool keyboardHeld: (keyItem as T.Control)?.visualFocus ?? keyItem?.activeFocusOnTab ?? false
     readonly property bool playerKeys: !dialogOpen && !typing && root.appShown
     readonly property bool plainKeys: playerKeys && (onSlider || !keyboardHeld)
-    readonly property bool arrowKeys: plainKeys && !onSlider
     // Hyprland leaves the keyboard here under an open dropdown, so every Shortcut would beat its popup. Its trigger holds the focus.
     readonly property bool dropdownOpen: (keyItem?.parent as DDropdown)?.menuOpen ?? false
     readonly property bool canSeek: PlayerService.seekable && PlayerService.duration > 0
+    readonly property real volumeStep: 0.05
 
-    Shortcut {
-        sequence: UiConfig.shortcut("searchPage")
-        enabled: Router.pageSearch !== null && root.appShown && !root.inlineSettingsOpen && !root.playerOnly
-        onActivated: Router.pageSearch.forceActiveFocus()
+    // whether the action's key works now. A plain key is left to a field, and to a control reached by Tab
+    function takes(action, sequence) {
+        if (sequence === "" || action.pages && root.playerOnly)
+            return false;
+        if (Shortcuts.isPlain(sequence) && !(root.plainKeys && (!root.onSlider || !Shortcuts.isCursorKey(sequence))))
+            return false;
+        switch (action.needs) {
+        case "player":
+            if (!root.playerKeys)
+                return false;
+            break;
+        case "app":
+            if (!root.appShown || root.dialogOpen)
+                return false;
+            break;
+        case "search":
+            if (!root.appShown || root.inlineSettingsOpen)
+                return false;
+            break;
+        }
+        switch (action.id) {
+        case "seekBack":
+        case "seekForward":
+            return root.canSeek;
+        // with no track the view would hide the page over nothing
+        case "fullView":
+            return Router.nowPlayingOpen || PlayerService.current !== null;
+        case "favorite":
+            return PlayerService.current !== null && PlayerService.current.pending !== true;
+        case "back":
+            return Router.canGoBack || Router.nowPlayingOpen;
+        case "forward":
+            return Router.canGoForward;
+        case "searchPage":
+            return Router.pageSearch !== null;
+        }
+        return true;
     }
 
-    Shortcut {
-        sequence: UiConfig.shortcut("searchAll")
-        enabled: root.appShown && !root.inlineSettingsOpen && !root.playerOnly
-        onActivated: Router.searchEverything()
+    function run(id) {
+        switch (id) {
+        case "playPause":
+            PlayerService.toggle();
+            break;
+        // left is back in right-to-left layouts too, as on the seekbar
+        case "seekBack":
+            PlayerService.seek(PlayerService.livePosition() - 5);
+            break;
+        // the end itself would skip the track, as on the seekbar
+        case "seekForward":
+            PlayerService.seek(Math.max(PlayerService.livePosition(), Math.min(PlayerService.livePosition() + 5, PlayerService.duration * 0.99)));
+            break;
+        case "previous":
+            PlayerService.previous();
+            break;
+        case "next":
+            PlayerService.next();
+            break;
+        case "volumeUp":
+            PlayerService.setVolume(PlayerService.volume + root.volumeStep);
+            break;
+        case "volumeDown":
+            PlayerService.setVolume(PlayerService.volume - root.volumeStep);
+            break;
+        case "shuffle":
+            PlayerService.toggleShuffle();
+            break;
+        case "repeat":
+            PlayerService.cycleRepeat();
+            break;
+        case "favorite":
+            toggleFavorite(PlayerService.current);
+            break;
+        case "fullView":
+            Router.nowPlayingOpen ? Router.nowPlayingOpen = false : Router.openNowPlaying("");
+            break;
+        case "miniPlayer":
+            root.miniRequested();
+            break;
+        case "settings":
+            Router.openSettings("");
+            break;
+        case "back":
+            Router.back();
+            break;
+        case "forward":
+            Router.forward();
+            break;
+        case "searchPage":
+            Router.pageSearch.forceActiveFocus();
+            break;
+        case "searchAll":
+            Router.searchEverything();
+            break;
+        }
     }
 
+    function toggleFavorite(track) {
+        const why = PlayerService.whyNot("favorite", track);
+        if (why !== "")
+            PlayerService.notice(why);
+        else
+            PlayerService.setFavorite("track", track, CatalogService.withMarks(track)?.favorite !== true);
+    }
+
+    Repeater {
+        model: Shortcuts.actions
+
+        Item {
+            id: binding
+            required property var modelData
+            readonly property string sequence: Shortcuts.key(modelData.id)
+
+            Shortcut {
+                sequences: (binding.sequence === "" ? [] : [binding.sequence]).concat(binding.modelData.also ?? [])
+                // the keyboard's own Back and Forward key work whatever the binding is
+                enabled: root.takes(binding.modelData, binding.sequence || (binding.modelData.also ?? ""))
+                autoRepeat: binding.modelData.repeats === true
+                onActivated: root.run(binding.modelData.id)
+            }
+        }
+    }
+
+    // the platform's own key, unless the settings shortcut is the same one: two would cancel out
     Shortcut {
-        sequences: [StandardKey.Preferences, "Ctrl+,"]
+        sequences: [StandardKey.Preferences]
+        enabled: portableText !== Shortcuts.key("settings")
         onActivated: Router.openSettings("")
+        Component.onCompleted: Shortcuts.preferences = portableText
     }
 
     Shortcut {
         sequence: "Ctrl+Space"
         enabled: root.appShown
         onActivated: PlayerService.toggle()
-    }
-
-    Shortcut {
-        sequence: "Space"
-        enabled: root.plainKeys
-        autoRepeat: false
-        onActivated: PlayerService.toggle()
-    }
-
-    // left is back in right-to-left layouts too, as on the seekbar
-    Shortcut {
-        sequence: "Left"
-        enabled: root.arrowKeys && root.canSeek
-        onActivated: PlayerService.seek(PlayerService.livePosition() - 5)
-    }
-
-    Shortcut {
-        sequence: "Right"
-        enabled: root.arrowKeys && root.canSeek
-        // the end itself would skip the track, as on the seekbar
-        onActivated: PlayerService.seek(Math.max(PlayerService.livePosition(), Math.min(PlayerService.livePosition() + 5, PlayerService.duration * 0.99)))
-    }
-
-    Shortcut {
-        sequence: "Ctrl+Left"
-        enabled: root.playerKeys
-        onActivated: PlayerService.previous()
-    }
-
-    Shortcut {
-        sequence: "Ctrl+Right"
-        enabled: root.playerKeys
-        onActivated: PlayerService.next()
-    }
-
-    // with no track the view would hide the page over nothing
-    Shortcut {
-        sequence: "F"
-        enabled: root.plainKeys && !root.playerOnly && (Router.nowPlayingOpen || PlayerService.current !== null)
-        autoRepeat: false
-        onActivated: Router.nowPlayingOpen ? Router.nowPlayingOpen = false : Router.openNowPlaying("")
     }
 
     // the only Escape shortcut: it closes whatever was opened or focused last (EscapeLayer), and with nothing
@@ -111,25 +184,5 @@ Item {
         sequence: "Escape"
         enabled: layer !== null && !layer.handlesKey || closing
         onActivated: layer !== null ? layer.escaped() : root.closeRequested()
-    }
-
-    // to the mini player and back
-    Shortcut {
-        sequence: "Ctrl+M"
-        enabled: root.appShown && !root.dialogOpen
-        autoRepeat: false
-        onActivated: root.miniRequested()
-    }
-
-    Shortcut {
-        sequences: ["Alt+Left", "Back"]
-        enabled: root.appShown && !root.dialogOpen && !root.playerOnly && (Router.canGoBack || Router.nowPlayingOpen)
-        onActivated: Router.back()
-    }
-
-    Shortcut {
-        sequences: ["Alt+Right", "Forward"]
-        enabled: root.appShown && !root.dialogOpen && !root.playerOnly && Router.canGoForward
-        onActivated: Router.forward()
     }
 }

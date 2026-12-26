@@ -62,7 +62,7 @@ Singleton {
     property alias navLabelMode: settingsAdapter.navLabelMode
     // "tint" | "plain": the album, artist and playlist page header
     property alias pageHeader: settingsAdapter.pageHeader
-    // {searchPage, searchAll}: key sequences in Qt's portable text ("Ctrl+Shift+F"); missing ones use the defaults
+    // {action id: key sequence in Qt's portable text, "" for none}: what differs from the defaults (Shortcuts)
     property alias shortcuts: settingsAdapter.shortcuts
     // colors from the current album art override the palette: in now playing, or in the whole app
     property alias artColorMode: settingsAdapter.artColorMode

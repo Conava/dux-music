@@ -4,8 +4,8 @@ import QtQuick
 import qs.DCommon.Common
 import qs.DCommon.Widgets
 
-// Shows a key combination as a keycap; click (or Enter/Space) and press keys to record a new one. Escape or
-// leaving the field cancels. `captured` carries Qt's portable text, e.g. "Ctrl+Shift+F".
+// Shows a key combination; click (or Enter/Space) and press keys to record a new one. Escape or leaving the field
+// cancels, Backspace removes. `captured` carries Qt's portable text, e.g. "Ctrl+Shift+F", or "" to remove.
 FocusScope {
     id: root
 
@@ -13,6 +13,10 @@ FocusScope {
     property bool recording: false
 
     signal captured(string sequence)
+
+    // the combination as the keyboard labels it
+    readonly property string label: native.nativeText
+    readonly property real fieldWidth: Style.buttonHeightS * 4
 
     // the key's portable name, or "" for a modifier alone or a key without one
     function keyName(event) {
@@ -55,6 +59,11 @@ FocusScope {
             recording = false;
             return;
         }
+        if (event.key === Qt.Key_Backspace && event.modifiers === Qt.NoModifier) {
+            recording = false;
+            captured("");
+            return;
+        }
         const key = keyName(event);
         if (key === "")
             return;
@@ -81,19 +90,21 @@ FocusScope {
         forceActiveFocus();
     }
 
-    implicitWidth: Math.max(Style.buttonHeightS * 4, content.implicitWidth + Style.spacingM * 2)
+    implicitWidth: Math.max(fieldWidth, value.implicitWidth + Style.spacingL * 2)
     implicitHeight: Style.buttonHeightS
     activeFocusOnTab: true
     transform: DShake {
         id: shaker
     }
     Accessible.role: Accessible.Button
-    Accessible.name: recording ? hint.text : sequence
+    Accessible.name: value.text
     Accessible.onPressAction: start()
     onActiveFocusChanged: {
         if (!activeFocus)
             recording = false;
     }
+    // while recording, every key is this field's, also the ones a window has a shortcut on
+    Keys.onShortcutOverride: event => event.accepted = recording
     Keys.onPressed: event => {
         if (recording) {
             event.accepted = true;
@@ -106,13 +117,35 @@ FocusScope {
         }
     }
 
+    Shortcut {
+        id: native
+        enabled: false
+        sequence: root.sequence
+    }
+
     Rectangle {
         id: frame
         anchors.fill: parent
-        radius: Style.cornerRadiusXS
-        color: "transparent"
-        border.color: root.recording ? Style.primary : Style.outline
-        border.width: root.recording ? Style.outlineWidthFocused : Style.outlineWidth
+        radius: root.recording ? Style.fullRadius(width, height) : Style.cornerRadiusM
+        color: root.recording ? Style.primaryContainer : Style.surfaceContainerHighest
+
+        Behavior on radius {
+            enabled: !Style.reduceMotion
+            NumberAnimation {
+                duration: Style.expressiveDurations.expressiveEffects
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Style.expressiveCurves.standard
+            }
+        }
+
+        Behavior on color {
+            enabled: !Style.reduceMotion
+            ColorAnimation {
+                duration: Style.expressiveDurations.expressiveEffects
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: Style.expressiveCurves.expressiveEffects
+            }
+        }
     }
 
     MouseArea {
@@ -121,31 +154,20 @@ FocusScope {
         onClicked: root.recording ? root.recording = false : root.start()
     }
 
-    Row {
-        id: content
+    StyledText {
+        id: value
         anchors.centerIn: parent
-        spacing: Style.spacingS
-
-        DIcon {
-            anchors.verticalCenter: parent.verticalCenter
-            name: "keyboard"
-            size: Style.iconSize
-            color: Style.surfaceVariantText
+        text: {
+            if (root.recording)
+                return I18n.tr("Press keys…", "Key combination field while it records");
+            return root.sequence !== "" ? root.label : I18n.tr("None", "None");
         }
-
-        DKeycap {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: !root.recording && root.sequence !== ""
-            text: root.sequence
-        }
-
-        StyledText {
-            id: hint
-            anchors.verticalCenter: parent.verticalCenter
-            visible: root.recording
-            text: I18n.tr("Press keys…", "Key combination field while it records")
-            font.pixelSize: Style.fontSizeMedium
-            color: Style.surfaceVariantText
+        font.pixelSize: Style.fontSizeMedium
+        font.weight: root.recording || root.sequence !== "" ? Style.fontWeightMedium : Font.Normal
+        color: {
+            if (root.recording)
+                return Style.onPrimaryContainer;
+            return root.sequence !== "" ? Style.surfaceText : Style.surfaceVariantText;
         }
     }
 

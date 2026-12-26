@@ -1612,14 +1612,7 @@
   {
     "term": "Back",
     "translation": "",
-    "context": "dialog button that returns to the previous step | menu entry that returns to the previous menu | page header back button",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Back or forward",
-    "translation": "",
-    "context": "fixed keyboard shortcut",
+    "context": "dialog button that returns to the previous step | keyboard shortcut name | menu entry that returns to the previous menu | page header back button",
     "reference": "",
     "comment": ""
   },
@@ -4440,7 +4433,7 @@
   {
     "term": "Favorite",
     "translation": "",
-    "context": "view info line",
+    "context": "keyboard shortcut name | view info line",
     "reference": "",
     "comment": ""
   },
@@ -4732,6 +4725,13 @@
     "comment": ""
   },
   {
+    "term": "Forward",
+    "translation": "",
+    "context": "keyboard shortcut name",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "From %1",
     "translation": "",
     "context": "where an artist's biography comes from, %1 is the source",
@@ -4762,7 +4762,7 @@
   {
     "term": "Full view",
     "translation": "",
-    "context": "now playing settings: name of the full view's preview",
+    "context": "keyboard shortcut name | now playing settings: name of the full view's preview",
     "reference": "",
     "comment": ""
   },
@@ -5917,7 +5917,7 @@
   {
     "term": "Mini player",
     "translation": "",
-    "context": "header button and window: the small player window",
+    "context": "header button and window: the small player window | keyboard shortcut name",
     "reference": "",
     "comment": ""
   },
@@ -6286,6 +6286,13 @@
     "comment": ""
   },
   {
+    "term": "Next track",
+    "translation": "",
+    "context": "keyboard shortcut name",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Night",
     "translation": "",
     "context": "home shelf title: suggestions for this time of day",
@@ -6575,7 +6582,7 @@
   {
     "term": "None",
     "translation": "",
-    "context": "group by choice: no grouping | no headphone correction imported",
+    "context": "None | group by choice: no grouping | no headphone correction imported",
     "reference": "",
     "comment": ""
   },
@@ -7070,13 +7077,6 @@
     "comment": ""
   },
   {
-    "term": "Open or close full view",
-    "translation": "",
-    "context": "fixed keyboard shortcut",
-    "reference": "",
-    "comment": ""
-  },
-  {
     "term": "Open playlist",
     "translation": "",
     "context": "search popup, what Enter does with a pasted playlist link",
@@ -7359,7 +7359,7 @@
   {
     "term": "Play or pause",
     "translation": "",
-    "context": "fixed keyboard shortcut",
+    "context": "keyboard shortcut name",
     "reference": "",
     "comment": ""
   },
@@ -7380,7 +7380,7 @@
   {
     "term": "Playback",
     "translation": "",
-    "context": "element picker group: transport and seek | settings sidebar tab label",
+    "context": "element picker group: transport and seek | keyboard shortcut group | settings sidebar tab label",
     "reference": "",
     "comment": ""
   },
@@ -7742,9 +7742,9 @@
     "comment": ""
   },
   {
-    "term": "Previous or next track",
+    "term": "Previous track",
     "translation": "",
-    "context": "fixed keyboard shortcut",
+    "context": "keyboard shortcut name",
     "reference": "",
     "comment": ""
   },
@@ -8276,7 +8276,7 @@
   {
     "term": "Repeat",
     "translation": "",
-    "context": "now playing element",
+    "context": "keyboard shortcut name | now playing element",
     "reference": "",
     "comment": ""
   },
@@ -8451,7 +8451,7 @@
   {
     "term": "Reset",
     "translation": "",
-    "context": "button that restores the defaults",
+    "context": "Reset | button that restores the defaults",
     "reference": "",
     "comment": ""
   },
@@ -8459,6 +8459,13 @@
     "term": "Reset %1?",
     "translation": "",
     "context": "reset one now-playing surface confirmation title, %1 is the surface | settings pages: reset confirmation title, %1 is the page",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Reset all",
+    "translation": "",
+    "context": "keyboard shortcuts header button",
     "reference": "",
     "comment": ""
   },
@@ -8515,13 +8522,6 @@
     "term": "Reset now playing?",
     "translation": "",
     "context": "reset now playing confirmation title",
-    "reference": "",
-    "comment": ""
-  },
-  {
-    "term": "Reset to %1",
-    "translation": "",
-    "context": "keyboard shortcut reset button, %1 is the default combination",
     "reference": "",
     "comment": ""
   },
@@ -8766,7 +8766,7 @@
   {
     "term": "Search",
     "translation": "",
-    "context": "header button | navigation destination | offline rule picker search field",
+    "context": "header button | keyboard shortcut group | navigation destination | offline rule picker search field",
     "reference": "",
     "comment": ""
   },
@@ -8946,9 +8946,16 @@
     "comment": ""
   },
   {
-    "term": "Seek 5 seconds",
+    "term": "Seek back",
     "translation": "",
-    "context": "fixed keyboard shortcut",
+    "context": "keyboard shortcut name",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Seek forward",
+    "translation": "",
+    "context": "keyboard shortcut name",
     "reference": "",
     "comment": ""
   },
@@ -9130,7 +9137,7 @@
   {
     "term": "Settings",
     "translation": "",
-    "context": "fixed keyboard shortcut | navigation rail entry | the settings window",
+    "context": "keyboard shortcut name | navigation rail entry | the settings window",
     "reference": "",
     "comment": ""
   },
@@ -9305,7 +9312,7 @@
   {
     "term": "Shuffle",
     "translation": "",
-    "context": "button or mode that plays in random order | shuffle a set of tracks",
+    "context": "button or mode that plays in random order | keyboard shortcut name | shuffle a set of tracks",
     "reference": "",
     "comment": ""
   },
@@ -11046,6 +11053,20 @@
     "comment": ""
   },
   {
+    "term": "Volume down",
+    "translation": "",
+    "context": "keyboard shortcut name",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Volume up",
+    "translation": "",
+    "context": "keyboard shortcut name",
+    "reference": "",
+    "comment": ""
+  },
+  {
     "term": "Wait until the playlist has loaded.",
     "translation": "",
     "context": "why a playlist can't be edited while its tracks are still coming in",
@@ -11189,6 +11210,13 @@
     "term": "Width",
     "translation": "",
     "context": "element option: how wide the track info is",
+    "reference": "",
+    "comment": ""
+  },
+  {
+    "term": "Window and pages",
+    "translation": "",
+    "context": "keyboard shortcut group",
     "reference": "",
     "comment": ""
   },

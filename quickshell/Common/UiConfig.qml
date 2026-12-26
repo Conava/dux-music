@@ -811,55 +811,6 @@ UiLabels {
         return I18n.tr("Not a layout file", "why a layout file can't be imported");
     }
 
-    // Keyboard shortcuts the user can change: searchPage focuses the page's own search, searchAll opens the
-    // search over everything
-    readonly property var shortcutDefaults: ({
-            "searchPage": "Ctrl+F",
-            "searchAll": "Ctrl+Shift+F"
-        })
-
-    function shortcut(id) {
-        const stored = SettingsData.shortcuts?.[id];
-        return typeof stored === "string" && shortcutProblem(stored) === "" ? stored : shortcutDefaults[id];
-    }
-
-    // why a sequence can't be used, or ""; other: the shortcut it must not collide with
-    function shortcutProblem(sequence, other) {
-        if (typeof sequence !== "string" || sequence.length === 0 || sequence.length > 64 || /[\u0000-\u001f\u007f]/.test(sequence))
-            return I18n.tr("Not a key combination", "why a keyboard shortcut can't be used");
-        const parts = sequence.split("+");
-        const key = parts[parts.length - 1];
-        const mods = parts.slice(0, -1);
-        if (key === "" || mods.some(m => ["Ctrl", "Alt", "Shift", "Meta"].indexOf(m) < 0))
-            return I18n.tr("Not a key combination", "why a keyboard shortcut can't be used");
-        // a plain or shifted key would be typed into fields instead
-        if (!mods.some(m => m !== "Shift") && !/^F\d+$/.test(key))
-            return I18n.tr("Include Ctrl, Alt or Super", "why a keyboard shortcut can't be used");
-        // a Shortcut with the same sequence as MainWindow's fixed keys would leave neither firing
-        if (["ctrl+left", "ctrl+right", "ctrl+space", "alt+left", "alt+right"].indexOf(sequence.toLowerCase()) >= 0)
-            return I18n.tr("Already used by %1", "why a keyboard shortcut can't be used, %1 is the other shortcut").arg(I18n.tr("Dux Music", "app name"));
-        if (other !== undefined && sequence.toLowerCase() === shortcut(other).toLowerCase())
-            return I18n.tr("Already used by %1", "why a keyboard shortcut can't be used, %1 is the other shortcut").arg(shortcutLabel(other));
-        return "";
-    }
-
-    function shortcutLabel(id) {
-        return id === "searchAll" ? I18n.tr("Search everything", "keyboard shortcut name") : I18n.tr("Search this page", "keyboard shortcut name");
-    }
-
-    // "" when saved, else the reason it wasn't
-    function setShortcut(id, sequence) {
-        const problem = shortcutProblem(sequence, id === "searchAll" ? "searchPage" : "searchAll");
-        if (problem !== "")
-            return problem;
-        const all = Object.assign({}, SettingsData.shortcuts);
-        if (sequence === shortcutDefaults[id])
-            delete all[id];
-        else
-            all[id] = sequence;
-        SettingsData.shortcuts = all;
-        return "";
-    }
     readonly property var statsRanges: [7, 14, 30]
     readonly property int statsDays: statsRanges.indexOf(SettingsData.statsDays) >= 0 ? SettingsData.statsDays : 7
     // Library's shown tabs in order; through a string, so a layout write that leaves them alone doesn't rebuild the tabs

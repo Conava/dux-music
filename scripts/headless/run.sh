@@ -879,7 +879,7 @@ cat >>"$W/tree/shell.qml" <<'Q'
             return PlayerService.query("albums", {}).find(a => a.title === title)?.id ?? "";
         }
         function shortcutFree(sequence: string): bool {
-            return UiConfig.shortcutProblem(sequence) === "";
+            return Shortcuts.problem("searchPage", sequence) === "";
         }
         function searchText(): string {
             return Router.pageSearch?.text ?? "";
